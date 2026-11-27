@@ -1129,3 +1129,34 @@ class WordPlanGoalTests(unittest.TestCase):
         vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'retention': 0.9, 'skip_known': False})
         vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 15, 'retention': 0.9})  # a later change: the learner's choice kept
         self.assertEqual(vs.plan(self.c, 1)['skip_rank'], 0)
+
+    def test_a_new_words_first_card_is_to_study_not_a_question(self):
+        import shutil, subprocess
+        js = (self.SRC / '60-review.js').read_text(encoding='utf-8')
+        ask = re.search(r'    function ask\(quiet\) \{.*?\n    \}\n', js, re.S).group(0)
+        self.assertLess(ask.index('if (firstSight(c)) return study(quiet);'), ask.index("choices = ['认识', '模糊', '不认识']"))
+        study = re.search(r'    function study\(quiet\) \{.*?\n    \}\n', js, re.S).group(0)
+        self.assertIn('data-study>下一个', study); self.assertIn('answerHTML()', study)
+        self.assertIn('items.splice(Math.min(items.length, i + STUDY_GAP), 0, { ...c, studied: true })', study)  # asked later
+        for s in ('api(', 'rate(', 'tally', 'missed', 'doneIds'):  # nothing sent or counted for the look: the end page as before
+            self.assertNotIn(s, study)
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        fs = re.search(r'    const firstSight = x => .*?;\n', js).group(0)
+        cases = [{'state': 'new', 'reps': 0, 'source': 'book', 'kind': 'word'},
+                 {'state': 'new', 'reps': 0, 'source': 'import', 'kind': 'phrase'},
+                 {'state': 'new', 'reps': 0, 'source': 'book', 'kind': 'word', 'studied': True},  # the second appearance: asked
+                 {'state': 'learning', 'reps': 1, 'source': 'book', 'kind': 'word'},
+                 {'state': 'new', 'reps': 0, 'source': 'reading', 'kind': 'word'},  # saved while reading: looked up already
+                 {'state': 'new', 'reps': 0, 'source': 'mistake', 'kind': 'question'}]
+        out = json.loads(subprocess.run(['node', '-e', fs + f'console.log(JSON.stringify({json.dumps(cases)}.map(firstSight)))'],
+                                        capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, [True, True, False, False, False, False])
+        # the server: a new word's first rating is still its first answer (one review row, a learning step)
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 3, 'retention': 0.9})
+        q = vs.queue(self.c, 1)
+        first = q['items'][0]
+        self.assertEqual((first['state'], first['reps'], first['source']), ('new', 0, 'book'))
+        r = vs.rate(self.c, 1, {'id': first['id'], 'rating': 'good'})[0]
+        self.assertEqual(r['card']['state'], 'learning')
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=1').fetchone()[0], 1)

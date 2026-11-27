@@ -91,7 +91,7 @@
     const eta = () => { const rest = uniq.size - doneIds.size; if (rest < 3) return ''; const per = doneN ? spent / doneN : 9000; return ` · 约 ${Math.max(1, Math.round(rest * per / 60000))} 分钟`; };
     // A full batch of the most urgent 40 out of more: said as such (先做 40 个（还有 N 个）), with a place to stop after it.
     const batchN = first.batch || 40, beyond = Math.max(0, (first.due || 0) + (first.new || 0) - first.items.length);
-    const pos = () => c.repeat ? '再巩固一次' : `${beyond ? `先做 ${uniq.size} 个（还有 ${beyond} 个） · ` : ''}${Math.min(uniq.size, doneIds.size + 1)} / ${uniq.size}${c.source === 'book' && c.state === 'new' ? ' · 新词' : ''}${eta()}`;
+    const pos = () => c.repeat ? '再巩固一次' : `${beyond ? `先做 ${uniq.size} 个（还有 ${beyond} 个） · ` : ''}${Math.min(uniq.size, doneIds.size + 1)} / ${uniq.size}${c.source === 'book' && c.state === 'new' ? (firstSight(c) ? ' · 新词，先看一遍' : ' · 新词') : ''}${eta()}`;
     const foot = () => `<p class="muted tiny tc rfoot">${pos()}</p>`;
     // The buttons at the bottom, in one place on both sides of the card (the user, 2026-11-25: 「把操作的按钮全都放在底部」;
     // AnkiDroid and AnkiMobile keep them there): what is above scrolls when the answer is long, they stay (80-flat.css).
@@ -139,6 +139,9 @@
       let k = 0; const want = fixed.slice();
       return esc(example).replace(/[A-Za-z']+/g, w => (k < want.length && w.toLowerCase() === want[k]) ? (k++, `<span class="gap">${' '.repeat(Math.max(3, w.length))}</span>`) : w);
     };
+    // 先学再测: a word the learner has never met (from the book or a list; not one saved while reading, which was looked up)
+    const firstSight = x => x.state === 'new' && !x.reps && !x.studied && !x.repeat && ['book', 'import'].includes(x.source) && ['word', 'phrase'].includes(x.kind);
+    const STUDY_GAP = 3;  // the studied card is asked after this many others (fewer when the round has fewer left)
     const sentenceOf = x => x.context && x.context.toLowerCase().includes(x.text.toLowerCase()) ? { text: x.context, form: x.text } : (x.examples && x.examples[0]) || null;
     const meaningHTML = x => x.meaning ? `<div class="mean-q" data-zh>${esc(x.meaning).replace(/；|;/g, '<br>')}</div>` : '';
 
@@ -255,6 +258,7 @@
       if (i >= items.length) return more();
       c = items[i]; claim = null; t0 = Date.now(); view.onclick = view.onpointerdown = null;
       if (['fix', 'question', 'sound'].includes(c.mode)) return mistakeAsk();
+      if (firstSight(c)) return study(quiet);
       const sent = sentenceOf(c), pattern = c.kind !== 'word' && /^句型｜例：/.test(c.meaning || '');
       // Nothing to recall from (an imported phrase with no meaning or sentence): show it and ask whether it is known.
       const m = (c.mode === 'recall' || c.mode === 'cloze') && !c.meaning && !sent ? 'recognize' : c.mode;
@@ -417,6 +421,27 @@
       keys({ ...KNOW.keys(acts), ArrowDown: acts[1], Enter: () => rate(want, ms), ' ': () => rate(want, ms), x: () => rate('again', ms), e: () => known() });
       onSwipe(...KNOW.swipe(() => rate('good', ms), () => rate('again', ms)));  // the same way as on the front
       if (KNOW.tap()) tapZones([...view.querySelectorAll('.ractions [data-rate]')], true);
+    }
+    // 先学再测 (PRODUCT-CHANGES 5): a word from the book or a list that the learner has never met is not asked 认识/不认识
+    // first. Its first card is the answer side to study (meaning, roots, examples) with 「下一个」; it is asked a few cards
+    // later (the same card again, studied: true), and only that answer is rated. Nothing is sent for the look: the
+    // scheduling, the tally and the end page's counts (忘了的 …, 明天大约复习 N 个) are those of the answer, as before.
+    function study(quiet) {
+      undo = null;  // a card that took no answer: 撤销 does not reach past it
+      view.innerHTML = `${top(true)}<div class="review open-card study-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go" data-study>下一个</button></div>')}</div>`;
+      const ph = view.querySelector('.open-card .ph');
+      if (ph) ph.insertAdjacentHTML('afterend', '<p class="muted small tc study-note" id="studyNote">新词，先看看意思和例句，过几张再考你</p>');
+      bar(); bindExamples(view, c); bindExtras(view, c); sayable(); if (!quiet) CLIP.word(c);
+      const em = document.getElementById('exMore'); if (em) em.onclick = () => { em.closest('.ex-wrap').classList.remove('fold'); em.remove(); };
+      const go = () => {
+        if (busy) return; document.onkeydown = null; swipe = null;
+        i++; items.splice(Math.min(items.length, i + STUDY_GAP), 0, { ...c, studied: true });
+        const el = view.querySelector('.review'); if (el) el.classList.add('out');
+        setTimeout(ask, REDUCED ? 0 : 180);
+      };
+      document.getElementById('go').onclick = go;
+      keys({ Enter: go, ' ': go, e: () => known() });
+      onSwipe(...KNOW.swipe(go, null));
     }
     function spellResult(v) {
       const ms = Date.now() - t0, want = c.text.toLowerCase(), got = v.toLowerCase();

@@ -649,6 +649,8 @@ def run_device(pw, dev, opts):
             if pg.query_selector('#spellIn'):
                 pg.wait_for_selector('#spellIn:not([disabled])', timeout=8000)  # as the fix card: the card before may still be sending
                 pg.fill('#spellIn', 'x'); pg.press('#spellIn', 'Enter'); pg.wait_for_timeout(250); pg.click('#go'); pg.wait_for_timeout(350); continue
+            if pg.query_selector('[data-study]'):  # 先学再测: a new word's first card is to study, 下一个 (asked a few cards later)
+                pg.click('[data-study]'); pg.wait_for_timeout(350); continue
             if pg.query_selector('[data-claim]'):
                 if touch:
                     touch_swipe(pg, '.review', 160)
@@ -5598,11 +5600,13 @@ def backlog_run(pw):
             # the next card or the end page, whichever comes: after the 40th answer the end page first asks the server
             # what is left (60-review.js), which on a slow runner outlasts a fixed pause (A2: two misses on GitHub)
             try:
-                pg.wait_for_selector('#view .done-card, #view [data-claim], #view [data-self]', timeout=10000)
+                pg.wait_for_selector('#view .done-card, #view [data-claim], #view [data-self], #view [data-study]', timeout=10000)
             except Exception:
                 break
             if pg.query_selector('.done-card'):
                 break
+            if pg.query_selector('[data-study]'):  # 先学再测: a new word is shown to study first, then asked
+                el = pg.query_selector('[data-study]'); el.click(); el.wait_for_element_state('hidden', timeout=10000); continue
             if pg.query_selector('[data-claim]'):
                 pg.click('[data-claim="know"]'); card = pg.wait_for_selector('#view .open-card', timeout=4000); pg.keyboard.press('Enter')
                 card.wait_for_element_state('hidden', timeout=10000); continue  # this answer has gone: the next card is drawn

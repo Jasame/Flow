@@ -190,6 +190,8 @@
     '「{x}」放回去学了': '“{1}” is back to learn', '「{x}」撤回了，还是估计已会': '“{1}” undone: likely known again',
     '{n} 个词都放回背词计划了': '{1} {1|word is|words are} back in your word plan', '{x} 个词都放回背词计划了': '{1} {1|word is|words are} back in your word plan',
     '好，这些词先跳过': 'OK, these words are skipped for now',
+    // 60-review.js: 先学再测, a new word's first card is to study
+    '新词，先看看意思和例句，过几张再考你': "A new word: look at its meaning and examples first. It's asked a few cards later", '新词，先看一遍': 'New word, a first look', '· 新词，先看一遍': '· New word, a first look',
     '，连新词约 {n} 分钟。': ', about {1} min with new words.',
     '。按现在的设置，一个月后每天大约要 {n} 分钟。': '. At this pace, that is about {1} min a day in a month.',
     '。按现在的设置，一个月后每天大约要 {x} 分钟{x}。': '. At this pace, that is about {1} min a day in a month{2}.',
