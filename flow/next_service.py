@@ -74,8 +74,10 @@ LANGS = ('zh', 'en')
 # or computer has them too; the page keeps a copy on the device for drawing at once. 主题色 has its own column above and
 # 今日的样子 its own (today_view); these are the rest: 「认识」 on the left or right, the new-word and review cards simple or
 # detailed, tapping the review card's parts on or off, the reading text's size and line height.
+# 中文辅助 (zh, PRODUCT-CHANGES 3, 2026-11-27): 「我是零基础，从头开始」 turns it on; 听 and 读 show each sentence's
+# Chinese under it where one is kept (sentence_zh), and AI 讲解 and 情景对话 answer a Chinese question in Chinese first.
 PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_review': ('simple', 'detailed'), 'tap': ('on', 'off'),
-         'size': ('m', 'l', 'xl'), 'lh': ('n', 'w'), 'paras': ('auto', 'original')}  # paras: 自动分段 or 按原文显示
+         'size': ('m', 'l', 'xl'), 'lh': ('n', 'w'), 'paras': ('auto', 'original'), 'zh': ('on', 'off')}  # paras: 自动分段 or 按原文显示
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
@@ -675,6 +677,11 @@ def _prefs(raw):
     return {k: v for k, v in d.items() if k in PREFS and v in PREFS[k]} if isinstance(d, dict) else {}
 
 
+def zh_help(prof):
+    """中文辅助 on for this learner (我的 → 使用习惯, or chosen with 「我是零基础，从头开始」)."""
+    return ((prof or {}).get('prefs') or {}).get('zh') == 'on'
+
+
 def follows_records(prof):
     """Whether what is recommended may follow the learner's records (按我的学习记录推荐): yes unless the learner switched
     it off in 我的 → 设置. Off: texts by the level the learner chose, featured first, the newest first; nothing picked
@@ -695,7 +702,8 @@ def set_personalize(c, uid, data):
 
 BANDS = ('A2', 'B1', 'B2', 'C1')
 # 想达到什么水平: what each target means, and the one suggested for an exam or a goal (the page marks it 推荐)
-TARGETS = {'A2': '简单日常', 'B1': '读懂一般文章', 'B2': '自如讨论', 'C1': '接近母语'}
+# in plain words (PRODUCT-CHANGES 3, 2026-11-27: a learner new to English could not read the codes)
+TARGETS = {'A2': '能看懂简单句子', 'B1': '能读日常短文', 'B2': '能读一般文章、开会交流', 'C1': '能读专业和长文章'}
 TARGET_FOR = {'zk': 'A2', 'gk': 'B1', 'cet4': 'B1', 'cet6': 'B2', 'ky': 'B2', 'tem4': 'B2', 'tem8': 'C1', 'ielts': 'B2',
               'daily': 'B1', 'work': 'B2', 'abroad': 'B2', 'media': 'B2', 'interest': 'B1', 'exam': 'B1'}
 GOAL_HINT = {'exam': '中考到考研、专四专八、雅思', 'daily': '出门、聊天、看懂身边的英文', 'work': '邮件、会议、写报告',
@@ -1369,6 +1377,7 @@ def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
         import skills_service as sk
         out['sprint'] = __import__('exam_sprint').brief(c, uid)  # 考试冲刺: the exam and its days left, in the plan's header line
         # 选方向和目标: a level guessed from the target, with no test taken yet: 今日 suggests one (ability_radar)
+        # (also 「我是零基础，从头开始」: A2 to start with, not measured; 我的 says 还没测, 今日 offers 测词汇量)
         out['level_guess'] = prof.get('level_source') == 'guess' and not c.execute('SELECT 1 FROM next_assess WHERE user_id=? LIMIT 1', (uid,)).fetchone()
         out['path'] = sk.daily_path(c, uid, out)
         if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
@@ -1607,7 +1616,7 @@ def material(c, uid, pid, level=None, offline=False):
         st = states.get(n, {}).get('status', 'untouched')
         notes.append({'node': n, 'title': meta[n]['title'], 'quote': _found(p)[n][0], 'explanation': GM.BY_ID[n]['note'], 'status': st, 'label': STATUS_LABEL[st]})
     title, title_en = _titles(p)
-    return {'id': p['id'], 'title': title, 'title_en': title_en, 'summary_zh': p.get('summary_zh', ''),
+    return {'id': p['id'], 'title': title, 'sentence_zh': sentence_zh(c, p['id'], level, sentences(text) + (sentences(body) if variant else [])), 'title_en': title_en, 'summary_zh': p.get('summary_zh', ''),
             'level': cefr(p), 'theme': p['theme'], 'theme_label': THEMES.get(p['theme'], ''), 'genre': p.get('genre', ''),
             'source': p.get('source', ''), 'daily_day': p.get('daily_day'), 'featured': featured(p),
             'sentences': sentences(text), 'original_level': cefr(p), 'original': sentences(body) if variant else None,
@@ -1654,6 +1663,23 @@ def listen_check(c, uid, data):
     if uid:
         __import__('skills_service').log(c, uid, 'listening', 'gist', 1.0 if correct else 0.0, cefr(p), p['id'])
     return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
+
+
+def sentence_zh(c, pid, level, ss):
+    """{sentence: Chinese} for the sentences of this text that have a Chinese translation kept already: the one written
+    with a sentence's AI 讲解 (next_explains, kept for everyone), this level's first. Nothing is asked of the AI here; a
+    sentence with none has no line under it (中文辅助)."""
+    want, out = set(ss), {}
+    rows = c.execute('SELECT sentence, level, result FROM next_explains WHERE pack=?', (pid,)).fetchall()
+    for r in sorted(rows, key=lambda r: r['level'].split('@')[0].split('+')[0] != level):
+        if r['sentence'] in want and r['sentence'] not in out:
+            try:
+                zh = json.loads(r['result']).get('translation')
+            except (ValueError, AttributeError):
+                zh = None
+            if isinstance(zh, str) and zh.strip():
+                out[r['sentence']] = zh.strip()
+    return out
 
 
 def check(c, uid, data):
@@ -2071,13 +2097,16 @@ def explain(c, uid, data):
     if refused:
         return refused
     p = json.loads(row['content'])
-    level = (profile(c, uid) or {}).get('level') or 'B1'
+    prof = profile(c, uid) or {}
+    level, zh = prof.get('level') or 'B1', zh_help(prof)
     sentence = _text(data.get('sentence', ''), 600, 2)
     variant = c.execute('SELECT body FROM next_variants WHERE pack=? AND level=?', (p['id'], level)).fetchone()
     if sentence not in p['body'] and not (variant and sentence in variant['body']):
         return {'error': '只能讲解材料里的句子'}, 400
     meta = nodes_meta(c)
-    cached = c.execute('SELECT result FROM next_explains WHERE pack=? AND sentence=? AND level=?', (p['id'], sentence, ai_lang.key(level))).fetchone()
+    zh = zh and not ai_lang.en()  # (an English page keeps its English explanations)
+    key = ai_lang.key(level) + ('+zh' if zh else '')  # 中文辅助's own, kept for those learners
+    cached = c.execute('SELECT result FROM next_explains WHERE pack=? AND sentence=? AND level=?', (p['id'], sentence, key)).fetchone()
     if cached:
         return {'result': json.loads(cached['result']), 'cached': True}, 200
     hints = [f"{k['node']}（{meta.get(k['node'], {}).get('title', '')}）：{k['quote']}" for k in p.get('knowledge', []) if k.get('quote') and k['quote'] in sentence]
@@ -2086,7 +2115,7 @@ def explain(c, uid, data):
               '\n\n输出 JSON：{"translation":"自然的中文翻译","structure":"' + ai_lang.pick('一句话拆解句子主干和修饰成分', '一句英文拆解句子主干和修饰成分') + '",'
               '"points":[{"text":"句中原样片段","note":"' + ai_lang.pick('讲解（为什么这样用、语气、搭配）', '英文讲解（为什么这样用、语气、搭配）') + '","node":"相关语法节点 id 或 null"}],'
               '"pattern":{"frame":"可替换的句型框架，如 not A so much as B","example":"用这个框架造的一个新句子"}}。points 2–4 条。'
-              '\n\n学习者水平 ' + level + '（' + LEVELS[level]['label'] + '）。' + ai_lang.voice(level, _level_voice(level)) + ai_lang.tail())
+              '\n\n学习者水平 ' + level + '（' + LEVELS[level]['label'] + '）。' + ai_lang.voice(level, _level_voice(level)) + ai_lang.tail() + ai_lang.zh_help(zh))
     user = ('材料：' + p['title'] + '\n要讲解的句子：' + sentence + ('\n这句关联的语法节点：' + '；'.join(hints) if hints else ''))
 
     def convert(raw):
@@ -2105,11 +2134,11 @@ def explain(c, uid, data):
             out['pattern'] = {'frame': clean_text(pt['frame'], 1, 160), 'example': clean_text(pt.get('example') or '', 0, 300)}
         return out
 
-    result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-explain', p['id'], 'reading', {'pack': p['id'], 'sentence': sentence, 'level': level},
+    result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-explain', p['id'], 'reading', {'pack': p['id'], 'sentence': sentence, 'level': level, **({'zh': True} if zh else {})},
                              lambda: request_model([{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]), convert)
     if status != 200:
         return result, status
-    c.execute('INSERT OR IGNORE INTO next_explains VALUES(?,?,?,?,?)', (p['id'], sentence, ai_lang.key(level), json.dumps(result['result'], ensure_ascii=False), time.time()))
+    c.execute('INSERT OR IGNORE INTO next_explains VALUES(?,?,?,?,?)', (p['id'], sentence, key, json.dumps(result['result'], ensure_ascii=False), time.time()))
     c.commit()
     return {'result': result['result'], 'cached': False, 'remaining': result.get('remaining')}, 200
 
@@ -2162,7 +2191,7 @@ def variant(c, uid, data):
 # ---------- routing ----------
 
 def meta():
-    return {'levels': [{'id': k, 'label': v['label'], 'desc': v['desc'], 'sample': v['sample']} for k, v in LEVELS.items()],
+    return {'levels': [{'id': k, 'label': v['label'], 'plain': TARGETS.get(k, ''), 'desc': v['desc'], 'sample': v['sample']} for k, v in LEVELS.items()],
             'goals': [{'id': k, 'label': v} for k, v in GOALS.items()], 'themes': [{'id': k, 'label': v} for k, v in THEMES.items()],
             'minutes': list(MINUTES), 'voices': [{'id': k, 'label': v} for k, v in VOICES.items()],
             'goal_hints': GOAL_HINT, 'targets': [{'id': k, 'label': v} for k, v in TARGETS.items()], 'target_for': TARGET_FOR,

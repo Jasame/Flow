@@ -85,6 +85,8 @@
     const head = all.filter(s => shown(s) && ((setup && s.setup) || s.end));
     return places.some(s => s.id === from) ? head.concat(places) : head;
   }
+  // 「我是零基础，从头开始」 (PRODUCT-CHANGES 3): the level to reach A2, 中文辅助 on (07-prefs.js); here and on the one-page form
+  const ZERO_START = ['我是零基础，从头开始', '从最简单的句子学起：听和读的句子下面有中文，AI 用中文给你讲'];
   const INTRO_MINUTES = [5, 10, 20, 30];  // 每天大概多久 (next_service.MINUTES has these and more, for 我的 → 学习目标和水平)
   const INTRO = { el: null, steps: [], i: 0, done: null, prev: null, st: null, again: false, busy: false, tab: null, demo: 0, res: 0 };
   // how it moves (B9 and A0, 2026-11-26: 「新手引导是要有流畅的动画的哦」): both steps at once, fast then slow
@@ -100,7 +102,7 @@
     const steps = INTRO.steps = introSteps(!!opts.setup, !!opts.again, opts.from);
     INTRO.done = done; INTRO.again = !!opts.again; INTRO.prev = document.activeElement;
     INTRO.i = Math.max(0, steps.findIndex(s => s.id === opts.from)); INTRO.tab = null; INTRO.busy = false;
-    INTRO.st = INTRO.st || { goals: [], exam: '', target: '', days: 0, picked: false, dayPicked: false, identity: null, grade: null, goalsTouched: false, minutes: 0, date: '' };
+    INTRO.st = INTRO.st || { goals: [], exam: '', target: '', days: 0, picked: false, dayPicked: false, identity: null, grade: null, goalsTouched: false, minutes: 0, date: '', zero: false };
     const el = INTRO.el = document.createElement('div');
     el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'introT'); el.tabIndex = -1;
     // the tab bar's own icons and names, in its place at the bottom (nothing to tap: it only shows where things are)
@@ -390,6 +392,8 @@
     if (s.id === 'aim') {
       return `<div class="intro-body wg"><h2 class="intro-t">想达到什么水平？</h2>
         <p class="intro-d">按你的目标推荐了一档，可以改。现在的水平不用先测，以后在「能力」里测一下更准。</p>
+        <div class="intro-opts wg-goals intro-zero"><button class="opt" type="button" data-iz aria-pressed="${st.zero}"><span class="l">${ZERO_START[0]}</span><span class="d">${ZERO_START[1]}</span>
+          <svg class="ck" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg></button></div>
         <div class="intro-opts wg-targets" role="radiogroup" aria-label="想达到什么水平">${(M.targets || []).map(x => `<button class="opt" type="button" role="radio" data-it="${esc(x.id)}" aria-checked="false">
           <b>${esc(x.id)}</b><span class="d">${esc(x.label)}</span><span class="rec" hidden>推荐</span></button>`).join('')}</div>
         <h3 class="intro-h" id="introDaysH">一周大概能学几天？</h3>
@@ -448,10 +452,13 @@
         page.querySelectorAll('[data-it]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.it === st.target)); b.querySelector('.rec').hidden = b.dataset.it !== suggest(); });
         page.querySelectorAll('[data-id]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.id) === st.days)));
         page.querySelectorAll('[data-im]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.im) === st.minutes)));
+        page.querySelector('[data-iz]').setAttribute('aria-pressed', String(st.zero));
         page.querySelector('.intro-date').hidden = !(hasExam() && st.exam);
       };
-      page.querySelectorAll('[data-it]').forEach(b => b.onclick = () => { st.target = b.dataset.it; st.picked = true; sync(); });
+      page.querySelectorAll('[data-it]').forEach(b => b.onclick = () => { st.target = b.dataset.it; st.picked = true; st.zero = st.zero && st.target === 'A2'; sync(); });
       page.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { st.days = Number(b.dataset.id); st.dayPicked = true; sync(); });
+      // 我是零基础，从头开始 (PRODUCT-CHANGES 3): A2, and 中文辅助 on once saved; another target takes it off
+      page.querySelector('[data-iz]').onclick = () => { st.zero = !st.zero; if (st.zero) { st.target = 'A2'; st.picked = true; } sync(); };
       // 每天大概多久: none chosen until tapped (我的 then says 还没设); 考试日期 optional, left empty when not known
       page.querySelectorAll('[data-im]').forEach(b => b.onclick = () => { st.minutes = Number(b.dataset.im); sync(); });
       page.querySelector('.intro-date input').onchange = e => { st.date = e.target.value; };
@@ -471,6 +478,7 @@
       const b = INTRO.el.querySelector('.intro-go .intro-next'); INTRO.busy = true; b.disabled = true;
       try { await welcomeSave(prof, false); } catch (x) { INTRO.busy = false; if (b) b.disabled = false; toast(x.message); return; }
       if (phase1On()) TIPS.mark('identity');  // asked here (不想说 too): 今日 does not ask again
+      if (st.zero) setZhHelp(true);  // (after the profile: the account keeps it there)
       INTRO.busy = false;
       if (location.hash !== '#/') location.hash = '#/';
     }

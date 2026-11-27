@@ -103,6 +103,16 @@ def tail():
     return TAIL if en() else ''
 
 
+# 中文辅助 (next_service.zh_help, PRODUCT-CHANGES 3): a learner starting from zero asks in Chinese; on a Chinese page the
+# explaining tasks it reaches (AI 讲解, 情景对话) add this line last. An English page keeps its English (TAIL).
+ZH_HELP = '\n\n中文辅助：学习者用中文提问时先用中文回答，再给英文说法；解释用中文。'
+
+
+def zh_help(on):
+    """The 中文辅助 line, when it is on for this learner and the page is in Chinese; else nothing."""
+    return ZH_HELP if on and not en() else ''
+
+
 def key(level):
     """The level a result kept for everyone is filed under (next_explains, next_dialog_openers): 'B1', or 'B1@en' for an
     English page's, so each language is written once and the console's samples and 「重写」 reach both."""

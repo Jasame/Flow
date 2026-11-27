@@ -20,6 +20,7 @@
     blocks.push(['card_review', '复习卡', two(['simple', '简洁'], ['detailed', '详细']), KNOW.view('review')]);
     blocks.push(['know', '背单词「认识」在', two(['left', '左边'], ['right', '右边']), KNOW.side()]);
     blocks.push(['tap', '点卡片作答', two(['on', '开'], ['off', '关']), KNOW.tap() ? 'on' : 'off']);  // until chosen: this device's own (a finger on, a mouse off)
+    blocks.push(['zh', '中文辅助（每句下面有中文）', two(['on', '开'], ['off', '关']), zhHelp() ? 'on' : 'off']);  // 07-prefs.js
     const at = Math.max(0, TEXT_SIZES.findIndex(x => x[0] === TEXT.size));
     // 界面语言 on the title row's right (语流 E1, 07-lang.js): 中文 | English
     view.innerHTML = `<div class="hb-top"><h1 class="h1 hb-h"><a class="hb-back" href="#/me" aria-label="返回我的">‹</a>使用习惯</h1>${typeof langSwitchHTML === 'function' ? langSwitchHTML() : ''}</div>
@@ -42,6 +43,7 @@
       else if (key === 'card_new' || key === 'card_review') KNOW.setView(key === 'card_new' ? 'new' : 'review', v);
       else if (key === 'know') { KNOW.set(v); TIPS.mark('know-side'); }  // chosen here: 「『认识』换到右边了」 is not needed (08-tips.js)
       else if (key === 'tap') KNOW.setTap(v === 'on');
+      else if (key === 'zh') setZhHelp(v === 'on');
       else if (key === 'lh') { TEXT.lh = v; save('flow-next-text', TEXT); applyText(); prefSave('lh', v); }
     });
     // 字号: three stops; the sample follows while it moves, the choice is kept when let go

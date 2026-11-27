@@ -58,6 +58,34 @@ class NextServiceTests(unittest.TestCase):
         self.assertTrue(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 10})[0]['profile']['minutes_set'])  # 10 chosen by hand
         self.assertEqual(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 7})[0]['profile']['minutes'], 10)  # not one of MINUTES
 
+    def test_zero_start_chinese_help_and_an_untested_level(self):
+        """「我是零基础，从头开始」 (PRODUCT-CHANGES 3): A2, 中文辅助 kept with the account (使用习惯 zh), the sentences' Chinese
+        that is kept already in the material (no AI asked), 还没测 until a test, the levels in plain words."""
+        p = nx.save_profile(self.c, 1, {'goals': ['daily'], 'target': 'A2', 'level': 'A2', 'level_source': 'guess'})[0]['profile']
+        self.assertEqual((p['level'], p['target'], p['level_source']), ('A2', 'A2', 'guess'))
+        self.assertFalse(nx.zh_help(p))
+        self.assertEqual(nx.set_prefs(self.c, 1, {'zh': 'on'}), ({'prefs': {'zh': 'on'}}, 200))
+        self.assertTrue(nx.zh_help(nx.profile(self.c, 1)))
+        self.assertEqual(nx.set_prefs(self.c, 1, {'zh': 'maybe'})[1], 400)
+        self.assertTrue(nx.home(self.c, 1, 'B1')['level_guess'])  # 还没测: 今日 offers 测词汇量
+        pid = nx.home(self.c, 1, 'A2')['today'][0]['id']
+        ss = nx.material(self.c, 1, pid)[0]['sentences']
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, ss[0], 'B1', json.dumps({'translation': '别的档的译文'}), 0))
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, ss[0], 'A2', json.dumps({'translation': '第一句的中文'}), 0))
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, ss[1], 'B2@en', json.dumps({'translation': '第二句的中文'}), 0))
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, 'Not in this text.', 'A2', json.dumps({'translation': '无关'}), 0))
+        self.c.commit()
+        with patch('chat_service.request_model', side_effect=AssertionError('no AI when the page opens')):
+            m, st = nx.material(self.c, 1, pid)
+        self.assertEqual(st, 200)
+        self.assertEqual(m['sentence_zh'], {ss[0]: '第一句的中文', ss[1]: '第二句的中文'})  # this level's first; only this text's
+        __import__('ability_radar').record(self.c, 1, 'vocab', 30, {'estimate': 1500})  # 测词汇量 taken
+        self.assertFalse(nx.home(self.c, 1, 'B1')['level_guess'])
+        meta = nx.meta()
+        self.assertEqual({t['id']: t['label'] for t in meta['targets']},
+                         {'A2': '能看懂简单句子', 'B1': '能读日常短文', 'B2': '能读一般文章、开会交流', 'C1': '能读专业和长文章'})
+        self.assertEqual(next(l for l in meta['levels'] if l['id'] == 'A2')['plain'], '能看懂简单句子')
+
     def test_daily_picks_are_stable_within_a_day_and_skip_finished_material(self):
         a = [x['id'] for x in nx.home(self.c, 1, 'B1')['today']]
         self.assertEqual(a, [x['id'] for x in nx.home(self.c, 1, 'B1')['today']])
@@ -829,3 +857,51 @@ class IntroStepsTests(unittest.TestCase):
         self.assertIn('p.exam && examShort(p.exam)', me)
         self.assertNotIn('每天 ${p.minutes || 10} 分钟', me)
         self.assertIn("'每天多久还没设': 'Daily time not set'", (self.SRC / '01-en-me.js').read_text(encoding='utf-8'))
+
+
+class ZhHelpPageTests(IntroStepsTests):
+    """中文辅助 on the pages (PRODUCT-CHANGES 3): kept like the other 使用习惯 (07-prefs.js), the zero start turning it on,
+    each sentence's Chinese under it on 听 and 读 when on (and nothing when off), 还没测 and 测词汇量 for a level never measured."""
+
+    def test_sentence_chinese_only_when_on(self):
+        import re as _re
+        src = (self.SRC / '21-study-listen.js').read_text(encoding='utf-8')
+        fns = _re.search(r'    const sentZh = .*?\n    const zhHelpNote = .*?\n.*?\n', src, _re.S).group(0)
+        js = ('const esc = s => s; let on = false; const zhHelp = () => on; const m = {sentence_zh: {"A b.": "甲乙。"}};' + fns +
+              'const off = [sentZh("A b.", "line-zh"), zhHelpNote(["A b.", "C d."])]; on = true;'
+              'console.log(JSON.stringify([off, sentZh("A b.", "line-zh"), sentZh("C d.", "sent-zh"), zhHelpNote(["A b.", "C d."]), zhHelpNote(["A b."])]));')
+        off, one, none, note, full = self.node(js)
+        self.assertEqual(off, ['', ''])
+        self.assertEqual(one, '<span class="line-zh" data-zh lang="zh-CN">甲乙。</span>')
+        self.assertEqual(none, '')
+        self.assertIn('有的句子还没有中文', note); self.assertEqual(full, '')
+        self.assertIn("${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div>", src)  # 听: in the line (blurred in 只听不看)
+        read = (self.SRC / '22-study-read.js').read_text(encoding='utf-8')
+        self.assertIn("${sentZh(s, 'sent-zh')}", read); self.assertIn("zhHelp() ? ' zh-help' : ''", read)
+
+    def test_kept_like_the_other_habits_and_turned_on_by_the_zero_start(self):
+        prefs = (self.SRC / '07-prefs.js').read_text(encoding='utf-8')
+        self.assertIn("localStorage.getItem('flow-zh-help')", prefs)
+        self.assertIn("function setZhHelp(on) { PREF_IO.zh.put(on ? 'on' : 'off'); prefSave('zh', on ? 'on' : 'off'); }", prefs)
+        self.assertIn("['zh', '中文辅助（每句下面有中文）'", (self.SRC / '81-habits.js').read_text(encoding='utf-8'))
+        intro = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        self.assertIn("if (st.zero) { st.target = 'A2'; st.picked = true; }", intro)
+        self.assertIn('if (st.zero) setZhHelp(true);', intro)
+        self.assertIn("'我是零基础，从头开始'", intro)
+        self.assertIn('if (zero) setZhHelp(true);', (self.SRC / '09-start.js').read_text(encoding='utf-8'))
+
+    def test_a_level_never_measured_says_so(self):
+        import re as _re
+        start = (self.SRC / '09-start.js').read_text(encoding='utf-8')
+        un = _re.search(r'  const levelUntested = .*?\n', start).group(0)
+        guess = _re.search(r'  function levelGuessHTML\(h\) \{.*?\n  }\n', start, _re.S).group(0)
+        js = ('const esc = s => s; const load = () => 0; let S = {user: null};' + un + guess +
+              'const g = [levelUntested({level_source: "guess"}), levelUntested({level_source: "self"})];'
+              'S = {user: {id: 1}, home: {level_guess: true}}; g.push(levelUntested({level_source: "placed"})); S.home.level_guess = false; g.push(levelUntested({level_source: "guess"}));'
+              'console.log(JSON.stringify([g, levelGuessHTML({level_guess: true, level: "A2"}), levelGuessHTML({level_guess: false, level: "A2"})]));')
+        un_, notice, none = self.node(js)
+        self.assertEqual(un_, [True, False, True, False])
+        self.assertIn('现在的水平还没测，文章先按 A2 挑', notice); self.assertIn('href="#/vocab/test"', notice); self.assertIn('测词汇量（约 3 分钟）', notice)
+        self.assertEqual(none, '')
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn("untested ? '水平还没测'", me); self.assertIn("(untested ? '还没测' : lv.id)", me)

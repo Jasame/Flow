@@ -858,7 +858,7 @@ if UI_SERVER:
     except Exception: pass
     p.js(f"document.cookie = 'flow_session={tok}; path=/; SameSite=Lax'"); p.reload()
 if p.js("location.hash").startswith('#/welcome'):
-    for t in ('留在内测版', '日常交流', 'B1读懂一般文章', '开始学习'):
+    for t in ('留在内测版', '日常交流', 'B1能读日常短文', '开始学习'):
         p.tap(t, 1)
     time.sleep(2)
 p.js("document.querySelector('#sheet:not([hidden]) [data-close]')?.click()")

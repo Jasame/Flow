@@ -112,6 +112,8 @@
     '适合我的版本（{x} · AI 改写）': 'My level ({1} · rewritten by AI)', '原文（{x}）': 'Original ({1})',
     // 29-paras.js: 自动分段 of an imported text pasted in one block
     '按原文显示': 'Show as pasted', '自动分段': 'Split into paragraphs', '按原文显示（一整段）': 'Shown as pasted (one block)', '已自动分段': 'Split into paragraphs',
+    '有的句子还没有中文：在「读」里点句尾 ✦，AI 讲解里有整句的中文，以后就显示在句子下面。': 'Some sentences have no Chinese yet: in Read, tap ✦ at the end of a sentence; the AI explanation translates it, and from then on the Chinese shows under it.',
+    '这篇的句子还没有中文：在「读」里点句尾 ✦，AI 讲解里有整句的中文，以后就显示在句子下面。': 'The sentences of this text have no Chinese yet: in Read, tap ✦ at the end of a sentence; the AI explanation translates it, and from then on the Chinese shows under it.',
     '中文导读': 'In Chinese', '改写成 {x} 难度': '{1} version', '这篇原文是 {x}，你选的是 {x}': 'This text is {1}; your level is {2}',
     '伴读': 'Read along', '本篇词汇': 'Text vocabulary', '点正文里的词，解释在这里打开': 'Tap a word in the text and its entry opens here', '可能超出你的水平': 'May be above your level', '你在背的词': 'Words you are learning',
     '点词查词，点句尾 ✦ 讲解整句，长按拖选可收藏': 'Tap a word to look it up, tap ✦ to explain a sentence, press and drag to save',
