@@ -291,6 +291,15 @@ class SprintTests(unittest.TestCase):
             x = json.loads(r['extra'])
             self.assertTrue(r['text'] and 2 <= len(x['options']) <= 4 and 0 <= x['answer'] < len(x['options']) and x['evidence'], r['norm'])
         self.assertGreater(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=2 AND norm LIKE 'xq:tem8:proof%'").fetchone()[0], 0)
+        # the weekly set's reading part too (its grammar already did): the missed question of that passage
+        p, _ = ex.paper(self.c, 3, 'cet6')
+        key = json.loads(self.c.execute('SELECT content FROM next_exam_papers WHERE id=?', (p['paper'],)).fetchone()['content'])['reading']
+        picks = [(r['answer'] + 1) % 4 if i == 1 else r['answer'] for i, r in enumerate(key)]
+        ex.submit(self.c, 3, {'paper': p['paper'], 'answers': {'reading': picks[:-1] + [None]}, 'seconds': 60})
+        got = [r['norm'] for r in self.c.execute("SELECT norm FROM next_cards WHERE user_id=3 AND source='mistake' AND skill='reading'")]
+        self.assertEqual(got, [f"q:{key[1]['pack']}:1"])
+        q = json.loads(nx._pack_row(self.c, 3, key[1]['pack'])['content'])['questions'][1]
+        self.assertEqual(q['answer'], key[1]['answer'])
 
     # ---------------- r28 第 4 段: 考试小练 every day, the full set sized to the minutes a day ----------------
 
