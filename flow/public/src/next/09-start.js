@@ -120,7 +120,7 @@
     view.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { st.minutes = Number(b.dataset.min); view.querySelectorAll('[data-min]').forEach(x => x.setAttribute('aria-checked', String(x === b))); });
     view.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => { const t = b.dataset.theme; st.themes = st.themes.includes(t) ? st.themes.filter(x => x !== t) : st.themes.concat(t); b.setAttribute('aria-pressed', String(st.themes.includes(t))); });
     // 注册 and 登录 side by side, one as plain to see as the other (the owner on WeChat, 2026-11-25: 「注册一般和登录是一级的」)
-    const login = document.getElementById('wgLogin'); if (login) login.onclick = () => openLogin();
+    const login = document.getElementById('wgLogin'); if (login) login.onclick = () => openLogin('', 'pw');
     const reg = document.getElementById('wgReg'); if (reg) reg.onclick = () => openLogin('', 'reg');
     sync();
     document.getElementById('wgGo').onclick = async e => {

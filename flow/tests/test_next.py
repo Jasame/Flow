@@ -813,6 +813,60 @@ class EmailLinesTests(unittest.TestCase):
         self.assertEqual(len(first[0]), len(ls[0]))  # word offsets unchanged
 
 
+class AuthSheetTests(unittest.TestCase):
+    """登录和注册 (PRODUCT-CHANGES 8, 02-shell.js): a device that never signed in opens the sheet on 注册, one that has on
+    登录; switching tabs or an error keeps the email and username typed, never the password or the code."""
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def node(self, js):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        parts = [_re.search(r"  const SIGNED_IN = .*?\n", shell).group(0), _re.search(r"  const authTabFirst = .*?\n", shell).group(0),
+                 _re.search(r"  const AUTH_KEEP = .*?\n", shell).group(0), _re.search(r"  function authKeep\(.*?\n  }\n", shell, _re.S).group(0)]
+        head = ('const store = {}; const load = k => (k in store ? JSON.parse(store[k]) : null);'
+                'const save = (k, v) => { if (v == null) delete store[k]; else store[k] = JSON.stringify(v); };'
+                # a form as the sheet draws it: its fields by name, and the input listener authKeep adds
+                'function form(names) { const f = { elements: {}, on: [], addEventListener(t, fn) { this.on.push(fn); } };'
+                ' names.forEach(n => { f.elements[n] = { value: "" }; }); return f; }'
+                'function type(f, vals) { Object.keys(vals).forEach(n => { f.elements[n].value = vals[n]; }); f.on.forEach(fn => fn()); }'
+                'const vals = f => { const o = {}; Object.keys(f.elements).forEach(n => { o[n] = f.elements[n].value; }); return o; };')
+        return json.loads(subprocess.run(['node', '-e', head + ''.join(parts) + js], capture_output=True, text=True, check=True).stdout)
+
+    def test_first_tab_new_and_returning_device(self):
+        got = self.node('const a = authTabFirst(); save(SIGNED_IN, 1); console.log(JSON.stringify([a, authTabFirst()]));')
+        self.assertEqual(got, ['reg', 'pw'])
+        shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        self.assertIn("tab = teacher ? 'reg' : tab || authTabFirst();", shell)  # no tab named (登录 / 注册, an AI feature): the device decides
+        self.assertIn('if (S.user && !load(SIGNED_IN)) save(SIGNED_IN, 1);', shell)  # set whenever someone is signed in
+        self.assertIn('function needLogin(reason) { openLogin(reason); return false; }', shell)  # AI features for a guest
+        # the buttons that say just 登录 still open 登录
+        self.assertIn("login.onclick = () => openLogin('', 'pw')", (self.SRC / '09-start.js').read_text(encoding='utf-8'))
+        self.assertIn("openLogin('', a === 'reg' ? 'reg' : 'pw')", (self.SRC / '08-intro.js').read_text(encoding='utf-8'))
+        self.assertNotIn("openLogin('')", (self.SRC / '82-class.js').read_text(encoding='utf-8'))
+
+    def test_tab_switch_keeps_email_and_username_only(self):
+        got = self.node(
+            'const reg = form(["email", "code", "username", "password"]); authKeep(reg, "reg");'
+            'type(reg, {email: "li@example.com", code: "123456", username: "小李", password: "a secret phrase"});'
+            'const pw = form(["username", "password"]); authKeep(pw, "pw");'          # 注册 → 登录
+            'const code = form(["email", "code"]); authKeep(code, "code");'           # → 用邮箱验证码登录
+            'const back = form(["email", "code", "username", "password"]); authKeep(back, "reg");'  # → 注册 again
+            'const pw2 = form(["username", "password"]); authKeep(pw2, "pw"); type(pw2, {username: "wang@example.com"});'
+            'const reg2 = form(["email", "code", "username", "password"]); authKeep(reg2, "reg");'
+            'console.log(JSON.stringify([vals(pw), vals(code), vals(back), vals(reg2)]));')
+        pw, code, back, reg2 = got
+        self.assertEqual(pw, {'username': '小李', 'password': ''})
+        self.assertEqual(code, {'email': 'li@example.com', 'code': ''})
+        self.assertEqual(back, {'email': 'li@example.com', 'code': '', 'username': '小李', 'password': ''})
+        self.assertEqual(reg2['email'], 'wang@example.com')  # 登录's box held an email: kept as the email
+        self.assertEqual(reg2['password'], ''); self.assertEqual(reg2['code'], '')
+        shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        self.assertIn("closeSheet(); AUTH_KEEP.email = AUTH_KEEP.username = '';", shell)  # emptied once signed in
+        self.assertIn('authKeep(form, tab);', shell)
+
+
 class IntroStepsTests(unittest.TestCase):
     """新手引导缩短 (PRODUCT-CHANGES 2, 08-intro.js): the setting steps end on 都设好了, the places only when asked for;
     the profile they save carries the minutes and exam date chosen; 我的 says 还没设 for minutes never chosen."""
