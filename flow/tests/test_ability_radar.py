@@ -91,6 +91,24 @@ class RadarTests(unittest.TestCase):
         dims = {d['id']: d for d in AR.radar(self.c, 1)['dims']}
         self.assertEqual((dims['writing']['level'], dims['speaking']['level']), ('B1', 'A2'))
 
+    def test_what_the_writing_test_corrects_goes_to_the_mistake_book(self):
+        # 错题本 says errors found in writing are collected; a 写作测评 that found some left it at 共 0 道 (2026-11-27)
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': '例子具体。', 'next': ['多用连接词'],
+                 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词', 'node': None}, {'from': '—', 'to': 'x', 'why': ''}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        text = 'I very like cooking because I live alone now and it is cheap. ' * 5
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')) as m:
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': text, 'request_id': 'assess-writing-0101'})
+        self.assertEqual(code, 200); self.assertIn('"fixes"', m.call_args[0][0][1]['content'])
+        self.assertEqual(r['result']['fixes'][0]['to'], 'I really like')
+        cards = nx.cards(self.c, 1, f='mistake')['items']
+        self.assertEqual([(x['kind'], x['text']) for x in cards], [('fix', 'I really like')])
+        row = self.c.execute('SELECT skill, extra, context FROM next_cards WHERE id=?', (cards[0]['id'],)).fetchone()
+        self.assertEqual((row['skill'], json.loads(row['extra'])['rid']), ('writing', 'assess-writing-0101'))
+        self.assertIn('I very like', row['context'])
+        detail = json.loads(self.c.execute("SELECT detail FROM next_assess WHERE skill='writing'").fetchone()[0])
+        self.assertEqual(detail['rid'], 'assess-writing-0101')
+
     def test_the_plan_works_on_the_widest_gap_and_asks_for_a_test_every_few_days(self):
         AR.set_goals(self.c, 1, {'goals': {k: 'B2' for k in ('listening', 'reading', 'speaking', 'writing')}})
         AR.record(self.c, 1, 'reading', 58); AR.record(self.c, 1, 'writing', 30)
