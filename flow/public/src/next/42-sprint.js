@@ -59,7 +59,7 @@
         `<p class="small">${book} has ${enCount(cd.left, 'word')} left. At your ${cd.daily} a day, you will learn only ${num(cd.reach)} by ${mdDay(cd.last_new)} (keeping ${enCount(cd.review_days, 'day')} for review).</p>
         ${cd.too_many ? `<p class="small">Finishing them all needs ${num(cd.need)} a day. That is too many: in a month you would review hundreds a day and forget them. Try ${cd.suggest} a day and learn the ${num(cd.suggest_reach)} most common words first (word books list common words first).</p>`
           : `<p class="small">To finish on time you need ${num(cd.need)} a day.</p>`}`) + slow;
-      act = btn(cd.suggest, zhEn(`改成每天 ${cd.suggest} 个`, `Change to ${cd.suggest} a day`));
+      act = cd.daily === cd.suggest ? '' : btn(cd.suggest, zhEn(`改成每天 ${cd.suggest} 个`, `Change to ${cd.suggest} a day`));  // already at the suggestion (40 of too many): nothing to change to
     }
     return `<section class="card flat sp-pace st-${cd.status}" aria-labelledby="spPaceH"><h2 class="h3" id="spPaceH">${head}</h2>${body}${act ? `<div class="row">${act}</div>` : ''}</section>`;
   }

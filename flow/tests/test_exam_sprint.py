@@ -159,6 +159,16 @@ class SprintTests(unittest.TestCase):
         self.c.execute('UPDATE next_profiles SET exam_date=? WHERE user_id=1', (self.day(-3),)); self.c.commit()
         self.assertEqual(sp.countdown(self.c, 1, self.now)['status'], 'past')
 
+    def test_no_button_to_change_to_the_number_the_plan_already_has(self):
+        # 背词节奏：跟不上 with 70-odd a day needed: the suggestion is EASY_MAX, and a plan already at it was still offered
+        # 「改成每天 40 个」 (a learner, 2026-11-27)
+        self.goal('cet4', 60)
+        vs.save_plan(self.c, 1, {'book': 'cet4', 'daily_new': sp.EASY_MAX, 'retention': 0.9})
+        cd = sp.countdown(self.c, 1, self.now)
+        self.assertEqual((cd['status'], cd['daily'], cd['suggest']), ('behind', sp.EASY_MAX, sp.EASY_MAX))
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '42-sprint.js').read_text(encoding='utf-8')
+        self.assertIn("act = cd.daily === cd.suggest ? '' : btn(cd.suggest, zhEn(`改成每天 ${cd.suggest} 个`, `Change to ${cd.suggest} a day`));", js)
+
     def test_words_studied_and_skipped_are_not_left(self):
         self.goal('cet4', 40)
         vs.save_plan(self.c, 1, {'book': 'cet4', 'daily_new': 20, 'retention': 0.9})
