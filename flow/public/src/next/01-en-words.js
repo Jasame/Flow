@@ -173,6 +173,7 @@
     '不限时间：每天到期的复习和新词都排进今天。': 'No limit: every due review and new word goes into today.',
     '按单词每天 {n} 分钟，每天大约能学 {n} 个新词。': 'With {1} min of word time a day, you can learn about {2} new {2|word|words} a day.',
     '按单词每天 {x} 分钟，每天大约能学 {x} 个新词{x}。': 'With {1} min of word time a day, you can learn about {2} new {2|word|words} a day{3}.',
+    '赶上考试，单词每天至少要 {n} 分钟，比选的 {n} 分钟多。{x}': 'To make your exam, words need at least {1} min a day, more than the {2} you chose. {3}',
     '。每天 {n} 个新词，一个月后单词每天约 {n} 分钟，比 {n} 分钟多：可以把单词时间改长，或者新词改成 {n} 个': '. {1} new words a day would take about {2} min a day in a month, more than {3} min: give words more time, or make it {4} new words',
     '新词改成每天 {n} 个': 'Make it {1} new {1|word|words} a day',
     '每天 {n}:{n} 会提醒你': "We'll remind you daily at {1}:{2}", '提醒时间已更新': 'Reminder time updated',

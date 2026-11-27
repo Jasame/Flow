@@ -597,6 +597,21 @@ class WordCapTests(unittest.TestCase):
             self.assertEqual(vs.next_book(self.c, 1, 'cet6'), 'ielts')  # going abroad: 雅思 after 六级
             self.assertIsNone(vs.next_book(self.c, 1, 'gre'))
 
+    def test_the_plan_page_counts_the_exam_floor_under_the_chosen_minutes(self):
+        # 单词每天 30 分钟 and 40 new words a day with an exam to make (a learner, 2026-11-27): the 单词 page said 单词每天
+        # 65 分钟 (the exam's floor) while the plan page worked from 30: 「每天大约能学 18 个新词」, 学完 in 298 days, not 134
+        import exam_sprint
+        self.plan(30, daily=40)
+        with patch('exam_sprint.countdown', return_value={'need': 294, 'book': 'core', 'plan_book': 'core', 'too_many': True, 'suggest': exam_sprint.EASY_MAX}), \
+                patch.object(vs.time, 'time', lambda: self.now):
+            o = vs.overview(self.c, 1)
+        self.assertEqual(o['word_floor'], -(-exam_sprint.EASY_MAX * vs._per_new(0.9) * vs.ANSWER_SECONDS // 60))
+        self.assertEqual(o['cap'], o['word_floor']); self.assertGreater(o['word_floor'], 30)
+        self.assertEqual(o['book']['pace'], 40)  # the server's own estimate: the floor holds 40 new words a day
+        self.assertEqual(vs.fit_new(o['word_floor'], 0.9, vs.ANSWER_SECONDS), 40)
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
+        self.assertIn('const cap = wm ? Math.max(wm, floor) : o.word_auto', js)  # the plan page: the same cap, so the same days
+
     def test_the_plan_keeps_its_word_minutes(self):
         self.plan(8)
         self.assertEqual(vs.plan(self.c, 1)['word_minutes'], 8)
