@@ -155,8 +155,13 @@
     const book = o.book ? `<a class="wp-blk wp-book" href="#/vocab/plan">${fiTile('book')}
         <span class="wp-bk"><span class="wp-bk-t"><b>《${esc(o.book.title)}》</b><span class="wp-num">${o.book.started} / ${o.book.size - (o.book.skipped || 0)}</span></span>
           <span class="vbar"><i data-w="${o.book.started / Math.max(1, o.book.size - (o.book.skipped || 0)) * 100}"></i></span>
-          <span class="wp-bk-s">${o.plan ? `每天 ${o.plan.daily_new} 个新词 · ` : ''}${o.book.finish ? '预计 ' + dayLabel(o.book.finish) + '学完' : '已全部学过'}${o.book.skipped ? ` · 跳过 ${o.book.skipped} 个常用词` : ''}${o.plan ? ` · 目标记住率 ${Math.round(o.plan.retention * 100)}%` : ''}</span>
+          ${o.book.left ? `<span class="wp-bk-goal" id="bookWeek">这周学 ${o.book.week} 个${o.book.exam ? ` · 到考试前能学完 ${o.book.exam.share}%` : ''}</span>` : ''}
+          <span class="wp-bk-s">${o.plan ? `每天 ${o.plan.daily_new} 个新词 · ` : ''}${o.book.finish ? '预计 ' + dayLabel(o.book.finish) + '学完' : '已全部学过'}${o.book.skipped && !o.book.guess ? ` · 跳过 ${o.book.skipped} 个常用词` : ''}${o.plan ? ` · 目标记住率 ${Math.round(o.plan.retention * 100)}%` : ''}</span>
           <span class="wp-link">换词书或改计划 ›</span></span></a>` : '';
+    // 估计已会 (PRODUCT-CHANGES 5): the words the vocabulary test let the plan leave out, said and one tap from the list
+    const gs = bk && bk.guess;
+    const guessRow = gs && (gs.n || !gs.on) ? `<a class="wp-blk wp-row wp-guess" href="#/vocab/guess" id="guessLink">${fi('calok')}<span>${gs.on
+      ? `估计已会 ${gs.n} 个，没放进计划` : '测试显示你认识的词，现在也在计划里'}</span><b class="wp-link">看看 ›</b></a>` : '';
     const soon = bk && !bk.done && bk.soon ? `<p class="wp-note" id="bookSoon">《${esc(bk.title)}》还剩 ${bk.left} 个新词，大约 ${bk.days} 天背完。${nb ? `接下来推荐《${esc(nb.title)}》：你学过的词会跳过，还剩约 ${nb.new.toLocaleString()} 个新词。` : ''}</p>` : '';
     const done = !bk || !bk.done || rested ? '' : `<section class="wp-blk stack-s" id="bookDone"><h2 class="wp-blk-t">《${esc(bk.title)}》背完了</h2>
         <p class="wp-note">${bk.exam_first ? '离考试还有一段时间，先把学过的词复习牢，考完再换下一本。' : nb ? `接下来推荐《${esc(nb.title)}》：你学过的词会跳过，还剩约 ${nb.new.toLocaleString()} 个新词。` : '可以在背词计划里换一本接着背。'}</p>
@@ -172,7 +177,7 @@
             : `<div class="wp-blk-h"><h2 class="wp-blk-t">今天的都完成了</h2></div><p class="wp-note">已完成 ${o.done_today} 次 · 明天预计 ${o.forecast[1]} 个复习</p>`}
           ${note}</section>
           ${n ? '<a class="btn primary wp-go" href="#/review">开始背单词</a>' : o.later ? '<a class="btn primary wp-go" href="#/review/more" id="moreRev">继续复习</a>' : '<button class="btn primary wp-go" type="button" id="moreNew">再学 10 个</button>'}
-          ${book}${soon}${done}</div>`
+          ${book}${guessRow}${soon}${done}</div>`
       : `<section class="wp-blk wp-today stack-s"><h2 class="wp-blk-t">开始背单词</h2><p class="wp-lead">选一本词书，每天几个新词，按遗忘曲线复习</p>
           <p class="wp-note">例句来自你读的文章，还能听原文录音。不选词书也可以：读文章时点词收藏，收藏的词同样按遗忘曲线复习。</p>
           ${n ? `<div class="wp-row">${fi('again')}<span>收藏的词：复习 ${o.due} · 待学 ${o.new}</span><a class="wp-link" href="#/review">开始复习 ›</a></div>` : ''}</section>
@@ -440,6 +445,16 @@
     });
   }
 
+  // 这周学 N 个 · 到考试前能学完 X% (PRODUCT-CHANGES 5): the plan page's main figure from its own choices, as the server's
+  // vocab_service.week_goal (the last week, a third of a short run-up, is for review only: exam_sprint.countdown)
+  function planGoal(started, left, pace, examDays) {
+    const out = { week: Math.min(left, pace * 7), exam: null };
+    if (examDays > 0) {
+      const study = Math.max(1, examDays - Math.min(7, Math.floor(examDays / 3))), reach = Math.min(left, pace * study);
+      out.exam = { days: examDays, study_days: study, reach, share: reach >= left ? 100 : Math.floor(100 * (started + reach) / Math.max(1, started + left)) };
+    }
+    return out;
+  }
   async function planView() {
     if (!S.user) return needLogin('登录后才能制定背词计划。');
     const o = await api('/api/next/vocab');
@@ -469,7 +484,10 @@
         <span class="muted tiny">做到这个时间，今天的单词就算完成；剩下的复习按遗忘风险留到之后几天，想多背随时可以继续。</span></div>
       <div class="section stack-s"><h2 class="h2">目标记住率</h2><div class="chips" id="rt">${o.retention_options.map(v => `<button class="chip" data-v="${v}" aria-pressed="${v === ret}">${Math.round(v * 100)}%</button>`).join('')}</div>
         <span class="muted tiny">系统会在你记住的概率降到这个数时安排复习。越高记得越牢，但每天复习更多；90% 是比较均衡的选择。</span></div>
-      ${o.plan && o.plan.estimate ? `<label class="section checkline"><input type="checkbox" id="skipKnown" ${o.plan.skip_rank ? 'checked' : ''}>跳过测试显示你已经认识的常用词${o.plan.test_skip ? `（词频前 ${o.plan.test_skip} 位）` : ''}，按词频的词书不受影响</label>` : ''}
+      ${o.plan && o.plan.estimate ? `<div class="section stack-s"><label class="checkline"><input type="checkbox" id="skipKnown" ${o.plan.skip_rank ? 'checked' : ''}>跳过测试显示你已经认识的常用词${o.plan.test_skip ? `（词频前 ${o.plan.test_skip} 位）` : ''}，按词频的词书不受影响</label>
+        ${o.book && o.book.guess ? '<a class="link small" href="#/vocab/guess" id="guessPlan">看看估计已会的是哪些，不认识的放回去学 ›</a>' : ''}</div>` : ''}
+      <div class="section card flat stack-s plan-goal" id="planGoal" aria-live="polite"><span class="kicker">按现在的设置</span>
+        <b class="plan-week" id="pgWeek"></b><span class="small" id="pgExam"></span><span class="tiny muted" id="pgDays"></span></div>
       <div class="section row savebar"><button class="btn primary" id="savePlan">${o.plan ? '保存' : '开始背'}</button><a class="btn ghost" href="#/cards">取消</a></div>
       <div class="section card flat stack-s" id="remind"><h2 class="h2">复习提醒</h2>
         <span class="muted tiny">遗忘曲线最怕"到期没人提醒"。选一个每天方便的时间：</span>
@@ -484,7 +502,6 @@
       const sk = document.getElementById('skipKnown'), b = meta(book);
       const skip = book === 'core' || (sk ? sk.checked : true) ? (b.skippable || 0) : 0;
       const done = o.book && o.book.id === book ? o.book.started : 0;
-      const days = Math.ceil(Math.max(0, (b.size || 0) - skip - done) / daily);
       document.getElementById('bookNow').textContent = b.title ? `已选《${b.title}》，${(b.count || b.size || 0).toLocaleString()} 词` : '还没选词书';
       document.getElementById('bookSelInfo').innerHTML = b.title ? `${b.blurb ? `<span class="small">${esc(b.blurb)}</span>` : ''}${book === o.suggested_book ? ' <span class="pill green">推荐</span>' : ''}
         ${b.basis ? `<details class="basis"><summary>这份词书怎么来的</summary><p class="tiny muted">${esc(b.basis)}</p></details>` : ''}` : '<span class="small muted">点上面的考试，或点「换一本」挑一本。</span>';
@@ -501,9 +518,17 @@
       const floor = wm && o.plan && book === o.plan.book ? o.word_floor || 0 : 0;
       const cap = wm ? Math.max(wm, floor) : o.word_auto, perNew = L.per_new + (L.month_reviews_per_new[String(ret)] || 6) * L.per_review;
       const fit = cap ? Math.max(1, Math.floor(cap * 60 / L.answer_seconds / perNew)) : 0, slow = cap && daily > fit;
-      const capDays = cap ? Math.ceil(Math.max(0, (b.size || 0) - skip - done) / Math.min(daily, fit)) : days;
-      document.getElementById('dnHint').textContent = !b.title ? '先在上面选一本词书。' : `学完《${b.title}》大约需要 ${capDays} 天${skip ? `（跳过 ${skip} 个常用词）` : ''}；每天 ${daily} 个新词，一个月后每天大约要复习 ${month} 个${heavy && !cap
+      const pace = cap ? Math.min(daily, fit) : daily, left = Math.max(0, (b.size || 0) - skip - done), capDays = Math.ceil(left / pace);
+      document.getElementById('dnHint').textContent = !b.title ? '先在上面选一本词书。' : `每天 ${daily} 个新词，一个月后每天大约要复习 ${month} 个${heavy && !cap
         ? `。按现在的设置，一个月后每天大约要 ${mins} 分钟${ten ? '。时间紧的话，可以改成每天 10 个新词' : ''}。` : `，连新词约 ${mins} 分钟。`}`;
+      // the main figure (PRODUCT-CHANGES 5): this week's new words and, with an exam date on this book, how much of it is
+      // learned by then; the whole book's days in small print
+      const xd = examSel && examSel === book && pxDate && pxDate.value ? Math.round((new Date(pxDate.value + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5) : 0;
+      const g = planGoal(done, left, pace, xd), goal = document.getElementById('planGoal');
+      goal.hidden = !b.title;
+      document.getElementById('pgWeek').textContent = !left ? '这本词书都学过了' : `这周学 ${g.week} 个新词`;
+      document.getElementById('pgExam').textContent = g.exam && left ? `离考试 ${g.exam.days} 天，到考试前能学完 ${g.exam.share}%${g.exam.share < 100 ? `，还差 ${left - g.exam.reach} 个` : ''}` : '';
+      document.getElementById('pgDays').textContent = left ? `学完《${b.title}》大约要 ${capDays} 天${skip ? `（跳过 ${skip} 个常用词）` : ''}` : '';
       document.getElementById('dnTen').hidden = !ten || !!cap;
       document.getElementById('wmHint').textContent = !cap ? '不限时间：每天到期的复习和新词都排进今天。'
         : `${floor > wm ? `赶上考试，单词每天至少要 ${floor} 分钟，比选的 ${wm} 分钟多。` : ''}按单词每天 ${cap} 分钟，每天大约能学 ${fit} 个新词${slow ? `。每天 ${daily} 个新词，一个月后单词每天约 ${mins} 分钟，比 ${cap} 分钟多：可以把单词时间改长，或者新词改成 ${fit} 个` : ''}。`;
@@ -568,6 +593,54 @@
     };
   }
 
+  // 估计已会 (PRODUCT-CHANGES 5; #/vocab/guess): the words of the plan's book the vocabulary test showed as known, which the
+  // plan leaves out (vocab_service.guessed). Never left out unseen: a quick look through them, the most common first; a
+  // tap on one not known puts it back to learn (first among the new words), a second tap takes that back; all of them
+  // back into the plan in one tap, and out again the same way.
+  async function guessView(page) {
+    if (!S.user) return needLogin('登录后才能看估计已会的词。');
+    const g = await api('/api/next/vocab/guess?page=' + (page || 1));
+    const back = '<div><a class="link small hit44 wp-back" href="#/cards">‹ 单词</a></div>';
+    if (!g.total) {
+      view.innerHTML = `${back}<h1 class="h1">估计已会</h1><div class="empty"><p>测过词汇量以后，考试词书里估计你已经认识的词会列在这里，不用一个个背。</p>
+        <div class="row center"><a class="btn primary" href="#/vocab/test">测词汇量</a><a class="btn" href="#/vocab/plan">背词计划</a></div></div>`;
+      return;
+    }
+    const chip = w => `<button class="gw${w.back || !g.on ? '' : ' known'}" type="button" data-g="${esc(w.norm)}" aria-pressed="${w.back}"${!g.on || (w.back && !w.fresh) ? ' disabled' : ''}>
+      <b lang="en">${esc(w.word)}</b><span class="tiny muted" data-zh>${esc(w.meaning)}</span><span class="tiny gw-s">${w.back ? (w.fresh ? '要学 · 点一下撤回' : '在学') : g.on ? '估计已会' : ''}</span></button>`;
+    const count = () => g.back ? `已放回去学 ${g.back} 个。` : '';
+    view.innerHTML = `${back}<div class="wp-head"><h1 class="h1">估计已会</h1><span class="wp-sub">《${esc(g.title)}》 · ${g.total} 个</span></div>
+      <p class="small">${g.on ? `按你的词汇量测试（约 ${num(g.estimate)} 词），《${esc(g.title)}》里词频前 ${g.rank} 位的词你应该都认识，背词计划先跳过它们。`
+        : '测试显示你认识这些词，现在它们也在背词计划里，会按顺序一个个学。'}</p>
+      ${g.on ? '<p class="small muted">快速过一遍：不认识的点一下，它就放回去学，排在新词最前面；点错了再点一下撤回。</p>' : ''}
+      <p class="small" id="gCount" aria-live="polite">${count()}</p>
+      <div class="row"><button class="btn small" type="button" id="gAll">${g.on ? `全部放回去学（${g.total} 个）` : '按测试跳过这些词'}</button></div>
+      <div class="guess-list" id="gList">${g.words.map(chip).join('')}</div>
+      ${g.pages > 1 ? `<div class="row between"><button class="btn small" type="button" id="gPrev"${g.page > 1 ? '' : ' disabled'}>上一页</button><span class="tiny muted">第 ${g.page} / ${g.pages} 页</span>
+        <button class="btn small" type="button" id="gNext"${g.page < g.pages ? '' : ' disabled'}>下一页</button></div>` : ''}`;
+    const bind = b => b.onclick = async () => {
+      const want = b.getAttribute('aria-pressed') !== 'true', w = g.words.find(x => x.norm === b.dataset.g);
+      b.disabled = true;
+      try {
+        const r = await api('/api/next/vocab/guess', { word: w.norm, back: want });
+        if (r.back !== w.back) g.back += r.back ? 1 : -1;
+        Object.assign(w, { back: r.back, fresh: r.fresh });
+        b.outerHTML = chip(w); bind(view.querySelector(`[data-g="${CSS.escape(w.norm)}"]`));
+        document.getElementById('gCount').textContent = count(); haptic('tap');
+        toast(r.back ? `「${w.word}」放回去学了` : `「${w.word}」撤回了，还是估计已会`); refreshHome().catch(() => {});
+      } catch (e) { toast(e.message); b.disabled = false; }
+    };
+    view.querySelectorAll('[data-g]').forEach(bind);
+    document.getElementById('gAll').onclick = async e => {
+      e.currentTarget.disabled = true;
+      try { await api('/api/next/vocab/guess', { all: !g.on }); toast(g.on ? `${g.total} 个词都放回背词计划了` : '好，这些词先跳过'); refreshHome().catch(() => {}); guessView(1); }
+      catch (x) { toast(x.message); e.currentTarget.disabled = false; }
+    };
+    const pv = document.getElementById('gPrev'), nx = document.getElementById('gNext');
+    if (pv) pv.onclick = () => guessView(g.page - 1).then(() => scrollTo(0, 0));
+    if (nx) nx.onclick = () => guessView(g.page + 1).then(() => scrollTo(0, 0));
+  }
+
   async function vocabTest() {
     const t = await api('/api/next/vocab/test');
     const items = t.items, answers = {}; let i = 0;
@@ -593,6 +666,7 @@
       view.innerHTML = `<div class="card done-card enter stack"><div class="kicker">词汇量估计</div><div class="huge">${r.estimate.toLocaleString()}</div>
         <p class="muted small">${r.guessing ? '你选了不少假词，估计可能偏高，已经按比例扣除。' : '按词频分段抽样估算，误差约几百词。'}</p>
         <div class="vt-bands">${Object.entries(r.bands).map(([k, v]) => `<div class="row between small"><span>${esc(titles[k] || k)}</span><span class="vbar"><i data-w="${v * 100}"></i></span><span class="muted">${Math.round(v * 100)}%</span></div>`).join('')}</div>
+        ${r.guess && r.guess.n ? `<p class="small" id="guessLine">《${esc(r.guess.title)}》里有 ${r.guess.n} 个词估计你已经认识（词频前 ${r.guess.rank} 位），背词计划先跳过它们。<a class="link" href="#/vocab/guess">看看是哪些，不认识的放回去学 ›</a></p>` : ''}
         <p>${r.ceiling ? `常用的 2 万词你几乎都认识，超出了这个测试能测的范围。建议用《${esc(title)}》这类考试词表${o && o.books.some(b => b.group === '英语专业') ? '，或在「背词计划」里选英语专业的词书' : ''}，也可以导入自己的词表。` : `建议从《${esc(title)}》开始。`}</p>
         ${S.user ? '' : '<p class="muted small">结果已经记下，登录后会存到你的账号。</p>'}
         <div class="row center"><button class="btn primary" id="useBook">用《${esc(title)}》开始</button><button class="btn" id="retest">重新测</button><a class="btn ghost" href="#/cards">返回单词</a></div></div>`;

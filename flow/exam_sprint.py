@@ -104,7 +104,8 @@ def countdown(c, uid, now=None, g=None):
     p = vs.plan(c, uid)
     studied = {r[0] for r in c.execute("SELECT norm FROM next_cards WHERE user_id=? AND (state!='new' OR known=1)", (uid,))}
     started = sum(1 for _, w in words if w in studied)
-    skipped = vs._skipped(book, (p.get('skip_rank') or 0) if p else 0)
+    have = {r[0] for r in c.execute('SELECT norm FROM next_cards WHERE user_id=?', (uid,))}  # a word put back from 估计已会 is to learn
+    skipped = vs._skipped(book, (p.get('skip_rank') or 0) if p else 0, have=have)
     left = max(0, len(words) - started - skipped)
     on_book = bool(p and p['book'] == book)
     daily = p['daily_new'] if on_book else 0

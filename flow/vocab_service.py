@@ -1027,10 +1027,34 @@ def _skip_below(book, skip_rank):
     return 0 if book in BOOKS else (skip_rank or 0)
 
 
-def _skipped(book, skip_rank, force=False):
-    """How many words a plan leaves out (see _skip_below)."""
+def _skipped(book, skip_rank, force=False, have=()):
+    """How many words a plan leaves out (see _skip_below); a word with a card of its own (studied, or put back to learn
+    from 估计已会) is not left out."""
     skip = _skip_below(book, skip_rank)
-    return sum(1 for r, _ in book_words().get(book, ()) if r <= skip) if skip else 0
+    return sum(1 for r, w in book_words().get(book, ()) if r <= skip and w not in have) if skip else 0
+
+
+def _guess_rank(p):
+    """估计已会 (PRODUCT-CHANGES 5): the frequency rank up to which the vocabulary test showed this learner's bands as known
+    (score_test: each band at 85% or more), for an exam or data book; 0 without a measured vocabulary size, for a book by
+    frequency (chosen by level, it skips nothing) and for 基础词汇 (its everyday words go for everyone: CORE_SKIP)."""
+    if not p or not p.get('estimate') or p['book'] == 'core' or p['book'] in BOOKS:
+        return 0
+    return p.get('test_skip') or 0
+
+
+def week_goal(started, left, pace, exam_days=None):
+    """The plan page's main figure (PRODUCT-CHANGES 5): new words this week at this pace, and with an exam date the share of
+    the book (less what it skips) learned by then. The days for new words are those exam_sprint.countdown gives: the last
+    week (a third of a short run-up) is for review only. {week, exam: {days, study_days, reach, share} or None}."""
+    out = {'week': min(left, pace * 7), 'exam': None}
+    if exam_days and exam_days > 0:
+        study = max(1, exam_days - min(__import__('exam_sprint').REVIEW_DAYS, exam_days // 3))
+        reach = min(left, pace * study)
+        total = started + left
+        out['exam'] = {'days': exam_days, 'study_days': study, 'reach': reach,
+                       'share': 100 if reach >= left else int(100 * (started + reach) / max(1, total))}  # 100% only when all fit
+    return out
 
 
 def book_progress(c, uid, book, p=None, rows=None):
@@ -1046,7 +1070,7 @@ def book_progress(c, uid, book, p=None, rows=None):
     studied = {r['norm'] for r in rows if r['state'] != 'new' or r['known']}
     skip = (p.get('skip_rank') or 0) if p and p['book'] == book else 0
     return {'started': sum(1 for _, w in words if w in studied), 'size': len(words),
-            'skipped': _skipped(book, skip)}
+            'skipped': _skipped(book, skip, have={r['norm'] for r in rows})}  # a word put back to learn (估计已会) is not left out
 
 
 def overview(c, uid):
@@ -1070,6 +1094,7 @@ def overview(c, uid):
     calendar = [{'day': nx._day(start - i * fsrs.DAY + 3600), 'n': days.get(nx._day(start - i * fsrs.DAY + 3600), 0)} for i in range(34, -1, -1)]
     book = None
     skip_rank = (p.get('skip_rank') or 0) if p else 0
+    have = {r['norm'] for r in rows}
     if p and p['book'] in book_words():
         words = book_words()[p['book']]
         got = book_progress(c, uid, p['book'], p, rows)
@@ -1078,24 +1103,29 @@ def overview(c, uid):
         cap = word_cap(c, uid, now, p)
         pace = min(p['daily_new'], fit_new(cap, p['retention'], answer_seconds(c, uid, now))) if cap else p['daily_new']
         days_left = math.ceil(left / max(1, pace)) if left else 0
+        cd = None
+        try:
+            cd = __import__('exam_sprint').countdown(c, uid, now)
+        except Exception:  # noqa: BLE001
+            cd = None
+        ahead = cd.get('days') if cd and cd.get('book') == p['book'] and (cd.get('days') or 0) > 0 else None  # an exam on this book
         book = {'id': p['book'], 'title': book_title(p['book']), 'size': len(words), 'started': started, 'skipped': skipped,
                 'left': left, 'pace': pace, 'days': days_left, 'soon': bool(left) and days_left <= SOON_DAYS, 'done': not left,
-                'finish': nx._day(now + days_left * fsrs.DAY) if left else None, 'next': None, 'exam_first': False}
+                'finish': nx._day(now + days_left * fsrs.DAY) if left else None, 'next': None, 'exam_first': False,
+                # 这周学 N 个 · 到考试前能学完 X% (PRODUCT-CHANGES 5): the word page and the plan page lead with these
+                **week_goal(started, left, pace, ahead),
+                # 估计已会: what the vocabulary test let this book leave out, shown and one tap from being put back (#/vocab/guess)
+                'guess': ({'n': skipped, 'rank': _guess_rank(p), 'on': bool(skip_rank)} if _guess_rank(p) else None)}
         if book['soon'] or book['done']:  # what comes next, and how many of its words are new to this learner
             nb = next_book(c, uid, p['book'])
             if nb:
-                have = {r['norm'] for r in rows}
                 book['next'] = {'id': nb, 'title': book_title(nb), 'new': sum(1 for _, w in book_words()[nb] if w not in have)}
-            cd = None
-            try:
-                cd = __import__('exam_sprint').countdown(c, uid, now)
-            except Exception:  # noqa: BLE001
-                cd = None
             # an exam still ahead on this book: review until the exam first, the next book after it
-            book['exam_first'] = bool(cd and cd.get('book') == p['book'] and (cd.get('days') or 0) > 0)
+            book['exam_first'] = bool(ahead)
     books = registry()
     for b in books:  # how many words a plan would skip in each book, for the estimate on the plan page
-        b['skippable'] = _skipped(b['id'], ((p.get('test_skip') or skip_rank) if p else 0) or 0, force=True)
+        b['skippable'] = _skipped(b['id'], ((p.get('test_skip') or skip_rank) if p else 0) or 0, force=True,
+                                 have=have if p and b['id'] == p['book'] else ())  # the plan's own book: less its words with cards
     ids = {b['id'] for b in books}
     return {'today': nx._day(now),  # today in China, where exam days are counted (the device may be a day off)
             'plan': p, 'book': book, 'books': books, 'groups': book_groups(books), 'daily_new_options': list(DAILY_NEW), 'retention_options': list(RETENTION),
@@ -1137,12 +1167,79 @@ def save_plan(c, uid, data):
                  ON CONFLICT(user_id) DO UPDATE SET book=excluded.book, daily_new=excluded.daily_new, retention=excluded.retention, updated=excluded.updated''',
               (uid, book, daily, retention, now, now))
     c.execute('UPDATE next_vocab_plans SET word_minutes=? WHERE user_id=?', (minutes, uid))
+    t = None if old else _last_test(c, uid)
+    if t:  # the first plan after a vocabulary test taken without one (score_test had no plan to write to)
+        c.execute('UPDATE next_vocab_plans SET estimate=?, skip_rank=?, test_skip=?, suggest=? WHERE user_id=?',
+                  (int(t['estimate']), int(t.get('skip_rank') or 0), int(t.get('skip_rank') or 0), t.get('suggest'), uid))
     if data.get('skip_known') is False:
         c.execute('UPDATE next_vocab_plans SET skip_rank=0 WHERE user_id=?', (uid,))
     elif data.get('skip_known') is True:
         c.execute('UPDATE next_vocab_plans SET skip_rank=test_skip WHERE user_id=?', (uid,))
     c.commit()
     return overview(c, uid), 200
+
+
+GUESS_PAGE = 100  # 估计已会: words a page
+
+
+def guessed(c, uid, page=1):
+    """估计已会 (PRODUCT-CHANGES 5; #/vocab/guess): the words of the plan's book up to the rank the vocabulary test showed as
+    known (_guess_rank), the most common first, GUESS_PAGE a page. The plan leaves them out while skipping is on (on); each
+    word says whether the learner put it back to learn (back: it has a card) and whether that can still be taken back
+    (fresh: never studied). Nothing without a measured vocabulary size."""
+    p = plan(c, uid)
+    rank = _guess_rank(p)
+    if not rank or p['book'] not in book_words():
+        return {'book': None, 'words': [], 'total': 0, 'back': 0, 'page': 1, 'pages': 0, 'rank': 0, 'on': False}
+    words = [(r, w) for r, w in book_words()[p['book']] if r <= rank]
+    cards = {r['norm']: r for r in c.execute('SELECT norm, state, reps, known FROM next_cards WHERE user_id=?', (uid,))}
+    pages = max(1, math.ceil(len(words) / GUESS_PAGE))
+    page = min(max(1, page), pages)
+    d = nx.dictionary()
+    out = []
+    for _, w in words[(page - 1) * GUESS_PAGE:page * GUESS_PAGE]:
+        k = cards.get(w)
+        out.append({'word': d[w]['word'] if w in d else w, 'norm': w, 'meaning': (d[w]['meaning'] if w in d else '')[:80],
+                    'back': bool(k), 'fresh': bool(k) and _fresh(k)})
+    return {'book': p['book'], 'title': book_title(p['book']), 'estimate': p['estimate'], 'rank': rank, 'on': bool(p.get('skip_rank')),
+            'total': len(words), 'back': sum(1 for _, w in words if w in cards), 'page': page, 'pages': pages, 'words': out}
+
+
+def _fresh(k):
+    """A card never studied: putting a word back can still be taken back without losing anything."""
+    return k['state'] == 'new' and not k['reps'] and not k['known']
+
+
+def guess(c, uid, data):
+    """估计已会, changed by the learner: {all: false} puts every one of them back into the plan (the test's skipping off),
+    {all: true} leaves them out again; {word, back: true} puts one word back to learn (a new word of the book, first in
+    line), {word, back: false} takes that back while the word was never studied."""
+    p = plan(c, uid)
+    rank = _guess_rank(p)
+    if not rank:
+        return {'error': '先测一下词汇量，才知道哪些词你已经会了'}, 400
+    if isinstance(data.get('all'), bool):
+        c.execute('UPDATE next_vocab_plans SET skip_rank=? WHERE user_id=?', (rank if data['all'] else 0, uid))
+        c.commit()
+        return guessed(c, uid, 1), 200
+    norm = str(data.get('word') or '').strip().lower()[:60]
+    hit = next(((r, w) for r, w in book_words().get(p['book'], ()) if w == norm and r <= rank), None)
+    if not hit:
+        return {'error': '这个词不在估计已会的词里'}, 404
+    k = c.execute('SELECT id, state, reps, known FROM next_cards WHERE user_id=? AND norm=?', (uid, norm)).fetchone()
+    if data.get('back') is True and not k:
+        e, now = nx.dictionary()[norm], time.time()
+        c.execute('INSERT OR IGNORE INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                  (uid, e['word'], norm, e['meaning'][:300], '', None, 'word', now, now, 'new', 'book', hit[0]))
+    elif data.get('back') is False and k:
+        if not _fresh(k):
+            return {'error': '这个词已经开始学了，在单词列表里可以标为熟知'}, 409
+        c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (k['id'], uid))
+        c.execute('DELETE FROM next_cards WHERE id=?', (k['id'],))
+    c.commit()
+    k = c.execute('SELECT state, reps, known FROM next_cards WHERE user_id=? AND norm=?', (uid, norm)).fetchone()
+    return {'word': norm, 'back': bool(k), 'fresh': bool(k) and _fresh(k),
+            'skipped': _skipped(p['book'], plan(c, uid)['skip_rank'], have={r[0] for r in c.execute('SELECT norm FROM next_cards WHERE user_id=?', (uid,))})}, 200
 
 
 BEYOND = 20200  # the frequency books end here; the test's last band samples rarer exam words
@@ -1201,15 +1298,31 @@ def score_test(c, uid, data):
         if known[k] < 0.85:
             break
         skip_rank = hi
+    guess_out = None
     if uid:
         c.execute('UPDATE next_vocab_plans SET estimate=?, skip_rank=?, test_skip=?, suggest=?, updated=? WHERE user_id=?',
                   (estimate, skip_rank, skip_rank, suggest, time.time(), uid))
         c.commit()
         ar = __import__('ability_radar')  # the vocabulary test is the radar's vocabulary assessment
-        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate})
+        # skip_rank kept with it: a test taken before there was a plan still counts when one is made (save_plan)
+        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest})
+        p = plan(c, uid)
+        if _guess_rank(p):  # the result page says how many words of the plan's book this leaves out, and where to see them
+            have = {r[0] for r in c.execute('SELECT norm FROM next_cards WHERE user_id=?', (uid,))}
+            guess_out = {'book': p['book'], 'title': book_title(p['book']), 'n': _skipped(p['book'], skip_rank, have=have), 'rank': skip_rank}
     return {'estimate': estimate, 'suggest': suggest, 'bands': {k: round(v, 2) for k, v in known.items()}, 'ceiling': ceiling,
             'titles': {**{b['id']: b['title'] for b in registry()}, 'beyond': '超纲难词'},
-            'guessing': fa > 0.2, 'skip_rank': skip_rank}, 200
+            'guessing': fa > 0.2, 'skip_rank': skip_rank, 'guess': guess_out}, 200
+
+
+def _last_test(c, uid):
+    """The latest vocabulary test of a learner as the radar keeps it ({estimate, skip_rank, suggest}), or None."""
+    try:
+        r = c.execute("SELECT detail FROM next_assess WHERE user_id=? AND skill='vocab' ORDER BY created DESC, id DESC LIMIT 1", (uid,)).fetchone()
+        d = json.loads(r[0]) if r else None
+    except Exception:  # noqa: BLE001 - no radar table yet: no test to carry over
+        return None
+    return d if isinstance(d, dict) and d.get('estimate') else None
 
 
 def import_words(c, uid, data):
@@ -1730,6 +1843,8 @@ def get(c, uid, path, q):
         return ({'error': '请先登录'}, 401) if path.startswith('/api/next/vocab') else None
     if path == '/api/next/vocab':
         return overview(c, uid), 200
+    if path == '/api/next/vocab/guess':
+        return guessed(c, uid, int(one('page', '1') or 1) if one('page', '1').isdigit() else 1), 200
     if path == '/api/next/vocab/card':
         return detail(c, uid, int(one('id', '0') or 0))
     if path == '/api/next/review':
@@ -1760,6 +1875,8 @@ def post(c, uid, path, data):
         return import_words(c, uid, data)
     if path == '/api/next/vocab/known':
         return set_known(c, uid, data)
+    if path == '/api/next/vocab/guess':
+        return guess(c, uid, data)
     if path == '/api/next/vocab/extra-flag':
         return flag_extra(c, uid, data)
     if path == '/api/next/vocab/extra-unflag':

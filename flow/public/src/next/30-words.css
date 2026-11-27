@@ -238,3 +238,13 @@ details.fold.wp-stats>summary .wp-r{flex:1;min-width:0;text-align:right;font-siz
 .xlist.wp-mlist .xrow .st{font-size:13.5px;color:var(--muted);white-space:nowrap}
 /* 练习记录 (B9, practice-history): 「来自 … ›」, one grey line at the bottom of a mistake's back and its sheet */
 .from-line{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:13.5px;color:var(--muted);text-align:center;text-decoration:none}
+/* 背词计划's main figure and 估计已会 (PRODUCT-CHANGES 5) */
+.plan-goal .plan-week{font-size:26px;line-height:1.2}
+.wp-bk-goal{font-size:14.5px;font-weight:600}
+.guess-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.gw{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:48px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);text-align:left;color:var(--ink)}
+.gw>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gw.known b{text-decoration:line-through;text-decoration-color:var(--muted);color:var(--ink2)}
+.gw[aria-pressed=true]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.gw[aria-pressed=true] .gw-s{color:var(--green-ink)}
+.gw:disabled{opacity:1;cursor:default}

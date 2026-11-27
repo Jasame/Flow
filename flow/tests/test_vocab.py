@@ -1011,3 +1011,121 @@ class ReviewSplitTests(unittest.TestCase):
         self.assertEqual((code, len(out['items']), out['part']), (200, 4, 'other'))
         self.assertEqual(len(words['items']), 2)
         self.assertEqual(ov['other']['due'], 4)
+
+
+class WordPlanGoalTests(unittest.TestCase):
+    """PRODUCT-CHANGES 5 (背词计划：显示近期目标，跳过已经会的词): the plan's main figure is this week's new words and, with
+    an exam date, the share of the book learned by then; the words a vocabulary test showed as known are left out only
+    with a measured size, shown (估计已会) and put back with one tap; a new word is studied before it is asked."""
+    setUp, tearDown = BacklogTests.setUp, BacklogTests.tearDown
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def known_up_to_mid(self):
+        band = {w: k for k in vs.BOOKS for _, w in vs.book_words()[k]}
+        return {'answers': {w: band.get(w) in ('core', 'mid') for w in vs.test_items(seed=3)['items']}}
+
+    def test_the_week_and_the_share_learned_by_the_exam(self):
+        self.assertEqual(vs.week_goal(100, 900, 20), {'week': 140, 'exam': None})
+        self.assertEqual(vs.week_goal(0, 50, 20)['week'], 50)  # fewer left than a week holds
+        g = vs.week_goal(100, 900, 20, 30)['exam']  # 30 days: the last 7 for review, 23 for new words
+        self.assertEqual((g['study_days'], g['reach'], g['share']), (23, 460, 56))  # (100 + 460) / 1000, rounded down
+        self.assertEqual(vs.week_goal(100, 300, 20, 30)['exam']['share'], 100)
+        self.assertEqual(vs.week_goal(0, 1000, 20, 12)['exam']['study_days'], 8)  # a short run-up: a third for review
+        self.assertEqual(vs.week_goal(999, 1, 1, 30)['exam']['share'], 100)
+        self.assertLess(vs.week_goal(0, 1000, 43, 30)['exam']['share'], 100)  # 989 of 1000: not said as 100%
+        self.assertIsNone(vs.week_goal(0, 100, 10, 0)['exam'])  # the exam is today or past: no share
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 20, 'retention': 0.9})
+        with patch.object(vs.time, 'time', lambda: self.now):
+            b = vs.overview(self.c, 1)['book']
+            self.assertEqual((b['week'], b['exam']), (140, None))  # no exam date
+            with patch('exam_sprint.countdown', return_value={'book': 'cet6', 'plan_book': 'cet6', 'days': 30}):
+                b = vs.overview(self.c, 1)['book']
+            self.assertEqual(b['exam'], vs.week_goal(b['started'], b['left'], b['pace'], 30)['exam'])
+            self.assertEqual(b['exam']['reach'], 460); self.assertEqual(b['exam']['share'], 460 * 100 // b['left'])
+            with patch('exam_sprint.countdown', return_value={'book': 'cet4', 'plan_book': 'cet6', 'days': 30}):
+                self.assertIsNone(vs.overview(self.c, 1)['book']['exam'])  # the exam is on another book
+
+    def test_the_plan_page_works_its_figure_out_as_the_server(self):
+        import shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = (self.SRC / '50-words.js').read_text(encoding='utf-8')
+        fn = re.search(r'  function planGoal\(.*?\n  }\n', src, re.S).group(0)
+        cases = [(100, 900, 20, 30), (0, 50, 20, 0), (100, 300, 20, 30), (0, 1000, 20, 12), (0, 1000, 43, 30), (250, 4000, 40, 90), (0, 10, 3, 1)]
+        js = fn + f'console.log(JSON.stringify({json.dumps(cases)}.map(a => planGoal(...a))));'
+        got = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(got, [vs.week_goal(*a) for a in cases])
+        for s in ('const g = planGoal(done, left, pace, xd)', '这周学 ${g.week} 个新词', '到考试前能学完 ${g.exam.share}%', '学完《${b.title}》大约要 ${capDays} 天'):
+            self.assertIn(s, src)
+        self.assertIn('这周学 ${o.book.week} 个', src)  # the word page's book block leads with it too
+
+    def test_known_words_are_offered_only_with_a_measured_size(self):
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'retention': 0.9})
+        self.assertIsNone(vs.overview(self.c, 1)['book']['guess'])
+        self.assertEqual(vs.guessed(self.c, 1)['total'], 0)
+        self.assertEqual(vs.guess(self.c, 1, {'all': False})[1], 400)
+        self.assertEqual(vs.overview(self.c, 1)['book']['skipped'], 0)  # nothing left out without a test
+        r = vs.score_test(self.c, 1, self.known_up_to_mid())[0]
+        n = sum(1 for k, _ in vs.book_words()['cet6'] if k <= 5000)
+        self.assertEqual((r['skip_rank'], r['guess']['n'], r['guess']['book']), (5000, n, 'cet6'))  # the result page says so
+        b = vs.overview(self.c, 1)['book']
+        self.assertEqual((b['skipped'], b['guess']), (n, {'n': n, 'rank': 5000, 'on': True}))
+        g = vs.guessed(self.c, 1)
+        self.assertEqual((g['total'], g['on'], g['back'], len(g['words']), g['pages']), (n, True, 0, vs.GUESS_PAGE, -(-n // vs.GUESS_PAGE)))
+        self.assertFalse(any(w['back'] for w in g['words']))
+        # a frequency book chosen by level skips nothing, so offers nothing; nor does 基础词汇 (its everyday words go for all)
+        for book in ('mid', 'core'):
+            vs.save_plan(self.c, 1, {'book': book, 'daily_new': 10, 'retention': 0.9})
+            self.assertIsNone(vs.overview(self.c, 1)['book']['guess']); self.assertEqual(vs.guessed(self.c, 1)['total'], 0)
+
+    def test_one_word_put_back_and_taken_back(self):
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'retention': 0.9})
+        vs.score_test(self.c, 1, self.known_up_to_mid())
+        b0 = vs.overview(self.c, 1)['book']
+        w = vs.guessed(self.c, 1)['words'][0]['norm']
+        r, code = vs.guess(self.c, 1, {'word': w, 'back': True})
+        self.assertEqual((code, r['back'], r['fresh'], r['skipped']), (200, True, True, b0['skipped'] - 1))
+        b1 = vs.overview(self.c, 1)['book']
+        self.assertEqual((b1['skipped'], b1['left']), (b0['skipped'] - 1, b0['left'] + 1))
+        self.assertTrue(vs.guessed(self.c, 1)['words'][0]['back']); self.assertEqual(vs.guessed(self.c, 1)['back'], 1)
+        q = vs.queue(self.c, 1)
+        self.assertEqual(q['items'][0]['text'].lower(), w)  # first in line among the new words (the most common)
+        # taken back while never studied: out of the plan again, as before
+        r, code = vs.guess(self.c, 1, {'word': w, 'back': False})
+        self.assertEqual((code, r['back']), (200, False))
+        self.assertIsNone(self.c.execute('SELECT 1 FROM next_cards WHERE user_id=1 AND norm=?', (w,)).fetchone())
+        self.assertEqual(vs.overview(self.c, 1)['book']['skipped'], b0['skipped'])
+        # once studied, it stays to learn (the word list's 标为熟知 is the way out then)
+        vs.guess(self.c, 1, {'word': w, 'back': True})
+        cid = self.c.execute('SELECT id FROM next_cards WHERE user_id=1 AND norm=?', (w,)).fetchone()[0]
+        vs.rate(self.c, 1, {'id': cid, 'rating': 'good'})
+        self.assertEqual(vs.guess(self.c, 1, {'word': w, 'back': False})[1], 409)
+        self.assertEqual(vs.guessed(self.c, 1)['words'][0]['fresh'], False)
+        self.assertEqual(vs.guess(self.c, 1, {'word': 'zzzz', 'back': True})[1], 404)  # not one of them
+
+    def test_all_of_them_back_into_the_plan_and_out_again(self):
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'retention': 0.9})
+        vs.score_test(self.c, 1, self.known_up_to_mid())
+        n = vs.overview(self.c, 1)['book']['skipped']
+        g, code = vs.guess(self.c, 1, {'all': False})
+        self.assertEqual((code, g['on'], g['total']), (200, False, n))  # still listed, now as in the plan
+        b = vs.overview(self.c, 1)['book']
+        self.assertEqual((b['skipped'], b['guess']['on']), (0, False))
+        q = vs.queue(self.c, 1)  # the book's most common words come first again
+        ranks = [self.c.execute('SELECT rank FROM next_cards WHERE id=?', (i['id'],)).fetchone()[0] for i in q['items']]
+        self.assertTrue(ranks and min(ranks) <= 5000, ranks)
+        g, _ = vs.guess(self.c, 1, {'all': True})
+        self.assertTrue(g['on']); self.assertEqual(vs.plan(self.c, 1)['skip_rank'], 5000)
+        # the words introduced meanwhile have cards: they stay to learn, the rest is left out again
+        self.assertEqual(vs.overview(self.c, 1)['book']['skipped'], n - sum(1 for r in ranks if r <= 5000))
+
+    def test_a_test_taken_before_the_plan_counts_when_the_plan_is_made(self):
+        r = vs.score_test(self.c, 1, self.known_up_to_mid())[0]  # no plan yet (or a guest's test saved after signing in)
+        self.assertIsNone(vs.plan(self.c, 1)); self.assertIsNone(r['guess'])
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'retention': 0.9})
+        p = vs.plan(self.c, 1)
+        self.assertEqual((p['estimate'], p['skip_rank'], p['test_skip']), (r['estimate'], 5000, 5000))
+        self.assertTrue(vs.overview(self.c, 1)['book']['guess']['on'])
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'retention': 0.9, 'skip_known': False})
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 15, 'retention': 0.9})  # a later change: the learner's choice kept
+        self.assertEqual(vs.plan(self.c, 1)['skip_rank'], 0)
