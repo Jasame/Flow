@@ -71,7 +71,7 @@
         const btn = e.currentTarget; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
         const x = await turn({}); if (!x) { btn.disabled = false; btn.textContent = '开始对话'; return; }
         btn.parentNode.remove();
-        chat.insertAdjacentHTML('beforeend', `<div class="scene small"><span data-ex>${esc(x.scene)}</span>${x.role ? `（AI 扮演：${esc(x.role)}）` : ''}</div>`);
+        chat.insertAdjacentHTML('beforeend', `<div class="scene small">${x.scene ? `<span data-ex>${esc(x.scene)}</span>` : ''}${x.role ? `（AI 扮演：${esc(x.role)}）` : ''}</div>`);
         bubble('ai', x.reply); TTS.say(x.reply); hist.push({ role: 'ai', text: x.reply });
         pane.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) pane.querySelector('#dlgText').focus({ preventScroll: true });
       };

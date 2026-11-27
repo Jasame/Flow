@@ -216,5 +216,42 @@ class HumanTests(RoundTests):
         self.assertIn('an ordinary person in this part (病人)', m.call_args[0][0][0]['content'])
 
 
+class LiveSiteTests(unittest.TestCase):
+    """What simulated learners saw on the live site (2026-11-27): an opening that told the learner they were the AI's
+    part, a turn's correction of an earlier line, and a sentence both praised and corrected in the summary."""
+    setUp, tearDown, did = RoundTests.setUp, RoundTests.tearDown, RoundTests.did
+
+    def test_the_opening_tells_the_learner_their_own_part(self):
+        level, title, en, ai, me = SC.SCENES['disagree-meeting'][:5]
+        wrote = {'scene': '学习者的角色是你的同事，你们在开会讨论方案。', 'role': '项目经理', 'reply': "So, I think we should launch in May."}
+        with patch('chat_service.request_model', return_value=(json.dumps(wrote, ensure_ascii=False), 'stop')) as m, patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'scenario': 'disagree-meeting', 'history': [], 'request_id': 'live-open-0001'})
+        self.assertEqual((r['result']['scene'], r['result']['role']), (f'你是{me}。', ai))  # the scene's roles, not the setup for the AI
+        user = m.call_args[0][0][1]['content']
+        self.assertIn(f'学习者扮演{me}，你扮演{ai}', user); self.assertNotIn(f'你扮演{me}，AI 扮演', user)
+        self.assertIn('用「你」称呼学习者', user)
+        # a material's task is the learner's: the AI is told so, and 「你是 Mia 的朋友 Jo（AI 扮演：Jo）」 is not shown
+        wrote = {'scene': '你是 Mia 的朋友 Jo，周末想约她出去。', 'role': 'Jo', 'reply': 'Hey Mia! Free this weekend?'}
+        with patch('chat_service.request_model', return_value=(json.dumps(wrote, ensure_ascii=False), 'stop')) as m, patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'pack': 'v5-science-b2-noise-cancelling', 'history': [], 'request_id': 'live-open-0002'})
+        self.assertEqual((r['result']['scene'], r['result']['role']), ('', 'Jo'))
+        self.assertIn('里面的「你」指学习者，不是你', m.call_args[0][0][1]['content'])
+        ok = {'scene': '你在咖啡店点单。', 'role': '店员', 'reply': 'Hi! What can I get you?'}
+        with patch('chat_service.request_model', return_value=(json.dumps(ok, ensure_ascii=False), 'stop')), patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': [], 'request_id': 'live-open-0003'})
+        self.assertEqual((r['result']['scene'], r['result']['role']), ('你在咖啡店点单。', SC.SCENES['cafe-order'][3]))
+
+    def test_a_swapped_round_does_not_get_the_first_rounds_kept_opening(self):
+        first = {'scene': '你来看病。', 'role': '医生', 'reply': 'Hello, what brings you in today?'}
+        with patch('chat_service.request_model', return_value=(json.dumps(first, ensure_ascii=False), 'stop')), patch('tts_service.start'):
+            out.dialog(self.c, 1, {'scenario': 'see-doctor', 'history': [], 'request_id': 'live-swap-0001'})
+        self.did('see-doctor', 40); self.did('see-doctor', 20)  # round 3: swapped
+        swapped = {'scene': '你是医生。', 'role': '病人', 'reply': "Hi, doctor. I've had a sore throat for three days."}
+        with patch('chat_service.request_model', return_value=(json.dumps(swapped, ensure_ascii=False), 'stop')) as m, patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'scenario': 'see-doctor', 'history': [], 'request_id': 'live-swap-0002'})
+        m.assert_called_once()
+        self.assertEqual((r['result']['reply'], r['result']['role'], r['result']['mode']), (swapped['reply'], '病人', 'swap'))
+
+
 if __name__ == '__main__':
     unittest.main()

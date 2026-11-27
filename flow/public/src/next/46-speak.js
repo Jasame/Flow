@@ -58,7 +58,7 @@
       const before = document.getElementById('histFold'); if (before) before.remove();
       const r = await turn({}); if (!r) { btn.disabled = false; btn.textContent = '开始对话'; return; }
       btn.parentNode.remove();
-      chat.insertAdjacentHTML('beforeend', `<div class="scene small"><span data-ex>${esc(r.scene)}</span>${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>`);
+      chat.insertAdjacentHTML('beforeend', `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>`);
       bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
       view.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) view.querySelector('#dlgText').focus({ preventScroll: true });
     };

@@ -143,6 +143,14 @@ DIALOG_LINES = 8
 DIALOG_MAX, DIALOG_END_MAX = 2 * DIALOG_LINES, 40
 
 
+def _setup_line(scene, role):
+    """A scene line that is the setup written for the AI, not for the learner: 「学习者的角色是…」「AI 扮演…」, or the
+    learner told they are the AI's own part (「你是 Mia 的朋友 Jo」 with the AI playing Jo)."""
+    if re.search(r'学习者|AI\s*扮演|\bthe learner\b|\bAI plays\b', scene, re.I):
+        return True
+    return bool(role) and bool(re.search(r'(?:你|you)\s*(?:是|来?扮演|演|are|play)[^，。；,.;]*?' + re.escape(role), scene, re.I))
+
+
 def dialog(c, uid, data):
     """Role-play around the material's speaking task, or a scene of the speaking route (data['scenario']).
     The client keeps the history; each call is one AI turn."""
@@ -158,7 +166,10 @@ def dialog(c, uid, data):
         return {'error': '材料不存在'}, 404
     # the voice the AI's lines are said in: a scene's role has its own (scenarios.voice_for), a material's partner the learner's
     voice = SC.voice_for(sc['sid'], sc['mode'], prof.get('voice')) if sc else (prof.get('voice') or 'us-f')
-    opener_key = p['id'] + ('@persona' if sc else '')
+    # a swapped round's opening is the other part's (the first round's had the AI play the learner's part, 2026-11-27);
+    # @2: kept before the opening was written to the learner (「你是 Mia 的朋友 Jo（AI 扮演：Jo）」), not used
+    opener_key = p['id'] + (('@persona2' + ('@swap' if sc['mode'] == 'swap' else '')) if sc else '@2')
+    rnd = {'mode': sc['mode'], 'challenge': sc['challenge']} if sc else {}
     hist = data.get('history') or []
     end = bool(data.get('end'))
     if not isinstance(hist, list) or len(hist) > (DIALOG_END_MAX if end else DIALOG_MAX):
@@ -171,7 +182,7 @@ def dialog(c, uid, data):
             from chat_service import remaining
             r = json.loads(row['result'])
             _say_soon(uid, r.get('reply'), voice)
-            return {'result': {**r, **({'voice': voice} if sc else {})}, 'request_id': str(data.get('request_id', '')),
+            return {'result': {**r, **rnd, **({'voice': voice} if sc else {})}, 'request_id': str(data.get('request_id', '')),
                     'remaining': remaining(c, uid), 'cached': True}, 200
     turns = []
     for h in hist:
@@ -196,10 +207,13 @@ def dialog(c, uid, data):
                    '你的下一句要更短、用更常见的词，并在 say 里给一句学习者可以直接套用的英文；如果这句有 '
                    f'{SC.PACE_LONG} 个词以上而且基本没错，你的下一句可以更地道，并追问一个需要展开说的问题；其他情况保持原来的难度。')
     system += ai_lang.tail()  # last, after the level and the pace (an English page's: the explanations in English)
+    # a material's task is written to the learner (「角色扮演：你是登机口工作人员…」): its 你 is the learner, not the AI
     scene = (f"情景：{p['title']}（{p['title_en']}）\n{p['body']}\n口语任务：{task}" if sc else
-             f"材料：{p['title']}\n材料内容：{p['body'][:1500]}\n口语任务：{task}")
+             f"材料：{p['title']}\n材料内容：{p['body'][:1500]}\n口语任务（写给学习者的，里面的「你」指学习者，不是你）：{task}")
     if not hist:
-        user = scene + '\n\n开始对话：先用一句' + ai_lang.word() + '说明情景和你扮演的角色，再用英文说第一句。输出 JSON：{"scene":"' + ai_lang.word() + '情景说明","role":"你扮演的角色（' + ai_lang.word() + '）","reply":"你的第一句英文"}'
+        user = (scene + '\n\n开始对话：先用一句' + ai_lang.word() + '给学习者说明情景：用「你」称呼学习者，说清学习者在情景里是谁、要做什么；'
+                '你自己扮演谁只写在 role 里，scene 里不要出现「AI」「学习者」「扮演」这样的说明。再用英文说第一句。'
+                '输出 JSON：{"scene":"写给学习者的' + ai_lang.word() + '情景说明","role":"你扮演的角色（' + ai_lang.word() + '），只写角色名","reply":"你的第一句英文"}')
     elif end:
         user = (scene + '\n\n对话记录：\n' + '\n'.join(turns) + '\n\n对话结束。请总结学习者这轮的表现。' +
                 (f'这一轮学习者有一条额外要求：「{sc["challenge"]}」，summary 里要说一句做到了没有。' if sc and sc.get('challenge') else '') + '输出 JSON：'
@@ -216,9 +230,14 @@ def dialog(c, uid, data):
     def convert(raw):
         if not isinstance(raw, dict):
             raise Shape('json_shape')
-        rnd = {'mode': sc['mode'], 'challenge': sc['challenge']} if sc else {}
         if not hist:
-            return {'scene': _clean(raw.get('scene'), 1, 300, 'scene_empty'), 'role': _clean(raw.get('role') or '', 0, 120), 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), **rnd}
+            # a scene's role is the scene's (the model's own word for it had the roles swapped); a line written for the AI
+            # is not shown: a scene's page has the roles above the chat, a material's its task
+            role = sc['ai'] if sc else _clean(raw.get('role') or '', 0, 120)
+            line = _clean(raw.get('scene'), 1, 300, 'scene_empty')
+            if _setup_line(line, role):
+                line = f"你是{sc['me']}。" if sc and not ai_lang.en() else ''
+            return {'scene': line, 'role': role, 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), **rnd}
         if end:
             met = raw.get('challenge_met')
             return {'summary': _clean(raw.get('summary'), 1, 500, default=SUMMARY_FILLER), 'good': [_clean(g, 1, 300) for g in (raw.get('good') or [])[:3] if isinstance(g, str) and g],
