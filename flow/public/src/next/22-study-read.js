@@ -68,7 +68,7 @@
       const key = part.toLowerCase();
       const isVocab = m.vocabulary.some(v => v.term.toLowerCase() === key);
       const mine = (m.mine || []).some(x => x.form === key) ? ' mine' : '';
-      return (isVocab ? 'w vocab' : (m.hard[key] ? 'w hard' : 'w')) + mine;
+      return (isVocab ? 'w vocab' : (Object.prototype.hasOwnProperty.call(m.hard, key) ? 'w hard' : 'w')) + mine;  // not m.hard.constructor
     }
     // An email in one paragraph (Flow's own texts are written so) still shows its greeting and sign-off on their own
     // lines: 「Hi Daniel,」 ends the first line, a short last sentence with no full stop (「Best wishes, Elif」) starts one.

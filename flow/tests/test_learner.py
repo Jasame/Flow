@@ -348,6 +348,17 @@ class QARound2Tests(LearnerModelTests):
         pid = imp.save(self.c, 1, {'title': 'Birds', 'text': ARTICLE, 'theme': 'culture'})[0]['id']
         self.assertEqual(json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['theme'], 'culture')
 
+    def test_greetings_inflections_and_typos_are_not_above_level(self):
+        text = ('Hi Anna, hello again. I felt reluctant to use the toilet on the train because it was so inconvinient. '
+                'We said goodbye at the station and I thought about it all the way home. Bye for now, see you on Monday.')
+        pid = imp.save(self.c, 1, {'title': 'Train', 'text': text})[0]['id']
+        nx.save_profile(self.c, 1, {'level': 'A2', 'goal': 'exam', 'themes': ['science'], 'minutes': 15})
+        hard = nx.material(self.c, 1, pid)[0]['hard']
+        for w in ('hi', 'hello', 'felt', 'toilet', 'goodbye', 'bye', 'thought', 'inconvinient'):
+            self.assertNotIn(w, hard)
+        self.assertIn('reluctant', hard)  # a word that is above A2 still is
+        self.assertEqual(nx.easiest_rank('felt'), nx.easiest_rank('feel'))
+
     def test_beginner_hard_words_and_stable_picks(self):
         self.assertNotIn('forty', nx.material(self.c, None, PID, 'A2')[0]['hard'])
         guest = nx.home(self.c, None, 'B2', ['science'])['today'][0]['id']
