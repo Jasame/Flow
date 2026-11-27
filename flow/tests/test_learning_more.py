@@ -87,9 +87,9 @@ class MoreTests(unittest.TestCase):
 
     # ---------------- speaking route ----------------
 
-    def test_the_speaking_route_lists_twelve_scenes_and_a_scene_is_played_through_the_dialogue(self):
+    def test_the_speaking_route_lists_every_scene_and_a_scene_is_played_through_the_dialogue(self):
         l = SC.listing(self.c, 1, 'B2')
-        self.assertEqual(l['total'], 12); self.assertEqual(SC.SCENES[l['next']][0], 'B2')
+        self.assertEqual((l['total'], len(l['items'])), (len(SC.SCENES), len(SC.SCENES))); self.assertEqual(SC.SCENES[l['next']][0], 'B2')
         calls = []
 
         def fake(messages, audio=None, grounding=False):

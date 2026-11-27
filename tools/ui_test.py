@@ -718,10 +718,12 @@ def run_device(pw, dev, opts):
     h = pg.text_content('#view h1') or ''
     check(dev, 'word confusables: two groups mixed into one round', n == 4 and '4 题做对' in h, (n, h))
 
-    # ---- speaking route: twelve scenes, a scene opens a role-play
+    # ---- speaking route: every scene (the count from 「已完成 0 / N 个情景」 or 「N 个情景都练过了」), the workplace ones marked, a scene opens a role-play
     go(pg, '#/speak')
-    sc = pg.evaluate("() => ({rows: document.querySelectorAll('#view .nrow').length, next: !!document.querySelector('#view a.btn.primary')})")
-    check(dev, 'speaking route: twelve scenes and the next one to do', sc['rows'] == 12 and sc['next'], sc)
+    sc = pg.evaluate("() => ({rows: document.querySelectorAll('#view .nrow').length, next: !!document.querySelector('#view a.btn.primary'), "
+                     "total: +((document.querySelector('#view').textContent.match(/(\\d+) 个情景/) || [])[1] || 0), "
+                     "work: [...document.querySelectorAll('#view .nrow')].filter(r => r.textContent.includes('· 职场')).length})")
+    check(dev, 'speaking route: every scene, the workplace ones marked 职场, and the next one to do', sc['total'] >= 12 and sc['rows'] == sc['total'] and sc['work'] >= 2 and sc['next'], sc)
     go(pg, '#/speak/cafe-order')
     pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000)
     pg.fill('#dlgText', 'Could I have a large latte, please?'); pg.click('#dlgSend'); pg.wait_for_selector('#chat .msg.me', timeout=8000)

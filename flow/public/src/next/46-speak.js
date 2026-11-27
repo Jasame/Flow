@@ -3,7 +3,7 @@
     const d = await api('/api/next/speak' + guestQuery(true));
     const LV = { A2: '入门', B1: '中级', B2: '中高级', C1: '高级' };
     view.innerHTML = `<div class="stack"><div><h1 class="h1">口语路线</h1>
-        <p class="muted small">AI 扮演店员、房东、面试官……你用英文完成任务，说或打字都行。</p>
+        <p class="muted small">AI 扮演店员、房东、同事、面试官……你用英文完成任务，说或打字都行。</p>
         <details class="basis"><summary>怎么练</summary><p class="small">每说一句，AI 会顺手纠正一处，并按你的回答放慢或加深一点；结束时告诉你哪里说得好、哪里要改。练过的情景过两周会回来：第 2 轮多一条要求，第 3 轮换角色。</p></details></div>
       ${d.next ? (n => `<a class="btn primary block" href="#/speak/${encodeURIComponent(d.next)}">下一个：${esc(n.title)}${n.rounds ? ` · 第 ${n.round} 轮` : ''}<span aria-hidden="true">→</span></a>`)(d.items.find(x => x.id === d.next)) : ''}${aiMark('对话里的角色由 AI 扮演').replace('class="ai-line"', 'class="ai-line route-ai"')}
       <p class="small muted">${d.round_two ? `${d.total} 个情景都练过了，现在是复练：练过的情景会多一条要求，或者换角色再演一次。` : `已完成 ${d.done} / ${d.total} 个情景`}</p>
@@ -11,7 +11,7 @@
         <span class="tiny muted">考官提问、话题卡计时，按四项标准给 AI 估计分（练习用，不是官方成绩）</span></span><span class="go" aria-hidden="true">›</span></a>
       ${['A2', 'B1', 'B2', 'C1'].map(lv => { const xs = d.items.filter(x => x.level === lv); return xs.length ? `<section class="stack-s section"><h2 class="h2">${lv} · ${LV[lv]}</h2>
         <div class="plist">${xs.map(x => `<a class="nrow ${x.done ? 'st st-solid' : 'st st-untouched'}" href="#/speak/${encodeURIComponent(x.id)}"><i class="dot" aria-hidden="true"></i>
-          <span class="t"><b>${esc(x.title)}</b><span class="tiny muted">${esc(zhEn(`你：${x.me} · AI：${x.ai}`, `You: ${x.me} · AI: ${x.ai}`))}${x.rounds ? ` · 练过 ${x.rounds} 轮` : ''}</span></span><span></span><span class="go" aria-hidden="true">›</span></a>`).join('')}</div></section>` : ''; }).join('')}</div>`;
+          <span class="t"><b>${esc(x.title)}</b><span class="tiny muted">${esc(zhEn(`你：${x.me} · AI：${x.ai}`, `You: ${x.me} · AI: ${x.ai}`))}${x.work ? zhEn(' · 职场', ' · Work') : ''}${x.rounds ? ` · 练过 ${x.rounds} 轮` : ''}</span></span><span></span><span class="go" aria-hidden="true">›</span></a>`).join('')}</div></section>` : ''; }).join('')}</div>`;
   }
   // 「这一轮 AI 按你的回答放慢了 2 次、加深了 1 次。」: one sentence, put together in the page's language
   function pacedLine(p) {
@@ -29,7 +29,7 @@
     const goals = swap ? x.swap_goals : x.goals;
     view.innerHTML = `<div><a class="link small" href="#/speak">← 口语路线</a></div>
       <div class="stack"><div><span class="kicker">情景对话 · ${esc(x.level)}${again ? ` · 第 ${x.round} 轮` : ''}</span><h1 class="h1">${esc(x.title)}</h1>${x.title_en ? `<div class="title-en">${esc(x.title_en)}</div>` : ''}
-        <div class="ai-line">${aiTag()}<span>角色、纠正和声音都由 AI 生成</span>${aiVoiceNote('AI 朗读', 'span')}</div><p class="small">${swap ? `这一轮换过来：你扮演${esc(x.ai)}，AI 扮演${esc(x.me)}。情景还是：` : ''}<span data-zh>${esc(x.brief)}</span></p></div>
+        <div class="ai-line">${aiTag()}<span>${x.written ? '情景由 AI 辅助编写，角色、纠正和声音都由 AI 生成' : '角色、纠正和声音都由 AI 生成'}</span>${aiVoiceNote('AI 朗读', 'span')}</div><p class="small">${swap ? `这一轮换过来：你扮演${esc(x.ai)}，AI 扮演${esc(x.me)}。情景还是：` : ''}<span data-zh>${esc(x.brief)}</span></p></div>
       <div class="scene-goals"><div class="kicker">你的任务${swap ? `（你是${esc(x.ai)}）` : ''}</div><ol class="steps-list small">${goals.map(g => `<li><span data-zh>${esc(g)}</span></li>`).join('')}
         ${x.mode === 'challenge' ? `<li class="round-extra"><b>这一轮多一条：</b><span data-zh>${esc(x.challenge)}</span></li>` : ''}</ol></div>
       ${swap ? '' : `<details class="useful"><summary class="small">用得上的说法（${x.useful.length}）</summary><div class="plist">${x.useful.map(u => `<div class="crow">${sayIcon(`data-say="${esc(u.text)}"`, '朗读')}<span><span class="en">${esc(u.text)}</span><span class="tiny muted" data-zh>${esc(u.meaning)}</span></span></div>`).join('')}</div></details>`}

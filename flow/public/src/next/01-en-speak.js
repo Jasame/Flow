@@ -15,6 +15,7 @@
     '练过 {n} 轮': '{1} {1|round|rounds}',
     // 46-speak.js: a scene
     '没有这个情景。': 'No such scene.', '角色、纠正和声音都由 AI 生成': 'Roles, corrections and voices are made by AI',
+    '情景由 AI 辅助编写，角色、纠正和声音都由 AI 生成': 'Scene written with AI help; roles, corrections and voices are made by AI',
     '这一轮换过来：你扮演{x}，AI 扮演{x}。情景还是：': 'Roles are swapped this round. You: {1}. AI: {2}. Same scene: ',
     '你的任务': 'Your tasks', '你的任务（你是{x}）': 'Your tasks (you: {1})', '这一轮多一条：': 'One more this round: ', '用得上的说法（{n}）': 'Useful phrases ({1})',
     '结束并看反馈': 'End and see feedback',
