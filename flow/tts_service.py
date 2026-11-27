@@ -372,36 +372,81 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
         raise PermissionError('day_full')  # the ¥10 stop counts AI voice too; stored audio still plays
     if who and who > 0 and __import__('ai_quota').paused(c, who):
         raise PermissionError('paused')  # an account paused in a console: no AI voice either; stored audio still plays
-    if who != -1 and (_used(c, who) + n > cap('FLOW_TTS_USER_CHARS') or _used(c, 0) + n > cap('FLOW_TTS_DAILY_CHARS')):
-        raise PermissionError('cap')
-    if own and _used_import(c, who) + n > cap('FLOW_TTS_IMPORT_CHARS'):
-        raise PermissionError('import_cap')
-    if own and _used(c, 0) + n > cap('FLOW_TTS_DAILY_CHARS') * cap('FLOW_TTS_IMPORT_PERCENT') / 100:
-        raise PermissionError('busy')  # the rest of the day is kept for AI replies and speaking
-    if who == -1 and cap_left is not None and n > cap_left:
-        raise PermissionError('cap')
+    caps = _caps()
+    over = _over(c, who, n, own, cap_left, caps)
+    if over:
+        raise PermissionError(over)
     folder = own_dir(who) / voice if own else directory() / voice
     if not (_own_writable(folder) if own else writable(voice)):
         raise StoreError('folder')
-    with _lock(str(folder) + name):
-        if (folder / name).is_file():  # made by another request while this one waited
-            return where(voice, name), False
-        try:
-            data = _speak(text, voice)
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            raise OSError(str(e)[:120])
-        try:
-            _store(folder / name, labelled(data, name))
-        except OSError as e:
-            _warn(folder, e)
-            raise StoreError('store')
-    _add(c, who, n, 1)
-    if who != -1:
-        _add(c, 0, n, 1)
-    if own:
-        c.execute('INSERT INTO tts_import(day, who, chars) VALUES(?,?,?) ON CONFLICT(day, who) DO UPDATE SET chars=chars+excluded.chars', (_day(), who, n))
-    c.commit()
+    # The characters are counted before the gateway is called, in one write transaction with the check above made again,
+    # and given back when nothing was made: requests sent at the same moment cannot all pass the caps
+    # (2026-11-27: 200 at once each passed a check that only counted after the gateway answered).
+    _reserve(c, who, n, own, cap_left, caps)
+    made = False
+    try:
+        with _lock(str(folder) + name):
+            if (folder / name).is_file():  # made by another request while this one waited
+                return where(voice, name), False
+            try:
+                data = _speak(text, voice)
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                raise OSError(str(e)[:120])
+            try:
+                _store(folder / name, labelled(data, name))
+            except OSError as e:
+                _warn(folder, e)
+                raise StoreError('store')
+            made = True
+    finally:
+        if not made:
+            _count(c, who, -n, -1, own)
+            c.commit()
     return where(voice, name), True
+
+
+def _caps():
+    return {k: cap(k) for k in ('FLOW_TTS_USER_CHARS', 'FLOW_TTS_DAILY_CHARS', 'FLOW_TTS_IMPORT_CHARS', 'FLOW_TTS_IMPORT_PERCENT')}
+
+
+def _over(c, who, n, own, cap_left, caps):
+    """Which cap n more characters for who would pass ('cap', 'import_cap', 'busy'), or None."""
+    if who != -1 and (_used(c, who) + n > caps['FLOW_TTS_USER_CHARS'] or _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS']):
+        return 'cap'
+    if own and _used_import(c, who) + n > caps['FLOW_TTS_IMPORT_CHARS']:
+        return 'import_cap'
+    if own and _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] / 100:
+        return 'busy'  # the rest of the day is kept for AI replies and speaking
+    if who == -1 and cap_left is not None and n > cap_left:
+        return 'cap'
+    return None
+
+
+def _count(c, who, chars, files, own):
+    _add(c, who, chars, files)
+    if who != -1:
+        _add(c, 0, chars, files)
+    if own:
+        c.execute('INSERT INTO tts_import(day, who, chars) VALUES(?,?,?) ON CONFLICT(day, who) DO UPDATE SET chars=chars+excluded.chars', (_day(), who, chars))
+    if chars < 0:  # given back: a day's row that is back to nothing goes, as if nothing had been asked for
+        c.execute('DELETE FROM tts_usage WHERE day=? AND who IN (?, 0) AND chars<=0 AND files<=0', (_day(), who))
+        c.execute('DELETE FROM tts_import WHERE day=? AND who=? AND chars<=0', (_day(), who))
+
+
+def _reserve(c, who, n, own, cap_left, caps):
+    """Check the caps again and count n characters (one file) for who, as one write transaction; raises PermissionError."""
+    if c.in_transaction:
+        c.commit()
+    c.execute('BEGIN IMMEDIATE')
+    try:
+        over = _over(c, who, n, own, cap_left, caps)
+        if over:
+            raise PermissionError(over)
+        _count(c, who, n, 1, own)
+        c.commit()
+    except BaseException:
+        c.rollback()
+        raise
 
 
 def post(c, uid, data):

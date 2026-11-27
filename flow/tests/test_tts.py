@@ -417,5 +417,54 @@ class OwnTests(RouteTests):
         self.assertEqual(self.c.execute('SELECT chars FROM tts_usage WHERE who=-1').fetchone()[0], sum(map(len, nx.sentences(body))))
         tts._daily_tick(app.db, inline=True); self.assertEqual(len(self.gw.seen), 3)  # done: not again
 
+class AtOnceTests(TtsCase):
+    """Many sentences asked for at the same moment, each request on its own thread and connection as on the site
+    (2026-11-27: the caps were checked before the gateway call and counted only after it, so all of them passed)."""
+    def at_once(self, n, fn):
+        gate, out = threading.Barrier(n), [None] * n
+
+        def one(i):
+            gate.wait()
+            c = app.db()
+            try:
+                out[i] = fn(c, i)
+            finally:
+                c.close()
+        threads = [threading.Thread(target=one, args=(i,)) for i in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+        return out
+
+    def test_sentences_asked_at_once_stay_within_the_learners_cap(self):
+        line = 'This sentence is a little longer than the others, on purpose. ' * 3  # ~190 characters, the cap is 400
+        statuses = self.at_once(30, lambda c, i: tts.post(c, 1, {'text': line + f'Number {i}.'})[1])
+        self.assertLessEqual(statuses.count(200), 2, statuses)
+        self.assertEqual(statuses.count(200) + statuses.count(429), 30, statuses)
+        self.assertLessEqual(len(self.gw.seen), 2)
+        mine = self.c.execute('SELECT chars, files FROM tts_usage WHERE who=1').fetchone()
+        self.assertLessEqual(mine['chars'], 400); self.assertEqual(mine['files'], len(self.gw.seen))
+
+    def test_sentences_asked_at_once_by_many_learners_stay_within_the_sites_cap(self):
+        for k in range(3, 13):
+            self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('learner%d' % k, 'h'))
+        self.c.commit()
+        line = 'A sentence of about one hundred and ninety characters, made a little longer on purpose here. ' * 2
+        self.at_once(10, lambda c, i: tts.post(c, 3 + i, {'text': line + f'Learner {i}.'})[1])
+        site = self.c.execute('SELECT chars, files FROM tts_usage WHERE who=0').fetchone()
+        self.assertLessEqual(site['chars'], 1000); self.assertEqual(site['files'], len(self.gw.seen))
+
+    def test_a_failed_sentence_gives_its_characters_back(self):
+        self.gw.status = 502
+        line = 'This sentence is a little longer than the others, on purpose. ' * 3
+        statuses = self.at_once(10, lambda c, i: tts.post(c, 1, {'text': line + f'Number {i}.'})[1])
+        self.assertNotIn(200, statuses)
+        row = self.c.execute('SELECT chars, files FROM tts_usage WHERE who=1').fetchone()
+        self.assertEqual((row['chars'], row['files']) if row else (0, 0), (0, 0))
+        self.gw.status = 200
+        self.assertEqual(tts.post(self.c, 1, {'text': line + 'After.'})[1], 200)  # nothing was used up
+
+
 if __name__ == '__main__':
     unittest.main()
