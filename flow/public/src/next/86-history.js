@@ -164,6 +164,8 @@
         said1.map(sayRow).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 个词 ${HIST_GO}</a>` : '')) : ''}
       ${asked.length ? blk('答过的题', asked.some(it => it.save) ? '收藏后会在单词里复习' : `${asked.length} 道`, asked.map(twoRow).join('')) : ''}
       ${summary && !read.length && !said1.length && !asked.length ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
+      ${x.strength ? blk('做得好的地方', '', `<p class="hist-p">${esc(x.strength)}</p>`) : ''}
+      ${(x.next || []).length ? blk('改进建议', '', x.next.map(t => `<p class="hist-p">${esc(t)}</p>`).join('')) : ''}
       ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${esc(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
       ${good.length ? blk('说得好的句子', '收藏后会在单词里复习', good.map(g => `<div class="hist-say"><span class="t"><b lang="en">${esc(g)}</b></span>${keep(g)}</div>`).join('')) : ''}
       ${fixes.length ? blk('改过的地方', `<span id="histFixN">${fixHead(kept)}</span>`, fixes.map(fixRow).join('') + fixGo(kept)) : ''}
@@ -173,7 +175,7 @@
       ${x.model ? `<details class="hist-fold"><summary><span>示范</span><span class="r">AI 写的一版</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p" lang="en">${esc(x.model)}</p></div></details>` : ''}
       ${said.length ? `<details class="hist-fold"><summary><span>${read.length ? 'AI 听到的' : '你说的话'}</span><span class="r">${(r.said && r.said.length) || read.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}
       ${again ? `<a class="btn primary block hist-main" href="${esc(again)}" data-tap="history-again">再练一次</a>` : ''}
-      <p class="hist-foot">${HIST_KEEP}<br><button class="hist-link" id="histDel" type="button" data-tap="history-delete">删除这一次</button></p>`;
+      <p class="hist-foot">${HIST_KEEP}${/^[ax]/.test(r.id) ? '' : '<br><button class="hist-link" id="histDel" type="button" data-tap="history-delete">删除这一次</button>'}</p>`;
     view.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { await api('/api/next/cards', { text: b.dataset.keep, meaning: '', context: r.title || '', pack: r.pack || null }); b.classList.add('on'); b.querySelector('span').textContent = '已收藏'; toast('已收藏，会在单词里复习'); }
@@ -191,5 +193,6 @@
     // 你写的 (phase 2, the user 2026-12-01: what was typed is kept 180 days with its feedback): long ones open in place
     const ownAll = document.getElementById('histOwnAll');
     if (ownAll) ownAll.onclick = () => { view.querySelector('.hist-own').classList.remove('clip'); ownAll.remove(); };
-    document.getElementById('histDel').onclick = () => historyDelete(r, () => { location.hash = '#/history'; });
+    const del = document.getElementById('histDel');  // 测评和考试的成绩不在这里删 (history_service.delete)
+    if (del) del.onclick = () => historyDelete(r, () => { location.hash = '#/history'; });
   }

@@ -377,6 +377,28 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': True}), ({'ok': True, 'records': 1, 'mistakes': 1}, 200))
         self.assertEqual([x['kind'] for x in self.items()['items']], ['exam', 'assess'])
 
+    def test_a_writing_test_opens_its_own_feedback(self):
+        # 练习记录's 能力测评：写作 opened the radar, not the feedback kept for it (a learner, 2026-11-27)
+        AR = __import__('ability_radar')
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': '例子具体。',
+                 'next': ['多用连接词'], 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            self.assertEqual(AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like cooking because it is cheap and fun. ' * 5,
+                                                              'request_id': 'hist-assess-0001'})[1], 200)
+        self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'reading',50,'B1','{}',?)", (T0,)); self.c.commit()
+        w, rd = self.items(type='assess')['items']
+        self.assertEqual((w['title'], w['open'], rd['open']), ('写作', '', '#/radar'))  # reading has no AI feedback: the radar
+        d, code = hs.one(self.c, 1, w['id'])
+        self.assertEqual(code, 200)
+        self.assertEqual((d['result']['strength'], d['result']['next'], d['fixes']), ('例子具体。', ['多用连接词'], {'total': 1, 'kept': 1}))
+        self.assertEqual(d['again'], '#/radar/test/writing')
+        self.assertIsNone(hs.one(self.c, 1, rd['id'])[0]['result'])
+        card = self.c.execute("SELECT * FROM next_cards WHERE source='mistake' AND user_id=1").fetchone()
+        self.assertEqual(hs.source_of(self.c, 1, card)['id'], w['id'])  # the mistake card's 「来自 …」 is this test
+        self.c.execute("UPDATE next_assess SET detail='{}' WHERE skill='writing'"); self.c.commit()  # a test from before the rid was kept
+        self.assertEqual(hs.one(self.c, 1, w['id'])[0]['result']['strength'], '例子具体。')
+
     def test_delete_all_takes_every_practice_row_and_leaves_the_other_learner(self):
         self.cafe()
         self.cafe(uid=2, tag='z')

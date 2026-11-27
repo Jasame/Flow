@@ -424,12 +424,28 @@ def _job_item(c, uid, row, cache, r=None, rounds=None):
             'score': _score(kind, r), 'note': _note(kind, r, rounds), 'round': _round(c, uid, row), 'open': ''}
 
 
+JUDGED = ('speaking', 'writing')  # the tests the AI judges (ability_radar.judged): their feedback is in lab_jobs
+
+
 def _assess_item(row):
     dims = dict(__import__('ability_radar').DIMS)
     return {'id': 'a%d' % row['id'], 'kind': 'assess', 'type': 'assess',
             'title': ui_lang.L(dims.get(row['skill'], row['skill']), SKILLS_EN.get(row['skill'], row['skill'])),
             'label': _L(LABELS['assess']), 'at': int(row['created']), 'day': _day(row['created']), 'score': row['level'] or '',
-            'note': '', 'round': None, 'open': '#/radar'}
+            'note': '', 'round': None, 'open': '' if row['skill'] in JUDGED else '#/radar'}  # 口语/写作: its own feedback, as the others
+
+
+def _assess_job(c, uid, row):
+    """A 口语/写作测评's AI feedback (lab_jobs, kind next-assess-<skill>): by the request id the test keeps (detail.rid),
+    an older test's by its job just before it. None for 阅读/听力 (no AI) or when it has gone (180 days)."""
+    if row['skill'] not in JUDGED:
+        return None
+    rid, kind = _load(row['detail']).get('rid'), 'next-assess-' + row['skill']
+    if rid:
+        return c.execute("SELECT id, result FROM lab_jobs WHERE user_id=? AND request_id=? AND kind=? AND status='complete'",
+                         (uid, str(rid), kind)).fetchone()
+    return c.execute("SELECT id, result FROM lab_jobs WHERE user_id=? AND kind=? AND status='complete' AND created BETWEEN ? AND ? "
+                     "ORDER BY created DESC LIMIT 1", (uid, kind, row['created'] - 10 * 60, row['created'])).fetchone()
 
 
 def _exam_item(row):
@@ -473,7 +489,7 @@ def _where(src, uid, typ, kind, pack, before):
 
 
 TABLE = {'job': 'lab_jobs', 'assess': 'next_assess', 'exam': 'next_exam_results'}
-COLS = {'job': 'id, request_id, kind, pack, skill, result, created', 'assess': 'id, skill, level, created',
+COLS = {'job': 'id, request_id, kind, pack, skill, result, created', 'assess': 'id, skill, level, detail, created',
         'exam': 'id, exam, score, total, seconds, created'}
 
 
@@ -528,7 +544,10 @@ def one(c, uid, rid):
             return {'error': _L(ERR['没有这条记录'])}, 404
         item = _assess_item(row) if src == 'assess' else _exam_item(row)
         pack = row['skill'] if src == 'assess' else row['exam']
-        return {**item, 'lang': 'zh', 'minutes': None, 'result': None, 'answer': None, 'said': None, 'fixes': None, 'saved': [],
+        job = _assess_job(c, uid, row) if src == 'assess' else None
+        r = _load(job['result']) if job else None  # 口语/写作测评: the feedback as the page got it
+        return {**item, 'lang': (r or {}).get('lang') or 'zh', 'minutes': None, 'result': r, 'answer': None, 'said': None,
+                'fixes': {'total': len(_fixes(r)), 'kept': len(_cards(c, uid, _norms(r)))} if r else None, 'saved': [],
                 'again': _again(c, uid, src, pack)}, 200
     row = _job(c, uid, rid)
     if not row:
@@ -578,8 +597,10 @@ def origin(c, uid, request_id, cache=None):
         return None
     row = c.execute("SELECT id, kind, pack, created FROM lab_jobs WHERE user_id=? AND request_id=? AND status='complete' AND "
                     + RECORD, (uid, str(request_id))).fetchone()
-    if not row:
-        return None
+    if not row:  # a 口语/写作测评's mistakes: that test's record
+        a = c.execute("SELECT id, skill, level, detail, created FROM next_assess WHERE user_id=? AND skill IN ('speaking','writing') AND "
+                      "CASE WHEN json_valid(detail) THEN json_extract(detail,'$.rid') END=?", (uid, str(request_id))).fetchone() if _table(c, 'next_assess') else None
+        return {k: v for k, v in _assess_item(a).items() if k in ('id', 'label', 'title', 'at')} if a else None
     return {'id': 'j%d' % row['id'], 'label': _label(JOB_KINDS[row['kind']], row['pack']),
             'title': _title(c, uid, row['pack'] or '', {} if cache is None else cache), 'at': int(row['created'])}
 

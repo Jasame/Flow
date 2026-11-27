@@ -11,7 +11,7 @@
     '今天 · 第 {n} 次': 'Today · no. {1}', '{n}月{n}日 · 第 {n} 次': '{1}/{2} · no. {3}', '{n}年{n}月{n}日 · 第 {n} 次': '{2}/{3}/{1} · no. {4}', '· 第 {n} 次': '· no. {1}',
     '今天的练习': "Today's practice", '{n}月{n}日的练习': 'Practice on {1}/{2}', '{n}年{n}月{n}日的练习': 'Practice on {2}/{3}/{1}',
     '这是当时的反馈，仅供参考': 'The feedback from that time, for reference only',
-    '这次的结果': 'Result', 'AI 的总结': 'AI summary', '讲到 {n} / {n} 个': '{1} of {2} covered', '讲到了': 'covered', '没讲到': 'not covered',
+    '这次的结果': 'Result', 'AI 的总结': 'AI summary', '做得好的地方': 'What went well', '改进建议': 'What to work on', '讲到 {n} / {n} 个': '{1} of {2} covered', '讲到了': 'covered', '没讲到': 'not covered',
     '可以这样写': 'Ways to write it', '收藏后会在单词里复习': 'Saved ones are reviewed in Words',
     '改过的地方': 'Corrections', '{n} 处': '{1}', '{n} 处 · 都在错题本里': '{1} · all in your mistake log', '{n} 处 · 其中 {n} 处在错题本里': '{1} · {2} in your mistake log',
     '去错题本复习这 {n} 处': 'Review these {1} in the mistake log', '示范': 'Model answer', 'AI 写的一版': 'A version by AI',
