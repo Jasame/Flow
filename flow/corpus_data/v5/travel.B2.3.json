@@ -168,7 +168,7 @@
     "answer": 1,
     "evidence": "all it said was that they apologised for the inconvenience"
    },
-   {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["Booking a hotel near the port", "A family deciding how to reach the port after their trains are cancelled", "Complaining at the information desk", "Repairing a broken phone screen"], "answer": 1, "evidence": "every train to the coast says cancelled"},
+   {"type": "main", "prompt": "What is the conversation mainly about?", "options": ["A family deciding how to reach the port after their trains are cancelled", "Booking a hotel near the port", "Complaining at the information desk", "Repairing a broken phone screen"], "answer": 0, "evidence": "every train to the coast says cancelled"},
    {"type": "vocab", "prompt": "What does \"devise\" mean in \"we need to devise a plan quickly\"?", "options": ["think up", "cancel", "forget", "pay for"], "answer": 0, "evidence": "we need to devise a plan quickly"}
   ],
   "dictation_index": 10,

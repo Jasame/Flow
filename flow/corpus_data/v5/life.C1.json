@@ -430,7 +430,7 @@
         "evidence": "What has surprised me is not the extra time, although there is some, but the change in its texture."
       },
       {"type": "inference", "prompt": "What does Elif suggest by saying her attention had been \"auctioned off to whoever shouted loudest\"?", "options": ["Her friends had been shouting at her", "She had sold her old phone at an auction", "Apps competing for attention had been controlling her focus", "She had been working long hours"], "answer": 2, "evidence": "my attention had been quietly auctioned off to whoever shouted loudest"},
-      {"type": "detail", "prompt": "What does Elif advise anyone who wants to try a basic phone?", "options": ["Throw the old phone into a river", "Buy a second smartphone for emergencies", "Tell everyone in advance and keep a laptop for practical things", "Leave every group chat at once"], "answer": 2, "evidence": "I'd suggest telling everyone in advance and keeping a laptop for the practical things"}
+      {"type": "detail", "prompt": "What does Elif advise anyone who wants to try a basic phone?", "options": ["Throw the old phone into a river", "Tell everyone in advance and keep a laptop for practical things", "Buy a second smartphone for emergencies", "Leave every group chat at once"], "answer": 1, "evidence": "I'd suggest telling everyone in advance and keeping a laptop for the practical things"}
     ],
     "dictation_index": 12,
     "vocabulary": [

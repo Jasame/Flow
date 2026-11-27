@@ -169,7 +169,7 @@
         "evidence": "Spaced revision feels slower and more frustrating, which is why many people abandon it."
       },
       {"type": "inference", "prompt": "What does the writer mean by \"It just leaves very little behind for the test after that\"?", "options": ["Teachers set harder tests later", "Cramming makes you fail the next test", "What you cram is soon forgotten", "Students stop studying after an exam"], "answer": 2, "evidence": "it can get you through tomorrow's test"},
-      {"type": "vocab", "prompt": "What does \"misleading\" mean in \"The confidence... is often misleading\"?", "options": ["exciting", "hard to notice", "giving a false impression", "very helpful"], "answer": 2, "evidence": "is often misleading"}
+      {"type": "vocab", "prompt": "What does \"misleading\" mean in \"The confidence... is often misleading\"?", "options": ["exciting", "hard to notice", "very helpful", "giving a false impression"], "answer": 3, "evidence": "is often misleading"}
     ],
     "dictation_index": 3,
     "vocabulary": [
@@ -435,7 +435,7 @@
         "evidence": "a mark is less like feedback and more like a verdict"
       },
       {"type": "inference", "prompt": "Why does the writer say that looking at the grade first \"is not laziness\"?", "options": ["Grades matter more than comments", "A grade is quick and easy to understand, while comments take effort", "Teachers hide their comments", "Students do not care about comments"], "answer": 1, "evidence": "A grade is instant, unambiguous and easy to compare with a friend's"},
-      {"type": "detail", "prompt": "What do some teachers now do?", "options": ["Give no grades at all", "Return essays with comments first and release the grade a few days later", "Give only spoken feedback", "Let students mark each other's work"], "answer": 1, "evidence": "Some teachers now return essays with comments only and release the grade a few days later"}
+      {"type": "detail", "prompt": "What do some teachers now do?", "options": ["Return essays with comments first and release the grade a few days later", "Give no grades at all", "Give only spoken feedback", "Let students mark each other's work"], "answer": 0, "evidence": "Some teachers now return essays with comments only and release the grade a few days later"}
     ],
     "dictation_index": 7,
     "vocabulary": [

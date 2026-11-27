@@ -169,7 +169,7 @@
         "evidence": "unlocking a scene that would otherwise fade"
       },
       {"type": "vocab", "prompt": "What does \"punch above its weight\" mean in \"can punch above its weight\"?", "options": ["be heavier than it looks", "have more effect or value than you would expect", "break easily", "cost more than it should"], "answer": 1, "evidence": "can punch above its weight"},
-      {"type": "detail", "prompt": "According to the writer, what kind of souvenir can travel home \"in your head\"?", "options": ["A snow globe", "A new habit, such as an afternoon rest", "A fridge magnet", "A carved wooden elephant"], "answer": 1, "evidence": "A new habit, such as an afternoon rest or a different way of making coffee, can travel home in your head"}
+      {"type": "detail", "prompt": "According to the writer, what kind of souvenir can travel home \"in your head\"?", "options": ["A snow globe", "A carved wooden elephant", "A fridge magnet", "A new habit, such as an afternoon rest"], "answer": 3, "evidence": "A new habit, such as an afternoon rest or a different way of making coffee, can travel home in your head"}
     ],
     "dictation_index": 3,
     "vocabulary": [
@@ -434,7 +434,7 @@
         "answer": 1,
         "evidence": "if you stay a while, chat and perhaps buy something, people relax again"
       },
-      {"type": "inference", "prompt": "What does Mariana mean by not making a person \"feel like an exhibit\"?", "options": ["Museums should not display photographs", "People should not be treated as objects to be looked at", "Exhibitions are too expensive to visit", "Portraits belong only in galleries"], "answer": 1, "evidence": "no photograph is worth making a person feel like an exhibit"},
+      {"type": "inference", "prompt": "What does Mariana mean by not making a person \"feel like an exhibit\"?", "options": ["People should not be treated as objects to be looked at", "Museums should not display photographs", "Exhibitions are too expensive to visit", "Portraits belong only in galleries"], "answer": 0, "evidence": "no photograph is worth making a person feel like an exhibit"},
       {"type": "vocab", "prompt": "What does \"wary\" mean in \"I'm wary of anyone in a vulnerable moment\"?", "options": ["excited", "unaware", "cautious and careful", "jealous"], "answer": 2, "evidence": "I'm wary of anyone in a vulnerable moment"}
     ],
     "dictation_index": 6,

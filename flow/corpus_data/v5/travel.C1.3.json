@@ -168,7 +168,7 @@
     "answer": 1,
     "evidence": "The probability of rockfall rises in the heat too, so we start early and are usually off the ice by lunch."
    },
-   {"type": "inference", "prompt": "Why does Ingrid try \"not to dress my impressions up as data\"?", "options": ["She has no time to collect measurements", "She does not want to claim a scientific authority she lacks", "She dislikes scientists", "She does not believe the ice is melting"], "answer": 1, "evidence": "I'm a guide, not a scientist"},
+   {"type": "inference", "prompt": "Why does Ingrid try \"not to dress my impressions up as data\"?", "options": ["She does not want to claim a scientific authority she lacks", "She has no time to collect measurements", "She dislikes scientists", "She does not believe the ice is melting"], "answer": 0, "evidence": "I'm a guide, not a scientist"},
    {"type": "vocab", "prompt": "What does \"accumulate\" mean in \"allowed to accumulate over a crevasse\"?", "options": ["melt away", "be cleared away", "gradually build up", "freeze solid"], "answer": 2, "evidence": "Where fresh snow has been allowed to accumulate over a crevasse"}
   ],
   "dictation_index": 15,
@@ -301,7 +301,7 @@
     "answer": 1,
     "evidence": "Extra buses are useless without drivers, and drivers need somewhere affordable to sleep"
    },
-   {"type": "inference", "prompt": "What does the writer mean by \"A good summer... is mostly built in the rain of the winter before\"?", "options": ["Building work should only happen in summer", "Success in the busy season depends on work done in the quiet months", "Summers in lakeside towns are usually wet", "Rainy winters bring more tourists"], "answer": 1, "evidence": "they do not neglect the quiet months"},
+   {"type": "inference", "prompt": "What does the writer mean by \"A good summer... is mostly built in the rain of the winter before\"?", "options": ["Building work should only happen in summer", "Rainy winters bring more tourists", "Summers in lakeside towns are usually wet", "Success in the busy season depends on work done in the quiet months"], "answer": 3, "evidence": "they do not neglect the quiet months"},
    {"type": "vocab", "prompt": "What does \"inadequate\" mean in \"can be inadequate when every holiday flat is full\"?", "options": ["very modern", "easy to repair", "too expensive", "not good enough for what is needed"], "answer": 3, "evidence": "can be inadequate when every holiday flat is full"}
   ],
   "dictation_index": 13,
@@ -434,8 +434,8 @@
     "answer": 1,
     "evidence": "It stung, mostly because it was true."
    },
-   {"type": "main", "prompt": "What is the article mainly about?", "options": ["Why young art students draw hands so well", "How being a beginner again on a drawing course proved humbling but rewarding", "The best cafés in a hill town", "How to become a professional artist"], "answer": 1, "evidence": "it was a relief to be a beginner again, and to be forgiven for it"},
-   {"type": "vocab", "prompt": "What does \"brisk\" mean in \"a brisk woman called Elena\"?", "options": ["shy", "quick and efficient in manner", "unfriendly", "elderly"], "answer": 1, "evidence": "a brisk woman called Elena"}
+   {"type": "main", "prompt": "What is the article mainly about?", "options": ["Why young art students draw hands so well", "How to become a professional artist", "The best cafés in a hill town", "How being a beginner again on a drawing course proved humbling but rewarding"], "answer": 3, "evidence": "it was a relief to be a beginner again, and to be forgiven for it"},
+   {"type": "vocab", "prompt": "What does \"brisk\" mean in \"a brisk woman called Elena\"?", "options": ["shy", "unfriendly", "quick and efficient in manner", "elderly"], "answer": 2, "evidence": "a brisk woman called Elena"}
   ],
   "dictation_index": 3,
   "vocabulary": [

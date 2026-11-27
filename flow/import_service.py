@@ -188,6 +188,7 @@ def delete(c, uid, data):
 def enrich(c, uid, data):
     """One AI pass: Chinese summary, two questions, expressions and key words, each checked against the text."""
     from lab_service import run_job, text as clean
+    import question_quality as QQ
     from chat_service import request_model
     row = c.execute("SELECT * FROM lab_packs WHERE id=? AND owner=? AND origin='import'", (str(data.get('id', '')), uid)).fetchone()
     if not row:
@@ -196,7 +197,7 @@ def enrich(c, uid, data):
     body = p['body']
     system = '你是英语阅读老师，为中国学习者准备一篇英文文章的学习材料。所有引用都必须是原文里一字不差的片段。只输出 JSON。'
     user = ('文章：\n' + body + '\n\n输出 JSON：{"summary_zh":"两三句中文导读","level":"A2|B1|B2|C1",'
-            '"questions":[{"prompt":"英文理解题","options":["四个选项"],"answer":正确选项序号0-3,"evidence":"原文中的依据（原样片段）"}],'
+            '"questions":[{"prompt":"英文理解题","options":["四个选项"],"answer":正确选项序号0-3,"evidence":"原文中的依据（原样片段）","why":["四项各一句中文：对的说为什么对，错的说为什么不对"]}],'
             '"expressions":[{"text":"原文里的地道搭配（原样）","meaning":"中文","note":"用法说明"}],'
             '"vocabulary":[{"term":"原文里的重点词（原样）","meaning":"中文","example":"一个新例句"}]}。questions 恰好 2 道；expressions 3–5 个；vocabulary 3–5 个。')
 
@@ -208,7 +209,9 @@ def enrich(c, uid, data):
             opts = q.get('options') if isinstance(q, dict) else None
             if (isinstance(opts, list) and len(opts) == 4 and all(isinstance(o, str) and o for o in opts) and isinstance(q.get('answer'), int)
                     and 0 <= q['answer'] < 4 and isinstance(q.get('evidence'), str) and q['evidence'] in body):
-                qs.append({'prompt': clean(q.get('prompt'), 3, 300), 'options': [clean(o, 1, 200) for o in opts], 'answer': q['answer'], 'evidence': q['evidence']})
+                qs.append(QQ.clean_why({'prompt': clean(q.get('prompt'), 3, 300), 'options': [clean(o, 1, 200) for o in opts], 'answer': q['answer'],
+                                        'evidence': q['evidence'], 'why': q.get('why')}, lambda x: x.strip()[:160]))
+        qs = QQ.balance(qs)  # the right options spread over A–D, not where the model likes them
         ex = [{'text': e['text'], 'meaning': clean(e.get('meaning') or '', 0, 120), 'note': clean(e.get('note') or '', 0, 200)}
               for e in (raw.get('expressions') or [])[:5] if isinstance(e, dict) and isinstance(e.get('text'), str) and e['text'] and e['text'] in body]
         vo = [{'term': v['term'], 'meaning': clean(v.get('meaning') or '', 0, 120), 'example': clean(v.get('example') or '', 0, 240)}

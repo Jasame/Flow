@@ -236,8 +236,8 @@
         "answer": 1,
         "evidence": "appear in so many letters that tired readers simply skip them"
       },
-      {"type": "inference", "prompt": "What does the writer mean by \"You are not trying to impress a machine\"?", "options": ["Machines write better letters than people", "A real person reads the letter, so it should sound human", "Computers check every letter", "Letters should be written by hand"], "answer": 1, "evidence": "you are trying to sound like a person someone would enjoy working with"},
-      {"type": "vocab", "prompt": "What does \"identical\" mean in \"a pile of identical letters\"?", "options": ["handwritten", "exactly the same", "very long", "well written"], "answer": 1, "evidence": "a pile of identical letters"}
+      {"type": "inference", "prompt": "What does the writer mean by \"You are not trying to impress a machine\"?", "options": ["Machines write better letters than people", "Computers check every letter", "A real person reads the letter, so it should sound human", "Letters should be written by hand"], "answer": 2, "evidence": "you are trying to sound like a person someone would enjoy working with"},
+      {"type": "vocab", "prompt": "What does \"identical\" mean in \"a pile of identical letters\"?", "options": ["exactly the same", "handwritten", "very long", "well written"], "answer": 0, "evidence": "a pile of identical letters"}
     ],
     "dictation_index": 5,
     "vocabulary": [

@@ -303,7 +303,7 @@
         "answer": 2,
         "evidence": "She came, but slowly, with an expression I could not read."
       },
-      {"type": "inference", "prompt": "What does the word \"generously\" suggest about Yara's reaction?", "options": ["She expected to be thanked for her help", "She had not noticed the gesture at all", "She chose to assume good intentions instead of taking offence", "She found the gesture flattering"], "answer": 2, "evidence": "She had decided, generously, that I could not possibly have meant it."},
+      {"type": "inference", "prompt": "What does the word \"generously\" suggest about Yara's reaction?", "options": ["She chose to assume good intentions instead of taking offence", "She had not noticed the gesture at all", "She expected to be thanked for her help", "She found the gesture flattering"], "answer": 0, "evidence": "She had decided, generously, that I could not possibly have meant it."},
       {"type": "vocab", "prompt": "What does \"grudge\" mean in \"a private joke rather than a quiet grudge\"?", "options": ["a lasting feeling of resentment", "a secret plan", "a polite greeting", "a small present"], "answer": 0, "evidence": "it becomes a private joke rather than a quiet grudge"}
     ],
     "dictation_index": 10,

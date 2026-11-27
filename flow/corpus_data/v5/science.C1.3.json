@@ -304,7 +304,7 @@
         "evidence": "tend to have oversized heads, huge eyes and stubby legs"
       },
       {"type": "inference", "prompt": "What is the writer's attitude to cute designs used to sell products?", "options": ["Cute designs should be banned", "People who like cute toys are being foolish", "The feelings are real, but we should notice when they are being used to sell", "Advertisers do not understand cuteness"], "answer": 2, "evidence": "it may help us notice when a sweet face is being used to conceal a sales pitch"},
-      {"type": "vocab", "prompt": "What does \"menacing\" mean in \"narrow, menacing eyes\"?", "options": ["sleepy", "colourful", "threatening", "friendly"], "answer": 2, "evidence": "narrow, menacing eyes"}
+      {"type": "vocab", "prompt": "What does \"menacing\" mean in \"narrow, menacing eyes\"?", "options": ["sleepy", "colourful", "friendly", "threatening"], "answer": 3, "evidence": "narrow, menacing eyes"}
     ],
     "dictation_index": 11,
     "vocabulary": [

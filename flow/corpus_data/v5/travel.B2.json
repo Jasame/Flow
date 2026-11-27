@@ -36,7 +36,7 @@
         "evidence": "I could see several sea-view rooms still being offered for the same dates"
       },
       {"type": "inference", "prompt": "Why does Nadia praise the staff and the breakfast?", "options": ["To change the subject", "To ask for a job at the hotel", "To get a free breakfast next time", "To show that her complaint is fair and about how the problem was handled"], "answer": 3, "evidence": "My concern is not with any individual, but with how the problem was handled."},
-      {"type": "vocab", "prompt": "What does \"compensation\" mean in \"by way of compensation\"?", "options": ["an extra charge", "something given to make up for a problem", "an apology letter", "a new booking"], "answer": 1, "evidence": "by way of compensation"}
+      {"type": "vocab", "prompt": "What does \"compensation\" mean in \"by way of compensation\"?", "options": ["an extra charge", "an apology letter", "something given to make up for a problem", "a new booking"], "answer": 2, "evidence": "by way of compensation"}
     ],
     "dictation_index": 6,
     "vocabulary": [

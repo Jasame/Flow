@@ -298,7 +298,7 @@
     "evidence": "because you will forget everything the moment the doorbell starts ringing"
    },
    {"type": "inference", "prompt": "Why will nobody mind small accidents \"unless you make a fuss about it\"?", "options": ["Burnt rolls usually taste better", "Hosts should hide every mistake", "Guests care more about a relaxed host than about perfect food", "Guests never eat the bread"], "answer": 2, "evidence": "Your guests have come to see you, not to judge your cooking."},
-   {"type": "vocab", "prompt": "What does \"overwhelming\" mean in \"the idea can feel overwhelming\"?", "options": ["boring", "too much to deal with", "exciting", "easy"], "answer": 1, "evidence": "the idea can feel overwhelming"}
+   {"type": "vocab", "prompt": "What does \"overwhelming\" mean in \"the idea can feel overwhelming\"?", "options": ["boring", "easy", "exciting", "too much to deal with"], "answer": 3, "evidence": "the idea can feel overwhelming"}
   ],
   "dictation_index": 4,
   "vocabulary": [

@@ -168,7 +168,7 @@
         "answer": 1,
         "evidence": "Ingrid laughed, because the cliffs could wait."
       },
-      {"type": "vocab", "prompt": "What does \"barely\" mean in \"she could barely see the street\"?", "options": ["often", "almost not", "clearly", "easily"], "answer": 1, "evidence": "she could barely see the street"},
+      {"type": "vocab", "prompt": "What does \"barely\" mean in \"she could barely see the street\"?", "options": ["often", "clearly", "almost not", "easily"], "answer": 2, "evidence": "she could barely see the street"},
       {"type": "detail", "prompt": "Who owned the tiny bookshop?", "options": ["A young student", "The hotel owner", "Ingrid's dad", "An old fisherman with a loud laugh"], "answer": 3, "evidence": "The owner was an old fisherman with a loud laugh."}
     ],
     "dictation_index": 6,
@@ -425,7 +425,7 @@
         "evidence": "Go on, then, thanks."
       },
       {"type": "inference", "prompt": "What does Kwame mean by \"as long as she's actually at home when I knock\"?", "options": ["The surprise could fail if his mother is out", "He does not know where she lives", "He thinks she will not open the door", "He has forgotten his keys"], "answer": 0, "evidence": "my mum has no idea I'm coming back this week"},
-      {"type": "detail", "prompt": "Why is Elif travelling?", "options": ["To go home", "For her cousin's wedding", "For work", "To visit her mother"], "answer": 1, "evidence": "Going away, for my cousin's wedding."}
+      {"type": "detail", "prompt": "Why is Elif travelling?", "options": ["To go home", "To visit her mother", "For work", "For her cousin's wedding"], "answer": 3, "evidence": "Going away, for my cousin's wedding."}
     ],
     "dictation_index": 5,
     "vocabulary": [

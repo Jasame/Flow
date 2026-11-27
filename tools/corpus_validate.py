@@ -108,6 +108,11 @@ def check_pack(p, theme, cefr, seen):
         for i, qq in enumerate(qs):
             if isinstance(qq, dict) and isinstance(qq.get('evidence'), str) and qq['evidence'] not in body:
                 E.append(f'第 {i + 1} 题 evidence 不是正文原样子串（大小写/标点也要一致）')
+        # answers that can be found without reading (PRODUCT-CHANGES 9): the place is an error (tools/question_check.py
+        # --fix moves the options), a right option much longer than the others a warning (its words need a person)
+        import question_quality as qq_
+        for f in qq_.flags(qs):
+            (E if f.startswith('答案位置') else W).append(f + ('（python3 tools/question_check.py --fix 重排选项）' if f.startswith('答案位置') else '（改短正确项或加长干扰项）'))
     vocab = p['vocabulary']
     if not isinstance(vocab, list) or not 3 <= len(vocab) <= 5:
         E.append('vocabulary 需要 3–5 个')

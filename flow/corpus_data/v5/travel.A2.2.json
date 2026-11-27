@@ -158,7 +158,7 @@
         "answer": 1,
         "evidence": "One old man who sold fruit at the market taught me two more words."
       },
-      {"type": "inference", "prompt": "Why does Jo say \"You don't need to be perfect\"?", "options": ["Ten words are enough to speak well", "People are happy when you try, even with mistakes", "The local language is very easy", "Most people there speak English"], "answer": 1, "evidence": "You don't need to be perfect, because people really like it when you try."},
+      {"type": "inference", "prompt": "Why does Jo say \"You don't need to be perfect\"?", "options": ["People are happy when you try, even with mistakes", "Ten words are enough to speak well", "The local language is very easy", "Most people there speak English"], "answer": 0, "evidence": "You don't need to be perfect, because people really like it when you try."},
       {"type": "vocab", "prompt": "What does \"accent\" mean in \"my accent was terrible\"?", "options": ["a kind of fruit", "a map of the town", "the way you sound when you speak", "a small card"], "answer": 2, "evidence": "even when my accent was terrible"}
     ],
     "dictation_index": 1,

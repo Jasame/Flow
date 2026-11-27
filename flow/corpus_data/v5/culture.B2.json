@@ -430,7 +430,7 @@
         "evidence": "By telling our story, he had quietly become part of it."
       },
       {"type": "vocab", "prompt": "What does \"stony\" mean in \"my grandmother's stony silence\"?", "options": ["nervous", "cold and showing no feeling", "loud", "cheerful"], "answer": 1, "evidence": "my grandmother's stony silence in the passenger seat"},
-      {"type": "detail", "prompt": "Where did the grandfather end up instead of the seaside?", "options": ["At a fish market", "At a cabbage farm", "At a train station", "In a different city"], "answer": 1, "evidence": "ended up at a cabbage farm"}
+      {"type": "detail", "prompt": "Where did the grandfather end up instead of the seaside?", "options": ["At a fish market", "At a train station", "At a cabbage farm", "In a different city"], "answer": 2, "evidence": "ended up at a cabbage farm"}
     ],
     "dictation_index": 6,
     "vocabulary": [

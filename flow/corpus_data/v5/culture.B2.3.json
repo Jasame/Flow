@@ -36,7 +36,7 @@
         "evidence": "since the drums were borrowed from a school and several dancers had learned the steps from videos"
       },
       {"type": "inference", "prompt": "Why did the council probably agree so quickly?", "options": ["Wei threatened to complain to a newspaper", "The council had always loved dragon dances", "Wei offered a sensible compromise that solved the clash with the market", "The farmers' market had been cancelled"], "answer": 2, "evidence": "the group would cut the drumming short and finish before the market got busy"},
-      {"type": "vocab", "prompt": "What does \"concession\" mean in \"offered a concession\"?", "options": ["a free ticket", "a complaint", "something you give up to reach an agreement", "a type of permit"], "answer": 2, "evidence": "offered a concession"}
+      {"type": "vocab", "prompt": "What does \"concession\" mean in \"offered a concession\"?", "options": ["a free ticket", "a complaint", "a type of permit", "something you give up to reach an agreement"], "answer": 3, "evidence": "offered a concession"}
     ],
     "dictation_index": 8,
     "vocabulary": [
@@ -438,7 +438,7 @@
         "evidence": "A little variance between loops is normal at the beginning"
       },
       {"type": "inference", "prompt": "What does the final sentence of the guide suggest?", "options": ["Knots should not be hung on walls", "Machine-made knots are better", "Your own imperfect first knot has a value that perfect machine-made ones lack", "Beginners should buy their knots instead"], "answer": 2, "evidence": "nobody hangs a machine's first attempt on the wall with pride"},
-      {"type": "vocab", "prompt": "What does \"lopsided\" mean in \"Expect your first attempts to look lopsided\"?", "options": ["brightly coloured", "perfectly neat", "uneven, not balanced", "very small"], "answer": 2, "evidence": "Expect your first attempts to look lopsided."}
+      {"type": "vocab", "prompt": "What does \"lopsided\" mean in \"Expect your first attempts to look lopsided\"?", "options": ["brightly coloured", "uneven, not balanced", "perfectly neat", "very small"], "answer": 1, "evidence": "Expect your first attempts to look lopsided."}
     ],
     "dictation_index": 5,
     "vocabulary": [

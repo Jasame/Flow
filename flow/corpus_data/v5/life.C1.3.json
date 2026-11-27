@@ -36,7 +36,7 @@
     "evidence": "the probability of finding something worthwhile is highest in the brief window after a big storm and before the next high tide"
    },
    {"type": "inference", "prompt": "What does the son's behaviour at noon suggest?", "options": ["He wanted to go home early", "He had found something the guide had lost", "He had become genuinely interested in the walk", "He was hungry and bored"], "answer": 2, "evidence": "without being asked, showed her the spiral-shaped fragment he had been guarding in his palm all morning"},
-   {"type": "vocab", "prompt": "What does \"skeptical\" mean in \"I was skeptical that a gray January beach could hold anyone's attention\"?", "options": ["certain", "doubtful", "excited", "frightened"], "answer": 1, "evidence": "I was skeptical that a gray January beach could hold anyone's attention for three hours"}
+   {"type": "vocab", "prompt": "What does \"skeptical\" mean in \"I was skeptical that a gray January beach could hold anyone's attention\"?", "options": ["doubtful", "certain", "excited", "frightened"], "answer": 0, "evidence": "I was skeptical that a gray January beach could hold anyone's attention for three hours"}
   ],
   "dictation_index": 3,
   "vocabulary": [
@@ -169,8 +169,8 @@
     "answer": 1,
     "evidence": "My upstairs neighbor is a fine illustration."
    },
-   {"type": "vocab", "prompt": "What does \"photogenic\" mean in \"That kind of consistency is less photogenic\"?", "options": ["old-fashioned", "attractive or impressive in pictures", "easy to remember", "expensive"], "answer": 1, "evidence": "That kind of consistency is less photogenic than a grand gesture"},
-   {"type": "detail", "prompt": "What irritated the writer about the newsletter's editorial?", "options": ["Its call for kindness itself", "The word \"random\"", "Its mention of philosophers", "Its unusual length"], "answer": 1, "evidence": "what bothered me was the word 'random' itself"}
+   {"type": "vocab", "prompt": "What does \"photogenic\" mean in \"That kind of consistency is less photogenic\"?", "options": ["old-fashioned", "easy to remember", "attractive or impressive in pictures", "expensive"], "answer": 2, "evidence": "That kind of consistency is less photogenic than a grand gesture"},
+   {"type": "detail", "prompt": "What irritated the writer about the newsletter's editorial?", "options": ["Its call for kindness itself", "Its unusual length", "Its mention of philosophers", "The word \"random\""], "answer": 3, "evidence": "what bothered me was the word 'random' itself"}
   ],
   "dictation_index": 3,
   "vocabulary": [
@@ -299,7 +299,7 @@
     "evidence": "The committee had printed thirty programmes for the opening evening, so the crowd that squeezed through the doors was enough to stun them."
    },
    {"type": "main", "prompt": "What is the story mainly about?", "options": ["A composer's career in a big city", "A competition for a heritage award", "A village working together to restore a neglected piano", "A child learning to play the piano"], "answer": 2, "evidence": "What followed was the most intensive piece of village cooperation anyone could recall."},
-   {"type": "vocab", "prompt": "What does \"neglect\" mean in \"decades of neglect\"?", "options": ["bad weather", "a lack of care and attention", "careful repair", "heavy daily use"], "answer": 1, "evidence": "decades of neglect"}
+   {"type": "vocab", "prompt": "What does \"neglect\" mean in \"decades of neglect\"?", "options": ["a lack of care and attention", "bad weather", "careful repair", "heavy daily use"], "answer": 0, "evidence": "decades of neglect"}
   ],
   "dictation_index": 1,
   "vocabulary": [

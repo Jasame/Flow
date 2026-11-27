@@ -1638,7 +1638,8 @@ def material(c, uid, pid, level=None, offline=False):
             'listen_qs': listen_qs,  # 先盲听: the questions answered by listening, before the text is shown
             'user_level': level, 'can_variant': level != cefr(p) and not variant,
             'audio': {'voices': audio_index()[0].get(p['id'], []), 'version': audio_index()[1]}, 'series': _series_nav(c, p),
-            **({'answers': [{'answer': q['answer'], 'evidence': q.get('evidence', '')} for q in p.get('questions', [])]} if offline else {})}, 200
+            **({'answers': [{'answer': q['answer'], 'evidence': q.get('evidence', ''), **({'why': q['why']} if isinstance(q.get('why'), list) else {})}
+                            for q in p.get('questions', [])]} if offline else {})}, 200
 
 
 # 先盲听 (product-audit input.md 4a, the owner's OK 2026-12-01): from B1 up, 听 first plays the text hidden, and one or two of
@@ -1710,7 +1711,9 @@ def check(c, uid, data):
         if i == len(qs) - 1:
             mark(c, uid, p['id'], 'check', commit=False)
         c.commit()
-    return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
+    # 为什么不是你选的: the line stored with the question for the option picked (made with it, no AI call now)
+    why = q.get('why') if not correct and isinstance(q.get('why'), list) and len(q['why']) == len(q['options']) else None
+    return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', ''), **({'why': why[choice]} if why and why[choice] else {})}, 200
 
 
 def mark(c, uid, pid, step, commit=True):

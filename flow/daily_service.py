@@ -123,7 +123,7 @@ def write_messages(level,topic,nodes):
  prompt=(f'写一篇原创英语学习短文，话题：{topic[2]}（{topic[1]}）。教学目标 {level}，正文 {WORDS[level]} 词，单段。'+rules+
   ('用高质量报刊的措辞和句式，有让步和转折。' if level=='C1' else '')+
   '仅输出JSON：{"title":"中文标题","level":"'+('B2' if level=='C1' else level)+'","theme":"'+topic[3]+'","body":"英语正文",'
-  '"questions":[{"prompt":"英文题目","options":["选项一","选项二","选项三","选项四"],"answer":0,"evidence":"正文原句"},{"prompt":"第二题","options":["选项一","选项二","选项三","选项四"],"answer":1,"evidence":"正文原句"}],'
+  '"questions":[{"prompt":"英文题目","options":["选项一","选项二","选项三","选项四"],"answer":0,"evidence":"正文原句","why":["四项各一句中文：对的说为什么对，错的说为什么不对"]},{"prompt":"第二题","options":["选项一","选项二","选项三","选项四"],"answer":1,"evidence":"正文原句","why":["同上，四句"]}],'
   '"dictation_index":0,"speaking":"中文口语任务","writing":"中文写作任务与词数","vocabulary":[{"term":"英文词","meaning":"中文义","example":"英文例句"}],'
   '"knowledge":[{"node":"从给定节点选取id","quote":"必须为正文完整原句","explanation":"中文解释此句如何体现该语法"}]}。'
   '1–3条knowledge，选择真实出现的语法；选择题四项不同且证据支持唯一答案。节点：'+json.dumps(nodes,ensure_ascii=False))
@@ -253,6 +253,7 @@ def compose(c,day,level,topic):
   if isinstance(k,dict) and fit_quote(k.get('quote'),pack['body']):k['quote']=fit_quote(k['quote'],pack['body'])  # the text's own sentence
   if not isinstance(k,dict) or k.get('node') not in valid or not isinstance(k.get('quote'),str) or not k['quote'].strip() or k['quote'] not in pack['body'] or not isinstance(k.get('explanation'),str) or not 1<=len(k['explanation'])<=500:return None,'语法点的例句不在正文里'
  if any(len(set(q['options']))!=4 for q in pack['questions']):return None,'选项重复'
+ pack['questions']=__import__('question_quality').balance(pack['questions'])  # the right options spread over A–D
  pack.update(id='daily-'+day,kind='topic',genre='article',tags=[DAILY_NAME,topic[1]],topic=topic[0],purposes=[topic[4]],
              **({'cefr':'C1'} if level=='C1' else {}),grammar=list(dict.fromkeys(k['node'] for k in knowledge)),knowledge=knowledge,
              source='Flow 原创（AI 生成）',ai='AI 生成',daily_day=day)

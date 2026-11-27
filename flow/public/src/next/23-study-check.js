@@ -1,3 +1,8 @@
+    // A wrong answer: one Chinese line on why the option picked is not right, when the question was made with one
+    // (AI-made questions carry it, PRODUCT-CHANGES 9); the line stays Chinese on the English pages too (data-zh).
+    function whyLine(g) {
+      return !g.correct && g.why ? `<p class="chk-why small"><b>为什么不是你选的</b><span data-zh>${esc(g.why)}</span></p>` : '';
+    }
     /* check: one question a screen; answer, then the evidence sentence is swept in under the two options that stay */
     function check() {
       if (!m.questions.length) {
@@ -16,11 +21,12 @@
       // options fold away, the learner's pick and the right one stay, and the block under them says which was right,
       // shows the sentence in the text, and holds the one button (下一题, 看结果 after the last). The result page lists
       // the questions (a tap opens one again, as it was answered) and leads on to 用出来.
-      const n = m.questions.length, got = {};   // got[i] = { pick, answer, correct, evidence }
+      const n = m.questions.length, got = {};   // got[i] = { pick, answer, correct, evidence, why }
       const all = () => Object.keys(got).length === n;
       const note = m.imported ? aiMark('这些题目由 AI 根据这篇文章出，仅供练习') : '';
       const result = k => { const g = got[k];
         return `<p class="chk-h"><b>${g.correct ? '答对了' : '正确答案是 ' + 'ABCD'[g.answer]}</b>${g.evidence ? '<span class="tiny muted">答案在原文这里</span>' : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
+          ${whyLine(g)}
           <button class="btn primary block chk-go" id="chkGo" type="button">${all() ? '看结果' : '下一题'}</button>`; };
       // The question goes to the top of the screen (the material's title scrolls away), so that on a short phone the two
       // options that stay and the block under them are all on screen; the first question is left where the step opened.
@@ -50,10 +56,10 @@
               // Without a connection, a material kept on the phone is graded there with its own answers; the answer is
               // sent when the phone is back online (mistake book, progress).
               const a = e.network && m.answers && m.answers[k]; if (!a) throw e;
-              r = { correct: j === a.answer, answer: a.answer, evidence: a.evidence };
+              r = { correct: j === a.answer, answer: a.answer, evidence: a.evidence, why: j !== a.answer && a.why ? a.why[j] : '' };
               if (S.user) OUTBOX.push({ path: '/api/next/check', body: { pack: id, index: k, choice: j } });
             }
-            got[k] = { pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence };
+            got[k] = { pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence, why: r.why || '' };
             if (all()) markStep('check');
             if (!box.isConnected) return;   // the learner went to another step while it was being checked
             box.querySelectorAll('.ans').forEach(x => { const o = Number(x.dataset.o);

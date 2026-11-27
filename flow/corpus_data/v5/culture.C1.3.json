@@ -36,7 +36,7 @@
         "evidence": "diners have every right to feel misled"
       },
       {"type": "inference", "prompt": "What point does the writer make about handwritten menus and mismatched bowls?", "options": ["The look of authenticity can easily be faked", "Such details make a restaurant more expensive", "Critics prefer restaurants with modern design", "Traditional restaurants always serve better food"], "answer": 0, "evidence": "the look of authenticity is now easy to manufacture"},
-      {"type": "vocab", "prompt": "What does \"commercially viable\" mean in \"stay commercially viable\"?", "options": ["able to make enough money to keep going", "popular with tourists", "approved by food critics", "run by a single family"], "answer": 0, "evidence": "stay commercially viable on a street full of competitors"}
+      {"type": "vocab", "prompt": "What does \"commercially viable\" mean in \"stay commercially viable\"?", "options": ["run by a single family", "popular with tourists", "approved by food critics", "able to make enough money to keep going"], "answer": 3, "evidence": "stay commercially viable on a street full of competitors"}
     ],
     "dictation_index": 2,
     "vocabulary": [

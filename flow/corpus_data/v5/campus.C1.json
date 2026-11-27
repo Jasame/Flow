@@ -169,7 +169,7 @@
         "evidence": "she found him apologetic about the brevity and entirely unrepentant about the point"
       },
       {"type": "inference", "prompt": "Why does Aylin keep the unsent email in her drafts folder?", "options": ["So that she can show it to other students", "Because she still plans to send it", "As a reminder that her first reaction to criticism may be wrong", "Because she forgot to delete it"], "answer": 2, "evidence": "the first reading of criticism is rarely the most reliable one"},
-      {"type": "detail", "prompt": "What did Aylin notice when she reread her essay a week later?", "options": ["Several sources were missing", "The conclusion was far too long", "Every paragraph opened with someone else's name", "The essay had no quotations at all"], "answer": 2, "evidence": "Every paragraph opened with someone else's name."}
+      {"type": "detail", "prompt": "What did Aylin notice when she reread her essay a week later?", "options": ["Several sources were missing", "The conclusion was far too long", "The essay had no quotations at all", "Every paragraph opened with someone else's name"], "answer": 3, "evidence": "Every paragraph opened with someone else's name."}
     ],
     "dictation_index": 5,
     "vocabulary": [

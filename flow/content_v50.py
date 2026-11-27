@@ -38,14 +38,26 @@ QUESTION_TYPES = {'main': '主旨', 'inference': '推断', 'vocab': '词义', 'd
 _QKEYS = ('prompt', 'options', 'answer', 'evidence')
 
 
+def reordered(a, b):
+    """True when question b is question a with its options in another order and the same option still right
+    (tools/question_check.py --fix, PRODUCT-CHANGES 9: the right answers of a set no longer all in one place)."""
+    oa, ob = a.get('options'), b.get('options')
+    if not (isinstance(oa, list) and isinstance(ob, list) and type(a.get('answer')) is int and type(b.get('answer')) is int
+            and 0 <= a['answer'] < len(oa) and 0 <= b['answer'] < len(ob)):
+        return False
+    return a.get('prompt') == b.get('prompt') and a.get('evidence') == b.get('evidence') \
+        and sorted(map(str, oa)) == sorted(map(str, ob)) and oa[a['answer']] == ob[b['answer']]
+
+
 def additive(old, new):
     """True when new only adds to old: the same text, title and source, and old's questions kept, in order, as the
-    first ones (a type label may be added to them). Learners' answers are stored by question number, so earlier
-    questions must never move or change; everything else (guide, tags, purposes, more questions) may grow."""
+    first ones (a type label may be added to them, and their options put in another order with the same one right).
+    Learners' answers are stored by question number, so earlier questions must never move or change their words;
+    everything else (guide, tags, purposes, more questions) may grow."""
     if any(old.get(k) != new.get(k) for k in ('body', 'title', 'source', 'level', 'cefr')):
         return False
     oq, nq = old.get('questions') or [], new.get('questions') or []
-    return len(nq) >= len(oq) and all({k: a.get(k) for k in _QKEYS} == {k: b.get(k) for k in _QKEYS} for a, b in zip(oq, nq))
+    return len(nq) >= len(oq) and all({k: a.get(k) for k in _QKEYS} == {k: b.get(k) for k in _QKEYS} or reordered(a, b) for a, b in zip(oq, nq))
 
 
 def sync(c):

@@ -423,7 +423,7 @@
         "evidence": "a calmer immune system is less able to fight infections"
       },
       {"type": "inference", "prompt": "Why does Hana compare the proteins on cells to \"name badges\"?", "options": ["Because donors wear badges", "To explain how the immune system recognises what belongs to the body", "To describe the hospital staff", "Because cells really have names"], "answer": 1, "evidence": "your immune system checks those badges constantly"},
-      {"type": "vocab", "prompt": "What does \"viable\" mean in \"it stays viable for only a limited time\"?", "options": ["visible", "able to work successfully", "expensive", "frozen"], "answer": 1, "evidence": "it stays viable for only a limited time"}
+      {"type": "vocab", "prompt": "What does \"viable\" mean in \"it stays viable for only a limited time\"?", "options": ["visible", "expensive", "able to work successfully", "frozen"], "answer": 2, "evidence": "it stays viable for only a limited time"}
     ],
     "dictation_index": 12,
     "vocabulary": [

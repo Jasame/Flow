@@ -310,7 +310,7 @@
         "evidence": "Had the rescue gone wrong, she suspected, the blame would have fallen entirely on the young woman who had broken the rules"
       },
       {"type": "main", "prompt": "What does Mei discover in this part of the story?", "options": ["Ada spotted a burning ship and called the lifeboat, but her father got the credit", "The lifeboat crew ignored the emergency signal", "The keeper wrote every entry in the ledger himself", "The newspaper praised Ada by name"], "answer": 0, "evidence": "There was no mention of Ada."},
-      {"type": "vocab", "prompt": "What does \"decipher\" mean in \"a longer note that Mei needed a magnifying glass to decipher\"?", "options": ["copy quickly", "work out the meaning of something hard to read", "hide from others", "translate into another language"], "answer": 1, "evidence": "a longer note that Mei needed a magnifying glass to decipher"}
+      {"type": "vocab", "prompt": "What does \"decipher\" mean in \"a longer note that Mei needed a magnifying glass to decipher\"?", "options": ["copy quickly", "translate into another language", "hide from others", "work out the meaning of something hard to read"], "answer": 3, "evidence": "a longer note that Mei needed a magnifying glass to decipher"}
     ],
     "dictation_index": 11,
     "vocabulary": [
@@ -583,8 +583,8 @@
         "answer": 1,
         "evidence": "but the absence of bitterness"
       },
-      {"type": "inference", "prompt": "What does Ruth mean when she says \"Now we can prove it\"?", "options": ["She thinks the conservator made a mistake", "The letter gives them the evidence they needed to name Ada", "She wants to sell the ledger to the archive", "She no longer believes Ada's story"], "answer": 1, "evidence": "Well. Now we can prove it."},
-      {"type": "vocab", "prompt": "What does \"bitterness\" mean in \"the absence of bitterness\"?", "options": ["fear of being found out", "angry resentment about being treated unfairly", "deep sadness about leaving home", "a sour taste"], "answer": 1, "evidence": "the absence of bitterness"}
+      {"type": "inference", "prompt": "What does Ruth mean when she says \"Now we can prove it\"?", "options": ["She thinks the conservator made a mistake", "She no longer believes Ada's story", "She wants to sell the ledger to the archive", "The letter gives them the evidence they needed to name Ada"], "answer": 3, "evidence": "Well. Now we can prove it."},
+      {"type": "vocab", "prompt": "What does \"bitterness\" mean in \"the absence of bitterness\"?", "options": ["angry resentment about being treated unfairly", "fear of being found out", "deep sadness about leaving home", "a sour taste"], "answer": 0, "evidence": "the absence of bitterness"}
     ],
     "dictation_index": 5,
     "vocabulary": [

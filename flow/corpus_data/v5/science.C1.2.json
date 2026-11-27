@@ -169,7 +169,7 @@
         "evidence": "errors tend to cluster in the details rather than in whether events happened at all"
       },
       {"type": "inference", "prompt": "Why does the writer say insisting on our own version is \"less a matter of evidence than of pride\"?", "options": ["Written notes are usually wrong", "Most arguments are really about money", "Neither person's memory is a reliable record of the details", "Proud people tend to have better memories"], "answer": 2, "evidence": "both versions are reconstructions"},
-      {"type": "vocab", "prompt": "What does \"seamless\" mean in \"The result feels seamless\"?", "options": ["painful", "very short", "smooth and complete, with no visible joins", "confusing"], "answer": 2, "evidence": "The result feels seamless"}
+      {"type": "vocab", "prompt": "What does \"seamless\" mean in \"The result feels seamless\"?", "options": ["painful", "very short", "confusing", "smooth and complete, with no visible joins"], "answer": 3, "evidence": "The result feels seamless"}
     ],
     "dictation_index": 6,
     "vocabulary": [

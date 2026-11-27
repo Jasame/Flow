@@ -170,7 +170,7 @@
         "evidence": "When we got home, I rescued a chipped teapot from the recycling bag where it had been waiting for a week."
       },
       {"type": "vocab", "prompt": "What does \"lopsided\" mean in \"plain and a little lopsided\"?", "options": ["brightly painted", "uneven, with one side higher than the other", "very heavy", "cracked in many places"], "answer": 1, "evidence": "It was plain and a little lopsided"},
-      {"type": "detail", "prompt": "How had the bowl been repaired?", "options": ["With a new base", "With a row of tiny metal staples", "With glue and gold paint", "With a piece of string"], "answer": 1, "evidence": "someone had joined the halves with a row of tiny metal staples"}
+      {"type": "detail", "prompt": "How had the bowl been repaired?", "options": ["With a new base", "With glue and gold paint", "With a row of tiny metal staples", "With a piece of string"], "answer": 2, "evidence": "someone had joined the halves with a row of tiny metal staples"}
     ],
     "dictation_index": 9,
     "vocabulary": [
@@ -437,7 +437,7 @@
         "evidence": "more like a radio, where you don't get to pick what comes on next"
       },
       {"type": "vocab", "prompt": "What does \"cheesy\" mean in \"a cheesy pop song\"?", "options": ["very old", "too sentimental or obvious in a slightly embarrassing way", "played very loudly", "difficult to sing"], "answer": 1, "evidence": "a cheesy pop song she claimed to hate"},
-      {"type": "detail", "prompt": "What happened after the man dedicated a lullaby to his daughter?", "options": ["His daughter switched the radio off", "His daughter rang the studio and requested the same song for him", "The station played a different song by mistake", "He forgot the words halfway through"], "answer": 1, "evidence": "Neither he nor I was expecting her to ring the studio a minute later and request the same song for him."}
+      {"type": "detail", "prompt": "What happened after the man dedicated a lullaby to his daughter?", "options": ["His daughter rang the studio and requested the same song for him", "His daughter switched the radio off", "The station played a different song by mistake", "He forgot the words halfway through"], "answer": 0, "evidence": "Neither he nor I was expecting her to ring the studio a minute later and request the same song for him."}
     ],
     "dictation_index": 13,
     "vocabulary": [

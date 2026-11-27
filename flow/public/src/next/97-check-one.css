@@ -27,6 +27,9 @@
 .chk-res:empty{display:none}
 .chk-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0;font-size:17px}
 .chk-res .evidence{font-size:15.5px;line-height:1.55}
+/* 为什么不是你选的 (a wrong answer, when the question carries the line): the label on its own line, the reason under it */
+.chk-why{margin:0;line-height:1.55}
+.chk-why b{display:block;font-size:13.5px;color:var(--muted);font-weight:600}
 .chk-go{min-height:56px;font-size:17px;border-radius:16px}
 .chk-res .chk-go{margin-top:2px}
 /* a short phone (iPhone SE): the question a size smaller, so the two options and the block under them fit */
