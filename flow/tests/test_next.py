@@ -703,6 +703,44 @@ class SentenceSplitTests(unittest.TestCase):
         self.assertEqual(json.loads(out), list(self.CASES.values()))
 
 
+class GoalFrontTests(unittest.TestCase):
+    """PRODUCT-CHANGES 1: 全部材料's 话题 starts at the main 学习目的's theme until the learner picks one (05-data.js
+    libDefault, 80-library.js), and a guest's goal goes with the home request (00-head.js guestQuery, 02-shell.js)."""
+
+    def run_js(self, body):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = Path(app.ROOT) / 'public' / 'src' / 'next'
+        data, head = (src / '05-data.js').read_text(encoding='utf-8'), (src / '00-head.js').read_text(encoding='utf-8')
+        fns = (_re.search(r'  const GOAL_THEME = .*?;\n', data).group(0) + _re.search(r'  function libDefault\(.*?\n  }\n', data, _re.S).group(0)
+               + _re.search(r'  function libraryPath\(.*?\n  }\n', data, _re.S).group(0) + _re.search(r'  function guestQuery\(.*?\n  }\n', head, _re.S).group(0))
+        js = ('let S = {}, stored = {}; const load = k => k in stored ? JSON.parse(stored[k]) : null; const sessionStorage = {getItem: () => null};'
+              'const hasProfile = () => true, level = () => "B1";' + fns + body)
+        return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+    def test_library_topic_follows_the_goal_until_picked(self):
+        out = self.run_js('const r = []; for (const g of ["work", "exam", "daily", "media", ""]) { S = {guest: {level: "B1", goal: g}}; r.push(libDefault().theme); }'
+                          'S = {user: {id: 1}, home: {profile: {goal: "work"}}}; r.push(libraryPath());'
+                          'stored["flow-next-lib-theme"] = JSON.stringify(""); r.push(libDefault().theme);'  # picked 全部话题: kept
+                          'stored["flow-next-lib-theme"] = JSON.stringify("travel"); r.push(libDefault().theme);'
+                          'console.log(JSON.stringify(r));')
+        self.assertEqual(out, ['work', 'campus', 'life', '', '', '/api/next/library?level=B1&theme=work&page=1&featured=1', '', 'travel'])
+        for k in ('work', 'campus', 'life'):
+            self.assertIn(k, nx.THEMES)
+        lib = (Path(app.ROOT) / 'public' / 'src' / 'next' / '80-library.js').read_text(encoding='utf-8')
+        self.assertIn('f = f || saved || libDefault();', lib)  # the page and the preload ask the same address
+        self.assertIn("save('flow-next-lib-theme', e.target.value)", lib)  # the learner's pick is kept
+
+    def test_guest_goal_goes_with_the_home_request(self):
+        out = self.run_js('S = {guest: {level: "A2", goal: "work"}}; const a = [guestQuery(true, true), guestQuery(true), guestQuery(false)];'
+                          'S = {user: {id: 1}, guest: {goal: "work"}}; a.push(guestQuery(true, true)); console.log(JSON.stringify(a));')
+        self.assertEqual(out, ['?level=A2&goal=work', '?level=A2', '&level=A2', ''])
+        shell = (Path(app.ROOT) / 'public' / 'src' / 'next' / '02-shell.js').read_text(encoding='utf-8')
+        self.assertIn("api('/api/next/home' + guestQuery(true, true))", shell)
+        self.assertIn("'level','themes','goal'", (Path(app.ROOT) / 'app.py').read_text(encoding='utf-8'))  # signed in, the profile decides
+
+
 class EmailLinesTests(unittest.TestCase):
     """读 shows an email's greeting and sign-off on their own lines (22-study-read.js emailLines, wordSpans' <br>)."""
 
