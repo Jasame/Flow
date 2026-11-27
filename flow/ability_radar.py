@@ -180,7 +180,7 @@ def record(c, uid, skill, idx, detail=None, now=None):
 # ---------------------------------------------------------------- the radar
 
 TIPS = {'listening': ('逐句听写和精听', '#/library'), 'reading': ('轻松读，读得多一点', '#/easy'), 'vocab': ('提高每天新词数', '#/vocab/plan'),
-        'grammar': ('语法混合复习', '#/mix'), 'speaking': ('口语路线的情景对话', '#/speak'), 'writing': ('写一段短文，让 AI 批改', '#/')}
+        'grammar': ('语法混合复习', '#/mix'), 'speaking': ('口语路线的情景对话', '#/speak'), 'writing': ('写一段短文，让 AI 批改', '#/write')}
 
 
 def radar(c, uid, now=None):

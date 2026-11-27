@@ -15,7 +15,8 @@
       ['#/import', '我的文章', '贴一段任何英文，变成可以学的材料', 'docpen']]],
     ['说和写', 'right', [
       ['#/speak', '口语路线', '12 个生活和校园情景，和 AI 对话', 'chat'],
-      ['#/sounds', '发音入门', '中国学习者容易混的音，听辨再跟读', 'mic']]],
+      ['#/sounds', '发音入门', '中国学习者容易混的音，听辨再跟读', 'mic'],
+      ['#/write', '写作批改', '作文、邮件、中译英，AI 逐句批改', 'docpen']]],  // 49-write.js
     ['单词', 'left', [
       ['#/review', '复习单词', '到期的单词和短语，一张张过', 'stack', 'due'],
       ['#/words/confuse', '词汇辨析', '最容易混的词放在一起练', 'venn'],
@@ -58,7 +59,7 @@
   }
   // 今天建议: the skill furthest from the learner's goal (能力雷达), else the words due, else today's plan. A white card
   // (its icon the one accent tile on the page) and the page's one green button under it.
-  const TIP_ICON = { '#/library': 'layers', '#/easy': 'read', '#/vocab/plan': 'cal', '#/mix': 'shuffle', '#/speak': 'chat', '#/': 'docpen', '#/review': 'stack' };
+  const TIP_ICON = { '#/library': 'layers', '#/easy': 'read', '#/vocab/plan': 'cal', '#/mix': 'shuffle', '#/speak': 'chat', '#/write': 'docpen', '#/': 'docpen', '#/review': 'stack' };
   // words: {due, new} of today's share; only the due ones are 「等你复习」, new words are said as new (B9's audit 第 1 条)
   function practiceTip(radar, words) {
     const d = radar && radar.dims.find(x => x.id === radar.gap), w = words || { due: 0, new: 0 };

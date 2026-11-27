@@ -466,6 +466,7 @@ flow/tests/test_word_extras_card.py
 flow/tests/test_wordbook_registry.py
 flow/tests/test_wordbooks.py
 flow/tests/test_wordbooks_open.py
+flow/tests/test_writing.py
 flow/time_budget.py
 flow/tools/build_graded.py
 flow/tools/build_reference.py
@@ -485,6 +486,7 @@ flow/voice_eval.py
 flow/word_clip.py
 flow/word_extras.py
 flow/word_links.py
+flow/writing_service.py
 tests/test_release.py
 tools/build_ecdict_subset.py
 tools/build_open_wordbooks.py

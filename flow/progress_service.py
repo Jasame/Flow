@@ -257,7 +257,7 @@ def pairs(c, uid, now=None, days=7):
 
 
 KIND_LABEL = {'essay': '写作', 'translate': '翻译', 'rewrite': '仿写', 'retell': '复述', 'dialog': '对话', 'ielts': '雅思口语',
-              'writing': '写作', 'translation': '翻译'}  # the last two: cards from before r37 have only the skill
+              'writing': '写作', 'translation': '翻译', 'write': '写作'}  # the last two: cards from before r37 have only the skill
 WAIT_DAYS = 30  # 这周还看不出来 names a written correction this recent
 HOW = {1: '看了提示后', 0: '自己'}  # assisted None: not known, so not said
 

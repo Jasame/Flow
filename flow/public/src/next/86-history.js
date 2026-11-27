@@ -220,8 +220,23 @@
     const missed = r.fixes ? r.fixes.total : 0;
     if (read.length) said.splice(0, said.length, ...read.map(it => it.heard).filter(Boolean));
     const again = r.kind === 'shadow' && /\/listen$/.test(r.again || '') ? r.again + '/shadow' : r.again;  // straight to the 跟读 tab (21-study-listen.js)
-    view.innerHTML = `<div><a class="link small hit44" href="#/history">← 练习记录</a></div>
-      <div class="hist-head"><span class="kicker"><span>${esc(r.label)}${r.title ? ' · ' + esc(r.title) : ''}</span>${r.round ? ` <span>· 第 ${r.round} 次</span>` : ''}</span><h1 class="h1">${histDate(r.day)}的练习</h1>${aiMark('这是当时的反馈，仅供参考')}</div>
+    const head = `<div><a class="link small hit44" href="#/history">← 练习记录</a></div>
+      <div class="hist-head"><span class="kicker"><span>${esc(r.label)}${r.title ? ' · ' + esc(r.title) : ''}</span>${r.round ? ` <span>· 第 ${r.round} 次</span>` : ''}</span><h1 class="h1">${histDate(r.day)}的练习</h1>${aiMark('这是当时的反馈，仅供参考')}</div>`;
+    const foot = `${again ? `<a class="btn primary block hist-main" href="${esc(again)}" data-tap="history-again">再练一次</a>` : ''}
+      <p class="hist-foot">${HIST_KEEP}${/^x/.test(r.id) || (/^a/.test(r.id) && !r.result) ? '' : '<br><button class="hist-link" id="histDel" type="button" data-tap="history-delete">删除这一次</button>'}</p>`;
+    if (r.kind === 'write') {
+      // 写作批改: the marking as its page showed it (49-write.js writeResult), with what was written under it
+      view.innerHTML = `${head}${writeResult(x)}
+        ${x.task ? blk(x.type === 'zh2en' ? '中文原句' : '题目或要求', '', `<p class="hist-p wr-text" data-zh>${esc(x.task)}</p>`) : ''}
+        ${x.text ? `<details class="hist-fold"><summary><span>你写的</span><span class="r">原文</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p wr-text" lang="en">${esc(x.text)}</p></div></details>` : ''}${foot}`;
+      view.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
+      const cp = document.getElementById('wrCopy');
+      if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
+      const del = document.getElementById('histDel');
+      if (del) del.onclick = () => historyDelete(r, () => { location.hash = '#/history'; });
+      return;
+    }
+    view.innerHTML = `${head}
       ${blk('这次的结果', r.minutes ? `约 ${r.minutes} 分钟` : '', `${r.score ? `<p class="hist-big">${esc(r.score)}</p>` : ''}${r.note ? `<p class="hist-note">${esc(r.note)}</p>` : ''}`)}
       ${r.kind === 'assess' && !r.result && /^a/.test(r.id) && r.open !== '#/radar' ? '<p class="small muted">当时的反馈已删除或已过期。</p>' : ''}
       ${r.answer ? `<section class="hist-blk"><div class="hist-blk-h"><h2>你写的</h2></div><p class="hist-p hist-own${String(r.answer).length > 280 ? ' clip' : ''}" lang="en">${esc(r.answer)}</p>${String(r.answer).length > 280 ? '<button class="hist-more" id="histOwnAll" type="button">展开全文</button>' : ''}</section>` : ''}
@@ -242,8 +257,7 @@
       ${x.reference ? blk('参考译文', '', `<p class="hist-p" lang="en">${esc(x.reference)}</p>`) : ''}
       ${x.model ? `<details class="hist-fold"><summary><span>示范</span><span class="r">AI 写的一版</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p" lang="en">${esc(x.model)}</p></div></details>` : ''}
       ${said.length ? `<details class="hist-fold"><summary><span>${read.length ? 'AI 听到的' : '你说的话'}</span><span class="r">${(r.said && r.said.length) || read.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}
-      ${again ? `<a class="btn primary block hist-main" href="${esc(again)}" data-tap="history-again">再练一次</a>` : ''}
-      <p class="hist-foot">${HIST_KEEP}${/^x/.test(r.id) || (/^a/.test(r.id) && !r.result) ? '' : '<br><button class="hist-link" id="histDel" type="button" data-tap="history-delete">删除这一次</button>'}</p>`;
+      ${foot}`;
     view.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { await api('/api/next/cards', { text: b.dataset.keep, meaning: '', context: r.title || '', pack: r.pack || null }); b.classList.add('on'); b.querySelector('span').textContent = '已收藏'; toast('已收藏，会在单词里复习'); }

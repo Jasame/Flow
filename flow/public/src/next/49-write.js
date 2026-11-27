@@ -1,0 +1,81 @@
+  /* ---------- 写作批改 (练习 → 说和写; PRODUCT-CHANGES 第 4 条, 2026-11-27) ----------
+     A learner's own essay or email, pasted with its line breaks (learner2 wanted to practise essays, learner3 to have a
+     work email corrected), marked by the AI (writing_service.py, POST /api/next/writing): a comment, each corrected
+     sentence in 用出来's format (你写的, struck through, over 改对之后, then each change with its reason and grammar
+     point), the whole text corrected, and the corrections put into 错题本. 四六级作文 gets the writing test's four scores
+     and the 15-point band they fall in (an estimate, never an official score); 工作邮件 its greeting, paragraphs,
+     closing and tone checked. 中译英: one Chinese sentence (one of ours, or a 六级 translation pasted in), the learner's
+     English marked the same way. #/write/<type>; each time stays in 练习记录 (kind write). */
+  const WRITE_TYPES = [['cet', '四六级作文'], ['email', '工作邮件'], ['free', '自由写'], ['zh2en', '中译英']];
+  const WRITE_TASK = { cet: ['作文题目（可不填）', '比如：Write an essay on the importance of reading. You should write at least 150 words.'],
+    email: ['这封邮件要做什么（可不填）', '比如：回复客户，说明交货要推迟一周'], free: ['题目或要求（可不填）', '比如：写写你最近读的一本书'] };
+  // 中译英's own sentences (语流原创, written for this page): everyday, 四六级-style and work lines; any other can be pasted in
+  const WRITE_ZH = ['越来越多的年轻人选择在周末去博物馆参观。', '学好一门外语，最重要的是坚持每天练习。', '这家公司去年推出了一款面向老年人的手机应用。',  // i18n: keep (Chinese to translate)
+    '由于天气原因，原定明天的会议推迟到下周一。', '春节是中国最重要的传统节日，家人通常会团聚在一起吃年夜饭。', '我们希望通过这次合作，进一步扩大在海外市场的影响。',  // i18n: keep (Chinese to translate)
+    '随着网上购物的普及，快递行业发展得非常迅速。', '如果你对这个方案有任何建议，请在周五之前告诉我。'];  // i18n: keep (Chinese to translate)
+  const WRITE_DIMS = { content: '内容切题', organization: '结构衔接', accuracy: '语言准确', range: '词汇句式' };
+  const WRITE_EMAIL = { greeting: '称呼', paragraphs: '分段', closing: '结尾和落款', tone: '语气' };
+  async function writeView(type) {
+    const goal = S.home && S.home.profile && S.home.profile.goal;
+    const cur = WRITE_TYPES.some(t => t[0] === type) ? type : load('flow-next-write-type') || (goal === 'work' ? 'email' : goal === 'exam' ? 'cet' : 'free');
+    if (cur !== type) { location.replace('#/write/' + cur); return; }
+    save('flow-next-write-type', cur);
+    const zh2en = cur === 'zh2en', max = zh2en ? 800 : 4000;
+    view.innerHTML = `<div><a class="link small hit44" href="#/practice">← 练习</a></div><h1 class="h1">写作批改</h1>
+      <span class="muted small">贴一篇作文或邮件（保留换行），AI 逐句改错，再给一版改好的全文；改出来的错误进错题本。</span>
+      <div class="seg wr-types section" role="tablist" aria-label="写作类型">${WRITE_TYPES.map(([k, l]) => `<a role="tab" href="#/write/${k}" aria-selected="${k === cur}">${l}</a>`).join('')}</div>
+      ${zh2en ? `<div class="card flat task stack-s"><div class="row between"><b>把这句中文译成英文</b><button class="link small" id="wrNext" type="button">换一句</button></div>
+          <textarea id="wrTask" data-zh aria-label="要翻译的中文" rows="2" maxlength="300" lang="zh" placeholder="也可以贴一句六级翻译题的中文"></textarea></div>`
+        : `<label class="stack-s"><span class="small muted">${WRITE_TASK[cur][0]}</span><textarea id="wrTask" data-draft="write-task-${cur}" rows="2" maxlength="600" placeholder="${esc(WRITE_TASK[cur][1])}"></textarea></label>`}
+      <textarea id="wrIn" data-draft="write-${cur}" aria-label="${zh2en ? '你的英文译文' : '你写的英文'}" rows="${zh2en ? 3 : 12}" maxlength="${max}" lang="en" data-submit="#wrGo" placeholder="${zh2en ? '译成英文…' : cur === 'email' ? 'Dear …,' : 'Write or paste here…'}"></textarea>
+      <div class="row between"><span class="counter" id="wrN"></span><button class="btn primary" id="wrGo">AI 批改</button></div>
+      <div id="wrOut"></div><div class="hist-host"></div>`;
+    historyFold(view.querySelector('.hist-host'), 'write', 'write-' + cur);  // 之前练过 (86-history.js)
+    const ta = view.querySelector('#wrIn'), task = view.querySelector('#wrTask'), n = view.querySelector('#wrN');
+    const words = () => (ta.value.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || []).length;
+    const count = () => { const w = words(); n.textContent = zh2en ? `${ta.value.length} / ${max}` : `${w} 词`; n.classList.toggle('warn', !zh2en && w > 600); };
+    ta.addEventListener('input', count); count();
+    if (zh2en) {
+      // the sentence stays the one the draft below was written for (this device; signing out clears it with the drafts)
+      const kept = load('flow-next-draft-write-zh');
+      let k = Math.max(0, WRITE_ZH.indexOf(kept));
+      task.value = kept || WRITE_ZH[k];
+      task.oninput = () => save('flow-next-draft-write-zh', task.value.trim() ? task.value : null);
+      view.querySelector('#wrNext').onclick = () => {
+        k = (k + 1) % WRITE_ZH.length; task.value = WRITE_ZH[k]; save('flow-next-draft-write-zh', task.value);
+        ta.value = ''; draftDone('write-zh2en'); count(); view.querySelector('#wrOut').innerHTML = '';
+      };
+    }
+    view.querySelector('#wrGo').onclick = async e => {
+      if (!S.user) { needLogin('登录后 AI 会逐句批改你写的作文或邮件。'); return; }
+      if (zh2en ? !task.value.trim() : words() < 10) { toast(zh2en ? '先写下要翻译的中文' : '至少写 10 个英文词'); return; }
+      if (zh2en && words() < 2) { toast('先写下你的英文译文'); return; }
+      const btn = e.currentTarget, out = view.querySelector('#wrOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在批改…';
+      try {
+        const x = (await api('/api/next/writing', { type: cur, text: ta.value, task: task.value, request_id: rid('wr') })).result;
+        if (!out.isConnected) return;  // the learner moved on: nothing written into the newer page
+        out.innerHTML = writeResult(x);
+        out.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
+        const cp = out.querySelector('#wrCopy');
+        if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
+        draftDone('write-' + cur); bringIntoView(out);
+      } catch (x) { toast(x.message); }
+      btn.disabled = false; btn.textContent = '再批改一次';
+    };
+  }
+  // One marking as the page shows it (and 练习记录 shows the same parts, 86-history.js)
+  function writeResult(x) {
+    const fixes = x.fixes || [], sents = x.sentences || [];
+    const change = f => `<div class="change"><span class="ft"><del>${esc(f.from)}</del> → <ins>${esc(f.to)}</ins></span><span class="why" data-ex>${esc(f.why)}</span>${f.node ? `<span>${nodeChip({ id: f.node, title: f.node_title || f.node, status: 'watch' })}</span>` : ''}</div>`;
+    const ok = b => `<span class="${b ? 'ok-mark' : 'bad-mark'}">${b ? '✓' : '✗'}</span>`;
+    return `<div class="result enter stack" data-ex-block>${aiMark('批改和评分由 AI 生成，仅供参考')}
+      <div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span>${x.level ? `<div class="tiny muted">这篇体现的水平约 ${esc(x.level)}</div>` : ''}</div></div>
+      ${x.band ? `<div class="card flat stack-s"><b>四六级作文：约 ${esc(x.band.range)} 分档（满分 ${x.band.of} 分）</b><span class="tiny muted">按下面四项的分数估一个分数档，不是官方分数。</span></div>` : ''}
+      ${x.scores ? `<div class="card flat ab-list wr-bars">${Object.entries(WRITE_DIMS).map(([k, l]) => `<div class="ab"><span class="nm">${l}</span><span class="vbar"><i data-w="${x.scores[k] * 20}"></i></span><span class="lv">${x.scores[k]} / 5</span></div>`).join('')}</div>` : ''}
+      ${x.email ? `<div class="card flat stack-s"><b>邮件格式</b>${Object.entries(WRITE_EMAIL).map(([k, l]) => x.email[k] ? `<div class="small">${ok(x.email[k].ok)} <b>${l}</b>${x.email[k].note ? `：<span data-ex>${esc(x.email[k].note)}</span>` : ''}</div>` : '').join('')}</div>` : ''}
+      ${sents.length ? `<div class="stack-s"><h2 class="h2">逐句改错</h2>${sents.map(s => `<div class="card compare wr-sent"><div class="yours" lang="en">${esc(s.original)}</div><div class="fixed" lang="en">${esc(s.better)}</div>
+          <div>${s.fixes.map(k => fixes[k] ? change(fixes[k]) : '').join('')}</div></div>`).join('')}
+        <div class="tiny muted">这些已经放进错题本，会按遗忘曲线回来让你再改一次。</div></div>`
+        : '<div class="card sunk small">没有找到要改的错误。</div>'}
+      ${x.corrected ? `<div class="card flat stack-s"><div class="row between"><b>${x.type === 'zh2en' ? '改好的译文' : '改好的全文'}</b><button class="btn small" id="wrCopy" type="button">复制</button></div><div class="text small wr-text" lang="en">${esc(x.corrected)}</div></div>` : ''}</div>`;
+  }
