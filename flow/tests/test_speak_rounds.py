@@ -221,6 +221,34 @@ class LiveSiteTests(unittest.TestCase):
     part, a turn's correction of an earlier line, and a sentence both praised and corrected in the summary."""
     setUp, tearDown, did = RoundTests.setUp, RoundTests.tearDown, RoundTests.did
 
+    def test_a_turn_corrects_the_line_just_said_not_an_earlier_one(self):
+        hist = [{'role': 'ai', 'text': 'Any plans for the holiday?'}, {'role': 'me', 'text': 'I go to Japan next month.', 'fix': 'I go'},
+                {'role': 'ai', 'text': 'Oh nice! Where in Japan?'}]
+        again = {'reply': 'Lovely.', 'correction': {'original': 'I go to Japan', 'better': "I'm going to Japan", 'why': '计划用进行时'}, 'hint': ''}
+        with patch('chat_service.request_model', return_value=(json.dumps(again, ensure_ascii=False), 'stop')) as m, patch('tts_service.start'):
+            r, code = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': hist, 'text': "We're visiting Kyoto and Osaka.", 'request_id': 'live-turn-0001'})
+        self.assertEqual((code, r['result']['correction']), (200, None))  # round 1's line was corrected in round 1
+        self.assertIn('只看学习者刚说的这一句', m.call_args[0][0][1]['content'])
+        now = {'reply': 'Lovely.', 'correction': {'original': 'We visiting', 'better': "We're visiting", 'why': '少了 be 动词'}, 'hint': ''}
+        with patch('chat_service.request_model', return_value=(json.dumps(now, ensure_ascii=False), 'stop')), patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': hist, 'text': 'We visiting Kyoto and Osaka.', 'request_id': 'live-turn-0002'})
+        self.assertEqual(r['result']['correction']['better'], "We're visiting")  # this line's own mistake stays
+        self.assertTrue(out.quotes('If key test pass … ship', 'If key test pass, we ship on Friday.'))
+        self.assertFalse(out.quotes('I go to Japan', "I'm going to Japan."))
+
+    def test_the_summary_never_praises_a_sentence_it_corrected(self):
+        hist = [{'role': 'ai', 'text': 'Any plans?'}, {'role': 'me', 'text': 'I go to Japan next month.'}, {'role': 'ai', 'text': 'Nice!'},
+                {'role': 'me', 'text': 'It was great, I loved it.', 'fix': 'It was great, I loved it'}, {'role': 'ai', 'text': 'Cool.'},
+                {'role': 'me', 'text': "I'd love to try the local food."}, {'role': 'ai', 'text': 'Bye!'}]
+        summary = {'summary': '说得不错。', 'good': ['I go to Japan next month.', 'It was great, I loved it.', "I'd love to try the local food."],
+                   'fixes': [{'from': 'I go to Japan', 'to': "I'm going to Japan", 'why': '计划', 'node': None}], 'expressions': [], 'score': 0.7}
+        with patch('chat_service.request_model', return_value=(json.dumps(summary, ensure_ascii=False), 'stop')) as m:
+            r, code = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': hist, 'end': True, 'request_id': 'live-end-00001'})
+        self.assertEqual(code, 200)
+        self.assertEqual(r['result']['good'], ["I'd love to try the local food."])  # corrected here, and corrected in its turn
+        self.assertEqual(len(r['result']['fixes']), 1)
+        self.assertIn('fixes 里改过的句子不要放进来', m.call_args[0][0][1]['content'])
+
     def test_the_opening_tells_the_learner_their_own_part(self):
         level, title, en, ai, me = SC.SCENES['disagree-meeting'][:5]
         wrote = {'scene': '学习者的角色是你的同事，你们在开会讨论方案。', 'role': '项目经理', 'reply': "So, I think we should launch in May."}

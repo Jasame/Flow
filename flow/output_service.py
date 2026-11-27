@@ -143,6 +143,22 @@ DIALOG_LINES = 8
 DIALOG_MAX, DIALOG_END_MAX = 2 * DIALOG_LINES, 40
 
 
+def _words(s):
+    return [w.lower() for w in nx.WORD.findall(str(s or '').replace('\u2019', "'"))]
+
+
+def quotes(part, whole):
+    """Whether a fragment a model quoted is in what the learner said: its words in that order (pieces cut at … may
+    leave words out between them), case and punctuation aside. An empty fragment is in nothing."""
+    ws, i = _words(whole), 0
+    pieces = [x for x in (_words(y) for y in re.split(r'…|\.\.\.', str(part or ''))) if x]
+    for pc in pieces:
+        i = next((k + len(pc) for k in range(i, len(ws) - len(pc) + 1) if ws[k:k + len(pc)] == pc), None)
+        if i is None:
+            return False
+    return bool(pieces)
+
+
 def _setup_line(scene, role):
     """A scene line that is the setup written for the AI, not for the learner: 「学习者的角色是…」「AI 扮演…」, or the
     learner told they are the AI's own part (「你是 Mia 的朋友 Jo」 with the AI playing Jo)."""
@@ -184,11 +200,15 @@ def dialog(c, uid, data):
             _say_soon(uid, r.get('reply'), voice)
             return {'result': {**r, **rnd, **({'voice': voice} if sc else {})}, 'request_id': str(data.get('request_id', '')),
                     'remaining': remaining(c, uid), 'cached': True}, 200
-    turns = []
+    turns, said, fixed = [], [], []
     for h in hist:
         if not isinstance(h, dict) or h.get('role') not in ('ai', 'me') or not isinstance(h.get('text'), str) or len(h['text']) > 500:
             return {'error': '对话记录格式不正确'}, 400
         turns.append(f"{'AI' if h['role'] == 'ai' else '学习者'}：{h['text']}")
+        if h['role'] == 'me':
+            said.append(h['text'])
+            if isinstance(h.get('fix'), str) and h['fix'].strip():  # the part of this line corrected in its turn (the page keeps it)
+                fixed.append(h['fix'][:300])
     text, audio = '', None
     if hist and not end:
         text, audio, err = _audio_or_text(data, 1, 500)
@@ -217,14 +237,15 @@ def dialog(c, uid, data):
     elif end:
         user = (scene + '\n\n对话记录：\n' + '\n'.join(turns) + '\n\n对话结束。请总结学习者这轮的表现。' +
                 (f'这一轮学习者有一条额外要求：「{sc["challenge"]}」，summary 里要说一句做到了没有。' if sc and sc.get('challenge') else '') + '输出 JSON：'
-                '{"summary":"两三句' + ai_lang.word() + '总评，先说优点","good":["学习者说得好的英文句子"],"fixes":[' + fix() + '],'
+                '{"summary":"两三句' + ai_lang.word() + '总评，先说优点","good":["学习者说得好、没有错误的英文句子（fixes 里改过的句子不要放进来）"],"fixes":[' + fix() + '],'
                 '"expressions":[{"text":"值得学的英文表达","meaning":"中文"}],"score":0.0到1.0之间的数字' +
                 (',"challenge_met":true或false' if sc and sc.get('challenge') else '') + '}')
     else:
         user = (scene + '\n\n对话记录：\n' + '\n'.join(turns) +
                 ('\n学习者刚才说了一句话（录音，先忠实转写）。' if audio else '\n学习者刚说：' + text) +
                 '\n\n接着对话。输出 JSON：{' + ('"heard":"转写",' if audio else '') +
-                '"reply":"你的下一句英文","correction":{"original":"学习者原话里有问题的部分","better":"更自然的说法","why":"' + ai_lang.word() + '原因"} 或 null,'
+                '"reply":"你的下一句英文","correction":{"original":"学习者刚说的这句里有问题的部分（照抄原话）","better":"更自然的说法","why":"' + ai_lang.word() + '原因"} 或 null'
+                '（只看学习者刚说的这一句，前面几句已经纠正过，不要再改；这句没有问题就写 null）,'
                 '"hint":"给学习者的一句' + ai_lang.word() + '提示：下一句可以怎么接"' + (',"say":"需要放慢时：学习者下一句可以直接套用的一句英文；否则空字符串"' if sc else '') + '}')
 
     def convert(raw):
@@ -240,8 +261,12 @@ def dialog(c, uid, data):
             return {'scene': line, 'role': role, 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), **rnd}
         if end:
             met = raw.get('challenge_met')
-            return {'summary': _clean(raw.get('summary'), 1, 500, default=SUMMARY_FILLER), 'good': [_clean(g, 1, 300) for g in (raw.get('good') or [])[:3] if isinstance(g, str) and g],
-                    'fixes': _fixes(raw.get('fixes'), valid),
+            fixes = _fixes(raw.get('fixes'), valid)
+            # 说得好的句子 is never one corrected, in its turn or in this summary (the same sentence came up in both lists)
+            wrong = fixed + [f['from'] for f in fixes]
+            good = [_clean(g, 1, 300) for g in (raw.get('good') or []) if isinstance(g, str) and g.strip()]
+            return {'summary': _clean(raw.get('summary'), 1, 500, default=SUMMARY_FILLER), 'good': [g for g in good if not any(quotes(w, g) for w in wrong)][:3],
+                    'fixes': fixes,
                     'expressions': [{'text': _clean(e.get('text'), 1, 120), 'meaning': _clean(e.get('meaning') or '', 0, 120)}
                                     for e in (raw.get('expressions') or [])[:4] if isinstance(e, dict) and e.get('text')],
                     'score': mnum(raw.get('score'), 0.0, 1.0, 'score_nan'), **rnd,
@@ -250,6 +275,8 @@ def dialog(c, uid, data):
         corr = {'original': _clean(corr.get('original') or '', 0, 300), 'better': _clean(corr.get('better'), 1, 300), 'why': _clean(corr.get('why') or '', 0, 300)} \
             if isinstance(corr, dict) and corr.get('better') else None
         heard = mheard(raw.get('heard'), 500) if audio else text
+        if corr and not quotes(corr['original'], heard) and any(quotes(corr['original'], t) for t in said):
+            corr = None  # a line said earlier corrected again, instead of the one just said (the round's turns are its own)
         out = {'heard': heard, 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), 'correction': corr, 'hint': _clean(raw.get('hint') or '', 0, 200)}
         if sc:
             out['pace'] = SC.pace(heard, bool(corr))
