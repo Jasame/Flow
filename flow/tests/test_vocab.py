@@ -608,6 +608,31 @@ class WordCapTests(unittest.TestCase):
         self.assertEqual(vs.get(self.c, 1, '/api/next/review', {'more': ['1']})[0]['more'], True)
 
 
+class ReviewEndTests(unittest.TestCase):
+    """The end of a round of words: 「忘了的 N 个明天再来」 and 「明天大约复习 N 个」 (forecast[1]) say the same (two learners
+    saw 「明天大约复习 0 个」 over 「忘了的 2 个明天再来」, 2026-11-27)."""
+    setUp, tearDown = BacklogTests.setUp, BacklogTests.tearDown
+    card = BacklogTests.card
+
+    def test_a_word_forgotten_once_comes_back_today_twice_tomorrow(self):
+        self.card('harbour', 'review', self.now - 60)
+        cid = self.c.execute("SELECT id FROM next_cards WHERE norm='harbour'").fetchone()[0]
+        with patch.object(vs.time, 'time', lambda: self.now):
+            r, _ = vs.rate(self.c, 1, {'id': cid, 'rating': 'again'})
+            f = vs.overview(self.c, 1)['forecast']
+        self.assertLess(r['card']['due'], self.day + fsrs.DAY)  # relearning: ten minutes, not tomorrow
+        self.assertEqual((f[0], f[1]), (1, 0))
+        with patch.object(vs.time, 'time', lambda: self.now + 700):
+            r, _ = vs.rate(self.c, 1, {'id': cid, 'rating': 'again'})
+            f = vs.overview(self.c, 1)['forecast']
+        self.assertEqual(r['outcome'], 'tomorrow'); self.assertEqual((f[0], f[1]), (0, 1))
+        # the page counts a word by its latest answer and when it comes back, not every 忘了 as 「明天再来」
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertNotIn('忘了的 ${tally.again} 个明天再来', js)
+        for s in ("missed.set(c.id, res.outcome === 'tomorrow' || !before.offline && n.due >= tmr0())", '个过一会儿再来', '${tmrN} 个明天再来'):
+            self.assertIn(s, js)
+
+
 class ReadingLinkedTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

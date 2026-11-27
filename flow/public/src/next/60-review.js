@@ -82,6 +82,10 @@
       tomorrow: '今天先到这儿，明天再见它', 'once-more': '答对了，下次再换一道题确认一次' };
     // Progress counts cards, not answers: a card shown again to consolidate it does not grow the total.
     const uniq = new Set(items.map(x => x.id)), doneIds = new Set();
+    // The cards whose latest answer this round was 忘了 → true when they come back tomorrow (missed twice today, the server's
+    // 'tomorrow'), false when later today (a review card's relearning step is ten minutes): the end page says which, so it
+    // agrees with 「明天大约复习 N 个」 (vocab forecast[1]). A card forgotten and then remembered in the round is not one of them.
+    const missed = new Map(), tmr0 = () => (Math.floor((Date.now() / 1000 + 28800) / 86400) + 1) * 86400 - 28800;  // tomorrow 0:00, UTC+8 (nx.TZ)
     // How long the rest will take, from this session's own pace (about 9 seconds a card until there is one).
     const started = Date.now(); let spent = 0;
     const eta = () => { const rest = uniq.size - doneIds.size; if (rest < 3) return ''; const per = doneN ? spent / doneN : 9000; return ` · 约 ${Math.max(1, Math.round(rest * per / 60000))} 分钟`; };
@@ -412,7 +416,7 @@
       if (busy) return; busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
         const body = { id: c.id, rating: r, mode: c.mode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
-        const before = { c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body };
+        const before = { c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id) };
         let res;
         try { res = await api('/api/next/review', body); }
         catch (e) {
@@ -427,6 +431,7 @@
         haptic(r === 'again' ? 'warning' : r === 'hard' ? 'tap' : 'success');
         if (!other) activity('review', doneIds.size, uniq.size);
         const n = res.card;
+        if (r === 'again') missed.set(c.id, res.outcome === 'tomorrow' || !before.offline && n.due >= tmr0()); else missed.delete(c.id);
         if (res.outcome && OUTCOME[res.outcome]) toast(OUTCOME[res.outcome]);
         if ((r === 'good' || r === 'easy') && n.due) farthest = Math.max(farthest, Math.round((n.due * 1000 - Date.now()) / 86400000));
         // Only what is due again within minutes (a miss, or a fuzzy new card) comes back in this session, a few cards later;
@@ -452,6 +457,7 @@
         if (u.offline) OUTBOX.unpush({ path: '/api/next/review', body: u.body });
         else res = await api('/api/next/review/undo', { id: u.c.id });
         tally[u.r]--; doneN--; if (!u.had) doneIds.delete(u.c.id);
+        if (u.miss == null) missed.delete(u.c.id); else missed.set(u.c.id, u.miss);
         if (u.inserted >= 0) items.splice(u.inserted, 1);
         i = u.i; left = res; undo = null; badge(res);
         toast('已撤销，再答一次这一张'); haptic('tap'); ask();
@@ -460,8 +466,8 @@
     }
     async function known() {
       if (busy) return; busy = true; peek = null; view.onclick = view.onpointerdown = null;
-      const was = { c, i };
-      try { const res = await api('/api/next/vocab/known', { id: c.id, known: true }); tally.known++; doneN++; i++; doneIds.add(c.id); left = res; haptic('tap'); easyBar(was); ask(); }
+      const was = { c, i, miss: missed.get(c.id) };
+      try { const res = await api('/api/next/vocab/known', { id: c.id, known: true }); missed.delete(c.id); tally.known++; doneN++; i++; doneIds.add(c.id); left = res; haptic('tap'); easyBar(was); ask(); }
       catch (e) { toast(e.message); } finally { busy = false; }
     }
     // 「已标为太简单，不再复习 · 撤销」 at the bottom for six seconds; 撤销 brings the card back to be answered
@@ -473,7 +479,7 @@
       const gone = setTimeout(() => b.remove(), 6000);
       b.querySelector('button').onclick = async () => {
         clearTimeout(gone); b.remove();
-        try { left = (await api('/api/next/vocab/known', { id: was.c.id, known: false })); tally.known--; doneN--; doneIds.delete(was.c.id); items.splice(i, 0, was.c); haptic('tap'); toast('已撤销，再答一次这一张'); ask(); }
+        try { left = (await api('/api/next/vocab/known', { id: was.c.id, known: false })); tally.known--; doneN--; doneIds.delete(was.c.id); if (was.miss != null) missed.set(was.c.id, was.miss); items.splice(i, 0, was.c); haptic('tap'); toast('已撤销，再答一次这一张'); ask(); }
         catch (e) { toast(e.message); }
       };
     }
@@ -495,10 +501,12 @@
       swipeOff(); document.body.classList.remove('reviewing');
       undo = null;
       const rated = tally.again + tally.hard + tally.good + tally.easy, mins = Math.max(1, Math.round((Date.now() - started) / 60000));
+      const tmrN = [...missed.values()].filter(Boolean).length, soonN = missed.size - tmrN;
+      const missLine = !missed.size ? '' : `忘了的 ${soonN ? `${soonN} 个过一会儿再来` : ''}${soonN && tmrN ? '，' : ''}${tmrN ? `${tmrN} 个明天再来` : ''}：忘了再想起来，正是记牢的过程。`;
       view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">这一轮复习了 ${doneIds.size} 个</h2>
         <p class="small rsum">用时约 ${mins} 分钟${rated ? ` · 记住了 ${Math.round((tally.good + tally.easy) / rated * 100)}%` : ''}<span id="tmr"></span></p>${doneN > doneIds.size ? `<p class="muted tiny">共作答 ${doneN} 次，其中 ${doneN - doneIds.size} 次是再巩固</p>` : ''}
         <p class="muted small">记得 ${tally.good + tally.easy} · 模糊 ${tally.hard} · 忘了 ${tally.again}${tally.known ? ' · 熟知 ' + tally.known : ''}。</p>
-        <p class="small cheer">${tally.good + tally.easy ? `记得的都往后推了${farthest > 1 ? `，最远的要 ${farthest} 天后才再见` : ''}。` : ''}${tally.again ? `忘了的 ${tally.again} 个明天再来：忘了再想起来，正是记牢的过程。` : tally.good + tally.easy ? '这一轮全都记得，很稳。' : ''}</p>
+        <p class="small cheer">${tally.good + tally.easy ? `记得的都往后推了${farthest > 1 ? `，最远的要 ${farthest} 天后才再见` : ''}。` : ''}${missLine || (!tally.again && tally.good + tally.easy ? '这一轮全都记得，很稳。' : '')}</p>
         ${left && !(left.due + left.new) && left.later ? `<p class="small stop-ok" id="capDone"><b>今天的单词做完了。</b>还有 ${left.later} 个复习留到之后几天，最容易忘的排在前面。想多背可以继续。</p>` : ''}
         ${left && (left.due + left.new) ? (uniq.size >= batchN
           ? `<p class="small stop-ok" id="stopOk"><b>今天做到这里也行。</b>最要紧的 ${uniq.size} 个已经复习过了，还有 ${left.due + left.new} 个，之后几天接着来，最容易忘的排在前面。</p>`
