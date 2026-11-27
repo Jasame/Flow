@@ -474,7 +474,7 @@ class Handler(BaseHTTPRequestHandler):
      return self.send(*result)
     if path.startswith('/api/next/'):
      q=parse_qs(urlsplit(self.path).query)
-     if path=='/api/next/home' and u:q={k:v for k,v in q.items() if k not in ('level','themes')}  # a guest's choices; signed in, the profile decides
+     if path=='/api/next/home' and u:q={k:v for k,v in q.items() if k not in ('level','themes','goal')}  # a guest's choices; signed in, the profile decides
      result=__import__('next_service').get(c,u['id'] if u else None,path,q)
      if path=='/api/next/home' and result and result[1]==200:result[0]['session']=session_info(u)
      return self.send(*result) if result is not None else self.send({'error':'接口不存在'},404)

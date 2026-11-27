@@ -109,7 +109,7 @@
   // Says whether anything changed since the copy the page was drawn from.
   async function refreshHome() {
     const before = S.home ? JSON.stringify(S.home) : '';
-    S.home = await api('/api/next/home' + guestQuery(true));
+    S.home = await api('/api/next/home' + guestQuery(true, true));
     if (S.home.session) { S.user = S.home.session.user; S.csrf = S.user ? S.user.csrf : ''; setTimeout(askAgeOnce, 400); }
     roleTabs();
     S.homeFromSnap = false; DATA.ok();

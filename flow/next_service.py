@@ -1187,9 +1187,11 @@ def featured_left(c, uid, level, done=None):
     return sum(1 for r, p in _public_packs(c, level) if r['origin'] != 'daily' and featured(p) and 'check' not in done.get(p['id'], set()))
 
 
-def home(c, uid, level=None, themes=None, picks_only=False):
-    """今日. picks_only: just the recommended texts' ids, today's first, and nothing that counts or adds words
-    (vocab_service.introduce asks for them, and the rest of this function calls it)."""
+def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
+    """今日. A guest's level, themes and goal come from the query (kept on the device); goal only ranks today's texts and
+    is never written anywhere. Signed in, the profile decides (app.py drops the query). picks_only: just the
+    recommended texts' ids, today's first, and nothing that counts or adds words (vocab_service.introduce asks for them,
+    and the rest of this function calls it)."""
     prof = profile(c, uid)
     level = (prof or {}).get('level') or (level if level in LEVELS else 'B1')
     themes = (prof or {}).get('themes') or [t for t in (themes or []) if t in THEMES]
@@ -1263,13 +1265,15 @@ def home(c, uid, level=None, themes=None, picks_only=False):
         return s, reasons[:2]
 
     # The first text (计划里的「今天这篇」) suits the learner's 学习目的 when this tier has one (r28 第 5 段); on a short
-    # day (15 minutes or less) one that fits the time comes first among those. The other two are ranked as before, so
-    # the day stays varied; no tier is skipped for a goal, and 精读重学 keeps its order (the longest ago first).
-    goal = (prof or {}).get('goal') if (prof or {}).get('goal') in GOAL_PURPOSES else None
+    # day (15 minutes or less) one that fits the time comes first among those. Two of the three suit the goal when the
+    # tier has that many (PRODUCT-CHANGES 1: 工作沟通 at B2 was shown no workplace text); the third is ranked as before,
+    # so the day stays varied; no tier is skipped for a goal, and 精读重学 keeps its order (the longest ago first).
+    goal = (prof or {}).get('goal') if prof else goal
+    goal = goal if goal in GOAL_PURPOSES else None
     minutes = (prof or {}).get('minutes') or 10
     short = bool(prof) and minutes <= 15  # a guest has no day's time: ranked as before
     exam_day = goal == 'exam' and bool(getattr(__import__('exam_service'), 'drill_step', None))  # 考试小练 (r28 第 4 段)
-    picks, taken = [], set()
+    picks, taken, suited = [], set(), 0
     # switched off: nothing from the records — no grammar to make up, no saved words, no texts left out for being learned
     if plain:
         rows = [rp for rp in _public_packs(c, level) if rp[0]['origin'] != 'daily' and not rp[1].get('series')]
@@ -1284,16 +1288,24 @@ def home(c, uid, level=None, themes=None, picks_only=False):
         else:
             ranked = sorted(((p,) + score(p) for _, p in rows), key=lambda x: (-x[1], seed(x[0])))
             ranked = [(p, reasons) for p, _, reasons in ranked]
+            head = []
             if not picks and ranked and (goal or short):
                 first = min(range(len(ranked)), key=lambda i: (not (goal and suits_goal(ranked[i][0], goal)),
                                                                short and not read_fits(len(ranked[i][0]['body'].split()), minutes, exam_day), i))
-                ranked.insert(0, ranked.pop(first))
+                head = [ranked.pop(first)]
+            if goal:  # then the best ranked of this tier that suit the goal, until two of the day's texts do
+                need = 2 - suited - sum(suits_goal(p, goal) for p, _ in head)
+                lead = [x for x in ranked if suits_goal(x[0], goal) and x[0]['id'] not in taken][:max(0, need)]
+                ids = {x[0]['id'] for x in lead}
+                ranked = lead + [x for x in ranked if x[0]['id'] not in ids]
+            ranked = head + ranked
         for p, reasons in ranked:
             if len(picks) >= 3:
                 break
             if p['id'] in taken:
                 continue
             taken.add(p['id'])
+            suited += bool(goal and suits_goal(p, goal))
             if not picks and goal and kind != 'redo' and suits_goal(p, goal):
                 reasons = [GOAL_REASON[goal]] + reasons[:1]
             extra = {'reasons': reasons}
@@ -2204,7 +2216,7 @@ def get(c, uid, path, q):
     if path == '/api/next/meta':
         return meta(), 200
     if path == '/api/next/home':
-        return home(c, uid, one('level'), one('themes').split(',') if one('themes') else None), 200
+        return home(c, uid, one('level'), one('themes').split(',') if one('themes') else None, one('goal') or None), 200
     if path == '/api/next/library':
         return library(c, uid, one('level') or None, one('theme') or None, int(one('page', '1') or 1), featured_only=one('featured') == '1'), 200
     if path == '/api/next/material':
