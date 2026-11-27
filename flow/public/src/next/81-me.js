@@ -136,7 +136,7 @@
     view.innerHTML = `${u ? '<div class="me-cols"><div class="me-main">' : ''}<section class="me-card me-head">${u ? `<span class="avatar" aria-hidden="true">${esc([...u.username][0].toUpperCase())}</span>` : ''}
         <div class="t"><div class="sw-nameline"><h1 class="me-name">${u ? esc(u.username) : '我的'}${BETA ? ' <span class="beta-pill" aria-label="内测版">内测</span>' : ''}</h1>
           ${u ? '<button class="link small me-switch-top" id="meSwitchTop" type="button" hidden>切换 ›</button>' : ''}</div>
-          <span class="me-line">${lv ? `${esc(lv.label)}（${lv.id}）` : '还没有设置水平'} · 每天 ${p.minutes || 10} 分钟</span>
+          <span class="me-line">${[lv ? `${esc(lv.label)}（${lv.id}）` : '还没有设置水平', minutesSet(p) ? `每天 ${p.minutes} 分钟` : '每天多久还没设', p.exam && examShort(p.exam)].filter(Boolean).join(' · ')}</span>
           ${st ? `<span class="me-line">${meTotals(st, days)}</span>` : u ? '' : '<span class="me-line">登录后才能保存进度、收藏表达和使用 AI。</span>'}</div>
         ${u ? '' : '<button class="btn primary small" id="lg" type="button">登录 / 注册</button>'}</section>
       ${u ? '<div id="meTeach"></div>' : ''}

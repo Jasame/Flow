@@ -3202,7 +3202,8 @@ def updates_run(pw):
 
 
 # ---- 新手引导 v2 (08-intro.js, 08-tour.js, tour_service.py): one step at a time over the whole screen; a new learner
-# first 欢迎, 学英语为了什么 and 想到什么水平, then one step per place of the app with a copy of the tab bar walking along
+# first 欢迎, 学英语为了什么 and 想到什么水平 (with 每天大概多久), then 都设好了; from there, if asked (「看看各个地方」),
+# one step per place of the app with a copy of the tab bar walking along (PRODUCT-CHANGES 2, 2026-11-27)
 INTRO_JS = """() => { const t = document.querySelector('.intro'); if (!t) return null;
   const s = t.querySelector('.intro-step.cur'), b = t.querySelector('.intro-go .intro-next'), r = b ? b.getBoundingClientRect() : null;
   return {title: s && s.querySelector('.intro-t').textContent, next: b && b.textContent.trim(), dis: !!b && b.disabled,
@@ -3217,6 +3218,7 @@ INTRO_JS = """() => { const t = document.querySelector('.intro'); if (!t) return
 # the places, in the order of the tab bar (今日, 周报 and 使用习惯 wait for their pull requests: a plain 等合并 there)
 INTRO_PLACES = ['底下五个地方', '每天从「今日」开始', '练习：想练哪样点哪样', '考试练习', '能力：看看差在哪', '单词和错题本', '我的', '我的进步', '周报', '使用习惯']
 INTRO_TABS = ['', '今日', '练习', '练习', '能力', '单词', '我的', '我的', '我的', '我的']
+INTRO_READY, INTRO_PLACES_BTN = '都设好了', '看看各个地方（1 分钟）'  # the last of the setting steps, and what it offers under its button
 TOUR_JS = """() => { const t = document.querySelector('.tour'); if (!t) return null;
   const tip = t.querySelector('.tour-tip'), hole = t.querySelector('.tour-hole'), r = tip.getBoundingClientRect(), h = hole.getBoundingClientRect();
   return {n: (t.querySelector('.tour-n') || {}).textContent, title: (t.querySelector('#tourT') || {}).textContent, text: (t.querySelector('#tourD') || {}).textContent,
@@ -3229,13 +3231,13 @@ NO_INTRO = "try { localStorage.setItem('flow-intro', JSON.stringify('skip')); } 
 
 
 def tour_run(pw):
-    """新手引导 v2: a new account sees it on 今日 at once (375 px, a small iPhone): ten steps from 底下五个地方, the button
-    in one place on every step, the tab bar's copy marking each step's place (all five alike on the first); closed half
+    """新手引导 v2: a new account sees it on 今日 at once (375 px, a small iPhone): 都设好了, which offers the places
+    (「看看各个地方（1 分钟）」): ten steps from 底下五个地方, the button in one place on every step, the tab bar's copy marking each step's place (all five alike on the first); closed half
     way, it goes on from that step; the last button puts a ring round today's first task; it does not come back (not on
     reload, not on another phone); an older account never sees it; 我的 → 帮助 → 「再看一遍新手引导」 plays it again
     at 390 px (← → and 跳过) and on a computer, dark, with reduced motion; the focus stays in it. A guest's first opening
-    starts with 欢迎, 学英语为了什么 and 想到什么水平, which save the choices as the one-page form does; 跳过 on 欢迎 leaves
-    that form. A 老师账号 keeps its own three on 我的班级, and 跳过 ends it for good."""
+    starts with 欢迎, 学英语为了什么 and 想到什么水平, which save the choices as the one-page form does (每天 20 分钟 then
+    shows in 我的), then 都设好了; 跳过 on 欢迎 leaves that form. A 老师账号 keeps its own three on 我的班级, and 跳过 ends it for good."""
     dev = 'tour'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv, args=['--mute-audio'])
     small = dict(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN')
@@ -3285,17 +3287,21 @@ def tour_run(pw):
         return seen
 
     try:
-        # a new account, a small iPhone: it shows by itself, from 底下五个地方 (the account has its goals already)
+        # a new account, a small iPhone: it shows by itself, 都设好了 alone (the account has its goals already), the places
+        # one tap away under the button
         ctx, pg = open_('tour', small)
         first = shown(pg)
-        check(dev, '375 px: a new account sees it on 今日 by itself, a modal dialog with its title, the focus in it',
-              bool(first) and first['role'] == 'dialog' and first['modal'] == 'true' and first['named'] and first['focus'] and first['title'] == INTRO_PLACES[0], first)
+        check(dev, '375 px: a new account sees it on 今日 by itself, a modal dialog with its title, the focus in it: 都设好了, the places offered',
+              bool(first) and first['role'] == 'dialog' and first['modal'] == 'true' and first['named'] and first['focus'] and first['title'] == INTRO_READY
+              and first['next'] == '开始学习' and first['acct'] == [INTRO_PLACES_BTN] and not first['bar'], first)
         check(dev, 'one notice at a time: the first day 「语流更新了」 and the reminders step aside, a 公告 while it is open',
               bool(first) and first['day'] and pg.evaluate("""() => { const v = document.getElementById('view'), x = [];
                 for (const [id, cls] of [['notice', 'notice'], ['updCard', 'notice'], ['announce', 'notice']]) {
                   let e = document.getElementById(id); if (!e) { e = document.createElement('div'); e.id = id; e.className = cls; e.textContent = 'x'; v.appendChild(e); x.push(e); }
                   if (getComputedStyle(e).display !== 'none') return false; }
                 x.forEach(e => e.remove()); return true; }"""))
+        if first:
+            pg.click('.intro [data-intro=places]'); pg.wait_for_timeout(450)
         steps = tour_run_tour(pg, '375', 0, 3, shots=True) if first else []
         # closed half way (on 考试练习): the next opening goes on from there
         pg.goto(BASE + '/#/', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
@@ -3309,7 +3315,7 @@ def tour_run(pw):
         check(dev, '375 px: the button in one place on every step, on screen above the tab bar, no sideways scroll; a picture (or 等合并) on each',
               len(steps) == 10 and len({x['btn'] for x in steps}) == 1 and all(x['inside'] and not x['wide'] and (x['art'] or x['wait']) for x in steps),
               [(x['title'], x['btn'], x['inside'], x['wide']) for x in steps])
-        check(dev, '375 px: no way back from the first place into the choices already saved', bool(steps) and not steps[0]['back'] and all(x['back'] for x in steps[1:]))
+        check(dev, '375 px: back from every place (from the first, to 都设好了)', bool(steps) and all(x['back'] for x in steps))
         if steps:
             pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab')
             check(dev, 'Tab keeps the focus in it while it is open', pg.evaluate("() => !!document.activeElement.closest('.intro')"))
@@ -3374,14 +3380,20 @@ def tour_run(pw):
             aim = pg.evaluate("""() => [[...document.querySelectorAll('.intro-step.cur [data-it]')].filter(b => !b.querySelector('.rec').hidden).map(b => b.dataset.it),
               [...document.querySelectorAll('.intro-step.cur [data-id][aria-checked=true]')].map(b => b.dataset.id)]""")
             check(dev, '想达到什么水平: 四级 suggests B1, an exam 5 days a week', aim == [['B1'], ['5']], aim)
+            # 每天大概多久: none chosen until tapped; with an exam, its date (optional) under it
+            pick = pg.evaluate("() => [[...document.querySelectorAll('.intro-step.cur [data-im][aria-checked=true]')].length, !document.querySelector('.intro-step.cur .intro-date').hidden]")
+            pg.click('.intro-step.cur [data-im="20"]'); pg.wait_for_timeout(150)
+            check(dev, '每天大概多久: nothing chosen at first; 考试日期 asked with an exam', pick == [0, True], pick)
             nxt(pg); pg.wait_for_function("() => location.hash === '#/'", timeout=6000); pg.wait_for_timeout(500)
-            kept = pg.evaluate("(g => g && [g.goals, g.exam, g.target, g.weekly_goal])(JSON.parse(localStorage.getItem('flow-next-guest') || 'null'))")
+            kept = pg.evaluate("(g => g && [g.goals, g.exam, g.target, g.weekly_goal, g.minutes])(JSON.parse(localStorage.getItem('flow-next-guest') || 'null'))")
             after = pg.evaluate(INTRO_JS)
-            check(dev, 'saved as the one-page form saves them, then 今日 under the places still to come (no way back to the choices)',
-                  kept == [['exam'], 'cet4', 'B1', 5] and after and after['title'] == INTRO_PLACES[0] and not after['back'], (kept, after and after['title']))
+            check(dev, 'saved as the one-page form saves them (and 20 minutes), then 都设好了 over 今日, the places offered (no way back to the choices)',
+                  kept == [['exam'], 'cet4', 'B1', 5, 20] and after and after['title'] == INTRO_READY and not after['back'] and after['acct'] == [INTRO_PLACES_BTN], (kept, after))
             pg.click('.intro [data-intro=skip]'); pg.wait_for_timeout(500); pg.reload(wait_until='load'); settle(pg); pg.wait_for_timeout(1500)
             check(dev, 'a guest\'s 跳过: kept on this phone, not shown again', pg.query_selector('.intro') is None and pg.evaluate("localStorage.getItem('flow-intro')") == '"skip"'
                   and pg.query_selector('#view .hello') is not None)
+            go(pg, '#/me'); line = pg.text_content('#view .me-head .me-line') or ''
+            check(dev, '我的 says the minutes chosen there and the exam: 每天 20 分钟 · 四级', '每天 20 分钟' in line and '四级' in line, line)
         ctx.close()
         ctx, pg = open_(None, small)
         if shown(pg, 8000):

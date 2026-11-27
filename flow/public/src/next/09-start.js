@@ -24,12 +24,15 @@
   // materials start one band below the target (level_source 'guess'); 今日 then suggests a test (levelGuessHTML).
   const BANDS = ['A2', 'B1', 'B2', 'C1'];
   const below = t => BANDS[Math.max(0, BANDS.indexOf(t) - 1)] || 'B1';
+  // 每天大概多久 chosen (新手引导, or 我的 → 学习目标和水平), not the 10 the plan uses meanwhile (next_service minutes_set);
+  // a guest's profile has minutes only once chosen
+  const minutesSet = p => !!p && (p.minutes_set != null ? !!p.minutes_set : !!p.minutes);
   async function welcome(edit) {
     if (!S.meta || !S.meta.targets) S.meta = await api('/api/next/meta');
     const M = S.meta, cur = edit ? ((S.home && S.home.profile) || S.guest || {}) : {};
     // 学英语为了什么: more than one may be chosen (the user, 2026-11-26), up to three; the first is the main one (goal)
     const st = { goals: (cur.goals && cur.goals.length ? cur.goals : cur.goal ? [cur.goal] : []).slice(0, 3), goal: '', exam: cur.exam || '', date: cur.exam_date || '', target: cur.target || '', level: cur.level || '',
-                 minutes: cur.minutes || 10, themes: (cur.themes || []).slice(), days: cur.weekly_goal || 0,
+                 minutes: minutesSet(cur) ? cur.minutes : 0, themes: (cur.themes || []).slice(), days: cur.weekly_goal || 0,
                  identity: cur.identity || null, grade: cur.grade || null };
     let picked = !!cur.target;  // a target chosen by hand is not replaced by the suggestion
     // 一周学几天 (r28 第 6 段, 每周目标): 5 for an exam, 4 otherwise (save_profile's default) until chosen by hand
@@ -119,8 +122,8 @@
       // the level: from the starting check if it was just taken; from 我的 as chosen (or kept); otherwise one band below the target
       const level = S.placed ? S.placed : edit ? st.level || below(st.target) : below(st.target);
       const source = S.placed ? 'placed' : edit && st.level === cur.level ? (cur.level_source || 'self') : edit && st.level ? 'self' : 'guess';
-      const prof = { goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, minutes: st.minutes, exam, exam_date: date, weekly_goal: st.days,
-                     ...(phase1On() ? { identity: st.identity, grade: st.grade } : {}) };
+      const prof = { goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, exam, exam_date: date, weekly_goal: st.days,
+                     ...(st.minutes ? { minutes: st.minutes } : {}), ...(phase1On() ? { identity: st.identity, grade: st.grade } : {}) };
       try { await welcomeSave(prof, edit); } catch (x) { btn.disabled = false; toast(x.message); return; }
       if (phase1On()) TIPS.mark('identity');  // asked on this page (不想说 too): 今日 does not ask again
       location.hash = edit ? '#/me' : '#/';

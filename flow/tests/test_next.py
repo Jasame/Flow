@@ -39,6 +39,25 @@ class NextServiceTests(unittest.TestCase):
         self.assertEqual(h['profile']['themes'], ['work']); self.assertTrue(all(x['theme'] == 'work' for x in h['today']))
         self.assertEqual(nx.save_profile(self.c, 1, {'level': 'Z9'})[1], 400)
 
+    def test_minutes_and_exam_date_chosen_in_the_steps_are_kept(self):
+        """新手引导缩短 (PRODUCT-CHANGES 2): the steps send 每天大概多久 and the exam's date only when chosen; 我的 says 还没设
+        until then (minutes_set), and a page that sends the profile back as it had it does not make it chosen."""
+        p = nx.save_profile(self.c, 1, {'goals': ['daily'], 'target': 'B1'})[0]['profile']
+        self.assertEqual((p['minutes'], p['minutes_set']), (10, False))  # 10 for the plan meanwhile, not chosen
+        exam = __import__('exam_sprint').available()[0]
+        day = (datetime.date.today() + datetime.timedelta(days=60)).isoformat()
+        out, st = nx.save_profile(self.c, 1, {'goals': ['exam'], 'target': 'B2', 'level': 'B1', 'level_source': 'guess', 'exam': exam, 'exam_date': day, 'minutes': 20})
+        self.assertEqual(st, 200, out)
+        p = out['profile']
+        self.assertEqual((p['minutes'], p['minutes_set'], p['exam'], p['exam_date']), (20, True, exam, day))
+        self.assertEqual(nx.save_profile(self.c, 1, {**p, 'level': 'A2'})[0]['profile']['minutes'], 20)  # 用 A2 开始学: kept
+        self.assertTrue(nx.profile(self.c, 1)['minutes_set'])
+        q = nx.save_profile(self.c, 2, {'goals': ['work'], 'target': 'B2'})[0]['profile']
+        q = nx.save_profile(self.c, 2, {**q, 'level': 'B2'})[0]['profile']  # 换到 B2 (posts the profile back)
+        self.assertFalse(q['minutes_set'])
+        self.assertTrue(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 10})[0]['profile']['minutes_set'])  # 10 chosen by hand
+        self.assertEqual(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 7})[0]['profile']['minutes'], 10)  # not one of MINUTES
+
     def test_daily_picks_are_stable_within_a_day_and_skip_finished_material(self):
         a = [x['id'] for x in nx.home(self.c, 1, 'B1')['today']]
         self.assertEqual(a, [x['id'] for x in nx.home(self.c, 1, 'B1')['today']])
@@ -764,3 +783,49 @@ class EmailLinesTests(unittest.TestCase):
         self.assertEqual(article, [ls[0], False])  # only emails
         self.assertIn('Daniel</span>,<br><span', html)
         self.assertEqual(len(first[0]), len(ls[0]))  # word offsets unchanged
+
+
+class IntroStepsTests(unittest.TestCase):
+    """新手引导缩短 (PRODUCT-CHANGES 2, 08-intro.js): the setting steps end on 都设好了, the places only when asked for;
+    the profile they save carries the minutes and exam date chosen; 我的 says 还没设 for minutes never chosen."""
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def node(self, js):
+        import shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+    def test_which_steps_are_played(self):
+        import re as _re
+        src = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        fn = _re.search(r'  function introSteps\(.*?\n  }\n', src, _re.S).group(0)
+        tour = _re.search(r'  const introTour = .*?\n', src).group(0)
+        js = ('const INTRO_ART = new Proxy({}, { get: () => () => "" }); const KNOW = { side: () => "right" }; const zhEn = zh => zh; const phase1On = () => false;' + tour + fn +
+              'const ids = a => a.map(s => s.id); console.log(JSON.stringify([ids(introSteps(true)), ids(introSteps(false)), ids(introSteps(false, true)), ids(introSteps(false, false, "exam"))]));')
+        setup, first, again, half = self.node(js)
+        self.assertEqual(setup, ['hello', 'goals', 'aim', 'ready'])  # a new learner: the choices, then 都设好了
+        self.assertEqual(first, ['ready'])  # an account with its goals already
+        self.assertEqual(len(again), 10); self.assertNotIn('ready', again)  # 我的 → 帮助: the places
+        self.assertEqual(half, ['ready'] + again)  # left on a place half way: the places after 都设好了 again
+        self.assertIn('data-intro="places"', src); self.assertIn('看看各个地方（1 分钟）', src)
+
+    def test_the_steps_save_what_was_chosen(self):
+        src = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        self.assertNotIn('minutes: 10', src); self.assertNotIn("exam_date: ''", src)
+        self.assertIn("exam_date: exam ? st.date : ''", src)
+        self.assertIn('...(st.minutes ? { minutes: st.minutes } : {})', src)
+        self.assertIn('data-im="${m}"', src)  # 每天大概多久: 5 / 10 / 20 / 30
+        self.assertIn('const INTRO_MINUTES = [5, 10, 20, 30];', src)
+
+    def test_me_says_minutes_not_set_and_the_exam(self):
+        import re as _re
+        start = (self.SRC / '09-start.js').read_text(encoding='utf-8')
+        fn = _re.search(r'  const minutesSet = .*?\n', start).group(0)
+        got = self.node(fn + 'console.log(JSON.stringify([minutesSet({minutes: 10, minutes_set: false}), minutesSet({minutes: 20, minutes_set: true}), minutesSet({minutes: 20}), minutesSet({}), minutesSet(null)]));')
+        self.assertEqual(got, [False, True, True, False, False])
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn("minutesSet(p) ? `每天 ${p.minutes} 分钟` : '每天多久还没设'", me)
+        self.assertIn('p.exam && examShort(p.exam)', me)
+        self.assertNotIn('每天 ${p.minutes || 10} 分钟', me)
+        self.assertIn("'每天多久还没设': 'Daily time not set'", (self.SRC / '01-en-me.js').read_text(encoding='utf-8'))

@@ -164,6 +164,11 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
     if 'personalize' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
         # 按我的学习记录推荐 (我的 → 设置; 个保法第二十四条, 算法推荐规定第十七条): 1 = on (the default), 0 = off
         c.execute('ALTER TABLE next_profiles ADD COLUMN personalize INTEGER NOT NULL DEFAULT 1')
+    if 'minutes_set' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        # 每天大概多久 chosen by the learner (新手引导 or 我的 → 学习目标和水平), not the default 10 the steps used to send
+        # (PRODUCT-CHANGES 2, 2026-11-27): 我的 says 还没设 until then. A row from before with another number chose it.
+        c.execute('ALTER TABLE next_profiles ADD COLUMN minutes_set INTEGER NOT NULL DEFAULT 0')
+        c.execute('UPDATE next_profiles SET minutes_set=1 WHERE minutes<>10')
     __import__('ability_radar').path_schema(c)  # 路径: the stage a learner picked (next_profiles.path_stage)
     import vocab_service  # word books, daily plan and FSRS state live on top of next_cards
     vocab_service.schema(c)
@@ -576,7 +581,7 @@ def profile(c, uid):
     if not r:
         return None
     return {'level': r['level'], 'goal': r['goal'], 'goals': _goals(r['goals'] if 'goals' in r.keys() else None, r['goal']),
-            'themes': json.loads(r['themes']), 'minutes': r['minutes'],
+            'themes': json.loads(r['themes']), 'minutes': r['minutes'], 'minutes_set': bool(r['minutes_set']) if 'minutes_set' in r.keys() else True,
             'voice': r['voice'] if r['voice'] in VOICES else 'us-f', 'weekly_goal': r['weekly_goal'] if 'weekly_goal' in r.keys() else 4,
             'exam': r['exam'] if 'exam' in r.keys() else None, 'exam_date': r['exam_date'] if 'exam_date' in r.keys() else None,
             'target': r['target'] if 'target' in r.keys() else None, 'level_source': (r['level_source'] if 'level_source' in r.keys() else None) or 'self',
@@ -722,15 +727,19 @@ def save_profile(c, uid, data):
     goals = picked or [goal] + [g for g in old.get('goals') or [] if g != goal][:MAX_GOALS - 1]
     themes = [t for t in (data.get('themes') or []) if t in THEMES][:6] if 'themes' in data else old.get('themes') or []
     minutes = data.get('minutes') if data.get('minutes') in MINUTES else old.get('minutes') or 10
+    # 每天大概多久 counts as chosen when it is sent, unless the page sends the profile back as it had it (minutes_set false:
+    # 用 A2 开始学, 换到 B2 post {...profile}); left out, what was there stays (a new profile: not chosen, 10 meanwhile)
+    minutes_set = (data.get('minutes') in MINUTES and data.get('minutes_set') is not False) or bool(old.get('minutes_set'))
     voice = data.get('voice') if data.get('voice') in VOICES else old.get('voice', 'us-f')
     sp = __import__('exam_sprint')
     if 'exam' in data and data.get('exam') and data.get('exam') not in sp.available():
         return {'error': '没有这个考试'}, 400
     now = time.time()
-    c.execute('''INSERT INTO next_profiles(user_id, level, goal, goals, themes, minutes, created, updated, voice, target, level_source) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+    c.execute('''INSERT INTO next_profiles(user_id, level, goal, goals, themes, minutes, created, updated, voice, target, level_source, minutes_set) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(user_id) DO UPDATE SET level=excluded.level, goal=excluded.goal, goals=excluded.goals, themes=excluded.themes,
-      minutes=excluded.minutes, updated=excluded.updated, voice=excluded.voice, target=excluded.target, level_source=excluded.level_source''',
-              (uid, level, goal, json.dumps(goals), json.dumps(themes), minutes, now, now, voice, target, source))
+      minutes=excluded.minutes, updated=excluded.updated, voice=excluded.voice, target=excluded.target, level_source=excluded.level_source,
+      minutes_set=excluded.minutes_set''',
+              (uid, level, goal, json.dumps(goals), json.dumps(themes), minutes, now, now, voice, target, source, int(minutes_set)))
     # 每周目标 (r28 第 6 段): 选方向和目标 asks how many days a week (2–7); a new learner who leaves it gets 5 days when
     # preparing for an exam, 4 otherwise. A change keeps the weeks before at the goal they had (progress_service).
     wg = data.get('weekly_goal')
