@@ -11,8 +11,9 @@
 # 1. packages: Python 3.11 (deadsnakes), Google Chrome (Google's signed apt repository), Chinese and emoji fonts (the
 #    guide PDF and the pages), git
 # 2. a Python 3.11 venv with Playwright for the self-check (a CI job makes its own venv each time)
-# 3. RUNNERS (default 6) runner folders ~/actions-runner/msi-1 … msi-N: GitHub's runner (pinned version, sha256-checked) and a hook that
-#    empties a job's workspace after every job
+# 3. RUNNERS (default 6) runner folders ~/actions-runner/msi-1 … msi-N: GitHub's runner (pinned version, sha256-checked), a hook that
+#    refuses a job before its first step unless it is this repository's own (job-started.sh: never a fork's pull
+#    request), and a hook that empties a job's workspace after every job
 # 4. the self-check: the front end builds, the 操作指南 PDF prints with a Chinese font, two website test files and one UI
 #    share pass (about 5 minutes; SKIP_CHECK=1 skips it)
 #
@@ -35,6 +36,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 STATE=$HOME/.local/share/flow-ci
 VENV=$STATE/venv
 HOOK=$STATE/job-completed.sh
+GUARD=$STATE/job-started.sh
 say() { printf '\n== %s\n' "$*"; }
 PROXY=${https_proxy:-${HTTPS_PROXY:-}}
 HTTP_PROXY_URL=${http_proxy:-${HTTP_PROXY:-$PROXY}}
@@ -104,6 +106,33 @@ esac
 exit 0
 EOF
 chmod 755 "$HOOK"
+# Before every job (ACTIONS_RUNNER_HOOK_JOB_STARTED): refuse it unless it is a push, a run by hand or on a schedule, or a
+# pull request from a branch of this repository itself. A fork's pull request runs its own copy of tests.yml and
+# tools/ci_runner.py, so a check there can be edited away; this file is on the MSI, out of any pull request's reach
+# (2026-11-27). A hook that exits non-zero fails the job before its first step.
+cat > "$GUARD" <<'GUARD_EOF'
+#!/usr/bin/env bash
+exec python3 - "${GITHUB_EVENT_NAME:-}" "${GITHUB_EVENT_PATH:-}" "${GITHUB_REPOSITORY:-}" <<'PY'
+import json, sys
+event, path, repo = sys.argv[1:4]
+def refuse(why):
+    print("flow-ci: this runner takes only Flow's own jobs; refused: " + why, file=sys.stderr)
+    sys.exit(1)
+if event in ('push', 'workflow_dispatch', 'schedule'):
+    sys.exit(0)
+if event != 'pull_request':
+    refuse('a %s run' % (event or 'unknown'))
+try:
+    with open(path, encoding='utf-8') as f:
+        pr = json.load(f).get('pull_request') or {}
+except (OSError, ValueError):
+    refuse('the event could not be read')
+head = ((pr.get('head') or {}).get('repo') or {}).get('full_name')
+if not repo or head != repo:
+    refuse('a pull request from %s' % (head or 'a deleted fork'))
+PY
+GUARD_EOF
+chmod 755 "$GUARD"
 if [ "$RUNNERS" -gt 0 ]; then
   ver=$RUNNER_VERSION; sha=$RUNNER_SHA256
   tgz=$HOME/.cache/flow-ci/actions-runner-linux-x64-$ver.tar.gz
@@ -117,6 +146,11 @@ if [ "$RUNNERS" -gt 0 ]; then
     else tar -xzf "$tgz" -C "$d"; state="unpacked (runner $ver), not registered yet"; fi
     touch "$d/.env"
     grep -q '^ACTIONS_RUNNER_HOOK_JOB_COMPLETED=' "$d/.env" || echo "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=$HOOK" >> "$d/.env"
+    if ! grep -qx "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD" "$d/.env"; then
+      { grep -v '^ACTIONS_RUNNER_HOOK_JOB_STARTED=' "$d/.env" || true; echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"; } > "$d/.env.new"
+      mv "$d/.env.new" "$d/.env"
+      if [ -f "$d/.service" ]; then sudo systemctl restart "$(cat "$d/.service")" && state="$state, restarted with the job guard"; fi
+    fi
     if [ -n "$PROXY" ]; then  # a runner is a systemd service: it gets the proxy from its .env, not from a shell
       before=$(cat "$d/.env")
       { grep -vE '^(https?_proxy|HTTPS?_PROXY|no_proxy|NO_PROXY)=' "$d/.env" || true
