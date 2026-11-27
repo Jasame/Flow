@@ -281,4 +281,17 @@
     '邮件格式': 'Email format', '称呼': 'Greeting', '分段': 'Paragraphs', '结尾和落款': 'Closing and sign-off', '语气': 'Tone',
     '逐句改错': 'Sentence by sentence', '没有找到要改的错误。': 'No mistakes found.', '改好的全文': 'Corrected text', '改好的译文': 'Corrected translation', '复制': 'Copy',
     '中文原句': 'Chinese sentence', '题目或要求': 'Task', '你写的': 'What you wrote',
+    // 42-exam.js and 42-sprint.js: 四级、六级's set in the paper's order (PRODUCT-CHANGES 第 6 条)
+    '{x}：约 {n} 分钟': '{1}: about {2} min', 'Flow 自编': 'Written by Flow', '至少 {n} 词，不超过 {n} 词': 'At least {1} and no more than {2} words',
+    '登录后才有写作和翻译（交卷后由 AI 批改），成绩也会保存，错题进错题本。': 'Sign in for writing and translation (the AI marks them after you hand in), saved scores, and wrong answers in your mistake log.',
+    '按真题的顺序：{x}。计时做完再看解析，写作和翻译由 AI 批改。': 'In the order of the paper: {1}. Timed; then the answers, and the AI marks writing and translation.',
+    '选词填空': 'Banked cloze', '长篇匹配': 'Matching',
+    '你的作文': 'Your essay', '第 {n} 段录音': 'Recording {1}', '▶ 播放录音': '▶ Play the recording', '正在播放…': 'Playing…',
+    '▶ 再听一遍': '▶ Play again', '已经听了两遍': 'Played twice', '已听 {n} / 2 遍': 'Played {1} of 2 times', '录音由 AI 合成': '录音由 AI 合成 · AI voice',
+    '{x}还没写，再点一次交卷': '{1} not written yet. Tap again to hand in', '作文没写（至少 10 个英文词才批改）。': 'No essay (it takes at least 10 English words to mark).',
+    '翻译没写。': 'No translation.', 'AI 正在批改作文…': 'The AI is marking your essay…', 'AI 正在批改译文…': 'The AI is marking your translation…',
+    '没有批改：{x}': 'Not marked: {1}', '写作和翻译不算在题数里，AI 批改在下面。': "Writing and translation aren't in the count; the AI marking is below.",
+    '做错的题已经放进错题本。': 'Wrong answers are in your mistake log now.', '登录后做错的题会进错题本。': 'Sign in and wrong answers go to your mistake log.',
+    '看每道题的答案和依据': 'Each answer and where it is in the text', '看听力原文': 'The listening scripts',
+    '选一个考试开始': 'Pick an exam to start', '每个考试右边写着一套要多久': 'Each exam shows how long a set takes',
   });

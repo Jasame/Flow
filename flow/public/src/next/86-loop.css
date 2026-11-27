@@ -19,7 +19,10 @@ details[open]>summary{margin-bottom:8px}
 .exam-bar .clock{font-variant-numeric:tabular-nums;font-weight:700}
 .exam-bar .clock.late{color:var(--red)}
 .exam-part{display:grid;gap:12px}
-.exam-part>h2{margin-top:8px}
+.exam-part>h2,.exam-part>.row>h2{margin-top:8px}
+/* 四级、六级: the part on screen and its minutes, between the title and the clock (cut short on a small phone) */
+.exam-bar #exNow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.exam-part textarea{width:100%}
 .exam-part h3{font-size:16px;margin:8px 0 0}
 .exam-passage{font-family:var(--serif);font-size:17px;line-height:1.75;white-space:pre-line}
 .exam-score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}

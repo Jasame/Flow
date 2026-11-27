@@ -161,10 +161,14 @@ class LoopTests(unittest.TestCase):
         for exam, e in ex.EXAMS.items():
             p, code = ex.paper(self.c, 1, exam)
             self.assertEqual(code, 200)
-            vocab, grammar, reading = p['parts']
-            self.assertEqual(len(vocab['items']), 10); self.assertEqual(len(grammar['items']), 8)
-            self.assertTrue(all(len(set(v['options'])) == 4 and 'answer' not in v for v in vocab['items']))
-            self.assertTrue(all(nx.node_level(self.c.execute('SELECT node FROM questions WHERE id=?', (q['id'],)).fetchone()[0]) in e['levels'] for q in grammar['items']))
+            if exam in ex.FULL:  # 四级、六级 follow the paper's parts (tests/test_exam_sprint.py FullPaperTests); its 仔细阅读 as here
+                reading = next(x for x in p['parts'] if x['key'] == 'reading')
+                self.assertNotIn('vocab', [x['key'] for x in p['parts']])
+            else:
+                vocab, grammar, reading = p['parts']
+                self.assertEqual(len(vocab['items']), 10); self.assertEqual(len(grammar['items']), 8)
+                self.assertTrue(all(len(set(v['options'])) == 4 and 'answer' not in v for v in vocab['items']))
+                self.assertTrue(all(nx.node_level(self.c.execute('SELECT node FROM questions WHERE id=?', (q['id'],)).fetchone()[0]) in e['levels'] for q in grammar['items']))
             packs = {x['id']: x for _, x in nx._public_packs(self.c)}
             n = ex._sized(self.c, 1, exam)[0]  # 1–3 passages by the learner's minutes a day (r28)
             self.assertEqual(len(reading['passages']), n)
@@ -174,7 +178,7 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(ex.paper(self.c, 1, 'toefl')[1], 400)
 
     def test_handing_in_scores_records_grammar_evidence_and_only_once(self):
-        p, _ = ex.paper(self.c, 1, 'cet6')
+        p, _ = ex.paper(self.c, 1, 'ky')  # (四级、六级 have no 语法 part: their set follows the paper)
         stored = json.loads(self.c.execute('SELECT content FROM next_exam_papers WHERE id=?', (p['paper'],)).fetchone()[0])
         g = p['parts'][1]['items']
         right = lambda q: self.c.execute('SELECT answer FROM questions WHERE id=?', (q['id'],)).fetchone()[0]
@@ -196,7 +200,7 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=1 AND norm=?", (f"gq:{g[-1]['id']}",)).fetchone()[0], 1)
         self.assertEqual(ex.submit(self.c, 1, {'paper': p['paper'], 'answers': answers})[1], 404)  # handed in once
         # Blanks score nothing and are not evidence; a guest's paper is scored and not stored.
-        gp, _ = ex.paper(self.c, None, 'cet4')
+        gp, _ = ex.paper(self.c, None, 'ky')
         r, _ = ex.submit(self.c, None, {'paper': gp['paper'], 'answers': {}})
         self.assertEqual(r['score'], 0); self.assertFalse(r['saved'])
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_exam_results').fetchone()[0], 1)

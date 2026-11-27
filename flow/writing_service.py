@@ -12,7 +12,9 @@ POST /api/next/writing {type, text, task?, request_id}
   rubric scores), band (cet: the 15-point 四六级 band the scores fall in, an estimate, never an official score), email
   (greeting, paragraphs, closing, tone: each ok and a note).
 - The fixes go into 错题本 the way an essay's and a writing test's do (skills_service.mistakes_from_changes), and the
-  job is a record in 练习记录 (history_service: kind 'write', pack 'write-<type>')."""
+  job is a record in 练习记录 (history_service: kind 'write', pack 'write-<type>').
+- exam_paper (optional): the 写作 (cet) or 翻译 (zh2en) of a 四六级 set already handed in; its marking goes into that
+  set's result too (exam_service.written)."""
 import re
 
 import ai_lang
@@ -25,7 +27,7 @@ KIND = 'next-writing'
 TYPES = {'cet': '四六级作文', 'email': '工作邮件', 'free': '自由写', 'zh2en': '中译英'}
 TYPES_EN = {'cet': 'CET essay', 'email': 'Work email', 'free': 'Free writing', 'zh2en': 'Chinese to English'}
 MIN_WORDS, MAX_WORDS, MAX_CHARS = 10, 600, 4000  # an essay or an email: at least a few sentences, at most a long essay
-ZH_MAX, EN_MAX, TASK_MAX = 300, 800, 600  # 中译英: one sentence (or a 六级 paragraph's worth); the task line of the others
+ZH_MAX, EN_MAX, TASK_MAX = 300, 1500, 600  # 中译英: one sentence (or a 六级 paragraph's worth, in English too); the task line of the others
 MAX_FIXES = 12  # shown on the page
 MISTAKES_MAX = 3  # of them, into 错题本 a time (B7's plan 12-01: a few that matter, not a dozen to review)
 RUBRIC = __import__('ability_radar').RUBRIC['writing']  # the writing test's four scores (content, organization, accuracy, range)
@@ -215,4 +217,6 @@ def write(c, uid, data):
         # what the AI corrected goes to 错题本, as an essay's and a writing test's do (the page says so)
         sk.mistakes_from_changes(c, uid, r['fixes'], text, skill, None, limit=MISTAKES_MAX, request_id=rid,
                                  kind='translate' if typ == 'zh2en' else 'write', assisted=data.get('assisted'))
+    if status == 200 and data.get('exam_paper'):  # the 写作 or 翻译 of a 四六级 set: its result has the marking too
+        __import__('exam_service').written(c, uid, data['exam_paper'], typ, result['result'])
     return result, status

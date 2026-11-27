@@ -20,7 +20,7 @@
     const cur = WRITE_TYPES.some(t => t[0] === type) ? type : load('flow-next-write-type') || (goal === 'work' ? 'email' : goal === 'exam' ? 'cet' : 'free');
     if (cur !== type) { location.replace('#/write/' + cur); return; }
     save('flow-next-write-type', cur);
-    const zh2en = cur === 'zh2en', max = zh2en ? 800 : 4000;
+    const zh2en = cur === 'zh2en', max = zh2en ? 1500 : 4000;
     view.innerHTML = `<div><a class="link small hit44" href="#/practice">← 练习</a></div><h1 class="h1">写作批改</h1>
       <span class="muted small">贴一篇作文或邮件（保留换行），AI 逐句改错，再给一版改好的全文；改出来的错误进错题本。</span>
       <div class="seg wr-types section" role="tablist" aria-label="写作类型">${WRITE_TYPES.map(([k, l]) => `<a role="tab" href="#/write/${k}" aria-selected="${k === cur}">${l}</a>`).join('')}</div>
@@ -60,7 +60,7 @@
         out.innerHTML = writeResult(x) + '<div class="redo-host"></div>';
         redoOffer(out.querySelector('.redo-host'), { rid: q }, mine);  // 改完再写一遍 (86-history.js): the corrected places, written again
         out.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
-        const cp = out.querySelector('#wrCopy');
+        const cp = out.querySelector('[data-wr-copy]');
         if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
         draftDone('write-' + cur); bringIntoView(out);
       } catch (x) { toast(x.message); }
@@ -81,5 +81,5 @@
           <div>${s.fixes.map(k => fixes[k] ? change(fixes[k]) : '').join('')}</div></div>`).join('')}
         <div class="tiny muted">${fixes.length > 3 ? '前 3 处已经放进错题本' : '这些已经放进错题本'}，会按遗忘曲线回来让你再改一次。</div></div>`
         : '<div class="card sunk small">没有找到要改的错误。</div>'}
-      ${x.corrected ? `<div class="card flat stack-s"><div class="row between"><b>${x.type === 'zh2en' ? '改好的译文' : '改好的全文'}</b><button class="btn small" id="wrCopy" type="button">复制</button></div><div class="text small wr-text" lang="en">${esc(x.corrected)}</div></div>` : ''}</div>`;
+      ${x.corrected ? `<div class="card flat stack-s"><div class="row between"><b>${x.type === 'zh2en' ? '改好的译文' : '改好的全文'}</b><button class="btn small" data-wr-copy type="button">复制</button></div><div class="text small wr-text" lang="en">${esc(x.corrected)}</div></div>` : ''}</div>`;
   }

@@ -1,10 +1,10 @@
 """考试冲刺 (r27): the exam goal and its date, the countdown word plan, the score trend, question-type practice
 (original items whose answers rest on their texts) and what 今日's plan adds in the last four weeks."""
-import datetime, json, re, sys, tempfile, time, unittest
+import datetime, json, os, re, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app, next_service as nx, exam_service as ex, exam_sprint as sp, exam_types as T, vocab_service as vs, ui_lang
+import app, next_service as nx, exam_service as ex, exam_sprint as sp, exam_types as T, exam_written as W, vocab_service as vs, ui_lang
 
 DAY = 86400
 
@@ -207,18 +207,18 @@ class SprintTests(unittest.TestCase):
 
     def test_trend_has_every_part_oldest_first(self):
         for k in range(3):
-            p, _ = ex.paper(self.c, 1, 'cet4')
+            p, _ = ex.paper(self.c, 1, 'ky')
             r, _ = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {'vocab': [0] * 10, 'grammar': [0] * 8, 'reading': [0] * 4}, 'seconds': 600})
             self.c.execute('UPDATE next_exam_results SET created=? WHERE paper=?', (self.now - (3 - k) * DAY, p['paper'])); self.c.commit()
-        tr = sp.trend(self.c, 1, 'cet4')
+        tr = sp.trend(self.c, 1, 'ky')
         self.assertEqual(len(tr), 3)
         self.assertEqual(set(tr[0]['parts']), {'vocab', 'grammar', 'reading'})
         self.assertEqual([t['day'] for t in tr], sorted(t['day'] for t in tr))
-        self.assertEqual(sp.trend(self.c, 2, 'cet4'), [])
+        self.assertEqual(sp.trend(self.c, 2, 'ky'), [])
         o, _ = ex.overview(self.c, 1)
-        cet4 = next(e for e in o['exams'] if e['id'] == 'cet4')
-        self.assertEqual(len(cet4['trend']), 3)
-        self.assertEqual([t['id'] for t in cet4['types']], ['banked', 'match'])
+        ky = next(e for e in o['exams'] if e['id'] == 'ky')
+        self.assertEqual(len(ky['trend']), 3)
+        self.assertEqual([t['id'] for t in next(e for e in o['exams'] if e['id'] == 'cet4')['types']], ['banked', 'match'])
 
     # ---------------- 题型专练 ----------------
 
@@ -306,27 +306,37 @@ class SprintTests(unittest.TestCase):
     def test_full_set_follows_the_minutes_a_day(self):
         for exam, e in ex.EXAMS.items():  # 词汇 + 语法, then each passage its share of the exam's suggested minutes
             share = (e['minutes'] - ex.BASE_MINUTES) / 2
+            if exam in ex.FULL:  # 四级、六级: every part of the paper, 仔细阅读 as many passages as the others
+                self.assertEqual([ex.set_minutes(exam, m) for m in (10, 15, 20, 60)], [sum(ex.part_minutes(exam, n).values()) for n in (1, 1, 2, 2)], exam)
+                self.assertEqual(ex.part_minutes(exam, 3)['reading'], int(3 * share + 0.5))
+                continue
             self.assertEqual([ex.set_minutes(exam, m) for m in (10, 15, 20, 60)], [int(ex.BASE_MINUTES + n * share + 0.5) for n in (1, 1, 2, 2)], exam)
             self.assertEqual(ex.set_minutes(exam, 15, sprint=True), int(ex.BASE_MINUTES + 3 * share + 0.5), exam)
         reading = lambda p: len(next(x for x in p['parts'] if x['key'] == 'reading')['passages'])
-        p, _ = ex.paper(self.c, 1, 'cet4')  # 15 minutes a day (setUp)
-        self.assertEqual((reading(p), p['minutes']), (1, ex.set_minutes('cet4', 15)))
-        nx.save_profile(self.c, 1, {**nx.profile(self.c, 1), 'minutes': 30})
-        p, _ = ex.paper(self.c, 1, 'cet4')
-        self.assertEqual((reading(p), p['minutes']), (2, ex.set_minutes('cet4', 30)))
-        self.goal('cet4', 20)  # the last four weeks before this exam: three passages
-        p, _ = ex.paper(self.c, 1, 'cet4')
-        self.assertEqual((reading(p), p['minutes']), (3, ex.set_minutes('cet4', 30, sprint=True)))
-        self.assertEqual(reading(ex.paper(self.c, 1, 'cet6')[0]), 2)  # another exam than the one coming
-        g, _ = ex.paper(self.c, None, 'cet4')  # a guest: the set as before
-        self.assertEqual((reading(g), g['minutes']), (2, ex.EXAMS['cet4']['minutes']))
-        r, _ = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {}, 'seconds': 60})
-        self.assertEqual((r['minutes'], r['parts'][-1]['of']), (p['minutes'], 3 * ex.READING_Q))
-        cet4 = next(x for x in ex.overview(self.c, 1)[0]['exams'] if x['id'] == 'cet4')
-        self.assertEqual(cet4['minutes'], ex.set_minutes('cet4', 30, sprint=True))
+        for exam in ('ky', 'cet4'):
+            nx.save_profile(self.c, 1, {**nx.profile(self.c, 1), 'minutes': 15})
+            self.goal('', None)
+            p, _ = ex.paper(self.c, 1, exam)  # 15 minutes a day
+            self.assertEqual((reading(p), p['minutes']), (1, ex.set_minutes(exam, 15)))
+            nx.save_profile(self.c, 1, {**nx.profile(self.c, 1), 'minutes': 30})
+            p, _ = ex.paper(self.c, 1, exam)
+            self.assertEqual((reading(p), p['minutes']), (2, ex.set_minutes(exam, 30)))
+            self.goal(exam, 20)  # the last four weeks before this exam: three passages
+            p, _ = ex.paper(self.c, 1, exam)
+            self.assertEqual((reading(p), p['minutes']), (3, ex.set_minutes(exam, 30, sprint=True)), exam)
+            self.assertEqual(sum(x['minutes'] for x in p['parts'] if 'minutes' in x) or p['minutes'], p['minutes'])
+            self.assertEqual(reading(ex.paper(self.c, 1, 'cet6' if exam == 'cet4' else 'ielts')[0]), 2)  # another exam than the one coming
+            r, _ = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {}, 'seconds': 60})
+            self.assertEqual((r['minutes'], r['parts'][-1]['of']), (p['minutes'], 3 * ex.READING_Q))
+            cur = next(x for x in ex.overview(self.c, 1)[0]['exams'] if x['id'] == exam)
+            self.assertEqual(cur['minutes'], ex.set_minutes(exam, 30, sprint=True))
+        g, _ = ex.paper(self.c, None, 'ky')  # a guest: the set as before
+        self.assertEqual((reading(g), g['minutes']), (2, ex.EXAMS['ky']['minutes']))
+        g, _ = ex.paper(self.c, None, 'cet4')  # 四级 for a guest: no 写作 and 翻译 (the AI marks them for a learner)
+        self.assertEqual((reading(g), g['minutes']), (2, sum(ex.part_minutes('cet4', 2, written=False).values())))
 
     def test_a_missed_word_carries_its_recording(self):
-        p, _ = ex.paper(self.c, 1, 'cet4')
+        p, _ = ex.paper(self.c, 1, 'ky')
         key = json.loads(self.c.execute('SELECT content FROM next_exam_papers WHERE id=?', (p['paper'],)).fetchone()['content'])['vocab']
         right = [v['answer'] for v in key[:3]] + [None] * (len(key) - 3)
         with patch.object(vs, 'word_audio', lambda w: {'us': [w, 0, 1]}):
@@ -426,6 +436,165 @@ class EnglishTests(unittest.TestCase):
         self.assertEqual((sp._title(t['title']), sp._public_set(t, t['sets'][0])['title']), ('语法与词汇', '第一组'))
         ui_lang.use('en')
         self.assertEqual((sp._title(t['title']), sp._public_set(t, t['sets'][0])['title']), ('Grammar and words', ''))
+
+
+class FullPaperTests(unittest.TestCase):
+    """四级、六级's set follows the paper (PRODUCT-CHANGES 第 6 条: learner2's 六级整套 had only grammar): 写作 → 听力 →
+    阅读（选词填空、长篇匹配、仔细阅读）→ 翻译, the intro naming what it covers and what it leaves out, 写作 and 翻译
+    marked by writing_service (the model stood in for) into the set's result and 错题本."""
+    ORDER = ['writing', 'listening', 'banked', 'match', 'reading', 'translation']
+    AI_ENV = {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'k', 'FLOW_AI_MODEL': 'm', 'FLOW_AI_URL': 'https://x.test/v1/chat/completions',
+              'FLOW_AI_DAILY_LIMIT': '0', 'FLOW_AI_USER_DAILY_LIMIT': '0', 'FLOW_TEXT_AI_MODEL': ''}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'full.db'); self.p.start()
+        self.env = patch.dict(os.environ, self.AI_ENV); self.env.start()
+        app.init(); self.c = app.db()
+        for n in ('learner', 'other'):
+            self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', (n, 'h'))
+        self.c.commit()
+        for uid in (1, 2):
+            nx.save_profile(self.c, uid, {'level': 'B2', 'goal': 'exam', 'themes': [], 'minutes': 15})
+        self.addCleanup(ui_lang.use, None)
+
+    def tearDown(self):
+        self.c.close(); self.env.stop(); self.p.stop(); self.tmp.cleanup()
+
+    def kept(self, p):
+        return json.loads(self.c.execute('SELECT content FROM next_exam_papers WHERE id=?', (p['paper'],)).fetchone()['content'])
+
+    def test_a_cet6_set_lists_its_parts_in_the_paper_order(self):
+        for exam in ('cet6', 'cet4'):
+            p, code = ex.paper(self.c, 1, exam)
+            self.assertEqual(code, 200)
+            self.assertEqual([x['key'] for x in p['parts']], self.ORDER, exam)
+            self.assertTrue(p['full'])
+            self.assertTrue(p['intro'].startswith('这套练：写作、听力、阅读（选词填空、长篇匹配、仔细阅读）、翻译。'), p['intro'])
+            self.assertNotIn('没有写作', p['intro'])
+            self.assertIn({'cet4': '短篇新闻', 'cet6': '讲座'}[exam], p['intro'])  # what its listening is not
+            self.assertNotIn('"answer"', json.dumps(p['parts'], ensure_ascii=False))  # the answers stay on the server
+            parts = {x['key']: x for x in p['parts']}
+            # 写作: one of Flow's own tasks with the exam's word limits; 翻译: one of its own paragraphs
+            w, t = parts['writing'], parts['translation']
+            self.assertIn(w['task']['id'], [x['id'] for x in W.WRITING[exam]]); self.assertEqual(tuple(w['task']['words']), W.WORDS[exam])
+            self.assertIn(t['task']['id'], [x['id'] for x in W.TRANSLATION[exam]]); self.assertEqual((w['source'], t['source']), ('Flow 自编', 'Flow 自编'))
+            # 听力: a conversation or interview first, four questions a passage, the recording or the text for the voice
+            ls = parts['listening']['passages']
+            packs = {x['id']: x for _, x in nx._public_packs(self.c)}
+            self.assertEqual(len(ls), ex.LISTEN_N)
+            self.assertIn(packs[ls[0]['pack']]['genre'], ex.TALKS)
+            self.assertTrue(all(len(x['items']) == ex.LISTEN_Q and x['body'] and 'voices' in x['audio'] for x in ls))
+            self.assertFalse({x['pack'] for x in ls} & {x['pack'] for x in parts['reading']['passages']})  # not read again in 仔细阅读
+            # 选词填空 and 长篇匹配: the next set of 题型专练
+            self.assertEqual(parts['banked']['set']['kind'], 'bank'); self.assertEqual(parts['match']['set']['kind'], 'match')
+            # each part its minutes, the set their sum, as the exam's row says
+            self.assertEqual(p['minutes'], sum(x['minutes'] for x in p['parts']))
+            row = next(e for e in ex.overview(self.c, 1)[0]['exams'] if e['id'] == exam)
+            self.assertEqual(([x['key'] for x in row['parts']], row['minutes']), (self.ORDER, p['minutes']))
+        self.assertIsNone(next(e for e in ex.overview(self.c, 1)[0]['exams'] if e['id'] == 'ky')['parts'])  # the others as before
+        self.assertEqual([x['key'] for x in ex.paper(self.c, 1, 'ky')[0]['parts']], ['vocab', 'grammar', 'reading'])
+
+    def test_the_intro_names_the_parts_it_leaves_out(self):
+        g, _ = ex.paper(self.c, None, 'cet6')  # a guest: no AI marking, so no 写作 and 翻译
+        self.assertEqual([x['key'] for x in g['parts']], ['listening', 'banked', 'match', 'reading'])
+        self.assertTrue(g['intro'].startswith('这套练：听力、阅读（选词填空、长篇匹配、仔细阅读）。没有写作、翻译：要登录后由 AI 批改。'), g['intro'])
+        with patch.object(ex, '_listening', lambda *a: []):  # no listening passage
+            p, _ = ex.paper(self.c, 1, 'cet6')
+            self.assertEqual([x['key'] for x in p['parts']], ['writing', 'banked', 'match', 'reading', 'translation'])
+            self.assertTrue(p['intro'].startswith('这套练：写作、阅读（选词填空、长篇匹配、仔细阅读）、翻译。没有听力：'), p['intro'])
+            self.assertNotIn('讲座', p['intro'])
+            ui_lang.use('en')
+            p, _ = ex.paper(self.c, 1, 'cet6')
+            self.assertTrue(p['intro'].startswith('This set covers writing, reading (banked cloze, matching, careful reading), translation. No listening:'), p['intro'])
+            self.assertEqual([x['title'] for x in p['parts']][0], 'Writing')
+
+    def test_handing_in_marks_listening_and_reading_and_keeps_the_misses(self):
+        p, _ = ex.paper(self.c, 1, 'cet6')
+        key, parts = self.kept(p), {x['key']: x for x in p['parts']}
+        bset = next(x for x in T.TYPES['cet6'][0]['sets'] if x['id'] == key['banked'])
+        mset = next(x for x in T.TYPES['cet6'][1]['sets'] if x['id'] == key['match'])
+        listen = [x['answer'] for x in key['listening']]
+        answers = {'listening': [(listen[0] + 1) % 4] + listen[1:], 'banked': [i['answer'] for i in bset['items']],
+                   'match': [i['answer'] for i in mset['items']][:-1] + [None], 'reading': [x['answer'] for x in key['reading']]}
+        r, code = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': answers, 'seconds': 3000})
+        self.assertEqual(code, 200)
+        self.assertEqual([x['key'] for x in r['parts']], ['listening', 'banked', 'match', 'reading'])  # 写作、翻译 come after
+        self.assertEqual(r['written'], ['writing', 'translation'])
+        self.assertEqual([x['right'] for x in r['parts']], [len(listen) - 1, len(bset['items']), len(mset['items']) - 1, len(key['reading'])])
+        self.assertEqual(r['total'], len(listen) + len(bset['items']) + len(mset['items']) + len(key['reading']))
+        # the missed listening question in 错题本 (the blank is no evidence); 题型专练 counts the 选词填空 set as done
+        cards = [x['norm'] for x in self.c.execute("SELECT norm FROM next_cards WHERE user_id=1 AND source='mistake'")]
+        self.assertEqual(cards, [f"q:{key['listening'][0]['pack']}:0"])
+        self.assertNotEqual(sp.type_set(self.c, 1, 'cet6', 'banked')[0]['set']['id'], key['banked'])
+        self.assertEqual(ex.submit(self.c, 1, {'paper': p['paper'], 'answers': answers})[1], 404)  # handed in once
+        self.assertEqual(len(sp.trend(self.c, 1, 'cet6')), 1)
+
+    def test_writing_and_translation_go_through_writing_service_into_the_result(self):
+        p, _ = ex.paper(self.c, 1, 'cet6')
+        parts = {x['key']: x for x in p['parts']}
+        r, _ = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {}, 'seconds': 600})
+        essay = ('Failure is not the end of learning. Last year I failed my first driving test because I was too nervous. '
+                 'I learned that I should practise more calmly, and the next time I passed it easily.')
+        replies = {'cet': {'comment': '切题，例子具体。', 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'level': 'B2',
+                           'fixes': [{'from': 'practise more calmly', 'to': 'practise more and stay calm', 'why': '意思更清楚', 'node': None}],
+                           'corrected': essay.replace('practise more calmly', 'practise more and stay calm')},
+                   'zh2en': {'comment': '意思基本准确。', 'fixes': [{'from': 'pay money', 'to': 'pay', 'why': 'pay 本身就是付钱', 'node': None},
+                                                                   {'from': 'very fast', 'to': 'rapidly', 'why': '更正式', 'node': None}],
+                             'corrected': 'Mobile payment has spread rapidly in China. People pay by scanning a code.'}}
+        seen = []
+
+        def mark(typ, text, task, paper):
+            def model(msgs, audio=None, grounding=False):
+                seen.append(msgs)
+                return json.dumps(replies[typ]), 'stop'
+            with patch('chat_service.request_model', side_effect=model):
+                return nx.post(self.c, 1, '/api/next/writing', {'type': typ, 'text': text, 'task': task, 'exam_paper': paper,
+                                                                'request_id': f'exam-w-{typ}-{len(seen):04d}'})
+        body, st = mark('cet', essay, parts['writing']['task']['prompt'], r['paper'])
+        self.assertEqual(st, 200, body)
+        self.assertEqual(body['result']['band'], {'range': '10–12', 'of': 15})
+        self.assertIn('四六级作文', seen[0][0]['content'])  # writing_service's own prompt, no other
+        trans = 'Mobile payment has spread very fast in China. People pay money by scanning a code.'
+        body, st = mark('zh2en', trans, parts['translation']['task']['zh'], r['paper'])
+        self.assertEqual(st, 200, body)
+        self.assertIn(parts['translation']['task']['zh'], seen[1][1]['content'])
+        # the set's result has both, in the paper's order; 写作 by its rubric scores (13 of 20) also in 成绩走势
+        got = json.loads(self.c.execute('SELECT parts FROM next_exam_results WHERE paper=?', (r['paper'],)).fetchone()[0])
+        self.assertEqual([x['key'] for x in got], ['writing', 'listening', 'banked', 'match', 'reading', 'translation'])
+        w, t = got[0], got[-1]
+        self.assertEqual((w['right'], w['of'], w['band'], w['fixes']), (13, 20, '10–12', 1))
+        self.assertEqual((t['fixes'], 'of' in t), (2, False))  # a translation's marking has no score
+        self.assertEqual(sp.trend(self.c, 1, 'cet6')[-1]['parts']['writing'], 65)
+        self.assertEqual(ex.history(self.c, 1, 'cet6')[-1]['parts'][0]['key'], 'writing')
+        # the corrections in 错题本, as 写作批改's
+        fixes = {x['text']: x['skill'] for x in self.c.execute("SELECT text, skill FROM next_cards WHERE user_id=1 AND source='mistake'")}
+        self.assertEqual(fixes, {'practise more and stay calm': 'writing', 'pay': 'translation', 'rapidly': 'translation'})
+        # marked again (another try): one part each, not two
+        mark('cet', essay, parts['writing']['task']['prompt'], r['paper'])
+        got = json.loads(self.c.execute('SELECT parts FROM next_exam_results WHERE paper=?', (r['paper'],)).fetchone()[0])
+        self.assertEqual([x['key'] for x in got].count('writing'), 1)
+        # someone else's set, or one of another exam, gets nothing
+        self.assertFalse(ex.written(self.c, 2, r['paper'], 'cet', body['result']))
+        k, _ = ex.paper(self.c, 1, 'ky'); kr, _ = ex.submit(self.c, 1, {'paper': k['paper'], 'answers': {}})
+        self.assertFalse(ex.written(self.c, 1, kr['paper'], 'cet', body['result']))
+
+
+    def test_the_page_draws_each_part_and_sends_writing_to_writing_feedback(self):
+        src = Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next'
+        page = (src / '42-exam.js').read_text(encoding='utf-8')
+        # 写作 and 翻译 go to 写作批改 with the set they belong to, and are shown as 写作批改 shows them
+        self.assertIn("api('/api/next/writing', { ...body, exam_paper: r.paper", page)
+        self.assertIn("type: 'cet'", page); self.assertIn("type: 'zh2en'", page); self.assertIn('writeResult(x)', page)
+        # 选词填空 and 长篇匹配 are 题型专练's blocks; 听力 plays a recording or the server's voice, twice at most
+        self.assertIn('typeSet(pt.set, a)', page); self.assertIn("NAR.play(0, null, null, done)", page); self.assertIn('LONG.start(', page)
+        self.assertIn('p.intro', page)
+        # two markings on one page: the copy button is not an id
+        self.assertNotIn('wrCopy', (src / '49-write.js').read_text(encoding='utf-8') + (src / '86-history.js').read_text(encoding='utf-8'))
+        sprint = (src / '42-sprint.js').read_text(encoding='utf-8')
+        self.assertIn('function typeSet(s, ans, onChange)', sprint); self.assertIn('ts.bind(view)', sprint)
+        for k in ('writing', 'listening', 'banked', 'match'):
+            self.assertIn(f'{k}:', sprint[sprint.index('const PART_TITLE'):][:200])  # 成绩走势 draws the paper's parts
 
 
 if __name__ == '__main__':

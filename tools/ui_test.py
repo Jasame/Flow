@@ -315,7 +315,7 @@ def run_device(pw, dev, opts):
         check(dev, 'exam: the note under the title as it was (12 px), the exams in one white card with 「约 N 分钟 ›」, 设定我的考试 the one green button',
               ev['note'] and '不是真题' in ev['note'][0] and ev['note'][1] == '12px' and ev['cards'] == 1 and ev['rows'] >= 7 and ev['mins']
               and ev['invite'] and ev['greens'] == 1 and ev['wide'] <= 0, ev)
-    go(pg, '#/exam/cet4')
+    go(pg, '#/exam/ky')  # 考研: 词汇、语法、阅读 (四级、六级 follow the paper, below)
     ex = pg.evaluate("""() => { const c = document.querySelector('#view .ex-row[aria-pressed=true]'), d = document.getElementById('examCur');
       return c && d ? [Math.round(d.getBoundingClientRect().top - c.getBoundingClientRect().bottom), getComputedStyle(document.getElementById('exStart')).backgroundColor !== getComputedStyle(document.querySelector('#view .ex-row:not([aria-pressed=true])')).backgroundColor,
         document.querySelectorAll('#view .btn.primary').length] : null; }""")
@@ -348,6 +348,21 @@ def run_device(pw, dev, opts):
     check(dev, 'exam: handed in, scored by part', '题做对' in res['h'] and res['parts'] == 3, res)
     missed = pg.evaluate("() => [...document.querySelectorAll('#view h2')].filter(h => h.textContent.startsWith('没认出')).map(h => { const n = h.nextElementSibling; return !!n && n.classList.contains('ai-voice-note') && n.textContent.includes('AI') && !!h.parentElement.querySelector('.crow .ai-badge'); })")
     check(dev, 'exam: 没认出的词 (their sound is synthesized) says 「读音由 AI 合成」 under its heading, a faint 「AI」 on each speaker', missed in ([], [True]), missed)
+    # 六级 (PRODUCT-CHANGES 第 6 条): the paper's parts in its order, the intro saying what the set covers, an essay box,
+    # two recordings to play, and a translation box (not handed in here: 写作 and 翻译 would ask the AI)
+    go(pg, '#/exam/cet6')
+    with pg.expect_response(lambda r: r.url.endswith('/api/next/exam/paper')) as got:
+        pg.click('#exStart')
+    paper = got.value.json()
+    pg.wait_for_selector('.exam-bar', timeout=8000); pg.wait_for_timeout(300)
+    cet = pg.evaluate("""() => ({ parts: [...document.querySelectorAll('.exam-part')].map(s => s.dataset.part), intro: (document.querySelector('.ex-intro') || {}).textContent || '',
+      essay: !!document.getElementById('exWrite'), trans: !!document.getElementById('exTrans'), plays: document.querySelectorAll('.ex-listen [data-play]').length,
+      gaps: document.querySelectorAll('.exam-part[data-part=banked] button.gap').length, now: (document.getElementById('exNow') || {}).textContent || '',
+      wide: document.scrollingElement.scrollWidth - innerWidth })""")
+    check(dev, '六级: 写作 → 听力 → 阅读（选词填空、长篇匹配、仔细阅读）→ 翻译, the intro says what it covers, the part on screen in the bar',
+          cet['parts'] == [x['key'] for x in paper['parts']] == ['writing', 'listening', 'banked', 'match', 'reading', 'translation']
+          and cet['intro'].startswith('这套练：写作、听力、阅读') and cet['essay'] and cet['trans'] and cet['plays'] == 2 and cet['gaps'] == 10
+          and cet['now'].startswith('写作') and cet['wide'] <= 0, cet)
 
     # ---- serial: six episodes in order, an episode names its place in the series
     go(pg, '#/series/lighthouse-ledger')

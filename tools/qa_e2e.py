@@ -431,13 +431,18 @@ def persona_exam(cl):
         s, r = cl.post('/api/next/placement', {'answers': [{'question': i['id'], 'choice': None} for i in t['items'][:4]]})
         check(who, 'starting check: decided after a band answered "不会"', s == 200 and r.get('done') and r.get('level') == 'A2', r)
     s, pp = cl.post('/api/next/exam/paper', {'exam': 'cet6'})
-    # 词汇 10 + 语法 8, and 2 questions a passage: 1–3 passages by the learner's minutes a day (r28)
+    # 六级 follows the paper (PRODUCT-CHANGES 第 6 条): 写作, 听力 (2 recordings, 4 questions each), 选词填空 and 长篇匹配
+    # (10 each), 仔细阅读 (2 questions a passage, 1–3 passages by the learner's minutes a day, r28), 翻译
+    keys = [x.get('key') for x in pp.get('parts', [])] if s == 200 else []
     npass = len(next((x['passages'] for x in pp.get('parts', []) if x.get('key') == 'reading'), [])) if s == 200 else 0
-    check(who, f'exam practice: a CET-6 paper of 18 questions + 2 for each of its {npass} passages', s == 200 and 1 <= npass <= 3
-          and sum(len(x.get('items') or [q for ps in x['passages'] for q in ps['items']]) for x in pp['parts']) == 18 + 2 * npass, s)
+    asked = lambda x: len(x.get('items') or (x.get('set') or {}).get('items') or [q for ps in x.get('passages') or [] for q in ps['items']])
+    want = 2 * 4 + 10 + 10 + 2 * npass
+    check(who, f'exam practice: a CET-6 set in the paper\'s order, {want} questions with {npass} reading passages', s == 200 and 1 <= npass <= 3
+          and keys == ['writing', 'listening', 'banked', 'match', 'reading', 'translation'] and pp.get('intro', '').startswith('这套练：')
+          and sum(asked(x) for x in pp['parts']) == want, s if s != 200 else keys)
     if s == 200:
         s, r = cl.post('/api/next/exam/submit', {'paper': pp['paper'], 'answers': {}, 'seconds': 60})
-        check(who, 'exam practice: handed in and saved', s == 200 and r.get('total') == 22 and r.get('saved') and len(r.get('history', [])) >= 1, r if s != 200 else r.get('parts'))
+        check(who, 'exam practice: handed in and saved', s == 200 and r.get('total') == want and r.get('saved') and len(r.get('history', [])) >= 1, r if s != 200 else r.get('parts'))
         s, again = cl.post('/api/next/exam/submit', {'paper': pp['paper'], 'answers': {}})
         check(who, 'exam practice: a paper is handed in once', s == 404, s)
     s, se = cl.get('/api/next/series?id=lighthouse-ledger')

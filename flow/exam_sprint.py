@@ -322,16 +322,9 @@ def reading_evidence(c, uid, exam, results, pack=None):
             sk.log(c, uid, 'reading', 'exam', 1.0 if ok else 0.0, level, pack, commit=False)
 
 
-def type_submit(c, uid, data):
-    exam, tid, sid = data.get('exam'), data.get('type'), data.get('set')
-    if isinstance(exam, str) and _reading_tid(tid):
-        return reading_submit(c, uid, data)
-    t = _type(exam, tid) if isinstance(exam, str) and isinstance(tid, str) else None
-    s = next((x for x in t['sets'] if x['id'] == sid), None) if t else None
-    if not s:
-        return {'error': '没有这一组'}, 404
-    answers = data.get('answers') if isinstance(data.get('answers'), list) else []
-    get = lambda i: answers[i] if i < len(answers) else None
+def score_set(t, s, answers):
+    """Each answer of a set marked: [{'correct', 'choice', …the answer and its reason}] (answers a list, blanks None)."""
+    get = lambda i: answers[i] if isinstance(answers, list) and i < len(answers) else None
     k, items = t['kind'], []
     for i, it in enumerate(s['items']):
         a = get(i)
@@ -342,14 +335,32 @@ def type_submit(c, uid, data):
         n = len(s['bank']) if k in ('bank', 'headings') else len(s['paras']) if k == 'match' else 3 if k == 'tfng' else len(it['options'])
         pick = a if type(a) is int and 0 <= a < n else None
         items.append({'correct': pick == it['answer'], 'choice': pick, 'answer': it['answer'], 'why': it['why'], 'evidence': it.get('evidence', '')})
+    return items
+
+
+def record_set(c, uid, exam, t, s, items):
+    """A marked set kept for a learner (题型专练's list and its order of sets), its wrong answers in 错题本; no commit.
+    The full 四六级 set (exam_service.submit) keeps its 选词填空 and 长篇匹配 the same way."""
+    c.execute('INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(?,?,?,?,?,?,?)',
+              (uid, exam, t['id'], s['id'], sum(x['correct'] for x in items), len(items), time.time()))
+    for i, (x, it) in enumerate(zip(items, s['items'])):
+        if not x['correct'] and x['choice'] is not None:  # a blank is no evidence either way (exam_service.submit)
+            _mistake(c, uid, exam, t, s, i, it)
+
+
+def type_submit(c, uid, data):
+    exam, tid, sid = data.get('exam'), data.get('type'), data.get('set')
+    if isinstance(exam, str) and _reading_tid(tid):
+        return reading_submit(c, uid, data)
+    t = _type(exam, tid) if isinstance(exam, str) and isinstance(tid, str) else None
+    s = next((x for x in t['sets'] if x['id'] == sid), None) if t else None
+    if not s:
+        return {'error': '没有这一组'}, 404
+    items = score_set(t, s, data.get('answers'))
     right = sum(x['correct'] for x in items)
     if uid:
-        c.execute('INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(?,?,?,?,?,?,?)',
-                  (uid, exam, tid, sid, right, len(items), time.time()))
-        for i, (x, it) in enumerate(zip(items, s['items'])):
-            if not x['correct'] and x['choice'] is not None:  # a blank is no evidence either way (exam_service.submit)
-                _mistake(c, uid, exam, t, s, i, it)
-        if k in READING_KINDS:
+        record_set(c, uid, exam, t, s, items)
+        if t['kind'] in READING_KINDS:  # 考试练习也算阅读 (reading_evidence); the full set counts its own (exam_service.submit)
             reading_evidence(c, uid, exam, [(x['choice'] is not None, x['correct']) for x in items])
         c.commit()
     nxt = t['sets'][(t['sets'].index(s) + 1) % len(t['sets'])]['id']
@@ -469,7 +480,8 @@ def drill_pick(c, uid, exam, minutes, now=None):
         return None
     tr = trend(c, uid, exam, 1)
     parts = tr[-1]['parts'] if tr else {}
-    if parts.get('reading') is not None and parts['reading'] < min(v for k, v in parts.items() if k != 'reading') and out[0]['tid'].startswith(READING):
+    others = [v for k, v in parts.items() if k != 'reading']
+    if parts.get('reading') is not None and others and parts['reading'] < min(others) and out[0]['tid'].startswith(READING):
         return out[0]  # the last full set's reading was its weakest part
     return out[_today(now).toordinal() % len(out)]
 

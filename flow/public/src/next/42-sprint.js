@@ -5,7 +5,8 @@
   const num = n => Number(n || 0).toLocaleString();
   // 全英文界面: "1 word" / "2 words" inside this file's English sentences
   const enCount = (n, word) => `${num(n)} ${Number(n) === 1 ? word : word + 's'}`;
-  const PART_TITLE = { vocab: '词汇', grammar: '语法', reading: '阅读' };
+  // a set's parts in 成绩走势 (四级、六级 have the paper's: 写作 by its rubric scores; 翻译 has no score, so no line)
+  const PART_TITLE = { vocab: '词汇', grammar: '语法', writing: '写作', listening: '听力', banked: '选词填空', match: '长篇匹配', reading: '阅读' };
   function examShort(id) { return { zk: '中考', gk: '高考', cet4: '四级', cet6: '六级', ky: '考研', tem4: '专四', tem8: '专八', ielts: '雅思' }[id] || id; }
   function examLabel(p) {
     if (!p || !p.exam) return '未设置';
@@ -77,7 +78,7 @@
   // ---- 成绩走势: the total as one line, then 词汇 / 语法 / 阅读 as three small lines side by side ----
   function trendHTML(tr) {
     if (!tr || !tr.length) return '<p class="small muted">还没做过完整的一套。做完第一套，这里会出现分数；做满两套就能看出走势。</p>';
-    const parts = ['vocab', 'grammar', 'reading'].filter(k => tr.some(t => t.parts && t.parts[k] != null));
+    const parts = Object.keys(PART_TITLE).filter(k => tr.some(t => t.parts && t.parts[k] != null));
     const first = tr[0], last = tr[tr.length - 1];
     if (tr.length === 1) {
       const by = parts.map(k => `${zhEn(PART_TITLE[k])} ${first.parts[k]}%`).join(' · ');
@@ -127,8 +128,9 @@
       <section class="section stack-s" aria-labelledby="spTrendH"><h2 class="h2" id="spTrendH">成绩走势${cur.trend.length > 1 ? `<span class="tiny muted">（最近 ${cur.trend.length} 套）</span>` : ''}</h2>${trendHTML(cur.trend)}</section>
       ${typesHTML(cur.id, cur.types, o.types_note)}
       <section class="section stack-s" aria-labelledby="spFullH"><h2 class="h2" id="spFullH">完整一套</h2>
-        <p class="small muted">${zhEn(`词汇 10 题（${esc(cur.book_title)}）· 语法 8 题 · 阅读 2 篇 4 题，计时做完再看解析。${cd && cd.sprint ? '考前这几周，今日的计划里每周排一套。' : ''}`,
-          `10 vocabulary (${esc(enText(cur.book_title))}), 8 grammar, 2 texts with 4 questions. Timed; explanations after you hand in.${cd && cd.sprint ? " In these last weeks, Today's plan has one set a week." : ''}`)}</p>
+        <p class="small muted">${cur.parts ? `按真题的顺序：${esc(cur.parts.map(x => x.title).join('、'))}。计时做完再看解析，写作和翻译由 AI 批改。${cd && cd.sprint ? '考前这几周，今日的计划里每周排一套。' : ''}`
+          : zhEn(`词汇 10 题（${esc(cur.book_title)}）· 语法 8 题 · 阅读 2 篇 4 题，计时做完再看解析。${cd && cd.sprint ? '考前这几周，今日的计划里每周排一套。' : ''}`,
+            `10 vocabulary (${esc(enText(cur.book_title))}), 8 grammar, 2 texts with 4 questions. Timed; explanations after you hand in.${cd && cd.sprint ? " In these last weeks, Today's plan has one set a week." : ''}`)}</p>
         <button class="btn primary block" id="exStart">开始一套（约 ${cur.minutes} 分钟）</button><p class="tiny muted">${esc(o.note)}</p></section>
       ${others.length ? `<details class="section sp-others"><summary class="small">其他考试（${others.length} 个）</summary>${pickList(others)}</details>` : ''}</div>`;
     drawTrends();
@@ -191,9 +193,10 @@
   // ---- one question type: a set of original items, handed in once, then every answer with its reason ----
   const LETTERS = 'ABCDEFGHIJKLMNO', ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii'], TFNG = ['TRUE', 'FALSE', 'NOT GIVEN'];
   const tapWords = line => line.split(/\s+/).filter(Boolean);
-  async function examTypeView(exam, tid, setId) {
-    const r = await api(`/api/next/exam/type?exam=${encodeURIComponent(exam)}&type=${encodeURIComponent(tid)}${setId ? '&set=' + encodeURIComponent(setId) : ''}`);
-    const s = r.set, k = s.kind, n = s.items.length, ans = Array(n).fill(null);
+  // One set of a question type as a block of the page (题型专练 here; 选词填空 and 长篇匹配 in a 四六级 set, 42-exam.js):
+  // {html, label(i, a), bind(root)}. ans holds the answers as they are given; onChange is told after each one.
+  function typeSet(s, ans, onChange) {
+    const k = s.kind;
     const label = (i, a) => a == null ? '' : k === 'bank' ? `${LETTERS[a]}. ${s.bank[a]}` : k === 'headings' ? `${ROMAN[a]}. ${s.bank[a]}` : k === 'match' ? zhEn(`${LETTERS[a]} 段`, `Paragraph ${LETTERS[a]}`)
       : k === 'tfng' ? TFNG[a] : k === 'proof' ? a : s.items[i].options[a];
     const gapText = t => esc(t).replace(/\{(\d+)\}/g, (_, d) => k === 'bank' ? `<button class="gap" type="button" data-gap="${d - 1}" aria-label="第 ${d} 空，点这里选">(${d}) <span class="gv">＿＿＿</span></button>`
@@ -212,43 +215,53 @@
     // 阅读一篇 (考试小练, r28): a passage at the exam's level, then its questions
     if (k === 'reading') body = `<div class="exam-passage xt-text" lang="en">${esc(s.text)}</div><div class="stack-s">${s.items.map((it, i) => `<div class="q gq xt-q" data-q="${i}"><div class="prompt" lang="en">${i + 1}. ${esc(it.prompt)}</div>${opts(i, it.options)}</div>`).join('')}</div>`;
     if (k === 'proof') body = `<div class="stack-s">${s.lines.map((line, i) => `<div class="q gq xt-q xt-line" data-q="${i}"><div class="tiny muted">第 ${i + 1} 行</div><div class="xt-words">${tapWords(line).map((w, j) => `<button class="xw" type="button" data-i="${i}" data-w="${j}" aria-pressed="false">${esc(w)}</button>`).join('')}</div></div>`).join('')}</div>`;
+    const bind = root => {
+      const changed = () => { if (onChange) onChange(); };
+      const fillGap = i => { const g = root.querySelector(`[data-gap="${i}"] .gv`); if (g) g.textContent = ans[i] == null ? (k === 'headings' ? '选标题' : '＿＿＿') : label(i, ans[i]); };
+      root.querySelectorAll('.ans[data-i]').forEach(b => b.onclick = () => {
+        const i = +b.dataset.i; ans[i] = +b.dataset.o;
+        root.querySelectorAll(`.ans[data-i="${i}"]`).forEach(x => x.classList.toggle('chosen', x === b));
+        if (k === 'cloze') fillGap(i);
+        changed();
+      });
+      root.querySelectorAll('.xw').forEach(b => b.onclick = () => {
+        const i = +b.dataset.i, on = !b.classList.contains('chosen');
+        root.querySelectorAll(`.xw[data-i="${i}"]`).forEach(x => { x.classList.toggle('chosen', on && x === b); x.setAttribute('aria-pressed', String(on && x === b)); });
+        ans[i] = on ? b.textContent : null; changed();
+      });
+      // 选词填空、七选五、段落标题: tap a gap, pick from the options in a sheet (one already used shows where)
+      const used = () => { root.querySelectorAll('.xt-banklist li').forEach(li => li.classList.toggle('used', ans.includes(+li.dataset.b))); };
+      root.querySelectorAll('button.gap').forEach(g => g.onclick = () => {
+        const i = +g.dataset.gap, fmt = j => k === 'headings' ? ROMAN[j] : LETTERS[j];
+        openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${k === 'headings' ? zhEn(`${LETTERS[i]} 段的标题`, `Heading for paragraph ${LETTERS[i]}`) : `第 ${i + 1} 空`}</h2>
+          <div class="stack-s xt-pick">${s.bank.map((x, j) => { const at = ans.indexOf(j);
+            return `<button class="ans${ans[i] === j ? ' chosen' : ''}" type="button" data-pick="${j}"><span class="k">${fmt(j)}</span><span>${esc(x)}${at >= 0 && at !== i ? `<span class="tiny muted">${zhEn(`（已用在${k === 'headings' ? ` ${LETTERS[at]} 段` : `第 ${at + 1} 空`}）`, ` (used in ${k === 'headings' ? `paragraph ${LETTERS[at]}` : `blank ${at + 1}`})`)}</span>` : ''}</span></button>`; }).join('')}</div>
+          <div class="row">${ans[i] != null ? '<button class="btn ghost" type="button" id="xtClear">清空这一空</button>' : ''}<button class="btn ghost" type="button" data-close>取消</button></div></div>`, card => {
+          card.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+            const j = +b.dataset.pick, was = ans.indexOf(j);
+            if (was >= 0 && was !== i) { ans[was] = null; fillGap(was); }  // one option, one gap: it moves here
+            ans[i] = j; fillGap(i); used(); changed(); closeSheet();
+            const nextGap = root.querySelector(`button.gap[data-gap="${i + 1}"]`); if (nextGap && ans[i + 1] == null) nextGap.focus({ preventScroll: true });
+          });
+          const cl = card.querySelector('#xtClear'); if (cl) cl.onclick = () => { ans[i] = null; fillGap(i); used(); changed(); closeSheet(); };
+        });
+      });
+    };
+    return { html: body, label, bind };
+  }
+  async function examTypeView(exam, tid, setId) {
+    const r = await api(`/api/next/exam/type?exam=${encodeURIComponent(exam)}&type=${encodeURIComponent(tid)}${setId ? '&set=' + encodeURIComponent(setId) : ''}`);
+    const s = r.set, k = s.kind, n = s.items.length, ans = Array(n).fill(null);
+    const left = () => { const m = ans.filter(a => a == null).length; document.getElementById('xtLeft').textContent = m ? `还有 ${m} 题` : '都做完了'; };
+    const ts = typeSet(s, ans, left), label = ts.label;
     view.innerHTML = `<div class="stack xt"><div><span class="kicker">${esc(r.exam_title)} · ${k === 'reading' ? '考试小练' : '题型专练'}</span><h1 class="h1">${esc(r.title)}</h1>
         <p class="small">${esc(r.how)}</p><p class="tiny muted">${esc(r.note)}</p></div>
       ${k === 'reading' ? '' : aiMark('题目和解析由 AI 辅助编写')}
       <div class="row between"><span class="tiny muted">${[r.of > 1 ? `第 ${r.index} 组，共 ${r.of} 组` : '', s.title ? `<span lang="en">${esc(s.title)}</span>${k === 'reading' ? ' ' + aiTag() : ''}` : ''].filter(Boolean).join(' · ')}</span><span class="tiny muted" id="xtLeft">还有 ${n} 题</span></div>
-      ${body}
+      ${ts.html}
       <button class="btn primary block" id="xtDone" type="button">交卷</button>
       <a class="link small" href="#/exam/${esc(exam)}">回到考试练习</a></div>`;
-    const left = () => { const m = ans.filter(a => a == null).length; document.getElementById('xtLeft').textContent = m ? `还有 ${m} 题` : '都做完了'; };
-    const fillGap = i => { const g = view.querySelector(`[data-gap="${i}"] .gv`); if (g) g.textContent = ans[i] == null ? (k === 'headings' ? '选标题' : '＿＿＿') : label(i, ans[i]); };
-    view.querySelectorAll('.ans').forEach(b => b.onclick = () => {
-      const i = +b.dataset.i; ans[i] = +b.dataset.o;
-      view.querySelectorAll(`.ans[data-i="${i}"]`).forEach(x => x.classList.toggle('chosen', x === b));
-      if (k === 'cloze') fillGap(i);
-      left();
-    });
-    view.querySelectorAll('.xw').forEach(b => b.onclick = () => {
-      const i = +b.dataset.i, on = !b.classList.contains('chosen');
-      view.querySelectorAll(`.xw[data-i="${i}"]`).forEach(x => { x.classList.toggle('chosen', on && x === b); x.setAttribute('aria-pressed', String(on && x === b)); });
-      ans[i] = on ? b.textContent : null; left();
-    });
-    // 选词填空、七选五、段落标题: tap a gap, pick from the options in a sheet (one already used shows where)
-    const used = () => { view.querySelectorAll('.xt-banklist li').forEach(li => li.classList.toggle('used', ans.includes(+li.dataset.b))); };
-    view.querySelectorAll('button.gap').forEach(g => g.onclick = () => {
-      const i = +g.dataset.gap, fmt = j => k === 'headings' ? ROMAN[j] : LETTERS[j];
-      openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${k === 'headings' ? zhEn(`${LETTERS[i]} 段的标题`, `Heading for paragraph ${LETTERS[i]}`) : `第 ${i + 1} 空`}</h2>
-        <div class="stack-s xt-pick">${s.bank.map((x, j) => { const at = ans.indexOf(j);
-          return `<button class="ans${ans[i] === j ? ' chosen' : ''}" type="button" data-pick="${j}"><span class="k">${fmt(j)}</span><span>${esc(x)}${at >= 0 && at !== i ? `<span class="tiny muted">${zhEn(`（已用在${k === 'headings' ? ` ${LETTERS[at]} 段` : `第 ${at + 1} 空`}）`, ` (used in ${k === 'headings' ? `paragraph ${LETTERS[at]}` : `blank ${at + 1}`})`)}</span>` : ''}</span></button>`; }).join('')}</div>
-        <div class="row">${ans[i] != null ? '<button class="btn ghost" type="button" id="xtClear">清空这一空</button>' : ''}<button class="btn ghost" type="button" data-close>取消</button></div></div>`, card => {
-        card.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
-          const j = +b.dataset.pick, was = ans.indexOf(j);
-          if (was >= 0 && was !== i) { ans[was] = null; fillGap(was); }  // one option, one gap: it moves here
-          ans[i] = j; fillGap(i); used(); left(); closeSheet();
-          const nextGap = view.querySelector(`button.gap[data-gap="${i + 1}"]`); if (nextGap && ans[i + 1] == null) nextGap.focus({ preventScroll: true });
-        });
-        const cl = card.querySelector('#xtClear'); if (cl) cl.onclick = () => { ans[i] = null; fillGap(i); used(); left(); closeSheet(); };
-      });
-    });
+    ts.bind(view);
     let warned = false;
     document.getElementById('xtDone').onclick = async e => {
       const btn = e.currentTarget, m = ans.filter(a => a == null).length;
@@ -260,18 +273,23 @@
       window.scrollTo(0, 0); typeResult(r, ans, out, label);
     };
   }
-  function typeResult(r, ans, out, label) {
-    const s = r.set, k = s.kind;
+  // each answer of a marked set: what it was, right or wrong with the answer, and its reason (题型专练 and a 四六级 set)
+  function typeRows(s, ans, items, label) {
+    const k = s.kind;
     const what = i => k === 'cloze' || k === 'bank' ? `第 ${i + 1} 空` : k === 'headings' ? zhEn(`${LETTERS[i]} 段`, `Paragraph ${LETTERS[i]}`) : k === 'proof' ? `第 ${i + 1} 行` : `${i + 1}. ${s.items[i].prompt}`;
     const right = (it, i) => k === 'proof' ? `${it.wrong} → ${it.fix || zhEn('删去', 'delete it')}` : label(i, it.answer);
+    return items.map((it, i) => `<div class="pit"><div class="small">${esc(what(i))}</div>
+        <div class="${it.correct ? 'ok' : 'no'} small">${it.correct ? zhEn('✓ 答对', '✓ Correct') : zhEn('✗ 答错了，答案是', '✗ Wrong. Answer')}${zhEn('：', ': ')}${esc(right(it, i))}${!it.correct && ans[i] != null ? `<span class="tiny muted">${zhEn(`（你选的：${esc(k === 'proof' ? ans[i] : label(i, ans[i]))}）`, ` (you chose: ${esc(k === 'proof' ? ans[i] : label(i, ans[i]))})`)}</span>` : ''}</div>
+        <div class="tiny muted"${ZH_CHAR.test(it.why) ? ' data-zh' : ''}>${esc(it.why)}</div></div>`).join('');
+  }
+  function typeResult(r, ans, out, label) {
+    const s = r.set, k = s.kind;
     const text = k === 'match' || k === 'headings' ? s.paras.map((p, i) => `${LETTERS[i]}  ${p}`).join('\n\n') : k === 'proof' ? s.lines.join('\n')
       : s.text ? s.text.replace(/\{(\d+)\}/g, (_, d) => `(${d}) ${label(d - 1, out.items[d - 1].answer)}`) : '';  // 单选题 have no passage
     view.innerHTML = `<div class="stack xt"><div><span class="kicker">${esc(r.exam_title)} · ${esc(r.title)}</span><h1 class="h1">${out.of} 题做对 ${out.right} 题</h1>
         <p class="small muted">${zhEn(`${out.saved ? `结果已记下，题型列表会显示上次的成绩。${out.right < out.of ? '做错的题放进了错题本，会按遗忘曲线再出现。' : ''}` : '登录后会记下每次的成绩，做错的题进错题本。'}每题都写了答案在原文里的依据。`,
           `${out.saved ? `Saved. The question type list shows your last score.${out.right < out.of ? ' Wrong answers are in your mistake log and come back for review.' : ''}` : 'Sign in to keep your scores and your mistakes.'} ${k === 'reading' ? 'Each answer shows the part of the text it comes from.' : 'Each answer has a note in Chinese on why.'}`)}</p></div>
-      <div class="stack-s">${out.items.map((it, i) => `<div class="pit"><div class="small">${esc(what(i))}</div>
-        <div class="${it.correct ? 'ok' : 'no'} small">${it.correct ? zhEn('✓ 答对', '✓ Correct') : zhEn('✗ 答错了，答案是', '✗ Wrong. Answer')}${zhEn('：', ': ')}${esc(right(it, i))}${!it.correct && ans[i] != null ? `<span class="tiny muted">${zhEn(`（你选的：${esc(k === 'proof' ? ans[i] : label(i, ans[i]))}）`, ` (you chose: ${esc(k === 'proof' ? ans[i] : label(i, ans[i]))})`)}</span>` : ''}</div>
-        <div class="tiny muted"${ZH_CHAR.test(it.why) ? ' data-zh' : ''}>${esc(it.why)}</div></div>`).join('')}</div>
+      <div class="stack-s">${typeRows(s, ans, out.items, label)}</div>
       ${text ? `<details class="section"><summary class="small">看原文${k === 'cloze' || k === 'bank' ? '（空里填的是答案）' : ''}</summary><div class="exam-passage xt-text">${esc(text)}</div></details>` : ''}
       <div class="row"><button class="btn primary" id="xtNext" type="button">${k === 'reading' ? '再读一篇' : '再做一组'}</button><a class="btn ghost" href="#/exam/${esc(r.exam)}">回到考试练习</a></div></div>`;
     announce(`${out.of} 题做对 ${out.right} 题`);
