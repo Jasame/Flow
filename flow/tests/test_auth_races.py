@@ -121,6 +121,61 @@ class AuthRaceTests(unittest.TestCase):
         with app.db() as c:
             self.assertIsNotNone(c.execute('SELECT 1 FROM users WHERE id=?', (self.uid,)).fetchone())
 
+    # ---- emailed codes
+    def test_sixty_wrong_codes_at_once_are_compared_at_most_five_times(self):
+        self.code('reset')
+        compared = []
+        real = auth_service._hash
+
+        def counting(salt, code):
+            compared.append(code)
+            return real(salt, code)
+
+        def one(i):
+            c = app.db()
+            try:
+                return auth_service.check(c, EMAIL, 'reset', '%06d' % (200000 + i))
+            finally:
+                c.close()
+        with patch.object(auth_service, '_hash', counting):
+            answers = at_once(60, one)
+        self.assertLessEqual(len(compared), auth_service.TRIES)
+        self.assertLessEqual(sum(a.startswith('验证码不正确') for a in answers), auth_service.TRIES)
+        with app.db() as c:
+            self.assertEqual(c.execute("SELECT tries FROM email_codes WHERE purpose='reset'").fetchone()[0], auth_service.TRIES)
+            # the right code is refused too once its tries are used up
+            self.assertEqual(auth_service.check(c, EMAIL, 'reset', '123456'), '尝试次数过多，请重新获取验证码')
+
+    def test_a_right_code_sent_many_times_at_once_is_accepted_once(self):
+        self.code('login')
+
+        def one(i):
+            c = app.db()
+            try:
+                return auth_service.check(c, EMAIL, 'login', '123456')
+            finally:
+                c.close()
+        answers = at_once(20, one)
+        self.assertEqual(answers.count(None), 1, answers)
+
+    def test_wrong_codes_across_an_emails_codes_stop_at_the_days_ceiling_even_at_once(self):
+        # four codes of five tries each reach CODE_FAILS_PER_DAY (20); a fifth code then waits for tomorrow
+        for _ in range(auth_service.CODE_FAILS_PER_DAY // auth_service.TRIES):
+            self.code('login')
+
+            def one(i):
+                c = app.db()
+                try:
+                    return auth_service.check(c, EMAIL, 'login', '%06d' % (300000 + i))
+                finally:
+                    c.close()
+            at_once(15, one)
+        with app.db() as c:
+            self.assertEqual(c.execute("SELECT SUM(tries) FROM email_codes").fetchone()[0], auth_service.CODE_FAILS_PER_DAY)
+        self.code('login')
+        with app.db() as c:
+            self.assertIn('今天先不能再用验证码', auth_service.check(c, EMAIL, 'login', '123456'))
+
 
 if __name__ == '__main__':
     unittest.main()

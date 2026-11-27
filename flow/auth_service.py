@@ -178,9 +178,21 @@ def mask(email):
  return (name[:2]+'***' if len(name)>2 else name[:1]+'***')+'@'+domain
 
 def check(c,email,purpose,code):
- """Consume a code. Returns None when valid, otherwise an error message. Commits its own changes."""
+ """Consume a code. Returns None when valid, otherwise an error message. Commits its own changes.
+ The whole check is one write transaction (BEGIN IMMEDIATE): codes sent at the same moment are compared one after
+ another, so neither the 5 tries a code nor the 20 wrong codes an email a day can be got past by
+ sending many at once, and a code is used only once (2026-11-27: 60 parallel wrong codes were all compared)."""
  code=str(code or '').strip()
  if not re.fullmatch(r'\d{6}',code):return '请输入邮件里的 6 位验证码'
+ immediate(c)
+ try:
+  problem=_check(c,email,purpose,code)
+  c.commit()
+ except BaseException:
+  c.rollback();raise
+ return problem
+
+def _check(c,email,purpose,code):
  # wrong codes for this email and purpose in the last day, across all its codes: past the ceiling even a right one waits
  if c.execute('SELECT COALESCE(SUM(tries),0) FROM email_codes WHERE email=? AND purpose=? AND created>?',(email,purpose,time.time()-86400)).fetchone()[0]>=CODE_FAILS_PER_DAY:
   return '验证码输错的次数太多了，这个邮箱今天先不能再用验证码'+('，可以先用密码登录' if purpose=='login' else '')+'，明天再试'
@@ -188,10 +200,10 @@ def check(c,email,purpose,code):
  if not row or row['expires']<time.time():return '验证码已过期，请重新获取'
  if row['tries']>=TRIES:return '尝试次数过多，请重新获取验证码'
  if not hmac.compare_digest(row['digest'],_hash(row['salt'],code)):
-  c.execute('UPDATE email_codes SET tries=tries+1 WHERE id=?',(row['id'],));c.commit()
+  c.execute('UPDATE email_codes SET tries=tries+1 WHERE id=?',(row['id'],))
   left=TRIES-row['tries']-1
   return '验证码不正确'+('，还可以再试 '+str(left)+' 次' if left>0 else '，请重新获取')
- c.execute('UPDATE email_codes SET used=1 WHERE id=?',(row['id'],));c.commit()
+ if c.execute('UPDATE email_codes SET used=1 WHERE id=? AND used=0',(row['id'],)).rowcount!=1:return '验证码已过期，请重新获取'
  return None
 
 def _signed_up(c,ip,invited):
