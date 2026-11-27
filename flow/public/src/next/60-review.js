@@ -453,6 +453,7 @@
       if (peek && !busy) { const t = peek.t0; peek = null; ask(true); t0 = t; haptic('tap'); return; }  // the front again; the time runs on
       const u = undo; if (!u || busy) return; busy = true;
       try {
+        if (u.known) return await unknown(u);  // the latest was 太简单: taken back as by the bar's own 撤销
         let res = u.left;
         if (u.offline) OUTBOX.unpush({ path: '/api/next/review', body: u.body });
         else res = await api('/api/next/review/undo', { id: u.c.id });
@@ -466,21 +467,27 @@
     }
     async function known() {
       if (busy) return; busy = true; peek = null; view.onclick = view.onpointerdown = null;
-      const was = { c, i, miss: missed.get(c.id) };
-      try { const res = await api('/api/next/vocab/known', { id: c.id, known: true }); missed.delete(c.id); tally.known++; doneN++; i++; doneIds.add(c.id); left = res; haptic('tap'); easyBar(was); ask(); }
+      const was = { c, i, miss: missed.get(c.id), had: doneIds.has(c.id), known: true };
+      try { const res = await api('/api/next/vocab/known', { id: c.id, known: true }); missed.delete(c.id); tally.known++; doneN++; i++; doneIds.add(c.id); left = res; undo = was; haptic('tap'); easyBar(was); ask(); }
       catch (e) { toast(e.message); } finally { busy = false; }
+    }
+    // 太简单 taken back (the bar's 撤销, or the top 「↶ 撤销」 while it is the latest): the card comes back to be answered
+    async function unknown(was) {
+      left = (await api('/api/next/vocab/known', { id: was.c.id, known: false }));
+      if (undo === was) undo = null;
+      if (was.bar) was.bar.remove();
+      tally.known--; doneN--; if (!was.had) doneIds.delete(was.c.id); if (was.miss != null) missed.set(was.c.id, was.miss); items.splice(i, 0, was.c); haptic('tap'); toast('已撤销，再答一次这一张'); ask();
     }
     // 「已标为太简单，不再复习 · 撤销」 at the bottom for six seconds; 撤销 brings the card back to be answered
     function easyBar(was) {
       document.querySelectorAll('.easy-bar').forEach(x => x.remove());
       const b = document.createElement('div'); b.className = 'easy-bar'; b.setAttribute('role', 'status');
       b.innerHTML = `<span>已标为太简单，「${esc(was.c.text)}」不再复习</span><button class="link small" type="button">撤销</button>`;
-      document.body.appendChild(b);
+      document.body.appendChild(b); was.bar = b;
       const gone = setTimeout(() => b.remove(), 6000);
       b.querySelector('button').onclick = async () => {
         clearTimeout(gone); b.remove();
-        try { left = (await api('/api/next/vocab/known', { id: was.c.id, known: false })); tally.known--; doneN--; doneIds.delete(was.c.id); if (was.miss != null) missed.set(was.c.id, was.miss); items.splice(i, 0, was.c); haptic('tap'); toast('已撤销，再答一次这一张'); ask(); }
-        catch (e) { toast(e.message); }
+        try { await unknown(was); } catch (e) { toast(e.message); }
       };
     }
     async function more() {

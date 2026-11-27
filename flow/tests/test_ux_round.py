@@ -82,6 +82,15 @@ class PageTests(unittest.TestCase):
             self.assertIn(s, JS)
         self.assertIn(':root[data-size=xl]{--read-zoom:1.25}', CSS)
 
+    def test_the_top_undo_takes_back_too_easy_as_well(self):
+        # 太简单 (a learner, 2026-11-27): the top 「↶ 撤销」 stayed grey after it, only the bar's own 撤销 worked. 太简单 is
+        # now the latest thing to take back, and both ways go through one function
+        known = JS[JS.index('async function known()'):JS.index('async function unknown(')]
+        self.assertIn('undo = was;', known)
+        self.assertIn('if (u.known) return await unknown(u);', JS[JS.index('async function takeBack()'):JS.index('async function known()')])
+        bar = JS[JS.index('function easyBar(was)'):JS.index('async function more()')]
+        self.assertIn('await unknown(was)', bar); self.assertNotIn("api('/api/next/vocab/known'", bar)
+
 
 if __name__ == '__main__':
     unittest.main()
