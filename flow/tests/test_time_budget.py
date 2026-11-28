@@ -1,7 +1,7 @@
 """按时间打包今日计划 (r28 第 1 段): the day's minutes split into a budget, 必做 only what fits, the rest under
 「还有时间的话」 (not counted), the week's exam set as 本周任务, today's minutes from the learner's own records, and the
 line once they pass the minutes chosen by a fifth."""
-import datetime, inspect, os, sys, tempfile, time, unittest
+import datetime, inspect, os, re, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -223,7 +223,13 @@ class StudiedTests(Db):
             p = sk.daily_path(c, self.uid, nx.home(c, self.uid))
             self.assertEqual((p['minutes'], p['minutes_set']), (10, False))
         js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '10-welcome-today.js').read_text(encoding='utf-8')
-        self.assertIn("p.minutes_set === false ? '超过今天计划的' : '超过你定的'", js)
+        line = re.search(r'tp-over small" role="status">(.*?)</p>', js).group(1)
+        self.assertNotIn('你定的', line)  # 「比计划」, chosen or not
+        # the owner, 2026-11-28: the extra minutes cheered, going on left to the learner, never 「留到明天」
+        self.assertEqual(line, '今天已经学了约 ${p.studied} 分钟，比计划多学了 ${p.studied - p.minutes} 分钟，真不错。还想学就接着来。')
+        en = (Path(app.ROOT) / 'public' / 'src' / 'next' / '01-en-today.js').read_text(encoding='utf-8')
+        self.assertIn("'今天已经学了约 {n} 分钟，比计划多学了 {n} 分钟，真不错。还想学就接着来。'", en)
+        self.assertNotIn('留到明天', en)
         me = (Path(app.ROOT) / 'public' / 'src' / 'next' / '81-me.js').read_text(encoding='utf-8')
         self.assertIn("minutesSet(p) ? `每天 ${p.minutes} 分钟` : '每天多久还没设'", me)
 
@@ -667,7 +673,7 @@ class ListenFieldTests(Db):
 
 class PageTests(unittest.TestCase):
     def test_the_page_shows_must_extra_this_weeks_task_and_the_over_line(self):
-        for s in ('还有时间的话', '本周任务', 'tp-extra', 'tp-week', 'tp-over', '剩下的可以留到明天', 'must_minutes', 'left_minutes', 'tp-back', '欢迎回来', '之后几天慢慢补上',
+        for s in ('还有时间的话', '本周任务', 'tp-extra', 'tp-week', 'tp-over', '比计划多学了', '开了个好头', 'must_minutes', 'left_minutes', 'tp-back', '欢迎回来', '之后几天慢慢补上',
                   "data-tap=\"home-more-grammar\"", '做 4 道语法题'):
             self.assertTrue(s in JS, s)
         for s in ('function moreRows', 'data-tap="home-mine"', 'data-tap="home-start"', '今天的练习', 'class="tp-count"', '贴课本或讲义进来练'):
@@ -675,8 +681,24 @@ class PageTests(unittest.TestCase):
         for s in ('.tp-extra', '.tp-week', '.tp-over', '.tp-back', '.tv-row', '.tp-count'):
             self.assertTrue(s in CSS, s)
 
+    def test_done_and_stop_lines_encourage(self):
+        """The owner, 2026-11-28: the lines at a day's or a round's end cheer what was done and leave going on to the
+        learner, never 「今天做到这里也行」「今天就到这里」「明天照常」 (the review's end, 欢迎回来 done, the reminder mail)."""
+        src = Path(app.ROOT) / 'public' / 'src' / 'next'
+        review = (src / '60-review.js').read_text(encoding='utf-8')
+        self.assertIn('<b>最要紧的 ${uniq.size} 个复习完了，做得好。</b>还有 ${left.due + left.new} 个，还有劲就再来一轮', review)
+        self.assertIn('<b>今天的单词都做完了，真棒。</b>', review)
+        self.assertIn('<a class="btn primary" href="#/">回到今日</a>', review)
+        en = (src / '01-en-words.js').read_text(encoding='utf-8') + (src / '01-en-today.js').read_text(encoding='utf-8')
+        for s in ('今天做到这里也行', '今天就到这里', '明天照常', '剩下的可以留到明天'):
+            self.assertNotIn(s, review + JS + en + GUIDE, s)
+        for s in ("'最要紧的 {n} 个复习完了，做得好。'", "'今天的单词都做完了，真棒。'", "'今天的几件事都做完了，开了个好头。{x}'",
+                  "'还有 {n} 个，还有劲就再来一轮；今天不做，之后几天也会接着排上，最容易忘的在前面。'"):
+            self.assertIn(s, en)
+        self.assertNotIn('今天就可以停', inspect.getsource(vs.send_reminders))
+
     def test_the_guide_explains_the_budget(self):
-        for s in ('## 我的材料', '开始今天的练习', '贴课本或讲义进来练', '还有时间的话', '本周任务', '超过你定的', '仿写一句', '摸底，可以跳过', '几天没来，回来那天', '先复习最容易忘的 40 个', '大约 5 天补完'):
+        for s in ('## 我的材料', '开始今天的练习', '贴课本或讲义进来练', '还有时间的话', '本周任务', '比计划多学了 3 分钟，真不错。还想学就接着来', '仿写一句', '摸底，可以跳过', '几天没来，回来那天', '先复习最容易忘的 40 个', '大约 5 天补完'):
             self.assertTrue(s in GUIDE, s)
 
 

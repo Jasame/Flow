@@ -1695,7 +1695,7 @@ def send_reminders(c, now=None, send=None):
             continue
         if n['due'] + n['new'] > BATCH:  # piled up: the first 40 is a session that can be done, not the whole heap
             first = minutes_for(min(n['due'], BATCH), max(0, BATCH - n['due']), answer_seconds(c, r['user_id'], now))
-            say = f"先复习最要紧的 {BATCH} 个，大约 {first} 分钟。最容易忘的排在前面，做完这些今天就可以停，剩下的之后几天接着来。"
+            say = f"先复习最要紧的 {BATCH} 个，大约 {first} 分钟。最容易忘的排在前面，做完这些就是很好的一天；还想复习可以接着做，没做的之后几天会接着排上。"
             subject = f"语流 · 先复习最要紧的 {BATCH} 个，约 {first} 分钟"
         else:
             say = (f"今天有 {n['due']} 个单词该复习了" + (f"，还有 {n['new']} 个新词" if n['new'] else '') +

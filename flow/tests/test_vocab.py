@@ -324,6 +324,7 @@ class BacklogTests(unittest.TestCase):
         sub, text, html = sent[0]
         self.assertIn('先复习最要紧的 40 个', sub); self.assertIn('先复习最要紧的 40 个', text); self.assertIn('先复习最要紧的 40 个', html)
         self.assertNotIn('120', sub + text)
+        self.assertIn('做完这些就是很好的一天', text); self.assertNotIn('今天就可以停', text)  # encouraged, not told to stop (2026-11-28)
         self.assertIn(f"约 {vs.minutes_for(40, 0, vs.ANSWER_SECONDS)} 分钟", sub)
         # the card layout (mail_layout): the same words as text and HTML, a button to the review, the way to turn it off
         self.assertIn('去复习：', text); self.assertIn('/?from=remind&k=review#/review', text); self.assertIn('调整计划', text.split('——')[-1])
