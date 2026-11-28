@@ -9,6 +9,7 @@ import datetime, hashlib, json, os, re, threading, time
 from pathlib import Path
 
 import ai_lang  # 全英文界面: an English page's AI explanations in English (ai_lang.py)
+import spelling  # 英式、美式拼法都算对 (compare_words)
 
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 STEPS = ('listen', 'read', 'check', 'output')
@@ -2012,21 +2013,23 @@ def rewrite(c, uid, data):
 
 
 def _words(text):
-    return [w.lower() for w in WORD.findall(text)]
+    return [w.lower() for w in WORD.findall(text.replace('’', "'"))]
 
 
 def compare_words(target, heard):
-    """Word-level alignment of what was heard against the sentence: [{'w': word, 'ok': bool}] for each target word."""
+    """Word-level alignment of what was heard against the sentence: [{'w': word, 'ok': bool}] for each target word.
+    The other spelling of a word counts (spelling.same: a recogniser writes center for the text's centre), with 'alt'."""
     t, h = _words(target), _words(heard)
     n, m = len(t), len(h)
+    eq = [[bool(spelling.same(y, x)) for y in h] for x in t]
     lcs = [[0] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         for j in range(m - 1, -1, -1):
-            lcs[i][j] = lcs[i + 1][j + 1] + 1 if t[i] == h[j] else max(lcs[i + 1][j], lcs[i][j + 1])
+            lcs[i][j] = lcs[i + 1][j + 1] + 1 if eq[i][j] else max(lcs[i + 1][j], lcs[i][j + 1])
     out, i, j = [], 0, 0
     while i < n:
-        if j < m and t[i] == h[j]:
-            out.append({'w': t[i], 'ok': True}); i += 1; j += 1
+        if j < m and eq[i][j]:
+            out.append({'w': t[i], 'ok': True, **({'alt': h[j]} if t[i] != h[j] else {})}); i += 1; j += 1
         elif j < m and lcs[i][j + 1] >= lcs[i + 1][j]:
             j += 1
         else:

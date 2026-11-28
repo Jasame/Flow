@@ -20,6 +20,7 @@ import re
 import ai_lang
 import next_service as nx
 import output_service as out
+import spelling
 import skills_service as sk
 from lab_service import Shape, mbool, mnum
 
@@ -70,7 +71,8 @@ def _fixes(raw, text, valid):
         if not isinstance(ch, dict) or not isinstance(ch.get('to'), str) or not ch['to'].strip() or not isinstance(ch.get('from'), str):
             continue
         frm, to = ' '.join(ch['from'].split()), ' '.join(ch['to'].split())[:200]
-        if not frm or len(frm) > 160 or _same(frm, to) or not any(_squash(frm) in x for x in have):
+        if not frm or len(frm) > 160 or _same(frm, to) or not any(_squash(frm) in x for x in have) \
+                or spelling.only_spelling(frm, to):  # colour / color: no mistake
             continue
         outl.append({'from': frm, 'to': to, 'why': out._clean(ch.get('why') or '—', 1, 300),
                      'node': ch.get('node') if ch.get('node') in valid else None})

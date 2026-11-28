@@ -232,8 +232,11 @@
         const was = a && ex.from ? `<div class="small muted">上次的错：<s>${esc(ex.from)}</s> → ${esc(c.text)}</div>` : '';
         const done = v => {
           view.querySelectorAll('#fixGo,#fixNo').forEach(b => b.remove()); inp.disabled = true;
-          const ok = !!v && wanted.some(w => norm(v) === norm(w));
-          if (ok || !v) return after(ok ? 'good' : 'again', `<div class="${ok ? 'ok' : 'bad'}">${ok ? (a ? '✓ 换了一句也写对了' : '✓ 改对了') : '应该是'}：<b>${esc(want)}</b></div>${was}${c.meaning ? `<div class="small" data-zh>${esc(c.meaning)}</div>` : ''}`);
+          // colour for color is right too (07-spelling.js); a variant is said under the answer
+          const hit = v ? wanted.map(w => spellWords(norm(v).split(' '), norm(w).split(' '))).find(Boolean) || '' : '', ok = !!hit;
+          const alts = hit === 'variant' ? norm(v).split(' ').map((w, k) => [norm(want).split(' ')[k], w]).filter(([x, y]) => x && x !== y)
+            .map(([x, y]) => `<div class="tiny muted">${esc(spellNote(x, y))}</div>`).join('') : '';
+          if (ok || !v) return after(ok ? 'good' : 'again', `<div class="${ok ? 'ok' : 'bad'}">${ok ? (a ? '✓ 换了一句也写对了' : '✓ 改对了') : '应该是'}：<b>${esc(want)}</b></div>${alts}${was}${c.meaning ? `<div class="small" data-zh>${esc(c.meaning)}</div>` : ''}`);
           // Not the same words: often a correct other wording. The learner compares and decides; no loop over one word.
           const ms = Date.now() - t0;
           keys({});  // asked once: Enter again must not add the block twice, and presses the button it is on
@@ -455,11 +458,14 @@
       onSwipe(...KNOW.swipe(go, null));
     }
     function spellResult(v) {
-      const ms = Date.now() - t0, want = c.text.toLowerCase(), got = v.toLowerCase();
+      const ms = Date.now() - t0, words = x => x.toLowerCase().replace(/[‘’]/g, "'").trim().split(/\s+/).filter(Boolean);
+      const want = words(c.text).join(' '), got = words(v).join(' '), same = got ? spellWords(words(v), words(c.text)) : '';
       const dist = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, k) => [k]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
         for (let k = 1; k <= a.length; k++) for (let j = 1; j <= b.length; j++) d[k][j] = Math.min(d[k - 1][j] + 1, d[k][j - 1] + 1, d[k - 1][j - 1] + (a[k - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
-      const r = !got ? 'again' : got === want ? 'good' : (want.length > 4 && dist(got, want) === 1) ? 'hard' : 'again';
-      const msg = r === 'good' ? '<div class="ok">✓ 拼对了</div>' : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
+      const r = !got ? 'again' : same ? 'good' : (want.length > 4 && dist(got, want) === 1) ? 'hard' : 'again';
+      // the other spelling (colour for color) is right too, said under it (07-spelling.js)
+      const alts = same === 'variant' ? words(v).map((w, k) => [words(c.text)[k], w]).filter(([a, b]) => a !== b).map(([a, b]) => spellNote(a, b)) : [];
+      const msg = r === 'good' ? `<div class="ok">✓ 拼对了</div>${alts.map(x => `<div class="tiny muted">${esc(x)}</div>`).join('')}` : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
       view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go">下一个</button></div>')}</div>`;
       const ph = view.querySelector('.open-card .ph'); if (ph && msg) ph.insertAdjacentHTML('afterend', msg);  // under the word: the word keeps its place
       bar(); bindExamples(view, c); bindExtras(view, c); sayable(); CLIP.word(c);

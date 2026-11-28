@@ -334,19 +334,24 @@
         } catch (e) { toast(e.message); add.disabled = false; }
       };
     }
-    function wordDiff(target, typed) {  // same alignment as the server's compare_words
-      const t = (target.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) || []), h = (typed.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) || []);
+    // As the server's compare_words: case and punctuation never count (June / june, it’s / it's); the other spelling of
+    // a word counts as right (spellSame, 07-spelling.js: centre / center), kept as alt to say so. w: the text's own word.
+    function wordDiff(target, typed) {
+      const toks = s => s.replace(/[‘’]/g, "'").match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || [];
+      const T = toks(target), t = T.map(w => w.toLowerCase()), h = toks(typed).map(w => w.toLowerCase());
       const L = Array.from({ length: t.length + 1 }, () => new Array(h.length + 1).fill(0));
-      for (let i = t.length - 1; i >= 0; i--) for (let j = h.length - 1; j >= 0; j--) L[i][j] = t[i] === h[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      for (let i = t.length - 1; i >= 0; i--) for (let j = h.length - 1; j >= 0; j--) L[i][j] = spellSame(h[j], t[i]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
       const out = []; let i = 0, j = 0;
       while (i < t.length) {
-        if (j < h.length && t[i] === h[j]) { out.push({ w: t[i], ok: true }); i++; j++; }
+        if (j < h.length && spellSame(h[j], t[i])) { out.push(t[i] === h[j] ? { w: T[i], ok: true } : { w: T[i], ok: true, alt: h[j] }); i++; j++; }
         else if (j < h.length && L[i][j + 1] >= L[i + 1][j]) j++;
-        else { out.push({ w: t[i], ok: false }); i++; }
+        else { out.push({ w: T[i], ok: false }); i++; }
       }
       return out;
     }
-    const wordsHTML = ws => `<div class="wdiff">${ws.map(w => `<span class="${w.ok ? 'ok' : 'miss'}">${esc(w.w)}</span>`).join(' ')}</div>`;
+    // 「英式拼法 centre、美式拼法 center 都对」 under the words, once for each word written the other way
+    const altNote = ws => [...new Set(ws.filter(w => w.alt).map(w => spellNote(w.w.toLowerCase(), w.alt)))].map(x => `<div class="tiny muted">${esc(x)}</div>`).join('');
+    const wordsHTML = ws => `<div class="wdiff">${ws.map(w => `<span class="${w.ok ? 'ok' : 'miss'}${w.alt ? ' alt' : ''}">${esc(w.w)}</span>`).join(' ')}</div>`;
 
     // 发音分 of 跟读: accuracy and fluency are the AI's estimate from the recording, completeness is counted from what it
     // heard (next_service.pron_score). Each sentence's latest score stays on its row while the material is open.
@@ -470,8 +475,8 @@
           score.got += got; score.total += ws.length;
           m._dictChecked = (m._dictChecked || 0) + 1; if (m._dictChecked >= 3) markStep('listen');
           if (S.user && ws.length) api('/api/next/skill', { kind: 'dictation', score: got / ws.length, pack: id }).catch(() => {});
-          const missed = [...new Set(ws.filter(w => !w.ok).map(w => w.w))].filter(w => w.length > 3);
-          pane.querySelector('#dOut').innerHTML = `<div class="stack-s enter">${wordsHTML(ws)}<div class="muted tiny">写对 ${got} / ${ws.length} 个词</div>
+          const missed = [...new Set(ws.filter(w => !w.ok).map(w => w.w.toLowerCase()))].filter(w => w.length > 3);
+          pane.querySelector('#dOut').innerHTML = `<div class="stack-s enter">${wordsHTML(ws)}${altNote(ws)}<div class="muted tiny">写对 ${got} / ${ws.length} 个词</div>
             <div class="row">${missed.length ? `<button class="btn small" id="dAdd">把听错的 ${missed.length} 个词加入复习</button>` : ''}<button class="btn small primary" id="dNext">${i + 1 < ls.length ? '下一句' : '完成'}</button></div></div>`;
           pane.querySelector('#dNext').onclick = next;
           const add = pane.querySelector('#dAdd');

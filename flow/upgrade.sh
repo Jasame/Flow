@@ -322,6 +322,7 @@ FLOW_FILES=(
   skills_service.py
   slim.py
   sounds.py
+  spelling.py
   state_service.py
   studio_setup.py
   survey_service.py

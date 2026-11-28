@@ -12,6 +12,7 @@ import time
 import ai_lang  # 全英文界面: an English page's feedback in English (ai_lang.py)
 import next_service as nx
 import skills_service as sk
+import spelling  # 英式、美式拼法都算对: a change of spelling only is not a correction
 from lab_service import Shape, mbool, mheard, mnum  # lenient readers of what a model wrote (DeepSeek words JSON unlike Gemini)
 
 # The end of a role-play without a summary from the model gets this line instead (#90); ai_eval reads it to report
@@ -58,7 +59,8 @@ def _fixes(raw, valid):
     out = []
     raw = [raw] if isinstance(raw, dict) else raw if isinstance(raw, list) else []  # one fix written as an object, not a list
     for ch in raw[:6]:
-        if isinstance(ch, dict) and isinstance(ch.get('to'), str) and ch['to'].strip():
+        # colour for color is not a mistake (spelling.py): such a change is left out, of the score and of 错题本 too
+        if isinstance(ch, dict) and isinstance(ch.get('to'), str) and ch['to'].strip() and not spelling.only_spelling(ch.get('from') or '', ch['to']):
             out.append({'from': _clean(ch.get('from') or '—', 1, 200), 'to': _clean(ch['to'], 1, 200), 'why': _clean(ch.get('why') or '—', 1, 300),
                         'node': ch.get('node') if ch.get('node') in valid else None})
     return out

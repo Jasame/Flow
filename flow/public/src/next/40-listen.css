@@ -34,6 +34,7 @@
 .line.sh:not(.cur) .sh-ctl>.pron-chip:not([hidden]){display:inline-block}
 .wdiff{font-family:var(--serif);font-size:17px;line-height:1.8}
 .wdiff .ok{color:var(--ok-ink)}
+.wdiff .alt{text-decoration:underline dotted var(--muted);text-underline-offset:4px}  /* the other spelling, right too: not red */
 .wdiff .miss{color:var(--red);text-decoration:underline wavy var(--red);text-decoration:underline wavy color-mix(in srgb,var(--red) 60%,transparent);text-underline-offset:4px}
 .dict textarea{min-height:88px;font-size:17px}
 .nw-list{display:flex;flex-wrap:wrap;gap:8px}

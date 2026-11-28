@@ -248,7 +248,7 @@ def submit(c,uid,data):
  else:
   if not isinstance(submitted,str) or not 1<=len(submitted.strip())<=100:raise ValueError('请输入英文答案')
   normalize=lambda x:' '.join(x.strip().casefold().replace('’',"'").split())
-  correct=normalize(submitted)==normalize(a['word']);expected=a['word']
+  correct=bool(__import__('spelling').same_words(normalize(submitted).split(),normalize(a['word']).split()));expected=a['word']  # colour for color too
  now=time.time();node=payload['node']
  if r['kind']=='grammar':
   qid=a['question']

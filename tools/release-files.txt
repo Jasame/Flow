@@ -351,6 +351,7 @@ flow/shadow_eval.py
 flow/skills_service.py
 flow/slim.py
 flow/sounds.py
+flow/spelling.py
 flow/state_service.py
 flow/studio_setup.py
 flow/survey_service.py
@@ -465,6 +466,7 @@ flow/tests/test_search_route.py
 flow/tests/test_shadow_eval.py
 flow/tests/test_slim.py
 flow/tests/test_speak_rounds.py
+flow/tests/test_spelling.py
 flow/tests/test_survey.py
 flow/tests/test_teachers.py
 flow/tests/test_tem4_content.py
