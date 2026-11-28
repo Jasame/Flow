@@ -20,6 +20,11 @@ SUMMARY_FILLER = '这一轮练完了，下面是具体的反馈。'
 
 LEVEL_NOTE = {'A2': '学习者是入门水平，反馈用简单中文，示范用最常见的词和短句。', 'B1': '学习者是中级水平，反馈用中文，示范句清楚自然。',
               'B2': '学习者是中高级水平，关注搭配、语气和衔接。', 'C1': '学习者是高级水平，关注措辞精确、语域和行文层次。'}
+# learner2's paragraph ended with a concluding sentence and the feedback still said 「加一句结尾」 (ai-eval.json:
+# content.writing_feedback): the marking prompts (essay here, writing_service.prompt, ability_radar.judged) say this
+HAVE_IT = '让学习者补上什么（开头、结尾句、例子、理由）之前，先看学习者是不是已经写了或说了：已经有的不要再让补，可以说怎样写得或说得更好。'
+
+
 def fix():
     """One correction as a format string asks for it (why: 中文, or 英文 on an English page)."""
     return '{"from":"学习者原文片段","to":"改后片段","why":"简短' + ai_lang.word() + '原因","node":"相关语法节点 id 或 null"}'
@@ -355,7 +360,7 @@ def essay(c, uid, data):
     task = p.get('writing') or f"围绕「{p['title']}」写一段你自己的看法或经历"
     system = ('你是英语写作老师，按 CEFR 能力描述批改一篇短文。'
               '四个维度各打 1–5 分：内容切题（content）、结构衔接（organization）、语言准确（accuracy）、词汇句式丰富（range）。'
-              '指出最重要的修改（最多 6 条），把两句改得更好，再写一段同主题的示范段落（不超过 120 词）。不要编造学习者没写的内容。只输出 JSON。'
+              '指出最重要的修改（最多 6 条），把两句改得更好，再写一段同主题的示范段落（不超过 120 词）。不要编造学习者没写的内容。' + HAVE_IT + '只输出 JSON。'
               '\n可用语法节点：' + nx._node_list(c) +
               '\n\n输出 JSON：{"scores":{"content":1-5,"organization":1-5,"accuracy":1-5,"range":1-5},"level":"A2|B1|B2|C1（这篇体现的水平）",'
               '"comment":"两三句' + ai_lang.word() + '总评，先说优点","paragraphs":[{"para":1,"note":"这一段的' + ai_lang.word() + '点评"}],"fixes":[' + fix() + '],'

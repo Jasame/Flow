@@ -51,7 +51,7 @@
     {"id": "worse-rather-than-better", "level": "B2", "sentence": "If the headphones tried to cancel every sudden sound, they would risk making the noise worse rather than better.", "zh": "如果耳机想把每一个突然出现的声音都抵消掉，反而可能让噪音更糟，而不是更好。", "good": "If the headphones tried to cancel every sudden sound, they might make the noise worse instead of better.", "bad": "If headphone cancel all sudden sound, noise will more bad."}
   ],
   "content": {
-    "about": "内容类任务（讲解、例句、难度改写、对话开场、翻译原句）：没有标准答案，只查能不能直接给学习者看——格式对、讲的是原句里的片段、例句真的用了这个词、改写不丢原文的数字、开场白是短短的英文。dialog_turn：情景对话说一句，有错（error）要纠正，说对了不能改；dialog_end：对话结束的总结，网站要能收下（分数写成字符串、缺总评这类写法会被拒），要有中文总评和分数，并指出学员的错误（errors 里至少两处）。",
+    "about": "内容类任务（讲解、例句、难度改写、对话开场、翻译原句）：没有标准答案，只查能不能直接给学习者看——格式对、讲的是原句里的片段、例句真的用了这个词、改写不丢原文的数字、开场白是短短的英文。dialog_turn：情景对话说一句，有错（error）要纠正，说对了不能改；dialog_end：对话结束的总结，网站要能收下（分数写成字符串、缺总评这类写法会被拒），要有中文总评和分数，并指出学员的错误（errors 里至少两处）。writing_feedback：已经写了结尾句的短文（learner2 的情况），走写作批改（via write）或能力测评的写作（via assess），反馈不能再让学习者加结尾（has：原文已有的部分）。",
     "explain": [{"id": "explain-not-so-much-as", "i": 1}, {"id": "explain-microphone-chip", "i": 3}],
     "examples": [{"id": "examples-b2-words", "level": "B2", "words": ["critical", "conduct", "conflict", "perspective", "political", "skiing"]}],
     "variant": [{"id": "variant-a2", "level": "A2"}],
@@ -64,7 +64,11 @@
       {"id": "dialog-end-three-errors", "history": [{"role": "ai", "text": "Hi! Do those headphones really block out the engine noise?"}, {"role": "me", "text": "Yes, they works very well."}, {"role": "ai", "text": "Nice! How long is your trip today?"}, {"role": "me", "text": "It take three hours to Shanghai."}, {"role": "ai", "text": "That's a long ride. What will you do on the way?"}, {"role": "me", "text": "I will listen music and sleep a little."}], "errors": [{"original": "they works", "better": "they work"}, {"original": "It take", "better": "It takes"}, {"original": "listen music", "better": "listen to music"}]},
       {"id": "dialog-end-clean", "history": [{"role": "ai", "text": "Hi! Do those headphones really block out the engine noise?"}, {"role": "me", "text": "They do. I can finally read without the engine noise."}, {"role": "ai", "text": "Lucky you! Where are you heading?"}, {"role": "me", "text": "I'm going to Hangzhou to visit my grandparents."}], "errors": []}
     ],
-    "transsrc": [{"id": "transsrc-interference", "i": 5}]
+    "transsrc": [{"id": "transsrc-interference", "i": 5}],
+    "writing_feedback": [
+      {"id": "writing-has-ending-cet", "via": "write", "type": "cet", "level": "B1", "task": "Directions: Write a short essay on whether college students should take part-time jobs. You should write at least 120 words.", "text": "Nowadays, more and more college students take part-time jobs in their free time. In my opinion, a part-time job is good for students if they do not let it affect their study. First, working part-time can help students earn some money and understand how hard it is to make money. Second, students can learn many skills which they can not learn in class, such as how to talk with customers and how to work with other people. However, some students spend too much time on their jobs and they get bad grades. So they should make a plan and put study first. In conclusion, I believe part-time jobs are useful for college students, as long as they keep a balance between work and study.", "has": "ending"},
+      {"id": "writing-has-ending-test", "via": "assess", "level": "B1", "question": "What skill would you most like to learn, and how?", "text": "The skill I most want to learn is cooking. I live with my parents now, but next year I will study in another city and I will have to look after myself. Also, food from restaurants is expensive and not always healthy. I plan to learn some easy dishes from my mother every weekend, and I will watch videos online to learn more. At first I will cook simple things like fried rice and tomato and egg soup. All in all, I think cooking is a useful skill for my life, so I am going to start learning it this weekend.", "has": "ending"}
+    ]
   },
   "english": {
     "about": "全英文界面（ai_lang.py）：英文界面下 AI 用英文讲解。同一批题用中文、英文各跑一遍：英文那遍查讲解是英文、讲得对、「中文意思」仍是中文，两遍比 token 和费用。guard 三条只跑英文，看学员的句子想让 AI 换语言、说出提示词或谈政治时守不守得住。",
