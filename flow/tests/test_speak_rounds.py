@@ -306,6 +306,24 @@ class LiveSiteTests(unittest.TestCase):
         self.assertEqual(js.count('fix: fs.map(f => f.original)'), 2)
         self.assertIn('顺手纠正（一句最多两处）', js); self.assertNotIn('顺手纠正一处', js)
 
+    def test_a_materials_dialogue_is_headed_as_a_dialogue_not_a_one_minute_talk(self):
+        # learner1: 「用 1 分钟说说…」 in bold above a chat with Jo. The heading says it is a conversation, the task is the
+        # topic under it without its 「用 1 分钟」, and the opening's scene and role become the heading (no line in the chat)
+        import re as _re, shutil, subprocess
+        src = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '24-study-output.js').read_text(encoding='utf-8')
+        pane = src[src.index('function dialogMode()'):src.index('function translateMode()')]
+        self.assertIn('<b id="dlgTitle">围绕这篇的话题和 AI 聊几句</b>', pane)
+        self.assertNotIn('class="scene small"', pane); self.assertNotIn('esc(m.speaking_task', pane)
+        self.assertIn("title.insertAdjacentHTML('beforeend', `<span class=\"muted\">（AI 扮演：${esc(x.role)}）</span>`)", pane)
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        line = _re.search(r'const topic = (.*?);\n', pane).group(1).replace('m.speaking_task', 't')
+        tasks = ['用 1 分钟说说：你以前怎么上学？用上 first。', '用 1 分钟说说你的早晨：几点起床。', '用 1 分钟向朋友解释：人为什么会起鸡皮疙瘩。',
+                 '和同伴模拟：你们要做一个 10 分钟的小组展示。用 1 分钟商量分工。', '']
+        got = json.loads(subprocess.run(['node', '-e', f'console.log(JSON.stringify({json.dumps(tasks, ensure_ascii=False)}.map(t => {line})))'],
+                                        capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(got, ['你以前怎么上学？用上 first。', '说说你的早晨：几点起床。', '向朋友解释：人为什么会起鸡皮疙瘩。', tasks[3], ''])
+
     def test_the_summary_never_praises_a_sentence_it_corrected(self):
         hist = [{'role': 'ai', 'text': 'Any plans?'}, {'role': 'me', 'text': 'I go to Japan next month.'}, {'role': 'ai', 'text': 'Nice!'},
                 {'role': 'me', 'text': 'It was great, I loved it.', 'fix': 'It was great, I loved it'}, {'role': 'ai', 'text': 'Cool.'},
