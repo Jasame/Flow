@@ -172,8 +172,9 @@ def shell_file(name):
  return beta_icons(body) if name=='next.html' else body
 def about_parts(page):
  """认识语流 is one page for both sites; a part between <!--channel:beta--> and <!--/channel:beta--> goes to the 内测版 only
- and one in <!--channel:prod--> to 语流 only, the other site never gets it (not even hidden). So far the 鸿蒙 card:
- 语流 says the app is in 内测 and how to ask to join; the 内测版 has the AppTest steps and asks
+ and one in <!--channel:prod--> to 语流 only, the other site never gets it (not even hidden: no reader, screen reader or
+ search snippet of 语流's page meets the 内测版's words). So far the line under the top bar (这里是语流的内测站 … 去正式版,
+ which goes to the same page on flowlang.cn) and the 鸿蒙 card: 语流 says the app is in 内测 and how to ask to join; the 内测版 has the AppTest steps and asks
  /api/next/harmony-test for the invite code (or link), which only someone signed in to the 内测版 gets (只发同学, 2026-11-26)."""
  other=b'prod' if CHANNEL=='beta' else b'beta'
  page=__import__('re').sub(rb'<!--channel:'+other+rb'-->.*?<!--/channel:'+other+rb'-->\n?',b'',page,flags=__import__('re').S)

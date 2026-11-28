@@ -56,9 +56,9 @@ p{margin:0}
 .nav a:hover{color:var(--ink);background:var(--sunk)}
 .top-cta{margin-left:auto}
 @media (min-width:860px){.nav{display:flex}.top-cta{margin-left:8px}}
-.beta-note{display:none}
-html[data-channel=beta] .beta-note{display:block;margin:0;padding:7px var(--gut);font-size:13px;text-align:center;background:var(--amber-soft);color:var(--ink)}
-.beta-note a{color:var(--green-ink);font-weight:600;margin-left:6px}
+/* the 内测版's line (only its page has it: app.py about_parts); the link's tap area reaches 44px without making the line taller */
+.beta-note{margin:0;padding:7px var(--gut);font-size:13px;text-align:center;background:var(--amber-soft);color:var(--ink)}
+.beta-note a{display:inline-block;padding:12px 4px;margin:-12px 0 -12px 2px;color:var(--green-ink);font-weight:600}
 
 /* ---- buttons ---- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border-radius:14px;border:1px solid var(--line2);background:var(--paper);font-weight:600;font-size:16px;text-decoration:none;white-space:nowrap;transition:transform .25s var(--ease),box-shadow .25s,background-color .2s,border-color .2s}

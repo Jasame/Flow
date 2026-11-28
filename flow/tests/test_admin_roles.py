@@ -77,6 +77,7 @@ class ClassicArchivedTests(Servers):
         self.assertEqual(st, 200); self.assertTrue(h['Content-Type'].startswith('text/html'))
         self.assertIn(f'/about.js?v={v}'.encode(), body); self.assertIn(f'/about.css?v={v}'.encode(), body)
         self.assertIn(b'data-channel="prod"', body); self.assertIn("script-src 'self'", h['Content-Security-Policy'])
+        self.assertNotIn('内测'.encode(), body[:body.index(b'<main')])  # 语流's page has no 内测版 line, not even hidden
         self.assertNotIn(b'<script>', body); self.assertNotIn(b' style="', body)  # nothing inline: the CSP would refuse it
         for name in app.ABOUT_ASSETS:
             st, _, h = self.call(self.site, f'/{name}?v={v}', raw=True)
@@ -94,6 +95,8 @@ class ClassicArchivedTests(Servers):
         with patch.object(app, 'CHANNEL', 'beta'):  # the 内测版 says so on this page too and stays out of search results
             st, body, h = self.call(self.site, '/about', raw=True)
             self.assertIn(b'data-channel="beta"', body); self.assertEqual(h.get('X-Robots-Tag'), 'noindex, nofollow')
+            note = body[body.index(b'class="beta-note"'):body.index(b'</header>')].decode()
+            self.assertIn('这里是语流的内测站', note); self.assertIn('href="https://flowlang.cn/about">去正式版', note)
         # the one-minute film talks about the server voice and quick typed replies only where the server has them on
         with patch.object(app, '_FILM', {'at': 0.0, 'v': ''}), patch.dict(os.environ, {'FLOW_TTS_MODEL': '', 'FLOW_TEXT_AI_MODEL': 'flow-text'}):
             body = self.call(self.site, '/about', raw=True)[1]
