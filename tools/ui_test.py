@@ -1557,7 +1557,9 @@ def wechat_run(pw):
         said = [x for x in plays()[n0:] if '/audio/tts/' in x['src']]
         check(dev, 'the examiner is heard in WeChat: the server voice, on the player the first tap unlocked', said and all(x['ok'] for x in said), plays()[n0:])
         check(dev, 'every sound started was one WeChat allows', all(x['ok'] for x in plays()), [x for x in plays() if not x['ok']][:3])
-        check(dev, 'Android: words play from their sprite, as before (no clip)', all('.aac' not in x['src'] for x in plays() if '/audio/words/' in x['src']),
+        # since 2026-11-28 (the owner's Mac swallowed the start of words) every device plays a word's own clip, from its start
+        # (silence in front); in WeChat on Android on the <audio> the first tap unlocked (elsewhere on Web Audio: test_word_clip)
+        check(dev, 'Android WeChat: words play their own clip (.aac), on the <audio>', all('.aac?s=' in x['src'] for x in plays() if '/audio/words/' in x['src']),
               [x['src'] for x in plays() if '/audio/words/' in x['src']][:3])
         check(dev, 'no script errors', not errors, errors[:3])
         # iPhone (Safari, the app on the home screen, WeChat): a word is its own small clip with 0.3 s of silence in front,

@@ -413,7 +413,7 @@
     },
   };
 
-  /* ---------- short sounds on iPhones and iPads ---------- */
+  /* ---------- short sounds: on iPhones and iPads (and words and examples everywhere, SHORT_WA) ---------- */
   // An <audio> is a media session for iOS: every play() sets one up (the Dynamic Island and Now Playing show it and take
   // it away again), and the moment that takes ate the start of a word (the owner, 2026-11-24). Two ways, both on the
   // 内测版 until the owner has tried them on an iPhone and chosen one before the next release (语流 1, 2026-11-25):
@@ -432,6 +432,19 @@
   //  - iOS 26 home-screen apps: a context may stay silent after the app comes back (WebKit bug 291892): it is closed when
   //    the page is hidden and made again for the next sound.
   const WORD_CLIPS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // Everywhere else (a Mac, Windows, Android, HarmonyOS; Safari, Chrome, Edge and 语流's apps alike) a word and an example
+  // sentence go the same way too (the owner, 2026-11-28: 「mac os 的语音还是之前那个问题，背单词的时候会吞音」). There the
+  // <audio> jumped into the sprite and started at once while the computer was still waking its sound (the Mac's own
+  // speakers after a quiet while, AirPods and other Bluetooth output most of all), and the start of the word was gone.
+  // Now: the word's own clip (cut by the server with clipLead() of silence in front) on Web Audio, from the clip's very
+  // start: the context's clock waits until its sound runs, and the silence in front is played while the output wakes.
+  // Nothing more is asked of the page there: no audio session, nothing named in Now Playing or the desktop app's media
+  // controls (as before). Only these short sounds: a whole text and the server voice keep their <audio> (playing on in
+  // the background, the system's controls). Where Web Audio cannot (no AudioContext, decoding fails, the context does
+  // not start, ?audio=element) the same clip plays on the <audio>, from its start, and the sprite if the clip fails.
+  // Not in WeChat's browser on Android (sound there only from a tap, which it checks on <audio> as it unlocks them): there
+  // the clip plays on the <audio> the first tap unlocked, from its start.
+  const SHORT_WA = !WORD_CLIPS && !WECHAT && !!(window.AudioContext || window.webkitAudioContext);
   (() => {  // switches for trying in Safari: ?audio=element|compat|auto|webaudio, ?lead=0.05–0.4|auto (silence before a word)
     const q = location.search, a = /[?&]audio=(webaudio|element|compat|auto)\b/.exec(q), l = /[?&]lead=([\d.]+|auto)\b/.exec(q);
     if (a) save('flow-audio', a[1] === 'element' || a[1] === 'compat' ? 'compat' : null);
@@ -447,7 +460,8 @@
     AC: window.AudioContext || window.webkitAudioContext,
     // not while the page is hidden (the screen locked): the context is closed then (below), and an <audio> plays on there
     // (继续 on the lock screen for a whole text read sentence by sentence)
-    usable() { return WORD_CLIPS && !!this.AC && !!navigator.audioSession && !this.off && this.mode() !== 'compat' && document.visibilityState !== 'hidden'; },
+    // short: a word or an example sentence (CLIP.word, CLIP.sentence), the only sounds it plays off iPhones and iPads (SHORT_WA)
+    usable(short) { return (WORD_CLIPS ? !!navigator.audioSession : SHORT_WA && !!short) && !!this.AC && !this.off && this.mode() !== 'compat' && document.visibilityState !== 'hidden'; },
     // 我的 → 设置 → 单词读音方式 (iPhones and iPads), kept on this phone (the home-screen app has no address bar for
     // ?audio= and ?lead=, and keeps its own storage): 'auto' = 连续 (Web Audio where it works) or 'compat' = 标准 (the
     // <audio> clips), and the silence in front of a clip
@@ -479,7 +493,7 @@
     // the first tap anywhere: the context is started once inside it (later sounds may start it outside a tap: a word
     // said when its look-up arrives), then rests, so nothing shows in the Dynamic Island until a sound plays
     wake() {
-      if (!this.usable()) return;
+      if (!this.usable(true)) return;
       const c = this.context(); if (!c || c.state === 'running') return;
       c.resume().then(() => { if (!this.src && !this.own) c.suspend().catch(() => {}); }).catch(() => {});
     },
@@ -495,17 +509,18 @@
     // url from `from` to `to` seconds (Infinity: to its end) at `rate`. onend when it is over; onfail(error) when it
     // cannot (the caller then plays it the old way). False at once when this player is not to be used here.
     // own: a second slot that does not stop the first (the learner's recording after the original).
-    play(url, from, to, rate, onend, onfail, title, own, cut) {
+    // short: a word or an example sentence (SHORT_WA: off iPhones and iPads, only those)
+    play(url, from, to, rate, onend, onfail, title, own, cut, short) {
       // 语速 other than 1×: not here. A buffer source's playbackRate moves the pitch with the speed (a slowed voice came
       // out low and muffled, the user 2026-12-01); the <audio> path keeps the pitch
-      if (!this.usable() || (rate && rate !== 1)) return false;
-      if (this.session('playback') !== 'playback') { this.off = true; return false; }  // refused: the ringer switch would mute it
+      if (!this.usable(short) || (rate && rate !== 1)) return false;
+      if (WORD_CLIPS && this.session('playback') !== 'playback') { this.off = true; return false; }  // refused: the ringer switch would mute it
       const c = this.context(); if (!c) return false;
       if (!own) this.stop();
       const t = own ? 0 : ++this.token;
       clearTimeout(this.idle);
       if (c.state !== 'running') c.resume().catch(() => {});
-      MS.claim('short', zhEn(title || '语流'), { pause: () => this.halt(), stop: () => this.halt() });
+      if (WORD_CLIPS) MS.claim('short', zhEn(title || '语流'), { pause: () => this.halt(), stop: () => this.halt() });
       this.buffer(url).then(buf => {
         if (!own && t !== this.token) return;
         const s = c.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate || 1; s.connect(c.destination);
@@ -539,7 +554,8 @@
   // the silence. Its source is let go when it ends, so WebKit no longer counts it for Now Playing (a page that once was
   // the Now Playing app shows even short sounds there until it has nothing left to show; a paused whole text may still
   // count, which only a phone can tell). Unless 标准 is chosen they play on AUDIO instead, where it works.
-  // Elsewhere the sprite and the narration are played as before.
+  // Elsewhere a word and an example sentence take their clip too (since 2026-11-28), on AUDIO from the clip's start
+  // (SHORT_WA), or on the <audio> from its start; a whole text's narration plays as before.
   const CLIP = {
     audio: new Audio(), raf: 0, metas: {}, want: null,
     accent() { return (S.voice || 'us-f').startsWith('uk') ? 'uk' : 'us'; },
@@ -557,7 +573,7 @@
       const want = this.want = { from, to, text, onend, fallback, title: wa && wa.title, cut: wa && wa.cut, rate: (wa && wa.rate) || TTS.rate };
       if (wa && wa.url && AUDIO.play(wa.url, wa.from, wa.to, want.rate, () => { if (this.want === want) { this.want = null; if (onend) onend(); } },
         () => { if (this.want === want) this.element(src, from, to, text, onend, fallback, want); }, wa.title, false,
-        wa.cut && (() => { if (this.want === want) { this.want = null; wa.cut(); } }))) { want.wa = true; return; }
+        wa.cut && (() => { if (this.want === want) { this.want = null; wa.cut(); } }), wa.short)) { want.wa = true; return; }
       this.element(src, from, to, text, onend, fallback, want);
     },
     element(src, from, to, text, onend, fallback, want) {
@@ -588,15 +604,15 @@
       const au = c.audio || {}, ac = au[this.accent()] ? this.accent() : au.us ? 'us' : au.uk ? 'uk' : null;
       if (!ac || !AAC) { if (ac) noAac(); TTS.word(c.text); return; }  // no recording, or none this device can play
       const w = au[ac], sprite = `/audio/words/${ac}/${w[0]}.mp4`, clip = this.wordSrc(c);
-      if (WORD_CLIPS) this.play(clip, 0, Infinity, c.text, null, [sprite, w[1], w[2]], { url: clip, from: clipLead() - 0.02, to: clipLead() + w[2] - w[1] + 0.04, title: zhEn('语流 · 单词', 'Flow · Words'), rate: 1 });
-      else this.play(sprite, w[1], w[2], c.text, null, null, { rate: 1 });
+      // Web Audio from just before the word on an iPhone (its fix of 2026-11-24/25), from the clip's start elsewhere (SHORT_WA)
+      this.play(clip, 0, Infinity, c.text, null, [sprite, w[1], w[2]], { url: clip, from: WORD_CLIPS ? clipLead() - 0.02 : 0, to: clipLead() + w[2] - w[1] + 0.04, title: zhEn('语流 · 单词', 'Flow · Words'), rate: 1, short: true });
     },
-    // the file word(c) plays: the word's own clip on an iPhone or iPad, its sprite elsewhere (prefetched by the review)
+    // the file word(c) plays: the word's own clip, on every device (prefetched by the review; the sprite is its fallback)
     wordSrc(c) {
       const au = (c && c.audio) || {}, ac = au[this.accent()] ? this.accent() : au.us ? 'us' : au.uk ? 'uk' : null;
       if (!ac) return null;
       const w = au[ac];
-      return WORD_CLIPS ? `/audio/words/${ac}/${w[0]}.aac?s=${w[1]}&e=${w[2]}&l=${clipLead()}` : `/audio/words/${ac}/${w[0]}.mp4`;
+      return `/audio/words/${ac}/${w[0]}.aac?s=${w[1]}&e=${w[2]}&l=${clipLead()}`;
     },
     // ex: {pack, i, text, audio: narration version or 0}; onend when it has been said (对比回放 plays the recording then)
     async sentence(ex, onend) {
@@ -606,9 +622,8 @@
         if (!this.metas[key]) this.metas[key] = await mediaJSON(`/audio/${S.voice}/${encodeURIComponent(ex.pack)}.json?v=${ex.audio}`);
         const s = this.metas[key].sentences[ex.i]; if (!s) throw new Error('no sentence');
         const base = `/audio/${S.voice}/${encodeURIComponent(ex.pack)}`, e = s.e + 0.05, cut = `${base}.aac?v=${ex.audio}&s=${s.s}&e=${e}&l=${clipLead()}`;
-        const wa = { url: cut, from: clipLead() - 0.02, to: clipLead() + e - s.s + 0.02, title: zhEn('语流 · 例句', 'Flow · Example'), rate: 1 };
-        if (WORD_CLIPS) this.play(cut, 0, Infinity, ex.text, onend, [`${base}.mp4?v=${ex.audio}`, s.s, e], wa);
-        else this.play(`${base}.mp4?v=${ex.audio}`, s.s, e, ex.text, onend, null, { rate: 1 });
+        const wa = { url: cut, from: WORD_CLIPS ? clipLead() - 0.02 : 0, to: clipLead() + e - s.s + 0.02, title: zhEn('语流 · 例句', 'Flow · Example'), rate: 1, short: true };
+        this.play(cut, 0, Infinity, ex.text, onend, [`${base}.mp4?v=${ex.audio}`, s.s, e], wa);
       } catch (e) { TTS.word(ex.text, onend); }
     },
     // the learner's own recording (a blob: URL), after or beside the original: it does not stop what plays
