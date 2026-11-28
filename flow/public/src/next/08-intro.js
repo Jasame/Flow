@@ -86,7 +86,8 @@
     const head = all.filter(s => shown(s) && ((setup && s.setup) || s.end));
     return places.some(s => s.id === from) ? head.concat(places) : head;
   }
-  // 「我是零基础，从头开始」 (PRODUCT-CHANGES 3): the level to reach A2, 中文辅助 on (07-prefs.js); here and on the one-page form
+  // 「我是零基础，从头开始」 (PRODUCT-CHANGES 3): the level to reach A2, and the texts start at A1 (ZERO_LEVEL, 起步: the
+  // A1 starter dialogues, Chinese under every sentence), 中文辅助 on (07-prefs.js); here and on the one-page form
   const ZERO_START = ['我是零基础，从头开始', '从最简单的句子学起：听和读的句子下面有中文，AI 用中文给你讲'];
   const INTRO_MINUTES = [5, 10, 20, 30];  // 每天大概多久 (next_service.MINUTES has these and more, for 我的 → 学习目标和水平)
   const INTRO = { el: null, steps: [], i: 0, done: null, prev: null, st: null, again: false, busy: false, tab: null, demo: 0, res: 0 };
@@ -459,7 +460,7 @@
         page.querySelector('[data-iz]').setAttribute('aria-pressed', String(st.zero));
       };
       page.querySelectorAll('[data-it]').forEach(b => b.onclick = () => { st.target = b.dataset.it; st.picked = true; st.zero = st.zero && st.target === 'A2'; sync(); });
-      // 我是零基础，从头开始 (PRODUCT-CHANGES 3): A2, and 中文辅助 on once saved; another target takes it off
+      // 我是零基础，从头开始 (PRODUCT-CHANGES 3): target A2 (texts from A1), and 中文辅助 on once saved; another target takes it off
       page.querySelector('[data-iz]').onclick = () => { st.zero = !st.zero; if (st.zero) { st.target = 'A2'; st.picked = true; } sync(); };
       sync();
     } else if (s.id === 'pace') {
@@ -483,7 +484,7 @@
     if (s.id === 'goals' && !introGoalsOk()) return;
     if (s.id === 'pace') {  // the profile, as the one-page form saves it; then 今日 is drawn under the steps still to come
       const st = INTRO.st, exam = st.goals.includes('exam') ? st.exam : '';
-      const prof = { goal: st.goals[0], goals: st.goals, target: st.target, level: S.placed || below(st.target), level_source: S.placed ? 'placed' : 'guess',
+      const prof = { goal: st.goals[0], goals: st.goals, target: st.target, level: S.placed || (st.zero ? ZERO_LEVEL : below(st.target)), level_source: S.placed ? 'placed' : 'guess',
                      themes: [], exam, exam_date: exam ? st.date : '', weekly_goal: st.days, ...(st.minutes ? { minutes: st.minutes } : {}),
                      ...(phase1On() ? { identity: st.identity || null, grade: st.grade || null } : {}) };
       const b = INTRO.el.querySelector('.intro-go .intro-next'); INTRO.busy = true; b.disabled = true;

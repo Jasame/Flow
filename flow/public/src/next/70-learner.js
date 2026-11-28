@@ -1,5 +1,5 @@
   /* ---------- learner model: ability profile, daily path, level suggestion ---------- */
-  const LV_W = { A2: 25, B1: 50, B2: 75, C1: 100 };
+  const LV_W = { A1: 10, A2: 25, B1: 50, B2: 75, C1: 100 };
   // Practice evidence of the last 45 days, skill by skill: shown folded at the foot of the ability radar.
   function abilityHTML(ab) {
     const ev = s => s.id === 'vocab' ? (s.size ? `词汇量约 ${s.size.toLocaleString()}` : (s.count ? `已掌握 ${s.count} 词` : '测一次词汇量'))

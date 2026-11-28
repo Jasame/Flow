@@ -10,7 +10,7 @@ import json, random, time
 import next_service as nx
 import ui_lang
 
-ORDER = ('A2', 'B1', 'B2', 'C1')
+ORDER = nx.BANDS  # A1 to C1; 轻松读 never goes below A1
 WPM_MAX = 600  # faster than this is skimming or a timer left running the other way: not stored as a speed
 
 

@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'flow'))
 sys.path.insert(0, str(ROOT / 'tools'))
 
-LEVELS = ('A2', 'B1', 'B2', 'C1')
+LEVELS = ('A1', 'A2', 'B1', 'B2', 'C1')
 PER_LEVEL = 2
 CLAIM = re.compile(r'\d|percent|per cent|hundred|thousand|million|billion|research|researchers|scientists|studies|study shows|'
                    r'experiments?|evidence|century|centuries|always|never|everyone|nobody', re.I)

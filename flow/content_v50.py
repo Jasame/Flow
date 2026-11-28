@@ -2,7 +2,8 @@
 
 Every file corpus_data/v5/<theme>.<CEFR>.json is a list of complete materials. They are
 appended after the earlier corpus so existing ids, attempts and work keep their meaning.
-C1 materials are stored with level 'B2' for the classic site and carry the real level in 'cefr'.
+C1 materials are stored with level 'B2' for the classic site and carry the real level in 'cefr'; so are the A1 starter
+dialogues (起步, PRODUCT-CHANGES 3), with level 'A2', and a "zh" line for every sentence.
 """
 import json
 import re
@@ -11,7 +12,7 @@ from pathlib import Path
 from content_v30 import all_materials as previous_materials, SUPERSEDED  # noqa: F401 (re-exported)
 
 V5_DIR = Path(__file__).resolve().parent / 'corpus_data' / 'v5'
-_NAME = re.compile(r'(campus|travel|life|work|culture|science)\.(A2|B1|B2|C1)(?:\.\d+)?\.json')  # e.g. work.B2.json, work.B2.2.json
+_NAME = re.compile(r'(campus|travel|life|work|culture|science)\.(A1|A2|B1|B2|C1)(?:\.\d+)?\.json')  # e.g. work.B2.json, work.B2.2.json
 
 
 def v5_materials():

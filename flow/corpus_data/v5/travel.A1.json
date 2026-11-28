@@ -1,0 +1,504 @@
+[
+ {
+  "id": "v5-travel-a1-where-is-the-toilet",
+  "title": "请问洗手间在哪里",
+  "title_en": "Excuse Me, Where Is the Toilet?",
+  "summary_zh": "刘芳在商场里找洗手间：怎么问路、没听清怎么请对方再说一遍、最后道谢。学会在外面问路的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "travel",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 8,
+  "body": "Liu Fang: Excuse me. Where is the toilet, please? Man: It's upstairs. Liu Fang: Upstairs? How do I get there? Man: Take the stairs over there. Then turn left. The toilet is next to the coffee shop. Liu Fang: Sorry, can you say that again? Man: Sure. Take the stairs, go up, and turn left. Liu Fang: Next to the coffee shop? Man: Yes, that's right. Liu Fang: Thank you very much. Man: You're welcome.",
+  "zh": [
+   "刘芳：打扰一下。",
+   "请问洗手间在哪里？",
+   "男子：在楼上。",
+   "刘芳：楼上？",
+   "我怎么过去？",
+   "男子：走那边的楼梯。",
+   "然后左转。",
+   "洗手间就在咖啡店旁边。",
+   "刘芳：不好意思，您能再说一遍吗？",
+   "男子：没问题。",
+   "走楼梯上去，然后左转。",
+   "刘芳：在咖啡店旁边？",
+   "男子：对，没错。",
+   "刘芳：非常感谢。",
+   "男子：不客气。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "刘芳在找什么？",
+    "options": [
+     "A coffee shop",
+     "The toilet",
+     "The stairs",
+     "Her friend"
+    ],
+    "answer": 1,
+    "evidence": "Where is the toilet, please?"
+   },
+   {
+    "type": "detail",
+    "prompt": "洗手间在哪里？",
+    "options": [
+     "Next to the coffee shop",
+     "Next to the stairs",
+     "Downstairs",
+     "Outside the building"
+    ],
+    "answer": 0,
+    "evidence": "The toilet is next to the coffee shop."
+   },
+   {
+    "type": "inference",
+    "prompt": "刘芳为什么请男子再说一遍？",
+    "options": [
+     "她想喝咖啡",
+     "她不想走楼梯",
+     "她第一次没听清楚",
+     "她觉得男子说错了"
+    ],
+    "answer": 2,
+    "evidence": "Sorry, can you say that again?"
+   },
+   {
+    "type": "vocab",
+    "prompt": "“turn left” 是什么意思？",
+    "options": [
+     "向右转",
+     "往回走",
+     "一直走",
+     "向左转"
+    ],
+    "answer": 3,
+    "evidence": "Then turn left."
+   }
+  ],
+  "dictation_index": 7,
+  "vocabulary": [
+   {
+    "term": "toilet",
+    "meaning": "洗手间；厕所",
+    "example": "Is there a toilet on this floor?"
+   },
+   {
+    "term": "upstairs",
+    "meaning": "在楼上",
+    "example": "My bedroom is upstairs."
+   },
+   {
+    "term": "stairs",
+    "meaning": "楼梯",
+    "example": "Please take the stairs."
+   },
+   {
+    "term": "left",
+    "meaning": "左边",
+    "example": "The bank is on the left."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "Excuse me",
+    "meaning": "打扰一下；请问",
+    "note": "问陌生人问题之前先说这一句。"
+   },
+   {
+    "text": "Where is the toilet",
+    "meaning": "洗手间在哪里",
+    "note": "问地方：Where is the + 地方? 句尾加 please 更客气。"
+   },
+   {
+    "text": "How do I get there",
+    "meaning": "我怎么过去",
+    "note": "问去一个地方的走法。"
+   },
+   {
+    "text": "turn left",
+    "meaning": "向左转",
+    "note": "向右转是 turn right。"
+   },
+   {
+    "text": "can you say that again",
+    "meaning": "您能再说一遍吗",
+    "note": "没听清时最好用的一句，前面加 Sorry 更客气。"
+   },
+   {
+    "text": "You're welcome",
+    "meaning": "不客气",
+    "note": "别人说 Thank you 以后的回答。"
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "modal-ability"
+  ],
+  "knowledge": [
+   {
+    "node": "modal-ability",
+    "quote": "Sorry, can you say that again?",
+    "explanation": "Can you …? 是请别人帮忙的客气问法：can 放到句首，后面跟动词原形。"
+   },
+   {
+    "node": "tense-present",
+    "quote": "The toilet is next to the coffee shop.",
+    "explanation": "说一个地方在哪里：地方 + is + 位置，比如 next to …（在……旁边）。"
+   }
+  ],
+  "speaking": "两人练习问路：一人问一个地方在哪里，另一人说怎么走；问路的人请对方再说一遍。",
+  "writing": "用 15–25 个英文词写从你的教室或办公室到洗手间怎么走。",
+  "task": {
+   "prompt": "仿照这句，问一个你常去的地方在哪里。",
+   "model": "Where is the toilet, please?"
+  },
+  "tags": [
+   "问路",
+   "出行"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-travel-a1-hotel-check-in",
+  "title": "到酒店办入住",
+  "title_en": "Checking In at a Hotel",
+  "summary_zh": "张伟晚上到酒店，前台艾玛帮他办入住：报名字、给护照、拿房卡、问早餐时间。学会住酒店时最常用的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "travel",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 9,
+  "body": "Emma: Good evening. Can I help you? Zhang Wei: Hi, I have a room for two nights. My name is Zhang Wei. Emma: Let me see. Yes, two nights. Can I see your passport, please? Zhang Wei: Here you are. Emma: Thank you. Your room is on the third floor. Here is your key card. Zhang Wei: What time is breakfast? Emma: From seven to ten, in the restaurant. Zhang Wei: Great, thank you. Emma: You're welcome. Enjoy your stay.",
+  "zh": [
+   "艾玛（前台）：晚上好。",
+   "有什么可以帮您？",
+   "张伟：你好，我订了一个房间，住两晚。",
+   "我叫张伟。",
+   "艾玛：我看一下。",
+   "对，两晚。",
+   "可以看一下您的护照吗？",
+   "张伟：给您。",
+   "艾玛：谢谢。",
+   "您的房间在三楼。",
+   "这是您的房卡。",
+   "张伟：早餐是几点？",
+   "艾玛：七点到十点，在餐厅。",
+   "张伟：好的，谢谢。",
+   "艾玛：不客气。",
+   "祝您入住愉快。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "张伟在做什么？",
+    "options": [
+     "Checking in at a hotel",
+     "Buying a train ticket",
+     "Having breakfast",
+     "Looking for a room to rent"
+    ],
+    "answer": 0,
+    "evidence": "Hi, I have a room for two nights."
+   },
+   {
+    "type": "detail",
+    "prompt": "张伟要住几晚？",
+    "options": [
+     "One night",
+     "Three nights",
+     "Two nights",
+     "Ten nights"
+    ],
+    "answer": 2,
+    "evidence": "Hi, I have a room for two nights."
+   },
+   {
+    "type": "inference",
+    "prompt": "张伟到酒店之前已经订好房间了吗？",
+    "options": [
+     "没有，他现在才订",
+     "是的，他已经订好了",
+     "没有，酒店没有房间了",
+     "他忘了订"
+    ],
+    "answer": 1,
+    "evidence": "Yes, two nights."
+   },
+   {
+    "type": "vocab",
+    "prompt": "前台最后说 “Enjoy your stay.” 是什么意思？",
+    "options": [
+     "请您早点休息。",
+     "欢迎再来。",
+     "请在这里等一下。",
+     "祝您入住愉快。"
+    ],
+    "answer": 3,
+    "evidence": "Enjoy your stay."
+   }
+  ],
+  "dictation_index": 11,
+  "vocabulary": [
+   {
+    "term": "room",
+    "meaning": "房间",
+    "example": "My room is very small."
+   },
+   {
+    "term": "passport",
+    "meaning": "护照",
+    "example": "Please show me your passport."
+   },
+   {
+    "term": "floor",
+    "meaning": "楼层",
+    "example": "The shop is on the first floor."
+   },
+   {
+    "term": "breakfast",
+    "meaning": "早餐",
+    "example": "I have breakfast at eight."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "Can I help you",
+    "meaning": "有什么可以帮您",
+    "note": "前台、店员招呼客人最常说的一句。"
+   },
+   {
+    "text": "for two nights",
+    "meaning": "住两晚",
+    "note": "订房时说住几晚：for + 数字 + nights。"
+   },
+   {
+    "text": "Let me see",
+    "meaning": "我看一下",
+    "note": "查东西、想一想的时候说，让对方稍等。"
+   },
+   {
+    "text": "Here you are",
+    "meaning": "给您",
+    "note": "把东西递给别人时说。"
+   },
+   {
+    "text": "key card",
+    "meaning": "房卡",
+    "note": "酒店的门卡；丢了可以说 I lost my key card."
+   },
+   {
+    "text": "Enjoy your stay",
+    "meaning": "祝您入住愉快",
+    "note": "酒店工作人员常说；回答 Thank you."
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "modal-ability"
+  ],
+  "knowledge": [
+   {
+    "node": "modal-ability",
+    "quote": "Can I see your passport, please?",
+    "explanation": "Can I see …, please? 是客气地请对方给你看一样东西。"
+   },
+   {
+    "node": "tense-present",
+    "quote": "What time is breakfast?",
+    "explanation": "问时间：What time is + 事情？回答 At seven. / From seven to ten."
+   }
+  ],
+  "speaking": "两人练习：一人当前台，一人办入住，说清楚名字、住几晚，再问一个问题（早餐、上网或退房时间）。",
+  "writing": "用 15–25 个英文词写一条给酒店的消息：你的名字、哪天到、住几晚。",
+  "task": {
+   "prompt": "仿照这句，问一问另一件事是几点。",
+   "model": "What time is breakfast?"
+  },
+  "tags": [
+   "住酒店",
+   "出行"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-travel-a1-taxi-to-the-airport",
+  "title": "打车去机场",
+  "title_en": "A Taxi to the Airport",
+  "summary_zh": "徐静打车去机场：说目的地、放行李、问要多久，到了以后付钱道谢。学会坐出租车最常用的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "travel",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 10,
+  "body": "Driver: Hi, where to? Xu Jing: To the airport, please. Driver: OK. Do you have any bags? Xu Jing: Yes, one big bag. Driver: I can put it in the back. Xu Jing: Thank you. How long does it take? Driver: About forty minutes. Xu Jing: OK. My plane is at ten. Driver: Don't worry. We have time. Here we are. Xu Jing: How much is it? Driver: Thirty dollars. Xu Jing: Here you are. Thanks for your help!",
+  "zh": [
+   "司机：你好，去哪儿？",
+   "徐静：请去机场。",
+   "司机：好的。",
+   "有行李吗？",
+   "徐静：有，一个大包。",
+   "司机：我帮你放到后面。",
+   "徐静：谢谢。",
+   "要多长时间？",
+   "司机：大概四十分钟。",
+   "徐静：好的。",
+   "我的飞机是十点的。",
+   "司机：别担心。",
+   "我们时间够。",
+   "到了。",
+   "徐静：多少钱？",
+   "司机：三十美元。",
+   "徐静：给您。",
+   "谢谢您帮忙！"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "徐静要去哪里？",
+    "options": [
+     "To the station",
+     "To a hotel",
+     "To the airport",
+     "To her office"
+    ],
+    "answer": 2,
+    "evidence": "To the airport, please."
+   },
+   {
+    "type": "detail",
+    "prompt": "去机场大概要多久？",
+    "options": [
+     "About forty minutes",
+     "About ten minutes",
+     "About thirty minutes",
+     "About two hours"
+    ],
+    "answer": 0,
+    "evidence": "About forty minutes."
+   },
+   {
+    "type": "inference",
+    "prompt": "司机为什么说 “Don't worry.”？",
+    "options": [
+     "因为车费不贵",
+     "因为他会帮忙拿包",
+     "因为飞机晚点了",
+     "因为时间来得及"
+    ],
+    "answer": 3,
+    "evidence": "We have time."
+   },
+   {
+    "type": "vocab",
+    "prompt": "司机说 “Here we are.” 是什么意思？",
+    "options": [
+     "给你。",
+     "我们到了。",
+     "我们在这儿等。",
+     "我们走吧。"
+    ],
+    "answer": 1,
+    "evidence": "Here we are."
+   }
+  ],
+  "dictation_index": 7,
+  "vocabulary": [
+   {
+    "term": "airport",
+    "meaning": "机场",
+    "example": "The airport is far from the city."
+   },
+   {
+    "term": "bag",
+    "meaning": "包",
+    "example": "This bag is very heavy."
+   },
+   {
+    "term": "minutes",
+    "meaning": "分钟",
+    "example": "The bus comes every ten minutes."
+   },
+   {
+    "term": "plane",
+    "meaning": "飞机",
+    "example": "The plane is late today."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "where to",
+    "meaning": "去哪儿",
+    "note": "司机问目的地的简短说法。"
+   },
+   {
+    "text": "To the airport, please",
+    "meaning": "请去机场",
+    "note": "打车时说：To + 地方, please."
+   },
+   {
+    "text": "How long does it take",
+    "meaning": "要多长时间",
+    "note": "问路上要花多久。"
+   },
+   {
+    "text": "Don't worry",
+    "meaning": "别担心",
+    "note": "让别人放心时说。"
+   },
+   {
+    "text": "Here we are",
+    "meaning": "到了",
+    "note": "到达目的地时说；和 Here you are（给你）不一样。"
+   },
+   {
+    "text": "Thanks for your help",
+    "meaning": "谢谢你帮忙",
+    "note": "Thanks for + 名词，感谢一件具体的事。"
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "modal-ability"
+  ],
+  "knowledge": [
+   {
+    "node": "tense-present",
+    "quote": "How long does it take?",
+    "explanation": "问花多长时间：How long does it take? 主语 it 是单数，所以用 does，take 用原形。"
+   },
+   {
+    "node": "modal-ability",
+    "quote": "I can put it in the back.",
+    "explanation": "I can + 动词原形：说「我可以（帮你）做……」。"
+   }
+  ],
+  "speaking": "两人练习打车：一人当司机，一人说去哪里、问要多久，到了以后付钱道谢。",
+  "writing": "用 15–25 个英文词写你从家到学校或公司怎么走、要多长时间。",
+  "task": {
+   "prompt": "仿照这句，问去一个地方要多长时间。",
+   "model": "How long does it take?"
+  },
+  "tags": [
+   "打车",
+   "出行"
+  ],
+  "source": "Flow 编辑部原创"
+ }
+]

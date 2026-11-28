@@ -1,0 +1,172 @@
+[
+ {
+  "id": "v5-work-a1-first-day-at-work",
+  "title": "上班第一天",
+  "title_en": "My First Day at Work",
+  "summary_zh": "陆阳第一天上班，同事凯特带他看座位、告诉他茶水间在哪、约他一起吃午饭。学会第一天上班最用得上的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "work",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "workplace",
+   "daily-life"
+  ],
+  "lesson": 12,
+  "body": "Kate: Good morning. Are you Lu Yang? Lu Yang: Yes, I am. It's my first day today. Kate: Welcome to the team! I'm Kate. I work in this office too. Lu Yang: Nice to meet you, Kate. Kate: This is your desk, next to the window. Lu Yang: Great, thank you. Where can I get some water? Kate: The kitchen is at the end of the room. There's tea and coffee too. Lu Yang: What time is lunch? Kate: At twelve. We can have lunch together. Lu Yang: Thanks, that's very kind of you.",
+  "zh": [
+   "凯特：早上好。",
+   "你是陆阳吗？",
+   "陆阳：是的。",
+   "今天是我上班第一天。",
+   "凯特：欢迎加入我们！",
+   "我是凯特。",
+   "我也在这个办公室上班。",
+   "陆阳：很高兴认识你，凯特。",
+   "凯特：这是你的桌子，靠着窗户。",
+   "陆阳：太好了，谢谢。",
+   "我在哪儿可以接点水？",
+   "凯特：茶水间在屋子最里面。",
+   "那里也有茶和咖啡。",
+   "陆阳：午饭是几点？",
+   "凯特：十二点。",
+   "我们可以一起吃午饭。",
+   "陆阳：谢谢，你人真好。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "这段对话发生在什么时候？",
+    "options": [
+     "On Lu Yang's first day at work",
+     "On Kate's first day at work",
+     "At a job interview",
+     "At a party after work"
+    ],
+    "answer": 0,
+    "evidence": "It's my first day today."
+   },
+   {
+    "type": "detail",
+    "prompt": "陆阳的桌子在哪里？",
+    "options": [
+     "Next to the kitchen",
+     "At the end of the room",
+     "Next to the window",
+     "Next to Kate's desk"
+    ],
+    "answer": 2,
+    "evidence": "This is your desk, next to the window."
+   },
+   {
+    "type": "inference",
+    "prompt": "中午陆阳很可能会做什么？",
+    "options": [
+     "Go home",
+     "Make some tea",
+     "Work at his desk",
+     "Have lunch with Kate"
+    ],
+    "answer": 3,
+    "evidence": "We can have lunch together."
+   },
+   {
+    "type": "vocab",
+    "prompt": "“Welcome to the team!” 是什么意思？",
+    "options": [
+     "欢迎加入我们！",
+     "欢迎来到这座城市！",
+     "欢迎来参加比赛！",
+     "欢迎来我家！"
+    ],
+    "answer": 0,
+    "evidence": "Welcome to the team!"
+   }
+  ],
+  "dictation_index": 10,
+  "vocabulary": [
+   {
+    "term": "office",
+    "meaning": "办公室",
+    "example": "Our office is on the second floor."
+   },
+   {
+    "term": "desk",
+    "meaning": "办公桌；书桌",
+    "example": "My phone is on the desk."
+   },
+   {
+    "term": "kitchen",
+    "meaning": "厨房；（办公室的）茶水间",
+    "example": "There is a small kitchen in our office."
+   },
+   {
+    "term": "lunch",
+    "meaning": "午饭",
+    "example": "We have lunch at twelve."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "my first day",
+    "meaning": "我的第一天",
+    "note": "It's my first day. 第一天上班、上课时说，别人会更愿意帮你。"
+   },
+   {
+    "text": "Welcome to the team",
+    "meaning": "欢迎加入我们",
+    "note": "新同事来时说的话。"
+   },
+   {
+    "text": "next to the window",
+    "meaning": "靠窗；在窗户旁边",
+    "note": "next to + 东西，说「在……旁边」。"
+   },
+   {
+    "text": "at the end of the room",
+    "meaning": "在屋子最里面",
+    "note": "at the end of + 地方，说「在……的尽头」。"
+   },
+   {
+    "text": "have lunch together",
+    "meaning": "一起吃午饭",
+    "note": "约同事吃饭的简单说法。"
+   },
+   {
+    "text": "that's very kind of you",
+    "meaning": "你人真好；太感谢了",
+    "note": "别人主动帮你时表示感谢。"
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "prep-time-place",
+   "modal-ability"
+  ],
+  "knowledge": [
+   {
+    "node": "prep-time-place",
+    "quote": "Kate: At twelve.",
+    "explanation": "说几点用 at：at twelve、at nine；说在一个地方的某处也常用 at，比如 at the end of the room。"
+   },
+   {
+    "node": "tense-present",
+    "quote": "I work in this office too.",
+    "explanation": "说自己平时的工作用一般现在时：I work …，不用 I am work。"
+   }
+  ],
+  "speaking": "两人练习第一天上班：一人当新同事，一人带他认识环境，说清楚座位和茶水间在哪里。",
+  "writing": "用 20–30 个英文词写你的学校或公司：你在哪里学习或上班，几点吃午饭。",
+  "task": {
+   "prompt": "仿照这句，说一说你在哪里上班或学习。",
+   "model": "I work in this office too."
+  },
+  "tags": [
+   "职场",
+   "新同事"
+  ],
+  "source": "Flow 编辑部原创"
+ }
+]

@@ -1,6 +1,6 @@
   /* ---------- knowledge graph ---------- */
   const STATUS_ORDER = ['solid', 'tried', 'used', 'met', 'watch', 'untouched'];
-  const LEVEL_ORDER = ['A2', 'B1', 'B2', 'C1'];
+  const LEVEL_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1'];
   // The point to practise next: one flagged in their writing or a wrong answer first, then one whose spaced re-check
   // has come (any level), then at the learner's level one they have met but not yet checked, then a new one; easier first.
   function nextPoint(g) {
@@ -12,7 +12,7 @@
   }
   // The learning route: the 44 points in the order to learn them, one line per level, like stops on a metro line.
   // Only the level being learnt is open (the one with the next stop, else the learner's level); the others fold.
-  const BAND = { A2: '入门', B1: '进阶', B2: '中高级', C1: '高级' };
+  const BAND = { A1: '起步', A2: '入门', B1: '进阶', B2: '中高级', C1: '高级' };
   function routeHTML(g, next) {
     const openBand = (next && (g.route.find(b => b.nodes.some(n => n.id === next.id)) || {}).band) || (g.route.some(b => b.band === g.level) ? g.level : g.route[0] && g.route[0].band);
     return `<div class="route">${g.route.map(b => {

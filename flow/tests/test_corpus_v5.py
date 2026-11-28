@@ -30,7 +30,28 @@ class CorpusV5Tests(unittest.TestCase):
             for cefr in ('A2', 'B1', 'B2', 'C1'):
                 self.assertGreaterEqual(cells.get((theme, cefr), 0), 4, (theme, cefr))
         self.assertEqual(len({p['id'] for p in packs}), len(packs))
-        self.assertTrue(all(p['level'] == ('B2' if p['cefr'] == 'C1' else p['cefr']) for p in packs))
+        self.assertTrue(all(p['level'] == {'A1': 'A2', 'C1': 'B2'}.get(p['cefr'], p['cefr']) for p in packs))
+
+    def test_a1_starter_dialogues(self):
+        """零基础 (PRODUCT-CHANGES 3): 10–20 short A1 dialogues in order (lesson 1..n), every sentence with its Chinese
+        written in ("zh", one per sentence of the body), questions asked in Chinese, and marked as AI-assisted and not yet
+        read by a person (SPEC v5.1: "ai", no reviewed_by_human), so someone reads them later. Stored as A2 for the pack
+        checks (lab_service), the way C1 is stored as B2."""
+        import re, next_service as nx
+        a1 = [p for p in content_v50.v5_materials() if p['cefr'] == 'A1']
+        self.assertTrue(10 <= len(a1) <= 20, len(a1))
+        self.assertEqual(sorted(p['lesson'] for p in a1), list(range(1, len(a1) + 1)))
+        for p in a1:
+            self.assertEqual((p['level'], p['genre'], p['ai']), ('A2', 'dialogue', 'AI 辅助编写'), p['id'])
+            self.assertNotIn('reviewed_by_human', p); self.assertNotIn('reviewed', p)
+            self.assertTrue(p['id'].startswith('v5-') and '-a1-' in p['id'], p['id'])
+            ss = nx.sentences(p['body'])
+            self.assertEqual(len(p['zh']), len(ss), p['id'])
+            self.assertEqual(set(nx.own_zh(p)), set(ss), p['id'])
+            self.assertTrue(all(re.search('[\u4e00-\u9fff]', z) for z in p['zh']), p['id'])
+            self.assertTrue(all(re.search('[\u4e00-\u9fff]', q['prompt']) for q in p['questions']), p['id'])
+            self.assertLessEqual(len(p['body'].split()), 130, p['id'])
+        self.assertEqual(nx.own_zh({**a1[0], 'zh': a1[0]['zh'][:-1]}), {})  # a list that does not line up is not used
 
     def test_corpus_is_seeded_and_linked_into_the_graph(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DB', Path(tmp) / 'v5.db'):
@@ -109,7 +130,7 @@ class CorpusV5Tests(unittest.TestCase):
         """Since the A2 back-fill (r27 content line, batch 2) every featured text at every level has 3-4 typed questions,
         a main or inference one among them; only the older texts (简版) keep two."""
         packs = content_v50.v5_materials()
-        for cefr in ('A2', 'B1', 'B2', 'C1'):
+        for cefr in ('A1', 'A2', 'B1', 'B2', 'C1'):
             self.assertTrue(any(p['cefr'] == cefr for p in packs), cefr)
         kinds = set(content_v50.QUESTION_TYPES)
         for p in packs:

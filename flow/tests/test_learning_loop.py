@@ -115,7 +115,8 @@ class LoopTests(unittest.TestCase):
 
     def test_place_rule(self):
         P = GB.place
-        self.assertEqual(P({'A2': 1}), 'A2'); self.assertEqual(P({'A2': 2}), 'A2')
+        self.assertEqual(P({'A2': 1}), 'A1'); self.assertEqual(P({'A2': 0}), 'A1'); self.assertEqual(P({'A2': 2}), 'A2')  # A2 mostly wrong: A1, 起步
+        self.assertEqual(P({}), 'A2'); self.assertEqual(P({'A2': 4, 'B1': 0}), 'A2')  # never below A1, one band lower at most
         self.assertEqual(P({'A2': 4, 'B1': 2}), 'B1'); self.assertEqual(P({'A2': 4, 'B1': 1}), 'A2')
         self.assertEqual(P({'A2': 4, 'B1': 3, 'B2': 3, 'C1': 1}), 'B2'); self.assertEqual(P({'A2': 4, 'B1': 4, 'B2': 4, 'C1': 4}), 'C1')
         self.assertEqual(P({'A2': 3, 'B1': 3, 'B2': 2}), 'B2')
@@ -142,9 +143,9 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(all(states[i['node']]['status'] == 'watch' for i in items[6:8]))
         firsts = sorted(GB.review_of(self.c, 1, i['node'])['in_days'] for i in items[:6])
         self.assertGreater(len(set(firsts)), 1)  # first re-checks are spread out, not all tomorrow
-        # A guest is placed too, and nothing is stored.
+        # A guest is placed too, and nothing is stored. All 「不会」 at A2: start at A1 (起步).
         r, _ = GB.placement_score(self.c, None, {'answers': [{'question': i['id'], 'choice': None} for i in items[:4]]})
-        self.assertEqual((r['done'], r['level'], r['saved']), (True, 'A2', False))
+        self.assertEqual((r['done'], r['level'], r['saved']), (True, 'A1', False))
         for bad in ({'answers': []}, {'answers': [{'question': 'x'}]}, {'answers': [a2[0], a2[0]]}, {'answers': [{'question': 999999, 'choice': 0}]}):
             self.assertEqual(GB.placement_score(self.c, 1, bad)[1], 400)
 

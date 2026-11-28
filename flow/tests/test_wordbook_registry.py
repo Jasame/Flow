@@ -54,7 +54,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual({b['id']: b['group'] for b in r if b['kind'] == 'exam'},
                          {'cet4': '大学英语', 'cet6': '大学英语', 'ky': '大学英语', 'ielts': '出国留学', 'toefl': '出国留学', 'gre': '出国留学'})
         self.assertEqual(r[0]['range'], '1–2000')
-        self.assertEqual(vs.LEVEL_BOOK, {'A2': 'core', 'B1': 'mid', 'B2': 'high', 'C1': 'adv'})  # the test's suggestions are unchanged
+        self.assertEqual(vs.LEVEL_BOOK, {'A1': 'core', 'A2': 'core', 'B1': 'mid', 'B2': 'high', 'C1': 'adv'})  # the test's suggestions are unchanged
 
     def test_data_books_join_their_groups_in_order(self):
         Fixture(self, [('wordbooks.json', {'notice': 'x', 'books': {'tem4': book('专四词汇', '英语专业', TEM4), 'tem8': book('专八词汇', '英语专业', TEM8)}}),

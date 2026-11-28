@@ -20,7 +20,7 @@ import next_service as nx
 SKILLS = {'vocab': '词汇', 'grammar': '语法', 'listening': '听力', 'reading': '阅读', 'speaking': '口语', 'writing': '写作',
           'translation': '翻译', 'pronunciation': '发音'}
 EVENT_SKILLS = ('listening', 'reading', 'speaking', 'writing', 'translation', 'pronunciation')
-LEVELS = ('A2', 'B1', 'B2', 'C1')
+LEVELS = nx.BANDS  # A1 (起步) to C1: what the estimates and the level suggestions move between, never below A1
 PASS = 0.75  # average score at a level that counts as "can do this level"
 MISTAKE_KINDS = ('fix', 'question', 'sound')
 
@@ -137,7 +137,7 @@ def _estimate(evts, home='B1'):
 def _vocab_level(size):
     if not size:
         return None
-    return 'A2' if size < 2000 else 'B1' if size < 4000 else 'B2' if size < 7000 else 'C1'
+    return 'A1' if size < 1000 else 'A2' if size < 2000 else 'B1' if size < 4000 else 'B2' if size < 7000 else 'C1'
 
 
 def ability(c, uid, now=None):
@@ -218,7 +218,7 @@ BACK_KEEP = ('review', 'relisten', 'read', 'recite')  # 背稿: the day on stage
 
 
 def _easier(c, uid, level, now):
-    """A featured text one level below, not learned yet, the same one all day; None at A2 or when there is none."""
+    """A featured text one level below, not learned yet, the same one all day; None at A1 or when there is none."""
     import hashlib
     order = list(nx.LEVELS)
     if level not in order or not order.index(level):
@@ -452,12 +452,12 @@ def daily_path(c, uid, home, now=None):
     weakest = (__import__('ability_radar').weakest(c, uid, now) or ability(c, uid, now)['weakest']) if nx.follows_records(prof) else \
         ('speaking', 'writing', 'listening', 'reading')[datetime.date.fromisoformat(nx._day(now)).toordinal() % 4]
     level = prof.get('level') or 'B1'
-    if level == 'A2' and minutes <= 10 and 'say' not in today_kinds:
+    if level in ('A1', 'A2') and minutes <= 10 and 'say' not in today_kinds:
         key, title, sub = 'sounds', '发音入门', '容易混的音，听辨 + 跟读'
         href = '#/sounds'
     else:
         goal = prof.get('goal')
-        skill = 'translation' if goal == 'exam' and level != 'A2' and weakest in (None, 'writing') else (weakest or 'speaking')
+        skill = 'translation' if goal == 'exam' and level not in ('A1', 'A2') and weakest in (None, 'writing') else (weakest or 'speaking')
         key, title, sub = OUTPUTS.get(skill, OUTPUTS['speaking'])
         if minutes <= 5 and key == 'essay':
             key, title, sub = OUTPUTS['speaking']

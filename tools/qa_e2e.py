@@ -429,7 +429,7 @@ def persona_exam(cl):
     check(who, 'starting check: 16 questions, no answers sent', s == 200 and len(t.get('items', [])) == 16 and not any('answer' in i for i in t['items']), s)
     if s == 200:
         s, r = cl.post('/api/next/placement', {'answers': [{'question': i['id'], 'choice': None} for i in t['items'][:4]]})
-        check(who, 'starting check: decided after a band answered "不会"', s == 200 and r.get('done') and r.get('level') == 'A2', r)
+        check(who, 'starting check: decided after a band answered "不会" (A2 mostly wrong: A1)', s == 200 and r.get('done') and r.get('level') == 'A1', r)
     s, pp = cl.post('/api/next/exam/paper', {'exam': 'cet6'})
     # 六级 follows the paper (PRODUCT-CHANGES 第 6 条): 写作, 听力 (2 recordings, 4 questions each), 选词填空 and 长篇匹配
     # (10 each), 仔细阅读 (2 questions a passage, 1–3 passages by the learner's minutes a day, r28), 翻译

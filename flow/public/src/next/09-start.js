@@ -22,12 +22,15 @@
   // One page: what English is for (考试 opens which exam and its date, written to the exam goal of 考试冲刺), then the
   // level to reach, suggested from the exam or the goal. The current level is not asked: until a test says more,
   // materials start one band below the target (level_source 'guess'); 今日 then suggests a test (levelGuessHTML).
-  const BANDS = ['A2', 'B1', 'B2', 'C1'];
-  const below = t => BANDS[Math.max(0, BANDS.indexOf(t) - 1)] || 'B1';
+  // A1 (起步) is where 我是零基础 starts (ZERO_LEVEL, with target A2), never a target and never a guess from the target
+  // alone: target A2 (中考, say) starts at A2. Otherwise A1 comes only from a test or from choosing it in 我的.
+  const BANDS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+  const ZERO_LEVEL = 'A1';
+  const below = t => BANDS[Math.max(1, BANDS.indexOf(t) - 1)];
   // 每天大概多久 chosen (新手引导, or 我的 → 学习目标和水平), not the 10 the plan uses meanwhile (next_service minutes_set);
   // a guest's profile has minutes only once chosen
   const minutesSet = p => !!p && (p.minutes_set != null ? !!p.minutes_set : !!p.minutes);
-  // 现在的水平 never measured: 还没测, not the A2 (or one band below the target) the texts start from meanwhile.
+  // 现在的水平 never measured: 还没测, not the band below the target (A1 for 零基础) the texts start from meanwhile.
   // Signed in, 今日's level_guess says so (no test of 能力 or 测词汇量 yet); a guest's profile says how it was set.
   const levelUntested = p => (S.user ? !!(S.home && S.home.level_guess) : !!p && p.level_source === 'guess');
   async function welcome(edit) {
@@ -127,7 +130,7 @@
       const btn = e.currentTarget; btn.disabled = true;
       const exam = hasExam() ? st.exam : '', date = exam ? document.getElementById('wgDateIn').value : '';
       // the level: from the starting check if it was just taken; from 我的 as chosen (or kept); otherwise one band below the target
-      const level = S.placed ? S.placed : edit ? st.level || below(st.target) : below(st.target);
+      const level = S.placed ? S.placed : edit ? st.level || below(st.target) : zero ? ZERO_LEVEL : below(st.target);
       const source = S.placed ? 'placed' : edit && st.level === cur.level ? (cur.level_source || 'self') : edit && st.level ? 'self' : 'guess';
       const prof = { goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, exam, exam_date: date, weekly_goal: st.days,
                      ...(st.minutes ? { minutes: st.minutes } : {}), ...(phase1On() ? { identity: st.identity, grade: st.grade } : {}) };
@@ -154,7 +157,7 @@
     return made;
   }
 
-  // 今日: the level was never measured (guessed from the target, or 我是零基础 from A2) and nothing has been tested yet;
+  // 今日: the level was never measured (guessed from the target, or 我是零基础 from A1) and nothing has been tested yet;
   // one notice offers the 3-minute 测词汇量 (50-words.js, recorded as 能力's vocabulary: then the notice goes) and 能力's
   // tests (PRODUCT-CHANGES 3). 「以后再说」 puts it off for a week.
   function levelGuessHTML(h) {

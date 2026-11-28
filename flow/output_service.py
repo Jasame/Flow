@@ -18,7 +18,8 @@ from lab_service import Shape, mbool, mheard, mnum  # lenient readers of what a 
 # 「模型没写总评」 (语流 12), so the text lives in one place.
 SUMMARY_FILLER = '这一轮练完了，下面是具体的反馈。'
 
-LEVEL_NOTE = {'A2': '学习者是入门水平，反馈用简单中文，示范用最常见的词和短句。', 'B1': '学习者是中级水平，反馈用中文，示范句清楚自然。',
+LEVEL_NOTE = {'A1': '学习者是起步水平（零基础），反馈用简单中文，一次只改最要紧的一处，示范用最常见的词和很短的句子。',
+              'A2': '学习者是入门水平，反馈用简单中文，示范用最常见的词和短句。', 'B1': '学习者是中级水平，反馈用中文，示范句清楚自然。',
               'B2': '学习者是中高级水平，关注搭配、语气和衔接。', 'C1': '学习者是高级水平，关注措辞精确、语域和行文层次。'}
 # learner2's paragraph ended with a concluding sentence and the feedback still said 「加一句结尾」 (ai-eval.json:
 # content.writing_feedback): the marking prompts (essay here, writing_service.prompt, ability_radar.judged) say this

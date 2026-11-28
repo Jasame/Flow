@@ -22,7 +22,7 @@ sys.path.insert(0, str(FLOW))
 import question_quality as QQ  # noqa: E402
 
 V5 = FLOW / 'corpus_data' / 'v5'
-NAME = re.compile(r'(campus|travel|life|work|culture|science)\.(A2|B1|B2|C1)(?:\.\d+)?\.json')
+NAME = re.compile(r'(campus|travel|life|work|culture|science)\.(A1|A2|B1|B2|C1)(?:\.\d+)?\.json')
 
 
 def enc(s):

@@ -1,0 +1,165 @@
+[
+ {
+  "id": "v5-campus-a1-is-this-seat-free",
+  "title": "第一节课，认识同学",
+  "title_en": "Is This Seat Free?",
+  "summary_zh": "赵晴第一天上课，旁边坐下一位新同学本：问座位、互相介绍、聊学什么专业。学会在课堂上认识同学的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "campus",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "campus-life",
+   "daily-life"
+  ],
+  "lesson": 11,
+  "body": "Ben: Hi, is this seat free? Zhao Qing: Yes, please sit down. Ben: Thanks. I'm Ben. Zhao Qing: I'm Zhao Qing. Ben: Is this your first class? Zhao Qing: Yes, it is. I'm a little nervous. Ben: Me too. What do you study? Zhao Qing: I study business. And you? Ben: I study computer science. Zhao Qing: Cool. Do you know the teacher? Ben: No, but my friend says she's very nice. Zhao Qing: Good to hear.",
+  "zh": [
+   "本：嗨，这个座位有人吗？",
+   "赵晴：没人，请坐。",
+   "本：谢谢。",
+   "我叫本。",
+   "赵晴：我叫赵晴。",
+   "本：这是你的第一节课吗？",
+   "赵晴：是的。",
+   "我有点紧张。",
+   "本：我也是。",
+   "你学什么专业？",
+   "赵晴：我学商科。",
+   "你呢？",
+   "本：我学计算机。",
+   "赵晴：挺好的。",
+   "你认识老师吗？",
+   "本：不认识，不过我朋友说她人很好。",
+   "赵晴：那太好了。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "赵晴和本是在什么时候认识的？",
+    "options": [
+     "At lunch after class",
+     "Before their first class",
+     "At a party at night",
+     "On the bus to school"
+    ],
+    "answer": 1,
+    "evidence": "Is this your first class?"
+   },
+   {
+    "type": "detail",
+    "prompt": "赵晴学什么？",
+    "options": [
+     "Computer science",
+     "Music",
+     "Business",
+     "English"
+    ],
+    "answer": 2,
+    "evidence": "I study business."
+   },
+   {
+    "type": "inference",
+    "prompt": "本为什么觉得老师人好？",
+    "options": [
+     "他的朋友这样说",
+     "他以前上过她的课",
+     "老师对他笑了",
+     "老师是他的朋友"
+    ],
+    "answer": 0,
+    "evidence": "No, but my friend says she's very nice."
+   },
+   {
+    "type": "vocab",
+    "prompt": "“Is this seat free?” 是什么意思？",
+    "options": [
+     "这个座位免费吗？",
+     "这个座位是你的吗？",
+     "这个座位好坐吗？",
+     "这个座位有人吗？"
+    ],
+    "answer": 3,
+    "evidence": "Hi, is this seat free?"
+   }
+  ],
+  "dictation_index": 9,
+  "vocabulary": [
+   {
+    "term": "seat",
+    "meaning": "座位",
+    "example": "Please take a seat."
+   },
+   {
+    "term": "class",
+    "meaning": "课；一节课",
+    "example": "Our English class starts at nine."
+   },
+   {
+    "term": "study",
+    "meaning": "学习；学（某个专业）",
+    "example": "I study English every day."
+   },
+   {
+    "term": "nervous",
+    "meaning": "紧张的",
+    "example": "I am nervous before exams."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "is this seat free",
+    "meaning": "这个座位有人吗",
+    "note": "free 在这里是「空着的」，不是「免费」。"
+   },
+   {
+    "text": "please sit down",
+    "meaning": "请坐",
+    "note": "请别人坐下时说。"
+   },
+   {
+    "text": "a little nervous",
+    "meaning": "有点紧张",
+    "note": "a little + 形容词，说「有点……」。"
+   },
+   {
+    "text": "What do you study",
+    "meaning": "你学什么（专业）",
+    "note": "大学里认识新同学常问。"
+   },
+   {
+    "text": "Me too",
+    "meaning": "我也是",
+    "note": "同意对方，口语里很常用。"
+   },
+   {
+    "text": "Good to hear",
+    "meaning": "那太好了",
+    "note": "听到好消息时的回应。"
+   }
+  ],
+  "grammar": [
+   "tense-present"
+  ],
+  "knowledge": [
+   {
+    "node": "tense-present",
+    "quote": "No, but my friend says she's very nice.",
+    "explanation": "说别人说的话、做的事，he / she / my friend 后面的动词加 s：my friend says，she studies。"
+   }
+  ],
+  "speaking": "两人练习：在教室里问座位、互相介绍名字，再问一句对方学什么。",
+  "writing": "用 20–30 个英文词介绍你学的专业或你在学的一门课：学什么、喜欢不喜欢。",
+  "task": {
+   "prompt": "仿照这句，说一说你学什么。",
+   "model": "I study business."
+  },
+  "tags": [
+   "校园",
+   "认识同学"
+  ],
+  "source": "Flow 编辑部原创"
+ }
+]

@@ -30,7 +30,7 @@ class WelcomeTests(unittest.TestCase):
         self.assertEqual((p['exam'], p['exam_date']), ('cet6', self.day(40)))
         self.assertEqual((p['themes'], p['minutes']), ([], 10))
         self.assertEqual(sp.goal(self.c, 1)['exam'], 'cet6')  # the same field 考试冲刺 reads
-        self.assertEqual(nx.save_profile(self.c, 2, {'goal': 'daily', 'target': 'A2'})[0]['profile']['level'], 'A2')  # nothing below A2
+        self.assertEqual(nx.save_profile(self.c, 2, {'goal': 'daily', 'target': 'A2'})[0]['profile']['level'], 'A2')  # a guess: nothing below A2 (A1 is for 零基础)
         self.assertEqual(nx.save_profile(self.c, 2, {'goal': 'daily'})[1], 400)  # neither a level nor a target
         self.assertEqual(nx.save_profile(self.c, 2, {'goal': 'exam', 'target': 'B1', 'exam': 'toefl'})[1], 400)
 

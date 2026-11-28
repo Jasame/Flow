@@ -81,7 +81,7 @@
     '系统权限': 'System permissions', '麦克风、通知': 'Microphone, notifications',
     '更多': 'More', '认识语流、匿名问卷、新手引导': 'About Flow, survey, tour',
     '还没有设置水平': 'Level not set', '每天 {n} 分钟': '{1} min a day', '每天多久还没设': 'Daily time not set',
-    '入门（A2）': 'Elementary (A2)', '中级（B1）': 'Intermediate (B1)', '中高级（B2）': 'Upper intermediate (B2)', '高级（C1）': 'Advanced (C1)',
+    '起步（A1）': 'Beginner (A1)', '入门（A2）': 'Elementary (A2)', '中级（B1）': 'Intermediate (B1)', '中高级（B2）': 'Upper intermediate (B2)', '高级（C1）': 'Advanced (C1)',
     '本周学习天数': 'Days this week', '学完的材料': 'Texts done', '单词与表达': 'Words and expressions',
     '登录后才能保存进度、收藏表达和使用 AI。': 'Sign in to save progress and expressions, and to use AI.',
     '已退出': 'Signed out',

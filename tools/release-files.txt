@@ -99,6 +99,7 @@ flow/corpus_data/shadow-eval.json
 flow/corpus_data/tem4.json
 flow/corpus_data/updates.json
 flow/corpus_data/v5/SPEC.md
+flow/corpus_data/v5/campus.A1.json
 flow/corpus_data/v5/campus.A2.2.json
 flow/corpus_data/v5/campus.A2.3.json
 flow/corpus_data/v5/campus.A2.json
@@ -132,6 +133,7 @@ flow/corpus_data/v5/culture.C1.4.json
 flow/corpus_data/v5/culture.C1.5.json
 flow/corpus_data/v5/culture.C1.6.json
 flow/corpus_data/v5/culture.C1.json
+flow/corpus_data/v5/life.A1.json
 flow/corpus_data/v5/life.A2.2.json
 flow/corpus_data/v5/life.A2.3.json
 flow/corpus_data/v5/life.A2.json
@@ -164,6 +166,7 @@ flow/corpus_data/v5/science.C1.3.json
 flow/corpus_data/v5/science.C1.4.json
 flow/corpus_data/v5/science.C1.5.json
 flow/corpus_data/v5/science.C1.json
+flow/corpus_data/v5/travel.A1.json
 flow/corpus_data/v5/travel.A2.2.json
 flow/corpus_data/v5/travel.A2.3.json
 flow/corpus_data/v5/travel.A2.json
@@ -180,6 +183,7 @@ flow/corpus_data/v5/travel.C1.3.json
 flow/corpus_data/v5/travel.C1.4.json
 flow/corpus_data/v5/travel.C1.5.json
 flow/corpus_data/v5/travel.C1.json
+flow/corpus_data/v5/work.A1.json
 flow/corpus_data/v5/work.A2.2.json
 flow/corpus_data/v5/work.A2.3.json
 flow/corpus_data/v5/work.A2.json
