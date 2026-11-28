@@ -162,6 +162,7 @@ window.__flowAppTransport = {
   - `ask()` 为 true 就是学员打开了 App 的提醒，关过的也重新打开（系统的问题只问一次，后面直接给 true）。
 - `sync(r)`：r 是 `/api/next/vocab` 的 `reminder`（`{hour, once, enabled, has_email}`）加上 `forecast`。`{app: false}` 或 `sync(null)`：关掉 App 的提醒。
   网页在改了提醒（每天的钟点、这次什么时候复习、取消这次）以后、学员点「到点用 App 通知提醒」以后调用。
+  退出登录（或退出所有设备）时勾了「也清掉这台设备上的学习设置」（81-me.js `clearStudyHere`，2026-11-28）：网页调 `off()`，没有 `off` 的旧版调 `sync(null)`；`has('notify')` 为 false（鸿蒙）或没有 `FlowApp` 就什么都不调。
 - `pending()` → `[{id, at, title, body}]`。
 - 规矩：
   - `enabled` 只管邮件，App 通知不看它：学员点了「到点用 App 通知提醒」（ask() 为 true）就排。

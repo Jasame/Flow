@@ -867,6 +867,52 @@ class AuthSheetTests(unittest.TestCase):
         self.assertIn('authKeep(form, tab);', shell)
 
 
+class SignOutClearTests(unittest.TestCase):
+    """退出登录后目标还在设备上 (PRODUCT-CHANGES 10, 81-me.js): 退出登录 and 退出所有设备 ask whether this device's learning
+    settings go too; ticked, the guest's goal and level and the rest go, the device's own choices stay, and the app's
+    review reminders are turned off where the app has them (docs/native-bridge.md §5), nothing native without FlowApp."""
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def page(self, app_js):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        parts = [_re.search(r"  const appNotifyHere = .*?\n", me).group(0), _re.search(r"  function clearStudyHere\(.*?\n  }\n", me, _re.S).group(0)]
+        head = ('const store = {"flow-next-guest": "{}", "flow-next-guest-test": "{}", "flow-next-lib-theme": "1", "flow-accent-guest": "1",'
+                ' "flow-lang-guest": "1", "flow-level-hint-later": "1", "flow-next-voice": "1", "flow-next-text": "1", "flow-signed-in": "1"};'
+                'const save = (k, v) => { if (v == null) delete store[k]; else store[k] = JSON.stringify(v); };'
+                'const S = { guest: { goal: "work", level: "B2" }, placed: "x" }; const calls = [];' + app_js)
+        out = subprocess.run(['node', '-e', head + ''.join(parts) + 'clearStudyHere(); setTimeout(() => console.log(JSON.stringify({ keys: Object.keys(store).sort(), guest: S.guest, calls })), 0);'],
+                             capture_output=True, text=True, check=True).stdout
+        return json.loads(out)
+
+    def test_ticked_clears_the_guests_settings_and_keeps_the_devices_choices(self):
+        got = self.page('')
+        self.assertEqual(got['keys'], ['flow-next-text', 'flow-next-voice', 'flow-signed-in'])
+        self.assertIsNone(got['guest']); self.assertEqual(got['calls'], [])
+
+    def test_the_apps_reminders_go_off_only_where_the_app_has_them(self):
+        off = self.page('window = globalThis; FlowApp = { has: f => f === "notify", notify: { off() { calls.push("off"); return Promise.resolve(); }, sync(r) { calls.push(["sync", r]); } } };')
+        self.assertEqual(off['calls'], ['off'])
+        old = self.page('window = globalThis; FlowApp = { has: f => f === "notify", notify: { sync(r) { calls.push(["sync", r]); } } };')  # an app without off()
+        self.assertEqual(old['calls'], [['sync', None]])
+        harmony = self.page('window = globalThis; FlowApp = { has: () => false, notify: { off() { calls.push("off"); } } };')  # HarmonyOS: no notify
+        self.assertEqual(harmony['calls'], [])
+        broken = self.page('window = globalThis; FlowApp = { has: () => true, notify: { off() { throw new Error("no"); } } };')  # the app's trouble is not the page's
+        self.assertEqual(broken['keys'], ['flow-next-text', 'flow-next-voice', 'flow-signed-in'])
+
+    def test_both_ways_of_signing_out_ask_and_unticked_is_as_before(self):
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn("document.getElementById('out').onclick = () => signOutSheet(false);", me)
+        self.assertIn('function signOutEverywhere() { signOutSheet(true); }', me)
+        sheet = me[me.index('function signOutSheet('):me.index('const appNotifyHere')]
+        self.assertIn("tickbox('clear')", sheet); self.assertNotIn('checked', sheet.split("tickbox('clear')")[0][-80:])  # never ticked beforehand
+        self.assertIn("api('/api/logout', all ? { all: true } : {})", sheet)
+        self.assertIn('if (clear) clearStudyHere();', sheet)
+        self.assertIn('accountChanged();', sheet); self.assertIn('snapClear();', sheet)
+
+
 class IntroStepsTests(unittest.TestCase):
     """新手引导缩短 (PRODUCT-CHANGES 2, 08-intro.js): the setting steps end on 都设好了, the places only when asked for;
     the profile they save carries the minutes and exam date chosen; 我的 says 还没设 for minutes never chosen."""
