@@ -360,8 +360,9 @@ document.documentElement.classList.add('js');
 
   /* ---------- 下载安装 (#download): /download/latest.json says which installer each platform gets now
      ({"android"|"windows"|"mac": {version, file, size, sha256, date, cert?}}; put on the server by hand, nginx serves
-     it, app.py answers {} where nobody has). A listed platform gets its button, version, size and SHA-256; the others
-     keep 即将开放. 下载安装 first opens a sheet with what the app is, who makes it, the permissions, the privacy notes
+     it, app.py answers {} where nobody has). A listed platform gets its button, version, size and SHA-256, and its
+     install step for people on an old build (「已经装了 1.0.1 的」, data-upgrade) shows unless the listed one is that
+     build; the others keep 即将开放 and no such step (there is nothing to download yet). 下载安装 first opens a sheet with what the app is, who makes it, the permissions, the privacy notes
      and the checksum; the file only comes with 下载 there (or 取消). ---------- */
   const mb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(apk|exe|dmg|deb|AppImage)$/, SHA256 = /^[0-9a-f]{64}$/, CERT = /^[0-9A-Fa-f:]{64,95}$/;
@@ -380,7 +381,8 @@ document.documentElement.classList.add('js');
         meta.textContent = ver; meta.hidden = !ver;
         $('.dl-hash', sum).textContent = a.sha256; sum.hidden = false;
         if (cert) { const c = $('.dl-cert', sum); $('code', c).textContent = cert; c.hidden = false; }
-        if (chip) { chip.textContent = '可以下载'; chip.className = 'app-chip ok'; }
+        if (chip) { chip.textContent = chip.dataset.chip || '可以下载'; chip.className = 'app-chip ok'; }
+        $$('[data-upgrade]', box.closest('.app-card')).forEach(li => { if (a.version && a.version !== li.dataset.upgrade) li.hidden = false; });
         if (!ask || !ask.showModal) return;  // no sheet in this browser: the button downloads at once
         btn.addEventListener('click', e => {
           e.preventDefault();
