@@ -123,6 +123,26 @@ class ClassicArchivedTests(Servers):
         self.assertEqual(steps, [' data-upgrade="1.0.1" hidden', ' data-upgrade="0.1.0" hidden', ' data-upgrade="0.1.0" hidden'])
         js = (Path(app.ROOT) / 'public' / 'about.js').read_text(encoding='utf-8')
         self.assertIn("a.version !== li.dataset.upgrade) li.hidden = false", js)
+        # 选择你的设备 (the owner, 2026-11-28: 安装说明太长): one button per card, hidden until about.js shows this device's
+        # card (网页版 when unknown or inside a 语流 App); without the script every card shows
+        bar = sec[sec.index('data-app-pick'):sec.index('class="app-list')]
+        self.assertIn('data-app-pick hidden>', bar)
+        self.assertEqual(re.findall(r'data-pick="([\w-]+)" aria-controls="app-\1"', bar), re.findall(r'data-app="([\w-]+)"', sec))
+        for k in re.findall(r'data-app="([\w-]+)" id="app-\1"', sec):
+            self.assertIn(f'<button type="button" class="app-tab" data-pick="{k}"', bar)
+        self.assertEqual(len(re.findall(r'data-app="([\w-]+)" id="app-\1"', sec)), 7)
+        self.assertNotRegex(sec, r'class="app-card[^"]*\brv\b')  # a hidden card never comes in: the list does
+        self.assertIn("pickApp(inApp() ? 'web' : PICK[deviceKind()] || 'web');", js)
+        self.assertIn("inApp(), go = app ? ['在其他设备上用'", js)  # in 语流's own app the first screen does not offer it
+        # the long parts sit in 更多, closed: warnings, permissions and the notes for older builds
+        for cls in ('app-warn', 'app-perm', 'app-perks'):
+            for m in re.finditer(f'class="{cls}"', sec):
+                self.assertGreater(sec.rfind('<details class="app-more">', 0, m.start()), sec.rfind('</details>', 0, m.start()), cls)
+        for m in re.finditer('data-upgrade=', sec):
+            self.assertGreater(sec.rfind('<details class="app-more">', 0, m.start()), sec.rfind('</details>', 0, m.start()))
+        self.assertLessEqual(max(len(re.findall('<li', ol)) for ol in re.findall(r'</div>\s*<ol class="app-steps">(.*?)</ol>\s*<details', sec, re.S)), 2)
+        # nothing empty for a screen reader to land on
+        self.assertIsNone(re.search(r'<h[1-6][^>]*>\s*</h[1-6]>', body)); self.assertNotIn('src=""', body)
         with tempfile.TemporaryDirectory() as d, patch.object(app, 'DOWNLOADS', Path(d)):
             self.assertEqual(self.call(self.site, '/download/latest.json')[:2], (200, {}))  # nothing yet: 即将开放
             apk = Path(d) / 'flow-android-1.2.3.apk'; apk.write_bytes(b'PK\x03\x04 an installer')

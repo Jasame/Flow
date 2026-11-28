@@ -609,20 +609,40 @@ document.documentElement.classList.add('js');
     if (/Linux|X11/.test(ua)) return 'linux';
     return '';
   }
+  // inside one of 语流's own apps (FlowApp, or the shell's mark at the end of the User-Agent): nothing to download here
+  const inApp = () => !!window.FlowApp || /\bFlow(Android|iOS|Desktop|Harmony)\//.test(navigator.userAgent || '');
+  /* ---------- 选择你的设备 (#download, the owner 2026-11-28: 安装说明太长): one card at a time, this device's; the
+     buttons above switch (aria-pressed, aria-controls), the others are hidden, not removed. 网页版 when the device is
+     unknown, on iPhone and iPad (the App is not out yet; the web card says how to put the site on the home screen) and
+     inside 语流's own apps. Without the script the buttons stay hidden and every card shows. ---------- */
+  const PICK = { android: 'android', windows: 'windows', mac: 'mac', linux: 'linux', harmony: 'harmony' };
+  let pickApp = () => {};
+  function appPick() {
+    const bar = $('[data-app-pick]'), sec = $('#download'); if (!bar || !sec) return;
+    const cards = $$('[data-app]', sec), btns = $$('[data-pick]', bar);
+    pickApp = k => {
+      if (!cards.some(c => c.dataset.app === k)) k = 'web';
+      cards.forEach(c => { c.hidden = c.dataset.app !== k; });
+      btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pick === k)));
+    };
+    bar.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) pickApp(b.dataset.pick); });
+    pickApp(inApp() ? 'web' : PICK[deviceKind()] || 'web');
+    bar.hidden = false; sec.classList.add('picked');
+  }
   const DL_GO = {
     android: ['下载安卓 App', '[data-app=android]', 'android'], windows: ['下载 Windows 版', '[data-app=windows]', 'windows'],
     mac: ['下载 Mac 版', '[data-app=mac]', 'mac'], linux: ['下载 Linux 测试版', '[data-app=linux]', ''],
     ios: ['加到 iPhone 主屏幕', '[data-app=web]', ''], harmony: ['鸿蒙版内测中', '[data-app=harmony]', '']
   };
   function downloadEntry() {
-    const go = DL_GO[deviceKind()];
+    const app = inApp(), go = app ? ['在其他设备上用', '[data-app=web]', ''] : DL_GO[deviceKind()];  // in an app: not 「下载安卓 App」
     $$('[data-dl-go]').forEach(a => {
       const t = $('.hd-t', a);
       if (go && t) t.textContent = go[0];
       a.addEventListener('click', e => {
         const card = go && $(go[1]);
         if (!card) return;  // no idea which device: the plain #download jump
-        e.preventDefault();
+        e.preventDefault(); pickApp(card.dataset.app);
         card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
         const btn = go[2] && $('[data-dl="' + go[2] + '"] .dl-btn');
         if (btn && btn.getAttribute('href')) setTimeout(() => btn.click(), 450);  // the installer is listed: its sheet
@@ -663,7 +683,7 @@ document.documentElement.classList.add('js');
   }
 
   function start() {
-    taps(); hero(); reveal(); pauseOffscreen(); statusBars(); story(); lookup(); curve(); levels(); graph(); radar(); shelf(); timers(); faq(); downloads(); harmony(); downloadEntry(); ctaReveal(); scrollCue(); film(); scrolling();
+    taps(); hero(); reveal(); pauseOffscreen(); statusBars(); story(); lookup(); curve(); levels(); graph(); radar(); shelf(); timers(); faq(); appPick(); downloads(); harmony(); downloadEntry(); ctaReveal(); scrollCue(); film(); scrolling();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
