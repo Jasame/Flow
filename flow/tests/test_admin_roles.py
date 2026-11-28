@@ -79,6 +79,12 @@ class ClassicArchivedTests(Servers):
         self.assertIn(b'data-channel="prod"', body); self.assertIn("script-src 'self'", h['Content-Security-Policy'])
         self.assertNotIn('内测'.encode(), body[:body.index(b'<main')])  # 语流's page has no 内测版 line, not even hidden
         self.assertNotIn(b'<script>', body); self.assertNotIn(b' style="', body)  # nothing inline: the CSP would refuse it
+        css = (Path(app.ROOT) / 'public' / 'about.css').read_text(encoding='utf-8')
+        # the first screen is there at once (no fade-in waiting for the script); further down, parts still come in
+        self.assertIn('.js .hero .rv,.js .hero .display .w,.js .hero .chip{opacity:1;transform:none;transition:none}', css)
+        # wide screens: the cards beside the hero's phone hang off its frame, not over its screen
+        self.assertIn('.c-look,.c-mem{left:auto;right:calc(50% + var(--pw) / 2 - 14px)}', css)
+        self.assertIn('.c-steps,.c-ai{right:auto;left:calc(50% + var(--pw) / 2 - 14px)}', css)
         for name in app.ABOUT_ASSETS:
             st, _, h = self.call(self.site, f'/{name}?v={v}', raw=True)
             self.assertEqual((st, h['Cache-Control']), (200, 'public, max-age=31536000, immutable'), name)

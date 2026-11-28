@@ -340,6 +340,8 @@ document.documentElement.classList.add('js');
     });
   }
 
+  // The first screen is shown at once (about.css: the hero's parts do not wait for .in); these classes only start the
+  // underline under 用起来 and the ring in 记得的概率.
   function hero() {
     const h = $('.hero .display');
     if (h) requestAnimationFrame(() => setTimeout(() => h.classList.add('in'), 60));

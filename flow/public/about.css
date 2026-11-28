@@ -164,6 +164,24 @@ em.ink::after{content:'';position:absolute;left:-2%;right:-2%;bottom:.06em;heigh
 .js .hero-visual.in .chip{opacity:1}
 .js .hero-visual.in .c-look{transition-delay:.7s}.js .hero-visual.in .c-ai{transition-delay:.95s}
 .js .hero-visual.in .c-steps{transition-delay:1.2s}.js .hero-visual.in .c-mem{transition-delay:1.45s}
+/* the first screen is there from the first paint (design review, 2026-11-28): the hero's text, buttons, phone and
+   cards do not wait for about.js to add .in; only the sections further down come in as they are scrolled to */
+.js .hero .rv,.js .hero .display .w,.js .hero .chip{opacity:1;transform:none;transition:none}
+/* wide screens: the cards hang off the phone's edges (14px over its frame, where the screenshot has its blank margin)
+   instead of over the screen, so they cover none of 今日 (the green 继续今天的练习, the week card, the list); the
+   phone's width is --pw. Between 900 and 1159px there is less room beside the phone: two smaller cards only. */
+@media (min-width:900px){
+  .hero-visual{--pw:min(310px,calc((100vh - 180px) * .44))}
+  .hero-visual>.parallax{width:var(--pw)}
+  .c-look,.c-mem{left:auto;right:calc(50% + var(--pw) / 2 - 14px)}
+  .c-steps,.c-ai{right:auto;left:calc(50% + var(--pw) / 2 - 14px)}
+  .c-steps{display:grid;grid-template-columns:auto auto}
+  .c-ai{top:2%}
+}
+@media (min-width:900px) and (max-width:1159px){
+  .chip{font-size:12.5px;padding:8px 11px}
+  .c-ai,.c-mem{display:none}
+}
 /* 往下看看 (the owner, 2026-11-26: 引导用户向下滑): grey, never the accent colour; on phones right under the facts with the
    phone picture peeking below it, on wide screens at the bottom of the first screen; it fades out on the first scroll
    and stays away (about.js scrollCue); with 减少动态效果 the arrow stands still */
@@ -194,7 +212,6 @@ em.ink::after{content:'';position:absolute;left:-2%;right:-2%;bottom:.06em;heigh
   .hero>.wrap{width:100%}
   .hero-grid{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:40px}
   .hero .display{font-size:clamp(46px,6.1vw,72px)}  /* 「每天一篇短文，」 stays on one line beside the phone */
-  .hero-visual>.parallax{width:min(310px,calc((100vh - 180px) * .44))}
   .scroll-cue{position:fixed;left:50%;bottom:18px;margin:0;transform:translateX(-50%);z-index:5}
 }
 
