@@ -117,6 +117,12 @@ class ClassicArchivedTests(Servers):
                          ['android', 'windows', 'mac', 'linux-appimage', 'linux-deb'])
         self.assertEqual(re.findall(r'aria-disabled="true">([^<]*)</a>', sec),
                          ['即将开放'] * 3 + ['AppImage（即将开放）', 'deb（即将开放）'])
+        self.assertEqual(re.findall(r'data-chip[^>]*>([^<]*)<', sec), ['即将开放'] * 3 + ['测试版 · 即将开放'])
+        # 「已经装了 1.0.1 的：请在这里下载新版」 only once there is a download here (about.js downloads() shows it)
+        steps = re.findall(r'<li([^>]*)>已经装了', sec)
+        self.assertEqual(steps, [' data-upgrade="1.0.1" hidden', ' data-upgrade="0.1.0" hidden', ' data-upgrade="0.1.0" hidden'])
+        js = (Path(app.ROOT) / 'public' / 'about.js').read_text(encoding='utf-8')
+        self.assertIn("a.version !== li.dataset.upgrade) li.hidden = false", js)
         with tempfile.TemporaryDirectory() as d, patch.object(app, 'DOWNLOADS', Path(d)):
             self.assertEqual(self.call(self.site, '/download/latest.json')[:2], (200, {}))  # nothing yet: 即将开放
             apk = Path(d) / 'flow-android-1.2.3.apk'; apk.write_bytes(b'PK\x03\x04 an installer')
