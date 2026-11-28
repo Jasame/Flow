@@ -102,7 +102,7 @@
     // the word itself plays too (like the speaker beside its phonetics); a tap on it answers nothing
     const sayBtn = (label, big) => `<button class="icon-btn ${big ? 'big' : 'say-btn'}" id="sayW" type="button" aria-label="${label}（AI 朗读）">${ICON.speak}</button>`;
     // the word's own letters play it (not the whole row: a tap beside it is a tap on the card, 「点哪儿都行」)
-    const wordHTML = (cls) => `<div class="wordbig${cls || ''}"><span class="tapsay">${esc(c.text)}</span></div><div class="ph">${esc(c.phonetic || '')}${sayBtn('播放读音')}</div>`;
+    const wordHTML = (cls) => `<div class="wordbig${cls || ''}"><span class="tapsay">${esc(c.text)}</span></div><div class="ph">${phHTML(c.phonetic)}${sayBtn('播放读音')}</div>`;
     let undo = null;  // the latest rating, while it can be taken back (撤销)
     // the answer shown and not yet rated: 撤销 turns the card back (a slip on the front, a tap or a button, sent nothing)
     let peek = null;

@@ -1190,3 +1190,35 @@ class WordPlanGoalTests(unittest.TestCase):
         r = vs.rate(self.c, 1, {'id': first['id'], 'rating': 'good'})[0]
         self.assertEqual(r['card']['state'], 'learning')
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=1').fetchone()[0], 1)
+
+
+class PhoneticAccentTests(unittest.TestCase):
+    """PRODUCT-CHANGES 10 (音标和朗读口音一致): the dictionary's transcriptions are British; they always show, and with an
+    American voice (S.voice us-*, the default) they are marked 「英」 (英式音标 for a screen reader), on every page."""
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def test_the_dictionarys_transcriptions_are_british(self):
+        d = nx.dictionary()
+        for w, ph in (('water', 'ˈwɔːtə'), ('car', 'kɑː'), ('hot', 'hɒt'), ('go', 'əʊ'), ('nurse', 'nɜːs')):
+            self.assertIn(ph, d[w]['phonetic'], w)  # no r after a vowel, ɒ and əʊ: British, not American
+
+    def test_with_an_american_voice_it_is_marked_british(self):
+        import shutil, subprocess
+        head = (self.SRC / '00-head.js').read_text(encoding='utf-8')
+        self.assertIn("const PH_ACCENT = 'uk';", head)
+        for f in ('60-review.js', '50-words.js', '30-lookup.js', '21-study-listen.js', '42-exam.js', '72-sounds.js'):
+            js = (self.SRC / f).read_text(encoding='utf-8')
+            self.assertIn('phHTML(', js, f)
+            self.assertNotRegex(js, r'esc\((?:c|w|x|e)\.phonetic', f)  # none drawn without the mark
+        self.assertIn('.ph-tag{', (self.SRC / '30-words.css').read_text(encoding='utf-8'))
+        self.assertIn('音标前面标一个「英」', (self.SRC / '81-me.js').read_text(encoding='utf-8'))
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        fn = re.search(r"  const PH_ACCENT = 'uk';\n  function phHTML\(p\) \{.*?\n  \}\n", head, re.S).group(0)
+        stub = "const S = {}; let LANG = 'zh'; const zhEn = (zh, en) => LANG === 'en' ? en : zh; const esc = s => String(s).replace(/</g, '&lt;');"
+        js = stub + fn + """const out = []; for (const v of ['us-f', 'uk-m', '']) { S.voice = v; out.push(phHTML('[ˈwɔːtə]'), phHTML(null)); }
+          LANG = 'en'; S.voice = 'us-m'; out.push(phHTML('[kɑː]')); console.log(JSON.stringify(out));"""
+        out = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        mark = lambda zh, sr, p: f'<span class="ph-uk"><span class="ph-tag" aria-hidden="true">{zh}</span><span class="sr-only">{sr}</span>{p}</span>'
+        self.assertEqual(out, [mark('英', '英式音标', '[ˈwɔːtə]'), '', '[ˈwɔːtə]', '', mark('英', '英式音标', '[ˈwɔːtə]'), '',  # no voice: us-f
+                               mark('UK', 'UK phonetics', '[kɑː]')])
