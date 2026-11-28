@@ -1041,7 +1041,7 @@ class SignOutClearTests(unittest.TestCase):
         self.assertIn("'flow-next-review-other'", data[data.index('function snapClear'):])  # 错题和句型's offline copy goes at sign-out
         doc = (self.SRC / '81-privacy.js').read_text(encoding='utf-8')
         doc = doc[doc.index('function docOver('):]
-        self.assertIn('pageBehind(el, true); show(id);', doc); self.assertIn("el.remove(); pageBehind(el, false);", doc)  # a dialog like the others
+        self.assertIn('pageBehind(el, true)', doc); self.assertIn('pageBehind(el, false)', doc)  # a dialog like the others
         self.assertIn('e.preventDefault(); fs[to].focus();', doc)  # Tab goes round inside it
         self.assertIn('accountChanged();', sheet); self.assertIn('snapClear();', sheet)
 
@@ -1105,6 +1105,24 @@ class DialogPageBehindTests(unittest.TestCase):
         self.assertIn('pageBehind(el, true);', tour); self.assertIn('pageBehind(TOUR.el, false); TOUR.el.remove();', tour)
         wx = shell[shell.index('  function wechatBar('):shell.index('  function bindMailNudge(')]
         self.assertIn("g.setAttribute('aria-modal', 'true')", wx); self.assertIn('pageBehind(g, true)', wx); self.assertIn("e.key === 'Escape'", wx)
+
+    def test_the_terms_over_the_sign_up_sheet_hold_the_focus(self):
+        # 《用户协议》 / 《隐私和数据》 opened from 注册 (81-privacy.js docOver): the sheet's focus guard pulled the focus back
+        # out of the layer. Now the layer is a dialog of its own: the page and the sheet behind it are out of reach while it
+        # is open, the guard lets the focus into it, and both come back before the focus goes back to the link.
+        priv = (self.SRC / '81-privacy.js').read_text(encoding='utf-8')
+        over = priv[priv.index('  function docOver('):priv.index("  document.addEventListener('click', e => {\n    const a = e.target.closest && e.target.closest('a[data-doc]')")]
+        self.assertIn("el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');", over)
+        opened = over[over.index('document.body.appendChild(el);'):]
+        self.assertLess(opened.index('pageBehind(el, true);'), opened.index('show(id);'))
+        self.assertIn("under.setAttribute('aria-hidden', 'true'); under.inert = true;", opened)
+        close = over[over.index('    const close = () => {'):over.index('    // over the sign-up sheet: Esc')]
+        self.assertLess(close.index('under.inert = false'), close.index('back.focus()'))
+        self.assertLess(close.index('pageBehind(el, false)'), close.index('back.focus()'))
+        shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        guard = shell[shell.index("  document.addEventListener('focusin', e => {\n    if (!sheetEl.hidden"):]
+        guard = guard[:guard.index('  });') + 5]
+        self.assertIn('[...DIALOGS].some(d => d !== sheetEl && d.contains && d.contains(e.target))', guard)
 
 
 class IntroStepsTests(unittest.TestCase):
