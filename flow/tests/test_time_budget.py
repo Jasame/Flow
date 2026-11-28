@@ -213,6 +213,19 @@ class StudiedTests(Db):
             p = sk.daily_path(c, self.uid, nx.home(c, self.uid), now)
             self.assertEqual(p['studied'], 6)
             self.assertEqual(p['over'], p['done'] < p['total'])
+            self.assertTrue(p['minutes_set'])
+
+    def test_minutes_never_chosen_are_not_called_the_learners(self):
+        """PRODUCT-CHANGES 10: a newcomer who never chose 每天多久 gets 10 minutes, said as 「还没设」 in 我的 (0023) and as
+        today's plan, not 「你定的」, when the day runs over."""
+        with app.db() as c:
+            nx.save_profile(c, self.uid, {'level': 'B1', 'goal': 'work', 'themes': []})
+            p = sk.daily_path(c, self.uid, nx.home(c, self.uid))
+            self.assertEqual((p['minutes'], p['minutes_set']), (10, False))
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '10-welcome-today.js').read_text(encoding='utf-8')
+        self.assertIn("p.minutes_set === false ? '超过今天计划的' : '超过你定的'", js)
+        me = (Path(app.ROOT) / 'public' / 'src' / 'next' / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn("minutesSet(p) ? `每天 ${p.minutes} 分钟` : '每天多久还没设'", me)
 
 
 class BackTests(Db):

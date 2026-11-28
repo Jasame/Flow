@@ -42,6 +42,7 @@
     '今天的几件事做完了，明天照常。': "Today's tasks are done. Back to normal tomorrow.",
     '今天的几件事做完了，明天照常。{x}': "Today's tasks are done. Back to normal tomorrow. {1}",
     '今天已经学了约 {n} 分钟，超过你定的 {n} 分钟，剩下的可以留到明天。': "You've studied about {1} min today, past your {2} min. The rest can wait until tomorrow.",
+    '今天已经学了约 {n} 分钟，超过今天计划的 {n} 分钟，剩下的可以留到明天。': "You've studied about {1} min today, past today's planned {2} min. The rest can wait until tomorrow.",
     // 每周目标
     '每周学几天': 'Days a week',
     '一周里学够这么多天就算达成。哪天没空也没关系，不会清零；坚持的是一周一周，不是天天打卡。': "Study this many days in a week to reach it. Missing a day is fine and nothing resets: it's about keeping going week by week, not checking in every day.",

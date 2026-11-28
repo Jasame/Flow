@@ -604,8 +604,9 @@ def daily_path(c, uid, home, now=None):
     studied = ps.active_minutes(c, uid, start, now + 1)
     note = '今天练表达，单词留到下次。5 分钟的日子，单词和表达轮着来。' if use_day and not back else ''
     listen = _listen(c, uid, now, minutes, must, extra + week, pick, recite) if nx.phase1() else None
+    # minutes_set: chosen by the learner, or the 10 a newcomer gets until they choose (「超过你定的」 only when chosen)
     return {**({'listen': listen} if listen else {}),
-            'minutes': minutes, 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
+            'minutes': minutes, 'minutes_set': bool(prof.get('minutes_set')), 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
             'must_minutes': sum(s['minutes'] for s in must), 'left_minutes': sum(s['minutes'] for s in must if not s['done']),
             'studied': studied, 'over': studied >= tb.over_at(minutes) and done < len(must), 'back': back, 'also': also}
 
