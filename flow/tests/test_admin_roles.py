@@ -215,6 +215,10 @@ class ClassicArchivedTests(Servers):
         track = page[page.index('class="mq-track"'):page.index('</div></div>', page.index('class="mq-track"'))]
         self.assertEqual(re.findall(r'<span>([^<]+)</span>', track), scenes, 'the scenes running across 认识语流')
         self.assertIn('data-count="__TEXTS__">__TEXTS__</b><span>篇精选短文', page)
+        # the film's length (FILM_SEGS, the long cut) and what the page calls it: 1:21 is 一分多钟, not 一分钟
+        long = sum(float(x) for x in re.findall(r"label: '[^']+', dur: ([\d.]+)", src))
+        self.assertTrue(60 < long < 120, long); self.assertNotRegex(page + src, '一分钟(看懂|动画)'); self.assertIn('先看一分多钟的动画', page)
+        self.assertIn("['专八词汇', 4892, '只收专四没有的词", src)  # an increment on 专四, shown as 「另加 4,892 词」
         body = self.call(self.site, '/about', raw=True)[1].decode()
         with app.db() as c:
             n = sum(1 for _, p in nx._public_packs(c) if nx.featured(p))

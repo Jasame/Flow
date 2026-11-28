@@ -264,7 +264,7 @@ document.documentElement.classList.add('js');
     ['按词频', '从你的水平往上走：按词频排位，基础词汇是最常用的 2000 个词。', [['基础词汇', 1751, '最常用的词，读懂日常文章的地基'], ['进阶词汇', 2538, '读懂一般报刊、课本文章需要的常用词'], ['高阶词汇', 2531, '读懂深度文章和学术入门材料的常见词'], ['精通词汇', 4266, '面向英语专业和高阶考试的较低频词'], ['拓展词汇', 6238, '更少见的词，适合继续扩充词汇量']]],
     ['中学英语', '取自开源英汉词典 ECDICT（MIT 许可）中标为中考、高考的词，按词频排序。', [['中考词汇', 1580, '中考英语词汇，常用词在前'], ['高考词汇', 3647, '高考英语词汇（含中考词），常用词在前']]],
     ['大学英语', '常用词在前，先背最可能遇到的。', [['四级词汇', 3818, '大学英语四级考试大纲词汇'], ['六级词汇', 5362, '大学英语六级考试大纲词汇'], ['考研词汇', 4785, '全国硕士研究生招生考试英语大纲词汇']]],
-    ['英语专业', '按《高等学校英语专业英语教学大纲》的认知词汇量要求，由 Flow 自编。不是官方词表。', [['专四词汇', 6161, '约 6200 词，覆盖四级词汇，常用词在前', '自编 · 非官方词表'], ['专八词汇', 4892, '专四之外再加约 4900 词，覆盖六级、考研词汇', '自编 · 非官方词表']]],
+    ['英语专业', '按《高等学校英语专业英语教学大纲》的认知词汇量要求，由 Flow 自编。不是官方词表。', [['专四词汇', 6161, '约 6200 词，覆盖四级词汇，常用词在前', '自编 · 非官方词表'], ['专八词汇', 4892, '只收专四没有的词，背完专四再背这些；两本合起来约 1.1 万词，覆盖六级、考研词汇', '自编 · 非官方词表', '另加']]],
     ['出国留学', '常用词在前，先背最可能遇到的。', [['雅思词汇', 4705, 'IELTS 常考词汇'], ['托福词汇', 6828, 'TOEFL 常考词汇'], ['GRE 词汇', 7365, 'GRE 常考词汇，难度最高']]],
     ['学术与职场', '改编自 New Academic Word List 1.2 和 Business Service List 1.2（CC BY-SA 4.0 许可），改编后同样以 CC BY-SA 4.0 发布。', [['学术英语', 946, '大学课程和学术论文里最常用的学术词'], ['商务英语', 1721, '商务文件、财经新闻和职场里最常用的词']]],
   ];
@@ -276,7 +276,7 @@ document.documentElement.classList.add('js');
       const g = SHELF[i];
       $$('.tab', tabs).forEach((t, j) => { t.setAttribute('aria-selected', String(j === i)); t.tabIndex = j === i ? 0 : -1; });
       panel.setAttribute('aria-labelledby', 'shelfTab' + i);
-      panel.innerHTML = g[2].map((b, k) => `<div class="book" data-k="${k}"><b>${b[0]}</b><span class="cnt">${b[1].toLocaleString('en-US')}<small>词</small></span><p>${b[2]}</p><div class="bar"><i></i></div>${b[3] ? `<span class="flag">${b[3]}</span>` : ''}</div>`).join('');
+      panel.innerHTML = g[2].map((b, k) => `<div class="book" data-k="${k}"><b>${b[0]}</b><span class="cnt">${b[4] ? `<small class="pre">${b[4]}</small>` : ''}${b[1].toLocaleString('en-US')}<small>词</small></span><p>${b[2]}</p><div class="bar"><i></i></div>${b[3] ? `<span class="flag">${b[3]}</span>` : ''}</div>`).join('');
       $$('.book', panel).forEach((el, k) => { el.style.setProperty('--i', k); $('.bar i', el).style.setProperty('--w', (g[2][k][1] / max).toFixed(3)); });
       requestAnimationFrame(() => requestAnimationFrame(() => $$('.bar', panel).forEach(b => b.classList.add('go'))));
       basis.textContent = g[1];
@@ -402,7 +402,7 @@ document.documentElement.classList.add('js');
     }).catch(() => { /* no list: 即将开放 stays */ });
   }
 
-  /* ---------- 一分钟看懂语流 (#film): one timeline for the stage on this page and for the two videos ----------
+  /* ---------- 一分多钟看懂语流 (#film, 1:21): one timeline for the stage on this page and for the two videos ----------
      draw(t) sets every moving value from the time alone, so playing, jumping to a part and the frame-by-frame
      recording (/about?record=1&cut=long|short; the recorder seeks window.FILM frame by frame and lives with the promo files, not in this repo) show the same picture. Each scene's parts carry
      data-in / data-out (seconds into the scene); --a and --o go 0→1 as a part comes in and goes, and about.css turns
@@ -531,7 +531,7 @@ document.documentElement.classList.add('js');
     function ui() {
       btn.classList.toggle('playing', playing);
       lbl.textContent = playing ? '暂停' : ended ? '再看一遍' : '播放';
-      btn.setAttribute('aria-label', (playing ? '暂停' : ended ? '再看一遍' : '播放') + '：一分钟看懂语流');
+      btn.setAttribute('aria-label', (playing ? '暂停' : ended ? '再看一遍' : '播放') + '：语流介绍动画');
     }
     function show() {
       t = draw(t);

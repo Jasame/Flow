@@ -457,6 +457,7 @@ em.ink::after{content:'';position:absolute;left:-2%;right:-2%;bottom:.06em;heigh
 .book b{font-size:17px}
 .book .cnt{font-family:var(--serif);font-weight:700;font-size:17px;color:var(--green-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
 .book .cnt small{font-family:var(--sans);font-weight:500;font-size:13px;color:var(--muted);margin-left:2px}
+.book .cnt small.pre{margin:0 3px 0 0}  /* 专八: 「另加 4,892 词」, on top of 专四 */
 .book p{grid-column:1/-1;font-size:14px;color:var(--ink2)}
 .bar{grid-column:1/-1;height:4px;margin-top:8px;border-radius:99px;background:var(--sunk);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:inherit;background:var(--green);transform-origin:0 50%;transform:scaleX(0);transition:transform 1s var(--ease);transition-delay:calc(var(--i) * 60ms + .15s)}
