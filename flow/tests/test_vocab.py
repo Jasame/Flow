@@ -674,6 +674,26 @@ class ReviewEndTests(unittest.TestCase):
         for s in ("missed.set(c.id, res.outcome === 'tomorrow' || !before.offline && n.due >= tmr0())", '个过一会儿再来', '${tmrN} 个明天再来'):
             self.assertIn(s, js)
 
+    def test_under_half_remembered_the_heading_says_they_come_back(self):
+        """PRODUCT-CHANGES 10 (鼓励文案): below half remembered, with some forgotten, the heading is 「这一轮复习了 N 个，
+        忘了的明天再来」 and the share goes into the grey line; at half or more, as before."""
+        import shutil, subprocess
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertIn('<h2 class="h2">${endHead(doneIds.size, pct, soonN, tmrN)}</h2>', js)
+        self.assertIn('<span class="muted"> · 记住了 ${pct}%</span>', js)
+        en = (Path(app.ROOT) / 'public' / 'src' / 'next' / '01-en-words.js').read_text(encoding='utf-8')
+        for k in ('这一轮复习了 {n} 个，忘了的明天再来', '这一轮复习了 {n} 个，忘了的过一会儿再来', '这一轮复习了 {n} 个，忘了的过一会儿和明天再来',
+                  '记得的都往后推了。忘了再想起来，正是记牢的过程。', '忘了再想起来，正是记牢的过程。'):
+            self.assertIn(f"'{k}':", en)
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        fn = re.search(r'    const endHead = .*?;\n', js).group(0)
+        cases = [(12, 29, 0, 5), (12, 40, 3, 0), (12, 20, 2, 4), (12, 50, 0, 3), (12, 80, 0, 1), (12, None, 0, 0), (12, 0, 0, 0)]
+        out = json.loads(subprocess.run(['node', '-e', fn + f'console.log(JSON.stringify({json.dumps(cases)}.map(a => endHead(...a))))'],
+                                        capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, ['这一轮复习了 12 个，忘了的明天再来', '这一轮复习了 12 个，忘了的过一会儿再来', '这一轮复习了 12 个，忘了的过一会儿和明天再来',
+                               '这一轮复习了 12 个', '这一轮复习了 12 个', '这一轮复习了 12 个', '这一轮复习了 12 个'])
+
 
 class ReadingLinkedTests(unittest.TestCase):
     def setUp(self):

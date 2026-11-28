@@ -76,6 +76,9 @@
     if (lacking.length && !offline) api('/api/next/vocab/examples', { words: lacking, request_id: rid('ve') }).then(r => {
       Object.entries(r.examples || {}).forEach(([w, ex]) => items.forEach(x => { if (x.text.toLowerCase() === w && !(x.examples || []).length) x.examples = ex; }));
     }).catch(() => {});
+    // The end page's heading: below half remembered, with some forgotten, it says they come back (PRODUCT-CHANGES 10);
+    // the share stays in the grey line under it
+    const endHead = (n, pct, soonN, tmrN) => `这一轮复习了 ${n} 个` + (pct != null && pct < 50 && soonN + tmrN ? `，忘了的${!soonN ? '明天' : !tmrN ? '过一会儿' : '过一会儿和明天'}再来` : '');
     const items = first.items.slice(), seen = new Set(items.map(x => x.id));
     let i = 0, doneN = 0, left = first, farthest = 0; const tally = { again: 0, hard: 0, good: 0, easy: 0, known: 0 };
     const OUTCOME = { passed: '过关！这张错题卡完成了，不会再出现', reread: '这题先放下：回原文把那一段再读一遍更有用', later: '后天带着原文再做一次',
@@ -562,9 +565,13 @@
       undo = null;
       const rated = tally.again + tally.hard + tally.good + tally.easy, mins = Math.max(1, Math.round((Date.now() - started) / 60000));
       const tmrN = [...missed.values()].filter(Boolean).length, soonN = missed.size - tmrN;
-      const missLine = !missed.size ? '' : `忘了的 ${soonN ? `${soonN} 个过一会儿再来` : ''}${soonN && tmrN ? '，' : ''}${tmrN ? `${tmrN} 个明天再来` : ''}：忘了再想起来，正是记牢的过程。`;
-      view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">这一轮复习了 ${doneIds.size} 个</h2>
-        <p class="small rsum">用时约 ${mins} 分钟${rated ? ` · 记住了 ${Math.round((tally.good + tally.easy) / rated * 100)}%` : ''}<span id="tmr"></span></p>${doneN > doneIds.size ? `<p class="muted tiny">共作答 ${doneN} 次，其中 ${doneN - doneIds.size} 次是再巩固</p>` : ''}
+      const pct = rated ? Math.round((tally.good + tally.easy) / rated * 100) : null, low = pct != null && pct < 50 && missed.size > 0;
+      // under half remembered (PRODUCT-CHANGES 10: 「记住了 29%」 discourages a beginner): the heading says when the
+      // forgotten ones come back, the line under it the counts only when they come back at two times
+      const missLine = !missed.size ? '' : low && !(soonN && tmrN) ? '忘了再想起来，正是记牢的过程。'
+        : `忘了的 ${soonN ? `${soonN} 个过一会儿再来` : ''}${soonN && tmrN ? '，' : ''}${tmrN ? `${tmrN} 个明天再来` : ''}：忘了再想起来，正是记牢的过程。`;
+      view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">${endHead(doneIds.size, pct, soonN, tmrN)}</h2>
+        <p class="small rsum">用时约 ${mins} 分钟${pct == null ? '' : low ? `<span class="muted"> · 记住了 ${pct}%</span>` : ` · 记住了 ${pct}%`}<span id="tmr"></span></p>${doneN > doneIds.size ? `<p class="muted tiny">共作答 ${doneN} 次，其中 ${doneN - doneIds.size} 次是再巩固</p>` : ''}
         <p class="muted small">记得 ${tally.good + tally.easy} · 模糊 ${tally.hard} · 忘了 ${tally.again}${tally.known ? ' · 熟知 ' + tally.known : ''}。</p>
         <p class="small cheer">${tally.good + tally.easy ? `记得的都往后推了${farthest > 1 ? `，最远的要 ${farthest} 天后才再见` : ''}。` : ''}${missLine || (!tally.again && tally.good + tally.easy ? '这一轮全都记得，很稳。' : '')}</p>
         ${left && !(left.due + left.new) && left.later ? `<p class="small stop-ok" id="capDone"><b>今天的单词做完了。</b>还有 ${left.later} 个复习留到之后几天，最容易忘的排在前面。想多背可以继续。</p>` : ''}
