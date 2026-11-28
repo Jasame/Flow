@@ -204,6 +204,21 @@ class ClassicArchivedTests(Servers):
         shown = {title: int(n) for title, n in re.findall(r"\['([^']+)', (\d+), '", src)}
         real = {b['title']: b['count'] for b in vocab_service.registry()}
         self.assertEqual(shown, real, 'update SHELF in flow/public/about.js')
+        # the figures the page states: books, grammar points and speaking scenes from the code; the 精选 count is filled in
+        # by the server (app.about_texts), as new texts come every week
+        import content_subskills, scenarios
+        page = (Path(app.ROOT) / 'public' / 'about.html').read_text(encoding='utf-8')
+        self.assertEqual(set(re.findall(r'(\d+) 本词书', page + src)), {str(len(real))})
+        self.assertEqual(set(re.findall(r'(\d+)(?:</b><span>| )个语法点', page)), {str(len(content_subskills.PAGES))})
+        scenes = [v[1] for v in scenarios.SCENES.values()]
+        self.assertEqual(set(re.findall(r'(\d+)(?:</b><span>| )个(?:口语)?情景', page)), {str(len(scenes))}, 'the number of speaking scenes')
+        track = page[page.index('class="mq-track"'):page.index('</div></div>', page.index('class="mq-track"'))]
+        self.assertEqual(re.findall(r'<span>([^<]+)</span>', track), scenes, 'the scenes running across 认识语流')
+        self.assertIn('data-count="__TEXTS__">__TEXTS__</b><span>篇精选短文', page)
+        body = self.call(self.site, '/about', raw=True)[1].decode()
+        with app.db() as c:
+            n = sum(1 for _, p in nx._public_packs(c) if nx.featured(p))
+        self.assertGreater(n, 200); self.assertIn(f'data-count="{n}">{n}</b><span>篇精选短文', body); self.assertNotIn('__TEXTS__', body)
         words = json.loads(re.search(r'const DICT = (\{.*?\});\n', src).group(1))
         self.assertGreaterEqual(len(words), 15)
         for k, e in words.items():

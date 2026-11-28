@@ -165,7 +165,7 @@ def shell_file(name):
   m=json.loads(body);m.update(name='语流 Flow 内测版',short_name='语流内测')
   for i in m.get('icons',[])+[x for c in m.get('shortcuts',[]) for x in c.get('icons',[])]:i['src']=i['src'].replace('.png','-beta.png')
   return json.dumps(m,ensure_ascii=False,indent=1).encode()
- if name=='about.html':return beta_icons(about_parts(body.replace(b'__ABOUT__',asset_version(ABOUT_ASSETS).encode()).replace(b'__CHANNEL__',CHANNEL.encode()).replace(b'__FILM__',about_film().encode())))
+ if name=='about.html':return beta_icons(about_parts(body.replace(b'__ABOUT__',asset_version(ABOUT_ASSETS).encode()).replace(b'__CHANNEL__',CHANNEL.encode()).replace(b'__FILM__',about_film().encode()).replace(b'__TEXTS__',about_texts().encode())))
  if name not in ('next.html','sw.js'):return body
  body=body.replace(b'__ASSET__',asset_version().encode()).replace(b'__CHANNEL__',CHANNEL.encode())
  return beta_icons(body) if name=='next.html' else body
@@ -218,6 +218,18 @@ def about_film():
   if ar.is_bailian(ar.route('next-dialog')):got.append('fast')
  except Exception:pass  # noqa: BLE001
  _FILM.update(at=time.time(),v=' '.join(got));return _FILM['v']
+_TEXTS={'at':0.0,'v':''}
+def about_texts():
+ """How many 精选 texts the site offers (next_service.featured, serial episodes included, none an operator took off the
+ lists), for 认识语流's 「N 篇精选短文」: new ones come every week, so the page asks rather than keeping a number that goes
+ stale. Asked again after ten minutes; when it cannot be read, the last figure, or '200+' (the corpus only grows)."""
+ if time.time()-_TEXTS['at']<600 and _TEXTS['v']:return _TEXTS['v']
+ try:
+  nx=__import__('next_service')
+  with db() as c:n=sum(1 for _,p in nx._public_packs(c) if nx.featured(p))
+  v=str(n) if n else _TEXTS['v'] or '200+'
+ except Exception:v=_TEXTS['v'] or '200+'  # noqa: BLE001 - a rounder figure rather than no page
+ _TEXTS.update(at=time.time(),v=v);return v
 def asset_version(names=('next.js','next.css')):
  """The content version of next.js and next.css (10 hex digits), or of the files named; recomputed when one changes."""
  key=tuple((ROOT/'public'/n).stat().st_mtime_ns for n in names)
