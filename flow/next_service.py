@@ -399,7 +399,8 @@ LIST_NUMBER = re.compile(r'(?:\d{1,2}|[a-zA-Z])\.')
 def _sentence_parts(body):
     """[sentence, how it starts: 0 in the line before, 1 a new line, 2 a new paragraph]: an imported article keeps its
     line breaks and paragraphs (an email's 「Hi …,」 line on its own is inside its first sentence, as a \\n the page
-    shows as a line break). Flow's own texts have neither (corpus SPEC: one paragraph), so their split is as it was."""
+    shows as a line break). Flow's own texts have paragraphs only, each break put where a space was between two sentences
+    (corpus SPEC), so their sentences are those of the one-paragraph text they were written as."""
     out, blocks = [], BLOCK.split(body.strip())
     for b in range(0, len(blocks), 2):
         first, brk = len(out), 0 if b == 0 else 2 if blocks[b - 1].count('\n') > 1 else 1

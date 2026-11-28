@@ -14,7 +14,7 @@
    "daily-life"
   ],
   "lesson": 1,
-  "body": "Anna: Hi, I'm Anna. What's your name? Li Ming: Hello, Anna. My name is Li Ming. Anna: Nice to meet you, Li Ming. Li Ming: Nice to meet you, too. Where are you from? Anna: I'm from Canada. And you? Li Ming: I'm from Chengdu, in China. Anna: Oh, I love Chengdu! The food is great. Li Ming: Yes, it's very good, but it's very hot! Anna: I know. I like hot food. Do you live near here? Li Ming: Yes, I live in this building. Anna: Me too! See you soon, then.",
+  "body": "Anna: Hi, I'm Anna. What's your name?\n\nLi Ming: Hello, Anna. My name is Li Ming.\n\nAnna: Nice to meet you, Li Ming.\n\nLi Ming: Nice to meet you, too. Where are you from?\n\nAnna: I'm from Canada. And you?\n\nLi Ming: I'm from Chengdu, in China.\n\nAnna: Oh, I love Chengdu! The food is great.\n\nLi Ming: Yes, it's very good, but it's very hot!\n\nAnna: I know. I like hot food. Do you live near here?\n\nLi Ming: Yes, I live in this building.\n\nAnna: Me too! See you soon, then.",
   "zh": [
    "安娜：嗨，我是安娜。",
    "你叫什么名字？",
@@ -178,7 +178,7 @@
    "daily-life"
   ],
   "lesson": 2,
-  "body": "Server: Hi! What would you like? Wang Lei: A coffee, please. Server: Hot or cold? Wang Lei: Hot, please. Server: Big or small? Wang Lei: Small, please. How much is it? Server: It's three dollars. Wang Lei: Can I pay by phone? Server: Yes, of course. Anything else? Wang Lei: No, thank you. Server: Here you are. Have a nice day! Wang Lei: Thanks, you too.",
+  "body": "Server: Hi! What would you like?\n\nWang Lei: A coffee, please.\n\nServer: Hot or cold?\n\nWang Lei: Hot, please.\n\nServer: Big or small?\n\nWang Lei: Small, please. How much is it?\n\nServer: It's three dollars.\n\nWang Lei: Can I pay by phone?\n\nServer: Yes, of course. Anything else?\n\nWang Lei: No, thank you.\n\nServer: Here you are. Have a nice day!\n\nWang Lei: Thanks, you too.",
   "zh": [
    "店员：你好！",
    "您想要点什么？",
@@ -340,7 +340,7 @@
    "daily-life"
   ],
   "lesson": 3,
-  "body": "Assistant: Hello. Can I help you? Zhou Yan: Yes, I like this T-shirt. Do you have it in blue? Assistant: Yes, we do. What size are you? Zhou Yan: Small, I think. Assistant: Here's a blue one in small. Zhou Yan: Thank you. Can I try it on? Assistant: Sure. The changing room is over there. Zhou Yan: It's good. How much is it? Assistant: It's fifteen dollars. Zhou Yan: OK, I'll take it.",
+  "body": "Assistant: Hello. Can I help you?\n\nZhou Yan: Yes, I like this T-shirt. Do you have it in blue?\n\nAssistant: Yes, we do. What size are you?\n\nZhou Yan: Small, I think.\n\nAssistant: Here's a blue one in small.\n\nZhou Yan: Thank you. Can I try it on?\n\nAssistant: Sure. The changing room is over there.\n\nZhou Yan: It's good. How much is it?\n\nAssistant: It's fifteen dollars.\n\nZhou Yan: OK, I'll take it.",
   "zh": [
    "店员：你好。",
    "需要帮忙吗？",
@@ -502,7 +502,7 @@
    "daily-life"
   ],
   "lesson": 4,
-  "body": "Tom: Is this your family? Lin Lin: Yes, it is. This is my mum, and this is my dad. Tom: Your mum has a nice smile. What does she do? Lin Lin: She's a teacher. My dad is a doctor. Tom: And who is this? Lin Lin: That's my brother, Lin Tao. He's twenty. Tom: Is he a student? Lin Lin: Yes, he studies music in Beijing. Tom: Cool! Do you have a sister? Lin Lin: No, just one brother. And you? Tom: I have two sisters.",
+  "body": "Tom: Is this your family?\n\nLin Lin: Yes, it is. This is my mum, and this is my dad.\n\nTom: Your mum has a nice smile. What does she do?\n\nLin Lin: She's a teacher. My dad is a doctor.\n\nTom: And who is this?\n\nLin Lin: That's my brother, Lin Tao. He's twenty.\n\nTom: Is he a student?\n\nLin Lin: Yes, he studies music in Beijing.\n\nTom: Cool! Do you have a sister?\n\nLin Lin: No, just one brother. And you?\n\nTom: I have two sisters.",
   "zh": [
    "汤姆：这是你的家人吗？",
    "林琳：是的。",
@@ -665,7 +665,7 @@
    "daily-life"
   ],
   "lesson": 5,
-  "body": "Sam: Hi, Xiao Yu. Are you free on Saturday? Xiao Yu: Yes, I am. Why? Sam: There's a new film at the cinema. Do you want to come? Xiao Yu: Sure, I'd love to. What time does it start? Sam: At seven in the evening. Xiao Yu: Great. Let's have dinner first. Sam: Good idea. Meet at the station at six? Xiao Yu: OK. See you on Saturday!",
+  "body": "Sam: Hi, Xiao Yu. Are you free on Saturday?\n\nXiao Yu: Yes, I am. Why?\n\nSam: There's a new film at the cinema. Do you want to come?\n\nXiao Yu: Sure, I'd love to. What time does it start?\n\nSam: At seven in the evening.\n\nXiao Yu: Great. Let's have dinner first.\n\nSam: Good idea. Meet at the station at six?\n\nXiao Yu: OK. See you on Saturday!",
   "zh": [
    "萨姆：嗨，小雨。",
    "你周六有空吗？",
@@ -831,7 +831,7 @@
    "daily-life"
   ],
   "lesson": 6,
-  "body": "Mia: Good morning, Chen Hao! Chen Hao: Morning, Mia. How are you? Mia: I'm fine, thanks. And you? Chen Hao: Not bad, but I'm cold. It's very cold today. Mia: Yes, it is. Where is your coat? Chen Hao: It's at home. It was warm yesterday! Mia: Let's get a hot drink. Chen Hao: Good idea. I want a hot tea. Mia: Me too.",
+  "body": "Mia: Good morning, Chen Hao!\n\nChen Hao: Morning, Mia. How are you?\n\nMia: I'm fine, thanks. And you?\n\nChen Hao: Not bad, but I'm cold. It's very cold today.\n\nMia: Yes, it is. Where is your coat?\n\nChen Hao: It's at home. It was warm yesterday!\n\nMia: Let's get a hot drink.\n\nChen Hao: Good idea. I want a hot tea.\n\nMia: Me too.",
   "zh": [
    "米娅：早上好，陈浩！",
    "陈浩：早，米娅。",
@@ -997,7 +997,7 @@
    "daily-life"
   ],
   "lesson": 7,
-  "body": "Waiter: Good evening. How many people? Song Jie: Two, please. Waiter: This way, please. Here is the menu. Song Jie: Thank you. Waiter: What would you like to drink? Song Jie: Two glasses of water, please. Waiter: Are you ready to order? Song Jie: Yes. I'd like the chicken and rice. Ella: And the fish for me, please. Waiter: Good choice. Song Jie: Excuse me, can we have the bill, please? Waiter: Of course.",
+  "body": "Waiter: Good evening. How many people?\n\nSong Jie: Two, please.\n\nWaiter: This way, please. Here is the menu.\n\nSong Jie: Thank you.\n\nWaiter: What would you like to drink?\n\nSong Jie: Two glasses of water, please.\n\nWaiter: Are you ready to order?\n\nSong Jie: Yes. I'd like the chicken and rice.\n\nElla: And the fish for me, please.\n\nWaiter: Good choice.\n\nSong Jie: Excuse me, can we have the bill, please?\n\nWaiter: Of course.",
   "zh": [
    "服务员：晚上好。",
    "几位？",

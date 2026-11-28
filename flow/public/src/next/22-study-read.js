@@ -70,7 +70,7 @@
       const mine = (m.mine || []).some(x => x.form === key) ? ' mine' : '';
       return (isVocab ? 'w vocab' : (Object.prototype.hasOwnProperty.call(m.hard, key) ? 'w hard' : 'w')) + mine;  // not m.hard.constructor
     }
-    // An email in one paragraph (Flow's own texts are written so) still shows its greeting and sign-off on their own
+    // An email's greeting and sign-off sit inside a sentence (Flow's own texts are written so), yet show on their own
     // lines: 「Hi Daniel,」 ends the first line, a short last sentence with no full stop (「Best wishes, Elif」) starts one.
     // A space becomes a \n, so the word offsets stay those of the sentence.
     function emailLines(s, i, ls) {
