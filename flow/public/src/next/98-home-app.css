@@ -4,7 +4,12 @@
 :root{--bar-h:48px;--top-h:48px}
 .bar{padding-top:calc(10px + var(--sat));padding-left:max(var(--gut),var(--sal));padding-right:max(var(--gut),var(--sar))}
 .bar.hide{top:calc(-72px - var(--sat))}
-.steps{top:calc(57px + var(--sat))}
+/* while the bar is away (reading, 02-shell.js), the strip under the status bar keeps the page's colour, so the text
+   and the step tabs (20-motion-graph.css) don't run under the clock. Fixed against the screen: the bar has no
+   transform or filter (80-flat.css), as the bottom tabs inside it already rely on. --sat is 0 in a browser. */
+.bar.hide::after{content:'';position:fixed;top:0;left:0;right:0;height:var(--sat);background:var(--bg);pointer-events:none}
+/* phones held sideways (70-input-devices.css): the compact bar there, with the status bar's room kept */
+@media (max-height:500px) and (orientation:landscape){.bar{padding-top:calc(6px + var(--sat))}}
 .tabs{padding-left:max(8px,var(--sal));padding-right:max(8px,var(--sar))}
 /* 40 px to tap, but no taller a row than the logo's: the bar keeps its height on every page (a back button made it
    12 px taller, which pushed one-screen pages past the screen — the owner's iPhone, 2026-11-25) */

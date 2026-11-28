@@ -201,6 +201,78 @@ class OldSafariTests(unittest.TestCase):
         self.assertIn('viewport-fit=cover', (NEXT / 'next.html').read_text(encoding='utf-8'))
 
 
+class ChromeAroundThePageTests(unittest.TestCase):
+    """Display faults found by reading the code (polish q3): the bars around the page as tall as they really are."""
+    SRC = NEXT / 'src' / 'next'
+
+    def css(self, name):
+        return re.sub(r'/\*.*?\*/', '', (self.SRC / name).read_text(encoding='utf-8'), flags=re.S)
+
+    def all_css(self):
+        return '\n'.join(self.css(f.name) for f in PARTS)
+
+    def test_the_reading_bar_hides_and_comes_back_only_on_a_real_move(self):
+        # a trackpad's 1-2 px events at the end of a fling took the bar away and back again
+        js = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        h = js[js.index("window.addEventListener('scroll', () => {\n    const y = window.scrollY, reading"):]
+        h = h[:h.index('}, { passive: true });')]
+        self.assertIn("if (!reading || y <= 140 || y < lastY - 2) bar.classList.remove('hide');", h)
+        self.assertIn("else if (y > lastY + 2) bar.classList.add('hide');", h)
+        self.assertNotIn("toggle('hide'", h)
+
+    def test_the_step_tabs_stick_under_the_measured_bar(self):
+        css = self.all_css()
+        self.assertIn('.steps{position:sticky;top:var(--bar-h);', self.css('10-pages.css'))
+        self.assertNotRegex(css, r'(?<![\w-])\.steps\{top:(?:\d|calc)')  # no guessed heights (57 px, 46 px) left over
+        self.assertIn('.bar.hide~main .steps{top:var(--sat)}', self.css('20-motion-graph.css'))
+        self.assertIn("r.setProperty('--bar-h', b + 'px')", (self.SRC / '04-home-app.js').read_text(encoding='utf-8'))
+        strip = re.search(r'\.bar\.hide::after\{([^}]*)\}', self.css('98-home-app.css')).group(1)
+        for need in ('position:fixed', 'top:0', 'height:var(--sat)', 'background:var(--bg)', 'pointer-events:none'):
+            self.assertIn(need, strip)
+
+    def test_the_page_has_room_for_the_player_whenever_it_shows(self):
+        css = self.css('97-listen-speak.css')
+        self.assertIn('body.playing #view,body.docked #view{padding-bottom:76px}', css)
+        audio = (self.SRC / '01-audio-offline.js').read_text(encoding='utf-8')
+        self.assertGreaterEqual(audio.count("document.body.classList.add('playing')"), 2)  # idle (精听) and show (any whole text)
+
+    def test_bars_above_the_tabs_stand_on_their_real_height(self):
+        base, inp = self.css('00-base.css'), self.css('70-input-devices.css')
+        self.assertIn(':root{--tabs-room:calc(72px + var(--sab))}', base)
+        wide = base[base.index('@media (min-width:760px){'):]
+        self.assertIn(':root{--tabs-room:var(--sab)}', wide[:wide.index('\n}')])
+        self.assertIn('@media (max-width:759px) and (max-height:500px) and (orientation:landscape){:root{--tabs-room:calc(54px + var(--sab))}}', inp)
+        self.assertIn('.chk-res{position:sticky;bottom:var(--tabs-room);', self.css('97-check-one.css'))
+        # 保存 / 开始对话 on screen at every width (they sat below the fold on a computer)
+        for name, sel in (('96-tidy.css', '.savebar'), ('97-listen-speak.css', '.dlg-go')):
+            rule = re.search(re.escape(sel) + r'\{([^}]*)\}', self.css(name)).group(1)
+            self.assertIn('position:sticky', rule); self.assertIn('bottom:var(--tabs-room)', rule)
+            self.assertIn(sel, [x.strip() for x, _ in top_level_rules(self.css(name))], f'{sel}: sticky outside any @media')
+        start = (self.SRC / '09-start.js').read_text(encoding='utf-8')
+        self.assertIn("<div class=\"wg-go stack-s${edit ? ' savebar' : ''}\">", start)  # 学习目标's 保存 in edit mode
+        self.assertNotIn('wnav', self.all_css())  # gone with the old onboarding
+
+    def test_a_tip_stands_above_the_keyboard(self):
+        pages = self.css('10-pages.css')
+        toast = re.search(r'\.toast\{([^}]*)\}', pages).group(1)
+        self.assertIn('bottom:max(calc(90px + var(--sab)),calc(var(--kb,0px) + 16px))', toast)
+        self.assertLess(toast.index('bottom:calc(90px'), toast.index('bottom:max('))  # a plain value first
+        self.assertIn('border-radius:16px', toast)
+        for m in re.finditer(r'([^{}]*)\.toast\{([^}]*)\}', self.all_css()):
+            if 'bottom:' in m.group(2) and 'reviewing' not in m.group(1):  # 复习 has its own (80-flat.css, the review card's)
+                self.assertIn('var(--kb,0px)', m.group(2), m.group(0))
+
+    def test_the_status_bar_colour_is_the_page_colour(self):
+        html = (NEXT / 'next.html').read_text(encoding='utf-8')
+        light = re.search(r'--bg:(#[0-9a-f]{6})', self.css('80-flat.css')).group(1)
+        dark = re.search(r'prefers-color-scheme:dark\)\{:root\{\s*--bg:(#[0-9a-f]{6})', self.css('00-base.css')).group(1)
+        self.assertIn(f'<meta name="theme-color" content="{light}" media="(prefers-color-scheme: light)">', html)
+        self.assertIn(f'<meta name="theme-color" content="{dark}" media="(prefers-color-scheme: dark)">', html)
+
+    def test_one_breakpoint_for_wide_screens_on_the_start_page(self):
+        self.assertNotIn('768px', self.css('05-start.css'))
+
+
 class KeyHintTests(unittest.TestCase):
     def test_keyboard_hints_are_left_out_on_touch_screens(self):
         """空格, 回车, Tab and the ← → labels on buttons tell a phone user nothing: each is shown only when not TOUCH.

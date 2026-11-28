@@ -38,13 +38,11 @@ html[lang=en] .ielts-crit .ab{grid-template-columns:7.5em minmax(0,1fr) 3em}  /*
   .p2-clock.talk{position:sticky;bottom:8px;z-index:2;box-shadow:var(--shadow)}
 }
 /* 口语情景 rounds and pace (46-speak.js): the round's extra requirement (the last task, marked), the pace note under an
-   answer, a sentence to use. On a phone 「开始对话」 stays on screen above the tab bar, however long the brief (B8's audit:
-   on a 375 phone it sat under the tab bar). */
+   answer, a sentence to use. 「开始对话」 stays on screen above the tab bar, however long the brief (B8's audit: on a 375
+   phone it sat under the tab bar), and at the screen's foot on a computer (it sat below the fold). */
 div.round-extra{margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--paper);border:1px dashed var(--green-line)}  /* in the feedback: met or not */
 .steps-list .round-extra b{color:var(--green-ink)}
-@media (max-width:959px){
-  .dlg-go{position:sticky;bottom:calc(72px + var(--sab));z-index:5;background:var(--bg);padding:10px 0;box-shadow:0 -1px 0 var(--line)}
-}
+.dlg-go{position:sticky;bottom:var(--tabs-room);z-index:5;background:var(--bg);padding:10px 0;box-shadow:0 -1px 0 var(--line)}
 .msg .pace{padding:0 6px}
 .say-line{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .say-line b{font-family:var(--serif);font-weight:600;color:var(--ink)}
@@ -81,7 +79,10 @@ div.round-extra{margin-top:8px;padding:8px 12px;border-radius:10px;background:va
 .mini-player .speed-set{flex-shrink:0;min-width:44px;min-height:44px;padding:0 6px;border:0;border-radius:99px;background:transparent;color:inherit;font:inherit;font-weight:700;font-variant-numeric:tabular-nums}
 .mini-player .speed-set:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
 @media (min-width:960px){.mini-player.docked{left:50%;right:auto;width:min(720px,calc(100% - 24px));transform:translateX(-50%)}}
-body.docked #view{padding-bottom:76px}
+/* room under the page for the floating player whenever it shows (body.playing, 01-audio-offline.js MINI): 精听's docked
+   bar, and 读's 伴读 or any whole text playing, where it had covered the page's end (「这篇的收获」 under 「读完了」) */
+body.playing #view,body.docked #view{padding-bottom:76px}
+@media (min-width:960px){body.playing #view,body.docked #view{padding-bottom:96px}}  /* no tabs under it there: the player stands 24 px up */
 /* 「正在准备朗读第 N 句…」 just above the bar */
 body.docked #lsPrep:not([hidden]){position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + var(--sab));z-index:46;margin:0;max-width:calc(100% - 32px);
   background:var(--ink);color:var(--bg);border-radius:99px;padding:6px 14px;box-shadow:var(--shadow);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

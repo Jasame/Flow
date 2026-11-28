@@ -76,7 +76,7 @@
         <section class="stack-s" aria-labelledby="wgThemeH"><h2 class="h3" id="wgThemeH">感兴趣的话题</h2><p class="tiny muted">可以多选，不选就每天随机。</p>
           <div class="chips" role="group" aria-labelledby="wgThemeH">${M.themes.map(t => `<button class="chip" type="button" data-theme="${t.id}" aria-pressed="${st.themes.includes(t.id)}">${esc(t.label)}</button>`).join('')}</div></section>` : ''}
       <p class="small wg-plan" id="wgPlan" aria-live="polite" hidden></p>
-      <div class="wg-go stack-s"><button class="btn primary block" id="wgGo" type="button" data-tap="welcome-start">${edit ? '保存' : '开始学习'}</button>
+      <div class="wg-go stack-s${edit ? ' savebar' : ''}"><button class="btn primary block" id="wgGo" type="button" data-tap="welcome-start">${edit ? '保存' : '开始学习'}</button>
         <p class="tiny muted tc" id="wgNeed" aria-live="polite" hidden></p>
         ${edit ? '<a class="btn ghost block" href="#/me">取消</a>' : S.user ? '' : `<div class="wg-acct"><button class="btn block" id="wgReg" type="button" data-tap="welcome-register">注册账号</button>
           <button class="btn block" id="wgLogin" type="button" data-tap="welcome-login">已有账号？登录</button></div>

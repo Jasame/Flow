@@ -565,12 +565,13 @@
     if (Date.now() - (toast.at || 0) > 400) toastEl.classList.remove('show');
     route();
   });
-  // Focus mode: while reading, the top bar slides away on scroll down and comes back on scroll up.
+  // Focus mode: while reading, the top bar slides away on scroll down and comes back on scroll up. A move of 2 px or
+  // less (a Mac trackpad's last events, the end of a fling) changes nothing: it used to bring the bar back and forth.
   let lastY = 0;
   window.addEventListener('scroll', () => {
     const y = window.scrollY, reading = /^#\/m\//.test(location.hash);
-    bar.classList.toggle('hide', reading && y > 140 && y > lastY + 2);
-    if (y < lastY - 2) bar.classList.remove('hide');
+    if (!reading || y <= 140 || y < lastY - 2) bar.classList.remove('hide');
+    else if (y > lastY + 2) bar.classList.add('hide');
     lastY = y;
   }, { passive: true });
 
