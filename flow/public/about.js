@@ -29,7 +29,7 @@ document.documentElement.classList.add('js');
   function counters(root) {
     $$('[data-count]', root).forEach(b => {
       if (b.dataset.done) return; b.dataset.done = '1';
-      const to = Number(b.dataset.count); if (RM) { b.textContent = to; return; }
+      const to = Number(b.dataset.count); if (RM || !isFinite(to)) return;  // as written (a figure such as 200+ stays)
       const t0 = performance.now(), dur = 1300;
       const tick = now => { const k = clamp((now - t0) / dur, 0, 1); b.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(tick); };
       b.textContent = '0'; requestAnimationFrame(tick);
