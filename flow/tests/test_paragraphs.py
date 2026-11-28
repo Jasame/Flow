@@ -154,8 +154,14 @@ class ImportTests(unittest.TestCase):
         self.c.execute('INSERT INTO material_reviews(pack,content_hash,status,checks,note,actor,created) VALUES(?,?,?,?,?,?,?)',
                        (pid, quality.digest(flat), 'disabled', '{}', '停用测试', None, 0))
         self.c.commit()
-        self.assertEqual(content_v50.sync(self.c), [pid])
+        older = 'graded-quiet-room-b2-r30'  # the 简版 materials too: their words never change, their breaks do
+        q = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (older,)).fetchone()[0])
+        self.assertIn('\n\n', q['body'])
+        self.c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(dict(q, body=q['body'].replace('\n\n', ' ')), ensure_ascii=False), older))
+        self.c.commit()
+        self.assertEqual(sorted(content_v50.sync(self.c)), sorted([pid, older]))
         self.assertEqual(json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0]), p)
+        self.assertEqual(json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (older,)).fetchone()[0]), q)
         self.assertEqual(nx.material(self.c, None, pid)[1], 404)  # still disabled
         self.assertEqual(content_v50.sync(self.c), [])
         self.assertTrue(content_v50.same_text(flat['body'], p['body']))
@@ -234,6 +240,26 @@ class BuiltInTests(unittest.TestCase):
                 self.assertLessEqual(len(paras), len(ss) // 2, p['id'])
         weather = next(p for p in v5 if p['id'] == 'v5-culture-a2-weather-chat')
         self.assertIn("Yes, it's so cold! Or: I hope", weather['body'])  # 「Or:」 is part of Sam's turn, not a speaker
+
+    def test_older_texts_have_paragraphs(self):
+        """简版 and the teaching examples: paragraphed by hand like the featured texts; a text of six sentences or fewer
+        (the A2 版 of each 简版 family) may stay one paragraph; a revision (-r30) reads exactly like what it revises."""
+        v5 = {p['id'] for p in content_v50.v5_materials()}
+        older = [p for p in content_v50.all_materials() if p['id'] not in v5]
+        self.assertGreater(len(older), 200)
+        for p in older:
+            ss, paras = nx.sentences(p['body']), nx.paragraph_starts(p['body'])
+            if p['genre'] == 'dialogue':
+                self.assertEqual(paras, [k for k, s in enumerate(ss) if k and TURN.match(s)], p['id'])
+            elif len(ss) > 6:
+                sizes = [b - a for a, b in zip([0] + paras, paras + [len(ss)])]
+                self.assertTrue(paras, p['id'])
+                self.assertLessEqual(max(sizes), 6, p['id'])
+                self.assertLessEqual(len(paras), len(ss) // 2, p['id'])
+        bodies = {p['id']: p['body'] for p in older}
+        for i, b in bodies.items():
+            if i.endswith('-r30'):
+                self.assertEqual(b, bodies[i[:-4]], i)
 
 
 class PageTests(unittest.TestCase):
