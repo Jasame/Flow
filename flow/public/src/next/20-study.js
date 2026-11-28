@@ -20,16 +20,16 @@
     const o = m.origin || { kind: 'original', label: m.source, ai: '', reviewed: null, url: '', references: m.provenance || [] };
     const note = aiNote(m);
     // 「AI 生成 · 经规范检查」 and 来源 share one grey line under the title (2026-11-25, B7: the same words, quieter); two links stay two
-    return `<div class="head-note">${note === null ? '' : m.featured ? aiCheckLink(aiMark(note)) : aiMark(note)}<div class="origin tiny"><span class="muted">来源：${o.url ? `<a class="link" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.label)}</a>` : esc(o.label)}</span>${note === null && o.ai ? `<span class="otag">${esc(o.ai)}</span>` : ''}${note === null && o.reviewed === false ? '<span class="otag warn">未经人工审核</span>' : ''}${o.kind === 'import' ? '' : `<button class="link tiny hit44" type="button" id="originMore" data-tap="study-origin">${o.references.length ? `${o.kind === 'news' ? '来源' : '参考资料'} ${o.references.length} 条` : '怎么写的'}</button>`}${extra}</div></div>`;
+    return `<div class="head-note">${note === null ? '' : m.featured ? aiCheckLink(aiMark(note)) : aiMark(note)}<div class="origin tiny"><span class="muted">来源：${o.url ? `<a class="link" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.label)}</a>` : esc(o.label)}</span>${note === null && o.ai ? `<span class="otag">${esc(o.ai)}</span>` : ''}${note === null && o.reviewed === false ? '<span class="otag warn">未经人工审核</span>' : ''}${o.kind === 'import' ? '' : `<button class="link tiny hit44" type="button" id="originMore" data-tap="study-origin">${o.references.length ? (o.kind === 'news' ? `来源 ${o.references.length} 条` : `参考资料 ${o.references.length} 条`) : '怎么写的'}</button>`}${extra}</div></div>`;
   }
   function originSheet(m) {
     const o = m.origin, news = o.kind === 'news', topic = o.kind === 'topic';
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">这篇材料从哪来</h2>
       ${topic ? '<p class="small">今日一读是 AI 每天写的一篇原创短文（AI 生成）：话题从固定的话题池和节日、节气里选，不联网检索，不写新闻、时政、真实人物，也不写具体日期和数字。发布前先查一遍新闻和时政的词，再让 AI 自己查一遍，有一项不过就不发。没有人逐篇读过，当作额外阅读就好。</p>'
         : news ? '<p class="small">今日热点是 AI 联网检索新闻后改写成的学习材料，<b>没有经过人工审核</b>。下面是它检索到的来源，事实以原文为准。</p>'
-        : m.featured ? `<p class="small">精选材料由 Flow 编辑部按统一的写作规范原创${o.ai ? `（${esc(o.ai)}）` : ''}：</p>
+        : m.featured ? `<p class="small">${o.ai ? `精选材料由 Flow 编辑部按统一的写作规范原创（${esc(o.ai)}）：` : '精选材料由 Flow 编辑部按统一的写作规范原创：'}</p>
           <ul class="small origin-rules"><li>不抄、不改写已有的文章、书籍和影视台词；</li><li>只写广为人知、稳定的常识，不写具体的统计数字、年份、价格和研究结论；</li><li>不写在世的真实人物，也不写时事新闻；</li><li>引用名句只用已进入公有领域的，并写明出处；</li><li>每道理解题的答案都要在原文里找得到依据，发布前由程序逐篇检查。</li></ul>`
-        : `<p class="small">这是 Flow 编辑部较早用 AI 编写的练习材料${o.ai ? `（${esc(o.ai)}）` : ''}，比精选短，没有中文导读和表达。</p>`}
+        : `<p class="small">${o.ai ? `这是 Flow 编辑部较早用 AI 编写的练习材料（${esc(o.ai)}），比精选短，没有中文导读和表达。` : '这是 Flow 编辑部较早用 AI 编写的练习材料，比精选短，没有中文导读和表达。'}</p>`}
       ${(o.quotes || []).length ? `<div class="stack-s"><b class="small">文中引用的名句</b>${o.quotes.map(q => `<span class="small">“${esc(q.text)}” · ${esc(q.author)}，${esc(q.work)}（${esc(String(q.year))}）</span>`).join('')}</div>` : ''}
       ${o.references.length ? `<div class="stack-s"><b class="small">${news ? '来源' : '核对事实用的参考资料'}</b>${o.references.map(r => `<a class="link small" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a>`).join('')}</div>` : ''}
       <button class="btn ghost" data-close type="button">知道了</button></div>`);
@@ -82,7 +82,7 @@
 
     if (!same) {
       // 存到手机 sits at the right of the kicker line, so the source line under the title stays one line on a phone
-      view.innerHTML = `<div class="study-head"><div class="sh-top"><span class="kicker">${m.series ? `<a class="link" href="#/series/${encodeURIComponent(m.series.id)}">连载《${esc(m.series.title)}》第 ${m.series.part} / ${m.series.of} 集</a> · ${m.level}` : `${esc(m.theme_label)} · ${m.level}${m.variant ? ' → ' + m.variant.level : ''}${m.featured ? ' · 精选' : ''}`}</span>${offChip(id)}</div>
+      view.innerHTML = `<div class="study-head"><div class="sh-top"><span class="kicker">${m.series ? `<a class="link" href="#/series/${encodeURIComponent(m.series.id)}">连载《${esc(m.series.title)}》第 ${m.series.part} / ${m.series.of} 集</a> · ${m.level}` : `${esc(m.theme_label)} · ${m.level}${m.variant ? ' → ' + m.variant.level : ''}${m.featured ? ' · ' + '精选' : ''}`}</span>${offChip(id)}</div>
         <h1 class="h1">${esc(m.title)}</h1>${m.title_en ? `<div class="title-en">${esc(m.title_en)}</div>` : ''}
         ${originHTML(m)}</div>
         <div class="steps" role="tablist"><span class="ind" aria-hidden="true"></span>${STEPS.map(s => `<button role="tab" data-step="${s}" aria-selected="false">${STEP[s]}${done.has(s) ? '<span class="ok">✓</span>' : ''}</button>`).join('')}</div>

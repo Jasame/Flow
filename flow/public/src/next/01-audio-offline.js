@@ -968,7 +968,7 @@
       if (LONG.r) return;
       if (d.state === 'idle') { if (this.lone) { this.lone = null; MINI.hide(); } return; }
       if (MINI.dk && MINI.dk.key === d.key) { this.lone = d.key; if (this.adopt()) return; }
-      const label = (d.title || '朗读') + (d.n ? ` · 第 ${d.i + 1} / ${d.n} 句` : '');
+      const label = (d.title || '朗读') + (d.n ? ' · ' + `第 ${d.i + 1} / ${d.n} 句` : '');
       if (this.lone !== d.key || !MINI.el || MINI.el.hidden || !MINI.h) {  // !MINI.h: 精听's idle bar is there, not the app's player
         this.lone = d.key;
         MINI.show(label, { toggle: () => (MINI.el.classList.contains('paused') ? FlowApp.audio.resume() : FlowApp.audio.pause()), stop: () => { this.lone = null; FlowApp.audio.stop(); } });

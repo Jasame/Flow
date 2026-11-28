@@ -106,7 +106,7 @@
         <div class="read-line">${aiVoiceNote('朗读由 AI 合成', 'p', 'read-ai')}<div class="legend"><span>本篇词汇</span><span class="h">可能超出你的水平</span>${(m.mine || []).length ? '<span class="m">你在背的词</span>' : ''}</div></div>
         <p class="tiny muted sv-prep" id="svPrep" role="status" hidden></p>
         ${m.summary_zh ? `<p class="guide-zh small" id="zhText" data-zh${zhHelp() ? '' : ' hidden'}>${esc(m.summary_zh)}</p>` : ''}${variantBar}${zhHelpNote(ls)}
-        ${tipSlot('read', `点词查词，点句尾 ✦ 讲解整句，${TOUCH ? '长按拖选' : '选中'}可收藏${TOUCH ? '' : '；键盘：Tab 进入正文后 ← → 逐词，↵ 查词，E 讲解'}`)}
+        ${tipSlot('read', TOUCH ? '点词查词，点句尾 ✦ 讲解整句，长按拖选可收藏' : '点词查词，点句尾 ✦ 讲解整句，选中可收藏；键盘：Tab 进入正文后 ← → 逐词，↵ 查词，E 讲解')}
         <div class="text${zhHelp() ? ' zh-help' : ''}" id="reader" tabindex="0" aria-label="正文：左右方向键逐词移动，回车查词">${ls.map((s, i) => sentenceHTML(s, i, ls)).join('')}</div>
         <div class="section row between"><span></span><button class="btn primary" id="toCheck">读完了，做理解题 →</button></div>
         ${gainsHTML()}`;

@@ -25,7 +25,7 @@
       const all = () => Object.keys(got).length === n;
       const note = m.imported ? aiMark('这些题目由 AI 根据这篇文章出，仅供练习') : '';
       const result = k => { const g = got[k];
-        return `<p class="chk-h"><b>${g.correct ? '答对了' : '正确答案是 ' + 'ABCD'[g.answer]}</b>${g.evidence ? '<span class="tiny muted">答案在原文这里</span>' : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
+        return `<p class="chk-h"><b>${g.correct ? '答对了' : `正确答案是 ${'ABCD'[g.answer]}`}</b>${g.evidence ? '<span class="tiny muted">答案在原文这里</span>' : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
           ${whyLine(g)}
           <button class="btn primary block chk-go" id="chkGo" type="button">${all() ? '看结果' : '下一题'}</button>`; };
       // The question goes to the top of the screen (the material's title scrolls away), so that on a short phone the two
@@ -38,7 +38,7 @@
         b.onclick = () => { const next = m.questions.findIndex((q, i) => !got[i]); if (next < 0) { end(); window.scrollTo(0, 0); } else { show(next); toQ(); } }; };
       const show = k => {
         const q = m.questions[k], g = got[k];
-        pane.innerHTML = `<div class="stack-s chk1">${note}<div class="q" data-q="${k}"><div class="chk-top"><span class="tiny muted">第 ${k + 1} / ${n} 题${q.type ? ` · ${esc(q.type)}` : ''}</span>
+        pane.innerHTML = `<div class="stack-s chk1">${note}<div class="q" data-q="${k}"><div class="chk-top"><span class="tiny muted"><span>第 ${k + 1} / ${n} 题</span>${q.type ? ` · ${esc(q.type)}` : ''}</span>
           <span class="chk-dots" aria-hidden="true">${m.questions.map((x, i) => `<i${i <= k || got[i] ? ' class="on"' : ''}></i>`).join('')}</span></div>
           <div class="prompt">${esc(q.prompt)}</div>
           ${q.options.map((o, j) => `<div class="chk-o${g && j !== g.answer && j !== g.pick ? ' gone' : ''}"><button class="ans${g ? (j === g.answer ? ' right' : j === g.pick ? ' wrong' : '') : ''}" data-q="${k}" data-o="${j}"${g ? ' disabled' : ''}><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span>${g && j === g.pick && !g.correct ? '<span class="me">你选的</span>' : ''}</button></div>`).join('')}

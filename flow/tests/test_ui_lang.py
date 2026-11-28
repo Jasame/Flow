@@ -136,6 +136,15 @@ class FrontTableTests(unittest.TestCase):
         js = (SRC / '00-i18n.js').read_text(encoding='utf-8') + (SRC / '07-lang.js').read_text(encoding='utf-8')
         self.assertNotIn('navigator.language', js)
 
+    def test_studying_a_text_is_all_in_english(self):
+        # 第 x / x 题, 正确答案是, the tap hint on 读, the origin sheet, the reference count: written so that the tables
+        # find them (a piece the page shows whole, not glued together around a part); the field reports stay Chinese
+        files = ('00-head.js', '20-study.js', '22-study-read.js', '23-study-check.js')
+        missing = [(r['file'], r['line'], r['text']) for r in check_i18n.front() if r['file'] in files and not r['en']]
+        self.assertEqual(missing, [])
+        audio = (SRC / '01-audio-offline.js').read_text(encoding='utf-8')
+        self.assertIn("(d.n ? ' · ' + `第 ${d.i + 1} / ${d.n} 句` : '')", audio)
+
 
 if __name__ == '__main__':
     unittest.main()
