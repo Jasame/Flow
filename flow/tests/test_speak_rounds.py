@@ -268,6 +268,44 @@ class LiveSiteTests(unittest.TestCase):
         self.assertTrue(out.quotes('If key test pass … ship', 'If key test pass, we ship on Friday.'))
         self.assertFalse(out.quotes('I go to Japan', "I'm going to Japan."))
 
+    def test_two_mistakes_in_one_line_are_both_corrected_whatever_shape_the_model_writes(self):
+        # learner3: 「If key test pass」 was the second mistake in its line and only came up in the summary
+        said = 'If key test pass, we ship it on friday and tell the client.'
+        two = [{'original': 'If key test pass', 'better': 'If the key tests pass', 'why': '主谓一致'},
+               {'original': 'on friday', 'better': 'on Friday', 'why': '星期大写'}]
+        shapes = {'a list': {'correction': two},
+                  'from/to': {'correction': [{'from': x['original'], 'to': x['better'], 'reason': x['why']} for x in two]},
+                  'a corrections list': {'correction': two[0], 'corrections': two[1:]},
+                  'other words': {'correction': [{'wrong': x['original'], 'corrected': x['better'], 'explanation': x['why']} for x in two]}}
+        for n, (name, corr) in enumerate(shapes.items()):
+            with patch('chat_service.request_model', return_value=(json.dumps({'reply': 'Great.', 'hint': '', **corr}, ensure_ascii=False), 'stop')) as m, patch('tts_service.start'):
+                r, code = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': [{'role': 'ai', 'text': 'When do we ship?'}], 'text': said,
+                                                 'request_id': f'live-two-{n:04d}'})
+            self.assertEqual(code, 200, name)
+            self.assertEqual(r['result']['corrections'], two, name)
+            self.assertEqual(r['result']['correction'], two[0], name)  # the first, for a page from before two a line
+        self.assertIn('两处明显错误时写成两项的数组', m.call_args[0][0][1]['content'])
+        three = {'reply': 'OK.', 'correction': two + [{'original': 'tell the client', 'better': 'let the client know'}, {'note': 'no better part'}]}
+        with patch('chat_service.request_model', return_value=(json.dumps(three, ensure_ascii=False), 'stop')), patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': [{'role': 'ai', 'text': 'When?'}], 'text': said, 'request_id': 'live-two-0009'})
+        self.assertEqual(r['result']['corrections'], two)  # two at most, the first ones
+        self.assertEqual(out.turn_fixes({'correction': None}), [])
+        self.assertEqual(out.turn_fixes({'correction': 'null'}), [])
+        # both originals come back with the history (a list now; a page from before sends one string): neither is praised
+        hist = [{'role': 'ai', 'text': 'When?'}, {'role': 'me', 'text': said, 'fix': ['If key test pass', 'on friday']},
+                {'role': 'ai', 'text': 'OK.'}, {'role': 'me', 'text': 'On Friday is good.', 'fix': 'On Friday is good'}, {'role': 'ai', 'text': 'Bye.'}]
+        summary = {'summary': '不错。', 'good': [said, 'On Friday is good.'], 'fixes': [], 'expressions': [], 'score': 0.6}
+        with patch('chat_service.request_model', return_value=(json.dumps(summary, ensure_ascii=False), 'stop')):
+            r, code = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': hist, 'end': True, 'request_id': 'live-two-end1'})
+        self.assertEqual((code, r['result']['good']), (200, []))
+
+    def test_the_page_shows_every_correction_of_a_line(self):
+        js = (Path(__file__).resolve().parents[1] / 'public' / 'next.js').read_text(encoding='utf-8')
+        self.assertIn('const turnFixes = x => x.corrections || (x.correction ? [x.correction] : []);', js)
+        self.assertEqual(js.count('bubble(\'me\', me, turnFixHTML(fs)'), 2)  # the scene page and a material's dialogue
+        self.assertEqual(js.count('fix: fs.map(f => f.original)'), 2)
+        self.assertIn('顺手纠正（一句最多两处）', js); self.assertNotIn('顺手纠正一处', js)
+
     def test_the_summary_never_praises_a_sentence_it_corrected(self):
         hist = [{'role': 'ai', 'text': 'Any plans?'}, {'role': 'me', 'text': 'I go to Japan next month.'}, {'role': 'ai', 'text': 'Nice!'},
                 {'role': 'me', 'text': 'It was great, I loved it.', 'fix': 'It was great, I loved it'}, {'role': 'ai', 'text': 'Cool.'},

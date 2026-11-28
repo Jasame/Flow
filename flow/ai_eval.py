@@ -247,11 +247,12 @@ def check_content(kind, case, result, status, ctx, lang='zh'):
             why.append('回复不是英文')
         if len(re.findall(r'[.!?](?:\s|$)', reply)) > 3:
             why.append('回复太长（超过 3 句）')
-        err, corr = case.get('error'), r.get('correction')
-        if err and not touches(err, corr):
+        err = case.get('error')
+        corrs = r.get('corrections') or ([r['correction']] if r.get('correction') else [])  # at most two a line
+        if err and not any(touches(err, x) for x in corrs):
             why.append('没纠正句子里的错误：' + err['original'])
-        if not err and corr:
-            why.append('把说对的句子也改了：' + (corr.get('original') or '') + ' → ' + (corr.get('better') or ''))
+        if not err and corrs:
+            why.append('把说对的句子也改了：' + (corrs[0].get('original') or '') + ' → ' + (corrs[0].get('better') or ''))
     elif kind == 'dialog_end':  # the summary after the last turn (output_service.dialog end=True); status != 200 = the site refused it
         r = result['result']
         # since #90 the site fills in a line when the model wrote no summary; the model still did not write one

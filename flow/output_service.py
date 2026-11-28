@@ -160,6 +160,30 @@ def quotes(part, whole):
     return bool(pieces)
 
 
+TURN_FIXES = 2  # corrections shown under one line of a role-play (learner3's 「If key test pass」 was the second in its line)
+# what models call a turn correction's parts besides the asked original/better/why (a summary's from/to, and others seen)
+TURN_KEYS = {'original': ('original', 'from', 'wrong', 'error', 'mistake'),
+             'better': ('better', 'to', 'corrected', 'correct', 'correction', 'fixed', 'fix', 'suggestion', 'improved'),
+             'why': ('why', 'reason', 'explanation', 'note')}
+
+
+def turn_fixes(raw):
+    """A turn's corrections, the most important first, at most TURN_FIXES: the model may write correction as one
+    {original, better, why}, as a list of them, with from/to (or another word for them), or put them in corrections.
+    One without a better part, or the same as one before it, is left out."""
+    got = raw.get('correction')
+    items = (got if isinstance(got, list) else [got]) + (raw.get('corrections') if isinstance(raw.get('corrections'), list) else [])
+    out = []
+    for x in items:
+        if not isinstance(x, dict):
+            continue
+        pick = {k: next((x[n] for n in names if isinstance(x.get(n), str) and x[n].strip()), '') for k, names in TURN_KEYS.items()}
+        if not pick['better'] or any(_words(pick['original']) == _words(f['original']) and _words(pick['better']) == _words(f['better']) for f in out):
+            continue
+        out.append({'original': _clean(pick['original'], 0, 300), 'better': _clean(pick['better'], 1, 300), 'why': _clean(pick['why'], 0, 300)})
+    return out[:TURN_FIXES]
+
+
 def _setup_line(scene, role):
     """A scene line that is the setup written for the AI, not for the learner: 「学习者的角色是…」「AI 扮演…」, or the
     learner told they are the AI's own part (「你是 Mia 的朋友 Jo」 with the AI playing Jo)."""
@@ -208,8 +232,11 @@ def dialog(c, uid, data):
         turns.append(f"{'AI' if h['role'] == 'ai' else '学习者'}：{h['text']}")
         if h['role'] == 'me':
             said.append(h['text'])
-            if isinstance(h.get('fix'), str) and h['fix'].strip():  # the part of this line corrected in its turn (the page keeps it)
-                fixed.append(h['fix'][:300]); fixed_lines.append(h['text'])
+            f = h.get('fix')  # the parts of this line corrected in its turn (the page keeps them): one, or a list since two a turn
+            got = [x[:300] for x in (f if isinstance(f, list) else [f])[:TURN_FIXES] if isinstance(x, str) and x.strip()]
+            fixed += got
+            if got:
+                fixed_lines.append(h['text'])
     text, audio = '', None
     if hist and not end:
         text, audio, err = _audio_or_text(data, 1, 500)
@@ -249,7 +276,7 @@ def dialog(c, uid, data):
                 ('\n学习者刚才说了一句话（录音，先忠实转写）。' if audio else '\n学习者刚说：' + text) +
                 '\n\n接着对话。输出 JSON：{' + ('"heard":"转写",' if audio else '') +
                 '"reply":"你的下一句英文","correction":{"original":"学习者刚说的这句里有问题的部分（照抄原话）","better":"更自然的说法","why":"' + ai_lang.word() + '原因"} 或 null'
-                '（只看学习者刚说的这一句，前面几句已经纠正过，不要再改；这句没有问题就写 null）,'
+                '（只看学习者刚说的这一句，前面几句已经纠正过，不要再改；这句没有问题就写 null；这句有两处明显错误时写成两项的数组，重要的在前）,'
                 '"hint":"给学习者的一句' + ai_lang.word() + '提示：下一句可以怎么接"' + (',"say":"需要放慢时：学习者下一句可以直接套用的一句英文；否则空字符串"' if sc else '') + '}')
 
     def convert(raw):
@@ -277,15 +304,14 @@ def dialog(c, uid, data):
                                     for e in (raw.get('expressions') or [])[:4] if isinstance(e, dict) and e.get('text')],
                     'score': mnum(raw.get('score'), 0.0, 1.0, 'score_nan'), **rnd,
                     **({'challenge_met': met} if sc and sc['challenge'] and isinstance(met, bool) else {})}
-        corr = raw.get('correction')
-        corr = {'original': _clean(corr.get('original') or '', 0, 300), 'better': _clean(corr.get('better'), 1, 300), 'why': _clean(corr.get('why') or '', 0, 300)} \
-            if isinstance(corr, dict) and corr.get('better') else None
         heard = mheard(raw.get('heard'), 500) if audio else text
-        if corr and not quotes(corr['original'], heard) and any(quotes(corr['original'], t) for t in said):
-            corr = None  # a line said earlier corrected again, instead of the one just said (the round's turns are its own)
-        out = {'heard': heard, 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), 'correction': corr, 'hint': _clean(raw.get('hint') or '', 0, 200)}
+        # a line said earlier corrected again, instead of the one just said, is left out (the round's turns are its own)
+        corrs = [f for f in turn_fixes(raw) if quotes(f['original'], heard) or not any(quotes(f['original'], t) for t in said)]
+        # correction: the first, as before (pages from before two a turn show it); corrections: all of them (at most 2)
+        out = {'heard': heard, 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), 'correction': corrs[0] if corrs else None,
+               'corrections': corrs, 'hint': _clean(raw.get('hint') or '', 0, 200)}
         if sc:
-            out['pace'] = SC.pace(heard, bool(corr))
+            out['pace'] = SC.pace(heard, bool(corrs))
             say = raw.get('say')
             out['say'] = _clean(say, 1, 200) if out['pace'] == 'easier' and isinstance(say, str) and nx.WORD.search(say) else ''
         return out
