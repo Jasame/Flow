@@ -532,7 +532,6 @@ ul.app-steps{list-style:disc}
 .dl-btn[aria-disabled=true]{background:var(--sunk);border-color:var(--line2);color:var(--muted);box-shadow:none;cursor:default;pointer-events:none}
 .dl-meta{font-size:13.5px;color:var(--muted)}
 .dl-sum{font-size:13px;color:var(--muted);max-width:100%}
-.dl-sum summary{cursor:pointer}
 .dl-sum code{display:block;margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--sunk);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all;color:var(--ink2)}
 .app-warn{font-size:13.5px;line-height:1.6;color:var(--ink);padding:10px 12px;border-radius:12px;background:var(--amber-soft);border:1px solid var(--line2);border:1px solid color-mix(in srgb,var(--amber) 30%,transparent)}
 .app-perm{font-size:13.5px;line-height:1.6;color:var(--ink2)}
@@ -572,6 +571,26 @@ ul.app-steps{list-style:disc}
   .app-card.wide{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;padding:22px}
 }
 @media (min-width:1100px){.app-card.wide .app-shot{min-height:340px}}
+/* 选择你的设备 (about.js appPick): this device's card only, the buttons switch; without the script they stay hidden and
+   every card shows. A card's longer notes (more steps, warnings, permissions, older builds) sit in 更多, closed. */
+.app-pick{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0 auto 20px;max-width:760px}
+.app-pick[hidden]{display:none}
+.app-tab{min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--line2);background:var(--paper);color:var(--ink2);font:600 15px/1 var(--sans);cursor:pointer;transition:background-color .2s,border-color .2s,color .2s}
+.app-tab:hover{border-color:var(--green)}
+.app-tab[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:var(--on-fill)}
+.app-tab:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.app-card[hidden]{display:none}
+.apps.picked .app-grid .app-card{grid-column:1/-1}
+.app-more{font-size:14px;color:var(--ink2)}
+.app-more>summary,.dl-sum>summary{min-height:44px;padding:11px 0;line-height:22px;width:max-content;max-width:100%;cursor:pointer}
+.app-more>summary{color:var(--green-ink);font-weight:600}
+.app-more[open]{display:grid;gap:10px}
+@media (max-width:759px){
+  .app-shot{min-height:0;padding:14px}
+  .app-shot .dev-frame.tall{max-width:120px}
+  .app-shot .dev-frame.wide,.app-shot .laptop{max-width:300px}
+}
+@media (min-width:760px){.apps.picked .app-grid .app-card:not(.ios){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;padding:22px}}
 
 /* ============ who ============ */
 .who{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
