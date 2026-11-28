@@ -82,6 +82,7 @@
     });
     el.addEventListener('click', e => { const b = e.target.closest('[data-tour]'); if (b) (b.dataset.tour === 'skip' ? tourStop('skip') : tourNext()); });
     document.body.appendChild(el); document.body.classList.add('touring');
+    pageBehind(el, true);  // the page behind is out of reach while it is open (02-shell.js); the card says what is where
     addEventListener('resize', tourPlace); addEventListener('scroll', tourPlace, { passive: true });
     tourShow();
   }
@@ -134,7 +135,7 @@
     api('/api/next/tour', { tour: TOUR.name, result, step: TOUR.i + 1, again: TOUR.again }).catch(() => {});
     // seen through: what it said (where things are, 右滑「认识」) need not be said again (一次性入口, 08-tips.js)
     if (result === 'done' && TOUR.name === 'learner') { TIPS.mark('guide'); TIPS.mark('swipe-tip'); }
-    TOUR.el.remove(); TOUR.el = null; TOUR.at = null; document.body.classList.remove('touring');
+    pageBehind(TOUR.el, false); TOUR.el.remove(); TOUR.el = null; TOUR.at = null; document.body.classList.remove('touring');
     removeEventListener('resize', tourPlace); removeEventListener('scroll', tourPlace);
     const back = TOUR.prev && TOUR.prev.isConnected ? TOUR.prev : view; if (back && back.focus) back.focus({ preventScroll: true });
   }
