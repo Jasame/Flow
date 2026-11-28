@@ -5304,8 +5304,8 @@ def shell_run(pw):
         go(pg, '#/me')
         ml = pg.evaluate("""async () => { const h = await (await fetch('/api/next/home')).json(), o = await (await fetch('/api/next/vocab')).json(), st = h.stats;
           return { line: [...document.querySelectorAll('#view .me-head .me-line')].map(e => e.textContent.trim())[1], days: st.habit.done, texts: st.materials_done, words: st.word_cards, total: o.total, cards: st.cards }; }""")
-        check(dev, '我的: 「这周学了 N 天 · 累计 N 篇、N 个词」, the words as many as the word page says (not every card)',
-              ml['words'] == ml['total'] and ml['line'] == f"这周学了 {ml['days']} 天 · 累计 {ml['texts']} 篇、{ml['words']} 个词", ml)
+        check(dev, '我的: 「这周学了 N 天 · 累计 N 篇 · 单词本 N 个」, the words as many as the word page says (not every card)',
+              ml['words'] == ml['total'] and ml['line'] == f"这周学了 {ml['days']} 天 · 累计 {ml['texts']} 篇 · 单词本 {ml['words']} 个", ml)
         # 练习记录 (the user, 2026-11-27: 「现在看过这个记录就消失了…留存下来，下次复习的时候还能再看一看」): after a 仿写
         # its feedback is kept: under the practice itself (之前练过), in 我的 → 进步 → 练习记录, and as a page of its own;
         # deleting says what goes and what stays, and the record is gone from all three

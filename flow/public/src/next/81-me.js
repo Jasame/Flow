@@ -154,11 +154,12 @@
   }
   // 「我的」顶上第二行 (B9's audit, 2026-11-26: 提醒和真实状态对不上 7): this week's days, then what adds up over time, said
   // as such (累计) so the two totals do not read as this week's. The words are the words and expressions only
-  // (stats.word_cards, the word page's 共 N 个), not every card: mistakes and patterns were counted as 词 before. A copy
-  // of the home data kept from before that number existed says the texts only.
+  // (stats.word_cards, the word page's 共 N 个), not every card: mistakes and patterns were counted as 词 before. They are
+  // 单词本 N 个, not 累计 N 个词 (PRODUCT-CHANGES 10): the count holds today's new words not learned yet, and beside 累计 N 篇
+  // it read as N words learned. A copy of the home data kept from before that number existed says the texts only.
   function meTotals(st, days) {
     const words = st.word_cards;
-    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : `、${words} 个词`}`;
+    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : ` · 单词本 ${words} 个`}`;
   }
   async function meView(fold, fresh) {
     if (!S.meta) S.meta = await api('/api/next/meta');

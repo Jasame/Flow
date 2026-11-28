@@ -534,6 +534,10 @@ class WordCapTests(unittest.TestCase):
         with patch.object(vs.time, 'time', lambda: self.now), patch.object(nx.time, 'time', lambda: self.now):
             st, o = nx.stats(self.c, 1), vs.overview(self.c, 1)
         self.assertEqual((st['word_cards'], st['cards']), (o['total'], o['total'] + 1)); self.assertGreaterEqual(o['total'], 3)  # + today's book words
+        # said as 「单词本 N 个」, not 「累计 N 个词」 (PRODUCT-CHANGES 10): today's new words are in it, not learned yet
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn('累计 ${st.materials_done} 篇${words == null ? \'\' : ` · 单词本 ${words} 个`}', js); self.assertNotIn('个词`', js)
+        self.assertIn("'这周学了 {n} 天 · 累计 {n} 篇 · 单词本 {n} 个':", (Path(app.ROOT) / 'public' / 'src' / 'next' / '01-en-me.js').read_text(encoding='utf-8'))
 
     def test_new_words_come_in_the_time_the_reviews_leave(self):
         self.plan(5, daily=10)
