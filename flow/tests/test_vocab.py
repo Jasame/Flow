@@ -1226,3 +1226,43 @@ class PhoneticAccentTests(unittest.TestCase):
         mark = lambda zh, sr, p: f'<span class="ph-uk"><span class="ph-tag" aria-hidden="true">{zh}</span><span class="sr-only">{sr}</span>{p}</span>'
         self.assertEqual(out, [mark('英', '英式音标', '[ˈwɔːtə]'), '', '[ˈwɔːtə]', '', mark('英', '英式音标', '[ˈwɔːtə]'), '',  # no voice: us-f
                                mark('UK', 'UK phonetics', '[kɑː]')])
+
+
+class ExamTagTests(unittest.TestCase):
+    """PRODUCT-CHANGES 10 (词卡上的考试标签): a word card's 详细 line names the exam of the book being learned (or the
+    learner's exam), the other exams' lists behind 「+N」; with neither, up to three as before."""
+    setUp, tearDown = BacklogTests.setUp, BacklogTests.tearDown
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def test_the_review_names_the_books_exam(self):
+        self.assertIsNone(vs.exam_focus(self.c, 1))
+        vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5, 'retention': 0.9})  # a frequency book: no exam
+        self.assertIsNone(vs.exam_focus(self.c, 1))
+        with patch.object(nx, 'profile', lambda c, uid: {'exam': 'cet6'}):
+            self.assertEqual(vs.exam_focus(self.c, 1), 'cet6')  # the learner's exam, with a frequency book
+        vs.save_plan(self.c, 1, {'book': 'cet4', 'daily_new': 5, 'retention': 0.9})
+        self.assertEqual(vs.exam_focus(self.c, 1), 'cet4')
+        q = vs.queue(self.c, 1)
+        self.assertEqual(q['exam'], 'cet4')
+        words = [x for x in q['items'] if x['kind'] == 'word']
+        self.assertTrue(words and all('cet4' in x['tags'] for x in words))  # all from the 四级 book
+        # a data book (专四 is not an ECDICT tag): a word in its list gets the tag for the line
+        if 'tem4' in vs.book_words():
+            w = vs.book_words()['tem4'][0][1]
+            with patch.object(vs, 'exam_focus', lambda c, uid: 'tem4'):
+                out = vs._focus({'items': [{'text': w, 'tags': []}, {'text': 'zzzz', 'tags': ['gre']}]}, self.c, 1)
+            self.assertEqual([x['tags'] for x in out['items']], [['tem4'], ['gre']])
+
+    def test_the_line_shows_that_exam_and_folds_the_rest(self):
+        import shutil, subprocess
+        js = (self.SRC / '60-review.js').read_text(encoding='utf-8')
+        self.assertIn('const [mine, rest] = examTags(c.tags, first.exam);', js)
+        self.assertIn('id="tagsMore" aria-expanded="false"', js)
+        self.assertIn("'还有 {n} 个考试的词表里有这个词':", (self.SRC / '01-en-words.js').read_text(encoding='utf-8'))
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        fn = re.search(r"    const TAGS = \{.*?\};\n", js).group(0) + re.search(r"    const examTags = .*?;\n", js).group(0)
+        cases = [(['cet4', 'ielts', 'gre'], 'cet4'), (['ielts', 'gre'], 'cet6'), (['cet6', 'ky', 'ielts', 'toefl'], None), ([], 'cet4'), (None, None)]
+        out = json.loads(subprocess.run(['node', '-e', fn + f'console.log(JSON.stringify({json.dumps(cases)}.map(a => examTags(...a))))'],
+                                        capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, [[['四级'], ['雅思', 'GRE']], [[], ['雅思', 'GRE']], [['六级', '考研', '雅思'], []], [[], []], [[], []]])

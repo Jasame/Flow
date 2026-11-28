@@ -290,6 +290,7 @@
     '已撤销，再答一次这一张': 'Undone. Answer this card again',
     '已标为太简单，「{x}」不再复习': 'Marked too easy: no more review for “{1}”',
     // 60-review.js: the end of a round
+    '还有 {n} 个考试的词表里有这个词': '{1} more exam {1|list has|lists have} this word',
     '这一轮复习了 {n} 个': '{1} reviewed this round',
     '这一轮复习了 {n} 个，忘了的明天再来': '{1} reviewed this round. The ones you forgot come back tomorrow',
     '这一轮复习了 {n} 个，忘了的过一会儿再来': '{1} reviewed this round. The ones you forgot come back in a little while',
