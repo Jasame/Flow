@@ -1,6 +1,6 @@
 """r28 口语情景: scenes come back in rounds (a harder requirement, then the roles swapped), so speaking never drops out of
 the plan; and the AI pitches each line by the learner's last answer (按回答调难度: length and mistakes, no emotion)."""
-import json, os, sys, tempfile, time, unittest
+import datetime, json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -97,6 +97,38 @@ class RoundTests(unittest.TestCase):
         s = st['speak']
         self.assertEqual((s['title'], s['href'], s['done']), ('口语：看房租房 · 第 2 轮', '#/speak/flat-viewing', False))
         self.assertEqual(s['sub'], '这次多一条：' + SC.CHALLENGE['flat-viewing'])
+
+    def test_a_scene_done_outside_the_plan_is_said_under_it_and_counts_for_the_week(self):
+        """PRODUCT-CHANGES 10 (口语情景算进今日计划): at 10 minutes the plan has no speaking step; a scene finished today is
+        「额外做了：…」 under the steps, outside done / total, and a study day for 这周, 每周目标 and the weekly report."""
+        nx.save_profile(self.c, 1, {'level': 'B2', 'goal': 'work', 'themes': [], 'minutes': 10})
+        p0 = sk.daily_path(self.c, 1, nx.home(self.c, 1), self.now)
+        self.assertEqual(p0['also'], [])
+        self.did('disagree-meeting', 2 / DAY); self.did('disagree-meeting', 1 / DAY); self.did('cafe-order', 1 / DAY)  # twice the same scene: once
+        self.did('flat-viewing', 3)  # an earlier day: not today's
+        p = sk.daily_path(self.c, 1, nx.home(self.c, 1), self.now)
+        self.assertFalse(any(s['key'] == 'speak' for s in p['steps']))
+        self.assertEqual([x['title'] for x in p['also']], ['会上提出不同意见', '在咖啡店点单'])
+        self.assertEqual(p['also'][0], {'title': '会上提出不同意见', 'title_en': 'Disagreeing in a meeting', 'href': '#/speak/disagree-meeting'})
+        self.assertEqual((p['done'], p['total']), (p0['done'], p0['total']))  # the plan's own count as it was
+        today = datetime.datetime.fromtimestamp(self.now, nx.TZ).date().isoformat()
+        st = nx.stats(self.c, 1)
+        self.assertTrue(next(d for d in st['week'] if d['day'] == today)['active'])
+        self.assertTrue(next(d for d in st['habit']['days'] if d['day'] == today)['active'])
+        r = sk.report(self.c, 1, self.now)
+        self.assertGreaterEqual(r['days'], 1); self.assertEqual(r['speaking']['scenes_week'], 3)
+        # the page: one grey line under the steps, in both of 今日's looks, and its English
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '13-today-views.js').read_text(encoding='utf-8')
+        self.assertEqual(js.count('${stepsHTML(f)}${alsoHTML(f.p)}'), 2)
+        self.assertIn('额外做了：${esc(', js)
+        self.assertIn("'额外做了：{x} ✓': 'Also done: {1} ✓'", (Path(app.ROOT) / 'public' / 'src' / 'next' / '01-en-today.js').read_text(encoding='utf-8'))
+
+    def test_a_plan_with_a_speaking_step_says_nothing_extra(self):
+        self.did('cafe-order', 0)
+        with patch('ability_radar.weakest', return_value='writing'):
+            p = sk.daily_path(self.c, 1, nx.home(self.c, 1), self.now)  # 30 minutes: the speaking step is there, done
+        s = next(s for s in p['steps'] if s['key'] == 'speak')
+        self.assertTrue(s['done']); self.assertEqual(p['also'], [])
 
     def test_pace_follows_the_answer(self):
         self.assertEqual(SC.pace('yes', False), 'easier')

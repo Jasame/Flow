@@ -68,6 +68,8 @@
     '像 App 一样一点就开，全屏；听过的音频网络差的时候也能复习。': 'It opens with one tap, full screen, like an app. Audio you have played works for review even on a weak connection.',
     '怎么放': 'Show me how',
     '第一次用？看操作指南': 'New here? Read the guide', '每个页面怎么用、按哪里，一步一步讲清楚。': 'How each page works and what to tap, step by step.',
+    // 13-today-views.js: a scene finished outside the plan, under its steps
+    '额外做了：{x} ✓': 'Also done: {1} ✓',
     // 单词 on 今日 (no plan yet)
     '背单词': 'Learn words', '按遗忘曲线': 'Spaced repetition',
     '选一本词书，每天几个新词；例句来自你读的文章，还能听原文录音。': 'Pick a word book and learn a few new words a day. Examples come from texts you read, with their original recordings.',
