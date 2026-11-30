@@ -227,12 +227,14 @@ The owner approved these on 2026-11-24 (「按你的建议改，b6 发完就写�
 12. **When main is red, the line stops** (2026-11-26: #528 and #531 each passed alone and turned main red together;
     every pull request merged in the next 50 minutes landed on a red main). `tools/main_guard.py`:
     - while main's latest finished Tests run failed, a pull request's run fails in its first job (`changes`, step
-      "main is green") and auto-merge waits. It takes no machine. When main is green again, `main-guard.yml` re-runs
+      "main is green") and auto-merge waits. Its shares never start, so it takes no MSI runner (only the ~1-minute
+      frontend job still runs on GitHub's machines). When main is green again, `main-guard.yml` re-runs
       those stopped runs by itself; nobody has to push again;
     - when main turns red, `main-guard.yml` comments on every pull request merged since the last green commit: the
       failing tests (FAIL/ERROR lines of the failed jobs), the last green commit, and the other suspects;
-    - **what to do when main is red:** a suspect's author (or A0) reads the comment and, within minutes, either fixes
-      it or reverts the pull request at fault. That pull request gets the label **`fix-main`**: its run is not stopped
+    - **what to do when main is red:** the session that owns a named pull request looks first and either fixes it or
+      reverts the pull request at fault. If main is still red 30 minutes after the comment, A2 (CI) takes over and
+      decides: a flake (re-run main's failed jobs), a fix, or a revert. That pull request gets the label **`fix-main`**: its run is not stopped
       (add the label, then re-run or push). Only the fix gets the label, nothing else;
     - a flake (the same test passes on a re-run): open main's red run and **Re-run failed jobs**; when it turns green
       the stopped pull requests restart;

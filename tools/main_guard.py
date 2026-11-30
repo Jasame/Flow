@@ -105,6 +105,8 @@ def suspects(api, green_sha, head_sha):
         m = PR_MERGE.match(c['commit']['message'])
         if m and int(m.group(1)) not in found:
             found.append(int(m.group(1)))
+    # Only when no merge commit is found at all are squash/rebase merges looked up (via the head commit). Today every
+    # pull request lands as a merge commit; if merges and squashes are ever mixed, squashed ones in the range are missed.
     if not found:  # a squash or rebase merge has no merge commit: ask which pull request the head commit came from
         found = [p['number'] for p in api('GET', f'commits/{head_sha}/pulls') if p.get('merged_at')]
     return list(reversed(found))
