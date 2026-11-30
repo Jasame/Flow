@@ -1,7 +1,7 @@
   /* ---------- English: 练习记录 (86-history.js). What the server sends (a record's label, title, note, score) comes in
      the page's language already; the feedback itself is shown in the language it was written in. ---------- */
   enTable({
-    '练习记录': 'Practice history', 'AI 给过反馈的练习都在这里': 'Every practice AI gave feedback on', '按类型看': 'Show by kind',
+    '练习记录': 'Practice history', '这 7 天有 {n} 次 AI 反馈，可以再看。': '{1} AI {1|feedback|feedbacks} in these 7 days, to read again.', 'AI 给过反馈的练习都在这里': 'Every practice AI gave feedback on', '按类型看': 'Show by kind',
     '测评': 'Tests', '← 练习记录': '← Practice history', '更早的': 'Earlier',
     '还没有记录。口语情景、复述、作文、翻译这些练完以后，AI 的反馈会留在这里，以后还能再看。': 'Nothing here yet. After a speaking scene, a retelling, an essay or a translation, the AI feedback stays here to read again.',
     '这一类还没有记录。': 'Nothing of this kind yet.',

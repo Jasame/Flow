@@ -57,6 +57,16 @@
       });
     });
   }
+  // 周报's fourth row (73-report.js): the AI feedback of these 7 days, to read again. Only when there is some
+  // (能点的才有内容); the count is of the records the list gives, 50 at most.
+  async function historyWeekRow(host) {
+    if (!S.user || !host) return;
+    let r;
+    try { r = await api('/api/next/history?limit=50'); } catch (e) { return; }
+    const since = Date.now() / 1000 - 7 * 86400, n = (r.items || []).filter(x => x.at >= since && !x.open).length;
+    if (!n || !host.isConnected) return;
+    host.outerHTML = `<a class="rep-row" href="#/history" data-tap="report-history">${fiTile('clock')}<span class="t"><b>练习记录</b><span class="small muted">这 7 天有 ${n} 次 AI 反馈，可以再看。</span></span><span class="go" aria-hidden="true">›</span></a>`;
+  }
   // #/history: every record, newest first, a day a block; the kinds across the top
   async function historyView() {
     let type = historyView.type || '', items = [], more = false, total = 0;
