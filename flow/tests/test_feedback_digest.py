@@ -22,7 +22,7 @@ class FeedbackDigest(unittest.TestCase):
             fs.schema(c)
             self.ids = {n: c.execute("INSERT INTO users(username,password,email,age_band,created) VALUES(?,?,?,?,?)",
                                      (n, 'x', n + '@example.com', band, time.time())).lastrowid
-                        for n, band in (('adult-li', '18+'), ('teen-wu', '14-17'), ('kid-zhao', 'u14'))}
+                        for n, band in (('adult-li', '18+'), ('teen-wu', '14-17'), ('kid-zhao', 'u14'), ('old-qian', None))}
             c.commit()
 
     def send(self, text, who=None, tick=True, contact=''):
@@ -43,13 +43,14 @@ class FeedbackDigest(unittest.TestCase):
         self.send('成年人没勾：这句不能出现', 'adult-li', tick=False)
         self.send('不满十四岁勾了：这句也不能出现', 'kid-zhao')
         self.send('没登录的勾了：这句也不能出现', None, contact='guest@example.com')
+        self.send('没填年龄的勾了：这句也不能出现', 'old-qian')
         self.send('勾的是字符串：不算', 'adult-li', tick='true')
         out = self.run_digest()
         self.assertIn('成年人勾了', out); self.assertIn('青少年勾了', out)
         for no in ('这句不能出现', '这句也不能出现', '勾的是字符串'):
             self.assertNotIn(no, out)
-        self.assertEqual(out.count(fd.WITHHELD), 4)
-        for who in ('adult-li', 'teen-wu', 'kid-zhao', '@example.com', 'guest'):
+        self.assertEqual(out.count(fd.WITHHELD), 5)
+        for who in ('adult-li', 'teen-wu', 'kid-zhao', 'old-qian', '@example.com', 'guest'):
             self.assertNotIn(who, out)  # no account, name, email or contact
         self.assertIn('iPhone · iOS App · 390×844', out)
         self.assertIn('联系方式：留了（在后台看）', out)

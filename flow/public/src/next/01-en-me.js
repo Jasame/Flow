@@ -25,7 +25,7 @@
 
     // 83-feedback.js: the 内测版's 「交给 AI 助手整理」 box (D2's text; feedback_digest.py)
     '同意把这条反馈的文字交给语流开发用的 AI 助手整理，方便更快修好。这个助手是 Anthropic 公司的 Claude，服务器在美国。邮箱、手机号会先打码；截图和你的账号不会交出去。请不要在反馈里写名字、电话这类个人信息。不勾也能提交，管理员照样会看。':
-      "Let the AI assistant Flow's developers use read the words of this report, so it gets fixed sooner. The assistant is Claude, made by Anthropic; its servers are in the United States. E-mail addresses and phone numbers are masked first; your screenshots and your account are not shared. Please don't put names, phone numbers or other personal details in your report. You can send it without ticking this, and an administrator will still read it. ",
+      "Allow the AI assistant used by Flow's developers to read the text of this report, so it can be fixed sooner. The assistant is Claude, made by Anthropic; its servers are in the United States. E-mail addresses and phone numbers are masked first; your screenshots and your account are not shared. Please don't put names, phone numbers or other personal details in your report. You can send it without ticking this, and an administrator will still read it. ",
     '详见隐私说明': 'See the privacy notes',
 
     // 49-practice.js
