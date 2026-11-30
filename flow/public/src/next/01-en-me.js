@@ -23,6 +23,11 @@
     '这台设备会记住两个账号，以后不用密码就能切换。拿到这台设备的人，也能切进这两个账号。': 'This device will remember both accounts and switch between them without a password. Anyone who has this device can switch into them too.',
     '是我的设备，添加': "It's mine, add it", '不添加': "Don't add", '把老师账号加到这台设备': 'Add a teacher account to this device',
 
+    // 83-feedback.js: the 内测版's 「交给 AI 助手整理」 box (D2's text; feedback_digest.py)
+    '同意把这条反馈的文字交给语流开发用的 AI 助手整理，方便更快修好。这个助手是 Anthropic 公司的 Claude，服务器在美国。邮箱、手机号会先打码；截图和你的账号不会交出去。请不要在反馈里写名字、电话这类个人信息。不勾也能提交，管理员照样会看。':
+      "Let the AI assistant Flow's developers use read the words of this report, so it gets fixed sooner. The assistant is Claude, made by Anthropic; its servers are in the United States. E-mail addresses and phone numbers are masked first; your screenshots and your account are not shared. Please don't put names, phone numbers or other personal details in your report. You can send it without ticking this, and an administrator will still read it. ",
+    '详见隐私说明': 'See the privacy notes',
+
     // 49-practice.js
     '听和读': 'Listen and read', '说和写': 'Speak and write', '混合练习': 'Mixed drill', '{n} 个语法点按顺序连成路线，点亮一个学一个': '{1} grammar points in one path. Light them up one by one',
     '{n} 个生活和校园情景，和 AI 对话': '{1} scenes with AI',

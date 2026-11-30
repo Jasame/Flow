@@ -45,6 +45,7 @@
           <div><label class="btn" id="fbAdd">添加截图<input type="file" id="fbFile" accept="image/*" multiple class="sr-only"></label></div></div>
         ${S.user ? '' : `<label class="stack-s" for="fbContact"><b>联系方式 <span class="tiny muted">可不填</span></b></label>
         <input type="text" id="fbContact" maxlength="100" autocomplete="email" placeholder="邮箱或微信，方便我们问你细节">`}
+        ${BETA && S.user && S.user.age !== 'u14' ? `<label class="fb-ai" for="fbAi"><input type="checkbox" id="fbAi"><span>同意把这条反馈的文字交给语流开发用的 AI 助手整理，方便更快修好。这个助手是 Anthropic 公司的 Claude，服务器在美国。邮箱、手机号会先打码；截图和你的账号不会交出去。请不要在反馈里写名字、电话这类个人信息。不勾也能提交，管理员照样会看。<a href="#/guide/privacy">详见隐私说明</a></span></label>` : ''}
         <label class="sr-only" aria-hidden="true">网址<input name="website" id="fbHp" tabindex="-1" autocomplete="off"></label>
         <p class="tiny muted">会一起发送：${from ? '你刚才在的页面、' : ''}网站版本、手机和浏览器型号${S.user ? '、你的账号' : ''}。截图只有管理员能看。</p>
         <button class="btn primary block" id="fbSend" type="submit">提交</button>
@@ -74,7 +75,8 @@
       send.disabled = true; send.textContent = '正在提交…';
       const c = document.getElementById('fbContact');
       try {
-        await api('/api/feedback', { kind, text, contact: c ? c.value.trim() : '', page: from, images: shots, website: document.getElementById('fbHp').value,
+        const ai = document.getElementById('fbAi');  // 交给 AI 助手整理 (feedback_digest.py): only a tick counts
+        await api('/api/feedback', { kind, text, contact: c ? c.value.trim() : '', page: from, images: shots, website: document.getElementById('fbHp').value, ai_ok: !!(ai && ai.checked),
           device: { ua: navigator.userAgent, w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, lang: navigator.language || '', asset: ASSET,
             theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', standalone: STANDALONE(), wechat: IN_WECHAT, errors: ERRS.slice() } });
         draftDone('feedback');
