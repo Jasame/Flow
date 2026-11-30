@@ -1,0 +1,33 @@
+name: Main guard
+# After each Tests run on main (tools/main_guard.py after-main). main turned red: comment on the pull requests merged
+# since the last green commit, naming the failing tests. main turned green again: re-run the pull requests that
+# tests.yml stopped while it was red (its first job fails while main is red, unless the pull request has the label
+# fix-main), so auto-merge goes on by itself. About 30 seconds on GitHub's machines; no secret, only this run's token.
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: main-guard
+  cancel-in-progress: false
+jobs:
+  guard:
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write        # re-run the stopped pull requests' runs
+      pull-requests: write  # comment on the suspects
+    steps:
+      - uses: actions/checkout@v4  # main's own tools; nothing from a pull request runs here
+        with:
+          sparse-checkout: tools
+      - name: Name the suspects, or restart the stopped pull requests
+        env:
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/main_guard.py after-main

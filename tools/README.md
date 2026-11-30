@@ -224,6 +224,21 @@ The owner approved these on 2026-11-24 (「按你的建议改，b6 发完就写�
     - `tools/msi-run.sh` runs `tools/check_undo.py` first and sends nothing when the branch removes most of what a pull
       request merged in the last 48 hours added and puts back what that one had replaced. Set `FLOW_ALLOW_UNDO=1`
       only when taking it back is the point (and say so in the PR).
+12. **When main is red, the line stops** (2026-11-26: #528 and #531 each passed alone and turned main red together;
+    every pull request merged in the next 50 minutes landed on a red main). `tools/main_guard.py`:
+    - while main's latest finished Tests run failed, a pull request's run fails in its first job (`changes`, step
+      "main is green") and auto-merge waits. It takes no machine. When main is green again, `main-guard.yml` re-runs
+      those stopped runs by itself; nobody has to push again;
+    - when main turns red, `main-guard.yml` comments on every pull request merged since the last green commit: the
+      failing tests (FAIL/ERROR lines of the failed jobs), the last green commit, and the other suspects;
+    - **what to do when main is red:** a suspect's author (or A0) reads the comment and, within minutes, either fixes
+      it or reverts the pull request at fault. That pull request gets the label **`fix-main`**: its run is not stopped
+      (add the label, then re-run or push). Only the fix gets the label, nothing else;
+    - a flake (the same test passes on a re-run): open main's red run and **Re-run failed jobs**; when it turns green
+      the stopped pull requests restart;
+    - try it without turning main red: `GITHUB_REPOSITORY=Jasame/Flow GITHUB_TOKEN=$(gh auth token) python3
+      tools/main_guard.py after-main --run-id 45874382676 --dry-run` prints the comment it would have left on #531;
+    - to turn it off: delete `.github/workflows/main-guard.yml` and the "main is green" step in `tests.yml`.
 
 ## 推之前跑哪些测试 (what to run before pushing)
 
