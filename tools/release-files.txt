@@ -202,6 +202,7 @@ flow/event_service.py
 flow/exam_service.py
 flow/exam_sprint.py
 flow/exam_types.py
+flow/feedback_digest.py
 flow/feedback_service.py
 flow/field_service.py
 flow/fill_examples.py
@@ -378,6 +379,7 @@ flow/tests/test_daily_pause.py
 flow/tests/test_evidence.py
 flow/tests/test_exam_sprint.py
 flow/tests/test_feedback.py
+flow/tests/test_feedback_digest.py
 flow/tests/test_field.py
 flow/tests/test_fill_examples.py
 flow/tests/test_flow_admin_console.py
