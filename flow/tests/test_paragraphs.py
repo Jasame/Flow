@@ -226,7 +226,7 @@ class BuiltInTests(unittest.TestCase):
 
     def test_featured_texts_have_paragraphs(self):
         v5 = content_v50.v5_materials()
-        self.assertEqual(len(v5), 306)
+        self.assertEqual(len(v5), 320)  # 306 when written; then the 14 texts of content batch 3 (#587), paragraphed too
         for p in v5:
             paras = nx.paragraph_starts(p['body'])
             self.assertTrue(paras, p['id'])
