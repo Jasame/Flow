@@ -286,7 +286,7 @@
     '登录后才有写作和翻译（交卷后由 AI 批改），成绩也会保存，错题进错题本。': 'Sign in for writing and translation (the AI marks them after you hand in), saved scores, and wrong answers in your mistake log.',
     '按真题的顺序：{x}。计时做完再看解析，写作和翻译由 AI 批改。': 'In the order of the paper: {1}. Timed; then the answers, and the AI marks writing and translation.',
     '选词填空': 'Banked cloze', '长篇匹配': 'Matching',
-    '你的作文': 'Your essay', '第 {n} 段录音': 'Recording {1}', '▶ 播放录音': '▶ Play the recording', '正在播放…': 'Playing…',
+    '你的作文': 'Your essay', '第 {n} 段录音': 'Recording {1}', '正在播放…': 'Playing…',
     '▶ 再听一遍': '▶ Play again', '已经听了两遍': 'Played twice', '已听 {n} / 2 遍': 'Played {1} of 2 times', '录音由 AI 合成': '录音由 AI 合成 · AI voice',
     '{x}还没写，再点一次交卷': '{1} not written yet. Tap again to hand in', '作文没写（至少 10 个英文词才批改）。': 'No essay (it takes at least 10 English words to mark).',
     '翻译没写。': 'No translation.', 'AI 正在批改作文…': 'The AI is marking your essay…', 'AI 正在批改译文…': 'The AI is marking your translation…',
