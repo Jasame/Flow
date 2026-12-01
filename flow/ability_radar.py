@@ -554,14 +554,11 @@ PATHS = {'tem': {
          'milestones': (('grammar', 'A2'), ('grammar', 'B1'), ('book', 'core'), ('radar', None))},
         {'key': 'tem4', 'title': ('备考专四', 'Preparing for TEM-4'), 'sub': ('听写、专四常考词、语法到 B2', 'Dictation, TEM-4 words, grammar to B2'),
          'radar': {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'},
-         # ('dictation', 20) joins when the passage dictation page is there (F1; scenes/dictation-page.md): the
-         # sentence-by-sentence records of today are not counted as passages (B1, 2026-12-01)
-         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('radar', None))},
+         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('dictation', 20), ('radar', None))},
         {'key': 'express', 'title': ('练表达', 'Expression'), 'sub': ('翻译、写作、泛读', 'Translation, writing, wide reading'), 'radar': {}, 'milestones': ()},
         {'key': 'tem8', 'title': ('备考专八 / 考研 / 求职', 'TEM-8, postgraduate exams, job hunting'), 'sub': ('', ''), 'radar': {}, 'milestones': ()}),
     'by_grade': {1: 'base', 2: 'tem4', 3: 'express', 4: 'tem8', 5: 'tem8'}, 'by_exam': {'tem4': 'tem4', 'tem8': 'tem8'}}}
 BOOK_NAME = {'tem4': ('专四常考词（语流自编）', 'TEM-4 words (compiled by Flow)')}  # the others by the name the word page gives them
-DICTATION_DAYS, DICTATION_PASS = 60, 0.8
 
 
 def path_schema(c):
@@ -593,10 +590,14 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
         b = vs.book_progress(c, uid, arg, p={'book': arg, 'skip_rank': memo['plan'].get('skip_rank') or 0}, rows=memo['cards'])
         return {'key': 'book-' + arg, 'title': _L(BOOK_NAME.get(arg, (vs.book_title(arg), vs.book_title(arg)))), 'n': b['started'],
                 'total': max(1, b['size'] - b['skipped']), 'open': '#/vocab'} if b else None
-    if kind == 'dictation':  # texts dictated in the last 60 days whose words were mostly right (a text counts once)
-        n = c.execute("SELECT COUNT(*) FROM (SELECT pack FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack IS NOT NULL AND created>? "
-                      'GROUP BY pack HAVING AVG(score)>=?)', (uid, now - DICTATION_DAYS * DAY, DICTATION_PASS)).fetchone()[0]
-        return {'key': 'dictation', 'title': _L(('听写 %d 篇，正确率过八成' % arg, '%d texts dictated, over 80%% right' % arg)), 'n': min(n, arg), 'total': arg, 'open': '#/library'}
+    if kind == 'dictation':
+        # 段落听写 (F1 #638, skills_service.dictation_passages): the different passages written mostly right in the last 60
+        # days. Only the passages, not the sentence-by-sentence dictation of 学一篇 (B1). Shown only when this server has
+        # passages to practise (their recordings installed), and never asking for more than there are.
+        d = __import__('skills_service').dictation_passages(c, uid)
+        total = min(arg, d.get('ready') or 0)
+        return {'key': 'dictation', 'title': _L(('听写 %d 段，正确率过八成' % total, '%d passages dictated, over 80%% right' % total)),
+                'n': min(d['n'], total), 'total': total, 'open': '#/dictation/passage'} if total else None
     if kind == 'radar' and stage['radar']:
         if 'cur' not in memo:
             memo['cur'] = current(c, uid, now)

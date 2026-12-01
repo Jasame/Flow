@@ -5744,7 +5744,7 @@ def start_run(pw):
         check(dev, '路径 on: 英语专业 · 大二 is kept (the route needs it)', said == 200, said)
         pg.goto(BASE + '/#/', wait_until='networkidle'); pg.reload(wait_until='networkidle'); settle(pg); pg.wait_for_timeout(500)
         line = pg.evaluate("(document.querySelector('.route-line') || {textContent: ''}).textContent.trim()")
-        check(dev, '路径 on: under 今日\'s button, 备考专四 · 这一段 n / 4, to 能力', bool(re.fullmatch(r'备考专四 · 这一段 \d / 4', line)), line)
+        check(dev, '路径 on: under 今日\'s button, 备考专四 · 这一段 n / 4 (or 5), to 能力', bool(re.fullmatch(r'备考专四 · 这一段 \d / [45]', line)), line)  # 5 where this server has 段落听写 to practise
         go(pg, '#/radar'); pg.wait_for_selector('.path-row', timeout=8000); pg.wait_for_timeout(400)
         route = pg.evaluate("""() => ({ title: document.querySelector('.path-card h2').textContent.trim(), stages: [...document.querySelectorAll('.path-stages li')].map(l => l.className + ':' + l.querySelector('b').textContent.trim()),
           rows: [...document.querySelectorAll('.path-row')].map(r => [r.querySelector('.t').textContent.trim(), /^\\d+ \\/ \\d+$|^做到了$/.test(r.querySelector('.r').textContent.trim()), (r.getAttribute('href') || '').startsWith('#/')]),
@@ -5758,7 +5758,7 @@ def start_run(pw):
         back = [back_label, pg.evaluate("document.querySelector('.path-stages .now b').textContent.trim()")]
         ctx.close()
         check(dev, '路径 on (as on the 内测版): under the radar, 给英语专业同学的练习路线 with 备考专四 as 现在 and four milestones, each a count and a link; the radar button still on the first screen, one solid button, 44px rows',
-              route['title'] == '给英语专业同学的练习路线' and route['stages'][:2] == ['open:打基础', 'now:备考专四'] and len(route['rows']) == 4 and all(r[1] and r[2] for r in route['rows'])
+              route['title'] == '给英语专业同学的练习路线' and route['stages'][:2] == ['open:打基础', 'now:备考专四'] and len(route['rows']) in (4, 5) and all(r[1] and r[2] for r in route['rows'])
               and '语流自编' in route['rows'][1][0] and route['first'] and route['solid'] == 1 and not route['small'] and not route['sideways'] and not errs, (route, errs[:2]))
         check(dev, '路径: 换一段 → 练表达 is 现在; its practice is not written yet, so the page says so and shows 备考专四\'s milestones',
               picked == ['练表达', '先把前面这一段补齐', True], picked)
