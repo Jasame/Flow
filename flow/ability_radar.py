@@ -446,19 +446,15 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
                 'n': n, 'total': len(nodes), 'open': '#/graph'} if nodes else None
     if kind == 'book':
         vs = __import__('vocab_service')
-        words = vs.book_words().get(arg)
-        if not words:
-            return None
-        if 'studied' not in memo:  # 已学, as the word page counts it: reviewed at least once, or marked known
-            memo['studied'] = {r['norm'] for r in c.execute('SELECT norm, state, known FROM next_cards WHERE user_id=? AND ' + vs.WORDS, (uid,))
-                               if r['state'] != 'new' or r['known']}
+        if 'plan' not in memo:
             memo['plan'] = vs.plan(c, uid) or {}
-        # as the word page says it (B2): 已学 over the book less the words a plan leaves out (the everyday words of the
-        # core book; the bands the vocabulary test showed as known). Those are left out whichever book the plan is on
-        # now, or a book finished under its plan would read unfinished again once the plan moves on (the review, 12-01).
-        skipped = vs._skipped(arg, memo['plan'].get('skip_rank') or 0)
-        n = sum(1 for _, w in words if w in memo['studied'])
-        return {'key': 'book-' + arg, 'title': _L(BOOK_NAME.get(arg, (vs.book_title(arg), vs.book_title(arg)))), 'n': n, 'total': max(1, len(words) - skipped), 'open': '#/vocab'}
+            memo['cards'] = c.execute('SELECT state, known, norm FROM next_cards WHERE user_id=? AND ' + vs.WORDS, (uid,)).fetchall()
+        # as the word page says it (vocab_service.book_progress, B2): 已学 over the book less the words a plan leaves out.
+        # The learner's skipped bands are applied to this book whichever book the plan is on now, or a book finished
+        # under its plan would read unfinished again once the plan moves on (the review, 2026-12-01).
+        b = vs.book_progress(c, uid, arg, p={'book': arg, 'skip_rank': memo['plan'].get('skip_rank') or 0}, rows=memo['cards'])
+        return {'key': 'book-' + arg, 'title': _L(BOOK_NAME.get(arg, (vs.book_title(arg), vs.book_title(arg)))), 'n': b['started'],
+                'total': max(1, b['size'] - b['skipped']), 'open': '#/vocab'} if b else None
     if kind == 'dictation':  # texts dictated in the last 60 days whose words were mostly right (a text counts once)
         n = c.execute("SELECT COUNT(*) FROM (SELECT pack FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack IS NOT NULL AND created>? "
                       'GROUP BY pack HAVING AVG(score)>=?)', (uid, now - DICTATION_DAYS * DAY, DICTATION_PASS)).fetchone()[0]
