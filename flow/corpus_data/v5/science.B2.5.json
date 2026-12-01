@@ -152,5 +152,160 @@
    "说明文"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-science-b2-rock-layers",
+  "title": "读懂岩层里的故事",
+  "title_en": "Reading the Story in Layers of Rock",
+  "summary_zh": "这是一段入门讲座：地质学家怎样像读书一样读一面岩壁。哪一层更老、岩层被折弯后怎么办、化石和岩石颗粒能透露什么，都讲得清清楚楚。读完你能用 unless 和被动语态讲解一条规律和它的例外。",
+  "level": "B2",
+  "cefr": "B2",
+  "theme": "science",
+  "genre": "explainer",
+  "purposes": [
+   "expository",
+   "campus-life"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "Good morning, everyone. Today I want to illustrate how geologists read a cliff the way you might read a book. When you look at a cliff by the sea, you can often see stripes of different colours running across it. Each stripe is a layer of rock, and each layer was once sand, mud or tiny shells that settled at the bottom of a lake or a sea. Over a very long time, the weight of new material pressed the older layers into solid rock. The first principle to remember is simple: unless something has disturbed them, the lower layers are older than the ones above. This means that a cliff is a kind of timeline, with the oldest pages at the bottom. Of course, the Earth does not always keep its pages in order. Layers can be folded, tilted or broken by movements in the ground, and a good part of a geologist's job is working out the sequence of events. Fossils are another important clue. If the same kind of fossil appears in two cliffs far apart, the layers that contain it were probably formed at approximately the same time. The type of rock tells a story too. Fine mud usually settles in calm water, whereas coarse sand and pebbles suggest fast rivers or waves. So, next time you walk past a cliff, try to read it from the bottom up. You are looking at a record of ancient seas, rivers and deserts, written in stone long before anyone could write at all.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the talk mainly about?",
+    "options": [
+     "How to climb cliffs safely",
+     "How geologists learn about the past from layers of rock",
+     "Why the sea is getting higher",
+     "How fossils are cleaned and stored"
+    ],
+    "answer": 1,
+    "evidence": "how geologists read a cliff the way you might read a book"
+   },
+   {
+    "type": "inference",
+    "prompt": "Why does the speaker say that the Earth does not always keep its pages in order?",
+    "options": [
+     "Because movements in the ground can fold or break the layers",
+     "Because fossils are often missing",
+     "Because some cliffs are too high to study",
+     "Because books about rocks are often wrong"
+    ],
+    "answer": 0,
+    "evidence": "Layers can be folded, tilted or broken by movements in the ground"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"coarse\" mean in \"coarse sand and pebbles\"?",
+    "options": [
+     "wet and heavy",
+     "made of large, rough grains",
+     "very old",
+     "brightly coloured"
+    ],
+    "answer": 1,
+    "evidence": "coarse sand and pebbles suggest fast rivers or waves"
+   },
+   {
+    "type": "detail",
+    "prompt": "What can the same kind of fossil in two distant cliffs suggest?",
+    "options": [
+     "The cliffs were once joined together",
+     "The fossils were moved by people",
+     "The layers were formed at approximately the same time",
+     "The cliffs are the same height"
+    ],
+    "answer": 2,
+    "evidence": "were probably formed at approximately the same time"
+   }
+  ],
+  "dictation_index": 5,
+  "vocabulary": [
+   {
+    "term": "layer",
+    "meaning": "层",
+    "example": "A thin layer of dust covered the table."
+   },
+   {
+    "term": "sequence",
+    "meaning": "顺序；一系列",
+    "example": "The police tried to work out the sequence of events."
+   },
+   {
+    "term": "approximately",
+    "meaning": "大约",
+    "example": "The talk lasts approximately forty minutes."
+   },
+   {
+    "term": "coarse",
+    "meaning": "粗糙的；颗粒粗的",
+    "example": "This coarse salt is good for cooking."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "the way you might read a book",
+    "meaning": "就像读书那样",
+    "note": "the way + 句子 表示“以……的方式”：Do it the way I showed you."
+   },
+   {
+    "text": "a kind of",
+    "meaning": "一种",
+    "note": "A cliff is a kind of timeline. 用来打比方。"
+   },
+   {
+    "text": "in order",
+    "meaning": "按顺序",
+    "note": "Put the cards in order. 反义是 out of order。"
+   },
+   {
+    "text": "working out",
+    "meaning": "弄清楚；推算出",
+    "note": "work out 常用于想明白一个复杂问题：work out the answer。"
+   },
+   {
+    "text": "from the bottom up",
+    "meaning": "从下往上",
+    "note": "也可比喻“从基础做起”：learn a language from the bottom up。"
+   },
+   {
+    "text": "long before",
+    "meaning": "远在……之前",
+    "note": "long before + 句子：People told stories long before they could write."
+   }
+  ],
+  "grammar": [
+   "conditional-unless",
+   "voice-basic",
+   "link-contrast"
+  ],
+  "knowledge": [
+   {
+    "node": "conditional-unless",
+    "quote": "unless something has disturbed them, the lower layers are older than the ones above",
+    "explanation": "unless = if … not：除非被扰动过，否则下层更老。unless 从句里用现在完成时，说在此之前有没有发生过。"
+   },
+   {
+    "node": "voice-basic",
+    "quote": "Layers can be folded, tilted or broken by movements in the ground",
+    "explanation": "情态动词 + be + 过去分词 构成被动语态，by 引出动作的发出者。"
+   },
+   {
+    "node": "link-contrast",
+    "quote": "Fine mud usually settles in calm water, whereas coarse sand and pebbles suggest fast rivers or waves",
+    "explanation": "whereas 连接两个对比的事实，比 while 更书面，常见于讲解和学术文字。"
+   }
+  ],
+  "speaking": "用 1 分钟向同学讲解：怎样从一面岩壁看出哪一层最老？用上 unless 和 from the bottom up。",
+  "writing": "用 120–150 词写一段讲解，说明一种自然现象怎样“留下记录”（比如树的年轮、河岸的泥沙）。用一个 unless 句子和一个被动句。",
+  "task": {
+   "prompt": "仿照这句，用 … unless …, … 写一句话，说出一条规律和它的例外。",
+   "model": "unless something has disturbed them, the lower layers are older than the ones above"
+  },
+  "tags": [
+   "地球科学",
+   "学术讲座"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]
