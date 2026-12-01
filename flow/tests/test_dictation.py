@@ -84,6 +84,7 @@ class RouteTests(unittest.TestCase):
 
     def test_passages_only_when_recorded(self):
         self.assertEqual(self.get('/api/next/dictation')[0]['passage']['n'], 0)  # nothing installed: the level is not shown
+        self.assertEqual(sk.dictation_passages(self.c, 1)['ready'], 0)  # nor B9's milestone
         self.assertEqual(self.get('/api/next/dictation/passage')[1], 404)
         self.install(self.first['id'])
         r, code = self.get('/api/next/dictation/passage')
@@ -102,7 +103,7 @@ class RouteTests(unittest.TestCase):
         nx.post(self.c, 1, '/api/next/dictation/check', {'level': 'passage', 'id': a['id'], 'typed': 'nothing'})  # a worse try later
         ev = [tuple(x) for x in self.c.execute("SELECT skill, kind, pack FROM next_skill_events WHERE user_id=1")]
         self.assertEqual(ev, [('listening', 'dictation', a['id']), ('listening', 'dictation', b['id']), ('listening', 'dictation', a['id'])])
-        self.assertEqual(sk.dictation_passages(self.c, 1), {'n': 1, 'total': 20})  # the best try of each passage
+        self.assertEqual(sk.dictation_passages(self.c, 1), {'n': 1, 'total': 20, 'ready': 3})  # the best try of each passage; 3 installed
         self.c.execute("UPDATE next_skill_events SET created=? WHERE pack=?", (time.time() - 61 * 86400, a['id'])); self.c.commit()
         self.assertEqual(sk.dictation_passages(self.c, 1)['n'], 0)  # older than 60 days
         o = self.get('/api/next/dictation')[0]['passage']

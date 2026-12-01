@@ -830,9 +830,11 @@ def _dictation_best(c, uid, since=0):
 
 def dictation_passages(c, uid, days=60, min_score=0.8):
     """For 「听写 20 段，正确率过八成」 (B9's path page): the different passages written at min_score or better in the last
-    days (a passage done again counts once, its best try)."""
+    days (a passage done again counts once, its best try); ready: how many can be practised on this server now (their
+    recordings installed), so the milestone shows only when there is something behind it."""
     best = _dictation_best(c, uid, time.time() - days * 86400) if uid else {}
-    return {'n': sum(1 for s in best.values() if s >= min_score - 1e-9), 'total': DICT_PASSAGES_TOTAL}
+    ready = sum(1 for t in dictation_texts() if _dictation_voices(t['id']))
+    return {'n': sum(1 for s in best.values() if s >= min_score - 1e-9), 'total': DICT_PASSAGES_TOTAL, 'ready': ready}
 
 
 def _dictation_words(c, uid, n=10):
