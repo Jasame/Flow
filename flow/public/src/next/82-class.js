@@ -79,11 +79,11 @@
     const w = k.week;
     return `<div class="card flat stack-s cls-week" id="clsWeek"><h2 class="h2">本周练</h2>
       ${w ? `<a class="cls-week-pick" href="${classWeekHref(w)}"><span class="small muted">${classWeekKind(w)} · ${esc(w.set)} 挑的</span><b>${esc(w.title)}</b></a>
-          <p class="small">${w.practised ? classCount(w.practised, '练过') : `班里满 ${k.min} 人以后显示几人练过`}</p>
+          <p class="small">${w.practised ? classCount(w.practised, '练过') : w.practised === null ? '几人练过，明天起显示' : `班里满 ${k.min} 人以后显示几人练过`}</p>
           <div class="row"><button class="btn" id="clsWeekPick" type="button">换一个</button><button class="btn ghost" id="clsWeekOff" type="button">这周不练了</button></div>`
         : `<p class="small muted">挑一篇精选文章或一个语法点，班里每个人的「今日」都会多一行「班级本周练」，不算必做。周一到周日有效，下周再挑。</p>
           <button class="btn primary" id="clsWeekPick" type="button">挑本周练</button>`}
-      <p class="tiny muted">文章做完「理解」算练过；语法点这周答了 5 题以上算练过。只显示全班的数字，不到 5 人不显示，也不显示谁没练。</p></div>`;
+      <p class="tiny muted">文章做完「理解」算练过；语法点这周答了 5 题以上算练过。只算到昨天，只显示全班的数字，不到 5 人不显示，也不显示谁没练。</p></div>`;
   }
   async function classWeekSet(k, kind, ref) {
     try { await api('/api/next/class/week', kind ? { id: k.id, kind, ref } : { id: k.id, clear: true }); closeSheet(); toast(kind ? '已设为本周练' : '这周不练了'); route(true); }

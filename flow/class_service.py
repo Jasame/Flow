@@ -297,7 +297,7 @@ def teach(c, uid, cid, now=None):
     now = now or time.time()
     out = {'id': k['id'], 'name': k['name'], 'code': k['code'], 'active': bool(k['active']), 'min': MIN, 'rule': STUDY_RULE}
     if __import__('next_service').phase1() and k['active']:
-        out['week'] = _week(c, k, now, now)  # 班级本周练 (第一期): the pick, and how many practised it up to now
+        out['week'] = _week(c, k, now, _end(now) - DAY)  # 班级本周练 (第一期): the pick, how many practised it up to yesterday (D2)
     members = _members(c, k)
     if not k['active'] or len(members) < MIN:
         out['ready'] = False
@@ -315,7 +315,8 @@ def teach(c, uid, cid, now=None):
 # records the site already keeps (next_progress, learning_events); nothing new is stored about a learner. class_week
 # keeps the teacher's pick: the class, the week, what, who picked it (by, the teacher's account) and when.
 # A number is shown only as count() allows (D2, 2026-12-01): never under MIN, never the number who did not (so no
-# total next to it), 「全班」 when everyone did. A member sees the numbers up to yesterday; the teacher up to now.
+# total next to it), 「全班」 when everyone did. Members and the teacher alike see them up to yesterday (D2, 2026-12-01: a
+# number that moves the moment someone says 「我练完了」 tells who it was).
 WEEK_KINDS = ('pack', 'node')
 NODE_DONE = 5      # a grammar point is practised with this many answers on it this week (right or wrong)
 
@@ -376,7 +377,8 @@ def _studied(c, k, since, until):
 
 
 def _week(c, k, now, until, uid=None):
-    """This week's pick for a class, with the whole class's number up to until (None before there can be one)."""
+    """This week's pick for a class, with the whole class's number up to until (None before there can be one: Monday,
+    or picked today)."""
     row = _pick(c, k, now)
     title = _title(c, row['kind'], row['ref']) if row else None
     if not title:
@@ -456,7 +458,7 @@ def set_week(c, uid, data, now=None):
     c.execute('INSERT INTO class_week(class_id, week, kind, ref, by, set_at) VALUES(?,?,?,?,?,?) ON CONFLICT(class_id, week) '
               'DO UPDATE SET kind=excluded.kind, ref=excluded.ref, by=excluded.by, set_at=excluded.set_at', (k['id'], wk, kind, ref, uid, now))
     c.commit()
-    return {'ok': True, 'week': _week(c, k, now, now)}, 200
+    return {'ok': True, 'week': _week(c, k, now, _end(now) - DAY)}, 200
 
 
 # ---------------------------------------------------------------- 运营后台 (flow_admin.py: 管理员 only)

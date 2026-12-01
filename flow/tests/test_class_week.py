@@ -1,6 +1,6 @@
 """班级本周练 (class_service, 路径 × 场景 第一期: the 内测版 only): a class's teacher picks one 精选 or one grammar point for
 the week; its members get it in 今日 and, like the teacher, numbers for the whole class only — never under 5, never the
-number who did not (so no total beside it), 「全班」 when everyone did; a member's numbers stop at yesterday. Off (正式版)
+number who did not (so no total beside it), 「全班」 when everyone did; everyone's numbers stop at yesterday. Off (正式版)
 every new route is a 404 and the class pages are as before. Times are fixed (a Wednesday), so no day of the week breaks it."""
 import datetime, os, sys, unittest
 from urllib.parse import quote
@@ -91,7 +91,7 @@ class WeekTests(Classes):
         self.assertEqual((st, body['week']), (200, None))
         self.assertIsNone(self.me(names[0], '/api/next/class')[1]['member']['week'])
 
-    def test_a_member_sees_numbers_up_to_yesterday_the_teacher_up_to_now(self):
+    def test_the_class_and_the_teacher_see_numbers_up_to_yesterday_and_ones_own_at_once(self):
         self.on()
         cid, uids, names = self.klass(20)
         node = self.node()[0]
@@ -100,10 +100,11 @@ class WeekTests(Classes):
             for u in uids[:12]:
                 self.answers(u, node, MON + DAY)          # Tuesday
             for u in uids[12:14]:
-                self.answers(u, node, TODAY + 3600)       # today: the teacher sees them, the class not yet
+                self.answers(u, node, TODAY + 3600)       # today: counted for no one until tomorrow; their own 已练 at once
             self.answers(uids[14], node, TODAY - DAY, n=cs.NODE_DONE - 1)  # 4 answers: not practised
             k = cs._class(c, cid)
-            self.assertEqual(cs._week(c, k, WED, WED)['practised'], {'key': 'n', 'n': 14})
+            self.assertEqual(cs._week(c, k, WED, WED)['practised'], {'key': 'n', 'n': 14})   # up to now: today's two too
+            self.assertEqual(cs._week(c, k, WED, TODAY)['practised'], {'key': 'n', 'n': 12})  # what the teacher sees: up to yesterday
             mine = cs.member_week(c, uids[0], now=WED)
             self.assertEqual(mine['week']['practised'], {'key': 'n', 'n': 12})
             self.assertTrue(mine['week']['done'])

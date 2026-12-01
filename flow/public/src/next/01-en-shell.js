@@ -184,7 +184,8 @@
     '班里满 {n} 人以后显示几人练过': 'Shows how many practised once the class has {1} students',
     '只算到昨天，看不到任何人的名字和记录。': "Counted up to yesterday. No one's name or record is shown.",
     '挑一篇精选文章或一个语法点，班里每个人的「今日」都会多一行「班级本周练」，不算必做。周一到周日有效，下周再挑。': "Pick a featured text or a grammar point: everyone in the class gets a “Class practice” row in Today, not a must-do. It lasts Monday to Sunday; pick again next week.",
-    '文章做完「理解」算练过；语法点这周答了 {n} 题以上算练过。只显示全班的数字，不到 {n} 人不显示，也不显示谁没练。': 'A text counts once its Understand step is done; a grammar point once {1}+ questions on it are answered this week. Only class totals show: nothing under {2}, and never who has not practised.',
+    '文章做完「理解」算练过；语法点这周答了 {n} 题以上算练过。只算到昨天，只显示全班的数字，不到 {n} 人不显示，也不显示谁没练。': 'A text counts once its Understand step is done; a grammar point once {1}+ questions on it are answered this week. Counted up to yesterday, class totals only: nothing under {2}, and never who has not practised.',
+    '几人练过，明天起显示': 'How many practised shows from tomorrow',
     '人数够了以后，点班级就能看全班这一周学了多少、哪里卡住。只看全班的数字，看不到单个学生。': 'Once enough students join, tap the class to see how much it studied this week and where it got stuck. You see class totals only, never single students.',
     // 09-start.js: goal and level (first run, and 我的 → 学习目标)
     '学习目标和水平': 'Goal and level', '你学英语主要为了什么？': 'What are you learning English for?',
