@@ -2,7 +2,7 @@
      Who the learner is, so the paths can fit: four kinds and 「不想说」, the grade only for the two kinds of university
      student, nothing finer (no school, class or city; nothing more for 中学生). Optional everywhere: a step of 开局
      (08-intro.js), the top of 学习目标和水平 (09-start.js), and once on 今日 for an account that has not said (a notice,
-     10-welcome-today.js). Kept with the account (next_service.set_identity / save_profile: identity, enroll_year). */
+     10-welcome-today.js). Kept with the account (next_service.set_identity / save_profile: identity, grade and the day it was chosen). */
   const IDENTITY = [['tem', '英语专业大学生', '语音语法、专四、翻译写作、专八'], ['college', '其他专业大学生', '四六级、考研英语、学术英语'],
     ['work', '已工作', '工作里用得上的英语'], ['school', '中学生', '课内课外的英语练习']];
   const GRADES = [[1, '大一'], [2, '大二'], [3, '大三'], [4, '大四'], [5, '研究生']];

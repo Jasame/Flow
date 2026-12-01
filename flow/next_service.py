@@ -149,10 +149,12 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
     if 'lang' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 界面语言, kept with the account
         c.execute("ALTER TABLE next_profiles ADD COLUMN lang TEXT NOT NULL DEFAULT 'zh'")
     if 'identity' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
-        # 你现在是…… (路径 × 场景 第一期): IDENTITIES or NULL (not said), and the 大一 year as the school year it began
-        # (enroll_year, NULL but for the two kinds of university student); both optional (D2)
+        # 你现在是…… (路径 × 场景 第一期): IDENTITIES or NULL (not said); for the two kinds of university student the
+        # 年级段 chosen (grade, GRADES) and the day it was chosen (grade_set, Beijing date), so it moves up each
+        # September; no year of entry is kept (D2, 2026-12-01). All optional.
         c.execute('ALTER TABLE next_profiles ADD COLUMN identity TEXT')
-        c.execute('ALTER TABLE next_profiles ADD COLUMN enroll_year INTEGER')
+        c.execute('ALTER TABLE next_profiles ADD COLUMN grade INTEGER')
+        c.execute('ALTER TABLE next_profiles ADD COLUMN grade_set TEXT')
     if 'prefs' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 使用习惯 (PREFS), a JSON object
         c.execute("ALTER TABLE next_profiles ADD COLUMN prefs TEXT NOT NULL DEFAULT '{}'")
     if 'personalize' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
@@ -567,9 +569,11 @@ def profile(c, uid):
 
 
 # ---------- 你现在是…… (路径 × 场景 第一期 1a; the user, 2026-12-01; D2's notes) ----------
-# Who the learner is, to give them a path that fits: optional, 「不想说」 keeps nothing. The year is kept as the school year
-# 大一 began (enroll_year), so 大二 becomes 大三 every September by itself; shown as the grade only. Nothing finer is asked
-# (no school, class or city; nothing more for 中学生), and none of it goes to teachers or to anything but the paths.
+# Who the learner is, to give them a path that fits: optional, 「不想说」 keeps nothing. For a university student the
+# 年级段 chosen and the day it was chosen (D2: no year of entry): 大一–大四 move up one each 1 September, 研究生 stays;
+# a year past 大四 it is no longer known (identity and grade read as not said, and the learner may choose again).
+# Nothing finer is asked (no school, class or city; nothing more for 中学生), and none of it goes to teachers, the
+# console, or anything but the paths.
 IDENTITIES = {'tem': '英语专业大学生', 'college': '其他专业大学生', 'work': '已工作', 'school': '中学生'}
 GRADES = {1: '大一', 2: '大二', 3: '大三', 4: '大四', 5: '研究生'}
 
@@ -581,18 +585,28 @@ def school_year(now=None):
 
 
 def _identity(r, now=None):
+    """{identity, grade} now: the 年级段 moved up one for each September since it was chosen (大一–大四)."""
     keys = r.keys()
     ident = r['identity'] if 'identity' in keys and r['identity'] in IDENTITIES else None
-    year = r['enroll_year'] if 'enroll_year' in keys and ident in ('tem', 'college') else None
-    grade = min(5, max(1, school_year(now) - year + 1)) if year else None
+    grade = r['grade'] if 'grade' in keys and ident in ('tem', 'college') and r['grade'] in GRADES else None
+    if grade and grade <= 4 and r['grade_set']:
+        try:
+            d = datetime.date.fromisoformat(r['grade_set'])
+            grade += school_year(now) - (d.year if d.month >= 9 else d.year - 1)
+        except ValueError:
+            pass
+        if grade > 4:  # past 大四: not known any more
+            return {'identity': None, 'grade': None}
     return {'identity': ident, 'grade': grade}
 
 
 def put_identity(c, uid, ident, grade, now=None):
-    """Keep 你现在是…… (ident in IDENTITIES or None, grade 1–5 for the two kinds of university student); no commit."""
+    """Keep 你现在是…… (ident in IDENTITIES or None, grade 1–5 for the two kinds of university student, with today's
+    date); no commit."""
     ident = ident if ident in IDENTITIES else None
-    year = school_year(now) - grade + 1 if ident in ('tem', 'college') and type(grade) is int and 1 <= grade <= 5 else None
-    c.execute('UPDATE next_profiles SET identity=?, enroll_year=?, updated=? WHERE user_id=?', (ident, year, time.time(), uid))
+    grade = grade if ident in ('tem', 'college') and type(grade) is int and grade in GRADES else None
+    day = datetime.datetime.fromtimestamp(now or time.time(), TZ).date().isoformat() if grade else None
+    c.execute('UPDATE next_profiles SET identity=?, grade=?, grade_set=?, updated=? WHERE user_id=?', (ident, grade, day, time.time(), uid))
 
 
 def set_identity(c, uid, data, now=None):

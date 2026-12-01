@@ -540,8 +540,9 @@ class NextAudioTests(unittest.TestCase):
             nx.phase1_use(''); self.assertFalse(nx.phase1())
 
     def test_who_the_learner_is_on_the_beta_only(self):
-        """你现在是…… (第一期 1a): kept with the account on the 内测版 only, optional (null = 不想说), the grade from the year
-        大一 began, so it moves up in September; 中学生 with an adult age band asks to check it; off: a 404, no fields."""
+        """你现在是…… (第一期 1a): kept with the account on the 内测版 only, optional (null = 不想说), the 年级段 with the day
+        it was chosen, so it moves up in September (no year of entry, D2); a year past 大四 it is not known any more;
+        中学生 with an adult age band asks to check it; off: a 404, no fields."""
         from unittest.mock import patch
         sep = datetime.datetime(2026, 9, 2, 10, tzinfo=nx.TZ).timestamp()
         with app.db() as c:
@@ -554,12 +555,15 @@ class NextAudioTests(unittest.TestCase):
                 nx.phase1_use('')
                 self.assertEqual(nx.profile(c, 1)['identity'], None)
                 self.assertEqual(nx.set_identity(c, 1, {'identity': 'tem', 'grade': 2}, now=sep), ({'identity': 'tem', 'grade': 2, 'check_age': False}, 200))
-                self.assertEqual(c.execute('SELECT enroll_year FROM next_profiles WHERE user_id=1').fetchone()[0], 2025)  # 大一 in 2025-26
-                a_year_on = datetime.datetime(2027, 9, 2, 10, tzinfo=nx.TZ).timestamp()
-                self.assertEqual(nx._identity(c.execute('SELECT * FROM next_profiles WHERE user_id=1').fetchone(), a_year_on)['grade'], 3)
+                self.assertEqual(tuple(c.execute('SELECT grade, grade_set FROM next_profiles WHERE user_id=1').fetchone()), (2, '2026-09-02'))
+                row = c.execute('SELECT * FROM next_profiles WHERE user_id=1').fetchone()
+                at = lambda y, m: datetime.datetime(y, m, 2, 10, tzinfo=nx.TZ).timestamp()
+                self.assertEqual(nx._identity(row, at(2027, 8))['grade'], 2)  # the same school year
+                self.assertEqual(nx._identity(row, at(2027, 9))['grade'], 3)  # September: up one
+                self.assertEqual(nx._identity(row, at(2029, 9)), {'identity': None, 'grade': None})  # past 大四: not known
                 self.assertEqual(nx.set_identity(c, 1, {'identity': 'work', 'grade': 2})[0]['grade'], None)  # no grade at work
                 self.assertEqual(nx.set_identity(c, 1, {'identity': None})[0]['identity'], None)  # 不想说: nothing kept
-                self.assertEqual(c.execute('SELECT identity, enroll_year FROM next_profiles WHERE user_id=1').fetchone()[:], (None, None))
+                self.assertEqual(tuple(c.execute('SELECT identity, grade, grade_set FROM next_profiles WHERE user_id=1').fetchone()), (None, None, None))
                 self.assertEqual(nx.set_identity(c, 1, {'identity': 'pilot'})[1], 400)
                 self.assertEqual(nx.set_identity(c, 2, {'identity': 'work'})[1], 400)  # no profile yet
                 cols = [r[1] for r in c.execute('PRAGMA table_info(users)')]
