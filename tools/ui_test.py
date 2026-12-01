@@ -10,7 +10,7 @@ Checks layout (no sideways scrolling, nothing hidden under the bottom tabs, touc
 learners reported problems with: keyboard shortcuts, Enter in answer boxes, swipes in review, closing sheets, the
 playback stop button, step switching, list filters. Screenshots of every page per device go to the out dir.
 """
-import atexit, json, os, re, socket, subprocess, sys, tempfile, time, traceback
+import atexit, base64, json, os, re, socket, subprocess, sys, tempfile, time, traceback
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from quiet import silent  # every browser it starts makes no sound (tools/quiet.py)
@@ -5161,6 +5161,109 @@ EN_DONE = set(EN_PAGES)
 EN_ONCE = "try { if (!sessionStorage.getItem('en-set')) { sessionStorage.setItem('en-set', '1'); localStorage.setItem('flow-lang', JSON.stringify('en')); } } catch (e) {}"
 
 
+def english_progress_walk(browser, dev):
+    """全英文界面, the progress pages: 我的进步 and its months, 周报 and its picture, 这周进步, 问题反馈, 班级 (a student and a
+    teacher) and 新手引导, each state on an iPhone SE: no Chinese left but what is meant to stay, no sideways scroll."""
+    errs = []
+
+    def open_(who, wait_h='#/', h=667):
+        ctx = browser.new_context(viewport={'width': 375, 'height': h}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        if who:
+            me = CFG['learners'][who]
+            ctx.add_cookies([{'name': 'flow_session', 'value': me['token'], 'url': BASE}])
+            ctx.request.post(BASE + '/api/next/lang', data={'lang': 'en'}, headers={'X-CSRF-Token': me['csrf']})
+        ctx.add_init_script(EN_ONCE)
+        pg = ctx.new_page()
+        pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        pg.goto(BASE + '/' + wait_h, wait_until='load')
+        return ctx, pg
+
+    def close(ctx, who):  # other groups read these accounts in Chinese
+        me = CFG['learners'][who]
+        ctx.request.post(BASE + '/api/next/lang', data={'lang': 'zh'}, headers={'X-CSRF-Token': me['csrf']})
+        ctx.close()
+
+    def state(pg, name, keep=()):  # keep: Chinese this walk expects (a typed class name; grammar point names, the grammar pages' words)
+        pg.wait_for_timeout(250)
+        left = pg.evaluate(LEAK_JS)
+        for k in keep:
+            left = [x.replace(k, '') for x in left]
+        left = [x for x in left if re.search('[㐀-鿿]', x)]
+        wide = pg.evaluate("Math.max(document.scrollingElement.scrollWidth - innerWidth, (c => c && c.offsetParent ? c.scrollWidth - c.clientWidth : 0)(document.getElementById('sheetCard')))")
+        pg.screenshot(path=str(OUT / f'english-progress-{name}.png'), full_page=True)
+        check(dev, f'{name} in English: no Chinese left, no sideways scroll', not left and wide <= 1, [wide] + left[:8])
+
+    who = 'english-progress'
+    ctx, pg = open_(who); settle(pg)
+    graph = ctx.request.get(BASE + '/api/next/graph').json()  # the grammar point names shown on these pages
+    names = sorted({x for t in graph['topics'] for x in re.findall(r"'title': '([^']+)'", repr(t))}, key=len, reverse=True)
+    go(pg, '#/growth'); pg.click('.grow-mon a'); pg.wait_for_selector('.grow-top a.link'); settle(pg); state(pg, 'growth-last-month', names)
+    if pg.query_selector('.grow-all summary'):
+        pg.click('.grow-all summary'); state(pg, 'growth-milestones', names)
+    go(pg, '#/report'); state(pg, 'report', names)
+    pg.click('#share'); pg.wait_for_selector('#shareImg[src^="data:"]'); state(pg, 'report-share', names)
+    (OUT / 'english-progress-share-picture.png').write_bytes(base64.b64decode(pg.get_attribute('#shareImg', 'src').split(',')[1]))
+    pg.click('#sheetCard [data-close]'); go(pg, '#/')
+    pg.click('#weekCard'); pg.wait_for_selector('.wk-sheet')
+    # a seeded text with a Chinese title only (nothing to show in English): on Today behind the sheet, and marked in it
+    untitled = ['校园里的第一次学习小组']
+    marked = pg.evaluate("[...document.querySelectorAll('.wk-list a')].filter(a => /[\\u3400-\\u9fff]/.test(a.textContent) && !a.hasAttribute('data-zh')).map(a => a.textContent)")
+    check(dev, 'week-sheet in English: a Chinese-only text title is marked to stay Chinese', not marked, marked)
+    state(pg, 'week-sheet', names + untitled)
+    pg.click('#wkGoal'); pg.wait_for_timeout(400); state(pg, 'week-goal', names + untitled)
+    pg.keyboard.press('Escape'); go(pg, '#/weekly-off/not-a-real-link-0123456789'); state(pg, 'weekly-off', names)
+    pg.click('#offGo'); pg.wait_for_timeout(500); state(pg, 'weekly-off-bad', names)
+    go(pg, '#/feedback'); pg.click('#fbSend'); state(pg, 'feedback-too-short')
+    pg.set_input_files('#fbFile', files=[{'name': 'x.png', 'mimeType': 'image/png', 'buffer': b'broken'}]); pg.wait_for_timeout(500); state(pg, 'feedback-bad-picture')
+    pg.set_input_files('#fbFile', files=[{'name': 'a.png', 'mimeType': 'image/png', 'buffer': pg.screenshot()}]); pg.wait_for_selector('.fb-shot img'); state(pg, 'feedback-picture')
+    pg.fill('#fbText', 'The button moved to the middle of the screen.'); pg.click('#fbSend'); pg.wait_for_selector('.fb-done'); state(pg, 'feedback-sent')
+    close(ctx, who)
+    # 班级: joining (what the learner agrees to stays Chinese, English under it) and leaving; the class name is as typed
+    cls = '大学英语（2）班'
+    ctx, pg = open_(who, '#/invite/' + CFG['class']['code']); pg.wait_for_selector('#clsJoin', timeout=10000); state(pg, 'class-join', [cls])
+    consent = pg.evaluate("[...document.querySelectorAll('#sheetCard .cls-terms li')].map(li => [!!li.querySelector('[data-zh]'), !!li.querySelector('[lang=en]')])")
+    check(dev, 'joining a class: what the teacher sees stays in Chinese, English under each line', len(consent) == 4 and all(z and e for z, e in consent), consent)
+    pg.click('#clsJoin'); pg.wait_for_selector('#sheetCard', state='hidden'); settle(pg); pg.wait_for_selector('#meClass'); state(pg, 'class-joined', [cls])
+    pg.click('#meClass'); pg.wait_for_selector('#clsOut'); state(pg, 'class-member', [cls])
+    pg.click('#clsOut'); pg.wait_for_selector('#clsOutYes'); state(pg, 'class-leave', [cls])
+    pg.click('#clsOutYes'); pg.wait_for_selector('#sheetCard', state='hidden'); state(pg, 'class-left', [cls])
+    close(ctx, who)
+    ctx, pg = open_('teacher'); settle(pg)
+    go(pg, '#/class/%d' % CFG['class']['id']); pg.wait_for_selector('.cls-weeks'); state(pg, 'class-teacher', names + [cls])
+    asked = []
+
+    def dialog(d):
+        asked.append(d.message); d.dismiss()
+    pg.on('dialog', dialog)
+    pg.click('#clsRename'); pg.click('#clsQr'); pg.wait_for_timeout(300); state(pg, 'class-teacher-qr', names + [cls])
+    check(dev, 'renaming a class asks in English', asked[:1] == ['New class name (2–30 characters)'], asked)
+    go(pg, '#/teach'); pg.wait_for_selector('.cls-row'); state(pg, 'teach-home', [cls])
+    close(ctx, 'teacher')
+    ctx, pg = open_(None, '#/teacher/' + 'x' * 43); pg.wait_for_selector('#view .card'); pg.wait_for_timeout(600); state(pg, 'teacher-bad-link')
+    ctx.close()
+    # 新手引导: a guest's first opening, every step and the ring after it, each fitting a small phone with Safari's bars
+    ctx, pg = open_(None, '', 553)
+    pg.wait_for_selector('.intro.in', timeout=8000)
+    seen = []
+    for k in range(16):
+        pg.wait_for_timeout(450)
+        if not pg.query_selector('.intro'):
+            break
+        over = pg.evaluate("(() => { const p = document.querySelector('.intro-step.cur'); return p.scrollHeight - p.clientHeight; })()")
+        pg.screenshot(path=str(OUT / f'english-progress-intro-{k:02d}.png'))
+        seen.append((pg.evaluate(LEAK_JS), over))
+        if pg.query_selector('.intro-step.cur [data-ig]'):
+            pg.click('.intro-step.cur [data-ig="work"]')
+        pg.click(INTRO_NEXT); pg.wait_for_timeout(350)
+    pg.wait_for_selector('.coach.in', timeout=8000); pg.wait_for_timeout(300)
+    pg.screenshot(path=str(OUT / 'english-progress-intro-ring.png'))
+    seen.append((pg.evaluate(LEAK_JS), 0))
+    check(dev, '新手引导 in English: every step and the ring after it, no Chinese left', len(seen) >= 10 and not any(x for x, _ in seen), [x for x, _ in seen if x][:4])
+    check(dev, '新手引导 in English, 375×553: no step needs scrolling', all(o <= 0 for _, o in seen), [o for _, o in seen])
+    ctx.close()
+    check(dev, 'the progress pages in English: no script errors', not errs, errs[:3])
+
+
 def english_run(pw):
     dev = 'english'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv, args=['--mute-audio'])
@@ -5228,51 +5331,7 @@ def english_run(pw):
         pg.screenshot(path=str(OUT / 'english-se-light-first-page.png'))
         check(dev, "a new account's first page (goals): no Chinese left in English mode", not left, left[:8])
         ctx.close()
-        # 班级 in English: what a student agrees to before joining stays Chinese (data-zh) with English under it; the teacher's
-        # class page and home. (.cls-points .t are grammar point names, translated with the grammar pages.)
-        for who, steps in (('student', (('#/invite/' + CFG['class']['code'], '#clsJoin'),)),
-                           ('teacher', (('#/class/%d' % CFG['class']['id'], '.cls-weeks'), ('#/teach', '.cls-row')))):
-            ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
-            me = CFG['learners'][who]
-            ctx.add_cookies([{'name': 'flow_session', 'value': me['token'], 'url': BASE}])
-            ctx.request.post(BASE + '/api/next/lang', data={'lang': 'en'}, headers={'X-CSRF-Token': me['csrf']})
-            ctx.add_init_script(EN_ONCE)
-            pg = ctx.new_page(); errs = []
-            pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
-            pg.goto(BASE + '/#/', wait_until='load'); settle(pg)
-            for h, wait in steps:
-                go(pg, h); pg.wait_for_selector(wait, timeout=8000); pg.wait_for_timeout(300)
-                pg.evaluate("document.querySelectorAll('.cls-points .t, #sr').forEach(x => x.setAttribute('data-zh', ''))")
-                left = pg.evaluate(LEAK_JS)
-                pg.screenshot(path=str(OUT / f"english-class-{who}-{h.split('/')[1]}.png"))
-                check(dev, f'班级 {h} ({who}): no Chinese left in English mode', not left, left[:8])
-                if who == 'student':
-                    consent = pg.evaluate("[...document.querySelectorAll('#sheetCard .cls-terms li')].map(li => [!!li.querySelector('[data-zh]'), !!li.querySelector('[lang=en]')])")
-                    check(dev, 'joining a class: what the teacher sees stays in Chinese, English under each line', len(consent) == 4 and all(z and e for z, e in consent), consent)
-            check(dev, f'班级 ({who}): no script errors', not errs, errs[:3])
-            ctx.request.post(BASE + '/api/next/lang', data={'lang': 'zh'}, headers={'X-CSRF-Token': me['csrf']})  # class_run reads these two in Chinese
-            ctx.close()
-        # 新手引导 in English: a guest's first opening, every step, each fitting a small phone with Safari's bars (375×553)
-        ctx = browser.new_context(viewport={'width': 375, 'height': 553}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
-        ctx.add_init_script(EN_ONCE)
-        pg = ctx.new_page(); errs = []; seen = []
-        pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
-        pg.goto(BASE + '/', wait_until='load'); pg.wait_for_selector('.intro.in', timeout=8000)
-        for _ in range(16):
-            pg.wait_for_timeout(500)
-            if not pg.query_selector('.intro'):
-                break
-            over = pg.evaluate("(() => { const p = document.querySelector('.intro-step.cur'); return p.scrollHeight - p.clientHeight; })()")
-            seen.append((pg.evaluate(LEAK_JS), over))
-            if pg.query_selector('.intro-step.cur [data-ig]'):
-                pg.click('.intro-step.cur [data-ig="work"]')
-            pg.click(INTRO_NEXT); pg.wait_for_timeout(450)
-        pg.wait_for_selector('.coach.in', timeout=8000); pg.wait_for_timeout(300)
-        seen.append((pg.evaluate(LEAK_JS), 0))
-        check(dev, '新手引导 in English: every step and the ring after it, no Chinese left', len(seen) >= 10 and not any(x for x, _ in seen), [x for x, _ in seen if x][:4])
-        check(dev, '新手引导 in English, 375×553: no step needs scrolling', all(o <= 0 for _, o in seen), [o for _, o in seen])
-        check(dev, '新手引导 in English: no script errors', not errs, errs[:3])
-        ctx.close()
+        english_progress_walk(browser, dev)
         # one screen in English where the Chinese page is one (the review card, 测词汇量): English is longer
         for H in (667, 553):
             ctx = browser.new_context(viewport={'width': 375, 'height': H}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN',

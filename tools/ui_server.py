@@ -211,6 +211,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             # 全英文界面 (english_run): the pages in English; one screen in English (as 'screen'); a Chinese account switched from elsewhere
             'english': ('B1', 'work', ['work', 'science']), 'english-screen': ('B1', 'work', ['work']), 'english-switch': ('B1', 'work', ['work']),
             'english-fresh': ('', '', []),  # 全英文界面: a new account's first page (选方向和目标), in English (english_run)
+            'english-progress': ('B1', 'work', ['work']),  # 全英文界面: 周报, 问题反馈, joining and leaving a class (english_progress_walk)
             'tour': ('B1', 'work', ['work', 'science']), 'tour-teacher': ('B1', 'work', ['work'])}  # 新手引导 (tour_run): theirs still to see
 out = {}
 with app.db() as c:
@@ -258,7 +259,7 @@ with app.db() as c:
                 c.execute('UPDATE next_exam_results SET created=? WHERE paper=?', (time.time() - (4 - k) * 7 * 86400, p['paper']))
         if name == 'rounds':
             c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,'speaking','dialog',0.6,'A2','scene-cafe-order',?)", (uid, time.time() - 20 * 86400))
-        if name == 'guide':  # a learner a few weeks in, so the guide's pictures show a lived-in page
+        if name in ('guide', 'english-progress'):  # a learner a few weeks in, so the guide's pictures show a lived-in page
             import ability_radar as ar
             now = time.time()
             for k, (words, wpm) in enumerate(((420, 118), (380, 126), (450, 131))):
