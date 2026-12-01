@@ -6401,6 +6401,22 @@ def devices_run(pw):
                 check(dev, f'{name}: 复习 with a mouse: the word larger and in one place (front, back, next card), the buttons in one place, on the screen',
                       rv['wordSize'] >= 54 and rv['btnBottom'] <= rv['H'] and rv['btnBottom'] >= 0.6 * rv['H'] and same, (rv, front, back, nxt))
             pg.screenshot(path=str(OUT / f'devices-{name}-review.png')); ctx.close()
+        # 详 cards: the word marked in an example sentence as wide as the word (+ its 3 px each side), not a 4 em box that
+        # spilled over the next word on short words like off, a, to (the user's report, 2026-12-01; light and dark)
+        for name, theme in (('w320', 'light'), ('laptop', 'dark')):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, locale='zh-CN', color_scheme=theme)
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            go(pg, '#/review'); pg.wait_for_timeout(500)
+            if pg.is_visible('#vmode [data-v="detailed"]'): pg.click('#vmode [data-v="detailed"]'); pg.wait_for_timeout(400)
+            pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(600)
+            marks = pg.evaluate("""() => [...document.querySelectorAll('.review .gap.open')].filter(e => e.getClientRects().length).map(e => {
+                const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect().width;
+                return [e.textContent, Math.round(e.getBoundingClientRect().width - t)]; })""")
+            check(dev, f'{name} {theme}: 详 card: each word marked in a sentence is as wide as the word (≤ 10 px more)',
+                  bool(marks) and max(x[1] for x in marks) <= 10, marks)
+            pg.screenshot(path=str(OUT / f'devices-{name}-{theme}-marks.png')); ctx.close()
         # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
         # wide screen the steps in a card in the middle, its progress line and 跳过 in it
         for name in ('w320', 'fold-884', 'laptop'):
