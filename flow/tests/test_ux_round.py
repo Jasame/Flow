@@ -105,6 +105,9 @@ class PageTests(unittest.TestCase):
         self.assertEqual(out, [1, 1, 0, 0, None])
         bar = JS[JS.index('function easyBar(was)'):JS.index('async function more()')]
         self.assertIn('if (busy) return; busy = true;', bar)
+        # the server not reached: 太简单 stays the latest step, and the top 撤销 stays to try again
+        back = JS[JS.index('async function takeBack()'):JS.index('async function known()')]
+        self.assertIn("if (!(u.known && undo === u)) { undo = null;", back)
 
 
 if __name__ == '__main__':

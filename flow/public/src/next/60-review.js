@@ -462,7 +462,10 @@
         if (u.inserted >= 0) items.splice(u.inserted, 1);
         i = u.i; left = res; undo = null; badge(res);
         toast('已撤销，再答一次这一张'); haptic('tap'); ask();
-      } catch (e) { undo = null; toast(e.message); const b = document.getElementById('undo'); if (b) b.remove(); }
+      } catch (e) {
+        toast(e.message);
+        if (!(u.known && undo === u)) { undo = null; const b = document.getElementById('undo'); if (b) b.remove(); }  // 太简单 not taken back: try again
+      }
       finally { busy = false; }
     }
     async function known() {
