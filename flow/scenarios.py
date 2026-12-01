@@ -174,12 +174,13 @@ def pack(sid, mode='first'):
     body = (f'Scene: {scene}\nThe AI plays: {ai}. The learner plays: {me}.\nThe learner\'s goals: ' + '；'.join(goals) +
             ('' if mode == 'swap' else '\nUseful expressions: ' + '; '.join(u[0] for u in useful)))
     # written to the AI (its prompt calls the AI 你): 「你扮演{me}」 here had the AI take the learner's part (语流, 2026-11-27)
-    task = f'情景对话：{title}。学习者扮演{me}，你扮演{ai}。学习者的目标：' + '；'.join(goals)
+    # the goals and the extra requirement are written to the learner: in them 「你」 is the learner, never the AI
+    task = f'情景对话：{title}。学习者扮演{me}，你扮演{ai}。学习者的目标（写给学习者的，里面的「你」指学习者）：' + '；'.join(goals)
     if mode == 'swap':
         body += '\nThis round the roles are swapped: the learner plays the part the AI usually plays. Ask and answer as that character would.'
     if mode == 'challenge':
         body += '\nThis round the learner has one extra requirement (in Chinese): ' + CHALLENGE[sid]
-        task += '。这一轮多一条要求：' + CHALLENGE[sid]
+        task += '。学习者这一轮多一条要求（写给学习者的，「你」指学习者，不是你）：' + CHALLENGE[sid]
     return {'id': 'scene-' + sid, 'title': title, 'title_en': title_en, 'body': body, 'cefr': level, 'level': level,
             'speaking': task, 'mode': mode if mode in ('challenge', 'swap') else 'first', 'challenge': CHALLENGE[sid] if mode == 'challenge' else '',
             'persona': persona, 'sid': sid, 'ai': ai, 'me': me}

@@ -269,6 +269,29 @@ class LiveSiteTests(unittest.TestCase):
             r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': [], 'request_id': 'live-open-0003'})
         self.assertEqual((r['result']['scene'], r['result']['role']), ('你在咖啡店点单。', SC.SCENES['cafe-order'][3]))
 
+    def test_an_english_page_names_the_ais_part_in_english(self):
+        # the scene's own role is used, so on an English page it is the English name, not 「咖啡店店员」 (review 12-01)
+        ok = {'scene': 'You are ordering at a café.', 'role': 'barista', 'reply': 'Hi! What can I get you?'}
+        ui_lang.use('en'); self.addCleanup(ui_lang.use, None)
+        with patch('chat_service.request_model', return_value=(json.dumps(ok), 'stop')), patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': [], 'request_id': 'live-open-en01'})
+        self.assertEqual(r['result']['role'], SC.ROLES_EN[SC.SCENES['cafe-order'][3]])
+
+    def test_the_learners_extra_requirement_is_marked_as_written_to_the_learner(self):
+        # 「你」 in a round's extra requirement is the learner: the AI is told so, so it does not play that side (review 12-01)
+        task = SC.pack('cafe-order', 'challenge')['speaking']
+        self.assertIn('学习者这一轮多一条要求（写给学习者的，「你」指学习者，不是你）：' + SC.CHALLENGE['cafe-order'], task)
+        self.assertIn('学习者的目标（写给学习者的，里面的「你」指学习者）：', task)
+
+    def test_a_one_word_fix_does_not_take_out_every_good_sentence(self):
+        # 说得好的句子: a corrected line stays out; a fix of one word (in → on) is not looked for in the others (review 12-01)
+        hist = [{'role': 'ai', 'text': 'When?'}, {'role': 'me', 'text': 'I arrive in Monday.', 'fix': 'in'},
+                {'role': 'ai', 'text': 'Where?'}, {'role': 'me', 'text': 'I live in a small town near the sea.'}, {'role': 'ai', 'text': 'Bye.'}]
+        summary = {'summary': '不错。', 'good': ['I live in a small town near the sea.', 'I arrive in Monday.'], 'fixes': [], 'expressions': [], 'score': 0.6}
+        with patch('chat_service.request_model', return_value=(json.dumps(summary, ensure_ascii=False), 'stop')):
+            r, code = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': hist, 'end': True, 'request_id': 'live-good-0001'})
+        self.assertEqual((code, r['result']['good']), (200, ['I live in a small town near the sea.']))
+
     def test_a_swapped_round_does_not_get_the_first_rounds_kept_opening(self):
         first = {'scene': '你来看病。', 'role': '医生', 'reply': 'Hello, what brings you in today?'}
         with patch('chat_service.request_model', return_value=(json.dumps(first, ensure_ascii=False), 'stop')), patch('tts_service.start'):

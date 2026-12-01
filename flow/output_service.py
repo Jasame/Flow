@@ -200,7 +200,7 @@ def dialog(c, uid, data):
             _say_soon(uid, r.get('reply'), voice)
             return {'result': {**r, **rnd, **({'voice': voice} if sc else {})}, 'request_id': str(data.get('request_id', '')),
                     'remaining': remaining(c, uid), 'cached': True}, 200
-    turns, said, fixed = [], [], []
+    turns, said, fixed, fixed_lines = [], [], [], []
     for h in hist:
         if not isinstance(h, dict) or h.get('role') not in ('ai', 'me') or not isinstance(h.get('text'), str) or len(h['text']) > 500:
             return {'error': '对话记录格式不正确'}, 400
@@ -208,7 +208,7 @@ def dialog(c, uid, data):
         if h['role'] == 'me':
             said.append(h['text'])
             if isinstance(h.get('fix'), str) and h['fix'].strip():  # the part of this line corrected in its turn (the page keeps it)
-                fixed.append(h['fix'][:300])
+                fixed.append(h['fix'][:300]); fixed_lines.append(h['text'])
     text, audio = '', None
     if hist and not end:
         text, audio, err = _audio_or_text(data, 1, 500)
@@ -254,7 +254,7 @@ def dialog(c, uid, data):
         if not hist:
             # a scene's role is the scene's (the model's own word for it had the roles swapped); a line written for the AI
             # is not shown: a scene's page has the roles above the chat, a material's its task
-            role = sc['ai'] if sc else _clean(raw.get('role') or '', 0, 120)
+            role = (SC.ROLES_EN.get(sc['ai'], sc['ai']) if ai_lang.en() else sc['ai']) if sc else _clean(raw.get('role') or '', 0, 120)
             line = _clean(raw.get('scene'), 1, 300, 'scene_empty')
             if _setup_line(line, role):
                 line = f"你是{sc['me']}。" if sc and not ai_lang.en() else ''
@@ -263,9 +263,11 @@ def dialog(c, uid, data):
             met = raw.get('challenge_met')
             fixes = _fixes(raw.get('fixes'), valid)
             # 说得好的句子 is never one corrected, in its turn or in this summary (the same sentence came up in both lists)
-            wrong = fixed + [f['from'] for f in fixes]
+            # a one-word fix (in → on, a → an) is not looked for in the others: it would take out every sentence with that word
+            wrong = [w for w in fixed + [f['from'] for f in fixes] if len(_words(w)) >= 2]
             good = [_clean(g, 1, 300) for g in (raw.get('good') or []) if isinstance(g, str) and g.strip()]
-            return {'summary': _clean(raw.get('summary'), 1, 500, default=SUMMARY_FILLER), 'good': [g for g in good if not any(quotes(w, g) for w in wrong)][:3],
+            bad = lambda g: any(quotes(w, g) for w in wrong) or any(_words(g) == _words(t) or quotes(g, t) for t in fixed_lines)
+            return {'summary': _clean(raw.get('summary'), 1, 500, default=SUMMARY_FILLER), 'good': [g for g in good if not bad(g)][:3],
                     'fixes': fixes,
                     'expressions': [{'text': _clean(e.get('text'), 1, 120), 'meaning': _clean(e.get('meaning') or '', 0, 120)}
                                     for e in (raw.get('expressions') or [])[:4] if isinstance(e, dict) and e.get('text')],
