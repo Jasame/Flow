@@ -1386,3 +1386,10 @@
   - #544 UI seeds: the review before 「认识」 moved has a fixed date（测试）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46547543881
+
+### b169 · 2026-12-01 09:47
+- main `086d920`，构建 `cf037c8`
+- 新合并的 PR（自 b168 起）：
+  - #540 内测版问题反馈：可选「交给 AI 助手整理」，加只读的每日摘要脚本（开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 8 个文件（1 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46555939747
