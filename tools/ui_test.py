@@ -5206,7 +5206,7 @@ def english_progress_walk(browser, dev):
         ctx.request.post(BASE + '/api/next/lang', data={'lang': 'zh'}, headers={'X-CSRF-Token': me['csrf']})
         ctx.close()
 
-    def state(pg, name, keep=()):  # keep: Chinese this walk expects (a typed class name; grammar point names, the grammar pages' words)
+    def state(pg, name, keep=()):  # keep: Chinese this walk expects (a typed class name, a text with a Chinese title only)
         pg.wait_for_timeout(250)
         left = pg.evaluate(LEAK_JS)
         for k in keep:
@@ -5218,13 +5218,11 @@ def english_progress_walk(browser, dev):
 
     who = 'english-progress'
     ctx, pg = open_(who); settle(pg)
-    graph = ctx.request.get(BASE + '/api/next/graph').json()  # the grammar point names shown on these pages
-    names = sorted({x for t in graph['topics'] for x in re.findall(r"'title': '([^']+)'", repr(t))}, key=len, reverse=True)
-    go(pg, '#/growth'); pg.click('.grow-mon a'); pg.wait_for_selector('.grow-top a.link'); settle(pg); state(pg, 'growth-last-month', names)
+    go(pg, '#/growth'); pg.click('.grow-mon a'); pg.wait_for_selector('.grow-top a.link'); settle(pg); state(pg, 'growth-last-month')
     if pg.query_selector('.grow-all summary'):
-        pg.click('.grow-all summary'); state(pg, 'growth-milestones', names)
-    go(pg, '#/report'); state(pg, 'report', names)
-    pg.click('#share'); pg.wait_for_selector('#shareImg[src^="data:"]'); state(pg, 'report-share', names)
+        pg.click('.grow-all summary'); state(pg, 'growth-milestones')
+    go(pg, '#/report'); state(pg, 'report')
+    pg.click('#share'); pg.wait_for_selector('#shareImg[src^="data:"]'); state(pg, 'report-share')
     (OUT / 'english-progress-share-picture.png').write_bytes(base64.b64decode(pg.get_attribute('#shareImg', 'src').split(',')[1]))
     pg.click('#sheetCard [data-close]'); go(pg, '#/')
     pg.click('#weekCard'); pg.wait_for_selector('.wk-sheet')
@@ -5232,10 +5230,10 @@ def english_progress_walk(browser, dev):
     untitled = ['校园里的第一次学习小组']
     marked = pg.evaluate("[...document.querySelectorAll('.wk-list a')].filter(a => /[\\u3400-\\u9fff]/.test(a.textContent) && !a.hasAttribute('data-zh')).map(a => a.textContent)")
     check(dev, 'week-sheet in English: a Chinese-only text title is marked to stay Chinese', not marked, marked)
-    state(pg, 'week-sheet', names + untitled)
-    pg.click('#wkGoal'); pg.wait_for_timeout(400); state(pg, 'week-goal', names + untitled)
-    pg.keyboard.press('Escape'); go(pg, '#/weekly-off/not-a-real-link-0123456789'); state(pg, 'weekly-off', names)
-    pg.click('#offGo'); pg.wait_for_timeout(500); state(pg, 'weekly-off-bad', names)
+    state(pg, 'week-sheet', untitled)
+    pg.click('#wkGoal'); pg.wait_for_timeout(400); state(pg, 'week-goal', untitled)
+    pg.keyboard.press('Escape'); go(pg, '#/weekly-off/not-a-real-link-0123456789'); state(pg, 'weekly-off')
+    pg.click('#offGo'); pg.wait_for_timeout(500); state(pg, 'weekly-off-bad')
     go(pg, '#/feedback'); pg.click('#fbSend'); state(pg, 'feedback-too-short')
     pg.set_input_files('#fbFile', files=[{'name': 'x.png', 'mimeType': 'image/png', 'buffer': b'broken'}]); pg.wait_for_timeout(500); state(pg, 'feedback-bad-picture')
     pg.set_input_files('#fbFile', files=[{'name': 'a.png', 'mimeType': 'image/png', 'buffer': pg.screenshot()}]); pg.wait_for_selector('.fb-shot img'); state(pg, 'feedback-picture')
@@ -5252,13 +5250,13 @@ def english_progress_walk(browser, dev):
     pg.click('#clsOutYes'); pg.wait_for_selector('#sheetCard', state='hidden'); state(pg, 'class-left', [cls])
     close(ctx, who)
     ctx, pg = open_('teacher'); settle(pg)
-    go(pg, '#/class/%d' % CFG['class']['id']); pg.wait_for_selector('.cls-weeks'); state(pg, 'class-teacher', names + [cls])
+    go(pg, '#/class/%d' % CFG['class']['id']); pg.wait_for_selector('.cls-weeks'); state(pg, 'class-teacher', [cls])
     asked = []
 
     def dialog(d):
         asked.append(d.message); d.dismiss()
     pg.on('dialog', dialog)
-    pg.click('#clsRename'); pg.click('#clsQr'); pg.wait_for_timeout(300); state(pg, 'class-teacher-qr', names + [cls])
+    pg.click('#clsRename'); pg.click('#clsQr'); pg.wait_for_timeout(300); state(pg, 'class-teacher-qr', [cls])
     check(dev, 'renaming a class asks in English', asked[:1] == ['New class name (2–30 characters)'], asked)
     go(pg, '#/teach'); pg.wait_for_selector('.cls-row'); state(pg, 'teach-home', [cls])
     close(ctx, 'teacher')
@@ -5320,7 +5318,7 @@ def english_progress_more(open_, close, state):
             pg.reload(); settle(pg)
         else:
             go(pg, '#/report')
-        pg.wait_for_selector('#wpTry' if k else '.rep-page .wp-s b'); state(pg, f'report-pair-{k}', names)
+        pg.wait_for_selector('#wpTry' if k else '.rep-page .wp-s b'); state(pg, f'report-pair-{k}')
         text = pg.text_content('.rep-page')
         check(dev, 'the report in English calls the 翻译 skill "Translation"', 'Translation is your weakest' in text and not re.search(r'Translate(?![a-z])', text), text[:300])
     pg.click('#share'); pg.wait_for_selector('#shareImg[src^="data:"]')
@@ -5340,8 +5338,8 @@ def english_progress_more(open_, close, state):
     go(pg, '#/teacher/' + CFG['teacher_link']); pg.wait_for_selector('#tOut'); state(pg, 'teacher-link-student')
     pg.set_viewport_size({'width': 320, 'height': 568})
     for hash_, name in (('#/growth', 'growth'), ('#/report', 'report'), ('#/feedback', 'feedback')):
-        go(pg, hash_); state(pg, name + '-320', names)
-    go(pg, '#/'); pg.click('#weekCard'); pg.wait_for_selector('.wk-sheet'); state(pg, 'week-sheet-320', names + ['校园里的第一次学习小组'])
+        go(pg, hash_); state(pg, name + '-320')
+    go(pg, '#/'); pg.click('#weekCard'); pg.wait_for_selector('.wk-sheet'); state(pg, 'week-sheet-320', ['校园里的第一次学习小组'])
     close(ctx, who)
     # a new 老师账号: its three tour cards, the empty home, a first class that has no numbers yet
     ctx, pg = open_('english-teacher', '#/teach'); settle(pg)
@@ -5394,7 +5392,7 @@ def english_exam_walk(pw):
     """备考, 考试冲刺 and 能力雷达 in English (42-exam.js 42-sprint.js 48-radar.js), state by state on an iPhone SE: my exam's page
     in every word-pace state (the answer of /api/next/exam changed on the way), one set of each kind of question type
     handed in, a practice paper, my exam's sheet and the word plan's date line, the four skill tests through their
-    results (Chrome's fake microphone for 口语), and signed out. Grammar point names are the grammar pages' words."""
+    results (Chrome's fake microphone for 口语), and signed out."""
     dev = 'english'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
                                  args=['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
@@ -5416,8 +5414,7 @@ def english_exam_walk(pw):
 
     def state(pg, name, also=True, shot=True):
         pg.wait_for_timeout(150)
-        names = pg.evaluate("[...document.querySelectorAll('a.nrow[href^=\"#/graph/\"] b')].map(b => b.textContent.trim())")
-        left = [x for x in pg.evaluate(LEAK_JS) if x not in names]
+        left = pg.evaluate(LEAK_JS)
         toast = pg.evaluate("(document.querySelector('.toast.show') || {}).textContent || ''")
         if re.search('[\u3400-\u9fff]', toast):
             left.append('toast: ' + toast)
@@ -5558,7 +5555,7 @@ def english_exam_walk(pw):
         pg.click('#sheetCard [data-close]'); pg.wait_for_selector('#egSave', state='hidden')
         go(pg, '#/vocab/plan'); pg.wait_for_selector('#pxDate')
         for name, days in (('far', 300), ('near', 30), ('close', 5), ('today', 0), ('past', -4), ('none', None)):
-            pg.evaluate("""d => { const e = document.getElementById('pxDate'); e.value = d == null ? '' : new Date(Date.now() + d * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+            pg.evaluate("""d => { const e = document.getElementById('pxDate'); e.value = d == null ? '' : new Date(Date.now() + 8 * 36e5 + d * 864e5).toISOString().slice(0, 10);
                 e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }""", days)
             state(pg, 'plan-' + name, shot=name == 'close')
         go(pg, '#/me'); pg.click('#meExam'); pg.wait_for_selector('#egSave'); pg.click('#sheetCard [data-exam=""]'); pg.click('#egSave')

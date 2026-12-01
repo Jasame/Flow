@@ -42,7 +42,7 @@
     '比如：在「单词」页往下滑，底部的按钮跑到了屏幕中间。': 'For example: on Words, I scrolled down and the bottom buttons moved to the middle of the screen.',
     '截图': 'Screenshots', '可选，最多 {n} 张': 'optional, up to {1}', '添加截图': 'Add screenshot', '截图 {n}': 'Screenshot {1}', '去掉截图 {n}': 'Remove screenshot {1}',
     '联系方式': 'Contact', '可不填': 'optional', '邮箱或微信，方便我们问你细节': 'Email or WeChat, for follow-up', '网址': 'Website',
-    '请写几句发生了什么（至少 {n} 个字）': 'Please say what happened (at least {1} characters)', '正在提交…': 'Sending…',
+    '请写几句发生了什么（至少 {n} 个字）': 'Please write a few lines about what happened (at least {1} {1|character|characters})', '正在提交…': 'Sending…',
     '已收到，谢谢！': 'Received. Thank you', '回到刚才的页面': 'Back to that page', '返回「我的」': 'Back to Me', '再提一个': 'Send another',
 
     // 82-class.js: 班级, the student side (what a learner agrees to stays Chinese, with its English in 82-class.js)

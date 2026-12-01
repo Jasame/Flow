@@ -362,14 +362,10 @@ ERRORS = {
     '这个老师注册链接已经作废了。需要的话，请联系语流重新发一个。': 'This teacher sign-up link was canceled. If you need one, please ask Flow for a new link',
     '这个老师注册链接已经过期了。需要的话，请联系语流重新发一个。': 'This teacher sign-up link has expired. If you need one, please ask Flow for a new link',
     # feedback_service.py (submit; 「今天收到的反馈太多了…」 is above)
-    '请写几句发生了什么（至少 {n} 个字）': 'Please say what happened (at least {1} characters)',
-    '说明请控制在 {n} 字以内': 'Please keep it under {1} characters',
     '最多 {n} 张截图': 'Up to {1} screenshots',
     '截图只能是图片（JPEG 或 PNG）': 'A screenshot must be a picture (JPEG or PNG)',
     '截图读不出来，请换一张': "The screenshot couldn't be read. Try another one",
     '截图太大了，请换一张或裁小一点': 'The screenshot is too large. Try another one or crop it',
-    '今天已经提交了 {n} 条，谢谢！明天再来吧': "You've sent {1} {1|report|reports} today. Thank you. Come back tomorrow",
-    '今天已经提交了 {n} 条，谢谢！登录后可以再提交': "You've sent {1} {1|report|reports} today. Thank you. Sign in to send more",
     # tour_service.py
     '参数不对': 'Something in the request is not right',
     # tts_service.py
