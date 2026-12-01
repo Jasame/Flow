@@ -5163,6 +5163,79 @@ EN_DONE = set(EN_PAGES)
 EN_ONCE = "try { if (!sessionStorage.getItem('en-set')) { sessionStorage.setItem('en-set', '1'); localStorage.setItem('flow-lang', JSON.stringify('en')); } } catch (e) {}"
 
 
+def english_speak_walk(pw, dev):
+    """全英文界面, the speaking pages in use: round 2 and swapped roles, a scene to its summary, 雅思 Part 1 and 2 to their
+    estimates, 听辨练习 and a spoken word, the errors, signed out. A fake microphone; muted."""
+    browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
+                                 args=['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
+    errs = []
+
+    def open_page(learner):
+        ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True,
+                                  reduced_motion='reduce', permissions=['microphone'])
+        if learner:
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][learner]['token'], 'url': BASE}])
+        ctx.add_init_script(EN_ONCE)
+        pg = ctx.new_page()
+        pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        return ctx, pg
+
+    def state(pg, name):
+        pg.wait_for_timeout(300)
+        left = pg.evaluate(LEAK_JS)
+        wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
+        pg.screenshot(path=str(OUT / f"english-speak-{re.sub('[^a-z0-9]+', '-', name.lower()).strip('-')}.png"), full_page=True)
+        check(dev, f'speaking, {name}: no Chinese left, no sideways scrolling', not left and wide <= 1, (left[:8], wide))
+
+    def talk(pg, name):
+        pg.click('#dlgStart'); pg.wait_for_selector('.msg.ai', timeout=15000)
+        pg.fill('#dlgText', 'Small'); pg.click('#dlgSend'); pg.wait_for_selector('.msg.me', timeout=15000)
+        pg.wait_for_selector('#dlgSend:not([disabled])'); state(pg, f'{name} under way')
+        pg.click('#dlgEnd'); pg.wait_for_selector('#dlgOut .result', timeout=15000); state(pg, f'{name}, the summary')
+
+    try:
+        ctx, pg = open_page('english-speak')
+        pg.goto(BASE + '/#/speak', wait_until='load'); settle(pg); state(pg, 'the route after some rounds')
+        go(pg, '#/speak/cafe-order'); state(pg, 'round 2')
+        talk(pg, 'round 2')
+        go(pg, '#/speak/ask-way'); state(pg, 'swapped roles')
+        pg.route('**/api/next/dialog', lambda r: r.fulfill(status=400, json={'error': 'The conversation is too long. End this round first'}))
+        pg.click('#dlgStart'); pg.wait_for_selector('#toast.show'); state(pg, 'a scene that does not start')
+        pg.unroute('**/api/next/dialog')
+        go(pg, '#/speak/nothing'); state(pg, 'no such scene')
+        go(pg, '#/speak/ielts'); state(pg, 'the IELTS list after a score')
+        go(pg, '#/speak/ielts/p1-mornings'); pg.click('#ieStart'); pg.wait_for_selector('.msg.ai')
+        pg.click('#ieEnd'); pg.wait_for_selector('#toast.show'); state(pg, 'IELTS Part 1, ending too early')
+        for n in range(1, 5):
+            pg.wait_for_selector('#ieSend:not([disabled])')
+            pg.fill('#ieText', 'I usually make coffee first, because it wakes me up.'); pg.click('#ieSend')
+            pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d" % n, timeout=15000)
+        pg.wait_for_selector('.ielts-fb', timeout=15000)
+        pg.evaluate("document.querySelectorAll('#view details').forEach(d => { d.open = true; })"); state(pg, 'IELTS Part 1 feedback')
+        go(pg, '#/speak/ielts/p2-skill'); pg.click('#p2Start'); pg.wait_for_selector('#micGo'); state(pg, 'the microphone sheet')
+        pg.click('#micGo'); pg.wait_for_selector('#p2Notes', timeout=10000); state(pg, 'IELTS Part 2 preparing')
+        pg.click('#p2Go'); pg.wait_for_selector('#p2Done'); state(pg, 'IELTS Part 2 recording')
+        pg.wait_for_timeout(6000); pg.click('#p2Done'); pg.wait_for_selector('.ielts-fb', timeout=20000); state(pg, 'IELTS Part 2 feedback')
+        go(pg, '#/speak/ielts/p2-place'); pg.click('#p2Type'); pg.fill('#p2Txt', 'Too short.'); pg.click('#p2Send')
+        pg.wait_for_selector('#toast.show'); state(pg, 'IELTS Part 2 typing too little')
+        pg.fill('#p2Txt', 'I like the small park near my home. ' * 4); pg.click('#p2Send')
+        pg.wait_for_selector('.ielts-fb', timeout=20000); state(pg, 'IELTS Part 2 typed feedback')
+        go(pg, '#/sounds/th-s'); pg.click('#r0-0'); pg.wait_for_timeout(900); pg.click('#r0-0')
+        pg.wait_for_selector('#o0-0 .ok-mark, #o0-0 .bad-mark', timeout=15000); state(pg, 'a word said')
+        pg.click('#quiz'); pg.wait_for_selector('.review'); state(pg, 'a listening quiz round')
+        for n in range(10):
+            pg.wait_for_selector('.review [data-k]:not([disabled])'); pg.click('.review [data-k="0"]'); pg.wait_for_timeout(1250)
+        pg.wait_for_selector('.done-card'); state(pg, 'the listening quiz result')
+        ctx.close()
+        ctx, pg = open_page(None)
+        pg.goto(BASE + '/#/speak/cafe-order', wait_until='load'); settle(pg)
+        pg.click('#dlgStart'); pg.wait_for_timeout(700); state(pg, 'signed out, starting a scene')
+        check(dev, 'speaking in English: no script errors', not errs, errs[:3])
+        ctx.close()
+    finally:
+        browser.close()
+
+
 def english_run(pw):
     dev = 'english'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv, args=['--mute-audio'])
@@ -5220,6 +5293,7 @@ def english_run(pw):
             check(dev, '看中文: tapped again, the Chinese is hidden', pg.evaluate("[...document.querySelectorAll('.result .ex-zh')].every(x => !x.offsetParent)"))
         check(dev, '看中文: no script errors', not errs, errs[:3])
         ctx.close()
+        english_speak_walk(pw, dev)
         # a new account's first page (选方向和目标, nothing set yet) in English: the device's choice, no profile to keep it
         ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english-fresh']['token'], 'url': BASE}])

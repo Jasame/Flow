@@ -236,6 +236,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             # 全英文界面 (english_run): the pages in English; one screen in English (as 'screen'); a Chinese account switched from elsewhere
             'english': ('B1', 'work', ['work', 'science']), 'english-screen': ('B1', 'work', ['work']), 'english-switch': ('B1', 'work', ['work']),
             'english-fresh': ('', '', []),  # 全英文界面: a new account's first page (选方向和目标), in English (english_run)
+            'english-speak': ('B1', 'work', ['work']),  # 全英文界面: round 2, swapped roles and an IELTS score (english_speak_walk)
             'tour': ('B1', 'work', ['work', 'science']), 'tour-teacher': ('B1', 'work', ['work'])}  # 新手引导 (tour_run): theirs still to see
 out = {}
 with app.db() as c:
@@ -360,7 +361,11 @@ with app.db() as c:
             for w in ('lucky', 'deadline'):
                 c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,state,source,rank,stability,difficulty,last,reps) "
                           "VALUES(?,?,?,?,'','word',?,?,'review','book',?,1,5,?,2)", (uid, w, w, d[w]['meaning'][:300], now - 20 * 86400, now - 3600, d[w]['rank'], now - 3 * 86400))
-        if name in ('english', 'english-screen'):  # 全英文界面 chosen on this account (english_run)
+        if name == 'english-speak':  # 在咖啡店点单 once (round 2 next), 问路 twice (round 3: roles swapped), 雅思 Part 1 once
+            for pk, days in (('scene-cafe-order', 20), ('scene-ask-way', 40), ('scene-ask-way', 20)):
+                c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,'speaking','dialog',0.6,'A2',?,?)", (uid, pk, time.time() - days * 86400))
+            sk.log(c, uid, 'speaking', 'ielts', 6.0 / 9, 'B2', 'ielts-p1-mornings')
+        if name in ('english', 'english-screen', 'english-speak'):  # 全英文界面 chosen on this account (english_run)
             c.execute("UPDATE next_profiles SET lang='en' WHERE user_id=?", (uid,))
         if name == 'nowords':  # a new account's word page: no cards, no word book
             c.execute('DELETE FROM next_cards WHERE user_id=?', (uid,)); c.execute('DELETE FROM next_vocab_plans WHERE user_id=?', (uid,))

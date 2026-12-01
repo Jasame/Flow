@@ -25,8 +25,8 @@
           const x = (await api('/api/next/say', { text: w.word, audio: await MIC.payload(blob), request_id: rid('sy') })).result;
           out.innerHTML = aiTag() + ' ' + (x.ok ? `<span class="ok-mark">✓ 读对了</span>` : `<span class="bad-mark">听着像 ${esc(x.heard || '?')}</span>`)
             + (x.tentative ? '<div class="tiny muted">AI 的判断只作参考，不会进错题本</div>' : '');  // a reference verdict (FLOW_SAY_COUNTS off, or nothing heard): not filed as a mistake
-          // the tip may be the sound group's own Chinese one (it is on the page above): an English toast leaves it out
-          const tip = x.tip || zhEn(x.note);
+          // the tip may be the sound group's own Chinese one (it is on the page above): an English toast says what was heard instead
+          const tip = zhEn(x.tip || x.note, x.tip && !ZH_CHAR.test(x.tip) ? x.tip : zhEn(x.note));
           if (!x.ok) toast(x.confirmed ? zhEn(`两次都没读准，已放进错题本：${tip}`, 'Missed twice, added to Mistakes' + (ZH_CHAR.test(tip || '') ? '' : `: ${tip}`))
             : x.tentative ? `AI 听成了「${x.heard || '?'}」，可以再读一遍` : `AI 听成了「${x.heard || '?'}」，再读一遍确认一下`);  // a reference never asks to confirm
         } catch (e) { out.textContent = ''; toast(e.message); }

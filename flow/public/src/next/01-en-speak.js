@@ -30,7 +30,7 @@
     '{x}敢开口就是进步：说错的地方，正是下次能说对的地方。': '{1}Speaking up is progress: what you got wrong today you can get right next time.',
     '下一个情景': 'Next scene',
     // 46-ielts.js: the list (the notice is ielts_speaking.NOTICE, also kept in each result)
-    '← 雅思口语': '← IELTS Speaking', '上次约 {n}': 'last ≈{1}',
+    '← 雅思口语': '← IELTS Speaking', '上次约 {n}': 'Last ≈{1}',
     '像考场一样开口说：Part 1 日常问答；Part 2 话题卡，准备 1 分钟，说 1–2 分钟。': 'Speak as in the test. Part 1: everyday questions. Part 2: a cue card, 1 minute to prepare, 1–2 minutes to talk.',
     '怎么评分': 'How it is scored', '说完按雅思口语的四项标准（流利与连贯、词汇、语法、发音）给出估计分和改法。': 'After you speak, you get estimated scores on the 4 IELTS criteria (fluency and coherence, vocabulary, grammar, pronunciation) and how to improve.',
     'AI 估计，练习用，不是官方成绩。题目是语流原创的练习题，不是真题。': "AI estimates for practice, not official scores. The questions are Flow's own, not real test questions.",
@@ -44,7 +44,7 @@
     // 46-ielts.js: the feedback
     '估计分、点评和示范回答由 AI 生成，不是官方成绩': 'Scores, comments and model answers are AI-generated, not official',
     '约 {n}': '≈{1}', '总体估计': 'Overall estimate', '流利与连贯': 'Fluency', '这次是打字作答，不评发音。': 'Typed answer: pronunciation is not scored.',
-    '示范回答': 'Model answer', '示范回答：{x}': 'Model answer: {1}', '朗读示范': 'Play the model answer', 'AI 写的示范，学说法，不用背': 'AI model: learn the wording, no need to memorize',
+    '示范回答': 'Model answer', '示范回答：{x}': 'Model answer: {1}', '朗读示范': 'Play the model answer', 'AI 写的示范，学说法，不用背': 'AI example: learn the wording',
     '换一个': 'Try another', '再试一次': 'Try again',
     // 46-ielts.js: Part 1
     '雅思口语 Part 1 · 练习': 'IELTS Speaking Part 1 · Practice', '考官的声音由 AI 合成': 'AI 合成 · AI voice',
@@ -83,5 +83,4 @@
     '听对了 {n} / {n}': '{1} of {2} right', '耳朵已经分得清了，去跟读几遍吧。': 'Your ear can tell them apart. Now say them a few times.', '再多听几遍对比。': 'Listen and compare a few more times. ',
     '听错的：': 'Missed: ', '回到这组': 'Back to this group',
     '听到的是哪一个？': 'Which one did you hear?', '听到的是哪一个？（← → 选，空格再听）': 'Which one did you hear? (← → to choose, Space to replay)',
-   
   });
