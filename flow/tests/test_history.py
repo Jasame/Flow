@@ -268,7 +268,11 @@ class HistoryTests(unittest.TestCase):
         card = self.c.execute("SELECT * FROM next_cards WHERE user_id=1 AND source='mistake'").fetchone()
         self.assertEqual(json.loads(card['extra']).get('rid'), 'hist-end-0000a')
         self.assertEqual(hs.source_of(self.c, 1, card)['id'], rid)  # the card says where it came from
+        self.assertLessEqual(len(card['context'] or ''), 600)  # the sentence it was in at most, never the whole text
+        self.c.execute("UPDATE next_cards SET due=due+86400*9 WHERE id=?", (card['id'],)); self.c.commit()
+        due = self.c.execute('SELECT due FROM next_cards WHERE id=?', (card['id'],)).fetchone()[0]
         self.assertEqual(hs.keep(self.c, 1, {'id': rid, 'i': 0})[0]['fixes']['kept'], 1)  # again: still one card
+        self.assertEqual(self.c.execute('SELECT due FROM next_cards WHERE id=?', (card['id'],)).fetchone()[0], due)  # and left as it was
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake'").fetchone()[0], 1)
 
     def test_the_mistake_cards_are_found_by_the_rule_that_made_them(self):

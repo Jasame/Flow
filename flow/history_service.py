@@ -483,6 +483,8 @@ def keep(c, uid, data):
     if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(fixes) or not _norm_of(fixes[i]):
         return {'error': '这一处加不进错题本'}, 400
     ch, kind = fixes[i], JOB_KINDS[row['kind']]
+    if _fix_states(c, uid, r)[i] == 'kept':  # a second tap: the card is there, and is left as it is (not brought back to today)
+        return {'ok': True, 'fixes': {'total': len(fixes), 'kept': len(_cards(c, uid, _norms(r))), 'each': _fix_states(c, uid, r)}}, 200
     frm, to = (ch.get('from') or '').strip(), (ch.get('to') or '').strip()
     answer = row['answer'] if 'answer' in row.keys() and isinstance(row['answer'], str) else ''
     ctx = next((x for x in nx.sentences(answer) if frm.lower() in x.lower()), '')[:600]
