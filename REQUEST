@@ -1,3 +1,3 @@
-b4eba8e3c11a66784fe19ffb403bfa73e87aa418 808303a8a4ce3d692412fec7787f76d0810d03673834d5dd8bce7e5322a22ff0 e2e light ref=build-316785536e49 tag=b176 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b176 main: Merge pull request #548 from Jasame/history-add-mistake = build of 316785536e49
+0d21721acc081531c1b1fc3bb80b025dc1623205 657fb927df0823bc8873c8b87dbb31540e79e9231fbc2aeeaa1303681b1b724d e2e light ref=build-e838489bb010 tag=b177 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b177 main: Merge pull request #559 from Jasame/i18n2-speak = build of e838489bb010
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
