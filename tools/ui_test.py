@@ -2383,6 +2383,15 @@ def listen_speak_run(pw):
                 check(dev, '精听 bar: closed, the same buttons, 「从第 N 句继续」 and the line at that place', idle[0].startswith('从第 ') and idle[1] and idle[2] == '5', idle)
                 pg.evaluate("localStorage.removeItem('flow-progress')")
                 lay('精听 点空白处')
+                # a sentence's speaker with 每句 3 遍: the two rows stay, the big button stops
+                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('#mpLoop', timeout=5000)
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="3"]', timeout=4000); pg.click('#sheet [data-rep="3"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
+                pg.click('#view .line[data-i="2"] [data-say]'); pg.wait_for_timeout(700)
+                rb = pg.evaluate("({ two: !!document.querySelector('.mini-player.two'), lbl: (document.querySelector('.mini-player .lbl') || {}).textContent, main: (document.getElementById('playAll') || {}).textContent, steps: !!document.querySelector('.mini-player #mpNext') })")
+                check(dev, '复读 one sentence: the bar keeps its two rows, says 「复读第 3 句」, the big button is 停止', rb['two'] and rb['steps'] and rb['lbl'] == '复读第 3 句' and rb['main'].strip() == '停止', rb)
+                pg.click('#playAll'); pg.wait_for_timeout(400)
+                check(dev, '停止 ends the repeat and the bar is idle again', pg.evaluate("!!document.querySelector('.mini-player.idle')"), pg.evaluate(NOW))
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="1"]', timeout=4000); pg.click('#sheet [data-rep="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
                 go(pg, '#/')
                 pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 

@@ -201,7 +201,7 @@
       NATIVE.follow(PKEY, setBtn);  // in the app: the button says where the app got to (it may have played on, or still plays)
       pane.querySelectorAll('[data-say]').forEach(b => b.onclick = () => {
         const i = Number(b.dataset.say); stopAll(); setNow(i);
-        if (looping()) MINI.show(`复读第 ${i + 1} 句`, { stop: stopAll, ai: !!nm || SV.on() });  // a stop button on screen while it repeats
+        if (looping()) MINI.show(`复读第 ${i + 1} 句`, { stop: stopAll, repeat: true, ai: !!nm || SV.on() });  // the bar stays, its big button stops
         sayRepeated(i, () => { setNow(-1); MINI.hide(); });
       });
       pane.querySelectorAll('.line.jump').forEach((line, i) => {
