@@ -1,0 +1,29 @@
+/* ---------- 随身听's player (#/walk, 27-walk.js; B9's design): one white block, the word large enough to read at a glance,
+   one solid button (play) ---------- */
+.wk-back{margin:0 0 4px}
+.wk-sub{margin:0 0 10px}
+.wk-card{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.wk-card p{margin:0}
+.wk-big{display:flex;align-items:center;justify-content:center;min-height:3.2em;max-width:100%;font-size:32px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.wk-big.line{font-size:20px;font-weight:600;min-height:5em}
+.wk-small{min-height:1.5em}
+.wk-seek{-webkit-appearance:none;appearance:none;width:100%;height:32px;margin:0;background:transparent;--at:0%;cursor:pointer;touch-action:none}
+.wk-seek::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,var(--fill) var(--at),rgba(150,160,150,.4) var(--at))}
+.wk-seek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;border:0;background:var(--fill)}
+.wk-seek::-moz-range-track{height:4px;border-radius:4px;background:rgba(150,160,150,.4)}
+.wk-seek::-moz-range-progress{height:4px;border-radius:4px;background:var(--fill)}
+.wk-seek::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--fill)}
+.wk-times{display:flex;justify-content:space-between;width:100%;margin-top:-8px;font-variant-numeric:tabular-nums}
+.wk-keys{display:flex;align-items:center;justify-content:center;gap:28px}
+.wk-keys button{display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;cursor:pointer}
+.wk-side{width:52px;height:52px;background:transparent;color:inherit}
+.wk-side svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wk-play{width:72px;height:72px;background:var(--fill);color:var(--on-fill)}
+.wk-play svg{width:34px;height:34px;fill:currentColor}
+.wk-chs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:100%}
+.wk-chs button{flex:1 1 0;min-width:76px;min-height:44px;padding:4px 8px;border:0;border-radius:12px;background:rgba(150,160,150,.14);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.wk-chs button.on{font-weight:700;background:rgba(150,160,150,.28)}
+.wk-start .chips{justify-content:flex-start}
+.wk-more{gap:20px}
+.wk-more .link{min-height:44px}
+@media (max-height:700px){.wk-big{font-size:28px;min-height:2.6em}.wk-big.line{font-size:18px;min-height:4.5em}.wk-play{width:64px;height:64px}}
