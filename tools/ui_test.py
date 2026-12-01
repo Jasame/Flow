@@ -952,7 +952,8 @@ def platform_run(pw):
         # the 今日 notice, for a learner who has studied once: after the email notice is put off, 放到桌面 comes next
         pg.evaluate("""async pid => { const s = await (await fetch('/api/session')).json();
             await fetch('/api/next/progress', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.user.csrf }, body: JSON.stringify({ pack: pid, step: 'check' }) }); }""", PID)
-        go(pg, '#/'); pg.wait_for_timeout(300)
+        # written past the page (its own posts clear its 2-minute data cache, 05-data.js): loaded again, as after studying
+        pg.reload(); go(pg, '#/'); pg.wait_for_timeout(300)
         if pg.query_selector('#mnLater'):
             pg.click('#mnLater'); pg.wait_for_timeout(200)
         check(dev, '今日: after the email notice, one about the home screen', pg.query_selector('#installNudge') is not None and pg.query_selector('#notice > *:nth-child(2)') is None,
