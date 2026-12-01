@@ -50,18 +50,20 @@ DEFAULT_SECONDS = 30
 # (2026-11-25, tools/msi-run.sh): about 412, layout 269, home-app 168, phone 144, listen-speak 137, desktop 135,
 # tablet 133, phone-land 131, sprint 118, a11y 114, start 72, progress 59, ux 53, ios-audio 48, wechat 34, backlog 33,
 # platforms 32, swipe 28, wait 26, review-side 25, class 21, learner 20, privacy 20, updates 18, trial-survey 13.
-# Each share comes to about 450 s; 'about' alone is 412, so 5 shares are as short as a share can be. Every group
+# (2026-11-25: each of 5 shares came to about 450 s; 'about' alone is 412, the floor of a share.) Every group
 # ui_test.py has must be in one (tests/test_ci.py checks): a new group goes into the shortest share.
 UI_SHARDS = [
-    ['about', 'progress', 'shell', 'class', 'updates'],                           # ~700 s
-    ['layout', 'tablet', 'start', 'swipe', 'privacy'],                             # ~680 s
-    ['home-app', 'desktop', 'sprint', 'ios-audio', 'platforms', 'review-side'],    # ~685 s
-    ['english', 'listen-speak', 'a11y', 'ux', 'tour', 'learner', 'trial-survey'],  # ~695 s
-    ['one-screen', 'phone', 'phone-land', 'wechat', 'backlog', 'wait', 'app-audio'],  # ~700 s
+    ['about', 'review-side', 'trial-survey'],                                       # ~585 s ('about' alone ~535)
+    ['layout', 'sprint', 'platforms', 'class'],                                     # ~570 s
+    ['home-app', 'phone-land', 'progress', 'backlog', 'tour', 'privacy'],           # ~575 s
+    ['english', 'tablet', 'ux', 'ios-audio', 'wait', 'updates'],                    # ~580 s
+    ['one-screen', 'desktop', 'start', 'wechat', 'shell', 'learner'],               # ~570 s
+    ['phone', 'listen-speak', 'a11y', 'swipe', 'app-audio'],                        # ~575 s
 ]
-# Rebalanced 2026-12-01 from the shares' measured totals on the MSI (main run 46609279738: 609, 821, 787, 628, 590 s),
-# each group's share of its total taken from the times above scaled by 1.3 (english ~217 s, one-screen ~195 s). On
-# GitHub's machines a share takes about 1.4 times as long, so five shares are near the 15-minute limit there.
+# Six shares since 2026-12-01 (the user's OK; tests.yml's ui-share matrix and ci_runner.UI_SHARES follow). The times are
+# estimates on the MSI from main run 46609279738 (five shares: 609, 821, 787, 628, 590 s), each group's share of its total
+# taken from the times above scaled by 1.3 (english ~217 s, one-screen ~195 s). On GitHub's machines a share takes about
+# 1.4 times as long: about 10 minutes, under the job's 20.
 
 
 # What the UI tests depend on: the website (flow/, its pages, guide.md, corpus) and the tools that serve and drive it.
