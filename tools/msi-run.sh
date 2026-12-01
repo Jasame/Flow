@@ -7,7 +7,7 @@
 #   bash tools/msi-run.sh test_vocab test_next     # these website test files (names as in flow/tests), with the checks
 #   bash tools/msi-run.sh --all                    # every website test file   } CI runs these on every pull request:
 #   bash tools/msi-run.sh --ui phone desktop       # these UI groups           } only to look into a CI failure
-#   bash tools/msi-run.sh --ui --shard 3/5         # anything else run_tests.py takes is passed through
+#   bash tools/msi-run.sh --ui --shard 3/6         # anything else run_tests.py takes is passed through
 #
 # The rule (the owner, 2026-11-25: 96 test runs that day, most of them the UI and the whole suite run twice, here
 # before pushing and again in CI): before pushing, only the default. The UI and the whole suite are CI's, the one gate
