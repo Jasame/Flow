@@ -1,3 +1,3 @@
-06e896b24ec22bce1b1bbaa806afdec18b605f82 f592eb30ae0a7a803fc0ee7a56f2f6509c1218220ec291bcc139189aae3f6aa3 e2e light ref=build-643d91ba9f0f tag=b202 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b202 main: Merge pull request #625 from Jasame/guard-own-tts = build of 643d91ba9f0f
+906b6f361b06c731dc0b9ce641a202829ec062c8 a60e2eb4a34a7ceca63729c6ba420a743a7e38c0a6d36719edec748972b628b0 e2e light ref=build-6dbe6f7d4feb tag=b203 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b203 main: Merge pull request #627 from Jasame/redo-page = build of 6dbe6f7d4feb
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
