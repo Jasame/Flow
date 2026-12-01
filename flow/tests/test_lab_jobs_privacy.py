@@ -35,9 +35,10 @@ class LabJobsPrivacy(unittest.TestCase):
             self.uid = c.execute("INSERT INTO users(username,password,email,admin,created) VALUES('lj-learner','x','lj@example.com',0,?)",
                                  (now,)).lastrowid
             for i, (kind, r) in enumerate(results.items()):
-                job = c.execute('INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,error,created,updated) '
-                                "VALUES(?,?,?,'p1','speaking','fp','complete',?,'',?,?)",
-                                (self.uid, f'rid-{i}', kind, json.dumps(r, ensure_ascii=False), now - 3600, now - 3500)).lastrowid
+                job = c.execute('INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,error,created,updated,answer) '
+                                "VALUES(?,?,?,'p1','speaking','fp','complete',?,'',?,?,?)",
+                                (self.uid, f'rid-{i}', kind, json.dumps(r, ensure_ascii=False), now - 3600, now - 3500,
+                                 MARK + ' typed answer')).lastrowid  # 练习记录 二期: what the learner typed (#539)
             c.execute('INSERT INTO feedback_disputes(user_id,job,correction,created) VALUES(?,?,?,?)', (self.uid, job, MARK + ' dispute', now))
             for i in range(4):  # 复述 five times in all: enough for its average (QUALITY_MIN)
                 c.execute('INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,error,created,updated) '
