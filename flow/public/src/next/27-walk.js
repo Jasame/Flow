@@ -360,7 +360,7 @@
         <p class="wk-small muted" id="wkSmall" data-zh></p>
         <input class="wk-seek" id="wkSeek" type="range" min="0" max="${Math.round(d.duration)}" step="1" value="0" aria-label="播放进度">
         <div class="wk-times tiny muted"><span id="wkAt">0:00</span><span>${walkClock(d.duration)}</span></div>
-        <div class="wk-keys">${side('wkPrev', '上一段', '<path d="M7 6v12M19 6l-9 6 9 6z"/>')}<button class="wk-play" type="button" id="wkPlay"></button>${side('wkNext', '下一段', '<path d="M17 6v12M5 6l9 6-9 6z"/>')}</div>
+        <div class="wk-keys">${side('wkPrev', '上一章节', '<path d="M7 6v12M19 6l-9 6 9 6z"/>')}<button class="wk-play" type="button" id="wkPlay"></button>${side('wkNext', '下一章节', '<path d="M17 6v12M5 6l9 6-9 6z"/>')}</div>
         <div class="wk-chs" role="group" aria-label="章节">${list.map((c, k) => `<button type="button" data-ch="${k}">${esc(c.title)}</button>`).join('')}</div>
         <span class="ai-mark">AI 朗读</span>
       </section>

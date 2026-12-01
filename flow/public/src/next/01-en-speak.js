@@ -93,7 +93,7 @@
     '正在拼今天这一节…': "Putting today's lesson together…", '正在准备声音 {n} / {n}': 'Preparing audio {1} / {2}', '正在下载到本机…': 'Downloading to this device…',
     '声音还没准备好，过一会儿再试': "The audio isn't ready yet. Try again in a moment", '现在没有可以听的内容：先去背几个词，或学一篇课文。': 'Nothing to listen to yet: review a few words or study a text first.',
     '这节音频没下载下来，请再试一次': "The lesson didn't download. Please try again", '点一下播放按钮开始': 'Tap play to start',
-    '播放器': 'Player', '播放进度': 'Playback position', '章节': 'Chapters', '上一段': 'Previous part', '下一段': 'Next part', '换一节': 'New lesson', '这一段': 'This part',
+    '播放器': 'Player', '播放进度': 'Playback position', '章节': 'Chapters', '上一章节': 'Previous part', '下一章节': 'Next part', '换一节': 'New lesson', '这一段': 'This part',
     '上次停在 {x}，点播放接着听。': 'You stopped at {1}. Tap play to go on.',
     '马上开始': 'Starting', '先自己背一遍': 'Say it from memory first', '停一下，自己说一说': 'Pause and say it yourself',
     '{x} · 第 {n} 个，共 {n} 个': '{1} · {2} of {3}', '{x} · 第 {n} 句，共 {n} 句': '{1} · Sentence {2} of {3}',
