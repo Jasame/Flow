@@ -29,6 +29,9 @@ os.environ.update({'FLOW_TOUR_FROM': '4102444800',  # 新手引导 for no accoun
 os.environ['FLOW_WORDBOOKS'] = os.pathsep.join(str(ROOT.parent / 'tools' / 'ui-fixtures' / n) for n in ('wordbooks.json', 'wordbooks-open.json'))
 sys.path.insert(0, str(ROOT))
 import ai_lang, app, chat_service, next_service as nx, vocab_service as vs, skills_service as sk  # noqa: E402
+# 路径 × 场景 第一期 (next_service.phase1): off here as on 语流; a browser with the cookie flow_phase1=1 gets it on, as on
+# the 内测版 (tools/ui_test.py PHASE1_COOKIE), so both states are tested
+nx.PHASE1_TEST_COOKIE = 'flow_phase1'
 # 练习记录 (B7's history_service, practice-history/api.md 第 4 节): until it is merged, a stand-in that finds a mistake's
 # practice by its rid in lab_jobs, so 「来自 … ›」 can be checked (review_side_run); the real module is used once here
 try:
