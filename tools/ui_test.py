@@ -694,6 +694,15 @@ def run_device(pw, dev, opts):
     back = pg.evaluate("() => ({ next: !!document.querySelector('.grow-mon a[aria-label=\"下个月\"]'), home: !!document.querySelector('.grow-top a[href=\"#/growth\"]'), tiles: document.querySelectorAll('.gtile').length })")
     check(dev, 'my progress: 全部 opens the other milestones in place; last month has a way forward and back to this month',
           opened == gw['miles'] and back == {'next': True, 'home': True, 'tiles': 8}, (opened, back))
+    # a device whose clock is in another month than the server's (abroad on the 1st, or a clock set wrong): this month
+    # still has no way forward, and the month before it still has one, with the way home
+    other = pg.context.new_page(); other.clock.set_fixed_time(time.time() - 40 * 86400)
+    other.goto(BASE + '/#/growth'); other.wait_for_selector('.grow-mon', timeout=8000)
+    js = """() => [!!document.querySelector('.grow-mon a[aria-label="下个月"]'), !!document.querySelector('.grow-top a[href="#/growth"]')]"""
+    here = other.evaluate(js)
+    other.click('.grow-mon a[aria-label="上个月"]'); other.wait_for_selector('.grow-top a[href="#/growth"]', timeout=8000)
+    before = other.evaluate(js); other.close()
+    check(dev, 'my progress on a device in another month: this month and last are still told apart', here == [False, False] and before == [True, True], (here, before))
 
     # ---- ability radar: set goals, take the reading check, the radar draws the skill against the goal
     go(pg, '#/radar/goals')
