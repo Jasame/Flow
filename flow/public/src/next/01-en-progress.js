@@ -12,11 +12,12 @@
     '登录后可以看周报。': 'Sign in to see your weekly report.',
     '这 7 天': 'These 7 days', '各项练习的平均分': 'Average scores', '这 7 天还没有练习记录。': 'No practice in these 7 days.',
     '接下来的重点': 'What to focus on next', '写作里要留意：': 'Watch in your writing: ', '分享这 7 天的学习': 'Share my last 7 days',
-    '这周的一次进步': 'One step forward', '看了提示后': 'After a hint', '没看提示，自己写的': 'Written without a hint', '自己': 'On your own',
+    '这周的一次进步': 'One step forward', '没看提示，自己写的': 'Written without a hint',
     'AI 帮你改过': 'Corrected by AI', '这周还看不出来': "Can't tell yet this week", '那时写的': 'What you wrote then', '现在用它写一句 →': 'Write a sentence with it →',
     '写作、翻译或仿写被 AI 改过以后，下次你自己写对了，这里会放一组前后对照。': 'After the AI corrects your writing, a translation or a rewrite, and you get it right yourself next time, a before and after appears here.',
     '还要接着练': 'Keep practicing', '这周没有反复出现的问题。': 'No repeated problems this week.',
     '偶尔出一次的小错，当场提示过就算了，不放在这里。': 'A small slip made once is pointed out at the time and not listed here.',
+    '翻译是现在最弱的一项，接下来几天{x}。': 'Translation is your weakest skill now. For the next few days, {1}.',
     '复听': 'Listening again', '看雷达 ›': 'See radar ›',
     '{x}，需要留意': '{1}, needs work',  // the label of a 写作里要留意 chip (nodeChip)
     '还没有雷达数据。做几次小测评，就能看到六项能力离目标还差多少。': 'No radar data yet. Take a few short tests to see how far each of the six skills is from your goal.',

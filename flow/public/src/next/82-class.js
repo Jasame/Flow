@@ -6,6 +6,8 @@
   const CLASS_NOT_EN = ['Your name, work, answers and study records', 'How much you studied or what you got wrong'];
   // What a learner agrees to by joining stays Chinese in English mode, with a grey English line under it (not looked up).
   const consentLine = (zh, en) => (uiLang() === 'en' ? `<span data-zh>${zh}</span><br><span class="tiny muted" lang="en" translate="no">${en}</span>` : zh);
+  // 年龄段 and a guardian's agreement (81-privacy.js) asked while joining: Chinese in English mode too, as its errors
+  const classAge = html => (uiLang() === 'en' ? `<div class="stack-s" data-zh>${html}</div>` : html);
   const classLink = code => `${location.origin}/#/invite/${encodeURIComponent(code)}`;
   function classTerms(min) {
     return `<div class="cls-terms"><div><b>老师能看到</b><ul>${CLASS_SEES.map((x, i) => `<li class="yes">${consentLine(x, CLASS_SEES_EN[i])}</li>`).join('')}</ul></div>
@@ -43,7 +45,7 @@
       <p class="err" id="clsErr" role="alert"></p><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
       const form = card.querySelector('#clsF'), err = card.querySelector('#clsErr'), found = card.querySelector('#clsFound');
       const look = async () => {
-        err.textContent = ''; found.hidden = true;
+        err.removeAttribute('data-zh'); err.textContent = ''; found.hidden = true;
         const c = form.code.value.trim();
         if (!c) return fieldError(form, err, { message: '请输入老师给你的邀请码', field: 'code' });
         try {
@@ -52,14 +54,14 @@
           const needAge = !S.user.age || (S.user.age === 'u14' && !S.user.guardian);
           // the teacher's name stays as typed (「还没有指定」 comes from the server in the page's language)
           found.innerHTML = `<div class="card sunk cls-found"><b data-zh>${esc(r.name)}</b><span class="small muted">老师 <span translate="no">${esc(r.teacher)}</span></span></div>
-            ${r.teaching ? '<p class="small muted">你是这个班的老师，不用加入；在「我的班级」里看全班汇总。</p>' : `${needAge ? ageFields(S.user.age, S.user.guardian) : ''}<button class="btn primary" id="clsJoin" type="button">加入这个班</button>`}`;
+            ${r.teaching ? '<p class="small muted">你是这个班的老师，不用加入；在「我的班级」里看全班汇总。</p>' : `${needAge ? classAge(ageFields(S.user.age, S.user.guardian)) : ''}<button class="btn primary" id="clsJoin" type="button">加入这个班</button>`}`;
           found.hidden = false;
           if (needAge) bindAge(found, S.user.guardian);
           const j = found.querySelector('#clsJoin');
           if (j) j.onclick = async () => {
             const a = needAge ? readAge(found) : {}, p = needAge ? ageProblem(a, true, S.user.guardian) : '';
-            if (p) { err.textContent = p; return; }
-            j.disabled = true;
+            if (p) { err.setAttribute('data-zh', ''); err.textContent = p; return; }
+            err.removeAttribute('data-zh'); j.disabled = true;
             try { S.myClass = await api('/api/next/class/join', { code: c, ...a }); if (needAge) Object.assign(S.user, { age: a.age, guardian: S.user.guardian || a.guardian }); closeSheet(); toast(zhEn(`已加入「${r.name}」`, `Joined “${r.name}”`)); meClassValue(r.name); if (location.hash.startsWith('#/invite')) location.replace('#/me'); }
             catch (x) { err.textContent = x.message; j.disabled = false; }
           };

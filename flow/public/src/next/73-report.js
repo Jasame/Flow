@@ -1,4 +1,6 @@
   /* ---------- weekly report, with a picture to share ---------- */
+  // 翻译 the skill is "Translation" in English (the tables' 翻译 is the verb on a button)
+  const repKind = l => (l === '翻译' ? zhEn('翻译', 'Translation') : l);
   async function reportView() {
     if (!S.user) return needLogin('登录后可以看周报。');
     const r = await api('/api/next/report');
@@ -13,7 +15,7 @@
           `${qty(r.materials, '篇', 'text')} finished · ${qty(r.learned, '个', 'new word')} · ${qty(r.outputs, '次', 'output exercise')} · ${qty(r.mastered, '个', 'word')} in long-term memory`)}</p>
         <div class="rep-days" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(k => `<i${k < days ? ' class="on"' : ''}></i>`).join('')}</div></section>
       ${weekPairHTML(r.progress)}
-      <section class="card flat rep-blk"><h2>各项练习的平均分</h2><div class="ab-list rep-skills">${r.skills.filter(s => s.count || s.before != null).map(s => `<div class="ab"><span class="nm">${esc(s.label)}</span>
+      <section class="card flat rep-blk"><h2>各项练习的平均分</h2><div class="ab-list rep-skills">${r.skills.filter(s => s.count || s.before != null).map(s => `<div class="ab"><span class="nm">${esc(repKind(s.label))}</span>
         <span class="vbar"><i data-w="${Math.max(3, (s.now || 0) * 100)}"></i></span><span class="lv">${arrow(s)}</span><span class="tiny muted ev">${zhEn(`${s.count} 次`, qty(s.count, '次', 'time'))}</span></div>`).join('') || '<p class="muted small">这 7 天还没有练习记录。</p>'}</div></section>
       ${weekMoreHTML(r)}
       ${r.focus || r.watch.length ? `<section class="card flat rep-blk"><h2>接下来的重点</h2>${r.focus ? `<p class="rep-p">${esc(r.focus)}</p>` : ''}
@@ -53,12 +55,12 @@
       `The AI had to correct this before. This week you got it right ${a === 1 ? 'after a hint' : a === 0 ? 'on your own' : 'once'}.`);
     const line = xs => xs.filter(Boolean).map(esc).join(' · ');
     const top = p ? `<div class="card flat wp stack-s"><b class="wp-t">${esc(p.title)}</b>
-        <span class="small muted">${line([p.before.date, p.before.label, 'AI 帮你改过'])}</span><p class="wp-s" lang="en" translate="no">${wpFixed(p.before)}</p>
-        <span class="small muted">${line([p.after.date, p.after.label, help[p.after.assisted]])}</span><p class="wp-s" lang="en" translate="no">${wpMark(p.after.sentence, p.before.to)}</p>
+        <span class="small muted">${line([p.before.date, repKind(p.before.label), 'AI 帮你改过'])}</span><p class="wp-s" lang="en" translate="no">${wpFixed(p.before)}</p>
+        <span class="small muted">${line([p.after.date, repKind(p.after.label), help[p.after.assisted]])}</span><p class="wp-s" lang="en" translate="no">${wpMark(p.after.sentence, p.before.to)}</p>
         <p class="small wp-end">${done(p.after.assisted)}</p></div>`
       : w ? `<div class="card flat wp stack-s"><b class="wp-t">这周还看不出来</b>
         <p class="small">${zhEn(`${esc(w.date)}的${esc(w.label)}里，「${esc(w.title)}」要 AI 帮你改。这周还没有再用到它，看不出有没有进步。`,  // i18n: keep
-          `${esc(w.date)}, ${esc(zhEn(w.label))}: the AI corrected “${esc(zhEn(w.title))}”. You haven't used it again this week, so there is no change to show yet.`)}</p>
+          `${esc(w.date)}, ${esc(zhEn(repKind(w.label)))}: the AI corrected “${esc(zhEn(w.title))}”. You haven't used it again this week, so there is no change to show yet.`)}</p>
         <span class="small muted">那时写的</span><p class="wp-s" lang="en" translate="no">${wpFixed(w)}</p>
         <p class="small wp-end">${zhEn(`下次写到「${esc(w.title)}」的时候，再试一次。`, `Try it again the next time you write “${esc(zhEn(w.title))}”.`)}</p>
         ${w.pack ? `<a class="btn block" id="wpTry" href="#/m/${encodeURIComponent(w.pack)}/output" data-tap="week-try">现在用它写一句 →</a>` : ''}</div>`
@@ -102,7 +104,7 @@
     g.fillStyle = muted; g.font = font(30, 400); g.fillText(zhEn(`${r.from} – ${r.to}`, `${dayMonth(r.from)} – ${dayMonth(r.to, true)}`), 80, 250);
     const one = (v, zh, a, b) => [v, zhEn(zh, v === 1 ? a : b)];  // a figure and the words under it on the picture
     const stats = [one(r.days, '学习天数', 'study day', 'study days'), one(r.minutes, '分钟', 'minute', 'minutes'), one(r.materials, '篇材料', 'text', 'texts'),
-      one(r.learned, '个新词', 'new word', 'new words'), one(r.mastered, '个词记牢了', 'word mastered', 'words mastered'), one(r.outputs, '次输出练习', 'output task', 'output tasks')];
+      one(r.learned, '个新词', 'new word', 'new words'), one(r.mastered, '个词记牢了', 'word mastered', 'words mastered'), one(r.outputs, '次输出练习', 'output exercise', 'output exercises')];
     stats.forEach(([v, l], k) => {
       const x = 80 + (k % 3) * 320, y = 320 + Math.floor(k / 3) * 220;
       g.fillStyle = '#ffffff'; g.fillRect(x, y, 290, 190); g.fillStyle = green; g.font = font(84, 800); g.fillText(String(v), x + 30, y + 110);
@@ -110,7 +112,7 @@
     });
     let y = 820; g.fillStyle = ink; g.font = font(36, 700); if (rows) g.fillText(zhEn('各项练习', 'Average scores'), 80, y); y += 30;
     r.skills.filter(s => s.now != null).slice(0, 5).forEach(s => {
-      y += 70; g.fillStyle = ink; g.font = font(32, 500); if (uiLang() === 'en') g.fillText(zhEn(s.label), 80, y, 150); else g.fillText(s.label, 80, y);  // English names kept left of the bar
+      y += 70; g.fillStyle = ink; g.font = font(32, 500); if (uiLang() === 'en') g.fillText(zhEn(repKind(s.label)), 80, y, 150); else g.fillText(s.label, 80, y);  // English names kept left of the bar
       g.fillStyle = '#e7e3d8'; g.fillRect(240, y - 24, 600, 22); g.fillStyle = green; g.fillRect(240, y - 24, 600 * s.now, 22);
       g.fillStyle = muted; g.fillText(Math.round(s.now * 100) + '%', 870, y);
     });

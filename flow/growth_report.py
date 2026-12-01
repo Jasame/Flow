@@ -83,7 +83,7 @@ def _milestones(c, uid):
     for lv in ('A2', 'B1', 'B2'):
         total = len(lit(lv))
         if total:
-            add(f'grammar-{lv}', L(f'{lv} 语法点全部验证', f'Check all {lv} grammar'), solid(lv), total, L('个点', 'points'))
+            add(f'grammar-{lv}', L(f'{lv} 语法点全部验证', f'Prove all {lv} grammar points'), solid(lv), total, L('个点', 'points'))
     for s in series:  # s['title'] is the English one on an English page (next_service._titles)
         add(f'series-{s["id"]}', L(f'读完连载《{s["title"]}》', f'Finish “{s["title"]}”'), s['done'], s['of'], L('集', 'parts'))
     add('scenes-5', L('完成 5 个情景对话', 'Finish 5 role-plays'), scenes, 5, L('个', 'scenes'))

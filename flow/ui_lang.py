@@ -350,8 +350,8 @@ ERRORS = {
     '截图只能是图片（JPEG 或 PNG）': 'A screenshot must be a picture (JPEG or PNG)',
     '截图读不出来，请换一张': "The screenshot couldn't be read. Try another one",
     '截图太大了，请换一张或裁小一点': 'The screenshot is too large. Try another one or crop it',
-    '今天已经提交了 {n} 条，谢谢！明天再来吧': "You've sent {1} today. Thank you. Come back tomorrow",
-    '今天已经提交了 {n} 条，谢谢！登录后可以再提交': "You've sent {1} today. Thank you. Sign in to send more",
+    '今天已经提交了 {n} 条，谢谢！明天再来吧': "You've sent {1} {1|report|reports} today. Thank you. Come back tomorrow",
+    '今天已经提交了 {n} 条，谢谢！登录后可以再提交': "You've sent {1} {1|report|reports} today. Thank you. Sign in to send more",
     # tour_service.py
     '参数不对': 'Something in the request is not right',
     # tts_service.py
