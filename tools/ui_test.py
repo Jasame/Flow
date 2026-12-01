@@ -5163,57 +5163,147 @@ EN_DONE = set(EN_PAGES)
 EN_ONCE = "try { if (!sessionStorage.getItem('en-set')) { sessionStorage.setItem('en-set', '1'); localStorage.setItem('flow-lang', JSON.stringify('en')); } } catch (e) {}"
 
 
-def english_grammar(browser):
-    """The grammar pages in use, in English: a point's questions, the level check, a mixed round, a word-pair round, an
-    easy read, saving one's own text; signed out too."""
+def english_grammar_walk(browser):
+    """The grammar batch's pages in use, in English, on an iPhone SE: the map in both views, all 44 points, a point's
+    questions, the level check, mixed rounds, word-pair rounds, easy reading, the mistake log, one's own texts; signed
+    out too. What the toasts, the screen reader's line and a confirm() say is checked as well."""
     dev = 'english'
-    for who in ('english', None):
+    watch = """document.addEventListener('DOMContentLoaded', () => { window.__said = []; ['toast', 'sr'].forEach(id => { const el = document.getElementById(id);
+      if (el) new MutationObserver(() => { if (el.textContent) window.__said.push(el.textContent); }).observe(el, { childList: true, subtree: true, characterData: true }); }); });"""
+    wraps = """() => [...document.querySelectorAll('.rnode .t, .nrow .t b, .tile .tl, .gsum span, .easy-stats span, .choice .l, .go-next, .imp .btn, .glegend span')].filter(e => {
+      if (!e.offsetParent) return false; const r = document.createRange(); r.selectNodeContents(e);
+      return new Set([...r.getClientRects()].map(q => Math.round(q.top / 12))).size > 1 && e.getBoundingClientRect().height > 1.9 * parseFloat(getComputedStyle(e).fontSize); }).map(e => e.textContent.trim())"""
+    for who in ('english-grammar', None):
         ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         if who:
             ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][who]['token'], 'url': BASE}])
         else:
             ctx.add_init_script("try { localStorage.setItem('flow-next-guest', JSON.stringify({ level: 'B1', themes: ['work'] })); } catch (e) {}")
         ctx.add_init_script(EN_ONCE)
-        pg = ctx.new_page(); errs = []
+        ctx.add_init_script(watch)
+        pg = ctx.new_page(); errs = []; asked = []; wrapped = set()
         pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        pg.on('dialog', lambda d: (asked.append(d.message), d.dismiss()))
         pg.goto(BASE + '/#/practice', wait_until='load'); settle(pg)
         tag = 'signed in' if who else 'signed out'
 
-        def clean(what):
-            pg.wait_for_timeout(200)
+        def clean(what, shot=None):
+            pg.wait_for_timeout(150)
             left = pg.evaluate(LEAK_JS)
             check(dev, f'{tag}, {what}: no Chinese left in English mode', not left, left[:8])
             wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
             check(dev, f'{tag}, {what}: no sideways scrolling in English', wide <= 1, wide)
+            wrapped.update(pg.evaluate(wraps))
+            if shot:
+                pg.screenshot(path=str(OUT / f"english-grammar-{'in' if who else 'out'}-{shot}.png"), full_page=True)
 
-        def rounds(what):
+        def one_screen(what):
+            over = pg.evaluate("document.scrollingElement.scrollHeight - innerHeight")
+            check(dev, f'{tag}, {what}: one screen in English (375×667)', over <= 1, over)
+
+        def rounds(what, shot, fits=False):
+            settle(pg); pg.wait_for_selector('#mixQ .ans'); clean(f'{what}, a question', shot + '-question')
+            if fits:
+                one_screen(f'{what}, a question')
             n = 0
             while pg.query_selector('#mixQ .ans:not([disabled])'):
                 pg.click('#mixQ .ans >> nth=0'); pg.wait_for_selector('#mixNext')
                 if n < 2:
-                    clean(f'{what}, an answer')
-                pg.click('#mixNext'); pg.wait_for_timeout(150); n += 1
-            settle(pg); clean(f'{what}, the result')
+                    clean(f'{what}, an answer', f'{shot}-answer' if not n else None)
+                pg.click('#mixNext'); pg.wait_for_timeout(120); n += 1
+            pg.wait_for_selector('.mix-done'); settle(pg); clean(f'{what}, the result', shot + '-result')
+
+        # the map: the route with every level open, then all 44 points
+        go(pg, '#/graph'); pg.evaluate("document.querySelectorAll('#view details').forEach(d => d.open = true)"); clean('the grammar map, the route', 'map-route')
+        pg.click('[data-gv="all"]'); clean('the grammar map, all points', 'map-all')
+        pg.click('[data-gv="route"]')
+        ids = pg.evaluate("fetch('/api/next/graph').then(r => r.json()).then(g => g.topics.flatMap(t => t.nodes.map(n => n.id)))")
+        bad = {}
+        for nid in (ids if who else ids[:3]):
+            go(pg, '#/graph/' + nid); pg.wait_for_selector('.node-head')
+            left = pg.evaluate(LEAK_JS)
+            wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
+            if left or wide > 1:
+                bad[nid] = (left[:4], wide)
+            wrapped.update(pg.evaluate(wraps))
+        check(dev, f'{tag}: the grammar points ({len(ids)}): no Chinese left, no sideways scrolling in English', len(ids) == 44 and not bad, (len(ids), list(bad.items())[:5]))
+        go(pg, '#/graph/agreement-head'); clean('a point', 'point')
         go(pg, '#/graph/voice-tenses')
-        pg.click('.gq[data-kind="guided"] .ans >> nth=0'); clean('a point, the first try')
+        pg.wait_for_selector('.gq[data-kind="guided"]')
+        for k in range(4):  # the first try: a hint after a miss, then the right one
+            if pg.query_selector('.gq[data-kind="guided"] .ans:not([disabled]):not(.wrong)'):
+                pg.click('.gq[data-kind="guided"] .ans:not([disabled]):not(.wrong) >> nth=0'); pg.wait_for_timeout(100); clean('a point, the first try')
         for k in range(pg.eval_on_selector_all('.gq[data-kind="check"]', 'x => x.length')):
             pg.click(f'.gq[data-kind="check"] >> nth={k} >> .ans >> nth=0')
             pg.wait_for_function('k => document.querySelectorAll(".gq[data-kind=check]")[k].dataset.done', arg=k)
-        clean('a point, all answered')
-        go(pg, '#/placement'); pg.click('#pStart'); clean('the level check, a question')
-        while pg.query_selector('#pSkip'):
-            pg.wait_for_selector('#pSkip:not([disabled])'); pg.click('#pSkip'); pg.wait_for_timeout(400)
-        settle(pg); pg.evaluate("document.querySelectorAll('#view details').forEach(d => d.open = true)"); clean('the level check, the result')
-        go(pg, '#/mix/topic/voice'); rounds('a mixed round')
-        go(pg, '#/words/confuse/borrow-lend'); rounds('a word-pair round')
-        go(pg, '#/easy'); pg.click('a.mini >> nth=0'); settle(pg); pg.wait_for_selector('#easyText'); clean('easy reading, a text')
-        pg.click('[data-r="ok"]'); pg.wait_for_selector('.easy-done'); clean('easy reading, finished')
+        clean('a point, all answered', 'point-answered')
+        # the level check
+        go(pg, '#/placement'); clean('the level check, the start', 'check-start'); one_screen('the level check, the start')
+        pg.click('#pStart'); clean('the level check, a question', 'check-question')
+        for k in range(20):
+            if not pg.query_selector('#pSkip'):
+                break
+            pg.wait_for_selector('#pSkip:not([disabled])')
+            pg.click('.ans >> nth=0' if k < 4 else '#pSkip'); pg.wait_for_timeout(350)
+        pg.wait_for_selector('#pUse'); settle(pg); pg.evaluate("document.querySelectorAll('#view details').forEach(d => d.open = true)"); clean('the level check, the result', 'check-result')
+        # mixed rounds: today's (or practice when signed out), a topic, a pair, an exam's grammar
+        go(pg, '#/mix'); rounds("today's mixed round", 'mix-due', fits=True)
+        go(pg, '#/mix/topic/voice'); rounds('a topic round', 'mix-topic')
+        go(pg, '#/mix/pair/tense-past,tense-perfect'); rounds('a compare drill', 'mix-pair')
+        go(pg, '#/mix/exam/cet4'); rounds("an exam's grammar", 'mix-exam')
+        # word pairs: choosing sets, too many, a round
+        go(pg, '#/words/confuse'); clean('word pairs', 'pairs')
+        for k in range(7):
+            pg.click(f'.cf-row >> nth={k} >> input')
+            if k == 1:
+                clean('word pairs, two chosen')
+        pg.wait_for_timeout(150); clean('word pairs, a seventh set', 'pairs-chosen')
+        pg.click('#cfMix'); rounds('a word-pair round', 'pairs-mixed')
+        go(pg, '#/words/confuse/borrow-lend'); rounds('one word pair', 'pairs-one', fits=True)
+        # easy reading
+        go(pg, '#/easy'); clean('easy reading, the list', 'easy')
+        pg.click('a.mini >> nth=0'); pg.wait_for_selector('#easyText'); settle(pg); clean('easy reading, a text', 'easy-text')
+        pg.click('[data-r="hard"]')
         if who:
-            go(pg, '#/import'); pg.fill('#impF textarea', 'Too short.'); pg.click('#impF .btn.primary'); pg.wait_for_timeout(300); clean('my texts, an error')
-            pg.fill('#impF textarea', 'The city library opened a new reading room last week. Students can borrow books and use the computers for free. '
+            pg.wait_for_selector('.easy-done'); clean('easy reading, finished', 'easy-done')
+        else:
+            pg.wait_for_timeout(500); clean('easy reading, finished signed out', 'easy-done')
+        # the mistake log and one's own texts
+        if who:
+            go(pg, '#/cards/mistake'); clean('the mistake log', 'mistakes')
+            pg.fill('#sf input', 'qqqq'); pg.press('#sf input', 'Enter'); pg.wait_for_selector('#sfClear'); clean('the mistake log, nothing found', 'mistakes-none')
+            pg.click('#sfClear'); pg.wait_for_selector('#listSlot [data-card]')
+            pg.click('#listSlot [data-card] >> nth=0'); pg.wait_for_selector('.sheet .wd-meta, dialog .wd-meta'); pg.wait_for_timeout(300); clean('a mistake, its sheet', 'mistake-sheet')
+            go(pg, '#/practice'); go(pg, '#/review/other'); pg.wait_for_selector('#view .review'); kinds = set()
+            for k in range(24):  # 错题和句型: each kind of card once (a question again, a sentence to fix, a pattern, a word pair)
+                b = (pg.query_selector('.qopt:not([disabled])') or pg.query_selector('#fixNo') or pg.query_selector('#go') or pg.query_selector('#giveup')
+                     or pg.query_selector('.choice button[data-claim="forgot"]') or pg.query_selector('.choice button[data-self]') or pg.query_selector('[data-rate]'))
+                if not b:
+                    break
+                kind = pg.evaluate("((document.querySelector('.review .rtag') || {}).textContent || '') + '|' + !!document.getElementById('go')")
+                if kind not in kinds:
+                    kinds.add(kind); clean(f'mistakes and patterns, card {len(kinds)}', f'again-{len(kinds)}')
+                b.click(); pg.wait_for_timeout(350)
+            go(pg, '#/practice'); go(pg, '#/import'); clean('my texts, none yet', 'import')
+            pg.fill('#impF textarea', 'Too short.'); pg.click('#impF .btn.primary'); pg.wait_for_timeout(500); clean('my texts, an error', 'import-error')
+            body = ('The city library opened a new reading room last week. Students can borrow books and use the computers for free. '
                     'Many people say it is a quiet place to study after work. The staff plan to add evening classes next month.')
-            pg.click('#impF .btn.primary'); pg.wait_for_function("location.hash.startsWith('#/m/')"); settle(pg)
-            go(pg, '#/import'); clean('my texts, one saved')
+            pg.fill('#impF textarea', body); clean('my texts, filled in')
+            pg.click('#impF .btn.primary'); pg.wait_for_function("location.hash.startsWith('#/m/')"); settle(pg); clean('my text, opened', 'import-opened')
+            go(pg, '#/import'); pg.wait_for_selector('[data-del]'); clean('my texts, one saved', 'import-saved')
+            pg.fill('#impF textarea', body); pg.click('#impF .btn.primary'); pg.wait_for_function("location.hash.startsWith('#/m/')"); settle(pg)
+            go(pg, '#/import'); pg.wait_for_selector('[data-del]')
+            pg.click('[data-del]'); pg.wait_for_timeout(300)
+            check(dev, 'deleting a text of one\'s own asks in English', asked and not re.search('[㐀-鿿]', asked[-1]), asked)
+            pg.click('[data-enrich]'); pg.wait_for_timeout(1500); settle(pg); clean('my texts, questions asked for', 'import-enrich')
+        else:
+            for h, what in (('#/cards/mistake', 'the mistake log'), ('#/import', 'my texts')):  # both ask to sign in: a sheet over the page
+                go(pg, '#/practice'); pg.evaluate("h => { location.hash = h; }", h)
+                pg.wait_for_selector('.sheet-card .auth'); pg.wait_for_timeout(400); clean(f'{what}, signed out', what.split()[-1] + '-signed-out')
+                pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+        said = sorted({t for t in pg.evaluate('window.__said || []') if re.search('[㐀-鿿]', t.replace('语流', ''))})
+        check(dev, f'{tag}: toasts and the screen reader line on the grammar pages are in English', not said, said[:8])
+        print(f'INFO [{dev}] {tag}: on two lines: {sorted(wrapped)}', flush=True)
         check(dev, f'{tag}: no script errors on the grammar pages', not errs, errs[:3])
         ctx.close()
 
@@ -5252,7 +5342,7 @@ def english_run(pw):
                 check(dev, f'{h}: no sideways scrolling in English', wide <= 1, wide)
             check(dev, f'{scheme}: no script errors on the English pages', not errs, errs[:3])
             ctx.close()
-        english_grammar(browser)
+        english_grammar_walk(browser)
         # 看中文 under an AI explanation (31-ex-zh.js): the rewrite's result, its button in both languages, the Chinese under each line
         ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english']['token'], 'url': BASE}])

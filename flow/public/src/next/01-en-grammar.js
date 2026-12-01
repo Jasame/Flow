@@ -6,9 +6,9 @@
     '非谓语': 'Non-finite', '主谓一致': 'Agreement', '冠词与数量': 'Determiners', '比较': 'Comparison', '连接与衔接': 'Linking',
     '介词': 'Prepositions', '强调与倒装': 'Emphasis',
     // the 44 grammar points
-    '一般现在与进行时': 'Present simple & continuous', '过去时与过去进行时': 'Past simple and continuous', '完成时与时间线索': 'Perfect tenses: time clues',
+    '一般现在与进行时': 'Present simple & continuous', '过去时与过去进行时': 'Past simple & continuous', '完成时与时间线索': 'Perfect tense clues',
     '将来的几种说法': 'Talking about the future', '过去完成时': 'Past perfect', '现在完成进行时': 'Present perfect continuous',
-    '被动语态的构成与使用': 'Forming the passive', '各种时态里的被动': 'Passive in different tenses', 'have / get something done': 'Have / get something done',
+    '被动语态的构成与使用': 'Forming the passive', '各种时态里的被动': 'Passive in different tenses',
     '能力与许可': 'Ability and permission', '必须、禁止、不必与建议': 'Obligation and advice', '对现在的推测': 'Guesses about now', '对过去的推测与后悔': 'Past guesses and regrets',
     '定语从句关系词': 'Relative pronouns', '名词性从句': 'Noun clauses', '状语从句': 'Adverbial clauses', '非限制性定语从句': 'Non-defining relative clauses',
     '间接引语': 'Reported speech',

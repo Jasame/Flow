@@ -103,6 +103,10 @@ ERRORS = {
     '模型或网关不支持此请求，请检查模型配置与音频大小。': 'The AI service cannot handle this request. Check the model settings and the audio size.',
     'AI 服务这会儿太忙，请稍后再试；草稿还在。': 'The AI is too busy right now. Try again shortly; your draft is still here.',
     'AI 服务暂时繁忙，请稍后重试或先练习内置材料。': 'The AI is busy for the moment. Try again later, or practice with the built-in texts.',
+    # chat_service.reserve: the day's AI use is full (the site's, or this account's; a paused account is below)
+    '今天的 AI 用量已满，北京时间早上 {n} 点恢复。': "Today's AI use is full. It comes back at {1} a.m. Beijing time.",
+    '本站今日 AI 调用额度已用完，请明天再来。': "The site's AI use for today is full. Please come back tomorrow.",
+    '你今天的 {n} 次 AI 调用已用完，北京时间早上 {n} 点重置。': 'You have used your {1} AI {1|call|calls} for today. They reset at {2} a.m. Beijing time.',
     # next_service.py: settings kept with the account
     '没有这个主题色': 'No such accent color',
     '没有这个语言': 'No such language',

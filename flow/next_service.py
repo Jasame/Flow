@@ -1209,7 +1209,8 @@ def excerpt(c, pid, evidence, around=1):
     if hit is None:
         return None
     lo, hi = max(0, hit - around), min(len(sents), hit + around + 1)
-    return {'text': ' '.join(sents[lo:hi]), 'evidence': ev, 'pack': pid, 'title': p.get('title', ''), 'start': lo > 0, 'end': hi < len(sents)}
+    title = _titles(p)[0] if p.get('title') else ''  # 全英文界面: the English title where the text has one
+    return {'text': ' '.join(sents[lo:hi]), 'evidence': ev, 'pack': pid, 'title': title, 'start': lo > 0, 'end': hi < len(sents)}
 
 
 # ---------- serial stories ----------
