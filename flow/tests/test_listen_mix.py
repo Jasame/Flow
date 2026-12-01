@@ -1,0 +1,337 @@
+"""随身听 (listen_mix): a lesson plan becomes one MP4 of copied AAC frames with silence between, and its chapters; the
+file is the learner's own; the plan is fixed for the day; what was heard is worked out from the stretches played."""
+import json, os, sys, tempfile, threading, time, types, unittest, urllib.error, urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import app, next_service as nx, vocab_service as vs, word_clip, listen_mix as lm, tts_service as tts  # noqa: E402
+
+# a recording's frames: each one tells where it came from, so a cut can be checked frame by frame
+def frame(tag, k):
+    return bytes([0x20 | tag, k % 256, k // 256]) + b'\x55' * 6
+
+
+def recording(path, tag, count):
+    frames = [frame(tag, k) for k in range(count)]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(lm.mp4(frames))
+    return frames
+
+
+FPS = lm.RATE / lm.FRAME  # frames a second (23.4375)
+PLAN = {'lesson': '2026-12-01-10-abcd1234', 'minutes': 10, 'words': 2, 'seconds': 60, 'left_out': [],
+        'segments': [{'kind': 'words', 'title': '单词 第 1 组', 'items': [
+                          {'card': 0, 'text': 'apple', 'zh': '苹果', 'pause': 3, 'example': {'text': 'One.', 'pack': 'campus-a2', 'i': 1, 'audio': 1}},
+                          {'card': 0, 'text': 'river', 'zh': '河流', 'pause': 2, 'example': None}]},
+                     {'kind': 'review', 'title': '快过 第 1 组', 'items': [
+                          {'card': 0, 'text': 'apple', 'zh': '苹果', 'pause': 3}, {'card': 0, 'text': 'river', 'zh': '河流', 'pause': 3}]},
+                     {'kind': 'someday', 'title': '以后的一种', 'items': []}]}
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = self.root = Path(self.tmp.name)
+        audio = root / 'audio'
+        self.patches = [patch.object(app, 'DB', root / 't.db'), patch.object(app, 'DATA', root / 'data'),
+                        patch.object(nx, 'AUDIO_DIR', audio), patch.object(vs, 'WORD_AUDIO_DIR', audio / 'words'),
+                        patch.dict(os.environ, {'FLOW_CHANNEL': 'beta', 'FLOW_COOKIE_SECURE': '0', 'FLOW_MEDIA_BASE': ''})]
+        for p in self.patches:
+            p.start()
+        nx.phase1_use('')
+        vs._WA.update(mtime=None, index={})
+        # a word sprite: apple at 1.0–1.5 s, river at 2.0–2.6 s
+        self.sprite = recording(audio / 'words' / 'us' / 'w001.m4a', 1, 100)
+        (audio / 'words' / 'index.json').write_text(json.dumps({'us': {'apple': ['w001', 1.0, 1.5], 'river': ['w001', 2.0, 2.6]}}))
+        # a narration: sentence 1 at 2.0–3.0 s
+        self.story = recording(audio / 'us-f' / 'campus-a2.m4a', 2, 120)
+        (audio / 'us-f' / 'campus-a2.json').write_text(json.dumps({'v': 1, 'sentences': [{'s': 0, 'e': 1.8}, {'s': 2.0, 'e': 3.0}]}))
+        (audio / 'index.json').write_text(json.dumps({'campus-a2': ['us-f']}))
+        app.init()
+        self.c = app.db()
+        for n in ('lin', 'mei'):
+            self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', (n, 'h'))
+        for uid in (1, 2):
+            for w in ('apple', 'river'):
+                self.c.execute("INSERT INTO next_cards(user_id,kind,text,norm,state,created,due) VALUES(?,?,?,?,?,?,?)", (uid, 'word', w, w, 'new', 0, 0))
+        self.c.commit()
+        self.cards = {r['norm']: r['id'] for r in self.c.execute('SELECT id, norm FROM next_cards WHERE user_id=1')}
+        self.plan = json.loads(json.dumps(PLAN))
+        for seg in self.plan['segments']:
+            for it in seg['items']:
+                it['card'] = self.cards[it['text']]
+
+    def tearDown(self):
+        self.c.close()
+        for p in reversed(self.patches):
+            p.stop()
+        lm._MAKING.clear()
+        self.tmp.cleanup()
+
+    def voiced(self, *texts, voice=lm.ZH_VOICE):
+        """The server voice's AAC for these texts, as make_tts leaves it."""
+        for t in texts:
+            f = lm.tts_file(tts.norm(t), voice)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b''.join(word_clip._adts(frame(3, k), lm.AOT, lm.SFI, lm.CHANNELS) for k in range(5)))
+
+
+class FileTests(Case):
+    def test_mp4_holds_the_frames_exactly_with_a_label(self):
+        frames = [frame(4, k) for k in range(130)]  # chunks of 48: 48 + 48 + 34
+        f = self.root / 'x.m4a'
+        f.write_bytes(lm.mp4(frames, b'{"Label":"1"}'))
+        buf, scale, offsets, sizes, starts, durs, prime, aot, sfi, ch = word_clip._tables(str(f), 1)
+        self.assertEqual((scale, aot, sfi, ch, prime), (24000, 2, 6, 1, 0))
+        self.assertEqual([buf[o:o + s] for o, s in zip(offsets, sizes)], frames)
+        self.assertEqual(set(durs), {1024})
+        self.assertIn(b'AIGC', buf[:buf.index(b'mdat')])
+        self.assertLess(buf.index(b'moov'), buf.index(b'mdat'))  # moov first: plays before it is all downloaded
+
+    def test_a_cut_keeps_a_little_quiet_around_the_word(self):
+        got = lm.cut(self.root / 'audio' / 'words' / 'us' / 'w001.m4a', 1.0, 1.5)
+        first, last = int((1.0 - lm.PAD) * FPS), int((1.5 + lm.TAIL) * FPS)
+        self.assertEqual(got, self.sprite[first:last + 1])
+
+    def test_adts_round_trip_and_a_wrong_format_is_refused(self):
+        frames = [frame(5, k) for k in range(4)]
+        data = b''.join(word_clip._adts(x, 2, 6, 1) for x in frames)
+        self.assertEqual(lm.adts_frames(data), frames)
+        with self.assertRaises(lm.Missing):
+            lm.adts_frames(b''.join(word_clip._adts(x, 2, 3, 2) for x in frames))  # 48 kHz stereo
+        with self.assertRaises(lm.Missing):
+            lm.adts_frames(b'ID3' + b'\0' * 20)
+
+    def test_silence_is_the_silent_frame(self):
+        self.assertEqual(lm.silence(1.0), [lm.SILENT] * 23)
+        self.assertEqual(lm.silence(0), [])
+
+
+class LessonTests(Case):
+    def test_chapters_follow_the_plan_and_tile_the_file(self):
+        self.voiced(lm.AI_NOTE, '苹果', '河流')
+        out = lm.build(self.c, 1, self.plan, 'us-f')
+        self.assertEqual([ch['kind'] for ch in out['chapters']], ['intro', 'words', 'review'])  # an unknown kind is skipped
+        self.assertEqual(out['words'], 2)
+        self.assertRegex(out['audio'], r'^/audio/listen/[0-9a-f]{32}\.m4a$')
+        f = lm.audio_file(1, out['audio'].rsplit('/', 1)[1])
+        n = len(word_clip._tables(str(f), 1)[3])
+        self.assertAlmostEqual(out['duration'], lm.seconds(n), places=2)
+        words = out['chapters'][1]
+        self.assertEqual([i['word'] for i in words['items']], ['apple', 'river'])
+        self.assertEqual(words['items'][0]['card'], self.cards['apple'])
+        for ch in out['chapters']:
+            for it in ch['items']:
+                self.assertTrue(ch['start'] <= it['start'] < it['end'] <= ch['end'])
+        self.assertEqual(out['chapters'][-1]['end'], out['duration'])
+        # apple's script: word, 0.6 s, word, 3 s to recall, 中文, 0.5 s, the narrated example, 0.5 s, word, 1 s
+        w = len(lm.cut(self.root / 'audio' / 'words' / 'us' / 'w001.m4a', 1.0, 1.5))
+        ex = len(lm.sentence_frames('us-f', 'campus-a2', 1))
+        want = 3 * w + 5 + ex + sum(len(lm.silence(s)) for s in (0.6, 3, 0.5, 0.5, 1.0))
+        self.assertAlmostEqual(words['items'][0]['end'] - words['items'][0]['start'], lm.seconds(want), places=2)
+
+    def test_no_lesson_without_its_spoken_ai_notice(self):
+        self.voiced('苹果', '河流')
+        with self.assertRaises(lm.Missing):
+            lm.build(self.c, 1, self.plan, 'us-f')
+
+    def test_a_missing_example_leaves_the_word_in(self):
+        self.voiced(lm.AI_NOTE, '苹果', '河流')
+        self.plan['segments'][0]['items'][0]['example'] = {'text': 'One.', 'pack': 'campus-zz', 'i': 9, 'audio': 1}
+        out = lm.build(self.c, 1, self.plan, 'us-f')
+        self.assertEqual([i['word'] for i in out['chapters'][1]['items']], ['apple', 'river'])
+        self.assertEqual(out['left_out'], [])
+        self.assertEqual(out['chapters'][1]['items'][0]['zh'], '苹果')
+
+    def test_a_voice_tts_does_not_have_is_never_paid_for(self):
+        with patch.object(tts, 'ensure') as ensure:
+            with self.assertRaises(lm.Missing):
+                lm.make_tts(self.c, 1, '苹果', 'zh-nobody')
+            ensure.assert_not_called()
+
+    def test_a_word_without_its_chinese_is_left_out_everywhere(self):
+        self.voiced(lm.AI_NOTE, '苹果')
+        out = lm.build(self.c, 1, self.plan, 'us-f')
+        self.assertEqual({i['word'] for ch in out['chapters'] for i in ch['items']}, {'apple'})
+        self.assertEqual(out['left_out'], [{'card': self.cards['river'], 'text': 'river', 'why': 'no_zh'}])
+
+    def test_the_same_plan_makes_the_same_file(self):
+        self.voiced(lm.AI_NOTE, '苹果', '河流')
+        a, b = lm.build(self.c, 1, self.plan, 'us-f'), lm.build(self.c, 1, self.plan, 'us-f')
+        self.assertEqual(a['audio'], b['audio'])
+        self.assertEqual(len(list(lm.folder(1).glob('*.m4a'))), 1)
+
+    def test_lines_take_a_voice_each(self):
+        self.voiced('Hello there.', voice='us-m'); self.voiced('你好。')
+        atoms = lm.KINDS['lines'](self.c, 1, {'items': [{'text': 'Hello there.', 'voice': 'us-m', 'speaker': 'A'},
+                                                          {'text': '你好。', 'voice': 'zh-xc', 'speaker': '小贴士'}]}, 'us-f')
+        self.assertEqual([a[1][0] for a in atoms], [('tts', 'Hello there.', 'us-m'), ('tts', '你好。', 'zh-xc')])
+        frames, chapters, left = lm.render([({'kind': 'lines', 'title': '对话'}, atoms)], 'us-f')
+        self.assertEqual([i['speaker'] for i in chapters[0]['items']], ['A', '小贴士'])
+
+    def test_listening_slow_first_then_as_written(self):
+        slow = recording(self.root / 'audio' / 's075' / 'us-f' / 'campus-a2.m4a', 6, 160)
+        (self.root / 'audio' / 's075' / 'us-f' / 'campus-a2.json').write_text(json.dumps({'sentences': [{'s': 0, 'e': 2.5}, {'s': 3.0, 'e': 4.5}]}))
+        (self.root / 'audio' / 'index-slow.json').write_text(json.dumps({'campus-a2': {'s075': ['us-f']}}))
+        entries = lm.KINDS['listen'](self.c, 1, {'pack': 'campus-a2', 'speed': [0.75, 1, 0.6]}, 'us-f')  # no 0.6 here
+        self.assertEqual([(e['i'], e['speed']) for e, _ in entries], [(0, 0.75), (1, 0.75), (0, 1), (1, 1)])
+        frames, chapters, left = lm.render([({'kind': 'listen', 'title': '精听'}, entries)], 'us-f')
+        self.assertEqual(frames[:len(lm.cut(self.root / 'audio' / 's075' / 'us-f' / 'campus-a2.m4a', 0, 2.5, 0.1, 0.15))],
+                         lm.cut(self.root / 'audio' / 's075' / 'us-f' / 'campus-a2.m4a', 0, 2.5, 0.1, 0.15))
+        self.assertTrue(frames[0] in slow)
+
+    def test_a_word_in_its_own_voice(self):
+        uk = recording(self.root / 'audio' / 'words' / 'uk' / 'w001.m4a', 7, 100)
+        idx = json.loads((self.root / 'audio' / 'words' / 'index.json').read_text())
+        idx['uk'] = {'apple': ['w001', 1.0, 1.5]}
+        (self.root / 'audio' / 'words' / 'index.json').write_text(json.dumps(idx))
+        vs._WA.update(mtime=None, index={})
+        entries = lm.KINDS['review'](self.c, 1, {'items': [{'card': self.cards['apple'], 'text': 'apple', 'zh': '苹果', 'voice': 'uk-f'}]}, 'us-f')
+        self.assertEqual(entries[0][1][0], ('word', 'apple', 'uk-f'))
+        self.assertEqual(lm.word_frames('apple', 'uk-f')[0], uk[int((1.0 - lm.PAD) * FPS)])
+
+    def test_what_was_heard_from_the_stretches_played(self):
+        self.voiced(lm.AI_NOTE, '苹果', '河流')
+        out = lm.build(self.c, 1, self.plan, 'us-f')
+        (lm.folder(1) / f"lesson-{out['lesson']}.json").write_text(json.dumps(out))
+        apple = [i for ch in out['chapters'] for i in ch['items'] if i.get('word') == 'apple']
+        a0, a1 = apple[0], apple[1]
+        played = [[a0['start'], a0['end']], [a1['start'], a1['start'] + 0.1]]
+        got = lm.heard(self.c, 1, out['lesson'], played)
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0]['kind'], got[0]['card'], got[0]['count']), ('words', self.cards['apple'], 1))
+        self.assertIsInstance(got[0]['seconds'], int)
+        # sent again with overlaps (offline resend, a jump back): the same answer, nothing counted twice
+        again = played + [[a0['start'] + 1, a0['end']], [a0['start'], a0['start'] + 2]]
+        self.assertEqual(lm.heard(self.c, 1, out['lesson'], again), got)
+        self.assertIsNone(lm.heard(self.c, 2, out['lesson'], played))  # another learner has no such lesson
+        self.assertIsNone(lm.heard(self.c, 1, '../x', played))
+        self.assertIsNone(lm.heard(self.c, 1, 'today-10', played))  # the day's pin is not a lesson
+
+    def test_deleting_the_account_takes_the_lessons(self):
+        self.voiced(lm.AI_NOTE, '苹果', '河流')
+        lm.build(self.c, 1, self.plan, 'us-f')
+        self.assertTrue(lm.folder(1).is_dir())
+        lm.forget(1)
+        self.assertFalse(lm.folder(1).exists())
+
+    def test_old_lessons_are_pruned(self):
+        old = lm.folder(1) / ('a' * 32 + '.m4a')
+        old.parent.mkdir(parents=True)
+        old.write_bytes(b'x')
+        os.utime(old, (time.time() - 4 * 86400,) * 2)
+        lm.prune(1)
+        self.assertFalse(old.exists())
+
+
+class SessionTests(Case):
+    def setUp(self):
+        super().setUp()
+        self.calls = []
+        fake = types.ModuleType('listen_words')
+        fake.plan = lambda c, uid, minutes: (self.calls.append(minutes), json.loads(json.dumps(self.plan)))[1]
+        self.patches.append(patch.dict(sys.modules, {'listen_words': fake}))
+        self.patches[-1].start()
+
+    def test_off_outside_the_beta(self):
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            self.assertEqual(lm.session(self.c, 1, {'minutes': ['10']}), nx.PHASE1_OFF)
+
+    def test_signed_in_and_ten_or_twenty(self):
+        self.assertEqual(lm.session(self.c, None, {})[1], 401)
+        self.assertEqual(lm.session(self.c, 1, {'minutes': ['15']})[1], 400)
+
+    def test_preparing_while_the_chinese_is_made_then_the_lesson_all_day(self):
+        made = []
+
+        def make(c, who, text, voice):
+            made.append(text); self.voiced(text, voice=voice)
+        with patch.object(lm, 'make_tts', make), patch.object(tts, 'CONNECT', app.db):
+            body, st = lm.session(self.c, 1, {'minutes': ['10']}, wait=True)
+            self.assertEqual((st, body['status'], body['total']), (202, 'preparing', 3))
+            body, st = lm.session(self.c, 1, {'minutes': ['10']})
+        self.assertEqual(st, 200)
+        self.assertEqual(sorted(made), sorted([lm.AI_NOTE, '苹果', '河流']))
+        again, _ = lm.session(self.c, 1, {'minutes': ['10']})
+        self.assertEqual(again, body)
+        self.assertEqual(self.calls, [10])  # planned once: the lesson is fixed for the day
+        lm.session(self.c, 1, {'minutes': ['10'], 'next': ['1']})
+        self.assertEqual(self.calls, [10, 10])
+
+    def test_a_piece_that_failed_is_tried_again_later_not_kept_for_the_day(self):
+        def make(c, who, text, voice):
+            if text == '河流':
+                raise RuntimeError('gateway hiccup')  # not a Missing: still only this piece
+            self.voiced(text, voice=voice)
+        with patch.object(lm, 'make_tts', make), patch.object(tts, 'CONNECT', app.db):
+            body, st = lm.session(self.c, 1, {'minutes': ['10'], 'next': ['1']}, wait=True)
+            self.assertEqual((st, body['again']), (202, '/api/next/listen-session?minutes=10'))
+            body, st = lm.session(self.c, 1, {'minutes': ['10']})
+            self.assertEqual(st, 200)
+            self.assertEqual([x['why'] for x in body['left_out']], ['no_zh'])
+            self.assertNotIn('out', json.loads(lm._pin(1, 10).read_text()))  # not fixed for the day
+            key = (1, self.plan['lesson'])
+            lm._MAKING[key]['at'] -= lm.RETRY + 1
+            self.assertEqual(lm.session(self.c, 1, {'minutes': ['10']}, wait=True)[1], 202)  # tried again
+
+    def test_without_the_chinese_voice_no_lesson_and_nothing_paid(self):
+        with patch.object(tts, 'CONNECT', app.db), patch.object(tts, 'ensure') as ensure, \
+                patch.object(tts, 'ZH_VOICES', {}, create=True):
+            self.assertEqual(lm.session(self.c, 1, {'minutes': ['10']}, wait=True)[1], 202)
+            body, st = lm.session(self.c, 1, {'minutes': ['10']})
+        self.assertEqual((st, body['code']), (503, 'voice'))
+        ensure.assert_not_called()
+
+    def test_no_words_no_lesson(self):
+        self.plan['segments'] = []
+        body, st = lm.session(self.c, 1, {'minutes': ['10']})
+        self.assertEqual((st, body['lesson'], body['why']), (200, None, 'no_words'))
+
+
+class RouteTests(Case):
+    def setUp(self):
+        super().setUp()
+        self.patches.append(patch('privacy_service.consented', return_value=True))
+        self.patches[-1].start()
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), app.Handler)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.srv.shutdown(); self.srv.server_close()
+        super().tearDown()
+
+    def call(self, path, uid=None, headers=None):
+        h = dict(headers or {})
+        if uid:
+            tok = 'tok-%d-%s' % (uid, '0' * 20)
+            self.c.execute('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)', (tok, uid, 'csrf', time.time() + 3600)); self.c.commit()
+            h['Cookie'] = 'flow_session=' + tok
+        req = urllib.request.Request(f'http://127.0.0.1:{self.srv.server_address[1]}{path}', headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.read(), dict(r.headers)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), dict(e.headers)
+
+    def test_the_lesson_file_is_the_learners_own_and_seekable(self):
+        self.voiced(lm.AI_NOTE, '苹果', '河流')
+        out = lm.build(self.c, 1, self.plan, 'us-f')
+        st, body, h = self.call(out['audio'], 1, {'Range': 'bytes=4-7'})
+        self.assertEqual((st, body, h['Content-Type']), (206, b'ftyp', 'audio/mp4'))
+        self.assertIn('private', h['Cache-Control'])
+        self.assertEqual(self.call(out['audio'], 2)[0], 404)  # another learner
+        self.assertEqual(self.call(out['audio'])[0], 404)     # signed out
+        self.assertEqual(self.call('/audio/listen/..%2F1%2Fx.m4a', 1)[0], 404)
+        self.assertEqual(self.call(out['audio'][:-4] + '.mp4', 1)[0], 200)  # the same file, as narration has both
+
+    def test_the_route_is_there_on_the_beta_only(self):
+        self.assertEqual(self.call('/api/next/listen-session?minutes=15', 1)[0], 400)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            self.assertEqual(self.call('/api/next/listen-session?minutes=10', 1)[0], 404)
+
+
+if __name__ == '__main__':
+    unittest.main()

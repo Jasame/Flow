@@ -339,6 +339,7 @@ def forget(c, uid, data_dir=None):
         c.rollback()
         raise
     __import__('tts_service').forget(uid)  # the voice of the learner's own articles (data/tts-own/<id>)
+    __import__('listen_mix').forget(uid)  # 随身听 lessons made for the learner (data/listen/<id>)
     if shots:
         import feedback_service
         base = feedback_service.folder() if data_dir is None else data_dir / 'feedback'

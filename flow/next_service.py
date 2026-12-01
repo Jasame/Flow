@@ -2141,6 +2141,8 @@ def get(c, uid, path, q):
         return __import__('vocab_service').get(c, uid, path, q)
     if path == '/api/next/sounds':
         return __import__('sounds').listing(), 200
+    if path == '/api/next/listen-session':  # 随身听: one lesson as one audio file with its chapters (listen_mix; 内测版 only)
+        return __import__('listen_mix').session(c, uid, q)
     if path == '/api/next/history' or path.startswith('/api/next/history/'):  # 练习记录: the learner's own (history_service)
         if not uid:
             return {'error': '请先登录'}, 401
