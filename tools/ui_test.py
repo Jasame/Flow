@@ -2340,7 +2340,8 @@ def walk_check(browser):
     pg.wait_for_timeout(800)
     last = heard[-1] if heard else {}
     check(dev, '随身听: what was played is reported as 听过, as stretches of the file (the server works out the words)',
-          last.get('lesson') == lesson['lesson'] and 'items' not in last and any(a < 4 and b > 5 for a, b in last.get('played', [])), last)
+          last.get('lesson') == lesson['lesson'] and 'items' not in last and any(11.9 <= a < 13 and b > a for a, b in last.get('played', []))
+          and any(a < 1 and b > 1.5 for a, b in last.get('played', [])), last)
     pg.reload(wait_until='networkidle'); pg.wait_for_selector('#walkPlayer', timeout=10000); pg.wait_for_timeout(800)
     at = int(pg.input_value('#wkSeek'))
     check(dev, '随身听: opened again it waits where it stopped, 2 s earlier, from the file on the phone',
