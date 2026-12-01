@@ -6708,7 +6708,19 @@ def devices_run(pw):
             ctx = browser.new_context(viewport={'width': w, 'height': h}, locale='zh-CN')
             ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
             pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
-            go(pg, f'#/m/{PID}/read'); pg.wait_for_selector('#reader .w', timeout=8000)
+            go(pg, f'#/m/{PID}/read'); pg.wait_for_selector('#reader .w', timeout=8000); pg.wait_for_timeout(300)
+            # 本篇词汇 in the column on the right while no word is looked up; on a laptop the text starts high enough (the
+            # header is shorter under 860 high; it began half way down before, B8's audit item 5)
+            SIDE_JS = """() => { const s = document.getElementById('studySide'), r = document.getElementById('reader') || document.querySelector('#pane');
+                if (!s || !s.getClientRects().length) return { shown: false, cls: document.body.classList.contains('side-aside') };
+                const b = s.getBoundingClientRect(), t = r.getBoundingClientRect();
+                return { shown: true, side: [Math.round(b.left), Math.round(b.right)], rows: s.querySelectorAll('.ss-row').length, text: [Math.round(t.right), Math.round(t.top)] }; }"""
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: 读 has 本篇词汇 in a column on the right, the text beside it',
+                  a['shown'] and a['rows'] > 0 and abs(a['side'][1] - (w - 24)) <= 2 and a['text'][0] <= a['side'][0], a)
+            if name == 'laptop':
+                check(dev, 'laptop 1366×768: 读\'s text starts in the top 42 % of the screen', a['shown'] and a['text'][1] <= h * 0.42, a)
+            pg.screenshot(path=str(OUT / f'devices-{name}-read-side.png'))
             if pg.is_visible('#readAlong'):
                 pg.click('#readAlong'); pg.wait_for_timeout(900)
             pg.evaluate("document.querySelector('#reader .w').scrollIntoView({ block: 'center' })")
@@ -6727,6 +6739,15 @@ def devices_run(pw):
             pg.screenshot(path=str(OUT / f'devices-{name}-lookup.png'))
             pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
             check(dev, f'{name}: Escape closes the panel and the text has the page again', pg.evaluate("document.getElementById('sheet').hidden && !document.body.classList.contains('side-sheet')"))
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: the panel closed, 本篇词汇 is back', a['shown'] and a['rows'] > 0, a)
+            pg.click('#studySide .ss-row'); pg.wait_for_timeout(1200)
+            check(dev, f'{name}: a word in 本篇词汇 opens its entry in the same column',
+                  pg.evaluate("!document.getElementById('sheet').hidden && document.getElementById('sheet').classList.contains('side')"))
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+            go(pg, f'#/m/{PID}/check'); pg.wait_for_timeout(800)
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: 理解 has no column on the right', not a['shown'] and not a['cls'], a)
             go(pg, f'#/m/{PID}/listen')
             if pg.is_visible('#view [data-mode="listen"]'): pg.click('#view [data-mode="listen"]')
             pg.wait_for_selector('#playAll', timeout=8000); pg.click('#playAll'); pg.wait_for_timeout(900)
@@ -6735,6 +6756,10 @@ def devices_run(pw):
                 if (!ls.length || !mp || !mp.getClientRects().length) return null; return [Math.round(ls[ls.length - 1].getBoundingClientRect().bottom), Math.round(mp.getBoundingClientRect().top)]; }""")
             if last:
                 check(dev, f'{name}: 听 scrolled to the end: the last line above the docked player', last[0] <= last[1] + 1, last)
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: 听 has 本篇词汇 on the right too', a['shown'] and a['rows'] > 0, a)
+            go(pg, '#/'); pg.wait_for_timeout(800)
+            check(dev, f'{name}: 今日 has the page back (no room kept on the right)', not pg.evaluate("document.body.classList.contains('side-aside') || !!document.getElementById('studySide')"))
             ctx.close()
         # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
         # wide screen the steps in a card in the middle, its progress line and 跳过 in it

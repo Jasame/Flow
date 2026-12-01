@@ -406,6 +406,7 @@
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');
     const sameMaterial = name === 'm' && last[0] === 'm' && last[1] === a && !!view.querySelector('#pane');
+    if (!sameMaterial) document.body.classList.remove('side-aside');  // 听 / 读's column on the right (20-study.js studySide)
     S.prevRoute = S.lastRoute; S.lastRoute = parts().join('/');  // 问题反馈 says which page it came from
     const land = landing; landing = null;
     const again = !!land && land.again && !sameMaterial && !quiet;

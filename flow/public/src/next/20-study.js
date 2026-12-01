@@ -35,7 +35,23 @@
       <button class="btn ghost" data-close type="button">知道了</button></div>`);
   }
 
-  const stepInd = { place: null, on: false };  // the step bar's underline, placed again on a resize (study() below)
+  const stepInd = { place: null, ro: null };  // the step bar's underline, placed again when the bar's width changes (study() below)
+  // 听 and 读 from 1200 wide (99-wide.css): a column on the right with 本篇词汇 while no word is looked up; a word or a
+  // sentence looked up opens in the same place, over it (02-shell.js openSheet's side), and closing it shows the list
+  // again. A word in the list opens its entry, with this text's sentence. Narrower, nothing here: the list is under the
+  // text (读's 词汇). The column is in #view, so another page takes it away; route() drops body's side-aside.
+  function studySide(m, id, on, lines) {
+    let el = document.getElementById('studySide');
+    document.body.classList.toggle('side-aside', on);
+    if (!on) { if (el) el.hidden = true; return; }
+    const items = m.vocabulary || [];
+    if (!el) { el = document.createElement('aside'); el.id = 'studySide'; el.className = 'study-side'; el.setAttribute('aria-label', '本篇词汇'); view.appendChild(el); }
+    el.hidden = false;
+    el.innerHTML = `<h2 class="h2">本篇词汇${items.length ? ` <span class="muted small">${items.length}</span>` : ''}</h2>
+      ${items.length ? `<div class="ss-list">${items.map((v, i) => `<button class="ss-row" type="button" data-ssw="${i}"><span class="term">${esc(v.term)}</span><span class="muted small" data-zh>${esc(v.meaning)}</span></button>`).join('')}</div>` : ''}
+      <p class="tiny muted">点正文里的词，解释在这里打开</p>`;
+    el.querySelectorAll('[data-ssw]').forEach(b => b.onclick = () => { const v = items[Number(b.dataset.ssw)]; lookupSheet(v.term, findContext(v.term, lines()), id); });
+  }
   async function study(id, step, same) {
     let m = (same || (MAT[id] && Date.now() - (MAT[id]._preloaded || 0) < 6e5)) && MAT[id];
     if (m) delete m._preloaded;
@@ -79,11 +95,15 @@
     const prev = tabs.findIndex(b => b.getAttribute('aria-selected') === 'true');
     tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.step === st.step)));
     const head = view.querySelector('.study-head'); if (head) head.dataset.at = st.step;
+    studySide(m, id, st.step === 'listen' || st.step === 'read', lines);
     bindOffChip(id);  // phones: a shorter header once past listen and read
     const active = tabs.find(b => b.dataset.step === st.step), ind = view.querySelector('.steps .ind');
     const place = () => { if (!ind.isConnected) return; ind.style.width = active.offsetWidth + 'px'; ind.style.transform = `translateX(${active.offsetLeft}px)`; };
-    // the window made narrower or wider (a desktop window, a fold opened): the underline follows its tab (B8, 2026-12-01)
-    stepInd.place = place; if (!stepInd.on) { stepInd.on = true; addEventListener('resize', () => { if (stepInd.place) stepInd.place(); }); }
+    // the bar made narrower or wider (a desktop window, a fold opened, the column on the right coming or going): the
+    // underline follows its tab (B8, 2026-12-01)
+    stepInd.place = place;
+    if (!stepInd.ro && window.ResizeObserver) stepInd.ro = new ResizeObserver(() => { if (stepInd.place) stepInd.place(); });
+    if (stepInd.ro) { stepInd.ro.disconnect(); stepInd.ro.observe(view.querySelector('.steps')); }
     if (prev < 0) { ind.style.transition = 'none'; place(); requestAnimationFrame(() => { ind.style.transition = ''; }); } else requestAnimationFrame(place);
     const pane = view.querySelector('#pane');
     pane.style.setProperty('--dir', (prev > STEPS.indexOf(st.step) ? -14 : 14) + 'px');
