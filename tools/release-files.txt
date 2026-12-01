@@ -50,6 +50,7 @@ flow/audio_validation.py
 flow/auth_service.py
 flow/beta_invites.py
 flow/beta_tools.py
+flow/card_again.py
 flow/chat_service.py
 flow/class_service.py
 flow/coach_service.py
@@ -368,6 +369,7 @@ flow/tests/test_backup_age.py
 flow/tests/test_backup_beta.py
 flow/tests/test_beta_invites.py
 flow/tests/test_beta_tools.py
+flow/tests/test_card_again.py
 flow/tests/test_channels.py
 flow/tests/test_chat.py
 flow/tests/test_class_signup.py
