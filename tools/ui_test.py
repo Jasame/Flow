@@ -2302,7 +2302,7 @@ def walk_check(browser):
         route.fulfill(status=200, content_type='application/json', body=json.dumps({'ok': True, 'label': '大部分', 'known': False, 'good': True, 'next_days': 5}))
     opts = LS_SIZES['phone'][1]
     token = CFG['learners'][LS_SIZES['phone'][0]]['token']
-    ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block')
+    ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
     ctx.add_cookies([{'name': 'flow_session', 'value': token, 'url': BASE}])
     pg = ctx.new_page(); errors = []
     pg.on('pageerror', lambda e: errors.append(str(e)))
