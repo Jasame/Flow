@@ -105,7 +105,7 @@ class SpellingTests(unittest.TestCase):
         src = (SRC / '60-review.js').read_text(encoding='utf-8')
         self.assertIn("r = !got ? 'again' : same ? 'good'", src)  # 拼写: spellWords decides 拼对了
         self.assertIn('spellWords(words(v), words(c.text))', src)
-        self.assertIn("spellWords(norm(v).split(' '), norm(c.text).split(' '))", src)  # 改错
+        self.assertIn("wanted.map(w => spellWords(norm(v).split(' '), norm(w).split(' ')))", src)  # 改错 (and B2's 换语境: each answer it takes)
         self.assertEqual(src.count('spellNote('), 2)
 
     def test_server_checkers(self):
