@@ -306,7 +306,10 @@ with app.db() as c:
             for k, (rank, w) in enumerate(vs.book_words()['mid'][100:120]):
                 c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,state,source,rank,stability,difficulty,last,reps) "
                           "VALUES(?,?,?,?,'','word',?,?,'review','book',?,1,5,?,1)", (uid, d[w]['word'], w, d[w]['meaning'][:300], now - 20 * 86400, now - 3600 - k, rank, now - 2 * 86400))
-            c.execute("INSERT INTO next_reviews(user_id,card,rating,created) VALUES(?,0,'good',?)", (uid, now - 3 * 86400))  # reviewed before the move
+            c.execute("INSERT INTO next_reviews(user_id,card,rating,created) VALUES(?,0,'good',?)", (uid, now - 3 * 86400))
+            # reviewed before 「认识」 moved too (vs._veteran counts from that fixed date, so the date is fixed: 「3 天前」
+            # was only before the move until 2026-11-29)
+            c.execute("INSERT INTO next_reviews(user_id,card,rating,created) VALUES(?,0,'good',?)", (uid, vs.KNOW_MOVED - 86400))
         if name == 'modes':  # borrow due for review (it is in a 词汇辨析 group), lend new; no word book, so nothing else comes
             c.execute('DELETE FROM next_cards WHERE user_id=?', (uid,)); c.execute('DELETE FROM next_vocab_plans WHERE user_id=?', (uid,))
             now, d = time.time(), nx.dictionary()
