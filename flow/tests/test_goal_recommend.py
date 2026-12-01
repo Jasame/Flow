@@ -61,6 +61,19 @@ class GoalRecommendTests(unittest.TestCase):
                 n = sum(nx.suits_goal(p, goal) for p in self.featured(level))
                 self.assertGreaterEqual(self.suited(nx.home(self.c, 1), level, goal), min(2, n), (goal, level))
 
+    def test_with_按学习记录推荐_off_the_goal_ranks_without_reading_records(self):
+        # B1 12-01: the goal is a setting the learner chose, not a record; with the switch off nothing from the records is
+        # read (the saved words, the serials) and what was learned does not move the three (follows_records)
+        self.learner('B1', 'work')
+        nx.set_personalize(self.c, 1, {'on': False})
+        with patch.object(nx, '_card_norms', side_effect=AssertionError('saved words read')), \
+                patch.object(nx, 'series_list', side_effect=AssertionError('serials read')):
+            before = [m['id'] for m in nx.home(self.c, 1)['today']]
+        self.learn(before[:2])
+        after = nx.home(self.c, 1)
+        self.assertEqual([m['id'] for m in after['today']], before)
+        self.assertGreaterEqual(self.suited(after, 'B1', 'work'), 2)
+
     def test_a_guests_goal_ranks_the_same_and_is_stored_nowhere(self):
         h = nx.home(self.c, None, 'B1', None, 'work')
         self.assertGreaterEqual(self.suited(h, 'B1', 'work'), 2)
