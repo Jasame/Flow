@@ -2383,6 +2383,18 @@ def listen_speak_run(pw):
                 check(dev, '精听 bar: closed, the same buttons, 「从第 N 句继续」 and the line at that place', idle[0].startswith('从第 ') and idle[1] and idle[2] == '5', idle)
                 pg.evaluate("localStorage.removeItem('flow-progress')")
                 lay('精听 点空白处')
+                # 语速 while the AI voice reads: the sentence being read takes it at once; 听写's 慢速 is slow there too
+                pg.evaluate("localStorage.removeItem('flow-progress')")
+                pg.evaluate("(() => { window.__rates = []; const p = HTMLMediaElement.prototype.play; if (p.__spy) return; const f = function () { const a = this; setTimeout(() => { if (a.duration > 0.5) window.__rates.push(a.playbackRate); }, 150); return p.apply(this, arguments); }; f.__spy = 1; HTMLMediaElement.prototype.play = f; })()")
+                pg.click('#playAll'); reading(0); pg.wait_for_timeout(500)
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rate="0.75"]', timeout=4000); pg.evaluate('window.__rates = []'); pg.click('#sheet [data-rate="0.75"]'); pg.wait_for_timeout(900)
+                r1 = pg.evaluate('window.__rates'); pg.click('#sheet [data-rate="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
+                check(dev, '精听: 语速 changed while the AI voice reads counts for the sentence being read', 0.75 in r1, r1)
+                pg.click('.mini-player .close'); pg.wait_for_timeout(200)
+                pg.click('[data-mode="dictate"]'); pg.wait_for_selector('#dSlow', timeout=4000); pg.evaluate('window.__rates = []'); pg.click('#dSlow'); pg.wait_for_timeout(1500)
+                r2 = pg.evaluate('window.__rates')
+                check(dev, '听写 慢速 without a recording plays at 0.75×', r2 and set(r2) == {0.75}, r2)
+                pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll', timeout=4000); pg.evaluate("localStorage.removeItem('flow-progress')")
                 # 继续 right after a word was looked up: the word stops, one sound at a time, and the bar says it is reading
                 go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('#playAll', timeout=5000); pg.evaluate("localStorage.removeItem('flow-progress')")
                 pg.evaluate("(() => { window.__au2 = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (!window.__au2.includes(this)) window.__au2.push(this); return p.apply(this, arguments); }; })()")
@@ -4781,6 +4793,10 @@ def one_screen_run(pw):
         browser.close()
 
 
+# 路径 × 场景 第一期 on for one browser (next_service.phase1; the local UI server only): ctx.add_cookies([PHASE1_COOKIE])
+PHASE1_COOKIE = {'name': 'flow_phase1', 'value': '1', 'url': BASE}
+
+
 def shell_run(pw):
     """The app shell (B8's audit, 2026-11-25): in the home-screen app a sub-page's own 「← 口语路线」 line gives way to the
     top bar's 返回, which goes there when the app has no page before (Safari keeps the line); a sheet closes with its page
@@ -5053,6 +5069,18 @@ def shell_run(pw):
               and all(g[0] == 'radiogroup' and g[2] == 1 for g in hb['groups']) and hb['slider'] == '标准', hb)
         check(dev, '使用习惯 takes effect at once and is kept with the account: another device has 复习卡 详细 and 字号 大',
               size_now == 'l' and other == {'review': 'detailed', 'size': 'l', 'label': '大'}, (size_now, other))
+        # 路径 × 场景 第一期's switch: off as on 语流 (no cookie), on as on the 内测版 (PHASE1_COOKIE); a guest and an account
+        seen = []
+        for on in (False, True):
+            for signed in (False, True):
+                ctx = browser.new_context(viewport={'width': 375, 'height': 667}, locale='zh-CN')
+                ctx.add_cookies(([PHASE1_COOKIE] if on else []) + ([{'name': 'flow_session', 'value': tok, 'url': BASE}] if signed else []))
+                pg = ctx.new_page(); pg.goto(BASE + '/robots.txt')  # a page of the site, so fetch has its origin (not about:blank)
+                seen.append(pg.evaluate("""async () => [(await (await fetch('/api/session')).json()).paths,
+                  ((await (await fetch('/api/next/home')).json()).session || {}).paths]"""))
+                ctx.close()
+        check(dev, '第一期 switch: off without the test cookie (as on 语流), on with it (as on the 内测版), in the session and the home data',
+              seen == [[False, False], [False, False], [True, True], [True, True]], seen)
         check(dev, 'no page errors', not errs, errs[:3])
     finally:
         browser.close()
