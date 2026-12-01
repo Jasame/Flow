@@ -146,15 +146,24 @@
     const t = await api('/api/next/assess/test?kind=' + kind), answers = [];
     let k = 0, plays = 0;
     const name = kind === 'reading' ? '阅读' : '听力';
+    // 测评能改难度、也要测得准 (第一期, the 内测版: t.adaptive): one text at a time, four questions; the server picks the next
+    // text's level from the answers so far (ability_radar.comprehension_next), two or three texts in all
+    const step = () => t.adaptive ? `第 ${k + 1} 段，最多 ${t.max} 段` : `第 ${k + 1} / ${t.passages.length} 段`;
+    const last = () => k + 1 >= (t.adaptive ? t.max : t.passages.length);
+    const submit = async () => {
+      const btn = document.getElementById('aNext'); if (btn) btn.disabled = true;
+      let r; try { r = await api('/api/next/assess/comprehension', { kind, answers }); } catch (e) { if (btn) btn.disabled = false; toast(e.message); return; }
+      assessResult(name, r.recorded, `<div class="stack-s">${Object.entries(r.levels).map(([lv, x]) => `<div class="row between small"><span>${zhEn(`${lv} 难度`, `${lv} level`)}</span><span>${x.right} / ${x.of}</span></div>`).join('')}</div>`, r.use_level);
+    };
     const show = () => {
       const p = t.passages[k]; plays = 0;
       // a title for a screen reader (the page has no visible one: the passage's own heading, or none for 听力; B8 audit)
-      view.innerHTML = `<div class="stack"><h1 class="sr-only">${name}测评</h1><div class="row between"><span class="kicker">${name}测评 · 第 ${k + 1} / ${t.passages.length} 段</span><span class="pill">${esc(p.level)}</span></div>
+      view.innerHTML = `<div class="stack"><h1 class="sr-only">${name}测评</h1><div class="row between"><span class="kicker">${name}测评 · ${step()}</span><span class="pill">${esc(p.level)}</span></div>
         ${kind === 'reading' ? `<h2 class="h2">${esc(p.title)} ${aiTag()}</h2><div class="exam-passage">${esc(p.body)}</div>` :
-          `<p class="small muted">听一段录音，然后回答两道题。最多听两遍，听的时候看不到原文。 ${aiTag()} ${aiVoiceNote('录音由 AI 合成', 'span', 'in')}</p><button class="btn primary block" id="aPlay">▶ 播放录音</button><p class="tiny muted" id="aNote" role="status" hidden></p><p class="tiny muted" id="aPlays"></p>`}
+          `<p class="small muted">${p.questions.length === 4 ? '听一段录音，然后回答四道题。最多听两遍，听的时候看不到原文。' : '听一段录音，然后回答两道题。最多听两遍，听的时候看不到原文。'} ${aiTag()} ${aiVoiceNote('录音由 AI 合成', 'span', 'in')}</p><button class="btn primary block" id="aPlay">▶ 播放录音</button><p class="tiny muted" id="aNote" role="status" hidden></p><p class="tiny muted" id="aPlays"></p>`}
         <div id="aQs" ${kind === 'listening' ? 'hidden' : ''}>${p.questions.map(q => `<div class="q gq" data-i="${q.i}"><div class="prompt">${esc(q.prompt)}</div>
           ${q.options.map((o, j) => `<button class="ans" data-o="${j}"><span class="k">${'ABCD'[j]}</span><span>${esc(o)}</span></button>`).join('')}</div>`).join('')}
-          <button class="btn primary block" id="aNext" disabled>${k + 1 < t.passages.length ? '下一段' : '交卷，看结果'}</button></div></div>`;
+          <button class="btn primary block" id="aNext" disabled>${last() ? '交卷，看结果' : '下一段'}</button></div></div>`;
       const chosen = {};
       view.querySelectorAll('.gq').forEach(box => box.querySelectorAll('.ans').forEach(b => b.onclick = () => {
         box.querySelectorAll('.ans').forEach(x => x.classList.toggle('chosen', x === b)); chosen[box.dataset.i] = Number(b.dataset.o);
@@ -183,10 +192,17 @@
       };
       document.getElementById('aNext').onclick = async () => {
         NAR.stop(); TTS.stop(); LONG.stop();
-        p.questions.forEach(q => answers.push({ pack: p.pack, i: q.i, choice: chosen[q.i] }));
+        const mine = p.questions.map(q => ({ pack: p.pack, i: q.i, choice: chosen[q.i] }));
+        if (t.adaptive && !last()) {  // this text's answers are kept only once the next text has come (a retry sends them once)
+          const btn = document.getElementById('aNext'); btn.disabled = true;
+          let n; try { n = await api('/api/next/assess/next', { kind, answers: answers.concat(mine) }); } catch (e) { btn.disabled = false; toast(e.message); return; }
+          mine.forEach(a => answers.push(a)); p.kept = true;
+          if (!n.done && n.passage) { t.passages.push(n.passage); k++; window.scrollTo(0, 0); show(); return; }
+          submit(); return;
+        }
+        if (!p.kept) { mine.forEach(a => answers.push(a)); p.kept = true; }  // once, however often 交卷 is tapped after an error
         if (++k < t.passages.length) { window.scrollTo(0, 0); show(); return; }
-        let r; try { r = await api('/api/next/assess/comprehension', { kind, answers }); } catch (e) { toast(e.message); return; }
-        assessResult(name, r.recorded, `<div class="stack-s">${Object.entries(r.levels).map(([lv, x]) => `<div class="row between small"><span>${zhEn(`${lv} 难度`, `${lv} level`)}</span><span>${x.right} / ${x.of}</span></div>`).join('')}</div>`);
+        submit();
       };
     };
     if (!t.passages.length) { view.innerHTML = '<div class="empty"><p>暂时没有合适的测评材料。</p><a class="btn" href="#/radar/test">返回</a></div>'; return; }
@@ -226,11 +242,21 @@
       document.getElementById('aGo').onclick = () => send({ text: ta.value });
     }
   }
-  function assessResult(name, rec, detail) {
+  // use: {level, now} when the check is a band or more from the level the texts are picked at (第一期, loop.md P1 ①)
+  function assessResult(name, rec, detail, use) {
     view.innerHTML = `<div class="stack"><div class="done-burst" aria-hidden="true">${doneRing}</div>
       <div class="tc"><span class="kicker">${esc(name)}测评结果</span><h1 class="h1">${rec ? zhEn(`约 ${esc(rec.level)} · ${rec.score} 分`, `About ${esc(rec.level)} · ${rec.score} points`) : '已完成'}</h1>
         ${rec ? `<p class="small muted">${zhEn(`目标 ${esc(rec.goal)} = 100 分。这是一次测评的估计，和平时练习结合起来看更准。`, `Goal ${esc(rec.goal)} = 100 points. One test gives an estimate; together with your practice it is more accurate.`)}</p>` : ''}</div>
-      ${detail}<div class="row center"><a class="btn" href="#/radar/test">测别的项目</a><a class="btn primary" href="#/radar">看雷达图</a></div></div>`;
+      ${detail}${use ? `<div class="card sunk stack-s" id="useLv"><p class="small">现在学的材料按 ${esc(use.now)} 挑。换了以后，文章、听力和每天的计划都按新的水平来。</p>
+        <button class="btn primary block" id="useLvGo" type="button" data-tap="assess-use-level">用 ${esc(use.level)} 学（现在 ${esc(use.now)}）</button></div>` : ''}
+      <div class="row center"><a class="btn" href="#/radar/test">测别的项目</a><a class="btn ${use ? '' : 'primary'}" href="#/radar">看雷达图</a></div></div>`;
+    const go = document.getElementById('useLvGo');
+    if (go) go.onclick = async () => {  // as the grammar check's 用 B2 开始学: the level, now a measured one (level_source 'placed')
+      go.disabled = true;
+      const cur = (S.home && S.home.profile) || {};
+      try { await api('/api/next/profile', { ...cur, level: use.level, level_source: 'placed' }); } catch (e) { go.disabled = false; toast(e.message); return; }
+      document.getElementById('useLv').remove(); toast(`已换成 ${use.level}`); await refreshHome().catch(() => {}); S.homeFresh = true;
+    };
     requestAnimationFrame(() => requestAnimationFrame(() => view.querySelectorAll('.vbar i').forEach(i => { i.style.width = i.dataset.w + '%'; })));
     if (S.user) refreshHome().catch(() => {});
   }

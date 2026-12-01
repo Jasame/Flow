@@ -90,4 +90,9 @@
 .redo-res{min-height:1.6em;margin:0;font-size:15.5px;line-height:1.6;color:var(--ink2)}
 .redo-res.ok{color:var(--green-ink);font-weight:600}
 .redo-res b{font-family:var(--serif);font-weight:600;color:var(--ink)}
+/* 改完再说一遍 (resaySheet): the sentence, then 听示范 · the record key · 听我说的 in one row; missed words grey, not red */
+.resay-keys{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px}
+.resay-keys .btn{min-height:44px;justify-self:stretch;white-space:nowrap}
+.resay .redo-res .miss{color:var(--muted);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+.resay .hist-link{justify-self:center}
 

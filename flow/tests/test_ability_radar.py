@@ -82,6 +82,62 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': [{'pack': 'nope', 'i': 0, 'choice': 0}]})[1], 404)
         self.assertEqual(AR.comprehension_score(self.c, 1, {'kind': 'singing', 'answers': []})[1], 400)
 
+    def test_the_adaptive_rule(self):
+        """loop.md P3 ①: up after 3–4 of 4, down otherwise; a third text only when the second went on the same way."""
+        self.assertEqual(AR.adapt_next([('B1', 4, 4)]), 'B2')
+        self.assertEqual(AR.adapt_next([('B1', 2, 4)]), 'A2')
+        self.assertEqual(AR.adapt_next([('B1', 3, 4), ('B2', 3, 4)]), 'C1')
+        self.assertIsNone(AR.adapt_next([('B1', 3, 4), ('B2', 2, 4)]))  # found where it stops
+        self.assertEqual(AR.adapt_next([('B1', 1, 4), ('A2', 0, 4)]), None)  # no level below A2 here (GOALS)
+        self.assertIsNone(AR.adapt_next([('B1', 1, 4), ('A2', 2, 4)]))
+        self.assertIsNone(AR.adapt_next([('A2', 1, 4)]))  # nothing easier to go to
+        self.assertIsNone(AR.adapt_next([('B1', 4, 4), ('B2', 4, 4), ('C1', 4, 4)]))  # three texts at most
+        self.assertEqual(AR.adapt_next([('B2', 1, 4), ('B1', 1, 4)]), 'A2')
+
+    def test_on_the_beta_the_check_is_adaptive_and_offers_the_level_it_found(self):
+        """测评能改难度、也要测得准 (第一期, loop.md P1 ① P3 ①): one text of four questions at a time; 8 questions or more a
+        band away from the level the texts are picked at offer 用 B2 学; off (语流): as before, no offer, no next route."""
+        self.addCleanup(nx.phase1_use, '')
+        key = lambda p, q: json.loads(nx._pack_row(self.c, 1, p['pack'])['content'])['questions'][q['i']]['answer']
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            t, _ = AR.comprehension_test(self.c, 1, 'reading', seed=3)
+            self.assertNotIn('adaptive', t)
+            self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': []})[1], 404)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            t, _ = AR.comprehension_test(self.c, 1, 'reading', seed=3)
+            self.assertEqual((t['adaptive'], t['max'], len(t['passages'])), (True, 3, 1))
+            first = t['passages'][0]
+            self.assertEqual((first['level'], len(first['questions'])), ('B1', 4))
+            right = lambda p: [{'pack': p['pack'], 'i': q['i'], 'choice': key(p, q)} for q in p['questions']]
+            wrong = lambda p: [{'pack': p['pack'], 'i': q['i'], 'choice': (key(p, q) + 1) % 4} for q in p['questions']]
+            answers = right(first)
+            n, code = AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': answers}, seed=1)
+            self.assertEqual((code, n['done'], n['passage']['level'], len(n['passage']['questions'])), (200, False, 'B2', 4))
+            self.assertNotEqual(n['passage']['pack'], first['pack'])
+            answers += right(n['passage'])
+            n2, _ = AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': answers})
+            self.assertEqual((n2['done'], n2['passage']['level']), (False, 'C1'))  # up again: a third text
+            answers += right(n2['passage'])
+            self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': answers})[0], {'done': True})  # three at most
+            r, code = AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': answers})
+            self.assertEqual((code, len(answers), r['level'], r['use_level']), (200, 12, 'C1', {'level': 'C1', 'now': 'B1'}))
+            # the same level, or one text only: no offer
+            r, _ = AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': right(first) + wrong(n['passage'])})
+            self.assertEqual((r['level'], r['use_level']), ('B1', None))
+            self.assertIsNone(AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': right(first)})[0]['use_level'])
+            for bad in ({'kind': 'singing', 'answers': answers}, {'kind': 'reading', 'answers': []}, {'kind': 'reading', 'answers': [{'pack': first['pack'], 'i': 'x'}]}):
+                self.assertEqual(AR.comprehension_next(self.c, 1, bad)[1], 400)
+            self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': [{'pack': 'nope', 'i': 0}]})[1], 404)
+            with patch.object(nx, 'cefr', lambda p: 'C2'):  # a text of a level the check has not (only a made-up request sends one)
+                self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': [{'pack': first['pack'], 'i': 0}]})[1], 400)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            r, _ = AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': answers})
+            self.assertNotIn('use_level', r)  # 语流: the answer as before
+        nx.phase1_use('')
+
     def test_vocabulary_test_and_starting_check_feed_the_radar(self):
         vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 10, 'retention': 0.9})
         items = vs.test_items(seed=1)['items']

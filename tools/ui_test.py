@@ -2821,6 +2821,20 @@ def listen_speak_run(pw):
                 end = p3.text_content('#dlgOut') or ''
                 check(dev, '口语情景: the feedback says the requirement was met and how the AI adjusted', '这一轮的要求' in end and '做到了' in end and '放慢了 1 次' in end and '加深了 1 次' in end, end[:160])
                 check(dev, '口语情景: 「放进错题本」 said once, not twice', end.count('放进错题本') <= 1, end.count('放进错题本'))
+                # 改完再说一遍 (the user, 2026-12-01): under 要改的地方 a plain button; the sheet shows the corrected sentence
+                # with 听示范, the record key and 听我说的 (off until something is recorded); the AI line is there; closing
+                # without recording keeps nothing
+                p3.wait_for_selector('#resayGo', timeout=8000)
+                rs_offer = [(p3.text_content('#resayGo') or '').strip(), p3.evaluate("document.querySelectorAll('#view .btn.primary').length")]
+                p3.click('#resayGo'); p3.wait_for_selector('#sheetCard #rsRec', timeout=4000); p3.wait_for_timeout(300)
+                rs = p3.evaluate("""() => ({ s: document.querySelector('#sheetCard .redo-s').textContent.trim(), mine: document.getElementById('rsMine').disabled, ai: document.getElementById('rsAI').hidden,
+                  note: !!document.querySelector('#sheetCard .ai-voice-note'), next: document.getElementById('rsNext').textContent.trim(),
+                  rec: Math.round(document.getElementById('rsRec').getBoundingClientRect().height), sideways: document.documentElement.scrollWidth > innerWidth })""")
+                p3.click('#rsNext'); p3.wait_for_timeout(700)
+                kept_say = p3.evaluate("fetch('/api/next/history?kind=dialog&limit=1').then(r => r.json()).then(j => fetch('/api/next/history/redo?id=' + j.items[0].id)).then(r => r.json()).then(j => [j.say, j.items.length, j.done.length])")
+                check(dev, '改完再说一遍: after a talk, a plain button 把改过的 1 句再说一遍; the sheet has the corrected sentence, 听示范, the record key, 听我说的 off until recorded, the AI voice line',
+                      rs_offer[0] == '把改过的 1 句再说一遍' and 'I want to buy' in rs['s'] and rs['mine'] and rs['ai'] and rs['note'] and rs['next'] == '说完了' and rs['rec'] >= 44 and not rs['sideways'], (rs_offer, rs))
+                check(dev, '改完再说一遍: closed without a recording, nothing is kept as said again', kept_say == [True, 1, 0] and not p3.query_selector('#sheet:not([hidden]) #rsRec'), kept_say)
             # a full round (the owner, 2026-11-26: after 8 lines 「对话太长了，先结束这一轮吧」, then 结束并看反馈 went nowhere,
             # refused by the same limit): at 8 lines the box, 发送 and the mic stop, the line says so, and 结束并看反馈 gives the
             # feedback; 读后对话's 结束并总结 the same
@@ -2955,6 +2969,32 @@ def class_run(pw):
             row = pg.evaluate(row_js)
             check(dev, f'班级本周练 on 今日 ({look}): the first of 还有时间的话, to the grammar point, not in the plan',
                   bool(row) and '班级本周练：语法点' in row['text'] and row['href'].startswith('#/graph/') and row['n'] == 1 and not row['plan'], row)
+        # 场景 on 今日's plan (按场景学 2c), in both looks, and at 320 wide the button still on the first screen
+        scene_js = """() => { const q = s => document.querySelector(s), b = q('#view .today-plan .go-next'), r = b && b.getBoundingClientRect();
+          return { on: [...document.querySelectorAll('.vt-scene button')].map(x => x.textContent + (x.getAttribute('aria-checked') === 'true' ? '*' : '')),
+            btn: b ? b.textContent.trim() : '', href: b ? b.getAttribute('href') : '', desk: (q('.tp-desk') || {}).textContent || '', count: (q('.tp-count') || {}).textContent || '',
+            ticks: document.querySelectorAll('.today-plan .tv-step.done').length, shown: document.querySelectorAll('.today-plan .tv-step').length, steps: [...document.querySelectorAll('.today-plan .tv-step')].map(a => a.getAttribute('href')),
+            onScreen: !!r && r.bottom <= innerHeight, wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
+        if pg.query_selector('#tsClose'):
+            pg.click('#tsClose')  # the one-off survey line above the plan would push any plan down a small screen
+        desk = pg.evaluate(scene_js)
+        check(dev, '场景: 在桌前 chosen to begin with, the plan and its button as always', desk['on'] == ['在桌前*', '随身听'] and desk['href'] != '#/walk' and not desk['desk'], desk)
+        for width in (390, 320):
+            pg.set_viewport_size({'width': width, 'height': 844 if width == 390 else 640}); pg.wait_for_timeout(200)
+            for look in ('list', 'cards'):
+                pg.click(f'.vt-today [data-today-view={look}]'); pg.wait_for_selector('#tvDeck' if look == 'cards' else '.today-plan .tv-plan', timeout=6000); settle(pg)
+                if pg.query_selector('.vt-scene [data-scene=listen].on') is None:
+                    pg.click('.vt-scene [data-scene=listen]'); pg.wait_for_timeout(400); settle(pg)
+                ear = pg.evaluate(scene_js)
+                check(dev, f'场景 随身听 ({look}, {width}): the button starts the player, steps by ear open it, the rest counted for the desk, the count unchanged, the button on the screen',
+                      ear['on'] == ['在桌前', '随身听*'] and ear['btn'].startswith('开始听 · 约 ') and ear['href'] == '#/walk' and any(h == '#/walk' for h in ear['steps']) and ear['ticks'] == desk['ticks']
+                      and ('回到桌前做' in ear['desk'] or ear['desk'] == '') and sorted(re.findall(r'\d+', ear['count'])) == sorted(re.findall(r'\d+', desk['count'])) and ear['onScreen'] and ear['wide'] <= 0, ear)
+                pg.screenshot(path=str(OUT / f'scene-{look}-{width}.png'))
+        pg.reload(wait_until='networkidle'); settle(pg)
+        check(dev, '场景: today\'s choice kept on this phone', pg.query_selector('.vt-scene [data-scene=listen].on') is not None)
+        pg.click('.vt-scene [data-scene=desk]'); pg.wait_for_timeout(300)
+        pg.click('.vt-today [data-today-view=list]'); pg.wait_for_selector('.today-plan .tv-plan', timeout=6000); settle(pg)
+        pg.set_viewport_size({'width': 390, 'height': 844})
         ctx.close()
         ctx = browser.new_context(**phone)
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])
@@ -5056,6 +5096,24 @@ def one_screen_run(pw):
                       ls['first'] <= ls['H'] * 0.58 and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
                 check(dev, f'{where}: no script errors', not errs, errs[:3])
                 ctx.close()
+        # 今日 on a small phone with the 班级试用问卷 line there: it sits under the plan, and the plan's button is whole above
+        # the tabs, at the desk and in 随身听 (场景, on as on the 内测版)
+        ctx = browser.new_context(viewport={'width': 320, 'height': 640}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['veteran']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        pg.goto(BASE + '/#/', wait_until='load'); settle(pg); pg.wait_for_selector('#trialSv', timeout=8000)
+        if pg.query_selector('#view .tv-deck'):
+            pg.click('.vt-today [data-today-view=list]'); pg.wait_for_selector('.today-plan .tv-plan', timeout=6000); settle(pg)
+        small = """() => { const R = s => document.querySelector(s).getBoundingClientRect(), tabs = document.querySelector('.tabs').getBoundingClientRect();
+          return { go: Math.round(R('#view .today-plan .go-next').bottom), tabs: Math.round(tabs.top), plan: Math.round(R('#view .today-plan').bottom), survey: Math.round(R('#trialSv').top),
+            wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
+        for scene in ('desk', 'listen'):
+            pg.click(f'.vt-scene [data-scene={scene}]') if pg.query_selector(f'.vt-scene [data-scene={scene}]:not(.on)') else None
+            pg.wait_for_timeout(400); settle(pg); s = pg.evaluate(small)
+            pg.screenshot(path=str(OUT / f'one-screen-320-today-survey-{scene}.png'))
+            check(dev, f'320×640 今日 ({scene}) with the 问卷 line: the plan\'s button whole above the tabs, the line under the plan',
+                  s['go'] <= s['tabs'] and s['survey'] >= s['plan'] and s['wide'] <= 0 and not errs, (s, errs[:2]))
+        ctx.close()
     finally:
         browser.close()
 
@@ -5729,6 +5787,32 @@ def start_run(pw):
         ctx.close()
         check(dev, '开局 on: 你现在是…… after 欢迎; 英语专业 · 大二 starts 学英语为了什么 at 考试 · 专四 (the learner can change it); changed to 中学生, nothing is picked for them',
               t2 == '你现在是……' and start == ['你学英语主要为了什么？', ['exam'], 'tem4'] and again == [] and not errs, (t2, start, again, errs[:2]))
+        # 测评能改难度、也要测得准 (第一期, loop.md P1 ① P3 ①): on, the reading check is one text of four questions at a time,
+        # two or three texts; a result a band away offers 用 B2 学 (the result is set here: the answers are not known to the page)
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
+        ctx.add_init_script(NO_INTRO)
+        ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['adapt']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        def offer(route):
+            res = route.fetch(); o = res.json(); o['use_level'] = {'level': 'B2', 'now': 'B1'}; route.fulfill(response=res, json=o)
+        pg.route('**/api/next/assess/comprehension', offer)
+        pg.goto(BASE + '/#/radar/test/reading', wait_until='networkidle'); pg.wait_for_selector('#aNext', state='attached', timeout=8000)
+        seen = []
+        for _ in range(4):
+            if not pg.query_selector('#aNext'):
+                break
+            seen.append([pg.text_content('#view .kicker') or '', len(pg.query_selector_all('.gq')), pg.text_content('#aNext')])
+            pg.evaluate("() => document.querySelectorAll('.gq').forEach(q => q.querySelector('.ans').click())")
+            pg.click('#aNext'); pg.wait_for_timeout(700)
+        pg.wait_for_selector('#useLvGo', timeout=8000)
+        btn = pg.text_content('#useLvGo')
+        pg.click('#useLvGo'); pg.wait_for_selector('#useLv', state='detached', timeout=6000)
+        kept = pg.evaluate("fetch('/api/next/home').then(r => r.json()).then(h => [h.profile.level, h.profile.level_source])")
+        ctx.close()
+        check(dev, '测评 on: the reading check goes one text of four questions at a time (2–3 texts), and 用 B2 学（现在 B1） makes B2 the measured level',
+              2 <= len(seen) <= 3 and all(x[1] == 4 and '最多 3 段' in x[0] for x in seen)
+              and [x[2] for x in seen] == ['下一段'] * (len(seen) - 1) + (['交卷，看结果'] if len(seen) == 3 else ['下一段']) and btn == '用 B2 学（现在 B1）'
+              and kept == ['B2', 'placed'] and not errs, (seen, btn, kept, errs[:2]))
         # a new account without settings: the page, written to the account in one call; 今日 then suggests a test
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['fresh']['token'], 'url': BASE}])
