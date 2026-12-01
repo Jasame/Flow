@@ -6201,16 +6201,21 @@ def devices_run(pw):
             go(pg, '#/'); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / f'devices-{name}-today.png'))
             check(dev, f'{name}: no script errors', not errs, errs[:3])
             ctx.close()
-        # the first visit on a wide screen: the steps in a card in the middle, its progress line and 跳过 in it
-        for name in ('fold-884', 'laptop'):
+        # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
+        # wide screen the steps in a card in the middle, its progress line and 跳过 in it
+        for name in ('w320', 'fold-884', 'laptop'):
             w, h, touch = DEVICE_SIZES[name]
             ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, locale='zh-CN')
             pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); pg.wait_for_selector('.intro', timeout=8000); pg.wait_for_timeout(600)
             c = pg.evaluate("""() => { const i = document.querySelector('.intro').getBoundingClientRect(), p = document.querySelector('.intro-prog'), k = document.querySelector('.intro-skip');
                 const inside = e => { if (!e) return true; const b = e.getBoundingClientRect(); return b.left >= i.left && b.right <= i.right && b.top >= i.top && b.bottom <= i.bottom; };
-                return { card: [Math.round(i.left), Math.round(i.width)], inside: inside(p) && inside(k) }; }""")
-            check(dev, f'{name}: the first visit is a card of 600 in the middle, its progress line and 跳过 inside it',
-                  c['card'][1] == 600 and abs(c['card'][0] - (w - 600) / 2) <= 2 and c['inside'], c)
+                const pb = p.getBoundingClientRect();
+                return { card: [Math.round(i.left), Math.round(i.width)], inside: inside(p) && inside(k), mid: Math.round(pb.left + pb.width / 2 - (i.left + i.width / 2)) }; }""")
+            if w >= 760:
+                check(dev, f'{name}: the first visit is a card of 600 in the middle, its progress line and 跳过 inside it',
+                      c['card'][1] == 600 and abs(c['card'][0] - (w - 600) / 2) <= 2 and c['inside'] and abs(c['mid']) <= 8, c)
+            else:
+                check(dev, f'{name}: the first visit\'s progress line in the middle of the top row, on the screen', c['inside'] and abs(c['mid']) <= 8, c)
             pg.screenshot(path=str(OUT / f'devices-{name}-intro.png')); ctx.close()
     finally:
         browser.close()
