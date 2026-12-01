@@ -61,6 +61,8 @@
 /* 中文辅助 (07-prefs.js zhHelp): a sentence's Chinese under it, on 听 (in its line, blurred with it in 只听不看) and 读 */
 .line-zh,.sent-zh{display:block;font-family:var(--sans);font-size:14.5px;line-height:1.6;color:var(--muted)}
 .line-zh{margin-top:2px}
+/* 只听不看: the Chinese under a line is blurred with it (its own color had kept it readable, 2026-12-01 audit) */
+.line .txt.blind .line-zh{color:transparent}
 .text.zh-help .sent{display:block}
 .sent-zh{margin:1px 0 10px 2px}
 .zh-help-note{margin:4px 0}

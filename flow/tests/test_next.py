@@ -878,6 +878,9 @@ class ZhHelpPageTests(IntroStepsTests):
         self.assertIn("${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div>", src)  # 听: in the line (blurred in 只听不看)
         read = (self.SRC / '22-study-read.js').read_text(encoding='utf-8')
         self.assertIn("${sentZh(s, 'sent-zh')}", read); self.assertIn("zhHelp() ? ' zh-help' : ''", read)
+        # 只听不看 blurs the line: its Chinese too, whose own colour came after the blur's and kept it readable
+        css = (self.SRC / '10-pages.css').read_text(encoding='utf-8')
+        self.assertGreater(css.index('.line .txt.blind .line-zh{color:transparent}'), css.index('.line-zh,.sent-zh{display:block'))
 
     def test_kept_like_the_other_habits_and_turned_on_by_the_zero_start(self):
         prefs = (self.SRC / '07-prefs.js').read_text(encoding='utf-8')
