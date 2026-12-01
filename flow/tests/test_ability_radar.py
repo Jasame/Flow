@@ -106,6 +106,14 @@ class RadarTests(unittest.TestCase):
         row = self.c.execute('SELECT skill, extra, context FROM next_cards WHERE id=?', (cards[0]['id'],)).fetchone()
         self.assertEqual((row['skill'], json.loads(row['extra'])['rid']), ('writing', 'assess-writing-0101'))
         self.assertIn('I very like', row['context'])
+        self.assertLessEqual(len(row['context']), 600); self.assertNotEqual(row['context'], text[:600])  # the sentence, not the text
+        # a correction found in no sentence keeps no context; a transcript with no full stop keeps 600 characters round it
+        long = 'and then ' * 120 + 'we goes home ' + 'and then ' * 120
+        sk = __import__('skills_service')
+        sk.mistakes_from_changes(self.c, 1, [{'from': 'they was', 'to': 'they were'}, {'from': 'we goes', 'to': 'we go'}], long, 'speaking', request_id='assess-speaking-0102', kind='assess')
+        got = dict(self.c.execute("SELECT text, context FROM next_cards WHERE user_id=1 AND text IN ('they were','we go')").fetchall())
+        self.assertEqual(got['they were'], '')
+        self.assertIn('we goes', got['we go']); self.assertEqual(len(got['we go']), 600)
         detail = json.loads(self.c.execute("SELECT detail FROM next_assess WHERE skill='writing'").fetchone()[0])
         self.assertEqual(detail['rid'], 'assess-writing-0101')
         # the result page's line about them, with its English (全英文模式; 2026-12-01 audit: it had none)
