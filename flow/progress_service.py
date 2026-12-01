@@ -15,6 +15,7 @@ import datetime, json, os, re, secrets, time, uuid
 from collections import Counter
 
 import next_service as nx
+import ui_lang
 
 D = datetime.timedelta
 EPOCH = datetime.date(1970, 1, 1)
@@ -27,6 +28,7 @@ MAIL_HOUR = 20  # Sunday evening
 FROM_MAIL = '?from=remind&k=weekly'
 NUDGE_WEEKS = 3  # a week without study still gets the mail for this many weeks after the last study day, then it stops
 WEEKDAY = '一二三四五六日'
+MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
 
 def schema(c):
@@ -262,7 +264,7 @@ HOW = {1: '看了提示后', 0: '自己'}  # assisted None: not known, so not sa
 
 def _md(t):
     d = _local(t)
-    return f'{d.month}月{d.day}日'
+    return ui_lang.L(f'{d.month}月{d.day}日', f'{MONTHS[d.month - 1]} {d.day}')
 
 
 def week_progress(c, uid, now=None):
@@ -391,7 +393,7 @@ def _titles(c, uid, packs):
         row = nx._pack_row(c, uid, pid)
         if row:
             p = json.loads(row['content'])
-            out.append({'id': pid, 'title': p.get('title') or pid})
+            out.append({'id': pid, 'title': nx._titles(p)[0] if p.get('title') else pid})  # the English title on an English page
     return out
 
 
