@@ -77,6 +77,10 @@
    the 列表 | 卡片 switch and the reminders above, across both. The wrappers keep a phone's spacing (main>*+* and
    main>.section in 20-motion-graph.css). ---- */
 .today-cols>*+*,.today-main>*+*,.today-side>*+*{margin-top:14px}
+/* 这周's numbers are glued to their words (13-today-views.js numGlue); keep-all keeps the Chinese words whole too, so a
+   narrow phone breaks the line only at 「，」 and 「 · 」, never inside 目标 or 正确率 (B1, 2026-12-01). English text breaks
+   as before. */
+.tv-week .tv-hd b,.tv-week .tv-sub,.tv-week .tv-big{word-break:keep-all}
 .today-side>*+.section{margin-top:28px}
 @media (min-width:1200px){
   body.wide-today #view{max-width:1120px}
