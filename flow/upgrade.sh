@@ -292,6 +292,7 @@ FLOW_FILES=(
   privacy_service.py
   progress_service.py
   quality_service.py
+  recite.py
   reference_service.py
   relisten_service.py
   requirements-vertex.txt
