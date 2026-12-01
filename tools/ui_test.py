@@ -2821,6 +2821,20 @@ def listen_speak_run(pw):
                 end = p3.text_content('#dlgOut') or ''
                 check(dev, '口语情景: the feedback says the requirement was met and how the AI adjusted', '这一轮的要求' in end and '做到了' in end and '放慢了 1 次' in end and '加深了 1 次' in end, end[:160])
                 check(dev, '口语情景: 「放进错题本」 said once, not twice', end.count('放进错题本') <= 1, end.count('放进错题本'))
+                # 改完再说一遍 (the user, 2026-12-01): under 要改的地方 a plain button; the sheet shows the corrected sentence
+                # with 听示范, the record key and 听我说的 (off until something is recorded); the AI line is there; closing
+                # without recording keeps nothing
+                p3.wait_for_selector('#resayGo', timeout=8000)
+                rs_offer = [(p3.text_content('#resayGo') or '').strip(), p3.evaluate("document.querySelectorAll('#view .btn.primary').length")]
+                p3.click('#resayGo'); p3.wait_for_selector('#sheetCard #rsRec', timeout=4000); p3.wait_for_timeout(300)
+                rs = p3.evaluate("""() => ({ s: document.querySelector('#sheetCard .redo-s').textContent.trim(), mine: document.getElementById('rsMine').disabled, ai: document.getElementById('rsAI').hidden,
+                  note: !!document.querySelector('#sheetCard .ai-voice-note'), next: document.getElementById('rsNext').textContent.trim(),
+                  rec: Math.round(document.getElementById('rsRec').getBoundingClientRect().height), sideways: document.documentElement.scrollWidth > innerWidth })""")
+                p3.click('#rsNext'); p3.wait_for_timeout(700)
+                kept_say = p3.evaluate("fetch('/api/next/history?kind=dialog&limit=1').then(r => r.json()).then(j => fetch('/api/next/history/redo?id=' + j.items[0].id)).then(r => r.json()).then(j => [j.say, j.items.length, j.done.length])")
+                check(dev, '改完再说一遍: after a talk, a plain button 把改过的 1 句再说一遍; the sheet has the corrected sentence, 听示范, the record key, 听我说的 off until recorded, the AI voice line',
+                      rs_offer[0] == '把改过的 1 句再说一遍' and 'I want to buy' in rs['s'] and rs['mine'] and rs['ai'] and rs['note'] and rs['next'] == '说完了' and rs['rec'] >= 44 and not rs['sideways'], (rs_offer, rs))
+                check(dev, '改完再说一遍: closed without a recording, nothing is kept as said again', kept_say == [True, 1, 0] and not p3.query_selector('#sheet:not([hidden]) #rsRec'), kept_say)
             # a full round (the owner, 2026-11-26: after 8 lines 「对话太长了，先结束这一轮吧」, then 结束并看反馈 went nowhere,
             # refused by the same limit): at 8 lines the box, 发送 and the mic stop, the line says so, and 结束并看反馈 gives the
             # feedback; 读后对话's 结束并总结 the same
