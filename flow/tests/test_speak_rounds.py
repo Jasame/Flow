@@ -4,7 +4,7 @@ import json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app, next_service as nx, scenarios as SC, output_service as out, skills_service as sk
+import app, next_service as nx, scenarios as SC, output_service as out, skills_service as sk, ielts_speaking as IE, ui_lang
 
 DAY = 86400
 AI_ENV = {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'k', 'FLOW_AI_MODEL': 'm', 'FLOW_AI_URL': 'https://x.test/v1/chat/completions',
@@ -33,6 +33,22 @@ class RoundTests(unittest.TestCase):
         for k, goals in SC.SWAP.items():
             self.assertEqual(len(goals), len(SC.SCENES[k][7]), k)  # as many goals as the usual part has
         self.assertEqual([SC.mode_of(n) for n in range(1, 7)], ['first', 'challenge', 'swap', 'challenge', 'swap', 'challenge'])
+
+    def test_an_english_page_gets_the_english_names_and_the_ai_is_given_the_same(self):
+        zh_pack = SC.pack('cafe-order')
+        ui_lang.use('en'); self.addCleanup(ui_lang.use, None)
+        items = SC.listing(self.c, 1, 'B1', self.now)['items']
+        for x in items:
+            _, _, en_title, ai, me = SC.SCENES[x['id']][:5]
+            self.assertEqual((x['title'], x['title_en'], x['ai'], x['me']), (en_title, '', SC.ROLES_EN[ai], SC.ROLES_EN[me]), x['id'])
+        self.assertEqual(SC.pack('cafe-order'), zh_pack)
+        first = IE.listing(self.c, 1)['part1'][0]
+        self.assertEqual((first['title'], first['title_en']), (IE.PART1[first['id']][1], ''))
+        ui_lang.use(None)
+        first = IE.listing(self.c, 1)['part1'][0]
+        self.assertEqual((first['title'], first['title_en']), IE.PART1[first['id']][:2])
+        x = next(i for i in SC.listing(self.c, 1, 'B1', self.now)['items'] if i['id'] == 'cafe-order')
+        self.assertEqual((x['title'], x['title_en']), SC.SCENES['cafe-order'][1:3])
 
     def test_a_round_two_has_one_more_requirement_and_round_three_swaps_the_roles(self):
         ch = SC.pack('flat-viewing', 'challenge')
