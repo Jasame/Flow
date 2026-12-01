@@ -277,6 +277,49 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-shadow'").fetchone()[0], 0)
 
+    def word(self, text, heard, rid, t):
+        import lab_service
+        with patch.object(lab_service, 'audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch.dict(os.environ, {'FLOW_AI_AUDIO': '1'}), patch.object(out, 'say_judge', return_value='omni'), \
+                patch('chat_service.hear_word', return_value=heard):
+            r, code = out.say(self.c, 1, {'text': text, 'audio': {'mime_type': 'audio/webm', 'data': 'eA=='}, 'request_id': rid})
+        self.assertEqual(code, 200, r)
+        self.at(rid, t)
+        return r['result']
+
+    def test_word_sounds_are_one_record_per_day(self):  # step 4: 单词读音 (kind say, pack sounds)
+        day = T0 - (T0 + 8 * 3600) % 86400 + 3600  # 01:00 Beijing on T0's day
+        row = "INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) VALUES(1,?,'next-say','sounds','speaking','f','complete',?,?,?)"
+        self.c.execute(row, ('hist-say-old001', json.dumps({'heard': 'x', 'ok': True, 'note': '', 'tip': '', 'tentative': False}), day, day))  # from before #557
+        self.c.commit()
+        self.assertEqual(self.word('think', 'sink', 'hist-say-0000001', day + 60)['ok'], False)
+        self.assertEqual(self.word('think', 'sink', 'hist-say-0000002', day + 120)['confirmed'], True)  # the second miss files the card
+        self.word('sheep', 'sheep', 'hist-say-0000003', day + 180)
+        self.assertEqual(self.word('thick', '', 'hist-say-0000004', day + 190)['tentative'], True)  # nothing heard: a reference
+        self.c.execute(row, ('hist-say-0000005', json.dumps({'heard': 'pass', 'ok': False, 'note': '像 pass', 'tip': '', 'tentative': True, 'text': 'path'}),
+                             day + 200, day + 200))  # not sure: not counted as a miss
+        self.c.commit()
+        self.word('sheep', 'sheep', 'hist-say-0000006', day + 86400)  # the next day: another record
+        body = self.items(type='speaking')
+        self.assertEqual((body['total'], [x['kind'] for x in body['items']]), (2, ['say', 'say']))
+        new, old = body['items']
+        self.assertNotIn('items', old)
+        self.assertEqual((old['label'], old['title'], old['score'], old['round'], old['note']), ('单词读音', '4 个词', '', None, '1 个没读准'))
+        self.assertEqual((new['title'], new['note']), ('1 个词', '都读准了'))
+        d = hs.one(self.c, 1, old['id'])[0]
+        self.assertEqual([(it['text'], it['ok'], it['tentative'], it['tries']) for it in d['items']],
+                         [('think', False, False, 2), ('sheep', True, False, 1), ('thick', True, True, 1), ('path', False, True, 1)])
+        self.assertEqual((d['items'][0]['heard'], d['items'][0]['at'], d['said'], d['minutes']), ('sink', int(day + 120), None, 3))
+        self.assertTrue(d['items'][0]['tip'])
+        self.assertEqual((d['fixes'], d['again']), ({'total': 1, 'kept': 1}, '#/sounds'))
+        self.assertEqual(self.items(kind='say')['total'], 2)
+        self.assertEqual(hs.delete(self.c, 1, {'id': old['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 1}, 200))
+        left = [r[0] for r in self.c.execute("SELECT request_id FROM lab_jobs WHERE kind='next-say' ORDER BY id")]
+        self.assertEqual(left, ['hist-say-old001', 'hist-say-0000006'])  # the day's five went; the old row is not a record
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake'").fetchone()[0], 0)
+        self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-say'").fetchone()[0], 0)
+
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
         self.c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(1,'cet4','p1',8,10,'{}',600,?)", (T0 + 10,))
