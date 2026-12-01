@@ -66,7 +66,7 @@ class MarkingTests(Base):
         self.assertEqual([f['to'] for f in r['fixes']], ['writing to tell you', 'a week late', 'next Monday'])
         self.assertEqual(len(r['sentences']), 2)
         first = r['sentences'][0]
-        self.assertTrue(first['original'].startswith('Dear Mr. Chen,\n\nI am writing for'))
+        self.assertEqual(first['original'], 'I am writing for tell you that the delivery will be late one week.')  # the greeting is its own paragraph now
         self.assertIn('I am writing to tell you that the delivery will be a week late.', first['better'])
         self.assertEqual(first['fixes'], [0, 1])
         self.assertEqual(r['sentences'][1]['better'], 'We are very sorry about this and we will send the goods next Monday.')
@@ -195,7 +195,7 @@ class SideEffectTests(Base):
         rec, st = hs.one(self.c, 1, items[1]['id'])
         self.assertEqual(st, 200)
         self.assertEqual((rec['result']['corrected'], rec['again']), (body['result']['corrected'], '#/write/email'))
-        self.assertEqual(rec['fixes'], {'total': 3, 'kept': 3})
+        self.assertEqual(rec['fixes'], {'total': 3, 'kept': 3, 'each': ['kept', 'kept', 'kept']})  # each: 练习记录二期 (B9) says which are in 错题本
         self.assertEqual(hs.source_of(self.c, 1, self.c.execute("SELECT * FROM next_cards WHERE text='next Monday'").fetchone())['id'], items[1]['id'])
         ui_lang.use('en')
         self.assertEqual(hs.listing(self.c, 1, {})[0]['items'][0]['title'], 'CET essay')
