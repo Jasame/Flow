@@ -16,8 +16,8 @@
 # 4. the self-check: the front end builds, the 操作指南 PDF prints with a Chinese font, two website test files and one UI
 #    share pass (about 5 minutes; SKIP_CHECK=1 skips it)
 #
-# A proxy (the MSI is in mainland China): when this shell has https_proxy (v2rayN's system proxy on Windows reaches WSL
-# with .wslconfig networkingMode=mirrored and autoProxy=true, e.g. http://127.0.0.1:10808), the script first checks it
+# A proxy (the MSI is in mainland China): when this shell has https_proxy (the proxy client on Windows, FlClash with
+# v2rayN as the spare, reached from WSL through a relay at e.g. http://winhost:10818), the script first checks it
 # can reach github.com through it, then hands it to what does not read the shell's: apt (/etc/apt/apt.conf.d/95flow-proxy),
 # the commands run with sudo, and every runner (its .env: a systemd service has no shell). Without one, none of this is
 # touched. The proxy is only ever a local address; no node link is in this script or the repository.
@@ -53,7 +53,7 @@ if [ -n "$PROXY" ]; then
   export no_proxy=$NO_PROXY_LIST NO_PROXY=$NO_PROXY_LIST
 fi
 if ! curl -sSI -m 20 -o /dev/null https://github.com; then
-  echo "连不上 https://github.com：先开 v2rayN 的系统代理（.wslconfig 里 networkingMode=mirrored、autoProxy=true），"
+  echo "连不上 https://github.com：先开 Windows 上的代理客户端（FlClash，v2rayN 备用），确认 WSL 里 https_proxy 指向它，"
   echo "再开一个新的 Ubuntu 终端（让它带上 https_proxy），重新运行这个脚本。现在的 https_proxy：${PROXY:-（没有）}"
   exit 1
 fi

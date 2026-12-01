@@ -53,12 +53,14 @@ DEFAULT_SECONDS = 30
 # Each share comes to about 450 s; 'about' alone is 412, so 5 shares are as short as a share can be. Every group
 # ui_test.py has must be in one (tests/test_ci.py checks): a new group goes into the shortest share.
 UI_SHARDS = [
-    ['about', 'wait', 'updates', 'tour', 'devices'],                               # 456 s + tour (~31 s) + devices (各种尺寸, B8)
-    ['layout', 'sprint', 'backlog', 'review-side', 'app-audio'],                  # 465 s (app-audio about 20 s)
+    ['about', 'wait', 'updates', 'tour', 'devices'],                               # 456 s + tour (~31 s) + devices (各种尺寸, B8, ~70 s)
+    ['layout', 'sprint', 'backlog', 'review-side', 'app-audio', 'english'],       # 465 s (app-audio about 20 s) + english
     ['home-app', 'phone-land', 'progress', 'ios-audio', 'swipe', 'privacy', 'one-screen'],  # 454 s + one-screen
     ['phone', 'tablet', 'start', 'ux', 'platforms', 'learner', 'shell'],           # 454 s + shell
-    ['listen-speak', 'desktop', 'a11y', 'wechat', 'class', 'trial-survey', 'english'],  # 454 s + english (全英文界面, ~3 min; the user's pick A, 2026-11-26)
+    ['listen-speak', 'desktop', 'a11y', 'wechat', 'class', 'trial-survey'],      # 454 s
 ]
+# english (全英文界面, ~3 min alone; the user's pick A, 2026-11-26) sat in share 5 until 2026-12-01: on GitHub's machines
+# (the MSI was away) share 5 took 862 s of its 900, share 2 391 s. In share 2 the two come to about 640 s each there.
 
 
 # What the UI tests depend on: the website (flow/, its pages, guide.md, corpus) and the tools that serve and drive it.

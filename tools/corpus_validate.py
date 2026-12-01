@@ -82,8 +82,9 @@ def check_pack(p, theme, cefr, seen):
     if p['genre'] not in GENRES:
         E.append('genre 不在允许范围')
     body = p['body']
-    if not isinstance(body, str) or '\n' in body:
-        E.append('body 必须是单段字符串'); return E, W, None
+    # one paragraph, or natural paragraphs with a blank line between them (the page shows them: next_service.paragraph_starts)
+    if not isinstance(body, str) or '\n' in body.replace('\n\n', '') or '\n\n\n' in body or body != body.strip():
+        E.append('body 必须是字符串，分段只能用一个空行（\\n\\n）'); return E, W, None
     if len(body) > 2600:
         E.append(f'body 超过 2600 字符（{len(body)}）')
     for k, lo, hi in (('title', 2, 30), ('title_en', 4, 120), ('summary_zh', 10, 140), ('speaking', 6, 300), ('writing', 6, 300), ('source', 2, 60)):

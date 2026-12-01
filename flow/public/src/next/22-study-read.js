@@ -70,14 +70,27 @@
       const mine = (m.mine || []).some(x => x.form === key) ? ' mine' : '';
       return (isVocab ? 'w vocab' : (m.hard[key] ? 'w hard' : 'w')) + mine;
     }
+    // An email in one paragraph (Flow's own texts are written so) still shows its greeting and sign-off on their own
+    // lines: 「Hi Daniel,」 ends the first line, a short last sentence with no full stop (「Best wishes, Elif」) starts one.
+    // A space becomes a \n, so the word offsets stay those of the sentence.
+    function emailLines(s, i, ls) {
+      if (m.genre !== 'email' || ls.some(x => x.includes('\n'))) return [s, false];
+      if (i === 0) return [s.replace(/^((?:Hi|Hello|Hey|Dear)\b[^,.!?]{0,40},) /, '$1\n'), false];
+      const signoff = i === ls.length - 1 && !/[.!?]["”’]?$/.test(s) && s.split(/\s+/).length <= 5;
+      return signoff ? [s.replace(/^([^,]{1,30},) /, '$1\n'), true] : [s, false];
+    }
     // The ✦ is glued to the sentence's last word, so it can never wrap to the start of the next line.
-    // A line that begins with a speaker ("Staff: …") starts a new turn on its own line.
-    function sentenceHTML(s, i) {
-      let html = wordSpans(s, wordClass, ` data-s="${i}"`);
+    // A line that begins with a speaker ("Staff: …") starts a new turn on its own line, and so does a sentence that
+    // begins a line of the text (m.breaks: an imported article keeps its line breaks); one that begins a paragraph
+    // (m.paras, and 自动分段's m.auto_paras: textParas, 29-paras.js) has a paragraph's space above it. Sentences stay
+    // inline spans, so read-along, ✦ and word taps are as they were.
+    function sentenceHTML(s, i, ls) {
+      const orig = !m.variant || st.showOriginal, [shown, own] = emailLines(s, i, ls), brk = orig && textBreaks(m).includes(i);
+      let html = wordSpans(shown, wordClass, ` data-s="${i}"`);
       const at = html.lastIndexOf('<span class="');
       const btn = `<button class="link tiny" data-ex="${i}" aria-label="AI 讲解第 ${i + 1} 句">✦</button>`;
       html = at < 0 ? html + btn : html.slice(0, at) + '<span class="nobr">' + html.slice(at) + btn + '</span>';
-      const turn = i > 0 && /^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s/.test(s) ? ' turn' : '';
+      const turn = i > 0 && (own || brk || /^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s/.test(s)) ? (orig && textParas(m).includes(i) ? ' turn para' : ' turn') : '';
       return `<span class="sent${turn}" data-si="${i}">${html}</span> `;
     }
     function read() {
@@ -89,12 +102,12 @@
       pane.innerHTML = `<div class="read-tools">${m.summary_zh ? '<button class="btn small" id="zhGuide" type="button" aria-expanded="false" aria-controls="zhText">中文导读</button>' : ''}
           ${m.can_variant ? `<button class="btn small" id="mkVar" type="button" title="这篇原文是 ${m.original_level}，你选的是 ${m.user_level}">改写成 ${m.user_level} 难度</button>` : ''}
           <button class="btn small" id="readAlong" title="边听边看文字，读到哪句亮哪句">${playIcon(false, 14)}<span>伴读</span></button>
-          <button class="link tiny" id="alongRestart" type="button" hidden>从头开始</button></div>
+          <button class="link tiny" id="alongRestart" type="button" hidden>从头开始</button>${parasSwitch(m, !m.variant || st.showOriginal)}</div>
         <div class="read-line">${aiVoiceNote('朗读由 AI 合成', 'p', 'read-ai')}<div class="legend"><span>本篇词汇</span><span class="h">可能超出你的水平</span>${(m.mine || []).length ? '<span class="m">你在背的词</span>' : ''}</div></div>
         <p class="tiny muted sv-prep" id="svPrep" role="status" hidden></p>
         ${m.summary_zh ? `<p class="guide-zh small" id="zhText" data-zh hidden>${esc(m.summary_zh)}</p>` : ''}${variantBar}
         ${tipSlot('read', `点词查词，点句尾 ✦ 讲解整句，${TOUCH ? '长按拖选' : '选中'}可收藏${TOUCH ? '' : '；键盘：Tab 进入正文后 ← → 逐词，↵ 查词，E 讲解'}`)}
-        <div class="text" id="reader" tabindex="0" aria-label="正文：左右方向键逐词移动，回车查词">${ls.map((s, i) => sentenceHTML(s, i)).join('')}</div>
+        <div class="text" id="reader" tabindex="0" aria-label="正文：左右方向键逐词移动，回车查词">${ls.map((s, i) => sentenceHTML(s, i, ls)).join('')}</div>
         <div class="section row between"><span></span><button class="btn primary" id="toCheck">读完了，做理解题 →</button></div>
         ${gainsHTML()}`;
       const reader = pane.querySelector('#reader');
@@ -102,6 +115,7 @@
       // such as WeChat's refuse sound that starts after a download).
       let nmNow = null; narration(ls).then(x => { nmNow = x; }).catch(() => {});
       pane.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { st.showOriginal = b.dataset.ver === 'o'; m._showOriginal = st.showOriginal; read(); });
+      bindParasSwitch(pane, read);
       const zg = pane.querySelector('#zhGuide');
       if (zg) zg.onclick = () => { const t = pane.querySelector('#zhText'), open = t.hidden; t.hidden = !open; zg.setAttribute('aria-expanded', String(open)); };
       const mk = pane.querySelector('#mkVar');
