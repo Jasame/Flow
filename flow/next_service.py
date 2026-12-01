@@ -1336,6 +1336,7 @@ def home(c, uid, level=None, themes=None, picks_only=False):
         out['path'] = sk.daily_path(c, uid, out)
         if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
             out['route'] = __import__('ability_radar').route_brief(c, uid, states)
+            out['class_week'] = __import__('class_service').week_item(c, uid)  # 班级本周练: the teacher's pick, not part of the plan
         out['suggest'] = sk.suggest_level(c, uid)
     return out
 

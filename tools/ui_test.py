@@ -2825,6 +2825,16 @@ def class_run(pw):
         check(dev, '班级本周练: a member sees the pick, their own 还没练, and the class in words up to yesterday, no names',
               '本周练' in week and '你：还没练' in week and '只算到昨天' in week and 'ui-member' not in week, week[:120])
         pg.screenshot(path=str(OUT / 'class-week-member.png'))
+        # on 今日: the first of 还有时间的话 in 列表 and on its card in 卡片, never a step of the plan
+        row_js = """() => { const rows = [...document.querySelectorAll('.tv-extra .tv-row, .tp-extra .tv-row')], r = rows[0];
+          return r ? { text: r.textContent, href: r.getAttribute('href'), n: document.querySelectorAll('[data-tap=home-class-week]').length,
+            plan: [...document.querySelectorAll('.tv-steps a')].some(a => a.textContent.includes('班级本周练')) } : null; }"""
+        pg.goto(BASE + '/#/', wait_until='networkidle'); pg.wait_for_selector('.vt-today', timeout=8000); settle(pg)
+        for look in ('cards', 'list'):  # 列表 last: the account is left as it was
+            pg.click(f'.vt-today [data-today-view={look}]'); pg.wait_for_selector('#tvDeck' if look == 'cards' else '.today-plan .tv-plan', timeout=6000); settle(pg)
+            row = pg.evaluate(row_js)
+            check(dev, f'班级本周练 on 今日 ({look}): the first of 还有时间的话, to the grammar point, not in the plan',
+                  bool(row) and '班级本周练：语法点' in row['text'] and row['href'].startswith('#/graph/') and row['n'] == 1 and not row['plan'], row)
         ctx.close()
         ctx = browser.new_context(**phone)
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])
