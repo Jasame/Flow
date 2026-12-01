@@ -6220,8 +6220,15 @@ def devices_run(pw):
                 check(dev, f'{name}: 复习\'s three buttons at the bottom of the screen (thumbs), 简 | 详 44 across',
                       rv['btnBottom'] >= rv['H'] - 40 and rv['btnBottom'] <= rv['H'] and min(rv['vt'] or [0]) >= 44, rv)
             else:
-                check(dev, f'{name}: 复习 with a mouse: the word in the middle of the page and larger, the buttons on the screen',
-                      0.3 * rv['H'] <= rv['wordMid'] <= 0.6 * rv['H'] and rv['wordSize'] >= 54 and rv['btnBottom'] <= rv['H'], rv)
+                # the owner's rules (2026-11-25/26): the word in one place at the top on both sides and from card to card,
+                # the buttons in one place on both sides; here they are not in the top corner of an empty screen either
+                spot = "(() => { const a = document.querySelector('.review .ractions'), w = document.querySelector('.review .wordbig'); return a && w ? [Math.round(w.getBoundingClientRect().top), Math.round(a.getBoundingClientRect().top)] : null; })()"
+                front = pg.evaluate(spot); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(500)
+                back = pg.evaluate(spot); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(600)
+                nxt = pg.evaluate(spot)
+                same = bool(front and back and nxt) and abs(front[0] - back[0]) <= 2 and abs(front[0] - nxt[0]) <= 2 and abs(front[1] - back[1]) <= 2
+                check(dev, f'{name}: 复习 with a mouse: the word larger and in one place (front, back, next card), the buttons in one place, on the screen',
+                      rv['wordSize'] >= 54 and rv['btnBottom'] <= rv['H'] and rv['btnBottom'] >= 0.6 * rv['H'] and same, (rv, front, back, nxt))
             pg.screenshot(path=str(OUT / f'devices-{name}-review.png')); ctx.close()
         # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
         # wide screen the steps in a card in the middle, its progress line and 跳过 in it
