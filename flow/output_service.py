@@ -50,7 +50,8 @@ def _clean(v, lo=0, hi=600, code='text_empty', default=None):
 
 def _fixes(raw, valid):
     out = []
-    for ch in (raw or [])[:6]:
+    raw = [raw] if isinstance(raw, dict) else raw if isinstance(raw, list) else []  # one fix written as an object, not a list
+    for ch in raw[:6]:
         if isinstance(ch, dict) and isinstance(ch.get('to'), str) and ch['to'].strip():
             out.append({'from': _clean(ch.get('from') or '—', 1, 200), 'to': _clean(ch['to'], 1, 200), 'why': _clean(ch.get('why') or '—', 1, 300),
                         'node': ch.get('node') if ch.get('node') in valid else None})
