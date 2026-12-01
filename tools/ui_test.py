@@ -3354,15 +3354,38 @@ def sprint_run(pw):
         pg.click('#sheetCard [data-exam="ielts"]')
         checked = pg.get_attribute('#sheetCard [data-exam="ielts"]', 'aria-checked')
         import datetime
-        pg.fill('#egIn', (datetime.date.today() + datetime.timedelta(days=60)).isoformat())
+        china = lambda: datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date()  # exam days are counted there
+        exam_day = china() + datetime.timedelta(days=60)
+        pg.fill('#egIn', exam_day.isoformat())
         pg.click('#egSave'); pg.wait_for_function("() => document.getElementById('sheet').hidden", timeout=6000); settle(pg)
         val = pg.text_content('#meExamV') or ''
         go(pg, '#/exam'); h1 = pg.text_content('#view h1')
         go(pg, '#/vocab/plan'); pg.wait_for_timeout(300)
         plan = pg.evaluate("""() => ({on: [...document.querySelectorAll('#goal [aria-pressed=true]')].map(x => x.textContent), row: !document.getElementById('pxRow').hidden,
           hint: document.getElementById('pxHint').textContent})""")
-        check(dev, '我的考试: 雅思 in 60 days; 我的, 考试练习 and 背词计划 all follow',
-              checked == 'true' and '雅思' in val and h1 == '雅思' and plan['on'] == ['雅思'] and plan['row'] and '离考试还有 60 天' in plan['hint'], (checked, val, h1, plan))
+        left = (exam_day - china()).days  # 60, or 59 once the run has crossed midnight in China
+        check(dev, f'我的考试: 雅思 in {left} days; 我的, 考试练习 and 背词计划 all follow',
+              checked == 'true' and '雅思' in val and h1 == '雅思' and plan['on'] == ['雅思'] and plan['row'] and f'离考试还有 {left} 天' in plan['hint'], (checked, val, h1, plan))
+        # a device a few days off China's date (another time zone, a clock set wrong): 背词计划 still counts from China's
+        # today, and both exam date fields start there
+        for off in (-3, 3):
+            for _ in range(2):  # read again if China's midnight passed while the pages were being read
+                day = china()
+                ctx2, other, errs2 = context(390, 844, True)  # its own context: a fixed clock holds for all of one
+                other.clock.set_fixed_time(time.time() + off * 86400)
+                other.goto(BASE + '/#/vocab/plan'); other.reload(wait_until='load'); other.wait_for_selector('#pxRow:not([hidden])', timeout=8000); other.wait_for_timeout(300)
+                seen = other.evaluate("() => ({hint: document.getElementById('pxHint').textContent, min: document.getElementById('pxDate').min, device: new Date().toLocaleDateString('sv-SE')})")
+                go(other, '#/me'); other.click('#meExam'); other.wait_for_selector('#egSave')
+                seen['sheet'] = other.get_attribute('#egIn', 'min')
+                go(other, '#/welcome/edit'); other.wait_for_selector('#wgDateIn', state='attached')
+                seen['goals'] = other.get_attribute('#wgDateIn', 'min'); ctx2.close()
+                if day == china():
+                    break
+            left, today = (exam_day - china()).days, china().isoformat()
+            check(dev, f'背词计划 on a device {abs(off)} days {"behind" if off < 0 else "ahead"}: the days left and the date fields follow China',
+                  f'离考试还有 {left} 天' in seen['hint'] and seen['min'] == seen['sheet'] == today and seen['device'] != today
+                  # 学习目标和水平 works its first day out on the device (China's time zone): the device's own wrong day here
+                  and seen['goals'] == (china() + datetime.timedelta(days=off)).isoformat() and not errs2, (seen, left, today, errs2[:2]))
         pg.evaluate("document.getElementById('goal').scrollIntoView()"); pg.wait_for_timeout(200)
         pg.screenshot(path=str(OUT / 'sprint-plan.png'))
         check(dev, 'no script errors in the flows', not errs, errs[:3])
