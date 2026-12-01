@@ -1512,3 +1512,11 @@
   - #571 iPhone / iPad：调语速不再变调（听和说）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46594079662
+
+### b185 · 2026-12-01 15:31
+- main `7a771a0`，构建 `8ad1037`
+- 新合并的 PR（自 b184 起）：
+  - #566 精听：点句子的空白处，从这一句往后读（听和说、开局和考试、操作指南）
+  - #572 界面测试分片：全英文组从第 5 片挪到第 2 片（发版和构建）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46598947739
