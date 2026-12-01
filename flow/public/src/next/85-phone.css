@@ -4,7 +4,7 @@
 
 /* iOS Safari zooms the page when a field smaller than 16px gets focus, and it stays zoomed afterwards:
    on touch screens every field is 16px, whatever the component above set. */
-@media (pointer:coarse),(max-width:759px){
+@media (pointer:coarse),(max-width:959px){
   input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px!important}
 }
 
@@ -40,7 +40,7 @@
 .card.flat.q+.card.flat.q{margin-top:10px}
 
 /* study header on a phone: once past 听 and 读, a shorter header leaves the question or task on the first screen */
-@media (max-width:759px){
+@media (max-width:959px){
   .study-head[data-at=check] .title-en,.study-head[data-at=output] .title-en,
   .study-head[data-at=check]>.tiny,.study-head[data-at=output]>.tiny{display:none}
   .study-head[data-at=check] .h1,.study-head[data-at=output] .h1{font-size:20px;margin:2px 0 0}

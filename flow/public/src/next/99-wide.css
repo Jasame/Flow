@@ -1,0 +1,37 @@
+/* 各种尺寸 (the user, 2026-12-01: 「对所有设备都需要进行完善适配 … 如电脑 折叠屏幕等」; picks in B8's shared notes
+   ui-audit/devices/plan.md). Four widths instead of one line at 760:
+   - under 600, a phone: as before;
+   - 600 to 959, a big phone (a fold opened near square, a tablet upright, a narrow desktop window): still the phone's
+     bottom tabs and bottom buttons (thumbs), the page in a column of 640 in the middle instead of stretched;
+   - 960 and up, a computer or a tablet sideways: the bar is a column down the left (00-base.css), the page beside it;
+   - 2200 and up (a 2560 screen at 100 %): everything 1.15 times as large, the same layout.
+   The other parts' (min-width:960px) / (max-width:959px) are the same line; 02-shell.js WIDE moves the tabs into the bar. */
+
+/* ---- a big phone ---- */
+@media (min-width:600px) and (max-width:959px){
+  :root{--max:640px}
+  .tabs{justify-content:center}
+  .tabs a{flex:0 1 112px}
+  .mini-player.docked{left:50%;right:auto;width:min(616px,calc(100% - 24px));transform:translateX(-50%)}
+}
+
+/* ---- the left column ---- */
+@media (min-width:960px){
+  /* the column never slides away (98-home-app.css hides the top bar on the way down) and nothing sticks under it any more */
+  .bar.hide{top:0}
+  .steps,.bar.hide~main .steps{top:var(--sat)}
+  /* what floats at the bottom stays over the page, not over the middle of the whole window */
+  .selbar,.toast,.easy-bar,.mini-player,.mini-player.docked,.sv-wait,body.docked #lsPrep:not([hidden]),.update-bar{left:calc(50% + var(--side) / 2)}
+}
+
+/* ---- the first-visit pages (08-intro.js) on a wide screen: a card in the middle, its progress line and 跳过 in it, not
+   in two far corners; the room around it the page ground (a spread shadow, so the steps inside keep their own box) ---- */
+@media (min-width:760px) and (min-height:640px){
+  .intro{top:max(24px,calc(50% - 420px));bottom:max(24px,calc(50% - 420px));left:calc(50% - 300px);right:calc(50% - 300px);
+    border-radius:24px;background:var(--paper);box-shadow:0 0 0 100vmax var(--bg),0 12px 40px rgba(0,0,0,.08)}
+}
+
+/* ---- a very large screen at 100 %: the same layout, larger ---- */
+@media (min-width:2200px){
+  body{zoom:1.15}
+}

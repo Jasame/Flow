@@ -26,7 +26,7 @@ body.kb-room{padding-bottom:max(60vh,calc(var(--kb) + 16px))}
 .update-bar .ub-x{min-width:40px;font-size:18px;opacity:.85}
 /* phones, once in the app (B9's batch 1, the user 2026-11-26; 04-home-app.js homeBack sets html.bar-off): no 「语流 Flow」
    bar, the page starts under the status bar; the bar stays for 返回 in the home-screen app and on the first-visit page */
-@media (max-width:759px){
+@media (max-width:959px){
   html.bar-off .bar{display:none}
   html.bar-off body{padding-top:var(--sat)}
   html.bar-off .bar~main .steps{top:var(--sat)}
@@ -40,7 +40,7 @@ body.kb-room{padding-bottom:max(60vh,calc(var(--kb) + 16px))}
 .sheet-ghost .sheet-card{animation:sheet-down .16s ease-in forwards}
 @keyframes sheet-down{to{transform:translateY(105%);opacity:.2}}
 @keyframes sheet-scrim-out{to{opacity:0}}
-@media (min-width:760px){.sheet-ghost .sheet-card{animation-name:sheet-away}}
+@media (min-width:960px){.sheet-ghost .sheet-card{animation-name:sheet-away}}
 @keyframes sheet-away{to{transform:translateY(24px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.sheet-ghost{display:none}}
 /* next.html's 「正在打开…」 when no page is ever drawn over it (a browser too old to read next.js, a boot error, a very

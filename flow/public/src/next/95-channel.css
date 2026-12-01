@@ -6,7 +6,7 @@
 .beta-bar .bb-x{flex:none;border:0;background:transparent;color:var(--muted);font-size:14px;min-width:40px;min-height:36px;margin:-6px 0;border-radius:8px;cursor:pointer}
 .beta-bar .bb-x:active{background:var(--line)}
 /* 复习 and 测词汇量 on a phone fill one screen with the tabs folded away: the line too (「内测」 stays by the logo) */
-@media (max-width:759px){body.reviewing .beta-bar{display:none}}
+@media (max-width:959px){body.reviewing .beta-bar{display:none}}
 .beta-new{padding:10px 14px;border-top:1px solid var(--line)}
 .beta-new ul{margin:4px 0 0;padding-left:1.2em}
 .beta-new .beta-changed{background:var(--amber-soft);border-radius:6px;padding:2px 6px;margin-left:-6px;list-style-position:inside}

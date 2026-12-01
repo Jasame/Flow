@@ -154,7 +154,7 @@ main>h1.sr-only+*{margin-top:0}
 .cf-how>summary::after{content:'展开';margin-left:auto;font-size:13px;color:var(--muted)}
 .cf-how[open]>summary::after{content:'收起'}
 .cf-q{display:grid;gap:14px}
-@media (max-width:759px){
+@media (max-width:959px){
   body.reviewing .mix.confuse{display:flex;flex-direction:column;flex:1 0 auto;gap:10px}
   /* 「← 词汇辨析」 right above says where this is: the small 词汇辨析 over the title goes, room for a question that runs
      longer on an iPhone SE (Safari, 674 of 667 px on main 880f237) */
