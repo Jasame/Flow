@@ -161,7 +161,7 @@ def _round(items, label, rng):
     for g in range(count):
         n = size + (g < extra)
         groups.append(items[at:at + n]); at += n
-    quick = lambda x: {'card': x['card'], 'text': x['text'], 'zh': x['zh'], 'pause': PAUSE}
+    quick = lambda x: {'card': x['card'], 'text': x['text'], 'norm': x['norm'], 'zh': x['zh'], 'pause': PAUSE}
     out = []
     for g, group in enumerate(groups, 1):
         out.append(_segment('words', f'{label}单词 第 {g} 组', group))
@@ -187,7 +187,7 @@ def plan(c, uid, minutes=10, now=None, heard=None):
     def item(pair):
         r, zh = pair
         new = r['state'] == 'new'
-        return {'card': r['id'], 'text': r['text'], 'zh': zh, 'new': new, 'pause': PAUSE_NEW if new else PAUSE,
+        return {'card': r['id'], 'text': r['text'], 'norm': r['norm'], 'zh': zh, 'new': new, 'pause': PAUSE_NEW if new else PAUSE,
                 'example': example_for(c, r['norm'], level) if r['kind'] == 'word' else None}
 
     parts = [[item(x) for x in part] for part in _parts(chosen)]
