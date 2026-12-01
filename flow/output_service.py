@@ -172,10 +172,11 @@ TURN_KEYS = {'original': ('original', 'from', 'wrong', 'error', 'mistake'),
              'why': ('why', 'reason', 'explanation', 'note')}
 
 
-def turn_fixes(raw):
+def turn_fixes(raw, most=TURN_FIXES):
     """A turn's corrections, the most important first, at most TURN_FIXES: the model may write correction as one
     {original, better, why}, as a list of them, with from/to (or another word for them), or put them in corrections.
-    One without a better part, or the same as one before it, is left out."""
+    One without a better part, or the same as one before it, is left out. most=None: all of them (dialog filters first,
+    then keeps TURN_FIXES, so one about an earlier line does not push out a good one)."""
     got = raw.get('correction')
     items = (got if isinstance(got, list) else [got]) + (raw.get('corrections') if isinstance(raw.get('corrections'), list) else [])
     out = []
@@ -186,7 +187,7 @@ def turn_fixes(raw):
         if not pick['better'] or any(_words(pick['original']) == _words(f['original']) and _words(pick['better']) == _words(f['better']) for f in out):
             continue
         out.append({'original': _clean(pick['original'], 0, 300), 'better': _clean(pick['better'], 1, 300), 'why': _clean(pick['why'], 0, 300)})
-    return out[:TURN_FIXES]
+    return out if most is None else out[:most]
 
 
 def _setup_line(scene, role):
@@ -311,7 +312,7 @@ def dialog(c, uid, data):
                     **({'challenge_met': met} if sc and sc['challenge'] and isinstance(met, bool) else {})}
         heard = mheard(raw.get('heard'), 500) if audio else text
         # a line said earlier corrected again, instead of the one just said, is left out (the round's turns are its own)
-        corrs = [f for f in turn_fixes(raw) if quotes(f['original'], heard) or not any(quotes(f['original'], t) for t in said)]
+        corrs = [f for f in turn_fixes(raw, None) if quotes(f['original'], heard) or not any(quotes(f['original'], t) for t in said)][:TURN_FIXES]
         # correction: the first, as before (pages from before two a turn show it); corrections: all of them (at most 2)
         out = {'heard': heard, 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), 'correction': corrs[0] if corrs else None,
                'corrections': corrs, 'hint': _clean(raw.get('hint') or '', 0, 200)}

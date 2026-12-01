@@ -289,6 +289,12 @@ class LiveSiteTests(unittest.TestCase):
         with patch('chat_service.request_model', return_value=(json.dumps(three, ensure_ascii=False), 'stop')), patch('tts_service.start'):
             r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': [{'role': 'ai', 'text': 'When?'}], 'text': said, 'request_id': 'live-two-0009'})
         self.assertEqual(r['result']['corrections'], two)  # two at most, the first ones
+        # one about an earlier line first: left out before the two are counted, so both of this line's stay (2026-12-01 audit)
+        before = {'reply': 'OK.', 'correction': [{'original': 'we goes', 'better': 'we go'}] + two}
+        with patch('chat_service.request_model', return_value=(json.dumps(before, ensure_ascii=False), 'stop')), patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'request_id': 'live-two-0010', 'text': said,
+                                          'history': [{'role': 'ai', 'text': 'Hi.'}, {'role': 'me', 'text': 'Then we goes home.'}, {'role': 'ai', 'text': 'When?'}]})
+        self.assertEqual(r['result']['corrections'], two)
         self.assertEqual(out.turn_fixes({'correction': None}), [])
         self.assertEqual(out.turn_fixes({'correction': 'null'}), [])
         # both originals come back with the history (a list now; a page from before sends one string): neither is praised
@@ -300,7 +306,8 @@ class LiveSiteTests(unittest.TestCase):
         self.assertEqual((code, r['result']['good']), (200, []))
 
     def test_the_page_shows_every_correction_of_a_line(self):
-        js = (Path(__file__).resolve().parents[1] / 'public' / 'next.js').read_text(encoding='utf-8')
+        # the page's sources, not the built next.js (not in git: a run without the build read an old one or none)
+        js = ''.join(f.read_text(encoding='utf-8') for f in sorted((Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next').glob('*.js')))
         self.assertIn('const turnFixes = x => x.corrections || (x.correction ? [x.correction] : []);', js)
         self.assertEqual(js.count('bubble(\'me\', me, turnFixHTML(fs)'), 2)  # the scene page and a material's dialogue
         self.assertEqual(js.count('fix: fs.map(f => f.original)'), 2)
