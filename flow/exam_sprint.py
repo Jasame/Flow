@@ -457,7 +457,7 @@ def get(c, uid, path, q):
     if path == '/api/next/exam/goal':
         if not uid:
             return {'error': '请先登录'}, 401
-        return {'goal': goal(c, uid), 'countdown': countdown(c, uid), 'exams': [{'id': k, 'title': ES.EXAMS[k]['title'], 'short': short(k)} for k in available()]}, 200
+        return {'today': _today().isoformat(), 'goal': goal(c, uid), 'countdown': countdown(c, uid), 'exams': [{'id': k, 'title': ES.EXAMS[k]['title'], 'short': short(k)} for k in available()]}, 200
     return None
 
 
