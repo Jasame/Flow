@@ -8,6 +8,8 @@ first rung. Every question here is original.
 """
 import hashlib, json, random, time
 
+import ui_lang
+
 DAY = 86400
 LADDER = (1, 3, 7, 21, 60)  # days until the next check, per rung
 
@@ -596,7 +598,8 @@ def placement_items(c, seed=None):
             for q in draw(c, n, want[n], rnd.random()):
                 out.append({**q, 'band': band, 'node': n})
     return {'bands': list(BANDS), 'per_band': PER_BAND, 'items': out,
-            'note': '这是语法起点小测，帮你选一个合适的起点，不是正式的等级考试。'}
+            'note': ui_lang.L('这是语法起点小测，帮你选一个合适的起点，不是正式的等级考试。',
+                              'This check helps you pick a starting point. It is not an official level test.')}
 
 
 def place(scores):

@@ -95,6 +95,18 @@ ERRORS = {
     '安全校验失败，请刷新页面': 'Security check failed. Please reload the page',
     '请求大小不正确': 'The request is the wrong size',
     '请先登录': 'Please sign in first',
+    # lab_service.run_job: an AI task that did not come through (我的文章 → AI 出题, and other AI tasks)
+    'AI 暂时无法完成这次任务，草稿还在，稍后再试一次。': 'The AI could not finish this time. Your draft is still here. Try again shortly.',
+    '这项 AI 功能这会儿用不了，草稿还在，稍后再试一次。': 'This AI feature is not available right now. Your draft is still here. Try again shortly.',
+    'AI 这次的回答不完整，没有保存。请再试一次。': "The AI's answer was incomplete and was not saved. Please try again.",
+    'AI 响应超时，草稿还在，稍后再试一次。': 'The AI took too long. Your draft is still here. Try again shortly.',
+    '模型或网关不支持此请求，请检查模型配置与音频大小。': 'The AI service cannot handle this request. Check the model settings and the audio size.',
+    'AI 服务这会儿太忙，请稍后再试；草稿还在。': 'The AI is too busy right now. Try again shortly; your draft is still here.',
+    'AI 服务暂时繁忙，请稍后重试或先练习内置材料。': 'The AI is busy for the moment. Try again later, or practice with the built-in texts.',
+    # chat_service.reserve: the day's AI use is full (the site's, or this account's; a paused account is below)
+    '今天的 AI 用量已满，北京时间早上 {n} 点恢复。': "Today's AI use is full. It comes back at {1} a.m. Beijing time.",
+    '本站今日 AI 调用额度已用完，请明天再来。': "The site's AI use for today is full. Please come back tomorrow.",
+    '你今天的 {n} 次 AI 调用已用完，北京时间早上 {n} 点重置。': 'You have used your {1} AI {1|call|calls} for today. The limit resets at {2} a.m. Beijing time.',
     # next_service.py: settings kept with the account
     '没有这个主题色': 'No such accent color',
     '没有这个语言': 'No such language',
@@ -316,7 +328,13 @@ ERRORS = {
     '这一句太短，换一句吧': 'This sentence is too short. Try another one',
     '翻译内容不完整': 'The translation is incomplete',
     '先取中文原句': 'Get the Chinese sentence first',
-    '只能练发音入门里的词，或词典里的单词': 'You can only practice words from Pronunciation basics or the dictionary',
+    '只能练发音入门里的词，或词典里的单词': 'You can only practice words from Sounds or the dictionary',
+    # audio_validation.py: a recording that cannot be taken
+    '音频参数不正确': 'The audio settings are not valid',
+    '音频格式不支持或超过 1.5 MB': 'That audio format is not supported, or the file is over 1.5 MB',
+    '音频编码不正确': 'The audio could not be read',
+    '音频大小不正确': 'The audio is the wrong size',
+    '音频内容与格式不匹配，请重新录制': 'The recording does not match its format. Please record it again',
     # pilot_service.py
     '这道题已经提交过，结果不会改变。': 'This question was already submitted. The result will not change',
     '现在不是这道题的步骤，请刷新。': 'This is not the step for this question. Please reload',

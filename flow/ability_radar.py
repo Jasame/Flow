@@ -11,6 +11,7 @@ This is an estimate to steer practice, not a certificate; it is never converted 
 import json, random, time
 
 import next_service as nx
+from ui_lang import L
 
 DIMS = (('listening', '听力'), ('reading', '阅读'), ('vocab', '词汇'), ('grammar', '语法'), ('speaking', '口语'), ('writing', '写作'))
 LABEL = dict(DIMS)
@@ -312,6 +313,28 @@ TASKS = {
         'C1': [('写一段评论：大学应不应该取消期末考试？考虑不同立场，给出有条件的结论。', 'Should universities abolish final exams?')],
     },
 }
+# 全英文界面: the task a learner reads on an English page, by the English question (which is what the AI is given, in either
+# language). The Chinese task above stays as it was.
+TASK_EN = {
+    'Tell me about your hometown.': 'Talk about your hometown: where it is, what good food it has, and what you like most about it.',
+    'What do you usually do at the weekend?': 'Talk about a usual weekend: what you do, who with, and why you like it.',
+    'Tell me about a trip you remember well.': 'Talk about a trip you remember well: where you went, what happened and what you learned.',
+    'Do you prefer learning online or in a classroom? Why?': 'Which suits you better, online study or classes in a room? Give your reasons.',
+    'Should young people work for a few years before doing a master\'s degree?':
+        'Some say young people should work for a few years before a master\'s degree. Do you agree? Give reasons and examples.',
+    'Describe something you changed your mind about.': 'Describe something you changed your mind about: what you thought before, and why that changed.',
+    'Should cities ban private cars from their centres?': 'Should cities keep private cars out of their centers? Weigh both sides and give your position.',
+    'How will AI change the way people learn languages?': 'Talk about how AI will change language learning: what opportunities and risks it brings.',
+    'Write a message inviting a friend to dinner.': 'Write a message inviting a friend to dinner at your home this weekend. Say when, where and what to bring.',
+    'Write an email to your teacher about missing a class.':
+        "Write an email to your teacher: you can't come to next week's class. Explain why and ask how to catch up.",
+    'What skill would you most like to learn, and how?': 'Write a paragraph: which skill do you most want to learn, why, and how will you learn it?',
+    'Does working from home do employees more good than harm?':
+        'Write a short text: does working from home do employees more good than harm? Give your view and two reasons.',
+    'Should universities abolish final exams?': 'Write a comment: should universities drop final exams? Consider different views and give a conclusion with conditions.',
+}
+
+
 RUBRIC = {'speaking': (('fluency', '流利度'), ('accuracy', '准确度'), ('range', '词汇句式'), ('pronunciation', '发音清晰度')),
           'writing': (('content', '内容切题'), ('organization', '结构衔接'), ('accuracy', '语言准确'), ('range', '词汇句式'))}
 
@@ -323,8 +346,9 @@ def task(c, uid, kind, seed=None):
     lv = level_of(cur) if cur is not None else ((nx.profile(c, uid) or {}).get('level') or 'B1')
     lv = lv if lv in TASKS[kind] else 'A2'
     zh, en = random.Random(seed).choice(TASKS[kind][lv])
-    return {'kind': kind, 'level': lv, 'task': zh, 'question': en,
-            'limit': '60 秒以内，至少说 30 秒' if kind == 'speaking' else '80–180 个英文词', 'minutes': 3 if kind == 'speaking' else 10}, 200
+    return {'kind': kind, 'level': lv, 'task': L(zh, TASK_EN[en]), 'question': en,
+            'limit': L('60 秒以内，至少说 30 秒', 'Up to 60 seconds; speak for at least 30') if kind == 'speaking' else L('80–180 个英文词', '80–180 English words'),
+            'minutes': 3 if kind == 'speaking' else 10}, 200
 
 
 def judged(c, uid, kind, data):

@@ -60,7 +60,7 @@
     '今天说过了': 'Done speaking today',
     '考官问 {n} 个问题，说完看四项估计分': 'The examiner asks {1} questions; then see estimated scores on 4 criteria',
     '考官问 {n} 个问题，说完看四项估计分（再练一轮）': 'The examiner asks {1} questions; then see estimated scores on 4 criteria (one more round)',
-    '这次多一条：{x}': 'One more rule this time: {1}', '换角色：你演{x}，AI 演{x}': 'Swap roles: you play {1}, the AI plays {2}',
+    '这次多一条：{x}': 'One more rule this time: {1}', '换角色：你演{x}，AI 演{x}': 'Roles swapped. You: {1}. AI: {2}',
     '和 AI 演一个情景，说四五句': 'Act out a scene with the AI, 4 or 5 lines',
     '听写三句': 'Dictation: 3 lines', '练耳朵，也练拼写': 'Trains your ear and your spelling', '今天 {n}/{n}': 'Today {1}/{2}',
     '错题和句型复习 · {n} 道': 'Review mistakes and patterns · {1} due',

@@ -15,6 +15,7 @@
     '可以这样写': 'Ways to write it', '收藏后会在单词里复习': 'Saved ones are reviewed in Words',
     '改过的地方': 'Corrections', '{n} 处': '{1}', '{n} 处 · 都在错题本里': '{1} · all in your mistake log', '{n} 处 · 其中 {n} 处在错题本里': '{1} · {2} in your mistake log',
     '去错题本复习这 {n} 处': 'Review these {1} in the mistake log', '示范': 'Model answer', 'AI 写的一版': 'A version by AI',
+    '加进错题本': 'Add to mistake log', '已加进错题本': 'Added to mistake log', '已加进错题本，到期会在「错题和句型复习」里考你': 'Added. It will come up in “Review mistakes and patterns” when due',
     '你写的': 'What you wrote', '展开全文': 'Show all',
     '读过的句子': 'Sentences you read', '{n} 句': '{1} {1|sentence|sentences}', '{n} 个词没读准': '{1} {1|word|words} to work on', '{n} 个词没读准 · 都在错题本里': '{1} {1|word|words} to work on · all in your mistake log', '{n} 个词没读准 · 其中 {n} 个在错题本里': '{1} {1|word|words} to work on · {2} in your mistake log',
     '读对 {n} / {n} 个词': '{1} of {2} words read right', '读了 {n} 遍，这是最后一遍': 'Read {1} times; this is the last one', '去错题本复习这 {n} 个词': 'Review {1} {1|word|words} in the mistake log', '{n} 分': '{1} pts', 'AI 听到的': 'What AI heard',
