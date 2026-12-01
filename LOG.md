@@ -1527,3 +1527,10 @@
   - #570 导入文章认格式分段，没格式的整块文字自动分段（补丁 0018 0043 0019 0062）（单词、听和说、今日和计划、开局和考试、内容、操作指南）
 - 自检：DEPLOYED，装了 11 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46600826315
+
+### b187 · 2026-12-01 16:12
+- main `d6d8978`，构建 `021faab`
+- 新合并的 PR（自 b186 起）：
+  - #574 MSI 代理说明：改成 FlClash（v2rayN 备用）（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46604625946
