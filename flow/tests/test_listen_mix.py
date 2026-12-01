@@ -132,6 +132,25 @@ class LessonTests(Case):
         want = 3 * w + 5 + ex + sum(len(lm.silence(s)) for s in (0.6, 3, 0.5, 0.5, 1.0))
         self.assertAlmostEqual(words['items'][0]['end'] - words['items'][0]['start'], lm.seconds(want), places=2)
 
+    def test_no_lesson_without_its_spoken_ai_notice(self):
+        self.voiced('苹果', '河流')
+        with self.assertRaises(lm.Missing):
+            lm.build(self.c, 1, self.plan, 'us-f')
+
+    def test_a_missing_example_leaves_the_word_in(self):
+        self.voiced(lm.AI_NOTE, '苹果', '河流')
+        self.plan['segments'][0]['items'][0]['example'] = {'text': 'One.', 'pack': 'campus-zz', 'i': 9, 'audio': 1}
+        out = lm.build(self.c, 1, self.plan, 'us-f')
+        self.assertEqual([i['word'] for i in out['chapters'][1]['items']], ['apple', 'river'])
+        self.assertEqual(out['left_out'], [])
+        self.assertEqual(out['chapters'][1]['items'][0]['zh'], '苹果')
+
+    def test_a_voice_tts_does_not_have_is_never_paid_for(self):
+        with patch.object(tts, 'ensure') as ensure:
+            with self.assertRaises(lm.Missing):
+                lm.make_tts(self.c, 1, '苹果', 'zh-nobody')
+            ensure.assert_not_called()
+
     def test_a_word_without_its_chinese_is_left_out_everywhere(self):
         self.voiced(lm.AI_NOTE, '苹果')
         out = lm.build(self.c, 1, self.plan, 'us-f')
@@ -176,14 +195,20 @@ class LessonTests(Case):
     def test_what_was_heard_from_the_stretches_played(self):
         self.voiced(lm.AI_NOTE, '苹果', '河流')
         out = lm.build(self.c, 1, self.plan, 'us-f')
-        (lm.folder(1) / f"{out['lesson']}.json").write_text(json.dumps(out))
+        (lm.folder(1) / f"lesson-{out['lesson']}.json").write_text(json.dumps(out))
         apple = [i for ch in out['chapters'] for i in ch['items'] if i.get('word') == 'apple']
-        played = [[apple[0]['start'], apple[0]['end']], [apple[1]['start'], apple[1]['start'] + 0.1]]
+        a0, a1 = apple[0], apple[1]
+        played = [[a0['start'], a0['end']], [a1['start'], a1['start'] + 0.1]]
         got = lm.heard(self.c, 1, out['lesson'], played)
         self.assertEqual(len(got), 1)
         self.assertEqual((got[0]['kind'], got[0]['card'], got[0]['count']), ('words', self.cards['apple'], 1))
-        self.assertEqual(lm.heard(self.c, 2, out['lesson'], played), [])  # another learner has no such lesson
-        self.assertEqual(lm.heard(self.c, 1, '../x', played), [])
+        self.assertIsInstance(got[0]['seconds'], int)
+        # sent again with overlaps (offline resend, a jump back): the same answer, nothing counted twice
+        again = played + [[a0['start'] + 1, a0['end']], [a0['start'], a0['start'] + 2]]
+        self.assertEqual(lm.heard(self.c, 1, out['lesson'], again), got)
+        self.assertIsNone(lm.heard(self.c, 2, out['lesson'], played))  # another learner has no such lesson
+        self.assertIsNone(lm.heard(self.c, 1, '../x', played))
+        self.assertIsNone(lm.heard(self.c, 1, 'today-10', played))  # the day's pin is not a lesson
 
     def test_deleting_the_account_takes_the_lessons(self):
         self.voiced(lm.AI_NOTE, '苹果', '河流')
@@ -236,6 +261,30 @@ class SessionTests(Case):
         lm.session(self.c, 1, {'minutes': ['10'], 'next': ['1']})
         self.assertEqual(self.calls, [10, 10])
 
+    def test_a_piece_that_failed_is_tried_again_later_not_kept_for_the_day(self):
+        def make(c, who, text, voice):
+            if text == '河流':
+                raise RuntimeError('gateway hiccup')  # not a Missing: still only this piece
+            self.voiced(text, voice=voice)
+        with patch.object(lm, 'make_tts', make), patch.object(tts, 'CONNECT', app.db):
+            body, st = lm.session(self.c, 1, {'minutes': ['10'], 'next': ['1']}, wait=True)
+            self.assertEqual((st, body['again']), (202, '/api/next/listen-session?minutes=10'))
+            body, st = lm.session(self.c, 1, {'minutes': ['10']})
+            self.assertEqual(st, 200)
+            self.assertEqual([x['why'] for x in body['left_out']], ['no_zh'])
+            self.assertNotIn('out', json.loads(lm._pin(1, 10).read_text()))  # not fixed for the day
+            key = (1, self.plan['lesson'])
+            lm._MAKING[key]['at'] -= lm.RETRY + 1
+            self.assertEqual(lm.session(self.c, 1, {'minutes': ['10']}, wait=True)[1], 202)  # tried again
+
+    def test_without_the_chinese_voice_no_lesson_and_nothing_paid(self):
+        with patch.object(tts, 'CONNECT', app.db), patch.object(tts, 'ensure') as ensure, \
+                patch.object(tts, 'ZH_VOICES', {}, create=True):
+            self.assertEqual(lm.session(self.c, 1, {'minutes': ['10']}, wait=True)[1], 202)
+            body, st = lm.session(self.c, 1, {'minutes': ['10']})
+        self.assertEqual((st, body['code']), (503, 'voice'))
+        ensure.assert_not_called()
+
     def test_no_words_no_lesson(self):
         self.plan['segments'] = []
         body, st = lm.session(self.c, 1, {'minutes': ['10']})
@@ -276,6 +325,7 @@ class RouteTests(Case):
         self.assertEqual(self.call(out['audio'], 2)[0], 404)  # another learner
         self.assertEqual(self.call(out['audio'])[0], 404)     # signed out
         self.assertEqual(self.call('/audio/listen/..%2F1%2Fx.m4a', 1)[0], 404)
+        self.assertEqual(self.call(out['audio'][:-4] + '.mp4', 1)[0], 200)  # the same file, as narration has both
 
     def test_the_route_is_there_on_the_beta_only(self):
         self.assertEqual(self.call('/api/next/listen-session?minutes=15', 1)[0], 400)

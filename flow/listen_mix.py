@@ -29,11 +29,13 @@ RATE, SFI, AOT, CHANNELS = 24000, 6, 2, 1   # AAC-LC, 24 kHz, mono: every record
 FRAME = 1024                                # samples per AAC frame
 SILENT = bytes.fromhex('00d00007')          # an AAC-LC mono frame of digital silence
 PAD, TAIL = 0.12, 0.08                      # seconds of a recording's own quiet kept before and after a cut
-KEEP_DAYS = 3
+KEEP_DAYS = 3                               # a finished lesson file; made again from its plan when asked for later
+LESSON_DAYS = 7                             # a lesson's chapters, for 「听过」 sent late from an offline phone (B1)
+RETRY = 600                                 # seconds before pieces that could not be made are tried again
 LENGTHS = (10, 20)
 ZH_VOICE = 'zh-xc'                          # the Chinese voice (tts_service.ZH_VOICES); the user picks after samples
 AI_NOTE = '以下语音由 AI 合成'               # the lesson's first words (b7-cost.md §3)
-NAME = re.compile(r'[0-9a-f]{32}\.m4a')
+NAME = re.compile(r'[0-9a-f]{32}\.(?:m4a|mp4)')  # .mp4 is the same file (as narration has both)
 LESSON = re.compile(r'[0-9A-Za-z_-]{8,64}')
 
 # seconds of silence in a word's script (b2-words.md §2): word → 0.6 → word → recall → 中文 → 0.5 → example → 0.5 → word
@@ -68,6 +70,8 @@ def cut(path, start, end, pad=PAD, tail=TAIL):
     if not _config_ok(aot, sfi, ch) or scale != RATE:
         raise Missing('format')
     frame = lambda t: max(0, min(len(starts) - 1, bisect_right(starts, t) - 1))
+    if not 0 <= start < end:
+        raise Missing('timing')
     first, last = frame(prime + max(0.0, start - pad) * scale), frame(prime + (end + tail) * scale)
     return [buf[offsets[k]:offsets[k] + sizes[k]] for k in range(first, last + 1)]
 
@@ -187,9 +191,9 @@ SLOW = {0.75: 's075', 0.6: 's060'}  # the slow narration (Kokoro, read slowly; B
 def _narration(voice, pack, ext, speed=1):
     if speed == 1:
         return nx.audio_file(voice, pack, ext)
-    if SLOW.get(speed) and voice in nx.VOICES and nx.NARRATION_ID.fullmatch(pack or ''):
-        f = nx.AUDIO_DIR / SLOW[speed] / voice / f'{pack}.{ext}'
-        return f if f.is_file() else None
+    if SLOW.get(speed) and voice in nx.VOICES and nx.NARRATION_ID.fullmatch(pack or '') and ext in ('m4a', 'json'):
+        rel = f'{SLOW[speed]}/{voice}/{pack}.{ext}'
+        return __import__('media').path(rel, nx.AUDIO_DIR / rel)  # from R2 too once it is listed there
     return None
 
 
@@ -197,7 +201,8 @@ def _voices(pack, speed=1):
     if speed == 1:
         return nx.audio_index()[0].get(pack) or []
     try:
-        return json.loads((nx.AUDIO_DIR / 'index-slow.json').read_text()).get(pack, {}).get(SLOW.get(speed), [])
+        f = __import__('media').path('index-slow.json', nx.AUDIO_DIR / 'index-slow.json')
+        return json.loads(f.read_text()).get(pack, {}).get(SLOW.get(speed), []) if f else []
     except (OSError, ValueError, AttributeError):
         return []
 
@@ -207,6 +212,27 @@ def _timings(voice, pack, speed=1):
     if not f:
         raise Missing('narration')
     return json.loads(f.read_text())
+
+
+def sentence_count(voice, pack, speed=1):
+    """How many sentences a material's narration has (in this voice, else another that has it); 0 when none here."""
+    index = _voices(pack, speed)
+    for v in [voice] + [x for x in index if x != voice]:
+        if v in index:
+            try:
+                return len(_timings(v, pack, speed)['sentences'])
+            except (Missing, OSError, ValueError, KeyError, TypeError):
+                continue
+    return 0
+
+
+def sentence_text(pack, i):
+    """The words of sentence i of a narrated material (for the page to show), or None."""
+    try:
+        found = __import__('vocab_service').examples_index()[1].get(pack)
+        return found[1][i] if found else None
+    except (IndexError, TypeError, KeyError):
+        return None
 
 
 def sentence_frames(voice, pack, i, j=None, speed=1):
@@ -254,13 +280,17 @@ def tts_file(text, voice):
     return aac_dir() / voice / (tts_service.name_of(text, voice)[:-4] + '.aac')
 
 
+def _zh(voice):
+    return str(voice).startswith('zh')
+
+
 def tts_frames(text, voice):
     """A sentence in the server voice, from the AAC kept for everyone; Missing when it has not been made."""
     f = tts_file(tts_service_norm(text), voice)
     try:
         return adts_frames(f.read_bytes())
-    except OSError:
-        raise Missing('tts')
+    except (OSError, Missing):
+        raise Missing('zh' if _zh(voice) else 'tts')
 
 
 def tts_service_norm(text):
@@ -275,22 +305,24 @@ def make_tts(c, who, text, voice):
     f = tts_file(text, voice)
     if f.is_file():
         return False
+    if voice not in tts_service.VOICES and voice not in getattr(tts_service, 'ZH_VOICES', {}):
+        raise Missing('voice')  # ensure() would say it in another voice instead
     try:
         _, made = tts_service.ensure(c, who, text, voice)
-    except (ValueError, LookupError, PermissionError, OSError) as e:
-        raise Missing(type(e).__name__)
-    mp3 = tts_service.directory() / voice / tts_service.name_of(text, voice)
-    try:
+        mp3 = tts_service.directory() / voice / tts_service.name_of(text, voice)
         data = transcode(mp3.read_bytes())
         f.parent.mkdir(parents=True, exist_ok=True)
         tts_service._store(f, data)
-    except OSError as e:
-        raise Missing('store: %s' % type(e).__name__)
+    except Missing:
+        raise
+    except Exception as e:  # noqa: BLE001  (caps, gateway, folder, ffmpeg's time limit, the database): left out for now
+        raise Missing(type(e).__name__)
     return made
 
 
 # ---------- segments → atoms ----------
-# An atom: ('word', norm, voice?) · ('sentence', pack, i, j, speed?, voice?) · ('tts', text, voice) · ('silence', seconds).
+# An atom: ('word', norm, voice?) · ('sentence', pack, i, j, speed?, voice?) · ('tts', text, voice) · ('silence', seconds)
+# · ('opt', [atoms]): all of them, or nothing when one is missing (an example: the word is played without it).
 # Each segment kind gives [(item or None, [atoms])]: an item is a chapter's entry (a word, a sentence, a line).
 
 def _norm(c, uid, item):
@@ -301,7 +333,11 @@ def _norm(c, uid, item):
 
 
 def _word_entry(c, uid, item):
-    return {'word': item.get('text'), 'card': item.get('card')}
+    return {'word': item.get('text'), 'card': item.get('card'), 'zh': item.get('zh')}
+
+
+def _pause(item):
+    return item.get('pause') if isinstance(item.get('pause'), (int, float)) else 3
 
 
 def kind_words(c, uid, seg, base):
@@ -310,12 +346,12 @@ def kind_words(c, uid, seg, base):
     for item in seg.get('items') or []:
         voice = item.get('voice') or seg.get('voice') or base
         w = ('word', _norm(c, uid, item), voice)
-        atoms = [w, ('silence', GAP_REPEAT), w, ('silence', item.get('pause') or 3), ('tts', item.get('zh') or '', ZH_VOICE)]
+        atoms = [w, ('silence', GAP_REPEAT), w, ('silence', _pause(item)), ('tts', item.get('zh') or '', ZH_VOICE)]
         ex = item.get('example') or None
         if ex and ex.get('pack') is not None and ex.get('i') is not None:
-            atoms += [('silence', GAP_AFTER_ZH), ('sentence', ex['pack'], int(ex['i']), None, 1, voice)]
+            atoms.append(('opt', [('silence', GAP_AFTER_ZH), ('sentence', ex['pack'], int(ex['i']), None, 1, voice)]))
         elif ex and ex.get('text'):
-            atoms += [('silence', GAP_AFTER_ZH), ('tts', ex['text'], voice)]
+            atoms.append(('opt', [('silence', GAP_AFTER_ZH), ('tts', ex['text'], voice)]))
         atoms += [('silence', GAP_AFTER_EXAMPLE), w, ('silence', GAP_WORDS)]
         out.append((_word_entry(c, uid, item), atoms))
     return out
@@ -326,7 +362,7 @@ def kind_review(c, uid, seg, base):
     out = []
     for item in seg.get('items') or []:
         voice = item.get('voice') or seg.get('voice') or base
-        out.append((_word_entry(c, uid, item), [('word', _norm(c, uid, item), voice), ('silence', item.get('pause') or 3),
+        out.append((_word_entry(c, uid, item), [('word', _norm(c, uid, item), voice), ('silence', _pause(item)),
                                                   ('tts', item.get('zh') or '', ZH_VOICE), ('silence', GAP_WORDS)]))
     return out
 
@@ -337,11 +373,8 @@ def kind_listen(c, uid, seg, voice):
     pack, voice = seg.get('pack'), seg.get('voice') or voice
     out = []
     for speed in seg.get('speed') or [1]:
-        try:
-            n = len(_timings(voice, pack, speed)['sentences'])
-        except (Missing, OSError, ValueError, KeyError, TypeError):
-            continue
-        out += [({'pack': pack, 'i': i, 'speed': speed}, [('sentence', pack, i, None, speed, voice), ('silence', GAP_SENTENCE)]) for i in range(n)]
+        out += [({'pack': pack, 'i': i, 'speed': speed, 'text': sentence_text(pack, i)},
+                 [('sentence', pack, i, None, speed, voice), ('silence', GAP_SENTENCE)]) for i in range(sentence_count(voice, pack, speed))]
     return out
 
 
@@ -369,14 +402,27 @@ def atoms_of(c, uid, plan, voice, intro=True):
     return out
 
 
+def _flat(atoms):
+    for a in atoms:
+        if a[0] == 'opt':
+            yield from _flat(a[1])
+        else:
+            yield a
+
+
 def tts_needed(chapters):
-    return list(dict.fromkeys((a[1], a[2]) for _, entries in chapters for _, atoms in entries for a in atoms if a[0] == 'tts' and a[1]))
+    return list(dict.fromkeys((a[1], a[2]) for _, entries in chapters for _, atoms in entries for a in _flat(atoms) if a[0] == 'tts' and a[1]))
 
 
 def render(chapters, voice):
     """(frames, chapters out, left out). An entry whose audio is missing (a word without its sound or its Chinese) is
     left out of the lesson everywhere it comes (a word cannot be recalled without its meaning)."""
     def piece(a):
+        if a[0] == 'opt':
+            try:
+                return [f for x in a[1] for f in piece(x)]
+            except Missing:
+                return []
         if a[0] == 'silence':
             return silence(a[1])
         if a[0] == 'word':
@@ -385,7 +431,7 @@ def render(chapters, voice):
             return sentence_frames(a[5] if len(a) > 5 else voice, a[1], a[2], a[3], a[4] if len(a) > 4 else 1)
         if a[0] == 'tts':
             if not a[1]:
-                raise Missing('text')
+                raise Missing('zh' if _zh(a[2]) else 'text')
             return tts_frames(a[1], a[2])
         raise Missing(a[0])
 
@@ -415,7 +461,7 @@ def render(chapters, voice):
             if entry:
                 items.append({'start': round(seconds(a), 3), 'end': round(seconds(len(frames)), 3), **{k: v for k, v in entry.items() if v is not None}})
         out.append({**head, 'start': round(seconds(start), 3), 'end': round(seconds(len(frames)), 3), 'items': items})
-    left = [{'card': e.get('card'), 'text': e.get('word'), 'why': 'no_audio' if why in ('word', 'narration') else 'no_zh'} for e, why in bad.values()]
+    left = [{'card': e.get('card'), 'text': e.get('word'), 'why': 'no_zh' if why == 'zh' else 'no_audio'} for e, why in bad.values()]
     return frames, out, left
 
 
@@ -432,20 +478,46 @@ def forget(uid):
 
 
 def prune(uid, now=None):
-    cut_at = (now or time.time()) - KEEP_DAYS * 86400
-    for f in folder(uid).glob('*'):
+    """Lesson files after KEEP_DAYS, chapters (lesson-*.json) after LESSON_DAYS, a day's pin after two days."""
+    now = now or time.time()
+    days = lambda f: LESSON_DAYS if f.name.startswith('lesson-') else 2 if f.name.startswith('today-') else KEEP_DAYS
+    d = folder(uid)
+    for f in d.glob('*'):
         try:
-            if f.stat().st_mtime < cut_at:
+            if f.stat().st_mtime < now - days(f) * 86400:
                 f.unlink()
         except OSError:
             pass
+    try:
+        d.rmdir()  # only when empty
+    except OSError:
+        pass
+
+
+_SWEPT = {'at': 0.0}
+
+
+def sweep(now=None):
+    """Every learner's old lessons (at most once an hour, from any lesson request): a learner who stops listening
+    keeps nothing past KEEP_DAYS / LESSON_DAYS. Also forgets pieces that were being made over an hour ago."""
+    now = now or time.time()
+    if now - _SWEPT['at'] < 3600:
+        return
+    _SWEPT['at'] = now
+    base = Path(__import__('console_ops').data_dir()) / 'listen'
+    for d in base.glob('*'):
+        if d.name.isdigit():
+            prune(int(d.name), now)
+    with _GUARD:
+        for k in [k for k, v in _MAKING.items() if now - v['at'] > 3600]:
+            _MAKING.pop(k, None)
 
 
 def audio_file(uid, name):
-    """The learner's lesson file for /audio/listen/<name>, or None."""
+    """The learner's lesson file for /audio/listen/<name> (.m4a or .mp4), or None."""
     if not uid or not NAME.fullmatch(name or ''):
         return None
-    f = folder(uid) / name
+    f = folder(uid) / (name[:-4] + '.m4a')
     return f if f.is_file() else None
 
 
@@ -469,7 +541,9 @@ def build(c, uid, plan, voice, intro=True):
     chapters = atoms_of(c, uid, plan, voice, intro)
     frames, out, left = render(chapters, voice)
     left = (plan.get('left_out') or []) + left
-    if not frames:
+    if intro and not (out and out[0]['kind'] == 'intro'):
+        raise Missing('intro')  # never a lesson without its spoken AI notice
+    if not frames or len(out) <= int(bool(intro)):
         return {'lesson': None, 'chapters': [], 'left_out': left, 'why': 'no_words'}
     key = hashlib.sha256(json.dumps([voice, out], sort_keys=True).encode() + b''.join(frames)).hexdigest()[:32]
     name = key + '.m4a'
@@ -481,11 +555,13 @@ def build(c, uid, plan, voice, intro=True):
         os.utime(f)
     words = len({i.get('card') for ch in out for i in ch['items'] if i.get('card')})
     return {'lesson': plan.get('lesson'), 'audio': '/audio/listen/' + name, 'duration': round(seconds(len(frames)), 3),
-            'size': f.stat().st_size, 'minutes': plan.get('minutes'), 'words': words, 'chapters': out, 'left_out': left, 'ai': True}
+            'size': f.stat().st_size, 'minutes': plan.get('minutes'), 'words': words, 'chapters': out, 'left_out': left, 'ai': True,
+            'expires': int(time.time()) + KEEP_DAYS * 86400}
 
 
 # ---------- GET /api/next/listen-session ----------
-_MAKING, _GUARD = {}, threading.Lock()   # (uid, lesson) → {'ready', 'total', 'done'}
+_MAKING, _GUARD = {}, threading.Lock()   # (uid, lesson) → {'ready', 'total', 'done', 'failed', 'at'}
+_WORKERS = threading.BoundedSemaphore(2)  # lessons whose pieces are being made at once (gateway calls, ffmpeg)
 
 
 def _pin(uid, minutes):
@@ -510,18 +586,19 @@ def _make_missing(uid, key, needs):
     """Make the server-voice pieces a lesson still needs, one by one (a thread: the page asks again meanwhile)."""
     state = _MAKING[key]
     try:
-        c = __import__('tts_service').CONNECT()
-        try:
-            for text, v in needs:
-                try:
-                    make_tts(c, uid, text, v)
-                except Missing:
-                    pass
-                state['ready'] += 1
-        finally:
-            c.close()
-    except Exception:  # noqa: BLE001  (the next request renders what there is)
-        pass
+        with _WORKERS:
+            c = __import__('tts_service').CONNECT()
+            try:
+                for text, v in needs:
+                    try:
+                        make_tts(c, uid, text, v)
+                    except Exception:  # noqa: BLE001  (Missing and anything else: this piece only)
+                        state['failed'] += 1
+                    state['ready'] += 1
+            finally:
+                c.close()
+    except Exception:  # noqa: BLE001  (no connection: the next request renders what there is, and tries again later)
+        state['failed'] = max(1, state['failed'])
     finally:
         state['done'] = True
 
@@ -538,6 +615,7 @@ def session(c, uid, query, wait=False):
         minutes = 0
     if minutes not in LENGTHS:
         return {'error': '时长只能是 10 或 20 分钟'}, 400
+    sweep()
     pinned = None if (query.get('next') or [''])[0] == '1' else _today(uid, minutes)
     out = (pinned or {}).get('out')
     if out and audio_file(uid, str(out.get('audio', '')).rsplit('/', 1)[-1]):
@@ -555,25 +633,34 @@ def session(c, uid, query, wait=False):
     chapters = atoms_of(c, uid, plan, voice)
     needs = [(t, v) for t, v in tts_needed(chapters) if not tts_file(tts_service_norm(t), v).is_file()]
     key = (uid, plan.get('lesson'))
+    state = _MAKING.get(key)
     if needs:
         with _GUARD:
             state = _MAKING.get(key)
+            if state and state['done'] and time.time() - state['at'] > RETRY:
+                state = None  # what failed a while ago is tried again
             started = state is None
             if started:
-                state = _MAKING[key] = {'ready': 0, 'total': len(needs), 'done': False}
+                state = _MAKING[key] = {'ready': 0, 'total': len(needs), 'done': False, 'failed': 0, 'at': time.time()}
                 t = threading.Thread(target=_make_missing, args=(uid, key, needs), daemon=True)
                 t.start()
         if started and wait:
             t.join()
         if started or not state['done']:  # the page asks again in a moment; what could not be made is left out then
-            return {'lesson': plan.get('lesson'), 'status': 'preparing', 'ready': state['ready'], 'total': state['total']}, 202
-    _MAKING.pop(key, None)
-    prune(uid)
-    out = build(c, uid, plan, voice)
+            return {'lesson': plan.get('lesson'), 'status': 'preparing', 'ready': state['ready'], 'total': state['total'],
+                    'again': f'/api/next/listen-session?minutes={minutes}'}, 202  # without next=1: the same lesson
+    try:
+        out = build(c, uid, plan, voice)
+    except Missing:
+        return {'error': '随身听的声音暂时准备不好，过一会儿再试', 'code': 'voice'}, 503
+    complete = not needs
+    if complete:
+        _MAKING.pop(key, None)
     if out.get('audio'):
-        _write(_pin(uid, minutes), json.dumps({'day': _day(), 'plan': plan, 'out': out}).encode())
+        if complete:  # a lesson with pieces left out for a passing failure is not kept for the day: tried again later
+            _write(_pin(uid, minutes), json.dumps({'day': _day(), 'plan': plan, 'out': out}).encode())
         if LESSON.fullmatch(str(out.get('lesson') or '')):
-            _write(folder(uid) / f"{out['lesson']}.json", json.dumps(out).encode())
+            _write(folder(uid) / f"lesson-{out['lesson']}.json", json.dumps(out).encode())
     return out, 200
 
 
@@ -583,25 +670,39 @@ def lesson(uid, lesson_id):
     if not LESSON.fullmatch(str(lesson_id or '')):
         return None
     try:
-        return json.loads((folder(uid) / f'{lesson_id}.json').read_text())
+        d = json.loads((folder(uid) / f'lesson-{lesson_id}.json').read_text())
     except (OSError, ValueError):
         return None
+    return d if isinstance(d, dict) and isinstance(d.get('chapters'), list) else None
+
+
+MOST_HEARD = 100
 
 
 def heard(c, uid, lesson_id, played, share=0.6):
-    """What a learner heard of a lesson, from the stretches the page says it played ([[start, end], ...] in seconds of
-    the file): [{kind: 'words', card, count, seconds} | {kind: 'listen', pack, count, seconds}], one per card or
-    material. An entry counts once each time at least `share` of it was played; seconds are the time played inside it."""
+    """What a learner heard of a lesson, from the stretches the page says it played since the lesson began
+    ([[start, end], ...] in seconds of the file, overlaps allowed: they are merged, so sending them again counts
+    nothing twice): [{kind: 'words', card, count, seconds} | {kind: 'listen', pack, count, seconds}], one per card or
+    material, at most MOST_HEARD. count: the entries of that card or material played for at least `share` of their
+    length (a word comes three times in a lesson); seconds: whole seconds played inside them.
+    None when there is no such lesson of this learner's (kept LESSON_DAYS), so the caller can say 404."""
     out_lesson = lesson(uid, lesson_id)
     if not out_lesson:
-        return []
-    spans = []
-    for p in played or []:
+        return None
+    raw = []
+    for p in played if isinstance(played, list) else []:
         try:
             a, b = float(p[0]), float(p[1])
-        except (TypeError, ValueError, IndexError):
+        except (TypeError, ValueError, IndexError, KeyError):
             continue
-        if 0 <= a < b <= out_lesson['duration'] + 1:
+        a, b = max(0.0, a), min(b, float(out_lesson.get('duration') or 0) + 1)
+        if a < b:
+            raw.append((a, b))
+    spans = []
+    for a, b in sorted(raw):
+        if spans and a <= spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], b))
+        else:
             spans.append((a, b))
     found = {}
     for ch in out_lesson['chapters']:
@@ -616,4 +717,4 @@ def heard(c, uid, lesson_id, played, share=0.6):
             row = found.setdefault(key, {'kind': key[0], 'card' if key[0] == 'words' else 'pack': key[1], 'count': 0, 'seconds': 0.0})
             row['count'] += int(min(got, length) >= share * length)
             row['seconds'] += min(got, length)
-    return [{**r, 'seconds': round(r['seconds'])} for r in found.values()]
+    return [{**r, 'seconds': int(round(r['seconds']))} for r in found.values()][:MOST_HEARD]
