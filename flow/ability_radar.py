@@ -399,3 +399,123 @@ def judged(c, uid, kind, data):
         result['result']['index'] = round(idx, 1)
         result['result']['recorded'] = record(c, uid, kind, idx, {'question': question, 'scores': r['scores'], 'level': r['level']})
     return result, status
+
+
+# ---------------------------------------------------------------- 路径 (路径 × 场景 第一期 2d; the user, 2026-12-01)
+# A path says where a learner is on a longer road: who they are (next_service identity, grade) → a route of four stages →
+# the stage they are in → that stage's milestones. Nothing here is stored as done: every milestone is counted from what
+# the learner really did (word-book cards, grammar points, dictation, this radar), so changing the route keeps all of it
+# and deleting a record changes the count (页面说的和真实状态对得上). Only the learner's own pick of a stage is kept
+# (next_profiles.path_stage). The 内测版 only (next_service.phase1). Wording is D2's: a practice route by 语流, never an
+# official course; a level is 语流's estimate. The first route is for English majors; the others come with 第二期.
+PATHS = {'tem': {
+    'title': ('给英语专业同学的练习路线', 'A practice route for English majors'),
+    'stages': (
+        {'key': 'base', 'title': ('打基础', 'Foundations'), 'sub': ('语法、核心词', 'Grammar, core words'),
+         'radar': {'vocab': 'B1', 'grammar': 'B1', 'reading': 'B1'},
+         'milestones': (('grammar', 'A2'), ('grammar', 'B1'), ('book', 'core'), ('radar', None))},
+        {'key': 'tem4', 'title': ('备考专四', 'Preparing for TEM-4'), 'sub': ('听写、专四常考词、语法到 B2', 'Dictation, TEM-4 words, grammar to B2'),
+         'radar': {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'},
+         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('dictation', 20), ('radar', None))},
+        {'key': 'express', 'title': ('练表达', 'Expression'), 'sub': ('翻译、写作、泛读', 'Translation, writing, wide reading'), 'radar': {}, 'milestones': ()},
+        {'key': 'tem8', 'title': ('备考专八 / 考研 / 求职', 'TEM-8, postgraduate exams, job hunting'), 'sub': ('', ''), 'radar': {}, 'milestones': ()}),
+    'by_grade': {1: 'base', 2: 'tem4', 3: 'express', 4: 'tem8', 5: 'tem8'}, 'by_exam': {'tem4': 'tem4', 'tem8': 'tem8'}}}
+BOOK_NAME = {'tem4': ('专四常考词（语流自编）', 'TEM-4 words (compiled by Flow)'), 'core': ('核心词', 'Core words')}
+DICTATION_DAYS, DICTATION_PASS = 60, 0.8
+
+
+def path_schema(c):
+    if 'path_stage' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        c.execute('ALTER TABLE next_profiles ADD COLUMN path_stage TEXT')  # the stage the learner picked themself, or NULL
+
+
+def _L(pair):
+    return __import__('ui_lang').L(*pair)
+
+
+def _milestone(c, uid, kind, arg, stage, memo, now):
+    """One milestone as it stands now: {key, title, n, total, done, open}; None when there is nothing to count it from."""
+    if kind == 'grammar':
+        if 'graph' not in memo:
+            memo['graph'] = nx.graph_states(c, uid)
+        nodes = [n for n in memo['graph'] if nx.node_level(n) == arg]
+        n = sum(1 for k in nodes if memo['graph'][k]['status'] == 'solid')
+        return {'key': 'grammar-' + arg.lower(), 'title': _L(('语法 %s 的点都通过' % arg, 'Every %s grammar point passed' % arg)),
+                'n': n, 'total': len(nodes), 'open': '#/graph'} if nodes else None
+    if kind == 'book':
+        vs = __import__('vocab_service')
+        words = vs.book_words().get(arg)
+        if not words:
+            return None
+        if 'studied' not in memo:  # 已学, as the word page counts it: reviewed at least once, or marked known
+            memo['studied'] = {r['norm'] for r in c.execute('SELECT norm, state, known FROM next_cards WHERE user_id=? AND ' + vs.WORDS, (uid,))
+                               if r['state'] != 'new' or r['known']}
+            memo['skip'] = (vs.plan(c, uid) or {}).get('skip_rank') or 0
+        n = sum(1 for _, w in words if w in memo['studied'])
+        n = min(len(words), n + sum(1 for r, w in words if r <= vs._skip_below(arg, memo['skip']) and w not in memo['studied']))
+        return {'key': 'book-' + arg, 'title': _L(BOOK_NAME.get(arg, (vs.book_title(arg), vs.book_title(arg)))), 'n': n, 'total': len(words), 'open': '#/vocab'}
+    if kind == 'dictation':  # texts dictated in the last 60 days whose words were mostly right (a text counts once)
+        n = c.execute("SELECT COUNT(*) FROM (SELECT pack FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack IS NOT NULL AND created>? "
+                      'GROUP BY pack HAVING AVG(score)>=?)', (uid, now - DICTATION_DAYS * DAY, DICTATION_PASS)).fetchone()[0]
+        return {'key': 'dictation', 'title': _L(('听写 %d 篇，正确率过八成' % arg, '%d texts dictated, over 80%% right' % arg)), 'n': min(n, arg), 'total': arg, 'open': '#/library'}
+    if kind == 'radar' and stage['radar']:
+        if 'cur' not in memo:
+            memo['cur'] = current(c, uid, now)
+        want = stage['radar']
+        n = sum(1 for k, lv in want.items() if memo['cur'][k]['index'] is not None and memo['cur'][k]['index'] >= goal_index(lv))
+        names = '、'.join(LABEL[k] for k in want)
+        en = ', '.join(k.capitalize() for k in want)
+        lv = sorted(set(want.values()))[-1]
+        return {'key': 'radar', 'title': _L(('%s到 %s（语流估算）' % (names, lv), '%s at %s (Flow\'s estimate)' % (en, lv))), 'n': n, 'total': len(want), 'open': '#/radar/test'}
+    return None
+
+
+def path(c, uid, now=None):
+    """GET /api/next/path: the learner's route, the stage they are in and its milestones; {'path': None} without one
+    (no identity said, or a route that is not written yet)."""
+    now = now or time.time()
+    prof = nx.profile(c, uid) or {}
+    route = PATHS.get(prof.get('identity'))
+    if not route:
+        return {'path': None}
+    keys = [s['key'] for s in route['stages']]
+    r = c.execute('SELECT path_stage FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    picked = r['path_stage'] if r and r['path_stage'] in keys else None
+    stage_key = picked or route['by_grade'].get(prof.get('grade')) or route['by_exam'].get(prof.get('exam')) or keys[0]
+    at = keys.index(stage_key)
+    memo, counted = {}, {}
+
+    def milestones(s):
+        if s['key'] not in counted:
+            out = []
+            for kind, arg in s['milestones']:
+                m = _milestone(c, uid, kind, arg, s, memo, now)
+                if m:
+                    out.append({**m, 'done': m['n'] >= m['total']})
+            counted[s['key']] = out
+        return counted[s['key']]
+    # the stage shown in full: the one the learner is in, or (its practice not written yet) the latest one before it that has some
+    shown = next((i for i in range(at, -1, -1) if route['stages'][i]['milestones']), None)
+    stages = []
+    for i, s in enumerate(route['stages']):
+        ms = milestones(s) if s['milestones'] and i <= at else []
+        state = 'now' if i == at else 'later' if i > at else 'done' if ms and all(m['done'] for m in ms) else 'open'
+        stages.append({'key': s['key'], 'title': _L(s['title']), 'sub': _L(s['sub']), 'state': state, 'ready': bool(s['milestones'])})
+    ms = milestones(route['stages'][shown]) if shown is not None else []
+    return {'path': prof['identity'], 'title': _L(route['title']), 'stage': stage_key, 'stage_source': 'picked' if picked else 'grade' if route['by_grade'].get(prof.get('grade')) else 'default',
+            'stages': stages, 'shown': route['stages'][shown]['key'] if shown is not None else None,
+            'shown_title': _L(route['stages'][shown]['title']) if shown is not None else '',
+            'milestones': ms, 'done': sum(1 for m in ms if m['done']), 'total': len(ms),
+            'note': _L(('路线和里程碑是语流按你的情况给的练习建议，不是学校的课程，也不代表考试成绩。', 'The route and its milestones are Flow\'s practice suggestions for you, not a school course, and not an exam result.'))}
+
+
+def set_path(c, uid, data):
+    """POST /api/next/path {stage: a stage of the learner's route, or null (back to the one for their year)}."""
+    route = PATHS.get((nx.profile(c, uid) or {}).get('identity'))
+    stage = data.get('stage')
+    if not route or (stage is not None and stage not in [s['key'] for s in route['stages']]):
+        return {'error': _L(('没有这一段', 'No such stage'))}, 400
+    c.execute('UPDATE next_profiles SET path_stage=?, updated=? WHERE user_id=?', (stage, time.time(), uid))
+    c.commit()
+    return path(c, uid), 200
+

@@ -160,6 +160,7 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
     if 'personalize' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
         # 按我的学习记录推荐 (我的 → 设置; 个保法第二十四条, 算法推荐规定第十七条): 1 = on (the default), 0 = off
         c.execute('ALTER TABLE next_profiles ADD COLUMN personalize INTEGER NOT NULL DEFAULT 1')
+    __import__('ability_radar').path_schema(c)  # 路径: the stage a learner picked (next_profiles.path_stage)
     import vocab_service  # word books, daily plan and FSRS state live on top of next_cards
     vocab_service.schema(c)
     __import__('skills_service').schema(c)  # ability profile, mistake book, weekly report
@@ -2168,6 +2169,8 @@ def get(c, uid, path, q):
         return __import__('growth_report').month(c, uid, one('month') or None)
     if path == '/api/next/radar':
         return __import__('ability_radar').radar(c, uid), 200
+    if path == '/api/next/path':  # 路径 (路径 × 场景 第一期: the 内测版 only)
+        return (__import__('ability_radar').path(c, uid), 200) if phase1() else PHASE1_OFF
     if path == '/api/next/assess/test':
         return __import__('ability_radar').comprehension_test(c, uid, one('kind'))
     if path == '/api/next/assess/task':
@@ -2311,6 +2314,8 @@ def post(c, uid, path, data):
         return set_prefs(c, uid, data)
     if path == '/api/next/identity':  # 你现在是…… (路径 × 场景 第一期: the 内测版 only)
         return set_identity(c, uid, data)
+    if path == '/api/next/path':  # 路径: the learner's own pick of a stage
+        return __import__('ability_radar').set_path(c, uid, data) if phase1() else PHASE1_OFF
     if path == '/api/next/progress':
         if not _pack_row(c, uid, str(data.get('pack', ''))):
             return {'error': '材料不存在'}, 404

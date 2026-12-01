@@ -125,5 +125,55 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(zh['limit'], '80–180 个英文词')
 
 
+    def test_a_path_counts_its_milestones_from_what_was_really_done(self):
+        """路径 (第一期 2d), the 内测版 only: an English major's route of four stages; the stage by year, or the learner's own
+        pick; each milestone counted from what the learner did (nothing stored as done), so another stage keeps it all;
+        off: a 404; no identity: no route."""
+        nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'exam', 'themes': [], 'minutes': 20})
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            self.assertEqual(nx.get(self.c, 1, '/api/next/path', {})[1], 404)
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': 'base'})[1], 404)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            self.assertEqual(AR.path(self.c, 1), {'path': None})  # not said who they are: no route, the page stays as it is
+            nx.set_identity(self.c, 1, {'identity': 'tem', 'grade': 2})
+            p = nx.get(self.c, 1, '/api/next/path', {})[0]
+            self.assertEqual((p['path'], p['stage'], p['stage_source'], p['shown']), ('tem', 'tem4', 'grade', 'tem4'))
+            self.assertEqual([(s['key'], s['state']) for s in p['stages']], [('base', 'open'), ('tem4', 'now'), ('express', 'later'), ('tem8', 'later')])
+            ms = {m['key']: m for m in p['milestones']}
+            self.assertEqual(list(ms), ['grammar-b1', 'book-tem4', 'grammar-b2', 'dictation', 'radar'])
+            self.assertEqual((ms['dictation']['n'], ms['dictation']['total'], ms['dictation']['done']), (0, 20, False))
+            self.assertEqual((p['done'], p['total']), (0, 5))
+            self.assertIn('语流自编', ms['book-tem4']['title']); self.assertIn('语流估算', ms['radar']['title'])  # D2's wording
+            self.assertNotIn('官方', json.dumps(p, ensure_ascii=False)); self.assertNotIn('真题', json.dumps(p, ensure_ascii=False))
+            # three texts dictated: two mostly right (one of them twice, counted once), one not
+            now = time.time()
+            for pack, score, ago in (('t1', 0.9, 1), ('t1', 0.85, 2), ('t2', 0.95, 3), ('t3', 0.4, 1), ('t4', 0.9, 90)):
+                self.c.execute("INSERT INTO next_skill_events(user_id, skill, kind, score, pack, created) VALUES(1, 'listening', 'dictation', ?, ?, ?)", (score, pack, now - ago * 86400))
+            self.c.commit()
+            self.assertEqual({m['key']: m['n'] for m in AR.path(self.c, 1)['milestones']}['dictation'], 2)  # the one 90 days ago is too old
+            # a word of the book reviewed once counts; a card not yet studied does not
+            vs = __import__('vocab_service')
+            two = [w for _, w in vs.book_words()['tem4'][-2:]]
+            before = ms['book-tem4']['n']
+            for w, state in zip(two, ('review', 'new')):
+                self.c.execute("INSERT INTO next_cards(user_id, text, norm, kind, source, state, known, created, due) VALUES(1, ?, ?, 'word', 'book', ?, 0, ?, ?)", (w, w, state, now, now))
+            self.c.commit()
+            self.assertEqual({m['key']: m['n'] for m in AR.path(self.c, 1)['milestones']}['book-tem4'], before + 1)
+            # the learner's own pick wins over the year, and nothing counted is lost by it; a stage with no practice
+            # written yet shows the latest one before it that has some
+            p = nx.post(self.c, 1, '/api/next/path', {'stage': 'express'})[0]
+            self.assertEqual((p['stage'], p['stage_source'], p['shown']), ('express', 'picked', 'tem4'))
+            self.assertEqual({m['key']: m['n'] for m in p['milestones']}['dictation'], 2)
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': 'nowhere'})[1], 400)
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': None})[0]['stage'], 'tem4')  # back to the year's
+            with patch('ui_lang.lang', return_value='en'):
+                en = AR.path(self.c, 1)
+            self.assertEqual((en['title'], en['stages'][1]['title']), ('A practice route for English majors', 'Preparing for TEM-4'))
+            nx.set_identity(self.c, 1, {'identity': 'college', 'grade': 2})
+            self.assertEqual(AR.path(self.c, 1), {'path': None})  # that route comes with 第二期
+        nx.phase1_use('')
+
 if __name__ == '__main__':
     unittest.main()
