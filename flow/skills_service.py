@@ -859,14 +859,15 @@ def _dictation_words(c, uid, n=10):
 
 
 def _dictation_sentences(c, uid, level, n=5):
-    """句子: the dictation sentence (dictation_index) of featured texts at the learner's level with a recording, texts they
-    studied first; each as its text and sentence number, played from the text's narration (NAR)."""
+    """句子: the dictation sentence (dictation_index) of featured texts with a recording, the learner's level first (else
+    the nearest one recorded), texts they studied first; each as its text and sentence number, played from the
+    text's narration (NAR)."""
     lab = __import__('lab_service')
     studied = {r[0] for r in c.execute("SELECT DISTINCT pack FROM next_progress WHERE user_id=?", (uid,))}
     voices, version = nx.audio_index()
     picks = []
     for _, p in nx._public_packs(c):
-        if not voices.get(p['id']) or nx.cefr(p) != level or type(p.get('dictation_index')) is not int:
+        if not voices.get(p['id']) or nx.cefr(p) not in LEVELS or type(p.get('dictation_index')) is not int:
             continue
         try:
             line = lab.dictation_line(p)
@@ -875,12 +876,13 @@ def _dictation_sentences(c, uid, level, n=5):
         ss = nx.sentences(p['body'])
         if line not in ss:
             continue
-        picks.append((p['id'] not in studied, p['id'], ss.index(line), p))
-    picks.sort(key=lambda x: (x[0], x[1]))
+        picks.append((abs(LEVELS.index(nx.cefr(p)) - LEVELS.index(level if level in LEVELS else 'B1')), p['id'] not in studied, p['id'], ss.index(line), p))
+    picks.sort(key=lambda x: x[:3])
     done = {r[0] for r in c.execute("SELECT DISTINCT pack FROM next_skill_events WHERE user_id=? AND kind='dictation'", (uid,))}
-    fresh = [x for x in picks if x[1] not in done] or picks
+    near = [x for x in picks if x[0] == picks[0][0]] if picks else []  # the nearest level there is
+    fresh = [x for x in near if x[2] not in done] or near
     return [{'pack': pid, 'i': i, 'title': p.get('title_en') or p['title'], 'voices': voices[pid], 'version': version}
-            for _, pid, i, p in fresh[:n]]
+            for _, _, pid, i, p in fresh[:n]]
 
 
 def dictation_overview(c, uid):

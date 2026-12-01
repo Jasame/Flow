@@ -21,11 +21,11 @@
   }
   async function dictationHome() {
     const d = await api('/api/next/dictation');
-    const row = (lv, line, icon) => `<a class="pc-row" href="#/dictation/${lv}" data-tap="dictation-${lv}">${fi(icon)}<span class="pc-name">${DICT_LEVELS[lv]}</span><span class="tiny muted dict-n">${line}</span></a>`;
+    const row = (lv, line, icon, tap) => `<a class="pc-row" href="#/dictation/${lv}" data-tap="${tap}">${fi(icon)}<span class="pc-name">${DICT_LEVELS[lv]}</span><span class="tiny muted dict-n">${line}</span></a>`;
     const rows = [
-      d.word.n ? row('word', `今天 ${d.word.n} 个词`, 'book') : '',
-      d.sentence.n ? row('sentence', d.sentence.last != null ? `上次 ${Math.round(d.sentence.last * 100)}%` : `${d.sentence.n} 句`, 'read') : '',
-      d.passage.n ? row('passage', `做过 ${d.passage.done} / ${d.passage.of} 段`, 'docpen') : '',
+      d.word.n ? row('word', `今天 ${d.word.n} 个词`, 'book', 'dictation-word') : '',
+      d.sentence.n ? row('sentence', d.sentence.last != null ? `上次 ${Math.round(d.sentence.last * 100)}%` : `${d.sentence.n} 句`, 'read', 'dictation-sentence') : '',
+      d.passage.n ? row('passage', `做过 ${d.passage.done} / ${d.passage.of} 段`, 'docpen', 'dictation-passage') : '',
     ].join('');
     view.innerHTML = `<div><a class="link small" href="#/practice">← 练习</a></div>
       <div><h1 class="h1">听写</h1><p class="muted small">听一遍写下来，看哪里没听出来、为什么。录音由 AI 朗读（自然人声）。</p></div>
