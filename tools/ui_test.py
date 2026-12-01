@@ -2286,7 +2286,9 @@ def walk_check(browser):
                             'items': [word(2, 900001, 'commute', '通勤'), word(7, 900002, 'thorough', '彻底的')]},
                            {'kind': 'listen', 'title': '精听', 'start': 12, 'end': 30, 'items': [
                                {'start': 12, 'end': 20, 'pack': 'campus-a2', 'i': 0, 'speed': 1, 'text': 'Where does the bus to the library stop?'},
-                               {'start': 20, 'end': 30, 'pack': 'campus-a2', 'i': 1, 'speed': 1, 'text': 'It stops outside the main gate.'}]}]}
+                               {'start': 20, 'end': 26, 'pack': 'campus-a2', 'i': 1, 'speed': 1, 'text': 'It stops outside the main gate.'}]},
+                           {'kind': 'own', 'title': '你导入的文章', 'start': 26, 'end': 30,
+                            'items': [{'start': 26, 'end': 30, 'pack': 'import-uitest', 'i': 1, 'own': True}]}]}
     asked, files, heard, listened = [], [], [], []
     def session(route):
         asked.append(route.request.url)
@@ -2312,6 +2314,8 @@ def walk_check(browser):
     pg.route('**/api/next/listen-session**', session)
     pg.route('**/audio/listen/**', audio)
     pg.route('**/api/next/relisten', relisten)
+    pg.route('**/api/next/material?id=import-uitest', lambda route: route.fulfill(
+        status=200, content_type='application/json', body=json.dumps({'sentences': ['My first line.', 'My own second line.']})))
     pg.on('request', lambda r: heard.append(r.post_data_json) if r.url.endswith('/api/next/listen/heard') else None)
     pg.goto(BASE + '/#/practice'); pg.reload(wait_until='networkidle'); settle(pg)
     pg.click('#view a[href="#/walk"]'); pg.wait_for_selector('#wkGo', timeout=8000)
@@ -2336,10 +2340,11 @@ def walk_check(browser):
     at = int(pg.input_value('#wkSeek'))
     check(dev, '随身听: opened again it waits where it stopped, 2 s earlier, from the file on the phone',
           10 <= at <= 14 and len(files) == 1 and len(asked) == 2 and '上次停在' in pg.text_content('#view'), (at, len(files), len(asked)))
-    pg.eval_on_selector('#wkSeek', "e => { e.value = '29'; e.dispatchEvent(new Event('change')); }")
-    pg.click('#wkPlay'); pg.wait_for_selector('#wkEnd', timeout=8000)
+    pg.click('[data-ch="2"]'); pg.wait_for_function("document.querySelector('#wkBig').textContent === 'My own second line.'", timeout=6000)
+    check(dev, '随身听: an imported text shows its sentence, taken from the text itself', pg.text_content('#wkHead') == '你导入的文章 · 第 1 句，共 1 句', pg.text_content('#wkHead'))
+    pg.wait_for_selector('#wkEnd', timeout=10000)
     text = pg.text_content('#view')
-    check(dev, '随身听 听完了: counts, 听过 not 背过, what was left out', '单词 2 个' in text and '精听 2 句' in text and '不算背过' in text and 'serendipity' in text, text[:200])
+    check(dev, '随身听 听完了: counts, 听过 not 背过, what was left out', '单词 2 个' in text and '精听 2 句' in text and '导入的文章 1 句' in text and '不算背过' in text and 'serendipity' in text, text[:200])
     pg.click('#wkAsk [data-und="2"]'); pg.wait_for_function("document.querySelector('#wkAsk').textContent.includes('5 天后')", timeout=6000)
     check(dev, '随身听 听完了: the answer about the text goes to 复听', listened == [{'pack': 'campus-a2', 'understood': 2}], listened)
     pg.screenshot(path=str(OUT / f'{dev}-end.png'), full_page=True)

@@ -9,7 +9,7 @@
   function walkForget() {
     try { localStorage.removeItem(WALK_KEY); } catch (e) { /* private mode */ }
     if (window.caches) caches.delete(WALK_CACHE).catch(() => {});
-    if (typeof WALK !== 'undefined') WALK.drop();
+    if (typeof WALK !== 'undefined') { WALK.gen++; WALK.drop(); }
   }
   const walkClock = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
   const walkDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);  // China's day, as the server counts it
@@ -40,6 +40,8 @@
   const WALK = {
     s: null,        // what is kept: { user, day, data, t, spans, done, saved (the file is on the phone) }
     audio: null, url: '', span: null, shown: '', saveAt: 0, sentAt: 0, sent: '',
+    gen: 0,         // bumped when the player is left or forgotten: a file still on its way then opens nothing
+    texts: {},      // sentences of the learner's own imported texts in this lesson, by pack: in memory only
     mine() { return (S.user && S.user.username) || ''; },
     // the lesson kept on this phone: this account's, not past its date
     stored() {
@@ -50,47 +52,76 @@
     drop() {
       if (this.audio) { this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load(); }
       if (this.url) URL.revokeObjectURL(this.url);
-      this.audio = null; this.url = ''; this.s = null; this.span = null; this.shown = ''; this.sent = '';
+      this.audio = null; this.url = ''; this.s = null; this.span = null; this.shown = ''; this.sent = ''; this.texts = {};
       MS.release('walk');
     },
     // Leaving the page: it stops there (as every sound of a page does), the place kept
-    leave() { if (!this.audio) return; this.pause(); this.mark(); this.report(); this.drop(); },
-    // The file: from the phone when it is there, else fetched whole and kept. Nothing older stays.
+    leave() { this.gen++; if (!this.audio) return; this.pause(); this.mark(); this.report(); this.drop(); },
+    // The file: from the phone when it is there, else fetched whole. {blob, cache, kept}
     async file(data) {
       let cache = null;
       try { cache = window.caches ? await caches.open(WALK_CACHE) : null; } catch (e) { cache = null; }
       const hit = cache ? await cache.match(data.audio) : null;
-      if (hit) return { blob: await hit.blob(), saved: true };
-      let r;
-      try { r = await fetch(data.audio, { credentials: 'same-origin' }); } catch (x) { const e = new Error('网络连接失败，请检查网络'); e.network = true; throw e; }
+      if (hit) return { blob: await hit.blob(), cache, kept: true };
+      const offline = () => { const e = new Error('网络连接失败，请检查网络'); e.network = true; return e; };
+      let r, blob;
+      try { r = await fetch(data.audio, { credentials: 'same-origin' }); } catch (x) { throw offline(); }
       if (!r.ok || r.status !== 200) { const e = new Error('这节音频没下载下来，请再试一次'); e.status = r.status; throw e; }
-      const blob = await r.blob();
-      let saved = false;
-      if (cache) {
-        try {
-          for (const k of await cache.keys()) await cache.delete(k);
-          await cache.put(data.audio, new Response(blob, { headers: { 'Content-Type': blob.type || 'audio/mp4' } }));
-          saved = true;
-        } catch (e) { /* no room: played from memory this time */ }
-      }
-      return { blob, saved };
+      try { blob = await r.blob(); } catch (x) { throw offline(); }
+      return { blob, cache, kept: false };
     },
-    async open(state) {
+    // the one lesson kept on the phone; false: no room, played from memory this time
+    async store(f, data) {
+      if (f.kept || !f.cache) return f.kept;
+      try {
+        for (const k of await f.cache.keys()) await f.cache.delete(k);
+        await f.cache.put(data.audio, new Response(f.blob, { headers: { 'Content-Type': f.blob.type || 'audio/mp4' } }));
+        return true;
+      } catch (e) { return false; }
+    },
+    // false: the page was left, the account changed or another lesson was asked for while the file was on its way, and
+    // nothing of this one is kept or played
+    async open(state, here) {
+      const gen = ++this.gen;
+      const wanted = () => gen === this.gen && state.user === this.mine() && parts()[0] === 'walk' && (!here || here());
       const f = await this.file(state.data);
+      if (!wanted()) return false;
+      const saved = await this.store(f, state.data);
+      if (!wanted()) { if (state.user !== this.mine() && window.caches) caches.delete(WALK_CACHE).catch(() => {}); return false; }
       this.drop();
-      this.s = state; state.saved = f.saved;
-      if (state.heardDay !== walkDay()) { state.heardDay = walkDay(); state.spans = []; }  // 听过 is counted by the day
+      this.s = state; state.saved = saved;
+      this.roll();
       this.url = URL.createObjectURL(f.blob);
       const a = this.audio = new Audio();
       a.preload = 'auto'; a.src = this.url;
       const from = state.done ? 0 : Math.max(0, (state.t || 0) - WALK_BACK);
-      a.addEventListener('loadedmetadata', () => { if (from && a.currentTime < from) a.currentTime = from; this.draw(true); }, { once: true });
-      a.addEventListener('play', () => { this.claim(); this.draw(true); });
-      a.addEventListener('pause', () => { this.cut(); this.mark(); this.report(); MS.state('paused'); this.draw(true); });
-      a.addEventListener('seeking', () => this.cut());
-      a.addEventListener('timeupdate', () => this.tick());
-      a.addEventListener('ended', () => { this.cut(); this.s.done = true; this.s.t = 0; this.keep(); this.report(); MS.release('walk'); this.shown = ''; walkEndPage(); });
-      this.keep();
+      const on = (name, fn, opt) => a.addEventListener(name, () => { if (this.audio === a) fn(); }, opt);  // a player put away says nothing more
+      on('loadedmetadata', () => { if (from && a.currentTime < from) a.currentTime = from; this.draw(true); }, { once: true });
+      on('play', () => { this.claim(); this.draw(true); });
+      on('pause', () => { this.cut(); this.mark(); this.report(); MS.state('paused'); this.draw(true); });
+      on('seeking', () => this.cut());
+      on('timeupdate', () => this.tick());
+      on('ended', () => { this.cut(); this.s.done = true; this.s.t = 0; this.keep(); this.report(); MS.release('walk'); this.shown = ''; walkEndPage(); });
+      this.keep(); this.ownTexts();
+      return true;
+    },
+    // 听过 is counted by the day: what an earlier day played is reported with that day's time, then counted afresh
+    roll() {
+      const s = this.s;
+      if (s.heardDay === walkDay()) return;
+      if (s.heardDay) this.report();
+      s.heardDay = walkDay(); s.spans = []; s.heardAt = 0; this.span = null; this.sent = '';
+    },
+    // 「你导入的文章」 (kind own): the lesson carries no text of it, only which sentence; the sentences come from the text
+    // itself. Without them (no network) the page says 「第 N 句」
+    ownTexts() {
+      const state = this.s;
+      const packs = (state.data.chapters || []).flatMap(c => c.items || []).filter(i => i.own && i.pack).map(i => i.pack);
+      packs.filter((p, k) => packs.indexOf(p) === k).forEach(pack => {
+        api('/api/next/material?id=' + encodeURIComponent(pack)).then(m => {
+          if (this.s === state && m && m.sentences) { this.texts[pack] = m.sentences; this.draw(true); }
+        }).catch(() => {});
+      });
     },
     time() { return this.audio ? this.audio.currentTime || 0 : 0; },
     length() { return (this.s && this.s.data.duration) || 0; },
@@ -131,7 +162,10 @@
         return { head: `${ch.title || '单词'} · 第 ${words.indexOf(said.card) + 1} 个，共 ${words.length} 个`, big: said.word || said.text || '', small: said.zh || '', en: true };
       }
       const lines = items.filter(i => !i.gap);
-      return { head: `${ch.title || ''} · 第 ${lines.indexOf(said) + 1} 句，共 ${lines.length} 句`, big: said.text || said.word || '', small: '', en: true, line: true };
+      const head = `${ch.title || ''} · 第 ${lines.indexOf(said) + 1} 句，共 ${lines.length} 句`;
+      const text = said.own ? (this.texts[said.pack] || [])[said.i] : said.text || said.word;
+      if (!text && said.own) return { head, big: `第 ${said.i + 1} 句`, small: '' };
+      return { head, big: text || '', small: '', en: true, line: true };
     },
     claim() {
       const n = this.now();
@@ -150,12 +184,14 @@
     cut() { this.span = null; },
     tick() {
       if (!this.audio || !this.s) return;
+      if (this.s.user !== this.mine()) { this.drop(); return; }  // signed out, or another account: it stops
       const t = this.time();
       if (this.playing()) {
+        this.roll();
         // timeupdate comes every quarter second, less often with the screen locked; a longer jump is a seek
         if (this.span && t >= this.span[1] && t - this.span[1] < 5) this.span[1] = t;
         else { this.span = [t, t]; this.s.spans.push(this.span); }
-        this.s.done = false;
+        this.s.done = false; this.s.heardAt = Math.round(Date.now() / 1000);
         const now = Date.now();
         if (now - this.saveAt > 4000) this.mark();
         if (now - this.sentAt > 60000) this.report();
@@ -168,21 +204,25 @@
       if (!this.s.done && this.audio.readyState) this.s.t = this.time();
       this.keep();
     },
-    // 听过, cumulative (the server keeps the larger number), so a report sent twice counts once; kept for later offline
+    // 听过, cumulative (the server keeps the larger number), so a report sent twice counts once. It waits in the outbox
+    // until the server has it: closing the app, no network or a server restarting loses nothing
     report() {
-      if (!this.s || !S.user) return;
+      if (!this.s || !S.user || this.s.user !== this.mine()) return;
       this.sentAt = Date.now();
       this.s.spans = walkMerge(this.s.spans); this.span = null;
-      const lesson = this.s.data.lesson, items = walkHeard(this.s.data, this.s.spans), mark = JSON.stringify(items);
+      const lesson = this.s.data.lesson, items = walkHeard(this.s.data, this.s.spans), path = '/api/next/listen/heard';
+      const at = this.s.heardAt || Math.round(Date.now() / 1000), day = x => new Date(x * 1000 + 8 * 3600e3).toISOString().slice(0, 10);
+      const mark = lesson + day(at) + JSON.stringify(items);
       if (!items.length || mark === this.sent) return;
       this.sent = mark;
-      const body = { lesson, at: Math.round(Date.now() / 1000), items }, path = '/api/next/listen/heard';
-      const later = () => {
-        const rest = OUTBOX.list().filter(x => !(x.path === path && x.body.lesson === lesson));
-        save(OUTBOX.key, rest.concat({ path, body }).slice(-500));
-      };
-      if (!navigator.onLine) { later(); return; }
-      api(path, body).catch(e => { if (e.network) later(); });
+      const body = { lesson, at, items }, entry = { path, body };
+      const rest = OUTBOX.list().filter(x => !(x.path === path && x.body.lesson === lesson && day(x.body.at) === day(at)));
+      save(OUTBOX.key, rest.concat(entry).slice(-500));
+      if (!navigator.onLine) return;
+      api(path, body).then(() => OUTBOX.unpush(entry)).catch(e => {
+        if (!e.network && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429) OUTBOX.unpush(entry);  // refused for good
+        else if (this.sent === mark) this.sent = '';
+      });
     },
     draw(all) {
       if (!this.s || parts()[0] !== 'walk') return;
@@ -223,13 +263,18 @@
     if (!S.user) {
       view.innerHTML = `${walkTop}<div class="card stack-s"><span>登录以后，语流把今天要复习的词和学过的课文拼成一节音频。</span><button class="btn primary" type="button" id="wkLogin">登录</button></div>`;
       view.querySelector('#wkLogin').onclick = () => openLogin('');
+      WALK.gen++; WALK.drop();
       return;
     }
     if (sub === 'new') { WALK.leave(); history.replaceState(null, '', '#/walk'); S.lastRoute = 'walk'; return walkStart(true); }
-    if (WALK.s && WALK.audio && WALK.s.user === WALK.mine()) { if (WALK.s.done) walkEndPage(); else walkPlayerPage(); return; }
+    if (WALK.s && WALK.s.user !== WALK.mine()) WALK.drop();
+    if (WALK.s && WALK.audio) { if (WALK.s.done) walkEndPage(); else walkPlayerPage(); return; }
     const s = WALK.stored();
     if (s && (!s.done || s.day === walkDay())) {
-      try { await WALK.open(s); if (s.done) walkEndPage(); else walkPlayerPage(); return; } catch (e) { /* the file is gone from the phone and there is no network: the start page says it */ }
+      const gen = WALK.gen + 1;
+      try { if (await WALK.open(s)) { if (s.done) walkEndPage(); else walkPlayerPage(); } return; } catch (e) {
+        if (gen !== WALK.gen || parts()[0] !== 'walk') return;  // the file is gone from the phone and there is no network: the start page says it
+      }
     }
     walkStart(false);
   }
@@ -267,8 +312,7 @@
         }
         if (!data.audio) { go.disabled = false; say('现在没有可以听的内容：先去背几个词，或学一篇课文。'); return; }
         say('正在下载到本机…');
-        await WALK.open({ user: WALK.mine(), day: walkDay(), data, t: 0, spans: [], done: false });
-        if (!here()) { WALK.drop(); return; }
+        if (!await WALK.open({ user: WALK.mine(), day: walkDay(), data, t: 0, spans: [], done: false }, here)) return;
         walkPlayerPage(); WALK.play();
       } catch (e) {
         if (here()) { go.disabled = false; line.textContent = e.message; }
@@ -307,11 +351,12 @@
     const d = WALK.s.data, items = (d.chapters || []).flatMap(c => c.items || []);
     const count = key => new Set(items.map(i => i[key]).filter(Boolean)).size;
     const packs = [...new Set((d.chapters || []).filter(c => c.kind === 'listen').flatMap(c => c.items || []).map(i => i.pack).filter(Boolean))];
-    const lines = items.filter(i => i.pack && !i.card).length, words = count('card');
+    const sentences = kind => (d.chapters || []).filter(c => c.kind === kind).flatMap(c => c.items || []).filter(i => i.pack).length;
+    const lines = sentences('listen'), own = sentences('own'), words = count('card');
     const why = { no_zh: '没有中文释义', no_audio: '没有声音' };
     view.innerHTML = `<p class="wk-back"><a class="link" href="#/">← 今日</a></p><h1 class="h1">听完了</h1>
       <div class="card stack-s" id="wkEnd">
-        <b>这一节 ${walkClock(d.duration)}${words ? ` · 单词 ${words} 个` : ''}${lines ? ` · 精听 ${lines} 句` : ''}</b>
+        <b>这一节 ${walkClock(d.duration)}${words ? ` · 单词 ${words} 个` : ''}${lines ? ` · 精听 ${lines} 句` : ''}${own ? ` · 导入的文章 ${own} 句` : ''}</b>
         <span class="small muted">记作听过，不算背过；背单词照常。</span>
       </div>
       ${packs.length ? `<div class="card stack-s" id="wkAsk" aria-live="polite"><b>刚才那篇，听懂了多少？</b>

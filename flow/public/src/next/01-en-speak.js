@@ -105,5 +105,5 @@
     '没有中文释义': 'no Chinese meaning', '没有声音': 'no audio', '暂时放不了': "can't be played yet", '再听一遍': 'Listen again',
     '记下了。': 'Noted.', '记下了：听懂了{x}。': 'Noted: {1}.', '这篇已经听熟了。': 'You know this one now.', '{n} 天后再听一次。': 'Listen again in {1} {1|day|days}.', '记下了，联网后同步。': 'Noted. It syncs when you are online.',
     '背课文': 'Recitation', '背课文 · 第 {n} 段 · {x}': 'Recitation · Paragraph {1} · {2}', '听熟': 'Get to know it', '跟说': 'Say after it', '接下句': 'Next line', '整段背': 'Whole paragraph',
-    '播放': 'Play', '约 {n} 分钟{x}': 'About {1} min{2}', '· 已存到本机，没网也能听': '· Saved on this device, works offline', '这一节 {x}{x}{x}': 'This lesson: {1}{2}{3}', '· 单词 {n} 个': '· {1} {1|word|words}', '· 精听 {n} 句': '· {1} {1|sentence|sentences}',
+    '播放': 'Play', '约 {n} 分钟{x}': 'About {1} min{2}', '· 已存到本机，没网也能听': '· Saved on this device, works offline', '这一节 {x}{x}{x}': 'This lesson: {1}{2}{3}', '· 单词 {n} 个': '· {1} {1|word|words}', '· 精听 {n} 句': '· {1} {1|sentence|sentences}', '你导入的文章': 'Your imported text', '第 {n} 句': 'Sentence {1}', '导入的文章 {n} 句': 'Imported text: {1} {1|sentence|sentences}', '· 导入的文章 {n} 句': '· Imported text: {1} {1|sentence|sentences}', '这一节 {x}{x}{x}{x}': 'This lesson: {1}{2}{3}{4}',
   });
