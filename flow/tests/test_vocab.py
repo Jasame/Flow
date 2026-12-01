@@ -68,6 +68,73 @@ class VocabTests(unittest.TestCase):
         logged = self.c.execute('SELECT mode, ms FROM next_reviews ORDER BY id LIMIT 1').fetchone()
         self.assertEqual((logged['mode'], logged['ms']), ('recall', 2300))
 
+    def test_new_words_of_todays_texts_come_first(self):
+        self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5})[1], 200)
+        self.c.execute('DELETE FROM next_cards'); self.c.commit()
+        skip = vs._skip_below('core', vs.plan(self.c, 1).get('skip_rank'))
+        ahead = [w for _, w in vs._coming('core', set(), skip)][:vs.TEXT_REACH]
+        idx = vs.examples_index()[0]
+        # a real text as today's (which texts are recommended changes with the day): one with a few of the words ahead
+        texts = {}
+        for w in ahead:
+            for pid, _, form in idx.get(w, ()):
+                if form[:1].islower() and not vs._verb_form(w, nx.dictionary()) and w not in texts.setdefault(pid, []):
+                    texts[pid].append(w)
+        pid, here = max(sorted(texts.items()), key=lambda x: len(x[1]))
+        with patch.object(nx, 'home', return_value=[pid]):
+            self.assertEqual(vs.introduce(self.c, 1), 5)
+        got = [r['norm'] for r in self.c.execute('SELECT norm FROM next_cards ORDER BY id')]
+        self.assertEqual(got[:min(5, len(here))], here[:5])
+        self.assertEqual(len(nx.home(self.c, 1, picks_only=True)), 3)
+
+    def test_names_and_verb_forms_are_not_taken_early(self):
+        idx = {'cart': [('t', 0, 'Carter')], 'saying': [('t', 1, 'saying')], 'running': [('t', 1, 'running')], 'oven': [('t', 2, 'oven')]}
+        ahead = [(1, 'apple'), (2, 'cart'), (3, 'saying'), (4, 'running'), (5, 'oven')]
+        with patch.object(nx, 'home', return_value=['t']), patch.object(vs, 'examples_index', return_value=(idx, {})):
+            self.assertEqual([w for _, w in vs._read_today_first(self.c, 1, ahead, 5)], ['oven', 'apple', 'cart', 'saying', 'running'])
+
+    def test_adding_the_words_does_not_change_todays_texts(self):
+        for book, level in (('gre', 'C1'), ('high', 'C1'), ('cet6', 'B2')):
+            self.c.execute('DELETE FROM next_cards'); self.c.execute('DELETE FROM next_vocab_plans'); self.c.commit()
+            nx.save_profile(self.c, 1, {'level': level, 'goal': 'exam'})
+            self.assertEqual(vs.save_plan(self.c, 1, {'book': book, 'daily_new': 20})[1], 200)
+            self.c.execute('DELETE FROM next_cards'); self.c.commit()
+            before = nx.home(self.c, 1, picks_only=True)
+            self.assertGreater(vs.introduce(self.c, 1), 3, book)  # as many as the day's minutes hold
+            self.assertEqual(nx.home(self.c, 1, picks_only=True), before, book)
+
+    def test_new_words_keep_the_book_order_without_recommendations(self):
+        ahead = [(1, 'a'), (2, 'b')]
+        with patch.object(nx, 'home', side_effect=RuntimeError('no')):
+            self.assertEqual(vs._read_today_first(self.c, 1, ahead, 5), ahead)
+
+    def test_a_correction_is_asked_in_a_new_sentence_from_the_second_review(self):
+        sk = __import__('skills_service')
+        again = {'kind': 'zh', 'prompt': '他每天骑车上班。', 'answer': 'He rides a bike to work every day.', 'focus': 'rides'}
+        cid = sk.add_mistake(self.c, 1, 'fix', 'He goes', 'fix:he go > he goes', '第三人称单数', 'He go to school.', 'writing', None, None, {'from': 'He go', 'again': again})
+        card = lambda: vs.card_out(self.c.execute('SELECT * FROM next_cards WHERE id=?', (cid,)).fetchone(), rich=True, c=self.c)
+        try:
+            with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+                nx.phase1_use('')
+                self.assertNotIn('again', card())  # the first review: the learner's own sentence
+                vs.rate(self.c, 1, {'id': cid, 'rating': 'good'})
+                got = card()
+                self.assertEqual(got['again'], {'kind': 'zh', 'prompt': again['prompt'], 'answer': again['answer']})
+                self.assertNotIn('again', got['extra'])
+                for bad in (None, 'text', {}, {'kind': 'mc', 'prompt': 'p', 'answer': 'a'}, {'kind': 'zh', 'prompt': ' ', 'answer': 'a'},
+                            {'kind': 'zh', 'prompt': 'p', 'answer': 3}, {'kind': 'cloze', 'prompt': 'no gap', 'answer': 'goes'},
+                            {'kind': 'cloze', 'prompt': 'He ___ home and ___.', 'answer': 'went'},
+                            {'kind': 'zh', 'prompt': 'p' * 301, 'answer': 'a'}):
+                    self.c.execute('UPDATE next_cards SET extra=? WHERE id=?', (json.dumps({'from': 'He go', 'again': bad}), cid))
+                    got = card(); self.assertNotIn('again', got, bad); self.assertNotIn('again', got['extra'])
+                self.c.execute('UPDATE next_cards SET extra=? WHERE id=?', (json.dumps({'from': 'He go', 'again': {'kind': 'cloze', 'prompt': 'She ___ (go) home.', 'answer': 'goes'}}), cid))
+                self.assertEqual(card()['again']['kind'], 'cloze')
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):  # 正式版: the old sentence, and nothing of the new one is sent
+                nx.phase1_use('')
+                got = card(); self.assertNotIn('again', got); self.assertNotIn('again', got['extra'])
+        finally:
+            nx.phase1_use('')
+
     def test_word_book_plan_daily_new_and_known(self):
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'nope'})[1], 400)
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 7})[1], 200)  # any number from 1 to 200
@@ -128,6 +195,18 @@ class VocabTests(unittest.TestCase):
         r = vs.score_test(self.c, None, {'answers': {w: True for w in items}})[0]
         self.assertTrue(r['guessing']); self.assertEqual(r['estimate'], 0)
         self.assertEqual(vs.score_test(self.c, None, {'answers': {}})[1], 400)
+
+    def test_book_progress_is_what_the_word_page_shows(self):
+        self.assertIsNone(vs.book_progress(self.c, 1, 'nope'))
+        self.assertEqual(vs.book_progress(self.c, 1, 'cet4'), {'started': 0, 'size': len(vs.book_words()['cet4']), 'skipped': 0})
+        self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5})[1], 200)
+        ids = [i['id'] for i in vs.queue(self.c, 1)['items']]
+        vs.rate(self.c, 1, {'id': ids[0], 'rating': 'good'}); vs.set_known(self.c, 1, {'id': ids[1]})
+        got, shown = vs.book_progress(self.c, 1, 'core'), vs.overview(self.c, 1)['book']
+        self.assertEqual(got, {k: shown[k] for k in ('started', 'size', 'skipped')})
+        self.assertEqual(got['started'], 2); self.assertGreater(got['skipped'], 100)
+        self.assertEqual(vs.book_progress(self.c, 1, 'cet4')['skipped'], 0)  # skipping belongs to the plan's book
+        self.assertEqual(vs.book_progress(self.c, 2, 'core')['started'], 0)
 
     def test_import_words_and_phrases(self):
         r = vs.import_words(self.c, 1, {'text': 'serendipity\nmake ends meet, 中文\nDecisions'})[0]
@@ -673,8 +752,9 @@ class ReadingLinkedTests(unittest.TestCase):
                   'issues': [{'word': 'pair of noise-cancelling headphones on a train', 'note': '连读'}], 'tip': '', 'fluency': 'ok', 'accuracy': 90, 'fluency_score': 85}
         cards = lambda: [r[0] for r in self.c.execute("SELECT text FROM next_cards WHERE user_id=1 AND kind='sound' ORDER BY id")]
         with patch('chat_service.request_model', return_value=(json.dumps({**listed, 'transcript': sentence}, ensure_ascii=False), 'stop')):
-            nx.shadow(self.c, 1, {'pack': pid, 'i': 0, 'audio': audio, 'request_id': 'next-sh-right-01'})
-        self.assertEqual(cards(), [])  # read right: what the model listed is shown, nothing filed
+            said, _ = nx.shadow(self.c, 1, {'pack': pid, 'i': 0, 'audio': audio, 'request_id': 'next-sh-right-01'})
+        self.assertEqual(said['result']['sounds'], [])  # read right: no 要练的音, whatever the model listed (the owner, 2026-12-01)
+        self.assertEqual(cards(), [])
         with patch('chat_service.request_model', return_value=(json.dumps({**listed, 'transcript': sentence.replace('train', 'rain')}, ensure_ascii=False), 'stop')):
             nx.shadow(self.c, 1, {'pack': pid, 'i': 0, 'audio': audio, 'request_id': 'next-sh-wrong-01'})
         self.assertEqual(cards(), ['train'])  # the phrase files its misread word, not the whole phrase
@@ -682,7 +762,7 @@ class ReadingLinkedTests(unittest.TestCase):
     def test_shadowing_pronunciation_score(self):
         pid = 'v5-science-b2-noise-cancelling'
         audio = {'mime_type': 'audio/webm', 'data': base64.b64encode(b'\x1aE\xdf\xa3' + b'\0' * 80).decode()}
-        reply = {'transcript': 'The first time you switch a pair of headphones', 'accuracy': 81.4, 'fluency_score': 70, 'fluency': 'ok',
+        reply = {'transcript': 'The thirst time you swish a pair of headphones', 'accuracy': 81.4, 'fluency_score': 70, 'fluency': 'ok',
                  'sounds': [{'sound': '/θ/', 'word': 'think', 'note': '不在原句里，不该出现', 'set': 'th-s'},
                             {'sound': '/ɪ/', 'word': 'switch', 'note': '读成了 /iː/：短一点、放松', 'set': 'i-long-short'},
                             {'sound': '/f/', 'word': 'first', 'note': 'f 要上齿碰下唇', 'set': 'no-such-set'}],
@@ -704,9 +784,9 @@ class ReadingLinkedTests(unittest.TestCase):
         self.assertEqual([(e['skill'], e['score']) for e in ev], [('pronunciation', sc['total'] / 100)])
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE user_id=1 AND kind='shadow'").fetchone()[0], 1)
         mk = self.c.execute("SELECT text, meaning FROM next_cards WHERE user_id=1 AND kind='sound' ORDER BY id").fetchall()
-        # only what the transcript shows went wrong is filed: "on" was not heard; "switch" and "first" were, so they are
-        # shown under 要练的音 but not filed (语流 12, 2026-11-25: models list sounds on right readings too)
-        self.assertEqual([m['text'] for m in mk], ['on']); self.assertEqual(mk[0]['meaning'], '漏读了 on')
+        # only what the transcript shows went wrong is filed (语流 12, 2026-11-25: models list sounds on right readings too):
+        # "switch" and "first" were misread, "on" not heard; the first two make the day's cards
+        self.assertEqual(sorted(m['text'] for m in mk), ['first', 'switch'])
         # the same request again is a replay: same score, nothing logged twice
         with patch('chat_service.request_model', return_value=(json.dumps(reply, ensure_ascii=False), 'stop')):
             again, _ = nx.shadow(self.c, 1, {'pack': pid, 'i': 0, 'audio': audio, 'request_id': 'next-sh-score-1'})
