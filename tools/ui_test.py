@@ -6626,7 +6626,8 @@ DEVICE_JS = r"""() => {
 TODAY_COLS_JS = r"""() => { const q = s => document.querySelector(s), R = e => e.getBoundingClientRect();
   const m = q('.today-main'), s = q('.today-side'), g = q('.greet-row'), v = q('#view'); if (!m || !s || !g) return null;
   const a = R(m), b = R(s), cs = getComputedStyle(v), go = q('#view .today-plan .go-next');
-  return { two: b.left >= a.right - 1 && Math.abs(b.top - a.top) <= 2, main: [Math.round(a.left), Math.round(a.right)], side: [Math.round(b.left), Math.round(b.right), Math.round(b.top)],
+  const first = s.querySelector('#notice > *') || s.querySelector('.section'), ft = first ? R(first).top : b.top;
+  return { two: b.left >= a.right - 1 && Math.abs(ft - a.top) <= 2, sideTop: Math.round(ft), main: [Math.round(a.left), Math.round(a.right)], side: [Math.round(b.left), Math.round(b.right), Math.round(b.top)],
            mainBottom: Math.round(a.bottom), greet: Math.round(R(g).width), inner: Math.round(R(v).width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)),
            goBottom: go ? Math.round(R(go).bottom) : null, H: innerHeight }; }"""
 

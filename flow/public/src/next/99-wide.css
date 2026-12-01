@@ -82,7 +82,8 @@
   body.wide-today #view{max-width:1120px}
   .today-cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:32px;align-items:start}
   .today-cols>.today-side{margin-top:0}
-  .today-side>#notice:empty+.section{margin-top:0}
+  /* the column's top in line with the left one's: a notice (a .section card) or, with none, 也可以读 starts it */
+  .today-side>#notice>.section:first-child,.today-side>#notice:empty+.section{margin-top:0}
 }
 
 /* ---- 听 and 读 on a laptop (960 and up, under 860 high): a shorter header, so the text starts higher on the first
