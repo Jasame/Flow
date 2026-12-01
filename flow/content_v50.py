@@ -64,7 +64,9 @@ def _moves(a, b):
     """Where each of question a's options went in b (reordered: the same options): old position -> new position."""
     left, out = list(range(len(b['options']))), []
     for o in a['options']:
-        j = next(j for j in left if b['options'][j] == o)
+        j = next((j for j in left if str(b['options'][j]) == str(o)), None)  # as reordered() compares them
+        if j is None:
+            return None  # not the same options after all: no answer is moved
         left.remove(j); out.append(j)
     return out
 
@@ -77,6 +79,7 @@ def remap_answers(c, pid, old, new):
     rows changed. Run by sync() in the same write as the new content, so once."""
     oq, nq = old.get('questions') or [], new.get('questions') or []
     moves = {i: _moves(a, b) for i, (a, b) in enumerate(zip(oq, nq)) if a.get('options') != b.get('options') and reordered(a, b)}
+    moves = {i: m for i, m in moves.items() if m and len(set(m)) == len(m)}
     if not moves:
         return 0
     have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('learning_events','lab_work')")}
@@ -134,7 +137,10 @@ def sync(c):
         old = json.loads(row['content'])
         if old == p or not additive(old, p):
             continue
-        c.execute('UPDATE lab_packs SET content=? WHERE id=? AND owner IS NULL', (text, p['id']))
+        # only from the content just read: two processes starting at once (the site and a daily job) must not both move
+        # the learners' answers, which would move them twice (review 12-01)
+        if c.execute('UPDATE lab_packs SET content=? WHERE id=? AND owner IS NULL AND content=?', (text, p['id'], row['content'])).rowcount != 1:
+            continue
         remap_answers(c, p['id'], old, p)  # options put in another order: past answers follow them
         if has_reviews:
             r = c.execute('SELECT status, checks, note, actor FROM material_reviews WHERE pack=? AND content_hash=? ORDER BY id DESC LIMIT 1',

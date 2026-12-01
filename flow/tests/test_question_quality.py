@@ -219,6 +219,18 @@ class ReorderAnswersTests(unittest.TestCase):
         self.assertEqual((det['results'][0]['selected'], det['results'][0]['answer'], det['results'][0]['correct']), (moved, new['questions'][0]['answer'], False))
         self.assertEqual(self.c.execute("SELECT answer FROM lab_work WHERE details LIKE '%dictation%'").fetchone()[0], 'I heard it')
         self.assertEqual(content_v50.sync(self.c), [])  # once: nothing more to do
+        # a second process that read the old content before this one wrote: it changes nothing and moves no answer again
+        stale = {'content': json.dumps(old, ensure_ascii=False)}
+        class Stale:  # the connection, but the pack's content read as it was before the other process wrote
+            def __init__(self, c): self.c = c
+            def __getattr__(self, k): return getattr(self.c, k)
+            def execute(self, sql, args=()):
+                if sql.startswith('SELECT content FROM lab_packs WHERE id=?') and args and args[0] == pid:
+                    return type('R', (), {'fetchone': lambda _: stale})()
+                return self.c.execute(sql, args)
+        self.assertEqual(content_v50.sync(Stale(self.c)), [])
+        self.assertEqual({json.loads(r[0])['choice'] for r in self.c.execute("SELECT details FROM learning_events WHERE source=?", (f'next:{pid}:q0',))}, {moved})
+        self.assertIsNone(content_v50._moves({'options': ['a', 'b']}, {'options': ['a', 'c']}))  # not the same options: nothing moved
         self.assertEqual({json.loads(r[0])['choice'] for r in self.c.execute("SELECT details FROM learning_events WHERE source=?", (f'next:{pid}:q0',))}, {moved})
 
 
