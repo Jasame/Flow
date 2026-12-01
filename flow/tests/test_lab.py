@@ -137,6 +137,10 @@ class SplitTests(unittest.TestCase):
    p=next(x for x in all_materials() if x['id']=='v5-campus-b1-a-new-term-1')
    m,code=nx.material(c,None,p['id']);c.close();self.assertEqual(code,200)
    self.assertIn(self.OLD(p['body'])[p['dictation_index']].split(' Priya')[0],m['sentences'][m['dictation_index']])
+  # the page uses it only where the original is shown: on the rewrite at the learner's level, the first good sentence
+  js=(Path(app.ROOT)/'public'/'src'/'next'/'24-study-output.js').read_text(encoding='utf-8')
+  self.assertIn("const at = !m.original || st.showOriginal ? m.dictation_index : -1;",js)
+  self.assertIn("good.findIndex(([, i]) => i === at)",js)
  def test_mr_no_longer_breaks_a_sentence_in_the_other_splitters(self):
   import daily_service as ds
   body='Hi Mr. Chen, thanks for the notes. See you on Monday.'

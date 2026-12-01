@@ -117,7 +117,10 @@
     function translateMode() {
       const ls = lines().map(s => s.replace(/^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+/, ''));
       const good = ls.map((s, i) => [s, i]).filter(([s]) => (s.match(/[A-Za-z]+/g) || []).length >= 8);
-      let k = Math.max(0, good.findIndex(([, i]) => i === m.dictation_index)), dir = load('flow-next-trans-dir') || 'zh2en';
+      // dictation_index is a sentence of the original (next_service maps it to the page's split): not of the rewrite at
+      // the learner's level shown in its place, where the first good sentence is taken instead (review 12-01)
+      const at = !m.original || st.showOriginal ? m.dictation_index : -1;
+      let k = Math.max(0, good.findIndex(([, i]) => i === at)), dir = load('flow-next-trans-dir') || 'zh2en';
       async function render() {
         const [en, i] = good[k] || [ls[0], 0];
         pane.innerHTML = `${outTabs('translate')}<div class="seg two" role="tablist"><button data-dir="zh2en" aria-selected="${dir === 'zh2en'}">汉译英</button><button data-dir="en2zh" aria-selected="${dir === 'en2zh'}">英译汉</button></div>
