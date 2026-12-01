@@ -3300,8 +3300,11 @@ def sprint_run(pw):
         go(pg, '#/'); pg.wait_for_timeout(300)
         t = pg.evaluate("""() => ({line: (document.querySelector('.today-plan .sprint-line') || {}).textContent || '',
           steps: [...document.querySelectorAll('.today-plan .tv-step, .today-plan .tv-row')].map(a => a.getAttribute('href'))})""")
-        check(dev, '今日: 「四级 还有 19 天」 under the title; the plan has the exam set and 考点语法',
-              '四级' in t['line'] and '还有 19 天' in t['line'] and '#/exam/cet4' in t['steps'] and '#/mix/exam/cet4' in t['steps'], t)
+        # the days left to the seeded exam date, counted in China time now: 19, or 18 once a run has crossed midnight there
+        import datetime
+        left = (datetime.date.fromisoformat(CFG['sprint_day']) - datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date()).days
+        check(dev, f'今日: 「四级 还有 {left} 天」 under the title; the plan has the exam set and 考点语法',
+              '四级' in t['line'] and f'还有 {left} 天' in t['line'] and '#/exam/cet4' in t['steps'] and '#/mix/exam/cet4' in t['steps'], t)
         go(pg, '#/mix/exam/cet4'); pg.wait_for_selector('#mixQ .ans', timeout=6000)
         check(dev, "考点语法: a mixed round on the exam's points", '考点语法' in (pg.text_content('#view .kicker') or ''), pg.text_content('#view .kicker'))
         # 选词填空: a gap opens the options, one option fills one gap (picked again, it moves), then every answer with its reason
