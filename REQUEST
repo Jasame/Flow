@@ -1,3 +1,3 @@
-8b77565a1734fa090403f8f27cd3289d4edec7ad 50b94155e53fbf7d791b1cdc6c73e6db207771b005a639c821fd86ad1faecdd8 e2e light ref=build-7691a51cede5 tag=b186 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b186 main: Merge pull request #570 from Jasame/import-paragraphs = build of 7691a51cede5
+021faabb93040f2cb20b2e67fe1e45bbe1cfb4aa 3f88e927e7151130ff00ac321d2c20e081d58afeec56ae9f9b4d3195594f2d7f e2e light ref=build-d6d8978ac95b tag=b187 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b187 main: Merge pull request #574 from Jasame/msi-proxy-wording = build of d6d8978ac95b
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
