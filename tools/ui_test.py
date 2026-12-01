@@ -5338,6 +5338,8 @@ def start_run(pw):
         check(dev, '你现在是…… off (as on 语流): no notice on 今日, the route a 404, nothing in the profile, nothing on 学习目标和水平',
               off == (True, 404, False, True) and not errs, (off, errs[:2]))
         ctx, pg, errs = who_page(True)
+        # a one-time notice waits until this phone knows the account's tips (08-tips.js: the next visit), as 看操作指南 does
+        pg.wait_for_function("() => Object.keys(localStorage).some(k => k.startsWith('flow-tips-'))", timeout=6000); pg.reload(wait_until='networkidle'); settle(pg); pg.wait_for_timeout(600)
         asked = pg.query_selector('#idAsk') is not None
         if asked:
             pg.click('#idAskGo'); pg.wait_for_selector('#sheetCard [data-iv="college"]', timeout=4000)
