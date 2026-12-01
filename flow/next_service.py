@@ -164,6 +164,7 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
     if 'personalize' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
         # 按我的学习记录推荐 (我的 → 设置; 个保法第二十四条, 算法推荐规定第十七条): 1 = on (the default), 0 = off
         c.execute('ALTER TABLE next_profiles ADD COLUMN personalize INTEGER NOT NULL DEFAULT 1')
+    __import__('ability_radar').path_schema(c)  # 路径: the stage a learner picked (next_profiles.path_stage)
     import vocab_service  # word books, daily plan and FSRS state live on top of next_cards
     vocab_service.schema(c)
     __import__('skills_service').schema(c)  # ability profile, mistake book, weekly report
@@ -610,7 +611,10 @@ def put_identity(c, uid, ident, grade, now=None):
     ident = ident if ident in IDENTITIES else None
     grade = grade if ident in ('tem', 'college') and type(grade) is int and grade in GRADES else None
     day = datetime.datetime.fromtimestamp(now or time.time(), TZ).date().isoformat() if grade else None
+    was = c.execute('SELECT identity FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
     c.execute('UPDATE next_profiles SET identity=?, grade=?, grade_set=?, updated=? WHERE user_id=?', (ident, grade, day, time.time(), uid))
+    if was and was[0] != ident:  # another identity is another route: the stage picked on the old one goes (ability_radar path)
+        c.execute('UPDATE next_profiles SET path_stage=NULL WHERE user_id=?', (uid,))
 
 
 def set_identity(c, uid, data, now=None):
@@ -1330,6 +1334,8 @@ def home(c, uid, level=None, themes=None, picks_only=False):
         # 选方向和目标: a level guessed from the target, with no test taken yet: 今日 suggests one (ability_radar)
         out['level_guess'] = prof.get('level_source') == 'guess' and not c.execute('SELECT 1 FROM next_assess WHERE user_id=? LIMIT 1', (uid,)).fetchone()
         out['path'] = sk.daily_path(c, uid, out)
+        if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
+            out['route'] = __import__('ability_radar').route_brief(c, uid, states)
         out['suggest'] = sk.suggest_level(c, uid)
     return out
 
@@ -1939,8 +1945,11 @@ def shadow(c, uid, data):
             out['fluency_score'] = {'smooth': 88, 'ok': 72, 'choppy': 50}[flu]
         said = set(_words(sentence))
         titles = {x['id']: x['title'] for x in snd.SETS}
+        # 要练的音 only for a word the transcript shows missed or misread (the owner, 2026-12-01): the model lists sounds
+        # on right readings too (on 16 of 16 native ones), and a learner who read it right was told to practise
+        missed_words = {w['w'] for w in compare_words(sentence, out['transcript']) if not w['ok']}
         for it in (raw.get('sounds') or [])[:3]:
-            if isinstance(it, dict) and it.get('sound') and it.get('note') and _words(str(it.get('word') or ''))[:1] and set(_words(str(it['word']))) <= said:
+            if isinstance(it, dict) and it.get('sound') and it.get('note') and _words(str(it.get('word') or ''))[:1] and set(_words(str(it['word']))) <= said and set(_words(str(it['word']))) & missed_words:
                 sid = it.get('set') if it.get('set') in titles else ''
                 out['sounds'].append({'sound': clean_text(it['sound'], 1, 16), 'word': clean_text(it['word'], 1, 40), 'note': clean_text(it['note'], 1, 200),
                                       'set': sid, 'set_title': titles.get(sid, '')})
@@ -2194,6 +2203,8 @@ def get(c, uid, path, q):
         return __import__('growth_report').month(c, uid, one('month') or None)
     if path == '/api/next/radar':
         return __import__('ability_radar').radar(c, uid), 200
+    if path == '/api/next/path':  # 路径 (路径 × 场景 第一期: the 内测版 only)
+        return (__import__('ability_radar').path(c, uid), 200) if phase1() else PHASE1_OFF
     if path == '/api/next/assess/test':
         return __import__('ability_radar').comprehension_test(c, uid, one('kind'))
     if path == '/api/next/assess/task':
@@ -2346,6 +2357,8 @@ def post(c, uid, path, data):
         return set_prefs(c, uid, data)
     if path == '/api/next/identity':  # 你现在是…… (路径 × 场景 第一期: the 内测版 only)
         return set_identity(c, uid, data)
+    if path == '/api/next/path':  # 路径: the learner's own pick of a stage
+        return __import__('ability_radar').set_path(c, uid, data) if phase1() else PHASE1_OFF
     if path == '/api/next/progress':
         if not _pack_row(c, uid, str(data.get('pack', ''))):
             return {'error': '材料不存在'}, 404

@@ -2414,6 +2414,14 @@ def listen_speak_run(pw):
                     pg.evaluate("() => window.__ms.nexttrack && window.__ms.nexttrack()"); pg.wait_for_timeout(800); at = pg.evaluate(NOW)
                     check(dev, '单句循环: the lock screen keeps 上一句 / 下一句, and 下一句 moves on', has == [True, True] and at == 1, (has, at))
                     pg.click('.mini-player .close'); pg.click('#mpLoop'); pg.evaluate("localStorage.removeItem('flow-progress')")
+                # 继续 right after a word was looked up: the word stops, one sound at a time, and the bar says it is reading
+                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('#playAll', timeout=5000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                pg.evaluate("(() => { window.__au2 = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (!window.__au2.includes(this)) window.__au2.push(this); return p.apply(this, arguments); }; })()")
+                pg.click('#playAll'); reading(0); pg.wait_for_timeout(600); pg.click('#view .line[data-i="2"] [data-w]'); pg.wait_for_timeout(700)
+                pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=4000); pg.click('#playAll'); pg.wait_for_timeout(900)
+                one = pg.evaluate("({ playing: window.__au2.filter(a => !a.paused && a.duration > 0.5).length, btn: document.getElementById('playAll').textContent })")
+                check(dev, '继续 after a look-up: one sound only, the button says 暂停', one['playing'] <= 1 and '暂停' in one['btn'], one)
+                pg.click('.mini-player .close'); pg.evaluate("localStorage.removeItem('flow-progress')")
                 go(pg, '#/')
                 pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 
@@ -4629,6 +4637,48 @@ def review_side_run(pw):
               fb and not pre and fb['text'] == fl['text'] and fb['last'] and fb['h'] >= 44, fb)
         check(dev, 'no script errors (单词 and 其他复习 apart)', not errs, errs[:3])
         ctx.close()
+        # 错题换语境再考 (内测版; the server sends `again` from a correction's second review, test_vocab): two such cards,
+        # served in place of the real queue, on the narrowest phone
+        ctx = browser.new_context(viewport={'width': 320, 'height': 568}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); sent = []
+        base = {'kind': 'fix', 'mode': 'fix', 'source': 'mistake', 'state': 'review', 'reps': 1, 'skill': 'writing', 'node': None, 'meaning': '过去发生的事用过去式', 'examples': [], 'audio': {}}
+        cards = [{**base, 'id': 900001, 'text': "didn't go", 'context': 'I not go yesterday.', 'extra': {'from': 'not go'},
+                  'again': {'kind': 'zh', 'prompt': '昨天 7 点他没来。', 'answer': "He didn't come at 7 yesterday."}},
+                 {**base, 'id': 900002, 'text': 'goes', 'context': 'He go home.', 'extra': {'from': 'go'},
+                  'again': {'kind': 'cloze', 'prompt': 'She ___ (watch) TV at night.', 'answer': 'watches'}},
+                 {**base, 'id': 900003, 'text': 'goes', 'context': 'He go home.', 'extra': {'from': 'go'},
+                  'again': {'kind': 'cloze', 'prompt': 'She ___ to school.', 'answer': 'walks'}}]
+
+        def two(route):
+            got = route.fetch().json()
+            route.fulfill(json={**got, 'items': cards, 'due': 3, 'new': 0})
+
+        def rated(route):
+            sent.append(route.request.post_data_json)
+            route.fulfill(json={'card': {'state': 'review', 'due': time.time() + 86400}, 'due': max(0, 3 - len(sent)), 'new': 0})
+        pg.route('**/api/next/review?part=other*', two)
+        pg.route(re.compile(r'.*/api/next/review$'), rated)
+        pg.goto(BASE + '/#/review/other', wait_until='load'); pg.wait_for_selector('#fixIn', timeout=8000)
+        ASK = "({ text: document.querySelector('#view .review').textContent.replace(/\\s+/g, ' '), hint: document.getElementById('fixIn').placeholder, wide: document.documentElement.scrollWidth <= innerWidth })"
+        q1 = pg.evaluate(ASK); pg.screenshot(path=str(OUT / 'review-again-zh.png'))
+        pg.fill('#fixIn', 'he didn\u2019t come at 7 yesterday'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#go', timeout=5000)
+        a1 = pg.text_content('#view .review')
+        check(dev, '错题换语境: a new sentence to say in English, the old one not shown; a phone’s ’ and no full stop count as right, the earlier mistake shown after',
+              '换个句子考一次：用英语写出来' in q1['text'] and '昨天 7 点他没来。' in q1['text'] and 'not go' not in q1['text'] and "didn't" not in q1['text'] and q1['hint'] == '整句英文' and q1['wide']
+              and '换了一句也写对了' in a1 and 'not go' in a1, [q1, a1[-200:]])
+        pg.click('#go'); pg.wait_for_function("(document.getElementById('fixIn') || {}).placeholder === '空格里填什么？' && !document.getElementById('fixIn').disabled", timeout=8000)
+        q2 = pg.evaluate(ASK)
+        pg.fill('#fixIn', 'watch'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#fixMiss', timeout=5000)
+        a2 = pg.text_content('#view .review'); pg.screenshot(path=str(OUT / 'review-again-cloze.png'))
+        pg.keyboard.press('Enter'); pg.wait_for_timeout(200); blocks = pg.evaluate("document.querySelectorAll('#view #fixMiss').length")
+        pg.focus('#fixMiss'); pg.keyboard.press('Enter'); pg.wait_for_function("(document.querySelector('#view .prompt-q') || {}).textContent === 'She ___ to school.' && !document.getElementById('fixIn').disabled", timeout=8000)
+        check(dev, '错题换语境: a gap; other words than the answer show it and the earlier mistake, and the learner judges (Enter on the button; a second Enter adds nothing)',
+              'She ___ (watch) TV at night.' in q2['text'] and q2['wide'] and '参考答案：watches' in a2.replace(' ', '').replace('\n', '') and blocks == 1 and [x['rating'] for x in sent] == ['good', 'again'], [q2, a2[-200:], blocks, sent])
+        pg.fill('#fixIn', 'She walks to school.'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#go, #fixMiss', timeout=5000)
+        check(dev, '错题换语境: the whole sentence typed into a gap counts', bool(pg.query_selector('#go')) and '换了一句也写对了' in pg.text_content('#view .review'), pg.text_content('#view .review')[-200:])
+        check(dev, 'no script errors (错题换语境)', not errs, errs[:3])
+        ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
         # in a browser nothing is called
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
@@ -5433,6 +5483,38 @@ def start_run(pw):
         ctx.close()
         check(dev, '你现在是…… on (as on the 内测版): 今日 asks once, the sheet keeps 其他专业大学生 · 大三 with the account, 学习目标和水平 shows it',
               asked and gone and kept.get('identity') == 'college' and kept.get('grade') == 3 and shown == ['college', '大三'] and not errs, (asked, gone, kept.get('identity'), kept.get('grade'), shown, errs[:2]))
+        # 路径 (第一期 2d): off, 能力 is as it was and the route a 404; on, an English major (大二) sees the route's four
+        # stages with 备考专四 as 现在 and its milestones, each a real count that opens where it is practised; the radar and
+        # its one green button stay the first screen; 换一段 keeps the learner's own pick
+        ctx, pg, errs = who_page(False, '#/radar'); pg.wait_for_selector('#radarGo', timeout=8000); pg.wait_for_timeout(500)
+        off = (pg.query_selector('.path-card') is None, pg.evaluate("fetch('/api/next/path').then(r => r.status)"))
+        ctx.close()
+        check(dev, '路径 off (as on 语流): 能力 has no route, the route a 404', off == (True, 404) and not errs, (off, errs[:2]))
+        ctx, pg, errs = who_page(True)
+        said = pg.evaluate("""t => fetch('/api/next/identity', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': t},
+          body: JSON.stringify({identity: 'tem', grade: 2})}).then(r => r.status)""", CFG['learners']['who']['csrf'])
+        check(dev, '路径 on: 英语专业 · 大二 is kept (the route needs it)', said == 200, said)
+        pg.goto(BASE + '/#/', wait_until='networkidle'); pg.reload(wait_until='networkidle'); settle(pg); pg.wait_for_timeout(500)
+        line = pg.evaluate("(document.querySelector('.route-line') || {textContent: ''}).textContent.trim()")
+        check(dev, '路径 on: under 今日\'s button, 备考专四 · 这一段 n / 4, to 能力', bool(re.fullmatch(r'备考专四 · 这一段 \d / 4', line)), line)
+        go(pg, '#/radar'); pg.wait_for_selector('.path-row', timeout=8000); pg.wait_for_timeout(400)
+        route = pg.evaluate("""() => ({ title: document.querySelector('.path-card h2').textContent.trim(), stages: [...document.querySelectorAll('.path-stages li')].map(l => l.className + ':' + l.querySelector('b').textContent.trim()),
+          rows: [...document.querySelectorAll('.path-row')].map(r => [r.querySelector('.t').textContent.trim(), /^\\d+ \\/ \\d+$|^做到了$/.test(r.querySelector('.r').textContent.trim()), (r.getAttribute('href') || '').startsWith('#/')]),
+          first: document.getElementById('radarGo').getBoundingClientRect().bottom <= innerHeight, solid: document.querySelectorAll('#view .btn.primary').length,
+          small: [...document.querySelectorAll('.path-row, #pathPick')].filter(e => e.getBoundingClientRect().height < 44).length, sideways: document.documentElement.scrollWidth > innerWidth })""")
+        pg.click('#pathPick'); pg.wait_for_selector('#sheetCard [data-stage="express"]', timeout=4000); pg.click('#sheetCard [data-stage="express"]'); pg.wait_for_timeout(900)
+        picked = pg.evaluate("[document.querySelector('.path-stages .now b').textContent.trim(), document.querySelector('.path-ms h2').textContent.trim(), !!document.querySelector('.path-wait')]")
+        # 按年级来 puts it back (and leaves this learner as it was found, for a run against a kept server)
+        pg.click('#pathPick'); pg.wait_for_selector('#sheetCard [data-stage=""]', timeout=4000); back_label = (pg.text_content('#sheetCard [data-stage=""]') or '').strip()
+        pg.click('#sheetCard [data-stage=""]'); pg.wait_for_timeout(900)
+        back = [back_label, pg.evaluate("document.querySelector('.path-stages .now b').textContent.trim()")]
+        ctx.close()
+        check(dev, '路径 on (as on the 内测版): under the radar, 给英语专业同学的练习路线 with 备考专四 as 现在 and four milestones, each a count and a link; the radar button still on the first screen, one solid button, 44px rows',
+              route['title'] == '给英语专业同学的练习路线' and route['stages'][:2] == ['open:打基础', 'now:备考专四'] and len(route['rows']) == 4 and all(r[1] and r[2] for r in route['rows'])
+              and '语流自编' in route['rows'][1][0] and route['first'] and route['solid'] == 1 and not route['small'] and not route['sideways'] and not errs, (route, errs[:2]))
+        check(dev, '路径: 换一段 → 练表达 is 现在; its practice is not written yet, so the page says so and shows 备考专四\'s milestones',
+              picked == ['练表达', '先把前面这一段补齐', True], picked)
+        check(dev, '路径: 按年级来 puts the stage back to the year\'s (备考专四)', back == ['按年级来', '备考专四'], back)
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
         ctx.add_cookies([PHASE1_COOKIE]); pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
         pg.goto(BASE + '/', wait_until='networkidle'); pg.wait_for_selector('.intro.in', timeout=8000); pg.wait_for_timeout(500)
