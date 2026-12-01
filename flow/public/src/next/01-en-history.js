@@ -16,6 +16,8 @@
     '改过的地方': 'Corrections', '{n} 处': '{1}', '{n} 处 · 都在错题本里': '{1} · all in your mistake log', '{n} 处 · 其中 {n} 处在错题本里': '{1} · {2} in your mistake log',
     '去错题本复习这 {n} 处': 'Review these {1} in the mistake log', '示范': 'Model answer', 'AI 写的一版': 'A version by AI',
     '你写的': 'What you wrote', '展开全文': 'Show all',
+    '读过的句子': 'Sentences you read', '{n} 句': '{1} {1|sentence|sentences}', '{n} 个词没读准': '{1} {1|word|words} to work on', '{n} 个词没读准 · 都在错题本里': '{1} {1|word|words} to work on · all in your mistake log', '{n} 个词没读准 · 其中 {n} 个在错题本里': '{1} {1|word|words} to work on · {2} in your mistake log',
+    '读对 {n} / {n} 个词': '{1} of {2} words read right', '读了 {n} 遍，这是最后一遍': 'Read {1} times; this is the last one', '去错题本复习这 {n} 个词': 'Review {1} {1|word|words} in the mistake log', '{n} 分': '{1} pts', 'AI 听到的': 'What AI heard',
     '你说的话': 'What you said', '{n} 句 · 文字': '{1} {1|line|lines} · text', '文字': 'Text', '再练一次': 'Practise again',
     '练习记录保存 180 天；录音不保存。': 'Practice history is kept for 180 days. Recordings are not kept.',
     '练习记录保存 180 天；录音不保存。只有你自己看得到。': 'Practice history is kept for 180 days. Recordings are not kept. Only you can see it.',
