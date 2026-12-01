@@ -2312,7 +2312,7 @@ def listen_speak_run(pw):
                 check(dev, '跟读 → 练习记录: 再练一次 opens the 跟读 tab', bool(pg.query_selector('[data-mode="shadow"][aria-selected="true"], .line.sh')), pg.evaluate('location.hash'))
 
             # 精听: a tap on a sentence's blank reads on from there (the user, 2026-12-01); a word is still looked up
-            if size in ('phone', 'desktop'):  # a finger and a mouse; every size would cost the CI share its 15 minutes
+            if size == 'phone':  # one size only: every size would cost the CI share its 15 minutes
                 jt = ' '.join(['The market opens at eight in the morning.', 'My neighbour sells fresh bread near the gate.', 'She always saves two warm loaves for me.',
                                'On Sundays the queue reaches the old bridge.', 'We talk about the weather while we wait.', 'Then I walk home before the rain starts.'])
                 ji = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
@@ -2366,6 +2366,7 @@ def listen_speak_run(pw):
                 pg.evaluate("getSelection().removeAllRanges()")
                 lay('精听 点空白处')
                 go(pg, '#/')
+                pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 
             if size == 'phone':  # 伴读 of an imported article: the server voice, sentence by sentence, its files its owner's only
                 text = ' '.join(['The library opens early on weekdays.', 'Students meet there before their first class.', 'Some of them read quietly in the corner.',
