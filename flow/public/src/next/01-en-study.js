@@ -34,6 +34,14 @@
     '几乎都懂': 'Almost all', '大部分': 'Most', '一半左右': 'About half', '很少': 'Very little',
     '原文出来了：没听懂的句子，点句子前面的喇叭单独再听几遍。': 'Here is the text. For a sentence you missed, tap its speaker to hear it again.',
     '复听：先不看原文，从头听一遍': 'Listen again: from the start, without the text',
+    // 21-study-listen.js: 先盲听 (B1 and up: listen first, a question or two by ear, then the text)
+    '先只听，不看原文：听完答 {n} 道题，原文就出来。': 'Listen first, without the text: then answer {1} {1|question|questions} by ear, and the text appears.',
+    '听懂题 {n} / {n}': 'By ear {1} / {2}',
+    '听完了，答题': 'Done listening: questions', '先看原文': 'Show the text now', '听懂题答对 {n} / {n}': 'By ear: {1} of {2} right',
+    '原文出来了': 'Here is the text', '没听懂的句子，点句子前面的喇叭单独再听几遍。': 'For a sentence you missed, tap the speaker in front of it to hear it again.',
+    '✓ 听懂了': '✓ You got it', '这题没听出来': 'Missed this one', '原文这样说：{x}': 'The text says: {1}', '没联网：先看原文': 'Offline: here is the text',
+    '这一步还没打勾：听过一半以上才算听完': 'Not ticked yet: listen to at least half of it first',
+    '先点「播放全文」听一遍，听过一半以上再答题': 'Tap Play all first; answer after hearing at least half of it',
     '点「播放全文」。听完选一下听懂了多少，原文就会出来，再看没听懂的句子。': 'Tap “Play all”. When it ends, choose how much you understood; the text then appears, so you can look at what you missed.',
     '听懂了多少': 'How much you understood',
     '记下了：听懂了{x}。这篇已经听熟了，以后不再安排复听。': 'Noted: {1}. You know this one well now, so it will not come back to listen again.',
@@ -105,7 +113,7 @@
     // 29-paras.js: 自动分段 of an imported text pasted in one block
     '按原文显示': 'Show as pasted', '自动分段': 'Split into paragraphs', '按原文显示（一整段）': 'Shown as pasted (one block)', '已自动分段': 'Split into paragraphs',
     '中文导读': 'In Chinese', '改写成 {x} 难度': '{1} version', '这篇原文是 {x}，你选的是 {x}': 'This text is {1}; your level is {2}',
-    '伴读': 'Read along', '本篇词汇': 'Text vocabulary', '可能超出你的水平': 'May be above your level', '你在背的词': 'Words you are learning',
+    '伴读': 'Read along', '本篇词汇': 'Text vocabulary', '点正文里的词，解释在这里打开': 'Tap a word in the text and its entry opens here', '可能超出你的水平': 'May be above your level', '你在背的词': 'Words you are learning',
     '点词查词，点句尾 ✦ 讲解整句，长按拖选可收藏': 'Tap a word to look it up, tap ✦ to explain a sentence, press and drag to save',
     '点词查词，点句尾 ✦ 讲解整句，选中可收藏；键盘：Tab 进入正文后 ← → 逐词，↵ 查词，E 讲解': 'Click a word to look it up, click ✦ to explain a sentence, select to save. Keys: Tab into the text, then ← → by word, ↵ look up, E explain',
     '正文：左右方向键逐词移动，回车查词': 'Text: arrow keys move by word, Enter looks it up',

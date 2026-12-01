@@ -307,7 +307,8 @@ class NextGraphTests(unittest.TestCase):
         card = self.c.execute("SELECT kind, node, source FROM next_cards WHERE user_id=1 AND norm=?", (f"gq:{qs[0]['id']}",)).fetchone()
         self.assertEqual((card['kind'], card['node'], card['source']), ('question', 'voice-basic', 'mistake'))
         r, _ = nx.node_answer(self.c, 1, {'question': qs[1]['id'], 'choice': right[qs[1]['id']]})
-        self.assertTrue(r['correct']); self.assertEqual(r['status'], 'solid')
+        self.assertTrue(r['correct']); self.assertEqual(r['status'], 'tried')  # right after a wrong one: 做对过 (已验证: test_grammar_proof)
+        self.assertEqual(r['proof'], {'right': 1, 'need': 2, 'later_day': False})
         self.assertEqual(nx.node_answer(self.c, 1, {'question': 999999, 'choice': 0})[1], 404)
         self.assertEqual(nx.node_answer(self.c, 1, {'question': qs[1]['id'], 'choice': 9})[1], 400)
 

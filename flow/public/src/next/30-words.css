@@ -42,7 +42,7 @@ details.basis[open]>summary{margin-bottom:0}
 .exs{display:grid;gap:10px}
 .ex{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;align-items:start;text-align:left}
 .ex .text{font-family:var(--serif);font-size:16px;line-height:1.55}
-.ex .gap.open{color:var(--green-ink);font-weight:700;background:var(--green-soft);border-radius:4px;padding:0 3px}
+.ex .gap.open{min-width:0;color:var(--green-ink);font-weight:700;background:var(--green-soft);border-radius:4px;padding:0 3px}
 .wordbig{font-family:var(--serif);font-size:clamp(34px,9vw,46px);font-weight:700;letter-spacing:-.01em;line-height:1.1;word-break:break-word}
 .review .ph{color:var(--muted);font-family:var(--serif);display:flex;gap:8px;align-items:center;justify-content:center}
 .mean-q{font-size:18px;line-height:1.6}
@@ -87,13 +87,14 @@ body.reviewing .review:not(.vtest) .wordbig.one-line{white-space:nowrap}
 .zone-guide.n1{grid-template-columns:minmax(0,1fr)}
 /* the back's three parts: the one the front chose is framed (↵ and space take it) */
 .ractions .choice button.def{box-shadow:inset 0 0 0 2px currentColor}
-/* a tap on a part lights it up for a moment with what it stands for */
-.zone-flash{position:fixed;z-index:40;display:flex;align-items:center;justify-content:center;font:700 22px/1 var(--sans);pointer-events:none;border-radius:14px;animation:zflash .52s ease-out forwards}
-/* the solid colour first: iOS 15–16.1 have no color-mix() */
-.zone-flash.good{background:var(--green-soft);background:color-mix(in srgb,var(--green) 22%,transparent);color:var(--green-ink)}
-.zone-flash.again{background:var(--red-soft);background:color-mix(in srgb,var(--red) 20%,transparent);color:var(--red)}
-.zone-flash.mid{background:var(--sunk);background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink2)}
-@keyframes zflash{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+/* a tap on a part lights up the button it stands for, for a moment, with its word (60-review.js flash): drawn over that
+   button only, never over the card (on a Mac the part-sized flash stood over the answer as a dark panel, 2026-11-28);
+   solid, so the button under it (the back's, once the card has turned) does not show through */
+.zone-flash{position:fixed;z-index:40;display:flex;align-items:center;justify-content:center;font:700 17px/1 var(--sans);pointer-events:none;border-radius:14px;animation:zflash .52s ease-out forwards}
+.zone-flash.good{background:var(--green-soft);box-shadow:inset 0 0 0 2px var(--green);color:var(--green-ink)}
+.zone-flash.again{background:var(--red-soft);box-shadow:inset 0 0 0 2px var(--red);color:var(--red)}
+.zone-flash.mid{background:var(--sunk);box-shadow:inset 0 0 0 2px var(--line2);color:var(--ink2)}
+@keyframes zflash{0%,40%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.zone-flash{animation:none;opacity:.8}}
 /* 太简单: the card has left; 撤销 for six seconds, above the buttons */
 .easy-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + var(--sab));z-index:45;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 32px);
@@ -106,6 +107,9 @@ body.reviewing .review:not(.vtest) .wordbig.one-line{white-space:nowrap}
 .vt{display:inline-flex;background:var(--sunk);border-radius:8px;padding:2px;gap:2px;flex:none}
 .vt button{position:relative;border:0;background:none;font:600 12.5px/1 var(--sans);color:var(--muted);padding:6px 9px;border-radius:6px;cursor:pointer;min-width:32px;min-height:32px}
 .vt button::after{content:'';position:absolute;inset:-8px -1px}  /* 44 px to tap, the look stays small */
+/* and 44 across: the outer side of each of the two takes the room (B8's device audit, 2026-12-01: 34 px before) */
+.vt button:first-child::after{left:-11px}
+.vt button:last-child::after{right:-11px}
 .vt button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1)}
 .review .detail-line{font-size:12.5px;color:var(--muted);text-align:center;margin-top:-8px}
 /* 词性 | 释义: the first column as wide as the widest 词性 on this card (one 「v.」 sits next to its meaning, as in 简洁; several line up) */

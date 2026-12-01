@@ -36,10 +36,30 @@
         showText();
       });
     }
+    // 先盲听 (product-audit input.md 4a, the owner's OK 2026-12-01): from B1 up, a text not yet listened to plays with
+    // its text hidden; after hearing at least half of it, one or two of its questions (the gist, a detail: m.listen_qs,
+    // graded as listening by /api/next/listen-check) are answered by ear, and then the text is shown (setBlind).
+    const BF_LEVELS = ['B1', 'B2', 'C1'];
+    function bfHTML() {
+      const b = st.bf;
+      if (!b) return '';
+      if (b.done) return `<div class="card stack-s bf" id="bf" aria-live="polite"><b>${b.right == null ? '原文出来了' : `听懂题答对 ${b.right} / ${m.listen_qs.length}`}</b><span class="small muted">没听懂的句子，点句子前面的喇叭单独再听几遍。</span></div>`;
+      const k = b.k, qi = m.listen_qs[k], q = k == null ? null : m.questions[qi];
+      return `<div class="card stack-s bf" id="bf" aria-live="polite">
+        ${q ? `<span class="tiny muted">听懂题 ${k + 1} / ${m.listen_qs.length}</span><div class="prompt">${esc(q.prompt)}</div>
+          <div class="stack-s">${q.options.map((o, j) => `<button class="ans" type="button" data-bf="${j}"><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span></button>`).join('')}</div><div class="small" id="bfFb"></div>`
+        : `<span class="small">先只听，不看原文：听完答 ${m.listen_qs.length} 道题，原文就出来。</span>
+          <div class="row"><button class="btn small" type="button" id="bfGo">听完了，答题</button><button class="link tiny" type="button" id="bfSkip">先看原文</button></div>`}</div>`;
+    }
     async function listen() {
       MINI.undock();  // 精听 docks it again below; 跟读 and 听写 have their own buttons
       const again = parts()[3] === 'again' && !!S.user;
       if (again && !st.againSet) { st.againSet = true; st.mode = 'listen'; st.blind = true; }
+      if (!again && !st.bfSet) {  // 先盲听: once per visit, signed in (a guest's steps are not kept), before the step is done, on the original text
+        st.bfSet = true;
+        if (S.user && BF_LEVELS.includes(m.user_level) && !(m.steps || []).includes('listen') && (m.listen_qs || []).length && !m.variant) { st.bf = { k: null }; st.blind = true; }
+      }
+      st.heard = st.heard || {};  // the sentences played on this visit: 听完了 counts when at least half of them were
       if (parts()[3] === 'shadow' && !st.shadowSet) { st.shadowSet = true; st.mode = 'shadow'; }  // from a 跟读 record's 再练一次 (86-history.js)
       if (st.mode === 'shadow') return shadowMode();
       if (st.mode === 'dictate') return dictateMode();
@@ -63,7 +83,7 @@
         ${!nm && !TTS.can() ? '<p class="err">这个浏览器不支持朗读，可以直接去「读」。</p>' : ''}
         <p class="muted tiny listen-tip">${lead}</p>
         ${tipSlot('listen', hint)}
-        <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}</div></div>`).join('')}</div>
+        <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}</div></div>`).join('')}</div>${bfHTML()}
         <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''} ${parasSwitch(m, !m.variant || st.showOriginal)}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
       let shown = -1, held = -1;  // held: a sentence just tapped, not scrolled to if it is on screen already
       // 单句循环 on the bar: the sentence being read again and again until it is pressed again; not kept (leaving the
@@ -79,7 +99,11 @@
       };
       bindParasSwitch(pane, paraSwitch);
       const lineEl = i => pane.querySelector(`.line[data-i="${i}"]`);
-      const setNow = i => pane.querySelectorAll('.line').forEach(el => { const on = Number(el.dataset.i) === i; el.classList.toggle('now', on); if (!on) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); });
+      const heardEnough = () => Object.keys(st.heard).length * 2 >= ls.length;
+      const setNow = i => {
+        if (i >= 0) st.heard[i] = 1;  // played on this visit (听完了, 先盲听)
+        pane.querySelectorAll('.line').forEach(el => { const on = Number(el.dataset.i) === i; el.classList.toggle('now', on); if (!on) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); });
+      };
       const light = (el, c) => { if (!el) return; if (c == null) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); else lightWord(el, c); };
       // 播放全文 (LONG, 01-audio-offline.js): 暂停 / 继续, and where it was left kept on this phone: 「从第 N 句继续」.
       // #playAll is the bar's button: its start label is painted here, its 暂停 / 继续 by the player (MINI.paint).
@@ -138,7 +162,7 @@
           }
         },
         onWord: (i, c) => light(lineEl(i), c),
-        onDone: () => markStep('listen'),
+        onDone: () => { markStep('listen'); st.heardAll = true; if (st.bf && !st.bf.done && st.bf.k == null) bfAsk(); },
       }, from);
       const onScreen = el => { if (!el) return false; const r = el.getBoundingClientRect(), bar = MINI.el && !MINI.el.hidden ? MINI.el.getBoundingClientRect().top : innerHeight; return r.top >= 0 && r.bottom <= bar; };
       // a tap on a sentence's blank: the whole text goes on from that sentence, playing, paused or stopped
@@ -222,7 +246,42 @@
           jumpTo(i);
         };
       });
-      pane.querySelector('#toRead').onclick = () => { stopAll(); markStep('listen'); go('read'); };
+      // 听完了 counts only when the text was played (at least half of its sentences, or right through)
+      pane.querySelector('#toRead').onclick = () => {
+        stopAll();
+        if (st.heardAll || heardEnough()) markStep('listen'); else toast('这一步还没打勾：听过一半以上才算听完');
+        go('read');
+      };
+      // 先盲听: the questions by ear, then the text
+      // the box sits under the sentences (the first screen stays the text's); its questions are scrolled to
+      const bfShow = () => {
+        const box = pane.querySelector('#bf'); if (box) box.outerHTML = bfHTML(); bindBf();
+        const now = pane.querySelector('#bf');
+        if (now && st.bf && st.bf.k != null && !st.bf.done) now.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
+      };
+      const bfOpen = right => { st.bf = { done: true, right }; if (st.blind) setBlind(false); bfShow(); };
+      function bfAsk() { st.bf = { k: 0, right: 0 }; bfShow(); }
+      function bindBf() {
+        const go1 = pane.querySelector('#bfGo'), skip = pane.querySelector('#bfSkip');
+        if (go1) go1.onclick = () => { if (st.heardAll || heardEnough()) { stopAll(); bfAsk(); } else toast('先点「播放全文」听一遍，听过一半以上再答题'); };
+        if (skip) skip.onclick = () => bfOpen(null);
+        pane.querySelectorAll('[data-bf]').forEach(b => b.onclick = async () => {
+          const k = st.bf.k, qi = m.listen_qs[k], pick = Number(b.dataset.bf);
+          pane.querySelectorAll('[data-bf]').forEach(x => { x.disabled = true; });
+          let r;
+          try { r = await api('/api/next/listen-check', { pack: id, index: qi, choice: pick }); }
+          catch (e) { toast(e.network ? '没联网：先看原文' : e.message); return bfOpen(null); }
+          pane.querySelectorAll('[data-bf]').forEach(x => { if (Number(x.dataset.bf) === r.answer) x.classList.add('right'); });
+          if (!r.correct) b.classList.add('wrong'); else st.bf.right++;
+          const last = k + 1 >= m.listen_qs.length, fb = pane.querySelector('#bfFb');
+          fb.innerHTML = `${r.correct ? '✓ 听懂了' : '这题没听出来'}${r.evidence ? `<div class="tiny muted">原文这样说：${esc(r.evidence)}</div>` : ''}
+            <button class="btn small" type="button" id="bfNext">${last ? '看原文' : '下一题'}</button>`;
+          pane.querySelector('#bfNext').onclick = () => { if (last) bfOpen(st.bf.right); else { st.bf.k = k + 1; bfShow(); } };
+        });
+      }
+      bindBf();
+      // the first screen stays the text's (B9's one-screen rule): what 先盲听 is, said once as the page opens
+      if (st.bf && !st.bf.done && !st.bfTold) { st.bfTold = true; toast(`先只听，不看原文：听完答 ${m.listen_qs.length} 道题，原文就出来。`); }
       if (again) bindRelisten();
       bindListenHead(stopAll);
       document.onkeydown = e => {

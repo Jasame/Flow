@@ -281,7 +281,7 @@ def run_device(pw, dev, opts):
     # option is shown, and the point lights up (right) or is marked to fix with a re-check tomorrow (wrong).
     pg.click('#practice .gq >> nth=0 >> .ans >> nth=0'); pg.wait_for_timeout(800)
     fb = pg.evaluate("() => ({fb: document.querySelector('#practice .gq .fb').textContent, right: !!document.querySelector('#practice .gq .ans.right'), status: document.getElementById('nodeStatus').textContent, review: document.getElementById('nodeReview').textContent})")
-    ok = fb['fb'].startswith('✓') and fb['status'] == '做题已验证' and '下次复习' in fb['review'] or fb['fb'].startswith('✗') and fb['status'] == '需要留意' and '明天' in fb['review']
+    ok = fb['fb'].startswith('✓') and fb['status'] in ('做对过', '做题已验证') and '下次复习' in fb['review'] or fb['fb'].startswith('✗') and fb['status'] == '需要留意' and '明天' in fb['review']
     check(dev, 'point page: an answer is checked, the point changes and its next re-check is shown', fb['right'] and ok, fb)
     for k in range(1, 4):
         pg.click(f'#practice .gq >> nth={k} >> .ans >> nth=0'); pg.wait_for_timeout(500)
@@ -365,6 +365,19 @@ def run_device(pw, dev, opts):
         row: !!document.querySelector('#view .ls-head, #view .ls-tools, #view #blind, #view #playRestart') }; }""")
     check(dev, 'listen: 播放全文 in the bar above the tabs with 「AI 合成」, the speed and 👁; no row of tools above the sentences',
           lp['inBar'] and lp['docked'] and lp['onScreen'] and 'AI 合成' in lp['ai'] and lp['rate'].endswith('×') and lp['eye'] and not lp['row'] and lp['folded'], lp)
+    # 先盲听 (2026-12-01): a B1 learner's first listen of a text starts with it hidden; questions only after listening;
+    # 「先看原文」 shows it (the questions themselves: tests/test_listen_first.py)
+    if dev == 'phone':
+        bf = pg.evaluate("() => [!!document.querySelector('#bf #bfGo'), document.querySelectorAll('#view .line .txt.blind').length, document.querySelectorAll('#view .line').length, document.getElementById('blind').getAttribute('aria-pressed')]")
+        pg.click('#bfGo'); pg.wait_for_timeout(300)
+        early = pg.evaluate("() => [!!document.querySelector('#bf [data-bf]'), (document.querySelector('.toast') || {}).textContent || '']")
+        check(dev, 'listen: 先盲听 — a first listen starts hidden, and no questions before half of it was heard',
+              bf[0] and bf[1] == bf[2] > 0 and bf[3] == 'true' and not early[0] and '一半' in early[1], [bf, early])
+    if pg.query_selector('#bfSkip'):
+        pg.click('#bfSkip'); pg.wait_for_timeout(200)
+    if dev == 'phone':
+        shown = pg.evaluate("() => [document.querySelectorAll('#view .line .txt.blind').length, (document.querySelector('#bf') || {}).textContent || '']")
+        check(dev, 'listen: 先盲听 — 「先看原文」 shows the text', shown[0] == 0 and '原文出来了' in shown[1], shown)
     pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
     bl = pg.evaluate("() => [document.querySelectorAll('#view .line .txt.blind').length, document.querySelectorAll('#view .line').length, document.getElementById('blind').getAttribute('aria-pressed')]")
     pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
@@ -476,7 +489,17 @@ def run_device(pw, dev, opts):
         pg.wait_for_timeout(250)
         check(dev, 'dragging the sheet down closes it', pg.is_hidden('#sheet'))
     else:
-        pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab')
+        if pg.evaluate("document.getElementById('sheet').classList.contains('side')"):
+            # from 1200 wide a word looked up opens in a panel beside the text (99-wide.css): it has the focus first, and is
+            # not modal (Tab may go on to the text). The Tab trap is checked on a sheet that is still modal: 怎么写的
+            pg.wait_for_timeout(150)
+            side = pg.evaluate("() => [document.getElementById('sheetCard').contains(document.activeElement), document.getElementById('sheetCard').getAttribute('aria-modal')]")
+            check(dev, 'the word looked up opens in a panel beside the text: focus in it, not modal', side == [True, 'false'], side)
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+            check(dev, 'Esc closes the panel', pg.is_hidden('#sheet'))
+            pg.evaluate("scrollTo(0, 0)"); pg.click('#originMore'); pg.wait_for_selector('#sheetCard [data-close]', timeout=5000); pg.wait_for_timeout(100)
+        for _ in range(7):
+            pg.keyboard.press('Tab')
         inside = pg.evaluate("() => document.getElementById('sheetCard').contains(document.activeElement)")
         check(dev, 'Tab stays inside the open sheet', inside)
         pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
@@ -1374,6 +1397,8 @@ def ios_audio_run(pw):
             bar = pg.text_content('.mini-player .speed-set') or ''
             pg.click('#playAll'); pg.wait_for_function(f"!!{sped}", timeout=8000); before = pg.evaluate(f"{sped}.playbackRate")
             pg.evaluate(rates); n = len(pg.evaluate('window.__wa.starts'))
+            if pg.query_selector('#bfSkip'):  # 先盲听 (a B1 learner's first listen): the text shown, so a word can be tapped
+                pg.click('#bfSkip'); pg.wait_for_timeout(200)
             pg.click('#view .line .txt [data-w="drains"]'); pg.wait_for_selector('#sheetCard .word', timeout=5000); pg.wait_for_timeout(600)
             heard = [x['rate'] for x in pg.evaluate('window.__wa.starts')[n:]] + pg.evaluate(word_rates)
             pg.evaluate("document.querySelector('#sheet [data-close]').click()"); pg.wait_for_timeout(300)
@@ -1999,7 +2024,7 @@ def learner_run(pw):
         pg.click('#weekCard'); pg.wait_for_selector('#wkGoal', timeout=6000); pg.click('#wkGoal')
         pg.wait_for_selector('#sheetCard [data-goal="3"]', timeout=4000)
         pg.click('#sheetCard [data-goal="3"]'); pg.wait_for_timeout(600); pg.evaluate(closing)
-        goal = (pg.text_content('#weekCard .tv-hd b') or '').strip()
+        goal = (pg.text_content('#weekCard .tv-hd b') or '').replace('\xa0', ' ').strip()  # a number and its word joined by a no-break space (13-today-views.js numGlue)
         hb = pg.evaluate("fetch('/api/next/home').then(r => r.json()).then(h => h.stats.habit)")
         want = f"这周学了 {hb['done']} 天，目标达成" if hb['met'] else f"这周学了 {hb['done']} 天，目标 3 天" if hb['done'] else '这周还没开始，目标 3 天'
         chip = pg.query_selector('#habitBtn')
@@ -2211,7 +2236,8 @@ A11Y_JS = """() => {
   while ((n = walker.nextNode())) {
     const t = n.nodeValue.trim(); if (!t || t.length < 1) continue;
     const el = n.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
-    if (!visible(el) || hidden(el) || el.closest('[disabled], [aria-disabled="true"], .sheet[hidden], svg, canvas, option')) continue;
+    // .blind: 听's 只听不看 hides the sentences on purpose (先盲听, 复听), blurred, not meant to be read
+    if (!visible(el) || hidden(el) || el.closest('[disabled], [aria-disabled="true"], .sheet[hidden], svg, canvas, option, .txt.blind')) continue;
     const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
     const cs = getComputedStyle(el); const fg = parse(cs.color); const b = bgOf(el); if (!fg || !b) continue;
     const { bg, op } = b; if (op < 0.05) continue;
@@ -2404,6 +2430,14 @@ def listen_speak_run(pw):
                     pg.evaluate("() => window.__ms.nexttrack && window.__ms.nexttrack()"); pg.wait_for_timeout(800); at = pg.evaluate(NOW)
                     check(dev, '单句循环: the lock screen keeps 上一句 / 下一句, and 下一句 moves on', has == [True, True] and at == 1, (has, at))
                     pg.click('.mini-player .close'); pg.click('#mpLoop'); pg.evaluate("localStorage.removeItem('flow-progress')")
+                # 继续 right after a word was looked up: the word stops, one sound at a time, and the bar says it is reading
+                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('#playAll', timeout=5000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                pg.evaluate("(() => { window.__au2 = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (!window.__au2.includes(this)) window.__au2.push(this); return p.apply(this, arguments); }; })()")
+                pg.click('#playAll'); reading(0); pg.wait_for_timeout(600); pg.click('#view .line[data-i="2"] [data-w]'); pg.wait_for_timeout(700)
+                pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=4000); pg.click('#playAll'); pg.wait_for_timeout(900)
+                one = pg.evaluate("({ playing: window.__au2.filter(a => !a.paused && a.duration > 0.5).length, btn: document.getElementById('playAll').textContent })")
+                check(dev, '继续 after a look-up: one sound only, the button says 暂停', one['playing'] <= 1 and '暂停' in one['btn'], one)
+                pg.click('.mini-player .close'); pg.evaluate("localStorage.removeItem('flow-progress')")
                 go(pg, '#/')
                 pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 
@@ -2807,6 +2841,16 @@ def class_run(pw):
         check(dev, '班级本周练: a member sees the pick, their own 还没练, and the class in words up to yesterday, no names',
               '本周练' in week and '你：还没练' in week and '只算到昨天' in week and 'ui-member' not in week, week[:120])
         pg.screenshot(path=str(OUT / 'class-week-member.png'))
+        # on 今日: the first of 还有时间的话 in 列表 and on its card in 卡片, never a step of the plan
+        row_js = """() => { const rows = [...document.querySelectorAll('.tv-extra .tv-row, .tp-extra .tv-row')], r = rows[0];
+          return r ? { text: r.textContent, href: r.getAttribute('href'), n: document.querySelectorAll('[data-tap=home-class-week]').length,
+            plan: [...document.querySelectorAll('.tv-steps a')].some(a => a.textContent.includes('班级本周练')) } : null; }"""
+        pg.goto(BASE + '/#/', wait_until='networkidle'); pg.wait_for_selector('.vt-today', timeout=8000); settle(pg)
+        for look in ('cards', 'list'):  # 列表 last: the account is left as it was
+            pg.click(f'.vt-today [data-today-view={look}]'); pg.wait_for_selector('#tvDeck' if look == 'cards' else '.today-plan .tv-plan', timeout=6000); settle(pg)
+            row = pg.evaluate(row_js)
+            check(dev, f'班级本周练 on 今日 ({look}): the first of 还有时间的话, to the grammar point, not in the plan',
+                  bool(row) and '班级本周练：语法点' in row['text'] and row['href'].startswith('#/graph/') and row['n'] == 1 and not row['plan'], row)
         ctx.close()
         ctx = browser.new_context(**phone)
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])
@@ -3740,7 +3784,8 @@ WEEK_JS = r"""() => {
   const lum = s => { const [R, G, B] = rgb(s).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * R + .7152 * G + .0722 * B; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
   const bg = getComputedStyle(c).backgroundColor, sub = c.querySelector('.tv-sub');
-  return { title: c.querySelector('.tv-hd b').textContent.trim(), sub: sub ? sub.textContent.trim() : '', days: c.querySelectorAll('.tv-days i').length,
+  const t = e => e.textContent.replace(/\u00a0/g, ' ').trim();  // a number and its word joined by a no-break space (numGlue)
+  return { title: t(c.querySelector('.tv-hd b')), sub: sub ? t(sub) : '', days: c.querySelectorAll('.tv-days i').length,
     on: c.querySelectorAll('.tv-days i.on').length, inView: r(c).left >= 0 && r(c).right <= innerWidth, oneLine: r(c.querySelector('.tv-hd b')).height < 30,
     surface: bg !== getComputedStyle(document.body).backgroundColor, label: c.getAttribute('aria-label') || '',
     contrast: Math.min(ratio(getComputedStyle(c.querySelector('.tv-hd b')).color, bg), sub ? ratio(getComputedStyle(sub).color, bg) : 21) };
@@ -4481,6 +4526,22 @@ def review_side_run(pw):
         pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(300); k3 = pg.evaluate(ZONE_JS)
         check(dev, 'keys, one rule: ↓ is 模糊 (its back frames 模糊, ↵ takes it), → is 认识, the back again ← · ↓ · →',
               k1['back'] and k1['rates'] == ['again', 'hard', 'good'] and d1 == 'hard' and k2['front'] and k3['back'] and k3['rates'] == ['again', 'hard', 'good'], [k1, d1, k2, k3])
+        # the owner's Mac (2026-11-28, 「下面认不认识那个栏目要固定，中间可以上下滑动」): on a computer too the buttons stay at
+        # the bottom of the window, in the same place on both sides, and the line on top (结束 · 撤销 · 简|详) under the top
+        # bar; a long 详细 answer scrolls between them, and at its end nothing of it is behind the buttons
+        # 540 high: the 详细 answer longer than the window (from 960 there is no top bar, so 600 held it all); above 500,
+        # where a short landscape screen lets the line on top scroll away (80-flat.css)
+        pg.set_viewport_size({'width': 1280, 'height': 540})
+        pg.evaluate("localStorage.setItem('flow-card-view-review', 'detailed'); localStorage.setItem('flow-card-view-new', 'detailed')")
+        go(pg, '#/cards'); go(pg, '#/review'); pg.wait_for_selector('.ractions [data-claim]', timeout=8000); pg.wait_for_timeout(400)
+        f = pg.evaluate(FIXED_BAR_JS)
+        pg.keyboard.press('ArrowRight'); pg.wait_for_selector('#view .open-card', timeout=4000); pg.wait_for_timeout(400)
+        b0 = pg.evaluate(FIXED_BAR_JS)
+        pg.evaluate("window.scrollTo(0, document.scrollingElement.scrollHeight)"); pg.wait_for_timeout(300); b1 = pg.evaluate(FIXED_BAR_JS)
+        check(dev, 'a computer (1280×540): the buttons at the bottom of the window on both sides, the same place, before and after scrolling the answer',
+              f['bottom'] == b0['bottom'] == b1['bottom'] and b1['bottom'] <= b1['H'] and b1['bottom'] >= b1['H'] - 60, [f, b0, b1])  # the 1 / 12 line is under them
+        check(dev, 'a computer: the line on top stays under the top bar while the answer scrolls, and nothing of the answer is behind the buttons at its end',
+              b1['scrolled'] > 0 and abs(b1['head'] - b1['barH']) <= 1 and b1['last'] <= b1['top'] + 1, [b0, b1])
         ctx.close()
         # 复习卡 简洁 / 详细 (words-modes-plan.md; the owner, 2026-11-25): new words detailed, reviews simple by default; the
         # front asks the same (detailed adds a grey line of tags and history, no meaning); the back adds the meaning by part
@@ -4601,6 +4662,48 @@ def review_side_run(pw):
         check(dev, "复习 → the mistake's back ends with the same 「来自 … ›」 line, under 下一个 (not on the question side)",
               fb and not pre and fb['text'] == fl['text'] and fb['last'] and fb['h'] >= 44, fb)
         check(dev, 'no script errors (单词 and 其他复习 apart)', not errs, errs[:3])
+        ctx.close()
+        # 错题换语境再考 (内测版; the server sends `again` from a correction's second review, test_vocab): two such cards,
+        # served in place of the real queue, on the narrowest phone
+        ctx = browser.new_context(viewport={'width': 320, 'height': 568}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); sent = []
+        base = {'kind': 'fix', 'mode': 'fix', 'source': 'mistake', 'state': 'review', 'reps': 1, 'skill': 'writing', 'node': None, 'meaning': '过去发生的事用过去式', 'examples': [], 'audio': {}}
+        cards = [{**base, 'id': 900001, 'text': "didn't go", 'context': 'I not go yesterday.', 'extra': {'from': 'not go'},
+                  'again': {'kind': 'zh', 'prompt': '昨天 7 点他没来。', 'answer': "He didn't come at 7 yesterday."}},
+                 {**base, 'id': 900002, 'text': 'goes', 'context': 'He go home.', 'extra': {'from': 'go'},
+                  'again': {'kind': 'cloze', 'prompt': 'She ___ (watch) TV at night.', 'answer': 'watches'}},
+                 {**base, 'id': 900003, 'text': 'goes', 'context': 'He go home.', 'extra': {'from': 'go'},
+                  'again': {'kind': 'cloze', 'prompt': 'She ___ to school.', 'answer': 'walks'}}]
+
+        def two(route):
+            got = route.fetch().json()
+            route.fulfill(json={**got, 'items': cards, 'due': 3, 'new': 0})
+
+        def rated(route):
+            sent.append(route.request.post_data_json)
+            route.fulfill(json={'card': {'state': 'review', 'due': time.time() + 86400}, 'due': max(0, 3 - len(sent)), 'new': 0})
+        pg.route('**/api/next/review?part=other*', two)
+        pg.route(re.compile(r'.*/api/next/review$'), rated)
+        pg.goto(BASE + '/#/review/other', wait_until='load'); pg.wait_for_selector('#fixIn', timeout=8000)
+        ASK = "({ text: document.querySelector('#view .review').textContent.replace(/\\s+/g, ' '), hint: document.getElementById('fixIn').placeholder, wide: document.documentElement.scrollWidth <= innerWidth })"
+        q1 = pg.evaluate(ASK); pg.screenshot(path=str(OUT / 'review-again-zh.png'))
+        pg.fill('#fixIn', 'he didn\u2019t come at 7 yesterday'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#go', timeout=5000)
+        a1 = pg.text_content('#view .review')
+        check(dev, '错题换语境: a new sentence to say in English, the old one not shown; a phone’s ’ and no full stop count as right, the earlier mistake shown after',
+              '换个句子考一次：用英语写出来' in q1['text'] and '昨天 7 点他没来。' in q1['text'] and 'not go' not in q1['text'] and "didn't" not in q1['text'] and q1['hint'] == '整句英文' and q1['wide']
+              and '换了一句也写对了' in a1 and 'not go' in a1, [q1, a1[-200:]])
+        pg.click('#go'); pg.wait_for_function("(document.getElementById('fixIn') || {}).placeholder === '空格里填什么？' && !document.getElementById('fixIn').disabled", timeout=8000)
+        q2 = pg.evaluate(ASK)
+        pg.fill('#fixIn', 'watch'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#fixMiss', timeout=5000)
+        a2 = pg.text_content('#view .review'); pg.screenshot(path=str(OUT / 'review-again-cloze.png'))
+        pg.keyboard.press('Enter'); pg.wait_for_timeout(200); blocks = pg.evaluate("document.querySelectorAll('#view #fixMiss').length")
+        pg.focus('#fixMiss'); pg.keyboard.press('Enter'); pg.wait_for_function("(document.querySelector('#view .prompt-q') || {}).textContent === 'She ___ to school.' && !document.getElementById('fixIn').disabled", timeout=8000)
+        check(dev, '错题换语境: a gap; other words than the answer show it and the earlier mistake, and the learner judges (Enter on the button; a second Enter adds nothing)',
+              'She ___ (watch) TV at night.' in q2['text'] and q2['wide'] and '参考答案：watches' in a2.replace(' ', '').replace('\n', '') and blocks == 1 and [x['rating'] for x in sent] == ['good', 'again'], [q2, a2[-200:], blocks, sent])
+        pg.fill('#fixIn', 'She walks to school.'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#go, #fixMiss', timeout=5000)
+        check(dev, '错题换语境: the whole sentence typed into a gap counts', bool(pg.query_selector('#go')) and '换了一句也写对了' in pg.text_content('#view .review'), pg.text_content('#view .review')[-200:])
+        check(dev, 'no script errors (错题换语境)', not errs, errs[:3])
         ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
         # in a browser nothing is called
@@ -4734,6 +4837,13 @@ ONE_SCREEN_JS = """() => { const H = innerHeight, m = document.querySelector('ma
   const last = (document.querySelector('.review') || document.querySelector('#mixQ .q')).lastElementChild.getBoundingClientRect();
   return { H, page: document.scrollingElement.scrollHeight, bar: Math.round(bar.height), barH: getComputedStyle(document.documentElement).getPropertyValue('--bar-h').trim(),
            mainBottom: Math.round(m.bottom), answers, lastBottom: Math.round(last.bottom), sab, tip: !!document.getElementById('knowTip') }; }"""
+
+
+# 复习: where the buttons (.ractions) and the line on top (.rhead) are, and where the card's last line ends (80-flat.css)
+FIXED_BAR_JS = """() => { const ra = document.querySelector('.review .ractions'), ch = ra.querySelector('.choice').getBoundingClientRect(), kids = [...document.querySelector('.review').children].filter(e => e !== ra && e.offsetParent !== null);
+  return { H: innerHeight, bottom: Math.round(ch.bottom), top: Math.round(ra.getBoundingClientRect().top), head: Math.round(document.querySelector('.rhead').getBoundingClientRect().top),
+           barH: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar-h')), scrolled: Math.round(document.scrollingElement.scrollTop),
+           last: Math.round(Math.max(...kids.map(e => e.getBoundingClientRect().bottom))) }; }"""
 
 
 REVIEW_BAR_JS = """() => { const c = document.querySelector('.review .ractions .choice'), r = c.getBoundingClientRect(), n = document.querySelector('.rtop + .rsub .rvoice, .rtop + .rvoice');
@@ -5399,6 +5509,38 @@ def start_run(pw):
         ctx.close()
         check(dev, '你现在是…… on (as on the 内测版): 今日 asks once, the sheet keeps 其他专业大学生 · 大三 with the account, 学习目标和水平 shows it',
               asked and gone and kept.get('identity') == 'college' and kept.get('grade') == 3 and shown == ['college', '大三'] and not errs, (asked, gone, kept.get('identity'), kept.get('grade'), shown, errs[:2]))
+        # 路径 (第一期 2d): off, 能力 is as it was and the route a 404; on, an English major (大二) sees the route's four
+        # stages with 备考专四 as 现在 and its milestones, each a real count that opens where it is practised; the radar and
+        # its one green button stay the first screen; 换一段 keeps the learner's own pick
+        ctx, pg, errs = who_page(False, '#/radar'); pg.wait_for_selector('#radarGo', timeout=8000); pg.wait_for_timeout(500)
+        off = (pg.query_selector('.path-card') is None, pg.evaluate("fetch('/api/next/path').then(r => r.status)"))
+        ctx.close()
+        check(dev, '路径 off (as on 语流): 能力 has no route, the route a 404', off == (True, 404) and not errs, (off, errs[:2]))
+        ctx, pg, errs = who_page(True)
+        said = pg.evaluate("""t => fetch('/api/next/identity', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': t},
+          body: JSON.stringify({identity: 'tem', grade: 2})}).then(r => r.status)""", CFG['learners']['who']['csrf'])
+        check(dev, '路径 on: 英语专业 · 大二 is kept (the route needs it)', said == 200, said)
+        pg.goto(BASE + '/#/', wait_until='networkidle'); pg.reload(wait_until='networkidle'); settle(pg); pg.wait_for_timeout(500)
+        line = pg.evaluate("(document.querySelector('.route-line') || {textContent: ''}).textContent.trim()")
+        check(dev, '路径 on: under 今日\'s button, 备考专四 · 这一段 n / 4, to 能力', bool(re.fullmatch(r'备考专四 · 这一段 \d / 4', line)), line)
+        go(pg, '#/radar'); pg.wait_for_selector('.path-row', timeout=8000); pg.wait_for_timeout(400)
+        route = pg.evaluate("""() => ({ title: document.querySelector('.path-card h2').textContent.trim(), stages: [...document.querySelectorAll('.path-stages li')].map(l => l.className + ':' + l.querySelector('b').textContent.trim()),
+          rows: [...document.querySelectorAll('.path-row')].map(r => [r.querySelector('.t').textContent.trim(), /^\\d+ \\/ \\d+$|^做到了$/.test(r.querySelector('.r').textContent.trim()), (r.getAttribute('href') || '').startsWith('#/')]),
+          first: document.getElementById('radarGo').getBoundingClientRect().bottom <= innerHeight, solid: document.querySelectorAll('#view .btn.primary').length,
+          small: [...document.querySelectorAll('.path-row, #pathPick')].filter(e => e.getBoundingClientRect().height < 44).length, sideways: document.documentElement.scrollWidth > innerWidth })""")
+        pg.click('#pathPick'); pg.wait_for_selector('#sheetCard [data-stage="express"]', timeout=4000); pg.click('#sheetCard [data-stage="express"]'); pg.wait_for_timeout(900)
+        picked = pg.evaluate("[document.querySelector('.path-stages .now b').textContent.trim(), document.querySelector('.path-ms h2').textContent.trim(), !!document.querySelector('.path-wait')]")
+        # 按年级来 puts it back (and leaves this learner as it was found, for a run against a kept server)
+        pg.click('#pathPick'); pg.wait_for_selector('#sheetCard [data-stage=""]', timeout=4000); back_label = (pg.text_content('#sheetCard [data-stage=""]') or '').strip()
+        pg.click('#sheetCard [data-stage=""]'); pg.wait_for_timeout(900)
+        back = [back_label, pg.evaluate("document.querySelector('.path-stages .now b').textContent.trim()")]
+        ctx.close()
+        check(dev, '路径 on (as on the 内测版): under the radar, 给英语专业同学的练习路线 with 备考专四 as 现在 and four milestones, each a count and a link; the radar button still on the first screen, one solid button, 44px rows',
+              route['title'] == '给英语专业同学的练习路线' and route['stages'][:2] == ['open:打基础', 'now:备考专四'] and len(route['rows']) == 4 and all(r[1] and r[2] for r in route['rows'])
+              and '语流自编' in route['rows'][1][0] and route['first'] and route['solid'] == 1 and not route['small'] and not route['sideways'] and not errs, (route, errs[:2]))
+        check(dev, '路径: 换一段 → 练表达 is 现在; its practice is not written yet, so the page says so and shows 备考专四\'s milestones',
+              picked == ['练表达', '先把前面这一段补齐', True], picked)
+        check(dev, '路径: 按年级来 puts the stage back to the year\'s (备考专四)', back == ['按年级来', '备考专四'], back)
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
         ctx.add_cookies([PHASE1_COOKIE]); pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
         pg.goto(BASE + '/', wait_until='networkidle'); pg.wait_for_selector('.intro.in', timeout=8000); pg.wait_for_timeout(500)
@@ -6677,6 +6819,15 @@ DEVICE_JS = r"""() => {
            tabsPos: tabs ? getComputedStyle(tabs).position : null, bar: r(bar), view: r(view), links, zoom: getComputedStyle(document.body).zoom }; }"""
 
 
+TODAY_COLS_JS = r"""() => { const q = s => document.querySelector(s), R = e => e.getBoundingClientRect();
+  const m = q('.today-main'), s = q('.today-side'), g = q('.greet-row'), v = q('#view'); if (!m || !s || !g) return null;
+  const a = R(m), b = R(s), cs = getComputedStyle(v), go = q('#view .today-plan .go-next');
+  const first = s.querySelector('#notice > *') || s.querySelector('.section'), ft = first ? R(first).top : b.top;
+  return { two: b.left >= a.right - 1 && Math.abs(ft - a.top) <= 2, sideTop: Math.round(ft), main: [Math.round(a.left), Math.round(a.right)], side: [Math.round(b.left), Math.round(b.right), Math.round(b.top)],
+           mainBottom: Math.round(a.bottom), greet: Math.round(R(g).width), inner: Math.round(R(v).width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)),
+           goBottom: go ? Math.round(R(go).bottom) : null, H: innerHeight }; }"""
+
+
 def devices_run(pw):
     """Every size a learner uses (B8's ui-audit/devices/plan.md, the user's picks 2026-12-01): under 960 the phone's bottom
     tabs, from 600 the page in a column of 640 in the middle; from 960 the bar a column down the left and the page
@@ -6709,7 +6860,162 @@ def devices_run(pw):
             if w >= 2200:
                 check(dev, f'{name}: 1.15 times as large', pg.evaluate('getComputedStyle(document.body).zoom') in ('1.15', 1.15), pg.evaluate('getComputedStyle(document.body).zoom'))
             go(pg, '#/'); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / f'devices-{name}-today.png'))
+            # 今日 (列表 with a plan): from 1200 two columns, 这周 and the plan on the left, 也可以读 on the right, the greeting
+            # across both (the user's pick, B1's terms); narrower one column, 也可以读 under the plan as on a phone
+            t = pg.evaluate(TODAY_COLS_JS)
+            if t is None:
+                check(dev, f'{name}: 今日 shows the plan in 列表', False, 'no .today-main / .today-side')
+            elif w >= 1200:
+                check(dev, f'{name}: 今日 in two columns: the plan on the left, 也可以读 on the right, the greeting across both, the plan\'s button on the first screen',
+                      t['two'] and t['greet'] >= t['inner'] - 8 and abs(t['side'][1] - t['main'][0] - t['inner']) <= 8 and t['goBottom'] is not None and t['goBottom'] <= t['H'], t)
+            else:
+                check(dev, f'{name}: 今日 in one column, 也可以读 under the plan', not t['two'] and t['side'][2] >= t['mainBottom'], t)
+            if name == 'w320':
+                # 「目标 4 天」「正确率 74%」: a number never on another line than the word beside it (B8's audit, 10)
+                nb = pg.evaluate("""() => { const out = []; document.querySelectorAll('#weekCard .tv-hd b, #weekCard .tv-sub').forEach(el => {
+                    const t = el.firstChild; if (!t || t.nodeType !== 3 || !el.getClientRects().length) return; const re = /.\u00a0\d+(?:%|\u00a0.)?|目标|正确率|学了|记住|学完|新词/g; let mm;
+                    while ((mm = re.exec(t.textContent))) { const r = document.createRange(); r.setStart(t, mm.index); r.setEnd(t, mm.index + mm[0].length); out.push([mm[0], r.getClientRects().length]); } }); return out; }""")
+                check(dev, 'w320: 这周\'s numbers stay on one line with their words, and no word is split (目标 4 天, 正确率 74%)', bool(nb) and all(n == 1 for _, n in nb), nb)
+                # the same card in English (a learner with the English interface): nothing sticks out of it
+                ectx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, device_scale_factor=1, locale='zh-CN')
+                ectx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english']['token'], 'url': BASE}])
+                epg = ectx.new_page(); epg.goto(BASE + '/#/', wait_until='networkidle'); settle(epg); epg.wait_for_timeout(300)
+                en = epg.evaluate("""() => { const c = document.getElementById('weekCard'); if (!c) return null; const b = c.getBoundingClientRect();
+                    return { lang: document.documentElement.lang, out: [...c.querySelectorAll('b, .tv-sub')].filter(e => e.getClientRects().length).map(e => Math.round(e.getBoundingClientRect().right - b.right)).filter(x => x > 0),
+                             side: document.scrollingElement.scrollWidth - innerWidth, text: c.querySelector('.tv-hd b').textContent }; }""")
+                if en:
+                    check(dev, 'w320 in English: 这周 stays inside its card, nothing wider than the screen', en['lang'] == 'en' and not en['out'] and en['side'] <= 0, en)
+                ectx.close()
+            # 我的 and 单词: from 1200 two columns (who and progress | settings; 今天要背 | tools and the list), narrower one
+            for hsh, a_sel, b_sel, label in (('#/me', '.me-main', '.me-side', '我的'), ('#/cards', '.vtoday', '#listSlot', '单词')):
+                go(pg, hsh); pg.wait_for_timeout(300)
+                c = pg.evaluate("""([a, b]) => { const x = document.querySelector(a), y = document.querySelector(b); if (!x || !y) return null;
+                    const r = x.getBoundingClientRect(), q = y.getBoundingClientRect();
+                    return { a: [Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom)], b: [Math.round(q.left), Math.round(q.right), Math.round(q.top)] }; }""", [a_sel, b_sel])
+                if c is None:
+                    check(dev, f'{name}: {label} has {a_sel} and {b_sel}', False, None); continue
+                two = c['b'][0] >= c['a'][1] - 1
+                if w >= 1200:
+                    check(dev, f'{name}: {label} in two columns ({a_sel} on the left, {b_sel} on the right)', two, c)
+                    pg.screenshot(path=str(OUT / f'devices-{name}-{hsh.strip("#/")}.png'))
+                else:
+                    check(dev, f'{name}: {label} in one column', not two and c['b'][2] >= c['a'][3] - 1, c)
             check(dev, f'{name}: no script errors', not errs, errs[:3])
+            ctx.close()
+        # 复习: on a touch screen the three buttons at the bottom of the screen whatever its width (they went up under the
+        # word from 760 before); with a mouse the card in the middle of the page and the word larger; 简 | 详 44 across
+        for name in ('fold-884', 'laptop'):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, locale='zh-CN')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            go(pg, '#/review'); pg.wait_for_timeout(500)
+            rv = pg.evaluate("""() => { const a = document.querySelector('.review .ractions'), wd = document.querySelector('.review .wordbig');
+                if (!a || !wd) return null; const ar = a.getBoundingClientRect(), wr = wd.getBoundingClientRect();
+                const vt = [...document.querySelectorAll('#vmode button')].map(b => { const r = b.getBoundingClientRect(), x = getComputedStyle(b, '::after');
+                  return Math.round(r.width - (parseFloat(x.left) || 0) - (parseFloat(x.right) || 0)); });
+                return { btnBottom: Math.round(ar.bottom), wordMid: Math.round(wr.top + wr.height / 2), wordSize: parseFloat(getComputedStyle(wd).fontSize), vt, H: innerHeight }; }""")
+            if rv is None:
+                check(dev, f'{name}: 复习 has a word card to show', False, 'no .ractions / .wordbig on #/review')
+            elif touch:
+                check(dev, f'{name}: 复习\'s three buttons at the bottom of the screen (thumbs), 简 | 详 44 across',
+                      rv['btnBottom'] >= rv['H'] - 40 and rv['btnBottom'] <= rv['H'] and min(rv['vt'] or [0]) >= 44, rv)
+            else:
+                # the owner's rules (2026-11-25/26): the word in one place at the top on both sides and from card to card,
+                # the buttons in one place on both sides; here they are not in the top corner of an empty screen either
+                spot = "(() => { const a = document.querySelector('.review .ractions .choice'), w = document.querySelector('.review .wordbig'); return a && w ? [Math.round(w.getBoundingClientRect().top), Math.round(a.getBoundingClientRect().top)] : null; })()"
+                front = pg.evaluate(spot); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(500)
+                back = pg.evaluate(spot); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(600)
+                nxt = pg.evaluate(spot)
+                same = bool(front and back and nxt) and abs(front[0] - back[0]) <= 2 and abs(front[0] - nxt[0]) <= 2 and abs(front[1] - back[1]) <= 2
+                check(dev, f'{name}: 复习 with a mouse: the word larger and in one place (front, back, next card), the buttons in one place, on the screen',
+                      rv['wordSize'] >= 54 and rv['btnBottom'] <= rv['H'] and rv['btnBottom'] >= 0.6 * rv['H'] and same, (rv, front, back, nxt))
+            pg.screenshot(path=str(OUT / f'devices-{name}-review.png')); ctx.close()
+        # 测词汇量 with a mouse on a laptop: its two buttons at the foot of the window as on a phone (F3's audit, G)
+        w, h, touch = DEVICE_SIZES['laptop']
+        ctx = browser.new_context(viewport={'width': w, 'height': h}, locale='zh-CN')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+        pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+        go(pg, '#/vocab/test'); pg.wait_for_timeout(500)
+        vt = pg.evaluate("(() => { const c = document.querySelector('.review.vtest .choice'); return c ? [Math.round(c.getBoundingClientRect().bottom), innerHeight] : null; })()")
+        check(dev, 'laptop: 测词汇量\'s buttons at the foot of the window', bool(vt) and vt[0] >= vt[1] - 90 and vt[0] <= vt[1], vt)
+        pg.screenshot(path=str(OUT / 'devices-laptop-vtest.png')); ctx.close()
+        # 详 cards: the word marked in an example sentence as wide as the word (+ its 3 px each side), not a 4 em box that
+        # spilled over the next word on short words like off, a, to (the user's report, 2026-12-01; light and dark)
+        for name, theme in (('w320', 'light'), ('laptop', 'dark')):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, locale='zh-CN', color_scheme=theme)
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            go(pg, '#/review'); pg.wait_for_timeout(500)
+            if pg.is_visible('#vmode [data-v="detailed"]'): pg.click('#vmode [data-v="detailed"]'); pg.wait_for_timeout(400)
+            pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(600)
+            marks = pg.evaluate("""() => [...document.querySelectorAll('.review .gap.open')].filter(e => e.getClientRects().length).map(e => {
+                const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect().width;
+                return [e.textContent, Math.round(e.getBoundingClientRect().width - t)]; })""")
+            check(dev, f'{name} {theme}: 详 card: each word marked in a sentence is as wide as the word (≤ 10 px more)',
+                  bool(marks) and max(x[1] for x in marks) <= 10, marks)
+            pg.screenshot(path=str(OUT / f'devices-{name}-{theme}-marks.png')); ctx.close()
+        # a word looked up from 1200 wide: a panel on the right, the text beside it (no dimming, the page not locked); with
+        # 伴读 going the player stays on the screen clear of the panel (B3's rule: the reading stops at that sentence, the
+        # bar says so); on 听 the last line is not under the docked player
+        for name in ('laptop', 'fhd'):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, locale='zh-CN')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            go(pg, f'#/m/{PID}/read'); pg.wait_for_selector('#reader .w', timeout=8000); pg.wait_for_timeout(300)
+            # 本篇词汇 in the column on the right while no word is looked up; on a laptop the text starts high enough (the
+            # header is shorter under 860 high; it began half way down before, B8's audit item 5)
+            SIDE_JS = """() => { const s = document.getElementById('studySide'), r = document.getElementById('reader') || document.querySelector('#pane');
+                if (!s || !s.getClientRects().length) return { shown: false, cls: document.body.classList.contains('side-aside') };
+                const b = s.getBoundingClientRect(), t = r.getBoundingClientRect();
+                return { shown: true, side: [Math.round(b.left), Math.round(b.right)], rows: s.querySelectorAll('.ss-row').length, text: [Math.round(t.right), Math.round(t.top)] }; }"""
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: 读 has 本篇词汇 in a column on the right, the text beside it',
+                  a['shown'] and a['rows'] > 0 and abs(a['side'][1] - (w - 24)) <= 2 and a['text'][0] <= a['side'][0], a)
+            if name == 'laptop':
+                check(dev, 'laptop 1366×768: 读\'s text starts in the top 42 % of the screen', a['shown'] and a['text'][1] <= h * 0.42, a)
+            pg.screenshot(path=str(OUT / f'devices-{name}-read-side.png'))
+            if pg.is_visible('#readAlong'):
+                pg.click('#readAlong'); pg.wait_for_timeout(900)
+            pg.evaluate("document.querySelector('#reader .w').scrollIntoView({ block: 'center' })")
+            pg.click('#reader .w'); pg.wait_for_timeout(1200)
+            p = pg.evaluate("""() => { const sh = document.getElementById('sheet'), c = document.getElementById('sheetCard'), r = document.getElementById('reader');
+                const R = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)]; };
+                const mp = [...document.querySelectorAll('.mini-player')].find(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
+                return { side: sh.classList.contains('side'), open: !sh.hidden, card: R(c), reader: R(r), scrim: getComputedStyle(document.querySelector('#sheet .sheet-scrim')).display,
+                         locked: document.body.classList.contains('sheet-open'), modal: c.getAttribute('aria-modal'), player: mp ? R(mp) : null }; }""")
+            ok = p['open'] and p['side'] and abs(p['card'][2] - (w - 24)) <= 2 and p['reader'][2] <= p['card'][0] and p['scrim'] == 'none' and not p['locked'] and p['modal'] == 'false'
+            check(dev, f'{name}: a word looked up opens in a panel on the right, the text beside it, no dimming', ok, p)
+            if p['player']:
+                pl, cd = p['player'], p['card']
+                check(dev, f'{name}: with 伴读 going, the player stays on the screen and clear of the panel',
+                      pl[2] <= cd[0] and pl[3] <= h and pl[0] >= 0, p)
+            pg.screenshot(path=str(OUT / f'devices-{name}-lookup.png'))
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+            check(dev, f'{name}: Escape closes the panel and the text has the page again', pg.evaluate("document.getElementById('sheet').hidden && !document.body.classList.contains('side-sheet')"))
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: the panel closed, 本篇词汇 is back', a['shown'] and a['rows'] > 0, a)
+            pg.click('#studySide .ss-row'); pg.wait_for_timeout(1200)
+            check(dev, f'{name}: a word in 本篇词汇 opens its entry in the same column',
+                  pg.evaluate("!document.getElementById('sheet').hidden && document.getElementById('sheet').classList.contains('side')"))
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+            go(pg, f'#/m/{PID}/check'); pg.wait_for_timeout(800)
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: 理解 has no column on the right', not a['shown'] and not a['cls'], a)
+            go(pg, f'#/m/{PID}/listen')
+            if pg.is_visible('#view [data-mode="listen"]'): pg.click('#view [data-mode="listen"]')
+            pg.wait_for_selector('#playAll', timeout=8000); pg.click('#playAll'); pg.wait_for_timeout(900)
+            pg.evaluate('window.scrollTo(0, document.scrollingElement.scrollHeight)'); pg.wait_for_timeout(400)
+            last = pg.evaluate("""() => { const ls = [...document.querySelectorAll('.line')].filter(e => e.getClientRects().length), mp = document.querySelector('.mini-player.docked');
+                if (!ls.length || !mp || !mp.getClientRects().length) return null; return [Math.round(ls[ls.length - 1].getBoundingClientRect().bottom), Math.round(mp.getBoundingClientRect().top)]; }""")
+            if last:
+                check(dev, f'{name}: 听 scrolled to the end: the last line above the docked player', last[0] <= last[1] + 1, last)
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: 听 has 本篇词汇 on the right too', a['shown'] and a['rows'] > 0, a)
+            go(pg, '#/'); pg.wait_for_timeout(800)
+            check(dev, f'{name}: 今日 has the page back (no room kept on the right)', not pg.evaluate("document.body.classList.contains('side-aside') || !!document.getElementById('studySide')"))
             ctx.close()
         # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
         # wide screen the steps in a card in the middle, its progress line and 跳过 in it

@@ -135,6 +135,18 @@ class WeekTests(Classes):
             self.assertEqual((mine['week']['kind'], mine['week']['id'], mine['week']['title']), ('pack', pid, title))
             self.assertFalse(cs.member_week(c, uids[5], now=WED)['week']['done'])
 
+    def test_a_text_taken_off_the_lists_is_not_picked_and_leaves_the_week(self):
+        self.on()
+        cid, uids, names = self.klass()
+        pid, title = self.pack()
+        self.assertEqual(self.me('wanglaoshi', '/api/next/class/week', {'id': cid, 'kind': 'pack', 'ref': pid})[0], 200)
+        with app.db() as c:
+            c.execute("INSERT INTO material_hidden(pack, by, at) VALUES(?, 'ops', ?)", (pid, 0))
+            c.commit()
+            nx._PACKS['key'] = None  # the material list is read again
+            self.assertIsNone(cs.week_item(c, uids[0]))
+        self.assertEqual(self.me('wanglaoshi', '/api/next/class/week', {'id': cid, 'kind': 'pack', 'ref': pid})[0], 400)
+
     def test_todays_row_for_a_member_and_none_for_others(self):
         self.on()
         cid, uids, names = self.klass()
@@ -143,6 +155,11 @@ class WeekTests(Classes):
         self.me('wanglaoshi', '/api/next/class/week', {'id': cid, 'kind': 'node', 'ref': node})
         with app.db() as c:
             self.assertEqual(cs.week_item(c, uids[0]), {'kind': 'node', 'id': node, 'title': title, 'done': False})
+            import next_service as nx
+            nx.save_profile(c, uids[0], {'level': 'B1', 'goal': 'work', 'themes': [], 'minutes': 15})
+            home = nx.home(c, uids[0])  # 今日 gets it beside the plan, not as one of its steps
+            self.assertEqual(home['class_week'], cs.week_item(c, uids[0]))
+            self.assertNotIn(node, ' '.join(s['href'] for s in home['path']['steps'] if 'class' in s['key']))
             self.assertIsNone(cs.week_item(c, self.people['outsider'][2]))
             self.assertIsNone(cs.week_item(c, self.people['wanglaoshi'][2]))
         self.console('/class/active', {'id': cid, 'active': False})
