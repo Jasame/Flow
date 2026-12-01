@@ -172,8 +172,10 @@ class MsiRunnerTests(unittest.TestCase):
                                env=env, capture_output=True, text=True)
             self.assertEqual(r.stdout.strip(), str(slots), (value, r.stderr))
 
-    def fake(self, load=0, starts=True, fail=None):
+    def fake(self, load=0, starts=True, fail=None, started=None):
         calls = []
+        import datetime
+        started = started or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
         def api(method, path, body=None):
             calls.append((method, path, body))
@@ -184,7 +186,7 @@ class MsiRunnerTests(unittest.TestCase):
             if path.startswith('actions/runs?status='):
                 return {'workflow_runs': []}
             if path.startswith('actions/runs/7/jobs'):
-                return {'jobs': [{'name': f'ui {k}/5', 'labels': ['self-hosted', 'msi'], 'status': 'in_progress'} for k in range(load)]
+                return {'jobs': [{'name': f'ui {k}/5', 'labels': ['self-hosted', 'msi'], 'status': 'in_progress', 'started_at': started} for k in range(load)]
                         + [{'name': 'backend', 'labels': ['ubuntu-24.04'], 'status': 'queued'}]}
             if path.endswith('/dispatches'):
                 return {}
@@ -247,6 +249,56 @@ class MsiRunnerTests(unittest.TestCase):
         bs, us = self.jobs['backend-share'], self.jobs['ui-share']
         self.assertIn(f"share: [{', '.join(str(k) for k in range(1, self.cr.WEB_SHARES + 1))}]", bs)
         self.assertIn(f"share: [{', '.join(str(k) for k in range(1, self.cr.UI_SHARES + 1))}]", us)
+
+    def test_main_queues_on_a_running_msi_instead_of_github_s_machines(self):
+        # 2026-12-01: main went to GitHub's machines whenever the MSI looked full, waited there behind pull requests for
+        # 30-50 min, and no 内测版 went out for an hour. Main now queues on the MSI when jobs are running there.
+        full_run = dict(NEED_WEB='true', NEED_UI='true')
+        main = dict(GITHUB_EVENT_NAME='push', HEAD_REPO='', GITHUB_REF_NAME='main', **full_run)
+        api, calls = self.fake(load=9)
+        runner, where, reason = self.decide(self.env(**main), api)
+        self.assertEqual((runner, where), (['self-hosted', 'msi'], 'msi'), reason)
+        self.assertIn('main goes to the MSI', reason)
+        self.assertFalse([c for c in calls if c[0] == 'POST'])  # no probe: a running job already shows the MSI is there
+        self.assertEqual(self.decide(self.env(**dict(main, GITHUB_EVENT_NAME='workflow_dispatch')), self.fake(load=9)[0])[1], 'msi')
+        # a pull request with the same load still goes to GitHub's machines, as before
+        self.assertEqual(self.decide(self.env(**full_run), self.fake(load=9)[0])[1], 'hosted')
+        # Run workflow on another branch is not main
+        self.assertEqual(self.decide(self.env(**dict(main, GITHUB_REF_NAME='feature')), self.fake(load=9)[0])[1], 'hosted')
+        # nothing running there: main asks the probe as before (the MSI may be away)
+        self.assertEqual(self.decide(self.env(**main), self.fake(load=0, starts=False)[0])[1], 'hosted')
+        self.assertEqual(self.decide(self.env(**main), self.fake(load=0)[0])[1], 'msi')
+        # jobs "running" for longer than a share can run may be left over from a lost MSI: they prove nothing, so main
+        # probes as before (and goes to GitHub's machines when nothing answers)
+        stale = self.fake(load=9, starts=False, started='2026-01-01T00:00:00Z')[0]
+        self.assertEqual(self.decide(self.env(**main), stale)[1], 'hosted')
+        # msi-watch's own job outlives main's watch, or GitHub would kill it first and turn main red (review of #613)
+        limit = int(re.search(r'timeout-minutes: (\d+)', self.jobs['msi-watch']).group(1))
+        self.assertGreater(limit, self.cr.MAIN_WATCH_MINUTES)
+
+    def test_main_s_watch_waits_longer_than_a_pull_request_s(self):
+        waited = []
+        clock = [0.0]
+
+        def api(method, path, body=None):
+            if path.startswith('actions/runs/5/jobs'):
+                return {'jobs': [{'name': 'ui 1/6', 'labels': ['self-hosted', 'msi'], 'status': 'queued'}]}
+            return {}
+
+        def sleep(s):
+            clock[0] += s
+        old = self.cr.time.monotonic
+        self.cr.time.monotonic = lambda: clock[0]
+        try:
+            for env in (self.env(GITHUB_EVENT_NAME='push', GITHUB_REF_NAME='main'), self.env()):
+                clock[0] = 0.0
+                self.cr.watch(env, api, sleep=sleep)
+                waited.append(clock[0] / 60)
+        finally:
+            self.cr.time.monotonic = old
+        self.assertGreaterEqual(waited[0], self.cr.MAIN_WATCH_MINUTES)
+        self.assertLess(waited[1], self.cr.MAIN_WATCH_MINUTES)
+        self.assertGreaterEqual(waited[1], self.cr.WATCH_MINUTES)
 
     def test_the_watch_cancels_a_run_whose_msi_jobs_find_no_machine(self):
         calls = []

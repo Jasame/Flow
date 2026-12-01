@@ -88,11 +88,12 @@ jobs:
         run: python3 tools/ci_runner.py pick
   msi-watch:
     # if the MSI went away in the seconds after it answered, its jobs would wait a day (and on main block every later
-    # run): past 10 minutes without a machine, this cancels the run, and for main asks for a new one
+    # run): past 10 minutes without a machine (main: 25, it may queue there behind other runs' shares), this cancels
+    # the run, and for main asks for a new one
     needs: changes
     if: needs.changes.outputs.where == 'msi'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 27  # ci_runner.MAIN_WATCH_MINUTES (25) for main, plus a little; a pull request's watch gives up at 10
     permissions:
       contents: read
       actions: write
@@ -109,7 +110,8 @@ jobs:
     # a fork's pull request runs on GitHub's machines whatever ci_runner.py printed; the MSI's job-started hook
     # (tools/msi-setup.sh) refuses one too, since a fork can also edit this file
     runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '"ubuntu-24.04"' || needs.changes.outputs.runner) }}
-    timeout-minutes: 15  # a share took about 4 minutes (2026-11-24); the whole suite in one job took 18–25
+    timeout-minutes: 20  # a share took about 4 minutes (2026-11-24); on GitHub's machines with pull requests queued
+                         # around it, backend 1/2 passed 15 on 2026-12-01 (main's a04516f4, cancelled at the limit)
     strategy:
       fail-fast: false
       matrix:
