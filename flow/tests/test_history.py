@@ -104,6 +104,10 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.one(self.c, 1, new['id'])[0]['said'], ['A tea, please.'])
         with patch('ui_lang.lang', return_value='en'):  # 全英文界面: the words the server writes come in English
             en = self.items()['items'][1]
+            refused = [hs.one(self.c, 1, 'j999999')[0], hs.listing(self.c, 1, {'type': 'nope'})[0], hs.delete(self.c, 1, {'id': new['id']})[0],
+                       hs.delete(self.c, 1, {'id': 'a1', 'mistakes': False})[0], hs.keep(self.c, 1, {'id': new['id'], 'i': 99})[0]]
+        self.assertEqual([x['error'] for x in refused], ['This record does not exist', 'That filter is not valid', 'Choose whether the mistakes go too',
+                                                         'Test and exam results are not deleted here', 'This one cannot be added to the mistake log'])  # a refusal too
         self.assertEqual((en['label'], en['title'], en['score'], en['note']), ('Speaking scene', 'Ordering at a café', '78/100', '2 lines · 1 fix'))
 
     def test_a_card_finds_the_record_it_came_from(self):
@@ -272,6 +276,87 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.items()['total'], 1)
         self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-shadow'").fetchone()[0], 0)
+
+    def word(self, text, heard, rid, t):
+        import lab_service
+        with patch.object(lab_service, 'audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch.dict(os.environ, {'FLOW_AI_AUDIO': '1'}), patch.object(out, 'say_judge', return_value='omni'), \
+                patch('chat_service.hear_word', return_value=heard):
+            r, code = out.say(self.c, 1, {'text': text, 'audio': {'mime_type': 'audio/webm', 'data': 'eA=='}, 'request_id': rid})
+        self.assertEqual(code, 200, r)
+        self.at(rid, t)
+        return r['result']
+
+    def test_word_sounds_are_one_record_per_day(self):  # step 4: 单词读音 (kind say, pack sounds)
+        day = T0 - (T0 + 8 * 3600) % 86400 + 3600  # 01:00 Beijing on T0's day
+        row = "INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) VALUES(1,?,'next-say','sounds','speaking','f','complete',?,?,?)"
+        self.c.execute(row, ('hist-say-old001', json.dumps({'heard': 'x', 'ok': True, 'note': '', 'tip': '', 'tentative': False}), day, day))  # from before #557
+        self.c.commit()
+        self.assertEqual(self.word('think', 'sink', 'hist-say-0000001', day + 60)['ok'], False)
+        self.assertEqual(self.word('think', 'sink', 'hist-say-0000002', day + 120)['confirmed'], True)  # the second miss files the card
+        self.word('sheep', 'sheep', 'hist-say-0000003', day + 180)
+        self.assertEqual(self.word('thick', '', 'hist-say-0000004', day + 190)['tentative'], True)  # nothing heard: a reference
+        self.c.execute(row, ('hist-say-0000005', json.dumps({'heard': 'pass', 'ok': False, 'note': '像 pass', 'tip': '', 'tentative': True, 'text': 'path'}),
+                             day + 200, day + 200))  # not sure: not counted as a miss
+        self.c.commit()
+        self.word('sheep', 'sheep', 'hist-say-0000006', day + 86400)  # the next day: another record
+        body = self.items(type='speaking')
+        self.assertEqual((body['total'], [x['kind'] for x in body['items']]), (2, ['say', 'say']))
+        new, old = body['items']
+        self.assertNotIn('items', old)
+        self.assertEqual((old['label'], old['title'], old['score'], old['round'], old['note']), ('单词读音', '4 个词', '', None, '1 个没读准'))
+        self.assertEqual((new['title'], new['note']), ('1 个词', '都读准了'))
+        d = hs.one(self.c, 1, old['id'])[0]
+        self.assertEqual([(it['text'], it['ok'], it['tentative'], it['tries']) for it in d['items']],
+                         [('think', False, False, 2), ('sheep', True, False, 1), ('thick', True, True, 1), ('path', False, True, 1)])
+        self.assertEqual((d['items'][0]['heard'], d['items'][0]['at'], d['said'], d['minutes']), ('sink', int(day + 120), None, 3))
+        self.assertTrue(d['items'][0]['tip'])
+        self.assertEqual((d['fixes'], d['again']), ({'total': 1, 'kept': 1}, '#/sounds'))
+        self.assertEqual(self.items(kind='say')['total'], 2)
+        self.assertEqual(hs.delete(self.c, 1, {'id': old['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 1}, 200))
+        left = [r[0] for r in self.c.execute("SELECT request_id FROM lab_jobs WHERE kind='next-say' ORDER BY id")]
+        self.assertEqual(left, ['hist-say-old001', 'hist-say-0000006'])  # the day's five went; the old row is not a record
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake'").fetchone()[0], 0)
+        self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-say'").fetchone()[0], 0)
+
+    def test_two_lines_one_reply_is_one_record_per_text_and_day(self):  # step 4: 听两句答一句 (B1's #556 keeps the question)
+        import two_lines as tl
+        pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
+        day = T0 - (T0 + 8 * 3600) % 86400 + 3600  # 01:00 Beijing on T0's day
+        q1 = {'question': 'When do you need some quiet in your day?', 'zh': '你一天里什么时候需要安静？'}
+        q2 = {'question': 'Where do you like to read?', 'zh': '你喜欢在哪儿看书？'}
+        good = {'met': 'met', 'note': '说清楚了在图书馆需要安静。', 'better': 'I need some quiet when I [[focus on]] my homework.', 'save': 'focus on'}
+        rows = [('hist-two-old001', 'writing', tl.convert_check(good, False), day),  # from before #556: no question
+                ('hist-two-000001', 'writing', {**tl.convert_check({**good, 'met': 'not_yet'}, False), **q1}, day + 60),
+                ('hist-two-000002', 'writing', {**tl.convert_check(good, True), **q1}, day + 120),  # the same question again
+                ('hist-two-000003', 'speaking', {**tl.convert_check(good, False), **q2}, day + 180),
+                ('hist-two-000004', 'speaking', {**tl.convert_check({'nothing_heard': True}, False), **q2}, day + 200),  # 没听清
+                ('hist-two-000005', 'writing', {**tl.convert_check(good, False), **q1}, day + 86400)]  # the next day
+        for rid, skill, r, t in rows:
+            self.c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) "
+                           "VALUES(1,?,'next-two-check',?,?,'f','complete',?,?,?)", (rid, pid, skill, json.dumps(r, ensure_ascii=False), t, t))
+        self.c.commit()
+        nx.save_card(self.c, 1, {'text': 'focus on', 'meaning': '', 'context': '', 'pack': pid})
+        body = self.items()
+        self.assertEqual((body['total'], [x['kind'] for x in body['items']]), (2, ['two', 'two']))
+        new, old = body['items']
+        self.assertNotIn('items', old)
+        self.assertEqual((old['label'], old['type'], old['score'], old['note'], old['round']), ('听两句答一句', 'speaking', '答到了 2 / 2', '', None))
+        self.assertEqual((new['type'], new['score']), ('writing', '答到了 1 / 1'))  # spoken or typed: the newest answer
+        self.assertTrue(old['title'])
+        self.assertEqual((self.items(type='speaking')['total'], self.items(type='writing')['total'], self.items(kind='two', pack=pid)['total']), (1, 1, 2))
+        d = hs.one(self.c, 1, old['id'])[0]
+        self.assertEqual([(it['question'], it['question_zh'], it['met'], it['assisted'], it['tries']) for it in d['items']],
+                         [(q1['question'], q1['zh'], 'met', True, 2), (q2['question'], q2['zh'], 'met', False, 1)])
+        self.assertEqual((d['items'][0]['save'], d['items'][0]['better'], d['items'][0]['at']), ('focus on', good['better'], int(day + 120)))
+        self.assertEqual((d['fixes'], d['saved'], d['said'], d['answer'], d['again']), ({'total': 0, 'kept': 0}, ['focus on'], None, None, '#/two/' + pid))
+        self.assertEqual(hs.delete(self.c, 1, {'id': old['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 0}, 200))
+        left = [r[0] for r in self.c.execute("SELECT request_id FROM lab_jobs WHERE kind='next-two-check' ORDER BY id")]
+        self.assertEqual(left, ['hist-two-old001', 'hist-two-000005'])  # the day's answers went, 没听清 too; the old row is not a record
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE text='focus on'").fetchone()[0], 1)  # 单词本 stays
+        self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': True}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-two-check'").fetchone()[0], 0)
 
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))

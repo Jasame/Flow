@@ -10,6 +10,7 @@
 .pr .tiny{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (min-width:560px){.pr-list{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px}}
 .seg.modes{margin-bottom:14px}
+.line.jump{cursor:pointer}  /* 精听: its blank plays from there */
 .line.sh{grid-template-columns:minmax(0,1fr);gap:8px}
 .sh-ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 /* 跟读: ▶ on every sentence, the recording tools (●, 对比, AI 点评) under the one being practised; a tap picks it */

@@ -625,3 +625,51 @@ class ServerErrorTests(NextAudioTests):
         st, body, _ = self.get('/api/deploy-status')
         live = json.loads(body)['live']
         self.assertEqual(live['errors_24h'], 2); self.assertIn('uptime_min', live)
+
+
+class SentenceSplitTests(unittest.TestCase):
+    """A full stop after Mr., Dr., e.g. … is not a sentence's end, in next_service.sentences and in the page's splitSentences."""
+    CASES = {'Hi Mr. Chen, I hope you are well. See you soon.': ['Hi Mr. Chen, I hope you are well.', 'See you soon.'],
+             'Dr. Smith met Mrs. Jones at 9 a.m. on Monday. They talked.': ['Dr. Smith met Mrs. Jones at 9 a.m. on Monday.', 'They talked.'],
+             'We start at 9 a.m. Please be on time.': ['We start at 9 a.m.', 'Please be on time.'],
+             'Use a tool, e.g. a hammer, etc. and some nails. Done!': ['Use a tool, e.g. a hammer, etc. and some nails.', 'Done!'],
+             'He said "Stop." Then he left.': ['He said "Stop."', 'Then he left.']}
+
+    def test_python(self):
+        for text, want in self.CASES.items():
+            self.assertEqual(nx.sentences(text), want)
+
+    def test_page(self):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = (Path(app.ROOT) / 'public' / 'src' / 'next' / '30-lookup.js').read_text(encoding='utf-8')
+        fn = _re.search(r'  const SENT_NO_END.*?\n  function splitSentences.*?\n  }\n', src, _re.S).group(0)
+        js = fn + f'console.log(JSON.stringify(Object.keys({json.dumps(self.CASES)}).map(splitSentences)));'
+        out = subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), list(self.CASES.values()))
+
+
+class EmailLinesTests(unittest.TestCase):
+    """读 shows an email's greeting and sign-off on their own lines (22-study-read.js emailLines, wordSpans' <br>)."""
+
+    def test_built_in_email_greeting_and_sign_off(self):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = Path(app.ROOT) / 'public' / 'src' / 'next'
+        fn = _re.search(r'    function emailLines\(.*?\n    }\n', (src / '22-study-read.js').read_text(encoding='utf-8'), _re.S).group(0)
+        spans = _re.search(r'  function wordSpans\(.*?\n  }\n', (src / '01-audio-offline.js').read_text(encoding='utf-8'), _re.S).group(0)
+        packs = json.loads((Path(app.ROOT) / 'corpus_data' / 'v5' / 'work.B1.json').read_text(encoding='utf-8'))
+        ls = nx.sentences(next(x for x in packs if x['id'] == 'v5-work-b1-holiday-handover')['body'])  # the 交接邮件
+        js = ('const esc = s => s; let m = {genre: "email"};' + fn + spans +
+              f'const ls = {json.dumps(ls)}; const out = ls.map((s, i) => emailLines(s, i, ls));'
+              'm = {genre: "article"}; const art = emailLines(ls[0], 0, ls);'
+              'console.log(JSON.stringify([out[0], out[1], out[ls.length - 1], art, wordSpans(out[0][0], () => "w")]));')
+        first, middle, last, article, html = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        self.assertTrue(first[0].startswith('Hi Daniel,\nAs you know')); self.assertFalse(first[1])
+        self.assertEqual(middle, [ls[1], False])
+        self.assertEqual(last, ['Best wishes,\nElif', True])  # its own line, the name under it
+        self.assertEqual(article, [ls[0], False])  # only emails
+        self.assertIn('Daniel</span>,<br><span', html)
+        self.assertEqual(len(first[0]), len(ls[0]))  # word offsets unchanged

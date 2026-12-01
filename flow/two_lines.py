@@ -197,9 +197,18 @@ def convert_check(raw, assisted=None):
     return {'met': m, 'note': note, 'better': better, 'save': first.strip(), 'assisted': assisted}
 
 
+def _asked(c, pid, lines, question):
+    """{question, zh} when `question` is one this server asked on these two lines, else {}. The check keeps it for 练习记录
+    (the shared AI question, never the learner's words): the request's text comes from the page, so only a match is kept."""
+    for q, zh in c.execute('SELECT question, zh FROM two_questions WHERE pack=? AND lines=? ORDER BY created DESC', (pid, _sha(lines))):
+        if _norm(q) == question:
+            return {'question': q, 'zh': zh}
+    return {}
+
+
 def check(c, uid, data):
     """POST /api/next/two/check {pack, i, lines, question, text | audio, assisted, request_id}
-    -> ({result: {met, note, better, save, assisted}, request_id, remaining}, status)."""
+    -> ({result: {met, note, better, save, assisted[, question, zh]}, request_id, remaining}, status)."""
     p, level, lines = _lines(c, uid, data)
     if not p:
         return lines
@@ -215,6 +224,7 @@ def check(c, uid, data):
     spoken = audio is not None
     answer_sha = _sha(audio if spoken else text)
     import chat_service as cs
+    asked = _asked(c, p['id'], lines, question)
     heard = {}
 
     def invoke():
@@ -228,4 +238,4 @@ def check(c, uid, data):
         return cs.request_model(check_messages(lines, question, said, level, spoken))
     spec = {'pack': p['id'], 'lines': _sha(lines), 'question': _sha(question), 'answer': answer_sha, 'spoken': spoken,
             'assisted': assisted, 'prompt': PROMPT}
-    return _run(c, uid, data, CHECK, p['id'], 'speaking' if spoken else 'writing', spec, invoke, lambda raw: convert_check(raw, assisted))
+    return _run(c, uid, data, CHECK, p['id'], 'speaking' if spoken else 'writing', spec, invoke, lambda raw: {**convert_check(raw, assisted), **asked})
