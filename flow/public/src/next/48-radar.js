@@ -71,6 +71,11 @@
     };
     draw();
   }
+  // 第一期 (loop.md P3 ②; ability_radar.change): +N / −N only past the threshold with two tests or more, else 和上次差不多
+  function radarMove(d, delta) {
+    if (d.change === 'same') return '<span class="tiny muted">和上次差不多</span>';
+    return d.change ? `<span class="${d.change}">${delta > 0 ? '+' : ''}${delta}</span>` : '';
+  }
   async function radarView() {
     if (!S.user) return needLogin('登录后可以设定目标、做能力测评，看到自己每一项离目标还差多少。');
     // the route (第一期) is asked for with the radar and drawn with it, so nothing below jumps down a moment later
@@ -95,8 +100,8 @@
       <section class="card flat radar-each"><div class="row between"><h2>每一项</h2><a class="radar-goals" href="#/radar/goals" data-tap="radar-goals">调整目标 ›</a></div>${r.dims.map((d, k) => { const delta = d.score != null && d.prev_score != null ? d.score - d.prev_score : null;
         return `<div class="rdim pop-in" data-k="${k}"><div class="row between"><b>${esc(d.label)}</b><span class="tiny muted">目标 ${esc(d.goal)}</span></div>
           ${d.score == null ? `<div class="small muted">还没有数据 · <a class="link" href="${DIM_TEST[d.id]}">测一测</a></div>` : `
-          <div class="rbar"><span class="vbar"><i data-w="${d.score}"></i></span><b class="num">${d.score}</b>${delta ? `<span class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : ''}${delta}</span>` : ''}${spark(r.history.map(h => h.scores[d.id]))}</div>
-          <div class="tiny muted">${zhEn(`现在约 ${esc(d.level)} · ${CONF[d.confidence] || ''}${d.assessed ? '（' + zhDate(d.assessed) + ' 测评）' : '（来自平时练习）'}`, `Now about ${esc(d.level)} · ${radarWhen(d)}`)}
+          <div class="rbar"><span class="vbar"><i data-w="${d.score}"></i></span><b class="num">${d.score}</b>${'change' in d ? radarMove(d, delta) : delta ? `<span class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : ''}${delta}</span>` : ''}${spark(r.history.map(h => h.scores[d.id]))}</div>
+          <div class="tiny muted">${zhEn(`现在约 ${esc(d.level)} · ${CONF[d.confidence] || ''}${d.assessed ? '（' + zhDate(d.assessed) + ' 测评）' : '（来自平时练习）'}`, `Now about ${esc(d.level)} · ${radarWhen(d)}`)}${d.ai ? zhEn(' · AI 单次估计', ' · one AI estimate') : ''}
             · <a class="link" href="${DIM_TEST[d.id]}">${!d.assessed ? '去测' : d.due ? zhEn('该测了', 'Retest now') : '重测'}</a>${r.gap === d.id ? `<a class="link rgap" href="${d.href}">差距最大：${esc(d.tip)}</a>` : ''}</div>`}</div>`; }).join('')}
         ${r.gap ? `<p class="small muted radar-gap">${esc(r.dims.find(d => d.id === r.gap).label)}离目标最远，每天的计划会多安排这方面的练习。</p>` : ''}</section>
       <p class="muted small radar-about">${esc(r.note)}</p>

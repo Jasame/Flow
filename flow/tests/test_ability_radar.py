@@ -138,6 +138,35 @@ class RadarTests(unittest.TestCase):
             self.assertNotIn('use_level', r)  # 语流: the answer as before
         nx.phase1_use('')
 
+    def test_on_the_beta_a_change_is_told_only_past_the_threshold(self):
+        """loop.md P3 ② (第一期): 涨 / 跌 only with a change of 10 or more and two tests of the skill or more, else 差不多;
+        口语、写作 say they are one AI estimate; off (语流): no change field."""
+        import skills_service as sk
+        self.addCleanup(nx.phase1_use, '')
+        AR.set_goals(self.c, 1, {'goals': {'reading': 'B2', 'speaking': 'B2'}})
+        back = lambda: (self.c.execute('UPDATE next_assess SET created=created-10*86400'), self.c.execute('UPDATE next_radar SET created=created-10*86400'), self.c.commit())
+        dim = lambda k: next(d for d in AR.radar(self.c, 1)['dims'] if d['id'] == k)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            self.assertIsNone(AR.change(self.c, 1, 'reading', 50, None))
+            AR.record(self.c, 1, 'reading', 40); back()
+            self.assertEqual(AR.change(self.c, 1, 'reading', 70, 50), 'same')  # one test only: not told yet
+            AR.record(self.c, 1, 'reading', 45); back()
+            AR.record(self.c, 1, 'reading', 60)
+            d = dim('reading')
+            self.assertGreaterEqual(d['score'] - d['prev_score'], 10)
+            self.assertEqual((d['change'], d['ai']), ('up', False))
+            self.assertEqual(AR.change(self.c, 1, 'reading', 55, 50), 'same')  # under 10 points
+            self.assertEqual(AR.change(self.c, 1, 'reading', 40, 55), 'down')
+            AR.record(self.c, 1, 'speaking', 50)
+            self.assertTrue(dim('speaking')['ai'])
+            moves = sk.report(self.c, 1)['radar']['moves']
+            self.assertTrue(all('change' in m for m in moves), moves)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            self.assertNotIn('change', dim('reading'))
+            self.assertFalse(any('change' in m for m in sk.report(self.c, 1)['radar']['moves']))
+
     def test_vocabulary_test_and_starting_check_feed_the_radar(self):
         vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 10, 'retention': 0.9})
         items = vs.test_items(seed=1)['items']

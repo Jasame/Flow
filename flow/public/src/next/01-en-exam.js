@@ -113,5 +113,6 @@
     '暂时没有合适的测评材料。': 'No suitable test text right now.', '开始回答': 'Start answering',
     '正在录音，说完再点一下': 'Recording. Tap again when done', '你的英文回答': 'Your answer in English', '用英文写……': 'Write in English…', 'AI 正在评估…': 'The AI is scoring…',
     '流利度': 'Fluency', '准确度': 'Accuracy', '发音清晰度': 'Clarity', '评分和建议由 AI 估计，仅供参考': 'Scores and tips are AI estimates, a guide only',
-    'AI 听到的：': 'AI heard: ', '做得好：': 'Done well: ', '改过的地方，对得上原文的已收进错题本': 'Corrections; those that match your words are saved to your mistake log', '测别的项目': 'Test another', '看雷达图': 'See the radar',
+    'AI 听到的：': 'AI heard: ', '做得好：': 'Done well: ', '改过的地方，对得上原文的已收进错题本': 'Corrections; those that match your words are saved to your mistake log', '和上次差不多': 'About the same as last time', '差不多': 'About the same',
+    '测别的项目': 'Test another', '看雷达图': 'See the radar',
   });

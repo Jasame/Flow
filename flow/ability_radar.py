@@ -183,6 +183,23 @@ TIPS = {'listening': ('逐句听写和精听', '#/library'), 'reading': ('轻松
         'grammar': ('语法混合复习', '#/mix'), 'speaking': ('口语路线的情景对话', '#/speak'), 'writing': ('写一段短文，让 AI 批改', '#/')}
 
 
+# loop.md P3 ② (第一期, the 内测版): a change is told as 涨了 / 跌了 only past CHANGE_MIN points and with two tests of the
+# skill or more; under that it is 和上次差不多 (a guessed answer moves a 4–6 question check by 13 points). 口语、写作 are one
+# AI estimate each, and say so.
+CHANGE_MIN = 10
+AI_JUDGED = ('speaking', 'writing')
+
+
+def change(c, uid, skill, now_s, before_s):
+    """'up', 'down' or 'same' between two radar scores; None when there is nothing to compare."""
+    if now_s is None or before_s is None:
+        return None
+    tests = c.execute('SELECT COUNT(*) FROM next_assess WHERE user_id=? AND skill=?', (uid, skill)).fetchone()[0]
+    if abs(now_s - before_s) >= CHANGE_MIN and tests >= 2:
+        return 'up' if now_s > before_s else 'down'
+    return 'same'
+
+
 def radar(c, uid, now=None):
     now = now or time.time()
     g, chosen = goals(c, uid)
@@ -203,6 +220,9 @@ def radar(c, uid, now=None):
                      'prev_score': _score(prev, g[k]) if prev is not None else None, 'confidence': v['confidence'], 'source': v['source'],
                      'assessed': v['assessed'], 'due': not v['assessed'] or v['assessed'] < now - RETEST * DAY,
                      'tip': TIPS[k][0], 'href': TIPS[k][1]})
+        if nx.phase1():
+            dims[-1]['change'] = change(c, uid, k, dims[-1]['score'], dims[-1]['prev_score'])
+            dims[-1]['ai'] = k in AI_JUDGED and bool(v['assessed'])
     gap = furthest(c, uid, now)
     history = [{'created': s['created'], 'source': s['source'], 'scores': {k: _score(v, g[k]) if v is not None else None for k, v in s['scores'].items()}} for s in snaps]
     return {'dims': dims, 'goals': g, 'goals_chosen': chosen, 'gap': gap, 'history': history, 'before': before['created'] if before else None,

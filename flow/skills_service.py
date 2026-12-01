@@ -665,6 +665,8 @@ def _week_more(c, uid, now, week, prev):
         now_s = ar._score(last(k, now), g[k])
         if now_s is not None:
             moves.append({'id': k, 'label': label, 'now': now_s, 'before': ar._score(last(k, week), g[k])})
+            if __import__('next_service').phase1():  # 第一期 (loop.md P3 ②): 涨 / 跌 only past the threshold
+                moves[-1]['change'] = ar.change(c, uid, k, now_s, moves[-1]['before'])
     return {'easy': {'texts': n, 'words': words, 'wpm': round(wpm) if wpm else None, 'wpm_before': round(wpm0) if wpm0 else None},
             'speaking': {'scenes_week': len(scene(week)), 'scenes_done': len(scene(0)), 'scenes_total': len(scenarios.SCENES)},
             'radar': {'moves': moves, 'tests_week': sum(1 for s in snaps if s[0] > week and s[2] != 'auto'), 'goals_chosen': chosen}}
