@@ -71,16 +71,21 @@ class VocabTests(unittest.TestCase):
     def test_new_words_of_todays_texts_come_first(self):
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5})[1], 200)
         self.c.execute('DELETE FROM next_cards'); self.c.commit()
-        texts = nx.home(self.c, 1, picks_only=True)
-        self.assertEqual(len(texts), 3)
         skip = vs._skip_below('core', vs.plan(self.c, 1).get('skip_rank'))
         ahead = [w for _, w in vs._coming('core', set(), skip)][:vs.TEXT_REACH]
         idx = vs.examples_index()[0]
-        here = [w for w in ahead if any(pid == texts[0] for pid, _, _ in idx.get(w, ()))]
-        self.assertTrue(here, 'no word of the book ahead is in today\'s text: use another book for this test')
-        self.assertEqual(vs.introduce(self.c, 1), 5)
+        # a real text as today's (which texts are recommended changes with the day): one with a few of the words ahead
+        texts = {}
+        for w in ahead:
+            for pid, _, form in idx.get(w, ()):
+                if form[:1].islower() and not vs._verb_form(w, nx.dictionary()) and w not in texts.setdefault(pid, []):
+                    texts[pid].append(w)
+        pid, here = max(sorted(texts.items()), key=lambda x: len(x[1]))
+        with patch.object(nx, 'home', return_value=[pid]):
+            self.assertEqual(vs.introduce(self.c, 1), 5)
         got = [r['norm'] for r in self.c.execute('SELECT norm FROM next_cards ORDER BY id')]
         self.assertEqual(got[:min(5, len(here))], here[:5])
+        self.assertEqual(len(nx.home(self.c, 1, picks_only=True)), 3)
 
     def test_names_and_verb_forms_are_not_taken_early(self):
         idx = {'cart': [('t', 0, 'Carter')], 'saying': [('t', 1, 'saying')], 'running': [('t', 1, 'running')], 'oven': [('t', 2, 'oven')]}
