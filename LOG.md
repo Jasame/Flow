@@ -1504,3 +1504,11 @@
   - #568 服务器变动：香港 AI 网关朗读接口收语速（发版和构建）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46592157169
+
+### b184 · 2026-12-01 14:55
+- main `c16b735`，构建 `213fc56`
+- 新合并的 PR（自 b183 起）：
+  - #569 练习记录：听两句、答一句进记录（记录页）（开局和考试、操作指南）
+  - #571 iPhone / iPad：调语速不再变调（听和说）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46594079662
