@@ -22,3 +22,13 @@
 /* a very narrow phone: one column */
 @media (max-width:339px){.pc-cols{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){.pc-row{transition:none}}
+/* 听写三级 (52-dictation.js): the levels list, the box to write in, 对一下 (wrong words on grey, not red) */
+.dict-levels .dict-n{margin-left:auto}
+.dict-box .dict-play{gap:10px;align-items:center;flex-wrap:wrap}
+.dict-in{width:100%;box-sizing:border-box;font:17px/1.55 var(--serif);padding:12px;border-radius:12px;border:1.5px solid var(--line2);background:var(--paper);color:var(--ink);resize:vertical;min-height:88px}
+.dict-res .dict-pct{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.dict-res p{margin:4px 0 0;font-family:var(--serif);font-size:16.5px;line-height:1.6;overflow-wrap:anywhere}
+.dict-res .dict-w{background:var(--sunk);color:var(--ink);border-radius:4px;padding:0 3px;box-shadow:inset 0 -2px 0 var(--muted)}
+.dict-res .dict-x{color:var(--muted)}
+.dict-res .dict-why{margin:0;padding-left:1.2em;display:grid;gap:4px}
+.dict-res .dict-g{gap:10px}

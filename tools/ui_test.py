@@ -2271,6 +2271,40 @@ LS_SIZES = {'phone': ('phone', DEVICES['phone']), 'phone-360': ('phone-360', dic
             'phone-land': ('phone-land', DEVICES['phone-land']), 'tablet': ('tablet', DEVICES['tablet']), 'desktop': ('desktop', DEVICES['desktop'])}
 
 
+def dictation_check(browser):
+    """听写三级 (52-dictation.js; the 内测版 only), one size: off, no row on 练习 and #/dictation goes back; on, 练习 → 听写
+    lists the levels with their numbers, a 句子 is written with autocorrect off and the text never on the page, and
+    对一下 shows the words marked and why (the marking itself: tests/test_dictation.py)."""
+    dev = 'dictation'
+    opts = LS_SIZES['phone'][1]
+    ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
+    ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][LS_SIZES['phone'][0]]['token'], 'url': BASE}])
+    pg = ctx.new_page(); errors = []
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.goto(BASE + '/#/practice', wait_until='networkidle'); settle(pg)
+    off = pg.query_selector('#view a[href="#/dictation"]') is None
+    pg.goto(BASE + '/#/dictation'); pg.wait_for_timeout(1200)
+    check(dev, '听写 off (正式版): no row on 练习, #/dictation goes back to 练习', off and pg.url.endswith('#/practice'), pg.url)
+    ctx.add_cookies([PHASE1_COOKIE])
+    pg.goto(BASE + '/#/practice'); pg.reload(wait_until='networkidle'); settle(pg)
+    pg.click('#view a[href="#/dictation"]'); pg.wait_for_selector('#view .dict-levels', timeout=8000)
+    rows = pg.evaluate("() => [...document.querySelectorAll('#view .dict-levels .pc-row')].map(a => [a.getAttribute('href'), a.querySelector('.dict-n').textContent])")
+    check(dev, '听写: the levels that have something today, each with its number', any(h == '#/dictation/sentence' for h, _ in rows) and all(n for _, n in rows), rows)
+    pg.click('#view a[href="#/dictation/sentence"]'); pg.wait_for_selector('#dIn', timeout=8000)
+    box = pg.evaluate("() => { const i = document.getElementById('dIn'); return [i.getAttribute('autocorrect'), i.getAttribute('autocapitalize'), i.getAttribute('spellcheck'), document.querySelectorAll('#view .btn.primary').length, !!document.querySelector('#dPlay.primary')]; }")
+    check(dev, '听写: autocorrect, capitals and spell check off; one solid button, 播放', box == ['off', 'off', 'false', 1, True], box)
+    pg.fill('#dIn', 'the people'); pg.wait_for_timeout(100)
+    swap = pg.evaluate("() => [!!document.querySelector('#dCheck.primary'), !!document.querySelector('#dPlay.primary')]")
+    pg.click('#dCheck'); pg.wait_for_selector('#dRes .dict-res', timeout=8000)
+    res = pg.evaluate("() => { const r = document.querySelector('#dRes'); return [r.querySelector('.dict-pct').textContent, r.querySelectorAll('.dict-w').length, r.querySelectorAll('.dict-why li').length, getComputedStyle(r.querySelector('.dict-w')).color === getComputedStyle(document.body).color, document.getElementById('dBox').hidden]; }")
+    check(dev, '听写: written, 对一下 becomes the solid button; then the score, the missed words on grey with a reason each, the box put away',
+          swap == [True, False] and res[0].endswith('%') and res[1] > 0 and res[2] >= res[1] and res[3] and res[4], [swap, res])
+    l = pg.evaluate(LAYOUT_JS, True)
+    check(dev, '听写: no sideways scroll on a phone', l['overflow'] <= 1, l['overflow'])
+    check(dev, 'no script errors', not errors, errors[:3])
+    ctx.close()
+
+
 def walk_check(browser):
     """随身听's player (27-walk.js) with a made-up lesson: the lesson's two calls are answered here (a silent file), the
     听过 report goes to the server. One phone only (the group's time)."""
@@ -2880,6 +2914,7 @@ def listen_speak_run(pw):
             check(dev, 'no script errors', not errors, errors[:3])
             ctx.close()
         walk_check(browser)
+        dictation_check(browser)
     finally:
         browser.close()
 
