@@ -95,6 +95,14 @@ ERRORS = {
     '安全校验失败，请刷新页面': 'Security check failed. Please reload the page',
     '请求大小不正确': 'The request is the wrong size',
     '请先登录': 'Please sign in first',
+    # lab_service.run_job: an AI task that did not come through (我的文章 → AI 出题, and other AI tasks)
+    'AI 暂时无法完成这次任务，草稿还在，稍后再试一次。': 'The AI could not finish this time. Your draft is still here. Try again shortly.',
+    '这项 AI 功能这会儿用不了，草稿还在，稍后再试一次。': 'This AI feature is not available right now. Your draft is still here. Try again shortly.',
+    'AI 这次的回答不完整，没有保存。请再试一次。': "The AI's answer was incomplete and was not saved. Please try again.",
+    'AI 响应超时，草稿还在，稍后再试一次。': 'The AI took too long. Your draft is still here. Try again shortly.',
+    '模型或网关不支持此请求，请检查模型配置与音频大小。': 'The AI service cannot handle this request. Check the model settings and the audio size.',
+    'AI 服务这会儿太忙，请稍后再试；草稿还在。': 'The AI is too busy right now. Try again shortly; your draft is still here.',
+    'AI 服务暂时繁忙，请稍后重试或先练习内置材料。': 'The AI is busy for the moment. Try again later, or practice with the built-in texts.',
     # next_service.py: settings kept with the account
     '没有这个主题色': 'No such accent color',
     '没有这个语言': 'No such language',

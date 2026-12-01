@@ -5156,9 +5156,66 @@ LEAK_JS = r"""() => {
 }"""
 EN_PAGES = ['#/', f'#/m/{PID}/listen', f'#/m/{PID}/read', f'#/m/{PID}/check', f'#/m/{PID}/output', f'#/m/{PID}/output/retell',
             f'#/m/{PID}/output/dialog', f'#/m/{PID}/output/translate', f'#/m/{PID}/output/essay', '#/library', '#/cards', '#/vocab/plan',
-            '#/vocab/test', '#/review', '#/me', '#/me/habits', '#/practice', '#/today/edit']
+            '#/vocab/test', '#/review', '#/me', '#/me/habits', '#/practice', '#/today/edit',
+            '#/graph', '#/graph/voice-basic', '#/graph/tense-past', '#/placement', '#/mix', '#/mix/pair/tense-past,tense-perfect', '#/cards/mistake',
+            '#/import', '#/easy', '#/words/confuse', '#/words/confuse/borrow-lend,make-do']
 EN_DONE = set(EN_PAGES)
 EN_ONCE = "try { if (!sessionStorage.getItem('en-set')) { sessionStorage.setItem('en-set', '1'); localStorage.setItem('flow-lang', JSON.stringify('en')); } } catch (e) {}"
+
+
+def english_grammar(browser):
+    """The grammar pages in use, in English: a point's questions, the level check, a mixed round, a word-pair round, an
+    easy read, saving one's own text; signed out too."""
+    dev = 'english'
+    for who in ('english', None):
+        ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        if who:
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][who]['token'], 'url': BASE}])
+        else:
+            ctx.add_init_script("try { localStorage.setItem('flow-next-guest', JSON.stringify({ level: 'B1', themes: ['work'] })); } catch (e) {}")
+        ctx.add_init_script(EN_ONCE)
+        pg = ctx.new_page(); errs = []
+        pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        pg.goto(BASE + '/#/practice', wait_until='load'); settle(pg)
+        tag = 'signed in' if who else 'signed out'
+
+        def clean(what):
+            pg.wait_for_timeout(200)
+            left = pg.evaluate(LEAK_JS)
+            check(dev, f'{tag}, {what}: no Chinese left in English mode', not left, left[:8])
+            wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
+            check(dev, f'{tag}, {what}: no sideways scrolling in English', wide <= 1, wide)
+
+        def rounds(what):
+            n = 0
+            while pg.query_selector('#mixQ .ans:not([disabled])'):
+                pg.click('#mixQ .ans >> nth=0'); pg.wait_for_selector('#mixNext')
+                if n < 2:
+                    clean(f'{what}, an answer')
+                pg.click('#mixNext'); pg.wait_for_timeout(150); n += 1
+            settle(pg); clean(f'{what}, the result')
+        go(pg, '#/graph/voice-tenses')
+        pg.click('.gq[data-kind="guided"] .ans >> nth=0'); clean('a point, the first try')
+        for k in range(pg.eval_on_selector_all('.gq[data-kind="check"]', 'x => x.length')):
+            pg.click(f'.gq[data-kind="check"] >> nth={k} >> .ans >> nth=0')
+            pg.wait_for_function('k => document.querySelectorAll(".gq[data-kind=check]")[k].dataset.done', arg=k)
+        clean('a point, all answered')
+        go(pg, '#/placement'); pg.click('#pStart'); clean('the level check, a question')
+        while pg.query_selector('#pSkip'):
+            pg.wait_for_selector('#pSkip:not([disabled])'); pg.click('#pSkip'); pg.wait_for_timeout(400)
+        settle(pg); pg.evaluate("document.querySelectorAll('#view details').forEach(d => d.open = true)"); clean('the level check, the result')
+        go(pg, '#/mix/topic/voice'); rounds('a mixed round')
+        go(pg, '#/words/confuse/borrow-lend'); rounds('a word-pair round')
+        go(pg, '#/easy'); pg.click('a.mini >> nth=0'); settle(pg); pg.wait_for_selector('#easyText'); clean('easy reading, a text')
+        pg.click('[data-r="ok"]'); pg.wait_for_selector('.easy-done'); clean('easy reading, finished')
+        if who:
+            go(pg, '#/import'); pg.fill('#impF textarea', 'Too short.'); pg.click('#impF .btn.primary'); pg.wait_for_timeout(300); clean('my texts, an error')
+            pg.fill('#impF textarea', 'The city library opened a new reading room last week. Students can borrow books and use the computers for free. '
+                    'Many people say it is a quiet place to study after work. The staff plan to add evening classes next month.')
+            pg.click('#impF .btn.primary'); pg.wait_for_function("location.hash.startsWith('#/m/')"); settle(pg)
+            go(pg, '#/import'); clean('my texts, one saved')
+        check(dev, f'{tag}: no script errors on the grammar pages', not errs, errs[:3])
+        ctx.close()
 
 
 def english_run(pw):
@@ -5195,6 +5252,7 @@ def english_run(pw):
                 check(dev, f'{h}: no sideways scrolling in English', wide <= 1, wide)
             check(dev, f'{scheme}: no script errors on the English pages', not errs, errs[:3])
             ctx.close()
+        english_grammar(browser)
         # 看中文 under an AI explanation (31-ex-zh.js): the rewrite's result, its button in both languages, the Chinese under each line
         ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english']['token'], 'url': BASE}])
