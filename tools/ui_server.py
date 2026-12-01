@@ -211,6 +211,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             # 全英文界面 (english_run): the pages in English; one screen in English (as 'screen'); a Chinese account switched from elsewhere
             'english': ('B1', 'work', ['work', 'science']), 'english-screen': ('B1', 'work', ['work']), 'english-switch': ('B1', 'work', ['work']),
             'english-fresh': ('', '', []),  # 全英文界面: a new account's first page (选方向和目标), in English (english_run)
+            'english-exam': ('B1', 'exam', ['campus']),  # 全英文界面: 考试冲刺 in English, set up as 'sprint' (english_run)
             'tour': ('B1', 'work', ['work', 'science']), 'tour-teacher': ('B1', 'work', ['work'])}  # 新手引导 (tour_run): theirs still to see
 out = {}
 with app.db() as c:
@@ -243,7 +244,7 @@ with app.db() as c:
         # progress_service.study_days) and 今日's 这周 has today lit even with today's plan not started
         for _ in range(3):
             sk.log(c, uid, 'reading', 'question', 0.8, level, PID); sk.log(c, uid, 'writing', 'rewrite', 0.7, level, PID)
-        if name == 'sprint':  # preparing for 四级 in 19 days on its word book, four sets done over four weeks, getting better
+        if name in ('sprint', 'english-exam'):  # preparing for 四级 in 19 days on its word book, four sets done over four weeks, getting better
             import exam_service as ex, exam_sprint as sp, datetime
             day = (datetime.datetime.now(nx.TZ).date() + datetime.timedelta(days=19)).isoformat()
             sp.set_goal(c, uid, {'exam': 'cet4', 'date': day})
@@ -332,7 +333,7 @@ with app.db() as c:
             for w in ('lucky', 'deadline'):
                 c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,state,source,rank,stability,difficulty,last,reps) "
                           "VALUES(?,?,?,?,'','word',?,?,'review','book',?,1,5,?,2)", (uid, w, w, d[w]['meaning'][:300], now - 20 * 86400, now - 3600, d[w]['rank'], now - 3 * 86400))
-        if name in ('english', 'english-screen'):  # 全英文界面 chosen on this account (english_run)
+        if name in ('english', 'english-screen', 'english-exam'):  # 全英文界面 chosen on this account (english_run)
             c.execute("UPDATE next_profiles SET lang='en' WHERE user_id=?", (uid,))
         if name == 'nowords':  # a new account's word page: no cards, no word book
             c.execute('DELETE FROM next_cards WHERE user_id=?', (uid,)); c.execute('DELETE FROM next_vocab_plans WHERE user_id=?', (uid,))

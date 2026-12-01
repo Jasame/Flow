@@ -1,6 +1,10 @@
   /* ---------- ability radar: six skills against the learner's own goals, and what moved ---------- */
   const DIM_TEST = { vocab: '#/vocab/test', grammar: '#/placement', reading: '#/radar/test/reading', listening: '#/radar/test/listening', speaking: '#/radar/test/speaking', writing: '#/radar/test/writing' };
-  const CONF = { high: '测评', medium: '估计', low: '粗略估计' };
+  const CONF = { high: '测评', medium: '估计', low: '粗略估计' };  // i18n: keep (the Chinese line only; the English is radarWhen)
+  // 全英文界面: where a skill's score comes from and when ("Estimate · tested Nov 22")
+  const radarWhen = d => !d.assessed ? (d.confidence === 'low' ? 'rough estimate from practice' : 'estimate from practice')
+    : (d.confidence === 'high' ? '' : 'estimate · ') + 'tested ' + dayMonth(new Date(d.assessed * 1000));
+  const zhDate = t => new Date(t * 1000).toLocaleDateString('zh-CN');
   // The radar as one part (B9, 2026-11-26; the user: 没测过雷达图就显示 0，点雷达图上面的字就可以对这个模块进行测试): the web is
   // three soft fills, no hairlines; the learner's shape is in the theme colour; the six names around it are links, and a tap on a name
   // starts that skill's check (DIM_TEST). Nothing measured yet: a dot at the centre (all 0) and every name says 去测.
@@ -16,10 +20,15 @@
     const dots = dims.map((d, k) => { if (d.score == null) return ''; const q = at(k, R * Math.max(0, Math.min(100, d.score)) / 100); return `<circle class="dt" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="3.2"/>`; }).join('');
     // where each name sits is in 89-radar.css (.rdr-ax.k0 … .k5): the page's rules allow no style attribute in markup
     const names = dims.map((d, k) => {
-      const has = d.score != null, say = !has ? '还没测，点一下去测' : d.assessed ? d.score + ' 分，点一下' + (d.due ? '再测' : '重测') : '按平时练习估计 ' + d.score + ' 分，点一下去测';
-      return `<a class="rdr-ax k${k}" href="${DIM_TEST[d.id]}" data-tap="radar-name" aria-label="${esc(d.label)}，${say}">${esc(d.label)}<small${has ? '' : ' class="go"'}>${has ? d.score : '去测'}</small></a>`;
+      const has = d.score != null;
+      const say = !has ? zhEn('还没测，点一下去测', 'not tested yet. Tap to test')
+        : d.assessed ? zhEn(d.score + ' 分，点一下' + (d.due ? '再测' : '重测'), d.score + ' points. Tap to test again')  // i18n: keep (inside zhEn)
+          : zhEn('按平时练习估计 ' + d.score + ' 分，点一下去测', 'about ' + d.score + ' points from practice. Tap to test');  // i18n: keep (inside zhEn)
+      return `<a class="rdr-ax k${k}" href="${DIM_TEST[d.id]}" data-tap="radar-name" aria-label="${esc(zhEn(`${d.label}，${say}`, `${enText(d.label)}, ${say}`))}">${esc(d.label)}<small${has ? '' : ' class="go"'}>${has ? d.score : '去测'}</small></a>`;
     }).join('');
-    return `<div class="rdr" role="group" aria-label="能力雷达：${dims.map(d => d.label + (d.score == null ? '还没测' : ' ' + d.score + ' 分')).join('，')}">
+    const all = zhEn(`能力雷达：${dims.map(d => d.label + (d.score == null ? '还没测' : ' ' + d.score + ' 分')).join('，')}`,  // i18n: keep (inside zhEn)
+      `Skills radar: ${dims.map(d => enText(d.label) + (d.score == null ? ' not tested' : ' ' + d.score)).join(', ')}`);
+    return `<div class="rdr" role="group" aria-label="${all}">
       <svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><polygon class="w1" points="${ring(R)}"/><polygon class="w2" points="${ring(R * 2 / 3)}"/><polygon class="w1" points="${ring(R / 3)}"/>
       ${o.prev ? `<polygon class="prev" points="${shape(dims.map(d => o.prev[d.id] == null ? d.score : o.prev[d.id]))}"/>` : ''}
       <g class="cur">${any ? `<polygon class="area" points="${shape(dims.map(d => d.score))}"/>${dots}` : `<circle class="zero" cx="${CX}" cy="${CY}" r="4"/>`}</g></svg>${names}</div>`;
@@ -42,7 +51,8 @@
     const goText = !tested ? '六项都测一遍' : left ? `测剩下的 ${left} 项` : '再测一次';
     view.innerHTML = `<div class="stack radar-page"><div><h1 class="h1">能力雷达</h1><p class="muted small" id="radarHead">${head} · 点一项的名字，测这一项</p></div>
       <section class="card flat radar-card">${radarChart(r.dims, { prev })}
-        <p class="tiny muted radar-key">外圈是你定的目标${guessed ? '，没测的先按平时练习估计' : ''}${prev ? '，虚线是上次' : ''}</p></section>
+        <p class="tiny muted radar-key">${zhEn(`外圈是你定的目标${guessed ? '，没测的先按平时练习估计' : ''}${prev ? '，虚线是上次' : ''}`,
+          `Outer ring: your goal${guessed ? '. Untested: from practice' : ''}${prev ? '. Dashed: last time' : ''}`)}</p></section>
       <a class="btn primary block radar-go" id="radarGo" href="#/radar/test" data-tap="radar-go">${goText}</a>
       <p class="tiny muted radar-note">每项 3–8 分钟，可以分几次测。</p>
       ${r.goals_chosen ? '' : `<a class="card flat place-cta" href="#/radar/goals"><b>先定一个目标</b><span class="small muted">每一项想到什么水平？现在先按比你的水平高一级来算，可以随时改。</span></a>`}
@@ -50,7 +60,7 @@
         return `<div class="rdim pop-in" data-k="${k}"><div class="row between"><b>${esc(d.label)}</b><span class="tiny muted">目标 ${esc(d.goal)}</span></div>
           ${d.score == null ? `<div class="small muted">还没有数据 · <a class="link" href="${DIM_TEST[d.id]}">测一测</a></div>` : `
           <div class="rbar"><span class="vbar"><i data-w="${d.score}"></i></span><b class="num">${d.score}</b>${delta ? `<span class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : ''}${delta}</span>` : ''}${spark(r.history.map(h => h.scores[d.id]))}</div>
-          <div class="tiny muted">现在约 ${esc(d.level)} · ${CONF[d.confidence] || ''}${d.assessed ? '（' + new Date(d.assessed * 1000).toLocaleDateString('zh-CN') + ' 测评）' : '（来自平时练习）'}
+          <div class="tiny muted">${zhEn(`现在约 ${esc(d.level)} · ${CONF[d.confidence] || ''}${d.assessed ? '（' + zhDate(d.assessed) + ' 测评）' : '（来自平时练习）'}`, `Now about ${esc(d.level)} · ${radarWhen(d)}`)}
             · <a class="link" href="${DIM_TEST[d.id]}">${!d.assessed ? '去测' : d.due ? '该测了' : '重测'}</a>${r.gap === d.id ? `<a class="link rgap" href="${d.href}">差距最大：${esc(d.tip)}</a>` : ''}</div>`}</div>`; }).join('')}
         ${r.gap ? `<p class="small muted radar-gap">${esc(r.dims.find(d => d.id === r.gap).label)}离目标最远，每天的计划会多安排这方面的练习。</p>` : ''}</section>
       <p class="muted small radar-about">${esc(r.note)}</p>
@@ -76,7 +86,7 @@
       view.innerHTML = `<div class="stack"><div><a class="link small" href="#/radar">← 能力雷达</a></div><div><span class="kicker">设定目标</span><h1 class="h1">每一项想到什么水平？</h1>
           <p class="muted small">目标就是雷达图上的 100 分。可以每项不一样，比如“口语到 B1，阅读到 B2”。</p></div>
         <div class="row"><span class="small muted">全部设为</span>${r.goal_levels.map(l => `<button class="chip" data-all="${l}">${l}</button>`).join('')}</div>
-        ${r.dims.map(d => `<div class="stack-s goal-row"><b>${esc(d.label)}</b><div class="chips">${r.goal_levels.map(l => `<button class="chip" data-d="${d.id}" data-l="${l}" aria-pressed="${g[d.id] === l}">${l} ${LV[l]}</button>`).join('')}</div></div>`).join('')}
+        ${r.dims.map(d => `<div class="stack-s goal-row"><b>${esc(d.label)}</b><div class="chips">${r.goal_levels.map(l => `<button class="chip" data-d="${d.id}" data-l="${l}" aria-pressed="${g[d.id] === l}">${l} ${zhEn(LV[l])}</button>`).join('')}</div></div>`).join('')}
         <button class="btn primary block" id="gSave">保存目标</button></div>`;
       view.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { g[b.dataset.d] = b.dataset.l; draw(); });
       view.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { r.dims.forEach(d => { g[d.id] = b.dataset.all; }); draw(); });
@@ -91,7 +101,7 @@
     view.innerHTML = `<div class="stack"><div><a class="link small" href="#/radar">← 能力雷达</a></div><div><span class="kicker">能力测评</span><h1 class="h1">选一项，测 3–10 分钟</h1>
         <p class="muted small">不用一次测完。建议每 4 周测一轮，雷达图会把两次的变化画出来。</p></div>
       <div class="plist">${r.dims.map(d => `<a class="nrow ${d.due ? 'st st-untouched' : 'st st-solid'}" href="${DIM_TEST[d.id]}"><i class="dot" aria-hidden="true"></i>
-        <span class="t"><b>${esc(d.label)}</b><span class="tiny muted">约 ${MIN[d.id]} 分钟 · ${d.assessed ? '上次 ' + new Date(d.assessed * 1000).toLocaleDateString('zh-CN') : '还没测过'}${d.due ? ' · 该测了' : ''}</span></span><span></span><span class="go" aria-hidden="true">›</span></a>`).join('')}</div>
+        <span class="t"><b>${esc(d.label)}</b><span class="tiny muted">约 ${MIN[d.id]} 分钟 · ${d.assessed ? zhEn('上次 ' + zhDate(d.assessed), 'last ' + dayMonth(new Date(d.assessed * 1000))) : '还没测过'}${d.due ? ' · 该测了' : ''}</span></span><span></span><span class="go" aria-hidden="true">›</span></a>`).join('')}</div>
       <p class="tiny muted">词汇用「测词汇量」，语法用起点小测；阅读和听力各有 2–3 段短文；口语录一段回答、写作写一小段，由 AI 按 CEFR 描述评分。</p></div>`;
   }
   async function assessComprehension(kind) {
@@ -139,7 +149,7 @@
         p.questions.forEach(q => answers.push({ pack: p.pack, i: q.i, choice: chosen[q.i] }));
         if (++k < t.passages.length) { window.scrollTo(0, 0); show(); return; }
         let r; try { r = await api('/api/next/assess/comprehension', { kind, answers }); } catch (e) { toast(e.message); return; }
-        assessResult(name, r.recorded, `<div class="stack-s">${Object.entries(r.levels).map(([lv, x]) => `<div class="row between small"><span>${lv} 难度</span><span>${x.right} / ${x.of}</span></div>`).join('')}</div>`);
+        assessResult(name, r.recorded, `<div class="stack-s">${Object.entries(r.levels).map(([lv, x]) => `<div class="row between small"><span>${zhEn(`${lv} 难度`, `${lv} level`)}</span><span>${x.right} / ${x.of}</span></div>`).join('')}</div>`);
       };
     };
     if (!t.passages.length) { view.innerHTML = '<div class="empty"><p>暂时没有合适的测评材料。</p><a class="btn" href="#/radar/test">返回</a></div>'; return; }
@@ -149,7 +159,8 @@
     if (!S.user) return needLogin('登录后可以做能力测评。');
     const t = await api('/api/next/assess/task?kind=' + kind), name = kind === 'speaking' ? '口语' : '写作';
     view.innerHTML = `<div class="stack"><div><a class="link small" href="#/radar/test">← 能力测评</a></div>
-      <div><span class="kicker">${name}测评 · ${esc(t.level)}</span><h1 class="h1">${esc(t.question)}</h1><p class="small">${esc(t.task)}</p><p class="tiny muted">${esc(t.limit)}。AI 按 CEFR 描述从四个方面评分，不看话题难易${kind === 'speaking' ? '，口音不扣分' : ''}。</p></div>
+      <div><span class="kicker">${name}测评 · ${esc(t.level)}</span><h1 class="h1">${esc(t.question)}</h1><p class="small">${esc(t.task)}</p><p class="tiny muted">${zhEn(`${esc(t.limit)}。AI 按 CEFR 描述从四个方面评分，不看话题难易${kind === 'speaking' ? '，口音不扣分' : ''}。`,
+        `${esc(t.limit)}. AI scores 4 areas using the CEFR descriptions. Topic difficulty does not count${kind === 'speaking' ? ', and your accent loses no points' : ''}.`)}</p></div>
       ${kind === 'speaking' ? `<div class="row center">${recBtn('aMic', '开始回答', true)}<span class="small" id="aState">点录音键开始说，说完再点一下结束</span></div>` :
         `<textarea id="aText" data-draft="assess-${kind}-${draftHash(t.question)}" aria-label="你的英文回答" rows="9" lang="en" placeholder="用英文写……" autocapitalize="sentences" spellcheck="false"></textarea><div class="row between"><span class="tiny muted" id="aCount">0 词</span><button class="btn primary" id="aGo">提交</button></div>`}
       <div id="aOut"></div></div>`;
@@ -159,7 +170,7 @@
         const x = (await api('/api/next/assess/' + kind, { question: t.question, request_id: rid('as'), ...body })).result;
         if (body.text) draftDone(`assess-${kind}-${draftHash(t.question)}`);
         const DIMN = kind === 'speaking' ? { fluency: '流利度', accuracy: '准确度', range: '词汇句式', pronunciation: '发音清晰度' } : { content: '内容切题', organization: '结构衔接', accuracy: '语言准确', range: '词汇句式' };
-        assessResult(name, x.recorded, `${aiMark('评分和建议由 AI 估计，仅供参考')}${x.transcript ? `<div class="small"><span class="muted">AI 听到的：</span>${esc(x.transcript)}</div>` : ''}
+        assessResult(name, x.recorded, `${aiMark('评分和建议由 AI 估计，仅供参考')}${x.transcript ? `<div class="small"><span class="muted">AI 听到的：</span><span translate="no">${esc(x.transcript)}</span></div>` : ''}
           <div class="ab-list">${Object.entries(x.scores).map(([k2, v]) => `<div class="ab"><span class="nm">${DIMN[k2] || k2}</span><span class="vbar"><i data-w="${v * 20}"></i></span><span class="lv">${v} / 5</span></div>`).join('')}</div>
           <div class="stack-s" data-ex-block>${x.strength ? `<div class="small"><span class="ok">做得好：</span><span data-ex>${esc(x.strength)}</span></div>` : ''}${(x.next || []).map(s => `<div class="small">· <span data-ex>${esc(s)}</span></div>`).join('')}</div>`);
       } catch (e) { out.innerHTML = ''; toast(e.message); }
@@ -179,8 +190,8 @@
   }
   function assessResult(name, rec, detail) {
     view.innerHTML = `<div class="stack"><div class="done-burst" aria-hidden="true">${doneRing}</div>
-      <div class="tc"><span class="kicker">${esc(name)}测评结果</span><h1 class="h1">${rec ? `约 ${esc(rec.level)} · ${rec.score} 分` : '已完成'}</h1>
-        ${rec ? `<p class="small muted">目标 ${esc(rec.goal)} = 100 分。这是一次测评的估计，和平时练习结合起来看更准。</p>` : ''}</div>
+      <div class="tc"><span class="kicker">${esc(name)}测评结果</span><h1 class="h1">${rec ? zhEn(`约 ${esc(rec.level)} · ${rec.score} 分`, `About ${esc(rec.level)} · ${rec.score} points`) : '已完成'}</h1>
+        ${rec ? `<p class="small muted">${zhEn(`目标 ${esc(rec.goal)} = 100 分。这是一次测评的估计，和平时练习结合起来看更准。`, `Goal ${esc(rec.goal)} = 100 points. One test gives an estimate; together with your practice it is more accurate.`)}</p>` : ''}</div>
       ${detail}<div class="row center"><a class="btn" href="#/radar/test">测别的项目</a><a class="btn primary" href="#/radar">看雷达图</a></div></div>`;
     requestAnimationFrame(() => requestAnimationFrame(() => view.querySelectorAll('.vbar i').forEach(i => { i.style.width = i.dataset.w + '%'; })));
     if (S.user) refreshHome().catch(() => {});

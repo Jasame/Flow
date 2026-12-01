@@ -5138,7 +5138,7 @@ def start_run(pw):
 # Chinese left; the rest print what is left (全英文界面 第 1 段 adds them one by one). An iPhone SE, light and dark.
 LEAK_JS = r"""() => {
   const HAN = /[㐀-鿿豈-﫿]/, out = new Set();
-  const KEEP = /语流|AI 生成(?= · AI-generated)|AI 朗读(?= · AI voice)|读音由 AI 合成(?= · AI voice)|朗读由 AI 合成(?= · AI voice)|AI 合成(?= · AI voice)/g;
+  const KEEP = /语流|AI 生成(?= · AI-generated)|AI 朗读(?= · AI voice)|读音由 AI 合成(?= · AI voice)|朗读由 AI 合成(?= · AI voice)|录音由 AI 合成(?= · AI voice)|AI 合成(?= · AI voice)/g;
   const left = v => HAN.test(v.replace(KEEP, ''));
   const skip = el => !el || !!el.closest('[data-zh],[translate="no"],script,style,noscript,template,[hidden],[aria-hidden="true"]');
   const seen = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
@@ -5156,7 +5156,9 @@ LEAK_JS = r"""() => {
 }"""
 EN_PAGES = ['#/', f'#/m/{PID}/listen', f'#/m/{PID}/read', f'#/m/{PID}/check', f'#/m/{PID}/output', f'#/m/{PID}/output/retell',
             f'#/m/{PID}/output/dialog', f'#/m/{PID}/output/translate', f'#/m/{PID}/output/essay', '#/library', '#/cards', '#/vocab/plan',
-            '#/vocab/test', '#/review', '#/me', '#/me/habits', '#/practice', '#/today/edit']
+            '#/vocab/test', '#/review', '#/me', '#/me/habits', '#/practice', '#/today/edit',
+            '#/exam', '#/exam/cet6', '#/exam/cet4/banked', '#/exam/ielts/headings', '#/exam/cet4/reading',
+            '#/radar', '#/radar/goals', '#/radar/test', '#/radar/test/reading', '#/radar/test/listening', '#/radar/test/speaking', '#/radar/test/writing']
 EN_DONE = set(EN_PAGES)
 EN_ONCE = "try { if (!sessionStorage.getItem('en-set')) { sessionStorage.setItem('en-set', '1'); localStorage.setItem('flow-lang', JSON.stringify('en')); } } catch (e) {}"
 
@@ -5195,6 +5197,28 @@ def english_run(pw):
                 check(dev, f'{h}: no sideways scrolling in English', wide <= 1, wide)
             check(dev, f'{scheme}: no script errors on the English pages', not errs, errs[:3])
             ctx.close()
+        # 考试冲刺 in English (an exam set): my exam's page, a question type handed in (its explanations stay Chinese), my exam's sheet
+        ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english-exam']['token'], 'url': BASE}])
+        ctx.add_init_script(EN_ONCE)
+        pg = ctx.new_page(); errs = []
+        pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        pg.goto(BASE + '/#/exam', wait_until='load'); settle(pg); pg.wait_for_timeout(400)
+        left = pg.evaluate(LEAK_JS)
+        pg.screenshot(path=str(OUT / 'english-se-exam-mine.png'))
+        check(dev, "my exam's page: no Chinese left in English mode", not left and pg.query_selector('.sp-pace') is not None, left[:8])
+        go(pg, '#/exam/cet4/match'); pg.wait_for_selector('.xt-q', timeout=8000)
+        pg.evaluate("() => document.querySelectorAll('.xt-q').forEach(q => q.querySelector('.ans').click())")
+        pg.click('#xtDone'); pg.wait_for_selector('.xt .pit', timeout=8000); pg.wait_for_timeout(300)
+        left = pg.evaluate(LEAK_JS)
+        pg.screenshot(path=str(OUT / 'english-se-exam-result.png'))
+        check(dev, "a question type's result: no Chinese left but the explanations (data-zh)", not left and pg.query_selector('.pit [data-zh]') is not None, left[:8])
+        go(pg, '#/me'); pg.click('#meExam'); pg.wait_for_selector('#egSave'); pg.wait_for_timeout(300)
+        left = pg.evaluate(LEAK_JS)
+        pg.screenshot(path=str(OUT / 'english-se-exam-sheet.png'))
+        check(dev, "my exam's sheet: no Chinese left in English mode", not left, left[:8])
+        check(dev, 'exam pages: no script errors', not errs, errs[:3])
+        ctx.close()
         # 看中文 under an AI explanation (31-ex-zh.js): the rewrite's result, its button in both languages, the Chinese under each line
         ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english']['token'], 'url': BASE}])
