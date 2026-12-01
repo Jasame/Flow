@@ -404,6 +404,11 @@ product `default`（cn.flowlang.app.beta，「语流内测」，flow.jasa.hk）�
   - 按现在这个账号的 `/api/next/vocab` 重排提醒，403 `storage` 就不排（`notify` 还没开，所以眼下只是清空）；
   - 马上把 cookie 写进磁盘。`flow_session` 和 `flow_more` 都是 HttpOnly、带 Max-Age，ArkWeb 一样长期保存；切到后台时也写一次，免得刚登录或刚切换就划掉 App 时丢了；
   - App 不存用户名；「加到手机日历」用系统自己的新建日程页保存，App 里不留东西。
+- **随身听 `lesson`**（鸿蒙，第一期 3a，只在内测版有；约定同安卓那一条）：`FlowApp.has('lesson')`。`audio.play` 多认 `chapters: [{kind, title, start, end}]`（秒，同一个文件）：上一段、下一段按章，`i` 是第几章，锁屏和播控中心写「AI 朗读 · 段名 · 第 n / N 段」，`state()` 多一个 `chapter`；`audio.seekTo({t})` 跳到整个文件里的第 t 秒。
+  - `pin: {until}`（秒）：把这个文件下到应用自己的目录（`files/lessons`，一次拿整份，2–5 MB），之后从文件放，没网也能放；过期、超过 3 节、换账号、撤回同意时删。只下本站的文件，带登录 cookie。
+  - 后台继续放、来电打断后接着放：用原来的长时任务和 AVSession，没改。
+  - 提醒：鸿蒙的后台代理提醒还没开通（`has('notify')` 为 false），所以 `GET /api/next/remind` 的本地通知这一块鸿蒙没有做，仍用邮件和日历。
+  - 模拟器上试过：章节上一段、下一段、`seekTo`、pin 和从文件放、换账号清掉。真机（锁屏、控制中心、来电）要用户试。
 - **静音开关**：`hdc shell aa start -a EntryAbility -b cn.flowlang.app.beta --pb flow.mute true`（调试包和内测包）。打开以后：AVPlayer 音量 0，网页的 `<audio>` 静音，Web Audio 接一个音量为 0 的节点，speechSynthesis 不出声。
 - **测试**：
   - 本地单元测试（hypium）：排期、句子、WAV、.ics 解析、第一次打开的规则；

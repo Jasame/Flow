@@ -10,6 +10,8 @@ import { preferences } from '@kit.ArkData';
 import { AppState } from '../common/AppState';
 import { Site } from '../common/Site';
 import { Sentences, Span } from './Sentences';
+import { LessonStore } from './LessonStore';
+import { fileIo as fs } from '@kit.CoreFileKit';
 
 enum Mode { REC, TTS }
 
@@ -29,6 +31,8 @@ class Job {
   rate: number = 1;
   csrf: string = '';
   alt: string = '';
+  /** 随身听 (内测版 only): the chapters' names, one per span; the spans are the chapters */
+  chapters: string[] = [];
 
   n(): number {
     return this.mode === Mode.REC ? this.spans.length : this.texts.length;
@@ -73,6 +77,7 @@ class Failure extends Error {
 export class FlowAudio {
   private static player: media.AVPlayer | undefined = undefined;
   private static session: avSession.AVSession | undefined = undefined;
+  private static keptFile: fs.File | undefined = undefined;
   private static running: boolean = false;     // the continuous task is on
   private static job: Job | null = null;
   private static i: number = 0;
@@ -142,6 +147,26 @@ export class FlowAudio {
         knownUrls.push('');
       });
     }
+    // 随身听 (docs/native-bridge.md, lesson): one file with chapters {kind, title, start, end} in seconds; previous / next
+    // and the lock screen go by chapter. Without a usable list it is played by sentence, as before.
+    const chs = o['chapters'];
+    if (Site.beta && j.src && Array.isArray(chs)) {
+      const spans: Span[] = [];
+      const names: string[] = [];
+      (chs as Object[]).forEach((x: Object) => {
+        const r = (x !== null && typeof x === 'object') ? x as Record<string, Object> : {} as Record<string, Object>;
+        const a = Number(r['start']);
+        const b = Number(r['end']);
+        if (isFinite(a) && isFinite(b) && b > a && a >= 0) {
+          spans.push(new Span(a, b));
+          names.push(FlowAudio.str(r['title']) || '这一段');
+        }
+      });
+      if (spans.length > 0) {
+        j.spans = spans;
+        j.chapters = names;
+      }
+    }
     if (j.src && j.spans.length > 0) {
       j.mode = Mode.REC;
     } else if (j.texts.length > 0) {
@@ -184,6 +209,11 @@ export class FlowAudio {
       if (si >= 0) {
         FlowAudio.i = si;
       }
+    }
+    const pin = o['pin'];
+    if (Site.beta && j.chapters.length > 0 && pin !== null && typeof pin === 'object' &&
+      typeof (pin as Record<string, Object>)['until'] === 'number') {
+      LessonStore.pin(j.src, (pin as Record<string, Object>)['until'] as number).catch(() => {});  // the next play is from the file
     }
     await FlowAudio.startSession();
     FlowAudio.state = j.mode === Mode.REC ? 'playing' : 'waiting';
@@ -285,6 +315,7 @@ export class FlowAudio {
       s.clearSync();
       s.flush();
     }
+    LessonStore.clear();
   }
 
   /** Previous / next sentence (the page, the lock screen, the headphones). */
@@ -306,6 +337,21 @@ export class FlowAudio {
       return FlowAudio.snapshot(true);
     }
     return FlowAudio.seek(FlowAudio.i + d);
+  }
+
+  /** 随身听: to second t of the whole file (the page's bar); the chapter it falls in is then the current one. */
+  static async seekTo(t: number): Promise<Object> {
+    const j = FlowAudio.job;
+    const p = FlowAudio.player;
+    if (!j || !p || j.mode !== Mode.REC || j.chapters.length === 0 || !isFinite(t)) {
+      return FlowAudio.snapshot(true);
+    }
+    const sec = Math.max(0, t);
+    p.seek(Math.round(sec * 1000), media.SeekMode.SEEK_CLOSEST);
+    FlowAudio.i = Sentences.current(j.spans, sec);
+    FlowAudio.save();
+    FlowAudio.changed('');
+    return FlowAudio.snapshot(true);
   }
 
   /** To sentence `to` (and play it, as LONG.step does). */
@@ -367,6 +413,9 @@ export class FlowAudio {
       'key': j ? j.key : '', 'state': FlowAudio.state, 'i': j ? FlowAudio.i : -1, 'n': j ? j.n() : 0,
       't': FlowAudio.seconds(), 'title': j ? j.title : '', 'rate': j ? j.rate : 1,
     };
+    if (j && j.chapters.length > FlowAudio.i && FlowAudio.i >= 0) {
+      o['chapter'] = j.chapters[FlowAudio.i];
+    }
     return o;
   }
 
@@ -429,6 +478,14 @@ export class FlowAudio {
       } catch (e) {
         // a guest
       }
+    }
+    // 随身听: the lesson kept on the phone is played from there (no network needed)
+    const kept = FlowAudio.job && FlowAudio.job.chapters.length > 0 ? LessonStore.file(FlowAudio.job.src) : '';
+    if (kept !== '') {
+      const f = fs.openSync(kept, fs.OpenMode.READ_ONLY);
+      FlowAudio.keptFile = f;
+      p.fdSrc = { fd: f.fd, offset: 0, length: fs.statSync(kept).size } as media.AVFileDescriptor;
+      return;
     }
     const src = media.createMediaSourceWithUrl(u, headers);
     await p.setMediaSource(src, { preferredBufferDuration: 20 } as media.PlaybackStrategy);
@@ -947,7 +1004,9 @@ export class FlowAudio {
     const meta: avSession.AVMetadata = {
       assetId: j.key || 'flow',
       title: j.title,
-      artist: 'AI 朗读 · 第 ' + (FlowAudio.i + 1) + ' / ' + j.n() + ' 句',
+      artist: j.chapters.length > FlowAudio.i && FlowAudio.i >= 0
+        ? 'AI 朗读 · ' + j.chapters[FlowAudio.i] + ' · 第 ' + (FlowAudio.i + 1) + ' / ' + j.n() + ' 段'
+        : 'AI 朗读 · 第 ' + (FlowAudio.i + 1) + ' / ' + j.n() + ' 句',
     };
     // a recording has a length: the lock screen's bar shows where it is (the server voice goes sentence by sentence)
     const p = FlowAudio.player;
