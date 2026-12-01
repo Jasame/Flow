@@ -5744,9 +5744,11 @@ def start_run(pw):
               '《六级词汇》每天 10 个新词' in said and vp == ['cet6', 10], (said, vp))
         prof = pg.evaluate("fetch('/api/next/home').then(r => r.json()).then(h => [h.profile, h.level_guess])")
         note = pg.evaluate("(document.getElementById('levelGuess') || {}).textContent || ''")
-        check(dev, 'the account keeps goal, exam (the exam goal of 考试冲刺), target and a guessed level; 今日 suggests a test',
+        # (PRODUCT-CHANGES 3, 0024: the 3-minute 测词汇量 first, 能力's tests beside it)
+        links = pg.evaluate("[...document.querySelectorAll('#levelGuess a')].map(a => a.getAttribute('href'))")
+        check(dev, 'the account keeps goal, exam (the exam goal of 考试冲刺), target and a guessed level; 今日 suggests a test: 测词汇量 first, 能力 beside it',
               prof[0]['goal'] == 'exam' and prof[0]['exam'] == 'cet6' and prof[0]['target'] == 'B2' and prof[0]['level'] == 'B1' and prof[0]['weekly_goal'] == 5 and prof[1]
-              and '去能力里测一下' in note and pg.get_attribute('#levelGuess a', 'href') == '#/radar/test', (prof, note[:40]))
+              and '测词汇量' in note and links == ['#/vocab/test', '#/radar/test'], (prof, note[:40], links))
         pg.screenshot(path=str(OUT / 'start-today-hint.png'))
         pg.click('#lgLater'); pg.wait_for_timeout(200)
         check(dev, '「以后再说」 puts the suggestion away', pg.query_selector('#levelGuess') is None)
@@ -5919,6 +5921,9 @@ def english_progress_walk(browser, dev):
         seen.append((pg.evaluate(LEAK_JS), over))
         if pg.query_selector('.intro-step.cur [data-ig]'):
             pg.click('.intro-step.cur [data-ig="work"]')
+        if pg.query_selector('.intro [data-intro="places"]'):  # 都设好了: the places play only when asked for (0023)
+            pg.click('.intro [data-intro="places"]'); pg.wait_for_timeout(350)
+            continue
         pg.click(INTRO_NEXT); pg.wait_for_timeout(350)
     pg.wait_for_selector('.coach.in', timeout=8000); pg.wait_for_timeout(300)
     pg.screenshot(path=str(OUT / 'english-progress-intro-ring.png'))
