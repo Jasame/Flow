@@ -36,7 +36,7 @@ PAIRS = ('aeroplane:airplane aesthetic:esthetic afterwards:afterward ageing:agin
          'fulfil:fulfill fulfilment:fulfillment glamour:glamor gramme:gram grey:gray harbour:harbor honour:honor '
          'humour:humor instalment:installment instil:instill jewellery:jewelry judgement:judgment kilometre:kilometer '
          'labour:labor leapt:leaped learnt:learned leukaemia:leukemia likeable:likable litre:liter lustre:luster '
-         'manoeuvre:maneuver marvellous:marvelous meagre:meager mediaeval:medieval metre:meter millimetre:millimeter '
+         'manoeuvre:maneuver marvellous:marvelous meagre:meager mediaeval:medieval millimetre:millimeter '
          'mould:mold moult:molt moustache:mustache mum:mom neighbour:neighbor odour:odor offence:offense '
          'omelette:omelet orthopaedic:orthopedic paediatric:pediatric paediatrician:pediatrician parlour:parlor '
          'plough:plow pretence:pretense programme:program pyjamas:pajamas rancour:rancor rigour:rigor rumour:rumor '
@@ -45,7 +45,9 @@ PAIRS = ('aeroplane:airplane aesthetic:esthetic afterwards:afterward ageing:agin
          'sombre:somber spectre:specter spelt:spelled splendour:splendor spoilt:spoiled theatre:theater '
          'towards:toward tumour:tumor valour:valor vapour:vapor vigour:vigor wilful:willful woollen:woolen '
          'yoghurt:yogurt').split()
-ONE_WAY = 'cheque:check draught:draft kerb:curb licence:license practise:practice storey:story tyre:tire'.split()
+# metre / meter: meter is also the British word for a measuring device (a gas meter), so meter is right for metre, never the
+# other way (2026-12-01 audit)
+ONE_WAY = 'cheque:check draught:draft kerb:curb licence:license metre:meter practise:practice storey:story tyre:tire'.split()
 IZE = ('aggrandize agonize amortize analyze annualize antagonize apologize authorize baptize brutalize capitalize '
        'catalyze categorize cauterize centralize characterize civilize colonize commercialize computerize '
        'conceptualize criminalize criticize crystallize customize decentralize demagnetize demobilize democratize '

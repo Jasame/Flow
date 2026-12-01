@@ -17,7 +17,7 @@
       'fulfilment:fulfillment glamour:glamor gramme:gram grey:gray harbour:harbor honour:honor humour:humor ' +
       'instalment:installment instil:instill jewellery:jewelry judgement:judgment kilometre:kilometer labour:labor ' +
       'leapt:leaped learnt:learned leukaemia:leukemia likeable:likable litre:liter lustre:luster manoeuvre:maneuver ' +
-      'marvellous:marvelous meagre:meager mediaeval:medieval metre:meter millimetre:millimeter mould:mold ' +
+      'marvellous:marvelous meagre:meager mediaeval:medieval millimetre:millimeter mould:mold ' +
       'moult:molt moustache:mustache mum:mom neighbour:neighbor odour:odor offence:offense omelette:omelet ' +
       'orthopaedic:orthopedic paediatric:pediatric paediatrician:pediatrician parlour:parlor plough:plow ' +
       'pretence:pretense programme:program pyjamas:pajamas rancour:rancor rigour:rigor rumour:rumor sabre:saber ' +
@@ -40,7 +40,7 @@
       'stigmatize subsidize summarize symbolize sympathize synchronize synthesize systematize tantalize terrorize ' +
       'theorize traumatize trivialize urbanize utilize vandalize vaporize victimize visualize';
     ize.split(' ').forEach(z => both.set(z.slice(0, -3) + (z.endsWith('yze') ? 'yse' : 'ise'), z));
-    const expected = new Map([...both, ...pairs('cheque:check draught:draft kerb:curb licence:license practise:practice storey:story tyre:tire')]);
+    const expected = new Map([...both, ...pairs('cheque:check draught:draft kerb:curb licence:license metre:meter practise:practice storey:story tyre:tire')]);
     const doubleL = new Set(('cancel channel chisel counsel cruel dial duel enamel equal fuel funnel gravel grovel initial jewel kennel ' +
       'label level libel marvel medal model panel pedal pencil quarrel refuel remodel revel rival shovel signal ' +
       'snorkel spiral swivel total towel travel trowel tunnel unravel').split(' '));

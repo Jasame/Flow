@@ -19,14 +19,16 @@ RIGHT = [('center', 'centre'), ('centre', 'center'), ('colors', 'colours'), ('co
          ('inquiries', 'enquiries'), ('centered', 'centred'), ('theaters', 'theatres'), ('favorite', 'favourite'),
          ('honorable', 'honourable'), ('neighborhood', 'neighbourhood'), ('behavioral', 'behavioural'), ('fulfill', 'fulfil'),
          ('enroll', 'enrol'), ('canceled', 'cancelled'), ('modeling', 'modelling'), ('kilometers', 'kilometres'),
-         ('meter', 'metre'), ('metre', 'meter'), ('catalog', 'catalogue'), ('defense', 'defence'), ('judgment', 'judgement'),
+         ('meter', 'metre'), ('catalog', 'catalogue'), ('defense', 'defence'), ('judgment', 'judgement'),
          ('toward', 'towards'), ('pajamas', 'pyjamas'), ('jewelry', 'jewellery'), ('apologizing', 'apologising'),
          # one way: the American spelling is right for the British word
-         ('tire', 'tyre'), ('check', 'cheque'), ('story', 'storey'), ('practiced', 'practised'), ('license', 'licence')]
+         ('tire', 'tyre'), ('check', 'cheque'), ('story', 'storey'), ('practiced', 'practised'), ('license', 'licence'),
+         ('meters', 'metres')]
 WRONG = [('hor', 'hour'), ('for', 'four'), ('yor', 'your'), ('advize', 'advise'), ('rize', 'rise'), ('sise', 'size'),
          ('prise', 'prize'), ('seise', 'seize'), ('tyre', 'tire'), ('cheque', 'check'), ('storey', 'story'),
          ('practised', 'practiced'), ('centr', 'centre'), ('colur', 'colour'), ('travel', 'travelled'), ('organism', 'organise'),
-         ('flower', 'flour'), ('meat', 'meet'), ('', 'centre')]
+         ('flower', 'flour'), ('meat', 'meet'), ('', 'centre'),
+         ('metre', 'meter'), ('metres', 'meters')]  # a gas meter is never a metre
 
 
 class SpellingTests(unittest.TestCase):
