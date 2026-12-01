@@ -387,6 +387,17 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-resay'").fetchone()[0], 0)  # it held the learner's line
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)  # the tries went with the record
 
+    def test_the_tries_go_at_180_days_too(self):  # ai_quota.prune: with foreign keys off as well, so not only by the cascade
+        import ai_quota
+        self.cafe()
+        rid = self.items()['items'][0]['id']
+        hs.redo(self.c, 1, {'id': rid, 'i': 0, 'how': 'write', 'ok': True})
+        self.c.execute('UPDATE lab_jobs SET created=created-200*86400'); self.c.commit()
+        self.c.execute('PRAGMA foreign_keys=OFF')
+        ai_quota.prune(self.c)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)
+
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
         self.c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(1,'cet4','p1',8,10,'{}',600,?)", (T0 + 10,))

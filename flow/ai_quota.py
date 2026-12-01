@@ -211,6 +211,8 @@ def prune(c, now=None):
             n += c.execute('DELETE FROM feedback_disputes WHERE job IN (SELECT id FROM lab_jobs WHERE created<?)', (old,)).rowcount
         if _table(c, 'teaching_corrections'):  # the old dispute route's copy of the result (its first 1,200 characters): no longer than it
             n += c.execute("DELETE FROM teaching_corrections WHERE kind='feedback' AND ref IN (SELECT id FROM lab_jobs WHERE created<?)", (old,)).rowcount
+        if _table(c, 'next_redo'):  # 改完再写、再说 tries: they hang on the row (ON DELETE CASCADE); said here too, whatever the connection
+            n += c.execute('DELETE FROM next_redo WHERE job IN (SELECT id FROM lab_jobs WHERE created<?)', (old,)).rowcount
         n += c.execute('DELETE FROM lab_jobs WHERE created<?', (old,)).rowcount
     c.commit()
     return n
