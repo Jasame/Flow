@@ -23,7 +23,7 @@
     '阅读 {n} 篇短文，{n} 题': 'Reading: {1} {1|text|texts}, {2} questions', '开始一套（约 {n} 分钟）': 'Start a set (about {1} min)',
     '你现在就在用「{x}」背单词（{n} 词）。': 'You are learning “{1}” now ({2} words).', '改用「{x}」背单词': 'Switch to “{1}”',
     '{n} 词，按遗忘曲线每天背': '{1} words, daily, with spaced review',
-    '登录后成绩会保存，语法错题进错题本，没认出的词可以一键加进单词本。': 'Sign in to keep your scores, save grammar mistakes to your mistake log and add missed words in one tap.',
+    '登录后成绩会保存，做错的题进错题本，没认出的词可以一键加进单词本。': 'Sign in to keep your scores, save your mistakes to your mistake log and add missed words in one tap.',
     '改成我的考试': 'Make this my exam', '设为我的考试': 'Set as my exam', '还没设定': 'Not set yet', '在准备哪个考试？': 'Which exam are you taking?',
     '设好考试和日期，这一页就是你的备考主页：倒计时、每天该背多少词、成绩走势和题型专练。': 'Set your exam and date, and this page becomes your exam home: countdown, words a day, score trend and question types.',
     '设定我的考试': 'Set my exam', '选一个考试开始': 'Pick an exam to start', '每套约 {n}–{n} 分钟': 'About {1}–{2} min a set',
