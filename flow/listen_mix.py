@@ -1,0 +1,592 @@
+"""随身听 (按场景学, phase 1): one lesson as one audio file, with its chapters (scenes/f4-mix.md in the design notes).
+
+A lesson is played from a pocket with the screen locked, so it is one file: the pauses to recall are silence inside it
+(a page's timer is not reliable in the background), and 「下一段」 is a jump to the next chapter's start.
+
+How it is made, nothing decoded or re-encoded:
+- Every source is AAC-LC, 24 kHz, mono: the word sprites (tools/gen_word_audio.py), the Kokoro narration, and the
+  server voice once ffmpeg has turned its MP3 into AAC (tts_aac below). Their frames are copied out (word_clip's
+  tables), silence is the encoder's own silent frame (00d00007, 4 bytes: found in every recording), and the frames are
+  written as one MP4 (.m4a, moov first). MP4 rather than ADTS: its length and seek points are exact, so Safari's
+  progress bar and a jump to a chapter land where they should.
+- A cut keeps PAD seconds of the recording's own quiet before the sound and TAIL after it: the first and last frame of
+  a cut decode without their neighbour (MDCT overlap), and that half-frame falls in quiet.
+- Two layers, so new kinds of listening (dialogues, podcasts, stories, reciting) need no new mixing: a segment kind is
+  a function in KINDS that turns the segment into atoms; atoms are word / sentence / tts / silence.
+
+Files: the finished lesson is the learner's (it lists their words), so it is kept in the data folder
+(data/listen/<user>/, which ops.backup skips) and served to them only, like a learner's own articles' voice. Kept for
+KEEP_DAYS, then made again when asked for; deleted with the account (account_data.forget → forget).
+Pieces the server voice made are kept for everyone under <audio>/tts/aac/<voice>/ (the folder the Flow process may
+write on 香港); tts_service.prune (30 days) looks only at tts/<voice>/*.mp3, so these are never pruned.
+"""
+import datetime, hashlib, json, os, re, shutil, struct, subprocess, tempfile, threading, time
+from pathlib import Path
+
+import next_service as nx
+
+RATE, SFI, AOT, CHANNELS = 24000, 6, 2, 1   # AAC-LC, 24 kHz, mono: every recording Flow has
+FRAME = 1024                                # samples per AAC frame
+SILENT = bytes.fromhex('00d00007')          # an AAC-LC mono frame of digital silence
+PAD, TAIL = 0.12, 0.08                      # seconds of a recording's own quiet kept before and after a cut
+KEEP_DAYS = 3
+LENGTHS = (10, 20)
+ZH_VOICE = 'zh-xc'                          # the Chinese voice (tts_service.ZH_VOICES); the user picks after samples
+AI_NOTE = '以下语音由 AI 合成'               # the lesson's first words (b7-cost.md §3)
+NAME = re.compile(r'[0-9a-f]{32}\.m4a')
+LESSON = re.compile(r'[0-9A-Za-z_-]{8,64}')
+
+# seconds of silence in a word's script (b2-words.md §2): word → 0.6 → word → recall → 中文 → 0.5 → example → 0.5 → word
+GAP_REPEAT, GAP_AFTER_ZH, GAP_AFTER_EXAMPLE, GAP_WORDS, GAP_CHAPTER = 0.6, 0.5, 0.5, 1.0, 1.5
+GAP_SENTENCE = 0.4
+
+
+class Missing(Exception):
+    """A piece of audio this server does not have (and may not make now)."""
+
+
+# ---------- frames ----------
+
+def seconds(frames):
+    return frames * FRAME / RATE
+
+
+def silence(sec):
+    return [SILENT] * max(0, round(sec * RATE / FRAME))
+
+
+def _config_ok(aot, sfi, ch):
+    return (aot, sfi, ch) == (AOT, SFI, CHANNELS)
+
+
+def cut(path, start, end, pad=PAD, tail=TAIL):
+    """Raw AAC frames of [start, end] seconds (presentation time) of an MP4 recording, with pad/tail of its own quiet."""
+    import word_clip
+    from bisect import bisect_right
+    p = Path(path)
+    buf, scale, offsets, sizes, starts, durs, prime, aot, sfi, ch = word_clip._tables(str(p), p.stat().st_mtime_ns)
+    if not _config_ok(aot, sfi, ch) or scale != RATE:
+        raise Missing('format')
+    frame = lambda t: max(0, min(len(starts) - 1, bisect_right(starts, t) - 1))
+    first, last = frame(prime + max(0.0, start - pad) * scale), frame(prime + (end + tail) * scale)
+    return [buf[offsets[k]:offsets[k] + sizes[k]] for k in range(first, last + 1)]
+
+
+def adts_frames(data):
+    """Raw frames of an ADTS stream (what ffmpeg writes with -f adts); Missing when it is not AAC-LC 24 kHz mono."""
+    out, i = [], 0
+    while i + 7 <= len(data):
+        if data[i] != 0xFF or data[i + 1] & 0xF0 != 0xF0:
+            raise Missing('adts')
+        aot, sfi, ch = (data[i + 2] >> 6) + 1, (data[i + 2] >> 2) & 15, ((data[i + 2] & 1) << 2) | (data[i + 3] >> 6)
+        n = ((data[i + 3] & 3) << 11) | (data[i + 4] << 3) | (data[i + 5] >> 5)
+        head = 7 if data[i + 1] & 1 else 9
+        if not _config_ok(aot, sfi, ch) or n < head or i + n > len(data):
+            raise Missing('adts')
+        out.append(data[i + head:i + n])
+        i += n
+    if not out:
+        raise Missing('adts')
+    return out
+
+
+# ---------- MP4 ----------
+
+def _box(kind, *parts):
+    body = b''.join(parts)
+    return struct.pack('>I4s', 8 + len(body), kind) + body
+
+
+def _full(kind, version, flags, *parts):
+    return _box(kind, struct.pack('>I', (version << 24) | flags), *parts)
+
+
+def _desc(tag, body):
+    n = len(body)
+    size = bytes([0x80 | (n >> 21) & 0x7F, 0x80 | (n >> 14) & 0x7F, 0x80 | (n >> 7) & 0x7F, n & 0x7F])
+    return bytes([tag]) + size + body
+
+
+def _esds(bitrate):
+    asc = ((AOT << 11) | (SFI << 7) | (CHANNELS << 3)).to_bytes(2, 'big')
+    dec = struct.pack('>BB', 0x40, 0x15) + (1536).to_bytes(3, 'big') + struct.pack('>II', bitrate, bitrate) + _desc(5, asc)
+    return _full(b'esds', 0, 0, _desc(3, struct.pack('>HB', 1, 0) + _desc(4, dec) + _desc(6, b'\x02')))
+
+
+def _ilst_aigc(value):
+    """iTunes-style free-form tag ----:com.apple.iTunes:AIGC = the same AIGC JSON the MP3s carry (aigc_label)."""
+    item = _box(b'----', _full(b'mean', 0, 0, b'com.apple.iTunes'), _full(b'name', 0, 0, b'AIGC'),
+                _box(b'data', struct.pack('>II', 1, 0), value))
+    hdlr = _full(b'hdlr', 0, 0, b'\0' * 4, b'mdir', b'appl', b'\0' * 9)
+    return _box(b'udta', _full(b'meta', 0, 0, hdlr, _box(b'ilst', item)))
+
+
+def mp4(frames, label=None, chunk=48):
+    """One-track MP4 (moov first) of raw AAC-LC 24 kHz mono frames; label: an AIGC value (bytes) for the file's tags."""
+    n = len(frames)
+    if not n:
+        raise ValueError('no audio')
+    sizes = [len(f) for f in frames]
+    duration = n * FRAME
+    bitrate = int(sum(sizes) * 8 / max(seconds(n), 0.001))
+    groups = [(k, min(chunk, n - k)) for k in range(0, n, chunk)]
+    stsc = [(1, groups[0][1])]
+    if len(groups) > 1 and groups[-1][1] != groups[0][1]:
+        stsc.append((len(groups), groups[-1][1]))
+    entry = _box(b'mp4a', b'\0' * 6, struct.pack('>HHH4sHHHHI', 1, 0, 0, b'\0' * 4, CHANNELS, 16, 0, 0, RATE << 16), _esds(bitrate))
+
+    def moov(offset):
+        stco = struct.pack('>I', len(groups)) + b''.join(struct.pack('>I', offset + _starts[k]) for k, _ in groups)
+        stbl = _box(b'stbl',
+                    _full(b'stsd', 0, 0, struct.pack('>I', 1), entry),
+                    _full(b'stts', 0, 0, struct.pack('>III', 1, n, FRAME)),
+                    _full(b'stsc', 0, 0, struct.pack('>I', len(stsc)), *(struct.pack('>III', a, b, 1) for a, b in stsc)),
+                    _full(b'stsz', 0, 0, struct.pack('>II', 0, n), struct.pack(f'>{n}I', *sizes)),
+                    _full(b'stco', 0, 0, stco))
+        minf = _box(b'minf', _full(b'smhd', 0, 0, b'\0' * 4),
+                    _box(b'dinf', _full(b'dref', 0, 0, struct.pack('>I', 1), _full(b'url ', 0, 1))), stbl)
+        mdia = _box(b'mdia', _full(b'mdhd', 0, 0, struct.pack('>IIIIHH', 0, 0, RATE, duration, 0x55C4, 0)),
+                    _full(b'hdlr', 0, 0, b'\0' * 4, b'soun', b'\0' * 12, b'Flow\0'), minf)
+        matrix = struct.pack('>9I', 0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
+        tkhd = _full(b'tkhd', 0, 3, struct.pack('>IIIII', 0, 0, 1, 0, duration), b'\0' * 8, struct.pack('>HHHH', 0, 0, 0x0100, 0), matrix, b'\0' * 8)
+        mvhd = _full(b'mvhd', 0, 0, struct.pack('>IIII', 0, 0, RATE, duration), struct.pack('>IH', 0x10000, 0x0100), b'\0' * 10, matrix, b'\0' * 24, struct.pack('>I', 2))
+        return _box(b'moov', mvhd, _box(b'trak', tkhd, mdia), *([_ilst_aigc(label)] if label else []))
+
+    _starts, at = {}, 0
+    for k, size in enumerate(sizes):
+        if k % chunk == 0:
+            _starts[k] = at
+        at += size
+    ftyp = _box(b'ftyp', b'M4A ', struct.pack('>I', 0), b'M4A isomiso2mp41')
+    head = len(ftyp) + len(moov(0)) + 8  # stco entries are 32-bit, so the moov's size does not depend on the offsets
+    return ftyp + moov(head) + struct.pack('>I4s', 8 + sum(sizes), b'mdat') + b''.join(frames)
+
+
+# ---------- pieces ----------
+
+def _accent(voice):
+    return 'uk' if str(voice).startswith('uk') else 'us'
+
+
+def word_frames(norm, voice):
+    """A word's pronunciation from its sprite (the learner's accent, else the other one)."""
+    import vocab_service as vs
+    found = vs.word_audio(norm or '')
+    for accent in (_accent(voice), 'us', 'uk'):
+        if accent in found:
+            sprite, start, end = found[accent][:3]
+            f = vs.word_audio_file(accent, sprite)
+            if f and f.is_file():
+                return cut(f, start, end)
+    raise Missing('word')
+
+
+def _timings(voice, pack):
+    f = nx.audio_file(voice, pack, 'json')
+    if not f:
+        raise Missing('narration')
+    return json.loads(f.read_text())
+
+
+def sentence_frames(voice, pack, i, j=None):
+    """Sentence i (to j) of a material's narration in this voice, else in another voice that has it."""
+    index = nx.audio_index()[0].get(pack) or []
+    for v in [voice] + [x for x in index if x != voice]:
+        if v not in index:
+            continue
+        try:
+            sents = _timings(v, pack)['sentences']
+            a, b = sents[i], sents[i if j is None else j]
+            f = nx.audio_file(v, pack, 'm4a')
+            if f and f.is_file():
+                return cut(f, a['s'], b['e'], pad=0.1, tail=0.15)
+        except (Missing, OSError, ValueError, KeyError, IndexError, TypeError):
+            continue
+    raise Missing('narration')
+
+
+def aac_dir():
+    import tts_service
+    return tts_service.directory() / 'aac'
+
+
+def ffmpeg():
+    return os.getenv('FLOW_FFMPEG', '').strip() or shutil.which('ffmpeg') or ''
+
+
+def transcode(mp3):
+    """MP3 bytes → ADTS AAC-LC 24 kHz mono (what every recording here is). Needs ffmpeg (香港: 6.1.1, 2026-12-01)."""
+    exe = ffmpeg()
+    if not exe:
+        raise Missing('ffmpeg')
+    r = subprocess.run([exe, '-hide_banner', '-loglevel', 'error', '-f', 'mp3', '-i', 'pipe:0', '-vn', '-ac', '1', '-ar', str(RATE),
+                        '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '32k', '-f', 'adts', 'pipe:1'],
+                       input=mp3, capture_output=True, timeout=60)
+    if r.returncode or not r.stdout:
+        raise Missing('transcode')
+    adts_frames(r.stdout)  # checks it
+    return r.stdout
+
+
+def tts_file(text, voice):
+    import tts_service
+    return aac_dir() / voice / (tts_service.name_of(text, voice)[:-4] + '.aac')
+
+
+def tts_frames(text, voice):
+    """A sentence in the server voice, from the AAC kept for everyone; Missing when it has not been made."""
+    f = tts_file(tts_service_norm(text), voice)
+    try:
+        return adts_frames(f.read_bytes())
+    except OSError:
+        raise Missing('tts')
+
+
+def tts_service_norm(text):
+    return __import__('tts_service').norm(text)
+
+
+def make_tts(c, who, text, voice):
+    """Make (or find) a sentence's AAC: the server voice's MP3 (tts_service.ensure: caps, costs, the AI label), then
+    ffmpeg. Raises Missing when it cannot be had now (cap, gateway, no ffmpeg, folder)."""
+    import tts_service
+    text = tts_service.norm(text)
+    f = tts_file(text, voice)
+    if f.is_file():
+        return False
+    try:
+        _, made = tts_service.ensure(c, who, text, voice)
+    except (ValueError, LookupError, PermissionError, OSError) as e:
+        raise Missing(type(e).__name__)
+    mp3 = tts_service.directory() / voice / tts_service.name_of(text, voice)
+    try:
+        data = transcode(mp3.read_bytes())
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tts_service._store(f, data)
+    except OSError as e:
+        raise Missing('store: %s' % type(e).__name__)
+    return made
+
+
+# ---------- segments → atoms ----------
+# An atom: ('word', norm) · ('sentence', pack, i, j) · ('tts', text, voice) · ('silence', seconds).
+# Each segment kind gives [(item or None, [atoms])]: an item is a chapter's entry (a word, a sentence, a line).
+
+def _norm(c, uid, item):
+    if item.get('norm'):
+        return item['norm']
+    r = c.execute('SELECT norm FROM next_cards WHERE id=? AND user_id=?', (item.get('card'), uid)).fetchone() if item.get('card') else None
+    return r['norm'] if r else nx.WORD.findall(str(item.get('text') or '').lower())[0] if nx.WORD.findall(str(item.get('text') or '')) else ''
+
+
+def _word_entry(c, uid, item):
+    return {'word': item.get('text'), 'card': item.get('card')}
+
+
+def kind_words(c, uid, seg, voice):
+    """单词 第 N 组: the full script of each word (b2-words.md §2)."""
+    out = []
+    for item in seg.get('items') or []:
+        w = ('word', _norm(c, uid, item))
+        atoms = [w, ('silence', GAP_REPEAT), w, ('silence', item.get('pause') or 3), ('tts', item.get('zh') or '', ZH_VOICE)]
+        ex = item.get('example') or None
+        if ex and ex.get('pack') is not None and ex.get('i') is not None:
+            atoms += [('silence', GAP_AFTER_ZH), ('sentence', ex['pack'], int(ex['i']), None)]
+        elif ex and ex.get('text'):
+            atoms += [('silence', GAP_AFTER_ZH), ('tts', ex['text'], voice)]
+        atoms += [('silence', GAP_AFTER_EXAMPLE), w, ('silence', GAP_WORDS)]
+        out.append((_word_entry(c, uid, item), atoms))
+    return out
+
+
+def kind_review(c, uid, seg, voice):
+    """快过 / 总过: word → recall → 中文."""
+    out = []
+    for item in seg.get('items') or []:
+        out.append((_word_entry(c, uid, item), [('word', _norm(c, uid, item)), ('silence', item.get('pause') or 3),
+                                                  ('tts', item.get('zh') or '', ZH_VOICE), ('silence', GAP_WORDS)]))
+    return out
+
+
+def kind_listen(c, uid, seg, voice):
+    """精听: a material's narration, sentence by sentence (speeds other than 1 when the slow recordings are installed)."""
+    pack = seg.get('pack')
+    try:
+        n = len(_timings(voice, pack)['sentences'])
+    except (Missing, OSError, ValueError, KeyError, TypeError):
+        n = 0
+    return [({'pack': pack, 'i': i}, [('sentence', pack, i, None), ('silence', GAP_SENTENCE)]) for i in range(n)]
+
+
+def kind_lines(c, uid, seg, voice):
+    """对话、播客、故事: lines in one or more voices, [{voice?, text, speaker?, pause?}] (a Chinese line: voice zh-xc)."""
+    out = []
+    for k, line in enumerate(seg.get('items') or []):
+        v = line.get('voice') or voice
+        out.append(({'line': k, 'speaker': line.get('speaker')}, [('tts', line.get('text') or '', v), ('silence', line.get('pause') or GAP_SENTENCE)]))
+    return out
+
+
+KINDS = {'words': kind_words, 'review': kind_review, 'listen': kind_listen, 'lines': kind_lines}
+
+
+def atoms_of(c, uid, plan, voice, intro=True):
+    """[(chapter head, [(entry, atoms)])] for a lesson plan (listen_words.plan's shape); unknown kinds are skipped."""
+    out = []
+    if intro:
+        out.append(({'kind': 'intro', 'title': '开始'}, [(None, [('tts', AI_NOTE, ZH_VOICE), ('silence', 0.8)])]))
+    for seg in plan.get('segments') or []:
+        fn = KINDS.get(seg.get('kind'))
+        if fn:
+            out.append(({'kind': seg['kind'], 'title': seg.get('title') or ''}, fn(c, uid, seg, voice)))
+    return out
+
+
+def tts_needed(chapters):
+    return list(dict.fromkeys((a[1], a[2]) for _, entries in chapters for _, atoms in entries for a in atoms if a[0] == 'tts' and a[1]))
+
+
+def render(chapters, voice):
+    """(frames, chapters out, left out). An entry whose audio is missing (a word without its sound or its Chinese) is
+    left out of the lesson everywhere it comes (a word cannot be recalled without its meaning)."""
+    def piece(a):
+        if a[0] == 'silence':
+            return silence(a[1])
+        if a[0] == 'word':
+            return word_frames(a[1], voice)
+        if a[0] == 'sentence':
+            return sentence_frames(voice, a[1], a[2], a[3])
+        if a[0] == 'tts':
+            if not a[1]:
+                raise Missing('text')
+            return tts_frames(a[1], a[2])
+        raise Missing(a[0])
+
+    built, bad = [], {}
+    for head, entries in chapters:
+        done = []
+        for entry, atoms in entries:
+            key = (entry or {}).get('card') or (entry or {}).get('word')
+            try:
+                done.append((entry, [f for a in atoms for f in piece(a)]))
+            except Missing as e:
+                if key is not None:
+                    bad.setdefault(key, (entry, str(e)))
+                done.append((entry, None))
+        built.append((head, done))
+    frames, out = [], []
+    for head, done in built:
+        keep = [(e, f) for e, f in done if f is not None and ((e or {}).get('card') or (e or {}).get('word')) not in bad]
+        if not keep:
+            continue
+        if out:
+            frames += silence(GAP_CHAPTER)
+        start, items = len(frames), []
+        for entry, f in keep:
+            a = len(frames)
+            frames += f
+            if entry:
+                items.append({'start': round(seconds(a), 3), 'end': round(seconds(len(frames)), 3), **{k: v for k, v in entry.items() if v is not None}})
+        out.append({**head, 'start': round(seconds(start), 3), 'end': round(seconds(len(frames)), 3), 'items': items})
+    left = [{'card': e.get('card'), 'text': e.get('word'), 'why': 'no_audio' if why in ('word', 'narration') else 'no_zh'} for e, why in bad.values()]
+    return frames, out, left
+
+
+# ---------- the learner's lessons ----------
+
+def folder(uid):
+    return Path(__import__('console_ops').data_dir()) / 'listen' / str(int(uid))
+
+
+def forget(uid):
+    """注销账号: the learner's lessons go with the account."""
+    if uid:
+        shutil.rmtree(folder(uid), ignore_errors=True)
+
+
+def prune(uid, now=None):
+    cut_at = (now or time.time()) - KEEP_DAYS * 86400
+    for f in folder(uid).glob('*'):
+        try:
+            if f.stat().st_mtime < cut_at:
+                f.unlink()
+        except OSError:
+            pass
+
+
+def audio_file(uid, name):
+    """The learner's lesson file for /audio/listen/<name>, or None."""
+    if not uid or not NAME.fullmatch(name or ''):
+        return None
+    f = folder(uid) / name
+    return f if f.is_file() else None
+
+
+def _write(f, data):
+    f.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=f.parent, prefix='.' + f.name + '.')
+    try:
+        with os.fdopen(fd, 'wb') as out:
+            out.write(data)
+        os.replace(tmp, f)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def build(c, uid, plan, voice, intro=True):
+    """The finished lesson for a plan: {lesson, audio, duration, size, minutes, words, chapters, left_out, ai}."""
+    chapters = atoms_of(c, uid, plan, voice, intro)
+    frames, out, left = render(chapters, voice)
+    left = (plan.get('left_out') or []) + left
+    if not frames:
+        return {'lesson': None, 'chapters': [], 'left_out': left, 'why': 'no_words'}
+    key = hashlib.sha256(json.dumps([voice, out], sort_keys=True).encode() + b''.join(frames)).hexdigest()[:32]
+    name = key + '.m4a'
+    f = folder(uid) / name
+    if not f.is_file():
+        label = __import__('aigc_label').value('flow-listen-' + key[:16])
+        _write(f, mp4(frames, label))
+    else:
+        os.utime(f)
+    words = len({i.get('card') for ch in out for i in ch['items'] if i.get('card')})
+    return {'lesson': plan.get('lesson'), 'audio': '/audio/listen/' + name, 'duration': round(seconds(len(frames)), 3),
+            'size': f.stat().st_size, 'minutes': plan.get('minutes'), 'words': words, 'chapters': out, 'left_out': left, 'ai': True}
+
+
+# ---------- GET /api/next/listen-session ----------
+_MAKING, _GUARD = {}, threading.Lock()   # (uid, lesson) → {'ready', 'total', 'done'}
+
+
+def _pin(uid, minutes):
+    return folder(uid) / f'today-{int(minutes)}.json'
+
+
+def _day():
+    return datetime.datetime.now(nx.TZ).date().isoformat()
+
+
+def _today(uid, minutes):
+    """Today's pinned lesson of this length: {'day', 'plan', 'out'?}. The plan is fixed on 「开始」 and given again
+    all day (a review done since does not change it); ?next=1 asks for a new one."""
+    try:
+        d = json.loads(_pin(uid, minutes).read_text())
+    except (OSError, ValueError):
+        return None
+    return d if d.get('day') == _day() and isinstance(d.get('plan'), dict) else None
+
+
+def _make_missing(uid, key, needs):
+    """Make the server-voice pieces a lesson still needs, one by one (a thread: the page asks again meanwhile)."""
+    state = _MAKING[key]
+    try:
+        c = __import__('tts_service').CONNECT()
+        try:
+            for text, v in needs:
+                try:
+                    make_tts(c, uid, text, v)
+                except Missing:
+                    pass
+                state['ready'] += 1
+        finally:
+            c.close()
+    except Exception:  # noqa: BLE001  (the next request renders what there is)
+        pass
+    finally:
+        state['done'] = True
+
+
+def session(c, uid, query, wait=False):
+    """GET /api/next/listen-session?minutes=10|20[&next=1] (按场景学 phase 1, the 内测版 only)."""
+    if not nx.phase1():
+        return nx.PHASE1_OFF
+    if not uid:
+        return {'error': '登录后才能用随身听'}, 401
+    try:
+        minutes = int((query.get('minutes') or ['10'])[0])
+    except ValueError:
+        minutes = 0
+    if minutes not in LENGTHS:
+        return {'error': '时长只能是 10 或 20 分钟'}, 400
+    pinned = None if (query.get('next') or [''])[0] == '1' else _today(uid, minutes)
+    out = (pinned or {}).get('out')
+    if out and audio_file(uid, str(out.get('audio', '')).rsplit('/', 1)[-1]):
+        return out, 200
+    voice = (nx.profile(c, uid) or {}).get('voice') or 'us-f'
+    plan = (pinned or {}).get('plan')
+    if plan is None:
+        try:
+            plan = __import__('listen_words').plan(c, uid, minutes)
+        except ImportError:
+            return {'error': '随身听还没准备好'}, 503
+        _write(_pin(uid, minutes), json.dumps({'day': _day(), 'plan': plan}).encode())
+    if not plan.get('segments'):
+        return {'lesson': None, 'chapters': [], 'left_out': plan.get('left_out') or [], 'why': 'no_words'}, 200
+    chapters = atoms_of(c, uid, plan, voice)
+    needs = [(t, v) for t, v in tts_needed(chapters) if not tts_file(tts_service_norm(t), v).is_file()]
+    key = (uid, plan.get('lesson'))
+    if needs:
+        with _GUARD:
+            state = _MAKING.get(key)
+            started = state is None
+            if started:
+                state = _MAKING[key] = {'ready': 0, 'total': len(needs), 'done': False}
+                t = threading.Thread(target=_make_missing, args=(uid, key, needs), daemon=True)
+                t.start()
+        if started and wait:
+            t.join()
+        if started or not state['done']:  # the page asks again in a moment; what could not be made is left out then
+            return {'lesson': plan.get('lesson'), 'status': 'preparing', 'ready': state['ready'], 'total': state['total']}, 202
+    _MAKING.pop(key, None)
+    prune(uid)
+    out = build(c, uid, plan, voice)
+    if out.get('audio'):
+        _write(_pin(uid, minutes), json.dumps({'day': _day(), 'plan': plan, 'out': out}).encode())
+        if LESSON.fullmatch(str(out.get('lesson') or '')):
+            _write(folder(uid) / f"{out['lesson']}.json", json.dumps(out).encode())
+    return out, 200
+
+
+# ---------- 听了哪几段、多少秒 (for the 「听过」 record, relisten_service) ----------
+
+def lesson(uid, lesson_id):
+    if not LESSON.fullmatch(str(lesson_id or '')):
+        return None
+    try:
+        return json.loads((folder(uid) / f'{lesson_id}.json').read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def heard(c, uid, lesson_id, played, share=0.6):
+    """What a learner heard of a lesson, from the stretches the page says it played ([[start, end], ...] in seconds of
+    the file): [{kind: 'words', card, count, seconds} | {kind: 'listen', pack, count, seconds}], one per card or
+    material. An entry counts once each time at least `share` of it was played; seconds are the time played inside it."""
+    out_lesson = lesson(uid, lesson_id)
+    if not out_lesson:
+        return []
+    spans = []
+    for p in played or []:
+        try:
+            a, b = float(p[0]), float(p[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if 0 <= a < b <= out_lesson['duration'] + 1:
+            spans.append((a, b))
+    found = {}
+    for ch in out_lesson['chapters']:
+        for it in ch['items']:
+            length = it['end'] - it['start']
+            got = sum(max(0.0, min(b, it['end']) - max(a, it['start'])) for a, b in spans)
+            if got <= 0 or length <= 0:
+                continue
+            key = ('words', it['card']) if it.get('card') else ('listen', it['pack']) if it.get('pack') else None
+            if not key:
+                continue
+            row = found.setdefault(key, {'kind': key[0], 'card' if key[0] == 'words' else 'pack': key[1], 'count': 0, 'seconds': 0.0})
+            row['count'] += int(min(got, length) >= share * length)
+            row['seconds'] += min(got, length)
+    return [{**r, 'seconds': round(r['seconds'])} for r in found.values()]

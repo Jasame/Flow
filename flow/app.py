@@ -328,6 +328,12 @@ class Handler(BaseHTTPRequestHandler):
    try:u=self.user(c)
    finally:c.close()
    f=__import__('tts_service').own_file(u['id'],parts[3],parts[4]) if u else None;private=True
+  elif len(parts)==4 and parts[2]=='listen':
+   # /audio/listen/<hash>.m4a: a 随身听 lesson (listen_mix): it lists the learner's words, so it is served to them only
+   c=db()
+   try:u=self.user(c)
+   finally:c.close()
+   f=__import__('listen_mix').audio_file(u['id'],parts[3]) if u else None;private=True
   else:f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1]) if len(parts)==4 and '.' in parts[3] else None
   if not f:return self.send({'error':'音频不存在'},404)
   data=data if data is not None else f.read_bytes();size=len(data);start,end=0,size-1;status=200
