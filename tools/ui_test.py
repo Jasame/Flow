@@ -332,7 +332,16 @@ def run_device(pw, dev, opts):
           marks['passages'] and all(marks['passages']) and len(marks['grammar']) == 1 and '题目和解析由 AI 辅助编写' in marks['grammar'][0], marks)
     for k in range(n):
         pg.click(f'.exam-part .gq >> nth={k} >> .ans >> nth=0')
+    # 成绩走势 on the result page, with an earlier set handed in at 00:30 in China (still the day before on UTC)
+    def early(route):
+        got = route.fetch(); o = got.json(); last = o['history'][-1]
+        o['history'] = [{**last, 'created': 1793809800, 'day': '2026-11-05'}, {**last, 'created': 1793896200, 'day': '2026-11-06'}]  # 00:30 on 11-05 and 11-06
+        route.fulfill(response=got, json=o)
+    pg.route('**/api/next/exam/submit', early)
     pg.click('#exDone'); pg.wait_for_timeout(900)
+    pg.unroute('**/api/next/exam/submit', early)
+    span = pg.evaluate("() => (document.querySelector('.trend > p.tiny') || {}).textContent || ''")
+    check(dev, 'exam result: 成绩走势 dates a set handed in at 00:30 by China, not UTC', '从 11月5日 到 11月6日' in span, span)
     res = pg.evaluate("() => ({h: (document.querySelector('#view h1') || {}).textContent || '', parts: document.querySelectorAll('.exam-score div').length})")
     check(dev, 'exam: handed in, scored by part', '题做对' in res['h'] and res['parts'] == 3, res)
     missed = pg.evaluate("() => [...document.querySelectorAll('#view h2')].filter(h => h.textContent.startsWith('没认出')).map(h => { const n = h.nextElementSibling; return !!n && n.classList.contains('ai-voice-note') && n.textContent.includes('AI') && !!h.parentElement.querySelector('.crow .ai-badge'); })")
