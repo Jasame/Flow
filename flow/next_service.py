@@ -79,7 +79,7 @@ PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_re
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
-NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*')
+NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*|tem4-dict-\d{2}(?:-slow)?')  # tem4-dict: 听写三级's passages (skills_service)
 AUDIO_DIR = Path(os.getenv('FLOW_AUDIO_DIR') or Path(__file__).resolve().parent / 'audio')
 _AUDIO = {'mtime': None, 'index': {}}
 WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
@@ -2170,6 +2170,8 @@ def get(c, uid, path, q):
         return __import__('vocab_service').get(c, uid, path, q)
     if path == '/api/next/sounds':
         return __import__('sounds').listing(), 200
+    if path.startswith('/api/next/dictation'):  # 听写三级 (skills_service; the 内测版 only)
+        return __import__('skills_service').dictation_get(c, uid, path, q)
     if path == '/api/next/listen-session':  # 随身听: one lesson as one audio file with its chapters (listen_mix; 内测版 only)
         return __import__('listen_mix').session(c, uid, q)
     if path == '/api/next/history' or path.startswith('/api/next/history/'):  # 练习记录: the learner's own (history_service)
@@ -2462,7 +2464,7 @@ def post(c, uid, path, data):
         return shadow(c, uid, data)
     if path == '/api/next/ielts':
         return __import__('ielts_speaking').post(c, uid, data)
-    if path == '/api/next/skill':
+    if path == '/api/next/skill' or path == '/api/next/dictation/check':
         return __import__('skills_service').post(c, uid, path, data)
     if path.startswith('/api/next/import'):
         return __import__('import_service').post(c, uid, path, data)
