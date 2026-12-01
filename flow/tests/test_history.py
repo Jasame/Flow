@@ -320,6 +320,44 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-say'").fetchone()[0], 0)
 
+    def test_two_lines_one_reply_is_one_record_per_text_and_day(self):  # step 4: 听两句答一句 (B1's #556 keeps the question)
+        import two_lines as tl
+        pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
+        day = T0 - (T0 + 8 * 3600) % 86400 + 3600  # 01:00 Beijing on T0's day
+        q1 = {'question': 'When do you need some quiet in your day?', 'zh': '你一天里什么时候需要安静？'}
+        q2 = {'question': 'Where do you like to read?', 'zh': '你喜欢在哪儿看书？'}
+        good = {'met': 'met', 'note': '说清楚了在图书馆需要安静。', 'better': 'I need some quiet when I [[focus on]] my homework.', 'save': 'focus on'}
+        rows = [('hist-two-old001', 'writing', tl.convert_check(good, False), day),  # from before #556: no question
+                ('hist-two-000001', 'writing', {**tl.convert_check({**good, 'met': 'not_yet'}, False), **q1}, day + 60),
+                ('hist-two-000002', 'writing', {**tl.convert_check(good, True), **q1}, day + 120),  # the same question again
+                ('hist-two-000003', 'speaking', {**tl.convert_check(good, False), **q2}, day + 180),
+                ('hist-two-000004', 'speaking', {**tl.convert_check({'nothing_heard': True}, False), **q2}, day + 200),  # 没听清
+                ('hist-two-000005', 'writing', {**tl.convert_check(good, False), **q1}, day + 86400)]  # the next day
+        for rid, skill, r, t in rows:
+            self.c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) "
+                           "VALUES(1,?,'next-two-check',?,?,'f','complete',?,?,?)", (rid, pid, skill, json.dumps(r, ensure_ascii=False), t, t))
+        self.c.commit()
+        nx.save_card(self.c, 1, {'text': 'focus on', 'meaning': '', 'context': '', 'pack': pid})
+        body = self.items()
+        self.assertEqual((body['total'], [x['kind'] for x in body['items']]), (2, ['two', 'two']))
+        new, old = body['items']
+        self.assertNotIn('items', old)
+        self.assertEqual((old['label'], old['type'], old['score'], old['note'], old['round']), ('听两句答一句', 'speaking', '答到了 2 / 2', '', None))
+        self.assertEqual((new['type'], new['score']), ('writing', '答到了 1 / 1'))  # spoken or typed: the newest answer
+        self.assertTrue(old['title'])
+        self.assertEqual((self.items(type='speaking')['total'], self.items(type='writing')['total'], self.items(kind='two', pack=pid)['total']), (1, 1, 2))
+        d = hs.one(self.c, 1, old['id'])[0]
+        self.assertEqual([(it['question'], it['question_zh'], it['met'], it['assisted'], it['tries']) for it in d['items']],
+                         [(q1['question'], q1['zh'], 'met', True, 2), (q2['question'], q2['zh'], 'met', False, 1)])
+        self.assertEqual((d['items'][0]['save'], d['items'][0]['better'], d['items'][0]['at']), ('focus on', good['better'], int(day + 120)))
+        self.assertEqual((d['fixes'], d['saved'], d['said'], d['answer'], d['again']), ({'total': 0, 'kept': 0}, ['focus on'], None, None, '#/two/' + pid))
+        self.assertEqual(hs.delete(self.c, 1, {'id': old['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 0}, 200))
+        left = [r[0] for r in self.c.execute("SELECT request_id FROM lab_jobs WHERE kind='next-two-check' ORDER BY id")]
+        self.assertEqual(left, ['hist-two-old001', 'hist-two-000005'])  # the day's answers went, 没听清 too; the old row is not a record
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE text='focus on'").fetchone()[0], 1)  # 单词本 stays
+        self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': True}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-two-check'").fetchone()[0], 0)
+
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
         self.c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(1,'cet4','p1',8,10,'{}',600,?)", (T0 + 10,))
