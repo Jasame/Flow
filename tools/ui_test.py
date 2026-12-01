@@ -2397,9 +2397,9 @@ def listen_speak_run(pw):
                 pimp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
                                    "body: JSON.stringify({title: '分段', text: t})}).then(r => r.json())", [para_text, CFG['learners'][learner]['csrf']])
                 go(pg, f"#/m/{pimp['id']}/read"); pg.wait_for_selector('#reader .sent')
-                lay = pg.evaluate("() => [document.querySelectorAll('#reader .sent').length, document.querySelectorAll('#reader .sent.para').length, "
+                shape = pg.evaluate("() => [document.querySelectorAll('#reader .sent').length, document.querySelectorAll('#reader .sent.para').length, "
                                   "document.querySelectorAll('#reader .sent.turn:not(.para)').length, document.querySelectorAll('#reader [data-ex]').length]")
-                check(dev, '读 of a pasted text: its 2 paragraphs after the heading spaced apart, the list items on lines, ✦ on every sentence', lay == [7, 2, 3, 7], lay)
+                check(dev, '读 of a pasted text: its 2 paragraphs after the heading spaced apart, the list items on lines, ✦ on every sentence', shape == [7, 2, 3, 7], shape)  # not lay: the layout check above
 
                 # 自动分段 (the owner, 2026-12-01): a paste in one block is shown in paragraphs (However / In addition /
                 # In conclusion: tests/test_auto_paras.py), 「按原文显示」 puts it back in one block and is remembered
