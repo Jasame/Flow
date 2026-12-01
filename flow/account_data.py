@@ -289,13 +289,14 @@ def erase(c, u, data, verify, data_dir=None):
     p = str(data.get('password', ''))
     if not 1 <= len(p) <= 200:
         return {'error': '请输入密码', 'field': 'password'}, 400
-    key, now = 'u:%d' % uid, time.time()
-    lock = c.execute('SELECT * FROM login_failures WHERE key=?', (key,)).fetchone()
-    if lock and lock['until'] > now:
-        return {'error': '密码错了太多次，请 %d 分钟后再试' % max(1, round((lock['until'] - now) / 60)), 'field': 'password'}, 429
+    key = 'u:%d' % uid
+    # counted before the password is checked (auth_service.take_try), so tries sent at once cannot get past the pause
+    n, until = auth_service.take_try(c, key, auth_service.LOCK_WINDOW, auth_service.LOCK_TRIES)
+    if until:
+        return {'error': '密码错了太多次，请 %d 分钟后再试' % max(1, round((until - time.time()) / 60)), 'field': 'password'}, 429
     stored = c.execute('SELECT password, email FROM users WHERE id=?', (uid,)).fetchone()
     if not stored or not verify(p, stored['password']):
-        left = auth_service.LOCK_TRIES - auth_service.failed(c, key, lock, now)
+        left = auth_service.LOCK_TRIES - n
         return {'error': '密码不正确' + ('，再错 %d 次会暂停 15 分钟' % left if 0 < left <= 2 else '，已暂停 15 分钟' if left <= 0 else ''), 'field': 'password'}, 400
     return {'ok': True, 'rows': forget(c, uid, data_dir)}, 200
 
