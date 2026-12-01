@@ -76,6 +76,7 @@
     '{x}是现在最弱的一项，接下来几天{x}。': '{1} is your weakest skill now. For the next few days, {2}.',
     '每天复述一篇或和 AI 对话一轮': 'retell a text or do one dialogue with the AI each day', '写一段短文让 AI 批改': 'write a short paragraph for the AI to mark',
     '每天听写三句': 'do dictation, 3 lines a day', '先读懂再做理解题': 'understand the text before the questions', '多练这一项': 'practice it more',
+    '每天先把到期的单词复习完': 'finish the words due for review each day', '每天做一轮语法混合复习': 'do one round of mixed grammar review each day',
     '这 7 天还没学：每天 10 分钟，先从今天这篇开始。': "No study these 7 days. Try 10 min a day, starting with today's text.",
 
     // vocab_service.py: word books (背词计划), their groups, word roots, examples, the vocabulary test (the exam chips are in 01-en-shell.js)
