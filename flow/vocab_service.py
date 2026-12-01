@@ -456,6 +456,20 @@ def card_from(c, r, cache=None):
     return {k: src[k] for k in ('id', 'label', 'title', 'at')} if src and src.get('id') else None
 
 
+def new_context(r, again):
+    """错题换语境再考 (内测版): from its second review on, a correction is asked with a new sentence on the same rule
+    (extra.again, written at night): {kind: 'zh' (say it in English) | 'cloze' (fill the ___), prompt, answer}. None for
+    the first review, with the switch off, or when what is stored cannot be asked: then the old sentence, as before."""
+    if r['kind'] != 'fix' or not r['reps'] or not nx.phase1() or not isinstance(again, dict):
+        return None
+    kind, prompt, answer = again.get('kind'), again.get('prompt'), again.get('answer')
+    if kind not in ('zh', 'cloze') or not all(isinstance(x, str) and x.strip() and len(x) <= 300 for x in (prompt, answer)):
+        return None
+    if kind == 'cloze' and '___' not in prompt:
+        return None
+    return {'kind': kind, 'prompt': prompt.strip(), 'answer': answer.strip()}
+
+
 def card_out(r, now=None, level=None, rich=False, c=None):
     out = {k: r[k] for k in ('id', 'text', 'meaning', 'context', 'pack', 'kind', 'created', 'due', 'reps', 'lapses', 'state',
                              'stability', 'difficulty', 'last', 'source', 'known')}
@@ -486,6 +500,9 @@ def card_out(r, now=None, level=None, rich=False, c=None):
             out['extras'] = extras(c, r['user_id'], r['norm'])
         if r['source'] == 'mistake':
             out['extra'] = json.loads(r['extra'] or '{}') if 'extra' in r.keys() else {}
+            fresh = new_context(r, out['extra'].pop('again', None))
+            if fresh:
+                out['again'] = fresh
             src = card_from(c, r)
             if src:
                 out['from'] = src

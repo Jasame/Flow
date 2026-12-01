@@ -153,6 +153,13 @@
         const opts = ex.options || [], ps = c.passage;
         body = `${tag}${ps ? `<div class="passage-q"><div class="tiny muted">原文片段${ps.title ? ' · ' + esc(ps.title) : ''}</div><p class="ptext" id="ptext">${ps.start ? '… ' : ''}${esc(ps.text)}${ps.end ? ' …' : ''}</p></div>` : ''}
           <div class="prompt-q">${esc(c.text)}</div><div class="qopts">${opts.map((o, k) => `<button class="qopt" data-o="${k}">${esc(o)}</button>`).join('')}</div>`;
+      } else if (c.mode === 'fix' && c.again) {
+        // 错题换语境再考 (内测版): the same rule in a sentence not seen before, so the rule is recalled, not one line.
+        const a = c.again, zh = a.kind === 'zh';
+        body = `${tag}<div class="muted small">${zh ? '换个句子考一次：用英语写出来' : '换个句子考一次：填空'}</div><div class="prompt-q"${zh ? ' data-zh' : ' lang="en"'}>${esc(a.prompt)}</div>
+          ${c.node ? `<div>${nodeChip({ id: c.node.id, title: c.node.title, status: 'watch' })}</div>` : ''}
+          <input id="fixIn" class="spell" lang="en" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${zh ? '整句英文' : '空格里填什么？'}">
+          <div class="row center"><button class="btn primary" id="fixGo">确定</button><button class="btn ghost" id="fixNo">想不起来</button></div>`;
       } else if (c.mode === 'fix') {
         // Just the sentence the mistake was in (older cards kept the whole paragraph), with the wrong part underlined.
         const sent = c.context && ex.from ? (splitSentences(c.context).find(x => x.toLowerCase().includes(ex.from.toLowerCase())) || '') : '';
@@ -205,15 +212,21 @@
         keys({ 1: () => view.querySelector('[data-o="0"]').click(), 2: () => view.querySelector('[data-o="1"]').click(), 3: () => view.querySelector('[data-o="2"]').click(), 4: () => view.querySelector('[data-o="3"]').click() });
       } else if (c.mode === 'fix') {
         const inp = document.getElementById('fixIn'); setTimeout(() => inp.focus(), 50);
-        const norm = s => s.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        // ’ as a phone types it is the ' of the answer; figures count ("at 7" is not "at 8")
+        const norm = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const a = c.again, want = a ? a.answer : c.text;
+        // a gap may be answered with its word or with the whole sentence
+        const wanted = a && a.kind === 'cloze' ? [want, a.prompt.replace(/_{3,}\s*(\([^)]*\))?/, () => want)] : [want];
+        // after a new sentence: the mistake it came from, so the rule is seen beside both
+        const was = a && ex.from ? `<div class="small muted">上次的错：<s>${esc(ex.from)}</s> → ${esc(c.text)}</div>` : '';
         const done = v => {
           view.querySelectorAll('#fixGo,#fixNo').forEach(b => b.remove()); inp.disabled = true;
-          const ok = !!v && norm(v) === norm(c.text);
-          if (ok || !v) return after(ok ? 'good' : 'again', `<div class="${ok ? 'ok' : 'bad'}">${ok ? '✓ 改对了' : '应该是'}：<b>${esc(c.text)}</b></div>${c.meaning ? `<div class="small" data-zh>${esc(c.meaning)}</div>` : ''}`);
+          const ok = !!v && wanted.some(w => norm(v) === norm(w));
+          if (ok || !v) return after(ok ? 'good' : 'again', `<div class="${ok ? 'ok' : 'bad'}">${ok ? (a ? '✓ 换了一句也写对了' : '✓ 改对了') : '应该是'}：<b>${esc(want)}</b></div>${was}${c.meaning ? `<div class="small" data-zh>${esc(c.meaning)}</div>` : ''}`);
           // Not the same words: often a correct other wording. The learner compares and decides; no loop over one word.
           const ms = Date.now() - t0;
           view.querySelector('.review').insertAdjacentHTML('beforeend', `<div class="stack-s enter"><div class="small"><span class="muted">你写的：</span>${esc(v)}</div>
-            <div class="small"><span class="muted">参考改法：</span><b>${esc(c.text)}</b></div>${c.meaning ? `<div class="small muted" data-zh>${esc(c.meaning)}</div>` : ''}
+            <div class="small"><span class="muted">${a ? '参考答案：' : '参考改法：'}</span><b>${esc(want)}</b></div>${was}${c.meaning ? `<div class="small muted" data-zh>${esc(c.meaning)}</div>` : ''}
             <div class="row center"><button class="btn" id="fixSame">我写的也对</button><button class="btn primary" id="fixMiss">没写对，记下了</button></div>${fromLine(c)}</div>`);
           document.getElementById('fixSame').onclick = () => rate('good', ms); document.getElementById('fixMiss').onclick = () => rate('again', ms);
         };
