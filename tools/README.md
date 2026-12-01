@@ -103,6 +103,8 @@ The owner agreed this order on 2026-11-24.
    Since 2026-12-01 main is not frozen for this: 语流 gets a build the 内测版 has run, plus its update log, with
    `tools/deploy.sh --notes=b<K> <update log commit>` (working agreement, 6.). Every 语流 release, this kind or not,
    refuses a build whose update log lost an entry of the build last requested for 语流 (`build_release.py --log-check`).
+   That includes an urgent `--skip-beta` fix: while the update log commit N of the last 更新记录发布 is not merged into
+   main yet, a fix cut from main is refused. Merge N first, or cut the fix from N (a hotfix, as in 6. below).
 6. **Afterwards:** the ledger, the public changelog, the version in the guide header, the ops log. The ledger is
    [`docs/releases.md`](../docs/releases.md) (every release, both sites; server and settings changes in
    [`docs/server-changes.md`](../docs/server-changes.md)). Right after `deploy.sh`:
