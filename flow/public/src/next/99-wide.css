@@ -24,6 +24,26 @@
   .selbar,.toast,.easy-bar,.mini-player,.mini-player.docked,.sv-wait,body.docked #lsPrep:not([hidden]),.update-bar{left:calc(50% + var(--side) / 2)}
 }
 
+/* ---- 复习 and 测词汇量 from 960 ----
+   A touch screen (a tablet sideways): as on a phone (80-flat.css), the buttons at the bottom; the left column steps
+   aside like the phone's tabs, so the card has the page to itself.
+   A mouse: the column, the line on top and the buttons at the bottom as everywhere (80-flat.css); the word keeps one place
+   at the top on both sides and from card to card (the owner, 2026-11-26: at the top, never centred; 30-words.css), with a
+   fixed room above it on a tall screen, so it does not sit in the top corner of an empty screen. A single word larger
+   (fitWords in 60-review.js still shrinks a long one to the width); phrases keep theirs. */
+@media (min-width:960px) and (pointer:coarse){
+  body.reviewing{padding-left:0}
+  body.reviewing .bar{display:none}
+}
+/* a home-screen app from 960 (an iPad sideways): no top bar, so the page itself clears the status bar */
+@media (min-width:960px){html.home-app main{padding-top:calc(20px + var(--sat))}html.home-app body.reviewing .rhead{top:var(--sat)}}
+@media (min-width:960px) and (pointer:fine){
+  body.reviewing .review:not(.vtest) .wordbig:not(.phrase){font-size:56px}
+}
+@media (min-width:960px) and (pointer:fine) and (min-height:760px){
+  body.reviewing .review:not(.q):not(.vtest){padding-top:8vh}
+}
+
 /* ---- the first-visit pages (08-intro.js) on a wide screen: a card in the middle, its progress line and 跳过 in it, not
    in two far corners; the room around it the page ground (a spread shadow, so the steps inside keep their own box) ---- */
 @media (min-width:760px) and (min-height:640px){

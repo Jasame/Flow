@@ -463,7 +463,7 @@ def grammar_next(c, uid, p):
     if not points:
         return None
     states = nx.graph_states(c, uid)
-    for status, why in (('watch', 'watch'), ('used', 'check'), ('met', 'check'), ('untouched', 'check')):
+    for status, why in (('watch', 'watch'), ('used', 'check'), ('met', 'check'), ('tried', 'check'), ('untouched', 'check')):
         hit = next((n for n in points if states[n]['status'] == status), None)
         if hit:
             return {'id': hit, 'title': meta[hit]['title'], 'why': why}

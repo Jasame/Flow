@@ -153,5 +153,314 @@
    "观点评论"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-culture-b2-borrowed-words",
+  "title": "英语是怎样“借词”的",
+  "title_en": "How English Borrows Words",
+  "summary_zh": "ballet、piano、kindergarten、tsunami，这些常见的英语词其实都是“借”来的。这篇说明文讲外来词为什么会出现、进入英语后怎样变化，以及借词对学习者意味着什么。读完你能用现在完成时和被动语态介绍一种语言现象。",
+  "level": "B2",
+  "cefr": "B2",
+  "theme": "culture",
+  "genre": "explainer",
+  "purposes": [
+   "expository"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "English is sometimes described as a language that never says no to a useful word. Over the centuries it has borrowed thousands of words from other languages, and many of them are now so commonly used that speakers no longer notice where they came from. Borrowing usually happens when two groups of people come into contact and one of them meets something new. If a thing or an idea arrives without a name, it is often easiest to take the name along with it. That is why so many words for food, musical instruments and art came into English from the places where those things were first developed. 'Ballet' came from French, 'piano' from Italian, and 'kindergarten' from German. More recently, 'tsunami' was borrowed from Japanese to describe a kind of wave that English had no single word for. Once a word has settled in, it tends to change. Its pronunciation may shift to fit English sounds, and sometimes its meaning narrows or widens. The borrowing does not only go one way, of course. English words have travelled into many other languages, especially in areas such as sport, business and technology. Some people worry that borrowing makes a language less pure, but the history of English suggests the opposite: a language that welcomes new words tends to become richer and more flexible. For learners, this is good news. Every borrowed word you recognise is a small bridge between English and a language you may already know.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the text mainly about?",
+    "options": [
+     "Why English is hard to pronounce",
+     "Why and how English borrows words from other languages",
+     "How to learn Japanese words",
+     "Why some languages refuse new words"
+    ],
+    "answer": 1,
+    "evidence": "Borrowing usually happens when two groups of people come into contact"
+   },
+   {
+    "type": "inference",
+    "prompt": "Why was 'tsunami' borrowed into English?",
+    "options": [
+     "English had no single word for that kind of wave",
+     "It was easier to spell",
+     "English speakers wanted to sound modern",
+     "It was used in a famous song"
+    ],
+    "answer": 0,
+    "evidence": "a kind of wave that English had no single word for"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"narrows\" mean in \"its meaning narrows or widens\"?",
+    "options": [
+     "becomes more limited",
+     "becomes louder",
+     "disappears completely",
+     "becomes more popular"
+    ],
+    "answer": 0,
+    "evidence": "sometimes its meaning narrows or widens"
+   },
+   {
+    "type": "detail",
+    "prompt": "In which areas have English words travelled into other languages most?",
+    "options": [
+     "Cooking, music and art",
+     "Sport, business and technology",
+     "Farming and fishing",
+     "Law and religion"
+    ],
+    "answer": 1,
+    "evidence": "especially in areas such as sport, business and technology"
+   }
+  ],
+  "dictation_index": 3,
+  "vocabulary": [
+   {
+    "term": "commonly",
+    "meaning": "通常；普遍地",
+    "example": "This word is commonly used in spoken English."
+   },
+   {
+    "term": "musical",
+    "meaning": "音乐的",
+    "example": "Can you play any musical instruments?"
+   },
+   {
+    "term": "pronunciation",
+    "meaning": "发音",
+    "example": "Her pronunciation is very clear."
+   },
+   {
+    "term": "flexible",
+    "meaning": "灵活的",
+    "example": "A flexible plan is easier to change."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "never says no to",
+    "meaning": "来者不拒",
+    "note": "say no to sth 拒绝：He never says no to a free coffee."
+   },
+   {
+    "text": "come into contact",
+    "meaning": "接触",
+    "note": "come into contact with sb/sth：Children come into contact with many new words at school."
+   },
+   {
+    "text": "along with",
+    "meaning": "连同",
+    "note": "take the name along with it：把名字一起带过来。"
+   },
+   {
+    "text": "settled in",
+    "meaning": "扎下根；安顿下来",
+    "note": "settle in 原指在新地方安顿下来，这里比喻外来词融入英语。"
+   },
+   {
+    "text": "go one way",
+    "meaning": "单向进行",
+    "note": "The traffic only goes one way on this street."
+   },
+   {
+    "text": "the opposite",
+    "meaning": "恰恰相反（的情况）",
+    "note": "The facts suggest the opposite."
+   }
+  ],
+  "grammar": [
+   "tense-perfect",
+   "conditional-real",
+   "clause-relative"
+  ],
+  "knowledge": [
+   {
+    "node": "tense-perfect",
+    "quote": "Over the centuries it has borrowed thousands of words from other languages",
+    "explanation": "现在完成时 has borrowed，说从过去一直延续到现在的积累。"
+   },
+   {
+    "node": "conditional-real",
+    "quote": "If a thing or an idea arrives without a name, it is often easiest to take the name along with it",
+    "explanation": "真实条件句：If 从句和主句都用一般现在时，说一条普遍规律。"
+   },
+   {
+    "node": "clause-relative",
+    "quote": "a language that welcomes new words tends to become richer and more flexible",
+    "explanation": "that 引导限制性定语从句，修饰 a language；主语带从句时，谓语 tends 要和 a language 一致。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你知道哪些从别的语言进入英语（或进入汉语）的词？用上 come into contact 和 along with。",
+  "writing": "用 120–150 词写一段话，谈谈外来词让一种语言变得“不纯”还是更丰富，给出你的观点和两个例子。用一个 If… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 Once …, it tends to … 写一句话，说说一样东西进入新环境后会怎样变化。",
+   "model": "Once a word has settled in, it tends to change"
+  },
+  "tags": [
+   "语言与文化",
+   "词汇"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-culture-b2-good-villains",
+  "title": "为什么我们喜欢好的反派",
+  "title_en": "Why We Love a Good Villain",
+  "summary_zh": "问大家最喜欢电影或剧里的哪个角色，很多人说的是反派。这篇评论分析好反派在故事里做的几件事：给主角对手、有让人看得懂的动机、台词最出彩，还让观众安全地体会阴暗的情绪。读完你能用 the more…, the more… 和定语从句分析一个角色。",
+  "level": "B2",
+  "cefr": "B2",
+  "theme": "culture",
+  "genre": "article",
+  "purposes": [
+   "film-culture",
+   "news-commentary"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "Ask people about their favourite characters in a film or series, and a surprising number will name the villain rather than the hero. This is not because audiences secretly approve of bad behaviour. It is because a well-written villain does several jobs that a story cannot do without. First of all, a villain gives the hero something to push against. A hero who faces no real danger is hard to care about, so the stronger and cleverer the opponent, the more the hero's success means. Secondly, good villains usually have a clear motive. They are not evil for no reason; they want something that the audience can understand, such as recognition, a second chance or the safety of their own family. When we follow their logic, we feel an uncomfortable mixture of sympathy and disapproval, which keeps us thinking long after the film ends. Villains also tend to get the best lines. Because they are free from the rules that heroes have to follow, writers can make them witty, bold and surprising. Finally, a villain lets us explore dark feelings safely. From the comfort of a cinema seat, we can wonder what we would do with that much anger or ambition, and then go home unchanged. Of course, a villain who is merely cruel quickly becomes boring. The ones we remember are those who seem, for a moment, almost right.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the article mainly about?",
+    "options": [
+     "How to become a film writer",
+     "Why well-written villains matter to stories and audiences",
+     "Why heroes are boring",
+     "Why audiences approve of bad behaviour"
+    ],
+    "answer": 1,
+    "evidence": "a well-written villain does several jobs that a story cannot do without"
+   },
+   {
+    "type": "inference",
+    "prompt": "Why does a strong villain make the hero's success mean more?",
+    "options": [
+     "Because beating a weak opponent would not be impressive",
+     "Because strong villains have better costumes",
+     "Because the hero is always weak",
+     "Because audiences prefer long films"
+    ],
+    "answer": 0,
+    "evidence": "the stronger and cleverer the opponent, the more the hero's success means"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"motive\" mean in \"good villains usually have a clear motive\"?",
+    "options": [
+     "a reason for doing something",
+     "a way of moving",
+     "a kind of costume",
+     "a famous line"
+    ],
+    "answer": 0,
+    "evidence": "good villains usually have a clear motive"
+   },
+   {
+    "type": "detail",
+    "prompt": "Why can writers give villains witty and surprising lines?",
+    "options": [
+     "Villains appear less often",
+     "Villains are free from the rules that heroes have to follow",
+     "Audiences ask for it",
+     "Villains are played by better actors"
+    ],
+    "answer": 1,
+    "evidence": "Because they are free from the rules that heroes have to follow"
+   }
+  ],
+  "dictation_index": 5,
+  "vocabulary": [
+   {
+    "term": "villain",
+    "meaning": "反派",
+    "example": "The villain in this story is a jealous older brother."
+   },
+   {
+    "term": "motive",
+    "meaning": "动机",
+    "example": "Nobody could understand his motive."
+   },
+   {
+    "term": "logic",
+    "meaning": "逻辑；道理",
+    "example": "I can follow the logic of your plan."
+   },
+   {
+    "term": "sympathy",
+    "meaning": "同情",
+    "example": "I have a lot of sympathy for people who work at night."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "rather than",
+    "meaning": "而不是",
+    "note": "A rather than B：She chose the villain rather than the hero."
+   },
+   {
+    "text": "push against",
+    "meaning": "与……对抗",
+    "note": "原义“推”，这里指主角需要一个可以较劲的对手。"
+   },
+   {
+    "text": "for no reason",
+    "meaning": "无缘无故",
+    "note": "He got angry for no reason."
+   },
+   {
+    "text": "keeps us thinking",
+    "meaning": "让我们一直想下去",
+    "note": "keep sb doing sth 让某人一直做某事。"
+   },
+   {
+    "text": "get the best lines",
+    "meaning": "台词最出彩",
+    "note": "line 在影视里指台词：She has the funniest lines in the film."
+   },
+   {
+    "text": "for a moment",
+    "meaning": "一时间；片刻",
+    "note": "For a moment, I believed him."
+   }
+  ],
+  "grammar": [
+   "clause-relative",
+   "compare-pattern",
+   "clause-adverb"
+  ],
+  "knowledge": [
+   {
+    "node": "clause-relative",
+    "quote": "a well-written villain does several jobs that a story cannot do without",
+    "explanation": "that 引导定语从句修饰 jobs；do without 是“没有……也行”，故事少了它们就不行。"
+   },
+   {
+    "node": "compare-pattern",
+    "quote": "the stronger and cleverer the opponent, the more the hero's success means",
+    "explanation": "the + 比较级…, the + 比较级… “越……就越……”；前半句省略了 is。"
+   },
+   {
+    "node": "clause-adverb",
+    "quote": "When we follow their logic, we feel an uncomfortable mixture of sympathy and disapproval",
+    "explanation": "When 引导时间状语从句，说“一旦”跟上了反派的思路，就会有复杂的感受。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你印象最深的反派是哪一个（小说、电影或游戏里的都行）？这个角色为什么让人记住？用上 rather than 和 for no reason。",
+  "writing": "用 120–150 词写一段影评片段，分析一个反派角色的动机，说说观众为什么会对这个角色产生一点同情。用一个 the more…, the more… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 The … we remember are those who … 写一句话，说说什么样的人或作品让人难忘。",
+   "model": "The ones we remember are those who seem, for a moment, almost right"
+  },
+  "tags": [
+   "影视文化",
+   "人物分析"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]

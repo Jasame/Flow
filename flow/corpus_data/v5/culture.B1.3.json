@@ -153,5 +153,315 @@
    "生活习惯"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-culture-b1-double-speed",
+  "title": "倍速看剧，算不算看过",
+  "title_en": "Does Watching at Double Speed Count?",
+  "summary_zh": "越来越多的人用 1.5 倍、2 倍速看剧，说能省时间。作者认为，故事里的停顿、沉默和笑点的时机，一快就丢了；但看纪录片、听课这类“为了获取信息”的，加速也无妨。读完你能用 That said 和 if 句子说出观点和例外。",
+  "level": "B1",
+  "cefr": "B1",
+  "theme": "culture",
+  "genre": "opinion",
+  "purposes": [
+   "film-culture",
+   "argumentative"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "More and more people watch films and series at one and a half or even double speed. They say it saves time, and with so much entertainment to choose from, I can see why. Still, I think something important is lost when we rush through a story. A good scene is not only about what happens. It is also about pauses, silences and the way an actor's face slowly changes. At double speed, a nervous pause becomes a tiny gap, and a sad moment is over before you can feel it. Jokes suffer too, because timing is half of what makes them funny. In other words, you get the plot, but you miss much of the experience. That said, speed is not always the enemy. For a long documentary or a lecture you watch to learn facts, a faster speed can be perfectly reasonable. My own rule is simple: if I care about a story, I watch it at the speed it was made for. If I only want the information, I speed it up without feeling guilty. Before you press that button, ask yourself which kind of watching you are doing.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the writer's main opinion?",
+    "options": [
+     "Films should never be watched at double speed",
+     "Watching faster loses part of a story, though it is fine for information",
+     "Double speed is the best way to watch everything",
+     "Documentaries are more useful than films"
+    ],
+    "answer": 1,
+    "evidence": "you get the plot, but you miss much of the experience"
+   },
+   {
+    "type": "inference",
+    "prompt": "Why do jokes \"suffer\" at double speed?",
+    "options": [
+     "Because their timing is changed",
+     "Because the words are cut",
+     "Because the actors speak too quietly",
+     "Because funny films are always long"
+    ],
+    "answer": 0,
+    "evidence": "timing is half of what makes them funny"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"That said\" mean in \"That said, speed is not always the enemy\"?",
+    "options": [
+     "As a result",
+     "However; even so",
+     "For example",
+     "In the beginning"
+    ],
+    "answer": 1,
+    "evidence": "That said, speed is not always the enemy."
+   },
+   {
+    "type": "detail",
+    "prompt": "When does the writer speed things up?",
+    "options": [
+     "When the story is boring",
+     "When friends are waiting",
+     "When the writer only wants the information",
+     "Never"
+    ],
+    "answer": 2,
+    "evidence": "If I only want the information, I speed it up without feeling guilty."
+   }
+  ],
+  "dictation_index": 3,
+  "vocabulary": [
+   {
+    "term": "series",
+    "meaning": "剧集；系列节目",
+    "example": "We finished the whole series in a week."
+   },
+   {
+    "term": "entertainment",
+    "meaning": "娱乐",
+    "example": "For many families, television is the main entertainment in the evening."
+   },
+   {
+    "term": "documentary",
+    "meaning": "纪录片",
+    "example": "I watched a documentary about whales last night."
+   },
+   {
+    "term": "guilty",
+    "meaning": "内疚的",
+    "example": "I feel guilty when I forget to call my parents."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "I can see why",
+    "meaning": "我能理解为什么",
+    "note": "先表示理解对方，再说“但是”：I can see why you are angry, but…"
+   },
+   {
+    "text": "rush through",
+    "meaning": "匆匆做完",
+    "note": "Do not rush through your homework."
+   },
+   {
+    "text": "In other words",
+    "meaning": "换句话说",
+    "note": "用另一种说法把意思讲得更清楚。"
+   },
+   {
+    "text": "That said",
+    "meaning": "话虽如此",
+    "note": "先承认前面的说法，再提出保留：That said, it is not perfect."
+   },
+   {
+    "text": "speed it up",
+    "meaning": "把它加快",
+    "note": "speed sth up；代词放中间：speed it up。"
+   },
+   {
+    "text": "without feeling guilty",
+    "meaning": "毫无愧疚地",
+    "note": "without + -ing：without saying goodbye。"
+   }
+  ],
+  "grammar": [
+   "clause-adverb",
+   "conditional-real",
+   "clause-noun"
+  ],
+  "knowledge": [
+   {
+    "node": "clause-adverb",
+    "quote": "a sad moment is over before you can feel it",
+    "explanation": "before 引导时间状语从句：还没等你感受到，那一刻就过去了。"
+   },
+   {
+    "node": "conditional-real",
+    "quote": "if I care about a story, I watch it at the speed it was made for",
+    "explanation": "真实条件句：if 从句和主句都用一般现在时，说自己一贯的做法。"
+   },
+   {
+    "node": "clause-noun",
+    "quote": "ask yourself which kind of watching you are doing",
+    "explanation": "which 引导宾语从句，做 ask 的第二个宾语；从句用陈述语序 you are doing。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你会倍速看剧或看课吗？什么时候会、什么时候不会？用上 That said 和 In other words。",
+  "writing": "用 80–100 词写一段话，回答“倍速看剧算不算看过”：先说观点，再说一个例外。用一个 if 句子。",
+  "task": {
+   "prompt": "仿照这句，用 My own rule is simple: if …, I … 写一句话，说说你给自己定的一条小规矩。",
+   "model": "My own rule is simple: if I care about a story, I watch it at the speed it was made for"
+  },
+  "tags": [
+   "影视文化",
+   "观点表达"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-culture-b1-cartoons-for-adults",
+  "title": "动画片不只是给孩子看的",
+  "title_en": "Cartoons Are Not Just for Children",
+  "summary_zh": "一提到动画片，很多人想到的是周六早上的儿童节目。可如今电影院里看动画的大人越来越多。这篇短文说说原因：动画能画出拍不出来的世界，一部片子同时写给两拨观众，还特别容易走向世界。读完你能用 while 做对比、用 Some of the most… 说出一个出人意料的事实。",
+  "level": "B1",
+  "cefr": "B1",
+  "theme": "culture",
+  "genre": "article",
+  "purposes": [
+   "film-culture",
+   "news-commentary"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "When people hear the word 'cartoon', many still picture something for small children on a Saturday morning. But walk into a cinema today and you will find plenty of adults watching animated films, sometimes without any children at all. Why do grown-ups enjoy them so much? One reason is that animation can show fantasy worlds that would be impossible or very expensive to film with real actors. A city can float in the sky, and a teapot can have feelings. Another reason is that many animated films are written for two audiences at once. Children laugh at the bright colours, the silly chases and the adventures, while adults notice the clever jokes and the more serious ideas underneath. Some of the most moving films about friendship, loss and growing up are animated. Animation also travels well. Because the characters' voices can be recorded again in any language, a film can feel local in many countries. Of course, not every cartoon is made for adults, and some are simply fun. Still, if you have not watched an animated film since you were a child, it may be time to give one a chance. You might find that it speaks to you in a way you did not expect.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the article mainly about?",
+    "options": [
+     "How cartoons are drawn",
+     "Why animated films can be enjoyed by adults as well as children",
+     "Why children should watch fewer cartoons",
+     "How to choose a film for a child"
+    ],
+    "answer": 1,
+    "evidence": "you will find plenty of adults watching animated films"
+   },
+   {
+    "type": "inference",
+    "prompt": "Why does animation \"travel well\"?",
+    "options": [
+     "The films are always short",
+     "The voices can be recorded again in any language, so the film can feel local",
+     "Cartoons do not need any words",
+     "Cinema tickets for cartoons are cheaper"
+    ],
+    "answer": 1,
+    "evidence": "the characters' voices can be recorded again in any language"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"underneath\" mean in \"the more serious ideas underneath\"?",
+    "options": [
+     "hidden below the surface",
+     "printed on the poster",
+     "said very loudly",
+     "shown at the end"
+    ],
+    "answer": 0,
+    "evidence": "the more serious ideas underneath"
+   },
+   {
+    "type": "detail",
+    "prompt": "What do adults notice that children may not?",
+    "options": [
+     "The bright colours",
+     "The silly chases",
+     "The clever jokes and the more serious ideas",
+     "The length of the film"
+    ],
+    "answer": 2,
+    "evidence": "adults notice the clever jokes and the more serious ideas underneath"
+   }
+  ],
+  "dictation_index": 5,
+  "vocabulary": [
+   {
+    "term": "animated",
+    "meaning": "动画的",
+    "example": "My little brother loves animated films about animals."
+   },
+   {
+    "term": "fantasy",
+    "meaning": "奇幻；幻想",
+    "example": "The book is set in a fantasy world full of talking trees."
+   },
+   {
+    "term": "adventures",
+    "meaning": "冒险（复数）",
+    "example": "The story follows the adventures of two young sailors."
+   },
+   {
+    "term": "underneath",
+    "meaning": "在下面；暗含的",
+    "example": "Underneath the jokes, the film is quite sad."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "picture something",
+    "meaning": "想到；在脑中想象",
+    "note": "picture 作动词，意思是“想象出画面”：Picture a quiet beach."
+   },
+   {
+    "text": "at once",
+    "meaning": "同时",
+    "note": "You cannot do two things well at once."
+   },
+   {
+    "text": "growing up",
+    "meaning": "成长",
+    "note": "growing up 也可作名词：a film about growing up。"
+   },
+   {
+    "text": "travels well",
+    "meaning": "（作品、食物）到别处也受欢迎",
+    "note": "Some jokes do not travel well. 有些笑话换个地方就不好笑了。"
+   },
+   {
+    "text": "give one a chance",
+    "meaning": "给它一次机会",
+    "note": "one 指代前面的 an animated film：give sth a chance 不妨试试。"
+   },
+   {
+    "text": "speaks to you",
+    "meaning": "打动你；引起你的共鸣",
+    "note": "This song really speaks to me."
+   }
+  ],
+  "grammar": [
+   "clause-relative",
+   "link-contrast",
+   "tense-perfect"
+  ],
+  "knowledge": [
+   {
+    "node": "clause-relative",
+    "quote": "animation can show fantasy worlds that would be impossible or very expensive to film with real actors",
+    "explanation": "that 引导定语从句，修饰 fantasy worlds。"
+   },
+   {
+    "node": "link-contrast",
+    "quote": "Children laugh at the bright colours, the silly chases and the adventures, while adults notice the clever jokes",
+    "explanation": "while 连接对比的两部分：孩子笑的是这些，而大人注意的是那些。"
+   },
+   {
+    "node": "tense-perfect",
+    "quote": "if you have not watched an animated film since you were a child",
+    "explanation": "现在完成时 have not watched 常和 since + 过去的时间点连用，说“从那时到现在一直没……”。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你长大以后还看动画片吗？哪一部让你印象深刻？用上 at once 和 speak to me。",
+  "writing": "用 80–100 词推荐一部你喜欢的动画片，说说它为什么也适合大人看。用一个 while 句子做对比。",
+  "task": {
+   "prompt": "仿照这句，用 Some of the most … are … 写一句话，说出一个出人意料的事实。",
+   "model": "Some of the most moving films about friendship, loss and growing up are animated"
+  },
+  "tags": [
+   "影视文化",
+   "动画"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]

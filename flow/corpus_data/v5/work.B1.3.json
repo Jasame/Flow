@@ -152,5 +152,315 @@
    "时间管理"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-work-b1-headphones-at-work",
+  "title": "上班戴耳机，算不算没礼貌",
+  "title_en": "Headphones at Work: Rude or Reasonable?",
+  "summary_zh": "开放式办公室里，总有人戴着耳机干活，有同事觉得这是在说“别理我”。作者认为戴耳机多半合情合理，甚至是一种礼貌的信号，但不能整天把耳机当成一堵墙，并建议团队一起定几条规矩。读完你能用动名词作主语和过去分词开头的句子表达观点。",
+  "level": "B1",
+  "cefr": "B1",
+  "theme": "work",
+  "genre": "opinion",
+  "purposes": [
+   "workplace",
+   "argumentative"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "In many open offices, you will see people working with headphones on. Some colleagues find this rude, as if the person is saying 'Do not talk to me'. I understand the feeling, but I think headphones are often a reasonable choice. Open offices are noisy. Phones ring, people chat, and someone is always eating something crunchy. For tasks that need deep concentration, like writing a report or checking numbers, a little music or even silence can make a tremendous difference. Wearing headphones can also be a polite signal: 'I am busy right now, so please send me a message via the chat instead'. That is often kinder than looking annoyed every time someone speaks. However, headphones should not become a wall. If you wear them all day, every day, your team may start to feel that you are never available. A simple solution is to agree on some rules together. For example, people could take their headphones off during the first hour of the day, or whenever a colleague stands by their desk. Used sensibly, headphones are not rude at all; they are just a tool for getting work done.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the writer's opinion?",
+    "options": [
+     "Headphones should be banned in offices",
+     "Headphones at work are usually reasonable if they are used sensibly",
+     "Only managers should wear headphones",
+     "Open offices should be closed"
+    ],
+    "answer": 1,
+    "evidence": "I think headphones are often a reasonable choice"
+   },
+   {
+    "type": "inference",
+    "prompt": "Why might wearing headphones be kinder than looking annoyed?",
+    "options": [
+     "It tells people politely that you are busy",
+     "It stops people from sending messages",
+     "It makes the office quieter for everyone",
+     "It shows that you like music"
+    ],
+    "answer": 0,
+    "evidence": "Wearing headphones can also be a polite signal"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"a wall\" mean in \"headphones should not become a wall\"?",
+    "options": [
+     "something that keeps people away",
+     "a place to hang pictures",
+     "a kind of music",
+     "a quiet room"
+    ],
+    "answer": 0,
+    "evidence": "headphones should not become a wall"
+   },
+   {
+    "type": "detail",
+    "prompt": "Which rule does the writer suggest?",
+    "options": [
+     "Wear headphones only after lunch",
+     "Never play music at work",
+     "Take headphones off in the first hour of the day or when a colleague stands by your desk",
+     "Use only one ear"
+    ],
+    "answer": 2,
+    "evidence": "take their headphones off during the first hour of the day"
+   }
+  ],
+  "dictation_index": 2,
+  "vocabulary": [
+   {
+    "term": "concentration",
+    "meaning": "专注；注意力",
+    "example": "This job needs a lot of concentration."
+   },
+   {
+    "term": "tremendous",
+    "meaning": "巨大的",
+    "example": "A short walk can make a tremendous difference to your mood."
+   },
+   {
+    "term": "crunchy",
+    "meaning": "脆的；嚼起来嘎吱响的",
+    "example": "I love crunchy apples."
+   },
+   {
+    "term": "via",
+    "meaning": "通过；经由",
+    "example": "You can send the file via email."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "with headphones on",
+    "meaning": "戴着耳机",
+    "note": "with + 名词 + 副词 表示伴随状态：with the lights off。"
+   },
+   {
+    "text": "as if",
+    "meaning": "好像",
+    "note": "as if + 句子：He looked at me as if I were a stranger."
+   },
+   {
+    "text": "right now",
+    "meaning": "眼下；此刻",
+    "note": "I am busy right now. Can I call you back?"
+   },
+   {
+    "text": "agree on",
+    "meaning": "商定",
+    "note": "agree on sth 就某事达成一致：We agreed on a time."
+   },
+   {
+    "text": "take their headphones off",
+    "meaning": "摘下耳机",
+    "note": "take sth off 脱下、摘下；代词放中间：take them off。"
+   },
+   {
+    "text": "getting work done",
+    "meaning": "把活干完",
+    "note": "get sth done 把事情做完：I need to get this done today."
+   }
+  ],
+  "grammar": [
+   "nonfinite-gerund",
+   "conditional-real",
+   "nonfinite-participle"
+  ],
+  "knowledge": [
+   {
+    "node": "nonfinite-gerund",
+    "quote": "Wearing headphones can also be a polite signal",
+    "explanation": "动名词短语 Wearing headphones 作主语。"
+   },
+   {
+    "node": "conditional-real",
+    "quote": "If you wear them all day, every day, your team may start to feel that you are never available",
+    "explanation": "真实条件句：If 从句用一般现在时，主句用 may 说可能的结果。"
+   },
+   {
+    "node": "nonfinite-participle",
+    "quote": "Used sensibly, headphones are not rude at all",
+    "explanation": "过去分词短语 Used sensibly 放句首作条件状语，相当于 If they are used sensibly。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你学习或工作时戴耳机吗？别人戴着耳机时，你会怎么找对方说话？用上 as if 和 agree on。",
+  "writing": "用 80–100 词写一段话，谈谈上班或上自习时戴耳机算不算没礼貌：给一个理由，再提一条大家可以商定的规矩。用一个 If… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 Used sensibly, … 写一句话，说说一样东西用对了就是好工具。",
+   "model": "Used sensibly, headphones are not rude at all"
+  },
+  "tags": [
+   "职场沟通",
+   "观点表达"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-work-b1-job-advert",
+  "title": "招聘启事怎么读",
+  "title_en": "How to Read a Job Advert",
+  "summary_zh": "一则招聘启事看上去只是一张清单，其实透露的信息比你想的多。这篇短文教你按顺序读：职位和开头几行、必备和加分条件、动词、公司怎么形容自己，还有工资、工时和地点。读完你能用非限制性定语从句和动名词主语介绍一个做法。",
+  "level": "B1",
+  "cefr": "B1",
+  "theme": "work",
+  "genre": "article",
+  "purposes": [
+   "workplace",
+   "expository"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "A job advert looks like a simple list, but it often tells you more than it seems to. Start with the job title and the first few lines, which usually describe the main purpose of the role. Then look at the list of requirements. Many adverts divide them into 'essential' and 'desirable'. Essential skills are the ones you really need, while desirable ones are a bonus. If you have most of the essential skills but only a few of the desirable ones, it is still worth applying. Pay attention to the verbs, too. A role that asks you to 'support' and 'assist' is different from one that asks you to 'lead' and 'manage'. The way the company describes itself is another clue. Words like 'fast-moving' may mean exciting work, but they may also mean long hours. Look for practical details such as the salary, the working hours and where the job is based. If an advert says nothing about pay, it is reasonable to ask about it politely later. Reading an advert carefully helps you decide whether to apply and what to stress in your letter.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the article mainly about?",
+    "options": [
+     "How to write a job advert",
+     "How to read a job advert carefully to understand the job",
+     "Why companies hide the salary",
+     "How to answer interview questions"
+    ],
+    "answer": 1,
+    "evidence": "it often tells you more than it seems to"
+   },
+   {
+    "type": "inference",
+    "prompt": "Why does the writer compare 'support' and 'lead'?",
+    "options": [
+     "To show that the verbs tell you how much responsibility the role has",
+     "To teach new grammar",
+     "To show that adverts use too many verbs",
+     "To suggest that leading is easier"
+    ],
+    "answer": 0,
+    "evidence": "A role that asks you to 'support' and 'assist' is different from one that asks you to 'lead' and 'manage'."
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"desirable\" mean in \"'essential' and 'desirable'\"?",
+    "options": [
+     "necessary for everyone",
+     "nice to have but not necessary",
+     "very difficult",
+     "not allowed"
+    ],
+    "answer": 1,
+    "evidence": "desirable ones are a bonus"
+   },
+   {
+    "type": "detail",
+    "prompt": "What may \"fast-moving\" also mean?",
+    "options": [
+     "Long hours",
+     "A high salary",
+     "Free lunch",
+     "A short trip to work"
+    ],
+    "answer": 0,
+    "evidence": "they may also mean long hours"
+   }
+  ],
+  "dictation_index": 4,
+  "vocabulary": [
+   {
+    "term": "requirements",
+    "meaning": "要求；条件（复数）",
+    "example": "Please read the requirements before you apply."
+   },
+   {
+    "term": "essential",
+    "meaning": "必不可少的",
+    "example": "Good English is essential for this job."
+   },
+   {
+    "term": "desirable",
+    "meaning": "最好有的；令人向往的",
+    "example": "Experience with children is desirable but not necessary."
+   },
+   {
+    "term": "salary",
+    "meaning": "工资；薪水",
+    "example": "The salary is paid at the end of each month."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "more than it seems to",
+    "meaning": "比看上去的多",
+    "note": "seem to 后面省略了 tell you：The job is harder than it seems."
+   },
+   {
+    "text": "worth applying",
+    "meaning": "值得申请",
+    "note": "worth + -ing：The course is worth taking."
+   },
+   {
+    "text": "Pay attention to",
+    "meaning": "注意",
+    "note": "Pay attention to the date at the top of the advert."
+   },
+   {
+    "text": "Look for",
+    "meaning": "寻找",
+    "note": "look for 强调找的过程；find 强调找到。"
+   },
+   {
+    "text": "where the job is based",
+    "meaning": "工作地点在哪里",
+    "note": "be based in/at 以……为工作地点：Our team is based in Hangzhou."
+   },
+   {
+    "text": "decide whether to",
+    "meaning": "决定是否",
+    "note": "decide whether to + 动词原形：I can't decide whether to go."
+   }
+  ],
+  "grammar": [
+   "conditional-real",
+   "nonfinite-gerund",
+   "clause-nondefining"
+  ],
+  "knowledge": [
+   {
+    "node": "conditional-real",
+    "quote": "If you have most of the essential skills but only a few of the desirable ones, it is still worth applying",
+    "explanation": "真实条件句：If 从句用一般现在时，主句给出建议。"
+   },
+   {
+    "node": "nonfinite-gerund",
+    "quote": "Reading an advert carefully helps you decide whether to apply",
+    "explanation": "动名词短语 Reading an advert carefully 作主语，谓语用单数 helps；help sb do sth。"
+   },
+   {
+    "node": "clause-nondefining",
+    "quote": "Start with the job title and the first few lines, which usually describe the main purpose of the role",
+    "explanation": "逗号后的 which 引导非限制性定语从句，补充说明 the first few lines。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：如果找兼职或实习，你最看重招聘启事里的哪几条？用上 pay attention to 和 worth applying。",
+  "writing": "用 80–100 词写一则简短的兼职招聘启事，写清工作内容、必备条件和加分条件。用一个 while 句子。",
+  "task": {
+   "prompt": "仿照这句，用 … helps you decide whether to … 写一句话，说说一件事对做决定有什么帮助。",
+   "model": "Reading an advert carefully helps you decide whether to apply and what to stress in your letter"
+  },
+  "tags": [
+   "求职",
+   "职场入门"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]
