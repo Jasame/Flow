@@ -400,6 +400,7 @@ def kind_lines(c, uid, seg, voice):
 # timings) waits for its own step. Only 「听过」 is kept: a listen never moves a paragraph up (no next_recite_tries).
 RECITE_MODES = {'listen': '听熟', 'shadow': '跟说', 'next': '接下句', 'full': '整段背'}
 LEVEL_MODE = {1: 'listen', 2: 'shadow', 3: 'next', 4: 'next', 5: 'next', 6: 'full'}
+PLAIN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?[,.;!?]?")  # a word the narration's timings count as one word (gen_audio WORD)
 
 
 def room(text):
@@ -408,9 +409,15 @@ def room(text):
     return round(n / 130 * 60 * 1.2 + 1, 1)
 
 
-def _first_words(text):
-    n = len(__import__('recite').words(text or ''))
-    return 0 if n <= 3 else 2 if n <= 6 else 3
+def first_words(text):
+    """How many words 「接下句」 says of a sentence (3; 2 of a short one), or 0 when it cannot be cut safely: the narration's
+    word timings are estimates that skip numbers, split hyphenated words and leave out a speaker's label, so a cut is
+    made only where the words up to it are plain ones and nothing earlier in the sentence is a number or a label."""
+    tokens = str(text or '').split()
+    n = 0 if len(tokens) <= 3 else 2 if len(tokens) <= 6 else 3
+    if not n or any(ch.isdigit() for ch in ' '.join(tokens[:n + 1])) or not all(PLAIN.fullmatch(t) for t in tokens[:n + 1]):
+        return 0
+    return n
 
 
 def kind_recite(c, uid, seg, voice):
@@ -422,45 +429,68 @@ def kind_recite(c, uid, seg, voice):
     say = lambda s: ('sentence', pack, s['i'], None, 1, voice)
     out = []
     if mode == 'full' and sents:
-        out.append(({'pack': pack, 'gap': True}, [('silence', room(' '.join(s.get('text') or '' for s in sents)))]))
+        # room to say the paragraph first; not counted as listening (no pack), and dropped with its chapter when the
+        # paragraph itself cannot be played (render: a chapter of gaps only)
+        out.append(({'gap': True}, [('silence', room(' '.join(s.get('text') or '' for s in sents)))]))
     for s in sents:
-        if mode == 'shadow':
-            atoms = [say(s), ('silence', room(s.get('text')))]
-        elif mode == 'next' and _first_words(s.get('text')):
-            n = _first_words(s.get('text'))
-            rest = ' '.join(str(s.get('text') or '').split()[n:])
-            atoms = [('sentence', pack, s['i'], None, 1, voice, n), ('silence', room(rest)), say(s), ('silence', 1.0)]
-        elif mode == 'next':  # too short to cut: say it after the voice
-            atoms = [say(s), ('silence', room(s.get('text')))]
+        text = s.get('text') or ''
+        n = first_words(text) if mode == 'next' else 0
+        if n:
+            rest = ' '.join(text.split()[n:])
+            atoms = [('opt', [('sentence', pack, s['i'], None, 1, voice, n), ('silence', room(rest))]), say(s), ('silence', 1.0)]
+        elif mode in ('shadow', 'next'):  # 接下句 of a sentence too short or too hard to cut: say it after the voice
+            atoms = [say(s), ('silence', room(text))]
         else:
             atoms = [say(s), ('silence', GAP_SENTENCE)]
         out.append((entry(s), atoms))
     return out
 
 
+def _paragraph(states):
+    """(paragraph, level) to play, in recite.recommend's order: a started paragraph that is due (lowest level first),
+    then one not started, then any other below the top; past every level (not yet 背过): a due one, as 整段背."""
+    import recite
+    order = [k for k, p in enumerate(states) if p['started'] and p['due'] and p['level'] < recite.TOP]
+    order.sort(key=lambda k: (states[k]['level'], k))
+    order += [k for k, p in enumerate(states) if not p['started']][:1]
+    order += sorted((k for k, p in enumerate(states) if p['started'] and not p['due'] and p['level'] < recite.TOP),
+                    key=lambda k: (states[k]['level'], k))
+    order += [k for k, p in enumerate(states) if p['level'] >= recite.TOP and p['due']]
+    return (order[0], states[order[0]]['level']) if order else (None, None)
+
+
 def recite_segment(c, uid, voice='us-f'):
-    """The 背课文 part of today's lesson, or None: the learner's text being learnt (built-in and narrated), its paragraph
-    that needs work most (due first, lowest level), at that paragraph's level's listening form."""
+    """The 背课文 part of today's lesson, or None: of the learner's texts being learnt (not 背过, not put away, its day not
+    passed), in recite's own order (the nearest day first), the first that is a narrated built-in text whose narration
+    still matches it sentence for sentence; its paragraph that needs work most, at its level's listening form."""
     try:
         import recite
-        row = c.execute('SELECT * FROM next_recite WHERE user_id=? AND archived IS NULL AND learnt IS NULL AND own_pack=0 '
-                        'ORDER BY created DESC LIMIT 1', (uid,)).fetchone()
-    except Exception:  # noqa: BLE001  (no recite tables yet)
+        rows = c.execute('SELECT * FROM next_recite WHERE user_id=? AND archived IS NULL AND learnt IS NULL', (uid,)).fetchall()
+        live = []
+        for r in rows:
+            s = recite._summary(c, r)
+            if s and not s.get('archived') and not s.get('learnt'):
+                live.append((s, r))
+        live.sort(key=lambda x: recite._nearest(x[0]))
+    except Exception:  # noqa: BLE001  (no recite tables, a text whose article is gone: no 背课文 part today)
         return None
-    if not row or not sentence_count(voice, row['pack']):
-        return None
-    content, _ = recite._body(c, uid, row['pack'])
-    paras = recite.layout(str((content or {}).get('body') or ''))
-    if not paras:
-        return None
-    states = recite._states(c, row, len(paras))
-    todo = [k for k, p in enumerate(states) if p['level'] < recite.TOP]
-    if not todo:
-        return None
-    k = min(todo, key=lambda k: (not states[k]['due'], states[k]['level'], k))
-    mode = LEVEL_MODE.get(states[k]['level'], 'listen')
-    return {'kind': 'recite', 'title': f'背课文 · 第 {k + 1} 段 · {RECITE_MODES[mode]}', 'pack': row['pack'], 'para': k, 'mode': mode,
-            'sentences': [{'i': s['i'], 'text': s['text']} for s in paras[k]['sentences']]}
+    for _, row in live:
+        try:
+            content, _ = recite._body(c, uid, row['pack'])
+            body = str((content or {}).get('body') or '')
+            n = sentence_count(voice, row['pack'])
+            if not n or n != len(nx.sentences(body)):  # not narrated (an import, a paste), or edited since it was
+                continue
+            paras = recite.layout(body)
+            k, level = _paragraph(recite._states(c, row, len(paras)))
+        except Exception:  # noqa: BLE001
+            continue
+        if k is None:
+            continue
+        mode = LEVEL_MODE.get(level, 'listen')
+        return {'kind': 'recite', 'title': f'背课文 · 第 {k + 1} 段 · {RECITE_MODES[mode]}', 'pack': row['pack'], 'para': k,
+                'mode': mode, 'sentences': [{'i': x['i'], 'text': x['text']} for x in paras[k]['sentences']]}
+    return None
 
 
 KINDS = {'words': kind_words, 'review': kind_review, 'listen': kind_listen, 'lines': kind_lines, 'recite': kind_recite}
@@ -526,7 +556,7 @@ def render(chapters, voice):
     frames, out = [], []
     for head, done in built:
         keep = [(e, f) for e, f in done if f is not None and ((e or {}).get('card') or (e or {}).get('word')) not in bad]
-        if not keep:
+        if not keep or all((e or {}).get('gap') for e, _ in keep):  # nothing but room to speak: no chapter
             continue
         if out:
             frames += silence(GAP_CHAPTER)
