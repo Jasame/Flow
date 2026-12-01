@@ -2395,6 +2395,15 @@ def listen_speak_run(pw):
                 r2 = pg.evaluate('window.__rates')
                 check(dev, '听写 慢速 without a recording plays at 0.75×', r2 and set(r2) == {0.75}, r2)
                 pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll', timeout=4000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                # 单句循环 on a recording: the lock screen's 上一句 / 下一句 stay, and move the text
+                go(pg, f'#/m/{PID}/listen'); pg.wait_for_selector('#mpLoop', timeout=5000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                pg.evaluate("(() => { window.__ms = {}; const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession); navigator.mediaSession.setActionHandler = (k, f) => { window.__ms[k] = f; try { set(k, f); } catch (e) {} }; })()")
+                if pg.evaluate(f"fetch('/audio/us-f/{PID}.json').then(r => r.ok)"):
+                    pg.click('#mpLoop'); pg.click('#playAll'); pg.wait_for_timeout(1500)
+                    has = pg.evaluate("[!!window.__ms.previoustrack, !!window.__ms.nexttrack]")
+                    pg.evaluate("() => window.__ms.nexttrack && window.__ms.nexttrack()"); pg.wait_for_timeout(800); at = pg.evaluate(NOW)
+                    check(dev, '单句循环: the lock screen keeps 上一句 / 下一句, and 下一句 moves on', has == [True, True] and at == 1, (has, at))
+                    pg.click('.mini-player .close'); pg.click('#mpLoop'); pg.evaluate("localStorage.removeItem('flow-progress')")
                 go(pg, '#/')
                 pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 
