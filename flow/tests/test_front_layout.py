@@ -70,6 +70,33 @@ class FrontLayoutTests(unittest.TestCase):
         js = (NEXT / 'next.js').read_text(encoding='utf-8')
         self.assertIn("matchMedia('(min-width:960px)')", js)  # wide screens put it back in the bar, a list down the left
 
+    def test_review_keeps_its_buttons_at_the_bottom_on_every_screen(self):
+        """The owner, 2026-11-28, on a Mac: the answer buttons were cut off at the bottom of a desktop window, and a dark
+        panel stood over the answer. On every screen (no @media) the buttons stick to the bottom and the line on top under
+        the top bar; the card between scrolls with the page; a tap's flash covers the button it stands for, not the card."""
+        css = (NEXT / 'src' / 'next' / '80-flat.css').read_text(encoding='utf-8')
+        rules = dict((sel.strip(), body) for sel, body in top_level_rules(css))
+        bar = rules['body.reviewing .review:not(.q)>.ractions']
+        for need in ('position:sticky', 'bottom:calc(12px + var(--sab))', 'margin-top:auto', 'background:var(--bg)'):
+            self.assertIn(need, bar)
+        head = rules['body.reviewing .rhead']
+        for need in ('position:sticky', 'top:var(--bar-h,48px)', 'background:var(--bg)'):
+            self.assertIn(need, head)
+        self.assertIn('min-height:calc(100dvh - var(--bar-h,48px))', rules['body.reviewing main'])  # one screen at least
+        self.assertIn('flex:1 0 auto', rules['body.reviewing .review:not(.q):not(.vtest)'])
+        # the answer's fade is the bar's own padding, so at the end of the page nothing of the answer is under it
+        self.assertIn('padding-top:22px', rules['body.reviewing .review.open-card>.ractions'])
+        self.assertNotIn('.ractions::before', css)
+        review = (NEXT / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertIn('<div class="rhead"><div class="rtop">', review)
+        self.assertIn("${viewBtn()}</div>${sub(voice)}</div>`;", review)  # the grey line under the bar is in .rhead too
+        self.assertIn('.know-tip,.rhead,.rvoice,.sheet', review)  # a tap there is not a tap on the card
+        flash = re.search(r'    function flash\(btn\) \{.*?\n    }\n', review, re.S).group(0)
+        self.assertIn('btn.getBoundingClientRect()', flash)
+        self.assertNotIn('card', flash)  # sized by the button, never by the card
+        words = (NEXT / 'src' / 'next' / '30-words.css').read_text(encoding='utf-8')
+        self.assertIn('.zone-flash.good{background:var(--green-soft);box-shadow', words)  # solid: nothing shows through
+
     def test_the_result_lists_have_their_own_names(self):
         js = (NEXT / 'next.js').read_text(encoding='utf-8')
         self.assertIn('class="vt-bands"', js); self.assertIn('class="pl-bands"', js)

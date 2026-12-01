@@ -373,6 +373,9 @@ def translate_source(c, uid, data):
     p, level = _material(c, uid, data)
     if not p:
         return {'error': '材料不存在'}, 404
+    refused = __import__('privacy_service').own_text_refused(c, uid, nx._pack_row(c, uid, p['id']))  # their own article
+    if refused:
+        return refused
     en = _sentence(p, data.get('i'))
     if not en or len(nx.WORD.findall(en)) < 5:
         return {'error': '这一句太短，换一句吧'}, 400

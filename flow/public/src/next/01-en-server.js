@@ -1,5 +1,7 @@
   /* ---------- English: what the server writes for the pages (next_service, skills_service, vocab_service, output_service, progress_service); docs/english-ui.md has the terms ---------- */
   enTable({
+    // privacy_service.GUARDIAN_MSG: under 14 with no guardian's agreement, a feature that hands the learner's words to AI
+    '这一步会把你写的、说的或导入的文字交给 AI 处理。不满 14 岁需要先告诉家长（或监护人）并得到同意，在弹出的窗口里勾选后就能用。': 'This step sends what you wrote, said or imported to AI. Under 14, tell a parent or guardian first and get their OK, then tick the box in the window that opens.',
     // next_service.py: the levels (level_label on 今日 「按「入门（A2）」…」, 起点检查 「入门：…」) and what each means; the goals and
     // targets are in 01-en-shell.js
     '入门': 'Elementary', '中级': 'Intermediate', '中高级': 'Upper intermediate', '高级': 'Advanced',
@@ -62,6 +64,8 @@
     '考官问 {n} 个问题，说完看四项估计分（再练一轮）': 'The examiner asks {1} questions; then see estimated scores on 4 criteria (one more round)',
     '这次多一条：{x}': 'One more rule this time: {1}', '换角色：你演{x}，AI 演{x}': 'Roles swapped. You: {1}. AI: {2}',
     '和 AI 演一个情景，说四五句': 'Act out a scene with the AI, 4 or 5 lines',
+    // 弱项位 (第一期): the weakest skill's exercise in 必做
+    '弱项：{x}': 'Weak spot: {1}', '辨析容易混的词': 'Tell confusing words apart', '选一组做几道题': 'Pick a set and answer a few', '4 道题混着做': '4 mixed questions',
     '听写三句': 'Dictation: 3 lines', '练耳朵，也练拼写': 'Trains your ear and your spelling', '今天 {n}/{n}': 'Today {1}/{2}',
     '错题和句型复习 · {n} 道': 'Review mistakes and patterns · {1} due',
     '做错过的题和收藏的句型，到期再来一次': 'Questions you missed and patterns you saved, again when due',
@@ -76,6 +80,7 @@
     '{x}是现在最弱的一项，接下来几天{x}。': '{1} is your weakest skill now. For the next few days, {2}.',
     '每天复述一篇或和 AI 对话一轮': 'retell a text or do one dialogue with the AI each day', '写一段短文让 AI 批改': 'write a short paragraph for the AI to mark',
     '每天听写三句': 'do dictation, 3 lines a day', '先读懂再做理解题': 'understand the text before the questions', '多练这一项': 'practice it more',
+    '每天先把到期的单词复习完': 'finish the words due for review each day', '每天做一轮语法混合复习': 'do one round of mixed grammar review each day',
     '这 7 天还没学：每天 10 分钟，先从今天这篇开始。': "No study these 7 days. Try 10 min a day, starting with today's text.",
 
     // vocab_service.py: word books (背词计划), their groups, word roots, examples, the vocabulary test (the exam chips are in 01-en-shell.js)

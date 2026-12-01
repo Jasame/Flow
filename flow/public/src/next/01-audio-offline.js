@@ -172,10 +172,11 @@
       const line = this.lines[code] || { offline: `离线中，这句还没存到本机，先用${v}`, net: `网络不好，这句先用${v}`, slow: `自然人声这次生成得太慢，先用${v}`,
         guest: `登录后能听 AI 朗读（自然人声），现在先用${v}`, off: `AI 朗读（自然人声）暂时没开，先用${v}`,
         ai_day_full: `今天的 AI 用量已满，北京时间早上 8 点恢复；新的句子先用${v}，已经生成过的照常放`,
-        ai_paused: `你的 AI 功能暂停中，新的句子先用${v}，已经生成过的照常放` }[code]
+        ai_paused: `你的 AI 功能暂停中，新的句子先用${v}，已经生成过的照常放`,
+        guardian: `不满 14 岁：家长（或监护人）同意以后，你导入的文章才能用 AI 朗读，现在先用${v}` }[code]
         || (e && e.server) || `AI 朗读（自然人声）这次没生成出来，先用${v}`;
       this.lines[code] = line;
-      if (!this.told.has(code)) { this.told.add(code); toast(line); noteIssue('audio', '服务器朗读退回浏览器声音', code); }
+      if (!this.told.has(code)) { this.told.add(code); toast(line); if (code !== 'guardian') noteIssue('audio', '服务器朗读退回浏览器声音', code); }  // waiting for a guardian's agreement is not a fault
       return line;
     },
     slow(p) { return Promise.race([p, new Promise((ok, no) => setTimeout(() => no(Object.assign(new Error('slow'), { code: 'slow' })), this.SLOW))]); },
@@ -770,24 +771,26 @@
     show(label, h) {
       if (typeof h === 'function') h = { stop: h };
       this.h = h; this.label = label; this.resumeFn = null;
-      const el = this.box(), mine = !!(this.dk && h.key && h.key === this.dk.key);
-      el.classList.toggle('two', !!this.dk && mine);
-      el.innerHTML = mine && h.toggle ? this.frame(true) : `<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl"></span>${aiVoiceNote('AI 合成', 'span')}`
+      const el = this.box(), mine = !!(this.dk && h.key && h.key === this.dk.key), again = !!(this.dk && h.repeat);  // again: 精听's one sentence repeating
+      el.classList.toggle('two', !!this.dk && (mine || again));
+      el.innerHTML = (mine && h.toggle) || again ? this.frame(true) : `<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl"></span>${aiVoiceNote('AI 合成', 'span')}`
         + (h.toggle ? `<button type="button" class="toggle"></button><button type="button" class="stop close" aria-label="关闭播放（记住读到哪里）">✕</button>`
           : `<button type="button" class="stop">${playIcon(true, 15)}<span>停止</span></button>`);
       el.querySelector('.lbl').textContent = label;
       el.querySelector('.stop').onclick = () => { const st = this.h && this.h.stop; this.hide(); if (st) st(); };
       if (h.toggle) el.querySelector('.toggle').onclick = () => this.h.toggle();
-      if (mine && h.toggle) this.wire(el);
+      if (again) el.querySelector('#playAll').onclick = () => el.querySelector('.stop').click();
+      if ((mine && h.toggle) || again) this.wire(el);
       el.classList.remove('paused', 'idle'); el.hidden = false; document.body.classList.add('playing');
       this.ai(h.ai !== false);
       this.paint();
-      if (mine) this.dk.paint();
+      if (mine || again) this.dk.paint();
     },
     paint() {
       if (!this.el || this.el.hidden || !this.h) return;
       const on = this.el.classList.contains('paused'), t = this.el.querySelector('.toggle'), lbl = this.el.querySelector('.lbl'), text = on ? '已暂停' : this.label;
       lbl.textContent = text;
+      if (t && this.h.repeat) { t.innerHTML = `${playIcon(true, 15)}<span>停止</span>`; t.classList.remove('resume'); t.setAttribute('aria-label', '停止'); return; }
       if (t) { t.innerHTML = on ? `${playIcon(false, 15)}<span>继续</span>` : `${pauseIcon(15)}<span>暂停</span>`; t.classList.toggle('resume', on); t.setAttribute('aria-label', on ? '继续' : '暂停'); }
       let b = this.el.querySelector('.resume:not(.toggle)');
       if (!t && on && !b) { b = document.createElement('button'); b.type = 'button'; b.className = 'resume'; b.innerHTML = `${playIcon(false, 15)}<span>继续</span>`; this.el.insertBefore(b, this.el.querySelector('.stop')); }
@@ -1088,6 +1091,7 @@
         FlowApp.audio.resume().then(x => { if (this.r === r && (!x || x.key !== r.key || x.state === 'idle')) NATIVE.start(r); }, () => {});
         return;
       }
+      this.own(() => { TTS.stop(); CLIP.stop(); });  // a word looked up may still be sounding
       if (r.nm && NAR.audio.dataset.want === '1') { this.going(); NAR.resume(); return; }  // still there, paused: on from that second
       r.state = 'playing'; MINI.paused(false); this.go();
     },

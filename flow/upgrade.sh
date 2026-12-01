@@ -99,6 +99,7 @@ FLOW_FILES=(
   auth_service.py
   beta_invites.py
   beta_tools.py
+  card_again.py
   chat_service.py
   class_service.py
   coach_service.py
@@ -138,6 +139,7 @@ FLOW_FILES=(
   corpus_data/pilot/pilot-001-audio.json
   corpus_data/revised-packs.json
   corpus_data/shadow-eval.json
+  corpus_data/tem4.json
   corpus_data/updates.json
   corpus_data/v5/SPEC.md
   corpus_data/v5/campus.A2.2.json
@@ -239,6 +241,7 @@ FLOW_FILES=(
   corpus_data/voice-eval.json
   corpus_data/wordbooks-open.json
   corpus_data/wordbooks.json
+  corpus_data/wordgroups.json
   corpus_data/wordroots-flow.json
   corpus_data/wordroots-zh.json
   corpus_data/yl-reference.json
@@ -274,6 +277,7 @@ FLOW_FILES=(
   learning_insights.py
   learning_service.py
   lexicon_service.py
+  listen_mix.py
   listen_words.py
   loop_service.py
   mail_layout.py

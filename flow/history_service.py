@@ -13,6 +13,7 @@ the learner says so, the mistake cards it made. The scores (next_skill_events) s
 import datetime
 import json
 import math
+import re
 from urllib.parse import quote
 
 import next_service as nx
@@ -644,6 +645,9 @@ def _remove(c, uid, rows, results, mistakes):
     """Deletes these lab_jobs rows (with the disputes on them and the 周报 sentences kept from them); with mistakes, the
     mistake cards the results made, as delete_card does (their review history stays, unlinked). Returns the cards gone."""
     ids = [r['id'] for r in rows]
+    for part in _chunks(['j%d' % x for x in ids]):  # its 「让 AI 听一下」 tries (resay): they hold the learner's line
+        ids += [x[0] for x in c.execute("SELECT id FROM lab_jobs WHERE user_id=? AND kind='next-resay' AND CASE WHEN json_valid(result) "
+                                        "THEN json_extract(result,'$.record') END IN (%s)" % ','.join('?' * len(part)), (uid, *part))]
     gone = 0
     if mistakes:
         norms = [n for r in results for n in _norms(r)]
@@ -729,10 +733,175 @@ def delete_all(c, uid, data):
     m = _mistakes(data)
     if m is None:
         return {'error': _L(ERR['请选择错题要不要一起删']), 'code': 'mistakes'}, 400
-    kinds = tuple(JOB_KINDS) + tuple('next-assess-' + k for k in JUDGED)  # 测评's feedback too; its results stay
+    kinds = tuple(JOB_KINDS) + ('next-resay',) + tuple('next-assess-' + k for k in JUDGED)  # 再说一遍 too; 测评's feedback too (its results stay)
     q = ','.join('?' * len(kinds))
     records = c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete' AND " + RECORD, (uid,)).fetchone()[0]
     rows = c.execute("SELECT id, request_id, result FROM lab_jobs WHERE user_id=? AND status!='pending' AND kind IN (%s)" % q, (uid, *kinds)).fetchall()
     gone = _remove(c, uid, rows, [_load(r['result']) for r in rows], m)  # every row's cards (跟读 files them per reading)
     c.commit()
     return {'ok': True, 'records': records, 'mistakes': gone}, 200
+
+
+# ---------- 改完马上再写、再说 (the owner 2026-12-01; pages B9, interface in the shared notes scenes/redo-api.md) ----------
+# After a correction the learner writes the corrected part again (the page blanks it and compares on the device, no AI)
+# or says the corrected sentence again (heard by the learner, or by AI on request: resay). Each try is one row in
+# next_redo, for 「被改以后自己改对」. The row hangs on the practice row (ON DELETE CASCADE): it goes when the record is
+# deleted, at 180 days (ai_quota.prune) and with the account (account_data: a user_id table).
+
+FIX_TYPES = {'article': ('冠词', 'Articles'), 'tense': ('时态', 'Tenses'), 'agreement': ('主谓一致', 'Agreement'),
+             'preposition': ('介词', 'Prepositions'), 'form': ('词形', 'Word forms'), 'word': ('用词', 'Word choice'),
+             'collocation': ('搭配', 'Collocations'), 'spelling': ('拼写', 'Spelling'), 'order': ('语序', 'Word order'),
+             'register': ('语域', 'Register'), 'cohesion': ('衔接', 'Linking'), 'other': ('其他', 'Other')}
+SAY_KINDS = ('dialog', 'ielts', 'two')  # what is said again; the others are written again
+MARK = re.compile(r'\[\[|\]\]')
+
+
+def types():
+    """GET /api/next/history/types: the correction types' names, in the page's language."""
+    return {'types': {k: _L(v) for k, v in FIX_TYPES.items()}}, 200
+
+
+def _redo_table(c):
+    c.execute('CREATE TABLE IF NOT EXISTS next_redo(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), '
+              'job INTEGER NOT NULL REFERENCES lab_jobs(id) ON DELETE CASCADE, i INTEGER NOT NULL, how TEXT NOT NULL, ok INTEGER, '
+              'created REAL NOT NULL, UNIQUE(user_id, job, i, how))')
+
+
+def _redo_items(c, uid, rid):
+    """(row, kind, items) of a record whose corrections can be done again; items [{i, text, from, to}], text being what
+    to say again for a spoken one: the learner's own line with the correction made in it when the line is known
+    (said), else the corrected part; 听两句答一句's better sentence. (None, None, None) when there is no such record."""
+    row = _job(c, uid, rid)
+    if not row:
+        return None, None, None
+    body, status = one(c, uid, rid)
+    if status != 200:
+        return None, None, None
+    kind = body['kind']
+    if kind == 'two':
+        return row, kind, [{'i': n, 'text': MARK.sub('', it['better']), 'from': '', 'to': MARK.sub('', it['better'])}
+                           for n, it in enumerate(body['items']) if it.get('better')]
+    if kind in ('shadow', 'say'):
+        return row, kind, []
+    said = body.get('said') or []
+    out = []
+    for n, ch in enumerate(_fixes(body['result'] or {})):
+        frm, to = (ch.get('from') or '').strip(), (ch.get('to') or '').strip()
+        if not to:
+            continue
+        out.append({'i': n, 'text': _corrected(said, frm, to) if kind in SAY_KINDS else to, 'from': frm, 'to': to})
+    return row, kind, out
+
+
+def _corrected(said, frm, to):
+    """The first of the learner's lines that has frm as whole words ('is' is not the one in 'This', 'a' not the one in
+    'have'), with the correction made in it; else just the corrected part."""
+    if frm:
+        pat = re.compile(r"(?<![A-Za-z0-9'])" + re.escape(frm) + r"(?![A-Za-z0-9'])", re.I)
+        for line in said:
+            m = pat.search(line)
+            if m:
+                return line[:m.start()] + to + line[m.end():]
+    return to
+
+
+def record_id(c, uid, rid='', request_id=''):
+    """The record's id (j123) from either its id or a practice's request id (the page knows only that right after the
+    practice, B9): the row with that request id when it is a record, else the record of its day (跟读, 单词读音,
+    听两句答一句, whose record is the day's newest row). '' when there is none."""
+    if rid:
+        return str(rid)
+    if not request_id:
+        return ''
+    row = c.execute("SELECT id, kind, pack, created FROM lab_jobs WHERE user_id=? AND request_id=? AND status='complete'",
+                    (uid, str(request_id)[:120])).fetchone()
+    if not row:
+        return ''
+    if _job(c, uid, 'j%d' % row['id']):
+        return 'j%d' % row['id']
+    if row['kind'] in DAILY:
+        rec = c.execute("SELECT id FROM lab_jobs WHERE user_id=? AND kind=? AND pack IS ? AND status='complete' AND " + DAY_SQL +
+                        "=date(?+28800,'unixepoch') AND " + RECORD, (uid, row['kind'], row['pack'], row['created'])).fetchone()
+        return 'j%d' % rec['id'] if rec else ''
+    return ''
+
+
+def redo_get(c, uid, q):
+    """GET /api/next/history/redo?id=j123 (or ?rid=<request id>) -> {id, kind, say, items: [{i, text, from, to}],
+    done: [{i, how, ok, at}]}."""
+    rid = record_id(c, uid, (q.get('id') or [''])[0], (q.get('rid') or [''])[0])
+    row, kind, items = _redo_items(c, uid, rid)
+    if not row:
+        return {'error': _L(('没有这条记录', 'No such record'))}, 404
+    _redo_table(c)
+    done = [{'i': r['i'], 'how': r['how'], 'ok': None if r['ok'] is None else bool(r['ok']), 'at': int(r['created'])}
+            for r in c.execute('SELECT i, how, ok, created FROM next_redo WHERE user_id=? AND job=? ORDER BY i, how', (uid, row['id']))]
+    return {'id': rid, 'kind': kind, 'say': kind in SAY_KINDS, 'items': items, 'done': done}, 200
+
+
+def _note_redo(c, uid, job, i, how, ok):
+    _redo_table(c)
+    c.execute('INSERT INTO next_redo(user_id, job, i, how, ok, created) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id, job, i, how) '
+              'DO UPDATE SET ok=excluded.ok, created=excluded.created', (uid, job, i, how, None if ok is None else int(ok), __import__('time').time()))
+
+
+def redo(c, uid, data):
+    """POST /api/next/history/redo {id, i, how: 'write'|'say', ok: true|false|null}: one try at a correction, written
+    again (compared on the device) or said again (heard by the learner: ok null). The latest try of each counts."""
+    row, kind, items = _redo_items(c, uid, record_id(c, uid, str(data.get('id') or ''), str(data.get('rid') or '')))
+    if not row:
+        return {'error': _L(('没有这条记录', 'No such record'))}, 404
+    i, how, ok = data.get('i'), data.get('how'), data.get('ok')
+    if (not isinstance(i, int) or isinstance(i, bool) or i not in {it['i'] for it in items} or how not in ('write', 'say')
+            or not (ok is None or isinstance(ok, bool))):
+        return {'error': _L(('这一处不能再练', 'This one cannot be done again'))}, 400
+    _note_redo(c, uid, row['id'], i, how, ok)
+    c.commit()
+    return {'ok': True}, 200
+
+
+def resay(c, uid, data):
+    """POST /api/next/history/resay {id, i, audio, request_id}: the corrected sentence said again and heard by AI (the
+    page's 「让 AI 听一下」): written down once (chat_service.write_down) and compared word by word as 跟读 is
+    (compare_words). One AI use; the recording is not kept. -> {result: {ok, words, heard, target}, request_id, remaining}."""
+    from lab_service import audio_enabled, run_job
+    row, kind, items = _redo_items(c, uid, record_id(c, uid, str(data.get('id') or ''), str(data.get('rid') or '')))
+    if not row:
+        return {'error': _L(('没有这条记录', 'No such record'))}, 404
+    if kind not in SAY_KINDS:
+        return {'error': _L(('这条记录不用说', 'This record is not a spoken one'))}, 400
+    i = data.get('i')
+    it = next((x for x in items if x['i'] == i), None) if isinstance(i, int) and not isinstance(i, bool) else None
+    if not it:
+        return {'error': _L(('这一处不能再练', 'This one cannot be done again'))}, 400
+    if data.get('audio') is None:
+        return {'error': _L(('请先录音', 'Record it first'))}, 400
+    if not audio_enabled():
+        return {'error': _L(('AI 听录音暂未开启，可以先自己听对比', 'AI listening is off for now: compare it by ear'))}, 503
+    from audio_validation import validate_audio
+    import chat_service, hashlib
+    raw = validate_audio(data.get('audio'))
+    target = it['text']
+
+    def invoke():
+        return json.dumps({'heard': chat_service.write_down(data.get('audio'))}, ensure_ascii=False), 'stop'
+
+    def convert(raw_reply):
+        heard = (raw_reply.get('heard') if isinstance(raw_reply, dict) else '') or ''
+        words = nx.compare_words(target, heard)
+        return {'heard': heard[:2000], 'target': target, 'words': words, 'ok': bool(words) and all(w['ok'] for w in words), 'record': rid_of(row), 'i': i}
+
+    spec = {'record': row['id'], 'i': i, 'target': target, 'audio_sha256': hashlib.sha256(raw).hexdigest()}
+    result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-resay', row['pack'] or '', 'speaking', spec, invoke, convert, mark_replay=True)
+    if status == 200 and not _job(c, uid, rid_of(row)):  # the record was deleted while the AI listened: its try goes too
+        c.execute("DELETE FROM lab_jobs WHERE user_id=? AND kind='next-resay' AND request_id=?", (uid, str(data.get('request_id', ''))))
+        c.commit()
+        return {'error': _L(('没有这条记录', 'No such record'))}, 404
+    if status == 200 and not result.get('replayed'):
+        _note_redo(c, uid, row['id'], i, 'say', result['result']['ok'])
+        c.commit()
+    return result, status
+
+
+def rid_of(row):
+    return 'j%d' % row['id']

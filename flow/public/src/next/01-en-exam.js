@@ -86,7 +86,8 @@
     '还没测过': 'Not tested yet', '测过 {n} 项，还差 {n} 项': '{1} tested, {2} to go', '有 {n} 项该重测了': '{1} due for a retest', '六项都测过了': 'All 6 tested',
     '六项都测一遍': 'Test all 6 skills', '测剩下的 {n} 项': 'Test {1} more', '再测一次': 'Test again', '点一项的名字，测这一项': 'Tap a skill to test it',
     '每项 3–8 分钟，可以分几次测。': 'Each takes 3–8 min. Do them any time.',
-    '先定一个目标': 'Set a goal first', '每一项想到什么水平？现在先按比你的水平高一级来算，可以随时改。': 'What level do you want in each skill? For now it is one above yours; change it any time.',
+    '先定一个目标': 'Set a goal first', '每一项想到什么水平？现在先按你开局选的目标和路线阶段来算，可以随时改。': 'What level do you want in each skill? For now it follows the target you chose at the start and your route stage. You can change it any time.',
+    '每一项想到什么水平？现在先按比你的水平高一级来算，可以随时改。': 'What level do you want in each skill? For now it is one above yours; change it any time.',
     '每一项': 'Each skill', '调整目标 ›': 'Edit goals ›', '还没有数据': 'No data yet', '测一测': 'Test it', '重测': 'Retest',
     '差距最大：{x}': 'Biggest gap: {1}', '{x}离目标最远，每天的计划会多安排这方面的练习。': '{1} is furthest from its goal, so your daily plan gives it more practice.',
     '雷达图上 100 分 = 稳定达到你设定的目标等级。分数是根据测评和平时练习做出的估计，用来安排学习，不是考试成绩。':

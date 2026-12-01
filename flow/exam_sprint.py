@@ -501,7 +501,7 @@ def grammar_nodes(c, uid, exam, now=None):
     states = nx.graph_states(c, uid) if uid else {}
     due = set(nx.GB.due(c, uid, now)) if uid else set()
     st = lambda n: states.get(n, {}).get('status', 'untouched')
-    order = {'watch': 0, 'met': 2, 'used': 2, 'untouched': 3, 'solid': 5}
+    order = {'watch': 0, 'met': 2, 'used': 2, 'untouched': 3, 'tried': 4, 'solid': 5}
     rnd = random.Random(f'{uid}|{nx._day(now)}|{exam}')  # the same round all day, a different one tomorrow
     keyed = [((1 if n in due and st(n) != 'watch' else order.get(st(n), 3)), rnd.random(), n) for n in nodes]
     return [n for _, _, n in sorted(keyed)]

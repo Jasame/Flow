@@ -96,10 +96,11 @@ def fake(messages, audio=None, grounding=False):
         sent = prompt.split('原句：', 1)[1].split('\n', 1)[0]
         ws = sent.split()
         heard = ' '.join(ws[:2] + ws[3:]) if len(ws) > 4 else sent
-        th = next((w.strip('.,!?;:"\'').lower() for w in ws if 'th' in w.lower()), None)
+        # the sound is of the word left out (the site lists a sound only for a word read wrong)
+        th = next((w.strip('.,!?;:"\'').lower() for w in (ws[2:3] if len(ws) > 4 else ws) if 'th' in w.lower()), None)
         snd = {'sound': '/ð/' if th in ('the', 'this', 'that', 'there', 'they', 'then') else '/θ/', 'word': th, 'note': '舌尖放到上下齿之间，别读成 /z/ 或 /s/',
                'set': 'th-z' if th in ('the', 'this', 'that', 'there', 'they', 'then') else 'th-s'} if th else \
-            {'sound': '/ɪ/', 'word': ws[-1].strip('.,!?;:"\'').lower(), 'note': '短而放松，不要拖长', 'set': 'i-long-short'}
+            {'sound': '/ɪ/', 'word': ws[2 if len(ws) > 4 else -1].strip('.,!?;:"\'').lower(), 'note': '短而放松，不要拖长', 'set': 'i-long-short'}
         return J({'transcript': heard, 'accuracy': 78, 'fluency_score': 84, 'fluency': 'smooth', 'sounds': [snd],
                   'issues': [{'word': ws[2].strip('.,!?;:"\'') if len(ws) > 4 else ws[0], 'note': '这个词漏读了'}], 'tip': '节奏很好，重音再明显一点。'})
     if '练雅思口语 Part 1' in system:  # one Part 1 answer
@@ -217,6 +218,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'guide': ('B1', 'work', ['work', 'science']),  # the 操作指南 screenshots (tools/guide_shots.py)
             'leaver': ('B1', 'work', ['work', 'science']),  # 注销账号 in tools/ui_test.py (learner_run)
             'returning': ('B1', 'work', ['work']),  # an older account signing in from the start page (start_run)
+            'who': ('B1', 'work', ['work']),  # 你现在是…… (第一期 1a, start_run): not said yet
             'a11y': ('B1', 'work', ['work', 'science']),  # the screen-reader and contrast audit (a11y_run)
             'pile': ('B1', 'work', ['work', 'science']),  # back from a break: reviews piled up (backlog_run)
             'side': ('B1', 'work', ['work']),  # 「认识」放在 and 这次什么时候复习 (review_side_run): 20 words due
@@ -363,6 +365,8 @@ with app.db() as c:
             # from an essay two days ago (练习记录: its lab_jobs row and the rid on the card, 「来自 … ›」)
             c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)",
                       (uid, 'ui-split-essay', 'next-essay', PID, 'writing', '', 'complete', json.dumps({'level': 'B1', 'fixes': [{'from': 'they go', 'to': 'they went'}]}), now - 2 * 86400, now - 2 * 86400))
+            # what was written then (练习记录 「你写的」; 改完再写一遍 makes its gap in this sentence)
+            c.execute("UPDATE lab_jobs SET answer=? WHERE user_id=? AND request_id='ui-split-essay'", ('Yesterday they go to the park. It was sunny, and everyone was happy.', uid))
             __import__('skills_service').add_mistake(c, uid, 'fix', 'went', 'fix:' + nx._norm('they go > they went'), '过去发生的事用过去式', 'Yesterday they go to the park.', 'writing',
                                                      pack=PID, extra={'from': 'they go', 'kind': 'essay', 'rid': 'ui-split-essay'})
         if name == 'xtra':  # only words whose back has the AI block (seeded below), so the first card has it; no word book

@@ -27,7 +27,7 @@
     };
     document.ontouchcancel = () => { sx = null; settle(); };  // the browser took the gesture (a scroll, the system): the card goes back
   }
-  function swipeOff() { document.ontouchstart = document.ontouchmove = document.ontouchend = document.ontouchcancel = null; view.onclick = view.onpointerdown = null; activityEnd(); }
+  function swipeOff() { document.ontouchstart = document.ontouchmove = document.ontouchend = document.ontouchcancel = null; view.onclick = view.onpointerdown = null; document.querySelectorAll('.zone-flash').forEach(x => x.remove()); activityEnd(); }
   // goOn: 继续复习 past today's share (r28: a day of words has a cap in minutes), or the extra new words of 再学 10 个
   // part 'other': 其他复习 (练习 → 复习; review-split-plan.md): mistakes, saved sentences and patterns, apart from the words
   // The word in one place and on one line (the owner, 2026-11-26: 「单词要固定在一个位置…最好是一行展示完毕，字体太大就按设备
@@ -106,7 +106,8 @@
     // 太简单 (语流 B9, A0): a small button at the top right on both sides of a word card, out of the three parts' way;
     // the card leaves at once, 撤销 for six seconds at the bottom
     // voice: this side plays the word (or its examples) — 「读音由 AI 合成」, one grey line under the progress bar (aiVoiceNote)
-    const top = voice => `<h1 class="sr-only">${NAME}</h1><div class="rtop"><a class="link small hit44" href="#/cards">结束</a><div class="bar-progress"><i id="rp"></i></div>${peek ? '<button class="link small undo" id="undo" type="button" aria-label="撤销：回到这一张的正面">↶ 撤销</button>' : undo ? `<button class="link small undo" id="undo" type="button" aria-label="撤销上一张：${esc(undo.c.text)}">↶ 撤销</button>` : '<button class="link small undo" id="undo" type="button" disabled aria-label="撤销（还没有可撤销的）">↶ 撤销</button>'}${viewBtn()}</div>${sub(voice)}`;
+    // .rhead: the two lines stay under the top bar while the card scrolls (80-flat.css), as the buttons stay at the bottom
+    const top = voice => `<h1 class="sr-only">${NAME}</h1><div class="rhead"><div class="rtop"><a class="link small hit44" href="#/cards">结束</a><div class="bar-progress"><i id="rp"></i></div>${peek ? '<button class="link small undo" id="undo" type="button" aria-label="撤销：回到这一张的正面">↶ 撤销</button>' : undo ? `<button class="link small undo" id="undo" type="button" aria-label="撤销上一张：${esc(undo.c.text)}">↶ 撤销</button>` : '<button class="link small undo" id="undo" type="button" disabled aria-label="撤销（还没有可撤销的）">↶ 撤销</button>'}${viewBtn()}</div>${sub(voice)}</div>`;
     // the line under the bar (B9, 2026-11-26: the top bar is 结束 · 进度条 · 撤销 · 简|详 only, so the bar keeps its width):
     // 「读音由 AI 合成」 on the left, a grey 「太简单」 on the right for a word to recall
     const sub = voice => { const easy = c && c.kind === 'word' && !['fix', 'question', 'sound'].includes(c.mode);
@@ -156,6 +157,13 @@
         const opts = ex.options || [], ps = c.passage;
         body = `${tag}${ps ? `<div class="passage-q"><div class="tiny muted">原文片段${ps.title ? ' · ' + esc(ps.title) : ''}</div><p class="ptext" id="ptext">${ps.start ? '… ' : ''}${esc(ps.text)}${ps.end ? ' …' : ''}</p></div>` : ''}
           <div class="prompt-q">${esc(c.text)}</div><div class="qopts">${opts.map((o, k) => `<button class="qopt" data-o="${k}">${esc(o)}</button>`).join('')}</div>`;
+      } else if (c.mode === 'fix' && c.again) {
+        // 错题换语境再考 (内测版): the same rule in a sentence not seen before, so the rule is recalled, not one line.
+        const a = c.again, zh = a.kind === 'zh';
+        body = `${tag}<div class="muted small">${zh ? '换个句子考一次：用英语写出来' : '换个句子考一次：填空'}</div><div class="prompt-q"${zh ? ' data-zh' : ' lang="en"'}>${esc(a.prompt)}</div>
+          ${c.node ? `<div>${nodeChip({ id: c.node.id, title: c.node.title, status: 'watch' })}</div>` : ''}
+          <input id="fixIn" class="spell" lang="en" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${zh ? '整句英文' : '空格里填什么？'}">
+          <div class="row center"><button class="btn primary" id="fixGo">确定</button><button class="btn ghost" id="fixNo">想不起来</button></div>`;
       } else if (c.mode === 'fix') {
         // Just the sentence the mistake was in (older cards kept the whole paragraph), with the wrong part underlined.
         const sent = c.context && ex.from ? (splitSentences(c.context).find(x => x.toLowerCase().includes(ex.from.toLowerCase())) || '') : '';
@@ -208,15 +216,22 @@
         keys({ 1: () => view.querySelector('[data-o="0"]').click(), 2: () => view.querySelector('[data-o="1"]').click(), 3: () => view.querySelector('[data-o="2"]').click(), 4: () => view.querySelector('[data-o="3"]').click() });
       } else if (c.mode === 'fix') {
         const inp = document.getElementById('fixIn'); setTimeout(() => inp.focus(), 50);
-        const norm = s => s.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        // ’ as a phone types it is the ' of the answer; figures count ("at 7" is not "at 8")
+        const norm = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const a = c.again, want = a ? a.answer : c.text;
+        // a gap may be answered with its word or with the whole sentence
+        const wanted = a && a.kind === 'cloze' ? [want, a.prompt.replace(/_{3,}(?:\s*[(（][^)）]*[)）])?/, () => want)] : [want];
+        // after a new sentence: the mistake it came from, so the rule is seen beside both
+        const was = a && ex.from ? `<div class="small muted">上次的错：<s>${esc(ex.from)}</s> → ${esc(c.text)}</div>` : '';
         const done = v => {
           view.querySelectorAll('#fixGo,#fixNo').forEach(b => b.remove()); inp.disabled = true;
-          const ok = !!v && norm(v) === norm(c.text);
-          if (ok || !v) return after(ok ? 'good' : 'again', `<div class="${ok ? 'ok' : 'bad'}">${ok ? '✓ 改对了' : '应该是'}：<b>${esc(c.text)}</b></div>${c.meaning ? `<div class="small" data-zh>${esc(c.meaning)}</div>` : ''}`);
+          const ok = !!v && wanted.some(w => norm(v) === norm(w));
+          if (ok || !v) return after(ok ? 'good' : 'again', `<div class="${ok ? 'ok' : 'bad'}">${ok ? (a ? '✓ 换了一句也写对了' : '✓ 改对了') : '应该是'}：<b>${esc(want)}</b></div>${was}${c.meaning ? `<div class="small" data-zh>${esc(c.meaning)}</div>` : ''}`);
           // Not the same words: often a correct other wording. The learner compares and decides; no loop over one word.
           const ms = Date.now() - t0;
+          keys({});  // asked once: Enter again must not add the block twice, and presses the button it is on
           view.querySelector('.review').insertAdjacentHTML('beforeend', `<div class="stack-s enter"><div class="small"><span class="muted">你写的：</span>${esc(v)}</div>
-            <div class="small"><span class="muted">参考改法：</span><b>${esc(c.text)}</b></div>${c.meaning ? `<div class="small muted" data-zh>${esc(c.meaning)}</div>` : ''}
+            <div class="small"><span class="muted">${a ? '参考答案：' : '参考改法：'}</span><b>${esc(want)}</b></div>${was}${c.meaning ? `<div class="small muted" data-zh>${esc(c.meaning)}</div>` : ''}
             <div class="row center"><button class="btn" id="fixSame">我写的也对</button><button class="btn primary" id="fixMiss">没写对，记下了</button></div>${fromLine(c)}</div>`);
           document.getElementById('fixSame').onclick = () => rate('good', ms); document.getElementById('fixMiss').onclick = () => rate('again', ms);
         };
@@ -288,11 +303,16 @@
     // back has one button the whole page is it (下一个). 「认识」's side (KNOW) sets which end is which, for taps, swipes and
     // keys alike. What can be tapped (the word, a speaker, 再看, 撤销, links, the top line) does its own thing first; a
     // finger that moved, a swipe just done, or a tap in the first moment after the card turned (a double tap) answers nothing.
-    // the part tapped lights up for a moment with the word it stands for (不认识, 模糊, 认识 …): an answer is seen to be taken
-    function flash(r, n, k, btn) {
-      const f = document.createElement('div'), tone = btn.classList.contains('good') ? 'good' : btn.classList.contains('again') ? 'again' : 'mid';
-      f.className = 'zone-flash ' + tone; f.textContent = btn.firstChild.textContent.replace(/，.*$/, '');
-      Object.assign(f.style, { left: (r.left + r.width * k / n) + 'px', width: (r.width / n) + 'px', top: Math.max(0, r.top) + 'px', height: Math.min(innerHeight, r.bottom) - Math.max(0, r.top) + 'px' });
+    // the button the tapped part stands for lights up for a moment, with its word (不认识, 模糊, 认识 …): an answer is seen
+    // to be taken. Over the button, not over the part: the card under it changes at once (the front turns), so a flash the
+    // part's size stood over the answer as a dark panel (the owner's Mac, 2026-11-28, 「worthy」); the buttons stay where
+    // they are on both sides (80-flat.css), so the flash stays on the one that was taken
+    function flash(btn) {
+      document.querySelectorAll('.zone-flash').forEach(x => x.remove());
+      const f = document.createElement('div'), tone = btn.classList.contains('good') ? 'good' : btn.classList.contains('again') ? 'again' : 'mid', r = btn.getBoundingClientRect();
+      if (!r.width || r.bottom <= 0 || r.top >= innerHeight) return;
+      f.className = 'zone-flash ' + tone; f.textContent = btn.firstChild.textContent.replace(/，.*$/, ''); f.setAttribute('aria-hidden', 'true');
+      Object.assign(f.style, { left: r.left + 'px', width: r.width + 'px', top: r.top + 'px', height: r.height + 'px' });
       document.body.appendChild(f); setTimeout(() => f.remove(), REDUCED ? 250 : 520);
     }
     let turned = 0;
@@ -300,7 +320,7 @@
       if (!btns.length) return;
       const card = view.querySelector('.review'); if (!card) return;
       card.classList.add('zoned'); turned = Date.now();  // a new card or a turned one: the next 600 ms are not an answer
-      const skip = '.tapsay,#sayW,[data-exp],a,button,input,summary,details,.ractions,.know-tip,.rtop,.rsub,.rvoice,.sheet';
+      const skip = '.tapsay,#sayW,[data-exp],a,button,input,summary,details,.ractions,.know-tip,.rhead,.rvoice,.sheet';
       let down = null;
       view.onpointerdown = e => { down = [e.clientX, e.clientY]; };
       view.onclick = e => {
@@ -311,7 +331,7 @@
         if (e.target.closest(skip) || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 10 || Date.now() - SWIPED < 350) return;
         const r = card.getBoundingClientRect(), n = btns.length;
         const k = Math.min(n - 1, Math.max(0, Math.floor((e.clientX - r.left) / (r.width / n))));
-        flash(r, n, k, btns[k]); btns[k].click();
+        flash(btns[k]); btns[k].click();
       };
       // the first time on each side: its parts drawn over the card, a tap puts it away (and answers nothing); once per
       // account (08-tips.js), so another phone does not draw it again

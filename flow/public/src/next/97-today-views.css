@@ -26,6 +26,8 @@
 .tv-step.next{color:var(--ink);font-weight:600}
 .tv-step.next .n{background:var(--ink);color:var(--paper);font-weight:600}
 .tv-step.next .m{font-weight:400}
+.tv-step.heard .n{background:none;box-shadow:inset 0 0 0 1.5px var(--line2);color:var(--muted)}  /* 听过: hollow, not ticked */
+.tv-step.next.heard .n{background:none;box-shadow:inset 0 0 0 2px var(--ink);color:var(--ink)}
 .tv-step.done{color:var(--muted)}
 .tv-plan .tp-note{margin:0 0 8px}
 

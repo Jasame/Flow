@@ -1,7 +1,7 @@
 """Server voice (tts_service, r28): a sentence the browser used to say is made by CosyVoice through the gateway once per
 voice, stored, and served to everyone after; guests get stored ones only; caps per learner and per day; overnight the
 fixed sentences are made while the server is idle; nothing happens without FLOW_TTS_MODEL."""
-import json, os, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+import json, os, sqlite3, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -228,6 +228,42 @@ class RouteTests(TtsCase):
         self.assertEqual(self.call('/audio/tts/us-f/' + 'b' * 32 + '.mp3')[0], 404)
 
 
+class ChineseVoiceTests(TtsCase):
+    """随身听 (listen_mix): meanings in a Chinese voice, from server code only; Chinese billed as 百炼 bills it."""
+
+    def test_a_chinese_character_counts_two(self):
+        self.assertEqual(tts.billed('apple'), 5)
+        self.assertEqual(tts.billed('苹果，水果'), 9)
+        u, made = tts.ensure(self.c, 1, 'Cheers 谢谢', 'us-f')
+        self.assertTrue(made)
+        self.assertEqual(self.c.execute('SELECT chars FROM tts_usage WHERE who=1').fetchone()[0], 11)
+        self.assertEqual(self.c.execute("SELECT prompt FROM ai_calls WHERE kind='tts' ORDER BY id DESC").fetchone()[0], 11)
+
+    def test_pure_chinese_in_a_chinese_voice_and_kept(self):
+        u, made = tts.ensure(self.c, 1, '苹果', 'zh-xc')
+        self.assertTrue(made)
+        self.assertRegex(u, r'^/audio/tts/zh-xc/[0-9a-f]{32}\.mp3$')
+        self.assertEqual(self.gw.seen[-1]['voice'], 'longxiaochun_v3')
+        self.assertEqual(self.c.execute('SELECT chars FROM tts_usage WHERE who=1').fetchone()[0], 4)
+        f = tts.file('zh-xc', u.rsplit('/', 1)[1])
+        self.assertIsNotNone(f)
+        self.assertNotEqual(tts.name_of('苹果', 'zh-xc'), tts.name_of('苹果', 'zh-wan'))
+        os.utime(f, (time.time() - 90 * 86400,) * 2)
+        tts.prune()
+        self.assertTrue(f.is_file())  # a meaning is said every day: never pruned
+        with self.assertRaises(ValueError):
+            tts.ensure(self.c, 1, 'apple only', 'zh-xc')  # a Chinese voice says Chinese
+
+    def test_learners_still_cannot_ask_for_pure_chinese(self):
+        self.assertEqual(tts.post(self.c, 1, {'text': '苹果', 'voice': 'zh-xc'})[1], 400)
+        self.assertEqual(tts.have(self.c, 1, {'texts': ['苹果'], 'voice': 'zh-xc'})[0]['urls'], [None])
+        with self.assertRaises(ValueError):  # a learner's own article never gets a Chinese voice
+            tts.ensure(self.c, 1, '苹果', 'zh-xc', own=True)
+
+    def test_rarer_characters_count_two_and_punctuation_one(self):
+        self.assertEqual(tts.billed('〇𠮷，Ａ'), 6)
+
+
 class NightTests(TtsCase):
     def test_fixed_sentences_come_from_the_content(self):
         import ielts_speaking as ie, daily_line as dl
@@ -395,6 +431,22 @@ class OwnTests(RouteTests):
         self.assertEqual(tts.have(self.c, 2, {'pack': self.pid, 'voice': 'us-f', 'texts': texts})[1], 404)
         self.assertEqual(len(self.gw.seen), len(texts))
 
+    def test_under_14_without_a_guardian_my_article_is_not_sent_to_the_voice_service(self):
+        # the learner's own text goes to AI only as their other words do (privacy_service.GUARDED): both ways in, the
+        # button and the background job after importing, are refused until a guardian's agreement is on record
+        self.c.execute("UPDATE users SET age_band='u14', guardian_ok=NULL WHERE id=1"); self.c.commit()
+        body, st = tts.post(self.c, 1, {'text': self.first, 'pack': self.pid})
+        self.assertEqual((st, body['code']), (403, 'guardian'))
+        with patch.object(tts, 'CONNECT', app.db):
+            tts.start_pack(1, self.pid, wait=True, pause=0)
+        self.assertEqual(self.gw.seen, [])
+        self.assertFalse((self.data / 'tts-own' / '1').exists())
+        self.assertEqual(tts.post(self.c, 1, {'text': 'An AI reply still has its voice.'})[1], 200)  # the site's text: as before
+        self.c.execute('UPDATE users SET guardian_ok=? WHERE id=1', (time.time(),)); self.c.commit()
+        self.assertEqual(tts.post(self.c, 1, {'text': self.first, 'pack': self.pid})[1], 200)
+        self.c.execute("UPDATE users SET age_band='14-17', guardian_ok=NULL WHERE id=1"); self.c.commit()
+        self.assertEqual(tts.post(self.c, 1, {'text': nx.sentences(self.TEXT)[1], 'pack': self.pid})[1], 200)  # 14 and over: no agreement asked
+
     def test_deleting_the_article_or_the_account_takes_the_voice_with_it(self):
         import import_service as im
         tts.post(self.c, 1, {'text': self.first, 'pack': self.pid})
@@ -416,6 +468,76 @@ class OwnTests(RouteTests):
         self.assertTrue(all(tts.file('us-f', tts.name_of(t, 'us-f')) for t in nx.sentences(body)))
         self.assertEqual(self.c.execute('SELECT chars FROM tts_usage WHERE who=-1').fetchone()[0], sum(map(len, nx.sentences(body))))
         tts._daily_tick(app.db, inline=True); self.assertEqual(len(self.gw.seen), 3)  # done: not again
+
+class AtOnceTests(TtsCase):
+    """Many sentences asked for at the same moment, each request on its own thread and connection as on the site
+    (2026-11-27: the caps were checked before the gateway call and counted only after it, so all of them passed)."""
+    def at_once(self, n, fn):
+        gate, out = threading.Barrier(n), [None] * n
+
+        def one(i):
+            gate.wait()
+            c = app.db()
+            try:
+                out[i] = fn(c, i)
+            finally:
+                c.close()
+        threads = [threading.Thread(target=one, args=(i,)) for i in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+        return out
+
+    def test_sentences_asked_at_once_stay_within_the_learners_cap(self):
+        line = 'This sentence is a little longer than the others, on purpose. ' * 3  # ~190 characters, the cap is 400
+        statuses = self.at_once(30, lambda c, i: tts.post(c, 1, {'text': line + f'Number {i}.'})[1])
+        self.assertLessEqual(statuses.count(200), 2, statuses)
+        self.assertEqual(statuses.count(200) + statuses.count(429), 30, statuses)
+        self.assertLessEqual(len(self.gw.seen), 2)
+        mine = self.c.execute('SELECT chars, files FROM tts_usage WHERE who=1').fetchone()
+        self.assertLessEqual(mine['chars'], 400); self.assertEqual(mine['files'], len(self.gw.seen))
+
+    def test_sentences_asked_at_once_by_many_learners_stay_within_the_sites_cap(self):
+        for k in range(3, 13):
+            self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('learner%d' % k, 'h'))
+        self.c.commit()
+        line = 'A sentence of about one hundred and ninety characters, made a little longer on purpose here. ' * 2
+        self.at_once(10, lambda c, i: tts.post(c, 3 + i, {'text': line + f'Learner {i}.'})[1])
+        site = self.c.execute('SELECT chars, files FROM tts_usage WHERE who=0').fetchone()
+        self.assertLessEqual(site['chars'], 1000); self.assertEqual(site['files'], len(self.gw.seen))
+
+    def test_a_failed_sentence_gives_its_characters_back(self):
+        self.gw.status = 502
+        line = 'This sentence is a little longer than the others, on purpose. ' * 3
+        statuses = self.at_once(10, lambda c, i: tts.post(c, 1, {'text': line + f'Number {i}.'})[1])
+        self.assertNotIn(200, statuses)
+        row = self.c.execute('SELECT chars, files FROM tts_usage WHERE who=1').fetchone()
+        self.assertEqual((row['chars'], row['files']) if row else (0, 0), (0, 0))
+        self.gw.status = 200
+        self.assertEqual(tts.post(self.c, 1, {'text': line + 'After.'})[1], 200)  # nothing was used up
+
+
+    def test_a_refund_after_midnight_goes_back_to_the_day_it_was_counted_on(self):
+        # counted at 23:59 Beijing time, the gateway failing after midnight: yesterday's rows are given back, today's untouched
+        self.gw.status = 502
+        self.c.execute("INSERT INTO tts_usage(day, who, chars, files) VALUES('2026-12-02', 0, 50, 1)"); self.c.commit()
+        with patch.object(tts, '_day', side_effect=lambda: '2026-12-02' if self.gw.seen else '2026-12-01'):  # midnight while the gateway works
+            self.assertNotEqual(tts.post(self.c, 1, {'text': 'One sentence that fails at the gateway.'})[1], 200)
+        rows = {(r['day'], r['who']): (r['chars'], r['files']) for r in self.c.execute('SELECT day, who, chars, files FROM tts_usage')}
+        self.assertEqual(rows, {('2026-12-02', 0): (50, 1)})  # yesterday's back to nothing (gone); today's site row as it was
+
+    def test_a_refund_that_fails_leaves_it_counted_and_the_first_error_stands(self):
+        self.gw.status = 502
+        real = tts._count
+        def count(c, who, chars, files, own, day=None):
+            if chars < 0:
+                raise sqlite3.OperationalError('database is locked')
+            return real(c, who, chars, files, own, day)
+        with patch.object(tts, '_count', side_effect=count):
+            r, code = tts.post(self.c, 1, {'text': 'Another sentence that fails at the gateway.'})
+        self.assertNotEqual(code, 500)  # the gateway's failure, as before; not the refund's
+        self.assertEqual(self.c.execute('SELECT files FROM tts_usage WHERE who=1').fetchone()[0], 1)  # fails closed: still counted
 
 if __name__ == '__main__':
     unittest.main()

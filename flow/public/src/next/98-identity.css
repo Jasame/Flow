@@ -1,0 +1,5 @@
+/* 你现在是…… (09-identity.js; 路径 × 场景 第一期, the 内测版 only): four blocks as 学英语为了什么, 不想说 and the grade under them */
+.id-pick .id-none{margin-top:10px}
+.id-pick .id-grade .chips{display:flex;flex-wrap:wrap;gap:8px}
+.id-pick .id-age{margin:8px 0 0}
+.intro .wg .id-opts .opt[aria-checked=true] .d{color:var(--ink2)}

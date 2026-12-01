@@ -357,6 +357,8 @@ class GuardianGateTests(Privacy):
 
     def test_the_gate_covers_every_ai_path_that_takes_the_learners_words(self):
         import next_service as nx, ai_stream
+        # the site's own materials and words: open; a learner's own article through them is refused (own_text_refused,
+        # test_guardian_sweep checks every route that way)
         shared = {'/api/next/variant', '/api/next/explain', '/api/next/vocab/examples', '/api/next/translate/source'}
         self.assertEqual(set(nx.AI_PATHS) - shared, set(nx.AI_PATHS) & pv.GUARDED)
         self.assertLessEqual({'/api/chat', '/api/ai/help', '/api/coach/chat', '/api/lab/feedback', '/api/lab/audio'}, pv.GUARDED & ai_stream.PATHS)

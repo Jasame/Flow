@@ -39,6 +39,10 @@
 
   // ---- the parts ----
   // 这周: one sentence and the days as dots (progress_service.week and habit, in the home data); a tap opens the details
+  // A number and the word beside it on one line (「目标 4 天」「正确率 74%」 at 320 wide; B8's audit item 10): the spaces
+  // next to a digit become no-break spaces when drawn. Not spans: the English table matches the whole text, and its \s
+  // takes a no-break space as a space; weekFacts' own words, and the aria-label, keep plain spaces.
+  function numGlue(s) { return String(s).replace(/(\d) /g, '$1\u00a0').replace(/ (\d)/g, '\u00a0$1'); }
   function weekFacts(h) {
     const st = h.stats, hb = st && st.habit, pr = st && st.progress;
     if (!S.user || !hb) return null;
@@ -64,14 +68,21 @@
   // key, to #/vocab/plan) keeps its name: it asks for a word book first.
   const stepName = (s, f) => s.key === 'read' && f.art ? f.art.title : s.key === 'review' && s.href === '#/review' ? '背单词' : s.title;
   function stepsHTML(f) {
-    return `<ol class="tv-steps">${f.must.map((s, k) => `<li><a class="tv-step${s.done ? ' done' : ''}${s === f.next ? ' next' : ''}" href="${esc(s.href)}">`
+    // heard: only listened today (背稿): an empty ring and 听过, never a tick
+    return `<ol class="tv-steps">${f.must.map((s, k) => `<li><a class="tv-step${s.done ? ' done' : s.heard ? ' heard' : ''}${s === f.next ? ' next' : ''}" href="${esc(s.href)}">`
       + `<span class="n" aria-hidden="true">${s.done ? '✓' : k + 1}</span><span class="t">${esc(stepName(s, f))}</span>`
-      + `<span class="m">${s.done ? '已完成' : s.minutes ? `约 ${s.minutes} 分钟` : ''}</span></a></li>`).join('')}</ol>`;
+      + `<span class="m">${s.done ? '已完成' : s.heard ? '听过' : s.minutes ? `约 ${s.minutes} 分钟` : ''}</span></a></li>`).join('')}</ol>`;
   }
   // the one green button: the plan's next step; once it is done, 再学一篇
   function goHTML(f) {
     return f.next ? `<a class="tv-btn go-next" href="${esc(f.next.href)}" data-tap="home-start">${f.p.done ? '继续' : '开始'}今天的练习</a>`
       : `<a class="tv-btn go-next" href="${f.more1 ? '#/m/' + encodeURIComponent(f.more1.id) : '#/library'}" data-tap="home-more-one">再学一篇</a>`;
+  }
+  // 路径 (第一期 2d, the 内测版 only): under the button, where the learner is on their route and how far along that stage
+  // is; it opens 能力, where the route and its milestones are. Nothing without a route. The list layout only for now.
+  function routeLineHTML() {
+    const r = phase1On() && S.home && S.home.route;
+    return r ? `<a class="tiny muted hit44 route-line" href="#/radar" data-tap="home-route">${zhEn(`${esc(r.title)} · 这一段 ${r.done} / ${r.total}`, `${esc(r.title)} · ${r.done} of ${r.total} in this stage`)}</a>` : '';
   }
   function doneHTML(f) {
     return f.next ? '' : `<div class="tp-more"><span class="small">都完成了。${f.more1 ? `想多学一点，下一篇是《${esc(f.more1.title)}》。` : '想多学一点，就再挑一篇。'}多学的照样算进「这周进步」。</span>
@@ -93,7 +104,16 @@
     by.news = [];
     if (news) by.news.push(`<a class="tv-row named" href="#/m/${encodeURIComponent(news.id)}" data-tap="home-news"><span class="t">今日一读</span><span class="m">${aiTag()}${news.minutes ? ` · 约 ${news.minutes} 分钟` : ''}</span></a>`);
     by.extra = f.extra.map(s => extraRowHTML(s, 'home-extra'));
-    return todayOrder().filter(k => by[k]).reduce((rows, k) => rows.concat(by[k]), []);
+    const cw = classWeekRow();
+    return todayOrder().filter(k => by[k]).reduce((rows, k) => rows.concat(by[k]), cw ? [extraRowHTML(cw, 'home-class-week')] : []);
+  }
+  // 班级本周练 (第一期, the 内测版): the teacher's pick, always the first of 还有时间的话 in both layouts, whatever the
+  // learner's order; never part of the plan or its count. Done: that text's questions answered, or the point practised.
+  function classWeekRow() {
+    const w = phase1On() && S.home && S.home.class_week;
+    if (!w) return null;
+    return { title: w.kind === 'node' ? `班级本周练：语法点 ${w.title}` : `班级本周练：《${w.title}》`, done: w.done,
+      href: `#/${w.kind === 'node' ? 'graph' : 'm'}/${encodeURIComponent(w.id)}` };
   }
   function extraRowHTML(s, tap) {
     return `<a class="tv-row${s.done ? ' done' : ''}" href="${esc(s.href)}" data-tap="${tap}"><span class="t">${esc(s.title)}</span><span class="m tm">${s.done ? '已完成' : s.minutes ? `约 ${s.minutes} 分钟` : ''}</span></a>`;
@@ -109,13 +129,13 @@
   function todayListHTML(h, news) {
     const f = planFacts(h), w = weekFacts(h), rows = moreRows(h, f, news);
     const blocks = {
-      week: () => w ? `<button class="tv-card tv-week" id="weekCard" type="button" data-tap="home-week" aria-label="${esc(w.label)}"><span class="tv-hd"><b>这周${esc(w.title)}</b>`
-        + `<span class="tv-days" aria-hidden="true">${w.days.map(d => `<i class="${d.active ? 'on' : ''}"></i>`).join('')}</span></span>${w.sub ? `<span class="tv-sub">${esc(w.sub)}</span>` : ''}</button>` : '',
+      week: () => w ? `<button class="tv-card tv-week" id="weekCard" type="button" data-tap="home-week" aria-label="${esc(w.label)}"><span class="tv-hd"><b>这周${esc(numGlue(w.title))}</b>`
+        + `<span class="tv-days" aria-hidden="true">${w.days.map(d => `<i class="${d.active ? 'on' : ''}"></i>`).join('')}</span></span>${w.sub ? `<span class="tv-sub">${esc(numGlue(w.sub))}</span>` : ''}</button>` : '',
       plan: () => `<section class="today-plan" aria-labelledby="tpTitle">${backHTML(f.p, f.next)}
         <div class="tv-card tv-plan"><div class="tv-hd"><h1 id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><span><span class="tp-left">${esc(f.left)}</span> · `
         + `<span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.done} / ${f.p.total}</span></span></span></div>
           ${sprintLine(h)}${stepsHTML(f)}${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}</div>
-        ${goHTML(f)}${overLineHTML(f.p, f.next)}${doneHTML(f)}
+        ${goHTML(f)}${overLineHTML(f.p, f.next)}${routeLineHTML()}${doneHTML(f)}
         ${rows.length ? `<details class="tp-extra tv-fold"${f.next ? '' : ' open'}><summary><span>还有时间的话</span><span class="tv-n">${rows.length} 项${CHEV}</span></summary>
           <div class="tv-card tv-more">${rows.join('')}</div><a class="link small hit44 tv-edit" href="#/today/edit" data-tap="today-edit">调整顺序</a></details>` : ''}${weekTasksHTML(f)}</section>`
     };
@@ -130,10 +150,10 @@
   // Native scroll snapping (one card a swipe), the cards beside it a little smaller and fainter while it moves: never
   // tilted, coloured or thrown, so it does not look like answering a word card. Reminders sit in one line above.
   function todayCards(h, news) {
-    const f = planFacts(h), w = weekFacts(h), l = h.line, m = S.user && h.mine, it = m && m.item, extra = f.extra.concat(f.wk);
+    const f = planFacts(h), w = weekFacts(h), l = h.line, m = S.user && h.mine, it = m && m.item, cw = classWeekRow(), extra = (cw ? [cw] : []).concat(f.extra, f.wk);
     const WK = uiLang() === 'en' ? 'MTWTFSS' : '一二三四五六日';  // i18n: keep (a day's first letter, Monday first)
     const cards = {
-      week: () => w && `<p class="tv-lb">这周</p><h2 class="tv-big">${esc(w.title)}</h2>${w.sub ? `<p class="tv-sub">${esc(w.sub)}</p>` : ''}
+      week: () => w && `<p class="tv-lb">这周</p><h2 class="tv-big">${esc(numGlue(w.title))}</h2>${w.sub ? `<p class="tv-sub">${esc(numGlue(w.sub))}</p>` : ''}
         <div class="tv-wk7 tv-mid" aria-hidden="true">${w.days.map((d, k) => `<span><i class="${d.active ? 'on' : ''}${d.today ? ' today' : ''}"></i>${WK[k]}</span>`).join('')}</div>
         <button class="tv-act" type="button" id="tvWeek" data-tap="home-week">看明细</button>`,
       plan: () => `<div class="tv-scroll">${backHTML(f.p, f.next)}<h1 class="tv-lb" id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><p class="tv-big">${esc(f.left)}</p>
@@ -156,7 +176,7 @@
         <p class="tv-sub">${[news.level, news.theme_label, news.minutes ? `约 ${news.minutes} 分钟` : ''].filter(Boolean).map(esc).join(' · ')}</p>${news.preview ? `<p class="tv-p tv-clamp">${esc(news.preview)}</p>` : ''}
         <a class="tv-act" href="#/m/${encodeURIComponent(news.id)}" data-tap="home-news">读这篇</a>`,
       extra: () => extra.length && `<p class="tv-lb">还有时间的话</p><h2 class="tv-big">还可以再练 ${extra.length} 项</h2><p class="tv-sub">不算进今天的计划</p>
-        <div class="tv-rows">${extra.map(s => extraRowHTML(s, s.group === 'week' ? 'home-week-task' : 'home-extra')).join('')}</div>`
+        <div class="tv-rows">${extra.map(s => extraRowHTML(s, s === cw ? 'home-class-week' : s.group === 'week' ? 'home-week-task' : 'home-extra')).join('')}</div>`
     };
     const list = todayOrder().map(k => ({ k, html: cards[k] && cards[k]() })).filter(c => c.html);
     const n = list.length, start = 0;  // the learner's first card, in the middle, whenever 今日 opens
