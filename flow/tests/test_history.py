@@ -104,6 +104,10 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.one(self.c, 1, new['id'])[0]['said'], ['A tea, please.'])
         with patch('ui_lang.lang', return_value='en'):  # 全英文界面: the words the server writes come in English
             en = self.items()['items'][1]
+            refused = [hs.one(self.c, 1, 'j999999')[0], hs.listing(self.c, 1, {'type': 'nope'})[0], hs.delete(self.c, 1, {'id': new['id']})[0],
+                       hs.delete(self.c, 1, {'id': 'a1', 'mistakes': False})[0], hs.keep(self.c, 1, {'id': new['id'], 'i': 99})[0]]
+        self.assertEqual([x['error'] for x in refused], ['This record does not exist', 'That filter is not valid', 'Choose whether the mistakes go too',
+                                                         'Test and exam results are not deleted here', 'This one cannot be added to the mistake log'])  # a refusal too
         self.assertEqual((en['label'], en['title'], en['score'], en['note']), ('Speaking scene', 'Ordering at a café', '78/100', '2 lines · 1 fix'))
 
     def test_a_card_finds_the_record_it_came_from(self):
