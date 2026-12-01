@@ -75,8 +75,10 @@ def fake(messages, audio=None, grounding=False):
         return J({'zh': ['（中文）' + t[:40] for t in texts]})
     if '评估老师' in system:  # the radar's speaking and writing assessments
         dims = ('fluency', 'accuracy', 'range', 'pronunciation') if '口语' in system else ('content', 'organization', 'accuracy', 'range')
+        en = '讲解语言：英文' in system  # an English page (ai_lang.TAIL): the explanations come back in English
         return J({'transcript': 'I went to Hangzhou last spring with my parents.' if '口语' in system else '', 'level': 'B1', 'position': 0.6,
-                  'scores': {k: 3 for k in dims}, 'strength': '意思表达清楚，有具体的例子。', 'next': ['多用连接词把句子连起来', '注意过去时的动词变化']})
+                  'scores': {k: 3 for k in dims}, 'strength': 'Clear ideas with concrete examples.' if en else '意思表达清楚，有具体的例子。',
+                  'next': ['Use linking words to join your sentences', 'Watch the past tense verb forms'] if en else ['多用连接词把句子连起来', '注意过去时的动词变化']})
     if '出口语题的英语老师' in system:  # 听两句、答一句: the question (two_lines.ask), on the learner's own life
         return J({'question': "Your group wants to meet on Saturday, but you can't make it. What would you say?", 'zh': '组里想周六碰头，你没空，你会怎么说？',
                   'hint': "Sorry, I can't make it on…"})
@@ -237,6 +239,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'english': ('B1', 'work', ['work', 'science']), 'english-screen': ('B1', 'work', ['work']), 'english-switch': ('B1', 'work', ['work']),
             'english-grammar': ('B1', 'work', ['work']),  # 全英文界面, the grammar pages in use (english_grammar_walk)
             'english-fresh': ('', '', []),  # 全英文界面: a new account's first page (选方向和目标), in English (english_run)
+            'english-exam': ('B1', 'exam', ['campus']),  # 全英文界面: 考试冲刺 in English, set up as 'sprint' (english_run)
             'english-speak': ('B1', 'work', ['work']),  # 全英文界面: round 2, swapped roles and an IELTS score (english_speak_walk)
             'tour': ('B1', 'work', ['work', 'science']), 'tour-teacher': ('B1', 'work', ['work'])}  # 新手引导 (tour_run): theirs still to see
 out = {}
@@ -270,7 +273,7 @@ with app.db() as c:
         # progress_service.study_days) and 今日's 这周 has today lit even with today's plan not started
         for _ in range(3):
             sk.log(c, uid, 'reading', 'question', 0.8, level, PID); sk.log(c, uid, 'writing', 'rewrite', 0.7, level, PID)
-        if name == 'sprint':  # preparing for 四级 in 19 days on its word book, four sets done over four weeks, getting better
+        if name in ('sprint', 'english-exam'):  # preparing for 四级 in 19 days on its word book, four sets done over four weeks, getting better
             import exam_service as ex, exam_sprint as sp, datetime
             day = (datetime.datetime.now(nx.TZ).date() + datetime.timedelta(days=19)).isoformat()
             SPRINT_DAY = day  # sprint_run counts the days left from it at the time it looks (a run can cross midnight)
@@ -376,7 +379,7 @@ with app.db() as c:
                 c.execute('INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,?,?,?)', (uid, 'agreement-head', PID, kind, detail, now - 7200))
             for k, wpm in enumerate((140, 120)):
                 c.execute("INSERT INTO next_easy_reads(user_id,pack,words,seconds,wpm,rating,created) VALUES(?,?,300,150,?,'ok',?)", (uid, PID, wpm, now - k * 86400))
-        if name in ('english', 'english-screen', 'english-speak', 'english-grammar'):  # 全英文界面 chosen on this account (english_run)
+        if name in ('english', 'english-screen', 'english-exam', 'english-speak', 'english-grammar'):  # 全英文界面 chosen on this account (english_run)
             c.execute("UPDATE next_profiles SET lang='en' WHERE user_id=?", (uid,))
         if name == 'nowords':  # a new account's word page: no cards, no word book
             c.execute('DELETE FROM next_cards WHERE user_id=?', (uid,)); c.execute('DELETE FROM next_vocab_plans WHERE user_id=?', (uid,))
