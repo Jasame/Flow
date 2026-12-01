@@ -1734,3 +1734,10 @@
   - #638 听写三级：单词、句子、段落一个页面（内测版），按词对齐判分并说出为什么没听出来（今日和计划、开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 9 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46741750319
+
+### b211 · 2026-12-02 05:10
+- main `3edd671`，构建 `bdc9c8e`
+- 新合并的 PR（自 b210 起）：
+  - #640 安卓：随身听的壳（章节、钉住当天的课离线放、提醒），只在内测版（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46744227620
