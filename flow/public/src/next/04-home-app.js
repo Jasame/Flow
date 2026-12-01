@@ -18,7 +18,7 @@
   // (复习 and 测词汇量, 80-flat.css). 48px until measured; the inset is padding, so the border box is measured.
   if (window.ResizeObserver && bar) {
     const tops = () => { const r = document.documentElement.style, line = document.getElementById('betaBar');
-      const b = Math.round(bar.getBoundingClientRect().height) || Math.round(parseFloat(getComputedStyle(document.body).paddingTop) || 0);  // no bar (phones): the status bar's room
+      const b = (sideBar() ? 0 : Math.round(bar.getBoundingClientRect().height)) || Math.round(parseFloat(getComputedStyle(document.body).paddingTop) || 0);  // no bar (phones): the status bar's room; the left column (960 and up): nothing above the page
       r.setProperty('--bar-h', b + 'px'); r.setProperty('--top-h', b + (line && line.isConnected ? Math.round(line.getBoundingClientRect().height) : 0) + 'px'); };
     const ro = new ResizeObserver(tops), line = document.getElementById('betaBar');
     ro.observe(bar, { box: 'border-box' }); if (line) ro.observe(line, { box: 'border-box' });

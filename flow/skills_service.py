@@ -153,7 +153,7 @@ def ability(c, uid, now=None):
     out['vocab'] = {'label': SKILLS['vocab'], 'level': _vocab_level(size), 'count': mastered, 'size': size, 'avg': None, 'weeks': []}
     states = nx.graph_states(c, uid)
     touched = [s for s in states.values() if s['status'] != 'untouched']
-    good = sum(1 for s in states.values() if s['status'] in ('solid', 'used'))
+    good = sum(1 for s in states.values() if s['status'] in ('solid', 'tried', 'used'))
     watch = sum(1 for s in states.values() if s['status'] == 'watch')
     # Judged on the points the learner has actually written with: how many came out right rather than flagged.
     shown = good + watch
@@ -547,14 +547,18 @@ def report(c, uid, now=None):
     meta = nx.nodes_meta(c)
     watch = [{'id': n, 'title': meta.get(n, {}).get('title', n)} for n, s in nx.graph_states(c, uid).items() if s['status'] == 'watch'][:3]
     ab = ability(c, uid, now)
+    # 第一期: the same 最弱一项 as the radar page (ability_radar.furthest, six skills against the goals); before it, the
+    # weakest of four by practice alone
+    weak = __import__('ability_radar').furthest(c, uid, now) if nx.phase1() else ab['weakest']
     focus = None
     backlog = __import__('vocab_service').counts(c, uid, now)['due']
     if backlog > 100:  # a pile of words due comes first: it only grows while other things are practised
         focus = f'先把单词积压清掉：现在有 {backlog} 个单词到了复习时间。接下来几天，每天先复习一轮，再学新的内容。'
-    elif ab['weakest'] and nx.follows_records(nx.profile(c, uid)):  # 按我的学习记录推荐 off: no advice picked from the records
-        name = SKILLS[ab['weakest']]
-        what = {'speaking': '每天复述一篇或和 AI 对话一轮', 'writing': '写一段短文让 AI 批改', 'listening': '每天听写三句', 'reading': '先读懂再做理解题'}
-        focus = f"{name}是现在最弱的一项，接下来几天{what.get(ab['weakest'], '多练这一项')}。"
+    elif weak and nx.follows_records(nx.profile(c, uid)):  # 按我的学习记录推荐 off: no advice picked from the records
+        name = SKILLS[weak]
+        what = {'speaking': '每天复述一篇或和 AI 对话一轮', 'writing': '写一段短文让 AI 批改', 'listening': '每天听写三句', 'reading': '先读懂再做理解题',
+                'vocab': '每天先把到期的单词复习完', 'grammar': '每天做一轮语法混合复习'}
+        focus = f"{name}是现在最弱的一项，接下来几天{what.get(weak, '多练这一项')}。"
     elif not days:
         focus = '这 7 天还没学：每天 10 分钟，先从今天这篇开始。'
     return {'from': nx._day(week), 'to': nx._day(now), 'days': len(days), 'minutes': minutes, 'materials': materials, 'outputs': outputs,

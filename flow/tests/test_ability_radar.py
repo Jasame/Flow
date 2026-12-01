@@ -40,6 +40,27 @@ class RadarTests(unittest.TestCase):
             self.assertEqual(AR.set_goals(self.c, 1, bad)[1], 400)
         self.assertEqual(set(AR.due_today(self.c, 1)), {'listening', 'reading', 'vocab', 'grammar', 'speaking', 'writing'})
 
+    def test_first_phase_one_weakest_skill_on_the_radar_in_the_plan_and_in_the_report(self):
+        import skills_service as sk
+        nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'abroad', 'target': 'C1', 'themes': [], 'minutes': 20})
+        for skill, idx in (('vocab', 20), ('listening', 70), ('reading', 45), ('speaking', 60), ('writing', 65)):
+            AR.record(self.c, 1, skill, idx)
+        for channel, goal, plan, name in (('', 'B2', None, None), ('beta', 'C1', 'reading', '词汇')):
+            with patch.dict(os.environ, {'FLOW_CHANNEL': channel}):
+                nx.phase1_use('')
+                r = AR.radar(self.c, 1)
+                self.assertEqual((set(r['goals'].values()), r['goals_chosen'], r['gap']), ({goal}, False, 'vocab'), channel)
+                self.assertEqual(AR.weakest(self.c, 1), plan, channel)  # the output step: of the four it can practise
+                focus = sk.report(self.c, 1)['focus'] or ''
+                if name:
+                    self.assertTrue(focus.startswith(name + '是现在最弱的一项'), focus)
+                else:
+                    self.assertNotIn('词汇', focus)
+                AR.set_goals(self.c, 1, {'goals': {'reading': 'B1'}})  # what the learner sets themself stands
+                self.assertEqual(AR.radar(self.c, 1)['goals']['reading'], 'B1')
+                self.c.execute('DELETE FROM next_goals'); self.c.commit()
+        nx.phase1_use('')
+
     def test_a_reading_check_scores_against_the_goal_and_shows_the_change_next_time(self):
         AR.set_goals(self.c, 1, {'goals': {'reading': 'B1'}})
         t, _ = AR.comprehension_test(self.c, 1, 'reading', seed=3)
@@ -124,6 +145,84 @@ class RadarTests(unittest.TestCase):
         self.assertEqual((en['task'], en['limit']), (AR.TASK_EN[en['question']], '80–180 English words'))
         self.assertEqual(zh['limit'], '80–180 个英文词')
 
+
+    def test_a_path_counts_its_milestones_from_what_was_really_done(self):
+        """路径 (第一期 2d), the 内测版 only: an English major's route of four stages; the stage by year, or the learner's own
+        pick; each milestone counted from what the learner did (nothing stored as done), so another stage keeps it all;
+        off: a 404; no identity: no route."""
+        nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'exam', 'themes': [], 'minutes': 20})
+        self.addCleanup(nx.phase1_use, '')  # whatever happens below, the switch is not left on for the next test
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            self.assertEqual(nx.get(self.c, 1, '/api/next/path', {})[1], 404)
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': 'base'})[1], 404)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            self.assertEqual(AR.path(self.c, 1), {'path': None})  # not said who they are: no route, the page stays as it is
+            nx.set_identity(self.c, 1, {'identity': 'tem', 'grade': 2})
+            p = nx.get(self.c, 1, '/api/next/path', {})[0]
+            self.assertEqual((p['path'], p['stage'], p['stage_source'], p['shown']), ('tem', 'tem4', 'grade', 'tem4'))
+            self.assertEqual([(s['key'], s['state']) for s in p['stages']], [('base', 'open'), ('tem4', 'now'), ('express', 'later'), ('tem8', 'later')])
+            ms = {m['key']: m for m in p['milestones']}
+            self.assertEqual(list(ms), ['grammar-b1', 'book-tem4', 'grammar-b2', 'radar'])  # 听写 joins with the passage page (F1)
+            self.assertEqual((p['done'], p['total']), (0, 4))
+            self.assertEqual(nx.home(self.c, 1)['route'], {'title': '备考专四', 'stage': 'tem4', 'done': 0, 'total': 4})  # 今日's line
+            self.assertEqual(AR.stage_goals(self.c, 1), {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'})
+            self.assertIn('语流自编', ms['book-tem4']['title']); self.assertIn('语流估算', ms['radar']['title'])  # D2's wording
+            self.assertNotIn('官方', json.dumps(p, ensure_ascii=False)); self.assertNotIn('真题', json.dumps(p, ensure_ascii=False))
+            # three texts dictated: two mostly right (one of them twice, counted once), one not
+            now = time.time()
+            for pack, score, ago in (('t1', 0.9, 1), ('t1', 0.85, 2), ('t2', 0.95, 3), ('t3', 0.4, 1), ('t4', 0.9, 90)):
+                self.c.execute("INSERT INTO next_skill_events(user_id, skill, kind, score, pack, created) VALUES(1, 'listening', 'dictation', ?, ?, ?)", (score, pack, now - ago * 86400))
+            self.c.commit()
+            dic = AR._milestone(self.c, 1, 'dictation', 20, AR.PATHS['tem']['stages'][1], {}, now)
+            self.assertEqual(dic['n'], 2)  # the one 90 days ago is too old (kept for when the passage page counts)
+            # a word of the book reviewed once counts; a card not yet studied does not
+            vs = __import__('vocab_service')
+            two = [w for _, w in vs.book_words()['tem4'][-2:]]
+            before = ms['book-tem4']['n']
+            for w, state in zip(two, ('review', 'new')):
+                self.c.execute("INSERT INTO next_cards(user_id, text, norm, kind, source, state, known, created, due) VALUES(1, ?, ?, 'word', 'book', ?, 0, ?, ?)", (w, w, state, now, now))
+            self.c.commit()
+            self.assertEqual({m['key']: m['n'] for m in AR.path(self.c, 1)['milestones']}['book-tem4'], before + 1)
+            # the learner's own pick wins over the year, and nothing counted is lost by it; a stage with no practice
+            # written yet shows the latest one before it that has some
+            p = nx.post(self.c, 1, '/api/next/path', {'stage': 'express'})[0]
+            self.assertEqual((p['stage'], p['stage_source'], p['shown']), ('express', 'picked', 'tem4'))
+            self.assertEqual({m['key']: m['n'] for m in p['milestones']}['book-tem4'], before + 1)
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': 'nowhere'})[1], 400)
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {})[1], 400)  # no stage named: nothing is cleared by accident
+            self.assertEqual(AR.path(self.c, 1)['stage'], 'express')
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': None})[0]['stage'], 'tem4')  # back to the year's
+            # a book finished under its plan stays finished when the plan moves on: the words a plan leaves out (the
+            # everyday words of the core book) are left out of the count whichever book the plan is on
+            core = vs.book_words()['core']
+            keep = [w for r, w in core if r > vs._skip_below('core', 0)]
+            self.assertLess(len(keep), len(core))
+            self.c.executemany("INSERT OR IGNORE INTO next_cards(user_id, text, norm, kind, source, state, known, created, due) VALUES(1, ?, ?, 'word', 'book', 'review', 0, ?, ?)", [(w, w, now, now) for w in keep])
+            self.c.commit()
+            base = AR.PATHS['tem']['stages'][0]
+            for book in ('core', 'tem4', None):
+                if book:
+                    vs.save_plan(self.c, 1, {'book': book})
+                else:
+                    self.c.execute('DELETE FROM next_vocab_plans WHERE user_id=1'); self.c.commit()
+                m = AR._milestone(self.c, 1, 'book', 'core', base, {}, now)
+                self.assertEqual((m['n'] >= m['total'], m['total']), (True, len(keep)), book)
+            # the pick belongs to the route: saying another identity and coming back does not keep it
+            nx.post(self.c, 1, '/api/next/path', {'stage': 'tem8'})
+            nx.set_identity(self.c, 1, {'identity': 'work'}); nx.set_identity(self.c, 1, {'identity': 'tem', 'grade': 2})
+            self.assertEqual((AR.path(self.c, 1)['stage'], AR.path(self.c, 1)['stage_source'], AR.path(self.c, 1)['auto']), ('tem4', 'grade', 'grade'))
+            nx.set_identity(self.c, 1, {'identity': 'tem'}); self.c.execute("UPDATE next_profiles SET exam='tem8' WHERE user_id=1"); self.c.commit()
+            self.assertEqual((AR.path(self.c, 1)['stage'], AR.path(self.c, 1)['stage_source']), ('tem8', 'exam'))  # no year said: by the exam
+            nx.set_identity(self.c, 1, {'identity': 'tem', 'grade': 2})
+            with patch('ui_lang.lang', return_value='en'):
+                en = AR.path(self.c, 1)
+            self.assertEqual((en['title'], en['stages'][1]['title']), ('A practice route for English majors', 'Preparing for TEM-4'))
+            nx.set_identity(self.c, 1, {'identity': 'college', 'grade': 2})
+            self.assertEqual(AR.path(self.c, 1), {'path': None})  # that route comes with 第二期
+            self.assertIsNone(nx.home(self.c, 1)['route']); self.assertIsNone(AR.stage_goals(self.c, 1))
+        nx.phase1_use('')
 
 if __name__ == '__main__':
     unittest.main()

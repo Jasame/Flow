@@ -71,12 +71,66 @@
       if (code) look();
     });
   }
+  /* ---------- 班级本周练 (class_service.py, 路径 × 场景 第一期: the 内测版 only, phase1On) ----------
+     A number is never the ones who did not: the server sends {key} (all / most / few / n), and nothing under k.min. */
+  function classCount(x, verb) {
+    if (!x) return '';
+    return x.key === 'all' ? `全班都${verb}` : x.key === 'most' ? `大部分人${verb}` : x.key === 'few' ? `不到 5 人${verb}` : `${x.n} 人${verb}`;
+  }
+  function classWeekHref(w) { return w.kind === 'pack' ? `#/m/${encodeURIComponent(w.id)}` : `#/graph/${encodeURIComponent(w.id)}`; }
+  function classWeekKind(w) { return w.kind === 'pack' ? '精选文章' : '语法点'; }
+  // 我的 → 班级: this week, for a member: the teacher's pick (with their own 已练) and the class's numbers up to yesterday.
+  function classWeekMember(m, min) {
+    const w = m.week;
+    const nums = !m.ready ? `<p class="small muted">班里满 ${min} 人以后，这里会显示全班这周的情况。</p>`
+      : `<p class="small">${m.studied ? `这周${classCount(m.studied, '学过')}` : '这周的数字明天起显示'}</p>${w ? `<p class="small">${w.practised ? `本周练${classCount(w.practised, '练过')}` : '本周练的数字明天起显示'}</p>` : ''}
+        <p class="tiny muted">只算到昨天，看不到任何人的名字和记录。</p>`;
+    return `<div class="card flat stack-s cls-week"><b>这周</b>
+      ${w ? `<a class="cls-week-pick" href="${classWeekHref(w)}" data-close><span class="small muted">本周练 · ${classWeekKind(w)} · 老师推荐</span><b>${esc(w.title)}</b><span class="small ${w.done ? 'ok' : 'muted'}">你：${w.done ? '已练' : '还没练'}</span></a>`
+        : '<p class="small muted">老师这周还没有挑本周练。</p>'}${nums}</div>`;
+  }
+  // The teacher's page: this week's pick, how many practised it (up to now), and a sheet to pick or change it.
+  function classWeekTeach(k) {
+    const w = k.week;
+    return `<div class="card flat stack-s cls-week" id="clsWeek"><h2 class="h2">本周练</h2>
+      ${w ? `<a class="cls-week-pick" href="${classWeekHref(w)}"><span class="small muted">${classWeekKind(w)} · ${esc(w.set)} 挑的</span><b>${esc(w.title)}</b></a>
+          <p class="small">${w.practised ? classCount(w.practised, '练过') : w.practised === null ? '几人练过，明天起显示' : `班里满 ${k.min} 人以后显示几人练过`}</p>
+          <div class="row"><button class="btn" id="clsWeekPick" type="button">换一个</button><button class="btn ghost" id="clsWeekOff" type="button">这周不练了</button></div>`
+        : `<p class="small muted">挑一篇精选文章或一个语法点，班里每个人的「今日」都会多一行「班级本周练」，不算必做。周一到周日有效，下周再挑。</p>
+          <button class="btn primary" id="clsWeekPick" type="button">挑本周练</button>`}
+      <p class="tiny muted">文章做完「理解」算练过；语法点这周答了 5 题以上算练过。只算到昨天，只显示全班的数字，不到 5 人不显示，也不显示谁没练。</p></div>`;
+  }
+  async function classWeekSet(k, kind, ref) {
+    try { await api('/api/next/class/week', kind ? { id: k.id, kind, ref } : { id: k.id, clear: true }); closeSheet(); toast(kind ? '已设为本周练' : '这周不练了'); route(true); }
+    catch (x) { toast(x.message); }
+  }
+  function classWeekSheet(k) {
+    let tab = 'pack', q = '', timer = 0;
+    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">挑本周练</h2>
+      <div class="seg two" role="tablist" aria-label="挑什么"><button role="tab" type="button" data-wt="pack" aria-selected="true">精选文章</button><button role="tab" type="button" data-wt="node" aria-selected="false">语法点</button></div>
+      <input class="input" id="clsWeekQ" type="search" placeholder="搜标题" aria-label="搜标题" autocomplete="off">
+      <div class="stack-s" id="clsWeekList"><p class="small muted">正在读取…</p></div>
+      <button class="btn ghost" data-close type="button">取消</button></div>`, card => {
+      const list = card.querySelector('#clsWeekList');
+      const draw = async () => {
+        let r;
+        try { r = await api(`/api/next/class/picks?id=${encodeURIComponent(k.id)}&q=${encodeURIComponent(q)}`); } catch (x) { list.innerHTML = `<p class="err">${esc(x.message)}</p>`; return; }
+        const items = tab === 'pack' ? r.packs : r.nodes;
+        list.innerHTML = items.length ? items.map(it => `<button class="card flat cls-week-item" type="button" data-ref="${esc(it.id)}"><b>${esc(it.title)}</b>${it.level ? `<span class="small muted">${esc(it.level)}</span>` : ''}</button>`).join('')
+          : '<p class="small muted">没有找到，换个词试试。</p>';
+        list.querySelectorAll('[data-ref]').forEach(b => { b.onclick = () => { b.disabled = true; classWeekSet(k, tab, b.dataset.ref); }; });
+      };
+      card.querySelectorAll('[data-wt]').forEach(b => { b.onclick = () => { tab = b.dataset.wt; card.querySelectorAll('[data-wt]').forEach(x => x.setAttribute('aria-selected', String(x === b))); draw(); }; });
+      card.querySelector('#clsWeekQ').oninput = e => { q = e.target.value.trim(); clearTimeout(timer); timer = setTimeout(draw, 250); };
+      draw();
+    });
+  }
   function classMemberSheet(k) {
     const m = k.member;
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">我的班级</h2>
       <div class="card sunk cls-found"><b data-zh>${esc(m.name)}</b><span class="small muted">${zhEn(`老师 ${esc(m.teacher || '还没有指定')} · ${esc(m.joined)} 加入`,  // i18n: keep
         `${m.teacher ? `Teacher <span translate="no">${esc(m.teacher)}</span>` : 'No teacher yet'} · joined ${m.joined ? dayMonth(m.joined, true) : ''}`)}</span></div>
-      ${m.active ? '' : '<p class="small">这个班级已经停用：老师不再看到汇总。你可以退出。</p>'}${classTerms(k.min)}
+      ${m.active ? '' : '<p class="small">这个班级已经停用：老师不再看到汇总。你可以退出。</p>'}${m.active && phase1On() && m.week !== undefined ? classWeekMember(m, k.min) : ''}${classTerms(k.min)}
       <div id="clsLeave" class="stack-s"><button class="btn" id="clsOut" type="button">退出班级</button></div>
       <p class="err" id="clsErr" role="alert"></p><button class="btn ghost" data-close type="button">完成</button></div>`, card => {
       const box = card.querySelector('#clsLeave'), err = card.querySelector('#clsErr');
@@ -188,11 +242,11 @@
           <p class="tiny muted">${zhEn(`不写总人数和没学的人数：不到 ${k.min} 人写「不到 ${k.min}」，没学的不到 ${k.min} 人写「大部分」。`, `No totals and never how many did not: under ${k.min} shows as “under ${k.min}”, and “most” when fewer than ${k.min} did not.`)}</p>
           <p class="tiny muted">${esc(k.rule)}</p></div>
         <div class="card flat stack-s"><h2 class="h2">近 7 天全班最常错的 5 个语法点</h2>
-          ${k.points.length ? `<ol class="cls-points">${k.points.map(p => `<li><a href="#/graph/${encodeURIComponent(p.node)}" data-tap="class-point"><span class="t">${esc(p.title)}</span><span class="small muted">${p.learners.key === 'few' ? `不到 ${k.min} 人错过` : `${p.learners.n} 人错过`}</span><span class="go small">讲解 ›</span></a></li>`).join('')}</ol>
+          ${k.points.length ? `<ol class="cls-points${k.week !== undefined ? ' pick' : ''}">${k.points.map(p => `<li><a href="#/graph/${encodeURIComponent(p.node)}" data-tap="class-point"><span class="t">${esc(p.title)}</span><span class="small muted">${p.learners.key === 'few' ? `不到 ${k.min} 人错过` : `${p.learners.n} 人错过`}</span><span class="go small">讲解 ›</span></a>${k.week !== undefined ? `<button class="link small" type="button" data-week-node="${esc(p.node)}">${k.week && k.week.kind === 'node' && k.week.id === p.node ? '本周练' : '设为本周练'}</button>` : ''}</li>`).join('')}</ol>
             <p class="tiny muted">做语法题、考试练习答错的，和 AI 批改写作时因为这个语法点改过的，都算。点进去是这个语法点的讲解和练习，上课可以直接用。</p>`
             : '<p class="small muted">近 7 天全班还没有做错的语法点（也可能还没人做语法题）。</p>'}</div>`;
     view.innerHTML = `<div class="stack cls-page"><div><a class="kicker link" href="#/teach">‹ 我的班级</a><h1 class="h1" data-zh>${esc(k.name)}</h1><span class="small muted">${k.ready ? zhEn(`${k.members} 人 · `, `${qty(k.members, '人', 'student')} · `) : ''}${zhEn('全班汇总，只有数字', 'Class totals only')} · <button class="link small" id="clsRename" type="button">改名</button></span></div>
-      ${body}
+      ${k.week !== undefined && phase1On() ? classWeekTeach(k) : ''}${body}
       <div class="card flat stack-s"><h2 class="h2">邀请学生</h2>
         <div class="cls-code" aria-label="邀请码">${esc(k.code)}</div>
         <p class="small muted">学生在「我的 → 设置 → 班级」输入邀请码，或打开下面的链接加入。加入前会先告诉他们你能看到什么、看不到什么。</p>
@@ -200,6 +254,10 @@
         <canvas id="clsQrC" width="240" height="240" hidden aria-label="加入班级的二维码"></canvas></div>
       <p class="tiny muted">这里只有全班的数字，看不到任何学生的名字、作业和记录；退出班级的学生马上不再计入。</p></div>`;
     view.querySelectorAll('.cls-weeks i').forEach(i => { i.style.height = i.dataset.h + '%'; });  // CSP: no inline style attributes
+    const wp = document.getElementById('clsWeekPick'), wo = document.getElementById('clsWeekOff');
+    if (wp) wp.onclick = () => classWeekSheet(k);
+    if (wo) wo.onclick = () => classWeekSet(k, null);
+    view.querySelectorAll('[data-week-node]').forEach(b => { b.onclick = () => { b.disabled = true; classWeekSet(k, 'node', b.dataset.weekNode); }; });
     document.getElementById('clsRename').onclick = async () => {
       const name = (prompt(zhEn('新的班级名（2–30 个字）', 'New class name (2–30 characters)'), k.name) || '').trim();
       if (!name || name === k.name) return;

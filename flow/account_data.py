@@ -38,6 +38,7 @@ NOT_ACCOUNT = {
     ('ai_quota', 'changed_by'): 'the staff member who set the AI quota (not exported, LEFT_OUT_COLUMNS)',
     ('ai_quota_log', 'changed_by'): 'the staff member who changed the AI quota (not exported, LEFT_OUT_COLUMNS)',
     ('announcements', 'by'): 'the staff member who wrote the 公告', ('classes', 'by'): 'the staff member who made the class',
+    ('class_week', 'by'): "the teacher who picked the class's 本周练 (the class's record, not the teacher's learning)",
     ('teacher_links', 'by'): 'the staff member who made the 老师注册链接', ('material_hidden', 'by'): 'the staff member who hid the material',
     ('beta_test_accounts', 'by'): 'the staff member who made the 内测 test account (the account itself is user_id)',
     ('content_audit', 'actor'): 'the staff account that wrote a question (an admin-only route)',
@@ -288,13 +289,14 @@ def erase(c, u, data, verify, data_dir=None):
     p = str(data.get('password', ''))
     if not 1 <= len(p) <= 200:
         return {'error': '请输入密码', 'field': 'password'}, 400
-    key, now = 'u:%d' % uid, time.time()
-    lock = c.execute('SELECT * FROM login_failures WHERE key=?', (key,)).fetchone()
-    if lock and lock['until'] > now:
-        return {'error': '密码错了太多次，请 %d 分钟后再试' % max(1, round((lock['until'] - now) / 60)), 'field': 'password'}, 429
+    key = 'u:%d' % uid
+    # counted before the password is checked (auth_service.take_try), so tries sent at once cannot get past the pause
+    n, until = auth_service.take_try(c, key, auth_service.LOCK_WINDOW, auth_service.LOCK_TRIES)
+    if until:
+        return {'error': '密码错了太多次，请 %d 分钟后再试' % max(1, round((until - time.time()) / 60)), 'field': 'password'}, 429
     stored = c.execute('SELECT password, email FROM users WHERE id=?', (uid,)).fetchone()
     if not stored or not verify(p, stored['password']):
-        left = auth_service.LOCK_TRIES - auth_service.failed(c, key, lock, now)
+        left = auth_service.LOCK_TRIES - n
         return {'error': '密码不正确' + ('，再错 %d 次会暂停 15 分钟' % left if 0 < left <= 2 else '，已暂停 15 分钟' if left <= 0 else ''), 'field': 'password'}, 400
     return {'ok': True, 'rows': forget(c, uid, data_dir)}, 200
 
