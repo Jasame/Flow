@@ -5700,6 +5700,31 @@ def start_run(pw):
         ctx.close()
         check(dev, '开局 on: 你现在是…… after 欢迎; 英语专业 · 大二 starts 学英语为了什么 at 考试 · 专四 (the learner can change it); changed to 中学生, nothing is picked for them',
               t2 == '你现在是……' and start == ['你学英语主要为了什么？', ['exam'], 'tem4'] and again == [] and not errs, (t2, start, again, errs[:2]))
+        # 测评能改难度、也要测得准 (第一期, loop.md P1 ① P3 ①): on, the reading check is one text of four questions at a time,
+        # two or three texts; a result a band away offers 用 B2 学 (the result is set here: the answers are not known to the page)
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
+        ctx.add_init_script(NO_INTRO)
+        ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['adapt']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        def offer(route):
+            res = route.fetch(); o = res.json(); o['use_level'] = {'level': 'B2', 'now': 'B1'}; route.fulfill(response=res, json=o)
+        pg.route('**/api/next/assess/comprehension', offer)
+        pg.goto(BASE + '/#/radar/test/reading', wait_until='networkidle'); pg.wait_for_selector('#aNext', state='attached', timeout=8000)
+        seen = []
+        for _ in range(4):
+            if not pg.query_selector('#aNext'):
+                break
+            seen.append([pg.text_content('#view .kicker') or '', len(pg.query_selector_all('.gq')), pg.text_content('#aNext')])
+            pg.evaluate("() => document.querySelectorAll('.gq').forEach(q => q.querySelector('.ans').click())")
+            pg.click('#aNext'); pg.wait_for_timeout(700)
+        pg.wait_for_selector('#useLvGo', timeout=8000)
+        btn = pg.text_content('#useLvGo')
+        pg.click('#useLvGo'); pg.wait_for_selector('#useLv', state='detached', timeout=6000)
+        kept = pg.evaluate("fetch('/api/next/home').then(r => r.json()).then(h => [h.profile.level, h.profile.level_source])")
+        ctx.close()
+        check(dev, '测评 on: the reading check goes one text of four questions at a time (2–3 texts), and 用 B2 学（现在 B1） makes B2 the measured level',
+              2 <= len(seen) <= 3 and all(x[1] == 4 and '最多 3 段' in x[0] and x[2] == '下一段' for x in seen) and btn == '用 B2 学（现在 B1）'
+              and kept == ['B2', 'placed'] and not errs, (seen, btn, kept, errs[:2]))
         # a new account without settings: the page, written to the account in one call; 今日 then suggests a test
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['fresh']['token'], 'url': BASE}])

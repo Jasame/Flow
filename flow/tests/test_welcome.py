@@ -59,6 +59,13 @@ class WelcomeTests(unittest.TestCase):
         self.assertEqual(h['level'], 'B1')  # materials one band below the target
         __import__('ability_radar').record(self.c, 1, 'reading', 55)
         self.assertFalse(nx.home(self.c, 1)['level_guess'])
+        # 内测版 (第一期, loop.md P1 ②): a test alone does not end it; the level must be a measured one
+        with patch.dict('os.environ', {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            self.assertTrue(nx.home(self.c, 1)['level_guess'])
+            nx.save_profile(self.c, 1, {**nx.profile(self.c, 1), 'level': 'B2', 'level_source': 'placed'})
+            self.assertFalse(nx.home(self.c, 1)['level_guess'])
+        nx.phase1_use('')
         nx.save_profile(self.c, 2, {'level': 'B1', 'goal': 'work', 'themes': [], 'minutes': 10})
         self.assertFalse(nx.home(self.c, 2)['level_guess'])
 
