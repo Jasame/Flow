@@ -4422,6 +4422,20 @@ def review_side_run(pw):
         pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(300); k3 = pg.evaluate(ZONE_JS)
         check(dev, 'keys, one rule: ↓ is 模糊 (its back frames 模糊, ↵ takes it), → is 认识, the back again ← · ↓ · →',
               k1['back'] and k1['rates'] == ['again', 'hard', 'good'] and d1 == 'hard' and k2['front'] and k3['back'] and k3['rates'] == ['again', 'hard', 'good'], [k1, d1, k2, k3])
+        # the owner's Mac (2026-11-28, 「下面认不认识那个栏目要固定，中间可以上下滑动」): on a computer too the buttons stay at
+        # the bottom of the window, in the same place on both sides, and the line on top (结束 · 撤销 · 简|详) under the top
+        # bar; a long 详细 answer scrolls between them, and at its end nothing of it is behind the buttons
+        pg.set_viewport_size({'width': 1280, 'height': 600})
+        pg.evaluate("localStorage.setItem('flow-card-view-review', 'detailed'); localStorage.setItem('flow-card-view-new', 'detailed')")
+        go(pg, '#/cards'); go(pg, '#/review'); pg.wait_for_selector('.ractions [data-claim]', timeout=8000); pg.wait_for_timeout(400)
+        f = pg.evaluate(FIXED_BAR_JS)
+        pg.keyboard.press('ArrowRight'); pg.wait_for_selector('#view .open-card', timeout=4000); pg.wait_for_timeout(400)
+        b0 = pg.evaluate(FIXED_BAR_JS)
+        pg.evaluate("window.scrollTo(0, document.scrollingElement.scrollHeight)"); pg.wait_for_timeout(300); b1 = pg.evaluate(FIXED_BAR_JS)
+        check(dev, 'a computer (1280×600): the buttons at the bottom of the window on both sides, the same place, before and after scrolling the answer',
+              f['bottom'] == b0['bottom'] == b1['bottom'] and b1['bottom'] <= b1['H'] and b1['bottom'] >= b1['H'] - 40, [f, b0, b1])
+        check(dev, 'a computer: the line on top stays under the top bar while the answer scrolls, and nothing of the answer is behind the buttons at its end',
+              b1['scrolled'] > 0 and abs(b1['head'] - b1['barH']) <= 1 and b1['last'] <= b1['top'] + 1, [b0, b1])
         ctx.close()
         # 复习卡 简洁 / 详细 (words-modes-plan.md; the owner, 2026-11-25): new words detailed, reviews simple by default; the
         # front asks the same (detailed adds a grey line of tags and history, no meaning); the back adds the meaning by part
@@ -4675,6 +4689,13 @@ ONE_SCREEN_JS = """() => { const H = innerHeight, m = document.querySelector('ma
   const last = (document.querySelector('.review') || document.querySelector('#mixQ .q')).lastElementChild.getBoundingClientRect();
   return { H, page: document.scrollingElement.scrollHeight, bar: Math.round(bar.height), barH: getComputedStyle(document.documentElement).getPropertyValue('--bar-h').trim(),
            mainBottom: Math.round(m.bottom), answers, lastBottom: Math.round(last.bottom), sab, tip: !!document.getElementById('knowTip') }; }"""
+
+
+# 复习: where the buttons (.ractions) and the line on top (.rhead) are, and where the card's last line ends (80-flat.css)
+FIXED_BAR_JS = """() => { const ra = document.querySelector('.review .ractions'), ch = ra.querySelector('.choice').getBoundingClientRect(), kids = [...document.querySelector('.review').children].filter(e => e !== ra && e.offsetParent !== null);
+  return { H: innerHeight, bottom: Math.round(ch.bottom), top: Math.round(ra.getBoundingClientRect().top), head: Math.round(document.querySelector('.rhead').getBoundingClientRect().top),
+           barH: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar-h')), scrolled: Math.round(document.scrollingElement.scrollTop),
+           last: Math.round(Math.max(...kids.map(e => e.getBoundingClientRect().bottom))) }; }"""
 
 
 REVIEW_BAR_JS = """() => { const c = document.querySelector('.review .ractions .choice'), r = c.getBoundingClientRect(), n = document.querySelector('.rtop + .rsub .rvoice, .rtop + .rvoice');
