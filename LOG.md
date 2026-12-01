@@ -1718,3 +1718,10 @@
   - #635 路径 × 场景第一期：测评能改难度、也要测得准（只在内测版）（开局和考试、操作指南）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46731535297
+
+### b209 · 2026-12-02 04:08
+- main `010316d`，构建 `a2b7cf2`
+- 新合并的 PR（自 b208 起）：
+  - #636 路径 × 场景第一期：雷达和周报的变化过了阈值才写涨跌（只在内测版）（今日和计划、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46734107253
