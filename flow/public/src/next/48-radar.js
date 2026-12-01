@@ -91,7 +91,7 @@
       <a class="btn primary block radar-go" id="radarGo" href="#/radar/test" data-tap="radar-go">${goText}</a>
       <p class="tiny muted radar-note">每项 3–8 分钟，可以分几次测。</p>
       <div id="pathSlot">${route ? pathHTML(route) : ''}</div>
-      ${r.goals_chosen ? '' : `<a class="card flat place-cta" href="#/radar/goals"><b>先定一个目标</b><span class="small muted">每一项想到什么水平？现在先按比你的水平高一级来算，可以随时改。</span></a>`}
+      ${r.goals_chosen ? '' : `<a class="card flat place-cta" href="#/radar/goals"><b>先定一个目标</b><span class="small muted">${phase1On() ? '每一项想到什么水平？现在先按你开局选的目标和路线阶段来算，可以随时改。' : '每一项想到什么水平？现在先按比你的水平高一级来算，可以随时改。'}</span></a>`}
       <section class="card flat radar-each"><div class="row between"><h2>每一项</h2><a class="radar-goals" href="#/radar/goals" data-tap="radar-goals">调整目标 ›</a></div>${r.dims.map((d, k) => { const delta = d.score != null && d.prev_score != null ? d.score - d.prev_score : null;
         return `<div class="rdim pop-in" data-k="${k}"><div class="row between"><b>${esc(d.label)}</b><span class="tiny muted">目标 ${esc(d.goal)}</span></div>
           ${d.score == null ? `<div class="small muted">还没有数据 · <a class="link" href="${DIM_TEST[d.id]}">测一测</a></div>` : `
