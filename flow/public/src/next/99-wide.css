@@ -82,7 +82,8 @@
   body.wide-today #view{max-width:1120px}
   .today-cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:32px;align-items:start}
   .today-cols>.today-side{margin-top:0}
-  .today-side>#notice:empty+.section{margin-top:0}
+  /* the column's top in line with the left one's: a notice (a .section card) or, with none, 也可以读 starts it */
+  .today-side>#notice>.section:first-child,.today-side>#notice:empty+.section{margin-top:0}
 }
 
 /* ---- 我的 (81-me.js, signed in) and 单词 (50-words.js, with a plan and words) from 1200: two columns (the user's pick
