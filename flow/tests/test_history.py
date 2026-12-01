@@ -200,6 +200,32 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.one(self.c, 1, rt['id'])[0]['again'], '#/m/%s/output/retell' % pid)
         self.assertEqual(self.items(type='speaking')['total'], 0)  # a typed retelling is writing
 
+    def test_what_the_learner_typed_is_kept_with_the_result_and_goes_with_it(self):  # 二期, the owner 2026-12-01
+        pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
+        retold = 'The man goes home and he goed to sleep early that night.'
+        self.assertEqual(out.retell(self.c, 1, {'pack': pid, 'text': retold, 'request_id': 'hist-ans-retell1'})[1], 200)
+        with patch('chat_service.request_model', return_value=(json.dumps(REWRITE), 'stop')):
+            self.assertEqual(nx.rewrite(self.c, 1, {'pack': pid, 'text': 'If I left earlier I would catch the bus.', 'request_id': 'hist-ans-rewrite1'})[1], 200)
+        essay = ' '.join(['I like reading books in the evening because it helps me relax.'] * 5)
+        marked = {'scores': {'content': 4, 'organization': 4, 'accuracy': 3, 'range': 3}, 'level': 'B1', 'comment': '清楚。',
+                  'paragraphs': [], 'fixes': [], 'better': [], 'model': ''}
+        with patch('chat_service.request_model', return_value=(json.dumps(marked), 'stop')):
+            r, code = out.essay(self.c, 1, {'pack': pid, 'text': essay, 'request_id': 'hist-ans-essay01'})
+        self.assertEqual(code, 200, r)
+        self.cafe(start=T0)  # spoken: nothing typed to keep
+        got = {x['kind']: hs.one(self.c, 1, x['id'])[0]['answer'] for x in self.items()['items']}
+        self.assertEqual(got, {'retell': retold, 'rewrite': 'If I left earlier I would catch the bus.', 'essay': essay, 'dialog': None})
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs WHERE answer IS NOT NULL').fetchone()[0], 3)
+        rid = next(x['id'] for x in self.items()['items'] if x['kind'] == 'essay')
+        self.assertEqual(hs.one(self.c, 2, rid)[1], 404)
+        import account_data
+        rows = json.loads(account_data.records(self.c, {'id': 1}).decode('utf-8'))['tables']['lab_jobs']
+        self.assertIn(essay, [x.get('answer') for x in rows])  # the export has it
+        hs.delete(self.c, 1, {'id': rid, 'mistakes': False})
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs WHERE answer=?', (essay,)).fetchone()[0], 0)
+        hs.keep_answer(self.c, 1, 'hist-end-0000a', 'not a typed practice')  # a dialog's row never takes one
+        self.assertIsNone(self.c.execute("SELECT answer FROM lab_jobs WHERE request_id='hist-end-0000a'").fetchone()[0])
+
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
         self.c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(1,'cet4','p1',8,10,'{}',600,?)", (T0 + 10,))

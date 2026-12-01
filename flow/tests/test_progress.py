@@ -146,6 +146,14 @@ class WeeksTests(Db):
             c.commit()
             self.assertEqual(gr._days(c, self.uid, at(2026, 11, 1), at(2026, 12, 1)), 2)
 
+    def test_my_progress_says_which_month_is_this_one(self):
+        # 2026-12-01 07:43 in China is still November by a clock on UTC: the page must not work this out itself
+        import growth_report as gr
+        with app.db() as c:
+            for ym in (None, '2026-11'):
+                self.assertEqual(gr.month(c, self.uid, ym, now=at(2026, 12, 1, 7, 43))[0]['current'], '2026-12')
+        self.assertIn('const cur = d.current;', JS)
+
     def test_one_rule_for_a_study_day_wherever_the_week_is_shown(self):
         # 今日's 这周 and 我的 (habit), the home numbers' last 7 days (stats.week), 我的进步 and the class all ask
         # progress_service.study_days. Signing in or saving a word is not studying; a scored practice or an answered

@@ -98,6 +98,7 @@ def month(c, uid, ym=None, now=None):
     cur, before = _figures(c, uid, lo, hi), _figures(c, uid, plo, phi)
     ms = _milestones(c, uid)
     return {'month': cur_ym, 'label': label, 'prev': prev_ym, 'now': cur, 'before': before,
+            'current': _month(now=now)[4],  # this month where the months are counted: the device's clock may be in another
             'milestones': sorted(ms, key=lambda m: (m['done'], -m['have'] / max(1, m['need']))),
             'reached': sum(1 for m in ms if m['done']), 'total': len(ms),
             'note': L('只和你自己的上个月比。不排名，也不算连续打卡：学习天数只累计，不会因为哪天没学就清零。',

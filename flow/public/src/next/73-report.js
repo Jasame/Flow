@@ -20,6 +20,7 @@
         ${r.watch.length ? `<p class="small muted rep-watch">写作里要留意：${r.watch.map(n => nodeChip({ id: n.id, title: n.title, status: 'watch' })).join(' ')}</p>` : ''}</section>` : ''}
       <button class="btn primary block rep-go" id="share" data-tap="share-week">分享这 7 天的学习</button></div>`;
     requestAnimationFrame(() => requestAnimationFrame(() => view.querySelectorAll('.vbar i').forEach(i => { i.style.width = i.dataset.w + '%'; })));
+    historyWeekRow(document.getElementById('repHist'));  // 练习记录: these 7 days' AI feedback, when there is some (86-history.js)
     document.getElementById('share').onclick = () => shareSheet([{ label: zhEn('这 7 天'), draw: () => shareImage(r) }], '分享这 7 天的学习');
     const w = r.progress && r.progress.waiting, tryBtn = document.getElementById('wpTry');
     if (w && tryBtn) tryBtn.onclick = () => { S.tryNode = { pack: w.pack, title: w.title, fixed: wpPut(w.sentence, w.from, w.to) }; };
@@ -89,7 +90,7 @@
         <a class="rep-row" href="#/easy">${fiTile('read')}<span class="t"><b>轻松读</b><span class="small muted">${e.texts ? zhEn(`读了 ${e.texts} 篇，一共 ${e.words} 个词${speed}。`, `${qty(e.texts, '篇', 'text')} read, ${qty(e.words, '个', 'word')}${speed}.`) : '这 7 天还没读。每天读一篇比你低一级的短文，阅读速度会慢慢提上来。'}</span></span><span class="go" aria-hidden="true">›</span></a>
         <a class="rep-row" href="#/speak">${fiTile('chat')}<span class="t"><b>口语情景</b><span class="small muted">${zhEn(`${sp.scenes_week ? `这 7 天练了 ${sp.scenes_week} 个情景，` : '这 7 天还没练情景对话，'}一共完成 ${sp.scenes_done || 0} / ${sp.scenes_total || 12} 个。`,  // i18n: keep
           `${sp.scenes_week ? `${qty(sp.scenes_week, '个', 'scene')} in these 7 days` : 'No role-play in these 7 days'}. ${sp.scenes_done || 0} of ${sp.scenes_total || 12} done in all.`)}</span></span><span class="go" aria-hidden="true">›</span></a>
-        <a class="rep-row" href="#/cards/mistake">${fiTile('bookx')}<span class="t"><b>${zhEn('错题', 'Mistakes')}</b><span class="small muted">${zhEn(`新进错题本 ${r.mistakes_new} 个，改对 ${r.mistakes_fixed} 个。`, `${r.mistakes_new} new in your mistake log, ${r.mistakes_fixed} fixed.`)}</span></span><span class="go" aria-hidden="true">›</span></a></section>`;
+        <a class="rep-row" href="#/cards/mistake">${fiTile('bookx')}<span class="t"><b>${zhEn('错题', 'Mistakes')}</b><span class="small muted">${zhEn(`新进错题本 ${r.mistakes_new} 个，改对 ${r.mistakes_fixed} 个。`, `${r.mistakes_new} new in your mistake log, ${r.mistakes_fixed} fixed.`)}</span></span><span class="go" aria-hidden="true">›</span></a><span id="repHist"></span></section>`;
   }
   function shareImage(r) {
     const rows = r.skills.filter(s => s.now != null).slice(0, 5).length;
