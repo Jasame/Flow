@@ -92,7 +92,7 @@
             ctx.globalAlpha = out(u) * Math.min(1, (1 - t) * 3); ctx.fillStyle = ink; ctx.fillText(ch, px, -8 + (1 - out(u)) * 18); px += cw;
           });
           ctx.font = `400 13.5px ${font}`; ctx.fillStyle = muted; ctx.globalAlpha = Math.max(0, Math.min(1, t * 4 - 1)) * Math.min(1, (1 - t) * 3);
-          const s = zhEn(`${w[1]}语里的「你好」`, `“Hello” in ${w[2]}`);  // i18n: keep ctx.fillText(s, -ctx.measureText(s).width / 2, 30);
+          const s = zhEn(`${w[1]}语里的「你好」`, `“Hello” in ${w[2]}`); ctx.fillText(s, -ctx.measureText(s).width / 2, 30);  // i18n: keep (zhEn: both languages here)
           ctx.restore();
         };
       };

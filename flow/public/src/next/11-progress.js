@@ -91,7 +91,7 @@
   const mailState = () => (S.home && S.home.stats && S.home.stats.progress && S.home.stats.progress.mail) || MAILSTATE.m;
   function weeklyMailLabel() {
     const m = mailState();
-    return !m ? '' : !m.email ? '绑定邮箱后可以收' : m.on ? '每周日晚上 8 点' : '已关闭';
+    return !m ? '' : !m.email ? zhEn('绑定邮箱后可以收', 'Add email') : m.on ? '每周日晚上 8 点' : '已关闭';
   }
   // 我的: the row's value, asked for when the home data does not have it
   function fillMailRow() {

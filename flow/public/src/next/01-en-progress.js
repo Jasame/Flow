@@ -18,6 +18,7 @@
     '还要接着练': 'Keep practicing', '这周没有反复出现的问题。': 'No repeated problems this week.',
     '偶尔出一次的小错，当场提示过就算了，不放在这里。': 'A small slip made once is pointed out at the time and not listed here.',
     '复听': 'Listening again', '看雷达 ›': 'See radar ›',
+    '{x}，需要留意': '{1}, needs work',  // the label of a 写作里要留意 chip (nodeChip)
     '还没有雷达数据。做几次小测评，就能看到六项能力离目标还差多少。': 'No radar data yet. Take a few short tests to see how far each of the six skills is from your goal.',
     '去测一测': 'Take a test', '口语情景': 'Role-play',
     '这 7 天还没读。每天读一篇比你低一级的短文，阅读速度会慢慢提上来。': 'Nothing read in these 7 days. A short text a day, one level below yours, slowly builds reading speed.',
@@ -39,7 +40,7 @@
     '反馈类型': 'Kind of feedback', '发生了什么': 'What happened', '在哪个页面、点了什么、看到了什么。': 'Which page, what you tapped, what you saw.',
     '比如：在「单词」页往下滑，底部的按钮跑到了屏幕中间。': 'For example: on Words, I scrolled down and the bottom buttons moved to the middle of the screen.',
     '截图': 'Screenshots', '可选，最多 {n} 张': 'optional, up to {1}', '添加截图': 'Add screenshot', '截图 {n}': 'Screenshot {1}', '去掉截图 {n}': 'Remove screenshot {1}',
-    '联系方式': 'Contact', '可不填': 'optional', '邮箱或微信，方便我们问你细节': 'Email or WeChat, so we can ask for details', '网址': 'Website',
+    '联系方式': 'Contact', '可不填': 'optional', '邮箱或微信，方便我们问你细节': 'Email or WeChat, for follow-up', '网址': 'Website',
     '请写几句发生了什么（至少 {n} 个字）': 'Please say what happened (at least {1} characters)', '正在提交…': 'Sending…',
     '已收到，谢谢！': 'Received. Thank you', '回到刚才的页面': 'Back to that page', '返回「我的」': 'Back to Me', '再提一个': 'Send another',
 
@@ -67,7 +68,7 @@
     '这台设备上现在登录着一个学生账号。老师账号要另外注册：可以把它加到这台设备上，学生账号留着，以后在「我的 → 账号和隐私 → 切换账号」里点一下就能回去。': 'A student account is signed in on this device. A teacher account is separate: you can add it here and keep the student account. Switch back any time in Me → Account and privacy → Switch account.',
     '学生账号会留在这台设备上，以后在「我的 → 账号和隐私 → 切换账号」里点一下就能回去。注册时要验证邮箱，忘记密码时用它找回。': 'The student account stays on this device; switch back in Me → Account and privacy → Switch account. Sign-up checks your email, which you use if you forget the password.',
     '这是语流发给你的老师注册链接，有效到 {x}（北京时间），只能注册一个老师账号。': 'This is your teacher sign-up link from Flow. It works until {1} (Beijing time) and makes one teacher account.',
-    '已经有老师账号了？': 'Already have a teacher account?', '直接登录': 'Sign in',
+    '直接登录': 'Sign in',
     '用这条链接注册的是老师账号。注册时要验证邮箱，忘记密码时用它找回。': 'This link makes a teacher account. Sign-up checks your email, which you use if you forget the password.',
     '登录老师账号后，这里是你的班级。': 'Sign in to your teacher account to see your classes here.',
     '邀请码 {x}': 'Invite code {1}', '看全班汇总 ›': 'Class summary ›', '还不到 {n} 人 ›': 'Under {1} students ›', '老师账号': 'Teacher account',

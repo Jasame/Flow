@@ -194,7 +194,7 @@
     // button, so 下一步 is one Enter away
     if (first) el.focus({ preventScroll: true }); else b.focus({ preventScroll: true });
     const tt = t ? t.textContent : '', dd = d ? d.textContent : '';
-    if (!first || INTRO.i) announce(zhEn(`第 ${INTRO.i + 1} 步，共 ${n} 步：${tt}。${dd}`, `Step ${INTRO.i + 1} of ${n}: ${tt}. ${dd}`));  // i18n: keep
+    if (!first || INTRO.i) announce(zhEn(`第 ${INTRO.i + 1} 步，共 ${n} 步：${tt}。${dd}`, `Step ${INTRO.i + 1} of ${n}: ${tt}${/[.?!]$/.test(tt) ? '' : '.'} ${dd}`));  // i18n: keep
     introDemo(page);
   }
   // under the button: 注册 and 登录 on 欢迎 (a guest), what is still to choose on 学英语为了什么

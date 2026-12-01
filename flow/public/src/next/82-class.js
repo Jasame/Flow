@@ -136,7 +136,7 @@
     catch (x) { return page(`<div class="card flat"><p>${esc(x.message)}</p></div>`); }
     page(`<div class="card flat stack-s"><p>这是语流发给你的老师注册链接，有效到 ${esc(ok.expires)}（北京时间），只能注册一个老师账号。</p>
       <button class="btn primary" id="tReg" type="button">注册老师账号</button>
-      <p class="tiny muted">已经有老师账号了？<button class="link small" type="button" id="tLogin">直接登录</button></p></div>`);
+      <p class="tiny muted">${zhEn('已经有老师账号了？', 'Already have a teacher account? ')}<button class="link small" type="button" id="tLogin">直接登录</button></p></div>`);
     const open = () => openLogin('用这条链接注册的是老师账号。注册时要验证邮箱，忘记密码时用它找回。', 'reg', { teacher: token });
     document.getElementById('tReg').onclick = open;
     document.getElementById('tLogin').onclick = () => openLogin('');
