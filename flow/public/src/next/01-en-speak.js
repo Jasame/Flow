@@ -84,3 +84,26 @@
     '听错的：': 'Missed: ', '回到这组': 'Back',
     '听到的是哪一个？': 'Which one did you hear?', '听到的是哪一个？（← → 选，空格再听）': 'Which one did you hear? (← → to choose, Space to replay)',
   });
+  /* ---------- English: 随身听's player (27-walk.js); chapter titles come from the server (listen_words, listen_mix) ---------- */
+  enTable({
+    '换个地方练': 'Practice on the go', '随身听': 'Listen on the go', '今天的随身听': "Today's listening", '← 今日': '← Today',
+    '登录以后，语流把今天要复习的词和学过的课文拼成一节音频。': "Sign in, and Flow turns today's review words and the texts you've studied into one audio lesson.",
+    '今天要复习的词和学过的课文，拼成一节音频。走路、坐车时戴上耳机听，锁屏也能继续。': "Today's review words and texts you've studied, in one audio lesson. Put on headphones for a walk or a ride; it goes on with the screen locked.",
+    '一节多长': 'Lesson length', '约 {n} 分钟': 'About {1} min', '约 {n} 分钟 · 已存到本机，没网也能听': 'About {1} min · Saved on this device, works offline',
+    '正在拼今天这一节…': "Putting today's lesson together…", '正在准备声音 {n} / {n}': 'Preparing audio {1} / {2}', '正在下载到本机…': 'Downloading to this device…',
+    '声音还没准备好，过一会儿再试': "The audio isn't ready yet. Try again in a moment", '现在没有可以听的内容：先去背几个词，或学一篇课文。': 'Nothing to listen to yet: review a few words or study a text first.',
+    '这节音频没下载下来，请再试一次': "The lesson didn't download. Please try again", '点一下播放按钮开始': 'Tap play to start',
+    '播放器': 'Player', '播放进度': 'Playback position', '章节': 'Chapters', '上一章节': 'Previous part', '下一章节': 'Next part', '换一节': 'New lesson', '这一段': 'This part',
+    '上次停在 {x}，点播放接着听。': 'You stopped at {1}. Tap play to go on.',
+    '马上开始': 'Starting', '先自己背一遍': 'Say it from memory first', '停一下，自己说一说': 'Pause and say it yourself',
+    '{x} · 第 {n} 个，共 {n} 个': '{1} · {2} of {3}', '{x} · 第 {n} 句，共 {n} 句': '{1} · Sentence {2} of {3}',
+    '单词 第 {n} 组': 'Words, group {1}', '快过 第 {n} 组': 'Quick pass, group {1}', '总过': 'All together',
+    '第 {n} 轮 · 单词 第 {n} 组': 'Round {1} · Words, group {2}', '第 {n} 轮 · 快过 第 {n} 组': 'Round {1} · Quick pass, group {2}', '第 {n} 轮 · 总过': 'Round {1} · All together',
+    '听完了': 'Done listening', '这一节 {x}': 'This lesson: {1}', '单词 {n} 个': '{1} {1|word|words}', '精听 {n} 句': '{1} {1|sentence|sentences}',
+    '记作听过，不算背过；背单词照常。': "Counted as heard, not as memorised. Word reviews stay as they are.",
+    '刚才那篇，听懂了多少？': 'How much of that text did you understand?', '这次没放进来的': 'Left out this time',
+    '没有中文释义': 'no Chinese meaning', '没有声音': 'no audio', '暂时放不了': "can't be played yet", '再听一遍': 'Listen again',
+    '记下了。': 'Noted.', '记下了：听懂了{x}。': 'Noted: {1}.', '这篇已经听熟了。': 'You know this one now.', '{n} 天后再听一次。': 'Listen again in {1} {1|day|days}.', '记下了，联网后同步。': 'Noted. It syncs when you are online.',
+    '背课文': 'Recitation', '背课文 · 第 {n} 段 · {x}': 'Recitation · Paragraph {1} · {2}', '听熟': 'Get to know it', '跟说': 'Say after it', '接下句': 'Next line', '整段背': 'Whole paragraph',
+    '播放': 'Play', '约 {n} 分钟{x}': 'About {1} min{2}', '· 已存到本机，没网也能听': '· Saved on this device, works offline', '这一节 {x}{x}{x}': 'This lesson: {1}{2}{3}', '· 单词 {n} 个': '· {1} {1|word|words}', '· 精听 {n} 句': '· {1} {1|sentence|sentences}', '你导入的文章': 'Your imported text', '对话': 'Dialogue', '这节音频放不了，点「换一节」重新拿一节': "This lesson can't be played. Tap “New lesson” to get another", '第 {n} 句': 'Sentence {1}', '导入的文章 {n} 句': 'Imported text: {1} {1|sentence|sentences}', '· 导入的文章 {n} 句': '· Imported text: {1} {1|sentence|sentences}', '这一节 {x}{x}{x}{x}': 'This lesson: {1}{2}{3}{4}',
+  });

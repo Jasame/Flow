@@ -1,5 +1,8 @@
   /* ---------- English: the Me and Practice tabs, the guide's frame, What's new (81-me.js 49-practice.js 49-guide.js 83-updates.js); docs/english-ui.md has the terms ---------- */
   enTable({
+    // 81-privacy.js guardianSheet: under 14, a feature that hands the learner's words to AI
+    '先告诉家长': 'Tell a parent first',
+    '这一步会把你写的、说的或导入的文字交给 AI 处理。不满 14 岁，需要先告诉家长（或监护人），得到同意以后再用。学材料、背单词、做题不受影响。': 'This step sends what you wrote, said or imported to AI. Under 14, tell a parent or guardian first and use it once they agree. Texts, words and questions are not affected.',
     // 49-guide.js (the frame only: the guide itself stays Chinese)
     '指南目录': 'Guide contents', '下载 PDF 版': 'Download PDF', '去练习': 'Go to Practice', '回到目录': 'Back to contents',
     '在指南里搜索': 'Search the guide', '搜一搜：比如 复习、录音、提醒': 'Search (the guide is in Chinese)',

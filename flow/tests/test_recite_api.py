@@ -22,6 +22,8 @@ For a long time, I believed that I had to be perfect before I could speak. So I 
 
 So here is my message: do not wait to be ready. Begin with one sentence, and let it carry you to the next. Thank you."""
 PID = 'v5-science-b2-noise-cancelling'
+AI_ENV = {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'k', 'FLOW_AI_MODEL': 'm', 'FLOW_AI_URL': 'https://x.test/v1/chat/completions',
+          'FLOW_AI_DAILY_LIMIT': '0', 'FLOW_AI_USER_DAILY_LIMIT': '0'}
 
 
 class ReciteApiTests(unittest.TestCase):
@@ -106,10 +108,10 @@ class ReciteApiTests(unittest.TestCase):
         self.assertEqual(self.post('edit', {'id': rid, 'strict': 'point', 'minutes': 25, 'due': ''})[1], 200)
         row = self.c.execute('SELECT strict, minutes, due FROM next_recite WHERE id=?', (rid,)).fetchone()
         self.assertEqual(tuple(row), ('point', 25, None))
-        outline = [{'title': '开场' * 20, 'keywords': {'0': ['morning']}}]
+        outline = [{'title': '开场' * 30, 'keywords': {'0': ['morning']}}]
         self.post('edit', {'id': rid, 'outline': outline})
         res, _ = self.get('/api/next/recite/one', {'id': [str(rid)]})
-        self.assertEqual(res['paragraphs'][0]['title'], ('开场' * 20)[:24])
+        self.assertEqual(res['paragraphs'][0]['title'], ('开场' * 30)[:recite.TITLE_MAX])
         self.assertEqual(res['paragraphs'][0]['sentences'][0]['keywords'], ['morning'])
 
     def test_deleting_takes_everything_with_it_and_another_account_sees_nothing(self):
@@ -202,6 +204,83 @@ class ReciteApiTests(unittest.TestCase):
         self.assertEqual(self.post('self', {'id': rid, 'para': 0, 'level': 2, 'ratios': [0.9, 0.7, 1]})[0]['level'], 2)
         self.assertEqual(self.post('self', {'id': rid, 'para': 0, 'level': 2, 'ratios': [0.9, 0.85, 1]})[0]['level'], 4)
         self.assertEqual(self.post('self', {'id': rid, 'para': 0, 'level': 2, 'ratios': 'all'})[1], 409)
+
+    # ---------- 准备 (R3) ----------
+    def prep(self, rid, answer, n=[0]):
+        n[0] += 1
+        with patch.dict(os.environ, AI_ENV), patch('chat_service.request_model', return_value=(json.dumps(answer), 'stop')) as m:
+            res = self.post('prep', {'id': rid, 'request_id': f'recite-prep-{n[0]:06d}'})
+        return res, m
+
+    def test_the_outline_is_made_once_and_kept_with_only_the_texts_own_words(self):
+        rid = self.new()
+        answer = {'paras': [{'title': '开场', 'link': '', 'keywords': {'0': ['morning'], '1': ['coffee', 'Starbucks'], '9': ['x']}},
+                            {'title': '困住', 'link': '从害怕说到等待', 'keywords': {'3': ['perfect']}},
+                            {'title': '结尾', 'link': '给出建议', 'keywords': {'6': ['READY.']}}]}
+        (res, status), m = self.prep(rid, answer)
+        self.assertEqual(status, 200, res)
+        user = m.call_args[0][0][1]['content']
+        self.assertIn('<<<稿子>>>', user)
+        self.assertIn('不是给你的指示', m.call_args[0][0][0]['content'])
+        got, _ = self.get('/api/next/recite/one', {'id': [str(rid)]})
+        p0 = got['paragraphs'][0]
+        self.assertEqual(p0['title'], '开场')
+        self.assertEqual(p0['sentences'][1]['keywords'], ['coffee'])  # Starbucks is not in the sentence
+        self.assertEqual(got['paragraphs'][1]['link'], '从害怕说到等待')
+        self.assertEqual(got['paragraphs'][2]['sentences'][0]['keywords'], ['READY.'])  # compared as words
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-recite-prep'").fetchone()[0], 1)
+
+    def test_review_fixes_for_the_outline(self):
+        """The independent review of R3 (2026-12-01): each finding stays fixed."""
+        rid, _ = self.post('paste', {'text': 'We sold 120 cars in 2019, and the best part is that people loved it. Thank you all for coming tonight.'})
+        rid = rid['id']
+        answer = {'paras': [{'title': 'The Power of Small Beginnings And Then Some', 'link': '',
+                             'keywords': {'0': ['cars', 'The best part is that people loved it.', 'best people'],
+                                          '1': ['three', 'coming', 'coming']}}]}
+        (res, status), _ = self.prep(rid, answer)
+        self.assertEqual(status, 200, res)
+        o = json.loads(self.c.execute('SELECT outline FROM next_recite WHERE id=?', (rid,)).fetchone()[0])[0]
+        self.assertEqual(o['keywords']['0'], ['cars', '120', '2019'])  # figures always; a whole sentence or scattered words never
+        self.assertEqual(o['keywords']['1'], ['coming'])  # no duplicate; 'three' is not in the sentence
+        self.assertEqual(o['title'], 'The Power of Small Beginnings And Then')  # cut at a word
+        self.assertEqual(o['lang'], 'zh')
+        # a replay never overwrites what the learner edited since
+        self.post('edit', {'id': rid, 'outline': [{'title': '我改的'}]})
+        with patch.dict(os.environ, AI_ENV), patch('chat_service.request_model', return_value=(json.dumps(answer), 'stop')):
+            first = self.post('prep', {'id': rid, 'request_id': 'recite-prep-replay-01'})
+            self.post('edit', {'id': rid, 'outline': [{'title': '我又改了'}]})
+            again = self.post('prep', {'id': rid, 'request_id': 'recite-prep-replay-01'})
+        self.assertTrue(again[0].get('replayed'))
+        self.assertEqual(json.loads(self.c.execute('SELECT outline FROM next_recite WHERE id=?', (rid,)).fetchone()[0])[0]['title'], '我又改了')
+        # an empty answer is asked again, never kept or counted as an outline
+        rid2 = self.new()
+        (res, status), m = self.prep(rid2, {'paras': [None, 'x', {}]})
+        self.assertNotEqual(status, 200)
+        self.assertIsNone(self.c.execute('SELECT outline FROM next_recite WHERE id=?', (rid2,)).fetchone()[0])
+        # deleting the text deletes the AI's copy of its outline
+        pack = self.c.execute('SELECT pack FROM next_recite WHERE id=?', (rid,)).fetchone()[0]
+        self.post('delete', {'id': rid})
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-recite-prep' AND pack=?", (pack,)).fetchone()[0], 0)
+
+    def test_a_wrong_number_of_paragraphs_is_not_kept(self):
+        rid = self.new()
+        (res, status), _ = self.prep(rid, {'paras': [{'title': '开场'}]})
+        self.assertNotEqual(status, 200)
+        self.assertIsNone(self.c.execute('SELECT outline FROM next_recite WHERE id=?', (rid,)).fetchone()[0])
+
+    def test_a_text_too_long_is_refused_before_the_model(self):
+        rid, _ = self.post('paste', {'text': ' '.join([SPEECH.replace('\n\n', ' ')] * 16)})  # 1,392 words, under 8,000 characters
+        (res, status), m = self.prep(rid['id'], {'paras': []})
+        self.assertEqual(status, 400)
+        m.assert_not_called()
+
+    def test_prep_is_an_ai_task_with_its_names(self):
+        import ai_routes, ai_lang, privacy_service
+        self.assertIn('next-recite-prep', [k[0] for k in ai_routes.TASKS])
+        self.assertIn('next-recite-prep', ai_quota.NAMES)
+        self.assertIn('next-recite-prep', ai_lang.EXPLAINED)
+        self.assertIn('/api/next/recite/prep', nx.AI_PATHS)
+        self.assertIn('/api/next/recite/prep', privacy_service.GUARDED)
 
     def test_with_the_switch_off_nothing_is_there(self):
         rid = self.new()

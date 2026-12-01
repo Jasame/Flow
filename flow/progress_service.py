@@ -75,7 +75,7 @@ def _bounds(now):
 
 # What makes a study day, for 每周目标 and for 我的进步's 学习天数 alike: anything learned. A step of a material (the
 # first time or again), a review, a relisten, easy reading, a scored practice (dictation, speaking, writing ...) or an answered question.
-DAY_TABLES = ('next_progress', 'next_step_log', 'next_reviews', 'next_relisten', 'next_easy_reads', 'next_skill_events', 'learning_events')
+DAY_TABLES = ('next_progress', 'next_step_log', 'next_reviews', 'next_relisten', 'next_easy_reads', 'next_skill_events', 'learning_events', 'next_recite_tries')
 
 
 def study_days(c, uid, since=0, until=None):

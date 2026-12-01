@@ -365,6 +365,8 @@ with app.db() as c:
             # from an essay two days ago (练习记录: its lab_jobs row and the rid on the card, 「来自 … ›」)
             c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)",
                       (uid, 'ui-split-essay', 'next-essay', PID, 'writing', '', 'complete', json.dumps({'level': 'B1', 'fixes': [{'from': 'they go', 'to': 'they went'}]}), now - 2 * 86400, now - 2 * 86400))
+            # what was written then (练习记录 「你写的」; 改完再写一遍 makes its gap in this sentence)
+            c.execute("UPDATE lab_jobs SET answer=? WHERE user_id=? AND request_id='ui-split-essay'", ('Yesterday they go to the park. It was sunny, and everyone was happy.', uid))
             __import__('skills_service').add_mistake(c, uid, 'fix', 'went', 'fix:' + nx._norm('they go > they went'), '过去发生的事用过去式', 'Yesterday they go to the park.', 'writing',
                                                      pack=PID, extra={'from': 'they go', 'kind': 'essay', 'rid': 'ui-split-essay'})
         if name == 'xtra':  # only words whose back has the AI block (seeded below), so the first card has it; no word book

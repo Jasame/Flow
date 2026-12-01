@@ -202,6 +202,32 @@ class HeardTests(Db):
             self.send(c, item, lesson='lesson-tomorrow', at=self.now + DAY)
             self.assertEqual([r['day'] for r in self.rows(c)], [rl._cn_day(self.now - DAY), rl._cn_day(self.now), rl._cn_day(self.now)])
 
+    def test_the_page_may_send_only_what_it_played(self):
+        import listen_mix
+        with app.db() as c:
+            k = self.card(c)
+            items = [{'kind': 'words', 'card': k, 'count': 3, 'seconds': 20}, {'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}]
+            with patch.object(listen_mix, 'heard', return_value=items) as h:
+                body, status = rl.heard_record(c, self.uid, {'lesson': self.LESSON, 'played': [[0, 80]]}, self.now)
+                self.assertEqual((status, body['kept'], body['today']['seconds']), (200, 2, 80))
+                self.assertEqual(h.call_args[0][1:], (self.uid, self.LESSON, [[0, 80]]))
+            with patch.object(listen_mix, 'heard', return_value=[]):
+                self.assertEqual(rl.heard_record(c, self.uid, {'lesson': self.LESSON, 'played': [[0, 0.1]]}, self.now)[1], 200)
+            self.assertEqual(rl.heard_record(c, self.uid, {'lesson': 'no-such-lesson', 'played': [[0, 9]]}, self.now)[1], 404)
+            for bad in ([], 'x', [[0, 1]] * 501):
+                self.assertEqual(rl.heard_record(c, self.uid, {'lesson': self.LESSON, 'played': bad}, self.now)[1], 400, str(bad)[:20])
+
+    def test_their_own_article_counts_the_time_and_never_which_one(self):
+        with app.db() as c:
+            own = {'kind': 'own', 'count': 1, 'seconds': 50, 'pack': 'import-secret-1'}
+            body, status = self.send(c, [own, {**own, 'seconds': 30}])
+            self.assertEqual((status, body['today']), (200, {'seconds': 80, 'cards': [], 'packs': []}))
+            self.assertEqual([(r['kind'], r['ref'], r['word'], r['seconds']) for r in self.rows(c)], [('own', 'own', None, 80)])
+            self.assertNotIn('secret', json.dumps(self.rows(c)))
+            self.send(c, [own, {**own, 'seconds': 30}])  # sent again: nothing added
+            self.assertEqual(rl.heard_today(c, self.uid, self.now)['seconds'], 80)
+            self.assertEqual(rl.heard_cards(c, self.uid, self.now - DAY), {})
+
     def test_bad_reports_are_refused(self):
         with app.db() as c:
             good = {'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}

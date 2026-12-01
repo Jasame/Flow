@@ -301,12 +301,13 @@ TAP_LABEL = {
     'home-resume': '今日 · 继续上次', 'home-news': '今日 · 今日一读', 'home-mine': '今日 · 我的材料', 'home-start': '今日 · 开始今天的练习', 'today-view-list': '今日 · 换成列表', 'today-view-cards': '今日 · 换成卡片', 'today-edit': '今日 · 调整顺序', 'today-edit-done': '今日 · 调整顺序 · 完成', 'home-pick': '今日 · 也可以读', 'home-more': '今日 · 更多材料',
     'practice-tip': '练习 · 今天建议',
     'practice-review-other': '练习 · 错题和句型复习',  # 练习 → 复习 (49-practice.js)
+    'practice-walk': '练习 · 随身听',  # 换个地方练 (27-walk.js)
     'words-plan': '单词 · 词书计划', 'words-confuse': '单词 · 辨析', 'words-mistake': '单词 · 错题本', 'words-test': '单词 · 测词汇量', 'words-import': '单词 · 导入',
     'words-stats': '单词 · 展开统计', 'confuse-how': '词汇辨析 · 展开怎么区分', 'read-gains': '读 · 展开这篇的收获', 'listen-preread': '听 · 展开读前生词',
     'study-origin': '学习页 · 看来源', 'notice-install': '今日 · 提醒：放到桌面',
     'me-growth': '我的 · 我的进步', 'me-report': '我的 · 这周的报告', 'me-mistake': '我的 · 错题本',
     # 练习记录 (86-history.js, B9 2026-11-27): the tile, a row, 之前练过 under a practice page, and what is done on a record
-    'home-route': '今日 · 路线那一行', 'path-pick': '能力 · 路线：换一段', 'path-milestone': '能力 · 路线：点一条里程碑', 'me-history': '我的 · 练习记录', 'history-row': '练习记录 · 点开一条', 'report-history': '周报 · 练习记录', 'history-add-mistake': '练习记录 · 把一处改法加进错题本', 'history-fold': '练习页 · 展开之前练过', 'history-again': '练习记录 · 再练一次',
+    'home-route': '今日 · 路线那一行', 'path-pick': '能力 · 路线：换一段', 'path-milestone': '能力 · 路线：点一条里程碑', 'redo-write': '批改之后 · 把改过的地方自己再写一遍', 'me-history': '我的 · 练习记录', 'history-row': '练习记录 · 点开一条', 'report-history': '周报 · 练习记录', 'history-add-mistake': '练习记录 · 把一处改法加进错题本', 'history-fold': '练习页 · 展开之前练过', 'history-again': '练习记录 · 再练一次',
     'history-mistakes': '练习记录 · 去错题本复习', 'history-delete': '练习记录 · 删除这一次', 'history-delete-all': '练习记录 · 删除全部记录',
     'me-level': '我的 · 学习目标和水平', 'me-voice': '我的 · 朗读声音', 'me-habits': '我的 · 使用习惯', 'me-remind': '我的 · 提醒和每周邮件', 'me-install': '我的 · 添加到桌面',
     'trial-level': '试读之后 · 选学习目标',

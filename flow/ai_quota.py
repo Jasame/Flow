@@ -33,9 +33,10 @@ NAMES = {
     'next-translate': ('翻译批改', 'Translation feedback'), 'next-transsrc': ('翻译练习的中文句子', 'Sentence to translate'),
     'next-retell': ('复述点评', 'Retelling feedback'), 'next-dialog': ('情景对话', 'Role-play'),
     'next-ielts': ('雅思口语', 'IELTS Speaking'), 'next-two-ask': ('听两句、答一句：出题', 'Two lines, one reply: question'),
-    'next-two-check': ('听两句、答一句：批改', 'Two lines, one reply: feedback'), 'next-explain': ('句子讲解', 'Sentence explanation'),
+    'next-two-check': ('听两句、答一句：批改', 'Two lines, one reply: feedback'), 'next-resay': ('改后重说：AI 听一下', 'Say it again: AI check'), 'next-explain': ('句子讲解', 'Sentence explanation'),
     'next-variant': ('难度改写', 'Easier or harder version'), 'next-examples': ('AI 例句', 'AI example sentences'),
     'next-enrich': ('导入文章出题', 'Questions for your text'), 'next-shadow': ('跟读', 'Shadowing'),
+    'next-recite-prep': ('背稿：准备', 'Recitation: prep'),
     'next-say': ('单词发音', 'Word pronunciation'), 'next-assess-speaking': ('能力测评：口语', 'Skills test: speaking'),
     'next-assess-writing': ('能力测评：写作', 'Skills test: writing'), 'next-zh': ('看中文', 'Show Chinese'),
     'context-help': ('随堂提示', 'Hints'), 'chat': ('导师问答', 'Ask the tutor'), 'coach': ('学习教练', 'Study coach'),
@@ -211,6 +212,11 @@ def prune(c, now=None):
             n += c.execute('DELETE FROM feedback_disputes WHERE job IN (SELECT id FROM lab_jobs WHERE created<?)', (old,)).rowcount
         if _table(c, 'teaching_corrections'):  # the old dispute route's copy of the result (its first 1,200 characters): no longer than it
             n += c.execute("DELETE FROM teaching_corrections WHERE kind='feedback' AND ref IN (SELECT id FROM lab_jobs WHERE created<?)", (old,)).rowcount
+        # 「让 AI 听一下」 tries (next-resay) hold the learner's line: they go with their record, however recent they are
+        n += c.execute("DELETE FROM lab_jobs WHERE kind='next-resay' AND CASE WHEN json_valid(result) THEN json_extract(result,'$.record') END "
+                       "IN (SELECT 'j' || id FROM lab_jobs WHERE created<?)", (old,)).rowcount
+        if _table(c, 'next_redo'):  # 改完再写、再说 tries: they hang on the row (ON DELETE CASCADE); said here too, whatever the connection
+            n += c.execute('DELETE FROM next_redo WHERE job IN (SELECT id FROM lab_jobs WHERE created<?)', (old,)).rowcount
         n += c.execute('DELETE FROM lab_jobs WHERE created<?', (old,)).rowcount
     n += __import__('recite').prune(c, now)  # 背稿: each recitation's transcript lined up, as long as the AI result it came from
     c.commit()

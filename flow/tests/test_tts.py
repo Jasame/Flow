@@ -431,6 +431,22 @@ class OwnTests(RouteTests):
         self.assertEqual(tts.have(self.c, 2, {'pack': self.pid, 'voice': 'us-f', 'texts': texts})[1], 404)
         self.assertEqual(len(self.gw.seen), len(texts))
 
+    def test_under_14_without_a_guardian_my_article_is_not_sent_to_the_voice_service(self):
+        # the learner's own text goes to AI only as their other words do (privacy_service.GUARDED): both ways in, the
+        # button and the background job after importing, are refused until a guardian's agreement is on record
+        self.c.execute("UPDATE users SET age_band='u14', guardian_ok=NULL WHERE id=1"); self.c.commit()
+        body, st = tts.post(self.c, 1, {'text': self.first, 'pack': self.pid})
+        self.assertEqual((st, body['code']), (403, 'guardian'))
+        with patch.object(tts, 'CONNECT', app.db):
+            tts.start_pack(1, self.pid, wait=True, pause=0)
+        self.assertEqual(self.gw.seen, [])
+        self.assertFalse((self.data / 'tts-own' / '1').exists())
+        self.assertEqual(tts.post(self.c, 1, {'text': 'An AI reply still has its voice.'})[1], 200)  # the site's text: as before
+        self.c.execute('UPDATE users SET guardian_ok=? WHERE id=1', (time.time(),)); self.c.commit()
+        self.assertEqual(tts.post(self.c, 1, {'text': self.first, 'pack': self.pid})[1], 200)
+        self.c.execute("UPDATE users SET age_band='14-17', guardian_ok=NULL WHERE id=1"); self.c.commit()
+        self.assertEqual(tts.post(self.c, 1, {'text': nx.sentences(self.TEXT)[1], 'pack': self.pid})[1], 200)  # 14 and over: no agreement asked
+
     def test_deleting_the_article_or_the_account_takes_the_voice_with_it(self):
         import import_service as im
         tts.post(self.c, 1, {'text': self.first, 'pack': self.pid})
