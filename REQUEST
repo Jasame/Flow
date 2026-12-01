@@ -1,3 +1,3 @@
-4b0b50cf2405695a4cce65f55d9e8c7a1f53bd90 bb1c332903ba031e6b4f3928d7483a6f7fd1e28ef5a8d57f1541c9a15de76350 e2e light ref=build-0be1869c05d2 tag=b191 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b191 main: Merge pull request #582 from Jasame/recite-core = build of 0be1869c05d2
+d30920d0dff50b11ab925e2344fcf7a1a5eae99a ee267e9c3a5e09f2026c833fe2756011ac23e3fb04e8001881e1bd7363a34200 e2e light ref=build-b78a0b1a1745 tag=b192 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b192 main: Merge pull request #584 from Jasame/class-count-words = build of b78a0b1a1745
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
