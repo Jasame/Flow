@@ -398,6 +398,7 @@ flow/tests/test_foundation.py
 flow/tests/test_front_layout.py
 flow/tests/test_goal_recommend.py
 flow/tests/test_growth.py
+flow/tests/test_guardian_sweep.py
 flow/tests/test_guide.py
 flow/tests/test_harmony_link_console.py
 flow/tests/test_history.py

@@ -1,5 +1,7 @@
   /* ---------- English: what the server writes for the pages (next_service, skills_service, vocab_service, output_service, progress_service); docs/english-ui.md has the terms ---------- */
   enTable({
+    // privacy_service.GUARDIAN_MSG: under 14 with no guardian's agreement, a feature that hands the learner's words to AI
+    '这一步会把你写的、说的或导入的文字交给 AI 处理。不满 14 岁需要先告诉家长（或监护人）并得到同意，在弹出的窗口里勾选后就能用。': 'This step sends what you wrote, said or imported to AI. Under 14, tell a parent or guardian first and get their OK, then tick the box in the window that opens.',
     // next_service.py: the levels (level_label on 今日 「按「入门（A2）」…」, 起点检查 「入门：…」) and what each means; the goals and
     // targets are in 01-en-shell.js
     '入门': 'Elementary', '中级': 'Intermediate', '中高级': 'Upper intermediate', '高级': 'Advanced',
