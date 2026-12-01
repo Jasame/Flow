@@ -22,7 +22,7 @@ class CardAgainTests(unittest.TestCase):
         self.ok = {1: True, 2: False, 3: True}       # 2: has not agreed to 用户协议 / 数据存放在香港
         self.young = {3}                              # 3: under 14, no guardian's agreement
         for p in (patch.object(pv, 'consented', lambda u: self.ok[u['id']]), patch.object(pv, 'needs_guardian', lambda u: u['id'] in self.young),
-                  patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'})):
+                  patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}), patch('vertex_auth.ai_enabled', return_value=True)):
             p.start(); self.addCleanup(p.stop)
 
     def tearDown(self):
@@ -92,6 +92,52 @@ class CardAgainTests(unittest.TestCase):
             ca.nightly(self.c, NIGHT)
             ca.nightly(self.c, NIGHT + 300)
         self.assertEqual(ca.tonight(self.c, NIGHT + 300), 1)          # one a night when the cap is one
+
+    def test_a_failing_batch_is_given_up_after_two_tries_and_the_queue_moves_on(self):  # independent review, finding 1
+        old = self.card(1, 'a apple', 'an apple', 'I ate a apple.')
+        new = self.card(1, 'He go', 'He goes', 'He go to school every day.')
+        calls = []
+
+        def ask(msgs):
+            calls.append([x['to'] for x in json.loads(msgs[1]['content'].split('材料：', 1)[1].split('\n\n', 1)[0])])
+            if 'He goes' in calls[-1]:
+                raise ValueError('content inspection')   # one sentence the provider always refuses
+            return {'items': [{'k': 0, 'kind': 'cloze', 'prompt': 'They ate ___ orange.', 'answer': 'an'}]}
+        with patch.object(ca, 'ask', ask), patch.object(ca, 'PER_CALL', 1), patch('ai_routes.batch_stop', return_value=False):
+            for t in range(4):
+                ca.nightly(self.c, NIGHT + 300 * t)
+        self.assertEqual(calls, [['He goes'], ['He goes'], ['an apple']])  # tried twice, given up, then the older card
+        self.assertEqual((self.extra(new)['again_tries'], 'again' in self.extra(new)), (2, False))
+        self.assertIn('again_at', self.extra(new))
+        self.assertEqual(self.extra(old)['again']['answer'], 'an')
+
+    def test_cards_of_accounts_left_out_never_hold_the_queue(self):  # independent review, finding 2
+        mine = self.card(1, 'He go', 'He goes', 'He go to school every day.')
+        for n in range(60):                                         # newer cards of an account that has not agreed
+            self.card(2, 'She go %d' % n, 'She goes %d' % n, 'She go home.')
+        got = [r['id'] for r, _ in ca.pending(self.c, 10)]
+        self.assertEqual(got, [mine])
+
+    def test_only_the_learners_sentence_is_sent_and_compared(self):  # independent review, finding 3
+        para = 'I like my school. Every morning he go to school by bus. It is far.'
+        cid = self.card(1, 'he go', 'he goes', para)
+        r = self.c.execute('SELECT * FROM next_cards WHERE id=?', (cid,)).fetchone()
+        self.assertEqual(ca.sentence(r, {'from': 'he go'}), 'Every morning he go to school by bus.')
+        copied = {'kind': 'zh', 'prompt': '每天早上他坐公交上学。', 'answer': 'Every morning he go to school by bus.'}
+        self.assertIsNone(ca.check(copied, r, {'from': 'he go'}))  # the learner's own sentence again: not kept
+        text = ca.messages([(r, {'from': 'he go'})])[1]['content']
+        self.assertIn('Every morning he go to school by bus.', text)
+        self.assertNotIn('I like my school', text)
+
+    def test_cards_known_or_with_an_extra_that_is_not_an_object_are_left_alone(self):  # finding 4
+        a = self.card(1, 'He go', 'He goes', 'He go to school every day.')
+        b = self.card(1, 'a apple', 'an apple', 'I ate a apple.')
+        self.c.execute("UPDATE next_cards SET extra='[1,2]' WHERE id=?", (a,))
+        self.c.execute('UPDATE next_cards SET known=1 WHERE id=?', (b,)); self.c.commit()
+        self.assertEqual(ca.pending(self.c, 10), [])
+        with patch.object(ca, 'ask', side_effect=AssertionError('asked')), patch('ai_routes.batch_stop', return_value=False):
+            self.assertEqual(ca.nightly(self.c, NIGHT), 0)
+        self.assertEqual(self.c.execute('SELECT extra FROM next_cards WHERE id=?', (a,)).fetchone()[0], '[1,2]')
 
 
 if __name__ == '__main__':
