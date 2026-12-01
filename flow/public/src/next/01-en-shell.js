@@ -169,7 +169,7 @@
     '建好班以后，班级上会显示 6 位邀请码。发给学生，学生在「我的 → 班级」里输入就加进来了。': 'Once the class is made, its 6-character invite code shows on it. Send it to students; they enter it in Me → Class to join.',
     '看全班汇总': 'See the class summary',
     // 82-class.js: 班级本周练 (第一期, the 内测版): the teacher's pick, and the whole class's numbers (never who did not)
-    '本周练': "This week's practice", '挑本周练': "Pick this week's practice", '换一个': 'Change', '这周不练了': 'No practice this week',
+    '本周练': "This week's practice", '挑本周练': "Pick this week's practice", '这周不练了': 'No practice this week',
     '设为本周练': "Set as this week's", '精选文章': 'Featured text', '语法点': 'Grammar point', '这周': 'This week', '搜标题': 'Search titles',
     '{x} · {n}-{n}-{n} 挑的': '{1} · picked {2}-{3}-{4}', '本周练 · {x} · 老师推荐': "This week's practice · {1} · from your teacher",
     '你：已练': 'You: done', '你：还没练': 'You: not yet', '老师这周还没有挑本周练。': "Your teacher hasn't picked this week's practice yet.",
