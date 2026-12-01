@@ -187,7 +187,7 @@ class OldSafariTests(unittest.TestCase):
         # PRODUCT-CHANGES 10: 「早上好」 clipped at the top on a phone. With html.bar-off (phones, 04-home-app.js) the page
         # starts under the status bar and its strip keeps the page's colour, so nothing scrolled shows through the notch.
         css = (NEXT / 'src' / 'next' / '98-home-app.css').read_text(encoding='utf-8')
-        phone = css[css.index('@media (max-width:759px){'):]
+        phone = css[css.index('@media (max-width:959px){'):]  # phones and big phones (B8 12-01: tabs at the foot up to 959)
         phone = phone[:phone.index('\n}') + 2]
         self.assertIn('html.bar-off body{padding-top:var(--sat)}', phone)
         strip = re.search(r'html\.bar-off body::before\{([^}]*)\}', phone).group(1)
