@@ -368,6 +368,7 @@ flow/tests/test_beta_tools.py
 flow/tests/test_channels.py
 flow/tests/test_chat.py
 flow/tests/test_class_signup.py
+flow/tests/test_class_week.py
 flow/tests/test_classes.py
 flow/tests/test_coach.py
 flow/tests/test_console_ai_quota.py
