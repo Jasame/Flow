@@ -5106,6 +5106,35 @@ def shell_run(pw):
         pg.unroute(two_url)
         check(dev, '练习记录, 听两句答一句: the question when it was kept, 说到了 / 意思还没到, the phrase to learn in bold with 收藏, 看了提示 where the hint was used, no 你写的, 再练一次 to that practice',
               tr['q'] == [True, False] and tr['st'] == ['说到了', '意思还没到'] and tr['bold'] == 'catch up on' and tr['keep'] == 1 and tr['hint'] and not tr['own'] and tr['again'] == f'#/two/{PID}' and tr['solid'] == 1 and not tr['sideways'], tr)
+        # 写作批改 and 口语测评 as records (stand-ins; B9 12-01: nobody watched these two): the title, no sideways scroll, one
+        # solid button (再练一次); 写作批改 shows the marking with what was written folded; a 测评 with feedback can be deleted
+        today = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600))
+        write_rec = {'id': 'j66', 'kind': 'write', 'type': 'writing', 'title': '工作邮件', 'label': '写作批改', 'at': int(time.time()), 'day': today, 'score': '', 'note': '改了 1 处',
+                     'round': None, 'lang': 'zh', 'minutes': 5, 'answer': None, 'said': None, 'fixes': {'total': 1, 'kept': 1}, 'saved': [], 'again': '#/write/email',
+                     'result': {'type': 'email', 'task': '告诉客户发货晚一周', 'text': 'Dear Mr. Chen,\n\nThe delivery will be late one week.\n\nBest regards,\nLi Hua',
+                                'comment': '结构清楚。', 'level': 'B1', 'scores': {'content': 4, 'organization': 4, 'accuracy': 3, 'range': 3},
+                                'fixes': [{'from': 'late one week', 'to': 'a week late', 'why': '时间放在 late 前面'}],
+                                'sentences': [{'original': 'The delivery will be late one week.', 'better': 'The delivery will be a week late.', 'fixes': [0]}],
+                                'corrected': 'Dear Mr. Chen,\n\nThe delivery will be a week late.\n\nBest regards,\nLi Hua'}}
+        assess_rec = {'id': 'a55', 'kind': 'assess', 'type': 'assess', 'title': '口语', 'label': '能力测评', 'at': int(time.time()), 'day': today, 'score': 'B1', 'note': '',
+                      'round': None, 'lang': 'zh', 'minutes': None, 'answer': None, 'said': None, 'fixes': {'total': 1, 'kept': 1}, 'saved': [], 'again': '#/radar/test/speaking',
+                      'result': {'strength': '说得流利。', 'next': ['多用连接词'], 'transcript': 'I very like my hometown.',
+                                 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}}
+        for rec_id, stand in (('j66', write_rec), ('a55', assess_rec)):
+            url = lambda u, rec_id=rec_id: '/api/next/history/' + rec_id in u
+            pg.route(url, lambda route, stand=stand: route.fulfill(json=stand))
+            go(pg, '#/history/' + rec_id); pg.wait_for_selector('#view .hist-foot', timeout=8000); pg.wait_for_timeout(300)
+            got = pg.evaluate("""() => ({ h1: document.querySelector('#view h1').textContent.trim(), blocks: [...document.querySelectorAll('#view .hist-blk h2, #view h2')].map(h => h.textContent.trim()),
+              folds: [...document.querySelectorAll('#view .hist-fold summary span:first-child')].map(x => x.textContent.trim()), del: !!document.getElementById('histDel'),
+              solid: document.querySelectorAll('#view .btn.primary').length, again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'),
+              sideways: document.documentElement.scrollWidth > innerWidth })""")
+            pg.unroute(url)
+            if rec_id == 'j66':
+                check(dev, '练习记录, 写作批改: the marking (逐句改错) with what was written folded under 你写的, one solid button (再练一次 to that type), can be deleted',
+                      got['h1'] == '今天的练习' and '逐句改错' in got['blocks'] and '你写的' in got['folds'] and got['solid'] == 1 and got['again'] == '#/write/email' and got['del'] and not got['sideways'], got)
+            else:
+                check(dev, '练习记录, 口语测评: 做得好的地方 and 改进建议, one solid button (再练一次 to that test), can be deleted (its level stays)',
+                      got['h1'] == '今天的练习' and '做得好的地方' in got['blocks'] and '改进建议' in got['blocks'] and got['solid'] == 1 and got['del'] and not got['sideways'], got)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)
