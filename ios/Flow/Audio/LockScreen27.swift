@@ -46,7 +46,7 @@ enum LockScreen27 {
                 if UIApplication.shared.applicationState == .active { try? await m.requestToBecomeSystemPrimary() }
             }
         }
-        let label = LockScreen.labels(title: now.title, i: now.i, n: now.n)
+        let label = LockScreen.labels(title: now.title, i: now.i, n: now.n, section: now.section)
         s.content = GenericContent(id: now.key.isEmpty ? "flow" : now.key, title: label.title, subtitle: label.artist, type: .audio,
                                    duration: now.duration.map { .finite($0) } ?? .continuous, artwork: art)
         s.playbackSnapshot = MediaPlaybackSnapshot(state: state(now), defaultPlaybackRate: now.rate, elapsedTime: now.elapsed, timestamp: Date())

@@ -25,7 +25,7 @@ enum BridgeTestPage {
     <div class="row"><button id="texts">朗读三句</button></div>
     <div class="row"><button id="lrate">锁屏 1.25×</button><button id="lrep">锁屏单句循环</button><button id="lback">锁屏退回 5 秒</button></div>
     <div class="row"><button id="lnorep">锁屏不循环</button><button id="settings">iOS 专属功能</button><button id="feats">开关状态</button><button id="featreset">开关复原</button></div>
-    <div class="row"><button id="offplay">离线播放今天这篇</button></div>
+    <div class="row"><button id="offplay">离线播放今天这篇</button><button id="walk">随身听样例</button></div>
     <div class="row"><button id="buzz">震一下</button><button id="frugal">省电状态</button></div>
     <p class="out" id="feel">feel: -</p>
     <div class="row"><button id="card">小组件数据</button><button id="act">实时活动 3/10</button><button id="actend">结束活动</button></div>
@@ -111,6 +111,21 @@ enum BridgeTestPage {
     const showHash = () => { $('hash').textContent = 'hash: ' + (location.hash || '-'); };
     addEventListener('hashchange', showHash); showHash();
     // 离线朗读包: today's text, its recording at an address that goes nowhere: only the app's own copy can play it
+    // 随身听 (a lesson: one file, its chapters, kept on the phone): a text's recording cut into three chapters
+    $('walk').onclick = async () => {
+      try {
+        const id = 'v5-campus-a2-radio-host';
+        const m = await (await fetch(`/api/next/material?id=${id}&level=A2`)).json();
+        const v = m.audio.version, voice = 'us-f';
+        const t = await (await fetch(`/audio/${voice}/${id}.json?v=${v}`)).json();
+        const ss = t.sentences, cut = Math.max(1, Math.floor(ss.length / 3));
+        const ch = [['单词 第 1 组', 0, cut], ['快过 第 1 组', cut, 2 * cut], ['精听 · 样例', 2 * cut, ss.length]].map(([title, a, b], k) => ({ title, start: k ? ss[a].s : 0, end: b >= ss.length ? ss[ss.length - 1].e : ss[b].s }));
+        const src = `/audio/${voice}/${id}.mp4?v=${v}`;
+        const r = await A.audio.play({ key: 'walk:test', title: '今天的随身听', src, duration: ss[ss.length - 1].e, chapters: ch, pin: { expires: Date.now() / 1000 + 3600 } });
+        if (!r.ok) { fail(r.why); return; }
+        $('note').textContent = `note: walk pinned ${(await A.call('audio.pinned', { src })).pinned} chapters ${ch.length}`;
+      } catch (e) { fail(e); }
+    };
     $('offplay').onclick = async () => {
       try {
         const h = await (await fetch('/api/next/home')).json();
