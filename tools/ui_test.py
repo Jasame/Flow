@@ -2346,6 +2346,7 @@ def walk_check(browser):
     text = pg.text_content('#view')
     check(dev, '随身听 听完了: counts, 听过 not 背过, what was left out', '单词 2 个' in text and '精听 2 句' in text and '导入的文章 1 句' in text and '不算背过' in text and 'serendipity' in text, text[:200])
     pg.click('#wkAsk [data-und="2"]'); pg.wait_for_function("document.querySelector('#wkAsk').textContent.includes('5 天后')", timeout=6000)
+    check(dev, '随身听: 听过 never names the imported text', bool(heard) and 'import-uitest' not in json.dumps(heard), heard[-1:])
     check(dev, '随身听 听完了: the answer about the text goes to 复听', listened == [{'pack': 'campus-a2', 'understood': 2}], listened)
     pg.screenshot(path=str(OUT / f'{dev}-end.png'), full_page=True)
     pg.goto(BASE + '/#/practice'); pg.wait_for_timeout(600)

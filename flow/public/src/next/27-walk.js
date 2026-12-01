@@ -26,7 +26,8 @@
   function walkHeard(lesson, spans) {
     const merged = walkMerge(spans), found = new Map();
     (lesson.chapters || []).forEach(ch => (ch.items || []).forEach(it => {
-      const length = it.end - it.start, kind = it.card ? 'words' : it.pack ? 'listen' : '';
+      // an imported text of the learner's own is not named in the report (no article id is kept: 听过's rule)
+      const length = it.end - it.start, kind = it.card ? 'words' : it.pack && !it.own ? 'listen' : '';
       const got = merged.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, it.end) - Math.max(a, it.start)), 0);
       if (!kind || got <= 0 || length <= 0) return;
       const key = kind + ':' + (it.card || it.pack);
