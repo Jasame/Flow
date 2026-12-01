@@ -21,6 +21,7 @@
     '读对 {n} / {n} 个词': '{1} of {2} words read right', '读了 {n} 遍，这是最后一遍': 'Read {1} times; this is the last one', '去错题本复习这 {n} 个词': 'Review {1} {1|word|words} in the mistake log', '{n} 分': '{1} pts', 'AI 听到的': 'What AI heard',
     '读过的词': 'Words you read', '{n} 个没读准': '{1} to work on', '{n} 个没读准 · 都在错题本里': '{1} to work on · all in your mistake log', '{n} 个没读准 · 其中 {n} 个在错题本里': '{1} to work on · {2} in your mistake log',
     '没读准': 'To work on', '拿不准': 'Not sure', '听起来像': 'Sounded like',
+    '答过的题': 'Questions you answered', '答了 {n} 次，这是最后一次': 'Answered {1} times; this is the last one',
     '你说的话': 'What you said', '{n} 句 · 文字': '{1} {1|line|lines} · text', '文字': 'Text', '再练一次': 'Practise again',
     '练习记录保存 180 天；录音不保存。': 'Practice history is kept for 180 days. Recordings are not kept.',
     '练习记录保存 180 天；录音不保存。只有你自己看得到。': 'Practice history is kept for 180 days. Recordings are not kept. Only you can see it.',

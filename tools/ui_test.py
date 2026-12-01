@@ -4744,6 +4744,21 @@ def shell_run(pw):
         pg.unroute(say_url)
         check(dev, '练习记录, 单词读音: each word says 读准了 / 没读准 / 拿不准 (a reference verdict is not a miss), what it sounded like when it differs, the count in 错题本, 再练一次 to 发音入门',
               sr['st'] == ['读准了', '没读准', '拿不准'] and sr['like'] == [False, True, True] and '1 个没读准 · 都在错题本里' in sr['head'] and sr['again'] == '#/sounds' and sr['solid'] == 1 and not sr['sideways'], sr)
+        # 听两句、答一句 as a record (a stand-in record too): the question, 说到了 / 意思还没到, the note, a better way with the
+        # phrase to learn in bold and 收藏; the learner's own answer is not there (it is not kept)
+        two_rec = {'id': 'j88', 'kind': 'two', 'type': 'speaking', 'title': 'A weekend I remember', 'label': '听两句答一句', 'at': int(time.time()), 'day': time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600)),
+                   'score': '答到了 1 / 2', 'note': '', 'round': None, 'lang': 'zh', 'minutes': 3, 'result': {}, 'answer': None, 'said': None, 'fixes': {'total': 0, 'kept': 0}, 'saved': [], 'again': f'#/two/{PID}',
+                   'items': [{'question': 'What do you usually do on a train?', 'question_zh': '你在火车上通常做什么？', 'met': 'met', 'note': '意思清楚。', 'better': 'I usually [[catch up on]] reading.', 'save': 'catch up on', 'assisted': False, 'tries': 1},
+                             {'met': 'not_yet', 'note': '还没说到原因。', 'better': 'I like it because ...', 'save': '', 'assisted': True, 'tries': 2}]}
+        two_url = lambda url: '/api/next/history/j88' in url
+        pg.route(two_url, lambda route: route.fulfill(json=two_rec))
+        go(pg, '#/history/j88'); pg.wait_for_selector('#view .hist-q', timeout=8000); pg.wait_for_timeout(300)
+        tr = pg.evaluate("""() => ({ q: [...document.querySelectorAll('#view .hist-q')].map(x => !!x.querySelector('.q')), st: [...document.querySelectorAll('#view .hist-q .st')].map(x => x.textContent.trim()),
+          bold: (document.querySelector('#view .hist-q .b b') || {textContent: ''}).textContent, keep: document.querySelectorAll('#view .hist-q [data-keep]').length, hint: document.querySelectorAll('#view .hist-q')[1].textContent.includes('看了提示'),
+          own: !!document.querySelector('#view .hist-own'), again: document.querySelector('#view .hist-main').getAttribute('href'), solid: document.querySelectorAll('#view .btn.primary').length, sideways: document.documentElement.scrollWidth > innerWidth })""")
+        pg.unroute(two_url)
+        check(dev, '练习记录, 听两句答一句: the question when it was kept, 说到了 / 意思还没到, the phrase to learn in bold with 收藏, 看了提示 where the hint was used, no 你写的, 再练一次 to that practice',
+              tr['q'] == [True, False] and tr['st'] == ['说到了', '意思还没到'] and tr['bold'] == 'catch up on' and tr['keep'] == 1 and tr['hint'] and not tr['own'] and tr['again'] == f'#/two/{PID}' and tr['solid'] == 1 and not tr['sideways'], tr)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)
