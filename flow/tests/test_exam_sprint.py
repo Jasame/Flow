@@ -415,6 +415,16 @@ class SprintTests(unittest.TestCase):
         self.assertEqual((code, g['goal']['exam'], len(g['exams'])), (200, 'ielts', 8))
         self.assertEqual(nx.post_public(self.c, None, '/api/next/exam/type', {'exam': 'zk', 'type': 'dialog', 'set': 'dialog-1', 'answers': []})[1], 200)
 
+class ListenTests(unittest.TestCase):
+    def test_a_second_recording_started_gives_the_first_its_button_back(self):
+        # 四六级听力: two passages share one player; starting the second stopped the first without its end, so its button
+        # stayed on 正在播放… and its second listen was lost (review 12-01). A recording that fails to load falls back.
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '42-exam.js').read_text(encoding='utf-8')
+        fn = js[js.index('  function examListen('):js.index('  async function examPaper(')]
+        self.assertLess(fn.index('if (exPlaying) exPlaying();'), fn.index('NAR.stop();'))
+        self.assertIn('exPlaying = done;', fn); self.assertIn('try { ready = await load(); } catch (e) { ready = false; }', fn)
+
+
 class EnglishTests(unittest.TestCase):
     """全英文界面: an English request gets English names and lines; the tables hold what the page draws."""
 

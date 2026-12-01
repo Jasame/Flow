@@ -57,6 +57,8 @@
   // (POST /api/next/writing with exam_paper, writing_service), and shown in the result as 写作批改 shows them.
   const EX_KEYS = ['vocab', 'grammar', 'listening', 'reading'];
   const exWords = t => (t.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || []).length;
+  // the passage playing now: another one started stops it, and its button comes back (NAR.stop drops its end callback)
+  let exPlaying = null;
   function examListen(ps, box) {
     const play = box.querySelector('[data-play]'), note = box.querySelector('[data-note]'), count = box.querySelector('[data-plays]');
     let plays = 0;
@@ -64,14 +66,19 @@
     const load = () => voices.length ? NAR.load(ps.pack, voices.includes(S.voice) ? S.voice : voices[0], ps.audio.version) : Promise.resolve(false);
     play.onclick = async () => {
       if (plays >= 2) return; plays++; play.disabled = true; play.textContent = '正在播放…';
+      if (exPlaying) exPlaying();
       NAR.stop(); TTS.stop(); LONG.stop();
       let over = false;
       const done = () => {
+        if (exPlaying === done) exPlaying = null;
         if (over || !play.isConnected) return; over = true;
         play.disabled = plays >= 2; play.textContent = plays >= 2 ? '已经听了两遍' : '▶ 再听一遍'; count.textContent = `已听 ${plays} / 2 遍`;
       };
+      exPlaying = done;
       // two passages on one page share the one recording player: each is loaded when its own button is tapped
-      if (await load()) { NAR.play(0, null, null, done); return; }
+      let ready = false;
+      try { ready = await load(); } catch (e) { ready = false; }  // no recording after all: the server's voice below
+      if (ready) { NAR.play(0, null, null, done); return; }
       LONG.start({ key: '', texts: splitSentences(ps.body.replace(/^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+/gm, '')), nm: null, pack: ps.pack, title: zhEn('考试练习 · 听力', 'Exam practice · Listening'),
         onState: (state, i, why) => { if (note.isConnected) { note.textContent = why || ''; note.hidden = !why; } if (state === 'idle') done(); },
         onDone: done }, 0);
