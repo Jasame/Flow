@@ -354,6 +354,8 @@ def comprehension_next(c, uid, data, seed=None):
         if not 0 <= a['i'] < len(qs):
             return {'error': '题目不存在'}, 400
         if row['id'] not in packs:
+            if nx.cefr(p) not in GOALS:
+                return {'error': '材料不存在'}, 400
             packs.append(row['id']); done.append([nx.cefr(p), 0, 0])
         k = packs.index(row['id'])
         done[k][1] += int(a.get('choice') == qs[a['i']]['answer']); done[k][2] += 1
@@ -387,7 +389,8 @@ def comprehension_score(c, uid, data):
            'results': [{'pack': a['pack'], 'i': a['i'], 'answer': packs[a['pack']]['questions'][a['i']]['answer']} for a in answers]}
     if uid:
         out['recorded'] = record(c, uid, kind, idx, {'levels': out['levels'], 'pack': answers[0]['pack']})
-        out['use_level'] = use_level(c, uid, out['level'], len(answers)) if nx.phase1() else None
+        if nx.phase1():
+            out['use_level'] = use_level(c, uid, out['level'], len(answers))
     return out, 200
 
 

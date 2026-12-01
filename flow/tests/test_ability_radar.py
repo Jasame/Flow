@@ -97,6 +97,7 @@ class RadarTests(unittest.TestCase):
     def test_on_the_beta_the_check_is_adaptive_and_offers_the_level_it_found(self):
         """测评能改难度、也要测得准 (第一期, loop.md P1 ① P3 ①): one text of four questions at a time; 8 questions or more a
         band away from the level the texts are picked at offer 用 B2 学; off (语流): as before, no offer, no next route."""
+        self.addCleanup(nx.phase1_use, '')
         key = lambda p, q: json.loads(nx._pack_row(self.c, 1, p['pack'])['content'])['questions'][q['i']]['answer']
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
             nx.phase1_use('')
@@ -129,6 +130,12 @@ class RadarTests(unittest.TestCase):
             for bad in ({'kind': 'singing', 'answers': answers}, {'kind': 'reading', 'answers': []}, {'kind': 'reading', 'answers': [{'pack': first['pack'], 'i': 'x'}]}):
                 self.assertEqual(AR.comprehension_next(self.c, 1, bad)[1], 400)
             self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': [{'pack': 'nope', 'i': 0}]})[1], 404)
+            with patch.object(nx, 'cefr', lambda p: 'C2'):  # a text of a level the check has not (only a made-up request sends one)
+                self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': [{'pack': first['pack'], 'i': 0}]})[1], 400)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            r, _ = AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': answers})
+            self.assertNotIn('use_level', r)  # 语流: the answer as before
         nx.phase1_use('')
 
     def test_vocabulary_test_and_starting_check_feed_the_radar(self):

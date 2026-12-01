@@ -149,9 +149,10 @@
     // 测评能改难度、也要测得准 (第一期, the 内测版: t.adaptive): one text at a time, four questions; the server picks the next
     // text's level from the answers so far (ability_radar.comprehension_next), two or three texts in all
     const step = () => t.adaptive ? `第 ${k + 1} 段，最多 ${t.max} 段` : `第 ${k + 1} / ${t.passages.length} 段`;
-    const last = () => !t.adaptive && k + 1 >= t.passages.length;
+    const last = () => k + 1 >= (t.adaptive ? t.max : t.passages.length);
     const submit = async () => {
-      let r; try { r = await api('/api/next/assess/comprehension', { kind, answers }); } catch (e) { toast(e.message); return; }
+      const btn = document.getElementById('aNext'); if (btn) btn.disabled = true;
+      let r; try { r = await api('/api/next/assess/comprehension', { kind, answers }); } catch (e) { if (btn) btn.disabled = false; toast(e.message); return; }
       assessResult(name, r.recorded, `<div class="stack-s">${Object.entries(r.levels).map(([lv, x]) => `<div class="row between small"><span>${zhEn(`${lv} 难度`, `${lv} level`)}</span><span>${x.right} / ${x.of}</span></div>`).join('')}</div>`, r.use_level);
     };
     const show = () => {
@@ -191,13 +192,15 @@
       };
       document.getElementById('aNext').onclick = async () => {
         NAR.stop(); TTS.stop(); LONG.stop();
-        p.questions.forEach(q => answers.push({ pack: p.pack, i: q.i, choice: chosen[q.i] }));
-        if (t.adaptive) {
+        const mine = p.questions.map(q => ({ pack: p.pack, i: q.i, choice: chosen[q.i] }));
+        if (t.adaptive && !last()) {  // this text's answers are kept only once the next text has come (a retry sends them once)
           const btn = document.getElementById('aNext'); btn.disabled = true;
-          let n; try { n = await api('/api/next/assess/next', { kind, answers }); } catch (e) { btn.disabled = false; toast(e.message); return; }
+          let n; try { n = await api('/api/next/assess/next', { kind, answers: answers.concat(mine) }); } catch (e) { btn.disabled = false; toast(e.message); return; }
+          mine.forEach(a => answers.push(a)); p.kept = true;
           if (!n.done && n.passage) { t.passages.push(n.passage); k++; window.scrollTo(0, 0); show(); return; }
           submit(); return;
         }
+        if (!p.kept) { mine.forEach(a => answers.push(a)); p.kept = true; }  // once, however often 交卷 is tapped after an error
         if (++k < t.passages.length) { window.scrollTo(0, 0); show(); return; }
         submit();
       };

@@ -5723,7 +5723,8 @@ def start_run(pw):
         kept = pg.evaluate("fetch('/api/next/home').then(r => r.json()).then(h => [h.profile.level, h.profile.level_source])")
         ctx.close()
         check(dev, '测评 on: the reading check goes one text of four questions at a time (2–3 texts), and 用 B2 学（现在 B1） makes B2 the measured level',
-              2 <= len(seen) <= 3 and all(x[1] == 4 and '最多 3 段' in x[0] and x[2] == '下一段' for x in seen) and btn == '用 B2 学（现在 B1）'
+              2 <= len(seen) <= 3 and all(x[1] == 4 and '最多 3 段' in x[0] for x in seen)
+              and [x[2] for x in seen] == ['下一段'] * (len(seen) - 1) + (['交卷，看结果'] if len(seen) == 3 else ['下一段']) and btn == '用 B2 学（现在 B1）'
               and kept == ['B2', 'placed'] and not errs, (seen, btn, kept, errs[:2]))
         # a new account without settings: the page, written to the account in one call; 今日 then suggests a test
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
