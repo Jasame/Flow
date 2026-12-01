@@ -1481,3 +1481,10 @@
   - #561 练习记录：跟读进记录（记录页、之前练过）（听和说、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46583438206
+
+### b181 · 2026-12-01 13:49
+- main `309a8d6`，构建 `c82371c`
+- 新合并的 PR（自 b180 起）：
+  - #562 练习记录：单词读音进记录（一天一条）（测试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46585621247
