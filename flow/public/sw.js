@@ -9,6 +9,7 @@
 'use strict';
 const SHELL = 'flow-shell-__ASSET__';  // filled in by the server: changes whenever next.js or next.css does
 const AUDIO = 'flow-audio-v1';
+const LESSON = 'flow-lesson-v1';  // 随身听's lesson, kept by the page itself (27-walk.js)
 const SHELL_FILES = ['/', '/next.css?v=__ASSET__', '/next.js?v=__ASSET__', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'];
 const AUDIO_MAX = 160;
 
@@ -22,7 +23,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== AUDIO).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== AUDIO && k !== LESSON).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -30,6 +31,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/audio/listen/')) return;  // a learner's own lesson: not kept with the shared audio
   if (url.pathname.startsWith('/audio/')) { e.respondWith(audio(req, url)); return; }
   if (req.mode === 'navigate') {
     if (url.pathname !== '/' || url.search) return;  // old links with a query string and other pages stay network-only

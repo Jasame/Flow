@@ -39,6 +39,7 @@
     help: '<circle class="w" cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="8"/><path d="M9.8 9.8a2.3 2.3 0 1 1 3.3 2.1c-.7.4-1.1.9-1.1 1.6M12 16.4h.01"/>',  // 帮助
     bars: '<rect class="w" x="4" y="5" width="16" height="15" rx="3"/><path d="M7.5 17v-5M12 17V8M16.5 17v-3"/>',  // 统计
     inbox: '<path class="w" d="M5 15.5h14V19a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M12 4v9.5m0 0l-3.5-3.5m3.5 3.5l3.5-3.5M5 16v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/>',  // 反馈
+    phones: '<path class="w" d="M4.5 14H8v6H6a1.5 1.5 0 0 1-1.5-1.5z"/><path class="w" d="M19.5 14H16v6h2a1.5 1.5 0 0 0 1.5-1.5z"/><path d="M4.5 14H8v6H6a1.5 1.5 0 0 1-1.5-1.5V12a7.5 7.5 0 0 1 15 0v6.5A1.5 1.5 0 0 1 18 20h-2v-6h3.5"/>',  // 随身听
   };
   function fi(name, cls) { return `<svg class="fi${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${FI[name] || ''}</svg>`; }
   function fiTile(name) { return `<span class="fi-tile" aria-hidden="true">${fi(name)}</span>`; }
