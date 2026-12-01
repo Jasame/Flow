@@ -5868,7 +5868,8 @@ def home_app_run(pw):
                 if phone and page == '#/':
                     check(dev, f'{size} {page}: no top bar; --bar-h is the status bar\'s room ({top}px)', bh[1] == 0 and bh[0] == top, bh)
                 else:
-                    check(dev, f'{size} {page}: --bar-h is the top bar\'s height ({bh[1]}px, the inset included)', bh[0] == bh[1] and bh[1] >= 48 + top, bh)
+                    # a phone held sideways has the compact bar (70-input-devices.css, max-height:500px): 44, not 48
+                    check(dev, f'{size} {page}: --bar-h is the top bar\'s height ({bh[1]}px, the inset included)', bh[0] == bh[1] and bh[1] >= (44 if h <= 500 else 48) + top, bh)
             # the five tabs: no back button; a phone has no bar, the page itself clears the Dynamic Island (a wider screen: the
             # logo does); every tab above the home bar
             for page in ('#/', '#/practice', '#/radar', '#/cards', '#/me'):
