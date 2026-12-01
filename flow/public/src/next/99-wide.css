@@ -77,13 +77,18 @@
    the 列表 | 卡片 switch and the reminders above, across both. The wrappers keep a phone's spacing (main>*+* and
    main>.section in 20-motion-graph.css). ---- */
 .today-cols>*+*,.today-main>*+*,.today-side>*+*{margin-top:14px}
+/* 这周's numbers are glued to their words (13-today-views.js numGlue); keep-all keeps the Chinese words whole too, so a
+   narrow phone breaks the line only at 「，」 and 「 · 」, never inside 目标 or 正确率 (B1, 2026-12-01). English text breaks
+   as before. */
+.tv-week .tv-hd b,.tv-week .tv-sub,.tv-week .tv-big{word-break:keep-all}
 .today-side>*+.section{margin-top:28px}
 @media (min-width:1200px){
   body.wide-today #view{max-width:1120px}
   .today-cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:32px;align-items:start}
   .today-cols>.today-side{margin-top:0}
-  /* the column's top in line with the left one's: a notice (a .section card) or, with none, 也可以读 starts it */
-  .today-side>#notice>.section:first-child,.today-side>#notice:empty+.section{margin-top:0}
+  /* the column's top in line with the left one's: whatever starts it (a notice card, the mail line, or with no notice
+     也可以读) has no margin above it */
+  .today-side>#notice>:first-child,.today-side>#notice:empty+.section{margin-top:0}
 }
 
 /* ---- 我的 (81-me.js, signed in) and 单词 (50-words.js, with a plan and words) from 1200: two columns (the user's pick

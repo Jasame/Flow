@@ -6765,9 +6765,19 @@ def devices_run(pw):
             if name == 'w320':
                 # 「目标 4 天」「正确率 74%」: a number never on another line than the word beside it (B8's audit, 10)
                 nb = pg.evaluate("""() => { const out = []; document.querySelectorAll('#weekCard .tv-hd b, #weekCard .tv-sub').forEach(el => {
-                    const t = el.firstChild; if (!t || t.nodeType !== 3) return; const re = /.\u00a0\d+(?:%|\u00a0.)?/g; let mm;
+                    const t = el.firstChild; if (!t || t.nodeType !== 3 || !el.getClientRects().length) return; const re = /.\u00a0\d+(?:%|\u00a0.)?|目标|正确率|学了|记住|学完|新词/g; let mm;
                     while ((mm = re.exec(t.textContent))) { const r = document.createRange(); r.setStart(t, mm.index); r.setEnd(t, mm.index + mm[0].length); out.push([mm[0], r.getClientRects().length]); } }); return out; }""")
-                check(dev, 'w320: 这周\'s numbers stay on one line with their words (目标 4 天, 正确率 74%)', bool(nb) and all(n == 1 for _, n in nb), nb)
+                check(dev, 'w320: 这周\'s numbers stay on one line with their words, and no word is split (目标 4 天, 正确率 74%)', bool(nb) and all(n == 1 for _, n in nb), nb)
+                # the same card in English (a learner with the English interface): nothing sticks out of it
+                ectx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, device_scale_factor=1, locale='zh-CN')
+                ectx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english']['token'], 'url': BASE}])
+                epg = ectx.new_page(); epg.goto(BASE + '/#/', wait_until='networkidle'); settle(epg); epg.wait_for_timeout(300)
+                en = epg.evaluate("""() => { const c = document.getElementById('weekCard'); if (!c) return null; const b = c.getBoundingClientRect();
+                    return { lang: document.documentElement.lang, out: [...c.querySelectorAll('b, .tv-sub')].filter(e => e.getClientRects().length).map(e => Math.round(e.getBoundingClientRect().right - b.right)).filter(x => x > 0),
+                             side: document.scrollingElement.scrollWidth - innerWidth, text: c.querySelector('.tv-hd b').textContent }; }""")
+                if en:
+                    check(dev, 'w320 in English: 这周 stays inside its card, nothing wider than the screen', en['lang'] == 'en' and not en['out'] and en['side'] <= 0, en)
+                ectx.close()
             # 我的 and 单词: from 1200 two columns (who and progress | settings; 今天要背 | tools and the list), narrower one
             for hsh, a_sel, b_sel, label in (('#/me', '.me-main', '.me-side', '我的'), ('#/cards', '.vtoday', '#listSlot', '单词')):
                 go(pg, hsh); pg.wait_for_timeout(300)
