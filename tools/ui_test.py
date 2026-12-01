@@ -6860,6 +6860,20 @@ def devices_run(pw):
                 if en:
                     check(dev, 'w320 in English: 这周 stays inside its card, nothing wider than the screen', en['lang'] == 'en' and not en['out'] and en['side'] <= 0, en)
                 ectx.close()
+            # 我的 and 单词: from 1200 two columns (who and progress | settings; 今天要背 | tools and the list), narrower one
+            for hsh, a_sel, b_sel, label in (('#/me', '.me-main', '.me-side', '我的'), ('#/cards', '.vtoday', '#listSlot', '单词')):
+                go(pg, hsh); pg.wait_for_timeout(300)
+                c = pg.evaluate("""([a, b]) => { const x = document.querySelector(a), y = document.querySelector(b); if (!x || !y) return null;
+                    const r = x.getBoundingClientRect(), q = y.getBoundingClientRect();
+                    return { a: [Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom)], b: [Math.round(q.left), Math.round(q.right), Math.round(q.top)] }; }""", [a_sel, b_sel])
+                if c is None:
+                    check(dev, f'{name}: {label} has {a_sel} and {b_sel}', False, None); continue
+                two = c['b'][0] >= c['a'][1] - 1
+                if w >= 1200:
+                    check(dev, f'{name}: {label} in two columns ({a_sel} on the left, {b_sel} on the right)', two, c)
+                    pg.screenshot(path=str(OUT / f'devices-{name}-{hsh.strip("#/")}.png'))
+                else:
+                    check(dev, f'{name}: {label} in one column', not two and c['b'][2] >= c['a'][3] - 1, c)
             check(dev, f'{name}: no script errors', not errs, errs[:3])
             ctx.close()
         # 复习: on a touch screen the three buttons at the bottom of the screen whatever its width (they went up under the

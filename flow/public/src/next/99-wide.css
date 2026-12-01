@@ -91,6 +91,22 @@
   .today-side>#notice>:first-child,.today-side>#notice:empty+.section{margin-top:0}
 }
 
+/* ---- 我的 (81-me.js, signed in) and 单词 (50-words.js, with a plan and words) from 1200: two columns (the user's pick
+   2026-12-01). 我的: who and the progress tiles on the left, the settings and the rest on the right. 单词: 今天要背, its
+   button and the book on the left, staying in view while the list scrolls; the tools, the stats, the search and the list
+   on the right. Narrower, one column as on a phone (#meTeach keeps main>*+*'s 14 inside its wrapper). ---- */
+.me-main>#meTeach{margin-top:14px}
+@media (min-width:1200px){
+  body.wide-me #view,body.wide-words #view{max-width:1120px}
+  .me-cols{display:grid;grid-template-columns:400px minmax(0,1fr);column-gap:32px;align-items:start}
+  .me-main{position:sticky;top:20px}
+  .me-side>:first-child{margin-top:4px}
+  body.wide-words #view{display:grid;grid-template-columns:400px minmax(0,1fr);column-gap:32px;align-items:start}
+  body.wide-words #view>*{grid-column:2;margin-top:0}
+  body.wide-words #view>.wp-head{grid-column:1/-1}
+  body.wide-words #view>.vtoday{grid-column:1;grid-row:2/span 5;position:sticky;top:20px}
+}
+
 /* ---- 听 and 读 on a laptop (960 and up, under 860 high): a shorter header, so the text starts higher on the first
    screen (B8's audit, item 5: the text began half way down a 1280 × 720 screen) ---- */
 @media (min-width:960px) and (max-height:860px){
