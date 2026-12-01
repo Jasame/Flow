@@ -2194,6 +2194,8 @@ def post(c, uid, path, data):
         return __import__('exam_sprint').set_goal(c, uid, data)
     if path == '/api/next/weekly-mail':
         return __import__('progress_service').post(c, uid, path, data)
+    if path == '/api/next/listen/heard':  # 听过: what 随身听 played (relisten_service)
+        return __import__('relisten_service').heard_record(c, uid, data)
     if path == '/api/next/relisten':
         return __import__('relisten_service').record(c, uid, data)
     if path == '/api/next/radar/goals':
