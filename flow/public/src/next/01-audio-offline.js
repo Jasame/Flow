@@ -962,10 +962,12 @@
     },
   };
   if (NATIVE.on()) {
-    FlowApp.on('audio', d => NATIVE.news(d));
-    FlowApp.on('audio-tick', d => NATIVE.ticked(d));
-    FlowApp.on('audio-made', d => NATIVE.made(d));
-    FlowApp.audio.state().then(d => { if (d && d.state !== 'idle') NATIVE.news(d); }, () => {});
+    // 随身听's lesson (key 'walk:…', 27-walk.js) is not a text: its news is that page's
+    const lesson = d => !!d && typeof d.key === 'string' && d.key.indexOf('walk:') === 0;
+    FlowApp.on('audio', d => { if (!lesson(d)) NATIVE.news(d); });
+    FlowApp.on('audio-tick', d => { if (!lesson(d)) NATIVE.ticked(d); });
+    FlowApp.on('audio-made', d => { if (!lesson(d)) NATIVE.made(d); });
+    FlowApp.audio.state().then(d => { if (d && d.state !== 'idle' && !lesson(d)) NATIVE.news(d); }, () => {});
   }
 
   /* ---------- a whole text read aloud: 听's 播放全文 and 读's 伴读 (owner, 2026-11-25) ---------- */
