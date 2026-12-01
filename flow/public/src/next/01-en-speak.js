@@ -38,13 +38,13 @@
     'Part 2 · 话题卡': 'Part 2 · Cue cards', '准备 1 分钟（可以记关键词），时间到自动开始录音，最多说 2 分钟。': '1 minute to prepare (notes allowed), then recording starts by itself. Speak for up to 2 minutes.',
     '没有这个练习。': 'No such practice.',
     // ielts_speaking.PART2: the cue cards' names
-    '课外学会的一项技能': 'A skill learned on your own', '喜欢待的一个地方': 'A favorite place', '帮助陌生人的一次经历': 'Helping a stranger',
+    '课外学会的一项技能': 'A skill learned outside class', '喜欢待的一个地方': 'A favorite place', '帮助陌生人的一次经历': 'Helping a stranger',
     '一件舍不得放弃的东西': "Something you'd keep", '教会你重要一课的人': 'Someone who taught you', '一次难忘的短途出行': 'A memorable short trip',
     '一条后来很有用的建议': 'Useful advice', '想在日常作息里做的改变': 'A change to your routine',
     // 46-ielts.js: the feedback
     '估计分、点评和示范回答由 AI 生成，不是官方成绩': 'Scores, comments and model answers are AI-generated, not official',
     '约 {n}': '≈{1}', '总体估计': 'Overall estimate', '流利与连贯': 'Fluency', '这次是打字作答，不评发音。': 'Typed answer: pronunciation is not scored.',
-    '示范回答': 'Model answer', '示范回答：{x}': 'Model answer: {1}', '朗读示范': 'Play the model answer', 'AI 写的示范，学说法，不用背': 'AI example: learn the wording',
+    '示范回答': 'Model answer', '示范回答：{x}': 'Model answer: {1}', '朗读示范': 'Play the model answer', 'AI 写的示范，学说法，不用背': 'AI example to learn from, not to memorize',
     '换一个': 'Try another', '再试一次': 'Try again',
     // 46-ielts.js: Part 1
     '雅思口语 Part 1 · 练习': 'IELTS Speaking Part 1 · Practice', '考官的声音由 AI 合成': 'AI 合成 · AI voice',
@@ -69,7 +69,7 @@
     '至少写 {n} 个英文词': 'Write at least {1} English words',
     // sounds.py: the groups' names (the tips stay Chinese)
     '/iː/ 和 /ɪ/': '/iː/ and /ɪ/', '/æ/ 和 /e/': '/æ/ and /e/', '/uː/ 和 /ʊ/': '/uː/ and /ʊ/', '/θ/ 和 /s/': '/θ/ and /s/', '/ð/ 和 /z/、/d/': '/ð/, /z/ and /d/',
-    '/v/ 和 /w/': '/v/ and /w/', '/l/ 和 /r/': '/l/ and /r/', '/n/ 和 /l/': '/n/ and /l/', '词尾的清浊辅音': 'Final consonants', '/ʃ/ 和 /s/': '/ʃ/ and /s/',
+    '/v/ 和 /w/': '/v/ and /w/', '/l/ 和 /r/': '/l/ and /r/', '/n/ 和 /l/': '/n/ and /l/', '词尾的清浊辅音': 'Voiced or voiceless endings', '/ʃ/ 和 /s/': '/ʃ/ and /s/',
     '/ɑː/ 和 /ʌ/': '/ɑː/ and /ʌ/', '/n/ 和 /ŋ/ 结尾': 'Final /n/ and /ŋ/',
     // 72-sounds.js
     '中国学习者最容易混的 {n} 组音。先听辨，再跟读；读不准的会进错题本。': "{1} sound pairs Chinese speakers mix up most. Hear the difference, then say them. Words you miss go to your mistake log.",
@@ -81,6 +81,6 @@
     '✓ 读对了': '✓ Correct', '听着像 {x}': 'Sounds like {1}',
     'AI 听成了「{x}」，可以再读一遍': 'The AI heard “{1}”. Try again', 'AI 听成了「{x}」，再读一遍确认一下': 'The AI heard “{1}”. Say it once more to check',
     '听对了 {n} / {n}': '{1} of {2} right', '耳朵已经分得清了，去跟读几遍吧。': 'Your ear can tell them apart. Now say them a few times.', '再多听几遍对比。': 'Listen and compare a few more times. ',
-    '听错的：': 'Missed: ', '回到这组': 'Back to this group',
+    '听错的：': 'Missed: ', '回到这组': 'Back',
     '听到的是哪一个？': 'Which one did you hear?', '听到的是哪一个？（← → 选，空格再听）': 'Which one did you hear? (← → to choose, Space to replay)',
   });

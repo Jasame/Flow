@@ -39,7 +39,7 @@
           <div class="row"><button class="btn small" id="ieModel" type="button" aria-label="朗读示范（AI 朗读）">${ICON.speak.replace('<svg', '<svg width="16" height="16"')}<span>朗读</span></button><span class="tiny muted">AI 写的示范，学说法，不用背 · ${aiVoiceNote('AI 朗读', 'span', 'in')}</span></div>
           <p class="text ielts-model" translate="no">${esc(r.model)}</p></div></details>` : ''}
         ${r.fixes.length ? `<div class="stack-s"><b>要改的地方</b>${fixesHTML(r.fixes)}</div>` : ''}
-        <div class="row"><button class="btn" id="ieAgain" type="button">再练一次</button><a class="btn primary" href="#/speak/ielts">换一个</a></div></div>`;
+        <div class="row"><button class="btn" id="ieAgain" type="button">${zhEn('再练一次', 'Practice again')}</button><a class="btn primary" href="#/speak/ielts">换一个</a></div></div>`;
   }
   function bindIeltsFeedback(out, r, again) {
     requestAnimationFrame(() => requestAnimationFrame(() => out.querySelectorAll('.vbar i').forEach(i => { i.style.width = i.dataset.w + '%'; })));

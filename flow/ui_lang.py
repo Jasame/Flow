@@ -316,7 +316,13 @@ ERRORS = {
     '这一句太短，换一句吧': 'This sentence is too short. Try another one',
     '翻译内容不完整': 'The translation is incomplete',
     '先取中文原句': 'Get the Chinese sentence first',
-    '只能练发音入门里的词，或词典里的单词': 'You can only practice words from Pronunciation basics or the dictionary',
+    '只能练发音入门里的词，或词典里的单词': 'You can only practice words from Sounds or the dictionary',
+    # audio_validation.py: a recording that cannot be taken
+    '音频参数不正确': 'The audio settings are not valid',
+    '音频格式不支持或超过 1.5 MB': 'That audio format is not supported, or the file is over 1.5 MB',
+    '音频编码不正确': 'The audio could not be read',
+    '音频大小不正确': 'The audio is the wrong size',
+    '音频内容与格式不匹配，请重新录制': 'The recording does not match its format. Please record it again',
     # pilot_service.py
     '这道题已经提交过，结果不会改变。': 'This question was already submitted. The result will not change',
     '现在不是这道题的步骤，请刷新。': 'This is not the step for this question. Please reload',
