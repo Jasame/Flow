@@ -1,3 +1,3 @@
-3c9736afe56334ed2f0e33d2a0fd57b42f7b4f7e 7a5475a6296929ae035717df059c9dfe13456ee8e75fb6f903e45c79cfe0e51e e2e light ref=build-eceedbafd90d tag=b172 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b172 main: Merge pull request #552 from Jasame/ledger-classic-rows = build of eceedbafd90d
+abc278513c9417bd4847dda5aa0ce1422cf8d77d 8a1572fd555a0de58c50deaa2e86cbd07666205f4a750f71ca4b7c81c62f9821 e2e light ref=build-59769ae55b6f tag=b173 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b173 main: 背词计划: 「离考试还有 N 天」 counts from today in China, not the device's date (#553) = build of 59769ae55b6f
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
