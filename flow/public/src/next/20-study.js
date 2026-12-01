@@ -35,6 +35,7 @@
       <button class="btn ghost" data-close type="button">知道了</button></div>`);
   }
 
+  const stepInd = { place: null, on: false };  // the step bar's underline, placed again on a resize (study() below)
   async function study(id, step, same) {
     let m = (same || (MAT[id] && Date.now() - (MAT[id]._preloaded || 0) < 6e5)) && MAT[id];
     if (m) delete m._preloaded;
@@ -80,7 +81,9 @@
     const head = view.querySelector('.study-head'); if (head) head.dataset.at = st.step;
     bindOffChip(id);  // phones: a shorter header once past listen and read
     const active = tabs.find(b => b.dataset.step === st.step), ind = view.querySelector('.steps .ind');
-    const place = () => { ind.style.width = active.offsetWidth + 'px'; ind.style.transform = `translateX(${active.offsetLeft}px)`; };
+    const place = () => { if (!ind.isConnected) return; ind.style.width = active.offsetWidth + 'px'; ind.style.transform = `translateX(${active.offsetLeft}px)`; };
+    // the window made narrower or wider (a desktop window, a fold opened): the underline follows its tab (B8, 2026-12-01)
+    stepInd.place = place; if (!stepInd.on) { stepInd.on = true; addEventListener('resize', () => { if (stepInd.place) stepInd.place(); }); }
     if (prev < 0) { ind.style.transition = 'none'; place(); requestAnimationFrame(() => { ind.style.transition = ''; }); } else requestAnimationFrame(place);
     const pane = view.querySelector('#pane');
     pane.style.setProperty('--dir', (prev > STEPS.indexOf(st.step) ? -14 : 14) + 'px');

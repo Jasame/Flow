@@ -24,6 +24,21 @@
   .selbar,.toast,.easy-bar,.mini-player,.mini-player.docked,.sv-wait,body.docked #lsPrep:not([hidden]),.update-bar{left:calc(50% + var(--side) / 2)}
 }
 
+/* ---- a word looked up, a sentence explained, from 1200 (02-shell.js openSheet's side, 30-lookup.js): a panel on the
+   right, the text moved over beside it and still there to read and tap; no dimming. The player and what floats at the
+   bottom stay over the text, clear of the panel. Narrower, the usual sheet. ---- */
+@media (min-width:1200px){
+  :root{--panel:384px}
+  #sheet.side{left:auto;width:var(--panel);display:block;pointer-events:none}
+  #sheet.side .sheet-scrim{display:none}
+  #sheet.side .sheet-card{pointer-events:auto;position:absolute;top:24px;right:24px;bottom:24px;width:auto;left:0;max-width:none;max-height:none;margin:0;
+    border-radius:20px;box-shadow:0 8px 32px rgba(0,0,0,.10)}
+  body.side-sheet{padding-right:var(--panel)}
+  body.side-sheet .selbar,body.side-sheet .toast,body.side-sheet .easy-bar,body.side-sheet .mini-player,body.side-sheet .mini-player.docked,
+  body.side-sheet .sv-wait,body.side-sheet.docked #lsPrep:not([hidden]){left:calc(50% + (var(--side) - var(--panel)) / 2)}
+  body.side-sheet .mini-player.docked{width:min(720px,calc(100% - var(--side) - var(--panel) - 24px))}
+}
+
 /* ---- the first-visit pages (08-intro.js) on a wide screen: a card in the middle, its progress line and 跳过 in it, not
    in two far corners; the room around it the page ground (a spread shadow, so the steps inside keep their own box) ---- */
 @media (min-width:760px) and (min-height:640px){

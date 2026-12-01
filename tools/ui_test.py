@@ -6201,6 +6201,42 @@ def devices_run(pw):
             go(pg, '#/'); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / f'devices-{name}-today.png'))
             check(dev, f'{name}: no script errors', not errs, errs[:3])
             ctx.close()
+        # a word looked up from 1200 wide: a panel on the right, the text beside it (no dimming, the page not locked); with
+        # 伴读 going the player stays on the screen clear of the panel (B3's rule: the reading stops at that sentence, the
+        # bar says so); on 听 the last line is not under the docked player
+        for name in ('laptop', 'fhd'):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, locale='zh-CN')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            go(pg, f'#/m/{PID}/read'); pg.wait_for_selector('#reader .w', timeout=8000)
+            if pg.is_visible('#readAlong'):
+                pg.click('#readAlong'); pg.wait_for_timeout(900)
+            pg.evaluate("document.querySelector('#reader .w').scrollIntoView({ block: 'center' })")
+            pg.click('#reader .w'); pg.wait_for_timeout(1200)
+            p = pg.evaluate("""() => { const sh = document.getElementById('sheet'), c = document.getElementById('sheetCard'), r = document.getElementById('reader');
+                const R = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)]; };
+                const mp = [...document.querySelectorAll('.mini-player')].find(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
+                return { side: sh.classList.contains('side'), open: !sh.hidden, card: R(c), reader: R(r), scrim: getComputedStyle(document.querySelector('#sheet .sheet-scrim')).display,
+                         locked: document.body.classList.contains('sheet-open'), modal: c.getAttribute('aria-modal'), player: mp ? R(mp) : null }; }""")
+            ok = p['open'] and p['side'] and abs(p['card'][2] - (w - 24)) <= 2 and p['reader'][2] <= p['card'][0] and p['scrim'] == 'none' and not p['locked'] and p['modal'] == 'false'
+            check(dev, f'{name}: a word looked up opens in a panel on the right, the text beside it, no dimming', ok, p)
+            if p['player']:
+                pl, cd = p['player'], p['card']
+                check(dev, f'{name}: with 伴读 going, the player stays on the screen and clear of the panel',
+                      pl[2] <= cd[0] and pl[3] <= h and pl[0] >= 0, p)
+            pg.screenshot(path=str(OUT / f'devices-{name}-lookup.png'))
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+            check(dev, f'{name}: Escape closes the panel and the text has the page again', pg.evaluate("document.getElementById('sheet').hidden && !document.body.classList.contains('side-sheet')"))
+            go(pg, f'#/m/{PID}/listen')
+            if pg.is_visible('#view [data-mode="listen"]'): pg.click('#view [data-mode="listen"]')
+            pg.wait_for_selector('#playAll', timeout=8000); pg.click('#playAll'); pg.wait_for_timeout(900)
+            pg.evaluate('window.scrollTo(0, document.scrollingElement.scrollHeight)'); pg.wait_for_timeout(400)
+            last = pg.evaluate("""() => { const ls = [...document.querySelectorAll('.line')].filter(e => e.getClientRects().length), mp = document.querySelector('.mini-player.docked');
+                if (!ls.length || !mp || !mp.getClientRects().length) return null; return [Math.round(ls[ls.length - 1].getBoundingClientRect().bottom), Math.round(mp.getBoundingClientRect().top)]; }""")
+            if last:
+                check(dev, f'{name}: 听 scrolled to the end: the last line above the docked player', last[0] <= last[1] + 1, last)
+            ctx.close()
         # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
         # wide screen the steps in a card in the middle, its progress line and 跳过 in it
         for name in ('w320', 'fold-884', 'laptop'):
