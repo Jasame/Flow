@@ -4658,10 +4658,11 @@ def shell_run(pw):
               none_yet and len(mine) == 1 and rows[0] == mine[0] and '仿写' in mine[0][1] and (pg.text_content('#view .hist-day') or '').strip() == '今天', (none_yet, rows[:3]))
         pg.click('#view .hist-row'); pg.wait_for_selector('#histDel', timeout=8000); pg.wait_for_timeout(300)
         rec = pg.evaluate("""() => ({ h1: document.querySelector('#view h1').textContent.trim(), ai: !!document.querySelector('#view .ai-mark'), blocks: [...document.querySelectorAll('#view .hist-blk h2')].map(h => h.textContent.trim()),
+          own: (document.querySelector('#view .hist-own') || {textContent: ''}).textContent.trim(),
           again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'), solid: document.querySelectorAll('#view .btn.primary').length,
           foot: document.querySelector('#view .hist-foot').textContent.replace(/\\s+/g, ' ').trim(), sideways: document.documentElement.scrollWidth > innerWidth })""")
-        check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, one solid button (再练一次, back to that practice), how long it is kept',
-              rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:1] == ['这次的结果'] and rec['again'].endswith('/output') and rec['solid'] == 1
+        check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, then 你写的 (what was typed, kept with it), one solid button (再练一次, back to that practice), how long it is kept',
+              rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:2] == ['这次的结果', '你写的'] and rec['own'] == 'I think noise cancelling headphones are useful for work.' and rec['again'].endswith('/output') and rec['solid'] == 1
               and rec['foot'].startswith('练习记录保存 180 天；录音不保存。') and not rec['sideways'], rec)
         go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
         week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
