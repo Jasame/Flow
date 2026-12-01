@@ -40,6 +40,27 @@ class RadarTests(unittest.TestCase):
             self.assertEqual(AR.set_goals(self.c, 1, bad)[1], 400)
         self.assertEqual(set(AR.due_today(self.c, 1)), {'listening', 'reading', 'vocab', 'grammar', 'speaking', 'writing'})
 
+    def test_first_phase_one_weakest_skill_on_the_radar_in_the_plan_and_in_the_report(self):
+        import skills_service as sk
+        nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'abroad', 'target': 'C1', 'themes': [], 'minutes': 20})
+        for skill, idx in (('vocab', 20), ('listening', 70), ('reading', 45), ('speaking', 60), ('writing', 65)):
+            AR.record(self.c, 1, skill, idx)
+        for channel, goal, plan, name in (('', 'B2', None, None), ('beta', 'C1', 'reading', '词汇')):
+            with patch.dict(os.environ, {'FLOW_CHANNEL': channel}):
+                nx.phase1_use('')
+                r = AR.radar(self.c, 1)
+                self.assertEqual((set(r['goals'].values()), r['goals_chosen'], r['gap']), ({goal}, False, 'vocab'), channel)
+                self.assertEqual(AR.weakest(self.c, 1), plan, channel)  # the output step: of the four it can practise
+                focus = sk.report(self.c, 1)['focus'] or ''
+                if name:
+                    self.assertTrue(focus.startswith(name + '是现在最弱的一项'), focus)
+                else:
+                    self.assertNotIn('词汇', focus)
+                AR.set_goals(self.c, 1, {'goals': {'reading': 'B1'}})  # what the learner sets themself stands
+                self.assertEqual(AR.radar(self.c, 1)['goals']['reading'], 'B1')
+                self.c.execute('DELETE FROM next_goals'); self.c.commit()
+        nx.phase1_use('')
+
     def test_a_reading_check_scores_against_the_goal_and_shows_the_change_next_time(self):
         AR.set_goals(self.c, 1, {'goals': {'reading': 'B1'}})
         t, _ = AR.comprehension_test(self.c, 1, 'reading', seed=3)
