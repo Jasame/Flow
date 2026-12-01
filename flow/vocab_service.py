@@ -1228,7 +1228,8 @@ def guess(c, uid, data):
         return {'error': '这个词不在估计已会的词里'}, 404
     k = c.execute('SELECT id, state, reps, known FROM next_cards WHERE user_id=? AND norm=?', (uid, norm)).fetchone()
     if data.get('back') is True and not k:
-        e, now = nx.dictionary()[norm], time.time()
+        # a word of the book the dictionary does not have (a book's own spelling): its card says the word, no meaning yet
+        e, now = nx.dictionary().get(norm) or {'word': norm, 'meaning': ''}, time.time()
         c.execute('INSERT OR IGNORE INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                   (uid, e['word'], norm, e['meaning'][:300], '', None, 'word', now, now, 'new', 'book', hit[0]))
     elif data.get('back') is False and k:

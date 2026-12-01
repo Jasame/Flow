@@ -1103,6 +1103,16 @@ class WordPlanGoalTests(unittest.TestCase):
         self.assertEqual(vs.guessed(self.c, 1)['words'][0]['fresh'], False)
         self.assertEqual(vs.guess(self.c, 1, {'word': 'zzzz', 'back': True})[1], 404)  # not one of them
 
+    def test_a_word_put_back_that_the_dictionary_lacks(self):
+        """估计已会: a word of the book with no dictionary entry is put back too (it raised KeyError, 2026-12-01 audit)."""
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'retention': 0.9})
+        vs.score_test(self.c, 1, self.known_up_to_mid())
+        w = vs.guessed(self.c, 1)['words'][0]['norm']
+        with patch.object(vs.nx, 'dictionary', return_value={}):
+            r, code = vs.guess(self.c, 1, {'word': w, 'back': True})
+        self.assertEqual((code, r['back']), (200, True))
+        self.assertEqual(tuple(self.c.execute('SELECT text, meaning FROM next_cards WHERE user_id=1 AND norm=?', (w,)).fetchone()), (w, ''))
+
     def test_all_of_them_back_into_the_plan_and_out_again(self):
         vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'retention': 0.9})
         vs.score_test(self.c, 1, self.known_up_to_mid())
