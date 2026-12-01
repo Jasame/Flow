@@ -273,33 +273,95 @@ def weakest(c, uid, now=None):
 
 # ---------------------------------------------------------------- reading and listening checks
 
-def comprehension_test(c, uid, kind, seed=None):
-    """Two or three short texts around the learner's level (one below, at, one above), two questions each.
-    Listening sends the text too, for the browser voice when no recording exists; the page does not show it."""
-    if kind not in ('reading', 'listening'):
-        return {'error': '没有这项测评'}, 400
-    cur = current(c, uid)[kind]['index']
-    lv = level_of(cur) if cur is not None else ((nx.profile(c, uid) or {}).get('level') or 'B1')
-    lv = lv if lv in GOALS else 'A2'
-    i = GOALS.index(lv)
-    levels = sorted({GOALS[max(0, i - 1)], lv, GOALS[min(len(GOALS) - 1, i + 1)]}, key=GOALS.index)
-    rnd = random.Random(seed)
+def _passage(c, uid, kind, level, rnd, nq, avoid=()):
+    """One text of this level for a reading or listening check, nq questions (its recording if there is one)."""
     seen = {json.loads(r[0]).get('pack') for r in c.execute("SELECT detail FROM next_assess WHERE user_id=? AND skill=?", (uid, kind))} if uid else set()
     voices, version = nx.audio_index()
-    out = []
-    for level in levels:
-        pool = [p for _, p in nx._public_packs(c) if nx.cefr(p) == level and str(p['id']).startswith('v5-') and not p.get('series')
-                and len(p.get('questions') or []) >= 2 and (kind == 'reading' or voices.get(p['id']))]
-        if not pool:
-            pool = [p for _, p in nx._public_packs(c) if nx.cefr(p) == level and str(p['id']).startswith('v5-') and not p.get('series') and len(p.get('questions') or []) >= 2]
-        fresh = [p for p in pool if p['id'] not in seen] or pool
-        if not fresh:
-            continue
-        p = rnd.choice(fresh)
-        out.append({'pack': p['id'], 'level': level, 'title': p.get('title_en') or p['title'], 'body': p['body'],
-                    'audio': {'voices': voices.get(p['id'], []), 'version': version},
-                    'questions': [{'i': k, 'prompt': q['prompt'], 'options': q['options']} for k, q in enumerate(p['questions'][:2])]})
+    base = [p for _, p in nx._public_packs(c) if nx.cefr(p) == level and str(p['id']).startswith('v5-') and not p.get('series')
+            and len(p.get('questions') or []) >= nq and p['id'] not in avoid]
+    pool = [p for p in base if kind == 'reading' or voices.get(p['id'])] or base
+    fresh = [p for p in pool if p['id'] not in seen] or pool
+    if not fresh:
+        return None
+    p = rnd.choice(fresh)
+    return {'pack': p['id'], 'level': level, 'title': p.get('title_en') or p['title'], 'body': p['body'],
+            'audio': {'voices': voices.get(p['id'], []), 'version': version},
+            'questions': [{'i': k, 'prompt': q['prompt'], 'options': q['options']} for k, q in enumerate(p['questions'][:nq])]}
+
+
+def _start_level(c, uid, kind):
+    cur = current(c, uid)[kind]['index']
+    lv = level_of(cur) if cur is not None else ((nx.profile(c, uid) or {}).get('level') or 'B1')
+    return lv if lv in GOALS else 'A2'
+
+
+# 测评能改难度、也要测得准 (loop.md P3 ①; 路径 × 场景 第一期, the 内测版 only): four questions a text, and adaptive:
+# the first text at the learner's level, then one level up after 3 or 4 right, one down otherwise; a third text only
+# when the second went on the same way (3–4 right going up, 0–1 right going down). 8–12 questions, about 8 minutes.
+ADAPT_Q, ADAPT_MAX = 4, 3
+
+
+def comprehension_test(c, uid, kind, seed=None):
+    """Two or three short texts around the learner's level (one below, at, one above), two questions each.
+    Listening sends the text too, for the browser voice when no recording exists; the page does not show it.
+    On the 内测版 (nx.phase1): the first text only, four questions, and the next comes from comprehension_next."""
+    if kind not in ('reading', 'listening'):
+        return {'error': '没有这项测评'}, 400
+    lv = _start_level(c, uid, kind)
+    rnd = random.Random(seed)
+    if nx.phase1():
+        first = _passage(c, uid, kind, lv, rnd, ADAPT_Q)
+        return {'kind': kind, 'adaptive': True, 'max': ADAPT_MAX, 'passages': [first] if first else [], 'minutes': 8}, 200
+    i = GOALS.index(lv)
+    levels = sorted({GOALS[max(0, i - 1)], lv, GOALS[min(len(GOALS) - 1, i + 1)]}, key=GOALS.index)
+    out = [x for x in (_passage(c, uid, kind, level, rnd, 2) for level in levels) if x]
     return {'kind': kind, 'passages': out, 'minutes': 6 if kind == 'reading' else 8}, 200
+
+
+def adapt_next(done):
+    """done: [(level, right, of)] in the order taken -> the next level, or None when the check is over."""
+    if not done or len(done) >= ADAPT_MAX:
+        return None
+    lv, right, of = done[-1]
+    up = right * 4 >= 3 * of  # 3 or 4 of 4
+    if len(done) >= 2:
+        went_up = GOALS.index(lv) > GOALS.index(done[-2][0])
+        again = (went_up and up) or (not went_up and right * 4 <= of)  # going on the same way: 3–4 right up, 0–1 right down
+        if not again:
+            return None
+        up = went_up
+    i = GOALS.index(lv) + (1 if up else -1)
+    nxt = GOALS[i] if 0 <= i < len(GOALS) else None
+    return nxt if nxt and nxt not in {d[0] for d in done} else None
+
+
+def comprehension_next(c, uid, data, seed=None):
+    """The next text of an adaptive check, from the answers so far ({kind, answers}); {done: true} when it is over."""
+    if not nx.phase1():
+        return nx.PHASE1_OFF
+    kind, answers = data.get('kind'), data.get('answers')
+    if kind not in ('reading', 'listening') or not isinstance(answers, list) or not 1 <= len(answers) <= ADAPT_Q * ADAPT_MAX:
+        return {'error': '答案格式不正确'}, 400
+    done, packs = [], []
+    for a in answers:
+        if not isinstance(a, dict) or type(a.get('i')) is not int:
+            return {'error': '答案格式不正确'}, 400
+        row = nx._pack_row(c, uid, str(a.get('pack', '')))
+        if not row:
+            return {'error': '材料不存在'}, 404
+        p = json.loads(row['content'])
+        qs = p.get('questions') or []
+        if not 0 <= a['i'] < len(qs):
+            return {'error': '题目不存在'}, 400
+        if row['id'] not in packs:
+            if nx.cefr(p) not in GOALS:
+                return {'error': '材料不存在'}, 400
+            packs.append(row['id']); done.append([nx.cefr(p), 0, 0])
+        k = packs.index(row['id'])
+        done[k][1] += int(a.get('choice') == qs[a['i']]['answer']); done[k][2] += 1
+    lv = adapt_next([tuple(d) for d in done])
+    nxt = _passage(c, uid, kind, lv, random.Random(seed), ADAPT_Q, avoid=packs) if lv else None
+    return ({'done': False, 'passage': nxt} if nxt else {'done': True}), 200
 
 
 def comprehension_score(c, uid, data):
@@ -327,7 +389,18 @@ def comprehension_score(c, uid, data):
            'results': [{'pack': a['pack'], 'i': a['i'], 'answer': packs[a['pack']]['questions'][a['i']]['answer']} for a in answers]}
     if uid:
         out['recorded'] = record(c, uid, kind, idx, {'levels': out['levels'], 'pack': answers[0]['pack']})
+        if nx.phase1():
+            out['use_level'] = use_level(c, uid, out['level'], len(answers))
     return out, 200
+
+
+def use_level(c, uid, level, asked):
+    """loop.md P1 ①: an adaptive check (8 questions or more) a band or more from the level the learner reads at offers
+    「用 B2 学（现在 B1）」; None otherwise. The level is one the materials have."""
+    now = (nx.profile(c, uid) or {}).get('level')
+    if asked < 2 * ADAPT_Q or not now or level not in GOALS or now not in BANDS:
+        return None
+    return {'level': level, 'now': now} if abs(BANDS.index(level) - BANDS.index(now)) >= 1 else None
 
 
 # ---------------------------------------------------------------- speaking and writing, judged by the AI

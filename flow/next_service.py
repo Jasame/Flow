@@ -1348,7 +1348,8 @@ def home(c, uid, level=None, themes=None, picks_only=False):
         import skills_service as sk
         out['sprint'] = __import__('exam_sprint').brief(c, uid)  # 考试冲刺: the exam and its days left, in the plan's header line
         # 选方向和目标: a level guessed from the target, with no test taken yet: 今日 suggests one (ability_radar)
-        out['level_guess'] = prof.get('level_source') == 'guess' and not c.execute('SELECT 1 FROM next_assess WHERE user_id=? LIMIT 1', (uid,)).fetchone()
+        # (第一期, loop.md P1 ②: on the 内测版 it stays while the level is a guess, whatever else was tested; 以后再说 hides it a week)
+        out['level_guess'] = prof.get('level_source') == 'guess' and (phase1() or not c.execute('SELECT 1 FROM next_assess WHERE user_id=? LIMIT 1', (uid,)).fetchone())
         out['path'] = sk.daily_path(c, uid, out)
         if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
             out['route'] = __import__('ability_radar').route_brief(c, uid, states)
@@ -2408,6 +2409,8 @@ def post(c, uid, path, data):
         return __import__('relisten_service').record(c, uid, data)
     if path == '/api/next/radar/goals':
         return __import__('ability_radar').set_goals(c, uid, data)
+    if path == '/api/next/assess/next':  # 测评自适应 (第一期, the 内测版 only): the next text from the answers so far
+        return __import__('ability_radar').comprehension_next(c, uid, data)
     if path == '/api/next/assess/comprehension':
         return __import__('ability_radar').comprehension_score(c, uid, data)
     if path in ('/api/next/assess/speaking', '/api/next/assess/writing'):
