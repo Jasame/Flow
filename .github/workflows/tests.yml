@@ -107,7 +107,9 @@ jobs:
     name: backend ${{ matrix.share }}/2
     needs: changes
     if: needs.changes.outputs.web == 'true'
-    runs-on: ${{ fromJSON(needs.changes.outputs.runner) }}
+    # a fork's pull request runs on GitHub's machines whatever ci_runner.py printed; the MSI's job-started hook
+    # (tools/msi-setup.sh) refuses one too, since a fork can also edit this file
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '"ubuntu-24.04"' || needs.changes.outputs.runner) }}
     timeout-minutes: 20  # a share took about 4 minutes (2026-11-24); on GitHub's machines with pull requests queued
                          # around it, backend 1/2 passed 15 on 2026-12-01 (main's a04516f4, cancelled at the limit)
     strategy:
@@ -161,7 +163,9 @@ jobs:
     name: ui ${{ matrix.share }}/6
     needs: changes
     if: needs.changes.outputs.ui == 'true'
-    runs-on: ${{ fromJSON(needs.changes.outputs.runner) }}
+    # a fork's pull request runs on GitHub's machines whatever ci_runner.py printed; the MSI's job-started hook
+    # (tools/msi-setup.sh) refuses one too, since a fork can also edit this file
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '"ubuntu-24.04"' || needs.changes.outputs.runner) }}
     timeout-minutes: 20  # a share took about 6 minutes (2026-11-24); by 2026-12-01 five shares took up to 14 on GitHub's
                          # machines, so six shares (about 10 there) and 20 minutes leave room for the groups still coming
     strategy:

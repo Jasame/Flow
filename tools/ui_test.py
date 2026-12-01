@@ -2009,7 +2009,7 @@ def learner_run(pw):
         pg.click('#weekCard'); pg.wait_for_selector('#wkGoal', timeout=6000); pg.click('#wkGoal')
         pg.wait_for_selector('#sheetCard [data-goal="3"]', timeout=4000)
         pg.click('#sheetCard [data-goal="3"]'); pg.wait_for_timeout(600); pg.evaluate(closing)
-        goal = (pg.text_content('#weekCard .tv-hd b') or '').strip()
+        goal = (pg.text_content('#weekCard .tv-hd b') or '').replace('\xa0', ' ').strip()  # a number and its word joined by a no-break space (13-today-views.js numGlue)
         hb = pg.evaluate("fetch('/api/next/home').then(r => r.json()).then(h => h.stats.habit)")
         want = f"这周学了 {hb['done']} 天，目标达成" if hb['met'] else f"这周学了 {hb['done']} 天，目标 3 天" if hb['done'] else '这周还没开始，目标 3 天'
         chip = pg.query_selector('#habitBtn')
@@ -2414,6 +2414,14 @@ def listen_speak_run(pw):
                     pg.evaluate("() => window.__ms.nexttrack && window.__ms.nexttrack()"); pg.wait_for_timeout(800); at = pg.evaluate(NOW)
                     check(dev, '单句循环: the lock screen keeps 上一句 / 下一句, and 下一句 moves on', has == [True, True] and at == 1, (has, at))
                     pg.click('.mini-player .close'); pg.click('#mpLoop'); pg.evaluate("localStorage.removeItem('flow-progress')")
+                # 继续 right after a word was looked up: the word stops, one sound at a time, and the bar says it is reading
+                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('#playAll', timeout=5000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                pg.evaluate("(() => { window.__au2 = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (!window.__au2.includes(this)) window.__au2.push(this); return p.apply(this, arguments); }; })()")
+                pg.click('#playAll'); reading(0); pg.wait_for_timeout(600); pg.click('#view .line[data-i="2"] [data-w]'); pg.wait_for_timeout(700)
+                pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=4000); pg.click('#playAll'); pg.wait_for_timeout(900)
+                one = pg.evaluate("({ playing: window.__au2.filter(a => !a.paused && a.duration > 0.5).length, btn: document.getElementById('playAll').textContent })")
+                check(dev, '继续 after a look-up: one sound only, the button says 暂停', one['playing'] <= 1 and '暂停' in one['btn'], one)
+                pg.click('.mini-player .close'); pg.evaluate("localStorage.removeItem('flow-progress')")
                 go(pg, '#/')
                 pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 
@@ -3750,7 +3758,8 @@ WEEK_JS = r"""() => {
   const lum = s => { const [R, G, B] = rgb(s).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * R + .7152 * G + .0722 * B; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
   const bg = getComputedStyle(c).backgroundColor, sub = c.querySelector('.tv-sub');
-  return { title: c.querySelector('.tv-hd b').textContent.trim(), sub: sub ? sub.textContent.trim() : '', days: c.querySelectorAll('.tv-days i').length,
+  const t = e => e.textContent.replace(/\u00a0/g, ' ').trim();  // a number and its word joined by a no-break space (numGlue)
+  return { title: t(c.querySelector('.tv-hd b')), sub: sub ? t(sub) : '', days: c.querySelectorAll('.tv-days i').length,
     on: c.querySelectorAll('.tv-days i.on').length, inView: r(c).left >= 0 && r(c).right <= innerWidth, oneLine: r(c.querySelector('.tv-hd b')).height < 30,
     surface: bg !== getComputedStyle(document.body).backgroundColor, label: c.getAttribute('aria-label') || '',
     contrast: Math.min(ratio(getComputedStyle(c.querySelector('.tv-hd b')).color, bg), sub ? ratio(getComputedStyle(sub).color, bg) : 21) };
@@ -4627,6 +4636,48 @@ def review_side_run(pw):
         check(dev, "复习 → the mistake's back ends with the same 「来自 … ›」 line, under 下一个 (not on the question side)",
               fb and not pre and fb['text'] == fl['text'] and fb['last'] and fb['h'] >= 44, fb)
         check(dev, 'no script errors (单词 and 其他复习 apart)', not errs, errs[:3])
+        ctx.close()
+        # 错题换语境再考 (内测版; the server sends `again` from a correction's second review, test_vocab): two such cards,
+        # served in place of the real queue, on the narrowest phone
+        ctx = browser.new_context(viewport={'width': 320, 'height': 568}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); sent = []
+        base = {'kind': 'fix', 'mode': 'fix', 'source': 'mistake', 'state': 'review', 'reps': 1, 'skill': 'writing', 'node': None, 'meaning': '过去发生的事用过去式', 'examples': [], 'audio': {}}
+        cards = [{**base, 'id': 900001, 'text': "didn't go", 'context': 'I not go yesterday.', 'extra': {'from': 'not go'},
+                  'again': {'kind': 'zh', 'prompt': '昨天 7 点他没来。', 'answer': "He didn't come at 7 yesterday."}},
+                 {**base, 'id': 900002, 'text': 'goes', 'context': 'He go home.', 'extra': {'from': 'go'},
+                  'again': {'kind': 'cloze', 'prompt': 'She ___ (watch) TV at night.', 'answer': 'watches'}},
+                 {**base, 'id': 900003, 'text': 'goes', 'context': 'He go home.', 'extra': {'from': 'go'},
+                  'again': {'kind': 'cloze', 'prompt': 'She ___ to school.', 'answer': 'walks'}}]
+
+        def two(route):
+            got = route.fetch().json()
+            route.fulfill(json={**got, 'items': cards, 'due': 3, 'new': 0})
+
+        def rated(route):
+            sent.append(route.request.post_data_json)
+            route.fulfill(json={'card': {'state': 'review', 'due': time.time() + 86400}, 'due': max(0, 3 - len(sent)), 'new': 0})
+        pg.route('**/api/next/review?part=other*', two)
+        pg.route(re.compile(r'.*/api/next/review$'), rated)
+        pg.goto(BASE + '/#/review/other', wait_until='load'); pg.wait_for_selector('#fixIn', timeout=8000)
+        ASK = "({ text: document.querySelector('#view .review').textContent.replace(/\\s+/g, ' '), hint: document.getElementById('fixIn').placeholder, wide: document.documentElement.scrollWidth <= innerWidth })"
+        q1 = pg.evaluate(ASK); pg.screenshot(path=str(OUT / 'review-again-zh.png'))
+        pg.fill('#fixIn', 'he didn\u2019t come at 7 yesterday'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#go', timeout=5000)
+        a1 = pg.text_content('#view .review')
+        check(dev, '错题换语境: a new sentence to say in English, the old one not shown; a phone’s ’ and no full stop count as right, the earlier mistake shown after',
+              '换个句子考一次：用英语写出来' in q1['text'] and '昨天 7 点他没来。' in q1['text'] and 'not go' not in q1['text'] and "didn't" not in q1['text'] and q1['hint'] == '整句英文' and q1['wide']
+              and '换了一句也写对了' in a1 and 'not go' in a1, [q1, a1[-200:]])
+        pg.click('#go'); pg.wait_for_function("(document.getElementById('fixIn') || {}).placeholder === '空格里填什么？' && !document.getElementById('fixIn').disabled", timeout=8000)
+        q2 = pg.evaluate(ASK)
+        pg.fill('#fixIn', 'watch'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#fixMiss', timeout=5000)
+        a2 = pg.text_content('#view .review'); pg.screenshot(path=str(OUT / 'review-again-cloze.png'))
+        pg.keyboard.press('Enter'); pg.wait_for_timeout(200); blocks = pg.evaluate("document.querySelectorAll('#view #fixMiss').length")
+        pg.focus('#fixMiss'); pg.keyboard.press('Enter'); pg.wait_for_function("(document.querySelector('#view .prompt-q') || {}).textContent === 'She ___ to school.' && !document.getElementById('fixIn').disabled", timeout=8000)
+        check(dev, '错题换语境: a gap; other words than the answer show it and the earlier mistake, and the learner judges (Enter on the button; a second Enter adds nothing)',
+              'She ___ (watch) TV at night.' in q2['text'] and q2['wide'] and '参考答案：watches' in a2.replace(' ', '').replace('\n', '') and blocks == 1 and [x['rating'] for x in sent] == ['good', 'again'], [q2, a2[-200:], blocks, sent])
+        pg.fill('#fixIn', 'She walks to school.'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#go, #fixMiss', timeout=5000)
+        check(dev, '错题换语境: the whole sentence typed into a gap counts', bool(pg.query_selector('#go')) and '换了一句也写对了' in pg.text_content('#view .review'), pg.text_content('#view .review')[-200:])
+        check(dev, 'no script errors (错题换语境)', not errs, errs[:3])
         ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
         # in a browser nothing is called
@@ -6742,6 +6793,15 @@ DEVICE_JS = r"""() => {
            tabsPos: tabs ? getComputedStyle(tabs).position : null, bar: r(bar), view: r(view), links, zoom: getComputedStyle(document.body).zoom }; }"""
 
 
+TODAY_COLS_JS = r"""() => { const q = s => document.querySelector(s), R = e => e.getBoundingClientRect();
+  const m = q('.today-main'), s = q('.today-side'), g = q('.greet-row'), v = q('#view'); if (!m || !s || !g) return null;
+  const a = R(m), b = R(s), cs = getComputedStyle(v), go = q('#view .today-plan .go-next');
+  const first = s.querySelector('#notice > *') || s.querySelector('.section'), ft = first ? R(first).top : b.top;
+  return { two: b.left >= a.right - 1 && Math.abs(ft - a.top) <= 2, sideTop: Math.round(ft), main: [Math.round(a.left), Math.round(a.right)], side: [Math.round(b.left), Math.round(b.right), Math.round(b.top)],
+           mainBottom: Math.round(a.bottom), greet: Math.round(R(g).width), inner: Math.round(R(v).width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)),
+           goBottom: go ? Math.round(R(go).bottom) : null, H: innerHeight }; }"""
+
+
 def devices_run(pw):
     """Every size a learner uses (B8's ui-audit/devices/plan.md, the user's picks 2026-12-01): under 960 the phone's bottom
     tabs, from 600 the page in a column of 640 in the middle; from 960 the bar a column down the left and the page
@@ -6774,6 +6834,46 @@ def devices_run(pw):
             if w >= 2200:
                 check(dev, f'{name}: 1.15 times as large', pg.evaluate('getComputedStyle(document.body).zoom') in ('1.15', 1.15), pg.evaluate('getComputedStyle(document.body).zoom'))
             go(pg, '#/'); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / f'devices-{name}-today.png'))
+            # 今日 (列表 with a plan): from 1200 two columns, 这周 and the plan on the left, 也可以读 on the right, the greeting
+            # across both (the user's pick, B1's terms); narrower one column, 也可以读 under the plan as on a phone
+            t = pg.evaluate(TODAY_COLS_JS)
+            if t is None:
+                check(dev, f'{name}: 今日 shows the plan in 列表', False, 'no .today-main / .today-side')
+            elif w >= 1200:
+                check(dev, f'{name}: 今日 in two columns: the plan on the left, 也可以读 on the right, the greeting across both, the plan\'s button on the first screen',
+                      t['two'] and t['greet'] >= t['inner'] - 8 and abs(t['side'][1] - t['main'][0] - t['inner']) <= 8 and t['goBottom'] is not None and t['goBottom'] <= t['H'], t)
+            else:
+                check(dev, f'{name}: 今日 in one column, 也可以读 under the plan', not t['two'] and t['side'][2] >= t['mainBottom'], t)
+            if name == 'w320':
+                # 「目标 4 天」「正确率 74%」: a number never on another line than the word beside it (B8's audit, 10)
+                nb = pg.evaluate("""() => { const out = []; document.querySelectorAll('#weekCard .tv-hd b, #weekCard .tv-sub').forEach(el => {
+                    const t = el.firstChild; if (!t || t.nodeType !== 3 || !el.getClientRects().length) return; const re = /.\u00a0\d+(?:%|\u00a0.)?|目标|正确率|学了|记住|学完|新词/g; let mm;
+                    while ((mm = re.exec(t.textContent))) { const r = document.createRange(); r.setStart(t, mm.index); r.setEnd(t, mm.index + mm[0].length); out.push([mm[0], r.getClientRects().length]); } }); return out; }""")
+                check(dev, 'w320: 这周\'s numbers stay on one line with their words, and no word is split (目标 4 天, 正确率 74%)', bool(nb) and all(n == 1 for _, n in nb), nb)
+                # the same card in English (a learner with the English interface): nothing sticks out of it
+                ectx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, device_scale_factor=1, locale='zh-CN')
+                ectx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english']['token'], 'url': BASE}])
+                epg = ectx.new_page(); epg.goto(BASE + '/#/', wait_until='networkidle'); settle(epg); epg.wait_for_timeout(300)
+                en = epg.evaluate("""() => { const c = document.getElementById('weekCard'); if (!c) return null; const b = c.getBoundingClientRect();
+                    return { lang: document.documentElement.lang, out: [...c.querySelectorAll('b, .tv-sub')].filter(e => e.getClientRects().length).map(e => Math.round(e.getBoundingClientRect().right - b.right)).filter(x => x > 0),
+                             side: document.scrollingElement.scrollWidth - innerWidth, text: c.querySelector('.tv-hd b').textContent }; }""")
+                if en:
+                    check(dev, 'w320 in English: 这周 stays inside its card, nothing wider than the screen', en['lang'] == 'en' and not en['out'] and en['side'] <= 0, en)
+                ectx.close()
+            # 我的 and 单词: from 1200 two columns (who and progress | settings; 今天要背 | tools and the list), narrower one
+            for hsh, a_sel, b_sel, label in (('#/me', '.me-main', '.me-side', '我的'), ('#/cards', '.vtoday', '#listSlot', '单词')):
+                go(pg, hsh); pg.wait_for_timeout(300)
+                c = pg.evaluate("""([a, b]) => { const x = document.querySelector(a), y = document.querySelector(b); if (!x || !y) return null;
+                    const r = x.getBoundingClientRect(), q = y.getBoundingClientRect();
+                    return { a: [Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom)], b: [Math.round(q.left), Math.round(q.right), Math.round(q.top)] }; }""", [a_sel, b_sel])
+                if c is None:
+                    check(dev, f'{name}: {label} has {a_sel} and {b_sel}', False, None); continue
+                two = c['b'][0] >= c['a'][1] - 1
+                if w >= 1200:
+                    check(dev, f'{name}: {label} in two columns ({a_sel} on the left, {b_sel} on the right)', two, c)
+                    pg.screenshot(path=str(OUT / f'devices-{name}-{hsh.strip("#/")}.png'))
+                else:
+                    check(dev, f'{name}: {label} in one column', not two and c['b'][2] >= c['a'][3] - 1, c)
             check(dev, f'{name}: no script errors', not errs, errs[:3])
             ctx.close()
         # 复习: on a touch screen the three buttons at the bottom of the screen whatever its width (they went up under the

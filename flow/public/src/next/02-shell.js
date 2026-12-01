@@ -396,12 +396,15 @@
   let landing = null;      // from hashchange, for the route() it starts: { again, y }
   let routeTurn = 0;       // a route() still waiting for its data when the next page is asked for leaves the page alone
   try { history.scrollRestoration = 'manual'; } catch (e) { /* a browser without it puts the scroll back itself */ }
+  // A page laid out in two columns from 1200 wide (今日, 我的, 单词; 99-wide.css) says so on body (wide-<page>); the next
+  // page starts without it
+  function clearWide() { [...document.body.classList].filter(c => c.indexOf('wide-') === 0).forEach(c => document.body.classList.remove(c)); }
   async function route(keepScroll, quiet) {
     if (/^#reset=/.test(location.hash)) {  // an older password-reset email
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);
     }
-    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); MINI.undock(); MINI.hide(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'onboarding'); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
+    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); MINI.undock(); MINI.hide(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'onboarding'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');

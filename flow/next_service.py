@@ -1945,8 +1945,11 @@ def shadow(c, uid, data):
             out['fluency_score'] = {'smooth': 88, 'ok': 72, 'choppy': 50}[flu]
         said = set(_words(sentence))
         titles = {x['id']: x['title'] for x in snd.SETS}
+        # 要练的音 only for a word the transcript shows missed or misread (the owner, 2026-12-01): the model lists sounds
+        # on right readings too (on 16 of 16 native ones), and a learner who read it right was told to practise
+        missed_words = {w['w'] for w in compare_words(sentence, out['transcript']) if not w['ok']}
         for it in (raw.get('sounds') or [])[:3]:
-            if isinstance(it, dict) and it.get('sound') and it.get('note') and _words(str(it.get('word') or ''))[:1] and set(_words(str(it['word']))) <= said:
+            if isinstance(it, dict) and it.get('sound') and it.get('note') and _words(str(it.get('word') or ''))[:1] and set(_words(str(it['word']))) <= said and set(_words(str(it['word']))) & missed_words:
                 sid = it.get('set') if it.get('set') in titles else ''
                 out['sounds'].append({'sound': clean_text(it['sound'], 1, 16), 'word': clean_text(it['word'], 1, 40), 'note': clean_text(it['note'], 1, 200),
                                       'set': sid, 'set_title': titles.get(sid, '')})

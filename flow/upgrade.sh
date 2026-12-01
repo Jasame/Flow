@@ -99,6 +99,7 @@ FLOW_FILES=(
   auth_service.py
   beta_invites.py
   beta_tools.py
+  card_again.py
   chat_service.py
   class_service.py
   coach_service.py
