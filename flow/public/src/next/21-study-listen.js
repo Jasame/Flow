@@ -48,7 +48,8 @@
       return `<div class="card stack-s bf" id="bf" aria-live="polite">
         ${q ? `<span class="tiny muted">听懂题 ${k + 1} / ${m.listen_qs.length}</span><div class="prompt">${esc(q.prompt)}</div>
           <div class="stack-s">${q.options.map((o, j) => `<button class="ans" type="button" data-bf="${j}"><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span></button>`).join('')}</div><div class="small" id="bfFb"></div>`
-        : '<div class="row"><button class="btn small" type="button" id="bfGo">听完了，答题</button><button class="link tiny" type="button" id="bfSkip">先看原文</button></div>'}</div>`;
+        : `<span class="small">先只听，不看原文：听完答 ${m.listen_qs.length} 道题，原文就出来。</span>
+          <div class="row"><button class="btn small" type="button" id="bfGo">听完了，答题</button><button class="link tiny" type="button" id="bfSkip">先看原文</button></div>`}</div>`;
     }
     async function listen() {
       MINI.undock();  // 精听 docks it again below; 跟读 and 听写 have their own buttons
@@ -80,7 +81,7 @@
       pane.innerHTML = `${again ? relistenHTML() : ''}${modeTabs()}${prereadHTML()}
         <p class="tiny muted sv-prep" id="lsPrep" role="status" hidden></p>
         ${!nm && !TTS.can() ? '<p class="err">这个浏览器不支持朗读，可以直接去「读」。</p>' : ''}
-        <p class="muted tiny listen-tip">${st.bf && !st.bf.done ? `<span>先只听，不看原文：听完答 ${m.listen_qs.length} 道题，原文就出来。</span>${lead ? ' ' : ''}` : ''}${lead}</p>
+        <p class="muted tiny listen-tip">${lead}</p>
         ${tipSlot('listen', hint)}
         <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}</div></div>`).join('')}</div>${bfHTML()}
         <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''} ${parasSwitch(m, !m.variant || st.showOriginal)}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
@@ -255,8 +256,7 @@
       // the box sits under the sentences (the first screen stays the text's); its questions are scrolled to
       const bfShow = () => {
         const box = pane.querySelector('#bf'); if (box) box.outerHTML = bfHTML(); bindBf();
-        const now = pane.querySelector('#bf'), tip = pane.querySelector('.listen-tip');
-        if (tip && st.bf && st.bf.done) tip.textContent = '';
+        const now = pane.querySelector('#bf');
         if (now && st.bf && st.bf.k != null && !st.bf.done) now.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
       };
       const bfOpen = right => { st.bf = { done: true, right }; if (st.blind) setBlind(false); bfShow(); };
@@ -280,6 +280,8 @@
         });
       }
       bindBf();
+      // the first screen stays the text's (B9's one-screen rule): what 先盲听 is, said once as the page opens
+      if (st.bf && !st.bf.done && !st.bfTold) { st.bfTold = true; toast(`先只听，不看原文：听完答 ${m.listen_qs.length} 道题，原文就出来。`); }
       if (again) bindRelisten();
       bindListenHead(stopAll);
       document.onkeydown = e => {
