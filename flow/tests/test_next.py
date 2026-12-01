@@ -942,6 +942,16 @@ class DialogPageBehindTests(unittest.TestCase):
         self.assertEqual(closed, [['.skip', False, None], ['#bar', False, None], ['.tabs', False, None], ['#view', False, None], ['.mini-player', False, 'false']])
         self.assertEqual(again, closed)  # closing twice changes nothing
 
+    def test_a_dialog_taken_away_without_closing_does_not_keep_the_page_out_of_reach(self):
+        got = self.page('const g = { isConnected: true }; pageBehind(g, true); const a = show(); g.isConnected = false;'
+                        'pageBehind(null, false); console.log(JSON.stringify([a, show()]));')
+        opened, after = got
+        self.assertTrue(all(inert for _, inert, _ in opened), opened)
+        self.assertFalse(any(inert for _, inert, _ in after), after)
+        shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        route = shell[shell.index('  async function route('):]
+        self.assertIn('pageBehind(null, false);', route[:route.index('LONG.stop();')])  # every page change checks
+
     def test_every_dialog_says_when_it_opens_and_closes(self):
         shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
         sheet_open = shell[shell.index('  function openSheet('):shell.index('  function sheetGhost(')]

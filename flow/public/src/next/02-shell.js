@@ -32,8 +32,11 @@
   // before the focus goes back to it. An aria-hidden the page had itself is put back as it was.
   const BEHIND = '.skip, #bar, .beta-bar, .wx-bar, .tabs, #view, .mini-player, .easy-bar';
   const DIALOGS = new Set();
+  // A dialog taken off the page without saying it closed (a route change, a re-render) is let go too, so the page is
+  // never left out of reach (2026-12-01 audit); route() checks on every page change with pageBehind(null, false).
   function pageBehind(dlg, open) {
     if (open) DIALOGS.add(dlg); else DIALOGS.delete(dlg);
+    DIALOGS.forEach(d => { if (d && d.isConnected === false) DIALOGS.delete(d); });
     const off = DIALOGS.size > 0;
     document.querySelectorAll(BEHIND).forEach(x => {
       if (off && !x.hasAttribute('data-behind')) { x.setAttribute('data-behind', x.getAttribute('aria-hidden') || ''); x.setAttribute('aria-hidden', 'true'); x.inert = true; }
@@ -451,6 +454,7 @@
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);
     }
+    pageBehind(null, false);  // a dialog gone with the last page does not keep this one out of reach
     LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); MINI.undock(); MINI.hide(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'onboarding'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
