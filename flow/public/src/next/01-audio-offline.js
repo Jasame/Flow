@@ -1084,6 +1084,7 @@
         FlowApp.audio.resume().then(x => { if (this.r === r && (!x || x.key !== r.key || x.state === 'idle')) NATIVE.start(r); }, () => {});
         return;
       }
+      this.own(() => { TTS.stop(); CLIP.stop(); });  // a word looked up may still be sounding
       if (r.nm && NAR.audio.dataset.want === '1') { this.going(); NAR.resume(); return; }  // still there, paused: on from that second
       r.state = 'playing'; MINI.paused(false); this.go();
     },
