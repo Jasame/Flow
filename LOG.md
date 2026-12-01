@@ -1466,3 +1466,11 @@
   - #541 main 红了就停线并点名可疑 PR（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46575095174
+
+### b179 · 2026-12-01 13:16
+- main `4d5f56f`，构建 `dcbeba6`
+- 新合并的 PR（自 b178 起）：
+  - #560 全英文第 2 段（3/4）：考试练习、考试冲刺、能力雷达和测评（开局和考试、发版和构建）
+  - #558 练习记录第 4 步：跟读进记录（同一篇、同一天并成一条）（测试）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46581584385
