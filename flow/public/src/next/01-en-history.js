@@ -1,7 +1,7 @@
   /* ---------- English: 练习记录 (86-history.js). What the server sends (a record's label, title, note, score) comes in
      the page's language already; the feedback itself is shown in the language it was written in. ---------- */
   enTable({
-    '练习记录': 'Practice history', 'AI 给过反馈的练习都在这里': 'Every practice AI gave feedback on', '按类型看': 'Show by kind',
+    '练习记录': 'Practice history', '这 7 天有 {n} 次 AI 反馈，可以再看。': '{1} AI {1|feedback|feedbacks} in these 7 days, to read again.', 'AI 给过反馈的练习都在这里': 'Every practice AI gave feedback on', '按类型看': 'Show by kind',
     '测评': 'Tests', '← 练习记录': '← Practice history', '更早的': 'Earlier',
     '还没有记录。口语情景、复述、作文、翻译这些练完以后，AI 的反馈会留在这里，以后还能再看。': 'Nothing here yet. After a speaking scene, a retelling, an essay or a translation, the AI feedback stays here to read again.',
     '这一类还没有记录。': 'Nothing of this kind yet.',
@@ -15,6 +15,7 @@
     '可以这样写': 'Ways to write it', '收藏后会在单词里复习': 'Saved ones are reviewed in Words',
     '改过的地方': 'Corrections', '{n} 处': '{1}', '{n} 处 · 都在错题本里': '{1} · all in your mistake log', '{n} 处 · 其中 {n} 处在错题本里': '{1} · {2} in your mistake log',
     '去错题本复习这 {n} 处': 'Review these {1} in the mistake log', '示范': 'Model answer', 'AI 写的一版': 'A version by AI',
+    '你写的': 'What you wrote', '展开全文': 'Show all',
     '你说的话': 'What you said', '{n} 句 · 文字': '{1} {1|line|lines} · text', '文字': 'Text', '再练一次': 'Practise again',
     '练习记录保存 180 天；录音不保存。': 'Practice history is kept for 180 days. Recordings are not kept.',
     '练习记录保存 180 天；录音不保存。只有你自己看得到。': 'Practice history is kept for 180 days. Recordings are not kept. Only you can see it.',

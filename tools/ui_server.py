@@ -28,7 +28,7 @@ os.environ.update({'FLOW_TOUR_FROM': '4102444800',  # 新手引导 for no accoun
 # always shows the same groups and books whatever data files the checkout has.
 os.environ['FLOW_WORDBOOKS'] = os.pathsep.join(str(ROOT.parent / 'tools' / 'ui-fixtures' / n) for n in ('wordbooks.json', 'wordbooks-open.json'))
 sys.path.insert(0, str(ROOT))
-import app, chat_service, next_service as nx, vocab_service as vs, skills_service as sk  # noqa: E402
+import ai_lang, app, chat_service, next_service as nx, vocab_service as vs, skills_service as sk  # noqa: E402
 # 练习记录 (B7's history_service, practice-history/api.md 第 4 节): until it is merged, a stand-in that finds a mistake's
 # practice by its rid in lab_jobs, so 「来自 … ›」 can be checked (review_side_run); the real module is used once here
 try:
@@ -170,7 +170,32 @@ def fake(messages, audio=None, grounding=False):
               'versions': [{'label': '更自然', 'text': yours, 'why': '—'}], 'used_well': [], 'keep': None})
 
 
-chat_service.request_model = fake
+# 全英文界面: on an English page the speaking pages' explanations come back in English, as the real model writes them
+EN_FAKE = {'敢开口，回答也切题。': 'You spoke up and stayed on topic.', '你在一家耳机店。': 'You are in a headphone shop.',
+           '店员': 'Shop clerk', '说说你坐多久的车、什么时候最吵': 'Say how long your ride is and when it is loudest', '说说你想要哪一种': 'Say which one you want',
+           '说说你在意音质还是价格': 'Say whether sound or price matters more', '目标音清楚。': 'The target sound is clear.',
+           '能一直说下去，回答切题；连接词偏少，过去时有时漏 -ed。': 'You kept going and answered the question. Use more linking words and watch the -ed ending.',
+           '停顿不多，能接着往下说': 'Few pauses; you keep going', '多用 because / for example 把理由说完整': 'Finish your reasons with because or for example',
+           '用了 rewarding、patient 这样的词': 'Good words such as rewarding and patient', '把 very good 换成更具体的形容词': 'Use a more exact adjective than very good',
+           '简单句基本正确': 'Simple sentences are mostly right', '讲过去的事，动词别漏 -ed': 'Add -ed to verbs about the past',
+           '整体清楚，能听懂': 'Clear and easy to follow', 'think 的 th 别读成 s': 'Do not say the th in think as s', '过去的事用过去时': 'Use the past tense for the past',
+           '比较级用 fresher，再补一个理由': 'Say fresher, not more fresh, and add a reason'}
+
+
+def fake_in_page_lang(messages, audio=None, grounding=False):
+    text, stop = fake(messages, audio, grounding)
+    system = messages[0]['content']
+    if ai_lang.en() and ('情景对话' in system or '雅思口语' in system or '语音老师' in system):
+        scene = re.search(r'情景：(.+?)（(.+?)）', messages[-1]['content'])
+        if scene:
+            text = text.replace('情景：%s。' % scene.group(1), 'Scene: %s.' % scene.group(2))
+            text = re.sub(r'"role": "[^"]*[\u4e00-\u9fff][^"]*"', '"role": "your partner"', text)
+        for zh, en in sorted(EN_FAKE.items(), key=lambda x: -len(x[0])):
+            text = text.replace(zh, en)
+    return text, stop
+
+
+chat_service.request_model = fake_in_page_lang
 # 看中文 (ai_lang.ask) calls the text service itself, not request_model: its prompt is answered here too
 _text_service = chat_service._request_text_service
 chat_service._request_text_service = lambda messages, *a, **k: (fake(messages) if '你是翻译。把英语学习反馈' in messages[0]['content'] else _text_service(messages, *a, **k))
@@ -212,8 +237,10 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'veteran': ('B1', 'work', ['work']),  # 班级试用问卷 (trial_survey_run): in the class for 25 days  # 年龄段 (privacy_run): none yet; 不满 14 岁 without a guardian's agreement
             # 全英文界面 (english_run): the pages in English; one screen in English (as 'screen'); a Chinese account switched from elsewhere
             'english': ('B1', 'work', ['work', 'science']), 'english-screen': ('B1', 'work', ['work']), 'english-switch': ('B1', 'work', ['work']),
+            'english-grammar': ('B1', 'work', ['work']),  # 全英文界面, the grammar pages in use (english_grammar_walk)
             'english-fresh': ('', '', []),  # 全英文界面: a new account's first page (选方向和目标), in English (english_run)
             'english-exam': ('B1', 'exam', ['campus']),  # 全英文界面: 考试冲刺 in English, set up as 'sprint' (english_run)
+            'english-speak': ('B1', 'work', ['work']),  # 全英文界面: round 2, swapped roles and an IELTS score (english_speak_walk)
             'tour': ('B1', 'work', ['work', 'science']), 'tour-teacher': ('B1', 'work', ['work'])}  # 新手引导 (tour_run): theirs still to see
 out = {}
 with app.db() as c:
@@ -249,6 +276,7 @@ with app.db() as c:
         if name in ('sprint', 'english-exam'):  # preparing for 四级 in 19 days on its word book, four sets done over four weeks, getting better
             import exam_service as ex, exam_sprint as sp, datetime
             day = (datetime.datetime.now(nx.TZ).date() + datetime.timedelta(days=19)).isoformat()
+            SPRINT_DAY = day  # sprint_run counts the days left from it at the time it looks (a run can cross midnight)
             sp.set_goal(c, uid, {'exam': 'cet4', 'date': day})
             vs.save_plan(c, uid, {'book': 'cet4', 'daily_new': 10, 'retention': 0.9})
             for k, share in enumerate((0.4, 0.5, 0.6, 0.75)):
@@ -338,7 +366,20 @@ with app.db() as c:
             for w in ('lucky', 'deadline'):
                 c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,state,source,rank,stability,difficulty,last,reps) "
                           "VALUES(?,?,?,?,'','word',?,?,'review','book',?,1,5,?,2)", (uid, w, w, d[w]['meaning'][:300], now - 20 * 86400, now - 3600, d[w]['rank'], now - 3 * 86400))
-        if name in ('english', 'english-screen', 'english-exam'):  # 全英文界面 chosen on this account (english_run)
+        if name == 'english-speak':  # 在咖啡店点单 once (round 2 next), 问路 twice (round 3: roles swapped), 雅思 Part 1 once
+            for pk, days in (('scene-cafe-order', 20), ('scene-ask-way', 40), ('scene-ask-way', 20)):
+                c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,'speaking','dialog',0.6,'A2',?,?)", (uid, pk, time.time() - days * 86400))
+            sk.log(c, uid, 'speaking', 'ielts', 6.0 / 9, 'B2', 'ielts-p1-mornings')
+        if name == 'english-grammar':  # points due and flagged or used well in writing, easy reads with a speed that went up
+            import grammar_bank as gb
+            now = time.time(); gb.schema(c)
+            for node in ('tense-past', 'tense-perfect'):
+                c.execute('INSERT INTO next_grammar_review(user_id,node,step,due,last_day,updated) VALUES(?,?,0,?,?,?)', (uid, node, now - 3600, '', now - 86400))
+            for kind, detail in (('flag', 'ui|it make → it makes'), ('clean', 'ui|')):
+                c.execute('INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,?,?,?)', (uid, 'agreement-head', PID, kind, detail, now - 7200))
+            for k, wpm in enumerate((140, 120)):
+                c.execute("INSERT INTO next_easy_reads(user_id,pack,words,seconds,wpm,rating,created) VALUES(?,?,300,150,?,'ok',?)", (uid, PID, wpm, now - k * 86400))
+        if name in ('english', 'english-screen', 'english-exam', 'english-speak', 'english-grammar'):  # 全英文界面 chosen on this account (english_run)
             c.execute("UPDATE next_profiles SET lang='en' WHERE user_id=?", (uid,))
         if name == 'nowords':  # a new account's word page: no cards, no word book
             c.execute('DELETE FROM next_cards WHERE user_id=?', (uid,)); c.execute('DELETE FROM next_vocab_plans WHERE user_id=?', (uid,))
@@ -429,7 +470,7 @@ with app.db() as c:
 console = ThreadingHTTPServer(('127.0.0.1', 0), ConsolePage)
 threading.Thread(target=console.serve_forever, daemon=True).start()
 (STATE / 'sessions.json').write_text(json.dumps({'base': f'http://127.0.0.1:{PORT}', 'pid': PID, 'learners': out, 'class': {'id': cid, 'code': 'UICLS2', 'name': '大学英语（2）班'},
-                                                 'console': f'http://127.0.0.1:{console.server_address[1]}/flow/', 'outbox': os.path.join(tmp, 'outbox')}))
+                                                 'console': f'http://127.0.0.1:{console.server_address[1]}/flow/', 'outbox': os.path.join(tmp, 'outbox'), 'sprint_day': SPRINT_DAY}))
 
 
 class Server(ThreadingHTTPServer):

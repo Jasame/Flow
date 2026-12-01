@@ -57,6 +57,16 @@
       });
     });
   }
+  // 周报's fourth row (73-report.js): the AI feedback of these 7 days, to read again. Only when there is some
+  // (能点的才有内容); the count is of the records the list gives, 50 at most.
+  async function historyWeekRow(host) {
+    if (!S.user || !host) return;
+    let r;
+    try { r = await api('/api/next/history?limit=50'); } catch (e) { return; }
+    const since = Date.now() / 1000 - 7 * 86400, n = (r.items || []).filter(x => x.at >= since && !x.open).length;
+    if (!n || !host.isConnected) return;
+    host.outerHTML = `<a class="rep-row" href="#/history" data-tap="report-history">${fiTile('clock')}<span class="t"><b>练习记录</b><span class="small muted">这 7 天有 ${n} 次 AI 反馈，可以再看。</span></span><span class="go" aria-hidden="true">›</span></a>`;
+  }
   // #/history: every record, newest first, a day a block; the kinds across the top
   async function historyView() {
     let type = historyView.type || '', items = [], more = false, total = 0;
@@ -97,6 +107,7 @@
     view.innerHTML = `<div><a class="link small hit44" href="#/history">← 练习记录</a></div>
       <div class="hist-head"><span class="kicker"><span>${esc(r.label)}${r.title ? ' · ' + esc(r.title) : ''}</span>${r.round ? ` <span>· 第 ${r.round} 次</span>` : ''}</span><h1 class="h1">${histDate(r.day)}的练习</h1>${aiMark('这是当时的反馈，仅供参考')}</div>
       ${blk('这次的结果', r.minutes ? `约 ${r.minutes} 分钟` : '', `${r.score ? `<p class="hist-big">${esc(r.score)}</p>` : ''}${r.note ? `<p class="hist-note">${esc(r.note)}</p>` : ''}`)}
+      ${r.answer ? `<section class="hist-blk"><div class="hist-blk-h"><h2>你写的</h2></div><p class="hist-p hist-own${String(r.answer).length > 280 ? ' clip' : ''}" lang="en">${esc(r.answer)}</p>${String(r.answer).length > 280 ? '<button class="hist-more" id="histOwnAll" type="button">展开全文</button>' : ''}</section>` : ''}
       ${summary ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
       ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${esc(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
       ${good.length ? blk('说得好的句子', '收藏后会在单词里复习', good.map(g => `<div class="hist-say"><span class="t"><b lang="en">${esc(g)}</b></span>${keep(g)}</div>`).join('')) : ''}
@@ -114,5 +125,8 @@
       try { await api('/api/next/cards', { text: b.dataset.keep, meaning: '', context: r.title || '', pack: r.pack || null }); b.classList.add('on'); b.querySelector('span').textContent = '已收藏'; toast('已收藏，会在单词里复习'); }
       catch (e) { b.disabled = false; toast(e.message); }
     });
+    // 你写的 (phase 2, the user 2026-12-01: what was typed is kept 180 days with its feedback): long ones open in place
+    const ownAll = document.getElementById('histOwnAll');
+    if (ownAll) ownAll.onclick = () => { view.querySelector('.hist-own').classList.remove('clip'); ownAll.remove(); };
     document.getElementById('histDel').onclick = () => historyDelete(r, () => { location.hash = '#/history'; });
   }

@@ -33,7 +33,7 @@
     '题目和解析由 AI 辅助编写': 'Questions and explanations written with AI help', '交卷': 'Hand in',
     '建议 {n} 分钟内完成；超时也可以交卷，只是会标出来。': 'Try to finish in {1} min. You can still hand in later; it will be marked.',
     '还有 {n} 题没做，再点一次交卷': '{1} not answered. Tap again to hand in',
-    '练习结果': 'Result', '{n} 题做对 {n} 题（{n}%）': '{2} of {1} correct ({3}%)', '练习结果：{n} 题做对 {n} 题': 'Result: {2} of {1} correct',
+    '练习结果': 'Result', '{n} 题做对 {n} 题（{n}%）': '{2} of {1} right ({3}%)', '练习结果：{n} 题做对 {n} 题': 'Result: {2} of {1} right',
     '没认出的 {n} 个词': '{1} {1|word|words} you missed', '全部加进单词本': 'Add all to my words', '这些词都已经在单词本里了': 'These words are all in your words already',
     '要补的语法点': 'Grammar to work on', '错题已经放进错题本，这些点也排进了每天的计划。': 'Your mistakes are in your mistake log, and these points are in your daily plan.',
     '登录后错题会进错题本。': 'Sign in to keep mistakes in your mistake log.', '看语法和阅读的解析': 'Grammar and reading explanations',
@@ -64,7 +64,6 @@
     '选项（每个只用一次）': 'Options (use each once)', '标题（每个只用一次，有几个用不上）': 'Headings (use each once; some are extra)', '选标题': 'Pick a heading',
     '第 {n} 组，共 {n} 组': 'Set {1} of {2}', '还有 {n} 题': '{1} left', '清空这一空': 'Clear',
     '看原文（空里填的是答案）': 'See the text (blanks filled in)', '再做一组': 'Another set',
-    '{n} 题做对 {n} 题': '{2} of {1} correct',
     // exam_types.py: how to do each question type (their names come in English from exam_sprint.TITLE_EN: 改错 is another word elsewhere)
     '先通读全文抓大意，再逐个空看前后搭配和上下文逻辑；选完把整段连起来再读一遍。': 'Read it all for the main idea, then check the words and logic around each blank. Read it through once more at the end.',
     '先看空后面那句话：对方怎么回答，往往就能反推出空里该说什么。选项比空多两个，用不上的是干扰项。': 'Look at the line after each blank: the reply often tells you what was said. Two options are extra.',

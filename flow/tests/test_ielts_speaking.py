@@ -74,6 +74,24 @@ class IeltsTests(unittest.TestCase):
         self.assertEqual(ie.post(self.c, 1, {'step': 'what'})[1], 400)
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='ielts'").fetchone()[0], 0)  # answers log nothing
 
+    def test_an_english_page_is_marked_in_english_and_a_chinese_one_asks_as_before(self):
+        import ai_lang, ui_lang
+        answers = [{'q': 0, 'text': 'I prefer morning because I am more fresh.', 'note': '', 'spoken': False}]
+        data = {'step': 'part1', 'topic': 'mornings', 'answers': answers}
+        with self.ai(FEEDBACK) as model:
+            out, s = ie.post(self.c, 1, {**data, 'request_id': 'ielts-lang-zh01'})
+        system, user = (m['content'] for m in model.call_args[0][0])
+        self.assertTrue(system.startswith(ie.SYSTEM_FEEDBACK)); self.assertIn(ie.FEEDBACK_JSON, user)
+        self.assertNotIn(ai_lang.TAIL, system); self.assertNotIn(ai_lang.LAST, user); self.assertNotIn('lang', out['result'])
+        ui_lang.use('en'); self.addCleanup(ui_lang.use, None)
+        long = dict(FEEDBACK, summary='You kept going. ' * 40)
+        with self.ai(long) as model:
+            out, s = ie.post(self.c, 1, {**data, 'request_id': 'ielts-lang-en01'})
+        system, user = (m['content'] for m in model.call_args[0][0])
+        self.assertIn('都用英文', system); self.assertNotIn('都用中文', system); self.assertTrue(system.endswith(ai_lang.TAIL))
+        self.assertTrue(user.endswith(ai_lang.LAST)); self.assertNotIn('中文"', user)
+        self.assertEqual((s, out['result']['lang'], len(out['result']['summary']) > 400), (200, 'en', True))
+
     def test_part1_feedback_scores_logs_and_honest_label(self):
         answers = [{'q': 0, 'text': 'I prefer morning because I am more fresh.', 'note': 'th 读成 s', 'spoken': True},
                    {'q': 1, 'text': 'I drink water.', 'note': '', 'spoken': False}]

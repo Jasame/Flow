@@ -8,7 +8,7 @@
     const n = d.now, b = d.before, num = v => v == null ? '—' : v.toLocaleString();
     const more = k => b[k] == null || n[k] == null ? '' : n[k] > b[k] ? `多 ${(n[k] - b[k]).toLocaleString()}` : n[k] < b[k] ? `上月 ${b[k].toLocaleString()}` : '';
     const row = (k, icon, label, text) => `<div class="gtile grow-row">${fi(icon)}<span class="t">${label}</span><b>${n[k] == null ? '—' : text(num(n[k]))}</b><span class="d tiny muted">${more(k)}</span></div>`;
-    const thisMonth = new Date(); const cur = `${thisMonth.getFullYear()}-${String(thisMonth.getMonth() + 1).padStart(2, '0')}`;
+    const cur = d.current;  // the server's this month (China time): on the 1st and last day a device elsewhere is a month off
     const ym = d.month.split('-').map(Number), nextYm = ym[1] === 12 ? `${ym[0] + 1}-01` : `${ym[0]}-${String(ym[1] + 1).padStart(2, '0')}`, atNow = d.month >= cur;
     const arrow = p => `<svg viewBox="0 0 12 12" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`;
     const days = n.days == null || b.days == null ? '' : n.days > b.days ? `<span class="up">比上个月多 ${n.days - b.days} 天</span>` : n.days < b.days ? `上个月 ${b.days} 天` : '和上个月一样';
