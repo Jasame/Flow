@@ -169,11 +169,21 @@ class ReciteApiTests(unittest.TestCase):
         self.assertEqual([i['id'] for i in items], [soon['id'], old])
         self.assertTrue(items[1]['archived'])
 
-    def test_a_text_whose_article_was_deleted_can_still_be_deleted_and_does_not_hide_today(self):
+    def test_deleting_the_article_in_my_imports_deletes_its_records(self):
+        rid = self.new()
+        self.post('self', {'id': rid, 'para': 0, 'level': 1, 'ok': True})
+        self.c.execute('UPDATE next_recite_paras SET level=3 WHERE recite=?', (rid,))
+        self.post('self', {'id': rid, 'para': 0, 'level': 3, 'ok': True})
+        pack = self.c.execute('SELECT pack FROM next_recite WHERE id=?', (rid,)).fetchone()[0]
+        self.assertEqual(nx.post(self.c, 1, '/api/next/import/delete', {'id': pack})[1], 200)
+        for t in ('next_recite', 'next_recite_paras', 'next_recite_tries'):
+            self.assertEqual(self.c.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0], 0, t)
+
+    def test_a_text_whose_material_is_gone_can_still_be_deleted_and_does_not_hide_today(self):
         gone = self.new(due=recite.day(time.time() + 1 * 86400))
         keep, _ = self.post('paste', {'text': TOAST, 'title': 'Toast', 'due': recite.day(time.time() + 4 * 86400)})
         pack = self.c.execute('SELECT pack FROM next_recite WHERE id=?', (gone,)).fetchone()[0]
-        nx.post(self.c, 1, '/api/next/import/delete', {'id': pack})
+        self.c.execute('DELETE FROM lab_packs WHERE id=?', (pack,))  # taken off the site (a 课文 retired, say)
         self.assertEqual(recite.recite_today(self.c, 1)['title'], 'Toast')
         items = self.get('/api/next/recite')[0]['items']
         self.assertTrue([i for i in items if i['id'] == gone][0]['missing'])
