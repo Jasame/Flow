@@ -102,7 +102,7 @@ window.__flowAppTransport = {
 | `from` / `at` | 从第几句 / 第几秒开始 |
 | `loop`、`rep`、`gap` | 复读：有录音时也一句一句放；每句几遍（0 = 一直重复）；`gap[i]` 是第 i 句**每次读完之后**停的毫秒数（「留时间跟说」，按刚读完的那句算；复读的每一遍之后都停，整篇最后一句之后不停）；也可以给一个数，每句一样 |
 | `rate` | 语速 0.5–2 |
-| `chapters` + `duration` + `pin` | **随身听**（`#/walk`，内测版）：一节课是一个文件 `src`（`/audio/listen/<hash>.m4a`）加 `chapters: [{title, start, end}]`（秒，首尾相接；开头的「intro」由网页并进第一章）。有 `chapters` 就不用 `sentences`：App 按章走，`i`、`n` 是第几章、共几章，锁屏和控制中心第一行写章名（「AI 朗读 · 快过 第 1 组」），第二行「语流 · 今天的随身听 · 第 2 / 5 段」；上一首、下一首、耳机键、`step(±1)`、`seek(i)` 都按章（上一首：离本章开头超过 1.5 秒先回本章开头）；拖进度条和「退回 5 秒」照常；`duration` 是整个文件的秒数。`pin: {expires}`（也认 `until`，安卓写这个；Unix 秒，课文件被清的时刻；能力 `lesson` 为真才有）：App 先把文件下到手机上（几 MB，期间 `state` 是 `waiting`），放的时候用手机上这份，没网也能放，到 `expires` 删；一次只留一节，换账号、退出登录（`account.changed`）马上删。`at` 是整个文件里的秒数；`key` 用 `walk:<lesson>`，`progress(key)` 给 `{i, t, at}` |
+| `chapters` + `duration` + `pin` | **随身听**（`#/walk`，内测版）：一节课是一个文件 `src`（`/audio/listen/<hash>.m4a`）加 `chapters: [{title, start, end}]`（秒，首尾相接；开头的「intro」由网页并进第一章）。有 `chapters` 就不用 `sentences`：App 按章走，`i`、`n` 是第几章、共几章，锁屏和控制中心第一行写章名（「AI 朗读 · 快过 第 1 组」），第二行「语流 · 今天的随身听 · 第 2 / 5 段」；上一首、下一首、耳机键、`step(±1)`、`seek(i)` 都按章（上一首：离本章开头超过 1.5 秒先回本章开头）；拖进度条和「退回 5 秒」照常；`duration` 是整个文件的秒数。`pin: {until}`（四个壳统一写这个，也认 `expires`；`state()` 多一个 `chapter`（章名）；Unix 秒，课文件被清的时刻；能力 `lesson` 为真才有）：App 先把文件下到手机上（几 MB，期间 `state` 是 `waiting`），放的时候用手机上这份，没网也能放，到 `expires` 删；一次只留一节，换账号、退出登录（`account.changed`）马上删。`at` 是整个文件里的秒数；`key` 用 `walk:<lesson>`，`progress(key)` 给 `{i, t, at}` |
 
 旧写法 `texts: [句子]` 等于 `items` 里 url 都是 null，App 照样认。
 

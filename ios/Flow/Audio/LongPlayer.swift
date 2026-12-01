@@ -466,6 +466,7 @@ final class LongPlayer: NSObject {
             o["key"] = r.key
             o["n"] = r.count
             o["title"] = r.title
+            if r.chapters.indices.contains(index) { o["chapter"] = r.chapters[index] }  // 随身听: the chapter's title (as on Android)
             if r.src != nil { o["t"] = player.currentTime().seconds.finiteOr(0) }
             o["rate"] = Self.shown(r.rate)
             o["rep"] = r.rep
