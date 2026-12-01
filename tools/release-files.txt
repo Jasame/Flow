@@ -230,6 +230,7 @@ flow/lab_service.py
 flow/learning_insights.py
 flow/learning_service.py
 flow/lexicon_service.py
+flow/listen_words.py
 flow/loop_service.py
 flow/mail_layout.py
 flow/media.py
