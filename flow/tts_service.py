@@ -35,7 +35,7 @@ def upstream(voice):
 MAX_CHARS = 1500
 NAME = re.compile(r'[0-9a-f]{32}\.mp3')
 LETTERS = re.compile(r'[A-Za-z]{2}')
-HAN = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
+HAN = re.compile(r'[\u3007\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003134f]')  # 汉字 (and 〇); punctuation counts 1
 
 
 def billed(text):
@@ -586,11 +586,11 @@ def _daily_make(db, pid, missing):
                     return
                 left = cap('FLOW_TTS_PREWARM_CHARS') - _used(c, -1)
                 for t, v in missing:
-                    if billed(t) > left:
+                    if billed(norm(t)) > left:
                         return
                     try:
                         _, made = ensure(c, -1, t, v, cap_left=left)
-                        left -= billed(t) if made else 0
+                        left -= billed(norm(t)) if made else 0
                     except StoreError:
                         return
                     except (OSError, PermissionError, ValueError):

@@ -256,6 +256,12 @@ class ChineseVoiceTests(TtsCase):
 
     def test_learners_still_cannot_ask_for_pure_chinese(self):
         self.assertEqual(tts.post(self.c, 1, {'text': '苹果', 'voice': 'zh-xc'})[1], 400)
+        self.assertEqual(tts.have(self.c, 1, {'texts': ['苹果'], 'voice': 'zh-xc'})[0]['urls'], [None])
+        with self.assertRaises(ValueError):  # a learner's own article never gets a Chinese voice
+            tts.ensure(self.c, 1, '苹果', 'zh-xc', own=True)
+
+    def test_rarer_characters_count_two_and_punctuation_one(self):
+        self.assertEqual(tts.billed('〇𠮷，Ａ'), 6)
 
 
 class NightTests(TtsCase):
