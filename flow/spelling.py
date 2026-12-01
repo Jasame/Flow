@@ -91,9 +91,12 @@ def canon(word, table=BOTH):
         stem = word[:-len(suf)]
         if not word.endswith(suf) or len(stem) < 3:
             continue
-        if stem in table:
+        # -our + ous is never a British spelling (humorous, vigorous, glamorous in both), and -re words drop the e
+        # before -al / -ous on both sides of the Atlantic (central, fibrous): no variant there (review 12-01: humourous,
+        # centeral and fiberous were taken as right)
+        if stem in table and not (suf == 'ous' and stem.endswith('our')):
             return table[stem] + suf
-        if stem + 'e' in table:  # organis + ed, centr + ed, favourit + ism
+        if stem + 'e' in table and suf not in ('al', 'ous'):  # organis + ed, centr + ed, favourit + ism
             base = table[stem + 'e']
             return (base[:-1] if base.endswith('e') else base) + suf
         if stem.endswith('ll') and stem[:-1] in DOUBLE_L:  # travell + ed

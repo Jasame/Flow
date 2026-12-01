@@ -54,8 +54,9 @@
     for (const suf of SPELL.sufs) {
       const stem = w.slice(0, w.length - suf.length);
       if (!w.endsWith(suf) || stem.length < 3) continue;
-      if (table.has(stem)) return table.get(stem) + suf;
-      if (table.has(stem + 'e')) { const base = table.get(stem + 'e'); return (base.endsWith('e') ? base.slice(0, -1) : base) + suf; }
+      // as spelling.py canon: no -our + ous variant (humourous), no -re + al / ous one (centeral, fiberous)
+      if (table.has(stem) && !(suf === 'ous' && stem.endsWith('our'))) return table.get(stem) + suf;
+      if (table.has(stem + 'e') && suf !== 'al' && suf !== 'ous') { const base = table.get(stem + 'e'); return (base.endsWith('e') ? base.slice(0, -1) : base) + suf; }
       if (stem.endsWith('ll') && SPELL.doubleL.has(stem.slice(0, -1))) return stem.slice(0, -1) + suf;
     }
     return w;

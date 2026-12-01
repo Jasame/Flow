@@ -28,7 +28,9 @@ WRONG = [('hor', 'hour'), ('for', 'four'), ('yor', 'your'), ('advize', 'advise')
          ('prise', 'prize'), ('seise', 'seize'), ('tyre', 'tire'), ('cheque', 'check'), ('storey', 'story'),
          ('practised', 'practiced'), ('centr', 'centre'), ('colur', 'colour'), ('travel', 'travelled'), ('organism', 'organise'),
          ('flower', 'flour'), ('meat', 'meet'), ('', 'centre'),
-         ('metre', 'meter'), ('metres', 'meters')]  # a gas meter is never a metre
+         ('metre', 'meter'), ('metres', 'meters'),  # a gas meter is never a metre
+         ('humourous', 'humorous'), ('vigourous', 'vigorous'), ('rigourous', 'rigorous'), ('glamourous', 'glamorous'),
+         ('centeral', 'central'), ('fiberous', 'fibrous')]  # misspellings, not British ones (review 12-01)
 
 
 class SpellingTests(unittest.TestCase):
