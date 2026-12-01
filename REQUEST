@@ -1,3 +1,3 @@
-021faabb93040f2cb20b2e67fe1e45bbe1cfb4aa 3f88e927e7151130ff00ac321d2c20e081d58afeec56ae9f9b4d3195594f2d7f e2e light ref=build-d6d8978ac95b tag=b187 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b187 main: Merge pull request #574 from Jasame/msi-proxy-wording = build of d6d8978ac95b
+25c14548e562deb3e8b7ab50941f3a7f26ce4125 56bee1fe7fb609e71f03acd600abdd74386f8fc2ecb666fc5de232b95d1fdd88 e2e light ref=build-ace524108707 tag=b188 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b188 main: Merge pull request #573 from Jasame/b3-player-bar = build of ace524108707
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
