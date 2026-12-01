@@ -452,10 +452,12 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
         if 'studied' not in memo:  # 已学, as the word page counts it: reviewed at least once, or marked known
             memo['studied'] = {r['norm'] for r in c.execute('SELECT norm, state, known FROM next_cards WHERE user_id=? AND ' + vs.WORDS, (uid,))
                                if r['state'] != 'new' or r['known']}
-            memo['skip'] = (vs.plan(c, uid) or {}).get('skip_rank') or 0
+            memo['plan'] = vs.plan(c, uid) or {}
+        # as the word page says it (B2): 已学 over the book less what the vocabulary test let the plan skip; skipped
+        # words are not counted as studied, and only the plan's own book skips any
+        skipped = vs._skipped(arg, memo['plan'].get('skip_rank') or 0) if memo['plan'].get('book') == arg else 0
         n = sum(1 for _, w in words if w in memo['studied'])
-        n = min(len(words), n + sum(1 for r, w in words if r <= vs._skip_below(arg, memo['skip']) and w not in memo['studied']))
-        return {'key': 'book-' + arg, 'title': _L(BOOK_NAME.get(arg, (vs.book_title(arg), vs.book_title(arg)))), 'n': n, 'total': len(words), 'open': '#/vocab'}
+        return {'key': 'book-' + arg, 'title': _L(BOOK_NAME.get(arg, (vs.book_title(arg), vs.book_title(arg)))), 'n': n, 'total': max(1, len(words) - skipped), 'open': '#/vocab'}
     if kind == 'dictation':  # texts dictated in the last 60 days whose words were mostly right (a text counts once)
         n = c.execute("SELECT COUNT(*) FROM (SELECT pack FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack IS NOT NULL AND created>? "
                       'GROUP BY pack HAVING AVG(score)>=?)', (uid, now - DICTATION_DAYS * DAY, DICTATION_PASS)).fetchone()[0]
