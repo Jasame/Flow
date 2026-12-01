@@ -1972,6 +1972,8 @@ def meta():
 
 def get(c, uid, path, q):
     one = lambda k, d='': (q.get(k) or [d])[0]
+    if path.startswith('/api/next/recite'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').get(c, uid, path, q)
     if path == '/api/next/tour':  # 新手引导 this account has not seen yet (a guest: none)
         return __import__('tour_service').due(c, uid), 200
     if path == '/api/next/tips':  # 使用提示 this account has put away (tour_service.TIPS)
@@ -2169,6 +2171,8 @@ def two_check(c, uid, data):
 
 
 def post(c, uid, path, data):
+    if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').post(c, uid, path, data)
     if path == '/api/next/two/ask':
         return two_ask(c, uid, data)
     if path == '/api/next/two/check':

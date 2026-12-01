@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   __import__('word_extras').schema(c)  # AI 常用搭配和近义词 (单词详细模式)
   __import__('two_lines').schema(c)  # 听两句、答一句: the day's shared questions
   __import__('ai_quota').schema(c)  # each account's AI quota, set in a console; calls by task
+  __import__('recite').schema(c)  # 背稿: the texts being learnt, each paragraph's level, each recitation (the 内测版 only)
 def wrong_questions(c,uid):
  return c.execute('''SELECT q.id,q.topic,q.prompt,q.options,q.explanation,q.answer,a.selected FROM questions q
  JOIN attempts a ON a.question_id=q.id WHERE q.status='published' AND a.user_id=? AND a.correct=0
@@ -602,7 +603,7 @@ class Handler(BaseHTTPRequestHandler):
  def post(self):
   length=int(self.headers.get('Content-Length',0))
   # /api/feedback: up to three screenshots shrunk on the phone, sent as base64; under nginx's 3 MB (client_max_body_size 3m)
-  limit=2900000 if self.path=='/api/feedback' else 2200000 if self.path in AUDIO_PATHS else 800000 if self.path=='/api/vocab/import' else 40000 if self.path in ('/api/next/import','/api/next/essay') else 20000
+  limit=2900000 if self.path=='/api/feedback' else 2200000 if self.path in AUDIO_PATHS else 800000 if self.path=='/api/vocab/import' else 40000 if self.path in ('/api/next/import','/api/next/essay','/api/next/recite/paste') else 20000
   if length>limit and self.path in AUDIO_PATHS:return self.send({'error':TOO_LONG,'code':'too_long'},413)
   if length<1 or length>limit:return self.send({'error':'请求大小不正确'},400)
   if self.headers.get('Sec-Fetch-Site')=='cross-site':return self.send({'error':'不允许跨站请求'},403)
