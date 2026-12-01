@@ -1,3 +1,3 @@
-7746eb810fcda34b5475ccdd203d8ec189be9e75 ebaba5a69bea5cbb63ea53a57958eb3f9fc30108576214dec0c14d2cf82024f6 e2e light ref=build-b6d5d4f8401e tag=b189 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b189 main: Merge pull request #563 from Jasame/devices-shell = build of b6d5d4f8401e
+d0ae52f4844cab7c010abc863dfdd0fe405ce50e 8056243b237a862f58d60eeab79fb98fcca0a9e2486a3df47e9907db9e91d97d e2e light ref=build-0c912fba4e4f tag=b190 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b190 main: Merge pull request #578 from Jasame/b3-fix-rate = build of 0c912fba4e4f
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
