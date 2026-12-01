@@ -358,6 +358,7 @@ flow/tests/test_atlas.py
 flow/tests/test_audio_lines.py
 flow/tests/test_audio_route.py
 flow/tests/test_auth_limits.py
+flow/tests/test_auto_paras.py
 flow/tests/test_backup_age.py
 flow/tests/test_backup_beta.py
 flow/tests/test_beta_invites.py
@@ -411,6 +412,7 @@ flow/tests/test_next.py
 flow/tests/test_no_gemini.py
 flow/tests/test_origin_install.py
 flow/tests/test_package.py
+flow/tests/test_paragraphs.py
 flow/tests/test_pedagogy.py
 flow/tests/test_personalize.py
 flow/tests/test_practice.py

@@ -130,6 +130,22 @@ class TwoLinesTests(unittest.TestCase):
         stored = self.c.execute("SELECT result FROM lab_jobs WHERE kind=?", (tl.CHECK,)).fetchone()[0]
         self.assertNotIn('read before bed', stored)  # what was heard is not kept
 
+    def test_the_question_the_server_asked_is_kept_with_the_result(self):
+        with model(QUESTION):
+            asked = self.ask()[0]['result']
+        with model(GOOD):  # another learner, later: the shared question is found by the lines, whoever asked first
+            r, s = self.check(uid=2, text='I need quiet when I do homework.')
+        self.assertEqual(s, 200, r)
+        self.assertEqual((r['result']['question'], r['result']['zh']), (asked['question'], asked['zh']))
+        stored = json.loads(self.c.execute("SELECT result FROM lab_jobs WHERE kind=?", (tl.CHECK,)).fetchone()[0])
+        self.assertIn(asked['zh'], json.dumps(stored, ensure_ascii=False))
+        self.assertNotIn('I need quiet when I do homework', json.dumps(stored, ensure_ascii=False))  # the answer itself: never
+        with model(GOOD):  # a question the page made up is judged as before, and not kept
+            r, s = self.check(text='I like it.', question='My name is Lin, where do I live?')
+        self.assertEqual(s, 200, r)
+        self.assertNotIn('question', r['result'])
+        self.assertNotIn('Lin', self.c.execute("SELECT group_concat(result) FROM lab_jobs").fetchone()[0])
+
     def test_nothing_heard_asks_again_without_a_text_model(self):
         with patch('chat_service.write_down', return_value=''), patch('chat_service.request_model') as rm:
             r, s = self.check(audio=AUDIO)
