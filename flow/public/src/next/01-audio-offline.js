@@ -1144,7 +1144,7 @@
         while (l.length) {
           const it = l[0];
           try { await api(it.path, it.body); } catch (e) { if (e.network) break; /* rejected (e.g. card deleted): drop it */ }
-          l = this.list().slice(1); save(this.key, l); sent++;
+          this.unpush(it); l = this.list(); sent++;  // that very item: the queue may have changed while it was sent
         }
       } finally { this.busy = false; }
       if (sent) { toast(`没网时做的 ${sent} 项已同步`); refreshHome().catch(() => {}); }  // said once, here (also after the 'online' event)
