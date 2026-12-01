@@ -476,7 +476,17 @@ def run_device(pw, dev, opts):
         pg.wait_for_timeout(250)
         check(dev, 'dragging the sheet down closes it', pg.is_hidden('#sheet'))
     else:
-        pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab')
+        if pg.evaluate("document.getElementById('sheet').classList.contains('side')"):
+            # from 1200 wide a word looked up opens in a panel beside the text (99-wide.css): it has the focus first, and is
+            # not modal (Tab may go on to the text). The Tab trap is checked on a sheet that is still modal: 怎么写的
+            pg.wait_for_timeout(150)
+            side = pg.evaluate("() => [document.getElementById('sheetCard').contains(document.activeElement), document.getElementById('sheetCard').getAttribute('aria-modal')]")
+            check(dev, 'the word looked up opens in a panel beside the text: focus in it, not modal', side == [True, 'false'], side)
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+            check(dev, 'Esc closes the panel', pg.is_hidden('#sheet'))
+            pg.evaluate("scrollTo(0, 0)"); pg.click('#originMore'); pg.wait_for_selector('#sheetCard [data-close]', timeout=5000); pg.wait_for_timeout(100)
+        for _ in range(7):
+            pg.keyboard.press('Tab')
         inside = pg.evaluate("() => document.getElementById('sheetCard').contains(document.activeElement)")
         check(dev, 'Tab stays inside the open sheet', inside)
         pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
@@ -6788,6 +6798,67 @@ def devices_run(pw):
             check(dev, f'{name} {theme}: 详 card: each word marked in a sentence is as wide as the word (≤ 10 px more)',
                   bool(marks) and max(x[1] for x in marks) <= 10, marks)
             pg.screenshot(path=str(OUT / f'devices-{name}-{theme}-marks.png')); ctx.close()
+        # a word looked up from 1200 wide: a panel on the right, the text beside it (no dimming, the page not locked); with
+        # 伴读 going the player stays on the screen clear of the panel (B3's rule: the reading stops at that sentence, the
+        # bar says so); on 听 the last line is not under the docked player
+        for name in ('laptop', 'fhd'):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, locale='zh-CN')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            go(pg, f'#/m/{PID}/read'); pg.wait_for_selector('#reader .w', timeout=8000); pg.wait_for_timeout(300)
+            # 本篇词汇 in the column on the right while no word is looked up; on a laptop the text starts high enough (the
+            # header is shorter under 860 high; it began half way down before, B8's audit item 5)
+            SIDE_JS = """() => { const s = document.getElementById('studySide'), r = document.getElementById('reader') || document.querySelector('#pane');
+                if (!s || !s.getClientRects().length) return { shown: false, cls: document.body.classList.contains('side-aside') };
+                const b = s.getBoundingClientRect(), t = r.getBoundingClientRect();
+                return { shown: true, side: [Math.round(b.left), Math.round(b.right)], rows: s.querySelectorAll('.ss-row').length, text: [Math.round(t.right), Math.round(t.top)] }; }"""
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: 读 has 本篇词汇 in a column on the right, the text beside it',
+                  a['shown'] and a['rows'] > 0 and abs(a['side'][1] - (w - 24)) <= 2 and a['text'][0] <= a['side'][0], a)
+            if name == 'laptop':
+                check(dev, 'laptop 1366×768: 读\'s text starts in the top 42 % of the screen', a['shown'] and a['text'][1] <= h * 0.42, a)
+            pg.screenshot(path=str(OUT / f'devices-{name}-read-side.png'))
+            if pg.is_visible('#readAlong'):
+                pg.click('#readAlong'); pg.wait_for_timeout(900)
+            pg.evaluate("document.querySelector('#reader .w').scrollIntoView({ block: 'center' })")
+            pg.click('#reader .w'); pg.wait_for_timeout(1200)
+            p = pg.evaluate("""() => { const sh = document.getElementById('sheet'), c = document.getElementById('sheetCard'), r = document.getElementById('reader');
+                const R = e => { const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)]; };
+                const mp = [...document.querySelectorAll('.mini-player')].find(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
+                return { side: sh.classList.contains('side'), open: !sh.hidden, card: R(c), reader: R(r), scrim: getComputedStyle(document.querySelector('#sheet .sheet-scrim')).display,
+                         locked: document.body.classList.contains('sheet-open'), modal: c.getAttribute('aria-modal'), player: mp ? R(mp) : null }; }""")
+            ok = p['open'] and p['side'] and abs(p['card'][2] - (w - 24)) <= 2 and p['reader'][2] <= p['card'][0] and p['scrim'] == 'none' and not p['locked'] and p['modal'] == 'false'
+            check(dev, f'{name}: a word looked up opens in a panel on the right, the text beside it, no dimming', ok, p)
+            if p['player']:
+                pl, cd = p['player'], p['card']
+                check(dev, f'{name}: with 伴读 going, the player stays on the screen and clear of the panel',
+                      pl[2] <= cd[0] and pl[3] <= h and pl[0] >= 0, p)
+            pg.screenshot(path=str(OUT / f'devices-{name}-lookup.png'))
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+            check(dev, f'{name}: Escape closes the panel and the text has the page again', pg.evaluate("document.getElementById('sheet').hidden && !document.body.classList.contains('side-sheet')"))
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: the panel closed, 本篇词汇 is back', a['shown'] and a['rows'] > 0, a)
+            pg.click('#studySide .ss-row'); pg.wait_for_timeout(1200)
+            check(dev, f'{name}: a word in 本篇词汇 opens its entry in the same column',
+                  pg.evaluate("!document.getElementById('sheet').hidden && document.getElementById('sheet').classList.contains('side')"))
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+            go(pg, f'#/m/{PID}/check'); pg.wait_for_timeout(800)
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: 理解 has no column on the right', not a['shown'] and not a['cls'], a)
+            go(pg, f'#/m/{PID}/listen')
+            if pg.is_visible('#view [data-mode="listen"]'): pg.click('#view [data-mode="listen"]')
+            pg.wait_for_selector('#playAll', timeout=8000); pg.click('#playAll'); pg.wait_for_timeout(900)
+            pg.evaluate('window.scrollTo(0, document.scrollingElement.scrollHeight)'); pg.wait_for_timeout(400)
+            last = pg.evaluate("""() => { const ls = [...document.querySelectorAll('.line')].filter(e => e.getClientRects().length), mp = document.querySelector('.mini-player.docked');
+                if (!ls.length || !mp || !mp.getClientRects().length) return null; return [Math.round(ls[ls.length - 1].getBoundingClientRect().bottom), Math.round(mp.getBoundingClientRect().top)]; }""")
+            if last:
+                check(dev, f'{name}: 听 scrolled to the end: the last line above the docked player', last[0] <= last[1] + 1, last)
+            a = pg.evaluate(SIDE_JS)
+            check(dev, f'{name}: 听 has 本篇词汇 on the right too', a['shown'] and a['rows'] > 0, a)
+            go(pg, '#/'); pg.wait_for_timeout(800)
+            check(dev, f'{name}: 今日 has the page back (no room kept on the right)', not pg.evaluate("document.body.classList.contains('side-aside') || !!document.getElementById('studySide')"))
+            ctx.close()
         # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
         # wide screen the steps in a card in the middle, its progress line and 跳过 in it
         for name in ('w320', 'fold-884', 'laptop'):

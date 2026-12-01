@@ -1,4 +1,5 @@
   // no lookbehind assertion here: Safari before iOS 16.4 cannot parse one, and then none of next.js runs (2026-11-25)
+  const SIDE_OPTS = { side: true };  // on a wide screen, a panel beside the text (02-shell.js openSheet)
   // As next_service.sentences: never an end after a title ("Hi Mr. Chen"), e.g., i.e., vs.; after etc., a.m., p.m., U.S.
   // only before a capital ("at 9 a.m. Please …" ends, "9 a.m. on Monday" goes on).
   const SENT_NO_END = /\b(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|Mt|e\.g|i\.e|vs|cf)\.$/, SENT_END_BEFORE_CAPITAL = /\b(?:etc|a\.m|p\.m|U\.S|U\.K|No|approx)\.$/;
@@ -20,7 +21,7 @@
 
   async function lookupSheet(word, sentence, pack, mine) {
     if (mine && S.user) api('/api/next/vocab/met', { word }).then(r => { if (r.card && r.card.moved) toast('这个词在你的复习里，查了说明还不熟，已提前安排复习'); }).catch(() => {});
-    openSheet(`<p class="loading"><span class="spin"></span></p>`);
+    openSheet(`<p class="loading"><span class="spin"></span></p>`, null, SIDE_OPTS);
     let e = null;
     try { e = (await api('/api/next/lookup?w=' + encodeURIComponent(word))).entry; } catch (x) { /* show fallback */ }
     const meaning = e ? e.meaning : '';
@@ -50,12 +51,12 @@
       });
       card.querySelector('#saveS').onclick = () => saveCard({ text: sentence, meaning: '', context: '', pack }, card.querySelector('#saveS'));
       card.querySelector('#exS').onclick = () => explainSheet(sentence, pack);
-    });
+    }, SIDE_OPTS);
     sayWord();
   }
   async function explainSheet(sentence, pack) {
     if (!S.user) { needLogin('登录后，AI 会结合知识图谱讲解这句话的结构、语气和可模仿的句型。'); return; }
-    openSheet(`<div class="stack"><div class="kicker">AI 讲解</div><div class="text" id="sheetTitle">${esc(sentence)}</div><p class="loading"><span class="spin"></span> 正在分析这句话…</p></div>`);
+    openSheet(`<div class="stack"><div class="kicker">AI 讲解</div><div class="text" id="sheetTitle">${esc(sentence)}</div><p class="loading"><span class="spin"></span> 正在分析这句话…</p></div>`, null, SIDE_OPTS);
     try {
       const r = await api('/api/next/explain', { pack, sentence, request_id: rid('nx') });
       const x = r.result;
@@ -68,8 +69,8 @@
         card.querySelector('#sayS').onclick = () => TTS.say(sentence, null, null, { pack, rate: 1 });  // an import's sentence: its owner's file
         card.querySelectorAll('.node-chip').forEach(a => a.addEventListener('click', closeSheet));
         const sp = card.querySelector('#savePat'); if (sp) sp.onclick = () => saveCard({ text: x.pattern.frame, meaning: '句型' + (x.pattern.example ? '｜例：' + x.pattern.example : ''), context: sentence, pack }, sp);
-      });
-    } catch (e) { openSheet(`<div class="stack"><p class="err">${esc(e.message)}</p><button class="btn" data-close>关闭</button></div>`); }
+      }, SIDE_OPTS);
+    } catch (e) { openSheet(`<div class="stack"><p class="err">${esc(e.message)}</p><button class="btn" data-close>关闭</button></div>`, null, SIDE_OPTS); }
   }
   async function saveCard(c, btn, from) {
     if (!S.user) { needLogin('登录后才能收藏，并按遗忘曲线提醒你复习。'); return false; }

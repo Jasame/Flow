@@ -105,7 +105,7 @@
     // 29-paras.js: 自动分段 of an imported text pasted in one block
     '按原文显示': 'Show as pasted', '自动分段': 'Split into paragraphs', '按原文显示（一整段）': 'Shown as pasted (one block)', '已自动分段': 'Split into paragraphs',
     '中文导读': 'In Chinese', '改写成 {x} 难度': '{1} version', '这篇原文是 {x}，你选的是 {x}': 'This text is {1}; your level is {2}',
-    '伴读': 'Read along', '本篇词汇': 'Text vocabulary', '可能超出你的水平': 'May be above your level', '你在背的词': 'Words you are learning',
+    '伴读': 'Read along', '本篇词汇': 'Text vocabulary', '点正文里的词，解释在这里打开': 'Tap a word in the text and its entry opens here', '可能超出你的水平': 'May be above your level', '你在背的词': 'Words you are learning',
     '点词查词，点句尾 ✦ 讲解整句，长按拖选可收藏': 'Tap a word to look it up, tap ✦ to explain a sentence, press and drag to save',
     '点词查词，点句尾 ✦ 讲解整句，选中可收藏；键盘：Tab 进入正文后 ← → 逐词，↵ 查词，E 讲解': 'Click a word to look it up, click ✦ to explain a sentence, select to save. Keys: Tab into the text, then ← → by word, ↵ look up, E explain',
     '正文：左右方向键逐词移动，回车查词': 'Text: arrow keys move by word, Enter looks it up',

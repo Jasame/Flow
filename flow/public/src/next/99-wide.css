@@ -44,6 +44,42 @@
   body.reviewing .review:not(.q):not(.vtest){padding-top:8vh}
 }
 
+/* ---- 听 and 读 from 1200: a column on the right (20-study.js studySide, 02-shell.js openSheet's side, 30-lookup.js).
+   本篇词汇 there while no word is looked up; a word looked up, a sentence explained, opens in the same place over it and
+   leaves the text beside it to read and tap (no dimming). The player and what floats at the bottom stay over the text,
+   clear of the column. Narrower, the usual sheet and no column. ---- */
+.study-side{display:none}
+@media (min-width:1200px){
+  :root{--panel:384px}
+  #sheet.side{left:auto;width:var(--panel);display:block;pointer-events:none}
+  #sheet.side .sheet-scrim{display:none}
+  #sheet.side .sheet-card,.study-side{position:absolute;top:24px;right:24px;bottom:24px;width:auto;left:0;max-width:none;max-height:none;margin:0;
+    border-radius:20px;box-shadow:0 8px 32px rgba(0,0,0,.10)}
+  #sheet.side .sheet-card{pointer-events:auto}
+  .study-side{position:fixed;left:auto;width:calc(var(--panel) - 24px);z-index:25;display:flex;flex-direction:column;gap:10px;padding:18px 12px 14px;
+    background:var(--paper);box-shadow:var(--shadow);overflow-y:auto;overscroll-behavior:contain}
+  .study-side .h2{padding:0 8px}
+  .study-side>p{margin:auto 8px 0}
+  .ss-list{display:grid;gap:2px}
+  .ss-row{display:grid;gap:1px;justify-items:start;text-align:left;min-height:44px;padding:7px 8px;border:0;border-radius:10px;background:none}
+  .ss-row:hover{background:var(--sunk)}
+  .ss-row .term{font-family:var(--serif);font-size:16.5px;font-weight:600}
+  body.side-sheet,body.side-aside{padding-right:var(--panel)}
+  body.side-sheet .selbar,body.side-sheet .toast,body.side-sheet .easy-bar,body.side-sheet .mini-player,body.side-sheet .mini-player.docked,
+  body.side-sheet .sv-wait,body.side-sheet.docked #lsPrep:not([hidden]),
+  body.side-aside .selbar,body.side-aside .toast,body.side-aside .easy-bar,body.side-aside .mini-player,body.side-aside .mini-player.docked,
+  body.side-aside .sv-wait,body.side-aside.docked #lsPrep:not([hidden]){left:calc(50% + (var(--side) - var(--panel)) / 2)}
+  body.side-sheet .mini-player.docked,body.side-aside .mini-player.docked{width:min(720px,calc(100% - var(--side) - var(--panel) - 24px))}
+}
+
+/* ---- 听 and 读 on a laptop (960 and up, under 860 high): a shorter header, so the text starts higher on the first
+   screen (B8's audit, item 5: the text began half way down a 1280 × 720 screen) ---- */
+@media (min-width:960px) and (max-height:860px){
+  .study-head{gap:2px;margin-bottom:8px}
+  .read-tools{margin-bottom:2px}
+  .read-line{margin:0 0 6px}
+}
+
 /* ---- the first-visit pages (08-intro.js) on a wide screen: a card in the middle, its progress line and 跳过 in it, not
    in two far corners; the room around it the page ground (a spread shadow, so the steps inside keep their own box) ---- */
 @media (min-width:760px) and (min-height:640px){
