@@ -17,6 +17,7 @@ class Tem4DictationTests(unittest.TestCase):
     def test_ids_and_levels(self):
         ids = [p['id'] for p in self.paras]
         self.assertTrue(ids)
+        self.assertTrue(all(p['ai'] == 'AI 辅助编写' for p in self.paras))
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(all(re.fullmatch(r'tem4-dict-\d{2}', i) for i in ids))
         self.assertEqual({p['level'] for p in self.paras}, {'B1', 'B2'})
@@ -41,11 +42,15 @@ class WordGroupTextTests(unittest.TestCase):
 
     def test_words_are_exactly_the_books_group(self):
         book_words = vs.book_words()
+        self.assertTrue(self.books)
         for book, texts in self.books.items():
             self.assertIn(book, book_words)
+            self.assertTrue(texts, book)
             words = [w for _, w in book_words[book]]
             for t in texts:
                 self.assertEqual((t['id'], t['book']), (f"wg-{book}-{t['group']}", book))
+                self.assertGreaterEqual(t['group'], 1, t['id'])
+                self.assertEqual(len(t['words']), 20, t['id'])  # a group past the end of the book would slice short
                 self.assertEqual(t['words'], words[20 * (t['group'] - 1):20 * t['group']], t['id'])
 
     def test_every_word_is_used_or_its_absence_explained(self):

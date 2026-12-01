@@ -25,6 +25,7 @@
     "to keep your phone on silent."
    ],
    "text": "Our school library opens at eight in the morning and closes at nine at night. Students can borrow up to five books at a time for two weeks. If you need a book for longer, you can renew it online or at the front desk. The quiet reading room is on the second floor, and group study rooms can be booked a day in advance. Please remember to keep your phone on silent.",
+   "ai": "AI 辅助编写",
    "words": 73
   },
   {
@@ -52,6 +53,7 @@
     "and sleep better at night."
    ],
    "text": "Many students find it hard to get up early, but a short walk in the morning can make a real difference. Fresh air helps you wake up, and gentle exercise gets your blood moving. You do not need to run for an hour. Ten or fifteen minutes around the campus is enough to start with. After a few weeks, most people say they feel more awake in class and sleep better at night.",
+   "ai": "AI 辅助编写",
    "words": 73
   },
   {
@@ -78,6 +80,7 @@
     "a little longer."
    ],
    "text": "Learning new words is easier when you meet them more than once. Instead of writing a long list and reading it again and again, try to use each new word in a sentence of your own. You can also review the words after one day, then after three days, and again after a week. Each time you remember a word, it stays in your memory a little longer.",
+   "ai": "AI 辅助编写",
    "words": 68
   },
   {
@@ -105,6 +108,7 @@
     "a boring day."
    ],
    "text": "When it rains at the weekend, many people simply stay at home and watch television. But a rainy day can be a good chance to do something different. You could visit a museum, try a new recipe, or finally tidy your room. Some people like to call an old friend they have not talked to for a long time. A grey sky does not have to mean a boring day.",
+   "ai": "AI 辅助编写",
    "words": 70
   },
   {
@@ -132,6 +136,7 @@
     "much easier."
    ],
    "text": "Good notes do not have to be long. In class, listen for the main points and write them down in your own words. Use short phrases instead of full sentences, and leave some space on each page. After class, spend five minutes reading your notes again and filling in the gaps. This small habit makes reviewing for exams much easier.",
+   "ai": "AI 辅助编写",
    "words": 60
   },
   {
@@ -140,8 +145,9 @@
    "title": "校园里的自行车",
    "title_en": "Bicycles on Campus",
    "chunks": [
-    "Bicycles are one of the most popular",
-    "ways to get around",
+    "Bicycles are",
+    "one of the most popular ways",
+    "to get around",
     "on many university campuses.",
     "They are cheap,",
     "quiet",
@@ -158,6 +164,7 @@
     "than a new bicycle."
    ],
    "text": "Bicycles are one of the most popular ways to get around on many university campuses. They are cheap, quiet and good for your health. However, cyclists need to follow a few simple rules. Ride on the right side of the road, use a light at night, and always lock your bike when you leave it. A good lock costs much less than a new bicycle.",
+   "ai": "AI 辅助编写",
    "words": 65
   },
   {
@@ -187,6 +194,7 @@
     "for three years."
    ],
    "text": "Every Saturday morning, a group of students from our university visits a home for older people near the campus. They read stories aloud, play chess, and help with simple tasks like writing letters. The students say they learn a lot from the stories they hear, and the older people look forward to their visits all week. Some of the students have kept coming for three years.",
+   "ai": "AI 辅助编写",
    "words": 66
   },
   {
@@ -216,6 +224,7 @@
     "over a year."
    ],
    "text": "Many students find it difficult to manage their money for the first time. One simple method is to write down everything you spend for a month. At the end of the month, look at the list and decide what was really necessary. You may be surprised by how much you spend on snacks and drinks. Small changes can add up to a large amount over a year.",
+   "ai": "AI 辅助编写",
    "words": 67
   },
   {
@@ -244,6 +253,7 @@
     "begin with a single conversation."
    ],
    "text": "Starting university can feel lonely at first, especially if you are far from home. The good news is that almost everyone feels the same way in the first few weeks. Joining a club is an easy way to meet people who share your interests. You can also simply say hello to the person sitting next to you in class. Many lifelong friendships begin with a single conversation.",
+   "ai": "AI 辅助编写",
    "words": 67
   },
   {
@@ -272,6 +282,7 @@
     "the leaves themselves."
    ],
    "text": "Tea is drunk in almost every country in the world. People in China have grown and enjoyed it for thousands of years, and it later spread along trade routes to many other places. Today people enjoy it in very different ways. Some add milk and sugar, some prefer it with lemon, and others drink it plain so that they can taste the leaves themselves.",
+   "ai": "AI 辅助编写",
    "words": 64
   },
   {
@@ -300,6 +311,7 @@
     "several times."
    ],
    "text": "Reading aloud is an old way of learning a language, but it still works well. When you read aloud, you use your eyes, your mouth and your ears at the same time. This helps you remember words and notice how sentences are built. Start with a short text that you already understand, and read it slowly and clearly several times.",
+   "ai": "AI 辅助编写",
    "words": 60
   },
   {
@@ -330,6 +342,7 @@
     "you carry every day."
    ],
    "text": "Every week, the lost and found office on our campus receives dozens of items. Umbrellas, water bottles and student cards are the most common. If you lose something, check the office as soon as possible. Items are kept for one month. After that, anything that has not been collected is given to charity. To make things easier, write your name on anything you carry every day.",
+   "ai": "AI 辅助编写",
    "words": 66
   },
   {
@@ -359,6 +372,7 @@
     "to make your own changes."
    ],
    "text": "Learning to cook is a useful skill for anyone who lives away from home. You do not need expensive equipment to begin. A pot, a pan and a sharp knife are enough for most simple meals. Start with dishes you enjoy eating, and follow a recipe carefully the first time. After a while, you will feel confident enough to make your own changes.",
+   "ai": "AI 辅助编写",
    "words": 63
   },
   {
@@ -388,6 +402,7 @@
     "along their streets."
    ],
    "text": "Trees make a city a better place to live. They give shade on hot summer days, and their leaves help to clean the air. Birds and insects find food and shelter in their branches. Trees also make streets quieter by reducing traffic noise. Many people also say that walking under trees makes them feel calmer. For these reasons, many cities are planting more trees along their streets.",
+   "ai": "AI 辅助编写",
    "words": 67
   },
   {
@@ -414,6 +429,7 @@
     "to the next class."
    ],
    "text": "On the first day of my English course, the teacher asked us to sit in a circle and introduce ourselves. I was nervous because my spoken English was not very good. But everyone made mistakes, and nobody laughed. By the end of the lesson, I knew the names of all my classmates, and I was looking forward to the next class.",
+   "ai": "AI 辅助编写",
    "words": 61
   },
   {
@@ -446,6 +462,7 @@
     "for a long time."
    ],
    "text": "Much of what we learn is forgotten within a few days unless we return to it. This is not a sign of a poor memory; it is simply how the brain works. Information that is used again and again is strengthened, while information that is never used slowly fades. The practical lesson is clear: reviewing new material several times, with gaps in between, is far more effective than reading it once for a long time.",
+   "ai": "AI 辅助编写",
    "words": 75
   },
   {
@@ -475,6 +492,7 @@
     "after the first minute."
    ],
    "text": "For many people, speaking in front of an audience is more frightening than almost anything else. Their hearts beat faster, their hands shake, and their minds go blank. Yet these reactions are completely normal, and they can be managed. Careful preparation is the most reliable cure. Speakers who know their opening sentences by heart usually find that their nerves settle down after the first minute.",
+   "ai": "AI 辅助编写",
    "words": 65
   },
   {
@@ -509,6 +527,7 @@
     "as recycling it."
    ],
    "text": "Paper is one of the easiest materials to recycle. Used paper is mixed with water and broken down into a soft pulp, which is then cleaned, pressed and dried into new sheets. However, paper fibres become shorter each time they are recycled, so the process cannot be repeated for ever. This is why using less paper in the first place matters just as much as recycling it.",
+   "ai": "AI 辅助编写",
    "words": 67
   },
   {
@@ -536,6 +555,7 @@
     "rarely moves the conversation forward."
    ],
    "text": "In a seminar, the quality of a discussion depends less on how much each person says than on how well people listen to one another. A good participant builds on what others have said, asks questions when something is unclear, and is willing to change their mind. Simply waiting for your turn to speak and repeating your own opinion rarely moves the conversation forward.",
+   "ai": "AI 辅助编写",
    "words": 64
   },
   {
@@ -565,6 +585,7 @@
     "an important concern."
    ],
    "text": "Bees play a vital role in the natural world. As they move from flower to flower collecting nectar, they carry pollen with them, which allows many plants to produce fruit and seeds. Many of the crops we eat depend on this process. When bee numbers fall, farmers may see smaller harvests, which is why protecting the places where bees live has become an important concern.",
+   "ai": "AI 辅助编写",
    "words": 65
   },
   {
@@ -596,6 +617,7 @@
     "later."
    ],
    "text": "Although most of our writing is now done on keyboards and screens, handwriting has not lost its value. Writing by hand is slower, and this slowness can be an advantage. Because we cannot copy every word a teacher says, we are forced to choose what matters most and put it in our own words. Many students find that notes written by hand are easier to remember later.",
+   "ai": "AI 辅助编写",
    "words": 67
   },
   {
@@ -628,6 +650,7 @@
     "a journey."
    ],
    "text": "A good museum does more than display old objects behind glass. It tells stories about the people who made and used them, and it helps visitors imagine how life was lived in another time or place. Modern museums often include short films, hands-on activities and quiet spaces for reflection, so that a visit feels less like a lesson and more like a journey.",
+   "ai": "AI 辅助编写",
    "words": 63
   },
   {
@@ -662,6 +685,7 @@
     "for many years."
    ],
    "text": "Water on Earth is constantly moving in a cycle that has no real beginning or end. Heat from the sun turns water from oceans, lakes and rivers into vapour, which rises into the air. As the vapour cools, it forms clouds, and eventually it falls again as rain or snow. Some of this water flows back into the sea, while some soaks into the ground and is stored there for many years.",
+   "ai": "AI 辅助编写",
    "words": 72
   },
   {
@@ -692,6 +716,7 @@
     "what they need to practise next."
    ],
    "text": "Making mistakes is an unavoidable part of learning anything new, whether it is a language, a musical instrument or a sport. The important thing is not to avoid errors altogether, but to notice them and understand why they happened. Learners who keep a simple record of their common mistakes tend to make steady progress, because they know exactly what they need to practise next.",
+   "ai": "AI 辅助编写",
    "words": 64
   },
   {
@@ -705,7 +730,7 @@
     "in order to study",
     "for longer hours.",
     "This is usually",
-    "a poor exchange.",
+    "a poor trade-off.",
     "While we sleep,",
     "the brain organises",
     "what we have learned",
@@ -722,7 +747,8 @@
     "than a few extra hours",
     "of revision."
    ],
-   "text": "Students preparing for exams often give up sleep in order to study for longer hours. This is usually a poor exchange. While we sleep, the brain organises what we have learned during the day, helping us to remember it later. A tired student also reads more slowly and makes more careless mistakes. In most cases, a good night's sleep before an exam is worth more than a few extra hours of revision.",
+   "text": "Students preparing for exams often give up sleep in order to study for longer hours. This is usually a poor trade-off. While we sleep, the brain organises what we have learned during the day, helping us to remember it later. A tired student also reads more slowly and makes more careless mistakes. In most cases, a good night's sleep before an exam is worth more than a few extra hours of revision.",
+   "ai": "AI 辅助编写",
    "words": 72
   },
   {
@@ -758,6 +784,7 @@
     "to learn to read."
    ],
    "text": "Before printing was developed, every book had to be copied by hand, a slow and expensive process that could take many months. As a result, books were rare, and only a small number of people could read them. Printing made it possible to produce many identical copies quickly and cheaply. Over time, this helped to spread knowledge far more widely and encouraged more people to learn to read.",
+   "ai": "AI 辅助编写",
    "words": 68
   },
   {
@@ -790,6 +817,7 @@
     "individual skills."
    ],
    "text": "In team sports, talent alone is rarely enough to win. A group of skilled players who do not trust each other will often lose to a weaker team that works well together. Successful teams communicate constantly, support one another after mistakes, and understand their own roles clearly. Coaches therefore spend a great deal of time on building these relationships, not just on improving individual skills.",
+   "ai": "AI 辅助编写",
    "words": 65
   },
   {
@@ -820,6 +848,7 @@
     "the most effective choice."
    ],
    "text": "With so many books and articles available, deciding what to read can be surprisingly difficult. One useful approach is to mix easy reading with more challenging material. Easy texts build speed and confidence, while harder ones introduce new vocabulary and ideas. Reading only one kind tends to slow down a learner's progress, so a balanced reading list is usually the most effective choice.",
+   "ai": "AI 辅助编写",
    "words": 63
   },
   {
@@ -854,6 +883,7 @@
     "and the cost."
    ],
    "text": "Bridges come in many shapes, but they all solve the same basic problem: how to carry a load safely across an open space. Some, such as arch bridges, push the weight outwards into the ground at each end. Others hang the road from strong cables that run between tall towers. Engineers choose a design according to the distance to be crossed, the ground conditions and the cost.",
+   "ai": "AI 辅助编写",
    "words": 67
   },
   {
@@ -873,8 +903,7 @@
     "learning alone",
     "in front of a screen",
     "requires",
-    "a great deal of",
-    "self-discipline.",
+    "a great deal of self-discipline.",
     "Without a teacher",
     "or classmates",
     "to keep them on track,",
@@ -890,6 +919,7 @@
     "to share their progress with."
    ],
    "text": "Online courses have made it possible for people in almost any place to study subjects that were once hard to reach. However, learning alone in front of a screen requires a great deal of self-discipline. Without a teacher or classmates to keep them on track, many learners stop halfway. Those who succeed usually set a fixed time for study each week and find at least one other person to share their progress with.",
+   "ai": "AI 辅助编写",
    "words": 73
   }
  ]
