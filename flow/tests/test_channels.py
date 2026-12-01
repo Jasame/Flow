@@ -388,6 +388,20 @@ class ToolTests(unittest.TestCase):
         # grep without -q: under pipefail, grep -q stopping early would make git log's broken pipe count as "not found"
         self.assertIn('git log -p --format= origin/release-beta -- REQUEST | grep "^+$BUILD " >/dev/null', deploy)
         self.assertNotIn('| grep -q "^+$BUILD "', deploy)
+        # 更新记录发布 (2026-12-01): --notes=b<K> skips that check only because build_release.py --beta-build checks b<K>
+        # was requested on the 内测版, and --notes checks the commit changes nothing but the update log on top of it
+        self.assertIn('--notes=*) NOTES=${a#--notes=} ;;', deploy)
+        self.assertIn('TRIED=$(python3 tools/build_release.py --beta-build "$NOTES") || exit 1', deploy)
+        self.assertIn('NOTESBUILD=$(python3 tools/build_release.py --notes "$TRIED" "$SHA") || exit 1', deploy)
+        self.assertIn('if [ -n "$NOTES" ] && [ "$BUILD" != "$NOTESBUILD" ]; then', deploy)  # the build checked is the one sent
+        self.assertIn('if [ $P = r ] && [ -z "$SKIPBETA" ] && [ -z "$NOTES" ]; then', deploy)
+        self.assertLess(deploy.index('--beta-build "$NOTES"'), deploy.index('BUILD=$(python3 tools/build_release.py --reuse "$SHA")'))
+        # every 语流 release keeps the update log entries learners have read (a --notes one also brings a new one)
+        self.assertIn('python3 tools/build_release.py --log-check "r$LAST" "$BUILD" "r$N" ${NOTES:+--notes} || exit 1', deploy)
+        for args in (['--notes=b5'], ['--beta', '--notes=b5', 'abc'], ['--skip-beta', '--notes=b5', 'abc']):
+            r = subprocess.run(['bash', str(TOOLS / 'deploy.sh'), *args], capture_output=True, text=True, cwd=str(TOOLS))
+            self.assertEqual(r.returncode, 1, args)  # refused before it touches git or the network
+            self.assertIn('--notes=b<K> <commit> is for 语流 only', r.stdout, args)
         # the automatic 内测版 releases ask for the light end-to-end test (no recordings to the AI); 语流 never does
         self.assertIn('--light) LIGHT=" light" ;;', deploy)
         self.assertIn('if [ -n "$LIGHT" ] && [ $P = r ]; then echo', deploy)

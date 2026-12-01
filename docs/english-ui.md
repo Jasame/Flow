@@ -145,6 +145,12 @@ Chinese alone; the line on top of AI content (`aiMark()`) and the voice lines ca
 | 考试练习 | Exam practice | |
 | 考试冲刺 | Exam sprint | |
 | 混合练习 | Mixed drill | |
+| 点亮 / 已点亮 | light up / lit | grammar map |
+| 已验证 · 做题已验证 | Proven · Proven in exercises | a grammar point |
+| 要留意 / 需要留意 | Needs work | a grammar point |
+| 辨析练习 | Compare drill | two grammar points |
+| 怎么区分 | How to tell them apart | |
+| 中文思维陷阱 | Chinese-thinking trap | |
 | 这周进步 | This week | card on 今日 |
 | 我的进步 | My progress | |
 | 周报 | Weekly report | |

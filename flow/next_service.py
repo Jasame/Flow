@@ -1209,7 +1209,8 @@ def excerpt(c, pid, evidence, around=1):
     if hit is None:
         return None
     lo, hi = max(0, hit - around), min(len(sents), hit + around + 1)
-    return {'text': ' '.join(sents[lo:hi]), 'evidence': ev, 'pack': pid, 'title': p.get('title', ''), 'start': lo > 0, 'end': hi < len(sents)}
+    title = _titles(p)[0] if p.get('title') else ''  # 全英文界面: the English title where the text has one
+    return {'text': ' '.join(sents[lo:hi]), 'evidence': ev, 'pack': pid, 'title': title, 'start': lo > 0, 'end': hi < len(sents)}
 
 
 # ---------- serial stories ----------
@@ -1606,6 +1607,7 @@ def rewrite(c, uid, data):
             import skills_service as sk
             sk.log(c, uid, 'writing', 'rewrite', {'natural': 1.0, 'minor': 0.7, 'rewrite': 0.35}[r['verdict']], level, p['id'], commit=False)
             __import__('progress_service').note_evidence(c, uid, answer, r['changes'], 'rewrite', rid, data.get('assisted'), now, source=p.get('body', ''))
+            __import__('history_service').keep_answer(c, uid, rid, answer)  # 练习记录 「你写的」: the learner's sentence
             sk.mistakes_from_changes(c, uid, r['changes'], answer, 'writing', p['id'], request_id=rid, kind='rewrite', assisted=data.get('assisted'))
         for ch in r['changes']:
             ch['node_title'] = meta.get(ch['node'], {}).get('title') if ch['node'] else None

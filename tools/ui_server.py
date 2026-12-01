@@ -235,6 +235,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'veteran': ('B1', 'work', ['work']),  # 班级试用问卷 (trial_survey_run): in the class for 25 days  # 年龄段 (privacy_run): none yet; 不满 14 岁 without a guardian's agreement
             # 全英文界面 (english_run): the pages in English; one screen in English (as 'screen'); a Chinese account switched from elsewhere
             'english': ('B1', 'work', ['work', 'science']), 'english-screen': ('B1', 'work', ['work']), 'english-switch': ('B1', 'work', ['work']),
+            'english-grammar': ('B1', 'work', ['work']),  # 全英文界面, the grammar pages in use (english_grammar_walk)
             'english-fresh': ('', '', []),  # 全英文界面: a new account's first page (选方向和目标), in English (english_run)
             'english-speak': ('B1', 'work', ['work']),  # 全英文界面: round 2, swapped roles and an IELTS score (english_speak_walk)
             'tour': ('B1', 'work', ['work', 'science']), 'tour-teacher': ('B1', 'work', ['work'])}  # 新手引导 (tour_run): theirs still to see
@@ -272,6 +273,7 @@ with app.db() as c:
         if name == 'sprint':  # preparing for 四级 in 19 days on its word book, four sets done over four weeks, getting better
             import exam_service as ex, exam_sprint as sp, datetime
             day = (datetime.datetime.now(nx.TZ).date() + datetime.timedelta(days=19)).isoformat()
+            SPRINT_DAY = day  # sprint_run counts the days left from it at the time it looks (a run can cross midnight)
             sp.set_goal(c, uid, {'exam': 'cet4', 'date': day})
             vs.save_plan(c, uid, {'book': 'cet4', 'daily_new': 10, 'retention': 0.9})
             for k, share in enumerate((0.4, 0.5, 0.6, 0.75)):
@@ -365,7 +367,16 @@ with app.db() as c:
             for pk, days in (('scene-cafe-order', 20), ('scene-ask-way', 40), ('scene-ask-way', 20)):
                 c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,'speaking','dialog',0.6,'A2',?,?)", (uid, pk, time.time() - days * 86400))
             sk.log(c, uid, 'speaking', 'ielts', 6.0 / 9, 'B2', 'ielts-p1-mornings')
-        if name in ('english', 'english-screen', 'english-speak'):  # 全英文界面 chosen on this account (english_run)
+        if name == 'english-grammar':  # points due and flagged or used well in writing, easy reads with a speed that went up
+            import grammar_bank as gb
+            now = time.time(); gb.schema(c)
+            for node in ('tense-past', 'tense-perfect'):
+                c.execute('INSERT INTO next_grammar_review(user_id,node,step,due,last_day,updated) VALUES(?,?,0,?,?,?)', (uid, node, now - 3600, '', now - 86400))
+            for kind, detail in (('flag', 'ui|it make → it makes'), ('clean', 'ui|')):
+                c.execute('INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,?,?,?)', (uid, 'agreement-head', PID, kind, detail, now - 7200))
+            for k, wpm in enumerate((140, 120)):
+                c.execute("INSERT INTO next_easy_reads(user_id,pack,words,seconds,wpm,rating,created) VALUES(?,?,300,150,?,'ok',?)", (uid, PID, wpm, now - k * 86400))
+        if name in ('english', 'english-screen', 'english-speak', 'english-grammar'):  # 全英文界面 chosen on this account (english_run)
             c.execute("UPDATE next_profiles SET lang='en' WHERE user_id=?", (uid,))
         if name == 'nowords':  # a new account's word page: no cards, no word book
             c.execute('DELETE FROM next_cards WHERE user_id=?', (uid,)); c.execute('DELETE FROM next_vocab_plans WHERE user_id=?', (uid,))
@@ -456,7 +467,7 @@ with app.db() as c:
 console = ThreadingHTTPServer(('127.0.0.1', 0), ConsolePage)
 threading.Thread(target=console.serve_forever, daemon=True).start()
 (STATE / 'sessions.json').write_text(json.dumps({'base': f'http://127.0.0.1:{PORT}', 'pid': PID, 'learners': out, 'class': {'id': cid, 'code': 'UICLS2', 'name': '大学英语（2）班'},
-                                                 'console': f'http://127.0.0.1:{console.server_address[1]}/flow/', 'outbox': os.path.join(tmp, 'outbox')}))
+                                                 'console': f'http://127.0.0.1:{console.server_address[1]}/flow/', 'outbox': os.path.join(tmp, 'outbox'), 'sprint_day': SPRINT_DAY}))
 
 
 class Server(ThreadingHTTPServer):
