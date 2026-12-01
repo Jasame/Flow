@@ -1429,3 +1429,10 @@
   - #553 背词计划: 「离考试还有 N 天」 counts from today in China, not the device's date（单词、开局和考试）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46567199450
+
+### b174 · 2026-12-01 11:30
+- main `2d849d5`，构建 `094bc43`
+- 新合并的 PR（自 b173 起）：
+  - #543 练习记录二期：隐私说明写上打字的原文保留 180 天；导出说明和后台锁定（后台和班级、操作指南）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46568823906
