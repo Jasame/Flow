@@ -53,6 +53,14 @@ SKILLS_EN = {'listening': 'Listening', 'reading': 'Reading', 'vocab': 'Vocabular
 OUTPUT = {'dialog': 'dialog', 'retell': 'retell', 'essay': 'essay', 'translate': 'translate', 'rewrite': ''}  # #/m/<pack>/output/<this>
 
 
+# what a refused request says, in the page's language (全英文模式; E1's check 2026-12-01)
+ERR = {'筛选条件不对': ('筛选条件不对', 'That filter is not valid'),
+       '没有这条记录': ('没有这条记录', 'This record does not exist'),
+       '这一处加不进错题本': ('这一处加不进错题本', 'This one cannot be added to the mistake log'),
+       '请选择错题要不要一起删': ('请选择错题要不要一起删', 'Choose whether the mistakes go too'),
+       '测评和考试的成绩不在这里删': ('测评和考试的成绩不在这里删', 'Test and exam results are not deleted here')}
+
+
 def _L(pair):
     return ui_lang.L(*pair)
 
@@ -398,12 +406,12 @@ def listing(c, uid, q):
     one = lambda k: (q.get(k) or [''])[0]
     typ, kind, pack = one('type'), one('kind'), one('pack')
     if (typ and typ not in TYPES) or (kind and kind not in KINDS) or (pack and not kind):
-        return {'error': '筛选条件不对'}, 400
+        return {'error': _L(ERR['筛选条件不对'])}, 400
     try:
         limit = max(1, min(MAX_LIMIT, int(one('limit') or LIMIT)))
         before = float(one('before')) if one('before') else None
     except ValueError:
-        return {'error': '筛选条件不对'}, 400
+        return {'error': _L(ERR['筛选条件不对'])}, 400
     if typ and kind and (kind in ('assess', 'exam') or typ in ('assess', 'exam')) and kind != typ:
         return {'items': [], 'more': False, 'total': 0, 'last': None}, 200  # e.g. a translation that is a test: none
     rows, total, last = [], 0, None
@@ -439,17 +447,17 @@ def one(c, uid, rid):
     if rid[:1] in ('a', 'x') and rid[1:].isdigit():
         src = 'assess' if rid[0] == 'a' else 'exam'
         if not _table(c, TABLE[src]):
-            return {'error': '没有这条记录'}, 404
+            return {'error': _L(ERR['没有这条记录'])}, 404
         row = c.execute('SELECT %s FROM %s WHERE id=? AND user_id=?' % (COLS[src], TABLE[src]), (int(rid[1:]), uid)).fetchone()
         if not row:
-            return {'error': '没有这条记录'}, 404
+            return {'error': _L(ERR['没有这条记录'])}, 404
         item = _assess_item(row) if src == 'assess' else _exam_item(row)
         pack = row['skill'] if src == 'assess' else row['exam']
         return {**item, 'lang': 'zh', 'minutes': None, 'result': None, 'answer': None, 'said': None, 'fixes': None, 'saved': [],
                 'again': _again(c, uid, src, pack)}, 200
     row = _job(c, uid, rid)
     if not row:
-        return {'error': '没有这条记录'}, 404
+        return {'error': _L(ERR['没有这条记录'])}, 404
     kind, r = JOB_KINDS[row['kind']], _load(row['result'])
     rounds = _rounds(c, uid, row)
     item = _job_item(c, uid, row, {}, r, rounds)
@@ -558,11 +566,11 @@ def keep(c, uid, data):
     the card says 「来自 …」 and goes with the record when the learner chooses so). Nothing new is noted for 周报."""
     row = _job(c, uid, str(data.get('id') or ''))
     if not row:
-        return {'error': '没有这条记录'}, 404
+        return {'error': _L(ERR['没有这条记录'])}, 404
     r, i = _load(row['result']), data.get('i')
     fixes = _fixes(r)
     if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(fixes) or not _norm_of(fixes[i]):
-        return {'error': '这一处加不进错题本'}, 400
+        return {'error': _L(ERR['这一处加不进错题本'])}, 400
     ch, kind = fixes[i], JOB_KINDS[row['kind']]
     if _fix_states(c, uid, r)[i] == 'kept':  # a second tap: the card is there, and is left as it is (not brought back to today)
         return {'ok': True, 'fixes': {'total': len(fixes), 'kept': len(_cards(c, uid, _norms(r))), 'each': _fix_states(c, uid, r)}}, 200
@@ -585,12 +593,12 @@ def delete(c, uid, data):
     m = _mistakes(data)
     rid = str(data.get('id') or '')
     if m is None:
-        return {'error': '请选择错题要不要一起删', 'code': 'mistakes'}, 400
+        return {'error': _L(ERR['请选择错题要不要一起删']), 'code': 'mistakes'}, 400
     if rid[:1] in ('a', 'x'):
-        return {'error': '测评和考试的成绩不在这里删'}, 400
+        return {'error': _L(ERR['测评和考试的成绩不在这里删'])}, 400
     row = _job(c, uid, rid)
     if not row:
-        return {'error': '没有这条记录'}, 404
+        return {'error': _L(ERR['没有这条记录'])}, 404
     r = _load(row['result'])
     rounds = _rounds(c, uid, row)
     gone = _remove(c, uid, [row] + [x[0] for x in rounds], [r] + [x[1] for x in rounds], m)  # 跟读: every reading's cards
@@ -603,7 +611,7 @@ def delete_all(c, uid, data):
     answers without the feedback); a job still being answered is left to finish. 测评 and 考试 stay."""
     m = _mistakes(data)
     if m is None:
-        return {'error': '请选择错题要不要一起删', 'code': 'mistakes'}, 400
+        return {'error': _L(ERR['请选择错题要不要一起删']), 'code': 'mistakes'}, 400
     kinds = tuple(JOB_KINDS)
     q = ','.join('?' * len(kinds))
     records = c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete' AND " + RECORD, (uid,)).fetchone()[0]
