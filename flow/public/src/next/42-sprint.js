@@ -264,10 +264,10 @@
       : s.text ? s.text.replace(/\{(\d+)\}/g, (_, d) => `(${d}) ${label(d - 1, out.items[d - 1].answer)}`) : '';  // 单选题 have no passage
     view.innerHTML = `<div class="stack xt"><div><span class="kicker">${esc(r.exam_title)} · ${esc(r.title)}</span><h1 class="h1">${out.of} 题做对 ${out.right} 题</h1>
         <p class="small muted">${zhEn(`${out.saved ? '结果已记下，题型列表会显示上次的成绩。' : '登录后会记下每次的成绩。'}每题都写了答案在原文里的依据。`,
-          `${out.saved ? 'Saved. The question type list shows your last score.' : 'Sign in to keep your scores.'} Each answer has a note in Chinese on why.`)}</p></div>
+          `${out.saved ? 'Saved. The question type list shows your last score.' : 'Sign in to keep your scores.'} ${k === 'reading' ? 'Each answer shows the part of the text it comes from.' : 'Each answer has a note in Chinese on why.'}`)}</p></div>
       <div class="stack-s">${out.items.map((it, i) => `<div class="pit"><div class="small">${esc(what(i))}</div>
         <div class="${it.correct ? 'ok' : 'no'} small">${it.correct ? zhEn('✓ 答对', '✓ Correct') : zhEn('✗ 答错了，答案是', '✗ Wrong. Answer')}${zhEn('：', ': ')}${esc(right(it, i))}${!it.correct && ans[i] != null ? `<span class="tiny muted">${zhEn(`（你选的：${esc(k === 'proof' ? ans[i] : label(i, ans[i]))}）`, ` (you chose: ${esc(k === 'proof' ? ans[i] : label(i, ans[i]))})`)}</span>` : ''}</div>
-        <div class="tiny muted" data-zh>${esc(it.why)}</div></div>`).join('')}</div>
+        <div class="tiny muted"${ZH_CHAR.test(it.why) ? ' data-zh' : ''}>${esc(it.why)}</div></div>`).join('')}</div>
       ${text ? `<details class="section"><summary class="small">看原文${k === 'cloze' || k === 'bank' ? '（空里填的是答案）' : ''}</summary><div class="exam-passage xt-text">${esc(text)}</div></details>` : ''}
       <div class="row"><button class="btn primary" id="xtNext" type="button">${k === 'reading' ? '再读一篇' : '再做一组'}</button><a class="btn ghost" href="#/exam/${esc(r.exam)}">回到考试练习</a></div></div>`;
     announce(`${out.of} 题做对 ${out.right} 题`);

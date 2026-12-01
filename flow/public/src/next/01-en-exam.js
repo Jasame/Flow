@@ -51,7 +51,7 @@
     '题型专练的题目是原创题，由 AI 辅助编写，按这个考试的题型和难度出，不是真题，也不取自任何真题或教辅。':
       "Original questions written with AI help in this exam's formats and level. They are not past papers and come from no exam or prep book.",
     '{n} 题，分 {n} 组': '{1} questions in {2} {2|set|sets}', '上次 {n}/{n}': 'last {1}/{2}', '还没做': 'not done yet', '阅读一篇': 'One reading',
-    '这个考试难度的一篇原创短文，4 题；今日计划里的「考试小练」也会排到它': 'An original text at this level, 4 questions. Also used as an exam drill on Today',
+    '这个考试难度的一篇原创短文，4 题；今日计划里的「考试小练」也会排到它': 'New text at this level, 4 questions',
     '考试练习 · 我的考试': 'Exam practice · My exam', '就是今天': 'today', '已经过了': 'passed', '（最近 {n} 套）': '(last {1} sets)',
     '完整一套': 'Full set', '其他考试（{n} 个）': 'Other exams ({1})',
     '设好考试和日期，「考试练习」会变成你的备考主页：倒计时、每天该背多少词、成绩走势和题型专练；考前最后四周，今日的计划会加上每周一套和这个考试的语法点。':
@@ -85,7 +85,7 @@
     // 48-radar.js and ability_radar.py: the radar
     '去测': 'Test', '登录后可以设定目标、做能力测评，看到自己每一项离目标还差多少。': 'Sign in to set goals, take skill tests and see how far each skill is from its goal.',
     '还没测过': 'Not tested yet', '测过 {n} 项，还差 {n} 项': '{1} tested, {2} to go', '有 {n} 项该重测了': '{1} due for a retest', '六项都测过了': 'All 6 tested',
-    '六项都测一遍': 'Test all 6 skills', '测剩下的 {n} 项': 'Test the other {1}', '再测一次': 'Test again', '点一项的名字，测这一项': 'Tap a skill to test it',
+    '六项都测一遍': 'Test all 6 skills', '测剩下的 {n} 项': 'Test {1} more', '再测一次': 'Test again', '点一项的名字，测这一项': 'Tap a skill to test it',
     '每项 3–8 分钟，可以分几次测。': 'Each takes 3–8 min. Do them any time.',
     '先定一个目标': 'Set a goal first', '每一项想到什么水平？现在先按比你的水平高一级来算，可以随时改。': 'What level do you want in each skill? For now it is one above yours; change it any time.',
     '每一项': 'Each skill', '调整目标 ›': 'Edit goals ›', '还没有数据': 'No data yet', '测一测': 'Test it', '重测': 'Retest',

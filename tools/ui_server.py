@@ -75,8 +75,10 @@ def fake(messages, audio=None, grounding=False):
         return J({'zh': ['（中文）' + t[:40] for t in texts]})
     if '评估老师' in system:  # the radar's speaking and writing assessments
         dims = ('fluency', 'accuracy', 'range', 'pronunciation') if '口语' in system else ('content', 'organization', 'accuracy', 'range')
+        en = '讲解语言：英文' in system  # an English page (ai_lang.TAIL): the explanations come back in English
         return J({'transcript': 'I went to Hangzhou last spring with my parents.' if '口语' in system else '', 'level': 'B1', 'position': 0.6,
-                  'scores': {k: 3 for k in dims}, 'strength': '意思表达清楚，有具体的例子。', 'next': ['多用连接词把句子连起来', '注意过去时的动词变化']})
+                  'scores': {k: 3 for k in dims}, 'strength': 'Clear ideas with concrete examples.' if en else '意思表达清楚，有具体的例子。',
+                  'next': ['Use linking words to join your sentences', 'Watch the past tense verb forms'] if en else ['多用连接词把句子连起来', '注意过去时的动词变化']})
     if '出口语题的英语老师' in system:  # 听两句、答一句: the question (two_lines.ask), on the learner's own life
         return J({'question': "Your group wants to meet on Saturday, but you can't make it. What would you say?", 'zh': '组里想周六碰头，你没空，你会怎么说？',
                   'hint': "Sorry, I can't make it on…"})

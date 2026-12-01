@@ -5163,6 +5163,163 @@ EN_DONE = set(EN_PAGES)
 EN_ONCE = "try { if (!sessionStorage.getItem('en-set')) { sessionStorage.setItem('en-set', '1'); localStorage.setItem('flow-lang', JSON.stringify('en')); } } catch (e) {}"
 
 
+def english_exam_walk(pw):
+    """备考, 考试冲刺 and 能力雷达 in English (42-exam.js 42-sprint.js 48-radar.js), state by state on an iPhone SE: my exam's page
+    in every word-pace state (the answer of /api/next/exam changed on the way), one set of each kind of question type
+    handed in, a practice paper, my exam's sheet and the word plan's date line, the four skill tests through their
+    results (Chrome's fake microphone for 口语), and signed out. Grammar point names are the grammar pages' words."""
+    dev = 'english'
+    browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
+                                 args=['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
+
+    def context(who):
+        ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN',
+                                  bypass_csp=True, reduced_motion='reduce', service_workers='block')
+        ctx.add_init_script(EN_ONCE)
+        ctx.add_init_script("try { localStorage.setItem('flow-mic-explained', '1'); } catch (e) {}")
+        if who:
+            ctx.grant_permissions(['microphone'], origin=BASE)
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][who]['token'], 'url': BASE}])
+        else:
+            ctx.add_init_script(NO_INTRO)
+        pg = ctx.new_page(); errs = []
+        pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        pg.goto(BASE + '/', wait_until='load'); settle(pg)
+        return ctx, pg, errs
+
+    def state(pg, name, also=True, shot=True):
+        pg.wait_for_timeout(150)
+        names = pg.evaluate("[...document.querySelectorAll('a.nrow[href^=\"#/graph/\"] b')].map(b => b.textContent.trim())")
+        left = [x for x in pg.evaluate(LEAK_JS) if x not in names]
+        toast = pg.evaluate("(document.querySelector('.toast.show') || {}).textContent || ''")
+        if re.search('[\u3400-\u9fff]', toast):
+            left.append('toast: ' + toast)
+        wide = pg.evaluate('document.scrollingElement.scrollWidth - innerWidth')
+        if shot:
+            pg.screenshot(path=str(OUT / f'english-exam-{name}.png'), full_page=True)
+        check(dev, f'exam walk, {name}: English, nothing wider than the screen', also and not left and wide <= 1, (also, left[:8], wide))
+
+    def said(pg, sel):
+        return pg.evaluate('s => (document.querySelector(s) || {}).textContent || ""', sel)
+
+    try:
+        ctx, pg, errs = context('english-exam')
+        state(pg, 'today', 'CET-4' in said(pg, '.sprint-line') and 'left' in said(pg, '.sprint-line'))
+        # my exam's page, then each state of the countdown word plan (the page's own words for it)
+        go(pg, '#/exam'); pg.wait_for_selector('.sp-pace')
+        pg.click('.sp-others summary')
+        state(pg, 'mine')
+        change = {}
+
+        def paced(route):
+            res = route.fetch(); o = res.json()
+            if change and o.get('countdown'):
+                o['countdown'].update(change['cd'])
+                for e in o['exams']:
+                    if 'trend' in change:
+                        e['trend'] = e['trend'][:change['trend']]
+            route.fulfill(response=res, json=o)
+        mine = lambda url: url.split('?')[0].endswith('/api/next/exam')
+        pg.route(mine, paced)
+        base = dict(daily=40, left=3818, size=4500, need=60, suggest=40, suggest_reach=640, reach=600, review_days=1, too_many=False,
+                    plan_days=14, week_avg=12, days=19, plan_book_title='进阶词汇')
+        cases = [('past', {}, 0), ('today', {'days': 0}, 1), ('done', {}, None), ('no_date', {'date': None, 'days': None}, None),
+                 ('no_plan', {'too_many': True}, None), ('other_book', {'too_many': True, 'need': 1909}, None), ('on_time', {}, None),
+                 ('behind', {}, None)]
+        for status, more, sets in cases:
+            change.clear(); change['cd'] = {**base, 'last_new': '2026-12-20', 'finish': '2027-03-07', 'status': status, **more}
+            if sets is not None:
+                change['trend'] = sets
+            pg.reload(wait_until='load'); settle(pg); pg.wait_for_selector('.sp-pace.st-' + status, timeout=8000)  # (reloaded: the page keeps an answer two minutes)
+            state(pg, 'pace-' + status, shot=status in ('no_plan', 'on_time'))
+        pg.unroute(mine)
+        pg.reload(wait_until='load'); settle(pg); pg.wait_for_selector('.sp-pace [data-daily]', timeout=8000)
+        pg.click('.sp-pace [data-daily]'); pg.wait_for_selector('.toast.show'); state(pg, 'pace-changed', shot=False)
+        # a practice paper of another exam: the list with it open, answered in part, warned, the result with the explanations
+        go(pg, '#/exam/cet6'); pg.wait_for_selector('#exStart'); state(pg, 'list-open')
+        pg.click('#exStart'); pg.wait_for_selector('#exDone', timeout=10000); state(pg, 'paper')
+        pg.evaluate("() => [...document.querySelectorAll('.gq')].filter((q, i) => i % 3).forEach((q, i) => q.querySelectorAll('.ans')[i % 3].click())")
+        pg.click('#exDone'); state(pg, 'paper-warned', 'not answered' in said(pg, '#exDone'), shot=False)
+        pg.click('#exDone'); pg.wait_for_selector('.exam-score', timeout=10000)
+        pg.evaluate("() => document.querySelectorAll('#view details').forEach(d => { d.open = true; })")
+        state(pg, 'paper-result', pg.query_selector('.pit [data-zh]') is not None)
+        if pg.query_selector('#exAdd'):
+            pg.click('#exAdd'); pg.wait_for_function("() => !/[\u3400-\u9fff]/.test(document.getElementById('exAdd').textContent)", timeout=8000)
+            state(pg, 'paper-added', shot=False)
+        # one set of each kind of question type: as opened, the choosing sheet, warned, the result
+        for exam, tid in (('zk', 'cloze'), ('zk', 'dialog'), ('cet4', 'match'), ('ielts', 'headings'), ('ielts', 'tfng'), ('tem4', 'choice'),
+                          ('tem8', 'proof'), ('cet4', 'reading')):
+            go(pg, f'#/exam/{exam}/{tid}'); pg.wait_for_selector('#xtDone', timeout=8000)
+            state(pg, f'type-{exam}-{tid}')
+            if pg.query_selector('button.gap'):
+                pg.click('button.gap[data-gap="0"]'); pg.wait_for_selector('#sheetCard [data-pick]'); pg.click('#sheetCard [data-pick="0"]')
+                pg.wait_for_selector('#sheetCard [data-pick]', state='hidden')
+                pg.click('button.gap[data-gap="1"]'); pg.wait_for_selector('#sheetCard [data-pick="0"]')
+                state(pg, f'type-{exam}-{tid}-sheet', shot=tid in ('dialog', 'headings'))
+                pg.click('#sheetCard [data-close]'); pg.wait_for_selector('#sheetCard [data-pick]', state='hidden')
+            pg.evaluate("""() => { const lines = [...document.querySelectorAll('.xt-line')];
+                (lines.length ? lines.slice(1).map(l => l.querySelector('.xw')) : [...document.querySelectorAll('.xt-q')].slice(1).map(q => q.querySelector('.ans'))).forEach(b => b.click()); }""")
+            pg.click('#xtDone')
+            if not pg.query_selector('.xt .pit'):
+                state(pg, f'type-{exam}-{tid}-warned', shot=False)
+                pg.click('#xtDone')
+            pg.wait_for_selector('.xt .pit', timeout=8000)
+            pg.evaluate("() => document.querySelectorAll('#view details').forEach(d => { d.open = true; })")
+            state(pg, f'type-{exam}-{tid}-result', shot=tid in ('dialog', 'proof', 'reading'))
+        # the skill tests through their results, then the radar with them
+        go(pg, '#/radar/goals'); pg.click('[data-all="B2"]'); pg.click('#gSave'); pg.wait_for_selector('.toast.show'); state(pg, 'goals-saved', shot=False)
+        for kind in ('reading', 'listening'):
+            go(pg, '#/radar/test/' + kind); pg.wait_for_selector('#aNext', state='attached')
+            state(pg, f'test-{kind}')
+            for k in range(3):
+                if not pg.query_selector('#aNext'):
+                    break
+                if kind == 'listening':
+                    pg.click('#aPlay'); pg.wait_for_selector('.mini-player:not([hidden])', timeout=8000)
+                    state(pg, f'test-listening-playing-{k}', shot=k == 0)
+                    pg.click('.mini-player .close'); pg.wait_for_selector('#aQs', state='visible')
+                    state(pg, f'test-listening-questions-{k}', shot=k == 0)
+                pg.evaluate("() => document.querySelectorAll('.gq').forEach(q => q.querySelector('.ans').click())")
+                pg.click('#aNext'); pg.wait_for_timeout(500)
+            pg.wait_for_selector('.done-burst', timeout=8000); state(pg, f'test-{kind}-result')
+        go(pg, '#/radar/test/writing'); pg.click('#aGo'); pg.wait_for_selector('.toast.show'); state(pg, 'test-writing-short', shot=False)
+        pg.fill('#aText', ' '.join(['I write to say that I cannot come to class next week because I must visit my family.'] * 4))
+        pg.click('#aGo'); pg.wait_for_selector('.done-burst', timeout=15000); state(pg, 'test-writing-result')
+        go(pg, '#/radar/test/speaking'); pg.wait_for_selector('#aMic'); state(pg, 'test-speaking')
+        pg.click('#aMic'); pg.wait_for_timeout(1800); state(pg, 'test-speaking-recording', shot=False)
+        pg.click('#aMic'); pg.wait_for_selector('.done-burst', timeout=20000); state(pg, 'test-speaking-result')
+        go(pg, '#/radar'); pg.wait_for_selector('.rdr'); pg.click('#abFold summary'); pg.wait_for_selector('#abSlot .ab', timeout=8000)
+        state(pg, 'radar-tested')
+        go(pg, '#/radar/test'); state(pg, 'tests-after')
+        # my exam's sheet (from 我的), the word plan's date line, and no exam chosen
+        go(pg, '#/me'); state(pg, 'me', 'CET-4' in said(pg, '#meExamV'), shot=False)
+        pg.click('#meExam'); pg.wait_for_selector('#egSave'); state(pg, 'sheet')
+        pg.click('#sheetCard [data-close]'); pg.wait_for_selector('#egSave', state='hidden')
+        go(pg, '#/vocab/plan'); pg.wait_for_selector('#pxDate')
+        for name, days in (('far', 300), ('near', 30), ('close', 5), ('today', 0), ('past', -4), ('none', None)):
+            pg.evaluate("""d => { const e = document.getElementById('pxDate'); e.value = d == null ? '' : new Date(Date.now() + d * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+                e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }""", days)
+            state(pg, 'plan-' + name, shot=name == 'close')
+        go(pg, '#/me'); pg.click('#meExam'); pg.wait_for_selector('#egSave'); pg.click('#sheetCard [data-exam=""]'); pg.click('#egSave')
+        pg.wait_for_selector('.toast.show'); state(pg, 'no-exam-saved', shot=False)
+        go(pg, '#/exam'); pg.wait_for_selector('#exInvite'); state(pg, 'no-exam')
+        check(dev, 'exam walk: no script errors', not errs, errs[:3])
+        ctx.close()
+        ctx, pg, errs = context(None)
+        for h in ('#/exam', '#/exam/cet4'):
+            go(pg, h); state(pg, 'out' + h[1:].replace('/', '-'), shot=h == '#/exam/cet4')
+        for h in ('#/radar', '#/radar/goals', '#/radar/test', '#/radar/test/reading', '#/radar/test/speaking'):
+            pg.goto(BASE + '/' + h, wait_until='load'); pg.wait_for_selector('#sheetCard', state='visible', timeout=8000)  # the sign-in sheet says why
+            state(pg, 'out' + h[1:].replace('/', '-'), shot=h == '#/radar')
+        go(pg, '#/exam/cet4/banked'); pg.click('#xtDone'); pg.click('#xtDone'); pg.wait_for_selector('.xt .pit'); state(pg, 'out-type-result', shot=False)
+        go(pg, '#/exam/cet4'); pg.click('#exStart'); pg.wait_for_selector('#exDone', timeout=10000); pg.click('#exDone'); pg.click('#exDone')
+        pg.wait_for_selector('.exam-score'); state(pg, 'out-paper-result', shot=False)
+        check(dev, 'exam walk, signed out: no script errors', not errs, errs[:3])
+        ctx.close()
+    finally:
+        browser.close()
+
+
 def english_run(pw):
     dev = 'english'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv, args=['--mute-audio'])
@@ -5197,28 +5354,7 @@ def english_run(pw):
                 check(dev, f'{h}: no sideways scrolling in English', wide <= 1, wide)
             check(dev, f'{scheme}: no script errors on the English pages', not errs, errs[:3])
             ctx.close()
-        # 考试冲刺 in English (an exam set): my exam's page, a question type handed in (its explanations stay Chinese), my exam's sheet
-        ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
-        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english-exam']['token'], 'url': BASE}])
-        ctx.add_init_script(EN_ONCE)
-        pg = ctx.new_page(); errs = []
-        pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
-        pg.goto(BASE + '/#/exam', wait_until='load'); settle(pg); pg.wait_for_timeout(400)
-        left = pg.evaluate(LEAK_JS)
-        pg.screenshot(path=str(OUT / 'english-se-exam-mine.png'))
-        check(dev, "my exam's page: no Chinese left in English mode", not left and pg.query_selector('.sp-pace') is not None, left[:8])
-        go(pg, '#/exam/cet4/match'); pg.wait_for_selector('.xt-q', timeout=8000)
-        pg.evaluate("() => document.querySelectorAll('.xt-q').forEach(q => q.querySelector('.ans').click())")
-        pg.click('#xtDone'); pg.wait_for_selector('.xt .pit', timeout=8000); pg.wait_for_timeout(300)
-        left = pg.evaluate(LEAK_JS)
-        pg.screenshot(path=str(OUT / 'english-se-exam-result.png'))
-        check(dev, "a question type's result: no Chinese left but the explanations (data-zh)", not left and pg.query_selector('.pit [data-zh]') is not None, left[:8])
-        go(pg, '#/me'); pg.click('#meExam'); pg.wait_for_selector('#egSave'); pg.wait_for_timeout(300)
-        left = pg.evaluate(LEAK_JS)
-        pg.screenshot(path=str(OUT / 'english-se-exam-sheet.png'))
-        check(dev, "my exam's sheet: no Chinese left in English mode", not left, left[:8])
-        check(dev, 'exam pages: no script errors', not errs, errs[:3])
-        ctx.close()
+        english_exam_walk(pw)
         # 看中文 under an AI explanation (31-ex-zh.js): the rewrite's result, its button in both languages, the Chinese under each line
         ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english']['token'], 'url': BASE}])
