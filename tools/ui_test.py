@@ -4773,6 +4773,10 @@ def one_screen_run(pw):
         browser.close()
 
 
+# 路径 × 场景 第一期 on for one browser (next_service.phase1; the local UI server only): ctx.add_cookies([PHASE1_COOKIE])
+PHASE1_COOKIE = {'name': 'flow_phase1', 'value': '1', 'url': BASE}
+
+
 def shell_run(pw):
     """The app shell (B8's audit, 2026-11-25): in the home-screen app a sub-page's own 「← 口语路线」 line gives way to the
     top bar's 返回, which goes there when the app has no page before (Safari keeps the line); a sheet closes with its page
@@ -5045,6 +5049,18 @@ def shell_run(pw):
               and all(g[0] == 'radiogroup' and g[2] == 1 for g in hb['groups']) and hb['slider'] == '标准', hb)
         check(dev, '使用习惯 takes effect at once and is kept with the account: another device has 复习卡 详细 and 字号 大',
               size_now == 'l' and other == {'review': 'detailed', 'size': 'l', 'label': '大'}, (size_now, other))
+        # 路径 × 场景 第一期's switch: off as on 语流 (no cookie), on as on the 内测版 (PHASE1_COOKIE); a guest and an account
+        seen = []
+        for on in (False, True):
+            for signed in (False, True):
+                ctx = browser.new_context(viewport={'width': 375, 'height': 667}, locale='zh-CN')
+                ctx.add_cookies(([PHASE1_COOKIE] if on else []) + ([{'name': 'flow_session', 'value': tok, 'url': BASE}] if signed else []))
+                pg = ctx.new_page()
+                seen.append(pg.evaluate("""async () => [(await (await fetch('/api/session')).json()).paths,
+                  ((await (await fetch('/api/next/home')).json()).session || {}).paths]"""))
+                ctx.close()
+        check(dev, '第一期 switch: off without the test cookie (as on 语流), on with it (as on the 内测版), in the session and the home data',
+              seen == [[False, False], [False, False], [True, True], [True, True]], seen)
         check(dev, 'no page errors', not errs, errs[:3])
     finally:
         browser.close()

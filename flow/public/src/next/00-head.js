@@ -140,6 +140,9 @@
   const skeleton = () => '<div class="skeleton" aria-hidden="true"><i class="t"></i><i class="s"></i><i class="b"></i><i></i><i></i><i class="s"></i></div>';
   const doneRing = '<svg class="done-ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30"/><path d="M24 37l8 8 16-17"/></svg>';
   function level() { return (S.home && S.home.level) || (S.guest && S.guest.level) || 'B1'; }
+  // 路径 × 场景 第一期 (2026-12-01): on the 内测版 only (next_service.phase1, carried by the session); every part asks
+  // this, and off, every page is as before
+  function phase1On() { return !!(S.home && S.home.session && S.home.session.paths); }
   function hasProfile() { return S.user ? !!(S.home && S.home.profile) || !!(S.guest && S.guest.level) : !!(S.guest && S.guest.level); }
   function guestQuery(first) {
     if (S.user) return '';

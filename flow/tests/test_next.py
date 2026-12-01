@@ -525,6 +525,20 @@ class NextAudioTests(unittest.TestCase):
             self.assertEqual(nx.profile(c, 1)['prefs'], {'lh': 'w'})  # an unknown value is not passed on
             self.assertEqual(nx.post(c, 1, '/api/next/prefs', {'card_new': 'simple'})[0]['prefs'], {'lh': 'w', 'card_new': 'simple'})  # the route
 
+    def test_the_first_phase_is_on_on_the_beta_only(self):
+        """路径 × 场景 第一期: on where FLOW_CHANNEL=beta, off elsewhere; a cookie turns it on only where the UI tests'
+        server set PHASE1_TEST_COOKIE; each request sets its own."""
+        from unittest.mock import patch
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('1'); self.assertFalse(nx.phase1())  # no test cookie configured: the cookie means nothing
+            with patch.object(nx, 'PHASE1_TEST_COOKIE', 'flow_phase1'):
+                nx.phase1_use('1'); self.assertTrue(nx.phase1())
+                nx.phase1_use(''); self.assertFalse(nx.phase1())
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use(''); self.assertTrue(nx.phase1())
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use(''); self.assertFalse(nx.phase1())
+
     def test_two_prefs_a_moment_apart_are_both_kept(self):
         """Two choices a moment apart (复习卡 详细, then 字号 大) are two requests; on a busy server both read the kept
         prefs before either wrote, and the second write dropped the first (the nightly check, 2026-11-27). Here both
