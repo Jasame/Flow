@@ -1982,7 +1982,7 @@ def ux_run(pw):
         start = pg.evaluate('location.hash')
         nx = INTRO_NEXT
         pg.wait_for_selector('.intro.in', timeout=8000); pg.click(nx); pg.wait_for_timeout(450)
-        pg.click('[data-ig="daily"]'); pg.click(nx); pg.wait_for_timeout(450); pg.click(nx)
+        pg.click('[data-ig="daily"]'); pg.click(nx); pg.wait_for_timeout(450); pg.click(nx); pg.wait_for_timeout(450); pg.click(nx)  # 想达到什么水平, 一周几天
         pg.wait_for_function("() => location.hash === '#/'", timeout=6000); pg.click('.intro [data-intro=skip]'); settle(pg)
         today = pg.query_selector('#view .hello') is not None
         pg.goto(BASE + f'/#/m/{PID}/read'); settle(pg)
@@ -3471,8 +3471,10 @@ def tour_run(pw):
             pg.click('[data-ie="cet4"]'); pg.wait_for_timeout(150); g2 = pg.evaluate(INTRO_JS)
             check(dev, '学英语为了什么: 下一步 waits for a goal, and with 考试 for the exam', g0['title'] == '你学英语主要为了什么？' and g0['dis'] and g1['dis'] and not g2['dis'], (g0, g1['dis'], g2['dis']))
             nxt(pg)
-            aim = pg.evaluate("""() => [[...document.querySelectorAll('.intro-step.cur [data-it]')].filter(b => !b.querySelector('.rec').hidden).map(b => b.dataset.it),
-              [...document.querySelectorAll('.intro-step.cur [data-id][aria-checked=true]')].map(b => b.dataset.id)]""")
+            # 想达到什么水平, then 一周几天、每天多久 (and the exam's date) on a step of their own: one step had no room for them on a small phone
+            aim = pg.evaluate("() => [...document.querySelectorAll('.intro-step.cur [data-it]')].filter(b => !b.querySelector('.rec').hidden).map(b => b.dataset.it)")
+            nxt(pg)
+            aim = [aim, pg.evaluate("() => [...document.querySelectorAll('.intro-step.cur [data-id][aria-checked=true]')].map(b => b.dataset.id)")]
             check(dev, '想达到什么水平: 四级 suggests B1, an exam 5 days a week', aim == [['B1'], ['5']], aim)
             # 每天大概多久: none chosen until tapped; with an exam, its date (optional) under it
             pick = pg.evaluate("() => [[...document.querySelectorAll('.intro-step.cur [data-im][aria-checked=true]')].length, !document.querySelector('.intro-step.cur .intro-date').hidden]")

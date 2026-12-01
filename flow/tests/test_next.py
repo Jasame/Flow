@@ -832,7 +832,7 @@ class IntroStepsTests(unittest.TestCase):
         js = ('const INTRO_ART = new Proxy({}, { get: () => () => "" }); const KNOW = { side: () => "right" }; const zhEn = zh => zh; const phase1On = () => false;' + tour + fn +
               'const ids = a => a.map(s => s.id); console.log(JSON.stringify([ids(introSteps(true)), ids(introSteps(false)), ids(introSteps(false, true)), ids(introSteps(false, false, "exam"))]));')
         setup, first, again, half = self.node(js)
-        self.assertEqual(setup, ['hello', 'goals', 'aim', 'ready'])  # a new learner: the choices, then 都设好了
+        self.assertEqual(setup, ['hello', 'goals', 'aim', 'pace', 'ready'])  # a new learner: the choices, then 都设好了
         self.assertEqual(first, ['ready'])  # an account with its goals already
         self.assertEqual(len(again), 10); self.assertNotIn('ready', again)  # 我的 → 帮助: the places
         self.assertEqual(half, ['ready'] + again)  # left on a place half way: the places after 都设好了 again
