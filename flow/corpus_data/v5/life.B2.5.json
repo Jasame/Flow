@@ -317,5 +317,160 @@
    "公共礼仪"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-life-b2-food-photos",
+  "title": "为什么我们吃饭前先拍照",
+  "title_en": "Why We Photograph Our Food Before We Eat It",
+  "summary_zh": "菜一上桌，大家先举手机。这个习惯有人觉得可笑，可它太普遍了，值得认真看看：食物好看、分享是一种社交，照片还能当日记。作者也说了批评的声音，并给出一个折中办法。读完你能用 so… that… 和被动语态评论一个日常现象。",
+  "level": "B2",
+  "cefr": "B2",
+  "theme": "life",
+  "genre": "article",
+  "purposes": [
+   "news-commentary",
+   "daily-life"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "In restaurants and cafés everywhere, it has become a familiar ritual: the dishes arrive, and before anyone picks up a fork, the phones come out. To some people this looks silly, even rude to the cook. Yet the habit is so widespread that it deserves a closer look. Part of the explanation is simply that food is beautiful, and modern phone cameras make it easy to capture. A plate of carefully arranged vegetables has colours and shapes that many people want to remember. Another part is social. Sharing what we eat is a quick way of telling friends where we are and what kind of day we are having, without writing a long message. A photo of a birthday cake or a bowl of noodles on a rainy evening says something about our lives. For some, the photos also work as a kind of diary. Scrolling back through a year of meals can bring back memories of trips, celebrations and ordinary Tuesdays more vividly than any written note. Of course, the habit has its critics. Cooks sometimes complain that their dishes go cold while customers search for the perfect angle, and diners can end up paying more attention to the camera than to the people at the table. A sensible compromise is to take one quick picture and then get on with the meal. The meal, after all, is meant to be eaten, not just admired.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the article mainly about?",
+    "options": [
+     "How to take better photos of food",
+     "Why people photograph their food, and what critics say about it",
+     "Why restaurants ban cameras",
+     "How to cook food that looks beautiful"
+    ],
+    "answer": 1,
+    "evidence": "the habit is so widespread that it deserves a closer look"
+   },
+   {
+    "type": "inference",
+    "prompt": "How can food photos work as a kind of diary?",
+    "options": [
+     "Looking through them brings back memories of the days they were taken",
+     "They record how much each meal cost",
+     "They show how to cook each dish",
+     "They are sent to the restaurant"
+    ],
+    "answer": 0,
+    "evidence": "can bring back memories of trips, celebrations and ordinary Tuesdays"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"ritual\" mean in \"it has become a familiar ritual\"?",
+    "options": [
+     "a regular action done in the same way each time",
+     "a kind of meal",
+     "a rule in a restaurant",
+     "a photo app"
+    ],
+    "answer": 0,
+    "evidence": "it has become a familiar ritual"
+   },
+   {
+    "type": "detail",
+    "prompt": "What do cooks sometimes complain about?",
+    "options": [
+     "Customers do not finish their food",
+     "Dishes go cold while customers look for the perfect angle",
+     "Photos make the food look worse",
+     "Customers ask for the recipe"
+    ],
+    "answer": 1,
+    "evidence": "their dishes go cold while customers search for the perfect angle"
+   }
+  ],
+  "dictation_index": 2,
+  "vocabulary": [
+   {
+    "term": "ritual",
+    "meaning": "惯例；仪式",
+    "example": "Making tea after dinner is a family ritual."
+   },
+   {
+    "term": "widespread",
+    "meaning": "普遍的；广泛的",
+    "example": "The use of phones in class is widespread."
+   },
+   {
+    "term": "diary",
+    "meaning": "日记",
+    "example": "She has kept a diary since she was ten."
+   },
+   {
+    "term": "compromise",
+    "meaning": "折中办法；妥协",
+    "example": "We reached a compromise: one film each."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "deserves a closer look",
+    "meaning": "值得细看",
+    "note": "deserve + 名词：This idea deserves a closer look."
+   },
+   {
+    "text": "Part of the explanation",
+    "meaning": "原因之一",
+    "note": "常和 Another part 搭配，分几层解释。"
+   },
+   {
+    "text": "bring back memories",
+    "meaning": "唤起回忆",
+    "note": "Old photos bring back memories."
+   },
+   {
+    "text": "end up",
+    "meaning": "最后落得",
+    "note": "end up + -ing：We ended up walking home."
+   },
+   {
+    "text": "get on with",
+    "meaning": "接着做",
+    "note": "get on with the meal：接着吃饭。"
+   },
+   {
+    "text": "after all",
+    "meaning": "毕竟",
+    "note": "补充一个大家都认可的理由，常放句中或句尾。"
+   }
+  ],
+  "grammar": [
+   "tense-perfect",
+   "nonfinite-gerund",
+   "voice-basic"
+  ],
+  "knowledge": [
+   {
+    "node": "tense-perfect",
+    "quote": "it has become a familiar ritual",
+    "explanation": "现在完成时 has become，说一个逐渐形成、现在已经存在的状态。"
+   },
+   {
+    "node": "nonfinite-gerund",
+    "quote": "Sharing what we eat is a quick way of telling friends where we are",
+    "explanation": "动名词短语 Sharing what we eat 作主语；介词 of 后面也接动名词 telling。"
+   },
+   {
+    "node": "voice-basic",
+    "quote": "The meal, after all, is meant to be eaten, not just admired",
+    "explanation": "be meant to be done 本来就是用来被……的：饭是用来吃的，不只是拿来欣赏的。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你吃饭前会拍照吗？拍了以后会做什么？用上 bring back memories 和 after all。",
+  "writing": "用 120–150 词写一篇短评，分析一个大家都有的小习惯（比如饭前拍照、给物品贴标签），说说原因和你的看法。用一个 so… that… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 … is meant to be …, not just … 写一句话，提醒别人一样东西真正的用处。",
+   "model": "The meal, after all, is meant to be eaten, not just admired"
+  },
+  "tags": [
+   "生活观察",
+   "社交习惯"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]

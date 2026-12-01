@@ -44,13 +44,13 @@ SQUASH = re.compile(r'\s*\(#(\d+)\)$')  # GitHub 的「Squash and merge」：mai
 
 # 改动落在哪个区域：按 tools/README.md「Working agreement」里的区域负责人分。从上往下，第一个对上的算数。
 AREAS = [
-    ('单词', ['flow/vocab_*', 'flow/fill_examples.py', 'flow/core_words.py', 'flow/lexicon_service.py', 'flow/word_links.py',
+    ('单词', ['flow/vocab_*', 'flow/fill_examples.py', 'flow/core_words.py', 'flow/lexicon_service.py', 'flow/word_links.py', 'flow/listen_words.py',
             'flow/corpus_data/wordbook*', 'flow/corpus_data/dictionary*', 'flow/corpus_data/meaning-fixes.json',
             'flow/corpus_data/irregular*', 'flow/corpus_data/ecdict*', 'flow/WORDBOOKS*', 'flow/public/src/next/30-*',
             'flow/public/src/next/45-confuse.js', 'flow/public/src/next/50-words.js', 'flow/public/src/next/60-review.js',
             'tools/build_*wordbooks.py', 'tools/build_dictionary.py', 'tools/build_ecdict_subset.py',
             'tools/build_irregular.py', 'tools/gen_word_audio.py', 'tools/audit_meanings.py']),
-    ('听和说', ['flow/tts_service.py', 'flow/ielts_speaking.py', 'flow/relisten_service.py', 'flow/sounds.py',
+    ('听和说', ['flow/tts_service.py', 'flow/listen_mix.py', 'flow/ielts_speaking.py', 'flow/relisten_service.py', 'flow/sounds.py',
              'flow/voice_eval.py', 'flow/shadow_eval.py', 'flow/scenarios.py', 'flow/meeting_*', 'flow/public/src/next/01-audio-offline.js',
              'flow/public/src/next/21-study-listen.js', 'flow/public/src/next/46-*', 'flow/public/src/next/72-sounds.js',
              'flow/public/src/next/40-listen.css', 'flow/public/src/next/97-listen-speak.css']),

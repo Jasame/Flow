@@ -457,6 +457,160 @@ class MineTests(Db):
             self.assertEqual(nx.mine(c, self.uid, {'personalize': True})['item']['id'], old)
 
 
+class WeakSpotTests(Db):
+    """弱项位 (第一期): from 10 minutes a day 必做 holds one exercise of the weakest skill."""
+
+    def setUp(self):
+        super().setUp()
+        self.flag = patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}); self.flag.start()
+        nx.phase1_use('')
+
+    def tearDown(self):
+        self.flag.stop(); nx.phase1_use('')
+        super().tearDown()
+
+    def weak(self, c, skill, idx=10):
+        import ability_radar as ar
+        for k, _ in ar.DIMS:
+            ar.record(c, self.uid, k, idx if k == skill else 90)
+
+    def must(self, p):
+        return {s['key']: s for s in p['steps'] if s['group'] == 'must'}
+
+    def test_the_budget_at_ten_drops_the_questions_and_an_exam_day_shortens_the_drill(self):
+        b = tb.budget(10, weak=True)
+        self.assertEqual((b['weak'], b['read_mode']), (True, 'listen-read'))
+        self.assertEqual((tb.budget(10)['weak'], tb.budget(10)['read_mode'], tb.budget(5, weak=True)['weak']), (False, 'core', False))
+        self.assertEqual(tb.budget(20, weak=True)['read_mode'], 'core')
+        self.assertEqual([tb.budget(m, exam=True, weak=True)['exam'] for m in (10, 20, 30)], [1, 3, 4])
+
+    def test_each_weak_skill_has_its_exercise_in_the_days_must(self):
+        want = {'listening': 'dictate', 'reading': 'easy', 'speaking': 'two', 'writing': 'model', 'grammar': 'grammar', 'vocab': 'confuse'}
+        for skill, key in want.items():
+            with app.db() as c:
+                c.execute('DELETE FROM next_assess'); c.execute('DELETE FROM next_focus_day'); c.commit()
+                self.weak(c, skill)
+                for minutes in (10, 20, 45):
+                    p = self.path(c, minutes)
+                    weak = [s for s in p['steps'] if s.get('weak')]
+                    self.assertEqual([(s['key'], s['group'], s['weak']) for s in weak], [(key, 'must', skill)], (skill, minutes))
+                    self.assertTrue(weak[0]['title'].startswith('弱项：'))
+                    self.assertEqual(len([s for s in p['steps'] if s['key'] == key]), 1, (skill, minutes))
+
+    def test_ten_minutes_reads_without_the_questions_and_the_step_is_done_by_reading(self):
+        with app.db() as c:
+            self.weak(c, 'writing')
+            read = self.must(self.path(c, 10))['read']
+            self.assertEqual(read['mode'], 'listen-read')
+            c.execute("INSERT INTO next_progress VALUES(?,?,?,?)", (self.uid, read['href'].split('/')[-1], 'read', time.time())); c.commit()
+            self.assertTrue(self.must(self.path(c, 10))['read']['done'])
+
+    def test_the_skill_chosen_for_the_day_stays_until_tomorrow(self):
+        import ability_radar as ar
+        with app.db() as c:
+            self.weak(c, 'listening')
+            self.assertIn('dictate', self.must(self.path(c, 10)))
+            ar.record(c, self.uid, 'listening', 100); ar.record(c, self.uid, 'writing', 1)
+            self.assertIn('dictate', self.must(self.path(c, 10)))
+            self.assertEqual(ar.todays_focus(c, self.uid, time.time() + 86400), 'writing')
+
+    def test_the_days_choices_are_kept_30_days_exported_and_gone_with_the_account(self):
+        import ability_radar as ar, account_data, json
+        now = time.time()
+        with app.db() as c:
+            for ago in (29, 31):
+                c.execute('INSERT INTO next_focus_day VALUES(?,?,?)', (self.uid, nx._day(now - ago * 86400), 'writing'))
+            c.commit()
+            self.assertEqual(ar.focus_prune(c, now), 1)
+            self.assertEqual([r[0] for r in c.execute('SELECT day FROM next_focus_day')], [nx._day(now - 29 * 86400)])
+            out = json.loads(account_data.records(c, {'id': self.uid, 'admin': 0}))
+            self.assertEqual(len(out['tables']['next_focus_day']), 1)
+            account_data.forget(c, self.uid)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM next_focus_day').fetchone()[0], 0)
+
+    def test_no_weak_spot_without_the_switch_the_records_or_the_minutes(self):
+        with app.db() as c:
+            self.assertFalse([s for s in self.path(c, 10)['steps'] if s.get('weak')])  # nothing to go on yet
+            self.assertEqual(self.must(self.path(c, 10))['read']['mode'], 'core')
+            self.weak(c, 'writing')
+            self.assertFalse([s for s in self.path(c, 5)['steps'] if s.get('weak')])
+            self.assertEqual(nx.set_personalize(c, self.uid, {'on': False})[1], 200)
+            self.assertFalse([s for s in self.path(c, 10)['steps'] if s.get('weak')])
+            nx.set_personalize(c, self.uid, {'on': True})
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                nx.phase1_use('')
+                p = self.path(c, 10)
+                self.assertFalse([s for s in p['steps'] if s.get('weak')])
+                self.assertEqual(self.must(p)['read']['mode'], 'core')
+
+    def test_at_ten_minutes_the_drill_waits_under_spare_time(self):
+        with app.db() as c:
+            self.weak(c, 'writing')
+            p = self.path(c, 10, goal='exam', exam='cet4')
+            self.assertEqual([s['key'] for s in p['steps'] if s['group'] == 'must'], ['review', 'read', 'model'])
+            self.assertEqual(next(s['group'] for s in p['steps'] if s['key'] == 'exam-drill'), 'extra')
+
+    def test_an_exam_day_keeps_the_drill_beside_the_weak_spot(self):
+        with app.db() as c:
+            self.weak(c, 'writing')
+            m = self.must(self.path(c, 15, goal='exam', exam='cet4'))
+            self.assertIn('model', m)
+            self.assertIn('exam-drill', m)
+
+
+class ReciteStepTests(WeakSpotTests):
+    """背稿 in today's plan: a text with a day is a step until then, in the weak spot's place."""
+
+    def step(self, state='todo', left=3, **kw):
+        import recite
+        return patch.object(recite, 'recite_today', return_value={'title': 'My speech', 'minutes': 15, 'days_left': left, 'open': '#/recite/1', 'state': state, **kw})
+
+    def test_it_is_a_must_step_in_the_weak_spots_place_and_only_saying_it_ticks_it(self):
+        with app.db() as c:
+            self.weak(c, 'writing')
+            for state, done, heard in (('todo', False, False), ('heard', False, True), ('done', True, False)):
+                with self.step(state):
+                    p = self.path(c, 10)
+                    m = self.must(p)
+                    self.assertEqual(list(m), ['review', 'read', 'recite'], state)
+                    self.assertEqual((m['recite']['title'], m['recite']['sub'], m['recite']['minutes'], m['recite']['done'], m['recite']['heard']),
+                                     ('背稿：My speech', '还有 3 天上台', 5, done, heard))
+                    self.assertFalse([s for s in p['steps'] if s.get('weak')])
+                    self.assertEqual(m['read']['mode'], 'listen-read')
+
+    def test_its_minutes_are_cut_to_what_the_day_has_left_but_never_under_five(self):
+        with app.db() as c, self.step():
+            for minutes in (10, 15, 30, 60):
+                p = self.path(c, minutes)
+                spare = minutes - sum(s['minutes'] for s in p['steps'] if s['key'] in ('review', 'read'))
+                self.assertEqual(self.must(p)['recite']['minutes'], min(15, max(5, spare)), minutes)
+
+    def test_five_minutes_leaves_it_for_spare_time_and_the_day_itself_says_so(self):
+        with app.db() as c, self.step(left=0):
+            p = self.path(c, 5)
+            s = next(s for s in p['steps'] if s['key'] == 'recite')
+            self.assertEqual((s['group'], s['sub']), ('extra', '今天上台'))
+
+    def test_without_the_switch_the_plan_is_as_before(self):
+        with app.db() as c, self.step():
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                nx.phase1_use('')
+                self.assertNotIn('recite', [s['key'] for s in self.path(c, 15)['steps']])
+
+    def test_saying_it_is_a_study_day(self):
+        with app.db() as c:
+            before = ps.study_days(c, self.uid)
+            rid = c.execute("INSERT INTO next_recite(user_id,pack,purpose,strict,created) VALUES(?,'v5-science-b2-noise-cancelling','speech','word',?)", (self.uid, time.time())).lastrowid
+            c.execute("INSERT INTO next_recite_tries(user_id, recite, para, method, ok, created) VALUES(?,?,NULL,'full',1,?)", (self.uid, rid, time.time() - 3 * 86400))
+            self.assertEqual(len(ps.study_days(c, self.uid) - before), 1)
+            self.assertEqual(sk.report(c, self.uid)['days'], len(ps.study_days(c, self.uid, time.time() - 6 * 86400)))
+
+
+# the weak spot's own tests are not run a second time through the subclass
+for _name in [n for n in dir(WeakSpotTests) if n.startswith('test_')]:
+    setattr(ReciteStepTests, _name, None)
+
+
 class PageTests(unittest.TestCase):
     def test_the_page_shows_must_extra_this_weeks_task_and_the_over_line(self):
         for s in ('还有时间的话', '本周任务', 'tp-extra', 'tp-week', 'tp-over', '剩下的可以留到明天', 'must_minutes', 'left_minutes', 'tp-back', '欢迎回来', '之后几天慢慢补上',

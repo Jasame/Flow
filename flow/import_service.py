@@ -126,22 +126,29 @@ def _block(lines, spaced=False):
     return out
 
 
-def save(c, uid, data):
+def save(c, uid, data, recite=False):
+    """recite: a text to say from memory (背稿, recite.py): a toast or an opening of a few sentences is one too, so
+    PASTE_MIN characters and one sentence are enough."""
     title = data.get('title') if isinstance(data.get('title'), str) else ''
     body = layout(data.get('text') if isinstance(data.get('text'), str) else '')
-    if not 200 <= len(body) <= 8000:
-        return {'error': '文章需要 200–8000 个字符'}, 400
+    low = __import__('recite').PASTE_MIN if recite else 200
+    if not low <= len(body) <= 8000:
+        return {'error': f'稿子需要 {low}–8000 个字符' if recite else '文章需要 200–8000 个字符'}, 400
     letters = len(re.findall(r'[A-Za-z]', body))
     if letters < 0.6 * len(re.sub(r'\s', '', body)):
         return {'error': '这看起来不是英文文章'}, 400
-    if len(nx.sentences(body)) < 3:
-        return {'error': '至少需要 3 个句子'}, 400
-    if c.execute("SELECT COUNT(*) FROM lab_packs WHERE owner=? AND origin='import'", (uid,)).fetchone()[0] >= MAX_ARTICLES:
-        return {'error': f'最多保存 {MAX_ARTICLES} 篇，先删掉几篇旧的'}, 400
+    if len(nx.sentences(body)) < (1 if recite else 3):
+        return {'error': '至少需要 1 个句子' if recite else '至少需要 3 个句子'}, 400
     title = ' '.join(title.split())[:80] or ' '.join(body.split()[:8]) + '…'
     pid = 'imp-' + hashlib.sha256(f'{uid}|{body}'.encode()).hexdigest()[:16]
-    if c.execute('SELECT 1 FROM lab_packs WHERE id=?', (pid,)).fetchone():
+    if c.execute('SELECT 1 FROM lab_packs WHERE id=?', (pid,)).fetchone():  # the same text again: the one already saved
+        if not recite and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_recite'").fetchone():
+            # imported on purpose now: deleting the 背稿 record made from it no longer deletes the article
+            c.execute('UPDATE next_recite SET own_pack=0 WHERE user_id=? AND pack=?', (uid, pid))
+            c.commit()
         return {'id': pid, 'existing': True}, 200
+    if c.execute("SELECT COUNT(*) FROM lab_packs WHERE owner=? AND origin='import'", (uid,)).fetchone()[0] >= MAX_ARTICLES:
+        return {'error': f'最多保存 {MAX_ARTICLES} 篇，先删掉几篇旧的'}, 400
     level = _level(body)
     p = {'id': pid, 'title': title, 'title_en': '', 'summary_zh': '', 'level': 'B2' if level == 'C1' else level, 'cefr': level,
          'theme': data.get('theme') if data.get('theme') in nx.THEMES else guess_theme(body), 'genre': 'article', 'body': body, 'source': '我导入的文章', 'vocabulary': [], 'expressions': [], 'questions': [],
@@ -164,6 +171,13 @@ def articles(c, uid):
 def delete(c, uid, data):
     row = c.execute("SELECT content FROM lab_packs WHERE id=? AND owner=? AND origin='import'", (str(data.get('id', '')), uid)).fetchone()
     n = c.execute("DELETE FROM lab_packs WHERE id=? AND owner=? AND origin='import'", (str(data.get('id', '')), uid)).rowcount
+    if n and c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_recite'").fetchone():
+        # 背稿 made from this article: its outline, paragraphs' places and tries go with the text (recite.py)
+        for rid, in c.execute('SELECT id FROM next_recite WHERE user_id=? AND pack=?', (uid, str(data.get('id', '')))).fetchall():
+            for t in ('next_recite_tries', 'next_recite_paras'):
+                c.execute(f'DELETE FROM {t} WHERE recite=?', (rid,))
+            c.execute('DELETE FROM next_recite WHERE id=?', (rid,))
+        __import__('recite').forget_jobs(c, uid, str(data.get('id', '')))
     c.commit()
     if row:  # its sentences' voice files go with it
         __import__('tts_service').forget_pack(uid, json.loads(row[0]).get('body') or '')

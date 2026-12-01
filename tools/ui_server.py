@@ -96,10 +96,11 @@ def fake(messages, audio=None, grounding=False):
         sent = prompt.split('原句：', 1)[1].split('\n', 1)[0]
         ws = sent.split()
         heard = ' '.join(ws[:2] + ws[3:]) if len(ws) > 4 else sent
-        th = next((w.strip('.,!?;:"\'').lower() for w in ws if 'th' in w.lower()), None)
+        # the sound is of the word left out (the site lists a sound only for a word read wrong)
+        th = next((w.strip('.,!?;:"\'').lower() for w in (ws[2:3] if len(ws) > 4 else ws) if 'th' in w.lower()), None)
         snd = {'sound': '/ð/' if th in ('the', 'this', 'that', 'there', 'they', 'then') else '/θ/', 'word': th, 'note': '舌尖放到上下齿之间，别读成 /z/ 或 /s/',
                'set': 'th-z' if th in ('the', 'this', 'that', 'there', 'they', 'then') else 'th-s'} if th else \
-            {'sound': '/ɪ/', 'word': ws[-1].strip('.,!?;:"\'').lower(), 'note': '短而放松，不要拖长', 'set': 'i-long-short'}
+            {'sound': '/ɪ/', 'word': ws[2 if len(ws) > 4 else -1].strip('.,!?;:"\'').lower(), 'note': '短而放松，不要拖长', 'set': 'i-long-short'}
         return J({'transcript': heard, 'accuracy': 78, 'fluency_score': 84, 'fluency': 'smooth', 'sounds': [snd],
                   'issues': [{'word': ws[2].strip('.,!?;:"\'') if len(ws) > 4 else ws[0], 'note': '这个词漏读了'}], 'tip': '节奏很好，重音再明显一点。'})
     if '练雅思口语 Part 1' in system:  # one Part 1 answer
@@ -217,6 +218,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'guide': ('B1', 'work', ['work', 'science']),  # the 操作指南 screenshots (tools/guide_shots.py)
             'leaver': ('B1', 'work', ['work', 'science']),  # 注销账号 in tools/ui_test.py (learner_run)
             'returning': ('B1', 'work', ['work']),  # an older account signing in from the start page (start_run)
+            'who': ('B1', 'work', ['work']),  # 你现在是…… (第一期 1a, start_run): not said yet
             'a11y': ('B1', 'work', ['work', 'science']),  # the screen-reader and contrast audit (a11y_run)
             'pile': ('B1', 'work', ['work', 'science']),  # back from a break: reviews piled up (backlog_run)
             'side': ('B1', 'work', ['work']),  # 「认识」放在 and 这次什么时候复习 (review_side_run): 20 words due
@@ -418,7 +420,7 @@ with app.db() as c:
         c.execute('INSERT INTO class_members(user_id, class_id, joined_at) VALUES(?,?,?)', (mid, cid, now - 20 * 86400))
         c.execute("INSERT INTO next_progress VALUES(?,?,'listen',?)", (mid, PID, now - 3600 - k * 86400 * 3))
         for n in nodes[:3 - k % 3]:
-            c.execute("INSERT INTO learning_events(user_id,node,source,kind,item,correct,evaluator,created) VALUES(?,?,?,'choice','q',0,'rule',?)", (mid, n, f'ui:{mid}:{n}', now - 7200))
+            c.execute("INSERT INTO learning_events(user_id,node,source,kind,item,correct,evaluator,created) VALUES(?,?,?,'choice','q',0,'rule',?)", (mid, n, f'ui:{mid}:{n}', now - 30 * 3600))  # before today: the teacher's numbers stop at yesterday
     c.execute('INSERT INTO class_members(user_id, class_id, joined_at) VALUES(?,?,?)', (out['veteran']['id'], cid, now - 25 * 86400))
     # english_progress_walk: a new 老师账号 with its tour to see, a learner under 14, a weekly mail's link, a teacher sign-up link
     c.execute("UPDATE users SET role='teacher' WHERE username='ui-english-teacher'")
