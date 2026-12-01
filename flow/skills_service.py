@@ -275,6 +275,30 @@ def _weak_step(c, uid, skill, pick, today_kinds, kind_n, start):
     return {'key': key, 'title': title, 'sub': sub, 'href': f'#/m/{pid}/output', 'done': 'rewrite' in today_kinds}, OUT_MIN[key]
 
 
+LISTEN_LENGTHS = (10, 20)  # a 随身听 lesson, in minutes (listen_mix)
+
+
+def _listen(c, uid, now, minutes, must, rest, pick, recite):
+    """按场景学 (第一期 2c): what of today's plan can be done by ear. Each step gets 'listen': None, or {heard}: the
+    words to review, the text heard again, today's text and 背稿 can be listened to. Hearing never ticks a step ('heard'
+    is its own mark); 复听 is done the usual way, by saying how much was understood. Returns the plan's 'listen':
+    {lengths, default, desk_left: 必做 not done that listening cannot reach}."""
+    heard = __import__('relisten_service').heard_today(c, uid, now)
+    for s in must + rest:
+        got = None
+        if s['key'] == 'review' and s['href'] == '#/review':
+            got = bool(heard['cards'])
+        elif s['key'] == 'relisten':
+            got = s['href'].split('/')[2] in heard['packs']
+        elif s['key'] == 'read' and pick:
+            got = pick['id'] in heard['packs']
+        elif s['key'] == 'recite':
+            got = bool(recite) and recite['state'] != 'todo'
+        s['listen'] = None if got is None else {'heard': got}
+    return {'lengths': list(LISTEN_LENGTHS), 'default': LISTEN_LENGTHS[0] if minutes <= 15 else LISTEN_LENGTHS[1],
+            'desk_left': sum(1 for s in must if s['listen'] is None and not s['done'])}
+
+
 def daily_path(c, uid, home, now=None):
     """Today's plan packed into the learner's minutes (time_budget, r28 第 1 段). Every step says about how long it takes
     ('minutes') and which part of the day's budget it uses ('part'). 必做 ('group': 'must') holds the words, today's text
@@ -560,7 +584,9 @@ def daily_path(c, uid, home, now=None):
     done = sum(1 for s in must if s['done'])
     studied = ps.active_minutes(c, uid, start, now + 1)
     note = '今天练表达，单词留到下次。5 分钟的日子，单词和表达轮着来。' if use_day and not back else ''
-    return {'minutes': minutes, 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
+    listen = _listen(c, uid, now, minutes, must, extra + week, pick, recite) if nx.phase1() else None
+    return {**({'listen': listen} if listen else {}),
+            'minutes': minutes, 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
             'must_minutes': sum(s['minutes'] for s in must), 'left_minutes': sum(s['minutes'] for s in must if not s['done']),
             'studied': studied, 'over': studied >= tb.over_at(minutes) and done < len(must), 'back': back}
 

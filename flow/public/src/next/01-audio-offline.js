@@ -770,24 +770,26 @@
     show(label, h) {
       if (typeof h === 'function') h = { stop: h };
       this.h = h; this.label = label; this.resumeFn = null;
-      const el = this.box(), mine = !!(this.dk && h.key && h.key === this.dk.key);
-      el.classList.toggle('two', !!this.dk && mine);
-      el.innerHTML = mine && h.toggle ? this.frame(true) : `<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl"></span>${aiVoiceNote('AI 合成', 'span')}`
+      const el = this.box(), mine = !!(this.dk && h.key && h.key === this.dk.key), again = !!(this.dk && h.repeat);  // again: 精听's one sentence repeating
+      el.classList.toggle('two', !!this.dk && (mine || again));
+      el.innerHTML = (mine && h.toggle) || again ? this.frame(true) : `<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl"></span>${aiVoiceNote('AI 合成', 'span')}`
         + (h.toggle ? `<button type="button" class="toggle"></button><button type="button" class="stop close" aria-label="关闭播放（记住读到哪里）">✕</button>`
           : `<button type="button" class="stop">${playIcon(true, 15)}<span>停止</span></button>`);
       el.querySelector('.lbl').textContent = label;
       el.querySelector('.stop').onclick = () => { const st = this.h && this.h.stop; this.hide(); if (st) st(); };
       if (h.toggle) el.querySelector('.toggle').onclick = () => this.h.toggle();
-      if (mine && h.toggle) this.wire(el);
+      if (again) el.querySelector('#playAll').onclick = () => el.querySelector('.stop').click();
+      if ((mine && h.toggle) || again) this.wire(el);
       el.classList.remove('paused', 'idle'); el.hidden = false; document.body.classList.add('playing');
       this.ai(h.ai !== false);
       this.paint();
-      if (mine) this.dk.paint();
+      if (mine || again) this.dk.paint();
     },
     paint() {
       if (!this.el || this.el.hidden || !this.h) return;
       const on = this.el.classList.contains('paused'), t = this.el.querySelector('.toggle'), lbl = this.el.querySelector('.lbl'), text = on ? '已暂停' : this.label;
       lbl.textContent = text;
+      if (t && this.h.repeat) { t.innerHTML = `${playIcon(true, 15)}<span>停止</span>`; t.classList.remove('resume'); t.setAttribute('aria-label', '停止'); return; }
       if (t) { t.innerHTML = on ? `${playIcon(false, 15)}<span>继续</span>` : `${pauseIcon(15)}<span>暂停</span>`; t.classList.toggle('resume', on); t.setAttribute('aria-label', on ? '继续' : '暂停'); }
       let b = this.el.querySelector('.resume:not(.toggle)');
       if (!t && on && !b) { b = document.createElement('button'); b.type = 'button'; b.className = 'resume'; b.innerHTML = `${playIcon(false, 15)}<span>继续</span>`; this.el.insertBefore(b, this.el.querySelector('.stop')); }
