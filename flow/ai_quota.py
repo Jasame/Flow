@@ -33,7 +33,7 @@ NAMES = {
     'next-translate': ('翻译批改', 'Translation feedback'), 'next-transsrc': ('翻译练习的中文句子', 'Sentence to translate'),
     'next-retell': ('复述点评', 'Retelling feedback'), 'next-dialog': ('情景对话', 'Role-play'),
     'next-ielts': ('雅思口语', 'IELTS Speaking'), 'next-two-ask': ('听两句、答一句：出题', 'Two lines, one reply: question'),
-    'next-two-check': ('听两句、答一句：批改', 'Two lines, one reply: feedback'), 'next-explain': ('句子讲解', 'Sentence explanation'),
+    'next-two-check': ('听两句、答一句：批改', 'Two lines, one reply: feedback'), 'next-resay': ('改后重说：AI 听一下', 'Say it again: AI check'), 'next-explain': ('句子讲解', 'Sentence explanation'),
     'next-variant': ('难度改写', 'Easier or harder version'), 'next-examples': ('AI 例句', 'AI example sentences'),
     'next-enrich': ('导入文章出题', 'Questions for your text'), 'next-shadow': ('跟读', 'Shadowing'),
     'next-say': ('单词发音', 'Word pronunciation'), 'next-assess-speaking': ('能力测评：口语', 'Skills test: speaking'),

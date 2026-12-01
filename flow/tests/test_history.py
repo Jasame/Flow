@@ -358,6 +358,35 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': True}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-two-check'").fetchone()[0], 0)
 
+    def test_a_correction_is_done_again_and_the_tries_go_with_the_record(self):  # 改完马上再写、再说 (scenes/redo-api.md)
+        import lab_service, chat_service
+        self.assertEqual(len(hs.types()[0]['types']), 12)
+        self.cafe()
+        rid = self.items()['items'][0]['id']
+        got, code = hs.redo_get(self.c, 1, {'id': [rid]})
+        self.assertEqual((code, got['kind'], got['say'], got['done']), (200, 'dialog', True, []))
+        self.assertEqual(got['items'], [{'i': 0, 'text': 'I want a latte, a large one.', 'from': 'big one', 'to': 'a large one'}])  # the learner's own line, corrected
+        self.assertEqual(hs.redo_get(self.c, 2, {'id': [rid]})[1], 404)  # another learner's record
+        for bad in ({'id': rid, 'i': 1, 'how': 'say'}, {'id': rid, 'i': 0, 'how': 'sing'}, {'id': rid, 'i': True, 'how': 'say'},
+                    {'id': rid, 'i': 0, 'how': 'say', 'ok': 'yes'}):
+            self.assertEqual(hs.redo(self.c, 1, bad)[1], 400, bad)
+        self.assertEqual(hs.redo(self.c, 1, {'id': rid, 'i': 0, 'how': 'say', 'ok': None}), ({'ok': True}, 200))  # heard by the learner
+        self.assertEqual(hs.redo(self.c, 1, {'id': rid, 'i': 0, 'how': 'write', 'ok': False}), ({'ok': True}, 200))
+        self.assertEqual(hs.redo(self.c, 1, {'id': rid, 'i': 0, 'how': 'write', 'ok': True}), ({'ok': True}, 200))  # the latest try counts
+        self.assertEqual([(d['how'], d['ok']) for d in hs.redo_get(self.c, 1, {'id': [rid]})[0]['done']], [('say', None), ('write', True)])
+        self.assertEqual(hs.resay(self.c, 1, {'id': rid, 'i': 0})[1], 400)  # no recording
+        with patch.object(lab_service, 'audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch.object(chat_service, 'write_down', return_value='I want a latte, a large one'):
+            r, code = hs.resay(self.c, 1, {'id': rid, 'i': 0, 'audio': {'mime_type': 'audio/webm', 'data': 'eA=='}, 'request_id': 'hist-resay-0001'})
+        self.assertEqual(code, 200, r)
+        self.assertEqual((r['result']['ok'], r['result']['target'], r['result']['record']), (True, 'I want a latte, a large one.', rid))
+        self.assertTrue(all(w['ok'] for w in r['result']['words']))
+        self.assertEqual([(d['how'], d['ok']) for d in hs.redo_get(self.c, 1, {'id': [rid]})[0]['done']], [('say', True), ('write', True)])
+        self.assertEqual(self.items()['total'], 1)  # the AI try is not a record of its own
+        self.assertEqual(hs.delete(self.c, 1, {'id': rid, 'mistakes': False})[1], 200)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-resay'").fetchone()[0], 0)  # it held the learner's line
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)  # the tries went with the record
+
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
         self.c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(1,'cet4','p1',8,10,'{}',600,?)", (T0 + 10,))
