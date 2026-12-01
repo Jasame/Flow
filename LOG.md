@@ -1608,3 +1608,10 @@
   - #614 错题换语境再考：夜里给改错卡批量出新题（内测版）（AI）
 - 自检：DEPLOYED，装了 28 个文件（3 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46657640026
+
+### b195 · 2026-12-01 21:51
+- main `181bad5`，构建 `6087077`
+- 新合并的 PR（自 b194 起）：
+  - #615 全设备适配 5/5：我的、单词（1200 以上两栏）（单词、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46660225142
