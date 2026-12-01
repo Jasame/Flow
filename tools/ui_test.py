@@ -476,7 +476,17 @@ def run_device(pw, dev, opts):
         pg.wait_for_timeout(250)
         check(dev, 'dragging the sheet down closes it', pg.is_hidden('#sheet'))
     else:
-        pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab')
+        if pg.evaluate("document.getElementById('sheet').classList.contains('side')"):
+            # from 1200 wide a word looked up opens in a panel beside the text (99-wide.css): it has the focus first, and is
+            # not modal (Tab may go on to the text). The Tab trap is checked on a sheet that is still modal: 怎么写的
+            pg.wait_for_timeout(150)
+            side = pg.evaluate("() => [document.getElementById('sheetCard').contains(document.activeElement), document.getElementById('sheetCard').getAttribute('aria-modal')]")
+            check(dev, 'the word looked up opens in a panel beside the text: focus in it, not modal', side == [True, 'false'], side)
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+            check(dev, 'Esc closes the panel', pg.is_hidden('#sheet'))
+            pg.evaluate("scrollTo(0, 0)"); pg.click('#originMore'); pg.wait_for_selector('#sheetCard [data-close]', timeout=5000); pg.wait_for_timeout(100)
+        for _ in range(7):
+            pg.keyboard.press('Tab')
         inside = pg.evaluate("() => document.getElementById('sheetCard').contains(document.activeElement)")
         check(dev, 'Tab stays inside the open sheet', inside)
         pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
