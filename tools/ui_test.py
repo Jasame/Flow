@@ -2951,7 +2951,7 @@ def class_run(pw):
         scene_js = """() => { const q = s => document.querySelector(s), b = q('#view .today-plan .go-next'), r = b && b.getBoundingClientRect();
           return { on: [...document.querySelectorAll('.vt-scene button')].map(x => x.textContent + (x.getAttribute('aria-checked') === 'true' ? '*' : '')),
             btn: b ? b.textContent.trim() : '', href: b ? b.getAttribute('href') : '', desk: (q('.tp-desk') || {}).textContent || '', count: (q('.tp-count') || {}).textContent || '',
-            ticks: document.querySelectorAll('.today-plan .tv-step.done').length, steps: [...document.querySelectorAll('.today-plan .tv-step')].map(a => a.getAttribute('href')),
+            ticks: document.querySelectorAll('.today-plan .tv-step.done').length, shown: document.querySelectorAll('.today-plan .tv-step').length, steps: [...document.querySelectorAll('.today-plan .tv-step')].map(a => a.getAttribute('href')),
             onScreen: !!r && r.bottom <= innerHeight, wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
         desk = pg.evaluate(scene_js)
         check(dev, '场景: 在桌前 chosen to begin with, the plan and its button as always', desk['on'] == ['在桌前*', '随身听'] and desk['href'] != '#/walk' and not desk['desk'], desk)
@@ -2963,8 +2963,8 @@ def class_run(pw):
                     pg.click('.vt-scene [data-scene=listen]'); pg.wait_for_timeout(400); settle(pg)
                 ear = pg.evaluate(scene_js)
                 check(dev, f'场景 随身听 ({look}, {width}): the button starts the player, steps by ear open it, the rest counted for the desk, the count unchanged, the button on the screen',
-                      ear['on'] == ['在桌前', '随身听*'] and ear['btn'].startswith('开始听 · 约 ') and ear['href'] == '#/walk' and all(h == '#/walk' or h.endswith('/listen/again') for h in ear['steps'])
-                      and bool(ear['steps']) and ('回到桌前做' in ear['desk'] or ear['desk'] == '') and ear['count'] == desk['count'] and ear['onScreen'] and ear['wide'] <= 0, ear)
+                      ear['on'] == ['在桌前', '随身听*'] and ear['btn'].startswith('开始听 · 约 ') and ear['href'] == '#/walk' and any(h == '#/walk' for h in ear['steps']) and ear['ticks'] == desk['ticks']
+                      and ('回到桌前做' in ear['desk'] or ear['desk'] == '') and sorted(re.findall(r'\d+', ear['count'])) == sorted(re.findall(r'\d+', desk['count'])) and ear['onScreen'] and ear['wide'] <= 0, ear)
                 pg.screenshot(path=str(OUT / f'scene-{look}-{width}.png'))
         pg.reload(wait_until='networkidle'); settle(pg)
         check(dev, '场景: today\'s choice kept on this phone', pg.query_selector('.vt-scene [data-scene=listen].on') is not None)

@@ -89,7 +89,8 @@
     const more1 = h.today.find(m => m && m.id !== readId && (!(m.steps || []).includes('check') || m.redo));
     const left = p.must_minutes == null ? `约 ${p.minutes} 分钟` : p.done >= p.total ? (p.studied ? `今天学了约 ${p.studied} 分钟` : '都做完了')
       : p.done ? `还要约 ${p.left_minutes} 分钟` : `约 ${p.must_minutes} 分钟`;
-    return { p, must, extra, wk, next, readId, art, more1, left };
+    // by ear the desk's estimate says nothing: the lesson's own length instead
+    return { p, must, extra, wk, next, readId, art, more1, left: todayScene(p) === 'listen' ? `这一段约 ${sceneMinutes(p)} 分钟` : left };
   }
   // A step: its number (✓ when done), title, about how long; the next one in ink, the others quieter. No green.
   // The words step (key review, to #/review) is 背单词 here (B9's spec 第 4 版; B2 agreed, 2026-11-26): how many to
@@ -100,9 +101,9 @@
     // heard: only listened today: an empty ring and 听过, never a tick. In 随身听 the steps that can be done by ear are
     // listed (复听 opens its own page, where saying how much was understood ticks it; the others open the player) and
     // the rest are counted in one line under them.
-    const ear = todayScene(f.p) === 'listen', must = ear ? f.must.filter(s => s.listen) : f.must;
+    const ear = todayScene(f.p) === 'listen', must = ear ? f.must.filter(s => s.listen || s.done) : f.must;  // what is done stays shown
     const heard = s => s.heard || !!(ear && s.listen && s.listen.heard);
-    const rows = must.map((s, k) => `<li><a class="tv-step${s.done ? ' done' : heard(s) ? ' heard' : ''}${(ear ? !s.done && must.find(x => !x.done) === s : s === f.next) ? ' next' : ''}" href="${esc(ear && s.key !== 'relisten' ? '#/walk' : s.href)}">`
+    const rows = must.map((s, k) => `<li><a class="tv-step${s.done ? ' done' : heard(s) ? ' heard' : ''}${(ear ? !s.done && must.find(x => !x.done) === s : s === f.next) ? ' next' : ''}" href="${esc(ear && s.listen && s.key !== 'relisten' ? '#/walk' : s.href)}">`
       + `<span class="n" aria-hidden="true">${s.done ? '✓' : k + 1}</span><span class="t">${esc(stepName(s, f))}</span>`
       + `<span class="m">${s.done ? '已完成' : heard(s) ? '听过' : ear ? '' : s.minutes ? `约 ${s.minutes} 分钟` : ''}</span></a></li>`).join('');
     return `${rows ? `<ol class="tv-steps">${rows}</ol>` : ''}${ear && f.p.listen.desk_left ? `<p class="tiny muted tp-note tp-desk">另有 ${f.p.listen.desk_left} 项回到桌前做</p>` : ''}`;
@@ -167,7 +168,7 @@
       week: () => w ? `<button class="tv-card tv-week" id="weekCard" type="button" data-tap="home-week" aria-label="${esc(w.label)}"><span class="tv-hd"><b>这周${esc(numGlue(w.title))}</b>`
         + `<span class="tv-days" aria-hidden="true">${w.days.map(d => `<i class="${d.active ? 'on' : ''}"></i>`).join('')}</span></span>${w.sub ? `<span class="tv-sub">${esc(numGlue(w.sub))}</span>` : ''}</button>` : '',
       plan: () => `<section class="today-plan" aria-labelledby="tpTitle">${backHTML(f.p, f.next)}
-        <div class="tv-card tv-plan"><div class="tv-hd"><h1 id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><span><span class="tp-left">${esc(todayScene(f.p) === 'listen' ? `这一段约 ${sceneMinutes(f.p)} 分钟` : f.left)}</span> · `
+        <div class="tv-card tv-plan"><div class="tv-hd"><h1 id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><span><span class="tp-left">${esc(f.left)}</span> · `
         + `<span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.done} / ${f.p.total}</span></span></span></div>
           ${sceneHTML(f.p)}${sprintLine(h)}${stepsHTML(f)}${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}</div>
         ${goHTML(f)}${overLineHTML(f.p, f.next)}${routeLineHTML()}${doneHTML(f)}
@@ -191,7 +192,7 @@
       week: () => w && `<p class="tv-lb">这周</p><h2 class="tv-big">${esc(numGlue(w.title))}</h2>${w.sub ? `<p class="tv-sub">${esc(numGlue(w.sub))}</p>` : ''}
         <div class="tv-wk7 tv-mid" aria-hidden="true">${w.days.map((d, k) => `<span><i class="${d.active ? 'on' : ''}${d.today ? ' today' : ''}"></i>${WK[k]}</span>`).join('')}</div>
         <button class="tv-act" type="button" id="tvWeek" data-tap="home-week">看明细</button>`,
-      plan: () => `<div class="tv-scroll">${backHTML(f.p, f.next)}<h1 class="tv-lb" id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><p class="tv-big">${esc(todayScene(f.p) === 'listen' ? `这一段约 ${sceneMinutes(f.p)} 分钟` : f.left)}</p>
+      plan: () => `<div class="tv-scroll">${backHTML(f.p, f.next)}<h1 class="tv-lb" id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><p class="tv-big">${esc(f.left)}</p>
         <p class="tv-sub"><span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.total} 步，${f.next ? `做完 ${f.p.done} 步了` : '都做完了'}</span></span></p>
         ${sceneHTML(f.p)}${sprintLine(h)}<div class="tv-st">${stepsHTML(f)}</div>${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}${overLineHTML(f.p, f.next)}
         ${f.next ? '' : `<a class="link small hit44 tv-also" href="#/mix/more" data-tap="home-more-grammar">做 4 道语法题</a>`}</div>${goHTML(f)}`,  // a short card: the words scroll, the button stays
