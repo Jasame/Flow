@@ -5055,7 +5055,7 @@ def shell_run(pw):
             for signed in (False, True):
                 ctx = browser.new_context(viewport={'width': 375, 'height': 667}, locale='zh-CN')
                 ctx.add_cookies(([PHASE1_COOKIE] if on else []) + ([{'name': 'flow_session', 'value': tok, 'url': BASE}] if signed else []))
-                pg = ctx.new_page()
+                pg = ctx.new_page(); pg.goto(BASE + '/robots.txt')  # a page of the site, so fetch has its origin (not about:blank)
                 seen.append(pg.evaluate("""async () => [(await (await fetch('/api/session')).json()).paths,
                   ((await (await fetch('/api/next/home')).json()).session || {}).paths]"""))
                 ctx.close()
