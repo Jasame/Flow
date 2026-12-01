@@ -212,6 +212,7 @@ def prune(c, now=None):
         if _table(c, 'teaching_corrections'):  # the old dispute route's copy of the result (its first 1,200 characters): no longer than it
             n += c.execute("DELETE FROM teaching_corrections WHERE kind='feedback' AND ref IN (SELECT id FROM lab_jobs WHERE created<?)", (old,)).rowcount
         n += c.execute('DELETE FROM lab_jobs WHERE created<?', (old,)).rowcount
+    n += __import__('recite').prune(c, now)  # 背稿: each recitation's transcript lined up, as long as the AI result it came from
     c.commit()
     return n
 

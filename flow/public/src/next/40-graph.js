@@ -1,11 +1,11 @@
   /* ---------- knowledge graph ---------- */
-  const STATUS_ORDER = ['solid', 'used', 'met', 'watch', 'untouched'];
+  const STATUS_ORDER = ['solid', 'tried', 'used', 'met', 'watch', 'untouched'];
   const LEVEL_ORDER = ['A2', 'B1', 'B2', 'C1'];
   // The point to practise next: one flagged in their writing or a wrong answer first, then one whose spaced re-check
   // has come (any level), then at the learner's level one they have met but not yet checked, then a new one; easier first.
   function nextPoint(g) {
     const all = g.topics.flatMap(t => t.nodes.map(n => ({ ...n, topic: t.title })));
-    const rank = n => n.status === 'watch' ? 0 : n.due ? 1 : { met: 2, used: 3, untouched: 4 }[n.status];
+    const rank = n => n.status === 'watch' ? 0 : n.due ? 1 : { tried: 2, met: 3, used: 4, untouched: 5 }[n.status];
     const open = all.filter(n => n.status === 'watch' || n.due || (n.focus && n.status !== 'solid'));
     open.sort((a, b) => rank(a) - rank(b) || LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level) || b.materials - a.materials);
     return open[0] || all.find(n => n.status !== 'solid') || null;
@@ -31,12 +31,12 @@
         <p class="muted small">${g.total} 个语法点，分成 ${g.topics.length} 类。读到、用出来、做题做对都会点亮它；AI 在你写作里发现的问题也会标在这里。</p></div>
       ${next ? `<div class="gnext"><div class="small muted">「${esc(g.level)}」现在的重点 ${focusAll.length} 个，已验证 ${focusSolid} 个</div>
         <a class="btn primary block go-next" href="#/graph/${encodeURIComponent(next.id)}">下一个：${esc(next.title)}<span aria-hidden="true">→</span></a>
-        <div class="tiny muted">${next.status === 'watch' ? '你在写作或做题里在这里出过错，先补上它。' : next.due ? '按遗忘曲线该复习它了：做 4 道题，记得更牢。' : next.status === 'untouched' ? '先看讲解，再做几道题验证。' : '你已经读到过它，做几道题把它变成“已验证”。'}</div>
+        <div class="tiny muted">${next.status === 'watch' ? '你在写作或做题里在这里出过错，先补上它。' : next.due ? '按遗忘曲线该复习它了：做 4 道题，记得更牢。' : next.status === 'untouched' ? '先看讲解，再做几道题验证。' : next.status === 'tried' ? '你做对过它的题：隔天再做对一次，就是“已验证”。' : '你已经读到过它，做几道题把它变成“已验证”。'}</div>
         ${s.due > 1 ? `<div class="tiny muted">一共 ${s.due} 个点该复习了，每天做一个就好。</div>` : ''}</div>` : ''}
-      ${s.solid + s.used + s.met + s.watch < 5 ? `<a class="card flat place-cta" href="#/placement"><b>不知道从哪开始？</b><span class="small muted">做 16 道题的语法小测，3–6 分钟：给你一个起点等级，做对的点直接点亮。</span></a>` : ''}
+      ${s.solid + s.tried + s.used + s.met + s.watch < 5 ? `<a class="card flat place-cta" href="#/placement"><b>不知道从哪开始？</b><span class="small muted">做 16 道题的语法小测，3–6 分钟：给你一个起点等级，做对的点直接点亮。</span></a>` : ''}
       <div class="seg two section" role="tablist" aria-label="看法"><button role="tab" data-gv="route">学习路线</button><button role="tab" data-gv="all">全部 ${g.total} 个点</button></div>
       <div id="gRoute">${routeHTML(g, next)}</div><div id="gAll">
-      <div class="gsum section">${[['solid', '已验证'], ['used', '用出来过'], ['met', zhEn('读到过', 'Read')], ['watch', '要留意']].map(([k, l]) => `<div class="st st-${k}"><b>${s[k]}</b><span>${l}</span></div>`).join('')}</div>
+      <div class="gsum section">${[['solid', '已验证'], ['tried', '做对过'], ['used', '用出来过'], ['met', zhEn('读到过', 'Read')], ['watch', '要留意']].map(([k, l]) => `<div class="st st-${k}"><b>${s[k]}</b><span>${l}</span></div>`).join('')}</div>
       <div class="tgrid section" role="list" aria-label="13 类语法">${g.topics.map(t => {
         const lit = t.nodes.filter(n => n.status !== 'untouched').length, watch = t.nodes.some(n => n.status === 'watch');
         const focus = t.nodes.some(n => n.focus && n.status !== 'solid');
@@ -85,10 +85,14 @@
     const stats = `读到过 ${n.met} 篇 · 用出来 ${n.used} 次${n.flags ? ' · 写作中被指出 ' + n.flags + ' 次' : ''}${n.evidence ? ' · 做题：' + esc(n.evidence) : ''}`;
     const choice = (q, i, kind) => `<div class="q gq" data-kind="${kind}" data-i="${i}"><div class="prompt">${esc(q.prompt)}</div>
       ${q.options.map((o, j) => `<button class="ans" data-o="${q.map ? q.map[j] : j}"><span class="k">${'ABCD'[j]}</span><span>${esc(o)}</span></button>`).join('')}<div class="fb" aria-live="polite"></div></div>`;
+    // how far a point is from 已验证 (next_service.SOLID_DISTINCT): two different questions right, and right again a day later
+    const proofText = (st, p) => st === 'solid' || st === 'watch' || !p || !p.right ? ''
+      : p.right < p.need ? `做对了 ${p.right} 道不同的题，再做对 ${p.need - p.right} 道${p.later_day ? '' : '，并且隔天再做对一次'}就是“已验证”`
+      : p.later_day ? '' : '两道不同的题都做对了，隔天再做对一次就是“已验证”';
     const reviewText = r => !r ? '' : r.is_due ? '按遗忘曲线，今天该复习这个点了' : `下次复习：${r.in_days} 天后（第 ${r.step + 1} / ${r.rungs} 轮）`;
     view.innerHTML = `<div><a class="link small" href="#/graph">← 知识图谱</a></div>
       <div class="node-head"><span class="kicker">${esc(n.topic)} · ${esc(n.level || '')}${n.focus ? ' · 你现在的重点' : ''}</span><h1 class="h1">${esc(n.title)}</h1>
-        <div class="row"><span class="node-chip st st-${n.status}" id="nodeStatus">${esc(n.label)}</span>${n.practice.length ? `<button class="btn small" id="toPractice">做 ${n.practice.length} 题验证 ↓</button>` : ''}</div><div class="tiny muted">${stats}</div><div class="tiny muted" id="nodeReview">${esc(reviewText(n.review))}</div></div>
+        <div class="row"><span class="node-chip st st-${n.status}" id="nodeStatus">${esc(n.label)}</span>${n.practice.length ? `<button class="btn small" id="toPractice">做 ${n.practice.length} 题验证 ↓</button>` : ''}</div><div class="tiny muted">${stats}</div><div class="tiny muted" id="nodeProof">${esc(proofText(n.status, n.proof))}</div><div class="tiny muted" id="nodeReview">${esc(reviewText(n.review))}</div></div>
       <div class="lesson section stack-s">${aiMark('讲解和练习题由 AI 辅助编写')}
         <p class="goal" data-zh>${esc(pg ? pg.goal : n.lesson)}</p>
         ${pg ? `<ol class="steps-list" data-zh>${pg.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : (n.example ? `<div class="text small">${esc(n.example)}</div>` : '')}
@@ -126,13 +130,15 @@
         const q = n.practice[+box.dataset.i];
         try { const r = await api('/api/next/node/answer', { question: q.id, choice: o }); ok = r.correct; answer = r.answer; why = r.explanation;
           if (r.label) { const st = view.querySelector('#nodeStatus'), was = st.className; st.className = 'node-chip st st-' + r.status; st.textContent = r.label;
-            if (r.status === 'solid' && !/st-solid/.test(was)) { st.classList.add('lit-up'); toast('点亮了！「' + n.title + '」做题已验证'); } }
+            if (r.status === 'solid' && !/st-solid/.test(was)) { st.classList.add('lit-up'); toast('点亮了！「' + n.title + '」做题已验证'); }
+            view.querySelector('#nodeProof').textContent = proofText(r.status, r.proof); }
           if (r.review) view.querySelector('#nodeReview').textContent = ok ? reviewText(r.review) : '做错了：明天会再练一次这个点'; }
         catch (e) { toast(e.message); return; }
         answered++; if (ok) right++;
         const sc = view.querySelector('#pscore');
         if (answered === n.practice.length) {
-          sc.textContent = `${n.practice.length} 题做对 ${right} 题。${right === n.practice.length ? (S.user ? '这个点可以算掌握了，到时间会提醒你再抽查一次。' : '这个点可以算掌握了。') : (S.user ? '错的题已经放进错题本，会按遗忘曲线再出现。' : '')}`;
+          const solid = /st-solid/.test(view.querySelector('#nodeStatus').className);
+          sc.textContent = `${n.practice.length} 题做对 ${right} 题。${right === n.practice.length ? (S.user ? (solid ? '这个点已验证，到时间会提醒你再抽查一次。' : '都对了。明天以后再做对一次，这个点就是“已验证”，到时间会提醒你。') : '都对了。登录后做题，隔天再做对一次就会记成“已验证”。') : (S.user ? '错的题已经放进错题本，会按遗忘曲线再出现。' : '')}`;
           const again = view.querySelector('#again'); again.hidden = false; again.onclick = () => { const y = window.scrollY; route(true).then(() => window.scrollTo(0, y)); };
         }
       }

@@ -145,6 +145,106 @@ class RecordTests(Db):
             self.assertIn('next_relisten', json.loads(account_data.records(c, u))['tables'])
 
 
+class HeardTests(Db):
+    """听过: what 随身听 played, kept apart from learning."""
+    LESSON = 'lesson-2026-0001'
+
+    def card(self, c, uid=None, text='quiet'):
+        c.execute("INSERT INTO next_cards(user_id,kind,norm,text,created,due) VALUES(?,'word',?,?,?,?)", (uid or self.uid, text, text, self.now, self.now))
+        return c.execute('SELECT last_insert_rowid()').fetchone()[0]
+
+    def send(self, c, items, lesson=LESSON, **kw):
+        return rl.heard_record(c, self.uid, {'lesson': lesson, 'items': items, **kw}, self.now)
+
+    def rows(self, c):
+        return [dict(r) for r in c.execute('SELECT day, kind, ref, word, count, seconds FROM next_heard ORDER BY id')]
+
+    def test_running_totals_sent_again_add_nothing_and_another_lesson_has_its_own_row(self):
+        with app.db() as c:
+            k = self.card(c)
+            word = {'kind': 'words', 'card': k, 'count': 2, 'seconds': 30}
+            text = {'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 90}
+            body, status = self.send(c, [word, text])
+            self.assertEqual((status, body['kept'], body['today']), (200, 2, {'seconds': 120, 'cards': [k], 'packs': [PID]}))
+            self.send(c, [{**word, 'count': 3, 'seconds': 44}, text])
+            self.send(c, [{**word, 'count': 1, 'seconds': 10}])  # an older report arriving late
+            self.assertEqual([(r['word'], r['count'], r['seconds']) for r in self.rows(c)], [('quiet', 3, 44), (None, 1, 90)])
+            self.send(c, [word], lesson='lesson-2026-0002')
+            self.assertEqual(rl.heard_today(c, self.uid, self.now)['seconds'], 164)
+            self.assertEqual(rl.heard_cards(c, self.uid, self.now - DAY), {k: self.now})
+
+    def test_listening_is_not_learning(self):
+        import progress_service as ps
+        with app.db() as c:
+            self.studied(c, PID, 4)
+            k = self.card(c)
+            days, card = ps.study_days(c, self.uid), dict(c.execute('SELECT * FROM next_cards WHERE id=?', (k,)).fetchone())
+            self.send(c, [{'kind': 'words', 'card': k, 'count': 3, 'seconds': 60}, {'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 600}])
+            self.assertEqual(ps.study_days(c, self.uid), days)
+            self.assertEqual(dict(c.execute('SELECT * FROM next_cards WHERE id=?', (k,)).fetchone()), card)
+            self.assertEqual(rl.today(c, self.uid, self.now - DAY), [])  # not a 复听: no answer about how much was understood
+            self.assertEqual([d['pack'] for d in rl.due(c, self.uid, self.now)], [PID])
+
+    def test_only_the_learners_own_cards_and_texts_that_are_there(self):
+        with app.db() as c:
+            c.execute("INSERT INTO users(username,password) VALUES('ma','x')")
+            other = c.execute('SELECT last_insert_rowid()').fetchone()[0]
+            theirs = self.card(c, other)
+            body, status = self.send(c, [{'kind': 'words', 'card': theirs, 'count': 1, 'seconds': 9}, {'kind': 'listen', 'pack': 'nothing-here', 'count': 1, 'seconds': 9},
+                                         {'kind': 'listen', 'pack': PID, 'count': 0, 'seconds': 0}])
+            self.assertEqual((status, body['kept'], self.rows(c)), (200, 0, []))
+
+    def test_a_report_from_the_offline_queue_counts_on_the_day_it_was_played(self):
+        with app.db() as c:
+            item = [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}]
+            self.send(c, item, lesson='lesson-yesterday', at=self.now - DAY)
+            self.send(c, item, lesson='lesson-long-ago', at=self.now - 30 * DAY)  # too old to trust: counted as now
+            self.send(c, item, lesson='lesson-tomorrow', at=self.now + DAY)
+            self.assertEqual([r['day'] for r in self.rows(c)], [rl._cn_day(self.now - DAY), rl._cn_day(self.now), rl._cn_day(self.now)])
+
+    def test_bad_reports_are_refused(self):
+        with app.db() as c:
+            good = {'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}
+            for data in ({}, {'lesson': 'short', 'items': [good]}, {'lesson': self.LESSON, 'items': []}, {'lesson': self.LESSON, 'items': [good] * 101},
+                         *({'lesson': self.LESSON, 'items': [bad]} for bad in ('x', {**good, 'kind': 'exam'}, {**good, 'count': -1}, {**good, 'seconds': '60'},
+                           {**good, 'pack': 7}, {'kind': 'words', 'card': '3', 'count': 1, 'seconds': 1}))):
+                self.assertEqual(rl.heard_record(c, self.uid, data, self.now)[1], 400, data)
+            self.assertEqual(self.rows(c), [])
+
+    def test_the_learner_can_clear_their_own_and_only_their_own(self):
+        with app.db() as c:
+            c.execute("INSERT INTO users(username,password) VALUES('ma','x')")
+            other = c.execute('SELECT last_insert_rowid()').fetchone()[0]
+            data = {'lesson': self.LESSON, 'items': [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}]}
+            rl.heard_record(c, self.uid, data, self.now); rl.heard_record(c, other, data, self.now)
+            self.assertEqual(rl.heard_clear(c, self.uid), ({'ok': True, 'removed': 1}, 200))
+            self.assertEqual([r[0] for r in c.execute('SELECT user_id FROM next_heard')], [other])
+
+    def test_the_routes_are_there_only_with_the_beta_switch(self):
+        data = {'lesson': self.LESSON, 'items': [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}]}
+        with app.db() as c:
+            for channel, status, rows in (('', 404, 0), ('beta', 200, 1)):
+                with patch.dict(os.environ, {'FLOW_CHANNEL': channel}):
+                    nx.phase1_use('')
+                    self.assertEqual(nx.post(c, self.uid, '/api/next/listen/heard', data)[1], status, channel)
+                    self.assertEqual(len(self.rows(c)), rows)
+                    self.assertEqual(nx.post(c, self.uid, '/api/next/listen/heard/clear', {})[1], status, channel)
+            nx.phase1_use('')
+
+    def test_kept_180_days_exported_and_gone_with_the_account(self):
+        import account_data
+        with app.db() as c:
+            self.send(c, [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}])
+            self.assertEqual(rl.HEARD_DAYS, 180)
+            self.assertEqual(rl.heard_prune(c, self.now + 179 * DAY), 0)
+            out = json.loads(account_data.records(c, {'id': self.uid, 'admin': 0}))
+            self.assertEqual((len(out['tables']['next_heard']), '随身听' in out['目录']['next_heard']), (1, True))
+            self.assertEqual(rl.heard_prune(c, self.now + 181 * DAY), 1)
+            self.send(c, [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}])
+            account_data.forget(c, self.uid)
+            self.assertEqual(self.rows(c), [])
+
+
 class PageTests(unittest.TestCase):
     def test_the_listen_page_hides_the_text_and_asks(self):
         for s in ("parts()[3] === 'again'", 'st.blind = true', "api('/api/next/relisten'", 'data-und="${k}"', "OUTBOX.push({ path: '/api/next/relisten'",
