@@ -2030,6 +2030,9 @@ def explain(c, uid, data):
     row = _pack_row(c, uid, str(data.get('pack', '')))
     if not row:
         return {'error': '材料不存在'}, 404
+    refused = __import__('privacy_service').own_text_refused(c, uid, row)  # the learner's own article: as their words
+    if refused:
+        return refused
     p = json.loads(row['content'])
     level = (profile(c, uid) or {}).get('level') or 'B1'
     sentence = _text(data.get('sentence', ''), 600, 2)
@@ -2081,6 +2084,9 @@ def variant(c, uid, data):
     level = data.get('level')
     if not row or level not in LEVELS:
         return {'error': '材料或难度不正确'}, 400
+    refused = __import__('privacy_service').own_text_refused(c, uid, row)  # the learner's own article: as their words
+    if refused:
+        return refused
     p = json.loads(row['content'])
     cached = c.execute('SELECT body, notes FROM next_variants WHERE pack=? AND level=?', (p['id'], level)).fetchone()
     if cached:

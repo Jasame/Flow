@@ -330,12 +330,29 @@ def needs_guardian(u):
     return i['age'] == 'u14' and not i['guardian']
 
 
+def guardian_missing(c, uid):
+    """needs_guardian for an account by its id (a background job has no request): under 14 with no agreement on record."""
+    row = c.execute('SELECT age_band, guardian_ok FROM users WHERE id=?', (uid,)).fetchone() if uid and uid > 0 else None
+    return bool(row) and needs_guardian(row)
+
+
+def own_text_refused(c, uid, row):
+    """The guardian 403 when `row` (lab_packs) is this account's own text (an import, a 背稿 pasted in) and the account
+    is under 14 with no agreement on record: a route that sends a material to AI (讲解, 改写难度, 中译英的中文) treats the
+    learner's own article as their words, like GUARDED. None otherwise (the site's materials go as before)."""
+    if row is not None and 'owner' in row.keys() and row['owner'] and row['owner'] == uid and guardian_missing(c, uid):
+        return {'error': GUARDIAN_MSG, 'code': 'guardian'}, 403
+    return None
+
+
+GUARDIAN_MSG = '这一步会把你写的或说的交给 AI 处理。不满 14 岁需要先告诉家长（或监护人）并得到同意，在弹出的窗口里勾选后就能用。'
+
+
 def gate(u, path):
     """403 for a feature that hands the learner's own words or voice to an AI model, while an account under 14 has
     no guardian's agreement on record; else None."""
     if path in GUARDED and needs_guardian(u):
-        return {'error': '这一步会把你写的或说的交给 AI 处理。不满 14 岁需要先告诉家长（或监护人）并得到同意，在弹出的窗口里勾选后就能用。',
-                'code': 'guardian'}, 403
+        return {'error': GUARDIAN_MSG, 'code': 'guardian'}, 403
     return None
 
 
