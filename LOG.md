@@ -1413,3 +1413,11 @@
   - #550 总账：正式版更新记录单独一个提交（乙）已生效（发版和构建）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46559384863
+
+### b172 · 2026-12-01 11:03
+- main `eceedba`，构建 `3c9736a`
+- 新合并的 PR（自 b171 起）：
+  - #551 Tests that fail by the date or the hour: pin their clocks（测试）
+  - #552 服务器变动：正式版删掉旧版留下的学员数据（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46565497790
