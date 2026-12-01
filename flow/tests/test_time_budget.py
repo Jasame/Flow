@@ -574,9 +574,16 @@ class ReciteStepTests(WeakSpotTests):
                     m = self.must(p)
                     self.assertEqual(list(m), ['review', 'read', 'recite'], state)
                     self.assertEqual((m['recite']['title'], m['recite']['sub'], m['recite']['minutes'], m['recite']['done'], m['recite']['heard']),
-                                     ('背稿：My speech', '还有 3 天上台', 15, done, heard))
+                                     ('背稿：My speech', '还有 3 天上台', 5, done, heard))
                     self.assertFalse([s for s in p['steps'] if s.get('weak')])
                     self.assertEqual(m['read']['mode'], 'listen-read')
+
+    def test_its_minutes_are_cut_to_what_the_day_has_left_but_never_under_five(self):
+        with app.db() as c, self.step():
+            for minutes in (10, 15, 30, 60):
+                p = self.path(c, minutes)
+                spare = minutes - sum(s['minutes'] for s in p['steps'] if s['key'] in ('review', 'read'))
+                self.assertEqual(self.must(p)['recite']['minutes'], min(15, max(5, spare)), minutes)
 
     def test_five_minutes_leaves_it_for_spare_time_and_the_day_itself_says_so(self):
         with app.db() as c, self.step(left=0):
