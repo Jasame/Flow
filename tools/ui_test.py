@@ -5318,6 +5318,51 @@ def start_run(pw):
             ctx.close()
         check(dev, 'an older account signed out opens / or /#/join, lands on the start page, signs in there: 今日, not the questions again',
               all(l == '#/welcome' and h in ('#/', '') and today and gone and not e for (_, l, h, today, gone, e) in back), back)
+        # 你现在是…… (路径 × 场景 第一期 1a): off (as on 语流) nothing of it; on (PHASE1_COOKIE, as on the 内测版) 今日 asks once,
+        # the sheet keeps it, 学习目标和水平 shows it; a guest's 开局 has the step before 学英语为了什么, and the choice gives
+        # that step its start
+        def who_page(on, hash_='#/'):
+            ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
+            ctx.add_init_script(NO_INTRO)
+            ctx.add_cookies(([PHASE1_COOKIE] if on else []) + [{'name': 'flow_session', 'value': CFG['learners']['who']['token'], 'url': BASE}])
+            pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+            pg.goto(BASE + '/' + hash_, wait_until='networkidle'); settle(pg); pg.wait_for_timeout(600)
+            return ctx, pg, errs
+        post_who = """t => fetch('/api/next/identity', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': t},
+          body: JSON.stringify({identity: 'work'})}).then(r => r.status)"""
+        prof = "fetch('/api/next/home').then(r => r.json()).then(h => h.profile)"
+        ctx, pg, errs = who_page(False)
+        off = (pg.query_selector('#idAsk') is None, pg.evaluate(post_who, CFG['learners']['who']['csrf']), 'identity' in (pg.evaluate(prof) or {}))
+        go(pg, '#/welcome/edit'); off += (pg.query_selector('[data-iv]') is None,)
+        ctx.close()
+        check(dev, '你现在是…… off (as on 语流): no notice on 今日, the route a 404, nothing in the profile, nothing on 学习目标和水平',
+              off == (True, 404, False, True) and not errs, (off, errs[:2]))
+        ctx, pg, errs = who_page(True)
+        asked = pg.query_selector('#idAsk') is not None
+        if asked:
+            pg.click('#idAskGo'); pg.wait_for_selector('#sheetCard [data-iv="college"]', timeout=4000)
+            pg.click('#sheetCard [data-iv="college"]'); pg.click('#sheetCard [data-ig2="3"]'); pg.click('#idSave')
+            pg.wait_for_selector('#sheet', state='hidden', timeout=4000); pg.wait_for_timeout(400)
+        kept = pg.evaluate(prof) or {}
+        gone = pg.query_selector('#idAsk') is None
+        go(pg, '#/welcome/edit'); pg.wait_for_timeout(300)
+        shown = pg.evaluate("[(document.querySelector('[data-iv][aria-checked=true]') || {dataset: {}}).dataset.iv, (document.querySelector('[data-ig2][aria-checked=true]') || {}).textContent]")
+        ctx.close()
+        check(dev, '你现在是…… on (as on the 内测版): 今日 asks once, the sheet keeps 其他专业大学生 · 大三 with the account, 学习目标和水平 shows it',
+              asked and gone and kept.get('identity') == 'college' and kept.get('grade') == 3 and shown == ['college', '大三'] and not errs, (asked, gone, kept.get('identity'), kept.get('grade'), shown, errs[:2]))
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
+        ctx.add_cookies([PHASE1_COOKIE]); pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        pg.goto(BASE + '/', wait_until='networkidle'); pg.wait_for_selector('.intro.in', timeout=8000); pg.wait_for_timeout(500)
+        nxt = '.intro-go .intro-next'
+        pg.click(nxt); pg.wait_for_timeout(500)
+        t2 = pg.evaluate("document.querySelector('.intro-step.cur .intro-t').textContent")
+        pg.click('.intro-step.cur [data-iv="tem"]'); pg.click('.intro-step.cur [data-ig2="2"]'); pg.click(nxt); pg.wait_for_timeout(600)
+        start = pg.evaluate("""() => [document.querySelector('.intro-step.cur .intro-t').textContent,
+          [...document.querySelectorAll('.intro-step.cur [data-ig][aria-pressed=true]')].map(b => b.dataset.ig),
+          (document.querySelector('.intro-step.cur [data-ie][aria-checked=true]') || {dataset: {}}).dataset.ie]""")
+        ctx.close()
+        check(dev, '开局 on: 你现在是…… after 欢迎; 英语专业 · 大二 starts 学英语为了什么 at 考试 · 专四 (the learner can change it)',
+              t2 == '你现在是……' and start == ['你学英语主要为了什么？', ['exam'], 'tem4'] and not errs, (t2, start, errs[:2]))
         # a new account without settings: the page, written to the account in one call; 今日 then suggests a test
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['fresh']['token'], 'url': BASE}])

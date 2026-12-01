@@ -7,7 +7,7 @@ has no account in it; next_tours only says, per account, that its tour is behind
 """
 import datetime, os, time
 
-TOURS = {'learner': 13, 'teacher': 3}  # name: steps (新手引导 v2: up to 13 for a new learner, 08-intro.js)
+TOURS = {'learner': 14, 'teacher': 3}  # name: steps (新手引导 v2: up to 13 for a new learner, 08-intro.js)
 # Accounts made before the tour existed never see it (they know the pages); FLOW_TOUR_FROM moves the date (the UI tests
 # set it far ahead and give the tour to their own learner only).
 TOUR_FROM = float(os.getenv('FLOW_TOUR_FROM') or datetime.datetime(2026, 11, 25, tzinfo=datetime.timezone(datetime.timedelta(hours=8))).timestamp())
@@ -71,7 +71,8 @@ def record(c, uid, data):
 # 操作指南」 on 今日 and 练习), review-zones / review-zones-back (the review card's left, middle and right, front and back),
 # swipe-tip (「右滑认识」 on the first review), know-side (「『认识』换到右边了」), beta-note / beta-hello (the 内测版's line
 # and its once-only sheet).
-TIPS = ('read', 'listen', 'guide', 'review-zones', 'review-zones-back', 'swipe-tip', 'know-side', 'beta-note', 'beta-hello')
+TIPS = ('read', 'listen', 'guide', 'review-zones', 'review-zones-back', 'swipe-tip', 'know-side', 'beta-note', 'beta-hello',
+        'identity')  # identity: 你现在是…… asked once on 今日 (路径 × 场景 第一期)
 
 
 def tips(c, uid):

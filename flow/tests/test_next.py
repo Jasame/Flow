@@ -539,6 +539,38 @@ class NextAudioTests(unittest.TestCase):
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
             nx.phase1_use(''); self.assertFalse(nx.phase1())
 
+    def test_who_the_learner_is_on_the_beta_only(self):
+        """你现在是…… (第一期 1a): kept with the account on the 内测版 only, optional (null = 不想说), the grade from the year
+        大一 began, so it moves up in September; 中学生 with an adult age band asks to check it; off: a 404, no fields."""
+        from unittest.mock import patch
+        sep = datetime.datetime(2026, 9, 2, 10, tzinfo=nx.TZ).timestamp()
+        with app.db() as c:
+            nx.save_profile(c, 1, {'level': 'B1'})
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                nx.phase1_use('')
+                self.assertEqual(nx.post(c, 1, '/api/next/identity', {'identity': 'tem', 'grade': 2})[1], 404)
+                self.assertNotIn('identity', nx.profile(c, 1))
+            with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+                nx.phase1_use('')
+                self.assertEqual(nx.profile(c, 1)['identity'], None)
+                self.assertEqual(nx.set_identity(c, 1, {'identity': 'tem', 'grade': 2}, now=sep), ({'identity': 'tem', 'grade': 2, 'check_age': False}, 200))
+                self.assertEqual(c.execute('SELECT enroll_year FROM next_profiles WHERE user_id=1').fetchone()[0], 2025)  # 大一 in 2025-26
+                a_year_on = datetime.datetime(2027, 9, 2, 10, tzinfo=nx.TZ).timestamp()
+                self.assertEqual(nx._identity(c.execute('SELECT * FROM next_profiles WHERE user_id=1').fetchone(), a_year_on)['grade'], 3)
+                self.assertEqual(nx.set_identity(c, 1, {'identity': 'work', 'grade': 2})[0]['grade'], None)  # no grade at work
+                self.assertEqual(nx.set_identity(c, 1, {'identity': None})[0]['identity'], None)  # 不想说: nothing kept
+                self.assertEqual(c.execute('SELECT identity, enroll_year FROM next_profiles WHERE user_id=1').fetchone()[:], (None, None))
+                self.assertEqual(nx.set_identity(c, 1, {'identity': 'pilot'})[1], 400)
+                self.assertEqual(nx.set_identity(c, 2, {'identity': 'work'})[1], 400)  # no profile yet
+                cols = [r[1] for r in c.execute('PRAGMA table_info(users)')]
+                if 'age_band' in cols:
+                    c.execute("UPDATE users SET age_band='18+' WHERE id=1"); c.commit()
+                    self.assertTrue(nx.set_identity(c, 1, {'identity': 'school'})[0]['check_age'])
+                # with the other settings (选方向和目标, a guest's choices at sign-in)
+                nx.save_profile(c, 1, {'target': 'B2', 'goals': ['exam'], 'identity': 'college', 'grade': 3})
+                self.assertEqual({k: nx.profile(c, 1)[k] for k in ('identity', 'grade')}, {'identity': 'college', 'grade': 3})
+            nx.phase1_use('')
+
     def test_two_prefs_a_moment_apart_are_both_kept(self):
         """Two choices a moment apart (复习卡 详细, then 字号 大) are two requests; on a busy server both read the kept
         prefs before either wrote, and the second write dropped the first (the nightly check, 2026-11-27). Here both

@@ -169,6 +169,17 @@
     '建好班以后，班级上会显示 6 位邀请码。发给学生，学生在「我的 → 班级」里输入就加进来了。': 'Once the class is made, its 6-character invite code shows on it. Send it to students; they enter it in Me → Class to join.',
     '看全班汇总': 'See the class summary',
     '人数够了以后，点班级就能看全班这一周学了多少、哪里卡住。只看全班的数字，看不到单个学生。': 'Once enough students join, tap the class to see how much it studied this week and where it got stuck. You see class totals only, never single students.',
+    // 09-identity.js: 你现在是…… (路径 × 场景 第一期, the 内测版 only)
+    '你现在是……': 'You are…', '你现在是……？': 'Who are you now?', '你现在是': 'You are', '英语专业大学生': 'English major',
+    '语音语法、专四、翻译写作、专八': 'Pronunciation and grammar, TEM-4, translation and writing, TEM-8',
+    '其他专业大学生': 'University student, other majors', '四六级、考研英语、学术英语': 'CET-4/6, postgraduate entrance English, academic English',
+    '已工作': 'Working', '工作里用得上的英语': 'English you can use at work', '中学生': 'Secondary school student', '课内课外的英语练习': 'English practice in and out of class',
+    '不想说': 'Rather not say', '现在几年级？': 'Which year are you in?', '大一': 'Year 1', '大二': 'Year 2', '大三': 'Year 3', '大四': 'Year 4', '研究生': 'Postgraduate',
+    '你的年龄段是 18 岁及以上，确定是中学生吗？年龄段在「我的 → 账号和隐私」里改。': 'Your age group is 18 or over. Are you sure you are a secondary school student? You can change the age group in Me → Account and privacy.',
+    '选填，用来给你排更合适的路线。': 'Optional. It helps us lay out a better path for you.',
+    '选填，用来给你排更合适的路线。不想说也可以，以后在「我的」里随时改。': 'Optional. It helps us lay out a better path for you. You can skip it, and change it anytime in Me.',
+    '选一下，给你排更合适的路线。选填，也可以不说。': 'Pick one to get a path that fits you. Optional; you can skip it.',
+    '选一下': 'Choose', '选填，只用来给你排路线。以后在「我的 → 学习目标和水平」里随时改。': 'Optional, only used to lay out your path. Change it anytime in Me → Goal and level.',
     // 09-start.js: goal and level (first run, and 我的 → 学习目标)
     '学习目标和水平': 'Goal and level', '你学英语主要为了什么？': 'What are you learning English for?',
     '选一个，之后在「我的」里随时能改。': 'Pick one. You can change it anytime in Me.', '学英语主要为了什么': 'What you learn English for',

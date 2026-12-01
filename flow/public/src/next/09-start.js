@@ -29,7 +29,8 @@
     const M = S.meta, cur = edit ? ((S.home && S.home.profile) || S.guest || {}) : {};
     // 学英语为了什么: more than one may be chosen (the user, 2026-11-26), up to three; the first is the main one (goal)
     const st = { goals: (cur.goals && cur.goals.length ? cur.goals : cur.goal ? [cur.goal] : []).slice(0, 3), goal: '', exam: cur.exam || '', date: cur.exam_date || '', target: cur.target || '', level: cur.level || '',
-                 minutes: cur.minutes || 10, themes: (cur.themes || []).slice(), days: cur.weekly_goal || 0 };
+                 minutes: cur.minutes || 10, themes: (cur.themes || []).slice(), days: cur.weekly_goal || 0,
+                 identity: cur.identity || null, grade: cur.grade || null };
     let picked = !!cur.target;  // a target chosen by hand is not replaced by the suggestion
     // 一周学几天 (r28 第 6 段, 每周目标): 5 for an exam, 4 otherwise (save_profile's default) until chosen by hand
     let dayPicked = !!cur.weekly_goal;
@@ -40,8 +41,10 @@
     const today = chinaDay();  // not M's copy, which can be days old (42-sprint.js)
     const radio = (attr, v, on, inner, cls = 'chip') => `<button class="${cls}" type="button" role="radio" data-${attr}="${esc(v)}" aria-checked="${on}">${inner}</button>`;
     document.body.classList.toggle('onboarding', !edit);
-    view.innerHTML = `<div class="stack wg">
-      <div>${edit ? '<span class="kicker">学习目标和水平</span>' : ''}<h1 class="h1">你学英语主要为了什么？</h1><p class="muted small">可以多选，最多 3 个，第一个选的算主要目标；之后在「我的」里随时能改。</p></div>
+    view.innerHTML = `<div class="stack wg">${phase1On() ? `
+      <section class="stack-s" aria-labelledby="wgIdH">${edit ? '<span class="kicker">学习目标和水平</span>' : ''}<h2 class="h3" id="wgIdH">你现在是……</h2>
+        <p class="tiny muted">选填，用来给你排更合适的路线。</p>${identityHTML(st.identity, st.grade)}</section>` : ''}
+      <div>${edit && !phase1On() ? '<span class="kicker">学习目标和水平</span>' : ''}<h1 class="h1">你学英语主要为了什么？</h1><p class="muted small">可以多选，最多 3 个，第一个选的算主要目标；之后在「我的」里随时能改。</p></div>
       <div class="wg-goals" role="group" aria-label="学英语为了什么，可以多选">${[...M.goals].sort((a, b) => (b.id === 'exam') - (a.id === 'exam')).map(g => `<button class="opt" type="button" data-goal="${esc(g.id)}" aria-pressed="${st.goals.includes(g.id)}">
         <span class="l">${esc(g.label)}</span><span class="d">${esc((M.goal_hints || {})[g.id] || '')}</span><span class="main" hidden>主要</span></button>`).join('')}</div><span class="sr-only" id="wgMainNote">主要目标</span>
       <section class="stack-s" id="wgExam" aria-labelledby="wgExamH" hidden><h2 class="h3" id="wgExamH">准备哪个考试？</h2>
@@ -100,6 +103,7 @@
       sync();
     });
     view.querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { st.exam = b.dataset.exam; sync(); });
+    if (phase1On()) identityWire(view, st);  // 你现在是…… (09-identity.js; 第一期, the 内测版 only)
     view.querySelectorAll('[data-target]').forEach(b => b.onclick = () => { st.target = b.dataset.target; picked = true; sync(); });
     view.querySelectorAll('[data-days]').forEach(b => b.onclick = () => { st.days = Number(b.dataset.days); dayPicked = true; sync(); });
     view.querySelectorAll('[data-level]').forEach(b => b.onclick = () => { st.level = b.dataset.level; view.querySelectorAll('[data-level]').forEach(x => x.setAttribute('aria-checked', String(x === b))); });
@@ -115,7 +119,8 @@
       // the level: from the starting check if it was just taken; from 我的 as chosen (or kept); otherwise one band below the target
       const level = S.placed ? S.placed : edit ? st.level || below(st.target) : below(st.target);
       const source = S.placed ? 'placed' : edit && st.level === cur.level ? (cur.level_source || 'self') : edit && st.level ? 'self' : 'guess';
-      const prof = { goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, minutes: st.minutes, exam, exam_date: date, weekly_goal: st.days };
+      const prof = { goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, minutes: st.minutes, exam, exam_date: date, weekly_goal: st.days,
+                     ...(phase1On() ? { identity: st.identity, grade: st.grade } : {}) };
       try { await welcomeSave(prof, edit); } catch (x) { btn.disabled = false; toast(x.message); return; }
       location.hash = edit ? '#/me' : '#/';
     };

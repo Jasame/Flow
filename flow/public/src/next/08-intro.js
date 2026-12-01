@@ -58,6 +58,7 @@
     const left = typeof KNOW === 'object' && KNOW.side() === 'left';
     const all = [
       { id: 'hello', setup: true },
+      { id: 'who', setup: true, ask: true, phase1: true },  // 你现在是…… (第一期, the 内测版 only; 09-identity.js)
       { id: 'goals', setup: true, ask: true },
       { id: 'aim', setup: true, ask: true },
       { id: 'tabs', tab: -1, t: '底下五个地方', d: '今日、练习、能力、单词、我的。每天打开先看「今日」，别的随时点过去。', art: INTRO_ART.tabs },
@@ -72,7 +73,7 @@
       { id: 'report', tab: 4, t: '周报', d: '最近 7 天学了几天、学了什么、哪里进步了，一页看完，还能存成一张图分享。在「我的」最上面点开。', art: INTRO_ART.report },
       { id: 'habits', tab: 4, t: '使用习惯', d: '今日的样子、主题色、「认识」放哪边、字号这些，都在「我的 → 使用习惯」一页里改。', art: INTRO_ART.habits },
     ];
-    return setup ? all : all.filter(s => !s.setup);
+    return all.filter(s => (!s.phase1 || phase1On()) && (setup || !s.setup));
   }
   const INTRO = { el: null, steps: [], i: 0, done: null, prev: null, st: null, again: false, busy: false, tab: null, demo: 0, res: 0 };
   // how it moves (B9 and A0, 2026-11-26: 「新手引导是要有流畅的动画的哦」): both steps at once, fast then slow
@@ -88,7 +89,7 @@
     const steps = INTRO.steps = introSteps(!!opts.setup);
     INTRO.done = done; INTRO.again = !!opts.again; INTRO.prev = document.activeElement;
     INTRO.i = Math.max(0, steps.findIndex(s => s.id === opts.from)); INTRO.tab = null; INTRO.busy = false;
-    INTRO.st = INTRO.st || { goals: [], exam: '', target: '', days: 0, picked: false, dayPicked: false };
+    INTRO.st = INTRO.st || { goals: [], exam: '', target: '', days: 0, picked: false, dayPicked: false, identity: null, grade: null, goalsTouched: false };
     const el = INTRO.el = document.createElement('div');
     el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'introT'); el.tabIndex = -1;
     // the tab bar's own icons and names, in its place at the bottom (nothing to tap: it only shows where things are)
@@ -354,6 +355,10 @@
 </div>`;
     }
     const M = S.meta || {}, st = INTRO.st;
+    if (s.id === 'who') {
+      return `<div class="intro-body wg"><h2 class="intro-t">你现在是……</h2>
+        <p class="intro-d">选填，用来给你排更合适的路线。不想说也可以，以后在「我的」里随时改。</p>${identityHTML(st.identity, st.grade)}</div>`;
+    }
     if (s.id === 'goals') {
       const goals = [...(M.goals || [])].sort((a, b) => (b.id === 'exam') - (a.id === 'exam'));
       return `<div class="intro-body wg"><h2 class="intro-t">你学英语主要为了什么？</h2>
@@ -384,7 +389,11 @@
       if (b && !REDUCED && b.animate) b.animate([{ transform: 'none' }, { transform: 'scale(.95)', offset: 0.35 }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.34,1.4,.64,1)' });
     });
     const hasExam = () => st.goals.includes('exam');
+    if (s.id === 'who') identityWire(page, st);
     if (s.id === 'goals') {
+      // 你现在是…… gives 学英语为了什么 its start, however this step is reached (until the learner picks here themselves)
+      const fill = !st.goalsTouched && identityGoals(st);
+      if (fill) { st.goals = fill.goals.slice(); st.exam = fill.exam || ''; }
       const sync = () => {
         page.querySelectorAll('[data-ig]').forEach(b => {
           const on = st.goals.includes(b.dataset.ig), main = on && st.goals.length > 1 && b.dataset.ig === st.goals[0];
@@ -396,6 +405,7 @@
       };
       page.querySelectorAll('[data-ig]').forEach(b => b.onclick = () => {
         const g = b.dataset.ig;
+        st.goalsTouched = true;
         if (st.goals.includes(g)) st.goals = st.goals.filter(x => x !== g);
         else if (st.goals.length >= 3) { toast('最多选 3 个，先去掉一个再选'); return; }
         else st.goals = st.goals.concat(g);
@@ -425,7 +435,8 @@
     if (s.id === 'aim') {  // the profile, as the one-page form saves it; then 今日 is drawn under the steps still to come
       const st = INTRO.st, exam = st.goals.includes('exam') ? st.exam : '';
       const prof = { goal: st.goals[0], goals: st.goals, target: st.target, level: S.placed || below(st.target), level_source: S.placed ? 'placed' : 'guess',
-                     themes: [], minutes: 10, exam, exam_date: '', weekly_goal: st.days };
+                     themes: [], minutes: 10, exam, exam_date: '', weekly_goal: st.days,
+                     ...(phase1On() ? { identity: st.identity || null, grade: st.grade || null } : {}) };
       const b = INTRO.el.querySelector('.intro-go .intro-next'); INTRO.busy = true; b.disabled = true;
       try { await welcomeSave(prof, false); } catch (x) { INTRO.busy = false; if (b) b.disabled = false; toast(x.message); return; }
       INTRO.busy = false;
