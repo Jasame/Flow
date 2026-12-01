@@ -60,7 +60,9 @@ def goals(c, uid):
     nxt = GOALS[min(len(GOALS) - 1, GOALS.index(lv) + 1)] if lv in GOALS else 'B2'
     if nx.phase1() and prof.get('target') in GOALS:  # 第一期: the level the learner said they want, chosen at the start
         nxt = prof['target']
-    return {k: nxt for k, _ in DIMS}, False  # a default, until the learner chooses
+    # a default, until the learner chooses; the route stage's own levels over it (第一期), so the radar's goal and the
+    # stage's 「到 B2」 milestone name the same level
+    return {**{k: nxt for k, _ in DIMS}, **(stage_goals(c, uid) or {})}, False
 
 
 def set_goals(c, uid, data):
@@ -555,9 +557,8 @@ def route_brief(c, uid, graph=None):
 
 
 def stage_goals(c, uid):
-    """The levels the learner's stage suggests for the radar ({skill: level}), or None. Not used by goals() yet: B1
-    joins it there (their own > this > the target chosen at the start > one level up) with the one-focus change, so until
-    then the radar's goal and the stage's 「到 B2」 milestone can name different levels."""
+    """The levels the learner's stage suggests for some skills ({skill: level}), or None. goals() uses them while the
+    learner has set none: their own > this > the target chosen at the start > one level up."""
     prof = nx.profile(c, uid) or {}
     route = PATHS.get(prof.get('identity')) if nx.phase1() else None
     if not route:

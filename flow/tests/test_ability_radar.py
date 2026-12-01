@@ -168,6 +168,12 @@ class RadarTests(unittest.TestCase):
             self.assertEqual((p['done'], p['total']), (0, 4))
             self.assertEqual(nx.home(self.c, 1)['route'], {'title': '备考专四', 'stage': 'tem4', 'done': 0, 'total': 4})  # 今日's line
             self.assertEqual(AR.stage_goals(self.c, 1), {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'})
+            nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'abroad', 'target': 'C1', 'themes': [], 'minutes': 20})
+            g, chosen = AR.goals(self.c, 1)  # the stage's levels over the target chosen at the start
+            self.assertEqual((g['listening'], g['vocab'], g['writing'], chosen), ('B2', 'B2', 'C1', False))
+            AR.set_goals(self.c, 1, {'goals': {'listening': 'C1'}})  # what the learner sets themself stands over both
+            self.assertEqual((AR.goals(self.c, 1)[0]['listening'], AR.goals(self.c, 1)[1]), ('C1', True))
+            self.c.execute('DELETE FROM next_goals'); self.c.commit()
             self.assertIn('语流自编', ms['book-tem4']['title']); self.assertIn('语流估算', ms['radar']['title'])  # D2's wording
             self.assertNotIn('官方', json.dumps(p, ensure_ascii=False)); self.assertNotIn('真题', json.dumps(p, ensure_ascii=False))
             # three texts dictated: two mostly right (one of them twice, counted once), one not

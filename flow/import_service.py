@@ -177,6 +177,7 @@ def delete(c, uid, data):
             for t in ('next_recite_tries', 'next_recite_paras'):
                 c.execute(f'DELETE FROM {t} WHERE recite=?', (rid,))
             c.execute('DELETE FROM next_recite WHERE id=?', (rid,))
+        __import__('recite').forget_jobs(c, uid, str(data.get('id', '')))
     c.commit()
     if row:  # its sentences' voice files go with it
         __import__('tts_service').forget_pack(uid, json.loads(row[0]).get('body') or '')
