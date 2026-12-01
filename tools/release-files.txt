@@ -360,6 +360,7 @@ flow/tests/test_atlas.py
 flow/tests/test_audio_lines.py
 flow/tests/test_audio_route.py
 flow/tests/test_auth_limits.py
+flow/tests/test_auth_races.py
 flow/tests/test_auto_paras.py
 flow/tests/test_backup_age.py
 flow/tests/test_backup_beta.py
@@ -368,6 +369,7 @@ flow/tests/test_beta_tools.py
 flow/tests/test_channels.py
 flow/tests/test_chat.py
 flow/tests/test_class_signup.py
+flow/tests/test_class_week.py
 flow/tests/test_classes.py
 flow/tests/test_coach.py
 flow/tests/test_console_ai_quota.py
@@ -424,6 +426,7 @@ flow/tests/test_privacy.py
 flow/tests/test_progress.py
 flow/tests/test_quota.py
 flow/tests/test_recite.py
+flow/tests/test_recite_api.py
 flow/tests/test_reference.py
 flow/tests/test_release_signing.py
 flow/tests/test_reliability.py

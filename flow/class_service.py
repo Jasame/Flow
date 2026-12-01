@@ -65,7 +65,9 @@ def schema(c):
     CREATE TABLE IF NOT EXISTS class_members(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
       class_id INTEGER NOT NULL REFERENCES classes(id), joined_at REAL NOT NULL, left_at REAL);
     CREATE UNIQUE INDEX IF NOT EXISTS class_members_now ON class_members(user_id) WHERE left_at IS NULL;
-    CREATE INDEX IF NOT EXISTS class_members_class ON class_members(class_id, left_at);''')
+    CREATE INDEX IF NOT EXISTS class_members_class ON class_members(class_id, left_at);
+    CREATE TABLE IF NOT EXISTS class_week(class_id INTEGER NOT NULL REFERENCES classes(id), week TEXT NOT NULL, kind TEXT NOT NULL,
+      ref TEXT NOT NULL, by INTEGER REFERENCES users(id), set_at REAL NOT NULL, PRIMARY KEY(class_id, week));''')
 
 
 def _day(t):
@@ -222,6 +224,8 @@ def mine(c, uid):
     # ready: whether the class has MIN members (never how many fewer: with 2 or 3 the teacher could tell who joined)
     teaching = [{'id': k['id'], 'name': k['name'], 'active': bool(k['active']), 'code': k['code'], 'ready': len(_members(c, k)) >= MIN} for k in
                 c.execute('SELECT * FROM classes WHERE teacher=? ORDER BY active DESC, created DESC', (uid,))]
+    if member and __import__('next_service').phase1():
+        member.update(member_week(c, uid) or {})  # 班级本周练 (第一期): this week, numbers up to yesterday
     return {'member': member, 'teaching': teaching, 'min': MIN}, 200
 
 
@@ -316,6 +320,8 @@ def teach(c, uid, cid, now=None):
         return {'error': '没有找到这个班级'}, 404
     now = now or time.time()
     out = {'id': k['id'], 'name': k['name'], 'code': k['code'], 'active': bool(k['active']), 'min': MIN, 'rule': L(TEACH_RULE, TEACH_RULE_EN)}
+    if __import__('next_service').phase1() and k['active']:
+        out['week'] = _week(c, k, now, _end(now) - DAY)  # 班级本周练 (第一期): the pick, how many practised it up to yesterday (D2)
     members = _members(c, k)
     if not k['active'] or len(members) < MIN:
         out['ready'] = False
@@ -328,6 +334,147 @@ def teach(c, uid, cid, now=None):
                weeks=[{'label': l, 'studied': count(len(w), len(members))} for l, w in zip(_week_labels(yday, 4), weeks)],
                points=_points(c, members, yday, until=_end(yday)))
     return out, 200
+
+
+# ---------------------------------------------------------------- 班级本周练 (路径 × 场景 第一期: the 内测版 only)
+# The teacher picks one 精选 or one grammar point for the week (Monday to Sunday, Beijing). The class's members get a row
+# in 今日 (week_item, B1) and, like the teacher, numbers for the whole class only. What a member did is read from the
+# records the site already keeps (next_progress, learning_events); nothing new is stored about a learner. class_week
+# keeps the teacher's pick: the class, the week, what, who picked it (by, the teacher's account) and when.
+# A number is shown only as count() allows (D2, 2026-12-01): never under MIN, never the number who did not (so no
+# total next to it), 「全班」 when everyone did. Members and the teacher alike see them up to yesterday (D2, 2026-12-01: a
+# number that moves the moment someone says 「我练完了」 tells who it was).
+WEEK_KINDS = ('pack', 'node')
+NODE_DONE = 5      # a grammar point is practised with this many answers on it this week (right or wrong)
+
+
+def _monday(now):
+    d = datetime.datetime.fromtimestamp(now, TZ).date()
+    m = d - datetime.timedelta(days=d.weekday())
+    return m.isoformat(), datetime.datetime(m.year, m.month, m.day, tzinfo=TZ).timestamp()
+
+
+def _title(c, kind, ref):
+    nx = __import__('next_service')
+    if kind == 'pack':
+        for _, p in nx._public_packs(c, with_hidden=True):
+            if p['id'] == ref:
+                return nx._titles(p)[0]
+        return None
+    r = c.execute('SELECT title FROM subskills WHERE id=?', (ref,)).fetchone() if ref else None
+    return r['title'] if r else None
+
+
+def _pick(c, k, now):
+    return c.execute('SELECT * FROM class_week WHERE class_id=? AND week=?', (k['id'], _monday(now)[0])).fetchone()
+
+
+def _practised(c, uids, kind, ref, since, until):
+    """Which of uids practised it: a 精选 with its 理解 step done (at any time before until: read once is read), a grammar
+    point with NODE_DONE answers on it from since to until."""
+    if not uids:
+        return set()
+    marks = ','.join('?' * len(uids))
+    if kind == 'pack':
+        q = f"SELECT DISTINCT user_id FROM next_progress WHERE pack=? AND step='check' AND created<? AND user_id IN ({marks})"
+        return {r[0] for r in c.execute(q, [ref, until, *uids])}
+    q = (f'SELECT user_id FROM learning_events WHERE node=? AND created>=? AND created<? AND user_id IN ({marks}) '
+         'GROUP BY user_id HAVING COUNT(*)>=?')
+    return {r[0] for r in c.execute(q, [ref, since, until, *uids, NODE_DONE])}
+
+
+def _studied(c, k, since, until):
+    """How many members studied a step from since to until (after joining)."""
+    who = set()
+    for t in _tables(c):
+        sql, args = _base(t, k['id'], True)
+        who |= {r[0] for r in c.execute(f'SELECT DISTINCT m.user_id {sql} AND s.created>=? AND s.created<?', [*args, since, until])}
+    return len(who)
+
+
+def _week(c, k, now, until, uid=None):
+    """This week's pick for a class, with the whole class's number up to until (None before there can be one: Monday,
+    or picked today)."""
+    row = _pick(c, k, now)
+    title = _title(c, row['kind'], row['ref']) if row else None
+    if not title:
+        return None
+    since = max(row['set_at'], _monday(now)[1])
+    members = [u for u, _ in _members(c, k)]
+    out = {'kind': row['kind'], 'id': row['ref'], 'title': title, 'set': _day(row['set_at'])}
+    if len(members) >= MIN:
+        out['practised'] = count(len(_practised(c, members, row['kind'], row['ref'], since, until)), len(members)) if until > since else None
+    if uid:
+        out['done'] = bool(_practised(c, [uid], row['kind'], row['ref'], since, now + 1))
+    return out
+
+
+def _member_class(c, uid):
+    return c.execute('SELECT k.* FROM class_members m JOIN classes k ON k.id=m.class_id WHERE m.user_id=? AND m.left_at IS NULL AND k.active=1', (uid,)).fetchone()
+
+
+def week_item(c, uid, now=None):
+    """今日's 班级本周练 row (B1, /api/next/home): {kind, id, title, done}, or None (not in a class, nothing picked, 正式版)."""
+    if not uid or not __import__('next_service').phase1():
+        return None
+    k = _member_class(c, uid)
+    w = _week(c, k, now or time.time(), 0, uid) if k and k['teacher'] != uid else None
+    return {x: w[x] for x in ('kind', 'id', 'title', 'done')} if w else None
+
+
+def member_week(c, uid, now=None):
+    """我的 → 班级: this week for a member: the pick (with their own 已练), and how many studied this week, up to yesterday."""
+    k = _member_class(c, uid)
+    if not k:
+        return None
+    now = now or time.time()
+    today, monday = _end(now) - DAY, _monday(now)[1]
+    members = _members(c, k)
+    out = {'week': _week(c, k, now, today, uid), 'ready': len(members) >= MIN}
+    if out['ready']:
+        out['studied'] = count(_studied(c, k, monday, today), len(members)) if today > monday else None
+    return out
+
+
+def picks(c, uid, cid, q=''):
+    """GET /api/next/class/picks?id=&q=: what a teacher can pick: 精选 (title has q) and grammar points (title has q)."""
+    k = _class(c, cid)
+    if not k or k['teacher'] != uid:
+        return {'error': '没有找到这个班级'}, 404
+    nx, q = __import__('next_service'), (q or '').strip().lower()[:40]
+    order = {'A2': 0, 'B1': 1, 'B2': 2, 'C1': 3}
+    packs = []
+    for _, p in nx._public_packs(c):
+        if nx.featured(p):
+            t, t_en = nx._titles(p)
+            if not q or q in (t or '').lower() or q in (t_en or '').lower():
+                packs.append({'id': p['id'], 'title': t, 'title_en': t_en, 'level': nx.cefr(p)})
+    packs.sort(key=lambda x: (order.get(x['level'], 9), x['title']))
+    nodes = [{'id': r['id'], 'title': r['title']} for r in c.execute('SELECT id, title FROM subskills ORDER BY rowid')
+             if not q or q in (r['title'] or '').lower()]
+    return {'packs': packs[:60], 'nodes': nodes[:60]}, 200
+
+
+def set_week(c, uid, data, now=None):
+    """POST /api/next/class/week {id, kind, ref} picks this week's; {id, clear: true} takes it away."""
+    k = _class(c, data.get('id'))
+    if not k or k['teacher'] != uid:
+        return {'error': '没有找到这个班级'}, 404
+    if not k['active']:
+        return {'error': '这个班级已经停用'}, 400
+    now = now or time.time()
+    wk = _monday(now)[0]
+    if data.get('clear'):
+        c.execute('DELETE FROM class_week WHERE class_id=? AND week=?', (k['id'], wk))
+        c.commit()
+        return {'ok': True, 'week': None}, 200
+    kind, ref = data.get('kind'), str(data.get('ref') or '')[:80]
+    if kind not in WEEK_KINDS or not _title(c, kind, ref) or (kind == 'pack' and not __import__('next_service').featured({'id': ref})):
+        return {'error': '请从列表里挑一篇精选或一个语法点'}, 400
+    c.execute('INSERT INTO class_week(class_id, week, kind, ref, by, set_at) VALUES(?,?,?,?,?,?) ON CONFLICT(class_id, week) '
+              'DO UPDATE SET kind=excluded.kind, ref=excluded.ref, by=excluded.by, set_at=excluded.set_at', (k['id'], wk, kind, ref, uid, now))
+    c.commit()
+    return {'ok': True, 'week': _week(c, k, now, _end(now) - DAY)}, 200
 
 
 # ---------------------------------------------------------------- 运营后台 (flow_admin.py: 管理员 only)

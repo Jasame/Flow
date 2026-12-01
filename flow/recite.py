@@ -9,7 +9,9 @@ and ONE next step is recommended with its reason. Plan: shared notes recite-coac
 This part is pure: no database, no requests, no AI. The page words every finding itself (codes and numbers here), so
 the 全英文模式 table covers them. The pass marks are product thresholds to tune on the 内测版, not research figures, and
 are never shown to the learner as scores (B9 + D2: the page says 「过了」 / 「还差一点」)."""
+import json
 import re
+import time
 
 import next_service as nx
 
@@ -36,7 +38,7 @@ FILLERS = {'um', 'umm', 'uh', 'uhm', 'er', 'erm', 'ah', 'eh', 'hmm', 'mm', 'mhm'
 SELF_FIX = ('sorry', 'i mean', 'let me', 'no wait', 'wait')
 CONTRACTIONS = {"n't": ' not', "'m": ' am', "'re": ' are', "'ve": ' have', "'ll": ' will', "'d": ' would'}
 IS_AFTER = {'it', 'that', 'there', 'here', 'he', 'she', 'what', 'who', 'where', 'how', 'this', 'everything', 'nothing'}
-SPECIAL = {"can't": 'can not', "won't": 'will not', "shan't": 'shall not', "let's": 'let us', "ain't": 'is not'}
+SPECIAL = {"can't": 'can not', 'cannot': 'can not', "won't": 'will not', "shan't": 'shall not', "let's": 'let us', "ain't": 'is not'}
 ONES = ('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen '
         'seventeen eighteen nineteen').split()
 TENS = {'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50, 'sixty': 60, 'seventy': 70, 'eighty': 80, 'ninety': 90}
@@ -60,20 +62,44 @@ def _expand(word):
     return [w]
 
 
+SCALES = {'hundred': 100, 'thousand': 1000, 'million': 1000000}
+
+
+def _spelt(words, i):
+    """A spelt number from words[i] on (「one hundred and twenty」, 「twenty five」, 「three thousand」) → (value, the
+    index after it), or (None, i)."""
+    total, cur, j, seen = 0, 0, i, False
+    while j < len(words):
+        w = words[j]
+        if w in ONES:
+            cur += ONES.index(w)
+        elif w in TENS:
+            cur += TENS[w]
+        elif w in SCALES and seen:
+            cur = max(cur, 1) * SCALES[w]
+            if SCALES[w] >= 1000:
+                total, cur = total + cur, 0
+        elif w == 'and' and seen and j + 1 < len(words) and (words[j + 1] in ONES or words[j + 1] in TENS):
+            pass
+        else:
+            break
+        seen = True
+        j += 1
+    return (total + cur, j) if seen else (None, i)
+
+
 def _numbers(words):
-    """Spelt numbers as digits: 「twenty five」 and 「25」 are the same (a transcript writes either)."""
+    """Spelt numbers as digits: 「twenty five」 and 「25」, 「one hundred and twenty」 and 「120」 are the same (a transcript
+    writes either)."""
     out, i = [], 0
     while i < len(words):
         w = words[i]
-        if w in TENS:
-            n = TENS[w]
-            if i + 1 < len(words) and words[i + 1] in ONES[1:10]:
-                n += ONES.index(words[i + 1])
-                i += 1
+        n, j = _spelt(words, i)
+        if n is not None:
             out.append(str(n))
-        elif w in ONES:
-            out.append(str(ONES.index(w)))
-        elif w == 'percent' and out and out[-1].replace('.', '').isdigit():
+            i = j
+            continue
+        if w == 'percent' and out and out[-1].replace('.', '').isdigit():
             out[-1] += '%'
         else:
             out.append(w.replace(',', '') if w[:1].isdigit() else w)
@@ -116,7 +142,7 @@ def groups(sentence):
 
 
 def layout(body):
-    """The text as the coach uses it: [{'sentences': [{'i', 'text', 'groups'}]}] per paragraph. The learner's own
+    """The text as the coach uses it: [{'k': its number, 'sentences': [{'i', 'text', 'groups'}]}] per paragraph. The learner's own
     paragraphs come first; a long block with none is split by 自动分段 (#570), so a pasted speech in one block still has
     parts to learn one at a time. Sentence numbers are the text's own (next_service.sentences), so the 跟读 of a
     sentence (pack + i) is the same sentence."""
@@ -125,7 +151,7 @@ def layout(body):
     paras = []
     for i, s in enumerate(sents):
         if i in starts or not paras:
-            paras.append({'sentences': []})
+            paras.append({'k': len(paras), 'sentences': []})
         paras[-1]['sentences'].append({'i': i, 'text': s, 'groups': groups(s)})
     return paras
 
@@ -227,7 +253,7 @@ def check(paras, transcript, strict=WORD, judged=None, pauses=None, duration=Non
     judged: {(target word index, heard word index): 'same' | 'misread' | 'other'} for the changed words, from the one
     AI look at them (R5); without it a changed word is just changed. pauses: [(start, end)] seconds of silence the page
     measured (Web Audio; the apps cannot yet) with duration, the recording's length. key: sentence numbers that must be
-    said word for word in 骨架 (default: the first and the last sentence and any with a number).
+    said word for word in 骨架 (key_sentences of the whole text; when a part is checked, pass the whole text's).
 
     Returns {'sentences': [{'i', 'heat', 'n', 'said', 'changed': [[t, h]], 'left': [t], 'extra': [h], 'halts', 'moved'}],
     'words': [target words], 'heard': [heard words], 'ratio', 'halts', 'findings': [...], 'passed'}."""
@@ -242,7 +268,7 @@ def check(paras, transcript, strict=WORD, judged=None, pauses=None, duration=Non
     halting = _halting(heard, ops)
     judged = judged or {}
     if key is None:
-        key = {sents[0]['i'], sents[-1]['i']} | {s['i'] for s in sents if re.search(r'\d', s['text'])} if sents else set()
+        key = key_sentences(paras)
     rows = [{'i': s['i'], 'n': 0, 'said': 0, 'changed': [], 'left': [], 'extra': [], 'halts': 0, 'moved': False,
              'misread': 0, 'same': 0} for s in sents]
     last = 0
@@ -281,6 +307,16 @@ def check(paras, transcript, strict=WORD, judged=None, pauses=None, duration=Non
                 if w in bag:
                     bag.remove(w); hit += 1
             r['moved'] = hit >= 0.6 * len(mine)
+            if r['moved']:  # its words said elsewhere are not that sentence's extra words
+                want = list(mine)
+                for other in rows:
+                    keep = []
+                    for h in other['extra']:
+                        if heard[h] in want:
+                            want.remove(heard[h])
+                        else:
+                            keep.append(h)
+                    other['extra'] = keep
     # pauses inside a sentence: the time spread evenly over the heard words (rough; the page says 大致)
     if pauses and duration and heard:
         place = {}
@@ -298,7 +334,7 @@ def check(paras, transcript, strict=WORD, judged=None, pauses=None, duration=Non
     for k, r in enumerate(rows):
         r['heat'] = _heat(r, strict, sents[k]['i'] in key)
     said = sum(r['said'] for r in rows)
-    out = {'sentences': [{x: r[x] for x in ('i', 'heat', 'n', 'said', 'changed', 'left', 'extra', 'halts', 'moved')}
+    out = {'sentences': [{x: r[x] for x in ('i', 'heat', 'n', 'said', 'changed', 'left', 'extra', 'halts', 'moved', 'misread', 'same')}
                          for r in rows],
            'words': target, 'heard': heard, 'ratio': round(said / len(target), 3) if target else 0,
            'halts': sum(r['halts'] for r in rows)}
@@ -307,24 +343,31 @@ def check(paras, transcript, strict=WORD, judged=None, pauses=None, duration=Non
     return out
 
 
+def key_sentences(paras):
+    """The sentences 骨架 must have word for word: the text's first and last, and any with a number."""
+    sents = [s for p in paras for s in p['sentences']]
+    return ({sents[0]['i'], sents[-1]['i']} | {s['i'] for s in sents if re.search(r'\d', s['text'])}) if sents else set()
+
+
 def _heat(r, strict, is_key):
     if not r['n']:
         return HEAT_FULL
     if r['said'] < LEFT_OUT * r['n'] or (r['n'] < 3 and not r['said']):
         return HEAT_LEFT
     loose = strict == POINT or (strict == BONE and not is_key)
+    reworded = r['same'] >= 3 or (r['same'] and r['same'] >= 0.3 * r['n'])  # a sentence in other words, not one synonym
     wrong = len(r['left']) + len(r['changed']) - (r['same'] if loose else 0) + (0 if loose else len(r['extra']))
     if r['halts'] >= 2 or r['misread']:
         return HEAT_HALT
-    if loose and r['said'] >= 0.6 * r['n'] and wrong <= 2:
-        return HEAT_FULL if not (r['changed'] or r['left']) else HEAT_CHANGED if r['same'] else HEAT_SMALL
-    if r['same'] and r['same'] >= len(r['changed']) and len(r['left']) <= 2:
+    if r['said'] < 0.6 * r['n'] and not reworded and wrong > 2:  # only part of it came back (r['part'] in findings)
+        return HEAT_HALT
+    if loose:
+        return HEAT_FULL if wrong == 0 else HEAT_CHANGED if r['same'] else HEAT_SMALL if wrong <= 2 else HEAT_CHANGED
+    if reworded:
         return HEAT_CHANGED
     if wrong == 0 and not r['halts']:
         return HEAT_FULL
-    if wrong <= 2:
-        return HEAT_SMALL
-    return HEAT_CHANGED if r['said'] >= 0.6 * r['n'] else HEAT_HALT
+    return HEAT_SMALL if wrong <= 2 else HEAT_CHANGED
 
 
 def findings(paras, result, strict):
@@ -332,17 +375,19 @@ def findings(paras, result, strict):
     'n', 'said'} (the page writes 「第 7 句：原稿 18 个词，你说出了 3 个」 from them). Codes, in this order:
     left (a sentence or more left out: the structure was not remembered), moved (said in the wrong place), link (the
     first sentence of a paragraph failed while the rest of it came: the way in from the paragraph before), halt
-    (halting: not yet fluent), changed (words changed; only for 逐字), misread (a word said as another that sounds
-    like it), fine (nothing to fix)."""
+    (halting: not yet fluent), part (only part of a sentence came back), changed (words changed; only for 逐字),
+    misread (a word said as another that sounds like it), fine (nothing to fix). 'para' is the text's own paragraph
+    number (layout's k), also when only a part of the text was checked."""
     rows = {r['i']: r for r in result['sentences']}
     out = []
-    for pi, p in enumerate(paras):
+    for n_, p in enumerate(paras):
+        pi = p.get('k', n_)
         ss = [rows[s['i']] for s in p['sentences'] if s['i'] in rows]
         if not ss:
             continue
         gone = [r for r in ss if r['heat'] == HEAT_LEFT and not r['moved']]
         # the way in: the paragraph's first sentence failed (left out or halting) while the rest of it came
-        link = (pi and len(ss) >= 2 and ss[0]['heat'] <= HEAT_HALT and not ss[0]['moved']
+        link = (pi and len(ss) >= 2 and ss[0]['heat'] <= HEAT_HALT and not ss[0]['moved'] and not ss[0].get('misread')
                 and sum(r['heat'] for r in ss[1:]) / (len(ss) - 1) >= HEAT_CHANGED + 0.5)
         if link:
             out.append({'code': 'link', 'para': pi, 'sentences': [ss[0]['i']], 'n': ss[0]['n'], 'said': ss[0]['said']})
@@ -356,11 +401,18 @@ def findings(paras, result, strict):
         halt = [r for r in ss if r['halts'] and r['heat'] != HEAT_LEFT]
         if sum(r['halts'] for r in halt) >= 2:
             out.append({'code': 'halt', 'para': pi, 'sentences': [r['i'] for r in halt], 'n': sum(r['halts'] for r in halt)})
+        part = [r for r in ss if r['heat'] == HEAT_HALT and not r['halts'] and not r.get('misread') and not (link and r is ss[0])]
+        if part:
+            out.append({'code': 'part', 'para': pi, 'sentences': [r['i'] for r in part], 'n': sum(r['n'] for r in part),
+                        'said': sum(r['said'] for r in part)})
         if strict == WORD:
             ch = [r for r in ss if r['heat'] == HEAT_CHANGED]
             if ch:
                 out.append({'code': 'changed', 'para': pi, 'sentences': [r['i'] for r in ch]})
-    rank = {'left': 0, 'moved': 1, 'link': 2, 'halt': 3, 'changed': 4, 'misread': 5}
+        mis = [r for r in ss if r.get('misread')]
+        if mis:
+            out.append({'code': 'misread', 'para': pi, 'sentences': [r['i'] for r in mis], 'n': sum(r['misread'] for r in mis)})
+    rank = {'left': 0, 'moved': 1, 'link': 2, 'part': 3, 'halt': 4, 'changed': 5, 'misread': 6}
     out.sort(key=lambda f: (rank[f['code']], -len(f.get('sentences', [])), f['para']))
     # one finding per paragraph and kind; a whole paragraph left out says nothing more about that paragraph
     seen, kept = set(), []
@@ -381,8 +433,8 @@ def passed(result, strict, key=()):
     rows = result['sentences']
     if not rows or any(r['heat'] == HEAT_LEFT or r['moved'] for r in rows):
         return False
-    if strict == WORD:  # and no sentence said in other words: the meaning came, the wording did not
-        return result['ratio'] >= FULL_PASS and all(r['heat'] != HEAT_CHANGED for r in rows)
+    if strict == WORD:  # every sentence whole or with a word or two off: no rewording, no halting, no misread word
+        return result['ratio'] >= FULL_PASS and all(r['heat'] >= HEAT_SMALL for r in rows)
     if strict == BONE:
         return all(r['heat'] >= HEAT_SMALL for r in rows if r['i'] in key) and all(r['heat'] >= HEAT_CHANGED for r in rows)
     return all(r['heat'] >= HEAT_CHANGED for r in rows)
@@ -399,17 +451,20 @@ def shadow_passed(sentence_ratios):
 
 
 # ---------- the ladder ----------
-def step(level, streak, ok, back_to=None):
-    """One try at a level → (level, streak). Two passes in a row move a paragraph up (a single lucky one does not); a
-    failed 脱稿 goes back to the level the findings point to (not all the way down); a failed cued level stays."""
+def step(level, streak, ok, back_to=None, strict=WORD):
+    """One try at a level → (level, streak). Two passes in a row move a paragraph up (a single lucky one does not;
+    listening and 跟读 carry their own mark); a failed 脱稿 goes back to the level the findings point to (not all the way
+    down); a failed cued level stays. 要点 skips 首字母 (first letters would make it word for word)."""
     if ok:
-        return (min(TOP, level + 1), 0) if streak + 1 >= SELF_PASSES or level <= 2 else (level, streak + 1)
-    if level == TOP and back_to:
-        return max(1, min(level, back_to)), 0
-    return level, 0
+        lv, streak = ((min(TOP, level + 1), 0) if streak + 1 >= SELF_PASSES or level <= 2 else (level, streak + 1))
+    elif level == TOP and back_to:
+        lv, streak = max(1, min(level, back_to)), 0
+    else:
+        lv, streak = level, 0
+    return (4 if strict == POINT and lv == 3 else lv), streak
 
 
-BACK_TO = {'left': 5, 'moved': 5, 'link': 5, 'changed': 3, 'halt': 6, 'misread': 2}
+BACK_TO = {'left': 5, 'moved': 5, 'link': 5, 'part': 4, 'changed': 3, 'halt': 6, 'misread': 2}
 
 
 def back_level(finding_codes):
@@ -460,6 +515,8 @@ def recommend(paras_state, days_left=None, last=None, strict=WORD, first_time=Fa
             add('outline', para, ss, why=code)
         elif code == 'link':
             add('chain', para, ss, why='link')
+        elif code == 'part':
+            add('keywords', para, ss, why='part')
         elif code == 'halt':
             add('repeat', para, ss, why='halt')
         elif code == 'changed' and strict == WORD:
@@ -467,13 +524,18 @@ def recommend(paras_state, days_left=None, last=None, strict=WORD, first_time=Fa
         elif code == 'misread':
             add('shadow', para, ss, why='misread')
     if len(out) < 2:
-        due = [k for k, p in enumerate(paras_state) if p.get('due') and p['level'] < TOP]
-        todo = due or [k for k, p in enumerate(paras_state) if p['level'] < TOP]
-        if todo:
-            k = min(todo, key=lambda k: (paras_state[k]['level'], k))
-            add(LEVELS[paras_state[k]['level'] - 1] if paras_state[k]['level'] < TOP else 'full', k, why='next')
-        elif not out:
+        due = [k for k, p in enumerate(paras_state) if p.get('due') and p.get('started', True) and p['level'] < TOP]
+        new = [k for k, p in enumerate(paras_state) if not p.get('started', True)][:1]
+        todo = sorted(due, key=lambda k: (paras_state[k]['level'], k)) + new  # the due ones first, then one new
+        todo = todo or sorted((k for k, p in enumerate(paras_state) if p['level'] < TOP), key=lambda k: (paras_state[k]['level'], k))
+        for k in todo:
+            add(LEVELS[paras_state[k]['level'] - 1] if paras_state[k]['level'] < TOP else 'full', k, why='new' if k in new else 'next')
+        if not out:
             add('full', None, why='keep')
+    if strict == POINT:  # 要点 has no 首字母 level
+        for o in out:
+            if o['method'] == 'initials':
+                o['method'] = 'keywords'
     return out
 
 
@@ -490,11 +552,13 @@ def outlook(levels, days_left, minutes):
     no day."""
     if days_left is None:
         return []
-    lv = list(levels)
+    lv, wait = list(levels), [0] * len(levels)
     for _ in range(max(0, days_left - 1)):
-        for k in sorted(range(len(lv)), key=lambda k: (lv[k], k))[:per_day(minutes)]:
-            if lv[k] < TOP:
-                lv[k] += 1
+        ready = [k for k in range(len(lv)) if lv[k] < TOP and not wait[k]]
+        for k in sorted(ready, key=lambda k: (lv[k], k))[:per_day(minutes)]:
+            lv[k] += 1
+            wait[k] = GAP.get(lv[k], 1)
+        wait = [max(0, w - 1) for w in wait]
     return [k for k, v in enumerate(lv) if v < TOP]
 
 
@@ -519,6 +583,7 @@ def today(paras_state, days_left, minutes, last=None, strict=WORD, first_time=Fa
                 'behind': []}
     rec = recommend(paras_state, days_left, last, strict, first_time)
     tasks = [dict(rec[0], minutes=min(minutes, 8))] if rec else []
+    alt = dict(rec[1]) if len(rec) > 1 else None  # 「换个练法」: the second choice
     left = minutes - sum(t['minutes'] for t in tasks)
     if st == 'mid' and days_left % 2 == 0 and all(p['level'] >= 3 for p in paras_state) and left >= 4:
         tasks.append({'method': 'full', 'para': None, 'sentences': [], 'why': 'every-other-day', 'minutes': 4})
@@ -529,16 +594,397 @@ def today(paras_state, days_left, minutes, last=None, strict=WORD, first_time=Fa
     for k, p in enumerate(paras_state):
         if left < 3:
             break
-        if p.get('due') and not any(t['para'] == k for t in tasks):
+        if p.get('due') and p.get('started', True) and not any(t['para'] == k for t in tasks):
             m = LEVELS[p['level'] - 1] if p['level'] < TOP else 'full'
             tasks.append({'method': m, 'para': k, 'sentences': [], 'why': 'due', 'minutes': 3})
             left -= 3
+    new = [k for k, p in enumerate(paras_state) if not p.get('started', True)]
+    if new and st in ('open', 'far', 'mid', 'near') and left >= 4 and not any(t['para'] in new for t in tasks):
+        tasks.append({'method': 'listen', 'para': new[0], 'sentences': [], 'why': 'new', 'minutes': 4})
     if st == 'eve':
         tasks.append({'method': 'listen', 'para': None, 'sentences': [], 'why': 'sleep', 'minutes': 5})
-    return {'stage': st, 'tasks': tasks, 'behind': outlook([p['level'] for p in paras_state], days_left, minutes)}
+    return {'stage': st, 'tasks': tasks, 'alt': alt,
+            'behind': outlook([p['level'] for p in paras_state], days_left, minutes)}
 
 
 def seconds_needed(paras):
     """A rough length in seconds of saying the text, from its words (about 130 a minute), for the 用时 / 目标 line."""
     n = sum(len(words(s['text'])) for p in paras for s in p['sentences'])
     return round(n / 130 * 60)
+
+
+# =====================================================================================================================
+# The coach's own records (R2). A text is a pack: pasted text is saved the way an imported article is (import_service,
+# origin 'import', its read-aloud voice for this learner only, deleted with it or with the account; D2), a built-in
+# 课文 or an article imported before is referred to by its id. Three tables, each with user_id (导出我的数据 and 注销
+# take them on their own, account_data): next_recite (one text being learnt), next_recite_paras (where each paragraph is
+# on the ladder), next_recite_tries (each recitation's transcript lined up and its findings; 180 days, as each AI result
+# is, ai_quota.prune; no recording is ever kept). Only on the 内测版 (B5's switch: next_service.phase1).
+# =====================================================================================================================
+KEEP_DAYS = 180
+BJ = 8 * 3600  # the learner's day is Beijing's (the server's other days are UTC; a learner's day is not)
+PASTE_MIN = 60  # a toast or an opening of two or three sentences is a text to learn too (an import needs 200)
+OFF = ({'error': '接口不存在'}, 404)
+# spacing (plan 2.4): days until a paragraph comes back, by its level once practised; never past the day itself
+GAP = {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 3}
+
+
+def on():
+    """B5's switch for the first stage of 路径 × 场景 (the 内测版 only); off until the switch is on main."""
+    fn = getattr(nx, 'phase1', None)
+    return bool(fn and fn())
+
+
+def schema(c):
+    c.executescript('''
+CREATE TABLE IF NOT EXISTS next_recite(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+ pack TEXT NOT NULL, own_pack INTEGER NOT NULL DEFAULT 0, purpose TEXT NOT NULL, strict TEXT NOT NULL, due TEXT,
+ minutes INTEGER NOT NULL DEFAULT 15, outline TEXT, created REAL NOT NULL, archived REAL, heard REAL, learnt REAL, UNIQUE(user_id, pack));
+CREATE TABLE IF NOT EXISTS next_recite_paras(user_id INTEGER NOT NULL REFERENCES users(id),
+ recite INTEGER NOT NULL REFERENCES next_recite(id) ON DELETE CASCADE, para INTEGER NOT NULL,
+ level INTEGER NOT NULL DEFAULT 1, streak INTEGER NOT NULL DEFAULT 0, next_day TEXT, updated REAL,
+ PRIMARY KEY(recite, para));
+CREATE TABLE IF NOT EXISTS next_recite_tries(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+ recite INTEGER NOT NULL REFERENCES next_recite(id) ON DELETE CASCADE, para INTEGER, method TEXT NOT NULL,
+ ok INTEGER NOT NULL, result TEXT, seconds REAL, created REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS next_recite_tries_recite ON next_recite_tries(recite, created);
+CREATE INDEX IF NOT EXISTS next_recite_user ON next_recite(user_id);''')
+
+
+def day(t=None):
+    return time.strftime('%Y-%m-%d', time.gmtime((t or time.time()) + BJ))
+
+
+def days_left(due, now=None):
+    if not due:
+        return None
+    a = time.strptime(day(now), '%Y-%m-%d')
+    b = time.strptime(due, '%Y-%m-%d')
+    return int(round((time.mktime(b) - time.mktime(a)) / 86400))
+
+
+def _due(value):
+    """A date the learner picked, 'YYYY-MM-DD', not in the past and within a year; '' or None clears it."""
+    if value in (None, ''):
+        return None, None
+    if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+        return None, ({'error': '日期格式不对'}, 400)
+    try:
+        time.strptime(value, '%Y-%m-%d')
+    except ValueError:
+        return None, ({'error': '日期格式不对'}, 400)
+    left = days_left(value)
+    if left < 0 or left > 366:
+        return None, ({'error': '日期要在今天到一年以内'}, 400)
+    return value, None
+
+
+def _row(c, uid, rid):
+    try:
+        rid = int(rid)
+    except (TypeError, ValueError):
+        return None
+    return c.execute('SELECT * FROM next_recite WHERE id=? AND user_id=?', (rid, uid)).fetchone()
+
+
+def _body(c, uid, pack):
+    row = nx._pack_row(c, uid, pack)
+    return (json.loads(row['content']), row) if row else (None, None)
+
+
+def _states(c, row, n):
+    """[{'level', 'streak', 'due'}] for each of the text's n paragraphs (new ones start at 1, due today)."""
+    have = {r['para']: r for r in c.execute('SELECT * FROM next_recite_paras WHERE recite=?', (row['id'],))}
+    today_ = day()
+    return [{'level': have[k]['level'] if k in have else 1, 'streak': have[k]['streak'] if k in have else 0,
+             'due': (have[k]['next_day'] or today_) <= today_ if k in have else True, 'started': k in have} for k in range(n)]
+
+
+def _tries(c, row, limit=None):
+    q = 'SELECT * FROM next_recite_tries WHERE recite=? AND created>=? ORDER BY created DESC'
+    rows = c.execute(q + (f' LIMIT {int(limit)}' if limit else ''), (row['id'], time.time() - KEEP_DAYS * 86400)).fetchall()
+    return rows
+
+
+def _learnt(c, row):
+    """背过, kept once reached: the tries it rests on go after 180 days, a milestone of the path page never goes back."""
+    if row['learnt']:
+        return True
+    if learnt([(t['created'], t['para'] is None, bool(t['ok'])) for t in _tries(c, row) if t['method'] == 'full'], lambda t: day(t)):
+        c.execute('UPDATE next_recite SET learnt=? WHERE id=?', (time.time(), row['id']))
+        c.commit()
+        return True
+    return False
+
+
+def _summary(c, row):
+    p, _ = _body(c, row['user_id'], row['pack'])
+    if not p:
+        return None
+    paras = layout(p['body'])
+    st = _states(c, row, len(paras))
+    left = days_left(row['due'])
+    return {'id': row['id'], 'title': p.get('title') or '', 'pack': row['pack'], 'purpose': row['purpose'], 'strict': row['strict'],
+            'due': row['due'], 'days_left': left, 'minutes': row['minutes'], 'paras': len(paras),
+            'levels': [s['level'] for s in st], 'learnt': _learnt(c, row),
+            # put away by the learner, or its day has passed (plan 2.6: 到了那天自动归档; a new date brings it back)
+            'archived': bool(row['archived']) or (left is not None and left < 0), 'open': f'#/recite/{row["id"]}'}
+
+
+def _nearest(s):
+    """Sort key: a text with a day to come first (the nearest first), then one with no day, then put away."""
+    left = s.get('days_left')
+    return (bool(s.get('archived') or s.get('missing')), left is None, left if left is not None else 0, -s['id'])
+
+
+def list_all(c, uid):
+    """GET /api/next/recite: the learner's texts, the ones with the nearest day first, archived ones last."""
+    out = []
+    for r in c.execute('SELECT * FROM next_recite WHERE user_id=?', (uid,)).fetchall():
+        # its text deleted in 我导入的文章 (or taken off the site): still listed, so it can be deleted here
+        out.append(_summary(c, r) or {'id': r['id'], 'title': '', 'missing': True, 'archived': True, 'days_left': None,
+                                       'open': f'#/recite/{r["id"]}'})
+    out.sort(key=_nearest)
+    return {'items': out}, 200
+
+
+def one(c, uid, q):
+    """GET /api/next/recite/one?id=: the text laid out for the coach (paragraphs, sentences, sense groups, first letters,
+    key words), the outline, each paragraph's level, today's work, the last findings and the heat of the last tries."""
+    row = _row(c, uid, (q.get('id') or [''])[0] if isinstance(q.get('id'), list) else q.get('id'))
+    if not row:
+        return {'error': '稿子不存在'}, 404
+    p, _ = _body(c, uid, row['pack'])
+    if not p:
+        return {'error': '稿子不存在'}, 404
+    paras = layout(p['body'])
+    outline = json.loads(row['outline']) if row['outline'] else []
+    for k, para in enumerate(paras):
+        o = outline[k] if k < len(outline) and isinstance(outline[k], dict) else {}
+        para['title'] = o.get('title') or ''
+        for s in para['sentences']:
+            s['initials'] = initials(s['text'])
+            s['keywords'] = (o.get('keywords') or {}).get(str(s['i'])) or keywords(s['text'])
+    st = _states(c, row, len(paras))
+    if row['strict'] == POINT:  # 要点 has no 首字母 level
+        st = [dict(s, level=4 if s['level'] == 3 else s['level']) for s in st]
+    tries = _tries(c, row, 12)
+    last = next((json.loads(t['result']) for t in tries if t['result']), None)
+    first = not any(s['started'] for s in st)
+    plan = today(st, days_left(row['due']), row['minutes'], (last or {}).get('findings'), row['strict'], first)
+    return {**_summary(c, row), 'paragraphs': paras, 'states': [{k: s[k] for k in ('level', 'streak', 'due')} for s in st],
+            'today': plan, 'last': last, 'seconds': seconds_needed(paras),
+            'history': [{'at': t['created'], 'para': t['para'], 'method': t['method'], 'ok': bool(t['ok']),
+                         'heat': [x['heat'] for x in json.loads(t['result'])['sentences']] if t['result'] else None} for t in tries]}, 200
+
+
+def paste(c, uid, data):
+    """POST /api/next/recite/paste {text, title, purpose, strict, due, minutes}: pasted text, saved as the learner's own
+    article (its read-aloud voice for them only). Its own route: under 14 it waits for a guardian (privacy_service)."""
+    if not isinstance(data.get('text'), str):
+        return {'error': '参数不正确'}, 400
+    return create(c, uid, data)
+
+
+def choose(c, uid, data):
+    """POST /api/next/recite/new {pack, purpose, strict, due, minutes}: a 课文 or an article of the learner's, as it is."""
+    if 'text' in data:
+        return {'error': '参数不正确'}, 400
+    return create(c, uid, data)
+
+
+def create(c, uid, data):
+    """A text to learn (paste / choose). The same text twice is the same record: what was sent again is changed, the
+    rest kept."""
+    purpose = data['purpose'] if isinstance(data.get('purpose'), str) and data['purpose'] in PURPOSES else 'other'
+    strict = data['strict'] if isinstance(data.get('strict'), str) and data['strict'] in STRICT else PURPOSES[purpose]
+    due, err = _due(data.get('due'))
+    if err:
+        return err
+    minutes = data.get('minutes') if data.get('minutes') in (10, 15, 25) else 15
+    own = 0
+    if isinstance(data.get('text'), str):
+        res, status = __import__('import_service').save(c, uid, {'text': data['text'], 'title': data.get('title')}, recite=True)
+        if status != 200:
+            return res, status
+        pack, own = res['id'], 0 if res.get('existing') else 1
+    else:
+        pack = str(data.get('pack') or '')
+        if not nx._pack_row(c, uid, pack):
+            return {'error': '材料不存在'}, 404
+    old = c.execute('SELECT id FROM next_recite WHERE user_id=? AND pack=?', (uid, pack)).fetchone()
+    if old:
+        sent = set(data) | ({'strict'} if 'purpose' in data else set())  # a new purpose brings its strictness, unless one was sent
+        sets = {k: v for k, v in (('purpose', purpose), ('strict', strict), ('due', due), ('minutes', minutes)) if k in sent}
+        sets['archived'] = None
+        c.execute('UPDATE next_recite SET ' + ', '.join(f'{k}=?' for k in sets) + ' WHERE id=?', (*sets.values(), old['id']))
+        c.commit()
+        return {'id': old['id'], 'existing': True}, 200
+    cur = c.execute('INSERT INTO next_recite(user_id, pack, own_pack, purpose, strict, due, minutes, created) VALUES(?,?,?,?,?,?,?,?)',
+                    (uid, pack, own, purpose, strict, due, minutes, time.time()))
+    c.commit()
+    return {'id': cur.lastrowid, 'existing': False}, 200
+
+
+def edit(c, uid, data):
+    """POST /api/next/recite/edit {id, purpose?, strict?, due?, minutes?, outline?, archived?}."""
+    row = _row(c, uid, data.get('id'))
+    if not row:
+        return {'error': '稿子不存在'}, 404
+    sets = {}
+    if isinstance(data.get('purpose'), str) and data['purpose'] in PURPOSES:
+        sets['purpose'] = data['purpose']
+    if isinstance(data.get('strict'), str) and data['strict'] in STRICT:
+        sets['strict'] = data['strict']
+    if 'due' in data:
+        due, err = _due(data.get('due'))
+        if err:
+            return err
+        sets['due'] = due
+    if data.get('minutes') in (10, 15, 25):
+        sets['minutes'] = data['minutes']
+    if 'archived' in data:
+        sets['archived'] = time.time() if data.get('archived') else None
+    if 'outline' in data:
+        o = data.get('outline')
+        if not isinstance(o, list) or len(o) > 60:
+            return {'error': '提纲格式不对'}, 400
+        clean = []
+        for x in o:
+            x = x if isinstance(x, dict) else {}
+            kws = x.get('keywords') if isinstance(x.get('keywords'), dict) else {}
+            clean.append({'title': str(x.get('title') or '')[:24],
+                          'keywords': {str(k)[:6]: [str(w)[:30] for w in v][:3] for k, v in list(kws.items())[:40] if isinstance(v, list)}})
+        sets['outline'] = json.dumps(clean, ensure_ascii=False)
+    if sets:
+        c.execute('UPDATE next_recite SET ' + ', '.join(f'{k}=?' for k in sets) + ' WHERE id=?', (*sets.values(), row['id']))
+        c.commit()
+    return {'ok': True}, 200
+
+
+def delete(c, uid, data):
+    """POST /api/next/recite/delete {id}: the record, its paragraphs' places and every try go; pasted text saved only
+    for this goes with them (its read-aloud voice too); a 课文 or an article imported before stays."""
+    row = _row(c, uid, data.get('id'))
+    if not row:
+        return {'error': '稿子不存在'}, 404
+    for t in ('next_recite_tries', 'next_recite_paras'):
+        c.execute(f'DELETE FROM {t} WHERE recite=?', (row['id'],))
+    c.execute('DELETE FROM next_recite WHERE id=?', (row['id'],))
+    c.commit()
+    if row['own_pack']:
+        __import__('import_service').delete(c, uid, {'id': row['pack']})
+    return {'ok': True}, 200
+
+
+def _save_para(c, row, para, level, streak):
+    """A paragraph's level and the day it comes back: GAP days, fewer when the day is nearer (at least tomorrow)."""
+    gap = GAP.get(level, 1)
+    left = days_left(row['due'])
+    if left is not None:
+        gap = max(1, min(gap, left))
+    nxt = day(time.time() + gap * 86400)
+    c.execute('INSERT INTO next_recite_paras(user_id, recite, para, level, streak, next_day, updated) VALUES(?,?,?,?,?,?,?) '
+              'ON CONFLICT(recite, para) DO UPDATE SET level=excluded.level, streak=excluded.streak, next_day=excluded.next_day, '
+              'updated=excluded.updated', (row['user_id'], row['id'], para, level, streak, nxt, time.time()))
+
+
+def self_mark(c, uid, data):
+    """POST /api/next/recite/self {id, para, level, ok | ratios}: the mark at a level said without the coach's check
+    (1 听熟: heard it twice; 2 跟读: ratios, each sentence's share of words the 跟读 heard; 3–5: 「说对了」 / 「卡住了」).
+    Two in a row move a cued level up (step); 要点 goes from 跟读 to 关键词."""
+    row = _row(c, uid, data.get('id'))
+    if not row:
+        return {'error': '稿子不存在'}, 404
+    p, _ = _body(c, uid, row['pack'])
+    n = len(layout(p['body'])) if p else 0
+    para, level = data.get('para'), data.get('level')
+    if not isinstance(para, int) or isinstance(para, bool) or not 0 <= para < n or level not in (1, 2, 3, 4, 5):
+        return {'error': '参数不正确'}, 400
+    st = _states(c, row, n)[para]
+    if st['level'] != level:
+        return {'error': '这一段已经不在这一级了，刷新一下'}, 409
+    if level == 2:
+        ratios = data.get('ratios')
+        if not isinstance(ratios, list) or not ratios or not all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in ratios):
+            return {'error': '参数不正确'}, 400
+        ok = shadow_passed(ratios)
+    else:
+        ok = bool(data.get('ok'))
+    lv, streak = step(level, st['streak'], ok, strict=row['strict'])
+    _save_para(c, row, para, lv, streak)
+    if level == 1:  # only listened: 听过, kept on the text, not a try (B1: a try is something said, and counts as a 学习日)
+        c.execute('UPDATE next_recite SET heard=? WHERE id=?', (time.time(), row['id']))
+    else:
+        c.execute('INSERT INTO next_recite_tries(user_id, recite, para, method, ok, created) VALUES(?,?,?,?,?,?)',
+                  (uid, row['id'], para, LEVELS[level - 1], int(ok), time.time()))
+    c.commit()
+    return {'level': lv, 'streak': streak, 'up': lv > level}, 200
+
+
+# ---------- for other areas: the path page (B9) and 今日 (B1) ----------
+def recite_progress(c, uid):
+    """路径页 (B9): {'done': texts learnt (背过, plan 2.6), 'current': {'title', 'level', 'open'} of the text being learnt
+    (the nearest day first), or None}. The level is the lowest of its paragraphs, shown as grey text only (B9: only
+    背过 counts for a milestone)."""
+    if not uid or not on():
+        return {'done': 0, 'current': None}
+    done, live = 0, []
+    for r in c.execute('SELECT * FROM next_recite WHERE user_id=?', (uid,)).fetchall():
+        s = _summary(c, r)
+        if not s:
+            continue
+        if s['learnt']:
+            done += 1
+        elif not s['archived']:
+            live.append(s)
+    cur = min(live, key=_nearest) if live else None
+    return {'done': done, 'current': {'title': cur['title'], 'level': min(cur['levels'] or [1]), 'open': cur['open']} if cur else None}
+
+
+def recite_today(c, uid):
+    """今日 (B1): the step for 「今天的计划」 when a text has a day: {'title', 'minutes', 'days_left', 'open', 'state':
+    'todo' | 'heard' | 'done'} (heard: only listened today; done: a level said or passed today), or None (no text with a
+    day, or the day has passed)."""
+    if not uid or not on():
+        return None
+    best = None
+    for r in c.execute('SELECT * FROM next_recite WHERE user_id=? AND due IS NOT NULL AND archived IS NULL', (uid,)).fetchall():
+        left = days_left(r['due'])
+        if left is None or left < 0 or (best and left >= best[1]):
+            continue
+        s = _summary(c, r)  # a text whose article was deleted is skipped, not in the way of the next one
+        if s:
+            best = (r, left, s)
+    if not best:
+        return None
+    r, left, s = best
+    now = time.time()
+    start = now - (now + BJ) % 86400  # today's 00:00 in Beijing
+    said = c.execute('SELECT 1 FROM next_recite_tries WHERE recite=? AND created>=?', (r['id'], start)).fetchone()
+    state = 'done' if said else 'heard' if (r['heard'] or 0) >= start else 'todo'
+    return {'title': s['title'], 'minutes': r['minutes'], 'days_left': left, 'open': s['open'], 'state': state}
+
+
+def prune(c, now=None):
+    """Once a day with the AI results (ai_quota.prune): tries older than KEEP_DAYS go."""
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_recite_tries'").fetchone():
+        return c.execute('DELETE FROM next_recite_tries WHERE created<?', ((now or time.time()) - KEEP_DAYS * 86400,)).rowcount
+    return 0
+
+
+GETS = {'/api/next/recite': lambda c, uid, q: list_all(c, uid), '/api/next/recite/one': one}
+POSTS = {'/api/next/recite/paste': paste, '/api/next/recite/new': choose, '/api/next/recite/edit': edit, '/api/next/recite/delete': delete,
+         '/api/next/recite/self': self_mark}
+
+
+def get(c, uid, path, q):
+    if path not in GETS:
+        return None
+    return GETS[path](c, uid, q) if on() else OFF
+
+
+def post(c, uid, path, data):
+    if path not in POSTS:
+        return None
+    return POSTS[path](c, uid, data) if on() else OFF

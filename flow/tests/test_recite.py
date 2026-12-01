@@ -112,7 +112,7 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(res['passed'])
 
     def test_changed_words_matter_word_for_word_and_not_for_the_points(self):
-        swap = {7: 'It did not need to be pretty.'}
+        swap = {7: 'It was not required to be pretty.'}  # three words in other words: the sentence is reworded
         judged = {(ti, hi): 'same' for op, ti, hi in r.align(r.words(' '.join(TEXT)), r.words(said(swap=swap))) if op == 'sub'}
         word = r.check(PARAS, said(swap=swap), r.WORD, judged)
         point = r.check(PARAS, said(swap=swap), r.POINT, judged)
@@ -150,6 +150,62 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(r.shadow_passed([0.9, 1.0]))
         self.assertFalse(r.shadow_passed([0.9, 0.7]))
         self.assertFalse(r.shadow_passed([]))
+
+
+class ReviewFixTests(unittest.TestCase):
+    """What an independent review found (2026-12-01) and is fixed: each one stays fixed."""
+
+    @staticmethod
+    def judged(swap, kind):
+        return {(ti, hi): kind for op, ti, hi in r.align(r.words(' '.join(TEXT)), r.words(said(swap=swap))) if op == 'sub'}
+
+    def test_a_sentence_only_partly_said_has_a_finding_and_a_method(self):
+        res = r.check(PARAS, said(swap={2: 'Today I want to tell you how much I hate apples and pears.'}))
+        self.assertEqual(res['sentences'][2]['heat'], r.HEAT_HALT)
+        self.assertIn('part', [f['code'] for f in res['findings']])
+        self.assertFalse(res['passed'])
+        self.assertEqual(r.recommend([{'level': 6, 'due': True}] * 5, 10, res['findings'])[0]['method'], 'keywords')
+
+    def test_word_for_word_is_the_strictest(self):
+        swap = {9: 'At first my sentences were short and fill of mistakes.'}
+        res = r.check(PARAS, said(swap=swap), r.WORD, self.judged(swap, 'misread'))
+        self.assertFalse(res['passed'])  # a misread word is grey, and grey never passes 逐字
+        self.assertEqual([f['code'] for f in res['findings']], ['misread'])
+        self.assertEqual(r.recommend([{'level': 6, 'due': True}] * 5, 10, res['findings'])[0]['method'], 'shadow')
+
+    def test_one_synonym_is_no_worse_than_any_other_changed_word(self):
+        swap = {1: 'Three years ago I could not buy a coffee in English.'}
+        heats = [r.check(PARAS, said(swap=swap), r.WORD, self.judged(swap, k))['sentences'][1]['heat'] for k in ('same', 'other')]
+        self.assertEqual(heats, [r.HEAT_SMALL, r.HEAT_SMALL])
+
+    def test_a_sentence_said_late_does_not_mark_the_one_it_landed_beside(self):
+        res = r.check(PARAS, ' '.join(TEXT[:2] + [TEXT[4]] + TEXT[2:4] + TEXT[5:]))
+        self.assertTrue(res['sentences'][4]['moved'])
+        self.assertEqual(res['sentences'][1]['heat'], r.HEAT_FULL)
+        self.assertNotIn('changed', [f['code'] for f in res['findings']])
+
+    def test_checking_one_paragraph_names_it_by_its_own_number(self):
+        res = r.check([PARAS[3]], '', key=r.key_sentences(PARAS))
+        self.assertEqual((res['findings'][0]['code'], res['findings'][0]['para']), ('left', 3))
+
+    def test_the_points_skip_first_letters(self):
+        self.assertEqual(r.step(2, 0, True, strict=r.POINT), (4, 0))
+        self.assertEqual(r.recommend([{'level': 3, 'due': True}], 10, [{'code': 'fine'}], r.POINT)[0]['method'], 'keywords')
+
+    def test_spelt_numbers_and_cannot(self):
+        self.assertEqual(r.words('one hundred and twenty'), ['120'])
+        self.assertEqual(r.words('three thousand five hundred'), ['3500'])
+        self.assertEqual(r.words('bread and butter'), ['bread', 'and', 'butter'])
+        self.assertEqual(r.words('cannot'), r.words("can't"))
+
+    def test_new_paragraphs_start_one_a_day(self):
+        state = [{'level': 3, 'due': True, 'started': True}] + [{'level': 1, 'due': True, 'started': False}] * 5
+        plan = r.today(state, None, 25)
+        self.assertEqual(len([t for t in plan['tasks'] if t['para'] in (1, 2, 3, 4, 5)]), 1)
+        self.assertIsNotNone(plan['alt'])
+
+    def test_outlook_counts_the_days_between_levels(self):
+        self.assertEqual(r.outlook([3], 5, 25), [0])  # 3→4, wait, 4→5, wait: not at 6 by the last day
 
 
 class LadderTests(unittest.TestCase):

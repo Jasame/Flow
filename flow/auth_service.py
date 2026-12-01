@@ -178,9 +178,21 @@ def mask(email):
  return (name[:2]+'***' if len(name)>2 else name[:1]+'***')+'@'+domain
 
 def check(c,email,purpose,code):
- """Consume a code. Returns None when valid, otherwise an error message. Commits its own changes."""
+ """Consume a code. Returns None when valid, otherwise an error message. Commits its own changes.
+ The whole check is one write transaction (BEGIN IMMEDIATE): codes sent at the same moment are compared one after
+ another, so neither the 5 tries a code nor the 20 wrong codes an email a day can be got past by
+ sending many at once, and a code is used only once (2026-11-27: 60 parallel wrong codes were all compared)."""
  code=str(code or '').strip()
  if not re.fullmatch(r'\d{6}',code):return '请输入邮件里的 6 位验证码'
+ immediate(c)
+ try:
+  problem=_check(c,email,purpose,code)
+  c.commit()
+ except BaseException:
+  c.rollback();raise
+ return problem
+
+def _check(c,email,purpose,code):
  # wrong codes for this email and purpose in the last day, across all its codes: past the ceiling even a right one waits
  if c.execute('SELECT COALESCE(SUM(tries),0) FROM email_codes WHERE email=? AND purpose=? AND created>?',(email,purpose,time.time()-86400)).fetchone()[0]>=CODE_FAILS_PER_DAY:
   return '验证码输错的次数太多了，这个邮箱今天先不能再用验证码'+('，可以先用密码登录' if purpose=='login' else '')+'，明天再试'
@@ -188,10 +200,10 @@ def check(c,email,purpose,code):
  if not row or row['expires']<time.time():return '验证码已过期，请重新获取'
  if row['tries']>=TRIES:return '尝试次数过多，请重新获取验证码'
  if not hmac.compare_digest(row['digest'],_hash(row['salt'],code)):
-  c.execute('UPDATE email_codes SET tries=tries+1 WHERE id=?',(row['id'],));c.commit()
+  c.execute('UPDATE email_codes SET tries=tries+1 WHERE id=?',(row['id'],))
   left=TRIES-row['tries']-1
   return '验证码不正确'+('，还可以再试 '+str(left)+' 次' if left>0 else '，请重新获取')
- c.execute('UPDATE email_codes SET used=1 WHERE id=?',(row['id'],));c.commit()
+ if c.execute('UPDATE email_codes SET used=1 WHERE id=? AND used=0',(row['id'],)).rowcount!=1:return '验证码已过期，请重新获取'
  return None
 
 def _signed_up(c,ip,invited):
@@ -263,31 +275,50 @@ def register(c,data,hash_password,ip=''):
  if not link:pv.store(c,u['id'],data)
  return c.execute('SELECT * FROM users WHERE id=?',(u['id'],)).fetchone(),None
 
-def strike(c,key,row,now,window,tries):
- """One more strike for key within window seconds (row: its login_failures row or None); at tries strikes it is paused
- for window seconds. Returns the strikes so far."""
- if row and row['first']>now-window:
-  n=row['count']+1;c.execute('UPDATE login_failures SET count=?,until=? WHERE key=?',(n,now+window if n>=tries else 0,key))
- else:
-  n=1;c.execute('INSERT OR REPLACE INTO login_failures(key,count,first,until) VALUES(?,1,?,0)',(key,now))
- c.execute('DELETE FROM login_failures WHERE first<? AND until<?',(now-86400,now));c.commit()
- return n
+def immediate(c):
+ """Start a write transaction now (BEGIN IMMEDIATE), so a read and the write that follows it are one step for every
+ other request: the site answers requests on many threads at once."""
+ if c.in_transaction:c.commit()
+ c.execute('BEGIN IMMEDIATE')
 
-def failed(c,key,row,now):
- """One more wrong password for this account (key u:<id>): 5 in 15 minutes pause password login, and 注销账号
- (account_data.erase), for 15 minutes. Returns the count so far."""
- return strike(c,key,row,now,LOCK_WINDOW,LOCK_TRIES)
+def take_try(c,key,window,tries,now=None):
+ """Count one try for key BEFORE the check it guards, in one write transaction (2026-11-27: 40 wrong passwords sent at
+ the same moment all read count 0 and wrote count 1, so none was paused). Returns (n, until): n the tries in this
+ window counting this one; until, when key was already paused, the end of that pause (this try is then neither
+ counted nor checked, and the pause is not made longer), else 0. The try that reaches tries starts the pause; a caller
+ whose check passes clears the row. After a pause has ended the count starts again from 1."""
+ now=time.time() if now is None else now
+ immediate(c)
+ try:
+  row=c.execute('SELECT * FROM login_failures WHERE key=?',(key,)).fetchone()
+  if row and row['until']>now:
+   c.commit();return row['count'],row['until']
+  if row and row['first']>now-window and not row['until']:
+   n=row['count']+1;c.execute('UPDATE login_failures SET count=?,until=? WHERE key=?',(n,now+window if n>=tries else 0,key))
+  else:
+   n=1;c.execute('INSERT OR REPLACE INTO login_failures(key,count,first,until) VALUES(?,1,?,?)',(key,now,now+window if tries<=1 else 0))
+  c.execute('DELETE FROM login_failures WHERE first<? AND until<?',(now-86400,now))
+  c.commit()
+ except BaseException:
+  c.rollback();raise
+ return n,0
+
+def strike(c,key,row,now,window,tries):
+ """One more strike for key within window seconds; at tries strikes it is paused for window seconds. Returns the
+ strikes so far. (row is no longer read: take_try reads it again inside its own transaction.)"""
+ return take_try(c,key,window,tries,now)[0]
 
 def own_password(c,uid,given,verify,wrong):
  """The account's own password typed again (改密码, 绑定邮箱): None when right, else the message (wrong + how many
- tries are left). 5 wrong in 15 minutes pause this check for 15 minutes; password login has its own lock."""
- key='pw:%d'%uid;now=time.time();row=c.execute('SELECT * FROM login_failures WHERE key=?',(key,)).fetchone()
- if row and row['until']>now:return '当前密码错了太多次，请 %d 分钟后再试'%max(1,round((row['until']-now)/60))
+ tries are left). 5 wrong in 15 minutes pause this check for 15 minutes; password login has its own lock. The try is
+ counted before the password is checked (take_try), so tries sent at once cannot get past the pause."""
+ key='pw:%d'%uid;n,until=take_try(c,key,LOCK_WINDOW,LOCK_TRIES)
+ if until:return '当前密码错了太多次，请 %d 分钟后再试'%max(1,round((until-time.time())/60))
  stored=c.execute('SELECT password FROM users WHERE id=?',(uid,)).fetchone()[0]
  if verify(str(given or ''),stored):
-  if row:c.execute('DELETE FROM login_failures WHERE key=?',(key,));c.commit()
+  c.execute('DELETE FROM login_failures WHERE key=?',(key,));c.commit()
   return None
- left=LOCK_TRIES-failed(c,key,row,now)
+ left=LOCK_TRIES-n
  return wrong+('，再错 %d 次会暂停 15 分钟'%left if 0<left<=2 else '，已暂停 15 分钟' if left<=0 else '')
 
 def login(c,data,verify,ip=''):
@@ -307,13 +338,15 @@ def login(c,data,verify,ip=''):
  u=owner(c,normalize(name)) if '@' in name and normalize(name) else c.execute('SELECT * FROM users WHERE username=?',(name,)).fetchone()
  # One lock per account (or per name tried, when there is no such account, so both read the same).
  key='u:%d'%u['id'] if u else 'n:'+hashlib.sha256(name.lower().encode()).hexdigest()
- now=time.time();row=c.execute('SELECT * FROM login_failures WHERE key=?',(key,)).fetchone()
- if row and row['until']>now:
-  return None,({'error':'密码错了太多次，这个账号的密码登录暂停 %d 分钟。可以用「验证码登录」或「忘记密码」。'%max(1,round((row['until']-now)/60)),'code':'locked'},429)
+ # The try is counted before the password is checked (take_try): tries sent at once are each counted, and none past
+ # the fifth is checked.
+ n,until=take_try(c,key,LOCK_WINDOW,LOCK_TRIES)
+ if until:
+  return None,({'error':'密码错了太多次，这个账号的密码登录暂停 %d 分钟。可以用「验证码登录」或「忘记密码」。'%max(1,round((until-time.time())/60)),'code':'locked'},429)
  if not u or not verify(p,u['password']):
-  left=LOCK_TRIES-failed(c,key,row,now)
+  left=LOCK_TRIES-n
   return None,({'error':'用户名、邮箱或密码不正确'+('，再错 %d 次会暂停 15 分钟'%left if 0<left<=2 else '，密码登录已暂停 15 分钟' if left<=0 else '')},401)
- if row:c.execute('DELETE FROM login_failures WHERE key=?',(key,));c.commit()
+ c.execute('DELETE FROM login_failures WHERE key=?',(key,));c.commit()
  return u,None
 
 def reset(c,data,hash_password,ip=''):
