@@ -251,6 +251,7 @@ flow/placement_content.py
 flow/practice_service.py
 flow/privacy_service.py
 flow/progress_service.py
+flow/pron_score.py
 flow/public/about.css
 flow/public/about.html
 flow/public/about.js
@@ -429,6 +430,7 @@ flow/tests/test_practice.py
 flow/tests/test_practice_hub.py
 flow/tests/test_privacy.py
 flow/tests/test_progress.py
+flow/tests/test_pron_score.py
 flow/tests/test_quota.py
 flow/tests/test_recite.py
 flow/tests/test_recite_api.py
