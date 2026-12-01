@@ -26,7 +26,7 @@
     if (!cd) return '';
     const book = zhEn(`《${esc(cd.book_title)}》`, `“${esc(enText(cd.book_title))}”`), btn = (n, label) => `<button class="btn primary small" type="button" data-daily="${n}" data-tap="exam-pace">${label}</button>`;
     const slow = cd.daily && cd.plan_days >= 7 && cd.week_avg < cd.daily * 0.7 ? zhEn(`<p class="small">最近 7 天平均每天只学了 ${cd.week_avg} 个新词，比计划的 ${cd.daily} 个少：计划的数要每天学完才算数。</p>`,
-      `<p class="small">In the last 7 days you learned ${cd.week_avg} new words a day on average, below the ${cd.daily} in your plan. The plan only works if you finish it every day.</p>`) : '';
+      `<p class="small">In the last 7 days you learned ${enCount(cd.week_avg, 'new word')} a day on average, below the ${cd.daily} in your plan. The plan only works if you finish it every day.</p>`) : '';
     let head = '', body = '', act = '';
     if (cd.status === 'past') { head = '考试日期已经过了'; body = zhEn(`<p class="small">${mdDay(cd.date)} 已经过了。下一个考试是什么？改一下考试和日期，倒计时就会重新算。</p>`,
       `<p class="small">${mdDay(cd.date)} has passed. What is your next exam? Change the exam and date to start a new countdown.</p>`); act = '<button class="btn small" type="button" data-goal-edit>改考试或日期</button>'; }
@@ -180,7 +180,7 @@
     if (!left) return zhEn(`离考试还有 ${days} 天，这本词书都学过了。`, `${toGo}. You have studied this whole word book.`);
     return zhEn(`离考试还有 ${days} 天，最后 ${days - study} 天留着复习，前 ${study} 天要学完剩下的 ${num(left)} 个词：每天需要 ${need} 个新词` +
       (daily >= need ? '，现在选的够了。' : need > 40 ? `。太多了，记不住：建议每天 40 个，先背最常用的前 ${num(40 * study)} 个。` : `；现在选的每天 ${daily} 个跟不上。`),
-      `${toGo}. Keep the last ${enCount(days - study, 'day')} for review and learn the ${enCount(left, 'word')} left in ${enCount(study, 'day')}: ${enCount(need, 'new word')} a day` +
+      `${toGo}. ${days === study ? 'Learn' : `Keep the last ${days - study === 1 ? 'day' : enCount(days - study, 'day')} for review and learn`} the ${enCount(left, 'word')} left in ${enCount(study, 'day')}: ${enCount(need, 'new word')} a day` +
       (daily >= need ? '. Your choice is enough.' : need > 40 ? `. That is too many to remember: try 40 a day, the ${num(40 * study)} most common words first.` : `. ${daily} a day is not enough.`));
   }
 

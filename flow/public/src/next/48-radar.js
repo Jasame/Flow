@@ -61,7 +61,7 @@
           ${d.score == null ? `<div class="small muted">还没有数据 · <a class="link" href="${DIM_TEST[d.id]}">测一测</a></div>` : `
           <div class="rbar"><span class="vbar"><i data-w="${d.score}"></i></span><b class="num">${d.score}</b>${delta ? `<span class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : ''}${delta}</span>` : ''}${spark(r.history.map(h => h.scores[d.id]))}</div>
           <div class="tiny muted">${zhEn(`现在约 ${esc(d.level)} · ${CONF[d.confidence] || ''}${d.assessed ? '（' + zhDate(d.assessed) + ' 测评）' : '（来自平时练习）'}`, `Now about ${esc(d.level)} · ${radarWhen(d)}`)}
-            · <a class="link" href="${DIM_TEST[d.id]}">${!d.assessed ? '去测' : d.due ? '该测了' : '重测'}</a>${r.gap === d.id ? `<a class="link rgap" href="${d.href}">差距最大：${esc(d.tip)}</a>` : ''}</div>`}</div>`; }).join('')}
+            · <a class="link" href="${DIM_TEST[d.id]}">${!d.assessed ? '去测' : d.due ? zhEn('该测了', 'Retest now') : '重测'}</a>${r.gap === d.id ? `<a class="link rgap" href="${d.href}">差距最大：${esc(d.tip)}</a>` : ''}</div>`}</div>`; }).join('')}
         ${r.gap ? `<p class="small muted radar-gap">${esc(r.dims.find(d => d.id === r.gap).label)}离目标最远，每天的计划会多安排这方面的练习。</p>` : ''}</section>
       <p class="muted small radar-about">${esc(r.note)}</p>
       <details class="card flat fold" id="abFold"><summary><b>按平时练习估计</b><span class="tiny muted">近 45 天 · 8 项，含翻译和发音</span></summary><div id="abSlot"><p class="muted small"><span class="spin"></span></p></div></details></div>`;

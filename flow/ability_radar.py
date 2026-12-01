@@ -324,7 +324,7 @@ TASK_EN = {
         'Some say young people should work for a few years before a master\'s degree. Do you agree? Give reasons and examples.',
     'Describe something you changed your mind about.': 'Describe something you changed your mind about: what you thought before, and why that changed.',
     'Should cities ban private cars from their centres?': 'Should cities keep private cars out of their centers? Weigh both sides and give your position.',
-    'How will AI change the way people learn languages?': 'Talk about how AI will change language learning: what chances and what risks it brings.',
+    'How will AI change the way people learn languages?': 'Talk about how AI will change language learning: what opportunities and risks it brings.',
     'Write a message inviting a friend to dinner.': 'Write a message inviting a friend to dinner at your home this weekend. Say when, where and what to bring.',
     'Write an email to your teacher about missing a class.':
         "Write an email to your teacher: you can't come to next week's class. Explain why and ask how to catch up.",

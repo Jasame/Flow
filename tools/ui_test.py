@@ -5291,6 +5291,40 @@ def english_exam_walk(pw):
         go(pg, '#/radar'); pg.wait_for_selector('.rdr'); pg.click('#abFold summary'); pg.wait_for_selector('#abSlot .ab', timeout=8000)
         state(pg, 'radar-tested')
         go(pg, '#/radar/test'); state(pg, 'tests-after')
+        # the radar and the list of tests as they are weeks later (the answer changed on the way): due again, nothing measured
+        radar = lambda url: url.split('?')[0].endswith('/api/next/radar')
+        for name, one in (('due', {'assessed': time.time() - 40 * 86400, 'due': True, 'confidence': 'medium', 'score': 50, 'level': 'B1'}),
+                          ('fresh', {'assessed': time.time(), 'due': False, 'confidence': 'high', 'score': 100, 'level': 'B2'}),
+                          ('none', {'assessed': None, 'due': True, 'confidence': None, 'score': None, 'level': None, 'prev_score': None})):
+            def aged(route):
+                res = route.fetch(); o = res.json()
+                for d in o['dims']:
+                    d.update(one)
+                o['due'] = [d['id'] for d in o['dims'] if d['due']]
+                if name == 'none':
+                    o.update(gap=None, before=None, history=[], goals_chosen=False)
+                route.fulfill(response=res, json=o)
+            pg.route(radar, aged)
+            for h in ('#/radar', '#/radar/test'):
+                pg.goto(BASE + '/' + h, wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+                state(pg, f"radar-{name}{'-tests' if h.endswith('test') else ''}", shot=name == 'due')
+            pg.unroute(radar)
+        # a listening test whose text has no recording (read sentence by sentence), and a test with no text to give
+        test = lambda url: url.split('?')[0].endswith('/api/next/assess/test')
+
+        def silent(route):
+            res = route.fetch(); o = res.json()
+            for x in o['passages']:
+                x['audio']['voices'] = []
+            route.fulfill(response=res, json=o)
+        pg.route(test, silent)
+        pg.goto(BASE + '/#/radar/test/listening', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+        pg.click('#aPlay'); pg.wait_for_timeout(1500); state(pg, 'test-listening-no-recording', shot=False)
+        pg.unroute(test)
+        pg.route(test, lambda route: route.fulfill(json={'kind': 'reading', 'passages': [], 'minutes': 6}))
+        pg.goto(BASE + '/#/radar/test/reading', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+        state(pg, 'test-empty', pg.query_selector('#view .empty') is not None, shot=False)
+        pg.unroute(test)
         # my exam's sheet (from 我的), the word plan's date line, and no exam chosen
         go(pg, '#/me'); state(pg, 'me', 'CET-4' in said(pg, '#meExamV'), shot=False)
         pg.click('#meExam'); pg.wait_for_selector('#egSave'); state(pg, 'sheet')
@@ -5303,6 +5337,10 @@ def english_exam_walk(pw):
         go(pg, '#/me'); pg.click('#meExam'); pg.wait_for_selector('#egSave'); pg.click('#sheetCard [data-exam=""]'); pg.click('#egSave')
         pg.wait_for_selector('.toast.show'); state(pg, 'no-exam-saved', shot=False)
         go(pg, '#/exam'); pg.wait_for_selector('#exInvite'); state(pg, 'no-exam')
+        # from the list: another exam's word book taken, then that exam set as mine
+        go(pg, '#/exam/cet6'); pg.wait_for_selector('#exBook'); pg.click('#exBook')
+        pg.wait_for_selector('.toast.show'); state(pg, 'list-book-changed', 'new words a day' in said(pg, '.toast.show'), shot=False)
+        pg.wait_for_selector('#exGoal'); pg.click('#exGoal'); pg.wait_for_selector('.sp-pace'); state(pg, 'list-goal-set', shot=False)
         check(dev, 'exam walk: no script errors', not errs, errs[:3])
         ctx.close()
         ctx, pg, errs = context(None)
