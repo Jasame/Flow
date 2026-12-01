@@ -551,6 +551,8 @@ class NextAudioTests(unittest.TestCase):
                 nx.phase1_use('')
                 self.assertEqual(nx.post(c, 1, '/api/next/identity', {'identity': 'tem', 'grade': 2})[1], 404)
                 self.assertNotIn('identity', nx.profile(c, 1))
+                nx.save_profile(c, 1, {'level': 'B1', 'identity': 'school'})  # off: the field is not kept either
+                self.assertIsNone(c.execute('SELECT identity FROM next_profiles WHERE user_id=1').fetchone()[0])
             with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
                 nx.phase1_use('')
                 self.assertEqual(nx.profile(c, 1)['identity'], None)

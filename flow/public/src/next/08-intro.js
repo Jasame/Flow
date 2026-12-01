@@ -392,8 +392,12 @@
     if (s.id === 'who') identityWire(page, st);
     if (s.id === 'goals') {
       // 你现在是…… gives 学英语为了什么 its start, however this step is reached (until the learner picks here themselves)
-      const fill = !st.goalsTouched && identityGoals(st);
-      if (fill) { st.goals = fill.goals.slice(); st.exam = fill.exam || ''; }
+      // (a start it gave earlier is taken back when the answer changes to one with none: 中学生, 不想说, no grade)
+      if (!st.goalsTouched) {
+        const fill = identityGoals(st);
+        if (fill) { st.goals = fill.goals.slice(); st.exam = fill.exam || ''; st.filled = true; }
+        else if (st.filled) { st.goals = []; st.exam = ''; st.filled = false; }
+      }
       const sync = () => {
         page.querySelectorAll('[data-ig]').forEach(b => {
           const on = st.goals.includes(b.dataset.ig), main = on && st.goals.length > 1 && b.dataset.ig === st.goals[0];
@@ -439,6 +443,7 @@
                      ...(phase1On() ? { identity: st.identity || null, grade: st.grade || null } : {}) };
       const b = INTRO.el.querySelector('.intro-go .intro-next'); INTRO.busy = true; b.disabled = true;
       try { await welcomeSave(prof, false); } catch (x) { INTRO.busy = false; if (b) b.disabled = false; toast(x.message); return; }
+      if (phase1On()) TIPS.mark('identity');  // asked here (不想说 too): 今日 does not ask again
       INTRO.busy = false;
       if (location.hash !== '#/') location.hash = '#/';
     }

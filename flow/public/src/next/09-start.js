@@ -122,6 +122,7 @@
       const prof = { goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, minutes: st.minutes, exam, exam_date: date, weekly_goal: st.days,
                      ...(phase1On() ? { identity: st.identity, grade: st.grade } : {}) };
       try { await welcomeSave(prof, edit); } catch (x) { btn.disabled = false; toast(x.message); return; }
+      if (phase1On()) TIPS.mark('identity');  // asked on this page (不想说 too): 今日 does not ask again
       location.hash = edit ? '#/me' : '#/';
     };
     // 新手引导 v2 (08-intro.js): a new learner gets 欢迎 and these choices one at a time over this page, once (跳过: this page)
@@ -131,7 +132,11 @@
   async function welcomeSave(prof, edit) {
     let made = null;
     if (S.user) made = (await api('/api/next/profile', prof)).plan_made;
-    S.placed = ''; S.guest = { ...(S.guest || {}), ...prof }; save('flow-next-guest', S.guest);
+    S.placed = ''; S.guest = { ...(S.guest || {}), ...prof };
+    // 你现在是…… belongs to the account once signed in: not kept on this device, so it never goes to the next account here
+    // (a guest's stays until it is saved to the account they make)
+    if (S.user) { delete S.guest.identity; delete S.guest.grade; }
+    save('flow-next-guest', S.guest);
     document.body.classList.remove('onboarding');
     await refreshHome(); S.homeFresh = true;
     if (made) toast(`已为你建好《${made.title}》每天 ${made.daily_new} 个新词`); else if (edit) toast('已保存');

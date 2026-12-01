@@ -5360,9 +5360,12 @@ def start_run(pw):
         start = pg.evaluate("""() => [document.querySelector('.intro-step.cur .intro-t').textContent,
           [...document.querySelectorAll('.intro-step.cur [data-ig][aria-pressed=true]')].map(b => b.dataset.ig),
           (document.querySelector('.intro-step.cur [data-ie][aria-checked=true]') || {dataset: {}}).dataset.ie]""")
+        pg.click('[data-intro="back"]'); pg.wait_for_timeout(600)  # back, now 中学生: the start 英语专业 gave is taken back (D2: none for 中学生)
+        pg.click('.intro-step.cur [data-iv="school"]'); pg.click(nxt); pg.wait_for_timeout(600)
+        again = pg.evaluate("() => [...document.querySelectorAll('.intro-step.cur [data-ig][aria-pressed=true]')].map(b => b.dataset.ig)")
         ctx.close()
-        check(dev, '开局 on: 你现在是…… after 欢迎; 英语专业 · 大二 starts 学英语为了什么 at 考试 · 专四 (the learner can change it)',
-              t2 == '你现在是……' and start == ['你学英语主要为了什么？', ['exam'], 'tem4'] and not errs, (t2, start, errs[:2]))
+        check(dev, '开局 on: 你现在是…… after 欢迎; 英语专业 · 大二 starts 学英语为了什么 at 考试 · 专四 (the learner can change it); changed to 中学生, nothing is picked for them',
+              t2 == '你现在是……' and start == ['你学英语主要为了什么？', ['exam'], 'tem4'] and again == [] and not errs, (t2, start, again, errs[:2]))
         # a new account without settings: the page, written to the account in one call; 今日 then suggests a test
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['fresh']['token'], 'url': BASE}])
