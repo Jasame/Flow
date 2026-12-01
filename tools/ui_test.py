@@ -185,7 +185,7 @@ COVER_JS = """() => {
   const els = [...document.querySelectorAll('#view button:not([disabled]), #view a.btn, #view a.link')].filter(e => e.offsetParent !== null && !(e.closest('details:not([open])') && !e.closest('summary')));
   const last = els[els.length - 1]; if (!last) return null;
   let r = last.getBoundingClientRect();
-  const head = document.getElementById('bar').getBoundingClientRect().bottom;
+  const b = document.getElementById('bar').getBoundingClientRect(), head = b.width && b.width < innerWidth / 2 ? 0 : b.bottom;  // from 960 the bar is the left column
   if (r.top < head) { scrollBy(0, r.top - head - 12); r = last.getBoundingClientRect(); }  // a short page: it was under the top bar
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
   if (y > innerHeight || y < 0) return 'offscreen ' + Math.round(y) + ' of ' + innerHeight;
@@ -377,6 +377,8 @@ def run_device(pw, dev, opts):
     pg.click('#sheet [data-rate="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
     check(dev, 'listen: 「1×」 opens 播放设置 (语速, 每句, 句后) and the bar follows the speed', s125 == '1.25×' and (pg.text_content('.mini-player .speed-set') or '') == '1×', s125)
     if dev == 'phone-land':
+        bh = pg.evaluate("() => { const b = document.querySelector('.mini-player').getBoundingClientRect(); return [Math.round(b.height), innerHeight, [...document.querySelectorAll('.mini-player button, .mini-player .mp-seek')].every(e => { const r = e.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right + 1 && r.bottom <= b.bottom + 1; })]; }")
+        check(dev, 'listen: sideways the bar is short (80 px or less) with everything inside it', bh[0] <= 80 and bh[2], bh)
         pa = pg.evaluate("() => { const r = document.getElementById('playAll').getBoundingClientRect(); return [Math.round(r.bottom), innerHeight]; }")
         check(dev, 'listen: a phone held sideways shows 播放全文 on the first screen (a short study header)', pa[0] <= pa[1], pa)
     pg.click('#view [data-mode="shadow"]'); pg.wait_for_selector('#view .line.sh', timeout=5000)
@@ -1382,6 +1384,26 @@ def ios_audio_run(pw):
             check(dev, f"no script errors (语速 1.5×{', 标准' if query else ''})", not errs, errs[:3])
             pg.evaluate("(m => { const b = m && !m.hidden && m.querySelector('.stop'); if (b) b.click(); })(document.querySelector('.mini-player'))")
             ctx.close()
+        # 语速 0.75× on an iPhone, AI 朗读 sentence by sentence (the user, 2026-12-01: 「变速声音不对」): never through Web
+        # Audio, whose speed moves the pitch; the <audio>, pitch kept, and still 0.75× on the next sentence's new file
+        ctx, pg, errs, asked = page()
+        imp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                          "body: JSON.stringify({title: '慢速', text: t})}).then(r => r.json())",
+                          ['The small café opens at seven every morning. I order the same cup of tea each day. The owner knows my name and my favourite seat. We rarely talk for very long. Outside, the buses are already full of people. By eight the room is warm and loud.', cfg['learners']['phone']['csrf']])
+        assert imp.get('id'), imp
+        pg.evaluate("localStorage.setItem('flow-next-rate', '0.75')")
+        pg.goto(base + '/#/m/' + imp['id'] + '/listen', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+        pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll')
+        pg.evaluate("(() => { window.__rates = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { const a = this; setTimeout(() => { if (/\\/audio\\/(own|tts)\\/|^blob:/.test(a.src) && a.duration > 0.5) window.__rates.push([a.src, a.playbackRate, a.preservesPitch]); }, 120); return p.apply(this, arguments); }; })()")
+        n = len(pg.evaluate('window.__wa.starts')); pg.click('#playAll')
+        try: pg.wait_for_function("new Set((window.__rates || []).map(x => x[0])).size >= 2", timeout=15000)
+        except Exception: pass
+        got = pg.evaluate('window.__rates'); wa = pg.evaluate('window.__wa.starts')[n:]
+        check(dev, '语速 0.75×, AI 朗读: each sentence on its <audio> at 0.75× with the pitch kept, nothing through Web Audio',
+              len({x[0] for x in got}) >= 2 and all(x[1] == 0.75 and x[2] for x in got) and all(w['rate'] == 1 for w in wa), (got[:4], wa))
+        check(dev, 'no script errors (语速 0.75×)', not errs, errs[:3])
+        pg.evaluate("localStorage.removeItem('flow-next-rate'); localStorage.removeItem('flow-progress')")
+        ctx.close()
         # a whole text: <audio> (the lock screen controls it), named, and a pause from outside shows on the page
         ctx, pg, errs, asked = page(narration=True)
         pg.evaluate("location.hash = '#/m/" + pid + "/listen'"); settle(pg, '#playAll'); pg.wait_for_timeout(600)
@@ -2277,6 +2299,92 @@ def listen_speak_run(pw):
             if size == 'phone':
                 pg.click('.line[data-i="0"] .snd a'); pg.wait_for_timeout(600)
                 check(dev, '跟读: 去练 opens that 发音入门 set', pg.evaluate("location.hash").startswith('#/sounds/') and bool(pg.query_selector('#view h1')), pg.evaluate('location.hash'))
+                # 练习记录 (phase 2 step 4): that reading is a record: 之前练过 under the 跟读 tab, the sentence with its score on the record,
+                # and 再练一次 comes back to the 跟读 tab
+                go(pg, f'#/m/{PID}/listen/shadow'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
+                fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ')
+                pg.click('#pane .hist-fold summary'); pg.click('#pane .hist-fold .hist-row'); pg.wait_for_selector('#histDel', timeout=8000); pg.wait_for_timeout(300)
+                rec = pg.evaluate("""() => ({ blocks: [...document.querySelectorAll('#view .hist-blk h2')].map(h => h.textContent.trim()), read: document.querySelectorAll('#view .hist-read').length,
+                  m: (document.querySelector('#view .hist-read .m') || {textContent: ''}).textContent, again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'),
+                  heard: (document.querySelector('#view details.hist-fold summary') || {textContent: ''}).textContent, sideways: document.documentElement.scrollWidth > innerWidth })""")
+                check(dev, '跟读 → 练习记录: 之前练过 under the 跟读 tab; the record shows the sentence read, its score and words read right; what AI heard is folded; 再练一次 goes to the 跟读 tab',
+                      '之前练过' in fold and '1 次' in fold and rec['blocks'] == ['这次的结果', '读过的句子'] and rec['read'] >= 1 and '读对' in rec['m'] and 'AI 听到的' in rec['heard']
+                      and rec['again'].endswith('/listen/shadow') and not rec['sideways'], (fold, rec))
+                pg.click('#view .hist-main'); pg.wait_for_selector('.line.sh', timeout=8000)
+                check(dev, '跟读 → 练习记录: 再练一次 opens the 跟读 tab', bool(pg.query_selector('[data-mode="shadow"][aria-selected="true"], .line.sh')), pg.evaluate('location.hash'))
+
+            # 精听: a tap on a sentence's blank reads on from there (the user, 2026-12-01); a word is still looked up
+            if size == 'phone':  # one size only: every size would cost the CI share its 15 minutes
+                jt = ' '.join(['The market opens at eight in the morning.', 'My neighbour sells fresh bread near the gate.', 'She always saves two warm loaves for me.',
+                               'On Sundays the queue reaches the old bridge.', 'We talk about the weather while we wait.', 'Then I walk home before the rain starts.'])
+                ji = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                                 "body: JSON.stringify({title: '早市', text: t})}).then(r => r.json())", [jt, CFG['learners'][learner]['csrf']])
+                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('[data-mode="listen"]'); pg.click('[data-mode="listen"]'); pg.wait_for_selector('#view .line.jump')
+                pg.evaluate("localStorage.removeItem('flow-progress')"); pg.wait_for_timeout(200)
+                NOW = "(() => { const l = document.querySelector('#view .line.now'); return l ? Number(l.dataset.i) : -1; })()"
+                def point(i, what):  # a spot on screen in line i: its blank (the padding beside the text) or its first word
+                    pg.evaluate(f"document.querySelector('#view .line[data-i=\"{i}\"]').scrollIntoView({{block: 'center', behavior: 'instant'}})"); pg.wait_for_timeout(250)
+                    return pg.evaluate("""([i, what]) => { const l = document.querySelector(`#view .line[data-i="${i}"]`);
+                        if (what === 'word') { const r = l.querySelector('[data-w]').getClientRects()[0]; return [r.left + r.width / 2, r.top + r.height / 2]; }
+                        const r = l.getBoundingClientRect(); return [r.right - 2, r.top + r.height / 2]; }""", [i, what])
+                def state():
+                    return pg.evaluate(f"() => ({{ now: {NOW}, btn: (document.getElementById('playAll') || {{}}).textContent || '', sheet: !document.getElementById('sheet').hidden }})")
+                def reading(i):
+                    try: pg.wait_for_function(f"{NOW} === {i} && /暂停/.test(document.getElementById('playAll').textContent)", timeout=8000)
+                    except Exception: pass
+                    return state()
+                pg.mouse.click(*point(2, 'blank')); s1 = reading(2)
+                check(dev, '精听: a tap on a sentence\'s blank, nothing playing, reads on from that sentence', s1['now'] == 2 and '暂停' in s1['btn'] and not s1['sheet'], s1)
+                try: pg.wait_for_function(f"{NOW} === 3", timeout=20000)
+                except Exception: pass
+                s1b = state()
+                check(dev, '精听: after that sentence it goes on to the next one', s1b['now'] == 3 and '暂停' in s1b['btn'], s1b)
+                pg.mouse.click(*point(4, 'blank')); s2 = reading(4)
+                check(dev, '精听: while it reads, a tap on another sentence\'s blank jumps there and goes on', s2['now'] == 4 and '暂停' in s2['btn'], s2)
+                pg.click('#playAll'); pg.wait_for_timeout(250)
+                pg.mouse.click(*point(1, 'blank')); s3 = reading(1)
+                check(dev, '精听: paused, a tap on a sentence\'s blank reads on from there', s3['now'] == 1 and '暂停' in s3['btn'], s3)
+                xy = point(3, 'word'); at = pg.evaluate(NOW); pg.mouse.click(*xy)
+                pg.wait_for_selector('#sheet:not([hidden])', timeout=5000); pg.wait_for_timeout(300); s4 = state()
+                check(dev, '精听: a tap on a word looks it up and the reading waits where it was, no jump', s4['sheet'] and s4['now'] != 3 and '继续' in s4['btn'], (at, s4))
+                pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=5000); pg.wait_for_timeout(250)
+                x, y = point(4, 'blank'); before = state()
+                pg.mouse.move(x - 40, y); pg.mouse.down(); pg.mouse.move(x, y, steps=4); pg.mouse.up(); pg.wait_for_timeout(500); s5 = state()
+                check(dev, '精听: a press that moved (scrolling) is not a tap', s5['now'] == before['now'] and s5['btn'] == before['btn'], (before, s5))
+                pg.evaluate("getSelection().removeAllRanges()")
+                pg.click('#view .line[data-i="5"] [data-say]'); pg.wait_for_timeout(500); s6 = state()
+                check(dev, '精听: the speaker still says that one sentence, not the whole text', '暂停' not in s6['btn'], s6)
+                pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
+                pg.mouse.click(*point(3, 'word')); s7 = reading(3)
+                check(dev, '精听 盲听: a tap anywhere on a hidden sentence reads from it, no lookup', s7['now'] == 3 and not s7['sheet'], s7)
+                pg.click('.mini-player #playAll'); pg.wait_for_timeout(200); pg.click('.mini-player .close'); pg.wait_for_timeout(200)
+                pg.click('.mini-player #blind'); pg.wait_for_timeout(200)  # the text shown again
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="0"]', timeout=4000); pg.click('#sheet [data-rep="0"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
+                pg.mouse.click(*point(1, 'blank')); l1 = reading(1); pg.wait_for_timeout(4500); l2 = state()
+                pg.mouse.click(*point(4, 'blank')); l3 = reading(4)
+                check(dev, '精听 单句循环: a tap loops that sentence, another tap moves the loop there', l1['now'] == 1 and l2['now'] == 1 and l3['now'] == 4 and '暂停' in l3['btn'], (l1, l2, l3))
+                pg.click('.mini-player .close'); pg.wait_for_timeout(200)
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="1"]', timeout=4000); pg.click('#sheet [data-rep="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
+                pg.evaluate("getSelection().removeAllRanges()")
+                # the bar's second row (the user, 2026-12-01): 上一句, 下一句, 单句循环, the progress line dragged
+                pg.mouse.click(*point(2, 'blank')); reading(2)
+                pg.click('#mpNext'); b1 = reading(3); pg.wait_for_timeout(200); pg.click('#mpPrev'); b2 = reading(2)
+                check(dev, '精听 bar: 下一句 and 上一句 move one sentence and read on', b1['now'] == 3 and b2['now'] == 2 and '暂停' in b2['btn'], (b1, b2))
+                pg.click('#mpLoop'); pg.wait_for_timeout(4000); b3 = state()
+                kept = pg.evaluate("[document.getElementById('mpLoop').getAttribute('aria-pressed'), (JSON.parse(localStorage.getItem('flow-next-loop') || '{}')).rep || 1, !document.querySelector('.mp-top .one').hidden]")
+                check(dev, '精听 bar: 单句循环 repeats the sentence, says so, and leaves 播放设置 as it was', b3['now'] == 2 and kept == ['true', 1, True] and '暂停' in b3['btn'], (b3, kept))
+                pg.click('#mpLoop'); pg.wait_for_function(f"{NOW} >= 3", timeout=20000)
+                check(dev, '精听 bar: pressed again, it goes on to the next sentence', pg.get_attribute('#mpLoop', 'aria-pressed') == 'false', state())
+                pg.evaluate("() => { const r = document.querySelector('.mp-seek'); r.value = '5'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }")
+                b4 = reading(5)
+                check(dev, '精听 bar: the progress line dragged to a sentence reads from it', b4['now'] == 5 and '暂停' in b4['btn'], b4)
+                pg.click('.mini-player .close'); pg.wait_for_timeout(250)
+                idle = pg.evaluate("[document.querySelector('.mp-top .pos').textContent, !!document.querySelector('.mini-player.idle #mpPrev'), document.querySelector('.mp-seek').value]")
+                check(dev, '精听 bar: closed, the same buttons, 「从第 N 句继续」 and the line at that place', idle[0].startswith('从第 ') and idle[1] and idle[2] == '5', idle)
+                pg.evaluate("localStorage.removeItem('flow-progress')")
+                lay('精听 点空白处')
+                go(pg, '#/')
+                pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 
             if size == 'phone':  # 伴读 of an imported article: the server voice, sentence by sentence, its files its owner's only
                 text = ' '.join(['The library opens early on weekdays.', 'Students meet there before their first class.', 'Some of them read quietly in the corner.',
@@ -2299,6 +2407,38 @@ def listen_speak_run(pw):
                 st = op.goto(BASE + got['own'][0]).status if got['own'] else 0
                 other.close()
                 check(dev, '伴读 of an import: someone else (signed out) cannot fetch its voice', st == 404, st)
+
+                # 自然分段 (2026-11-28): a paste with a blank line and a list is shown in its paragraphs and lines, the
+                # sentences as they were (✦ on each)
+                para_text = ('Packing for a Long Trip\n\nMost people pack far more than they need. A good rule is to lay everything out on the bed '
+                             'and then put half of it back.\n\nBefore you close the case:\n- Check your passport.\n- Charge your phone.\n- Pack a light jacket.')
+                pimp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                                   "body: JSON.stringify({title: '分段', text: t})}).then(r => r.json())", [para_text, CFG['learners'][learner]['csrf']])
+                go(pg, f"#/m/{pimp['id']}/read"); pg.wait_for_selector('#reader .sent')
+                shape = pg.evaluate("() => [document.querySelectorAll('#reader .sent').length, document.querySelectorAll('#reader .sent.para').length, "
+                                  "document.querySelectorAll('#reader .sent.turn:not(.para)').length, document.querySelectorAll('#reader [data-ex]').length]")
+                check(dev, '读 of a pasted text: its 2 paragraphs after the heading spaced apart, the list items on lines, ✦ on every sentence', shape == [7, 2, 3, 7], shape)  # not lay: the layout check above
+
+                # 自动分段 (the owner, 2026-12-01): a paste in one block is shown in paragraphs (However / In addition /
+                # In conclusion: tests/test_auto_paras.py), 「按原文显示」 puts it back in one block and is remembered
+                block = ('Many students wonder whether they should take a gap year before university. There are good reasons on both sides. '
+                         'A year away from study can help young people grow up. They learn to manage money and look after themselves. '
+                         'However, a gap year can also be expensive. Not every family can afford to let a child travel for twelve months. '
+                         'Some students also find it hard to return to study after a long break. In addition, friends move on to university '
+                         'without them. This can feel lonely. In conclusion, a gap year is a good choice for some students but not for everyone.')
+                bimp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                                   "body: JSON.stringify({title: '自动分段', text: t})}).then(r => r.json())", [block, CFG['learners'][learner]['csrf']])
+                go(pg, f"#/m/{bimp['id']}/read"); pg.wait_for_selector('#reader .sent')
+                count = "() => [document.querySelectorAll('#reader .sent').length, document.querySelectorAll('#reader .sent.para').length, document.querySelectorAll('#reader [data-ex]').length, (document.querySelector('[data-paras]') || {}).textContent || '']"
+                auto = pg.evaluate(count)
+                check(dev, '读 of a pasted block: 自动分段 into 4 paragraphs, 10 sentences with ✦ each, 「按原文显示」 offered', auto == [10, 3, 10, '按原文显示'], auto)
+                pg.click('[data-paras]'); pg.wait_for_timeout(300)
+                one = pg.evaluate(count)
+                pg.reload(); pg.wait_for_selector('#reader .sent'); pg.wait_for_timeout(300)
+                kept = pg.evaluate(count)
+                check(dev, '「按原文显示」: one block, the same sentences, and still so after a reload', one == kept == [10, 0, 10, '自动分段'], [one, kept])
+                pg.click('[data-paras]'); pg.wait_for_timeout(300)
+                check(dev, '「自动分段」 again: the paragraphs back', pg.evaluate(count) == auto, pg.evaluate(count))
 
                 # 听 of the same import (no recording): 播放全文 in the server voice, never the browser's (the owner's bug,
                 # 2026-11-25: the browser voice, a robot to them, whenever the sentence had not been made before); the
@@ -2348,14 +2488,14 @@ def listen_speak_run(pw):
                         const one = el => { const r = el.getBoundingClientRect(); return r.height <= 48; };
                         const sp = m.querySelector('.speed-set');
                         return { w: innerWidth, label: l.textContent, whole: l.scrollWidth <= l.clientWidth + 1, toggle: one(t), close: one(x), mark: !!m.querySelector('.ai-voice-note:not([hidden])'),
-                                 speed: !!sp && getComputedStyle(sp).display !== 'none' && one(sp), barOne: m.getBoundingClientRect().height < 64,
+                                 speed: !!sp && getComputedStyle(sp).display !== 'none' && one(sp), twoRows: m.getBoundingClientRect().height < 150,
+                                 steps: ['#mpPrev', '#mpNext', '#mpLoop', '#blind', '.mp-seek'].every(q => { const r = (m.querySelector(q) || {getBoundingClientRect: () => ({width: 0})}).getBoundingClientRect(); return r.width >= 44 && r.right <= innerWidth; }),
                                  tip: document.querySelectorAll('#view .ai-voice-note').length,
                                  inside: m.getBoundingClientRect().left >= 0 && m.getBoundingClientRect().right <= innerWidth }; }"""))
                 pg.set_viewport_size(opts['viewport']); pg.wait_for_timeout(150)
-                check(dev, 'the mini player fits: the label whole, 暂停, 1× and ✕ on one line, inside the screen (390 and 360 px), with 「AI 合成」',
-                      all(f['whole'] and f['toggle'] and f['close'] and f['speed'] and f['barOne'] and f['inside'] and f['mark'] for f in fits), fits)
-                check(dev, 'the mini player says 「第 N / M 句」 at 390 px and 「N/M」 at 360 px, 1× kept beside it (B9 F3)',
-                      bool(re.fullmatch(r'第 \d+ / \d+ 句', fits[0]['label'])) and bool(re.fullmatch(r'\d+/\d+', fits[1]['label'])), fits)
+                check(dev, '精听 bar fits (390 and 360 px): two rows, the label whole, 1×, 上一句, play, 下一句, 单句循环, 👁, the progress line and ✕ inside the screen, with 「AI 合成」',
+                      all(f['whole'] and f['close'] and f['speed'] and f['twoRows'] and f['steps'] and f['inside'] and f['mark'] for f in fits), fits)
+                check(dev, 'the bar says 「第 N / M 句」 at 390 and 360 px', all(re.fullmatch(r'第 \d+ / \d+ 句', f['label']) for f in fits), fits)
                 check(dev, '听: 「AI 合成」 once, in the bar by the play button; no second line on the page (the user, 2026-11-25)', all(f['tip'] == 0 and f['mark'] for f in fits), fits)
                 # the one label on the page: at least 12 px and 4.5:1 against the bar, its opacity counted (B7's rule)
                 lab = pg.evaluate("""() => { const rgb = s => s.match(/[\\d.]+/g).map(Number), bar = document.querySelector('.mini-player'), n = bar.querySelector('.ai-voice-note');
@@ -4626,7 +4766,7 @@ def one_screen_run(pw):
                     tipped = ls; pg.click('#view .tip-once .link'); pg.wait_for_timeout(300); ls = pg.evaluate(LS1)
                 pg.screenshot(path=str(OUT / f"one-screen-{size}-{'home' if home else 'safari'}-listen.png"))
                 check(dev, f'{where} 精听: the first sentence at {round(ls["first"] / ls["H"] * 100)}% of the screen (58% or higher up), above the bar, the bar one line',
-                      ls['first'] <= ls['H'] * 0.58 and ls['first'] < ls['barTop'] and ls['barH'] < 64 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
+                      ls['first'] <= ls['H'] * 0.58 and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
                 check(dev, f'{where}: no script errors', not errs, errs[:3])
                 ctx.close()
     finally:
@@ -4716,6 +4856,36 @@ def shell_run(pw):
         go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
         week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
         check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)
+        # 单词读音 as a record (phase 2 step 4; the record itself is a stand-in, the page's drawing is what is checked): each
+        # word with 读准了 / 没读准 / 拿不准, a reference verdict never drawn as a miss, 再练一次 back to 发音入门
+        say_rec = {'id': 'j77', 'kind': 'say', 'type': 'speaking', 'title': '3 个词', 'label': '单词读音', 'at': int(time.time()), 'day': time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600)),
+                   'score': '', 'note': '1 个没读准', 'round': None, 'lang': 'zh', 'minutes': 2, 'result': {}, 'answer': None, 'said': None, 'fixes': {'total': 1, 'kept': 1}, 'saved': [], 'again': '#/sounds',
+                   'items': [{'text': 'ship', 'ok': True, 'tentative': False, 'heard': 'ship', 'note': '', 'tip': '', 'tries': 1}, {'text': 'think', 'ok': False, 'tentative': False, 'heard': 'sink', 'note': '开头读成了 /s/。', 'tip': '', 'tries': 2},
+                             {'text': 'very', 'ok': False, 'tentative': True, 'heard': 'wery', 'note': '', 'tip': '', 'tries': 1}]}
+        say_url = lambda url: '/api/next/history/j77' in url
+        pg.route(say_url, lambda route: route.fulfill(json=say_rec))
+        go(pg, '#/history/j77'); pg.wait_for_selector('#view .hist-word', timeout=8000); pg.wait_for_timeout(300)
+        sr = pg.evaluate("""() => ({ head: document.querySelector('#view .hist-word').closest('.hist-blk').querySelector('.hist-blk-h').textContent.replace(/\\s+/g, ' ').trim(), st: [...document.querySelectorAll('#view .hist-word .st')].map(x => x.textContent.trim()),
+          like: [...document.querySelectorAll('#view .hist-word')].map(w => w.textContent.includes('听起来像')), again: document.querySelector('#view .hist-main').getAttribute('href'),
+          solid: document.querySelectorAll('#view .btn.primary').length, sideways: document.documentElement.scrollWidth > innerWidth })""")
+        pg.unroute(say_url)
+        check(dev, '练习记录, 单词读音: each word says 读准了 / 没读准 / 拿不准 (a reference verdict is not a miss), what it sounded like when it differs, the count in 错题本, 再练一次 to 发音入门',
+              sr['st'] == ['读准了', '没读准', '拿不准'] and sr['like'] == [False, True, True] and '1 个没读准 · 都在错题本里' in sr['head'] and sr['again'] == '#/sounds' and sr['solid'] == 1 and not sr['sideways'], sr)
+        # 听两句、答一句 as a record (a stand-in record too): the question, 说到了 / 意思还没到, the note, a better way with the
+        # phrase to learn in bold and 收藏; the learner's own answer is not there (it is not kept)
+        two_rec = {'id': 'j88', 'kind': 'two', 'type': 'speaking', 'title': 'A weekend I remember', 'label': '听两句答一句', 'at': int(time.time()), 'day': time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600)),
+                   'score': '答到了 1 / 2', 'note': '', 'round': None, 'lang': 'zh', 'minutes': 3, 'result': {}, 'answer': None, 'said': None, 'fixes': {'total': 0, 'kept': 0}, 'saved': [], 'again': f'#/two/{PID}',
+                   'items': [{'question': 'What do you usually do on a train?', 'question_zh': '你在火车上通常做什么？', 'met': 'met', 'note': '意思清楚。', 'better': 'I usually [[catch up on]] reading.', 'save': 'catch up on', 'assisted': False, 'tries': 1},
+                             {'met': 'not_yet', 'note': '还没说到原因。', 'better': 'I like it because ...', 'save': '', 'assisted': True, 'tries': 2}]}
+        two_url = lambda url: '/api/next/history/j88' in url
+        pg.route(two_url, lambda route: route.fulfill(json=two_rec))
+        go(pg, '#/history/j88'); pg.wait_for_selector('#view .hist-q', timeout=8000); pg.wait_for_timeout(300)
+        tr = pg.evaluate("""() => ({ q: [...document.querySelectorAll('#view .hist-q')].map(x => !!x.querySelector('.q')), st: [...document.querySelectorAll('#view .hist-q .st')].map(x => x.textContent.trim()),
+          bold: (document.querySelector('#view .hist-q .b b') || {textContent: ''}).textContent, keep: document.querySelectorAll('#view .hist-q [data-keep]').length, hint: document.querySelectorAll('#view .hist-q')[1].textContent.includes('看了提示'),
+          own: !!document.querySelector('#view .hist-own'), again: document.querySelector('#view .hist-main').getAttribute('href'), solid: document.querySelectorAll('#view .btn.primary').length, sideways: document.documentElement.scrollWidth > innerWidth })""")
+        pg.unroute(two_url)
+        check(dev, '练习记录, 听两句答一句: the question when it was kept, 说到了 / 意思还没到, the phrase to learn in bold with 收藏, 看了提示 where the hint was used, no 你写的, 再练一次 to that practice',
+              tr['q'] == [True, False] and tr['st'] == ['说到了', '意思还没到'] and tr['bold'] == 'catch up on' and tr['keep'] == 1 and tr['hint'] and not tr['own'] and tr['again'] == f'#/two/{PID}' and tr['solid'] == 1 and not tr['sideways'], tr)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)
@@ -5868,7 +6038,8 @@ def home_app_run(pw):
                 if phone and page == '#/':
                     check(dev, f'{size} {page}: no top bar; --bar-h is the status bar\'s room ({top}px)', bh[1] == 0 and bh[0] == top, bh)
                 else:
-                    check(dev, f'{size} {page}: --bar-h is the top bar\'s height ({bh[1]}px, the inset included)', bh[0] == bh[1] and bh[1] >= 48 + top, bh)
+                    # a phone held sideways has the compact bar (70-input-devices.css, max-height:500px): 44, not 48
+                    check(dev, f'{size} {page}: --bar-h is the top bar\'s height ({bh[1]}px, the inset included)', bh[0] == bh[1] and bh[1] >= (44 if h <= 500 else 48) + top, bh)
             # the five tabs: no back button; a phone has no bar, the page itself clears the Dynamic Island (a wider screen: the
             # logo does); every tab above the home bar
             for page in ('#/', '#/practice', '#/radar', '#/cards', '#/me'):

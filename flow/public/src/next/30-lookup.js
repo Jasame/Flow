@@ -1,6 +1,22 @@
   // no lookbehind assertion here: Safari before iOS 16.4 cannot parse one, and then none of next.js runs (2026-11-25)
   const SIDE_OPTS = { side: true };  // on a wide screen, a panel beside the text (02-shell.js openSheet)
-  function splitSentences(body) { return body.replace(/([.!?]["”’]?)\s+/g, '$1\u0001').split('\u0001').map(s => s.trim()).filter(Boolean); }
+  // As next_service.sentences: never an end after a title ("Hi Mr. Chen"), e.g., i.e., vs.; after etc., a.m., p.m., U.S.
+  // only before a capital ("at 9 a.m. Please …" ends, "9 a.m. on Monday" goes on).
+  const SENT_NO_END = /\b(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|Mt|e\.g|i\.e|vs|cf)\.$/, SENT_END_BEFORE_CAPITAL = /\b(?:etc|a\.m|p\.m|U\.S|U\.K|No|approx)\.$/;
+  // a paragraph (blank line) or a list item (- • 1. a) at a line's start) begins a sentence; a list's 「1.」 never ends one
+  const SENT_BLOCK = /(\n[ \t]*\n\s*|\n(?=[ \t]*(?:[-•*·–]|\d{1,2}[.)]|[a-zA-Z]\))[ \t]))/, SENT_LIST_NO = /^(?:\d{1,2}|[a-zA-Z])\.$/;
+  function splitSentences(body) {
+    const blocks = body.trim().split(SENT_BLOCK), out = [];
+    for (let b = 0; b < blocks.length; b += 2) {
+      const parts = blocks[b].trim().replace(/([.!?]["”’]?)(\s+)/g, '$1\u0001$2\u0001').split('\u0001'), first = out.length;
+      for (let k = 0; k < parts.length; k += 2) {
+        const s = parts[k], prev = out.length > first ? out[out.length - 1] : null, cap = !!s[0] && s[0] !== s[0].toLowerCase();
+        if (prev != null && (SENT_NO_END.test(prev) || (SENT_END_BEFORE_CAPITAL.test(prev) && !cap) || (out.length === first + 1 && SENT_LIST_NO.test(prev)))) out[out.length - 1] += parts[k - 1] + s;
+        else out.push(s);
+      }
+    }
+    return out.map(s => s.trim()).filter(Boolean);
+  }
   function findContext(term, ls) { const t = term.toLowerCase(); return ls.find(s => s.toLowerCase().includes(t)) || ''; }
 
   async function lookupSheet(word, sentence, pack, mine) {

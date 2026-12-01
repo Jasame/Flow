@@ -68,7 +68,7 @@
     });
   }
   function scrollToEl(el) {
-    const head = document.getElementById('bar').getBoundingClientRect().bottom;
+    const head = sideBar() ? 0 : document.getElementById('bar').getBoundingClientRect().bottom;
     window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - Math.max(0, head) - 12, behavior: REDUCED ? 'auto' : 'smooth' });
   }
   // 全英文界面: a Chinese explanation set in a line of words stays Chinese (data-zh); a Chinese page keeps the bare text

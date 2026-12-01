@@ -112,11 +112,58 @@
     const said = r.said && r.said.length ? r.said : x.transcript ? [x.transcript] : [];
     const points = x.points || [], good = x.good || [], better = (x.better || []).filter(b => b && b.to);
     const versions = (x.versions || []).filter(v => v && v.text);  // 仿写: other ways to write it
+    // 跟读 (phase 2 step 4): one record is a day's reading of one text; each sentence as it was last read. Words not read
+    // right are grey in the sentence (错的用灰，不用红), then what to work on. What was heard is folded below, as text.
+    const read = r.kind === 'shadow' ? (r.items || []).filter(it => it && it.sentence) : [];
+    const readLine = it => {
+      // the words in the sentence's order, each read right or not (compare_words): every missed one is grey where it stands
+      let words = '', at = 0; const low = it.sentence.toLowerCase();
+      (it.words || []).forEach(w => {
+        const k = low.indexOf(String(w.w).toLowerCase(), at);
+        if (k < 0) return;
+        const t = it.sentence.slice(k, k + String(w.w).length);
+        words += esc(it.sentence.slice(at, k)) + (w.ok ? esc(t) : `<span class="miss">${esc(t)}</span>`); at = k + t.length;
+      });
+      words += esc(it.sentence.slice(at));
+      const notes = (it.sounds || []).map(n => ({ w: n.word, t: (n.sound ? n.sound + '：' : '') + n.note })).concat((it.issues || []).map(n => ({ w: n.word, t: n.note }))).filter(n => n.w && n.t);
+      return `<div class="hist-read"><p class="s" lang="en">${words}</p>
+        <p class="m">${it.score != null ? `<b>${it.score} 分</b>` : ''}<span>读对 ${it.matched} / ${it.total} 个词</span>${it.tries > 1 ? `<span>读了 ${it.tries} 遍，这是最后一遍</span>` : ''}</p>
+        ${notes.map(n => `<p class="n"><b lang="en">${esc(n.w)}</b>：${esc(n.t)}</p>`).join('')}${it.tip ? `<p class="n">${esc(it.tip)}</p>` : ''}</div>`;
+    };
+    // 单词读音 (phase 2 step 4): one record is a day's words read aloud, each as it was last read. 拿不准 (a reference
+    // verdict only) is never drawn as wrong; a miss is grey, not red.
+    const said1 = r.kind === 'say' ? (r.items || []).filter(it => it && it.text) : [];
+    const sayRow = it => {
+      const state = it.tentative ? ['', '拿不准'] : it.ok ? [' ok', '读准了'] : [' miss', '没读准'];
+      const like = it.heard && String(it.heard).toLowerCase() !== String(it.text).toLowerCase();
+      return `<div class="hist-word"><p class="w"><b lang="en">${esc(it.text)}</b><span class="st${state[0]}">${state[1]}</span></p>
+        ${like ? `<p class="n">听起来像 <b lang="en">${esc(it.heard)}</b></p>` : ''}${it.note ? `<p class="n">${esc(it.note)}</p>` : ''}${it.tip ? `<p class="n">${esc(it.tip)}</p>` : ''}
+        ${it.tries > 1 ? `<p class="m"><span>读了 ${it.tries} 遍，这是最后一遍</span></p>` : ''}</div>`;
+    };
+    // 听两句、答一句 (phase 2 step 4): one record is a day's answers on one text, each question as it was last answered.
+    // The learner's own answer is not kept (B1's rule), so a question shows what AI said about it and a better way.
+    const asked = r.kind === 'two' ? (r.items || []).filter(it => it && (it.note || it.better || it.question)) : [];
+    const twoRow = it => {
+      const met = it.met === 'met', better = esc(it.better || '').replace(/\[\[(.+?)\]\]/g, '<b>$1</b>');
+      return `<div class="hist-q">${it.question ? `<p class="q" lang="en">${esc(it.question)}</p>${it.question_zh ? `<p class="z">${esc(it.question_zh)}</p>` : ''}` : ''}
+        <p class="m"><span class="st${met ? ' ok' : ''}">${met ? '说到了' : '意思还没到'}</span>${it.assisted ? '<span>看了提示</span>' : ''}${it.tries > 1 ? `<span>答了 ${it.tries} 次，这是最后一次</span>` : ''}</p>
+        ${it.note ? `<p class="n">${esc(it.note)}</p>` : ''}
+        ${better ? `<p class="l">${met ? '还可以这样说' : '可以这样开头'}</p><p class="b" lang="en">${better}</p>` : ''}
+        ${it.save ? `<div class="hist-say"><span class="t"><b lang="en">${esc(it.save)}</b></span>${keep(it.save)}</div>` : ''}</div>`;
+    };
+    const missed = r.fixes ? r.fixes.total : 0;
+    if (read.length) said.splice(0, said.length, ...read.map(it => it.heard).filter(Boolean));
+    const again = r.kind === 'shadow' && /\/listen$/.test(r.again || '') ? r.again + '/shadow' : r.again;  // straight to the 跟读 tab (21-study-listen.js)
     view.innerHTML = `<div><a class="link small hit44" href="#/history">← 练习记录</a></div>
       <div class="hist-head"><span class="kicker"><span>${esc(r.label)}${r.title ? ' · ' + esc(r.title) : ''}</span>${r.round ? ` <span>· 第 ${r.round} 次</span>` : ''}</span><h1 class="h1">${histDate(r.day)}的练习</h1>${aiMark('这是当时的反馈，仅供参考')}</div>
       ${blk('这次的结果', r.minutes ? `约 ${r.minutes} 分钟` : '', `${r.score ? `<p class="hist-big">${esc(r.score)}</p>` : ''}${r.note ? `<p class="hist-note">${esc(r.note)}</p>` : ''}`)}
       ${r.answer ? `<section class="hist-blk"><div class="hist-blk-h"><h2>你写的</h2></div><p class="hist-p hist-own${String(r.answer).length > 280 ? ' clip' : ''}" lang="en">${esc(r.answer)}</p>${String(r.answer).length > 280 ? '<button class="hist-more" id="histOwnAll" type="button">展开全文</button>' : ''}</section>` : ''}
-      ${summary ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
+      ${read.length ? blk('读过的句子', !missed ? `${read.length} 句` : !kept ? `${missed} 个词没读准` : kept >= missed ? `${missed} 个词没读准 · 都在错题本里` : `${missed} 个词没读准 · 其中 ${kept} 个在错题本里`,
+        read.map(readLine).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 个词 ${HIST_GO}</a>` : '')) : ''}
+      ${said1.length ? blk('读过的词', !missed ? `${said1.length} 个词` : !kept ? `${missed} 个没读准` : kept >= missed ? `${missed} 个没读准 · 都在错题本里` : `${missed} 个没读准 · 其中 ${kept} 个在错题本里`,
+        said1.map(sayRow).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 个词 ${HIST_GO}</a>` : '')) : ''}
+      ${asked.length ? blk('答过的题', asked.some(it => it.save) ? '收藏后会在单词里复习' : `${asked.length} 道`, asked.map(twoRow).join('')) : ''}
+      ${summary && !read.length && !said1.length && !asked.length ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
       ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${esc(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
       ${good.length ? blk('说得好的句子', '收藏后会在单词里复习', good.map(g => `<div class="hist-say"><span class="t"><b lang="en">${esc(g)}</b></span>${keep(g)}</div>`).join('')) : ''}
       ${fixes.length ? blk('改过的地方', `<span id="histFixN">${fixHead(kept)}</span>`, fixes.map(fixRow).join('') + fixGo(kept)) : ''}
@@ -124,8 +171,8 @@
       ${versions.length ? blk('可以这样写', '收藏后会在单词里复习', versions.map(v => `<div class="hist-say"><span class="t"><b lang="en">${esc(v.text)}</b>${v.why && v.why !== '—' ? `<span>${esc(v.why)}</span>` : ''}</span>${keep(v.text)}</div>`).join('')) : ''}
       ${x.reference ? blk('参考译文', '', `<p class="hist-p" lang="en">${esc(x.reference)}</p>`) : ''}
       ${x.model ? `<details class="hist-fold"><summary><span>示范</span><span class="r">AI 写的一版</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p" lang="en">${esc(x.model)}</p></div></details>` : ''}
-      ${said.length ? `<details class="hist-fold"><summary><span>你说的话</span><span class="r">${r.said && r.said.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}
-      ${r.again ? `<a class="btn primary block hist-main" href="${esc(r.again)}" data-tap="history-again">再练一次</a>` : ''}
+      ${said.length ? `<details class="hist-fold"><summary><span>${read.length ? 'AI 听到的' : '你说的话'}</span><span class="r">${(r.said && r.said.length) || read.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}
+      ${again ? `<a class="btn primary block hist-main" href="${esc(again)}" data-tap="history-again">再练一次</a>` : ''}
       <p class="hist-foot">${HIST_KEEP}<br><button class="hist-link" id="histDel" type="button" data-tap="history-delete">删除这一次</button></p>`;
     view.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => {
       b.disabled = true;
