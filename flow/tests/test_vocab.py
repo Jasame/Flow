@@ -68,6 +68,46 @@ class VocabTests(unittest.TestCase):
         logged = self.c.execute('SELECT mode, ms FROM next_reviews ORDER BY id LIMIT 1').fetchone()
         self.assertEqual((logged['mode'], logged['ms']), ('recall', 2300))
 
+    def test_new_words_of_todays_texts_come_first(self):
+        self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5})[1], 200)
+        self.c.execute('DELETE FROM next_cards'); self.c.commit()
+        skip = vs._skip_below('core', vs.plan(self.c, 1).get('skip_rank'))
+        ahead = [w for _, w in vs._coming('core', set(), skip)][:vs.TEXT_REACH]
+        idx = vs.examples_index()[0]
+        # a real text as today's (which texts are recommended changes with the day): one with a few of the words ahead
+        texts = {}
+        for w in ahead:
+            for pid, _, form in idx.get(w, ()):
+                if form[:1].islower() and not vs._verb_form(w, nx.dictionary()) and w not in texts.setdefault(pid, []):
+                    texts[pid].append(w)
+        pid, here = max(sorted(texts.items()), key=lambda x: len(x[1]))
+        with patch.object(nx, 'home', return_value=[pid]):
+            self.assertEqual(vs.introduce(self.c, 1), 5)
+        got = [r['norm'] for r in self.c.execute('SELECT norm FROM next_cards ORDER BY id')]
+        self.assertEqual(got[:min(5, len(here))], here[:5])
+        self.assertEqual(len(nx.home(self.c, 1, picks_only=True)), 3)
+
+    def test_names_and_verb_forms_are_not_taken_early(self):
+        idx = {'cart': [('t', 0, 'Carter')], 'saying': [('t', 1, 'saying')], 'running': [('t', 1, 'running')], 'oven': [('t', 2, 'oven')]}
+        ahead = [(1, 'apple'), (2, 'cart'), (3, 'saying'), (4, 'running'), (5, 'oven')]
+        with patch.object(nx, 'home', return_value=['t']), patch.object(vs, 'examples_index', return_value=(idx, {})):
+            self.assertEqual([w for _, w in vs._read_today_first(self.c, 1, ahead, 5)], ['oven', 'apple', 'cart', 'saying', 'running'])
+
+    def test_adding_the_words_does_not_change_todays_texts(self):
+        for book, level in (('gre', 'C1'), ('high', 'C1'), ('cet6', 'B2')):
+            self.c.execute('DELETE FROM next_cards'); self.c.execute('DELETE FROM next_vocab_plans'); self.c.commit()
+            nx.save_profile(self.c, 1, {'level': level, 'goal': 'exam'})
+            self.assertEqual(vs.save_plan(self.c, 1, {'book': book, 'daily_new': 20})[1], 200)
+            self.c.execute('DELETE FROM next_cards'); self.c.commit()
+            before = nx.home(self.c, 1, picks_only=True)
+            self.assertGreater(vs.introduce(self.c, 1), 3, book)  # as many as the day's minutes hold
+            self.assertEqual(nx.home(self.c, 1, picks_only=True), before, book)
+
+    def test_new_words_keep_the_book_order_without_recommendations(self):
+        ahead = [(1, 'a'), (2, 'b')]
+        with patch.object(nx, 'home', side_effect=RuntimeError('no')):
+            self.assertEqual(vs._read_today_first(self.c, 1, ahead, 5), ahead)
+
     def test_word_book_plan_daily_new_and_known(self):
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'nope'})[1], 400)
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 7})[1], 200)  # any number from 1 to 200
@@ -128,6 +168,18 @@ class VocabTests(unittest.TestCase):
         r = vs.score_test(self.c, None, {'answers': {w: True for w in items}})[0]
         self.assertTrue(r['guessing']); self.assertEqual(r['estimate'], 0)
         self.assertEqual(vs.score_test(self.c, None, {'answers': {}})[1], 400)
+
+    def test_book_progress_is_what_the_word_page_shows(self):
+        self.assertIsNone(vs.book_progress(self.c, 1, 'nope'))
+        self.assertEqual(vs.book_progress(self.c, 1, 'cet4'), {'started': 0, 'size': len(vs.book_words()['cet4']), 'skipped': 0})
+        self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5})[1], 200)
+        ids = [i['id'] for i in vs.queue(self.c, 1)['items']]
+        vs.rate(self.c, 1, {'id': ids[0], 'rating': 'good'}); vs.set_known(self.c, 1, {'id': ids[1]})
+        got, shown = vs.book_progress(self.c, 1, 'core'), vs.overview(self.c, 1)['book']
+        self.assertEqual(got, {k: shown[k] for k in ('started', 'size', 'skipped')})
+        self.assertEqual(got['started'], 2); self.assertGreater(got['skipped'], 100)
+        self.assertEqual(vs.book_progress(self.c, 1, 'cet4')['skipped'], 0)  # skipping belongs to the plan's book
+        self.assertEqual(vs.book_progress(self.c, 2, 'core')['started'], 0)
 
     def test_import_words_and_phrases(self):
         r = vs.import_words(self.c, 1, {'text': 'serendipity\nmake ends meet, 中文\nDecisions'})[0]
