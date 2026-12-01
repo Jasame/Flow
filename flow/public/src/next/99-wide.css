@@ -72,6 +72,19 @@
   body.side-sheet .mini-player.docked,body.side-aside .mini-player.docked{width:min(720px,calc(100% - var(--side) - var(--panel) - 24px))}
 }
 
+/* ---- 今日 (列表 with a plan; 10-welcome-today.js): one column up to 1199, as before; from 1200 two (the user's pick
+   2026-12-01, B1's terms): 这周 and 今天的计划 with its button on the left, 通知 and 也可以读 on the right; the greeting,
+   the 列表 | 卡片 switch and the reminders above, across both. The wrappers keep a phone's spacing (main>*+* and
+   main>.section in 20-motion-graph.css). ---- */
+.today-cols>*+*,.today-main>*+*,.today-side>*+*{margin-top:14px}
+.today-side>*+.section{margin-top:28px}
+@media (min-width:1200px){
+  body.today-wide #view{max-width:1120px}
+  .today-cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:32px;align-items:start}
+  .today-cols>.today-side{margin-top:0}
+  .today-side>#notice:empty+.section{margin-top:0}
+}
+
 /* ---- 听 and 读 on a laptop (960 and up, under 860 high): a shorter header, so the text starts higher on the first
    screen (B8's audit, item 5: the text began half way down a 1280 × 720 screen) ---- */
 @media (min-width:960px) and (max-height:860px){

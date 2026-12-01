@@ -39,6 +39,10 @@
 
   // ---- the parts ----
   // 这周: one sentence and the days as dots (progress_service.week and habit, in the home data); a tap opens the details
+  // A number and the word beside it on one line (「目标 4 天」「正确率 74%」 at 320 wide; B8's audit item 10): the spaces
+  // next to a digit become no-break spaces when drawn. Not spans: the English table matches the whole text, and its \s
+  // takes a no-break space as a space; weekFacts' own words, and the aria-label, keep plain spaces.
+  function numGlue(s) { return String(s).replace(/(\d) /g, '$1\u00a0').replace(/ (\d)/g, '\u00a0$1'); }
   function weekFacts(h) {
     const st = h.stats, hb = st && st.habit, pr = st && st.progress;
     if (!S.user || !hb) return null;
@@ -109,8 +113,8 @@
   function todayListHTML(h, news) {
     const f = planFacts(h), w = weekFacts(h), rows = moreRows(h, f, news);
     const blocks = {
-      week: () => w ? `<button class="tv-card tv-week" id="weekCard" type="button" data-tap="home-week" aria-label="${esc(w.label)}"><span class="tv-hd"><b>这周${esc(w.title)}</b>`
-        + `<span class="tv-days" aria-hidden="true">${w.days.map(d => `<i class="${d.active ? 'on' : ''}"></i>`).join('')}</span></span>${w.sub ? `<span class="tv-sub">${esc(w.sub)}</span>` : ''}</button>` : '',
+      week: () => w ? `<button class="tv-card tv-week" id="weekCard" type="button" data-tap="home-week" aria-label="${esc(w.label)}"><span class="tv-hd"><b>这周${esc(numGlue(w.title))}</b>`
+        + `<span class="tv-days" aria-hidden="true">${w.days.map(d => `<i class="${d.active ? 'on' : ''}"></i>`).join('')}</span></span>${w.sub ? `<span class="tv-sub">${esc(numGlue(w.sub))}</span>` : ''}</button>` : '',
       plan: () => `<section class="today-plan" aria-labelledby="tpTitle">${backHTML(f.p, f.next)}
         <div class="tv-card tv-plan"><div class="tv-hd"><h1 id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><span><span class="tp-left">${esc(f.left)}</span> · `
         + `<span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.done} / ${f.p.total}</span></span></span></div>
@@ -133,7 +137,7 @@
     const f = planFacts(h), w = weekFacts(h), l = h.line, m = S.user && h.mine, it = m && m.item, extra = f.extra.concat(f.wk);
     const WK = uiLang() === 'en' ? 'MTWTFSS' : '一二三四五六日';  // i18n: keep (a day's first letter, Monday first)
     const cards = {
-      week: () => w && `<p class="tv-lb">这周</p><h2 class="tv-big">${esc(w.title)}</h2>${w.sub ? `<p class="tv-sub">${esc(w.sub)}</p>` : ''}
+      week: () => w && `<p class="tv-lb">这周</p><h2 class="tv-big">${esc(numGlue(w.title))}</h2>${w.sub ? `<p class="tv-sub">${esc(numGlue(w.sub))}</p>` : ''}
         <div class="tv-wk7 tv-mid" aria-hidden="true">${w.days.map((d, k) => `<span><i class="${d.active ? 'on' : ''}${d.today ? ' today' : ''}"></i>${WK[k]}</span>`).join('')}</div>
         <button class="tv-act" type="button" id="tvWeek" data-tap="home-week">看明细</button>`,
       plan: () => `<div class="tv-scroll">${backHTML(f.p, f.next)}<h1 class="tv-lb" id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><p class="tv-big">${esc(f.left)}</p>

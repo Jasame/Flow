@@ -1999,7 +1999,7 @@ def learner_run(pw):
         pg.click('#weekCard'); pg.wait_for_selector('#wkGoal', timeout=6000); pg.click('#wkGoal')
         pg.wait_for_selector('#sheetCard [data-goal="3"]', timeout=4000)
         pg.click('#sheetCard [data-goal="3"]'); pg.wait_for_timeout(600); pg.evaluate(closing)
-        goal = (pg.text_content('#weekCard .tv-hd b') or '').strip()
+        goal = (pg.text_content('#weekCard .tv-hd b') or '').replace('\xa0', ' ').strip()  # a number and its word joined by a no-break space (13-today-views.js numGlue)
         hb = pg.evaluate("fetch('/api/next/home').then(r => r.json()).then(h => h.stats.habit)")
         want = f"这周学了 {hb['done']} 天，目标达成" if hb['met'] else f"这周学了 {hb['done']} 天，目标 3 天" if hb['done'] else '这周还没开始，目标 3 天'
         chip = pg.query_selector('#habitBtn')
@@ -3702,7 +3702,8 @@ WEEK_JS = r"""() => {
   const lum = s => { const [R, G, B] = rgb(s).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * R + .7152 * G + .0722 * B; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
   const bg = getComputedStyle(c).backgroundColor, sub = c.querySelector('.tv-sub');
-  return { title: c.querySelector('.tv-hd b').textContent.trim(), sub: sub ? sub.textContent.trim() : '', days: c.querySelectorAll('.tv-days i').length,
+  const t = e => e.textContent.replace(/\u00a0/g, ' ').trim();  // a number and its word joined by a no-break space (numGlue)
+  return { title: t(c.querySelector('.tv-hd b')), sub: sub ? t(sub) : '', days: c.querySelectorAll('.tv-days i').length,
     on: c.querySelectorAll('.tv-days i.on').length, inView: r(c).left >= 0 && r(c).right <= innerWidth, oneLine: r(c.querySelector('.tv-hd b')).height < 30,
     surface: bg !== getComputedStyle(document.body).backgroundColor, label: c.getAttribute('aria-label') || '',
     contrast: Math.min(ratio(getComputedStyle(c.querySelector('.tv-hd b')).color, bg), sub ? ratio(getComputedStyle(sub).color, bg) : 21) };
@@ -6612,6 +6613,14 @@ DEVICE_JS = r"""() => {
            tabsPos: tabs ? getComputedStyle(tabs).position : null, bar: r(bar), view: r(view), links, zoom: getComputedStyle(document.body).zoom }; }"""
 
 
+TODAY_COLS_JS = r"""() => { const q = s => document.querySelector(s), R = e => e.getBoundingClientRect();
+  const m = q('.today-main'), s = q('.today-side'), g = q('.greet-row'), v = q('#view'); if (!m || !s || !g) return null;
+  const a = R(m), b = R(s), cs = getComputedStyle(v), go = q('#view .today-plan .go-next');
+  return { two: b.left >= a.right - 1 && Math.abs(b.top - a.top) <= 2, main: [Math.round(a.left), Math.round(a.right)], side: [Math.round(b.left), Math.round(b.right), Math.round(b.top)],
+           mainBottom: Math.round(a.bottom), greet: Math.round(R(g).width), inner: Math.round(R(v).width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)),
+           goBottom: go ? Math.round(R(go).bottom) : null, H: innerHeight }; }"""
+
+
 def devices_run(pw):
     """Every size a learner uses (B8's ui-audit/devices/plan.md, the user's picks 2026-12-01): under 960 the phone's bottom
     tabs, from 600 the page in a column of 640 in the middle; from 960 the bar a column down the left and the page
@@ -6644,6 +6653,22 @@ def devices_run(pw):
             if w >= 2200:
                 check(dev, f'{name}: 1.15 times as large', pg.evaluate('getComputedStyle(document.body).zoom') in ('1.15', 1.15), pg.evaluate('getComputedStyle(document.body).zoom'))
             go(pg, '#/'); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / f'devices-{name}-today.png'))
+            # 今日 (列表 with a plan): from 1200 two columns, 这周 and the plan on the left, 也可以读 on the right, the greeting
+            # across both (the user's pick, B1's terms); narrower one column, 也可以读 under the plan as on a phone
+            t = pg.evaluate(TODAY_COLS_JS)
+            if t is None:
+                check(dev, f'{name}: 今日 shows the plan in 列表', False, 'no .today-main / .today-side')
+            elif w >= 1200:
+                check(dev, f'{name}: 今日 in two columns: the plan on the left, 也可以读 on the right, the greeting across both, the plan\'s button on the first screen',
+                      t['two'] and t['greet'] >= t['inner'] - 8 and abs(t['side'][1] - t['main'][0] - t['inner']) <= 8 and t['goBottom'] is not None and t['goBottom'] <= t['H'], t)
+            else:
+                check(dev, f'{name}: 今日 in one column, 也可以读 under the plan', not t['two'] and t['side'][2] >= t['mainBottom'], t)
+            if name == 'w320':
+                # 「目标 4 天」「正确率 74%」: a number never on another line than the word beside it (B8's audit, 10)
+                nb = pg.evaluate("""() => { const out = []; document.querySelectorAll('#weekCard .tv-hd b, #weekCard .tv-sub').forEach(el => {
+                    const t = el.firstChild; if (!t || t.nodeType !== 3) return; const re = /.\u00a0\d+(?:%|\u00a0.)?/g; let mm;
+                    while ((mm = re.exec(t.textContent))) { const r = document.createRange(); r.setStart(t, mm.index); r.setEnd(t, mm.index + mm[0].length); out.push([mm[0], r.getClientRects().length]); } }); return out; }""")
+                check(dev, 'w320: 这周\'s numbers stay on one line with their words (目标 4 天, 正确率 74%)', bool(nb) and all(n == 1 for _, n in nb), nb)
             check(dev, f'{name}: no script errors', not errs, errs[:3])
             ctx.close()
         # 复习: on a touch screen the three buttons at the bottom of the screen whatever its width (they went up under the
