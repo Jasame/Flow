@@ -152,5 +152,160 @@
    "学术邮件"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-campus-b2-roommate-abroad",
+  "title": "和外国室友同住一年",
+  "title_en": "A Year with a Roommate from Another Country",
+  "summary_zh": "梅去年和一位交换生同住一间宿舍。头一个月误会不断，后来两人坐下来写了一份“宿舍公约”。英语也进步了，只是进步的地方和她想的不一样。读完你能用 It turned out… 讲一个误会，用动名词主语说一个办法。",
+  "level": "B2",
+  "cefr": "B2",
+  "theme": "campus",
+  "genre": "interview",
+  "purposes": [
+   "campus-life",
+   "daily-life"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "Interviewer: Mei, last year you shared a room with an exchange student. How did you feel when you first heard the news? Mei: To be honest, a bit nervous. My English was fine in class, but I was worried about everyday things, like explaining why I needed the light off by eleven. Interviewer: Were there any misunderstandings? Mei: Plenty, especially in the first month. She thought I was being unfriendly because I studied with my headphones on, and I thought she was being rude because she never knocked on the door. It turned out we simply had different habits at home. Interviewer: How did you sort it out? Mei: We sat down one evening and wrote a short list of house rules together. Having it on paper made it much easier to talk about problems without taking them personally. Interviewer: Did your English improve? Mei: It improved enormously, but not in the way I expected. I learned the words for cooking, complaining and apologising, which no textbook had ever taught me. I also became much more confident on the phone, because I had practised so much casual conversation at home. Interviewer: What advice would you give to someone in the same situation? Mei: Assume good intentions. Most problems between roommates are not about culture at all; they are about sleep, noise and washing-up. If you talk about those things early, you will have much more time left for the interesting differences.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the interview mainly about?",
+    "options": [
+     "A student's year of sharing a room with an exchange student, and what she learned",
+     "How to pass an English exam",
+     "Why students should live alone",
+     "How to apply to study abroad"
+    ],
+    "answer": 0,
+    "evidence": "last year you shared a room with an exchange student"
+   },
+   {
+    "type": "inference",
+    "prompt": "What does Mei mean by 'Assume good intentions'?",
+    "options": [
+     "Believe that the other person is not trying to upset you",
+     "Always say yes to your roommate",
+     "Expect your roommate to clean the room",
+     "Never talk about problems"
+    ],
+    "answer": 0,
+    "evidence": "Assume good intentions."
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"taking them personally\" mean in \"without taking them personally\"?",
+    "options": [
+     "feeling that the problems are an attack on you",
+     "solving them alone",
+     "writing them down",
+     "forgetting them quickly"
+    ],
+    "answer": 0,
+    "evidence": "without taking them personally"
+   },
+   {
+    "type": "detail",
+    "prompt": "How did Mei and her roommate deal with their problems?",
+    "options": [
+     "They asked a teacher to help",
+     "They changed rooms",
+     "They wrote a short list of house rules together",
+     "They stopped talking for a month"
+    ],
+    "answer": 2,
+    "evidence": "wrote a short list of house rules together"
+   }
+  ],
+  "dictation_index": 7,
+  "vocabulary": [
+   {
+    "term": "misunderstandings",
+    "meaning": "误会（复数）",
+    "example": "Most misunderstandings can be fixed with a short talk."
+   },
+   {
+    "term": "enormously",
+    "meaning": "极大地",
+    "example": "Her confidence grew enormously that year."
+   },
+   {
+    "term": "casual",
+    "meaning": "随意的；非正式的",
+    "example": "We had a casual chat over breakfast."
+   },
+   {
+    "term": "intentions",
+    "meaning": "意图；用意（复数）",
+    "example": "He had good intentions, but the plan went wrong."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "To be honest",
+    "meaning": "说实话",
+    "note": "口语里常放句首，引出坦白的感受；也可以只说 Honestly。"
+   },
+   {
+    "text": "It turned out",
+    "meaning": "结果发现",
+    "note": "It turned out (that) + 句子：It turned out the shop was closed."
+   },
+   {
+    "text": "sort it out",
+    "meaning": "解决",
+    "note": "sort sth out 把问题理顺、解决。"
+   },
+   {
+    "text": "on paper",
+    "meaning": "写下来；书面上",
+    "note": "Put your plan on paper."
+   },
+   {
+    "text": "taking them personally",
+    "meaning": "当成是冲着自己来的",
+    "note": "take sth personally：Don't take it personally."
+   },
+   {
+    "text": "in the same situation",
+    "meaning": "处境相同",
+    "note": "What would you do in the same situation?"
+   }
+  ],
+  "grammar": [
+   "clause-noun",
+   "nonfinite-gerund",
+   "conditional-real"
+  ],
+  "knowledge": [
+   {
+    "node": "clause-noun",
+    "quote": "It turned out we simply had different habits at home",
+    "explanation": "It turned out 后面是省略了 that 的从句，说出后来才发现的真相。"
+   },
+   {
+    "node": "nonfinite-gerund",
+    "quote": "Having it on paper made it much easier to talk about problems",
+    "explanation": "动名词短语 Having it on paper 作主语；made it easier to… 里 it 是形式宾语。"
+   },
+   {
+    "node": "conditional-real",
+    "quote": "If you talk about those things early, you will have much more time left for the interesting differences",
+    "explanation": "真实条件句：If 从句用一般现在时，主句用 will 说结果。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你和室友（或家人）有过什么小误会？后来怎么解决的？用上 It turned out 和 sort it out。",
+  "writing": "用 120–150 词为宿舍写一份“室友公约”：先写一两句说明，再列出 3 条规则，每条说明理由。用一个 If… will… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 Most … are not about … at all; they are about … 写一句话，指出一类问题的真正原因。",
+   "model": "Most problems between roommates are not about culture at all; they are about sleep, noise and washing-up"
+  },
+  "tags": [
+   "校园生活",
+   "跨文化相处"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]
