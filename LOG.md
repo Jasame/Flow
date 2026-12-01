@@ -1565,3 +1565,11 @@
   - #582 背稿（一）：对齐和诊断的函数（测试）
 - 自检：DEPLOYED，装了 4 个文件（1 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46633500503
+
+### b192 · 2026-12-01 19:50
+- main `b78a0b1`，构建 `d30920d`
+- 新合并的 PR（自 b191 起）：
+  - #583 路径 × 场景第一期：内测版总开关（跟着 FLOW_CHANNEL=beta）（开局和考试）
+  - #584 老师页：全班的数字不写总人数和没学的人数，只算到昨天（开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 7 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46639622444
