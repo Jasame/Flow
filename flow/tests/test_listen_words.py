@@ -26,6 +26,12 @@ class SpokenChineseTests(unittest.TestCase):
         long = '屋子与花园之间的一片供晴天休息用的石砌空地'
         self.assertEqual(lw.spoken_zh('n. ' + long), long)
 
+    def test_only_the_meaning_of_a_saved_note_is_said(self):
+        self.assertEqual(lw.spoken_zh('有点乱｜a bit of a + 名词，让批评听起来轻一点：…'), '有点乱')
+        self.assertEqual(lw.spoken_zh('更正式：用 would you mind 比直接用 can you 更礼貌'), '')
+        self.assertEqual(lw.spoken_zh('n. 驾驶/操纵气球的人'), '驾驶或操纵气球的人')
+        self.assertEqual(lw.spoken_zh('n. 〈植〉牛至'), '牛至')
+
     def test_no_chinese_is_empty(self):
         for m in ('', None, 'adj. = Euramerican', 'pron. （作动词的宾语时）'):
             self.assertEqual(lw.spoken_zh(m), '', repr(m))
@@ -111,6 +117,22 @@ class LessonTests(unittest.TestCase):
         self.assertEqual([x['card'] for x in self.full(p)], [keep])
         self.assertEqual(p['left_out'], [{'card': quiet, 'text': 'kick off', 'why': 'no_zh'}])
 
+    def test_extra_misses_do_not_come_before_the_rest_of_the_new_words(self):
+        wrong = [self.card(due=5 * DAY) for _ in range(12)]
+        for k, cid in enumerate(wrong): self.review(cid, 'again', 2 * DAY + k)
+        new = [self.card('new') for _ in range(12)]
+        got = {x['card'] for x in self.full(self.plan())}
+        self.assertEqual((len(got & set(wrong)), len(got & set(new))), (4, 8))
+
+    def test_both_rounds_get_their_share_of_every_source(self):
+        new = {self.card('new') for _ in range(12)}
+        for _ in range(30): self.card()
+        p = self.plan(20)
+        rounds = [[x['card'] for s in p['segments'] if s['kind'] == 'words' and s['title'].startswith(f'第 {k} 轮') for x in s['items']] for k in (1, 2)]
+        self.assertEqual([len(set(r) & new) for r in rounds], [4, 4])
+        for s in (s for s in p['segments'] if s['kind'] == 'words'):
+            self.assertLess(len({x['card'] for x in s['items']} & new), 4, s['title'])
+
     def test_a_word_only_heard_waits_until_it_is_reviewed(self):
         cards = [self.card(last=-(40 - k) * DAY) for k in range(16)]
         heard = {cid: NOW - 3600 for cid in cards[:4]}
@@ -157,6 +179,11 @@ class LessonTests(unittest.TestCase):
         a, b = self.plan(), lw.plan(self.c, 1, 10, now=NOW + 600)
         self.assertEqual((a['lesson'], [[x['card'] for x in s['items']] for s in a['segments']]),
                          (b['lesson'], [[x['card'] for x in s['items']] for s in b['segments']]))
+
+    def test_the_order_does_not_drift_during_the_day(self):
+        for k in range(10): self.card(stability=1, last=-2 * DAY - k * 600)
+        for k in range(10): self.card(stability=10, last=-20 * DAY - k * 600)
+        self.assertEqual({lw.plan(self.c, 1, 10, now=NOW + m * 60)['lesson'] for m in (0, 10, 60, 180)}.__len__(), 1)
 
     def test_pause_meaning_and_example(self):
         new = self.card('new', text='abandon', source='book', meaning='n. 旧的意思')

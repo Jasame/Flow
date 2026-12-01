@@ -22,25 +22,29 @@ RECENT_WRONG_DAYS = 3
 HEARD_DAYS = 2
 PAUSE, PAUSE_NEW = 3, 2     # seconds to recall before the Chinese; a new word cannot be recalled yet
 ZH_LENGTH = 15              # characters of Chinese said for a word, cut between two senses only
+ZH_MOST = 30                # a longer single "sense" is an explanation, not a meaning to recall
 EXAMPLE_CHARS = 110         # about 8 seconds of narration
 
-BRACKETS = re.compile(r'（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^\[\]]*\]|<[^<>]*>|〔[^〔〕]*〕')
+BRACKETS = re.compile(r'（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^\[\]]*\]|<[^<>]*>|〈[^〈〉]*〉|〔[^〔〕]*〕')
 POS = re.compile(r'(?<![A-Za-z])(?:[a-z]{1,6}\.\s*(?:&\s*)?)+')
 HAN = re.compile(r'[㐀-鿿]')
 
 
 def spoken_zh(meaning):
     """The Chinese a voice says for a card: the first part of the meaning that still has Chinese once the notes in
-    brackets and the part of speech are gone, its first two senses ("" when there is no Chinese at all)."""
-    meaning = (meaning or '').replace('<<', '').replace('>>', '').replace('...', '…')  # 书名号 written as << >>
+    brackets and the part of speech are gone, its first two senses ("" when there is no meaning a voice can say)."""
+    meaning = re.split(r'[｜|]', meaning or '')[0]  # a text's expression is saved as 意思｜用法说明
+    meaning = meaning.replace('<<', '').replace('>>', '').replace('...', '…')  # 书名号 written as << >>
     for part in re.split(r'[；;\n]', meaning):
         for _ in range(3):  # nested brackets, from the inside out
             part = BRACKETS.sub('', part)
         part = POS.sub('', part)
+        part = re.sub(r'(?<=[\u3400-\u9fff])/(?=[\u3400-\u9fff])', '或', part)  # 驾驶/操纵气球的人 is one sense
         senses = []
-        for s in re.split(r'[,，、/]', part):
-            s = re.sub(r'[（）()【】\[\]<>〔〕*·]', '', s).strip(' .。:：…-~～"“”\'')
-            if HAN.search(s) and s not in senses:
+        for s in re.split(r'[,，、]', part):
+            s = re.sub(r'[（）()【】\[\]<>〈〉〔〕/*·]', '', s).strip(' .。:：…-~～"“”\'')
+            # a rewrite is saved as 「更正式：为什么」: an explanation, as is anything very long
+            if HAN.search(s) and s not in senses and '：' not in s and len(s) <= ZH_MOST:
                 senses.append(s)
         if senses:
             two = '，'.join(senses[:2])
@@ -70,7 +74,8 @@ def _buckets(c, uid, now):
     today = {r['card'] for r in c.execute(
         "SELECT DISTINCT card FROM next_reviews WHERE user_id=? AND created>=? AND rating IN ('again','hard','good','easy')", (uid, start))}
     due = lambda r: r['due'] < start + fsrs.DAY if r['state'] == 'review' else r['due'] <= now  # vocab_service.DUE_TODAY
-    weakest = lambda r: vs.recall_now(r, now) or 0
+    # judged at the end of the day, not this second: asked again later today, the same cards come in the same order
+    weakest = lambda r: vs.recall_now(r, start + fsrs.DAY) or 0
     new = sorted((r for r in cards if r['state'] == 'new' and due(r)), key=lambda r: (r['source'] == 'book', r['rank'] or 0, r['created']))
     reviews = sorted((r for r in cards if r['state'] == 'review' and due(r)), key=weakest)
     steps = sorted((r for r in cards if r['state'] in ('learning', 'relearning') and due(r)), key=lambda r: r['due'])
@@ -91,7 +96,7 @@ def _lately_heard(c, uid, now):
 
 
 def choose(c, uid, n, now, heard=None):
-    """(the chosen cards with their spoken Chinese, the cards passed over for having none). Up to a third of the places
+    """(the chosen cards with their spoken Chinese in three lists by source, the cards passed over for having none). Up to a third of the places
     each for recent misses and today's new words, the rest for due reviews; what is missing is filled from the others.
     heard: {card id: when last heard}. A word heard and not reviewed since waits behind the rest of its source, so a
     learner who only listens is not played the same lesson every day (its schedule stays as it is)."""
@@ -118,13 +123,24 @@ def choose(c, uid, n, now, heard=None):
     take(first[0], 0, third)
     take(first[1], 1, third)
     take(first[2], 2, n)
-    # due reviews ran out: more of the misses and new words, then today's words, then the weakest learned ones
-    take(first[0], 0, n)
+    # due reviews ran out: more of today's new words, then the words done today, then the weakest learned ones
     for rows in fill:
         take(rows, 2, n)
-    # one from each source in turn, so every group of four mixes them
-    mixed = [b[k] for k in range(max(map(len, taken))) for b in taken if k < len(b)]
-    return mixed, silent
+    return taken, silent
+
+
+def _mix(buckets):
+    """One from each source in turn, so the groups of four mix them."""
+    return [b[k] for k in range(max(map(len, buckets), default=0)) for b in buckets if k < len(b)]
+
+
+def _parts(buckets):
+    """The rounds: one, or two when there are more words than a round holds. The words are dealt to the two in turn
+    source by source, so each round has its share of every source."""
+    if sum(map(len, buckets)) <= ROUND:
+        return [_mix(buckets)]
+    flat = [(b, x) for b, rows in enumerate(buckets) for x in rows]
+    return [_mix([[x for b, x in flat[k::2] if b == want] for want in range(len(buckets))]) for k in (0, 1)]
 
 
 def _seconds(item, quick):
@@ -170,15 +186,16 @@ def plan(c, uid, minutes=10, now=None, heard=None):
     rounds = minutes // 10
     chosen, silent = choose(c, uid, ROUND * rounds, now, _lately_heard(c, uid, now) if heard is None else heard)
     level = vs._level(c, uid)
-    items = []
-    for r, zh in chosen:
+    def item(pair):
+        r, zh = pair
         new = r['state'] == 'new'
-        items.append({'card': r['id'], 'text': r['text'], 'zh': zh, 'new': new, 'pause': PAUSE_NEW if new else PAUSE,
-                      'example': example_for(c, r['norm'], level) if r['kind'] == 'word' else None})
+        return {'card': r['id'], 'text': r['text'], 'zh': zh, 'new': new, 'pause': PAUSE_NEW if new else PAUSE,
+                'example': example_for(c, r['norm'], level) if r['kind'] == 'word' else None}
+
+    parts = [[item(x) for x in part] for part in _parts(chosen)]
+    items = [x for part in parts for x in part]
     day = datetime.datetime.fromtimestamp(now, nx.TZ).date().isoformat()
     lesson = f"{day}-{minutes}-" + hashlib.sha1(','.join(str(x['card']) for x in items).encode()).hexdigest()[:8]
-    # two rounds share the words out in turn, so stopping half way still leaves a mix of every source
-    parts = [items] if len(items) <= ROUND else [items[0::2], items[1::2]]
     segments = []
     for k, part in enumerate(parts):
         if part:
