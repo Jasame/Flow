@@ -5180,7 +5180,8 @@ def english_progress_walk(browser, dev):
     errs = []
 
     def open_(who, wait_h='#/', h=667):
-        ctx = browser.new_context(viewport={'width': 375, 'height': h}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx = browser.new_context(viewport={'width': 375, 'height': h}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce',
+                                  service_workers='block')
         if who:
             me = CFG['learners'][who]
             ctx.add_cookies([{'name': 'flow_session', 'value': me['token'], 'url': BASE}])
@@ -5274,7 +5275,111 @@ def english_progress_walk(browser, dev):
     check(dev, '新手引导 in English: every step and the ring after it, no Chinese left', len(seen) >= 10 and not any(x for x, _ in seen), [x for x, _ in seen if x][:4])
     check(dev, '新手引导 in English, 375×553: no step needs scrolling', all(o <= 0 for _, o in seen), [o for _, o in seen])
     ctx.close()
+    english_progress_more(open_, close, state)
     check(dev, 'the progress pages in English: no script errors', not errs, errs[:3])
+
+
+def english_progress_more(open_, close, state):
+    """english_progress_walk, the states its first learners do not reach by themselves: the report's before / after and
+    waiting blocks (filled into the server's answer here), the card from a text, the weekly mail's link, a new teacher,
+    joining under 14, signed out, more of 新手引导, and 320 px."""
+    dev = 'english'
+    who = 'english-progress'
+    cls = '大学英语（2）班'
+    ctx, pg = open_(who); settle(pg)
+    graph = ctx.request.get(BASE + '/api/next/graph').json()
+    names = sorted({x for t in graph['topics'] for x in re.findall(r"'title': '([^']+)'", repr(t))}, key=len, reverse=True)
+    node, title = 'n', names[0]  # a real grammar point name, as the server would send it
+    fix = {'sentence': 'I go to school yesterday.', 'from': 'go', 'to': 'went'}
+    progress = [{'pair': {'node': node, 'title': title, 'before': {**fix, 'kind': 'translate', 'label': '翻译', 'date': 'Nov 20'},
+                          'after': {'sentence': 'She went home early.', 'kind': 'rewrite', 'label': '仿写', 'date': 'Nov 28', 'assisted': 1}},
+                 'waiting': None, 'recurring': [{'node': node, 'title': title, 'outputs': 3, 'days': 2}]},
+                {'pair': None, 'recurring': [], 'waiting': {**fix, 'node': node, 'title': title, 'date': 'Nov 20', 'kind': 'translate', 'label': '翻译', 'pack': PID}}]
+    turn = [0]
+
+    def report(route):
+        r = route.fetch()
+        d = r.json()
+        d.update(progress=progress[turn[0]], relisten={'count': 1 + 2 * turn[0], 'label': '几乎都懂', 'avg': 3},
+                 focus='翻译是现在最弱的一项，接下来几天多练这一项。')
+        d['skills'] = [s for s in d['skills'] if s['id'] != 'translation'] + [{'id': 'translation', 'label': '翻译', 'now': 0.5, 'before': 0.8, 'count': 1}]
+        route.fulfill(response=r, json=d)
+    pg.route('**/api/next/report', report)
+    for k in (0, 1):
+        turn[0] = k
+        if k:  # the page keeps an answer for two minutes: loaded afresh
+            pg.reload(); settle(pg)
+        else:
+            go(pg, '#/report')
+        pg.wait_for_selector('#wpTry' if k else '.rep-page .wp-s b'); state(pg, f'report-pair-{k}', names)
+        text = pg.text_content('.rep-page')
+        check(dev, 'the report in English calls the 翻译 skill "Translation"', 'Translation is your weakest' in text and not re.search(r'Translate(?![a-z])', text), text[:300])
+    pg.click('#share'); pg.wait_for_selector('#shareImg[src^="data:"]')
+    (OUT / 'english-progress-share-translation.png').write_bytes(base64.b64decode(pg.get_attribute('#shareImg', 'src').split(',')[1]))
+    pg.click('#sheetCard [data-close]'); pg.click('#wpTry'); pg.wait_for_selector('.try-node')
+    hint = pg.text_content('.try-node')
+    check(dev, '现在用它写一句: the hint over 仿写 is in English', hint.startswith('Try to use “'), hint)
+    pg.unroute('**/api/next/report')
+    go(pg, f'#/m/{PID}/check'); answer_all(pg); pg.wait_for_selector('#shareX'); pg.click('#shareX'); pg.wait_for_selector('#shareImg[src^="data:"]')
+    state(pg, 'share-line')
+    (OUT / 'english-progress-share-line.png').write_bytes(base64.b64decode(pg.get_attribute('#shareImg', 'src').split(',')[1]))
+    pg.click('#sheetCard [data-close]')
+    go(pg, '#/weekly-off/' + CFG['weekly_off']); pg.click('#offGo'); pg.wait_for_selector('#offUndo'); state(pg, 'weekly-off-done')
+    pg.click('#offUndo'); pg.wait_for_selector('#offGo'); state(pg, 'weekly-off-undone')
+    go(pg, '#/me'); pg.click('#meRemind'); pg.wait_for_selector('#rmMail'); pg.click('#rmMail'); pg.wait_for_selector('#wmBind'); state(pg, 'weekly-mail-sheet', [cls])
+    pg.keyboard.press('Escape'); pg.wait_for_selector('#sheetCard', state='hidden')
+    go(pg, '#/teacher/' + CFG['teacher_link']); pg.wait_for_selector('#tOut'); state(pg, 'teacher-link-student')
+    pg.set_viewport_size({'width': 320, 'height': 568})
+    for hash_, name in (('#/growth', 'growth'), ('#/report', 'report'), ('#/feedback', 'feedback')):
+        go(pg, hash_); state(pg, name + '-320', names)
+    go(pg, '#/'); pg.click('#weekCard'); pg.wait_for_selector('.wk-sheet'); state(pg, 'week-sheet-320', names + ['校园里的第一次学习小组'])
+    close(ctx, who)
+    # a new 老师账号: its three tour cards, the empty home, a first class that has no numbers yet
+    ctx, pg = open_('english-teacher', '#/teach'); settle(pg)
+    pg.on('dialog', lambda d: d.dismiss())
+    for k in range(3):
+        pg.wait_for_selector('.tour-tip [data-tour=next]', timeout=8000); state(pg, f'teacher-tour-{k}')
+        pg.click('.tour-tip [data-tour=next]'); pg.wait_for_timeout(200)
+    state(pg, 'teach-empty')
+    pg.click('#tNew [type=submit]'); state(pg, 'teach-name-short')
+    pg.fill('#tNew input', '走查班'); pg.click('#tNew [type=submit]'); pg.wait_for_selector('#clsCopy'); state(pg, 'class-new', ['走查班'])
+    code = pg.text_content('.cls-code').strip()
+    pg.click('#clsCopy'); pg.wait_for_timeout(300); state(pg, 'class-copied', ['走查班'])
+    go(pg, '#/invite/' + code); pg.wait_for_selector('#clsFound .cls-found'); state(pg, 'class-own-code', ['走查班'])
+    close(ctx, 'english-teacher')
+    # joining under 14 with no agreement yet: a wrong code, none, then the age question (Chinese, as everything agreed to)
+    ctx, pg = open_('english-young', '#/invite/ZZZZZZ'); pg.wait_for_selector('#sheetCard #clsF'); pg.wait_for_timeout(600); state(pg, 'class-wrong-code')
+    pg.fill('#clsF input[name=code]', ''); pg.click('#clsF [type=submit]'); pg.wait_for_timeout(300); state(pg, 'class-no-code')
+    pg.fill('#clsF input[name=code]', CFG['class']['code']); pg.click('#clsF [type=submit]'); pg.wait_for_selector('#clsJoin')
+    pg.click('#clsJoin'); pg.wait_for_timeout(300); state(pg, 'class-under-14', [cls])
+    zh = pg.evaluate("[!!document.querySelector('#clsFound .agefs').closest('[data-zh]'), document.getElementById('clsErr').hasAttribute('data-zh'), document.getElementById('clsErr').textContent]")
+    check(dev, 'joining under 14: the age question, the tick and its error stay Chinese as a whole', zh[0] and zh[1] and '同意' in zh[2], zh)
+    close(ctx, 'english-young')
+    # signed out
+    ctx, pg = open_(None, '#/feedback'); ctx.add_init_script(NO_INTRO); pg.reload(); pg.wait_for_selector('#fbContact'); settle(pg); state(pg, 'out-feedback')
+    pg.fill('#fbText', 'The page did not load.'); pg.click('#fbSend'); pg.wait_for_selector('.fb-done'); state(pg, 'out-feedback-sent')
+    for hash_, name, sel in (('#/growth', 'out-growth', '#sheetCard'), ('#/report', 'out-report', '#sheetCard'), ('#/teach', 'out-teach', '#lg'),
+                             (f"#/class/{CFG['class']['id']}", 'out-class', '#lg')):
+        pg.evaluate("h => { location.hash = h; }", hash_); pg.wait_for_selector(sel, timeout=8000); pg.wait_for_timeout(400); state(pg, name)
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    pg.evaluate("h => { location.hash = h; }", '#/teacher/' + CFG['teacher_link']); pg.wait_for_selector('#sheetCard', timeout=8000); pg.keyboard.press('Escape')
+    pg.wait_for_selector('#sheetCard', state='hidden'); state(pg, 'out-teacher-link')
+    ctx.close()
+    # 新手引导's other states: an exam among the goals, a fourth goal refused, the second ring on 听
+    ctx, pg = open_(None, '', 553)
+    pg.wait_for_selector('.intro.in', timeout=8000); pg.click(INTRO_NEXT); pg.wait_for_selector('.intro-step.cur [data-ig="exam"]'); pg.wait_for_timeout(400)
+    pg.click('.intro-step.cur [data-ig="exam"]'); pg.wait_for_timeout(300); state(pg, 'intro-exam')
+    for g in ('work', 'daily', 'abroad'):
+        pg.click(f'.intro-step.cur [data-ig="{g}"]')
+    pg.wait_for_timeout(200); state(pg, 'intro-too-many')
+    pg.click('.intro-step.cur [data-ie="cet4"]')
+    for _ in range(16):
+        if not pg.query_selector('.intro'):
+            break
+        pg.click(INTRO_NEXT); pg.wait_for_timeout(700)
+    pg.wait_for_selector('.coach.in', timeout=8000); pg.click('#view .go-next'); pg.wait_for_selector('.coach.in b:text("Listen first")', timeout=8000)
+    pg.wait_for_timeout(300); state(pg, 'intro-ring-listen')
+    ctx.close()
 
 
 def english_run(pw):
