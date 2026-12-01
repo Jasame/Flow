@@ -38,6 +38,7 @@ NOT_ACCOUNT = {
     ('ai_quota', 'changed_by'): 'the staff member who set the AI quota (not exported, LEFT_OUT_COLUMNS)',
     ('ai_quota_log', 'changed_by'): 'the staff member who changed the AI quota (not exported, LEFT_OUT_COLUMNS)',
     ('announcements', 'by'): 'the staff member who wrote the 公告', ('classes', 'by'): 'the staff member who made the class',
+    ('class_week', 'by'): "the teacher who picked the class's 本周练 (the class's record, not the teacher's learning)",
     ('teacher_links', 'by'): 'the staff member who made the 老师注册链接', ('material_hidden', 'by'): 'the staff member who hid the material',
     ('beta_test_accounts', 'by'): 'the staff member who made the 内测 test account (the account itself is user_id)',
     ('content_audit', 'actor'): 'the staff account that wrote a question (an admin-only route)',
