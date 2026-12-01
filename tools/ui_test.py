@@ -2277,6 +2277,19 @@ def listen_speak_run(pw):
             if size == 'phone':
                 pg.click('.line[data-i="0"] .snd a'); pg.wait_for_timeout(600)
                 check(dev, '跟读: 去练 opens that 发音入门 set', pg.evaluate("location.hash").startswith('#/sounds/') and bool(pg.query_selector('#view h1')), pg.evaluate('location.hash'))
+                # 练习记录 (phase 2 step 4): that reading is a record: 之前练过 under the 跟读 tab, the sentence with its score on the record,
+                # and 再练一次 comes back to the 跟读 tab
+                go(pg, f'#/m/{PID}/listen/shadow'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
+                fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ')
+                pg.click('#pane .hist-fold summary'); pg.click('#pane .hist-fold .hist-row'); pg.wait_for_selector('#histDel', timeout=8000); pg.wait_for_timeout(300)
+                rec = pg.evaluate("""() => ({ blocks: [...document.querySelectorAll('#view .hist-blk h2')].map(h => h.textContent.trim()), read: document.querySelectorAll('#view .hist-read').length,
+                  m: (document.querySelector('#view .hist-read .m') || {textContent: ''}).textContent, again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'),
+                  heard: (document.querySelector('#view details.hist-fold summary') || {textContent: ''}).textContent, sideways: document.documentElement.scrollWidth > innerWidth })""")
+                check(dev, '跟读 → 练习记录: 之前练过 under the 跟读 tab; the record shows the sentence read, its score and words read right; what AI heard is folded; 再练一次 goes to the 跟读 tab',
+                      '之前练过' in fold and '1 次' in fold and rec['blocks'] == ['这次的结果', '读过的句子'] and rec['read'] >= 1 and '读对' in rec['m'] and 'AI 听到的' in rec['heard']
+                      and rec['again'].endswith('/listen/shadow') and not rec['sideways'], (fold, rec))
+                pg.click('#view .hist-main'); pg.wait_for_selector('.line.sh', timeout=8000)
+                check(dev, '跟读 → 练习记录: 再练一次 opens the 跟读 tab', bool(pg.query_selector('[data-mode="shadow"][aria-selected="true"], .line.sh')), pg.evaluate('location.hash'))
 
             if size == 'phone':  # 伴读 of an imported article: the server voice, sentence by sentence, its files its owner's only
                 text = ' '.join(['The library opens early on weekdays.', 'Students meet there before their first class.', 'Some of them read quietly in the corner.',
