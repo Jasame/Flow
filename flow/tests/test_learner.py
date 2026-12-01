@@ -124,6 +124,8 @@ class LearnerModelTests(unittest.TestCase):
         with ai(miss):
             r = out.say(self.c, 1, {'text': 'think', 'audio': AUDIO, 'request_id': self.rid()})[0]['result']
         self.assertFalse(r['ok']); self.assertFalse(r['confirmed'])  # one verdict on one short word: just try again
+        kept = json.loads(self.c.execute("SELECT result FROM lab_jobs WHERE kind='next-say' ORDER BY id DESC").fetchone()[0])
+        self.assertEqual(kept['text'], 'think')  # 练习记录: the kept result says which word was practised
         self.assertIsNone(self.c.execute("SELECT 1 FROM next_cards WHERE source='mistake'").fetchone())
         with ai({**miss, 'ok': True}):
             out.say(self.c, 1, {'text': 'think', 'audio': AUDIO, 'request_id': self.rid()})
