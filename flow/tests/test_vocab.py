@@ -123,6 +123,7 @@ class VocabTests(unittest.TestCase):
                 self.assertNotIn('again', got['extra'])
                 for bad in (None, 'text', {}, {'kind': 'mc', 'prompt': 'p', 'answer': 'a'}, {'kind': 'zh', 'prompt': ' ', 'answer': 'a'},
                             {'kind': 'zh', 'prompt': 'p', 'answer': 3}, {'kind': 'cloze', 'prompt': 'no gap', 'answer': 'goes'},
+                            {'kind': 'cloze', 'prompt': 'He ___ home and ___.', 'answer': 'went'},
                             {'kind': 'zh', 'prompt': 'p' * 301, 'answer': 'a'}):
                     self.c.execute('UPDATE next_cards SET extra=? WHERE id=?', (json.dumps({'from': 'He go', 'again': bad}), cid))
                     got = card(); self.assertNotIn('again', got, bad); self.assertNotIn('again', got['extra'])

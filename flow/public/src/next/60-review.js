@@ -216,7 +216,7 @@
         const norm = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
         const a = c.again, want = a ? a.answer : c.text;
         // a gap may be answered with its word or with the whole sentence
-        const wanted = a && a.kind === 'cloze' ? [want, a.prompt.replace(/_{3,}\s*(\([^)]*\))?/, () => want)] : [want];
+        const wanted = a && a.kind === 'cloze' ? [want, a.prompt.replace(/_{3,}(?:\s*[(（][^)）]*[)）])?/, () => want)] : [want];
         // after a new sentence: the mistake it came from, so the rule is seen beside both
         const was = a && ex.from ? `<div class="small muted">上次的错：<s>${esc(ex.from)}</s> → ${esc(c.text)}</div>` : '';
         const done = v => {
@@ -225,6 +225,7 @@
           if (ok || !v) return after(ok ? 'good' : 'again', `<div class="${ok ? 'ok' : 'bad'}">${ok ? (a ? '✓ 换了一句也写对了' : '✓ 改对了') : '应该是'}：<b>${esc(want)}</b></div>${was}${c.meaning ? `<div class="small" data-zh>${esc(c.meaning)}</div>` : ''}`);
           // Not the same words: often a correct other wording. The learner compares and decides; no loop over one word.
           const ms = Date.now() - t0;
+          keys({});  // asked once: Enter again must not add the block twice, and presses the button it is on
           view.querySelector('.review').insertAdjacentHTML('beforeend', `<div class="stack-s enter"><div class="small"><span class="muted">你写的：</span>${esc(v)}</div>
             <div class="small"><span class="muted">${a ? '参考答案：' : '参考改法：'}</span><b>${esc(want)}</b></div>${was}${c.meaning ? `<div class="small muted" data-zh>${esc(c.meaning)}</div>` : ''}
             <div class="row center"><button class="btn" id="fixSame">我写的也对</button><button class="btn primary" id="fixMiss">没写对，记下了</button></div>${fromLine(c)}</div>`);

@@ -4627,15 +4627,17 @@ def review_side_run(pw):
         cards = [{**base, 'id': 900001, 'text': "didn't go", 'context': 'I not go yesterday.', 'extra': {'from': 'not go'},
                   'again': {'kind': 'zh', 'prompt': '昨天 7 点他没来。', 'answer': "He didn't come at 7 yesterday."}},
                  {**base, 'id': 900002, 'text': 'goes', 'context': 'He go home.', 'extra': {'from': 'go'},
-                  'again': {'kind': 'cloze', 'prompt': 'She ___ (watch) TV at night.', 'answer': 'watches'}}]
+                  'again': {'kind': 'cloze', 'prompt': 'She ___ (watch) TV at night.', 'answer': 'watches'}},
+                 {**base, 'id': 900003, 'text': 'goes', 'context': 'He go home.', 'extra': {'from': 'go'},
+                  'again': {'kind': 'cloze', 'prompt': 'She ___ to school.', 'answer': 'walks'}}]
 
         def two(route):
             got = route.fetch().json()
-            route.fulfill(json={**got, 'items': cards, 'due': 2, 'new': 0})
+            route.fulfill(json={**got, 'items': cards, 'due': 3, 'new': 0})
 
         def rated(route):
             sent.append(route.request.post_data_json)
-            route.fulfill(json={'card': {'state': 'review', 'due': time.time() + 86400}, 'due': max(0, 2 - len(sent)), 'new': 0})
+            route.fulfill(json={'card': {'state': 'review', 'due': time.time() + 86400}, 'due': max(0, 3 - len(sent)), 'new': 0})
         pg.route('**/api/next/review?part=other*', two)
         pg.route(re.compile(r'.*/api/next/review$'), rated)
         pg.goto(BASE + '/#/review/other', wait_until='load'); pg.wait_for_selector('#fixIn', timeout=8000)
@@ -4650,9 +4652,12 @@ def review_side_run(pw):
         q2 = pg.evaluate(ASK)
         pg.fill('#fixIn', 'watch'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#fixMiss', timeout=5000)
         a2 = pg.text_content('#view .review'); pg.screenshot(path=str(OUT / 'review-again-cloze.png'))
-        pg.click('#fixMiss'); pg.wait_for_timeout(400)
-        check(dev, '错题换语境: a gap; other words than the answer show it and the earlier mistake, and the learner judges',
-              'She ___ (watch) TV at night.' in q2['text'] and q2['wide'] and '参考答案：watches' in a2.replace(' ', '') .replace('\n', '') and [x['rating'] for x in sent] == ['good', 'again'], [q2, a2[-200:], sent])
+        pg.keyboard.press('Enter'); pg.wait_for_timeout(200); blocks = pg.evaluate("document.querySelectorAll('#view #fixMiss').length")
+        pg.focus('#fixMiss'); pg.keyboard.press('Enter'); pg.wait_for_function("(document.querySelector('#view .prompt-q') || {}).textContent === 'She ___ to school.' && !document.getElementById('fixIn').disabled", timeout=8000)
+        check(dev, '错题换语境: a gap; other words than the answer show it and the earlier mistake, and the learner judges (Enter on the button; a second Enter adds nothing)',
+              'She ___ (watch) TV at night.' in q2['text'] and q2['wide'] and '参考答案：watches' in a2.replace(' ', '').replace('\n', '') and blocks == 1 and [x['rating'] for x in sent] == ['good', 'again'], [q2, a2[-200:], blocks, sent])
+        pg.fill('#fixIn', 'She walks to school.'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#go, #fixMiss', timeout=5000)
+        check(dev, '错题换语境: the whole sentence typed into a gap counts', bool(pg.query_selector('#go')) and '换了一句也写对了' in pg.text_content('#view .review'), pg.text_content('#view .review')[-200:])
         check(dev, 'no script errors (错题换语境)', not errs, errs[:3])
         ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;

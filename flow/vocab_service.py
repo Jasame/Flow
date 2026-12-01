@@ -465,7 +465,7 @@ def new_context(r, again):
     kind, prompt, answer = again.get('kind'), again.get('prompt'), again.get('answer')
     if kind not in ('zh', 'cloze') or not all(isinstance(x, str) and x.strip() and len(x) <= 300 for x in (prompt, answer)):
         return None
-    if kind == 'cloze' and '___' not in prompt:
+    if kind == 'cloze' and len(re.findall(r'_{3,}', prompt)) != 1:  # one gap: there is one box to fill it
         return None
     return {'kind': kind, 'prompt': prompt.strip(), 'answer': answer.strip()}
 
