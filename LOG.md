@@ -1459,3 +1459,10 @@
   - #559 全英文第 2 段（2/4）：口语情景、雅思口语、发音入门（听和说、开局和考试、发版和构建）
 - 自检：DEPLOYED，装了 7 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46573448027
+
+### b178 · 2026-12-01 12:22
+- main `a514fab`，构建 `b1450cc`
+- 新合并的 PR（自 b177 起）：
+  - #541 main 红了就停线并点名可疑 PR（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46575095174
