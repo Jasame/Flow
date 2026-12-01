@@ -1,3 +1,3 @@
-8ad10377cce85ae368dc17638ec3895cad7fedac 5c5c5fb0cad455cc9f5a44b86843847e05b561ab20ec35b601c5b24cefd6b60c e2e light ref=build-7a771a090588 tag=b185 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b185 main: Merge pull request #572 from Jasame/ui-shard-balance = build of 7a771a090588
+8b77565a1734fa090403f8f27cd3289d4edec7ad 50b94155e53fbf7d791b1cdc6c73e6db207771b005a639c821fd86ad1faecdd8 e2e light ref=build-7691a51cede5 tag=b186 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b186 main: Merge pull request #570 from Jasame/import-paragraphs = build of 7691a51cede5
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
