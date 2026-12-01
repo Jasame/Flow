@@ -558,6 +558,59 @@ class WeakSpotTests(Db):
             self.assertIn('exam-drill', m)
 
 
+class ReciteStepTests(WeakSpotTests):
+    """背稿 in today's plan: a text with a day is a step until then, in the weak spot's place."""
+
+    def step(self, state='todo', left=3, **kw):
+        import recite
+        return patch.object(recite, 'recite_today', return_value={'title': 'My speech', 'minutes': 15, 'days_left': left, 'open': '#/recite/1', 'state': state, **kw})
+
+    def test_it_is_a_must_step_in_the_weak_spots_place_and_only_saying_it_ticks_it(self):
+        with app.db() as c:
+            self.weak(c, 'writing')
+            for state, done, heard in (('todo', False, False), ('heard', False, True), ('done', True, False)):
+                with self.step(state):
+                    p = self.path(c, 10)
+                    m = self.must(p)
+                    self.assertEqual(list(m), ['review', 'read', 'recite'], state)
+                    self.assertEqual((m['recite']['title'], m['recite']['sub'], m['recite']['minutes'], m['recite']['done'], m['recite']['heard']),
+                                     ('背稿：My speech', '还有 3 天上台', 5, done, heard))
+                    self.assertFalse([s for s in p['steps'] if s.get('weak')])
+                    self.assertEqual(m['read']['mode'], 'listen-read')
+
+    def test_its_minutes_are_cut_to_what_the_day_has_left_but_never_under_five(self):
+        with app.db() as c, self.step():
+            for minutes in (10, 15, 30, 60):
+                p = self.path(c, minutes)
+                spare = minutes - sum(s['minutes'] for s in p['steps'] if s['key'] in ('review', 'read'))
+                self.assertEqual(self.must(p)['recite']['minutes'], min(15, max(5, spare)), minutes)
+
+    def test_five_minutes_leaves_it_for_spare_time_and_the_day_itself_says_so(self):
+        with app.db() as c, self.step(left=0):
+            p = self.path(c, 5)
+            s = next(s for s in p['steps'] if s['key'] == 'recite')
+            self.assertEqual((s['group'], s['sub']), ('extra', '今天上台'))
+
+    def test_without_the_switch_the_plan_is_as_before(self):
+        with app.db() as c, self.step():
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                nx.phase1_use('')
+                self.assertNotIn('recite', [s['key'] for s in self.path(c, 15)['steps']])
+
+    def test_saying_it_is_a_study_day(self):
+        with app.db() as c:
+            before = ps.study_days(c, self.uid)
+            rid = c.execute("INSERT INTO next_recite(user_id,pack,purpose,strict,created) VALUES(?,'v5-science-b2-noise-cancelling','speech','word',?)", (self.uid, time.time())).lastrowid
+            c.execute("INSERT INTO next_recite_tries(user_id, recite, para, method, ok, created) VALUES(?,?,NULL,'full',1,?)", (self.uid, rid, time.time() - 3 * 86400))
+            self.assertEqual(len(ps.study_days(c, self.uid) - before), 1)
+            self.assertEqual(sk.report(c, self.uid)['days'], len(ps.study_days(c, self.uid, time.time() - 6 * 86400)))
+
+
+# the weak spot's own tests are not run a second time through the subclass
+for _name in [n for n in dir(WeakSpotTests) if n.startswith('test_')]:
+    setattr(ReciteStepTests, _name, None)
+
+
 class PageTests(unittest.TestCase):
     def test_the_page_shows_must_extra_this_weeks_task_and_the_over_line(self):
         for s in ('还有时间的话', '本周任务', 'tp-extra', 'tp-week', 'tp-over', '剩下的可以留到明天', 'must_minutes', 'left_minutes', 'tp-back', '欢迎回来', '之后几天慢慢补上',

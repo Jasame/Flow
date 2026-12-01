@@ -201,10 +201,11 @@ OUTPUTS = {  # what to practise when this skill is the weak spot; href is comple
 OUT_MIN = {'model': 2, 'sounds': 3, 'dictate': 3, 'retell': 4, 'translate': 5, 'essay': 8}
 MODEL = ('model', '仿写一句', '照今天这篇里的一句话，换成你自己的内容，AI 帮你改')
 EXTRA = 4  # 「还有时间的话」 shows at most this many
+RECITE_MIN = 5  # 背稿's step in the plan is never shorter than about one paragraph's work (recite.per_day)
 # 回归模式 (r28 第 2 段): after this many days or more without study, the day back is short.
 BACK_DAYS = 3
 BACK_WORDS = 40  # the words most due first, one round (vocab_service.BATCH); the rest over the next days
-BACK_KEEP = ('review', 'relisten', 'read')
+BACK_KEEP = ('review', 'relisten', 'read', 'recite')  # 背稿: the day on stage comes whether or not the learner was away
 
 
 def _easier(c, uid, level, now):
@@ -336,7 +337,9 @@ def daily_path(c, uid, home, now=None):
                 half = home.get('resume') if home.get('resume') and 'check' not in (home['resume'].get('steps') or []) else None
                 pick = half or _easier(c, uid, prof.get('level') or 'B1', now) or pick
                 done_steps = set()
-    if focus and not back and pick:
+    # 背稿 (第一期): a text with a day to say it by is a step of the plan until that day, in the learner's minutes for it
+    recite = __import__('recite').recite_today(c, uid) if nx.phase1() else None
+    if (focus or recite) and not back and pick:
         b = tb.budget(minutes, exam=bool(drill) and (prof.get('goal') == 'exam' or sprinting), use_day=use_day, weak=True)
     steps = []
 
@@ -516,7 +519,18 @@ def daily_path(c, uid, home, now=None):
     if minutes >= 15 and key != 'dictate' and pick:
         add({'key': 'dictate', 'title': '听写三句', 'sub': f"练耳朵，也练拼写 · 今天 {min(3, kind_n.get('dictation', 0))}/3", 'href': f"#/m/{pick['id']}/listen",
              'done': kind_n.get('dictation', 0) >= 3}, 3, ('other',), 12)
-    if b['weak']:
+    if recite:
+        # from 10 minutes it is 必做 and takes the slot the weak spot would have (said out loud, it is the day's output);
+        # at 5 it waits under 还有时间的话. Only said at the desk counts: listened today shows as 听过, not done.
+        # no longer than what words and today's text leave of the day's minutes, with room for one paragraph at least
+        # (背稿 orders its own work by usefulness, so a shorter go does the first things)
+        left = recite['days_left']
+        spare = minutes - sum(x['minutes'] for x in steps if x['key'] in ('review', 'read'))
+        mins = min(recite['minutes'], max(RECITE_MIN, spare))
+        add({'key': 'recite', 'title': '背稿：' + recite['title'], 'sub': f'还有 {left} 天上台' if left else '今天上台', 'href': recite['open'],
+             'done': recite['state'] == 'done', 'heard': recite['state'] == 'heard'}, mins,
+            ('output',) if minutes >= 10 else ('other',), 2.4, must=True if minutes >= 10 else None)
+    if b['weak'] and not recite:
         step, mins = _weak_step(c, uid, focus, pick, today_kinds, kind_n, start)
         had = next((x for x in steps if x['key'] == step['key']), None)
         if had:  # already on the list (the output step, 语法复习 …): that one is the weak spot
@@ -563,8 +577,8 @@ def report(c, uid, now=None):
     q = lambda sql, *a: c.execute(sql, a).fetchone()[0]
     days = set()
     for (t,) in c.execute('SELECT created FROM next_progress WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_reviews WHERE user_id=? AND created>? '
-                          'UNION ALL SELECT created FROM next_skill_events WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_relisten WHERE user_id=? AND created>?',
-                          (uid, week, uid, week, uid, week, uid, week)):
+                          'UNION ALL SELECT created FROM next_skill_events WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_relisten WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_recite_tries WHERE user_id=? AND created>?',
+                          (uid, week, uid, week, uid, week, uid, week, uid, week)):
         days.add(nx._day(t))
     evts = _events(c, uid, prev)
     def avg(sk, lo, hi):
