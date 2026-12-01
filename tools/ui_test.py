@@ -11,6 +11,8 @@ learners reported problems with: keyboard shortcuts, Enter in answer boxes, swip
 playback stop button, step switching, list filters. Screenshots of every page per device go to the out dir.
 """
 import atexit, base64, json, os, re, socket, subprocess, sys, tempfile, time, traceback
+import wave
+import io
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from quiet import silent  # every browser it starts makes no sound (tools/quiet.py)
@@ -2268,6 +2270,84 @@ LS_SIZES = {'phone': ('phone', DEVICES['phone']), 'phone-360': ('phone-360', dic
             'phone-land': ('phone-land', DEVICES['phone-land']), 'tablet': ('tablet', DEVICES['tablet']), 'desktop': ('desktop', DEVICES['desktop'])}
 
 
+def walk_check(browser):
+    """随身听's player (27-walk.js) with a made-up lesson: the lesson's two calls are answered here (a silent file), the
+    听过 report goes to the server. One phone only (the group's time)."""
+    dev = 'ls-walk'
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b'\0\0' * 8000 * 30)
+    word = lambda a, card, text, zh: {'start': a, 'end': a + 4, 'card': card, 'word': text, 'zh': zh}
+    lesson = {'lesson': '2026-12-02-10-uitest01', 'audio': '/audio/listen/' + 'a' * 32 + '.m4a', 'duration': 30, 'size': 480044,
+              'minutes': 10, 'words': 2, 'ai': True, 'expires': int(time.time()) + 3 * 86400,
+              'left_out': [{'card': 3, 'text': 'serendipity', 'why': 'no_zh'}],
+              'chapters': [{'kind': 'intro', 'title': '开始', 'start': 0, 'end': 2, 'items': [{'start': 0, 'end': 2}]},
+                           {'kind': 'words', 'title': '单词 第 1 组', 'start': 2, 'end': 12,
+                            'items': [word(2, 900001, 'commute', '通勤'), word(7, 900002, 'thorough', '彻底的')]},
+                           {'kind': 'listen', 'title': '精听', 'start': 12, 'end': 30, 'items': [
+                               {'start': 12, 'end': 20, 'pack': 'campus-a2', 'i': 0, 'speed': 1, 'text': 'Where does the bus to the library stop?'},
+                               {'start': 20, 'end': 30, 'pack': 'campus-a2', 'i': 1, 'speed': 1, 'text': 'It stops outside the main gate.'}]}]}
+    asked, files, heard, listened = [], [], [], []
+    def session(route):
+        asked.append(route.request.url)
+        wait = len(asked) == 1
+        route.fulfill(status=202 if wait else 200, content_type='application/json', body=json.dumps(
+            {'lesson': lesson['lesson'], 'status': 'preparing', 'ready': 1, 'total': 3, 'again': '/api/next/listen-session?minutes=10'} if wait else lesson))
+    def audio(route):
+        files.append(1); route.fulfill(status=200, content_type='audio/wav', body=buf.getvalue())
+    def relisten(route):
+        listened.append(route.request.post_data_json)
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'ok': True, 'label': '大部分', 'known': False, 'good': True, 'next_days': 5}))
+    opts = LS_SIZES['phone'][1]
+    token = CFG['learners'][LS_SIZES['phone'][0]]['token']
+    ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block')
+    ctx.add_cookies([{'name': 'flow_session', 'value': token, 'url': BASE}])
+    pg = ctx.new_page(); errors = []
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.goto(BASE + '/#/practice', wait_until='networkidle'); settle(pg)
+    off = pg.query_selector('#view a[href="#/walk"]') is None
+    pg.goto(BASE + '/#/walk'); pg.wait_for_timeout(1200)
+    check(dev, '随身听 off (正式版): no row on 练习, #/walk goes to 今日', off and pg.query_selector('#wkGo') is None, pg.url)
+    ctx.add_cookies([PHASE1_COOKIE])
+    pg.route('**/api/next/listen-session**', session)
+    pg.route('**/audio/listen/**', audio)
+    pg.route('**/api/next/relisten', relisten)
+    pg.on('request', lambda r: heard.append(r.post_data_json) if r.url.endswith('/api/next/listen/heard') else None)
+    pg.goto(BASE + '/#/practice'); pg.reload(wait_until='networkidle'); settle(pg)
+    pg.click('#view a[href="#/walk"]'); pg.wait_for_selector('#wkGo', timeout=8000)
+    pg.click('#wkGo'); pg.wait_for_selector('#walkPlayer', timeout=12000)
+    pg.wait_for_function("document.querySelector('#wkPlay').dataset.on === 'true'", timeout=6000)
+    check(dev, '随身听: 开始 asks until the sound is ready, fetches the file once and plays it', len(asked) == 2 and len(files) == 1
+          and '已存到本机' in pg.text_content('.wk-sub'), (asked, len(files)))
+    pg.wait_for_function("document.querySelector('#wkBig').textContent === 'commute'", timeout=8000)
+    seen = pg.evaluate("[document.querySelector('#wkHead').textContent, document.querySelector('#wkSmall').textContent, navigator.mediaSession.metadata.title, navigator.mediaSession.metadata.artist]")
+    check(dev, '随身听: the word, its meaning and its number, the same on the lock screen with 「AI 朗读」',
+          seen[0] == '单词 第 1 组 · 第 1 个，共 2 个' and seen[1] == '通勤' and seen[2] == 'commute' and 'AI 朗读' in seen[3], seen)
+    l = pg.evaluate(LAYOUT_JS, True)
+    check(dev, '随身听: no sideways scroll, no squeezed text', l['overflow'] <= 1 and not l['squeezed'], l)
+    pg.screenshot(path=str(OUT / f'{dev}-player.png'))
+    pg.click('[data-ch="1"]'); pg.wait_for_function("document.querySelector('#wkBig').textContent.startsWith('Where does')", timeout=6000)
+    pg.wait_for_timeout(1500); pg.click('#wkPlay'); pg.wait_for_function("document.querySelector('#wkPlay').dataset.on === 'false'", timeout=4000)
+    check(dev, '随身听: a chapter button jumps there', '精听 · 第 1 句，共 2 句' == pg.text_content('#wkHead') and pg.get_attribute('[data-ch="1"]', 'aria-current') == 'true', pg.text_content('#wkHead'))
+    pg.wait_for_timeout(800)
+    cards = {i.get('card') for h in heard for i in h['items']}
+    check(dev, '随身听: what was played is reported as 听过', bool(heard) and heard[-1]['lesson'] == lesson['lesson'] and 900001 in cards, heard[-1:])
+    pg.reload(wait_until='networkidle'); pg.wait_for_selector('#walkPlayer', timeout=10000); pg.wait_for_timeout(800)
+    at = int(pg.input_value('#wkSeek'))
+    check(dev, '随身听: opened again it waits where it stopped, 2 s earlier, from the file on the phone',
+          10 <= at <= 14 and len(files) == 1 and len(asked) == 2 and '上次停在' in pg.text_content('#view'), (at, len(files), len(asked)))
+    pg.eval_on_selector('#wkSeek', "e => { e.value = '29'; e.dispatchEvent(new Event('change')); }")
+    pg.click('#wkPlay'); pg.wait_for_selector('#wkEnd', timeout=8000)
+    text = pg.text_content('#view')
+    check(dev, '随身听 听完了: counts, 听过 not 背过, what was left out', '单词 2 个' in text and '精听 2 句' in text and '不算背过' in text and 'serendipity' in text, text[:200])
+    pg.click('#wkAsk [data-und="2"]'); pg.wait_for_function("document.querySelector('#wkAsk').textContent.includes('5 天后')", timeout=6000)
+    check(dev, '随身听 听完了: the answer about the text goes to 复听', listened == [{'pack': 'campus-a2', 'understood': 2}], listened)
+    pg.screenshot(path=str(OUT / f'{dev}-end.png'), full_page=True)
+    pg.goto(BASE + '/#/practice'); pg.wait_for_timeout(600)
+    check(dev, '随身听: no script errors', not errors, errors[:3])
+    ctx.close()
+
+
 def listen_speak_run(pw):
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
                                  args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
@@ -2762,6 +2842,7 @@ def listen_speak_run(pw):
                 pr.close()
             check(dev, 'no script errors', not errors, errors[:3])
             ctx.close()
+        walk_check(browser)
     finally:
         browser.close()
 
