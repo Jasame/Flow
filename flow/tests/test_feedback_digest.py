@@ -55,6 +55,17 @@ class FeedbackDigest(unittest.TestCase):
         self.assertIn('iPhone · iOS App · 390×844', out)
         self.assertIn('联系方式：留了（在后台看）', out)
 
+    def test_the_server_keeps_no_tick_without_an_age_band_of_14_or_more(self):
+        self.send('没填年龄的勾了', 'old-qian'); self.send('不满十四岁的勾了', 'kid-zhao'); self.send('成年人勾了', 'adult-li')
+        with app.db() as c:
+            kept = {r[0]: bool(r[1]) for r in c.execute('SELECT text, ai_ok FROM feedback')}
+        self.assertEqual(kept, {'没填年龄的勾了': False, '不满十四岁的勾了': False, '成年人勾了': True})
+
+    def test_the_title_names_the_site(self):
+        self.assertTrue(self.run_digest().startswith('# 内测版反馈摘要'))
+        c = sqlite3.connect(f'file:{self.db}?mode=ro', uri=True); c.row_factory = sqlite3.Row
+        self.assertTrue(fd.digest(c, 0, '正式版').startswith('# 正式版反馈摘要'))
+
     def test_the_tick_counts_only_on_the_beta(self):
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
             self.send('正式版上勾了也不算', 'adult-li')

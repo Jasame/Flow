@@ -41,10 +41,10 @@ def text_allowed(r):
     return bool(r['ai_ok']) and bool(r['user_id']) and r['age_band'] in ('14-17', '18+')
 
 
-def digest(c, after=0):
+def digest(c, after=0, site='内测版'):
     rows = c.execute('SELECT f.*, u.age_band FROM feedback f LEFT JOIN users u ON u.id=f.user_id WHERE f.id>? ORDER BY f.id', (after,)).fetchall()
     day = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
-    out = [f'# 内测版反馈摘要（{day}，编号 {after} 以后，共 {len(rows)} 条）', '']
+    out = [f'# {site}反馈摘要（{day}，编号 {after} 以后，共 {len(rows)} 条）', '']
     for r in rows:
         dev, errs = device(r['device'])
         shots = len(json.loads(r['images'] or '[]'))
@@ -63,10 +63,12 @@ def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument('db', nargs='?', default=BETA_DB)
     a.add_argument('--after', type=int, default=0)
+    a.add_argument('--site', choices=('内测版', '正式版'), help='the title; by default from the database path (flow-beta: 内测版)')
     args = a.parse_args(argv)
     c = sqlite3.connect(f'file:{args.db}?mode=ro', uri=True)
     c.row_factory = sqlite3.Row
-    sys.stdout.write(digest(c, args.after))
+    site = args.site or ('内测版' if 'flow-beta' in args.db else '正式版')
+    sys.stdout.write(digest(c, args.after, site))
 
 
 if __name__ == '__main__':

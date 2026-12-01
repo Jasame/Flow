@@ -145,7 +145,10 @@ def submit(c, data, address, user_id=None, now=None):
             return {'error': f'今天已经提交了 {GUEST_DAILY} 条，谢谢！登录后可以再提交'}, 429
         c.execute('INSERT INTO feedback_limits VALUES(?,?,1) ON CONFLICT(key,day) DO UPDATE SET count=count+1', (key, day))
     # the tick counts only on the 内测版, from a signed-in learner who ticked it (default unticked)
-    ai_ok = now if (data.get('ai_ok') is True and user_id and os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta') else None
+    # and whose age band says 14–17 or 18+ (不满 14 岁 and an old account with no band never: D2)
+    band = c.execute('SELECT age_band FROM users WHERE id=?', (user_id,)).fetchone() if user_id else None
+    ai_ok = now if (data.get('ai_ok') is True and band and band[0] in ('14-17', '18+')
+                    and os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta') else None
     rid = c.execute('INSERT INTO feedback(created, day, user_id, kind, text, contact, page, release, device, ai_ok) VALUES(?,?,?,?,?,?,?,?,?,?)',
                     (now, day, user_id, kind, text, _text(data.get('contact'), 100), page, _release(),
                      json.dumps(_device(data.get('device')), ensure_ascii=False), ai_ok)).lastrowid
