@@ -1,6 +1,7 @@
   /* ---------- English: 练习记录 (86-history.js). What the server sends (a record's label, title, note, score) comes in
      the page's language already; the feedback itself is shown in the language it was written in. ---------- */
   enTable({
+    '当时的反馈已删除或已过期。': 'The feedback from then was deleted or has expired.',
     '练习记录': 'Practice history', '这 7 天有 {n} 次 AI 反馈，可以再看。': '{1} AI {1|feedback|feedbacks} in these 7 days, to read again.', 'AI 给过反馈的练习都在这里': 'Every practice AI gave feedback on', '按类型看': 'Show by kind',
     '测评': 'Tests', '← 练习记录': '← Practice history', '更早的': 'Earlier',
     '还没有记录。口语情景、复述、作文、翻译这些练完以后，AI 的反馈会留在这里，以后还能再看。': 'Nothing here yet. After a speaking scene, a retelling, an essay or a translation, the AI feedback stays here to read again.',
@@ -11,7 +12,7 @@
     '今天 · 第 {n} 次': 'Today · no. {1}', '{n}月{n}日 · 第 {n} 次': '{1}/{2} · no. {3}', '{n}年{n}月{n}日 · 第 {n} 次': '{2}/{3}/{1} · no. {4}', '· 第 {n} 次': '· no. {1}',
     '今天的练习': "Today's practice", '{n}月{n}日的练习': 'Practice on {1}/{2}', '{n}年{n}月{n}日的练习': 'Practice on {2}/{3}/{1}',
     '这是当时的反馈，仅供参考': 'The feedback from that time, for reference only',
-    '这次的结果': 'Result', 'AI 的总结': 'AI summary', '讲到 {n} / {n} 个': '{1} of {2} covered', '讲到了': 'covered', '没讲到': 'not covered',
+    '这次的结果': 'Result', 'AI 的总结': 'AI summary', '做得好的地方': 'What went well', '改进建议': 'What to work on', '讲到 {n} / {n} 个': '{1} of {2} covered', '讲到了': 'covered', '没讲到': 'not covered',
     '可以这样写': 'Ways to write it', '收藏后会在单词里复习': 'Saved ones are reviewed in Words',
     '改过的地方': 'Corrections', '{n} 处': '{1}', '{n} 处 · 都在错题本里': '{1} · all in your mistake log', '{n} 处 · 其中 {n} 处在错题本里': '{1} · {2} in your mistake log',
     '去错题本复习这 {n} 处': 'Review these {1} in the mistake log', '示范': 'Model answer', 'AI 写的一版': 'A version by AI',

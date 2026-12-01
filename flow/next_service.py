@@ -347,11 +347,27 @@ def lookup(word):
     return {'query': word, 'lemma': best, **d[best]}
 
 
+# An irregular form with an entry of its own names its base word in its senses (felt: 「feel 的过去式和过去分词」)
+FORM_OF = re.compile(r'([a-z][a-z-]*)\s*的(?:过去式|过去分词|现在分词|复数|比较级|最高级|第三人称单数)')
+
+
 def easiest_rank(word):
-    """Frequency rank of the most common of the word and its base forms ("blocking" is as easy as "block")."""
+    """Frequency rank of the most common of the word and its base forms ("blocking" is as easy as "block", "felt" as
+    "feel": irregular forms that are words themselves are not in irregular-flow.json, their senses name the base)."""
     d = dictionary()
-    ranks = [d[c]['rank'] for c in lemma_candidates(word) if c in d]
-    return min(ranks) if ranks else 99999
+    cands = [c for c in lemma_candidates(word) if c in d]
+    cands += [b for c in cands for b in FORM_OF.findall(d[c]['meaning']) if b in d]
+    return min(d[c]['rank'] for c in cands) if cands else 99999
+
+
+def above_level(word, hard_rank):
+    """The dictionary entry of a word that may be above a reader whose words go up to hard_rank, else None. Not: a word
+    the dictionary lacks (a typo, a name), numbers (forty), interjections (hi, wow) and 中考 words (toilet, goodbye),
+    which a frequency list of adult text ranks low but every learner meets first."""
+    hit = lookup(word)
+    if not hit or easiest_rank(word) <= hard_rank or 'zk' in hit['tags'] or hit['meaning'].startswith(('num.', 'interj.', 'int.')):
+        return None
+    return hit
 
 
 # Never a sentence's end: a title before a name ("Hi Mr. Chen"), e.g., i.e., vs.; an end only before a capital:
@@ -1547,8 +1563,8 @@ def material(c, uid, pid, level=None, offline=False):
         key = w.lower()
         if key in hard or key in vocab:
             continue
-        hit = lookup(w)
-        if hit and easiest_rank(w) > hard_rank and not hit['meaning'].startswith('num.'):  # forty, eighty: numbers are not "hard"
+        hit = above_level(w, hard_rank)
+        if hit:
             hard[key] = {'meaning': hit['meaning'][:80], 'rank': hit['rank']}
     qtypes = __import__('content_v50').QUESTION_TYPES
     qs = [{'prompt': q['prompt'], 'options': q['options'], **({'type': qtypes[q['type']]} if q.get('type') in qtypes else {})}

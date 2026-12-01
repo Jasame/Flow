@@ -112,6 +112,48 @@ class RadarTests(unittest.TestCase):
         dims = {d['id']: d for d in AR.radar(self.c, 1)['dims']}
         self.assertEqual((dims['writing']['level'], dims['speaking']['level']), ('B1', 'A2'))
 
+    def test_what_the_writing_test_corrects_goes_to_the_mistake_book(self):
+        # 错题本 says errors found in writing are collected; a 写作测评 that found some left it at 共 0 道 (2026-11-27)
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': '例子具体。', 'next': ['多用连接词'],
+                 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词', 'node': None}, {'from': '—', 'to': 'x', 'why': ''}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        text = 'I very like cooking because I live alone now and it is cheap. ' * 5
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')) as m:
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': text, 'request_id': 'assess-writing-0101'})
+        self.assertEqual(code, 200); self.assertIn('"fixes"', m.call_args[0][0][1]['content'])
+        self.assertEqual(r['result']['fixes'][0]['to'], 'I really like')
+        cards = nx.cards(self.c, 1, f='mistake')['items']
+        self.assertEqual([(x['kind'], x['text']) for x in cards], [('fix', 'I really like')])
+        row = self.c.execute('SELECT skill, extra, context FROM next_cards WHERE id=?', (cards[0]['id'],)).fetchone()
+        self.assertEqual((row['skill'], json.loads(row['extra'])['rid']), ('writing', 'assess-writing-0101'))
+        self.assertIn('I very like', row['context'])
+        self.assertLessEqual(len(row['context']), 600); self.assertNotEqual(row['context'], text[:600])  # the sentence, not the text
+        # a correction found in no sentence keeps no context; a transcript with no full stop keeps 160 characters round it
+        long = 'and then ' * 120 + 'we goes home ' + 'and then ' * 120
+        sk = __import__('skills_service')
+        sk.mistakes_from_changes(self.c, 1, [{'from': 'they was', 'to': 'they were'}, {'from': 'we goes', 'to': 'we go'}], long, 'speaking', request_id='assess-speaking-0102', kind='assess')
+        got = dict(self.c.execute("SELECT text, context FROM next_cards WHERE user_id=1 AND text IN ('they were','we go')").fetchall())
+        self.assertEqual(got['they were'], '')
+        self.assertIn('we goes', got['we go']); self.assertEqual(len(got['we go']), 160)
+        sk.mistakes_from_changes(self.c, 1, [{'from': 'he go', 'to': 'he goes'}], 'and then ' * 50 + 'he go there', 'speaking', request_id='assess-speaking-0103', kind='assess')
+        short = self.c.execute("SELECT context FROM next_cards WHERE user_id=1 AND text='he goes'").fetchone()[0]
+        self.assertLessEqual(len(short), 160); self.assertIn('he go', short)  # a 461-character answer is not kept whole
+        detail = json.loads(self.c.execute("SELECT detail FROM next_assess WHERE skill='writing'").fetchone()[0])
+        self.assertEqual(detail['rid'], 'assess-writing-0101')
+        # the result page's line about them, with its English (全英文模式; 2026-12-01 audit: it had none)
+        src = Path(app.ROOT) / 'public' / 'src' / 'next'
+        self.assertIn('改过的地方，对得上原文的已收进错题本', (src / '48-radar.js').read_text(encoding='utf-8'))  # only those that can be cards are (mistakes_from_changes)
+        self.assertIn("'改过的地方，对得上原文的已收进错题本': 'Corrections; those that match your words are saved to your mistake log'", (src / '01-en-exam.js').read_text(encoding='utf-8'))
+
+    def test_a_single_fix_written_as_an_object_is_still_read(self):
+        # the model wrote "fixes": {...} instead of a list: the test is marked, not failed (review 12-01)
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],
+                 'fixes': {'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like cooking because it is cheap. ' * 5, 'request_id': 'assess-writing-0201'})
+        self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['I really like']))
+
     def test_the_plan_works_on_the_widest_gap_and_asks_for_a_test_every_few_days(self):
         AR.set_goals(self.c, 1, {'goals': {k: 'B2' for k in ('listening', 'reading', 'speaking', 'writing')}})
         AR.record(self.c, 1, 'reading', 58); AR.record(self.c, 1, 'writing', 30)

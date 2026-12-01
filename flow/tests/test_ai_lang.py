@@ -114,9 +114,9 @@ class PromptTests(Base):
         run = lambda: out.dialog(self.c, 1, {'pack': PID, 'history': [], 'request_id': self.rid()})  # noqa: E731
         first, st, msgs = self.asked('en', run, OPENING)
         self.assertEqual((st, first['result']['lang']), (200, 'en'))
-        self.assertIn('"scene":"英文情景说明"', msgs[-1]['content'])
+        self.assertIn('"scene":"写给学习者的英文情景说明"', msgs[-1]['content'])
         zh, _, msgs = self.asked(None, run, {**OPENING, 'scene': '你在店里问耳机。', 'role': '店员'})
-        self.assertNotIn('cached', zh); self.assertIn('"scene":"中文情景说明"', msgs[-1]['content'])
+        self.assertNotIn('cached', zh); self.assertIn('"scene":"写给学习者的中文情景说明"', msgs[-1]['content'])
         again, _, msgs = self.asked('en', run, OPENING)
         self.assertTrue(again['cached']); self.assertIsNone(msgs); self.assertEqual(again['result']['scene'], OPENING['scene'])
 

@@ -84,8 +84,14 @@ def mistakes_from_changes(c, uid, changes, sentence, skill, pack=None, limit=3, 
         frm, to = (ch.get('from') or '').strip(), (ch.get('to') or '').strip()
         if not to or frm in ('', '—') or frm.lower() == to.lower() or len(frm) > 160:
             continue
-        # keep the sentence the mistake was in, not the whole essay or retelling
-        ctx = next((x for x in nx.sentences(sentence or '') if frm.lower() in x.lower()), sentence or '')[:600]
+        # keep the sentence the mistake was in, never the whole essay, retelling or transcript (错题本 is not under the
+        # 180-day deletion, so a whole text copied here would outlive it, D2 2026-12-01): none when no sentence has it,
+        # and from a long one (over 300 characters: a transcript without full stops, which may be the whole answer) only
+        # the 160 characters around the mistake
+        ctx = next((x for x in nx.sentences(sentence or '') if frm.lower() in x.lower()), '')
+        if len(ctx) > 300:
+            at = max(0, ctx.lower().index(frm.lower()) - (160 - len(frm)) // 2)
+            ctx = ctx[at:at + 160]
         # rid: the practice it came from (lab_jobs.request_id), for 练习记录 (「来自 … ›」 on the card, and deleting a
         # record with its mistakes; practice-history/api.md 第 4 节). A mistake made again keeps its first one.
         extra = {'from': frm, **({'kind': kind} if kind else {}), **({'rid': str(request_id)} if request_id else {})}

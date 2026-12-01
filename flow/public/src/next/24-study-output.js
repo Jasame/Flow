@@ -71,7 +71,7 @@
         const btn = e.currentTarget; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
         const x = await turn({}); if (!x) { btn.disabled = false; btn.textContent = '开始对话'; return; }
         btn.parentNode.remove();
-        chat.insertAdjacentHTML('beforeend', `<div class="scene small"><span data-ex>${esc(x.scene)}</span>${x.role ? `（AI 扮演：${esc(x.role)}）` : ''}</div>`);
+        chat.insertAdjacentHTML('beforeend', `<div class="scene small">${x.scene ? `<span data-ex>${esc(x.scene)}</span>` : ''}${x.role ? `（AI 扮演：${esc(x.role)}）` : ''}</div>`);
         bubble('ai', x.reply); TTS.say(x.reply); hist.push({ role: 'ai', text: x.reply });
         pane.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) pane.querySelector('#dlgText').focus({ preventScroll: true });
       };
@@ -81,7 +81,7 @@
         const x = await turn(body); if (!x) return;
         const me = x.heard || text;
         bubble('me', me, x.correction ? `<div class="fix tiny"><del>${esc(x.correction.original)}</del> → <b>${esc(x.correction.better)}</b> <span class="muted" data-ex>${esc(x.correction.why)}</span></div>` : '');
-        hist.push({ role: 'me', text: me });
+        hist.push({ role: 'me', text: me, ...(x.correction ? { fix: x.correction.original } : {}) });  // what was corrected: the summary does not praise it
         bubble('ai', x.reply); TTS.say(x.reply); hist.push({ role: 'ai', text: x.reply });
         pane.querySelector('#dlgHint').textContent = x.hint ? '提示：' + x.hint : '';
         busy(false); showInput();

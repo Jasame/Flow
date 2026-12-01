@@ -75,6 +75,16 @@ class KnownBadMeaningTests(unittest.TestCase):
                            'online': '[计]', 'leader': '前导字符', 'handle': '句柄', 'form': '表单', 'stale': '尿', 'mute': '排泄'}.items():
             self.assertNotIn(junk, self.meaning(word), word)
 
+    def test_greetings_and_business_words_show_their_main_sense(self):
+        for word, start in {'hi': 'int. 你好',             # was interj. 喂
+                            'toilet': 'n. 厕所',            # was n. 厕所, 梳妆；vi. 梳妆
+                            'equity': 'n. 股本, 股权',      # was n. 公平, 公正 (商务英语 shows it)
+                            'dividend': 'n. 股息, 红利',    # was n. 被除数, 股利
+                            'portfolio': 'n. 投资组合, 作品集',  # was n. 皮包
+                            'sponsorship': 'n. 赞助'}.items():  # was n. 发起, …, 教父的地位
+            self.assertTrue(self.meaning(word).startswith(start), (word, self.meaning(word)))
+        self.assertNotIn('梳妆', self.meaning('toilet')); self.assertNotIn('教父', self.meaning('sponsorship'))
+
     def test_inflection_notes_read_as_notes(self):
         self.assertIn('（lose 的过去式和过去分词）', self.meaning('lost'))
         self.assertIn('（drink 的过去分词）', self.meaning('drunk'))  # ECDICT: drink的过去式
