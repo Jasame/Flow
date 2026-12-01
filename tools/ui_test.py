@@ -694,6 +694,15 @@ def run_device(pw, dev, opts):
     back = pg.evaluate("() => ({ next: !!document.querySelector('.grow-mon a[aria-label=\"下个月\"]'), home: !!document.querySelector('.grow-top a[href=\"#/growth\"]'), tiles: document.querySelectorAll('.gtile').length })")
     check(dev, 'my progress: 全部 opens the other milestones in place; last month has a way forward and back to this month',
           opened == gw['miles'] and back == {'next': True, 'home': True, 'tiles': 8}, (opened, back))
+    # a device whose clock is in another month than the server's (abroad on the 1st, or a clock set wrong): this month
+    # still has no way forward, and the month before it still has one, with the way home
+    other = pg.context.new_page(); other.clock.set_fixed_time(time.time() - 40 * 86400)
+    other.goto(BASE + '/#/growth'); other.wait_for_selector('.grow-mon', timeout=8000)
+    js = """() => [!!document.querySelector('.grow-mon a[aria-label="下个月"]'), !!document.querySelector('.grow-top a[href="#/growth"]')]"""
+    here = other.evaluate(js)
+    other.click('.grow-mon a[aria-label="上个月"]'); other.wait_for_selector('.grow-top a[href="#/growth"]', timeout=8000)
+    before = other.evaluate(js); other.close()
+    check(dev, 'my progress on a device in another month: this month and last are still told apart', here == [False, False] and before == [True, True], (here, before))
 
     # ---- ability radar: set goals, take the reading check, the radar draws the skill against the goal
     go(pg, '#/radar/goals')
@@ -3291,8 +3300,11 @@ def sprint_run(pw):
         go(pg, '#/'); pg.wait_for_timeout(300)
         t = pg.evaluate("""() => ({line: (document.querySelector('.today-plan .sprint-line') || {}).textContent || '',
           steps: [...document.querySelectorAll('.today-plan .tv-step, .today-plan .tv-row')].map(a => a.getAttribute('href'))})""")
-        check(dev, '今日: 「四级 还有 19 天」 under the title; the plan has the exam set and 考点语法',
-              '四级' in t['line'] and '还有 19 天' in t['line'] and '#/exam/cet4' in t['steps'] and '#/mix/exam/cet4' in t['steps'], t)
+        # the days left to the seeded exam date, counted in China time now: 19, or 18 once a run has crossed midnight there
+        import datetime
+        left = (datetime.date.fromisoformat(CFG['sprint_day']) - datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date()).days
+        check(dev, f'今日: 「四级 还有 {left} 天」 under the title; the plan has the exam set and 考点语法',
+              '四级' in t['line'] and f'还有 {left} 天' in t['line'] and '#/exam/cet4' in t['steps'] and '#/mix/exam/cet4' in t['steps'], t)
         go(pg, '#/mix/exam/cet4'); pg.wait_for_selector('#mixQ .ans', timeout=6000)
         check(dev, "考点语法: a mixed round on the exam's points", '考点语法' in (pg.text_content('#view .kicker') or ''), pg.text_content('#view .kicker'))
         # 选词填空: a gap opens the options, one option fills one gap (picked again, it moves), then every answer with its reason
@@ -4658,11 +4670,15 @@ def shell_run(pw):
               none_yet and len(mine) == 1 and rows[0] == mine[0] and '仿写' in mine[0][1] and (pg.text_content('#view .hist-day') or '').strip() == '今天', (none_yet, rows[:3]))
         pg.click('#view .hist-row'); pg.wait_for_selector('#histDel', timeout=8000); pg.wait_for_timeout(300)
         rec = pg.evaluate("""() => ({ h1: document.querySelector('#view h1').textContent.trim(), ai: !!document.querySelector('#view .ai-mark'), blocks: [...document.querySelectorAll('#view .hist-blk h2')].map(h => h.textContent.trim()),
+          own: (document.querySelector('#view .hist-own') || {textContent: ''}).textContent.trim(),
           again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'), solid: document.querySelectorAll('#view .btn.primary').length,
           foot: document.querySelector('#view .hist-foot').textContent.replace(/\\s+/g, ' ').trim(), sideways: document.documentElement.scrollWidth > innerWidth })""")
-        check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, one solid button (再练一次, back to that practice), how long it is kept',
-              rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:1] == ['这次的结果'] and rec['again'].endswith('/output') and rec['solid'] == 1
+        check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, then 你写的 (what was typed, kept with it), one solid button (再练一次, back to that practice), how long it is kept',
+              rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:2] == ['这次的结果', '你写的'] and rec['own'] == 'I think noise cancelling headphones are useful for work.' and rec['again'].endswith('/output') and rec['solid'] == 1
               and rec['foot'].startswith('练习记录保存 180 天；录音不保存。') and not rec['sideways'], rec)
+        go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
+        week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
+        check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)

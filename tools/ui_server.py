@@ -246,6 +246,7 @@ with app.db() as c:
         if name == 'sprint':  # preparing for 四级 in 19 days on its word book, four sets done over four weeks, getting better
             import exam_service as ex, exam_sprint as sp, datetime
             day = (datetime.datetime.now(nx.TZ).date() + datetime.timedelta(days=19)).isoformat()
+            SPRINT_DAY = day  # sprint_run counts the days left from it at the time it looks (a run can cross midnight)
             sp.set_goal(c, uid, {'exam': 'cet4', 'date': day})
             vs.save_plan(c, uid, {'book': 'cet4', 'daily_new': 10, 'retention': 0.9})
             for k, share in enumerate((0.4, 0.5, 0.6, 0.75)):
@@ -305,7 +306,10 @@ with app.db() as c:
             for k, (rank, w) in enumerate(vs.book_words()['mid'][100:120]):
                 c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,state,source,rank,stability,difficulty,last,reps) "
                           "VALUES(?,?,?,?,'','word',?,?,'review','book',?,1,5,?,1)", (uid, d[w]['word'], w, d[w]['meaning'][:300], now - 20 * 86400, now - 3600 - k, rank, now - 2 * 86400))
-            c.execute("INSERT INTO next_reviews(user_id,card,rating,created) VALUES(?,0,'good',?)", (uid, now - 3 * 86400))  # reviewed before the move
+            c.execute("INSERT INTO next_reviews(user_id,card,rating,created) VALUES(?,0,'good',?)", (uid, now - 3 * 86400))
+            # reviewed before 「认识」 moved too (vs._veteran counts from that fixed date, so the date is fixed: 「3 天前」
+            # was only before the move until 2026-11-29)
+            c.execute("INSERT INTO next_reviews(user_id,card,rating,created) VALUES(?,0,'good',?)", (uid, vs.KNOW_MOVED - 86400))
         if name == 'modes':  # borrow due for review (it is in a 词汇辨析 group), lend new; no word book, so nothing else comes
             c.execute('DELETE FROM next_cards WHERE user_id=?', (uid,)); c.execute('DELETE FROM next_vocab_plans WHERE user_id=?', (uid,))
             now, d = time.time(), nx.dictionary()
@@ -423,7 +427,7 @@ with app.db() as c:
 console = ThreadingHTTPServer(('127.0.0.1', 0), ConsolePage)
 threading.Thread(target=console.serve_forever, daemon=True).start()
 (STATE / 'sessions.json').write_text(json.dumps({'base': f'http://127.0.0.1:{PORT}', 'pid': PID, 'learners': out, 'class': {'id': cid, 'code': 'UICLS2', 'name': '大学英语（2）班'},
-                                                 'console': f'http://127.0.0.1:{console.server_address[1]}/flow/', 'outbox': os.path.join(tmp, 'outbox')}))
+                                                 'console': f'http://127.0.0.1:{console.server_address[1]}/flow/', 'outbox': os.path.join(tmp, 'outbox'), 'sprint_day': SPRINT_DAY}))
 
 
 class Server(ThreadingHTTPServer):

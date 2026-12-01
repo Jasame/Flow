@@ -288,6 +288,16 @@ class CostTests(Site):
 
 
 class BudgetTests(Site):
+    def setUp(self):
+        super().setUp()
+        # spend() counts tokens at Gemini's 2026 price (it doubles on 2027-01-01), so these run from a noon in 2026;
+        # the clock keeps running, and no test crosses a Beijing midnight between a call and the day's total
+        real = time.time
+        shift = at(2026, 11, 23, 12) - real()
+        clock = patch('time.time', lambda: real() + shift)
+        clock.start()
+        self.addCleanup(clock.stop)
+
     def spend(self, yuan):
         with app.db() as c:  # gemini-priced output: 26.63 yuan a million
             c.execute("INSERT INTO ai_calls(ts,kind,service,model,served,ok,completion) VALUES(?,?,?,?,?,1,?)",
