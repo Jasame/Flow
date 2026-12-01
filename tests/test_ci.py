@@ -318,12 +318,12 @@ class MsiGuardTests(unittest.TestCase):
 
     def guard(self, event, payload):
         sh = (ROOT / 'tools' / 'msi-setup.sh').read_text()
-        body = sh.split('cat > "$GUARD" <<\'GUARD_EOF\'\n', 1)[1].split('\nGUARD_EOF\n', 1)[0]
+        body = sh.split('cat > "$GUARD.new" <<\'GUARD_EOF\'\n', 1)[1].split('\nGUARD_EOF\n', 1)[0]
         with tempfile.TemporaryDirectory() as tmp:
             script, ev = Path(tmp) / 'guard.sh', Path(tmp) / 'event.json'
             script.write_text(body + '\n'); ev.write_text(payload)
             env = {**os.environ, 'GITHUB_EVENT_NAME': event, 'GITHUB_EVENT_PATH': str(ev), 'GITHUB_REPOSITORY': 'Jasame/Flow'}
-            return subprocess.run(['bash', str(script)], env=env, capture_output=True, text=True).returncode
+            return subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True).returncode
 
     def test_the_runner_takes_only_this_repositorys_own_jobs(self):
         own = '{"pull_request": {"head": {"repo": {"full_name": "Jasame/Flow"}}}}'
@@ -342,6 +342,8 @@ class MsiGuardTests(unittest.TestCase):
         sh = (ROOT / 'tools' / 'msi-setup.sh').read_text()
         self.assertIn('GUARD=$STATE/job-started.sh', sh)
         self.assertIn('echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"', sh)
+        self.assertIn('chmod 755 "$GUARD.new" && mv "$GUARD.new" "$GUARD"', sh)  # never half a file for a job starting meanwhile
+        self.assertIn('pgrep -f "$d/bin/Runner.Worker"', sh)  # a runner with a job on it is not restarted under it
 
 
 class MsiRunTests(unittest.TestCase):

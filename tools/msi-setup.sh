@@ -110,9 +110,11 @@ chmod 755 "$HOOK"
 # pull request from a branch of this repository itself. A fork's pull request runs its own copy of tests.yml and
 # tools/ci_runner.py, so a check there can be edited away; this file is on the MSI, out of any pull request's reach
 # (2026-11-27). A hook that exits non-zero fails the job before its first step.
-cat > "$GUARD" <<'GUARD_EOF'
-#!/usr/bin/env bash
-exec python3 - "${GITHUB_EVENT_NAME:-}" "${GITHUB_EVENT_PATH:-}" "${GITHUB_REPOSITORY:-}" <<'PY'
+# Written next to it and moved into place, so a job starting meanwhile never reads half a file; /bin/sh (no BASH_ENV) and
+# python3 -I (no PYTHON* settings from the environment, no script folder on the path).
+cat > "$GUARD.new" <<'GUARD_EOF'
+#!/bin/sh
+exec python3 -I - "${GITHUB_EVENT_NAME:-}" "${GITHUB_EVENT_PATH:-}" "${GITHUB_REPOSITORY:-}" <<'PY'
 import json, sys
 event, path, repo = sys.argv[1:4]
 def refuse(why):
@@ -132,7 +134,7 @@ if not repo or head != repo:
     refuse('a pull request from %s' % (head or 'a deleted fork'))
 PY
 GUARD_EOF
-chmod 755 "$GUARD"
+chmod 755 "$GUARD.new" && mv "$GUARD.new" "$GUARD"
 if [ "$RUNNERS" -gt 0 ]; then
   ver=$RUNNER_VERSION; sha=$RUNNER_SHA256
   tgz=$HOME/.cache/flow-ci/actions-runner-linux-x64-$ver.tar.gz
@@ -149,7 +151,12 @@ if [ "$RUNNERS" -gt 0 ]; then
     if ! grep -qx "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD" "$d/.env"; then
       { grep -v '^ACTIONS_RUNNER_HOOK_JOB_STARTED=' "$d/.env" || true; echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"; } > "$d/.env.new"
       mv "$d/.env.new" "$d/.env"
-      if [ -f "$d/.service" ]; then sudo systemctl restart "$(cat "$d/.service")" && state="$state, restarted with the job guard"; fi
+      # restarted only when no job is running there (a restart kills it: a red run on main); else on its next start
+      if [ -f "$d/.service" ]; then
+        if pgrep -f "$d/bin/Runner.Worker" >/dev/null 2>&1; then state="$state, guard set; a job is running: restart it later (sudo systemctl restart $(cat "$d/.service"))"
+        elif sudo systemctl restart "$(cat "$d/.service")"; then state="$state, restarted with the job guard"
+        else state="$state, guard set but the restart FAILED: restart it by hand"; fi
+      fi
     fi
     if [ -n "$PROXY" ]; then  # a runner is a systemd service: it gets the proxy from its .env, not from a shell
       before=$(cat "$d/.env")
