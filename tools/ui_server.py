@@ -96,10 +96,11 @@ def fake(messages, audio=None, grounding=False):
         sent = prompt.split('原句：', 1)[1].split('\n', 1)[0]
         ws = sent.split()
         heard = ' '.join(ws[:2] + ws[3:]) if len(ws) > 4 else sent
-        th = next((w.strip('.,!?;:"\'').lower() for w in ws if 'th' in w.lower()), None)
+        # the sound is of the word left out (the site lists a sound only for a word read wrong)
+        th = next((w.strip('.,!?;:"\'').lower() for w in (ws[2:3] if len(ws) > 4 else ws) if 'th' in w.lower()), None)
         snd = {'sound': '/ð/' if th in ('the', 'this', 'that', 'there', 'they', 'then') else '/θ/', 'word': th, 'note': '舌尖放到上下齿之间，别读成 /z/ 或 /s/',
                'set': 'th-z' if th in ('the', 'this', 'that', 'there', 'they', 'then') else 'th-s'} if th else \
-            {'sound': '/ɪ/', 'word': ws[-1].strip('.,!?;:"\'').lower(), 'note': '短而放松，不要拖长', 'set': 'i-long-short'}
+            {'sound': '/ɪ/', 'word': ws[2 if len(ws) > 4 else -1].strip('.,!?;:"\'').lower(), 'note': '短而放松，不要拖长', 'set': 'i-long-short'}
         return J({'transcript': heard, 'accuracy': 78, 'fluency_score': 84, 'fluency': 'smooth', 'sounds': [snd],
                   'issues': [{'word': ws[2].strip('.,!?;:"\'') if len(ws) > 4 else ws[0], 'note': '这个词漏读了'}], 'tip': '节奏很好，重音再明显一点。'})
     if '练雅思口语 Part 1' in system:  # one Part 1 answer
