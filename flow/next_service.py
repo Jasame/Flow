@@ -321,16 +321,27 @@ NO_END = re.compile(r'\b(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|Mt|e\.g|i\.e|vs|cf)\.$')
 END_BEFORE_CAPITAL = re.compile(r'\b(?:etc|a\.m|p\.m|U\.S|U\.K|No|approx)\.$')
 
 
+# A text's paragraphs (a blank line) and its list items (a line that starts with -, •, 1., a) …) begin new sentences, even
+# where the line before has no full stop (a heading, 「Tips:」, an item without one); a list's 「1.」 never ends one.
+BLOCK = re.compile(r'(\n[ \t]*\n\s*|\n(?=[ \t]*(?:[-•*·–]|\d{1,2}[.)]|[a-zA-Z]\))[ \t]))')
+LIST_NUMBER = re.compile(r'(?:\d{1,2}|[a-zA-Z])\.')
+
+
 def _sentence_parts(body):
-    """[sentence, starts a new line of the text]: an imported article keeps its line breaks (an email's 「Hi …,」 line
-    is inside its first sentence, as a \\n the page shows as a line break)."""
-    out, parts = [], re.split(r'((?:(?<=[.!?])|(?<=[.!?]["”’]))\s+)', body.strip())
-    for k in range(0, len(parts), 2):
-        s = parts[k]
-        if out and (NO_END.search(out[-1][0]) or (END_BEFORE_CAPITAL.search(out[-1][0]) and not s[:1].isupper())):
-            out[-1][0] += parts[k - 1] + s
-        else:
-            out.append([s, k > 0 and '\n' in parts[k - 1]])
+    """[sentence, how it starts: 0 in the line before, 1 a new line, 2 a new paragraph]: an imported article keeps its
+    line breaks and paragraphs (an email's 「Hi …,」 line on its own is inside its first sentence, as a \\n the page
+    shows as a line break). Flow's own texts have neither (corpus SPEC: one paragraph), so their split is as it was."""
+    out, blocks = [], BLOCK.split(body.strip())
+    for b in range(0, len(blocks), 2):
+        first, brk = len(out), 0 if b == 0 else 2 if blocks[b - 1].count('\n') > 1 else 1
+        parts = re.split(r'((?:(?<=[.!?])|(?<=[.!?]["”’]))\s+)', blocks[b].strip())
+        for k in range(0, len(parts), 2):
+            s = parts[k]
+            if len(out) > first and (NO_END.search(out[-1][0]) or (END_BEFORE_CAPITAL.search(out[-1][0]) and not s[:1].isupper())
+                                     or (len(out) == first + 1 and LIST_NUMBER.fullmatch(out[-1][0]))):
+                out[-1][0] += parts[k - 1] + s
+            else:
+                out.append([s, brk if k == 0 else int('\n' in parts[k - 1])])
     return [(s.strip(), nl) for s, nl in out if s.strip()]
 
 
@@ -339,8 +350,13 @@ def sentences(body):
 
 
 def line_starts(body):
-    """Indices of the sentences that begin a new line of the text."""
+    """Indices of the sentences that begin a new line of the text (a new paragraph too)."""
     return [i for i, (_, nl) in enumerate(_sentence_parts(body)) if nl]
+
+
+def paragraph_starts(body):
+    """Indices of the sentences that begin a new paragraph (after a blank line)."""
+    return [i for i, (_, nl) in enumerate(_sentence_parts(body)) if nl == 2]
 
 
 def cefr(p):
@@ -1360,7 +1376,7 @@ def material(c, uid, pid, level=None, offline=False):
             'level': cefr(p), 'theme': p['theme'], 'theme_label': THEMES.get(p['theme'], ''), 'genre': p.get('genre', ''),
             'source': p.get('source', ''), 'daily_day': p.get('daily_day'), 'featured': featured(p),
             'sentences': sentences(text), 'original_level': cefr(p), 'original': sentences(body) if variant else None,
-            'breaks': line_starts(body),  # of the original text (the AI's rewrite is one paragraph)
+            'breaks': line_starts(body), 'paras': paragraph_starts(body),  # of the original text (the AI's rewrite is one paragraph)
             'variant': variant, 'vocabulary': list(vocab.values()), 'expressions': p.get('expressions', []), 'hard': hard, 'questions': qs,
             'notes': notes, 'task': _task(p, level), 'steps': sorted(done, key=STEPS.index), 'dictation_index': p.get('dictation_index'),
             'provenance': [{'title': s['title'], 'url': s['url']} for s in (p.get('provenance') or {}).get('sources', [])][:5],

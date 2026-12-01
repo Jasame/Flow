@@ -81,14 +81,15 @@
     }
     // The ✦ is glued to the sentence's last word, so it can never wrap to the start of the next line.
     // A line that begins with a speaker ("Staff: …") starts a new turn on its own line, and so does a sentence that
-    // begins a line of the text (m.breaks: an imported article keeps its line breaks).
+    // begins a line of the text (m.breaks: an imported article keeps its line breaks); one that begins a paragraph
+    // (m.paras) has a paragraph's space above it. Sentences stay inline spans, so read-along, ✦ and word taps are as they were.
     function sentenceHTML(s, i, ls) {
-      const [shown, own] = emailLines(s, i, ls), brk = (!m.variant || st.showOriginal) && (m.breaks || []).includes(i);
+      const orig = !m.variant || st.showOriginal, [shown, own] = emailLines(s, i, ls), brk = orig && (m.breaks || []).includes(i);
       let html = wordSpans(shown, wordClass, ` data-s="${i}"`);
       const at = html.lastIndexOf('<span class="');
       const btn = `<button class="link tiny" data-ex="${i}" aria-label="AI 讲解第 ${i + 1} 句">✦</button>`;
       html = at < 0 ? html + btn : html.slice(0, at) + '<span class="nobr">' + html.slice(at) + btn + '</span>';
-      const turn = i > 0 && (own || brk || /^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s/.test(s)) ? ' turn' : '';
+      const turn = i > 0 && (own || brk || /^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s/.test(s)) ? (orig && (m.paras || []).includes(i) ? ' turn para' : ' turn') : '';
       return `<span class="sent${turn}" data-si="${i}">${html}</span> `;
     }
     function read() {

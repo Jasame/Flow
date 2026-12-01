@@ -188,11 +188,14 @@ class LearnerModelTests(unittest.TestCase):
                  'Thanks so much for covering for me while I am away.\n\nBest wishes,\nElif')
         pid = imp.save(self.c, 1, {'title': 'Handover', 'text': email})[0]['id']
         m = nx.material(self.c, 1, pid)[0]
-        self.assertEqual(m['sentences'][0], 'Hi Mr. Chen,\nI hope you are well.')  # the greeting's line, and no cut at Mr.
-        self.assertEqual(m['sentences'][-1], 'Best wishes,\nElif')
-        self.assertEqual([m['sentences'][i][:8] for i in m['breaks']], ['The room', 'Thanks s', 'Best wis'])
-        self.assertIn(m['sentences'][0], json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['body'])
-        self.assertEqual(nx.material(self.c, 1, PID)[0]['breaks'], [])  # Flow's own texts are one paragraph
+        # its paragraphs (the blank lines: the greeting is one, no cut at Mr.) and its lines (自然分段: test_paragraphs)
+        self.assertEqual(m['sentences'][:2], ['Hi Mr. Chen,', 'I hope you are well.'])
+        self.assertEqual(m['sentences'][-1], 'Best wishes,\nElif')  # the sign-off's name a line under it
+        self.assertEqual([m['sentences'][i][:8] for i in m['paras']], ['I hope y', 'Best wis'])
+        self.assertEqual([m['sentences'][i][:8] for i in m['breaks']], ['I hope y', 'The room', 'Thanks s', 'Best wis'])
+        self.assertIn('Hi Mr. Chen,\n\nI hope you are well.', json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['body'])
+        own = nx.material(self.c, 1, PID)[0]
+        self.assertEqual((own['breaks'], own['paras']), ([], []))  # Flow's own texts are one paragraph
 
     def test_weekly_report_and_email(self):
         nx.mark(self.c, 1, PID, 'check')

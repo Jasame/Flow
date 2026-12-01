@@ -48,11 +48,87 @@ def guess_theme(body):
     return best if score[best] >= 2 else 'life'
 
 
+# 自然分段 (the owner, 2026-11-28: 「自然分段，包括粘贴过来的内容，要识别格式并分段」): what was pasted becomes paragraphs
+# (a blank line between them) and lines (a list's items, a dialogue's turns, an email's greeting and sign-off), and the
+# lines a web page or a PDF wrapped are joined again. next_service splits it into sentences and the page shows both.
+ITEM = re.compile(r'(?:[-•*·–]|\d{1,2}[.)]|[a-zA-Z]\))\s+\S')          # - item, • item, 1. item, 2) item, a) item
+TURN = re.compile(r"[A-Z][A-Za-z'.]*(?: [A-Z][A-Za-z'.]*)?:\s")            # Anna: …, Mr Lee: …
+END = re.compile(r'[.!?…]["”’)\]]*$')                                     # a sentence ends the line
+SPACE = re.compile(r'[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+')  # tabs and the spaces a web page or PDF has
+
+
+def layout(text):
+    """Pasted text as paragraphs and lines: Windows and old Mac line ends, tabs, no-break spaces and invisible characters
+    made plain; each run of lines between blank lines read as one block (_block)."""
+    text = text.replace('\r\n', '\n').replace('\r', '\n').replace('\u2028', '\n').replace('\u2029', '\n\n')
+    text = re.sub('[\u200b\u200c\u200d\u2060\ufeff\u00ad]', '', text)
+    blocks, cur = [], []
+    for raw in text.split('\n'):
+        line = SPACE.sub(' ', raw).strip()
+        if line:
+            cur.append((line, len(raw) - len(raw.lstrip(' \t\u00a0\u3000'))))
+        elif cur:
+            blocks.append(cur)
+            cur = []
+    blocks = [b for b in blocks + [cur] if b]
+    return '\n\n'.join(_block(b, len(blocks) > 1) for b in blocks)
+
+
+def _heading(line):
+    """A title or heading on its own line: short, no punctuation at its end, its words capitalised (Why Sleep Matters,
+    HOW TO SLEEP BETTER, 2.1 Methods)."""
+    words = line.split()
+    if END.search(line) or line.endswith((',', ';', ':')) or len(line) > 70 or not 1 <= len(words) <= 10:
+        return False
+    big = [w for w in words if len(w) > 3]
+    return (line.isupper() or not big or sum(w[:1].isupper() for w in big) * 2 > len(big)
+            or bool(re.match(r'(?:\d+(?:\.\d+)*|Chapter|Part|Section|Unit)\b', line)))
+
+
+def _block(lines, spaced=False):
+    """One block of lines as paragraphs (\\n\\n), lines (\\n) and wrapped lines joined (a space). A block is wrapped (a PDF,
+    a web page copied with its line width) when most of its lines run to about the same length and stop mid-sentence.
+    spaced: the text puts blank lines between its paragraphs, so a single line break inside one is only a line break."""
+    texts, indents = [t for t, _ in lines], [i for _, i in lines]
+    longest = max(len(t) for t in texts)
+    full = lambda t: len(t) >= max(35, 0.7 * longest)  # as long as the lines around it: where a wrap falls
+    short = lambda t: len(t.split()) <= 5
+    inner = texts[:-1]
+    wrapped = len(inner) >= 2 and longest <= 150 and sum(full(t) and not END.search(t) and not t.endswith((',', ';', ':')) for t in inner) * 2 >= len(inner)
+    out = texts[0]
+    for k in range(1, len(texts)):
+        prev, nxt = texts[k - 1], texts[k]
+        if ITEM.match(nxt) or TURN.match(nxt):  # a list's item, a dialogue's turn: a line of its own
+            sep = '\n'
+        elif nxt[:1].islower() or nxt[:1] in ',;)':  # the sentence goes on: a wrapped line
+            sep = ' '
+            hy = re.search(r'([A-Za-z]+)-$', prev)
+            if hy and re.match(r'[a-z]', nxt):  # infor- / mation: one word again; well- / known keeps its hyphen
+                word = hy.group(1) + re.match(r'[a-z]+', nxt).group(0)
+                out, sep = (out[:-1], '') if nx.easiest_rank(word.lower()) < 99999 else (out, '')
+        elif wrapped and full(prev) and not END.search(prev):  # wrapped before a capital (a name, I)
+            sep = ' '
+        elif short(nxt) and nxt.endswith(','):  # 「Best wishes,」 after the text
+            sep = '\n\n' if END.search(prev) else '\n'
+        elif prev.endswith(',') and short(prev):  # 「Hi Daniel,」 above the text, 「Best wishes,」 above the name
+            sep = '\n' if short(nxt) and not END.search(nxt) else '\n\n'
+        elif prev.endswith((',', ':', ';')):
+            sep = '\n'
+        elif _heading(prev):
+            sep = '\n\n'
+        elif wrapped and indents[k] >= 2 and indents[k] > min(indents):  # an indented first line: a new paragraph
+            sep = '\n\n'
+        elif not END.search(prev):
+            sep = ' ' if full(prev) else '\n'
+        else:  # a sentence ends the line: in wrapped text the paragraph goes on, else each line is a paragraph
+            sep = ' ' if wrapped and full(prev) else '\n' if spaced else '\n\n'
+        out += sep + nxt
+    return out
+
+
 def save(c, uid, data):
     title = data.get('title') if isinstance(data.get('title'), str) else ''
-    body = data.get('text') if isinstance(data.get('text'), str) else ''
-    body = re.sub(r'[ \t]+', ' ', body.replace('\r', '')).strip()
-    body = re.sub(r'\s*\n\s*', '\n', body)  # its line breaks kept (an email's greeting and sign-off), blank lines dropped
+    body = layout(data.get('text') if isinstance(data.get('text'), str) else '')
     if not 200 <= len(body) <= 8000:
         return {'error': '文章需要 200–8000 个字符'}, 400
     letters = len(re.findall(r'[A-Za-z]', body))

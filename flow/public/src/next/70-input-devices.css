@@ -57,6 +57,10 @@ body.playing .toast{bottom:calc(142px + var(--sab))}
 /* reading */
 .nobr{white-space:nowrap}
 .sent.turn::before{content:'';display:block;height:.35em}
+/* a new paragraph of the text (m.paras: an imported article's blank lines): a paragraph's space, not a line's */
+.sent.para::before{height:1em}
+.lines .line.para{margin-top:10px}
+.easy-reader .s.para::before{content:'';display:block;height:1em}
 .here{font-size:16px;line-height:1.6}
 .mean.dict{font-size:14px;color:var(--muted)}
 .fixline{font-family:var(--serif);font-size:17px}.fixline del{color:var(--red)}.fixline ins{color:var(--green-ink);text-decoration:none;font-weight:700}

@@ -2390,6 +2390,17 @@ def listen_speak_run(pw):
                 other.close()
                 check(dev, '伴读 of an import: someone else (signed out) cannot fetch its voice', st == 404, st)
 
+                # 自然分段 (2026-11-28): a paste with a blank line and a list is shown in its paragraphs and lines, the
+                # sentences as they were (✦ on each)
+                para_text = ('Packing for a Long Trip\n\nMost people pack far more than they need. A good rule is to lay everything out on the bed '
+                             'and then put half of it back.\n\nBefore you close the case:\n- Check your passport.\n- Charge your phone.\n- Pack a light jacket.')
+                pimp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                                   "body: JSON.stringify({title: '分段', text: t})}).then(r => r.json())", [para_text, CFG['learners'][learner]['csrf']])
+                go(pg, f"#/m/{pimp['id']}/read"); pg.wait_for_selector('#reader .sent')
+                lay = pg.evaluate("() => [document.querySelectorAll('#reader .sent').length, document.querySelectorAll('#reader .sent.para').length, "
+                                  "document.querySelectorAll('#reader .sent.turn:not(.para)').length, document.querySelectorAll('#reader [data-ex]').length]")
+                check(dev, '读 of a pasted text: its 2 paragraphs after the heading spaced apart, the list items on lines, ✦ on every sentence', lay == [7, 2, 3, 7], lay)
+
                 # 听 of the same import (no recording): 播放全文 in the server voice, never the browser's (the owner's bug,
                 # 2026-11-25: the browser voice, a robot to them, whenever the sentence had not been made before); the
                 # sentences 伴读 made are the same files (one address book); 暂停 / 继续 goes on in the same sentence, not
