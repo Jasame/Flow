@@ -105,7 +105,7 @@ class HistoryTests(unittest.TestCase):
         with patch('ui_lang.lang', return_value='en'):  # 全英文界面: the words the server writes come in English
             en = self.items()['items'][1]
             refused = [hs.one(self.c, 1, 'j999999')[0], hs.listing(self.c, 1, {'type': 'nope'})[0], hs.delete(self.c, 1, {'id': new['id']})[0],
-                       hs.delete(self.c, 1, {'id': 'a1', 'mistakes': False})[0], hs.keep(self.c, 1, {'id': new['id'], 'i': 99})[0]]
+                       hs.delete(self.c, 1, {'id': 'x1', 'mistakes': False})[0], hs.keep(self.c, 1, {'id': new['id'], 'i': 99})[0]]
         self.assertEqual([x['error'] for x in refused], ['This record does not exist', 'That filter is not valid', 'Choose whether the mistakes go too',
                                                          'Test and exam results are not deleted here', 'This one cannot be added to the mistake log'])  # a refusal too
         self.assertEqual((en['label'], en['title'], en['score'], en['note']), ('Speaking scene', 'Ordering at a café', '78/100', '2 lines · 1 fix'))
@@ -372,8 +372,8 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.items(type='exam')['total'], 1)
         self.assertEqual(self.items(kind='assess', pack='listening')['total'], 1)
         self.assertEqual(self.items(type='speaking', kind='exam')['total'], 0)
-        for rid in (ex['id'], a['id']):
-            self.assertEqual(hs.delete(self.c, 1, {'id': rid, 'mistakes': False})[1], 400)
+        self.assertEqual(hs.delete(self.c, 1, {'id': ex['id'], 'mistakes': False})[1], 400)  # an exam's score: no feedback to delete
+        self.assertEqual(hs.delete(self.c, 1, {'id': a['id'], 'mistakes': False})[1], 404)  # 听力测评: none either (no AI)
         self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': True}), ({'ok': True, 'records': 1, 'mistakes': 1}, 200))
         self.assertEqual([x['kind'] for x in self.items()['items']], ['exam', 'assess'])
 
@@ -398,6 +398,19 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.source_of(self.c, 1, card)['id'], w['id'])  # the mistake card's 「来自 …」 is this test
         self.c.execute("UPDATE next_assess SET detail='{}' WHERE skill='writing'"); self.c.commit()  # a test from before the rid was kept
         self.assertEqual(hs.one(self.c, 1, w['id'])[0]['result']['strength'], '例子具体。')
+        # it shows what was written, so it can be deleted like any record (B9 / the owner's rule of 11-27): the feedback goes,
+        # with its mistake if chosen; the level stays in next_assess for 进步 and the radar
+        self.assertEqual(hs.delete(self.c, 1, {'id': w['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 1}, 200))
+        self.assertIsNone(hs.one(self.c, 1, w['id'])[0]['result'])
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-assess-writing'").fetchone()[0], 0)
+        self.assertEqual(self.c.execute("SELECT level FROM next_assess WHERE skill='writing'").fetchone()[0], 'B1')
+        self.assertIsNone(self.c.execute("SELECT 1 FROM next_cards WHERE source='mistake' AND user_id=1").fetchone())
+        self.assertEqual(hs.delete(self.c, 1, {'id': w['id'], 'mistakes': True})[1], 404)  # nothing left to delete
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like tea. ' * 12, 'request_id': 'hist-assess-0002'})
+        self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False})[1], 200)  # 全部删除 takes a test's feedback too
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind LIKE 'next-assess-%'").fetchone()[0], 0)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_assess WHERE skill='writing'").fetchone()[0], 2)
 
     def test_delete_all_takes_every_practice_row_and_leaves_the_other_learner(self):
         self.cafe()
@@ -502,7 +515,7 @@ class HistoryHttpTests(unittest.TestCase):
         self.assertEqual(self.call('/api/next/history/j1')[0], 404)
         self.assertEqual(self.call('/api/next/history/delete-all', {'mistakes': True})[0], 403)  # no CSRF token
         self.assertEqual(self.call('/api/next/history/delete', {'id': 'j1'}, csrf)[0], 400)
-        self.assertEqual(self.call('/api/next/history/delete', {'id': 'a1', 'mistakes': False}, csrf)[0], 400)
+        self.assertEqual(self.call('/api/next/history/delete', {'id': 'x1', 'mistakes': False}, csrf)[0], 400)  # an exam's score
         self.assertEqual(self.call('/api/next/history/delete-all', {'mistakes': True}, csrf), (200, {'ok': True, 'records': 0, 'mistakes': 0}))
 
 

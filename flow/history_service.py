@@ -695,8 +695,20 @@ def delete(c, uid, data):
     rid = str(data.get('id') or '')
     if m is None:
         return {'error': _L(ERR['请选择错题要不要一起删']), 'code': 'mistakes'}, 400
-    if rid[:1] in ('a', 'x'):
+    if rid[:1] == 'x' or (rid[:1] == 'a' and not rid[1:].isdigit()):
         return {'error': _L(ERR['测评和考试的成绩不在这里删'])}, 400
+    if rid[:1] == 'a':
+        # 口语/写作测评 (opened since 0012, with what was said or written): its AI feedback goes (lab_jobs); the result
+        # stays in next_assess (a level, no text) for 进步 and the radar, as every record's score does
+        a = c.execute('SELECT id, skill, detail, created FROM next_assess WHERE id=? AND user_id=?', (int(rid[1:]), uid)).fetchone() \
+            if _table(c, 'next_assess') else None
+        job = _assess_job(c, uid, a) if a else None
+        if not job:
+            return {'error': _L(ERR['没有这条记录'])}, 404
+        job = c.execute('SELECT id, request_id, result FROM lab_jobs WHERE id=?', (job['id'],)).fetchone()
+        gone = _remove(c, uid, [job], [_load(job['result'])], m)
+        c.commit()
+        return {'ok': True, 'mistakes': gone}, 200
     row = _job(c, uid, rid)
     if not row:
         return {'error': _L(ERR['没有这条记录'])}, 404
@@ -709,11 +721,12 @@ def delete(c, uid, data):
 
 def delete_all(c, uid, data):
     """Every record from lab_jobs, and the rest of those practices' rows too (a dialog left before its end, Part 1
-    answers without the feedback); a job still being answered is left to finish. 测评 and 考试 stay."""
+    answers without the feedback), 口语/写作测评's feedback included; a job still being answered is left to finish.
+    The results of 测评 and 考试 stay (next_assess, next_exam_results: levels and scores, no text)."""
     m = _mistakes(data)
     if m is None:
         return {'error': _L(ERR['请选择错题要不要一起删']), 'code': 'mistakes'}, 400
-    kinds = tuple(JOB_KINDS)
+    kinds = tuple(JOB_KINDS) + tuple('next-assess-' + k for k in JUDGED)  # 测评's feedback too; its results stay
     q = ','.join('?' * len(kinds))
     records = c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete' AND " + RECORD, (uid,)).fetchone()[0]
     rows = c.execute("SELECT id, request_id, result FROM lab_jobs WHERE user_id=? AND status!='pending' AND kind IN (%s)" % q, (uid, *kinds)).fetchall()
