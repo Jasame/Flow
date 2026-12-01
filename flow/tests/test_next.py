@@ -539,6 +539,44 @@ class NextAudioTests(unittest.TestCase):
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
             nx.phase1_use(''); self.assertFalse(nx.phase1())
 
+    def test_who_the_learner_is_on_the_beta_only(self):
+        """你现在是…… (第一期 1a): kept with the account on the 内测版 only, optional (null = 不想说), the 年级段 with the day
+        it was chosen, so it moves up in September (no year of entry, D2); a year past 大四 it is not known any more;
+        中学生 with an adult age band asks to check it; off: a 404, no fields."""
+        from unittest.mock import patch
+        sep = datetime.datetime(2026, 9, 2, 10, tzinfo=nx.TZ).timestamp()
+        with app.db() as c:
+            nx.save_profile(c, 1, {'level': 'B1'})
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                nx.phase1_use('')
+                self.assertEqual(nx.post(c, 1, '/api/next/identity', {'identity': 'tem', 'grade': 2})[1], 404)
+                self.assertNotIn('identity', nx.profile(c, 1))
+                nx.save_profile(c, 1, {'level': 'B1', 'identity': 'school'})  # off: the field is not kept either
+                self.assertIsNone(c.execute('SELECT identity FROM next_profiles WHERE user_id=1').fetchone()[0])
+            with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+                nx.phase1_use('')
+                self.assertEqual(nx.profile(c, 1)['identity'], None)
+                self.assertEqual(nx.set_identity(c, 1, {'identity': 'tem', 'grade': 2}, now=sep), ({'identity': 'tem', 'grade': 2, 'check_age': False}, 200))
+                self.assertEqual(tuple(c.execute('SELECT grade, grade_set FROM next_profiles WHERE user_id=1').fetchone()), (2, '2026-09-02'))
+                row = c.execute('SELECT * FROM next_profiles WHERE user_id=1').fetchone()
+                at = lambda y, m: datetime.datetime(y, m, 2, 10, tzinfo=nx.TZ).timestamp()
+                self.assertEqual(nx._identity(row, at(2027, 8))['grade'], 2)  # the same school year
+                self.assertEqual(nx._identity(row, at(2027, 9))['grade'], 3)  # September: up one
+                self.assertEqual(nx._identity(row, at(2029, 9)), {'identity': None, 'grade': None})  # past 大四: not known
+                self.assertEqual(nx.set_identity(c, 1, {'identity': 'work', 'grade': 2})[0]['grade'], None)  # no grade at work
+                self.assertEqual(nx.set_identity(c, 1, {'identity': None})[0]['identity'], None)  # 不想说: nothing kept
+                self.assertEqual(tuple(c.execute('SELECT identity, grade, grade_set FROM next_profiles WHERE user_id=1').fetchone()), (None, None, None))
+                self.assertEqual(nx.set_identity(c, 1, {'identity': 'pilot'})[1], 400)
+                self.assertEqual(nx.set_identity(c, 2, {'identity': 'work'})[1], 400)  # no profile yet
+                cols = [r[1] for r in c.execute('PRAGMA table_info(users)')]
+                if 'age_band' in cols:
+                    c.execute("UPDATE users SET age_band='18+' WHERE id=1"); c.commit()
+                    self.assertTrue(nx.set_identity(c, 1, {'identity': 'school'})[0]['check_age'])
+                # with the other settings (选方向和目标, a guest's choices at sign-in)
+                nx.save_profile(c, 1, {'target': 'B2', 'goals': ['exam'], 'identity': 'college', 'grade': 3})
+                self.assertEqual({k: nx.profile(c, 1)[k] for k in ('identity', 'grade')}, {'identity': 'college', 'grade': 3})
+            nx.phase1_use('')
+
     def test_two_prefs_a_moment_apart_are_both_kept(self):
         """Two choices a moment apart (复习卡 详细, then 字号 大) are two requests; on a busy server both read the kept
         prefs before either wrote, and the second write dropped the first (the nightly check, 2026-11-27). Here both
