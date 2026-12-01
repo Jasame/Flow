@@ -1631,3 +1631,10 @@
   - #604 听：B1 以上第一次听先盲听，答 1–2 道听懂题再看原文；「听完了」要真的听过才打勾（听和说、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46678559527
+
+### b198 · 2026-12-02 00:28
+- main `ca0ba8b`，构建 `ca0805e`
+- 新合并的 PR（自 b197 起）：
+  - #605 必做里固定有一项练最弱的那一项（只在内测版）（今日和计划、开局和考试、后台和班级、AI、操作指南）
+- 自检：DEPLOYED，装了 9 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46691227517
