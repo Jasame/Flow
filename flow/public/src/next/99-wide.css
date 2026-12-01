@@ -79,7 +79,7 @@
 .today-cols>*+*,.today-main>*+*,.today-side>*+*{margin-top:14px}
 .today-side>*+.section{margin-top:28px}
 @media (min-width:1200px){
-  body.today-wide #view{max-width:1120px}
+  body.wide-today #view{max-width:1120px}
   .today-cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:32px;align-items:start}
   .today-cols>.today-side{margin-top:0}
   .today-side>#notice:empty+.section{margin-top:0}

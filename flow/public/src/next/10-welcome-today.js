@@ -57,7 +57,7 @@
       <div id="notice"></div>
       ${S.user ? vocabHome(st) : ''}
       ${alsoRead}`}`;
-    document.body.classList.toggle('today-wide', !!(path && !deck));  // route() takes it off again
+    document.body.classList.toggle('wide-today', !!(path && !deck));  // route() takes it off again (clearWide)
     fillNotice(h);
     bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey();  // 「语流更新了」 where a 公告 would be (83-updates.js)
     if (path) { bindTodaySwitch(); if (deck) mountDeck(deck.start); else bindTodayList(); }  // after the reminders: the deck fits under them
