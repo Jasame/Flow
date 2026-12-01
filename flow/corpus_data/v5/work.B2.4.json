@@ -307,5 +307,315 @@
    "职业访谈"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-work-b2-meeting-end-time",
+  "title": "每场会议都该定好结束时间",
+  "title_en": "Every Meeting Should Have an End Time",
+  "summary_zh": "说好半小时的会，一个半小时后还在讨论第一项。作者主张每场会议都要有固定的结束时间，并给出三个理由，还回应了“有些问题太复杂”的反对意见。读完你能用 What… is… 句子和 If… 句子写一篇有来有回的短评。",
+  "level": "B2",
+  "cefr": "B2",
+  "theme": "work",
+  "genre": "opinion",
+  "purposes": [
+   "argumentative",
+   "workplace"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "Most of us have sat through a meeting that seemed to have no end. It was supposed to last half an hour, but ninety minutes later people were still discussing the first point on the agenda. I am convinced that every meeting should have a fixed end time, and that it should be respected. The first reason is that time limits force people to prepare. If participants know they have only thirty minutes, they are far more likely to read the documents in advance and come with clear proposals. The second reason is fairness. In long, open meetings, the loudest voices tend to take over, while quieter colleagues give up and stop contributing. A limit, together with a clear agenda, makes the discussion more efficient and gives everyone a better chance to be heard. Furthermore, people who know when a meeting will finish can plan the rest of their day, which reduces the stress of running late for everything else. Critics argue that some problems are too complex to solve within a strict limit. That is a fair objection, but the answer is not an endless meeting. It is better to stop on time, agree on what still needs to be decided, and arrange a second, shorter session once people have had time to think. In my experience, the quality of a decision rarely improves after the first hour. What improves is only the number of people quietly checking their phones.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the writer's main argument?",
+    "options": [
+     "Meetings should be held less often",
+     "Every meeting should have a fixed end time",
+     "Only managers should speak in meetings",
+     "Phones should be banned in meetings"
+    ],
+    "answer": 1,
+    "evidence": "every meeting should have a fixed end time"
+   },
+   {
+    "type": "inference",
+    "prompt": "Why does the writer mention people checking their phones?",
+    "options": [
+     "To show that long meetings lose attention rather than improve decisions",
+     "To complain about rude colleagues",
+     "To suggest that phones help people take notes",
+     "To explain why meetings start late"
+    ],
+    "answer": 0,
+    "evidence": "What improves is only the number of people quietly checking their phones."
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"take over\" mean in \"the loudest voices tend to take over\"?",
+    "options": [
+     "leave the room",
+     "take control of the discussion",
+     "agree with everyone",
+     "speak more quietly"
+    ],
+    "answer": 1,
+    "evidence": "the loudest voices tend to take over"
+   },
+   {
+    "type": "detail",
+    "prompt": "What does the writer suggest when a problem is too complex for one meeting?",
+    "options": [
+     "Keep talking until it is solved",
+     "Let the manager decide alone",
+     "Stop on time and arrange a second, shorter session",
+     "Send everyone a long email"
+    ],
+    "answer": 2,
+    "evidence": "arrange a second, shorter session once people have had time to think"
+   }
+  ],
+  "dictation_index": 3,
+  "vocabulary": [
+   {
+    "term": "agenda",
+    "meaning": "议程",
+    "example": "The first item on the agenda is the budget."
+   },
+   {
+    "term": "participants",
+    "meaning": "参加者（复数）",
+    "example": "All participants received the documents in advance."
+   },
+   {
+    "term": "efficient",
+    "meaning": "高效的",
+    "example": "Short, clear emails are more efficient than long ones."
+   },
+   {
+    "term": "objection",
+    "meaning": "反对意见",
+    "example": "Does anyone have an objection to this plan?"
+   }
+  ],
+  "expressions": [
+   {
+    "text": "sat through",
+    "meaning": "耐着性子坐到结束",
+    "note": "sit through + 长而无聊的活动：We sat through a two-hour talk."
+   },
+   {
+    "text": "in advance",
+    "meaning": "提前",
+    "note": "Please book your tickets in advance."
+   },
+   {
+    "text": "take over",
+    "meaning": "占上风；接管",
+    "note": "Let the quieter members speak before the loud ones take over."
+   },
+   {
+    "text": "give up",
+    "meaning": "放弃",
+    "note": "Do not give up just because the first try failed."
+   },
+   {
+    "text": "a fair objection",
+    "meaning": "合理的反对意见",
+    "note": "先承认对方有理，再反驳：That is a fair objection, but…"
+   },
+   {
+    "text": "running late",
+    "meaning": "晚了；赶不上",
+    "note": "Sorry, I'm running late. I'll be there in ten minutes."
+   }
+  ],
+  "grammar": [
+   "clause-noun",
+   "conditional-real",
+   "tense-perfect"
+  ],
+  "knowledge": [
+   {
+    "node": "clause-noun",
+    "quote": "What improves is only the number of people quietly checking their phones",
+    "explanation": "What improves 是 what 引导的主语从句，意思是“得到改善的（东西）”，谓语用单数 is。"
+   },
+   {
+    "node": "conditional-real",
+    "quote": "If participants know they have only thirty minutes, they are far more likely to read the documents in advance",
+    "explanation": "真实条件句：If 从句用一般现在时，主句说很可能出现的结果。"
+   },
+   {
+    "node": "tense-perfect",
+    "quote": "Most of us have sat through a meeting that seemed to have no end",
+    "explanation": "现在完成时 have sat，说人人都有过的经历；sat 是 sit 的过去分词。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你参加过拖得很长的会（或班会、小组讨论）吗？你觉得该不该限时？用上 in advance 和 take over。",
+  "writing": "用 120–150 词写一篇短评，赞成或反对“所有会议都要限时”，给两个理由，再回应一个反方意见。用一个 What… is… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 What … is … 写一句话，点出一件事真正的结果。",
+   "model": "What improves is only the number of people quietly checking their phones"
+  },
+  "tags": [
+   "职场沟通",
+   "观点表达"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-work-b2-foley-artists",
+  "title": "电影里的脚步声是怎么做出来的",
+  "title_en": "Footsteps on Demand: The Work of a Foley Artist",
+  "summary_zh": "电影里的脚步声、衣服摩擦声，多半是拍完以后才加上的。做这件事的人叫拟音师：他们对着画面，用椰子壳、手套、装了玉米淀粉的皮袋“演”出声音。读完你能用被动语态、分词短语和 If… would… 介绍一项幕后工作。",
+  "level": "B2",
+  "cefr": "B2",
+  "theme": "work",
+  "genre": "explainer",
+  "purposes": [
+   "film-culture",
+   "workplace"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "When you watch a film, almost every small sound you hear, from footsteps on a wooden floor to the rustle of fabric, was probably added after filming. The microphones on a film set are aimed at the actors' voices, so many quieter sounds are either too weak or lost among background noise. That is where foley artists come in. Working in a studio full of strange objects, they watch the film on a screen and perform the sounds in time with the pictures. Each sound is recorded separately and later mixed with the dialogue and the music. Footsteps are the most common job, and a good foley artist can change their walk to suit each character: heavy and slow for a tired old farmer, quick and light for a nervous child. Many sounds are produced with objects that have nothing to do with what appears on screen. Two halves of a coconut shell, knocked together, have long been used for horses' hooves, and a pair of gloves flapped in the air can sound like a bird taking off. A small leather bag filled with cornflour, squeezed slowly, makes a convincing crunch of footsteps in snow. The goal is not to copy reality exactly but to create sounds that feel right to the audience. Real sounds recorded on location are sometimes surprisingly unconvincing, while a carefully performed fake can make a scene come alive. It is skilled, patient work, and most viewers never notice it at all. Yet if you watched a scene with the foley removed, it would feel strangely empty, as if the characters were floating rather than living in a real world.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the text mainly about?",
+    "options": [
+     "How actors learn their lines",
+     "How foley artists create everyday sounds for films",
+     "Why microphones are expensive",
+     "How to record music for a film"
+    ],
+    "answer": 1,
+    "evidence": "That is where foley artists come in."
+   },
+   {
+    "type": "inference",
+    "prompt": "Why are many small sounds added after filming?",
+    "options": [
+     "Because microphones on set focus on voices, so quiet sounds are weak or lost",
+     "Because actors refuse to make noise",
+     "Because directors forget about them",
+     "Because sound is cheaper than pictures"
+    ],
+    "answer": 0,
+    "evidence": "The microphones on a film set are aimed at the actors' voices"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"convincing\" mean in \"a convincing crunch of footsteps in snow\"?",
+    "options": [
+     "very loud",
+     "believable; seeming real",
+     "cold",
+     "too quiet to hear"
+    ],
+    "answer": 1,
+    "evidence": "makes a convincing crunch of footsteps in snow"
+   },
+   {
+    "type": "detail",
+    "prompt": "What has long been used for the sound of horses' hooves?",
+    "options": [
+     "A pair of gloves",
+     "A leather bag of cornflour",
+     "Two halves of a coconut shell",
+     "A wooden floor"
+    ],
+    "answer": 2,
+    "evidence": "Two halves of a coconut shell, knocked together, have long been used for horses' hooves"
+   }
+  ],
+  "dictation_index": 2,
+  "vocabulary": [
+   {
+    "term": "rustle",
+    "meaning": "沙沙声",
+    "example": "I heard the rustle of leaves outside the window."
+   },
+   {
+    "term": "fabric",
+    "meaning": "布料",
+    "example": "This fabric is soft and easy to wash."
+   },
+   {
+    "term": "hooves",
+    "meaning": "蹄子（复数）",
+    "example": "We could hear the horses' hooves on the road."
+   },
+   {
+    "term": "convincing",
+    "meaning": "令人信服的；逼真的",
+    "example": "She gave a convincing reason for being late."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "come in",
+    "meaning": "派上用场；登场",
+    "note": "That is where you come in. 这就轮到你出场了。"
+   },
+   {
+    "text": "in time with",
+    "meaning": "和……同步",
+    "note": "Clap in time with the music."
+   },
+   {
+    "text": "have nothing to do with",
+    "meaning": "和……毫无关系",
+    "note": "The sound has nothing to do with the picture."
+   },
+   {
+    "text": "taking off",
+    "meaning": "起飞",
+    "note": "take off 用于飞机、鸟起飞。"
+   },
+   {
+    "text": "come alive",
+    "meaning": "活起来；变得生动",
+    "note": "The story comes alive when she reads it aloud."
+   },
+   {
+    "text": "rather than",
+    "meaning": "而不是",
+    "note": "floating rather than living：飘着，而不是生活在真实世界里。"
+   }
+  ],
+  "grammar": [
+   "voice-basic",
+   "nonfinite-participle",
+   "subjunctive-now"
+  ],
+  "knowledge": [
+   {
+    "node": "voice-basic",
+    "quote": "Each sound is recorded separately and later mixed with the dialogue and the music",
+    "explanation": "一般现在时的被动语态 is recorded… (is) mixed，说明工作流程，重点在声音本身。"
+   },
+   {
+    "node": "nonfinite-participle",
+    "quote": "Working in a studio full of strange objects, they watch the film on a screen",
+    "explanation": "现在分词短语 Working in a studio… 作状语，主语和后面的 they 一致。"
+   },
+   {
+    "node": "subjunctive-now",
+    "quote": "if you watched a scene with the foley removed, it would feel strangely empty",
+    "explanation": "if + 一般过去时，主句 would + 动词原形，假设一个现在不太会发生的情况。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你最近看的影视作品里，哪个声音让你印象深刻？你猜它是怎么做出来的？用上 in time with 和 have nothing to do with。",
+  "writing": "用 120–150 词介绍一种你了解的“幕后工作”（影视、舞台或别的行业都行），说说它为什么重要、为什么观众注意不到。用一个 If… would… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 The goal is not to … but to … 写一句话，说清一项工作真正的目标。",
+   "model": "The goal is not to copy reality exactly but to create sounds that feel right to the audience"
+  },
+  "tags": [
+   "影视文化",
+   "幕后工作"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]

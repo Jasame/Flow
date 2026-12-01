@@ -312,5 +312,161 @@
    "生活邮件"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-travel-b1-film-locations",
+  "title": "去电影里见过的地方旅行",
+  "title_en": "Travelling to Places You First Saw in a Film",
+  "summary_zh": "看完一部电影，就想去拍摄地走一走，这样的人越来越多。这篇短文说说影视取景地为什么吸引人，又会给当地带来什么麻烦，最后给想去的人几条建议。读完你能用动名词作主语和 not … but … 换个角度谈一个地方。",
+  "level": "B1",
+  "cefr": "B1",
+  "theme": "travel",
+  "genre": "article",
+  "purposes": [
+   "film-culture",
+   "news-commentary",
+   "daily-life"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "Have you ever watched a film and wanted to visit the place where it was made? You are not alone. Many travellers now plan trips around film locations, and some small towns have become famous because one scene was shot on their main street. For visitors, the attraction is easy to understand. Standing on the bridge where two characters first met makes a story feel real for a moment. Some fans even learn a few lines from the film so they can say them in the right place. It can also be a fun way to discover a town you had never previously heard of. However, film tourism has its problems. A quiet village may suddenly get more visitors than it can handle, and the people who live there may not enjoy strangers taking photos outside their homes. Visitors can be disappointed too, because cameras make places look bigger and brighter than they are. If you want to try a trip like this, it is worth being a thoughtful guest. Stay longer than one photo and spend money in local shops. Remember that for the people who live there, the street is not a film set but home.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the article mainly about?",
+    "options": [
+     "How films are made",
+     "The pleasures and problems of visiting film locations",
+     "Why small towns want more visitors",
+     "How to take good travel photos"
+    ],
+    "answer": 1,
+    "evidence": "However, film tourism has its problems."
+   },
+   {
+    "type": "inference",
+    "prompt": "Why might the people who live in a film location not enjoy the visitors?",
+    "options": [
+     "Visitors never spend any money",
+     "Crowds arrive and strangers photograph their homes",
+     "The visitors speak too loudly in the cinema",
+     "They do not like the film"
+    ],
+    "answer": 1,
+    "evidence": "the people who live there may not enjoy strangers taking photos outside their homes"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What is a \"film set\" in \"the street is not a film set but home\"?",
+    "options": [
+     "a place where a film is made",
+     "a group of films",
+     "a cinema ticket",
+     "a film poster"
+    ],
+    "answer": 0,
+    "evidence": "the street is not a film set but home"
+   },
+   {
+    "type": "detail",
+    "prompt": "Why can visitors be disappointed?",
+    "options": [
+     "The towns are too far away",
+     "The local shops are closed",
+     "Cameras make places look bigger and brighter than they are",
+     "The actors are not there"
+    ],
+    "answer": 2,
+    "evidence": "cameras make places look bigger and brighter than they are"
+   }
+  ],
+  "dictation_index": 4,
+  "vocabulary": [
+   {
+    "term": "locations",
+    "meaning": "（电影的）拍摄地（复数）",
+    "example": "The film was shot in three locations by the sea."
+   },
+   {
+    "term": "attraction",
+    "meaning": "吸引力；吸引人的地方",
+    "example": "The old market is the main attraction for visitors."
+   },
+   {
+    "term": "previously",
+    "meaning": "以前；先前",
+    "example": "I had never previously tried this kind of food."
+   },
+   {
+    "term": "thoughtful",
+    "meaning": "体贴的；考虑周到的",
+    "example": "It was thoughtful of you to bring an umbrella for me."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "You are not alone",
+    "meaning": "不止你一个人这样",
+    "note": "用来安慰或表示认同：If you feel nervous, you are not alone."
+   },
+   {
+    "text": "plan trips around",
+    "meaning": "围绕……安排行程",
+    "note": "plan sth around sth：We planned the day around the weather."
+   },
+   {
+    "text": "for a moment",
+    "meaning": "一时间；片刻",
+    "note": "For a moment, I forgot where I was."
+   },
+   {
+    "text": "it is worth being",
+    "meaning": "值得做（一个……的人）",
+    "note": "worth + -ing：It is worth being polite."
+   },
+   {
+    "text": "spend money in",
+    "meaning": "在……花钱",
+    "note": "Try to spend money in small local shops."
+   },
+   {
+    "text": "not a film set but home",
+    "meaning": "不是拍摄场地，而是家",
+    "note": "not … but … 不是……而是……，用来换个角度：It is not a problem but a chance."
+   }
+  ],
+  "grammar": [
+   "nonfinite-gerund",
+   "tense-perfect",
+   "clause-relative"
+  ],
+  "knowledge": [
+   {
+    "node": "nonfinite-gerund",
+    "quote": "Standing on the bridge where two characters first met makes a story feel real for a moment",
+    "explanation": "动名词短语 Standing on the bridge… 作主语，谓语用单数 makes；make + 宾语 + 动词原形。"
+   },
+   {
+    "node": "tense-perfect",
+    "quote": "some small towns have become famous because one scene was shot on their main street",
+    "explanation": "现在完成时 have become，说过去的事带来的现在的结果。"
+   },
+   {
+    "node": "clause-relative",
+    "quote": "the bridge where two characters first met",
+    "explanation": "where 引导定语从句，修饰表示地点的名词 the bridge。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：你最想去哪部电影或剧里的地方？去了打算做什么？用上 for a moment 和 not … but …。",
+  "writing": "用 80–100 词给想去影视取景地的朋友写几条建议，提醒对方怎样做个体贴的游客。用一个 If… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 … is not … but … 写一句话，换个角度看一个地方或一样东西。",
+   "model": "the street is not a film set but home"
+  },
+  "tags": [
+   "影视文化",
+   "旅行"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]
