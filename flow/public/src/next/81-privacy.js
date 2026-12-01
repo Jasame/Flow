@@ -132,9 +132,18 @@
       }
       const f = el.querySelector('[data-doc-close]'); if (f) f.focus();
     };
-    const close = () => { el.remove(); document.removeEventListener('keydown', key, true); if (back && back.focus) back.focus(); };
-    // over the sign-up sheet: Esc closes this layer only, and Tab stays here (the sheet would pull focus back into itself)
-    const key = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); close(); } else if (e.key === 'Tab') e.stopImmediatePropagation(); };
+    const close = () => { el.remove(); pageBehind(el, false); document.removeEventListener('keydown', key, true); if (back && back.focus) back.focus(); };
+    // over the sign-up sheet: Esc closes this layer only, and Tab goes round inside it (the sheet would pull focus back
+    // into itself, and the page behind is out of reach: pageBehind, as every dialog)
+    const key = e => {
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return;
+      e.stopImmediatePropagation();
+      const fs = [...el.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled);
+      if (!fs.length) return;
+      const i = fs.indexOf(document.activeElement), to = e.shiftKey ? (i <= 0 ? fs.length - 1 : i - 1) : (i < 0 || i === fs.length - 1 ? 0 : i + 1);
+      e.preventDefault(); fs[to].focus();
+    };
     el.onclick = e => {
       if (e.target.closest('[data-doc-close]')) return close();
       const again = e.target.closest('[data-doc-retry]'); if (again) return show(again.dataset.docRetry);
@@ -143,7 +152,7 @@
       if (m) { e.preventDefault(); show(m[1]); } else if (h.startsWith('#') || h.startsWith('/#')) e.preventDefault(); else { a.target = '_blank'; a.rel = 'noopener'; }
     };
     document.addEventListener('keydown', key, true);
-    document.body.appendChild(el); show(id);
+    document.body.appendChild(el); pageBehind(el, true); show(id);
   }
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[data-doc]');

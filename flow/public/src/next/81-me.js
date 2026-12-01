@@ -464,14 +464,15 @@
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${all ? '退出所有设备？' : '退出登录？'}</h2>
       <p class="small">${all ? '所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。' : '这台设备会退出登录。学习记录不会丢，重新登录就回来了。'}</p>
       <label class="checkline">${tickbox('clear')}<span>也清掉这台设备上的学习设置</span></label>
-      <p class="tiny muted">${appNotifyHere() ? '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号，还有这台设备上 App 的复习提醒。' : '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号。'}<span>离线存的材料和没写完的草稿，退出时都会清掉。公用电脑上建议勾上；朗读声音、字号这些本机的偏好会留着。</span></p>
+      <p class="tiny muted" id="soWhat">${appNotifyHere() ? '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号，还有这台设备上 App 的复习提醒。' : '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号。'}<span>离线存的材料和没写完的草稿，退出时都会清掉。公用电脑上建议勾上；朗读声音、字号这些本机的偏好会留着。</span></p>
       <button class="btn primary" id="soGo" type="button">${all ? '退出所有设备' : '退出登录'}</button><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
+      card.querySelector('input[name=clear]').setAttribute('aria-describedby', 'soWhat');  // what goes is read with the box
       card.querySelector('#soGo').onclick = async e => {
         e.currentTarget.disabled = true;
         const clear = card.querySelector('input[name=clear]').checked;
         await OUTBOX.flush(); try { await api('/api/logout', all ? { all: true } : {}); } catch (x) { /* signed out already */ }
         snapClear(); S.user = null; S.csrf = ''; accountChanged();
-        if (clear) clearStudyHere();
+        if (clear) { clearStudyHere(); forgetAccountHere(); }  // ticked: what account deletion clears here too (steps shown done, habits…)
         closeSheet(); await refreshHome();
         toast(all ? (clear ? '已在所有设备上退出，这台设备上的学习设置也清掉了' : '已在所有设备上退出') : clear ? '已退出，这台设备上的学习设置也清掉了' : '已退出'); route();
         if (!all) switchSheet(true);  // the other accounts remembered here, if any (81-switch.js)

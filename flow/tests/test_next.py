@@ -909,7 +909,14 @@ class SignOutClearTests(unittest.TestCase):
         sheet = me[me.index('function signOutSheet('):me.index('const appNotifyHere')]
         self.assertIn("tickbox('clear')", sheet); self.assertNotIn('checked', sheet.split("tickbox('clear')")[0][-80:])  # never ticked beforehand
         self.assertIn("api('/api/logout', all ? { all: true } : {})", sheet)
-        self.assertIn('if (clear) clearStudyHere();', sheet)
+        self.assertIn('if (clear) { clearStudyHere(); forgetAccountHere(); }', sheet)  # ticked: as much as deleting the account clears here
+        self.assertIn("setAttribute('aria-describedby', 'soWhat')", sheet)  # what goes is read with the box
+        data = (self.SRC / '05-data.js').read_text(encoding='utf-8')
+        self.assertIn("'flow-next-review-other'", data[data.index('function snapClear'):])  # 错题和句型's offline copy goes at sign-out
+        doc = (self.SRC / '81-privacy.js').read_text(encoding='utf-8')
+        doc = doc[doc.index('function docOver('):]
+        self.assertIn('pageBehind(el, true); show(id);', doc); self.assertIn("el.remove(); pageBehind(el, false);", doc)  # a dialog like the others
+        self.assertIn('e.preventDefault(); fs[to].focus();', doc)  # Tab goes round inside it
         self.assertIn('accountChanged();', sheet); self.assertIn('snapClear();', sheet)
 
 
