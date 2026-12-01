@@ -87,7 +87,8 @@ def history(c, uid, exam, limit=8):
     rows = c.execute('SELECT score, total, parts, seconds, created FROM next_exam_results WHERE user_id=? AND exam=? ORDER BY created DESC LIMIT ?',
                      (uid, exam, limit)).fetchall()
     return [{'score': r['score'], 'total': r['total'], 'pct': round(100 * r['score'] / r['total']) if r['total'] else 0,
-             'parts': json.loads(r['parts']), 'seconds': r['seconds'], 'created': r['created']} for r in rows][::-1]
+             'parts': json.loads(r['parts']), 'seconds': r['seconds'], 'created': r['created'],
+             'day': nx._day(r['created'])} for r in rows][::-1]  # the day in China, as 成绩走势 on 考试练习 says it
 
 
 def overview(c, uid):
