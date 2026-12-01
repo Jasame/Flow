@@ -382,7 +382,7 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
     # The characters are counted before the gateway is called, in one write transaction with the check above made again,
     # and given back when nothing was made: requests sent at the same moment cannot all pass the caps
     # (2026-11-27: 200 at once each passed a check that only counted after the gateway answered).
-    _reserve(c, who, n, own, cap_left, caps)
+    day = _reserve(c, who, n, own, cap_left, caps)  # the day it was counted on: a refund after midnight goes back there
     made = False
     try:
         with _lock(str(folder) + name):
@@ -400,8 +400,11 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
             made = True
     finally:
         if not made:
-            _count(c, who, -n, -1, own)
-            c.commit()
+            try:
+                _count(c, who, -n, -1, own, day)
+                c.commit()
+            except Exception:  # the refund failing (a locked database) leaves it counted, and the first error stands
+                c.rollback()
     return where(voice, name), True
 
 
@@ -422,19 +425,21 @@ def _over(c, who, n, own, cap_left, caps):
     return None
 
 
-def _count(c, who, chars, files, own):
-    _add(c, who, chars, files)
+def _count(c, who, chars, files, own, day=None):
+    day = day or _day()
+    _add(c, who, chars, files, day)
     if who != -1:
-        _add(c, 0, chars, files)
+        _add(c, 0, chars, files, day)
     if own:
-        c.execute('INSERT INTO tts_import(day, who, chars) VALUES(?,?,?) ON CONFLICT(day, who) DO UPDATE SET chars=chars+excluded.chars', (_day(), who, chars))
+        c.execute('INSERT INTO tts_import(day, who, chars) VALUES(?,?,?) ON CONFLICT(day, who) DO UPDATE SET chars=chars+excluded.chars', (day, who, chars))
     if chars < 0:  # given back: a day's row that is back to nothing goes, as if nothing had been asked for
-        c.execute('DELETE FROM tts_usage WHERE day=? AND who IN (?, 0) AND chars<=0 AND files<=0', (_day(), who))
-        c.execute('DELETE FROM tts_import WHERE day=? AND who=? AND chars<=0', (_day(), who))
+        c.execute('DELETE FROM tts_usage WHERE day=? AND who IN (?, 0) AND chars<=0 AND files<=0', (day, who))
+        c.execute('DELETE FROM tts_import WHERE day=? AND who=? AND chars<=0', (day, who))
 
 
 def _reserve(c, who, n, own, cap_left, caps):
-    """Check the caps again and count n characters (one file) for who, as one write transaction; raises PermissionError."""
+    """Check the caps again and count n characters (one file) for who, as one write transaction; raises PermissionError.
+    Returns the day they were counted on."""
     if c.in_transaction:
         c.commit()
     c.execute('BEGIN IMMEDIATE')
@@ -442,11 +447,13 @@ def _reserve(c, who, n, own, cap_left, caps):
         over = _over(c, who, n, own, cap_left, caps)
         if over:
             raise PermissionError(over)
-        _count(c, who, n, 1, own)
+        day = _day()
+        _count(c, who, n, 1, own, day)
         c.commit()
     except BaseException:
         c.rollback()
         raise
+    return day
 
 
 def post(c, uid, data):

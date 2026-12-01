@@ -1,7 +1,7 @@
 """Server voice (tts_service, r28): a sentence the browser used to say is made by CosyVoice through the gateway once per
 voice, stored, and served to everyone after; guests get stored ones only; caps per learner and per day; overnight the
 fixed sentences are made while the server is idle; nothing happens without FLOW_TTS_MODEL."""
-import json, os, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+import json, os, sqlite3, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -465,6 +465,27 @@ class AtOnceTests(TtsCase):
         self.gw.status = 200
         self.assertEqual(tts.post(self.c, 1, {'text': line + 'After.'})[1], 200)  # nothing was used up
 
+
+    def test_a_refund_after_midnight_goes_back_to_the_day_it_was_counted_on(self):
+        # counted at 23:59 Beijing time, the gateway failing after midnight: yesterday's rows are given back, today's untouched
+        self.gw.status = 502
+        self.c.execute("INSERT INTO tts_usage(day, who, chars, files) VALUES('2026-12-02', 0, 50, 1)"); self.c.commit()
+        with patch.object(tts, '_day', side_effect=lambda: '2026-12-02' if self.gw.seen else '2026-12-01'):  # midnight while the gateway works
+            self.assertNotEqual(tts.post(self.c, 1, {'text': 'One sentence that fails at the gateway.'})[1], 200)
+        rows = {(r['day'], r['who']): (r['chars'], r['files']) for r in self.c.execute('SELECT day, who, chars, files FROM tts_usage')}
+        self.assertEqual(rows, {('2026-12-02', 0): (50, 1)})  # yesterday's back to nothing (gone); today's site row as it was
+
+    def test_a_refund_that_fails_leaves_it_counted_and_the_first_error_stands(self):
+        self.gw.status = 502
+        real = tts._count
+        def count(c, who, chars, files, own, day=None):
+            if chars < 0:
+                raise sqlite3.OperationalError('database is locked')
+            return real(c, who, chars, files, own, day)
+        with patch.object(tts, '_count', side_effect=count):
+            r, code = tts.post(self.c, 1, {'text': 'Another sentence that fails at the gateway.'})
+        self.assertNotEqual(code, 500)  # the gateway's failure, as before; not the refund's
+        self.assertEqual(self.c.execute('SELECT files FROM tts_usage WHERE who=1').fetchone()[0], 1)  # fails closed: still counted
 
 if __name__ == '__main__':
     unittest.main()
