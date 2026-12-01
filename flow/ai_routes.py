@@ -917,6 +917,10 @@ def tick(c, now=None):
             __import__('relisten_service').heard_prune(c, now)  # 随身听「听过」180 天
         except Exception as exc:
             print('heard prune:', type(exc).__name__, str(exc)[:120], flush=True)
+        try:
+            __import__('ability_radar').focus_prune(c, now)  # 弱项位 each day's choice, 30 days
+        except Exception as exc:  # noqa: BLE001 - never stops the site's loop
+            print('focus prune:', type(exc).__name__, str(exc)[:120], flush=True)
         __import__('output_service').prune_say(c, now)  # 发音 verdict counts: 14 days even when nobody practises
         try:
             __import__('ai_quota').prune(c, now)  # each person's AI counts 90 days, then a day's total with no account (B7)
