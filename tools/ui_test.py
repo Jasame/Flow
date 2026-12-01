@@ -2947,6 +2947,30 @@ def class_run(pw):
             row = pg.evaluate(row_js)
             check(dev, f'班级本周练 on 今日 ({look}): the first of 还有时间的话, to the grammar point, not in the plan',
                   bool(row) and '班级本周练：语法点' in row['text'] and row['href'].startswith('#/graph/') and row['n'] == 1 and not row['plan'], row)
+        # 场景 on 今日's plan (按场景学 2c), in both looks, and at 320 wide the button still on the first screen
+        scene_js = """() => { const q = s => document.querySelector(s), b = q('#view .today-plan .go-next'), r = b && b.getBoundingClientRect();
+          return { on: [...document.querySelectorAll('.vt-scene button')].map(x => x.textContent + (x.getAttribute('aria-checked') === 'true' ? '*' : '')),
+            btn: b ? b.textContent.trim() : '', href: b ? b.getAttribute('href') : '', desk: (q('.tp-desk') || {}).textContent || '', count: (q('.tp-count') || {}).textContent || '',
+            ticks: document.querySelectorAll('.today-plan .tv-step.done').length, steps: [...document.querySelectorAll('.today-plan .tv-step')].map(a => a.getAttribute('href')),
+            onScreen: !!r && r.bottom <= innerHeight, wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
+        desk = pg.evaluate(scene_js)
+        check(dev, '场景: 在桌前 chosen to begin with, the plan and its button as always', desk['on'] == ['在桌前*', '随身听'] and desk['href'] != '#/walk' and not desk['desk'], desk)
+        for width in (390, 320):
+            pg.set_viewport_size({'width': width, 'height': 844 if width == 390 else 640}); pg.wait_for_timeout(200)
+            for look in ('list', 'cards'):
+                pg.click(f'.vt-today [data-today-view={look}]'); pg.wait_for_selector('#tvDeck' if look == 'cards' else '.today-plan .tv-plan', timeout=6000); settle(pg)
+                if pg.query_selector('.vt-scene [data-scene=listen].on') is None:
+                    pg.click('.vt-scene [data-scene=listen]'); pg.wait_for_timeout(400); settle(pg)
+                ear = pg.evaluate(scene_js)
+                check(dev, f'场景 随身听 ({look}, {width}): the button starts the player, steps by ear open it, the rest counted for the desk, the count unchanged, the button on the screen',
+                      ear['on'] == ['在桌前', '随身听*'] and ear['btn'].startswith('开始听 · 约 ') and ear['href'] == '#/walk' and all(h == '#/walk' or h.endswith('/listen/again') for h in ear['steps'])
+                      and bool(ear['steps']) and ('回到桌前做' in ear['desk'] or ear['desk'] == '') and ear['count'] == desk['count'] and ear['onScreen'] and ear['wide'] <= 0, ear)
+                pg.screenshot(path=str(OUT / f'scene-{look}-{width}.png'))
+        pg.reload(wait_until='networkidle'); settle(pg)
+        check(dev, '场景: today\'s choice kept on this phone', pg.query_selector('.vt-scene [data-scene=listen].on') is not None)
+        pg.click('.vt-scene [data-scene=desk]'); pg.wait_for_timeout(300)
+        pg.click('.vt-today [data-today-view=list]'); pg.wait_for_selector('.today-plan .tv-plan', timeout=6000); settle(pg)
+        pg.set_viewport_size({'width': 390, 'height': 844})
         ctx.close()
         ctx = browser.new_context(**phone)
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])

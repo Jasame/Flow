@@ -60,7 +60,7 @@
     document.body.classList.toggle('wide-today', !!(path && !deck));  // route() takes it off again (clearWide)
     fillNotice(h);
     bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey();  // 「语流更新了」 where a 公告 would be (83-updates.js)
-    if (path) { bindTodaySwitch(); if (deck) mountDeck(deck.start); else bindTodayList(); }  // after the reminders: the deck fits under them
+    if (path) { bindTodaySwitch(); bindScene(); if (deck) mountDeck(deck.start); else bindTodayList(); }  // after the reminders: the deck fits under them
     EGG.bindGreeting(view.querySelector('.greet-row .greet'));  // 小彩蛋 (14-today-egg.js): hold the greeting
     if (path) EGG.planDone(h.path);  // and once, by itself, the first time today's plan is seen all done
     bindLine(h);  // 今日好句 (12-daily-line.js)

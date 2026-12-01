@@ -37,6 +37,35 @@
   }
   function bindTodaySwitch() { document.querySelectorAll('.vt-today [data-today-view]').forEach(b => { b.onclick = () => setTodayView(b.dataset.todayView); }); }
 
+  // ---- 场景 (按场景学 第一期 2c, the 内测版 only): 在桌前 | 随身听 at the top of the plan's card, in both looks ----
+  // The choice, in order: what was tapped on this phone today (China's day; it ends with the day), else the server's
+  // suggestion from 提醒's settings (home.scene_default 'listen'), else 在桌前, which is the plan as it always was.
+  // 随身听 changes how the same steps are done, never which they are or how they count.
+  const sceneDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  function sceneOffered(p) { return phase1On() && !!p.listen && p.steps.some(s => s.listen); }
+  function todayScene(p) {
+    if (!sceneOffered(p)) return 'desk';
+    const kept = load('flow-scene');
+    if (kept && kept.day === sceneDay() && (kept.v === 'desk' || kept.v === 'listen')) return kept.v;
+    return S.home.scene_default === 'listen' ? 'listen' : 'desk';
+  }
+  function sceneHTML(p) {
+    if (!sceneOffered(p)) return '';
+    const v = todayScene(p);
+    return `<div class="vt vt-scene" role="radiogroup" aria-label="场景">${[['desk', '在桌前', 'today-scene-desk'], ['listen', '随身听', 'today-scene-listen']].map(([k, l, tap]) =>
+      `<button type="button" role="radio" data-scene="${k}" data-tap="${tap}" aria-checked="${v === k}"${v === k ? ' class="on"' : ''}>${l}</button>`).join('')}</div>`;
+  }
+  // the lesson's length: what was last chosen on the player, else by the day's minutes
+  const sceneMinutes = p => load('flow-walk-minutes') === 20 ? 20 : load('flow-walk-minutes') === 10 ? 10 : p.listen.default;
+  function bindScene() {
+    view.querySelectorAll('.vt-scene [data-scene]').forEach(b => { b.onclick = () => {
+      if (b.classList.contains('on')) return;
+      save('flow-scene', { day: sceneDay(), v: b.dataset.scene }); redrawToday();
+    }; });
+    // the player opens on the length the button said
+    view.querySelectorAll('[data-walk-min]').forEach(a => a.addEventListener('click', () => save('flow-walk-minutes', Number(a.dataset.walkMin))));
+  }
+
   // ---- the parts ----
   // 这周: one sentence and the days as dots (progress_service.week and habit, in the home data); a tap opens the details
   // A number and the word beside it on one line (「目标 4 天」「正确率 74%」 at 320 wide; B8's audit item 10): the spaces
@@ -68,13 +97,19 @@
   // key, to #/vocab/plan) keeps its name: it asks for a word book first.
   const stepName = (s, f) => s.key === 'read' && f.art ? f.art.title : s.key === 'review' && s.href === '#/review' ? '背单词' : s.title;
   function stepsHTML(f) {
-    // heard: only listened today (背稿): an empty ring and 听过, never a tick
-    return `<ol class="tv-steps">${f.must.map((s, k) => `<li><a class="tv-step${s.done ? ' done' : s.heard ? ' heard' : ''}${s === f.next ? ' next' : ''}" href="${esc(s.href)}">`
+    // heard: only listened today: an empty ring and 听过, never a tick. In 随身听 the steps that can be done by ear are
+    // listed (复听 opens its own page, where saying how much was understood ticks it; the others open the player) and
+    // the rest are counted in one line under them.
+    const ear = todayScene(f.p) === 'listen', must = ear ? f.must.filter(s => s.listen) : f.must;
+    const heard = s => s.heard || !!(ear && s.listen && s.listen.heard);
+    const rows = must.map((s, k) => `<li><a class="tv-step${s.done ? ' done' : heard(s) ? ' heard' : ''}${(ear ? !s.done && must.find(x => !x.done) === s : s === f.next) ? ' next' : ''}" href="${esc(ear && s.key !== 'relisten' ? '#/walk' : s.href)}">`
       + `<span class="n" aria-hidden="true">${s.done ? '✓' : k + 1}</span><span class="t">${esc(stepName(s, f))}</span>`
-      + `<span class="m">${s.done ? '已完成' : s.heard ? '听过' : s.minutes ? `约 ${s.minutes} 分钟` : ''}</span></a></li>`).join('')}</ol>`;
+      + `<span class="m">${s.done ? '已完成' : heard(s) ? '听过' : ear ? '' : s.minutes ? `约 ${s.minutes} 分钟` : ''}</span></a></li>`).join('');
+    return `${rows ? `<ol class="tv-steps">${rows}</ol>` : ''}${ear && f.p.listen.desk_left ? `<p class="tiny muted tp-note tp-desk">另有 ${f.p.listen.desk_left} 项回到桌前做</p>` : ''}`;
   }
   // the one green button: the plan's next step; once it is done, 再学一篇
   function goHTML(f) {
+    if (todayScene(f.p) === 'listen') { const m = sceneMinutes(f.p); return `<a class="tv-btn go-next" href="#/walk" data-walk-min="${m}" data-tap="home-listen">开始听 · 约 ${m} 分钟</a>`; }
     return f.next ? `<a class="tv-btn go-next" href="${esc(f.next.href)}" data-tap="home-start">${f.p.done ? '继续' : '开始'}今天的练习</a>`
       : `<a class="tv-btn go-next" href="${f.more1 ? '#/m/' + encodeURIComponent(f.more1.id) : '#/library'}" data-tap="home-more-one">再学一篇</a>`;
   }
@@ -132,9 +167,9 @@
       week: () => w ? `<button class="tv-card tv-week" id="weekCard" type="button" data-tap="home-week" aria-label="${esc(w.label)}"><span class="tv-hd"><b>这周${esc(numGlue(w.title))}</b>`
         + `<span class="tv-days" aria-hidden="true">${w.days.map(d => `<i class="${d.active ? 'on' : ''}"></i>`).join('')}</span></span>${w.sub ? `<span class="tv-sub">${esc(numGlue(w.sub))}</span>` : ''}</button>` : '',
       plan: () => `<section class="today-plan" aria-labelledby="tpTitle">${backHTML(f.p, f.next)}
-        <div class="tv-card tv-plan"><div class="tv-hd"><h1 id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><span><span class="tp-left">${esc(f.left)}</span> · `
+        <div class="tv-card tv-plan"><div class="tv-hd"><h1 id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><span><span class="tp-left">${esc(todayScene(f.p) === 'listen' ? `这一段约 ${sceneMinutes(f.p)} 分钟` : f.left)}</span> · `
         + `<span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.done} / ${f.p.total}</span></span></span></div>
-          ${sprintLine(h)}${stepsHTML(f)}${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}</div>
+          ${sceneHTML(f.p)}${sprintLine(h)}${stepsHTML(f)}${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}</div>
         ${goHTML(f)}${overLineHTML(f.p, f.next)}${routeLineHTML()}${doneHTML(f)}
         ${rows.length ? `<details class="tp-extra tv-fold"${f.next ? '' : ' open'}><summary><span>还有时间的话</span><span class="tv-n">${rows.length} 项${CHEV}</span></summary>
           <div class="tv-card tv-more">${rows.join('')}</div><a class="link small hit44 tv-edit" href="#/today/edit" data-tap="today-edit">调整顺序</a></details>` : ''}${weekTasksHTML(f)}</section>`
@@ -156,9 +191,9 @@
       week: () => w && `<p class="tv-lb">这周</p><h2 class="tv-big">${esc(numGlue(w.title))}</h2>${w.sub ? `<p class="tv-sub">${esc(numGlue(w.sub))}</p>` : ''}
         <div class="tv-wk7 tv-mid" aria-hidden="true">${w.days.map((d, k) => `<span><i class="${d.active ? 'on' : ''}${d.today ? ' today' : ''}"></i>${WK[k]}</span>`).join('')}</div>
         <button class="tv-act" type="button" id="tvWeek" data-tap="home-week">看明细</button>`,
-      plan: () => `<div class="tv-scroll">${backHTML(f.p, f.next)}<h1 class="tv-lb" id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><p class="tv-big">${esc(f.left)}</p>
+      plan: () => `<div class="tv-scroll">${backHTML(f.p, f.next)}<h1 class="tv-lb" id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><p class="tv-big">${esc(todayScene(f.p) === 'listen' ? `这一段约 ${sceneMinutes(f.p)} 分钟` : f.left)}</p>
         <p class="tv-sub"><span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.total} 步，${f.next ? `做完 ${f.p.done} 步了` : '都做完了'}</span></span></p>
-        ${sprintLine(h)}<div class="tv-st">${stepsHTML(f)}</div>${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}${overLineHTML(f.p, f.next)}
+        ${sceneHTML(f.p)}${sprintLine(h)}<div class="tv-st">${stepsHTML(f)}</div>${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}${overLineHTML(f.p, f.next)}
         ${f.next ? '' : `<a class="link small hit44 tv-also" href="#/mix/more" data-tap="home-more-grammar">做 4 道语法题</a>`}</div>${goHTML(f)}`,  // a short card: the words scroll, the button stays
       line: () => l && `<p class="tv-lb">今日好句</p><p class="tv-quote lc-en${l.say.length > 100 ? ' long' : ''}" lang="en">${lineEnHTML(l)}</p><p class="tv-p lc-zh" data-zh>${esc(l.zh)}</p>
         <p class="tv-sub lc-src">${esc(l.source)}${l.label ? ' · ' + esc(l.label) : ''}${l.href ? ` · <a class="link" href="${esc(l.href)}" data-tap="line-read">读原文</a>` : ''}</p>
