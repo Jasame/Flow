@@ -139,7 +139,12 @@ REPEAT_DAYS = 14
 ROLES_EN = {'咖啡店店员': 'Barista', '顾客': 'Customer', '路人': 'Local', '问路的游客': 'Visitor', '前台接待': 'Receptionist',
             '住客': 'Guest', '医生': 'Doctor', '病人': 'Patient', '房东': 'Landlord', '想租房的人': 'Renter', '店员': 'Shop clerk',
             '组员': 'Teammate', '餐厅接待': 'Host', '订位的人': 'Caller', '面试官': 'Interviewer', '求职者': 'Applicant',
-            '同事': 'Coworker', '租客': 'Tenant', '听众（部门主管）': 'Department head', '汇报人': 'Presenter'}
+            '同事': 'Coworker', '租客': 'Tenant', '听众（部门主管）': 'Department head', '汇报人': 'Presenter',
+            # 职场情景 (0031)
+            '隔壁组同事': 'Colleague from another team', '新员工': 'New hire', '有经验的同事': 'Experienced colleague',
+            '需要帮忙的人': 'Colleague asking for help', '主管': 'Manager', '请假的员工': 'Employee taking leave',
+            '合作方项目经理': "Partner's project manager", '会议主持人': 'Meeting host', '设计部同事': 'Design team colleague',
+            '项目负责人': 'Project lead', '客户方采购经理': "Client's purchasing manager", '供应商的项目负责人': "Supplier's project lead"}
 
 # round 2 (and later even rounds): one more thing to do, in Chinese, as the learner sees it
 CHALLENGE = {

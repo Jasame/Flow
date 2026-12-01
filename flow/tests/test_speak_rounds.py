@@ -374,7 +374,7 @@ class WorkplaceTests(unittest.TestCase):
                     self.assertIn(tts.norm(text), fixed)
         src = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '46-speak.js').read_text(encoding='utf-8')
         self.assertIn("x.written ? '情景由 AI 辅助编写，角色、纠正和声音都由 AI 生成'", src)
-        self.assertIn("x.work ? ' · 职场'", src)
+        self.assertIn("x.work ? zhEn(' · 职场', ' · Work')", src)
         self.assertNotIn('经人工审核', src)
 
 if __name__ == '__main__':
