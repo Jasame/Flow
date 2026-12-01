@@ -372,7 +372,8 @@
     const M = S.meta || {}, st = INTRO.st;
     if (s.end) {
       return `<div class="intro-body"><h2 class="intro-t intro-big">都设好了</h2>
-        <p class="intro-d">${st.minutes ? `每天大概 ${st.minutes} 分钟，` : ''}从「今日」的第一项开始，做完一项打一个勾。想先认一认各个地方，点下面的「看看各个地方」。</p>
+        <p class="intro-d">${zhEn(`${st.minutes ? `每天大概 ${st.minutes} 分钟，` : ''}从「今日」的第一项开始，做完一项打一个勾。想先认一认各个地方，点下面的「看看各个地方」。`,
+          `${st.minutes ? `About ${st.minutes} minutes a day. ` : ''}Start with the first item in Today and tick each one off. To see where everything is first, tap "Look around" below.`)}</p>
 </div>`;
     }
     if (s.id === 'who') {

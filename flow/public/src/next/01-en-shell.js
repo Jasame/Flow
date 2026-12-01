@@ -233,5 +233,7 @@
     // 09-start.js / 08-intro.js: picking goals (several, the first one the main goal)
     '可以多选，最多 {n} 个，第一个选的算主要目标；之后在「我的」里随时能改。': 'Pick up to {1}. The first one is your main goal; you can change them in Me any time.',
     '可以多选，最多 {n} 个，第一个选的算主要目标。': 'Pick up to {1}. The first one is your main goal.',
+    // 08-intro.js: the shorter onboarding (0023)
+    '都设好了': 'All set', '每天大概多久？': 'About how long a day?', '看看各个地方（1 分钟）': 'Look around (1 min)',
     '主要目标': 'Main goal', '主要': 'Main', '学英语为了什么，可以多选': 'Why you are learning English: pick one or more',
   });
