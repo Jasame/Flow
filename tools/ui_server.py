@@ -239,6 +239,8 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'english': ('B1', 'work', ['work', 'science']), 'english-screen': ('B1', 'work', ['work']), 'english-switch': ('B1', 'work', ['work']),
             'english-grammar': ('B1', 'work', ['work']),  # 全英文界面, the grammar pages in use (english_grammar_walk)
             'english-fresh': ('', '', []),  # 全英文界面: a new account's first page (选方向和目标), in English (english_run)
+            'english-progress': ('B1', 'work', ['work']),  # 全英文界面: 周报, 问题反馈, joining and leaving a class (english_progress_walk)
+            'english-teacher': ('B1', 'work', ['work']), 'english-young': ('B1', 'work', ['work']),  # a new 老师账号; 不满 14 岁, no agreement
             'english-exam': ('B1', 'exam', ['campus']),  # 全英文界面: 考试冲刺 in English, set up as 'sprint' (english_run)
             'english-speak': ('B1', 'work', ['work']),  # 全英文界面: round 2, swapped roles and an IELTS score (english_speak_walk)
             'tour': ('B1', 'work', ['work', 'science']), 'tour-teacher': ('B1', 'work', ['work'])}  # 新手引导 (tour_run): theirs still to see
@@ -289,7 +291,7 @@ with app.db() as c:
                 c.execute('UPDATE next_exam_results SET created=? WHERE paper=?', (time.time() - (4 - k) * 7 * 86400, p['paper']))
         if name == 'rounds':
             c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,'speaking','dialog',0.6,'A2','scene-cafe-order',?)", (uid, time.time() - 20 * 86400))
-        if name == 'guide':  # a learner a few weeks in, so the guide's pictures show a lived-in page
+        if name in ('guide', 'english-progress'):  # a learner a few weeks in, so the guide's pictures show a lived-in page
             import ability_radar as ar
             now = time.time()
             for k, (words, wpm) in enumerate(((420, 118), (380, 126), (450, 131))):
@@ -415,6 +417,13 @@ with app.db() as c:
         for n in nodes[:3 - k % 3]:
             c.execute("INSERT INTO learning_events(user_id,node,source,kind,item,correct,evaluator,created) VALUES(?,?,?,'choice','q',0,'rule',?)", (mid, n, f'ui:{mid}:{n}', now - 7200))
     c.execute('INSERT INTO class_members(user_id, class_id, joined_at) VALUES(?,?,?)', (out['veteran']['id'], cid, now - 25 * 86400))
+    # english_progress_walk: a new 老师账号 with its tour to see, a learner under 14, a weekly mail's link, a teacher sign-up link
+    c.execute("UPDATE users SET role='teacher' WHERE username='ui-english-teacher'")
+    c.execute("INSERT INTO next_tours(user_id, tour, result, created) VALUES(?,'teacher','pending',?)", (out['english-teacher']['id'], now))
+    c.execute("UPDATE users SET age_band='u14' WHERE username='ui-english-young'")
+    weekly_off = secrets.token_urlsafe(24)
+    c.execute('INSERT OR REPLACE INTO next_weekly(user_id, token) VALUES(?,?)', (out['english-progress']['id'], weekly_off))
+    teacher_link = __import__('teacher_service').make_link(c, {'note': 'english'}, 'ui')[0]['link'].rsplit('/', 1)[1]
     c.commit()
 # 今日一读 (since 2026-11-25): today's original short text, as the daily job leaves it (kind 'topic'), clearly a sample.
 # Beside it, one news text of 今日热点 as the job left them before 2026-11-25: kept in the database, shown nowhere
@@ -470,6 +479,7 @@ with app.db() as c:
 console = ThreadingHTTPServer(('127.0.0.1', 0), ConsolePage)
 threading.Thread(target=console.serve_forever, daemon=True).start()
 (STATE / 'sessions.json').write_text(json.dumps({'base': f'http://127.0.0.1:{PORT}', 'pid': PID, 'learners': out, 'class': {'id': cid, 'code': 'UICLS2', 'name': '大学英语（2）班'},
+                                                 'weekly_off': weekly_off, 'teacher_link': teacher_link,
                                                  'console': f'http://127.0.0.1:{console.server_address[1]}/flow/', 'outbox': os.path.join(tmp, 'outbox'), 'sprint_day': SPRINT_DAY}))
 
 
