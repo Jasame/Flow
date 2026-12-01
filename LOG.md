@@ -1496,3 +1496,11 @@
   - #565 练习记录：单词读音进记录（记录页）（开局和考试、操作指南）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46590128021
+
+### b183 · 2026-12-01 14:40
+- main `15ffa26`，构建 `a296f56`
+- 新合并的 PR（自 b182 起）：
+  - #567 练习记录：听两句答一句进记录（一篇一天一条）（测试）
+  - #568 服务器变动：香港 AI 网关朗读接口收语速（发版和构建）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46592157169
