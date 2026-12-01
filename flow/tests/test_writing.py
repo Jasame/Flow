@@ -122,6 +122,16 @@ class MarkingTests(Base):
 
 
 class SideEffectTests(Base):
+    def test_three_at_most_go_into_the_mistake_book(self):
+        # the page shows every fix; 错题本 takes the first three of a piece (B7 12-01), and the page says so
+        more = dict(REPLY, fixes=REPLY['fixes'][:3] + [{'from': 'very sorry about this', 'to': 'very sorry for this', 'why': 'sorry for', 'node': None}])
+        body, st = self.mark({'type': 'email', 'text': EMAIL}, reply=more)
+        self.assertEqual((st, len(body['result']['fixes'])), (200, 4))
+        self.assertEqual(sorted(x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']), ['a week late', 'next Monday', 'writing to tell you'])
+        page = (SRC / '49-write.js').read_text(encoding='utf-8')
+        self.assertIn("${fixes.length > 3 ? '前 3 处已经放进错题本' : '这些已经放进错题本'}", page)
+        self.assertIn('别贴别人的电话、地址、身份证号和公司的保密内容', page)  # under the box: what not to paste (D2 12-01)
+
     def test_the_corrections_go_into_the_mistake_book(self):
         body, st = self.mark({'type': 'email', 'text': EMAIL})
         self.assertEqual(st, 200, body)

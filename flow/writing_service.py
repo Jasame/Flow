@@ -26,7 +26,8 @@ TYPES = {'cet': '四六级作文', 'email': '工作邮件', 'free': '自由写',
 TYPES_EN = {'cet': 'CET essay', 'email': 'Work email', 'free': 'Free writing', 'zh2en': 'Chinese to English'}
 MIN_WORDS, MAX_WORDS, MAX_CHARS = 10, 600, 4000  # an essay or an email: at least a few sentences, at most a long essay
 ZH_MAX, EN_MAX, TASK_MAX = 300, 800, 600  # 中译英: one sentence (or a 六级 paragraph's worth); the task line of the others
-MAX_FIXES = 12
+MAX_FIXES = 12  # shown on the page
+MISTAKES_MAX = 3  # of them, into 错题本 a time (B7's plan 12-01: a few that matter, not a dozen to review)
 RUBRIC = __import__('ability_radar').RUBRIC['writing']  # the writing test's four scores (content, organization, accuracy, range)
 CET_BANDS = ((1, 3), (4, 6), (7, 9), (10, 12), (13, 15))  # 四六级作文's five bands of a 15-point score
 EMAIL_PARTS = ('greeting', 'paragraphs', 'closing', 'tone')
@@ -204,6 +205,6 @@ def write(c, uid, data):
             sk.log(c, uid, 'writing', 'write', r['score'], r['level'] or level, None, commit=False)
         __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'write', rid, data.get('assisted'))
         # what the AI corrected goes to 错题本, as an essay's and a writing test's do (the page says so)
-        sk.mistakes_from_changes(c, uid, r['fixes'], text, skill, None, limit=MAX_FIXES, request_id=rid,
+        sk.mistakes_from_changes(c, uid, r['fixes'], text, skill, None, limit=MISTAKES_MAX, request_id=rid,
                                  kind='translate' if typ == 'zh2en' else 'write', assisted=data.get('assisted'))
     return result, status

@@ -243,6 +243,9 @@
     '用英文回答，或者点录音键说出来': 'Answer in English, or tap the record button and speak',
     '点录音键开始说，说完再点一下结束': 'Tap the record button to start, and again when you finish',
     // 49-write.js: 写作批改 (and its record in 练习记录, 86-history.js)
+    '会交给 AI 批改，也会存进你的练习记录 180 天。别贴别人的电话、地址、身份证号和公司的保密内容；邮件里的人名可以换成 A、B。':
+      "It goes to AI for marking and stays in your practice history for 180 days. Do not paste other people's phone numbers, addresses, ID numbers or your company's confidential matters; names in an email can become A and B.",
+    '前 3 处已经放进错题本，会按遗忘曲线回来让你再改一次。': 'The first 3 are in your mistake log and will come back for you to fix again.',
     '写作批改': 'Writing feedback', '作文、邮件、中译英，AI 逐句批改': 'Essays, emails and Chinese to English, corrected by AI line by line',
     '贴一篇作文或邮件（保留换行），AI 逐句改错，再给一版改好的全文；改出来的错误进错题本。': 'Paste an essay or an email (line breaks are kept). AI corrects it sentence by sentence and gives you the whole text corrected. The mistakes go into your mistake log.',
     '写作类型': 'What you are writing', '四六级作文': 'CET essay', '工作邮件': 'Work email', '自由写': 'Free writing', '中译英': 'Chinese to English',

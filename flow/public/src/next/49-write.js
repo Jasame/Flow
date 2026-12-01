@@ -28,6 +28,7 @@
           <textarea id="wrTask" data-zh aria-label="要翻译的中文" rows="2" maxlength="300" lang="zh" placeholder="也可以贴一句六级翻译题的中文"></textarea></div>`
         : `<label class="stack-s"><span class="small muted">${WRITE_TASK[cur][0]}</span><textarea id="wrTask" data-draft="write-task-${cur}" rows="2" maxlength="600" placeholder="${esc(WRITE_TASK[cur][1])}"></textarea></label>`}
       <textarea id="wrIn" data-draft="write-${cur}" aria-label="${zh2en ? '你的英文译文' : '你写的英文'}" rows="${zh2en ? 3 : 12}" maxlength="${max}" lang="en" data-submit="#wrGo" placeholder="${zh2en ? '译成英文…' : cur === 'email' ? 'Dear …,' : 'Write or paste here…'}"></textarea>
+      <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。别贴别人的电话、地址、身份证号和公司的保密内容；邮件里的人名可以换成 A、B。</p>
       <div class="row between"><span class="counter" id="wrN"></span><button class="btn primary" id="wrGo">AI 批改</button></div>
       <div id="wrOut"></div><div class="hist-host"></div>`;
     historyFold(view.querySelector('.hist-host'), 'write', 'write-' + cur);  // 之前练过 (86-history.js)
@@ -75,7 +76,7 @@
       ${x.email ? `<div class="card flat stack-s"><b>邮件格式</b>${Object.entries(WRITE_EMAIL).map(([k, l]) => x.email[k] ? `<div class="small">${ok(x.email[k].ok)} <b>${l}</b>${x.email[k].note ? `：<span data-ex>${esc(x.email[k].note)}</span>` : ''}</div>` : '').join('')}</div>` : ''}
       ${sents.length ? `<div class="stack-s"><h2 class="h2">逐句改错</h2>${sents.map(s => `<div class="card compare wr-sent"><div class="yours" lang="en">${esc(s.original)}</div><div class="fixed" lang="en">${esc(s.better)}</div>
           <div>${s.fixes.map(k => fixes[k] ? change(fixes[k]) : '').join('')}</div></div>`).join('')}
-        <div class="tiny muted">这些已经放进错题本，会按遗忘曲线回来让你再改一次。</div></div>`
+        <div class="tiny muted">${fixes.length > 3 ? '前 3 处已经放进错题本' : '这些已经放进错题本'}，会按遗忘曲线回来让你再改一次。</div></div>`
         : '<div class="card sunk small">没有找到要改的错误。</div>'}
       ${x.corrected ? `<div class="card flat stack-s"><div class="row between"><b>${x.type === 'zh2en' ? '改好的译文' : '改好的全文'}</b><button class="btn small" id="wrCopy" type="button">复制</button></div><div class="text small wr-text" lang="en">${esc(x.corrected)}</div></div>` : ''}</div>`;
   }
