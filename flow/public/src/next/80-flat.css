@@ -118,7 +118,7 @@ body.reviewing .review:not(.q)>.ractions{margin-top:auto;position:sticky;bottom:
 /* the answer side: a long answer fades as it goes under the buttons; the fade is the bar's own top, so at the end of the
    page nothing of the answer is under it */
 body.reviewing .review.open-card>.ractions{padding-top:22px;background:linear-gradient(transparent,var(--bg) 22px)}
-body.reviewing .toast{bottom:calc(132px + var(--sab))}
+body.reviewing .toast{bottom:calc(132px + var(--sab));bottom:max(calc(132px + var(--sab)),calc(var(--kb,0px) + 16px))}  /* above the keyboard too (F3's 0058) */
 /* 测词汇量 on every screen too (F3's audit, G: wide screens as well): the word in the middle, its two buttons at the foot
    of the window (复习's word stays at the top, 30-words.css) */
 body.reviewing .review.vtest{display:flex;flex-direction:column;flex:1 0 auto;gap:14px}

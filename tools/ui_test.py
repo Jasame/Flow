@@ -4425,15 +4425,16 @@ def review_side_run(pw):
         # the owner's Mac (2026-11-28, 「下面认不认识那个栏目要固定，中间可以上下滑动」): on a computer too the buttons stay at
         # the bottom of the window, in the same place on both sides, and the line on top (结束 · 撤销 · 简|详) under the top
         # bar; a long 详细 answer scrolls between them, and at its end nothing of it is behind the buttons
-        # 480 high: the 详细 answer longer than the window (from 960 there is no top bar, so 600 held it all)
-        pg.set_viewport_size({'width': 1280, 'height': 480})
+        # 540 high: the 详细 answer longer than the window (from 960 there is no top bar, so 600 held it all); above 500,
+        # where a short landscape screen lets the line on top scroll away (80-flat.css)
+        pg.set_viewport_size({'width': 1280, 'height': 540})
         pg.evaluate("localStorage.setItem('flow-card-view-review', 'detailed'); localStorage.setItem('flow-card-view-new', 'detailed')")
         go(pg, '#/cards'); go(pg, '#/review'); pg.wait_for_selector('.ractions [data-claim]', timeout=8000); pg.wait_for_timeout(400)
         f = pg.evaluate(FIXED_BAR_JS)
         pg.keyboard.press('ArrowRight'); pg.wait_for_selector('#view .open-card', timeout=4000); pg.wait_for_timeout(400)
         b0 = pg.evaluate(FIXED_BAR_JS)
         pg.evaluate("window.scrollTo(0, document.scrollingElement.scrollHeight)"); pg.wait_for_timeout(300); b1 = pg.evaluate(FIXED_BAR_JS)
-        check(dev, 'a computer (1280×480): the buttons at the bottom of the window on both sides, the same place, before and after scrolling the answer',
+        check(dev, 'a computer (1280×540): the buttons at the bottom of the window on both sides, the same place, before and after scrolling the answer',
               f['bottom'] == b0['bottom'] == b1['bottom'] and b1['bottom'] <= b1['H'] and b1['bottom'] >= b1['H'] - 60, [f, b0, b1])  # the 1 / 12 line is under them
         check(dev, 'a computer: the line on top stays under the top bar while the answer scrolls, and nothing of the answer is behind the buttons at its end',
               b1['scrolled'] > 0 and abs(b1['head'] - b1['barH']) <= 1 and b1['last'] <= b1['top'] + 1, [b0, b1])
