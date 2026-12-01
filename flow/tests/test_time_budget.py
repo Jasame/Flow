@@ -285,8 +285,9 @@ class BackTests(Db):
         with app.db() as c:
             self.step(c, self.PID, 'listen', 10)
             ids = [r[0] for r in c.execute('SELECT id FROM next_cards WHERE user_id=? ORDER BY id LIMIT 40', (self.uid,))]
+            answered = max(self.now - 60, sk._day_start(self.now))  # a minute ago, but today also just after midnight
             for i in ids:
-                c.execute("INSERT INTO next_reviews(user_id,card,rating,created) VALUES(?,?,'good',?)", (self.uid, i, self.now - 60))
+                c.execute("INSERT INTO next_reviews(user_id,card,rating,created) VALUES(?,?,'good',?)", (self.uid, i, answered))
                 c.execute('UPDATE next_cards SET due=? WHERE id=?', (self.now + 5 * 86400, i))
             c.commit()
             p = self.plan(c)

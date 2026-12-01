@@ -146,6 +146,14 @@ class WeeksTests(Db):
             c.commit()
             self.assertEqual(gr._days(c, self.uid, at(2026, 11, 1), at(2026, 12, 1)), 2)
 
+    def test_my_progress_says_which_month_is_this_one(self):
+        # 2026-12-01 07:43 in China is still November by a clock on UTC: the page must not work this out itself
+        import growth_report as gr
+        with app.db() as c:
+            for ym in (None, '2026-11'):
+                self.assertEqual(gr.month(c, self.uid, ym, now=at(2026, 12, 1, 7, 43))[0]['current'], '2026-12')
+        self.assertIn('const cur = d.current;', JS)
+
     def test_one_rule_for_a_study_day_wherever_the_week_is_shown(self):
         # 今日's 这周 and 我的 (habit), the home numbers' last 7 days (stats.week), 我的进步 and the class all ask
         # progress_service.study_days. Signing in or saving a word is not studying; a scored practice or an answered
@@ -324,15 +332,15 @@ class FinishTests(Db):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM next_step_log WHERE user_id=? AND step=?', (self.uid, 'check')).fetchone()[0], 1)
 
     def test_new_words_are_words_answered_for_the_first_time(self):
-        import time as _t, skills_service as sk, growth_report as gr
-        now = _t.time()
+        import skills_service as sk, growth_report as gr
+        now = NOW  # pinned mid-month: just after midnight on the 1st, half an hour ago is in last month
         with app.db() as c:
             queued = self.word(c, 'queued', now - 3600)                    # brought in by 今日, never answered
             fresh = self.word(c, 'fresh', now - 3600); self.review(c, fresh, 'again', now - 1800)
             old = self.word(c, 'older', now - 40 * 86400); self.review(c, old, 'good', now - 40 * 86400); self.review(c, old, 'good', now - 600)
             known = self.word(c, 'known', now - 3600, known=1); self.review(c, known, 'known', now - 1200)
             c.commit()
-            self.assertEqual(sk.report(c, self.uid)['learned'], 1)          # fresh only
+            self.assertEqual(sk.report(c, self.uid, now)['learned'], 1)     # fresh only
             self.assertEqual(ps.new_words(c, self.uid, now - 86400, now + 1), 1)
             lo, hi = gr._month(None, now)[:2]
             self.assertEqual(gr._figures(c, self.uid, lo, hi)['new_words'], 1)

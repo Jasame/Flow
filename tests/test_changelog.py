@@ -161,6 +161,49 @@ class LedgerTests(unittest.TestCase):
         row = cl.rows('b3', 'b3')
         self.assertIn(f'| `{fix[:7]}` | 热修：在 `{self.m6[:7]}` 上加了 `{fix[:7]}` |', row)
 
+    def test_an_update_log_release_lists_the_tried_main_commit_and_its_beta_builds(self):
+        # 更新记录发布 (2026-12-01): 语流 gets b3's main commit plus one commit that changes only the update log
+        m7 = self.merge(7, 'words2', {'flow/vocab_service.py': 'y'}, '单词卡居中')
+        self.request('release-beta', 'b3', f'{m7} {MAN} e2e light', f'release b3: {m7[:12]} (main)')
+        self.sh('git', 'checkout', '-q', '-b', 'notes', m7)
+        self.commit('flow/corpus_data/updates.json', 'r2 的更新记录')
+        notes = self.sha('HEAD')
+        self.commit('flow/public/next.js', 'build of the update log commit')
+        build = self.sha('HEAD')
+        self.sh('git', 'checkout', '-q', 'main')
+        self.request('release', 'r2', f'{build} {MAN} e2e', f'release r2: {build[:12]} = build of {notes[:12]} (notes)')
+        self.assertEqual(cl.notes_base(notes), m7)
+        self.assertIsNone(cl.notes_base(m7))  # a merge commit
+        for merged in (False, True):  # the update log commit reaches main after the release: the entry reads the same
+            got = cl.entry('r2', None)
+            self.assertIn(f'- main `{m7[:7]}` + 更新记录 `{notes[:7]}`（只改 flow/corpus_data/updates.json），构建 `{build[:7]}`', got)
+            self.assertIn('#7 单词卡居中（单词）', got)
+            self.assertIn('- 内测版上同一份程序：b3（只差更新记录）', got)
+            self.assertNotIn('热修', got)
+            if not merged:
+                self.sh('git', 'merge', '-q', '--no-ff', notes, '-m', 'Merge pull request #8 from Jasame/notes', '-m', 'r2 的更新记录')
+                self.assertTrue(cl.on_main(notes))
+        after = self.merge(9, 'words3', {'flow/vocab_service.py': 'z'}, '单词卡字号')
+        self.request('release', 'r3', f'{after} {MAN} e2e', f'release r3: {after[:12]} (main)')
+        nxt = cl.entry('r3', None)  # from main again: what came after the update log commit
+        self.assertIn('#8 r2 的更新记录', nxt)
+        self.assertIn('#9 单词卡字号（单词）', nxt)
+        self.assertNotIn('#7 ', nxt)
+        # a hotfix that also changes code is still a hotfix
+        self.sh('git', 'checkout', '-q', '-b', 'hot2', m7)
+        self.commit('flow/corpus_data/updates.json', 'log')
+        self.commit('flow/app.py', 'fix')
+        self.assertIsNone(cl.notes_base(self.sha('HEAD')))
+        # an update-log-only commit whose parent the 内测版 never ran (--skip-beta) is no 更新记录发布
+        self.sh('git', 'checkout', '-q', '-b', 'hot3', after)
+        self.commit('flow/corpus_data/updates.json', 'log text fixed')
+        only_log = self.sha('HEAD')
+        self.sh('git', 'checkout', '-q', 'main')
+        self.request('release', 'r4', f'{only_log} {MAN} e2e', f'release r4: {only_log[:12]} (hot3)')
+        r4 = cl.entry('r4', None)
+        self.assertIn('热修', r4)
+        self.assertNotIn('更新记录 `', r4)
+
     def test_a_squash_merged_pr_counts_but_a_branch_commit_with_a_number_does_not(self):
         # #461 on 2026-11-26: 「Squash and merge」 left one plain commit on main, and r39 / b138 missed it
         self.sh('git', 'checkout', '-q', '-b', 'desktop')
