@@ -2304,6 +2304,10 @@ def walk_check(browser):
     token = CFG['learners'][LS_SIZES['phone'][0]]['token']
     ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
     ctx.add_cookies([{'name': 'flow_session', 'value': token, 'url': BASE}])
+    # as on an iPhone: play() works only for a player a tap started (during the tap itself, not after an await)
+    ctx.add_init_script("""(() => { const p = HTMLMediaElement.prototype.play, ok = new WeakSet(); window.__refused = 0;
+        HTMLMediaElement.prototype.play = function () { if (window.event && window.event.type === 'click') ok.add(this);
+          if (ok.has(this)) return p.call(this); window.__refused++; return Promise.reject(new DOMException('no tap', 'NotAllowedError')); }; })()""")
     pg = ctx.new_page(); errors = []
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.goto(BASE + '/#/practice', wait_until='networkidle'); settle(pg)
@@ -2334,8 +2338,9 @@ def walk_check(browser):
     pg.wait_for_timeout(1500); pg.click('#wkPlay'); pg.wait_for_function("document.querySelector('#wkPlay').dataset.on === 'false'", timeout=4000)
     check(dev, '随身听: a chapter button jumps there', '精听 · 第 1 句，共 2 句' == pg.text_content('#wkHead') and pg.get_attribute('[data-ch="1"]', 'aria-current') == 'true', pg.text_content('#wkHead'))
     pg.wait_for_timeout(800)
-    cards = {i.get('card') for h in heard for i in h['items']}
-    check(dev, '随身听: what was played is reported as 听过', bool(heard) and heard[-1]['lesson'] == lesson['lesson'] and 900001 in cards, heard[-1:])
+    last = heard[-1] if heard else {}
+    check(dev, '随身听: what was played is reported as 听过, as stretches of the file (the server works out the words)',
+          last.get('lesson') == lesson['lesson'] and 'items' not in last and any(a < 4 and b > 5 for a, b in last.get('played', [])), last)
     pg.reload(wait_until='networkidle'); pg.wait_for_selector('#walkPlayer', timeout=10000); pg.wait_for_timeout(800)
     at = int(pg.input_value('#wkSeek'))
     check(dev, '随身听: opened again it waits where it stopped, 2 s earlier, from the file on the phone',
@@ -2343,10 +2348,11 @@ def walk_check(browser):
     pg.click('[data-ch="2"]'); pg.wait_for_function("document.querySelector('#wkBig').textContent === 'My own second line.'", timeout=6000)
     check(dev, '随身听: an imported text shows its sentence, taken from the text itself', pg.text_content('#wkHead') == '你导入的文章 · 第 1 句，共 1 句', pg.text_content('#wkHead'))
     pg.wait_for_selector('#wkEnd', timeout=10000)
+    check(dev, '随身听: nothing was played that a tap had not started', pg.evaluate('window.__refused') == 0, pg.evaluate('window.__refused'))
     text = pg.text_content('#view')
     check(dev, '随身听 听完了: counts, 听过 not 背过, what was left out', '单词 2 个' in text and '精听 2 句' in text and '导入的文章 1 句' in text and '不算背过' in text and 'serendipity' in text, text[:200])
     pg.click('#wkAsk [data-und="2"]'); pg.wait_for_function("document.querySelector('#wkAsk').textContent.includes('5 天后')", timeout=6000)
-    check(dev, '随身听: 听过 never names the imported text', bool(heard) and 'import-uitest' not in json.dumps(heard), heard[-1:])
+    check(dev, '随身听: 听过 never names the imported text or a word', bool(heard) and 'import-uitest' not in json.dumps(heard) and '900001' not in json.dumps(heard), heard[-1:])
     check(dev, '随身听 听完了: the answer about the text goes to 复听', listened == [{'pack': 'campus-a2', 'understood': 2}], listened)
     pg.screenshot(path=str(OUT / f'{dev}-end.png'), full_page=True)
     pg.goto(BASE + '/#/practice'); pg.wait_for_timeout(600)
