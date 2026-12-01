@@ -35,8 +35,8 @@
     '原文出来了：没听懂的句子，点句子前面的喇叭单独再听几遍。': 'Here is the text. For a sentence you missed, tap its speaker to hear it again.',
     '复听：先不看原文，从头听一遍': 'Listen again: from the start, without the text',
     // 21-study-listen.js: 先盲听 (B1 and up: listen first, a question or two by ear, then the text)
-    '先只听，不看原文': 'Listen first, without the text', '听懂题 {n} / {n}': 'By ear {1} / {2}',
-    '点「播放全文」听一遍，听完答 {n} 道题，答完原文就出来。': 'Tap Play all and listen once. Then answer {1} {1|question|questions} by ear, and the text appears.',
+    '先只听，不看原文：听完答 {n} 道题，原文就出来。': 'Listen first, without the text: then answer {1} {1|question|questions} by ear, and the text appears.',
+    '听懂题 {n} / {n}': 'By ear {1} / {2}',
     '听完了，答题': 'Done listening: questions', '先看原文': 'Show the text now', '听懂题答对 {n} / {n}': 'By ear: {1} of {2} right',
     '原文出来了': 'Here is the text', '没听懂的句子，点句子前面的喇叭单独再听几遍。': 'For a sentence you missed, tap the speaker in front of it to hear it again.',
     '✓ 听懂了': '✓ You got it', '这题没听出来': 'Missed this one', '原文这样说：{x}': 'The text says: {1}', '没联网：先看原文': 'Offline: here is the text',

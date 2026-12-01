@@ -1397,7 +1397,9 @@ def ios_audio_run(pw):
             bar = pg.text_content('.mini-player .speed-set') or ''
             pg.click('#playAll'); pg.wait_for_function(f"!!{sped}", timeout=8000); before = pg.evaluate(f"{sped}.playbackRate")
             pg.evaluate(rates); n = len(pg.evaluate('window.__wa.starts'))
-            pg.click('#view .line .txt [data-w="drains"]'); pg.wait_for_selector('#sheetCard .word', timeout=5000); pg.wait_for_timeout(600)
+            if pg.query_selector('#bfSkip'):  # 先盲听 (a B1 learner's first listen): the text shown, so a word can be tapped
+        pg.click('#bfSkip'); pg.wait_for_timeout(200)
+    pg.click('#view .line .txt [data-w="drains"]'); pg.wait_for_selector('#sheetCard .word', timeout=5000); pg.wait_for_timeout(600)
             heard = [x['rate'] for x in pg.evaluate('window.__wa.starts')[n:]] + pg.evaluate(word_rates)
             pg.evaluate("document.querySelector('#sheet [data-close]').click()"); pg.wait_for_timeout(300)
             pg.evaluate("(m => { const b = m && !m.hidden && m.querySelector('.stop'); if (b) b.click(); })(document.querySelector('.mini-player'))"); pg.wait_for_timeout(300)
@@ -2234,7 +2236,8 @@ A11Y_JS = """() => {
   while ((n = walker.nextNode())) {
     const t = n.nodeValue.trim(); if (!t || t.length < 1) continue;
     const el = n.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
-    if (!visible(el) || hidden(el) || el.closest('[disabled], [aria-disabled="true"], .sheet[hidden], svg, canvas, option')) continue;
+    // .blind: 听's 只听不看 hides the sentences on purpose (先盲听, 复听), blurred, not meant to be read
+    if (!visible(el) || hidden(el) || el.closest('[disabled], [aria-disabled="true"], .sheet[hidden], svg, canvas, option, .txt.blind')) continue;
     const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
     const cs = getComputedStyle(el); const fg = parse(cs.color); const b = bgOf(el); if (!fg || !b) continue;
     const { bg, op } = b; if (op < 0.05) continue;

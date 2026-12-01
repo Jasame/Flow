@@ -66,7 +66,7 @@ class ListenFirstTests(unittest.TestCase):
         self.assertNotIn("pane.querySelector('#toRead').onclick = () => { stopAll(); markStep('listen'); go('read'); };", src)
         self.assertIsNone(re.search(r'\?\.|\?\?|\|\|=|&&=|\(\?<', src))  # Safari 15
         en = ''.join(f.read_text(encoding='utf-8') for f in SRC.glob('01-en-*.js'))
-        for zh in ('先只听，不看原文', '听完了，答题', '先看原文', '这一步还没打勾：听过一半以上才算听完'):
+        for zh in ('先只听，不看原文：听完答 {n} 道题，原文就出来。', '听完了，答题', '先看原文', '这一步还没打勾：听过一半以上才算听完'):
             self.assertIn(f"'{zh}':", en)
 
 

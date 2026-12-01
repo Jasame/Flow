@@ -45,11 +45,10 @@
       if (!b) return '';
       if (b.done) return `<div class="card stack-s bf" id="bf" aria-live="polite"><b>${b.right == null ? '原文出来了' : `听懂题答对 ${b.right} / ${m.listen_qs.length}`}</b><span class="small muted">没听懂的句子，点句子前面的喇叭单独再听几遍。</span></div>`;
       const k = b.k, qi = m.listen_qs[k], q = k == null ? null : m.questions[qi];
-      return `<div class="card stack-s bf" id="bf" aria-live="polite"><b>先只听，不看原文</b>
+      return `<div class="card stack-s bf" id="bf" aria-live="polite">
         ${q ? `<span class="tiny muted">听懂题 ${k + 1} / ${m.listen_qs.length}</span><div class="prompt">${esc(q.prompt)}</div>
           <div class="stack-s">${q.options.map((o, j) => `<button class="ans" type="button" data-bf="${j}"><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span></button>`).join('')}</div><div class="small" id="bfFb"></div>`
-        : `<span class="small">点「播放全文」听一遍，听完答 ${m.listen_qs.length} 道题，答完原文就出来。</span>
-          <div class="row"><button class="btn small" type="button" id="bfGo">听完了，答题</button><button class="link tiny" type="button" id="bfSkip">先看原文</button></div>`}</div>`;
+        : '<div class="row"><button class="btn small" type="button" id="bfGo">听完了，答题</button><button class="link tiny" type="button" id="bfSkip">先看原文</button></div>'}</div>`;
     }
     async function listen() {
       MINI.undock();  // 精听 docks it again below; 跟读 and 听写 have their own buttons
@@ -78,12 +77,12 @@
       const lead = voices.length && !NAR.aac ? (SV.on() ? '这台设备放不了录音的格式，改用 AI 朗读一句一句读。' : '这台设备放不了录音的格式，先用浏览器朗读。')
         : nm || SV.on() ? '' : '这篇还没有录音，先用浏览器朗读。';
       const hint = `点句子空白处从那句读，👁 只听不看${TOUCH ? '' : '；空格键播放 / 暂停'}。`;  // one line on SE (F1)
-      pane.innerHTML = `${again ? relistenHTML() : bfHTML()}${modeTabs()}${prereadHTML()}
+      pane.innerHTML = `${again ? relistenHTML() : ''}${modeTabs()}${prereadHTML()}
         <p class="tiny muted sv-prep" id="lsPrep" role="status" hidden></p>
         ${!nm && !TTS.can() ? '<p class="err">这个浏览器不支持朗读，可以直接去「读」。</p>' : ''}
-        <p class="muted tiny listen-tip">${lead}</p>
+        <p class="muted tiny listen-tip">${st.bf && !st.bf.done ? `<span>先只听，不看原文：听完答 ${m.listen_qs.length} 道题，原文就出来。</span>${lead ? ' ' : ''}` : ''}${lead}</p>
         ${tipSlot('listen', hint)}
-        <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}</div></div>`).join('')}</div>
+        <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}</div></div>`).join('')}</div>${bfHTML()}
         <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''} ${parasSwitch(m, !m.variant || st.showOriginal)}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
       let shown = -1, held = -1;  // held: a sentence just tapped, not scrolled to if it is on screen already
       // 单句循环 on the bar: the sentence being read again and again until it is pressed again; not kept (leaving the
@@ -253,7 +252,13 @@
         go('read');
       };
       // 先盲听: the questions by ear, then the text
-      const bfShow = () => { const box = pane.querySelector('#bf'); if (box) box.outerHTML = bfHTML(); bindBf(); };
+      // the box sits under the sentences (the first screen stays the text's); its questions are scrolled to
+      const bfShow = () => {
+        const box = pane.querySelector('#bf'); if (box) box.outerHTML = bfHTML(); bindBf();
+        const now = pane.querySelector('#bf'), tip = pane.querySelector('.listen-tip');
+        if (tip && st.bf && st.bf.done) tip.textContent = '';
+        if (now && st.bf && st.bf.k != null && !st.bf.done) now.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
+      };
       const bfOpen = right => { st.bf = { done: true, right }; if (st.blind) setBlind(false); bfShow(); };
       function bfAsk() { st.bf = { k: 0, right: 0 }; bfShow(); }
       function bindBf() {
