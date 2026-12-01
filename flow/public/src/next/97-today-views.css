@@ -29,7 +29,7 @@
 .tv-step.heard .n{background:none;box-shadow:inset 0 0 0 1.5px var(--line2);color:var(--muted)}  /* 听过: hollow, not ticked */
 .tv-step.next.heard .n{background:none;box-shadow:inset 0 0 0 2px var(--ink);color:var(--ink)}
 .tv-step.done{color:var(--muted)}
-.vt-scene{display:flex;margin:2px 0 4px}  /* 场景: 在桌前 | 随身听, two halves across the plan's card */
+.vt-scene{display:flex;margin:8px 0 4px}  /* 场景: 在桌前 | 随身听, two halves across the plan's card */
 .vt-scene button{flex:1;height:34px;font-size:14px;font-weight:500}
 .tv-plan .tp-desk,.tv-dc .tp-desk{margin:2px 0 0}
 .tv-plan .tp-note{margin:0 0 8px}
