@@ -19,7 +19,7 @@ import next_service as nx
 import ui_lang
 
 JOB_KINDS = {'next-dialog': 'dialog', 'next-ielts': 'ielts', 'next-retell': 'retell', 'next-essay': 'essay',
-             'next-translate': 'translate', 'next-rewrite': 'rewrite'}
+             'next-translate': 'translate', 'next-rewrite': 'rewrite', 'next-shadow': 'shadow'}
 JOB_OF = {v: k for k, v in JOB_KINDS.items()}
 KINDS = tuple(JOB_KINDS.values()) + ('assess', 'exam')
 TYPES = ('speaking', 'writing', 'translation', 'assess', 'exam')
@@ -32,14 +32,21 @@ BEIJING = datetime.timezone(datetime.timedelta(hours=8))
 _JSON = "CASE WHEN json_valid(result) THEN json_type(result,'$.%s') END IS NOT NULL"
 RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite')"
           " OR (kind='next-dialog' AND " + _JSON % 'summary' + ")"
-          " OR (kind='next-ielts' AND " + _JSON % 'criteria' + "))")
-TYPE_SQL = {'speaking': "(kind IN ('next-dialog','next-ielts') OR (kind='next-retell' AND skill='speaking'))",
+          " OR (kind='next-ielts' AND " + _JSON % 'criteria' + ")"
+          # 跟读 (step 4): one record is one text (or 今日好句) on one Beijing day, its newest reading; rows from before
+          # they kept their sentence (#557) have none and stay out
+          " OR (kind='next-shadow' AND " + _JSON % 'sentence' + " AND id=(SELECT MAX(g.id) FROM lab_jobs g WHERE g.user_id=lab_jobs.user_id"
+          " AND g.kind='next-shadow' AND g.pack=lab_jobs.pack AND g.status='complete'"
+          " AND CASE WHEN json_valid(g.result) THEN json_type(g.result,'$.sentence') END IS NOT NULL"
+          " AND date(g.created+28800,'unixepoch')=date(lab_jobs.created+28800,'unixepoch'))))")
+DAY_SQL = "date(created+28800,'unixepoch')"  # the Beijing day of a row
+TYPE_SQL = {'speaking': "(kind IN ('next-dialog','next-ielts','next-shadow') OR (kind='next-retell' AND skill='speaking'))",
             'writing': "(kind IN ('next-essay','next-rewrite') OR (kind='next-retell' AND skill!='speaking'))",
             'translation': "kind='next-translate'"}
 
 LABELS = {'scene': ('口语情景', 'Speaking scene'), 'dialog': ('对话', 'Dialogue'), 'ielts': ('雅思口语', 'IELTS speaking'),
           'retell': ('复述', 'Retelling'), 'essay': ('作文批改', 'Essay feedback'), 'translate': ('翻译', 'Translation'),
-          'rewrite': ('仿写', 'Rewriting'), 'assess': ('能力测评', 'Skill test'), 'exam': ('考试练习', 'Exam practice')}
+          'rewrite': ('仿写', 'Rewriting'), 'shadow': ('跟读', 'Shadowing'), 'assess': ('能力测评', 'Skill test'), 'exam': ('考试练习', 'Exam practice')}
 VERDICTS = {'natural': ('自然', 'Natural'), 'minor': ('小改', 'Small fixes'), 'rewrite': ('要重写', 'Rewrite')}
 SKILLS_EN = {'listening': 'Listening', 'reading': 'Reading', 'vocab': 'Vocabulary', 'grammar': 'Grammar',
              'speaking': 'Speaking', 'writing': 'Writing'}
@@ -72,6 +79,8 @@ def _fixes(r):
 
 
 def _norms(r):
+    if isinstance(r.get('sentence'), str) and isinstance(r.get('transcript'), str) and 'accuracy' in r:  # 跟读: its sound cards
+        return [('sound:' + nx._norm(w))[:300] for w in _missed(r)]
     """The mistake cards a result made, by the norm skills_service.mistakes_from_changes gives them (same rule;
     test_history locks it). Matching on the text is exact for old cards too, which have no request id."""
     out = []
@@ -80,6 +89,36 @@ def _norms(r):
         if not to or frm in ('', '—') or frm.lower() == to.lower() or len(frm) > 160:
             continue
         out.append(('fix:' + nx._norm(frm + ' > ' + to))[:300])
+    return out
+
+
+def _missed(r):
+    """跟读: the words of the sentence the transcript did not have, as the page marks them (compare_words)."""
+    return [w['w'] for w in nx.compare_words(r['sentence'], r.get('transcript') or '') if not w['ok']]
+
+
+def _shadow_items(rows):
+    """跟读's items, from the day's rows (row, result) oldest first: the newest reading of each sentence, with how many
+    times it was read; words, matched and score worked out as the page does (they are not kept)."""
+    by, order = {}, []
+    for x, r in rows:
+        key = r.get('i') if r.get('i') is not None else r.get('sentence')
+        if key not in by:
+            order.append(key)
+            by[key] = {'tries': 0}
+        by[key].update(row=x, r=r)
+        by[key]['tries'] += 1
+    out = []
+    for key in order:
+        x, r = by[key]['row'], by[key]['r']
+        words = nx.compare_words(r['sentence'], r.get('transcript') or '')
+        matched = sum(1 for w in words if w['ok'])
+        score = nx.pron_score({**r, 'words': words, 'matched': matched})
+        out.append({'sentence': r['sentence'], 'i': r.get('i'), 'score': score['total'] if score else None, 'matched': matched, 'total': len(words),
+                    'missed': [w['w'] for w in words if not w['ok']], 'sounds': r.get('sounds') or [], 'issues': r.get('issues') or [],
+                    'tip': r.get('tip') or '', 'heard': r.get('transcript') or '', 'tries': by[key]['tries'], 'at': int(x['created'])})
+    if all(isinstance(it['i'], int) for it in out):
+        out.sort(key=lambda it: it['i'])  # in the text's order; 今日好句 is one line
     return out
 
 
@@ -122,7 +161,9 @@ def _title(c, uid, pack, cache):
     if pack in cache:
         return cache[pack]
     t = ''
-    if pack.startswith('scene-'):
+    if pack == 'daily-line':
+        t = ui_lang.L('今日好句', 'Line of the day')
+    elif pack.startswith('scene-'):
         s = __import__('scenarios').SCENES.get(pack[6:])
         t = ui_lang.L(s[1], s[2]) if s else ''
     elif pack.startswith('ielts-p'):
@@ -193,6 +234,8 @@ def _again(c, uid, kind, pack):
         return '#/speak/' + quote(pack[6:], safe='') if pack[6:] in __import__('scenarios').SCENES else ''
     if kind == 'ielts':
         return '#/speak/ielts/' + quote(pack[6:], safe='')  # ielts-p1-<key> → #/speak/ielts/p1-<key>
+    if kind == 'shadow':
+        return '#/' if pack == 'daily-line' else '#/m/' + quote(pack, safe='') + '/listen' if nx._pack_row(c, uid, pack) else ''
     if kind == 'assess':
         return '#/radar/test/' + pack if pack in ('listening', 'reading', 'speaking', 'writing') else '#/radar/test'
     if kind == 'exam':
@@ -209,6 +252,11 @@ def _rounds(c, uid, row):
     IELTS Part 1's answers. Same account and pack, after the previous record there, each within GAP of the next, at
     most the lines a round can have; an opening is where a dialog starts. Nothing else ties them together (no shared id)."""
     kind, pack = row['kind'], row['pack'] or ''
+    if kind == 'next-shadow':  # 跟读: the day's other readings of this text (with a sentence kept)
+        return [(x, _load(x['result'])) for x in c.execute(
+            "SELECT id, request_id, result, created FROM lab_jobs WHERE user_id=? AND kind='next-shadow' AND pack=? AND status='complete' "
+            "AND id!=? AND " + DAY_SQL + "=date(?+28800,'unixepoch') AND " + _JSON % 'sentence' + " ORDER BY created, id",
+            (uid, pack, row['id'], row['created']))]
     if kind == 'next-dialog':
         most = __import__('output_service').DIALOG_LINES
     elif kind == 'next-ielts' and pack.startswith('ielts-p1-'):
@@ -253,7 +301,18 @@ def _minutes(kind, r, rounds, row):
 def _job_item(c, uid, row, cache, r=None, rounds=None):
     kind = JOB_KINDS[row['kind']]
     r = _load(row['result']) if r is None else r
-    rounds = _rounds(c, uid, row) if rounds is None and kind == 'dialog' else rounds or []
+    rounds = _rounds(c, uid, row) if rounds is None and kind in ('dialog', 'shadow') else rounds or []
+    if kind == 'shadow':
+        items = _shadow_items(rounds + [(row, r)])
+        scored = [it['score'] for it in items if it['score'] is not None]
+        missed = {w for it in items for w in it['missed']}
+        note = ui_lang.L('读了 %d 句' % len(items), '%d sentence%s' % (len(items), '' if len(items) == 1 else 's')) + ' · ' + (
+            ui_lang.L('%d 个词没读准' % len(missed), '%d word%s to work on' % (len(missed), '' if len(missed) == 1 else 's')) if missed
+            else ui_lang.L('都读准了', 'All clear'))
+        return {'id': 'j%d' % row['id'], 'kind': kind, 'type': 'speaking', 'title': _title(c, uid, row['pack'] or '', cache),
+                'label': _label(kind, row['pack']), 'at': int(row['created']), 'day': _day(row['created']),
+                'score': ui_lang.L('平均 %d 分' % round(sum(scored) / len(scored)), 'avg %d' % round(sum(scored) / len(scored))) if scored else '',
+                'note': note, 'round': None, 'open': '', 'items': items}
     typ = 'speaking' if kind in ('dialog', 'ielts') or (kind == 'retell' and row['skill'] == 'speaking') else \
         'translation' if kind == 'translate' else 'writing'
     return {'id': 'j%d' % row['id'], 'kind': kind, 'type': typ, 'title': _title(c, uid, row['pack'] or '', cache),
@@ -341,6 +400,8 @@ def listing(c, uid, q):
     cache = {}
     items = [_job_item(c, uid, r, cache) if src == 'job' else _assess_item(r) if src == 'assess' else _exam_item(r)
              for _, src, r in rows[:limit]]
+    for it in items:
+        it.pop('items', None)  # 跟读's sentences: on the record only
     return {'items': items, 'more': len(rows) > limit, 'total': total, 'last': int(last) if last is not None else None}, 200
 
 
@@ -375,10 +436,15 @@ def one(c, uid, rid):
         r['score'] = __import__('output_service').retell_score(r)  # as the page got it (added after the result was kept)
     if kind == 'essay' and 'score' not in r and isinstance(r.get('scores'), dict):
         r['score'] = __import__('output_service').essay_score(r)
-    said = [x[1]['heard'] for x in rounds if isinstance(x[1].get('heard'), str)] if rounds else None
+    said = [x[1]['heard'] for x in rounds if isinstance(x[1].get('heard'), str)] if rounds and kind != 'shadow' else None
     del item['open']
+    if kind == 'shadow':  # fixes: the words not read right (newest reading of each sentence), and those in the mistake book
+        missed = sorted({w for it in item['items'] for w in it['missed']})
+        fixes = {'total': len(missed), 'kept': len(_cards(c, uid, [('sound:' + nx._norm(w))[:300] for w in missed]))}
+    else:
+        fixes = {'total': len(_fixes(r)), 'kept': len(_cards(c, uid, _norms(r)))}
     return {**item, 'lang': r.get('lang') or 'zh', 'minutes': _minutes(kind, r, rounds, row), 'result': r, 'answer': row['answer'], 'said': said,
-            'fixes': {'total': len(_fixes(r)), 'kept': len(_cards(c, uid, _norms(r)))}, 'saved': _saved(c, uid, r),
+            'fixes': fixes, 'saved': _saved(c, uid, r),
             'again': _again(c, uid, kind, row['pack'] or '')}, 200
 
 
@@ -482,7 +548,7 @@ def delete(c, uid, data):
         return {'error': '没有这条记录'}, 404
     r = _load(row['result'])
     rounds = _rounds(c, uid, row)
-    gone = _remove(c, uid, [row] + [x[0] for x in rounds], [r], m)
+    gone = _remove(c, uid, [row] + [x[0] for x in rounds], [r] + [x[1] for x in rounds], m)  # 跟读: every reading's cards
     c.commit()
     return {'ok': True, 'mistakes': gone}, 200
 
@@ -495,8 +561,8 @@ def delete_all(c, uid, data):
         return {'error': '请选择错题要不要一起删', 'code': 'mistakes'}, 400
     kinds = tuple(JOB_KINDS)
     q = ','.join('?' * len(kinds))
-    records = c.execute("SELECT result FROM lab_jobs WHERE user_id=? AND status='complete' AND " + RECORD, (uid,)).fetchall()
-    rows = c.execute("SELECT id, request_id FROM lab_jobs WHERE user_id=? AND status!='pending' AND kind IN (%s)" % q, (uid, *kinds)).fetchall()
-    gone = _remove(c, uid, rows, [_load(r['result']) for r in records], m)
+    records = c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete' AND " + RECORD, (uid,)).fetchone()[0]
+    rows = c.execute("SELECT id, request_id, result FROM lab_jobs WHERE user_id=? AND status!='pending' AND kind IN (%s)" % q, (uid, *kinds)).fetchall()
+    gone = _remove(c, uid, rows, [_load(r['result']) for r in rows], m)  # every row's cards (跟读 files them per reading)
     c.commit()
-    return {'ok': True, 'records': len(records), 'mistakes': gone}, 200
+    return {'ok': True, 'records': records, 'mistakes': gone}, 200
