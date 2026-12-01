@@ -48,7 +48,7 @@ LANGS = ('zh', 'en')
 # 今日的样子 its own (today_view); these are the rest: 「认识」 on the left or right, the new-word and review cards simple or
 # detailed, tapping the review card's parts on or off, the reading text's size and line height.
 PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_review': ('simple', 'detailed'), 'tap': ('on', 'off'),
-         'size': ('m', 'l', 'xl'), 'lh': ('n', 'w')}
+         'size': ('m', 'l', 'xl'), 'lh': ('n', 'w'), 'paras': ('auto', 'original')}  # paras: 自动分段 or 按原文显示
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
@@ -357,6 +357,81 @@ def line_starts(body):
 def paragraph_starts(body):
     """Indices of the sentences that begin a new paragraph (after a blank line)."""
     return [i for i, (_, nl) in enumerate(_sentence_parts(body)) if nl == 2]
+
+
+# 自动分段 (the owner, 2026-12-01: 「没有格式的文本也建议按规则分段」, 「自动分，可以改回」): an imported text pasted
+# as one block of sentences is shown in paragraphs the rules below find. Only where a paragraph begins is worked out
+# (sentence indices): the text, its sentences and their numbers stay as they were, and 「按原文显示」 puts it back
+# in one block (prefs 'paras'). Runs of AUTO_MIN sentences or more with no line break of their own are split.
+AUTO_MIN, AUTO_MAX, AUTO_HARD, AUTO_WORDS = 6, 5, 8, 120
+# a turn in the text (a new point, the next step, the conclusion, a shift in time): a paragraph may begin here
+AUTO_TURN = re.compile(
+    r"(?:However|In addition|Additionally|Moreover|Furthermore|What is more|What's more|On the other hand|On the one hand|"
+    r"In contrast|By contrast|Meanwhile|Nevertheless|Nonetheless|That said|Even so|First(?:ly)?|First of all|Second(?:ly)?|"
+    r"Third(?:ly)?|Next|Finally|Lastly|Last but not least|In conclusion|To conclude|To sum up|In summary|In short|"
+    r"Overall|All in all|In the end|Today|Nowadays|These days|Years later|The next day|The following day|One day)\b")
+# the end of a text: such a sentence may be a paragraph on its own
+AUTO_LAST = re.compile(r'(?:Finally|Lastly|In conclusion|To conclude|To sum up|In summary|In short|Overall|All in all|In the end)\b')
+# goes on with what the sentence before said: no paragraph begins here (an example, an explanation, a joined sentence)
+AUTO_GOES_ON = re.compile(r'(?:For example|For instance|In other words|That is|This means|That means|And|But|Or|So|Also|Because|Instead)\b|[^A-Z“"‘\'(\d]')
+AUTO_QUOTE = re.compile(r'[“"]')
+# a quotation's own speaker (「"I think so," Mia said.」): another turn in a dialogue
+AUTO_SAID = re.compile(r'[”"]\s*,?\s*(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|he|she|they|I|we)\s+(?:said|asked|replied|answered|added|shouted|'
+                       r'whispered|cried|called|explained|told|laughed|smiled)\b|[”"]\s*,?\s*(?:said|asked|replied|answered|added|'
+                       r'shouted|whispered|cried|called|explained)\s+[A-Z]')
+
+
+def _quote_open(s, state):
+    """(curly depth, straight quote open) after the sentence s."""
+    depth, straight = state
+    return depth + s.count('“') - s.count('”'), straight ^ (s.count('"') % 2 == 1)
+
+
+def auto_paragraph_starts(body):
+    """Indices of the sentences where 自动分段 begins a paragraph (empty for a text with few sentences or its own
+    paragraphs throughout). In each run of sentences on one line, a new paragraph begins:
+    - at a turn (AUTO_TURN: However, In addition, First, Finally …) once the paragraph has two sentences;
+    - at a quotation that opens a sentence and names its speaker (「"I think so," Mia said.」: another turn) once the
+      paragraph has a quotation already (a dialogue's last line may be one), and at any quotation after three sentences of narration (「Anna looked up.
+      "Is that you?" she asked.」 stays together, and so does a speaker's next sentence or one after their action);
+    - when the paragraph has AUTO_MAX sentences or AUTO_WORDS words (and three sentences at least), at the next sentence
+      that does not go on from the one before (AUTO_GOES_ON: For example, This means, And …), and at AUTO_HARD anyway;
+    never inside a quotation, and never so that the last paragraph is one sentence (unless that is a conclusion)."""
+    parts, out, run = _sentence_parts(body), [], []
+
+    def split(run):
+        if len(run) < AUTO_MIN:
+            return
+        texts = [parts[i][0] for i in run]
+        size, words, quoted = 1, len(WORD.findall(texts[0])), bool(AUTO_QUOTE.match(texts[0]))
+        state = _quote_open(texts[0], (0, False))
+        for j in range(1, len(texts)):
+            s, w, left = texts[j], len(WORD.findall(texts[j])), len(texts) - j
+            opens = bool(AUTO_QUOTE.match(s))
+            new = False
+            if not (state[0] > 0 or state[1]) and (left >= 2 or AUTO_LAST.match(s) or opens):
+                if AUTO_TURN.match(s):
+                    new = size >= 2 or quoted
+                elif opens:
+                    # its speaker named in it, or in the words after its closing mark (「"Hello?" / he called.」)
+                    named = bool(AUTO_SAID.search(s)) or (left >= 2 and texts[j + 1][:1].islower())
+                    new = (quoted and named) or (not quoted and size >= 3)
+                if not new and left >= 2:
+                    new = (size >= AUTO_MAX or (size >= 3 and words + w > AUTO_WORDS)) and not AUTO_GOES_ON.match(s) or size >= AUTO_HARD
+            if new:
+                out.append(run[j])
+                size, words, quoted = 1, w, opens
+            else:
+                size, words, quoted = size + 1, words + w, quoted or opens
+            state = _quote_open(s, state)
+
+    for i, (_, nl) in enumerate(parts):
+        if nl and run:
+            split(run)
+            run = []
+        run.append(i)
+    split(run)
+    return out
 
 
 def cefr(p):
@@ -1377,6 +1452,7 @@ def material(c, uid, pid, level=None, offline=False):
             'source': p.get('source', ''), 'daily_day': p.get('daily_day'), 'featured': featured(p),
             'sentences': sentences(text), 'original_level': cefr(p), 'original': sentences(body) if variant else None,
             'breaks': line_starts(body), 'paras': paragraph_starts(body),  # of the original text (the AI's rewrite is one paragraph)
+            'auto_paras': auto_paragraph_starts(body) if p.get('imported') else [],  # 自动分段: an imported block of text only
             'variant': variant, 'vocabulary': list(vocab.values()), 'expressions': p.get('expressions', []), 'hard': hard, 'questions': qs,
             'notes': notes, 'task': _task(p, level), 'steps': sorted(done, key=STEPS.index), 'dictation_index': p.get('dictation_index'),
             'provenance': [{'title': s['title'], 'url': s['url']} for s in (p.get('provenance') or {}).get('sources', [])][:5],

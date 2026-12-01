@@ -14,6 +14,9 @@
            put: v => { try { localStorage.setItem('flow-tap-zones', v === 'on' ? '1' : '0'); } catch (e) { /* private mode */ } } },
     size: { get: () => (load('flow-next-text') || {}).size || null, put: v => { TEXT.size = v; save('flow-next-text', TEXT); } },
     lh: { get: () => (load('flow-next-text') || {}).lh || null, put: v => { TEXT.lh = v; save('flow-next-text', TEXT); } },
+    // 自动分段 of an imported block of text (29-paras.js): 'original' = 按原文显示
+    paras: { get: () => { try { return localStorage.getItem('flow-paras') === 'original' ? 'original' : null; } catch (e) { return null; } },
+             put: v => { try { if (v === 'original') localStorage.setItem('flow-paras', 'original'); else localStorage.removeItem('flow-paras'); } catch (e) { /* private mode */ } } },
   };
   // one choice made on this device: kept with the account too (a guest: here only, handed over after signing in)
   function prefSave(key, value) {

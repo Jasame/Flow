@@ -82,14 +82,15 @@
     // The ✦ is glued to the sentence's last word, so it can never wrap to the start of the next line.
     // A line that begins with a speaker ("Staff: …") starts a new turn on its own line, and so does a sentence that
     // begins a line of the text (m.breaks: an imported article keeps its line breaks); one that begins a paragraph
-    // (m.paras) has a paragraph's space above it. Sentences stay inline spans, so read-along, ✦ and word taps are as they were.
+    // (m.paras, and 自动分段's m.auto_paras: textParas, 29-paras.js) has a paragraph's space above it. Sentences stay
+    // inline spans, so read-along, ✦ and word taps are as they were.
     function sentenceHTML(s, i, ls) {
-      const orig = !m.variant || st.showOriginal, [shown, own] = emailLines(s, i, ls), brk = orig && (m.breaks || []).includes(i);
+      const orig = !m.variant || st.showOriginal, [shown, own] = emailLines(s, i, ls), brk = orig && textBreaks(m).includes(i);
       let html = wordSpans(shown, wordClass, ` data-s="${i}"`);
       const at = html.lastIndexOf('<span class="');
       const btn = `<button class="link tiny" data-ex="${i}" aria-label="AI 讲解第 ${i + 1} 句">✦</button>`;
       html = at < 0 ? html + btn : html.slice(0, at) + '<span class="nobr">' + html.slice(at) + btn + '</span>';
-      const turn = i > 0 && (own || brk || /^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s/.test(s)) ? (orig && (m.paras || []).includes(i) ? ' turn para' : ' turn') : '';
+      const turn = i > 0 && (own || brk || /^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s/.test(s)) ? (orig && textParas(m).includes(i) ? ' turn para' : ' turn') : '';
       return `<span class="sent${turn}" data-si="${i}">${html}</span> `;
     }
     function read() {
@@ -101,7 +102,7 @@
       pane.innerHTML = `<div class="read-tools">${m.summary_zh ? '<button class="btn small" id="zhGuide" type="button" aria-expanded="false" aria-controls="zhText">中文导读</button>' : ''}
           ${m.can_variant ? `<button class="btn small" id="mkVar" type="button" title="这篇原文是 ${m.original_level}，你选的是 ${m.user_level}">改写成 ${m.user_level} 难度</button>` : ''}
           <button class="btn small" id="readAlong" title="边听边看文字，读到哪句亮哪句">${playIcon(false, 14)}<span>伴读</span></button>
-          <button class="link tiny" id="alongRestart" type="button" hidden>从头开始</button></div>
+          <button class="link tiny" id="alongRestart" type="button" hidden>从头开始</button>${parasSwitch(m, !m.variant || st.showOriginal)}</div>
         <div class="read-line">${aiVoiceNote('朗读由 AI 合成', 'p', 'read-ai')}<div class="legend"><span>本篇词汇</span><span class="h">可能超出你的水平</span>${(m.mine || []).length ? '<span class="m">你在背的词</span>' : ''}</div></div>
         <p class="tiny muted sv-prep" id="svPrep" role="status" hidden></p>
         ${m.summary_zh ? `<p class="guide-zh small" id="zhText" data-zh hidden>${esc(m.summary_zh)}</p>` : ''}${variantBar}
@@ -114,6 +115,7 @@
       // such as WeChat's refuse sound that starts after a download).
       let nmNow = null; narration(ls).then(x => { nmNow = x; }).catch(() => {});
       pane.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { st.showOriginal = b.dataset.ver === 'o'; m._showOriginal = st.showOriginal; read(); });
+      bindParasSwitch(pane, read);
       const zg = pane.querySelector('#zhGuide');
       if (zg) zg.onclick = () => { const t = pane.querySelector('#zhText'), open = t.hidden; t.hidden = !open; zg.setAttribute('aria-expanded', String(open)); };
       const mk = pane.querySelector('#mkVar');

@@ -155,10 +155,10 @@ class ImportTests(unittest.TestCase):
 class PageTests(unittest.TestCase):
     def test_read_page_marks_a_paragraph(self):
         src = (SRC / '22-study-read.js').read_text(encoding='utf-8')
-        fns = (re.search(r'    function emailLines\(.*?\n    }\n', src, re.S).group(0)
+        fns = ((SRC / '29-paras.js').read_text(encoding='utf-8') + re.search(r'    function emailLines\(.*?\n    }\n', src, re.S).group(0)
                + re.search(r'    function sentenceHTML\(.*?\n    }\n', src, re.S).group(0))
         ls = nx.sentences(SAMPLES['an email with Windows line ends'][1])
-        js = ('const wordSpans = (s, c, a) => `<span class="w"${a}>${s}</span>`, wordClass = null, sentZh = () => "";'
+        js = ('const wordSpans = (s, c, a) => `<span class="w"${a}>${s}</span>`, wordClass = null, PREF_IO = {paras: {get: () => null}};'
               f'let m = {{breaks: [1, 3, 4], paras: [1, 4], variant: null}}, st = {{}};' + fns
               + f'const ls = {json.dumps(ls)}; const a = ls.map((s, i) => sentenceHTML(s, i, ls));'
               'm.variant = {level: "B1"}; const b = ls.map((s, i) => sentenceHTML(s, i, ls)); console.log(JSON.stringify([a, b]));')
@@ -170,8 +170,8 @@ class PageTests(unittest.TestCase):
 
     def test_listen_and_easy_reading_and_styles(self):
         listen = (SRC / '21-study-listen.js').read_text(encoding='utf-8')
-        self.assertIn("i && (!m.variant || st.showOriginal) && (m.paras || []).includes(i) ? ' para' : ''", listen)
-        self.assertIn("k && !m.variant && (m.paras || []).includes(k) ? ' para' : ''", (SRC / '44-easy.js').read_text(encoding='utf-8'))
+        self.assertIn("i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''", listen)  # m.paras and 自动分段 (29-paras.js)
+        self.assertIn("k && !m.variant && textParas(m).includes(k) ? ' para' : ''", (SRC / '44-easy.js').read_text(encoding='utf-8'))
         css = (SRC / '70-input-devices.css').read_text(encoding='utf-8')
         for rule in ('.sent.para::before{', '.lines .line.para{', '.easy-reader .s.para::before{'):
             self.assertIn(rule, css)
