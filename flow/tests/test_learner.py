@@ -182,6 +182,18 @@ class LearnerModelTests(unittest.TestCase):
         self.assertEqual(imp.delete(self.c, 2, {'id': pid})[1], 404)
         self.assertEqual(imp.delete(self.c, 1, {'id': pid})[1], 200)
 
+    def test_import_keeps_line_breaks(self):
+        email = ('Hi Mr. Chen,\n\nI hope you are well. I am writing about the handover for the client workshop next week.\n'
+                 'The room is booked and the invitations have gone out. Tom still has to send his slides, so please remind him on Wednesday.\n'
+                 'Thanks so much for covering for me while I am away.\n\nBest wishes,\nElif')
+        pid = imp.save(self.c, 1, {'title': 'Handover', 'text': email})[0]['id']
+        m = nx.material(self.c, 1, pid)[0]
+        self.assertEqual(m['sentences'][0], 'Hi Mr. Chen,\nI hope you are well.')  # the greeting's line, and no cut at Mr.
+        self.assertEqual(m['sentences'][-1], 'Best wishes,\nElif')
+        self.assertEqual([m['sentences'][i][:8] for i in m['breaks']], ['The room', 'Thanks s', 'Best wis'])
+        self.assertIn(m['sentences'][0], json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['body'])
+        self.assertEqual(nx.material(self.c, 1, PID)[0]['breaks'], [])  # Flow's own texts are one paragraph
+
     def test_weekly_report_and_email(self):
         nx.mark(self.c, 1, PID, 'check')
         sk.log(self.c, 1, 'listening', 'dictation', 0.9, 'B2')

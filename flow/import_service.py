@@ -52,7 +52,7 @@ def save(c, uid, data):
     title = data.get('title') if isinstance(data.get('title'), str) else ''
     body = data.get('text') if isinstance(data.get('text'), str) else ''
     body = re.sub(r'[ \t]+', ' ', body.replace('\r', '')).strip()
-    body = re.sub(r'\s*\n+\s*', ' ', body)  # one paragraph, like Flow's own materials
+    body = re.sub(r'\s*\n\s*', '\n', body)  # its line breaks kept (an email's greeting and sign-off), blank lines dropped
     if not 200 <= len(body) <= 8000:
         return {'error': '文章需要 200–8000 个字符'}, 400
     letters = len(re.findall(r'[A-Za-z]', body))

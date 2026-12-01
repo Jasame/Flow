@@ -321,15 +321,26 @@ NO_END = re.compile(r'\b(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|Mt|e\.g|i\.e|vs|cf)\.$')
 END_BEFORE_CAPITAL = re.compile(r'\b(?:etc|a\.m|p\.m|U\.S|U\.K|No|approx)\.$')
 
 
-def sentences(body):
+def _sentence_parts(body):
+    """[sentence, starts a new line of the text]: an imported article keeps its line breaks (an email's 「Hi …,」 line
+    is inside its first sentence, as a \\n the page shows as a line break)."""
     out, parts = [], re.split(r'((?:(?<=[.!?])|(?<=[.!?]["”’]))\s+)', body.strip())
     for k in range(0, len(parts), 2):
         s = parts[k]
-        if out and (NO_END.search(out[-1]) or (END_BEFORE_CAPITAL.search(out[-1]) and not s[:1].isupper())):
-            out[-1] += parts[k - 1] + s
+        if out and (NO_END.search(out[-1][0]) or (END_BEFORE_CAPITAL.search(out[-1][0]) and not s[:1].isupper())):
+            out[-1][0] += parts[k - 1] + s
         else:
-            out.append(s)
-    return [s.strip() for s in out if s.strip()]
+            out.append([s, k > 0 and '\n' in parts[k - 1]])
+    return [(s.strip(), nl) for s, nl in out if s.strip()]
+
+
+def sentences(body):
+    return [s for s, _ in _sentence_parts(body)]
+
+
+def line_starts(body):
+    """Indices of the sentences that begin a new line of the text."""
+    return [i for i, (_, nl) in enumerate(_sentence_parts(body)) if nl]
 
 
 def cefr(p):
@@ -1349,6 +1360,7 @@ def material(c, uid, pid, level=None, offline=False):
             'level': cefr(p), 'theme': p['theme'], 'theme_label': THEMES.get(p['theme'], ''), 'genre': p.get('genre', ''),
             'source': p.get('source', ''), 'daily_day': p.get('daily_day'), 'featured': featured(p),
             'sentences': sentences(text), 'original_level': cefr(p), 'original': sentences(body) if variant else None,
+            'breaks': line_starts(body),  # of the original text (the AI's rewrite is one paragraph)
             'variant': variant, 'vocabulary': list(vocab.values()), 'expressions': p.get('expressions', []), 'hard': hard, 'questions': qs,
             'notes': notes, 'task': _task(p, level), 'steps': sorted(done, key=STEPS.index), 'dictation_index': p.get('dictation_index'),
             'provenance': [{'title': s['title'], 'url': s['url']} for s in (p.get('provenance') or {}).get('sources', [])][:5],
