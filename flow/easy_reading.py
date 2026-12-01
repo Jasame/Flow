@@ -8,6 +8,7 @@ also counts as "met" for its grammar points, without showing up as a material in
 import json, random, time
 
 import next_service as nx
+import ui_lang
 
 ORDER = ('A2', 'B1', 'B2', 'C1')
 WPM_MAX = 600  # faster than this is skimming or a timer left running the other way: not stored as a speed
@@ -56,8 +57,9 @@ def listing(c, uid, level=None):
     rnd.shuffle(pool)
     pool.sort(key=lambda p: not nx.featured(p))
     return {'level': lv, 'target': target, 'offset': off, 'items': [nx._card(p) for p in pool[:6]], 'stats': stats(c, uid),
-            'note': f'比你现在的水平（{lv}）低一点的材料，读起来几乎不用查词。只读不做题，读完说一下难不难，系统会自动调整。' if off < 0 else
-                    f'和你现在的水平（{lv}）一样的材料，只读不做题。'}, 200
+            'note': ui_lang.L(f'比你现在的水平（{lv}）低一点的材料，读起来几乎不用查词。只读不做题，读完说一下难不难，系统会自动调整。',
+                              f'These texts are a bit below your level ({lv}), so you rarely need to look words up. Just read, then say how hard it was; Flow adjusts.') if off < 0 else
+                    ui_lang.L(f'和你现在的水平（{lv}）一样的材料，只读不做题。', f'These texts are at your level ({lv}). Just read; no tasks.')}, 200
 
 
 def done(c, uid, data, now=None):

@@ -7,7 +7,7 @@
       <button class="btn primary block" id="cfMix" disabled>混合练习选中的组</button>
       ${LV.map(lv => { const gs = d.groups.filter(g => g.level === lv); return gs.length ? `<section class="stack-s section"><h2 class="h2">${lv}</h2>
         <div class="cf-list">${gs.map(g => `<label class="cf-row${g.tries ? ' tried' : ''}"><input type="checkbox" value="${esc(g.id)}"><span class="t"><b class="en">${esc(g.words.join(' / '))}</b>
-          <span class="tiny muted">${esc(g.how)}</span></span><span class="tiny muted">${g.tries ? `${g.right}/${g.tries}` : ''}</span><a class="btn small" href="#/words/confuse/${encodeURIComponent(g.id)}">练</a></label>`).join('')}</div></section>` : ''; }).join('')}</div>`;
+          <span class="tiny muted" data-zh>${esc(g.how)}</span></span><span class="tiny muted">${g.tries ? `${g.right}/${g.tries}` : ''}</span><a class="btn small" href="#/words/confuse/${encodeURIComponent(g.id)}">练</a></label>`).join('')}</div></section>` : ''; }).join('')}</div>`;
     const boxes = [...view.querySelectorAll('.cf-row input')], go = document.getElementById('cfMix');
     const upd = () => { const n = boxes.filter(b => b.checked).length; go.disabled = n < 2; go.textContent = n < 2 ? '选两组以上，混合练习' : `混合练习选中的 ${n} 组`; };
     boxes.forEach(b => b.onchange = () => { if (boxes.filter(x => x.checked).length > 6) { b.checked = false; toast('一次最多混 6 组'); } upd(); });
@@ -24,7 +24,7 @@
     view.innerHTML = `<div class="stack mix confuse"><div><a class="link small" href="#/words/confuse">← 词汇辨析</a></div>
       <div><span class="kicker">词汇辨析</span><h1 class="h1">${esc(d.groups.map(g => g.words.join(' / ')).join(' · '))}</h1></div>
       <details class="cf-how" id="cfHow" open><summary data-tap="confuse-how"><b>怎么区分</b></summary><div class="stack-s">
-      ${d.groups.map(g => `<div class="howto"><b class="en">${esc(g.words.join(' / '))}</b><span class="small">${esc(g.how)}</span></div>`).join('')}</div></details>
+      ${d.groups.map(g => `<div class="howto"><b class="en">${esc(g.words.join(' / '))}</b><span class="small" data-zh>${esc(g.how)}</span></div>`).join('')}</div></details>
       <div class="cf-q"><div class="mix-dots" aria-hidden="true">${items.map(() => '<i></i>').join('')}</div><div id="mixQ"></div></div></div>`;
     const dots = [...view.querySelectorAll('.mix-dots i')];
     const ask = () => {
@@ -42,7 +42,7 @@
         if (!ok) b.classList.add('wrong'); else right++;
         dots[i].classList.add(ok ? 'ok' : 'no');
         api('/api/next/words/confuse/answer', { item: it.id, correct: ok }).catch(() => {});
-        box.querySelector('.fb').innerHTML = `<div class="${ok ? 'ok' : 'bad'}">${ok ? '✓ 对了' : '✗ 选错了'}</div><div class="small">${esc(it.explanation)}</div>
+        box.querySelector('.fb').innerHTML = `<div class="${ok ? 'ok' : 'bad'}">${ok ? '✓ 对了' : '✗ 选错了'}</div><div class="small" data-zh>${esc(it.explanation)}</div>
           <button class="btn primary block" id="mixNext">${i + 1 < items.length ? '下一题' : '看结果'}</button>`;
         const nx = document.getElementById('mixNext'); nx.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
         nx.onclick = () => { i++; if (i < items.length) ask(); else done(); };
