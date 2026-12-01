@@ -36,6 +36,7 @@ NAMES = {
     'next-two-check': ('听两句、答一句：批改', 'Two lines, one reply: feedback'), 'next-explain': ('句子讲解', 'Sentence explanation'),
     'next-variant': ('难度改写', 'Easier or harder version'), 'next-examples': ('AI 例句', 'AI example sentences'),
     'next-enrich': ('导入文章出题', 'Questions for your text'), 'next-shadow': ('跟读', 'Shadowing'),
+    'next-recite-prep': ('背稿：准备', 'Recitation: prep'),
     'next-say': ('单词发音', 'Word pronunciation'), 'next-assess-speaking': ('能力测评：口语', 'Skills test: speaking'),
     'next-assess-writing': ('能力测评：写作', 'Skills test: writing'), 'next-zh': ('看中文', 'Show Chinese'),
     'context-help': ('随堂提示', 'Hints'), 'chat': ('导师问答', 'Ask the tutor'), 'coach': ('学习教练', 'Study coach'),
