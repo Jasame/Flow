@@ -1673,3 +1673,10 @@
   - #625 不满 14 岁、家长还没同意：自己导入的文章不交给 AI 和朗读服务（听和说、开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 14 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46705058112
+
+### b203 · 2026-12-02 01:51
+- main `6dbe6f7`，构建 `906b6f3`
+- 新合并的 PR（自 b202 起）：
+  - #627 改完再写一遍：批改以后把改过的地方自己再写出来（开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46707748386
