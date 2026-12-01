@@ -5595,6 +5595,15 @@ def english_progress_more(open_, close, state):
     pg.wait_for_timeout(300); state(pg, 'intro-ring-listen')
     ctx.close()
 
+def english_progress_run(pw):
+    """english_progress_walk on a browser of its own (called with the 'tour' group)."""
+    browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv, args=['--mute-audio'])
+    try:
+        english_progress_walk(browser, 'english')
+    finally:
+        browser.close()
+
+
 def english_exam_walk(pw):
     """备考, 考试冲刺 and 能力雷达 in English (42-exam.js 42-sprint.js 48-radar.js), state by state on an iPhone SE: my exam's page
     in every word-pace state (the answer of /api/next/exam changed on the way), one set of each kind of question type
@@ -6154,7 +6163,7 @@ def english_run(pw):
         pg.screenshot(path=str(OUT / 'english-se-light-first-page.png'))
         check(dev, "a new account's first page (goals): no Chinese left in English mode", not left, left[:8])
         ctx.close()
-        english_progress_walk(browser, dev)
+        # (english_progress_walk, the progress pages, runs with the 'tour' group: this group's share of CI has no room)
         # one screen in English where the Chinese page is one (the review card, 测词汇量): English is longer
         for H in (667, 553):
             ctx = browser.new_context(viewport={'width': 375, 'height': H}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN',
@@ -6665,6 +6674,11 @@ def main():
             except Exception:
                 print(traceback.format_exc())
                 check('tour', 'run finished', False, traceback.format_exc()[-600:])
+            try:
+                english_progress_run(pw)
+            except Exception:
+                print(traceback.format_exc())
+                check('english', 'progress pages finished', False, traceback.format_exc()[-600:])
         if not ONLY or 'privacy' in ONLY:
             try:
                 privacy_run(pw)
