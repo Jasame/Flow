@@ -768,16 +768,38 @@ def _corrected(said, frm, to):
     return to
 
 
+def record_id(c, uid, rid='', request_id=''):
+    """The record's id (j123) from either its id or a practice's request id (the page knows only that right after the
+    practice, B9): the row with that request id when it is a record, else the record of its day (跟读, 单词读音,
+    听两句答一句, whose record is the day's newest row). '' when there is none."""
+    if rid:
+        return str(rid)
+    if not request_id:
+        return ''
+    row = c.execute("SELECT id, kind, pack, created FROM lab_jobs WHERE user_id=? AND request_id=? AND status='complete'",
+                    (uid, str(request_id)[:120])).fetchone()
+    if not row:
+        return ''
+    if _job(c, uid, 'j%d' % row['id']):
+        return 'j%d' % row['id']
+    if row['kind'] in DAILY:
+        rec = c.execute("SELECT id FROM lab_jobs WHERE user_id=? AND kind=? AND pack IS ? AND status='complete' AND " + DAY_SQL +
+                        "=date(?+28800,'unixepoch') AND " + RECORD, (uid, row['kind'], row['pack'], row['created'])).fetchone()
+        return 'j%d' % rec['id'] if rec else ''
+    return ''
+
+
 def redo_get(c, uid, q):
-    """GET /api/next/history/redo?id=j123 -> {kind, say, items: [{i, text, from, to}], done: [{i, how, ok, at}]}."""
-    rid = (q.get('id') or [''])[0]
+    """GET /api/next/history/redo?id=j123 (or ?rid=<request id>) -> {id, kind, say, items: [{i, text, from, to}],
+    done: [{i, how, ok, at}]}."""
+    rid = record_id(c, uid, (q.get('id') or [''])[0], (q.get('rid') or [''])[0])
     row, kind, items = _redo_items(c, uid, rid)
     if not row:
         return {'error': _L(('没有这条记录', 'No such record'))}, 404
     _redo_table(c)
     done = [{'i': r['i'], 'how': r['how'], 'ok': None if r['ok'] is None else bool(r['ok']), 'at': int(r['created'])}
             for r in c.execute('SELECT i, how, ok, created FROM next_redo WHERE user_id=? AND job=? ORDER BY i, how', (uid, row['id']))]
-    return {'kind': kind, 'say': kind in SAY_KINDS, 'items': items, 'done': done}, 200
+    return {'id': rid, 'kind': kind, 'say': kind in SAY_KINDS, 'items': items, 'done': done}, 200
 
 
 def _note_redo(c, uid, job, i, how, ok):
@@ -789,7 +811,7 @@ def _note_redo(c, uid, job, i, how, ok):
 def redo(c, uid, data):
     """POST /api/next/history/redo {id, i, how: 'write'|'say', ok: true|false|null}: one try at a correction, written
     again (compared on the device) or said again (heard by the learner: ok null). The latest try of each counts."""
-    row, kind, items = _redo_items(c, uid, str(data.get('id') or ''))
+    row, kind, items = _redo_items(c, uid, record_id(c, uid, str(data.get('id') or ''), str(data.get('rid') or '')))
     if not row:
         return {'error': _L(('没有这条记录', 'No such record'))}, 404
     i, how, ok = data.get('i'), data.get('how'), data.get('ok')
@@ -806,7 +828,7 @@ def resay(c, uid, data):
     page's 「让 AI 听一下」): written down once (chat_service.write_down) and compared word by word as 跟读 is
     (compare_words). One AI use; the recording is not kept. -> {result: {ok, words, heard, target}, request_id, remaining}."""
     from lab_service import audio_enabled, run_job
-    row, kind, items = _redo_items(c, uid, str(data.get('id') or ''))
+    row, kind, items = _redo_items(c, uid, record_id(c, uid, str(data.get('id') or ''), str(data.get('rid') or '')))
     if not row:
         return {'error': _L(('没有这条记录', 'No such record'))}, 404
     if kind not in SAY_KINDS:

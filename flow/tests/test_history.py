@@ -367,6 +367,9 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual((code, got['kind'], got['say'], got['done']), (200, 'dialog', True, []))
         self.assertEqual(got['items'], [{'i': 0, 'text': 'I want a latte, a large one.', 'from': 'big one', 'to': 'a large one'}])  # the learner's own line, corrected
         self.assertEqual(hs.redo_get(self.c, 2, {'id': [rid]})[1], 404)  # another learner's record
+        self.assertEqual(hs.redo_get(self.c, 1, {'rid': ['hist-end-0000a']})[0]['id'], rid)  # right after the practice: its request id
+        self.assertEqual(hs.redo_get(self.c, 1, {'rid': ['nope']})[1], 404)
+        self.assertEqual(hs.redo_get(self.c, 2, {'rid': ['hist-end-0000a']})[1], 404)  # another learner's request id
         for bad in ({'id': rid, 'i': 1, 'how': 'say'}, {'id': rid, 'i': 0, 'how': 'sing'}, {'id': rid, 'i': True, 'how': 'say'},
                     {'id': rid, 'i': 0, 'how': 'say', 'ok': 'yes'}):
             self.assertEqual(hs.redo(self.c, 1, bad)[1], 400, bad)

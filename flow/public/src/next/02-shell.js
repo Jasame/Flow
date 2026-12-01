@@ -25,9 +25,16 @@
     for (const m of ms) for (const x of m.addedNodes) { const e = x.nodeType === 1 ? x : x.parentElement; if (e) EN_NEW.add(e); }
     if (EN_NEW.size && !enFrame) enFrame = requestAnimationFrame(() => { enFrame = 0; EN_NEW.forEach(e => { if (e.isConnected) markEnglish(e); }); EN_NEW.clear(); });
   }).observe(document.body, { childList: true, subtree: true });
-  function openSheet(html, onMount) {
+  // opts.side (a word looked up, a sentence explained; 30-lookup.js): from 1200 wide the sheet is a panel on the right that
+  // leaves the text beside it to read and to tap (no dimming, no locked page, focus free to go back to the text; B8's
+  // device plan, the user's pick 2026-12-01); narrower, the usual sheet.
+  const SIDE = matchMedia('(min-width:1200px)');
+  function openSheet(html, onMount, opts) {
     if (sheetEl.hidden) sheetReturn = document.activeElement;
-    sheetCard.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sheetEl.hidden = false; document.body.classList.add('sheet-open');
+    const side = !!(opts && opts.side && SIDE.matches);
+    sheetEl.classList.toggle('side', side); sheetCard.setAttribute('aria-modal', String(!side));
+    document.body.classList.toggle('side-sheet', side);
+    sheetCard.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sheetEl.hidden = false; document.body.classList.toggle('sheet-open', !side);
     // A finger does not need a focused field (it would pop the keyboard up over the sheet); a keyboard user does.
     const f = sheetCard.querySelector(TOUCH ? '[autofocus]' : '[autofocus],input,button:not([data-close])');
     setTimeout(() => (f || sheetCard).focus({ preventScroll: true }), 30);
@@ -46,7 +53,8 @@
   }
   function closeSheet() {
     sheetGhost();
-    sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open');
+    sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open', 'side-sheet');
+    sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
     if (sheetReturn && document.contains(sheetReturn) && sheetReturn.focus) sheetReturn.focus({ preventScroll: true });
     sheetReturn = null;
   }
@@ -55,7 +63,7 @@
   document.addEventListener('keydown', e => {
     if (sheetEl.hidden) return;
     if (e.key === 'Escape') { e.preventDefault(); if (!sheetLocked()) closeSheet(); return; }
-    if (e.key !== 'Tab') return;
+    if (e.key !== 'Tab' || sheetEl.classList.contains('side')) return;  // a side panel: Tab goes on to the text
     const f = [...sheetCard.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select,[tabindex="0"]')].filter(x => x.offsetParent !== null);
     if (!f.length) return;
     if (!sheetCard.contains(document.activeElement)) { e.preventDefault(); f[0].focus(); return; }  // focus had slipped out
@@ -63,7 +71,7 @@
     else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
   });
   // While a sheet is open, focus cannot wander into the page behind it (e.g. Tab pressed while it was still loading).
-  document.addEventListener('focusin', e => { if (!sheetEl.hidden && !sheetEl.contains(e.target)) sheetCard.focus({ preventScroll: true }); });
+  document.addEventListener('focusin', e => { if (!sheetEl.hidden && !sheetEl.classList.contains('side') && !sheetEl.contains(e.target)) sheetCard.focus({ preventScroll: true }); });
   (function sheetSwipe() {  // drag the sheet down to close it, like any phone sheet
     let y0 = null, dy = 0;
     sheetCard.addEventListener('touchstart', e => { y0 = sheetCard.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
@@ -388,16 +396,20 @@
   let landing = null;      // from hashchange, for the route() it starts: { again, y }
   let routeTurn = 0;       // a route() still waiting for its data when the next page is asked for leaves the page alone
   try { history.scrollRestoration = 'manual'; } catch (e) { /* a browser without it puts the scroll back itself */ }
+  // A page laid out in two columns from 1200 wide (今日, 我的, 单词; 99-wide.css) says so on body (wide-<page>); the next
+  // page starts without it
+  function clearWide() { [...document.body.classList].filter(c => c.indexOf('wide-') === 0).forEach(c => document.body.classList.remove(c)); }
   async function route(keepScroll, quiet) {
     if (/^#reset=/.test(location.hash)) {  // an older password-reset email
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);
     }
-    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); MINI.undock(); MINI.hide(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'onboarding'); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
+    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); MINI.undock(); MINI.hide(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'onboarding'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');
     const sameMaterial = name === 'm' && last[0] === 'm' && last[1] === a && !!view.querySelector('#pane');
+    if (!sameMaterial) document.body.classList.remove('side-aside');  // 听 / 读's column on the right (20-study.js studySide)
     S.prevRoute = S.lastRoute; S.lastRoute = parts().join('/');  // 问题反馈 says which page it came from
     const land = landing; landing = null;
     const again = !!land && land.again && !sameMaterial && !quiet;

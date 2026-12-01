@@ -38,6 +38,7 @@ NOT_ACCOUNT = {
     ('ai_quota', 'changed_by'): 'the staff member who set the AI quota (not exported, LEFT_OUT_COLUMNS)',
     ('ai_quota_log', 'changed_by'): 'the staff member who changed the AI quota (not exported, LEFT_OUT_COLUMNS)',
     ('announcements', 'by'): 'the staff member who wrote the 公告', ('classes', 'by'): 'the staff member who made the class',
+    ('class_week', 'by'): "the teacher who picked the class's 本周练 (the class's record, not the teacher's learning)",
     ('teacher_links', 'by'): 'the staff member who made the 老师注册链接', ('material_hidden', 'by'): 'the staff member who hid the material',
     ('beta_test_accounts', 'by'): 'the staff member who made the 内测 test account (the account itself is user_id)',
     ('content_audit', 'actor'): 'the staff account that wrote a question (an admin-only route)',
@@ -53,6 +54,8 @@ GUIDE = {
     'next_cards': '单词本：单词、表达和错题（含复习安排）', 'next_corrections': 'AI 改错记录：哪一次练习里改了哪个语法点（看哪些问题反复出现）',
     'next_redo': '改错以后自己重写、重说的结果：第几处、是写还是说、改对没有（不存你写的字和录音）；跟着那次练习一起删，最长保留 180 天',
     'next_evidence': '周报「这周的一次进步」：后来你自己写对的句子（每个语法点最多两句，90 天后删）', 'next_reviews': '每一次复习：什么时候、记得怎么样',
+    'next_heard': '随身听听过的内容：哪天、哪一节、哪个单词或哪篇材料、几遍、多少秒（180 天后删）',
+    'next_focus_day': '今日计划每天按哪一项弱项排的（保留 30 天）',
     'next_progress': '学过的材料和步骤（听、读、理解、用出来）', 'next_profiles': '学习设置：水平、目标、每天几分钟、每周目标、我的考试和日期、朗读声音、主题色',
     'next_goals': '能力目标', 'next_assess': '水平测评', 'next_radar': '能力雷达的每次结果', 'next_skill_events': '各项练习的得分',
     'next_exam_results': '考试练习的成绩', 'next_exam_type_results': '题型专练每一组的成绩', 'next_easy_reads': '轻松读：读了什么、多快', 'next_word_practice': '单词练习的每一题',
@@ -65,6 +68,9 @@ GUIDE = {
     'lab_jobs': '每次用 AI 的结果：AI 的批改和反馈；口语练习时，还有 AI 听写出来的你说的话（录音本身不保存）；answer 一列是你在练习里写的原文，保留 180 天',
     'feedback_disputes': '你对某次 AI 批改说「不对」时写下的更正',
     'vocab_extras_flags': '你在单词卡上标为「这条不对」的 AI 常用搭配和近义、易混词，和你写的留言',
+    'next_recite': '你在背的稿子：用在哪、要背到什么程度、哪天要用、每天练几分钟、提纲（稿子原文在你导入的文章里）',
+    'next_recite_paras': '背稿时每一段走到了阶梯的哪一级、下次哪天复习',
+    'next_recite_tries': '每一遍背稿的记录：练法、过没过、转写和诊断结果（保存 180 天；录音不保存）',
 }
 
 
@@ -285,13 +291,14 @@ def erase(c, u, data, verify, data_dir=None):
     p = str(data.get('password', ''))
     if not 1 <= len(p) <= 200:
         return {'error': '请输入密码', 'field': 'password'}, 400
-    key, now = 'u:%d' % uid, time.time()
-    lock = c.execute('SELECT * FROM login_failures WHERE key=?', (key,)).fetchone()
-    if lock and lock['until'] > now:
-        return {'error': '密码错了太多次，请 %d 分钟后再试' % max(1, round((lock['until'] - now) / 60)), 'field': 'password'}, 429
+    key = 'u:%d' % uid
+    # counted before the password is checked (auth_service.take_try), so tries sent at once cannot get past the pause
+    n, until = auth_service.take_try(c, key, auth_service.LOCK_WINDOW, auth_service.LOCK_TRIES)
+    if until:
+        return {'error': '密码错了太多次，请 %d 分钟后再试' % max(1, round((until - time.time()) / 60)), 'field': 'password'}, 429
     stored = c.execute('SELECT password, email FROM users WHERE id=?', (uid,)).fetchone()
     if not stored or not verify(p, stored['password']):
-        left = auth_service.LOCK_TRIES - auth_service.failed(c, key, lock, now)
+        left = auth_service.LOCK_TRIES - n
         return {'error': '密码不正确' + ('，再错 %d 次会暂停 15 分钟' % left if 0 < left <= 2 else '，已暂停 15 分钟' if left <= 0 else ''), 'field': 'password'}, 400
     return {'ok': True, 'rows': forget(c, uid, data_dir)}, 200
 
@@ -333,6 +340,7 @@ def forget(c, uid, data_dir=None):
         c.rollback()
         raise
     __import__('tts_service').forget(uid)  # the voice of the learner's own articles (data/tts-own/<id>)
+    __import__('listen_mix').forget(uid)  # 随身听 lessons made for the learner (data/listen/<id>)
     if shots:
         import feedback_service
         base = feedback_service.folder() if data_dir is None else data_dir / 'feedback'
