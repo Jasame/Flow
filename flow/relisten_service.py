@@ -28,6 +28,8 @@ import datetime
 import re
 import time
 
+from ai_quota import JOB_KEEP_DAYS
+
 STEPS = (3,)        # days to the next listen after 0 good listens; one good listen and the text is known
 AGAIN = 3           # days to the next listen after one where half or less was understood
 LOOKBACK = 60       # days: texts studied longer ago are not brought back
@@ -129,7 +131,7 @@ def week(c, uid, since):
 
 # ---------- 听过 ----------
 
-HEARD_DAYS = 180     # as long as 练习记录 (ai_quota.JOB_KEEP_DAYS)
+HEARD_DAYS = JOB_KEEP_DAYS  # as long as 练习记录
 LATE_DAYS = 7       # a report from the offline queue may be this old; older or in the future: counted as now
 AHEAD = 300         # seconds a phone's clock may run ahead
 ITEMS_MAX = 100     # words and texts in one report (20 分钟 holds 24 words and a few texts)

@@ -235,6 +235,7 @@ class HeardTests(Db):
         import account_data
         with app.db() as c:
             self.send(c, [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}])
+            self.assertEqual(rl.HEARD_DAYS, 180)
             self.assertEqual(rl.heard_prune(c, self.now + 179 * DAY), 0)
             out = json.loads(account_data.records(c, {'id': self.uid, 'admin': 0}))
             self.assertEqual((len(out['tables']['next_heard']), '随身听' in out['目录']['next_heard']), (1, True))
