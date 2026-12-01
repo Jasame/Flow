@@ -65,7 +65,8 @@
       { id: 'practice', tab: 1, t: '练习：想练哪样点哪样', d: '语法、听和读、说和写、单词、考试分成几块。最上面「今天建议」告诉你先练什么。', art: INTRO_ART.practice },
       { id: 'exam', tab: 1, t: '考试练习', d: '中考高考、四六级、考研、专四专八、雅思，每套 12–20 分钟限时做。设好「我的考试」就排在最前面。', art: INTRO_ART.exam },
       { id: 'radar', tab: 2, t: '能力：看看差在哪', d: '听力、阅读、词汇、语法、口语、写作六项，每项测 3–8 分钟。离目标最远的那项，每天会多练一点。', art: INTRO_ART.radar },
-      { id: 'words', tab: 3, t: '单词和错题本', d: `每天要复习的和新词都在「单词」，${left ? '左' : '右'}滑认识。做错的题会进「错题本」，过几天再考你一次。`, art: INTRO_ART.words(left) },
+      { id: 'words', tab: 3, t: '单词和错题本', d: zhEn(`每天要复习的和新词都在「单词」，${left ? '左' : '右'}滑认识。做错的题会进「错题本」，过几天再考你一次。`,  // i18n: keep
+        `Reviews and new words are in Words; swipe ${left ? 'left' : 'right'} for “Know it”. Missed questions go to your mistake log and come back in a few days.`), art: INTRO_ART.words(left) },
       { id: 'me', tab: 4, t: '我的', d: '学习目标、朗读声音、提醒都在这里。「账号和隐私」「帮助」收在最下面，点开才展开。', art: INTRO_ART.me },
       { id: 'growth', tab: 4, t: '我的进步', d: '只和上个月的自己比：学了几天、读了多少词、快到哪个里程碑。在「我的」最上面点开。', art: INTRO_ART.growth },
       { id: 'report', tab: 4, t: '周报', d: '最近 7 天学了几天、学了什么、哪里进步了，一页看完，还能存成一张图分享。在「我的」最上面点开。', art: INTRO_ART.report },
@@ -90,8 +91,6 @@
     INTRO.st = INTRO.st || { goals: [], exam: '', target: '', days: 0, picked: false, dayPicked: false };
     const el = INTRO.el = document.createElement('div');
     el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'introT'); el.tabIndex = -1;
-    // 全英文界面 (E1): in Chinese for now, the whole of it at once (data-zh), until its words are in E1's tables
-    el.setAttribute('data-zh', '');
     // the tab bar's own icons and names, in its place at the bottom (nothing to tap: it only shows where things are)
     const tabs = [...document.querySelectorAll('.tabs a')].map(a => `<span class="intro-tab">${a.querySelector('svg') ? a.querySelector('svg').outerHTML : ''}<span>${esc(a.textContent.trim())}</span></span>`).join('');
     el.innerHTML = `<div class="intro-top"><button class="intro-back" type="button" data-intro="back" aria-label="上一步" data-tap="intro-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -140,6 +139,7 @@
     probe.className = 'intro-step intro-place intro-probe'; probe.setAttribute('aria-hidden', 'true');
     probe.innerHTML = INTRO.steps.filter(introTour).map(s => introStepHTML(s)).join('');
     stage.appendChild(probe);
+    if (uiLang() === 'en') enTree(probe);  // measured right away: in English before the observer's turn
     INTRO.res = Math.max(...[...probe.querySelectorAll('.intro-body')].map(b => b.offsetHeight), 0);
     probe.remove();
     stage.style.setProperty('--res', INTRO.res + 'px');
@@ -154,6 +154,7 @@
     page.className = 'intro-step' + (s.ask ? ' ask' : '') + (s.id === 'aim' ? ' low' : '') + (introTour(s) ? ' intro-place' : '') + (s.id === 'hello' ? ' intro-hello' : '');
     page.dataset.k = String(i);
     page.innerHTML = introStepHTML(s);
+    if (uiLang() === 'en') enTree(page);  // its title and sentence are read right away (introSettle's announce)
     introArtPrep(page);
     return page;
   }
@@ -192,7 +193,8 @@
     // the focus: on the dialog when it opens (a screen reader hears its name; no ring drawn on a button), then on the
     // button, so 下一步 is one Enter away
     if (first) el.focus({ preventScroll: true }); else b.focus({ preventScroll: true });
-    if (!first || INTRO.i) announce(`第 ${INTRO.i + 1} 步，共 ${n} 步：${t ? t.textContent : ''}。${d ? d.textContent : ''}`);
+    const tt = t ? t.textContent : '', dd = d ? d.textContent : '';
+    if (!first || INTRO.i) announce(zhEn(`第 ${INTRO.i + 1} 步，共 ${n} 步：${tt}。${dd}`, `Step ${INTRO.i + 1} of ${n}: ${tt}. ${dd}`));  // i18n: keep
     introDemo(page);
   }
   // under the button: 注册 and 登录 on 欢迎 (a guest), what is still to choose on 学英语为了什么
@@ -454,17 +456,18 @@
     const fixed = getComputedStyle(at).position === 'fixed' || at.closest('.mini-player, .tabs');
     if (!fixed) at.scrollIntoView({ block: 'center', behavior: 'auto' });
     const el = COACH.el = document.createElement('div');
-    el.className = 'coach'; el.setAttribute('data-zh', '');  // (as the steps: in Chinese until E1's tables have it)
+    el.className = 'coach';
     // (placed by the outer two, coachPlace; the ring breathes and the card grows inside them)
     el.innerHTML = `<div class="coach-at" aria-hidden="true"><div class="coach-ring"></div></div>
       <div class="coach-tipat"><div class="coach-tip" role="note"><b>${esc(title)}</b><p>${esc(text)}</p><button class="coach-x" type="button" data-tap="coach-ok">知道了</button></div></div>`;
     document.body.appendChild(el); document.body.classList.add('coaching'); COACH.at = at;
+    if (uiLang() === 'en') enTree(el);  // in English before its card is measured
     el.querySelector('.coach-x').onclick = () => { COACH.then = ''; coachEnd(); };
     at.addEventListener('click', coachEnd, { once: true });
     addEventListener('resize', coachPlace); addEventListener('scroll', coachPlace, { passive: true });
     coachPlace();
     requestAnimationFrame(() => requestAnimationFrame(() => { if (COACH.el === el) el.classList.add('in'); }));
-    announce(`${title}。${text}`);
+    announce(zhEn(`${title}。${text}`, `${zhEn(title)}. ${zhEn(text)}`));  // i18n: keep
     return true;
   }
   // the ring follows the button with transform only (08-intro.css): its size once, its place as the page scrolls; the

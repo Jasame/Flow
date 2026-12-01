@@ -46,7 +46,8 @@
         ${S.user ? '' : `<label class="stack-s" for="fbContact"><b>联系方式 <span class="tiny muted">可不填</span></b></label>
         <input type="text" id="fbContact" maxlength="100" autocomplete="email" placeholder="邮箱或微信，方便我们问你细节">`}
         <label class="sr-only" aria-hidden="true">网址<input name="website" id="fbHp" tabindex="-1" autocomplete="off"></label>
-        <p class="tiny muted">会一起发送：${from ? '你刚才在的页面、' : ''}网站版本、手机和浏览器型号${S.user ? '、你的账号' : ''}。截图只有管理员能看。</p>
+        <p class="tiny muted">${zhEn(`会一起发送：${from ? '你刚才在的页面、' : ''}网站版本、手机和浏览器型号${S.user ? '、你的账号' : ''}。截图只有管理员能看。`,  // i18n: keep
+          `Also sent: ${listJoin([from ? 'the page you were on' : '', 'the site version', 'your phone and browser model', S.user ? 'your account' : ''].filter(Boolean))}. Only admins can see screenshots.`)}</p>
         <button class="btn primary block" id="fbSend" type="submit">提交</button>
       </form></div>`;
     const form = document.getElementById('fbForm'), ta = document.getElementById('fbText'), box = document.getElementById('fbShots');
@@ -79,7 +80,8 @@
             theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', standalone: STANDALONE(), wechat: IN_WECHAT, errors: ERRS.slice() } });
         draftDone('feedback');
         view.innerHTML = `<div class="card done-card enter stack fb-done"><div class="big" aria-hidden="true">✓</div><h1 class="h1">已收到，谢谢！</h1>
-          <p class="muted">${shots.length ? `连同 ${shots.length} 张截图一起收到了。` : ''}我们会尽快看，修好后会在新版本里更新。</p>
+          <p class="muted">${zhEn(`${shots.length ? `连同 ${shots.length} 张截图一起收到了。` : ''}我们会尽快看，修好后会在新版本里更新。`,  // i18n: keep
+            `${shots.length ? `We got it, with ${qty(shots.length, '张', 'screenshot')}. ` : ''}We'll read it soon; fixes arrive in a new version.`)}</p>
           <div class="row center"><a class="btn primary" href="${esc(from || '#/me')}">${from ? '回到刚才的页面' : '返回「我的」'}</a><button class="btn ghost" id="fbMore" type="button">再提一个</button></div></div>`;
         document.getElementById('fbMore').onclick = () => feedbackView();
       } catch (x) { say(x.message); send.disabled = false; send.textContent = '提交'; }

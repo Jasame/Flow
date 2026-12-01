@@ -211,6 +211,7 @@ ERRORS = {
     '你现在没有加入班级': 'You are not in a class right now',
     '没有找到这个班级': 'Class not found',
     '班级名写 2–30 个字': 'A class name must be 2–30 characters',
+    '加入班级前，先选一下你的年龄段': 'Before joining a class, choose your age group',
     # coach_service.py
     '该测评已提交，请重新建立起点': 'This test was already submitted. Please take the placement check again',
     '起点检查不存在或已提交': 'Placement check not found or already submitted',
@@ -339,6 +340,18 @@ ERRORS = {
     '这个老师注册链接不对。请把语流发给你的链接完整地复制到浏览器里打开。': 'This teacher sign-up link is not right. Please copy the whole link Flow sent you into your browser',
     '只有老师账号能建班。老师账号要用语流发的老师注册链接注册。': 'Only teacher accounts can create classes. A teacher account is signed up with a teacher sign-up link from Flow',
     '一个老师账号最多同时有 {n} 个在用的班级。需要更多，请联系语流。': 'A teacher account can have up to {1} active {1|class|classes} at a time. For more, please contact Flow',
+    '这个老师注册链接已经用来注册过一个老师账号了。需要的话，请联系语流重新发一个。': 'This teacher sign-up link has already made a teacher account. If you need one, please ask Flow for a new link',
+    '这个老师注册链接已经作废了。需要的话，请联系语流重新发一个。': 'This teacher sign-up link was canceled. If you need one, please ask Flow for a new link',
+    '这个老师注册链接已经过期了。需要的话，请联系语流重新发一个。': 'This teacher sign-up link has expired. If you need one, please ask Flow for a new link',
+    # feedback_service.py (submit; 「今天收到的反馈太多了…」 is above)
+    '请写几句发生了什么（至少 {n} 个字）': 'Please say what happened (at least {1} characters)',
+    '说明请控制在 {n} 字以内': 'Please keep it under {1} characters',
+    '最多 {n} 张截图': 'Up to {1} screenshots',
+    '截图只能是图片（JPEG 或 PNG）': 'A screenshot must be a picture (JPEG or PNG)',
+    '截图读不出来，请换一张': "The screenshot couldn't be read. Try another one",
+    '截图太大了，请换一张或裁小一点': 'The screenshot is too large. Try another one or crop it',
+    '今天已经提交了 {n} 条，谢谢！明天再来吧': "You've sent {1} today. Thank you. Come back tomorrow",
+    '今天已经提交了 {n} 条，谢谢！登录后可以再提交': "You've sent {1} today. Thank you. Sign in to send more",
     # tour_service.py
     '参数不对': 'Something in the request is not right',
     # tts_service.py
