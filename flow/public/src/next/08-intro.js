@@ -65,6 +65,7 @@
       { id: 'who', setup: true, ask: true, phase1: true },  // 你现在是…… (第一期, the 内测版 only; 09-identity.js)
       { id: 'goals', setup: true, ask: true },
       { id: 'aim', setup: true, ask: true },
+      { id: 'pace', setup: true, ask: true },  // 一周几天、每天多久 and the exam's date: 想达到什么水平 had no room left for them on a small phone
       { id: 'ready', end: true },
       { id: 'tabs', tab: -1, t: '底下五个地方', d: '今日、练习、能力、单词、我的。每天打开先看「今日」，别的随时点过去。', art: INTRO_ART.tabs },
       { id: 'today', tab: 0, t: '每天从「今日」开始', d: '今天的计划从上往下做，做完一项打一个勾。右上角能换成卡片的样子，长按一张卡片可以调整顺序。', art: INTRO_ART.today },
@@ -152,7 +153,8 @@
     const el = INTRO.el; if (!el) return;
     const stage = el.querySelector('.intro-stage'), probe = document.createElement('div');
     probe.className = 'intro-step intro-place intro-probe'; probe.setAttribute('aria-hidden', 'true');
-    probe.innerHTML = INTRO.steps.filter(introTour).map(s => introStepHTML(s)).join('');
+    // (the ten places, whether or not they are in the steps yet: 0023 offers them on 都设好了, and the setting steps sit by the same gap)
+    probe.innerHTML = introSteps(false, true).map(s => introStepHTML(s)).join('');
     stage.appendChild(probe);
     if (uiLang() === 'en') enTree(probe);  // measured right away: in English before the observer's turn
     INTRO.res = Math.max(...[...probe.querySelectorAll('.intro-body')].map(b => b.offsetHeight), 0);
@@ -166,7 +168,7 @@
   function introMake(i) {
     const s = INTRO.steps[i], page = document.createElement('section');
     // (想达到什么水平 is short: it sits down by the button too, B9; 学英语为了什么 fills its room from the top)
-    page.className = 'intro-step' + (s.ask ? ' ask' : '') + (s.id === 'aim' ? ' low' : '') + (introTour(s) ? ' intro-place' : '') + (s.id === 'hello' || s.end ? ' intro-hello' : '');
+    page.className = 'intro-step' + (s.ask ? ' ask' : '') + (s.id === 'aim' || s.id === 'pace' ? ' low' : '') + (introTour(s) ? ' intro-place' : '') + (s.id === 'hello' || s.end ? ' intro-hello' : '');
     page.dataset.k = String(i);
     page.innerHTML = introStepHTML(s);
     if (uiLang() === 'en') enTree(page);  // its title and sentence are read right away (introSettle's announce)
@@ -265,7 +267,7 @@
   function introCanGo(j) {
     const steps = INTRO.steps, s = steps[INTRO.i], t = steps[j];
     if (!t || j === INTRO.i) return false;
-    if (j > INTRO.i) return s.id === 'goals' ? introGoalsOk() : s.id !== 'aim';
+    if (j > INTRO.i) return s.id === 'goals' ? introGoalsOk() : s.id !== 'pace';
     return !(t.setup && !s.setup && hasProfile());
   }
 
@@ -397,7 +399,10 @@
           <svg class="ck" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg></button></div>
         <div class="intro-opts wg-targets" role="radiogroup" aria-label="想达到什么水平">${(M.targets || []).map(x => `<button class="opt" type="button" role="radio" data-it="${esc(x.id)}" aria-checked="false">
           <b>${esc(x.id)}</b><span class="d">${esc(x.label)}</span><span class="rec" hidden>推荐</span></button>`).join('')}</div>
-        <h3 class="intro-h" id="introDaysH">一周大概能学几天？</h3>
+</div>`;
+    }
+    if (s.id === 'pace') {
+      return `<div class="intro-body wg"><h2 class="intro-t" id="introDaysH">一周大概能学几天？</h2>
         <div class="chips intro-days" role="radiogroup" aria-labelledby="introDaysH">${[2, 3, 4, 5, 6, 7].map(d => `<button class="chip" type="button" role="radio" data-id="${d}" aria-checked="false">${d} 天</button>`).join('')}</div>
         <h3 class="intro-h" id="introMinH">每天大概多久？</h3>
         <div class="chips intro-days" role="radiogroup" aria-labelledby="introMinH">${INTRO_MINUTES.map(m => `<button class="chip" type="button" role="radio" data-im="${m}" aria-checked="${m === st.minutes}">${m} 分钟</button>`).join('')}</div>
@@ -448,18 +453,22 @@
     } else if (s.id === 'aim') {
       const suggest = () => (M.target_for || {})[hasExam() && st.exam ? st.exam : st.goals[0]] || 'B1';
       if (!st.picked) st.target = suggest();
-      if (!st.dayPicked) st.days = hasExam() ? 5 : 4;
       const sync = () => {
         page.querySelectorAll('[data-it]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.it === st.target)); b.querySelector('.rec').hidden = b.dataset.it !== suggest(); });
-        page.querySelectorAll('[data-id]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.id) === st.days)));
-        page.querySelectorAll('[data-im]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.im) === st.minutes)));
         page.querySelector('[data-iz]').setAttribute('aria-pressed', String(st.zero));
-        page.querySelector('.intro-date').hidden = !(hasExam() && st.exam);
       };
       page.querySelectorAll('[data-it]').forEach(b => b.onclick = () => { st.target = b.dataset.it; st.picked = true; st.zero = st.zero && st.target === 'A2'; sync(); });
-      page.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { st.days = Number(b.dataset.id); st.dayPicked = true; sync(); });
       // 我是零基础，从头开始 (PRODUCT-CHANGES 3): A2, and 中文辅助 on once saved; another target takes it off
       page.querySelector('[data-iz]').onclick = () => { st.zero = !st.zero; if (st.zero) { st.target = 'A2'; st.picked = true; } sync(); };
+      sync();
+    } else if (s.id === 'pace') {
+      if (!st.dayPicked) st.days = hasExam() ? 5 : 4;
+      const sync = () => {
+        page.querySelectorAll('[data-id]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.id) === st.days)));
+        page.querySelectorAll('[data-im]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.im) === st.minutes)));
+        page.querySelector('.intro-date').hidden = !(hasExam() && st.exam);
+      };
+      page.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { st.days = Number(b.dataset.id); st.dayPicked = true; sync(); });
       // 每天大概多久: none chosen until tapped (我的 then says 还没设); 考试日期 optional, left empty when not known
       page.querySelectorAll('[data-im]').forEach(b => b.onclick = () => { st.minutes = Number(b.dataset.im); sync(); });
       page.querySelector('.intro-date input').onchange = e => { st.date = e.target.value; };
@@ -471,7 +480,7 @@
     if (!INTRO.el || INTRO.busy) return;
     if (INTRO.i === INTRO.steps.length - 1) { introEnd('done'); return; }
     if (s.id === 'goals' && !introGoalsOk()) return;
-    if (s.id === 'aim') {  // the profile, as the one-page form saves it; then 今日 is drawn under the steps still to come
+    if (s.id === 'pace') {  // the profile, as the one-page form saves it; then 今日 is drawn under the steps still to come
       const st = INTRO.st, exam = st.goals.includes('exam') ? st.exam : '';
       const prof = { goal: st.goals[0], goals: st.goals, target: st.target, level: S.placed || below(st.target), level_source: S.placed ? 'placed' : 'guess',
                      themes: [], exam, exam_date: exam ? st.date : '', weekly_goal: st.days, ...(st.minutes ? { minutes: st.minutes } : {}),
