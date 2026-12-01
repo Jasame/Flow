@@ -98,7 +98,11 @@ LEVEL_NODES = {
     'C1': GM.LEVEL_BASE['C1'] + GM.LEVEL_MORE['C1'],
 }
 _GRAMMAR_FOUND = {}  # pack id -> (body length, {point: [sentences]}) for the points grammar_more finds in the text
-STATUS_LABEL = {'untouched': '还没接触', 'met': '读到过', 'used': '用出来过', 'watch': '需要留意', 'solid': '做题已验证'}
+STATUS_LABEL = {'untouched': '还没接触', 'met': '读到过', 'used': '用出来过', 'watch': '需要留意', 'tried': '做对过', 'solid': '做题已验证'}
+# 做题已验证 (the owner, 2026-12-01: one right answer to a four-option question was enough): two different questions
+# answered right without help, and a right answer on a later day than the first (event_service: delayed / transfer).
+# Right answers short of that are 做对过 (tried), not lit up as 已验证.
+SOLID_DISTINCT = 2
 
 _DICT = None
 
@@ -148,6 +152,13 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
         c.execute('ALTER TABLE next_profiles ADD COLUMN goals TEXT')
     if 'lang' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 界面语言, kept with the account
         c.execute("ALTER TABLE next_profiles ADD COLUMN lang TEXT NOT NULL DEFAULT 'zh'")
+    if 'identity' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        # 你现在是…… (路径 × 场景 第一期): IDENTITIES or NULL (not said); for the two kinds of university student the
+        # 年级段 chosen (grade, GRADES) and the day it was chosen (grade_set, Beijing date), so it moves up each
+        # September; no year of entry is kept (D2, 2026-12-01). All optional.
+        c.execute('ALTER TABLE next_profiles ADD COLUMN identity TEXT')
+        c.execute('ALTER TABLE next_profiles ADD COLUMN grade INTEGER')
+        c.execute('ALTER TABLE next_profiles ADD COLUMN grade_set TEXT')
     if 'prefs' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 使用习惯 (PREFS), a JSON object
         c.execute("ALTER TABLE next_profiles ADD COLUMN prefs TEXT NOT NULL DEFAULT '{}'")
     if 'personalize' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
@@ -557,7 +568,67 @@ def profile(c, uid):
             'today_order': _today_order(r['today_order'] if 'today_order' in r.keys() else None),
             'lang': r['lang'] if 'lang' in r.keys() and r['lang'] in LANGS else 'zh',
             'prefs': _prefs(r['prefs'] if 'prefs' in r.keys() else None),
-            'personalize': bool(r['personalize']) if 'personalize' in r.keys() else True}
+            'personalize': bool(r['personalize']) if 'personalize' in r.keys() else True,
+            **(_identity(r) if phase1() else {})}
+
+
+# ---------- 你现在是…… (路径 × 场景 第一期 1a; the user, 2026-12-01; D2's notes) ----------
+# Who the learner is, to give them a path that fits: optional, 「不想说」 keeps nothing. For a university student the
+# 年级段 chosen and the day it was chosen (D2: no year of entry): 大一–大四 move up one each 1 September, 研究生 stays;
+# a year past 大四 it is no longer known (identity and grade read as not said, and the learner may choose again).
+# Nothing finer is asked (no school, class or city; nothing more for 中学生), and none of it goes to teachers, the
+# console, or anything but the paths.
+IDENTITIES = {'tem': '英语专业大学生', 'college': '其他专业大学生', 'work': '已工作', 'school': '中学生'}
+GRADES = {1: '大一', 2: '大二', 3: '大三', 4: '大四', 5: '研究生'}
+
+
+def school_year(now=None):
+    """The school year now (Beijing time): it begins in September."""
+    d = datetime.datetime.fromtimestamp(now or time.time(), TZ).date()
+    return d.year if d.month >= 9 else d.year - 1
+
+
+def _identity(r, now=None):
+    """{identity, grade} now: the 年级段 moved up one for each September since it was chosen (大一–大四)."""
+    keys = r.keys()
+    ident = r['identity'] if 'identity' in keys and r['identity'] in IDENTITIES else None
+    grade = r['grade'] if 'grade' in keys and ident in ('tem', 'college') and r['grade'] in GRADES else None
+    if grade and grade <= 4 and r['grade_set']:
+        try:
+            d = datetime.date.fromisoformat(r['grade_set'])
+            grade += school_year(now) - (d.year if d.month >= 9 else d.year - 1)
+        except ValueError:
+            pass
+        if grade > 4:  # past 大四: not known any more
+            return {'identity': None, 'grade': None}
+    return {'identity': ident, 'grade': grade}
+
+
+def put_identity(c, uid, ident, grade, now=None):
+    """Keep 你现在是…… (ident in IDENTITIES or None, grade 1–5 for the two kinds of university student, with today's
+    date); no commit."""
+    ident = ident if ident in IDENTITIES else None
+    grade = grade if ident in ('tem', 'college') and type(grade) is int and grade in GRADES else None
+    day = datetime.datetime.fromtimestamp(now or time.time(), TZ).date().isoformat() if grade else None
+    c.execute('UPDATE next_profiles SET identity=?, grade=?, grade_set=?, updated=? WHERE user_id=?', (ident, grade, day, time.time(), uid))
+
+
+def set_identity(c, uid, data, now=None):
+    """POST /api/next/identity {identity: IDENTITIES or null (不想说), grade: 1–5}: on the 内测版 only (phase1). check_age:
+    中学生 chosen with an age band of 18 or over, so the page asks to check it (D2)."""
+    if not phase1():
+        return PHASE1_OFF
+    ident = data.get('identity')
+    if ident is not None and ident not in IDENTITIES:
+        return {'error': '没有这个选项'}, 400
+    if not c.execute('SELECT 1 FROM next_profiles WHERE user_id=?', (uid,)).fetchone():
+        return {'error': '请先设置学习目标和水平'}, 400
+    put_identity(c, uid, ident, data.get('grade'), now)
+    c.commit()
+    out = _identity(c.execute('SELECT * FROM next_profiles WHERE user_id=?', (uid,)).fetchone(), now)
+    age = c.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
+    out['check_age'] = out['identity'] == 'school' and bool(age) and 'age_band' in age.keys() and age['age_band'] == '18+'
+    return out, 200
 
 
 def _goals(raw, goal):
@@ -648,6 +719,9 @@ def save_profile(c, uid, data):
         if old:
             __import__('progress_service').goal_changed(c, uid, old.get('weekly_goal') or 4, wg)
         c.execute('UPDATE next_profiles SET weekly_goal=? WHERE user_id=?', (wg, uid))
+    # 你现在是…… in the same call (选方向和目标 and its steps; a guest's choices at sign-in), on the 内测版 only
+    if phase1() and 'identity' in data:
+        put_identity(c, uid, data.get('identity'), data.get('grade'))
     # the exam goal (考试冲刺) in the same call, when it changed (an exam whose date has passed does not block other settings)
     if 'exam' in data and ((data.get('exam') or None), (data.get('exam_date') or None)) != (old.get('exam'), old.get('exam_date')):
         out, code = sp.set_goal(c, uid, {'exam': data.get('exam') or '', 'date': data.get('exam_date') or ''})
@@ -838,7 +912,7 @@ def nodes_meta(c):
 def graph_states(c, uid):
     """Per grammar node: exposure (read), use (wrote), AI flags, and classic evidence state."""
     meta = nodes_meta(c)
-    out = {n: {'node': n, 'met': 0, 'used': 0, 'flags': 0, 'clean': 0, 'evidence': None} for n in meta}
+    out = {n: {'node': n, 'met': 0, 'used': 0, 'flags': 0, 'clean': 0, 'evidence': None, 'proof': None} for n in meta}
     if not uid:
         for v in out.values():
             v['status'] = 'untouched'
@@ -863,13 +937,20 @@ def graph_states(c, uid):
     for n in out:
         rows = [dict(r) for r in c.execute('SELECT * FROM learning_events WHERE user_id=? AND node=? ORDER BY created,id', (uid, n))]
         if rows:
-            out[n]['evidence'] = ev.summarize(n, rows)['state']
+            sm = ev.summarize(n, rows)
+            out[n]['evidence'] = sm['state']
+            # how far it is from 已验证: different questions right, and right again on a later day
+            out[n]['proof'] = {'right': sm['distinct'], 'need': SOLID_DISTINCT, 'later_day': bool(sm['delayed'] or sm['transfer'])}
     for v in out.values():
-        stable = v['evidence'] in ('独立完成一次', '独立完成', '延迟记得', '迁移已有证据')
+        pr = v['proof']
+        right = bool(pr) and pr['right'] > 0
+        stable = right and pr['right'] >= SOLID_DISTINCT and pr['later_day']
         if v['flags'] > v['clean'] or v['evidence'] == '需要巩固':
             v['status'] = 'watch'
         elif stable:
             v['status'] = 'solid'
+        elif right:
+            v['status'] = 'tried'
         elif v['used']:
             v['status'] = 'used'
         elif v['met'] or v['evidence']:
@@ -977,7 +1058,7 @@ def node_answer(c, uid, data):
         review = GB.schedule(c, uid, q['node'], correct)
         c.commit()
         st = graph_states(c, uid)[q['node']]
-        out.update(status=st['status'], label=STATUS_LABEL[st['status']], review=review)
+        out.update(status=st['status'], label=STATUS_LABEL[st['status']], proof=st['proof'], review=review)
     return out, 200
 
 
@@ -1018,7 +1099,7 @@ def node(c, uid, nid, level=None):
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
             'practice': practice(c, nid), 'review': GB.review_of(c, uid, nid),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
-            'evidence': st['evidence'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
+            'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
             'l1': {'why': l1[0], 'zh': l1[1], 'wrong': l1[2], 'right': l1[3]} if l1 else None,
             'examples': examples[:6], 'materials': [_card(p, done.get(p['id'])) for p in mats[:6]],
@@ -2006,6 +2087,8 @@ def meta():
 
 def get(c, uid, path, q):
     one = lambda k, d='': (q.get(k) or [d])[0]
+    if path.startswith('/api/next/recite'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').get(c, uid, path, q)
     if path == '/api/next/tour':  # 新手引导 this account has not seen yet (a guest: none)
         return __import__('tour_service').due(c, uid), 200
     if path == '/api/next/tips':  # 使用提示 this account has put away (tour_service.TIPS)
@@ -2031,6 +2114,12 @@ def get(c, uid, path, q):
             return {'error': '请先登录'}, 401
         cs = __import__('class_service')
         return cs.mine(c, uid) if path == '/api/next/class' else cs.teach(c, uid, one('id'))
+    if path == '/api/next/class/picks':  # 班级本周练 (第一期): what a teacher can pick
+        if not phase1():
+            return PHASE1_OFF
+        if not uid:
+            return {'error': '请先登录'}, 401
+        return __import__('class_service').picks(c, uid, one('id'), one('q'))
     if path == '/api/next/guide':
         g = __import__('user_guide').api()
         if one('chapter'):  # one chapter (a tick's 《用户协议》《隐私和数据》, 81-privacy.js): a few KB, not the whole guide
@@ -2203,6 +2292,8 @@ def two_check(c, uid, data):
 
 
 def post(c, uid, path, data):
+    if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').post(c, uid, path, data)
     if path == '/api/next/two/ask':
         return two_ask(c, uid, data)
     if path == '/api/next/two/check':
@@ -2210,6 +2301,8 @@ def post(c, uid, path, data):
     if path in ('/api/next/class/create', '/api/next/class/rename'):
         ts = __import__('teacher_service')  # 老师账号: its own classes (teacher_service.py)
         return (ts.create_class if path.endswith('/create') else ts.rename_class)(c, uid, data)
+    if path == '/api/next/class/week':  # 班级本周练 (第一期): the teacher picks this week's, or takes it away
+        return __import__('class_service').set_week(c, uid, data) if phase1() else PHASE1_OFF
     if path in ('/api/next/class/find', '/api/next/class/join', '/api/next/class/leave'):
         cs = __import__('class_service')  # 班级试用: join of one's own accord with an invite code, leave at any time
         return cs.leave(c, uid) if path.endswith('/leave') else (cs.find if path.endswith('/find') else cs.join)(c, uid, data)
@@ -2228,6 +2321,11 @@ def post(c, uid, path, data):
         return __import__('exam_sprint').set_goal(c, uid, data)
     if path == '/api/next/weekly-mail':
         return __import__('progress_service').post(c, uid, path, data)
+    if path in ('/api/next/listen/heard', '/api/next/listen/heard/clear'):  # 听过: what 随身听 played (relisten_service)
+        if not phase1():
+            return PHASE1_OFF
+        rl = __import__('relisten_service')
+        return (rl.heard_clear if path.endswith('/clear') else rl.heard_record)(c, uid, data)
     if path == '/api/next/relisten':
         return __import__('relisten_service').record(c, uid, data)
     if path == '/api/next/radar/goals':
@@ -2246,6 +2344,8 @@ def post(c, uid, path, data):
         return set_lang(c, uid, data)
     if path == '/api/next/prefs':  # 使用习惯 (PREFS)
         return set_prefs(c, uid, data)
+    if path == '/api/next/identity':  # 你现在是…… (路径 × 场景 第一期: the 内测版 only)
+        return set_identity(c, uid, data)
     if path == '/api/next/progress':
         if not _pack_row(c, uid, str(data.get('pack', ''))):
             return {'error': '材料不存在'}, 404

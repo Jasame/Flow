@@ -23,7 +23,7 @@
     // a point's status (next_service.STATUS_LABEL, 00-head.js ST_LABEL) and what its answers show (state_service)
     '已验证': 'Proven', '要留意': 'Needs work',
     '提示后完成': 'done with a hint',
-    '{x}，还没接触': '{1}, not started', '{x}，读到过': '{1}, seen in a text', '{x}，用出来过': '{1}, used', '{x}，需要留意': '{1}, needs work', '{x}，做题已验证': '{1}, proven in exercises',
+    '{x}，还没接触': '{1}, not started', '{x}，读到过': '{1}, seen in a text', '{x}，用出来过': '{1}, used', '{x}，需要留意': '{1}, needs work', '{x}，做题已验证': '{1}, proven in exercises', '{x}，做对过': '{1}, answered right',
     // 40-graph.js: the map
     '进阶': 'Intermediate', '{n} 篇材料': '{1} {1|text|texts}', '中文': 'Chinese', '正确': 'Correct', '错误': 'Wrong',
     '{n} 个点': '{1} {1|point|points}', '已点亮 {n}': '{1} lit', '下一站': 'Next', '该复习': 'Due',
@@ -34,6 +34,11 @@
     '按遗忘曲线该复习它了：做 {n} 道题，记得更牢。': 'Time to review it: {1} questions will help it stick.',
     '先看讲解，再做几道题验证。': 'Read the explanation, then answer a few questions.',
     '你已经读到过它，做几道题把它变成“已验证”。': 'You have read it. Answer a few questions to prove it.',
+    '你做对过它的题：隔天再做对一次，就是“已验证”。': 'You have answered it right. Get it right again on another day to prove it.',
+    // a point's page: how far it is from 已验证 (two different questions right, and right again a day later)
+    '做对了 {n} 道不同的题，再做对 {n} 道，并且隔天再做对一次就是“已验证”': '{1} different {1|question|questions} right. {2} more, and one right on a later day, to prove it',
+    '做对了 {n} 道不同的题，再做对 {n} 道就是“已验证”': '{1} different {1|question|questions} right. {2} more to prove it',
+    '两道不同的题都做对了，隔天再做对一次就是“已验证”': 'Two different questions right. Get one right on a later day to prove it',
     '一共 {n} 个点该复习了，每天做一个就好。': '{1} points are due. One a day is enough.',
     '不知道从哪开始？': 'Not sure where to start?',
     '做 {n} 道题的语法小测，{n}–{n} 分钟：给你一个起点等级，做对的点直接点亮。': 'Take a {1}-question grammar check ({2}–{3} min). You get a starting level, and points you answer right light up.',
@@ -57,8 +62,9 @@
     '点亮了！「{x}」做题已验证': 'Lit up. “{1}” is proven in exercises',
     '做错了：明天会再练一次这个点': 'Missed: you will practice this point again tomorrow',
     '{n} 题做对 {n} 题。': 'You got {2} of {1} right.',
-    '{n} 题做对 {n} 题。这个点可以算掌握了，到时间会提醒你再抽查一次。': 'You got {2} of {1} right. You have this point; we will check it again later.',
-    '{n} 题做对 {n} 题。这个点可以算掌握了。': 'You got {2} of {1} right. You have this point.',
+    '{n} 题做对 {n} 题。这个点已验证，到时间会提醒你再抽查一次。': 'You got {2} of {1} right. This point is proven; we will check it again later.',
+    '{n} 题做对 {n} 题。都对了。明天以后再做对一次，这个点就是“已验证”，到时间会提醒你。': 'You got {2} of {1} right. Get it right again from tomorrow on and it is proven; we will remind you.',
+    '{n} 题做对 {n} 题。都对了。登录后做题，隔天再做对一次就会记成“已验证”。': 'You got {2} of {1} right. Signed in, one more right answer on a later day proves it.',
     '{n} 题做对 {n} 题。错的题已经放进错题本，会按遗忘曲线再出现。': 'You got {2} of {1} right. Missed questions are in Mistakes and will come back for review.',
     '错题是最值钱的题：明天换一道题再考你。': 'Mistakes teach the most: a new question comes tomorrow.',
     // 错题和句型复习 (60-review.js): a reading question's heading when the text keeps its Chinese title
