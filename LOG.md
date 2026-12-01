@@ -1378,3 +1378,11 @@
   - #514 学了一天：首页数字里的「最近 7 天」也按同一条规则算（操作指南）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/45928157100
+
+### b168 · 2026-12-01 08:45
+- main `7a34542`，构建 `a42bd15`
+- 新合并的 PR（自 b167 起）：
+  - #537 总账：正式版 r41、内测版 b151–b167；12-01 内测优先（发版和构建）
+  - #544 UI seeds: the review before 「认识」 moved has a fixed date（测试）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46547543881
