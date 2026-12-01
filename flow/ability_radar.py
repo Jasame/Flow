@@ -53,9 +53,12 @@ def goals(c, uid):
     if r:
         g = json.loads(r[0])
         return {k: g.get(k) for k, _ in DIMS}, True
-    lv = (nx.profile(c, uid) or {}).get('level') or 'B1'
+    prof = nx.profile(c, uid) or {}
+    lv = prof.get('level') or 'B1'
     nxt = GOALS[min(len(GOALS) - 1, GOALS.index(lv) + 1)] if lv in GOALS else 'B2'
-    return {k: nxt for k, _ in DIMS}, False  # a default one level up, until the learner chooses
+    if nx.phase1() and prof.get('target') in GOALS:  # 第一期: the level the learner said they want, chosen at the start
+        nxt = prof['target']
+    return {k: nxt for k, _ in DIMS}, False  # a default, until the learner chooses
 
 
 def set_goals(c, uid, data):
@@ -196,8 +199,7 @@ def radar(c, uid, now=None):
                      'prev_score': _score(prev, g[k]) if prev is not None else None, 'confidence': v['confidence'], 'source': v['source'],
                      'assessed': v['assessed'], 'due': not v['assessed'] or v['assessed'] < now - RETEST * DAY,
                      'tip': TIPS[k][0], 'href': TIPS[k][1]})
-    known = [d for d in dims if d['score'] is not None]
-    gap = min(known, key=lambda d: d['score'])['id'] if known else None
+    gap = furthest(c, uid, now)
     history = [{'created': s['created'], 'source': s['source'], 'scores': {k: _score(v, g[k]) if v is not None else None for k, v in s['scores'].items()}} for s in snaps]
     return {'dims': dims, 'goals': g, 'goals_chosen': chosen, 'gap': gap, 'history': history, 'before': before['created'] if before else None,
             'due': [d['id'] for d in dims if d['due']], 'goal_levels': list(GOALS),
@@ -223,14 +225,21 @@ def due_today(c, uid, now=None):
     return stale or None
 
 
-def weakest(c, uid, now=None):
-    """The four-skill dimension furthest from its goal, for the plan's output step (only once goals are set)."""
-    if not c.execute('SELECT 1 FROM next_goals WHERE user_id=?', (uid,)).fetchone():
-        return None
+def furthest(c, uid, now=None, among=None):
+    """最弱一项: the skill furthest from its goal (the earlier of two equals, in DIMS' order), among those with anything to
+    go on; None when there is nothing yet. The radar page's gap and, in 第一期, today's plan and the weekly report."""
     g, _ = goals(c, uid)
     cur = current(c, uid, now)
-    known = [(k, _score(cur[k]['index'], g[k])) for k in ('listening', 'reading', 'speaking', 'writing') if cur[k]['index'] is not None]
+    known = [(k, _score(cur[k]['index'], g[k])) for k, _ in DIMS if (among is None or k in among) and cur[k]['index'] is not None]
     return min(known, key=lambda x: x[1])[0] if known else None
+
+
+def weakest(c, uid, now=None):
+    """The four-skill dimension furthest from its goal, for the plan's output step. Before 第一期: only once goals are
+    set; with it, against the default goals too, so the plan and the radar page rank the same way."""
+    if not nx.phase1() and not c.execute('SELECT 1 FROM next_goals WHERE user_id=?', (uid,)).fetchone():
+        return None
+    return furthest(c, uid, now, ('listening', 'reading', 'speaking', 'writing'))
 
 
 # ---------------------------------------------------------------- reading and listening checks
