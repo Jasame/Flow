@@ -889,7 +889,7 @@ class SignOutClearTests(unittest.TestCase):
 
     def test_ticked_clears_the_guests_settings_and_keeps_the_devices_choices(self):
         got = self.page('')
-        self.assertEqual(got['keys'], ['flow-next-text', 'flow-next-voice', 'flow-signed-in'])
+        self.assertEqual(got['keys'], ['flow-next-text', 'flow-next-voice'])  # 登录过的记号 goes too (D2 12-01)
         self.assertIsNone(got['guest']); self.assertEqual(got['calls'], [])
 
     def test_the_apps_reminders_go_off_only_where_the_app_has_them(self):
@@ -900,7 +900,7 @@ class SignOutClearTests(unittest.TestCase):
         harmony = self.page('window = globalThis; FlowApp = { has: () => false, notify: { off() { calls.push("off"); } } };')  # HarmonyOS: no notify
         self.assertEqual(harmony['calls'], [])
         broken = self.page('window = globalThis; FlowApp = { has: () => true, notify: { off() { throw new Error("no"); } } };')  # the app's trouble is not the page's
-        self.assertEqual(broken['keys'], ['flow-next-text', 'flow-next-voice', 'flow-signed-in'])
+        self.assertEqual(broken['keys'], ['flow-next-text', 'flow-next-voice'])
 
     def test_both_ways_of_signing_out_ask_and_unticked_is_as_before(self):
         me = (self.SRC / '81-me.js').read_text(encoding='utf-8')

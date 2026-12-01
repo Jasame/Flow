@@ -464,7 +464,7 @@
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${all ? '退出所有设备？' : '退出登录？'}</h2>
       <p class="small">${all ? '所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。' : '这台设备会退出登录。学习记录不会丢，重新登录就回来了。'}</p>
       <label class="checkline">${tickbox('clear')}<span>也清掉这台设备上的学习设置</span></label>
-      <p class="tiny muted">${appNotifyHere() ? '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题，还有这台设备上 App 的复习提醒。' : '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题。'}<span>别人也用这台设备时，建议清掉；朗读声音、字号这些本机的偏好会留着。</span></p>
+      <p class="tiny muted">${appNotifyHere() ? '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号，还有这台设备上 App 的复习提醒。' : '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号。'}<span>离线存的材料和没写完的草稿，退出时都会清掉。公用电脑上建议勾上；朗读声音、字号这些本机的偏好会留着。</span></p>
       <button class="btn primary" id="soGo" type="button">${all ? '退出所有设备' : '退出登录'}</button><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
       card.querySelector('#soGo').onclick = async e => {
         e.currentTarget.disabled = true;
@@ -486,7 +486,8 @@
   // app without it: sync(null), the same per native-bridge.md). The device's own choices (voice, text size) stay.
   function clearStudyHere() {
     S.guest = null; S.placed = '';
-    ['flow-next-guest', 'flow-next-guest-test', 'flow-next-lib-theme', 'flow-accent-guest', 'flow-lang-guest', 'flow-level-hint-later'].forEach(k => save(k, null));
+    // flow-signed-in too (0032: the sign-in sheet opens on 登录 on a device signed in before; D2 12-01: cleared with these)
+    ['flow-next-guest', 'flow-next-guest-test', 'flow-next-lib-theme', 'flow-accent-guest', 'flow-lang-guest', 'flow-level-hint-later', 'flow-signed-in'].forEach(k => save(k, null));
     if (appNotifyHere()) {
       try { const n = FlowApp.notify; Promise.resolve(typeof n.off === 'function' ? n.off() : n.sync(null)).catch(() => { /* the app's own business */ }); }
       catch (e) { /* the app's own business */ }

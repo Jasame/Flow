@@ -194,9 +194,9 @@
     // 退出登录 / 退出所有设备: this device's learning settings too?
     '退出登录？': 'Sign out?', '这台设备会退出登录。学习记录不会丢，重新登录就回来了。': "This device will sign out. Your learning records stay; sign in again and they're back.",
     '也清掉这台设备上的学习设置': "Also clear this device's learning settings",
-    '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题。': 'Your goals and level, minutes a day, a vocabulary test taken signed out, and the library topic you picked.',
-    '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题，还有这台设备上 App 的复习提醒。': "Your goals and level, minutes a day, a vocabulary test taken signed out, the library topic you picked, and the app's review reminders on this device.",
-    '别人也用这台设备时，建议清掉；朗读声音、字号这些本机的偏好会留着。': 'Clear them if others use this device too. Device choices such as the voice and text size stay.',
+    '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号。': 'Your goals and level, minutes a day, a vocabulary test taken signed out, the library topic you picked, and the note that this device has signed in before.',
+    '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号，还有这台设备上 App 的复习提醒。': "Your goals and level, minutes a day, a vocabulary test taken signed out, the library topic you picked, the note that this device has signed in before, and the app's review reminders on this device.",
+    '离线存的材料和没写完的草稿，退出时都会清掉。公用电脑上建议勾上；朗读声音、字号这些本机的偏好会留着。': 'Texts saved for offline use and unfinished drafts are cleared on signing out anyway. On a shared computer, tick this; device choices such as the voice and text size stay.',
     '已退出，这台设备上的学习设置也清掉了': "Signed out. This device's learning settings are cleared too",
     '已在所有设备上退出，这台设备上的学习设置也清掉了': "Signed out everywhere. This device's learning settings are cleared too",
     '所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。': "Flow will sign out on every phone, tablet and computer, this one too. Your learning records stay; sign in again and they're back.",
