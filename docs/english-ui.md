@@ -204,6 +204,10 @@ Chinese alone; the line on top of AI content (`aiMark()`) and the voice lines ca
 | 以后再说 | Not now | |
 | 邀请码 | Invite code | |
 | 我的班级 · 新建班级 | My class · New class | |
+| 全班汇总 · 加入班级 · 退出班级 | Class summary · Join a class · Leave class | |
+| 里程碑 | milestone | 我的进步 |
+| 口语情景 · 情景对话 | Role-play | |
+| 反馈类型 | Kind of feedback | 问题反馈 |
 | 验证码登录 · 忘记密码 · 绑定邮箱 | Sign in with a code · Forgot password · Add your email | |
 | 加到手机日历 | Add to phone calendar | |
 | 话题卡 | cue card | IELTS |

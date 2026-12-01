@@ -7,10 +7,10 @@
      with 减少动态效果; nothing kept or sent. B9's drawing (ui-refine/batch1/compare-page.html), sized to the screen. */
   const EGG = (() => {
     // the word, the language in Chinese, and in English (the line under it follows 界面语言: zhEn, 00-i18n.js)
-    const HELLO = [['Hello', '英', 'English'], ['Bonjour', '法', 'French'], ['Hola', '西班牙', 'Spanish'], ['Ciao', '意大利', 'Italian'], ['Hallo', '德', 'German'],
-      ['Olá', '葡萄牙', 'Portuguese'], ['こんにちは', '日', 'Japanese'], ['안녕하세요', '韩', 'Korean'], ['Merhaba', '土耳其', 'Turkish'], ['Aloha', '夏威夷', 'Hawaiian'],
-      ['Namaste', '印地', 'Hindi'], ['Hej', '瑞典', 'Swedish'], ['Sawubona', '祖鲁', 'Zulu'], ['Xin chào', '越南', 'Vietnamese'], ['Habari', '斯瓦希里', 'Swahili'],
-      ['Shalom', '希伯来', 'Hebrew']];
+    const HELLO = [['Hello', '英', 'English'], ['Bonjour', '法', 'French'], ['Hola', '西班牙', 'Spanish'], ['Ciao', '意大利', 'Italian'], ['Hallo', '德', 'German'],  // i18n: keep (the Chinese names, for the Chinese line)
+      ['Olá', '葡萄牙', 'Portuguese'], ['こんにちは', '日', 'Japanese'], ['안녕하세요', '韩', 'Korean'], ['Merhaba', '土耳其', 'Turkish'], ['Aloha', '夏威夷', 'Hawaiian'],  // i18n: keep (the Chinese names, for the Chinese line)
+      ['Namaste', '印地', 'Hindi'], ['Hej', '瑞典', 'Swedish'], ['Sawubona', '祖鲁', 'Zulu'], ['Xin chào', '越南', 'Vietnamese'], ['Habari', '斯瓦希里', 'Swahili'],  // i18n: keep (the Chinese names, for the Chinese line)
+      ['Shalom', '希伯来', 'Hebrew']];  // i18n: keep (the Chinese names, for the Chinese line)
     const MS = 1500;
     let last = -1, busy = false;
     const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -92,7 +92,7 @@
             ctx.globalAlpha = out(u) * Math.min(1, (1 - t) * 3); ctx.fillStyle = ink; ctx.fillText(ch, px, -8 + (1 - out(u)) * 18); px += cw;
           });
           ctx.font = `400 13.5px ${font}`; ctx.fillStyle = muted; ctx.globalAlpha = Math.max(0, Math.min(1, t * 4 - 1)) * Math.min(1, (1 - t) * 3);
-          const s = zhEn(`${w[1]}语里的「你好」`, `“Hello” in ${w[2]}`); ctx.fillText(s, -ctx.measureText(s).width / 2, 30);
+          const s = zhEn(`${w[1]}语里的「你好」`, `“Hello” in ${w[2]}`); ctx.fillText(s, -ctx.measureText(s).width / 2, 30);  // i18n: keep (zhEn: both languages here)
           ctx.restore();
         };
       };
