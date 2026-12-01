@@ -97,7 +97,7 @@ class HistoryTests(unittest.TestCase):
         d, code = hs.one(self.c, 1, old['id'])
         self.assertEqual(code, 200)
         self.assertEqual(d['said'], ['I want a latte, big one.', 'For here please.'])
-        self.assertEqual((d['fixes'], d['saved'], d['minutes'], d['again'], d['lang']), ({'total': 1, 'kept': 1}, [], 4, '#/speak/cafe-order', 'zh'))
+        self.assertEqual((d['fixes'], d['saved'], d['minutes'], d['again'], d['lang']), ({'total': 1, 'kept': 1, 'each': ['kept']}, [], 4, '#/speak/cafe-order', 'zh'))
         self.assertEqual(d['result']['summary'], END['summary'])
         self.assertEqual(nx.save_card(self.c, 1, {'text': 'Is it for here or to go?', 'meaning': '在这儿喝还是带走？'})[1], 200)
         self.assertEqual(hs.one(self.c, 1, old['id'])[0]['saved'], ['Is it for here or to go?'])
@@ -180,7 +180,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual((item['kind'], item['label'], item['title'], item['score'], item['note']),
                          ('ielts', '雅思口语', 'Part 1 · 学习还是工作', '6.0', '答了 2 题 · 改了 1 处'))
         d = hs.one(self.c, 1, item['id'])[0]
-        self.assertEqual((d['said'], d['again'], d['fixes']), (['I am study law.', 'Yes, I like it a lot.'], '#/speak/ielts/p1-study-work', {'total': 1, 'kept': 1}))
+        self.assertEqual((d['said'], d['again'], d['fixes']), (['I am study law.', 'Yes, I like it a lot.'], '#/speak/ielts/p1-study-work', {'total': 1, 'kept': 1, 'each': ['kept']}))
         self.assertEqual(hs.delete(self.c, 1, {'id': item['id'], 'mistakes': False})[0]['ok'], True)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)
 
@@ -247,6 +247,29 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.items(limit=999)['total'], 5)
         for q in ({'type': 'video'}, {'kind': 'chat'}, {'pack': 'x'}, {'limit': 'ten'}, {'before': 'yesterday'}):
             self.assertEqual(hs.listing(self.c, 1, {k: [v] for k, v in q.items()})[1], 400, q)
+
+    def test_a_correction_that_is_not_a_card_can_be_added_and_then_counts_as_kept(self):
+        # B9, practice history phase 2: AI may correct more than the first few that become cards, and a learner may
+        # have deleted a card; a record says which is which, and 加进错题本 makes the card the usual way
+        self.cafe()
+        rid = self.items()['items'][0]['id']
+        one = hs.one(self.c, 1, rid)[0]
+        total = one['fixes']['total']
+        self.assertEqual(one['fixes']['each'], ['kept'] * total)
+        self.c.execute("DELETE FROM next_cards WHERE source='mistake'"); self.c.commit()  # the learner deleted them
+        one = hs.one(self.c, 1, rid)[0]
+        self.assertEqual((one['fixes']['kept'], one['fixes']['each']), (0, ['add'] * total))
+        for bad in ({'id': rid}, {'id': rid, 'i': total}, {'id': rid, 'i': -1}, {'id': rid, 'i': True}, {'id': rid, 'i': '0'}):
+            self.assertEqual(hs.keep(self.c, 1, bad)[1], 400, bad)
+        self.assertEqual(hs.keep(self.c, 2, {'id': rid, 'i': 0})[1], 404)  # another learner's record
+        self.assertEqual(hs.keep(self.c, 1, {'id': 'a1', 'i': 0})[1], 404)
+        got, status = hs.keep(self.c, 1, {'id': rid, 'i': 0})
+        self.assertEqual((status, got['fixes']['kept'], got['fixes']['each'][0]), (200, 1, 'kept'))
+        card = self.c.execute("SELECT * FROM next_cards WHERE user_id=1 AND source='mistake'").fetchone()
+        self.assertEqual(json.loads(card['extra']).get('rid'), 'hist-end-0000a')
+        self.assertEqual(hs.source_of(self.c, 1, card)['id'], rid)  # the card says where it came from
+        self.assertEqual(hs.keep(self.c, 1, {'id': rid, 'i': 0})[0]['fixes']['kept'], 1)  # again: still one card
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake'").fetchone()[0], 1)
 
     def test_the_mistake_cards_are_found_by_the_rule_that_made_them(self):
         fixes = [{'from': 'He go to School!', 'to': 'He goes to school!', 'why': ''}, {'from': '—', 'to': 'x', 'why': ''},

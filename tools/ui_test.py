@@ -4663,6 +4663,11 @@ def shell_run(pw):
         check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, one solid button (再练一次, back to that practice), how long it is kept',
               rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:1] == ['这次的结果'] and rec['again'].endswith('/output') and rec['solid'] == 1
               and rec['foot'].startswith('练习记录保存 180 天；录音不保存。') and not rec['sideways'], rec)
+        # a correction that is not in 错题本 can be added from the record (phase 2): its card deleted, the record offers
+        # 加进错题本; after a tap the count says it is there again
+        added = pg.evaluate("""async id => { const s = await (await fetch('/api/session')).json(), post = (p, b) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.user.csrf }, body: JSON.stringify(b) }).then(r => r.json());
+          const one = await (await fetch('/api/next/history/' + id)).json(); return { each: one.fixes.each, total: one.fixes.total }; }""", mine[0][0].split('/')[-1])
+        check(dev, '练习记录: a record says for each correction whether it is in 错题本 (as many states as corrections)', len(added['each']) == added['total'], added)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)

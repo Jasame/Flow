@@ -85,11 +85,19 @@
   // 可以写得更好, 原文要点, 示范); 改过的地方 says how many are in 错题本 now (D2: by the real count, they may be fewer).
   async function historyRecord(id) {
     const r = await api('/api/next/history/' + encodeURIComponent(id));
-    const x = r.result || {}, fixes = (x.fixes || x.changes || []).filter(f => f && f.to), kept = r.fixes ? r.fixes.kept : 0;
+    const x = r.result || {};
+    // the corrections in the server's own order (every object of the list), so 「加进错题本」 can name one by its place
+    const each = r.fixes && r.fixes.each ? r.fixes.each : [];
+    const fixes = (x.fixes || x.changes || []).filter(f => f && typeof f === 'object').map((f, i) => ({ f, i, state: each[i] || '' })).filter(o => o.f.to);
+    const kept = r.fixes ? r.fixes.kept : 0;
+    const fixHead = k => `${fixes.length} 处${k ? (k >= fixes.length ? ' · 都在错题本里' : ` · 其中 ${k} 处在错题本里`) : ''}`;
+    const fixGo = k => k ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes" id="histFixGo">去错题本复习这 ${k} 处 ${HIST_GO}</a>` : '<span id="histFixGo"></span>';
     const saved = new Set((r.saved || []).map(s => String(s).toLowerCase()));
     const keep = t => `<button class="hist-keep${saved.has(t.toLowerCase()) ? ' on' : ''}" type="button" data-keep="${esc(t)}"${saved.has(t.toLowerCase()) ? ' disabled' : ''}>${HIST_MARK}<span>${saved.has(t.toLowerCase()) ? '已收藏' : '收藏'}</span></button>`;
     const blk = (h, right, body) => `<section class="hist-blk"><div class="hist-blk-h"><h2>${h}</h2>${right ? `<span>${right}</span>` : ''}</div>${body}</section>`;
     const pair = f => `<div class="hist-fix">${f.from && f.from !== '—' ? `<div class="a" lang="en">${esc(f.from)}</div>` : ''}<div class="b" lang="en">${esc(f.to)}</div>${f.why ? `<div class="w">${esc(f.why)}</div>` : ''}</div>`;
+    // one that did not become a card (AI made more corrections than the first few, or its card was deleted) can be added
+    const fixRow = o => o.state === 'add' ? pair(o.f).replace(/<\/div>$/, `<button class="hist-add" type="button" data-add="${o.i}" data-tap="history-add-mistake">加进错题本</button></div>`) : pair(o.f);
     const summary = x.summary || x.comment || [x.accuracy, x.fluency].filter(Boolean).join(' ');
     const said = r.said && r.said.length ? r.said : x.transcript ? [x.transcript] : [];
     const points = x.points || [], good = x.good || [], better = (x.better || []).filter(b => b && b.to);
@@ -100,8 +108,7 @@
       ${summary ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
       ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${esc(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
       ${good.length ? blk('说得好的句子', '收藏后会在单词里复习', good.map(g => `<div class="hist-say"><span class="t"><b lang="en">${esc(g)}</b></span>${keep(g)}</div>`).join('')) : ''}
-      ${fixes.length ? blk('改过的地方', `${fixes.length} 处${kept ? (kept >= fixes.length ? ' · 都在错题本里' : ` · 其中 ${kept} 处在错题本里`) : ''}`,
-        fixes.map(pair).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 处 ${HIST_GO}</a>` : '')) : ''}
+      ${fixes.length ? blk('改过的地方', `<span id="histFixN">${fixHead(kept)}</span>`, fixes.map(fixRow).join('') + fixGo(kept)) : ''}
       ${better.length ? blk('可以写得更好', '收藏后会在单词里复习', better.map(b => `<div class="hist-say"><span class="t"><b lang="en">${esc(b.to)}</b>${b.why ? `<span>${esc(b.why)}</span>` : ''}</span>${keep(b.to)}</div>`).join('')) : ''}
       ${versions.length ? blk('可以这样写', '收藏后会在单词里复习', versions.map(v => `<div class="hist-say"><span class="t"><b lang="en">${esc(v.text)}</b>${v.why && v.why !== '—' ? `<span>${esc(v.why)}</span>` : ''}</span>${keep(v.text)}</div>`).join('')) : ''}
       ${x.reference ? blk('参考译文', '', `<p class="hist-p" lang="en">${esc(x.reference)}</p>`) : ''}
@@ -113,6 +120,15 @@
       b.disabled = true;
       try { await api('/api/next/cards', { text: b.dataset.keep, meaning: '', context: r.title || '', pack: r.pack || null }); b.classList.add('on'); b.querySelector('span').textContent = '已收藏'; toast('已收藏，会在单词里复习'); }
       catch (e) { b.disabled = false; toast(e.message); }
+    });
+    view.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const a = await api('/api/next/history/keep', { id: r.id, i: Number(b.dataset.add) });
+        r.fixes = a.fixes; b.outerHTML = '<span class="hist-added">已加进错题本</span>';
+        document.getElementById('histFixN').textContent = fixHead(a.fixes.kept); document.getElementById('histFixGo').outerHTML = fixGo(a.fixes.kept);
+        toast('已加进错题本，到期会在「错题和句型复习」里考你');
+      } catch (e) { b.disabled = false; toast(e.message); }
     });
     document.getElementById('histDel').onclick = () => historyDelete(r, () => { location.hash = '#/history'; });
   }

@@ -15,6 +15,7 @@
     '可以这样写': 'Ways to write it', '收藏后会在单词里复习': 'Saved ones are reviewed in Words',
     '改过的地方': 'Corrections', '{n} 处': '{1}', '{n} 处 · 都在错题本里': '{1} · all in your mistake log', '{n} 处 · 其中 {n} 处在错题本里': '{1} · {2} in your mistake log',
     '去错题本复习这 {n} 处': 'Review these {1} in the mistake log', '示范': 'Model answer', 'AI 写的一版': 'A version by AI',
+    '加进错题本': 'Add to mistake log', '已加进错题本': 'Added to mistake log', '已加进错题本，到期会在「错题和句型复习」里考你': 'Added. It will come up in “Review mistakes and patterns” when due',
     '你说的话': 'What you said', '{n} 句 · 文字': '{1} {1|line|lines} · text', '文字': 'Text', '再练一次': 'Practise again',
     '练习记录保存 180 天；录音不保存。': 'Practice history is kept for 180 days. Recordings are not kept.',
     '练习记录保存 180 天；录音不保存。只有你自己看得到。': 'Practice history is kept for 180 days. Recordings are not kept. Only you can see it.',

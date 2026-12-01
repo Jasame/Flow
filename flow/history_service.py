@@ -83,6 +83,26 @@ def _norms(r):
     return out
 
 
+def _norm_of(ch):
+    """One correction's card norm, or '' when it cannot be a card (the rule of _norms, one at a time)."""
+    frm, to = (ch.get('from') or '').strip(), (ch.get('to') or '').strip()
+    if not to or frm in ('', '—') or frm.lower() == to.lower() or len(frm) > 160:
+        return ''
+    return ('fix:' + nx._norm(frm + ' > ' + to))[:300]
+
+
+def _fix_states(c, uid, r):
+    """For each correction, in the result's own order: 'kept' (its card is in 错题本 now), 'add' (it can be added: AI
+    made more corrections than became cards, or the learner deleted the card), or '' (not a card: nothing was wrong
+    before it, or it is too long)."""
+    norms = [_norm_of(ch) for ch in _fixes(r)]
+    have = set()
+    for part in _chunks({n for n in norms if n}):
+        have |= {x['norm'] for x in c.execute("SELECT norm FROM next_cards WHERE user_id=? AND source='mistake' AND norm IN (%s)"
+                                             % ','.join('?' * len(part)), (uid, *part))}
+    return ['kept' if n and n in have else 'add' if n else '' for n in norms]
+
+
 def _chunks(xs, n=500):
     xs = list(xs)
     for i in range(0, len(xs), n):
@@ -378,7 +398,7 @@ def one(c, uid, rid):
     said = [x[1]['heard'] for x in rounds if isinstance(x[1].get('heard'), str)] if rounds else None
     del item['open']
     return {**item, 'lang': r.get('lang') or 'zh', 'minutes': _minutes(kind, r, rounds, row), 'result': r, 'said': said,
-            'fixes': {'total': len(_fixes(r)), 'kept': len(_cards(c, uid, _norms(r)))}, 'saved': _saved(c, uid, r),
+            'fixes': {'total': len(_fixes(r)), 'kept': len(_cards(c, uid, _norms(r))), 'each': _fix_states(c, uid, r)}, 'saved': _saved(c, uid, r),
             'again': _again(c, uid, kind, row['pack'] or '')}, 200
 
 
@@ -449,6 +469,28 @@ def _remove(c, uid, rows, results, mistakes):
             c.execute("DELETE FROM teaching_corrections WHERE kind='feedback' AND ref IN (%s)" % q, part)
         c.execute('DELETE FROM lab_jobs WHERE user_id=? AND id IN (%s)' % q, (uid, *part))
     return gone
+
+
+def keep(c, uid, data):
+    """POST /api/next/history/keep {id, i}: correction i of this record becomes a mistake card, as the first few did
+    when the practice was marked (skills_service.mistakes_from_changes: the same norm, the practice's request id, so
+    the card says 「来自 …」 and goes with the record when the learner chooses so). Nothing new is noted for 周报."""
+    row = _job(c, uid, str(data.get('id') or ''))
+    if not row:
+        return {'error': '没有这条记录'}, 404
+    r, i = _load(row['result']), data.get('i')
+    fixes = _fixes(r)
+    if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(fixes) or not _norm_of(fixes[i]):
+        return {'error': '这一处加不进错题本'}, 400
+    ch, kind = fixes[i], JOB_KINDS[row['kind']]
+    frm, to = (ch.get('from') or '').strip(), (ch.get('to') or '').strip()
+    answer = row['answer'] if 'answer' in row.keys() and isinstance(row['answer'], str) else ''
+    ctx = next((x for x in nx.sentences(answer) if frm.lower() in x.lower()), '')[:600]
+    sk = __import__('skills_service')
+    sk.add_mistake(c, uid, 'fix', to, _norm_of(ch), ch.get('why') or '', ctx, row['skill'], ch.get('node'), row['pack'],
+                   {'from': frm, 'kind': kind, 'rid': str(row['request_id'])}, commit=False)
+    c.commit()
+    return {'ok': True, 'fixes': {'total': len(fixes), 'kept': len(_cards(c, uid, _norms(r))), 'each': _fix_states(c, uid, r)}}, 200
 
 
 def _mistakes(data):
