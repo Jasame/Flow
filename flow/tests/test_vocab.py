@@ -752,6 +752,48 @@ class ReadingLinkedTests(unittest.TestCase):
         self.assertIn('RRULE:FREQ=DAILY', cal); self.assertIn('DTSTART:', cal); self.assertTrue(cal.endswith('\r\n'))
         self.assertTrue(vs.overview(self.c, 1)['reminder']['has_email'])
 
+    def test_on_the_beta_one_reminder_says_todays_plan(self):
+        """提醒统一 (第一期 1e): a part of the day and where the learner is then; the mail says today's plan (随身听 for one
+        out then); nothing when the plan is done or 不用提醒; after a quiet spell once a week; off (语流): 404."""
+        self.addCleanup(nx.phase1_use, '')
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            self.assertEqual(vs.remind(self.c, 1)[1], 404)
+            self.assertEqual(vs.set_remind(self.c, 1, {'slot': 'evening'})[1], 404)
+            self.assertNotIn('scene_default', nx.home(self.c, 1))
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            r, code = vs.remind(self.c, 1)
+            self.assertEqual((code, r['slot'], r['place'], r['hour']), (200, None, None, 20))
+            self.assertTrue(r['today']['title'].startswith('语流 · 今天的计划'))
+            r, _ = vs.set_remind(self.c, 1, {'slot': 'evening', 'place': 'walk'})
+            self.assertEqual((r['slot'], r['place'], r['hour'], r['today']['url']), ('evening', 'walk', 19, '#/walk'))
+            for bad in ({'slot': 'dawn'}, {'place': 'bus'}, {'hour': 9}, {'hour': True}, {'mail': True}):  # 9 is outside 晚上; no email yet
+                self.assertEqual(vs.set_remind(self.c, 1, bad)[1], 400, bad)
+            self.assertEqual(vs.set_remind(self.c, 1, {'hour': 20})[0]['hour'], 20)
+            at = lambda d, h: (datetime.datetime.now(nx.TZ) + datetime.timedelta(days=d)).replace(hour=h, minute=5, second=0).timestamp()
+            self.assertEqual(vs.scene_default(self.c, 1, at(0, 18)), 'listen')
+            self.assertIsNone(vs.scene_default(self.c, 1, at(0, 8)))
+            self.c.execute("UPDATE users SET email='learner@example.test' WHERE id=1"); self.c.commit()
+            self.assertTrue(vs.set_remind(self.c, 1, {'mail': True})[0]['mail'])
+            sent = []
+            send = lambda to, sub, text, html=None: sent.append((sub, text))
+            self.assertEqual(vs.send_reminders(self.c, at(0, 20), send), 1)
+            self.assertIn('路上听一听', sent[0][0]); self.assertIn('#/walk', sent[0][1])
+            self.assertEqual(vs.send_reminders(self.c, at(0, 20) + 60, send), 0)  # once a day
+            # a quiet spell: studied 5 days ago, so only on that weekday, and not pressing
+            self.c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,created) VALUES(1,'reading','gist',1,?)", (time.time() - 5 * 86400,)); self.c.commit()
+            ago = datetime.datetime.fromtimestamp(time.time() - 5 * 86400, nx.TZ).date()
+            days = {d: vs.plan_mail(self.c, 1, at(d, 20)) for d in range(1, 8)}
+            sends = [d for d, m in days.items() if m]
+            self.assertEqual(len(sends), 1, days)
+            self.assertEqual(datetime.datetime.fromtimestamp(at(sends[0], 20), nx.TZ).weekday(), ago.weekday())
+            self.assertIn('想回来的时候', days[sends[0]][0])
+            # 不用提醒: no mail, the mail switch off
+            r, _ = vs.set_remind(self.c, 1, {'slot': 'off'})
+            self.assertEqual((r['slot'], r['mail']), ('off', False))
+            self.assertIsNone(vs.plan_mail(self.c, 1, at(0, 20)))
+
     def test_writing_with_a_studied_word_counts_as_a_review(self):
         cid = nx.save_card(self.c, 1, {'text': 'devise'})[0]['card']['id']
         self.c.execute("UPDATE next_cards SET state='review', stability=5, difficulty=5, last=?, due=? WHERE id=?",

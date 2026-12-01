@@ -1351,6 +1351,10 @@ def home(c, uid, level=None, themes=None, picks_only=False):
         # (第一期, loop.md P1 ②: on the 内测版 it stays while the level is a guess, whatever else was tested; 以后再说 hides it a week)
         out['level_guess'] = prof.get('level_source') == 'guess' and (phase1() or not c.execute('SELECT 1 FROM next_assess WHERE user_id=? LIMIT 1', (uid,)).fetchone())
         out['path'] = sk.daily_path(c, uid, out)
+        if phase1():  # 今日 opens on 随身听 in the learner's own part of the day when they are out then (B1's 2c, B5's 1e)
+            sd = __import__('vocab_service').scene_default(c, uid)
+            if sd:
+                out['scene_default'] = sd
         if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
             out['route'] = __import__('ability_radar').route_brief(c, uid, states)
             out['class_week'] = __import__('class_service').week_item(c, uid)  # 班级本周练: the teacher's pick, not part of the plan
@@ -2158,6 +2162,8 @@ def get(c, uid, path, q):
         return __import__('tour_service').due(c, uid), 200
     if path == '/api/next/tips':  # 使用提示 this account has put away (tour_service.TIPS)
         return __import__('tour_service').tips(c, uid), 200
+    if path == '/api/next/remind':  # 提醒统一 (第一期 1e, the 内测版 only): settings and what a reminder says now
+        return __import__('vocab_service').remind(c, uid) if uid else ({'error': '请先登录'}, 401)
     if path.startswith('/api/next/vocab') or path == '/api/next/review':
         if not uid and path != '/api/next/vocab/test':
             return {'error': '请先登录'}, 401
@@ -2438,7 +2444,7 @@ def post(c, uid, path, data):
         return save_card(c, uid, data)
     if path == '/api/next/cards/delete':
         return delete_card(c, uid, data)
-    if path.startswith('/api/next/vocab/') or path in ('/api/next/review', '/api/next/review/undo'):
+    if path.startswith('/api/next/vocab/') or path in ('/api/next/review', '/api/next/review/undo', '/api/next/remind'):
         import vocab_service
         if path == '/api/next/vocab/met':
             hit = vocab_service.met_in_reading(c, uid, str(data.get('word', ''))[:40])
