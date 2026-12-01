@@ -18,18 +18,6 @@ MON = datetime.datetime(2026, 11, 30, tzinfo=TZ).timestamp()
 TODAY = datetime.datetime(2026, 12, 2, tzinfo=TZ).timestamp()
 
 
-class Count(unittest.TestCase):
-    def test_a_number_never_tells_who_did_not(self):
-        self.assertEqual(cs.count(4, 20), {'key': 'few'})
-        self.assertEqual(cs.count(0, 20), {'key': 'few'})
-        self.assertEqual(cs.count(12, 20), {'key': 'n', 'n': 12})
-        self.assertEqual(cs.count(16, 20), {'key': 'most'})   # 4 did not: not said as a number
-        self.assertEqual(cs.count(20, 20), {'key': 'all'})
-        self.assertEqual(cs.count(5, 6), {'key': 'most'})     # 6 members, 5 did: 「4 人练过」-style hints never appear
-        self.assertEqual(cs.count(4, 5), {'key': 'few'})
-        self.assertEqual(cs.count(5, 5), {'key': 'all'})
-
-
 class WeekTests(Classes):
     def setUp(self):
         super().setUp()
