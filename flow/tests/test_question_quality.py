@@ -177,6 +177,51 @@ class CorpusTests(unittest.TestCase):
         self.assertFalse(content_v50.additive(p, words))
 
 
+class ReorderAnswersTests(unittest.TestCase):
+    """0033 (the owner, 2026-12-01): a running site whose built-in questions get their options in another order converts
+    the learners' answers to the new order, in the same sync, once."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'ra.db'); self.p.start()
+        app.init(); self.c = app.db()
+        self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('learner', 'h')); self.c.commit()
+
+    def tearDown(self):
+        self.c.close(); self.p.stop(); self.tmp.cleanup()
+
+    def test_past_answers_follow_their_options(self):
+        new = next(x for x in content_v50.v5_materials() if len(x['questions']) >= 2)
+        pid = new['id']
+        # the site as it was: question 0 with its options in another order (rotated by one), question 1 as it is
+        old = json.loads(json.dumps(new)); q0 = old['questions'][0]
+        q0['options'] = q0['options'][1:] + q0['options'][:1]; q0['answer'] = (new['questions'][0]['answer'] - 1) % 4
+        self.c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(old, ensure_ascii=False), pid)); self.c.commit()
+        nx._PACKS['key'] = None
+        wrong_old = (q0['answer'] + 1) % 4; picked = q0['options'][wrong_old]
+        self.assertFalse(nx.check(self.c, 1, {'pack': pid, 'index': 0, 'choice': wrong_old})[0]['correct'])
+        nx.check(self.c, 1, {'pack': pid, 'index': 1, 'choice': new['questions'][1]['answer']})
+        choices = [wrong_old, new['questions'][1]['answer']] + [0] * (len(new['questions']) - 2)
+        res = [{'correct': a == q['answer'], 'answer': q['answer'], 'selected': a} for a, q in zip(choices, old['questions'])]
+        self.c.execute("INSERT INTO lab_work(user_id,pack,skill,answer,details,created) VALUES(1,?,'reading',?,?,0)",
+                       (pid, json.dumps(choices), json.dumps({'kind': 'comprehension', 'results': res})))
+        self.c.execute("INSERT INTO lab_work(user_id,pack,skill,answer,details,created) VALUES(1,?,'listening','I heard it',?,0)",
+                       (pid, json.dumps({'kind': 'dictation'})))
+        self.c.commit()
+        self.assertIn(pid, content_v50.sync(self.c))
+        moved = new['questions'][0]['options'].index(picked)
+        ev = {json.loads(r[0])['choice'] for r in self.c.execute("SELECT details FROM learning_events WHERE kind='next-check' AND source=?", (f'next:{pid}:q0',))}
+        self.assertEqual(ev, {moved})  # still the option the learner picked
+        ev1 = {json.loads(r[0])['choice'] for r in self.c.execute("SELECT details FROM learning_events WHERE kind='next-check' AND source=?", (f'next:{pid}:q1',))}
+        self.assertEqual(ev1, {new['questions'][1]['answer']})  # an unchanged question: as it was
+        ans, det = self.c.execute("SELECT answer, details FROM lab_work WHERE details LIKE '%comprehension%'").fetchone()
+        ans, det = json.loads(ans), json.loads(det)
+        self.assertEqual(ans[:2], [moved, new['questions'][1]['answer']])
+        self.assertEqual((det['results'][0]['selected'], det['results'][0]['answer'], det['results'][0]['correct']), (moved, new['questions'][0]['answer'], False))
+        self.assertEqual(self.c.execute("SELECT answer FROM lab_work WHERE details LIKE '%dictation%'").fetchone()[0], 'I heard it')
+        self.assertEqual(content_v50.sync(self.c), [])  # once: nothing more to do
+        self.assertEqual({json.loads(r[0])['choice'] for r in self.c.execute("SELECT details FROM learning_events WHERE source=?", (f'next:{pid}:q0',))}, {moved})
+
+
 class PageTests(unittest.TestCase):
     def test_why_line_on_the_check_page(self):
         if not shutil.which('node'):
