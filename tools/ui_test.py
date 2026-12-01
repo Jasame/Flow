@@ -5068,6 +5068,24 @@ def one_screen_run(pw):
                       ls['first'] <= ls['H'] * 0.58 and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
                 check(dev, f'{where}: no script errors', not errs, errs[:3])
                 ctx.close()
+        # 今日 on a small phone with the 班级试用问卷 line there: it sits under the plan, and the plan's button is whole above
+        # the tabs, at the desk and in 随身听 (场景, on as on the 内测版)
+        ctx = browser.new_context(viewport={'width': 320, 'height': 640}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['veteran']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        pg.goto(BASE + '/#/', wait_until='load'); settle(pg); pg.wait_for_selector('#trialSv', timeout=8000)
+        if pg.query_selector('#view .tv-deck'):
+            pg.click('.vt-today [data-today-view=list]'); pg.wait_for_selector('.today-plan .tv-plan', timeout=6000); settle(pg)
+        small = """() => { const R = s => document.querySelector(s).getBoundingClientRect(), tabs = document.querySelector('.tabs').getBoundingClientRect();
+          return { go: Math.round(R('#view .today-plan .go-next').bottom), tabs: Math.round(tabs.top), plan: Math.round(R('#view .today-plan').bottom), survey: Math.round(R('#trialSv').top),
+            wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
+        for scene in ('desk', 'listen'):
+            pg.click(f'.vt-scene [data-scene={scene}]') if pg.query_selector(f'.vt-scene [data-scene={scene}]:not(.on)') else None
+            pg.wait_for_timeout(400); settle(pg); s = pg.evaluate(small)
+            pg.screenshot(path=str(OUT / f'one-screen-320-today-survey-{scene}.png'))
+            check(dev, f'320×640 今日 ({scene}) with the 问卷 line: the plan\'s button whole above the tabs, the line under the plan',
+                  s['go'] <= s['tabs'] and s['survey'] >= s['plan'] and s['wide'] <= 0 and not errs, (s, errs[:2]))
+        ctx.close()
     finally:
         browser.close()
 
