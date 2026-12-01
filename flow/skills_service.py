@@ -153,7 +153,7 @@ def ability(c, uid, now=None):
     out['vocab'] = {'label': SKILLS['vocab'], 'level': _vocab_level(size), 'count': mastered, 'size': size, 'avg': None, 'weeks': []}
     states = nx.graph_states(c, uid)
     touched = [s for s in states.values() if s['status'] != 'untouched']
-    good = sum(1 for s in states.values() if s['status'] in ('solid', 'used'))
+    good = sum(1 for s in states.values() if s['status'] in ('solid', 'tried', 'used'))
     watch = sum(1 for s in states.values() if s['status'] == 'watch')
     # Judged on the points the learner has actually written with: how many came out right rather than flagged.
     shown = good + watch

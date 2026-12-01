@@ -98,7 +98,11 @@ LEVEL_NODES = {
     'C1': GM.LEVEL_BASE['C1'] + GM.LEVEL_MORE['C1'],
 }
 _GRAMMAR_FOUND = {}  # pack id -> (body length, {point: [sentences]}) for the points grammar_more finds in the text
-STATUS_LABEL = {'untouched': '还没接触', 'met': '读到过', 'used': '用出来过', 'watch': '需要留意', 'solid': '做题已验证'}
+STATUS_LABEL = {'untouched': '还没接触', 'met': '读到过', 'used': '用出来过', 'watch': '需要留意', 'tried': '做对过', 'solid': '做题已验证'}
+# 做题已验证 (the owner, 2026-12-01: one right answer to a four-option question was enough): two different questions
+# answered right without help, and a right answer on a later day than the first (event_service: delayed / transfer).
+# Right answers short of that are 做对过 (tried), not lit up as 已验证.
+SOLID_DISTINCT = 2
 
 _DICT = None
 
@@ -908,7 +912,7 @@ def nodes_meta(c):
 def graph_states(c, uid):
     """Per grammar node: exposure (read), use (wrote), AI flags, and classic evidence state."""
     meta = nodes_meta(c)
-    out = {n: {'node': n, 'met': 0, 'used': 0, 'flags': 0, 'clean': 0, 'evidence': None} for n in meta}
+    out = {n: {'node': n, 'met': 0, 'used': 0, 'flags': 0, 'clean': 0, 'evidence': None, 'proof': None} for n in meta}
     if not uid:
         for v in out.values():
             v['status'] = 'untouched'
@@ -933,13 +937,20 @@ def graph_states(c, uid):
     for n in out:
         rows = [dict(r) for r in c.execute('SELECT * FROM learning_events WHERE user_id=? AND node=? ORDER BY created,id', (uid, n))]
         if rows:
-            out[n]['evidence'] = ev.summarize(n, rows)['state']
+            sm = ev.summarize(n, rows)
+            out[n]['evidence'] = sm['state']
+            # how far it is from 已验证: different questions right, and right again on a later day
+            out[n]['proof'] = {'right': sm['distinct'], 'need': SOLID_DISTINCT, 'later_day': bool(sm['delayed'] or sm['transfer'])}
     for v in out.values():
-        stable = v['evidence'] in ('独立完成一次', '独立完成', '延迟记得', '迁移已有证据')
+        pr = v['proof']
+        right = bool(pr) and pr['right'] > 0
+        stable = right and pr['right'] >= SOLID_DISTINCT and pr['later_day']
         if v['flags'] > v['clean'] or v['evidence'] == '需要巩固':
             v['status'] = 'watch'
         elif stable:
             v['status'] = 'solid'
+        elif right:
+            v['status'] = 'tried'
         elif v['used']:
             v['status'] = 'used'
         elif v['met'] or v['evidence']:
@@ -1047,7 +1058,7 @@ def node_answer(c, uid, data):
         review = GB.schedule(c, uid, q['node'], correct)
         c.commit()
         st = graph_states(c, uid)[q['node']]
-        out.update(status=st['status'], label=STATUS_LABEL[st['status']], review=review)
+        out.update(status=st['status'], label=STATUS_LABEL[st['status']], proof=st['proof'], review=review)
     return out, 200
 
 
@@ -1088,7 +1099,7 @@ def node(c, uid, nid, level=None):
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
             'practice': practice(c, nid), 'review': GB.review_of(c, uid, nid),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
-            'evidence': st['evidence'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
+            'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
             'l1': {'why': l1[0], 'zh': l1[1], 'wrong': l1[2], 'right': l1[3]} if l1 else None,
             'examples': examples[:6], 'materials': [_card(p, done.get(p['id'])) for p in mats[:6]],

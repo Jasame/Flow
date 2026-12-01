@@ -26,7 +26,7 @@
     '登录已过期，请重新登录。登录后会回到这一页。': "You have been signed out. Please sign in again; you'll come back to this page.",
     '今天的 AI 用量已满，北京时间早上 {n} 点恢复。': "Today's AI use is full. It comes back at {1} a.m. Beijing time.",
     '今天的 AI 用量已满，北京时间早上 {n} 点恢复。学材料、背单词、复习和做题照常能用。': "Today's AI use is full. It comes back at {1} a.m. Beijing time. Texts, words, review and exercises still work.",
-    '还没接触': 'Not started', '读到过': 'Seen in a text', '用出来过': 'Used', '需要留意': 'Needs work', '做题已验证': 'Proven in exercises',
+    '还没接触': 'Not started', '读到过': 'Seen in a text', '用出来过': 'Used', '需要留意': 'Needs work', '做对过': 'Answered right', '做题已验证': 'Proven in exercises',
     '美音 · 女': 'American · female', '美音 · 男': 'American · male', '英音 · 女': 'British · female', '英音 · 男': 'British · male',
     // common words of the whole site (buttons, and the TERMS used on more than one page)
     '开始': 'Start', '完成': 'Done', '好的': 'OK', '确定': 'OK', '知道了': 'Got it', '取消': 'Cancel', '关闭': 'Close',
