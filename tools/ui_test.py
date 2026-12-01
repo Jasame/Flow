@@ -1382,6 +1382,26 @@ def ios_audio_run(pw):
             check(dev, f"no script errors (语速 1.5×{', 标准' if query else ''})", not errs, errs[:3])
             pg.evaluate("(m => { const b = m && !m.hidden && m.querySelector('.stop'); if (b) b.click(); })(document.querySelector('.mini-player'))")
             ctx.close()
+        # 语速 0.75× on an iPhone, AI 朗读 sentence by sentence (the user, 2026-12-01: 「变速声音不对」): never through Web
+        # Audio, whose speed moves the pitch; the <audio>, pitch kept, and still 0.75× on the next sentence's new file
+        ctx, pg, errs, asked = page()
+        imp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                          "body: JSON.stringify({title: '慢速', text: t})}).then(r => r.json())",
+                          ['The small café opens at seven every morning. I order the same cup of tea each day. The owner knows my name and my favourite seat. We rarely talk for very long. Outside, the buses are already full of people. By eight the room is warm and loud.', cfg['learners']['phone']['csrf']])
+        assert imp.get('id'), imp
+        pg.evaluate("localStorage.setItem('flow-next-rate', '0.75')")
+        pg.goto(base + '/#/m/' + imp['id'] + '/listen', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+        pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll')
+        pg.evaluate("(() => { window.__rates = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { const a = this; setTimeout(() => { if (/\\/audio\\/(own|tts)\\/|^blob:/.test(a.src) && a.duration > 0.5) window.__rates.push([a.src, a.playbackRate, a.preservesPitch]); }, 120); return p.apply(this, arguments); }; })()")
+        n = len(pg.evaluate('window.__wa.starts')); pg.click('#playAll')
+        try: pg.wait_for_function("new Set((window.__rates || []).map(x => x[0])).size >= 2", timeout=15000)
+        except Exception: pass
+        got = pg.evaluate('window.__rates'); wa = pg.evaluate('window.__wa.starts')[n:]
+        check(dev, '语速 0.75×, AI 朗读: each sentence on its <audio> at 0.75× with the pitch kept, nothing through Web Audio',
+              len({x[0] for x in got}) >= 2 and all(x[1] == 0.75 and x[2] for x in got) and all(w['rate'] == 1 for w in wa), (got[:4], wa))
+        check(dev, 'no script errors (语速 0.75×)', not errs, errs[:3])
+        pg.evaluate("localStorage.removeItem('flow-next-rate'); localStorage.removeItem('flow-progress')")
+        ctx.close()
         # a whole text: <audio> (the lock screen controls it), named, and a pause from outside shows on the page
         ctx, pg, errs, asked = page(narration=True)
         pg.evaluate("location.hash = '#/m/" + pid + "/listen'"); settle(pg, '#playAll'); pg.wait_for_timeout(600)
