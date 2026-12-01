@@ -99,7 +99,8 @@ def _missed(r):
 
 def _shadow_items(rows):
     """跟读's items, from the day's rows (row, result) oldest first: the newest reading of each sentence, with how many
-    times it was read; words, matched and score worked out as the page does (they are not kept)."""
+    times it was read; words (each of the sentence's words in order, ok or not: which one to grey), matched and score
+    worked out as the page does (they are not kept)."""
     by, order = {}, []
     for x, r in rows:
         key = r.get('i') if r.get('i') is not None else r.get('sentence')
@@ -115,7 +116,7 @@ def _shadow_items(rows):
         matched = sum(1 for w in words if w['ok'])
         score = nx.pron_score({**r, 'words': words, 'matched': matched})
         out.append({'sentence': r['sentence'], 'i': r.get('i'), 'score': score['total'] if score else None, 'matched': matched, 'total': len(words),
-                    'missed': [w['w'] for w in words if not w['ok']], 'sounds': r.get('sounds') or [], 'issues': r.get('issues') or [],
+                    'missed': [w['w'] for w in words if not w['ok']], 'words': words, 'sounds': r.get('sounds') or [], 'issues': r.get('issues') or [],
                     'tip': r.get('tip') or '', 'heard': r.get('transcript') or '', 'tries': by[key]['tries'], 'at': int(x['created'])})
     if all(isinstance(it['i'], int) for it in out):
         out.sort(key=lambda it: it['i'])  # in the text's order; 今日好句 is one line

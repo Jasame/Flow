@@ -262,6 +262,8 @@ class HistoryTests(unittest.TestCase):
         d = hs.one(self.c, 1, old['id'])[0]
         self.assertEqual([(it['i'], it['tries'], it['missed']) for it in d['items']], [(0, 2, []), (1, 1, [last1.lower()])])
         self.assertEqual((d['items'][0]['sentence'], d['items'][0]['heard'], d['said'], d['minutes']), (s0, s0, None, 2))
+        self.assertEqual(d['items'][1]['words'][-1], {'w': last1.lower(), 'ok': False})  # where the missed word is, not only which
+        self.assertTrue(all(w['ok'] for w in d['items'][1]['words'][:-1]))
         self.assertEqual((d['fixes'], d['again']), ({'total': 1, 'kept': 1}, '#/m/%s/listen' % pid))
         self.assertEqual(self.items(kind='shadow', pack=pid, limit=1)['total'], 2)  # 「之前练过」 on the 跟读 page
         self.assertEqual(hs.delete(self.c, 1, {'id': old['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 1}, 200))
