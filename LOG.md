@@ -1488,3 +1488,11 @@
   - #562 练习记录：单词读音进记录（一天一条）（测试）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46585621247
+
+### b182 · 2026-12-01 14:25
+- main `b556473`，构建 `a597458`
+- 新合并的 PR（自 b181 起）：
+  - #556 听两句答一句：批改结果里记下服务器出的那道题（AI）
+  - #565 练习记录：单词读音进记录（记录页）（开局和考试、操作指南）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46590128021
