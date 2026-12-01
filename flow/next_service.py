@@ -5,7 +5,7 @@ comparison) -> review only what you saved. The knowledge graph (44 grammar point
 saved expressions) drives what is recommended next, and AI feedback is mapped onto it.
 Guests may read, listen and check answers; saving, AI and progress need an account.
 """
-import datetime, hashlib, json, os, re, time
+import datetime, hashlib, json, os, re, threading, time
 from pathlib import Path
 
 import ai_lang  # 全英文界面: an English page's AI explanations in English (ai_lang.py)
@@ -23,6 +23,33 @@ LEVELS = {
     'C1': {'label': '高级', 'pack': 'B2', 'hard_rank': 9000, 'sample': 'The findings, while hardly conclusive, cast considerable doubt on the assumptions underpinning the policy.',
            'desc': '接近流利，想打磨措辞、语气和风格'},
 }
+# ---------- 路径 × 场景 第一期: the 内测版 switch (the user, 2026-12-01) ----------
+# One large version on the 内测版 first, used and changed there; 语流 (production) later, with a switch of its own then.
+# On where FLOW_CHANNEL=beta (the 内测版 already has it: nothing new on the server), off everywhere else. Every part of
+# 第一期 asks phase1() on the server (off: its routes answer PHASE1_OFF, a 404) and phase1On() in the page (00-head.js,
+# from session.paths); off, every page is as before. app.py sets it at the start of each request (phase1_use).
+# The UI tests' local server sets PHASE1_TEST_COOKIE, and a browser holding that cookie with 1 gets it on, so both states
+# are tested (tools/ui_test.py PHASE1_COOKIE). A real server never sets it.
+PHASE1_TEST_COOKIE = None
+PHASE1_OFF = ({'error': '接口不存在'}, 404)
+_PHASE1 = threading.local()
+
+
+def _beta():
+    return os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta'
+
+
+def phase1_use(cookie_value=''):
+    """This request's switch (app.py, before each GET and POST)."""
+    _PHASE1.on = _beta() or bool(PHASE1_TEST_COOKIE and cookie_value == '1')
+
+
+def phase1():
+    """路径 × 场景 第一期 on for this request: the 内测版 (or a UI test that turned it on)."""
+    on = getattr(_PHASE1, 'on', None)
+    return _beta() if on is None else on
+
+
 MAX_GOALS = 3  # 学英语为了什么: up to three, the first the main one
 GOALS = {'daily': '日常交流', 'work': '工作沟通', 'exam': '考试', 'abroad': '留学和海外生活', 'media': '看懂影视、新闻', 'interest': '兴趣'}
 THEMES = {'campus': '校园学习', 'travel': '旅行生活', 'life': '日常生活', 'work': '职场沟通', 'culture': '文化交流', 'science': '科学素养'}
