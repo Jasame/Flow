@@ -1624,3 +1624,10 @@
   - #613 CI：main 优先排到 MSI，内测版不再被 PR 卡住（发版和构建）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46662751182
+
+### b197 · 2026-12-01 23:24
+- main `c0147d8`，构建 `3fe3c1c`
+- 新合并的 PR（自 b196 起）：
+  - #604 听：B1 以上第一次听先盲听，答 1–2 道听懂题再看原文；「听完了」要真的听过才打勾（听和说、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46678559527
