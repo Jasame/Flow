@@ -177,7 +177,8 @@ if not any(c.lower() in f.lower() for f in fonts for c in b.CHINESE_FONTS):
     sys.exit('the guide PDF has no Chinese font: is fonts-noto-cjk installed?')
 EOF
   "$VENV/bin/python" tools/run_tests.py test_guide test_channels --jobs 4
-  "$VENV/bin/python" tools/run_tests.py --ui --shard 2/5 --out "$check_tmp/ui-out"
+  # one UI share, whatever their number is now (run_tests.py UI_SHARDS: 5 until 2026-12-01, then 6)
+  "$VENV/bin/python" tools/run_tests.py --ui --shard "2/$("$VENV/bin/python" -c 'import sys; sys.path.insert(0, "tools"); import run_tests; print(len(run_tests.UI_SHARDS))')" --out "$check_tmp/ui-out"
   rm -rf "$check_tmp"
   echo "self-check passed"
 fi
