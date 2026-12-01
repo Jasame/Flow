@@ -27,7 +27,7 @@
 .wk-foot .week span{height:5px}
 .wk-foot .week span.today{outline:1.5px solid var(--green);outline-offset:1px}
 .wk-foot .tiny{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-@media (min-width:760px){
+@media (min-width:960px){
   .week-card{padding:18px 20px 14px}
   .wk-tile{padding:0 14px}
   .wk-tile b{font-size:28px}

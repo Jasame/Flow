@@ -54,7 +54,7 @@ DEFAULT_SECONDS = 30
 # ui_test.py has must be in one (tests/test_ci.py checks): a new group goes into the shortest share.
 UI_SHARDS = [
     ['about', 'review-side', 'trial-survey'],                                       # ~585 s ('about' alone ~535)
-    ['layout', 'sprint', 'platforms', 'class'],                                     # ~570 s
+    ['layout', 'sprint', 'platforms', 'class', 'devices'],                          # ~570 s + devices (各种尺寸, B8, ~70 s)
     ['home-app', 'phone-land', 'progress', 'backlog', 'tour', 'privacy'],           # ~575 s
     ['english', 'tablet', 'ux', 'ios-audio', 'wait', 'updates'],                    # ~580 s
     ['one-screen', 'desktop', 'start', 'wechat', 'shell', 'learner'],               # ~570 s
@@ -63,7 +63,8 @@ UI_SHARDS = [
 # Six shares since 2026-12-01 (the user's OK; tests.yml's ui-share matrix and ci_runner.UI_SHARES follow). The times are
 # estimates on the MSI from main run 46609279738 (five shares: 609, 821, 787, 628, 590 s), each group's share of its total
 # taken from the times above scaled by 1.3 (english ~217 s, one-screen ~195 s). On GitHub's machines a share takes about
-# 1.4 times as long: about 10 minutes, under the job's 20.
+# 1.4 times as long: about 10 minutes, under the job's 20. #576's own run on GitHub's machines (before devices): 539, 313,
+# 639, 695, 403, 521 s; devices went into the lightest, share 2.
 
 
 # What the UI tests depend on: the website (flow/, its pages, guide.md, corpus) and the tools that serve and drive it.

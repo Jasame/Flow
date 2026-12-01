@@ -5,7 +5,7 @@
 .sh-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
 .sh-top .kicker{min-width:0}
 .sh-top .offk{flex:none;white-space:nowrap;padding:0;margin:0}
-@media (max-width:759px){
+@media (max-width:959px){
   .study-head{gap:4px}
   .study-head[data-at=listen] .title-en{display:none}
 }
@@ -29,12 +29,12 @@
 .booksel #moreBooks{flex:none;font-weight:600}
 #allBooks{display:grid;gap:14px}
 #allBooks[hidden]{display:none}
-@media (max-width:759px){
+@media (max-width:959px){
   .savebar{position:sticky;bottom:calc(72px + var(--sab));z-index:5;background:var(--bg);padding:10px 0;box-shadow:0 -1px 0 var(--line)}
 }
 
 /* 全部材料: on a phone 范围 and 难度 side by side, 话题 on its own row, so no choice is cut off at 360 px */
-@media (max-width:759px){
+@media (max-width:959px){
   .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
   .filters #ft{grid-column:1/-1}
 }

@@ -12,9 +12,10 @@
 .intro-back{width:44px;display:flex;align-items:center;justify-content:center;padding:0}
 .intro-back svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .intro-back[hidden]{display:flex;visibility:hidden}
-.intro-skip{font-size:15px;justify-self:end;padding:0 8px}
-/* how far along: a short soft bar, no numbers to count down */
-.intro-prog{justify-self:center;display:block;width:min(180px,46vw);height:4px;border-radius:2px;background:var(--sunk);overflow:hidden}
+.intro-skip{font-size:15px;justify-self:end;padding:0 8px;grid-column:3}
+/* how far along: a short soft bar, no numbers to count down. Its own column: on the first step 上一步 is [hidden], which
+   00-base.css makes display:none, and the bar slid into the 52 px first column and off the screen's left edge (B8, 2026-12-01) */
+.intro-prog{grid-column:2;justify-self:center;display:block;width:min(180px,46vw);height:4px;border-radius:2px;background:var(--sunk);overflow:hidden}
 .intro-prog i{display:block;height:100%;background:var(--green);border-radius:2px;transform:scaleX(0);transform-origin:left center;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
 
 /* the steps: 08-intro.js moves them (both at once, sliding and fading, or with a finger). The one button is in the same
@@ -65,6 +66,18 @@
 .intro-opts .opt[aria-pressed=true] .ck path{stroke-dasharray:16;stroke-dashoffset:16;animation:introDraw .3s var(--ease) .05s forwards}
 .intro-opts .main:not([hidden]){animation:introPop .32s cubic-bezier(.34,1.5,.64,1) both}
 @keyframes introPop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+
+/* English (全英文界面) runs longer than Chinese: set a little tighter, so a step takes no more of a small phone */
+html[lang=en] .intro-art{margin-bottom:18px}
+html[lang=en] .intro-d{line-height:1.55}
+html[lang=en] .intro-step.ask .intro-t{font-size:20px;margin-bottom:4px}
+html[lang=en] .intro-step.ask .intro-d{font-size:13.5px}
+html[lang=en] .intro-step.ask .intro-opts{margin-top:12px}
+html[lang=en] .intro .wg-goals{gap:8px}
+html[lang=en] .intro .wg-goals .opt{gap:0;min-height:0;padding:9px 10px}
+html[lang=en] .intro .wg-goals .opt .l{font-size:14.5px;line-height:1.35}
+html[lang=en] .intro .wg-goals .opt .d{font-size:11.5px;line-height:1.35}
+html[lang=en] .intro-h{margin:14px 0 8px}
 
 /* the tab bar's copy, where the real one is; its soft mark moves under the place of the step */
 .intro-tabs{position:absolute;left:0;right:0;bottom:0;z-index:3;display:flex;padding:6px 8px calc(6px + var(--sab));background:var(--paper);

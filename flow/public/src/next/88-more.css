@@ -27,5 +27,5 @@
 .mile.done .mi{background:var(--fill);color:var(--on-fill)}
 .mile .t{display:grid;gap:4px;min-width:0}
 .mile .vbar{height:6px}
-@media (min-width:760px){.gtiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:960px){.gtiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (hover:none){.cf-row:hover,.easy-reader .w:hover{background:none}}
