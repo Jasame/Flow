@@ -138,6 +138,9 @@ class ShippedDataTests(unittest.TestCase):  # corpus_data: what the service load
         tmap = ps.token_map(vocab)
         self.assertTrue(all(tmap[ps.base(p)] is not None for p in ('TH', 'DH', 'V', 'W', 'L', 'N', 'R', 'IY', 'IH', 'AE', 'EH')))
         self.assertIn('Carnegie Mellon', (d / 'CMUDICT-LICENSE.txt').read_text())
+        self.assertIn('Apache License', (d / 'PRON-MODEL-LICENSE-Apache-2.0.txt').read_text())  # the public repo carries each licence
+        notice = (d / 'PRON-NOTICE.txt').read_text()
+        self.assertTrue(all(x in notice for x in ('pron-vocab.json', 'pron-scorer.json', 'cmudict.dict', 'speechocean762', 'CC BY 4.0', 'Apache')))
 
 
 @unittest.skipIf(np is None, 'numpy is not installed (CI is stdlib only)')

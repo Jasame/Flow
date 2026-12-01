@@ -118,6 +118,8 @@ FLOW_FILES=(
   corpus_data/CMUDICT-LICENSE.txt
   corpus_data/ECDICT-LICENSE.txt
   corpus_data/NGSL-LICENSE.txt
+  corpus_data/PRON-MODEL-LICENSE-Apache-2.0.txt
+  corpus_data/PRON-NOTICE.txt
   corpus_data/ai-eval.json
   corpus_data/cmudict.dict
   corpus_data/dictionary-flow.json
