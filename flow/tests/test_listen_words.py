@@ -144,7 +144,7 @@ class LessonTests(unittest.TestCase):
     def test_the_heard_record_is_read_when_it_is_there(self):
         cards = [self.card(last=-(40 - k) * DAY) for k in range(13)]
         fake = types.SimpleNamespace(heard_cards=lambda c, uid, since: {cards[0]: NOW - 3600})
-        with patch.dict(sys.modules, {'heard_service': fake}):
+        with patch.dict(sys.modules, {'relisten_service': fake}):
             self.assertEqual({x['card'] for x in self.full(self.plan())}, set(cards[1:]))
 
     def test_every_word_three_times_in_this_order(self):

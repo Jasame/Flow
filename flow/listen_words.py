@@ -87,12 +87,10 @@ def _buckets(c, uid, now):
 
 
 def _lately_heard(c, uid, now):
-    """{card id: when last heard} for the last two days, from the 「听过」 record (heard_service, 1d); {} until it is there."""
-    try:
-        record = __import__('heard_service')
-    except ImportError:
-        return {}
-    return record.heard_cards(c, uid, now - HEARD_DAYS * fsrs.DAY)
+    """{card id: when last heard} for the last two days, from the 「听过」 record (relisten_service.heard_cards);
+    {} until it is there."""
+    record = getattr(__import__('relisten_service'), 'heard_cards', None)
+    return record(c, uid, now - HEARD_DAYS * fsrs.DAY) if record else {}
 
 
 def choose(c, uid, n, now, heard=None):
