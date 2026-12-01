@@ -59,7 +59,7 @@
 .line .txt{font-family:var(--serif);font-size:18px;line-height:1.6}
 .line .txt.blind{color:transparent;text-shadow:0 0 9px var(--ink);text-shadow:0 0 9px color-mix(in srgb,var(--ink) 55%,transparent);-webkit-user-select:none;user-select:none}
 /* 中文辅助 (07-prefs.js zhHelp): a sentence's Chinese under it, on 听 (in its line, blurred with it in 只听不看) and 读 */
-.line-zh,.sent-zh{display:block;font-family:var(--sans);font-size:14.5px;line-height:1.6;color:var(--muted)}
+.line-zh,.sent-zh{-webkit-user-select:none;user-select:none;display:block;font-family:var(--sans);font-size:14.5px;line-height:1.6;color:var(--muted)}
 .line-zh{margin-top:2px}
 /* 只听不看: the Chinese under a line is blurred with it (its own color had kept it readable, 2026-12-01 audit) */
 .line .txt.blind .line-zh{color:transparent}

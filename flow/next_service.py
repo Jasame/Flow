@@ -171,6 +171,7 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
         # (PRODUCT-CHANGES 2, 2026-11-27): 我的 says 还没设 until then. A row from before with another number chose it.
         c.execute('ALTER TABLE next_profiles ADD COLUMN minutes_set INTEGER NOT NULL DEFAULT 0')
         c.execute('UPDATE next_profiles SET minutes_set=1 WHERE minutes<>10')
+        c.commit()  # with the column, at once: a stop before the next commit would leave it and never set these again
     __import__('ability_radar').path_schema(c)  # 路径: the stage a learner picked (next_profiles.path_stage)
     import vocab_service  # word books, daily plan and FSRS state live on top of next_cards
     vocab_service.schema(c)

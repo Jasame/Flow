@@ -37,13 +37,15 @@
     const count = () => { const w = words(); n.textContent = zh2en ? `${ta.value.length} / ${max}` : `${w} 词`; n.classList.toggle('warn', !zh2en && w > 600); };
     ta.addEventListener('input', count); count();
     if (zh2en) {
-      // the sentence stays the one the draft below was written for (this device; signing out clears it with the drafts)
-      const kept = load('flow-next-draft-write-zh');
+      // the sentence stays the one the draft below was written for (this device; signing out clears it with the drafts),
+      // and only for the account that wrote it, as the drafts are (切换账号 does not sign out)
+      const kz = load('flow-next-draft-write-zh'), kept = kz && typeof kz === 'object' && kz.who === snapOwner() ? kz.v : '';
+      const keep = v => save('flow-next-draft-write-zh', v ? { v, who: snapOwner() } : null);
       let k = Math.max(0, WRITE_ZH.indexOf(kept));
       task.value = kept || WRITE_ZH[k];
-      task.oninput = () => save('flow-next-draft-write-zh', task.value.trim() ? task.value : null);
+      task.oninput = () => keep(task.value.trim() ? task.value : null);
       view.querySelector('#wrNext').onclick = () => {
-        k = (k + 1) % WRITE_ZH.length; task.value = WRITE_ZH[k]; save('flow-next-draft-write-zh', task.value);
+        k = (k + 1) % WRITE_ZH.length; task.value = WRITE_ZH[k]; keep(task.value);
         ta.value = ''; draftDone('write-zh2en'); count(); view.querySelector('#wrOut').innerHTML = '';
       };
     }

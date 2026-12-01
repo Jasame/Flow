@@ -880,7 +880,8 @@ class ZhHelpPageTests(IntroStepsTests):
         self.assertIn("${sentZh(s, 'sent-zh')}", read); self.assertIn("zhHelp() ? ' zh-help' : ''", read)
         # 只听不看 blurs the line: its Chinese too, whose own colour came after the blur's and kept it readable
         css = (self.SRC / '10-pages.css').read_text(encoding='utf-8')
-        self.assertGreater(css.index('.line .txt.blind .line-zh{color:transparent}'), css.index('.line-zh,.sent-zh{display:block'))
+        self.assertGreater(css.index('.line .txt.blind .line-zh{color:transparent}'), css.index('.line-zh,.sent-zh{'))
+        self.assertIn('.line-zh,.sent-zh{-webkit-user-select:none;user-select:none;', css)  # a selection to save never takes the Chinese line
 
     def test_kept_like_the_other_habits_and_turned_on_by_the_zero_start(self):
         prefs = (self.SRC / '07-prefs.js').read_text(encoding='utf-8')
