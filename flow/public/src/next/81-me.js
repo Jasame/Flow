@@ -104,12 +104,21 @@
         <p class="tiny muted">${r.place === 'walk' ? '这个时段打开「今日」，先给你随身听；提醒也说能听的那几项。' : '提醒说今天计划里还剩哪几项。'}</p></div>
       <div class="glist"><label class="grow gswitch gi" for="rmMail"><span class="t">邮件提醒${r.has_email ? '' : '<span class="tiny muted">（先在「账号和隐私」里绑定邮箱）</span>'}</span><input type="checkbox" class="sw-in" id="rmMail" role="switch"${r.mail ? ' checked' : ''}${r.has_email ? '' : ' disabled'}><span class="sw" aria-hidden="true"></span></label>
         <a class="grow" id="rmCal" href="${ics()}" data-tap="remind-calendar"><span class="t">加到手机日历<span class="tiny muted">每天 ${r.hour}:00，不用装 App、不用邮箱</span></span><span class="go" aria-hidden="true">›</span></a>
-        ${app ? '<div class="grow" id="rmAppRow"></div>' : ''}</div>
+        </div>
       ${r.today ? `<p class="tiny muted">现在提醒的话会说：<span data-zh>${esc(r.today.title.replace(/^语流 · /, ''))}。${esc(r.today.body)}</span></p>` : '<p class="tiny muted">今天的计划做完了，今天不会再提醒。</p>'}` : ''}
+      ${app ? '<div class="glist"><div class="grow" id="rmAppRow"></div></div>' : ''}
       <p class="tiny muted">一天最多提醒一次，今天的计划做完了就不提醒；几天没学，就改成一周提醒一次，不催。</p>
       <div class="glist">${grow('rmMailW', '每周进度邮件', weeklyMailLabel(), '', 'me-weekly-mail')}</div>`;
+    // the app's own notification follows the hour (and 不用提醒 turns it off): synced as the word plan page does (50-words.js)
+    const syncApp = async () => {
+      if (!app) return;
+      try {
+        if (r.slot === 'off') { if (typeof FlowApp.notify.off === 'function' && await appOn()) await Promise.resolve(FlowApp.notify.off()); return; }
+        const v = await api('/api/next/vocab'); appNotify({ ...v.reminder, forecast: v.forecast });
+      } catch (e) { /* the app's own business */ }
+    };
     const save = async patch => {
-      try { r = await api('/api/next/remind', patch); } catch (e) { toast(e.message); }
+      try { r = await api('/api/next/remind', patch); syncApp(); } catch (e) { toast(e.message); }
       draw();
     };
     let card = null;
@@ -134,6 +143,10 @@
           try { const v = await api('/api/next/vocab'); appNotify({ ...v.reminder, forecast: v.forecast }); toast(`好，每天 ${r.hour}:00 用 App 通知提醒你`); } catch (e) { toast(e.message); }
           draw();
         };
+        const off = row.querySelector('#rAppOff');
+        if (off) off.onclick = async () => { try { await Promise.resolve(FlowApp.notify.off()); toast('App 通知提醒关了；邮件和日历提醒照旧'); } catch (e) { toast(e.message || '没有关掉，再试一次'); } draw(); };
+        const set = row.querySelector('#rAppSet');
+        if (set) set.onclick = () => { try { FlowApp.notify.settings(); } catch (e) { toast(`可以到${appPlace()[1]}里改`); } };
       });
     };
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">提醒和每周邮件</h2><div class="stack" id="rmBody"></div>

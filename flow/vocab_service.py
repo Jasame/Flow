@@ -1530,7 +1530,10 @@ def send_reminders(c, now=None, send=None):
     for r in once + [x for x in rows if x['user_id'] not in chosen]:
         if nx.phase1() and r['user_id'] not in chosen:  # 提醒统一 (第一期 1e): the day's reminder says today's plan
             c.execute('UPDATE next_reminders SET last_sent=? WHERE user_id=?', (today, r['user_id'])); c.commit()
-            got = plan_mail(c, r['user_id'], now)
+            try:
+                got = plan_mail(c, r['user_id'], now)
+            except Exception as exc:  # one learner's plan must not stop the others' mail
+                print('plan reminder failed:', type(exc).__name__, flush=True); continue
             if not got or weekly(c, r['user_id'], now):
                 continue
             subject, lines, url = got
@@ -1587,7 +1590,7 @@ QUIET_DAYS = 3  # this many days without study: once a week only (the weekday la
 
 
 def _remind_row(c, uid):
-    return c.execute('SELECT slot, place, hour, enabled FROM next_reminders WHERE user_id=?', (uid,)).fetchone()
+    return c.execute('SELECT slot, place, hour, enabled, updated FROM next_reminders WHERE user_id=?', (uid,)).fetchone()
 
 
 def scene_default(c, uid, now=None):
@@ -1610,9 +1613,10 @@ def remind_today(c, uid, now=None, home=None):
     walk = bool(r and r['place'] == 'walk')
     mins = plan.get('left_minutes') or sum(s.get('minutes') or 0 for s in left)
     names = [s['title'].split(' · ')[0] for s in left]
-    if walk and any(s.get('listen') is not None for s in left):
-        ear = [s['title'].split(' · ')[0] for s in left if s.get('listen') is not None]
-        return {'title': f'语流 · 路上听一听，约 {mins} 分钟', 'body': '今天能听的：' + '、'.join(ear[:3]) + '。', 'url': '#/walk'}
+    ear = [s for s in left if s.get('listen') is not None]
+    if walk and ear:  # the minutes of what can be heard only
+        return {'title': f"语流 · 路上听一听，约 {sum(s.get('minutes') or 0 for s in ear) or mins} 分钟",
+                'body': '今天能听的：' + '、'.join(s['title'].split(' · ')[0] for s in ear[:3]) + '。', 'url': '#/walk'}
     return {'title': f'语流 · 今天的计划，约 {mins} 分钟', 'body': f'还有 {len(left)} 项：' + '、'.join(names[:3]) + ('等' if len(names) > 3 else '') + '。', 'url': '#/'}
 
 
@@ -1635,7 +1639,11 @@ def set_remind(c, uid, data, now=None):
     r = _remind_row(c, uid)
     slot = data['slot'] if 'slot' in data else (r['slot'] if r else None)
     place = data['place'] if 'place' in data else (r['place'] if r else None)
-    hour = data['hour'] if 'hour' in data else (SLOTS[slot][2] if 'slot' in data and slot in SLOTS else (r['hour'] if r else 20))
+    if slot is not None and not isinstance(slot, str) or place is not None and not isinstance(place, str):
+        return {'error': '提醒的时段或地点不正确'}, 400
+    hour = data['hour'] if 'hour' in data else (r['hour'] if r else 20)
+    if 'hour' not in data and slot in SLOTS and ('slot' in data or not SLOTS[slot][0] <= hour < SLOTS[slot][1]):
+        hour = SLOTS[slot][2]  # a new part of the day, or an hour set elsewhere (单词 → 调整计划) outside it: the part's own
     mail = bool(data['mail']) if 'mail' in data else bool(r and r['enabled'])
     if slot is not None and slot != 'off' and slot not in SLOTS or place is not None and place not in PLACES:
         return {'error': '提醒的时段或地点不正确'}, 400
@@ -1659,9 +1667,10 @@ def plan_mail(c, uid, now):
     if r and r['slot'] == 'off':
         return None
     today = datetime.datetime.fromtimestamp(now, nx.TZ).date()
-    days = __import__('progress_service').study_days(c, uid, now - 60 * 86400)
-    last = max(days) if days else None
-    quiet = last is not None and (today - last).days >= QUIET_DAYS
+    days = __import__('progress_service').study_days(c, uid)
+    # the last day studied; never yet: the day the reminder was set (a quiet spell counts from there too)
+    last = max(days) if days else (datetime.datetime.fromtimestamp(r['updated'], nx.TZ).date() if r else today)
+    quiet = (today - last).days >= QUIET_DAYS
     if quiet and today.weekday() != last.weekday():
         return None
     t = remind_today(c, uid, now)

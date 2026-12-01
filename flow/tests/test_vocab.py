@@ -770,7 +770,13 @@ class ReadingLinkedTests(unittest.TestCase):
             self.assertEqual((r['slot'], r['place'], r['hour'], r['today']['url']), ('evening', 'walk', 19, '#/walk'))
             for bad in ({'slot': 'dawn'}, {'place': 'bus'}, {'hour': 9}, {'hour': True}, {'mail': True}):  # 9 is outside 晚上; no email yet
                 self.assertEqual(vs.set_remind(self.c, 1, bad)[1], 400, bad)
+            self.assertEqual(vs.set_remind(self.c, 1, {'slot': ['evening']})[1], 400)
             self.assertEqual(vs.set_remind(self.c, 1, {'hour': 20})[0]['hour'], 20)
+            # an hour set on the word plan page (the old reminder) outside 晚上 does not lock the rest: back to the part's own
+            self.c.execute('UPDATE next_reminders SET hour=9 WHERE user_id=1'); self.c.commit()
+            r, code = vs.set_remind(self.c, 1, {'place': 'walk'})
+            self.assertEqual((code, r['hour']), (200, 19))
+            vs.set_remind(self.c, 1, {'hour': 20})
             at = lambda d, h: (datetime.datetime.now(nx.TZ) + datetime.timedelta(days=d)).replace(hour=h, minute=5, second=0).timestamp()
             self.assertEqual(vs.scene_default(self.c, 1, at(0, 18)), 'listen')
             self.assertIsNone(vs.scene_default(self.c, 1, at(0, 8)))
