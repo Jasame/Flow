@@ -14,6 +14,7 @@ import app, flow_admin, class_service as cs  # noqa: E402
 DAY = 86400
 BOSS, INTERN = 'boss@example.com', 'intern@example.com'
 PW = 'correct horse 1'
+FEW = {'key': 'few'}
 
 
 class Classes(unittest.TestCase):
@@ -102,6 +103,18 @@ class Classes(unittest.TestCase):
             c.execute('UPDATE class_members SET joined_at=joined_at-?', (back,))
             c.commit()
         return names
+
+
+class Count(unittest.TestCase):
+    def test_a_number_never_tells_who_did_not(self):
+        self.assertEqual(cs.count(4, 20), {'key': 'few'})
+        self.assertEqual(cs.count(0, 20), {'key': 'few'})
+        self.assertEqual(cs.count(12, 20), {'key': 'n', 'n': 12})
+        self.assertEqual(cs.count(16, 20), {'key': 'most'})   # 4 did not: not said as a number
+        self.assertEqual(cs.count(20, 20), {'key': 'all'})
+        self.assertEqual(cs.count(5, 6), {'key': 'most'})
+        self.assertEqual(cs.count(4, 5), {'key': 'few'})
+        self.assertEqual(cs.count(5, 5), {'key': 'all'})
 
 
 class ConsoleTests(Classes):
@@ -245,8 +258,8 @@ class TeacherTests(Classes):
         st, body = self.me('wanglaoshi', f'/api/next/class/teach?id={cid}')
         self.assertEqual(st, 200)
         self.assertTrue(body['ready'])
-        self.assertEqual((body['members'], body['active_7d']), (6, 4))
-        self.assertEqual([w['studied'] for w in body['weeks']], [0, 0, 2, 4])  # stu04's step and stu00's wrong answer 9 days ago
+        self.assertEqual((body['members'], body['active_7d']), (6, FEW))  # 4 of 6: never a number under 5, nor the 2 who did not
+        self.assertEqual([w['studied'] for w in body['weeks']], [FEW] * 4)  # stu04's step and stu00's wrong answer 9 days ago
         self.assertEqual([(p['node'], p['learners']) for p in body['points']], [(a, 3), (b, 2)])
         self.assertEqual(set(body), {'id', 'name', 'code', 'active', 'min', 'rule', 'ready', 'members', 'active_7d', 'weeks', 'points'})
         for p in body['points']:
@@ -269,7 +282,7 @@ class TeacherTests(Classes):
         self.wrong(self.people[names[0]][2], self.nodes[0][0], now - 3600)
         self.me(names[0], '/api/next/class/leave', {})
         body = self.me('wanglaoshi', f'/api/next/class/teach?id={cid}')[1]
-        self.assertEqual((body['members'], body['active_7d'], body['points']), (5, 5, []))
+        self.assertEqual((body['members'], body['active_7d'], body['points']), (5, {'key': 'all'}, []))
 
     def test_studying_before_joining_is_not_counted(self):
         self.person('wanglaoshi')
@@ -281,7 +294,7 @@ class TeacherTests(Classes):
         self.step(u, joined - 60)
         self.wrong(u, self.nodes[0][0], joined - 60)
         body = self.me('wanglaoshi', f'/api/next/class/teach?id={cid}')[1]
-        self.assertEqual((body['active_7d'], body['points']), (0, []))
+        self.assertEqual((body['active_7d'], body['points']), (FEW, []))
         self.assertEqual((self.console('/classes')[1]['trial_people'], self.console('/classes')[1]['trial_days']), (0, 0))
 
 

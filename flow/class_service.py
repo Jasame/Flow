@@ -40,6 +40,19 @@ STUDY_RULE_EN = ('“Studied” means at least one step in Flow in these 7 days 
                  'listening again, Easy reading, a question or other practice, counted the same way as study days in My progress.')
 
 
+def count(n, total):
+    """A whole-class number as its teacher (or a member) may see it (D2, 2026-12-01): never under MIN, never the number who
+    did not (so a number only while at least MIN did not either), 「全班」 when everyone did.
+    {'key': 'all'|'n'|'most'|'few'}, with 'n' for 'n'."""
+    if total >= MIN and n >= total:
+        return {'key': 'all'}
+    if n < MIN:
+        return {'key': 'few'}
+    if total - n < MIN:
+        return {'key': 'most'}
+    return {'key': 'n', 'n': n}
+
+
 def schema(c):
     c.executescript('''CREATE TABLE IF NOT EXISTS classes(id INTEGER PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE,
       teacher INTEGER REFERENCES users(id), active INTEGER NOT NULL DEFAULT 1, by TEXT NOT NULL DEFAULT '', created REAL NOT NULL,
@@ -302,8 +315,9 @@ def teach(c, uid, cid, now=None):
         out['ready'] = False
         return out, 200
     weeks = _weeks(c, k['id'], now, 4, True)
-    out.update(ready=True, members=len(members), active_7d=len(weeks[-1]),
-               weeks=[{'label': l, 'studied': len(w)} for l, w in zip(_week_labels(now, 4), weeks)],
+    # the numbers as count() words them: never how many did not study (the teacher knows the class's size)
+    out.update(ready=True, members=len(members), active_7d=count(len(weeks[-1]), len(members)),
+               weeks=[{'label': l, 'studied': count(len(w), len(members))} for l, w in zip(_week_labels(now, 4), weeks)],
                points=_points(c, members, now))
     return out, 200
 

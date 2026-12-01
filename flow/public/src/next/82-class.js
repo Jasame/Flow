@@ -173,6 +173,9 @@
     };
   }
 
+  /* A whole-class number as the server words it (class_service.count): never how many did not, nothing under 5. */
+  function classShort(x) { return !x ? '' : x.key === 'all' ? zhEn('全班', 'All') : x.key === 'most' ? zhEn('大部分', 'Most') : x.key === 'few' ? zhEn('不到 5', 'Under 5') : String(x.n); }
+  function classBar(x, top) { return !x ? 3 : x.key === 'all' ? 100 : x.key === 'few' ? 8 : x.key === 'most' ? 88 : Math.max(3, Math.round(x.n / top * 100)); }
   /* ---------- the teacher's page: #/class/<id> ---------- */
   async function classView(id) {
     if (!S.user) { view.innerHTML = '<div class="empty"><p>登录老师的语流账号后，才能看班级汇总。</p><button class="btn primary" id="lg">登录</button></div>'; document.getElementById('lg').onclick = () => openLogin(); return; }
@@ -180,8 +183,9 @@
     const weeks = k.weeks || [], top = Math.max(1, k.members || 1);
     const body = !k.active ? '<div class="card flat"><p>这个班级已经停用：不能再加入，这里也不再显示汇总。需要重新启用，请联系语流。</p></div>'
       : !k.ready ? `<div class="card flat stack-s"><b>班里还不到 ${k.min} 人</b><p class="small muted">满 ${k.min} 人后，这里显示全班的汇总：最近 7 天几人在学、全班最常错的 5 个语法点。为了保护每个学生，人少的时候不出任何数字。</p></div>`
-      : `<div class="card flat stack-s cls-now"><div class="cls-big"><b>${k.active_7d}</b><span>/ ${k.members} 人</span></div><span class="small muted">近 7 天在学</span>
-          <div class="cls-weeks" role="img" aria-label="${zhEn(`近 4 周每周在学人数：${weeks.map(w => w.studied).join('、')}`, `Students who studied in each of the last 4 weeks: ${weeks.map(w => w.studied).join(', ')}`)}">${weeks.map((w, i) => `<div class="w${i === weeks.length - 1 ? ' now' : ''}"><div class="col"><i data-h="${Math.max(3, Math.round(w.studied / top * 100))}"></i></div><b>${w.studied}</b><span>${esc(w.label)}</span></div>`).join('')}</div>
+      : `<div class="card flat stack-s cls-now"><div class="cls-big"><b>${classShort(k.active_7d)}</b>${k.active_7d.key === 'n' ? `<span>${zhEn('人', 'students')}</span>` : ''}</div><span class="small muted">近 7 天在学</span>
+          <div class="cls-weeks" role="img" aria-label="${zhEn(`近 4 周每周在学：${weeks.map(w => classShort(w.studied)).join('、')}`, `Studied in each of the last 4 weeks: ${weeks.map(w => classShort(w.studied)).join(', ')}`)}">${weeks.map((w, i) => `<div class="w${i === weeks.length - 1 ? ' now' : ''}"><div class="col"><i data-h="${classBar(w.studied, top)}"></i></div><b>${classShort(w.studied)}</b><span>${esc(w.label)}</span></div>`).join('')}</div>
+          <p class="tiny muted">${zhEn(`不写总人数和没学的人数：不到 ${k.min} 人写「不到 ${k.min}」，没学的不到 ${k.min} 人写「大部分」。`, `No totals and never how many did not: under ${k.min} shows as “under ${k.min}”, and “most” when fewer than ${k.min} did not.`)}</p>
           <p class="tiny muted">${esc(k.rule)}</p></div>
         <div class="card flat stack-s"><h2 class="h2">近 7 天全班最常错的 5 个语法点</h2>
           ${k.points.length ? `<ol class="cls-points">${k.points.map(p => `<li><a href="#/graph/${encodeURIComponent(p.node)}" data-tap="class-point"><span class="t">${esc(p.title)}</span><span class="small muted">${p.learners} 人错过</span><span class="go small">讲解 ›</span></a></li>`).join('')}</ol>
