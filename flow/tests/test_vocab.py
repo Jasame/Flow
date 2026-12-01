@@ -624,6 +624,21 @@ class WordCapTests(unittest.TestCase):
             self.assertEqual(vs.next_book(self.c, 1, 'cet6'), 'ielts')  # going abroad: 雅思 after 六级
             self.assertIsNone(vs.next_book(self.c, 1, 'gre'))
 
+    def test_the_plan_page_counts_the_exam_floor_under_the_chosen_minutes(self):
+        # 单词每天 30 分钟 and 40 new words a day with an exam to make (a learner, 2026-11-27): the 单词 page said 单词每天
+        # 65 分钟 (the exam's floor) while the plan page worked from 30: 「每天大约能学 18 个新词」, 学完 in 298 days, not 134
+        import exam_sprint
+        self.plan(30, daily=40)
+        with patch('exam_sprint.countdown', return_value={'need': 294, 'book': 'core', 'plan_book': 'core', 'too_many': True, 'suggest': exam_sprint.EASY_MAX}), \
+                patch.object(vs.time, 'time', lambda: self.now):
+            o = vs.overview(self.c, 1)
+        self.assertEqual(o['word_floor'], -(-exam_sprint.EASY_MAX * vs._per_new(0.9) * vs.ANSWER_SECONDS // 60))
+        self.assertEqual(o['cap'], o['word_floor']); self.assertGreater(o['word_floor'], 30)
+        self.assertEqual(o['book']['pace'], 40)  # the server's own estimate: the floor holds 40 new words a day
+        self.assertEqual(vs.fit_new(o['word_floor'], 0.9, vs.ANSWER_SECONDS), 40)
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
+        self.assertIn('const cap = wm ? Math.max(wm, floor) : o.word_auto', js)  # the plan page: the same cap, so the same days
+
     def test_the_plan_keeps_its_word_minutes(self):
         self.plan(8)
         self.assertEqual(vs.plan(self.c, 1)['word_minutes'], 8)
@@ -633,6 +648,31 @@ class WordCapTests(unittest.TestCase):
         o = vs.overview(self.c, 1)
         self.assertEqual(o['word_minutes_options'], list(vs.WORD_MINUTES)); self.assertEqual(o['cap'], 8)
         self.assertEqual(vs.get(self.c, 1, '/api/next/review', {'more': ['1']})[0]['more'], True)
+
+
+class ReviewEndTests(unittest.TestCase):
+    """The end of a round of words: 「忘了的 N 个明天再来」 and 「明天大约复习 N 个」 (forecast[1]) say the same (two learners
+    saw 「明天大约复习 0 个」 over 「忘了的 2 个明天再来」, 2026-11-27)."""
+    setUp, tearDown = BacklogTests.setUp, BacklogTests.tearDown
+    card = BacklogTests.card
+
+    def test_a_word_forgotten_once_comes_back_today_twice_tomorrow(self):
+        self.card('harbour', 'review', self.now - 60)
+        cid = self.c.execute("SELECT id FROM next_cards WHERE norm='harbour'").fetchone()[0]
+        with patch.object(vs.time, 'time', lambda: self.now):
+            r, _ = vs.rate(self.c, 1, {'id': cid, 'rating': 'again'})
+            f = vs.overview(self.c, 1)['forecast']
+        self.assertLess(r['card']['due'], self.day + fsrs.DAY)  # relearning: ten minutes, not tomorrow
+        self.assertEqual((f[0], f[1]), (1, 0))
+        with patch.object(vs.time, 'time', lambda: self.now + 700):
+            r, _ = vs.rate(self.c, 1, {'id': cid, 'rating': 'again'})
+            f = vs.overview(self.c, 1)['forecast']
+        self.assertEqual(r['outcome'], 'tomorrow'); self.assertEqual((f[0], f[1]), (0, 1))
+        # the page counts a word by its latest answer and when it comes back, not every 忘了 as 「明天再来」
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertNotIn('忘了的 ${tally.again} 个明天再来', js)
+        for s in ("missed.set(c.id, res.outcome === 'tomorrow' || !before.offline && n.due >= tmr0())", '个过一会儿再来', '${tmrN} 个明天再来'):
+            self.assertIn(s, js)
 
 
 class ReadingLinkedTests(unittest.TestCase):

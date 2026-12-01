@@ -296,6 +296,7 @@ FLOW_FILES=(
   practice_service.py
   privacy_service.py
   progress_service.py
+  pron_score.py
   quality_service.py
   recite.py
   reference_service.py

@@ -509,6 +509,8 @@ def card_out(r, now=None, level=None, rich=False, c=None):
             norm = r['norm'] or ''
             if r['kind'] == 'question' and norm.startswith('q:') and c is not None:
                 out['passage'] = nx.excerpt(c, r['pack'], out['extra'].get('evidence') or r['meaning'] or '')
+            elif r['kind'] == 'question' and norm.startswith('xq:') and out['extra'].get('passage'):
+                out['passage'] = out['extra']['passage']  # 题型专练 (exam_sprint._mistake): its part of the text, kept on the card
             elif r['kind'] == 'question' and norm.startswith('wq:'):
                 # starting with the question after the one that was missed, so review never repeats the miss first
                 out['variant'] = __import__('word_links').variant(norm[3:], out['extra'].get('item', -1) + 1 + (r['reps'] or 0))
@@ -921,7 +923,7 @@ def _lifecycle(c, uid, r, rating, n, now):
     norm = r['norm'] or ''
     misses = c.execute("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND card=? AND rating='again' AND created>=?",
                        (uid, r['id'], _day_start(now))).fetchone()[0] + (rating == 'again')
-    if r['source'] == 'mistake' and r['kind'] == 'question' and norm.startswith('q:'):
+    if r['source'] == 'mistake' and r['kind'] == 'question' and norm.startswith(('q:', 'xq:')):  # xq: 题型专练's items
         if rating != 'again':
             return 'passed'
         if c.execute("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND card=? AND rating='again'", (uid, r['id'])).fetchone()[0]:
@@ -1104,6 +1106,8 @@ def overview(c, uid):
                      'month_reviews_per_new': {str(k): v for k, v in MONTH_REVIEWS_PER_NEW.items()}},
             # 单词每天 (r28): the choices, and the cap the day's plan gives when the learner sets none
             'word_minutes_options': list(WORD_MINUTES), 'word_auto': word_cap(c, uid, now, {**p, 'word_minutes': 0}) if p else None,
+            # and the floor an exam date puts under any choice (word_cap): the plan page's 「按单词每天 N 分钟」 and its days use it
+            'word_floor': exam_minutes(c, uid, p, now) if p else 0,
             **counts(c, uid, now, cap=word_cap(c, uid, now, p))}
 
 

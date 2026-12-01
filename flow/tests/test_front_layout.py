@@ -184,5 +184,15 @@ class OldSafariTests(unittest.TestCase):
                                         f'{name}: {d} needs a vh value for the same property first (iOS before 15.4)')
 
 
+class KeyHintTests(unittest.TestCase):
+    def test_keyboard_hints_are_left_out_on_touch_screens(self):
+        """空格, 回车, Tab and the ← → labels on buttons tell a phone user nothing: each is shown only when not TOUCH.
+        The shortcut sheet (02-shell.js) opens from the ? key only; 01-en-*.js are the English tables."""
+        hint = re.compile(r"回车或空格|空格键|空格再听|Tab 进入正文|<small>\$\{(?:k \?|\[')")
+        bare = [f'{f.name}:{n}' for f in sorted((NEXT / 'src' / 'next').glob('*.js')) if not f.name.startswith(('01-en', '02-shell'))
+                for n, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1) if hint.search(line) and 'TOUCH ?' not in line]
+        self.assertEqual(bare, [])
+
+
 if __name__ == '__main__':
     unittest.main()

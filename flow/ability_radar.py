@@ -410,13 +410,15 @@ def judged(c, uid, kind, data):
         if not 40 <= len(nx.WORD.findall(text)) <= 260:
             return {'error': '写 40–260 个英文词'}, 400
     dims = RUBRIC[kind]
+    valid = set(nx.nodes_meta(c))
     system = ('你是英语' + ('口语' if kind == 'speaking' else '写作') + '评估老师，按 CEFR 能力描述评估一位中国学习者这一次表现出的水平。'
               '只评估这段' + ('录音' if kind == 'speaking' else '文字') + '本身，不要因为话题难易加减分；口音不算错，只看别人能不能听懂。'
               '给出等级（A1/A2/B1/B2/C1）和在这个等级里的位置（0 到 1，0.5 是典型水平），四个维度各 1–5 分。'
+              '列出' + ('录音' if kind == 'speaking' else '文字') + '里确实写错或说错的地方（最多 4 条，没有就给空数组），'
               '最后写一个做得好的地方和两条最重要的改进建议，都用' + __import__('ai_lang').word() + '、具体到能马上练。只输出 JSON。' + __import__('ai_lang').tail())
     user = (f'题目：{question}\n' + ('学习者的回答是一段录音，请先忠实转写。' if audio else '学习者写的：\n' + text) +
             '\n\n输出 JSON：{' + ('"transcript":"转写",' if audio else '') + '"level":"A1|A2|B1|B2|C1","position":0到1的数字,'
-            '"scores":{' + ','.join(f'"{k}":1-5' for k, _ in dims) + '},"strength":"' + __import__('ai_lang').word() + '：做得好的地方","next":["' + __import__('ai_lang').word() + '改进建议1","' + __import__('ai_lang').word() + '改进建议2"]}')
+            '"scores":{' + ','.join(f'"{k}":1-5' for k, _ in dims) + '},"fixes":[' + out.fix() + '],"strength":"' + __import__('ai_lang').word() + '：做得好的地方","next":["' + __import__('ai_lang').word() + '改进建议1","' + __import__('ai_lang').word() + '改进建议2"]}')
 
     def convert(raw):
         if not isinstance(raw, dict) or raw.get('level') not in BANDS or not isinstance(raw.get('scores'), dict):
@@ -425,6 +427,7 @@ def judged(c, uid, kind, data):
         pos = max(0.0, min(1.0, float(pos))) if isinstance(pos, (int, float)) and not isinstance(pos, bool) else 0.5
         return {'level': raw['level'], 'position': pos, 'transcript': out._clean(raw.get('transcript') or '', 0, 2000) if audio else '',
                 'scores': {k: max(1, min(5, int(raw['scores'].get(k) or 1))) for k, _ in dims},
+                'fixes': out._fixes(raw.get('fixes'), valid)[:4],
                 'strength': out._clean(raw.get('strength') or '', 0, 300),
                 'next': [out._clean(x, 1, 300) for x in (raw.get('next') or [])[:2] if isinstance(x, str) and x.strip()]}
 
@@ -435,7 +438,11 @@ def judged(c, uid, kind, data):
         r = result['result']
         idx = START[r['level']] + 20 * r['position']
         result['result']['index'] = round(idx, 1)
-        result['result']['recorded'] = record(c, uid, kind, idx, {'question': question, 'scores': r['scores'], 'level': r['level']})
+        rid = str(result.get('request_id') or data.get('request_id', ''))
+        # rid: this feedback in lab_jobs, for 练习记录 (history_service.one)
+        result['result']['recorded'] = record(c, uid, kind, idx, {'question': question, 'scores': r['scores'], 'level': r['level'], 'rid': rid})
+        # what the AI found wrong goes to 错题本, as an essay's or a role-play's corrections do (the page promises it)
+        __import__('skills_service').mistakes_from_changes(c, uid, r.get('fixes'), text or r['transcript'], kind, limit=4, request_id=rid, kind='assess')
     return result, status
 
 

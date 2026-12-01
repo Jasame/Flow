@@ -79,6 +79,14 @@ python3 tools/audit_meanings.py --min-rank 0        # 连最常用的 150 个词
 - 32 个 -ing 词的音标原来只是原形的读音（changing [tʃendʒ]、buying [bai]），另有 umm、thirds、web-based 等 9 个明显错的，
   在 `phonetics` 里逐个写对，现在共 117 条。
 
+## 2026-11-27 学习者反馈
+
+- hi 只有「喂」（打电话的说法），改成「你好, 嗨」；toilet 去掉古义「梳妆」。
+- 商务英语（BSL）词书里的词，ECDICT 只留了日常义或把经济义标成 `[经]`（被 `_ec_meaning()` 去掉）：equity「公平」、
+  dividend「被除数」、portfolio「皮包」、sponsorship「教父的地位」。释义是全站共用的，所以把今天最常用的商务义放前面，
+  原来的常用义留在后面：equity 股本、股权，dividend 股息、红利，portfolio 投资组合、作品集，sponsorship 赞助。
+- 卡片上的「雅思 · GRE」是 ECDICT 的考试标签（这个词在哪些考试词表里），和正在背哪本词书无关，没有改。
+
 ## 还没做的
 
 - 目前没有已知的机械问题；审计还剩 ie、etc、mm、ohp 四个按缩写使用的词。

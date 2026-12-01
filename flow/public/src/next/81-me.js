@@ -96,7 +96,7 @@
     const words = st.word_cards;
     return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : `、${words} 个词`}`;
   }
-  async function meView(fold) {
+  async function meView(fold, fresh) {
     if (!S.meta) S.meta = await api('/api/next/meta');
     if (ME_FOLDS[fold]) ME_OPEN[fold] = true;  // #/me/account, #/me/help
     const p = (S.home && S.home.profile) || S.guest || {}, u = S.user, st = S.home && S.home.stats;
@@ -153,6 +153,9 @@
       ${u ? '<div class="me-out"><button class="grow danger" id="out" type="button"><span class="t">退出登录</span></button></div></div></div>' : ''}`;
     document.body.classList.toggle('wide-me', !!u);  // route() takes it off again (clearWide)
     view.querySelectorAll('details.me-fold').forEach(d => d.addEventListener('toggle', () => { ME_OPEN[d.dataset.fold] = d.open; }));
+    // 累计 N 篇 and this week's days come from the home data, which may be from before the text just finished (a learner,
+    // 2026-11-27: 学完一整篇，我的 still said 累计 0 篇): asked again, the page drawn again quietly if anything changed (as 练习)
+    if (u && !fresh) { const drawnFor = location.hash; refreshHome().then(changed => { if (changed) redrawQuietly(drawnFor); }).catch(() => {}); }
     const opened = ME_FOLDS[fold] && document.getElementById('meFold-' + fold);
     if (opened) requestAnimationFrame(() => opened.scrollIntoView({ block: 'start', behavior: 'auto' }));
     const lg = document.getElementById('lg'); if (lg) lg.onclick = () => openLogin();
