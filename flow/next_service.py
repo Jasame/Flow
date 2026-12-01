@@ -1001,11 +1001,14 @@ def node(c, uid, nid, level=None):
 # ---------- home & library ----------
 
 def _card_norms(c, uid):
-    """(shown text, norm, source) of the learner's saved and studied items; very common book words are left out."""
+    """(shown text, norm, source) of the learner's saved and studied items; very common book words are left out, and
+    so are the book words added today: they were chosen from today's texts, which must not change for having them."""
     if not uid:
         return []
+    today = datetime.datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     return [(r['text'], r['norm'], r['source']) for r in c.execute(
-        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND (source='saved' OR COALESCE(rank, 99999)>3000)", (uid,))]
+        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND (source='saved' OR COALESCE(rank, 99999)>3000)"
+        " AND NOT (COALESCE(source,'')='book' AND created>=?)", (uid, today))]
 
 
 def suits_goal(p, goal):

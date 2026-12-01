@@ -516,6 +516,17 @@ def _coming(book, have, skip):
     return [(rank, w) for rank, w in book_words()[book] if w not in have and not (skip and rank <= skip)]
 
 
+def _verb_form(w, d):
+    """A headword that looks like a verb's -ing or -ed form (saying, competing): in a text it is usually the verb, with
+    another meaning than the card's, so it is not taken early."""
+    for end in ('ing', 'ed'):
+        stem = w[:-len(end)]
+        if w.endswith(end) and len(stem) > 1:
+            if stem in d or stem + 'e' in d or (len(stem) > 2 and stem[-1] == stem[-2] and stem[:-1] in d):
+                return True
+    return False
+
+
 def _read_today_first(c, uid, ahead, need):
     """The coming words with those in today's recommended texts first (today's text, then the next two), so a new word
     is met in reading the same day; the rest keep the book's order. Only the next TEXT_REACH words are looked at, so
@@ -526,9 +537,14 @@ def _read_today_first(c, uid, ahead, need):
     except Exception:  # noqa: BLE001 - the day's words never depend on the recommendations working
         return ahead
     place = {pid: k for k, pid in enumerate(texts)}
+    d = nx.dictionary()
 
     def first_text(item):
-        return min((place[pid] for pid, _, _ in idx.get(item[1], ()) if pid in place), default=len(place))
+        w = item[1]
+        if _verb_form(w, d):
+            return len(place)
+        # only where the text writes it small: "Mrs Carter" is not the word cart, "Lena Brooks" not brook
+        return min((place[pid] for pid, _, form in idx.get(w, ()) if pid in place and form[:1].islower()), default=len(place))
     reach = max(TEXT_REACH, need)
     return sorted(ahead[:reach], key=first_text) + ahead[reach:]  # a stable sort: book order within each text
 

@@ -82,6 +82,22 @@ class VocabTests(unittest.TestCase):
         got = [r['norm'] for r in self.c.execute('SELECT norm FROM next_cards ORDER BY id')]
         self.assertEqual(got[:min(5, len(here))], here[:5])
 
+    def test_names_and_verb_forms_are_not_taken_early(self):
+        idx = {'cart': [('t', 0, 'Carter')], 'saying': [('t', 1, 'saying')], 'running': [('t', 1, 'running')], 'oven': [('t', 2, 'oven')]}
+        ahead = [(1, 'apple'), (2, 'cart'), (3, 'saying'), (4, 'running'), (5, 'oven')]
+        with patch.object(nx, 'home', return_value=['t']), patch.object(vs, 'examples_index', return_value=(idx, {})):
+            self.assertEqual([w for _, w in vs._read_today_first(self.c, 1, ahead, 5)], ['oven', 'apple', 'cart', 'saying', 'running'])
+
+    def test_adding_the_words_does_not_change_todays_texts(self):
+        for book, level in (('gre', 'C1'), ('high', 'C1'), ('cet6', 'B2')):
+            self.c.execute('DELETE FROM next_cards'); self.c.execute('DELETE FROM next_vocab_plans'); self.c.commit()
+            nx.save_profile(self.c, 1, {'level': level, 'goal': 'exam'})
+            self.assertEqual(vs.save_plan(self.c, 1, {'book': book, 'daily_new': 20})[1], 200)
+            self.c.execute('DELETE FROM next_cards'); self.c.commit()
+            before = nx.home(self.c, 1, picks_only=True)
+            self.assertGreater(vs.introduce(self.c, 1), 3, book)  # as many as the day's minutes hold
+            self.assertEqual(nx.home(self.c, 1, picks_only=True), before, book)
+
     def test_new_words_keep_the_book_order_without_recommendations(self):
         ahead = [(1, 'a'), (2, 'b')]
         with patch.object(nx, 'home', side_effect=RuntimeError('no')):
