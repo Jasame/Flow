@@ -1680,3 +1680,10 @@
   - #627 改完再写一遍：批改以后把改过的地方自己再写出来（开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46707748386
+
+### b204 · 2026-12-02 02:48
+- main `d3e7bf3`，构建 `d98a925`
+- 新合并的 PR（自 b203 起）：
+  - #622 随身听：播放页（章节、锁屏、断点续听、离线缓存、听完页；内测版）（听和说、开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 7 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46718803097
