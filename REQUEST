@@ -1,3 +1,3 @@
-a597458ef41c4dbdb680bc5bdf5404c805cb1b34 e0c42451ab8327259c5c93b0c956b3898bfc5f41f4be71f4bdf79e9f0c74a7d0 e2e light ref=build-b556473b5eb0 tag=b182 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b182 main: Merge pull request #565 from Jasame/history-say-ui = build of b556473b5eb0
+a296f56711ea9b1348dc5af6deda3d6c951b1989 ffade260818d53a2a7f5bb7a82f1bc4b8c554e4a3aeab5b3ee91ef63fc188d91 e2e light ref=build-15ffa2649e8a tag=b183 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b183 main: Merge pull request #568 from Jasame/ledger-tts-speed = build of 15ffa2649e8a
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
