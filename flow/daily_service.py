@@ -170,7 +170,7 @@ def bailian_provenance(text,meta):
  text=re.sub(r'([.!?])((?:\s*\[ref_\d+\])+)',r'\2\1',text)  # a mark after the full stop belongs to that sentence
  brief=re.sub(r'\s+([,.;:!?])',r'\1',REF.sub('',text)).strip()
  sources,where,supports=[],{},[]
- for sentence in re.split(r'(?<=[.!?])\s+',text):
+ for sentence in __import__('next_service').sentences(text):  # as the page splits the brief (no break after Mr.)
   ids=[]
   for n in REF.findall(sentence):
    r=results.get(int(n))
@@ -221,7 +221,7 @@ def fit_quote(quote,body):
  """The sentence of the text a grammar point quotes, as the text has it. A model copying a sentence often turns a
  quote mark into another, drops the final full stop or doubles a space (one in five samples, 2026-11-25): compared
  without those, a match is replaced by the text's own sentence; anything else is not in the text (None)."""
- from lab_service import sentences
+ from next_service import sentences
  if not isinstance(quote,str) or not quote.strip():return None
  if quote in body:return quote
  norm=lambda t:re.sub(r'\s+',' ',t.translate(_QUOTES)).strip().rstrip('.!?').strip()

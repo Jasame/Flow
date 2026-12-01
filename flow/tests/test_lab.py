@@ -29,7 +29,7 @@ class LabTests(unittest.TestCase):
   a,status=self.post('comprehension',data);self.assertEqual(status,200);self.assertTrue(all(q['correct'] for q in a['details']['results']))
   b,status=self.post('comprehension',data);self.assertEqual(a,b)
   self.assertEqual(self.post('comprehension',{**data,'choices':[0,0]})[1],409)
-  target=lab.sentences(p['body'])[p['dictation_index']]
+  target=lab.dictation_line(p)
   d,status=self.post('dictation',{'pack':p['id'],'skill':'listening','answer':target.upper(),'save_id':'lab-listening-001'});self.assertEqual(status,200);self.assertEqual(d['details']['accuracy'],100)
   self.assertIn('不代表听力',d['details']['note'])
   self.assertEqual(self.get('/history',uid=2)[0]['items'],[])
@@ -86,4 +86,36 @@ class LabTests(unittest.TestCase):
   modified=studio_setup.update_vhost(source);self.assertIn(str(studio_setup.EXTENSION),modified);self.assertEqual(studio_setup.update_vhost(modified),modified)
   self.assertIn('proxy_request_buffering off;',studio_setup.ROUTE);self.assertIn('client_body_buffer_size 3m;',studio_setup.ROUTE)
   with self.assertRaises(ValueError):studio_setup.update_vhost(source.replace('flowlang.cn','other.example'))
+class SplitTests(unittest.TestCase):
+ """lab_service, daily_service and practice_service split a text as next_service.sentences does (no break after Mr.,
+ 0018); every built-in material is run through the old split and the new one. The narration was recorded on
+ next_service's split (tools/gen_audio.py), which is now everyone's; the one thing kept on the old split is a pack's
+ dictation_index, so where a material's split changed its dictation line is still the line it was."""
+ OLD=staticmethod(lambda b:[s.strip() for s in __import__('re').split(r'(?<=[.!?])\s+',b) if s.strip()])
+ def test_every_built_in_material_through_the_old_and_the_new_split(self):
+  import next_service as nx,practice_service as ps
+  from content_v50 import all_materials
+  changed,moved={},[]
+  for p in all_materials():
+   old,new=self.OLD(p['body']),lab.sentences(p['body'])
+   self.assertEqual(new,nx.sentences(p['body']),p['id'])  # the pages' and the narration's split
+   self.assertEqual(' '.join(new).split(),' '.join(old).split(),p['id'])  # cut in other places, nothing lost or added
+   if old!=new:
+    changed[p['id']]=(len(old),len(new))
+    di=p.get('dictation_index')
+    if isinstance(di,int) and (di>=len(new) or new[di]!=old[di]):moved.append(p['id'])
+   if isinstance(p.get('dictation_index'),int):
+    lab.validate_pack(json.loads(json.dumps({k:p[k] for k in ('title','body','level','theme','speaking','writing','questions','vocabulary','dictation_index')})))
+    self.assertEqual(lab.dictation_line(p),old[p['dictation_index']],p['id'])  # kept: the stored index still means the old line
+   self.assertEqual(ps.metadata(p)['sentences'],len(new),p['id'])
+  # which ones change (a quotation's closing mark, Mr. and the like): seen here when the corpus changes
+  self.assertTrue(changed,'no built-in material changes its split: the old splitter can go')
+  self.assertTrue(all(n!=o for o,n in changed.values()))
+  self.assertTrue(set(moved)<=set(changed))
+ def test_mr_no_longer_breaks_a_sentence_in_the_other_splitters(self):
+  import daily_service as ds
+  body='Hi Mr. Chen, thanks for the notes. See you on Monday.'
+  self.assertEqual(lab.sentences(body),['Hi Mr. Chen, thanks for the notes.','See you on Monday.'])
+  self.assertEqual(ds.fit_quote('Hi Mr.  Chen, thanks for the notes',body),'Hi Mr. Chen, thanks for the notes.')  # a doubled space: the text's own sentence (the old split had none)
+  self.assertEqual(__import__('practice_service').metadata({'id':'x','level':'B1','body':body})['sentences'],2)
 if __name__=='__main__':unittest.main()
