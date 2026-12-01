@@ -250,6 +250,30 @@ def _use_day(c, uid, prof, now, start):
     return bool(days) and max(days) == ps._local(last).date()
 
 
+def _weak_step(c, uid, skill, pick, today_kinds, kind_n, start):
+    """The weak spot's exercise, two or three minutes: (the step, its minutes)."""
+    pid = pick['id']
+    if skill == 'listening':
+        n = kind_n.get('dictation', 0)
+        return {'key': 'dictate', 'title': '听写三句', 'sub': f'练耳朵，也练拼写 · 今天 {min(3, n)}/3', 'href': f'#/m/{pid}/listen', 'done': n >= 3}, 3
+    if skill == 'reading':
+        n = __import__('easy_reading').read_today(c, uid, start)
+        return {'key': 'easy', 'title': '轻松读一篇', 'href': '#/easy', 'done': bool(n),
+                'sub': f'今天读了 {n} 篇' if n else '比你的水平低一点，只读不做题'}, 3
+    if skill == 'speaking' and _two_ready():
+        return {'key': 'two', 'title': '听两句、答一句', 'sub': '听完用一句话回答', 'href': f'#/two/{pid}', 'done': 'two' in today_kinds}, 3
+    if skill == 'grammar':
+        n = c.execute("SELECT COUNT(*) FROM learning_events WHERE user_id=? AND source LIKE 'next-node:%' AND created>=?", (uid, start)).fetchone()[0]
+        return {'key': 'grammar', 'title': '语法复习', 'sub': f'今天做了 {n} 题' if n else '4 道题混着做',
+                'href': '#/mix' if nx.GB.mix_nodes(c, uid) else '#/mix/more', 'done': n >= 4}, 2
+    if skill == 'vocab':
+        n = c.execute('SELECT COUNT(*) FROM next_word_practice WHERE user_id=? AND created>=?', (uid, start)).fetchone()[0]
+        return {'key': 'confuse', 'title': '辨析容易混的词', 'sub': '选一组做几道题', 'href': '#/words/confuse', 'done': n >= 4}, 2
+    # writing, and speaking where 听两句 is not there: one sentence modelled on today's text
+    key, title, sub = MODEL
+    return {'key': key, 'title': title, 'sub': sub, 'href': f'#/m/{pid}/output', 'done': 'rewrite' in today_kinds}, OUT_MIN[key]
+
+
 def daily_path(c, uid, home, now=None):
     """Today's plan packed into the learner's minutes (time_budget, r28 第 1 段). Every step says about how long it takes
     ('minutes') and which part of the day's budget it uses ('part'). 必做 ('group': 'must') holds the words, today's text
@@ -272,6 +296,9 @@ def daily_path(c, uid, home, now=None):
     drill = getattr(exams, 'drill_step', None)  # 考试小练 (r28 第 4 段); until it exists exam learners keep the usual day
     five = tb.tier(minutes) == 5
     use_day = five and _two_ready() and _use_day(c, uid, prof, now, start)
+    # 弱项位 (第一期): the weakest skill's exercise in 必做 from 10 minutes a day. Not with 按我的学习记录推荐 off, and
+    # chosen only where it can be placed (a day back keeps its own short list).
+    focus = __import__('ability_radar').todays_focus(c, uid, now) if nx.phase1() and minutes >= 10 and nx.follows_records(prof) else None
     b = tb.budget(minutes, exam=bool(drill) and (prof.get('goal') == 'exam' or sprinting), use_day=use_day)
     # The words step is capped (r28 第 3 段): vocab_service sizes the day's share once it takes the cap. At 5 minutes the
     # words day holds two days' share (B2: the use day between), the use day the usual one, for those who want it.
@@ -309,6 +336,8 @@ def daily_path(c, uid, home, now=None):
                 half = home.get('resume') if home.get('resume') and 'check' not in (home['resume'].get('steps') or []) else None
                 pick = half or _easier(c, uid, prof.get('level') or 'B1', now) or pick
                 done_steps = set()
+    if focus and not back and pick:
+        b = tb.budget(minutes, exam=bool(drill) and (prof.get('goal') == 'exam' or sprinting), use_day=use_day, weak=True)
     steps = []
 
     def add(step, mins, parts, rank, must=None):
@@ -486,6 +515,13 @@ def daily_path(c, uid, home, now=None):
     if minutes >= 15 and key != 'dictate' and pick:
         add({'key': 'dictate', 'title': '听写三句', 'sub': f"练耳朵，也练拼写 · 今天 {min(3, kind_n.get('dictation', 0))}/3", 'href': f"#/m/{pick['id']}/listen",
              'done': kind_n.get('dictation', 0) >= 3}, 3, ('other',), 12)
+    if b['weak']:
+        step, mins = _weak_step(c, uid, focus, pick, today_kinds, kind_n, start)
+        had = next((x for x in steps if x['key'] == step['key']), None)
+        if had:  # already on the list (the output step, 语法复习 …): that one is the weak spot
+            step, mins = {k: v for k, v in had.items() if not k.startswith('_') and k != 'minutes'}, had['minutes'] or mins
+            steps.remove(had)
+        add({**step, 'title': '弱项：' + step['title'], 'weak': focus}, mins, ('output',), 2.5, must=True)
     if back:  # the day back: words, 复听 when it fits, a text; output, grammar and the rest from tomorrow
         steps = [s for s in steps if s['key'] in BACK_KEEP]
     # Packing: part by part in rank order, a step is 必做 if its part has its minutes left (a minute over is fine).
