@@ -4425,15 +4425,16 @@ def review_side_run(pw):
         # the owner's Mac (2026-11-28, 「下面认不认识那个栏目要固定，中间可以上下滑动」): on a computer too the buttons stay at
         # the bottom of the window, in the same place on both sides, and the line on top (结束 · 撤销 · 简|详) under the top
         # bar; a long 详细 answer scrolls between them, and at its end nothing of it is behind the buttons
-        pg.set_viewport_size({'width': 1280, 'height': 600})
+        # 480 high: the 详细 answer longer than the window (from 960 there is no top bar, so 600 held it all)
+        pg.set_viewport_size({'width': 1280, 'height': 480})
         pg.evaluate("localStorage.setItem('flow-card-view-review', 'detailed'); localStorage.setItem('flow-card-view-new', 'detailed')")
         go(pg, '#/cards'); go(pg, '#/review'); pg.wait_for_selector('.ractions [data-claim]', timeout=8000); pg.wait_for_timeout(400)
         f = pg.evaluate(FIXED_BAR_JS)
         pg.keyboard.press('ArrowRight'); pg.wait_for_selector('#view .open-card', timeout=4000); pg.wait_for_timeout(400)
         b0 = pg.evaluate(FIXED_BAR_JS)
         pg.evaluate("window.scrollTo(0, document.scrollingElement.scrollHeight)"); pg.wait_for_timeout(300); b1 = pg.evaluate(FIXED_BAR_JS)
-        check(dev, 'a computer (1280×600): the buttons at the bottom of the window on both sides, the same place, before and after scrolling the answer',
-              f['bottom'] == b0['bottom'] == b1['bottom'] and b1['bottom'] <= b1['H'] and b1['bottom'] >= b1['H'] - 40, [f, b0, b1])
+        check(dev, 'a computer (1280×480): the buttons at the bottom of the window on both sides, the same place, before and after scrolling the answer',
+              f['bottom'] == b0['bottom'] == b1['bottom'] and b1['bottom'] <= b1['H'] and b1['bottom'] >= b1['H'] - 60, [f, b0, b1])  # the 1 / 12 line is under them
         check(dev, 'a computer: the line on top stays under the top bar while the answer scrolls, and nothing of the answer is behind the buttons at its end',
               b1['scrolled'] > 0 and abs(b1['head'] - b1['barH']) <= 1 and b1['last'] <= b1['top'] + 1, [b0, b1])
         ctx.close()
@@ -6414,7 +6415,7 @@ def devices_run(pw):
             else:
                 # the owner's rules (2026-11-25/26): the word in one place at the top on both sides and from card to card,
                 # the buttons in one place on both sides; here they are not in the top corner of an empty screen either
-                spot = "(() => { const a = document.querySelector('.review .ractions'), w = document.querySelector('.review .wordbig'); return a && w ? [Math.round(w.getBoundingClientRect().top), Math.round(a.getBoundingClientRect().top)] : null; })()"
+                spot = "(() => { const a = document.querySelector('.review .ractions .choice'), w = document.querySelector('.review .wordbig'); return a && w ? [Math.round(w.getBoundingClientRect().top), Math.round(a.getBoundingClientRect().top)] : null; })()"
                 front = pg.evaluate(spot); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(500)
                 back = pg.evaluate(spot); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(600)
                 nxt = pg.evaluate(spot)
@@ -6422,6 +6423,15 @@ def devices_run(pw):
                 check(dev, f'{name}: 复习 with a mouse: the word larger and in one place (front, back, next card), the buttons in one place, on the screen',
                       rv['wordSize'] >= 54 and rv['btnBottom'] <= rv['H'] and rv['btnBottom'] >= 0.6 * rv['H'] and same, (rv, front, back, nxt))
             pg.screenshot(path=str(OUT / f'devices-{name}-review.png')); ctx.close()
+        # 测词汇量 with a mouse on a laptop: its two buttons at the foot of the window as on a phone (F3's audit, G)
+        w, h, touch = DEVICE_SIZES['laptop']
+        ctx = browser.new_context(viewport={'width': w, 'height': h}, locale='zh-CN')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+        pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+        go(pg, '#/vocab/test'); pg.wait_for_timeout(500)
+        vt = pg.evaluate("(() => { const c = document.querySelector('.review.vtest .choice'); return c ? [Math.round(c.getBoundingClientRect().bottom), innerHeight] : null; })()")
+        check(dev, 'laptop: 测词汇量\'s buttons at the foot of the window', bool(vt) and vt[0] >= vt[1] - 90 and vt[0] <= vt[1], vt)
+        pg.screenshot(path=str(OUT / 'devices-laptop-vtest.png')); ctx.close()
         # 详 cards: the word marked in an example sentence as wide as the word (+ its 3 px each side), not a 4 em box that
         # spilled over the next word on short words like off, a, to (the user's report, 2026-12-01; light and dark)
         for name, theme in (('w320', 'light'), ('laptop', 'dark')):

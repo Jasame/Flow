@@ -96,7 +96,6 @@ body.reviewing{touch-action:pan-y pinch-zoom}
 @media (max-width:959px),(pointer:coarse){
   body.reviewing .tabs{display:none}
   body.reviewing .review:not(.q){display:flex;flex-direction:column;flex:1 0 auto;gap:14px}
-  body.reviewing .review.vtest>:first-child{margin-top:auto}  /* 测词汇量 as before; 复习's word stays at the top (30-words.css) */
   body.reviewing .review:not(.open-card):not(.q) .choice{margin-top:auto}
   body.reviewing .choice button{min-height:64px;font-size:16.5px}
 }
@@ -120,5 +119,10 @@ body.reviewing .review:not(.q)>.ractions{margin-top:auto;position:sticky;bottom:
    page nothing of the answer is under it */
 body.reviewing .review.open-card>.ractions{padding-top:22px;background:linear-gradient(transparent,var(--bg) 22px)}
 body.reviewing .toast{bottom:calc(132px + var(--sab))}
+/* 测词汇量 on every screen too (F3's audit, G: wide screens as well): the word in the middle, its two buttons at the foot
+   of the window (复习's word stays at the top, 30-words.css) */
+body.reviewing .review.vtest{display:flex;flex-direction:column;flex:1 0 auto;gap:14px}
+body.reviewing .review.vtest>:first-child{margin-top:auto}
+body.reviewing .review.vtest>.choice{margin-top:auto}
 /* phones held sideways (little height): only the buttons stay, the line on top scrolls away with the card */
 @media (max-height:500px) and (orientation:landscape){body.reviewing .rhead{position:static}}
