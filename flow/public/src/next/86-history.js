@@ -108,8 +108,15 @@
     // right are grey in the sentence (错的用灰，不用红), then what to work on. What was heard is folded below, as text.
     const read = r.kind === 'shadow' ? (r.items || []).filter(it => it && it.sentence) : [];
     const readLine = it => {
-      const miss = (it.missed || []).map(w => String(w).toLowerCase());  // each missed word greys one place, the first (a repeated 'the' is not all grey)
-      const words = esc(it.sentence).replace(/[A-Za-z][A-Za-z'’-]*/g, w => { const k = miss.indexOf(w.toLowerCase().replace(/’/g, "'")); if (k < 0) return w; miss.splice(k, 1); return `<span class="miss">${w}</span>`; });
+      // the words in the sentence's order, each read right or not (compare_words): every missed one is grey where it stands
+      let words = '', at = 0; const low = it.sentence.toLowerCase();
+      (it.words || []).forEach(w => {
+        const k = low.indexOf(String(w.w).toLowerCase(), at);
+        if (k < 0) return;
+        const t = it.sentence.slice(k, k + String(w.w).length);
+        words += esc(it.sentence.slice(at, k)) + (w.ok ? esc(t) : `<span class="miss">${esc(t)}</span>`); at = k + t.length;
+      });
+      words += esc(it.sentence.slice(at));
       const notes = (it.sounds || []).map(n => ({ w: n.word, t: (n.sound ? n.sound + '：' : '') + n.note })).concat((it.issues || []).map(n => ({ w: n.word, t: n.note }))).filter(n => n.w && n.t);
       return `<div class="hist-read"><p class="s" lang="en">${words}</p>
         <p class="m">${it.score != null ? `<b>${it.score} 分</b>` : ''}<span>读对 ${it.matched} / ${it.total} 个词</span>${it.tries > 1 ? `<span>读了 ${it.tries} 遍，这是最后一遍</span>` : ''}</p>
