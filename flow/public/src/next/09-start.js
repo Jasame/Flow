@@ -37,7 +37,7 @@
     const hasExam = () => st.goals.includes('exam');
     const daysFor = () => (hasExam() ? 5 : 4);
     const suggest = () => M.target_for[hasExam() && st.exam ? st.exam : st.goal] || 'B1';
-    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const today = chinaDay();  // not M's copy, which can be days old (42-sprint.js)
     const radio = (attr, v, on, inner, cls = 'chip') => `<button class="${cls}" type="button" role="radio" data-${attr}="${esc(v)}" aria-checked="${on}">${inner}</button>`;
     document.body.classList.toggle('onboarding', !edit);
     view.innerHTML = `<div class="stack wg">
