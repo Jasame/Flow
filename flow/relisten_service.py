@@ -135,6 +135,7 @@ HEARD_DAYS = JOB_KEEP_DAYS  # as long as 练习记录
 LATE_DAYS = 7       # a report from the offline queue may be this old; older or in the future: counted as now
 AHEAD = 300         # seconds a phone's clock may run ahead
 ITEMS_MAX = 100     # words and texts in one report (20 分钟 holds 24 words and a few texts)
+PLAYED_MAX = 500    # stretches in one report (a page merges them as it goes; skipping about makes a few dozen)
 COUNT_MAX = 100
 SECONDS_MAX = 3600
 LESSON = re.compile(r'[A-Za-z0-9_-]{8,64}\Z')
@@ -154,26 +155,42 @@ def _whole(v, top):
 
 
 def heard_record(c, uid, data, now=None):
-    """POST /api/next/listen/heard {lesson, at?, items: [{kind: 'words', card, count, seconds} | {kind: 'listen', pack,
-    count, seconds}]}: at is when it was played (epoch seconds), for a report sent late. A card or a text that is gone
-    by now (deleted, or not this learner's) is left out; the rest are kept."""
+    """POST /api/next/listen/heard {lesson, at?, played: [[start, end], ...]}: the stretches of the lesson's file played
+    since it began, which listen_mix.heard turns into the items below (404: no such lesson of this learner's, kept
+    listen_mix.LESSON_DAYS). Or {lesson, at?, items: [{kind: 'words', card, count, seconds} | {kind: 'listen', pack,
+    count, seconds} | {kind: 'own', count, seconds}]}. at is when it was played (epoch seconds), for a report sent
+    late. A card or a text that is gone by now (deleted, or not this learner's) is left out; the rest are kept. 'own':
+    an article the learner imported; only how long, never which one, so nothing of it stays once it is deleted."""
     import next_service as nx
     now = now or time.time()
     lesson, items, at = data.get('lesson'), data.get('items'), data.get('at')
-    if not isinstance(lesson, str) or not LESSON.match(lesson) or not isinstance(items, list) or not 0 < len(items) <= ITEMS_MAX:
+    played = data.get('played')
+    if not isinstance(lesson, str) or not LESSON.match(lesson):
+        return {'error': '记录格式不正确'}, 400
+    if 'played' in data:
+        if not isinstance(played, list) or not 0 < len(played) <= PLAYED_MAX:
+            return {'error': '记录格式不正确'}, 400
+        items = __import__('listen_mix').heard(c, uid, lesson, played)
+        if items is None:
+            return {'error': '没有这节课'}, 404
+    elif not isinstance(items, list) or not items:
+        return {'error': '记录格式不正确'}, 400
+    if len(items) > ITEMS_MAX:
         return {'error': '记录格式不正确'}, 400
     when = at if type(at) in (int, float) and now - LATE_DAYS * 86400 <= at <= now + AHEAD else now
     when = min(when, now)
-    day, rows = _cn_day(when), []
+    day, rows, theirs = _cn_day(when), [], [0, 0]
     for it in items:
         if not isinstance(it, dict):
             return {'error': '记录格式不正确'}, 400
         kind, count, seconds = it.get('kind'), _whole(it.get('count'), COUNT_MAX), _whole(it.get('seconds'), SECONDS_MAX)
-        if kind not in ('words', 'listen') or count is None or seconds is None:
+        if kind not in ('words', 'listen', 'own') or count is None or seconds is None:
             return {'error': '记录格式不正确'}, 400
         if not count and not seconds:
             continue
-        if kind == 'words':
+        if kind == 'own':
+            theirs = [min(theirs[0] + count, COUNT_MAX), min(theirs[1] + seconds, SECONDS_MAX)]
+        elif kind == 'words':
             card = it.get('card')
             if type(card) is not int or not 0 < card < 2 ** 62:
                 return {'error': '记录格式不正确'}, 400
@@ -186,6 +203,8 @@ def heard_record(c, uid, data, now=None):
                 return {'error': '记录格式不正确'}, 400
             if nx._pack_row(c, uid, pack):
                 rows.append((kind, pack, None, count, seconds))
+    if any(theirs):
+        rows.append(('own', 'own', None, *theirs))
     for kind, ref, word, count, seconds in rows:
         c.execute('INSERT INTO next_heard(user_id, day, lesson, kind, ref, word, count, seconds, created) VALUES(?,?,?,?,?,?,?,?,?) '
                   'ON CONFLICT(user_id, day, lesson, kind, ref) DO UPDATE SET count=MAX(count, excluded.count), '
@@ -202,6 +221,8 @@ def heard_today(c, uid, now=None):
     out = {'seconds': 0, 'cards': [], 'packs': []}
     for kind, ref, seconds in c.execute('SELECT kind, ref, seconds FROM next_heard WHERE user_id=? AND day=? ORDER BY id', (uid, _cn_day(start))):
         out['seconds'] += seconds
+        if kind == 'own':  # their own article: the time counts, nothing names it
+            continue
         key, value = ('cards', int(ref)) if kind == 'words' else ('packs', ref)
         if value not in out[key]:
             out[key].append(value)
