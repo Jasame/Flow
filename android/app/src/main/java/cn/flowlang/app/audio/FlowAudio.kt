@@ -178,7 +178,7 @@ object FlowAudio {
             csrf = o.optString("csrf").ifEmpty { null },
             alt = o.optString("alt").ifEmpty { null },
             titles = lesson?.second,
-            pinUntil = if (lesson != null) o.optJSONObject("pin")?.optLong("until", 0L)?.takeIf { it > 0 } else null,
+            pinUntil = if (lesson != null) o.optJSONObject("pin")?.let { x -> maxOf(x.optLong("until", 0L), x.optLong("expires", 0L)) }?.takeIf { it > 0 } else null,
         )
         halt()  // another text: where it was is kept
         job = j
@@ -305,6 +305,9 @@ object FlowAudio {
         save(); changed("")
         return snapshot(true)
     }
+
+    /** 随身听: is this lesson file on the phone (and not past its date)? audio.pinned({src}) → {pinned} */
+    fun pinned(src: String): JSONObject = JSONObject().put("pinned", src.isNotEmpty() && ::app.isInitialized && LessonStore.file(app, src) != null)
 
     /** To sentence [to] (and play it, as LONG.step does). */
     fun seek(to: Int, @Suppress("UNUSED_PARAMETER") why: String = "user"): JSONObject {
