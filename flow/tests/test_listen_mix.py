@@ -291,6 +291,250 @@ class SessionTests(Case):
         self.assertEqual((st, body['lesson'], body['why']), (200, None, 'no_words'))
 
 
+class ReciteTests(Case):
+    """背课文 in a lesson: the learner's built-in text, the paragraph that needs work, at its level's listening form."""
+
+    def setUp(self):
+        super().setUp()
+        import recite
+        self.recite = recite
+        # campus-a2's narration: 8 sentences of 1.5 s, 0.5 s apart, each word 0.25 s
+        self.story = recording(self.root / 'audio' / 'us-f' / 'campus-a2.m4a', 2, 400)
+        body = json.loads(self.c.execute("SELECT content FROM lab_packs WHERE id='campus-a2'").fetchone()[0])['body']
+        self.sents = nx.sentences(body)
+        timings = [{'s': 2.0 * k, 'e': 2.0 * k + 1.5, 'w': [[0, 2.0 * k + 0.25 * w, 2.0 * k + 0.25 * (w + 1)] for w in range(6)]}
+                   for k in range(len(self.sents))]
+        (self.root / 'audio' / 'us-f' / 'campus-a2.json').write_text(json.dumps({'sentences': timings}))
+
+    def segment(self, mode, idx=(0, 1)):
+        return {'kind': 'recite', 'pack': 'campus-a2', 'mode': mode, 'sentences': [{'i': i, 'text': self.sents[i]} for i in idx]}
+
+    def test_the_four_forms(self):
+        kinds = lambda mode: [[a[0] for a in atoms] for _, atoms in lm.KINDS['recite'](self.c, 1, self.segment(mode), 'us-f')]
+        self.assertEqual(kinds('listen'), [['sentence', 'silence']] * 2)
+        self.assertEqual(kinds('shadow'), [['sentence', 'silence']] * 2)
+        self.assertEqual(kinds('next'), [['opt', 'sentence', 'silence']] * 2)
+        self.assertEqual(kinds('full'), [['silence']] + [['sentence', 'silence']] * 2)
+        shadow = lm.KINDS['recite'](self.c, 1, self.segment('shadow'), 'us-f')
+        self.assertEqual(shadow[0][1][1], ('silence', lm.room(self.sents[0])))
+        n = len(self.recite.words(self.sents[0]))
+        self.assertAlmostEqual(lm.room(self.sents[0]), round(n / 130 * 60 * 1.2 + 1, 1))
+
+    def test_next_says_only_the_first_words(self):
+        first = lm.KINDS['recite'](self.c, 1, self.segment('next'), 'us-f')[0][1][0][1][0]
+        self.assertEqual(first[-1], 3)  # 'Mia joins an English study group on Tuesday.': 8 words, the first 3
+        got = lm.sentence_frames('us-f', 'campus-a2', 0, words=3)
+        self.assertEqual(got, lm.cut(self.root / 'audio' / 'us-f' / 'campus-a2.m4a', 0.0, 0.75, 0.1, 0.08))
+        whole = lm.sentence_frames('us-f', 'campus-a2', 0)
+        self.assertLess(len(got), len(whole))
+        frames, chapters, left = lm.render([({'kind': 'recite', 'title': '背课文'}, lm.KINDS['recite'](self.c, 1, self.segment('next'), 'us-f'))], 'us-f')
+        self.assertEqual([i['text'] for i in chapters[0]['items']], self.sents[:2])
+
+    def test_first_words_only_where_the_timings_can_be_trusted(self):
+        self.assertEqual(lm.first_words('Mia joins an English study group on Tuesday.'), 3)
+        self.assertEqual(lm.first_words('Each student brings a story.'), 2)
+        self.assertEqual(lm.first_words('See you then.'), 0)              # too short to cut
+        self.assertEqual(lm.first_words("It's 5 pm and we start."), 0)    # a number: the timings skip it
+        self.assertEqual(lm.first_words('A well-known writer came to town.'), 0)  # hyphenated: split in the timings
+        self.assertEqual(lm.first_words('Tom: I cannot go there now.'), 0)   # a speaker's label: left out of the timings
+        self.assertEqual(lm.first_words("I can't go there with you today."), 3)
+
+    def test_room_to_say_the_paragraph_is_not_listening_nor_a_chapter_alone(self):
+        entries = lm.KINDS['recite'](self.c, 1, self.segment('full'), 'us-f')
+        self.assertEqual(entries[0][0], {'gap': True})
+        frames, chapters, _ = lm.render([({'kind': 'recite', 'title': 'x'}, entries)], 'us-f')
+        self.assertNotIn('pack', chapters[0]['items'][0])
+        broken = {**self.segment('full'), 'pack': 'campus-zz'}  # its narration cannot be played
+        frames, chapters, _ = lm.render([({'kind': 'recite', 'title': 'x'}, lm.KINDS['recite'](self.c, 1, broken, 'us-f'))], 'us-f')
+        self.assertEqual(chapters, [])
+
+    def recite_row(self, levels, due=None, pack='campus-a2'):
+        self.c.execute("INSERT INTO next_recite(user_id, pack, own_pack, purpose, strict, due, created) VALUES(1, ?, 0, 'speech', 'word', ?, ?)",
+                       (pack, due, time.time()))
+        rid = self.c.execute('SELECT MAX(id) FROM next_recite WHERE user_id=1').fetchone()[0]
+        for k, lv in enumerate(levels):
+            self.c.execute('INSERT INTO next_recite_paras(user_id, recite, para, level, next_day) VALUES(1, ?, ?, ?, ?)', (rid, k, lv, '2000-01-01'))
+        self.c.commit()
+        return rid
+
+    def test_the_paragraph_that_needs_work_at_its_level(self):
+        self.assertIsNone(lm.recite_segment(self.c, 1))  # no text being learnt
+        self.recite_row([6, 2])
+        seg = lm.recite_segment(self.c, 1)
+        self.assertEqual((seg['para'], seg['mode'], seg['title']), (1, 'shadow', '背课文 · 第 2 段 · 跟说'))
+        self.assertEqual([x['i'] for x in seg['sentences']], [3, 4, 5, 6, 7])
+        self.assertIsNone(lm.recite_segment(self.c, 2))  # another learner's text is not theirs
+
+    def test_started_due_paragraphs_before_new_ones_and_the_top_as_whole(self):
+        rid = self.recite_row([3])  # paragraph 1 not started yet
+        seg = lm.recite_segment(self.c, 1)
+        self.assertEqual((seg['para'], seg['mode']), (0, 'next'))
+        self.c.execute('UPDATE next_recite_paras SET level=6'); self.c.commit()
+        self.assertEqual((lm.recite_segment(self.c, 1)['para'], lm.recite_segment(self.c, 1)['mode']), (1, 'listen'))  # the new one
+        self.c.execute('INSERT INTO next_recite_paras(user_id, recite, para, level, next_day) VALUES(1, ?, 1, 6, ?)', (rid, '2000-01-01')); self.c.commit()
+        self.assertEqual(lm.recite_segment(self.c, 1)['mode'], 'full')  # past every level, not yet 背过
+
+    def test_texts_not_played(self):
+        self.recite_row([2, 2], due='2000-01-01')
+        self.assertIsNone(lm.recite_segment(self.c, 1))  # its day has passed: put away
+        self.c.execute("UPDATE next_recite SET due=NULL, learnt=?", (time.time(),)); self.c.commit()
+        self.assertIsNone(lm.recite_segment(self.c, 1))  # 背过
+        self.c.execute('UPDATE next_recite SET learnt=NULL'); self.c.commit()
+        self.assertIsNotNone(lm.recite_segment(self.c, 1))
+        timings = json.loads((self.root / 'audio' / 'us-f' / 'campus-a2.json').read_text())
+        timings['sentences'] = timings['sentences'][:5]
+        (self.root / 'audio' / 'us-f' / 'campus-a2.json').write_text(json.dumps(timings))
+        self.assertIsNone(lm.recite_segment(self.c, 1))  # the text changed since it was narrated
+
+    def test_an_unnarrated_text_does_not_hide_the_narrated_one(self):
+        self.recite_row([1, 1])
+        self.recite_row([1, 1], pack='campus-b1')  # newer, no narration here
+        self.assertEqual(lm.recite_segment(self.c, 1)['pack'], 'campus-a2')
+
+    def test_a_lesson_ends_with_the_text_being_learnt(self):
+        self.recite_row([1, 1])
+        fake = types.ModuleType('listen_words')
+        fake.plan = lambda c, uid, minutes: json.loads(json.dumps(self.plan))
+        self.voiced(lm.AI_NOTE, '苹果', '河流')
+        with patch.dict(sys.modules, {'listen_words': fake}):
+            body, st = lm.session(self.c, 1, {'minutes': ['10']})
+        self.assertEqual(st, 200)
+        self.assertEqual([ch['kind'] for ch in body['chapters']], ['intro', 'words', 'review', 'recite'])
+        self.assertEqual(body['chapters'][-1]['title'], '背课文 · 第 1 段 · 听熟')
+        heard = lm.heard(self.c, 1, body['lesson'], [[body['chapters'][-1]['start'], body['chapters'][-1]['end']]])
+        self.assertEqual(heard, [{'kind': 'listen', 'pack': 'campus-a2', 'count': 3, 'seconds': heard[0]['seconds']}])
+
+
+class OwnArticleTests(Case):
+    """导入的文章 in a lesson (D2, 2026-12-02): the learner's own, in their voice, for them only, no words kept."""
+    BODY = ('My aunt runs a small bakery near the station. Every morning she bakes forty loaves before six. '
+            'People queue outside in the rain for her rye bread. Last year she finally hired a helper.')
+
+    def setUp(self):
+        super().setUp()
+        self.c.execute("INSERT INTO lab_packs VALUES(?,?,?,?,?)", ('imp-1', 1, 'import', json.dumps({'title': 'Aunt', 'body': self.BODY}), time.time()))
+        self.c.commit()
+        self.sents = nx.sentences(self.BODY)
+
+    def own_voiced(self, uid=1, voice='us-f'):
+        for t in self.sents:
+            f = lm.own_file(uid, t, voice)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(b''.join(word_clip._adts(frame(8, k), lm.AOT, lm.SFI, lm.CHANNELS) for k in range(6)))
+
+    def test_a_stretch_of_the_latest_article_without_its_words(self):
+        seg = lm.own_segment(self.c, 1)
+        self.assertEqual((seg['kind'], seg['pack'], seg['title']), ('own', 'imp-1', '你导入的文章'))
+        self.assertEqual(seg['sentences'], list(range(len(self.sents))))
+        self.assertNotIn('bakery', json.dumps(seg))
+        self.own_voiced()
+        frames, chapters, _ = lm.render([({'kind': 'own', 'title': seg['title']}, lm.KINDS['own'](self.c, 1, seg, 'us-f'))], 'us-f')
+        self.assertEqual([i['i'] for i in chapters[0]['items']], seg['sentences'])
+        self.assertNotIn('bakery', json.dumps(chapters))
+        self.assertIsNone(lm.own_segment(self.c, 2))  # not theirs
+        self.assertEqual(lm.KINDS['own'](self.c, 2, seg, 'us-f'), [])  # another learner cannot play it
+
+    def test_not_for_an_account_under_14_without_its_guardian(self):
+        self.c.execute("UPDATE users SET age_band='u14', guardian_ok=NULL WHERE id=1"); self.c.commit()
+        self.assertIsNone(lm.own_segment(self.c, 1))
+        self.c.execute("UPDATE users SET guardian_ok=? WHERE id=1", (time.time(),)); self.c.commit()
+        self.assertIsNotNone(lm.own_segment(self.c, 1))
+
+    def test_old_articles_are_left_alone(self):
+        self.c.execute("UPDATE lab_packs SET created=? WHERE id='imp-1'", (time.time() - 30 * 86400,)); self.c.commit()
+        self.assertIsNone(lm.own_segment(self.c, 1))
+
+    def test_made_with_the_import_rules_in_the_learners_own_folder(self):
+        import tts_service
+        def ensure(c, who, text, voice, own=False):
+            self.assertTrue(own)
+            f = tts_service.own_dir(who) / voice / tts_service.name_of(text, voice)
+            f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b'ID3')
+            return '/audio/own/x', True
+        adts = b''.join(word_clip._adts(frame(9, k), 2, 6, 1) for k in range(3))
+        with patch.object(tts, 'ensure', ensure), patch.object(lm, 'transcode', lambda mp3: adts):
+            self.assertTrue(lm.make_own(self.c, 1, self.sents[0], 'us-f', 'imp-1'))
+        f = lm.own_file(1, self.sents[0], 'us-f')
+        self.assertTrue(f.is_file())
+        self.assertIn('tts-own', str(f))
+        self.assertNotIn(str(tts.directory()), str(f))  # never in the shared folder
+
+    def test_a_deleted_article_is_never_sent_again(self):
+        with patch.object(tts, 'ensure') as ensure:
+            with self.assertRaises(lm.Missing):
+                lm.make_own(self.c, 2, self.sents[0], 'us-f', 'imp-1')  # not theirs
+            self.c.execute("DELETE FROM lab_packs WHERE id='imp-1'"); self.c.commit()
+            with self.assertRaises(lm.Missing):
+                lm.make_own(self.c, 1, self.sents[0], 'us-f', 'imp-1')  # deleted while the lesson was being made
+            ensure.assert_not_called()
+        self.assertFalse(lm.own_file(1, self.sents[0], 'us-f').exists())
+
+    def test_heard_keeps_no_article_id(self):
+        self.own_voiced()
+        seg = lm.own_segment(self.c, 1)
+        frames, chapters, _ = lm.render([({'kind': 'own', 'title': seg['title']}, lm.KINDS['own'](self.c, 1, seg, 'us-f'))], 'us-f')
+        out = {'duration': lm.seconds(len(frames)), 'chapters': chapters}
+        lm.folder(1).mkdir(parents=True, exist_ok=True)
+        (lm.folder(1) / 'lesson-2026-12-02-10-abcdabcd.json').write_text(json.dumps(out))
+        got = lm.heard(self.c, 1, '2026-12-02-10-abcdabcd', [[0, out['duration']]])
+        self.assertEqual([(r['kind'], r['count']) for r in got], [('own', len(seg['sentences']))])
+        self.assertNotIn('imp-1', json.dumps(got))
+
+    def test_guardian_checked_again_when_the_lesson_is_made(self):
+        seg = lm.own_segment(self.c, 1)
+        self.c.execute("UPDATE users SET age_band='u14', guardian_ok=NULL WHERE id=1"); self.c.commit()
+        self.assertEqual(lm.KINDS['own'](self.c, 1, seg, 'us-f'), [])
+
+    def test_every_lesson_file_goes_with_the_article(self):
+        lm.folder(1).mkdir(parents=True, exist_ok=True)
+        old = lm.folder(1) / ('b' * 32 + '.m4a')  # an earlier build of the same lesson, named nowhere any more
+        old.write_bytes(b'x')
+        lm.forget_pack(1, 'imp-1', self.BODY)
+        self.assertFalse(old.exists())
+
+    def test_deleting_the_account_takes_the_copies_and_lessons(self):
+        import account_data
+        self.own_voiced()
+        lm.folder(1).mkdir(parents=True, exist_ok=True)
+        (lm.folder(1) / ('c' * 32 + '.m4a')).write_bytes(b'x')
+        account_data.forget(self.c, 1)
+        self.assertFalse(lm.own_file(1, self.sents[0], 'us-f').exists())
+        self.assertFalse(lm.folder(1).exists())
+
+    def test_the_nightly_prune_takes_old_copies_too(self):
+        self.own_voiced()
+        f = lm.own_file(1, self.sents[0], 'us-f')
+        os.utime(f, (time.time() - 61 * 86400,) * 2)
+        tts.prune()
+        self.assertFalse(f.exists())
+
+    def test_deleting_the_article_takes_its_lessons_and_copies(self):
+        import import_service
+        self.voiced(lm.AI_NOTE, '苹果', '河流')
+        self.own_voiced()
+        fake = types.ModuleType('listen_words')
+        fake.plan = lambda c, uid, minutes: json.loads(json.dumps(self.plan))
+        with patch.dict(sys.modules, {'listen_words': fake}):
+            body, st = lm.session(self.c, 1, {'minutes': ['10']})
+        self.assertEqual(st, 200)
+        self.assertIn('own', [ch['kind'] for ch in body['chapters']])
+        self.assertNotIn('bakery', json.dumps(body))
+        lesson_files = list(lm.folder(1).glob('*'))
+        self.assertTrue(any(f.suffix == '.m4a' for f in lesson_files))
+        import_service.delete(self.c, 1, {'id': 'imp-1'})
+        self.assertEqual([f.name for f in lm.folder(1).glob('*')], [])
+        self.assertFalse(lm.own_file(1, self.sents[0], 'us-f').exists())
+
+    def test_copies_go_after_sixty_days(self):
+        self.own_voiced()
+        f = lm.own_file(1, self.sents[0], 'us-f')
+        os.utime(f, (time.time() - 61 * 86400,) * 2)
+        lm._SWEPT['at'] = 0
+        lm.sweep()
+        self.assertFalse(f.exists())
+        self.assertTrue(lm.own_file(1, self.sents[1], 'us-f').exists())
+
+
 class RouteTests(Case):
     def setUp(self):
         super().setUp()
