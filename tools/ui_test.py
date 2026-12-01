@@ -4481,6 +4481,22 @@ def review_side_run(pw):
         pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(300); k3 = pg.evaluate(ZONE_JS)
         check(dev, 'keys, one rule: ↓ is 模糊 (its back frames 模糊, ↵ takes it), → is 认识, the back again ← · ↓ · →',
               k1['back'] and k1['rates'] == ['again', 'hard', 'good'] and d1 == 'hard' and k2['front'] and k3['back'] and k3['rates'] == ['again', 'hard', 'good'], [k1, d1, k2, k3])
+        # the owner's Mac (2026-11-28, 「下面认不认识那个栏目要固定，中间可以上下滑动」): on a computer too the buttons stay at
+        # the bottom of the window, in the same place on both sides, and the line on top (结束 · 撤销 · 简|详) under the top
+        # bar; a long 详细 answer scrolls between them, and at its end nothing of it is behind the buttons
+        # 540 high: the 详细 answer longer than the window (from 960 there is no top bar, so 600 held it all); above 500,
+        # where a short landscape screen lets the line on top scroll away (80-flat.css)
+        pg.set_viewport_size({'width': 1280, 'height': 540})
+        pg.evaluate("localStorage.setItem('flow-card-view-review', 'detailed'); localStorage.setItem('flow-card-view-new', 'detailed')")
+        go(pg, '#/cards'); go(pg, '#/review'); pg.wait_for_selector('.ractions [data-claim]', timeout=8000); pg.wait_for_timeout(400)
+        f = pg.evaluate(FIXED_BAR_JS)
+        pg.keyboard.press('ArrowRight'); pg.wait_for_selector('#view .open-card', timeout=4000); pg.wait_for_timeout(400)
+        b0 = pg.evaluate(FIXED_BAR_JS)
+        pg.evaluate("window.scrollTo(0, document.scrollingElement.scrollHeight)"); pg.wait_for_timeout(300); b1 = pg.evaluate(FIXED_BAR_JS)
+        check(dev, 'a computer (1280×540): the buttons at the bottom of the window on both sides, the same place, before and after scrolling the answer',
+              f['bottom'] == b0['bottom'] == b1['bottom'] and b1['bottom'] <= b1['H'] and b1['bottom'] >= b1['H'] - 60, [f, b0, b1])  # the 1 / 12 line is under them
+        check(dev, 'a computer: the line on top stays under the top bar while the answer scrolls, and nothing of the answer is behind the buttons at its end',
+              b1['scrolled'] > 0 and abs(b1['head'] - b1['barH']) <= 1 and b1['last'] <= b1['top'] + 1, [b0, b1])
         ctx.close()
         # 复习卡 简洁 / 详细 (words-modes-plan.md; the owner, 2026-11-25): new words detailed, reviews simple by default; the
         # front asks the same (detailed adds a grey line of tags and history, no meaning); the back adds the meaning by part
@@ -4734,6 +4750,13 @@ ONE_SCREEN_JS = """() => { const H = innerHeight, m = document.querySelector('ma
   const last = (document.querySelector('.review') || document.querySelector('#mixQ .q')).lastElementChild.getBoundingClientRect();
   return { H, page: document.scrollingElement.scrollHeight, bar: Math.round(bar.height), barH: getComputedStyle(document.documentElement).getPropertyValue('--bar-h').trim(),
            mainBottom: Math.round(m.bottom), answers, lastBottom: Math.round(last.bottom), sab, tip: !!document.getElementById('knowTip') }; }"""
+
+
+# 复习: where the buttons (.ractions) and the line on top (.rhead) are, and where the card's last line ends (80-flat.css)
+FIXED_BAR_JS = """() => { const ra = document.querySelector('.review .ractions'), ch = ra.querySelector('.choice').getBoundingClientRect(), kids = [...document.querySelector('.review').children].filter(e => e !== ra && e.offsetParent !== null);
+  return { H: innerHeight, bottom: Math.round(ch.bottom), top: Math.round(ra.getBoundingClientRect().top), head: Math.round(document.querySelector('.rhead').getBoundingClientRect().top),
+           barH: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar-h')), scrolled: Math.round(document.scrollingElement.scrollTop),
+           last: Math.round(Math.max(...kids.map(e => e.getBoundingClientRect().bottom))) }; }"""
 
 
 REVIEW_BAR_JS = """() => { const c = document.querySelector('.review .ractions .choice'), r = c.getBoundingClientRect(), n = document.querySelector('.rtop + .rsub .rvoice, .rtop + .rvoice');
@@ -6711,6 +6734,60 @@ def devices_run(pw):
             go(pg, '#/'); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / f'devices-{name}-today.png'))
             check(dev, f'{name}: no script errors', not errs, errs[:3])
             ctx.close()
+        # 复习: on a touch screen the three buttons at the bottom of the screen whatever its width (they went up under the
+        # word from 760 before); with a mouse the card in the middle of the page and the word larger; 简 | 详 44 across
+        for name in ('fold-884', 'laptop'):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, locale='zh-CN')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            go(pg, '#/review'); pg.wait_for_timeout(500)
+            rv = pg.evaluate("""() => { const a = document.querySelector('.review .ractions'), wd = document.querySelector('.review .wordbig');
+                if (!a || !wd) return null; const ar = a.getBoundingClientRect(), wr = wd.getBoundingClientRect();
+                const vt = [...document.querySelectorAll('#vmode button')].map(b => { const r = b.getBoundingClientRect(), x = getComputedStyle(b, '::after');
+                  return Math.round(r.width - (parseFloat(x.left) || 0) - (parseFloat(x.right) || 0)); });
+                return { btnBottom: Math.round(ar.bottom), wordMid: Math.round(wr.top + wr.height / 2), wordSize: parseFloat(getComputedStyle(wd).fontSize), vt, H: innerHeight }; }""")
+            if rv is None:
+                check(dev, f'{name}: 复习 has a word card to show', False, 'no .ractions / .wordbig on #/review')
+            elif touch:
+                check(dev, f'{name}: 复习\'s three buttons at the bottom of the screen (thumbs), 简 | 详 44 across',
+                      rv['btnBottom'] >= rv['H'] - 40 and rv['btnBottom'] <= rv['H'] and min(rv['vt'] or [0]) >= 44, rv)
+            else:
+                # the owner's rules (2026-11-25/26): the word in one place at the top on both sides and from card to card,
+                # the buttons in one place on both sides; here they are not in the top corner of an empty screen either
+                spot = "(() => { const a = document.querySelector('.review .ractions .choice'), w = document.querySelector('.review .wordbig'); return a && w ? [Math.round(w.getBoundingClientRect().top), Math.round(a.getBoundingClientRect().top)] : null; })()"
+                front = pg.evaluate(spot); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(500)
+                back = pg.evaluate(spot); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(600)
+                nxt = pg.evaluate(spot)
+                same = bool(front and back and nxt) and abs(front[0] - back[0]) <= 2 and abs(front[0] - nxt[0]) <= 2 and abs(front[1] - back[1]) <= 2
+                check(dev, f'{name}: 复习 with a mouse: the word larger and in one place (front, back, next card), the buttons in one place, on the screen',
+                      rv['wordSize'] >= 54 and rv['btnBottom'] <= rv['H'] and rv['btnBottom'] >= 0.6 * rv['H'] and same, (rv, front, back, nxt))
+            pg.screenshot(path=str(OUT / f'devices-{name}-review.png')); ctx.close()
+        # 测词汇量 with a mouse on a laptop: its two buttons at the foot of the window as on a phone (F3's audit, G)
+        w, h, touch = DEVICE_SIZES['laptop']
+        ctx = browser.new_context(viewport={'width': w, 'height': h}, locale='zh-CN')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+        pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+        go(pg, '#/vocab/test'); pg.wait_for_timeout(500)
+        vt = pg.evaluate("(() => { const c = document.querySelector('.review.vtest .choice'); return c ? [Math.round(c.getBoundingClientRect().bottom), innerHeight] : null; })()")
+        check(dev, 'laptop: 测词汇量\'s buttons at the foot of the window', bool(vt) and vt[0] >= vt[1] - 90 and vt[0] <= vt[1], vt)
+        pg.screenshot(path=str(OUT / 'devices-laptop-vtest.png')); ctx.close()
+        # 详 cards: the word marked in an example sentence as wide as the word (+ its 3 px each side), not a 4 em box that
+        # spilled over the next word on short words like off, a, to (the user's report, 2026-12-01; light and dark)
+        for name, theme in (('w320', 'light'), ('laptop', 'dark')):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, locale='zh-CN', color_scheme=theme)
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            go(pg, '#/review'); pg.wait_for_timeout(500)
+            if pg.is_visible('#vmode [data-v="detailed"]'): pg.click('#vmode [data-v="detailed"]'); pg.wait_for_timeout(400)
+            pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(600)
+            marks = pg.evaluate("""() => [...document.querySelectorAll('.review .gap.open')].filter(e => e.getClientRects().length).map(e => {
+                const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect().width;
+                return [e.textContent, Math.round(e.getBoundingClientRect().width - t)]; })""")
+            check(dev, f'{name} {theme}: 详 card: each word marked in a sentence is as wide as the word (≤ 10 px more)',
+                  bool(marks) and max(x[1] for x in marks) <= 10, marks)
+            pg.screenshot(path=str(OUT / f'devices-{name}-{theme}-marks.png')); ctx.close()
         # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
         # wide screen the steps in a card in the middle, its progress line and 跳过 in it
         for name in ('w320', 'fold-884', 'laptop'):
