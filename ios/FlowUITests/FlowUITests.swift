@@ -137,6 +137,18 @@ final class FlowUITests: XCTestCase {
         wait(line("state: idle"), 5, "stopped")
     }
 
+    /// 随身听: a lesson with chapters is kept on the phone, the buttons move by chapter, and the place is kept
+    @MainActor func test15WalkLesson() {
+        bridgePage()
+        tapButton("随身听样例")
+        wait(line("note: walk pinned true chapters 3"), 60, "the lesson on the phone and playing: \(value("note: ")) \(value("state: "))")
+        wait(line("state: playing i: 0 n: 3"), 10, "chapter 1 of 3: \(value("state: "))")
+        tapButton("下一句")
+        wait(line("state: playing i: 1 n: 3"), 10, "下一首 moves one chapter: \(value("state: "))")
+        tapButton("停止")
+        wait(line("state: idle"), 5, "stopped")
+    }
+
     @MainActor func test4LockScreenAndControlCenter() throws {
         bridgePage()
         tapButton("播放全文")

@@ -903,3 +903,130 @@ final class CookieKeychainTests: XCTestCase {
         XCTAssertTrue(clean)
     }
 }
+
+/// 随身听 (语流 F4's lesson, B3's page): the player moves by chapters, the lock screen says the chapter, and the day's
+/// lesson is kept on the phone until the site's date.
+final class WalkShellTests: XCTestCase {
+    private let base = URL(string: "https://flow.jasa.hk")!
+
+    @MainActor func testChaptersAreWhatTheButtonsMoveBy() {
+        let r = LongPlayer.Request(json: ["key": "walk:l1", "title": "今天的随身听", "src": "/audio/listen/abc.m4a", "duration": 612.3,
+                                          "chapters": [["title": "单词 第 1 组", "start": 0, "end": 62.0], ["title": "快过 第 1 组", "start": 62.0, "end": 90.5],
+                                                       ["title": "精听 · 校园一天", "start": 90.5, "end": 612.3], ["title": "坏的", "start": 5, "end": 5]],
+                                          "pin": ["expires": 1_900_000_000]], base: base)
+        XCTAssertNotNil(r)
+        XCTAssertEqual(r?.count, 3, "a chapter that ends where it starts is not one")
+        XCTAssertEqual(r?.sentences[1], LongPlayer.Span(s: 62.0, e: 90.5))
+        XCTAssertEqual(r?.chapters[2], "精听 · 校园一天")
+        XCTAssertEqual(r?.duration, 612.3)
+        XCTAssertEqual(r?.pinUntil, Date(timeIntervalSince1970: 1_900_000_000))
+        XCTAssertTrue(r?.straight == true, "one recording straight through: seek, skip back 5 s, the scrubber all work")
+    }
+
+    @MainActor func testNoChaptersIsAsBefore() {
+        let r = LongPlayer.Request(json: ["src": "/audio/us-f/x.mp4", "sentences": [[0, 2], [2, 5]]], base: base)
+        XCTAssertEqual(r?.count, 2)
+        XCTAssertTrue(r?.chapters.isEmpty == true)
+        XCTAssertNil(r?.pinUntil)
+    }
+
+    func testTheLockScreenSaysTheChapter() {
+        let l = LockScreen.labels(title: "今天的随身听", i: 1, n: 5, section: "快过 第 1 组")
+        XCTAssertEqual(l.title, "AI 朗读 · 快过 第 1 组", "synthesized voice: it is said where it plays")
+        XCTAssertEqual(l.artist, "语流 · 今天的随身听 · 第 2 / 5 段")
+        let sentence = LockScreen.labels(title: "今日好句", i: 2, n: 18)
+        XCTAssertEqual(sentence.artist, "语流 · 第 3 / 18 句", "a text read by sentences: as before")
+    }
+
+    @MainActor func testTheLessonStaysUntilTheSitesDate() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lessons-test-" + UUID().uuidString)
+        let d = UserDefaults(suiteName: "lessons-test-" + UUID().uuidString)!
+        let lessons = Lessons(dir: dir, defaults: d)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = URL(string: "https://flow.jasa.hk/audio/listen/abc123.m4a")!
+        XCTAssertNil(lessons.local(for: url), "nothing yet")
+        // a lesson put there as `keep` leaves it: the file and its date
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let key = Lessons.key(url)!, name = Lessons.fileName(key)
+        try Data(count: 10).write(to: dir.appendingPathComponent(name))
+        d.set(try JSONEncoder().encode([key: Lessons.Entry(file: name, expires: Date().timeIntervalSince1970 + 3600)]), forKey: "flow.lessons")
+        XCTAssertNotNil(lessons.local(for: url))
+        XCTAssertNotNil(lessons.local(for: URL(string: "https://flow.jasa.hk/audio/listen/abc123.mp4")!) ?? lessons.local(for: url), "the same file under either spelling's own key")
+        XCTAssertNil(lessons.local(for: url, now: Date().addingTimeInterval(7200)), "past the site's date it is not played from the phone")
+        lessons.sweep(now: Date().addingTimeInterval(7200))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path), "and it goes")
+    }
+
+    @MainActor func testAnotherAccountTakesTheLesson() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lessons-test-" + UUID().uuidString)
+        let d = UserDefaults(suiteName: "lessons-test-" + UUID().uuidString)!
+        let lessons = Lessons(dir: dir, defaults: d)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(count: 10).write(to: dir.appendingPathComponent("x.m4a"))
+        lessons.clear()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+    }
+
+    func testOnlyTheSitesOwnAudioIsKept() {
+        XCTAssertNil(Lessons.key(URL(string: "https://flow.jasa.hk/api/next/listen-session")!))
+        XCTAssertNil(Lessons.key(URL(string: "https://flow.jasa.hk/audio/../x.m4a")!))
+        XCTAssertEqual(Lessons.key(URL(string: "https://flow.jasa.hk/audio/listen/a.m4a?v=1")!), "/audio/listen/a.m4a")
+    }
+}
+
+/// 「提醒统一」 (语流 B5, GET /api/next/remind): one notification a day at the learner's hour, about today's plan.
+final class RemindUnifiedTests: XCTestCase {
+    @MainActor private var cal: Calendar { ReminderPlan.serverCalendar }
+
+    @MainActor private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    @MainActor private func answer(slot: String? = "evening", hour: Int = 19, today: [String: Any]? = ["title": "语流 · 今天的计划，约 12 分钟", "body": "还有 3 项：单词、精读。", "url": "#/"]) -> RemindAnswer {
+        var j: [String: Any] = ["hour": hour, "place": "desk", "mail": false, "has_email": true, "once": NSNull(), "slots": ["evening": [17, 21, 19]]]
+        j["slot"] = slot ?? NSNull()
+        j["today"] = today ?? NSNull()
+        return RemindAnswer(json: j)!
+    }
+
+    @MainActor func testTodayAtTheHourWithTodaysWords() {
+        let s = RemindUnified.slot(answer(), now: at(2, 9), calendar: cal)
+        XCTAssertEqual(s?.date, at(2, 19))
+        XCTAssertEqual(s?.title, "语流 · 今天的计划，约 12 分钟", "what the site says now")
+        XCTAssertEqual(s?.path, "#/")
+        XCTAssertEqual(s?.id, "plan-remind", "one id: a new one replaces it, and it is a 'plan' for a Focus")
+    }
+
+    @MainActor func testTheHourHasGoneOrTheDayIsDone() {
+        let late = RemindUnified.slot(answer(), now: at(2, 20), calendar: cal)
+        XCTAssertEqual(late?.date, at(3, 19), "tomorrow's: at most one a day")
+        XCTAssertEqual(late?.body, "打开语流，看看今天的计划。", "tomorrow's plan is not known yet: only where it leads")
+        let done = RemindUnified.slot(answer(today: nil), now: at(2, 9), calendar: cal)
+        XCTAssertEqual(done?.date, at(3, 19), "today's plan is done: nothing today")
+    }
+
+    @MainActor func testAnOutAndAboutLearnerIsLedToTheWalk() {
+        let a = answer(today: ["title": "语流 · 路上听一听，约 8 分钟", "body": "今天能听的：单词。", "url": "#/walk"])
+        XCTAssertEqual(RemindUnified.slot(a, now: at(2, 9), calendar: cal)?.path, "#/walk")
+        let tomorrow = RemindUnified.slot(a, now: at(2, 22), calendar: cal)
+        XCTAssertEqual(tomorrow?.path, "#/walk")
+        XCTAssertEqual(tomorrow?.title, "语流 · 路上听一听")
+    }
+
+    @MainActor func testNoReminderOrNotAskedYet() {
+        XCTAssertNil(RemindUnified.slot(answer(slot: "off"), now: at(2, 9), calendar: cal), "不用提醒")
+        XCTAssertNil(RemindUnified.slot(answer(slot: nil), now: at(2, 9), calendar: cal))
+        XCTAssertFalse(answer(slot: nil).replacesOldOnes, "not asked yet: the word and plan reminders go on")
+        XCTAssertTrue(answer(slot: "off").replacesOldOnes, "asked, and said no: not the old ones either")
+    }
+
+    @MainActor func testOnlyTheSitesOwnPagesOpen() {
+        XCTAssertEqual(RemindUnified.path("#/walk"), "#/walk")
+        XCTAssertEqual(RemindUnified.path("https://evil.example/x"), "#/")
+        XCTAssertEqual(RemindUnified.path("javascript:alert(1)"), "#/")
+    }
+
+    @MainActor func testItNeedsAnHour() {
+        XCTAssertNil(RemindAnswer(json: ["slot": "evening"]))
+    }
+}

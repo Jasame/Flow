@@ -102,9 +102,12 @@ window.__flowAppTransport = {
 | `from` / `at` | 从第几句 / 第几秒开始 |
 | `loop`、`rep`、`gap` | 复读：有录音时也一句一句放；每句几遍（0 = 一直重复）；`gap[i]` 是第 i 句**每次读完之后**停的毫秒数（「留时间跟说」，按刚读完的那句算；复读的每一遍之后都停，整篇最后一句之后不停）；也可以给一个数，每句一样 |
 | `rate` | 语速 0.5–2 |
+| `chapters` + `duration` + `pin` | **随身听**（`#/walk`，内测版）：一节课是一个文件 `src`（`/audio/listen/<hash>.m4a`）加 `chapters: [{title, start, end}]`（秒，首尾相接；开头的「intro」由网页并进第一章）。有 `chapters` 就不用 `sentences`：App 按章走，`i`、`n` 是第几章、共几章，锁屏和控制中心第一行写章名（「AI 朗读 · 快过 第 1 组」），第二行「语流 · 今天的随身听 · 第 2 / 5 段」；上一首、下一首、耳机键、`step(±1)`、`seek(i)` 都按章（上一首：离本章开头超过 1.5 秒先回本章开头）；拖进度条和「退回 5 秒」照常；`duration` 是整个文件的秒数。`pin: {expires}`（也认 `until`，安卓写这个；Unix 秒，课文件被清的时刻；能力 `lesson` 为真才有）：App 先把文件下到手机上（几 MB，期间 `state` 是 `waiting`），放的时候用手机上这份，没网也能放，到 `expires` 删；一次只留一节，换账号、退出登录（`account.changed`）马上删。`at` 是整个文件里的秒数；`key` 用 `walk:<lesson>`，`progress(key)` 给 `{i, t, at}` |
 
 旧写法 `texts: [句子]` 等于 `items` 里 url 都是 null，App 照样认。
 
+`seekTo(秒)`（整个文件里的第几秒，播放中、暂停中都行；页面自己的进度条用，一整个录音才有效，`seek(i)` 是按句、按章）。放完了：`audio` 事件 `state: 'idle'`、`why: 'ended'`（和别的整篇一样）。
+`pinned({src})` → `{pinned: true/false}`（这节课现在在手机上吗，网页据此知道没网也能放）。
 `pause()`、`resume()`、`stop()`（停下，进度留着）、`step(±1)`、`seek(i)`、`set({rate, rep, gap})`（播放中改语速、复读，立刻生效）、
 `state()` → `{key, state, i, n, t, title, rate, rep, loop}`、`progress(key)` → `{i, t, at}`、读完了是 `{ended: true, at}`，没有记录是 null（`at` 是毫秒时间戳）。
 
@@ -174,6 +177,12 @@ window.__flowAppTransport = {
     没同意当前版本《用户协议》的账号也一样：同样回 403 `storage`，另带字段 `need`（`'storage'` 或 `'terms'`，B6 #244）。协议或隐私说明改版以后会不定期出现，
     App 不用分开处理。
   - App 自己也会拿 `/api/next/vocab` 重排（iOS、安卓用 WebView 的 cookie；桌面在页面里 fetch 再 sync）。
+- **提醒统一（`GET /api/next/remind`，路径 × 场景第一期，只在内测版，语流 B5）**：iOS 在回到前台、后台刷新、`notify.sync`、`account.changed` 时取一次 `{slot, hour, place, mail, has_email, once, slots, today}`。
+  - 404（开关关着、正式版）、401、403：照原来的复习提醒和每天计划提醒，什么都不变。
+  - `slot` 是 `null`（还没问过）：也照原来的。`slot` 有值：用一条本地通知代替原来的单词提醒和每天计划提醒（id `plan-remind`），一天最多一次；`slot` 是 `off`（不用提醒）就一条也不发。
+  - 通知在北京时间 `hour` 点：今天这个钟点还没到、`today` 不是 `null`，就今天发，内容取 `today.title`、`today.body`，点开 `today.url`（`#/` 或 `#/walk`，只认本站 `#/` 页面）；今天的计划做完了（`today` 是 `null`）或钟点已过，就排明天同一时刻，明天的计划还不知道，只写去哪（随身听：「路上听一听」，别的：「今天的学习」），下一次 App 取到新的就换掉。几天不打开 App 就只有这一条，不催（同每周邮件的规矩）。
+  - 通知的标题和正文是学员今天计划的字，锁屏上别人看得到；iOS 的「专注模式」把它算「每天计划」那一类。
+  - 开关（App 提醒开着）、系统权限、「不满 14 岁」「没同意存放」都照现有的：不满足就什么都不排。
 - **切换账号以后 `account.changed`**（语流 B6，2026-11-26，网页 81-switch.js）：
   - 网页在这几种时候调用一次 `FlowApp.call('account.changed')`：在「切换账号」里点了另一个账号；「添加账号」登录成功（之前那个账号留在设备上）；退出登录（包括「退出所有设备」、隐私页上的退出登录）；注销账号。
   - 登录凭证还在 WebView 的 cookie 里：服务器多发一个 HttpOnly 的 `flow_more`，App 照样保存、带上，不用读它。

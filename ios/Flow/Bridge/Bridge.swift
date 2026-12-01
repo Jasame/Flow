@@ -12,7 +12,7 @@ import WidgetKit
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     static let name = "flow"
     static let version = 1
-    static let features = ["audio", "rec", "notify", "settings", "haptic", "frugal", "activity"]
+    static let features = ["audio", "rec", "notify", "settings", "haptic", "frugal", "activity", "lesson"]
 
     weak var webView: WKWebView?
     /// the page's 主题色 changed (Accent): the app's own controls take it
@@ -119,9 +119,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "audio.stop": player.stop(why: .user); return player.snapshot()
         case "audio.step": player.step(Self.int(a["d"]) ?? 1); return player.snapshot()
         case "audio.seek": player.seek(Self.int(a["i"]) ?? 0); return player.snapshot()
+        case "audio.seekTo":  // the page's own progress bar: any second of the whole file (a recording straight through)
+            if let t = Self.double(a["t"]), t.isFinite, t >= 0 { player.scrub(to: t, why: .user) }
+            return player.snapshot()
         case "audio.set": player.set(a); return player.snapshot()
         case "audio.state": return player.snapshot()
         case "audio.progress": return player.progress(a["key"] as? String) ?? NSNull()
+        case "audio.pinned":  // 随身听: is this lesson on the phone (plays with no network)? {src} → {pinned}
+            let url = (a["src"] as? String).flatMap { URL(string: $0, relativeTo: AppConfig.origin)?.absoluteURL }
+            return ["pinned": url.flatMap { Lessons.shared.local(for: $0) } != nil]
 
         case "account.changed":  // switched, added, signed out, deleted: nothing of the last account stays (Shell)
             return await Shell.shared.accountChanged()
