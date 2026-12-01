@@ -271,7 +271,8 @@ class MsiRunnerTests(unittest.TestCase):
 
     def test_only_the_shares_can_go_to_the_msi_and_nothing_secret_goes_with_them(self):
         for job in ('backend-share', 'ui-share'):
-            self.assertIn('runs-on: ${{ fromJSON(needs.changes.outputs.runner) }}', self.jobs[job], job)
+            # a fork's pull request never reaches the MSI, whatever ci_runner.py (the pull request's own copy) printed
+            self.assertIn("runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '\"ubuntu-24.04\"' || needs.changes.outputs.runner) }}", self.jobs[job], job)
             self.assertIn('echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"', self.jobs[job], job)  # each runner its own temp
             self.assertIn("if: needs.changes.outputs.where == 'msi'", self.jobs[job])  # the MSI's own Python 3.11
         for job in ('changes', 'msi-watch', 'backend', 'ui', 'frontend'):
@@ -309,6 +310,61 @@ class MsiRunnerTests(unittest.TestCase):
         self.assertIn("grep -vE '^(https?_proxy|HTTPS?_PROXY|no_proxy|NO_PROXY)=' \"$d/.env\"", sh)
         self.assertIn('curl -sSI -m 20 -o /dev/null https://github.com', sh); self.assertIn('先开 Windows 上的代理客户端（FlClash，v2rayN 备用）', sh)
         self.assertNotRegex(sh, r'(vmess|vless|trojan|ss)://')  # no node link, ever
+
+
+class MsiGuardTests(unittest.TestCase):
+    """The MSI's job-started hook (tools/msi-setup.sh, 2026-11-27): a fork's pull request runs its own tests.yml and
+    ci_runner.py, so the runner itself refuses any job but this repository's own before the job's first step."""
+
+    def guard(self, event, payload=None, repo='Jasame/Flow'):
+        """tools/msi-job-started.sh, as the runner runs it: sh, its env only (none of the job's)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = Path(tmp) / 'event.json'
+            if payload is not None:
+                ev.write_text(payload)
+            env = {'PATH': '/usr/bin:/bin', 'GITHUB_EVENT_NAME': event, 'GITHUB_EVENT_PATH': str(ev) if payload is not None else '/nope',
+                   **({'GITHUB_REPOSITORY': repo} if repo else {})}
+            hook = str(ROOT / 'tools' / 'msi-job-started.sh')
+            # as its #!/bin/sh says, and as the runner may start a .sh hook (bash -e -o pipefail): the same answer both ways
+            codes = {subprocess.run(cmd + [hook], env=env, capture_output=True, text=True).returncode
+                     for cmd in (['sh'], ['bash', '-e', '-o', 'pipefail'])}
+            self.assertEqual(len(codes), 1, (event, payload, codes))
+            return 0 if codes == {0} else 1
+
+    def test_the_runner_takes_only_this_repositorys_own_jobs(self):
+        own = '{"pull_request": {"head": {"repo": {"full_name": "Jasame/Flow"}}}}'
+        fork = '{"pull_request": {"head": {"repo": {"full_name": "someone/Flow"}}}}'
+        gone = '{"pull_request": {"head": {"repo": null}}}'
+        self.assertEqual(self.guard('push', '{}'), 0)
+        self.assertEqual(self.guard('workflow_dispatch', '{}'), 0)
+        self.assertEqual(self.guard('pull_request', own), 0)
+        self.assertEqual(self.guard('pull_request', fork), 1)
+        self.assertEqual(self.guard('pull_request', gone), 1)
+        self.assertEqual(self.guard('pull_request', 'not json'), 1)
+        self.assertEqual(self.guard('pull_request'), 1)  # no event file
+        self.assertEqual(self.guard('pull_request_review', fork), 1)
+        self.assertEqual(self.guard('pull_request_target', own), 1)
+        self.assertEqual(self.guard('workflow_run', '{}'), 1)
+        self.assertEqual(self.guard('push', '{}', repo='someone/Flow'), 1)  # another repository's job
+        self.assertEqual(self.guard('push', '{}', repo=None), 1)
+
+    def test_every_runner_gets_roots_guard(self):
+        # the guard is root's, outside the runner folders (A2, 2026-11-25), so no job on the MSI can change it
+        sh = (ROOT / 'tools' / 'msi-setup.sh').read_text()
+        self.assertIn('GUARD=/usr/local/lib/flow-ci/job-started.sh', sh)
+        guard_at = sh.index('if ! cmp -s "$REPO/tools/msi-job-started.sh" "$GUARD"; then')
+        guard = sh[guard_at:]
+        guard = guard[:guard.index('\n  fi\n')]
+        self.assertIn('exit 1', guard); self.assertNotIn('sudo', guard)  # checked, never written: missing or changed stops the setup
+        self.assertIn("case \"$(stat -c '%U %a' \"$f\" 2>/dev/null)\" in", sh); self.assertIn("'root '?[0145][0145]) ;;", sh)  # root's, writable by root only (the file and its folder)
+        self.assertLess(sh.index('if [ "$RUNNERS" -gt 0 ]; then'), guard_at)  # only where runners are set up
+        wf = (ROOT / '.github' / 'workflows' / 'msi-setup-check.yml').read_text()
+        self.assertIn('the setup went on without the guard', wf)  # stops without it, on a fresh machine
+        self.assertIn('grep -q "job-started guard missing" /tmp/first.err', wf)  # and for that reason, not another failure
+        self.assertIn('ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/flow-ci/job-started.sh', wf)
+        self.assertIn('echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"', sh)
+        self.assertIn('pgrep -f "$d/bin/Runner.Worker"', sh)  # a runner with a job on it is not restarted under it
+        self.assertNotIn("cat > \"$GUARD", sh)  # never written by the runner's own user
 
 
 class MsiRunTests(unittest.TestCase):
