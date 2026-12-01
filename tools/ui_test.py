@@ -2408,6 +2408,38 @@ def listen_speak_run(pw):
                 other.close()
                 check(dev, '伴读 of an import: someone else (signed out) cannot fetch its voice', st == 404, st)
 
+                # 自然分段 (2026-11-28): a paste with a blank line and a list is shown in its paragraphs and lines, the
+                # sentences as they were (✦ on each)
+                para_text = ('Packing for a Long Trip\n\nMost people pack far more than they need. A good rule is to lay everything out on the bed '
+                             'and then put half of it back.\n\nBefore you close the case:\n- Check your passport.\n- Charge your phone.\n- Pack a light jacket.')
+                pimp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                                   "body: JSON.stringify({title: '分段', text: t})}).then(r => r.json())", [para_text, CFG['learners'][learner]['csrf']])
+                go(pg, f"#/m/{pimp['id']}/read"); pg.wait_for_selector('#reader .sent')
+                shape = pg.evaluate("() => [document.querySelectorAll('#reader .sent').length, document.querySelectorAll('#reader .sent.para').length, "
+                                  "document.querySelectorAll('#reader .sent.turn:not(.para)').length, document.querySelectorAll('#reader [data-ex]').length]")
+                check(dev, '读 of a pasted text: its 2 paragraphs after the heading spaced apart, the list items on lines, ✦ on every sentence', shape == [7, 2, 3, 7], shape)  # not lay: the layout check above
+
+                # 自动分段 (the owner, 2026-12-01): a paste in one block is shown in paragraphs (However / In addition /
+                # In conclusion: tests/test_auto_paras.py), 「按原文显示」 puts it back in one block and is remembered
+                block = ('Many students wonder whether they should take a gap year before university. There are good reasons on both sides. '
+                         'A year away from study can help young people grow up. They learn to manage money and look after themselves. '
+                         'However, a gap year can also be expensive. Not every family can afford to let a child travel for twelve months. '
+                         'Some students also find it hard to return to study after a long break. In addition, friends move on to university '
+                         'without them. This can feel lonely. In conclusion, a gap year is a good choice for some students but not for everyone.')
+                bimp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                                   "body: JSON.stringify({title: '自动分段', text: t})}).then(r => r.json())", [block, CFG['learners'][learner]['csrf']])
+                go(pg, f"#/m/{bimp['id']}/read"); pg.wait_for_selector('#reader .sent')
+                count = "() => [document.querySelectorAll('#reader .sent').length, document.querySelectorAll('#reader .sent.para').length, document.querySelectorAll('#reader [data-ex]').length, (document.querySelector('[data-paras]') || {}).textContent || '']"
+                auto = pg.evaluate(count)
+                check(dev, '读 of a pasted block: 自动分段 into 4 paragraphs, 10 sentences with ✦ each, 「按原文显示」 offered', auto == [10, 3, 10, '按原文显示'], auto)
+                pg.click('[data-paras]'); pg.wait_for_timeout(300)
+                one = pg.evaluate(count)
+                pg.reload(); pg.wait_for_selector('#reader .sent'); pg.wait_for_timeout(300)
+                kept = pg.evaluate(count)
+                check(dev, '「按原文显示」: one block, the same sentences, and still so after a reload', one == kept == [10, 0, 10, '自动分段'], [one, kept])
+                pg.click('[data-paras]'); pg.wait_for_timeout(300)
+                check(dev, '「自动分段」 again: the paragraphs back', pg.evaluate(count) == auto, pg.evaluate(count))
+
                 # 听 of the same import (no recording): 播放全文 in the server voice, never the browser's (the owner's bug,
                 # 2026-11-25: the browser voice, a robot to them, whenever the sentence had not been made before); the
                 # sentences 伴读 made are the same files (one address book); 暂停 / 继续 goes on in the same sentence, not

@@ -205,7 +205,7 @@
   function wordSpans(sentence, cls, extra) {
     let html = '', off = 0;
     sentence.split(/([A-Za-z]+(?:'[A-Za-z]+)?)/).forEach((part, k) => {
-      if (k % 2 === 0) html += esc(part);
+      if (k % 2 === 0) html += esc(part).replace(/\n/g, '<br>');  // a line break the text keeps (an email's 「Hi …,」 line)
       else html += `<span class="${cls(part)}" data-c="${off}" data-w="${esc(part)}"${extra || ''}>${esc(part)}</span>`;
       off += part.length;
     });
