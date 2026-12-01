@@ -228,6 +228,42 @@ class RouteTests(TtsCase):
         self.assertEqual(self.call('/audio/tts/us-f/' + 'b' * 32 + '.mp3')[0], 404)
 
 
+class ChineseVoiceTests(TtsCase):
+    """随身听 (listen_mix): meanings in a Chinese voice, from server code only; Chinese billed as 百炼 bills it."""
+
+    def test_a_chinese_character_counts_two(self):
+        self.assertEqual(tts.billed('apple'), 5)
+        self.assertEqual(tts.billed('苹果，水果'), 9)
+        u, made = tts.ensure(self.c, 1, 'Cheers 谢谢', 'us-f')
+        self.assertTrue(made)
+        self.assertEqual(self.c.execute('SELECT chars FROM tts_usage WHERE who=1').fetchone()[0], 11)
+        self.assertEqual(self.c.execute("SELECT prompt FROM ai_calls WHERE kind='tts' ORDER BY id DESC").fetchone()[0], 11)
+
+    def test_pure_chinese_in_a_chinese_voice_and_kept(self):
+        u, made = tts.ensure(self.c, 1, '苹果', 'zh-xc')
+        self.assertTrue(made)
+        self.assertRegex(u, r'^/audio/tts/zh-xc/[0-9a-f]{32}\.mp3$')
+        self.assertEqual(self.gw.seen[-1]['voice'], 'longxiaochun_v3')
+        self.assertEqual(self.c.execute('SELECT chars FROM tts_usage WHERE who=1').fetchone()[0], 4)
+        f = tts.file('zh-xc', u.rsplit('/', 1)[1])
+        self.assertIsNotNone(f)
+        self.assertNotEqual(tts.name_of('苹果', 'zh-xc'), tts.name_of('苹果', 'zh-wan'))
+        os.utime(f, (time.time() - 90 * 86400,) * 2)
+        tts.prune()
+        self.assertTrue(f.is_file())  # a meaning is said every day: never pruned
+        with self.assertRaises(ValueError):
+            tts.ensure(self.c, 1, 'apple only', 'zh-xc')  # a Chinese voice says Chinese
+
+    def test_learners_still_cannot_ask_for_pure_chinese(self):
+        self.assertEqual(tts.post(self.c, 1, {'text': '苹果', 'voice': 'zh-xc'})[1], 400)
+        self.assertEqual(tts.have(self.c, 1, {'texts': ['苹果'], 'voice': 'zh-xc'})[0]['urls'], [None])
+        with self.assertRaises(ValueError):  # a learner's own article never gets a Chinese voice
+            tts.ensure(self.c, 1, '苹果', 'zh-xc', own=True)
+
+    def test_rarer_characters_count_two_and_punctuation_one(self):
+        self.assertEqual(tts.billed('〇𠮷，Ａ'), 6)
+
+
 class NightTests(TtsCase):
     def test_fixed_sentences_come_from_the_content(self):
         import ielts_speaking as ie, daily_line as dl
