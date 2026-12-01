@@ -235,7 +235,8 @@ def session_info(u):
  # media: where audio can also be fetched when this server cannot answer (None unless R2 is in use).
  # age/guardian: 年龄段 and a guardian's agreement under 14 (privacy_service): an account without a band is asked once.
  # teacher: a 老师账号 (teacher_service): its home is the teacher page, it makes classes and never joins one.
- return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
+ # paths: 路径 × 场景 第一期 on (the 内测版 only; next_service.phase1); the page reads it as phase1On().
+ return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
 def verify(p,stored): return hmac.compare_digest(password(p,stored.split(':')[0]),stored)
 def topics(c):
  out=[]
@@ -351,6 +352,9 @@ class Handler(BaseHTTPRequestHandler):
    try:self.send_header('AIGC',__import__('aigc_label').value('-'.join(aigc)).decode())
    except ValueError:pass
   self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+ def phase1(self):
+  # 路径 × 场景 第一期 on or off for this request (next_service.phase1: the 内测版; a UI test's cookie on its local server)
+  nx=__import__('next_service');nx.phase1_use(self.cookie_value(nx.PHASE1_TEST_COOKIE) if nx.PHASE1_TEST_COOKIE else '')
  def cookie_value(self,name):
   jar=SimpleCookie()
   try:jar.load(self.headers.get('Cookie',''))
@@ -387,6 +391,7 @@ class Handler(BaseHTTPRequestHandler):
   return u
  def do_GET(self):
   ui_lang.use(self.headers.get('X-Flow-Lang'))  # the language this answer is written in (ui_lang.py)
+  self.phase1()
   try:self.get()
   except (BrokenPipeError,ConnectionResetError):pass
   except (ValueError,TypeError):self.send({'error':'材料或请求参数不正确'},400)
@@ -588,6 +593,7 @@ class Handler(BaseHTTPRequestHandler):
   self.send_header('Cache-Control','public, max-age=31536000, immutable' if name.endswith('.woff2') or versioned else 'no-cache');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
  def do_POST(self):
   ui_lang.use(self.headers.get('X-Flow-Lang'))
+  self.phase1()
   try:self.post()
   except (ValueError,KeyError,TypeError,json.JSONDecodeError):self.send({'error':'请求格式或参数不正确'},400)
   except sqlite3.IntegrityError:self.send({'error':'用户名已存在，或数据关联无效'},409)

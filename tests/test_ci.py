@@ -228,18 +228,18 @@ class MsiRunnerTests(unittest.TestCase):
 
     def test_a_run_goes_to_a_busy_msi_only_if_its_shares_fit_in_what_is_left(self):
         full_run = dict(NEED_WEB='true', NEED_UI='true')
-        self.assertEqual(self.cr.need(self.env(**full_run)), 7)
+        self.assertEqual(self.cr.need(self.env(**full_run)), 8)
         self.assertEqual(self.cr.need(self.env(NEED_WEB='true', NEED_UI='false')), 2)
-        self.assertEqual(self.decide(self.env(**full_run), self.fake(load=0)[0])[1], 'msi')  # the MSI to itself: 7 on 6
+        self.assertEqual(self.decide(self.env(**full_run), self.fake(load=0)[0])[1], 'msi')  # the MSI to itself: 8 on 6
         where, reason = self.decide(self.env(**full_run), self.fake(load=2)[0])[1:]
-        self.assertEqual(where, 'hosted', reason)  # 2 + 7 > 6: it would wait behind the other run
-        self.assertIn('room for 4 more jobs and this run has 7', reason)
+        self.assertEqual(where, 'hosted', reason)  # 2 + 8 > 6: it would wait behind the other run
+        self.assertIn('room for 4 more jobs and this run has 8', reason)
         self.assertEqual(self.decide(self.env(NEED_WEB='true', NEED_UI='false'), self.fake(load=2)[0])[1], 'msi')  # 2 + 2
         old = self.cr.SLOTS
         self.cr.SLOTS = 10
         try:
-            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=3)[0])[1], 'msi')  # 3 + 7 = 10
-            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=4)[0])[1], 'hosted')
+            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=2)[0])[1], 'msi')  # 2 + 8 = 10
+            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=3)[0])[1], 'hosted')
         finally:
             self.cr.SLOTS = old
         self.assertIn('NEED_WEB: ${{ steps.paths.outputs.web }}', self.jobs['changes'])
