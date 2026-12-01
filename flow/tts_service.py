@@ -227,7 +227,7 @@ def start_pack(uid, pack, voice=None, wait=False, pause=0.2, tries=3):
                             ensure(c, uid, s, v, own=True)
                             break
                         except PermissionError:
-                            return  # a share is used up: the page says so when the article is opened
+                            return  # a share is used up, or under 14 with no guardian's agreement: the page says so when the article is opened
                         except (ValueError, LookupError, StoreError):
                             break
                         except OSError:
@@ -378,6 +378,11 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
     name = name_of(text, voice)
     if own and not who:
         raise LookupError('not stored')
+    # the learner's own text (an import, a 背稿 pasted in) goes to the voice service only as the other features that hand
+    # their words to AI do: under 14, once a guardian's agreement is on record (privacy_service.GUARDED). Every way in
+    # (the button, the import's background job) comes through here.
+    if own and __import__('privacy_service').guardian_missing(c, who):
+        raise PermissionError('guardian')
     stored = own_file(who, voice, name) if own else file(voice, name)
     where = own_url if own else url
     if stored:
@@ -490,6 +495,8 @@ def post(c, uid, data):
     except LookupError:
         return {'error': '登录后可以用 AI 朗读', 'code': 'guest'}, 404
     except PermissionError as e:
+        if e.args and e.args[0] == 'guardian':
+            return {'error': __import__('privacy_service').GUARDIAN_MSG, 'code': 'guardian'}, 403
         if e.args and e.args[0] == 'import_cap':
             return {'error': '今天导入文章的 AI 朗读用完了，明天再试；先用浏览器的声音', 'code': 'import_cap'}, 429
         if e.args and e.args[0] == 'day_full':

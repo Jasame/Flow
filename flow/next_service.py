@@ -2030,6 +2030,9 @@ def explain(c, uid, data):
     row = _pack_row(c, uid, str(data.get('pack', '')))
     if not row:
         return {'error': '材料不存在'}, 404
+    refused = __import__('privacy_service').own_text_refused(c, uid, row)  # the learner's own article: as their words
+    if refused:
+        return refused
     p = json.loads(row['content'])
     level = (profile(c, uid) or {}).get('level') or 'B1'
     sentence = _text(data.get('sentence', ''), 600, 2)
@@ -2081,6 +2084,9 @@ def variant(c, uid, data):
     level = data.get('level')
     if not row or level not in LEVELS:
         return {'error': '材料或难度不正确'}, 400
+    refused = __import__('privacy_service').own_text_refused(c, uid, row)  # the learner's own article: as their words
+    if refused:
+        return refused
     p = json.loads(row['content'])
     cached = c.execute('SELECT body, notes FROM next_variants WHERE pack=? AND level=?', (p['id'], level)).fetchone()
     if cached:
@@ -2147,6 +2153,10 @@ def get(c, uid, path, q):
         if not uid:
             return {'error': '请先登录'}, 401
         hs = __import__('history_service')
+        if path == '/api/next/history/types':  # 改错的类型（冠词、时态…）: names in the page's language
+            return hs.types()
+        if path == '/api/next/history/redo':  # 改完再写、再说: what can be done again, and the tries so far
+            return hs.redo_get(c, uid, q)
         return hs.listing(c, uid, q) if path == '/api/next/history' else hs.one(c, uid, path[len('/api/next/history/'):])
     if path in ('/api/next/ability', '/api/next/report', '/api/next/import'):
         if not uid:
@@ -2299,7 +2309,7 @@ def post_public(c, uid, path, data):
 
 AI_PATHS = ('/api/next/assess/speaking', '/api/next/assess/writing', '/api/next/rewrite', '/api/next/variant', '/api/next/explain', '/api/next/shadow', '/api/next/vocab/examples', '/api/next/import/enrich',
             '/api/next/retell', '/api/next/dialog', '/api/next/essay', '/api/next/translate/source', '/api/next/translate', '/api/next/say',
-            '/api/next/ielts', '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/prep')
+            '/api/next/ielts', '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/prep', '/api/next/history/resay')
 
 
 def _two_lines():
@@ -2354,6 +2364,10 @@ def post(c, uid, path, data):
     if path in ('/api/next/class/find', '/api/next/class/join', '/api/next/class/leave'):
         cs = __import__('class_service')  # 班级试用: join of one's own accord with an invite code, leave at any time
         return cs.leave(c, uid) if path.endswith('/leave') else (cs.find if path.endswith('/find') else cs.join)(c, uid, data)
+    if path == '/api/next/history/redo':  # 改完再写、再说: a try, written or said again (history_service)
+        return __import__('history_service').redo(c, uid, data)
+    if path == '/api/next/history/resay':  # 改完再说: the try heard by AI (a recording: app.AUDIO_PATHS)
+        return __import__('history_service').resay(c, uid, data)
     if path == '/api/next/history/keep':  # 练习记录: a correction that did not become a card is added to 错题本
         return __import__('history_service').keep(c, uid, data)
     if path in ('/api/next/history/delete', '/api/next/history/delete-all'):  # 练习记录: one, or all of them (history_service)

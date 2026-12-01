@@ -2531,6 +2531,15 @@ def listen_speak_run(pw):
                 one = pg.evaluate("({ playing: window.__au2.filter(a => !a.paused && a.duration > 0.5).length, btn: document.getElementById('playAll').textContent })")
                 check(dev, '继续 after a look-up: one sound only, the button says 暂停', one['playing'] <= 1 and '暂停' in one['btn'], one)
                 pg.click('.mini-player .close'); pg.evaluate("localStorage.removeItem('flow-progress')")
+                # a sentence's speaker with 每句 3 遍: the two rows stay, the big button stops
+                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('#mpLoop', timeout=5000)
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="3"]', timeout=4000); pg.click('#sheet [data-rep="3"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
+                pg.click('#view .line[data-i="2"] [data-say]'); pg.wait_for_timeout(700)
+                rb = pg.evaluate("({ two: !!document.querySelector('.mini-player.two'), lbl: (document.querySelector('.mini-player .lbl') || {}).textContent, main: (document.getElementById('playAll') || {}).textContent, steps: !!document.querySelector('.mini-player #mpNext') })")
+                check(dev, '复读 one sentence: the bar keeps its two rows, says 「复读第 3 句」, the big button is 停止', rb['two'] and rb['steps'] and rb['lbl'] == '复读第 3 句' and rb['main'].strip() == '停止', rb)
+                pg.click('#playAll'); pg.wait_for_timeout(400)
+                check(dev, '停止 ends the repeat and the bar is idle again', pg.evaluate("!!document.querySelector('.mini-player.idle')"), pg.evaluate(NOW))
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="1"]', timeout=4000); pg.click('#sheet [data-rep="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
                 go(pg, '#/')
                 pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 
@@ -5138,6 +5147,31 @@ def shell_run(pw):
         pg.unroute(say_url)
         check(dev, '练习记录, 单词读音: each word says 读准了 / 没读准 / 拿不准 (a reference verdict is not a miss), what it sounded like when it differs, the count in 错题本, 再练一次 to 发音入门',
               sr['st'] == ['读准了', '没读准', '拿不准'] and sr['like'] == [False, True, True] and '1 个没读准 · 都在错题本里' in sr['head'] and sr['again'] == '#/sounds' and sr['solid'] == 1 and not sr['sideways'], sr)
+        # 改完再写一遍 (the user, 2026-12-01): on an essay's record (the real one of the learner `split`: 「they go」 → 「they went」
+        # in 「Yesterday they go to the park.」), under 改过的地方, a plain button; the sheet shows the learner's own sentence
+        # with a gap; a wrong try is told and shown the correction, a right one counts, and the server keeps the latest
+        rctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        rctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['split']['token'], 'url': BASE}])
+        rp = rctx.new_page(); rerrs = []; rp.on('pageerror', lambda e: rerrs.append(page_error(rp, e)))
+        rp.goto(BASE + '/#/', wait_until='networkidle'); settle(rp)
+        rec_id = rp.evaluate("fetch('/api/next/history?kind=essay&pack=' + encodeURIComponent('%s')).then(r => r.json()).then(j => j.items[0].id)" % PID)
+        go(rp, '#/history/' + rec_id); rp.wait_for_selector('#redoGo', timeout=8000); rp.wait_for_timeout(300)
+        offer = [(rp.text_content('#redoGo') or '').strip(), rp.evaluate("document.querySelectorAll('#view .btn.primary').length"), rp.evaluate("document.getElementById('redoGo').getBoundingClientRect().height >= 44")]
+        rp.click('#redoGo'); rp.wait_for_selector('#redoIn', timeout=4000)
+        gap = rp.evaluate("[document.querySelector('.redo-s').textContent.replace(/\\s+/g, ' ').trim(), document.getElementById('redoIn').getAttribute('autocorrect'), document.getElementById('redoIn').getAttribute('spellcheck')]")
+        rp.fill('#redoIn', 'they goes'); rp.click('#redoCheck'); rp.wait_for_timeout(300)
+        wrong = (rp.text_content('#redoRes') or '').strip()
+        rp.click('#redoCheck'); rp.wait_for_timeout(600)
+        rp.click('#redoGo'); rp.wait_for_selector('#redoIn', timeout=4000); rp.fill('#redoIn', 'They went.'); rp.press('#redoIn', 'Enter'); rp.wait_for_timeout(300)
+        right = (rp.text_content('#redoRes') or '').strip()
+        rp.press('#redoIn', 'Enter'); rp.wait_for_timeout(700)
+        line = (rp.text_content('#histRedo .redo-done') or '').strip()
+        kept = rp.evaluate("fetch('/api/next/history/redo?id=%s').then(r => r.json()).then(j => j.done)" % rec_id)
+        rctx.close()
+        check(dev, '改完再写一遍: on the record, a plain button 把改过的 1 处自己再写一遍 (one solid button stays); the sheet shows the sentence with a gap, autocorrect off',
+              offer == ['把改过的 1 处自己再写一遍', 1, True] and gap == ['Yesterday to the park.', 'off', 'false'] and not rerrs, (offer, gap, rerrs[:2]))
+        check(dev, '改完再写一遍: a wrong try is shown the correction, a right one says 对了; the page then says 自己改对了 1 处 and the server keeps the latest try',
+              wrong == '还差一点。这里是：they went' and right == '对了' and line == '自己改对了 1 处' and [(d['i'], d['how'], d['ok']) for d in kept] == [(0, 'write', True)], (wrong, right, line, kept))
         # 听两句、答一句 as a record (a stand-in record too): the question, 说到了 / 意思还没到, the note, a better way with the
         # phrase to learn in bold and 收藏; the learner's own answer is not there (it is not kept)
         two_rec = {'id': 'j88', 'kind': 'two', 'type': 'speaking', 'title': 'A weekend I remember', 'label': '听两句答一句', 'at': int(time.time()), 'day': time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600)),

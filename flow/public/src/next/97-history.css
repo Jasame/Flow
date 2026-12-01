@@ -77,3 +77,17 @@
 .hist-q .l{margin:8px 0 0;font-size:13.5px;color:var(--muted)}
 .hist-q .b{margin:2px 0 0;font-size:15.5px;line-height:1.7;font-family:var(--serif);color:var(--ink);overflow-wrap:anywhere}.hist-q .b b{font-weight:600}
 .hist-q .hist-say{min-height:52px;padding:4px 0 0}
+/* 改完再写一遍 (86-history.js redoOffer / redoSheet): the offer is a plain button under the marking; the sheet shows the
+   learner's sentence with a gap, one place at a time */
+.redo-host:empty{display:none}
+.redo-offer{display:grid;gap:4px;margin-top:12px}
+.redo-offer .btn{min-height:48px}
+.redo-done{margin:0;text-align:center}
+.redo-s{margin:0;font-size:17px;line-height:1.8;font-family:var(--serif);color:var(--ink);overflow-wrap:anywhere}
+.redo-s .gap{display:inline-block;width:5.5em;height:1.1em;margin:0 4px;vertical-align:-0.2em;border-radius:6px;background:var(--sunk)}
+.redo-in{width:100%;min-height:52px;padding:0 14px;border:0;border-radius:14px;background:var(--sunk);font:inherit;font-size:17px;color:var(--ink)}
+.redo-in:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.redo-res{min-height:1.6em;margin:0;font-size:15.5px;line-height:1.6;color:var(--ink2)}
+.redo-res.ok{color:var(--green-ink);font-weight:600}
+.redo-res b{font-family:var(--serif);font-weight:600;color:var(--ink)}
+

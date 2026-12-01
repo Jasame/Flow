@@ -611,6 +611,47 @@ for _name in [n for n in dir(WeakSpotTests) if n.startswith('test_')]:
     setattr(ReciteStepTests, _name, None)
 
 
+class ListenFieldTests(Db):
+    """按场景学 2c: which of today's steps can be done by ear, and what has been heard."""
+
+    def setUp(self):
+        super().setUp()
+        self.flag = patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}); self.flag.start()
+        nx.phase1_use('')
+
+    def tearDown(self):
+        self.flag.stop(); nx.phase1_use('')
+        super().tearDown()
+
+    def test_words_and_todays_text_can_be_heard_and_hearing_ticks_nothing(self):
+        import relisten_service as rl
+        with app.db() as c:
+            p = self.path(c, 15)
+            got = {s['key']: s['listen'] for s in p['steps']}
+            self.assertEqual((got['review'], got['read']), ({'heard': False}, {'heard': False}))
+            self.assertIsNone(got['model'])
+            self.assertEqual(p['listen'], {'lengths': [10, 20], 'default': 10, 'desk_left': 1})
+            read = next(s for s in p['steps'] if s['key'] == 'read')['href'].split('/')[2]
+            card = c.execute('SELECT id FROM next_cards WHERE user_id=? LIMIT 1', (self.uid,)).fetchone()
+            items = [{'kind': 'listen', 'pack': read, 'count': 1, 'seconds': 60}]
+            if card:
+                items.append({'kind': 'words', 'card': card[0], 'count': 3, 'seconds': 20})
+            self.assertEqual(rl.heard_record(c, self.uid, {'lesson': 'lesson-field-1', 'items': items})[1], 200)
+            p2 = self.path(c, 15)
+            steps = {s['key']: s for s in p2['steps']}
+            self.assertEqual((steps['read']['listen'], steps['read']['done']), ({'heard': True}, False))
+            self.assertEqual(steps['review']['listen'], {'heard': bool(card)})
+            self.assertEqual(p2['done'], p['done'])
+            self.assertEqual(self.path(c, 20)['listen']['default'], 20)
+
+    def test_the_switch_off_leaves_the_plan_as_it_was(self):
+        with app.db() as c, patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            p = self.path(c, 15)
+            self.assertNotIn('listen', p)
+            self.assertFalse([s for s in p['steps'] if 'listen' in s])
+
+
 class PageTests(unittest.TestCase):
     def test_the_page_shows_must_extra_this_weeks_task_and_the_over_line(self):
         for s in ('还有时间的话', '本周任务', 'tp-extra', 'tp-week', 'tp-over', '剩下的可以留到明天', 'must_minutes', 'left_minutes', 'tp-back', '欢迎回来', '之后几天慢慢补上',

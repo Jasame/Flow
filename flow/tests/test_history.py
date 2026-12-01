@@ -358,6 +358,84 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': True}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-two-check'").fetchone()[0], 0)
 
+    def test_a_correction_is_done_again_and_the_tries_go_with_the_record(self):  # 改完马上再写、再说 (scenes/redo-api.md)
+        import lab_service, chat_service
+        self.assertEqual(len(hs.types()[0]['types']), 12)
+        self.cafe()
+        rid = self.items()['items'][0]['id']
+        got, code = hs.redo_get(self.c, 1, {'id': [rid]})
+        self.assertEqual((code, got['kind'], got['say'], got['done']), (200, 'dialog', True, []))
+        self.assertEqual(got['items'], [{'i': 0, 'text': 'I want a latte, a large one.', 'from': 'big one', 'to': 'a large one'}])  # the learner's own line, corrected
+        self.assertEqual(hs.redo_get(self.c, 2, {'id': [rid]})[1], 404)  # another learner's record
+        self.assertEqual(hs.redo_get(self.c, 1, {'rid': ['hist-end-0000a']})[0]['id'], rid)  # right after the practice: its request id
+        self.assertEqual(hs.redo_get(self.c, 1, {'rid': ['nope']})[1], 404)
+        self.assertEqual(hs.redo_get(self.c, 2, {'rid': ['hist-end-0000a']})[1], 404)  # another learner's request id
+        for bad in ({'id': rid, 'i': 1, 'how': 'say'}, {'id': rid, 'i': 0, 'how': 'sing'}, {'id': rid, 'i': True, 'how': 'say'},
+                    {'id': rid, 'i': 0, 'how': 'say', 'ok': 'yes'}):
+            self.assertEqual(hs.redo(self.c, 1, bad)[1], 400, bad)
+        self.assertEqual(hs.redo(self.c, 1, {'id': rid, 'i': 0, 'how': 'say', 'ok': None}), ({'ok': True}, 200))  # heard by the learner
+        self.assertEqual(hs.redo(self.c, 1, {'id': rid, 'i': 0, 'how': 'write', 'ok': False}), ({'ok': True}, 200))
+        self.assertEqual(hs.redo(self.c, 1, {'id': rid, 'i': 0, 'how': 'write', 'ok': True}), ({'ok': True}, 200))  # the latest try counts
+        self.assertEqual([(d['how'], d['ok']) for d in hs.redo_get(self.c, 1, {'id': [rid]})[0]['done']], [('say', None), ('write', True)])
+        self.assertEqual(hs.resay(self.c, 1, {'id': rid, 'i': 0})[1], 400)  # no recording
+        with patch.object(lab_service, 'audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch.object(chat_service, 'write_down', return_value='I want a latte, a large one'):
+            r, code = hs.resay(self.c, 1, {'id': rid, 'i': 0, 'audio': {'mime_type': 'audio/webm', 'data': 'eA=='}, 'request_id': 'hist-resay-0001'})
+        self.assertEqual(code, 200, r)
+        self.assertEqual((r['result']['ok'], r['result']['target'], r['result']['record']), (True, 'I want a latte, a large one.', rid))
+        self.assertTrue(all(w['ok'] for w in r['result']['words']))
+        self.assertEqual([(d['how'], d['ok']) for d in hs.redo_get(self.c, 1, {'id': [rid]})[0]['done']], [('say', True), ('write', True)])
+        self.assertEqual(self.items()['total'], 1)  # the AI try is not a record of its own
+        self.assertEqual(hs.delete(self.c, 1, {'id': rid, 'mistakes': False})[1], 200)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-resay'").fetchone()[0], 0)  # it held the learner's line
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)  # the tries went with the record
+
+    def test_the_sentence_to_say_again_is_corrected_by_whole_words(self):
+        self.assertEqual(hs._corrected(['I have a apple.'], 'a', 'an'), 'I have an apple.')  # not the 'a' in 'have'
+        self.assertEqual(hs._corrected(['This is my books.', 'They is late.'], 'is', 'are'), 'This are my books.')  # not 'Th-is'
+        self.assertEqual(hs._corrected(['They goes home.'], 'goes', 'go'), 'They go home.')
+        self.assertEqual(hs._corrected(['Something else.'], 'big one', 'a large one'), 'a large one')  # no line: the corrected part
+
+    def _resay(self, rid, write_down='I want a latte, a large one'):
+        import lab_service, chat_service
+        with patch.object(lab_service, 'audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch.object(chat_service, 'write_down', side_effect=write_down if callable(write_down) else (lambda a: write_down)):
+            return hs.resay(self.c, 1, {'id': rid, 'i': 0, 'audio': {'mime_type': 'audio/webm', 'data': 'eA=='}, 'request_id': 'hist-resay-%04d' % self.n_resay()})
+
+    def n_resay(self):
+        self._n = getattr(self, '_n', 0) + 1
+        return self._n
+
+    def test_an_ai_try_goes_with_its_record_at_180_days_and_when_deleted_meanwhile(self):
+        import ai_quota
+        self.cafe()
+        rid = self.items()['items'][0]['id']
+        self.assertEqual(self._resay(rid)[1], 200)
+        self.c.execute("UPDATE lab_jobs SET created=created-179*86400 WHERE kind!='next-resay'"); self.c.commit()  # the try: a day before
+        self.c.execute("UPDATE lab_jobs SET created=created-2*86400 WHERE kind!='next-resay'"); self.c.commit()
+        ai_quota.prune(self.c)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)  # the recent AI try went with its old record
+        self.cafe(start=time.time() - 3600, tag='b')
+        rid = self.items()['items'][0]['id']
+
+        def gone_meanwhile(audio):  # the record deleted in another tab while the AI listens
+            hs.delete(self.c, 1, {'id': rid, 'mistakes': False})
+            return 'I want a latte, a large one'
+        self.assertEqual(self._resay(rid, gone_meanwhile)[1], 404)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)
+
+    def test_the_tries_go_at_180_days_too(self):  # ai_quota.prune: with foreign keys off as well, so not only by the cascade
+        import ai_quota
+        self.cafe()
+        rid = self.items()['items'][0]['id']
+        hs.redo(self.c, 1, {'id': rid, 'i': 0, 'how': 'write', 'ok': True})
+        self.c.execute('UPDATE lab_jobs SET created=created-200*86400'); self.c.commit()
+        self.c.execute('PRAGMA foreign_keys=OFF')
+        ai_quota.prune(self.c)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)
+
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
         self.c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(1,'cet4','p1',8,10,'{}',600,?)", (T0 + 10,))

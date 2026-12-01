@@ -64,6 +64,7 @@
     'AI 朗读（自然人声）暂时没开，先用{x}': 'The natural AI voice is off for now. Using {1}',
     '今天的 AI 用量已满，北京时间早上 {n} 点恢复；新的句子先用{x}，已经生成过的照常放': "Today's AI use is full. It comes back at {1} a.m. Beijing time. New sentences use {2} for now; ones already made still play",
     '你的 AI 功能暂停中，新的句子先用{x}，已经生成过的照常放': 'Your AI features are paused. New sentences use {1} for now; ones already made still play',
+    '不满 14 岁：家长（或监护人）同意以后，你导入的文章才能用 AI 朗读，现在先用{x}': 'Under 14: AI read-aloud of your imported articles starts once a parent or guardian agrees. Using {1} for now',
     'AI 朗读（自然人声）这次没生成出来，先用{x}': "The AI voice didn't come through this time. Using {1} for now",
     '离线中，这个词的读音还没存到本机，先用{x}': "You're offline and this word's sound isn't on this device yet. Using {1} for now",
     '网络不好，这个词的读音没加载出来，先用{x}': "Weak connection: this word's sound didn't load. Using {1} for now",
