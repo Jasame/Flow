@@ -715,27 +715,50 @@
   // A whole text (LONG): 暂停 / 继续, and ✕ to close it (where it was is kept). A sentence repeating: 停止. Paused from
   // outside the page (a call, the lock screen): 已暂停, and the button says 继续.
   const pauseIcon = size => `<svg width="${size || 18}" height="${size || 18}" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.2"/></svg>`;
+  const stepIcon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const STEP_ICON = {
+    prev: stepIcon('<path d="M6 5v14M19 5l-10 7 10 7z"/>'), next: stepIcon('<path d="M18 5v14M5 5l10 7-10 7z"/>'),
+    loop: stepIcon('<path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/>'), x: stepIcon('<path d="M6 6l12 12M18 6L6 18"/>'),
+  };
   const MINI = {
     el: null, h: null, label: '', resumeFn: null, dk: null,
     box() {
       if (!this.el) { this.el = document.createElement('div'); this.el.className = 'mini-player'; this.el.setAttribute('role', 'region'); this.el.setAttribute('aria-label', '播放控制'); document.body.appendChild(this.el); }
-      this.el.classList.toggle('docked', !!this.dk); document.body.classList.toggle('docked', !!this.dk);
+      this.el.classList.toggle('docked', !!this.dk); this.el.classList.toggle('two', !!this.dk); document.body.classList.toggle('docked', !!this.dk);
       return this.el;
     },
     // 精听 (the user's pick of 语流 B9's design, 2026-11-25): with nothing playing the bar stays above the tabs with the
     // page's start button (#playAll, 「播放全文」 or 「从第 N 句继续」), 「AI 合成」 and the speed; playing, it is the usual
     // player, its 暂停 / 继续 still #playAll for that text. dk: {key, ai, paint(), play(), rate()}. Other pages: only while playing.
     dock(dk) { this.dk = dk; if (!this.h) this.idle(); else this.box(); NATIVE.adopt(); },  // the app playing this text: taken back
-    undock() { this.dk = null; document.body.classList.remove('docked'); if (this.el) this.el.classList.remove('docked'); if (!this.h) this.hide(); },
+    undock() { this.dk = null; document.body.classList.remove('docked'); if (this.el) this.el.classList.remove('docked', 'two'); if (!this.h) this.hide(); },
     // 👁 (盲听) by the speed while nothing plays (B9's r36 audit F1: it had a row of its own above the sentences)
     eye() { const on = !!(this.dk && this.dk.blind && this.dk.blind.on()); return `<button type="button" class="eye${on ? ' on' : ''}" id="blind" aria-pressed="${on}" title="盲听：先只听不看" aria-label="盲听">${ICON.eye}</button>`; },
+    // 精听's bar, two rows, the same places playing or not (the user's pick, 2026-12-01): where it is, 「AI 合成」 and ✕ /
+    // a line to drag, sentence by sentence / 1×, 上一句, the big play button, 下一句, 单句循环, 👁. dk.steps: {n, prev(),
+    // next(), seek(i), drag(i), loop()}
+    frame(playing) {
+      const dk = this.dk, b = (cls, id, label, inner) => `<button type="button" class="${cls}"${id ? ` id="${id}"` : ''} aria-label="${label}" title="${label}">${inner}</button>`;
+      return `<div class="mp-top"><span class="pos${playing ? ' lbl' : ''}"></span><span class="one" hidden>单句循环</span>${aiVoiceNote('AI 合成', 'span')}`
+        + (playing ? b('stop close', '', '关闭播放（记住读到哪里）', STEP_ICON.x) : '') + '</div>'
+        + `<input type="range" class="mp-seek" min="0" max="${Math.max(0, dk.steps.n - 1)}" step="1" value="0" aria-label="播放进度（按句）">`
+        + '<div class="mp-row"><button type="button" class="speed-set" aria-label="播放设置：语速、每句几遍、句后停顿"></button>'
+        + b('step', 'mpPrev', '上一句', STEP_ICON.prev) + '<button type="button" class="toggle" id="playAll"></button>' + b('step', 'mpNext', '下一句', STEP_ICON.next)
+        + b('step one-loop', 'mpLoop', '单句循环', STEP_ICON.loop) + (dk.blind ? this.eye() : '') + '</div>';
+    },
+    wire(el) {
+      const dk = this.dk, st = dk.steps, q = s => el.querySelector(s), r = q('.mp-seek');
+      q('.speed-set').onclick = () => dk.rate();
+      q('#mpPrev').onclick = () => st.prev(); q('#mpNext').onclick = () => st.next(); q('#mpLoop').onclick = () => st.loop();
+      r.oninput = () => { r.dataset.drag = '1'; st.drag(Number(r.value)); };
+      r.onchange = () => { delete r.dataset.drag; st.seek(Number(r.value)); };
+      if (dk.blind) q('#blind').onclick = () => dk.blind.toggle();
+    },
     idle() {
       const dk = this.dk, el = this.box();
-      el.innerHTML = `<button type="button" class="toggle" id="playAll"></button>${aiVoiceNote('AI 合成', 'span')}<span class="sp"></span>`
-        + '<button type="button" class="speed-set" aria-label="播放设置：语速、每句几遍、句后停顿"></button>' + (dk.blind ? this.eye() : '');
+      el.innerHTML = this.frame(false);
       el.querySelector('#playAll').onclick = () => dk.play();
-      el.querySelector('.speed-set').onclick = () => dk.rate();
-      if (dk.blind) el.querySelector('#blind').onclick = () => dk.blind.toggle();
+      this.wire(el);
       el.classList.remove('paused'); el.classList.add('idle'); el.hidden = false; document.body.classList.add('playing');
       this.ai(typeof dk.ai === 'function' ? dk.ai() : !!dk.ai);
       dk.paint();
@@ -744,24 +767,23 @@
       if (typeof h === 'function') h = { stop: h };
       this.h = h; this.label = label; this.resumeFn = null;
       const el = this.box(), mine = !!(this.dk && h.key && h.key === this.dk.key);
-      el.innerHTML = `<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl"></span>${aiVoiceNote('AI 合成', 'span')}`
-        + (h.toggle ? `<button type="button" class="toggle"${mine ? ' id="playAll"' : ''}></button>${mine ? '<button type="button" class="speed-set" aria-label="播放设置：语速、每句几遍、句后停顿"></button>' : ''}<button type="button" class="stop close" aria-label="关闭播放（记住读到哪里）">✕</button>`
+      el.classList.toggle('two', !!this.dk && mine);
+      el.innerHTML = mine && h.toggle ? this.frame(true) : `<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl"></span>${aiVoiceNote('AI 合成', 'span')}`
+        + (h.toggle ? `<button type="button" class="toggle"></button><button type="button" class="stop close" aria-label="关闭播放（记住读到哪里）">✕</button>`
           : `<button type="button" class="stop">${playIcon(true, 15)}<span>停止</span></button>`);
       el.querySelector('.lbl').textContent = label;
       el.querySelector('.stop').onclick = () => { const st = this.h && this.h.stop; this.hide(); if (st) st(); };
       if (h.toggle) el.querySelector('.toggle').onclick = () => this.h.toggle();
-      if (mine) { const dk = this.dk; el.querySelector('.speed-set').onclick = () => dk.rate(); }
+      if (mine && h.toggle) this.wire(el);
       el.classList.remove('paused', 'idle'); el.hidden = false; document.body.classList.add('playing');
       this.ai(h.ai !== false);
       this.paint();
       if (mine) this.dk.paint();
     },
     paint() {
-      if (!this.onResize) { this.onResize = () => this.paint(); addEventListener('resize', this.onResize); }  // 「12/30」 follows the width
       if (!this.el || this.el.hidden || !this.h) return;
       const on = this.el.classList.contains('paused'), t = this.el.querySelector('.toggle'), lbl = this.el.querySelector('.lbl'), text = on ? '已暂停' : this.label;
-      // 精听's bar keeps 1× while playing (B9 F3): where 「第 12 / 30 句」 would not fit with it, 「12/30」
-      lbl.textContent = this.dk && innerWidth < 370 ? text.replace(/^第 (\d+) \/ (\d+) 句$/, '$1/$2') : text;
+      lbl.textContent = text;
       if (t) { t.innerHTML = on ? `${playIcon(false, 15)}<span>继续</span>` : `${pauseIcon(15)}<span>暂停</span>`; t.classList.toggle('resume', on); t.setAttribute('aria-label', on ? '继续' : '暂停'); }
       let b = this.el.querySelector('.resume:not(.toggle)');
       if (!t && on && !b) { b = document.createElement('button'); b.type = 'button'; b.className = 'resume'; b.innerHTML = `${playIcon(false, 15)}<span>继续</span>`; this.el.insertBefore(b, this.el.querySelector('.stop')); }

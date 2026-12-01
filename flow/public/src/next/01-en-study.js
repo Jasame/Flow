@@ -47,6 +47,8 @@
     '这个浏览器不支持朗读，可以直接去「读」。': "This browser can't read aloud. You can go straight to “Read”.",
     '播放第 {n} 句': 'Play sentence {1}', '共 {n} 句': '{1} {1|sentence|sentences}',
     '听完了，去读 →': 'Done, go to Read →', '去读 →': 'Go to Read →',
+    '单句循环': 'Repeat one sentence', '单句循环：反复读这一句，再点一次关掉': 'Repeating this sentence. Tap again to turn it off',
+    '单句循环关了': 'Repeat is off', '播放进度（按句）': 'Progress, by sentence',
     '播放全文': 'Play all', '从第 {n} 句继续': 'Resume at sentence {1}',
     '盲听：只听不看，再点一次显示原文': 'Listen only: the text is hidden. Tap again to show it', '已显示原文': 'Text shown',
     '播放设置': 'Playback settings', '只听不看': 'Listen only', '从头开始': 'Start over', '语速': 'Speed',
