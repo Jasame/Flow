@@ -345,7 +345,7 @@ def own_text_refused(c, uid, row):
     return None
 
 
-GUARDIAN_MSG = '这一步会把你写的或说的交给 AI 处理。不满 14 岁需要先告诉家长（或监护人）并得到同意，在弹出的窗口里勾选后就能用。'
+GUARDIAN_MSG = '这一步会把你写的、说的或导入的文字交给 AI 处理。不满 14 岁需要先告诉家长（或监护人）并得到同意，在弹出的窗口里勾选后就能用。'
 
 
 def gate(u, path):
