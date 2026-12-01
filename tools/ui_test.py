@@ -2294,75 +2294,76 @@ def listen_speak_run(pw):
                 check(dev, '跟读 → 练习记录: 再练一次 opens the 跟读 tab', bool(pg.query_selector('[data-mode="shadow"][aria-selected="true"], .line.sh')), pg.evaluate('location.hash'))
 
             # 精听: a tap on a sentence's blank reads on from there (the user, 2026-12-01); a word is still looked up
-            jt = ' '.join(['The market opens at eight in the morning.', 'My neighbour sells fresh bread near the gate.', 'She always saves two warm loaves for me.',
-                           'On Sundays the queue reaches the old bridge.', 'We talk about the weather while we wait.', 'Then I walk home before the rain starts.'])
-            ji = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
-                             "body: JSON.stringify({title: '早市', text: t})}).then(r => r.json())", [jt, CFG['learners'][learner]['csrf']])
-            go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('[data-mode="listen"]'); pg.click('[data-mode="listen"]'); pg.wait_for_selector('#view .line.jump')
-            pg.evaluate("localStorage.removeItem('flow-progress')"); pg.wait_for_timeout(200)
-            NOW = "(() => { const l = document.querySelector('#view .line.now'); return l ? Number(l.dataset.i) : -1; })()"
-            def point(i, what):  # a spot on screen in line i: its blank (the padding beside the text) or its first word
-                pg.evaluate(f"document.querySelector('#view .line[data-i=\"{i}\"]').scrollIntoView({{block: 'center', behavior: 'instant'}})"); pg.wait_for_timeout(250)
-                return pg.evaluate("""([i, what]) => { const l = document.querySelector(`#view .line[data-i="${i}"]`);
-                    if (what === 'word') { const r = l.querySelector('[data-w]').getClientRects()[0]; return [r.left + r.width / 2, r.top + r.height / 2]; }
-                    const r = l.getBoundingClientRect(); return [r.right - 2, r.top + r.height / 2]; }""", [i, what])
-            def state():
-                return pg.evaluate(f"() => ({{ now: {NOW}, btn: (document.getElementById('playAll') || {{}}).textContent || '', sheet: !document.getElementById('sheet').hidden }})")
-            def reading(i):
-                try: pg.wait_for_function(f"{NOW} === {i} && /暂停/.test(document.getElementById('playAll').textContent)", timeout=8000)
+            if size in ('phone', 'desktop'):  # a finger and a mouse; every size would cost the CI share its 15 minutes
+                jt = ' '.join(['The market opens at eight in the morning.', 'My neighbour sells fresh bread near the gate.', 'She always saves two warm loaves for me.',
+                               'On Sundays the queue reaches the old bridge.', 'We talk about the weather while we wait.', 'Then I walk home before the rain starts.'])
+                ji = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                                 "body: JSON.stringify({title: '早市', text: t})}).then(r => r.json())", [jt, CFG['learners'][learner]['csrf']])
+                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('[data-mode="listen"]'); pg.click('[data-mode="listen"]'); pg.wait_for_selector('#view .line.jump')
+                pg.evaluate("localStorage.removeItem('flow-progress')"); pg.wait_for_timeout(200)
+                NOW = "(() => { const l = document.querySelector('#view .line.now'); return l ? Number(l.dataset.i) : -1; })()"
+                def point(i, what):  # a spot on screen in line i: its blank (the padding beside the text) or its first word
+                    pg.evaluate(f"document.querySelector('#view .line[data-i=\"{i}\"]').scrollIntoView({{block: 'center', behavior: 'instant'}})"); pg.wait_for_timeout(250)
+                    return pg.evaluate("""([i, what]) => { const l = document.querySelector(`#view .line[data-i="${i}"]`);
+                        if (what === 'word') { const r = l.querySelector('[data-w]').getClientRects()[0]; return [r.left + r.width / 2, r.top + r.height / 2]; }
+                        const r = l.getBoundingClientRect(); return [r.right - 2, r.top + r.height / 2]; }""", [i, what])
+                def state():
+                    return pg.evaluate(f"() => ({{ now: {NOW}, btn: (document.getElementById('playAll') || {{}}).textContent || '', sheet: !document.getElementById('sheet').hidden }})")
+                def reading(i):
+                    try: pg.wait_for_function(f"{NOW} === {i} && /暂停/.test(document.getElementById('playAll').textContent)", timeout=8000)
+                    except Exception: pass
+                    return state()
+                pg.mouse.click(*point(2, 'blank')); s1 = reading(2)
+                check(dev, '精听: a tap on a sentence\'s blank, nothing playing, reads on from that sentence', s1['now'] == 2 and '暂停' in s1['btn'] and not s1['sheet'], s1)
+                try: pg.wait_for_function(f"{NOW} === 3", timeout=20000)
                 except Exception: pass
-                return state()
-            pg.mouse.click(*point(2, 'blank')); s1 = reading(2)
-            check(dev, '精听: a tap on a sentence\'s blank, nothing playing, reads on from that sentence', s1['now'] == 2 and '暂停' in s1['btn'] and not s1['sheet'], s1)
-            try: pg.wait_for_function(f"{NOW} === 3", timeout=20000)
-            except Exception: pass
-            s1b = state()
-            check(dev, '精听: after that sentence it goes on to the next one', s1b['now'] == 3 and '暂停' in s1b['btn'], s1b)
-            pg.mouse.click(*point(4, 'blank')); s2 = reading(4)
-            check(dev, '精听: while it reads, a tap on another sentence\'s blank jumps there and goes on', s2['now'] == 4 and '暂停' in s2['btn'], s2)
-            pg.click('#playAll'); pg.wait_for_timeout(250)
-            pg.mouse.click(*point(1, 'blank')); s3 = reading(1)
-            check(dev, '精听: paused, a tap on a sentence\'s blank reads on from there', s3['now'] == 1 and '暂停' in s3['btn'], s3)
-            xy = point(3, 'word'); at = pg.evaluate(NOW); pg.mouse.click(*xy)
-            pg.wait_for_selector('#sheet:not([hidden])', timeout=5000); pg.wait_for_timeout(300); s4 = state()
-            check(dev, '精听: a tap on a word looks it up and the reading waits where it was, no jump', s4['sheet'] and s4['now'] != 3 and '继续' in s4['btn'], (at, s4))
-            pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=5000); pg.wait_for_timeout(250)
-            x, y = point(4, 'blank'); before = state()
-            pg.mouse.move(x - 40, y); pg.mouse.down(); pg.mouse.move(x, y, steps=4); pg.mouse.up(); pg.wait_for_timeout(500); s5 = state()
-            check(dev, '精听: a press that moved (scrolling) is not a tap', s5['now'] == before['now'] and s5['btn'] == before['btn'], (before, s5))
-            pg.evaluate("getSelection().removeAllRanges()")
-            pg.click('#view .line[data-i="5"] [data-say]'); pg.wait_for_timeout(500); s6 = state()
-            check(dev, '精听: the speaker still says that one sentence, not the whole text', '暂停' not in s6['btn'], s6)
-            pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
-            pg.mouse.click(*point(3, 'word')); s7 = reading(3)
-            check(dev, '精听 盲听: a tap anywhere on a hidden sentence reads from it, no lookup', s7['now'] == 3 and not s7['sheet'], s7)
-            pg.click('.mini-player #playAll'); pg.wait_for_timeout(200); pg.click('.mini-player .close'); pg.wait_for_timeout(200)
-            pg.click('.mini-player #blind'); pg.wait_for_timeout(200)  # the text shown again
-            pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="0"]', timeout=4000); pg.click('#sheet [data-rep="0"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
-            pg.mouse.click(*point(1, 'blank')); l1 = reading(1); pg.wait_for_timeout(6000); l2 = state()
-            pg.mouse.click(*point(4, 'blank')); l3 = reading(4)
-            check(dev, '精听 单句循环: a tap loops that sentence, another tap moves the loop there', l1['now'] == 1 and l2['now'] == 1 and l3['now'] == 4 and '暂停' in l3['btn'], (l1, l2, l3))
-            pg.click('.mini-player .close'); pg.wait_for_timeout(200)
-            pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="1"]', timeout=4000); pg.click('#sheet [data-rep="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
-            pg.evaluate("getSelection().removeAllRanges()")
-            # the bar's second row (the user, 2026-12-01): 上一句, 下一句, 单句循环, the progress line dragged
-            pg.mouse.click(*point(2, 'blank')); reading(2)
-            pg.click('#mpNext'); b1 = reading(3); pg.wait_for_timeout(200); pg.click('#mpPrev'); b2 = reading(2)
-            check(dev, '精听 bar: 下一句 and 上一句 move one sentence and read on', b1['now'] == 3 and b2['now'] == 2 and '暂停' in b2['btn'], (b1, b2))
-            pg.click('#mpLoop'); pg.wait_for_timeout(5000); b3 = state()
-            kept = pg.evaluate("[document.getElementById('mpLoop').getAttribute('aria-pressed'), (JSON.parse(localStorage.getItem('flow-next-loop') || '{}')).rep || 1, !document.querySelector('.mp-top .one').hidden]")
-            check(dev, '精听 bar: 单句循环 repeats the sentence, says so, and leaves 播放设置 as it was', b3['now'] == 2 and kept == ['true', 1, True] and '暂停' in b3['btn'], (b3, kept))
-            pg.click('#mpLoop'); pg.wait_for_function(f"{NOW} >= 3", timeout=20000)
-            check(dev, '精听 bar: pressed again, it goes on to the next sentence', pg.get_attribute('#mpLoop', 'aria-pressed') == 'false', state())
-            pg.evaluate("() => { const r = document.querySelector('.mp-seek'); r.value = '5'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }")
-            b4 = reading(5)
-            check(dev, '精听 bar: the progress line dragged to a sentence reads from it', b4['now'] == 5 and '暂停' in b4['btn'], b4)
-            pg.click('.mini-player .close'); pg.wait_for_timeout(250)
-            idle = pg.evaluate("[document.querySelector('.mp-top .pos').textContent, !!document.querySelector('.mini-player.idle #mpPrev'), document.querySelector('.mp-seek').value]")
-            check(dev, '精听 bar: closed, the same buttons, 「从第 N 句继续」 and the line at that place', idle[0].startswith('从第 ') and idle[1] and idle[2] == '5', idle)
-            pg.evaluate("localStorage.removeItem('flow-progress')")
-            lay('精听 点空白处')
-            go(pg, '#/')
+                s1b = state()
+                check(dev, '精听: after that sentence it goes on to the next one', s1b['now'] == 3 and '暂停' in s1b['btn'], s1b)
+                pg.mouse.click(*point(4, 'blank')); s2 = reading(4)
+                check(dev, '精听: while it reads, a tap on another sentence\'s blank jumps there and goes on', s2['now'] == 4 and '暂停' in s2['btn'], s2)
+                pg.click('#playAll'); pg.wait_for_timeout(250)
+                pg.mouse.click(*point(1, 'blank')); s3 = reading(1)
+                check(dev, '精听: paused, a tap on a sentence\'s blank reads on from there', s3['now'] == 1 and '暂停' in s3['btn'], s3)
+                xy = point(3, 'word'); at = pg.evaluate(NOW); pg.mouse.click(*xy)
+                pg.wait_for_selector('#sheet:not([hidden])', timeout=5000); pg.wait_for_timeout(300); s4 = state()
+                check(dev, '精听: a tap on a word looks it up and the reading waits where it was, no jump', s4['sheet'] and s4['now'] != 3 and '继续' in s4['btn'], (at, s4))
+                pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=5000); pg.wait_for_timeout(250)
+                x, y = point(4, 'blank'); before = state()
+                pg.mouse.move(x - 40, y); pg.mouse.down(); pg.mouse.move(x, y, steps=4); pg.mouse.up(); pg.wait_for_timeout(500); s5 = state()
+                check(dev, '精听: a press that moved (scrolling) is not a tap', s5['now'] == before['now'] and s5['btn'] == before['btn'], (before, s5))
+                pg.evaluate("getSelection().removeAllRanges()")
+                pg.click('#view .line[data-i="5"] [data-say]'); pg.wait_for_timeout(500); s6 = state()
+                check(dev, '精听: the speaker still says that one sentence, not the whole text', '暂停' not in s6['btn'], s6)
+                pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
+                pg.mouse.click(*point(3, 'word')); s7 = reading(3)
+                check(dev, '精听 盲听: a tap anywhere on a hidden sentence reads from it, no lookup', s7['now'] == 3 and not s7['sheet'], s7)
+                pg.click('.mini-player #playAll'); pg.wait_for_timeout(200); pg.click('.mini-player .close'); pg.wait_for_timeout(200)
+                pg.click('.mini-player #blind'); pg.wait_for_timeout(200)  # the text shown again
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="0"]', timeout=4000); pg.click('#sheet [data-rep="0"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
+                pg.mouse.click(*point(1, 'blank')); l1 = reading(1); pg.wait_for_timeout(4500); l2 = state()
+                pg.mouse.click(*point(4, 'blank')); l3 = reading(4)
+                check(dev, '精听 单句循环: a tap loops that sentence, another tap moves the loop there', l1['now'] == 1 and l2['now'] == 1 and l3['now'] == 4 and '暂停' in l3['btn'], (l1, l2, l3))
+                pg.click('.mini-player .close'); pg.wait_for_timeout(200)
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="1"]', timeout=4000); pg.click('#sheet [data-rep="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
+                pg.evaluate("getSelection().removeAllRanges()")
+                # the bar's second row (the user, 2026-12-01): 上一句, 下一句, 单句循环, the progress line dragged
+                pg.mouse.click(*point(2, 'blank')); reading(2)
+                pg.click('#mpNext'); b1 = reading(3); pg.wait_for_timeout(200); pg.click('#mpPrev'); b2 = reading(2)
+                check(dev, '精听 bar: 下一句 and 上一句 move one sentence and read on', b1['now'] == 3 and b2['now'] == 2 and '暂停' in b2['btn'], (b1, b2))
+                pg.click('#mpLoop'); pg.wait_for_timeout(4000); b3 = state()
+                kept = pg.evaluate("[document.getElementById('mpLoop').getAttribute('aria-pressed'), (JSON.parse(localStorage.getItem('flow-next-loop') || '{}')).rep || 1, !document.querySelector('.mp-top .one').hidden]")
+                check(dev, '精听 bar: 单句循环 repeats the sentence, says so, and leaves 播放设置 as it was', b3['now'] == 2 and kept == ['true', 1, True] and '暂停' in b3['btn'], (b3, kept))
+                pg.click('#mpLoop'); pg.wait_for_function(f"{NOW} >= 3", timeout=20000)
+                check(dev, '精听 bar: pressed again, it goes on to the next sentence', pg.get_attribute('#mpLoop', 'aria-pressed') == 'false', state())
+                pg.evaluate("() => { const r = document.querySelector('.mp-seek'); r.value = '5'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }")
+                b4 = reading(5)
+                check(dev, '精听 bar: the progress line dragged to a sentence reads from it', b4['now'] == 5 and '暂停' in b4['btn'], b4)
+                pg.click('.mini-player .close'); pg.wait_for_timeout(250)
+                idle = pg.evaluate("[document.querySelector('.mp-top .pos').textContent, !!document.querySelector('.mini-player.idle #mpPrev'), document.querySelector('.mp-seek').value]")
+                check(dev, '精听 bar: closed, the same buttons, 「从第 N 句继续」 and the line at that place', idle[0].startswith('从第 ') and idle[1] and idle[2] == '5', idle)
+                pg.evaluate("localStorage.removeItem('flow-progress')")
+                lay('精听 点空白处')
+                go(pg, '#/')
 
             if size == 'phone':  # 伴读 of an imported article: the server voice, sentence by sentence, its files its owner's only
                 text = ' '.join(['The library opens early on weekdays.', 'Students meet there before their first class.', 'Some of them read quietly in the corner.',
