@@ -66,6 +66,10 @@
         <div class="lines">${ls.map((s, i) => `<div class="line jump" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}</div></div>`).join('')}</div>
         <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
       let shown = -1, held = -1;  // held: a sentence just tapped, not scrolled to if it is on screen already
+      // 单句循环 on the bar: the sentence being read again and again until it is pressed again; not kept (leaving the
+      // page turns it off, 播放设置's 「每句」 stays as it was). since: when the sentence being read started (上一句)
+      let one = false, since = 0;
+      const repN = () => (one ? 0 : LOOP.rep);
       const lineEl = i => pane.querySelector(`.line[data-i="${i}"]`);
       const setNow = i => pane.querySelectorAll('.line').forEach(el => { const on = Number(el.dataset.i) === i; el.classList.toggle('now', on); if (!on) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); });
       const light = (el, c) => { if (!el) return; if (c == null) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); else lightWord(el, c); };
@@ -77,7 +81,13 @@
         const r = LONG.of(PKEY), at = r ? r.i : PROG.at(PKEY, ls.length);
         if (rs) rs.hidden = !at;
         if (rb) rb.textContent = rateL(TTS.rate);
+        const el = MINI.el, i = r ? r.i : at, loop = el && el.querySelector('#mpLoop'), seek = el && el.querySelector('.mp-seek');
+        const on = one || LOOP.rep === 0;
+        if (loop) { loop.setAttribute('aria-pressed', String(on)); loop.classList.toggle('on', on); }
+        const mark = el && el.querySelector('.mp-top .one'); if (mark) mark.hidden = !on;
+        if (seek && !seek.dataset.drag) { seek.value = String(i); seek.style.setProperty('--at', (ls.length > 1 ? i / (ls.length - 1) * 100 : 0) + '%'); }
         if (!b || MINI.h) return;
+        const pos = el.querySelector('.mp-top .pos'); if (pos) pos.textContent = at ? `从第 ${at + 1} 句继续` : `共 ${ls.length} 句`;
         b.innerHTML = `${playIcon(false, 15)}<span>${at ? `从第 ${at + 1} 句继续` : '播放全文'}</span>`;
         b.setAttribute('aria-pressed', 'false');
       };
@@ -91,12 +101,12 @@
         const tok = loopTok;
         sayLine(i, () => {
           if (tok !== loopTok) return;
-          const more = LOOP.rep === 0 || n + 1 < LOOP.rep, next = () => { if (tok === loopTok) { if (more) sayRepeated(i, then, n + 1); else if (then) then(); } };
+          const more = repN() === 0 || n + 1 < repN(), next = () => { if (tok === loopTok) { if (more) sayRepeated(i, then, n + 1); else if (then) then(); } };
           const g = more || then ? gapMs(i) : 0;
           if (g) loopTimer = setTimeout(next, g); else next();
         });
       };
-      const looping = () => LOOP.rep !== 1 || LOOP.gap !== 0;
+      const looping = () => one || LOOP.rep !== 1 || LOOP.gap !== 0;
       // one sentence: its part of the recording, else the server voice (the browser voice only when that cannot)
       const sayLine = (i, then) => {
         if (nm) { NAR.play(nm.sentences[i].s, nm.sentences[i].e, t => { const [si, wc] = NAR.locate(t); if (si === i) lightAt(lineEl(i), wc); }, then); return; }
@@ -109,13 +119,13 @@
         document.querySelectorAll('#sheet [data-rep]').forEach(x => x.setAttribute('aria-pressed', String(Number(x.dataset.rep) === LOOP.rep)));
       };
       const readAll = (from, auto) => LONG.start({
-        key: PKEY, texts: ls, nm, pack: id, title: m.title, loop: looping(), rep: () => LOOP.rep, gap: gapMs, label: i => `第 ${i + 1} / ${ls.length} 句`, auto: !!auto,
-        setRep: n => { LOOP.rep = n; save('flow-next-loop', LOOP); }, onKnobs: knobsShown,
+        key: PKEY, texts: ls, nm, pack: id, title: m.title, loop: looping(), rep: repN, gap: gapMs, label: i => `第 ${i + 1} / ${ls.length} 句`, auto: !!auto,
+        setRep: n => { one = false; LOOP.rep = n; save('flow-next-loop', LOOP); }, onKnobs: knobsShown,
         onState: (state, i, note) => {
           setBtn(); prepLine(note);
           if (state === 'idle') { shown = -1; setNow(-1); return; }
           if (i !== shown) {
-            shown = i; setNow(i); const el = lineEl(i), stay = i === held && onScreen(el); held = -1;
+            since = Date.now(); shown = i; setNow(i); const el = lineEl(i), stay = i === held && onScreen(el); held = -1;
             if (el && state !== 'paused' && !stay) el.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
           }
         },
@@ -125,6 +135,21 @@
       const onScreen = el => { if (!el) return false; const r = el.getBoundingClientRect(), bar = MINI.el && !MINI.el.hidden ? MINI.el.getBoundingClientRect().top : innerHeight; return r.top >= 0 && r.bottom <= bar; };
       // a tap on a sentence's blank: the whole text goes on from that sentence, playing, paused or stopped
       const jumpTo = i => { if (!nm && !TTS.can()) return; stopAll(); held = i; readAll(i); };
+      const cur = () => { const r = LONG.of(PKEY); return r ? r.i : PROG.at(PKEY, ls.length); };
+      const clamp = i => Math.max(0, Math.min(ls.length - 1, i));
+      // 上一句: more than 1.5 s into the sentence, back to its start; again, the one before. 下一句. Both read on.
+      const prev = () => { const r = LONG.of(PKEY); jumpTo(clamp(r && r.state === 'playing' && Date.now() - since > 1500 ? r.i : cur() - 1)); };
+      const next = () => jumpTo(clamp(cur() + 1));
+      const drag = i => { const p = MINI.el && MINI.el.querySelector('.mp-top .pos'); if (p) p.textContent = `第 ${i + 1} / ${ls.length} 句`; const s = MINI.el && MINI.el.querySelector('.mp-seek'); if (s) s.style.setProperty('--at', (ls.length > 1 ? i / (ls.length - 1) * 100 : 0) + '%'); };
+      const toggleOne = () => {
+        const was = one || LOOP.rep === 0, r = LONG.of(PKEY), at = cur();
+        if (was) { one = false; if (LOOP.rep === 0) { LOOP.rep = 1; save('flow-next-loop', LOOP); } } else one = true;
+        toast(one ? '单句循环：反复读这一句，再点一次关掉' : '单句循环关了');
+        NATIVE.retune();
+        // a recording read straight through reads sentence by sentence to repeat one: started again at this sentence
+        if (one && r && r.cont) { if (r.state === 'playing') jumpTo(at); else stopAll(); }
+        setBtn();
+      };
       const playAll = () => {
         if (LONG.of(PKEY)) { LONG.toggle(); return; }
         loopTok++; clearTimeout(loopTimer);  // a sentence repeating
@@ -150,7 +175,7 @@
         card.querySelector('#psBlind').onclick = () => setBlind(!st.blind);
         card.querySelector('#playRestart').onclick = () => { closeSheet(); LONG.stop(); PROG.clear(PKEY); readAll(0); };
         card.querySelectorAll('[data-rep], [data-gap]').forEach(b => b.onclick = () => {
-          const k = 'rep' in b.dataset ? 'rep' : 'gap'; LOOP[k] = Number(b.dataset[k]); save('flow-next-loop', LOOP);
+          const k = 'rep' in b.dataset ? 'rep' : 'gap'; if (k === 'rep') one = false; LOOP[k] = Number(b.dataset[k]); save('flow-next-loop', LOOP);
           NATIVE.retune();  // the app playing it gets the new 复读 at once
           card.querySelectorAll(`[data-${k}]`).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         });
@@ -162,6 +187,7 @@
       });
       // attach: the app plays this text (语流's iOS app, loaded again): the bar becomes its player (NATIVE.adopt)
       MINI.dock({ key: PKEY, ai: () => !!nm || SV.on(), paint: setBtn, play: playAll, rate: openPlayset, attach: () => readAll(PROG.at(PKEY, ls.length), true),
+        steps: { n: ls.length, prev, next, drag, seek: i => jumpTo(i), loop: toggleOne },
         blind: { on: () => st.blind, toggle: () => setBlind(!st.blind) } });
       setBtn();
       NATIVE.follow(PKEY, setBtn);  // in the app: the button says where the app got to (it may have played on, or still plays)

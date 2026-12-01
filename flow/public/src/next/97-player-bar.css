@@ -1,0 +1,38 @@
+/* ---------- 精听's bar in two rows (the user's pick, 2026-12-01): where it is, 「AI 合成」, ✕ / the progress line / 1×, 上一句,
+   play, 下一句, 单句循环, 👁. Only its inside: where it sits is the shell's (97-listen-speak.css, B8) ---------- */
+.mini-player.docked.two{flex-direction:column;align-items:stretch;gap:0;border-radius:22px;padding:6px 8px}
+.mp-top{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 6px;font-size:13px}
+.mp-top .pos{flex:1 1 auto;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.mp-top .one{white-space:nowrap;font-weight:600;color:var(--green)}
+.mp-top .one[hidden]{display:none}
+.mini-player.two .mp-top .close{min-width:44px;min-height:32px;margin:-2px -4px -2px 0;padding:0;display:inline-flex;align-items:center}
+.mp-seek{-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:0;padding:0 6px;background:transparent;--at:0%;cursor:pointer;touch-action:none}
+.mp-seek::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,var(--fill) var(--at),rgba(150,160,150,.4) var(--at))}
+.mp-seek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;border:0;background:currentColor}
+.mp-seek::-moz-range-track{height:4px;border-radius:4px;background:rgba(150,160,150,.4)}
+.mp-seek::-moz-range-progress{height:4px;border-radius:4px;background:var(--fill)}
+.mp-seek::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:currentColor}
+.mp-row{display:flex;align-items:center;justify-content:space-between;gap:2px}
+.mini-player .step{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;border:0;border-radius:99px;background:transparent;color:inherit}
+.mini-player .step svg,.mp-top .close svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mini-player .step.on{background:var(--fill);color:var(--on-fill)}
+.mini-player.docked.two .toggle{justify-content:center;min-width:64px;min-height:52px;padding:0}
+.mini-player.two .toggle svg{width:24px;height:24px}
+/* the big button's words are read out, its icon is what is seen */
+.mini-player.two .toggle span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mini-player.two .toggle{position:relative}
+body.docked #view{padding-bottom:156px}
+body.docked .toast{bottom:calc(222px + var(--sab))}
+body.docked .selbar{bottom:calc(218px + var(--sab))}
+body.docked #lsPrep:not([hidden]){bottom:calc(218px + var(--sab))}
+@media (min-width:760px){body.docked .toast{bottom:172px}body.docked .selbar{bottom:168px}body.docked #lsPrep:not([hidden]){bottom:168px}}
+/* a phone held sideways: the line on top, then where it is beside the buttons (about 70 px of a 390 px screen) */
+@media (max-height:500px){body.docked #view{padding-bottom:100px}}
+@media (max-height:500px) and (min-width:640px){
+  .mini-player.docked.two{flex-direction:row;flex-wrap:wrap;align-items:center;padding:4px 10px}
+  .mp-seek{height:18px;flex:0 0 100%}
+  .mp-top{order:1;flex:0 0 auto;max-width:45%;min-height:44px}
+  .mp-top .close{order:-1;margin:0 0 0 -6px}
+  .mp-row{order:2;flex:1 1 0;min-width:0}
+  .mini-player.docked.two .toggle{min-height:44px}
+}

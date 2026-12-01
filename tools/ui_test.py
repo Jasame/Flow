@@ -377,6 +377,8 @@ def run_device(pw, dev, opts):
     pg.click('#sheet [data-rate="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
     check(dev, 'listen: 「1×」 opens 播放设置 (语速, 每句, 句后) and the bar follows the speed', s125 == '1.25×' and (pg.text_content('.mini-player .speed-set') or '') == '1×', s125)
     if dev == 'phone-land':
+        bh = pg.evaluate("() => { const b = document.querySelector('.mini-player').getBoundingClientRect(); return [Math.round(b.height), innerHeight, [...document.querySelectorAll('.mini-player button, .mini-player .mp-seek')].every(e => { const r = e.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right + 1 && r.bottom <= b.bottom + 1; })]; }")
+        check(dev, 'listen: sideways the bar is short (80 px or less) with everything inside it', bh[0] <= 80 and bh[2], bh)
         pa = pg.evaluate("() => { const r = document.getElementById('playAll').getBoundingClientRect(); return [Math.round(r.bottom), innerHeight]; }")
         check(dev, 'listen: a phone held sideways shows 播放全文 on the first screen (a short study header)', pa[0] <= pa[1], pa)
     pg.click('#view [data-mode="shadow"]'); pg.wait_for_selector('#view .line.sh', timeout=5000)
@@ -2343,6 +2345,22 @@ def listen_speak_run(pw):
             pg.click('.mini-player .close'); pg.wait_for_timeout(200)
             pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="1"]', timeout=4000); pg.click('#sheet [data-rep="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
             pg.evaluate("getSelection().removeAllRanges()")
+            # the bar's second row (the user, 2026-12-01): 上一句, 下一句, 单句循环, the progress line dragged
+            pg.mouse.click(*point(2, 'blank')); reading(2)
+            pg.click('#mpNext'); b1 = reading(3); pg.wait_for_timeout(200); pg.click('#mpPrev'); b2 = reading(2)
+            check(dev, '精听 bar: 下一句 and 上一句 move one sentence and read on', b1['now'] == 3 and b2['now'] == 2 and '暂停' in b2['btn'], (b1, b2))
+            pg.click('#mpLoop'); pg.wait_for_timeout(5000); b3 = state()
+            kept = pg.evaluate("[document.getElementById('mpLoop').getAttribute('aria-pressed'), (JSON.parse(localStorage.getItem('flow-next-loop') || '{}')).rep || 1, !document.querySelector('.mp-top .one').hidden]")
+            check(dev, '精听 bar: 单句循环 repeats the sentence, says so, and leaves 播放设置 as it was', b3['now'] == 2 and kept == ['true', 1, True] and '暂停' in b3['btn'], (b3, kept))
+            pg.click('#mpLoop'); pg.wait_for_function(f"{NOW} >= 3", timeout=20000)
+            check(dev, '精听 bar: pressed again, it goes on to the next sentence', pg.get_attribute('#mpLoop', 'aria-pressed') == 'false', state())
+            pg.evaluate("() => { const r = document.querySelector('.mp-seek'); r.value = '5'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }")
+            b4 = reading(5)
+            check(dev, '精听 bar: the progress line dragged to a sentence reads from it', b4['now'] == 5 and '暂停' in b4['btn'], b4)
+            pg.click('.mini-player .close'); pg.wait_for_timeout(250)
+            idle = pg.evaluate("[document.querySelector('.mp-top .pos').textContent, !!document.querySelector('.mini-player.idle #mpPrev'), document.querySelector('.mp-seek').value]")
+            check(dev, '精听 bar: closed, the same buttons, 「从第 N 句继续」 and the line at that place', idle[0].startswith('从第 ') and idle[1] and idle[2] == '5', idle)
+            pg.evaluate("localStorage.removeItem('flow-progress')")
             lay('精听 点空白处')
             go(pg, '#/')
 
@@ -2416,14 +2434,14 @@ def listen_speak_run(pw):
                         const one = el => { const r = el.getBoundingClientRect(); return r.height <= 48; };
                         const sp = m.querySelector('.speed-set');
                         return { w: innerWidth, label: l.textContent, whole: l.scrollWidth <= l.clientWidth + 1, toggle: one(t), close: one(x), mark: !!m.querySelector('.ai-voice-note:not([hidden])'),
-                                 speed: !!sp && getComputedStyle(sp).display !== 'none' && one(sp), barOne: m.getBoundingClientRect().height < 64,
+                                 speed: !!sp && getComputedStyle(sp).display !== 'none' && one(sp), twoRows: m.getBoundingClientRect().height < 150,
+                                 steps: ['#mpPrev', '#mpNext', '#mpLoop', '#blind', '.mp-seek'].every(q => { const r = (m.querySelector(q) || {getBoundingClientRect: () => ({width: 0})}).getBoundingClientRect(); return r.width >= 44 && r.right <= innerWidth; }),
                                  tip: document.querySelectorAll('#view .ai-voice-note').length,
                                  inside: m.getBoundingClientRect().left >= 0 && m.getBoundingClientRect().right <= innerWidth }; }"""))
                 pg.set_viewport_size(opts['viewport']); pg.wait_for_timeout(150)
-                check(dev, 'the mini player fits: the label whole, 暂停, 1× and ✕ on one line, inside the screen (390 and 360 px), with 「AI 合成」',
-                      all(f['whole'] and f['toggle'] and f['close'] and f['speed'] and f['barOne'] and f['inside'] and f['mark'] for f in fits), fits)
-                check(dev, 'the mini player says 「第 N / M 句」 at 390 px and 「N/M」 at 360 px, 1× kept beside it (B9 F3)',
-                      bool(re.fullmatch(r'第 \d+ / \d+ 句', fits[0]['label'])) and bool(re.fullmatch(r'\d+/\d+', fits[1]['label'])), fits)
+                check(dev, '精听 bar fits (390 and 360 px): two rows, the label whole, 1×, 上一句, play, 下一句, 单句循环, 👁, the progress line and ✕ inside the screen, with 「AI 合成」',
+                      all(f['whole'] and f['close'] and f['speed'] and f['twoRows'] and f['steps'] and f['inside'] and f['mark'] for f in fits), fits)
+                check(dev, 'the bar says 「第 N / M 句」 at 390 and 360 px', all(re.fullmatch(r'第 \d+ / \d+ 句', f['label']) for f in fits), fits)
                 check(dev, '听: 「AI 合成」 once, in the bar by the play button; no second line on the page (the user, 2026-11-25)', all(f['tip'] == 0 and f['mark'] for f in fits), fits)
                 # the one label on the page: at least 12 px and 4.5:1 against the bar, its opacity counted (B7's rule)
                 lab = pg.evaluate("""() => { const rgb = s => s.match(/[\\d.]+/g).map(Number), bar = document.querySelector('.mini-player'), n = bar.querySelector('.ai-voice-note');
@@ -4694,7 +4712,7 @@ def one_screen_run(pw):
                     tipped = ls; pg.click('#view .tip-once .link'); pg.wait_for_timeout(300); ls = pg.evaluate(LS1)
                 pg.screenshot(path=str(OUT / f"one-screen-{size}-{'home' if home else 'safari'}-listen.png"))
                 check(dev, f'{where} 精听: the first sentence at {round(ls["first"] / ls["H"] * 100)}% of the screen (58% or higher up), above the bar, the bar one line',
-                      ls['first'] <= ls['H'] * 0.58 and ls['first'] < ls['barTop'] and ls['barH'] < 64 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
+                      ls['first'] <= ls['H'] * 0.58 and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
                 check(dev, f'{where}: no script errors', not errs, errs[:3])
                 ctx.close()
     finally:
