@@ -3,7 +3,7 @@ practice, AI use; and what a 管理员 can change — stop / restore an account,
 员工账号, a material off the lists, the AI limits, 例句预生成, 公告, today's news again. Every change is 管理员 only on
 the server, needs the X-Requested-With header and lands in the operator log; 只看数据 sees numbers, never people;
 no password, session or link is ever in an answer."""
-import json, os, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+import datetime, json, os, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -74,6 +74,14 @@ class Console(unittest.TestCase):
         with app.db() as c:
             return [dict(r) for r in c.execute('SELECT email, role, action, target, detail FROM flow_admin_log ORDER BY id')]
 
+    def at_noon(self):
+        """The clock moved to noon in Beijing today, still running: study days are calendar days there (nx.TZ), and
+        steps seconds apart must not fall on two of them when the test runs around midnight."""
+        real = time.time
+        day = datetime.datetime.fromtimestamp(real(), nx.TZ).date()
+        shift = datetime.datetime.combine(day, datetime.time(12), nx.TZ).timestamp() - real()
+        clock = patch.object(time, 'time', lambda: real() + shift); clock.start(); self.addCleanup(clock.stop)
+
     def study(self, uid, pack, steps, when):
         with app.db() as c:
             for i, s in enumerate(steps):
@@ -130,6 +138,7 @@ class RoleTests(Console):
 
 class LearnerTests(Console):
     def test_the_list_and_one_learner(self):
+        self.at_noon()
         self.register('xiaolin')
         self.register('newbie')
         uid = self.uid('xiaolin')

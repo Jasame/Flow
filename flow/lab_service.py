@@ -23,6 +23,9 @@ def schema(c):
  for pack in all_materials():
   c.execute('INSERT OR IGNORE INTO lab_packs VALUES(?,NULL,?,?,?)',(pack['id'],'original',json.dumps(pack,ensure_ascii=False),time.time()))
  if 'request_hash' not in {r[1] for r in c.execute('PRAGMA table_info(lab_work)')}:c.execute('ALTER TABLE lab_work ADD COLUMN request_hash TEXT')
+ # 练习记录 二期: what the learner typed (essay, typed retelling, translation, rewrite; history_service.keep_answer).
+ # It lives and goes with the result: 180 days (ai_quota.prune), deleting the record, deleting the account, the export.
+ if 'answer' not in {r[1] for r in c.execute('PRAGMA table_info(lab_jobs)')}:c.execute('ALTER TABLE lab_jobs ADD COLUMN answer TEXT')
  c.execute("INSERT OR IGNORE INTO migrations VALUES('0.6')")
  corpus.schema(c)
  c.execute('CREATE TABLE IF NOT EXISTS draft_versions(user_id INTEGER,pack TEXT,skill TEXT,revision INTEGER,PRIMARY KEY(user_id,pack,skill))')

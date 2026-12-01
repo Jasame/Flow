@@ -29,6 +29,8 @@
 .hist-note{margin:6px 0 0;font-size:13.5px;color:var(--muted);line-height:1.6}
 .hist-p{margin:10px 0 0;font-size:15.5px;line-height:1.7;color:var(--ink);overflow-wrap:anywhere}
 .hist-list>.hist-p{margin:10px 0}
+.hist-own{white-space:pre-wrap;font-family:var(--serif)}
+.hist-own.clip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
 .hist-pt{display:flex;gap:10px;margin:10px 0 0;font-size:15.5px;line-height:1.6;color:var(--muted)}
 .hist-pt.ok{color:var(--ink)}.hist-pt i{flex:none;width:16px;font-style:normal;text-align:center}.hist-pt.ok i{color:var(--green-ink)}
 .hist-fix{padding:12px 0 2px}

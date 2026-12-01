@@ -9,6 +9,9 @@
 #   tools/deploy.sh --skip-beta <commit>  语流 without the 内测版 first: only when the owner says so (an urgent fix)
 #   tools/deploy.sh --beta --light <commit>  the 内测版 with a light end-to-end test: no recordings sent to the AI (the
 #                                      Gemini relay's two places are shared with 语流's learners); what beta.yml asks for
+#   tools/deploy.sh --notes=b<K> <commit>  语流 gets the build the 内测版 ran as b<K> plus <commit>, which changes only
+#                                      the learner update log on top of b<K>'s main commit (更新记录发布: main is not
+#                                      frozen; tools/build_release.py --notes copies b<K>'s generated files as they are)
 #
 # Pushes HEAD. The files git does not keep (next.js, next.css, the guide PDF) are built for the commit by
 # tools/build_release.py: --beta builds and checks them and pushes the build (the commit plus those files) as tag
@@ -19,8 +22,10 @@
 # that site (tools/flow-autodeploy.py [--beta]) picks the tag up through jsDelivr within a few minutes, deploys
 # with flow-pull.sh and reports at that site's /api/deploy-status.
 set -euo pipefail
-E2E=" e2e"; LIGHT=""; WANT=""; P=r; BRANCH=release; SITE=https://flowlang.cn; SKIPBETA=""
-for a in "$@"; do case $a in --no-e2e) E2E="" ;; --light) LIGHT=" light" ;; --beta) P=b; BRANCH=release-beta; SITE=https://flow.jasa.hk ;; --skip-beta) SKIPBETA=1 ;; *) WANT=$a ;; esac; done
+E2E=" e2e"; LIGHT=""; WANT=""; P=r; BRANCH=release; SITE=https://flowlang.cn; SKIPBETA=""; NOTES=""
+for a in "$@"; do case $a in --no-e2e) E2E="" ;; --light) LIGHT=" light" ;; --beta) P=b; BRANCH=release-beta; SITE=https://flow.jasa.hk ;; --skip-beta) SKIPBETA=1 ;; --notes=*) NOTES=${a#--notes=} ;; *) WANT=$a ;; esac; done
+if [ -n "$NOTES" ] && { [ $P = b ] || [ -n "$SKIPBETA" ] || [ -z "$WANT" ]; }; then
+  echo "--notes=b<K> <commit> is for 语流 only, with the update log commit (not --beta, not --skip-beta)"; exit 1; fi
 STATUS_URL=${FLOW_STATUS_URL:-$SITE/api/deploy-status}
 # "e2e light": tools/qa_e2e.py with QA_LIGHT=1 (tools/flow-autodeploy.py); 语流 always gets the full test
 if [ -n "$LIGHT" ] && [ $P = r ]; then echo "--light is for the 内测版 only: 语流's release runs the full end-to-end test"; exit 1; fi
@@ -42,10 +47,17 @@ fi
 if [ $P = b ] && ! git show "$SHA:tools/flow-pull.sh" | grep -qF 'F=${FLOW_DIR:-'; then
   echo "$SHA has the old flow-pull.sh (it would install into 语流): merge main (PR #25, the two sites) into it first"; exit 1
 fi
+# 更新记录发布: the build the 内测版 ran as b<K> (checked: a tag on release-beta whose REQUEST was requested there), and the
+# build of <commit> made from it, which differs from it only in the update log (checked by build_release.py --notes)
+if [ -n "$NOTES" ]; then
+  TRIED=$(python3 tools/build_release.py --beta-build "$NOTES") || exit 1
+  NOTESBUILD=$(python3 tools/build_release.py --notes "$TRIED" "$SHA") || exit 1
+fi
 # The build to install: made and checked now for the 内测版, the same one again for 语流 (both sites get the same bytes)
 if [ $P = b ] || [ -n "$SKIPBETA" ]; then BUILD=$(python3 tools/build_release.py "$SHA") || exit 1
 else BUILD=$(python3 tools/build_release.py --reuse "$SHA") || exit 1; fi
-if [ $P = r ] && [ -z "$SKIPBETA" ]; then
+if [ -n "$NOTES" ] && [ "$BUILD" != "$NOTESBUILD" ]; then echo "build-${SHA:0:12} moved after it was checked against $NOTES"; exit 1; fi
+if [ $P = r ] && [ -z "$SKIPBETA" ] && [ -z "$NOTES" ]; then
   git fetch -q origin release-beta
   # grep reads all of it (-q would stop at the first match, and pipefail would count git log's broken pipe as a failure)
   git log -p --format= origin/release-beta -- REQUEST | grep "^+$BUILD " >/dev/null || {
@@ -55,6 +67,12 @@ MAN=$(python3 tools/release_manifest.py "$BUILD" 2>/dev/null)
 [[ $MAN =~ ^[0-9a-f]{64}$ ]] || { echo "manifest failed"; exit 1; }
 LAST=$(git ls-remote --tags origin "refs/tags/$P*" | sed -n "s#.*refs/tags/$P\([0-9][0-9]*\)\$#\1#p" | sort -n | tail -1)
 N=$(( ${LAST:-0} + 1 ))
+# 语流's update log only grows: the build has every entry the last r<N> installed (a build cut from main before the
+# update log commit reached main would drop it); a --notes release also brings a newer one, numbered at most r<N>
+# (compared with the build of the newest r request, failed or not; the same build again is a retry and needs no new one)
+if [ $P = r ] && [ -n "${LAST:-}" ]; then
+  python3 tools/build_release.py --log-check "r$LAST" "$BUILD" "r$N" ${NOTES:+--notes} || exit 1
+fi
 WT=$(mktemp -d)
 trap 'git worktree remove --force "$WT" >/dev/null 2>&1 || rm -rf "$WT"' EXIT
 # the request branch holds only REQUEST; the 内测版's starts from the release branch the first time

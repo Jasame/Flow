@@ -121,7 +121,7 @@
   async function examGoalSheet(onSaved) {
     const o = await api('/api/next/exam/goal');
     let exam = o.goal ? o.goal.exam : '';
-    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const today = o.today || chinaDay();  // China time, as the server checks the date
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">我的考试</h2>
       <p class="muted small">设好考试和日期，「考试练习」会变成你的备考主页：倒计时、每天该背多少词、成绩走势和题型专练；考前最后四周，今日的计划会加上每周一套和这个考试的语法点。</p>
       <div class="chips" role="radiogroup" aria-label="在准备哪个考试">${[{ id: '', short: '不考试' }, ...o.exams].map(e => `<button class="chip" type="button" role="radio" data-exam="${e.id}" aria-checked="${e.id === exam}">${esc(e.short)}</button>`).join('')}</div>
@@ -145,15 +145,19 @@
   }
 
   // ---- 背词计划: the date under the exam chips, and how many words a day the date asks for ----
-  function planExamRow(p) {
-    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  // Today in China by this device's clock, whatever its time zone: where a page has no fresh date from the server.
+  function chinaDay() { return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); }
+  // today: the server's (China time), as the countdown counts: on a device in another time zone, or with its clock wrong,
+  // the plan page said a day more or less than 考试练习
+  function planExamRow(p, day) {
+    const today = day || chinaDay();  // no day from the server: a server rolled back under a newer page
     return `<div class="stack-s plan-exam" id="pxRow" hidden><label class="small" for="pxDate">考试日期（选填）</label>
       <input type="date" id="pxDate" min="${today}" value="${esc(p && p.exam_date || '')}"><span class="tiny muted" id="pxHint" aria-live="polite"></span></div>`;
   }
-  function planExamHint(exam, date, b, chosen, daily, done) {
+  function planExamHint(exam, date, b, chosen, daily, done, today) {
     if (!exam) return '';
     if (!date) return '填上日期，就能算出每天要背多少个新词才来得及。';
-    const days = Math.round((new Date(date + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5);
+    const days = Math.round((Date.parse(date) - Date.parse(today || chinaDay())) / 864e5);  // two calendar days, both read as UTC
     if (days <= 0) return days === 0 ? '今天就考试了。' : '这个日期已经过了。';
     if (chosen !== exam) return `离考试还有 ${days} 天。倒计时按这个考试的词书算，你现在选的是另一本。`;
     const left = Math.max(0, (b.size || 0) - (b.skippable || 0) - done), study = Math.max(1, days - Math.min(7, Math.floor(days / 3))), need = Math.ceil(left / study);

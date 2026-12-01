@@ -694,6 +694,15 @@ def run_device(pw, dev, opts):
     back = pg.evaluate("() => ({ next: !!document.querySelector('.grow-mon a[aria-label=\"下个月\"]'), home: !!document.querySelector('.grow-top a[href=\"#/growth\"]'), tiles: document.querySelectorAll('.gtile').length })")
     check(dev, 'my progress: 全部 opens the other milestones in place; last month has a way forward and back to this month',
           opened == gw['miles'] and back == {'next': True, 'home': True, 'tiles': 8}, (opened, back))
+    # a device whose clock is in another month than the server's (abroad on the 1st, or a clock set wrong): this month
+    # still has no way forward, and the month before it still has one, with the way home
+    other = pg.context.new_page(); other.clock.set_fixed_time(time.time() - 40 * 86400)
+    other.goto(BASE + '/#/growth'); other.wait_for_selector('.grow-mon', timeout=8000)
+    js = """() => [!!document.querySelector('.grow-mon a[aria-label="下个月"]'), !!document.querySelector('.grow-top a[href="#/growth"]')]"""
+    here = other.evaluate(js)
+    other.click('.grow-mon a[aria-label="上个月"]'); other.wait_for_selector('.grow-top a[href="#/growth"]', timeout=8000)
+    before = other.evaluate(js); other.close()
+    check(dev, 'my progress on a device in another month: this month and last are still told apart', here == [False, False] and before == [True, True], (here, before))
 
     # ---- ability radar: set goals, take the reading check, the radar draws the skill against the goal
     go(pg, '#/radar/goals')
@@ -3291,8 +3300,11 @@ def sprint_run(pw):
         go(pg, '#/'); pg.wait_for_timeout(300)
         t = pg.evaluate("""() => ({line: (document.querySelector('.today-plan .sprint-line') || {}).textContent || '',
           steps: [...document.querySelectorAll('.today-plan .tv-step, .today-plan .tv-row')].map(a => a.getAttribute('href'))})""")
-        check(dev, '今日: 「四级 还有 19 天」 under the title; the plan has the exam set and 考点语法',
-              '四级' in t['line'] and '还有 19 天' in t['line'] and '#/exam/cet4' in t['steps'] and '#/mix/exam/cet4' in t['steps'], t)
+        # the days left to the seeded exam date, counted in China time now: 19, or 18 once a run has crossed midnight there
+        import datetime
+        left = (datetime.date.fromisoformat(CFG['sprint_day']) - datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date()).days
+        check(dev, f'今日: 「四级 还有 {left} 天」 under the title; the plan has the exam set and 考点语法',
+              '四级' in t['line'] and f'还有 {left} 天' in t['line'] and '#/exam/cet4' in t['steps'] and '#/mix/exam/cet4' in t['steps'], t)
         go(pg, '#/mix/exam/cet4'); pg.wait_for_selector('#mixQ .ans', timeout=6000)
         check(dev, "考点语法: a mixed round on the exam's points", '考点语法' in (pg.text_content('#view .kicker') or ''), pg.text_content('#view .kicker'))
         # 选词填空: a gap opens the options, one option fills one gap (picked again, it moves), then every answer with its reason
@@ -3342,15 +3354,38 @@ def sprint_run(pw):
         pg.click('#sheetCard [data-exam="ielts"]')
         checked = pg.get_attribute('#sheetCard [data-exam="ielts"]', 'aria-checked')
         import datetime
-        pg.fill('#egIn', (datetime.date.today() + datetime.timedelta(days=60)).isoformat())
+        china = lambda: datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date()  # exam days are counted there
+        exam_day = china() + datetime.timedelta(days=60)
+        pg.fill('#egIn', exam_day.isoformat())
         pg.click('#egSave'); pg.wait_for_function("() => document.getElementById('sheet').hidden", timeout=6000); settle(pg)
         val = pg.text_content('#meExamV') or ''
         go(pg, '#/exam'); h1 = pg.text_content('#view h1')
         go(pg, '#/vocab/plan'); pg.wait_for_timeout(300)
         plan = pg.evaluate("""() => ({on: [...document.querySelectorAll('#goal [aria-pressed=true]')].map(x => x.textContent), row: !document.getElementById('pxRow').hidden,
           hint: document.getElementById('pxHint').textContent})""")
-        check(dev, '我的考试: 雅思 in 60 days; 我的, 考试练习 and 背词计划 all follow',
-              checked == 'true' and '雅思' in val and h1 == '雅思' and plan['on'] == ['雅思'] and plan['row'] and '离考试还有 60 天' in plan['hint'], (checked, val, h1, plan))
+        left = (exam_day - china()).days  # 60, or 59 once the run has crossed midnight in China
+        check(dev, f'我的考试: 雅思 in {left} days; 我的, 考试练习 and 背词计划 all follow',
+              checked == 'true' and '雅思' in val and h1 == '雅思' and plan['on'] == ['雅思'] and plan['row'] and f'离考试还有 {left} 天' in plan['hint'], (checked, val, h1, plan))
+        # a device a few days off China's date (another time zone, a clock set wrong): 背词计划 still counts from China's
+        # today, and both exam date fields start there
+        for off in (-3, 3):
+            for _ in range(2):  # read again if China's midnight passed while the pages were being read
+                day = china()
+                ctx2, other, errs2 = context(390, 844, True)  # its own context: a fixed clock holds for all of one
+                other.clock.set_fixed_time(time.time() + off * 86400)
+                other.goto(BASE + '/#/vocab/plan'); other.reload(wait_until='load'); other.wait_for_selector('#pxRow:not([hidden])', timeout=8000); other.wait_for_timeout(300)
+                seen = other.evaluate("() => ({hint: document.getElementById('pxHint').textContent, min: document.getElementById('pxDate').min, device: new Date().toLocaleDateString('sv-SE')})")
+                go(other, '#/me'); other.click('#meExam'); other.wait_for_selector('#egSave')
+                seen['sheet'] = other.get_attribute('#egIn', 'min')
+                go(other, '#/welcome/edit'); other.wait_for_selector('#wgDateIn', state='attached')
+                seen['goals'] = other.get_attribute('#wgDateIn', 'min'); ctx2.close()
+                if day == china():
+                    break
+            left, today = (exam_day - china()).days, china().isoformat()
+            check(dev, f'背词计划 on a device {abs(off)} days {"behind" if off < 0 else "ahead"}: the days left and the date fields follow China',
+                  f'离考试还有 {left} 天' in seen['hint'] and seen['min'] == seen['sheet'] == today and seen['device'] != today
+                  # 学习目标和水平 works its first day out on the device (China's time zone): the device's own wrong day here
+                  and seen['goals'] == (china() + datetime.timedelta(days=off)).isoformat() and not errs2, (seen, left, today, errs2[:2]))
         pg.evaluate("document.getElementById('goal').scrollIntoView()"); pg.wait_for_timeout(200)
         pg.screenshot(path=str(OUT / 'sprint-plan.png'))
         check(dev, 'no script errors in the flows', not errs, errs[:3])
@@ -4658,16 +4693,20 @@ def shell_run(pw):
               none_yet and len(mine) == 1 and rows[0] == mine[0] and '仿写' in mine[0][1] and (pg.text_content('#view .hist-day') or '').strip() == '今天', (none_yet, rows[:3]))
         pg.click('#view .hist-row'); pg.wait_for_selector('#histDel', timeout=8000); pg.wait_for_timeout(300)
         rec = pg.evaluate("""() => ({ h1: document.querySelector('#view h1').textContent.trim(), ai: !!document.querySelector('#view .ai-mark'), blocks: [...document.querySelectorAll('#view .hist-blk h2')].map(h => h.textContent.trim()),
+          own: (document.querySelector('#view .hist-own') || {textContent: ''}).textContent.trim(),
           again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'), solid: document.querySelectorAll('#view .btn.primary').length,
           foot: document.querySelector('#view .hist-foot').textContent.replace(/\\s+/g, ' ').trim(), sideways: document.documentElement.scrollWidth > innerWidth })""")
-        check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, one solid button (再练一次, back to that practice), how long it is kept',
-              rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:1] == ['这次的结果'] and rec['again'].endswith('/output') and rec['solid'] == 1
+        check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, then 你写的 (what was typed, kept with it), one solid button (再练一次, back to that practice), how long it is kept',
+              rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:2] == ['这次的结果', '你写的'] and rec['own'] == 'I think noise cancelling headphones are useful for work.' and rec['again'].endswith('/output') and rec['solid'] == 1
               and rec['foot'].startswith('练习记录保存 180 天；录音不保存。') and not rec['sideways'], rec)
         # a correction that is not in 错题本 can be added from the record (phase 2): its card deleted, the record offers
         # 加进错题本; after a tap the count says it is there again
         added = pg.evaluate("""async id => { const s = await (await fetch('/api/session')).json(), post = (p, b) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.user.csrf }, body: JSON.stringify(b) }).then(r => r.json());
           const one = await (await fetch('/api/next/history/' + id)).json(); return { each: one.fixes.each, total: one.fixes.total }; }""", mine[0][0].split('/')[-1])
         check(dev, '练习记录: a record says for each correction whether it is in 错题本 (as many states as corrections)', len(added['each']) == added['total'], added)
+        go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
+        week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
+        check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)

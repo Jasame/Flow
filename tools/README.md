@@ -100,6 +100,11 @@ The owner agreed this order on 2026-11-24.
    end-to-end test. It installs the build the 内测版 got, byte for byte, and refuses a commit that never went to the
    内测版. Check the 内测版's run first (Actions → Beta release, or `e2e` in its deploy-status): a failure there is
    either the AI's (rerun it) or a reason not to release. A failed deploy or test on 语流 rolls back by itself.
+   Since 2026-12-01 main is not frozen for this: 语流 gets a build the 内测版 has run, plus its update log, with
+   `tools/deploy.sh --notes=b<K> <update log commit>` (working agreement, 6.). Every 语流 release, this kind or not,
+   refuses a build whose update log lost an entry of the build last requested for 语流 (`build_release.py --log-check`).
+   That includes an urgent `--skip-beta` fix: while the update log commit N of the last 更新记录发布 is not merged into
+   main yet, a fix cut from main is refused. Merge N first, or cut the fix from N (a hotfix, as in 6. below).
 6. **Afterwards:** the ledger, the public changelog, the version in the guide header, the ops log. The ledger is
    [`docs/releases.md`](../docs/releases.md) (every release, both sites; server and settings changes in
    [`docs/server-changes.md`](../docs/server-changes.md)). Right after `deploy.sh`:
@@ -180,7 +185,10 @@ The owner approved these on 2026-11-24 (「按你的建议改，b6 发完就写�
    - Tests compute counts from the data. Never hard-code how many questions, columns or items there are.
    - A change to an API response shape updates `tools/qa_e2e.py` in the same PR (b5's e2e broke on exactly this).
    - Progress goes into the area's shared note, so other sessions read it instead of waiting for relayed messages.
-6. **语流 once a night** (the owner, 2026-11-25 11:15: 「每天固定一次，一次点头」). 语流 is released once a day at 21:00,
+6. **语流 when it fits, from a build the 内测版 ran** (the owner, 2026-12-01: 内测版 first, 正式版「合适的时候」, main not
+   frozen; before that, 2026-11-25 11:15: 「每天固定一次，一次点头」, once a night at 21:00). The steps below still hold;
+   how the 更新记录 gets into a build that was cut before it was written: 更新记录发布, below.
+   Earlier rule, kept for its steps: 语流 is released once a day at 21:00,
    and not at all when nothing new is on the beta. At 20:00 the release session (语流 A1（原 2）) gives the owner the list of
    what goes out, the known problems, the full text of the jasa.hk changelog and the sentences learners will read in
    the site's 更新记录. One 「发」 from the owner releases 语流 and publishes the changelog together; the 更新记录
@@ -195,6 +203,21 @@ The owner approved these on 2026-11-24 (「按你的建议改，b6 发完就写�
      checks). The ledger session drafts it from the ledger and merges it into main before the 20:00 list, so the beta
      build shown at 20:00 is the one 语流 installs at 21:00. `beta` lists what is on the 内测版 and not on 语流 yet
      (only the 内测版 shows it); it is emptied into the new entry at each release.
+   - **更新记录发布 (no freeze, 2026-12-01).** The owner picks a build the 内测版 has run, `b<K>` (main commit M). The
+     ledger session (语流 A3) writes the entry as **one commit N on a branch from M** that changes only
+     `flow/corpus_data/updates.json` (the new entry, numbered as the coming tag, and `beta` emptied of what it moves in).
+     Its PR carries the `allow-undo` label (#499, #500: on main it looks as if it took back what merged after M), has
+     **no auto-merge** and is merged, with a merge commit, only after 语流 runs it. The release session then:
+     1. early, so the build (`build-<N12>`: N plus b<K>'s generated files, copied as they are) is made and pushed
+        before the 「发」: `T=$(python3 tools/build_release.py --beta-build b<K>) && python3 tools/build_release.py --notes "$T" N`;
+     2. shows the owner b<K>, the full entry and the jasa.hk changelog, and asks for 「发」;
+     3. `tools/deploy.sh --notes=b<K> N`. It refuses when b<K> was not requested on the 内测版, when N's parent is not
+        M or N changes anything besides the update log, and when the update log lost an entry of the build last requested
+        for 语流 or brings no newer one (numbered after the last, at most this tag; trying again after a failed request,
+        with the same build or a reworded N on the same M, needs none);
+     4. merges N's PR (merge commit), then the ledger as usual (`changelog.py entry r<N>` names M, N and the b<K>).
+     A fix needed before N reaches main is a hotfix from N (not from main), released the usual way. Until N is merged,
+     a release cut from main is refused by the same update log check, so merge N first.
 7. **App test builds** (the owner: 「自动打包，发给同学前问我」). iOS, Android and desktop builds are made automatically
    once their change is in main. Sending one to trial students, to TestFlight external testing or to an app store
    needs the owner's yes first.

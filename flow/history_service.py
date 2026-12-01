@@ -369,7 +369,7 @@ def listing(c, uid, q):
 def _job(c, uid, rid):
     if not (rid[:1] == 'j' and rid[1:].isdigit()):
         return None
-    return c.execute("SELECT id, request_id, kind, pack, skill, result, created FROM lab_jobs WHERE id=? AND user_id=? AND status='complete' AND "
+    return c.execute("SELECT id, request_id, kind, pack, skill, result, answer, created FROM lab_jobs WHERE id=? AND user_id=? AND status='complete' AND "
                      + RECORD, (int(rid[1:]), uid)).fetchone()
 
 
@@ -383,7 +383,7 @@ def one(c, uid, rid):
             return {'error': '没有这条记录'}, 404
         item = _assess_item(row) if src == 'assess' else _exam_item(row)
         pack = row['skill'] if src == 'assess' else row['exam']
-        return {**item, 'lang': 'zh', 'minutes': None, 'result': None, 'said': None, 'fixes': None, 'saved': [],
+        return {**item, 'lang': 'zh', 'minutes': None, 'result': None, 'answer': None, 'said': None, 'fixes': None, 'saved': [],
                 'again': _again(c, uid, src, pack)}, 200
     row = _job(c, uid, rid)
     if not row:
@@ -397,9 +397,23 @@ def one(c, uid, rid):
         r['score'] = __import__('output_service').essay_score(r)
     said = [x[1]['heard'] for x in rounds if isinstance(x[1].get('heard'), str)] if rounds else None
     del item['open']
-    return {**item, 'lang': r.get('lang') or 'zh', 'minutes': _minutes(kind, r, rounds, row), 'result': r, 'said': said,
+    return {**item, 'lang': r.get('lang') or 'zh', 'minutes': _minutes(kind, r, rounds, row), 'result': r, 'answer': row['answer'], 'said': said,
             'fixes': {'total': len(_fixes(r)), 'kept': len(_cards(c, uid, _norms(r))), 'each': _fix_states(c, uid, r)}, 'saved': _saved(c, uid, r),
             'again': _again(c, uid, kind, row['pack'] or '')}, 200
+
+
+ANSWER_KINDS = ('next-essay', 'next-retell', 'next-translate', 'next-rewrite')
+
+
+def keep_answer(c, uid, request_id, text):
+    """练习记录 「你写的」 (二期, the owner 2026-12-01): what the learner typed for this AI result, on its lab_jobs row,
+    from this release on. Essay, typed retelling, translation, rewrite only, at their own input limits. It goes with the
+    row: 180 days, deleting the record, deleting the account; the export has it. Not committed here (the caller's
+    next write commits)."""
+    if not uid or not request_id or not isinstance(text, str) or not text.strip():
+        return
+    c.execute("UPDATE lab_jobs SET answer=? WHERE user_id=? AND request_id=? AND status='complete' AND answer IS NULL AND kind IN (%s)"
+              % ','.join('?' * len(ANSWER_KINDS)), (text, uid, str(request_id), *ANSWER_KINDS))
 
 
 def origin(c, uid, request_id, cache=None):

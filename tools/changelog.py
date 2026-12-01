@@ -15,6 +15,9 @@ REQUEST 第一项是装上去的提交：#60（2026-11-24）以后是构建提�
 正式版的记录要对照 GitHub 上那段时间合并的 PR 补上。
 热修（r34，2026-11-25）是在上一个正式版的提交上挑修复打的，不在 main 上：这种 tag 列的是从 main 分出来以后加的提交，
 不是 PR；下一个从 main 发的版本照常从热修那个提交算起。
+更新记录发布（2026-12-01 起，deploy.sh --notes=b<K>）：语流装的是内测版试过的 main 提交 M 加一个只改
+flow/corpus_data/updates.json 的提交 N（父提交就是 M，发完才合回 main）。这种 r<N> 列 M 带的 PR，
+「同一个构建」换成内测版上装过 M 的那几个 b<N>（只差更新记录）。
 自检结果（e2e）只在那个网站的 /api/deploy-status 里，下一次发布就被盖掉，所以 record 在发布刚完成时把它记下来：
 内测版由 .github/workflows/beta.yml 每次自动发布后调用；语流由发正式版的人在 deploy.sh 之后调用。
 
@@ -243,6 +246,19 @@ def picks(a, b):
     return [dict(sha=sha, subject=subject) for sha, subject in (ln.split('\x1f', 1) for ln in out.splitlines() if ln)]
 
 
+NOTES_FILES = ('flow/corpus_data/updates.json',)  # 更新记录发布只改这个文件（tools/build_release.py --notes）
+
+
+def notes_base(sha):
+    """更新记录发布（deploy.sh --notes=b<K>，2026-12-01 起不冻 main）：sha 只有一个父提交、只改了更新记录时，
+    返回那个父提交（内测版试过的 main 提交）；别的提交返回 None。"""
+    parents = (git('rev-list', '--parents', '-n1', sha, check=False) or '').split()[1:]
+    if len(parents) != 1:
+        return None
+    changed = set((git('diff', '--name-only', parents[0], sha, check=False) or '').split())
+    return parents[0] if changed == set(NOTES_FILES) else None
+
+
 def same_build(tag):
     """装同一个构建的另一类 tag（语流的 r<N> 对应内测版的哪几个 b<N>）。"""
     rel = release(tag)
@@ -263,8 +279,18 @@ def entry(tag, d=None):
     if not rel['main']:
         return f'### {tag} · {when}\n- 空请求（测试发布通道），没有装任何东西\n'
     built = f'，构建 `{rel["build"][:7]}`' if rel['build'] != rel['main'] else ''
-    base = None if on_main(rel['main']) else fork_point(rel['main'])
-    if base:
+    betas = same_build(tag) if tag[0] == 'r' else []
+    # 更新记录发布：内测版试过的 main 提交 + 只改更新记录的一个提交（发完才合回 main，所以合没合都认）
+    notes = notes_base(rel['main']) if tag[0] == 'r' and not betas else None
+    tried = [t for t in tags('b') if release(t)['main'] == notes] if notes else []
+    notes = notes if tried else None  # only when the 内测版 ran its parent: else a --skip-beta release or a hotfix
+    base = None if notes or on_main(rel['main']) else fork_point(rel['main'])
+    if notes:
+        items = prs(release(prev)['main'] if prev else None, notes)
+        lines = [f'### {tag} · {when}', f'- main `{notes[:7]}` + 更新记录 `{rel["main"][:7]}`（只改 {NOTES_FILES[0]}）{built}']
+        lines.append(f'- 新合并的 PR（自 {prev} 起）：' if prev else '- 合并的 PR：')
+        lines += pr_lines(items)
+    elif base:
         lines = [f'### {tag} · {when}', f'- 热修：`{rel["main"][:7]}` 不在 main 上，是从 main 的 `{base[:7]}` 分出来的{built}',
                  f'- 在 `{base[:7]}` 上加的提交：']
         lines += [f'  - `{c["sha"][:7]}` {c["subject"]}' for c in picks(base, rel['main'])] or ['  - （没有）']
@@ -279,8 +305,8 @@ def entry(tag, d=None):
         lines.append(f'- 发布：GitHub Actions，{os.environ.get("GITHUB_SERVER_URL", "https://github.com")}/'
                      f'{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run}')
     if tag[0] == 'r':
-        betas = same_build(tag)
-        lines += [f'- 内测版上同一个构建：{"、".join(betas) if betas else "（没有：--skip-beta）"}',
+        lines += [f'- 内测版上同一个构建：{"、".join(betas)}' if betas else
+                  f'- 内测版上同一份程序：{"、".join(tried)}（只差更新记录）' if tried else '- 内测版上同一个构建：（没有：--skip-beta）',
                   '- 学员能看到的变化：（待补，一两句大白话，不写 tag 和技术词）',
                   '- 用户放行的原话：「（待补）」',
                   '- 出过的问题和处理：（没有就写「没有」）']

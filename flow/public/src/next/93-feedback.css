@@ -9,3 +9,6 @@
 #fbAdd.busy{opacity:.6;pointer-events:none}
 .fb .err:empty{display:none}
 .fb-done .big{font-size:40px;color:var(--green)}
+/* 内测版: 「同意交给 AI 助手整理」 (feedback_digest.py), unticked, small type */
+.fb-ai{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.6;color:var(--muted)}
+.fb-ai input{flex:none;width:18px;height:18px;margin-top:2px}
