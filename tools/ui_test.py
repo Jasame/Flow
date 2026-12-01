@@ -332,7 +332,16 @@ def run_device(pw, dev, opts):
           marks['passages'] and all(marks['passages']) and len(marks['grammar']) == 1 and '题目和解析由 AI 辅助编写' in marks['grammar'][0], marks)
     for k in range(n):
         pg.click(f'.exam-part .gq >> nth={k} >> .ans >> nth=0')
+    # 成绩走势 on the result page, with an earlier set handed in at 00:30 in China (still the day before on UTC)
+    def early(route):
+        got = route.fetch(); o = got.json(); last = o['history'][-1]
+        o['history'] = [{**last, 'created': 1793809800, 'day': '2026-11-05'}, {**last, 'created': 1793896200, 'day': '2026-11-06'}]  # 00:30 on 11-05 and 11-06
+        route.fulfill(response=got, json=o)
+    pg.route('**/api/next/exam/submit', early)
     pg.click('#exDone'); pg.wait_for_timeout(900)
+    pg.unroute('**/api/next/exam/submit', early)
+    span = pg.evaluate("() => (document.querySelector('.trend > p.tiny') || {}).textContent || ''")
+    check(dev, 'exam result: 成绩走势 dates a set handed in at 00:30 by China, not UTC', '从 11月5日 到 11月6日' in span, span)
     res = pg.evaluate("() => ({h: (document.querySelector('#view h1') || {}).textContent || '', parts: document.querySelectorAll('.exam-score div').length})")
     check(dev, 'exam: handed in, scored by part', '题做对' in res['h'] and res['parts'] == 3, res)
     missed = pg.evaluate("() => [...document.querySelectorAll('#view h2')].filter(h => h.textContent.startsWith('没认出')).map(h => { const n = h.nextElementSibling; return !!n && n.classList.contains('ai-voice-note') && n.textContent.includes('AI') && !!h.parentElement.querySelector('.crow .ai-badge'); })")
@@ -2268,6 +2277,19 @@ def listen_speak_run(pw):
             if size == 'phone':
                 pg.click('.line[data-i="0"] .snd a'); pg.wait_for_timeout(600)
                 check(dev, '跟读: 去练 opens that 发音入门 set', pg.evaluate("location.hash").startswith('#/sounds/') and bool(pg.query_selector('#view h1')), pg.evaluate('location.hash'))
+                # 练习记录 (phase 2 step 4): that reading is a record: 之前练过 under the 跟读 tab, the sentence with its score on the record,
+                # and 再练一次 comes back to the 跟读 tab
+                go(pg, f'#/m/{PID}/listen/shadow'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
+                fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ')
+                pg.click('#pane .hist-fold summary'); pg.click('#pane .hist-fold .hist-row'); pg.wait_for_selector('#histDel', timeout=8000); pg.wait_for_timeout(300)
+                rec = pg.evaluate("""() => ({ blocks: [...document.querySelectorAll('#view .hist-blk h2')].map(h => h.textContent.trim()), read: document.querySelectorAll('#view .hist-read').length,
+                  m: (document.querySelector('#view .hist-read .m') || {textContent: ''}).textContent, again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'),
+                  heard: (document.querySelector('#view details.hist-fold summary') || {textContent: ''}).textContent, sideways: document.documentElement.scrollWidth > innerWidth })""")
+                check(dev, '跟读 → 练习记录: 之前练过 under the 跟读 tab; the record shows the sentence read, its score and words read right; what AI heard is folded; 再练一次 goes to the 跟读 tab',
+                      '之前练过' in fold and '1 次' in fold and rec['blocks'] == ['这次的结果', '读过的句子'] and rec['read'] >= 1 and '读对' in rec['m'] and 'AI 听到的' in rec['heard']
+                      and rec['again'].endswith('/listen/shadow') and not rec['sideways'], (fold, rec))
+                pg.click('#view .hist-main'); pg.wait_for_selector('.line.sh', timeout=8000)
+                check(dev, '跟读 → 练习记录: 再练一次 opens the 跟读 tab', bool(pg.query_selector('[data-mode="shadow"][aria-selected="true"], .line.sh')), pg.evaluate('location.hash'))
 
             if size == 'phone':  # 伴读 of an imported article: the server voice, sentence by sentence, its files its owner's only
                 text = ' '.join(['The library opens early on weekdays.', 'Students meet there before their first class.', 'Some of them read quietly in the corner.',
@@ -4699,6 +4721,11 @@ def shell_run(pw):
         check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, then 你写的 (what was typed, kept with it), one solid button (再练一次, back to that practice), how long it is kept',
               rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:2] == ['这次的结果', '你写的'] and rec['own'] == 'I think noise cancelling headphones are useful for work.' and rec['again'].endswith('/output') and rec['solid'] == 1
               and rec['foot'].startswith('练习记录保存 180 天；录音不保存。') and not rec['sideways'], rec)
+        # a correction that is not in 错题本 can be added from the record (phase 2): its card deleted, the record offers
+        # 加进错题本; after a tap the count says it is there again
+        added = pg.evaluate("""async id => { const s = await (await fetch('/api/session')).json(), post = (p, b) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.user.csrf }, body: JSON.stringify(b) }).then(r => r.json());
+          const one = await (await fetch('/api/next/history/' + id)).json(); return { each: one.fixes.each, total: one.fixes.total }; }""", mine[0][0].split('/')[-1])
+        check(dev, '练习记录: a record says for each correction whether it is in 错题本 (as many states as corrections)', len(added['each']) == added['total'], added)
         go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
         week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
         check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)

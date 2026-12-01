@@ -566,7 +566,8 @@ def say(c, uid, data):
         by = getattr(ai_routes.CTX, 'last_service', None)  # the call whose answer this is (same thread, just recorded)
         return {'heard': _clean(raw.get('heard') or '', 0, 80), 'ok': mbool(raw.get('ok'), 'ok_missing'), 'note': _clean(raw.get('note') or '', 0, 300),
                 'tip': _clean(raw.get('tip') or '', 0, 300), 'tentative': (by is not None and by not in say_trusted()) or raw.get('unclear') is True or raw.get('reference') is True,
-                'reason': raw.get('reason') if raw.get('reason') in SAY_REASONS else ''}
+                'reason': raw.get('reason') if raw.get('reason') in SAY_REASONS else '',
+                'text': target}  # kept with the result: 练习记录 shows which word (the word practised, not the learner's)
 
     import hashlib, ai_routes
     ai_routes.CTX.last_service = None

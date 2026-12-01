@@ -97,13 +97,17 @@ class HistoryTests(unittest.TestCase):
         d, code = hs.one(self.c, 1, old['id'])
         self.assertEqual(code, 200)
         self.assertEqual(d['said'], ['I want a latte, big one.', 'For here please.'])
-        self.assertEqual((d['fixes'], d['saved'], d['minutes'], d['again'], d['lang']), ({'total': 1, 'kept': 1}, [], 4, '#/speak/cafe-order', 'zh'))
+        self.assertEqual((d['fixes'], d['saved'], d['minutes'], d['again'], d['lang']), ({'total': 1, 'kept': 1, 'each': ['kept']}, [], 4, '#/speak/cafe-order', 'zh'))
         self.assertEqual(d['result']['summary'], END['summary'])
         self.assertEqual(nx.save_card(self.c, 1, {'text': 'Is it for here or to go?', 'meaning': '在这儿喝还是带走？'})[1], 200)
         self.assertEqual(hs.one(self.c, 1, old['id'])[0]['saved'], ['Is it for here or to go?'])
         self.assertEqual(hs.one(self.c, 1, new['id'])[0]['said'], ['A tea, please.'])
         with patch('ui_lang.lang', return_value='en'):  # 全英文界面: the words the server writes come in English
             en = self.items()['items'][1]
+            refused = [hs.one(self.c, 1, 'j999999')[0], hs.listing(self.c, 1, {'type': 'nope'})[0], hs.delete(self.c, 1, {'id': new['id']})[0],
+                       hs.delete(self.c, 1, {'id': 'a1', 'mistakes': False})[0], hs.keep(self.c, 1, {'id': new['id'], 'i': 99})[0]]
+        self.assertEqual([x['error'] for x in refused], ['This record does not exist', 'That filter is not valid', 'Choose whether the mistakes go too',
+                                                         'Test and exam results are not deleted here', 'This one cannot be added to the mistake log'])  # a refusal too
         self.assertEqual((en['label'], en['title'], en['score'], en['note']), ('Speaking scene', 'Ordering at a café', '78/100', '2 lines · 1 fix'))
 
     def test_a_card_finds_the_record_it_came_from(self):
@@ -180,7 +184,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual((item['kind'], item['label'], item['title'], item['score'], item['note']),
                          ('ielts', '雅思口语', 'Part 1 · 学习还是工作', '6.0', '答了 2 题 · 改了 1 处'))
         d = hs.one(self.c, 1, item['id'])[0]
-        self.assertEqual((d['said'], d['again'], d['fixes']), (['I am study law.', 'Yes, I like it a lot.'], '#/speak/ielts/p1-study-work', {'total': 1, 'kept': 1}))
+        self.assertEqual((d['said'], d['again'], d['fixes']), (['I am study law.', 'Yes, I like it a lot.'], '#/speak/ielts/p1-study-work', {'total': 1, 'kept': 1, 'each': ['kept']}))
         self.assertEqual(hs.delete(self.c, 1, {'id': item['id'], 'mistakes': False})[0]['ok'], True)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)
 
@@ -225,6 +229,53 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs WHERE answer=?', (essay,)).fetchone()[0], 0)
         hs.keep_answer(self.c, 1, 'hist-end-0000a', 'not a typed practice')  # a dialog's row never takes one
         self.assertIsNone(self.c.execute("SELECT answer FROM lab_jobs WHERE request_id='hist-end-0000a'").fetchone()[0])
+
+    def shadow(self, pid, i, heard, rid, t, missed_note=None):
+        import lab_service
+        reply = {'transcript': heard, 'tip': '再慢一点', 'fluency': 'ok', 'accuracy': 80, 'fluency_score': 76, 'sounds': [],
+                 'issues': [{'word': missed_note, 'note': '没读出来'}] if missed_note else []}
+        with patch.object(lab_service, 'audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch.dict(os.environ, {'FLOW_AI_AUDIO': '1'}), patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = nx.shadow(self.c, 1, {'pack': pid, 'i': i, 'audio': {'mime_type': 'audio/webm', 'data': 'eA=='}, 'request_id': rid})
+        self.assertEqual(code, 200, r)
+        self.at(rid, t)
+        return r['result']
+
+    def test_shadowing_is_one_record_per_text_and_day(self):  # step 4 (B9's step4.md)
+        pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
+        import re
+        clean = lambda x: re.sub(r'^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+', '', x)
+        s0, s1 = (clean(x) for x in nx.sentences(json.loads(nx._pack_row(self.c, 1, pid)['content'])['body'])[:2])
+        last1 = re.findall(r"[A-Za-z']+", s1)[-1]
+        day = T0 - (T0 + 8 * 3600) % 86400 + 3600  # 01:00 Beijing on T0's day
+        self.c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) "
+                       "VALUES(1,'hist-sh-old0001','next-shadow',?,'speaking','f','complete',?,?,?)",
+                       (pid, json.dumps({'transcript': 'x', 'accuracy': 70, 'issues': [], 'sounds': []}), day, day))  # from before #557
+        self.c.commit()
+        self.shadow(pid, 0, 'something else entirely', 'hist-sh-00000001', day + 60)
+        self.shadow(pid, 1, s1.rsplit(' ', 1)[0], 'hist-sh-00000002', day + 120, missed_note=last1)
+        self.shadow(pid, 0, s0, 'hist-sh-00000003', day + 180)  # the same sentence again: the newer reading counts
+        self.shadow(pid, 0, s0, 'hist-sh-00000004', day + 86400)  # the next day: another record
+        body = self.items(type='speaking')
+        self.assertEqual((body['total'], [x['kind'] for x in body['items']]), (2, ['shadow', 'shadow']))
+        new, old = body['items']
+        self.assertNotIn('items', old)
+        self.assertEqual((old['label'], old['round'], old['note']), ('跟读', None, '读了 2 句 · 1 个词没读准'))
+        self.assertTrue(old['score'].startswith('平均 '))
+        self.assertEqual(new['note'], '读了 1 句 · 都读准了')
+        d = hs.one(self.c, 1, old['id'])[0]
+        self.assertEqual([(it['i'], it['tries'], it['missed']) for it in d['items']], [(0, 2, []), (1, 1, [last1.lower()])])
+        self.assertEqual((d['items'][0]['sentence'], d['items'][0]['heard'], d['said'], d['minutes']), (s0, s0, None, 2))
+        self.assertEqual(d['items'][1]['words'][-1], {'w': last1.lower(), 'ok': False})  # where the missed word is, not only which
+        self.assertTrue(all(w['ok'] for w in d['items'][1]['words'][:-1]))
+        self.assertEqual((d['fixes'], d['again']), ({'total': 1, 'kept': 1}, '#/m/%s/listen' % pid))
+        self.assertEqual(self.items(kind='shadow', pack=pid, limit=1)['total'], 2)  # 「之前练过」 on the 跟读 page
+        self.assertEqual(hs.delete(self.c, 1, {'id': old['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 1}, 200))
+        left = [r[0] for r in self.c.execute("SELECT request_id FROM lab_jobs WHERE kind='next-shadow' ORDER BY id")]
+        self.assertEqual(left, ['hist-sh-old0001', 'hist-sh-00000004'])  # the day's three readings went; the old row is not a record
+        self.assertEqual(self.items()['total'], 1)
+        self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-shadow'").fetchone()[0], 0)
 
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
@@ -273,6 +324,33 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.items(limit=999)['total'], 5)
         for q in ({'type': 'video'}, {'kind': 'chat'}, {'pack': 'x'}, {'limit': 'ten'}, {'before': 'yesterday'}):
             self.assertEqual(hs.listing(self.c, 1, {k: [v] for k, v in q.items()})[1], 400, q)
+
+    def test_a_correction_that_is_not_a_card_can_be_added_and_then_counts_as_kept(self):
+        # B9, practice history phase 2: AI may correct more than the first few that become cards, and a learner may
+        # have deleted a card; a record says which is which, and 加进错题本 makes the card the usual way
+        self.cafe()
+        rid = self.items()['items'][0]['id']
+        one = hs.one(self.c, 1, rid)[0]
+        total = one['fixes']['total']
+        self.assertEqual(one['fixes']['each'], ['kept'] * total)
+        self.c.execute("DELETE FROM next_cards WHERE source='mistake'"); self.c.commit()  # the learner deleted them
+        one = hs.one(self.c, 1, rid)[0]
+        self.assertEqual((one['fixes']['kept'], one['fixes']['each']), (0, ['add'] * total))
+        for bad in ({'id': rid}, {'id': rid, 'i': total}, {'id': rid, 'i': -1}, {'id': rid, 'i': True}, {'id': rid, 'i': '0'}):
+            self.assertEqual(hs.keep(self.c, 1, bad)[1], 400, bad)
+        self.assertEqual(hs.keep(self.c, 2, {'id': rid, 'i': 0})[1], 404)  # another learner's record
+        self.assertEqual(hs.keep(self.c, 1, {'id': 'a1', 'i': 0})[1], 404)
+        got, status = hs.keep(self.c, 1, {'id': rid, 'i': 0})
+        self.assertEqual((status, got['fixes']['kept'], got['fixes']['each'][0]), (200, 1, 'kept'))
+        card = self.c.execute("SELECT * FROM next_cards WHERE user_id=1 AND source='mistake'").fetchone()
+        self.assertEqual(json.loads(card['extra']).get('rid'), 'hist-end-0000a')
+        self.assertEqual(hs.source_of(self.c, 1, card)['id'], rid)  # the card says where it came from
+        self.assertLessEqual(len(card['context'] or ''), 600)  # the sentence it was in at most, never the whole text
+        self.c.execute("UPDATE next_cards SET due=due+86400*9 WHERE id=?", (card['id'],)); self.c.commit()
+        due = self.c.execute('SELECT due FROM next_cards WHERE id=?', (card['id'],)).fetchone()[0]
+        self.assertEqual(hs.keep(self.c, 1, {'id': rid, 'i': 0})[0]['fixes']['kept'], 1)  # again: still one card
+        self.assertEqual(self.c.execute('SELECT due FROM next_cards WHERE id=?', (card['id'],)).fetchone()[0], due)  # and left as it was
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake'").fetchone()[0], 1)
 
     def test_the_mistake_cards_are_found_by_the_rule_that_made_them(self):
         fixes = [{'from': 'He go to School!', 'to': 'He goes to school!', 'why': ''}, {'from': '—', 'to': 'x', 'why': ''},

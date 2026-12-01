@@ -95,35 +95,74 @@
   // 可以写得更好, 原文要点, 示范); 改过的地方 says how many are in 错题本 now (D2: by the real count, they may be fewer).
   async function historyRecord(id) {
     const r = await api('/api/next/history/' + encodeURIComponent(id));
-    const x = r.result || {}, fixes = (x.fixes || x.changes || []).filter(f => f && f.to), kept = r.fixes ? r.fixes.kept : 0;
+    const x = r.result || {};
+    // the corrections in the server's own order (every object of the list), so 「加进错题本」 can name one by its place
+    const each = r.fixes && r.fixes.each ? r.fixes.each : [];
+    const fixes = (x.fixes || x.changes || []).filter(f => f && typeof f === 'object').map((f, i) => ({ f, i, state: each[i] || '' })).filter(o => o.f.to);
+    const kept = r.fixes ? r.fixes.kept : 0;
+    const fixHead = k => `${fixes.length} 处${k ? (k >= fixes.length ? ' · 都在错题本里' : ` · 其中 ${k} 处在错题本里`) : ''}`;
+    const fixGo = k => k ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes" id="histFixGo">去错题本复习这 ${k} 处 ${HIST_GO}</a>` : '<span id="histFixGo"></span>';
     const saved = new Set((r.saved || []).map(s => String(s).toLowerCase()));
     const keep = t => `<button class="hist-keep${saved.has(t.toLowerCase()) ? ' on' : ''}" type="button" data-keep="${esc(t)}"${saved.has(t.toLowerCase()) ? ' disabled' : ''}>${HIST_MARK}<span>${saved.has(t.toLowerCase()) ? '已收藏' : '收藏'}</span></button>`;
     const blk = (h, right, body) => `<section class="hist-blk"><div class="hist-blk-h"><h2>${h}</h2>${right ? `<span>${right}</span>` : ''}</div>${body}</section>`;
     const pair = f => `<div class="hist-fix">${f.from && f.from !== '—' ? `<div class="a" lang="en">${esc(f.from)}</div>` : ''}<div class="b" lang="en">${esc(f.to)}</div>${f.why ? `<div class="w">${esc(f.why)}</div>` : ''}</div>`;
+    // one that did not become a card (AI made more corrections than the first few, or its card was deleted) can be added
+    const fixRow = o => o.state === 'add' ? pair(o.f).replace(/<\/div>$/, `<button class="hist-add" type="button" data-add="${o.i}" data-tap="history-add-mistake">加进错题本</button></div>`) : pair(o.f);
     const summary = x.summary || x.comment || [x.accuracy, x.fluency].filter(Boolean).join(' ');
     const said = r.said && r.said.length ? r.said : x.transcript ? [x.transcript] : [];
     const points = x.points || [], good = x.good || [], better = (x.better || []).filter(b => b && b.to);
     const versions = (x.versions || []).filter(v => v && v.text);  // 仿写: other ways to write it
+    // 跟读 (phase 2 step 4): one record is a day's reading of one text; each sentence as it was last read. Words not read
+    // right are grey in the sentence (错的用灰，不用红), then what to work on. What was heard is folded below, as text.
+    const read = r.kind === 'shadow' ? (r.items || []).filter(it => it && it.sentence) : [];
+    const readLine = it => {
+      // the words in the sentence's order, each read right or not (compare_words): every missed one is grey where it stands
+      let words = '', at = 0; const low = it.sentence.toLowerCase();
+      (it.words || []).forEach(w => {
+        const k = low.indexOf(String(w.w).toLowerCase(), at);
+        if (k < 0) return;
+        const t = it.sentence.slice(k, k + String(w.w).length);
+        words += esc(it.sentence.slice(at, k)) + (w.ok ? esc(t) : `<span class="miss">${esc(t)}</span>`); at = k + t.length;
+      });
+      words += esc(it.sentence.slice(at));
+      const notes = (it.sounds || []).map(n => ({ w: n.word, t: (n.sound ? n.sound + '：' : '') + n.note })).concat((it.issues || []).map(n => ({ w: n.word, t: n.note }))).filter(n => n.w && n.t);
+      return `<div class="hist-read"><p class="s" lang="en">${words}</p>
+        <p class="m">${it.score != null ? `<b>${it.score} 分</b>` : ''}<span>读对 ${it.matched} / ${it.total} 个词</span>${it.tries > 1 ? `<span>读了 ${it.tries} 遍，这是最后一遍</span>` : ''}</p>
+        ${notes.map(n => `<p class="n"><b lang="en">${esc(n.w)}</b>：${esc(n.t)}</p>`).join('')}${it.tip ? `<p class="n">${esc(it.tip)}</p>` : ''}</div>`;
+    };
+    const missed = r.fixes ? r.fixes.total : 0;
+    if (read.length) said.splice(0, said.length, ...read.map(it => it.heard).filter(Boolean));
+    const again = r.kind === 'shadow' && /\/listen$/.test(r.again || '') ? r.again + '/shadow' : r.again;  // straight to the 跟读 tab (21-study-listen.js)
     view.innerHTML = `<div><a class="link small hit44" href="#/history">← 练习记录</a></div>
       <div class="hist-head"><span class="kicker"><span>${esc(r.label)}${r.title ? ' · ' + esc(r.title) : ''}</span>${r.round ? ` <span>· 第 ${r.round} 次</span>` : ''}</span><h1 class="h1">${histDate(r.day)}的练习</h1>${aiMark('这是当时的反馈，仅供参考')}</div>
       ${blk('这次的结果', r.minutes ? `约 ${r.minutes} 分钟` : '', `${r.score ? `<p class="hist-big">${esc(r.score)}</p>` : ''}${r.note ? `<p class="hist-note">${esc(r.note)}</p>` : ''}`)}
       ${r.answer ? `<section class="hist-blk"><div class="hist-blk-h"><h2>你写的</h2></div><p class="hist-p hist-own${String(r.answer).length > 280 ? ' clip' : ''}" lang="en">${esc(r.answer)}</p>${String(r.answer).length > 280 ? '<button class="hist-more" id="histOwnAll" type="button">展开全文</button>' : ''}</section>` : ''}
-      ${summary ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
+      ${read.length ? blk('读过的句子', !missed ? `${read.length} 句` : !kept ? `${missed} 个词没读准` : kept >= missed ? `${missed} 个词没读准 · 都在错题本里` : `${missed} 个词没读准 · 其中 ${kept} 个在错题本里`,
+        read.map(readLine).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 个词 ${HIST_GO}</a>` : '')) : ''}
+      ${summary && !read.length ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
       ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${esc(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
       ${good.length ? blk('说得好的句子', '收藏后会在单词里复习', good.map(g => `<div class="hist-say"><span class="t"><b lang="en">${esc(g)}</b></span>${keep(g)}</div>`).join('')) : ''}
-      ${fixes.length ? blk('改过的地方', `${fixes.length} 处${kept ? (kept >= fixes.length ? ' · 都在错题本里' : ` · 其中 ${kept} 处在错题本里`) : ''}`,
-        fixes.map(pair).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 处 ${HIST_GO}</a>` : '')) : ''}
+      ${fixes.length ? blk('改过的地方', `<span id="histFixN">${fixHead(kept)}</span>`, fixes.map(fixRow).join('') + fixGo(kept)) : ''}
       ${better.length ? blk('可以写得更好', '收藏后会在单词里复习', better.map(b => `<div class="hist-say"><span class="t"><b lang="en">${esc(b.to)}</b>${b.why ? `<span>${esc(b.why)}</span>` : ''}</span>${keep(b.to)}</div>`).join('')) : ''}
       ${versions.length ? blk('可以这样写', '收藏后会在单词里复习', versions.map(v => `<div class="hist-say"><span class="t"><b lang="en">${esc(v.text)}</b>${v.why && v.why !== '—' ? `<span>${esc(v.why)}</span>` : ''}</span>${keep(v.text)}</div>`).join('')) : ''}
       ${x.reference ? blk('参考译文', '', `<p class="hist-p" lang="en">${esc(x.reference)}</p>`) : ''}
       ${x.model ? `<details class="hist-fold"><summary><span>示范</span><span class="r">AI 写的一版</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p" lang="en">${esc(x.model)}</p></div></details>` : ''}
-      ${said.length ? `<details class="hist-fold"><summary><span>你说的话</span><span class="r">${r.said && r.said.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}
-      ${r.again ? `<a class="btn primary block hist-main" href="${esc(r.again)}" data-tap="history-again">再练一次</a>` : ''}
+      ${said.length ? `<details class="hist-fold"><summary><span>${read.length ? 'AI 听到的' : '你说的话'}</span><span class="r">${(r.said && r.said.length) || read.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}
+      ${again ? `<a class="btn primary block hist-main" href="${esc(again)}" data-tap="history-again">再练一次</a>` : ''}
       <p class="hist-foot">${HIST_KEEP}<br><button class="hist-link" id="histDel" type="button" data-tap="history-delete">删除这一次</button></p>`;
     view.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { await api('/api/next/cards', { text: b.dataset.keep, meaning: '', context: r.title || '', pack: r.pack || null }); b.classList.add('on'); b.querySelector('span').textContent = '已收藏'; toast('已收藏，会在单词里复习'); }
       catch (e) { b.disabled = false; toast(e.message); }
+    });
+    view.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const a = await api('/api/next/history/keep', { id: r.id, i: Number(b.dataset.add) });
+        r.fixes = a.fixes; b.outerHTML = '<span class="hist-added">已加进错题本</span>';
+        document.getElementById('histFixN').textContent = fixHead(a.fixes.kept); document.getElementById('histFixGo').outerHTML = fixGo(a.fixes.kept);
+        toast('已加进错题本，到期会在「错题和句型复习」里考你');
+      } catch (e) { b.disabled = false; toast(e.message); }
     });
     // 你写的 (phase 2, the user 2026-12-01: what was typed is kept 180 days with its feedback): long ones open in place
     const ownAll = document.getElementById('histOwnAll');

@@ -40,6 +40,7 @@
       MINI.undock();  // 精听 docks it again below; 跟读 and 听写 have their own buttons
       const again = parts()[3] === 'again' && !!S.user;
       if (again && !st.againSet) { st.againSet = true; st.mode = 'listen'; st.blind = true; }
+      if (parts()[3] === 'shadow' && !st.shadowSet) { st.shadowSet = true; st.mode = 'shadow'; }  // from a 跟读 record's 再练一次 (86-history.js)
       if (st.mode === 'shadow') return shadowMode();
       if (st.mode === 'dictate') return dictateMode();
       const ls = lines();
@@ -247,7 +248,8 @@
             <button class="icon-btn rec" data-r="${i}" aria-label="录音" aria-pressed="false">${REC_MARK}</button>
             <button class="btn small" data-c="${i}" disabled>对比</button><button class="btn small" data-ai="${i}" disabled>✦ AI 点评</button>${shScores[i] != null ? `<span class="pron-chip" data-sc="${i}" title="这一句的发音分（AI 估计）">${shScores[i]}</span>` : `<span class="pron-chip" data-sc="${i}" hidden></span>`}</div>
           <div class="sh-out"></div></div>`).join('')}</div>
-        <div class="section row between"><span></span><button class="btn" id="toRead">去读 →</button></div>`;
+        <div class="section row between"><span></span><button class="btn" id="toRead">去读 →</button></div><div class="hist-host"></div>`;
+      historyFold(pane.querySelector('.hist-host'), 'shadow', id);  // 之前练过 (86-history.js): the days this text was read aloud
       const REC = { mr: null, blobs: {}, timer: 0, url: {} };
       const row = i => pane.querySelector(`.line[data-i="${i}"]`);
       pane.querySelectorAll('.line.sh').forEach(l => l.addEventListener('click', () => {
