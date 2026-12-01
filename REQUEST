@@ -1,3 +1,3 @@
-cf037c89edac1756bed443b56af78029c74b8cd6 bc4dddb47ce784832e514f29f25159d1b6b6d9b50245255db527fe5d911bb062 e2e light ref=build-086d920de046 tag=b169 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b169 main: Merge pull request #540 from Jasame/feedback-digest = build of 086d920de046
+4384a274ea18a70d26a70534b326f31f0a0c1625 394bb246bfe238d27ff5182ea6ace5d6b2bfe9cdcfd7f287f1679da26deb6a06 e2e light ref=build-80b1ab130950 tag=b170 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b170 main: 我的进步：「这个月」以服务器（北京时间）为准 (#547) = build of 80b1ab130950
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
