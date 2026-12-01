@@ -1474,3 +1474,10 @@
   - #558 练习记录第 4 步：跟读进记录（同一篇、同一天并成一条）（测试）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46581584385
+
+### b180 · 2026-12-01 13:31
+- main `39ac378`，构建 `e5f60a5`
+- 新合并的 PR（自 b179 起）：
+  - #561 练习记录：跟读进记录（记录页、之前练过）（听和说、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46583438206
