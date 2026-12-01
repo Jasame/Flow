@@ -125,6 +125,16 @@ class GeneratedTests(unittest.TestCase):
         r = nx.check(self.c, 1, {'pack': pid, 'index': 0, 'choice': wrong})[0]
         self.assertEqual(r['why'], f'第 {wrong + 1} 项的理由'); self.assertTrue(r['evidence'])
         self.assertNotIn('why', nx.check(self.c, 1, {'pack': pid, 'index': 0, 'choice': a})[0])  # right: nothing to explain
+        # a stored line that is not text (a model's number, an empty one) is not sent as the reason
+        p['questions'][0]['why'] = [3, None, {'x': 1}, '  ']
+        self.c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(p, ensure_ascii=False), pid)); self.c.commit()
+        nx._PACKS['key'] = None
+        for ch in range(4):
+            if ch != a:
+                self.assertNotIn('why', nx.check(self.c, 1, {'pack': pid, 'index': 0, 'choice': ch})[0], ch)
+        p['questions'][0]['why'] = [f'第 {i + 1} 项的理由' for i in range(4)]
+        self.c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(p, ensure_ascii=False), pid)); self.c.commit()
+        nx._PACKS['key'] = None
         self.assertNotIn('why', json.dumps(nx.material(self.c, 1, pid)[0]['questions']))  # not sent with the questions
         self.assertEqual(nx.material(self.c, 1, pid, offline=True)[0]['answers'][0]['why'][wrong], f'第 {wrong + 1} 项的理由')
 

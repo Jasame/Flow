@@ -1712,8 +1712,11 @@ def check(c, uid, data):
             mark(c, uid, p['id'], 'check', commit=False)
         c.commit()
     # 为什么不是你选的: the line stored with the question for the option picked (made with it, no AI call now)
+    # (a line that is not text, as a model's or an older pack's may be, is not passed on)
     why = q.get('why') if not correct and isinstance(q.get('why'), list) and len(q['why']) == len(q['options']) else None
-    return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', ''), **({'why': why[choice]} if why and why[choice] else {})}, 200
+    line = why[choice] if why and choice < len(why) else None
+    return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', ''),
+            **({'why': line.strip()} if isinstance(line, str) and line.strip() else {})}, 200
 
 
 def mark(c, uid, pid, step, commit=True):
