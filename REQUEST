@@ -1,3 +1,3 @@
-14ccf6e934a7b54b20ca82b8026aa5f8920cb6d5 2dfca64466ae7c035a4eb26b737375ac0750754e4eb0ca5c770263398d89d69d e2e light ref=build-dc3ea61cc662 tag=b210 tools=02287b30939cf6767ad6fb1395eda9e424405b645a2c6b40a82b622c688c0bff
-# b210 main: Merge pull request #638 from Jasame/dictation-three = build of dc3ea61cc662
+bdc9c8e41445292ea15bdc9141171f624d655c65 5da964c759256cdf4676ceee10a84e9f054185298bbc654249a31a5cd45704ce e2e light ref=build-3edd671c869c tag=b211 tools=02287b30939cf6767ad6fb1395eda9e424405b645a2c6b40a82b622c688c0bff
+# b211 main: Merge pull request #640 from Jasame/android-walk-shell = build of 3edd671c869c
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
