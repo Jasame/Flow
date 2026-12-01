@@ -34,7 +34,7 @@
 }
 @media (min-width:960px) and (pointer:fine){
   body.reviewing main{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;box-sizing:border-box}
-  body.reviewing .review:not(.q){flex:1 0 auto;min-height:0;align-content:center;padding-bottom:8vh}
+  body.reviewing .review:not(.q):not(.vtest){flex:1 0 auto;min-height:0;align-content:center;padding-top:0;padding-bottom:8vh}  /* as specific as 30-words.css (a word card starts at the top on phones) */
   body.reviewing .review .wordbig{font-size:56px}
 }
 
