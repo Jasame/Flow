@@ -12,14 +12,18 @@ Two halves in one file:
   FLOW_PRON_DIR (/opt/b7-pron): model.onnx, vocab.json, scorer.json, cmudict.dict. It listens on a unix socket only.
   Nothing is kept: a recording is scored and dropped.
 - The client (score()): off unless FLOW_PRON_LOCAL=1 (the 内测版 first). The recording is decoded to 16 kHz mono by ffmpeg
-  and sent to the socket; no answer in FLOW_PRON_TIMEOUT seconds (4), the service missing, or an error: None, and the
-  caller goes on with Omni alone. Three failures in a row and it is not asked for 10 minutes.
+  (at most 61 s) and sent to the socket, all within one deadline of FLOW_PRON_TIMEOUT seconds (4); past it, the service
+  missing or busy, or an error: None, and the caller goes on with Omni alone. A recording too short or too long, or a
+  sentence with a word the dictionary does not have, is simply not scored here (not a failure). Three failures in a row
+  (timeouts, no service, 5xx) and it is not asked for 10 minutes; then one request tries it before the others do.
 
 Measured on 香港 2026-12-01 (2 cores, 1.2 GB cap): 1.31 s a sentence on average, P90 1.74 s, 0.81 GB.
 """
 import base64, http.client, io, json, math, os, re, socket, subprocess, sys, threading, time, wave
 
 SOCKET = '/run/flow-pron/pron.sock'
+MAX_SECONDS = 60
+MAX_BODY = 4 * 1024 * 1024    # 60 s of 16 kHz 16-bit audio is 1.9 MB, 2.6 MB as base64
 # ARPAbet (stress dropped, except AH0 / ER0) -> eSpeak IPA tokens of the model to try, in order (as the eval, gop.py)
 IPA = {'AA': ['ɑː', 'ɑ'], 'AE': ['æ'], 'AH': ['ʌ'], 'AH0': ['ə'], 'AO': ['ɔː', 'ɔ'], 'AW': ['aʊ'], 'AY': ['aɪ'], 'B': ['b'],
        'CH': ['tʃ'], 'D': ['d'], 'DH': ['ð'], 'EH': ['ɛ'], 'ER': ['ɜː', 'ɝ'], 'ER0': ['ɚ', 'ə'], 'EY': ['eɪ'], 'F': ['f'],
@@ -34,6 +38,11 @@ WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 def base(ph):
     p = ''.join(ch for ch in ph if not ch.isdigit()).upper()
     return p + '0' if p in ('AH', 'ER') and ph.endswith('0') else p
+
+
+def plain(ph):
+    """The phone as the scorer's phone_ids know it: every stress digit dropped (evaluate.base in scorer_export.py)."""
+    return ''.join(ch for ch in ph if not ch.isdigit()).upper()
 
 
 def token_map(vocab):
@@ -142,10 +151,10 @@ class Engine:
             for pi, ph in enumerate(phs):
                 t = self.tmap.get(base(ph))
                 if t is not None:
-                    seq.append(t); where.append((wi, pi, base(ph), len(phs)))
+                    seq.append(t); where.append((wi, pi, plain(ph), len(phs)))
         out = {'total': None, 'words': [{'w': w, 'score': None, 'ok': True, 'phones': []} for w in words], 'unknown': unknown}
-        if not seq or lp.shape[0] < len(seq):
-            return out
+        if unknown or re.search(r'\d', text or '') or not seq or lp.shape[0] < len(seq):
+            return out  # a word the model cannot be aligned to would pull its neighbours' sounds off: Omni alone
         feats = [phone_features(lp, fr, tok, self.blank) for fr, tok in zip(align(lp, seq, self.blank), seq)]
         lprs = [f['lpr'] for f in feats if f]
         if not lprs:
@@ -184,7 +193,7 @@ def serve(folder, path):
     import socketserver
     from http.server import BaseHTTPRequestHandler
     import numpy as np
-    engine, lock = Engine.load(folder), threading.Lock()
+    engine, lock, room = Engine.load(folder), threading.Lock(), threading.BoundedSemaphore(2)  # one scoring, one waiting
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):  # nothing about a learner's sentence is written anywhere
@@ -195,14 +204,25 @@ def serve(folder, path):
                 return self._send(404, {'error': 'not found'})
             try:
                 n = int(self.headers.get('Content-Length') or 0)
-                body = json.loads(self.rfile.read(min(n, 4 * 1024 * 1024)))
+                if not 0 < n <= MAX_BODY:
+                    return self._send(413, {'error': 'too large'})
+                body = json.loads(self.rfile.read(n))
                 pcm = np.frombuffer(base64.b64decode(body['pcm']), dtype='<i2').astype(np.float32) / 32768.0
-                if not 0.2 * 16000 <= len(pcm) <= 60 * 16000 or not isinstance(body.get('text'), str) or len(body['text']) > 600:
+                if not 0.2 * 16000 <= len(pcm) <= MAX_SECONDS * 16000 or not isinstance(body.get('text'), str) or len(body['text']) > 600:
                     return self._send(400, {'error': 'bad input'})
-                with lock:  # one sentence at a time: the 2 cores are its whole share
-                    return self._send(200, engine.score(pcm, body['text']))
             except (ValueError, KeyError, TypeError):
                 return self._send(400, {'error': 'bad input'})
+            if not room.acquire(blocking=False):  # busy: the caller goes on with Omni rather than queue
+                return self._send(503, {'error': 'busy'})
+            try:
+                with lock:  # one sentence at a time: the 2 cores are its whole share
+                    result = engine.score(pcm, body['text'])
+            except Exception as exc:  # noqa: BLE001 - an answer, not a dropped connection; no learner text in it
+                print('pron_score engine:', type(exc).__name__, flush=True)
+                return self._send(500, {'error': 'engine'})
+            finally:
+                room.release()
+            return self._send(200, result)
 
         def _send(self, code, obj):
             data = json.dumps(obj, ensure_ascii=False).encode()
@@ -224,7 +244,8 @@ def serve(folder, path):
 
 # ---------------------------------------------------------------- the client (in the site's process)
 
-_STATE = {'fails': 0, 'until': 0.0}
+_STATE = {'fails': 0, 'until': 0.0, 'trial': False}
+_LOCK = threading.Lock()
 
 
 def enabled():
@@ -249,39 +270,78 @@ class _Conn(http.client.HTTPConnection):
         self.sock.connect(self.unix_path)
 
 
+class Skip(Exception):
+    """Not scored here, and not the service's fault: the caller uses Omni alone."""
+
+
 def decode(raw, timeout=5):
-    """Any recording the site accepts (webm, ogg, mp4, wav, mp3) -> 16 kHz mono 16-bit PCM (ffmpeg, through pipes)."""
-    p = subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1'],
+    """Any recording the site accepts (webm, ogg, mp4, wav, mp3) -> 16 kHz mono 16-bit PCM (ffmpeg, through pipes, at
+    most MAX_SECONDS + 1 of it, reading nothing but the pipe)."""
+    p = subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'pipe', '-i', 'pipe:0',
+                        '-t', str(MAX_SECONDS + 1), '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1'],
                        input=raw, capture_output=True, timeout=timeout)
     if p.returncode or not p.stdout:
-        raise ValueError('decode')
+        raise Skip('decode')
     return p.stdout
 
 
+def _admit(now):
+    """May this request ask the service? Not while resting; after a rest, one request tries before the others."""
+    with _LOCK:
+        if now < _STATE['until']:
+            return False
+        if _STATE['until']:  # the rest is over: this one is the trial, the rest wait for its answer
+            if _STATE['trial']:
+                return False
+            _STATE['trial'] = True
+        return True
+
+
+def _outcome(ok, now):
+    with _LOCK:
+        if ok:
+            _STATE.update(fails=0, until=0.0, trial=False)
+            return
+        _STATE['fails'] += 1
+        if _STATE['trial'] or _STATE['fails'] >= 3:
+            _STATE.update(fails=0, until=now + 600, trial=False)
+
+
 def score(raw, text):
-    """The local score of a recording (raw bytes) of text, or None (off, resting after failures, or no answer in time):
-    the caller then uses Omni's alone."""
+    """The local score of a recording (raw bytes) of text, or None (off, resting after failures, busy, not a recording
+    or sentence it scores, or no answer within the deadline): the caller then uses Omni's alone."""
     now = time.time()
-    if not enabled() or now < _STATE['until']:
+    if not enabled() or not isinstance(text, str) or len(text) > 600 or not _admit(now):
         return None
+    deadline = now + _timeout()
     try:
-        pcm = decode(raw)
+        pcm = decode(raw, timeout=max(0.5, deadline - time.time()))
+        if not 0.2 * 16000 * 2 <= len(pcm) <= MAX_SECONDS * 16000 * 2:
+            raise Skip('length')
         body = json.dumps({'text': text, 'pcm': base64.b64encode(pcm).decode()})
-        conn = _Conn(os.getenv('FLOW_PRON_SOCKET', SOCKET), _timeout())
+        left = deadline - time.time()
+        if left <= 0:
+            raise TimeoutError('deadline')
+        conn = _Conn(os.getenv('FLOW_PRON_SOCKET', SOCKET), left)
         try:
             conn.request('POST', '/score', body, {'Content-Type': 'application/json'})
             r = conn.getresponse()
             data = json.loads(r.read())
         finally:
             conn.close()
+        if r.status in (400, 413, 503):  # the input, or busy: not the service failing
+            raise Skip('status %s' % r.status)
         if r.status != 200 or not isinstance(data, dict):
             raise ValueError('status %s' % r.status)
-        _STATE['fails'] = 0
+        _outcome(True, now)
         return data
+    except Skip:
+        with _LOCK:
+            if _STATE['trial']:  # a trial that could not tell: let the next request try
+                _STATE['trial'] = False
+        return None
     except (OSError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as exc:
-        _STATE['fails'] += 1
-        if _STATE['fails'] >= 3:
-            _STATE['fails'], _STATE['until'] = 0, now + 600
+        _outcome(False, now)
         print('pron_score:', type(exc).__name__, str(exc)[:80], flush=True)
         return None
 

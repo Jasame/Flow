@@ -18,7 +18,7 @@ TREE = {'base': 1.0, 'trees': [{'f': [0, 0, 0], 't': [0.5, 0, 0], 'l': [1, 0, 0]
 
 class ClientTests(unittest.TestCase):
     def setUp(self):
-        ps._STATE.update(fails=0, until=0.0)
+        ps._STATE.update(fails=0, until=0.0, trial=False)
 
     def test_off_unless_turned_on(self):
         with patch.dict(os.environ, {'FLOW_PRON_LOCAL': ''}), patch.object(ps, 'decode', side_effect=AssertionError('called')):
@@ -32,6 +32,52 @@ class ClientTests(unittest.TestCase):
             self.assertGreater(ps._STATE['until'], time.time() + 500)
             with patch.object(ps, 'decode', side_effect=AssertionError('asked while resting')):
                 self.assertIsNone(ps.score(b'x', 'Hello.'))
+
+    def serve_once(self, status, payload, n=1):
+        import socketserver
+        got = []
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                got.append(body['text'])
+                data = json.dumps(payload).encode()
+                self.send_response(status); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)
+
+        class S(socketserver.UnixStreamServer):
+            def get_request(self):
+                req, _ = super().get_request()
+                return req, ('local', 0)
+        d = tempfile.mkdtemp(); path = os.path.join(d, 'p.sock')
+        srv = S(path, H)
+        t = threading.Thread(target=lambda: [srv.handle_request() for _ in range(n)], daemon=True); t.start()
+        self.addCleanup(srv.server_close)
+        return path, got
+
+    def test_busy_or_bad_input_is_not_a_failure(self):  # independent review: three short taps must not switch it off
+        path, got = self.serve_once(503, {'error': 'busy'}, n=4)
+        with patch.dict(os.environ, {'FLOW_PRON_LOCAL': '1', 'FLOW_PRON_SOCKET': path}), patch.object(ps, 'decode', return_value=b'\1\0' * 8000):
+            for _ in range(4):
+                self.assertIsNone(ps.score(b'x', 'Hello.'))
+        self.assertEqual((len(got), ps._STATE['fails'], ps._STATE['until']), (4, 0, 0.0))
+        with patch.dict(os.environ, {'FLOW_PRON_LOCAL': '1'}), patch.object(ps, 'decode', return_value=b'\1\0' * 100):  # 0.006 s
+            self.assertIsNone(ps.score(b'x', 'Hello.'))
+        with patch.dict(os.environ, {'FLOW_PRON_LOCAL': '1'}), patch.object(ps, 'decode', side_effect=AssertionError('decoded')):
+            self.assertIsNone(ps.score(b'x', 'x' * 601))
+        self.assertEqual(ps._STATE['fails'], 0)
+
+    def test_after_a_rest_one_request_tries_first(self):
+        ps._STATE.update(until=time.time() - 1)
+        self.assertTrue(ps._admit(time.time()))      # the trial
+        self.assertFalse(ps._admit(time.time()))     # the others wait for it
+        ps._outcome(False, time.time())
+        self.assertGreater(ps._STATE['until'], time.time() + 500)  # the trial failed: another 10 minutes
+        ps._STATE.update(until=time.time() - 1)
+        self.assertTrue(ps._admit(time.time())); ps._outcome(True, time.time())
+        self.assertTrue(ps._admit(time.time()) and ps._admit(time.time()))  # back to normal
 
     def test_a_score_comes_back_over_the_socket(self):
         got = {}
@@ -62,6 +108,9 @@ class ClientTests(unittest.TestCase):
 
     def test_trees_read_as_written(self):
         self.assertEqual(ps.predict(TREE, [[0.2], [0.9], [float('nan')]]), [0.0, 3.0, 0.0])  # missing goes left here
+
+    def test_the_scorer_knows_phones_without_stress(self):  # independent review: AH0 was read as the first phone
+        self.assertEqual((ps.plain('AH0'), ps.plain('ER1'), ps.base('AH0'), ps.base('TH')), ('AH', 'ER', 'AH0', 'TH'))
 
     def test_the_dictionary_keeps_the_first_pronunciation(self):
         with tempfile.NamedTemporaryFile('w', suffix='.dict', delete=False) as f:
@@ -95,9 +144,11 @@ class EngineTests(unittest.TestCase):
         th = bad['words'][0]['phones'][0]
         self.assertEqual((th['ph'], th['ok'], th['heard'], bad['words'][0]['ok']), ('TH', False, 's', False))  # θ heard as s
 
-    def test_words_not_in_the_dictionary_are_left_out(self):
-        out = self.engine(self.frames([0, 1, 0])).score(np.zeros(8000, np.float32), 'Zyxq')
+    def test_a_sentence_with_a_word_not_in_the_dictionary_or_a_number_is_left_to_omni(self):
+        lg = self.frames([0, 1, 1, 0, 2, 2, 0, 3, 3, 0, 4, 4, 0])
+        out = self.engine(lg).score(np.zeros(16000, np.float32), 'Think Zyxq')
         self.assertEqual((out['total'], out['unknown']), (None, ['Zyxq']))
+        self.assertIsNone(self.engine(lg).score(np.zeros(16000, np.float32), 'Think 3 times')['total'])
 
 
 if __name__ == '__main__':
