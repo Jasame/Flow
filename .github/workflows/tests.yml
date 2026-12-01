@@ -108,7 +108,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ${{ fromJSON(needs.changes.outputs.runner) }}
-    timeout-minutes: 15  # a share took about 4 minutes (2026-11-24); the whole suite in one job took 18–25
+    timeout-minutes: 20  # a share took about 4 minutes (2026-11-24); on GitHub's machines with pull requests queued
+                         # around it, backend 1/2 passed 15 on 2026-12-01 (main's a04516f4, cancelled at the limit)
     strategy:
       fail-fast: false
       matrix:
