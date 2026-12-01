@@ -65,7 +65,8 @@ button{cursor:pointer}
    the page instead of across the top. The page takes the rest of the width (body's padding); no line between them, the
    page ground on both sides. No backdrop-filter: the bar would be the box the fixed things inside it are placed in. */
 @media (min-width:960px){
-  :root{--side:208px;--tabs-room:var(--sab)}  /* --tabs-room: no tabs at the foot here, the bar is on the left */
+  :root{--side:208px}
+  :root{--tabs-room:var(--sab)}  /* no tabs at the foot here (the bar is on the left): only the home bar */
   body{padding-bottom:0;padding-left:var(--side)}
   .bar,.bar.hide{position:fixed;top:0;bottom:0;left:0;width:var(--side);box-sizing:border-box;flex-direction:column;align-items:stretch;justify-content:flex-start;
     gap:18px;padding:18px 12px;border:0;background:var(--bg);z-index:30}

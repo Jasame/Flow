@@ -239,9 +239,9 @@ class ChromeAroundThePageTests(unittest.TestCase):
     def test_bars_above_the_tabs_stand_on_their_real_height(self):
         base, inp = self.css('00-base.css'), self.css('70-input-devices.css')
         self.assertIn(':root{--tabs-room:calc(72px + var(--sab))}', base)
-        wide = base[base.index('@media (min-width:760px){'):]
+        wide = base[base.index('@media (min-width:960px){'):]  # from 960 the tabs are in the bar on the left (B8 12-01)
         self.assertIn(':root{--tabs-room:var(--sab)}', wide[:wide.index('\n}')])
-        self.assertIn('@media (max-width:759px) and (max-height:500px) and (orientation:landscape){:root{--tabs-room:calc(54px + var(--sab))}}', inp)
+        self.assertIn('@media (max-width:959px) and (max-height:500px) and (orientation:landscape){:root{--tabs-room:calc(54px + var(--sab))}}', inp)
         self.assertIn('.chk-res{position:sticky;bottom:var(--tabs-room);', self.css('97-check-one.css'))
         # 保存 / 开始对话 on screen at every width (they sat below the fold on a computer)
         for name, sel in (('96-tidy.css', '.savebar'), ('97-listen-speak.css', '.dlg-go')):
