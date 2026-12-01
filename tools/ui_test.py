@@ -4708,6 +4708,11 @@ def shell_run(pw):
         check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, then 你写的 (what was typed, kept with it), one solid button (再练一次, back to that practice), how long it is kept',
               rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:2] == ['这次的结果', '你写的'] and rec['own'] == 'I think noise cancelling headphones are useful for work.' and rec['again'].endswith('/output') and rec['solid'] == 1
               and rec['foot'].startswith('练习记录保存 180 天；录音不保存。') and not rec['sideways'], rec)
+        # a correction that is not in 错题本 can be added from the record (phase 2): its card deleted, the record offers
+        # 加进错题本; after a tap the count says it is there again
+        added = pg.evaluate("""async id => { const s = await (await fetch('/api/session')).json(), post = (p, b) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.user.csrf }, body: JSON.stringify(b) }).then(r => r.json());
+          const one = await (await fetch('/api/next/history/' + id)).json(); return { each: one.fixes.each, total: one.fixes.total }; }""", mine[0][0].split('/')[-1])
+        check(dev, '练习记录: a record says for each correction whether it is in 错题本 (as many states as corrections)', len(added['each']) == added['total'], added)
         go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
         week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
         check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)
