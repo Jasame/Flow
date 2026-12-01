@@ -976,6 +976,22 @@ def _skipped(book, skip_rank, force=False):
     return sum(1 for r, _ in book_words().get(book, ()) if r <= skip) if skip else 0
 
 
+def book_progress(c, uid, book, p=None, rows=None):
+    """{started, size, skipped} of a word book for this learner, as 单词 shows it (已学 started / size − skipped);
+    None for a book that is not there. 已学: reviewed at least once, or marked known. skipped: the everyday words the
+    plan leaves out, only for the book the plan is on. p, rows: the plan and the word cards, when already read."""
+    if book not in book_words():
+        return None
+    p = plan(c, uid) if p is None else p
+    if rows is None:
+        rows = c.execute('SELECT state, known, norm FROM next_cards WHERE user_id=? AND ' + WORDS, (uid,)).fetchall()
+    words = book_words()[book]
+    studied = {r['norm'] for r in rows if r['state'] != 'new' or r['known']}
+    skip = (p.get('skip_rank') or 0) if p and p['book'] == book else 0
+    return {'started': sum(1 for _, w in words if w in studied), 'size': len(words),
+            'skipped': _skipped(book, skip)}
+
+
 def overview(c, uid):
     now = time.time()
     p = plan(c, uid)
@@ -999,9 +1015,8 @@ def overview(c, uid):
     skip_rank = (p.get('skip_rank') or 0) if p else 0
     if p and p['book'] in book_words():
         words = book_words()[p['book']]
-        studied = {r['norm'] for r in rows if r['state'] != 'new' or r['known']}  # 已学: reviewed at least once, or marked known
-        started = sum(1 for _, w in words if w in studied)
-        skipped = _skipped(p['book'], skip_rank)
+        got = book_progress(c, uid, p['book'], p, rows)
+        started, skipped = got['started'], got['skipped']
         left = max(0, len(words) - started - skipped)
         cap = word_cap(c, uid, now, p)
         pace = min(p['daily_new'], fit_new(cap, p['retention'], answer_seconds(c, uid, now))) if cap else p['daily_new']

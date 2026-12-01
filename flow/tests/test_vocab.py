@@ -68,6 +68,18 @@ class VocabTests(unittest.TestCase):
         logged = self.c.execute('SELECT mode, ms FROM next_reviews ORDER BY id LIMIT 1').fetchone()
         self.assertEqual((logged['mode'], logged['ms']), ('recall', 2300))
 
+    def test_book_progress_is_what_the_word_page_shows(self):
+        self.assertIsNone(vs.book_progress(self.c, 1, 'nope'))
+        self.assertEqual(vs.book_progress(self.c, 1, 'cet4'), {'started': 0, 'size': len(vs.book_words()['cet4']), 'skipped': 0})
+        self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5})[1], 200)
+        ids = [i['id'] for i in vs.queue(self.c, 1)['items']]
+        vs.rate(self.c, 1, {'id': ids[0], 'rating': 'good'}); vs.set_known(self.c, 1, {'id': ids[1]})
+        got, shown = vs.book_progress(self.c, 1, 'core'), vs.overview(self.c, 1)['book']
+        self.assertEqual(got, {k: shown[k] for k in ('started', 'size', 'skipped')})
+        self.assertEqual(got['started'], 2); self.assertGreater(got['skipped'], 100)
+        self.assertEqual(vs.book_progress(self.c, 1, 'cet4')['skipped'], 0)  # skipping belongs to the plan's book
+        self.assertEqual(vs.book_progress(self.c, 2, 'core')['started'], 0)
+
     def test_word_book_plan_daily_new_and_known(self):
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'nope'})[1], 400)
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 7})[1], 200)  # any number from 1 to 200
