@@ -6201,6 +6201,28 @@ def devices_run(pw):
             go(pg, '#/'); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / f'devices-{name}-today.png'))
             check(dev, f'{name}: no script errors', not errs, errs[:3])
             ctx.close()
+        # 复习: on a touch screen the three buttons at the bottom of the screen whatever its width (they went up under the
+        # word from 760 before); with a mouse the card in the middle of the page and the word larger; 简 | 详 44 across
+        for name in ('fold-884', 'laptop'):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, locale='zh-CN')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            go(pg, '#/review'); pg.wait_for_timeout(500)
+            rv = pg.evaluate("""() => { const a = document.querySelector('.review .ractions'), wd = document.querySelector('.review .wordbig');
+                if (!a || !wd) return null; const ar = a.getBoundingClientRect(), wr = wd.getBoundingClientRect();
+                const vt = [...document.querySelectorAll('#vmode button')].map(b => { const r = b.getBoundingClientRect(), x = getComputedStyle(b, '::after');
+                  return Math.round(r.width - (parseFloat(x.left) || 0) - (parseFloat(x.right) || 0)); });
+                return { btnBottom: Math.round(ar.bottom), wordMid: Math.round(wr.top + wr.height / 2), wordSize: parseFloat(getComputedStyle(wd).fontSize), vt, H: innerHeight }; }""")
+            if rv is None:
+                check(dev, f'{name}: 复习 has a word card to show', False, 'no .ractions / .wordbig on #/review')
+            elif touch:
+                check(dev, f'{name}: 复习\'s three buttons at the bottom of the screen (thumbs), 简 | 详 44 across',
+                      rv['btnBottom'] >= rv['H'] - 40 and rv['btnBottom'] <= rv['H'] and min(rv['vt'] or [0]) >= 44, rv)
+            else:
+                check(dev, f'{name}: 复习 with a mouse: the word in the middle of the page and larger, the buttons on the screen',
+                      0.3 * rv['H'] <= rv['wordMid'] <= 0.6 * rv['H'] and rv['wordSize'] >= 54 and rv['btnBottom'] <= rv['H'], rv)
+            pg.screenshot(path=str(OUT / f'devices-{name}-review.png')); ctx.close()
         # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
         # wide screen the steps in a card in the middle, its progress line and 跳过 in it
         for name in ('w320', 'fold-884', 'laptop'):

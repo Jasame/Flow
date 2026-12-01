@@ -24,6 +24,20 @@
   .selbar,.toast,.easy-bar,.mini-player,.mini-player.docked,.sv-wait,body.docked #lsPrep:not([hidden]),.update-bar{left:calc(50% + var(--side) / 2)}
 }
 
+/* ---- 复习 and 测词汇量 from 960 ----
+   A touch screen (a tablet sideways): as on a phone (80-flat.css), the buttons at the bottom; the left column steps
+   aside like the phone's tabs, so the card has the page to itself.
+   A mouse: the card and its three buttons in the middle of the page, the word larger (← ↓ → under the buttons). */
+@media (min-width:960px) and (pointer:coarse){
+  body.reviewing{padding-left:0}
+  body.reviewing .bar{display:none}
+}
+@media (min-width:960px) and (pointer:fine){
+  body.reviewing main{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;box-sizing:border-box}
+  body.reviewing .review:not(.q){flex:1 0 auto;min-height:0;align-content:center;padding-bottom:8vh}
+  body.reviewing .review .wordbig{font-size:56px}
+}
+
 /* ---- the first-visit pages (08-intro.js) on a wide screen: a card in the middle, its progress line and 跳过 in it, not
    in two far corners; the room around it the page ground (a spread shadow, so the steps inside keep their own box) ---- */
 @media (min-width:760px) and (min-height:640px){
