@@ -202,6 +202,16 @@ class SprintTests(unittest.TestCase):
 
     # ---------------- 题型专练 ----------------
 
+    def test_a_set_handed_in_early_in_the_morning_is_dated_that_day(self):
+        # 00:30 and 07:59 in China are still the day before on UTC: the result page and 考试练习 say China's day
+        at = lambda *a: datetime.datetime(*a, tzinfo=nx.TZ).timestamp()
+        for when in (at(2026, 11, 30, 0, 30), at(2026, 12, 2, 7, 59)):
+            with patch.object(time, 'time', lambda: when):
+                p, _ = ex.paper(self.c, 1, 'cet4')
+                r, _ = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {}, 'seconds': 60})
+        self.assertEqual([h['day'] for h in r['history']], ['2026-11-30', '2026-12-02'])
+        self.assertEqual([t['day'] for t in sp.trend(self.c, 1, 'cet4')], ['2026-11-30', '2026-12-02'])
+
     def test_a_set_hides_its_answers_and_is_graded_on_submit(self):
         for exam, types in T.TYPES.items():
             for t in types:
