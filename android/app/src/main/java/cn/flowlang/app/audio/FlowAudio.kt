@@ -289,6 +289,23 @@ object FlowAudio {
         return seek(i + d, why)
     }
 
+    /**
+     * 随身听: to second [sec] of the lesson file (the page's progress bar). The chapter it falls in becomes the current one;
+     * playing or paused stays as it was. Only a recording played straight through.
+     */
+    fun seekTo(sec: Double): JSONObject {
+        val j = job ?: return snapshot(true)
+        val p = exo
+        if (j.mode != Mode.REC || j.loop || p == null || sec.isNaN()) return snapshot(false)
+        val end = durationMs().let { if (it == C.TIME_UNSET) Double.MAX_VALUE else it / 1000.0 }
+        val to = sec.coerceIn(0.0, end)
+        Sentences.locate(j.spans, to, j.tail).takeIf { it >= 0 }?.let { i = it } ?: run { i = Sentences.current(j.spans, to, j.tail) }
+        seekTo = to; seekAt = SystemClock.uptimeMillis()  // a "next" right after counts from here
+        p.seekTo((to * 1000).toLong())
+        save(); changed("")
+        return snapshot(true)
+    }
+
     /** To sentence [to] (and play it, as LONG.step does). */
     fun seek(to: Int, @Suppress("UNUSED_PARAMETER") why: String = "user"): JSONObject {
         val j = job ?: return snapshot(true)

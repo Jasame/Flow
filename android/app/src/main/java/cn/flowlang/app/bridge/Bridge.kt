@@ -108,6 +108,7 @@ class Bridge(private val activity: MainActivity) : WebViewCompat.WebMessageListe
             "audio.stop" -> FlowAudio.stop()
             "audio.step" -> FlowAudio.step(number(args, "d", 1))
             "audio.seek" -> FlowAudio.seek(number(args, "i", 0))
+            "audio.seekTo" -> FlowAudio.seekTo(o.optDouble("t", Double.NaN))  // 随身听: a second of the lesson file
             "audio.set" -> FlowAudio.set(o)
             "audio.state" -> FlowAudio.stateJson()
             "audio.progress" -> FlowAudio.progressJson(args as? String ?: o.optString("key"))
