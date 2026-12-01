@@ -140,6 +140,8 @@
   .tv-week{padding-top:9px;padding-bottom:9px;margin-bottom:8px}
   .tv-week .tv-sub{display:none}  /* its numbers are one tap away, in the details */
   .today-plan{gap:10px}
+  .vt-scene button{height:30px}
+  .vt-scene{margin:0}
   .tv-plan{padding-top:8px;padding-bottom:2px}
   .tv-plan .tv-steps{margin-top:2px}
   .tv-plan .tv-step{min-height:44px}  /* 44: still a finger's tap */
