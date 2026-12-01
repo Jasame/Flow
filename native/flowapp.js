@@ -43,7 +43,7 @@
     // a whole text, played by the app (the screen locked, calls, other apps): play(o) → {ok, state}  (§3)
     audio: Object.freeze({
       play: o => call('audio.play', o), pause: () => call('audio.pause'), resume: () => call('audio.resume'),
-      stop: () => call('audio.stop'), step: d => call('audio.step', { d }), seek: i => call('audio.seek', { i }),
+      stop: () => call('audio.stop'), step: d => call('audio.step', { d }), seek: i => call('audio.seek', { i }), seekTo: t => call('audio.seekTo', { t }),
       set: o => call('audio.set', o), state: () => call('audio.state'), progress: key => call('audio.progress', { key }),
     }),
     // the microphone: ask() → true/false; start({max, format}) → {ok}; stop() → {ok, mime_type, data (base64), ms, bytes, cut}  (§4)
