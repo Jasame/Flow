@@ -107,13 +107,16 @@ class RadarTests(unittest.TestCase):
         self.assertEqual((row['skill'], json.loads(row['extra'])['rid']), ('writing', 'assess-writing-0101'))
         self.assertIn('I very like', row['context'])
         self.assertLessEqual(len(row['context']), 600); self.assertNotEqual(row['context'], text[:600])  # the sentence, not the text
-        # a correction found in no sentence keeps no context; a transcript with no full stop keeps 600 characters round it
+        # a correction found in no sentence keeps no context; a transcript with no full stop keeps 160 characters round it
         long = 'and then ' * 120 + 'we goes home ' + 'and then ' * 120
         sk = __import__('skills_service')
         sk.mistakes_from_changes(self.c, 1, [{'from': 'they was', 'to': 'they were'}, {'from': 'we goes', 'to': 'we go'}], long, 'speaking', request_id='assess-speaking-0102', kind='assess')
         got = dict(self.c.execute("SELECT text, context FROM next_cards WHERE user_id=1 AND text IN ('they were','we go')").fetchall())
         self.assertEqual(got['they were'], '')
-        self.assertIn('we goes', got['we go']); self.assertEqual(len(got['we go']), 600)
+        self.assertIn('we goes', got['we go']); self.assertEqual(len(got['we go']), 160)
+        sk.mistakes_from_changes(self.c, 1, [{'from': 'he go', 'to': 'he goes'}], 'and then ' * 50 + 'he go there', 'speaking', request_id='assess-speaking-0103', kind='assess')
+        short = self.c.execute("SELECT context FROM next_cards WHERE user_id=1 AND text='he goes'").fetchone()[0]
+        self.assertLessEqual(len(short), 160); self.assertIn('he go', short)  # a 461-character answer is not kept whole
         detail = json.loads(self.c.execute("SELECT detail FROM next_assess WHERE skill='writing'").fetchone()[0])
         self.assertEqual(detail['rid'], 'assess-writing-0101')
         # the result page's line about them, with its English (全英文模式; 2026-12-01 audit: it had none)
