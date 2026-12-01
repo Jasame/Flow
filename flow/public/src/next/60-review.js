@@ -144,7 +144,7 @@
 
     // Mistakes come back on the forgetting curve too: answer the question again, fix the phrase, say the sound.
     function mistakeAsk() {
-      const ex = c.extra || {}, src = { reading: '理解题', writing: '写作', speaking: '口语', translation: '翻译', pronunciation: '发音', vocabulary: '词汇辨析', grammar: '语法' }[c.skill] || '错题';
+      const ex = c.extra || {}, src = ex.exam ? '考试练习' : { reading: '理解题', writing: '写作', speaking: '口语', translation: '翻译', pronunciation: '发音', vocabulary: '词汇辨析', grammar: '语法' }[c.skill] || '错题';
       const tag = `<span class="pill amber rtag">错题 · ${esc(src)}</span>`;
       let body = '';
       if (c.mode === 'question' && c.variant) {

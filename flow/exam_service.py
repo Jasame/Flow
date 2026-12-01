@@ -255,7 +255,14 @@ def submit(c, uid, data):
             if k < len(qs):  # the card of a missed question in 学一篇 (nx.check), its passage with it
                 q = qs[k]
                 sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{r['pack']}:{k}", q.get('evidence', ''), '', 'reading', pack=r['pack'],
-                               extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', '')}, commit=False)
+                               extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'exam': exam}, commit=False)
+        # the reading counts as reading (radar, 建议换水平), and a missed word comes back: its meaning picked again
+        __import__('exam_sprint').reading_evidence(c, uid, exam, [(pick is not None, r['correct']) for r, pick in zip(reading, picked)])
+        for i, v in enumerate(content['vocab']):
+            pick = _choice(get('vocab', i), 4)
+            if pick is not None and pick != v['answer']:
+                sk.add_mistake(c, uid, 'question', v['word'], f"xq:{exam}:word:{v['word'].lower()}", v['options'][v['answer']], '', 'vocabulary',
+                               extra={'options': v['options'], 'answer': v['answer'], 'evidence': '', 'exam': exam}, commit=False)
     c.commit()
     titles = {k: v['title'] for k, v in nx.nodes_meta(c).items()}
     return {'exam': exam, 'title': EXAMS[exam]['title'], 'score': score, 'total': total, 'pct': round(100 * score / total) if total else 0,

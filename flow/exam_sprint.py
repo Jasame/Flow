@@ -307,6 +307,20 @@ def _mistake(c, uid, exam, t, s, i, it):
                                                     **({'passage': passage} if passage else {})}, commit=False)
 
 
+# 考试练习也算阅读 (product-audit loop.md P9①, the owner's OK 2026-12-01): a reading question answered in 考试整套, 阅读一篇 or a
+# reading type of 题型专练 (判断、段落匹配、小标题) is one next_skill_events row (skill reading, at the exam's reading level),
+# as 读's 理解题 are: the radar's everyday estimate and 建议换水平 see the reading done here. A blank answer is not one.
+READING_KINDS = ('tfng', 'match', 'headings')
+
+
+def reading_evidence(c, uid, exam, results, pack=None):
+    """results: [(answered, correct), …] of one exam's reading questions."""
+    sk, level = __import__('skills_service'), ES.EXAMS[exam]['reading']
+    for answered, ok in results:
+        if answered:
+            sk.log(c, uid, 'reading', 'exam', 1.0 if ok else 0.0, level, pack, commit=False)
+
+
 def type_submit(c, uid, data):
     exam, tid, sid = data.get('exam'), data.get('type'), data.get('set')
     if isinstance(exam, str) and _reading_tid(tid):
@@ -334,6 +348,8 @@ def type_submit(c, uid, data):
         for i, (x, it) in enumerate(zip(items, s['items'])):
             if not x['correct'] and x['choice'] is not None:  # a blank is no evidence either way (exam_service.submit)
                 _mistake(c, uid, exam, t, s, i, it)
+        if k in READING_KINDS:
+            reading_evidence(c, uid, exam, [(x['choice'] is not None, x['correct']) for x in items])
         c.commit()
     nxt = t['sets'][(t['sets'].index(s) + 1) % len(t['sets'])]['id']
     return {'right': right, 'of': len(items), 'items': items, 'saved': bool(uid), 'next': nxt}, 200
@@ -423,7 +439,8 @@ def reading_submit(c, uid, data):
         for i, (x, q) in enumerate(zip(items, qs)):
             if not x['correct'] and x['choice'] is not None:  # the same card as a miss in 学一篇's questions (nx.check)
                 sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{p['id']}:{i}", q.get('evidence', ''), '', 'reading', pack=p['id'],
-                               extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', '')}, commit=False)
+                               extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'exam': exam}, commit=False)
+        reading_evidence(c, uid, exam, [(x['choice'] is not None, x['correct']) for x in items], p['id'])
         c.commit()
     nxt = _reading_pack(c, uid, exam)
     return {'right': right, 'of': len(items), 'items': items, 'saved': bool(uid), 'next': nxt['id'] if nxt and nxt['id'] != p['id'] else None}, 200

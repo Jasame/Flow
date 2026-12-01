@@ -19,7 +19,7 @@
         <button class="btn primary block" id="exStart">开始一套（约 ${cur.minutes} 分钟）</button>
         ${S.user ? (o.plan && o.plan.book === cur.book ? `<p class="tiny muted">你现在就在用「${esc(cur.book_title)}」背单词（${cur.words} 词）。</p>` :
           `<div class="row"><button class="btn small" id="exBook">改用「${esc(cur.book_title)}」背单词</button><span class="tiny muted">${cur.words} 词，按遗忘曲线每天背</span></div>`) :
-          '<p class="tiny muted">登录后成绩会保存，语法错题进错题本，没认出的词可以一键加进单词本。</p>'}
+          '<p class="tiny muted">登录后成绩会保存，做错的题进错题本，没认出的词可以一键加进单词本。</p>'}
         ${S.user ? `<button class="btn small" type="button" id="exGoal" data-tap="exam-goal">${o.goal ? '改成我的考试' : '设为我的考试'}</button>` : ''}
         ${typesHTML(cur.id, cur.types, o.types_note)}</div>` : '';
     // Signed in without an exam: a white card says what setting it gives, the page's one green button under it (an exam
@@ -102,7 +102,8 @@
     const late = r.seconds > r.minutes * 60;
     view.innerHTML = `<div class="stack"><div><span class="kicker">${esc(r.title)} · 练习结果</span><h1 class="h1">${r.total} 题做对 ${r.score} 题（${r.pct}%）</h1>
         <p class="muted small">${zhEn(`用时 ${mmss(r.seconds)}${late ? `，比建议的 ${r.minutes} 分钟多了 ${mmss(r.seconds - r.minutes * 60)}` : `，在建议的 ${r.minutes} 分钟以内`}。`,
-          `Time: ${mmss(r.seconds)}, ${late ? `${mmss(r.seconds - r.minutes * 60)} over the suggested ${r.minutes} min` : `within the suggested ${r.minutes} min`}.`)}</p></div>
+          `Time: ${mmss(r.seconds)}, ${late ? `${mmss(r.seconds - r.minutes * 60)} over the suggested ${r.minutes} min` : `within the suggested ${r.minutes} min`}.`)}</p>
+        ${r.saved && r.score < r.total ? `<p class="small muted">${zhEn('做错的词汇、语法和阅读题都放进了错题本，会按遗忘曲线再出现；阅读题也记进了能力雷达。', 'Wrong answers in words, grammar and reading are in your mistake log and come back for review; the reading also counts on your skills radar.')}</p>` : ''}</div>
       <div class="exam-score">${r.parts.map(x => `<div><span class="tiny muted">${esc(x.title)}</span><b>${x.right}/${x.of}</b></div>`).join('')}</div>
       ${r.history.length > 1 ? `<div class="stack-s"><span class="tiny muted">成绩走势</span>${trendHTML(r.history.map(x => ({ pct: x.pct, day: x.day || new Date((x.created + 8 * 3600) * 1000).toISOString().slice(0, 10),  // China's date, never UTC's
         parts: Object.fromEntries(x.parts.filter(t => t.of).map(t => [t.key, Math.round(100 * t.right / t.of)])) })))}</div>` : ''}
