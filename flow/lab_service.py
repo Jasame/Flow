@@ -105,7 +105,15 @@ def pack_for(c,uid,id):
 def public_pack(pack):
  out=dict(pack);out['questions']=[{'prompt':q['prompt'],'options':q['options']} for q in pack['questions']];out['sentences']=sentences(pack['body']);return out
 
-def sentences(body):return [s.strip() for s in re.split(r'(?<=[.!?])\s+',body) if s.strip()]
+def sentences(body):
+ """The text's sentences as every page shows them and the narration is recorded (next_service.sentences: no break
+ after Mr. or e.g., a break after a quotation's closing mark)."""
+ return __import__('next_service').sentences(body)
+def dictation_sentences(body):
+ """The split a pack's dictation_index was written and checked against (a break after every . ! ? and a space):
+ kept for that index only, so a built-in pack's dictation line stays the line it was (test_lab.SplitTests)."""
+ return [s.strip() for s in re.split(r'(?<=[.!?])\s+',body) if s.strip()]
+def dictation_line(pack):return dictation_sentences(pack['body'])[pack['dictation_index']]
 def fingerprint(obj):return hashlib.sha256(json.dumps(obj,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 def validate_pack(raw):
@@ -115,7 +123,7 @@ def validate_pack(raw):
  qs=raw.get('questions');words=raw.get('vocabulary');parts=sentences(raw['body'])
  if not 3<=len(parts)<=30 or not isinstance(qs,list) or not 2<=len(qs)<=4 or not isinstance(words,list) or not 1<=len(words)<=5:raise ValueError('材料结构不完整')
  di=raw.get('dictation_index')
- if type(di)!=int or not 0<=di<len(parts):raise ValueError('听写句子序号无效')
+ if type(di)!=int or not 0<=di<len(dictation_sentences(raw['body'])):raise ValueError('听写句子序号无效')
  for q in qs:
   if not isinstance(q,dict):raise ValueError('阅读题格式不正确')
   q['prompt']=text(q.get('prompt'),maximum=300);q['evidence']=text(q.get('evidence'),maximum=800)
@@ -360,7 +368,7 @@ def post(c,uid,path,data):
    answer=json.dumps(choices);details={'kind':'comprehension','results':[{'correct':a==q['answer'],'answer':q['answer'],'selected':a,'evidence':q['evidence'],'prompt':q['prompt']} for a,q in zip(choices,pack['questions'])]}
   elif path.endswith('/dictation'):
    if skill!='listening':raise ValueError('此训练不是听写')
-   answer=text(answer,maximum=4000);target=sentences(pack['body'])[pack['dictation_index']]
+   answer=text(answer,maximum=4000);target=dictation_line(pack)
    tokens=lambda s:re.findall(r"[a-z]+(?:'[a-z]+)?",s.lower().replace('’',"'"))
    expected=tokens(target);actual=tokens(answer);matcher=difflib.SequenceMatcher(a=expected,b=actual,autojunk=False)
    details={'kind':'dictation','target':target,'diff':dictation_diff(matcher,expected,actual),'matches':sum(b.size for b in matcher.get_matching_blocks()),'target_words':len(expected),'written_words':len(actual),'accuracy':round(100*matcher.ratio()),'note':'按词序对齐的文本相似度；忽略大小写和标点，不代表听力能力评分。'}
