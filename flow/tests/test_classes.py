@@ -242,7 +242,7 @@ class TeacherTests(Classes):
         cid, code = self.make()
         names = self.joined_class(6, code)
         ids = [self.people[n][2] for n in names]
-        now = time.time()
+        now = time.time() - DAY  # the teacher's numbers stop at yesterday: everything below happened before today
         for u in ids[:4]:
             self.step(u, now - 2 * 3600)  # 4 studied in the last 7 days
         self.step(ids[4], now - 10 * DAY)  # one only 10 days ago: in the week before
@@ -255,6 +255,9 @@ class TeacherTests(Classes):
         self.wrong(ids[0], d, now - 9 * DAY)  # older than 7 days: not in the list
         self.wrong(self.people['outsider'][2], d, now - 3600)  # not a member
         self.wrong(self.people['outsider'][2], d, now - 3601, 1)
+        for u in ids[4:]:  # today: counted from tomorrow, not now (a number that moves at once tells who it was)
+            self.step(u, time.time() - 60)
+            self.wrong(u, d, time.time() - 60, 7)
         st, body = self.me('wanglaoshi', f'/api/next/class/teach?id={cid}')
         self.assertEqual(st, 200)
         self.assertTrue(body['ready'])
@@ -276,7 +279,7 @@ class TeacherTests(Classes):
         self.person('wanglaoshi')
         cid, code = self.make()
         names = self.joined_class(6, code)
-        now = time.time()
+        now = time.time() - DAY  # the teacher's numbers stop at yesterday: everything below happened before today
         for n in names:
             self.step(self.people[n][2], now - 3600)
         self.wrong(self.people[names[0]][2], self.nodes[0][0], now - 3600)

@@ -38,6 +38,11 @@ RULE_DAYS = ('试用人次：这些学员在班里期间学习的天数加起来
 STUDY_RULE = '在学：这 7 天（按北京时间，含今天）里在语流里学过至少一步（' + STEP + '）。'
 STUDY_RULE_EN = ('“Studied” means at least one step in Flow in these 7 days (Beijing time, today included): any step of a text, a word review, '
                  'listening again, Easy reading, a question or other practice, counted the same way as study days in My progress.')
+# The teacher's page (and every class number a teacher or member sees) stops at yesterday (D2, 2026-12-01): a number that
+# moves the moment someone says 「我学完了」 tells who it was. The console keeps STUDY_RULE (today included).
+TEACH_RULE = '在学：昨天往前的 7 天（按北京时间，不含今天）里在语流里学过至少一步（' + STEP + '）。数字只算到昨天。'
+TEACH_RULE_EN = ('“Studied” means at least one step in Flow in the 7 days up to yesterday (Beijing time, today not included): any step of a text, '
+                 'a word review, listening again, Easy reading, a question or other practice, counted the same way as study days in My progress.')
 
 
 def count(n, total):
@@ -134,7 +139,7 @@ def _weeks(c, cid, now, weeks, current):
     since = end - weeks * WEEK
     for t in _tables(c):
         sql, args = _base(t, cid, current)
-        for r in c.execute(f'SELECT DISTINCT m.user_id, CAST((? - s.created) / {WEEK} AS INTEGER) w {sql} AND s.created>=?', [end, *args, since]):
+        for r in c.execute(f'SELECT DISTINCT m.user_id, CAST((? - s.created) / {WEEK} AS INTEGER) w {sql} AND s.created>=? AND s.created<?', [end, *args, since, end]):
             if 0 <= r['w'] < weeks:
                 out[weeks - 1 - r['w']].add(r['user_id'])
     return out
@@ -180,7 +185,7 @@ def settled(c, cid, now=None):
     return sum(1 for uid, joined in _members(c, k) if joined <= now - DAY and (uid, k['id']) in trial)
 
 
-def _points(c, members, now, n=5):
+def _points(c, members, now, n=5, until=None):
     """The grammar points most members got wrong in the last 7 days (after they joined): [{node, title, learners}], most first."""
     joined = dict(members)
     if not joined:
@@ -191,9 +196,9 @@ def _points(c, members, now, n=5):
     marks = ','.join('?' * len(ids))
     rows = []
     if 'learning_events' in have:
-        rows += c.execute(f"SELECT user_id, node, created FROM learning_events WHERE correct=0 AND node NOT LIKE 'skill:%' AND created>? AND user_id IN ({marks})", [since, *ids]).fetchall()
+        rows += c.execute(f"SELECT user_id, node, created FROM learning_events WHERE correct=0 AND node NOT LIKE 'skill:%' AND created>? AND created<? AND user_id IN ({marks})", [since, until or now + 1, *ids]).fetchall()
     if 'next_node_notes' in have:
-        rows += c.execute(f"SELECT user_id, node, created FROM next_node_notes WHERE kind='flag' AND created>? AND user_id IN ({marks})", [since, *ids]).fetchall()
+        rows += c.execute(f"SELECT user_id, node, created FROM next_node_notes WHERE kind='flag' AND created>? AND created<? AND user_id IN ({marks})", [since, until or now + 1, *ids]).fetchall()
     for r in rows:
         if r['created'] >= joined[r['user_id']]:
             who.setdefault(r['node'], set()).add(r['user_id'])
@@ -310,16 +315,18 @@ def teach(c, uid, cid, now=None):
     if not k or k['teacher'] != uid:
         return {'error': '没有找到这个班级'}, 404
     now = now or time.time()
-    out = {'id': k['id'], 'name': k['name'], 'code': k['code'], 'active': bool(k['active']), 'min': MIN, 'rule': L(STUDY_RULE, STUDY_RULE_EN)}
+    out = {'id': k['id'], 'name': k['name'], 'code': k['code'], 'active': bool(k['active']), 'min': MIN, 'rule': L(TEACH_RULE, TEACH_RULE_EN)}
     members = _members(c, k)
     if not k['active'] or len(members) < MIN:
         out['ready'] = False
         return out, 200
-    weeks = _weeks(c, k['id'], now, 4, True)
+    # up to yesterday (TEACH_RULE): the 7-day windows end where today begins
+    yday = now - DAY
+    weeks = _weeks(c, k['id'], yday, 4, True)
     # the numbers as count() words them: never how many did not study (the teacher knows the class's size)
     out.update(ready=True, members=len(members), active_7d=count(len(weeks[-1]), len(members)),
-               weeks=[{'label': l, 'studied': count(len(w), len(members))} for l, w in zip(_week_labels(now, 4), weeks)],
-               points=_points(c, members, now))
+               weeks=[{'label': l, 'studied': count(len(w), len(members))} for l, w in zip(_week_labels(yday, 4), weeks)],
+               points=_points(c, members, yday, until=_end(yday)))
     return out, 200
 
 
