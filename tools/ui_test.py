@@ -5770,6 +5770,29 @@ def start_run(pw):
               2 <= len(seen) <= 3 and all(x[1] == 4 and '最多 3 段' in x[0] for x in seen)
               and [x[2] for x in seen] == ['下一段'] * (len(seen) - 1) + (['交卷，看结果'] if len(seen) == 3 else ['下一段']) and btn == '用 B2 学（现在 B1）'
               and kept == ['B2', 'placed'] and not errs, (seen, btn, kept, errs[:2]))
+        # 提醒统一 (第一期 1e): 我的 → 提醒和每周邮件 is one screen on (when, the hour in it, where, mail, calendar, weekly
+        # mail), the two rows as before off
+        rem = []
+        for on in (False, True):
+            ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
+            ctx.add_init_script(NO_INTRO)
+            ctx.add_cookies(([PHASE1_COOKIE] if on else []) + [{'name': 'flow_session', 'value': CFG['learners']['remind']['token'], 'url': BASE}])
+            pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+            pg.goto(BASE + '/#/me', wait_until='networkidle'); settle(pg)
+            pg.click('#meRemind'); pg.wait_for_selector('#sheetCard', timeout=6000); pg.wait_for_timeout(400)
+            if not on:
+                rem.append((bool(pg.query_selector('#rmDay')), not pg.query_selector('[data-rs]'), not errs))
+            else:
+                pg.click('#sheetCard [data-rs="evening"]'); pg.wait_for_selector('#rmHour', timeout=4000)
+                hours = pg.evaluate("[...document.querySelectorAll('#rmHour option')].map(o => Number(o.value))")
+                pg.click('#sheetCard [data-rp="walk"]'); pg.wait_for_timeout(500)
+                kept = pg.evaluate("fetch('/api/next/remind').then(r => r.json()).then(r => [r.slot, r.place, r.hour])")
+                said = pg.text_content('#rmBody') or ''
+                pg.click('#sheetCard [data-rs="off"]'); pg.wait_for_timeout(500)
+                rem.append((hours, kept, '随身听' in said, bool(pg.query_selector('#rmHour')), bool(pg.query_selector('#rmMailW')), not errs))
+            ctx.close()
+        check(dev, '提醒统一: off, 我的 → 提醒 has its two rows as before; on, one screen: 晚上 gives 17–20 with 19 chosen, 在路上 says 随身听 and is kept; 不用提醒 leaves only the weekly mail',
+              rem == [(True, True, True), ([17, 18, 19, 20], ['evening', 'walk', 19], True, False, True, True)], rem)
         # a new account without settings: the page, written to the account in one call; 今日 then suggests a test
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['fresh']['token'], 'url': BASE}])
