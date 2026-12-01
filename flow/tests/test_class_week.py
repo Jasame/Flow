@@ -135,6 +135,18 @@ class WeekTests(Classes):
             self.assertEqual((mine['week']['kind'], mine['week']['id'], mine['week']['title']), ('pack', pid, title))
             self.assertFalse(cs.member_week(c, uids[5], now=WED)['week']['done'])
 
+    def test_a_text_taken_off_the_lists_is_not_picked_and_leaves_the_week(self):
+        self.on()
+        cid, uids, names = self.klass()
+        pid, title = self.pack()
+        self.assertEqual(self.me('wanglaoshi', '/api/next/class/week', {'id': cid, 'kind': 'pack', 'ref': pid})[0], 200)
+        with app.db() as c:
+            c.execute("INSERT INTO material_hidden(pack, by, at) VALUES(?, 'ops', ?)", (pid, 0))
+            c.commit()
+            nx._PACKS['key'] = None  # the material list is read again
+            self.assertIsNone(cs.week_item(c, uids[0]))
+        self.assertEqual(self.me('wanglaoshi', '/api/next/class/week', {'id': cid, 'kind': 'pack', 'ref': pid})[0], 400)
+
     def test_todays_row_for_a_member_and_none_for_others(self):
         self.on()
         cid, uids, names = self.klass()

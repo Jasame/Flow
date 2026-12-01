@@ -356,8 +356,8 @@ def _monday(now):
 
 def _title(c, kind, ref):
     nx = __import__('next_service')
-    if kind == 'pack':
-        for _, p in nx._public_packs(c, with_hidden=True):
+    if kind == 'pack':  # a text an operator took off the lists is not picked, and one taken off after leaves the week
+        for _, p in nx._public_packs(c):
             if p['id'] == ref:
                 return nx._titles(p)[0]
         return None
