@@ -4729,6 +4729,21 @@ def shell_run(pw):
         go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
         week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
         check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)
+        # 单词读音 as a record (phase 2 step 4; the record itself is a stand-in, the page's drawing is what is checked): each
+        # word with 读准了 / 没读准 / 拿不准, a reference verdict never drawn as a miss, 再练一次 back to 发音入门
+        say_rec = {'id': 'j77', 'kind': 'say', 'type': 'speaking', 'title': '3 个词', 'label': '单词读音', 'at': int(time.time()), 'day': time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600)),
+                   'score': '', 'note': '1 个没读准', 'round': None, 'lang': 'zh', 'minutes': 2, 'result': {}, 'answer': None, 'said': None, 'fixes': {'total': 1, 'kept': 1}, 'saved': [], 'again': '#/sounds',
+                   'items': [{'text': 'ship', 'ok': True, 'tentative': False, 'heard': 'ship', 'note': '', 'tip': '', 'tries': 1}, {'text': 'think', 'ok': False, 'tentative': False, 'heard': 'sink', 'note': '开头读成了 /s/。', 'tip': '', 'tries': 2},
+                             {'text': 'very', 'ok': False, 'tentative': True, 'heard': 'wery', 'note': '', 'tip': '', 'tries': 1}]}
+        say_url = lambda url: '/api/next/history/j77' in url
+        pg.route(say_url, lambda route: route.fulfill(json=say_rec))
+        go(pg, '#/history/j77'); pg.wait_for_selector('#view .hist-word', timeout=8000); pg.wait_for_timeout(300)
+        sr = pg.evaluate("""() => ({ head: document.querySelector('#view .hist-word').closest('.hist-blk').querySelector('.hist-blk-h').textContent.replace(/\\s+/g, ' ').trim(), st: [...document.querySelectorAll('#view .hist-word .st')].map(x => x.textContent.trim()),
+          like: [...document.querySelectorAll('#view .hist-word')].map(w => w.textContent.includes('听起来像')), again: document.querySelector('#view .hist-main').getAttribute('href'),
+          solid: document.querySelectorAll('#view .btn.primary').length, sideways: document.documentElement.scrollWidth > innerWidth })""")
+        pg.unroute(say_url)
+        check(dev, '练习记录, 单词读音: each word says 读准了 / 没读准 / 拿不准 (a reference verdict is not a miss), what it sounded like when it differs, the count in 错题本, 再练一次 to 发音入门',
+              sr['st'] == ['读准了', '没读准', '拿不准'] and sr['like'] == [False, True, True] and '1 个没读准 · 都在错题本里' in sr['head'] and sr['again'] == '#/sounds' and sr['solid'] == 1 and not sr['sideways'], sr)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)
