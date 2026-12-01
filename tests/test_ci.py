@@ -316,14 +316,15 @@ class MsiGuardTests(unittest.TestCase):
     """The MSI's job-started hook (tools/msi-setup.sh, 2026-11-27): a fork's pull request runs its own tests.yml and
     ci_runner.py, so the runner itself refuses any job but this repository's own before the job's first step."""
 
-    def guard(self, event, payload):
-        sh = (ROOT / 'tools' / 'msi-setup.sh').read_text()
-        body = sh.split('cat > "$GUARD.new" <<\'GUARD_EOF\'\n', 1)[1].split('\nGUARD_EOF\n', 1)[0]
+    def guard(self, event, payload=None, repo='Jasame/Flow'):
+        """tools/msi-job-started.sh, as the runner runs it: sh, its env only (none of the job's)."""
         with tempfile.TemporaryDirectory() as tmp:
-            script, ev = Path(tmp) / 'guard.sh', Path(tmp) / 'event.json'
-            script.write_text(body + '\n'); ev.write_text(payload)
-            env = {**os.environ, 'GITHUB_EVENT_NAME': event, 'GITHUB_EVENT_PATH': str(ev), 'GITHUB_REPOSITORY': 'Jasame/Flow'}
-            return subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True).returncode
+            ev = Path(tmp) / 'event.json'
+            if payload is not None:
+                ev.write_text(payload)
+            env = {'PATH': '/usr/bin:/bin', 'GITHUB_EVENT_NAME': event, 'GITHUB_EVENT_PATH': str(ev) if payload is not None else '/nope',
+                   **({'GITHUB_REPOSITORY': repo} if repo else {})}
+            return subprocess.run(['sh', str(ROOT / 'tools' / 'msi-job-started.sh')], env=env, capture_output=True, text=True).returncode
 
     def test_the_runner_takes_only_this_repositorys_own_jobs(self):
         own = '{"pull_request": {"head": {"repo": {"full_name": "Jasame/Flow"}}}}'
@@ -335,15 +336,24 @@ class MsiGuardTests(unittest.TestCase):
         self.assertEqual(self.guard('pull_request', fork), 1)
         self.assertEqual(self.guard('pull_request', gone), 1)
         self.assertEqual(self.guard('pull_request', 'not json'), 1)
+        self.assertEqual(self.guard('pull_request'), 1)  # no event file
+        self.assertEqual(self.guard('pull_request_review', fork), 1)
         self.assertEqual(self.guard('pull_request_target', own), 1)
-        self.assertEqual(self.guard('issue_comment', '{}'), 1)
+        self.assertEqual(self.guard('workflow_run', '{}'), 1)
+        self.assertEqual(self.guard('push', '{}', repo='someone/Flow'), 1)  # another repository's job
+        self.assertEqual(self.guard('push', '{}', repo=None), 1)
 
-    def test_every_runner_folder_gets_the_guard(self):
+    def test_every_runner_gets_roots_guard(self):
+        # the guard is root's, outside the runner folders (A2, 2026-11-25), so no job on the MSI can change it
         sh = (ROOT / 'tools' / 'msi-setup.sh').read_text()
-        self.assertIn('GUARD=$STATE/job-started.sh', sh)
+        self.assertIn('GUARD=/usr/local/lib/flow-ci/job-started.sh', sh)
+        guard = sh[sh.index('if ! cmp -s "$REPO/tools/msi-job-started.sh" "$GUARD"; then'):]
+        guard = guard[:guard.index('\nfi\n')]
+        self.assertIn('exit 1', guard); self.assertNotIn('sudo', guard)  # checked, never written: missing or changed stops the setup
+        self.assertIn('[ "$(stat -c %U "$GUARD" 2>/dev/null)" != root ]', sh)
         self.assertIn('echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"', sh)
-        self.assertIn('chmod 755 "$GUARD.new" && mv "$GUARD.new" "$GUARD"', sh)  # never half a file for a job starting meanwhile
         self.assertIn('pgrep -f "$d/bin/Runner.Worker"', sh)  # a runner with a job on it is not restarted under it
+        self.assertNotIn("cat > \"$GUARD", sh)  # never written by the runner's own user
 
 
 class MsiRunTests(unittest.TestCase):

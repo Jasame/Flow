@@ -36,7 +36,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 STATE=$HOME/.local/share/flow-ci
 VENV=$STATE/venv
 HOOK=$STATE/job-completed.sh
-GUARD=$STATE/job-started.sh
+GUARD=/usr/local/lib/flow-ci/job-started.sh  # root's, out of any job's reach (tools/msi-job-started.sh)
 say() { printf '\n== %s\n' "$*"; }
 PROXY=${https_proxy:-${HTTPS_PROXY:-}}
 HTTP_PROXY_URL=${http_proxy:-${HTTP_PROXY:-$PROXY}}
@@ -106,35 +106,18 @@ esac
 exit 0
 EOF
 chmod 755 "$HOOK"
-# Before every job (ACTIONS_RUNNER_HOOK_JOB_STARTED): refuse it unless it is a push, a run by hand or on a schedule, or a
-# pull request from a branch of this repository itself. A fork's pull request runs its own copy of tests.yml and
-# tools/ci_runner.py, so a check there can be edited away; this file is on the MSI, out of any pull request's reach
-# (2026-11-27). A hook that exits non-zero fails the job before its first step.
-# Written next to it and moved into place, so a job starting meanwhile never reads half a file; /bin/sh (no BASH_ENV) and
-# python3 -I (no PYTHON* settings from the environment, no script folder on the path).
-cat > "$GUARD.new" <<'GUARD_EOF'
-#!/bin/sh
-exec python3 -I - "${GITHUB_EVENT_NAME:-}" "${GITHUB_EVENT_PATH:-}" "${GITHUB_REPOSITORY:-}" <<'PY'
-import json, sys
-event, path, repo = sys.argv[1:4]
-def refuse(why):
-    print("flow-ci: this runner takes only Flow's own jobs; refused: " + why, file=sys.stderr)
-    sys.exit(1)
-if event in ('push', 'workflow_dispatch', 'schedule'):
-    sys.exit(0)
-if event != 'pull_request':
-    refuse('a %s run' % (event or 'unknown'))
-try:
-    with open(path, encoding='utf-8') as f:
-        pr = json.load(f).get('pull_request') or {}
-except (OSError, ValueError):
-    refuse('the event could not be read')
-head = ((pr.get('head') or {}).get('repo') or {}).get('full_name')
-if not repo or head != repo:
-    refuse('a pull request from %s' % (head or 'a deleted fork'))
-PY
-GUARD_EOF
-chmod 755 "$GUARD.new" && mv "$GUARD.new" "$GUARD"
+# Before every job (ACTIONS_RUNNER_HOOK_JOB_STARTED): tools/msi-job-started.sh refuses a pull request whose code comes
+# from another repository (a fork), pull_request_target and workflow_run, and any job of another repository. A fork's
+# pull request runs its own copy of tests.yml and ci_runner.py, so a check there can be edited away; this one is on
+# the MSI, owned by root outside the runner folders, so no job can change it (A2 installed it so on 2026-11-25; it is
+# the one in use since).
+# Only checked here, never written: it is root's (needs sudo, done by hand once), and this script runs as the runner's user.
+if ! cmp -s "$REPO/tools/msi-job-started.sh" "$GUARD"; then
+  echo "job-started guard missing or not this repository's copy: $GUARD" >&2
+  echo "  as root: install -d -o root -g root -m 755 $(dirname "$GUARD") && install -o root -g root -m 755 $REPO/tools/msi-job-started.sh $GUARD" >&2
+  exit 1
+fi
+if [ "$(stat -c %U "$GUARD" 2>/dev/null)" != root ]; then echo "job-started guard is not root's: $GUARD" >&2; exit 1; fi
 if [ "$RUNNERS" -gt 0 ]; then
   ver=$RUNNER_VERSION; sha=$RUNNER_SHA256
   tgz=$HOME/.cache/flow-ci/actions-runner-linux-x64-$ver.tar.gz
