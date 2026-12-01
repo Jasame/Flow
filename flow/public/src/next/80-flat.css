@@ -10,12 +10,12 @@
 .bar{border-bottom:0;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
 .bar::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--bg);background:color-mix(in srgb,var(--bg) 76%,transparent);  /* plain colour first: iOS before 16.2 cannot mix colours, the bar stays solid */
   -webkit-backdrop-filter:saturate(180%) blur(18px);backdrop-filter:saturate(180%) blur(18px)}
-@media (max-width:759px){
+@media (max-width:959px){
   .tabs{border-top:0;background:var(--paper);background:color-mix(in srgb,var(--paper) 72%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
 }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .bar::before{background:var(--bg)}
-  @media (max-width:759px){.tabs{background:var(--paper)}}
+  @media (max-width:959px){.tabs{background:var(--paper)}}
 }
 
 /* surfaces without outlines */
@@ -92,7 +92,7 @@ input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,input[
 /* review: a sideways swipe is the page's (认识 / 不认识), so the browser keeps only up-down scrolling and zoom for itself */
 body.reviewing{touch-action:pan-y pinch-zoom}
 /* review and the vocabulary test on phones: no tabs, answers where the thumb is */
-@media (max-width:759px){
+@media (max-width:959px){
   body.reviewing .tabs{display:none}
   /* exactly one screen, whatever the top bar is: --bar-h is its real height (98-home-app.css / 04-home-app.js: the
      status bar or Dynamic Island in the home-screen app and the back button included). The page below it is a column
@@ -109,4 +109,4 @@ body.reviewing{touch-action:pan-y pinch-zoom}
   body.reviewing .review:not(.q)>.ractions{margin-top:auto;position:sticky;bottom:calc(12px + var(--sab));z-index:2;background:var(--bg);box-shadow:0 calc(12px + var(--sab)) 0 var(--bg)}
   body.reviewing .review.open-card>.ractions::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:28px;background:linear-gradient(transparent,var(--bg));pointer-events:none}
 }
-@media (max-width:759px){body.reviewing .toast{bottom:calc(132px + var(--sab))}}
+@media (max-width:959px){body.reviewing .toast{bottom:calc(132px + var(--sab))}}

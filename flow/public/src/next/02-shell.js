@@ -357,10 +357,11 @@
   applyText();
 
   /* ---------- the tab bar's place ---------- */
-  // On phones the tabs are fixed to the bottom, outside the sticky top bar: iOS Safari moves a fixed element along
-  // with a sticky ancestor, and inside the bar the tabs slid up the screen on a long page. On wide screens they are a
-  // row of links in the top bar.
-  const WIDE = matchMedia('(min-width:760px)');
+  // On phones and big phones (under 960: folds opened, tablets upright) the tabs are fixed to the bottom, outside the
+  // sticky top bar: iOS Safari moves a fixed element along with a sticky ancestor, and inside the bar the tabs slid up
+  // the screen on a long page. From 960 (computers, tablets sideways) the bar is a column down the left and the tabs
+  // are a list in it, under the logo (00-base.css, 99-wide.css; the user's pick 2026-12-01).
+  const WIDE = matchMedia('(min-width:960px)');
   function placeTabs() {
     const t = document.querySelector('.tabs'), bar = document.getElementById('bar');
     if (!t || !bar) return;

@@ -42,7 +42,7 @@ html[lang=en] .ielts-crit .ab{grid-template-columns:7.5em minmax(0,1fr) 3em}  /*
    on a 375 phone it sat under the tab bar). */
 div.round-extra{margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--paper);border:1px dashed var(--green-line)}  /* in the feedback: met or not */
 .steps-list .round-extra b{color:var(--green-ink)}
-@media (max-width:759px){
+@media (max-width:959px){
   .dlg-go{position:sticky;bottom:calc(72px + var(--sab));z-index:5;background:var(--bg);padding:10px 0;box-shadow:0 -1px 0 var(--line)}
 }
 .msg .pace{padding:0 6px}
@@ -61,7 +61,7 @@ div.round-extra{margin-top:8px;padding:8px 12px;border-radius:10px;background:va
 .mini-player .toggle{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:99px;background:var(--fill);color:var(--on-fill);font-weight:700;padding:8px 14px;min-height:40px}
 .mini-player .close{background:transparent;color:var(--bg);padding:8px 12px;min-width:40px;justify-content:center;font-weight:600}
 #playRestart,#alongRestart{min-height:40px;padding:0 6px}
-@media (min-width:760px){.sv-wait{bottom:80px}}
+@media (min-width:960px){.sv-wait{bottom:80px}}
 /* the mini player as wide as its content needs (width:max-content, in 70-input-devices.css with the rest of it; up to
    the screen less the margins): at left:50% its shrink-to-fit width was capped at half the screen, so on a 390-px iPhone the label was cut to 「第 4 / 1…」 and 「暂停」 broke into one character
    per line (语流 20's screenshot, 2026-11-25). The label gives way (ellipsis), the buttons never wrap */
@@ -80,12 +80,12 @@ div.round-extra{margin-top:8px;padding:8px 12px;border-radius:10px;background:va
 .mini-player.docked .close{min-height:44px;min-width:44px}
 .mini-player .speed-set{flex-shrink:0;min-width:44px;min-height:44px;padding:0 6px;border:0;border-radius:99px;background:transparent;color:inherit;font:inherit;font-weight:700;font-variant-numeric:tabular-nums}
 .mini-player .speed-set:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
-@media (min-width:760px){.mini-player.docked{left:50%;right:auto;width:min(720px,calc(100% - 24px));transform:translateX(-50%)}}
+@media (min-width:960px){.mini-player.docked{left:50%;right:auto;width:min(720px,calc(100% - 24px));transform:translateX(-50%)}}
 body.docked #view{padding-bottom:76px}
 /* 「正在准备朗读第 N 句…」 just above the bar */
 body.docked #lsPrep:not([hidden]){position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + var(--sab));z-index:46;margin:0;max-width:calc(100% - 32px);
   background:var(--ink);color:var(--bg);border-radius:99px;padding:6px 14px;box-shadow:var(--shadow);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (min-width:760px){body.docked #lsPrep:not([hidden]){bottom:84px}}
+@media (min-width:960px){body.docked #lsPrep:not([hidden]){bottom:84px}}
 /* above the sentences, only when the browser's own voice reads (「AI 合成」 is in the bar, once) */
 .listen-tip:empty{display:none}
 /* 👁 in the bar while nothing plays, by the speed (B9's r36 audit F1); 1× stays while playing (F3), with 「12/30」 under

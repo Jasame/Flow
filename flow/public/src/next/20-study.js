@@ -87,5 +87,5 @@
     pane.classList.remove('pane-enter'); void pane.offsetWidth; pane.classList.add('pane-enter');
     // Switching steps far down the page: jump so the step bar sits under the header and the new content starts right below
     // it (the header comes back when scrolling up, so its height is always allowed for).
-    if (same) { const top = view.querySelector('.study-head').getBoundingClientRect().bottom + scrollY - bar.offsetHeight; if (scrollY > top) scrollTo({ top, behavior: 'auto' }); }
+    if (same) { const top = view.querySelector('.study-head').getBoundingClientRect().bottom + scrollY - topBarH(); if (scrollY > top) scrollTo({ top, behavior: 'auto' }); }
 

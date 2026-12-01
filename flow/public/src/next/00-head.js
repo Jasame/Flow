@@ -4,6 +4,10 @@
 (function () {
   const view = document.getElementById('view');
   const bar = document.getElementById('bar');
+  // What the top bar takes of the screen's top, for scrolling something to just under it: nothing from 960 up, where the
+  // bar is the column down the left (00-base.css, 99-wide.css; B8 2026-12-01), nor when it is not shown (phones in the app).
+  const sideBar = () => { const w = bar.getBoundingClientRect().width; return w > 0 && w < innerWidth / 2; };
+  const topBarH = () => (sideBar() ? 0 : bar.offsetHeight);
   const sheetEl = document.getElementById('sheet');
   const sheetCard = document.getElementById('sheetCard');
   const toastEl = document.getElementById('toast');
@@ -154,7 +158,7 @@
   function bringIntoView(el, smooth) {
     if (!el) return;
     const steps = view.querySelector('.steps');
-    const off = bar.offsetHeight + (steps && !steps.contains(el) ? steps.offsetHeight : 0) + 10;
+    const off = topBarH() + (steps && !steps.contains(el) ? steps.offsetHeight : 0) + 10;
     scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + scrollY - off), behavior: smooth === false || REDUCED ? 'auto' : 'smooth' });
   }
 

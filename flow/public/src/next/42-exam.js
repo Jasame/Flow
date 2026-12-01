@@ -71,7 +71,7 @@
       ${p.parts.map(pt => `<section class="exam-part"><h2 class="h2">${esc(pt.title)}</h2><p class="tiny muted">${esc(pt.hint)}</p>${pt.key === 'grammar' ? aiMark('题目和解析由 AI 辅助编写') : ''}${part(pt)}</section>`).join('')}
       <button class="btn primary block" id="exDone">交卷</button><p class="tiny muted">建议 ${p.minutes} 分钟内完成；超时也可以交卷，只是会标出来。</p></div>`;
     const clock = document.getElementById('exClock');
-    view.querySelector('.exam-bar').style.top = (bar.offsetHeight + 6) + 'px';  // just under the app's top bar, whatever its height
+    view.querySelector('.exam-bar').style.top = (topBarH() + 6) + 'px';  // just under the app's top bar, whatever its height
     const tick = setInterval(() => {
       if (!document.body.contains(clock)) { clearInterval(tick); return; }
       const s = Math.round((Date.now() - started) / 1000); clock.textContent = mmss(s); clock.classList.toggle('late', s > p.minutes * 60);

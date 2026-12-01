@@ -57,13 +57,21 @@ button{cursor:pointer}
 .tabs a[aria-current=page]{color:var(--green-ink);font-weight:600}
 /* something waiting under 练习 / 单词: a small ink dot, no number (the count is in the tab's aria-label, 02-shell.js) */
 .badge{position:absolute;top:3px;left:calc(50% + 9px);width:8px;height:8px;border-radius:50%;background:var(--ink);padding:0;overflow:hidden;font-size:0;line-height:0}
-@media (min-width:760px){
-  body{padding-bottom:0}
-  .bar{background:var(--bg);background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
-  .tabs{position:static;border:0;background:none;padding:0;gap:4px;justify-content:flex-end}
-  .tabs a{flex:none;flex-direction:row;gap:6px;font-size:14px;padding:8px 14px}
+/* Computers and tablets held sideways (960 and up; the user's pick 2026-12-01, B8's ui-audit/devices/plan.md): the bar is
+   a column down the left, the logo on top and the five tabs under it (02-shell.js puts the tabs in the bar), close to
+   the page instead of across the top. The page takes the rest of the width (body's padding); no line between them, the
+   page ground on both sides. No backdrop-filter: the bar would be the box the fixed things inside it are placed in. */
+@media (min-width:960px){
+  :root{--side:208px}
+  body{padding-bottom:0;padding-left:var(--side)}
+  .bar,.bar.hide{position:fixed;top:0;bottom:0;left:0;width:var(--side);box-sizing:border-box;flex-direction:column;align-items:stretch;justify-content:flex-start;
+    gap:18px;padding:18px 12px;border:0;background:var(--bg);z-index:30}
+  .bar .brand{padding:0 8px}
+  .bar .back-btn{align-self:flex-start}
+  .tabs{position:static;flex-direction:column;align-items:stretch;justify-content:flex-start;border:0;background:none;padding:0;gap:2px}
+  .tabs a{flex:none;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;font-size:15px;min-height:44px;padding:0 12px;border-radius:12px}
   .tabs a[aria-current=page]{background:var(--green-soft)}
-  .tabs svg{width:18px;height:18px}
+  .tabs svg{width:20px;height:20px}
   .badge{position:static;flex:none;align-self:center;margin-left:2px}
 }
 
