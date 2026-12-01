@@ -27,3 +27,4 @@
 @media (min-width:960px){.path-stages{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #pathSlot{display:grid;gap:14px}
 #pathSlot:empty{display:none}
+.route-line{display:flex;justify-content:center;align-items:center;margin:2px 0 -6px;text-decoration:none;font-variant-numeric:tabular-nums}

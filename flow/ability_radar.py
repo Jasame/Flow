@@ -416,7 +416,9 @@ PATHS = {'tem': {
          'milestones': (('grammar', 'A2'), ('grammar', 'B1'), ('book', 'core'), ('radar', None))},
         {'key': 'tem4', 'title': ('备考专四', 'Preparing for TEM-4'), 'sub': ('听写、专四常考词、语法到 B2', 'Dictation, TEM-4 words, grammar to B2'),
          'radar': {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'},
-         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('dictation', 20), ('radar', None))},
+         # ('dictation', 20) joins when the passage dictation page is there (F1; scenes/dictation-page.md): the
+         # sentence-by-sentence records of today are not counted as passages (B1, 2026-12-01)
+         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('radar', None))},
         {'key': 'express', 'title': ('练表达', 'Expression'), 'sub': ('翻译、写作、泛读', 'Translation, writing, wide reading'), 'radar': {}, 'milestones': ()},
         {'key': 'tem8', 'title': ('备考专八 / 考研 / 求职', 'TEM-8, postgraduate exams, job hunting'), 'sub': ('', ''), 'radar': {}, 'milestones': ()}),
     'by_grade': {1: 'base', 2: 'tem4', 3: 'express', 4: 'tem8', 5: 'tem8'}, 'by_exam': {'tem4': 'tem4', 'tem8': 'tem8'}}}
@@ -470,7 +472,7 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
     return None
 
 
-def path(c, uid, now=None):
+def path(c, uid, now=None, graph=None):
     """GET /api/next/path: the learner's route, the stage they are in and its milestones; {'path': None} without one
     (no identity said, or a route that is not written yet)."""
     now = now or time.time()
@@ -483,7 +485,7 @@ def path(c, uid, now=None):
     picked = r['path_stage'] if r and r['path_stage'] in keys else None
     stage_key = picked or route['by_grade'].get(prof.get('grade')) or route['by_exam'].get(prof.get('exam')) or keys[0]
     at = keys.index(stage_key)
-    memo, counted = {}, {}
+    memo, counted = ({'graph': graph} if graph else {}), {}  # home has the grammar states already: counted once a request
 
     def milestones(s):
         if s['key'] not in counted:
@@ -507,6 +509,25 @@ def path(c, uid, now=None):
             'shown_title': _L(route['stages'][shown]['title']) if shown is not None else '',
             'milestones': ms, 'done': sum(1 for m in ms if m['done']), 'total': len(ms),
             'note': _L(('路线和里程碑是语流按你的情况给的练习建议，不是学校的课程，也不代表考试成绩。', 'The route and its milestones are Flow\'s practice suggestions for you, not a school course, and not an exam result.'))}
+
+
+def route_brief(c, uid, graph=None):
+    """For 今日 (home.route): the stage shown and how far along it is; None without a route."""
+    p = path(c, uid, graph=graph)
+    return {'title': p['shown_title'], 'stage': p['shown'], 'done': p['done'], 'total': p['total']} if p.get('path') and p['total'] else None
+
+
+def stage_goals(c, uid):
+    """The levels the learner's stage suggests for the radar ({skill: level}), or None: for goals() to use when the
+    learner has not set their own (their own > this > the target chosen at the start > one level up; B1)."""
+    prof = nx.profile(c, uid) or {}
+    route = PATHS.get(prof.get('identity')) if nx.phase1() else None
+    if not route:
+        return None
+    keys = [s['key'] for s in route['stages']]
+    r = c.execute('SELECT path_stage FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    key = (r['path_stage'] if r and r['path_stage'] in keys else None) or route['by_grade'].get(prof.get('grade')) or route['by_exam'].get(prof.get('exam')) or keys[0]
+    return dict(route['stages'][keys.index(key)]['radar']) or None
 
 
 def set_path(c, uid, data):

@@ -73,6 +73,12 @@
     return f.next ? `<a class="tv-btn go-next" href="${esc(f.next.href)}" data-tap="home-start">${f.p.done ? '继续' : '开始'}今天的练习</a>`
       : `<a class="tv-btn go-next" href="${f.more1 ? '#/m/' + encodeURIComponent(f.more1.id) : '#/library'}" data-tap="home-more-one">再学一篇</a>`;
   }
+  // 路径 (第一期 2d, the 内测版 only): under the button, where the learner is on their route and how far along that stage
+  // is; it opens 能力, where the route and its milestones are. Nothing without a route. The list layout only for now.
+  function routeLineHTML() {
+    const r = phase1On() && S.home && S.home.route;
+    return r ? `<a class="tiny muted hit44 route-line" href="#/radar" data-tap="home-route">${zhEn(`${esc(r.title)} · 这一段 ${r.done} / ${r.total}`, `${esc(r.title)} · ${r.done} of ${r.total} in this stage`)}</a>` : '';
+  }
   function doneHTML(f) {
     return f.next ? '' : `<div class="tp-more"><span class="small">都完成了。${f.more1 ? `想多学一点，下一篇是《${esc(f.more1.title)}》。` : '想多学一点，就再挑一篇。'}多学的照样算进「这周进步」。</span>
       <a class="link small hit44" href="#/mix/more" data-tap="home-more-grammar">做 4 道语法题</a>
@@ -115,7 +121,7 @@
         <div class="tv-card tv-plan"><div class="tv-hd"><h1 id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><span><span class="tp-left">${esc(f.left)}</span> · `
         + `<span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.done} / ${f.p.total}</span></span></span></div>
           ${sprintLine(h)}${stepsHTML(f)}${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}</div>
-        ${goHTML(f)}${overLineHTML(f.p, f.next)}${doneHTML(f)}
+        ${goHTML(f)}${overLineHTML(f.p, f.next)}${routeLineHTML()}${doneHTML(f)}
         ${rows.length ? `<details class="tp-extra tv-fold"${f.next ? '' : ' open'}><summary><span>还有时间的话</span><span class="tv-n">${rows.length} 项${CHEV}</span></summary>
           <div class="tv-card tv-more">${rows.join('')}</div><a class="link small hit44 tv-edit" href="#/today/edit" data-tap="today-edit">调整顺序</a></details>` : ''}${weekTasksHTML(f)}</section>`
     };

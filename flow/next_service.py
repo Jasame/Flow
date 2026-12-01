@@ -1313,6 +1313,8 @@ def home(c, uid, level=None, themes=None):
         # 选方向和目标: a level guessed from the target, with no test taken yet: 今日 suggests one (ability_radar)
         out['level_guess'] = prof.get('level_source') == 'guess' and not c.execute('SELECT 1 FROM next_assess WHERE user_id=? LIMIT 1', (uid,)).fetchone()
         out['path'] = sk.daily_path(c, uid, out)
+        if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
+            out['route'] = __import__('ability_radar').route_brief(c, uid, states)
         out['suggest'] = sk.suggest_level(c, uid)
     return out
 

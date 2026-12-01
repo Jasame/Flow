@@ -142,9 +142,10 @@ class RadarTests(unittest.TestCase):
             self.assertEqual((p['path'], p['stage'], p['stage_source'], p['shown']), ('tem', 'tem4', 'grade', 'tem4'))
             self.assertEqual([(s['key'], s['state']) for s in p['stages']], [('base', 'open'), ('tem4', 'now'), ('express', 'later'), ('tem8', 'later')])
             ms = {m['key']: m for m in p['milestones']}
-            self.assertEqual(list(ms), ['grammar-b1', 'book-tem4', 'grammar-b2', 'dictation', 'radar'])
-            self.assertEqual((ms['dictation']['n'], ms['dictation']['total'], ms['dictation']['done']), (0, 20, False))
-            self.assertEqual((p['done'], p['total']), (0, 5))
+            self.assertEqual(list(ms), ['grammar-b1', 'book-tem4', 'grammar-b2', 'radar'])  # 听写 joins with the passage page (F1)
+            self.assertEqual((p['done'], p['total']), (0, 4))
+            self.assertEqual(nx.home(self.c, 1)['route'], {'title': '备考专四', 'stage': 'tem4', 'done': 0, 'total': 4})  # 今日's line
+            self.assertEqual(AR.stage_goals(self.c, 1), {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'})
             self.assertIn('语流自编', ms['book-tem4']['title']); self.assertIn('语流估算', ms['radar']['title'])  # D2's wording
             self.assertNotIn('官方', json.dumps(p, ensure_ascii=False)); self.assertNotIn('真题', json.dumps(p, ensure_ascii=False))
             # three texts dictated: two mostly right (one of them twice, counted once), one not
@@ -152,7 +153,8 @@ class RadarTests(unittest.TestCase):
             for pack, score, ago in (('t1', 0.9, 1), ('t1', 0.85, 2), ('t2', 0.95, 3), ('t3', 0.4, 1), ('t4', 0.9, 90)):
                 self.c.execute("INSERT INTO next_skill_events(user_id, skill, kind, score, pack, created) VALUES(1, 'listening', 'dictation', ?, ?, ?)", (score, pack, now - ago * 86400))
             self.c.commit()
-            self.assertEqual({m['key']: m['n'] for m in AR.path(self.c, 1)['milestones']}['dictation'], 2)  # the one 90 days ago is too old
+            dic = AR._milestone(self.c, 1, 'dictation', 20, AR.PATHS['tem']['stages'][1], {}, now)
+            self.assertEqual(dic['n'], 2)  # the one 90 days ago is too old (kept for when the passage page counts)
             # a word of the book reviewed once counts; a card not yet studied does not
             vs = __import__('vocab_service')
             two = [w for _, w in vs.book_words()['tem4'][-2:]]
@@ -165,7 +167,7 @@ class RadarTests(unittest.TestCase):
             # written yet shows the latest one before it that has some
             p = nx.post(self.c, 1, '/api/next/path', {'stage': 'express'})[0]
             self.assertEqual((p['stage'], p['stage_source'], p['shown']), ('express', 'picked', 'tem4'))
-            self.assertEqual({m['key']: m['n'] for m in p['milestones']}['dictation'], 2)
+            self.assertEqual({m['key']: m['n'] for m in p['milestones']}['book-tem4'], before + 1)
             self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': 'nowhere'})[1], 400)
             self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': None})[0]['stage'], 'tem4')  # back to the year's
             with patch('ui_lang.lang', return_value='en'):
@@ -173,6 +175,7 @@ class RadarTests(unittest.TestCase):
             self.assertEqual((en['title'], en['stages'][1]['title']), ('A practice route for English majors', 'Preparing for TEM-4'))
             nx.set_identity(self.c, 1, {'identity': 'college', 'grade': 2})
             self.assertEqual(AR.path(self.c, 1), {'path': None})  # that route comes with 第二期
+            self.assertIsNone(nx.home(self.c, 1)['route']); self.assertIsNone(AR.stage_goals(self.c, 1))
         nx.phase1_use('')
 
 if __name__ == '__main__':
