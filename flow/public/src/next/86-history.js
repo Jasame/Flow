@@ -140,6 +140,17 @@
         ${like ? `<p class="n">听起来像 <b lang="en">${esc(it.heard)}</b></p>` : ''}${it.note ? `<p class="n">${esc(it.note)}</p>` : ''}${it.tip ? `<p class="n">${esc(it.tip)}</p>` : ''}
         ${it.tries > 1 ? `<p class="m"><span>读了 ${it.tries} 遍，这是最后一遍</span></p>` : ''}</div>`;
     };
+    // 听两句、答一句 (phase 2 step 4): one record is a day's answers on one text, each question as it was last answered.
+    // The learner's own answer is not kept (B1's rule), so a question shows what AI said about it and a better way.
+    const asked = r.kind === 'two' ? (r.items || []).filter(it => it && (it.note || it.better || it.question)) : [];
+    const twoRow = it => {
+      const met = it.met === 'met', better = esc(it.better || '').replace(/\[\[(.+?)\]\]/g, '<b>$1</b>');
+      return `<div class="hist-q">${it.question ? `<p class="q" lang="en">${esc(it.question)}</p>${it.question_zh ? `<p class="z">${esc(it.question_zh)}</p>` : ''}` : ''}
+        <p class="m"><span class="st${met ? ' ok' : ''}">${met ? '说到了' : '意思还没到'}</span>${it.assisted ? '<span>看了提示</span>' : ''}${it.tries > 1 ? `<span>答了 ${it.tries} 次，这是最后一次</span>` : ''}</p>
+        ${it.note ? `<p class="n">${esc(it.note)}</p>` : ''}
+        ${better ? `<p class="l">${met ? '还可以这样说' : '可以这样开头'}</p><p class="b" lang="en">${better}</p>` : ''}
+        ${it.save ? `<div class="hist-say"><span class="t"><b lang="en">${esc(it.save)}</b></span>${keep(it.save)}</div>` : ''}</div>`;
+    };
     const missed = r.fixes ? r.fixes.total : 0;
     if (read.length) said.splice(0, said.length, ...read.map(it => it.heard).filter(Boolean));
     const again = r.kind === 'shadow' && /\/listen$/.test(r.again || '') ? r.again + '/shadow' : r.again;  // straight to the 跟读 tab (21-study-listen.js)
@@ -151,7 +162,8 @@
         read.map(readLine).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 个词 ${HIST_GO}</a>` : '')) : ''}
       ${said1.length ? blk('读过的词', !missed ? `${said1.length} 个词` : !kept ? `${missed} 个没读准` : kept >= missed ? `${missed} 个没读准 · 都在错题本里` : `${missed} 个没读准 · 其中 ${kept} 个在错题本里`,
         said1.map(sayRow).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 个词 ${HIST_GO}</a>` : '')) : ''}
-      ${summary && !read.length && !said1.length ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
+      ${asked.length ? blk('答过的题', asked.some(it => it.save) ? '收藏后会在单词里复习' : `${asked.length} 道`, asked.map(twoRow).join('')) : ''}
+      ${summary && !read.length && !said1.length && !asked.length ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
       ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${esc(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
       ${good.length ? blk('说得好的句子', '收藏后会在单词里复习', good.map(g => `<div class="hist-say"><span class="t"><b lang="en">${esc(g)}</b></span>${keep(g)}</div>`).join('')) : ''}
       ${fixes.length ? blk('改过的地方', `<span id="histFixN">${fixHead(kept)}</span>`, fixes.map(fixRow).join('') + fixGo(kept)) : ''}
