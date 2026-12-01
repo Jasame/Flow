@@ -663,7 +663,7 @@ def _focus(out, c, uid):
         words = {w for _, w in book_words().get(f, ())}
         for x in out['items']:
             if 'tags' in x and f not in x['tags'] and x['text'].lower() in words:
-                x['tags'].append(f)
+                x['tags'] = x['tags'] + [f]  # a new list: a word's tags may be the dictionary's own (cached, shared)
     return out
 
 

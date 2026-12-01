@@ -1252,6 +1252,10 @@ class ExamTagTests(unittest.TestCase):
             with patch.object(vs, 'exam_focus', lambda c, uid: 'tem4'):
                 out = vs._focus({'items': [{'text': w, 'tags': []}, {'text': 'zzzz', 'tags': ['gre']}]}, self.c, 1)
             self.assertEqual([x['tags'] for x in out['items']], [['tem4'], ['gre']])
+            shared = ['gre']  # the dictionary's cached list for the word: never changed in place (2026-12-01 audit)
+            with patch.object(vs, 'exam_focus', lambda c, uid: 'tem4'):
+                out = vs._focus({'items': [{'text': w, 'tags': shared}]}, self.c, 1)
+            self.assertEqual((out['items'][0]['tags'], shared), (['gre', 'tem4'], ['gre']))
 
     def test_the_line_shows_that_exam_and_folds_the_rest(self):
         import shutil, subprocess
