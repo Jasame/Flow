@@ -1445,3 +1445,10 @@
   - #557 跟读、单词读音：结果里记下读的是哪一句、哪个词（练习记录第 4 步先补的）（测试）
 - 自检：DEPLOYED，装了 9 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46570393510
+
+### b176 · 2026-12-01 11:55
+- main `3167855`，构建 `b4eba8e`
+- 新合并的 PR（自 b175 起）：
+  - #548 练习记录：没进错题本的改法，可以在记录里加进去（开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 8 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46571807893
