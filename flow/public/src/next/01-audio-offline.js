@@ -302,7 +302,7 @@
       this.stopLoop(); this.stopAt = to; this.onTick = onTick; this.onEnd = onEnd; this.paused = false;
       const a = this.audio, asked = a.src;
       this.name();
-      claim(a); a.playbackRate = TTS.rate; a.preservesPitch = true; a.dataset.want = '1'; a._from = from;
+      claim(a); keepPitch(a, TTS.rate); a.dataset.want = '1'; a._from = from;
       try { a.currentTime = from; } catch (e) { /* not seekable yet */ }
       // Refused (WeChat: not inside a tap): say how to hear it. A file that fails is tried on the other line first
       // (mediaSwap changes the source, and that play() is the one that counts); only when none is left, give up.
@@ -491,7 +491,9 @@
     // cannot (the caller then plays it the old way). False at once when this player is not to be used here.
     // own: a second slot that does not stop the first (the learner's recording after the original).
     play(url, from, to, rate, onend, onfail, title, own, cut) {
-      if (!this.usable()) return false;
+      // 语速 other than 1×: not here. A buffer source's playbackRate moves the pitch with the speed (a slowed voice came
+      // out low and muffled, the user 2026-12-01); the <audio> path keeps the pitch
+      if (!this.usable() || (rate && rate !== 1)) return false;
       if (this.session('playback') !== 'playback') { this.off = true; return false; }  // refused: the ringer switch would mute it
       const c = this.context(); if (!c) return false;
       if (!own) this.stop();
@@ -561,7 +563,7 @@
         this.raf = requestAnimationFrame(loop);
       };
       const refused = e => { if (this.want === want && e && e.name === 'NotAllowedError') noSound('没有放出声音'); };
-      claim(a); a.playbackRate = want.rate || TTS.rate; a.dataset.want = '1'; a._from = from;
+      claim(a); keepPitch(a, want.rate || TTS.rate); a.dataset.want = '1'; a._from = from;
       // a word longer than 0.95 s still shows in the Dynamic Island: named, not an address (metadata changes nothing else)
       if (WORD_CLIPS && want.title) MS.claim('short', want.title, { pause: () => this.stop(), stop: () => this.stop() });
       if (a.dataset.src === src && a.readyState >= 1) {
@@ -569,7 +571,7 @@
         a.muted = false; a.play().catch(refused); this.raf = requestAnimationFrame(loop); return;
       }
       mediaSrc(a, src);
-      if (!from && to === Infinity) { a.muted = false; a.play().catch(refused); this.raf = requestAnimationFrame(loop); return; }  // from its start: no jump to wait for
+      if (!from && to >= 1e6) { a.muted = false; a.play().catch(refused); this.raf = requestAnimationFrame(loop); return; }  // from its start: no jump to wait for
       a.muted = true;
       a.addEventListener('loadedmetadata', () => { if (this.want === want) { try { a.currentTime = from; } catch (e) { /* ignore */ } } }, { once: true });
       a.addEventListener('seeked', () => { if (this.want !== want) return; a.muted = false; this.raf = requestAnimationFrame(loop); }, { once: true });
@@ -685,6 +687,9 @@
       return URL.createObjectURL(new Blob([u], { type: 'audio/wav' })); } catch (e) { return ''; }
   })();
   function claim(a) { a._uses = (a._uses || 0) + 1; a.muted = false; }
+  // an <audio> at the speed asked, its pitch kept (older iPhones: the prefixed name). defaultPlaybackRate too: loading a
+  // new file puts playbackRate back to it
+  function keepPitch(a, rate) { a.preservesPitch = true; a.webkitPreservesPitch = true; a.defaultPlaybackRate = rate; a.playbackRate = rate; }
   function unlockAudio() {
     ['touchend', 'click', 'keydown'].forEach(t => window.removeEventListener(t, unlockAudio, true));
     AUDIO.wake();

@@ -1384,6 +1384,26 @@ def ios_audio_run(pw):
             check(dev, f"no script errors (语速 1.5×{', 标准' if query else ''})", not errs, errs[:3])
             pg.evaluate("(m => { const b = m && !m.hidden && m.querySelector('.stop'); if (b) b.click(); })(document.querySelector('.mini-player'))")
             ctx.close()
+        # 语速 0.75× on an iPhone, AI 朗读 sentence by sentence (the user, 2026-12-01: 「变速声音不对」): never through Web
+        # Audio, whose speed moves the pitch; the <audio>, pitch kept, and still 0.75× on the next sentence's new file
+        ctx, pg, errs, asked = page()
+        imp = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                          "body: JSON.stringify({title: '慢速', text: t})}).then(r => r.json())",
+                          ['The small café opens at seven every morning. I order the same cup of tea each day. The owner knows my name and my favourite seat. We rarely talk for very long. Outside, the buses are already full of people. By eight the room is warm and loud.', cfg['learners']['phone']['csrf']])
+        assert imp.get('id'), imp
+        pg.evaluate("localStorage.setItem('flow-next-rate', '0.75')")
+        pg.goto(base + '/#/m/' + imp['id'] + '/listen', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+        pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll')
+        pg.evaluate("(() => { window.__rates = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { const a = this; setTimeout(() => { if (/\\/audio\\/(own|tts)\\/|^blob:/.test(a.src) && a.duration > 0.5) window.__rates.push([a.src, a.playbackRate, a.preservesPitch]); }, 120); return p.apply(this, arguments); }; })()")
+        n = len(pg.evaluate('window.__wa.starts')); pg.click('#playAll')
+        try: pg.wait_for_function("new Set((window.__rates || []).map(x => x[0])).size >= 2", timeout=15000)
+        except Exception: pass
+        got = pg.evaluate('window.__rates'); wa = pg.evaluate('window.__wa.starts')[n:]
+        check(dev, '语速 0.75×, AI 朗读: each sentence on its <audio> at 0.75× with the pitch kept, nothing through Web Audio',
+              len({x[0] for x in got}) >= 2 and all(x[1] == 0.75 and x[2] for x in got) and all(w['rate'] == 1 for w in wa), (got[:4], wa))
+        check(dev, 'no script errors (语速 0.75×)', not errs, errs[:3])
+        pg.evaluate("localStorage.removeItem('flow-next-rate'); localStorage.removeItem('flow-progress')")
+        ctx.close()
         # a whole text: <audio> (the lock screen controls it), named, and a pause from outside shows on the page
         ctx, pg, errs, asked = page(narration=True)
         pg.evaluate("location.hash = '#/m/" + pid + "/listen'"); settle(pg, '#playAll'); pg.wait_for_timeout(600)
@@ -2294,7 +2314,7 @@ def listen_speak_run(pw):
                 check(dev, '跟读 → 练习记录: 再练一次 opens the 跟读 tab', bool(pg.query_selector('[data-mode="shadow"][aria-selected="true"], .line.sh')), pg.evaluate('location.hash'))
 
             # 精听: a tap on a sentence's blank reads on from there (the user, 2026-12-01); a word is still looked up
-            if size in ('phone', 'desktop'):  # a finger and a mouse; every size would cost the CI share its 15 minutes
+            if size == 'phone':  # one size only: every size would cost the CI share its 15 minutes
                 jt = ' '.join(['The market opens at eight in the morning.', 'My neighbour sells fresh bread near the gate.', 'She always saves two warm loaves for me.',
                                'On Sundays the queue reaches the old bridge.', 'We talk about the weather while we wait.', 'Then I walk home before the rain starts.'])
                 ji = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
@@ -2364,6 +2384,7 @@ def listen_speak_run(pw):
                 pg.evaluate("localStorage.removeItem('flow-progress')")
                 lay('精听 点空白处')
                 go(pg, '#/')
+                pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 
             if size == 'phone':  # 伴读 of an imported article: the server voice, sentence by sentence, its files its owner's only
                 text = ' '.join(['The library opens early on weekdays.', 'Students meet there before their first class.', 'Some of them read quietly in the corner.',
@@ -4803,6 +4824,36 @@ def shell_run(pw):
         go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
         week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
         check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)
+        # 单词读音 as a record (phase 2 step 4; the record itself is a stand-in, the page's drawing is what is checked): each
+        # word with 读准了 / 没读准 / 拿不准, a reference verdict never drawn as a miss, 再练一次 back to 发音入门
+        say_rec = {'id': 'j77', 'kind': 'say', 'type': 'speaking', 'title': '3 个词', 'label': '单词读音', 'at': int(time.time()), 'day': time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600)),
+                   'score': '', 'note': '1 个没读准', 'round': None, 'lang': 'zh', 'minutes': 2, 'result': {}, 'answer': None, 'said': None, 'fixes': {'total': 1, 'kept': 1}, 'saved': [], 'again': '#/sounds',
+                   'items': [{'text': 'ship', 'ok': True, 'tentative': False, 'heard': 'ship', 'note': '', 'tip': '', 'tries': 1}, {'text': 'think', 'ok': False, 'tentative': False, 'heard': 'sink', 'note': '开头读成了 /s/。', 'tip': '', 'tries': 2},
+                             {'text': 'very', 'ok': False, 'tentative': True, 'heard': 'wery', 'note': '', 'tip': '', 'tries': 1}]}
+        say_url = lambda url: '/api/next/history/j77' in url
+        pg.route(say_url, lambda route: route.fulfill(json=say_rec))
+        go(pg, '#/history/j77'); pg.wait_for_selector('#view .hist-word', timeout=8000); pg.wait_for_timeout(300)
+        sr = pg.evaluate("""() => ({ head: document.querySelector('#view .hist-word').closest('.hist-blk').querySelector('.hist-blk-h').textContent.replace(/\\s+/g, ' ').trim(), st: [...document.querySelectorAll('#view .hist-word .st')].map(x => x.textContent.trim()),
+          like: [...document.querySelectorAll('#view .hist-word')].map(w => w.textContent.includes('听起来像')), again: document.querySelector('#view .hist-main').getAttribute('href'),
+          solid: document.querySelectorAll('#view .btn.primary').length, sideways: document.documentElement.scrollWidth > innerWidth })""")
+        pg.unroute(say_url)
+        check(dev, '练习记录, 单词读音: each word says 读准了 / 没读准 / 拿不准 (a reference verdict is not a miss), what it sounded like when it differs, the count in 错题本, 再练一次 to 发音入门',
+              sr['st'] == ['读准了', '没读准', '拿不准'] and sr['like'] == [False, True, True] and '1 个没读准 · 都在错题本里' in sr['head'] and sr['again'] == '#/sounds' and sr['solid'] == 1 and not sr['sideways'], sr)
+        # 听两句、答一句 as a record (a stand-in record too): the question, 说到了 / 意思还没到, the note, a better way with the
+        # phrase to learn in bold and 收藏; the learner's own answer is not there (it is not kept)
+        two_rec = {'id': 'j88', 'kind': 'two', 'type': 'speaking', 'title': 'A weekend I remember', 'label': '听两句答一句', 'at': int(time.time()), 'day': time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600)),
+                   'score': '答到了 1 / 2', 'note': '', 'round': None, 'lang': 'zh', 'minutes': 3, 'result': {}, 'answer': None, 'said': None, 'fixes': {'total': 0, 'kept': 0}, 'saved': [], 'again': f'#/two/{PID}',
+                   'items': [{'question': 'What do you usually do on a train?', 'question_zh': '你在火车上通常做什么？', 'met': 'met', 'note': '意思清楚。', 'better': 'I usually [[catch up on]] reading.', 'save': 'catch up on', 'assisted': False, 'tries': 1},
+                             {'met': 'not_yet', 'note': '还没说到原因。', 'better': 'I like it because ...', 'save': '', 'assisted': True, 'tries': 2}]}
+        two_url = lambda url: '/api/next/history/j88' in url
+        pg.route(two_url, lambda route: route.fulfill(json=two_rec))
+        go(pg, '#/history/j88'); pg.wait_for_selector('#view .hist-q', timeout=8000); pg.wait_for_timeout(300)
+        tr = pg.evaluate("""() => ({ q: [...document.querySelectorAll('#view .hist-q')].map(x => !!x.querySelector('.q')), st: [...document.querySelectorAll('#view .hist-q .st')].map(x => x.textContent.trim()),
+          bold: (document.querySelector('#view .hist-q .b b') || {textContent: ''}).textContent, keep: document.querySelectorAll('#view .hist-q [data-keep]').length, hint: document.querySelectorAll('#view .hist-q')[1].textContent.includes('看了提示'),
+          own: !!document.querySelector('#view .hist-own'), again: document.querySelector('#view .hist-main').getAttribute('href'), solid: document.querySelectorAll('#view .btn.primary').length, sideways: document.documentElement.scrollWidth > innerWidth })""")
+        pg.unroute(two_url)
+        check(dev, '练习记录, 听两句答一句: the question when it was kept, 说到了 / 意思还没到, the phrase to learn in bold with 收藏, 看了提示 where the hint was used, no 你写的, 再练一次 to that practice',
+              tr['q'] == [True, False] and tr['st'] == ['说到了', '意思还没到'] and tr['bold'] == 'catch up on' and tr['keep'] == 1 and tr['hint'] and not tr['own'] and tr['again'] == f'#/two/{PID}' and tr['solid'] == 1 and not tr['sideways'], tr)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)
