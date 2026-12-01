@@ -68,9 +68,10 @@
   // key, to #/vocab/plan) keeps its name: it asks for a word book first.
   const stepName = (s, f) => s.key === 'read' && f.art ? f.art.title : s.key === 'review' && s.href === '#/review' ? '背单词' : s.title;
   function stepsHTML(f) {
-    return `<ol class="tv-steps">${f.must.map((s, k) => `<li><a class="tv-step${s.done ? ' done' : ''}${s === f.next ? ' next' : ''}" href="${esc(s.href)}">`
+    // heard: only listened today (背稿): an empty ring and 听过, never a tick
+    return `<ol class="tv-steps">${f.must.map((s, k) => `<li><a class="tv-step${s.done ? ' done' : s.heard ? ' heard' : ''}${s === f.next ? ' next' : ''}" href="${esc(s.href)}">`
       + `<span class="n" aria-hidden="true">${s.done ? '✓' : k + 1}</span><span class="t">${esc(stepName(s, f))}</span>`
-      + `<span class="m">${s.done ? '已完成' : s.minutes ? `约 ${s.minutes} 分钟` : ''}</span></a></li>`).join('')}</ol>`;
+      + `<span class="m">${s.done ? '已完成' : s.heard ? '听过' : s.minutes ? `约 ${s.minutes} 分钟` : ''}</span></a></li>`).join('')}</ol>`;
   }
   // the one green button: the plan's next step; once it is done, 再学一篇
   function goHTML(f) {

@@ -166,6 +166,8 @@
     '列表': 'List', '卡片': 'Cards', '今日的样子': 'Today view', '已完成': 'Done', '{n} 项': '{1}',
     '学了 {n} 天，目标达成': '{1} {1|day|days}, goal met', '学了 {n} 天，目标 {n} 天': '{1} of {2} days', '还没开始，目标 {n} 天': 'Not started, goal {1} days',
     '班级本周练：《{x}》': 'Class practice: “{1}”', '班级本周练：语法点 {x}': 'Class practice: grammar point {1}',
+    '背稿：{x}': 'Learn by heart: {1}', '还有 {n} 天上台': '{1} {1|day|days} until you give it', '今天上台': 'You give it today',
+    '听过': 'Listened',
     '这周学了 {n} 天，目标达成': 'This week: {1} {1|day|days}, goal met', '这周学了 {n} 天，目标 {n} 天': 'This week: {1} of {2} days',
     '这周还没开始，目标 {n} 天': 'This week: not started, goal {1} days',
     '记住 {n} 个新词': '{1} new {1|word|words} remembered', '学完 {n} 篇': '{1} {1|text|texts} finished', '正确率 {n}%': '{1}% correct',
