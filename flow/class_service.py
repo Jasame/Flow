@@ -22,6 +22,8 @@ progress_service.study_days, so a day is the same day as in 「我的进步」.
 """
 import datetime, re, secrets, time
 
+from ui_lang import L
+
 MIN = 5                         # a class shows its teacher nothing until it has this many members
 CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'  # no I, L, O, 0 or 1: read aloud or copied by hand without mistakes
 CODE_LEN = 6
@@ -34,6 +36,26 @@ RULE_PEOPLE = ('试用人数：加入班级以后、退出之前，在语流里�
 RULE_DAYS = ('试用人次：这些学员在班里期间学习的天数加起来，同一学员同一天算 1 次（按北京时间算天，和「我的进步」里的学习天数一致）。'
              '全部班级合计时，同一学员同一天也只算 1 次。')
 STUDY_RULE = '在学：这 7 天（按北京时间，含今天）里在语流里学过至少一步（' + STEP + '）。'
+STUDY_RULE_EN = ('“Studied” means at least one step in Flow in these 7 days (Beijing time, today included): any step of a text, a word review, '
+                 'listening again, Easy reading, a question or other practice, counted the same way as study days in My progress.')
+# The teacher's page (and every class number a teacher or member sees) stops at yesterday (D2, 2026-12-01): a number that
+# moves the moment someone says 「我学完了」 tells who it was. The console keeps STUDY_RULE (today included).
+TEACH_RULE = '在学：昨天往前的 7 天（按北京时间，不含今天）里在语流里学过至少一步（' + STEP + '）。数字只算到昨天。'
+TEACH_RULE_EN = ('“Studied” means at least one step in Flow in the 7 days up to yesterday (Beijing time, today not included): any step of a text, '
+                 'a word review, listening again, Easy reading, a question or other practice, counted the same way as study days in My progress.')
+
+
+def count(n, total):
+    """A whole-class number as its teacher (or a member) may see it (D2, 2026-12-01): never under MIN, never the number who
+    did not (so a number only while at least MIN did not either), 「全班」 when everyone did.
+    {'key': 'all'|'n'|'most'|'few'}, with 'n' for 'n'."""
+    if total >= MIN and n >= total:
+        return {'key': 'all'}
+    if n < MIN:
+        return {'key': 'few'}
+    if total - n < MIN:
+        return {'key': 'most'}
+    return {'key': 'n', 'n': n}
 
 
 def schema(c):
@@ -117,7 +139,7 @@ def _weeks(c, cid, now, weeks, current):
     since = end - weeks * WEEK
     for t in _tables(c):
         sql, args = _base(t, cid, current)
-        for r in c.execute(f'SELECT DISTINCT m.user_id, CAST((? - s.created) / {WEEK} AS INTEGER) w {sql} AND s.created>=?', [end, *args, since]):
+        for r in c.execute(f'SELECT DISTINCT m.user_id, CAST((? - s.created) / {WEEK} AS INTEGER) w {sql} AND s.created>=? AND s.created<?', [end, *args, since, end]):
             if 0 <= r['w'] < weeks:
                 out[weeks - 1 - r['w']].add(r['user_id'])
     return out
@@ -163,8 +185,8 @@ def settled(c, cid, now=None):
     return sum(1 for uid, joined in _members(c, k) if joined <= now - DAY and (uid, k['id']) in trial)
 
 
-def _points(c, members, now, n=5):
-    """The grammar points most members got wrong in the last 7 days (after they joined): [{node, title, learners}]."""
+def _points(c, members, now, n=5, until=None):
+    """The grammar points most members got wrong in the last 7 days (after they joined): [{node, title, learners}], most first."""
     joined = dict(members)
     if not joined:
         return []
@@ -174,15 +196,16 @@ def _points(c, members, now, n=5):
     marks = ','.join('?' * len(ids))
     rows = []
     if 'learning_events' in have:
-        rows += c.execute(f"SELECT user_id, node, created FROM learning_events WHERE correct=0 AND node NOT LIKE 'skill:%' AND created>? AND user_id IN ({marks})", [since, *ids]).fetchall()
+        rows += c.execute(f"SELECT user_id, node, created FROM learning_events WHERE correct=0 AND node NOT LIKE 'skill:%' AND created>? AND created<? AND user_id IN ({marks})", [since, until or now + 1, *ids]).fetchall()
     if 'next_node_notes' in have:
-        rows += c.execute(f"SELECT user_id, node, created FROM next_node_notes WHERE kind='flag' AND created>? AND user_id IN ({marks})", [since, *ids]).fetchall()
+        rows += c.execute(f"SELECT user_id, node, created FROM next_node_notes WHERE kind='flag' AND created>? AND created<? AND user_id IN ({marks})", [since, until or now + 1, *ids]).fetchall()
     for r in rows:
         if r['created'] >= joined[r['user_id']]:
             who.setdefault(r['node'], set()).add(r['user_id'])
     titles = {r['id']: r['title'] for r in c.execute('SELECT id, title FROM subskills')} if 'subskills' in have else {}
     ranked = sorted(((nd, len(us)) for nd, us in who.items() if nd in titles), key=lambda x: (-x[1], titles[x[0]]))
-    return [{'node': nd, 'title': titles[nd], 'learners': k} for nd, k in ranked[:n]]
+    # how many got it wrong, worded like the other numbers: under MIN only 「不到 5」 (the user, 2026-12-01)
+    return [{'node': nd, 'title': titles[nd], 'learners': {'key': 'few'} if k < MIN else {'key': 'n', 'n': k}} for nd, k in ranked[:n]]
 
 
 def _week_labels(now, weeks):
@@ -241,7 +264,7 @@ def find(c, uid, data):
     k, err = _by_code(c, uid, data.get('code'))
     if err:
         return err
-    return {'name': k['name'], 'teacher': _username(c, k['teacher']) or '还没有指定', 'teaching': k['teacher'] == uid}, 200
+    return {'name': k['name'], 'teacher': _username(c, k['teacher']) or L('还没有指定', 'not set yet'), 'teaching': k['teacher'] == uid}, 200
 
 
 def join(c, uid, data):
@@ -267,7 +290,8 @@ def join(c, uid, data):
     if now_in:
         if now_in['id'] == k['id']:
             return mine(c, uid)
-        return {'error': f'你已经在「{now_in["name"]}」里了。一次只能在一个班级，先退出再加入新的', 'field': 'code'}, 409
+        return {'error': L(f'你已经在「{now_in["name"]}」里了。一次只能在一个班级，先退出再加入新的',
+                           f'You are already in “{now_in["name"]}”. You can be in one class at a time: leave it before joining another'), 'field': 'code'}, 409
     c.execute('INSERT INTO class_members(user_id, class_id, joined_at) VALUES(?,?,?)', (uid, k['id'], time.time()))
     c.commit()
     return mine(c, uid)
@@ -291,15 +315,18 @@ def teach(c, uid, cid, now=None):
     if not k or k['teacher'] != uid:
         return {'error': '没有找到这个班级'}, 404
     now = now or time.time()
-    out = {'id': k['id'], 'name': k['name'], 'code': k['code'], 'active': bool(k['active']), 'min': MIN, 'rule': STUDY_RULE}
+    out = {'id': k['id'], 'name': k['name'], 'code': k['code'], 'active': bool(k['active']), 'min': MIN, 'rule': L(TEACH_RULE, TEACH_RULE_EN)}
     members = _members(c, k)
     if not k['active'] or len(members) < MIN:
         out['ready'] = False
         return out, 200
-    weeks = _weeks(c, k['id'], now, 4, True)
-    out.update(ready=True, members=len(members), active_7d=len(weeks[-1]),
-               weeks=[{'label': l, 'studied': len(w)} for l, w in zip(_week_labels(now, 4), weeks)],
-               points=_points(c, members, now))
+    # up to yesterday (TEACH_RULE): the 7-day windows end where today begins
+    yday = now - DAY
+    weeks = _weeks(c, k['id'], yday, 4, True)
+    # the numbers as count() words them: never how many did not study (the teacher knows the class's size)
+    out.update(ready=True, members=len(members), active_7d=count(len(weeks[-1]), len(members)),
+               weeks=[{'label': l, 'studied': count(len(w), len(members))} for l, w in zip(_week_labels(yday, 4), weeks)],
+               points=_points(c, members, yday, until=_end(yday)))
     return out, 200
 
 

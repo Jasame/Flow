@@ -19,6 +19,9 @@
 .rep-skills .ab .vbar{height:4px;border-radius:2px;background:var(--line2);min-width:0}
 .rep-skills .ab .lv{font-weight:600;font-size:15.5px}
 .rep-skills .ab .ev{grid-column:auto;min-width:32px;text-align:right}
+/* English names are longer than two characters (「Pronunciation」), and 「1 time」 / 「3 times」 keep one width */
+html[lang=en] .rep-skills .ab{grid-template-columns:6.4em minmax(0,1fr) auto auto}
+html[lang=en] .rep-skills .ab .ev{min-width:50px}
 .rep-ab{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .rep-ab>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;padding:9px 12px 10px;border-radius:12px;background:var(--sunk)}
 .rep-ab .tiny{flex:0 0 100%}

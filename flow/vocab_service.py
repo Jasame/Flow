@@ -59,6 +59,7 @@ MASTERED = 21  # days of stability from which an item counts as mastered
 ANSWERS_PER_REVIEW, ANSWERS_PER_NEW, ANSWER_SECONDS = 1.2, 3, 9.5
 MONTH_REVIEWS_PER_NEW = {0.8: 4, 0.85: 4.5, 0.9: 6, 0.95: 8}
 PAUSE_OVER = 3  # new words wait for a day while more reviews are due than this many times the daily new words
+TEXT_REACH = 500  # how far ahead in the word book a word of today's texts is taken early
 BATCH = 40  # one review session: the most urgent 40; the review page offers a place to stop after them
 # r28 (section 3, the owner chose the recommended plan 2026-11-25): a day of words has a cap in minutes, the 单词 part of
 # the day's plan (time_budget.budget(minutes)['words'], 语流 08: 5 → 3, 15 → 5, 30 → 9 …), or the plan's own 单词每天,
@@ -510,6 +511,44 @@ def _level(c, uid):
 
 # ---------- daily queue ----------
 
+def _coming(book, have, skip):
+    """The book's words the learner does not have yet, in the book's order."""
+    return [(rank, w) for rank, w in book_words()[book] if w not in have and not (skip and rank <= skip)]
+
+
+def _verb_form(w, d):
+    """A headword that looks like a verb's -ing or -ed form (saying, competing): in a text it is usually the verb, with
+    another meaning than the card's, so it is not taken early."""
+    for end in ('ing', 'ed'):
+        stem = w[:-len(end)]
+        if w.endswith(end) and len(stem) > 1:
+            if stem in d or stem + 'e' in d or (len(stem) > 2 and stem[-1] == stem[-2] and stem[:-1] in d):
+                return True
+    return False
+
+
+def _read_today_first(c, uid, ahead, need):
+    """The coming words with those in today's recommended texts first (today's text, then the next two), so a new word
+    is met in reading the same day; the rest keep the book's order. Only the next TEXT_REACH words are looked at, so
+    the book's order still holds on the whole."""
+    try:
+        texts = nx.home(c, uid, picks_only=True)
+        idx = examples_index()[0]
+    except Exception:  # noqa: BLE001 - the day's words never depend on the recommendations working
+        return ahead
+    place = {pid: k for k, pid in enumerate(texts)}
+    d = nx.dictionary()
+
+    def first_text(item):
+        w = item[1]
+        if _verb_form(w, d):
+            return len(place)
+        # only where the text writes it small: "Mrs Carter" is not the word cart, "Lena Brooks" not brook
+        return min((place[pid] for pid, _, form in idx.get(w, ()) if pid in place and form[:1].islower()), default=len(place))
+    reach = max(TEXT_REACH, need)
+    return sorted(ahead[:reach], key=first_text) + ahead[reach:]  # a stable sort: book order within each text
+
+
 def introduce(c, uid, now=None):
     """Top up today's new words from the learner's word book, without piling up unstudied ones."""
     p = plan(c, uid)
@@ -542,9 +581,7 @@ def introduce(c, uid, now=None):
     # lets the second pass over a word the first just added (b38, 2026-11-25: a 500 on UNIQUE(user_id, norm)), and such
     # a word still counts toward today's, so the second does not go on to add a second day's worth.
     added = tried = 0
-    for rank, w in book_words()[p['book']]:
-        if w in have or (skip and rank <= skip):
-            continue
+    for rank, w in _read_today_first(c, uid, _coming(p['book'], have, skip), need):
         e = d[w]
         added += c.execute('INSERT OR IGNORE INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                            (uid, e['word'], w, e['meaning'][:300], '', None, 'word', now, now, 'new', 'book', rank)).rowcount
@@ -899,9 +936,7 @@ def more_new(c, uid, data):
     d = nx.dictionary()
     skip = _skip_below(p['book'], p.get('skip_rank'))
     added = tried = 0
-    for rank, w in book_words()[p['book']]:
-        if w in have or (skip and rank <= skip):
-            continue
+    for rank, w in _read_today_first(c, uid, _coming(p['book'], have, skip), n):
         e = d[w]
         # as in introduce: another request may have just added this word (a double tap); it is not added twice
         added += c.execute('INSERT OR IGNORE INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',

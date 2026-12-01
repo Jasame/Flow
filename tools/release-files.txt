@@ -230,6 +230,7 @@ flow/lab_service.py
 flow/learning_insights.py
 flow/learning_service.py
 flow/lexicon_service.py
+flow/listen_words.py
 flow/loop_service.py
 flow/mail_layout.py
 flow/media.py
@@ -321,6 +322,7 @@ flow/public/survey.html
 flow/public/survey.js
 flow/public/sw.js
 flow/quality_service.py
+flow/recite.py
 flow/reference_service.py
 flow/relisten_service.py
 flow/requirements-vertex.txt
@@ -402,6 +404,7 @@ flow/tests/test_learning.py
 flow/tests/test_learning_loop.py
 flow/tests/test_learning_more.py
 flow/tests/test_learning_system.py
+flow/tests/test_listen_words.py
 flow/tests/test_login.py
 flow/tests/test_loop.py
 flow/tests/test_mail.py
@@ -420,6 +423,7 @@ flow/tests/test_practice_hub.py
 flow/tests/test_privacy.py
 flow/tests/test_progress.py
 flow/tests/test_quota.py
+flow/tests/test_recite.py
 flow/tests/test_reference.py
 flow/tests/test_release_signing.py
 flow/tests/test_reliability.py

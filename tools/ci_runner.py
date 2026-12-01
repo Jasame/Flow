@@ -10,7 +10,7 @@ GitHub never moves a queued job to another machine, so the choice is made before
 2. the run is main's (push, Run workflow) or a pull request from this repository, never one from a fork, whose code
    would then run on the owner's machine;
 3. the MSI is not full: fewer than MSI_SLOTS of its jobs are queued or running now, and when some are, this run's
-   shares fit in what is left (NEED_WEB / NEED_UI from the changes job: 2 website and 5 UI shares). A run that has
+   shares fit in what is left (NEED_WEB / NEED_UI from the changes job: 2 website and 6 UI shares). A run that has
    the MSI to itself goes there even with more shares than runners: the last one starts when the first ends. One
    that would wait behind another run's shares goes to GitHub's machines instead, so it is never left waiting
    long enough for `watch` to cancel it;
@@ -34,7 +34,7 @@ MSI = ['self-hosted', 'msi']
 SLOTS = int(os.getenv('MSI_SLOTS') or 6)
 PROBE_WAIT = int(os.getenv('MSI_PROBE_WAIT', '45'))
 WATCH_MINUTES = int(os.getenv('MSI_WATCH', '10'))
-WEB_SHARES, UI_SHARES = 2, 5  # tests.yml's backend-share and ui-share matrices (tests/test_ci.py checks)
+WEB_SHARES, UI_SHARES = 2, 6  # tests.yml's backend-share and ui-share matrices (tests/test_ci.py checks)
 PROBE = 'msi-probe.yml'
 
 

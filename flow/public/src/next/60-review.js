@@ -27,7 +27,7 @@
     };
     document.ontouchcancel = () => { sx = null; settle(); };  // the browser took the gesture (a scroll, the system): the card goes back
   }
-  function swipeOff() { document.ontouchstart = document.ontouchmove = document.ontouchend = document.ontouchcancel = null; view.onclick = view.onpointerdown = null; activityEnd(); }
+  function swipeOff() { document.ontouchstart = document.ontouchmove = document.ontouchend = document.ontouchcancel = null; view.onclick = view.onpointerdown = null; document.querySelectorAll('.zone-flash').forEach(x => x.remove()); activityEnd(); }
   // goOn: 继续复习 past today's share (r28: a day of words has a cap in minutes), or the extra new words of 再学 10 个
   // part 'other': 其他复习 (练习 → 复习; review-split-plan.md): mistakes, saved sentences and patterns, apart from the words
   // The word in one place and on one line (the owner, 2026-11-26: 「单词要固定在一个位置…最好是一行展示完毕，字体太大就按设备
@@ -102,7 +102,8 @@
     // 太简单 (语流 B9, A0): a small button at the top right on both sides of a word card, out of the three parts' way;
     // the card leaves at once, 撤销 for six seconds at the bottom
     // voice: this side plays the word (or its examples) — 「读音由 AI 合成」, one grey line under the progress bar (aiVoiceNote)
-    const top = voice => `<h1 class="sr-only">${NAME}</h1><div class="rtop"><a class="link small hit44" href="#/cards">结束</a><div class="bar-progress"><i id="rp"></i></div>${peek ? '<button class="link small undo" id="undo" type="button" aria-label="撤销：回到这一张的正面">↶ 撤销</button>' : undo ? `<button class="link small undo" id="undo" type="button" aria-label="撤销上一张：${esc(undo.c.text)}">↶ 撤销</button>` : '<button class="link small undo" id="undo" type="button" disabled aria-label="撤销（还没有可撤销的）">↶ 撤销</button>'}${viewBtn()}</div>${sub(voice)}`;
+    // .rhead: the two lines stay under the top bar while the card scrolls (80-flat.css), as the buttons stay at the bottom
+    const top = voice => `<h1 class="sr-only">${NAME}</h1><div class="rhead"><div class="rtop"><a class="link small hit44" href="#/cards">结束</a><div class="bar-progress"><i id="rp"></i></div>${peek ? '<button class="link small undo" id="undo" type="button" aria-label="撤销：回到这一张的正面">↶ 撤销</button>' : undo ? `<button class="link small undo" id="undo" type="button" aria-label="撤销上一张：${esc(undo.c.text)}">↶ 撤销</button>` : '<button class="link small undo" id="undo" type="button" disabled aria-label="撤销（还没有可撤销的）">↶ 撤销</button>'}${viewBtn()}</div>${sub(voice)}</div>`;
     // the line under the bar (B9, 2026-11-26: the top bar is 结束 · 进度条 · 撤销 · 简|详 only, so the bar keeps its width):
     // 「读音由 AI 合成」 on the left, a grey 「太简单」 on the right for a word to recall
     const sub = voice => { const easy = c && c.kind === 'word' && !['fix', 'question', 'sound'].includes(c.mode);
@@ -284,11 +285,16 @@
     // back has one button the whole page is it (下一个). 「认识」's side (KNOW) sets which end is which, for taps, swipes and
     // keys alike. What can be tapped (the word, a speaker, 再看, 撤销, links, the top line) does its own thing first; a
     // finger that moved, a swipe just done, or a tap in the first moment after the card turned (a double tap) answers nothing.
-    // the part tapped lights up for a moment with the word it stands for (不认识, 模糊, 认识 …): an answer is seen to be taken
-    function flash(r, n, k, btn) {
-      const f = document.createElement('div'), tone = btn.classList.contains('good') ? 'good' : btn.classList.contains('again') ? 'again' : 'mid';
-      f.className = 'zone-flash ' + tone; f.textContent = btn.firstChild.textContent.replace(/，.*$/, '');
-      Object.assign(f.style, { left: (r.left + r.width * k / n) + 'px', width: (r.width / n) + 'px', top: Math.max(0, r.top) + 'px', height: Math.min(innerHeight, r.bottom) - Math.max(0, r.top) + 'px' });
+    // the button the tapped part stands for lights up for a moment, with its word (不认识, 模糊, 认识 …): an answer is seen
+    // to be taken. Over the button, not over the part: the card under it changes at once (the front turns), so a flash the
+    // part's size stood over the answer as a dark panel (the owner's Mac, 2026-11-28, 「worthy」); the buttons stay where
+    // they are on both sides (80-flat.css), so the flash stays on the one that was taken
+    function flash(btn) {
+      document.querySelectorAll('.zone-flash').forEach(x => x.remove());
+      const f = document.createElement('div'), tone = btn.classList.contains('good') ? 'good' : btn.classList.contains('again') ? 'again' : 'mid', r = btn.getBoundingClientRect();
+      if (!r.width || r.bottom <= 0 || r.top >= innerHeight) return;
+      f.className = 'zone-flash ' + tone; f.textContent = btn.firstChild.textContent.replace(/，.*$/, ''); f.setAttribute('aria-hidden', 'true');
+      Object.assign(f.style, { left: r.left + 'px', width: r.width + 'px', top: r.top + 'px', height: r.height + 'px' });
       document.body.appendChild(f); setTimeout(() => f.remove(), REDUCED ? 250 : 520);
     }
     let turned = 0;
@@ -296,7 +302,7 @@
       if (!btns.length) return;
       const card = view.querySelector('.review'); if (!card) return;
       card.classList.add('zoned'); turned = Date.now();  // a new card or a turned one: the next 600 ms are not an answer
-      const skip = '.tapsay,#sayW,[data-exp],a,button,input,summary,details,.ractions,.know-tip,.rtop,.rsub,.rvoice,.sheet';
+      const skip = '.tapsay,#sayW,[data-exp],a,button,input,summary,details,.ractions,.know-tip,.rhead,.rvoice,.sheet';
       let down = null;
       view.onpointerdown = e => { down = [e.clientX, e.clientY]; };
       view.onclick = e => {
@@ -307,7 +313,7 @@
         if (e.target.closest(skip) || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 10 || Date.now() - SWIPED < 350) return;
         const r = card.getBoundingClientRect(), n = btns.length;
         const k = Math.min(n - 1, Math.max(0, Math.floor((e.clientX - r.left) / (r.width / n))));
-        flash(r, n, k, btns[k]); btns[k].click();
+        flash(btns[k]); btns[k].click();
       };
       // the first time on each side: its parts drawn over the card, a tap puts it away (and answers nothing); once per
       // account (08-tips.js), so another phone does not draw it again

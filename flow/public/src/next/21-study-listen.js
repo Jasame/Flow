@@ -188,7 +188,10 @@
           card.querySelectorAll(`[data-${k}]`).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         });
         card.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => {
-          TTS.rate = Number(b.dataset.rate); save('flow-next-rate', TTS.rate); NAR.audio.playbackRate = TTS.rate; NATIVE.retune();
+          const was = TTS.rate; TTS.rate = Number(b.dataset.rate); save('flow-next-rate', TTS.rate); NAR.audio.playbackRate = TTS.rate; NATIVE.retune();
+          // a recording changes speed as it plays; an AI-voice sentence is started again at the new speed (iPhones play it
+          // another way at other speeds)
+          const r = LONG.of(PKEY); if (r && !r.nm && !r.native && r.state === 'playing' && TTS.rate !== was) LONG.step(0);
           card.querySelectorAll('[data-rate]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); setBtn();
         });
         card.querySelectorAll('[data-voice]').forEach(b => b.onclick = async () => { if (b.disabled) return; closeSheet(); stopAll(); await setVoice(b.dataset.voice); listen(); toast('已切换为' + VOICE_LABELS[b.dataset.voice]); });
@@ -379,7 +382,8 @@
       const stop = () => { TTS.stop(); NAR.stop(); CLIP.stop(); };
       const play = slow => {
         stop(); const keep = TTS.rate; TTS.rate = slow ? 0.75 : keep;
-        if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, null); else TTS.say(stripLabel(ls[i]), null, null, { pack: id });
+        // the AI voice is asked for first and played later, so 慢速 goes along with the sentence, not through TTS.rate
+        if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, null); else TTS.say(stripLabel(ls[i]), null, null, { pack: id, rate: slow ? 0.75 : undefined });
         TTS.rate = keep;
       };
       function render() {
