@@ -73,6 +73,8 @@
   }
   // 全英文界面: a Chinese explanation set in a line of words stays Chinese (data-zh); a Chinese page keeps the bare text
   const zhPart = s => (uiLang() === 'en' ? `<span data-zh>${esc(s)}</span>` : esc(s));
+  // 全英文界面: the learner's own words are never looked up in the tables
+  const theirs = s => (uiLang() === 'en' && s ? `<span translate="no">${esc(s)}</span>` : esc(s));
   // a text with no English title keeps its Chinese one on an English page (the cards under a point, 轻松读's list)
   function keepZhNames() {
     if (uiLang() === 'en') view.querySelectorAll('.mini .t').forEach(t => { if (ZH_CHAR.test(t.textContent)) t.setAttribute('data-zh', ''); });
@@ -105,7 +107,7 @@
           ${n.unlocks.length ? `<i class="rel-arrow" aria-hidden="true"></i><div class="rel-step"><span class="tiny muted">接下来</span><span class="chips">${n.unlocks.map(u => nodeChip(u)).join('')}</span></div>` : ''}</div>
         ${n.related.confusable.length ? `<div class="stack-s"><div class="kicker">容易和它混</div>${n.related.confusable.map(x => `<div class="confuse"><div class="row between">${nodeChip(x)}<a class="btn small" href="#/mix/pair/${encodeURIComponent(n.id + ',' + x.id)}">辨析练习</a></div><div class="tiny muted" data-zh>${esc(x.how)}</div></div>`).join('')}</div>` : ''}
         ${n.related.together.length ? `<div class="stack-s"><div class="kicker">常和它一起出现</div><div class="chips">${n.related.together.map(x => nodeChip(x)).join('')}</div><span class="tiny muted">在同一篇材料里出现得最多的点，读到时可以留意它们怎么配合。</span></div>` : ''}</div>
-      ${n.notes.length ? `<div class="stack-s section"><h2 class="h2">AI 在你写作里看到的</h2>${n.notes.map(x => `<div class="knote"><span class="small">${x.kind === 'flag' ? '需要留意：' : '用对了'}${esc((x.detail.split('|')[1] || ''))}</span><span class="tiny muted">${uiLang() === 'en' ? dayMonth(new Date(x.created * 1000), true) : new Date(x.created * 1000).toLocaleDateString('zh-CN')}</span></div>`).join('')}</div>` : ''}
+      ${n.notes.length ? `<div class="stack-s section"><h2 class="h2">AI 在你写作里看到的</h2>${n.notes.map(x => `<div class="knote"><span class="small">${x.kind === 'flag' ? zhEn('需要留意：', 'Needs work: ') : '用对了'}${theirs(x.detail.split('|')[1] || '')}</span><span class="tiny muted">${uiLang() === 'en' ? dayMonth(new Date(x.created * 1000), true) : new Date(x.created * 1000).toLocaleDateString('zh-CN')}</span></div>`).join('')}</div>` : ''}
       ${n.examples.length ? `<div class="stack-s section"><h2 class="h2">在真实句子里看它</h2>${n.examples.map(x => `<a class="ex-quote" href="#/m/${encodeURIComponent(x.pack)}/read"><span>${esc(x.quote)}</span><div class="small muted" data-zh>${esc(x.explanation)}</div></a>`).join('')}</div>` : ''}
       ${n.materials.length ? `<div class="section"><div class="section-head"><h2 class="h2">在文章里练它</h2></div><div class="grid-list">${n.materials.map(m => miniCard(m)).join('')}</div></div>` : ''}`;
     keepZhNames();

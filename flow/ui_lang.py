@@ -106,7 +106,7 @@ ERRORS = {
     # chat_service.reserve: the day's AI use is full (the site's, or this account's; a paused account is below)
     '今天的 AI 用量已满，北京时间早上 {n} 点恢复。': "Today's AI use is full. It comes back at {1} a.m. Beijing time.",
     '本站今日 AI 调用额度已用完，请明天再来。': "The site's AI use for today is full. Please come back tomorrow.",
-    '你今天的 {n} 次 AI 调用已用完，北京时间早上 {n} 点重置。': 'You have used your {1} AI {1|call|calls} for today. They reset at {2} a.m. Beijing time.',
+    '你今天的 {n} 次 AI 调用已用完，北京时间早上 {n} 点重置。': 'You have used your {1} AI {1|call|calls} for today. The limit resets at {2} a.m. Beijing time.',
     # next_service.py: settings kept with the account
     '没有这个主题色': 'No such accent color',
     '没有这个语言': 'No such language',

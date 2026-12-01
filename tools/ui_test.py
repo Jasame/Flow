@@ -5301,6 +5301,14 @@ def english_grammar_walk(browser):
                 go(pg, '#/practice'); pg.evaluate("h => { location.hash = h; }", h)
                 pg.wait_for_selector('.sheet-card .auth'); pg.wait_for_timeout(400); clean(f'{what}, signed out', what.split()[-1] + '-signed-out')
                 pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+        # addresses that lead nowhere: what the server answers is in English too
+        for h in ('#/graph/nope', '#/mix/pair/tense-past,nope', '#/mix/topic/nope', '#/mix/exam/nope', '#/words/confuse/nope', '#/easy/nope'):
+            go(pg, '#/practice'); go(pg, h); pg.wait_for_timeout(200); clean(f'a wrong address {h}')
+        # the narrowest phones: nothing scrolls sideways at 320
+        pg.set_viewport_size({'width': 320, 'height': 568})
+        for k, h in enumerate(('#/graph', '#/graph/agreement-head', '#/placement', '#/mix/pair/tense-past,tense-perfect', '#/words/confuse', '#/easy', '#/import', '#/cards/mistake')):
+            if who or h not in ('#/import', '#/cards/mistake'):
+                go(pg, '#/practice'); go(pg, h); clean(f'{h} at 320', f'narrow-{k}')
         said = sorted({t for t in pg.evaluate('window.__said || []') if re.search('[㐀-鿿]', t.replace('语流', ''))})
         check(dev, f'{tag}: toasts and the screen reader line on the grammar pages are in English', not said, said[:8])
         print(f'INFO [{dev}] {tag}: on two lines: {sorted(wrapped)}', flush=True)
