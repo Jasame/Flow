@@ -122,6 +122,18 @@ class MarkingTests(Base):
 
 
 class SideEffectTests(Base):
+    def test_a_fix_across_two_sentences_or_too_long_is_left_out(self):
+        # 逐句改错 shows each fix under its sentence: one across a full stop would be shown nowhere, yet go into 错题本;
+        # one longer than a card takes would be counted but never kept (review 12-01)
+        odd = dict(REPLY, fixes=REPLY['fixes'][:1] + [{'from': 'late one week. We are', 'to': 'a week late. We are', 'why': 'x', 'node': None}])
+        body, st = self.mark({'type': 'email', 'text': EMAIL}, reply=odd)
+        self.assertEqual((st, [f['to'] for f in body['result']['fixes']]), (200, ['writing to tell you']))
+        self.assertEqual([x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']], ['writing to tell you'])
+        long_text = 'I think that ' + 'my friends and I ' * 12 + 'goes to the park every weekend.'
+        far = {'from': long_text[:-1], 'to': long_text[:-1].replace('goes', 'go'), 'why': 'x', 'node': None}  # over 160 characters
+        self.assertEqual(ws._fixes([far, {'from': 'goes to the park', 'to': 'go to the park'}], long_text, set()),
+                         [{'from': 'goes to the park', 'to': 'go to the park', 'why': '—', 'node': None}])
+
     def test_three_at_most_go_into_the_mistake_book(self):
         # the page shows every fix; 错题本 takes the first three of a piece (B7 12-01), and the page says so
         more = dict(REPLY, fixes=REPLY['fixes'][:3] + [{'from': 'very sorry about this', 'to': 'very sorry for this', 'why': 'sorry for', 'node': None}])

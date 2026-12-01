@@ -54,13 +54,15 @@ def _squash(s):
 
 def _fixes(raw, text, valid):
     """The model's corrections in output_service's format, only those whose 'from' the learner wrote (spaces and case
-    aside): a correction of something not in the text is not shown, and not put into 错题本."""
-    have, outl = _squash(text), []
+    aside) within one sentence: a correction of something not in the text, or across two sentences (逐句改错 shows each
+    under its sentence, so it would be shown nowhere), is not shown, and not put into 错题本. 'from' at most 160
+    characters, as a mistake card takes (skills_service.mistakes_from_changes), so the page's count is the cards'."""
+    have, outl = [_squash(x) for x in nx.sentences(text)], []
     for ch in (raw if isinstance(raw, list) else [])[:MAX_FIXES * 2]:
         if not isinstance(ch, dict) or not isinstance(ch.get('to'), str) or not ch['to'].strip() or not isinstance(ch.get('from'), str):
             continue
-        frm, to = ' '.join(ch['from'].split())[:200], ' '.join(ch['to'].split())[:200]
-        if not frm or frm.lower() == to.lower() or _squash(frm) not in have:
+        frm, to = ' '.join(ch['from'].split()), ' '.join(ch['to'].split())[:200]
+        if not frm or len(frm) > 160 or frm.lower() == to.lower() or not any(_squash(frm) in x for x in have):
             continue
         outl.append({'from': frm, 'to': to, 'why': out._clean(ch.get('why') or '—', 1, 300),
                      'node': ch.get('node') if ch.get('node') in valid else None})
