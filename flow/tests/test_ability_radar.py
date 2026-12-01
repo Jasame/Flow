@@ -108,6 +108,10 @@ class RadarTests(unittest.TestCase):
         self.assertIn('I very like', row['context'])
         detail = json.loads(self.c.execute("SELECT detail FROM next_assess WHERE skill='writing'").fetchone()[0])
         self.assertEqual(detail['rid'], 'assess-writing-0101')
+        # the result page's line about them, with its English (全英文模式; 2026-12-01 audit: it had none)
+        src = Path(app.ROOT) / 'public' / 'src' / 'next'
+        self.assertIn('改过的地方，已收进错题本', (src / '48-radar.js').read_text(encoding='utf-8'))
+        self.assertIn("'改过的地方，已收进错题本': 'Corrections, saved to your mistake log'", (src / '01-en-exam.js').read_text(encoding='utf-8'))
 
     def test_the_plan_works_on_the_widest_gap_and_asks_for_a_test_every_few_days(self):
         AR.set_goals(self.c, 1, {'goals': {k: 'B2' for k in ('listening', 'reading', 'speaking', 'writing')}})
