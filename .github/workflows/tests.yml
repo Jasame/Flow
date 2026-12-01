@@ -40,6 +40,7 @@ jobs:
     permissions:
       contents: read
       actions: write  # to dispatch the MSI probe; a fork's pull request gets a read-only token and never asks
+      pull-requests: read  # tools/main_guard.py check reads the label fix-main live
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
       web: ${{ steps.paths.outputs.web }}
@@ -54,6 +55,16 @@ jobs:
           if [ "${{ github.event_name }}" != pull_request ]; then printf 'ui=true\nweb=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --name-only HEAD^1 HEAD | tee /dev/stderr | python3 tools/run_tests.py --needs >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
+      - name: main is green (tools/main_guard.py check)
+        # 2026-11-26: #528 and #531 each passed on their own and turned main red together; every pull request merged in
+        # the next 50 minutes landed on a red main. While main's latest finished Tests run failed, a pull request's run
+        # stops here, takes no machine, and auto-merge waits; main-guard.yml re-runs it when main is green again. The
+        # pull request that fixes main gets the label fix-main (then a push, or re-run: the label is also read live).
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'fix-main')
+        env:
+          PR: ${{ github.event.number }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/main_guard.py check
       - name: The pull request takes back nothing merged in the last 48 hours (tools/check_undo.py)
         # 2026-11-26: #456, squashed onto an origin/main that had moved, took #450 back out of main. A pull request that
         # removes most of what another merged in the last 48 hours added and puts back what that one had replaced

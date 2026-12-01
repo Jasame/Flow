@@ -4708,6 +4708,11 @@ def shell_run(pw):
         check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, then 你写的 (what was typed, kept with it), one solid button (再练一次, back to that practice), how long it is kept',
               rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:2] == ['这次的结果', '你写的'] and rec['own'] == 'I think noise cancelling headphones are useful for work.' and rec['again'].endswith('/output') and rec['solid'] == 1
               and rec['foot'].startswith('练习记录保存 180 天；录音不保存。') and not rec['sideways'], rec)
+        # a correction that is not in 错题本 can be added from the record (phase 2): its card deleted, the record offers
+        # 加进错题本; after a tap the count says it is there again
+        added = pg.evaluate("""async id => { const s = await (await fetch('/api/session')).json(), post = (p, b) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.user.csrf }, body: JSON.stringify(b) }).then(r => r.json());
+          const one = await (await fetch('/api/next/history/' + id)).json(); return { each: one.fixes.each, total: one.fixes.total }; }""", mine[0][0].split('/')[-1])
+        check(dev, '练习记录: a record says for each correction whether it is in 错题本 (as many states as corrections)', len(added['each']) == added['total'], added)
         go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
         week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
         check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)
@@ -5186,7 +5191,7 @@ def start_run(pw):
 # Chinese left; the rest print what is left (全英文界面 第 1 段 adds them one by one). An iPhone SE, light and dark.
 LEAK_JS = r"""() => {
   const HAN = /[㐀-鿿豈-﫿]/, out = new Set();
-  const KEEP = /语流|AI 生成(?= · AI-generated)|AI 朗读(?= · AI voice)|读音由 AI 合成(?= · AI voice)|朗读由 AI 合成(?= · AI voice)|AI 合成(?= · AI voice)/g;
+  const KEEP = /语流|AI 生成(?= · AI-generated)|AI 朗读(?= · AI voice)|读音由 AI 合成(?= · AI voice)|朗读由 AI 合成(?= · AI voice)|录音由 AI 合成(?= · AI voice)|AI 合成(?= · AI voice)/g;
   const left = v => HAN.test(v.replace(KEEP, ''));
   const skip = el => !el || !!el.closest('[data-zh],[translate="no"],script,style,noscript,template,[hidden],[aria-hidden="true"]');
   const seen = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
@@ -5205,10 +5210,351 @@ LEAK_JS = r"""() => {
 EN_PAGES = ['#/', f'#/m/{PID}/listen', f'#/m/{PID}/read', f'#/m/{PID}/check', f'#/m/{PID}/output', f'#/m/{PID}/output/retell',
             f'#/m/{PID}/output/dialog', f'#/m/{PID}/output/translate', f'#/m/{PID}/output/essay', '#/library', '#/cards', '#/vocab/plan',
             '#/vocab/test', '#/review', '#/me', '#/me/habits', '#/practice', '#/today/edit',
+            '#/exam', '#/exam/cet6', '#/exam/cet4/banked', '#/exam/ielts/headings', '#/exam/cet4/reading',
+            '#/radar', '#/radar/goals', '#/radar/test', '#/radar/test/reading', '#/radar/test/listening', '#/radar/test/speaking', '#/radar/test/writing',
+            # the speaking pages and 发音入门
+            '#/sounds', '#/sounds/th-s', '#/speak', '#/speak/cafe-order', '#/speak/ielts', '#/speak/ielts/p1-mornings', '#/speak/ielts/p2-skill',
             '#/graph', '#/graph/voice-basic', '#/graph/tense-past', '#/placement', '#/mix', '#/mix/pair/tense-past,tense-perfect', '#/cards/mistake',
             '#/import', '#/easy', '#/words/confuse', '#/words/confuse/borrow-lend,make-do']
 EN_DONE = set(EN_PAGES)
 EN_ONCE = "try { if (!sessionStorage.getItem('en-set')) { sessionStorage.setItem('en-set', '1'); localStorage.setItem('flow-lang', JSON.stringify('en')); } } catch (e) {}"
+
+
+def english_exam_walk(pw):
+    """备考, 考试冲刺 and 能力雷达 in English (42-exam.js 42-sprint.js 48-radar.js), state by state on an iPhone SE: my exam's page
+    in every word-pace state (the answer of /api/next/exam changed on the way), one set of each kind of question type
+    handed in, a practice paper, my exam's sheet and the word plan's date line, the four skill tests through their
+    results (Chrome's fake microphone for 口语), and signed out. Grammar point names are the grammar pages' words."""
+    dev = 'english'
+    browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
+                                 args=['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
+
+    def context(who):
+        ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN',
+                                  bypass_csp=True, reduced_motion='reduce', service_workers='block')
+        ctx.add_init_script(EN_ONCE)
+        ctx.add_init_script("try { localStorage.setItem('flow-mic-explained', '1'); } catch (e) {}")
+        if who:
+            ctx.grant_permissions(['microphone'], origin=BASE)
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][who]['token'], 'url': BASE}])
+        else:
+            ctx.add_init_script(NO_INTRO)
+        pg = ctx.new_page(); errs = []
+        pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        pg.goto(BASE + '/', wait_until='load'); settle(pg)
+        return ctx, pg, errs
+
+    def state(pg, name, also=True, shot=True):
+        pg.wait_for_timeout(150)
+        names = pg.evaluate("[...document.querySelectorAll('a.nrow[href^=\"#/graph/\"] b')].map(b => b.textContent.trim())")
+        left = [x for x in pg.evaluate(LEAK_JS) if x not in names]
+        toast = pg.evaluate("(document.querySelector('.toast.show') || {}).textContent || ''")
+        if re.search('[\u3400-\u9fff]', toast):
+            left.append('toast: ' + toast)
+        wide = pg.evaluate('document.scrollingElement.scrollWidth - innerWidth')
+        if shot:
+            pg.screenshot(path=str(OUT / f'english-exam-{name}.png'), full_page=True)
+        check(dev, f'exam walk, {name}: English, nothing wider than the screen', also and not left and wide <= 1, (also, left[:8], wide))
+
+    def said(pg, sel):
+        return pg.evaluate('s => (document.querySelector(s) || {}).textContent || ""', sel)
+
+    try:
+        ctx, pg, errs = context('english-exam')
+        state(pg, 'today', 'CET-4' in said(pg, '.sprint-line') and 'left' in said(pg, '.sprint-line'))
+        # my exam's page, then each state of the countdown word plan (the page's own words for it)
+        go(pg, '#/exam'); pg.wait_for_selector('.sp-pace')
+        pg.click('.sp-others summary')
+        state(pg, 'mine')
+        change = {}
+
+        def paced(route):
+            res = route.fetch(); o = res.json()
+            if change and o.get('countdown'):
+                o['countdown'].update(change['cd'])
+                for e in o['exams']:
+                    if 'trend' in change:
+                        e['trend'] = e['trend'][:change['trend']]
+            route.fulfill(response=res, json=o)
+        mine = lambda url: url.split('?')[0].endswith('/api/next/exam')
+        pg.route(mine, paced)
+        base = dict(daily=40, left=3818, size=4500, need=60, suggest=40, suggest_reach=640, reach=600, review_days=1, too_many=False,
+                    plan_days=14, week_avg=12, days=19, plan_book_title='进阶词汇')
+        cases = [('past', {}, 0), ('today', {'days': 0}, 1), ('done', {}, None), ('no_date', {'date': None, 'days': None}, None),
+                 ('no_plan', {'too_many': True}, None), ('other_book', {'too_many': True, 'need': 1909}, None), ('on_time', {}, None),
+                 ('behind', {}, None)]
+        for status, more, sets in cases:
+            change.clear(); change['cd'] = {**base, 'last_new': '2026-12-20', 'finish': '2027-03-07', 'status': status, **more}
+            if sets is not None:
+                change['trend'] = sets
+            pg.reload(wait_until='load'); settle(pg); pg.wait_for_selector('.sp-pace.st-' + status, timeout=8000)  # (reloaded: the page keeps an answer two minutes)
+            state(pg, 'pace-' + status, shot=status in ('no_plan', 'on_time'))
+        pg.unroute(mine)
+        pg.reload(wait_until='load'); settle(pg); pg.wait_for_selector('.sp-pace [data-daily]', timeout=8000)
+        pg.click('.sp-pace [data-daily]'); pg.wait_for_selector('.toast.show'); state(pg, 'pace-changed', shot=False)
+        # a practice paper of another exam: the list with it open, answered in part, warned, the result with the explanations
+        go(pg, '#/exam/cet6'); pg.wait_for_selector('#exStart'); state(pg, 'list-open')
+        pg.click('#exStart'); pg.wait_for_selector('#exDone', timeout=10000); state(pg, 'paper')
+        pg.evaluate("() => [...document.querySelectorAll('.gq')].filter((q, i) => i % 3).forEach((q, i) => q.querySelectorAll('.ans')[i % 3].click())")
+        pg.click('#exDone'); state(pg, 'paper-warned', 'not answered' in said(pg, '#exDone'), shot=False)
+        pg.click('#exDone'); pg.wait_for_selector('.exam-score', timeout=10000)
+        pg.evaluate("() => document.querySelectorAll('#view details').forEach(d => { d.open = true; })")
+        state(pg, 'paper-result', pg.query_selector('.pit [data-zh]') is not None)
+        if pg.query_selector('#exAdd'):
+            pg.click('#exAdd'); pg.wait_for_function("() => !/[\u3400-\u9fff]/.test(document.getElementById('exAdd').textContent)", timeout=8000)
+            state(pg, 'paper-added', shot=False)
+        # one set of each kind of question type: as opened, the choosing sheet, warned, the result
+        for exam, tid in (('zk', 'cloze'), ('zk', 'dialog'), ('cet4', 'match'), ('ielts', 'headings'), ('ielts', 'tfng'), ('tem4', 'choice'),
+                          ('tem8', 'proof'), ('cet4', 'reading')):
+            go(pg, f'#/exam/{exam}/{tid}'); pg.wait_for_selector('#xtDone', timeout=8000)
+            state(pg, f'type-{exam}-{tid}')
+            if pg.query_selector('button.gap'):
+                pg.click('button.gap[data-gap="0"]'); pg.wait_for_selector('#sheetCard [data-pick]'); pg.click('#sheetCard [data-pick="0"]')
+                pg.wait_for_selector('#sheetCard [data-pick]', state='hidden')
+                pg.click('button.gap[data-gap="1"]'); pg.wait_for_selector('#sheetCard [data-pick="0"]')
+                state(pg, f'type-{exam}-{tid}-sheet', shot=tid in ('dialog', 'headings'))
+                pg.click('#sheetCard [data-close]'); pg.wait_for_selector('#sheetCard [data-pick]', state='hidden')
+            pg.evaluate("""() => { const lines = [...document.querySelectorAll('.xt-line')];
+                (lines.length ? lines.slice(1).map(l => l.querySelector('.xw')) : [...document.querySelectorAll('.xt-q')].slice(1).map(q => q.querySelector('.ans'))).forEach(b => b.click()); }""")
+            pg.click('#xtDone')
+            if not pg.query_selector('.xt .pit'):
+                state(pg, f'type-{exam}-{tid}-warned', shot=False)
+                pg.click('#xtDone')
+            pg.wait_for_selector('.xt .pit', timeout=8000)
+            pg.evaluate("() => document.querySelectorAll('#view details').forEach(d => { d.open = true; })")
+            state(pg, f'type-{exam}-{tid}-result', shot=tid in ('dialog', 'proof', 'reading'))
+        # the skill tests through their results, then the radar with them
+        go(pg, '#/radar/goals'); pg.click('[data-all="B2"]'); pg.click('#gSave'); pg.wait_for_selector('.toast.show'); state(pg, 'goals-saved', shot=False)
+        for kind in ('reading', 'listening'):
+            go(pg, '#/radar/test/' + kind); pg.wait_for_selector('#aNext', state='attached')
+            state(pg, f'test-{kind}')
+            for k in range(3):
+                if not pg.query_selector('#aNext'):
+                    break
+                if kind == 'listening':
+                    pg.click('#aPlay'); pg.wait_for_selector('.mini-player:not([hidden])', timeout=8000)
+                    state(pg, f'test-listening-playing-{k}', shot=k == 0)
+                    pg.click('.mini-player .close'); pg.wait_for_selector('#aQs', state='visible')
+                    state(pg, f'test-listening-questions-{k}', shot=k == 0)
+                pg.evaluate("() => document.querySelectorAll('.gq').forEach(q => q.querySelector('.ans').click())")
+                pg.click('#aNext'); pg.wait_for_timeout(500)
+            pg.wait_for_selector('.done-burst', timeout=8000); state(pg, f'test-{kind}-result')
+        go(pg, '#/radar/test/writing'); pg.click('#aGo'); pg.wait_for_selector('.toast.show'); state(pg, 'test-writing-short', shot=False)
+        pg.fill('#aText', ' '.join(['I write to say that I cannot come to class next week because I must visit my family.'] * 4))
+        pg.click('#aGo'); pg.wait_for_selector('.done-burst', timeout=15000); state(pg, 'test-writing-result')
+        go(pg, '#/radar/test/speaking'); pg.wait_for_selector('#aMic'); state(pg, 'test-speaking')
+        pg.click('#aMic'); pg.wait_for_timeout(1800); state(pg, 'test-speaking-recording', shot=False)
+        pg.click('#aMic'); pg.wait_for_selector('.done-burst', timeout=20000); state(pg, 'test-speaking-result')
+        go(pg, '#/radar'); pg.wait_for_selector('.rdr'); pg.click('#abFold summary'); pg.wait_for_selector('#abSlot .ab', timeout=8000)
+        state(pg, 'radar-tested')
+        go(pg, '#/radar/test'); state(pg, 'tests-after')
+        # the radar and the list of tests as they are weeks later (the answer changed on the way): due again, nothing measured
+        radar = lambda url: url.split('?')[0].endswith('/api/next/radar')
+        for name, one in (('due', {'assessed': time.time() - 40 * 86400, 'due': True, 'confidence': 'medium', 'score': 50, 'level': 'B1'}),
+                          ('fresh', {'assessed': time.time(), 'due': False, 'confidence': 'high', 'score': 100, 'level': 'B2'}),
+                          ('none', {'assessed': None, 'due': True, 'confidence': None, 'score': None, 'level': None, 'prev_score': None})):
+            def aged(route):
+                res = route.fetch(); o = res.json()
+                for d in o['dims']:
+                    d.update(one)
+                o['due'] = [d['id'] for d in o['dims'] if d['due']]
+                if name == 'none':
+                    o.update(gap=None, before=None, history=[], goals_chosen=False)
+                route.fulfill(response=res, json=o)
+            pg.route(radar, aged)
+            for h in ('#/radar', '#/radar/test'):
+                pg.goto(BASE + '/' + h, wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+                state(pg, f"radar-{name}{'-tests' if h.endswith('test') else ''}", shot=name == 'due')
+            pg.unroute(radar)
+        # a listening test whose text has no recording (read sentence by sentence), and a test with no text to give
+        test = lambda url: url.split('?')[0].endswith('/api/next/assess/test')
+
+        def silent(route):
+            res = route.fetch(); o = res.json()
+            for x in o['passages']:
+                x['audio']['voices'] = []
+            route.fulfill(response=res, json=o)
+        pg.route(test, silent)
+        pg.goto(BASE + '/#/radar/test/listening', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+        pg.click('#aPlay'); pg.wait_for_timeout(1500); state(pg, 'test-listening-no-recording', shot=False)
+        pg.unroute(test)
+        pg.route(test, lambda route: route.fulfill(json={'kind': 'reading', 'passages': [], 'minutes': 6}))
+        pg.goto(BASE + '/#/radar/test/reading', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
+        state(pg, 'test-empty', pg.query_selector('#view .empty') is not None, shot=False)
+        pg.unroute(test)
+        # my exam's sheet (from 我的), the word plan's date line, and no exam chosen
+        go(pg, '#/me'); state(pg, 'me', 'CET-4' in said(pg, '#meExamV'), shot=False)
+        pg.click('#meExam'); pg.wait_for_selector('#egSave'); state(pg, 'sheet')
+        pg.click('#sheetCard [data-close]'); pg.wait_for_selector('#egSave', state='hidden')
+        go(pg, '#/vocab/plan'); pg.wait_for_selector('#pxDate')
+        for name, days in (('far', 300), ('near', 30), ('close', 5), ('today', 0), ('past', -4), ('none', None)):
+            pg.evaluate("""d => { const e = document.getElementById('pxDate'); e.value = d == null ? '' : new Date(Date.now() + d * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+                e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }""", days)
+            state(pg, 'plan-' + name, shot=name == 'close')
+        go(pg, '#/me'); pg.click('#meExam'); pg.wait_for_selector('#egSave'); pg.click('#sheetCard [data-exam=""]'); pg.click('#egSave')
+        pg.wait_for_selector('.toast.show'); state(pg, 'no-exam-saved', shot=False)
+        go(pg, '#/exam'); pg.wait_for_selector('#exInvite'); state(pg, 'no-exam')
+        # from the list: another exam's word book taken, then that exam set as mine
+        go(pg, '#/exam/cet6'); pg.wait_for_selector('#exBook'); pg.click('#exBook')
+        pg.wait_for_selector('.toast.show'); state(pg, 'list-book-changed', 'new words a day' in said(pg, '.toast.show'), shot=False)
+        pg.wait_for_selector('#exGoal'); pg.click('#exGoal'); pg.wait_for_selector('.sp-pace'); state(pg, 'list-goal-set', shot=False)
+        check(dev, 'exam walk: no script errors', not errs, errs[:3])
+        ctx.close()
+        ctx, pg, errs = context(None)
+        for h in ('#/exam', '#/exam/cet4'):
+            go(pg, h); state(pg, 'out' + h[1:].replace('/', '-'), shot=h == '#/exam/cet4')
+        for h in ('#/radar', '#/radar/goals', '#/radar/test', '#/radar/test/reading', '#/radar/test/speaking'):
+            pg.goto(BASE + '/' + h, wait_until='load'); pg.wait_for_selector('#sheetCard', state='visible', timeout=8000)  # the sign-in sheet says why
+            state(pg, 'out' + h[1:].replace('/', '-'), shot=h == '#/radar')
+        go(pg, '#/exam/cet4/banked'); pg.click('#xtDone'); pg.click('#xtDone'); pg.wait_for_selector('.xt .pit'); state(pg, 'out-type-result', shot=False)
+        go(pg, '#/exam/cet4'); pg.click('#exStart'); pg.wait_for_selector('#exDone', timeout=10000); pg.click('#exDone'); pg.click('#exDone')
+        pg.wait_for_selector('.exam-score'); state(pg, 'out-paper-result', shot=False)
+        check(dev, 'exam walk, signed out: no script errors', not errs, errs[:3])
+        ctx.close()
+    finally:
+        browser.close()
+
+
+def english_speak_walk(pw, dev):
+    """全英文界面, the speaking pages in use: round 2 and swapped roles, a scene to its summary, 雅思 Part 1 and 2 to their
+    estimates, 听辨练习 and a spoken word, the errors, signed out. A fake microphone; muted."""
+    browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
+                                 args=['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
+    errs = []
+
+    def open_page(learner):
+        ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True,
+                                  reduced_motion='reduce', permissions=['microphone'])
+        if learner:
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][learner]['token'], 'url': BASE}])
+        ctx.add_init_script(EN_ONCE)
+        pg = ctx.new_page()
+        pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+        return ctx, pg
+
+    def state(pg, name):
+        pg.wait_for_timeout(300)
+        left = pg.evaluate(LEAK_JS)
+        wide = pg.evaluate("document.scrollingElement.scrollWidth - innerWidth")
+        pg.screenshot(path=str(OUT / f"english-speak-{re.sub('[^a-z0-9]+', '-', name.lower()).strip('-')}.png"), full_page=True)
+        check(dev, f'speaking, {name}: no Chinese left, no sideways scrolling', not left and wide <= 1, (left[:8], wide))
+
+    def answer(res):  # a route's handler (one argument: Playwright hands a second one the request)
+        return lambda r: r.fulfill(json={'result': res})
+
+    def talk(pg, name):
+        pg.click('#dlgStart'); pg.wait_for_selector('.msg.ai', timeout=15000)
+        pg.fill('#dlgText', 'Small'); pg.click('#dlgSend'); pg.wait_for_selector('.msg.me', timeout=15000)
+        pg.wait_for_selector('#dlgSend:not([disabled])'); state(pg, f'{name} under way')
+        pg.click('#dlgEnd'); pg.wait_for_selector('#dlgOut .result', timeout=15000); state(pg, f'{name}, the summary')
+
+    try:
+        ctx, pg = open_page('english-speak')
+        pg.goto(BASE + '/#/speak', wait_until='load'); settle(pg); state(pg, 'the route after some rounds')
+        go(pg, '#/speak/cafe-order'); state(pg, 'round 2')
+        talk(pg, 'round 2')
+        go(pg, '#/speak/ask-way'); state(pg, 'swapped roles')
+        pg.route('**/api/next/dialog', lambda r: r.fulfill(status=400, json={'error': 'The conversation is too long. End this round first'}))
+        pg.click('#dlgStart'); pg.wait_for_selector('#toast.show'); state(pg, 'a scene that does not start')
+        pg.unroute('**/api/next/dialog')
+        go(pg, '#/speak/nothing'); state(pg, 'no such scene')
+        go(pg, '#/speak/ielts'); state(pg, 'the IELTS list after a score')
+        go(pg, '#/speak/ielts/p1-mornings'); pg.click('#ieStart'); pg.wait_for_selector('.msg.ai')
+        pg.click('#ieEnd'); pg.wait_for_selector('#toast.show'); state(pg, 'IELTS Part 1, ending too early')
+        for n in range(1, 5):
+            pg.wait_for_selector('#ieSend:not([disabled])')
+            pg.fill('#ieText', 'I usually make coffee first, because it wakes me up.'); pg.click('#ieSend')
+            pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d" % n, timeout=15000)
+        pg.wait_for_selector('.ielts-fb', timeout=15000)
+        pg.evaluate("document.querySelectorAll('#view details').forEach(d => { d.open = true; })"); state(pg, 'IELTS Part 1 feedback')
+        go(pg, '#/speak/ielts/p2-skill'); pg.click('#p2Start'); pg.wait_for_selector('#micGo'); state(pg, 'the microphone sheet')
+        pg.click('#micGo'); pg.wait_for_selector('#p2Notes', timeout=10000); state(pg, 'IELTS Part 2 preparing')
+        pg.click('#p2Go'); pg.wait_for_selector('#p2Done'); state(pg, 'IELTS Part 2 recording')
+        pg.wait_for_timeout(6000); pg.click('#p2Done'); pg.wait_for_selector('.ielts-fb', timeout=20000); state(pg, 'IELTS Part 2 feedback')
+        go(pg, '#/speak/ielts/p2-place'); pg.click('#p2Type'); pg.fill('#p2Txt', 'Too short.'); pg.click('#p2Send')
+        pg.wait_for_selector('#toast.show'); state(pg, 'IELTS Part 2 typing too little')
+        pg.fill('#p2Txt', 'I like the small park near my home. ' * 4); pg.click('#p2Send')
+        pg.wait_for_selector('.ielts-fb', timeout=20000); state(pg, 'IELTS Part 2 typed feedback')
+        go(pg, '#/sounds/th-s'); pg.click('#r0-0'); pg.wait_for_timeout(900); pg.click('#r0-0')
+        pg.wait_for_selector('#o0-0 .ok-mark, #o0-0 .bad-mark', timeout=15000); state(pg, 'a word said')
+        pg.click('#quiz'); pg.wait_for_selector('.review'); state(pg, 'a listening quiz round')
+        for n in range(10):
+            pg.wait_for_selector('.review [data-k]:not([disabled])'); pg.click('.review [data-k="0"]'); pg.wait_for_timeout(1250)
+        pg.wait_for_selector('.done-card'); state(pg, 'the listening quiz result')
+        pg.evaluate("window.__random = Math.random; Math.random = () => 0.1")  # the first word of a pair is always the one played
+        for k, name in ((0, 'all right'), (1, 'all wrong')):  # then: the words missed, what to listen for
+            pg.click('#again')
+            for n in range(10):
+                pg.wait_for_selector('.review [data-k]:not([disabled])'); pg.click(f'.review [data-k="{k}"]'); pg.wait_for_timeout(1200 if k else 600)
+            pg.wait_for_selector('.done-card'); state(pg, f'the listening quiz, {name}')
+        pg.evaluate("Math.random = window.__random")
+        # a word said wrong: the three lines under the button's toast (a reference, once, twice and filed)
+        go(pg, '#/sounds'); go(pg, '#/sounds/th-s')  # the quiz was drawn on the group's own address
+        for name, extra in (('a reference', {'tentative': True}), ('once', {}), ('twice', {'confirmed': True}),
+                            ('twice, the tip in Chinese', {'confirmed': True, 'tip': '舌尖放在上下齿之间', 'note': '听起来像 sink，不像 think'})):
+            res = {'heard': 'sink', 'ok': False, 'note': 'It sounded like sink.', 'tip': 'Put your tongue between your teeth.', 'tentative': False, 'confirmed': False, **extra}
+            pg.route('**/api/next/say', answer(res))
+            pg.click('#r0-0'); pg.wait_for_timeout(700); pg.click('#r0-0'); pg.wait_for_selector('#toast.show'); state(pg, f'a word said wrong, {name}')
+            pg.unroute('**/api/next/say'); pg.evaluate("document.querySelector('#toast').classList.remove('show')")
+        # a scene's other turns: a recording that does not go through, slower and harder, a full round, a task not met
+        go(pg, '#/speak/cafe-order'); pg.click('#dlgStart'); pg.wait_for_selector('.msg.ai', timeout=15000)
+        pg.click('#dlgEnd'); pg.wait_for_selector('#toast.show'); state(pg, 'ending a scene before saying anything')
+        held = []
+        pg.route('**/api/next/dialog', lambda r: held.append(r))
+        pg.click('#dlgMic'); pg.wait_for_timeout(900); pg.click('#dlgMic'); pg.wait_for_selector('.dlg-wait'); pg.wait_for_timeout(1200); state(pg, 'waiting for a reply')
+        held.pop().fulfill(status=503, json={'error': 'The AI service is busy. Try again later'})
+        pg.wait_for_selector('.dlg-wait button'); state(pg, 'a recording not sent')
+        pg.unroute('**/api/next/dialog')
+        turn = {'heard': 'Small one.', 'reply': 'Sure. Anything else?', 'correction': {'original': 'Small one', 'better': 'A small one, please', 'why': 'Add an article.'}, 'hint': '', 'say': 'A small one, please.', 'pace': 'easier'}
+        for n in range(1, 9):
+            res = turn if n % 2 else {**turn, 'correction': None, 'hint': 'Say if it is to go.', 'say': '' if n == 2 else turn['say'], 'pace': 'harder'}
+            pg.route('**/api/next/dialog', answer(res))
+            pg.fill('#dlgText', 'Small one.'); pg.click('#dlgSend'); pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d" % n)
+            pg.unroute('**/api/next/dialog')
+            if n in (1, 2, 5, 8):
+                pg.wait_for_timeout(2500 if n == 8 else 0); state(pg, f'a scene, line {n}')
+        end = {'summary': 'You did well.', 'good': ['A small one, please.'], 'fixes': [{'from': 'Small one', 'to': 'A small one', 'why': 'Article.'}],
+               'expressions': [{'text': 'to go', 'meaning': '带走'}], 'score': 0.7, 'challenge': '问店员一个关于菜单的问题', 'challenge_met': False}
+        pg.route('**/api/next/dialog', lambda r: r.fulfill(json={'result': end}))
+        pg.click('#dlgEnd'); pg.wait_for_selector('#dlgOut .result'); state(pg, 'a full round, the task not met')
+        pg.unroute('**/api/next/dialog')
+        # the AI not answering: 雅思 Part 1 and Part 2 offer another try; a recording too short; no microphone
+        busy = lambda r: r.fulfill(status=503, json={'error': 'The AI service is busy. Try again later'})
+        go(pg, '#/speak/ielts/p1-food'); pg.click('#ieStart'); pg.wait_for_selector('.msg.ai')
+        pg.fill('#ieText', 'Yes, I cook at home.'); pg.click('#ieSend'); pg.wait_for_selector('.msg.me', timeout=15000); pg.wait_for_selector('#ieSend:not([disabled])')
+        pg.route('**/api/next/ielts', lambda r: busy(r) if r.request.method == 'POST' else r.continue_())
+        pg.click('#ieEnd'); pg.wait_for_selector('#ieRetry'); state(pg, 'IELTS Part 1, no feedback')
+        pg.unroute('**/api/next/ielts')
+        go(pg, '#/speak/ielts/p2-object'); pg.click('#p2Start'); pg.wait_for_selector('#p2Notes'); pg.fill('#p2Notes', 'watch')
+        pg.click('#p2Go'); pg.wait_for_selector('#p2Done'); state(pg, 'IELTS Part 2 recording with notes')
+        pg.click('#p2Done'); pg.wait_for_selector('#p2Re'); state(pg, 'IELTS Part 2, too short')
+        pg.click('#p2Re'); pg.wait_for_selector('#p2Type')
+        pg.route('**/api/next/ielts', lambda r: busy(r) if r.request.method == 'POST' else r.continue_())
+        pg.click('#p2Type'); pg.fill('#p2Txt', 'I like my old watch very much. ' * 4); pg.click('#p2Send'); pg.wait_for_selector('#p2Retry'); state(pg, 'IELTS Part 2, no feedback')
+        pg.unroute('**/api/next/ielts')
+        go(pg, '#/speak/ielts/p2-place'); pg.evaluate("() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('no')); }")
+        pg.click('#p2Start'); pg.wait_for_selector('#toast.show'); state(pg, 'no microphone access')
+        go(pg, '#/speak/ielts/nothing'); state(pg, 'no such IELTS practice')
+        # 70-learner.js on other pages: the level suggestion and the ability list
+        go(pg, '#/radar'); pg.click('#abFold summary'); pg.wait_for_selector('#ability')
+        left = pg.evaluate(LEAK_JS.replace('document.body, NodeFilter', "document.querySelector('#abSlot'), NodeFilter").replace("document.querySelectorAll('[aria-label]", "document.querySelectorAll('#abSlot [aria-label]"))
+        check(dev, 'speaking, the ability list: no Chinese left', not left, left[:8])
+        # an iPhone SE of 320 px: the speaking pages stay inside it
+        pg.set_viewport_size({'width': 320, 'height': 568})
+        for h in ('#/speak', '#/speak/ask-way', '#/speak/ielts', '#/speak/ielts/p1-mornings', '#/speak/ielts/p2-skill', '#/sounds', '#/sounds/th-z', '#/sounds/final-voicing'):
+            go(pg, h); state(pg, f'320 wide {h}')
+        ctx.close()
+        ctx, pg = open_page(None)
+        pg.goto(BASE + '/#/speak/cafe-order', wait_until='load'); settle(pg)
+        pg.click('#dlgStart'); pg.wait_for_timeout(700); state(pg, 'signed out, starting a scene')
+        for h, sel in (('#/speak/ielts/p1-mornings', '#ieStart'), ('#/speak/ielts/p2-skill', '#p2Start'), ('#/speak/ielts/p2-skill', '#p2Type')):
+            pg.goto(BASE + '/' + h, wait_until='load'); pg.reload(); settle(pg)
+            pg.click(sel); pg.wait_for_timeout(700); state(pg, f'signed out, {sel[1:]}')
+        pg.goto(BASE + '/#/sounds/v-w', wait_until='load'); pg.reload(); settle(pg); state(pg, 'signed out, a sound group')
+        check(dev, 'speaking in English: no script errors', not errs, errs[:3])
+        ctx.close()
+    finally:
+        browser.close()
 
 
 def english_grammar_walk(browser):
@@ -5398,6 +5744,7 @@ def english_run(pw):
                 check(dev, f'{h}: no sideways scrolling in English', wide <= 1, wide)
             check(dev, f'{scheme}: no script errors on the English pages', not errs, errs[:3])
             ctx.close()
+        english_exam_walk(pw)
         english_grammar_walk(browser)
         # 看中文 under an AI explanation (31-ex-zh.js): the rewrite's result, its button in both languages, the Chinese under each line
         ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
@@ -5422,6 +5769,7 @@ def english_run(pw):
             check(dev, '看中文: tapped again, the Chinese is hidden', pg.evaluate("[...document.querySelectorAll('.result .ex-zh')].every(x => !x.offsetParent)"))
         check(dev, '看中文: no script errors', not errs, errs[:3])
         ctx.close()
+        english_speak_walk(pw, dev)
         # a new account's first page (选方向和目标, nothing set yet) in English: the device's choice, no profile to keep it
         ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['english-fresh']['token'], 'url': BASE}])

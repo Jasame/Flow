@@ -10,6 +10,7 @@ rounds bring back the challenge. Once every scene has been done, 「下一个」
 practised at least REPEAT_DAYS ago, the one that went least well first, so speaking never drops out of the plan.
 A round is a day on which the scene was finished.
 """
+import ui_lang
 
 # id -> level, title, English title, AI's part, learner's part, brief (Chinese), scene for the AI (English), goals, useful expressions
 SCENES = {
@@ -88,6 +89,12 @@ SCENES = {
 }
 ORDER = ('A2', 'B1', 'B2', 'C1')
 REPEAT_DAYS = 14
+
+# 全英文界面: the two parts as an English page names them (listing); the AI is given the Chinese either way (pack)
+ROLES_EN = {'咖啡店店员': 'Barista', '顾客': 'Customer', '路人': 'Local', '问路的游客': 'Visitor', '前台接待': 'Receptionist',
+            '住客': 'Guest', '医生': 'Doctor', '病人': 'Patient', '房东': 'Landlord', '想租房的人': 'Renter', '店员': 'Shop clerk',
+            '组员': 'Teammate', '餐厅接待': 'Host', '订位的人': 'Caller', '面试官': 'Interviewer', '求职者': 'Applicant',
+            '同事': 'Coworker', '租客': 'Tenant', '听众（部门主管）': 'Department head', '汇报人': 'Presenter'}
 
 # round 2 (and later even rounds): one more thing to do, in Chinese, as the learner sees it
 CHALLENGE = {
@@ -211,10 +218,12 @@ def listing(c, uid, level=None, now=None):
     now = now or time.time()
     hist = _history(c, uid)
     items = []
+    en = ui_lang.lang() == 'en'  # an English page: the scene's English name alone, the parts in English
+    part = lambda r: ROLES_EN.get(r, r) if en else r
     for k, s in sorted(SCENES.items(), key=lambda kv: ORDER.index(kv[1][0])):
         h = hist.get(k, {'rounds': 0, 'last': 0, 'score': None})
         mode = mode_of(h['rounds'] + 1)
-        items.append({'id': k, 'level': s[0], 'title': s[1], 'title_en': s[2], 'ai': s[3], 'me': s[4], 'brief': s[5], 'goals': s[7],
+        items.append({'id': k, 'level': s[0], 'title': s[2] if en else s[1], 'title_en': '' if en else s[2], 'ai': part(s[3]), 'me': part(s[4]), 'brief': s[5], 'goals': s[7],
                       'useful': [{'text': u[0], 'meaning': u[1]} for u in s[8]], 'done': h['rounds'] > 0, 'rounds': h['rounds'],
                       'round': h['rounds'] + 1, 'mode': mode, 'challenge': CHALLENGE[k] if mode == 'challenge' else '',
                       'swap_goals': SWAP[k] if mode == 'swap' else []})

@@ -3,7 +3,7 @@ import unittest, tempfile, sys, json, time, os
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app, next_service as nx, ability_radar as AR, grammar_bank as GB, vocab_service as vs
+import app, next_service as nx, ability_radar as AR, grammar_bank as GB, vocab_service as vs, ui_lang
 
 DAY = 86400
 
@@ -111,6 +111,18 @@ class RadarTests(unittest.TestCase):
         self.c.execute('UPDATE next_radar SET created=created-8*86400'); self.c.commit()
         AR.radar(self.c, 1); self.assertEqual(n(), 2)
         self.assertEqual(len(AR.radar(self.c, 1)['history']), 2)
+
+    def test_an_english_page_reads_the_task_in_english_and_the_ai_gets_the_same_question(self):
+        self.assertEqual({q for kind in AR.TASKS.values() for lv in kind.values() for _, q in lv}, set(AR.TASK_EN))
+        zh, _ = AR.task(self.c, 1, 'writing', seed=1)
+        ui_lang.use('en')
+        try:
+            en, _ = AR.task(self.c, 1, 'writing', seed=1)
+        finally:
+            ui_lang.use('zh')
+        self.assertEqual((en['question'], en['level']), (zh['question'], zh['level']))
+        self.assertEqual((en['task'], en['limit']), (AR.TASK_EN[en['question']], '80–180 English words'))
+        self.assertEqual(zh['limit'], '80–180 个英文词')
 
 
 if __name__ == '__main__':

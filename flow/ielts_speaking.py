@@ -11,8 +11,10 @@ Part 2: one recording of up to two minutes (or typed, then pronunciation is not 
 """
 import math
 
+import ai_lang  # 全英文界面: an English page's marking in English (ai_lang.py)
 import next_service as nx
 import skills_service as sk
+import ui_lang
 
 CRITERIA = (('fc', '流利与连贯', 'Fluency and Coherence'), ('lr', '词汇', 'Lexical Resource'),
             ('gra', '语法', 'Grammatical Range and Accuracy'), ('p', '发音', 'Pronunciation'))
@@ -115,12 +117,18 @@ def cefr(b):
     return None if b is None else 'A2' if b < 4 else 'B1' if b < 5.5 else 'B2' if b < 7 else 'C1'
 
 
+def _names(v):
+    """A Part 1 topic's name as the page shows it: an English page gets the English one alone (全英文界面)."""
+    en = ui_lang.lang() == 'en'
+    return {'title': v[1] if en else v[0], 'title_en': '' if en else v[1]}
+
+
 def listing(c, uid):
     last = {}
     if uid:
         for r in c.execute("SELECT pack, score, created FROM next_skill_events WHERE user_id=? AND kind='ielts' ORDER BY created", (uid,)):
             last[r['pack']] = round(r['score'] * 18) / 2  # the overall band was logged as band / 9
-    p1 = [{'id': k, 'title': v[0], 'title_en': v[1], 'questions': list(v[2]), 'last': last.get(pack_id(1, k))} for k, v in PART1.items()]
+    p1 = [{'id': k, **_names(v), 'questions': list(v[2]), 'last': last.get(pack_id(1, k))} for k, v in PART1.items()]
     p2 = [{'id': k, 'title': v[0], 'task': v[1], 'points': list(v[2]), 'last_point': v[3], 'last': last.get(pack_id(2, k))} for k, v in PART2.items()]
     return {'part1': p1, 'part2': p2, 'criteria': [{'id': k, 'title': zh, 'en': en} for k, zh, en in CRITERIA],
             'notice': NOTICE, 'prep': PREP_SECONDS, 'talk': TALK_SECONDS, 'done': len(last)}
@@ -139,13 +147,34 @@ def next_part1(c, uid):
     last = {r['pack']: r['t'] for r in c.execute("SELECT pack, MAX(created) t FROM next_skill_events WHERE user_id=? AND kind='ielts' "
                                                  "AND pack LIKE 'ielts-p1-%' GROUP BY pack", (uid,))}
     key = min(PART1, key=lambda k: (pack_id(1, k) in last, last.get(pack_id(1, k), 0)))
-    return {'id': key, 'title': PART1[key][0], 'title_en': PART1[key][1], 'round': len(last) >= len(PART1)}
+    return {'id': key, **_names(PART1[key]), 'round': len(last) >= len(PART1)}
 
 
 def _clean(v, lo=0, hi=600, code='text_empty', default=None):
     """A field a model wrote: cut when long, Shape(code) when missing (output_service._clean)."""
     from lab_service import mtext
     return mtext(v, lo, hi, code, default)
+
+
+def system_feedback():
+    """The examiner's role line: as written on a Chinese page; on an English page the explanations are asked in English."""
+    return SYSTEM_FEEDBACK.replace('都用中文', '都用' + ai_lang.word())
+
+
+def feedback_json():
+    """The answer's shape, its explanation fields asked in the page's language."""
+    return FEEDBACK_JSON.replace('中文', ai_lang.word())
+
+
+def _ask(system, user):
+    """An English page's request names the language last, in the system prompt and in the user message (ai_lang);
+    a Chinese page's goes out as written."""
+    return system + ai_lang.tail(), user + (ai_lang.LAST if ai_lang.en() else '')
+
+
+def _room(n):
+    """How long an explanation may be before it is cut: English takes about twice the characters."""
+    return n * 2 if ai_lang.en() else n
 
 
 def _feedback(raw, spoken, valid):
@@ -162,8 +191,8 @@ def _feedback(raw, spoken, valid):
     crit = []
     for k, zh, en in CRITERIA:
         n = notes.get(k) if isinstance(notes.get(k), dict) and bands[k] is not None else {}  # nothing heard: no notes on sounds
-        crit.append({'id': k, 'title': zh, 'en': en, 'band': bands[k], 'good': _clean(n.get('good') or '', 0, 200), 'next': _clean(n.get('next') or '', 0, 200)})
-    return {'overall': overall(bands), 'criteria': crit, 'summary': _clean(raw.get('summary') or '', 0, 400),
+        crit.append({'id': k, 'title': zh, 'en': en, 'band': bands[k], 'good': _clean(n.get('good') or '', 0, _room(200)), 'next': _clean(n.get('next') or '', 0, _room(200))})
+    return {'overall': overall(bands), 'criteria': crit, 'summary': _clean(raw.get('summary') or '', 0, _room(400)),
             'fixes': _fixes(raw.get('fixes'), valid)[:4], 'model': _clean(raw.get('model') or '', 0, 1600),
             'spoken': bool(spoken), 'notice': NOTICE}
 
@@ -190,20 +219,21 @@ def answer(c, uid, data):
     question = PART1[topic][2][q]
     system = ('你在陪一位中国学习者练雅思口语 Part 1。考官问了一个问题，学习者刚回答。' +
               ('先忠实转写录音里学习者说的英文，听不清的部分写 [听不清]，不要补全。' if audio else '') +
-              '然后：better 是在学习者原意上更自然、更像 7 分的回答（英文，1–3 句，保留原意和内容，不要另编经历），why 用一句中文说明主要改了什么；'
-              '回答已经很好就给 null。note 是留给最后评分用的简短中文记录：流利度、语法、用词' + ('、发音（只写有把握的）' if audio else '') +
+              '然后：better 是在学习者原意上更自然、更像 7 分的回答（英文，1–3 句，保留原意和内容，不要另编经历），why 用一句' + ai_lang.word() + '说明主要改了什么；'
+              '回答已经很好就给 null。note 是留给最后评分用的简短' + ai_lang.word() + '记录：流利度、语法、用词' + ('、发音（只写有把握的）' if audio else '') +
               '各一两个具体观察。只输出 JSON。')
     user = ('考官的问题：' + question + ('\n\n学习者的回答是一段录音。' if audio else '\n\n学习者的回答：' + text) +
-            '\n\n输出 JSON：{' + ('"heard":"转写",' if audio else '') + '"better":{"text":"更好的回答","why":"中文说明"} 或 null,"note":"不超过 100 字的中文记录"}')
+            '\n\n输出 JSON：{' + ('"heard":"转写",' if audio else '') + '"better":{"text":"更好的回答","why":"' + ai_lang.word() + '说明"} 或 null,"note":"不超过 100 字的' + ai_lang.word() + '记录"}')
 
     def convert(raw):
         if not isinstance(raw, dict):
             raise ValueError('bad')
         b = raw.get('better')
-        better = {'text': _clean(b.get('text'), 1, 500), 'why': _clean(b.get('why') or '', 0, 200)} if isinstance(b, dict) and isinstance(b.get('text'), str) and nx.WORD.search(b['text']) else None
-        return {'heard': __import__('lab_service').mheard(raw.get('heard'), 1200) if audio else text, 'better': better, 'note': _clean(raw.get('note') or '', 0, 240)}
+        better = {'text': _clean(b.get('text'), 1, 500), 'why': _clean(b.get('why') or '', 0, _room(200))} if isinstance(b, dict) and isinstance(b.get('text'), str) and nx.WORD.search(b['text']) else None
+        return {'heard': __import__('lab_service').mheard(raw.get('heard'), 1200) if audio else text, 'better': better, 'note': _clean(raw.get('note') or '', 0, _room(240))}
 
     spec = {'part': 1, 'topic': topic, 'q': q, 'text': text, 'audio': bool(audio)}
+    system, user = _ask(system, user)
     return _ai(c, uid, data, 'next-ielts', pack_id(1, topic), 'speaking', spec, system, user, convert, audio)
 
 
@@ -223,12 +253,12 @@ def part1_feedback(c, uid, data):
         note = a.get('note') if isinstance(a.get('note'), str) else ''
         said = bool(a.get('spoken'))
         spoken = spoken or said
-        rows.append(f"问题 {a['q'] + 1}：{qs[a['q']]}\n回答（{'录音的转写' if said else '打字'}）：{a['text']}\n听回答时的记录：{note[:240] or '无'}")
+        rows.append(f"问题 {a['q'] + 1}：{qs[a['q']]}\n回答（{'录音的转写' if said else '打字'}）：{a['text']}\n听回答时的记录：{note[:_room(240)] or '无'}")
     valid = set(nx.nodes_meta(c))
-    system = SYSTEM_FEEDBACK + ('发音只能根据录音判断：根据「听回答时的记录」里关于发音的观察给 p；' if spoken else '这次全部是打字作答，没有录音，p 填 null。') + \
+    system = system_feedback() + ('发音只能根据录音判断：根据「听回答时的记录」里关于发音的观察给 p；' if spoken else '这次全部是打字作答，没有录音，p 填 null。') + \
         'Part 1 的回答不需要很长，但要直接回答并给出理由或例子。最后给一段示范回答（model，英文，针对其中最值得改进的一个问题，2–4 句）。'
     user = ('雅思口语 Part 1 · 话题：' + PART1[topic][1] + '\n\n' + '\n\n'.join(rows) +
-            '\n\n输出 JSON：{' + FEEDBACK_JSON + ',"model":"示范回答（英文）","model_q":示范回答针对的问题序号（从 1 开始）}')
+            '\n\n输出 JSON：{' + feedback_json() + ',"model":"示范回答（英文）","model_q":示范回答针对的问题序号（从 1 开始）}')
 
     def convert(raw):
         out = _feedback(raw, spoken, valid)
@@ -238,6 +268,7 @@ def part1_feedback(c, uid, data):
         return out
 
     spec = {'part': 1, 'topic': topic, 'answers': [[a['q'], a['text'], bool(a.get('spoken'))] for a in ans]}
+    system, user = _ask(system, user)
     result, status = _ai(c, uid, data, 'next-ielts', pack_id(1, topic), 'speaking', spec, system, user, convert)
     return _record(c, uid, result, status, pack_id(1, topic))
 
@@ -260,11 +291,11 @@ def part2_talk(c, uid, data):
     spoken = bool(audio)
     long_turn = (f'学习者准备了 1 分钟，然后说了 {secs} 秒（要求 1–2 分钟，考官 2 分钟时会打断；明显不到 1 分钟、说不下去会影响流利与连贯）。'
                  if spoken else '学习者没有录音，是打字作答的（这时不评发音、不看时长）。')
-    system = SYSTEM_FEEDBACK + ('先忠实转写录音（transcript），听不清的部分写 [听不清]，不要补全。' if spoken else '这次是打字作答，p 填 null。') + \
+    system = system_feedback() + ('先忠实转写录音（transcript），听不清的部分写 [听不清]，不要补全。' if spoken else '这次是打字作答，p 填 null。') + \
         '看学习者有没有覆盖话题卡上的要点、能不能连贯地展开。最后给一段同一张话题卡的示范回答（model，英文，约 180–220 词，7 分左右，用学习者学得会的说法）。'
     user = ('雅思口语 Part 2 · 话题卡：\n' + card_text(card) + '\n\n' + long_turn +
             ('' if spoken else '\n\n学习者的回答：\n' + text) +
-            '\n\n输出 JSON：{' + ('"transcript":"转写",' if spoken else '') + FEEDBACK_JSON + ',"covered":[话题卡 4 个要点各有没有讲到，true/false],"model":"示范回答（英文）"}')
+            '\n\n输出 JSON：{' + ('"transcript":"转写",' if spoken else '') + feedback_json() + ',"covered":[话题卡 4 个要点各有没有讲到，true/false],"model":"示范回答（英文）"}')
 
     def convert(raw):
         out = _feedback(raw, spoken, valid)
@@ -275,6 +306,7 @@ def part2_talk(c, uid, data):
         return out
 
     spec = {'part': 2, 'card': card, 'text': text, 'audio': spoken, 'seconds': secs}
+    system, user = _ask(system, user)
     result, status = _ai(c, uid, data, 'next-ielts', pack_id(2, card), 'speaking', spec, system, user, convert, audio)
     return _record(c, uid, result, status, pack_id(2, card))
 

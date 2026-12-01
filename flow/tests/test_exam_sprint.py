@@ -4,7 +4,7 @@ import datetime, json, re, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app, next_service as nx, exam_service as ex, exam_sprint as sp, exam_types as T, vocab_service as vs
+import app, next_service as nx, exam_service as ex, exam_sprint as sp, exam_types as T, vocab_service as vs, ui_lang
 
 DAY = 86400
 
@@ -338,6 +338,14 @@ class SprintTests(unittest.TestCase):
         st = ex.drill_step(self.c, 1, 6)
         self.assertEqual((st['done'], st['title']), (True, '考试小练：四级选词填空'))
         self.assertIn('今天做过了', st['sub'])
+        ui_lang.use('en')
+        try:
+            line = ex.drill_step(self.c, 1, 6, self.now)
+            self.assertEqual(line['title'], 'CET-4 drill')
+            self.assertRegex(line['sub'], r'^Done today: \d+ of \d+ correct$')
+            self.assertRegex(ex.drill_step(self.c, 1, 6, self.now + DAY)['sub'], r'^[A-Z][A-Za-z ]+: .*\d+ ')
+        finally:
+            ui_lang.use('zh')
         self.assertFalse(ex.drill_step(self.c, 1, 6, self.now + DAY)['done'])  # tomorrow: a new one
 
     def test_routes(self):
@@ -347,6 +355,28 @@ class SprintTests(unittest.TestCase):
         g, code = nx.get(self.c, 1, '/api/next/exam/goal', {})
         self.assertEqual((code, g['goal']['exam'], len(g['exams'])), (200, 'ielts', 8))
         self.assertEqual(nx.post_public(self.c, None, '/api/next/exam/type', {'exam': 'zk', 'type': 'dialog', 'set': 'dialog-1', 'answers': []})[1], 200)
+
+class EnglishTests(unittest.TestCase):
+    """全英文界面: an English request gets English names and lines; the tables hold what the page draws."""
+
+    def tearDown(self):
+        ui_lang.use('zh')
+
+    def test_every_name_and_hint_has_its_english(self):
+        table = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '01-en-exam.js').read_text(encoding='utf-8')
+        for exam, types in T.TYPES.items():
+            self.assertIn(exam, sp.SHORT_EN)
+            self.assertIn(f"'{ex.EXAMS[exam]['blurb']}':", table)
+            for t in types:
+                if ui_lang.HAN.search(t['title']):
+                    self.assertIn(t['title'], sp.TITLE_EN)
+                self.assertIn(f"'{t['how']}':", table)
+
+    def test_names_and_the_set_title_follow_the_request(self):
+        t = T.TYPES['tem4'][1]
+        self.assertEqual((sp._title(t['title']), sp._public_set(t, t['sets'][0])['title']), ('语法与词汇', '第一组'))
+        ui_lang.use('en')
+        self.assertEqual((sp._title(t['title']), sp._public_set(t, t['sets'][0])['title']), ('Grammar and words', ''))
 
 
 if __name__ == '__main__':

@@ -207,5 +207,12 @@ Chinese alone; the line on top of AI content (`aiMark()`) and the voice lines ca
 | 验证码登录 · 忘记密码 · 绑定邮箱 | Sign in with a code · Forgot password · Add your email | |
 | 加到手机日历 | Add to phone calendar | |
 | 话题卡 | cue card | IELTS |
+| 情景 | scene | speaking path; 情景对话 is Role-play |
+| 考官 | examiner | IELTS |
+| 听辨练习 | Listening quiz | 发音入门 |
+| 总体估计 · 示范回答 | Overall estimate · Model answer | IELTS feedback |
 | 记住率 | recall rate | |
+| 题型专练 · 考试小练 | Question types · exam drill ("CET-4 drill" on Today) | |
+| 能力测评 · 重测 | Skills test · Retest | |
+| 交卷 · 一套 · 题型 | Hand in · a set · question type | exam practice |
 | 中考 · 高考 · 四级 · 六级 · 考研 · 专四 · 专八 · 雅思 · 托福 | Zhongkao · Gaokao · CET-4 · CET-6 · Kaoyan · TEM-4 · TEM-8 · IELTS · TOEFL | exam names |
