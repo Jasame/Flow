@@ -177,6 +177,14 @@ class CorpusTests(unittest.TestCase):
         self.assertFalse(content_v50.additive(p, words))
 
 
+class PromptShapeTests(unittest.TestCase):
+    def test_the_why_example_has_four_lines(self):
+        # a model copying a one-line example gives one line, which clean_why drops: the example has one per option (review 12-01)
+        for name in ('lab_service.py', 'daily_service.py', 'import_service.py'):
+            src = (Path(app.ROOT) / name).read_text(encoding='utf-8')
+            self.assertIn('"why":["A 项一句中文：对的说为什么对，错的说为什么不对","B 项一句","C 项一句","D 项一句"]', src, name)
+
+
 class ReorderAnswersTests(unittest.TestCase):
     """0033 (the owner, 2026-12-01): a running site whose built-in questions get their options in another order converts
     the learners' answers to the new order, in the same sync, once."""

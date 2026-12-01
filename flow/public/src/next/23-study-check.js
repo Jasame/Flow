@@ -56,7 +56,7 @@
               // Without a connection, a material kept on the phone is graded there with its own answers; the answer is
               // sent when the phone is back online (mistake book, progress).
               const a = e.network && m.answers && m.answers[k]; if (!a) throw e;
-              r = { correct: j === a.answer, answer: a.answer, evidence: a.evidence, why: j !== a.answer && a.why ? a.why[j] : '' };
+              r = { correct: j === a.answer, answer: a.answer, evidence: a.evidence, why: j !== a.answer && a.why && typeof a.why[j] === 'string' ? a.why[j] : '' };  // as the server's check: a line of text only
               if (S.user) OUTBOX.push({ path: '/api/next/check', body: { pack: id, index: k, choice: j } });
             }
             got[k] = { pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence, why: r.why || '' };

@@ -197,7 +197,7 @@ def enrich(c, uid, data):
     body = p['body']
     system = '你是英语阅读老师，为中国学习者准备一篇英文文章的学习材料。所有引用都必须是原文里一字不差的片段。只输出 JSON。'
     user = ('文章：\n' + body + '\n\n输出 JSON：{"summary_zh":"两三句中文导读","level":"A2|B1|B2|C1",'
-            '"questions":[{"prompt":"英文理解题","options":["四个选项"],"answer":正确选项序号0-3,"evidence":"原文中的依据（原样片段）","why":["四项各一句中文：对的说为什么对，错的说为什么不对"]}],'
+            '"questions":[{"prompt":"英文理解题","options":["四个选项"],"answer":正确选项序号0-3,"evidence":"原文中的依据（原样片段）","why":["A 项一句中文：对的说为什么对，错的说为什么不对","B 项一句","C 项一句","D 项一句"]}],'
             '"expressions":[{"text":"原文里的地道搭配（原样）","meaning":"中文","note":"用法说明"}],'
             '"vocabulary":[{"term":"原文里的重点词（原样）","meaning":"中文","example":"一个新例句"}]}。questions 恰好 2 道；expressions 3–5 个；vocabulary 3–5 个。')
 
