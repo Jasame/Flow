@@ -472,10 +472,14 @@
       catch (e) { toast(e.message); } finally { busy = false; }
     }
     // 太简单 taken back (the bar's 撤销, or the top 「↶ 撤销」 while it is the latest): the card comes back to be answered
+    // Once only: the top 撤销 and the bar's 撤销 tapped one after the other (the first still waiting for the server) took it
+    // back twice, the card put back two times (2026-12-01 audit); undone is set before the wait.
     async function unknown(was) {
-      left = (await api('/api/next/vocab/known', { id: was.c.id, known: false }));
+      if (was.undone) return; was.undone = true;
       if (undo === was) undo = null;
       if (was.bar) was.bar.remove();
+      try { left = (await api('/api/next/vocab/known', { id: was.c.id, known: false })); }
+      catch (e) { was.undone = false; if (!undo) undo = was; throw e; }  // not taken back: the top 撤销 can try again
       tally.known--; doneN--; if (!was.had) doneIds.delete(was.c.id); if (was.miss != null) missed.set(was.c.id, was.miss); items.splice(i, 0, was.c); haptic('tap'); toast('已撤销，再答一次这一张'); ask();
     }
     // 「已标为太简单，不再复习 · 撤销」 at the bottom for six seconds; 撤销 brings the card back to be answered
@@ -486,8 +490,9 @@
       document.body.appendChild(b); was.bar = b;
       const gone = setTimeout(() => b.remove(), 6000);
       b.querySelector('button').onclick = async () => {
+        if (busy) return; busy = true;  // as the top 撤销: one step at a time
         clearTimeout(gone); b.remove();
-        try { await unknown(was); } catch (e) { toast(e.message); }
+        try { await unknown(was); } catch (e) { toast(e.message); } finally { busy = false; }
       };
     }
     async function more() {
