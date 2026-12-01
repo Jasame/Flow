@@ -1398,8 +1398,8 @@ def ios_audio_run(pw):
             pg.click('#playAll'); pg.wait_for_function(f"!!{sped}", timeout=8000); before = pg.evaluate(f"{sped}.playbackRate")
             pg.evaluate(rates); n = len(pg.evaluate('window.__wa.starts'))
             if pg.query_selector('#bfSkip'):  # 先盲听 (a B1 learner's first listen): the text shown, so a word can be tapped
-        pg.click('#bfSkip'); pg.wait_for_timeout(200)
-    pg.click('#view .line .txt [data-w="drains"]'); pg.wait_for_selector('#sheetCard .word', timeout=5000); pg.wait_for_timeout(600)
+                pg.click('#bfSkip'); pg.wait_for_timeout(200)
+            pg.click('#view .line .txt [data-w="drains"]'); pg.wait_for_selector('#sheetCard .word', timeout=5000); pg.wait_for_timeout(600)
             heard = [x['rate'] for x in pg.evaluate('window.__wa.starts')[n:]] + pg.evaluate(word_rates)
             pg.evaluate("document.querySelector('#sheet [data-close]').click()"); pg.wait_for_timeout(300)
             pg.evaluate("(m => { const b = m && !m.hidden && m.querySelector('.stop'); if (b) b.click(); })(document.querySelector('.mini-player'))"); pg.wait_for_timeout(300)
