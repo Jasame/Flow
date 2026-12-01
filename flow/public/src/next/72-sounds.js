@@ -9,7 +9,7 @@
       return;
     }
     const s = sets.find(x => x.id === setId); if (!s) { location.hash = '#/sounds'; return; }
-    view.innerHTML = `<a class="link small" href="#/sounds">← 全部</a><h1 class="h1">${esc(s.title)}</h1><div class="card sunk small stack-s"><span>${esc(s.tip)}</span>${s.listen ? `<span class="muted">${esc(s.listen)}</span>` : ''}</div>
+    view.innerHTML = `<a class="link small" href="#/sounds">← 全部</a><h1 class="h1">${esc(s.title)}</h1><div class="card sunk small stack-s"><span data-zh>${esc(s.tip)}</span>${s.listen ? `<span class="muted" data-zh>${esc(s.listen)}</span>` : ''}</div>
       <div class="section row between"><h2 class="h2">先听，再跟读</h2><button class="btn small primary" id="quiz">听辨练习</button></div>
       <p class="muted tiny">${aiVoiceNote('读音由 AI 合成。', 'span', 'in')}点 ▶ 听，点录音键读这个词（再点一次停止）；${S.user ? 'AI 会告诉你目标音发得对不对。' : '登录后 AI 会告诉你目标音发得对不对。'}</p>
       <div class="stack-s pairs">${s.pairs.map((p, i) => `<div class="card flat pair">${p.map((w, j) => `<div class="pw"><span class="wd"><b>${esc(w.word)}</b>${w.phonetic ? `<span class="ph">${esc(w.phonetic)}</span>` : ''}</span>
@@ -25,7 +25,9 @@
           const x = (await api('/api/next/say', { text: w.word, audio: await MIC.payload(blob), request_id: rid('sy') })).result;
           out.innerHTML = aiTag() + ' ' + (x.ok ? `<span class="ok-mark">✓ 读对了</span>` : `<span class="bad-mark">听着像 ${esc(x.heard || '?')}</span>`)
             + (x.tentative ? '<div class="tiny muted">AI 的判断只作参考，不会进错题本</div>' : '');  // a reference verdict (FLOW_SAY_COUNTS off, or nothing heard): not filed as a mistake
-          if (!x.ok) toast(x.confirmed ? '两次都没读准，已放进错题本：' + (x.tip || x.note)
+          // the tip may be the sound group's own Chinese one (it is on the page above): an English toast leaves it out
+          const tip = x.tip || zhEn(x.note);
+          if (!x.ok) toast(x.confirmed ? zhEn(`两次都没读准，已放进错题本：${tip}`, 'Missed twice, added to Mistakes' + (ZH_CHAR.test(tip || '') ? '' : `: ${tip}`))
             : x.tentative ? `AI 听成了「${x.heard || '?'}」，可以再读一遍` : `AI 听成了「${x.heard || '?'}」，再读一遍确认一下`);  // a reference never asks to confirm
         } catch (e) { out.textContent = ''; toast(e.message); }
       });
@@ -41,8 +43,8 @@
     function show() {
       if (i >= rounds.length) {
         if (S.user) api('/api/next/skill', { kind: 'discriminate', score: right / rounds.length }).catch(() => {});
-        view.innerHTML = `<div class="card done-card enter">${doneRing}<h2 class="h2">听对了 ${right} / ${rounds.length}</h2><p class="muted small">${right >= 8 ? '耳朵已经分得清了，去跟读几遍吧。' : '再多听几遍对比。' + esc(s.listen || '')}</p>
-          ${missed.length ? `<div class="small">听错的：${missed.map(x => `<b>${esc(x)}</b>`).join('、')}</div>` : ''}
+        view.innerHTML = `<div class="card done-card enter">${doneRing}<h2 class="h2">听对了 ${right} / ${rounds.length}</h2><p class="muted small">${right >= 8 ? '耳朵已经分得清了，去跟读几遍吧。' : `再多听几遍对比。<span data-zh>${esc(s.listen || '')}</span>`}</p>
+          ${missed.length ? `<div class="small">听错的：${listJoin(missed.map(x => `<b translate="no">${esc(x)}</b>`))}</div>` : ''}
           <div class="row center"><a class="btn" href="#/sounds/${esc(s.id)}">回到这组</a><button class="btn primary" id="again">再练一轮</button></div></div>`;
         document.getElementById('again').onclick = () => soundQuiz(s); return;
       }
