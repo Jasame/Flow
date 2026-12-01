@@ -31,7 +31,9 @@ def schema(c):
     CREATE INDEX IF NOT EXISTS next_assess_user ON next_assess(user_id, skill, created);
     CREATE TABLE IF NOT EXISTS next_radar(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), scores TEXT NOT NULL,
       source TEXT NOT NULL, created REAL NOT NULL);
-    CREATE INDEX IF NOT EXISTS next_radar_user ON next_radar(user_id, created);''')
+    CREATE INDEX IF NOT EXISTS next_radar_user ON next_radar(user_id, created);
+    CREATE TABLE IF NOT EXISTS next_focus_day(user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL, skill TEXT NOT NULL,
+      PRIMARY KEY(user_id, day));''')
 
 
 def level_of(idx):
@@ -232,6 +234,31 @@ def furthest(c, uid, now=None, among=None):
     cur = current(c, uid, now)
     known = [(k, _score(cur[k]['index'], g[k])) for k, _ in DIMS if (among is None or k in among) and cur[k]['index'] is not None]
     return min(known, key=lambda x: x[1])[0] if known else None
+
+
+FOCUS_DAYS = 30  # next_focus_day keeps this many days
+
+
+def focus_prune(c, now=None):
+    """Once a day (ai_routes.tick): rows older than FOCUS_DAYS go, for every learner. Returns how many."""
+    n = c.execute('DELETE FROM next_focus_day WHERE day<?', (nx._day((now or time.time()) - FOCUS_DAYS * DAY),)).rowcount
+    c.commit()
+    return n
+
+
+def todays_focus(c, uid, now=None):
+    """最弱一项 as today's plan has it: chosen the first time the day's plan is made and kept until tomorrow, so the
+    exercise in the plan does not change under the learner once practice moves the numbers. None: nothing to go on yet."""
+    now = now or time.time()
+    day = nx._day(now)
+    r = c.execute('SELECT skill FROM next_focus_day WHERE user_id=? AND day=?', (uid, day)).fetchone()
+    if r:
+        return r[0]
+    skill = furthest(c, uid, now)
+    if skill:
+        c.execute('INSERT OR IGNORE INTO next_focus_day VALUES(?,?,?)', (uid, day, skill))
+        c.commit()
+    return skill
 
 
 def weakest(c, uid, now=None):
