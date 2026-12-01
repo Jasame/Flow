@@ -324,7 +324,12 @@ class MsiGuardTests(unittest.TestCase):
                 ev.write_text(payload)
             env = {'PATH': '/usr/bin:/bin', 'GITHUB_EVENT_NAME': event, 'GITHUB_EVENT_PATH': str(ev) if payload is not None else '/nope',
                    **({'GITHUB_REPOSITORY': repo} if repo else {})}
-            return subprocess.run(['sh', str(ROOT / 'tools' / 'msi-job-started.sh')], env=env, capture_output=True, text=True).returncode
+            hook = str(ROOT / 'tools' / 'msi-job-started.sh')
+            # as its #!/bin/sh says, and as the runner may start a .sh hook (bash -e -o pipefail): the same answer both ways
+            codes = {subprocess.run(cmd + [hook], env=env, capture_output=True, text=True).returncode
+                     for cmd in (['sh'], ['bash', '-e', '-o', 'pipefail'])}
+            self.assertEqual(len(codes), 1, (event, payload, codes))
+            return 0 if codes == {0} else 1
 
     def test_the_runner_takes_only_this_repositorys_own_jobs(self):
         own = '{"pull_request": {"head": {"repo": {"full_name": "Jasame/Flow"}}}}'
@@ -347,10 +352,15 @@ class MsiGuardTests(unittest.TestCase):
         # the guard is root's, outside the runner folders (A2, 2026-11-25), so no job on the MSI can change it
         sh = (ROOT / 'tools' / 'msi-setup.sh').read_text()
         self.assertIn('GUARD=/usr/local/lib/flow-ci/job-started.sh', sh)
-        guard = sh[sh.index('if ! cmp -s "$REPO/tools/msi-job-started.sh" "$GUARD"; then'):]
-        guard = guard[:guard.index('\nfi\n')]
+        guard_at = sh.index('if ! cmp -s "$REPO/tools/msi-job-started.sh" "$GUARD"; then')
+        guard = sh[guard_at:]
+        guard = guard[:guard.index('\n  fi\n')]
         self.assertIn('exit 1', guard); self.assertNotIn('sudo', guard)  # checked, never written: missing or changed stops the setup
-        self.assertIn('[ "$(stat -c %U "$GUARD" 2>/dev/null)" != root ]', sh)
+        self.assertIn("case \"$(stat -c '%U %a' \"$f\" 2>/dev/null)\" in", sh); self.assertIn("'root '?[0145][0145]) ;;", sh)  # root's, writable by root only (the file and its folder)
+        self.assertLess(sh.index('if [ "$RUNNERS" -gt 0 ]; then'), guard_at)  # only where runners are set up
+        wf = (ROOT / '.github' / 'workflows' / 'msi-setup-check.yml').read_text()
+        self.assertIn('the setup went on without the guard', wf)  # stops without it, on a fresh machine
+        self.assertIn('ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/flow-ci/job-started.sh', wf)
         self.assertIn('echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"', sh)
         self.assertIn('pgrep -f "$d/bin/Runner.Worker"', sh)  # a runner with a job on it is not restarted under it
         self.assertNotIn("cat > \"$GUARD", sh)  # never written by the runner's own user

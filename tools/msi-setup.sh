@@ -111,14 +111,20 @@ chmod 755 "$HOOK"
 # pull request runs its own copy of tests.yml and ci_runner.py, so a check there can be edited away; this one is on
 # the MSI, owned by root outside the runner folders, so no job can change it (A2 installed it so on 2026-11-25; it is
 # the one in use since).
-# Only checked here, never written: it is root's (needs sudo, done by hand once), and this script runs as the runner's user.
-if ! cmp -s "$REPO/tools/msi-job-started.sh" "$GUARD"; then
-  echo "job-started guard missing or not this repository's copy: $GUARD" >&2
-  echo "  as root: install -d -o root -g root -m 755 $(dirname "$GUARD") && install -o root -g root -m 755 $REPO/tools/msi-job-started.sh $GUARD" >&2
-  exit 1
-fi
-if [ "$(stat -c %U "$GUARD" 2>/dev/null)" != root ]; then echo "job-started guard is not root's: $GUARD" >&2; exit 1; fi
 if [ "$RUNNERS" -gt 0 ]; then
+  # Only checked here, never written: it is root's (needs sudo, done by hand once), and this script runs as the runner's user.
+  if ! cmp -s "$REPO/tools/msi-job-started.sh" "$GUARD"; then
+    echo "job-started guard missing or not this repository's copy: $GUARD" >&2
+    echo "  as root: install -d -o root -g root -m 755 $(dirname "$GUARD") && install -o root -g root -m 755 $REPO/tools/msi-job-started.sh $GUARD" >&2
+    exit 1
+  fi
+  # root's, and neither it nor its folder writable by anyone else (a job could put another one there)
+  for f in "$GUARD" "$(dirname "$GUARD")"; do
+    case "$(stat -c '%U %a' "$f" 2>/dev/null)" in
+      'root '?[0145][0145]) ;;
+      *) echo "job-started guard: $f must be root's and writable by root only (now: $(stat -c '%U %a' "$f" 2>/dev/null))" >&2; exit 1 ;;
+    esac
+  done
   ver=$RUNNER_VERSION; sha=$RUNNER_SHA256
   tgz=$HOME/.cache/flow-ci/actions-runner-linux-x64-$ver.tar.gz
   [ -f "$tgz" ] || curl -fsSL -o "$tgz" "https://github.com/actions/runner/releases/download/v$ver/actions-runner-linux-x64-$ver.tar.gz"
@@ -131,7 +137,7 @@ if [ "$RUNNERS" -gt 0 ]; then
     else tar -xzf "$tgz" -C "$d"; state="unpacked (runner $ver), not registered yet"; fi
     touch "$d/.env"
     grep -q '^ACTIONS_RUNNER_HOOK_JOB_COMPLETED=' "$d/.env" || echo "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=$HOOK" >> "$d/.env"
-    if ! grep -qx "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD" "$d/.env"; then
+    if ! grep -qFx "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD" "$d/.env"; then
       { grep -v '^ACTIONS_RUNNER_HOOK_JOB_STARTED=' "$d/.env" || true; echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"; } > "$d/.env.new"
       mv "$d/.env.new" "$d/.env"
       # restarted only when no job is running there (a restart kills it: a red run on main); else on its next start
