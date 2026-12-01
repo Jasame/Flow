@@ -501,7 +501,7 @@ def run_device(pw, dev, opts):
     go(pg, f'#/m/{PID}/output/essay')
     pg.click('#esIn')
     pg.wait_for_timeout(200)
-    if touch and opts['viewport']['width'] < 760:
+    if touch and opts['viewport']['width'] < 960:
         check(dev, 'bottom tabs step aside while typing', not pg.is_visible('.tabs'))
     pg.fill('#esIn', ' '.join(['The train is noisy but my headphones help me focus on my work every morning.'] * 4))
     if not touch:
@@ -3760,7 +3760,7 @@ def progress_run(pw):
                       and deck['names'][0] == f'第 1 张，共 {n} 张，今天的计划' and deck['dots'] == n and not deck['rest'] and deck['edit'] == '#/today/edit', deck)
                 check(dev, f'{tag}: 卡片 opens on 今天的计划 in the middle, its dot lit, its button whole on the screen, nothing wider than the screen',
                       deck['at'] == k_plan and deck['dotOn'] == k_plan and deck['go'] and deck['go'][1] <= deck['tabTop'] and deck['go'][2] >= 0 and deck['go'][3] <= w and deck['wide'] <= 0, deck)
-                if w >= 760:
+                if w >= 960:
                     check(dev, f'{tag}: 卡片 on a wide screen: arrows on both sides', deck['arrows'] == 2, deck['arrows'])
                 pg.focus('#tvDeck'); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(500)
                 moved = pg.evaluate(DECK_JS)
@@ -5861,7 +5861,7 @@ def home_app_run(pw):
             ctx, pg, errs = context(size)
             pg.goto(BASE + '/', wait_until='networkidle'); settle(pg)
             check(dev, f'{size}: the page knows it is a home-screen app', pg.evaluate("document.documentElement.classList.contains('home-app')"))
-            phone = w < 760  # phones have no 「语流 Flow」 bar in the app (2026-11-26): only 返回's, on the pages that have one
+            phone = w < 960  # phones and big phones have no 「语流 Flow」 bar in the app (2026-11-26): only 返回's, on the pages that have one
             for page in ('#/', f'#/m/{PID}/read'):  # --bar-h, for pages that fill one screen: what is above the page, back button or not
                 go(pg, page); pg.wait_for_timeout(150)
                 bh = pg.evaluate("[parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar-h')), Math.round(document.getElementById('bar').getBoundingClientRect().height)]")
@@ -6155,6 +6155,67 @@ def home_app_run(pw):
         browser.close()
 
 
+# 各种尺寸 (the user, 2026-12-01; B8's shared notes ui-audit/devices/): a phone as small as 320, a fold's outer screen, a
+# split screen, folds opened near square, laptops and large screens. Name: (width, height, touch).
+DEVICE_SIZES = {'w320': (320, 568, True), 'fold-cover': (344, 882, True), 'split': (507, 900, True), 'fold-717': (717, 800, True),
+                'fold-884': (884, 1104, True), 'laptop': (1366, 768, False), 'fhd': (1920, 1080, False), 'qhd': (2560, 1440, False)}
+DEVICE_JS = r"""() => {
+  const r = e => { if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+  const tabs = document.querySelector('.tabs'), bar = document.getElementById('bar'), view = document.getElementById('view');
+  const links = [...document.querySelectorAll('.tabs a')].filter(a => a.getClientRects().length).map(a => Math.round(a.getBoundingClientRect().height));
+  return { W: innerWidth, H: innerHeight, side: document.scrollingElement.scrollWidth - innerWidth, tabs: r(tabs), inBar: !!(tabs && bar && bar.contains(tabs)),
+           tabsPos: tabs ? getComputedStyle(tabs).position : null, bar: r(bar), view: r(view), links, zoom: getComputedStyle(document.body).zoom }; }"""
+
+
+def devices_run(pw):
+    """Every size a learner uses (B8's ui-audit/devices/plan.md, the user's picks 2026-12-01): under 960 the phone's bottom
+    tabs, from 600 the page in a column of 640 in the middle; from 960 the bar a column down the left and the page
+    beside it; from 2200 everything 1.15 times as large. Nothing wider than the screen anywhere."""
+    dev = 'devices'
+    browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv)
+    pages = ['#/', '#/practice', '#/cards', '#/me', '#/library', f'#/m/{PID}/read', f'#/m/{PID}/listen']
+    try:
+        for name, (w, h, touch) in DEVICE_SIZES.items():
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, device_scale_factor=1, locale='zh-CN')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+            pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+            pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            bad_side, bad_nav, bad_col = [], [], []
+            for p in pages:
+                go(pg, p); pg.wait_for_timeout(200)
+                m = pg.evaluate(DEVICE_JS)
+                if m['side'] > 0: bad_side.append((p, m['side']))
+                if w < 960:
+                    if not (m['tabsPos'] == 'fixed' and not m['inBar'] and m['tabs'] and m['tabs'][1] + m['tabs'][3] >= h - 1): bad_nav.append((p, m['tabs'], m['tabsPos']))
+                    if w >= 600 and not (m['view'][2] <= 640 and abs(m['view'][0] - (w - m['view'][0] - m['view'][2])) <= 2): bad_col.append((p, m['view']))
+                else:
+                    z = 1.15 if w >= 2200 else 1
+                    if not (m['inBar'] and m['bar'][0] == 0 and abs(m['bar'][2] - 208 * z) <= 2 and m['bar'][3] >= h - 2 and m['view'][0] >= m['bar'][2]): bad_nav.append((p, m['bar'], m['view']))
+                if p == '#/' and touch and min(m['links'] or [0]) < 44: bad_nav.append(('tab height', m['links']))
+            check(dev, f'{name} ({w}×{h}): nothing wider than the screen on {len(pages)} pages', not bad_side, bad_side)
+            check(dev, f'{name}: the tabs where they belong ({"bottom, 44 high" if w < 960 else "a column down the left, the page beside it"})', not bad_nav, bad_nav[:3])
+            if 600 <= w < 960:
+                check(dev, f'{name}: the page in a column of at most 640 in the middle', not bad_col, bad_col[:3])
+            if w >= 2200:
+                check(dev, f'{name}: 1.15 times as large', pg.evaluate('getComputedStyle(document.body).zoom') in ('1.15', 1.15), pg.evaluate('getComputedStyle(document.body).zoom'))
+            go(pg, '#/'); pg.wait_for_timeout(300); pg.screenshot(path=str(OUT / f'devices-{name}-today.png'))
+            check(dev, f'{name}: no script errors', not errs, errs[:3])
+            ctx.close()
+        # the first visit on a wide screen: the steps in a card in the middle, its progress line and 跳过 in it
+        for name in ('fold-884', 'laptop'):
+            w, h, touch = DEVICE_SIZES[name]
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=touch, has_touch=touch, locale='zh-CN')
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); pg.wait_for_selector('.intro', timeout=8000); pg.wait_for_timeout(600)
+            c = pg.evaluate("""() => { const i = document.querySelector('.intro').getBoundingClientRect(), p = document.querySelector('.intro-prog'), k = document.querySelector('.intro-skip');
+                const inside = e => { if (!e) return true; const b = e.getBoundingClientRect(); return b.left >= i.left && b.right <= i.right && b.top >= i.top && b.bottom <= i.bottom; };
+                return { card: [Math.round(i.left), Math.round(i.width)], inside: inside(p) && inside(k) }; }""")
+            check(dev, f'{name}: the first visit is a card of 600 in the middle, its progress line and 跳过 inside it',
+                  c['card'][1] == 600 and abs(c['card'][0] - (w - 600) / 2) <= 2 and c['inside'], c)
+            pg.screenshot(path=str(OUT / f'devices-{name}-intro.png')); ctx.close()
+    finally:
+        browser.close()
+
+
 def main():
     with sync_playwright() as pw:
         silent(pw)
@@ -6308,6 +6369,12 @@ def main():
             except Exception:
                 print(traceback.format_exc())
                 check('wait', 'run finished', False, traceback.format_exc()[-600:])
+        if not ONLY or 'devices' in ONLY:
+            try:
+                devices_run(pw)
+            except Exception:
+                print(traceback.format_exc())
+                check('devices', 'run finished', False, traceback.format_exc()[-600:])
         if not ONLY or 'a11y' in ONLY:
             try:
                 a11y_run(pw)

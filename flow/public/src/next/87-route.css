@@ -55,7 +55,7 @@
    screen (UI audit 2026-11-25: 375×667 home-screen app 17–133 px past it). The empty feedback takes no room, the title,
    answers and gaps a little tighter (answers stay 44 px), the one-line intro folded away (怎么区分 and the AI mark stay).
    Room to spare for fonts taller than the iPhone's (Noto Sans CJK on the Linux test machines: 16 px more). */
-@media (max-width:759px) and (max-height:700px){
+@media (max-width:959px) and (max-height:700px){
   body.reviewing .stack.mix{gap:10px}
   body.reviewing .mix .q{gap:8px}
   body.reviewing .mix .fb:empty{display:none}
@@ -78,4 +78,4 @@
 .num-in{width:96px;min-height:44px}
 @media (prefers-reduced-motion:reduce){.rnode::before{transition:none;transform:none}.rnode.here .dot,.pop-in,.node-chip.lit-up{animation:none}}
 #mixNext{scroll-margin-bottom:calc(96px + var(--sab))}
-@media (min-width:760px){#mixNext{scroll-margin-bottom:24px}}
+@media (min-width:960px){#mixNext{scroll-margin-bottom:24px}}

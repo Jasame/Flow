@@ -68,7 +68,7 @@ class FrontLayoutTests(unittest.TestCase):
         self.assertNotIn('class="tabs"', header)
         self.assertIn('<nav class="tabs"', html)
         js = (NEXT / 'next.js').read_text(encoding='utf-8')
-        self.assertIn("matchMedia('(min-width:760px)')", js)  # wide screens put it back in the bar, as links
+        self.assertIn("matchMedia('(min-width:960px)')", js)  # wide screens put it back in the bar, a list down the left
 
     def test_the_result_lists_have_their_own_names(self):
         js = (NEXT / 'next.js').read_text(encoding='utf-8')

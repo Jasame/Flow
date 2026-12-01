@@ -45,7 +45,7 @@
   // Phones (B9's batch 1, the user 2026-11-26): no 「语流 Flow」 bar once in the app; its room goes to the page. It stays
   // where it has something to say: 返回 in the home-screen app and Flow's apps (no browser back around them), and the
   // first-visit page (not in the app yet). A computer keeps it, with the tabs in it (98-home-app.css, html.bar-off).
-  const PHONE = matchMedia('(max-width: 759px)');
+  const PHONE = matchMedia('(max-width: 959px)');
   function homeBack(nav) {
     const btn = document.getElementById('backBtn'), brand = bar.querySelector('.brand');
     if (!btn) return;
