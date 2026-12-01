@@ -1,3 +1,3 @@
-ca0805e0d70778e5fe7770d89d06ef251df2cfb1 d0a71685fee95f9f82c84e8daa021537d2468b6490f57ca492387c81be385609 e2e light ref=build-ca0ba8b0d06c tag=b198 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b198 main: Merge pull request #605 from Jasame/weak-slot = build of ca0ba8b0d06c
+96c928e9783fc5272c544f90da07624ec1265f8c c1fd5c943a83249f2d22ce094d9d94b14a1ec90dddc55252cf8ef41d9c54f4ee e2e light ref=build-231f875da7b5 tag=b199 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b199 main: Merge pull request #618 from Jasame/recite-step = build of 231f875da7b5
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
