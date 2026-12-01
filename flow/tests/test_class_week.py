@@ -155,6 +155,11 @@ class WeekTests(Classes):
         self.me('wanglaoshi', '/api/next/class/week', {'id': cid, 'kind': 'node', 'ref': node})
         with app.db() as c:
             self.assertEqual(cs.week_item(c, uids[0]), {'kind': 'node', 'id': node, 'title': title, 'done': False})
+            import next_service as nx
+            nx.save_profile(c, uids[0], {'level': 'B1', 'goal': 'work', 'themes': [], 'minutes': 15})
+            home = nx.home(c, uids[0])  # 今日 gets it beside the plan, not as one of its steps
+            self.assertEqual(home['class_week'], cs.week_item(c, uids[0]))
+            self.assertNotIn(node, ' '.join(s['href'] for s in home['path']['steps'] if 'class' in s['key']))
             self.assertIsNone(cs.week_item(c, self.people['outsider'][2]))
             self.assertIsNone(cs.week_item(c, self.people['wanglaoshi'][2]))
         self.console('/class/active', {'id': cid, 'active': False})
