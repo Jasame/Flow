@@ -12,6 +12,7 @@ import datetime, json, math, random, re, time
 
 import next_service as nx
 import exam_service as ES
+from ui_lang import L, lang
 
 SPRINT_DAYS = 28
 REVIEW_DAYS = 7
@@ -29,6 +30,22 @@ def schema(c):
 def short(exam):
     import vocab_service as vs
     return {b: t for t, b in vs.EXAM_GOALS}.get(exam) or ES.EXAMS[exam]['title']
+
+
+# 全英文界面: the English names of the question types (here, not in the page's tables: 改错 means something else there),
+# and the exam names 今日's 考试小练 line is written with ("CET-4 drill": a row there is one line on a small phone, so
+# the question type goes in the line under it)
+SHORT_EN = {'zk': 'Zhongkao', 'gk': 'Gaokao', 'cet4': 'CET-4', 'cet6': 'CET-6', 'ky': 'Kaoyan', 'tem4': 'TEM-4', 'tem8': 'TEM-8', 'ielts': 'IELTS'}
+TITLE_EN = {'完形填空': 'Cloze', '补全对话': 'Dialogue gaps', '七选五': 'Missing sentences', '选词填空': 'Word bank', '段落匹配': 'Paragraph matching',
+            '新题型（七选五）': 'Missing sentences', '语法与词汇': 'Grammar and words', '语言知识': 'Language knowledge', '改错': 'Error correction',
+            '段落标题匹配': 'Matching headings', '阅读一篇': 'One reading'}
+
+
+UNNAMED = ('第一组', '第二组')  # sets with no title of their own: "Set 1 of 2" on the English page says it
+
+
+def _title(zh):
+    return L(zh, TITLE_EN.get(zh, zh))
 
 
 def available():
@@ -173,7 +190,7 @@ def type_list(c, uid, exam):
     out = []
     for t in _types(exam):
         l = last.get(t['id'])
-        out.append({'id': t['id'], 'title': t['title'], 'how': t['how'], 'sets': len(t['sets']), 'items': sum(len(s['items']) for s in t['sets']),
+        out.append({'id': t['id'], 'title': _title(t['title']), 'how': t['how'], 'sets': len(t['sets']), 'items': sum(len(s['items']) for s in t['sets']),
                     'last': {'right': l['right'], 'of': l['total']} if l else None, 'done': len(l['done']) if l else 0})
     return out
 
@@ -181,7 +198,8 @@ def type_list(c, uid, exam):
 def _public_set(t, s):
     """A set as the learner sees it: no answers, no explanations."""
     k = t['kind']
-    out = {'id': s['id'], 'title': s.get('title', ''), 'kind': k}
+    title = s.get('title', '')
+    out = {'id': s['id'], 'title': '' if title in UNNAMED and lang() == 'en' else title, 'kind': k}
     if k in ('cloze', 'bank'):
         out['text'] = s['text']
     if k in ('tfng',):
@@ -223,7 +241,7 @@ def type_set(c, uid, exam, tid, want=None):
             for (sid,) in c.execute('SELECT set_id FROM next_exam_type_results WHERE user_id=? AND exam=? AND type=?', (uid, exam, tid)):
                 done[sid] = done.get(sid, 0) + 1
         s = min(sets, key=lambda x: (done.get(x['id'], 0), sets.index(x)))
-    return {'exam': exam, 'exam_title': ES.EXAMS[exam]['title'], 'type': tid, 'title': t['title'], 'how': t['how'], 'note': TYPES_NOTE,
+    return {'exam': exam, 'exam_title': ES.EXAMS[exam]['title'], 'type': tid, 'title': _title(t['title']), 'how': t['how'], 'note': TYPES_NOTE,
             'set': _public_set(t, s), 'index': sets.index(s) + 1, 'of': len(sets)}, 200
 
 
@@ -317,7 +335,8 @@ def reading_set(c, uid, exam, tid, want=None):
     qs = p['questions'][:2 if tid.endswith('-2') else 4]
     level = ES.EXAMS[exam]['reading']
     return {'exam': exam, 'exam_title': ES.EXAMS[exam]['title'], 'type': tid, 'title': '阅读一篇',
-            'how': f'读一篇 {level} 难度的原创短文，回答 {len(qs)} 道题。每题的依据都在文章里。', 'note': TYPES_NOTE,
+            'how': L(f'读一篇 {level} 难度的原创短文，回答 {len(qs)} 道题。每题的依据都在文章里。',
+                     f'Read a short original {level} text and answer {len(qs)} questions. Every answer is in the text.'), 'note': TYPES_NOTE,
             'set': {'id': p['id'], 'title': p.get('title_en') or p['title'], 'kind': READING, 'text': p['body'],
                     'items': [{'prompt': q['prompt'], 'options': q['options']} for q in qs]},
             'index': 1, 'of': 1}, 200
@@ -378,7 +397,7 @@ def drill_step(c, uid, minutes, now=None):
     exam = g and g.get('exam')
     if not exam or exam not in available():
         return None
-    short_ = short(exam)
+    short_ = L(short(exam), SHORT_EN.get(exam) or short(exam))
     # done today: any 题型专练 set or passage of this exam, or a full set
     last = c.execute('SELECT type, right, total FROM next_exam_type_results WHERE user_id=? AND exam=? AND created>=? ORDER BY created DESC LIMIT 1',
                      (uid, exam, _day_start(now))).fetchone()
@@ -387,15 +406,19 @@ def drill_step(c, uid, minutes, now=None):
     if last or full:
         r = last or full
         title = '阅读一篇' if last and last['type'] == READING else (_type(exam, last['type']) or {}).get('title', '一套练习') if last else '一套练习'
-        return {'key': 'exam-drill', 'title': f'考试小练：{short_}{title}', 'sub': f"今天做过了：{r['total']} 题对 {r['right' if last else 'score']} 题",
+        got = r['right' if last else 'score']
+        return {'key': 'exam-drill', 'title': L(f'考试小练：{short_}{title}', f'{short_} drill'),
+                'sub': L(f"今天做过了：{r['total']} 题对 {got} 题", f"Done today: {got} of {r['total']} correct"),
                 'href': f'#/exam/{exam}', 'done': True, 'minutes': 0}
     pick = drill_pick(c, uid, exam, minutes, now)
     if not pick:
         return None
-    what = f"{ES.EXAMS[exam]['reading']} 难度的原创短文，{pick['items']} 题" if pick['tid'].startswith(READING) else f"一组 {pick['items']} 题，原创，不是真题"
+    level, n = ES.EXAMS[exam]['reading'], pick['items']
+    what = L(f'{level} 难度的原创短文，{n} 题', f'Reading: {level} text, {n} questions') if pick['tid'].startswith(READING) \
+        else L(f'一组 {n} 题，原创，不是真题', f"{_title(pick['title'])}: {n} original questions")
     # the minutes are said by 今日's plan row from 'minutes' (10-welcome-today.js planRowHTML), as for every step: not
     # here too (B8, 2026-11-25: 「约 4 分钟 · 约 4 分钟」)
-    return {'key': 'exam-drill', 'title': f"考试小练：{short_}{pick['title']}", 'sub': what,
+    return {'key': 'exam-drill', 'title': L(f"考试小练：{short_}{pick['title']}", f'{short_} drill'), 'sub': what,
             'href': f"#/exam/{exam}/{pick['tid']}", 'done': False, 'minutes': pick['minutes']}
 
 
