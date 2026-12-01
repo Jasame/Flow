@@ -5187,6 +5187,9 @@ def english_speak_walk(pw, dev):
         pg.screenshot(path=str(OUT / f"english-speak-{re.sub('[^a-z0-9]+', '-', name.lower()).strip('-')}.png"), full_page=True)
         check(dev, f'speaking, {name}: no Chinese left, no sideways scrolling', not left and wide <= 1, (left[:8], wide))
 
+    def answer(res):  # a route's handler (one argument: Playwright hands a second one the request)
+        return lambda r: r.fulfill(json={'result': res})
+
     def talk(pg, name):
         pg.click('#dlgStart'); pg.wait_for_selector('.msg.ai', timeout=15000)
         pg.fill('#dlgText', 'Small'); pg.click('#dlgSend'); pg.wait_for_selector('.msg.me', timeout=15000)
@@ -5226,10 +5229,76 @@ def english_speak_walk(pw, dev):
         for n in range(10):
             pg.wait_for_selector('.review [data-k]:not([disabled])'); pg.click('.review [data-k="0"]'); pg.wait_for_timeout(1250)
         pg.wait_for_selector('.done-card'); state(pg, 'the listening quiz result')
+        pg.evaluate("window.__random = Math.random; Math.random = () => 0.1")  # the first word of a pair is always the one played
+        for k, name in ((0, 'all right'), (1, 'all wrong')):  # then: the words missed, what to listen for
+            pg.click('#again')
+            for n in range(10):
+                pg.wait_for_selector('.review [data-k]:not([disabled])'); pg.click(f'.review [data-k="{k}"]'); pg.wait_for_timeout(1200 if k else 600)
+            pg.wait_for_selector('.done-card'); state(pg, f'the listening quiz, {name}')
+        pg.evaluate("Math.random = window.__random")
+        # a word said wrong: the three lines under the button's toast (a reference, once, twice and filed)
+        go(pg, '#/sounds'); go(pg, '#/sounds/th-s')  # the quiz was drawn on the group's own address
+        for name, extra in (('a reference', {'tentative': True}), ('once', {}), ('twice', {'confirmed': True}),
+                            ('twice, the tip in Chinese', {'confirmed': True, 'tip': '舌尖放在上下齿之间', 'note': '听起来像 sink，不像 think'})):
+            res = {'heard': 'sink', 'ok': False, 'note': 'It sounded like sink.', 'tip': 'Put your tongue between your teeth.', 'tentative': False, 'confirmed': False, **extra}
+            pg.route('**/api/next/say', answer(res))
+            pg.click('#r0-0'); pg.wait_for_timeout(700); pg.click('#r0-0'); pg.wait_for_selector('#toast.show'); state(pg, f'a word said wrong, {name}')
+            pg.unroute('**/api/next/say'); pg.evaluate("document.querySelector('#toast').classList.remove('show')")
+        # a scene's other turns: a recording that does not go through, slower and harder, a full round, a task not met
+        go(pg, '#/speak/cafe-order'); pg.click('#dlgStart'); pg.wait_for_selector('.msg.ai', timeout=15000)
+        pg.click('#dlgEnd'); pg.wait_for_selector('#toast.show'); state(pg, 'ending a scene before saying anything')
+        held = []
+        pg.route('**/api/next/dialog', lambda r: held.append(r))
+        pg.click('#dlgMic'); pg.wait_for_timeout(900); pg.click('#dlgMic'); pg.wait_for_selector('.dlg-wait'); pg.wait_for_timeout(1200); state(pg, 'waiting for a reply')
+        held.pop().fulfill(status=503, json={'error': 'The AI service is busy. Try again later'})
+        pg.wait_for_selector('.dlg-wait button'); state(pg, 'a recording not sent')
+        pg.unroute('**/api/next/dialog')
+        turn = {'heard': 'Small one.', 'reply': 'Sure. Anything else?', 'correction': {'original': 'Small one', 'better': 'A small one, please', 'why': 'Add an article.'}, 'hint': '', 'say': 'A small one, please.', 'pace': 'easier'}
+        for n in range(1, 9):
+            res = turn if n % 2 else {**turn, 'correction': None, 'hint': 'Say if it is to go.', 'say': '' if n == 2 else turn['say'], 'pace': 'harder'}
+            pg.route('**/api/next/dialog', answer(res))
+            pg.fill('#dlgText', 'Small one.'); pg.click('#dlgSend'); pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d" % n)
+            pg.unroute('**/api/next/dialog')
+            if n in (1, 2, 5, 8):
+                pg.wait_for_timeout(2500 if n == 8 else 0); state(pg, f'a scene, line {n}')
+        end = {'summary': 'You did well.', 'good': ['A small one, please.'], 'fixes': [{'from': 'Small one', 'to': 'A small one', 'why': 'Article.'}],
+               'expressions': [{'text': 'to go', 'meaning': '带走'}], 'score': 0.7, 'challenge': '问店员一个关于菜单的问题', 'challenge_met': False}
+        pg.route('**/api/next/dialog', lambda r: r.fulfill(json={'result': end}))
+        pg.click('#dlgEnd'); pg.wait_for_selector('#dlgOut .result'); state(pg, 'a full round, the task not met')
+        pg.unroute('**/api/next/dialog')
+        # the AI not answering: 雅思 Part 1 and Part 2 offer another try; a recording too short; no microphone
+        busy = lambda r: r.fulfill(status=503, json={'error': 'The AI service is busy. Try again later'})
+        go(pg, '#/speak/ielts/p1-food'); pg.click('#ieStart'); pg.wait_for_selector('.msg.ai')
+        pg.fill('#ieText', 'Yes, I cook at home.'); pg.click('#ieSend'); pg.wait_for_selector('.msg.me', timeout=15000); pg.wait_for_selector('#ieSend:not([disabled])')
+        pg.route('**/api/next/ielts', lambda r: busy(r) if r.request.method == 'POST' else r.continue_())
+        pg.click('#ieEnd'); pg.wait_for_selector('#ieRetry'); state(pg, 'IELTS Part 1, no feedback')
+        pg.unroute('**/api/next/ielts')
+        go(pg, '#/speak/ielts/p2-object'); pg.click('#p2Start'); pg.wait_for_selector('#p2Notes'); pg.fill('#p2Notes', 'watch')
+        pg.click('#p2Go'); pg.wait_for_selector('#p2Done'); state(pg, 'IELTS Part 2 recording with notes')
+        pg.click('#p2Done'); pg.wait_for_selector('#p2Re'); state(pg, 'IELTS Part 2, too short')
+        pg.click('#p2Re'); pg.wait_for_selector('#p2Type')
+        pg.route('**/api/next/ielts', lambda r: busy(r) if r.request.method == 'POST' else r.continue_())
+        pg.click('#p2Type'); pg.fill('#p2Txt', 'I like my old watch very much. ' * 4); pg.click('#p2Send'); pg.wait_for_selector('#p2Retry'); state(pg, 'IELTS Part 2, no feedback')
+        pg.unroute('**/api/next/ielts')
+        go(pg, '#/speak/ielts/p2-place'); pg.evaluate("() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('no')); }")
+        pg.click('#p2Start'); pg.wait_for_selector('#toast.show'); state(pg, 'no microphone access')
+        go(pg, '#/speak/ielts/nothing'); state(pg, 'no such IELTS practice')
+        # 70-learner.js on other pages: the level suggestion and the ability list
+        go(pg, '#/radar'); pg.click('#abFold summary'); pg.wait_for_selector('#ability')
+        left = pg.evaluate(LEAK_JS.replace('document.body, NodeFilter', "document.querySelector('#abSlot'), NodeFilter").replace("document.querySelectorAll('[aria-label]", "document.querySelectorAll('#abSlot [aria-label]"))
+        check(dev, 'speaking, the ability list: no Chinese left', not left, left[:8])
+        # an iPhone SE of 320 px: the speaking pages stay inside it
+        pg.set_viewport_size({'width': 320, 'height': 568})
+        for h in ('#/speak', '#/speak/ask-way', '#/speak/ielts', '#/speak/ielts/p1-mornings', '#/speak/ielts/p2-skill', '#/sounds', '#/sounds/th-z', '#/sounds/final-voicing'):
+            go(pg, h); state(pg, f'320 wide {h}')
         ctx.close()
         ctx, pg = open_page(None)
         pg.goto(BASE + '/#/speak/cafe-order', wait_until='load'); settle(pg)
         pg.click('#dlgStart'); pg.wait_for_timeout(700); state(pg, 'signed out, starting a scene')
+        for h, sel in (('#/speak/ielts/p1-mornings', '#ieStart'), ('#/speak/ielts/p2-skill', '#p2Start'), ('#/speak/ielts/p2-skill', '#p2Type')):
+            pg.goto(BASE + '/' + h, wait_until='load'); pg.reload(); settle(pg)
+            pg.click(sel); pg.wait_for_timeout(700); state(pg, f'signed out, {sel[1:]}')
+        pg.goto(BASE + '/#/sounds/v-w', wait_until='load'); pg.reload(); settle(pg); state(pg, 'signed out, a sound group')
         check(dev, 'speaking in English: no script errors', not errs, errs[:3])
         ctx.close()
     finally:
