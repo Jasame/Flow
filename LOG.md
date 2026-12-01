@@ -1534,3 +1534,10 @@
   - #574 MSI 代理说明：改成 FlClash（v2rayN 备用）（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46604625946
+
+### b188 · 2026-12-01 16:56
+- main `ace5241`，构建 `25c1454`
+- 新合并的 PR（自 b187 起）：
+  - #573 精听播放条改两层：上一句 / 下一句、单句循环、可拖进度条、大播放键（听和说、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46611512958
