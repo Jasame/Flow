@@ -444,8 +444,11 @@ def _assess_job(c, uid, row):
     if rid:
         return c.execute("SELECT id, result FROM lab_jobs WHERE user_id=? AND request_id=? AND kind=? AND status='complete'",
                          (uid, str(rid), kind)).fetchone()
+    # an older test (no rid): its job is the latest in the 10 minutes before it, and after the test before it of the same
+    # skill, so a deleted feedback is not stood in for by the earlier test's (which deleting again would take too)
+    before = c.execute('SELECT MAX(created) FROM next_assess WHERE user_id=? AND skill=? AND created<?', (uid, row['skill'], row['created'])).fetchone()[0]
     return c.execute("SELECT id, result FROM lab_jobs WHERE user_id=? AND kind=? AND status='complete' AND created BETWEEN ? AND ? "
-                     "ORDER BY created DESC LIMIT 1", (uid, kind, row['created'] - 10 * 60, row['created'])).fetchone()
+                     "ORDER BY created DESC LIMIT 1", (uid, kind, max(row['created'] - 10 * 60, (before or 0) + 1e-6), row['created'])).fetchone()
 
 
 def _exam_item(row):

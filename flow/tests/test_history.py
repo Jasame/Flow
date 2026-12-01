@@ -402,6 +402,8 @@ class HistoryTests(unittest.TestCase):
         # with its mistake if chosen; the level stays in next_assess for 进步 and the radar
         self.assertEqual(hs.delete(self.c, 1, {'id': w['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 1}, 200))
         self.assertIsNone(hs.one(self.c, 1, w['id'])[0]['result'])
+        page = (Path(app.ROOT) / 'public' / 'src' / 'next' / '86-history.js').read_text(encoding='utf-8')
+        self.assertIn("r.kind === 'assess' && !r.result", page); self.assertIn('当时的反馈已删除或已过期。', page)  # says why it is bare (B9)
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-assess-writing'").fetchone()[0], 0)
         self.assertEqual(self.c.execute("SELECT level FROM next_assess WHERE skill='writing'").fetchone()[0], 'B1')
         self.assertIsNone(self.c.execute("SELECT 1 FROM next_cards WHERE source='mistake' AND user_id=1").fetchone())
@@ -411,6 +413,23 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False})[1], 200)  # 全部删除 takes a test's feedback too
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind LIKE 'next-assess-%'").fetchone()[0], 0)
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_assess WHERE skill='writing'").fetchone()[0], 2)
+
+    def test_an_older_tests_feedback_is_never_another_tests(self):
+        # two 写作测评 saved before the rid was kept, minutes apart: each opens its own feedback, and once the second's is
+        # deleted it has none (it never shows, nor deletes again, the first's) (review 12-01)
+        AR = __import__('ability_radar')
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'S1', 'next': [], 'fixes': []}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        for k, word in ((1, 'S1'), (2, 'S2')):
+            with patch('chat_service.request_model', return_value=(json.dumps(dict(reply, strength=word)), 'stop')):
+                AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I like cooking because it is cheap and fun. ' * 5, 'request_id': f'hist-old-000{k}'})
+        self.c.execute("UPDATE next_assess SET detail='{}' WHERE skill='writing'"); self.c.commit()
+        first, second = sorted(self.items(type='assess')['items'], key=lambda x: int(x['id'][1:]))
+        self.assertEqual([hs.one(self.c, 1, x['id'])[0]['result']['strength'] for x in (first, second)], ['S1', 'S2'])
+        self.assertEqual(hs.delete(self.c, 1, {'id': second['id'], 'mistakes': False})[1], 200)
+        self.assertIsNone(hs.one(self.c, 1, second['id'])[0]['result'])
+        self.assertEqual(hs.delete(self.c, 1, {'id': second['id'], 'mistakes': False})[1], 404)
+        self.assertEqual(hs.one(self.c, 1, first['id'])[0]['result']['strength'], 'S1')
 
     def test_delete_all_takes_every_practice_row_and_leaves_the_other_learner(self):
         self.cafe()
