@@ -192,7 +192,7 @@
     seek(t) {
       if (this.app) {
         this.cut(); this.app.t = Math.max(0, Math.min(t, Math.max(0, this.length() - 0.2)));
-        if (this.app.started) this.shell().seekTo(this.app.t);
+        if (this.app.started) { const sh = this.shell(); if (sh.seekTo) Promise.resolve(sh.seekTo(this.app.t)).catch(() => {}); }  // a shell without seekTo yet: the bar only moves on the page
         this.mark(); this.draw(true); return;
       }
       if (!this.audio) return;
