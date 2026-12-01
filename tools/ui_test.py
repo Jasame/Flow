@@ -4663,6 +4663,9 @@ def shell_run(pw):
         check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, one solid button (再练一次, back to that practice), how long it is kept',
               rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:1] == ['这次的结果'] and rec['again'].endswith('/output') and rec['solid'] == 1
               and rec['foot'].startswith('练习记录保存 180 天；录音不保存。') and not rec['sideways'], rec)
+        go(pg, '#/report'); pg.wait_for_selector('#view .rep-row[href="#/history"]', timeout=8000)
+        week_row = (pg.text_content('#view .rep-row[href="#/history"]') or '').strip()
+        check(dev, '周报: with AI feedback in these 7 days, a row 练习记录 says how many and goes to the list', '练习记录' in week_row and '这 7 天有 1 次 AI 反馈' in week_row, week_row)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)
