@@ -569,7 +569,8 @@ def prune(days=30, now=None):
             except OSError:
                 kept += 1
     own_cut = (now or time.time()) - 60 * 86400  # a learner's own articles: two months, then made again when opened
-    for f in (Path(__import__('console_ops').data_dir()) / 'tts-own').glob('*/*/*.mp3'):
+    own = Path(__import__('console_ops').data_dir()) / 'tts-own'
+    for f in list(own.glob('*/*/*.mp3')) + list(own.glob('*/aac/*/*.aac')):  # and 随身听's AAC copies (listen_mix)
         try:
             if f.stat().st_mtime < own_cut:
                 f.unlink()

@@ -322,6 +322,156 @@ def make_tts(c, who, text, voice):
     return made
 
 
+# ---------- a learner's own articles (imports): their voice is theirs only ----------
+# D2 (2026-12-02, scenes/f4-imports-privacy.md): no text goes to the voice service beyond what importing already sends
+# (tts_service.start_pack); the AAC copy is made on this server (ffmpeg) and kept next to the learner's own MP3s
+# (data/tts-own/<id>/aac/<voice>/), for them only, 60 days, and goes with the article (forget_pack) or the account
+# (tts_service.forget removes the whole folder). A lesson's chapters keep which article and which sentence, never its
+# words. Not for an account under 14 whose guardian has not agreed (privacy_service.needs_guardian).
+OWN_DAYS = 60          # an own sentence's AAC, as its MP3 (tts_service.prune)
+OWN_WORDS = 180        # about 1½ minutes of an article in a lesson
+OWN_RECENT = 14        # days: an article imported or studied this recently
+
+
+def own_file(uid, text, voice):
+    import tts_service
+    return tts_service.own_dir(uid) / 'aac' / voice / (tts_service.name_of(tts_service.norm(text), voice)[:-4] + '.aac')
+
+
+def own_frames(uid, text, voice):
+    try:
+        return adts_frames(own_file(uid, text, voice).read_bytes())
+    except (OSError, Missing):
+        raise Missing('own')
+
+
+def make_own(c, uid, text, voice, pack=None):
+    """A sentence of the learner's own article as AAC for them only: its MP3 as importing makes it (tts_service.ensure
+    with own=True: the import caps), then ffmpeg here. Missing when it cannot be had now. Checked against the article
+    first: one deleted meanwhile (or with the account) is never sent or made again."""
+    import tts_service
+    text = tts_service.norm(text)
+    if voice not in tts_service.VOICES:
+        raise Missing('voice')
+    body = _own_body(c, uid, pack)
+    if body is None or text not in (tts_service.norm(x) for x in nx.sentences(body)):
+        raise Missing('gone')
+    f = own_file(uid, text, voice)
+    if f.is_file():
+        return False
+    try:
+        _, made = tts_service.ensure(c, uid, text, voice, own=True)
+        data = transcode((tts_service.own_dir(uid) / voice / tts_service.name_of(text, voice)).read_bytes())
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tts_service._store(f, data)
+    except Missing:
+        raise
+    except Exception as e:  # noqa: BLE001  (caps, gateway, folder, ffmpeg): this sentence is left out for now
+        raise Missing(type(e).__name__)
+    return made
+
+
+def _own_body(c, uid, pack):
+    """The words of the learner's own article (an import of theirs), or None."""
+    row = c.execute("SELECT content FROM lab_packs WHERE id=? AND owner=? AND origin='import'", (str(pack or ''), uid)).fetchone()
+    try:
+        return str(json.loads(row[0]).get('body') or '') if row else None
+    except ValueError:
+        return None
+
+
+def forget_pack(uid, pack, body=''):
+    """An import deleted (import_service.delete): the lessons and day's pins that name it, every lesson file of the
+    learner's (a rebuilt lesson leaves its older file behind, which may hold the article too; they are made again on
+    the next request), and its sentences' AAC copies go now, not after their days."""
+    import tts_service
+    d = folder(uid)
+    for f in list(d.glob('lesson-*.json')) + list(d.glob('today-*.json')):
+        try:
+            data = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        out = data.get('out') if 'out' in data or 'plan' in data else data
+        segs = ((data.get('plan') or {}).get('segments') or []) if isinstance(data.get('plan'), dict) else []
+        items = [i for ch in ((out or {}).get('chapters') or []) for i in ch.get('items') or []]
+        if any(isinstance(x, dict) and x.get('pack') == pack for x in segs + items):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+    for f in d.glob('*.m4a'):
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    for sent in nx.sentences(body or ''):
+        for v in tts_service.VOICES:
+            try:
+                own_file(uid, sent, v).unlink()
+            except OSError:
+                pass
+
+
+def own_segment(c, uid, now=None):
+    """The 「你导入的文章」 part of today's lesson, or None: the article imported or studied most recently (within
+    OWN_RECENT days), about OWN_WORDS of it, a different stretch each day. Only which article and which sentences: the
+    words are read from the article when the lesson is made."""
+    user = c.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
+    try:
+        if not user or __import__('privacy_service').needs_guardian(dict(user)):
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    now = now or time.time()
+    rows = c.execute("SELECT p.id, p.content, p.created, (SELECT MAX(g.created) FROM next_progress g WHERE g.user_id=? AND g.pack=p.id) "
+                     "AS used FROM lab_packs p WHERE p.owner=? AND p.origin='import'", (uid, uid)).fetchall()
+    rows = sorted(rows, key=lambda r: -max(r['created'] or 0, r['used'] or 0))
+    for r in rows:
+        if max(r['created'] or 0, r['used'] or 0) < now - OWN_RECENT * 86400:
+            break
+        try:
+            sents = nx.sentences(str(json.loads(r['content']).get('body') or ''))
+        except ValueError:
+            continue
+        parts, part, n = [], [], 0
+        for i, sent in enumerate(sents):
+            if not LETTERS_RE.search(sent):
+                continue
+            part.append(i); n += len(sent.split())
+            if n >= OWN_WORDS:
+                parts.append(part); part, n = [], 0
+        if part:
+            if parts and n < OWN_WORDS // 3:  # a short tail goes with the stretch before it
+                parts[-1] += part
+            else:
+                parts.append(part)
+        if parts:
+            day = datetime.datetime.fromtimestamp(now, nx.TZ).date().toordinal()  # the learner's day (Beijing)
+            return {'kind': 'own', 'title': '你导入的文章', 'pack': r['id'], 'sentences': parts[day % len(parts)]}
+    return None
+
+
+LETTERS_RE = re.compile(r'[A-Za-z]{2}')
+
+
+def kind_own(c, uid, seg, voice):
+    """你导入的文章: its sentences one by one in the learner's voice. Entries carry no words (D2)."""
+    body = _own_body(c, uid, seg.get('pack'))
+    user = c.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
+    try:
+        if body is None or not user or __import__('privacy_service').needs_guardian(dict(user)):
+            return []  # (checked again: a pinned plan from before a change)
+    except Exception:  # noqa: BLE001
+        return []
+    sents = nx.sentences(body)
+    voice = seg.get('voice') or voice
+    out = []
+    for i in seg.get('sentences') or []:
+        if isinstance(i, int) and 0 <= i < len(sents):
+            out.append(({'pack': seg['pack'], 'i': i, 'own': True}, [('own', sents[i], voice, uid, seg['pack']), ('silence', GAP_SENTENCE)]))
+    return out
+
+
 # ---------- segments → atoms ----------
 # An atom: ('word', norm, voice?) · ('sentence', pack, i, j, speed?, voice?, words?) · ('tts', text, voice) · ('silence', seconds)
 # · ('opt', [atoms]): all of them, or nothing when one is missing (an example: the word is played without it).
@@ -493,7 +643,7 @@ def recite_segment(c, uid, voice='us-f'):
     return None
 
 
-KINDS = {'words': kind_words, 'review': kind_review, 'listen': kind_listen, 'lines': kind_lines, 'recite': kind_recite}
+KINDS = {'words': kind_words, 'review': kind_review, 'listen': kind_listen, 'lines': kind_lines, 'recite': kind_recite, 'own': kind_own}
 
 
 def atoms_of(c, uid, plan, voice, intro=True):
@@ -520,6 +670,10 @@ def tts_needed(chapters):
     return list(dict.fromkeys((a[1], a[2]) for _, entries in chapters for _, atoms in entries for a in _flat(atoms) if a[0] == 'tts' and a[1]))
 
 
+def own_needed(chapters):
+    return list(dict.fromkeys((a[1], a[2], a[3], a[4]) for _, entries in chapters for _, atoms in entries for a in _flat(atoms) if a[0] == 'own' and a[1]))
+
+
 def render(chapters, voice):
     """(frames, chapters out, left out). An entry whose audio is missing (a word without its sound or its Chinese) is
     left out of the lesson everywhere it comes (a word cannot be recalled without its meaning)."""
@@ -539,6 +693,8 @@ def render(chapters, voice):
             if not a[1]:
                 raise Missing('zh' if _zh(a[2]) else 'text')
             return tts_frames(a[1], a[2])
+        if a[0] == 'own':
+            return own_frames(a[3], a[1], a[2])
         raise Missing(a[0])
 
     built, bad = [], {}
@@ -614,6 +770,12 @@ def sweep(now=None):
     for d in base.glob('*'):
         if d.name.isdigit():
             prune(int(d.name), now)
+    for f in (Path(__import__('console_ops').data_dir()) / 'tts-own').glob('*/aac/*/*.aac'):
+        try:
+            if f.stat().st_mtime < now - OWN_DAYS * 86400:
+                f.unlink()
+        except OSError:
+            pass
     with _GUARD:
         for k in [k for k, v in _MAKING.items() if now - v['at'] > 3600]:
             _MAKING.pop(k, None)
@@ -695,9 +857,12 @@ def _make_missing(uid, key, needs):
         with _WORKERS:
             c = __import__('tts_service').CONNECT()
             try:
-                for text, v in needs:
+                for kind, text, v, pack in needs:
                     try:
-                        make_tts(c, uid, text, v)
+                        if kind == 'own':
+                            make_own(c, uid, text, v, pack)
+                        else:
+                            make_tts(c, uid, text, v)
                     except Exception:  # noqa: BLE001  (Missing and anything else: this piece only)
                         state['failed'] += 1
                     state['ready'] += 1
@@ -733,14 +898,16 @@ def session(c, uid, query, wait=False):
             plan = __import__('listen_words').plan(c, uid, minutes)
         except ImportError:
             return {'error': '随身听还没准备好'}, 503
-        part = recite_segment(c, uid, voice)
-        if part:  # after the words: the text being learnt, at its paragraph's level
-            plan = {**plan, 'segments': list(plan.get('segments') or []) + [part]}
+        # after the words: the learner's own article (a stretch of it), then the text being learnt at its level
+        parts = [x for x in (own_segment(c, uid), recite_segment(c, uid, voice)) if x]
+        if parts:
+            plan = {**plan, 'segments': list(plan.get('segments') or []) + parts}
         _write(_pin(uid, minutes), json.dumps({'day': _day(), 'plan': plan}).encode())
     if not plan.get('segments'):
         return {'lesson': None, 'chapters': [], 'left_out': plan.get('left_out') or [], 'why': 'no_words'}, 200
     chapters = atoms_of(c, uid, plan, voice)
-    needs = [(t, v) for t, v in tts_needed(chapters) if not tts_file(tts_service_norm(t), v).is_file()]
+    needs = [('tts', t, v, None) for t, v in tts_needed(chapters) if not tts_file(tts_service_norm(t), v).is_file()]
+    needs += [('own', t, v, pack) for t, v, who, pack in own_needed(chapters) if who == uid and not own_file(uid, t, v).is_file()]
     key = (uid, plan.get('lesson'))
     state = _MAKING.get(key)
     if needs:
@@ -770,6 +937,10 @@ def session(c, uid, query, wait=False):
             _write(_pin(uid, minutes), json.dumps({'day': _day(), 'plan': plan, 'out': out}).encode())
         if LESSON.fullmatch(str(out.get('lesson') or '')):
             _write(folder(uid) / f"lesson-{out['lesson']}.json", json.dumps(out).encode())
+        for seg in plan.get('segments') or []:  # an own article deleted while this lesson was made: it goes now
+            if seg.get('kind') == 'own' and _own_body(c, uid, seg.get('pack')) is None:
+                forget_pack(uid, seg.get('pack'))
+                return {'error': '这篇文章已经删掉了，再取一次', 'code': 'again'}, 409
     return out, 200
 
 
@@ -820,10 +991,12 @@ def heard(c, uid, lesson_id, played, share=0.6):
             got = sum(max(0.0, min(b, it['end']) - max(a, it['start'])) for a, b in spans)
             if got <= 0 or length <= 0:
                 continue
-            key = ('words', it['card']) if it.get('card') else ('listen', it['pack']) if it.get('pack') else None
+            # a learner's own article: counted as one 'own' row without its id (nothing of an import is kept there)
+            key = ('words', it['card']) if it.get('card') else ('own', None) if it.get('own') else ('listen', it['pack']) if it.get('pack') else None
             if not key:
                 continue
-            row = found.setdefault(key, {'kind': key[0], 'card' if key[0] == 'words' else 'pack': key[1], 'count': 0, 'seconds': 0.0})
+            row = found.setdefault(key, {'kind': key[0], **({} if key[0] == 'own' else {'card' if key[0] == 'words' else 'pack': key[1]}),
+                                         'count': 0, 'seconds': 0.0})
             row['count'] += int(min(got, length) >= share * length)
             row['seconds'] += min(got, length)
     return [{**r, 'seconds': int(round(r['seconds']))} for r in found.values()][:MOST_HEARD]

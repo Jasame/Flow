@@ -181,6 +181,7 @@ def delete(c, uid, data):
     c.commit()
     if row:  # its sentences' voice files go with it
         __import__('tts_service').forget_pack(uid, json.loads(row[0]).get('body') or '')
+        __import__('listen_mix').forget_pack(uid, str(data.get('id', '')), json.loads(row[0]).get('body') or '')  # 随身听 lessons that played it
     return ({'ok': True}, 200) if n else ({'error': '文章不存在'}, 404)
 
 
