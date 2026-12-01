@@ -2311,6 +2311,63 @@ def listen_speak_run(pw):
                 pg.click('#view .hist-main'); pg.wait_for_selector('.line.sh', timeout=8000)
                 check(dev, '跟读 → 练习记录: 再练一次 opens the 跟读 tab', bool(pg.query_selector('[data-mode="shadow"][aria-selected="true"], .line.sh')), pg.evaluate('location.hash'))
 
+            # 精听: a tap on a sentence's blank reads on from there (the user, 2026-12-01); a word is still looked up
+            if size == 'phone':  # one size only: every size would cost the CI share its 15 minutes
+                jt = ' '.join(['The market opens at eight in the morning.', 'My neighbour sells fresh bread near the gate.', 'She always saves two warm loaves for me.',
+                               'On Sundays the queue reaches the old bridge.', 'We talk about the weather while we wait.', 'Then I walk home before the rain starts.'])
+                ji = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
+                                 "body: JSON.stringify({title: '早市', text: t})}).then(r => r.json())", [jt, CFG['learners'][learner]['csrf']])
+                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('[data-mode="listen"]'); pg.click('[data-mode="listen"]'); pg.wait_for_selector('#view .line.jump')
+                pg.evaluate("localStorage.removeItem('flow-progress')"); pg.wait_for_timeout(200)
+                NOW = "(() => { const l = document.querySelector('#view .line.now'); return l ? Number(l.dataset.i) : -1; })()"
+                def point(i, what):  # a spot on screen in line i: its blank (the padding beside the text) or its first word
+                    pg.evaluate(f"document.querySelector('#view .line[data-i=\"{i}\"]').scrollIntoView({{block: 'center', behavior: 'instant'}})"); pg.wait_for_timeout(250)
+                    return pg.evaluate("""([i, what]) => { const l = document.querySelector(`#view .line[data-i="${i}"]`);
+                        if (what === 'word') { const r = l.querySelector('[data-w]').getClientRects()[0]; return [r.left + r.width / 2, r.top + r.height / 2]; }
+                        const r = l.getBoundingClientRect(); return [r.right - 2, r.top + r.height / 2]; }""", [i, what])
+                def state():
+                    return pg.evaluate(f"() => ({{ now: {NOW}, btn: (document.getElementById('playAll') || {{}}).textContent || '', sheet: !document.getElementById('sheet').hidden }})")
+                def reading(i):
+                    try: pg.wait_for_function(f"{NOW} === {i} && /暂停/.test(document.getElementById('playAll').textContent)", timeout=8000)
+                    except Exception: pass
+                    return state()
+                pg.mouse.click(*point(2, 'blank')); s1 = reading(2)
+                check(dev, '精听: a tap on a sentence\'s blank, nothing playing, reads on from that sentence', s1['now'] == 2 and '暂停' in s1['btn'] and not s1['sheet'], s1)
+                try: pg.wait_for_function(f"{NOW} === 3", timeout=20000)
+                except Exception: pass
+                s1b = state()
+                check(dev, '精听: after that sentence it goes on to the next one', s1b['now'] == 3 and '暂停' in s1b['btn'], s1b)
+                pg.mouse.click(*point(4, 'blank')); s2 = reading(4)
+                check(dev, '精听: while it reads, a tap on another sentence\'s blank jumps there and goes on', s2['now'] == 4 and '暂停' in s2['btn'], s2)
+                pg.click('#playAll'); pg.wait_for_timeout(250)
+                pg.mouse.click(*point(1, 'blank')); s3 = reading(1)
+                check(dev, '精听: paused, a tap on a sentence\'s blank reads on from there', s3['now'] == 1 and '暂停' in s3['btn'], s3)
+                xy = point(3, 'word'); at = pg.evaluate(NOW); pg.mouse.click(*xy)
+                pg.wait_for_selector('#sheet:not([hidden])', timeout=5000); pg.wait_for_timeout(300); s4 = state()
+                check(dev, '精听: a tap on a word looks it up and the reading waits where it was, no jump', s4['sheet'] and s4['now'] != 3 and '继续' in s4['btn'], (at, s4))
+                pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=5000); pg.wait_for_timeout(250)
+                x, y = point(4, 'blank'); before = state()
+                pg.mouse.move(x - 40, y); pg.mouse.down(); pg.mouse.move(x, y, steps=4); pg.mouse.up(); pg.wait_for_timeout(500); s5 = state()
+                check(dev, '精听: a press that moved (scrolling) is not a tap', s5['now'] == before['now'] and s5['btn'] == before['btn'], (before, s5))
+                pg.evaluate("getSelection().removeAllRanges()")
+                pg.click('#view .line[data-i="5"] [data-say]'); pg.wait_for_timeout(500); s6 = state()
+                check(dev, '精听: the speaker still says that one sentence, not the whole text', '暂停' not in s6['btn'], s6)
+                pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
+                pg.mouse.click(*point(3, 'word')); s7 = reading(3)
+                check(dev, '精听 盲听: a tap anywhere on a hidden sentence reads from it, no lookup', s7['now'] == 3 and not s7['sheet'], s7)
+                pg.click('.mini-player #playAll'); pg.wait_for_timeout(200); pg.click('.mini-player .close'); pg.wait_for_timeout(200)
+                pg.click('.mini-player #blind'); pg.wait_for_timeout(200)  # the text shown again
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="0"]', timeout=4000); pg.click('#sheet [data-rep="0"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
+                pg.mouse.click(*point(1, 'blank')); l1 = reading(1); pg.wait_for_timeout(4500); l2 = state()
+                pg.mouse.click(*point(4, 'blank')); l3 = reading(4)
+                check(dev, '精听 单句循环: a tap loops that sentence, another tap moves the loop there', l1['now'] == 1 and l2['now'] == 1 and l3['now'] == 4 and '暂停' in l3['btn'], (l1, l2, l3))
+                pg.click('.mini-player .close'); pg.wait_for_timeout(200)
+                pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="1"]', timeout=4000); pg.click('#sheet [data-rep="1"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
+                pg.evaluate("getSelection().removeAllRanges()")
+                lay('精听 点空白处')
+                go(pg, '#/')
+                pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
+
             if size == 'phone':  # 伴读 of an imported article: the server voice, sentence by sentence, its files its owner's only
                 text = ' '.join(['The library opens early on weekdays.', 'Students meet there before their first class.', 'Some of them read quietly in the corner.',
                                  'Others work on group projects at the long tables.', 'By noon most seats are taken.', 'In the evening it is quiet again.'])

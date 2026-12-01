@@ -49,22 +49,23 @@
       // The user's pick (语流 B9's design, 2026-11-25): 播放全文, 「AI 合成」, the speed and 👁 sit in the bar above the tabs
       // (MINI, docked), where the thumb is, and the text starts high on the first screen (B9's r36 audit F1: no row of tools
       // above the sentences); 播放设置 opens from 「1×」 as a sheet, with 「从头开始」 and 只听不看 at its top, playing or not;
-      // the how-to is a first-use tip (08-tips.js).
+      // the how-to is a first-use tip (08-tips.js). A tap on a sentence's blank (the user, 2026-12-01) reads on from there;
+      // a tap on a word still looks it up.
       const rateL = r => `${r}×`;
       // 「AI 合成」 is said once, in the bar by the play button (the user, 2026-11-25: no second line); the browser's own
       // voice is not AI, and only this line says so
       // a recording this device cannot play (no AAC decoder): said here too, as the reason the text is read sentence by sentence
       const lead = voices.length && !NAR.aac ? (SV.on() ? '这台设备放不了录音的格式，改用 AI 朗读一句一句读。' : '这台设备放不了录音的格式，先用浏览器朗读。')
         : nm || SV.on() ? '' : '这篇还没有录音，先用浏览器朗读。';
-      const hint = `点 👁 只听不看，点喇叭单句反复听${TOUCH ? '' : '；空格键播放 / 暂停'}。`;  // one line on SE (F1)
+      const hint = `点句子空白处从那句读，👁 只听不看${TOUCH ? '' : '；空格键播放 / 暂停'}。`;  // one line on SE (F1)
       pane.innerHTML = `${again ? relistenHTML() : ''}${modeTabs()}${prereadHTML()}
         <p class="tiny muted sv-prep" id="lsPrep" role="status" hidden></p>
         ${!nm && !TTS.can() ? '<p class="err">这个浏览器不支持朗读，可以直接去「读」。</p>' : ''}
         <p class="muted tiny listen-tip">${lead}</p>
         ${tipSlot('listen', hint)}
-        <div class="lines">${ls.map((s, i) => `<div class="line" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}</div></div>`).join('')}</div>
+        <div class="lines">${ls.map((s, i) => `<div class="line jump" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}</div></div>`).join('')}</div>
         <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
-      let shown = -1;
+      let shown = -1, held = -1;  // held: a sentence just tapped, not scrolled to if it is on screen already
       const lineEl = i => pane.querySelector(`.line[data-i="${i}"]`);
       const setNow = i => pane.querySelectorAll('.line').forEach(el => { const on = Number(el.dataset.i) === i; el.classList.toggle('now', on); if (!on) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); });
       const light = (el, c) => { if (!el) return; if (c == null) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); else lightWord(el, c); };
@@ -113,11 +114,17 @@
         onState: (state, i, note) => {
           setBtn(); prepLine(note);
           if (state === 'idle') { shown = -1; setNow(-1); return; }
-          if (i !== shown) { shown = i; setNow(i); const el = lineEl(i); if (el && state !== 'paused') el.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' }); }
+          if (i !== shown) {
+            shown = i; setNow(i); const el = lineEl(i), stay = i === held && onScreen(el); held = -1;
+            if (el && state !== 'paused' && !stay) el.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
+          }
         },
         onWord: (i, c) => light(lineEl(i), c),
         onDone: () => markStep('listen'),
       }, from);
+      const onScreen = el => { if (!el) return false; const r = el.getBoundingClientRect(), bar = MINI.el && !MINI.el.hidden ? MINI.el.getBoundingClientRect().top : innerHeight; return r.top >= 0 && r.bottom <= bar; };
+      // a tap on a sentence's blank: the whole text goes on from that sentence, playing, paused or stopped
+      const jumpTo = i => { if (!nm && !TTS.can()) return; stopAll(); held = i; readAll(i); };
       const playAll = () => {
         if (LONG.of(PKEY)) { LONG.toggle(); return; }
         loopTok++; clearTimeout(loopTimer);  // a sentence repeating
@@ -163,7 +170,21 @@
         if (looping()) MINI.show(`复读第 ${i + 1} 句`, { stop: stopAll, ai: !!nm || SV.on() });  // a stop button on screen while it repeats
         sayRepeated(i, () => { setNow(-1); MINI.hide(); });
       });
-      pane.querySelectorAll('.line .txt').forEach((t, i) => t.onclick = e => { if (e.target.dataset.w && !st.blind) lookupSheet(e.target.dataset.w, ls[i], id); });
+      pane.querySelectorAll('.line.jump').forEach((line, i) => {
+        // a finger that moved or stayed down (scrolling, selecting) is not a tap
+        let down = null;
+        line.onpointerdown = e => { down = { x: e.clientX, y: e.clientY, s: scrollY, t: Date.now() }; };
+        line.onclick = e => {
+          const d = down; down = null;
+          if (e.target.closest('button, a')) return;
+          if (d && (Math.abs(e.clientX - d.x) > 10 || Math.abs(e.clientY - d.y) > 10 || Math.abs(scrollY - d.s) > 4 || Date.now() - d.t > 600)) return;
+          if (String(getSelection() || '')) return;  // text being selected
+          const w = !st.blind && e.target.dataset.w;  // blind: the words are hidden, so the whole sentence jumps
+          if (w) { lookupSheet(w, ls[i], id); return; }
+          if (!st.blind && nearWord(line, e.clientX, e.clientY)) return;  // just beside a word: neither, a missed word starts no sound
+          jumpTo(i);
+        };
+      });
       pane.querySelector('#toRead').onclick = () => { stopAll(); markStep('listen'); go('read'); };
       if (again) bindRelisten();
       bindListenHead(stopAll);
@@ -172,6 +193,10 @@
         const b = document.getElementById('playAll'); if (b && (e.key === ' ' || e.key === 'k')) { e.preventDefault(); b.click(); }
       };
     }
+
+    // within 4 px of one of the line's words (the finger meant the word)
+    const nearWord = (line, x, y) => Array.prototype.some.call(line.querySelectorAll('[data-w]'), w =>
+      Array.prototype.some.call(w.getClientRects(), r => x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4));
 
     /* listen modes: 精听 (sentence list) · 跟读 (record, compare, AI feedback) · 听写 (type what you hear) */
     const MODES = { listen: '精听', shadow: '跟读', dictate: '听写' };
