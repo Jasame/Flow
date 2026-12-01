@@ -1421,3 +1421,11 @@
   - #552 服务器变动：正式版删掉旧版留下的学员数据（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46565497790
+
+### b173 · 2026-12-01 11:17
+- main `59769ae`，构建 `abc2785`
+- 新合并的 PR（自 b172 起）：
+  - #539 练习记录二期：存学员打字写的原文（作文、打字复述、翻译、仿写）
+  - #553 背词计划: 「离考试还有 N 天」 counts from today in China, not the device's date（单词、开局和考试）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46567199450
