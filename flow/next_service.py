@@ -1553,6 +1553,7 @@ def material(c, uid, pid, level=None, offline=False):
     qtypes = __import__('content_v50').QUESTION_TYPES
     qs = [{'prompt': q['prompt'], 'options': q['options'], **({'type': qtypes[q['type']]} if q.get('type') in qtypes else {})}
           for q in p.get('questions', [])]
+    listen_qs = listen_questions(p)
     done = _done(c, uid).get(pid, set())
     states = graph_states(c, uid)
     meta = nodes_meta(c)
@@ -1582,9 +1583,40 @@ def material(c, uid, pid, level=None, offline=False):
             'mine': __import__('vocab_service').mine_in_text(c, uid, text),
             'preread': __import__('vocab_service').preread(c, uid, hard),
             'speaking_task': p.get('speaking', ''), 'writing_task': p.get('writing', ''), 'imported': bool(p.get('imported')),
+            'listen_qs': listen_qs,  # 先盲听: the questions answered by listening, before the text is shown
             'user_level': level, 'can_variant': level != cefr(p) and not variant,
             'audio': {'voices': audio_index()[0].get(p['id'], []), 'version': audio_index()[1]}, 'series': _series_nav(c, p),
             **({'answers': [{'answer': q['answer'], 'evidence': q.get('evidence', '')} for q in p.get('questions', [])]} if offline else {})}, 200
+
+
+# 先盲听 (product-audit input.md 4a, the owner's OK 2026-12-01): from B1 up, 听 first plays the text hidden, and one or two of
+# its questions (the gist, then a detail) are answered by listening before the text is shown. They are graded here, as
+# listening (next_skill_events: the radar's estimate and 建议换水平); nothing goes to the mistake book (读 asks them again).
+LISTEN_FIRST = ('B1', 'B2', 'C1')
+
+
+def listen_questions(p):
+    """Indices of the (at most two) questions 先盲听 asks: the main-idea one, then a detail; else the first two."""
+    qs = p.get('questions') or []
+    pick = [next((i for i, q in enumerate(qs) if q.get('type') == t), None) for t in ('main', 'detail')]
+    pick = [i for i in pick if i is not None] or list(range(min(2, len(qs))))
+    return pick[:2]
+
+
+def listen_check(c, uid, data):
+    row = _pack_row(c, uid, str(data.get('pack', '')))
+    if not row:
+        return {'error': '材料不存在'}, 404
+    p = json.loads(row['content'])
+    i, choice = data.get('index'), data.get('choice')
+    qs = p.get('questions') or []
+    if type(i) is not int or i not in listen_questions(p) or type(choice) is not int or not 0 <= choice < len(qs[i]['options']):
+        return {'error': '题目或选项不正确'}, 400
+    q = qs[i]
+    correct = choice == q['answer']
+    if uid:
+        __import__('skills_service').log(c, uid, 'listening', 'gist', 1.0 if correct else 0.0, cefr(p), p['id'])
+    return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
 
 
 def check(c, uid, data):
@@ -2236,6 +2268,8 @@ def post_public(c, uid, path, data):
         return tap(c, data)
     if path == '/api/next/check':
         return check(c, uid, data)
+    if path == '/api/next/listen-check':  # 先盲听
+        return listen_check(c, uid, data)
     if path == '/api/next/vocab/test':
         return __import__('vocab_service').score_test(c, uid, data)
     if path == '/api/next/node/answer':

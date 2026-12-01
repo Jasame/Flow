@@ -365,6 +365,19 @@ def run_device(pw, dev, opts):
         row: !!document.querySelector('#view .ls-head, #view .ls-tools, #view #blind, #view #playRestart') }; }""")
     check(dev, 'listen: 播放全文 in the bar above the tabs with 「AI 合成」, the speed and 👁; no row of tools above the sentences',
           lp['inBar'] and lp['docked'] and lp['onScreen'] and 'AI 合成' in lp['ai'] and lp['rate'].endswith('×') and lp['eye'] and not lp['row'] and lp['folded'], lp)
+    # 先盲听 (2026-12-01): a B1 learner's first listen of a text starts with it hidden; questions only after listening;
+    # 「先看原文」 shows it (the questions themselves: tests/test_listen_first.py)
+    if dev == 'phone':
+        bf = pg.evaluate("() => [!!document.querySelector('#bf #bfGo'), document.querySelectorAll('#view .line .txt.blind').length, document.querySelectorAll('#view .line').length, document.getElementById('blind').getAttribute('aria-pressed')]")
+        pg.click('#bfGo'); pg.wait_for_timeout(300)
+        early = pg.evaluate("() => [!!document.querySelector('#bf [data-bf]'), (document.querySelector('.toast') || {}).textContent || '']")
+        check(dev, 'listen: 先盲听 — a first listen starts hidden, and no questions before half of it was heard',
+              bf[0] and bf[1] == bf[2] > 0 and bf[3] == 'true' and not early[0] and '一半' in early[1], [bf, early])
+    if pg.query_selector('#bfSkip'):
+        pg.click('#bfSkip'); pg.wait_for_timeout(200)
+    if dev == 'phone':
+        shown = pg.evaluate("() => [document.querySelectorAll('#view .line .txt.blind').length, (document.querySelector('#bf') || {}).textContent || '']")
+        check(dev, 'listen: 先盲听 — 「先看原文」 shows the text', shown[0] == 0 and '原文出来了' in shown[1], shown)
     pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
     bl = pg.evaluate("() => [document.querySelectorAll('#view .line .txt.blind').length, document.querySelectorAll('#view .line').length, document.getElementById('blind').getAttribute('aria-pressed')]")
     pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
@@ -1384,6 +1397,8 @@ def ios_audio_run(pw):
             bar = pg.text_content('.mini-player .speed-set') or ''
             pg.click('#playAll'); pg.wait_for_function(f"!!{sped}", timeout=8000); before = pg.evaluate(f"{sped}.playbackRate")
             pg.evaluate(rates); n = len(pg.evaluate('window.__wa.starts'))
+            if pg.query_selector('#bfSkip'):  # 先盲听 (a B1 learner's first listen): the text shown, so a word can be tapped
+                pg.click('#bfSkip'); pg.wait_for_timeout(200)
             pg.click('#view .line .txt [data-w="drains"]'); pg.wait_for_selector('#sheetCard .word', timeout=5000); pg.wait_for_timeout(600)
             heard = [x['rate'] for x in pg.evaluate('window.__wa.starts')[n:]] + pg.evaluate(word_rates)
             pg.evaluate("document.querySelector('#sheet [data-close]').click()"); pg.wait_for_timeout(300)
@@ -2221,7 +2236,8 @@ A11Y_JS = """() => {
   while ((n = walker.nextNode())) {
     const t = n.nodeValue.trim(); if (!t || t.length < 1) continue;
     const el = n.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
-    if (!visible(el) || hidden(el) || el.closest('[disabled], [aria-disabled="true"], .sheet[hidden], svg, canvas, option')) continue;
+    // .blind: 听's 只听不看 hides the sentences on purpose (先盲听, 复听), blurred, not meant to be read
+    if (!visible(el) || hidden(el) || el.closest('[disabled], [aria-disabled="true"], .sheet[hidden], svg, canvas, option, .txt.blind')) continue;
     const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
     const cs = getComputedStyle(el); const fg = parse(cs.color); const b = bgOf(el); if (!fg || !b) continue;
     const { bg, op } = b; if (op < 0.05) continue;
