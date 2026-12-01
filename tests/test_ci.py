@@ -172,8 +172,10 @@ class MsiRunnerTests(unittest.TestCase):
                                env=env, capture_output=True, text=True)
             self.assertEqual(r.stdout.strip(), str(slots), (value, r.stderr))
 
-    def fake(self, load=0, starts=True, fail=None):
+    def fake(self, load=0, starts=True, fail=None, started=None):
         calls = []
+        import datetime
+        started = started or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
         def api(method, path, body=None):
             calls.append((method, path, body))
@@ -184,7 +186,7 @@ class MsiRunnerTests(unittest.TestCase):
             if path.startswith('actions/runs?status='):
                 return {'workflow_runs': []}
             if path.startswith('actions/runs/7/jobs'):
-                return {'jobs': [{'name': f'ui {k}/5', 'labels': ['self-hosted', 'msi'], 'status': 'in_progress'} for k in range(load)]
+                return {'jobs': [{'name': f'ui {k}/5', 'labels': ['self-hosted', 'msi'], 'status': 'in_progress', 'started_at': started} for k in range(load)]
                         + [{'name': 'backend', 'labels': ['ubuntu-24.04'], 'status': 'queued'}]}
             if path.endswith('/dispatches'):
                 return {}
@@ -266,6 +268,13 @@ class MsiRunnerTests(unittest.TestCase):
         # nothing running there: main asks the probe as before (the MSI may be away)
         self.assertEqual(self.decide(self.env(**main), self.fake(load=0, starts=False)[0])[1], 'hosted')
         self.assertEqual(self.decide(self.env(**main), self.fake(load=0)[0])[1], 'msi')
+        # jobs "running" for longer than a share can run may be left over from a lost MSI: they prove nothing, so main
+        # probes as before (and goes to GitHub's machines when nothing answers)
+        stale = self.fake(load=9, starts=False, started='2026-01-01T00:00:00Z')[0]
+        self.assertEqual(self.decide(self.env(**main), stale)[1], 'hosted')
+        # msi-watch's own job outlives main's watch, or GitHub would kill it first and turn main red (review of #613)
+        limit = int(re.search(r'timeout-minutes: (\d+)', self.jobs['msi-watch']).group(1))
+        self.assertGreater(limit, self.cr.MAIN_WATCH_MINUTES)
 
     def test_main_s_watch_waits_longer_than_a_pull_request_s(self):
         waited = []

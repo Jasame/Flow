@@ -25,7 +25,7 @@ run on main, which finds the MSI gone and uses GitHub's machines.
 Only the run's own token is used (actions: read and write, in jobs on GitHub's machines). No secret is involved, and
 nothing reaches the MSI but the code under test.
 """
-import json, os, sys, time, urllib.error, urllib.request
+import datetime, json, os, sys, time, urllib.error, urllib.request
 
 HOSTED = 'ubuntu-24.04'
 MSI = ['self-hosted', 'msi']
@@ -60,8 +60,21 @@ def on_msi(job):
     return 'msi' in (job.get('labels') or []) and job.get('name') != 'probe'
 
 
+FRESH_MINUTES = 15  # a share's own limit is 15-20 min: a job "running" longer than this may be left over from a lost MSI
+
+
+def fresh(job, now=None):
+    """Whether a running job started within FRESH_MINUTES: proof the MSI is there now, not a stale entry."""
+    try:
+        started = datetime.datetime.fromisoformat((job.get('started_at') or '').replace('Z', '+00:00'))
+    except ValueError:
+        return False
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    return (now - started).total_seconds() < FRESH_MINUTES * 60
+
+
 def msi_jobs(api, own_run=None):
-    """(queued or running, running): jobs of other runs on the MSI now."""
+    """(queued or running, running and started within FRESH_MINUTES): jobs of other runs on the MSI now."""
     n = running = 0
     for status in ('in_progress', 'queued'):
         for run in api('GET', f'actions/runs?status={status}&per_page=30').get('workflow_runs', []):
@@ -69,7 +82,7 @@ def msi_jobs(api, own_run=None):
                 continue
             jobs = api('GET', f"actions/runs/{run['id']}/jobs?per_page=100").get('jobs', [])
             n += sum(1 for j in jobs if on_msi(j) and j.get('status') in ('queued', 'in_progress'))
-            running += sum(1 for j in jobs if on_msi(j) and j.get('status') == 'in_progress')
+            running += sum(1 for j in jobs if on_msi(j) and j.get('status') == 'in_progress' and fresh(j))
     return n, running
 
 
