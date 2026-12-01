@@ -1711,3 +1711,10 @@
   - #633 今日：班级问卷提示放到计划下面，小屏第一屏看得见绿色按钮（今日和计划、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46726994701
+
+### b208 · 2026-12-02 03:58
+- main `41c30f3`，构建 `520e79e`
+- 新合并的 PR（自 b207 起）：
+  - #635 路径 × 场景第一期：测评能改难度、也要测得准（只在内测版）（开局和考试、操作指南）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46731535297
