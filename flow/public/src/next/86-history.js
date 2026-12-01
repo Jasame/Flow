@@ -57,6 +57,72 @@
       });
     });
   }
+  // 改完马上再写一遍 (the user, 2026-12-01: 被改的地方挖空重写; the audit's 「改完错不再产出一次」). Under a marked piece of
+  // writing (仿写, 写作, 翻译) and on its record: the corrected places, each as the learner's own sentence with a gap
+  // where the correction goes, to write again from memory. It opens as a sheet, so the corrections listed on the page
+  // are out of sight while writing. Compared on the device (no model, no AI count); each try is kept by the server
+  // (history_service.redo) so 「被改 → 自己改对」 can be counted. A correction whose original is not found in what was
+  // written (the model reworded around it) is left out.
+  const redoNorm = t => String(t || '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[.,!?;:"\u201c\u201d()\u3002\uff0c\uff01\uff1f\uff1b\uff1a]/g, ' ').replace(/\s+/g, ' ').trim();
+  function redoGaps(items, answer) {
+    const text = String(answer || ''), low = text.toLowerCase(), out = [];
+    items.forEach(it => {
+      const from = String(it.from || '').trim(); if (!from || !it.to || redoNorm(from) === redoNorm(it.to)) return;
+      const k = low.indexOf(from.toLowerCase()); if (k < 0) return;
+      // the sentence around it: back to the last sentence end or line break, forward to the next
+      let a = k, b = k + from.length;
+      while (a > 0 && !/[.!?\n\u3002\uff01\uff1f]/.test(text[a - 1])) a--;
+      while (b < text.length && !/[.!?\n\u3002\uff01\uff1f]/.test(text[b])) b++;
+      out.push({ i: it.i, to: it.to, before: text.slice(a, k).replace(/^\s+/, ''), after: text.slice(k + from.length, Math.min(text.length, b + 1)) });
+    });
+    return out.slice(0, 3);  // the heaviest three (the server lists them heaviest first)
+  }
+  const redoLine = done => { const n = done.filter(d => d.how === 'write' && d.ok === true).length; return n ? `自己改对了 ${n} 处` : ''; };
+  // ref: {rid: the practice's request id} right after it, or {id: the record's}
+  async function redoOffer(host, ref, answer) {
+    if (!host || !S.user || !answer) return;
+    let r;
+    try { r = await api('/api/next/history/redo?' + (ref.id ? 'id=' + encodeURIComponent(ref.id) : 'rid=' + encodeURIComponent(ref.rid))); } catch (e) { return; }
+    if (!r || r.say || !host.isConnected) return;
+    const gaps = redoGaps(r.items || [], answer); if (!gaps.length) return;
+    const done = r.done || [];
+    const draw = () => {
+      host.innerHTML = `<div class="redo-offer"><button class="btn block" type="button" id="redoGo" data-tap="redo-write">把改过的 ${gaps.length} 处自己再写一遍</button>${redoLine(done) ? `<p class="tiny muted redo-done">${redoLine(done)}</p>` : ''}</div>`;
+      host.querySelector('#redoGo').onclick = () => redoSheet(r.id, gaps, done, draw);
+    };
+    draw();
+  }
+  function redoSheet(id, gaps, done, after) {
+    let k = 0, right = 0;
+    const step = () => {
+      const g = gaps[k];
+      openSheet(`<div class="stack redo"><h2 class="h2" id="sheetTitle">再写一遍</h2><p class="tiny muted">第 ${k + 1} 处，共 ${gaps.length} 处 · 空着的地方当时被改过，现在自己写。</p>
+        <p class="redo-s" lang="en">${esc(g.before)}<span class="gap" aria-label="空"></span>${esc(g.after)}</p>
+        <label class="sr-only" for="redoIn">空里该写什么</label><input class="redo-in" id="redoIn" type="text" lang="en" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+        <p class="redo-res" id="redoRes" role="status"></p>
+        <button class="btn primary block" type="button" id="redoCheck">对一下</button><button class="btn ghost block" type="button" data-close>先不写了</button></div>`, card => {
+        const inp = card.querySelector('#redoIn'), res = card.querySelector('#redoRes'), go = card.querySelector('#redoCheck');
+        let checked = false;
+        const check = () => {
+          if (checked) { k++; if (k < gaps.length) step(); else finish(); return; }
+          if (!inp.value.trim()) { inp.focus(); return; }
+          const ok = redoNorm(inp.value) === redoNorm(g.to);
+          checked = true; inp.readOnly = true; if (ok) right++;
+          res.className = 'redo-res ' + (ok ? 'ok' : 'no');
+          res.innerHTML = ok ? '对了' : `还差一点。这里是：<b lang="en">${esc(g.to)}</b>`;
+          go.textContent = k + 1 < gaps.length ? '下一处' : '写完了';
+          const at = done.findIndex(d => d.i === g.i && d.how === 'write'), row = { i: g.i, how: 'write', ok };
+          if (at < 0) done.push(row); else done[at] = row;
+          const body = { id, i: g.i, how: 'write', ok };
+          api('/api/next/history/redo', body).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/history/redo', body }); });
+        };
+        go.onclick = check;
+        inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); check(); } };
+      });
+    };
+    const finish = () => { closeSheet(); toast(right === gaps.length ? `${gaps.length} 处都自己改对了` : `${gaps.length} 处里自己改对了 ${right} 处`); after(); };
+    step();
+  }
   // 周报's fourth row (73-report.js): the AI feedback of these 7 days, to read again. Only when there is some
   // (能点的才有内容); the count is of the records the list gives, 50 at most.
   async function historyWeekRow(host) {
@@ -167,6 +233,7 @@
       ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${esc(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
       ${good.length ? blk('说得好的句子', '收藏后会在单词里复习', good.map(g => `<div class="hist-say"><span class="t"><b lang="en">${esc(g)}</b></span>${keep(g)}</div>`).join('')) : ''}
       ${fixes.length ? blk('改过的地方', `<span id="histFixN">${fixHead(kept)}</span>`, fixes.map(fixRow).join('') + fixGo(kept)) : ''}
+      <div class="redo-host" id="histRedo"></div>
       ${better.length ? blk('可以写得更好', '收藏后会在单词里复习', better.map(b => `<div class="hist-say"><span class="t"><b lang="en">${esc(b.to)}</b>${b.why ? `<span>${esc(b.why)}</span>` : ''}</span>${keep(b.to)}</div>`).join('')) : ''}
       ${versions.length ? blk('可以这样写', '收藏后会在单词里复习', versions.map(v => `<div class="hist-say"><span class="t"><b lang="en">${esc(v.text)}</b>${v.why && v.why !== '—' ? `<span>${esc(v.why)}</span>` : ''}</span>${keep(v.text)}</div>`).join('')) : ''}
       ${x.reference ? blk('参考译文', '', `<p class="hist-p" lang="en">${esc(x.reference)}</p>`) : ''}
@@ -188,6 +255,7 @@
         toast('已加进错题本，到期会在「错题和句型复习」里考你');
       } catch (e) { b.disabled = false; toast(e.message); }
     });
+    if (r.answer && fixes.length && /^j/.test(r.id)) redoOffer(document.getElementById('histRedo'), { id: r.id }, r.answer);  // 改完再写一遍
     // 你写的 (phase 2, the user 2026-12-01: what was typed is kept 180 days with its feedback): long ones open in place
     const ownAll = document.getElementById('histOwnAll');
     if (ownAll) ownAll.onclick = () => { view.querySelector('.hist-own').classList.remove('clip'); ownAll.remove(); };
