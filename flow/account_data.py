@@ -38,6 +38,7 @@ NOT_ACCOUNT = {
     ('ai_quota', 'changed_by'): 'the staff member who set the AI quota (not exported, LEFT_OUT_COLUMNS)',
     ('ai_quota_log', 'changed_by'): 'the staff member who changed the AI quota (not exported, LEFT_OUT_COLUMNS)',
     ('announcements', 'by'): 'the staff member who wrote the 公告', ('classes', 'by'): 'the staff member who made the class',
+    ('class_week', 'by'): "the teacher who picked the class's 本周练 (the class's record, not the teacher's learning)",
     ('teacher_links', 'by'): 'the staff member who made the 老师注册链接', ('material_hidden', 'by'): 'the staff member who hid the material',
     ('beta_test_accounts', 'by'): 'the staff member who made the 内测 test account (the account itself is user_id)',
     ('content_audit', 'actor'): 'the staff account that wrote a question (an admin-only route)',
@@ -66,6 +67,9 @@ GUIDE = {
     'lab_jobs': '每次用 AI 的结果：AI 的批改和反馈；口语练习时，还有 AI 听写出来的你说的话（录音本身不保存）；answer 一列是你在练习里写的原文，保留 180 天',
     'feedback_disputes': '你对某次 AI 批改说「不对」时写下的更正',
     'vocab_extras_flags': '你在单词卡上标为「这条不对」的 AI 常用搭配和近义、易混词，和你写的留言',
+    'next_recite': '你在背的稿子：用在哪、要背到什么程度、哪天要用、每天练几分钟、提纲（稿子原文在你导入的文章里）',
+    'next_recite_paras': '背稿时每一段走到了阶梯的哪一级、下次哪天复习',
+    'next_recite_tries': '每一遍背稿的记录：练法、过没过、转写和诊断结果（保存 180 天；录音不保存）',
 }
 
 
