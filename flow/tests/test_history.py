@@ -387,6 +387,41 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-resay'").fetchone()[0], 0)  # it held the learner's line
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)  # the tries went with the record
 
+    def test_the_sentence_to_say_again_is_corrected_by_whole_words(self):
+        self.assertEqual(hs._corrected(['I have a apple.'], 'a', 'an'), 'I have an apple.')  # not the 'a' in 'have'
+        self.assertEqual(hs._corrected(['This is my books.', 'They is late.'], 'is', 'are'), 'This are my books.')  # not 'Th-is'
+        self.assertEqual(hs._corrected(['They goes home.'], 'goes', 'go'), 'They go home.')
+        self.assertEqual(hs._corrected(['Something else.'], 'big one', 'a large one'), 'a large one')  # no line: the corrected part
+
+    def _resay(self, rid, write_down='I want a latte, a large one'):
+        import lab_service, chat_service
+        with patch.object(lab_service, 'audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch.object(chat_service, 'write_down', side_effect=write_down if callable(write_down) else (lambda a: write_down)):
+            return hs.resay(self.c, 1, {'id': rid, 'i': 0, 'audio': {'mime_type': 'audio/webm', 'data': 'eA=='}, 'request_id': 'hist-resay-%04d' % self.n_resay()})
+
+    def n_resay(self):
+        self._n = getattr(self, '_n', 0) + 1
+        return self._n
+
+    def test_an_ai_try_goes_with_its_record_at_180_days_and_when_deleted_meanwhile(self):
+        import ai_quota
+        self.cafe()
+        rid = self.items()['items'][0]['id']
+        self.assertEqual(self._resay(rid)[1], 200)
+        self.c.execute("UPDATE lab_jobs SET created=created-179*86400 WHERE kind!='next-resay'"); self.c.commit()  # the try: a day before
+        self.c.execute("UPDATE lab_jobs SET created=created-2*86400 WHERE kind!='next-resay'"); self.c.commit()
+        ai_quota.prune(self.c)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)  # the recent AI try went with its old record
+        self.cafe(start=time.time() - 3600, tag='b')
+        rid = self.items()['items'][0]['id']
+
+        def gone_meanwhile(audio):  # the record deleted in another tab while the AI listens
+            hs.delete(self.c, 1, {'id': rid, 'mistakes': False})
+            return 'I want a latte, a large one'
+        self.assertEqual(self._resay(rid, gone_meanwhile)[1], 404)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)
+
     def test_the_tries_go_at_180_days_too(self):  # ai_quota.prune: with foreign keys off as well, so not only by the cascade
         import ai_quota
         self.cafe()

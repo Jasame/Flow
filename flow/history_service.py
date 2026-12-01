@@ -13,6 +13,7 @@ the learner says so, the mistake cards it made. The scores (next_skill_events) s
 import datetime
 import json
 import math
+import re
 from urllib.parse import quote
 
 import next_service as nx
@@ -715,7 +716,7 @@ FIX_TYPES = {'article': ('冠词', 'Articles'), 'tense': ('时态', 'Tenses'), '
              'collocation': ('搭配', 'Collocations'), 'spelling': ('拼写', 'Spelling'), 'order': ('语序', 'Word order'),
              'register': ('语域', 'Register'), 'cohesion': ('衔接', 'Linking'), 'other': ('其他', 'Other')}
 SAY_KINDS = ('dialog', 'ielts', 'two')  # what is said again; the others are written again
-MARK = __import__('re').compile(r'\[\[|\]\]')
+MARK = re.compile(r'\[\[|\]\]')
 
 
 def types():
@@ -751,14 +752,20 @@ def _redo_items(c, uid, rid):
         frm, to = (ch.get('from') or '').strip(), (ch.get('to') or '').strip()
         if not to:
             continue
-        text = to
-        if kind in SAY_KINDS and frm:
-            line = next((s for s in said if frm.lower() in s.lower()), '')
-            if line:
-                k = line.lower().index(frm.lower())
-                text = line[:k] + to + line[k + len(frm):]
-        out.append({'i': n, 'text': text, 'from': frm, 'to': to})
+        out.append({'i': n, 'text': _corrected(said, frm, to) if kind in SAY_KINDS else to, 'from': frm, 'to': to})
     return row, kind, out
+
+
+def _corrected(said, frm, to):
+    """The first of the learner's lines that has frm as whole words ('is' is not the one in 'This', 'a' not the one in
+    'have'), with the correction made in it; else just the corrected part."""
+    if frm:
+        pat = re.compile(r"(?<![A-Za-z0-9'])" + re.escape(frm) + r"(?![A-Za-z0-9'])", re.I)
+        for line in said:
+            m = pat.search(line)
+            if m:
+                return line[:m.start()] + to + line[m.end():]
+    return to
 
 
 def redo_get(c, uid, q):
@@ -827,6 +834,10 @@ def resay(c, uid, data):
 
     spec = {'record': row['id'], 'i': i, 'target': target, 'audio_sha256': hashlib.sha256(raw).hexdigest()}
     result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-resay', row['pack'] or '', 'speaking', spec, invoke, convert, mark_replay=True)
+    if status == 200 and not _job(c, uid, rid_of(row)):  # the record was deleted while the AI listened: its try goes too
+        c.execute("DELETE FROM lab_jobs WHERE user_id=? AND kind='next-resay' AND request_id=?", (uid, str(data.get('request_id', ''))))
+        c.commit()
+        return {'error': _L(('没有这条记录', 'No such record'))}, 404
     if status == 200 and not result.get('replayed'):
         _note_redo(c, uid, row['id'], i, 'say', result['result']['ok'])
         c.commit()
