@@ -23,9 +23,25 @@ import datetime, hashlib, json, os, re, shutil, tempfile, threading, time, urlli
 from pathlib import Path
 
 VOICES = {'us-f': 'loongabby_v3', 'us-m': 'loongandy_v3', 'uk-f': 'loongemily_v3', 'uk-m': 'loongeric_v3'}
+# Chinese voices (随身听's meanings and its 「以下语音由 AI 合成」, listen_mix; 2026-12-01): server code only, never a learner's
+# choice, and not offered by POST /api/next/tts. 龙小淳 on the 内测版 first; the user picks after hearing both.
+# Their files are never pruned (prune looks in the English voices' folders only): a meaning is said again every day.
+ZH_VOICES = {'zh-xc': 'longxiaochun_v3', 'zh-wan': 'longwan_v3'}
+
+
+def upstream(voice):
+    """The gateway's name for one of Flow's voices (English or Chinese), else None."""
+    return VOICES.get(voice) or ZH_VOICES.get(voice)
 MAX_CHARS = 1500
 NAME = re.compile(r'[0-9a-f]{32}\.mp3')
 LETTERS = re.compile(r'[A-Za-z]{2}')
+HAN = re.compile(r'[\u3400-\u9fff\uf900-\ufaff]')
+
+
+def billed(text):
+    """Characters as 百炼 bills them: a Chinese character counts 2 (measured on 2,337 calls, B7 2026-12-01). The
+    caps, the usage table and ai_calls all count this way, so Flow's own limits match the bill."""
+    return len(text) + len(HAN.findall(text))
 _LOCKS, _GUARD = {}, threading.Lock()
 _WARNED = set()
 
@@ -96,7 +112,7 @@ def name_of(text, voice):
     2026-11-24). The gateway alias hides the upstream model: pointing flow-tts at another model means a new alias name
     (flow-tts-2) and FLOW_TTS_MODEL set to it, which starts a fresh set of files."""
     rate = sample_rate()
-    key = '\n'.join((model(), VOICES.get(voice, voice), 'mp3' + (f'@{rate}' if rate else ''), norm(text)))
+    key = '\n'.join((model(), upstream(voice) or voice, 'mp3' + (f'@{rate}' if rate else ''), norm(text)))
     return hashlib.sha256(key.encode()).hexdigest()[:32] + '.mp3'
 
 
@@ -107,7 +123,7 @@ def directory():
 
 def file(voice, name):
     """The stored file for /audio/tts/<voice>/<name>, or None."""
-    if voice not in VOICES or not NAME.fullmatch(name or ''):
+    if not upstream(voice) or not NAME.fullmatch(name or ''):
         return None
     f = directory() / voice / name
     return f if f.is_file() else None
@@ -302,7 +318,7 @@ def _speak(text, voice):
     import ai_routes
     started, err = time.monotonic(), None
     try:
-        req_body = {'model': model(), 'input': text, 'voice': VOICES[voice], 'response_format': 'mp3'}
+        req_body = {'model': model(), 'input': text, 'voice': upstream(voice), 'response_format': 'mp3'}
         if sample_rate():
             req_body['sample_rate'] = sample_rate()
         body = json.dumps(req_body).encode()
@@ -318,7 +334,7 @@ def _speak(text, voice):
         raise
     finally:
         with ai_routes.task('tts-prewarm' if ai_routes.current() == 'tts-prewarm' else 'tts'):  # the night's prewarm keeps its name
-            ai_routes.record('tts', model(), started, [], info={'usage': (len(text), 0, 0, 0), 'served': 'cosyvoice-v3-flash'}, exc=err)
+            ai_routes.record('tts', model(), started, [], info={'usage': (billed(text), 0, 0, 0), 'served': 'cosyvoice-v3-flash'}, exc=err)
 
 
 def labelled(data, name):
@@ -354,9 +370,10 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
     Raises LookupError (guest, nothing stored), PermissionError (a cap reached), ValueError (bad text), OSError (gateway),
     StoreError (the folder cannot be written: checked before the gateway is paid)."""
     text = norm(text)
-    if voice not in VOICES:
+    if not upstream(voice) or (own and voice not in VOICES):
         voice = 'us-f'
-    if not text or len(text) > MAX_CHARS or not LETTERS.search(text):
+    # an English voice says text with English in it; a Chinese voice (server code only) text with Chinese in it
+    if not text or len(text) > MAX_CHARS or not (HAN if voice in ZH_VOICES else LETTERS).search(text):
         raise ValueError('text')
     name = name_of(text, voice)
     if own and not who:
@@ -367,7 +384,7 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
         return where(voice, name), False
     if who is None:
         raise LookupError('not stored')
-    n = len(text)
+    n = billed(text)
     if who != -1 and __import__('ai_routes').day_full(c):
         raise PermissionError('day_full')  # the ¥10 stop counts AI voice too; stored audio still plays
     if who and who > 0 and __import__('ai_quota').paused(c, who):
@@ -569,11 +586,11 @@ def _daily_make(db, pid, missing):
                     return
                 left = cap('FLOW_TTS_PREWARM_CHARS') - _used(c, -1)
                 for t, v in missing:
-                    if len(t) > left:
+                    if billed(t) > left:
                         return
                     try:
                         _, made = ensure(c, -1, t, v, cap_left=left)
-                        left -= len(t) if made else 0
+                        left -= billed(t) if made else 0
                     except StoreError:
                         return
                     except (OSError, PermissionError, ValueError):
@@ -653,12 +670,12 @@ def _prewarm(c, left, made, stored, failed):
             if file(voice, name_of(t, voice)):
                 stored += 1
                 continue
-            if len(t) > left:
+            if billed(t) > left:
                 return {'status': 'budget', 'made': made, 'stored': stored, 'failed': failed}
             try:
                 ensure(c, -1, t, voice, cap_left=left)
                 made += 1
-                left -= len(t)
+                left -= billed(t)
             except StoreError:
                 return {'status': 'store', 'made': made, 'stored': stored, 'failed': failed}
             except (OSError, PermissionError, ValueError):
