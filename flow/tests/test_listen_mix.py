@@ -152,6 +152,27 @@ class LessonTests(Case):
         frames, chapters, left = lm.render([({'kind': 'lines', 'title': '对话'}, atoms)], 'us-f')
         self.assertEqual([i['speaker'] for i in chapters[0]['items']], ['A', '小贴士'])
 
+    def test_listening_slow_first_then_as_written(self):
+        slow = recording(self.root / 'audio' / 's075' / 'us-f' / 'campus-a2.m4a', 6, 160)
+        (self.root / 'audio' / 's075' / 'us-f' / 'campus-a2.json').write_text(json.dumps({'sentences': [{'s': 0, 'e': 2.5}, {'s': 3.0, 'e': 4.5}]}))
+        (self.root / 'audio' / 'index-slow.json').write_text(json.dumps({'campus-a2': {'s075': ['us-f']}}))
+        entries = lm.KINDS['listen'](self.c, 1, {'pack': 'campus-a2', 'speed': [0.75, 1, 0.6]}, 'us-f')  # no 0.6 here
+        self.assertEqual([(e['i'], e['speed']) for e, _ in entries], [(0, 0.75), (1, 0.75), (0, 1), (1, 1)])
+        frames, chapters, left = lm.render([({'kind': 'listen', 'title': '精听'}, entries)], 'us-f')
+        self.assertEqual(frames[:len(lm.cut(self.root / 'audio' / 's075' / 'us-f' / 'campus-a2.m4a', 0, 2.5, 0.1, 0.15))],
+                         lm.cut(self.root / 'audio' / 's075' / 'us-f' / 'campus-a2.m4a', 0, 2.5, 0.1, 0.15))
+        self.assertTrue(frames[0] in slow)
+
+    def test_a_word_in_its_own_voice(self):
+        uk = recording(self.root / 'audio' / 'words' / 'uk' / 'w001.m4a', 7, 100)
+        idx = json.loads((self.root / 'audio' / 'words' / 'index.json').read_text())
+        idx['uk'] = {'apple': ['w001', 1.0, 1.5]}
+        (self.root / 'audio' / 'words' / 'index.json').write_text(json.dumps(idx))
+        vs._WA.update(mtime=None, index={})
+        entries = lm.KINDS['review'](self.c, 1, {'items': [{'card': self.cards['apple'], 'text': 'apple', 'zh': '苹果', 'voice': 'uk-f'}]}, 'us-f')
+        self.assertEqual(entries[0][1][0], ('word', 'apple', 'uk-f'))
+        self.assertEqual(lm.word_frames('apple', 'uk-f')[0], uk[int((1.0 - lm.PAD) * FPS)])
+
     def test_what_was_heard_from_the_stretches_played(self):
         self.voiced(lm.AI_NOTE, '苹果', '河流')
         out = lm.build(self.c, 1, self.plan, 'us-f')

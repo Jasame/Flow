@@ -181,23 +181,44 @@ def word_frames(norm, voice):
     raise Missing('word')
 
 
-def _timings(voice, pack):
-    f = nx.audio_file(voice, pack, 'json')
+SLOW = {0.75: 's075', 0.6: 's060'}  # the slow narration (Kokoro, read slowly; B3): <audio>/s075/<voice>/<id>.m4a and .json
+
+
+def _narration(voice, pack, ext, speed=1):
+    if speed == 1:
+        return nx.audio_file(voice, pack, ext)
+    if SLOW.get(speed) and voice in nx.VOICES and nx.NARRATION_ID.fullmatch(pack or ''):
+        f = nx.AUDIO_DIR / SLOW[speed] / voice / f'{pack}.{ext}'
+        return f if f.is_file() else None
+    return None
+
+
+def _voices(pack, speed=1):
+    if speed == 1:
+        return nx.audio_index()[0].get(pack) or []
+    try:
+        return json.loads((nx.AUDIO_DIR / 'index-slow.json').read_text()).get(pack, {}).get(SLOW.get(speed), [])
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def _timings(voice, pack, speed=1):
+    f = _narration(voice, pack, 'json', speed)
     if not f:
         raise Missing('narration')
     return json.loads(f.read_text())
 
 
-def sentence_frames(voice, pack, i, j=None):
-    """Sentence i (to j) of a material's narration in this voice, else in another voice that has it."""
-    index = nx.audio_index()[0].get(pack) or []
+def sentence_frames(voice, pack, i, j=None, speed=1):
+    """Sentence i (to j) of a material's narration in this voice (at this speed), else in another voice that has it."""
+    index = _voices(pack, speed)
     for v in [voice] + [x for x in index if x != voice]:
         if v not in index:
             continue
         try:
-            sents = _timings(v, pack)['sentences']
+            sents = _timings(v, pack, speed)['sentences']
             a, b = sents[i], sents[i if j is None else j]
-            f = nx.audio_file(v, pack, 'm4a')
+            f = _narration(v, pack, 'm4a', speed)
             if f and f.is_file():
                 return cut(f, a['s'], b['e'], pad=0.1, tail=0.15)
         except (Missing, OSError, ValueError, KeyError, IndexError, TypeError):
@@ -269,7 +290,7 @@ def make_tts(c, who, text, voice):
 
 
 # ---------- segments → atoms ----------
-# An atom: ('word', norm) · ('sentence', pack, i, j) · ('tts', text, voice) · ('silence', seconds).
+# An atom: ('word', norm, voice?) · ('sentence', pack, i, j, speed?, voice?) · ('tts', text, voice) · ('silence', seconds).
 # Each segment kind gives [(item or None, [atoms])]: an item is a chapter's entry (a word, a sentence, a line).
 
 def _norm(c, uid, item):
@@ -283,15 +304,16 @@ def _word_entry(c, uid, item):
     return {'word': item.get('text'), 'card': item.get('card')}
 
 
-def kind_words(c, uid, seg, voice):
+def kind_words(c, uid, seg, base):
     """单词 第 N 组: the full script of each word (b2-words.md §2)."""
     out = []
     for item in seg.get('items') or []:
-        w = ('word', _norm(c, uid, item))
+        voice = item.get('voice') or seg.get('voice') or base
+        w = ('word', _norm(c, uid, item), voice)
         atoms = [w, ('silence', GAP_REPEAT), w, ('silence', item.get('pause') or 3), ('tts', item.get('zh') or '', ZH_VOICE)]
         ex = item.get('example') or None
         if ex and ex.get('pack') is not None and ex.get('i') is not None:
-            atoms += [('silence', GAP_AFTER_ZH), ('sentence', ex['pack'], int(ex['i']), None)]
+            atoms += [('silence', GAP_AFTER_ZH), ('sentence', ex['pack'], int(ex['i']), None, 1, voice)]
         elif ex and ex.get('text'):
             atoms += [('silence', GAP_AFTER_ZH), ('tts', ex['text'], voice)]
         atoms += [('silence', GAP_AFTER_EXAMPLE), w, ('silence', GAP_WORDS)]
@@ -299,23 +321,28 @@ def kind_words(c, uid, seg, voice):
     return out
 
 
-def kind_review(c, uid, seg, voice):
+def kind_review(c, uid, seg, base):
     """快过 / 总过: word → recall → 中文."""
     out = []
     for item in seg.get('items') or []:
-        out.append((_word_entry(c, uid, item), [('word', _norm(c, uid, item)), ('silence', item.get('pause') or 3),
+        voice = item.get('voice') or seg.get('voice') or base
+        out.append((_word_entry(c, uid, item), [('word', _norm(c, uid, item), voice), ('silence', item.get('pause') or 3),
                                                   ('tts', item.get('zh') or '', ZH_VOICE), ('silence', GAP_WORDS)]))
     return out
 
 
 def kind_listen(c, uid, seg, voice):
-    """精听: a material's narration, sentence by sentence (speeds other than 1 when the slow recordings are installed)."""
-    pack = seg.get('pack')
-    try:
-        n = len(_timings(voice, pack)['sentences'])
-    except (Missing, OSError, ValueError, KeyError, TypeError):
-        n = 0
-    return [({'pack': pack, 'i': i}, [('sentence', pack, i, None), ('silence', GAP_SENTENCE)]) for i in range(n)]
+    """精听: a material's narration sentence by sentence, once at each speed in turn ({pack, speed: [0.75, 1]}: slow
+    first, then as written). A speed without its recording here is left out."""
+    pack, voice = seg.get('pack'), seg.get('voice') or voice
+    out = []
+    for speed in seg.get('speed') or [1]:
+        try:
+            n = len(_timings(voice, pack, speed)['sentences'])
+        except (Missing, OSError, ValueError, KeyError, TypeError):
+            continue
+        out += [({'pack': pack, 'i': i, 'speed': speed}, [('sentence', pack, i, None, speed, voice), ('silence', GAP_SENTENCE)]) for i in range(n)]
+    return out
 
 
 def kind_lines(c, uid, seg, voice):
@@ -353,9 +380,9 @@ def render(chapters, voice):
         if a[0] == 'silence':
             return silence(a[1])
         if a[0] == 'word':
-            return word_frames(a[1], voice)
+            return word_frames(a[1], a[2] if len(a) > 2 else voice)
         if a[0] == 'sentence':
-            return sentence_frames(voice, a[1], a[2], a[3])
+            return sentence_frames(a[5] if len(a) > 5 else voice, a[1], a[2], a[3], a[4] if len(a) > 4 else 1)
         if a[0] == 'tts':
             if not a[1]:
                 raise Missing('text')
