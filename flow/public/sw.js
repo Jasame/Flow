@@ -24,6 +24,9 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== AUDIO && k !== LESSON).map(k => caches.delete(k))))
+    .then(() => caches.open(AUDIO))
+    // a lesson an earlier worker put with the shared audio
+    .then(c => c.keys().then(list => Promise.all(list.filter(r => new URL(r.url).pathname.startsWith('/audio/listen/')).map(r => c.delete(r)))))
     .then(() => self.clients.claim()));
 });
 
