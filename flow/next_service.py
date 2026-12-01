@@ -1715,6 +1715,7 @@ def shadow(c, uid, data):
         for it in (raw.get('issues') or [])[:3]:
             if isinstance(it, dict) and it.get('word') and it.get('note'):
                 out['issues'].append({'word': clean_text(it['word'], 1, 80), 'note': clean_text(it['note'], 1, 300)})
+        out['sentence'], out['i'] = sentence, i  # kept with the result: 练习记录 shows which sentence (material text, not the learner's)
         return out
 
     spec = {'pack': pid or 'daily-line', 'i': i, 'audio_sha256': hashlib.sha256(raw_audio).hexdigest()}
@@ -2061,6 +2062,8 @@ def post(c, uid, path, data):
     if path in ('/api/next/class/find', '/api/next/class/join', '/api/next/class/leave'):
         cs = __import__('class_service')  # 班级试用: join of one's own accord with an invite code, leave at any time
         return cs.leave(c, uid) if path.endswith('/leave') else (cs.find if path.endswith('/find') else cs.join)(c, uid, data)
+    if path == '/api/next/history/keep':  # 练习记录: a correction that did not become a card is added to 错题本
+        return __import__('history_service').keep(c, uid, data)
     if path in ('/api/next/history/delete', '/api/next/history/delete-all'):  # 练习记录: one, or all of them (history_service)
         hs = __import__('history_service')
         return (hs.delete if path.endswith('/delete') else hs.delete_all)(c, uid, data)

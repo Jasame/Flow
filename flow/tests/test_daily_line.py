@@ -96,6 +96,10 @@ class LineTests(Db):
         self.assertEqual(st, 200, body)
         r = body['result']
         self.assertEqual((r['sentence'], r['matched'], len(r['words'])), ('The best way out is always through.', 7, 7))
+        with app.db() as c:  # 练习记录: the kept result says which line was read (words/matched/score are worked out again)
+            kept = json.loads(c.execute("SELECT result FROM lab_jobs WHERE request_id='ls-test-000001'").fetchone()[0])
+        self.assertEqual((kept['sentence'], kept['i']), ('The best way out is always through.', 'frost-through'))
+        self.assertNotIn('words', kept)
         self.assertEqual(dl.sentence_of({'quote': 'no-such-line'}), None)
 
 

@@ -116,6 +116,16 @@ class SprintTests(unittest.TestCase):
         self.assertEqual(self.goal('', 30)[0]['goal'], None)  # 不考试 clears it, date too
         self.assertIsNone(nx.profile(self.c, 1)['exam_date'])
 
+    def test_pages_get_today_in_china_for_the_exam_date(self):
+        # 2026-12-01 07:43 in China is still 11-30 on a clock on UTC: the exam date field and 「离考试还有 N 天」 on the
+        # page count from the server's today, the same day the date is checked and the countdown counts from
+        at = datetime.datetime(2026, 12, 1, 7, 43, tzinfo=nx.TZ).timestamp()
+        with patch.object(time, 'time', lambda: at):
+            self.assertEqual(sp.get(self.c, 1, '/api/next/exam/goal', {})[0]['today'], '2026-12-01')
+            self.assertEqual(vs.overview(self.c, 1)['today'], '2026-12-01')
+            self.assertEqual(sp.set_goal(self.c, 1, {'exam': 'cet4', 'date': '2026-11-30'})[1], 400)
+            self.assertEqual(sp.set_goal(self.c, 1, {'exam': 'cet4', 'date': '2026-12-20'})[0]['countdown']['days'], 19)
+
     # ---------------- the countdown ----------------
 
     def test_countdown_says_plainly_whether_the_plan_keeps_up(self):
@@ -201,6 +211,16 @@ class SprintTests(unittest.TestCase):
         self.assertEqual([t['id'] for t in cet4['types']], ['banked', 'match'])
 
     # ---------------- 题型专练 ----------------
+
+    def test_a_set_handed_in_early_in_the_morning_is_dated_that_day(self):
+        # 00:30 and 07:59 in China are still the day before on UTC: the result page and 考试练习 say China's day
+        at = lambda *a: datetime.datetime(*a, tzinfo=nx.TZ).timestamp()
+        for when in (at(2026, 11, 30, 0, 30), at(2026, 12, 2, 7, 59)):
+            with patch.object(time, 'time', lambda: when):
+                p, _ = ex.paper(self.c, 1, 'cet4')
+                r, _ = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {}, 'seconds': 60})
+        self.assertEqual([h['day'] for h in r['history']], ['2026-11-30', '2026-12-02'])
+        self.assertEqual([t['day'] for t in sp.trend(self.c, 1, 'cet4')], ['2026-11-30', '2026-12-02'])
 
     def test_a_set_hides_its_answers_and_is_graded_on_submit(self):
         for exam, types in T.TYPES.items():
