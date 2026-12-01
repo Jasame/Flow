@@ -181,7 +181,7 @@ def settled(c, cid, now=None):
 
 
 def _points(c, members, now, n=5):
-    """The grammar points most members got wrong in the last 7 days (after they joined): [{node, title, learners}]."""
+    """The grammar points most members got wrong in the last 7 days (after they joined): [{node, title, learners}], most first."""
     joined = dict(members)
     if not joined:
         return []
@@ -199,7 +199,8 @@ def _points(c, members, now, n=5):
             who.setdefault(r['node'], set()).add(r['user_id'])
     titles = {r['id']: r['title'] for r in c.execute('SELECT id, title FROM subskills')} if 'subskills' in have else {}
     ranked = sorted(((nd, len(us)) for nd, us in who.items() if nd in titles), key=lambda x: (-x[1], titles[x[0]]))
-    return [{'node': nd, 'title': titles[nd], 'learners': k} for nd, k in ranked[:n]]
+    # how many got it wrong, worded like the other numbers: under MIN only 「不到 5」 (the user, 2026-12-01)
+    return [{'node': nd, 'title': titles[nd], 'learners': {'key': 'few'} if k < MIN else {'key': 'n', 'n': k}} for nd, k in ranked[:n]]
 
 
 def _week_labels(now, weeks):

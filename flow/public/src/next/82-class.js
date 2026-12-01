@@ -188,7 +188,7 @@
           <p class="tiny muted">${zhEn(`不写总人数和没学的人数：不到 ${k.min} 人写「不到 ${k.min}」，没学的不到 ${k.min} 人写「大部分」。`, `No totals and never how many did not: under ${k.min} shows as “under ${k.min}”, and “most” when fewer than ${k.min} did not.`)}</p>
           <p class="tiny muted">${esc(k.rule)}</p></div>
         <div class="card flat stack-s"><h2 class="h2">近 7 天全班最常错的 5 个语法点</h2>
-          ${k.points.length ? `<ol class="cls-points">${k.points.map(p => `<li><a href="#/graph/${encodeURIComponent(p.node)}" data-tap="class-point"><span class="t">${esc(p.title)}</span><span class="small muted">${p.learners} 人错过</span><span class="go small">讲解 ›</span></a></li>`).join('')}</ol>
+          ${k.points.length ? `<ol class="cls-points">${k.points.map(p => `<li><a href="#/graph/${encodeURIComponent(p.node)}" data-tap="class-point"><span class="t">${esc(p.title)}</span><span class="small muted">${p.learners.key === 'few' ? `不到 ${k.min} 人错过` : `${p.learners.n} 人错过`}</span><span class="go small">讲解 ›</span></a></li>`).join('')}</ol>
             <p class="tiny muted">做语法题、考试练习答错的，和 AI 批改写作时因为这个语法点改过的，都算。点进去是这个语法点的讲解和练习，上课可以直接用。</p>`
             : '<p class="small muted">近 7 天全班还没有做错的语法点（也可能还没人做语法题）。</p>'}</div>`;
     view.innerHTML = `<div class="stack cls-page"><div><a class="kicker link" href="#/teach">‹ 我的班级</a><h1 class="h1" data-zh>${esc(k.name)}</h1><span class="small muted">${k.ready ? zhEn(`${k.members} 人 · `, `${qty(k.members, '人', 'student')} · `) : ''}${zhEn('全班汇总，只有数字', 'Class totals only')} · <button class="link small" id="clsRename" type="button">改名</button></span></div>

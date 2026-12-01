@@ -260,7 +260,7 @@ class TeacherTests(Classes):
         self.assertTrue(body['ready'])
         self.assertEqual((body['members'], body['active_7d']), (6, FEW))  # 4 of 6: never a number under 5, nor the 2 who did not
         self.assertEqual([w['studied'] for w in body['weeks']], [FEW] * 4)  # stu04's step and stu00's wrong answer 9 days ago
-        self.assertEqual([(p['node'], p['learners']) for p in body['points']], [(a, 3), (b, 2)])
+        self.assertEqual([(p['node'], p['learners']) for p in body['points']], [(a, FEW), (b, FEW)])  # 3 and 2: 「不到 5」, still most first
         self.assertEqual(set(body), {'id', 'name', 'code', 'active', 'min', 'rule', 'ready', 'members', 'active_7d', 'weeks', 'points'})
         for p in body['points']:
             self.assertEqual(set(p), {'node', 'title', 'learners'})
