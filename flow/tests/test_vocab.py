@@ -68,6 +68,25 @@ class VocabTests(unittest.TestCase):
         logged = self.c.execute('SELECT mode, ms FROM next_reviews ORDER BY id LIMIT 1').fetchone()
         self.assertEqual((logged['mode'], logged['ms']), ('recall', 2300))
 
+    def test_new_words_of_todays_texts_come_first(self):
+        self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5})[1], 200)
+        self.c.execute('DELETE FROM next_cards'); self.c.commit()
+        texts = nx.home(self.c, 1, picks_only=True)
+        self.assertEqual(len(texts), 3)
+        skip = vs._skip_below('core', vs.plan(self.c, 1).get('skip_rank'))
+        ahead = [w for _, w in vs._coming('core', set(), skip)][:vs.TEXT_REACH]
+        idx = vs.examples_index()[0]
+        here = [w for w in ahead if any(pid == texts[0] for pid, _, _ in idx.get(w, ()))]
+        self.assertTrue(here, 'no word of the book ahead is in today\'s text: use another book for this test')
+        self.assertEqual(vs.introduce(self.c, 1), 5)
+        got = [r['norm'] for r in self.c.execute('SELECT norm FROM next_cards ORDER BY id')]
+        self.assertEqual(got[:min(5, len(here))], here[:5])
+
+    def test_new_words_keep_the_book_order_without_recommendations(self):
+        ahead = [(1, 'a'), (2, 'b')]
+        with patch.object(nx, 'home', side_effect=RuntimeError('no')):
+            self.assertEqual(vs._read_today_first(self.c, 1, ahead, 5), ahead)
+
     def test_word_book_plan_daily_new_and_known(self):
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'nope'})[1], 400)
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 7})[1], 200)  # any number from 1 to 200

@@ -1056,7 +1056,9 @@ def featured_left(c, uid, level, done=None):
     return sum(1 for r, p in _public_packs(c, level) if r['origin'] != 'daily' and featured(p) and 'check' not in done.get(p['id'], set()))
 
 
-def home(c, uid, level=None, themes=None):
+def home(c, uid, level=None, themes=None, picks_only=False):
+    """今日. picks_only: just the recommended texts' ids, today's first, and nothing that counts or adds words
+    (vocab_service.introduce asks for them, and the rest of this function calls it)."""
     prof = profile(c, uid)
     level = (prof or {}).get('level') or (level if level in LEVELS else 'B1')
     themes = (prof or {}).get('themes') or [t for t in (themes or []) if t in THEMES]
@@ -1172,6 +1174,8 @@ def home(c, uid, level=None, themes=None):
                 when = '今天学过' if days <= 0 else '昨天学过' if days == 1 else f'{days} 天前学过'
                 extra = {'reasons': [f'精读重学：{when}' if p['id'] in last else '精读重学'], 'redo': True}
             picks.append(_card(p, done.get(p['id']), extra))
+    if picks_only:
+        return [p['id'] for p in picks]
     # 今日热点 at the learner's level (r28 第 5 段, audit 7.2): one is written a day and its level goes round A2 → C1
     # (daily_service.plan), so the newest at this level is at most 4 days old; one level below when that day's failed.
     news = None
