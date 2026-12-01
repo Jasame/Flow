@@ -321,6 +321,7 @@ flow/public/survey.html
 flow/public/survey.js
 flow/public/sw.js
 flow/quality_service.py
+flow/recite.py
 flow/reference_service.py
 flow/relisten_service.py
 flow/requirements-vertex.txt
@@ -421,6 +422,7 @@ flow/tests/test_practice_hub.py
 flow/tests/test_privacy.py
 flow/tests/test_progress.py
 flow/tests/test_quota.py
+flow/tests/test_recite.py
 flow/tests/test_reference.py
 flow/tests/test_release_signing.py
 flow/tests/test_reliability.py

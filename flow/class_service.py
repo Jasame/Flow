@@ -22,6 +22,8 @@ progress_service.study_days, so a day is the same day as in 「我的进步」.
 """
 import datetime, re, secrets, time
 
+from ui_lang import L
+
 MIN = 5                         # a class shows its teacher nothing until it has this many members
 CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'  # no I, L, O, 0 or 1: read aloud or copied by hand without mistakes
 CODE_LEN = 6
@@ -34,6 +36,8 @@ RULE_PEOPLE = ('试用人数：加入班级以后、退出之前，在语流里�
 RULE_DAYS = ('试用人次：这些学员在班里期间学习的天数加起来，同一学员同一天算 1 次（按北京时间算天，和「我的进步」里的学习天数一致）。'
              '全部班级合计时，同一学员同一天也只算 1 次。')
 STUDY_RULE = '在学：这 7 天（按北京时间，含今天）里在语流里学过至少一步（' + STEP + '）。'
+STUDY_RULE_EN = ('“Studied” means at least one step in Flow in these 7 days (Beijing time, today included): any step of a text, a word review, '
+                 'listening again, Easy reading, a question or other practice, counted the same way as study days in My progress.')
 
 
 def schema(c):
@@ -245,7 +249,7 @@ def find(c, uid, data):
     k, err = _by_code(c, uid, data.get('code'))
     if err:
         return err
-    return {'name': k['name'], 'teacher': _username(c, k['teacher']) or '还没有指定', 'teaching': k['teacher'] == uid}, 200
+    return {'name': k['name'], 'teacher': _username(c, k['teacher']) or L('还没有指定', 'not set yet'), 'teaching': k['teacher'] == uid}, 200
 
 
 def join(c, uid, data):
@@ -271,7 +275,8 @@ def join(c, uid, data):
     if now_in:
         if now_in['id'] == k['id']:
             return mine(c, uid)
-        return {'error': f'你已经在「{now_in["name"]}」里了。一次只能在一个班级，先退出再加入新的', 'field': 'code'}, 409
+        return {'error': L(f'你已经在「{now_in["name"]}」里了。一次只能在一个班级，先退出再加入新的',
+                           f'You are already in “{now_in["name"]}”. You can be in one class at a time: leave it before joining another'), 'field': 'code'}, 409
     c.execute('INSERT INTO class_members(user_id, class_id, joined_at) VALUES(?,?,?)', (uid, k['id'], time.time()))
     c.commit()
     return mine(c, uid)
@@ -295,7 +300,7 @@ def teach(c, uid, cid, now=None):
     if not k or k['teacher'] != uid:
         return {'error': '没有找到这个班级'}, 404
     now = now or time.time()
-    out = {'id': k['id'], 'name': k['name'], 'code': k['code'], 'active': bool(k['active']), 'min': MIN, 'rule': STUDY_RULE}
+    out = {'id': k['id'], 'name': k['name'], 'code': k['code'], 'active': bool(k['active']), 'min': MIN, 'rule': L(STUDY_RULE, STUDY_RULE_EN)}
     if __import__('next_service').phase1() and k['active']:
         out['week'] = _week(c, k, now, _end(now) - DAY)  # 班级本周练 (第一期): the pick, how many practised it up to yesterday (D2)
     members = _members(c, k)

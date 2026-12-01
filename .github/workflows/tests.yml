@@ -3,19 +3,19 @@ name: Tests
 # branch push as well ran each PR twice: with five PRs being tested that took all 20 jobs a free account runs at
 # once, so the next push had to wait (2026-11-24).
 #
-# The suites run in shares at the same time (tools/run_tests.py splits them): 2 website shares and 5 UI shares, about
+# The suites run in shares at the same time (tools/run_tests.py splits them): 2 website shares and 6 UI shares, about
 # 6 minutes each, instead of one 25-minute job each. main's protection rule asks for the checks "backend", "ui" and
-# "frontend": the "backend" and "ui" jobs below pass only when every one of their shares passed. One run takes 8
+# "frontend": the "backend" and "ui" jobs below pass only when every one of their shares passed. One run takes 9
 # runners at once (of the 20 a free account has), so two pull requests can be tested side by side.
 #
 # main's runs are never cancelled by the next merge (they were, and with merges in a row no run on main finished, so
 # no 内测版 went out: 2026-11-25, b12 stayed for hours); of the runs waiting, GitHub keeps the newest. A pull request's
 # older run is cancelled by its newer push. A pull request that touches nothing the UI tests depend on (tools/run_tests.py
-# UI_INPUTS: not the website, not the UI tools) skips the 5 UI shares, so it takes 3 runners, not 8. One that touches
+# UI_INPUTS: not the website, not the UI tools) skips the 6 UI shares, so it takes 3 runners, not 9. One that touches
 # only the native apps (NATIVE_APPS: ios/, android/, desktop/ and their workflows, which test them) skips the 2 website
 # shares too; the checks backend, ui and frontend still report, as main's protection rule asks.
 #
-# The heavy jobs (2 website shares, 5 UI shares) can run on the owner's MSI instead (self-hosted runners labelled msi,
+# The heavy jobs (2 website shares, 6 UI shares) can run on the owner's MSI instead (self-hosted runners labelled msi,
 # tools/msi-setup.sh), off the 20-job limit. tools/ci_runner.py picks the machine in the 'changes' job, before they are
 # queued: the MSI only when the repository variable MSI_RUNNER is "on", the run is main's or a pull request from this
 # repository (never a fork's), and the MSI answers a probe within seconds; otherwise GitHub's machines, as before.
@@ -156,15 +156,16 @@ jobs:
     # tools/ui_test.py: every page on a phone, a phone held sideways, a tablet and a desktop, with touch, keyboard
     # and mouse; uses the runner's Google Chrome through Playwright and a local server with a simulated AI. Each share
     # runs some of its groups (tools/run_tests.py UI_SHARDS) against a server of its own.
-    name: ui ${{ matrix.share }}/5
+    name: ui ${{ matrix.share }}/6
     needs: changes
     if: needs.changes.outputs.ui == 'true'
     runs-on: ${{ fromJSON(needs.changes.outputs.runner) }}
-    timeout-minutes: 15  # a share took about 6 minutes (2026-11-24); all groups in one job took 21–24
+    timeout-minutes: 20  # a share took about 6 minutes (2026-11-24); by 2026-12-01 five shares took up to 14 on GitHub's
+                         # machines, so six shares (about 10 there) and 20 minutes leave room for the groups still coming
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5]
+        share: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - name: Temporary files in this runner's own folder (cleared after the job; the MSI runs several jobs at once)
@@ -181,7 +182,7 @@ jobs:
       - name: Front end built from its parts
         run: python tools/build_front.py
       - name: Multi-device UI tests (this share's groups)
-        run: python tools/run_tests.py --ui --shard ${{ matrix.share }}/5 --out "$RUNNER_TEMP/ui-out"
+        run: python tools/run_tests.py --ui --shard ${{ matrix.share }}/6 --out "$RUNNER_TEMP/ui-out"
       - name: Screenshots when something failed
         if: failure()
         uses: actions/upload-artifact@v4
