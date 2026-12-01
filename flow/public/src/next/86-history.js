@@ -123,6 +123,73 @@
     const finish = () => { closeSheet(); toast(right === gaps.length ? `${gaps.length} 处都自己改对了` : `${gaps.length} 处里自己改对了 ${right} 处`); after(); };
     step();
   }
+  // 改完再说一遍 (情景对话; the user, 2026-12-01: 被改的 2–3 句再说一遍). Under a talk's feedback and on its record: the
+  // learner's own sentences as they are after the correction (the server gives them), one at a time in a sheet: hear
+  // it, say it, hear yourself. No marking by default (the learner compares by ear; the try is kept as 重说了);
+  // 「让 AI 听一下」 is a small link that costs one AI use (history_service.resay: written down and compared word by word).
+  // The recorder is the shared one (MIC, 70-learner.js; B3): the first use of the microphone opens its own sheet, which
+  // brings this one back; closing the sheet stops the microphone and any sound, which closeSheet does not.
+  const resayLine = done => { const n = done.filter(d => d.how === 'say').length; return n ? `重说了 ${n} 句` : ''; };
+  async function redoSayOffer(host, ref) {
+    if (!host || !S.user) return;
+    let r;
+    try { r = await api('/api/next/history/redo?' + (ref.id ? 'id=' + encodeURIComponent(ref.id) : 'rid=' + encodeURIComponent(ref.rid))); } catch (e) { return; }
+    if (!r || !r.say || !host.isConnected) return;
+    const items = (r.items || []).filter(it => it && it.text).slice(0, 3); if (!items.length) return;
+    const done = r.done || [];
+    const draw = () => {
+      host.innerHTML = `<div class="redo-offer"><button class="btn block" type="button" id="resayGo" data-tap="redo-say">把改过的 ${items.length} 句再说一遍</button>${resayLine(done) ? `<p class="tiny muted redo-done">${resayLine(done)}</p>` : ''}</div>`;
+      host.querySelector('#resayGo').onclick = () => resaySheet(r.id, items, done, draw);
+    };
+    draw();
+  }
+  function resaySheet(id, items, done, after) {
+    let k = 0, said = 0;
+    const quiet = () => { MIC.stop(); TTS.stop(); CLIP.stop(); };
+    const note = (i, ok) => { const at = done.findIndex(d => d.i === i && d.how === 'say'), row = { i, how: 'say', ok }; if (at < 0) done.push(row); else done[at] = row; };
+    const step = () => {
+      const it = items[k]; let url = '', heard = false;
+      openSheet(`<div class="stack resay"><h2 class="h2" id="sheetTitle">再说一遍</h2><p class="tiny muted">第 ${k + 1} 句，共 ${items.length} 句 · 这是你那句话改好以后的样子，先听，再自己说。</p>
+        <p class="redo-s" lang="en" translate="no">${esc(it.text)}</p>
+        <div class="resay-keys"><button class="btn small" type="button" id="rsModel">听示范</button>${recBtn('rsRec', '录音', true)}<button class="btn small" type="button" id="rsMine" disabled>听我说的</button></div>
+        <p class="redo-res" id="rsRes" role="status"></p>
+        <button class="hist-link" type="button" id="rsAI" hidden data-tap="redo-say-ai">让 AI 听一下 · 算 1 次 AI 次数</button>
+        ${aiVoiceNote('示范由 AI 合成')}
+        <button class="btn primary block" type="button" id="rsNext">${k + 1 < items.length ? '下一句' : '说完了'}</button><button class="btn ghost block" type="button" data-close>先不说了</button></div>`, card => {
+        const here = () => card.isConnected && !!card.querySelector('#rsRec') && card.querySelector('.redo-s').textContent === it.text;
+        const res = card.querySelector('#rsRes'), rec = card.querySelector('#rsRec'), mine = card.querySelector('#rsMine'), ai = card.querySelector('#rsAI');
+        let blob = null;
+        // the sheet closed any way (a button, the backdrop, Escape, another sheet): the microphone and the sound stop
+        const watch = new MutationObserver(() => { if (sheetEl.hidden || !here()) { quiet(); if (url) URL.revokeObjectURL(url); watch.disconnect(); } });
+        watch.observe(sheetEl, { attributes: true, attributeFilter: ['hidden'] }); watch.observe(sheetCard, { childList: true });
+        card.querySelector('#rsModel').onclick = () => { MIC.stop(); CLIP.stop(); TTS.say(it.text); };
+        rec.onclick = () => {
+          if (!MIC.busy() && !micReady(step)) return;  // the microphone's own sheet took this one's place: its button reopens this sentence
+          MIC.toggle(rec, 30, b => {
+            if (!here()) return;
+            blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b);
+            mine.disabled = false; ai.hidden = false; res.className = 'redo-res'; res.textContent = '录好了。听一下示范，再听自己说的，比一比。';
+            if (!heard) { heard = true; said++; note(it.i, null); const body = { id, i: it.i, how: 'say', ok: null }; api('/api/next/history/redo', body).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/history/redo', body }); }); }
+          });
+        };
+        mine.onclick = () => { if (url) { TTS.stop(); CLIP.mine(url); } };
+        ai.onclick = async () => {
+          if (!blob) return;
+          ai.disabled = true; res.className = 'redo-res'; res.innerHTML = '<span class="spin"></span>';
+          try {
+            const x = (await api('/api/next/history/resay', { id, i: it.i, audio: await MIC.payload(blob), request_id: rid('rs') })).result;
+            if (!here()) return;
+            note(it.i, !!x.ok);
+            res.className = 'redo-res ' + (x.ok ? 'ok' : 'no');
+            res.innerHTML = x.ok ? '每个词都说到了' : `AI 听到的：<span lang="en" translate="no">${(x.words || []).map(w => w.ok ? esc(w.w) : `<span class="miss">${esc(w.w)}</span>`).join(' ')}</span><br><span class="tiny muted">灰色的词没听到，可以再说一遍。</span>`;
+          } catch (e) { if (here()) { res.className = 'redo-res'; res.textContent = e.message; } }
+          if (here()) ai.disabled = false;
+        };
+        card.querySelector('#rsNext').onclick = () => { quiet(); k++; if (k < items.length) step(); else { closeSheet(); toast(said ? `重说了 ${said} 句` : '这次没有说'); after(); } };
+      });
+    };
+    step();
+  }
   // 周报's fourth row (73-report.js): the AI feedback of these 7 days, to read again. Only when there is some
   // (能点的才有内容); the count is of the records the list gives, 50 at most.
   async function historyWeekRow(host) {
@@ -256,6 +323,7 @@
       } catch (e) { b.disabled = false; toast(e.message); }
     });
     if (r.answer && fixes.length && /^j/.test(r.id)) redoOffer(document.getElementById('histRedo'), { id: r.id }, r.answer);  // 改完再写一遍
+    else if (r.kind === 'dialog' && fixes.length && /^j/.test(r.id)) redoSayOffer(document.getElementById('histRedo'), { id: r.id });  // 改完再说一遍
     // 你写的 (phase 2, the user 2026-12-01: what was typed is kept 180 days with its feedback): long ones open in place
     const ownAll = document.getElementById('histOwnAll');
     if (ownAll) ownAll.onclick = () => { view.querySelector('.hist-own').classList.remove('clip'); ownAll.remove(); };
