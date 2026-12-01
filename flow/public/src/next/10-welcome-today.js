@@ -43,15 +43,21 @@
     const more = h.today.filter(m => m.id !== readId && (path || m !== pick) && (!resume || m.id !== resume.id) && (!news || m.id !== news.id)).slice(0, 3);
     const deck = path && todayView() === 'cards' ? todayCards(h, news) : null;
     const notes = `${announceHTML(h) || updateCardHTML(h)}${trialSurveyHTML(h)}`;
+    const alsoRead = `<section class="section" aria-labelledby="mTitle"><div class="section-head"><h2 class="h2" id="mTitle">也可以读</h2><a class="link small hit44" href="#/welcome/edit">按 ${h.level} 挑选 · 调整</a></div>${featLeftHTML(h)}
+        <div class="mlist">${resume ? mrow(resume, ['继续', 'green'], `#/m/${encodeURIComponent(resume.id)}/${nextStep(resume.steps)}`, 'home-resume') : ''}${more.map(m => mrow(m, null, '', 'home-pick')).join('')}
+          <a class="mrow more" href="#/library" data-tap="home-more"><span class="t"><b>更多材料</b><span class="tiny muted">按话题和级别挑一篇</span></span><span class="go" aria-hidden="true">›</span></a></div></section>`;
     view.innerHTML = `<div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span>
         ${path ? todaySwitchHTML() : st && !st.habit ? `<span class="wk" title="本周学了 ${weekN} 天"><span class="tiny muted">本周 ${weekN} 天</span><span class="week" aria-hidden="true">${st.week.map(d => `<span class="${d.active ? 'on' : ''}"></span>`).join('')}</span></span>` : ''}</div>
-      ${deck ? `<div class="tv-notes">${notes}<div id="notice"></div></div>${deck.html}` : `${notes}
-      ${path ? todayListHTML(h, news) : top + weekCardSlot()}
+      ${deck ? `<div class="tv-notes">${notes}<div id="notice"></div></div>${deck.html}`
+        // 列表 with a plan: from 1200 wide two columns (99-wide.css; the user's pick 2026-12-01, B1's terms): 这周 and 今天的
+        // 计划 on the left, 通知 and 也可以读 on the right; the greeting, the switch and the reminders above, across both
+        : path ? `${notes}<div class="today-cols"><div class="today-main">${todayListHTML(h, news)}</div><div class="today-side"><div id="notice"></div>${alsoRead}</div></div>`
+        : `${notes}
+      ${top + weekCardSlot()}
       <div id="notice"></div>
-      ${S.user && !path ? vocabHome(st) : ''}
-      <section class="section" aria-labelledby="mTitle"><div class="section-head"><h2 class="h2" id="mTitle">也可以读</h2><a class="link small hit44" href="#/welcome/edit">按 ${h.level} 挑选 · 调整</a></div>${featLeftHTML(h)}
-        <div class="mlist">${resume ? mrow(resume, ['继续', 'green'], `#/m/${encodeURIComponent(resume.id)}/${nextStep(resume.steps)}`, 'home-resume') : ''}${more.map(m => mrow(m, null, '', 'home-pick')).join('')}
-          <a class="mrow more" href="#/library" data-tap="home-more"><span class="t"><b>更多材料</b><span class="tiny muted">按话题和级别挑一篇</span></span><span class="go" aria-hidden="true">›</span></a></div></section>`}`;
+      ${S.user ? vocabHome(st) : ''}
+      ${alsoRead}`}`;
+    document.body.classList.toggle('wide-today', !!(path && !deck));  // route() takes it off again (clearWide)
     fillNotice(h);
     bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey();  // 「语流更新了」 where a 公告 would be (83-updates.js)
     if (path) { bindTodaySwitch(); if (deck) mountDeck(deck.start); else bindTodayList(); }  // after the reminders: the deck fits under them
