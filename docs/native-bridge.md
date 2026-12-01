@@ -305,6 +305,11 @@ Kotlin，minSdk 26，targetSdk 37；说明在 `android/README.md`。flavor `beta
   - App 打开（onStart）和切后台（onStop）时，用 WebView 的 cookie 拿 `/api/next/vocab` 重排：10 分钟内不重复拿，`sync` 和 `ask` 时一定拿。
   - `reminder.ics` 链接：App 先问「App 通知」还是「系统日历」。系统日历打开日历 App 的新建日程页（CalendarContract 的 ACTION_INSERT），不要日历权限。
   - 内测版有 `call('notify.test', 计数)`。
+- **lesson**（安卓，第一期 3a，只在内测版有网页用）：`FlowApp.has('lesson')`。一节课是一个文件加章节，交给 `audio.play`：
+  - `{key, title, src, chapters: [{kind, title, start, end}], pin: {until}, at, csrf}`。章节（秒，同一个文件）是上一段、下一段的单位，锁屏写「AI 朗读 · 段名 · 第 n / N 段」；没有可用的章节就按 `sentences` 放，和以前一样。
+  - `pin.until`（秒）：App 把这个文件下到自己的目录，从文件放，没网也能放，不被音频缓存清掉；过期、超过 3 节、换账号时删。
+  - 事件和 `audio` 一样：`i` 是第几章，`audio-tick` 的 `t` 是这一秒，`state()` 多一个 `chapter`（这一章的名字）。
+  - 提醒：内测版还拉 `GET /api/next/remind`，`today` 不是 null 才排一条本地通知（`url` 只认本站的页面），发出去就清掉；换账号时也清。
   - `account.changed`（1.0.5 起，第 5 节）：停掉朗读、清掉本机各篇的朗读进度；撤掉上一个账号的提醒和已经弹出的复习通知，忘掉它的钟点和 `once`，同意过的话马上按现在的账号拉 `/api/next/vocab` 重排；cookie 立刻写盘。App 提醒的开关和「每天的学习」跟手机走，不跟账号走。App 不存用户名。→ `{ok, scheduled}`。
 - **speech**（第 7 节）：
   - 用 TextToSpeech 换掉 WebView 里没有声音的 speechSynthesis 和 SpeechSynthesisUtterance；引擎在 App 打开时就初始化好。

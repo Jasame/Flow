@@ -170,7 +170,7 @@ class Bridge(private val activity: MainActivity) : WebViewCompat.WebMessageListe
 
     companion object {
         private const val TAG = "FlowBridge"
-        val FEATURES = listOf("audio", "rec", "notify", "speech", "privacy")
+        val FEATURES = listOf("audio", "rec", "notify", "speech", "privacy", "lesson")
         val supported: Boolean
             get() = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
                 WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)

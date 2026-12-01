@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.webkit.CookieManager
 import androidx.annotation.OptIn
@@ -24,6 +25,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -32,6 +34,7 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import cn.flowlang.app.Mute
 import cn.flowlang.app.Site
 import cn.flowlang.app.net.Http
@@ -89,7 +92,15 @@ object FlowAudio {
         val csrf: String?,
         /** the page's second line for the recording (mediaAlt), else worked out from /api/session */
         val alt: String?,
+        /** 随身听: the lesson's chapters are the "sentences" (spans), and these are their titles for the lock screen */
+        val titles: List<String>? = null,
+        /** 随身听: keep the file on the phone until then (seconds since 1970; LessonStore) */
+        val pinUntil: Long? = null,
     ) {
+        /** the kept file would not play: from the network instead */
+        var skipKept = false
+        /** how long after a span's end t still counts as it: a sentence's trailing breath, but not between a lesson's chapters (they touch) */
+        val tail get() = if (titles != null) 0.0 else 0.25
         val n get() = if (mode == Mode.REC) spans.size else texts.size
         /** the pause after sentence i, each time it is read (复读 too); none after the text's last sentence */
         fun gapAfter(i: Int) = gaps?.getOrNull(i) ?: gap
@@ -119,6 +130,8 @@ object FlowAudio {
     private var lastWhy = ""
     private var lastKey = ""
     private var stopAtEnd = -1.0  // sentence by sentence on a recording: where sentence i ends
+    private var seekTo = -1.0     // where the last previous / next press sent a recording (seconds), until it has got there
+    private var seekAt = 0L
 
     /** The bridge: where `audio` / `audio-tick` / `audio-made` go. */
     var sink: ((String, JSONObject) -> Unit)? = null
@@ -138,7 +151,9 @@ object FlowAudio {
         val key = o.optString("key")
         val title = o.optString("title").ifEmpty { "朗读" }
         val src = o.optString("src").ifEmpty { null }
-        val spans = o.optJSONArray("sentences")?.let { a ->
+        // 随身听: a lesson is one file and its chapters; they are what previous / next move by (instead of sentences)
+        val lesson = if (src != null) Sentences.chapters(o.optJSONArray("chapters")) else null
+        val spans = lesson?.first ?: o.optJSONArray("sentences")?.let { a ->
             (0 until a.length()).mapNotNull { k ->
                 val x = a.optJSONArray(k) ?: a.optJSONObject(k)?.let { JSONArray().put(it.optDouble("s")).put(it.optDouble("e")) }
                 x?.let { Span(it.optDouble(0), it.optDouble(1)) }
@@ -162,6 +177,8 @@ object FlowAudio {
             rate = o.optDouble("rate", 1.0).toFloat().coerceIn(0.5f, 2f),
             csrf = o.optString("csrf").ifEmpty { null },
             alt = o.optString("alt").ifEmpty { null },
+            titles = lesson?.second,
+            pinUntil = if (lesson != null) o.optJSONObject("pin")?.optLong("until", 0L)?.takeIf { it > 0 } else null,
         )
         halt()  // another text: where it was is kept
         job = j
@@ -170,7 +187,7 @@ object FlowAudio {
         items?.let { a -> for (k in 0 until a.length()) a.optJSONObject(k)?.optString("url")?.takeIf { it.isNotEmpty() && it != "null" }?.let { urls[urlKey(j, k)] = it } }
         i = o.optInt("from", 0).coerceIn(0, (j.n - 1).coerceAtLeast(0))
         val at = if (mode == Mode.REC && o.has("at")) o.optDouble("at", -1.0) else -1.0
-        if (at >= 0) Sentences.locate(spans, at).takeIf { it >= 0 }?.let { i = it }
+        if (at >= 0) Sentences.locate(spans, at, j.tail).takeIf { it >= 0 }?.let { i = it }
         PlaybackService.start(app)
         if (!takeFocus()) {  // a call going on: paused, as when a call comes
             state = "paused"
@@ -183,6 +200,8 @@ object FlowAudio {
             Mode.REC -> playRecording(if (at >= 0) at else spans[i].s)
             Mode.TTS -> sentence()
         }
+        // 随身听: the lesson is kept on the phone (plays with no network next time, and from the file at once)
+        if (j.pinUntil != null && j.src != null) scope.launch { LessonStore.pin(app, j.src, j.pinUntil) }
         changed("")
         startTicks()
         return snapshot(true)
@@ -249,6 +268,7 @@ object FlowAudio {
     fun forget() {
         stop("other")
         if (::progress.isInitialized) progress.clearAll()
+        if (::app.isInitialized) LessonStore.clear(app)
     }
 
     /** Previous / next sentence (the page, the lock screen, the headphones). */
@@ -256,7 +276,11 @@ object FlowAudio {
         val j = job ?: return snapshot(true)
         if (j.mode == Mode.REC && !j.loop) {
             val p = exo ?: return snapshot(true)
-            val target = Sentences.stepTarget(j.spans, p.currentPosition / 1000.0, d)
+            // a press right after another (headphone clicks, the notification's buttons) counts from where the last one went:
+            // the player has not got there yet
+            val from = if (seekTo >= 0 && SystemClock.uptimeMillis() - seekAt < 1500) seekTo else p.currentPosition / 1000.0
+            val target = Sentences.stepTarget(j.spans, from, d, j.tail)
+            seekTo = j.spans[target].s + 0.3; seekAt = SystemClock.uptimeMillis()  // 0.3: past the 0.25 s that still counts as the chapter before
             p.seekTo((j.spans[target].s * 1000).toLong())
             i = target
             save(); changed("")
@@ -303,6 +327,7 @@ object FlowAudio {
     /** state() → {key, state, i, n, t, title, rate} */
     fun stateJson(): JSONObject = JSONObject().put("key", job?.key ?: "").put("state", state).put("i", if (job == null) -1 else i)
         .put("n", job?.n ?: 0).put("t", seconds()).put("title", job?.title ?: "").put("rate", (job?.rate ?: 1f).toDouble())
+        .apply { job?.titles?.getOrNull(i)?.let { put("chapter", it) } }
 
     private fun snapshot(ok: Boolean) = stateJson().put("ok", ok)
 
@@ -345,9 +370,17 @@ object FlowAudio {
     private fun playRecording(fromSec: Double) {
         val j = job ?: return
         val p = player()
+        val kept = if (j.pinUntil != null && !j.skipKept) LessonStore.file(app, j.src!!) else null
         val url = if (onAlt) altUrl(j.src!!) ?: Site.abs(j.src!!) else Site.abs(j.src!!)
         stopAtEnd = if (j.bySentence) j.spans[i].e else -1.0
-        p.setMediaItem(MediaItem.Builder().setUri(url).setMediaId(j.key).build(), (fromSec * 1000).toLong().coerceAtLeast(0))
+        val startMs = (fromSec * 1000).toLong().coerceAtLeast(0)
+        if (kept != null) {
+            // 随身听, kept on the phone: read from the file itself (no network, and not copied into the audio cache)
+            val item = MediaItem.Builder().setUri(Uri.fromFile(kept)).setMediaId(j.key).build()
+            p.setMediaSource(ProgressiveMediaSource.Factory(DefaultDataSource.Factory(app)).createMediaSource(item), startMs)
+        } else {
+            p.setMediaItem(MediaItem.Builder().setUri(url).setMediaId(j.key).build(), startMs)
+        }
         p.setPlaybackSpeed(j.rate)
         p.prepare()
         p.play()
@@ -490,6 +523,13 @@ object FlowAudio {
         override fun onPlayerError(error: PlaybackException) {
             val j = job ?: return
             Log.w(TAG, "playback error", error)
+            // the file kept on the phone would not play (cut off, not a recording): it goes, and the network line takes over
+            if (j.mode == Mode.REC && j.pinUntil != null && !j.skipKept && LessonStore.file(app, j.src!!) != null) {
+                j.skipKept = true
+                LessonStore.forget(app, j.src)
+                playRecording((exo?.currentPosition ?: 0) / 1000.0)
+                return
+            }
             if (j.mode == Mode.REC && !onAlt && altUrl(j.src!!) != null) {  // the other line, from the same second
                 onAlt = true
                 playRecording((exo?.currentPosition ?: 0) / 1000.0)
@@ -536,7 +576,7 @@ object FlowAudio {
     /** Stop the sound and forget the text; where it was is kept. */
     private fun halt() {
         val j = job ?: return
-        if (j.mode == Mode.REC && !j.loop) exo?.let { p -> Sentences.locate(j.spans, p.currentPosition / 1000.0).takeIf { it >= 0 }?.let { i = it } }
+        if (j.mode == Mode.REC && !j.loop) exo?.let { p -> Sentences.locate(j.spans, p.currentPosition / 1000.0, j.tail).takeIf { it >= 0 }?.let { i = it } }
         save()
         release()
     }
@@ -592,7 +632,7 @@ object FlowAudio {
                 if (j.bySentence) {
                     if (state == "playing" && p.isPlaying && stopAtEnd >= 0 && t >= stopAtEnd) { stopAtEnd = -1.0; p.pause(); sentenceDone() }
                 } else {
-                    val si = Sentences.locate(j.spans, t)
+                    val si = Sentences.locate(j.spans, t, j.tail)
                     if (si >= 0 && si != i) { i = si; save(); changed("") }
                 }
             }
