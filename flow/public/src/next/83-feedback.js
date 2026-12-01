@@ -6,6 +6,11 @@
   const FB_KINDS = [['display', '页面显示不对'], ['broken', '功能用不了'], ['content', '内容有错'], ['idea', '建议'], ['other', '其他']];
   const ASSET = (((document.querySelector('script[src*="next.js"]') || {}).src || '').split('v=')[1] || '').slice(0, 20);
 
+  // The 内测版's 「交给 AI 助手整理」 tick (feedback_digest.py): what the learner agrees to stays Chinese in English mode,
+  // with a grey English line under it (the tables' English, not looked up where it stands).
+  const FB_AI = '同意把这条反馈的文字交给语流开发用的 AI 助手整理，方便更快修好。这个助手是 Anthropic 公司的 Claude，服务器在美国。邮箱、手机号会先打码；截图和你的账号不会交出去。请不要在反馈里写名字、电话这类个人信息。不勾也能提交，管理员照样会看。';  // i18n: keep (consent)
+  const fbAiText = () => (uiLang() === 'en' ? `<span data-zh>${FB_AI}</span><br><span class="tiny muted" lang="en" translate="no">${esc(enText(FB_AI))}</span> ` : FB_AI);
+
   // A phone screenshot is large (1290 × 2796 on an iPhone): drawn at most 1600 px on its long side and sent as JPEG
   // under 650 KB, so three fit in one request. Read as a data: URL (the page's CSP allows data: images, not blob:).
   function shrinkShot(file) {
@@ -45,9 +50,10 @@
           <div><label class="btn" id="fbAdd">添加截图<input type="file" id="fbFile" accept="image/*" multiple class="sr-only"></label></div></div>
         ${S.user ? '' : `<label class="stack-s" for="fbContact"><b>联系方式 <span class="tiny muted">可不填</span></b></label>
         <input type="text" id="fbContact" maxlength="100" autocomplete="email" placeholder="邮箱或微信，方便我们问你细节">`}
-        ${BETA && S.user && (S.user.age === '14-17' || S.user.age === '18+') ? `<label class="fb-ai" for="fbAi"><input type="checkbox" id="fbAi"><span>同意把这条反馈的文字交给语流开发用的 AI 助手整理，方便更快修好。这个助手是 Anthropic 公司的 Claude，服务器在美国。邮箱、手机号会先打码；截图和你的账号不会交出去。请不要在反馈里写名字、电话这类个人信息。不勾也能提交，管理员照样会看。<a href="#/guide/privacy">详见隐私说明</a></span></label>` : ''}
+        ${BETA && S.user && (S.user.age === '14-17' || S.user.age === '18+') ? `<label class="fb-ai" for="fbAi"><input type="checkbox" id="fbAi"><span>${fbAiText()}<a href="#/guide/privacy">详见隐私说明</a></span></label>` : ''}
         <label class="sr-only" aria-hidden="true">网址<input name="website" id="fbHp" tabindex="-1" autocomplete="off"></label>
-        <p class="tiny muted">会一起发送：${from ? '你刚才在的页面、' : ''}网站版本、手机和浏览器型号${S.user ? '、你的账号' : ''}。截图只有管理员能看。</p>
+        <p class="tiny muted">${zhEn(`会一起发送：${from ? '你刚才在的页面、' : ''}网站版本、手机和浏览器型号${S.user ? '、你的账号' : ''}。截图只有管理员能看。`,  // i18n: keep
+          `Also sent: ${listJoin([from ? 'the page you were on' : '', 'the site version', 'your phone and browser model', S.user ? 'your account' : ''].filter(Boolean))}. Only admins can see screenshots.`)}</p>
         <button class="btn primary block" id="fbSend" type="submit">提交</button>
       </form></div>`;
     const form = document.getElementById('fbForm'), ta = document.getElementById('fbText'), box = document.getElementById('fbShots');
@@ -81,7 +87,8 @@
             theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', standalone: STANDALONE(), wechat: IN_WECHAT, errors: ERRS.slice() } });
         draftDone('feedback');
         view.innerHTML = `<div class="card done-card enter stack fb-done"><div class="big" aria-hidden="true">✓</div><h1 class="h1">已收到，谢谢！</h1>
-          <p class="muted">${shots.length ? `连同 ${shots.length} 张截图一起收到了。` : ''}我们会尽快看，修好后会在新版本里更新。</p>
+          <p class="muted">${zhEn(`${shots.length ? `连同 ${shots.length} 张截图一起收到了。` : ''}我们会尽快看，修好后会在新版本里更新。`,  // i18n: keep
+            `${shots.length ? `We got it, with ${qty(shots.length, '张', 'screenshot')}. ` : ''}We'll read it soon; fixes arrive in a new version.`)}</p>
           <div class="row center"><a class="btn primary" href="${esc(from || '#/me')}">${from ? '回到刚才的页面' : '返回「我的」'}</a><button class="btn ghost" id="fbMore" type="button">再提一个</button></div></div>`;
         document.getElementById('fbMore').onclick = () => feedbackView();
       } catch (x) { say(x.message); send.disabled = false; send.textContent = '提交'; }

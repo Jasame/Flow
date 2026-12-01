@@ -196,7 +196,7 @@
       clearTimeout(late);
       if (t !== TTS.token) return;  // stopped, or something else spoke, while the sentence was being made
       this.note('');
-      if (!u) { this.why(err); TTS.browser(text, onend, o.onword); return; }
+      if (!u) { this.why(err); TTS.browser(text, onend, o.onword, null, null, o.rate); return; }
       CLIP.play(u, 0, 1e6, text, () => { this.active = false; if (onend) onend(); }, null, { url: u, from: 0, to: Infinity, title: o.title ? zhEn(o.title) : zhEn('语流', 'Flow'), rate: o.rate });  // the lock screen: in the page's language
       this.active = true; TTS.token = t;  // CLIP.play stops the browser voice (a new token); keep this one current
     },
@@ -327,9 +327,13 @@
     name() {
       const id = (this.key.split('/')[1] || '').split('@')[0]; let m = null;
       try { m = MAT[id]; } catch (e) { /* the study page's cache (20-study.js) */ }
+      // 上一句 / 下一句 on the lock screen and a headset: a recording read straight through moves itself; read sentence by
+      // sentence (单句循环, 每句 N 遍, a pause after each) the whole text moves
+      const through = this.stopAt == null, bySentence = !through && LONG.self && LONG.r && LONG.r.nm;
       MS.claim('nar', zhEn('语流 · ' + ((m && m.title) || '朗读')), {
         play: () => this.resume(), pause: () => this.audio.pause(), stop: () => { this.stop(); MINI.end(); },
-        previoustrack: this.stopAt == null ? () => this.step(-1) : null, nexttrack: this.stopAt == null ? () => this.step(1) : null });
+        previoustrack: through ? () => this.step(-1) : bySentence ? () => LONG.step(this.audio.currentTime - this.audio._from > 1.5 ? 0 : -1) : null,
+        nexttrack: through ? () => this.step(1) : bySentence ? () => LONG.step(1) : null });
     },
     resume() { if (this.audio.dataset.want === '1') this.audio.play().catch(() => {}); },
     // previous / next sentence of a whole text (the page follows: onTick lights the sentence playing)

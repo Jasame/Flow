@@ -32,6 +32,15 @@
 
 ## 2026-12-01
 
+### 17:53–17:54 · 香港：装 ffmpeg
+
+- **改了什么**：`apt-get install --no-install-recommends ffmpeg`（ffmpeg 7:6.1.1-3ubuntu5，`/bin/ffmpeg`）。新装 125 个包，
+  没有升级或删除别的包，占 346 MB，装完磁盘剩 9.4 GB（用了 76%）。没有重启任何服务。
+- **谁、为什么**：语流 B7，用户在 B7 同意。随身听把新合成的 mp3 转成 AAC（24 kHz 单声道 32 kbps，和现有录音一样），语流 B3 用。
+- **核对**：以 `www`、在 `ProtectSystem=strict` 下把一句中文 mp3 转码成功。
+- **记录**：安装日志 `/root/claude-tmp/ffmpeg-install.log`。
+- **撤回**：`apt-get remove ffmpeg`，再 `apt-get autoremove`；autoremove 之前先看清要删的包。
+
 ### 14:03 · 香港 · AI 网关：朗读接口收语速（speed）
 
 - **改了什么**：`/www/xmc-api/control_plane.py` 的 `/v1/audio/speech`（`flow-tts`）新收 `speed`（0.5–2.0），转成 CosyVoice 的

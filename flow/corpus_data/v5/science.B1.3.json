@@ -157,5 +157,160 @@
    "说明文"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-science-b1-earworms",
+  "title": "为什么一首歌会在脑子里转个不停",
+  "title_en": "Why a Song Gets Stuck in Your Head",
+  "summary_zh": "在商店里听到几句歌，几个小时后还在脑子里循环。这篇短文说说这种“耳虫”是什么、什么时候最容易冒出来，以及几个常见的摆脱办法。读完你能用 tend to 和 If… 句子描述一种规律。",
+  "level": "B1",
+  "cefr": "B1",
+  "theme": "science",
+  "genre": "article",
+  "purposes": [
+   "expository",
+   "film-culture"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "Almost everyone has had a song stuck in their head. You hear a few lines in a shop, and hours later the same tune is still playing in your mind. People commonly call this an earworm. Earworms are usually short parts of songs, not whole songs. Most of them are simple, they repeat a lot, and many have a catchy rhythm that is easy to remember. They tend to come back when your mind is not busy, for example while you are walking, cleaning or waiting for a bus. Many people find that tiredness and stress increase their frequency. An earworm is annoying, but it is not a sign that anything is wrong. In fact, it shows how quickly the brain learns a pattern it likes. If you want to get rid of one, there are a few things you can try. Some people listen to the whole song once, so the brain feels the tune is finished. Others give their minds a task, such as a word puzzle, that keeps them busy. And if nothing works, don't worry: most earworms fade away on their own.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the article mainly about?",
+    "options": [
+     "How to write a popular song",
+     "What earworms are and how to deal with them",
+     "Why shops play loud music",
+     "Why some people cannot remember tunes"
+    ],
+    "answer": 1,
+    "evidence": "People commonly call this an earworm."
+   },
+   {
+    "type": "inference",
+    "prompt": "Why might listening to the whole song help?",
+    "options": [
+     "The brain feels the tune is complete",
+     "The song becomes boring at once",
+     "It makes you too tired to think",
+     "It teaches you a new song"
+    ],
+    "answer": 0,
+    "evidence": "so the brain feels the tune is finished"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"fade away\" mean in \"most earworms fade away on their own\"?",
+    "options": [
+     "get louder",
+     "come back again",
+     "slowly disappear",
+     "change into another song"
+    ],
+    "answer": 2,
+    "evidence": "most earworms fade away on their own"
+   },
+   {
+    "type": "detail",
+    "prompt": "When do earworms tend to come back?",
+    "options": [
+     "When you are listening to other music",
+     "When your mind is not busy",
+     "Only at night",
+     "When you are talking to friends"
+    ],
+    "answer": 1,
+    "evidence": "They tend to come back when your mind is not busy"
+   }
+  ],
+  "dictation_index": 1,
+  "vocabulary": [
+   {
+    "term": "tune",
+    "meaning": "曲调；旋律",
+    "example": "I can remember the tune but not the words."
+   },
+   {
+    "term": "earworm",
+    "meaning": "耳虫（在脑子里反复回响的旋律）",
+    "example": "That advert gave me an earworm all afternoon."
+   },
+   {
+    "term": "frequency",
+    "meaning": "频率；次数",
+    "example": "The frequency of the buses goes down at night."
+   },
+   {
+    "term": "puzzle",
+    "meaning": "谜题；智力游戏",
+    "example": "He does a word puzzle on the train every morning."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "stuck in their head",
+    "meaning": "（旋律、念头）在脑子里挥之不去",
+    "note": "That song has been stuck in my head all day."
+   },
+   {
+    "text": "tend to",
+    "meaning": "往往会；容易",
+    "note": "tend to + 动词原形：I tend to wake up early."
+   },
+   {
+    "text": "a sign that",
+    "meaning": "……的迹象",
+    "note": "A sign that + 句子：Yawning is a sign that you are tired."
+   },
+   {
+    "text": "get rid of",
+    "meaning": "摆脱；去掉",
+    "note": "How can I get rid of this smell?"
+   },
+   {
+    "text": "such as",
+    "meaning": "比如",
+    "note": "用来举例，后面跟名词：fruit such as apples and pears。"
+   },
+   {
+    "text": "fade away",
+    "meaning": "逐渐消失",
+    "note": "The sound faded away as the train left."
+   }
+  ],
+  "grammar": [
+   "tense-perfect",
+   "clause-adverb",
+   "conditional-real"
+  ],
+  "knowledge": [
+   {
+    "node": "tense-perfect",
+    "quote": "Almost everyone has had a song stuck in their head",
+    "explanation": "现在完成时 has had，说从过去到现在的经历：几乎人人都有过。"
+   },
+   {
+    "node": "clause-adverb",
+    "quote": "They tend to come back when your mind is not busy",
+    "explanation": "when 引导时间状语从句，说明在什么时候。"
+   },
+   {
+    "node": "conditional-real",
+    "quote": "If you want to get rid of one, there are a few things you can try",
+    "explanation": "真实条件句：If 从句和主句都用一般现在时，用来引出建议。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：最近有没有一首歌在你脑子里转个不停？你是怎么摆脱它的？用上 get rid of 和 tend to。",
+  "writing": "用 80–100 词写一段话，介绍一个你常用的小办法，帮自己摆脱一件烦人的小事（比如脑子里的歌、拖延）。用一个 If… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 … tend to … when … 写一句话，说说一种你注意到的规律。",
+   "model": "They tend to come back when your mind is not busy"
+  },
+  "tags": [
+   "音乐",
+   "大脑与习惯"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]
