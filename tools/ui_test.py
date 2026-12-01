@@ -2395,6 +2395,15 @@ def listen_speak_run(pw):
                 r2 = pg.evaluate('window.__rates')
                 check(dev, '听写 慢速 without a recording plays at 0.75×', r2 and set(r2) == {0.75}, r2)
                 pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll', timeout=4000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                # 单句循环 on a recording: the lock screen's 上一句 / 下一句 stay, and move the text
+                go(pg, f'#/m/{PID}/listen'); pg.wait_for_selector('#mpLoop', timeout=5000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                pg.evaluate("(() => { window.__ms = {}; const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession); navigator.mediaSession.setActionHandler = (k, f) => { window.__ms[k] = f; try { set(k, f); } catch (e) {} }; })()")
+                if pg.evaluate(f"fetch('/audio/us-f/{PID}.json').then(r => r.ok)"):
+                    pg.click('#mpLoop'); pg.click('#playAll'); pg.wait_for_timeout(1500)
+                    has = pg.evaluate("[!!window.__ms.previoustrack, !!window.__ms.nexttrack]")
+                    pg.evaluate("() => window.__ms.nexttrack && window.__ms.nexttrack()"); pg.wait_for_timeout(800); at = pg.evaluate(NOW)
+                    check(dev, '单句循环: the lock screen keeps 上一句 / 下一句, and 下一句 moves on', has == [True, True] and at == 1, (has, at))
+                    pg.click('.mini-player .close'); pg.click('#mpLoop'); pg.evaluate("localStorage.removeItem('flow-progress')")
                 go(pg, '#/')
                 pg.evaluate('performance.clearResourceTimings(); window.__speaks = []')  # the checks below look for their own audio
 
@@ -2762,11 +2771,49 @@ def class_run(pw):
         points = pg.evaluate("document.querySelectorAll('.cls-points li').length")
         check(dev, '老师: the summary has the bars and the grammar points, and no member\'s name', len(heights) == 4 and heights[-1] > 10 and points >= 1
               and 'ui-member' not in text and pg.evaluate(wide), (heights, points))
+        check(dev, '班级本周练 off (正式版): no 本周练 on the teacher\'s page', pg.query_selector('#clsWeek') is None and pg.query_selector('[data-week-node]') is None)
         pg.click('#clsQr'); pg.wait_for_timeout(300)
         read = pg.evaluate(QR_READ, '#clsQrC')
         check(dev, '老师: the QR code reads back as the class\'s join link', read in (None, [BASE + '/#/invite/' + k['code']]),
               read if read is not None else 'no BarcodeDetector here (Linux): read on macOS')
         pg.screenshot(path=str(OUT / 'class-teacher.png'), full_page=True)
+        ctx.close()
+        # 班级本周练 (第一期, on as on the 内测版): the teacher picks a grammar point from the 5; a member sees it with whole-class words only
+        ctx = browser.new_context(**phone)
+        ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto(BASE + '/#/class/%d' % k['id'], wait_until='networkidle'); pg.wait_for_selector('#clsWeek', timeout=8000)
+        empty = pg.text_content('#clsWeek') or ''
+        pg.click('[data-week-node]'); pg.wait_for_selector('#clsWeek .cls-week-pick', timeout=6000); settle(pg)
+        picked, text = pg.text_content('#clsWeek') or '', pg.text_content('#view') or ''
+        check(dev, '班级本周练: the teacher sets a grammar point from the 5 in one tap; the count never names or totals anyone',
+              '挑本周练' in empty and '语法点' in picked and '练过' in picked and 'ui-member' not in text and pg.evaluate(wide)
+              and '/ ' not in picked, picked[:80])
+        pg.screenshot(path=str(OUT / 'class-week-teacher.png'), full_page=True)
+        pg.click('#clsWeekPick'); pg.wait_for_selector('#sheetCard .cls-week-item', timeout=6000)
+        n_packs = pg.evaluate("document.querySelectorAll('#sheetCard .cls-week-item').length")
+        pg.click('#sheetCard [data-wt=node]'); pg.wait_for_timeout(600)
+        n_nodes = pg.evaluate("document.querySelectorAll('#sheetCard .cls-week-item').length")
+        check(dev, '班级本周练: the picker lists 精选 and grammar points', n_packs >= 1 and n_nodes >= 1, (n_packs, n_nodes))
+        pg.screenshot(path=str(OUT / 'class-week-picker.png'))
+        pg.click('#sheetCard [data-close]'); pg.wait_for_timeout(400)
+        ctx.close()
+        ctx = browser.new_context(**phone)
+        ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['veteran']['token'], 'url': BASE}])
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto(BASE + '/#/me', wait_until='networkidle'); settle(pg)
+        pg.wait_for_selector('#meClass', timeout=6000); pg.click('#meClass'); pg.wait_for_selector('#sheetCard .cls-week', timeout=6000)
+        week = pg.text_content('#sheetCard .cls-week') or ''
+        check(dev, '班级本周练: a member sees the pick, their own 还没练, and the class in words up to yesterday, no names',
+              '本周练' in week and '你：还没练' in week and '只算到昨天' in week and 'ui-member' not in week, week[:120])
+        pg.screenshot(path=str(OUT / 'class-week-member.png'))
+        ctx.close()
+        ctx = browser.new_context(**phone)
+        ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto(BASE + '/#/class/%d' % k['id'], wait_until='networkidle'); pg.wait_for_selector('#clsWeekOff', timeout=8000)
+        pg.click('#clsWeekOff'); pg.wait_for_selector('#clsWeek button#clsWeekPick.primary', timeout=6000)
+        check(dev, '班级本周练: 这周不练了 takes it away', pg.query_selector('#clsWeek .cls-week-pick') is None)
         ctx.close()
         # 老师模式: a 管理员 makes a 老师注册链接 on the console page (班级 → 老师注册链接), shown once and listed 未使用
         ctx = browser.new_context(viewport={'width': 1280, 'height': 900}, locale='zh-CN')

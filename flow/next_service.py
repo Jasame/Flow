@@ -1102,11 +1102,14 @@ def node(c, uid, nid, level=None):
 # ---------- home & library ----------
 
 def _card_norms(c, uid):
-    """(shown text, norm, source) of the learner's saved and studied items; very common book words are left out."""
+    """(shown text, norm, source) of the learner's saved and studied items; very common book words are left out, and
+    so are the book words added today: they were chosen from today's texts, which must not change for having them."""
     if not uid:
         return []
+    today = datetime.datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     return [(r['text'], r['norm'], r['source']) for r in c.execute(
-        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND (source='saved' OR COALESCE(rank, 99999)>3000)", (uid,))]
+        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND (source='saved' OR COALESCE(rank, 99999)>3000)"
+        " AND NOT (COALESCE(source,'')='book' AND created>=?)", (uid, today))]
 
 
 def suits_goal(p, goal):
@@ -1157,7 +1160,9 @@ def featured_left(c, uid, level, done=None):
     return sum(1 for r, p in _public_packs(c, level) if r['origin'] != 'daily' and featured(p) and 'check' not in done.get(p['id'], set()))
 
 
-def home(c, uid, level=None, themes=None):
+def home(c, uid, level=None, themes=None, picks_only=False):
+    """今日. picks_only: just the recommended texts' ids, today's first, and nothing that counts or adds words
+    (vocab_service.introduce asks for them, and the rest of this function calls it)."""
     prof = profile(c, uid)
     level = (prof or {}).get('level') or (level if level in LEVELS else 'B1')
     themes = (prof or {}).get('themes') or [t for t in (themes or []) if t in THEMES]
@@ -1273,6 +1278,8 @@ def home(c, uid, level=None, themes=None):
                 when = '今天学过' if days <= 0 else '昨天学过' if days == 1 else f'{days} 天前学过'
                 extra = {'reasons': [f'精读重学：{when}' if p['id'] in last else '精读重学'], 'redo': True}
             picks.append(_card(p, done.get(p['id']), extra))
+    if picks_only:
+        return [p['id'] for p in picks]
     # 今日热点 at the learner's level (r28 第 5 段, audit 7.2): one is written a day and its level goes round A2 → C1
     # (daily_service.plan), so the newest at this level is at most 4 days old; one level below when that day's failed.
     news = None
@@ -2075,6 +2082,8 @@ def meta():
 
 def get(c, uid, path, q):
     one = lambda k, d='': (q.get(k) or [d])[0]
+    if path.startswith('/api/next/recite'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').get(c, uid, path, q)
     if path == '/api/next/tour':  # 新手引导 this account has not seen yet (a guest: none)
         return __import__('tour_service').due(c, uid), 200
     if path == '/api/next/tips':  # 使用提示 this account has put away (tour_service.TIPS)
@@ -2100,6 +2109,12 @@ def get(c, uid, path, q):
             return {'error': '请先登录'}, 401
         cs = __import__('class_service')
         return cs.mine(c, uid) if path == '/api/next/class' else cs.teach(c, uid, one('id'))
+    if path == '/api/next/class/picks':  # 班级本周练 (第一期): what a teacher can pick
+        if not phase1():
+            return PHASE1_OFF
+        if not uid:
+            return {'error': '请先登录'}, 401
+        return __import__('class_service').picks(c, uid, one('id'), one('q'))
     if path == '/api/next/guide':
         g = __import__('user_guide').api()
         if one('chapter'):  # one chapter (a tick's 《用户协议》《隐私和数据》, 81-privacy.js): a few KB, not the whole guide
@@ -2274,6 +2289,8 @@ def two_check(c, uid, data):
 
 
 def post(c, uid, path, data):
+    if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').post(c, uid, path, data)
     if path == '/api/next/two/ask':
         return two_ask(c, uid, data)
     if path == '/api/next/two/check':
@@ -2281,6 +2298,8 @@ def post(c, uid, path, data):
     if path in ('/api/next/class/create', '/api/next/class/rename'):
         ts = __import__('teacher_service')  # 老师账号: its own classes (teacher_service.py)
         return (ts.create_class if path.endswith('/create') else ts.rename_class)(c, uid, data)
+    if path == '/api/next/class/week':  # 班级本周练 (第一期): the teacher picks this week's, or takes it away
+        return __import__('class_service').set_week(c, uid, data) if phase1() else PHASE1_OFF
     if path in ('/api/next/class/find', '/api/next/class/join', '/api/next/class/leave'):
         cs = __import__('class_service')  # 班级试用: join of one's own accord with an invite code, leave at any time
         return cs.leave(c, uid) if path.endswith('/leave') else (cs.find if path.endswith('/find') else cs.join)(c, uid, data)
@@ -2299,6 +2318,11 @@ def post(c, uid, path, data):
         return __import__('exam_sprint').set_goal(c, uid, data)
     if path == '/api/next/weekly-mail':
         return __import__('progress_service').post(c, uid, path, data)
+    if path in ('/api/next/listen/heard', '/api/next/listen/heard/clear'):  # 听过: what 随身听 played (relisten_service)
+        if not phase1():
+            return PHASE1_OFF
+        rl = __import__('relisten_service')
+        return (rl.heard_clear if path.endswith('/clear') else rl.heard_record)(c, uid, data)
     if path == '/api/next/relisten':
         return __import__('relisten_service').record(c, uid, data)
     if path == '/api/next/radar/goals':
