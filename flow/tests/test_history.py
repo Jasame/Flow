@@ -226,6 +226,53 @@ class HistoryTests(unittest.TestCase):
         hs.keep_answer(self.c, 1, 'hist-end-0000a', 'not a typed practice')  # a dialog's row never takes one
         self.assertIsNone(self.c.execute("SELECT answer FROM lab_jobs WHERE request_id='hist-end-0000a'").fetchone()[0])
 
+    def shadow(self, pid, i, heard, rid, t, missed_note=None):
+        import lab_service
+        reply = {'transcript': heard, 'tip': '再慢一点', 'fluency': 'ok', 'accuracy': 80, 'fluency_score': 76, 'sounds': [],
+                 'issues': [{'word': missed_note, 'note': '没读出来'}] if missed_note else []}
+        with patch.object(lab_service, 'audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch.dict(os.environ, {'FLOW_AI_AUDIO': '1'}), patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = nx.shadow(self.c, 1, {'pack': pid, 'i': i, 'audio': {'mime_type': 'audio/webm', 'data': 'eA=='}, 'request_id': rid})
+        self.assertEqual(code, 200, r)
+        self.at(rid, t)
+        return r['result']
+
+    def test_shadowing_is_one_record_per_text_and_day(self):  # step 4 (B9's step4.md)
+        pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
+        import re
+        clean = lambda x: re.sub(r'^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+', '', x)
+        s0, s1 = (clean(x) for x in nx.sentences(json.loads(nx._pack_row(self.c, 1, pid)['content'])['body'])[:2])
+        last1 = re.findall(r"[A-Za-z']+", s1)[-1]
+        day = T0 - (T0 + 8 * 3600) % 86400 + 3600  # 01:00 Beijing on T0's day
+        self.c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) "
+                       "VALUES(1,'hist-sh-old0001','next-shadow',?,'speaking','f','complete',?,?,?)",
+                       (pid, json.dumps({'transcript': 'x', 'accuracy': 70, 'issues': [], 'sounds': []}), day, day))  # from before #557
+        self.c.commit()
+        self.shadow(pid, 0, 'something else entirely', 'hist-sh-00000001', day + 60)
+        self.shadow(pid, 1, s1.rsplit(' ', 1)[0], 'hist-sh-00000002', day + 120, missed_note=last1)
+        self.shadow(pid, 0, s0, 'hist-sh-00000003', day + 180)  # the same sentence again: the newer reading counts
+        self.shadow(pid, 0, s0, 'hist-sh-00000004', day + 86400)  # the next day: another record
+        body = self.items(type='speaking')
+        self.assertEqual((body['total'], [x['kind'] for x in body['items']]), (2, ['shadow', 'shadow']))
+        new, old = body['items']
+        self.assertNotIn('items', old)
+        self.assertEqual((old['label'], old['round'], old['note']), ('跟读', None, '读了 2 句 · 1 个词没读准'))
+        self.assertTrue(old['score'].startswith('平均 '))
+        self.assertEqual(new['note'], '读了 1 句 · 都读准了')
+        d = hs.one(self.c, 1, old['id'])[0]
+        self.assertEqual([(it['i'], it['tries'], it['missed']) for it in d['items']], [(0, 2, []), (1, 1, [last1.lower()])])
+        self.assertEqual((d['items'][0]['sentence'], d['items'][0]['heard'], d['said'], d['minutes']), (s0, s0, None, 2))
+        self.assertEqual(d['items'][1]['words'][-1], {'w': last1.lower(), 'ok': False})  # where the missed word is, not only which
+        self.assertTrue(all(w['ok'] for w in d['items'][1]['words'][:-1]))
+        self.assertEqual((d['fixes'], d['again']), ({'total': 1, 'kept': 1}, '#/m/%s/listen' % pid))
+        self.assertEqual(self.items(kind='shadow', pack=pid, limit=1)['total'], 2)  # 「之前练过」 on the 跟读 page
+        self.assertEqual(hs.delete(self.c, 1, {'id': old['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 1}, 200))
+        left = [r[0] for r in self.c.execute("SELECT request_id FROM lab_jobs WHERE kind='next-shadow' ORDER BY id")]
+        self.assertEqual(left, ['hist-sh-old0001', 'hist-sh-00000004'])  # the day's three readings went; the old row is not a record
+        self.assertEqual(self.items()['total'], 1)
+        self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False}), ({'ok': True, 'records': 1, 'mistakes': 0}, 200))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-shadow'").fetchone()[0], 0)
+
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
         self.c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(1,'cet4','p1',8,10,'{}',600,?)", (T0 + 10,))
