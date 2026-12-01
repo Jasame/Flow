@@ -248,6 +248,7 @@ const navigator = { userAgent: UA, platform: PLATFORM, maxTouchPoints: TOUCH };
 const WECHAT = /MicroMessenger/i.test(navigator.userAgent);
 if (SESSION) navigator.audioSession = { _t: 'auto', get type() { return this._t; }, set type(v) { out.sessions.push(v); this._t = v; } };
 const location = { search: SEARCH };
+const keepPitch = () => {};  // 语速 keeps its pitch on an <audio> (B3, 01-audio-offline.js): nothing to do here
 const store = {}; const load = k => (k in store ? store[k] : null); const save = (k, v) => { if (v == null) delete store[k]; else store[k] = v; };
 const document = { visibilityState: 'visible', addEventListener() {} };
 class FakeAC { constructor() { this.state = 'suspended'; this.currentTime = 5; this.destination = {}; }
