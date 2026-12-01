@@ -748,6 +748,31 @@ def _near(a, b):
     return len(a) >= 3 and difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.7
 
 
+def _same(a, b):
+    return any(a in s and b in s for s in DICT_SAME)
+
+
+def _pairs(es, gs):
+    """Which written word goes with which word of the text inside a run where they differ (「in an hour」 written
+    「in our」: hour–our, an missed), in order: the pairing with the most letters in common (a homophone counts as
+    a whole match), each side used once."""
+    sim = lambda a, b: 1.0 if _same(a, b) else difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+    n, m = len(es), len(gs)
+    best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            best[i][j] = max(best[i + 1][j], best[i][j + 1], sim(es[i], gs[j]) + best[i + 1][j + 1])
+    out, i, j = [], 0, 0
+    while i < n and j < m:
+        if best[i][j] == sim(es[i], gs[j]) + best[i + 1][j + 1] and (sim(es[i], gs[j]) >= 0.4 or n == m):
+            out.append((i, j)); i += 1; j += 1
+        elif best[i][j] == best[i + 1][j]:
+            i += 1
+        else:
+            j += 1
+    return out
+
+
 def dictation_marks(target, typed):
     """{'words': [{w, ok} | {w, ok: False, why, wrote?} | {extra}], 'right', 'of', 'score'} in the text's order."""
     exp = DICT_TOKEN.findall((target or '').replace('’', "'"))  # a curly apostrophe (don’t) is the straight one typed
@@ -772,18 +797,21 @@ def dictation_marks(target, typed):
         elif op == 'insert':
             out += [{'extra': got[j]} for j in range(b1, b2)]
         else:
-            for k in range(max(a2 - a1, b2 - b1)):
-                i, j = a1 + k, b1 + k
-                if i >= a2:
-                    out.append({'extra': got[j]})
-                elif j >= b2:
+            pairs = dict((a1 + i, b1 + j) for i, j in _pairs(lo_e[a1:a2], lo_g[b1:b2]))
+            used, j0 = set(pairs.values()), b1
+            for i in range(a1, a2):
+                if i not in pairs:
                     out.append(missed(i))
-                else:
-                    e, g = lo_e[i], lo_g[j]
-                    # a real word written is a word heard (loom for room); something close that is no word, a spelling
-                    why = ('same' if any(e in s and g in s for s in DICT_SAME) else 'weak' if e in DICT_WEAK
-                           else 'spelling' if _near(e, g) and not nx.lookup(g) else 'heard')
-                    out.append({'w': exp[i], 'ok': False, 'why': why, 'wrote': got[j]})
+                    continue
+                j = pairs[i]
+                out += [{'extra': got[x]} for x in range(j0, j) if x not in used]
+                j0 = j + 1
+                e, g = lo_e[i], lo_g[j]
+                # close and no word: spelt wrong (borow); a real word written is a word heard (loom for room, our for hour)
+                why = ('same' if _same(e, g) else 'spelling' if _near(e, g) and not nx.lookup(g)
+                       else 'weak' if e in DICT_WEAK else 'heard')
+                out.append({'w': exp[i], 'ok': False, 'why': why, 'wrote': got[j]})
+            out += [{'extra': got[x]} for x in range(j0, b2) if x not in used]
     right = sum(1 for x in out if x.get('ok'))
     return {'words': out, 'right': right, 'of': len(exp), 'score': round(right / len(exp), 3) if exp else 0.0}
 
@@ -859,6 +887,7 @@ def dictation_overview(c, uid):
     level = (nx.profile(c, uid) or {}).get('level') or 'B1'
     texts = dictation_texts()
     best = _dictation_best(c, uid)
+    # 上次 and 做过 count 学一篇's 听写 too (the same sentences, /api/next/skill kind dictation): written once is written
     last = c.execute("SELECT score FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack NOT LIKE 'tem4-dict-%' ORDER BY id DESC LIMIT 1",
                      (uid,)).fetchone()
     passages = [t for t in texts if _dictation_voices(t['id'])]
@@ -878,7 +907,7 @@ def dictation_passage(c, uid, pid=''):
     if not t:
         return {'error': '没有这一段'}, 404
     k = texts.index(t)
-    return {'id': t['id'], 'title': t['title'], 'title_en': t.get('title_en', ''), 'level': t.get('level', ''), 'words': t.get('words') or len(DICT_TOKEN.findall(t['text'])),
+    return {'id': t['id'], 'title': t['title'], 'title_en': t.get('title_en', ''), 'level': t.get('level', ''), 'words': len(DICT_TOKEN.findall(t['text'].replace('’', "'"))),
             'chunks': len(t.get('chunks') or []), 'voices': _dictation_voices(t['id']), 'version': nx.audio_index()[1], 'index': k + 1, 'of': len(texts),
             'best': best.get(t['id']), 'next': texts[(k + 1) % len(texts)]['id']}, 200
 
@@ -889,14 +918,19 @@ def dictation_check(c, uid, data):
     level, typed = data.get('level'), data.get('typed') if isinstance(data.get('typed'), str) else ''
     typed = typed[:2000]
     if level == 'word':
-        r = c.execute("SELECT norm FROM next_cards WHERE id=? AND user_id=? AND kind='word'", (data.get('id') if type(data.get('id')) is int else -1, uid)).fetchone()
+        cid = data.get('id') if type(data.get('id')) is int and 0 < data.get('id') < 2 ** 62 else -1
+        r = c.execute("SELECT norm FROM next_cards WHERE id=? AND user_id=? AND kind='word'", (cid, uid)).fetchone()
         if not r:
             return {'error': '没有这个词'}, 404
-        return {**dictation_marks(r['norm'], typed), 'text': r['norm']}, 200
+        out = dictation_marks(r['norm'], typed)
+        extra = sum(1 for x in out['words'] if 'extra' in x)
+        if extra:  # one word asked: guesses written beside it do not make it right
+            out['score'] = round(out['right'] / (out['of'] + extra), 3)
+        return {**out, 'text': r['norm']}, 200
     if level == 'sentence':
         row = nx._pack_row(c, uid, str(data.get('pack', '')))
         i = data.get('i')
-        if not row or type(i) is not int:
+        if not row or type(i) is not int or not 0 <= i < 10000:
             return {'error': '没有这一句'}, 404
         p = json.loads(row['content'])
         ss = nx.sentences(p['body'])

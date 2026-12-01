@@ -40,7 +40,7 @@
     let k = 0;
     const voiceOf = vs => (vs.includes(S.voice) ? S.voice : vs[0]);
     const draw = () => {
-      const it = items[k], st = { pass: 0, playing: false };
+      const it = items[k], st = { pass: 0, next: 0, tok: 0, timer: 0 };  // pass: the one playing or last played; next: what 播放 plays
       const head = level === 'passage' ? `第 ${it.index} / ${it.of} 段 · ${esc(it.level)} · ${it.words} 词` : `第 ${k + 1} / ${items.length} 个`;
       const multi = level === 'passage';
       view.innerHTML = `<div><a class="link small" href="#/dictation">← 听写</a></div>
@@ -62,18 +62,31 @@
       inp.oninput = primary;
       let slow = false;
       const passSrc = p => `/audio/${voiceOf(it.voices)}/${encodeURIComponent(it.id + (p === 1 ? '-slow' : ''))}.mp4?v=${it.version}`;
+      // the three passes one after another; a new play, 对一下 or leaving the page ends the chain (st.tok). After a pass the
+      // play button says which pass comes next, so a phone that refuses to start it on its own needs one tap.
+      const stopChain = () => { st.tok++; clearTimeout(st.timer); };
       const playPass = (p, chain) => {
+        stopChain();
+        const tok = st.tok;
         st.pass = p; if (passEl) passEl.textContent = passLabel(p);
-        CLIP.play(passSrc(p), 0, Infinity, '', () => { if (chain && p < 2) setTimeout(() => { if (view.contains(play)) playPass(p + 1, true); }, 2000); }, null, { rate: 1 });
+        CLIP.play(passSrc(p), 0, Infinity, '', () => {
+          if (tok !== st.tok || !chain) return;
+          st.next = p >= 2 ? 0 : p + 1;
+          play.querySelector('span').textContent = p >= 2 ? zhEn('从头再放', 'Play again') : zhEn(`放第 ${p + 2} 遍`, `Play pass ${p + 2}`);
+          if (p >= 2) return;
+          st.timer = setTimeout(() => { if (tok === st.tok && document.body.contains(play)) playPass(p + 1, true); }, 2000);
+        }, null, { rate: 1 });
       };
+      // 句子: its recording loaded before the tap (WeChat and iPhones play only what a tap starts, not after an await)
+      let narReady = null;
+      if (level === 'sentence') narReady = NAR.load(it.pack, voiceOf(it.voices), it.version).then(ok => ok && NAR.meta && NAR.meta.sentences[it.i]);
+      let narAt = null;
+      if (narReady) narReady.then(x => { narAt = x || null; });
       const sayIt = again => {
         if (level === 'word') { CLIP.word({ audio: it.audio, text: '' }); return; }
-        if (level === 'passage') { playPass(again ? st.pass : 0, !again); return; }
-        NAR.load(it.pack, voiceOf(it.voices), it.version).then(ok => {
-          const x = ok && NAR.meta && NAR.meta.sentences[it.i];
-          if (!x) { toast('这一句的录音还没准备好'); return; }
-          NAR.play(x.s, x.e, null, null); NAR.audio.playbackRate = slow ? 0.75 : 1;
-        });
+        if (level === 'passage') { if (again) playPass(st.pass, false); else playPass(st.next, true); return; }
+        if (!narAt) { toast('这一句的录音还没准备好'); return; }
+        NAR.play(narAt.s, narAt.e, null, null); NAR.audio.playbackRate = slow ? 0.75 : 1;
       };
       play.onclick = () => sayIt(false);
       view.querySelector('#dAgain').onclick = () => sayIt(true);
@@ -81,7 +94,7 @@
       if (sl) sl.onclick = () => { slow = !slow; sl.setAttribute('aria-pressed', String(slow)); sl.classList.toggle('on', slow); };
       check.onclick = async () => {
         if (!inp.value.trim()) { toast('先写下听到的内容'); inp.focus(); return; }
-        CLIP.stop(); NAR.stop(); check.disabled = true;
+        stopChain(); CLIP.stop(); NAR.stop(); check.disabled = true;
         const body = level === 'word' ? { level, id: it.id, typed: inp.value } : level === 'sentence' ? { level, pack: it.pack, i: it.i, typed: inp.value } : { level, id: it.id, typed: inp.value };
         let r;
         try { r = await api('/api/next/dictation/check', body); } catch (e) { toast(e.message); check.disabled = false; return; }
@@ -119,7 +132,7 @@
       box.querySelectorAll('[data-g]').forEach(b => b.onclick = () => playGroup(it, Number(b.dataset.g)));
       box.querySelector('#dRedo').onclick = () => draw();
       box.querySelector('#dNext').onclick = () => {
-        if (level === 'passage') { location.hash = '#/dictation/passage/' + encodeURIComponent(it.next); return; }
+        if (level === 'passage') { location.hash = it.next === it.id ? '#/dictation' : '#/dictation/passage/' + encodeURIComponent(it.next); return; }
         if (last) { location.hash = '#/dictation'; return; }
         k++; draw(); window.scrollTo(0, 0);
       };
@@ -140,6 +153,7 @@
       catch (e) { toast('这一句的录音还没准备好'); return; }
       const t = (slowMeta.meta.slow_times || [])[k];
       if (t) CLIP.play(`/audio/${voice}/${encodeURIComponent(it.id)}-slow.mp4?v=${it.version}`, t[0], t[1] + 0.2, '', null, null, { rate: 1 });
+      else toast('这一句的录音还没准备好');
     }
     draw();
   }

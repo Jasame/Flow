@@ -36,6 +36,9 @@ class MarkTests(unittest.TestCase):
         self.assertIn(('it', 'link'), self.why('Look at it now.', 'look at now'))  # at + it run on
         self.assertIn(('library', 'missing'), self.why('Our school library opens.', 'our school opens'))
         self.assertIn(('really', 'extra'), self.why('It is good.', 'it is really good'))
+        # in a run that differs, words pair by what they share: 「in an hour」 → 「in our」 is hour heard as our, an missed
+        self.assertEqual(self.why('in an hour', 'in our'), [('in', 'ok'), ('an', 'weak'), ('hour', 'same')])
+        self.assertIn(('There', 'spelling'), self.why('There is a cat.', 'ther is a cat'))  # a weak word spelt wrong is a spelling
         self.assertEqual(sk.dictation_marks('Hello there.', 'HELLO, there!')['score'], 1.0)  # case and punctuation do not count
         self.assertEqual(sk.dictation_marks('Don’t go.', "don't go")['score'], 1.0)
         self.assertEqual(sk.dictation_marks('', 'x')['score'], 0.0)
@@ -119,6 +122,10 @@ class RouteTests(unittest.TestCase):
         self.assertNotIn('borrow', json.dumps(items)); self.assertNotIn('library', json.dumps(items))
         r, code = nx.post(self.c, 1, '/api/next/dictation/check', {'level': 'word', 'id': items[0]['id'], 'typed': 'borow'})
         self.assertEqual((code, r['text'], r['words'][0]['why']), (200, 'borrow', 'spelling'))
+        r, _ = nx.post(self.c, 1, '/api/next/dictation/check', {'level': 'word', 'id': items[0]['id'], 'typed': 'borrow borow'})
+        self.assertEqual(r['score'], 0.5)  # guesses written beside the word do not make it right
+        self.assertEqual(nx.post(self.c, 1, '/api/next/dictation/check', {'level': 'word', 'id': 10 ** 20, 'typed': 'x'})[1], 404)
+        self.assertEqual(nx.post(self.c, 2, '/api/next/dictation/check', {'level': 'word', 'id': items[0]['id'], 'typed': 'x'})[1], 404)  # another learner's card
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_skill_events').fetchone()[0], 0)  # spelling, not listening
 
     def test_a_sentence_from_a_recorded_text(self):
