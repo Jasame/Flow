@@ -121,6 +121,25 @@ class ClientTests(unittest.TestCase):
             os.unlink(f.name)
 
 
+class ShippedDataTests(unittest.TestCase):  # corpus_data: what the service loads besides the model (no numpy needed)
+    def test_the_scorer_dictionary_and_tokens_load_and_fit_together(self):
+        d = Path(ps.DATA)
+        sc = json.loads((d / 'pron-scorer.json').read_text())
+        self.assertEqual({k for k in ('phone_ids', 'threshold', 'phone', 'word', 'sentence') if k in sc}, {'phone_ids', 'threshold', 'phone', 'word', 'sentence'})
+        self.assertIn('speechocean762', sc['data'])
+        n = 11 + len(sc['phone_ids'])
+        self.assertTrue(all(f < n for t in sc['phone']['trees'] for f, leaf in zip(t['f'], t['leaf']) if not leaf))  # features in range
+        self.assertTrue(0.0 <= ps.predict(sc['phone'], [[0.0] * n])[0] <= 3.0)
+        self.assertEqual(len(ps.predict(sc['word'], [[1.9, 1.8, 0.0, 0.0, 3]])), 1)
+        words = ps.read_dict(d / 'cmudict.dict')
+        self.assertGreater(len(words), 100000)
+        self.assertEqual(words['think'], ['TH', 'IH1', 'NG', 'K'])
+        vocab = json.loads((d / 'pron-vocab.json').read_text())
+        tmap = ps.token_map(vocab)
+        self.assertTrue(all(tmap[ps.base(p)] is not None for p in ('TH', 'DH', 'V', 'W', 'L', 'N', 'R', 'IY', 'IH', 'AE', 'EH')))
+        self.assertIn('Carnegie Mellon', (d / 'CMUDICT-LICENSE.txt').read_text())
+
+
 @unittest.skipIf(np is None, 'numpy is not installed (CI is stdlib only)')
 class EngineTests(unittest.TestCase):
     def engine(self, logits):

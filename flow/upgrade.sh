@@ -115,9 +115,11 @@ FLOW_FILES=(
   content_v30.py
   content_v50.py
   core_words.py
+  corpus_data/CMUDICT-LICENSE.txt
   corpus_data/ECDICT-LICENSE.txt
   corpus_data/NGSL-LICENSE.txt
   corpus_data/ai-eval.json
+  corpus_data/cmudict.dict
   corpus_data/dictionary-flow.json
   corpus_data/ecdict-flow.json
   corpus_data/graded-packs.json
@@ -137,6 +139,8 @@ FLOW_FILES=(
   corpus_data/pilot/audio/cbe83da54b5578a2889b.m4a
   corpus_data/pilot/flow-pack-001.json
   corpus_data/pilot/pilot-001-audio.json
+  corpus_data/pron-scorer.json
+  corpus_data/pron-vocab.json
   corpus_data/revised-packs.json
   corpus_data/shadow-eval.json
   corpus_data/tem4.json
