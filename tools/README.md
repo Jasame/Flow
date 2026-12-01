@@ -268,11 +268,11 @@ The owner approved these on 2026-11-24 (「按你的建议改，b6 发完就写�
 ## 推之前跑哪些测试 (what to run before pushing)
 
 CI runs everything on every pull request, split into shares that run at the same time (`tools/run_tests.py`: 2
-website shares and 5 UI shares, about 6 minutes in all, where one job each took 25). So before pushing, run only what
+website shares and 6 UI shares, about 6 minutes in all, where one job each took 25). So before pushing, run only what
 the change touches; don't run the whole suite locally as well. Two rules keep main moving when many PRs are open
 (2026-11-25): a run on main is never cancelled by the next merge (only a PR's older run is): the run in progress
 finishes, and of the merges waiting behind it the newest runs next, so main's newest commit always reaches the 内测版; and a PR that touches nothing the UI tests depend on (`UI_INPUTS` in `run_tests.py`:
-not `flow/`, not the UI tools) skips the 5 UI shares, taking 3 of the account's 20 runners instead of 8.
+not `flow/`, not the UI tools) skips the 6 UI shares, taking 3 of the account's 20 runners instead of 9.
 
 **Before pushing: `bash tools/msi-run.sh`, nothing else** (on the Mac when the MSI is away:
 `python3 tools/run_tests.py --changed --checks`). That is the test files for what the branch changed (the ones that
@@ -309,7 +309,7 @@ no group runs all five CI shares at once on the laptop (about 6 minutes).
 ## MSI 测试机 (the owner's PC as a test machine)
 
 The owner's MSI (i7-12700, WSL2 Ubuntu 24.04 with 16 processors) runs Tests' heavy jobs — the 2 website shares and
-the 5 UI shares — as self-hosted runners `msi-1` … `msi-6`, all labelled `msi`, so they are off GitHub's 20-job limit.
+the 6 UI shares — as self-hosted runners `msi-1` … `msi-6`, all labelled `msi`, so they are off GitHub's 20-job limit.
 Everything else (`changes`, the gates `backend` / `ui`, `frontend`, the watch, every release and the monitor) stays on
 GitHub's machines.
 
