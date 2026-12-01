@@ -315,8 +315,21 @@ def easiest_rank(word):
     return min(ranks) if ranks else 99999
 
 
+# Never a sentence's end: a title before a name ("Hi Mr. Chen"), e.g., i.e., vs.; an end only before a capital:
+# "at 9 a.m. Please …" ends there, "9 a.m. on Monday" and "pens, paper, etc. and ink" go on.
+NO_END = re.compile(r'\b(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|Mt|e\.g|i\.e|vs|cf)\.$')
+END_BEFORE_CAPITAL = re.compile(r'\b(?:etc|a\.m|p\.m|U\.S|U\.K|No|approx)\.$')
+
+
 def sentences(body):
-    return [s.strip() for s in re.split(r'(?:(?<=[.!?])|(?<=[.!?]["”’]))\s+', body.strip()) if s.strip()]
+    out, parts = [], re.split(r'((?:(?<=[.!?])|(?<=[.!?]["”’]))\s+)', body.strip())
+    for k in range(0, len(parts), 2):
+        s = parts[k]
+        if out and (NO_END.search(out[-1]) or (END_BEFORE_CAPITAL.search(out[-1]) and not s[:1].isupper())):
+            out[-1] += parts[k - 1] + s
+        else:
+            out.append(s)
+    return [s.strip() for s in out if s.strip()]
 
 
 def cefr(p):

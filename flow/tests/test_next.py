@@ -625,3 +625,26 @@ class ServerErrorTests(NextAudioTests):
         st, body, _ = self.get('/api/deploy-status')
         live = json.loads(body)['live']
         self.assertEqual(live['errors_24h'], 2); self.assertIn('uptime_min', live)
+
+
+class SentenceSplitTests(unittest.TestCase):
+    """A full stop after Mr., Dr., e.g. … is not a sentence's end, in next_service.sentences and in the page's splitSentences."""
+    CASES = {'Hi Mr. Chen, I hope you are well. See you soon.': ['Hi Mr. Chen, I hope you are well.', 'See you soon.'],
+             'Dr. Smith met Mrs. Jones at 9 a.m. on Monday. They talked.': ['Dr. Smith met Mrs. Jones at 9 a.m. on Monday.', 'They talked.'],
+             'We start at 9 a.m. Please be on time.': ['We start at 9 a.m.', 'Please be on time.'],
+             'Use a tool, e.g. a hammer, etc. and some nails. Done!': ['Use a tool, e.g. a hammer, etc. and some nails.', 'Done!'],
+             'He said "Stop." Then he left.': ['He said "Stop."', 'Then he left.']}
+
+    def test_python(self):
+        for text, want in self.CASES.items():
+            self.assertEqual(nx.sentences(text), want)
+
+    def test_page(self):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = (Path(app.ROOT) / 'public' / 'src' / 'next' / '30-lookup.js').read_text(encoding='utf-8')
+        fn = _re.search(r'  const SENT_NO_END.*?\n  function splitSentences.*?\n  }\n', src, _re.S).group(0)
+        js = fn + f'console.log(JSON.stringify(Object.keys({json.dumps(self.CASES)}).map(splitSentences)));'
+        out = subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), list(self.CASES.values()))

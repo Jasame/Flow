@@ -1,5 +1,16 @@
   // no lookbehind assertion here: Safari before iOS 16.4 cannot parse one, and then none of next.js runs (2026-11-25)
-  function splitSentences(body) { return body.replace(/([.!?]["”’]?)\s+/g, '$1\u0001').split('\u0001').map(s => s.trim()).filter(Boolean); }
+  // As next_service.sentences: never an end after a title ("Hi Mr. Chen"), e.g., i.e., vs.; after etc., a.m., p.m., U.S.
+  // only before a capital ("at 9 a.m. Please …" ends, "9 a.m. on Monday" goes on).
+  const SENT_NO_END = /\b(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|Mt|e\.g|i\.e|vs|cf)\.$/, SENT_END_BEFORE_CAPITAL = /\b(?:etc|a\.m|p\.m|U\.S|U\.K|No|approx)\.$/;
+  function splitSentences(body) {
+    const parts = body.trim().replace(/([.!?]["”’]?)(\s+)/g, '$1\u0001$2\u0001').split('\u0001'), out = [];
+    for (let k = 0; k < parts.length; k += 2) {
+      const s = parts[k], prev = out[out.length - 1], cap = !!s[0] && s[0] !== s[0].toLowerCase();
+      if (prev && (SENT_NO_END.test(prev) || (SENT_END_BEFORE_CAPITAL.test(prev) && !cap))) out[out.length - 1] += parts[k - 1] + s;
+      else out.push(s);
+    }
+    return out.map(s => s.trim()).filter(Boolean);
+  }
   function findContext(term, ls) { const t = term.toLowerCase(); return ls.find(s => s.toLowerCase().includes(t)) || ''; }
 
   async function lookupSheet(word, sentence, pack, mine) {
