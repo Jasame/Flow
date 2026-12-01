@@ -130,6 +130,7 @@ class RadarTests(unittest.TestCase):
         pick; each milestone counted from what the learner did (nothing stored as done), so another stage keeps it all;
         off: a 404; no identity: no route."""
         nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'exam', 'themes': [], 'minutes': 20})
+        self.addCleanup(nx.phase1_use, '')  # whatever happens below, the switch is not left on for the next test
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
             nx.phase1_use('')
             self.assertEqual(nx.get(self.c, 1, '/api/next/path', {})[1], 404)
@@ -169,7 +170,31 @@ class RadarTests(unittest.TestCase):
             self.assertEqual((p['stage'], p['stage_source'], p['shown']), ('express', 'picked', 'tem4'))
             self.assertEqual({m['key']: m['n'] for m in p['milestones']}['book-tem4'], before + 1)
             self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': 'nowhere'})[1], 400)
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {})[1], 400)  # no stage named: nothing is cleared by accident
+            self.assertEqual(AR.path(self.c, 1)['stage'], 'express')
             self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': None})[0]['stage'], 'tem4')  # back to the year's
+            # a book finished under its plan stays finished when the plan moves on: the words a plan leaves out (the
+            # everyday words of the core book) are left out of the count whichever book the plan is on
+            core = vs.book_words()['core']
+            keep = [w for r, w in core if r > vs._skip_below('core', 0)]
+            self.assertLess(len(keep), len(core))
+            self.c.executemany("INSERT OR IGNORE INTO next_cards(user_id, text, norm, kind, source, state, known, created, due) VALUES(1, ?, ?, 'word', 'book', 'review', 0, ?, ?)", [(w, w, now, now) for w in keep])
+            self.c.commit()
+            base = AR.PATHS['tem']['stages'][0]
+            for book in ('core', 'tem4', None):
+                if book:
+                    vs.save_plan(self.c, 1, {'book': book})
+                else:
+                    self.c.execute('DELETE FROM next_vocab_plans WHERE user_id=1'); self.c.commit()
+                m = AR._milestone(self.c, 1, 'book', 'core', base, {}, now)
+                self.assertEqual((m['n'] >= m['total'], m['total']), (True, len(keep)), book)
+            # the pick belongs to the route: saying another identity and coming back does not keep it
+            nx.post(self.c, 1, '/api/next/path', {'stage': 'tem8'})
+            nx.set_identity(self.c, 1, {'identity': 'work'}); nx.set_identity(self.c, 1, {'identity': 'tem', 'grade': 2})
+            self.assertEqual((AR.path(self.c, 1)['stage'], AR.path(self.c, 1)['stage_source'], AR.path(self.c, 1)['auto']), ('tem4', 'grade', 'grade'))
+            nx.set_identity(self.c, 1, {'identity': 'tem'}); self.c.execute("UPDATE next_profiles SET exam='tem8' WHERE user_id=1"); self.c.commit()
+            self.assertEqual((AR.path(self.c, 1)['stage'], AR.path(self.c, 1)['stage_source']), ('tem8', 'exam'))  # no year said: by the exam
+            nx.set_identity(self.c, 1, {'identity': 'tem', 'grade': 2})
             with patch('ui_lang.lang', return_value='en'):
                 en = AR.path(self.c, 1)
             self.assertEqual((en['title'], en['stages'][1]['title']), ('A practice route for English majors', 'Preparing for TEM-4'))

@@ -51,22 +51,21 @@
         ${p.milestones.map(m => `<a class="path-row${m.done ? ' done' : ''}" href="${esc(m.open)}" data-tap="path-milestone"><i aria-hidden="true"></i><span class="t">${esc(m.title)}</span><span class="r num">${m.done ? '做到了' : `${m.n} / ${m.total}`}</span></a>`).join('')}
         <p class="tiny muted path-note">${esc(p.note)}</p></section>` : `<p class="tiny muted path-wait">${zhEn(`「${esc(now.title)}」的练习还在准备。`, `Practice for “${esc(now.title)}” is being written.`)}</p>`}`;
   }
-  async function pathBlock(slot) {
-    if (!slot || !phase1On() || !S.user) return;
-    let p;
-    try { p = await api('/api/next/path'); } catch (e) { return; }
-    if (!p || !p.path || !slot.isConnected) return;
+  function pathBlock(slot, p) {
+    if (!slot) return;
     const draw = () => {
       slot.innerHTML = pathHTML(p);
       slot.querySelector('#pathPick').onclick = () => openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">你现在在哪一段？</h2>
         <p class="small muted">学过的都跟着你，换一段只是换接下来先练什么。</p>
         <div class="path-opts">${p.stages.map(s => `<button class="btn${s.key === p.stage ? ' on' : ''}" type="button" data-stage="${esc(s.key)}" aria-pressed="${s.key === p.stage}">${esc(s.title)}</button>`).join('')}</div>
-        ${p.stage_source === 'picked' ? '<button class="btn ghost block" type="button" data-stage="">按年级来</button>' : ''}
+        ${p.stage_source === 'picked' ? `<button class="btn ghost block" type="button" data-stage="">${p.auto === 'grade' ? '按年级来' : '按默认的来'}</button>` : ''}
         <button class="btn ghost block" type="button" data-close>不换</button><p class="tiny" id="pathErr" role="alert"></p></div>`, card => {
         card.querySelectorAll('[data-stage]').forEach(b => b.onclick = async () => {
           card.querySelectorAll('button').forEach(x => { x.disabled = true; });
-          try { p = await api('/api/next/path', { stage: b.dataset.stage || null }); closeSheet(); if (slot.isConnected) draw(); }
-          catch (e) { card.querySelectorAll('button').forEach(x => { x.disabled = false; }); card.querySelector('#pathErr').textContent = e.message; }
+          // the sheet may have been closed (or another opened) while the request was out: only this one is touched
+          const mine = () => card.isConnected && !!card.querySelector('#pathErr');
+          try { p = await api('/api/next/path', { stage: b.dataset.stage || null }); if (mine()) closeSheet(); if (slot.isConnected) draw(); }
+          catch (e) { if (mine()) { card.querySelectorAll('button').forEach(x => { x.disabled = false; }); card.querySelector('#pathErr').textContent = e.message; } else toast(e.message); }
         });
       });
     };
@@ -74,7 +73,9 @@
   }
   async function radarView() {
     if (!S.user) return needLogin('登录后可以设定目标、做能力测评，看到自己每一项离目标还差多少。');
-    const r = await api('/api/next/radar');
+    // the route (第一期) is asked for with the radar and drawn with it, so nothing below jumps down a moment later
+    const got = await Promise.all([api('/api/next/radar'), phase1On() ? api('/api/next/path').catch(() => null) : null]);
+    const r = got[0], route = got[1] && got[1].path ? got[1] : null;
     const prev = r.before ? (r.history.find(h => h.created === r.before) || {}).scores : null;
     const known = r.dims.filter(d => d.score != null);
     // One screen first (the user: 一个屏幕能展示的内容就展示掉): the title, the radar with its six names, the one green
@@ -89,7 +90,7 @@
           `Outer ring: your goal${guessed ? '. Untested: from practice' : ''}${prev ? '. Dashed: last time' : ''}`)}</p></section>
       <a class="btn primary block radar-go" id="radarGo" href="#/radar/test" data-tap="radar-go">${goText}</a>
       <p class="tiny muted radar-note">每项 3–8 分钟，可以分几次测。</p>
-      <div id="pathSlot"></div>
+      <div id="pathSlot">${route ? pathHTML(route) : ''}</div>
       ${r.goals_chosen ? '' : `<a class="card flat place-cta" href="#/radar/goals"><b>先定一个目标</b><span class="small muted">每一项想到什么水平？现在先按比你的水平高一级来算，可以随时改。</span></a>`}
       <section class="card flat radar-each"><div class="row between"><h2>每一项</h2><a class="radar-goals" href="#/radar/goals" data-tap="radar-goals">调整目标 ›</a></div>${r.dims.map((d, k) => { const delta = d.score != null && d.prev_score != null ? d.score - d.prev_score : null;
         return `<div class="rdim pop-in" data-k="${k}"><div class="row between"><b>${esc(d.label)}</b><span class="tiny muted">目标 ${esc(d.goal)}</span></div>
@@ -101,7 +102,7 @@
       <p class="muted small radar-about">${esc(r.note)}</p>
       <details class="card flat fold" id="abFold"><summary><b>按平时练习估计</b><span class="tiny muted">近 45 天 · 8 项，含翻译和发音</span></summary><div id="abSlot"><p class="muted small"><span class="spin"></span></p></div></details></div>`;
     view.querySelectorAll('.pop-in').forEach(el => el.style.setProperty('--d', Number(el.dataset.k) * 60 + 'ms'));
-    pathBlock(document.getElementById('pathSlot'));  // 路径 (第一期, the 内测版 only): the route and this stage's milestones, under the first screen
+    if (route) pathBlock(document.getElementById('pathSlot'), route);  // 路径 (第一期, the 内测版 only): the route and this stage's milestones, under the first screen
     // What used to be the 能力画像 card on 我的: loaded when it is opened.
     const fold = document.getElementById('abFold');
     fold.addEventListener('toggle', () => {

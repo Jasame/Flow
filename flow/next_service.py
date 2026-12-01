@@ -607,7 +607,10 @@ def put_identity(c, uid, ident, grade, now=None):
     ident = ident if ident in IDENTITIES else None
     grade = grade if ident in ('tem', 'college') and type(grade) is int and grade in GRADES else None
     day = datetime.datetime.fromtimestamp(now or time.time(), TZ).date().isoformat() if grade else None
+    was = c.execute('SELECT identity FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
     c.execute('UPDATE next_profiles SET identity=?, grade=?, grade_set=?, updated=? WHERE user_id=?', (ident, grade, day, time.time(), uid))
+    if was and was[0] != ident:  # another identity is another route: the stage picked on the old one goes (ability_radar path)
+        c.execute('UPDATE next_profiles SET path_stage=NULL WHERE user_id=?', (uid,))
 
 
 def set_identity(c, uid, data, now=None):

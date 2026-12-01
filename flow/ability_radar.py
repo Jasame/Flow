@@ -422,7 +422,7 @@ PATHS = {'tem': {
         {'key': 'express', 'title': ('练表达', 'Expression'), 'sub': ('翻译、写作、泛读', 'Translation, writing, wide reading'), 'radar': {}, 'milestones': ()},
         {'key': 'tem8', 'title': ('备考专八 / 考研 / 求职', 'TEM-8, postgraduate exams, job hunting'), 'sub': ('', ''), 'radar': {}, 'milestones': ()}),
     'by_grade': {1: 'base', 2: 'tem4', 3: 'express', 4: 'tem8', 5: 'tem8'}, 'by_exam': {'tem4': 'tem4', 'tem8': 'tem8'}}}
-BOOK_NAME = {'tem4': ('专四常考词（语流自编）', 'TEM-4 words (compiled by Flow)'), 'core': ('核心词', 'Core words')}
+BOOK_NAME = {'tem4': ('专四常考词（语流自编）', 'TEM-4 words (compiled by Flow)')}  # the others by the name the word page gives them
 DICTATION_DAYS, DICTATION_PASS = 60, 0.8
 
 
@@ -453,9 +453,10 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
             memo['studied'] = {r['norm'] for r in c.execute('SELECT norm, state, known FROM next_cards WHERE user_id=? AND ' + vs.WORDS, (uid,))
                                if r['state'] != 'new' or r['known']}
             memo['plan'] = vs.plan(c, uid) or {}
-        # as the word page says it (B2): 已学 over the book less what the vocabulary test let the plan skip; skipped
-        # words are not counted as studied, and only the plan's own book skips any
-        skipped = vs._skipped(arg, memo['plan'].get('skip_rank') or 0) if memo['plan'].get('book') == arg else 0
+        # as the word page says it (B2): 已学 over the book less the words a plan leaves out (the everyday words of the
+        # core book; the bands the vocabulary test showed as known). Those are left out whichever book the plan is on
+        # now, or a book finished under its plan would read unfinished again once the plan moves on (the review, 12-01).
+        skipped = vs._skipped(arg, memo['plan'].get('skip_rank') or 0)
         n = sum(1 for _, w in words if w in memo['studied'])
         return {'key': 'book-' + arg, 'title': _L(BOOK_NAME.get(arg, (vs.book_title(arg), vs.book_title(arg)))), 'n': n, 'total': max(1, len(words) - skipped), 'open': '#/vocab'}
     if kind == 'dictation':  # texts dictated in the last 60 days whose words were mostly right (a text counts once)
@@ -485,7 +486,9 @@ def path(c, uid, now=None, graph=None):
     keys = [s['key'] for s in route['stages']]
     r = c.execute('SELECT path_stage FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
     picked = r['path_stage'] if r and r['path_stage'] in keys else None
-    stage_key = picked or route['by_grade'].get(prof.get('grade')) or route['by_exam'].get(prof.get('exam')) or keys[0]
+    auto = ('grade', route['by_grade'].get(prof.get('grade'))) if route['by_grade'].get(prof.get('grade')) else \
+        ('exam', route['by_exam'].get(prof.get('exam'))) if route['by_exam'].get(prof.get('exam')) else ('default', keys[0])
+    stage_key = picked or auto[1]
     at = keys.index(stage_key)
     memo, counted = ({'graph': graph} if graph else {}), {}  # home has the grammar states already: counted once a request
 
@@ -506,7 +509,7 @@ def path(c, uid, now=None, graph=None):
         state = 'now' if i == at else 'later' if i > at else 'done' if ms and all(m['done'] for m in ms) else 'open'
         stages.append({'key': s['key'], 'title': _L(s['title']), 'sub': _L(s['sub']), 'state': state, 'ready': bool(s['milestones'])})
     ms = milestones(route['stages'][shown]) if shown is not None else []
-    return {'path': prof['identity'], 'title': _L(route['title']), 'stage': stage_key, 'stage_source': 'picked' if picked else 'grade' if route['by_grade'].get(prof.get('grade')) else 'default',
+    return {'path': prof['identity'], 'title': _L(route['title']), 'stage': stage_key, 'stage_source': 'picked' if picked else auto[0], 'auto': auto[0],
             'stages': stages, 'shown': route['stages'][shown]['key'] if shown is not None else None,
             'shown_title': _L(route['stages'][shown]['title']) if shown is not None else '',
             'milestones': ms, 'done': sum(1 for m in ms if m['done']), 'total': len(ms),
@@ -520,8 +523,9 @@ def route_brief(c, uid, graph=None):
 
 
 def stage_goals(c, uid):
-    """The levels the learner's stage suggests for the radar ({skill: level}), or None: for goals() to use when the
-    learner has not set their own (their own > this > the target chosen at the start > one level up; B1)."""
+    """The levels the learner's stage suggests for the radar ({skill: level}), or None. Not used by goals() yet: B1
+    joins it there (their own > this > the target chosen at the start > one level up) with the one-focus change, so until
+    then the radar's goal and the stage's 「到 B2」 milestone can name different levels."""
     prof = nx.profile(c, uid) or {}
     route = PATHS.get(prof.get('identity')) if nx.phase1() else None
     if not route:
@@ -535,8 +539,8 @@ def stage_goals(c, uid):
 def set_path(c, uid, data):
     """POST /api/next/path {stage: a stage of the learner's route, or null (back to the one for their year)}."""
     route = PATHS.get((nx.profile(c, uid) or {}).get('identity'))
-    stage = data.get('stage')
-    if not route or (stage is not None and stage not in [s['key'] for s in route['stages']]):
+    stage = data.get('stage') if isinstance(data, dict) else 0
+    if not route or not isinstance(data, dict) or 'stage' not in data or (stage is not None and stage not in [s['key'] for s in route['stages']]):
         return {'error': _L(('没有这一段', 'No such stage'))}, 400
     c.execute('UPDATE next_profiles SET path_stage=?, updated=? WHERE user_id=?', (stage, time.time(), uid))
     c.commit()
