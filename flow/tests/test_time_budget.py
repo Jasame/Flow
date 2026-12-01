@@ -514,6 +514,20 @@ class WeakSpotTests(Db):
             self.assertIn('dictate', self.must(self.path(c, 10)))
             self.assertEqual(ar.todays_focus(c, self.uid, time.time() + 86400), 'writing')
 
+    def test_the_days_choices_are_kept_30_days_exported_and_gone_with_the_account(self):
+        import ability_radar as ar, account_data, json
+        now = time.time()
+        with app.db() as c:
+            for ago in (29, 31):
+                c.execute('INSERT INTO next_focus_day VALUES(?,?,?)', (self.uid, nx._day(now - ago * 86400), 'writing'))
+            c.commit()
+            self.assertEqual(ar.focus_prune(c, now), 1)
+            self.assertEqual([r[0] for r in c.execute('SELECT day FROM next_focus_day')], [nx._day(now - 29 * 86400)])
+            out = json.loads(account_data.records(c, {'id': self.uid, 'admin': 0}))
+            self.assertEqual(len(out['tables']['next_focus_day']), 1)
+            account_data.forget(c, self.uid)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM next_focus_day').fetchone()[0], 0)
+
     def test_no_weak_spot_without_the_switch_the_records_or_the_minutes(self):
         with app.db() as c:
             self.assertFalse([s for s in self.path(c, 10)['steps'] if s.get('weak')])  # nothing to go on yet
@@ -528,6 +542,13 @@ class WeakSpotTests(Db):
                 p = self.path(c, 10)
                 self.assertFalse([s for s in p['steps'] if s.get('weak')])
                 self.assertEqual(self.must(p)['read']['mode'], 'core')
+
+    def test_at_ten_minutes_the_drill_waits_under_spare_time(self):
+        with app.db() as c:
+            self.weak(c, 'writing')
+            p = self.path(c, 10, goal='exam', exam='cet4')
+            self.assertEqual([s['key'] for s in p['steps'] if s['group'] == 'must'], ['review', 'read', 'model'])
+            self.assertEqual(next(s['group'] for s in p['steps'] if s['key'] == 'exam-drill'), 'extra')
 
     def test_an_exam_day_keeps_the_drill_beside_the_weak_spot(self):
         with app.db() as c:

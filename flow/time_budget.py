@@ -66,7 +66,7 @@ def budget(minutes, exam=False, use_day=False, weak=False):
     out['use_day'] = bool(use_day and t == 5)
     # 弱项位 (第一期, the user's pick 2026-12-01): from 10 minutes a day 必做 holds one exercise of the weakest skill. At 10
     # today's text is then listened to and read, its questions left for time to spare; with 考试小练, the drill gives up
-    # WEAK_EXAM minutes. Longer days: the exercise takes the output step's place (skills_service.daily_path).
+    # WEAK_EXAM minutes (at 10 too few are left for any drill: it leaves 必做). Longer days: the exercise takes the output step's place (skills_service.daily_path).
     out['weak'] = bool(weak and t >= 10)
     if out['weak']:
         if t == 10:

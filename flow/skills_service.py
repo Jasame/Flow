@@ -454,7 +454,8 @@ def daily_path(c, uid, home, now=None):
     if drill and b['exam']:
         st = drill(c, uid, b['exam'], now)
         if st:
-            add(st, st.get('minutes') or b['exam'], ('exam',), 5)
+            # 10 minutes with the weak spot: no room for even the shortest drill, so it waits under 还有时间的话, done or not
+            add(st, st.get('minutes') or b['exam'], ('other',) if b['weak'] and b['tier'] == 10 else ('exam',), 5)
     week = []
     if (prof.get('goal') == 'exam' and minutes >= 10) or sprinting:
         # 本周任务: the week's timed set, any day of the week (Monday on), outside the daily budget. A newcomer's first

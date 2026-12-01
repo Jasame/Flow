@@ -236,7 +236,14 @@ def furthest(c, uid, now=None, among=None):
     return min(known, key=lambda x: x[1])[0] if known else None
 
 
-FOCUS_DAYS = 30  # next_focus_day keeps this many days of a learner's own
+FOCUS_DAYS = 30  # next_focus_day keeps this many days
+
+
+def focus_prune(c, now=None):
+    """Once a day (ai_routes.tick): rows older than FOCUS_DAYS go, for every learner. Returns how many."""
+    n = c.execute('DELETE FROM next_focus_day WHERE day<?', (nx._day((now or time.time()) - FOCUS_DAYS * DAY),)).rowcount
+    c.commit()
+    return n
 
 
 def todays_focus(c, uid, now=None):
@@ -250,7 +257,6 @@ def todays_focus(c, uid, now=None):
     skill = furthest(c, uid, now)
     if skill:
         c.execute('INSERT OR IGNORE INTO next_focus_day VALUES(?,?,?)', (uid, day, skill))
-        c.execute('DELETE FROM next_focus_day WHERE user_id=? AND day<?', (uid, nx._day(now - FOCUS_DAYS * DAY)))
         c.commit()
     return skill
 
