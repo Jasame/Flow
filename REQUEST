@@ -1,3 +1,3 @@
-abc278513c9417bd4847dda5aa0ce1422cf8d77d 8a1572fd555a0de58c50deaa2e86cbd07666205f4a750f71ca4b7c81c62f9821 e2e light ref=build-59769ae55b6f tag=b173 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
-# b173 main: 背词计划: 「离考试还有 N 天」 counts from today in China, not the device's date (#553) = build of 59769ae55b6f
+094bc434d6488c67c30735cd1b9bee54c2c52bdc 16c8d22c9cac826896b834f353e12bb71b46ffb12ba92fdefc6e6227dfa376bc e2e light ref=build-2d849d58daea tag=b174 tools=8c2d55d8d44c34465347d9800fe4e3b843d977e15e4a675236cde864ab66d1e6
+# b174 main: Merge pull request #543 from Jasame/privacy-typed-answer = build of 2d849d58daea
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
