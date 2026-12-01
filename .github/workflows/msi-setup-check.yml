@@ -21,7 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: First the setup stops without root's job-started guard; then it is put in place by root, as once on the MSI
         run: |
-          if RUNNERS=1 SKIP_CHECK=1 bash tools/msi-setup.sh; then echo "the setup went on without the guard"; exit 1; fi
+          if RUNNERS=1 SKIP_CHECK=1 bash tools/msi-setup.sh 2> /tmp/first.err; then echo "the setup went on without the guard"; exit 1; fi
+          grep -q "job-started guard missing" /tmp/first.err || { cat /tmp/first.err; echo "it stopped, but not for the missing guard"; exit 1; }
           sudo install -d -o root -g root -m 755 /usr/local/lib/flow-ci
           sudo install -o root -g root -m 755 tools/msi-job-started.sh /usr/local/lib/flow-ci/job-started.sh
       - name: tools/msi-setup.sh with one runner folder

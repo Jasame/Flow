@@ -360,6 +360,7 @@ class MsiGuardTests(unittest.TestCase):
         self.assertLess(sh.index('if [ "$RUNNERS" -gt 0 ]; then'), guard_at)  # only where runners are set up
         wf = (ROOT / '.github' / 'workflows' / 'msi-setup-check.yml').read_text()
         self.assertIn('the setup went on without the guard', wf)  # stops without it, on a fresh machine
+        self.assertIn('grep -q "job-started guard missing" /tmp/first.err', wf)  # and for that reason, not another failure
         self.assertIn('ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/flow-ci/job-started.sh', wf)
         self.assertIn('echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"', sh)
         self.assertIn('pgrep -f "$d/bin/Runner.Worker"', sh)  # a runner with a job on it is not restarted under it
