@@ -148,6 +148,13 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
         c.execute('ALTER TABLE next_profiles ADD COLUMN goals TEXT')
     if 'lang' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 界面语言, kept with the account
         c.execute("ALTER TABLE next_profiles ADD COLUMN lang TEXT NOT NULL DEFAULT 'zh'")
+    if 'identity' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        # 你现在是…… (路径 × 场景 第一期): IDENTITIES or NULL (not said); for the two kinds of university student the
+        # 年级段 chosen (grade, GRADES) and the day it was chosen (grade_set, Beijing date), so it moves up each
+        # September; no year of entry is kept (D2, 2026-12-01). All optional.
+        c.execute('ALTER TABLE next_profiles ADD COLUMN identity TEXT')
+        c.execute('ALTER TABLE next_profiles ADD COLUMN grade INTEGER')
+        c.execute('ALTER TABLE next_profiles ADD COLUMN grade_set TEXT')
     if 'prefs' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 使用习惯 (PREFS), a JSON object
         c.execute("ALTER TABLE next_profiles ADD COLUMN prefs TEXT NOT NULL DEFAULT '{}'")
     if 'personalize' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
@@ -557,7 +564,67 @@ def profile(c, uid):
             'today_order': _today_order(r['today_order'] if 'today_order' in r.keys() else None),
             'lang': r['lang'] if 'lang' in r.keys() and r['lang'] in LANGS else 'zh',
             'prefs': _prefs(r['prefs'] if 'prefs' in r.keys() else None),
-            'personalize': bool(r['personalize']) if 'personalize' in r.keys() else True}
+            'personalize': bool(r['personalize']) if 'personalize' in r.keys() else True,
+            **(_identity(r) if phase1() else {})}
+
+
+# ---------- 你现在是…… (路径 × 场景 第一期 1a; the user, 2026-12-01; D2's notes) ----------
+# Who the learner is, to give them a path that fits: optional, 「不想说」 keeps nothing. For a university student the
+# 年级段 chosen and the day it was chosen (D2: no year of entry): 大一–大四 move up one each 1 September, 研究生 stays;
+# a year past 大四 it is no longer known (identity and grade read as not said, and the learner may choose again).
+# Nothing finer is asked (no school, class or city; nothing more for 中学生), and none of it goes to teachers, the
+# console, or anything but the paths.
+IDENTITIES = {'tem': '英语专业大学生', 'college': '其他专业大学生', 'work': '已工作', 'school': '中学生'}
+GRADES = {1: '大一', 2: '大二', 3: '大三', 4: '大四', 5: '研究生'}
+
+
+def school_year(now=None):
+    """The school year now (Beijing time): it begins in September."""
+    d = datetime.datetime.fromtimestamp(now or time.time(), TZ).date()
+    return d.year if d.month >= 9 else d.year - 1
+
+
+def _identity(r, now=None):
+    """{identity, grade} now: the 年级段 moved up one for each September since it was chosen (大一–大四)."""
+    keys = r.keys()
+    ident = r['identity'] if 'identity' in keys and r['identity'] in IDENTITIES else None
+    grade = r['grade'] if 'grade' in keys and ident in ('tem', 'college') and r['grade'] in GRADES else None
+    if grade and grade <= 4 and r['grade_set']:
+        try:
+            d = datetime.date.fromisoformat(r['grade_set'])
+            grade += school_year(now) - (d.year if d.month >= 9 else d.year - 1)
+        except ValueError:
+            pass
+        if grade > 4:  # past 大四: not known any more
+            return {'identity': None, 'grade': None}
+    return {'identity': ident, 'grade': grade}
+
+
+def put_identity(c, uid, ident, grade, now=None):
+    """Keep 你现在是…… (ident in IDENTITIES or None, grade 1–5 for the two kinds of university student, with today's
+    date); no commit."""
+    ident = ident if ident in IDENTITIES else None
+    grade = grade if ident in ('tem', 'college') and type(grade) is int and grade in GRADES else None
+    day = datetime.datetime.fromtimestamp(now or time.time(), TZ).date().isoformat() if grade else None
+    c.execute('UPDATE next_profiles SET identity=?, grade=?, grade_set=?, updated=? WHERE user_id=?', (ident, grade, day, time.time(), uid))
+
+
+def set_identity(c, uid, data, now=None):
+    """POST /api/next/identity {identity: IDENTITIES or null (不想说), grade: 1–5}: on the 内测版 only (phase1). check_age:
+    中学生 chosen with an age band of 18 or over, so the page asks to check it (D2)."""
+    if not phase1():
+        return PHASE1_OFF
+    ident = data.get('identity')
+    if ident is not None and ident not in IDENTITIES:
+        return {'error': '没有这个选项'}, 400
+    if not c.execute('SELECT 1 FROM next_profiles WHERE user_id=?', (uid,)).fetchone():
+        return {'error': '请先设置学习目标和水平'}, 400
+    put_identity(c, uid, ident, data.get('grade'), now)
+    c.commit()
+    out = _identity(c.execute('SELECT * FROM next_profiles WHERE user_id=?', (uid,)).fetchone(), now)
+    age = c.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
+    out['check_age'] = out['identity'] == 'school' and bool(age) and 'age_band' in age.keys() and age['age_band'] == '18+'
+    return out, 200
 
 
 def _goals(raw, goal):
@@ -648,6 +715,9 @@ def save_profile(c, uid, data):
         if old:
             __import__('progress_service').goal_changed(c, uid, old.get('weekly_goal') or 4, wg)
         c.execute('UPDATE next_profiles SET weekly_goal=? WHERE user_id=?', (wg, uid))
+    # 你现在是…… in the same call (选方向和目标 and its steps; a guest's choices at sign-in), on the 内测版 only
+    if phase1() and 'identity' in data:
+        put_identity(c, uid, data.get('identity'), data.get('grade'))
     # the exam goal (考试冲刺) in the same call, when it changed (an exam whose date has passed does not block other settings)
     if 'exam' in data and ((data.get('exam') or None), (data.get('exam_date') or None)) != (old.get('exam'), old.get('exam_date')):
         out, code = sp.set_goal(c, uid, {'exam': data.get('exam') or '', 'date': data.get('exam_date') or ''})
@@ -2006,6 +2076,8 @@ def meta():
 
 def get(c, uid, path, q):
     one = lambda k, d='': (q.get(k) or [d])[0]
+    if path.startswith('/api/next/recite'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').get(c, uid, path, q)
     if path == '/api/next/tour':  # 新手引导 this account has not seen yet (a guest: none)
         return __import__('tour_service').due(c, uid), 200
     if path == '/api/next/tips':  # 使用提示 this account has put away (tour_service.TIPS)
@@ -2203,6 +2275,8 @@ def two_check(c, uid, data):
 
 
 def post(c, uid, path, data):
+    if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').post(c, uid, path, data)
     if path == '/api/next/two/ask':
         return two_ask(c, uid, data)
     if path == '/api/next/two/check':
@@ -2228,6 +2302,11 @@ def post(c, uid, path, data):
         return __import__('exam_sprint').set_goal(c, uid, data)
     if path == '/api/next/weekly-mail':
         return __import__('progress_service').post(c, uid, path, data)
+    if path in ('/api/next/listen/heard', '/api/next/listen/heard/clear'):  # 听过: what 随身听 played (relisten_service)
+        if not phase1():
+            return PHASE1_OFF
+        rl = __import__('relisten_service')
+        return (rl.heard_clear if path.endswith('/clear') else rl.heard_record)(c, uid, data)
     if path == '/api/next/relisten':
         return __import__('relisten_service').record(c, uid, data)
     if path == '/api/next/radar/goals':
@@ -2246,6 +2325,8 @@ def post(c, uid, path, data):
         return set_lang(c, uid, data)
     if path == '/api/next/prefs':  # 使用习惯 (PREFS)
         return set_prefs(c, uid, data)
+    if path == '/api/next/identity':  # 你现在是…… (路径 × 场景 第一期: the 内测版 only)
+        return set_identity(c, uid, data)
     if path == '/api/next/progress':
         if not _pack_row(c, uid, str(data.get('pack', ''))):
             return {'error': '材料不存在'}, 404

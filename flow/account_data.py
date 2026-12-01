@@ -52,6 +52,7 @@ GUIDE = {
     'tts_import': 'AI 朗读：每天为你导入的文章合成了多少字',
     'next_cards': '单词本：单词、表达和错题（含复习安排）', 'next_corrections': 'AI 改错记录：哪一次练习里改了哪个语法点（看哪些问题反复出现）',
     'next_evidence': '周报「这周的一次进步」：后来你自己写对的句子（每个语法点最多两句，90 天后删）', 'next_reviews': '每一次复习：什么时候、记得怎么样',
+    'next_heard': '随身听听过的内容：哪天、哪一节、哪个单词或哪篇材料、几遍、多少秒（180 天后删）',
     'next_progress': '学过的材料和步骤（听、读、理解、用出来）', 'next_profiles': '学习设置：水平、目标、每天几分钟、每周目标、我的考试和日期、朗读声音、主题色；内测版还有身份和年级（identity、grade，可以不填；grade_set 是选年级那天，用来每年自动升一级）',
     'next_goals': '能力目标', 'next_assess': '水平测评', 'next_radar': '能力雷达的每次结果', 'next_skill_events': '各项练习的得分',
     'next_exam_results': '考试练习的成绩', 'next_exam_type_results': '题型专练每一组的成绩', 'next_easy_reads': '轻松读：读了什么、多快', 'next_word_practice': '单词练习的每一题',
@@ -64,6 +65,9 @@ GUIDE = {
     'lab_jobs': '每次用 AI 的结果：AI 的批改和反馈；口语练习时，还有 AI 听写出来的你说的话（录音本身不保存）；answer 一列是你在练习里写的原文，保留 180 天',
     'feedback_disputes': '你对某次 AI 批改说「不对」时写下的更正',
     'vocab_extras_flags': '你在单词卡上标为「这条不对」的 AI 常用搭配和近义、易混词，和你写的留言',
+    'next_recite': '你在背的稿子：用在哪、要背到什么程度、哪天要用、每天练几分钟、提纲（稿子原文在你导入的文章里）',
+    'next_recite_paras': '背稿时每一段走到了阶梯的哪一级、下次哪天复习',
+    'next_recite_tries': '每一遍背稿的记录：练法、过没过、转写和诊断结果（保存 180 天；录音不保存）',
 }
 
 
