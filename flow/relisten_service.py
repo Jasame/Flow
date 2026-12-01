@@ -22,7 +22,7 @@ lesson on one day (how many times, how many seconds). It is kept apart from lear
 (progress_service.DAY_TABLES), moves a review or ticks a step of today's plan; a text counts once the learner says how
 much of it was understood (above), 单词 count at the desk. The page sends a lesson's running totals, as often as it
 likes and later from the offline queue: the larger figure stands, so a report sent twice adds nothing. Kept HEARD_DAYS
-(heard_prune), in 导出我的数据 and gone with the account (account_data covers every table with user_id).
+(heard_prune), cleared by the learner at any time (heard_clear), in 导出我的数据 and gone with the account (account_data covers every table with user_id).
 """
 import datetime
 import re
@@ -210,6 +210,13 @@ def heard_cards(c, uid, since):
     """{card id: when it was last heard} since then, for the lesson's rotation (a word heard lately and not reviewed
     since goes behind the others)."""
     return {int(r[0]): r[1] for r in c.execute("SELECT ref, MAX(created) FROM next_heard WHERE user_id=? AND kind='words' AND created>=? GROUP BY ref", (uid, since))}
+
+
+def heard_clear(c, uid, data=None):
+    """POST /api/next/listen/heard/clear: 清空随身听记录, all of this learner's. Returns how many rows went."""
+    n = c.execute('DELETE FROM next_heard WHERE user_id=?', (uid,)).rowcount
+    c.commit()
+    return {'ok': True, 'removed': n}, 200
 
 
 def heard_prune(c, now=None):

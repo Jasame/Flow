@@ -211,6 +211,26 @@ class HeardTests(Db):
                 self.assertEqual(rl.heard_record(c, self.uid, data, self.now)[1], 400, data)
             self.assertEqual(self.rows(c), [])
 
+    def test_the_learner_can_clear_their_own_and_only_their_own(self):
+        with app.db() as c:
+            c.execute("INSERT INTO users(username,password) VALUES('ma','x')")
+            other = c.execute('SELECT last_insert_rowid()').fetchone()[0]
+            data = {'lesson': self.LESSON, 'items': [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}]}
+            rl.heard_record(c, self.uid, data, self.now); rl.heard_record(c, other, data, self.now)
+            self.assertEqual(rl.heard_clear(c, self.uid), ({'ok': True, 'removed': 1}, 200))
+            self.assertEqual([r[0] for r in c.execute('SELECT user_id FROM next_heard')], [other])
+
+    def test_the_routes_are_there_only_with_the_beta_switch(self):
+        data = {'lesson': self.LESSON, 'items': [{'kind': 'listen', 'pack': PID, 'count': 1, 'seconds': 60}]}
+        with app.db() as c:
+            for channel, status, rows in (('', 404, 0), ('beta', 200, 1)):
+                with patch.dict(os.environ, {'FLOW_CHANNEL': channel}):
+                    nx.phase1_use('')
+                    self.assertEqual(nx.post(c, self.uid, '/api/next/listen/heard', data)[1], status, channel)
+                    self.assertEqual(len(self.rows(c)), rows)
+                    self.assertEqual(nx.post(c, self.uid, '/api/next/listen/heard/clear', {})[1], status, channel)
+            nx.phase1_use('')
+
     def test_kept_180_days_exported_and_gone_with_the_account(self):
         import account_data
         with app.db() as c:
