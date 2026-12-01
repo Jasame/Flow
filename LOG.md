@@ -1557,3 +1557,11 @@
   - #578 精听：AI 朗读时改语速马上生效；听写「慢速」真的慢（听和说）
 - 自检：DEPLOYED，装了 8 个文件（0 个新的）；轻量 e2e 168/168，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46630619602
+
+### b191 · 2026-12-01 19:10
+- main `0be1869`，构建 `4b0b50c`
+- 新合并的 PR（自 b190 起）：
+  - #576 界面测试改成 6 片，每片上限 20 分钟（发版和构建）
+  - #582 背稿（一）：对齐和诊断的函数（测试）
+- 自检：DEPLOYED，装了 4 个文件（1 个新的）；轻量 e2e 168/168，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46633500503
