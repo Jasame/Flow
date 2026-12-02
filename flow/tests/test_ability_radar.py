@@ -241,6 +241,18 @@ class RadarTests(unittest.TestCase):
         self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['I really like']))
         self.assertEqual([x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']], ['I really like'])
 
+    def test_a_correction_that_changes_nothing_is_dropped(self):
+        # B7's eval 12-02 (assess-home-office-correct): a right answer got a "fix" with the same words, a full stop
+        # added, and it went to 错题本; once case, spaces and end punctuation are put aside it changes nothing
+        reply = {'level': 'B2', 'position': 0.5, 'scores': {'content': 4, 'organization': 4, 'accuracy': 4, 'range': 4}, 'strength': 'ok', 'next': [],
+                 'fixes': [{'from': 'does employees more good than harm', 'to': 'Does employees more good than harm.', 'why': '固定搭配'}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        text = 'Working from home does employees more good than harm, in my view. ' * 5
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': text, 'request_id': 'assess-writing-0501'})
+        self.assertEqual((code, r['result']['fixes']), (200, []))
+        self.assertEqual(nx.cards(self.c, 1, f='mistake')['items'], [])
+
     def test_a_score_written_as_text_is_read_not_failed(self):
         # "3.5" or "4分" for a score: int() raised, run_job took it as bad content (no retry) and the whole test failed
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': '3.5', 'organization': '4分', 'accuracy': 'x', 'range': 7}, 'strength': 'ok', 'next': [], 'fixes': []}
