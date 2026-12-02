@@ -129,6 +129,10 @@ class Engine:
     @classmethod
     def load(cls, folder, threads=2):
         import numpy as np, onnxruntime as ort
+        try:  # onnxruntime has a telemetry component: nothing about a learner leaves this server (the unit also has no network)
+            ort.disable_telemetry_events()
+        except AttributeError:
+            pass
         so = ort.SessionOptions(); so.intra_op_num_threads = threads; so.inter_op_num_threads = 1
         sess = ort.InferenceSession(os.path.join(folder, 'model.onnx'), sess_options=so, providers=['CPUExecutionProvider'])
 
