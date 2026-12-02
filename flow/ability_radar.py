@@ -491,10 +491,13 @@ NOT_WRONG = _RE.compile(r'无误|没有?错|(?<!不)可以?接受|也可以|也�
 IS_WRONG = _RE.compile(r'不对|不能|不可(?!以)|不符|应该|应为|应改|要用|写错|拼错|用错|错用|(?<!not )(?<!nothing )wrong|incorrect|should|must|mistake', _RE.I)
 
 
+NOT_ERROR_KINDS = {'better', 'suggestion', 'suggest', 'style', 'improvement', 'optional', '建议', '更好', '改进', '可选'}
+
+
 def suggestion(fix):
-    """A correction the model itself marked as a suggestion, not an error (kind "suggestion" / 「建议」)."""
+    """A correction the model itself marked as not an error: kind "better" (as asked), or a word meaning the same."""
     k = fix.get('kind') if isinstance(fix, dict) else None
-    return isinstance(k, str) and k.strip().lower() in ('suggestion', 'suggest', '建议')
+    return isinstance(k, str) and k.strip().lower() in NOT_ERROR_KINDS
 
 
 def _really_wrong(fix):
@@ -528,11 +531,11 @@ def judged(c, uid, kind, data):
               '给出等级（A1/A2/B1/B2/C1）和在这个等级里的位置（0 到 1，0.5 是典型水平），四个维度各 1–5 分。'
               '列出' + ('录音' if kind == 'speaking' else '文字') + '里确实' + ('说错' if kind == 'speaking' else '写错') + '的地方（语法、用词' +
               ('' if kind == 'speaking' else '、拼写') + '），错误最多 4 条，没有就给空数组。每条标 kind：确实错了标 "error"；'
-              '原文没错、只是可以说得更地道、更正式或更顺的标 "suggestion"，这类最多 1 条。写对的地方不要当错误列，宁可少列。'
+              '原文没错、只是可以说得更地道、更正式或更顺的不要列；万一列了，标 "better"。写对的地方不要当错误列。'
               '最后写一个做得好的地方和两条最重要的改进建议，都用' + __import__('ai_lang').word() + '、具体到能马上练。只输出 JSON。' + __import__('ai_lang').tail())
     user = (f'题目：{question}\n' + ('学习者的回答是一段录音，请先忠实转写。' if audio else '学习者写的：\n' + text) +
             '\n\n输出 JSON：{' + ('"transcript":"转写",' if audio else '') + '"level":"A1|A2|B1|B2|C1","position":0到1的数字,'
-            '"scores":{' + ','.join(f'"{k}":1-5' for k, _ in dims) + '},"fixes":[' + out.fix()[:-1] + ',"kind":"error 或 suggestion"}],"strength":"' + __import__('ai_lang').word() + '：做得好的地方","next":["' + __import__('ai_lang').word() + '改进建议1","' + __import__('ai_lang').word() + '改进建议2"]}')
+            '"scores":{' + ','.join(f'"{k}":1-5' for k, _ in dims) + '},"fixes":[' + out.fix()[:-1] + ',"kind":"error 或 better"}],"strength":"' + __import__('ai_lang').word() + '：做得好的地方","next":["' + __import__('ai_lang').word() + '改进建议1","' + __import__('ai_lang').word() + '改进建议2"]}')
 
     def convert(raw):
         if not isinstance(raw, dict) or raw.get('level') not in BANDS or not isinstance(raw.get('scores'), dict):
@@ -547,7 +550,7 @@ def judged(c, uid, kind, data):
         # (writing_service._fixes): one made up is not shown and not put into 错题本; one fix written as an object is read too
         fixes = raw.get('fixes')
         fixes = [fixes] if isinstance(fixes, dict) else fixes
-        # only what the model marks as an error is shown and put into 错题本; a "suggestion" (right as written, could
+        # only what the model marks as an error is shown and put into 错题本; a "better" (right as written, could
         # read better: B7's eval 12-02, "on foot" → "five minutes' walk", "can't" → "won't be able to") is left out.
         # A fix with no kind (a reply from before the prompt asked for it) counts as an error, as it always did.
         fixes = [f for f in fixes if not suggestion(f)] if isinstance(fixes, list) else fixes

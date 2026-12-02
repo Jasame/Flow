@@ -274,10 +274,10 @@ class RadarTests(unittest.TestCase):
 
     def test_only_what_the_model_marks_as_an_error_is_shown_and_carded(self):
         # B7's eval 12-02 after #659: "on foot" → "five minutes' walk" (英语习惯说…) and "can't" → "won't be able to"
-        # (less formal) still went to 错题本, the reasons worded past any list. The prompt asks for kind error|suggestion;
-        # a suggestion is neither shown nor carded, a fix with no kind (an older reply) counts as an error
+        # (less formal) still went to 错题本, the reasons worded past any list. The prompt asks for kind error|better;
+        # a "better" (or a word meaning it) is neither shown nor carded, a fix with no kind (an older reply) counts as an error
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],
-                 'fixes': [{'from': 'only five minutes on foot', 'to': "only five minutes' walk", 'why': '英语习惯说 five minutes\' walk', 'kind': 'suggestion'},
+                 'fixes': [{'from': 'only five minutes on foot', 'to': "only five minutes' walk", 'why': '英语习惯说 five minutes\' walk', 'kind': 'better'},
                            {'from': 'it take', 'to': 'it takes', 'why': '第三人称单数', 'kind': 'error'},
                            {'from': 'very nice', 'to': 'lovely', 'why': 'sounds warmer', 'kind': ' Suggestion '},
                            {'from': 'we was', 'to': 'we were', 'why': 'we 后面用 were', 'kind': '建议'},
@@ -291,8 +291,8 @@ class RadarTests(unittest.TestCase):
             r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': text, 'request_id': 'assess-writing-0701'})
         self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['it takes', 'I really like']))
         self.assertEqual(sorted(x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']), ['I really like', 'it takes'])
-        self.assertIn('"kind":"error 或 suggestion"', seen[0])  # the model is asked to mark each one
-        self.assertEqual([AR.suggestion(x) for x in ({'kind': 'error'}, {}, {'kind': None}, 'x', {'kind': 'SUGGESTION'})], [False, False, False, False, True])
+        self.assertIn('"kind":"error 或 better"', seen[0])  # the model is asked to mark each one
+        self.assertEqual([AR.suggestion(x) for x in ({'kind': 'error'}, {}, {'kind': None}, 'x', {'kind': 'SUGGESTION'}, {'kind': 'Better'}, {'kind': '可选'})], [False, False, False, False, True, True, True])
 
     def test_a_score_written_as_text_is_read_not_failed(self):
         # "3.5" or "4分" for a score: int() raised, run_job took it as bad content (no retry) and the whole test failed
