@@ -298,7 +298,7 @@
         ${x.text ? `<details class="hist-fold"><summary><span>你写的</span><span class="r">原文</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p wr-text" lang="en">${esc(x.text)}</p></div></details>` : ''}${foot}`;
       view.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
       if (x.text && /^j/.test(r.id)) redoOffer(document.getElementById('histRedo'), { id: r.id }, x.text);  // 改完再写一遍
-      const cp = document.getElementById('wrCopy');
+      const cp = view.querySelector('[data-wr-copy]');
       if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
       const del = document.getElementById('histDel');
       if (del) del.onclick = () => historyDelete(r, () => { location.hash = '#/history'; });

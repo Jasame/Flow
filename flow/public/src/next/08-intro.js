@@ -132,7 +132,7 @@
     else if (a === 'back') introBack();
     else if (a === 'next') introNext();
     else if (a === 'places') introPlaces();
-    else if (a === 'login' || a === 'reg') { introEnd('later'); openLogin('', a === 'reg' ? 'reg' : ''); }
+    else if (a === 'login' || a === 'reg') { introEnd('later'); openLogin('', a === 'reg' ? 'reg' : 'pw'); }
   }
   function introKey(e) {
     const el = INTRO.el; if (!el) return;

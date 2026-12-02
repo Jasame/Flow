@@ -425,7 +425,7 @@
         "evidence": "it was too small to skip"
       },
       {"type": "inference", "prompt": "Why did the nights when Jun read only two pages \"still count\"?", "options": ["He read a whole book on those nights", "Even two pages kept the habit going", "His teacher allowed it", "He made up the pages on Sundays"], "answer": 1, "evidence": "Most nights he read far more than two, and the nights he didn't still counted."},
-      {"type": "detail", "prompt": "According to the text, what can act as a trigger for a new habit?", "options": ["A big resolution made on Sunday", "Something you already do, like brushing your teeth", "A cold, dark Tuesday", "A reminder from a friend"], "answer": 1, "evidence": "Brushing your teeth, boiling the kettle or locking the front door can all act as triggers for something new."}
+      {"type": "detail", "prompt": "According to the text, what can act as a trigger for a new habit?", "options": ["A big resolution made on Sunday", "A reminder from a friend", "A cold, dark Tuesday", "Something you already do, like brushing your teeth"], "answer": 3, "evidence": "Brushing your teeth, boiling the kettle or locking the front door can all act as triggers for something new."}
     ],
     "dictation_index": 3,
     "vocabulary": [

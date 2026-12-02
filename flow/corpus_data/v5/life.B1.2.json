@@ -168,7 +168,7 @@
         "evidence": "Plants grown in pots dry out much faster than plants in the ground"
       },
       {"type": "inference", "prompt": "Why should you watch your balcony for a day before you start?", "options": ["To choose plants that suit the amount of sun it gets", "To measure the size of the balcony", "To see whether it rains", "To check whether the neighbours mind"], "answer": 0, "evidence": "notice how much sun it gets"},
-      {"type": "vocab", "prompt": "What does \"discouraged\" mean in \"don't be discouraged if something fails\"?", "options": ["losing confidence and the wish to continue", "surprised", "excited", "angry"], "answer": 0, "evidence": "don't be discouraged if something fails"}
+      {"type": "vocab", "prompt": "What does \"discouraged\" mean in \"don't be discouraged if something fails\"?", "options": ["angry", "surprised", "excited", "losing confidence and the wish to continue"], "answer": 3, "evidence": "don't be discouraged if something fails"}
     ],
     "dictation_index": 1,
     "vocabulary": [

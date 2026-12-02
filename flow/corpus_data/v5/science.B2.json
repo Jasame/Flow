@@ -168,7 +168,7 @@
         "evidence": "People warned about possible side effects sometimes report feeling them"
       },
       {"type": "inference", "prompt": "What does \"as if the body were following instructions it had written for itself\" suggest?", "options": ["Patients write their own prescriptions", "The relief comes from the person's own body, not from the pill", "Doctors give unclear instructions", "The pill contains written instructions"], "answer": 1, "evidence": "The change comes from the person taking it."},
-      {"type": "detail", "prompt": "According to the text, what kinds of experience do placebos tend to affect?", "options": ["Eyesight problems", "Pain, tiredness or nausea", "Tumours and infections", "Broken bones"], "answer": 1, "evidence": "such as pain, tiredness or nausea"}
+      {"type": "detail", "prompt": "According to the text, what kinds of experience do placebos tend to affect?", "options": ["Eyesight problems", "Broken bones", "Tumours and infections", "Pain, tiredness or nausea"], "answer": 3, "evidence": "such as pain, tiredness or nausea"}
     ],
     "dictation_index": 4,
     "vocabulary": [

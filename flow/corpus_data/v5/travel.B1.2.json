@@ -286,8 +286,8 @@
         "answer": 1,
         "evidence": "the food is probably fresh, because it doesn't sit around for long"
       },
-      {"type": "inference", "prompt": "Why is watching the cook \"half the fun\"?", "options": ["The cooks perform tricks for money", "It is enjoyable and also shows you the food is cooked fresh and hot", "It is free entertainment", "It teaches you how to cook"], "answer": 1, "evidence": "you can see that everything is served hot"},
-      {"type": "vocab", "prompt": "What does \"tongs\" mean in \"a cook using tongs or gloves\"?", "options": ["a kind of sauce", "a tool for picking up food", "a kind of hat", "a cooking pot"], "answer": 1, "evidence": "a cook using tongs or gloves"}
+      {"type": "inference", "prompt": "Why is watching the cook \"half the fun\"?", "options": ["The cooks perform tricks for money", "It is free entertainment", "It is enjoyable and also shows you the food is cooked fresh and hot", "It teaches you how to cook"], "answer": 2, "evidence": "you can see that everything is served hot"},
+      {"type": "vocab", "prompt": "What does \"tongs\" mean in \"a cook using tongs or gloves\"?", "options": ["a kind of sauce", "a cooking pot", "a kind of hat", "a tool for picking up food"], "answer": 3, "evidence": "a cook using tongs or gloves"}
     ],
     "dictation_index": 11,
     "vocabulary": [

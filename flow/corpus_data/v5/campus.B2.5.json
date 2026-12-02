@@ -198,12 +198,12 @@
     "type": "vocab",
     "prompt": "What does \"taking them personally\" mean in \"without taking them personally\"?",
     "options": [
-     "feeling that the problems are an attack on you",
      "solving them alone",
+     "feeling that the problems are an attack on you",
      "writing them down",
      "forgetting them quickly"
     ],
-    "answer": 0,
+    "answer": 1,
     "evidence": "without taking them personally"
    },
    {

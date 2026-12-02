@@ -294,7 +294,7 @@
         "answer": 1,
         "evidence": "Are you free for a coffee on Thursday after class?"
       },
-      {"type": "inference", "prompt": "Why did Lin feel confused and a little hurt on Monday?", "options": ["She had missed the coffee", "She thought Tom had made a real plan", "Tom had been rude to her", "Priya had laughed at her"], "answer": 1, "evidence": "She checked her phone all weekend, waiting for a message with a time and place."},
+      {"type": "inference", "prompt": "Why did Lin feel confused and a little hurt on Monday?", "options": ["She thought Tom had made a real plan", "She had missed the coffee", "Tom had been rude to her", "Priya had laughed at her"], "answer": 0, "evidence": "She checked her phone all weekend, waiting for a message with a time and place."},
       {"type": "vocab", "prompt": "What does \"grab a coffee\" mean in \"We should grab a coffee sometime\"?", "options": ["buy coffee beans", "take someone's coffee", "have a quick, informal coffee together", "make coffee at home"], "answer": 2, "evidence": "We should grab a coffee sometime."}
     ],
     "dictation_index": 2,

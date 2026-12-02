@@ -292,9 +292,15 @@ with app.db() as c:
                 p, _ = ex.paper(c, uid, 'cet4')
                 paper = json.loads(c.execute('SELECT content FROM next_exam_papers WHERE id=?', (p['paper'],)).fetchone()[0])
                 right = lambda xs, n: [a if i < round(share * len(xs)) else (a + 1) % n for i, a in enumerate(xs)]
-                grammar = [c.execute('SELECT answer FROM questions WHERE id=?', (g['id'],)).fetchone()[0] for g in paper['grammar']]
-                ex.submit(c, uid, {'paper': p['paper'], 'seconds': 840 - 40 * k, 'answers': {'vocab': right([v['answer'] for v in paper['vocab']], 4),
-                          'grammar': right(grammar, 4), 'reading': right([r['answer'] for r in paper['reading']], 4)}})
+                # 四级整套 (0029): 听力 and 仔细阅读 on passages, 选词填空 and 长篇匹配 as 题型专练's sets; 写作、翻译 are not marked here
+                answers = {}
+                for key in paper['full']:
+                    if key in ('listening', 'reading'):
+                        answers[key] = right([r['answer'] for r in paper[key]], 4)
+                    elif key in ('banked', 'match'):
+                        t = sp._type('cet4', key); st = next(x for x in t['sets'] if x['id'] == paper[key])
+                        answers[key] = right([it['answer'] for it in st['items']], len(st['bank'] if key == 'banked' else st['paras']))
+                ex.submit(c, uid, {'paper': p['paper'], 'seconds': 840 - 40 * k, 'answers': answers})
                 c.execute('UPDATE next_exam_results SET created=? WHERE paper=?', (time.time() - (4 - k) * 7 * 86400, p['paper']))
         if name == 'rounds':
             c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,'speaking','dialog',0.6,'A2','scene-cafe-order',?)", (uid, time.time() - 20 * 86400))

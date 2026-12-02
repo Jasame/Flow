@@ -107,10 +107,12 @@
   // guest's level and themes in the query, so asking before S.user is known gives the same answer.
   // The home data: who is signed in, today's plan and counts. Kept on the phone for the next visit (05-data.js).
   // Says whether anything changed since the copy the page was drawn from.
+  const SIGNED_IN = 'flow-signed-in';  // this device has signed in at least once (openLogin's first tab)
   async function refreshHome() {
     const before = S.home ? JSON.stringify(S.home) : '';
     S.home = await api('/api/next/home' + guestQuery(true, true));
     if (S.home.session) { S.user = S.home.session.user; S.csrf = S.user ? S.user.csrf : ''; setTimeout(askAgeOnce, 400); }
+    if (S.user && !load(SIGNED_IN)) save(SIGNED_IN, 1);  // this device has signed in: the sign-in sheet opens on 登录 from now on
     roleTabs();
     S.homeFromSnap = false; DATA.ok();
     const changed = before !== JSON.stringify(S.home);
@@ -245,6 +247,26 @@
     form.querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
     const f = x.field && form.elements[x.field]; if (f && f.setAttribute) { f.setAttribute('aria-invalid', 'true'); f.focus(); } else if (f && f[0]) f[0].focus();  // a radio group: its first
   }
+  // Which tab the sheet opens on when the caller names none (a 「登录 / 注册」 button, an AI feature for a guest): 注册 on a
+  // device that has never signed in, 登录 on one that has (product changes #8, 2026-11-27: three new learners all landed
+  // on 登录). The mark is set whenever the server says someone is signed in (refreshHome), so a device signed in before
+  // this mark existed gets it on its next visit.
+  const authTabFirst = () => (load(SIGNED_IN) ? 'pw' : 'reg');
+  // What was typed in the sheet, kept while the page is open so that switching 注册 ↔ 登录 (the form is drawn again) or
+  // opening the sheet again after an error does not make the learner type it twice. Only the email and the username:
+  // never the password or the code. Emptied once signed in.
+  const AUTH_KEEP = { email: '', username: '' };
+  function authKeep(form, tab) {
+    const f = n => form.elements[n];
+    const take = () => {
+      if (f('email')) AUTH_KEEP.email = f('email').value.trim();
+      // 登录's one box takes a username or an email: kept as whichever it is
+      if (f('username')) { const u = f('username').value.trim(); if (tab === 'pw' && u.indexOf('@') > 0) AUTH_KEEP.email = u; else AUTH_KEEP.username = u; }
+    };
+    if (f('email') && !f('email').value) f('email').value = AUTH_KEEP.email;
+    if (f('username') && !f('username').value) f('username').value = tab === 'pw' ? AUTH_KEEP.username || AUTH_KEEP.email : AUTH_KEEP.username;
+    form.addEventListener('input', take);
+  }
   // opts.teacher: the token of a 老师注册链接 (teacher_service.py): only the sign-up, no 年龄段, and the account is a teacher's.
   async function openLogin(reason, tab, opts) {
     // 安卓 App 的基本模式（1.0.4 起：没同意《用户协议》《隐私和数据》）：登录、注册、验证码都会被 App 拦下（403 app-consent）。
@@ -260,7 +282,7 @@
     // opts.add: 切换账号 → 添加账号 (81-switch.js): the account in use stays on this device (account_switch.py)
     const mail = await mailOn(), teacher = opts && opts.teacher, invite = !teacher && await inviteOn(), add = !!(opts && opts.add);
     const more = add ? { add: true } : {};
-    tab = teacher ? 'reg' : tab || 'pw'; if (!mail && (tab === 'code' || tab === 'reset')) tab = 'pw';
+    tab = teacher ? 'reg' : tab || authTabFirst(); if (!mail && (tab === 'code' || tab === 'reset')) tab = 'pw';
     // 注册 and 登录 side by side, one level (the owner on WeChat, 2026-11-25: 「注册一般和登录是一级的」); 密码 or 验证码 is
     // a choice inside 登录, a link under its form
     const tabs = [['reg', '注册', 'reg'], ['pw', '登录', 'pw code']];
@@ -276,6 +298,7 @@
       bindEyes(card);
       if (tab === 'reg' && !teacher) bindAge(card, false);
       const form = card.querySelector('#authForm'), err = card.querySelector('#authErr');
+      authKeep(form, tab);
       const sendBtn = card.querySelector('[data-send]');
       if (sendBtn) sendBtn.onclick = async () => {
         err.textContent = ''; sendBtn.disabled = true;
@@ -305,7 +328,7 @@
           else r = await api('/api/register', teacher ? { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), teacher, storage: true, terms: true, ...more }
             : { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), age: ag.age, guardian: ag.guardian, storage: true, terms: true, ...(invite ? { invite: v('invite').trim() } : {}), ...more });
           if (add) { snapClear(); S.user = null; S.csrf = ''; S.home = null; accountChanged(); }  // the last account's copies go (81-switch.js)
-          await afterLogin(add); closeSheet();
+          await afterLogin(add); closeSheet(); AUTH_KEEP.email = AUTH_KEEP.username = '';
           if (add) { switchedBar((S.user && S.user.username) || r.username || ''); if (location.hash && location.hash !== '#/') location.hash = '#/'; else route(true); return; }
           const name = (S.user && S.user.username) || r.username || '';
           toast(reset ? '密码已重设，已经登录' : teacher ? `老师账号注册好了，欢迎你${name ? '，' + name : ''}` : tab === 'reg' ? `注册成功，欢迎你${name ? '，' + name : ''}` : `欢迎回来${name ? '，' + name : ''}`);
@@ -459,7 +482,7 @@
       else if (name === 'report') { setNav('me'); await reportView(); }
       else if (name === 'today') { setNav('today'); todayEditView(); }  // 调整顺序 (#/today/edit, 13-today-views.js)
       else if (name === 'weekly-off') { setNav('me'); await weeklyOffView(decodeURIComponent(a || '')); }  // the link in the Sunday mail
-      else if (name === 'vocab') { setNav('cards'); await (a === 'plan' ? planView() : a === 'test' ? vocabTest() : vocabView()); }
+      else if (name === 'vocab') { setNav('cards'); await (a === 'plan' ? planView() : a === 'test' ? vocabTest() : a === 'guess' ? guessView() : vocabView()); }
       else if (name === 'review') { setNav(a === 'other' ? 'practice' : 'cards'); await reviewView(a === 'more', a === 'other' ? 'other' : 'words'); }
       else if (name === 'library') { setNav('practice'); await libraryView(); }
       else if (name === 'practice') { setNav('practice'); await practiceView(fresh); }

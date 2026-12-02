@@ -68,7 +68,7 @@ class WeeklyReportTests(unittest.TestCase):
         with app.db() as c:
             r = sk.report(c, self.uid)
         self.assertEqual(r['easy'], {'texts': 0, 'words': 0, 'wpm': None, 'wpm_before': None})
-        self.assertEqual(r['speaking'], {'scenes_week': 0, 'scenes_done': 0, 'scenes_total': 12})
+        self.assertEqual(r['speaking'], {'scenes_week': 0, 'scenes_done': 0, 'scenes_total': len(__import__('scenarios').SCENES)})
         self.assertEqual(r['radar']['moves'], []); self.assertEqual(r['radar']['tests_week'], 0)
 
     def test_easy_reading_scenes_and_the_radar_are_counted_for_the_week(self):
@@ -89,7 +89,7 @@ class WeeklyReportTests(unittest.TestCase):
             r = sk.report(c, self.uid, now)
         self.assertEqual(r['easy']['texts'], 2); self.assertEqual(r['easy']['words'], 700)
         self.assertEqual(r['easy']['wpm'], 125); self.assertEqual(r['easy']['wpm_before'], 100)
-        self.assertEqual(r['speaking'], {'scenes_week': 2, 'scenes_done': 3, 'scenes_total': 12})
+        self.assertEqual(r['speaking'], {'scenes_week': 2, 'scenes_done': 3, 'scenes_total': len(__import__('scenarios').SCENES)})
         moves = {m['id']: m for m in r['radar']['moves']}
         self.assertGreater(moves['reading']['now'], moves['reading']['before'])  # 60 against 50 a week and more ago
         self.assertIn('speaking', moves); self.assertNotIn('listening', moves)  # speaking was estimated from practice before; listening never measured

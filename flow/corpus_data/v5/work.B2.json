@@ -36,7 +36,7 @@
         "evidence": "since it gets something real into customers' hands early without putting quality at risk"
       },
       {"type": "inference", "prompt": "Why does Kwame offer three options instead of simply saying no?", "options": ["Because he cannot make up his mind", "To show he wants to help and to make the decision easier", "To delay the project", "Because Helen asked for three"], "answer": 1, "evidence": "I'd genuinely like to make that happen"},
-      {"type": "vocab", "prompt": "What does \"cutting corners\" mean in \"without cutting corners\"?", "options": ["taking a shorter route", "doing something badly to save time", "saving money on rent", "working late"], "answer": 1, "evidence": "without cutting corners"}
+      {"type": "vocab", "prompt": "What does \"cutting corners\" mean in \"without cutting corners\"?", "options": ["taking a shorter route", "saving money on rent", "doing something badly to save time", "working late"], "answer": 2, "evidence": "without cutting corners"}
     ],
     "dictation_index": 3,
     "vocabulary": [
@@ -297,7 +297,7 @@
         "evidence": "the opening compliment makes them brace for the \"but\""
       },
       {"type": "inference", "prompt": "What does the example about answering questions meant for Lin show?", "options": ["Good feedback names a specific action and its effect", "Questions should be sent in writing", "Lin is a difficult colleague", "Meetings should be shorter"], "answer": 0, "evidence": "describe one specific thing you noticed"},
-      {"type": "detail", "prompt": "What does the writer suggest saying when you receive feedback?", "options": ["\"Thanks, can you give me another example?\"", "\"I disagree completely.\"", "\"I will fix it at once.\"", "\"That was not my fault.\""], "answer": 0, "evidence": "Thanks, can you give me another example?"}
+      {"type": "detail", "prompt": "What does the writer suggest saying when you receive feedback?", "options": ["\"I disagree completely.\"", "\"Thanks, can you give me another example?\"", "\"I will fix it at once.\"", "\"That was not my fault.\""], "answer": 1, "evidence": "Thanks, can you give me another example?"}
     ],
     "dictation_index": 9,
     "vocabulary": [

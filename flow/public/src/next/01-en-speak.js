@@ -3,7 +3,7 @@
      ielts_speaking.listing); briefs, tasks, tips and meanings stay Chinese (data-zh); docs/english-ui.md ---------- */
   enTable({
     // 46-speak.js: the list
-    'AI 扮演店员、房东、面试官……你用英文完成任务，说或打字都行。': 'The AI plays a barista, a landlord, an interviewer and more. Finish your tasks in English, speaking or typing.',
+    'AI 扮演店员、房东、同事、面试官……你用英文完成任务，说或打字都行。': 'The AI plays a barista, a landlord, a colleague, an interviewer and more. Finish your tasks in English, speaking or typing.',
     '怎么练': 'How it works',
     '每说一句，AI 会顺手纠正一处，并按你的回答放慢或加深一点；结束时告诉你哪里说得好、哪里要改。练过的情景过两周会回来：第 2 轮多一条要求，第 3 轮换角色。':
       'After each line the AI corrects one thing and gets a little easier or harder to match you. At the end it tells you what went well and what to fix. A scene comes back after two weeks: round 2 adds a task, round 3 swaps roles.',
@@ -15,6 +15,7 @@
     '练过 {n} 轮': '{1} {1|round|rounds}',
     // 46-speak.js: a scene
     '没有这个情景。': 'No such scene.', '角色、纠正和声音都由 AI 生成': 'Roles, corrections and voices are made by AI',
+    '情景由 AI 辅助编写，角色、纠正和声音都由 AI 生成': 'Scene written with AI help; roles, corrections and voices are made by AI',
     '这一轮换过来：你扮演{x}，AI 扮演{x}。情景还是：': 'Roles are swapped this round. You: {1}. AI: {2}. Same scene: ',
     '你的任务': 'Your tasks', '你的任务（你是{x}）': 'Your tasks (you: {1})', '这一轮多一条：': 'One more this round: ', '用得上的说法（{n}）': 'Useful phrases ({1})',
     '结束并看反馈': 'End and see feedback',

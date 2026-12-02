@@ -211,6 +211,7 @@ flow/event_service.py
 flow/exam_service.py
 flow/exam_sprint.py
 flow/exam_types.py
+flow/exam_written.py
 flow/feedback_digest.py
 flow/feedback_service.py
 flow/field_service.py
@@ -333,6 +334,7 @@ flow/public/survey.html
 flow/public/survey.js
 flow/public/sw.js
 flow/quality_service.py
+flow/question_quality.py
 flow/recite.py
 flow/reference_service.py
 flow/relisten_service.py
@@ -444,6 +446,7 @@ flow/tests/test_privacy.py
 flow/tests/test_progress.py
 flow/tests/test_pron_score.py
 flow/tests/test_pron_wire.py
+flow/tests/test_question_quality.py
 flow/tests/test_quota.py
 flow/tests/test_reap_children.py
 flow/tests/test_recite.py
@@ -511,6 +514,7 @@ tools/gen_audio.py
 tools/gen_word_audio.py
 tools/make_icons.py
 tools/narration_pack.py
+tools/question_check.py
 tools/release-files.txt
 tools/release.py
 tools/release_manifest.py

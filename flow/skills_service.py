@@ -507,7 +507,7 @@ def daily_path(c, uid, home, now=None):
         done = bool(last and last >= monday)
         week.append({'key': 'exam', 'title': title, 'href': href, 'done': done, 'minutes': mins, 'part': 'week', 'group': 'week', 'first': first,
                      'sub': '这周的一套做完了' if done else (f"考前 {sprint['days']} 天 · " if sprinting else '摸底，可以跳过 · ' if first else '')
-                     + '词汇、语法、阅读限时一套，这周哪天做都行'})
+                     + ('写作、听力、阅读、翻译，按真题顺序一套' if ex in getattr(exams, 'FULL', ()) else '词汇、语法、阅读限时一套') + '，这周哪天做都行'})
     if sprinting:
         import exam_sprint as sp
         answered = sp.grammar_today(c, uid, now)

@@ -302,7 +302,7 @@
         "evidence": "use that space to write two or three questions that the notes answer"
       },
       {"type": "inference", "prompt": "Why does the writer say \"Notes that only you can read are fine\"?", "options": ["Notes are there to help you think, not to look nice", "Other students should not read your notes", "Messy notes get better marks", "Teachers never check notebooks"], "answer": 0, "evidence": "The goal is not a beautiful notebook but a clearer head."},
-      {"type": "vocab", "prompt": "What does \"plain language\" mean in \"explain a note in plain language\"?", "options": ["simple, clear words", "a foreign language", "written words only", "technical words"], "answer": 0, "evidence": "explain a note in plain language"}
+      {"type": "vocab", "prompt": "What does \"plain language\" mean in \"explain a note in plain language\"?", "options": ["written words only", "a foreign language", "simple, clear words", "technical words"], "answer": 2, "evidence": "explain a note in plain language"}
     ],
     "dictation_index": 5,
     "vocabulary": [

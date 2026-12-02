@@ -304,5 +304,78 @@ class LiveSiteTests(unittest.TestCase):
         self.assertEqual((r['result']['reply'], r['result']['role'], r['result']['mode']), (swapped['reply'], '病人', 'swap'))
 
 
+
+class WorkplaceTests(unittest.TestCase):
+    """职场情景 (PRODUCT-CHANGES 7, 2026-11-27: a tester learning for 工作沟通 found no B1 workplace scene): B1/B2 workplace
+    scenes in the format of the others, marked AI 辅助编写 (never 经人工审核), each played with the roles the right way round."""
+    setUp, tearDown, did = RoundTests.setUp, RoundTests.tearDown, RoundTests.did
+
+    def test_the_route_has_b1_workplace_scenes_among_the_b1_ones(self):
+        work = {k: SC.SCENES[k][0] for k in SC.WORKPLACE}
+        self.assertGreaterEqual(sum(1 for lv in work.values() if lv == 'B1'), 2)
+        self.assertGreaterEqual(sum(1 for lv in work.values() if lv == 'B2'), 2)
+        self.assertTrue(SC.AI_ASSISTED <= SC.WORKPLACE <= set(SC.SCENES))
+        items = SC.listing(self.c, 1, 'B1', self.now)['items']
+        levels = [x['level'] for x in items]
+        self.assertEqual(levels, sorted(levels, key=SC.ORDER.index))  # the route goes from easy to hard
+        for x in items:
+            self.assertEqual((x['work'], x['written']), (x['id'] in SC.WORKPLACE, SC.AI_NOTE if x['id'] in SC.AI_ASSISTED else ''), x['id'])
+        self.assertEqual(SC.AI_NOTE, 'AI 辅助编写')
+        # a B1 learner meets the B1 workplace scenes in the B1 part of the route, before anything harder
+        for x in items:
+            if x['level'] == 'B1' and x['id'] not in SC.WORKPLACE:
+                self.did(x['id'], 20)
+        self.assertIn(SC.listing(self.c, 1, 'B1', self.now)['next'], {k for k, lv in work.items() if lv == 'B1'})
+
+    def test_the_new_scenes_pass_the_validator_with_nothing_to_look_at(self):
+        import importlib, sys as _sys
+        _sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+        cv = importlib.import_module('corpus_validate')
+        res = cv.check_scenes(SC)
+        self.assertEqual([(k, E) for k, (E, W) in res.items() if E], [])
+        self.assertEqual([(k, W) for k, (E, W) in res.items() if k in SC.AI_ASSISTED and W], [])
+        text = repr([SC.SCENES[k] for k in SC.AI_ASSISTED])
+        self.assertNotIn('人工审', text)
+        # the validator catches what the format needs (a step missing, Chinese in the AI's English, the roles in one name)
+        bad = type('S', (), {'SCENES': {'x-y': ('B1', '标题', 'Title', '客户', '客户经理', '简介', 'A scene 有中文.', ['一', '二'], [('Hi.', '你好')] * 4)},
+                             'ORDER': SC.ORDER, 'CHALLENGE': {'x-y': '多一条'}, 'SWAP': {'x-y': ['一', '二']}, 'PERSONA': {'x-y': ('a calm person', 'f')}})
+        E, W = cv.check_scenes(bad)['x-y']
+        self.assertTrue(any('3 步' in e for e in E) and any('英文情景' in e for e in E) and W, (E, W))
+
+    def test_each_new_scene_builds_a_dialog_prompt_with_its_roles(self):
+        for n, sid in enumerate(sorted(SC.AI_ASSISTED)):
+            level, title, en, ai, me, brief, scene, goals, useful = SC.SCENES[sid]
+            wrote = {'scene': '你今天要在这里用英文办成一件事。', 'role': '随便写的角色', 'reply': 'Hi, have you got a minute?'}
+            with patch('chat_service.request_model', return_value=(json.dumps(wrote, ensure_ascii=False), 'stop')) as m, patch('tts_service.start') as soon:
+                r, code = out.dialog(self.c, 1, {'scenario': sid, 'history': [], 'request_id': f'work-open-{n:04d}'})
+            self.assertEqual(code, 200, sid)
+            system, user = m.call_args[0][0][0]['content'], m.call_args[0][0][1]['content']
+            self.assertIn(f'学习者扮演{me}，你扮演{ai}', user, sid)  # 0014: written to the AI, whose prompt calls it 你
+            self.assertIn(f'The AI plays: {ai}. The learner plays: {me}.', user, sid)
+            self.assertIn(scene, user); self.assertIn(goals[0], user); self.assertIn(useful[0][0], user)
+            self.assertIn(SC.PERSONA[sid][0], system, sid)
+            voice = SC.voice_for(sid, 'first', 'us-f')
+            self.assertEqual((r['result']['role'], r['result']['scene'], r['result']['voice']), (ai, wrote['scene'], voice), sid)
+            soon.assert_called_once_with(1, wrote['reply'], voice)
+            # the model's own opening line is kept: the two roles' names never make it look like the setup for the AI
+            self.assertFalse(out._setup_line(f'你是{me}，今天第一次和对方说话。', ai), sid)
+            self.assertTrue(out._setup_line(f'你是{ai}。', ai), sid)
+            ch, sw = SC.pack(sid, 'challenge'), SC.pack(sid, 'swap')
+            self.assertIn(f'学习者扮演{me}，你扮演{ai}。', ch['speaking']); self.assertIn(SC.CHALLENGE[sid], ch['speaking'])
+            self.assertIn(f'学习者扮演{ai}，你扮演{me}。', sw['speaking']); self.assertIn(SC.SWAP[sid][0], sw['speaking'])
+            self.assertEqual((sw['ai'], sw['me']), (me, ai))
+
+    def test_the_phrases_are_made_ahead_and_the_page_says_how_the_scene_was_written(self):
+        import tts_service as tts
+        fixed = tts.fixed_texts()
+        for sid in SC.AI_ASSISTED:  # 用得上的说法 are spoken by the runtime voice, made ahead at night like the others
+            for text, _ in SC.SCENES[sid][8]:
+                if '…' not in text:
+                    self.assertIn(tts.norm(text), fixed)
+        src = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '46-speak.js').read_text(encoding='utf-8')
+        self.assertIn("x.written ? '情景由 AI 辅助编写，角色、纠正和声音都由 AI 生成'", src)
+        self.assertIn("x.work ? zhEn(' · 职场', ' · Work')", src)
+        self.assertNotIn('经人工审核', src)
+
 if __name__ == '__main__':
     unittest.main()

@@ -100,7 +100,7 @@
         "evidence": "No, it's broken again. I'm making tea instead."
       },
       {"type": "main", "prompt": "What is the dialogue mainly about?", "options": ["A friendly chat between two colleagues in the office kitchen", "Planning a hiking trip", "How to fix a coffee machine", "How to make pasta"], "answer": 0, "evidence": "Morning, Ana! Is the coffee machine working today?"},
-      {"type": "vocab", "prompt": "What does \"from scratch\" mean in \"make pasta from scratch\"?", "options": ["from the beginning, using basic things like flour and eggs", "very quickly", "with a friend", "from a packet"], "answer": 0, "evidence": "Now I want to make pasta from scratch."}
+      {"type": "vocab", "prompt": "What does \"from scratch\" mean in \"make pasta from scratch\"?", "options": ["very quickly", "from the beginning, using basic things like flour and eggs", "with a friend", "from a packet"], "answer": 1, "evidence": "Now I want to make pasta from scratch."}
     ],
     "dictation_index": 11,
     "vocabulary": [
@@ -164,7 +164,7 @@
         "evidence": "so I have time to ask someone else"
       },
       {"type": "inference", "prompt": "Why does Aisha offer to do the cleaning at closing time too?", "options": ["She enjoys cleaning", "Tomás is ill", "To make the swap fairer for Tomás", "The manager asked her to"], "answer": 2, "evidence": "I know Sunday evenings are busy, so I'm happy to do the cleaning at closing time too."},
-      {"type": "vocab", "prompt": "What does \"In return\" mean in \"In return, I can work your Sunday evening shift\"?", "options": ["next year", "by mistake", "to give something back for his help", "at the same time"], "answer": 2, "evidence": "In return, I can work your Sunday evening shift."}
+      {"type": "vocab", "prompt": "What does \"In return\" mean in \"In return, I can work your Sunday evening shift\"?", "options": ["to give something back for his help", "by mistake", "next year", "at the same time"], "answer": 0, "evidence": "In return, I can work your Sunday evening shift."}
     ],
     "dictation_index": 5,
     "vocabulary": [

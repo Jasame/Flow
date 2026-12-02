@@ -260,6 +260,7 @@ FLOW_FILES=(
   exam_service.py
   exam_sprint.py
   exam_types.py
+  exam_written.py
   feedback_digest.py
   feedback_service.py
   field_service.py
@@ -304,6 +305,7 @@ FLOW_FILES=(
   progress_service.py
   pron_score.py
   quality_service.py
+  question_quality.py
   recite.py
   reference_service.py
   relisten_service.py

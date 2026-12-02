@@ -304,7 +304,7 @@
         "evidence": "because I was afraid of forgetting it"
       },
       {"type": "inference", "prompt": "What does Mira suggest about how moving abroad helped her comedy?", "options": ["People abroad speak too quickly", "She became a professional translator", "Living in a new language trained the listening skills comedy needs", "She stopped using her first language"], "answer": 2, "evidence": "that's basically what comedy is"},
-      {"type": "vocab", "prompt": "What does \"punchline\" mean in \"I would rush the punchline\"?", "options": ["the opening of a speech", "an angry remark", "the last part of a joke that makes it funny", "a line of people waiting"], "answer": 2, "evidence": "I would rush the punchline"}
+      {"type": "vocab", "prompt": "What does \"punchline\" mean in \"I would rush the punchline\"?", "options": ["the last part of a joke that makes it funny", "an angry remark", "the opening of a speech", "a line of people waiting"], "answer": 0, "evidence": "I would rush the punchline"}
     ],
     "dictation_index": 9,
     "vocabulary": [

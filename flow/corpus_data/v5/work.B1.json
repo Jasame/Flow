@@ -286,7 +286,7 @@
         "evidence": "I'd like you to lead it"
       },
       {"type": "inference", "prompt": "Why did Grace look shocked?", "options": ["Ravi had made a mistake", "She had not realised her short message would worry Ravi", "Ravi refused the new project", "Ravi was late for the meeting"], "answer": 1, "evidence": "I was in a hurry and didn't think about how it sounded."},
-      {"type": "vocab", "prompt": "What does \"barely\" mean in \"He barely slept on Sunday night\"?", "options": ["well", "almost not", "early", "deeply"], "answer": 1, "evidence": "He barely slept on Sunday night."}
+      {"type": "vocab", "prompt": "What does \"barely\" mean in \"He barely slept on Sunday night\"?", "options": ["almost not", "well", "early", "deeply"], "answer": 0, "evidence": "He barely slept on Sunday night."}
     ],
     "dictation_index": 5,
     "vocabulary": [

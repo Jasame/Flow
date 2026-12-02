@@ -315,7 +315,7 @@ def run_device(pw, dev, opts):
         check(dev, 'exam: the note under the title as it was (12 px), the exams in one white card with 「约 N 分钟 ›」, 设定我的考试 the one green button',
               ev['note'] and '不是真题' in ev['note'][0] and ev['note'][1] == '12px' and ev['cards'] == 1 and ev['rows'] >= 7 and ev['mins']
               and ev['invite'] and ev['greens'] == 1 and ev['wide'] <= 0, ev)
-    go(pg, '#/exam/cet4')
+    go(pg, '#/exam/ky')  # 考研: 词汇、语法、阅读 (四级、六级 follow the paper, below)
     ex = pg.evaluate("""() => { const c = document.querySelector('#view .ex-row[aria-pressed=true]'), d = document.getElementById('examCur');
       return c && d ? [Math.round(d.getBoundingClientRect().top - c.getBoundingClientRect().bottom), getComputedStyle(document.getElementById('exStart')).backgroundColor !== getComputedStyle(document.querySelector('#view .ex-row:not([aria-pressed=true])')).backgroundColor,
         document.querySelectorAll('#view .btn.primary').length] : null; }""")
@@ -348,6 +348,21 @@ def run_device(pw, dev, opts):
     check(dev, 'exam: handed in, scored by part', '题做对' in res['h'] and res['parts'] == 3, res)
     missed = pg.evaluate("() => [...document.querySelectorAll('#view h2')].filter(h => h.textContent.startsWith('没认出')).map(h => { const n = h.nextElementSibling; return !!n && n.classList.contains('ai-voice-note') && n.textContent.includes('AI') && !!h.parentElement.querySelector('.crow .ai-badge'); })")
     check(dev, 'exam: 没认出的词 (their sound is synthesized) says 「读音由 AI 合成」 under its heading, a faint 「AI」 on each speaker', missed in ([], [True]), missed)
+    # 六级 (PRODUCT-CHANGES 第 6 条): the paper's parts in its order, the intro saying what the set covers, an essay box,
+    # two recordings to play, and a translation box (not handed in here: 写作 and 翻译 would ask the AI)
+    go(pg, '#/exam/cet6')
+    with pg.expect_response(lambda r: r.url.endswith('/api/next/exam/paper')) as got:
+        pg.click('#exStart')
+    paper = got.value.json()
+    pg.wait_for_selector('.exam-bar', timeout=8000); pg.wait_for_timeout(300)
+    cet = pg.evaluate("""() => ({ parts: [...document.querySelectorAll('.exam-part')].map(s => s.dataset.part), intro: (document.querySelector('.ex-intro') || {}).textContent || '',
+      essay: !!document.getElementById('exWrite'), trans: !!document.getElementById('exTrans'), plays: document.querySelectorAll('.ex-listen [data-play]').length,
+      gaps: document.querySelectorAll('.exam-part[data-part=banked] button.gap').length, now: (document.getElementById('exNow') || {}).textContent || '',
+      wide: document.scrollingElement.scrollWidth - innerWidth })""")
+    check(dev, '六级: 写作 → 听力 → 阅读（选词填空、长篇匹配、仔细阅读）→ 翻译, the intro says what it covers, the part on screen in the bar',
+          cet['parts'] == [x['key'] for x in paper['parts']] == ['writing', 'listening', 'banked', 'match', 'reading', 'translation']
+          and cet['intro'].startswith('这套练：写作、听力、阅读') and cet['essay'] and cet['trans'] and cet['plays'] == 2 and cet['gaps'] == 10
+          and cet['now'].startswith('写作') and cet['wide'] <= 0, cet)
 
     # ---- serial: six episodes in order, an episode names its place in the series
     go(pg, '#/series/lighthouse-ledger')
@@ -649,6 +664,8 @@ def run_device(pw, dev, opts):
             if pg.query_selector('#spellIn'):
                 pg.wait_for_selector('#spellIn:not([disabled])', timeout=8000)  # as the fix card: the card before may still be sending
                 pg.fill('#spellIn', 'x'); pg.press('#spellIn', 'Enter'); pg.wait_for_timeout(250); pg.click('#go'); pg.wait_for_timeout(350); continue
+            if pg.query_selector('[data-study]'):  # 先学再测: a new word's first card is to study, 下一个 (asked a few cards later)
+                pg.click('[data-study]'); pg.wait_for_timeout(350); continue
             if pg.query_selector('[data-claim]'):
                 if touch:
                     touch_swipe(pg, '.review', 160)
@@ -701,10 +718,12 @@ def run_device(pw, dev, opts):
     h = pg.text_content('#view h1') or ''
     check(dev, 'word confusables: two groups mixed into one round', n == 4 and '4 题做对' in h, (n, h))
 
-    # ---- speaking route: twelve scenes, a scene opens a role-play
+    # ---- speaking route: every scene (the count from 「已完成 0 / N 个情景」 or 「N 个情景都练过了」), the workplace ones marked, a scene opens a role-play
     go(pg, '#/speak')
-    sc = pg.evaluate("() => ({rows: document.querySelectorAll('#view .nrow').length, next: !!document.querySelector('#view a.btn.primary')})")
-    check(dev, 'speaking route: twelve scenes and the next one to do', sc['rows'] == 12 and sc['next'], sc)
+    sc = pg.evaluate("() => ({rows: document.querySelectorAll('#view .nrow').length, next: !!document.querySelector('#view a.btn.primary'), "
+                     "total: +((document.querySelector('#view').textContent.match(/(\\d+) 个情景/) || [])[1] || 0), "
+                     "work: [...document.querySelectorAll('#view .nrow')].filter(r => r.textContent.includes('· 职场')).length})")
+    check(dev, 'speaking route: every scene, the workplace ones marked 职场, and the next one to do', sc['total'] >= 12 and sc['rows'] == sc['total'] and sc['work'] >= 2 and sc['next'], sc)
     go(pg, '#/speak/cafe-order')
     pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000)
     pg.fill('#dlgText', 'Could I have a large latte, please?'); pg.click('#dlgSend'); pg.wait_for_selector('#chat .msg.me', timeout=8000)
@@ -879,7 +898,16 @@ def run_device(pw, dev, opts):
     gp.goto(BASE + '/#/me'); settle(gp)
     gp.click('#lg'); gp.wait_for_selector('#authForm', timeout=4000)
     tabs = gp.evaluate("() => [...document.querySelectorAll('#sheet [role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : ''))")
-    check(dev, 'sign-in: 注册 and 登录 are the two tabs, one level (登录 open, titled 登录语流)', tabs == ['注册', '登录*'] and gp.text_content('#sheetTitle') == '登录语流', tabs)
+    # a device that never signed in opens on 注册 (PRODUCT-CHANGES 8); 登录 keeps the email and username typed there
+    check(dev, 'sign-in: 注册 and 登录 are the two tabs, one level (a new device: 注册 open, titled 注册语流)', tabs == ['注册*', '登录'] and gp.text_content('#sheetTitle') == '注册语流', tabs)
+    gp.fill('#authForm [name=username]', 'ui-kept'); gp.fill('#authForm [name=password]', 'not kept 123')
+    gp.click('#sheet [role=tab][data-tab=pw]'); gp.wait_for_selector('#authForm [data-tab=code]', timeout=4000)
+    kept = gp.evaluate("() => [document.querySelector('#authForm [name=username]').value, document.querySelector('#authForm [name=password]').value, document.getElementById('sheetTitle').textContent]")
+    check(dev, 'sign-in: switching to 登录 keeps the username typed in 注册, not the password', kept == ['ui-kept', '', '登录语流'], kept)
+    gp.evaluate("() => document.querySelector('#sheet [data-close]').click()"); gp.evaluate("() => localStorage.setItem('flow-signed-in', '1')")
+    gp.click('#lg'); gp.wait_for_selector('#authForm', timeout=4000)
+    again = gp.evaluate("() => [...document.querySelectorAll('#sheet [role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : ''))")
+    check(dev, 'sign-in: a device that has signed in before opens on 登录', again == ['注册', '登录*'], again)
     gp.click('#authForm [data-tab=code]'); gp.wait_for_selector('#authForm [name=email]', timeout=4000)
     way = gp.evaluate("() => ({title: document.getElementById('sheetTitle').textContent, on: (document.querySelector('#sheet [role=tab][aria-selected=true]') || {}).textContent, back: !!document.querySelector('#authForm [data-tab=pw]')})")
     check(dev, 'sign-in: 用邮箱验证码登录 is a choice inside 登录 (登录 still the open tab), with 用密码登录 to go back', way == {'title': '登录语流', 'on': '登录', 'back': True}, way)
@@ -3789,7 +3817,8 @@ def sprint_run(pw):
             go(pg, '#/exam'); pg.wait_for_timeout(300)
             tr = pg.evaluate("""() => { const s = document.querySelector('.trend-chart.big svg'); if (!s) return null; const r = s.getBoundingClientRect();
               return [document.querySelectorAll('.trend-chart.big circle').length, Math.round(r.right) <= innerWidth, document.querySelectorAll('.trend-parts .tp').length]; }""")
-            check(dev, f'{size} hub: the score trend has four sets and three parts, inside the screen', tr == [4, True, 3], tr)
+            # (四级整套 since 0029: 听力、选词填空、长篇匹配、仔细阅读 marked here; 写作、翻译 by the AI, not in these sets)
+            check(dev, f'{size} hub: the score trend has four sets and four parts, inside the screen', tr == [4, True, 4], tr)
             check(dev, f'{size}: no script errors', not errs, errs[:3])
             ctx.close()
         # 练习's 复习单词 (B9's audit 第 1 条): today's new words are said as new, not 「到期」 (this learner: new words,
@@ -5623,11 +5652,13 @@ def backlog_run(pw):
             # the next card or the end page, whichever comes: after the 40th answer the end page first asks the server
             # what is left (60-review.js), which on a slow runner outlasts a fixed pause (A2: two misses on GitHub)
             try:
-                pg.wait_for_selector('#view .done-card, #view [data-claim], #view [data-self]', timeout=10000)
+                pg.wait_for_selector('#view .done-card, #view [data-claim], #view [data-self], #view [data-study]', timeout=10000)
             except Exception:
                 break
             if pg.query_selector('.done-card'):
                 break
+            if pg.query_selector('[data-study]'):  # 先学再测: a new word is shown to study first, then asked
+                el = pg.query_selector('[data-study]'); el.click(); el.wait_for_element_state('hidden', timeout=10000); continue
             if pg.query_selector('[data-claim]'):
                 pg.click('[data-claim="know"]'); card = pg.wait_for_selector('#view .open-card', timeout=4000); pg.keyboard.press('Enter')
                 card.wait_for_element_state('hidden', timeout=10000); continue  # this answer has gone: the next card is drawn

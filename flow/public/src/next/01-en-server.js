@@ -53,6 +53,7 @@
     '语法混合复习：{x}': 'Mixed grammar review: {1}', '{x} 等 {n} 个点': '{1} and more ({2} points)', '{n} 道题混着做': '{1} mixed questions',
     '考试练习：{x}': 'Exam practice: {1}', '这周的一套做完了': "This week's set is done", '考前 {n} 天': '{1} {1|day|days} to the exam',
     '摸底，可以跳过': 'A first look; you can skip it', '词汇、语法、阅读限时一套，这周哪天做都行': 'A timed set of vocabulary, grammar and reading, any day this week',
+    '写作、听力、阅读、翻译，按真题顺序一套，这周哪天做都行': 'Writing, listening, reading and translation in the order of the paper, any day this week',
     '考点语法：{x}': 'Exam grammar: {1}', '{x}常考的语法点混着练，{n} 道题': 'Grammar points common in {1}, mixed: {2} questions',
     '能力测评': 'Skills test', '今天测过了，雷达图已更新': 'Tested today; the skills radar is updated',
     '{x}该测一测了，选一项就行': 'Time to test {1}. Pick one',

@@ -165,7 +165,7 @@
         "evidence": "In English, it sounds strange, and some people may not want to try it."
       },
       {"type": "inference", "prompt": "Why should you tell the fun name \"later, like a small story\"?", "options": ["The name is a secret", "People enjoy it more once they know what the food is", "It is rude to say the name first", "Nobody can remember the name"], "answer": 1, "evidence": "Then add the fun name later, like a small story."},
-      {"type": "vocab", "prompt": "What does \"translate\" mean in \"hard to translate\"?", "options": ["write by hand", "say in another language", "cook", "remember"], "answer": 1, "evidence": "Some dish names are hard to translate."}
+      {"type": "vocab", "prompt": "What does \"translate\" mean in \"hard to translate\"?", "options": ["say in another language", "write by hand", "cook", "remember"], "answer": 0, "evidence": "Some dish names are hard to translate."}
     ],
     "dictation_index": 4,
     "vocabulary": [
@@ -230,7 +230,7 @@
         "evidence": "I use cheap paper, because I make a lot of mistakes."
       },
       {"type": "main", "prompt": "What is the article mainly about?", "options": ["A calligraphy competition", "The writer's weekly hour of calligraphy practice", "How to buy a good brush", "The writer's uncle"], "answer": 1, "evidence": "Every Sunday morning, I sit at the kitchen table and practise calligraphy for one hour."},
-      {"type": "vocab", "prompt": "What does \"messy\" mean in \"my characters look messy\"?", "options": ["very small", "untidy, not neat", "very beautiful", "bright and colourful"], "answer": 1, "evidence": "Some weeks my characters look messy."}
+      {"type": "vocab", "prompt": "What does \"messy\" mean in \"my characters look messy\"?", "options": ["very small", "bright and colourful", "very beautiful", "untidy, not neat"], "answer": 3, "evidence": "Some weeks my characters look messy."}
     ],
     "dictation_index": 4,
     "vocabulary": [

@@ -217,11 +217,11 @@
     "prompt": "Which practical skills can students learn in a gap year, according to the writer?",
     "options": [
      "Driving and cooking",
-     "Managing money and solving problems without a teacher's help",
+     "Speaking in public",
      "Writing essays and passing exams",
-     "Speaking in public"
+     "Managing money and solving problems without a teacher's help"
     ],
-    "answer": 1,
+    "answer": 3,
     "evidence": "managing money and solving problems without a teacher's help"
    }
   ],

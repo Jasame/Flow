@@ -13,6 +13,7 @@
     '专四词汇（按考纲词汇量编，不是官方词表）、中级到中高级语法、一篇 B2 阅读': 'TEM-4 words (our own list sized to the syllabus, not official), B1–B2 grammar, one B2 text',
     '专八词汇（按考纲词汇量编，不是官方词表）、中高级到高级语法、一篇 C1 阅读': 'TEM-8 words (our own list sized to the syllabus, not official), B2–C1 grammar, one C1 text',
     '雅思常考词汇、中级到高级语法、一篇 B2 阅读': 'Common IELTS words, B1–C1 grammar, one B2 text',
+    '按真题顺序：写作、听力、阅读（选词填空、长篇匹配、仔细阅读）、翻译': 'In the order of the paper: writing, listening, reading (banked cloze, long matching, careful reading), translation',
     '按考试难度出的练习题：原创题，由 AI 辅助编写，不是真题；分数只用来看自己的变化，不能换算成考试分数。':
       'Original practice questions at exam level, written with AI help, not past papers. Scores only show your own change; they are not exam scores.',
     '选出单词的中文意思': 'Pick the Chinese meaning of each word', '选出最合适的一项': 'Pick the best answer', '读短文，回答问题': 'Read the texts and answer',

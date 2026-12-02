@@ -36,7 +36,7 @@
         "evidence": "checking in so often that their colleague might as well be a pair of extra hands"
       },
       {"type": "inference", "prompt": "Why does the writer say the sacrificed afternoon \"has been repaid many times over\"?", "options": ["The colleague can now do the task alone, saving the leader time", "The colleague worked an extra afternoon in return", "The leader was paid for overtime", "The task was cancelled in the end"], "answer": 0, "evidence": "someone who will be able to do it again without you"},
-      {"type": "detail", "prompt": "According to the writer, what must be clear for genuine delegation?", "options": ["What a good outcome looks like, how much freedom the person has, and when you will check in", "The deadline, the budget and the size of the team", "Who will be blamed, who is paid and who decides", "The method, the tools and the place of work"], "answer": 0, "evidence": "what a good outcome looks like, how much freedom the other person has, and when you will check in"}
+      {"type": "detail", "prompt": "According to the writer, what must be clear for genuine delegation?", "options": ["Who will be blamed, who is paid and who decides", "The deadline, the budget and the size of the team", "What a good outcome looks like, how much freedom the person has, and when you will check in", "The method, the tools and the place of work"], "answer": 2, "evidence": "what a good outcome looks like, how much freedom the other person has, and when you will check in"}
     ],
     "dictation_index": 11,
     "vocabulary": [

@@ -195,14 +195,14 @@
       <p class="tiny muted">${zhEn('已经有老师账号了？', 'Already have a teacher account? ')}<button class="link small" type="button" id="tLogin">直接登录</button></p></div>`);
     const open = () => openLogin('用这条链接注册的是老师账号。注册时要验证邮箱，忘记密码时用它找回。', 'reg', { teacher: token });
     document.getElementById('tReg').onclick = open;
-    document.getElementById('tLogin').onclick = () => openLogin('');
+    document.getElementById('tLogin').onclick = () => openLogin('', 'pw');
     open();
   }
   // #/teach (and #/ for a teacher account): its classes, and a new one.
   async function teachHome() {
     if (!S.user) {
       view.innerHTML = `<div class="stack cls-page">${teachIntro('我的班级')}<div class="card flat stack-s"><p>登录老师账号后，这里是你的班级。</p><button class="btn primary" id="lg" type="button">登录</button></div>${teachWhat()}</div>`;
-      document.getElementById('lg').onclick = () => openLogin(); return;
+      document.getElementById('lg').onclick = () => openLogin('', 'pw'); return;
     }
     const k = await api('/api/next/class'); S.myClass = k;
     if (!S.user.teacher && !k.teaching.length) { location.replace('#/'); return; }  // a 学生账号 has no teacher page
@@ -232,7 +232,7 @@
   function classBar(x, top) { return !x ? 3 : x.key === 'all' ? 100 : x.key === 'few' ? 8 : x.key === 'most' ? 88 : Math.max(3, Math.round(x.n / top * 100)); }
   /* ---------- the teacher's page: #/class/<id> ---------- */
   async function classView(id) {
-    if (!S.user) { view.innerHTML = '<div class="empty"><p>登录老师的语流账号后，才能看班级汇总。</p><button class="btn primary" id="lg">登录</button></div>'; document.getElementById('lg').onclick = () => openLogin(); return; }
+    if (!S.user) { view.innerHTML = '<div class="empty"><p>登录老师的语流账号后，才能看班级汇总。</p><button class="btn primary" id="lg">登录</button></div>'; document.getElementById('lg').onclick = () => openLogin('', 'pw'); return; }
     const k = await api(`/api/next/class/teach?id=${encodeURIComponent(id)}`);
     const weeks = k.weeks || [], top = Math.max(1, k.members || 1);
     const body = !k.active ? '<div class="card flat"><p>这个班级已经停用：不能再加入，这里也不再显示汇总。需要重新启用，请联系语流。</p></div>'

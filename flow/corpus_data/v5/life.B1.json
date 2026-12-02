@@ -36,7 +36,7 @@
         "evidence": "Soon everyone rolled up their sleeves."
       },
       {"type": "inference", "prompt": "Why isn't Daniel sure that Marco was joking?", "options": ["Marco never makes jokes", "The evening had been fun even though it went wrong", "The pasta was perfect", "Marco had not eaten anything"], "answer": 1, "evidence": "the evening worked because nothing went to plan"},
-      {"type": "detail", "prompt": "What did Aiko find in the cupboard?", "options": ["A cake", "Some pasta", "Another fish", "A tea towel"], "answer": 1, "evidence": "Aiko found some pasta in the cupboard"}
+      {"type": "detail", "prompt": "What did Aiko find in the cupboard?", "options": ["Some pasta", "A cake", "Another fish", "A tea towel"], "answer": 0, "evidence": "Aiko found some pasta in the cupboard"}
     ],
     "dictation_index": 2,
     "vocabulary": [

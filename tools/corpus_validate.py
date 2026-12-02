@@ -2,6 +2,7 @@
 """Validate Flow Corpus v5 files (see flow/corpus_data/v5/SPEC.md).
 
 Usage: python3 tools/corpus_validate.py [files...]   (default: every v5 file)
+       python3 tools/corpus_validate.py --scenes     (the speaking route's scenes, flow/scenarios.py)
 Exit code 1 when any error is found. Warnings are advisory but should be read.
 """
 import copy, json, re, sys
@@ -27,6 +28,7 @@ SENT_LEN = {'A2': (5, 12.5), 'B1': (9, 17), 'B2': (12, 24), 'C1': (15, 30)}
 # share of words whose easiest form ranks beyond 3000: soft bands
 RARE = {'A2': (0, 0.07), 'B1': (0.01, 0.12), 'B2': (0.03, 0.16), 'C1': (0.045, 0.25)}  # calibrated on v5 (base-form ranks)
 WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
+HAN = re.compile('[㐀-鿿豈-﫿]')
 # SPEC v5.1 (r27 content line). What a material is for, beside its theme and genre: the learner's goal picks from these
 # (r28): media -> news-commentary, film-culture; work -> workplace; abroad -> campus-life, daily-life; exam -> expository,
 # argumentative; interest/daily -> story, daily-life.
@@ -106,6 +108,11 @@ def check_pack(p, theme, cefr, seen):
         for i, qq in enumerate(qs):
             if isinstance(qq, dict) and isinstance(qq.get('evidence'), str) and qq['evidence'] not in body:
                 E.append(f'第 {i + 1} 题 evidence 不是正文原样子串（大小写/标点也要一致）')
+        # answers that can be found without reading (PRODUCT-CHANGES 9): the place is an error (tools/question_check.py
+        # --fix moves the options), a right option much longer than the others a warning (its words need a person)
+        import question_quality as qq_
+        for f in qq_.flags(qs):
+            (E if f.startswith('答案位置') else W).append(f + ('（python3 tools/question_check.py --fix 重排选项）' if f.startswith('答案位置') else '（改短正确项或加长干扰项）'))
     vocab = p['vocabulary']
     if not isinstance(vocab, list) or not 3 <= len(vocab) <= 5:
         E.append('vocabulary 需要 3–5 个')
@@ -256,6 +263,72 @@ def gaps():
             print(f'  {name}：' + '  '.join(f'{v} {cnt.get(v, 0)}' for v in values))
 
 
+def check_scenes(sc=None):
+    """The speaking route's scenes (flow/scenarios.py), in the format the dialogue and the page expect: Chinese for the
+    learner (title, roles, brief, goals, meanings), English for the AI (scene, persona) and for the phrases, a 3-step
+    task and 4 phrases, round 2's requirement, round 3's swapped goals, a voice. {id: (errors, warnings)}."""
+    sc = sc or __import__('scenarios')
+    out, titles = {}, {}
+    zh = lambda t: isinstance(t, str) and bool(HAN.search(t))
+    en = lambda t: isinstance(t, str) and bool(t.strip()) and not HAN.search(t) and bool(WORD.search(t))
+    for k, s in sc.SCENES.items():
+        E, W = [], []
+        if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', k):
+            E.append('id 只用小写字母、数字和连字符')
+        if not isinstance(s, tuple) or len(s) != 9:
+            out[k] = (['应为 9 项：级别、标题、英文标题、AI 的角色、学习者的角色、中文简介、英文情景、3 步任务、4 个说法'], []); continue
+        level, title, title_en, ai, me, brief, scene, goals, useful = s
+        if level not in sc.ORDER:
+            E.append(f'级别 {level!r} 不是 {"/".join(sc.ORDER)}')
+        for name, v in (('标题', title), ('AI 的角色', ai), ('学习者的角色', me), ('简介', brief)):
+            if not zh(v):
+                E.append(f'{name}要写中文')
+        for name, v in (('英文标题', title_en), ('英文情景', scene)):
+            if not en(v):
+                E.append(f'{name}要写英文，不夹中文')
+        if title in titles:
+            E.append(f'标题与 {titles[title]} 重复')
+        titles.setdefault(title, k)
+        if ai == me or (zh(ai) and zh(me) and (ai in me or me in ai)):
+            W.append(f'两个角色「{me}」「{ai}」重名或互相包含：开场白「你是{me}」会被当成写给 AI 的设定，换成默认的一句')
+        if not (isinstance(goals, list) and len(goals) == 3 and all(zh(g) for g in goals)):
+            E.append('任务要 3 步，每步一句中文')
+        if not (isinstance(useful, list) and len(useful) == 4 and all(isinstance(u, tuple) and len(u) == 2 and en(u[0]) and zh(u[1]) for u in useful)):
+            E.append('要 4 个可朗读的说法：(英文, 中文意思)')
+        if not zh(sc.CHALLENGE.get(k)):
+            E.append('缺第 2 轮多一条的要求（CHALLENGE，中文）')
+        sw = sc.SWAP.get(k)
+        if not (isinstance(sw, list) and len(sw) == len(goals or []) and all(zh(g) for g in sw)):
+            E.append('缺第 3 轮换角色以后的任务（SWAP，步数和任务一样，中文）')
+        pe = sc.PERSONA.get(k)
+        if not (isinstance(pe, tuple) and len(pe) == 2 and en(pe[0]) and pe[1] in ('f', 'm')):
+            E.append('缺角色的说话方式和声音（PERSONA：英文一句，f 或 m）')
+        text = ' '.join(str(x) for x in (title, brief, scene, goals, useful, sc.CHALLENGE.get(k), sw))
+        if re.search(r'人工审|reviewed', text, re.I):
+            E.append('不要写「人工审核」：情景没有人工逐个审校的记录')
+        out[k] = (E, W)
+    for name in ('WORKPLACE', 'AI_ASSISTED'):
+        extra = set(getattr(sc, name, ())) - set(sc.SCENES)
+        if extra:
+            out.setdefault('*', ([], []))[0].append(f'{name} 里有不存在的情景：{", ".join(sorted(extra))}')
+    if getattr(sc, 'AI_NOTE', 'AI 辅助编写') != 'AI 辅助编写':
+        out.setdefault('*', ([], []))[0].append('AI_NOTE 只能是「AI 辅助编写」')
+    return out
+
+
+def scenes_main():
+    res = check_scenes()
+    total_e = total_w = 0
+    print(f'== 口语路线 · {sum(1 for k in res if k != "*")} 个情景')
+    for k, (E, W) in res.items():
+        print(f'  {"✗" if E else "!" if W else "✓"} {k}')
+        for e in E: print('      错误：' + e)
+        for w in W: print('      警告：' + w)
+        total_e += len(E); total_w += len(W)
+    print(f'\n{total_e} 个错误 · {total_w} 个警告')
+    return 1 if total_e else 0
+
+
 def main(paths):
     files = [Path(x) for x in paths] or sorted(p for p in V5.glob('*.json') if not p.name.startswith('EXAMPLE'))
     seen, titles = {}, {}
@@ -312,4 +385,6 @@ def main(paths):
 if __name__ == '__main__':
     if sys.argv[1:] == ['--gaps']:
         gaps(); sys.exit(0)
+    if sys.argv[1:] == ['--scenes']:
+        sys.exit(scenes_main())
     sys.exit(main(sys.argv[1:]))

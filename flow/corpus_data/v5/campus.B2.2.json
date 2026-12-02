@@ -302,7 +302,7 @@
         "evidence": "two bottles on their bench had been swapped, and neither of them had checked the labels against the worksheet"
       },
       {"type": "inference", "prompt": "What does it suggest that Nadia's lab group now trusts her with the notebook?", "options": ["Nobody else wanted the job", "Her careful recording earned her classmates' respect", "She never makes mistakes any more", "She is the oldest in the group"], "answer": 1, "evidence": "she wouldn't be the person her lab group now trusts with the notebook"},
-      {"type": "vocab", "prompt": "What does \"instinct\" mean in \"Nadia's first instinct was to start again quietly\"?", "options": ["a careful plan", "a natural, immediate reaction", "a written rule", "a feeling of pride"], "answer": 1, "evidence": "Nadia's first instinct was to start again quietly"}
+      {"type": "vocab", "prompt": "What does \"instinct\" mean in \"Nadia's first instinct was to start again quietly\"?", "options": ["a natural, immediate reaction", "a careful plan", "a written rule", "a feeling of pride"], "answer": 0, "evidence": "Nadia's first instinct was to start again quietly"}
     ],
     "dictation_index": 5,
     "vocabulary": [
