@@ -1828,3 +1828,10 @@
   - #659 能力测评：原文没改动的、原因说没写错的，不进错题本（0011 后续）（开局和考试）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46825111623
+
+### b223 · 2026-12-02 15:12
+- main `59be511`，构建 `2ede9a2`
+- 新合并的 PR（自 b222 起）：
+  - #639 桌面版提醒说今天的计划（内测版）：按 /api/next/remind 的 today 发本地通知（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46829297279
