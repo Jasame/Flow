@@ -1860,3 +1860,10 @@
   - #672 背稿（四）：脱稿诊断（服务器，只在内测版）（后台和班级、AI）
 - 自检：DEPLOYED，装了 13 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46840993835
+
+### b227 · 2026-12-02 17:04
+- main `c7aaf58`，构建 `438afd7`
+- 新合并的 PR（自 b226 起）：
+  - #657 更新记录 r42（正式版，deploy.sh --notes=b219）：练习记录再写再说、精听播放条、各种尺寸、导入文章分段、写作批改等（内容）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46847136330
