@@ -47,7 +47,7 @@
     const items = m.vocabulary || [];
     if (!el) { el = document.createElement('aside'); el.id = 'studySide'; el.className = 'study-side'; el.setAttribute('aria-label', '本篇词汇'); view.appendChild(el); }
     el.hidden = false;
-    el.innerHTML = `<h2 class="h2">本篇词汇${items.length ? ` <span class="muted small">${items.length}</span>` : ''}</h2>
+    el.innerHTML = `<h2 class="h2">${zhEn('本篇词汇', 'Text vocabulary')}${items.length ? ` <span class="muted small">${items.length}</span>` : ''}</h2>
       ${items.length ? `<div class="ss-list">${items.map((v, i) => `<button class="ss-row" type="button" data-ssw="${i}"><span class="term">${esc(v.term)}</span><span class="muted small" data-zh>${esc(v.meaning)}</span></button>`).join('')}</div>` : ''}
       <p class="tiny muted">点正文里的词，解释在这里打开</p>`;
     el.querySelectorAll('[data-ssw]').forEach(b => b.onclick = () => { const v = items[Number(b.dataset.ssw)]; lookupSheet(v.term, findContext(v.term, lines()), id); });
