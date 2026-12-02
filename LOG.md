@@ -1813,3 +1813,10 @@
   - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
 - 自检：NOTHING_TO_DO，装了 0 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46818868130
+
+### b221 · 2026-12-02 14:18
+- main `62fb25e`，构建 `f12a184`
+- 新合并的 PR（自 b220 起）：
+  - #656 CI：main 在跑时，PR 的界面分片让路（最多同时 2 个）（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46823528615
