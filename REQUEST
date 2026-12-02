@@ -1,3 +1,3 @@
-c26f8e76e7ebb800069fe9e03e97b0e79f879b0e c56f65d83e795ac2040694552b579093501f2adf317d499b03cebdeed1048c1c e2e light ref=build-eab2b34cb0d3 tag=b218 tools=2e47ce8709de236259420c735ab78cf820f26bba681ab2af2dc1883b3d908a4c
-# b218 main: Merge pull request #649 from Jasame/reap-children = build of eab2b34cb0d3
+4c24528a2ff63c0cbad651a88be7de43226c1ae0 5cbdff6252536ba2a237d3814cedb7e425374ed2e26e0cf8f503153752e7d964 e2e light ref=build-db45efb1b7ed tag=b219 tools=2e47ce8709de236259420c735ab78cf820f26bba681ab2af2dc1883b3d908a4c
+# b219 main: Merge pull request #654 from Jasame/ai-eval-assess-writing = build of db45efb1b7ed
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
