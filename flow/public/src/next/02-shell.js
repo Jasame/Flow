@@ -25,6 +25,10 @@
     for (const m of ms) for (const x of m.addedNodes) { const e = x.nodeType === 1 ? x : x.parentElement; if (e) EN_NEW.add(e); }
     if (EN_NEW.size && !enFrame) enFrame = requestAnimationFrame(() => { enFrame = 0; EN_NEW.forEach(e => { if (e.isConnected) markEnglish(e); }); EN_NEW.clear(); });
   }).observe(document.body, { childList: true, subtree: true });
+  // opts.side (a word looked up, a sentence explained; 30-lookup.js): from 1200 wide the sheet is a panel on the right that
+  // leaves the text beside it to read and to tap (no dimming, no locked page, focus free to go back to the text; B8's
+  // device plan, the user's pick 2026-12-01); narrower, the usual sheet.
+  const SIDE = matchMedia('(min-width:1200px)');
   // While a dialog is open (this sheet, 新手引导 08-intro.js, the tour 08-tour.js, WeChat's first-visit guide), the page
   // behind it is out of reach (欢迎页无障碍, PRODUCT-CHANGES 10): inert, which keeps the keyboard and a screen reader out
   // (Safari 15.5+, Chrome 102+), and aria-hidden for older browsers and for TalkBack, which does not go by aria-modal.
@@ -46,10 +50,6 @@
       }
     });
   }
-  // opts.side (a word looked up, a sentence explained; 30-lookup.js): from 1200 wide the sheet is a panel on the right that
-  // leaves the text beside it to read and to tap (no dimming, no locked page, focus free to go back to the text; B8's
-  // device plan, the user's pick 2026-12-01); narrower, the usual sheet.
-  const SIDE = matchMedia('(min-width:1200px)');
   function openSheet(html, onMount, opts) {
     if (sheetEl.hidden) sheetReturn = document.activeElement;
     const side = !!(opts && opts.side && SIDE.matches);
