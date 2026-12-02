@@ -183,6 +183,23 @@ TIPS = {'listening': ('逐句听写和精听', '#/library'), 'reading': ('轻松
         'grammar': ('语法混合复习', '#/mix'), 'speaking': ('口语路线的情景对话', '#/speak'), 'writing': ('写一段短文，让 AI 批改', '#/write')}
 
 
+# loop.md P3 ② (第一期, the 内测版): a change is told as 涨了 / 跌了 only past CHANGE_MIN points and with two tests of the
+# skill or more; under that it is 和上次差不多 (a guessed answer moves a 4–6 question check by 13 points). 口语、写作 are one
+# AI estimate each, and say so.
+CHANGE_MIN = 10
+AI_JUDGED = ('speaking', 'writing')
+
+
+def change(c, uid, skill, now_s, before_s):
+    """'up', 'down' or 'same' between two radar scores; None when there is nothing to compare."""
+    if now_s is None or before_s is None:
+        return None
+    tests = c.execute('SELECT COUNT(*) FROM next_assess WHERE user_id=? AND skill=?', (uid, skill)).fetchone()[0]
+    if abs(now_s - before_s) >= CHANGE_MIN and tests >= 2:
+        return 'up' if now_s > before_s else 'down'
+    return 'same'
+
+
 def radar(c, uid, now=None):
     now = now or time.time()
     g, chosen = goals(c, uid)
@@ -203,6 +220,9 @@ def radar(c, uid, now=None):
                      'prev_score': _score(prev, g[k]) if prev is not None else None, 'confidence': v['confidence'], 'source': v['source'],
                      'assessed': v['assessed'], 'due': not v['assessed'] or v['assessed'] < now - RETEST * DAY,
                      'tip': TIPS[k][0], 'href': TIPS[k][1]})
+        if nx.phase1():
+            dims[-1]['change'] = change(c, uid, k, dims[-1]['score'], dims[-1]['prev_score'])
+            dims[-1]['ai'] = k in AI_JUDGED and bool(v['assessed'])
     gap = furthest(c, uid, now)
     history = [{'created': s['created'], 'source': s['source'], 'scores': {k: _score(v, g[k]) if v is not None else None for k, v in s['scores'].items()}} for s in snaps]
     return {'dims': dims, 'goals': g, 'goals_chosen': chosen, 'gap': gap, 'history': history, 'before': before['created'] if before else None,
@@ -534,14 +554,11 @@ PATHS = {'tem': {
          'milestones': (('grammar', 'A2'), ('grammar', 'B1'), ('book', 'core'), ('radar', None))},
         {'key': 'tem4', 'title': ('备考专四', 'Preparing for TEM-4'), 'sub': ('听写、专四常考词、语法到 B2', 'Dictation, TEM-4 words, grammar to B2'),
          'radar': {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'},
-         # ('dictation', 20) joins when the passage dictation page is there (F1; scenes/dictation-page.md): the
-         # sentence-by-sentence records of today are not counted as passages (B1, 2026-12-01)
-         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('radar', None))},
+         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('dictation', 20), ('radar', None))},
         {'key': 'express', 'title': ('练表达', 'Expression'), 'sub': ('翻译、写作、泛读', 'Translation, writing, wide reading'), 'radar': {}, 'milestones': ()},
         {'key': 'tem8', 'title': ('备考专八 / 考研 / 求职', 'TEM-8, postgraduate exams, job hunting'), 'sub': ('', ''), 'radar': {}, 'milestones': ()}),
     'by_grade': {1: 'base', 2: 'tem4', 3: 'express', 4: 'tem8', 5: 'tem8'}, 'by_exam': {'tem4': 'tem4', 'tem8': 'tem8'}}}
 BOOK_NAME = {'tem4': ('专四常考词（语流自编）', 'TEM-4 words (compiled by Flow)')}  # the others by the name the word page gives them
-DICTATION_DAYS, DICTATION_PASS = 60, 0.8
 
 
 def path_schema(c):
@@ -573,10 +590,14 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
         b = vs.book_progress(c, uid, arg, p={'book': arg, 'skip_rank': memo['plan'].get('skip_rank') or 0}, rows=memo['cards'])
         return {'key': 'book-' + arg, 'title': _L(BOOK_NAME.get(arg, (vs.book_title(arg), vs.book_title(arg)))), 'n': b['started'],
                 'total': max(1, b['size'] - b['skipped']), 'open': '#/vocab'} if b else None
-    if kind == 'dictation':  # texts dictated in the last 60 days whose words were mostly right (a text counts once)
-        n = c.execute("SELECT COUNT(*) FROM (SELECT pack FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack IS NOT NULL AND created>? "
-                      'GROUP BY pack HAVING AVG(score)>=?)', (uid, now - DICTATION_DAYS * DAY, DICTATION_PASS)).fetchone()[0]
-        return {'key': 'dictation', 'title': _L(('听写 %d 篇，正确率过八成' % arg, '%d texts dictated, over 80%% right' % arg)), 'n': min(n, arg), 'total': arg, 'open': '#/library'}
+    if kind == 'dictation':
+        # 段落听写 (F1 #638, skills_service.dictation_passages): the different passages written mostly right in the last 60
+        # days. Only the passages, not the sentence-by-sentence dictation of 学一篇 (B1). Shown only when this server has
+        # passages to practise (their recordings installed), and never asking for more than there are.
+        d = __import__('skills_service').dictation_passages(c, uid)
+        total = min(arg, d.get('ready') or 0)
+        return {'key': 'dictation', 'title': _L(('听写 %d 段，正确率过八成' % total, '%d passages dictated, over 80%% right' % total)),
+                'n': min(d['n'], total), 'total': total, 'open': '#/dictation/passage'} if total else None
     if kind == 'radar' and stage['radar']:
         if 'cur' not in memo:
             memo['cur'] = current(c, uid, now)

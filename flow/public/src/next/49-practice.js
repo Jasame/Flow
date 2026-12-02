@@ -58,7 +58,8 @@
     }).catch(() => { /* the plain suggestion stays */ });
   }
   // 换个地方练 (按场景学 第一期: the 内测版 only): 随身听 (27-walk.js)
-  function walkGroup() { return S.user && phase1On() ? practiceGroup('换个地方练', practiceRow(['#/walk', '随身听', '', 'phones'], 0, 'practice-walk')) : ''; }
+  // 听写三级 (52-dictation.js): 单词、句子、段落, the same 内测版 switch
+  function walkGroup() { return S.user && phase1On() ? practiceGroup('换个地方练', practiceRow(['#/walk', '随身听', '', 'phones'], 0, 'practice-walk') + practiceRow(['#/dictation', '听写', '', 'docpen'], 0, 'practice-dictation')) : ''; }
   // 今天建议: the skill furthest from the learner's goal (能力雷达), else the words due, else today's plan. A white card
   // (its icon the one accent tile on the page) and the page's one green button under it.
   const TIP_ICON = { '#/library': 'layers', '#/easy': 'read', '#/vocab/plan': 'cal', '#/mix': 'shuffle', '#/speak': 'chat', '#/write': 'docpen', '#/': 'docpen', '#/review': 'stack' };

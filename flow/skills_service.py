@@ -9,8 +9,11 @@ Mistakes (a wrong answer, a corrected phrase in writing, a sound the AI flagged)
 same FSRS queue as words (next_cards, source='mistake'), so errors come back on the forgetting curve too.
 """
 import datetime
+import difflib
 import json
+import re
 import time
+from pathlib import Path
 
 import next_service as nx
 
@@ -665,6 +668,8 @@ def _week_more(c, uid, now, week, prev):
         now_s = ar._score(last(k, now), g[k])
         if now_s is not None:
             moves.append({'id': k, 'label': label, 'now': now_s, 'before': ar._score(last(k, week), g[k])})
+            if __import__('next_service').phase1():  # 第一期 (loop.md P3 ②): 涨 / 跌 only past the threshold
+                moves[-1]['change'] = ar.change(c, uid, k, now_s, moves[-1]['before'])
     return {'easy': {'texts': n, 'words': words, 'wpm': round(wpm) if wpm else None, 'wpm_before': round(wpm0) if wpm0 else None},
             'speaking': {'scenes_week': len(scene(week)), 'scenes_done': len(scene(0)), 'scenes_total': len(scenarios.SCENES)},
             'radar': {'moves': moves, 'tests_week': sum(1 for s in snaps if s[0] > week and s[2] != 'auto'), 'goals_chosen': chosen}}
@@ -703,4 +708,264 @@ def get(c, uid, path, q):
 def post(c, uid, path, data):
     if path == '/api/next/skill':
         return post_skill(c, uid, data)
+    if path == '/api/next/dictation/check':  # 听写三级 (the 内测版 only)
+        return dictation_check(c, uid, data) if nx.phase1() else nx.PHASE1_OFF
+    return None
+
+
+# ---------- 听写三级 (scenes/dictation-page.md, B9; A0 12-01): 单词、句子、段落, the 内测版 only ----------
+# One way to mark what was written, for all three (and the same alignment as 学一篇's 听写, 21-study-listen.js wordDiff):
+# the words of the text against the words written, each wrong one with a reason a rule can tell: missed, an extra word,
+# spelling (heard, spelt wrong), heard as another word (a homophone said so), or a weak / linked word (and, of, the …
+# said lightly, or run on from the word before). The score is the text's words written right over its words.
+
+DICT_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'tem4.json'
+DICT_TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
+DICT_WEAK = set('a an the and but or of to for from at in on as than that them him her his us your you can could would '
+                'should will shall have has had was were is are am be been do does some there'.split())
+DICT_SAME = [set(g.split()) for g in (
+    "there their they're", 'to too two', 'here hear', 'right write', 'know no', 'new knew', 'its it\'s', "your you're",
+    'weather whether', 'whole hole', 'buy by bye', 'see sea', 'week weak', 'meet meat', 'piece peace', 'son sun', 'one won',
+    'for four', 'eight ate', 'which witch', 'wear where', 'hour our', 'break brake', 'flower flour', 'road rode',
+    'sale sail', 'mail male', 'pair pear', 'plain plane', 'red read', 'tail tale', 'wait weight', 'way weigh', 'cell sell')]
+DICT_PASSAGES_TOTAL = 20  # 「听写 20 段，正确率过八成」 (B9's milestone)
+_DICT = {'mtime': None, 'items': []}
+
+
+def dictation_texts():
+    """The 段落 of 备考专四 (B4, corpus_data/tem4.json 'dictation'); [] when the file is not on this server."""
+    try:
+        m = DICT_FILE.stat().st_mtime
+    except OSError:
+        return []
+    if _DICT['mtime'] != m:
+        _DICT['items'], _DICT['mtime'] = json.loads(DICT_FILE.read_text(encoding='utf-8')).get('dictation', []), m
+    return _DICT['items']
+
+
+def _near(a, b):
+    """Spelt wrong rather than heard wrong: most letters the same."""
+    return len(a) >= 3 and difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.7
+
+
+def _same(a, b):
+    return any(a in s and b in s for s in DICT_SAME)
+
+
+def _pairs(es, gs):
+    """Which written word goes with which word of the text inside a run where they differ (「in an hour」 written
+    「in our」: hour–our, an missed), in order: the pairing with the most letters in common (a homophone counts as
+    a whole match), each side used once."""
+    sim = lambda a, b: 1.0 if _same(a, b) else difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+    n, m = len(es), len(gs)
+    best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            best[i][j] = max(best[i + 1][j], best[i][j + 1], sim(es[i], gs[j]) + best[i + 1][j + 1])
+    out, i, j = [], 0, 0
+    while i < n and j < m:
+        if best[i][j] == sim(es[i], gs[j]) + best[i + 1][j + 1] and (sim(es[i], gs[j]) >= 0.4 or n == m):
+            out.append((i, j)); i += 1; j += 1
+        elif best[i][j] == best[i + 1][j]:
+            i += 1
+        else:
+            j += 1
+    return out
+
+
+def dictation_marks(target, typed):
+    """{'words': [{w, ok} | {w, ok: False, why, wrote?} | {extra}], 'right', 'of', 'score'} in the text's order."""
+    exp = DICT_TOKEN.findall((target or '').replace('’', "'"))  # a curly apostrophe (don’t) is the straight one typed
+    got = DICT_TOKEN.findall((typed or '').replace('’', "'"))
+    lo_e, lo_g = [w.lower() for w in exp], [w.lower() for w in got]
+    out = []
+
+    def missed(i):
+        w = lo_e[i]
+        prev = lo_e[i - 1] if i else ''
+        if w in DICT_WEAK:
+            return {'w': exp[i], 'ok': False, 'why': 'weak'}
+        if prev and prev[-1] not in 'aeiouy' and w[0] in 'aeiou':  # run on from the word before (look at it, an apple)
+            return {'w': exp[i], 'ok': False, 'why': 'link', 'prev': exp[i - 1]}
+        return {'w': exp[i], 'ok': False, 'why': 'missing'}
+
+    for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, lo_e, lo_g, autojunk=False).get_opcodes():
+        if op == 'equal':
+            out += [{'w': exp[i], 'ok': True} for i in range(a1, a2)]
+        elif op == 'delete':
+            out += [missed(i) for i in range(a1, a2)]
+        elif op == 'insert':
+            out += [{'extra': got[j]} for j in range(b1, b2)]
+        else:
+            pairs = dict((a1 + i, b1 + j) for i, j in _pairs(lo_e[a1:a2], lo_g[b1:b2]))
+            used, j0 = set(pairs.values()), b1
+            for i in range(a1, a2):
+                if i not in pairs:
+                    out.append(missed(i))
+                    continue
+                j = pairs[i]
+                out += [{'extra': got[x]} for x in range(j0, j) if x not in used]
+                j0 = j + 1
+                e, g = lo_e[i], lo_g[j]
+                # close and no word: spelt wrong (borow); a real word written is a word heard (loom for room, our for hour)
+                why = ('same' if _same(e, g) else 'spelling' if _near(e, g) and not nx.lookup(g)
+                       else 'weak' if e in DICT_WEAK else 'heard')
+                out.append({'w': exp[i], 'ok': False, 'why': why, 'wrote': got[j]})
+            out += [{'extra': got[x]} for x in range(j0, b2) if x not in used]
+    right = sum(1 for x in out if x.get('ok'))
+    return {'words': out, 'right': right, 'of': len(exp), 'score': round(right / len(exp), 3) if exp else 0.0}
+
+
+def _dictation_voices(pid):
+    """The voices this passage is recorded in on this server (all three files of a voice present)."""
+    return [v for v in nx.VOICES if all(nx.audio_file(v, pid + s, x) for s, x in (('', 'json'), ('', 'm4a'), ('-slow', 'm4a')))]
+
+
+def _dictation_best(c, uid, since=0):
+    """{passage id: best score} of the learner's passage dictations since then."""
+    return {r['pack']: r['best'] for r in c.execute(
+        "SELECT pack, MAX(score) best FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack LIKE 'tem4-dict-%' AND created>=? GROUP BY pack",
+        (uid, since))}
+
+
+def dictation_passages(c, uid, days=60, min_score=0.8):
+    """For 「听写 20 段，正确率过八成」 (B9's path page): the different passages written at min_score or better in the last
+    days (a passage done again counts once, its best try); ready: how many can be practised on this server now (their
+    recordings installed), so the milestone shows only when there is something behind it."""
+    best = _dictation_best(c, uid, time.time() - days * 86400) if uid else {}
+    ready = sum(1 for t in dictation_texts() if _dictation_voices(t['id']))
+    return {'n': sum(1 for s in best.values() if s >= min_score - 1e-9), 'total': DICT_PASSAGES_TOTAL, 'ready': ready}
+
+
+def _dictation_words(c, uid, n=10):
+    """单词: today's words (due, then new in the plan) and those forgotten in the last 14 days, with a recording; the word
+    itself stays on the server until it is checked (the page has its card id and its sound only)."""
+    vs = __import__('vocab_service')
+    now, out, seen = time.time(), [], set()
+    rows = c.execute("SELECT r.card FROM next_reviews r JOIN next_cards k ON k.id=r.card WHERE r.user_id=? AND r.rating='again' AND r.created>? "
+                     "AND k.kind='word' ORDER BY r.created DESC", (uid, now - 14 * 86400)).fetchall()
+    ids = [r[0] for r in rows]
+    ids += [r[0] for r in c.execute("SELECT id FROM next_cards WHERE user_id=? AND kind='word' AND due<=? AND COALESCE(known,0)=0 ORDER BY due LIMIT 40",
+                                    (uid, now + 86400))]
+    for cid in ids:
+        if cid in seen:
+            continue
+        seen.add(cid)
+        r = c.execute("SELECT id, norm FROM next_cards WHERE id=? AND user_id=?", (cid, uid)).fetchone()
+        audio = vs.word_audio(r['norm']) if r and r['norm'] and ' ' not in r['norm'] else {}
+        if audio:
+            out.append({'id': r['id'], 'audio': audio})
+        if len(out) == n:
+            break
+    return out
+
+
+def _dictation_sentences(c, uid, level, n=5):
+    """句子: the dictation sentence (dictation_index) of featured texts with a recording, the learner's level first (else
+    the nearest one recorded), texts they studied first; each as its text and sentence number, played from the
+    text's narration (NAR)."""
+    lab = __import__('lab_service')
+    studied = {r[0] for r in c.execute("SELECT DISTINCT pack FROM next_progress WHERE user_id=?", (uid,))}
+    voices, version = nx.audio_index()
+    picks = []
+    for _, p in nx._public_packs(c):
+        if not voices.get(p['id']) or nx.cefr(p) not in LEVELS or type(p.get('dictation_index')) is not int:
+            continue
+        try:
+            line = lab.dictation_line(p)
+        except (IndexError, KeyError):
+            continue
+        ss = nx.sentences(p['body'])
+        if line not in ss:
+            continue
+        picks.append((abs(LEVELS.index(nx.cefr(p)) - LEVELS.index(level if level in LEVELS else 'B1')), p['id'] not in studied, p['id'], ss.index(line), p))
+    picks.sort(key=lambda x: x[:3])
+    done = {r[0] for r in c.execute("SELECT DISTINCT pack FROM next_skill_events WHERE user_id=? AND kind='dictation'", (uid,))}
+    near = [x for x in picks if x[0] == picks[0][0]] if picks else []  # the nearest level there is
+    fresh = [x for x in near if x[2] not in done] or near
+    return [{'pack': pid, 'i': i, 'title': p.get('title_en') or p['title'], 'voices': voices[pid], 'version': version}
+            for _, _, pid, i, p in fresh[:n]]
+
+
+def dictation_overview(c, uid):
+    level = (nx.profile(c, uid) or {}).get('level') or 'B1'
+    texts = dictation_texts()
+    best = _dictation_best(c, uid)
+    # 上次 and 做过 count 学一篇's 听写 too (the same sentences, /api/next/skill kind dictation): written once is written
+    last = c.execute("SELECT score FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack NOT LIKE 'tem4-dict-%' ORDER BY id DESC LIMIT 1",
+                     (uid,)).fetchone()
+    passages = [t for t in texts if _dictation_voices(t['id'])]
+    return {'word': {'n': len(_dictation_words(c, uid))},
+            'sentence': {'n': len(_dictation_sentences(c, uid, 'C1' if level == 'C1' else level)), 'last': last[0] if last else None},
+            'passage': {'n': len(passages), 'done': len([t for t in passages if t['id'] in best]), 'of': len(passages),
+                        'milestone': dictation_passages(c, uid)}}
+
+
+def dictation_passage(c, uid, pid=''):
+    """One passage to write (the one asked for, else the first not done yet): no text before it is checked."""
+    texts = [t for t in dictation_texts() if _dictation_voices(t['id'])]
+    if not texts:
+        return {'error': '还没有段落'}, 404
+    best = _dictation_best(c, uid)
+    t = next((x for x in texts if x['id'] == pid), None) if pid else next((x for x in texts if x['id'] not in best), texts[0])
+    if not t:
+        return {'error': '没有这一段'}, 404
+    k = texts.index(t)
+    return {'id': t['id'], 'title': t['title'], 'title_en': t.get('title_en', ''), 'level': t.get('level', ''), 'words': len(DICT_TOKEN.findall(t['text'].replace('’', "'"))),
+            'chunks': len(t.get('chunks') or []), 'voices': _dictation_voices(t['id']), 'version': nx.audio_index()[1], 'index': k + 1, 'of': len(texts),
+            'best': best.get(t['id']), 'next': texts[(k + 1) % len(texts)]['id']}, 200
+
+
+def dictation_check(c, uid, data):
+    """Mark what was written: 单词 (a word card), 句子 (a text's sentence), 段落 (a passage). 句子 and 段落 are listening
+    evidence (next_skill_events dictation: the radar, 建议换水平); 单词 is spelling, not counted there."""
+    level, typed = data.get('level'), data.get('typed') if isinstance(data.get('typed'), str) else ''
+    typed = typed[:2000]
+    if level == 'word':
+        cid = data.get('id') if type(data.get('id')) is int and 0 < data.get('id') < 2 ** 62 else -1
+        r = c.execute("SELECT norm FROM next_cards WHERE id=? AND user_id=? AND kind='word'", (cid, uid)).fetchone()
+        if not r:
+            return {'error': '没有这个词'}, 404
+        out = dictation_marks(r['norm'], typed)
+        extra = sum(1 for x in out['words'] if 'extra' in x)
+        if extra:  # one word asked: guesses written beside it do not make it right
+            out['score'] = round(out['right'] / (out['of'] + extra), 3)
+        return {**out, 'text': r['norm']}, 200
+    if level == 'sentence':
+        row = nx._pack_row(c, uid, str(data.get('pack', '')))
+        i = data.get('i')
+        if not row or type(i) is not int or not 0 <= i < 10000:
+            return {'error': '没有这一句'}, 404
+        p = json.loads(row['content'])
+        ss = nx.sentences(p['body'])
+        if not 0 <= i < len(ss):
+            return {'error': '没有这一句'}, 404
+        text = re.sub(r'^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+', '', ss[i])  # a speaker's name is shown, not read
+        out = dictation_marks(text, typed)
+        log(c, uid, 'listening', 'dictation', out['score'], nx.cefr(p), p['id'])
+        return {**out, 'text': text}, 200
+    if level == 'passage':
+        t = next((x for x in dictation_texts() if x['id'] == data.get('id')), None)
+        if not t:
+            return {'error': '没有这一段'}, 404
+        out = dictation_marks(t['text'], typed)
+        log(c, uid, 'listening', 'dictation', out['score'], t.get('level') if t.get('level') in LEVELS else None, t['id'])
+        return {**out, 'text': t['text'], 'chunks': t.get('chunks') or [], 'best': max(out['score'], _dictation_best(c, uid).get(t['id']) or 0)}, 200
+    return {'error': '听写的级别不对'}, 400
+
+
+def dictation_get(c, uid, path, q):
+    if not nx.phase1():
+        return nx.PHASE1_OFF
+    if not uid:
+        return {'error': '请先登录'}, 401
+    if path == '/api/next/dictation':
+        return dictation_overview(c, uid), 200
+    if path == '/api/next/dictation/word':
+        return {'items': _dictation_words(c, uid)}, 200
+    if path == '/api/next/dictation/sentence':
+        level = (nx.profile(c, uid) or {}).get('level') or 'B1'
+        return {'items': _dictation_sentences(c, uid, level)}, 200
+    if path == '/api/next/dictation/passage':
+        return dictation_passage(c, uid, (q.get('id') or [''])[0])
     return None

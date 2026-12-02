@@ -66,9 +66,13 @@ flow/content_v09.py
 flow/content_v30.py
 flow/content_v50.py
 flow/core_words.py
+flow/corpus_data/CMUDICT-LICENSE.txt
 flow/corpus_data/ECDICT-LICENSE.txt
 flow/corpus_data/NGSL-LICENSE.txt
+flow/corpus_data/PRON-MODEL-LICENSE-Apache-2.0.txt
+flow/corpus_data/PRON-NOTICE.txt
 flow/corpus_data/ai-eval.json
+flow/corpus_data/cmudict.dict
 flow/corpus_data/dictionary-flow.json
 flow/corpus_data/ecdict-flow.json
 flow/corpus_data/graded-packs.json
@@ -88,6 +92,8 @@ flow/corpus_data/pilot/audio/c67814163b74dcfcffbd.m4a
 flow/corpus_data/pilot/audio/cbe83da54b5578a2889b.m4a
 flow/corpus_data/pilot/flow-pack-001.json
 flow/corpus_data/pilot/pilot-001-audio.json
+flow/corpus_data/pron-scorer.json
+flow/corpus_data/pron-vocab.json
 flow/corpus_data/revised-packs.json
 flow/corpus_data/shadow-eval.json
 flow/corpus_data/tem4.json
@@ -388,6 +394,7 @@ flow/tests/test_corpus_v5.py
 flow/tests/test_daily_knowledge.py
 flow/tests/test_daily_line.py
 flow/tests/test_daily_pause.py
+flow/tests/test_dictation.py
 flow/tests/test_evidence.py
 flow/tests/test_exam_mistakes.py
 flow/tests/test_exam_sprint.py

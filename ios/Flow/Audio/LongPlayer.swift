@@ -24,6 +24,11 @@ final class LongPlayer: NSObject {
         var src: URL?
         var alt: URL?
         var sentences: [Span] = []
+        /// 随身听: the lesson's chapters (`chapters: [{title, start, end}]`) are what the lock screen and the buttons move by,
+        /// as the sentences are for a text: sentences[i] is chapters[i]'s span, `i` and `n` count chapters
+        var chapters: [String] = []
+        var pinUntil: Date?        // `pin: {expires}`: the file stays on the phone until then (Lessons)
+        var duration: Double?      // the whole file's length, when the page says
         var texts: [String] = []
         var urls: [String?] = []   // the page's known address per sentence (its SV address book, `items`), nil: ask the server
         var voice = "us-f"
@@ -56,11 +61,20 @@ final class LongPlayer: NSObject {
             }
             src = abs(o["src"])
             alt = abs(o["alt"])
-            sentences = ((o["sentences"] as? [Any]) ?? []).compactMap { x in
+            if let list = o["chapters"] as? [Any], !list.isEmpty {
+                for x in list {
+                    guard let d = x as? [String: Any], let s = Bridge.double(d["start"]), let e = Bridge.double(d["end"]), e > s else { continue }
+                    sentences.append(Span(s: s, e: e))
+                    chapters.append(((d["title"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+                duration = Bridge.double(o["duration"])
+                if let p = o["pin"] as? [String: Any], let t = Bridge.double(p["expires"] ?? p["until"]), t > 0 { pinUntil = Date(timeIntervalSince1970: t) }
+            }
+            if sentences.isEmpty { sentences = ((o["sentences"] as? [Any]) ?? []).compactMap { x in
                 if let p = x as? [Any], p.count >= 2, let s = Bridge.double(p[0]), let e = Bridge.double(p[1]) { return Span(s: s, e: e) }
                 if let d = x as? [String: Any], let s = Bridge.double(d["s"]), let e = Bridge.double(d["e"]) { return Span(s: s, e: e) }
                 return nil
-            }
+            } }
             if let items = o["items"] as? [Any] {  // [{text, url}]: url what the page's address book has, null: not known
                 for x in items {
                     guard let d = x as? [String: Any], let t = d["text"] as? String else { continue }
@@ -193,7 +207,7 @@ final class LongPlayer: NSObject {
         if let src = r.src {
             if let v = Packs.voice(of: src) { UserDefaults.standard.set(v, forKey: "packs.voice") }  // the next 离线朗读包 in it
             // no connection and no copy in the app: the page plays it from its own (存到手机, sw.js), as in Safari
-            if Self.handBack(kept: Packs.shared.local(for: src) != nil, online: Packs.shared.online) {
+            if Self.handBack(kept: Packs.shared.local(for: src) != nil || Lessons.shared.local(for: src) != nil, online: Packs.shared.online) {
                 return ["ok": false, "why": "offline", "message": "现在没网，这篇的录音没存到 App 里，先在页面里放"]
             }
         }
@@ -216,6 +230,11 @@ final class LongPlayer: NSObject {
         guard AudioSessionManager.shared.activate() else {
             req = nil
             return ["ok": false, "why": "session", "message": "现在放不了声音（可能正在通话）"]
+        }
+        if let src = r.src, let until = r.pinUntil, until > Date(), Lessons.shared.local(for: src) == nil, Packs.shared.local(for: src) == nil {
+            set(.waiting)  // the lesson is put on the phone first (a few MB), then it plays from there, with no network too
+            _ = await Lessons.shared.keep(src, until: until, site: site)  // not kept: it is played from the site
+            guard token == tok, req != nil else { return ["ok": false, "why": "stopped"] }
         }
         if let src = r.src {
             await load(src)
@@ -404,12 +423,12 @@ final class LongPlayer: NSObject {
     }
 
     /// The scrubber on the lock screen (a recording straight through)
-    func scrub(to t: Double) {
+    func scrub(to t: Double, why: Why = .remote) {
         guard let r = req, r.straight else { return }
         seekTo(t)
         if let i = Self.sentence(at: t, in: r.sentences) ?? Self.sentenceAfter(t, in: r.sentences) { index = i }
         save(time: t)
-        set(state, why: .remote)
+        set(state, why: why)
     }
 
     /// 复读 changed on the page while it plays: rep (times each sentence), gap, rate
@@ -447,6 +466,7 @@ final class LongPlayer: NSObject {
             o["key"] = r.key
             o["n"] = r.count
             o["title"] = r.title
+            if r.chapters.indices.contains(index) { o["chapter"] = r.chapters[index] }  // 随身听: the chapter's title (as on Android)
             if r.src != nil { o["t"] = player.currentTime().seconds.finiteOr(0) }
             o["rate"] = Self.shown(r.rate)
             o["rep"] = r.rep
@@ -471,7 +491,7 @@ final class LongPlayer: NSObject {
 
     private func load(_ src: URL) async {
         let asset: AVURLAsset
-        if let kept = Packs.shared.local(for: src) {  // 离线朗读包: the copy on this phone, the same recording
+        if let kept = Packs.shared.local(for: src) ?? Lessons.shared.local(for: src) {  // 离线朗读包, 随身听's lesson: the copy on this phone
             asset = AVURLAsset(url: kept)
         } else {
             let cookies = AppConfig.isOwn(src) ? await site.cookies(for: src) : []
@@ -751,8 +771,9 @@ final class LongPlayer: NSObject {
         state = s
         guard let r = req else { return }
         let t = r.src != nil ? player.currentTime().seconds.finiteOr(0) : nil
-        LockScreen.show(LockScreen.Now(key: r.key, title: r.title, i: index, n: r.count, elapsed: r.straight ? t : nil,
-                                       duration: r.straight ? r.sentences.last?.e : nil, rate: r.rate, playing: s == .playing || s == .waiting,
+        LockScreen.show(LockScreen.Now(key: r.key, title: r.title, i: index, n: r.count,
+                                       section: r.chapters.indices.contains(index) ? r.chapters[index] : nil, elapsed: r.straight ? t : nil,
+                                       duration: r.straight ? (r.duration ?? r.sentences.last?.e) : nil, rate: r.rate, playing: s == .playing || s == .waiting,
                                        waiting: s == .waiting, interrupted: s == .paused && lastWhy == .interrupted, repeatOne: repeatOne))
         var o = snapshot()
         if let why { o["why"] = why.rawValue }

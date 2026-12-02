@@ -183,6 +183,57 @@ class PlannerTest {
         assertFalse(x.paused)
     }
 
+    // ---- 随身听 reminder (GET /api/next/remind)
+    private fun walkInput(hour: Int = 7, path: String = "#/walk", day: String = "2026-11-25") =
+        input { app = true; walk = Planner.Walk(hour, "今天的随身听", "10 分钟，路上听完。", path, day) }
+
+    @Test fun walkReminderIsTodayWhenTheHourIsAhead() {
+        val s = Planner.slots(walkInput(), at(25, 6, 0), zone).filter { it.id.startsWith("walk-") }
+        assertEquals(listOf("walk-2026-11-25"), s.map { it.id })
+        assertEquals(at(25, 7).toEpochMilli(), s[0].at)
+        assertEquals("#/walk", s[0].path)
+    }
+
+    @Test fun walkReminderIsTomorrowWhenTheHourHasPassed() {
+        val s = Planner.slots(walkInput(), at(25, 8, 0), zone).filter { it.id.startsWith("walk-") }
+        assertEquals(listOf("walk-2026-11-26"), s.map { it.id })
+    }
+
+    @Test fun walkReminderIsGoodForADayOrTwoAndNoLonger() {
+        // said on the 25th: still good on the 25th (ahead) and the 26th (passed), not on the 27th
+        
+        assertEquals(listOf("walk-2026-11-26"), Planner.slots(walkInput(), at(26, 6, 0), zone).filter { it.id.startsWith("walk-") }.map { it.id })
+        assertTrue(Planner.slots(walkInput(), at(27, 6, 0), zone).none { it.id.startsWith("walk-") })
+        assertTrue("no day, no reminder", Planner.slots(walkInput(day = ""), at(25, 6, 0), zone).none { it.id.startsWith("walk-") })
+    }
+
+    @Test fun walkReminderNeedsAppRemindersAndAnAgreedAccount() {
+        assertTrue(Planner.slots(walkInput().copy(app = false), at(25, 6, 0), zone).isEmpty())
+        assertTrue(Planner.slots(walkInput().copy(paused = true), at(25, 6, 0), zone).isEmpty())
+    }
+
+    @Test fun walkFromTheSiteAnswer() {
+        val a = JSONObject("""{"slot":"morning","hour":7,"place":"walk","mail":false,"today":{"title":"今天的随身听","body":"十分钟","url":"#/walk"}}""")
+        val x = Planner.walk(a, input { app = true }, java.time.LocalDate.of(2026, 11, 25))
+        assertEquals(Planner.Walk(7, "今天的随身听", "十分钟", "#/walk", "2026-11-25"), x.walk)
+        assertTrue("nothing to say: no reminder", Planner.walk(JSONObject("""{"hour":7,"today":null}"""), x).walk == null)
+        assertTrue("no hour (not asked yet): none", Planner.walk(JSONObject("""{"slot":null,"hour":null,"today":{"title":"a","body":"b","url":"#/"}}"""), x).walk == null)
+    }
+
+    @Test fun walkPathIsOnlyTheSitesOwnPage() {
+        for (bad in listOf("https://evil.example/x", "//evil", "/walk", "javascript:alert(1)", "#/a b", "")) {
+            val a = JSONObject().put("hour", 7).put("today", JSONObject().put("title", "t").put("body", "b").put("url", bad))
+            assertEquals("path $bad", "#/", Planner.walk(a, input()).walk!!.path)
+        }
+    }
+
+    @Test fun walkIsKeptAndForgottenWithTheAccount() {
+        val x = walkInput()
+        assertEquals(x.walk, Planner.Input.fromJson(x.toJson()).walk)
+        assertNull("another account: its reminder goes", Planner.signedOut(x).walk)
+        assertNull(Planner.paused(x).walk)
+    }
+
     @Test fun signedOutKeepsOnlyThePlan() {
         val x = Planner.signedOut(input { planHour = 8 })
         val s = Planner.slots(x, at(25, 7), zone)

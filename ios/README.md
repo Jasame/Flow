@@ -122,6 +122,8 @@ App 打开、回到前台、切到后台、以及 iOS 每天叫醒它几次时�
 |---|---|---|---|
 | 锁屏上的学习按钮（iOS 27） | 开 | 锁屏、灵动岛、控制中心上除了播放暂停、上一句下一句，还能调语速 0.75× / 1× / 1.25×、单句循环、退回 5 秒 | `Audio/LockScreen27.swift`（NowPlaying 框架的 MediaSession） |
 | 来电以后接着放 | 开 | 来电、Siri、闹钟以后系统说可以就接着放（iOS 27 用新的 resumptionRecommendation）；关了就停在那里 | `LongPlayer.resumption` |
+| 随身听的课（第一期 3a） | 内测版 | 网页的随身听页（`#/walk`）调 `audio.play({chapters, pin})`：一节课一个文件，按章走，锁屏写章名，当天的课存到手机上没网也能放（`pin.expires` 删） | `Audio/Lessons.swift`、`LongPlayer` |
+| 统一提醒（第一期 1e） | 内测版 | 站上 `GET /api/next/remind` 有就用一条本地通知代替单词和每天计划提醒，内容取 `today`；404 照旧 | `Remind/RemindUnified.swift` |
 | 离线朗读包 | 关 | 连着 Wi-Fi 时把今天要学的 3 篇录音存到手机上（和网页「存到手机」同样三篇），没网时 App 也能放；7 天删，关掉全删 | `Audio/Packs.swift` |
 | 复习时的轻触震动（第二组） | 开 | 网页调 `app.haptic`（复习打分、做题答对答错）时手机轻轻一震 | `Features/Haptics.swift` |
 | 省电时少做事（第二组） | 开 | 低电量模式或 iOS 27 提示省资源时：朗读少提前做一句、离线包不在前台下、网页少预载（`frugal`） | `Features/Frugal.swift` |

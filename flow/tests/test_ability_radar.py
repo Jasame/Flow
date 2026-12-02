@@ -138,6 +138,35 @@ class RadarTests(unittest.TestCase):
             self.assertNotIn('use_level', r)  # 语流: the answer as before
         nx.phase1_use('')
 
+    def test_on_the_beta_a_change_is_told_only_past_the_threshold(self):
+        """loop.md P3 ② (第一期): 涨 / 跌 only with a change of 10 or more and two tests of the skill or more, else 差不多;
+        口语、写作 say they are one AI estimate; off (语流): no change field."""
+        import skills_service as sk
+        self.addCleanup(nx.phase1_use, '')
+        AR.set_goals(self.c, 1, {'goals': {'reading': 'B2', 'speaking': 'B2'}})
+        back = lambda: (self.c.execute('UPDATE next_assess SET created=created-10*86400'), self.c.execute('UPDATE next_radar SET created=created-10*86400'), self.c.commit())
+        dim = lambda k: next(d for d in AR.radar(self.c, 1)['dims'] if d['id'] == k)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            self.assertIsNone(AR.change(self.c, 1, 'reading', 50, None))
+            AR.record(self.c, 1, 'reading', 40); back()
+            self.assertEqual(AR.change(self.c, 1, 'reading', 70, 50), 'same')  # one test only: not told yet
+            AR.record(self.c, 1, 'reading', 45); back()
+            AR.record(self.c, 1, 'reading', 60)
+            d = dim('reading')
+            self.assertGreaterEqual(d['score'] - d['prev_score'], 10)
+            self.assertEqual((d['change'], d['ai']), ('up', False))
+            self.assertEqual(AR.change(self.c, 1, 'reading', 55, 50), 'same')  # under 10 points
+            self.assertEqual(AR.change(self.c, 1, 'reading', 40, 55), 'down')
+            AR.record(self.c, 1, 'speaking', 50)
+            self.assertTrue(dim('speaking')['ai'])
+            moves = sk.report(self.c, 1)['radar']['moves']
+            self.assertTrue(all('change' in m for m in moves), moves)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            self.assertNotIn('change', dim('reading'))
+            self.assertFalse(any('change' in m for m in sk.report(self.c, 1)['radar']['moves']))
+
     def test_vocabulary_test_and_starting_check_feed_the_radar(self):
         vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 10, 'retention': 0.9})
         items = vs.test_items(seed=1)['items']
@@ -274,13 +303,21 @@ class RadarTests(unittest.TestCase):
             self.c.execute('DELETE FROM next_goals'); self.c.commit()
             self.assertIn('语流自编', ms['book-tem4']['title']); self.assertIn('语流估算', ms['radar']['title'])  # D2's wording
             self.assertNotIn('官方', json.dumps(p, ensure_ascii=False)); self.assertNotIn('真题', json.dumps(p, ensure_ascii=False))
-            # three texts dictated: two mostly right (one of them twice, counted once), one not
+            # 听写 counts passages only (skills_service.dictation_passages), shows only when this server has passages
+            # to practise, and never asks for more than there are; the sentence dictation of 学一篇 is not counted
             now = time.time()
-            for pack, score, ago in (('t1', 0.9, 1), ('t1', 0.85, 2), ('t2', 0.95, 3), ('t3', 0.4, 1), ('t4', 0.9, 90)):
-                self.c.execute("INSERT INTO next_skill_events(user_id, skill, kind, score, pack, created) VALUES(1, 'listening', 'dictation', ?, ?, ?)", (score, pack, now - ago * 86400))
+            self.c.execute("INSERT INTO next_skill_events(user_id, skill, kind, score, pack, created) VALUES(1, 'listening', 'dictation', 0.95, 'some-text', ?)", (now - 86400,))
             self.c.commit()
-            dic = AR._milestone(self.c, 1, 'dictation', 20, AR.PATHS['tem']['stages'][1], {}, now)
-            self.assertEqual(dic['n'], 2)  # the one 90 days ago is too old (kept for when the passage page counts)
+            tem4 = AR.PATHS['tem']['stages'][1]
+            sk = __import__('skills_service')
+            self.assertEqual(sk.dictation_passages(self.c, 1)['n'], 0)  # a sentence of 学一篇 is not a passage
+            for got, want in (({'n': 3, 'total': 20, 'ready': 0}, None), ({'n': 3, 'total': 20, 'ready': 12}, (3, 12, '听写 12 段，正确率过八成')),
+                              ({'n': 25, 'total': 20, 'ready': 30}, (20, 20, '听写 20 段，正确率过八成'))):
+                with patch.object(sk, 'dictation_passages', return_value=got):
+                    m = AR._milestone(self.c, 1, 'dictation', 20, tem4, {}, now)
+                    self.assertEqual(m and (m['n'], m['total'], m['title']), want)
+                    self.assertEqual('dictation' in [x['key'] for x in AR.path(self.c, 1)['milestones']], bool(want))
+            self.assertEqual(AR._milestone(self.c, 1, 'dictation', 20, tem4, {}, now), None if not sk.dictation_passages(self.c, 1)['ready'] else AR._milestone(self.c, 1, 'dictation', 20, tem4, {}, now))
             # a word of the book reviewed once counts; a card not yet studied does not
             vs = __import__('vocab_service')
             two = [w for _, w in vs.book_words()['tem4'][-2:]]

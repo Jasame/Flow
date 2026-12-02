@@ -219,6 +219,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'leaver': ('B1', 'work', ['work', 'science']),  # 注销账号 in tools/ui_test.py (learner_run)
             'returning': ('B1', 'work', ['work']),  # an older account signing in from the start page (start_run)
             'who': ('B1', 'work', ['work']),  # 你现在是…… (第一期 1a, start_run): not said yet
+            'remind': ('B1', 'work', ['work']),  # 提醒统一 (第一期 1e, start_run)
             'adapt': ('B1', 'work', ['work']),  # 测评自适应 and 用 B2 学 (第一期, start_run)
             'a11y': ('B1', 'work', ['work', 'science']),  # the screen-reader and contrast audit (a11y_run)
             'pile': ('B1', 'work', ['work', 'science']),  # back from a break: reviews piled up (backlog_run)
