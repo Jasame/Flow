@@ -1764,3 +1764,10 @@
   - #645 发音打分接到跟读和单词读音（只在内测版）（操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46792126234
+
+### b215 · 2026-12-02 12:11
+- main `15a2da4`，构建 `943e0c0`
+- 新合并的 PR（自 b214 起）：
+  - #643 随身听：在语流 App 里交给 App 播放（内测版）（听和说、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46807852829
