@@ -1,3 +1,3 @@
-6bc582e3097434ec75ea794270f309b081be8db4 391bcbc39a0b69186c4c8b98057d696bfb1d8a16271905484c24e573b3bbd669 e2e light ref=build-13e220c8df5b tag=b222 tools=2e47ce8709de236259420c735ab78cf820f26bba681ab2af2dc1883b3d908a4c
-# b222 main: Merge pull request #659 from Jasame/fix-0011-assess-2 = build of 13e220c8df5b
+2ede9a23b29650a47e595f9da0533bb33cc2d841 569257c9de89e6e9424e1693e4c44a51c5dc451c6e0f0bf853e11fdf7336e1b6 e2e light ref=build-59be51148e05 tag=b223 tools=2e47ce8709de236259420c735ab78cf820f26bba681ab2af2dc1883b3d908a4c
+# b223 main: 桌面版提醒说今天的计划（内测版）：按 /api/next/remind 的 today 发本地通知 (#639) = build of 59be51148e05
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
