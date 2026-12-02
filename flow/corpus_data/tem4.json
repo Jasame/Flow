@@ -1,5 +1,5 @@
 {
- "notice": "备考专四的练习内容（语流自编，AI 生成，不是考试原题）。dictation：听写段落，chunks 是意群。pron_lessons：语音小课 20 节，每节一条规律、6 条示范（text 是要读的内容，mark 标出连读、重音、语调等，note 是说明）、3 句跟读、3 道听辨题（audio 是要播放的内容）。录音由 AI 合成（Kokoro），不进仓库。",
+ "notice": "备考专四的练习内容（语流自编，AI 生成，不是考试原题）。dictation：听写段落，chunks 是意群；录音每段两种：常速一遍，按意群慢读一遍（每个意群后留书写时间），页面按「常速 → 意群慢读 → 常速」播放。pron_lessons：语音小课 20 节，每节一条规律、6 条示范（text 是要读的内容，mark 标出连读、重音、语调等，note 是说明）、3 句跟读、3 道听辨题（audio 是要播放的内容）。pron_clips.ids：小课里每段要读的内容对应的录音 id，录音在 /audio/<声音>/<id>.m4a，声音见 pron_clips.voices。录音由 AI 合成（Kokoro），不进仓库。",
  "dictation": [
   {
    "id": "tem4-dict-01",
@@ -1298,7 +1298,7 @@
    "id": "pron-stress-2",
    "group": "单词重音",
    "title": "长单词：后缀会移动重音",
-   "rule": "很多后缀会把重音「拉」到固定的位置：-tion、-sion、-ic 前面的音节重读（eduˈcation、ecoˈnomic），-ity 前面的音节重读（aˈbility）。同一个词根加上不同后缀，重音会移动：ˈphotograph、phoˈtographer、photoˈgraphic。",
+   "rule": "很多后缀会把重音「拉」到固定的位置：-tion、-sion、-ic 结尾的词，紧挨在后缀前面的那个音节重读（eduˈcation、ecoˈnomic）；-ity 结尾的词也是紧挨在后缀前面的那个音节重读（aˈbility）。同一个词根加上不同后缀，重音会移动：ˈphotograph、phoˈtographer、photoˈgraphic。",
    "tip": "遇到长单词，先看后缀，往往就能猜到重音。",
    "demos": [
     {
@@ -1374,7 +1374,7 @@
    "group": "单词重音",
    "title": "复合词和词组：重音一换，意思就变",
    "rule": "复合名词的重音一般在第一部分：ˈblackboard（黑板）、ˈgreenhouse（温室）。形容词加名词组成的词组，重音一般在名词上：a black ˈboard（一块黑色的板子）、a green ˈhouse（一栋绿色的房子）。",
-   "tip": "听到重音在前，多半是一个固定的东西；重音在后，多半是在描述颜色、大小等特点。",
+   "tip": "听到重音在前，多半是一样东西的名称；重音在后，多半是在描述颜色、大小等特点。",
    "demos": [
     {
      "text": "blackboard",
@@ -1457,7 +1457,7 @@
     },
     {
      "text": "She is reading a book in the garden.",
-     "mark": "She's READing a BOOK in the GARden.",
+     "mark": "She is READing a BOOK in the GARden.",
      "note": ""
     },
     {
@@ -1473,7 +1473,7 @@
     {
      "text": "Can you help me with this?",
      "mark": "Can you HELP me with THIS?",
-     "note": ""
+     "note": "句末的 this 是在指具体的东西，这里要重读"
     },
     {
      "text": "It's a beautiful day.",
@@ -1585,12 +1585,12 @@
      "answer": 0
     },
     {
-     "audio": "My sister lives in a big city.",
+     "audio": "The boy kicked the ball.",
      "prompt": "听录音，这句话有几个重音？",
      "options": [
       "2 个",
-      "3 个",
-      "4 个"
+      "5 个",
+      "3 个"
      ],
      "answer": 2
     }
@@ -1678,7 +1678,7 @@
    "id": "pron-link-1",
    "group": "连读",
    "title": "连读：辅音碰上元音",
-   "rule": "前一个词以辅音结尾、后一个词以元音开头时，辅音会“搭”到后一个词上，两个词连成一串读，中间不停顿。",
+   "rule": "前一个词以辅音结尾、后一个词以元音开头时，辅音会「搭」到后一个词上，两个词连成一串读，中间不停顿。",
    "tip": "看到 turn it off，不要一个词一个词地读成 turn / it / off，而是 tur-ni-toff。h 不发音的词（如 hour）也算元音开头。",
    "demos": [
     {
@@ -1708,8 +1708,8 @@
     },
     {
      "text": "Is it all right?",
-     "mark": "Is‿it‿all‿right?",
-     "note": "四个词几乎没有停顿"
+     "mark": "Is‿it‿all right?",
+     "note": "前三个词连成一串"
     }
    ],
    "shadow": [
@@ -1910,7 +1910,7 @@
    "group": "弱读",
    "title": "弱读：小词读轻读短",
    "rule": "and、of、to、for、can、a、the 这类小词在句子中间通常不重读，元音弱化成 /ə/：and 读 /ən/，of 读 /əv/，to 读 /tə/，can 读 /kən/。在句末或需要强调时，才读完整的形式。",
-   "tip": "听力里“漏掉”的词，多半就是这些弱读的小词。跟读时把力气留给实词（名词、动词、形容词），小词一带而过。弱读听起来像「吞字」，这是正常的口语读法，不是读错。",
+   "tip": "听力里「漏掉」的词，多半就是这些弱读的小词。跟读时把力气留给实词（名词、动词、形容词），小词一带而过。弱读听起来像「吞字」，这是正常的口语读法，不是读错。",
    "demos": [
     {
      "text": "fish and chips",
@@ -1986,7 +1986,7 @@
    "id": "pron-weak-2",
    "group": "弱读",
    "title": "弱读：代词和助动词",
-   "rule": "him、her、them、us 和 have、has、was、were、does 在句中不重读时会弱化：him 常读 /ɪm/（h 不发音），her 读 /ə/，them 读 /ðəm/ 或 /əm/，was 读 /wəz/，have 读 /əv/，does 读 /dəz/。",
+   "rule": "him、her、them、us 和 have、has、was、were、does 在句中不重读时会弱化：him 常读 /ɪm/（h 不发音），her 读 /ə/，them 读 /ðəm/ 或 /əm/，us 读 /əs/，have 读 /əv/，has 读 /əz/，was 读 /wəz/，were 读 /wə/，does 读 /dəz/。",
    "tip": "弱读听起来像「吞字」，这是正常的口语读法，不是读错。听的时候靠上下文把它们补回来。",
    "demos": [
     {
@@ -2236,12 +2236,12 @@
     },
     {
      "text": "Do you want to walk or take the bus?",
-     "mark": "walk ↗ or take the bus ↘?",
+     "mark": "Do you want to walk ↗ or take the bus ↘?",
      "note": ""
     },
     {
      "text": "Is it black or white?",
-     "mark": "black ↗ or white ↘?",
+     "mark": "Is it black ↗ or white ↘?",
      "note": ""
     }
    ],
@@ -2252,7 +2252,7 @@
    ],
    "quiz": [
     {
-     "audio": "Would you like tea or coffee?",
+     "audio": "Which would you like, tea or coffee?",
      "prompt": "听录音，coffee 的语调是？",
      "options": [
       "升调 ↗",
@@ -2261,11 +2261,11 @@
      "answer": 1
     },
     {
-     "audio": "milk, bread and eggs",
-     "prompt": "听录音，bread 的语调是？",
+     "audio": "I visited Paris, Rome and London.",
+     "prompt": "听录音，London 的语调是？",
      "options": [
-      "升调 ↗",
-      "降调 ↘"
+      "降调 ↘",
+      "升调 ↗"
      ],
      "answer": 0
     },
@@ -2316,7 +2316,7 @@
     {
      "text": "Would you like some help?",
      "mark": "Would you like some help? ↗",
-     "note": ""
+     "note": "主动提出帮忙，也常用升调，听起来更客气"
     }
    ],
    "shadow": [
@@ -2429,5 +2429,224 @@
    ],
    "ai": "AI 辅助编写"
   }
- ]
+ ],
+ "pron_clips": {
+  "voices": [
+   "us-f",
+   "uk-m"
+  ],
+  "ids": {
+   "sheep, ship": "tem4-pron-2ed92718",
+   "pool, pull": "tem4-pron-46c1e38b",
+   "cart, cut": "tem4-pron-84ec559b",
+   "short, shot": "tem4-pron-e05fc9f1",
+   "bird, bed": "tem4-pron-d7e2e6df",
+   "about, a cup": "tem4-pron-f58ca69c",
+   "Please sit in this seat.": "tem4-pron-218841f2",
+   "Look at the moon in the pool.": "tem4-pron-49e6ca4e",
+   "The bird heard every word.": "tem4-pron-a6be1d47",
+   "ship": "tem4-pron-2a3f1166",
+   "full": "tem4-pron-e9dc924f",
+   "heart": "tem4-pron-31899347",
+   "day": "tem4-pron-628b7db0",
+   "my": "tem4-pron-6864f389",
+   "boy": "tem4-pron-1a699ad5",
+   "now": "tem4-pron-97bc592b",
+   "go": "tem4-pron-34d1f91f",
+   "near, hair": "tem4-pron-ed1034a1",
+   "My boy goes home late.": "tem4-pron-06ad4623",
+   "How are you now?": "tem4-pron-ccb9f7c1",
+   "Take a train to the coast.": "tem4-pron-4075b5db",
+   "late": "tem4-pron-f2c67381",
+   "coat": "tem4-pron-77eaa26c",
+   "toy": "tem4-pron-10016b6e",
+   "pen, Ben": "tem4-pron-14293532",
+   "two, do": "tem4-pron-1530f54c",
+   "coat, goat": "tem4-pron-6848a3c8",
+   "fan, van": "tem4-pron-205f7379",
+   "sue, zoo": "tem4-pron-7f09de39",
+   "think, this": "tem4-pron-d07e890d",
+   "I think this is the right thing.": "tem4-pron-bf540b1d",
+   "Ben bought a pen and a pad.": "tem4-pron-bd84ac0b",
+   "Do you have two tickets?": "tem4-pron-536b2498",
+   "van": "tem4-pron-957d2fa5",
+   "think": "tem4-pron-54c84b40",
+   "goat": "tem4-pron-a94aa000",
+   "sin, sing": "tem4-pron-bc7c741f",
+   "thin, thing": "tem4-pron-5eb11d16",
+   "light, right": "tem4-pron-71b722ea",
+   "feel, ball": "tem4-pron-1c3eed49",
+   "wet, yet": "tem4-pron-64f1902b",
+   "hat, at": "tem4-pron-474dbf57",
+   "I sing a long song.": "tem4-pron-e5bffb4f",
+   "The light on the right is red.": "tem4-pron-c686494f",
+   "We will wait here.": "tem4-pron-cb1f395e",
+   "sing": "tem4-pron-db853ec3",
+   "right": "tem4-pron-7c4f2940",
+   "yet": "tem4-pron-b8284650",
+   "This is a present for you.": "tem4-pron-09d879d3",
+   "Let me present my idea.": "tem4-pron-1c656b69",
+   "She broke the record.": "tem4-pron-2c1cb1bd",
+   "Please record the class.": "tem4-pron-4bd7e321",
+   "teacher, hotel": "tem4-pron-fca8e12e",
+   "begin, forget": "tem4-pron-96bdc2a7",
+   "There is an increase in sales.": "tem4-pron-25a92236",
+   "They will increase the price.": "tem4-pron-beb8141a",
+   "Happy birthday! Here is your present.": "tem4-pron-6af0fdb8",
+   "The hotel is near the station.": "tem4-pron-dde5c4c2",
+   "photograph": "tem4-pron-0611f760",
+   "photographer": "tem4-pron-ab5b0381",
+   "photographic": "tem4-pron-c7607bd3",
+   "education": "tem4-pron-d0bb80aa",
+   "economic": "tem4-pron-d5cc7a8d",
+   "ability": "tem4-pron-424dbe53",
+   "The photographer took a photograph of the station.": "tem4-pron-c3ce515f",
+   "Education is a public responsibility.": "tem4-pron-d48d5af3",
+   "This is an economic question.": "tem4-pron-1e9d6a2b",
+   "blackboard": "tem4-pron-3f780112",
+   "a black board": "tem4-pron-68131ee8",
+   "greenhouse": "tem4-pron-7e7a1e8c",
+   "a green house": "tem4-pron-44024760",
+   "bedroom": "tem4-pron-cff8b1fe",
+   "a new room": "tem4-pron-c7365ce9",
+   "Write it on the blackboard.": "tem4-pron-bdb38f68",
+   "We grow tomatoes in the greenhouse.": "tem4-pron-618385a6",
+   "My bedroom is next to the bathroom.": "tem4-pron-385b020b",
+   "I want to buy a new bike.": "tem4-pron-86617adb",
+   "She is reading a book in the garden.": "tem4-pron-6f3063de",
+   "Where did you put my keys?": "tem4-pron-59f19c6c",
+   "The bus was late again.": "tem4-pron-14c53eed",
+   "Can you help me with this?": "tem4-pron-61bed3a7",
+   "It's a beautiful day.": "tem4-pron-b9cbb810",
+   "We had a great time at the beach.": "tem4-pron-75c61050",
+   "Could you open the window, please?": "tem4-pron-7ec3bd82",
+   "He works in a small office near the station.": "tem4-pron-55b29acf",
+   "Cats chase mice.": "tem4-pron-6e415f8d",
+   "The cats chase the mice.": "tem4-pron-721677ed",
+   "The cats will chase the mice.": "tem4-pron-f6c096c0",
+   "The cats have been chasing the mice.": "tem4-pron-e8b657dd",
+   "One, two, three, four.": "tem4-pron-82f10b11",
+   "One and a two and a three and a four.": "tem4-pron-48c5d7b2",
+   "Tell him to call me in the morning.": "tem4-pron-3414c7ca",
+   "It's the best place in the town to eat.": "tem4-pron-aa68216b",
+   "What do you want to do at the weekend?": "tem4-pron-56e57b94",
+   "Tell him to call me.": "tem4-pron-9d342890",
+   "The boy kicked the ball.": "tem4-pron-775ad481",
+   "When I got home, my parents were already asleep.": "tem4-pron-c69c67b8",
+   "The book on the table is mine.": "tem4-pron-e4f7ce6c",
+   "If you have any questions, please ask me after class.": "tem4-pron-008e337d",
+   "My brother, who lives in London, is a doctor.": "tem4-pron-b4c89465",
+   "I think that we should leave now.": "tem4-pron-4ab525dd",
+   "Last summer we spent two weeks by the sea.": "tem4-pron-ce3dc801",
+   "After dinner, we went for a walk along the river.": "tem4-pron-bc2f1e3a",
+   "The students who sit at the back can't hear the teacher.": "tem4-pron-bf8bcbca",
+   "As soon as the rain stopped, the children ran outside.": "tem4-pron-a4f41d9f",
+   "Yesterday, after school, I met an old friend.": "tem4-pron-aba9fca6",
+   "turn it off": "tem4-pron-5d77ce94",
+   "pick it up": "tem4-pron-ab978e8a",
+   "stand up": "tem4-pron-c83334b1",
+   "an hour": "tem4-pron-e369fa67",
+   "Come in and sit down.": "tem4-pron-8d4e2046",
+   "Is it all right?": "tem4-pron-3ac83243",
+   "Can I have a look at it?": "tem4-pron-67599893",
+   "Hold on a minute.": "tem4-pron-5c0b6aed",
+   "Turn it off and put it away.": "tem4-pron-2dd09377",
+   "Pick it up.": "tem4-pron-9f5cdfdf",
+   "Look at all of them.": "tem4-pron-607cd55f",
+   "I'll be back in an hour.": "tem4-pron-da57c0ee",
+   "I agree.": "tem4-pron-a215d685",
+   "go out": "tem4-pron-f0ebc176",
+   "the end": "tem4-pron-406e28ff",
+   "two eggs": "tem4-pron-831fe2a3",
+   "very easy": "tem4-pron-704ba7aa",
+   "how often": "tem4-pron-6878e44e",
+   "Do it again.": "tem4-pron-1e52b62f",
+   "I'll see you at the end of the day.": "tem4-pron-d6318bf7",
+   "Who is it?": "tem4-pron-4fbce14b",
+   "next door": "tem4-pron-40c2ae39",
+   "last night": "tem4-pron-28c47c66",
+   "Did you see it?": "tem4-pron-ed641f20",
+   "Would you like some tea?": "tem4-pron-a3a36e55",
+   "Nice to meet you.": "tem4-pron-67bd7ea9",
+   "Don't you know?": "tem4-pron-ff96c634",
+   "What did you do last night?": "tem4-pron-2efcf386",
+   "I just don't know.": "tem4-pron-9ea2f782",
+   "Could you help me with my bags?": "tem4-pron-7431d202",
+   "Did you eat?": "tem4-pron-dee15087",
+   "We met last night.": "tem4-pron-e9ca8567",
+   "fish and chips": "tem4-pron-389c420e",
+   "a cup of tea": "tem4-pron-ac06dd0d",
+   "I want to go.": "tem4-pron-ce15db6b",
+   "This is for you.": "tem4-pron-a0895a42",
+   "I can swim.": "tem4-pron-e8092651",
+   "Yes, I can.": "tem4-pron-3b925184",
+   "I'd like a cup of tea and a piece of cake.": "tem4-pron-922cf0cc",
+   "We have to go to the station.": "tem4-pron-852d5408",
+   "She can speak French, and so can I.": "tem4-pron-cf1d9f09",
+   "I want to go home.": "tem4-pron-fdf2c46e",
+   "Tell him I called.": "tem4-pron-20c9e135",
+   "Give her the book.": "tem4-pron-b943669e",
+   "I saw them yesterday.": "tem4-pron-6e6ef963",
+   "It was late.": "tem4-pron-b877c74c",
+   "What have you done?": "tem4-pron-78f8dc5c",
+   "Where does she live?": "tem4-pron-47bf04bb",
+   "Ask them to wait for us.": "tem4-pron-14f67d8c",
+   "Where were you last night?": "tem4-pron-67cc2740",
+   "Has he finished his homework?": "tem4-pron-41d9399a",
+   "I'm tired.": "tem4-pron-be691426",
+   "You're right.": "tem4-pron-9456b3bb",
+   "I'll call you later.": "tem4-pron-ce067d0e",
+   "I'd like a coffee.": "tem4-pron-5b9957ca",
+   "I can come.": "tem4-pron-fbbe5f37",
+   "I can't come.": "tem4-pron-e47092a4",
+   "We're late, so we'll take a taxi.": "tem4-pron-506e1287",
+   "She's not here, but she'll be back soon.": "tem4-pron-ec3750b2",
+   "I can't hear you.": "tem4-pron-b298531e",
+   "We'll go.": "tem4-pron-68c9d673",
+   "He's left.": "tem4-pron-0673fcab",
+   "Are you ready?": "tem4-pron-4ea32bef",
+   "Do you like tea?": "tem4-pron-36035a06",
+   "Where are you going?": "tem4-pron-89fde3af",
+   "What time is it?": "tem4-pron-67e07d17",
+   "It's raining.": "tem4-pron-08e74278",
+   "It's raining?": "tem4-pron-ad5ce849",
+   "Is this seat free?": "tem4-pron-8ea13fb3",
+   "How long have you been here?": "tem4-pron-52dd8ca7",
+   "You've finished already?": "tem4-pron-4f6e5644",
+   "Is this your bag?": "tem4-pron-00b4434b",
+   "How did you get here?": "tem4-pron-5f24a280",
+   "You're leaving already?": "tem4-pron-14ade53e",
+   "apples, oranges and bananas": "tem4-pron-5f9ad481",
+   "red, green and blue": "tem4-pron-c292ea8e",
+   "Monday, Tuesday and Wednesday": "tem4-pron-f4b65308",
+   "Tea or coffee?": "tem4-pron-aba59a57",
+   "Do you want to walk or take the bus?": "tem4-pron-0280cb03",
+   "Is it black or white?": "tem4-pron-4574b8ec",
+   "We need milk, bread and eggs.": "tem4-pron-5e12ed00",
+   "Would you like rice or noodles?": "tem4-pron-89c553da",
+   "I visited Paris, Rome and London.": "tem4-pron-8d3c625e",
+   "Which would you like, tea or coffee?": "tem4-pron-bb35fde7",
+   "What a beautiful day!": "tem4-pron-94463c5a",
+   "How kind of you!": "tem4-pron-e47de174",
+   "Close the door, please.": "tem4-pron-47702dd0",
+   "Sit down, please.": "tem4-pron-73ff4f51",
+   "Could you open the window?": "tem4-pron-00e5c8b8",
+   "Would you like some help?": "tem4-pron-67fa1dab",
+   "What a lovely surprise!": "tem4-pron-f9aad6ab",
+   "Please turn off the lights.": "tem4-pron-46a9c6d9",
+   "Could you say that again?": "tem4-pron-4f75966e",
+   "What a nice house!": "tem4-pron-d3a1153e",
+   "Could you help me?": "tem4-pron-f5e2bf59",
+   "Turn left here.": "tem4-pron-56b00756",
+   "I'm going home.": "tem4-pron-de2a91b6",
+   "When I get home, I'll call you.": "tem4-pron-f1f01756",
+   "If it rains, we'll stay inside.": "tem4-pron-4449ee5b",
+   "I like it.": "tem4-pron-7399a2f0",
+   "I like it, but it's too expensive.": "tem4-pron-befdfe97",
+   "After lunch, we went to the park.": "tem4-pron-14d5dd09",
+   "When you finish, let me know.": "tem4-pron-99cb5f3b",
+   "If you're free, come and join us.": "tem4-pron-37c59040",
+   "Before I left, I locked the door.": "tem4-pron-db4f8d54"
+  }
+ }
 }
