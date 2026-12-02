@@ -728,5 +728,35 @@ class ReciteApiTests(unittest.TestCase):
         self.assertNotIn('/api/next/recite/new', privacy_service.GUARDED)  # a 课文 sends none of the learner's words
 
 
+class RecitePageTests(unittest.TestCase):
+    """The page (53-recite.js, R4): the 内测版 only, its routes and 练习 row, Safari 15 syntax, the D2 line under the paste box,
+    no number on a mark (「过了 / 还差一点」), no confirm(), its English and the guide."""
+    def test_page(self):
+        src_dir = Path(app.ROOT) / 'public' / 'src' / 'next'
+        src = (src_dir / '53-recite.js').read_text(encoding='utf-8')
+        self.assertIn("if (!S.user || !phase1On()) { location.replace('#/practice'); return; }", src)
+        self.assertIsNone(__import__('re').search(r'\?\.|\?\?|\|\|=|&&=|\(\?<', src))
+        self.assertNotIn('confirm(', src)
+        self.assertNotIn('alert(', src)
+        self.assertIn('稿子会交给 AI 朗读和批改。别贴公司的保密内容、客户名单、没公开的数字，可以用『某公司』『X%』代替。', src)
+        self.assertIn('稿子、提纲和练习记录会一起删掉，删了就找不回来', src)
+        for path in recite.GETS:
+            self.assertIn(path, src)
+        for path in recite.POSTS:
+            self.assertIn(path, src)
+        for why in ('first', 'new', 'next', 'due', 'left', 'moved', 'link', 'part', 'halt', 'changed', 'misread', 'soon', 'day',
+                    'every-other-day', 'near', 'sleep', 'keep'):
+            self.assertRegex(src, rf"\n    '?{why}'?: ", why)
+        self.assertIn("'soon-weak'", src)
+        self.assertIn("name === 'recite'", (src_dir / '02-shell.js').read_text(encoding='utf-8'))
+        self.assertIn("'#/recite', '背稿'", (src_dir / '49-practice.js').read_text(encoding='utf-8'))
+        self.assertIn('[去看看](#/recite)', (Path(app.ROOT) / 'public' / 'guide' / 'guide.md').read_text(encoding='utf-8'))
+        en = ''.join(f.read_text(encoding='utf-8') for f in src_dir.glob('01-en-*.js'))
+        for zh in ('说对了', '卡住了', '过了', '还差一点', '因为上次第 {n} 段有句子漏了', '删掉这篇稿子'):
+            self.assertIn(f"'{zh}':", en)
+        labels = __import__('flow_admin').TAP_LABEL
+        self.assertTrue(all(k in labels for k in ('practice-recite', 'recite-new', 'recite-start', 'recite-task')))
+
+
 if __name__ == '__main__':
     unittest.main()

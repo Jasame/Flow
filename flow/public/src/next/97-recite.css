@@ -1,0 +1,27 @@
+/* ---------- 背稿 (#/recite, 53-recite.js; the 内测版 only): white blocks, no lines between rows, the level as six short
+   steps (the learner's own data: the accent), one solid button a page. A later pass polishes it. ---------- */
+.rc-new input[type=date],.card input[type=date]{width:100%;min-height:46px;padding:10px 12px;border-radius:12px;border:0;background:var(--sunk);font-size:16px}
+.rc-new textarea{font-family:inherit;font-size:16px}
+.rc-mine{align-items:flex-start}
+.rc-pick{text-align:left;max-width:100%;overflow-wrap:anywhere}
+.rc-item,.rc-para,.rc-task{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px;border-radius:12px;text-decoration:none;color:var(--ink)}
+a.rc-item:hover,a.rc-item:active,.rc-para:hover,.rc-para:active,.rc-task:hover,.rc-task:active{background:var(--sunk)}
+.rc-task{flex-direction:column;align-items:flex-start;gap:2px;background:var(--sunk)}
+.rc-item,.rc-para,.rc-task,.rc-sh,.rc-edit,.rc-pick{min-width:0}  /* grid items (.stack-s): long English lines must not widen the block */
+.rc-item-t,.rc-para-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.rc-head{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-lv{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.rc-bar{display:inline-flex;gap:3px;flex:none;vertical-align:middle}
+.rc-bar i{display:block;width:12px;height:6px;border-radius:3px;background:var(--sunk)}
+.rc-bar i.on{background:var(--green)}
+.rc-now{gap:8px;align-items:center;margin:4px 0 0}
+.rc-text p,.rc-cue p{margin:0;line-height:1.6}
+.rc-text{font-family:var(--serif);font-size:18px}
+.rc-cue{font-size:18px;letter-spacing:.02em}
+.rc-sh{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--sunk)}
+.rc-sh p{margin:0;font-family:var(--serif);font-size:17px;line-height:1.55}
+.rc-marks{gap:10px}
+.rc-verdict{font-size:20px}
+.rc-edit{padding:8px;border-radius:12px;background:var(--sunk)}
+.rc-kw{display:flex;flex-direction:column;gap:4px}
+.rc-del{align-self:flex-start}
