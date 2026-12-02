@@ -1,3 +1,11 @@
+    /* 中文辅助 (07-prefs.js zhHelp, PRODUCT-CHANGES 3): a sentence's Chinese under it on 听 and 读, where one is kept
+       (m.sentence_zh: the translation written with a sentence's AI 讲解; nothing is asked of the AI when the page opens) */
+    const sentZh = (s, cls) => {
+      const zh = zhHelp() && (m.sentence_zh || {})[s];
+      return zh ? `<span class="${cls}" data-zh lang="zh-CN">${esc(zh)}</span>` : '';
+    };
+    const zhHelpNote = ls => zhHelp() && ls.some(s => !(m.sentence_zh || {})[s])
+      ? `<p class="tiny muted zh-help-note">${ls.some(s => (m.sentence_zh || {})[s]) ? '有的句子还没有中文' : '这篇的句子还没有中文'}：在「读」里点句尾 ✦，AI 讲解里有整句的中文，以后就显示在句子下面。</p>` : '';
     /* listen: sentence list, word-by-word highlight while it plays */
     // Narration is usable when this material has the chosen voice and the shown text is the original.
     async function narration(ls) {
@@ -81,9 +89,9 @@
       pane.innerHTML = `${again ? relistenHTML() : ''}${modeTabs()}${prereadHTML()}
         <p class="tiny muted sv-prep" id="lsPrep" role="status" hidden></p>
         ${!nm && !TTS.can() ? '<p class="err">这个浏览器不支持朗读，可以直接去「读」。</p>' : ''}
-        <p class="muted tiny listen-tip">${lead}</p>
+        <p class="muted tiny listen-tip">${lead}</p>${zhHelpNote(ls)}
         ${tipSlot('listen', hint)}
-        <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}</div></div>`).join('')}</div>${bfHTML()}
+        <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div></div>`).join('')}</div>${bfHTML()}
         <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''} ${parasSwitch(m, !m.variant || st.showOriginal)}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
       let shown = -1, held = -1;  // held: a sentence just tapped, not scrolled to if it is on screen already
       // 单句循环 on the bar: the sentence being read again and again until it is pressed again; not kept (leaving the
@@ -228,7 +236,7 @@
       NATIVE.follow(PKEY, setBtn);  // in the app: the button says where the app got to (it may have played on, or still plays)
       pane.querySelectorAll('[data-say]').forEach(b => b.onclick = () => {
         const i = Number(b.dataset.say); stopAll(); setNow(i);
-        if (looping()) MINI.show(`复读第 ${i + 1} 句`, { stop: stopAll, ai: !!nm || SV.on() });  // a stop button on screen while it repeats
+        if (looping()) MINI.show(`复读第 ${i + 1} 句`, { stop: stopAll, repeat: true, ai: !!nm || SV.on() });  // the bar stays, its big button stops
         sayRepeated(i, () => { setNow(-1); MINI.hide(); });
       });
       pane.querySelectorAll('.line.jump').forEach((line, i) => {

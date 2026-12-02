@@ -44,6 +44,7 @@ def backup(env_required=True):
     rel=path.relative_to(ROOT)
     if path.is_relative_to(BACKUPS):continue
     if any(x in rel.parts for x in ('data','.venv','__pycache__','.git')) or path.is_symlink():continue
+    if rel.parts[0]==AUDIO:continue  # narration and word audio: their own copy, not this one (see AUDIO)
     if path.is_file():archive.add(path,arcname=str(rel),recursive=False)
   env,env_error=save_env(folder)
   (folder/'manifest.json').write_text(json.dumps({'version':'2.1','created':time.time(),'integrity':'ok','restore_copy_checked':True,'env':env}))
@@ -61,6 +62,11 @@ def backup(env_required=True):
   status_file=ROOT/'data/backup-status.json';temp=status_file.with_suffix('.tmp');temp.write_text(json.dumps(status));temp.chmod(0o644);temp.replace(status_file)
  return folder
 
+# The audio folder (narration, slow sets, word sprites, the voice's sentence cache) stays out of source.tar.gz: it is
+# no code, holds no learner's data, and its master copy is the owner's media folder (~/Flow-media/tts, the packs A1
+# installs from). With it the daily copy grew from 0.7 to 2.2 GB on 2026-12-02 (the slow sets), and 14 of those do not
+# fit the disk. After a restore, put the audio back from those packs.
+AUDIO='audio'
 KEEP=14  # the daily backups kept: today's and the 13 before it (the 隐私说明: 最近 14 天, here and in 杭州's copy)
 STAMP=re.compile(r'flow-(\d{8}-\d{6})(?:-|$)')
 def made_at(folder):
@@ -134,29 +140,39 @@ def dry_default(chan):
  """FLOW_PRUNE_DRY_RUN=1 lists only, =0 deletes; unset: the 内测版 lists only, 语流 deletes."""
  v=os.getenv('FLOW_PRUNE_DRY_RUN','').strip()
  return v=='1' if v in ('0','1') else chan=='beta'
-def prune_deploy_copies(ops=Path('/root/claude-ops'),days=14,now=None,channel='prod',dry_run=None,say=print):
+# The 内测版 deploys up to 70 times a day (2026-12-02: 212 copies, 4.4 GB inside 14 days), so it also keeps only its
+# newest DEPLOY_KEEP copies; 语流 deploys a few times a week and goes by the 14 days alone.
+DEPLOY_KEEP={'prod':None,'beta':20}
+def prune_deploy_copies(ops=Path('/root/claude-ops'),days=14,now=None,channel='prod',dry_run=None,say=print,keep=None):
  """The database copies of this site's deploys older than 14 days go (the code files stay, for a rollback), so an
  account deleted with 注销账号 is gone from every backup within 14 days, as the 隐私说明 says. Only this site's own
  folders (COPIES[channel], the whole name) are looked at; anything else is left alone. Each copy is logged with its
- size before it goes; dry_run lists them and deletes nothing. Returns [(path, bytes, mtime)]."""
+ size before it goes; dry_run lists them and deletes nothing. keep (default DEPLOY_KEEP[channel]): besides, only the
+ newest that many copies stay, by the date in their name. Returns [(path, bytes, mtime)]."""
  pattern=COPIES.get(channel)
  if pattern is None:say('prune: unknown site %r, nothing done'%channel);return []
  dry=dry_default(channel) if dry_run is None else dry_run
  now=now or time.time();found=[]
  try:folders=sorted(p for p in ops.iterdir() if p.is_dir() and pattern.fullmatch(p.name))
  except OSError:return []
+ keep=DEPLOY_KEEP.get(channel) if keep is None else keep
+ copies=[]
  for d in folders:
   f=d/'flow-before.sqlite3'
   try:st=f.stat()
   except OSError:continue
-  if now-st.st_mtime>days*86400:found.append((f,st.st_size,st.st_mtime))
+  copies.append((f,st))
+ extra=set(f for f,_ in copies[:-keep]) if keep else set()  # folders sort by the date in their name, oldest first
+ for f,st in copies:
+  if now-st.st_mtime>days*86400 or f in extra:found.append((f,st.st_size,st.st_mtime))
  label='只列不删' if dry else '删除'
  for f,size,mtime in found:
   say('prune %s [%s] %s %.1f MB %s'%(channel,label,f,size/1048576,datetime.datetime.fromtimestamp(mtime).strftime('%Y-%m-%d')))
   if not dry:
    try:f.unlink()
    except OSError as exc:say('prune %s: could not delete %s: %s'%(channel,f,exc))
- say('prune %s [%s]: %d 个超过 %d 天的旧数据库副本，共 %.1f MB'%(channel,label,len(found),days,sum(x[1] for x in found)/1048576))
+ by_count=keep and any(now-m<=days*86400 for _,_,m in found)
+ say('prune %s [%s]: %d 个超过 %d 天%s的旧数据库副本，共 %.1f MB'%(channel,label,len(found),days,'或不在最近 %d 份里'%keep if by_count else '',sum(x[1] for x in found)/1048576))
  return found
 
 def restore(folder,apply):

@@ -71,7 +71,7 @@
         const btn = e.currentTarget; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
         const x = await turn({}); if (!x) { btn.disabled = false; btn.textContent = '开始对话'; return; }
         btn.parentNode.remove();
-        chat.insertAdjacentHTML('beforeend', `<div class="scene small"><span data-ex>${esc(x.scene)}</span>${x.role ? `（AI 扮演：${esc(x.role)}）` : ''}</div>`);
+        chat.insertAdjacentHTML('beforeend', `<div class="scene small">${x.scene ? `<span data-ex>${esc(x.scene)}</span>` : ''}${x.role ? `（AI 扮演：${esc(x.role)}）` : ''}</div>`);
         bubble('ai', x.reply); TTS.say(x.reply); hist.push({ role: 'ai', text: x.reply });
         pane.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) pane.querySelector('#dlgText').focus({ preventScroll: true });
       };
@@ -81,7 +81,7 @@
         const x = await turn(body); if (!x) return;
         const me = x.heard || text;
         bubble('me', me, x.correction ? `<div class="fix tiny"><del>${esc(x.correction.original)}</del> → <b>${esc(x.correction.better)}</b> <span class="muted" data-ex>${esc(x.correction.why)}</span></div>` : '');
-        hist.push({ role: 'me', text: me });
+        hist.push({ role: 'me', text: me, ...(x.correction ? { fix: x.correction.original } : {}) });  // what was corrected: the summary does not praise it
         bubble('ai', x.reply); TTS.say(x.reply); hist.push({ role: 'ai', text: x.reply });
         pane.querySelector('#dlgHint').textContent = x.hint ? '提示：' + x.hint : '';
         busy(false); showInput();
@@ -135,11 +135,12 @@
           const text = pane.querySelector('#trIn').value.trim(); if (text.length < 2) { toast('先写下你的译文'); return; }
           const btn = e.currentTarget, out = pane.querySelector('#trOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
           try {
-            const x = (await api('/api/next/translate', { pack: id, i, direction: dir, text, request_id: rid('tr') })).result;
+            const q = rid('tr'), x = (await api('/api/next/translate', { pack: id, i, direction: dir, text, request_id: q })).result;
             if (!out.isConnected) return;
             out.innerHTML = `<div class="result enter stack" data-ex-block>${aiMark('评分和讲解由 AI 生成，仅供参考')}<div class="card verdict"><span class="dot"></span><div>得分 ${Math.round(x.score * 100)}<div class="small" data-ex>${esc(x.accuracy)}</div><div class="small muted" data-ex>${esc(x.fluency)}</div></div></div>
               ${fixesHTML(x.fixes)}<div class="card flat stack-s"><b>${dir === 'zh2en' ? '原文' : '参考译文'}</b><div class="text small" data-zh>${esc(dir === 'zh2en' ? x.original : x.reference)}</div>
               ${dir === 'zh2en' && x.reference && x.reference !== x.original ? `<div class="tiny muted">另一种自然说法：${esc(x.reference)}</div>` : ''}</div></div>`;
+            out.querySelector('.result').insertAdjacentHTML('beforeend', '<div class="redo-host"></div>'); redoOffer(out.querySelector('.redo-host'), { rid: q }, text);  // 改完再写一遍 (86-history.js)
             markStep('output'); showFinish(pane, m, id); bringIntoView(pane.querySelector('#trOut')); draftDone(`trans-${id}-${dir}-${i}`);
           } catch (x) { toast(x.message); }
           btn.disabled = false; btn.textContent = '提交';
@@ -166,7 +167,7 @@
         if (count() < 40) { toast('至少写 40 个词'); return; }
         const btn = e.currentTarget, out = pane.querySelector('#esOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在批改…';
         try {
-          const x = (await api('/api/next/essay', { pack: id, text: ta.value, request_id: rid('es') })).result;
+          const q = rid('es'), mine = ta.value, x = (await api('/api/next/essay', { pack: id, text: mine, request_id: q })).result;
           if (!out.isConnected) return;
           const dims = { content: '内容切题', organization: '结构衔接', accuracy: '语言准确', range: '词汇句式' };
           pane.querySelector('#esOut').innerHTML = `<div class="result enter stack" data-ex-block>${aiMark('批改、评分和示范由 AI 生成，仅供参考')}<div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span>${x.level ? `<div class="tiny muted">这篇体现的水平约 ${esc(x.level)}</div>` : ''}</div></div>
@@ -178,6 +179,7 @@
           requestAnimationFrame(() => requestAnimationFrame(() => pane.querySelectorAll('#esOut .vbar i').forEach(i => { i.style.width = i.dataset.w + '%'; })));
           const wn = count();
           if (wn < range[0] || wn > range[1]) pane.querySelector('#esOut .result > .ai-line').insertAdjacentHTML('afterend', `<div class="card sunk small">这篇 ${wn} 词，任务建议 ${range[0]}–${range[1]} 词：${wn < range[0] ? '内容展开得还不够，考试里会影响「内容」分。' : '超出了建议长度，考试里要注意时间和篇幅。'}</div>`);
+          out.querySelector('.result').insertAdjacentHTML('beforeend', '<div class="redo-host"></div>'); redoOffer(out.querySelector('.redo-host'), { rid: q }, mine);  // 改完再写一遍 (86-history.js)
           markStep('output'); showFinish(pane, m, id); bringIntoView(pane.querySelector('#esOut'));
         } catch (x) { toast(x.message); }
         btn.disabled = false; btn.textContent = '再批改一次';
@@ -212,7 +214,7 @@
         if (!/[A-Za-z]{2,}.*\s+.*[A-Za-z]/.test(text)) { err.textContent = '先用英文写一个短句。'; return; }
         if (!S.user) return needLogin('登录后 AI 会帮你改写，并给出三种更好的说法。');
         const btn = pane.querySelector('#go'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在看你写的…';
-        try { const r = await api('/api/next/rewrite', { pack: id, text, request_id: rid('nr') }); markStep('output'); S.tryNode = null; if (!err.isConnected) return; renderResult(r.result, text, r.remaining); }
+        try { const q = rid('nr'), r = await api('/api/next/rewrite', { pack: id, text, request_id: q }); markStep('output'); S.tryNode = null; if (!err.isConnected) return; renderResult(r.result, text, r.remaining); redoOffer(pane.querySelector('#result .redo-host'), { rid: q }, text); }
         catch (e) { err.textContent = e.message; }
         btn.disabled = false; btn.textContent = '再改一次';
       };
@@ -231,6 +233,7 @@
           <div class="tiny muted">用对的算一次成功复习；用错的会提前安排复习。</div></div>` : ''}
         ${r.keep ? `<div class="card sunk row between"><div><div class="kicker">值得收藏</div><b class="text">${esc(r.keep.text)}</b> <span class="muted small" data-zh>${esc(r.keep.meaning)}</span></div><button class="btn small primary" id="keep">收藏</button></div>` : ''}
         </div>`;
+      box.insertAdjacentHTML('beforeend', '<div class="redo-host"></div>');  // 改完再写一遍 (86-history.js redoOffer)
       box.querySelectorAll('[data-say-text]').forEach(b => b.onclick = () => TTS.say(b.dataset.sayText));
       showFinish(pane, m, id, remaining);  // 这篇完成了, with what this text gave (25-finish.js)
       box.querySelectorAll('[data-keep-v]').forEach(b => b.onclick = () => { const v = r.versions[Number(b.dataset.keepV)]; saveCard({ text: v.text, meaning: v.label + '：' + v.why, context: '', pack: id }, b); });

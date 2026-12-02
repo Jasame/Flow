@@ -177,9 +177,11 @@ def delete(c, uid, data):
             for t in ('next_recite_tries', 'next_recite_paras'):
                 c.execute(f'DELETE FROM {t} WHERE recite=?', (rid,))
             c.execute('DELETE FROM next_recite WHERE id=?', (rid,))
+        __import__('recite').forget_jobs(c, uid, str(data.get('id', '')))
     c.commit()
     if row:  # its sentences' voice files go with it
         __import__('tts_service').forget_pack(uid, json.loads(row[0]).get('body') or '')
+        __import__('listen_mix').forget_pack(uid, str(data.get('id', '')), json.loads(row[0]).get('body') or '')  # 随身听 lessons that played it
     return ({'ok': True}, 200) if n else ({'error': '文章不存在'}, 404)
 
 

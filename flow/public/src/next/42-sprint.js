@@ -6,10 +6,10 @@
   // 全英文界面: "1 word" / "2 words" inside this file's English sentences
   const enCount = (n, word) => `${num(n)} ${Number(n) === 1 ? word : word + 's'}`;
   const PART_TITLE = { vocab: '词汇', grammar: '语法', reading: '阅读' };
+  function examShort(id) { return { zk: '中考', gk: '高考', cet4: '四级', cet6: '六级', ky: '考研', tem4: '专四', tem8: '专八', ielts: '雅思' }[id] || id; }
   function examLabel(p) {
     if (!p || !p.exam) return '未设置';
-    const short = { zk: '中考', gk: '高考', cet4: '四级', cet6: '六级', ky: '考研', tem4: '专四', tem8: '专八', ielts: '雅思' }[p.exam] || p.exam;
-    return `${short} · ${p.exam_date ? mdDay(p.exam_date) : '没填日期'}`;
+    return `${examShort(p.exam)} · ${p.exam_date ? mdDay(p.exam_date) : '没填日期'}`;
   }
   // 今日: one line under the plan's title, never a card (the top of 今日 belongs to 看得见的进步).
   function sprintLine(h) {
@@ -59,7 +59,7 @@
         `<p class="small">${book} has ${enCount(cd.left, 'word')} left. At your ${cd.daily} a day, you will learn only ${num(cd.reach)} by ${mdDay(cd.last_new)} (keeping ${enCount(cd.review_days, 'day')} for review).</p>
         ${cd.too_many ? `<p class="small">Finishing them all needs ${num(cd.need)} a day. That is too many: in a month you would review hundreds a day and forget them. Try ${cd.suggest} a day and learn the ${num(cd.suggest_reach)} most common words first (word books list common words first).</p>`
           : `<p class="small">To finish on time you need ${num(cd.need)} a day.</p>`}`) + slow;
-      act = btn(cd.suggest, zhEn(`改成每天 ${cd.suggest} 个`, `Change to ${cd.suggest} a day`));
+      act = cd.daily === cd.suggest ? '' : btn(cd.suggest, zhEn(`改成每天 ${cd.suggest} 个`, `Change to ${cd.suggest} a day`));  // already at the suggestion (40 of too many): nothing to change to
     }
     return `<section class="card flat sp-pace st-${cd.status}" aria-labelledby="spPaceH"><h2 class="h3" id="spPaceH">${head}</h2>${body}${act ? `<div class="row">${act}</div>` : ''}</section>`;
   }
@@ -267,8 +267,8 @@
     const text = k === 'match' || k === 'headings' ? s.paras.map((p, i) => `${LETTERS[i]}  ${p}`).join('\n\n') : k === 'proof' ? s.lines.join('\n')
       : s.text ? s.text.replace(/\{(\d+)\}/g, (_, d) => `(${d}) ${label(d - 1, out.items[d - 1].answer)}`) : '';  // 单选题 have no passage
     view.innerHTML = `<div class="stack xt"><div><span class="kicker">${esc(r.exam_title)} · ${esc(r.title)}</span><h1 class="h1">${out.of} 题做对 ${out.right} 题</h1>
-        <p class="small muted">${zhEn(`${out.saved ? '结果已记下，题型列表会显示上次的成绩。' : '登录后会记下每次的成绩。'}每题都写了答案在原文里的依据。`,
-          `${out.saved ? 'Saved. The question type list shows your last score.' : 'Sign in to keep your scores.'} ${k === 'reading' ? 'Each answer shows the part of the text it comes from.' : 'Each answer has a note in Chinese on why.'}`)}</p></div>
+        <p class="small muted">${zhEn(`${out.saved ? `结果已记下，题型列表会显示上次的成绩。${out.right < out.of ? '做错的题放进了错题本，会按遗忘曲线再出现。' : ''}` : '登录后会记下每次的成绩，做错的题进错题本。'}每题都写了答案在原文里的依据。`,
+          `${out.saved ? `Saved. The question type list shows your last score.${out.right < out.of ? ' Wrong answers are in your mistake log and come back for review.' : ''}` : 'Sign in to keep your scores and your mistakes.'} ${k === 'reading' ? 'Each answer shows the part of the text it comes from.' : 'Each answer has a note in Chinese on why.'}`)}</p></div>
       <div class="stack-s">${out.items.map((it, i) => `<div class="pit"><div class="small">${esc(what(i))}</div>
         <div class="${it.correct ? 'ok' : 'no'} small">${it.correct ? zhEn('✓ 答对', '✓ Correct') : zhEn('✗ 答错了，答案是', '✗ Wrong. Answer')}${zhEn('：', ': ')}${esc(right(it, i))}${!it.correct && ans[i] != null ? `<span class="tiny muted">${zhEn(`（你选的：${esc(k === 'proof' ? ans[i] : label(i, ans[i]))}）`, ` (you chose: ${esc(k === 'proof' ? ans[i] : label(i, ans[i]))})`)}</span>` : ''}</div>
         <div class="tiny muted"${ZH_CHAR.test(it.why) ? ' data-zh' : ''}>${esc(it.why)}</div></div>`).join('')}</div>

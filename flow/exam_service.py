@@ -228,6 +228,7 @@ def submit(c, uid, data):
                         'answer': q['answer'], 'explanation': q['explanation'] or ''})
     reading = [{'correct': _choice(get('reading', i), 4) == r['answer'], 'answer': r['answer'], 'evidence': r['evidence'], 'pack': r['pack']}
                for i, r in enumerate(content.get('reading') or [])]
+    picked = [_choice(get('reading', i), 4) for i in range(len(reading))]
     parts = [{'key': k, 'title': t, 'right': sum(x['correct'] for x in xs), 'of': len(xs)}
              for k, t, xs in (('vocab', '词汇', vocab), ('grammar', '语法', grammar), ('reading', '阅读', reading)) if xs]
     score, total = sum(p['right'] for p in parts), sum(p['of'] for p in parts)
@@ -246,6 +247,22 @@ def submit(c, uid, data):
             if not g['correct']:
                 sk.add_mistake(c, uid, 'question', g['prompt'], f"gq:{g['id']}", '', '', 'grammar', node=g['node'],
                                extra={'options': g['options'], 'answer': g['answer'], 'evidence': g['explanation']}, commit=False)
+        seen = {}
+        for r, pick in zip(reading, picked):
+            k = seen[r['pack']] = seen.get(r['pack'], -1) + 1  # the passage's questions in order, its first READING_Q
+            row = nx._pack_row(c, uid, r['pack']) if not r['correct'] and pick is not None else None
+            qs = json.loads(row['content']).get('questions') or [] if row else []
+            if k < len(qs):  # the card of a missed question in 学一篇 (nx.check), its passage with it
+                q = qs[k]
+                sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{r['pack']}:{k}", q.get('evidence', ''), '', 'reading', pack=r['pack'],
+                               extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'exam': exam}, commit=False)
+        # the reading counts as reading (radar, 建议换水平), and a missed word comes back: its meaning picked again
+        __import__('exam_sprint').reading_evidence(c, uid, exam, [(pick is not None, r['correct']) for r, pick in zip(reading, picked)])
+        for i, v in enumerate(content['vocab']):
+            pick = _choice(get('vocab', i), 4)
+            if pick is not None and pick != v['answer']:
+                sk.add_mistake(c, uid, 'question', v['word'], f"xq:{exam}:word:{v['word'].lower()}", v['options'][v['answer']], '', 'vocabulary',
+                               extra={'options': v['options'], 'answer': v['answer'], 'evidence': '', 'exam': exam}, commit=False)
     c.commit()
     titles = {k: v['title'] for k, v in nx.nodes_meta(c).items()}
     return {'exam': exam, 'title': EXAMS[exam]['title'], 'score': score, 'total': total, 'pct': round(100 * score / total) if total else 0,

@@ -146,7 +146,7 @@ CHANNEL='beta' if os.getenv('FLOW_CHANNEL','').strip().lower()=='beta' else 'pro
 # 1.87 MB as base64, and audio_validation to 1.5 MB, so these take up to 2.2 MB, under nginx's 3 MB. A route left out
 # of this list answered every real recording with 「请求大小不正确」 (/api/next/assess/speaking, 2026-11-25), so
 # tests/test_request_size.py finds the routes whose handlers read audio and fails when one is missing here.
-AUDIO_PATHS=('/api/lab/audio','/api/next/shadow','/api/next/retell','/api/next/dialog','/api/next/say','/api/next/ielts','/api/next/assess/speaking','/api/next/two/check')
+AUDIO_PATHS=('/api/lab/audio','/api/next/shadow','/api/next/retell','/api/next/dialog','/api/next/say','/api/next/ielts','/api/next/assess/speaking','/api/next/two/check','/api/next/history/resay')
 TOO_LONG='录音太长了，请在 1 分钟内说完再交'
 _SLIM={}
 def shell_file(name):
@@ -329,6 +329,12 @@ class Handler(BaseHTTPRequestHandler):
    try:u=self.user(c)
    finally:c.close()
    f=__import__('tts_service').own_file(u['id'],parts[3],parts[4]) if u else None;private=True
+  elif len(parts)==4 and parts[2]=='listen':
+   # /audio/listen/<hash>.m4a: a 随身听 lesson (listen_mix): it lists the learner's words, so it is served to them only
+   c=db()
+   try:u=self.user(c)
+   finally:c.close()
+   f=__import__('listen_mix').audio_file(u['id'],parts[3]) if u else None;private=True
   else:f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1]) if len(parts)==4 and '.' in parts[3] else None
   if not f:return self.send({'error':'音频不存在'},404)
   data=data if data is not None else f.read_bytes();size=len(data);start,end=0,size-1;status=200
@@ -468,7 +474,7 @@ class Handler(BaseHTTPRequestHandler):
      return self.send(*result)
     if path.startswith('/api/next/'):
      q=parse_qs(urlsplit(self.path).query)
-     if path=='/api/next/home' and u:q={k:v for k,v in q.items() if k not in ('level','themes')}  # a guest's choices; signed in, the profile decides
+     if path=='/api/next/home' and u:q={k:v for k,v in q.items() if k not in ('level','themes','goal')}  # a guest's choices; signed in, the profile decides
      result=__import__('next_service').get(c,u['id'] if u else None,path,q)
      if path=='/api/next/home' and result and result[1]==200:result[0]['session']=session_info(u)
      return self.send(*result) if result is not None else self.send({'error':'接口不存在'},404)

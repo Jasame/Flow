@@ -134,6 +134,9 @@ CREATE TABLE IF NOT EXISTS vocab_extras_flags(user_id INTEGER NOT NULL REFERENCE
     rmcols = {r[1] for r in c.execute('PRAGMA table_info(next_reminders)')}
     if 'once_at' not in rmcols:  # 这次什么时候复习: the next reminder only, at a time the learner chose (then back to the hour)
         c.execute('ALTER TABLE next_reminders ADD COLUMN once_at REAL')
+    if 'slot' not in rmcols:  # 提醒统一 (第一期 1e): 一般什么时候学 (SLOTS, or 'off') and 这个时候在哪 ('walk' / 'desk')
+        c.execute('ALTER TABLE next_reminders ADD COLUMN slot TEXT')
+        c.execute('ALTER TABLE next_reminders ADD COLUMN place TEXT')
     if 'last_mailed' not in rmcols:  # the day a reminder mail last went (last_sent is the day the hour was handled, mail or not)
         c.execute('ALTER TABLE next_reminders ADD COLUMN last_mailed TEXT')
     if 'catch_up' not in pcols:  # after a break: {"day": the first day, "total": reviews due then} until caught up
@@ -509,6 +512,8 @@ def card_out(r, now=None, level=None, rich=False, c=None):
             norm = r['norm'] or ''
             if r['kind'] == 'question' and norm.startswith('q:') and c is not None:
                 out['passage'] = nx.excerpt(c, r['pack'], out['extra'].get('evidence') or r['meaning'] or '')
+            elif r['kind'] == 'question' and norm.startswith('xq:') and out['extra'].get('passage'):
+                out['passage'] = out['extra']['passage']  # 题型专练 (exam_sprint._mistake): its part of the text, kept on the card
             elif r['kind'] == 'question' and norm.startswith('wq:'):
                 # starting with the question after the one that was missed, so review never repeats the miss first
                 out['variant'] = __import__('word_links').variant(norm[3:], out['extra'].get('item', -1) + 1 + (r['reps'] or 0))
@@ -921,7 +926,7 @@ def _lifecycle(c, uid, r, rating, n, now):
     norm = r['norm'] or ''
     misses = c.execute("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND card=? AND rating='again' AND created>=?",
                        (uid, r['id'], _day_start(now))).fetchone()[0] + (rating == 'again')
-    if r['source'] == 'mistake' and r['kind'] == 'question' and norm.startswith('q:'):
+    if r['source'] == 'mistake' and r['kind'] == 'question' and norm.startswith(('q:', 'xq:')):  # xq: 题型专练's items
         if rating != 'again':
             return 'passed'
         if c.execute("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND card=? AND rating='again'", (uid, r['id'])).fetchone()[0]:
@@ -1104,6 +1109,8 @@ def overview(c, uid):
                      'month_reviews_per_new': {str(k): v for k, v in MONTH_REVIEWS_PER_NEW.items()}},
             # 单词每天 (r28): the choices, and the cap the day's plan gives when the learner sets none
             'word_minutes_options': list(WORD_MINUTES), 'word_auto': word_cap(c, uid, now, {**p, 'word_minutes': 0}) if p else None,
+            # and the floor an exam date puts under any choice (word_cap): the plan page's 「按单词每天 N 分钟」 and its days use it
+            'word_floor': exam_minutes(c, uid, p, now) if p else 0,
             **counts(c, uid, now, cap=word_cap(c, uid, now, p))}
 
 
@@ -1521,6 +1528,23 @@ def send_reminders(c, now=None, send=None):
     weekly = __import__('progress_service').mailed_today
     chosen = {r['user_id'] for r in once}
     for r in once + [x for x in rows if x['user_id'] not in chosen]:
+        if nx.phase1() and r['user_id'] not in chosen:  # 提醒统一 (第一期 1e): the day's reminder says today's plan
+            c.execute('UPDATE next_reminders SET last_sent=? WHERE user_id=?', (today, r['user_id'])); c.commit()
+            try:
+                got = plan_mail(c, r['user_id'], now)
+            except Exception as exc:  # one learner's plan must not stop the others' mail
+                print('plan reminder failed:', type(exc).__name__, flush=True); continue
+            if not got or weekly(c, r['user_id'], now):
+                continue
+            subject, lines, url = got
+            text, page = mail_layout.message([f"{r['username']}，你好：", *lines], button=('打开今天的计划', f'{origin}/?from=remind&k=plan{url}'),
+                                             foot=[('什么时候提醒、要不要邮件，在「我的 → 提醒和每周邮件」里改', f'{origin}/#/me')])
+            try:
+                send(r['email'], subject, text, html=page); sent += 1
+                c.execute('UPDATE next_reminders SET last_mailed=? WHERE user_id=?', (today, r['user_id'])); c.commit()
+            except Exception:
+                pass
+            continue
         introduce(c, r['user_id'], now)
         n = counts(c, r['user_id'], now)
         if r['user_id'] in chosen and not n['due'] and not n['new']:
@@ -1554,6 +1578,107 @@ def send_reminders(c, now=None, send=None):
         except Exception:
             pass  # a mail outage must not stop the loop; tomorrow is another try
     return sent
+
+
+# ---------- 提醒统一 (路径 × 场景 第一期 1e, the 内测版 only: nx.phase1; shared notes scenes/b5-reminders.md) ----------
+# One place for the reminder: when the learner usually studies (a part of the day, Beijing time: [from, to) and the hour
+# it starts at), where they are then, the mail, the calendar and the app's own notification. What it says is today's
+# plan, not only the words; in the part of the day of a learner who is out then, 今日 opens on 随身听 (scene_default).
+SLOTS = {'morning': (6, 10, 7), 'noon': (11, 14, 12), 'evening': (17, 21, 19), 'night': (21, 24, 22)}
+PLACES = ('walk', 'desk')
+QUIET_DAYS = 3  # this many days without study: once a week only (the weekday last studied), and no pressing words
+
+
+def _remind_row(c, uid):
+    return c.execute('SELECT slot, place, hour, enabled, updated FROM next_reminders WHERE user_id=?', (uid,)).fetchone()
+
+
+def scene_default(c, uid, now=None):
+    """'listen' in the learner's own part of the day when they said they are out then; None otherwise (B1's 2c)."""
+    r = _remind_row(c, uid)
+    if not r or r['place'] != 'walk' or r['slot'] not in SLOTS:
+        return None
+    a, b, _ = SLOTS[r['slot']]
+    return 'listen' if a <= datetime.datetime.fromtimestamp(now or time.time(), nx.TZ).hour < b else None
+
+
+def remind_today(c, uid, now=None, home=None):
+    """What a reminder would say now: {title, body, url} from today's plan, None when its 必做 are all done."""
+    home = home or nx.home(c, uid)
+    plan = home.get('path') or {}
+    left = [s for s in plan.get('steps') or [] if s.get('group') == 'must' and not s.get('done')]
+    if not left:
+        return None
+    r = _remind_row(c, uid)
+    walk = bool(r and r['place'] == 'walk')
+    mins = plan.get('left_minutes') or sum(s.get('minutes') or 0 for s in left)
+    names = [s['title'].split(' · ')[0] for s in left]
+    ear = [s for s in left if s.get('listen') is not None]
+    if walk and ear:  # the minutes of what can be heard only
+        return {'title': f"语流 · 路上听一听，约 {sum(s.get('minutes') or 0 for s in ear) or mins} 分钟",
+                'body': '今天能听的：' + '、'.join(s['title'].split(' · ')[0] for s in ear[:3]) + '。', 'url': '#/walk'}
+    return {'title': f'语流 · 今天的计划，约 {mins} 分钟', 'body': f'还有 {len(left)} 项：' + '、'.join(names[:3]) + ('等' if len(names) > 3 else '') + '。', 'url': '#/'}
+
+
+def remind(c, uid, now=None):
+    """我的 → 提醒 (one screen) and the apps' notification: the settings and what a reminder says now."""
+    if not nx.phase1():
+        return nx.PHASE1_OFF
+    base, r = reminder(c, uid, now), _remind_row(c, uid)
+    return {'slot': r['slot'] if r else None, 'place': r['place'] if r else None, 'hour': base['hour'], 'mail': base['enabled'],
+            'has_email': base['has_email'], 'once': base['once'], 'slots': {k: list(v) for k, v in SLOTS.items()},
+            'today': remind_today(c, uid, now)}, 200
+
+
+def set_remind(c, uid, data, now=None):
+    """{slot, hour, place, mail}: each only when sent. A part of the day sets the hour to its own (SLOTS) unless an hour in
+    it is sent too; 不用提醒 ('off') turns the mail off."""
+    if not nx.phase1():
+        return nx.PHASE1_OFF
+    now = now or time.time()
+    r = _remind_row(c, uid)
+    slot = data['slot'] if 'slot' in data else (r['slot'] if r else None)
+    place = data['place'] if 'place' in data else (r['place'] if r else None)
+    if slot is not None and not isinstance(slot, str) or place is not None and not isinstance(place, str):
+        return {'error': '提醒的时段或地点不正确'}, 400
+    hour = data['hour'] if 'hour' in data else (r['hour'] if r else 20)
+    if 'hour' not in data and slot in SLOTS and ('slot' in data or not SLOTS[slot][0] <= hour < SLOTS[slot][1]):
+        hour = SLOTS[slot][2]  # a new part of the day, or an hour set elsewhere (单词 → 调整计划) outside it: the part's own
+    mail = bool(data['mail']) if 'mail' in data else bool(r and r['enabled'])
+    if slot is not None and slot != 'off' and slot not in SLOTS or place is not None and place not in PLACES:
+        return {'error': '提醒的时段或地点不正确'}, 400
+    if isinstance(hour, bool) or hour not in REMIND_HOURS or slot in SLOTS and not SLOTS[slot][0] <= hour < SLOTS[slot][1]:
+        return {'error': '提醒时间不正确'}, 400
+    if slot == 'off':
+        mail = False
+    if mail and not reminder(c, uid)['has_email']:
+        return {'error': '先在账号设置里绑定邮箱，才能收到提醒邮件；也可以用「加到手机日历」'}, 400
+    c.execute('INSERT INTO next_reminders(user_id,enabled,hour,updated,slot,place) VALUES(?,?,?,?,?,?) '
+              'ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled, hour=excluded.hour, updated=excluded.updated, '
+              'slot=excluded.slot, place=excluded.place', (uid, int(mail), hour, now, slot, place))
+    c.commit()
+    return remind(c, uid, now)
+
+
+def plan_mail(c, uid, now):
+    """The 内测版's daily mail: today's plan (remind_today), or None: nothing left today, 不用提醒, or a quiet spell
+    (QUIET_DAYS without study) on a day other than the weekday last studied. Returns (subject, lines, url)."""
+    r = _remind_row(c, uid)
+    if r and r['slot'] == 'off':
+        return None
+    today = datetime.datetime.fromtimestamp(now, nx.TZ).date()
+    days = __import__('progress_service').study_days(c, uid)
+    # the last day studied; never yet: the day the reminder was set (a quiet spell counts from there too)
+    last = max(days) if days else (datetime.datetime.fromtimestamp(r['updated'], nx.TZ).date() if r else today)
+    quiet = (today - last).days >= QUIET_DAYS
+    if quiet and today.weekday() != last.weekday():
+        return None
+    t = remind_today(c, uid, now)
+    if not t:
+        return None
+    if quiet:  # no pressing: what is there, when they like
+        return '语流 · 想回来的时候，从这里开始', ['好久不见。今天的计划已经排好了，不用补以前的，从第一项开始就行。', t['body']], t['url']
+    return t['title'], [t['body'] + ('路上听完，回到桌前再做剩下的。' if t['url'] == '#/walk' else '做完一项打一个勾，今天就算学过。')], t['url']
 
 
 def ics(hour, kind='vocab', minutes=10, at=None):
@@ -1629,6 +1754,8 @@ def post(c, uid, path, data):
         return set_reminder(c, uid, data)
     if path == '/api/next/vocab/reminder/once':
         return set_once(c, uid, data)
+    if path == '/api/next/remind':  # 提醒统一 (第一期 1e, the 内测版 only)
+        return set_remind(c, uid, data)
     if path == '/api/next/vocab/import':
         return import_words(c, uid, data)
     if path == '/api/next/vocab/known':

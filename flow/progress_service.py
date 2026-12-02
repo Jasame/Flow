@@ -75,7 +75,7 @@ def _bounds(now):
 
 # What makes a study day, for 每周目标 and for 我的进步's 学习天数 alike: anything learned. A step of a material (the
 # first time or again), a review, a relisten, easy reading, a scored practice (dictation, speaking, writing ...) or an answered question.
-DAY_TABLES = ('next_progress', 'next_step_log', 'next_reviews', 'next_relisten', 'next_easy_reads', 'next_skill_events', 'learning_events')
+DAY_TABLES = ('next_progress', 'next_step_log', 'next_reviews', 'next_relisten', 'next_easy_reads', 'next_skill_events', 'learning_events', 'next_recite_tries')
 
 
 def study_days(c, uid, since=0, until=None):
@@ -257,7 +257,7 @@ def pairs(c, uid, now=None, days=7):
 
 
 KIND_LABEL = {'essay': '写作', 'translate': '翻译', 'rewrite': '仿写', 'retell': '复述', 'dialog': '对话', 'ielts': '雅思口语',
-              'writing': '写作', 'translation': '翻译'}  # the last two: cards from before r37 have only the skill
+              'writing': '写作', 'translation': '翻译', 'write': '写作'}  # the last two: cards from before r37 have only the skill
 WAIT_DAYS = 30  # 这周还看不出来 names a written correction this recent
 HOW = {1: '看了提示后', 0: '自己'}  # assisted None: not known, so not said
 

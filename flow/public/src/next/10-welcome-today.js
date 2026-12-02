@@ -42,7 +42,9 @@
     const resume = h.resume && h.resume.id !== readId ? h.resume : null, news = h.news && h.news.id !== readId ? h.news : null;
     const more = h.today.filter(m => m.id !== readId && (path || m !== pick) && (!resume || m.id !== resume.id) && (!news || m.id !== news.id)).slice(0, 3);
     const deck = path && todayView() === 'cards' ? todayCards(h, news) : null;
-    const notes = `${announceHTML(h) || updateCardHTML(h)}${trialSurveyHTML(h)}`;
+    // 班级试用问卷: in 列表 with a plan it sits under the plan, so the plan's button stays on the first screen of a small
+    // phone; 公告 and 语流更新了 stay at the top. 卡片 keeps it in its one line above the deck.
+    const news1 = announceHTML(h) || updateCardHTML(h), survey = trialSurveyHTML(h), notes = news1 + survey;
     const alsoRead = `<section class="section" aria-labelledby="mTitle"><div class="section-head"><h2 class="h2" id="mTitle">也可以读</h2><a class="link small hit44" href="#/welcome/edit">按 ${h.level} 挑选 · 调整</a></div>${featLeftHTML(h)}
         <div class="mlist">${resume ? mrow(resume, ['继续', 'green'], `#/m/${encodeURIComponent(resume.id)}/${nextStep(resume.steps)}`, 'home-resume') : ''}${more.map(m => mrow(m, null, '', 'home-pick')).join('')}
           <a class="mrow more" href="#/library" data-tap="home-more"><span class="t"><b>更多材料</b><span class="tiny muted">按话题和级别挑一篇</span></span><span class="go" aria-hidden="true">›</span></a></div></section>`;
@@ -51,7 +53,7 @@
       ${deck ? `<div class="tv-notes">${notes}<div id="notice"></div></div>${deck.html}`
         // 列表 with a plan: from 1200 wide two columns (99-wide.css; the user's pick 2026-12-01, B1's terms): 这周 and 今天的
         // 计划 on the left, 通知 and 也可以读 on the right; the greeting, the switch and the reminders above, across both
-        : path ? `${notes}<div class="today-cols"><div class="today-main">${todayListHTML(h, news)}</div><div class="today-side"><div id="notice"></div>${alsoRead}</div></div>`
+        : path ? `${news1}<div class="today-cols"><div class="today-main">${todayListHTML(h, news)}${survey}</div><div class="today-side"><div id="notice"></div>${alsoRead}</div></div>`
         : `${notes}
       ${top + weekCardSlot()}
       <div id="notice"></div>
@@ -60,7 +62,7 @@
     document.body.classList.toggle('wide-today', !!(path && !deck));  // route() takes it off again (clearWide)
     fillNotice(h);
     bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey();  // 「语流更新了」 where a 公告 would be (83-updates.js)
-    if (path) { bindTodaySwitch(); if (deck) mountDeck(deck.start); else bindTodayList(); }  // after the reminders: the deck fits under them
+    if (path) { bindTodaySwitch(); bindScene(); if (deck) mountDeck(deck.start); else bindTodayList(); }  // after the reminders: the deck fits under them
     EGG.bindGreeting(view.querySelector('.greet-row .greet'));  // 小彩蛋 (14-today-egg.js): hold the greeting
     if (path) EGG.planDone(h.path);  // and once, by itself, the first time today's plan is seen all done
     bindLine(h);  // 今日好句 (12-daily-line.js)

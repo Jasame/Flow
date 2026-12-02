@@ -1,5 +1,8 @@
   /* ---------- English: the Me and Practice tabs, the guide's frame, What's new (81-me.js 49-practice.js 49-guide.js 83-updates.js); docs/english-ui.md has the terms ---------- */
   enTable({
+    // 81-privacy.js guardianSheet: under 14, a feature that hands the learner's words to AI
+    '先告诉家长': 'Tell a parent first',
+    '这一步会把你写的、说的或导入的文字交给 AI 处理。不满 14 岁，需要先告诉家长（或监护人），得到同意以后再用。学材料、背单词、做题不受影响。': 'This step sends what you wrote, said or imported to AI. Under 14, tell a parent or guardian first and use it once they agree. Texts, words and questions are not affected.',
     // 49-guide.js (the frame only: the guide itself stays Chinese)
     '指南目录': 'Guide contents', '下载 PDF 版': 'Download PDF', '去练习': 'Go to Practice', '回到目录': 'Back to contents',
     '在指南里搜索': 'Search the guide', '搜一搜：比如 复习、录音、提醒': 'Search (the guide is in Chinese)',
@@ -55,9 +58,18 @@
     // 81-me.js: the page
     '进步': 'Progress', '目标': 'Goal', '现在': 'Now', '未设置': 'Not set',
     '目标 A2': 'Goal A2', '目标 B1': 'Goal B1', '目标 B2': 'Goal B2', '目标 C1': 'Goal C1',
-    '现在 A2': 'Now A2', '现在 B1': 'Now B1', '现在 B2': 'Now B2', '现在 C1': 'Now C1',
+    '现在 A2': 'Now A2', '现在 B1': 'Now B1', '现在 B2': 'Now B2', '现在 C1': 'Now C1', '现在 还没测': 'Now: not tested', '水平还没测': 'Level not tested',
     '我的考试': 'My exam', '每周目标': 'Weekly goal', '每周 {n} 天': '{1} {1|day|days} a week', '每周进度邮件': 'Weekly progress email',
     '单词读音方式': 'Word playback', '背词': 'Learn words', '外观': 'Appearance', '每天提醒': 'Daily reminder',
+    // 提醒统一 (第一期 1e, 81-me.js remindAllSheet)
+    '一般什么时候学？': 'When do you usually study?', '早上': 'Morning', '中午': 'Midday', '晚上': 'Evening', '睡前': 'Before bed', '不用提醒': 'No reminder',
+    '几点提醒': 'Remind me at', '这个时候一般在哪？': 'Where are you then, usually?', '在路上': 'On the move',
+    '这个时段打开「今日」，先给你随身听；提醒也说能听的那几项。': 'At this time, Today opens on Listen on the go, and the reminder names what you can listen to.',
+    '提醒说今天计划里还剩哪几项。': "The reminder says what is left in today's plan.",
+    '邮件提醒': 'Email reminder', '（先在「账号和隐私」里绑定邮箱）': ' (add an email in Account and privacy first)',
+    '每天 {n}:00，不用装 App、不用邮箱': 'Daily at {1}:00. No app or email needed',
+    '现在提醒的话会说：': 'A reminder now would say: ', '今天的计划做完了，今天不会再提醒。': "Today's plan is done, so no more reminders today.",
+    '一天最多提醒一次，今天的计划做完了就不提醒；几天没学，就改成一周提醒一次，不催。': "At most one reminder a day, none once today's plan is done. After a few days away, once a week, with no pressure.",
     '添加到桌面': 'Add to home screen',
     'iOS 专属功能': 'iOS features', '锁屏、小组件、Siri 等': 'Lock Screen, widgets, Siri and more', '安卓专属功能': 'Android features',
     'Windows 专属功能': 'Windows features', 'Mac 专属功能': 'Mac features', 'App 专属功能': 'App features',
@@ -68,7 +80,7 @@
     '邮箱：{x}，点这里更换': 'Email: {1}. Tap to change', '绑定邮箱': 'Add email', '更换邮箱': 'Change email',
     '系统权限': 'System permissions', '麦克风、通知': 'Microphone, notifications',
     '更多': 'More', '认识语流、匿名问卷、新手引导': 'About Flow, survey, tour',
-    '还没有设置水平': 'Level not set', '每天 {n} 分钟': '{1} min a day',
+    '还没有设置水平': 'Level not set', '每天 {n} 分钟': '{1} min a day', '每天多久还没设': 'Daily time not set',
     '入门（A2）': 'Elementary (A2)', '中级（B1）': 'Intermediate (B1)', '中高级（B2）': 'Upper intermediate (B2)', '高级（C1）': 'Advanced (C1)',
     '本周学习天数': 'Days this week', '学完的材料': 'Texts done', '单词与表达': 'Words and expressions',
     '登录后才能保存进度、收藏表达和使用 AI。': 'Sign in to save progress and expressions, and to use AI.',
@@ -119,7 +131,7 @@
     '和大多数背词 App 一样，右手点着顺。往右滑是认识，往左滑是不认识。': "Like most word apps; easy for the right hand. Swipe right if you know it, left if you don't.",
     '往左滑是认识，往右滑是不认识。': "Swipe left if you know it, right if you don't.",
     '复习单词和测词汇量都跟着变：按钮的位置、滑动的方向，电脑上的按键（1 2 3 和 ← →）也按按钮在屏幕上的位置。只影响这台设备。': 'Review and the vocabulary test both follow it: button positions, swipe directions, and on a computer the keys (1 2 3 and ← →) match the buttons on screen. Only on this device.',
-    '点卡片作答': 'Tap to answer', '开': 'On', '关': 'Off',
+    '点卡片作答': 'Tap to answer', '开': 'On', '关': 'Off', '中文辅助（每句下面有中文）': 'Chinese help (Chinese under each sentence)',
     '复习卡的左、中、右三块，和下面三个按钮一样（「认识」那边就是认识）。只翻面看答案，翻面后还是点按钮评分；点错了可以「撤销」。': 'The left, middle and right of a review card work like the three buttons below (the “Know it” side is Know it). A tap only flips the card; after flipping, rate it with the buttons. Tapped by mistake? Use “Undo”.',
     '只用下面的按钮、滑动和按键。': 'Use only the buttons below, swipes and keys.',
     '手机和平板默认开，用鼠标的电脑默认关。': 'On by default on phones and tablets; off on computers with a mouse.',

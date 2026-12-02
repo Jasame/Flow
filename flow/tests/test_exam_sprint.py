@@ -159,6 +159,16 @@ class SprintTests(unittest.TestCase):
         self.c.execute('UPDATE next_profiles SET exam_date=? WHERE user_id=1', (self.day(-3),)); self.c.commit()
         self.assertEqual(sp.countdown(self.c, 1, self.now)['status'], 'past')
 
+    def test_no_button_to_change_to_the_number_the_plan_already_has(self):
+        # 背词节奏：跟不上 with 70-odd a day needed: the suggestion is EASY_MAX, and a plan already at it was still offered
+        # 「改成每天 40 个」 (a learner, 2026-11-27)
+        self.goal('cet4', 60)
+        vs.save_plan(self.c, 1, {'book': 'cet4', 'daily_new': sp.EASY_MAX, 'retention': 0.9})
+        cd = sp.countdown(self.c, 1, self.now)
+        self.assertEqual((cd['status'], cd['daily'], cd['suggest']), ('behind', sp.EASY_MAX, sp.EASY_MAX))
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '42-sprint.js').read_text(encoding='utf-8')
+        self.assertIn("act = cd.daily === cd.suggest ? '' : btn(cd.suggest, zhEn(`改成每天 ${cd.suggest} 个`, `Change to ${cd.suggest} a day`));", js)
+
     def test_words_studied_and_skipped_are_not_left(self):
         self.goal('cet4', 40)
         vs.save_plan(self.c, 1, {'book': 'cet4', 'daily_new': 20, 'retention': 0.9})
@@ -251,6 +261,45 @@ class SprintTests(unittest.TestCase):
         self.assertFalse(out['saved'])
         self.assertEqual(sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 'tfng', 'set': 'nope', 'answers': []})[1], 404)
         self.assertEqual(sp.type_set(self.c, 1, 'cet4', 'nope')[1], 404)
+
+    def test_wrong_answers_go_to_the_mistake_book(self):
+        # 选词填空 two wrong and 阅读一篇 one wrong on 六级's page: 错题本 had 共 0 道 (a learner, 2026-11-27)
+        mistakes = lambda: nx.cards(self.c, 1, f='mistake')['items']
+        full = T.TYPES['cet6'][0]['sets'][0]
+        ans = [i['answer'] for i in full['items']]
+        wrong = [(a + 1) % len(full['bank']) for a in ans[:2]]
+        sp.type_submit(self.c, 1, {'exam': 'cet6', 'type': 'banked', 'set': full['id'], 'answers': wrong + ans[2:9] + [None]})
+        got = mistakes()
+        self.assertEqual(len(got), 2)  # the blank is no evidence either way
+        card = vs.card_out(self.c.execute('SELECT * FROM next_cards WHERE id=?', (got[-1]['id'],)).fetchone(), rich=True, c=self.c)
+        self.assertEqual((card['kind'], card['mode'], card['source']), ('question', 'question', 'mistake'))
+        self.assertIn('____', card['text']); self.assertNotIn('{', card['text'])
+        x = card['extra']
+        self.assertEqual(len(x['options']), 4); self.assertEqual(x['options'][x['answer']], full['bank'][ans[0]]); self.assertTrue(x['evidence'])
+        pack = sp._reading_packs(self.c, 'cet6')[0]
+        right = [q['answer'] for q in pack['questions'][:4]]
+        sp.type_submit(self.c, 1, {'exam': 'cet6', 'type': 'reading', 'set': pack['id'], 'answers': [(right[0] + 1) % 4] + right[1:]})
+        self.assertEqual(len(mistakes()), 3)
+        self.assertTrue(any(c['pack'] == pack['id'] for c in mistakes()))  # the card of a missed question in 学一篇, its passage too
+        # every type makes a card that can be answered again: four options or fewer, the right one among them
+        for exam, types in T.TYPES.items():
+            for t in types:
+                s = t['sets'][0]
+                bad = [('zzz' if t['kind'] == 'proof' else (i['answer'] + 1) % 2) for i in s['items']]
+                sp.type_submit(self.c, 2, {'exam': exam, 'type': t['id'], 'set': s['id'], 'answers': bad})
+        for r in self.c.execute("SELECT * FROM next_cards WHERE user_id=2 AND norm LIKE 'xq:%'"):
+            x = json.loads(r['extra'])
+            self.assertTrue(r['text'] and 2 <= len(x['options']) <= 4 and 0 <= x['answer'] < len(x['options']) and x['evidence'], r['norm'])
+        self.assertGreater(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=2 AND norm LIKE 'xq:tem8:proof%'").fetchone()[0], 0)
+        # the weekly set's reading part too (its grammar already did): the missed question of that passage
+        p, _ = ex.paper(self.c, 3, 'cet6')
+        key = json.loads(self.c.execute('SELECT content FROM next_exam_papers WHERE id=?', (p['paper'],)).fetchone()['content'])['reading']
+        picks = [(r['answer'] + 1) % 4 if i == 1 else r['answer'] for i, r in enumerate(key)]
+        ex.submit(self.c, 3, {'paper': p['paper'], 'answers': {'reading': picks[:-1] + [None]}, 'seconds': 60})
+        got = [r['norm'] for r in self.c.execute("SELECT norm FROM next_cards WHERE user_id=3 AND source='mistake' AND skill='reading'")]
+        self.assertEqual(got, [f"q:{key[1]['pack']}:1"])
+        q = json.loads(nx._pack_row(self.c, 3, key[1]['pack'])['content'])['questions'][1]
+        self.assertEqual(q['answer'], key[1]['answer'])
 
     # ---------------- r28 第 4 段: 考试小练 every day, the full set sized to the minutes a day ----------------
 

@@ -78,7 +78,9 @@
     const e = r.easy || {}, sp = r.speaking || {}, ra = r.radar || { moves: [] };
     const speed = e.wpm ? zhEn(`，平均每分钟 ${e.wpm} 词${e.wpm_before ? (e.wpm > e.wpm_before ? `（前 7 天 ${e.wpm_before}，快了）` : `（前 7 天 ${e.wpm_before}）`) : ''}`,  // i18n: keep
       `, ${e.wpm} words/min${e.wpm_before ? ` (${e.wpm > e.wpm_before ? 'faster than' : 'the 7 days before:'} ${e.wpm_before})` : ''}`) : '';
-    const mv = m => m.before == null ? '' : m.now > m.before ? `<span class="up">↑${m.now - m.before}</span>` : m.now < m.before ? `<span class="down">↓${m.before - m.now}</span>` : '';
+    // 第一期 (m.change, ability_radar.change): ↑ / ↓ only past the threshold with two tests or more, else 差不多
+    const mv = m => 'change' in m ? (m.change === 'same' ? '<span class="tiny muted">差不多</span>' : m.change ? `<span class="${m.change}">${m.change === 'up' ? '↑' : '↓'}${Math.abs(m.now - m.before)}</span>` : '')
+      : m.before == null ? '' : m.now > m.before ? `<span class="up">↑${m.now - m.before}</span>` : m.now < m.before ? `<span class="down">↓${m.before - m.now}</span>` : '';
     const rl = r.relisten || {};
     // 能力 as six small figures (the radar itself is one tap away), then what the week had to open: a row each, the whole row a link
     return `${rl.count ? `<section class="card flat rep-blk"><h2>复听</h2><p class="rep-p">${zhEn(`把几天前学过的文章重听了 ${rl.count} 次，平均听懂${esc(rl.label)}。`,  // i18n: keep

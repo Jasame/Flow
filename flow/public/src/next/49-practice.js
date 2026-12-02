@@ -15,7 +15,8 @@
       ['#/import', '我的文章', '贴一段任何英文，变成可以学的材料', 'docpen']]],
     ['说和写', 'right', [
       ['#/speak', '口语路线', '12 个生活和校园情景，和 AI 对话', 'chat'],
-      ['#/sounds', '发音入门', '中国学习者容易混的音，听辨再跟读', 'mic']]],
+      ['#/sounds', '发音入门', '中国学习者容易混的音，听辨再跟读', 'mic'],
+      ['#/write', '写作批改', '作文、邮件、中译英，AI 逐句批改', 'docpen']]],  // 49-write.js
     ['单词', 'left', [
       ['#/review', '复习单词', '到期的单词和短语，一张张过', 'stack', 'due'],
       ['#/words/confuse', '词汇辨析', '最容易混的词放在一起练', 'venn'],
@@ -43,7 +44,7 @@
     // today's words as the review gives them (today's share, the same as the 单词 tab's dot): reviews due and new words
     const st = S.home && S.home.stats, words = { due: st ? st.due || 0 : 0, new: st ? st.new || 0 : 0 }, due = words.due + words.new;
     const said = words.due && words.new ? `复习单词，${words.due} 个到期，${words.new} 个新词` : words.due ? '' : `复习单词，今天还有 ${words.new} 个新词`;
-    const col = side => (side === 'left' ? reviewGroup(st) : '') + PRACTICE.filter(g => g[1] === side)
+    const col = side => (side === 'left' ? reviewGroup(st) + walkGroup() : '') + PRACTICE.filter(g => g[1] === side)
       .map(([name, , items]) => practiceGroup(name, items.map(x => x[4] === 'due' ? practiceRow(x, due, '', said) : practiceRow(x, 0)).join(''))).join('');
     view.innerHTML = `<h1 class="h1">练习</h1>
       <div id="pSuggest">${practiceTip(null, words)}</div>
@@ -56,9 +57,12 @@
       const el = document.getElementById('pSuggest'); if (el && r && r.gap) el.innerHTML = practiceTip(r, words);
     }).catch(() => { /* the plain suggestion stays */ });
   }
+  // 换个地方练 (按场景学 第一期: the 内测版 only): 随身听 (27-walk.js)
+  // 听写三级 (52-dictation.js): 单词、句子、段落, the same 内测版 switch
+  function walkGroup() { return S.user && phase1On() ? practiceGroup('换个地方练', practiceRow(['#/walk', '随身听', '', 'phones'], 0, 'practice-walk') + practiceRow(['#/dictation', '听写', '', 'docpen'], 0, 'practice-dictation')) : ''; }
   // 今天建议: the skill furthest from the learner's goal (能力雷达), else the words due, else today's plan. A white card
   // (its icon the one accent tile on the page) and the page's one green button under it.
-  const TIP_ICON = { '#/library': 'layers', '#/easy': 'read', '#/vocab/plan': 'cal', '#/mix': 'shuffle', '#/speak': 'chat', '#/': 'docpen', '#/review': 'stack' };
+  const TIP_ICON = { '#/library': 'layers', '#/easy': 'read', '#/vocab/plan': 'cal', '#/mix': 'shuffle', '#/speak': 'chat', '#/write': 'docpen', '#/': 'docpen', '#/review': 'stack' };
   // words: {due, new} of today's share; only the due ones are 「等你复习」, new words are said as new (B9's audit 第 1 条)
   function practiceTip(radar, words) {
     const d = radar && radar.dims.find(x => x.id === radar.gap), w = words || { due: 0, new: 0 };

@@ -44,7 +44,7 @@ export class Bridge {
    * (mail, 加到手机日历); notify/ stays ready, and the commands still answer.
    * 'privacy' as Android's (docs/native-bridge.md §10): the first start's question and what 「我的 → 设置」 offers about it.
    */
-  static readonly FEATURES: string[] = ['audio', 'rec', 'privacy'];
+  static readonly FEATURES: string[] = Site.beta ? ['audio', 'rec', 'privacy', 'lesson'] : ['audio', 'rec', 'privacy'];
 
   readonly proxy: BridgeProxy = new BridgeProxy(this);
   private web: webview.WebviewController;
@@ -124,6 +124,8 @@ export class Bridge {
         return FlowAudio.step(Bridge.num(raw, 'd', 1));
       case 'audio.seek':
         return FlowAudio.seek(Bridge.num(raw, 'i', 0));
+      case 'audio.seekTo':
+        return FlowAudio.seekTo(Bridge.num(raw, 't', 0));
       case 'audio.set':
         return FlowAudio.set(o);
       case 'audio.state':

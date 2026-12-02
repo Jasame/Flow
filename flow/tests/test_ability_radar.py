@@ -82,6 +82,91 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': [{'pack': 'nope', 'i': 0, 'choice': 0}]})[1], 404)
         self.assertEqual(AR.comprehension_score(self.c, 1, {'kind': 'singing', 'answers': []})[1], 400)
 
+    def test_the_adaptive_rule(self):
+        """loop.md P3 ①: up after 3–4 of 4, down otherwise; a third text only when the second went on the same way."""
+        self.assertEqual(AR.adapt_next([('B1', 4, 4)]), 'B2')
+        self.assertEqual(AR.adapt_next([('B1', 2, 4)]), 'A2')
+        self.assertEqual(AR.adapt_next([('B1', 3, 4), ('B2', 3, 4)]), 'C1')
+        self.assertIsNone(AR.adapt_next([('B1', 3, 4), ('B2', 2, 4)]))  # found where it stops
+        self.assertEqual(AR.adapt_next([('B1', 1, 4), ('A2', 0, 4)]), None)  # no level below A2 here (GOALS)
+        self.assertIsNone(AR.adapt_next([('B1', 1, 4), ('A2', 2, 4)]))
+        self.assertIsNone(AR.adapt_next([('A2', 1, 4)]))  # nothing easier to go to
+        self.assertIsNone(AR.adapt_next([('B1', 4, 4), ('B2', 4, 4), ('C1', 4, 4)]))  # three texts at most
+        self.assertEqual(AR.adapt_next([('B2', 1, 4), ('B1', 1, 4)]), 'A2')
+
+    def test_on_the_beta_the_check_is_adaptive_and_offers_the_level_it_found(self):
+        """测评能改难度、也要测得准 (第一期, loop.md P1 ① P3 ①): one text of four questions at a time; 8 questions or more a
+        band away from the level the texts are picked at offer 用 B2 学; off (语流): as before, no offer, no next route."""
+        self.addCleanup(nx.phase1_use, '')
+        key = lambda p, q: json.loads(nx._pack_row(self.c, 1, p['pack'])['content'])['questions'][q['i']]['answer']
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            t, _ = AR.comprehension_test(self.c, 1, 'reading', seed=3)
+            self.assertNotIn('adaptive', t)
+            self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': []})[1], 404)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            t, _ = AR.comprehension_test(self.c, 1, 'reading', seed=3)
+            self.assertEqual((t['adaptive'], t['max'], len(t['passages'])), (True, 3, 1))
+            first = t['passages'][0]
+            self.assertEqual((first['level'], len(first['questions'])), ('B1', 4))
+            right = lambda p: [{'pack': p['pack'], 'i': q['i'], 'choice': key(p, q)} for q in p['questions']]
+            wrong = lambda p: [{'pack': p['pack'], 'i': q['i'], 'choice': (key(p, q) + 1) % 4} for q in p['questions']]
+            answers = right(first)
+            n, code = AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': answers}, seed=1)
+            self.assertEqual((code, n['done'], n['passage']['level'], len(n['passage']['questions'])), (200, False, 'B2', 4))
+            self.assertNotEqual(n['passage']['pack'], first['pack'])
+            answers += right(n['passage'])
+            n2, _ = AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': answers})
+            self.assertEqual((n2['done'], n2['passage']['level']), (False, 'C1'))  # up again: a third text
+            answers += right(n2['passage'])
+            self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': answers})[0], {'done': True})  # three at most
+            r, code = AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': answers})
+            self.assertEqual((code, len(answers), r['level'], r['use_level']), (200, 12, 'C1', {'level': 'C1', 'now': 'B1'}))
+            # the same level, or one text only: no offer
+            r, _ = AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': right(first) + wrong(n['passage'])})
+            self.assertEqual((r['level'], r['use_level']), ('B1', None))
+            self.assertIsNone(AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': right(first)})[0]['use_level'])
+            for bad in ({'kind': 'singing', 'answers': answers}, {'kind': 'reading', 'answers': []}, {'kind': 'reading', 'answers': [{'pack': first['pack'], 'i': 'x'}]}):
+                self.assertEqual(AR.comprehension_next(self.c, 1, bad)[1], 400)
+            self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': [{'pack': 'nope', 'i': 0}]})[1], 404)
+            with patch.object(nx, 'cefr', lambda p: 'C2'):  # a text of a level the check has not (only a made-up request sends one)
+                self.assertEqual(AR.comprehension_next(self.c, 1, {'kind': 'reading', 'answers': [{'pack': first['pack'], 'i': 0}]})[1], 400)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            r, _ = AR.comprehension_score(self.c, 1, {'kind': 'reading', 'answers': answers})
+            self.assertNotIn('use_level', r)  # 语流: the answer as before
+        nx.phase1_use('')
+
+    def test_on_the_beta_a_change_is_told_only_past_the_threshold(self):
+        """loop.md P3 ② (第一期): 涨 / 跌 only with a change of 10 or more and two tests of the skill or more, else 差不多;
+        口语、写作 say they are one AI estimate; off (语流): no change field."""
+        import skills_service as sk
+        self.addCleanup(nx.phase1_use, '')
+        AR.set_goals(self.c, 1, {'goals': {'reading': 'B2', 'speaking': 'B2'}})
+        back = lambda: (self.c.execute('UPDATE next_assess SET created=created-10*86400'), self.c.execute('UPDATE next_radar SET created=created-10*86400'), self.c.commit())
+        dim = lambda k: next(d for d in AR.radar(self.c, 1)['dims'] if d['id'] == k)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            self.assertIsNone(AR.change(self.c, 1, 'reading', 50, None))
+            AR.record(self.c, 1, 'reading', 40); back()
+            self.assertEqual(AR.change(self.c, 1, 'reading', 70, 50), 'same')  # one test only: not told yet
+            AR.record(self.c, 1, 'reading', 45); back()
+            AR.record(self.c, 1, 'reading', 60)
+            d = dim('reading')
+            self.assertGreaterEqual(d['score'] - d['prev_score'], 10)
+            self.assertEqual((d['change'], d['ai']), ('up', False))
+            self.assertEqual(AR.change(self.c, 1, 'reading', 55, 50), 'same')  # under 10 points
+            self.assertEqual(AR.change(self.c, 1, 'reading', 40, 55), 'down')
+            AR.record(self.c, 1, 'speaking', 50)
+            self.assertTrue(dim('speaking')['ai'])
+            moves = sk.report(self.c, 1)['radar']['moves']
+            self.assertTrue(all('change' in m for m in moves), moves)
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            self.assertNotIn('change', dim('reading'))
+            self.assertFalse(any('change' in m for m in sk.report(self.c, 1)['radar']['moves']))
+
     def test_vocabulary_test_and_starting_check_feed_the_radar(self):
         vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 10, 'retention': 0.9})
         items = vs.test_items(seed=1)['items']
@@ -111,6 +196,67 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(code, 200, r); self.assertEqual(r['result']['index'], 38)
         dims = {d['id']: d for d in AR.radar(self.c, 1)['dims']}
         self.assertEqual((dims['writing']['level'], dims['speaking']['level']), ('B1', 'A2'))
+
+    def test_what_the_writing_test_corrects_goes_to_the_mistake_book(self):
+        # 错题本 says errors found in writing are collected; a 写作测评 that found some left it at 共 0 道 (2026-11-27)
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': '例子具体。', 'next': ['多用连接词'],
+                 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词', 'node': None}, {'from': '—', 'to': 'x', 'why': ''}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        text = 'I very like cooking because I live alone now and it is cheap. ' * 5
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')) as m:
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': text, 'request_id': 'assess-writing-0101'})
+        self.assertEqual(code, 200); self.assertIn('"fixes"', m.call_args[0][0][1]['content'])
+        self.assertEqual(r['result']['fixes'][0]['to'], 'I really like')
+        cards = nx.cards(self.c, 1, f='mistake')['items']
+        self.assertEqual([(x['kind'], x['text']) for x in cards], [('fix', 'I really like')])
+        row = self.c.execute('SELECT skill, extra, context FROM next_cards WHERE id=?', (cards[0]['id'],)).fetchone()
+        self.assertEqual((row['skill'], json.loads(row['extra'])['rid']), ('writing', 'assess-writing-0101'))
+        self.assertIn('I very like', row['context'])
+        self.assertLessEqual(len(row['context']), 600); self.assertNotEqual(row['context'], text[:600])  # the sentence, not the text
+        # a correction found in no sentence keeps no context; a transcript with no full stop keeps 160 characters round it
+        long = 'and then ' * 120 + 'we goes home ' + 'and then ' * 120
+        sk = __import__('skills_service')
+        sk.mistakes_from_changes(self.c, 1, [{'from': 'they was', 'to': 'they were'}, {'from': 'we goes', 'to': 'we go'}], long, 'speaking', request_id='assess-speaking-0102', kind='assess')
+        got = dict(self.c.execute("SELECT text, context FROM next_cards WHERE user_id=1 AND text IN ('they were','we go')").fetchall())
+        self.assertEqual(got['they were'], '')
+        self.assertIn('we goes', got['we go']); self.assertEqual(len(got['we go']), 160)
+        sk.mistakes_from_changes(self.c, 1, [{'from': 'he go', 'to': 'he goes'}], 'and then ' * 50 + 'he go there', 'speaking', request_id='assess-speaking-0103', kind='assess')
+        short = self.c.execute("SELECT context FROM next_cards WHERE user_id=1 AND text='he goes'").fetchone()[0]
+        self.assertLessEqual(len(short), 160); self.assertIn('he go', short)  # a 461-character answer is not kept whole
+        detail = json.loads(self.c.execute("SELECT detail FROM next_assess WHERE skill='writing'").fetchone()[0])
+        self.assertEqual(detail['rid'], 'assess-writing-0101')
+        # the result page's line about them, with its English (全英文模式; 2026-12-01 audit: it had none)
+        src = Path(app.ROOT) / 'public' / 'src' / 'next'
+        self.assertIn('改过的地方，对得上原文的已收进错题本', (src / '48-radar.js').read_text(encoding='utf-8'))  # only those that can be cards are (mistakes_from_changes)
+        self.assertIn("'改过的地方，对得上原文的已收进错题本': 'Corrections; those that match your words are saved to your mistake log'", (src / '01-en-exam.js').read_text(encoding='utf-8'))
+
+    def test_a_correction_of_words_not_written_is_dropped(self):
+        # the model's "from" must be in the learner's own text (as 写作批改 keeps it, writing_service._fixes): one made
+        # up would go to 错题本 as a card with no sentence of theirs (B7's eval, 12-02)
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],
+                 'fixes': [{'from': 'they was', 'to': 'they were', 'why': '主谓一致'}, {'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like cooking because it is cheap. ' * 5, 'request_id': 'assess-writing-0301'})
+        self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['I really like']))
+        self.assertEqual([x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']], ['I really like'])
+
+    def test_a_score_written_as_text_is_read_not_failed(self):
+        # "3.5" or "4分" for a score: int() raised, run_job took it as bad content (no retry) and the whole test failed
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': '3.5', 'organization': '4分', 'accuracy': 'x', 'range': 7}, 'strength': 'ok', 'next': [], 'fixes': []}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I like cooking because it is cheap. ' * 8, 'request_id': 'assess-writing-0401'})
+        self.assertEqual((code, r['result']['scores']), (200, {'content': 4, 'organization': 4, 'accuracy': 1, 'range': 5}))
+
+    def test_a_single_fix_written_as_an_object_is_still_read(self):
+        # the model wrote "fixes": {...} instead of a list: the test is marked, not failed (review 12-01)
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],
+                 'fixes': {'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like cooking because it is cheap. ' * 5, 'request_id': 'assess-writing-0201'})
+        self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['I really like']))
 
     def test_the_plan_works_on_the_widest_gap_and_asks_for_a_test_every_few_days(self):
         AR.set_goals(self.c, 1, {'goals': {k: 'B2' for k in ('listening', 'reading', 'speaking', 'writing')}})
@@ -168,15 +314,29 @@ class RadarTests(unittest.TestCase):
             self.assertEqual((p['done'], p['total']), (0, 4))
             self.assertEqual(nx.home(self.c, 1)['route'], {'title': '备考专四', 'stage': 'tem4', 'done': 0, 'total': 4})  # 今日's line
             self.assertEqual(AR.stage_goals(self.c, 1), {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'})
+            nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'abroad', 'target': 'C1', 'themes': [], 'minutes': 20})
+            g, chosen = AR.goals(self.c, 1)  # the stage's levels over the target chosen at the start
+            self.assertEqual((g['listening'], g['vocab'], g['writing'], chosen), ('B2', 'B2', 'C1', False))
+            AR.set_goals(self.c, 1, {'goals': {'listening': 'C1'}})  # what the learner sets themself stands over both
+            self.assertEqual((AR.goals(self.c, 1)[0]['listening'], AR.goals(self.c, 1)[1]), ('C1', True))
+            self.c.execute('DELETE FROM next_goals'); self.c.commit()
             self.assertIn('语流自编', ms['book-tem4']['title']); self.assertIn('语流估算', ms['radar']['title'])  # D2's wording
             self.assertNotIn('官方', json.dumps(p, ensure_ascii=False)); self.assertNotIn('真题', json.dumps(p, ensure_ascii=False))
-            # three texts dictated: two mostly right (one of them twice, counted once), one not
+            # 听写 counts passages only (skills_service.dictation_passages), shows only when this server has passages
+            # to practise, and never asks for more than there are; the sentence dictation of 学一篇 is not counted
             now = time.time()
-            for pack, score, ago in (('t1', 0.9, 1), ('t1', 0.85, 2), ('t2', 0.95, 3), ('t3', 0.4, 1), ('t4', 0.9, 90)):
-                self.c.execute("INSERT INTO next_skill_events(user_id, skill, kind, score, pack, created) VALUES(1, 'listening', 'dictation', ?, ?, ?)", (score, pack, now - ago * 86400))
+            self.c.execute("INSERT INTO next_skill_events(user_id, skill, kind, score, pack, created) VALUES(1, 'listening', 'dictation', 0.95, 'some-text', ?)", (now - 86400,))
             self.c.commit()
-            dic = AR._milestone(self.c, 1, 'dictation', 20, AR.PATHS['tem']['stages'][1], {}, now)
-            self.assertEqual(dic['n'], 2)  # the one 90 days ago is too old (kept for when the passage page counts)
+            tem4 = AR.PATHS['tem']['stages'][1]
+            sk = __import__('skills_service')
+            self.assertEqual(sk.dictation_passages(self.c, 1)['n'], 0)  # a sentence of 学一篇 is not a passage
+            for got, want in (({'n': 3, 'total': 20, 'ready': 0}, None), ({'n': 3, 'total': 20, 'ready': 12}, (3, 12, '听写 12 段，正确率过八成')),
+                              ({'n': 25, 'total': 20, 'ready': 30}, (20, 20, '听写 20 段，正确率过八成'))):
+                with patch.object(sk, 'dictation_passages', return_value=got):
+                    m = AR._milestone(self.c, 1, 'dictation', 20, tem4, {}, now)
+                    self.assertEqual(m and (m['n'], m['total'], m['title']), want)
+                    self.assertEqual('dictation' in [x['key'] for x in AR.path(self.c, 1)['milestones']], bool(want))
+            self.assertEqual(AR._milestone(self.c, 1, 'dictation', 20, tem4, {}, now), None if not sk.dictation_passages(self.c, 1)['ready'] else AR._milestone(self.c, 1, 'dictation', 20, tem4, {}, now))
             # a word of the book reviewed once counts; a card not yet studied does not
             vs = __import__('vocab_service')
             two = [w for _, w in vs.book_words()['tem4'][-2:]]

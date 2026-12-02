@@ -219,6 +219,8 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'leaver': ('B1', 'work', ['work', 'science']),  # 注销账号 in tools/ui_test.py (learner_run)
             'returning': ('B1', 'work', ['work']),  # an older account signing in from the start page (start_run)
             'who': ('B1', 'work', ['work']),  # 你现在是…… (第一期 1a, start_run): not said yet
+            'remind': ('B1', 'work', ['work']),  # 提醒统一 (第一期 1e, start_run)
+            'adapt': ('B1', 'work', ['work']),  # 测评自适应 and 用 B2 学 (第一期, start_run)
             'a11y': ('B1', 'work', ['work', 'science']),  # the screen-reader and contrast audit (a11y_run)
             'pile': ('B1', 'work', ['work', 'science']),  # back from a break: reviews piled up (backlog_run)
             'side': ('B1', 'work', ['work']),  # 「认识」放在 and 这次什么时候复习 (review_side_run): 20 words due
@@ -365,6 +367,8 @@ with app.db() as c:
             # from an essay two days ago (练习记录: its lab_jobs row and the rid on the card, 「来自 … ›」)
             c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)",
                       (uid, 'ui-split-essay', 'next-essay', PID, 'writing', '', 'complete', json.dumps({'level': 'B1', 'fixes': [{'from': 'they go', 'to': 'they went'}]}), now - 2 * 86400, now - 2 * 86400))
+            # what was written then (练习记录 「你写的」; 改完再写一遍 makes its gap in this sentence)
+            c.execute("UPDATE lab_jobs SET answer=? WHERE user_id=? AND request_id='ui-split-essay'", ('Yesterday they go to the park. It was sunny, and everyone was happy.', uid))
             __import__('skills_service').add_mistake(c, uid, 'fix', 'went', 'fix:' + nx._norm('they go > they went'), '过去发生的事用过去式', 'Yesterday they go to the park.', 'writing',
                                                      pack=PID, extra={'from': 'they go', 'kind': 'essay', 'rid': 'ui-split-essay'})
         if name == 'xtra':  # only words whose back has the AI block (seeded below), so the first card has it; no word book

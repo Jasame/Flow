@@ -357,6 +357,8 @@ class GuardianGateTests(Privacy):
 
     def test_the_gate_covers_every_ai_path_that_takes_the_learners_words(self):
         import next_service as nx, ai_stream
+        # the site's own materials and words: open; a learner's own article through them is refused (own_text_refused,
+        # test_guardian_sweep checks every route that way)
         shared = {'/api/next/variant', '/api/next/explain', '/api/next/vocab/examples', '/api/next/translate/source'}
         self.assertEqual(set(nx.AI_PATHS) - shared, set(nx.AI_PATHS) & pv.GUARDED)
         self.assertLessEqual({'/api/chat', '/api/ai/help', '/api/coach/chat', '/api/lab/feedback', '/api/lab/audio'}, pv.GUARDED & ai_stream.PATHS)
@@ -463,6 +465,43 @@ class BackupTests(unittest.TestCase):
             self.assertTrue(ops.dry_default('beta'))
             self.assertFalse(ops.dry_default('prod'))
             self.assertEqual(ops.prune_deploy_copies(Path(d) / 'missing', say=lambda *_: None), [])
+
+    def test_the_beta_also_keeps_only_its_newest_twenty_copies(self):
+        """The 内测版 deploys dozens of times a day: beyond its newest 20 copies (by the date in the name) the database copy
+        goes even when it is young; the rollback files stay. 语流 still goes by the 14 days alone."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            beta = [self.make(root, 'backup-pull-beta-20261202-%06d' % i, old=False) for i in range(25)]
+            prod = [self.make(root, 'backup-pull-20261202-%06d' % i, old=False) for i in range(25)]
+            lines = []
+            got = ops.prune_deploy_copies(root, channel='beta', dry_run=False, say=lines.append)
+            self.assertEqual(sorted(g[0] for g in got), beta[:5])
+            self.assertFalse(any(f.exists() for f in beta[:5]))
+            self.assertTrue(all(f.exists() for f in beta[5:]))
+            self.assertTrue(all((f.parent / 'files').is_dir() for f in beta))
+            self.assertIn('或不在最近 20 份里', lines[-1])
+            self.assertEqual(ops.prune_deploy_copies(root, channel='prod', dry_run=False, say=lambda *_: None), [])
+            self.assertTrue(all(f.exists() for f in prod))
+            self.assertEqual(ops.prune_deploy_copies(root, channel='beta', dry_run=False, say=lambda *_: None), [])  # 20 left: nothing
+
+    def test_the_deploy_script_keeps_only_its_two_newest_staging_folders(self):
+        """flow-pull.sh stages each release in pull<site>-<sha12>; after a good deploy only this site's two newest stay."""
+        import re, subprocess
+        script = (HERE.parent / 'tools' / 'flow-pull.sh').read_text()
+        block = script[script.index('case "$SVC" in flow) SP='):]
+        block = block[:block.index('\n', block.index('if [ -n "$SP" ]')) + 1]
+        with tempfile.TemporaryDirectory() as d:
+            ops_dir = Path(d)
+            names = ['pull-%012x' % i for i in range(4)] + ['pull-beta-%012x' % i for i in range(4)] + ['pull-notes', 'pull-beta-x']
+            for i, n in enumerate(names):
+                (ops_dir / n).mkdir()
+                os.utime(ops_dir / n, (1_700_000_000 + i, 1_700_000_000 + i))
+            for svc, gone, kept in (('flow-beta', names[4:6], names[6:8]), ('flow', names[0:2], names[2:4])):
+                subprocess.run(['bash', '-c', block], env={**os.environ, 'SVC': svc, 'OPS': str(ops_dir)}, check=True)
+                self.assertFalse(any((ops_dir / n).exists() for n in gone), svc)
+                self.assertTrue(all((ops_dir / n).exists() for n in kept), svc)
+            self.assertTrue((ops_dir / 'pull-notes').exists() and (ops_dir / 'pull-beta-x').exists())  # not a staging name: left alone
+            self.assertTrue(re.search(r'deployed-commit"\n# Each deploy stages', script))  # only after a deploy that held
 
     def test_the_deploy_script_prunes_only_its_own_site(self):
         script = (HERE.parent / 'tools' / 'flow-pull.sh').read_text()

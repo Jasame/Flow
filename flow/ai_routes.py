@@ -32,7 +32,9 @@ DAY = 86400
 TASKS = [  # kind, label, group (grading: marks what a learner wrote or said; content: shared material; chat: free answers)
     ('next-rewrite', '仿写批改', 'grading'), ('next-essay', '写作批改', 'grading'), ('next-translate', '翻译批改', 'grading'),
     ('next-retell', '复述点评', 'grading'), ('next-dialog', '情景对话', 'grading'), ('next-ielts', '雅思口语点评', 'grading'),
-    ('next-two-check', '听两句·答一句批改', 'grading'), ('next-two-ask', '听两句·出题', 'content'),
+    ('next-writing', '写作和邮件批改', 'grading'),
+    ('next-two-check', '听两句·答一句批改', 'grading'), ('next-resay', '改后重说·AI 听写', 'grading'), ('next-two-ask', '听两句·出题', 'content'),
+    ('next-recite-prep', '背稿·整理提纲', 'content'),
     ('next-explain', '句子讲解', 'content'), ('next-variant', '难度改写', 'content'), ('next-examples', 'AI 例句', 'content'),
     ('next-transsrc', '翻译原句', 'content'), ('next-enrich', '导入文章出题', 'content'), ('daily-news', '今日热点改写', 'content'),
     ('daily-topic', '今日一读（原创短文）', 'content'),
@@ -868,7 +870,7 @@ def nightly(c, now=None):
     cmd = [sys.executable, os.path.join(here, 'ai_eval.py'), '--quick', '--env-file', os.devnull, '--output', str(out),
            '--site-settings', str(__import__('console_ops').data_dir() / 'console-settings.json')]
     with open(d / f'{day}.log', 'w', encoding='utf-8') as log:
-        subprocess.Popen(cmd, cwd=here, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
+        __import__('console_ops').spawn(cmd, cwd=here, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
     mark.write_text(json.dumps({'started': now, 'day': day}))
     return True
 
@@ -917,6 +919,10 @@ def tick(c, now=None):
             __import__('relisten_service').heard_prune(c, now)  # 随身听「听过」180 天
         except Exception as exc:
             print('heard prune:', type(exc).__name__, str(exc)[:120], flush=True)
+        try:
+            __import__('ability_radar').focus_prune(c, now)  # 弱项位 each day's choice, 30 days
+        except Exception as exc:  # noqa: BLE001 - never stops the site's loop
+            print('focus prune:', type(exc).__name__, str(exc)[:120], flush=True)
         __import__('output_service').prune_say(c, now)  # 发音 verdict counts: 14 days even when nobody practises
         try:
             __import__('ai_quota').prune(c, now)  # each person's AI counts 90 days, then a day's total with no account (B7)

@@ -114,9 +114,9 @@ class PromptTests(Base):
         run = lambda: out.dialog(self.c, 1, {'pack': PID, 'history': [], 'request_id': self.rid()})  # noqa: E731
         first, st, msgs = self.asked('en', run, OPENING)
         self.assertEqual((st, first['result']['lang']), (200, 'en'))
-        self.assertIn('"scene":"英文情景说明"', msgs[-1]['content'])
+        self.assertIn('"scene":"写给学习者的英文情景说明"', msgs[-1]['content'])
         zh, _, msgs = self.asked(None, run, {**OPENING, 'scene': '你在店里问耳机。', 'role': '店员'})
-        self.assertNotIn('cached', zh); self.assertIn('"scene":"中文情景说明"', msgs[-1]['content'])
+        self.assertNotIn('cached', zh); self.assertIn('"scene":"写给学习者的中文情景说明"', msgs[-1]['content'])
         again, _, msgs = self.asked('en', run, OPENING)
         self.assertTrue(again['cached']); self.assertIsNone(msgs); self.assertEqual(again['result']['scene'], OPENING['scene'])
 
@@ -137,6 +137,40 @@ class PromptTests(Base):
         with self.assertRaises(lab.Shape):
             tl.convert_check(raw)  # a Chinese page's note stays Chinese
         self.assertEqual(tl.convert_check({**raw, 'note': '你说清楚了什么时候需要安静。'})['met'], 'met')
+
+
+class ZhHelpTests(Base):
+    asked = PromptTests.asked
+    """中文辅助 (PRODUCT-CHANGES 3): on for a learner, AI 讲解 and 情景对话 (once the learner has spoken) end with ZH_HELP on a
+    Chinese page; off, or on an English page, the prompts stay as they were. 讲解 kept for these learners on its own."""
+    GOOD = {'translation': '中文翻译', 'structure': '主干', 'points': [{'text': 'x', 'note': '为什么', 'node': None}], 'pattern': None}
+
+    def test_the_line_only_when_it_is_on(self):
+        s = self.sentence()
+        good = {**self.GOOD, 'points': [{'text': s.split()[0], 'note': '为什么这样用', 'node': None}]}
+        turn = {'reply': 'Sure.', 'correction': None, 'hint': '可以说 I need quiet.'}
+        explain = lambda: nx.explain(self.c, 1, {'pack': PID, 'sentence': s, 'request_id': self.rid()})  # noqa: E731
+        dialog = lambda: out.dialog(self.c, 1, {'pack': PID, 'history': [{'role': 'ai', 'text': 'Hi! Can I help you?'}], 'text': '安静 how do I say it?', 'request_id': self.rid()})  # noqa: E731
+        for name, run, reply in (('explain', explain, good), ('dialog', dialog, turn)):
+            _, st, msgs = self.asked(None, run, reply)
+            self.assertNotIn(ai_lang.ZH_HELP.strip(), json.dumps(msgs, ensure_ascii=False), name)  # off: as before
+        self.assertEqual(nx.set_prefs(self.c, 1, {'zh': 'on'})[1], 200)
+        self.assertTrue(nx.zh_help(nx.profile(self.c, 1)))
+        for name, run, reply in (('explain', explain, good), ('dialog', dialog, turn)):
+            body, st, msgs = self.asked(None, run, reply)
+            self.assertEqual(st, 200, (name, body))
+            self.assertIsNotNone(msgs, name)  # not the explanation kept for everyone: asked again
+            self.assertTrue(msgs[0]['content'].endswith(ai_lang.ZH_HELP), name)
+            self.assertIn('学习者用中文提问时先用中文回答，再给英文说法；解释用中文', msgs[0]['content'])
+            _, _, msgs = self.asked('en', run, reply)  # an English page keeps its English
+            if msgs:
+                self.assertNotIn(ai_lang.ZH_HELP.strip(), json.dumps(msgs, ensure_ascii=False), name)
+        levels = sorted(r[0] for r in self.c.execute('SELECT level FROM next_explains WHERE pack=?', (PID,)))
+        self.assertEqual(levels, ['B1', 'B1+zh', 'B1@en'])
+        # the dialog's opening is the same for everyone: no line, from the kept one
+        _, _, msgs = self.asked(None, lambda: out.dialog(self.c, 1, {'pack': PID, 'history': [], 'request_id': self.rid()}), OPENING)
+        self.assertNotIn(ai_lang.ZH_HELP.strip(), json.dumps(msgs or [], ensure_ascii=False))
+        self.assertEqual(ai_lang.zh_help(False), '')
 
 
 class LastLineTests(Base):

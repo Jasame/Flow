@@ -25,9 +25,16 @@
   function dataForget() { for (const k of [...DATA.mem.keys()]) if (!/^\/api\/next\/meta$/.test(k)) DATA.mem.delete(k); }
   function prefetch(path) { if (path) dataGet(path, true).catch(() => {}); }
   const materialPath = id => '/api/next/material?id=' + encodeURIComponent(id) + (S.user ? '' : '&level=' + encodeURIComponent(level()));
+  // 全部材料's 话题 starts at the main 学习目的's theme (PRODUCT-CHANGES 1: 工作沟通 → 职场沟通, 考试 → 校园学习, 日常交流 →
+  // 日常生活; the others 全部话题) until the learner picks one; from then on their pick, kept on the device ('' = 全部话题).
+  const GOAL_THEME = { work: 'work', exam: 'campus', daily: 'life' };
+  function libDefault() {
+    const picked = load('flow-next-lib-theme'), p = (S.home && S.home.profile) || S.guest || {};
+    return { level: hasProfile() ? level() : '', theme: typeof picked === 'string' ? picked : GOAL_THEME[p.goal] || '', page: 1, featured: '1' };
+  }
   function libraryPath(f) {
     if (!f) { try { f = JSON.parse(sessionStorage.getItem('flow-next-lib') || 'null'); } catch (e) { f = null; } }
-    f = f || { level: hasProfile() ? level() : '', theme: '', page: 1, featured: '1' };
+    f = f || libDefault();
     return `/api/next/library?level=${f.level}&theme=${f.theme}&page=${f.page}&featured=${f.featured}`;
   }
 
@@ -58,7 +65,7 @@
   // anything still waiting to be sent (the sign-out sends it first while there is a connection: OUTBOX.flush), so the
   // next person on a shared phone sees none of it and none of it is sent into their account.
   function snapClear() {
-    save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll();  // half-written texts too (08-drafts.js)
+    save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
     try { localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-outbox'); } catch (e) { /* private mode */ }
   }
 

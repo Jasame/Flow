@@ -9,8 +9,11 @@ Mistakes (a wrong answer, a corrected phrase in writing, a sound the AI flagged)
 same FSRS queue as words (next_cards, source='mistake'), so errors come back on the forgetting curve too.
 """
 import datetime
+import difflib
 import json
+import re
 import time
+from pathlib import Path
 
 import next_service as nx
 
@@ -84,8 +87,14 @@ def mistakes_from_changes(c, uid, changes, sentence, skill, pack=None, limit=3, 
         frm, to = (ch.get('from') or '').strip(), (ch.get('to') or '').strip()
         if not to or frm in ('', '—') or frm.lower() == to.lower() or len(frm) > 160:
             continue
-        # keep the sentence the mistake was in, not the whole essay or retelling
-        ctx = next((x for x in nx.sentences(sentence or '') if frm.lower() in x.lower()), sentence or '')[:600]
+        # keep the sentence the mistake was in, never the whole essay, retelling or transcript (错题本 is not under the
+        # 180-day deletion, so a whole text copied here would outlive it, D2 2026-12-01): none when no sentence has it,
+        # and from a long one (over 300 characters: a transcript without full stops, which may be the whole answer) only
+        # the 160 characters around the mistake
+        ctx = next((x for x in nx.sentences(sentence or '') if frm.lower() in x.lower()), '')
+        if len(ctx) > 300:
+            at = max(0, ctx.lower().index(frm.lower()) - (160 - len(frm)) // 2)
+            ctx = ctx[at:at + 160]
         # rid: the practice it came from (lab_jobs.request_id), for 练习记录 (「来自 … ›」 on the card, and deleting a
         # record with its mistakes; practice-history/api.md 第 4 节). A mistake made again keeps its first one.
         extra = {'from': frm, **({'kind': kind} if kind else {}), **({'rid': str(request_id)} if request_id else {})}
@@ -201,10 +210,11 @@ OUTPUTS = {  # what to practise when this skill is the weak spot; href is comple
 OUT_MIN = {'model': 2, 'sounds': 3, 'dictate': 3, 'retell': 4, 'translate': 5, 'essay': 8}
 MODEL = ('model', '仿写一句', '照今天这篇里的一句话，换成你自己的内容，AI 帮你改')
 EXTRA = 4  # 「还有时间的话」 shows at most this many
+RECITE_MIN = 5  # 背稿's step in the plan is never shorter than about one paragraph's work (recite.per_day)
 # 回归模式 (r28 第 2 段): after this many days or more without study, the day back is short.
 BACK_DAYS = 3
 BACK_WORDS = 40  # the words most due first, one round (vocab_service.BATCH); the rest over the next days
-BACK_KEEP = ('review', 'relisten', 'read')
+BACK_KEEP = ('review', 'relisten', 'read', 'recite')  # 背稿: the day on stage comes whether or not the learner was away
 
 
 def _easier(c, uid, level, now):
@@ -250,6 +260,54 @@ def _use_day(c, uid, prof, now, start):
     return bool(days) and max(days) == ps._local(last).date()
 
 
+def _weak_step(c, uid, skill, pick, today_kinds, kind_n, start):
+    """The weak spot's exercise, two or three minutes: (the step, its minutes)."""
+    pid = pick['id']
+    if skill == 'listening':
+        n = kind_n.get('dictation', 0)
+        return {'key': 'dictate', 'title': '听写三句', 'sub': f'练耳朵，也练拼写 · 今天 {min(3, n)}/3', 'href': f'#/m/{pid}/listen', 'done': n >= 3}, 3
+    if skill == 'reading':
+        n = __import__('easy_reading').read_today(c, uid, start)
+        return {'key': 'easy', 'title': '轻松读一篇', 'href': '#/easy', 'done': bool(n),
+                'sub': f'今天读了 {n} 篇' if n else '比你的水平低一点，只读不做题'}, 3
+    if skill == 'speaking' and _two_ready():
+        return {'key': 'two', 'title': '听两句、答一句', 'sub': '听完用一句话回答', 'href': f'#/two/{pid}', 'done': 'two' in today_kinds}, 3
+    if skill == 'grammar':
+        n = c.execute("SELECT COUNT(*) FROM learning_events WHERE user_id=? AND source LIKE 'next-node:%' AND created>=?", (uid, start)).fetchone()[0]
+        return {'key': 'grammar', 'title': '语法复习', 'sub': f'今天做了 {n} 题' if n else '4 道题混着做',
+                'href': '#/mix' if nx.GB.mix_nodes(c, uid) else '#/mix/more', 'done': n >= 4}, 2
+    if skill == 'vocab':
+        n = c.execute('SELECT COUNT(*) FROM next_word_practice WHERE user_id=? AND created>=?', (uid, start)).fetchone()[0]
+        return {'key': 'confuse', 'title': '辨析容易混的词', 'sub': '选一组做几道题', 'href': '#/words/confuse', 'done': n >= 4}, 2
+    # writing, and speaking where 听两句 is not there: one sentence modelled on today's text
+    key, title, sub = MODEL
+    return {'key': key, 'title': title, 'sub': sub, 'href': f'#/m/{pid}/output', 'done': 'rewrite' in today_kinds}, OUT_MIN[key]
+
+
+LISTEN_LENGTHS = (10, 20)  # a 随身听 lesson, in minutes (listen_mix)
+
+
+def _listen(c, uid, now, minutes, must, rest, pick, recite):
+    """按场景学 (第一期 2c): what of today's plan can be done by ear. Each step gets 'listen': None, or {heard}: the
+    words to review, the text heard again, today's text and 背稿 can be listened to. Hearing never ticks a step ('heard'
+    is its own mark); 复听 is done the usual way, by saying how much was understood. Returns the plan's 'listen':
+    {lengths, default, desk_left: 必做 not done that listening cannot reach}."""
+    heard = __import__('relisten_service').heard_today(c, uid, now)
+    for s in must + rest:
+        got = None
+        if s['key'] == 'review' and s['href'] == '#/review':
+            got = bool(heard['cards'])
+        elif s['key'] == 'relisten':
+            got = s['href'].split('/')[2] in heard['packs']
+        elif s['key'] == 'read' and pick:
+            got = pick['id'] in heard['packs']
+        elif s['key'] == 'recite':
+            got = bool(recite) and recite['state'] != 'todo'
+        s['listen'] = None if got is None else {'heard': got}
+    return {'lengths': list(LISTEN_LENGTHS), 'default': LISTEN_LENGTHS[0] if minutes <= 15 else LISTEN_LENGTHS[1],
+            'desk_left': sum(1 for s in must if s['listen'] is None and not s['done'])}
+
+
 def daily_path(c, uid, home, now=None):
     """Today's plan packed into the learner's minutes (time_budget, r28 第 1 段). Every step says about how long it takes
     ('minutes') and which part of the day's budget it uses ('part'). 必做 ('group': 'must') holds the words, today's text
@@ -272,6 +330,9 @@ def daily_path(c, uid, home, now=None):
     drill = getattr(exams, 'drill_step', None)  # 考试小练 (r28 第 4 段); until it exists exam learners keep the usual day
     five = tb.tier(minutes) == 5
     use_day = five and _two_ready() and _use_day(c, uid, prof, now, start)
+    # 弱项位 (第一期): the weakest skill's exercise in 必做 from 10 minutes a day. Not with 按我的学习记录推荐 off, and
+    # chosen only where it can be placed (a day back keeps its own short list).
+    focus = __import__('ability_radar').todays_focus(c, uid, now) if nx.phase1() and minutes >= 10 and nx.follows_records(prof) else None
     b = tb.budget(minutes, exam=bool(drill) and (prof.get('goal') == 'exam' or sprinting), use_day=use_day)
     # The words step is capped (r28 第 3 段): vocab_service sizes the day's share once it takes the cap. At 5 minutes the
     # words day holds two days' share (B2: the use day between), the use day the usual one, for those who want it.
@@ -309,6 +370,10 @@ def daily_path(c, uid, home, now=None):
                 half = home.get('resume') if home.get('resume') and 'check' not in (home['resume'].get('steps') or []) else None
                 pick = half or _easier(c, uid, prof.get('level') or 'B1', now) or pick
                 done_steps = set()
+    # 背稿 (第一期): a text with a day to say it by is a step of the plan until that day, in the learner's minutes for it
+    recite = __import__('recite').recite_today(c, uid) if nx.phase1() else None
+    if (focus or recite) and not back and pick:
+        b = tb.budget(minutes, exam=bool(drill) and (prof.get('goal') == 'exam' or sprinting), use_day=use_day, weak=True)
     steps = []
 
     def add(step, mins, parts, rank, must=None):
@@ -425,7 +490,8 @@ def daily_path(c, uid, home, now=None):
     if drill and b['exam']:
         st = drill(c, uid, b['exam'], now)
         if st:
-            add(st, st.get('minutes') or b['exam'], ('exam',), 5)
+            # 10 minutes with the weak spot: no room for even the shortest drill, so it waits under 还有时间的话, done or not
+            add(st, st.get('minutes') or b['exam'], ('other',) if b['weak'] and b['tier'] == 10 else ('exam',), 5)
     week = []
     if (prof.get('goal') == 'exam' and minutes >= 10) or sprinting:
         # 本周任务: the week's timed set, any day of the week (Monday on), outside the daily budget. A newcomer's first
@@ -486,6 +552,24 @@ def daily_path(c, uid, home, now=None):
     if minutes >= 15 and key != 'dictate' and pick:
         add({'key': 'dictate', 'title': '听写三句', 'sub': f"练耳朵，也练拼写 · 今天 {min(3, kind_n.get('dictation', 0))}/3", 'href': f"#/m/{pick['id']}/listen",
              'done': kind_n.get('dictation', 0) >= 3}, 3, ('other',), 12)
+    if recite:
+        # from 10 minutes it is 必做 and takes the slot the weak spot would have (said out loud, it is the day's output);
+        # at 5 it waits under 还有时间的话. Only said at the desk counts: listened today shows as 听过, not done.
+        # no longer than what words and today's text leave of the day's minutes, with room for one paragraph at least
+        # (背稿 orders its own work by usefulness, so a shorter go does the first things)
+        left = recite['days_left']
+        spare = minutes - sum(x['minutes'] for x in steps if x['key'] in ('review', 'read'))
+        mins = min(recite['minutes'], max(RECITE_MIN, spare))
+        add({'key': 'recite', 'title': '背稿：' + recite['title'], 'sub': f'还有 {left} 天上台' if left else '今天上台', 'href': recite['open'],
+             'done': recite['state'] == 'done', 'heard': recite['state'] == 'heard'}, mins,
+            ('output',) if minutes >= 10 else ('other',), 2.4, must=True if minutes >= 10 else None)
+    if b['weak'] and not recite:
+        step, mins = _weak_step(c, uid, focus, pick, today_kinds, kind_n, start)
+        had = next((x for x in steps if x['key'] == step['key']), None)
+        if had:  # already on the list (the output step, 语法复习 …): that one is the weak spot
+            step, mins = {k: v for k, v in had.items() if not k.startswith('_') and k != 'minutes'}, had['minutes'] or mins
+            steps.remove(had)
+        add({**step, 'title': '弱项：' + step['title'], 'weak': focus}, mins, ('output',), 2.5, must=True)
     if back:  # the day back: words, 复听 when it fits, a text; output, grammar and the rest from tomorrow
         steps = [s for s in steps if s['key'] in BACK_KEEP]
     # Packing: part by part in rank order, a step is 必做 if its part has its minutes left (a minute over is fine).
@@ -509,7 +593,9 @@ def daily_path(c, uid, home, now=None):
     done = sum(1 for s in must if s['done'])
     studied = ps.active_minutes(c, uid, start, now + 1)
     note = '今天练表达，单词留到下次。5 分钟的日子，单词和表达轮着来。' if use_day and not back else ''
-    return {'minutes': minutes, 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
+    listen = _listen(c, uid, now, minutes, must, extra + week, pick, recite) if nx.phase1() else None
+    return {**({'listen': listen} if listen else {}),
+            'minutes': minutes, 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
             'must_minutes': sum(s['minutes'] for s in must), 'left_minutes': sum(s['minutes'] for s in must if not s['done']),
             'studied': studied, 'over': studied >= tb.over_at(minutes) and done < len(must), 'back': back}
 
@@ -526,8 +612,8 @@ def report(c, uid, now=None):
     q = lambda sql, *a: c.execute(sql, a).fetchone()[0]
     days = set()
     for (t,) in c.execute('SELECT created FROM next_progress WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_reviews WHERE user_id=? AND created>? '
-                          'UNION ALL SELECT created FROM next_skill_events WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_relisten WHERE user_id=? AND created>?',
-                          (uid, week, uid, week, uid, week, uid, week)):
+                          'UNION ALL SELECT created FROM next_skill_events WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_relisten WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_recite_tries WHERE user_id=? AND created>?',
+                          (uid, week, uid, week, uid, week, uid, week, uid, week)):
         days.add(nx._day(t))
     evts = _events(c, uid, prev)
     def avg(sk, lo, hi):
@@ -542,7 +628,7 @@ def report(c, uid, now=None):
     fixed = q("SELECT COUNT(DISTINCT r.card) FROM next_reviews r JOIN next_cards k ON k.id=r.card WHERE r.user_id=? AND r.created>? AND k.source='mistake' AND r.rating IN ('good','easy')", uid, week)
     new_mistakes = q("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND source='mistake' AND created>?", uid, week)
     materials = len(ps._finished(c, uid, week, now + 1))  # a text studied again this week counts too
-    outputs = q("SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND created>? AND kind IN ('rewrite','retell','dialog','essay','translate')", uid, week)
+    outputs = q("SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND created>? AND kind IN ('rewrite','retell','dialog','essay','translate','write')", uid, week)
     minutes = round(reviews * 0.15 + materials * 9 + outputs * 4 + q('SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND created>?', uid, week) * 0.5)
     meta = nx.nodes_meta(c)
     watch = [{'id': n, 'title': meta.get(n, {}).get('title', n)} for n, s in nx.graph_states(c, uid).items() if s['status'] == 'watch'][:3]
@@ -582,6 +668,8 @@ def _week_more(c, uid, now, week, prev):
         now_s = ar._score(last(k, now), g[k])
         if now_s is not None:
             moves.append({'id': k, 'label': label, 'now': now_s, 'before': ar._score(last(k, week), g[k])})
+            if __import__('next_service').phase1():  # 第一期 (loop.md P3 ②): 涨 / 跌 only past the threshold
+                moves[-1]['change'] = ar.change(c, uid, k, now_s, moves[-1]['before'])
     return {'easy': {'texts': n, 'words': words, 'wpm': round(wpm) if wpm else None, 'wpm_before': round(wpm0) if wpm0 else None},
             'speaking': {'scenes_week': len(scene(week)), 'scenes_done': len(scene(0)), 'scenes_total': len(scenarios.SCENES)},
             'radar': {'moves': moves, 'tests_week': sum(1 for s in snaps if s[0] > week and s[2] != 'auto'), 'goals_chosen': chosen}}
@@ -620,4 +708,264 @@ def get(c, uid, path, q):
 def post(c, uid, path, data):
     if path == '/api/next/skill':
         return post_skill(c, uid, data)
+    if path == '/api/next/dictation/check':  # 听写三级 (the 内测版 only)
+        return dictation_check(c, uid, data) if nx.phase1() else nx.PHASE1_OFF
+    return None
+
+
+# ---------- 听写三级 (scenes/dictation-page.md, B9; A0 12-01): 单词、句子、段落, the 内测版 only ----------
+# One way to mark what was written, for all three (and the same alignment as 学一篇's 听写, 21-study-listen.js wordDiff):
+# the words of the text against the words written, each wrong one with a reason a rule can tell: missed, an extra word,
+# spelling (heard, spelt wrong), heard as another word (a homophone said so), or a weak / linked word (and, of, the …
+# said lightly, or run on from the word before). The score is the text's words written right over its words.
+
+DICT_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'tem4.json'
+DICT_TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
+DICT_WEAK = set('a an the and but or of to for from at in on as than that them him her his us your you can could would '
+                'should will shall have has had was were is are am be been do does some there'.split())
+DICT_SAME = [set(g.split()) for g in (
+    "there their they're", 'to too two', 'here hear', 'right write', 'know no', 'new knew', 'its it\'s', "your you're",
+    'weather whether', 'whole hole', 'buy by bye', 'see sea', 'week weak', 'meet meat', 'piece peace', 'son sun', 'one won',
+    'for four', 'eight ate', 'which witch', 'wear where', 'hour our', 'break brake', 'flower flour', 'road rode',
+    'sale sail', 'mail male', 'pair pear', 'plain plane', 'red read', 'tail tale', 'wait weight', 'way weigh', 'cell sell')]
+DICT_PASSAGES_TOTAL = 20  # 「听写 20 段，正确率过八成」 (B9's milestone)
+_DICT = {'mtime': None, 'items': []}
+
+
+def dictation_texts():
+    """The 段落 of 备考专四 (B4, corpus_data/tem4.json 'dictation'); [] when the file is not on this server."""
+    try:
+        m = DICT_FILE.stat().st_mtime
+    except OSError:
+        return []
+    if _DICT['mtime'] != m:
+        _DICT['items'], _DICT['mtime'] = json.loads(DICT_FILE.read_text(encoding='utf-8')).get('dictation', []), m
+    return _DICT['items']
+
+
+def _near(a, b):
+    """Spelt wrong rather than heard wrong: most letters the same."""
+    return len(a) >= 3 and difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.7
+
+
+def _same(a, b):
+    return any(a in s and b in s for s in DICT_SAME)
+
+
+def _pairs(es, gs):
+    """Which written word goes with which word of the text inside a run where they differ (「in an hour」 written
+    「in our」: hour–our, an missed), in order: the pairing with the most letters in common (a homophone counts as
+    a whole match), each side used once."""
+    sim = lambda a, b: 1.0 if _same(a, b) else difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+    n, m = len(es), len(gs)
+    best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            best[i][j] = max(best[i + 1][j], best[i][j + 1], sim(es[i], gs[j]) + best[i + 1][j + 1])
+    out, i, j = [], 0, 0
+    while i < n and j < m:
+        if best[i][j] == sim(es[i], gs[j]) + best[i + 1][j + 1] and (sim(es[i], gs[j]) >= 0.4 or n == m):
+            out.append((i, j)); i += 1; j += 1
+        elif best[i][j] == best[i + 1][j]:
+            i += 1
+        else:
+            j += 1
+    return out
+
+
+def dictation_marks(target, typed):
+    """{'words': [{w, ok} | {w, ok: False, why, wrote?} | {extra}], 'right', 'of', 'score'} in the text's order."""
+    exp = DICT_TOKEN.findall((target or '').replace('’', "'"))  # a curly apostrophe (don’t) is the straight one typed
+    got = DICT_TOKEN.findall((typed or '').replace('’', "'"))
+    lo_e, lo_g = [w.lower() for w in exp], [w.lower() for w in got]
+    out = []
+
+    def missed(i):
+        w = lo_e[i]
+        prev = lo_e[i - 1] if i else ''
+        if w in DICT_WEAK:
+            return {'w': exp[i], 'ok': False, 'why': 'weak'}
+        if prev and prev[-1] not in 'aeiouy' and w[0] in 'aeiou':  # run on from the word before (look at it, an apple)
+            return {'w': exp[i], 'ok': False, 'why': 'link', 'prev': exp[i - 1]}
+        return {'w': exp[i], 'ok': False, 'why': 'missing'}
+
+    for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, lo_e, lo_g, autojunk=False).get_opcodes():
+        if op == 'equal':
+            out += [{'w': exp[i], 'ok': True} for i in range(a1, a2)]
+        elif op == 'delete':
+            out += [missed(i) for i in range(a1, a2)]
+        elif op == 'insert':
+            out += [{'extra': got[j]} for j in range(b1, b2)]
+        else:
+            pairs = dict((a1 + i, b1 + j) for i, j in _pairs(lo_e[a1:a2], lo_g[b1:b2]))
+            used, j0 = set(pairs.values()), b1
+            for i in range(a1, a2):
+                if i not in pairs:
+                    out.append(missed(i))
+                    continue
+                j = pairs[i]
+                out += [{'extra': got[x]} for x in range(j0, j) if x not in used]
+                j0 = j + 1
+                e, g = lo_e[i], lo_g[j]
+                # close and no word: spelt wrong (borow); a real word written is a word heard (loom for room, our for hour)
+                why = ('same' if _same(e, g) else 'spelling' if _near(e, g) and not nx.lookup(g)
+                       else 'weak' if e in DICT_WEAK else 'heard')
+                out.append({'w': exp[i], 'ok': False, 'why': why, 'wrote': got[j]})
+            out += [{'extra': got[x]} for x in range(j0, b2) if x not in used]
+    right = sum(1 for x in out if x.get('ok'))
+    return {'words': out, 'right': right, 'of': len(exp), 'score': round(right / len(exp), 3) if exp else 0.0}
+
+
+def _dictation_voices(pid):
+    """The voices this passage is recorded in on this server (all three files of a voice present)."""
+    return [v for v in nx.VOICES if all(nx.audio_file(v, pid + s, x) for s, x in (('', 'json'), ('', 'm4a'), ('-slow', 'm4a')))]
+
+
+def _dictation_best(c, uid, since=0):
+    """{passage id: best score} of the learner's passage dictations since then."""
+    return {r['pack']: r['best'] for r in c.execute(
+        "SELECT pack, MAX(score) best FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack LIKE 'tem4-dict-%' AND created>=? GROUP BY pack",
+        (uid, since))}
+
+
+def dictation_passages(c, uid, days=60, min_score=0.8):
+    """For 「听写 20 段，正确率过八成」 (B9's path page): the different passages written at min_score or better in the last
+    days (a passage done again counts once, its best try); ready: how many can be practised on this server now (their
+    recordings installed), so the milestone shows only when there is something behind it."""
+    best = _dictation_best(c, uid, time.time() - days * 86400) if uid else {}
+    ready = sum(1 for t in dictation_texts() if _dictation_voices(t['id']))
+    return {'n': sum(1 for s in best.values() if s >= min_score - 1e-9), 'total': DICT_PASSAGES_TOTAL, 'ready': ready}
+
+
+def _dictation_words(c, uid, n=10):
+    """单词: today's words (due, then new in the plan) and those forgotten in the last 14 days, with a recording; the word
+    itself stays on the server until it is checked (the page has its card id and its sound only)."""
+    vs = __import__('vocab_service')
+    now, out, seen = time.time(), [], set()
+    rows = c.execute("SELECT r.card FROM next_reviews r JOIN next_cards k ON k.id=r.card WHERE r.user_id=? AND r.rating='again' AND r.created>? "
+                     "AND k.kind='word' ORDER BY r.created DESC", (uid, now - 14 * 86400)).fetchall()
+    ids = [r[0] for r in rows]
+    ids += [r[0] for r in c.execute("SELECT id FROM next_cards WHERE user_id=? AND kind='word' AND due<=? AND COALESCE(known,0)=0 ORDER BY due LIMIT 40",
+                                    (uid, now + 86400))]
+    for cid in ids:
+        if cid in seen:
+            continue
+        seen.add(cid)
+        r = c.execute("SELECT id, norm FROM next_cards WHERE id=? AND user_id=?", (cid, uid)).fetchone()
+        audio = vs.word_audio(r['norm']) if r and r['norm'] and ' ' not in r['norm'] else {}
+        if audio:
+            out.append({'id': r['id'], 'audio': audio})
+        if len(out) == n:
+            break
+    return out
+
+
+def _dictation_sentences(c, uid, level, n=5):
+    """句子: the dictation sentence (dictation_index) of featured texts with a recording, the learner's level first (else
+    the nearest one recorded), texts they studied first; each as its text and sentence number, played from the
+    text's narration (NAR)."""
+    lab = __import__('lab_service')
+    studied = {r[0] for r in c.execute("SELECT DISTINCT pack FROM next_progress WHERE user_id=?", (uid,))}
+    voices, version = nx.audio_index()
+    picks = []
+    for _, p in nx._public_packs(c):
+        if not voices.get(p['id']) or nx.cefr(p) not in LEVELS or type(p.get('dictation_index')) is not int:
+            continue
+        try:
+            line = lab.dictation_line(p)
+        except (IndexError, KeyError):
+            continue
+        ss = nx.sentences(p['body'])
+        if line not in ss:
+            continue
+        picks.append((abs(LEVELS.index(nx.cefr(p)) - LEVELS.index(level if level in LEVELS else 'B1')), p['id'] not in studied, p['id'], ss.index(line), p))
+    picks.sort(key=lambda x: x[:3])
+    done = {r[0] for r in c.execute("SELECT DISTINCT pack FROM next_skill_events WHERE user_id=? AND kind='dictation'", (uid,))}
+    near = [x for x in picks if x[0] == picks[0][0]] if picks else []  # the nearest level there is
+    fresh = [x for x in near if x[2] not in done] or near
+    return [{'pack': pid, 'i': i, 'title': p.get('title_en') or p['title'], 'voices': voices[pid], 'version': version}
+            for _, _, pid, i, p in fresh[:n]]
+
+
+def dictation_overview(c, uid):
+    level = (nx.profile(c, uid) or {}).get('level') or 'B1'
+    texts = dictation_texts()
+    best = _dictation_best(c, uid)
+    # 上次 and 做过 count 学一篇's 听写 too (the same sentences, /api/next/skill kind dictation): written once is written
+    last = c.execute("SELECT score FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack NOT LIKE 'tem4-dict-%' ORDER BY id DESC LIMIT 1",
+                     (uid,)).fetchone()
+    passages = [t for t in texts if _dictation_voices(t['id'])]
+    return {'word': {'n': len(_dictation_words(c, uid))},
+            'sentence': {'n': len(_dictation_sentences(c, uid, 'C1' if level == 'C1' else level)), 'last': last[0] if last else None},
+            'passage': {'n': len(passages), 'done': len([t for t in passages if t['id'] in best]), 'of': len(passages),
+                        'milestone': dictation_passages(c, uid)}}
+
+
+def dictation_passage(c, uid, pid=''):
+    """One passage to write (the one asked for, else the first not done yet): no text before it is checked."""
+    texts = [t for t in dictation_texts() if _dictation_voices(t['id'])]
+    if not texts:
+        return {'error': '还没有段落'}, 404
+    best = _dictation_best(c, uid)
+    t = next((x for x in texts if x['id'] == pid), None) if pid else next((x for x in texts if x['id'] not in best), texts[0])
+    if not t:
+        return {'error': '没有这一段'}, 404
+    k = texts.index(t)
+    return {'id': t['id'], 'title': t['title'], 'title_en': t.get('title_en', ''), 'level': t.get('level', ''), 'words': len(DICT_TOKEN.findall(t['text'].replace('’', "'"))),
+            'chunks': len(t.get('chunks') or []), 'voices': _dictation_voices(t['id']), 'version': nx.audio_index()[1], 'index': k + 1, 'of': len(texts),
+            'best': best.get(t['id']), 'next': texts[(k + 1) % len(texts)]['id']}, 200
+
+
+def dictation_check(c, uid, data):
+    """Mark what was written: 单词 (a word card), 句子 (a text's sentence), 段落 (a passage). 句子 and 段落 are listening
+    evidence (next_skill_events dictation: the radar, 建议换水平); 单词 is spelling, not counted there."""
+    level, typed = data.get('level'), data.get('typed') if isinstance(data.get('typed'), str) else ''
+    typed = typed[:2000]
+    if level == 'word':
+        cid = data.get('id') if type(data.get('id')) is int and 0 < data.get('id') < 2 ** 62 else -1
+        r = c.execute("SELECT norm FROM next_cards WHERE id=? AND user_id=? AND kind='word'", (cid, uid)).fetchone()
+        if not r:
+            return {'error': '没有这个词'}, 404
+        out = dictation_marks(r['norm'], typed)
+        extra = sum(1 for x in out['words'] if 'extra' in x)
+        if extra:  # one word asked: guesses written beside it do not make it right
+            out['score'] = round(out['right'] / (out['of'] + extra), 3)
+        return {**out, 'text': r['norm']}, 200
+    if level == 'sentence':
+        row = nx._pack_row(c, uid, str(data.get('pack', '')))
+        i = data.get('i')
+        if not row or type(i) is not int or not 0 <= i < 10000:
+            return {'error': '没有这一句'}, 404
+        p = json.loads(row['content'])
+        ss = nx.sentences(p['body'])
+        if not 0 <= i < len(ss):
+            return {'error': '没有这一句'}, 404
+        text = re.sub(r'^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+', '', ss[i])  # a speaker's name is shown, not read
+        out = dictation_marks(text, typed)
+        log(c, uid, 'listening', 'dictation', out['score'], nx.cefr(p), p['id'])
+        return {**out, 'text': text}, 200
+    if level == 'passage':
+        t = next((x for x in dictation_texts() if x['id'] == data.get('id')), None)
+        if not t:
+            return {'error': '没有这一段'}, 404
+        out = dictation_marks(t['text'], typed)
+        log(c, uid, 'listening', 'dictation', out['score'], t.get('level') if t.get('level') in LEVELS else None, t['id'])
+        return {**out, 'text': t['text'], 'chunks': t.get('chunks') or [], 'best': max(out['score'], _dictation_best(c, uid).get(t['id']) or 0)}, 200
+    return {'error': '听写的级别不对'}, 400
+
+
+def dictation_get(c, uid, path, q):
+    if not nx.phase1():
+        return nx.PHASE1_OFF
+    if not uid:
+        return {'error': '请先登录'}, 401
+    if path == '/api/next/dictation':
+        return dictation_overview(c, uid), 200
+    if path == '/api/next/dictation/word':
+        return {'items': _dictation_words(c, uid)}, 200
+    if path == '/api/next/dictation/sentence':
+        level = (nx.profile(c, uid) or {}).get('level') or 'B1'
+        return {'items': _dictation_sentences(c, uid, level)}, 200
+    if path == '/api/next/dictation/passage':
+        return dictation_passage(c, uid, (q.get('id') or [''])[0])
     return None

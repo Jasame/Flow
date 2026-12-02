@@ -54,7 +54,7 @@
   // A feature that hands the learner's own words or voice to AI answered 403 code 'guardian' (privacy_service.gate).
   function guardianSheet() {
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">先告诉家长</h2>
-      <p class="small">这一步会把你写的或说的交给 AI 处理。不满 14 岁，需要先告诉家长（或监护人），得到同意以后再用。学材料、背单词、做题不受影响。</p>
+      <p class="small">这一步会把你写的、说的或导入的文字交给 AI 处理。不满 14 岁，需要先告诉家长（或监护人），得到同意以后再用。学材料、背单词、做题不受影响。</p>
       <form id="guardF" class="stack" novalidate><label class="checkline"><input type="checkbox" name="guardian"><span>我已经告诉家长（或监护人），他们同意我用语流，也同意我的账号和学习数据存放在香港的服务器上</span></label>
         <a class="link small" href="${PRIVACY}" target="_blank" rel="noopener">看隐私说明：数据存在哪里、交给哪家 AI</a>
         <button class="btn primary" type="submit">继续</button></form>
