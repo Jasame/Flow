@@ -614,6 +614,11 @@
 
   /* ---------- 班级试用：建班级、邀请码、老师；每个班的人数、近 7 天在学和试用人次（class_service.py） ---------- */
   function joinLink(code) { return siteUrl('/#/invite/') + code; }
+  function betaJoinLink(code) { return siteUrl('/#/join/') + encodeURIComponent(code); }  // 内测邀请码: straight to sign-up, the code filled in
+  // 「复制链接」 on a list row: the link only (a row's own click opens it, so the button keeps its click to itself)
+  function copyRow(b, text) {
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { b.textContent = '已复制'; }, function () { prompt('复制这个链接', text); });
+  }
   var CL = { shown: false };
   function classesView() {
     return getJSON('/classes').then(function (d) {
@@ -637,10 +642,14 @@
               '<td class="num">' + n(x.members) + '</td><td class="num">' + n(x.active_7d) + '</td><td class="num"><b>' + n(x.trial_people) + '</b></td><td class="num"><b>' + n(x.trial_days) + '</b></td>' +
               // a class code passed round shows as many sign-ups from its invite (auth_service.class_signups; at the cap 管理员 get a mail)
               '<td class="num opt">' + (x.invited_24h ? (x.invited_24h >= x.invite_cap ? '<span class="pill danger">' : x.invited_24h * 2 >= x.invite_cap ? '<span class="pill warn">' : '<span>') + n(x.invited_24h) + ' / ' + n(x.invite_cap) + '</span>' : '<span class="muted">0</span>') + '</td>' +
-              '<td class="opt"><code>' + esc(x.code) + '</code></td><td class="opt">' + esc(x.created) + '</td></tr>';
+              '<td class="opt"><code>' + esc(x.code) + '</code>' + (x.active ? ' <button class="btn" type="button" data-ccopy="' + esc(x.code) + '" title="' + esc(joinLink(x.code)) + '">复制链接</button>' : '') + '</td><td class="opt">' + esc(x.created) + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="muted">还没有班级。</p>') +
           '<p class="muted small">' + esc(d.rule_people) + '</p><p class="muted small">' + esc(d.rule_days) + '</p><p class="muted small" style="margin:0">' + esc(d.study_rule) + '</p></section>';
       CL.shown = true;
+      main.querySelectorAll('[data-ccopy]').forEach(function (b) {
+        b.onclick = function (e) { e.stopPropagation(); copyRow(b, joinLink(b.dataset.ccopy)); };
+        b.onkeydown = function (e) { e.stopPropagation(); };
+      });
       var f = document.getElementById('clF'), err = document.getElementById('clErr');
       f.onsubmit = function (e) {
         e.preventDefault(); err.hidden = true;
@@ -712,7 +721,7 @@
               '<td class="num">' + n(x.used) + ' / ' + n(x.uses) + '</td>' +
               '<td>' + (x.people.length ? x.people.map(function (p) { return '<a href="#learners/' + p.id + '">' + esc(p.username) + '</a><span class="sub">' + esc(p.at) + '</span>'; }).join('') : '<span class="muted">还没人用</span>') + '</td>' +
               '<td class="opt">' + esc(x.created) + (x.by ? '<span class="sub">' + esc(x.by) + '</span>' : '') + '</td><td class="opt">' + esc(x.expires) + '</td>' +
-              '<td>' + (x.status === 'open' ? '<button class="btn" type="button" data-irevoke="' + x.id + '">作废</button>' : '') + '</td></tr>';
+              '<td>' + (x.status === 'open' ? '<button class="btn" type="button" data-icopy="' + esc(x.code) + '" title="' + esc(betaJoinLink(x.code)) + '">复制链接</button> <button class="btn" type="button" data-irevoke="' + x.id + '">作废</button>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="muted">还没有发过邀请码。</p>') + '</section>';
       var f = document.getElementById('invNew');
       f.onsubmit = function (e) {
@@ -731,6 +740,7 @@
           });
         }, function () { /* shown */ });
       };
+      main.querySelectorAll('[data-icopy]').forEach(function (b) { b.onclick = function () { copyRow(b, betaJoinLink(b.dataset.icopy)); }; });
       main.querySelectorAll('[data-irevoke]').forEach(function (b) {
         b.onclick = function () {
           if (!ask('作废这个邀请码？\n\n作废后马上不能再用来注册；已经用它注册的账号照常能用。')) return;
