@@ -214,7 +214,7 @@
         ${S.user ? '<button class="btn" id="exAdd">全部加进单词本</button>' : ''}</div>` : ''}
       ${nodes.length ? `<div class="section stack-s"><h2 class="h2">要补的语法点</h2><p class="small muted">${r.saved ? '错题已经放进错题本，这些点也排进了每天的计划。' : '登录后错题会进错题本。'}</p>
         <div class="plist">${nodes.map(([id, t]) => `<a class="nrow st st-watch" href="#/graph/${encodeURIComponent(id)}"><i class="dot" aria-hidden="true"></i><span class="t"><b>${esc(t)}</b></span><span></span><span class="go" aria-hidden="true">›</span></a>`).join('')}</div></div>` : ''}
-      ${r.full ? `<p class="small muted">${r.saved ? '做错的题已经放进错题本。' : '登录后做错的题会进错题本。'}</p>` : ''}
+      ${r.full && !r.saved ? '<p class="small muted">登录后做错的题会进错题本。</p>' : ''}
       <details class="section"><summary class="small">${r.full ? '看每道题的答案和依据' : '看语法和阅读的解析'}</summary><div class="stack-s">${aiMark('题目和解析由 AI 辅助编写')}
         ${gp ? r.grammar.map((g, i) => { const it = gp.items[i]; const right = it.options[it.map.indexOf(g.answer)];
           return `<div class="pit"><div class="small">${esc(it.prompt)}</div><div class="${g.correct ? 'good' : 'bad'} small">${g.correct ? '✓ 答对' : '✗ 答案'}：${esc(right)}</div><div class="tiny muted" data-zh>${esc(g.explanation)}</div></div>`; }).join('') : ''}

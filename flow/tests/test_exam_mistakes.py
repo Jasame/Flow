@@ -95,14 +95,24 @@ class ExamReadingTests(unittest.TestCase):
         self.assertIn('reading', key['full']); self.assertIn('match', key['full'])
         reading = [(r['answer'] + 1) % 4 for r in key['reading'][:-1]] + [None]
         t = sp._type('cet4', 'match'); st = next(x for x in t['sets'] if x['id'] == key['match'])
-        match = [it['answer'] for it in st['items']]
+        n = len(st['paras'])
+        match = [(st['items'][0]['answer'] + 1) % n, None] + [it['answer'] for it in st['items'][2:]]  # one wrong, one blank
         ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {'reading': reading, 'match': match}, 'seconds': 60})
         level = ex.EXAMS['cet4']['reading']
-        self.assertEqual([(e['skill'], e['score'], e['level']) for e in self.events()],
-                         [('reading', 1.0, level)] * len(st['items']) + [('reading', 0.0, level)] * (len(key['reading']) - 1))  # 长篇匹配 comes first
+        self.assertEqual([(e['skill'], e['score'], e['level']) for e in self.events()],  # 长篇匹配 comes first; blanks are no evidence
+                         [('reading', 0.0, level)] + [('reading', 1.0, level)] * (len(st['items']) - 2) + [('reading', 0.0, level)] * (len(key['reading']) - 1))
         q = [c for c in self.cards() if c['norm'].startswith('q:')]
         self.assertEqual(len(q), len(key['reading']) - 1)
         self.assertTrue(all(json.loads(c['extra']).get('exam') == 'cet4' for c in q))
+        m = [c for c in self.cards() if c['norm'].startswith(f"xq:cet4:{st['id']}:")]
+        self.assertEqual([(c['norm'], json.loads(c['extra'])['exam']) for c in m], [(f"xq:cet4:{st['id']}:0", 'cet4')])  # the blank one is not a card
+        # a guest's 四六级整套 keeps nothing
+        counts = lambda: [self.c.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in ('next_skill_events', 'next_cards', 'next_exam_type_results')]
+        before = counts()
+        g, _ = ex.paper(self.c, None, 'cet4')
+        gk = json.loads(self.c.execute('SELECT content FROM next_exam_papers WHERE id=?', (g['paper'],)).fetchone()['content'])
+        ex.submit(self.c, None, {'paper': g['paper'], 'answers': {'reading': [(r['answer'] + 1) % 4 for r in gk['reading']], 'match': [0] * len(st['items'])}, 'seconds': 60})
+        self.assertEqual(counts(), before)
 
     def test_review_says_where_a_card_came_from(self):
         self.assertIn("src = ex.exam ? '考试练习' :", (SRC / '60-review.js').read_text(encoding='utf-8'))
