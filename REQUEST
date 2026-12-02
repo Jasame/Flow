@@ -1,3 +1,3 @@
-1c838e0322e61ef85290b8d08a95e10db3b8c0ee c8eb4e32ae39eb56bc87b6e81f3a41d82034e999ba8a5a8957a14a687a6fa11b e2e light ref=build-d4bae0ecda16 tag=b216 tools=02287b30939cf6767ad6fb1395eda9e424405b645a2c6b40a82b622c688c0bff
-# b216 main: 每日备份：source.tar.gz 不再打包 audio/ 目录 (#646) = build of d4bae0ecda16
+53dd5c7606e1c593601c227ab38de5c9090de09f 35f1c9950e40b28c779f8f785d6dcaee1c32d6f16a0056491eb50108a7ffe62c e2e light ref=build-6e32a7352ea3 tag=b217 tools=2e47ce8709de236259420c735ab78cf820f26bba681ab2af2dc1883b3d908a4c
+# b217 main: Merge pull request #634 from Jasame/fixes-3 = build of 6e32a7352ea3
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
