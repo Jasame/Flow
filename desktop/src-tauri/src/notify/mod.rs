@@ -117,8 +117,10 @@ pub fn xml_escape(s: &str) -> String {
 pub fn route_of(id: &str) -> Option<&'static str> {
     if id.starts_with("review-") {
         Some("/review")
-    } else if id.starts_with("plan-") {
+    } else if id.starts_with("plan-") || id.starts_with("today-") {
         Some("/")
+    } else if id.starts_with("walk-") {
+        Some("/walk")
     } else {
         None
     }
@@ -134,6 +136,10 @@ pub fn tag_of(id: &str) -> String {
         short("r", r)
     } else if let Some(r) = id.strip_prefix("plan-") {
         short("p", r)
+    } else if let Some(r) = id.strip_prefix("today-") {
+        short("t", r)
+    } else if let Some(r) = id.strip_prefix("walk-") {
+        short("w", r)
     } else {
         id.to_string()
     };
@@ -222,6 +228,9 @@ mod tests {
         assert_eq!(route_of("review-2026-11-25"), Some("/review"));
         assert_eq!(route_of("review-once"), Some("/review"));
         assert_eq!(route_of("plan-2026-11-25"), Some("/"));
+        assert_eq!(route_of("today-2026-12-03"), Some("/"));
+        assert_eq!(route_of("walk-2026-12-03"), Some("/walk"));
+        assert_eq!(tag_of("walk-2026-12-03"), "w20261203");
         assert_eq!(route_of("flow-test"), None);
         assert!(Permission::Provisional.ok() && !Permission::Undetermined.ok());
         assert_eq!(tag_of("review-2026-11-27"), "r20261127");

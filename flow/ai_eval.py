@@ -67,7 +67,7 @@ GOOD, POOR, APART = 0.7, 0.5, 0.3   # translation scores: the good one at least,
 # questions a good model gets right only most of the time: asked TRIES times, passed when PASS of the tries pass
 FLAKY = {'collocation-make-a-photo', 'collocation-learn-knowledge', 'explain-not-so-much-as'}
 TRIES, PASS = 3, 2
-ASSESS_FIXES = 4   # ability_radar.judged lists at most this many corrections (and files them all in 错题本)
+ASSESS_FIXES = 4   # ability_radar.judged lists at most this many corrections (and files them in 错题本 when ASSESS_FIXES_TO_MISTAKES)
 EMAIL_PART = {'greeting': '称呼', 'paragraphs': '分段', 'closing': '结尾和落款', 'tone': '语气'}
 
 
@@ -372,7 +372,9 @@ def check_assess(case, result, status, cards, lang='zh', notes=None):
     w, found = check_fixes(case, fixes, strict=True)
     why += w
     text = case['text']
-    why += ['错误没进错题本：' + e['original'] for e in found if not any(overlaps(text, k['from'], e['original']) for k in cards)]
+    # 错题本 only while the test files its corrections there (ability_radar.ASSESS_FIXES_TO_MISTAKES, off for now: A0 12-02)
+    on = ar.ASSESS_FIXES_TO_MISTAKES
+    why += ['错误没进错题本：' + e['original'] for e in found if on and not any(overlaps(text, k['from'], e['original']) for k in cards)]
     if not case.get('errors') and cards:
         why.append('全对的回答也记进了错题本：' + '、'.join(f"{k['from']} → {k['to']}" for k in cards))
     why += explained([('优点', r.get('strength')), ('改进建议', nxt), ('改错原因', [f.get('why') for f in fixes if isinstance(f, dict)])], lang, '优点')

@@ -504,6 +504,12 @@ def _really_wrong(fix):
     return not NOT_WRONG.search(fix['why']) or bool(IS_WRONG.search(fix['why']))
 
 
+# what the test's AI corrects goes to 错题本 (0011): off for now (A0 12-02, B7's eval: the model also rewrites right phrases
+# in other words, with reasons no filter can tell apart). The result page still lists the corrections. On again once the
+# prompt marks each one an error or a suggestion and only errors are kept.
+ASSESS_FIXES_TO_MISTAKES = False
+
+
 def judged(c, uid, kind, data):
     """A spoken answer or a short text, judged against CEFR descriptors by the AI: level, position within it, four rubric scores."""
     out = __import__('output_service')
@@ -571,7 +577,8 @@ def judged(c, uid, kind, data):
         # rid: this feedback in lab_jobs, for 练习记录 (history_service.one)
         result['result']['recorded'] = record(c, uid, kind, idx, {'question': question, 'scores': r['scores'], 'level': r['level'], 'rid': rid})
         # what the AI found wrong goes to 错题本, as an essay's or a role-play's corrections do (the page promises it)
-        __import__('skills_service').mistakes_from_changes(c, uid, r.get('fixes'), text or r['transcript'], kind, limit=4, request_id=rid, kind='assess')
+        if ASSESS_FIXES_TO_MISTAKES:
+            __import__('skills_service').mistakes_from_changes(c, uid, r.get('fixes'), text or r['transcript'], kind, limit=4, request_id=rid, kind='assess')
     return result, status
 
 
