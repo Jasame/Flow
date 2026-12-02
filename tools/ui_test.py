@@ -3958,8 +3958,16 @@ def about_run(pw):
                     check(tag, 'the one-minute film plays by itself once it is on screen', t1 != t2 and pg.evaluate("document.getElementById('fmPlayL').textContent") == '暂停', (t1, t2))
                     pg.click('#fmCh .fm-cb:nth-child(5)'); pg.wait_for_timeout(500)
                     now = pg.evaluate("[document.getElementById('fmNow').textContent, document.querySelector('.fm-sc[data-seg=daily]').classList.contains('on')]")
-                    pg.click('#fmPlay'); pg.wait_for_timeout(200)
-                    t3 = pg.evaluate("document.getElementById('fmTime').textContent"); pg.wait_for_timeout(700)
+                    # The button pauses it. Playwright scrolls the button into view before clicking; on a phone held sideways
+                    # that scroll could take the film under half on screen, the page paused it by itself, and the click then
+                    # played it again (2026-12-02, #617: 0:38 kept moving). So: the button in view first, the film settled
+                    # and playing, then the click, then the time must hold.
+                    pg.evaluate("document.getElementById('fmPlay').scrollIntoView({block: 'nearest', behavior: 'instant'})"); pg.wait_for_timeout(400)
+                    if pg.evaluate("document.getElementById('fmPlayL').textContent") != '暂停':
+                        pg.click('#fmPlay'); pg.wait_for_function("document.getElementById('fmPlayL').textContent === '暂停'", timeout=5000)
+                    pg.click('#fmPlay')
+                    pg.wait_for_function("document.getElementById('fmPlayL').textContent !== '暂停'", timeout=5000); pg.wait_for_timeout(300)
+                    t3 = pg.evaluate("document.getElementById('fmTime').textContent"); pg.wait_for_timeout(1000)
                     check(tag, 'a bar under the film jumps to its part (5 · 每天一篇) and the button pauses it', now == ['5 / 10 · 每天一篇', True] and t3 == pg.evaluate("document.getElementById('fmTime').textContent"), (now, t3))
                     if dev == 'desktop':
                         pg.evaluate("document.querySelector('.step[data-step=\"2\"]').scrollIntoView({block: 'center', behavior: 'instant'})"); pg.wait_for_timeout(900)
