@@ -136,6 +136,10 @@ def normalize(s):
  s=s.casefold().replace('’',"'").replace("i'd",'i would').replace("i've",'i have')
  return ' '.join(re.findall(r"[a-z0-9]+",s))
 
+def same(answer,target):
+ """The target sentence written again: case and punctuation aside, and colour for color too (spelling.py)."""
+ return bool(__import__('spelling').same_words(normalize(answer).split(),normalize(target).split()))
+
 def post(c,uid,path,data):
  if path=='/api/foundation/mode':
   mode=data.get('mode')
@@ -162,7 +166,7 @@ def post(c,uid,path,data):
    return json.loads(prior['result']),200
   r=c.execute('SELECT * FROM foundation_reviews WHERE user_id=? AND lesson=?',(uid,key)).fetchone()
   if not r:c.rollback();raise ValueError('请先完成这节基础课')
-  passed=normalize(answer)==normalize(d['target'])
+  passed=same(answer,d['target'])
   if not passed:c.rollback();return {'ok':False,'message':'这次先借助目标句，再写一遍：'+d['target']},200
   now=time.time();round=r['round']+1
   # Early optional practice never postpones an already scheduled review.
@@ -178,7 +182,7 @@ def post(c,uid,path,data):
  c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT step FROM foundation_progress WHERE user_id=? AND lesson=?',(uid,key)).fetchone();current=r[0] if r else 0
  if current!=step:c.rollback();return {'error':'进度已同步到最新步骤','current':view(c,uid,key)},409
  offset=(uid+sum(map(ord,key)))%len(d['options']);correct_index=(-offset)%len(d['options'])
- passed=step==0 or step==1 and answer==str(correct_index) or step==2 and normalize(answer)==normalize(d['target'])
+ passed=step==0 or step==1 and answer==str(correct_index) or step==2 and same(answer,d['target'])
  if not passed:c.rollback();return {'ok':False,'message':'这一小步还可再试。'+('请练指定形式，也接受常见缩写：'+d['target'] if step==2 else '先对照上面的中英例句，再选一次。')},200
  c.execute('INSERT INTO foundation_progress(user_id,lesson,step,answer,updated) VALUES(?,?,?,?,?) ON CONFLICT(user_id,lesson) DO UPDATE SET step=excluded.step,answer=excluded.answer,updated=excluded.updated',(uid,key,step+1,answer if step==2 else '',time.time()))
  if step==2:

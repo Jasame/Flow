@@ -232,8 +232,11 @@
         const was = a && ex.from ? `<div class="small muted">上次的错：<s>${esc(ex.from)}</s> → ${esc(c.text)}</div>` : '';
         const done = v => {
           view.querySelectorAll('#fixGo,#fixNo').forEach(b => b.remove()); inp.disabled = true;
-          const ok = !!v && wanted.some(w => norm(v) === norm(w));
-          if (ok || !v) return after(ok ? 'good' : 'again', `<div class="${ok ? 'ok' : 'bad'}">${ok ? (a ? '✓ 换了一句也写对了' : '✓ 改对了') : '应该是'}：<b>${esc(want)}</b></div>${was}${c.meaning ? `<div class="small" data-zh>${esc(c.meaning)}</div>` : ''}`);
+          // colour for color is right too (07-spelling.js); a variant is said under the answer
+          const hit = v ? wanted.map(w => spellWords(norm(v).split(' '), norm(w).split(' '))).find(Boolean) || '' : '', ok = !!hit;
+          const alts = hit === 'variant' ? norm(v).split(' ').map((w, k) => [norm(want).split(' ')[k], w]).filter(([x, y]) => x && x !== y)
+            .map(([x, y]) => `<div class="tiny muted">${esc(spellNote(x, y))}</div>`).join('') : '';
+          if (ok || !v) return after(ok ? 'good' : 'again', `<div class="${ok ? 'ok' : 'bad'}">${ok ? (a ? '✓ 换了一句也写对了' : '✓ 改对了') : '应该是'}：<b>${esc(want)}</b></div>${alts}${was}${c.meaning ? `<div class="small" data-zh>${esc(c.meaning)}</div>` : ''}`);
           // Not the same words: often a correct other wording. The learner compares and decides; no loop over one word.
           const ms = Date.now() - t0;
           keys({});  // asked once: Enter again must not add the block twice, and presses the button it is on
@@ -455,11 +458,14 @@
       onSwipe(...KNOW.swipe(go, null));
     }
     function spellResult(v) {
-      const ms = Date.now() - t0, want = c.text.toLowerCase(), got = v.toLowerCase();
+      const ms = Date.now() - t0, words = x => x.toLowerCase().replace(/[‘’]/g, "'").trim().split(/\s+/).filter(Boolean);
+      const want = words(c.text).join(' '), got = words(v).join(' '), same = got ? spellWords(words(v), words(c.text)) : '';
       const dist = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, k) => [k]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
         for (let k = 1; k <= a.length; k++) for (let j = 1; j <= b.length; j++) d[k][j] = Math.min(d[k - 1][j] + 1, d[k][j - 1] + 1, d[k - 1][j - 1] + (a[k - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
-      const r = !got ? 'again' : got === want ? 'good' : (want.length > 4 && dist(got, want) === 1) ? 'hard' : 'again';
-      const msg = r === 'good' ? '<div class="ok">✓ 拼对了</div>' : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
+      const r = !got ? 'again' : same ? 'good' : (want.length > 4 && dist(got, want) === 1) ? 'hard' : 'again';
+      // the other spelling (colour for color) is right too, said under it (07-spelling.js)
+      const alts = same === 'variant' ? words(v).map((w, k) => [words(c.text)[k], w]).filter(([a, b]) => a !== b).map(([a, b]) => spellNote(a, b)) : [];
+      const msg = r === 'good' ? `<div class="ok">✓ 拼对了</div>${alts.map(x => `<div class="tiny muted">${esc(x)}</div>`).join('')}` : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
       view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go">下一个</button></div>')}</div>`;
       const ph = view.querySelector('.open-card .ph'); if (ph && msg) ph.insertAdjacentHTML('afterend', msg);  // under the word: the word keeps its place
       bar(); bindExamples(view, c); bindExtras(view, c); sayable(); CLIP.word(c);
@@ -582,12 +588,12 @@
         <p class="small rsum">用时约 ${mins} 分钟${pct == null ? '' : low ? `<span class="muted"> · 记住了 ${pct}%</span>` : ` · 记住了 ${pct}%`}<span id="tmr"></span></p>${doneN > doneIds.size ? `<p class="muted tiny">共作答 ${doneN} 次，其中 ${doneN - doneIds.size} 次是再巩固</p>` : ''}
         <p class="muted small">记得 ${tally.good + tally.easy} · 模糊 ${tally.hard} · 忘了 ${tally.again}${tally.known ? ' · 熟知 ' + tally.known : ''}。</p>
         <p class="small cheer">${tally.good + tally.easy ? `记得的都往后推了${farthest > 1 ? `，最远的要 ${farthest} 天后才再见` : ''}。` : ''}${missLine || (!tally.again && tally.good + tally.easy ? '这一轮全都记得，很稳。' : '')}</p>
-        ${left && !(left.due + left.new) && left.later ? `<p class="small stop-ok" id="capDone"><b>今天的单词做完了。</b>还有 ${left.later} 个复习留到之后几天，最容易忘的排在前面。想多背可以继续。</p>` : ''}
+        ${left && !(left.due + left.new) && left.later ? `<p class="small stop-ok" id="capDone"><b>今天的单词都做完了，真棒。</b>还有 ${left.later} 个复习留到之后几天，最容易忘的排在前面。想多背可以继续。</p>` : ''}
         ${left && (left.due + left.new) ? (uniq.size >= batchN
-          ? `<p class="small stop-ok" id="stopOk"><b>今天做到这里也行。</b>最要紧的 ${uniq.size} 个已经复习过了，还有 ${left.due + left.new} 个，之后几天接着来，最容易忘的排在前面。</p>`
+          ? `<p class="small stop-ok" id="stopOk"><b>最要紧的 ${uniq.size} 个复习完了，做得好。</b>还有 ${left.due + left.new} 个，还有劲就再来一轮；今天不做，之后几天也会接着排上，最容易忘的在前面。</p>`
           : `<p class="small">还有 ${left.due + left.new} 个可以继续。</p>`) : ''}
         <div class="row center">${left && (left.due + left.new) && uniq.size >= batchN
-          ? `<button class="btn" id="again">再做 ${Math.min(batchN, left.due + left.new)} 个</button><a class="btn primary" href="#/">今天就到这里</a>`
+          ? `<button class="btn" id="again">再做 ${Math.min(batchN, left.due + left.new)} 个</button><a class="btn primary" href="#/">回到今日</a>`
           : `${left && !(left.due + left.new) && left.later ? '<button class="btn" id="againMore">继续复习</button>' : (other ? '<a class="btn" href="#/practice">练习</a>' : '<a class="btn" href="#/cards">单词</a>')}${left && (left.due + left.new) ? '<button class="btn primary" id="again">继续</button>' : '<a class="btn primary" href="#/">回到今日</a>'}`}</div>
         ${left && !(left.due + left.new) && !left.later ? '<div class="row center"><button class="btn ghost small" id="moreNew">还想多背：再学 10 个新词</button></div>' : ''}
         ${left && !(left.due + left.new) ? '<div class="row center"><button class="link small hit44" type="button" id="onceAsk">今天或明天什么时候有空复习？</button></div>' : ''}</div>`;

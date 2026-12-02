@@ -132,9 +132,18 @@
       }
       const f = el.querySelector('[data-doc-close]'); if (f) f.focus();
     };
-    const close = () => { el.remove(); pageBehind(el, false); document.removeEventListener('keydown', key, true); if (back && back.focus) back.focus(); };
-    // over the sign-up sheet: Esc closes this layer only, and Tab goes round inside it (the sheet would pull focus back
-    // into itself, and the page behind is out of reach: pageBehind, as every dialog)
+    // a dialog of its own (02-shell.js pageBehind): the page behind is out of reach, and so is the sign-up sheet it was
+    // opened from (inert and aria-hidden while this layer is open, as it was before once closed); the sheet's focus guard
+    // lets the focus into this layer. Both come back before the focus goes back to the link.
+    const sheet = document.getElementById('sheet'), under = sheet && !sheet.hidden && !sheet.inert ? sheet : null, wasHidden = under && under.getAttribute('aria-hidden');
+    const close = () => {
+      if (!el.isConnected) return;
+      document.removeEventListener('keydown', key, true);
+      if (under) { under.inert = false; if (wasHidden) under.setAttribute('aria-hidden', wasHidden); else under.removeAttribute('aria-hidden'); }
+      pageBehind(el, false); el.remove();
+      if (back && back.isConnected && back.focus) back.focus();
+    };
+    // over the sign-up sheet: Esc closes this layer only, and Tab goes round inside it (never to the sheet or the page)
     const key = e => {
       if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); close(); return; }
       if (e.key !== 'Tab') return;
@@ -152,7 +161,9 @@
       if (m) { e.preventDefault(); show(m[1]); } else if (h.startsWith('#') || h.startsWith('/#')) e.preventDefault(); else { a.target = '_blank'; a.rel = 'noopener'; }
     };
     document.addEventListener('keydown', key, true);
-    document.body.appendChild(el); pageBehind(el, true); show(id);
+    document.body.appendChild(el); pageBehind(el, true);
+    if (under) { under.setAttribute('aria-hidden', 'true'); under.inert = true; }
+    show(id);
   }
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[data-doc]');

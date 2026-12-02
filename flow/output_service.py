@@ -12,13 +12,15 @@ import time
 import ai_lang  # 全英文界面: an English page's feedback in English (ai_lang.py)
 import next_service as nx
 import skills_service as sk
+import spelling  # 英式、美式拼法都算对: a change of spelling only is not a correction
 from lab_service import Shape, mbool, mheard, mnum  # lenient readers of what a model wrote (DeepSeek words JSON unlike Gemini)
 
 # The end of a role-play without a summary from the model gets this line instead (#90); ai_eval reads it to report
 # 「模型没写总评」 (语流 12), so the text lives in one place.
 SUMMARY_FILLER = '这一轮练完了，下面是具体的反馈。'
 
-LEVEL_NOTE = {'A2': '学习者是入门水平，反馈用简单中文，示范用最常见的词和短句。', 'B1': '学习者是中级水平，反馈用中文，示范句清楚自然。',
+LEVEL_NOTE = {'A1': '学习者是起步水平（零基础），反馈用简单中文，一次只改最要紧的一处，示范用最常见的词和很短的句子。',
+              'A2': '学习者是入门水平，反馈用简单中文，示范用最常见的词和短句。', 'B1': '学习者是中级水平，反馈用中文，示范句清楚自然。',
               'B2': '学习者是中高级水平，关注搭配、语气和衔接。', 'C1': '学习者是高级水平，关注措辞精确、语域和行文层次。'}
 # learner2's paragraph ended with a concluding sentence and the feedback still said 「加一句结尾」 (ai-eval.json:
 # content.writing_feedback): the marking prompts (essay here, writing_service.prompt, ability_radar.judged) say this
@@ -57,7 +59,8 @@ def _fixes(raw, valid):
     out = []
     raw = [raw] if isinstance(raw, dict) else raw if isinstance(raw, list) else []  # one fix written as an object, not a list
     for ch in raw[:6]:
-        if isinstance(ch, dict) and isinstance(ch.get('to'), str) and ch['to'].strip():
+        # colour for color is not a mistake (spelling.py): such a change is left out, of the score and of 错题本 too
+        if isinstance(ch, dict) and isinstance(ch.get('to'), str) and ch['to'].strip() and not spelling.only_spelling(ch.get('from') or '', ch['to']):
             out.append({'from': _clean(ch.get('from') or '—', 1, 200), 'to': _clean(ch['to'], 1, 200), 'why': _clean(ch.get('why') or '—', 1, 300),
                         'node': ch.get('node') if ch.get('node') in valid else None})
     return out

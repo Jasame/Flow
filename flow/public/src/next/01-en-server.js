@@ -4,7 +4,8 @@
     '这一步会把你写的、说的或导入的文字交给 AI 处理。不满 14 岁需要先告诉家长（或监护人）并得到同意，在弹出的窗口里勾选后就能用。': 'This step sends what you wrote, said or imported to AI. Under 14, tell a parent or guardian first and get their OK, then tick the box in the window that opens.',
     // next_service.py: the levels (level_label on 今日 「按「入门（A2）」…」, 起点检查 「入门：…」) and what each means; the goals and
     // targets are in 01-en-shell.js
-    '入门': 'Elementary', '中级': 'Intermediate', '中高级': 'Upper intermediate', '高级': 'Advanced',
+    '起步': 'Beginner', '入门': 'Elementary', '中级': 'Intermediate', '中高级': 'Upper intermediate', '高级': 'Advanced',
+    '刚开始学，常用词和最简单的句子都要从头学': 'Just starting: everyday words and the simplest sentences are all new',
     '能看懂简单句子，日常交流还比较吃力': 'You can read simple sentences; everyday talk is still hard',
     '能应付日常交流，读工作或学习材料要查不少词': 'You manage everyday talk; work or study texts need many look-ups',
     '能读懂大部分文章，想说得更自然、写得更地道': 'You can read most texts and want to speak and write more naturally',

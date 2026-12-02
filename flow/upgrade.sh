@@ -148,6 +148,7 @@ FLOW_FILES=(
   corpus_data/tem4.json
   corpus_data/updates.json
   corpus_data/v5/SPEC.md
+  corpus_data/v5/campus.A1.json
   corpus_data/v5/campus.A2.2.json
   corpus_data/v5/campus.A2.3.json
   corpus_data/v5/campus.A2.json
@@ -181,6 +182,7 @@ FLOW_FILES=(
   corpus_data/v5/culture.C1.5.json
   corpus_data/v5/culture.C1.6.json
   corpus_data/v5/culture.C1.json
+  corpus_data/v5/life.A1.json
   corpus_data/v5/life.A2.2.json
   corpus_data/v5/life.A2.3.json
   corpus_data/v5/life.A2.json
@@ -213,6 +215,7 @@ FLOW_FILES=(
   corpus_data/v5/science.C1.4.json
   corpus_data/v5/science.C1.5.json
   corpus_data/v5/science.C1.json
+  corpus_data/v5/travel.A1.json
   corpus_data/v5/travel.A2.2.json
   corpus_data/v5/travel.A2.3.json
   corpus_data/v5/travel.A2.json
@@ -229,6 +232,7 @@ FLOW_FILES=(
   corpus_data/v5/travel.C1.4.json
   corpus_data/v5/travel.C1.5.json
   corpus_data/v5/travel.C1.json
+  corpus_data/v5/work.A1.json
   corpus_data/v5/work.A2.2.json
   corpus_data/v5/work.A2.3.json
   corpus_data/v5/work.A2.json
@@ -318,6 +322,7 @@ FLOW_FILES=(
   skills_service.py
   slim.py
   sounds.py
+  spelling.py
   state_service.py
   studio_setup.py
   survey_service.py

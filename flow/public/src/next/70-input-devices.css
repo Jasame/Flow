@@ -52,8 +52,8 @@ body.sheet-open{overflow:hidden}
 @keyframes eq{0%,100%{height:4px}50%{height:14px}}
 @media (min-width:960px){.mini-player{bottom:24px}}
 body.playing .selbar{bottom:calc(138px + var(--sab))}
-body.playing .toast{bottom:calc(142px + var(--sab))}
-@media (min-width:960px){body.playing .selbar{bottom:84px}body.playing .toast{bottom:88px}}
+body.playing .toast{bottom:calc(142px + var(--sab));bottom:max(calc(142px + var(--sab)),calc(var(--kb,0px) + 16px))}
+@media (min-width:960px){body.playing .selbar{bottom:84px}body.playing .toast{bottom:88px;bottom:max(88px,calc(var(--kb,0px) + 16px))}}
 /* reading */
 .nobr{white-space:nowrap}
 .sent.turn::before{content:'';display:block;height:.35em}
@@ -79,9 +79,6 @@ body.playing .toast{bottom:calc(142px + var(--sab))}
 /* onboarding: one column on phones, two on wider screens; the next button stays reachable */
 .choice.opts{grid-template-columns:minmax(0,1fr)}
 @media (min-width:600px){.choice.opts.four{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-/* the next button of onboarding stays on screen on any device (short phones held sideways included) */
-.wnav{position:sticky;bottom:calc(72px + var(--sab));background:var(--bg);padding:10px 0;z-index:5}
-@media (min-width:960px){.wnav{bottom:0}}
 /* score rows: labels never break mid-word */
 .ab{grid-template-columns:minmax(0,max-content) minmax(0,1fr) 52px}
 .ab .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -114,16 +111,15 @@ main{padding-left:max(var(--gut),var(--sal));padding-right:max(var(--gut),var(--
 /* phones held sideways: little height, so compact chrome and icon-only tabs */
 @media (max-height:500px) and (orientation:landscape){
   .bar{padding-top:6px;padding-bottom:6px}
-  .steps{top:46px}
   .review{min-height:auto;gap:10px}
   .wordbig{font-size:30px}
   .tabs a span{display:none}
   .tabs{padding-top:4px;padding-bottom:calc(4px + var(--sab))}
   body{padding-bottom:calc(54px + var(--sab))}
   .mini-player{bottom:calc(60px + var(--sab))}
-  .wnav{bottom:0}
   .tabs a{min-height:40px;padding:4px 12px}
 }
+@media (max-width:959px) and (max-height:500px) and (orientation:landscape){:root{--tabs-room:calc(54px + var(--sab))}}
 /* a small text link a finger must still hit (复习的「结束」, 周报的「去读」「去练」, 「按 B2 挑选 · 调整」, 「怎么写的」):
    the area that takes the tap grows to at least 44×44 around it, while the text and the layout stay where they are */
 .hit44{position:relative}

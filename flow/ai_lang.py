@@ -32,11 +32,13 @@ _LOCK = threading.Lock()
 
 # The level lines of an English page. next_service._level_voice (讲解 …) and output_service / two_lines LEVEL_NOTE
 # (反馈 …) say 中文 where it says 英文 here; B2 and C1's notes there name no language and stay as they are.
-VOICE = {'A2': '讲解全部用简单的英文：常用词、短句，一句只说一件事，少用语法术语；例句用最常见的词。',
+VOICE = {'A1': '讲解全部用很简单的英文：最常见的词、很短的句子，一次只讲一个词或一个说法；例句短到三五个词。',
+         'A2': '讲解全部用简单的英文：常用词、短句，一句只说一件事，少用语法术语；例句用最常见的词。',
          'B1': '讲解用清楚的英文，常用词、句子不长；用到语法术语时顺带说一句它指什么。',
          'B2': '讲解用自然的英文，可以用常见的语法术语，关注语气和搭配。',
          'C1': '讲解用地道的英文，关注措辞的细微差别、语域和风格。'}
-NOTE = {'A2': '学习者是入门水平，反馈用简单的英文（常用词、短句），示范用最常见的词和短句。',
+NOTE = {'A1': '学习者是起步水平（零基础），反馈用很简单的英文（最常见的词、很短的句子），一次只改最要紧的一处。',
+        'A2': '学习者是入门水平，反馈用简单的英文（常用词、短句），示范用最常见的词和短句。',
         'B1': '学习者是中级水平，反馈用清楚的英文，示范句清楚自然。'}
 TAIL = ('\n\n讲解语言：英文。这位学习者用的是英文界面：总评、原因、点评、提示这类讲解（summary、comment、why、note、tip、hint、'
         'point、structure、accuracy、fluency、scene、role 等）一律用英文写，写给中国的英语学习者看，简单、清楚、地道，不夹中文。'

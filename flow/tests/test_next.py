@@ -1,4 +1,4 @@
-import datetime, unittest, tempfile, sys, json, os, threading, time, urllib.request, urllib.error
+import datetime, re, unittest, tempfile, sys, json, os, threading, time, urllib.request, urllib.error
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -85,6 +85,117 @@ class NextServiceTests(unittest.TestCase):
         self.assertEqual({t['id']: t['label'] for t in meta['targets']},
                          {'A2': '能看懂简单句子', 'B1': '能读日常短文', 'B2': '能读一般文章、开会交流', 'C1': '能读专业和长文章'})
         self.assertEqual(next(l for l in meta['levels'] if l['id'] == 'A2')['plain'], '能看懂简单句子')
+
+    def test_zero_start_begins_at_a1_lesson_one_with_chinese_under_every_sentence(self):
+        """PRODUCT-CHANGES 3, step two: 「我是零基础，从头开始」 sends target A2 with level A1 (09-start.js ZERO_LEVEL):
+        A1, 起步. 今日's first text is lesson 1 of the A1 starter dialogues, and its listening page has the Chinese of every
+        sentence from the text itself, with no AI asked and no AI 讲解 kept."""
+        p = nx.save_profile(self.c, 1, {'goals': ['daily'], 'target': 'A2', 'level': nx.ZERO, 'level_source': 'guess'})[0]['profile']
+        self.assertEqual((p['level'], p['target'], p['level_source']), ('A1', 'A2', 'guess'))
+        nx.set_prefs(self.c, 1, {'zh': 'on'})
+        h = nx.home(self.c, 1)
+        self.assertEqual((h['level'], h['level_label'], h['level_up'], h['level_guess']), ('A1', '起步', 'A2', True))
+        self.assertTrue(all(x['level'] == 'A1' and x['featured'] for x in h['today']), h['today'])
+        lessons = {r['id']: json.loads(r['content']).get('lesson') for r in self.c.execute("SELECT id, content FROM lab_packs WHERE id LIKE 'v5-%-a1-%'")}
+        self.assertGreaterEqual(len(lessons), 10); self.assertLessEqual(len(lessons), 20)
+        self.assertEqual(sorted(lessons.values()), list(range(1, len(lessons) + 1)))
+        self.assertEqual([lessons[x['id']] for x in h['today']], [1, 2, 3])  # a course, in order
+        with patch('chat_service.request_model', side_effect=AssertionError('no AI when the page opens')):
+            m, st = nx.material(self.c, 1, h['today'][0]['id'])
+        self.assertEqual(st, 200)
+        self.assertEqual(set(m['sentence_zh']), set(m['sentences']))  # 听: Chinese under every line
+        self.assertTrue(all(re.search('[\u4e00-\u9fff]', z) for z in m['sentence_zh'].values()), m['sentence_zh'])
+        self.assertEqual(m['origin']['ai'], 'AI 辅助编写'); self.assertFalse(m['origin']['reviewed_by_human'])  # for a person to read
+        self.assertEqual(m['audio']['voices'], [])  # no recordings: the page reads it sentence by sentence (AI 朗读)
+        nx.mark(self.c, 1, h['today'][0]['id'], 'check')
+        self.assertEqual([lessons[x['id']] for x in nx.home(self.c, 1)['today']], [2, 3, 4])
+        # a learner who works for 工作沟通 starts with the workplace lesson, then the course in order
+        nx.save_profile(self.c, 2, {'goals': ['work'], 'target': 'A2', 'level': nx.ZERO, 'level_source': 'guess'})
+        first = nx.home(self.c, 2)['today']
+        self.assertEqual(first[0]['id'], 'v5-work-a1-first-day-at-work'); self.assertEqual(lessons[first[1]['id']], 1)
+
+    def test_target_a2_without_zero_start_still_starts_at_a2(self):
+        """A1 is where 「我是零基础」, a test or the learner's own choice puts them, never a guess from the target alone:
+        a 中考 learner (target A2) and any other target-A2 learner start at A2 as before the A1 band; 今日 gives A2 texts."""
+        zk = nx.TARGET_FOR['zk']; self.assertEqual(zk, 'A2')
+        p = nx.save_profile(self.c, 1, {'goals': ['exam'], 'target': zk, 'exam': 'zk'})[0]['profile']
+        self.assertEqual((p['level'], p['target'], p['level_source']), ('A2', 'A2', 'guess'))
+        self.assertTrue(all(x['level'] == 'A2' for x in nx.home(self.c, 1)['today']))
+        p = nx.save_profile(self.c, 2, {'goals': ['daily'], 'target': 'A2'})[0]['profile']
+        self.assertEqual(p['level'], 'A2')
+        self.assertEqual(nx.save_profile(self.c, 2, {**p, 'level': 'A1', 'level_source': 'placed'})[0]['profile']['level'], 'A1')  # a test
+        self.assertEqual(nx.save_profile(self.c, 2, {'level': 'A1'})[0]['profile']['level_source'], 'self')  # chosen in 我的
+
+    def test_a1_band_and_its_bounds(self):
+        """A1 is the first band: nothing is guessed, suggested or placed below it, and it is no target to reach."""
+        self.assertEqual(nx.BANDS, ('A1', 'A2', 'B1', 'B2', 'C1')); self.assertEqual(tuple(nx.LEVELS), nx.BANDS)
+        self.assertEqual([nx.below(t) for t in ('A1', 'A2', 'B1', 'B2', 'C1', 'Z9', None)], ['A2', 'A2', 'A2', 'B1', 'B2', 'B1', 'B1'])
+        self.assertEqual(set(nx.TARGET_FOR.values()) - set(nx.TARGETS), set())
+        self.assertNotIn('A1', nx.TARGETS)
+        meta = nx.meta()
+        self.assertEqual([l['id'] for l in meta['levels']], list(nx.BANDS))
+        self.assertEqual(next(l for l in meta['levels'] if l['id'] == 'A1')['plain'], '能听懂、会说最简单的几句')
+        self.assertNotIn('A1', [t['id'] for t in meta['targets']])
+        p = nx.save_profile(self.c, 1, {'goals': ['daily'], 'target': 'B1'})[0]['profile']
+        self.assertEqual(nx.save_profile(self.c, 1, {**p, 'target': 'A1'})[0]['profile']['target'], 'B1')  # not a target
+        self.assertEqual(nx.save_profile(self.c, 2, {'target': 'A1'})[1], 400)
+        self.assertEqual(nx.save_profile(self.c, 2, {'level': 'A1'})[0]['profile']['level'], 'A1')  # chosen by hand: fine
+        self.assertEqual(nx.UP_LEVEL['A1'], 'A2'); self.assertNotIn('A1', nx.UP_LEVEL.values())
+        sk = __import__('skills_service')
+        self.assertIsNone(sk._easier(self.c, 2, 'A1', time.time()))  # 回归模式: nothing one level below A1
+        self.assertEqual(sk._easier(self.c, 2, 'A2', time.time())['easier'], 'A1')
+        self.assertEqual(sk._vocab_level(600), 'A1'); self.assertEqual(sk._vocab_level(1500), 'A2')
+        now = time.time()
+        for score in (0.2, 0.95):  # a struggling A1 learner is never moved down; a strong one is moved up to A2
+            self.c.execute('DELETE FROM next_skill_events')
+            for k in range(6):
+                self.c.execute('INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(2,?,?,?,?,?,?)',
+                               ('reading', 'check', score, 'A1', 'v5-life-a1-nice-to-meet-you', now - k * 60))
+            self.c.commit()
+            got = sk.suggest_level(self.c, 2, now)
+            self.assertEqual(got and got['to'], None if score < 0.5 else 'A2')
+        self.assertEqual(next(x for x in sk.ability(self.c, 2, now)['skills'] if x['id'] == 'reading')['level'], 'A1')  # 阅读 measured at A1
+        er = __import__('easy_reading')
+        self.assertEqual([er._target('A1', o) for o in (-1, 0, 1)], ['A1', 'A1', 'A2'])
+        self.assertEqual(__import__('ability_radar').goals(self.c, 2)[0]['reading'], 'A2')  # a default one level up
+        vs = __import__('vocab_service')
+        self.assertTrue(set(nx.BANDS) <= set(vs.LEVEL_BOOK) and set(nx.BANDS) <= set(vs.LEVEL_ORDER))
+        self.assertEqual(vs.LEVEL_BOOK['A1'], 'core')
+
+    def test_every_band_opens_every_page(self):
+        """Every place that looks a level up in a table or by its index (BANDS.index, LEVELS[level], the AI's level lines)
+        works for every band, A1 included: 今日 with its plan, a material, the graph, a point, the library, 轻松读, the
+        skills, the radar's goals and the rewrite prompt."""
+        import output_service, two_lines, ai_lang
+        for k in nx.BANDS:
+            for table in (nx.LEVEL_NODES, nx.PLAIN, output_service.LEVEL_NOTE, two_lines.LEVEL_NOTE, ai_lang.VOICE):
+                self.assertIn(k, table, (k, table))
+            self.assertTrue(nx._level_voice(k))
+        pid = 'v5-life-a1-nice-to-meet-you'
+        for uid, k in enumerate(nx.BANDS, start=1):
+            if uid > 2:
+                self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', (f'u{uid}', 'h'))
+            self.c.commit()
+            self.assertEqual(nx.save_profile(self.c, uid, {'level': k, 'goals': ['exam'], 'minutes': 10})[1], 200, k)
+            h = nx.home(self.c, uid)
+            self.assertEqual(h['level'], k); self.assertEqual(len(h['today']), 3, k)
+            self.assertTrue(h['path']['steps'], k)
+            self.assertEqual(nx.material(self.c, uid, pid)[1], 200, k)
+            g = nx.graph(self.c, uid)
+            self.assertTrue(g['route']); self.assertTrue(any(n['focus'] for t in g['topics'] for n in t['nodes']), k)
+            self.assertEqual(nx.node(self.c, uid, 'tense-present')[1], 200, k)
+            self.assertEqual(nx.library(self.c, uid, k)['total'] > 0, True, k)
+            self.assertEqual(__import__('easy_reading').listing(self.c, uid)[1], 200, k)
+            __import__('skills_service').ability(self.c, uid)
+            __import__('ability_radar').goals(self.c, uid)
+        sounds = next(s for s in nx.home(self.c, 1)['path']['steps'] if s['key'] in ('sounds', 'retell', 'essay', 'dictate', 'translate', 'model'))
+        self.assertEqual(sounds['key'], 'sounds')  # A1 at 10 minutes: 发音入门, the starter dialogues after it
+        def short(msgs):  # an A1 rewrite of the length the prompt asks for, in short sentences
+            lo, hi = map(int, re.search(r'(\d+)–(\d+) 个英文单词', msgs[1]['content']).groups())
+            return json.dumps({'body': ' '.join(['I like it.'] * ((lo + hi) // 6)), 'notes': []}), 'stop'
+        with patch('chat_service.request_model', side_effect=short) as model:
+            self.assertEqual(nx.variant(self.c, 3, {'pack': self.pid('B1'), 'level': 'A1', 'request_id': 'next-var-a1-0001'})[1], 200)
+        self.assertIn('CEFR A1 难度（起步）', model.call_args[0][0][1]['content'])
 
     def test_daily_picks_are_stable_within_a_day_and_skip_finished_material(self):
         a = [x['id'] for x in nx.home(self.c, 1, 'B1')['today']]
@@ -210,7 +321,7 @@ class NextHttpTests(unittest.TestCase):
     def test_page_guest_routes_and_member_routes(self):
         s, body = self.call('/next'); self.assertEqual(s, 200); self.assertIn(b'/next.js', body)
         for a in ('/next.js', '/next.css'): self.assertEqual(self.call(a)[0], 200)
-        self.assertEqual(json.loads(self.call('/api/next/meta')[1])['levels'][0]['id'], 'A2')
+        self.assertEqual(json.loads(self.call('/api/next/meta')[1])['levels'][0]['id'], 'A1')  # 起步 first
         home = json.loads(self.call('/api/next/home?level=B1')[1]); pid = home['today'][0]['id']
         self.assertEqual(self.call('/api/next/material?id=' + pid)[0], 200)
         self.assertEqual(json.loads(self.call('/api/next/lookup?w=decisions')[1])['entry']['lemma'], 'decision')
@@ -681,6 +792,21 @@ class AssetVersionTests(unittest.TestCase):
         self.assertFalse(_re.search(r"addAll\(SHELL_FILES\)", sw))
 
 class FrontSourceTests(unittest.TestCase):
+    def test_front_bands_match_the_server(self):
+        """The level pickers and 「从头开始」 (09-start.js: 零基础 sends A1; below never guesses under A2), 我的 and the library list
+        the same bands as next_service.BANDS, A1 first."""
+        import re as _re
+        src = Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next'
+        start = (src / '09-start.js').read_text(encoding='utf-8')
+        self.assertEqual(_re.findall(r"'(\w\d)'", _re.search(r'const BANDS = \[(.*?)\]', start).group(1)), list(nx.BANDS))
+        self.assertIn("const below = t => BANDS[Math.max(1, BANDS.indexOf(t) - 1)];", start)  # a guess never below A2
+        self.assertIn("const ZERO_LEVEL = 'A1';", start); self.assertEqual(nx.ZERO, 'A1')
+        self.assertIn("zero ? ZERO_LEVEL : below(st.target)", start)  # 我是零基础 starts at A1
+        intro = (src / '08-intro.js').read_text(encoding='utf-8')
+        self.assertIn("(st.zero ? ZERO_LEVEL : below(st.target))", intro)
+        lib = (src / '80-library.js').read_text(encoding='utf-8')
+        self.assertTrue(all(f"'{b}'" in lib for b in nx.BANDS))
+
     def test_next_js_and_css_are_built_from_their_parts(self):
         """flow/public/src/next/* are the source; next.js and next.css must be their exact join (tools/build_front.py)."""
         import subprocess
@@ -915,7 +1041,7 @@ class SignOutClearTests(unittest.TestCase):
         self.assertIn("'flow-next-review-other'", data[data.index('function snapClear'):])  # 错题和句型's offline copy goes at sign-out
         doc = (self.SRC / '81-privacy.js').read_text(encoding='utf-8')
         doc = doc[doc.index('function docOver('):]
-        self.assertIn('pageBehind(el, true); show(id);', doc); self.assertIn("el.remove(); pageBehind(el, false);", doc)  # a dialog like the others
+        self.assertIn('pageBehind(el, true)', doc); self.assertIn('pageBehind(el, false)', doc)  # a dialog like the others
         self.assertIn('e.preventDefault(); fs[to].focus();', doc)  # Tab goes round inside it
         self.assertIn('accountChanged();', sheet); self.assertIn('snapClear();', sheet)
 
@@ -979,6 +1105,24 @@ class DialogPageBehindTests(unittest.TestCase):
         self.assertIn('pageBehind(el, true);', tour); self.assertIn('pageBehind(TOUR.el, false); TOUR.el.remove();', tour)
         wx = shell[shell.index('  function wechatBar('):shell.index('  function bindMailNudge(')]
         self.assertIn("g.setAttribute('aria-modal', 'true')", wx); self.assertIn('pageBehind(g, true)', wx); self.assertIn("e.key === 'Escape'", wx)
+
+    def test_the_terms_over_the_sign_up_sheet_hold_the_focus(self):
+        # 《用户协议》 / 《隐私和数据》 opened from 注册 (81-privacy.js docOver): the sheet's focus guard pulled the focus back
+        # out of the layer. Now the layer is a dialog of its own: the page and the sheet behind it are out of reach while it
+        # is open, the guard lets the focus into it, and both come back before the focus goes back to the link.
+        priv = (self.SRC / '81-privacy.js').read_text(encoding='utf-8')
+        over = priv[priv.index('  function docOver('):priv.index("  document.addEventListener('click', e => {\n    const a = e.target.closest && e.target.closest('a[data-doc]')")]
+        self.assertIn("el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');", over)
+        opened = over[over.index('document.body.appendChild(el);'):]
+        self.assertLess(opened.index('pageBehind(el, true);'), opened.index('show(id);'))
+        self.assertIn("under.setAttribute('aria-hidden', 'true'); under.inert = true;", opened)
+        close = over[over.index('    const close = () => {'):over.index('    // over the sign-up sheet: Esc')]
+        self.assertLess(close.index('under.inert = false'), close.index('back.focus()'))
+        self.assertLess(close.index('pageBehind(el, false)'), close.index('back.focus()'))
+        shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        guard = shell[shell.index("  document.addEventListener('focusin', e => {\n    if (!sheetEl.hidden"):]
+        guard = guard[:guard.index('  });') + 5]
+        self.assertIn('[...DIALOGS].some(d => d !== sheetEl && d.contains && d.contains(e.target))', guard)
 
 
 class IntroStepsTests(unittest.TestCase):

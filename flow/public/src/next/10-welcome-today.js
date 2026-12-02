@@ -76,16 +76,18 @@
   function backHTML(p, next) {
     const b = p.back; if (!b) return '';
     const left = b.left ? (b.catch_days ? `单词还剩 ${b.left} 个，大约 ${b.catch_days} 天补完。` : `单词还有 ${b.left} 个，之后几天慢慢补上。`) : '';
-    return `<div class="tp-back" role="status"><b>欢迎回来</b><span class="small">${next ? `你 ${b.days} 天没学了，没关系。今天只做 ${p.total} 件事，约 ${p.must_minutes} 分钟。` : '今天的几件事做完了，明天照常。'}${left}</span></div>`;
+    return `<div class="tp-back" role="status"><b>欢迎回来</b><span class="small">${next ? `你 ${b.days} 天没学了，没关系。今天只做 ${p.total} 件事，约 ${p.must_minutes} 分钟。` : '今天的几件事都做完了，开了个好头。'}${left}</span></div>`;
   }
   // Past the day's minutes by a fifth with 必做 not done: said once a day, under the plan's button, and nothing is stopped.
-  // It stays for the quiet redraw and a quick look away (two minutes), then not again that day.
+  // It stays for the quiet redraw and a quick look away (two minutes), then not again that day. It cheers the extra
+  // minutes and leaves going on to the learner (the owner, 2026-11-28: no more telling them to leave the rest for tomorrow); 「比计划」 whether the
+  // minutes were chosen or not (PRODUCT-CHANGES 10: no 「你定的」 for minutes never chosen).
   function overLineHTML(p, next) {
     if (!p.over || !next) return '';
     const day = new Date().toDateString(), said = load('flow-over-said');
     if (said && said.day === day && Date.now() - said.t > 120000) return '';
     if (!said || said.day !== day) save('flow-over-said', { day, t: Date.now() });
-    return `<p class="tp-over small" role="status">今天已经学了约 ${p.studied} 分钟，${p.minutes_set === false ? '超过今天计划的' : '超过你定的'} ${p.minutes} 分钟，剩下的可以留到明天。</p>`;  // not chosen yet: no 「你定的」 (PRODUCT-CHANGES 10)
+    return `<p class="tp-over small" role="status">今天已经学了约 ${p.studied} 分钟，比计划多学了 ${p.studied - p.minutes} 分钟，真不错。还想学就接着来。</p>`;
   }
   function habitSheet() {
     const hb = (S.home && S.home.stats && S.home.stats.habit) || { goal: 4 };

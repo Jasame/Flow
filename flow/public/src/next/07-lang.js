@@ -24,7 +24,7 @@
   // Before English: what changes, in both languages, and a word for learners at 入门
   function langAskEnglish() {
     const lv = S.home && S.home.profile ? S.home.profile.level : (S.guest && S.guest.level) || '';
-    const early = !lv || lv === 'A2';
+    const early = !lv || lv === 'A1' || lv === 'A2';
     openSheet(/* i18n: keep (both languages) */ `<div class="stack" translate="no"><h2 class="h2" id="sheetTitle"><span lang="zh-CN">换成英文界面</span>&nbsp;·&nbsp;<span lang="en">Switch to English</span></h2>
       <p lang="zh-CN">按钮、标题和说明都会换成英文，AI 也用英文讲解（每段讲解下面能看中文）。单词的中文意思还在。随时可以在「我的 → 使用习惯」换回中文。</p>
       <p class="small muted" lang="en">Buttons, titles and instructions will be in English, and the AI will explain in English (with Chinese one tap away). Chinese word meanings stay. Switch back any time in Me → Preferences.</p>

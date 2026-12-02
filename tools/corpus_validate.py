@@ -15,7 +15,9 @@ V5 = FLOW / 'corpus_data' / 'v5'
 
 THEMES = ('campus', 'travel', 'life', 'work', 'culture', 'science')
 GENRES = ('article', 'story', 'dialogue', 'explainer', 'opinion', 'interview', 'email', 'guide')
-CEFR = ('A2', 'B1', 'B2', 'C1')
+CEFR = ('A1', 'A2', 'B1', 'B2', 'C1')
+# the classic site's level a file's materials are stored with (level); the real one is in cefr
+STORED = {'A1': 'A2', 'C1': 'B2'}
 NODES = ('tense-present', 'tense-past', 'tense-perfect', 'clause-relative', 'clause-noun', 'clause-adverb',
          'conditional-real', 'conditional-unless', 'conditional-modal', 'subjunctive-now', 'subjunctive-past',
          'subjunctive-mixed', 'nonfinite-infinitive', 'nonfinite-gerund', 'nonfinite-participle',
@@ -23,10 +25,12 @@ NODES = ('tense-present', 'tense-past', 'tense-perfect', 'clause-relative', 'cla
 BASE_NODES = NODES  # the knowledge graph links materials through these 18 (test_corpus_v5)
 # The 26 further points (voice, modals, determiners, comparison, linking, prepositions, emphasis) are valid tags too.
 NODES += tuple(n['id'] for n in __import__('grammar_more').NODES_MORE)
-WORDS = {'A2': (90, 140), 'B1': (140, 210), 'B2': (210, 300), 'C1': (280, 380)}
-SENT_LEN = {'A2': (5, 12.5), 'B1': (9, 17), 'B2': (12, 24), 'C1': (15, 30)}
-# share of words whose easiest form ranks beyond 3000: soft bands
-RARE = {'A2': (0, 0.07), 'B1': (0.01, 0.12), 'B2': (0.03, 0.16), 'C1': (0.045, 0.25)}  # calibrated on v5 (base-form ranks)
+# A1 (起步, the starter dialogues for 「我是零基础，从头开始」): short lines of everyday talk, the most common words
+WORDS = {'A1': (60, 130), 'A2': (90, 140), 'B1': (140, 210), 'B2': (210, 300), 'C1': (280, 380)}
+SENT_LEN = {'A1': (2.5, 8), 'A2': (5, 12.5), 'B1': (9, 17), 'B2': (12, 24), 'C1': (15, 30)}
+# share of words whose easiest form ranks beyond 3000: soft bands (A1 as A2: toilet, passport, upstairs are first words for a
+# traveller, and an adult frequency list ranks them low)
+RARE = {'A1': (0, 0.07), 'A2': (0, 0.07), 'B1': (0.01, 0.12), 'B2': (0.03, 0.16), 'C1': (0.045, 0.25)}  # calibrated on v5 (base-form ranks)
 WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 HAN = re.compile('[㐀-鿿豈-﫿]')
 # SPEC v5.1 (r27 content line). What a material is for, beside its theme and genre: the learner's goal picks from these
@@ -79,8 +83,8 @@ def check_pack(p, theme, cefr, seen):
         E.append(f'id 重复（也出现在 {seen[pid]}）')
     if p['cefr'] != cefr or p['theme'] != theme:
         E.append('cefr/theme 与文件名不一致')
-    if p['level'] != ('B2' if cefr == 'C1' else cefr):
-        E.append('level 应为 ' + ('B2（C1 材料）' if cefr == 'C1' else cefr))
+    if p['level'] != STORED.get(cefr, cefr):
+        E.append('level 应为 ' + (f'{STORED[cefr]}（{cefr} 材料）' if cefr in STORED else cefr))
     if p['genre'] not in GENRES:
         E.append('genre 不在允许范围')
     body = p['body']
@@ -170,7 +174,24 @@ def check_pack(p, theme, cefr, seen):
     if not 0 <= p.get('dictation_index', -1) < d['sentences']:
         E.append('dictation_index 超出句子范围')
     E2, W2 = check_v51(p, body, d)
-    return E + E2, W + W2, d
+    return E + E2 + check_zh(p, body, cefr), W + W2, d
+
+
+def check_zh(p, body, cefr):
+    """zh: the Chinese of each sentence of the body, in order (中文辅助 shows it under the sentence on 听 and 读, with no AI
+    asked). Every A1 material has it: a learner starting from zero needs every line, not only the ones explained."""
+    from lab_service import sentences
+    zh = p.get('zh')
+    if zh is None:
+        return ['A1 材料要有 zh：正文每一句的中文，按顺序一句一条'] if cefr == 'A1' else []
+    n = len(sentences(body))
+    if not isinstance(zh, list) or len(zh) != n:
+        return [f'zh 要和正文的句子一一对应：正文 {n} 句，zh {len(zh) if isinstance(zh, list) else "不是列表"}']
+    bad = [i + 1 for i, x in enumerate(zh) if not isinstance(x, str) or not HAN.search(x) or len(x) > 120]
+    E = [f'zh 第 {", ".join(map(str, bad))} 条要写中文（120 字以内）'] if bad else []
+    if 'lesson' in p and not (type(p['lesson']) is int and 1 <= p['lesson'] <= 99):
+        E.append('lesson 是第几课（1–99 的整数）：今日按它的顺序推荐 A1 起步对话')
+    return E
 
 
 def check_v51(p, body, d):
@@ -342,7 +363,7 @@ def main(paths):
                 pass
     total_e = total_w = n = 0
     for f in files:
-        m = re.fullmatch(r'([a-z]+)\.(A2|B1|B2|C1)(?:\.\d+)?\.json', f.name)
+        m = re.fullmatch(r'([a-z]+)\.(A1|A2|B1|B2|C1)(?:\.\d+)?\.json', f.name)
         if not m or m.group(1) not in THEMES:
             print(f'✗ {f.name}: 文件名应为 <theme>.<CEFR>.json 或 <theme>.<CEFR>.<n>.json'); total_e += 1; continue
         theme, cefr = m.groups()

@@ -9,11 +9,16 @@ import datetime, hashlib, json, os, re, threading, time
 from pathlib import Path
 
 import ai_lang  # 全英文界面: an English page's AI explanations in English (ai_lang.py)
+import spelling  # 英式、美式拼法都算对 (compare_words)
 
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 STEPS = ('listen', 'read', 'check', 'output')
-UP_LEVEL = {'A2': 'B1', 'B1': 'B2', 'B2': 'C1'}  # where 今日 goes once a level's featured texts are all learned
+UP_LEVEL = {'A1': 'A2', 'A2': 'B1', 'B1': 'B2', 'B2': 'C1'}  # where 今日 goes once a level's featured texts are all learned
+# A1 (PRODUCT-CHANGES 3, step two, 2026-11-28): 起步, where 「我是零基础，从头开始」 starts; its texts are the A1 starter
+# dialogues (corpus_data/v5/*.A1.json, stored with level A2 for the classic site, the real level in cefr, as C1 is B2)
 LEVELS = {
+    'A1': {'label': '起步', 'pack': 'A2', 'hard_rank': 1000, 'sample': 'Hi, I am Li Ming. Nice to meet you.',
+           'desc': '刚开始学，常用词和最简单的句子都要从头学'},
     'A2': {'label': '入门', 'pack': 'A2', 'hard_rank': 2000, 'sample': 'I usually take the bus to school. It is cheap and quick.',
            'desc': '能看懂简单句子，日常交流还比较吃力'},
     'B1': {'label': '中级', 'pack': 'B1', 'hard_rank': 3000, 'sample': 'If the weather is good this weekend, we are planning to go hiking with a few friends.',
@@ -93,6 +98,7 @@ import ui_lang
 import grammar_bank as GB
 TOPICS = GM.TOPIC_ORDER
 LEVEL_NODES = {
+    'A1': ('tense-present', 'det-article', 'prep-time-place', 'modal-ability'),  # 起步: be and the present, a/the, in/on/at, can
     'A2': ('tense-present', 'tense-past', 'tense-perfect', 'conditional-real', 'nonfinite-infinitive', 'clause-adverb', 'clause-relative') + GM.LEVEL_MORE['A2'],
     'B1': ('tense-perfect', 'clause-relative', 'clause-adverb', 'clause-noun', 'conditional-real', 'conditional-unless', 'conditional-modal',
            'nonfinite-infinitive', 'nonfinite-gerund', 'agreement-head', 'agreement-each') + GM.LEVEL_MORE['B1'],
@@ -393,7 +399,8 @@ LIST_NUMBER = re.compile(r'(?:\d{1,2}|[a-zA-Z])\.')
 def _sentence_parts(body):
     """[sentence, how it starts: 0 in the line before, 1 a new line, 2 a new paragraph]: an imported article keeps its
     line breaks and paragraphs (an email's 「Hi …,」 line on its own is inside its first sentence, as a \\n the page
-    shows as a line break). Flow's own texts have neither (corpus SPEC: one paragraph), so their split is as it was."""
+    shows as a line break). Flow's own texts have paragraphs only, each break put where a space was between two sentences
+    (corpus SPEC), so their sentences are those of the one-paragraph text they were written as."""
     out, blocks = [], BLOCK.split(body.strip())
     for b in range(0, len(blocks), 2):
         first, brk = len(out), 0 if b == 0 else 2 if blocks[b - 1].count('\n') > 1 else 1
@@ -725,30 +732,38 @@ def set_personalize(c, uid, data):
     return {'personalize': on}, 200
 
 
-BANDS = ('A2', 'B1', 'B2', 'C1')
+BANDS = ('A1', 'A2', 'B1', 'B2', 'C1')
 # 想达到什么水平: what each target means, and the one suggested for an exam or a goal (the page marks it 推荐)
-# in plain words (PRODUCT-CHANGES 3, 2026-11-27: a learner new to English could not read the codes)
+# in plain words (PRODUCT-CHANGES 3, 2026-11-27: a learner new to English could not read the codes). A1 is where one
+# starts, never a level to reach: the targets begin at A2, and nothing is suggested or guessed below A1.
 TARGETS = {'A2': '能看懂简单句子', 'B1': '能读日常短文', 'B2': '能读一般文章、开会交流', 'C1': '能读专业和长文章'}
 TARGET_FOR = {'zk': 'A2', 'gk': 'B1', 'cet4': 'B1', 'cet6': 'B2', 'ky': 'B2', 'tem4': 'B2', 'tem8': 'C1', 'ielts': 'B2',
               'daily': 'B1', 'work': 'B2', 'abroad': 'B2', 'media': 'B2', 'interest': 'B1', 'exam': 'B1'}
+PLAIN = {'A1': '能听懂、会说最简单的几句', **TARGETS}  # each level in plain words, beside its code
 GOAL_HINT = {'exam': '中考到考研、专四专八、雅思', 'daily': '出门、聊天、看懂身边的英文', 'work': '邮件、会议、写报告',
              'abroad': '上课、租房、办事', 'media': '不看字幕也能跟上', 'interest': '没有具体目标，想慢慢学'}
 
 
+# 「我是零基础，从头开始」 starts here (the page sends this level with its target A2); otherwise A1 is only where a test
+# (placement, the starting check) puts a learner, or where they put themselves.
+ZERO = 'A1'
+
+
 def below(target):
-    """Untested, materials start one band below the target (A2 stays A2)."""
-    return BANDS[max(0, BANDS.index(target) - 1)] if target in BANDS else 'B1'
+    """Untested, materials start one band below the target, never below A2: a learner who only chose target A2 (中考, say)
+    starts at A2 as before; A1 is for 零基础 (ZERO), a test's result or a level chosen by hand."""
+    return BANDS[max(1, BANDS.index(target) - 1)] if target in BANDS else 'B1'
 
 
 def save_profile(c, uid, data):
     """The learner's settings. 选方向和目标 sends goal, target and (for 考试) exam and exam_date, with no level: the level
     is then one band below the target until a test says more (level_source 'guess'). Fields left out keep what was saved."""
     old = profile(c, uid) or {}
-    target = data.get('target') if data.get('target') in BANDS else old.get('target')
+    target = data.get('target') if data.get('target') in TARGETS else old.get('target')
     level, source = data.get('level'), data.get('level_source')
     if level in LEVELS:
         source = source if source in ('self', 'placed', 'guess') else 'self'
-    elif data.get('target') in BANDS:
+    elif data.get('target') in TARGETS:
         level, source = below(target), 'guess'
     else:
         return {'error': '请选择水平'}, 400
@@ -1044,7 +1059,7 @@ def graph(c, uid, level=None):
     GL = __import__('graph_links')
     order = path_order(meta)
     route = [{'band': b, 'nodes': [{'id': n, 'title': meta[n]['title'], 'status': states[n]['status'], 'due': n in due, 'focus': n in focus,
-                                    'prereq': meta[n]['prereq']} for n in order if node_level(n) == b]} for b in ('A2', 'B1', 'B2', 'C1')]
+                                    'prereq': meta[n]['prereq']} for n in order if node_level(n) == b]} for b in BANDS if any(node_level(n) == b for n in order)]
     links = {'prereq': [[m['prereq'], n] for n, m in meta.items() if m['prereq'] in meta],
              'confusable': [[a, b] for a, b, _ in GL.CONFUSABLE if a in meta and b in meta]}
     return {'level': level, 'topics': topics, 'summary': summary, 'labels': STATUS_LABEL, 'total': len(meta), 'route': route, 'links': links}
@@ -1073,7 +1088,7 @@ def path_order(meta):
     """The order to learn the points in: by level band, and within a band prerequisites first, then topic order."""
     topic_i = {t: i for i, (t, _) in enumerate(TOPICS)}
     out = []
-    for band in ('A2', 'B1', 'B2', 'C1'):
+    for band in BANDS:
         todo = [n for n in meta if node_level(n) == band]
         todo.sort(key=lambda n: (topic_i.get(meta[n]['topic'], 99), list(meta).index(n)))
         placed = set(out)
@@ -1328,7 +1343,8 @@ def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
         if kind == 'redo':  # the longest ago first, not by score: each text comes round again in turn
             ranked = [(p, []) for _, p in rows]
         else:
-            ranked = sorted(((p,) + score(p) for _, p in rows), key=lambda x: (-x[1], seed(x[0])))
+            # the A1 starter dialogues (起步) in their lesson order, 1 first: a course for a learner starting from zero
+            ranked = sorted(((p,) + score(p) for _, p in rows), key=lambda x: (x[0].get('lesson') or 0, -x[1], seed(x[0])))
             ranked = [(p, reasons) for p, _, reasons in ranked]
             head = []
             if not picks and ranked and (goal or short):
@@ -1496,7 +1512,7 @@ def library(c, uid, level=None, theme=None, page=1, per=12, featured_only=False)
     done = _done(c, uid)
     rows = _public_packs(c, level if level in LEVELS else None)
     rows = [rp for rp in rows if (not theme or rp[1]['theme'] == theme) and (not featured_only or featured(rp[1]))]
-    order = {'A2': 0, 'B1': 1, 'B2': 2, 'C1': 3}
+    order = {b: i for i, b in enumerate(BANDS)}
     rows.sort(key=lambda rp: (0 if rp[0]['origin'] == 'daily' else 1, -(rp[0]['created'] if rp[0]['origin'] == 'daily' else 0),
                               0 if featured(rp[1]) else 1, order.get(cefr(rp[1]), 9), rp[1]['id']))
     page = max(1, page)
@@ -1592,7 +1608,7 @@ def _task(pack, level):
     vocab = [v['term'] for v in pack.get('vocabulary', [])][:3]
     if k.get('quote'):
         model = k['quote']
-        if level == 'A2':
+        if level in ('A1', 'A2'):
             return {'prompt': '仿照下面这句的结构，写一句关于你自己的话。', 'model': model, 'hint': k.get('explanation', '')}
         return {'prompt': '仿照下面这句的结构，写一两句和你自己的经历有关的话。', 'model': model, 'hint': k.get('explanation', '')}
     if vocab:
@@ -1646,7 +1662,7 @@ def material(c, uid, pid, level=None, offline=False):
         st = states.get(n, {}).get('status', 'untouched')
         notes.append({'node': n, 'title': meta[n]['title'], 'quote': _found(p)[n][0], 'explanation': GM.BY_ID[n]['note'], 'status': st, 'label': STATUS_LABEL[st]})
     title, title_en = _titles(p)
-    return {'id': p['id'], 'title': title, 'sentence_zh': sentence_zh(c, p['id'], level, sentences(text) + (sentences(body) if variant else [])), 'title_en': title_en, 'summary_zh': p.get('summary_zh', ''),
+    return {'id': p['id'], 'title': title, 'sentence_zh': sentence_zh(c, p['id'], level, sentences(text) + (sentences(body) if variant else []), own_zh(p)), 'title_en': title_en, 'summary_zh': p.get('summary_zh', ''),
             'level': cefr(p), 'theme': p['theme'], 'theme_label': THEMES.get(p['theme'], ''), 'genre': p.get('genre', ''),
             'source': p.get('source', ''), 'daily_day': p.get('daily_day'), 'featured': featured(p),
             'sentences': sentences(text), 'original_level': cefr(p), 'original': sentences(body) if variant else None,
@@ -1696,11 +1712,21 @@ def listen_check(c, uid, data):
     return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
 
 
-def sentence_zh(c, pid, level, ss):
+def own_zh(p):
+    """{sentence: Chinese} written with the text itself: a material's "zh", one line per sentence of its body (the A1
+    starter dialogues have one for every sentence, corpus_data/v5/SPEC.md). {} when there is none or it does not line up."""
+    zh, ss = p.get('zh'), sentences(p.get('body') or '')
+    if not isinstance(zh, list) or len(zh) != len(ss) or not all(isinstance(x, str) and x.strip() for x in zh):
+        return {}
+    return {s: x.strip() for s, x in zip(ss, zh)}
+
+
+def sentence_zh(c, pid, level, ss, own=None):
     """{sentence: Chinese} for the sentences of this text that have a Chinese translation kept already: the one written
-    with a sentence's AI 讲解 (next_explains, kept for everyone), this level's first. Nothing is asked of the AI here; a
-    sentence with none has no line under it (中文辅助)."""
-    want, out = set(ss), {}
+    with the text (own, own_zh), else the one written with a sentence's AI 讲解 (next_explains, kept for everyone), this
+    level's first. Nothing is asked of the AI here; a sentence with none has no line under it (中文辅助)."""
+    want = set(ss)
+    out = {s: zh for s, zh in (own or {}).items() if s in want}
     rows = c.execute('SELECT sentence, level, result FROM next_explains WHERE pack=?', (pid,)).fetchall()
     for r in sorted(rows, key=lambda r: r['level'].split('@')[0].split('+')[0] != level):
         if r['sentence'] in want and r['sentence'] not in out:
@@ -1843,7 +1869,8 @@ def delete_card(c, uid, data):
 # ---------- AI ----------
 
 def _level_voice(level):
-    return {'A2': '讲解全部用简单的中文，例句用最常见的词。',
+    return {'A1': '讲解全部用简单的中文，一次只讲一个词或一个说法；例句用最常见的词，短到三五个词。',
+            'A2': '讲解全部用简单的中文，例句用最常见的词。',
             'B1': '讲解用中文，必要时给出英文关键词。',
             'B2': '讲解以中文为主，可以夹带英文术语，关注语气和搭配。',
             'C1': '讲解可以中英结合，关注措辞的细微差别、语域和风格。'}[level]
@@ -1987,21 +2014,23 @@ def rewrite(c, uid, data):
 
 
 def _words(text):
-    return [w.lower() for w in WORD.findall(text)]
+    return [w.lower() for w in WORD.findall(text.replace('’', "'"))]
 
 
 def compare_words(target, heard):
-    """Word-level alignment of what was heard against the sentence: [{'w': word, 'ok': bool}] for each target word."""
+    """Word-level alignment of what was heard against the sentence: [{'w': word, 'ok': bool}] for each target word.
+    The other spelling of a word counts (spelling.same: a recogniser writes center for the text's centre), with 'alt'."""
     t, h = _words(target), _words(heard)
     n, m = len(t), len(h)
+    eq = [[bool(spelling.same(y, x)) for y in h] for x in t]
     lcs = [[0] * (m + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
         for j in range(m - 1, -1, -1):
-            lcs[i][j] = lcs[i + 1][j + 1] + 1 if t[i] == h[j] else max(lcs[i + 1][j], lcs[i][j + 1])
+            lcs[i][j] = lcs[i + 1][j + 1] + 1 if eq[i][j] else max(lcs[i + 1][j], lcs[i][j + 1])
     out, i, j = [], 0, 0
     while i < n:
-        if j < m and t[i] == h[j]:
-            out.append({'w': t[i], 'ok': True}); i += 1; j += 1
+        if j < m and eq[i][j]:
+            out.append({'w': t[i], 'ok': True, **({'alt': h[j]} if t[i] != h[j] else {})}); i += 1; j += 1
         elif j < m and lcs[i][j + 1] >= lcs[i + 1][j]:
             j += 1
         else:
@@ -2263,11 +2292,12 @@ def variant(c, uid, data):
     if cached:
         return {'level': level, 'body': cached['body'], 'notes': json.loads(cached['notes']), 'cached': True}, 200
     n = len(p['body'].split())
-    lo, hi = {'A2': (max(40, n * 0.6), n * 1.0), 'B1': (n * 0.8, n * 1.2), 'B2': (n * 0.9, n * 1.4), 'C1': (n * 1.0, n * 1.6)}[level]
+    lo, hi = {'A1': (max(30, n * 0.4), n * 0.7), 'A2': (max(40, n * 0.6), n * 1.0), 'B1': (n * 0.8, n * 1.2), 'B2': (n * 0.9, n * 1.4), 'C1': (n * 1.0, n * 1.6)}[level]
     lo, hi = int(max(35, lo)), int(min(420, max(hi, lo + 30)))
     system = '你是英语分级读物编辑。只改写语言难度，不增加、不删除事实、人物、数字和观点。只输出 JSON。'
     user = (f'把下面的英文材料改写成 CEFR {level} 难度（{LEVELS[level]["label"]}），{lo}–{hi} 个英文单词，保持段落为一段。'
-            + {'A2': '使用最常见的词和短句，避免从句堆叠。', 'B1': '句子长短结合，常见搭配为主。',
+            + {'A1': '只用最常见的几百个词和很短的句子（一句三到八个词），一般现在时为主，不用从句。',
+               'A2': '使用最常见的词和短句，避免从句堆叠。', 'B1': '句子长短结合，常见搭配为主。',
                'B2': '可以使用从句、被动和更精确的词。', 'C1': '使用地道、精确、有层次的表达和多样句式，像高质量媒体文章。'}[level]
             + '\n原文：\n' + p['body'] + '\n\n输出 JSON：{"body":"改写后的英文正文","notes":[{"text":"新出现的一个值得学的表达","meaning":"中文意思"}]}，notes 最多 4 条。')
 
@@ -2296,7 +2326,7 @@ def variant(c, uid, data):
 # ---------- routing ----------
 
 def meta():
-    return {'levels': [{'id': k, 'label': v['label'], 'plain': TARGETS.get(k, ''), 'desc': v['desc'], 'sample': v['sample']} for k, v in LEVELS.items()],
+    return {'levels': [{'id': k, 'label': v['label'], 'plain': PLAIN.get(k, ''), 'desc': v['desc'], 'sample': v['sample']} for k, v in LEVELS.items()],
             'goals': [{'id': k, 'label': v} for k, v in GOALS.items()], 'themes': [{'id': k, 'label': v} for k, v in THEMES.items()],
             'minutes': list(MINUTES), 'voices': [{'id': k, 'label': v} for k, v in VOICES.items()],
             'goal_hints': GOAL_HINT, 'targets': [{'id': k, 'label': v} for k, v in TARGETS.items()], 'target_for': TARGET_FOR,

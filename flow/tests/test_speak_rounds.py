@@ -421,6 +421,8 @@ class WorkplaceTests(unittest.TestCase):
             if x['level'] == 'B1' and x['id'] not in SC.WORKPLACE:
                 self.did(x['id'], 20)
         self.assertIn(SC.listing(self.c, 1, 'B1', self.now)['next'], {k for k, lv in work.items() if lv == 'B1'})
+        # an A1 learner (起步, 0055) starts on the easiest scenes, not B1's (review 12-01)
+        self.assertEqual(SC.SCENES[SC.listing(self.c, 1, 'A1', self.now)['next']][0], 'A2')
 
     def test_the_new_scenes_pass_the_validator_with_nothing_to_look_at(self):
         import importlib, sys as _sys

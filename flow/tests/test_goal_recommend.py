@@ -32,7 +32,7 @@ class GoalRecommendTests(unittest.TestCase):
 
     def test_first_text_suits_the_goal_at_every_level(self):
         for goal in nx.GOAL_PURPOSES:
-            for level in ('A2', 'B1', 'B2', 'C1'):
+            for level in nx.BANDS:  # A1 (起步) too
                 self.learner(level, goal)
                 suit = [p['id'] for p in self.featured(level) if nx.suits_goal(p, goal)]
                 h = nx.home(self.c, 1)
@@ -56,7 +56,7 @@ class GoalRecommendTests(unittest.TestCase):
         self.assertTrue(all('workplace' in p['purposes'] for p in [next(p for _, p in nx._public_packs(self.c, 'B1') if p['id'] == m['id'])
                                                                      for m in h['today'][:2]]))
         for goal in nx.GOAL_PURPOSES:
-            for level in ('A2', 'B1', 'B2', 'C1'):
+            for level in nx.BANDS:  # A1 (起步) too
                 self.learner(level, goal)
                 n = sum(nx.suits_goal(p, goal) for p in self.featured(level))
                 self.assertGreaterEqual(self.suited(nx.home(self.c, 1), level, goal), min(2, n), (goal, level))

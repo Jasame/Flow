@@ -298,7 +298,7 @@ def listing(c, uid, level=None, now=None):
                       'round': h['rounds'] + 1, 'mode': mode, 'challenge': CHALLENGE[k] if mode == 'challenge' else '',
                       'swap_goals': SWAP[k] if mode == 'swap' else [], 'work': k in WORKPLACE,
                       'written': AI_NOTE if k in AI_ASSISTED else ''})
-    lv = level if level in ORDER else 'B1'
+    lv = level if level in ORDER else 'A2' if level == 'A1' else 'B1'  # A1 (起步): the easiest scenes, never B1's
     near = lambda x: (abs(ORDER.index(x['level']) - ORDER.index(lv)), ORDER.index(x['level']))
     # next: the first scene not done at the learner's level, then the levels around it; once all are done, a scene
     # practised REPEAT_DAYS or more ago (the one that went least well first), else the one practised longest ago

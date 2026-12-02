@@ -602,15 +602,19 @@ def placement_items(c, seed=None):
                               'This check helps you pick a starting point. It is not an official level test.')}
 
 
+START = 'A1'  # below the first band: 起步 (next_service.BANDS), where a start that gets A2 mostly wrong begins
+
+
 def place(scores):
     """The level to start at: the first band with half or fewer right (where learning should happen); one band lower
-    when that band was mostly wrong; C1 when every band was mostly right."""
+    when that band was mostly wrong (A2 mostly wrong: A1, 起步, and never lower); C1 when every band was mostly right."""
+    lower = (START,) + BANDS
     for i, band in enumerate(BANDS):
         s = scores.get(band)
         if s is None:
             return BANDS[max(0, i - 1)]
         if s <= PER_BAND // 2:
-            return band if s == PER_BAND // 2 or i == 0 else BANDS[i - 1]
+            return band if s == PER_BAND // 2 else lower[i]
     return BANDS[-1]
 
 
@@ -649,7 +653,7 @@ def placement_score(c, uid, data, now=None):
         return {'done': False}, 200
     level = place(scores)
     meta = nx.nodes_meta(c)
-    upto = BANDS.index(level)
+    upto = BANDS.index(level) if level in BANDS else -1  # placed at A1: nothing above it counts as a gap yet
     gaps = [g for g in graded if not g['correct'] and BANDS.index(g['band']) <= upto]
     known = [g for g in graded if g['correct']]
     if uid:

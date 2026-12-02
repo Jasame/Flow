@@ -2,7 +2,9 @@
 我的文章 is read for its format (import_service.layout: blank lines, single lines, an email, a dialogue, a list, headings,
 lines a PDF or a web page wrapped, Windows line ends and stray spaces), its sentences know where a paragraph begins
 (next_service.paragraph_starts, and the page's splitSentences splits the same way), and 读 / 听 / 轻松读 show the
-paragraphs with the sentences as they were (✦, word taps, read-along). Flow's own texts are one paragraph and stay so."""
+paragraphs with the sentences as they were (✦, word taps, read-along). Flow's own texts were written as one paragraph; an
+editor has since put their paragraph breaks in by hand (BuiltInTests: each break only where a space was between two
+sentences, so every split of the text, the recorded narration, dictation_index and question evidence are as they were)."""
 import json
 import re
 import shutil
@@ -16,7 +18,10 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import app
+import content_v50
+import grammar_more as GM
 import import_service as imp
+import lab_service as lab
 import next_service as nx
 
 SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
@@ -131,13 +136,38 @@ class ImportTests(unittest.TestCase):
         self.assertEqual((m['breaks'], m['paras']), ([3], [3]))
         self.assertTrue(m['sentences'][3].startswith('In the second part'))
 
-    def test_flow_texts_have_no_paragraphs_to_show(self):
-        """No built-in material has a paragraph stored (corpus SPEC: one paragraph); none is split by guesswork or AI."""
-        rows = self.c.execute('SELECT id, content FROM lab_packs').fetchall()
-        self.assertGreater(len(rows), 200)
-        for r in rows:
-            body = json.loads(r['content']).get('body') or ''
-            self.assertEqual(nx.paragraph_starts(body), [], r['id'])
+    def test_flow_texts_are_studied_in_their_paragraphs(self):
+        """The owner's screenshot (A2 「去海滩的新公交」 in one block): the built-in text now has its four paragraphs."""
+        m = nx.material(self.c, None, 'v5-travel-a2-new-beach-bus')[0]
+        self.assertEqual((m['paras'], m['breaks']), ([3, 6, 9], [3, 6, 9]))
+        self.assertTrue(m['sentences'][3].startswith('Before, the only way'))
+        self.assertEqual(len(m['sentences']), 13)
+
+    def test_paragraphs_reach_a_running_site(self):
+        """lab_packs is written once: a site seeded before the breaks were added gets them (content_v50.sync), and an
+        operator's review state carries over; a change to the words themselves is still never applied."""
+        quality = __import__('quality_service')
+        pid = 'v5-travel-a2-new-beach-bus'
+        p = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])
+        flat = dict(p, body=p['body'].replace('\n\n', ' '))
+        self.c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(flat, ensure_ascii=False), pid))
+        self.c.execute('INSERT INTO material_reviews(pack,content_hash,status,checks,note,actor,created) VALUES(?,?,?,?,?,?,?)',
+                       (pid, quality.digest(flat), 'disabled', '{}', '停用测试', None, 0))
+        self.c.commit()
+        older = 'graded-quiet-room-b2-r30'  # the 简版 materials too: their words never change, their breaks do
+        q = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (older,)).fetchone()[0])
+        self.assertIn('\n\n', q['body'])
+        self.c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(dict(q, body=q['body'].replace('\n\n', ' ')), ensure_ascii=False), older))
+        self.c.commit()
+        self.assertEqual(sorted(content_v50.sync(self.c)), sorted([pid, older]))
+        self.assertEqual(json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0]), p)
+        self.assertEqual(json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (older,)).fetchone()[0]), q)
+        self.assertEqual(nx.material(self.c, None, pid)[1], 404)  # still disabled
+        self.assertEqual(content_v50.sync(self.c), [])
+        self.assertTrue(content_v50.same_text(flat['body'], p['body']))
+        self.assertFalse(content_v50.same_text(flat['body'], flat['body'].replace('. The', '.\n\nThe', 1).replace('Calder', 'Kalder')))
+        self.assertFalse(content_v50.same_text('We met Mr. Chen. He waved.', 'We met Mr.\n\nChen. He waved.'))  # not a sentence end
+        self.assertFalse(content_v50.paragraphs_only(flat, dict(p, title='x')))
 
     def test_corpus_check_takes_blank_line_paragraphs_only(self):
         import corpus_validate as cv
@@ -150,6 +180,86 @@ class ImportTests(unittest.TestCase):
         bad = cv.check_pack({**pack, 'body': ' '.join(s[:3]) + '\n' + ' '.join(s[3:])}, theme, cefr, {})[0]
         msg = 'body 必须是字符串，分段只能用一个空行（\\n\\n）'
         self.assertNotIn(msg, one); self.assertNotIn(msg, two); self.assertIn(msg, bad)
+
+
+TURN = re.compile(r"^([A-Z][\w'.-]*(?: [A-Z][\w'-]*)?):\s")
+
+
+def splits(body):
+    """Every way the code splits a text into sentences: the pages and the narration (next_service), the dictation_index
+    (lab_service.dictation_sentences, the old split), grammar examples (grammar_more) and the teaching examples' evidence."""
+    return (nx.sentences(body), lab.dictation_sentences(body), GM.sentences(body), re.split(r'(?<=[.!?])\s+', body))
+
+
+def strings(o, out):
+    if isinstance(o, str):
+        out.append(o)
+    for v in (o.values() if isinstance(o, dict) else o if isinstance(o, list) else ()):
+        strings(v, out)
+    return out
+
+
+class BuiltInTests(unittest.TestCase):
+    """Flow's own materials were written as one paragraph; their paragraph breaks were put in by hand, each a blank line
+    in place of the single space between two sentences. Nothing else in the text moved, so the recorded narration
+    (tools/gen_audio.py, one clip per nx.sentences), dictation_index, the A1 dialogues' 中文 lines and every question's
+    evidence still line up."""
+
+    def test_breaks_sit_between_sentences_only(self):
+        for p in content_v50.all_materials():
+            body = p['body']
+            flat = body.replace('\n\n', ' ')
+            self.assertNotIn('\n', body.replace('\n\n', ''), p['id'])
+            self.assertNotIn('\n\n\n', body, p['id'])
+            self.assertNotIn(' \n', body, p['id']); self.assertNotIn('\n ', body, p['id'])
+            self.assertEqual(body, body.strip(), p['id'])
+            self.assertEqual(splits(body), splits(flat), p['id'])
+            self.assertEqual(nx.dictation_index(body, p.get('dictation_index')), nx.dictation_index(flat, p.get('dictation_index')), p['id'])
+            # every paragraph ends where a sentence ends
+            self.assertEqual([s for para in body.split('\n\n') for s in nx.sentences(para)], nx.sentences(body), p['id'])
+            for s in strings({k: v for k, v in p.items() if k != 'body'}, []):
+                if s in flat:
+                    self.assertIn(s, body, p['id'])  # question evidence, knowledge quotes
+            for q in p['questions']:
+                if q.get('evidence'):
+                    self.assertIn(q['evidence'], body, p['id'])
+
+    def test_featured_texts_have_paragraphs(self):
+        v5 = content_v50.v5_materials()
+        self.assertEqual(len(v5), 320)  # 306 when written; then the 14 texts of content batch 3 (#587), paragraphed too
+        for p in v5:
+            paras = nx.paragraph_starts(p['body'])
+            self.assertTrue(paras, p['id'])
+            ss = nx.sentences(p['body'])
+            if p['genre'] in ('dialogue', 'interview'):  # one paragraph for each speaker's turn
+                turns = [k for k, s in enumerate(ss) if k and TURN.match(s) and TURN.match(s).group(1) != 'Or']
+                self.assertEqual(paras, turns, p['id'])
+            else:  # a paragraph is a few sentences, never the whole text or a crumb of it
+                sizes = [b - a for a, b in zip([0] + paras, paras + [len(ss)])]
+                self.assertLessEqual(max(sizes), 8, p['id'])
+                self.assertLessEqual(len(paras), len(ss) // 2, p['id'])
+        weather = next(p for p in v5 if p['id'] == 'v5-culture-a2-weather-chat')
+        self.assertIn("Yes, it's so cold! Or: I hope", weather['body'])  # 「Or:」 is part of Sam's turn, not a speaker
+
+    def test_older_texts_have_paragraphs(self):
+        """简版 and the teaching examples: paragraphed by hand like the featured texts; a text of six sentences or fewer
+        (the A2 版 of each 简版 family) may stay one paragraph; a revision (-r30) reads exactly like what it revises."""
+        v5 = {p['id'] for p in content_v50.v5_materials()}
+        older = [p for p in content_v50.all_materials() if p['id'] not in v5]
+        self.assertGreater(len(older), 200)
+        for p in older:
+            ss, paras = nx.sentences(p['body']), nx.paragraph_starts(p['body'])
+            if p['genre'] == 'dialogue':
+                self.assertEqual(paras, [k for k, s in enumerate(ss) if k and TURN.match(s)], p['id'])
+            elif len(ss) > 6:
+                sizes = [b - a for a, b in zip([0] + paras, paras + [len(ss)])]
+                self.assertTrue(paras, p['id'])
+                self.assertLessEqual(max(sizes), 6, p['id'])
+                self.assertLessEqual(len(paras), len(ss) // 2, p['id'])
+        bodies = {p['id']: p['body'] for p in older}
+        for i, b in bodies.items():
+            if i.endswith('-r30'):
+                self.assertEqual(b, bodies[i[:-4]], i)
 
 
 class PageTests(unittest.TestCase):

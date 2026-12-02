@@ -2,7 +2,8 @@
 
 Every file corpus_data/v5/<theme>.<CEFR>.json is a list of complete materials. They are
 appended after the earlier corpus so existing ids, attempts and work keep their meaning.
-C1 materials are stored with level 'B2' for the classic site and carry the real level in 'cefr'.
+C1 materials are stored with level 'B2' for the classic site and carry the real level in 'cefr'; so are the A1 starter
+dialogues (起步, PRODUCT-CHANGES 3), with level 'A2', and a "zh" line for every sentence.
 """
 import json
 import re
@@ -11,7 +12,7 @@ from pathlib import Path
 from content_v30 import all_materials as previous_materials, SUPERSEDED  # noqa: F401 (re-exported)
 
 V5_DIR = Path(__file__).resolve().parent / 'corpus_data' / 'v5'
-_NAME = re.compile(r'(campus|travel|life|work|culture|science)\.(A2|B1|B2|C1)(?:\.\d+)?\.json')  # e.g. work.B2.json, work.B2.2.json
+_NAME = re.compile(r'(campus|travel|life|work|culture|science)\.(A1|A2|B1|B2|C1)(?:\.\d+)?\.json')  # e.g. work.B2.json, work.B2.2.json
 
 
 def v5_materials():
@@ -49,12 +50,31 @@ def reordered(a, b):
         and sorted(map(str, oa)) == sorted(map(str, ob)) and oa[a['answer']] == ob[b['answer']]
 
 
+def same_text(a, b):
+    """True when two bodies are one text, perhaps with paragraph breaks added or moved (自然分段, 2026-11-28: a blank line
+    in place of the space between two sentences): the same sentences, so recorded narration, dictation_index, sentence
+    translations and question evidence still line up."""
+    if a == b:
+        return True
+    nx = __import__('next_service')
+    return isinstance(a, str) and isinstance(b, str) and a.replace('\n\n', ' ') == b.replace('\n\n', ' ') \
+        and nx.sentences(a) == nx.sentences(b)
+
+
+def paragraphs_only(old, new):
+    """True when new is old with only its text's paragraph breaks changed (the earlier corpus: no other edit applies)."""
+    return old.get('body') != new.get('body') and same_text(old.get('body'), new.get('body')) \
+        and {**old, 'body': new.get('body')} == new
+
+
 def additive(old, new):
-    """True when new only adds to old: the same text, title and source, and old's questions kept, in order, as the
-    first ones (a type label may be added to them, and their options put in another order with the same one right).
+    """True when new only adds to old: the same text (its paragraph breaks may change, same_text), title and source, and
+    old's questions kept, in order, as the first ones (a type label may be added to them, and their options put in
+    another order with the same one right).
     Learners' answers are stored by question number, so earlier questions must never move or change their words;
     everything else (guide, tags, purposes, more questions) may grow."""
-    if any(old.get(k) != new.get(k) for k in ('body', 'title', 'source', 'level', 'cefr')):
+    if any(old.get(k) != new.get(k) for k in ('title', 'source', 'level', 'cefr')) \
+            or not same_text(old.get('body'), new.get('body')):
         return False
     oq, nq = old.get('questions') or [], new.get('questions') or []
     return len(nq) >= len(oq) and all({k: a.get(k) for k in _QKEYS} == {k: b.get(k) for k in _QKEYS} or reordered(a, b) for a, b in zip(oq, nq))
@@ -114,8 +134,12 @@ def remap_answers(c, pid, old, new):
     return n
 
 
+NOTE_ADDED, NOTE_PARAGRAPHS = '（内容只做了增补，沿用上次的审核状态）', '（正文只加了分段，沿用上次的审核状态）'
+
+
 def sync(c):
-    """Bring additive edits of published v5 materials into the database (r27 content line).
+    """Bring additive edits of published v5 materials into the database (r27 content line), and the paragraph breaks
+    added to the earlier corpus (paragraphs_only; 自然分段, 2026-11-28).
 
     lab_packs is written once per material (INSERT OR IGNORE), so a third and fourth question, question types or the
     purposes tags added to a file would otherwise never reach a running site. Only additive edits are applied (see
@@ -127,7 +151,8 @@ def sync(c):
         return hashlib.sha256(json.dumps(p, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     has_reviews = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='material_reviews'").fetchone()
     done = []
-    for p in v5_materials():
+    v5 = {p['id'] for p in v5_materials()}
+    for p in all_materials():
         row = c.execute('SELECT content FROM lab_packs WHERE id=? AND owner IS NULL', (p['id'],)).fetchone()
         if not row:
             continue
@@ -135,7 +160,7 @@ def sync(c):
         if row['content'] == text:
             continue
         old = json.loads(row['content'])
-        if old == p or not additive(old, p):
+        if old == p or not (additive(old, p) if p['id'] in v5 else paragraphs_only(old, p)):
             continue
         # only from the content just read: two processes starting at once (the site and a daily job) must not both move
         # the learners' answers, which would move them twice (review 12-01)
@@ -147,7 +172,7 @@ def sync(c):
                           (p['id'], digest(old))).fetchone()
             if r:
                 c.execute('INSERT INTO material_reviews(pack,content_hash,status,checks,note,actor,created) VALUES(?,?,?,?,?,?,?)',
-                          (p['id'], digest(p), r['status'], r['checks'], (r['note'] or '') + '（内容只做了增补，沿用上次的审核状态）', r['actor'], __import__('time').time()))
+                          (p['id'], digest(p), r['status'], r['checks'], (r['note'] or '') + (NOTE_ADDED if old.get('body') == p['body'] else NOTE_PARAGRAPHS), r['actor'], __import__('time').time()))
         done.append(p['id'])
     if done:
         c.commit()

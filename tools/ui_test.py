@@ -947,13 +947,13 @@ def run_device(pw, dev, opts):
     lib = pg.evaluate("() => { const rows = [...document.querySelectorAll('#lib .mrow')]; return [rows.length, Math.max(0, ...rows.map(r => Math.round(r.getBoundingClientRect().height)))]; }")
     check(dev, 'library: one short row per material', lib[0] >= 3 and lib[1] <= 80, lib)
     # the page's parts: two ways out on top, the serial stories side by side (the second one peeks in on a phone), 单篇
-    # with its two small filters on the same line as its count, the level as a five-cell switch; nothing wider than the screen
+    # with its two small filters on the same line as its count, the level as a six-cell switch (A1 since 起步); nothing wider than the screen
     lay = pg.evaluate("""() => { const r = s => { const e = document.querySelector(s); return e ? e.getBoundingClientRect() : null; }, cap = r('.lib-caprow .lib-cap'), ft = r('#ft'), ff = r('#ff');
       return { ways: document.querySelectorAll('.lib-way').length, sers: document.querySelectorAll('.lib-ser').length, levels: [...document.querySelectorAll('#fl [role=radio]')].map(b => b.textContent),
                oneLine: !!cap && !!ft && !!ff && ft.top < cap.bottom && ff.top < cap.bottom && ff.right <= innerWidth, tall: Math.round(Math.min(ft.height, ff.height)),
                wide: document.documentElement.scrollWidth > innerWidth }; }""")
     check(dev, 'library: two ways out, the stories as cards, 单篇 with its filters on one line and the level as a switch',
-          lay['ways'] == 2 and lay['sers'] >= 1 and lay['levels'] == ['全部', 'A2', 'B1', 'B2', 'C1'] and lay['oneLine'] and lay['tall'] >= 44 and not lay['wide'], lay)
+          lay['ways'] == 2 and lay['sers'] >= 1 and lay['levels'] == ['全部', 'A1', 'A2', 'B1', 'B2', 'C1'] and lay['oneLine'] and lay['tall'] >= 44 and not lay['wide'], lay)
     pg.click('#fl [data-l="B2"]'); pg.wait_for_timeout(500)
     pg.click('#lib a >> nth=0'); settle(pg)
     pg.go_back(); settle(pg)
@@ -1557,7 +1557,9 @@ def wechat_run(pw):
         said = [x for x in plays()[n0:] if '/audio/tts/' in x['src']]
         check(dev, 'the examiner is heard in WeChat: the server voice, on the player the first tap unlocked', said and all(x['ok'] for x in said), plays()[n0:])
         check(dev, 'every sound started was one WeChat allows', all(x['ok'] for x in plays()), [x for x in plays() if not x['ok']][:3])
-        check(dev, 'Android: words play from their sprite, as before (no clip)', all('.aac' not in x['src'] for x in plays() if '/audio/words/' in x['src']),
+        # since 2026-11-28 (the owner's Mac swallowed the start of words) every device plays a word's own clip, from its start
+        # (silence in front); in WeChat on Android on the <audio> the first tap unlocked (elsewhere on Web Audio: test_word_clip)
+        check(dev, 'Android WeChat: words play their own clip (.aac), on the <audio>', all('.aac?s=' in x['src'] for x in plays() if '/audio/words/' in x['src']),
               [x['src'] for x in plays() if '/audio/words/' in x['src']][:3])
         check(dev, 'no script errors', not errors, errors[:3])
         # iPhone (Safari, the app on the home screen, WeChat): a word is its own small clip with 0.3 s of silence in front,
@@ -5644,9 +5646,9 @@ def backlog_run(pw):
         head = pg.text_content('.done-card h2') if pg.query_selector('.done-card') else ''
         stop = pg.text_content('#stopOk') if pg.query_selector('#stopOk') else ''
         again = pg.text_content('#again') if pg.query_selector('#again') else ''
-        check(dev, 'after the 40: a place to stop, 今天做到这里也行 as the main button, 再做 beside it', head.startswith('这一轮复习了 40 个') and '今天做到这里也行' in stop
-              and again.startswith('再做') and 'primary' not in (pg.get_attribute('#again', 'class') or '')
-              and (pg.text_content('.done-card a.btn.primary[href="#/"]') or '').strip() == '今天就到这里', (head, stop, again))
+        check(dev, 'after the 40: 做得好, 回到今日 as the main button, 再做 beside it', head.startswith('这一轮复习了 40 个') and '复习完了，做得好' in stop
+              and '今天做到这里' not in stop and again.startswith('再做') and 'primary' not in (pg.get_attribute('#again', 'class') or '')
+              and (pg.text_content('.done-card a.btn.primary[href="#/"]') or '').strip() == '回到今日', (head, stop, again))
         for page, sel, name in (('#/report', '.rep-row[href="#/easy"]', '周报「轻松读」那一行'), ('#/report', '.rep-row[href="#/speak"]', '周报「口语情景」那一行'), ('#/report', '.rep-more[href="#/radar"]', '周报「看雷达」'),
                                 ('#/', '.section-head a.link[href="#/welcome/edit"]', '今日「按 B1 挑选 · 调整」'), (f'#/m/{PID}/listen', '#originMore', '材料的「怎么写的」')):
             go(pg, page); pg.wait_for_timeout(300)

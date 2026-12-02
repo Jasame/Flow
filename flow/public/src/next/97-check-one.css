@@ -23,8 +23,11 @@
 .chk1 .ans.wrong{color:var(--muted)}
 .chk1 .ans.wrong .t{text-decoration:line-through;text-decoration-color:var(--line2)}
 .chk1 .ans.wrong::after{color:var(--muted);padding-left:0}
-.chk-res{position:sticky;bottom:calc(72px + var(--sab));z-index:2;display:grid;gap:8px;padding:14px 16px;border-radius:20px;margin-top:6px;box-shadow:0 8px 28px rgba(0,0,0,.09)}
+.chk-res{position:sticky;bottom:var(--tabs-room);z-index:2;display:grid;gap:8px;padding:14px 16px;border-radius:20px;margin-top:6px;box-shadow:0 8px 28px rgba(0,0,0,.09)}
 .chk-res:empty{display:none}
+/* it stands on the bottom tabs as tall as they really are (--tabs-room, 00-base.css); a wider screen has none there, so
+   it keeps a little room from the screen's foot */
+@media (min-width:960px){.chk-res{bottom:calc(12px + var(--sab))}}
 .chk-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0;font-size:17px}
 .chk-res .evidence{font-size:15.5px;line-height:1.55}
 /* 为什么不是你选的 (a wrong answer, when the question carries the line): the label on its own line, the reason under it */

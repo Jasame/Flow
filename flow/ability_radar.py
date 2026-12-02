@@ -57,7 +57,7 @@ def goals(c, uid):
         return {k: g.get(k) for k, _ in DIMS}, True
     prof = nx.profile(c, uid) or {}
     lv = prof.get('level') or 'B1'
-    nxt = GOALS[min(len(GOALS) - 1, GOALS.index(lv) + 1)] if lv in GOALS else 'B2'
+    nxt = BANDS[min(len(BANDS) - 1, BANDS.index(lv) + 1)] if lv in BANDS else 'B2'  # A1 (起步): A2
     if nx.phase1() and prof.get('target') in GOALS:  # 第一期: the level the learner said they want, chosen at the start
         nxt = prof['target']
     # a default, until the learner chooses; the route stage's own levels over it (第一期), so the radar's goal and the

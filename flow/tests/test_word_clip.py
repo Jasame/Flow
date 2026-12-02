@@ -203,7 +203,7 @@ class FrontEndTests(unittest.TestCase):
         self.assertIn('/\\.aac(\\?|$)/.test(url)) return', js)  # never looked for in R2
         # Web Audio on iPhones: a 'playback' session (the ringer switch), named on the lock screen, rested after 20 s;
         # the browser voice stays the last resort of a failed clip (not TTS.say: that may be the server voice again)
-        self.assertIn("if (this.session('playback') !== 'playback') { this.off = true; return false; }", js)
+        self.assertIn("if (WORD_CLIPS && this.session('playback') !== 'playback') { this.off = true; return false; }", js)
         self.assertIn("MS.claim('short', zhEn(title || '语流')", js)  # the lock screen's title in the page's language; self.assertIn('}, 20000);', js)
         # both lines failed: why first (SV.why, a word's own two lines; nothing about a voice where there is none), then the browser voice
         self.assertIn("if (TTS.ok) SV.why(/\\/audio\\/words\\//.test(w.src || '')", js)
@@ -220,6 +220,97 @@ class FrontEndTests(unittest.TestCase):
             self.assertIn('CLIP.mine(', src, part); self.assertNotIn('new Audio(url)', src.replace('CLIP.mine(url)', ''), part)
         review = (ROOT / 'public' / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
         self.assertIn('CLIP.wordSrc(x)', review)  # the review prefetches the file a word will play
+
+
+class WordSoundEverywhereTests(unittest.TestCase):
+    """A word (and an example sentence) on a Mac, Windows, Android, HarmonyOS (the owner, 2026-11-28: 「mac os 的语音还是之前
+    那个问题，背单词的时候会吞音」): the word's own clip with silence in front, on Web Audio from the clip's start, as an iPhone
+    has it from just before the word; where Web Audio cannot, the same clip on the <audio> from its start. 01-audio-offline.js
+    run in node with a fake AudioContext and <audio>."""
+    JS = ROOT / 'public' / 'src' / 'next' / '01-audio-offline.js'
+    MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'
+    DESKTOP_APP = MAC.replace('Safari/605.1.15', 'FlowDesktop/1.4 (macOS)')
+    CHROME_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+    WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0'
+    ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 FlowAndroid/1.0'
+    HARMONY = 'Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 Mobile FlowHarmony/1.0'
+    IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+
+    def run_js(self, ua, platform, act, ac=True, session=False, search='', decode_fails=False, touch=0):
+        import re as _re, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = self.JS.read_text(encoding='utf-8')
+        part = src[src.index('  const WORD_CLIPS = '):src.index('  // paused by something other than the page')]
+        head = """
+const out = { starts: [], fetched: [], claims: [], elements: [], sessions: [], said: [] };
+const navigator = { userAgent: UA, platform: PLATFORM, maxTouchPoints: TOUCH };
+const WECHAT = /MicroMessenger/i.test(navigator.userAgent);
+if (SESSION) navigator.audioSession = { _t: 'auto', get type() { return this._t; }, set type(v) { out.sessions.push(v); this._t = v; } };
+const location = { search: SEARCH };
+const keepPitch = () => {};  // 语速 keeps its pitch on an <audio> (B3, 01-audio-offline.js): nothing to do here
+const store = {}; const load = k => (k in store ? store[k] : null); const save = (k, v) => { if (v == null) delete store[k]; else store[k] = v; };
+const document = { visibilityState: 'visible', addEventListener() {} };
+class FakeAC { constructor() { this.state = 'suspended'; this.currentTime = 5; this.destination = {}; }
+  resume() { this.state = 'running'; return Promise.resolve(); } suspend() { this.state = 'suspended'; return Promise.resolve(); } close() { return Promise.resolve(); }
+  decodeAudioData(d, ok, no) { if (DECODE_FAILS) { no(new Error('bad')); return Promise.reject(new Error('bad')); } ok({ duration: 1 }); return Promise.resolve({ duration: 1 }); }
+  createBufferSource() { return { playbackRate: { value: 1 }, connect() {}, start(when, off, dur) { out.starts.push({ when, off: Math.round(off * 1000) / 1000, dur: Math.round(dur * 1000) / 1000 }); }, stop() {} }; } }
+const window = { AudioContext: AC ? FakeAC : undefined };
+const fetch = url => { out.fetched.push(url); return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }); };
+class Audio { constructor() { this.dataset = {}; this.readyState = 0; this.currentTime = 0; } play() { out.elements.push({ src: this.dataset.src, at: this.currentTime, muted: this.muted }); return Promise.resolve(); }
+  pause() {} load() {} removeAttribute() {} addEventListener() {} }
+const mediaSrc = (a, src) => { a.dataset.src = src; };
+const claim = a => { a.muted = false; };
+const requestAnimationFrame = () => 0, cancelAnimationFrame = () => {};
+const zhEn = z => z, noSound = () => {}, noAac = () => {}, AAC = true;
+const MS = { claim(o, t) { out.claims.push(t); }, release() {}, state() {} };
+const LONG = { other() {} }, NAR = { stop() {} }, TTS = { rate: 1, stop() {}, word(t) { out.said.push(t); } };
+const S = { voice: 'us-f' };
+"""
+        head = (head.replace('UA', json.dumps(ua)).replace('PLATFORM', json.dumps(platform)).replace('TOUCH', str(touch))
+                .replace('SESSION', 'true' if session else 'false').replace('SEARCH', json.dumps(search))
+                .replace('DECODE_FAILS', 'true' if decode_fails else 'false').replace('AC ? FakeAC', ('true' if ac else 'false') + ' ? FakeAC'))
+        tail = act + "\nsetTimeout(() => console.log(JSON.stringify(out)), 30);"
+        r = subprocess.run(['node', '-e', head + part + tail], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        return json.loads(r.stdout)
+
+    WORD = "CLIP.word({ text: 'dull', audio: { us: ['w012', 40.5, 40.9] } });"
+    CLIP_URL = '/audio/words/us/w012.aac?s=40.5&e=40.9&l=0.2'
+
+    def test_a_computer_or_android_plays_the_word_clip_on_web_audio_from_its_start(self):
+        for name, ua, platform in (('macOS Safari', self.MAC, 'MacIntel'), ('macOS desktop app', self.DESKTOP_APP, 'MacIntel'),
+                                   ('Chrome on a Mac', self.CHROME_MAC, 'MacIntel'), ('Windows', self.WINDOWS, 'Win32'),
+                                   ('Android app', self.ANDROID, 'Linux armv8l'), ('HarmonyOS app', self.HARMONY, '')):
+            with self.subTest(name):
+                out = self.run_js(ua, platform, self.WORD + " out.src = CLIP.wordSrc({ audio: { us: ['w012', 40.5, 40.9] } });")
+                # the whole clip: its 0.2 s of silence in front, then the word (0.4 s) and 0.04 s after it, at its own speed
+                self.assertEqual(out['starts'], [{'when': 5.03, 'off': 0, 'dur': 0.64}], out)
+                self.assertEqual(out['fetched'], [self.CLIP_URL]); self.assertEqual(out['src'], self.CLIP_URL)  # what the review prefetches
+                self.assertEqual(out['elements'], []); self.assertEqual(out['claims'], [])  # no <audio>, nothing named in Now Playing
+                self.assertEqual(out['sessions'], [])
+
+    def test_an_iphone_keeps_its_way(self):
+        out = self.run_js(self.IPHONE, 'iPhone', self.WORD, session=True, touch=5)
+        self.assertEqual(out['starts'], [{'when': 5.03, 'off': 0.18, 'dur': 0.46}], out)  # from just before the word, as since 2026-11-25
+        self.assertEqual(out['sessions'], ['playback']); self.assertEqual(out['claims'], ['语流 · 单词'])
+
+    def test_where_web_audio_cannot_the_same_clip_plays_on_the_audio_from_its_start(self):
+        wechat = self.ANDROID.replace('FlowAndroid/1.0', 'MicroMessenger/8.0.50')  # WeChat on Android: the <audio> its first tap unlocked
+        for ua, kw in ((self.MAC, {'ac': False}), (self.MAC, {'search': '?audio=element'}), (self.MAC, {'decode_fails': True}), (wechat, {})):
+            with self.subTest(ua=ua[-24:], **kw):
+                out = self.run_js(ua, 'MacIntel', self.WORD, **kw)
+                self.assertEqual(out['starts'], [])
+                self.assertEqual(out['elements'], [{'src': self.CLIP_URL, 'at': 0, 'muted': False}], out)  # not a jump into the sprite
+
+    def test_an_example_sentence_too_and_a_whole_text_keeps_its_audio(self):
+        ex = ("CLIP.metas['us-f/p1'] = { sentences: [{ s: 3, e: 5 }] }; const mediaJSON = null;"
+              "CLIP.sentence({ pack: 'p1', i: 0, text: 'A sentence.', audio: 7 });")
+        out = self.run_js(self.MAC, 'MacIntel', ex)
+        self.assertEqual(out['fetched'], ['/audio/us-f/p1.aac?v=7&s=3&e=5.05&l=0.2']); self.assertEqual(out['starts'][0]['off'], 0)
+        # the server voice and a whole text read sentence by sentence (CLIP.play without short): the <audio>, as before
+        out = self.run_js(self.MAC, 'MacIntel', "CLIP.play('/audio/tts/x.mp3', 0, 1e6, 'x', null, null, { url: '/audio/tts/x.mp3', from: 0, to: Infinity, title: '语流' });")
+        self.assertEqual(out['starts'], []); self.assertEqual([e['src'] for e in out['elements']], ['/audio/tts/x.mp3'])
 
 
 if __name__ == '__main__':

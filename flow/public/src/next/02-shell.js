@@ -93,8 +93,12 @@
     if (e.shiftKey && (document.activeElement === f[0] || document.activeElement === sheetCard)) { e.preventDefault(); f[f.length - 1].focus(); }
     else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
   });
-  // While a sheet is open, focus cannot wander into the page behind it (e.g. Tab pressed while it was still loading).
-  document.addEventListener('focusin', e => { if (!sheetEl.hidden && !sheetEl.classList.contains('side') && !sheetEl.contains(e.target)) sheetCard.focus({ preventScroll: true }); });
+  // While a sheet is open, focus cannot wander into the page behind it (e.g. Tab pressed while it was still loading);
+  // the side panel (1200 and up) leaves it free, and a dialog opened over the sheet (《用户协议》 from 注册, 81-privacy.js docOver) keeps it.
+  document.addEventListener('focusin', e => {
+    if (!sheetEl.hidden && !sheetEl.classList.contains('side') && !sheetEl.contains(e.target)
+        && ![...DIALOGS].some(d => d !== sheetEl && d.contains && d.contains(e.target))) sheetCard.focus({ preventScroll: true });
+  });
   (function sheetSwipe() {  // drag the sheet down to close it, like any phone sheet
     let y0 = null, dy = 0;
     sheetCard.addEventListener('touchstart', e => { y0 = sheetCard.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
@@ -561,12 +565,13 @@
     if (Date.now() - (toast.at || 0) > 400) toastEl.classList.remove('show');
     route();
   });
-  // Focus mode: while reading, the top bar slides away on scroll down and comes back on scroll up.
+  // Focus mode: while reading, the top bar slides away on scroll down and comes back on scroll up. A move of 2 px or
+  // less (a Mac trackpad's last events, the end of a fling) changes nothing: it used to bring the bar back and forth.
   let lastY = 0;
   window.addEventListener('scroll', () => {
     const y = window.scrollY, reading = /^#\/m\//.test(location.hash);
-    bar.classList.toggle('hide', reading && y > 140 && y > lastY + 2);
-    if (y < lastY - 2) bar.classList.remove('hide');
+    if (!reading || y <= 140 || y < lastY - 2) bar.classList.remove('hide');
+    else if (y > lastY + 2) bar.classList.add('hide');
     lastY = y;
   }, { passive: true });
 

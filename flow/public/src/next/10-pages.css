@@ -34,7 +34,7 @@
 /* ---- study ---- */
 .study-head{display:grid;gap:8px;margin-bottom:12px}
 .study-head .h1{font-size:20px}
-.steps{position:sticky;top:57px;z-index:10;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:var(--bg);padding:0;margin:0 0 10px;box-shadow:0 1px 0 var(--line)}  /* the line under the tabs: where the text slides under them (B8) */
+.steps{position:sticky;top:var(--bar-h);z-index:10;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:var(--bg);padding:0;margin:0 0 10px;box-shadow:0 1px 0 var(--line)}  /* the line under the tabs: where the text slides under them (B8) */
 .steps button{border:0;background:none;border-radius:0;padding:9px 4px;min-height:44px;font-size:15.5px;font-weight:600;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:5px}
 .steps button[aria-selected=true]{color:var(--green-ink)}
 .steps button .ok{width:16px;height:16px;border-radius:50%;background:var(--fill);color:var(--on-fill);font-size:11px;line-height:16px;text-align:center}
@@ -151,9 +151,10 @@
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--sunk);border-radius:12px;padding:4px;margin-bottom:14px}
 .seg button{border:0;background:none;border-radius:9px;padding:8px;font-weight:600;font-size:15.5px;color:var(--muted)}
 .seg button[aria-selected=true]{background:var(--paper);color:var(--ink);box-shadow:var(--shadow)}
-.toast{position:fixed;left:50%;bottom:calc(90px + var(--sab));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:13.5px;opacity:0;pointer-events:none;transition:.2s;z-index:80;max-width:calc(100% - 32px);text-align:center}
+/* above the keyboard too (--kb, 04-home-app.js; 0 without one), and corners that still fit a tip wrapped to two lines at 320 px */
+.toast{position:fixed;left:50%;bottom:calc(90px + var(--sab));bottom:max(calc(90px + var(--sab)),calc(var(--kb,0px) + 16px));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:16px;font-size:13.5px;opacity:0;pointer-events:none;transition:.2s;z-index:80;max-width:calc(100% - 32px);text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-@media (min-width:960px){.toast{bottom:32px}}
+@media (min-width:960px){.toast{bottom:32px;bottom:max(32px,calc(var(--kb,0px) + 16px))}}
 .ai-wait{flex-basis:100%;margin:6px 0 0;color:var(--muted);animation:aiwait .3s ease-out}
 @keyframes aiwait{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.ai-wait{animation:none}}

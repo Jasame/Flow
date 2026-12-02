@@ -59,6 +59,6 @@ body.onboarding{padding-bottom:var(--sab)}
 .wg-acct .btn{white-space:nowrap;padding-left:8px;padding-right:8px}
 .wg-plan{margin:4px 0 0;padding:10px 12px;border-radius:12px;background:var(--green-soft);color:var(--green-ink)}
 .wg-go .link{min-height:40px;align-self:center}
-@media (min-width:768px){.wg-goals{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:760px){.wg-goals{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* the sign-in sheet's 登录: 「用邮箱验证码登录」 on the left, 「忘记密码？」 on the right */
 .auth .auth-links>:first-child:not(:only-child){margin-right:auto}

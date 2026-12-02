@@ -39,10 +39,9 @@
     '单词还有 {n} 个，之后几天慢慢补上。': '{1} {1|word|words} still to go, spread over the next few days.',
     '你 {n} 天没学了，没关系。今天只做 {n} 件事，约 {n} 分钟。': "You've been away {1} {1|day|days}. That's OK. Just {2} {2|thing|things} today, about {3} min.",
     '你 {n} 天没学了，没关系。今天只做 {n} 件事，约 {n} 分钟。{x}': "You've been away {1} {1|day|days}. That's OK. Just {2} {2|thing|things} today, about {3} min. {4}",
-    '今天的几件事做完了，明天照常。': "Today's tasks are done. Back to normal tomorrow.",
-    '今天的几件事做完了，明天照常。{x}': "Today's tasks are done. Back to normal tomorrow. {1}",
-    '今天已经学了约 {n} 分钟，超过你定的 {n} 分钟，剩下的可以留到明天。': "You've studied about {1} min today, past your {2} min. The rest can wait until tomorrow.",
-    '今天已经学了约 {n} 分钟，超过今天计划的 {n} 分钟，剩下的可以留到明天。': "You've studied about {1} min today, past today's planned {2} min. The rest can wait until tomorrow.",
+    '今天的几件事都做完了，开了个好头。': "Today's tasks are all done. A good start.",
+    '今天的几件事都做完了，开了个好头。{x}': "Today's tasks are all done. A good start. {1}",
+    '今天已经学了约 {n} 分钟，比计划多学了 {n} 分钟，真不错。还想学就接着来。': "You've studied about {1} min today, {2} min more than planned. Nice work. Keep going if you'd like.",
     // 每周目标
     '每周学几天': 'Days a week',
     '一周里学够这么多天就算达成。哪天没空也没关系，不会清零；坚持的是一周一周，不是天天打卡。': "Study this many days in a week to reach it. Missing a day is fine and nothing resets: it's about keeping going week by week, not checking in every day.",

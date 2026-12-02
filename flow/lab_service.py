@@ -2,6 +2,7 @@
 import json,time,re,uuid,hashlib,os,difflib,urllib.error,socket,contextlib
 import ai_jobs
 import question_quality as QQ
+import spelling
 from content_v06 import PACKS,material
 from content_v09 import THEMES
 from content_v50 import all_materials
@@ -373,8 +374,11 @@ def post(c,uid,path,data):
    if skill!='listening':raise ValueError('此训练不是听写')
    answer=text(answer,maximum=4000);target=dictation_line(pack)
    tokens=lambda s:re.findall(r"[a-z]+(?:'[a-z]+)?",s.lower().replace('’',"'"))
-   expected=tokens(target);actual=tokens(answer);matcher=difflib.SequenceMatcher(a=expected,b=actual,autojunk=False)
-   details={'kind':'dictation','target':target,'diff':dictation_diff(matcher,expected,actual),'matches':sum(b.size for b in matcher.get_matching_blocks()),'target_words':len(expected),'written_words':len(actual),'accuracy':round(100*matcher.ratio()),'note':'按词序对齐的文本相似度；忽略大小写和标点，不代表听力能力评分。'}
+   expected=tokens(target);actual=tokens(answer)
+   # the other spelling of a word counts as written right (spelling.py: center for centre), listed under variants
+   matcher=difflib.SequenceMatcher(a=[spelling.canon(w,spelling.EXPECTED) for w in expected],b=[spelling.canon(w) for w in actual],autojunk=False)
+   variants=[{'position':b.a+k+1,'expected':expected[b.a+k],'written':actual[b.b+k]} for b in matcher.get_matching_blocks() for k in range(b.size) if expected[b.a+k]!=actual[b.b+k]]
+   details={'kind':'dictation','target':target,'diff':dictation_diff(matcher,expected,actual),'matches':sum(b.size for b in matcher.get_matching_blocks()),'target_words':len(expected),'written_words':len(actual),'accuracy':round(100*matcher.ratio()),'variants':variants,'note':'按词序对齐的文本相似度；忽略大小写和标点，英式、美式拼法都算对，不代表听力能力评分。'}
   else:
    answer=text(answer,maximum=4000);details={'kind':'work','word_count':len(re.findall(r"\b[\w'-]+\b",answer))}
    if rid:

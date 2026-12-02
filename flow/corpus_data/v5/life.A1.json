@@ -1,0 +1,1152 @@
+[
+ {
+  "id": "v5-life-a1-nice-to-meet-you",
+  "title": "你好，很高兴认识你",
+  "title_en": "Hello, Nice to Meet You",
+  "summary_zh": "李明在楼下认识了新邻居安娜：问名字、问从哪里来、聊两句吃的。学会第一次见面最常用的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "life",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 1,
+  "body": "Anna: Hi, I'm Anna. What's your name?\n\nLi Ming: Hello, Anna. My name is Li Ming.\n\nAnna: Nice to meet you, Li Ming.\n\nLi Ming: Nice to meet you, too. Where are you from?\n\nAnna: I'm from Canada. And you?\n\nLi Ming: I'm from Chengdu, in China.\n\nAnna: Oh, I love Chengdu! The food is great.\n\nLi Ming: Yes, it's very good, but it's very hot!\n\nAnna: I know. I like hot food. Do you live near here?\n\nLi Ming: Yes, I live in this building.\n\nAnna: Me too! See you soon, then.",
+  "zh": [
+   "安娜：嗨，我是安娜。",
+   "你叫什么名字？",
+   "李明：你好，安娜。",
+   "我叫李明。",
+   "安娜：很高兴认识你，李明。",
+   "李明：我也很高兴认识你。",
+   "你是哪里人？",
+   "安娜：我来自加拿大。",
+   "你呢？",
+   "李明：我是中国成都人。",
+   "安娜：哦，我很喜欢成都！",
+   "那里的菜特别好吃。",
+   "李明：是啊，很好吃，不过很辣！",
+   "安娜：我知道。",
+   "我爱吃辣。",
+   "你住在这附近吗？",
+   "李明：对，我就住在这栋楼。",
+   "安娜：我也是！",
+   "那回头见啦。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "这段对话主要在说什么？",
+    "options": [
+     "Two friends talk about a trip",
+     "Two people meet for the first time",
+     "Anna asks the way",
+     "Li Ming orders some food"
+    ],
+    "answer": 1,
+    "evidence": "Nice to meet you, Li Ming."
+   },
+   {
+    "type": "detail",
+    "prompt": "安娜是哪里人？",
+    "options": [
+     "China",
+     "England",
+     "Canada",
+     "Chengdu"
+    ],
+    "answer": 2,
+    "evidence": "I'm from Canada."
+   },
+   {
+    "type": "inference",
+    "prompt": "安娜和李明以后为什么会常见面？",
+    "options": [
+     "They live in the same building",
+     "They work in the same office",
+     "They are in the same class",
+     "They both like cooking"
+    ],
+    "answer": 0,
+    "evidence": "Yes, I live in this building."
+   },
+   {
+    "type": "vocab",
+    "prompt": "“I like hot food.” 里的 hot food 是什么意思？",
+    "options": [
+     "很烫的汤",
+     "很贵的菜",
+     "甜的点心",
+     "辣的菜"
+    ],
+    "answer": 3,
+    "evidence": "I like hot food."
+   }
+  ],
+  "dictation_index": 15,
+  "vocabulary": [
+   {
+    "term": "name",
+    "meaning": "名字",
+    "example": "Her name is Lucy."
+   },
+   {
+    "term": "food",
+    "meaning": "食物；饭菜",
+    "example": "I like Chinese food."
+   },
+   {
+    "term": "live",
+    "meaning": "住",
+    "example": "We live in Shanghai."
+   },
+   {
+    "term": "building",
+    "meaning": "楼；建筑",
+    "example": "My office is in that tall building."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "What's your name",
+    "meaning": "你叫什么名字",
+    "note": "问名字最常用的说法，回答 My name is … 或 I'm …。"
+   },
+   {
+    "text": "Nice to meet you",
+    "meaning": "很高兴认识你",
+    "note": "第一次见面时说；对方回 Nice to meet you, too."
+   },
+   {
+    "text": "Where are you from",
+    "meaning": "你是哪里人；你从哪里来",
+    "note": "问国家或城市，回答 I'm from …。"
+   },
+   {
+    "text": "And you",
+    "meaning": "你呢",
+    "note": "把同一个问题问回去，又短又自然。"
+   },
+   {
+    "text": "Me too",
+    "meaning": "我也是",
+    "note": "同意对方说的情况，口语里很常用。"
+   },
+   {
+    "text": "See you soon",
+    "meaning": "回头见；很快再见",
+    "note": "分别时说，比 Goodbye 更轻松。"
+   }
+  ],
+  "grammar": [
+   "tense-present"
+  ],
+  "knowledge": [
+   {
+    "node": "tense-present",
+    "quote": "I live in this building.",
+    "explanation": "说自己平时的情况用一般现在时：I live / I like，动词用原形。问对方就说 Do you live …?"
+   }
+  ],
+  "speaking": "两人练习第一次见面：说名字、说你是哪里人，再问一句对方住在哪里。",
+  "writing": "用 20–30 个英文词介绍你自己：名字、哪里人、住在哪里、喜欢吃什么。",
+  "task": {
+   "prompt": "仿照这句，说一说你住在哪里。",
+   "model": "I live in this building."
+  },
+  "tags": [
+   "打招呼",
+   "自我介绍"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-life-a1-a-coffee-please",
+  "title": "在咖啡店点一杯咖啡",
+  "title_en": "A Coffee, Please",
+  "summary_zh": "王磊在咖啡店点咖啡：要热的还是冰的、大杯还是小杯、多少钱、能不能用手机付。学会点饮料的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "life",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 2,
+  "body": "Server: Hi! What would you like?\n\nWang Lei: A coffee, please.\n\nServer: Hot or cold?\n\nWang Lei: Hot, please.\n\nServer: Big or small?\n\nWang Lei: Small, please. How much is it?\n\nServer: It's three dollars.\n\nWang Lei: Can I pay by phone?\n\nServer: Yes, of course. Anything else?\n\nWang Lei: No, thank you.\n\nServer: Here you are. Have a nice day!\n\nWang Lei: Thanks, you too.",
+  "zh": [
+   "店员：你好！",
+   "您想要点什么？",
+   "王磊：请给我一杯咖啡。",
+   "店员：热的还是冰的？",
+   "王磊：热的，谢谢。",
+   "店员：大杯还是小杯？",
+   "王磊：小杯，谢谢。",
+   "多少钱？",
+   "店员：三美元。",
+   "王磊：可以用手机付吗？",
+   "店员：当然可以。",
+   "还要别的吗？",
+   "王磊：不用了，谢谢。",
+   "店员：给您。",
+   "祝您今天愉快！",
+   "王磊：谢谢，你也是。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "王磊在做什么？",
+    "options": [
+     "Asking the way",
+     "Buying a phone",
+     "Buying a coffee",
+     "Meeting a friend"
+    ],
+    "answer": 2,
+    "evidence": "A coffee, please."
+   },
+   {
+    "type": "detail",
+    "prompt": "王磊要的是什么样的咖啡？",
+    "options": [
+     "Hot and small",
+     "Cold and big",
+     "Hot and big",
+     "Cold and small"
+    ],
+    "answer": 0,
+    "evidence": "Small, please."
+   },
+   {
+    "type": "inference",
+    "prompt": "王磊为什么说 “No, thank you.”？",
+    "options": [
+     "他不想付钱",
+     "他只要这一杯咖啡",
+     "他不喜欢热咖啡",
+     "他没听懂店员的话"
+    ],
+    "answer": 1,
+    "evidence": "No, thank you."
+   },
+   {
+    "type": "vocab",
+    "prompt": "店员说 “Here you are.” 是什么意思？",
+    "options": [
+     "你在这儿。",
+     "你从哪里来？",
+     "这是你的座位。",
+     "给您。"
+    ],
+    "answer": 3,
+    "evidence": "Here you are."
+   }
+  ],
+  "dictation_index": 9,
+  "vocabulary": [
+   {
+    "term": "coffee",
+    "meaning": "咖啡",
+    "example": "I have a coffee every morning."
+   },
+   {
+    "term": "small",
+    "meaning": "小的",
+    "example": "This bag is too small."
+   },
+   {
+    "term": "pay",
+    "meaning": "付钱",
+    "example": "You can pay at the door."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "What would you like",
+    "meaning": "您想要点什么",
+    "note": "店员、服务员问你要什么时最常说的一句。"
+   },
+   {
+    "text": "A coffee, please",
+    "meaning": "请给我一杯咖啡",
+    "note": "点东西最简单的说法：东西 + please。"
+   },
+   {
+    "text": "How much is it",
+    "meaning": "多少钱",
+    "note": "问一样东西的价钱。"
+   },
+   {
+    "text": "pay by phone",
+    "meaning": "用手机付钱",
+    "note": "pay by card 刷卡，pay in cash 付现金。"
+   },
+   {
+    "text": "Here you are",
+    "meaning": "给你；给您",
+    "note": "把东西递给别人时说。"
+   },
+   {
+    "text": "Have a nice day",
+    "meaning": "祝你今天愉快",
+    "note": "店员常对客人说；回答 Thanks, you too."
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "modal-ability"
+  ],
+  "knowledge": [
+   {
+    "node": "modal-ability",
+    "quote": "Can I pay by phone?",
+    "explanation": "Can I …? 问「我可以……吗？」：can 放到句首，后面的动词用原形。"
+   },
+   {
+    "node": "tense-present",
+    "quote": "It's three dollars.",
+    "explanation": "It's 就是 It is。说价钱：It's + 多少钱。"
+   }
+  ],
+  "speaking": "两人练习：一人当店员，一人点一杯饮料，问清楚冷热、大小和价钱。",
+  "writing": "用 15–25 个英文词写下你最常点的饮料：要热的还是冰的、大杯还是小杯。",
+  "task": {
+   "prompt": "仿照这句，问一问可不可以用别的方式付钱。",
+   "model": "Can I pay by phone?"
+  },
+  "tags": [
+   "点餐",
+   "购物"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-life-a1-a-blue-t-shirt",
+  "title": "买一件蓝色T恤",
+  "title_en": "Do You Have It in Blue?",
+  "summary_zh": "周燕在服装店看中一件T恤：问有没有蓝色、穿什么尺码、能不能试穿、多少钱。学会买衣服时最常用的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "life",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 3,
+  "body": "Assistant: Hello. Can I help you?\n\nZhou Yan: Yes, I like this T-shirt. Do you have it in blue?\n\nAssistant: Yes, we do. What size are you?\n\nZhou Yan: Small, I think.\n\nAssistant: Here's a blue one in small.\n\nZhou Yan: Thank you. Can I try it on?\n\nAssistant: Sure. The changing room is over there.\n\nZhou Yan: It's good. How much is it?\n\nAssistant: It's fifteen dollars.\n\nZhou Yan: OK, I'll take it.",
+  "zh": [
+   "店员：你好。",
+   "需要帮忙吗？",
+   "周燕：嗯，我喜欢这件T恤。",
+   "有蓝色的吗？",
+   "店员：有的。",
+   "您穿什么尺码？",
+   "周燕：应该是小号。",
+   "店员：这件是蓝色的，小号。",
+   "周燕：谢谢。",
+   "我可以试一下吗？",
+   "店员：当然可以。",
+   "试衣间在那边。",
+   "周燕：挺合适的。",
+   "多少钱？",
+   "店员：十五美元。",
+   "周燕：好，我要了。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "周燕在做什么？",
+    "options": [
+     "Buying a T-shirt",
+     "Selling a T-shirt",
+     "Looking for a friend",
+     "Asking the way"
+    ],
+    "answer": 0,
+    "evidence": "Yes, I like this T-shirt."
+   },
+   {
+    "type": "detail",
+    "prompt": "周燕想要什么颜色的？",
+    "options": [
+     "Red",
+     "Black",
+     "White",
+     "Blue"
+    ],
+    "answer": 3,
+    "evidence": "Do you have it in blue?"
+   },
+   {
+    "type": "inference",
+    "prompt": "周燕最后买了这件T恤吗？",
+    "options": [
+     "没有，太贵了",
+     "买了",
+     "没有，不合适",
+     "没有，她还想再看看"
+    ],
+    "answer": 1,
+    "evidence": "OK, I'll take it."
+   },
+   {
+    "type": "vocab",
+    "prompt": "“Can I try it on?” 里的 try it on 是什么意思？",
+    "options": [
+     "试穿一下",
+     "换一件",
+     "退掉",
+     "再看看"
+    ],
+    "answer": 0,
+    "evidence": "Can I try it on?"
+   }
+  ],
+  "dictation_index": 3,
+  "vocabulary": [
+   {
+    "term": "blue",
+    "meaning": "蓝色；蓝色的",
+    "example": "The sky is blue today."
+   },
+   {
+    "term": "size",
+    "meaning": "尺码；大小",
+    "example": "What size are these shoes?"
+   },
+   {
+    "term": "dollars",
+    "meaning": "美元",
+    "example": "The book is ten dollars."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "Can I help you",
+    "meaning": "需要帮忙吗",
+    "note": "店员招呼客人最常用的一句；不需要可以说 I'm just looking, thanks."
+   },
+   {
+    "text": "Do you have it in blue",
+    "meaning": "这个有蓝色的吗",
+    "note": "Do you have it in + 颜色/尺码？问同一款有没有别的颜色或尺码。"
+   },
+   {
+    "text": "What size are you",
+    "meaning": "你穿什么尺码",
+    "note": "回答 Small / Medium / Large。"
+   },
+   {
+    "text": "try it on",
+    "meaning": "试穿",
+    "note": "it 要放在 try 和 on 中间：try it on，不说 try on it。"
+   },
+   {
+    "text": "over there",
+    "meaning": "在那边",
+    "note": "指一个不太远的地方，常配合手势。"
+   },
+   {
+    "text": "I'll take it",
+    "meaning": "我要了；就买这个",
+    "note": "决定买下时说。"
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "modal-ability"
+  ],
+  "knowledge": [
+   {
+    "node": "modal-ability",
+    "quote": "Can I try it on?",
+    "explanation": "Can I …? 是客气地问「我可以……吗？」，在商店、餐厅都能用。"
+   },
+   {
+    "node": "tense-present",
+    "quote": "Yes, I like this T-shirt.",
+    "explanation": "I like + 东西，说自己喜欢什么。like 后面直接跟名词。"
+   }
+  ],
+  "speaking": "两人练习：一人当店员，一人买一件衣服，问有没有别的颜色、能不能试穿、多少钱。",
+  "writing": "用 15–25 个英文词写你今天穿的衣服：什么颜色、什么尺码。",
+  "task": {
+   "prompt": "仿照这句，问店员有没有你想要的颜色。",
+   "model": "Do you have it in blue?"
+  },
+  "tags": [
+   "购物",
+   "颜色"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-life-a1-this-is-my-family",
+  "title": "这是我的家人",
+  "title_en": "This Is My Family",
+  "summary_zh": "林琳给朋友汤姆看手机里的全家照：爸爸妈妈做什么工作、哥哥在哪里上学。学会介绍家人的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "life",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 4,
+  "body": "Tom: Is this your family?\n\nLin Lin: Yes, it is. This is my mum, and this is my dad.\n\nTom: Your mum has a nice smile. What does she do?\n\nLin Lin: She's a teacher. My dad is a doctor.\n\nTom: And who is this?\n\nLin Lin: That's my brother, Lin Tao. He's twenty.\n\nTom: Is he a student?\n\nLin Lin: Yes, he studies music in Beijing.\n\nTom: Cool! Do you have a sister?\n\nLin Lin: No, just one brother. And you?\n\nTom: I have two sisters.",
+  "zh": [
+   "汤姆：这是你的家人吗？",
+   "林琳：是的。",
+   "这是我妈妈，这是我爸爸。",
+   "汤姆：你妈妈笑得真好看。",
+   "她是做什么工作的？",
+   "林琳：她是老师。",
+   "我爸爸是医生。",
+   "汤姆：那这是谁？",
+   "林琳：那是我哥哥，林涛。",
+   "他二十岁。",
+   "汤姆：他是学生吗？",
+   "林琳：对，他在北京学音乐。",
+   "汤姆：真酷！",
+   "你有姐妹吗？",
+   "林琳：没有，就一个哥哥。",
+   "你呢？",
+   "汤姆：我有两个姐妹。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "林琳在给汤姆看什么？",
+    "options": [
+     "A photo of her school",
+     "A photo of her family",
+     "A photo of Beijing",
+     "A photo of her friends"
+    ],
+    "answer": 1,
+    "evidence": "Is this your family?"
+   },
+   {
+    "type": "detail",
+    "prompt": "林琳的爸爸做什么工作？",
+    "options": [
+     "He is a doctor",
+     "He is a teacher",
+     "He is a student",
+     "He is a musician"
+    ],
+    "answer": 0,
+    "evidence": "My dad is a doctor."
+   },
+   {
+    "type": "inference",
+    "prompt": "林涛现在住在哪里？",
+    "options": [
+     "With Lin Lin",
+     "With Tom",
+     "In Beijing",
+     "With his sisters"
+    ],
+    "answer": 2,
+    "evidence": "Yes, he studies music in Beijing."
+   },
+   {
+    "type": "vocab",
+    "prompt": "“What does she do?” 问的是什么？",
+    "options": [
+     "她现在在做什么",
+     "她喜欢做什么",
+     "她住在哪里",
+     "她是做什么工作的"
+    ],
+    "answer": 3,
+    "evidence": "What does she do?"
+   }
+  ],
+  "dictation_index": 2,
+  "vocabulary": [
+   {
+    "term": "family",
+    "meaning": "家人；家庭",
+    "example": "My family lives in a small town."
+   },
+   {
+    "term": "teacher",
+    "meaning": "老师",
+    "example": "Our teacher is very kind."
+   },
+   {
+    "term": "doctor",
+    "meaning": "医生",
+    "example": "The doctor works at the hospital."
+   },
+   {
+    "term": "sister",
+    "meaning": "姐姐；妹妹",
+    "example": "My sister likes music."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "Is this your family",
+    "meaning": "这是你的家人吗",
+    "note": "看照片时常问；回答 Yes, it is."
+   },
+   {
+    "text": "What does she do",
+    "meaning": "她是做什么工作的",
+    "note": "问职业，不是问「她在做什么」；回答 She's a teacher."
+   },
+   {
+    "text": "who is this",
+    "meaning": "这是谁",
+    "note": "指着照片或介绍的人问。"
+   },
+   {
+    "text": "just one brother",
+    "meaning": "只有一个兄弟",
+    "note": "just 在这里是「只」的意思。"
+   },
+   {
+    "text": "has a nice smile",
+    "meaning": "笑起来很好看",
+    "note": "夸人的一种自然说法。"
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "det-article"
+  ],
+  "knowledge": [
+   {
+    "node": "det-article",
+    "quote": "She's a teacher.",
+    "explanation": "说职业时前面要加 a：She's a teacher.，不说 She's teacher."
+   },
+   {
+    "node": "tense-present",
+    "quote": "Yes, he studies music in Beijing.",
+    "explanation": "说别人（he / she）平时做的事，动词后面加 s：he studies，she works。"
+   }
+  ],
+  "speaking": "拿一张家人的照片（或想一想），用英文说三句：这是谁、做什么工作、住在哪里。",
+  "writing": "用 20–30 个英文词介绍你的家人：有几口人，他们做什么工作。",
+  "task": {
+   "prompt": "仿照这句，说一说你家里一个人做什么工作。",
+   "model": "She's a teacher."
+  },
+  "tags": [
+   "家人",
+   "职业"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-life-a1-free-on-saturday",
+  "title": "周六有空吗",
+  "title_en": "Are You Free on Saturday?",
+  "summary_zh": "萨姆约小雨周六去看新电影：几点开始、先吃晚饭、在哪里见面。学会约朋友、说时间的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "life",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 5,
+  "body": "Sam: Hi, Xiao Yu. Are you free on Saturday?\n\nXiao Yu: Yes, I am. Why?\n\nSam: There's a new film at the cinema. Do you want to come?\n\nXiao Yu: Sure, I'd love to. What time does it start?\n\nSam: At seven in the evening.\n\nXiao Yu: Great. Let's have dinner first.\n\nSam: Good idea. Meet at the station at six?\n\nXiao Yu: OK. See you on Saturday!",
+  "zh": [
+   "萨姆：嗨，小雨。",
+   "你周六有空吗？",
+   "小雨：有空。",
+   "怎么了？",
+   "萨姆：电影院有一部新电影。",
+   "你想一起去吗？",
+   "小雨：好啊，我很想去。",
+   "几点开始？",
+   "萨姆：晚上七点。",
+   "小雨：太好了。",
+   "我们先去吃晚饭吧。",
+   "萨姆：好主意。",
+   "六点在车站见？",
+   "小雨：好。",
+   "周六见！"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "萨姆想约小雨做什么？",
+    "options": [
+     "Go shopping",
+     "Go to see a film",
+     "Study together",
+     "Take a train"
+    ],
+    "answer": 1,
+    "evidence": "There's a new film at the cinema."
+   },
+   {
+    "type": "detail",
+    "prompt": "电影几点开始？",
+    "options": [
+     "At six",
+     "At eight",
+     "At seven",
+     "At five"
+    ],
+    "answer": 2,
+    "evidence": "At seven in the evening."
+   },
+   {
+    "type": "inference",
+    "prompt": "他们为什么六点就见面？",
+    "options": [
+     "To buy tickets for the film",
+     "To meet another friend first",
+     "To take a taxi to the cinema",
+     "To have dinner before the film"
+    ],
+    "answer": 3,
+    "evidence": "Let's have dinner first."
+   },
+   {
+    "type": "vocab",
+    "prompt": "“I'd love to.” 是什么意思？",
+    "options": [
+     "我很想去。",
+     "我喜欢你。",
+     "我不能去。",
+     "我想一想。"
+    ],
+    "answer": 0,
+    "evidence": "Sure, I'd love to."
+   }
+  ],
+  "dictation_index": 1,
+  "vocabulary": [
+   {
+    "term": "free",
+    "meaning": "有空的",
+    "example": "Are you free this evening?"
+   },
+   {
+    "term": "film",
+    "meaning": "电影",
+    "example": "We watched a funny film last night."
+   },
+   {
+    "term": "dinner",
+    "meaning": "晚饭",
+    "example": "We have dinner at seven."
+   },
+   {
+    "term": "station",
+    "meaning": "车站",
+    "example": "The station is near my home."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "Are you free on Saturday",
+    "meaning": "你周六有空吗",
+    "note": "约人之前先问有没有空；free 在这里是「有空」，不是「免费」。"
+   },
+   {
+    "text": "Do you want to come",
+    "meaning": "你想一起来吗",
+    "note": "邀请别人加入。"
+   },
+   {
+    "text": "I'd love to",
+    "meaning": "我很想去；好啊",
+    "note": "高兴地接受邀请；I'd 就是 I would。"
+   },
+   {
+    "text": "What time does it start",
+    "meaning": "几点开始",
+    "note": "问电影、课、会议几点开始。"
+   },
+   {
+    "text": "Good idea",
+    "meaning": "好主意",
+    "note": "同意别人的提议。"
+   },
+   {
+    "text": "See you on Saturday",
+    "meaning": "周六见",
+    "note": "See you + 时间，约好以后告别时说。"
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "prep-time-place"
+  ],
+  "knowledge": [
+   {
+    "node": "prep-time-place",
+    "quote": "At seven in the evening.",
+    "explanation": "钟点前用 at（at seven），星期几前用 on（on Saturday），上午、下午、晚上用 in the（in the evening）。"
+   },
+   {
+    "node": "tense-present",
+    "quote": "What time does it start?",
+    "explanation": "问一件事几点开始：What time does it start? 主语 it 是单数，所以用 does。"
+   }
+  ],
+  "speaking": "两人练习约朋友：问对方哪天有空，说清楚做什么、几点、在哪里见。",
+  "writing": "用 15–25 个英文词给朋友写一条消息，约他周末做一件事，写清楚时间和地点。",
+  "task": {
+   "prompt": "仿照这句，问朋友另一天有没有空。",
+   "model": "Are you free on Saturday?"
+  },
+  "tags": [
+   "约朋友",
+   "时间"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-life-a1-cold-today",
+  "title": "今天好冷",
+  "title_en": "It's Very Cold Today",
+  "summary_zh": "一个冷天的早上，米娅碰到没穿外套的陈浩：互相问好、聊天气，然后一起去买热饮。学会每天见面问候和聊天气的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "life",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 6,
+  "body": "Mia: Good morning, Chen Hao!\n\nChen Hao: Morning, Mia. How are you?\n\nMia: I'm fine, thanks. And you?\n\nChen Hao: Not bad, but I'm cold. It's very cold today.\n\nMia: Yes, it is. Where is your coat?\n\nChen Hao: It's at home. It was warm yesterday!\n\nMia: Let's get a hot drink.\n\nChen Hao: Good idea. I want a hot tea.\n\nMia: Me too.",
+  "zh": [
+   "米娅：早上好，陈浩！",
+   "陈浩：早，米娅。",
+   "你好吗？",
+   "米娅：我挺好的，谢谢。",
+   "你呢？",
+   "陈浩：还行，就是有点冷。",
+   "今天好冷啊。",
+   "米娅：是啊。",
+   "你的外套呢？",
+   "陈浩：在家里。",
+   "昨天还挺暖和的！",
+   "米娅：我们去买杯热饮吧。",
+   "陈浩：好主意。",
+   "我想要一杯热茶。",
+   "米娅：我也是。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "这段对话主要在说什么？",
+    "options": [
+     "Chen Hao is late for class",
+     "Mia buys a new coat",
+     "Chen Hao feels cold today",
+     "They go home together"
+    ],
+    "answer": 2,
+    "evidence": "Not bad, but I'm cold."
+   },
+   {
+    "type": "detail",
+    "prompt": "陈浩的外套在哪里？",
+    "options": [
+     "At home",
+     "In the shop",
+     "At school",
+     "In his bag"
+    ],
+    "answer": 0,
+    "evidence": "It's at home."
+   },
+   {
+    "type": "inference",
+    "prompt": "陈浩为什么没穿外套？",
+    "options": [
+     "他的外套丢了",
+     "昨天很暖和，他以为今天也不冷",
+     "他不喜欢穿外套",
+     "他的外套太小了"
+    ],
+    "answer": 1,
+    "evidence": "It was warm yesterday!"
+   },
+   {
+    "type": "vocab",
+    "prompt": "陈浩说 “Not bad.” 是什么意思？",
+    "options": [
+     "不好",
+     "没关系",
+     "很糟糕",
+     "还行；还不错"
+    ],
+    "answer": 3,
+    "evidence": "Not bad, but I'm cold."
+   }
+  ],
+  "dictation_index": 6,
+  "vocabulary": [
+   {
+    "term": "cold",
+    "meaning": "冷的",
+    "example": "The water is very cold."
+   },
+   {
+    "term": "coat",
+    "meaning": "外套",
+    "example": "Put on your coat before you go out."
+   },
+   {
+    "term": "warm",
+    "meaning": "暖和的",
+    "example": "It is warm in the classroom."
+   },
+   {
+    "term": "yesterday",
+    "meaning": "昨天",
+    "example": "I saw her yesterday."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "Good morning",
+    "meaning": "早上好",
+    "note": "上午见面时说；熟人之间也可以只说 Morning。"
+   },
+   {
+    "text": "How are you",
+    "meaning": "你好吗",
+    "note": "见面问候，常见回答 I'm fine, thanks. / Not bad."
+   },
+   {
+    "text": "I'm fine, thanks",
+    "meaning": "我挺好的，谢谢",
+    "note": "回答 How are you? 最常用的一句。"
+   },
+   {
+    "text": "Not bad",
+    "meaning": "还行；还不错",
+    "note": "比 fine 更随意，意思是「挺好」，不是「不好」。"
+   },
+   {
+    "text": "a hot drink",
+    "meaning": "一杯热饮",
+    "note": "冷天常说 get a hot drink。"
+   },
+   {
+    "text": "Me too",
+    "meaning": "我也是",
+    "note": "同意对方，口语里很常用。"
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "tense-past"
+  ],
+  "knowledge": [
+   {
+    "node": "tense-past",
+    "quote": "It was warm yesterday!",
+    "explanation": "was 是 is 的过去式：说昨天的事用 was，说今天用 is（It's very cold today.）。"
+   },
+   {
+    "node": "tense-present",
+    "quote": "It's very cold today.",
+    "explanation": "说天气用 It's + 形容词：It's cold. / It's warm. 主语用 it。"
+   }
+  ],
+  "speaking": "和同伴练习每天见面的问候：问 How are you?，再用一两句说说今天的天气。",
+  "writing": "用 15–25 个英文词写今天的天气，再和昨天比一比（用上 was）。",
+  "task": {
+   "prompt": "仿照这句，说一说今天的天气。",
+   "model": "It's very cold today."
+  },
+  "tags": [
+   "问候",
+   "天气"
+  ],
+  "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-life-a1-a-table-for-two",
+  "title": "在餐厅点菜",
+  "title_en": "A Table for Two",
+  "summary_zh": "宋杰和朋友埃拉去餐厅吃晚饭：几位、看菜单、点饮料和菜，最后买单。学会在餐厅最常用的几句话。",
+  "level": "A2",
+  "cefr": "A1",
+  "theme": "life",
+  "genre": "dialogue",
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "purposes": [
+   "daily-life"
+  ],
+  "lesson": 7,
+  "body": "Waiter: Good evening. How many people?\n\nSong Jie: Two, please.\n\nWaiter: This way, please. Here is the menu.\n\nSong Jie: Thank you.\n\nWaiter: What would you like to drink?\n\nSong Jie: Two glasses of water, please.\n\nWaiter: Are you ready to order?\n\nSong Jie: Yes. I'd like the chicken and rice.\n\nElla: And the fish for me, please.\n\nWaiter: Good choice.\n\nSong Jie: Excuse me, can we have the bill, please?\n\nWaiter: Of course.",
+  "zh": [
+   "服务员：晚上好。",
+   "几位？",
+   "宋杰：两位。",
+   "服务员：这边请。",
+   "这是菜单。",
+   "宋杰：谢谢。",
+   "服务员：想喝点什么？",
+   "宋杰：两杯水，谢谢。",
+   "服务员：可以点菜了吗？",
+   "宋杰：可以了。",
+   "我要鸡肉饭。",
+   "埃拉：我要鱼，谢谢。",
+   "服务员：选得好。",
+   "宋杰：不好意思，可以买单吗？",
+   "服务员：当然。"
+  ],
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "宋杰和埃拉在做什么？",
+    "options": [
+     "Cooking at home",
+     "Having dinner at a restaurant",
+     "Buying food at a shop",
+     "Working at a restaurant"
+    ],
+    "answer": 1,
+    "evidence": "Here is the menu."
+   },
+   {
+    "type": "detail",
+    "prompt": "宋杰点了什么？",
+    "options": [
+     "The fish",
+     "Two coffees",
+     "The chicken and rice",
+     "Only water"
+    ],
+    "answer": 2,
+    "evidence": "I'd like the chicken and rice."
+   },
+   {
+    "type": "inference",
+    "prompt": "宋杰最后为什么要 the bill？",
+    "options": [
+     "他们吃完了，要付钱",
+     "他想再点一个菜",
+     "他想看看菜单",
+     "他想换一张桌子"
+    ],
+    "answer": 0,
+    "evidence": "Excuse me, can we have the bill, please?"
+   },
+   {
+    "type": "vocab",
+    "prompt": "“Are you ready to order?” 是什么意思？",
+    "options": [
+     "你们准备好走了吗？",
+     "你们要买单吗？",
+     "你们订座了吗？",
+     "你们可以点菜了吗？"
+    ],
+    "answer": 3,
+    "evidence": "Are you ready to order?"
+   }
+  ],
+  "dictation_index": 7,
+  "vocabulary": [
+   {
+    "term": "menu",
+    "meaning": "菜单",
+    "example": "Can I see the menu, please?"
+   },
+   {
+    "term": "water",
+    "meaning": "水",
+    "example": "I drink a lot of water."
+   },
+   {
+    "term": "chicken",
+    "meaning": "鸡肉",
+    "example": "I often have chicken for lunch."
+   },
+   {
+    "term": "bill",
+    "meaning": "账单",
+    "example": "The bill is on the table."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "How many people",
+    "meaning": "几位",
+    "note": "服务员问有几个人吃饭；回答 Two, please. / A table for two, please."
+   },
+   {
+    "text": "This way, please",
+    "meaning": "这边请",
+    "note": "带路时说。"
+   },
+   {
+    "text": "What would you like to drink",
+    "meaning": "想喝点什么",
+    "note": "服务员先问饮料，再问吃什么。"
+   },
+   {
+    "text": "ready to order",
+    "meaning": "准备好点菜",
+    "note": "Are you ready to order? 问能不能点菜了。"
+   },
+   {
+    "text": "I'd like the chicken",
+    "meaning": "我要鸡肉",
+    "note": "I'd like + 菜名，点菜的礼貌说法。"
+   },
+   {
+    "text": "can we have the bill",
+    "meaning": "可以买单吗",
+    "note": "吃完以后请服务员结账；美式英语常说 the check。"
+   }
+  ],
+  "grammar": [
+   "tense-present",
+   "det-article",
+   "modal-ability"
+  ],
+  "knowledge": [
+   {
+    "node": "det-article",
+    "quote": "Here is the menu.",
+    "explanation": "服务员递来的是这家店的那份菜单，双方都知道是哪一个，所以用 the menu。"
+   },
+   {
+    "node": "modal-ability",
+    "quote": "Excuse me, can we have the bill, please?",
+    "explanation": "Can we have …, please? 是客气地请别人给你一样东西。"
+   }
+  ],
+  "speaking": "三人练习：一人当服务员，两人点饮料和菜，最后请服务员买单。",
+  "writing": "用 15–25 个英文词写你最喜欢的一顿饭：你点了什么、喝了什么。",
+  "task": {
+   "prompt": "仿照这句，点一样你喜欢吃的菜。",
+   "model": "I'd like the chicken and rice."
+  },
+  "tags": [
+   "餐厅",
+   "点餐"
+  ],
+  "source": "Flow 编辑部原创"
+ }
+]

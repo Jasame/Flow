@@ -49,6 +49,9 @@ button{cursor:pointer}
 .brand svg{width:28px;height:28px}.brand-bg{fill:var(--brand)}.brand-fg{stroke:#fff;stroke-width:3;stroke-linecap:round;fill:none}
 .brand em{font-style:normal;font-size:12px;font-weight:600;color:var(--green-ink);background:var(--green-soft);border-radius:99px;padding:1px 8px}
 .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:var(--paper);border-top:1px solid var(--line);padding:6px 8px calc(6px + var(--sab));z-index:30}
+/* --tabs-room: what the bottom tabs take at the screen's foot, for a bar that stays on screen above them (背词计划's 保存,
+   口语情景's 开始对话, 学习目标's 保存, a check's result): none on a wider screen, shorter on a phone held sideways (70-input-devices.css) */
+:root{--tabs-room:calc(72px + var(--sab))}
 .tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;font-size:12px;color:var(--muted);padding:4px 0;position:relative;border-radius:10px}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* 「能力」's radar (the user, 2026-11-26: C): three thin axes, and the shape inside filled lightly; both follow the tab's colour */
@@ -63,6 +66,7 @@ button{cursor:pointer}
    page ground on both sides. No backdrop-filter: the bar would be the box the fixed things inside it are placed in. */
 @media (min-width:960px){
   :root{--side:208px}
+  :root{--tabs-room:var(--sab)}  /* no tabs at the foot here (the bar is on the left): only the home bar */
   body{padding-bottom:0;padding-left:var(--side)}
   .bar,.bar.hide{position:fixed;top:0;bottom:0;left:0;width:var(--side);box-sizing:border-box;flex-direction:column;align-items:stretch;justify-content:flex-start;
     gap:18px;padding:18px 12px;border:0;background:var(--bg);z-index:30}

@@ -106,7 +106,7 @@
     '播放这一句': 'Play sentence', '慢速': 'Slow', '检查': 'Check', '跳过这句': 'Skip',
     '听到什么写什么，拼不出的词先空着': "Write what you hear. Leave out words you can't spell",
     '听错的词可以直接加入复习。': 'Words you miss can go straight into review.', '这篇听写完了': 'Dictation done for this text',
-    '写对 {n} / {n} 个词': '{1} of {2} words right', '把听错的 {n} 个词加入复习': 'Add {1} missed {1|word|words} to review',
+    '写对 {n} / {n} 个词': '{1} of {2} words right', '英式拼法 {x}、美式拼法 {x} 都对': 'British {1} and American {2} are both right', '把听错的 {n} 个词加入复习': 'Add {1} missed {1|word|words} to review',
     '登录后可以把听错的词加入复习。': 'Sign in to add missed words to review.',
     '已加入 {n} 个词': 'Added {1} {1|word|words}',
     '已加入 {n} 个词；另外 {n} 个是常用词或已在复习里': 'Added {1} {1|word|words}; {2} more {2|is a common word|are common words} or already in review',

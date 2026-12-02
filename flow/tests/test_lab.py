@@ -33,6 +33,16 @@ class LabTests(unittest.TestCase):
   d,status=self.post('dictation',{'pack':p['id'],'skill':'listening','answer':target.upper(),'save_id':'lab-listening-001'});self.assertEqual(status,200);self.assertEqual(d['details']['accuracy'],100)
   self.assertIn('不代表听力',d['details']['note'])
   self.assertEqual(self.get('/history',uid=2)[0]['items'],[])
+ def test_dictation_takes_the_other_spelling(self):
+  # 英式、美式拼法都算对 (spelling.py): center for the line's centre is written right, and said under variants
+  p=lab.pack_for(self.c,1,'travel-a2')
+  with patch.object(lab,'dictation_line',return_value='The colour of the city centre changed.'):
+   d,status=self.post('dictation',{'pack':p['id'],'skill':'listening','answer':'the color of the city center changed','save_id':'lab-listening-var'})
+   self.assertEqual(status,200);self.assertEqual(d['details']['accuracy'],100)
+   self.assertEqual(d['details']['variants'],[{'position':2,'expected':'colour','written':'color'},{'position':6,'expected':'centre','written':'center'}])
+   self.assertEqual(d['details']['diff'],{'missing':[],'replaced':[],'extra':[]})
+   d,status=self.post('dictation',{'pack':p['id'],'skill':'listening','answer':'the colour of the city centr changed','save_id':'lab-listening-var2'})
+   self.assertEqual(d['details']['diff']['replaced'],[{'position':6,'expected':'centre','written':'centr'}])
  def test_draft_feedback_idempotence_and_versions(self):
   d=self.feedback();self.post('draft',{'pack':d['pack'],'skill':d['skill'],'answer':d['answer']})
   self.assertEqual(self.get('/pack',{'id':[d['pack']]})[0]['drafts'][0]['answer'],d['answer'])

@@ -13,7 +13,7 @@
   ],
   "spec": "5.1",
   "ai": "AI 辅助编写",
-  "body": "During a storm, you often see a flash of lightning first. A few seconds later, you hear the thunder. But they happen at the same time. So why don't we see and hear them together? The answer is speed. Light travels very, very fast. It reaches your eyes almost at once. Sound is much slower. It needs about three seconds to travel one kilometre. This means you can guess how far away a storm is. When you see the lightning, start counting slowly. Stop when you hear the thunder. If you count six seconds, the storm is about two kilometres away. If the time between them gets shorter, the storm is coming closer, so it is a good idea to go inside.",
+  "body": "During a storm, you often see a flash of lightning first. A few seconds later, you hear the thunder. But they happen at the same time. So why don't we see and hear them together?\n\nThe answer is speed. Light travels very, very fast. It reaches your eyes almost at once. Sound is much slower. It needs about three seconds to travel one kilometre.\n\nThis means you can guess how far away a storm is. When you see the lightning, start counting slowly. Stop when you hear the thunder. If you count six seconds, the storm is about two kilometres away. If the time between them gets shorter, the storm is coming closer, so it is a good idea to go inside.",
   "questions": [
    {
     "type": "main",

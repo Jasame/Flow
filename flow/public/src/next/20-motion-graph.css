@@ -33,7 +33,7 @@
 .bar{transition:top .28s var(--ease)}
 .bar.hide{top:-72px}
 .steps{transition:top .28s var(--ease)}
-.bar.hide~main .steps{top:0}
+.bar.hide~main .steps{top:var(--sat)}  /* under the status bar's strip, not behind the clock (98-home-app.css) */
 
 /* step tabs: sliding indicator */
 .steps{position:sticky}

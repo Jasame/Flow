@@ -16,7 +16,7 @@
     // The page in the order a learner picks (B9, 2026-11-26; the user on the mock-ups: 完全做，按照现在的效果图, and on the
     // filter row: 留空太多 / 这里按照舒服的方式改): two ways out on top (轻松读, 我的文章), the serial stories as cards
     // to swipe sideways, then 单篇: its count and the two small filters on one line, the level as a switch under it.
-    const LV = ['', 'A2', 'B1', 'B2', 'C1'];
+    const LV = ['', 'A1', 'A2', 'B1', 'B2', 'C1'];
     view.innerHTML = `<h1 class="h1">全部材料</h1>
       <div class="lib-two"><a class="lib-way" href="#/easy">${fi('read')}<b>轻松读</b><span class="tiny muted">低一级</span></a><a class="lib-way" href="#/import">${fi('docpen')}<b>我的文章</b><span class="tiny muted">导入</span></a></div>
       ${d.series && d.series.length ? `<section class="lib-sec"><h2 class="lib-cap">连载故事</h2><div class="lib-sers">${d.series.map(s => `<a class="lib-ser" href="#/series/${encodeURIComponent(s.id)}">

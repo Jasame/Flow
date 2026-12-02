@@ -23,15 +23,14 @@
 .read-hint{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;margin:0 0 10px}
 .read-hint .legend{margin:0}
 
-/* 背词计划: the chosen book on top (换一本 opens the whole list); 保存 stays in reach above the tab bar */
+/* 背词计划: the chosen book on top (换一本 opens the whole list); 保存 stays in reach above the tab bar, and at the
+   screen's foot on a computer (it sat below the fold there); 学习目标's 保存 (09-start.js) is one too */
 .booksel{padding:12px 14px;gap:6px}
 .booksel .basis{margin:0}
 .booksel #moreBooks{flex:none;font-weight:600}
 #allBooks{display:grid;gap:14px}
 #allBooks[hidden]{display:none}
-@media (max-width:959px){
-  .savebar{position:sticky;bottom:calc(72px + var(--sab));z-index:5;background:var(--bg);padding:10px 0;box-shadow:0 -1px 0 var(--line)}
-}
+.savebar{position:sticky;bottom:var(--tabs-room);z-index:5;background:var(--bg);padding:10px 0;box-shadow:0 -1px 0 var(--line)}
 
 /* 全部材料: on a phone 范围 and 难度 side by side, 话题 on its own row, so no choice is cut off at 360 px */
 @media (max-width:959px){

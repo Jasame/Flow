@@ -128,13 +128,18 @@ class RuleTests(unittest.TestCase):
 class RecordingTests(unittest.TestCase):
     def test_built_in_split_is_the_recorded_one(self):
         """Every built-in material splits as its narration was recorded (sentence numbers of ✦, read-along, the
-        recording's start and end times, 听写), and none has a paragraph or 自动分段 (only imports get that)."""
+        recording's start and end times, 听写). Since 0064 / 0065 they have paragraphs, made only by a blank line between
+        two sentences (a space became \n\n): no single line break, the words and the split as recorded. 自动分段 stays
+        for imports only (ImportTests.test_built_in_texts_get_none)."""
         from content_v50 import all_materials
         ms = all_materials()
         self.assertGreater(len(ms), 500)
         for p in ms:
-            self.assertEqual(nx.sentences(p['body']), RECORDED_SPLIT(p['body']), p['id'])
-            self.assertEqual((nx.line_starts(p['body']), nx.paragraph_starts(p['body'])), ([], []), p['id'])
+            body = p['body']
+            self.assertEqual(nx.sentences(body), RECORDED_SPLIT(body), p['id'])
+            self.assertNotIn('\n', body.replace('\n\n', ' '), p['id'])
+            self.assertEqual(nx.line_starts(body), nx.paragraph_starts(body), p['id'])
+            self.assertEqual(nx.sentences(body.replace('\n\n', ' ')), nx.sentences(body), p['id'])
 
 
 class ImportTests(unittest.TestCase):

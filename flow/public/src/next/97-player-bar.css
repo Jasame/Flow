@@ -22,10 +22,10 @@
 .mini-player.two .toggle span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mini-player.two .toggle{position:relative}
 body.docked #view{padding-bottom:156px}
-body.docked .toast{bottom:calc(222px + var(--sab))}
+body.docked .toast{bottom:calc(222px + var(--sab));bottom:max(calc(222px + var(--sab)),calc(var(--kb,0px) + 16px))}  /* above the keyboard too (0058) */
 body.docked .selbar{bottom:calc(218px + var(--sab))}
 body.docked #lsPrep:not([hidden]){bottom:calc(218px + var(--sab))}
-@media (min-width:960px){body.docked .toast{bottom:172px}body.docked .selbar{bottom:168px}body.docked #lsPrep:not([hidden]){bottom:168px}}
+@media (min-width:960px){body.docked .toast{bottom:172px;bottom:max(172px,calc(var(--kb,0px) + 16px))}body.docked .selbar{bottom:168px}body.docked #lsPrep:not([hidden]){bottom:168px}}
 /* a phone held sideways: the line on top, then where it is beside the buttons (about 70 px of a 390 px screen) */
 @media (max-height:500px){body.docked #view{padding-bottom:100px}}
 @media (max-height:500px) and (min-width:640px){

@@ -19,8 +19,8 @@
 .lib-caprow{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .lib-filt{display:flex;gap:8px;flex:none}
 #view .lib-filt select{width:auto;max-width:9.5em;border:0;border-radius:12px;background-color:var(--paper);font-size:14px;padding-top:0;padding-bottom:0;padding-left:12px;text-overflow:ellipsis}
-.seg.lib-lv{grid-template-columns:repeat(5,minmax(0,1fr));margin:0}
-.lib-lv button{font-weight:400;font-size:14.5px;min-height:40px}
+.seg.lib-lv{grid-template-columns:repeat(6,minmax(0,1fr));margin:0}
+.lib-lv button{font-weight:400;font-size:14.5px;min-height:44px;padding:8px 2px}
 .lib-lv button[aria-checked=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
 .lib-sec #lib{background:var(--paper);border-radius:20px;padding:4px 14px}
 .lib-pager .icon-btn{width:44px;height:44px;border-radius:50%;background:none;border:0;color:var(--green-ink)}

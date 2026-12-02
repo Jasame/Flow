@@ -41,7 +41,7 @@ GROUPS = ('按词频', '中学英语', '大学英语', '英语专业', '出国�
 # FLOW_WORDBOOKS (paths joined by os.pathsep) or WORDBOOK_FILES (a list, for tests) replaces the default files.
 WORDBOOK_FILES = None
 BOOK_ID = re.compile(r'[a-z][a-z0-9_-]{0,23}')
-LEVEL_BOOK = {'A2': 'core', 'B1': 'mid', 'B2': 'high', 'C1': 'adv'}
+LEVEL_BOOK = {'A1': 'core', 'A2': 'core', 'B1': 'mid', 'B2': 'high', 'C1': 'adv'}
 # 「你在准备什么考试？」 at the top of the plan page: one tap picks that exam's book (「不考试」 picks suggested_book).
 # A chip shows only when its book is in the registry (the data books can be missing).
 EXAM_GOALS = (('中考', 'zk'), ('高考', 'gk'), ('四级', 'cet4'), ('六级', 'cet6'), ('考研', 'ky'), ('专四', 'tem4'),
@@ -74,7 +74,7 @@ NEXT_BOOK = {'zk': 'gk', 'gk': 'cet4', 'cet4': 'cet6', 'cet6': 'ky', 'tem4': 'te
 ABROAD_NEXT = {'cet6': 'ielts'}
 SOON_DAYS = 7  # the word page tells what comes next once the book's new words last this many days or fewer
 SPELL_FROM, RECALL_FROM = 21, 3  # stability (days) at which reviews move to spelling / active recall
-LEVEL_ORDER = {'A2': 0, 'B1': 1, 'B2': 2, 'C1': 3}
+LEVEL_ORDER = {'A1': -1, 'A2': 0, 'B1': 1, 'B2': 2, 'C1': 3}
 # Made-up words for the vocabulary test: saying you know them reveals guessing, which the estimate corrects for.
 PSEUDO = ('plimsate', 'tranculate', 'fendrous', 'corvality', 'quindary', 'benestry', 'lorrimate', 'vospery',
           'chanderize', 'mispleen', 'drastonic', 'gorphical', 'stremble', 'pellucate', 'ambrosk', 'wendle')
@@ -1695,7 +1695,7 @@ def send_reminders(c, now=None, send=None):
             continue
         if n['due'] + n['new'] > BATCH:  # piled up: the first 40 is a session that can be done, not the whole heap
             first = minutes_for(min(n['due'], BATCH), max(0, BATCH - n['due']), answer_seconds(c, r['user_id'], now))
-            say = f"先复习最要紧的 {BATCH} 个，大约 {first} 分钟。最容易忘的排在前面，做完这些今天就可以停，剩下的之后几天接着来。"
+            say = f"先复习最要紧的 {BATCH} 个，大约 {first} 分钟。最容易忘的排在前面，做完这些就是很好的一天；还想复习可以接着做，没做的之后几天会接着排上。"
             subject = f"语流 · 先复习最要紧的 {BATCH} 个，约 {first} 分钟"
         else:
             say = (f"今天有 {n['due']} 个单词该复习了" + (f"，还有 {n['new']} 个新词" if n['new'] else '') +
