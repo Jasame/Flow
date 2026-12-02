@@ -230,6 +230,17 @@ class RadarTests(unittest.TestCase):
         self.assertIn('改过的地方，对得上原文的已收进错题本', (src / '48-radar.js').read_text(encoding='utf-8'))  # only those that can be cards are (mistakes_from_changes)
         self.assertIn("'改过的地方，对得上原文的已收进错题本': 'Corrections; those that match your words are saved to your mistake log'", (src / '01-en-exam.js').read_text(encoding='utf-8'))
 
+    def test_a_correction_of_words_not_written_is_dropped(self):
+        # the model's "from" must be in the learner's own text (as 写作批改 keeps it, writing_service._fixes): one made
+        # up would go to 错题本 as a card with no sentence of theirs (B7's eval, 12-02)
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],
+                 'fixes': [{'from': 'they was', 'to': 'they were', 'why': '主谓一致'}, {'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like cooking because it is cheap. ' * 5, 'request_id': 'assess-writing-0301'})
+        self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['I really like']))
+        self.assertEqual([x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']], ['I really like'])
+
     def test_a_single_fix_written_as_an_object_is_still_read(self):
         # the model wrote "fixes": {...} instead of a list: the test is marked, not failed (review 12-01)
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],

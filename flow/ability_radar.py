@@ -518,9 +518,14 @@ def judged(c, uid, kind, data):
             raise ValueError('bad')
         pos = raw.get('position')
         pos = max(0.0, min(1.0, float(pos))) if isinstance(pos, (int, float)) and not isinstance(pos, bool) else 0.5
-        return {'level': raw['level'], 'position': pos, 'transcript': out._clean(raw.get('transcript') or '', 0, 2000) if audio else '',
+        said = out._clean(raw.get('transcript') or '', 0, 2000) if audio else ''
+        # the corrections whose 'from' is in what was written (or said), within one sentence, as 写作批改 keeps them
+        # (writing_service._fixes): one made up is not shown and not put into 错题本; one fix written as an object is read too
+        fixes = raw.get('fixes')
+        fixes = [fixes] if isinstance(fixes, dict) else fixes
+        return {'level': raw['level'], 'position': pos, 'transcript': said,
                 'scores': {k: max(1, min(5, int(raw['scores'].get(k) or 1))) for k, _ in dims},
-                'fixes': out._fixes(raw.get('fixes'), valid)[:4],
+                'fixes': __import__('writing_service')._fixes(fixes, text or said, valid)[:4],
                 'strength': out._clean(raw.get('strength') or '', 0, 300),
                 'next': [out._clean(x, 1, 300) for x in (raw.get('next') or [])[:2] if isinstance(x, str) and x.strip()]}
 
