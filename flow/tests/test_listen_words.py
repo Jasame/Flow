@@ -41,7 +41,7 @@ class SpokenChineseTests(unittest.TestCase):
         self.assertLess(len(silent), 10, silent[:20])
 
 
-class LessonTests(unittest.TestCase):
+class Fixture(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'v.db'); self.p.start()
@@ -71,6 +71,9 @@ class LessonTests(unittest.TestCase):
     def plan(self, minutes=10, **kw):
         return lw.plan(self.c, 1, minutes, now=NOW, **kw)
 
+
+
+class LessonTests(Fixture):
     def test_only_reads(self):
         vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 10})  # a plan whose new words are not created yet
         for _ in range(5): self.card()
@@ -205,6 +208,96 @@ class LessonTests(unittest.TestCase):
             self.c.execute("INSERT INTO next_word_examples(norm,sentence,translation,sense,created) VALUES('zzzz','An AI sentence.','','',0)")
             self.assertEqual(lw.example_for(self.c, 'zzzz', 'B1'), {'text': 'An AI sentence.'})
             self.assertIsNone(lw.example_for(self.c, 'qqqq', 'B1'))
+
+
+class QuickRecallTests(Fixture):
+    """快速回想: yesterday's lesson asked as a three-way choice, then again a week on; the answers are rows of next_heard."""
+    def heard_row(self, card, days_ago, kind='words', lesson='lessonA1', count=3, uid=1):
+        day = (datetime.datetime.fromtimestamp(NOW, nx.TZ).date() - datetime.timedelta(days=days_ago)).isoformat()
+        self.c.execute('INSERT INTO next_heard(user_id, day, lesson, kind, ref, word, count, seconds, created) VALUES(?,?,?,?,?,?,?,?,?)',
+                       (uid, day, lesson, kind, str(card), 'w', count, 30 if kind == 'words' else 0, NOW - days_ago * DAY)); self.c.commit()
+
+    def lesson(self, *cards):
+        return patch.object(__import__('listen_mix'), 'lesson', return_value={'chapters': [{'items': [{'card': x} for x in cards]}]})
+
+    def deck(self, n):
+        return [self.card(last=-(40 - k) * DAY) for k in range(n)]
+
+    def test_choices_are_stable_three_and_wrong_ones_share_nothing(self):
+        right = lw.spoken_zh(nx.dictionary()['abandon']['meaning'])
+        a = lw.options_for(1, 'abandon', 1, right)
+        self.assertEqual(a, lw.options_for(1, 'abandon', 1, right))
+        opts, at = a
+        self.assertEqual((len(set(opts)), opts[at]), (3, right))
+        for o in opts:
+            if o != right: self.assertFalse(set(o) & set(right), (o, right))
+        self.assertNotEqual(a, lw.options_for(2, 'abandon', 1, right))  # another learner: other wrong ones, now and then
+
+    def test_nothing_yesterday_nothing_asked(self):
+        self.deck(5)
+        self.assertEqual(lw.recall(self.c, 1, NOW)[0], {'items': []})
+        self.heard_row(self.deck(1)[0], 4)  # four days ago: not asked
+        self.assertEqual(lw.eligible(self.c, 1, NOW), [])
+
+    def test_yesterdays_words_and_one_not_heard_are_asked_once(self):
+        cards = self.deck(8)
+        for x in cards[:5]: self.heard_row(x, 1)
+        before = self.c.total_changes
+        with self.lesson(*cards):
+            q = lw.eligible(self.c, 1, NOW)
+            got, code = lw.recall(self.c, 1, NOW)
+            self.assertEqual(self.c.total_changes, before)  # asking writes nothing
+            self.assertEqual([(x['card'], x['group']) for x in q], [(cards[0], 'heard'), (cards[1], 'heard'), (cards[2], 'heard'), (cards[5], 'control')])
+            self.assertEqual((code, len(got['items'])), (200, 4))
+            self.assertEqual(set(got['items'][0]), {'key', 'text', 'options'})
+            item = next(x for x in got['items'] if x['key'] == f'{cards[0]}:1')
+            right = lw.spoken_zh(vs.card_out(self.c.execute('SELECT * FROM next_cards WHERE id=?', (cards[0],)).fetchone())['meaning'])
+            res, code = lw.recall_answer(self.c, 1, {'key': item['key'], 'choice': item['options'].index(right)}, NOW)
+            self.assertEqual((code, res['correct'], res['answer']), (200, True, right))
+            row = self.c.execute("SELECT lesson, count FROM next_heard WHERE kind='recall'").fetchall()
+            self.assertEqual([(r['lesson'], r['count']) for r in row], [('recall:1:heard', 1)])
+            self.assertEqual(lw.recall_answer(self.c, 1, {'key': item['key'], 'choice': 0}, NOW)[1], 404)  # once only
+            self.assertEqual(len(lw.recall(self.c, 1, NOW)[0]['items']), 3)
+            wrong = next(x for x in got['items'] if x['key'] == f'{cards[1]}:1')
+            res = lw.recall_answer(self.c, 1, {'key': wrong['key'], 'choice': (wrong['options'].index(res['answer']) + 1) % 3}, NOW)[0]
+            self.assertFalse(res['correct'])
+            self.assertEqual(lw.recall_answer(self.c, 1, {'key': f'{cards[2]}:1', 'choice': None}, NOW)[0]['correct'], False)
+            self.assertEqual(sorted(r['count'] for r in self.c.execute("SELECT count FROM next_heard WHERE kind='recall'")), [-1, 0, 1])
+        self.assertEqual(lw.recall_answer(self.c, 1, {'key': f'{cards[6]}:1', 'choice': 0}, NOW)[1], 404)  # never heard
+        self.heard_row(cards[5], 9)  # the control was heard some other day: no longer a control
+        with self.lesson(*cards):
+            self.assertNotIn(cards[5], [x['card'] for x in lw.eligible(self.c, 1, NOW)])
+        self.assertEqual(lw.recall_answer(self.c, 1, {'key': 'x', 'choice': 0}, NOW)[1], 400)
+        self.assertEqual(lw.recall_answer(self.c, 1, {'key': f'{cards[3]}:1', 'choice': 5}, NOW)[1], 400)
+        self.assertEqual(lw.recall_answer(self.c, 2, {'key': f'{cards[3]}:1', 'choice': 0}, NOW)[1], 404)  # not this learner's
+
+    def test_a_word_reviewed_at_the_desk_since_is_not_asked_and_the_schedule_is_untouched(self):
+        cards = self.deck(4)
+        for x in cards: self.heard_row(x, 1)
+        self.review(cards[0], 'good', 600)  # after it was heard
+        with self.lesson(*cards):
+            self.assertNotIn(cards[0], [x['card'] for x in lw.eligible(self.c, 1, NOW)])
+            row = dict(self.c.execute('SELECT * FROM next_cards WHERE id=?', (cards[1],)).fetchone())
+            lw.recall_answer(self.c, 1, {'key': f'{cards[1]}:1', 'choice': 0}, NOW)
+        self.assertEqual(dict(self.c.execute('SELECT * FROM next_cards WHERE id=?', (cards[1],)).fetchone()), row)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_reviews').fetchone()[0], 1)
+
+    def test_a_week_later_the_same_words_are_asked_again(self):
+        cards = self.deck(3)
+        self.heard_row(cards[0], 7, 'recall', 'recall:1:heard', 1); self.heard_row(cards[1], 7, 'recall', 'recall:1:control', 0)
+        self.heard_row(cards[2], 7, 'recall', 'recall:1:heard', -1)  # skipped then: not asked again
+        got = lw.eligible(self.c, 1, NOW)
+        self.assertEqual([(x['card'], x['gap'], x['group']) for x in got], [(cards[0], 7, 'heard'), (cards[1], 7, 'control')])
+        lw.recall_answer(self.c, 1, {'key': f'{cards[0]}:7', 'choice': 0}, NOW)
+        self.assertEqual([x['card'] for x in lw.eligible(self.c, 1, NOW)], [cards[1]])
+        self.assertEqual(lw.eligible(self.c, 1, NOW + 3 * DAY), [])  # too late for it
+
+    def test_answers_are_not_listening_in_todays_record(self):
+        import relisten_service as rs
+        cards = self.deck(2); self.heard_row(cards[0], 0)
+        with self.lesson(*cards): pass
+        self.heard_row(cards[1], 0, 'recall', 'recall:1:heard', 1)
+        self.assertEqual(rs.heard_today(self.c, 1, NOW), {'seconds': 30, 'cards': [cards[0]], 'packs': []})
 
 
 if __name__ == '__main__':
