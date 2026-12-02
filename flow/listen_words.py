@@ -375,3 +375,29 @@ def recall_answer(c, uid, data, now=None):
               (uid, _day_of(now).isoformat(), f"{RECALL}:{gap}:{q['group']}", RECALL, str(card), r['text'], result, 0, now))
     c.commit()
     return {'ok': True, 'correct': result == 1, 'answer': opts[at]}, 200
+
+
+NEED_PROBES = 30   # fewer answers than this say nothing yet (「我的进步」 shows 「还在攒数据」)
+
+
+def recall_stats(c, uid, now=None):
+    """For 「我的进步」 (第一期 2f), the key `listen` of GET /api/next/growth: None until there is a record, else
+    {heard: {days, minutes}, probes, need, enough, forms: [{key, label, n, right}], control: {n, right}}. The words heard
+    and the control words, asked the day after only (the seventh-day answers are kept, not counted here); skipped
+    questions are not counted. Last 180 days, which is how long the record stays."""
+    now = now or time.time()
+    since = now - 180 * 86400
+    heard = c.execute("SELECT COUNT(DISTINCT day), COALESCE(SUM(seconds), 0) FROM next_heard WHERE user_id=? AND kind IN ('words','listen','own') AND created>=?", (uid, since)).fetchone()
+    rows = c.execute("SELECT lesson, count FROM next_heard WHERE user_id=? AND kind=? AND count>=0 AND created>=?", (uid, RECALL, since)).fetchall()
+    if not heard[0] and not rows:
+        return None
+    asked = {'heard': [0, 0], 'control': [0, 0]}
+    for r in rows:
+        _, gap, group = r['lesson'].split(':')
+        if gap == '1' and group in asked:
+            asked[group][0] += 1
+            asked[group][1] += r['count']
+    return {'heard': {'days': heard[0], 'minutes': int(round(heard[1] / 60))}, 'probes': len(rows), 'need': NEED_PROBES,
+            'enough': len(rows) >= NEED_PROBES,
+            'forms': [{'key': 'recall', 'label': '单词回想', 'n': asked['heard'][0], 'right': asked['heard'][1]}],
+            'control': {'n': asked['control'][0], 'right': asked['control'][1]}}

@@ -299,6 +299,18 @@ class QuickRecallTests(Fixture):
         self.heard_row(cards[1], 0, 'recall', 'recall:1:heard', 1)
         self.assertEqual(rs.heard_today(self.c, 1, NOW), {'seconds': 30, 'cards': [cards[0]], 'packs': []})
 
+    def test_the_progress_numbers(self):
+        self.assertIsNone(lw.recall_stats(self.c, 1, NOW))
+        cards = self.deck(6)
+        self.heard_row(cards[0], 3); self.heard_row(cards[1], 2, lesson='lessonB1', count=2)  # 30 s each, two days
+        for k, (g, r) in enumerate([('heard', 1), ('heard', 0), ('heard', -1), ('control', 1), ('control', 0)]):
+            self.heard_row(cards[k], 1, 'recall', f'recall:1:{g}', r)
+        self.heard_row(cards[5], 10, 'recall', 'recall:7:heard', 1)
+        got = lw.recall_stats(self.c, 1, NOW)
+        self.assertEqual(got, {'heard': {'days': 2, 'minutes': 1}, 'probes': 5, 'need': 30, 'enough': False,
+                               'forms': [{'key': 'recall', 'label': '单词回想', 'n': 2, 'right': 1}], 'control': {'n': 2, 'right': 1}})
+        self.assertIsNone(lw.recall_stats(self.c, 2, NOW))
+
 
 if __name__ == '__main__':
     unittest.main()
