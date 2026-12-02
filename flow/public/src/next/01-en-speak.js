@@ -3,7 +3,7 @@
      ielts_speaking.listing); briefs, tasks, tips and meanings stay Chinese (data-zh); docs/english-ui.md ---------- */
   enTable({
     // 46-speak.js: the list
-    'AI 扮演店员、房东、面试官……你用英文完成任务，说或打字都行。': 'The AI plays a barista, a landlord, an interviewer and more. Finish your tasks in English, speaking or typing.',
+    'AI 扮演店员、房东、同事、面试官……你用英文完成任务，说或打字都行。': 'The AI plays a barista, a landlord, a colleague, an interviewer and more. Finish your tasks in English, speaking or typing.',
     '怎么练': 'How it works',
     '每说一句，AI 会顺手纠正一处，并按你的回答放慢或加深一点；结束时告诉你哪里说得好、哪里要改。练过的情景过两周会回来：第 2 轮多一条要求，第 3 轮换角色。':
       'After each line the AI corrects one thing and gets a little easier or harder to match you. At the end it tells you what went well and what to fix. A scene comes back after two weeks: round 2 adds a task, round 3 swaps roles.',

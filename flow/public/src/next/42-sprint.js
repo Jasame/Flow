@@ -128,7 +128,8 @@
       <section class="section stack-s" aria-labelledby="spTrendH"><h2 class="h2" id="spTrendH">成绩走势${cur.trend.length > 1 ? `<span class="tiny muted">（最近 ${cur.trend.length} 套）</span>` : ''}</h2>${trendHTML(cur.trend)}</section>
       ${typesHTML(cur.id, cur.types, o.types_note)}
       <section class="section stack-s" aria-labelledby="spFullH"><h2 class="h2" id="spFullH">完整一套</h2>
-        <p class="small muted">${cur.parts ? `按真题的顺序：${esc(cur.parts.map(x => x.title).join(zhEn('、', ', ')))}。计时做完再看解析，写作和翻译由 AI 批改。${cd && cd.sprint ? '考前这几周，今日的计划里每周排一套。' : ''}`
+        <p class="small muted">${cur.parts ? zhEn(`按真题的顺序：${esc(cur.parts.map(x => x.title).join('、'))}。计时做完再看解析，写作和翻译由 AI 批改。${cd && cd.sprint ? '考前这几周，今日的计划里每周排一套。' : ''}`,
+            `In the order of the paper: ${esc(cur.parts.map(x => x.title).join(', '))}. Timed; then the answers, and the AI marks writing and translation.${cd && cd.sprint ? " In these last weeks, Today's plan has one set a week." : ''}`)
           : zhEn(`词汇 10 题（${esc(cur.book_title)}）· 语法 8 题 · 阅读 2 篇 4 题，计时做完再看解析。${cd && cd.sprint ? '考前这几周，今日的计划里每周排一套。' : ''}`,
             `10 vocabulary (${esc(enText(cur.book_title))}), 8 grammar, 2 texts with 4 questions. Timed; explanations after you hand in.${cd && cd.sprint ? " In these last weeks, Today's plan has one set a week." : ''}`)}</p>
         <button class="btn primary block" id="exStart">开始一套（约 ${cur.minutes} 分钟）</button><p class="tiny muted">${esc(o.note)}</p></section>
