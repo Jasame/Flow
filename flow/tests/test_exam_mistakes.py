@@ -68,23 +68,41 @@ class ExamReadingTests(unittest.TestCase):
         self.assertEqual(r['passage']['pack'], pack['id'])
 
     def test_full_set_words_and_reading(self):
-        p, _ = ex.paper(self.c, 1, 'cet4')
+        # (考研: its 整套 is words, grammar and reading; 四六级's is the exam's own order since 0029, the test after this)
+        p, _ = ex.paper(self.c, 1, 'ky')
         key = json.loads(self.c.execute('SELECT content FROM next_exam_papers WHERE id=?', (p['paper'],)).fetchone()['content'])
         vocab = [(v['answer'] + 1) % 4 for v in key['vocab'][:2]] + [v['answer'] for v in key['vocab'][2:-1]] + [None]
         reading = [(r['answer'] + 1) % 4 for r in key['reading']]
         with patch.object(vs, 'word_audio', lambda w: None):
             r, _ = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {'vocab': vocab, 'reading': reading}, 'seconds': 60})
-        words = [c for c in self.cards() if c['norm'].startswith('xq:cet4:word:')]
+        words = [c for c in self.cards() if c['norm'].startswith('xq:ky:word:')]
         self.assertEqual([c['text'] for c in words], [v['word'] for v in key['vocab'][:2]])  # the blank last word is not one
         for c in words:
             extra = json.loads(c['extra'])
-            self.assertEqual((extra['options'][extra['answer']], extra['exam']), (c['meaning'], 'cet4'))
+            self.assertEqual((extra['options'][extra['answer']], extra['exam']), (c['meaning'], 'ky'))
         self.assertEqual(len([c for c in self.cards() if c['norm'].startswith('q:')]), len(key['reading']))
-        self.assertEqual([e['level'] for e in self.events()], [ex.EXAMS['cet4']['reading']] * len(key['reading']))
+        self.assertEqual([e['level'] for e in self.events()], [ex.EXAMS['ky']['reading']] * len(key['reading']))
         # a guest keeps nothing
-        g, _ = ex.paper(self.c, None, 'cet4')
+        g, _ = ex.paper(self.c, None, 'ky')
         ex.submit(self.c, None, {'paper': g['paper'], 'answers': {'vocab': [9] * 30}, 'seconds': 60})
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_skill_events').fetchone()[0], len(key['reading']))
+
+    def test_a_full_cet_set_counts_its_reading_and_keeps_its_mistakes(self):
+        # 四六级整套 (0029, the exam's order): 仔细阅读 and 长篇匹配 answered are reading evidence, as in 题型专练 and the
+        # other sets (#586); a missed 仔细阅读 question is a card with its exam; a blank is neither
+        p, _ = ex.paper(self.c, 1, 'cet4')
+        key = json.loads(self.c.execute('SELECT content FROM next_exam_papers WHERE id=?', (p['paper'],)).fetchone()['content'])
+        self.assertIn('reading', key['full']); self.assertIn('match', key['full'])
+        reading = [(r['answer'] + 1) % 4 for r in key['reading'][:-1]] + [None]
+        t = sp._type('cet4', 'match'); st = next(x for x in t['sets'] if x['id'] == key['match'])
+        match = [it['answer'] for it in st['items']]
+        ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {'reading': reading, 'match': match}, 'seconds': 60})
+        level = ex.EXAMS['cet4']['reading']
+        self.assertEqual([(e['skill'], e['score'], e['level']) for e in self.events()],
+                         [('reading', 1.0, level)] * len(st['items']) + [('reading', 0.0, level)] * (len(key['reading']) - 1))  # 长篇匹配 comes first
+        q = [c for c in self.cards() if c['norm'].startswith('q:')]
+        self.assertEqual(len(q), len(key['reading']) - 1)
+        self.assertTrue(all(json.loads(c['extra']).get('exam') == 'cet4' for c in q))
 
     def test_review_says_where_a_card_came_from(self):
         self.assertIn("src = ex.exam ? '考试练习' :", (SRC / '60-review.js').read_text(encoding='utf-8'))
