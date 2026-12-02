@@ -253,6 +253,25 @@ class RadarTests(unittest.TestCase):
         self.assertEqual((code, r['result']['fixes']), (200, []))
         self.assertEqual(nx.cards(self.c, 1, f='mistake')['items'], [])
 
+    def test_a_reason_saying_the_original_is_fine_is_not_a_mistake(self):
+        # B7's eval 12-02: 「此句无误……原句可接受」 and a right phrase made 「更地道」 went to 错题本. A reason saying the
+        # original is fine drops the item (not shown, no card); one that also names an error, or explains a real one
+        # (「正确的说法是…」, "not acceptable", "X is correct here"), stays
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],
+                 'fixes': [{'from': 'only five minutes on foot', 'to': "only five minutes' walk", 'why': '原句也可以，这样更地道'},
+                           {'from': 'it take', 'to': 'it takes', 'why': '正确的说法是 it takes：第三人称单数'},
+                           {'from': 'very nice', 'to': 'lovely', 'why': 'The original is acceptable, but lovely is warmer'},
+                           {'from': 'we was', 'to': 'we were', 'why': 'Not acceptable: were is correct after we'},
+                           {'from': 'I very like', 'to': 'I really like', 'why': 'very 不能修饰动词，really like 更地道'}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        text = 'The restaurant is only five minutes on foot and it take no time. The food was very nice and we was happy. I very like it. ' * 3
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': text, 'request_id': 'assess-writing-0601'})
+        self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['it takes', 'we were', 'I really like']))
+        self.assertEqual(sorted(x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']), ['I really like', 'it takes', 'we were'])
+        for why in ('此句无误，但固定搭配更常见为 do more good than harm to employees；原句可接受', 'No error here.', 'Grammatically correct, just less common'):
+            self.assertFalse(AR._really_wrong({'why': why}), why)
+
     def test_a_score_written_as_text_is_read_not_failed(self):
         # "3.5" or "4分" for a score: int() raised, run_job took it as bad content (no retry) and the whole test failed
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': '3.5', 'organization': '4分', 'accuracy': 'x', 'range': 7}, 'strength': 'ok', 'next': [], 'fixes': []}

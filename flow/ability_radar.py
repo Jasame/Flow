@@ -482,6 +482,19 @@ def task(c, uid, kind, seed=None):
             'minutes': 3 if kind == 'speaking' else 10}, 200
 
 
+# a correction whose reason says the original was fine (B7's eval 12-02: 「此句无误……原句可接受」, a right phrase made
+# 「更地道」) is not an error: not shown, not put into 错题本. A reason that also names an error (「不对」「应该」, "wrong",
+# "should") is one, so kept; 「正确的说法是…」, "not acceptable" and "X is correct here" are not taken for 'fine'.
+_RE = __import__('re')
+NOT_WRONG = _RE.compile(r'无误|没有?错|(?<!不)可以?接受|也可以|也对|更常见|更地道|(?<!not )acceptable|no errors?\b|not wrong|nothing wrong'
+                        r'|(?:already|also|grammatically|perfectly) correct|correct as (?:is|written)', _RE.I)
+IS_WRONG = _RE.compile(r'不对|不能|不可(?!以)|不符|应该|应为|应改|要用|写错|拼错|用错|错用|(?<!not )(?<!nothing )wrong|incorrect|should|must|mistake', _RE.I)
+
+
+def _really_wrong(fix):
+    return not NOT_WRONG.search(fix['why']) or bool(IS_WRONG.search(fix['why']))
+
+
 def judged(c, uid, kind, data):
     """A spoken answer or a short text, judged against CEFR descriptors by the AI: level, position within it, four rubric scores."""
     out = __import__('output_service')
@@ -528,7 +541,7 @@ def judged(c, uid, kind, data):
         fixes = [fixes] if isinstance(fixes, dict) else fixes
         return {'level': raw['level'], 'position': pos, 'transcript': said,
                 'scores': {k: score(raw['scores'].get(k)) for k, _ in dims},
-                'fixes': __import__('writing_service')._fixes(fixes, text or said, valid)[:4],
+                'fixes': [f for f in __import__('writing_service')._fixes(fixes, text or said, valid) if _really_wrong(f)][:4],
                 'strength': out._clean(raw.get('strength') or '', 0, 300),
                 'next': [out._clean(x, 1, 300) for x in (raw.get('next') or [])[:2] if isinstance(x, str) and x.strip()]}
 
