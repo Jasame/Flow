@@ -1820,3 +1820,11 @@
   - #656 CI：main 在跑时，PR 的界面分片让路（最多同时 2 个）（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46823528615
+
+### b222 · 2026-12-02 14:32
+- main `13e220c`，构建 `6bc582e`
+- 新合并的 PR（自 b221 起）：
+  - #608 隐私和数据：身份和年级（内测版）（后台和班级、操作指南）
+  - #659 能力测评：原文没改动的、原因说没写错的，不进错题本（0011 后续）（开局和考试）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46825111623
