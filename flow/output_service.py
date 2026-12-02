@@ -606,6 +606,7 @@ def say(c, uid, data):
     if not focus and not (nx.WORD.fullmatch(target) and nx.lookup(target)):
         return {'error': '只能练发音入门里的词，或词典里的单词'}, 400
     raw_audio = validate_audio(data.get('audio'))
+    local_get = nx.local_pron(raw_audio, target)  # the local score, alongside the AI (the 内测版)
     system = ('你是英语语音老师，正在听中国学习者读一个英文词。先写出你实际听到的发音像哪个词；再判断目标音发得对不对。'
               '标准是"母语者能不能听成目标词"，不是完美口音：口音、音色、录音质量都不算错；'
               '只有目标音明显读成了别的音（比如读成了对比词）才判为 false，拿不准时判 true。不要打分。只输出 JSON。' + ai_lang.tail())
@@ -616,10 +617,16 @@ def say(c, uid, data):
         if not isinstance(raw, dict):
             raise Shape('json_shape')
         by = getattr(ai_routes.CTX, 'last_service', None)  # the call whose answer this is (same thread, just recorded)
-        return {'heard': _clean(raw.get('heard') or '', 0, 80), 'ok': mbool(raw.get('ok'), 'ok_missing'), 'note': _clean(raw.get('note') or '', 0, 300),
-                'tip': _clean(raw.get('tip') or '', 0, 300), 'tentative': (by is not None and by not in say_trusted()) or raw.get('unclear') is True or raw.get('reference') is True,
-                'reason': raw.get('reason') if raw.get('reason') in SAY_REASONS else '',
-                'text': target}  # kept with the result: 练习记录 shows which word (the word practised, not the learner's)
+        out = {'heard': _clean(raw.get('heard') or '', 0, 80), 'ok': mbool(raw.get('ok'), 'ok_missing'), 'note': _clean(raw.get('note') or '', 0, 300),
+               'tip': _clean(raw.get('tip') or '', 0, 300), 'tentative': (by is not None and by not in say_trusted()) or raw.get('unclear') is True or raw.get('reference') is True,
+               'reason': raw.get('reason') if raw.get('reason') in SAY_REASONS else '',
+               'text': target}  # kept with the result: 练习记录 shows which word (the word practised, not the learner's)
+        loc = nx.local_summary(local_get()) if local_get else None
+        if loc:  # the local model's view of the word, kept; when it and the AI disagree the verdict is not a sure one
+            out['local'] = loc
+            if out['ok'] != (not loc['bad']):
+                out['tentative'] = True
+        return out
 
     import hashlib, ai_routes
     ai_routes.CTX.last_service = None

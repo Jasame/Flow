@@ -1936,13 +1936,65 @@ PRON_WEIGHTS = {'accuracy': 0.5, 'fluency': 0.25, 'complete': 0.25}
 
 def pron_score(r):
     """跟读 score of one sentence, 0–100: accuracy and fluency are the AI's estimate from the recording; completeness is
-    counted here (the words of the sentence found in what it heard). None when the AI gave no estimate or heard none of
-    the sentence (then there is nothing to score)."""
-    if r.get('accuracy') is None or not r.get('words') or not r.get('matched'):
+    counted here (the words of the sentence found in what it heard). With a local score kept (r['local'], the 内测版:
+    pron_score.py) the accuracy is the local model's, steadier than the AI's estimate. None when there is no accuracy
+    or the AI heard none of the sentence (then there is nothing to score)."""
+    local = r.get('local') if isinstance(r.get('local'), dict) and isinstance(r['local'].get('total'), int) else None
+    accuracy = local['total'] if local else r.get('accuracy')
+    if accuracy is None or not r.get('words') or not r.get('matched'):
         return None
     complete = round(100 * r['matched'] / len(r['words']))
-    parts = {'accuracy': r['accuracy'], 'fluency': r.get('fluency_score') if r.get('fluency_score') is not None else 72, 'complete': complete}
+    parts = {'accuracy': accuracy, 'fluency': r.get('fluency_score') if r.get('fluency_score') is not None else 72, 'complete': complete}
     return {**parts, 'total': round(sum(PRON_WEIGHTS[k] * v for k, v in parts.items()))}
+
+
+def local_pron(raw_audio, text):
+    """发音打分，本地模型 (pron_score.py; FLOW_PRON_LOCAL=1, the 内测版 first), started alongside the AI and read with the
+    returned get(): the local score, or None (off, too slow, failing: the AI's estimate alone, as before). None when off."""
+    import pron_score as ps
+    if not ps.enabled():
+        return None
+    box = {}
+    t = threading.Thread(target=lambda: box.update(r=ps.score(raw_audio, text)), daemon=True)
+    t.start()
+
+    def get(timeout=6.0):
+        t.join(timeout)
+        return box.get('r')
+    return get
+
+
+def local_summary(local):
+    """What a result keeps of a local score (so 练习记录 shows the same later): the total and the sounds read wrong
+    ({w, ph, heard}: the sentence's word, the phone, what it sounded like). None when there is no score."""
+    if not isinstance(local, dict) or not isinstance(local.get('total'), int):
+        return None
+    bad = [{'w': str(w.get('w', '')).lower(), 'ph': p.get('ph', ''), 'heard': p.get('heard') or ''}
+           for w in local.get('words') or [] for p in w.get('phones') or [] if not p.get('ok')]
+    return {'total': max(0, min(100, local['total'])), 'bad': bad[:8]}
+
+
+def local_sounds(loc, words, titles):
+    """要练的音 from a local score, for these words only (the owner's rule, 2026-12-01: a word the transcript shows went
+    wrong), at most 3, each linked to its 发音入门 set when there is one."""
+    import pron_score as ps, sounds as snd
+    alias = {'ɛ': 'e'}
+    out, seen = [], set()
+    for b in loc['bad']:
+        if b['w'] not in words or b['ph'] in seen:
+            continue
+        ipa = (ps.IPA.get(b['ph']) or [''])[0]
+        if not ipa:
+            continue
+        seen.add(b['ph'])
+        sid = next((x['id'] for x in snd.SETS if alias.get(ipa, ipa) in x.get('sounds', ())), '')
+        heard = b['heard']
+        note = (f'/{ipa}/ in “{b["w"]}” sounded like /{heard}/' if heard else f'/{ipa}/ in “{b["w"]}” was not clear') if ai_lang.en() else \
+            (f'{b["w"]} 里的 /{ipa}/ 听起来像 /{heard}/' if heard else f'{b["w"]} 里的 /{ipa}/ 没读准')
+        out.append({'sound': f'/{ipa}/', 'word': b['w'], 'note': note, 'set': sid if sid in titles else '', 'set_title': titles.get(sid, ''), 'local': True})
+        if len(out) == 3:
+            break
+    return out
 
 
 def shadow(c, uid, data):
@@ -1968,6 +2020,7 @@ def shadow(c, uid, data):
         pid, lvl = p['id'], cefr(p)
     audio = data.get('audio')
     raw_audio = validate_audio(audio)
+    local_get = local_pron(raw_audio, sentence)  # the local score, alongside the AI (the 内测版)
     level = (profile(c, uid) or {}).get('level') or 'B1'
     import sounds as snd
     sets = '；'.join(f"{x['id']}（{x['title']}）" for x in snd.SETS)
@@ -2010,6 +2063,12 @@ def shadow(c, uid, data):
         for it in (raw.get('issues') or [])[:3]:
             if isinstance(it, dict) and it.get('word') and it.get('note'):
                 out['issues'].append({'word': clean_text(it['word'], 1, 80), 'note': clean_text(it['note'], 1, 300)})
+        loc = local_summary(local_get()) if local_get else None
+        if loc:  # kept with the result: the accuracy (pron_score) and, for the words that went wrong, which sound
+            out['local'] = loc
+            mine = local_sounds(loc, missed_words, titles)
+            if mine:
+                out['sounds'] = mine
         out['sentence'], out['i'] = sentence, i  # kept with the result: 练习记录 shows which sentence (material text, not the learner's)
         return out
 
