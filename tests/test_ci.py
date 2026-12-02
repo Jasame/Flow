@@ -324,6 +324,12 @@ class MsiRunnerTests(unittest.TestCase):
         import urllib.error
         self.assertEqual(self.cr.ui_parallel(self.env(), api_with([], fail=urllib.error.URLError('x')))[0], self.cr.UI_SHARES)
         self.assertEqual(self.cr.ui_parallel(self.env(), None)[0], self.cr.UI_SHARES)
+        # pick writes it where the workflow reads it
+        out = Path(tempfile.mkdtemp()) / 'out'
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GITHUB_')}
+        env.update(GITHUB_OUTPUT=str(out), GITHUB_EVENT_NAME='push', MSI_RUNNER='')
+        r = subprocess.run([sys.executable, 'ci_runner.py', 'pick'], cwd=ROOT / 'tools', env=env, capture_output=True, text=True)
+        self.assertIn(f'ui_parallel={self.cr.UI_SHARES}\n', out.read_text(), r.stdout + r.stderr)
         self.assertIn("ui_parallel: ${{ steps.pick.outputs.ui_parallel }}", self.jobs['changes'])
         self.assertIn("max-parallel: ${{ fromJSON(needs.changes.outputs.ui_parallel || '6') }}", self.jobs['ui-share'])
 

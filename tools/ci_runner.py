@@ -151,10 +151,10 @@ def decide(env, api, sleep=time.sleep):
     return MSI, 'msi', f'the MSI answered ({busy} jobs of other runs on it)'
 
 
-def main_busy(api, own_run=None):
+def main_busy(api, own_run=None, branch='main'):
     """Whether a Tests run of main (other than this one) is queued or running now."""
     for status in ('queued', 'in_progress', 'waiting', 'pending', 'requested'):
-        for run in api('GET', f'actions/workflows/tests.yml/runs?branch=main&status={status}&per_page=20').get('workflow_runs', []):
+        for run in api('GET', f'actions/workflows/tests.yml/runs?branch={branch}&status={status}&per_page=20').get('workflow_runs', []):
             if str(run.get('id')) != str(own_run) and run.get('event') in ('push', 'workflow_dispatch'):
                 return True
     return False
@@ -167,7 +167,7 @@ def ui_parallel(env, api):
     if api is None:
         return UI_SHARES, 'no token to ask GitHub with'
     try:
-        if main_busy(api, env.get('GITHUB_RUN_ID')):
+        if main_busy(api, env.get('GITHUB_RUN_ID'), env.get('DEFAULT_BRANCH') or 'main'):
             return PR_UI_PARALLEL_WHILE_MAIN, f'a run of main is queued or running: this pull request runs {PR_UI_PARALLEL_WHILE_MAIN} UI shares at a time and leaves GitHub\'s machines to it'
     except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
         return UI_SHARES, f'could not ask GitHub ({str(e)[:80]}): all UI shares at once'
