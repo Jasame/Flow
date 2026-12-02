@@ -52,6 +52,12 @@ def _squash(s):
     return ' '.join(s.split()).lower()
 
 
+def _same(a, b):
+    """a correction that changes nothing: the same words once case, spaces and the punctuation at either end are put aside"""
+    trim = lambda s: _squash(s).strip(' .,;:!?\'"“”‘’。，；：！？')
+    return trim(a) == trim(b)
+
+
 def _fixes(raw, text, valid):
     """The model's corrections in output_service's format, only those whose 'from' the learner wrote (spaces and case
     aside) within one sentence: a correction of something not in the text, or across two sentences (逐句改错 shows each
@@ -62,7 +68,7 @@ def _fixes(raw, text, valid):
         if not isinstance(ch, dict) or not isinstance(ch.get('to'), str) or not ch['to'].strip() or not isinstance(ch.get('from'), str):
             continue
         frm, to = ' '.join(ch['from'].split()), ' '.join(ch['to'].split())[:200]
-        if not frm or len(frm) > 160 or frm.lower() == to.lower() or not any(_squash(frm) in x for x in have):
+        if not frm or len(frm) > 160 or _same(frm, to) or not any(_squash(frm) in x for x in have):
             continue
         outl.append({'from': frm, 'to': to, 'why': out._clean(ch.get('why') or '—', 1, 300),
                      'node': ch.get('node') if ch.get('node') in valid else None})
