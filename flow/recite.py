@@ -726,11 +726,13 @@ def _tries(c, row, limit=None):
 
 def _learnt(c, row, paras=None):
     """背过, kept once reached: the tries it rests on go after 180 days, a milestone of the path page never goes back.
-    paras: the text's number of paragraphs (its confirmed paragraph passes on one day cover the whole text)."""
+    paras: the text's layout. A text too long to be said in one check counts confirmed paragraph passes on one day that
+    cover every paragraph as a whole-text pass; a shorter one needs the whole text said in one go (the way from each
+    paragraph to the next is part of what is learnt)."""
     if row['learnt']:
         return True
     tries = [(t['created'], t['para'] is None, bool(t['ok']), t['para']) for t in _tries(c, row) if t['method'] == 'full']
-    if learnt(tries, lambda t: day(t), paras):
+    if learnt(tries, lambda t: day(t), len(paras) if paras and not fits(paras) else None):
         c.execute('UPDATE next_recite SET learnt=? WHERE id=?', (time.time(), row['id']))
         c.commit()
         return True
@@ -746,7 +748,7 @@ def _summary(c, row):
     left = days_left(row['due'])
     return {'id': row['id'], 'title': p.get('title') or '', 'pack': row['pack'], 'purpose': row['purpose'], 'strict': row['strict'],
             'due': row['due'], 'days_left': left, 'minutes': row['minutes'], 'paras': len(paras),
-            'levels': [s['level'] for s in st], 'learnt': _learnt(c, row, len(paras)),
+            'levels': [s['level'] for s in st], 'learnt': _learnt(c, row, paras),
             # put away by the learner, or its day has passed (plan 2.6: 到了那天自动归档; a new date brings it back)
             'archived': bool(row['archived']) or (left is not None and left < 0), 'open': f'#/recite/{row["id"]}'}
 
@@ -791,7 +793,8 @@ def one(c, uid, q):
     if row['strict'] == POINT:  # 要点 has no 首字母 level
         st = [dict(s, level=4 if s['level'] == 3 else s['level']) for s in st]
     tries = _tries(c, row, 12)
-    last = next((json.loads(t['result']) for t in tries if t['result']), None)
+    # the last findings for the recommendation: a check whose transcript was cut off says nothing about its end
+    last = next((r for r in (json.loads(t['result']) for t in tries if t['result']) if r.get('state') != 'cut'), None)
     first = not any(s['started'] for s in st)
     plan = today(st, days_left(row['due']), row['minutes'], (last or {}).get('findings'), row['strict'], first)
     return {**_summary(c, row), 'paragraphs': paras, 'states': [{k: s[k] for k in ('level', 'streak', 'due')} for s in st],
@@ -1126,7 +1129,18 @@ CHECK_PROMPT = 'j1'  # the judging prompt's version, in the request's fingerprin
 JUDGE_MAX = 40  # changed words sent to the model in one check; the rest stay plain changed words
 TOO_FAST = 0.6  # a recording shorter than this share of the time its words need is marked for the learner to confirm
 CHECK_MAX_SECONDS = 170  # a longer part is said in parts: a transcript is cut at HEARD_MAX characters (about 350 words)
-HEARD_MAX = 2000  # chat_service.write_down's cut: a transcript this long may have lost its end
+CHECK_MAX_CHARS = 1700  # and a part of long words too: its transcript would reach HEARD_MAX
+HEARD_MAX = 2000  # chat_service.write_down's cut on the Qwen-Omni line: a transcript this long may have lost its end
+
+
+class TranscriptError(RuntimeError):
+    """The recording could not be written down: a failed request, given back (run_job refunds what is not a
+    ValueError, which it counts as a model's answer in the wrong shape)."""
+
+
+def fits(part):
+    """Can this part of the text be said in one check (its transcript whole)?"""
+    return seconds_needed(part) <= CHECK_MAX_SECONDS and sum(len(s['text']) + 1 for p in part for s in p['sentences']) <= CHECK_MAX_CHARS
 DAILY_KEEP = 7  # days the day counts of the daily limit are kept
 NOTHING_HEARD = '没听清你说的，再说一遍试试。'
 NOTHING_HEARD_EN = "I didn't catch that. Say it again."
@@ -1278,7 +1292,7 @@ def check_convert(paras, strict, key, pauses, duration, para):
         need = seconds_needed(paras)
         res.update({'para': para, 'transcript': heard, 'strict': strict, 'judge_failed': bool(raw.get('judge_failed')),
                     'seconds': duration, 'needed': need, 'too_fast': bool(duration and need and duration < TOO_FAST * need),
-                    'cut': bool(raw.get('cut')) or len(heard) >= HEARD_MAX})
+                    'cut': bool(raw.get('cut'))})
         return _verdict(res, strict, key)
     return convert
 
@@ -1354,8 +1368,9 @@ def _settle(c, row, paras, para, res, key, rid, duration):
         res['after'] = _snap(c, row, ks)
         cur = c.execute('INSERT INTO next_recite_tries(user_id, recite, para, method, ok, result, seconds, created) VALUES(?,?,?,?,?,?,?,?)',
                         (row['user_id'], row['id'], para, 'full', 0, json.dumps(res, ensure_ascii=False), duration, time.time()))
-        c.execute('INSERT INTO next_recite_daily(user_id, day, n) VALUES(?,?,1) ON CONFLICT(user_id, day) DO UPDATE SET n=n+1',
-                  (row['user_id'], day()))
+        if not res.get('cut'):  # a transcript cut off is not one of the day's checks
+            c.execute('INSERT INTO next_recite_daily(user_id, day, n) VALUES(?,?,1) ON CONFLICT(user_id, day) DO UPDATE SET n=n+1',
+                      (row['user_id'], day()))
         _count(c, checks=1, sentences=len(res['sentences']), left=sum(r['heat'] == HEAT_LEFT for r in res['sentences']),
                halts=res['halts'], too_fast=res['too_fast'], judge_failed=res['judge_failed'])
         c.commit()
@@ -1377,7 +1392,7 @@ def _check_args(c, uid, data):
         return None, None, None, ({'error': _L('参数不正确', 'Invalid request')}, 400)
     if data.get('audio') is None:
         return None, None, None, ({'error': _L('请先录音', 'Record it first')}, 400)
-    if seconds_needed(_checked(paras, para)) > CHECK_MAX_SECONDS:
+    if not fits(_checked(paras, para)):
         return None, None, None, ({'error': _L('太长了，请分段背', 'Too long: say it one part at a time'), 'code': 'recite_too_long'}, 400)
     from lab_service import audio_enabled
     if not audio_enabled():
@@ -1424,14 +1439,18 @@ def recite_check(c, uid, data):
 
     def invoke():
         # written down once per request: a retry asks the text model again, the recording is not written down again;
-        # a failed transcription fails the request the usual way (no answer, no charge)
+        # a failed transcription fails the request (no answer, no charge: TranscriptError is given back)
         if not heard.get('text'):
-            said = cs.write_down(data['audio']) or ''
+            try:
+                said = cs.write_down(data['audio']) or ''
+            except ValueError as exc:  # the recogniser's own refusal (a transcript too long): not the model's shape
+                raise TranscriptError(type(exc).__name__) from exc
             text = said.strip()
             if not text:
                 heard['empty'] = heard.get('empty', 0) + 1
                 return json.dumps({'nothing_heard': True, 'again': heard['empty'] == 1}), 'stop'
-            heard['text'], heard['cut'] = text, len(said) >= HEARD_MAX
+            # only the Qwen-Omni line cuts at HEARD_MAX (speech recognition returns up to 4,000 characters, or fails)
+            heard['text'], heard['cut'] = text, not cs.asr_model() and len(said) == HEARD_MAX
         if 'judged' not in heard:
             heard['judged'], heard['failed'] = _judge(part, heard['text'], strict, key, cs.request_model)
         return json.dumps({'heard': heard['text'], 'judged': heard['judged'], 'judge_failed': heard['failed'], 'cut': heard['cut']},
@@ -1530,7 +1549,7 @@ def confirm(c, uid, data):
     res, status = _locked(c, apply)
     if status != 200:
         return res, status
-    return {'ok': True, 'state': res['state'], 'levels': _levels(c, row, len(paras)), 'learnt': _learnt(c, row, len(paras))}, 200
+    return {'ok': True, 'state': res['state'], 'levels': _levels(c, row, len(paras)), 'learnt': _learnt(c, row, paras)}, 200
 
 
 def _fixed(result, i):

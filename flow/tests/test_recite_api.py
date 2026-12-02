@@ -563,17 +563,44 @@ class ReciteApiTests(unittest.TestCase):
         self.assertEqual((status, r['cut'], r['state'], r['pending'], r['confirm']), (200, True, 'cut', False, []))
         self.assertEqual(self.levels(rid), [(6, 0), (6, 0), (6, 0)])
         self.assertEqual(self.post('confirm', {'id': rid, 'try': r['try_id'], 'ok': True})[1], 409)
+        self.assertEqual(recite._used_today(self.c, 1), 0)  # a cut transcript is not one of the day's checks
+        got, _ = self.get('/api/next/recite/one', {'id': [str(rid)]})
+        self.assertIsNone(got['last'])  # nor what today's work is planned on
+        with patch('chat_service.asr_model', return_value='asr'):  # speech recognition does not cut at 2,000
+            (res, status), _, _ = self.say(rid, heard[:recite.HEARD_MAX], para=None)
+        self.assertEqual((status, res['result']['cut'], res['result']['state']), (200, False, 'failed'))
+        # a part of long words: refused on its characters, before any model
+        long_words = ' '.join(['Extraordinarily comprehensive internationalization responsibilities overwhelmed administrators.'] * 20)
+        lid = self.post('paste', {'text': long_words})[0]['id']
+        self.assertLessEqual(recite.seconds_needed(recite.layout(long_words)), recite.CHECK_MAX_SECONDS)
+        (res, status), wd, _ = self.say(lid, long_words, para=None)
+        self.assertEqual((status, res['code']), (400, 'recite_too_long'))
+        wd.assert_not_called()
 
-    def test_paragraph_passes_covering_the_text_on_one_day_count_as_a_whole_pass(self):
+    def test_paragraph_passes_covering_a_long_text_on_one_day_count_as_a_whole_pass(self):
+        # a text short enough for one check needs the whole of it said in one go
         rid = self.new()
         self.at_top(rid, 0, 1, 2)
         self.c.execute("INSERT INTO next_recite_tries(user_id, recite, para, method, ok, created) VALUES(1,?,NULL,'full',1,?)", (rid, time.time() - 86400))
         self.c.commit()
-        out = None
         for k, text in enumerate((P0, P1, P2)):
             (res, _), _, _ = self.say(rid, text, para=k)
             out, _ = self.post('confirm', {'id': rid, 'try': res['result']['try_id'], 'ok': True})
-            self.assertEqual(out['learnt'], k == 2)
+            self.assertFalse(out['learnt'])
+        # a text too long for one check: its paragraphs, each confirmed, on one day
+        long_ = '\n\n'.join([SPEECH] * 5)
+        self.assertFalse(recite.fits(recite.layout(long_)))
+        lid = self.post('paste', {'text': long_, 'title': 'Long'})[0]['id']
+        n = len(recite.layout(long_))
+        now = time.time()
+        rows = [(lid, None, 1, now - 86400)] + [(lid, k, 1, now) for k in range(n - 1)]
+        self.c.executemany("INSERT INTO next_recite_tries(user_id, recite, para, method, ok, created) VALUES(1,?,?,'full',?,?)", rows)
+        self.c.commit()
+        row = self.c.execute('SELECT * FROM next_recite WHERE id=?', (lid,)).fetchone()
+        self.assertFalse(recite._learnt(self.c, row, recite.layout(long_)))  # one paragraph short
+        self.c.execute("INSERT INTO next_recite_tries(user_id, recite, para, method, ok, created) VALUES(1,?,?,'full',1,?)", (lid, n - 1, now))
+        self.c.commit()
+        self.assertTrue(recite._learnt(self.c, row, recite.layout(long_)))
 
     def test_the_daily_limit_stays_when_the_text_is_deleted_and_its_counts_go_after_a_week(self):
         rid = self.new()
@@ -671,6 +698,17 @@ class ReciteApiTests(unittest.TestCase):
         with patch.dict(os.environ, {**AI_ENV, 'FLOW_AI_AUDIO': '1'}), patch('chat_service.write_down', side_effect=['', P0]) as wd:
             res, status = self.post('check', {'id': rid, 'para': 0, 'audio': AUDIO, 'request_id': 'recite-check-slow-01'})
         self.assertEqual((status, wd.call_count, res['result']['state']), (200, 2, 'pending'))  # an empty answer, asked again
+
+    def test_a_transcript_the_recogniser_refuses_is_given_back(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        used = lambda: self.c.execute('SELECT COALESCE(SUM(count), 0) FROM ai_usage WHERE user_id=1').fetchone()[0]  # noqa: E731
+        with patch.dict(os.environ, {**AI_ENV, 'FLOW_AI_AUDIO': '1'}), patch('chat_service.write_down', side_effect=ValueError('Transcript too long')):
+            res, status = self.post('check', {'id': rid, 'para': 0, 'audio': AUDIO, 'request_id': 'recite-check-asr-long'})
+        self.assertEqual(status, 502)
+        self.assertEqual(used(), 0)  # no answer, no charge
+        self.say(rid, P0)
+        self.assertEqual(used(), 1)
 
     def test_with_the_switch_off_nothing_is_there(self):
         rid = self.new()
