@@ -1757,3 +1757,10 @@
   - #628 发音打分：打分器、词表和 CMU 词典随网站一起发（内容）
 - 自检：DEPLOYED，装了 10 个文件（6 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46787908250
+
+### b214 · 2026-12-02 10:04
+- main `407c915`，构建 `af2b005`
+- 新合并的 PR（自 b213 起）：
+  - #645 发音打分接到跟读和单词读音（只在内测版）（操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46792126234
