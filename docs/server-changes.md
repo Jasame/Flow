@@ -22,7 +22,7 @@
 | 事情 | 现在 | 等什么 |
 | --- | --- | --- |
 | 正式版每日备份的大小和香港的盘 | 12-02 11:40 热修了备份脚本（不再打包 `audio/`），盘用了约 91% | 12-03 03:15 那次备份以后，语流 A1 报备份大小和盘的余量 |
-| 发音打分的服务（`flow-pron`） | 模型文件 12-01 传到了香港 | 服务的安装由语流 B7 在香港每一步问用户，装了以后另记；先只给内测版 |
+| 发音打分（`flow-pron`） | 12-02 12:24 起内测版在用本地打分，正式版没动 | 语流 B7 看效果和内存；上正式版另问用户 |
 | 删旧版数据前做的两个站的备份 | 12-01 做好，核对过能恢复 | 12-15 删（语流 A1） |
 | 鸿蒙 App 的测试（华为 AppTest） | 1000001 打开的是内测版，11-27 01:4x 停掉；改好的 1.0.0（1000002，打开 flowlang.cn）01:4x 重新提交，等审核；第 2 个邀请码到 12-26 20:13 | 审核结果（语流 C4）；12-19 前后提醒用户续邀请码；下一个版本最晚 2027-02-15 提交 |
 | 安全检查的后续（H1） | 用户已经同意；代码都合进 main 了（#242、#259），r33 起发版请求带签名。M8 已经在 2026-11-26 15:40 做完（见那天的几条） | H1 服务器上那几步由语流 A1 做，每一步先问用户。细节不写在这个公开仓库里 |
@@ -33,6 +33,24 @@
 | 例句还差 89 个词；偏敏感的例句要复核 | 两次补全写进 16,308 条，抽查 41 条里 1 条偏敏感 | 语流 B2（原 11）：#114（不嘲笑、不带刻板印象的复核）合进去以后一起补，花费不到 ¥0.5 |
 
 ## 2026-12-02
+
+### 12:22–12:24 · 香港 · 内测版：发音打分服务（`flow-pron`）装上，只动内测版
+
+- **改了什么**（四步，用户在语流 B7 同意）：
+  1. 用户传的模型文件 `/opt/b7-pron/up/xlsr53-int8.onnx` 移成 `/opt/b7-pron/model.onnx`（权限 644）；`/opt/b7-pron` 和 `lib` 改成 755。
+  2. 新装 systemd 单元 `/etc/systemd/system/flow-pron.service`（新文件），`enable --now`：
+     - 以 `www` 身份跑内测版目录下的 `pron_score.py serve`；`PYTHONPATH=/opt/b7-pron/lib`；`RuntimeDirectory=flow-pron`，
+       socket 是 `/run/flow-pron/pron.sock`（`www:www`，0660）；
+     - `MemoryMax=1200M`、`CPUQuota=200%`、`Nice=10`、`ProtectSystem=strict`、`PrivateTmp`、`NoNewPrivileges`；
+     - 12:23 补了 `IPAddressDeny=any` 和 `RestrictAddressFamilies=AF_UNIX`：一点网络都不让上。起因是模型运行库的日志里冒出一个遥测组件，防它往外发。
+       补之前的单元备份在 `/root/claude-ops/flow-pron.service.before-netdeny-202612021223`；
+     - 内存约 730 MB。
+  3. `flow-beta` 的 drop-in：不需要，在 strict 沙盒里实测能连上 socket。
+  4. `/etc/flow-beta.env` 第 65 行加了 `FLOW_PRON_LOCAL=1`（改前备份 `/root/claude-ops/flow-beta.env.bak-pron-202612021224`），重启了 `flow-beta`。
+- **谁、为什么**：语流 B7；发音评测「本地模型加云端」的服务端（A0 批，用户 12-01 选的方案）。**只动内测版**，正式版没动。
+- **核对**：内测版、正式版都返回 200；在内测版那样的沙盒里打分一句，1.48 秒，91 分（专家给 9/10）。
+- **撤回**：把 `/etc/flow-beta.env` 里的 `FLOW_PRON_LOCAL=1` 那一行按行删掉（不要拿备份整份覆盖），重启 `flow-beta`；
+  `systemctl disable --now flow-pron`；删 `/etc/systemd/system/flow-pron.service`；要全部清掉再删 `/opt/b7-pron`。
 
 ### 11:40 · 香港 · 正式版：每日备份的脚本热修，不再打包 audio/
 
