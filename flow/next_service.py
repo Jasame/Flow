@@ -1958,8 +1958,8 @@ def local_pron(raw_audio, text):
     t = threading.Thread(target=lambda: box.update(r=ps.score(raw_audio, text)), daemon=True)
     t.start()
 
-    def get(timeout=6.0):
-        t.join(timeout)
+    def get():
+        t.join(ps._timeout() + 1.0)  # the client keeps its own deadline; this only guards against a stuck thread
         return box.get('r')
     return get
 
@@ -1969,28 +1969,33 @@ def local_summary(local):
     ({w, ph, heard}: the sentence's word, the phone, what it sounded like). None when there is no score."""
     if not isinstance(local, dict) or not isinstance(local.get('total'), int):
         return None
-    bad = [{'w': str(w.get('w', '')).lower(), 'ph': p.get('ph', ''), 'heard': p.get('heard') or ''}
+    import pron_score as ps
+    english = {x for v in ps.IPA.values() for x in v}  # the model's vocabulary has other languages' tokens (i5, tɕh, <unk>)
+    bad = [{'w': str(w.get('w', '')).lower(), 'ph': p.get('ph', ''), 'heard': p.get('heard') if p.get('heard') in english else ''}
            for w in local.get('words') or [] for p in w.get('phones') or [] if not p.get('ok')]
     return {'total': max(0, min(100, local['total'])), 'bad': bad[:8]}
 
 
+SHOWN_AS = {'ɹ': 'r', 'ɛ': 'e'}  # how the site writes these sounds (发音入门: /r/, /e/)
+NO_LOCAL_NOTE = ('AH', 'ER')  # stress is dropped before scoring: /ʌ/ or /ə/, /ɜː/ or /ɚ/ cannot be told apart, so not named
+
+
 def local_sounds(loc, words, titles):
     """要练的音 from a local score, for these words only (the owner's rule, 2026-12-01: a word the transcript shows went
-    wrong), at most 3, each linked to its 发音入门 set when there is one."""
+    wrong), at most 3, each linked to its 发音入门 set when there is one. The note names the sound that was off or
+    missing; it does not say what it sounded like (the word may not have been said at all)."""
     import pron_score as ps, sounds as snd
-    alias = {'ɛ': 'e'}
     out, seen = [], set()
     for b in loc['bad']:
-        if b['w'] not in words or b['ph'] in seen:
+        if b['w'] not in words or b['ph'] in seen or b['ph'] in NO_LOCAL_NOTE:
             continue
         ipa = (ps.IPA.get(b['ph']) or [''])[0]
         if not ipa:
             continue
         seen.add(b['ph'])
-        sid = next((x['id'] for x in snd.SETS if alias.get(ipa, ipa) in x.get('sounds', ())), '')
-        heard = b['heard']
-        note = (f'/{ipa}/ in “{b["w"]}” sounded like /{heard}/' if heard else f'/{ipa}/ in “{b["w"]}” was not clear') if ai_lang.en() else \
-            (f'{b["w"]} 里的 /{ipa}/ 听起来像 /{heard}/' if heard else f'{b["w"]} 里的 /{ipa}/ 没读准')
+        ipa = SHOWN_AS.get(ipa, ipa)
+        sid = next((x['id'] for x in snd.SETS if ipa in x.get('sounds', ())), '')
+        note = f'/{ipa}/ in “{b["w"]}” was off or missing' if ai_lang.en() else f'{b["w"]} 里的 /{ipa}/ 没读准，或者没读出来'
         out.append({'sound': f'/{ipa}/', 'word': b['w'], 'note': note, 'set': sid if sid in titles else '', 'set_title': titles.get(sid, ''), 'local': True})
         if len(out) == 3:
             break
@@ -2020,7 +2025,12 @@ def shadow(c, uid, data):
         pid, lvl = p['id'], cefr(p)
     audio = data.get('audio')
     raw_audio = validate_audio(audio)
-    local_get = local_pron(raw_audio, sentence)  # the local score, alongside the AI (the 内测版)
+    started = {}  # the local score (the 内测版): started with the AI's call, after run_job's checks (quota, replays), once
+
+    def invoke():
+        if 'get' not in started:
+            started['get'] = local_pron(raw_audio, sentence)
+        return request_model([{'role': 'system', 'content': system}, {'role': 'user', 'content': user}], audio=audio)
     level = (profile(c, uid) or {}).get('level') or 'B1'
     import sounds as snd
     sets = '；'.join(f"{x['id']}（{x['title']}）" for x in snd.SETS)
@@ -2063,7 +2073,7 @@ def shadow(c, uid, data):
         for it in (raw.get('issues') or [])[:3]:
             if isinstance(it, dict) and it.get('word') and it.get('note'):
                 out['issues'].append({'word': clean_text(it['word'], 1, 80), 'note': clean_text(it['note'], 1, 300)})
-        loc = local_summary(local_get()) if local_get else None
+        loc = local_summary(started['get']()) if started.get('get') else None
         if loc:  # kept with the result: the accuracy (pron_score) and, for the words that went wrong, which sound
             out['local'] = loc
             mine = local_sounds(loc, missed_words, titles)
@@ -2074,7 +2084,7 @@ def shadow(c, uid, data):
 
     spec = {'pack': pid or 'daily-line', 'i': i, 'audio_sha256': hashlib.sha256(raw_audio).hexdigest()}
     result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-shadow', pid or 'daily-line', 'speaking', spec,
-                             lambda: request_model([{'role': 'system', 'content': system}, {'role': 'user', 'content': user}], audio=audio), convert, mark_replay=True)
+                             invoke, convert, mark_replay=True)
     if status == 200:
         r = result['result']
         r['words'] = compare_words(sentence, r['transcript'])

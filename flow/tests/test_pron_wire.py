@@ -63,7 +63,7 @@ class PronWireTests(unittest.TestCase):
         self.assertEqual([x['word'] for x in r['sounds']], [missed, missed])  # only the missed word (the owner's rule)
         th = r['sounds'][0]
         self.assertEqual((th['sound'], th['set'], th['local']), ('/θ/', 'th-s', True))
-        self.assertIn('/s/', th['note'])
+        self.assertIn('/θ/', th['note']); self.assertNotIn('/s/', th['note'])  # which sound, not what it sounded like
         kept = json.loads(self.c.execute("SELECT result FROM lab_jobs WHERE kind='next-shadow' ORDER BY id DESC").fetchone()[0])
         self.assertEqual(kept['local']['total'], 64)    # kept: 练习记录 shows the same score later
         self.assertEqual(nx.pron_score({**kept, 'words': nx.compare_words(s, heard), 'matched': len(ws) - 1})['accuracy'], 64)
@@ -73,6 +73,26 @@ class PronWireTests(unittest.TestCase):
         r = self.shadow(pid, s, None)                   # off, too slow or failing: None
         self.assertNotIn('local', r)
         self.assertEqual(r['score']['accuracy'], 90)
+
+    def test_sounds_shown_as_the_site_writes_them_and_never_a_foreign_token(self):  # independent review
+        loc = nx.local_summary({'total': 50, 'words': [{'w': 'Right', 'phones': [{'ph': 'R', 'ok': False, 'heard': 'i5'}, {'ph': 'AH', 'ok': False, 'heard': 'ʌ'}]}]})
+        self.assertEqual(loc['bad'], [{'w': 'right', 'ph': 'R', 'heard': ''}, {'w': 'right', 'ph': 'AH', 'heard': 'ʌ'}])  # a Mandarin tone token dropped
+        titles = {x['id']: x['title'] for x in __import__('sounds').SETS}
+        got = nx.local_sounds(loc, {'right'}, titles)
+        self.assertEqual([(x['sound'], x['set']) for x in got], [('/r/', 'l-r')])  # /r/ as the site writes it, in the l/r set; AH not named
+        self.assertNotIn('像', got[0]['note'])          # says which sound was off, not what it sounded like
+
+    def test_a_replay_does_not_score_again(self):
+        pid, s = self.sentence()
+        local = {'total': 70, 'unknown': [], 'words': []}
+        calls = []
+        reply = {'transcript': s, 'accuracy': 90, 'fluency_score': 80, 'fluency': 'ok', 'tip': '', 'sounds': [], 'issues': []}
+        with patch.dict(os.environ, {'FLOW_PRON_LOCAL': '1'}), patch.object(ps, 'score', side_effect=lambda a, t: calls.append(t) or local), \
+                patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            for _ in range(2):  # the same request id twice: the second is a replay, run_job does not call the AI again
+                r, code = nx.shadow(self.c, 1, {'pack': pid, 'i': 0, 'audio': AUDIO, 'request_id': 'pronwire-replay-0001'})
+                self.assertEqual(code, 200, r)
+        self.assertEqual(len(calls), 1)
 
     def say(self, heard, local):
         self.n += 1
