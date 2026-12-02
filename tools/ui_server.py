@@ -259,7 +259,7 @@ with app.db() as c:
         c.execute('INSERT INTO users(username,password) VALUES(?,?)', (uname, app.password(secret) if secret else 'ui-no-login:' + secrets.token_hex(8)))
         uid = c.execute('SELECT id FROM users WHERE username=?', (uname,)).fetchone()[0]
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
-        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (token, uid, csrf, time.time() + 86400))
+        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (__import__('auth_service').sid(token), uid, csrf, time.time() + 86400))  # the table keeps the hash
         c.commit()
         if name.startswith('fresh'):
             out[name] = {'token': token, 'csrf': csrf, 'id': uid}

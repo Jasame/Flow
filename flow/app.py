@@ -390,11 +390,12 @@ class Handler(BaseHTTPRequestHandler):
   token=jar['flow_session'].value if 'flow_session' in jar else ''
   now=time.time()
   # an account an operator stopped (xmc.hk console) has no session: its sessions are deleted and none is read
-  u=c.execute('SELECT users.id,username,admin,csrf,token,expires,email,age_band,guardian_ok,role,storage_ok,storage_no,terms_version FROM sessions JOIN users ON users.id=user_id WHERE token=? AND expires>? AND NOT COALESCE(users.disabled,0)',(token,now)).fetchone()
+  # the table keeps the token's hash (auth_service.sid); `token` in the row is the cookie's own, for the code that passes it on
+  u=c.execute('SELECT users.id,username,admin,csrf,? AS token,expires,email,age_band,guardian_ok,role,storage_ok,storage_no,terms_version FROM sessions JOIN users ON users.id=user_id WHERE sessions.token=? AND expires>? AND NOT COALESCE(users.disabled,0)',(token,__import__('auth_service').sid(token),now)).fetchone() if token else None
   # Sliding sessions: a learner who keeps coming back stays signed in; SESSION_DAYS after the last visit it ends.
   # At most one write a day per session; the cookie is renewed with the same answer (send()).
   if u and u['expires']<now+(SESSION_DAYS-1)*86400:
-   c.execute('UPDATE sessions SET expires=? WHERE token=?',(now+SESSION_DAYS*86400,token));c.commit();self.renew=token
+   c.execute('UPDATE sessions SET expires=? WHERE token=?',(now+SESSION_DAYS*86400,__import__('auth_service').sid(token)));c.commit();self.renew=token
   return u
  def do_GET(self):
   ui_lang.use(self.headers.get('X-Flow-Lang'))  # the language this answer is written in (ui_lang.py)
@@ -726,7 +727,7 @@ class Handler(BaseHTTPRequestHandler):
      refused=sw.adding(c,cur,raw,u)
      if refused:return self.send(*refused)
     token=secrets.token_urlsafe(32);csrf=secrets.token_urlsafe(24)
-    c.execute('DELETE FROM sessions WHERE expires<?',(time.time(),));c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(token,u['id'],csrf,time.time()+SESSION_DAYS*86400))
+    c.execute('DELETE FROM sessions WHERE expires<?',(time.time(),));c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(auth_service.sid(token),u['id'],csrf,time.time()+SESSION_DAYS*86400))
     more=sw.cookie(sw.after_add(c,cur,raw,u),SESSION_DAYS,SECURE) if add else None
    return self.send({'ok':True,'username':u['username']},cookie=[session_cookie(token)]+([more] if more else []))
   if path in ('/api/account/switch','/api/account/forget'):return self.switch_post(path,data)  # 切换账号, signed out too
@@ -788,7 +789,7 @@ class Handler(BaseHTTPRequestHandler):
    if path=='/api/logout':
     # {"all": true} signs this account out on every device (a lost phone, a shared computer).
     if data.get('all') is True:c.execute('DELETE FROM sessions WHERE user_id=?',(u['id'],))
-    else:c.execute('DELETE FROM sessions WHERE token=?',(u['token'],))
+    else:c.execute('DELETE FROM sessions WHERE token=?',(__import__('auth_service').sid(u['token']),))
     c.commit();return self.send({'ok':True},cookie='flow_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax')
    if path=='/api/password':
     old=str(data.get('old_password',''));new=str(data.get('new_password',''))

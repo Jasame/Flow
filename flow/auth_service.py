@@ -53,7 +53,23 @@ def register_per_hour():
  try:return max(1,int(os.getenv('FLOW_REGISTER_CODES_PER_HOUR','') or 300))
  except ValueError:return 300
 
+def sid(raw):
+ """What the sessions table keeps for a sign-in: the SHA-256 of the cookie's token, never the token itself, so a copy of
+ the database (a backup) opens no account. The cookie carries the token; every lookup hashes it first."""
+ return hashlib.sha256(str(raw or '').encode()).hexdigest() if raw else ''
+
+
+def _hash_sessions(c):
+ """Sessions kept from before: their tokens hashed in place, so nobody is signed out (a token is 43 characters, a
+ hash 64)."""
+ if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone():return
+ for rowid,tok in c.execute('SELECT rowid,token FROM sessions WHERE length(token)!=64').fetchall():
+  c.execute('UPDATE OR IGNORE sessions SET token=? WHERE rowid=?',(sid(tok),rowid))
+ c.commit()
+
+
 def schema(c):
+ _hash_sessions(c)
  c.executescript('''CREATE TABLE IF NOT EXISTS email_codes(id INTEGER PRIMARY KEY,email TEXT NOT NULL,purpose TEXT NOT NULL,salt TEXT NOT NULL,digest TEXT NOT NULL,expires REAL NOT NULL,tries INTEGER NOT NULL DEFAULT 0,used INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL);
  CREATE INDEX IF NOT EXISTS email_codes_lookup ON email_codes(email,purpose,used);
  CREATE TABLE IF NOT EXISTS login_failures(key TEXT PRIMARY KEY,count INTEGER NOT NULL,first REAL NOT NULL,until REAL NOT NULL DEFAULT 0);''')
