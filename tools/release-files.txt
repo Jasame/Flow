@@ -442,6 +442,7 @@ flow/tests/test_practice_hub.py
 flow/tests/test_privacy.py
 flow/tests/test_progress.py
 flow/tests/test_pron_score.py
+flow/tests/test_pron_wire.py
 flow/tests/test_quota.py
 flow/tests/test_recite.py
 flow/tests/test_recite_api.py
