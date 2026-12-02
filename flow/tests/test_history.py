@@ -472,7 +472,8 @@ class HistoryTests(unittest.TestCase):
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': '例子具体。',
                  'next': ['多用连接词'], 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}
         q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
-        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+        # (its correction into 错题本 too, as it will be again: ASSESS_FIXES_TO_MISTAKES is off for now)
+        with patch.object(AR, 'ASSESS_FIXES_TO_MISTAKES', True), patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
             self.assertEqual(AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like cooking because it is cheap and fun. ' * 5,
                                                               'request_id': 'hist-assess-0001'})[1], 200)
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'reading',50,'B1','{}',?)", (T0,)); self.c.commit()
