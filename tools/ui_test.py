@@ -2396,6 +2396,71 @@ def walk_check(browser):
     ctx.close()
 
 
+def walk_shell_check(browser):
+    """随身听 inside 语流's apps (27-walk.js, docs/native-bridge.md §3 lesson): the app plays and pins the lesson, the page
+    draws from the app's news. A made-up FlowApp records the commands; its news is sent from here."""
+    dev = 'ls-walk-app'
+    word = lambda a, card, text, zh: {'start': a, 'end': a + 4, 'card': card, 'word': text, 'zh': zh}
+    lesson = {'lesson': '2026-12-02-10-uitest02', 'audio': '/audio/listen/' + 'b' * 32 + '.m4a', 'duration': 30, 'size': 480044,
+              'minutes': 10, 'words': 2, 'ai': True, 'expires': int(time.time()) + 3 * 86400, 'left_out': [],
+              'chapters': [{'kind': 'intro', 'title': '开始', 'start': 0, 'end': 2, 'items': [{'start': 0, 'end': 2}]},
+                           {'kind': 'words', 'title': '单词 第 1 组', 'start': 2, 'end': 12,
+                            'items': [word(2, 900001, 'commute', '通勤'), word(7, 900002, 'thorough', '彻底的')]},
+                           {'kind': 'listen', 'title': '精听', 'start': 12, 'end': 30, 'items': [
+                               {'start': 12, 'end': 20, 'pack': 'campus-a2', 'i': 0, 'speed': 1, 'text': 'Where does the bus to the library stop?'}]}]}
+    files, heard = [], []
+    opts = LS_SIZES['phone'][1]
+    token = CFG['learners'][LS_SIZES['phone'][0]]['token']
+    ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
+    ctx.add_cookies([{'name': 'flow_session', 'value': token, 'url': BASE}, PHASE1_COOKIE])
+    ctx.add_init_script("""(() => { const subs = {}, calls = []; window.__app = { calls };
+        const rec = name => (...a) => { calls.push([name, ...a]); return Promise.resolve({ ok: true, state: 'waiting' }); };
+        window.FlowApp = { v: 1, platform: 'android', features: ['lesson', 'audio'], has: f => f === 'lesson' || f === 'audio', call: rec('call'),
+          on: (t, fn) => { (subs[t] = subs[t] || []).push(fn); return () => {}; }, off() {},
+          audio: { play: rec('play'), pause: rec('pause'), resume: rec('resume'), stop: rec('stop'), step: rec('step'), seek: rec('seek'),
+                   seekTo: rec('seekTo'), set: rec('set'), state: () => Promise.resolve({ state: 'idle' }), progress: () => Promise.resolve(null) } };
+        window.__emit = (t, d) => (subs[t] || []).forEach(fn => fn(d)); })()""")
+    pg = ctx.new_page(); errors = []
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.route('**/api/next/listen-session**', lambda route: route.fulfill(status=200, content_type='application/json', body=json.dumps(lesson)))
+    pg.route('**/audio/listen/**', lambda route: (files.append(1), route.abort()))
+    pg.on('request', lambda r: heard.append(r.post_data_json) if r.url.endswith('/api/next/listen/heard') else None)
+    pg.goto(BASE + '/#/walk', wait_until='networkidle'); pg.wait_for_selector('#wkGo', timeout=8000)
+    pg.click('#wkGo'); pg.wait_for_selector('#walkPlayer', timeout=10000)
+    calls = pg.evaluate('window.__app.calls')
+    play = next((c for c in calls if c[0] == 'play'), None) or [0, {}]
+    p = play[1]
+    check(dev, '随身听 in an app: 开始 hands the lesson to the app (key, chapters with the opening in the first, pinned until it expires, csrf)',
+          p.get('key') == 'walk:' + lesson['lesson'] and p.get('src', '').endswith(lesson['audio']) and p.get('src', '').startswith('http')
+          and [c['title'] for c in p.get('chapters', [])] == ['单词 第 1 组', '精听'] and p['chapters'][0]['start'] == 0 and p['chapters'][1]['start'] == 12
+          and p.get('pin') == {'until': lesson['expires']} and p.get('at') == 0 and bool(p.get('csrf')), p)
+    check(dev, '随身听 in an app: the page does not fetch the file or start a player of its own',
+          not files and pg.evaluate("[...document.querySelectorAll('audio')].every(a => !a.src) && !navigator.mediaSession.metadata"), (files, pg.evaluate("[...document.querySelectorAll('audio')].map(a => a.src)")))
+    pg.evaluate("window.__emit('audio', {key: 'walk:%s', state: 'playing', i: 0, n: 2, t: 2.2})" % lesson['lesson'])
+    pg.evaluate("[2.2, 2.5, 2.8, 3.1].forEach(t => window.__emit('audio-tick', {key: 'walk:%s', i: 0, t, at: Date.now(), rate: 1}))" % lesson['lesson'])
+    pg.wait_for_function("document.querySelector('#wkBig').textContent === 'commute' && document.querySelector('#wkPlay').dataset.on === 'true'", timeout=4000)
+    check(dev, '随身听 in an app: the word and the play state are drawn from the app\'s news', pg.text_content('#wkHead') == '单词 第 1 组 · 第 1 个，共 2 个', pg.text_content('#wkHead'))
+    pg.click('[data-ch="1"]')
+    check(dev, '随身听 in an app: a chapter button asks the app to seek there', ['seekTo', 12] in [c[:2] for c in pg.evaluate('window.__app.calls')], pg.evaluate('window.__app.calls')[-2:])
+    pg.evaluate("[12.1, 12.4, 12.7].forEach(t => window.__emit('audio-tick', {key: 'walk:%s', i: 1, t, at: Date.now(), rate: 1}))" % lesson['lesson'])
+    pg.evaluate("window.__emit('audio', {key: 'walk:%s', state: 'paused', i: 1, n: 2, t: 12.7, why: 'remote'})" % lesson['lesson'])
+    pg.wait_for_function("document.querySelector('#wkPlay').dataset.on === 'false'", timeout=4000)
+    pg.wait_for_timeout(600)
+    last = heard[-1] if heard else {}
+    check(dev, '随身听 in an app: the app\'s ticks are reported as 听过 stretches (what it played, in the file\'s seconds)',
+          last.get('lesson') == lesson['lesson'] and 'items' not in last and any(a < 3.5 and b > 3 for a, b in last.get('played', []))
+          and any(11.9 <= a < 13 and b > 12.5 for a, b in last.get('played', [])), last)
+    pg.click('#wkPlay')
+    check(dev, '随身听 in an app: play after a pause resumes the app\'s player (no second play)', [c[0] for c in pg.evaluate('window.__app.calls')].count('play') == 1
+          and pg.evaluate('window.__app.calls')[-1][0] == 'resume', pg.evaluate('window.__app.calls')[-1:])
+    pg.evaluate("window.__emit('audio', {key: 'walk:%s', state: 'idle', i: 1, n: 2, t: 0, why: 'ended'})" % lesson['lesson'])
+    pg.wait_for_selector('#wkEnd', timeout=6000)
+    pg.goto(BASE + '/#/practice'); pg.wait_for_timeout(600)
+    check(dev, '随身听 in an app: leaving the page does not stop the lesson', ['stop'] not in [c[:1] for c in pg.evaluate('window.__app.calls')], pg.evaluate('window.__app.calls')[-1:])
+    check(dev, '随身听 in an app: no script errors', not errors, errors[:3])
+    ctx.close()
+
+
 def listen_speak_run(pw):
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
                                  args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
@@ -2914,6 +2979,7 @@ def listen_speak_run(pw):
             check(dev, 'no script errors', not errors, errors[:3])
             ctx.close()
         walk_check(browser)
+        walk_shell_check(browser)
         dictation_check(browser)
     finally:
         browser.close()
