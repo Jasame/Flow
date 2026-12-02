@@ -36,6 +36,35 @@ class Tem4DictationTests(unittest.TestCase):
             self.assertEqual(tg.hits({'title': p['title'], 'title_en': p['title_en'], 'body': p['text']}), [], p['id'])
 
 
+
+class PronLessonTests(unittest.TestCase):
+    """语音小课：每节一条规律、6 条示范、3 句跟读、3 道听辨题；答案的位置不全一样；不碰新闻时政，也不说成考试原题。"""
+    def setUp(self):
+        self.lessons = json.loads((DATA / 'tem4.json').read_text(encoding='utf-8'))['pron_lessons']
+
+    def test_shape(self):
+        self.assertTrue(self.lessons)
+        ids = [l['id'] for l in self.lessons]
+        self.assertEqual(len(ids), len(set(ids)))
+        for l in self.lessons:
+            self.assertTrue(re.fullmatch(r'pron-[a-z]+-\d', l['id']), l['id'])
+            self.assertTrue(l['group'] and l['title'] and l['rule'] and l['tip'], l['id'])
+            self.assertEqual(l['ai'], 'AI 辅助编写')
+            self.assertEqual((len(l['demos']), len(l['shadow']), len(l['quiz'])), (6, 3, 3), l['id'])
+            self.assertTrue(all(WORD.search(d['text']) and d['mark'] for d in l['demos']), l['id'])
+            for q in l['quiz']:
+                self.assertTrue(WORD.search(q['audio']) and q['prompt'], l['id'])
+                self.assertTrue(0 <= q['answer'] < len(q['options']) and len(set(q['options'])) == len(q['options']), l['id'])
+            self.assertGreater(len({q['answer'] for q in l['quiz']}), 1, l['id'])  # the right answer is not always in one place
+
+    def test_wording_and_topics(self):
+        for l in self.lessons:
+            text = json.dumps(l, ensure_ascii=False)
+            for bad in ('官方', '真题', '保过'):
+                self.assertNotIn(bad, text, l['id'])
+            body = ' '.join([d['text'] for d in l['demos']] + l['shadow'] + [q['audio'] for q in l['quiz']])
+            self.assertEqual(tg.hits({'title': l['title'], 'summary_zh': l['rule'] + l['tip'], 'body': body}), [], l['id'])
+
 class WordGroupTextTests(unittest.TestCase):
     def setUp(self):
         self.books = json.loads((DATA / 'wordgroups.json').read_text(encoding='utf-8'))['books']
