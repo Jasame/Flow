@@ -5275,8 +5275,9 @@ def shell_run(pw):
                       'result': {'strength': '说得流利。', 'next': ['多用连接词'], 'transcript': 'I very like my hometown.',
                                  'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}}
         for rec_id, stand in (('j66', write_rec), ('a55', assess_rec)):
-            url = lambda u, rec_id=rec_id: '/api/next/history/' + rec_id in u
-            pg.route(url, lambda route, stand=stand: route.fulfill(json=stand))
+            # (one-argument callables: Playwright hands a two-argument route handler the request as its second)
+            url = (lambda rid: lambda u: '/api/next/history/' + rid in u)(rec_id)
+            pg.route(url, (lambda body: lambda route: route.fulfill(json=body))(stand))
             go(pg, '#/history/' + rec_id); pg.wait_for_selector('#view .hist-foot', timeout=8000); pg.wait_for_timeout(300)
             got = pg.evaluate("""() => ({ h1: document.querySelector('#view h1').textContent.trim(), blocks: [...document.querySelectorAll('#view .hist-blk h2, #view h2')].map(h => h.textContent.trim()),
               folds: [...document.querySelectorAll('#view .hist-fold summary span:first-child')].map(x => x.textContent.trim()), del: !!document.getElementById('histDel'),
