@@ -371,8 +371,9 @@ def recall_answer(c, uid, data, now=None):
         return {'error': '没有这道题'}, 404
     opts, at = got
     result = -1 if choice is None else int(choice == at)
-    c.execute('INSERT OR IGNORE INTO next_heard(user_id, day, lesson, kind, ref, word, count, seconds, created) VALUES(?,?,?,?,?,?,?,?,?)',
-              (uid, _day_of(now).isoformat(), f"{RECALL}:{gap}:{q['group']}", RECALL, str(card), r['text'], result, 0, now))
+    if not c.execute('INSERT OR IGNORE INTO next_heard(user_id, day, lesson, kind, ref, word, count, seconds, created) VALUES(?,?,?,?,?,?,?,?,?)',
+                     (uid, _day_of(now).isoformat(), f"{RECALL}:{gap}:{q['group']}", RECALL, str(card), r['text'], result, 0, now)).rowcount:
+        return {'error': '这道题已经答过了'}, 409  # two taps at once: the first stays, and is what was shown
     c.commit()
     return {'ok': True, 'correct': result == 1, 'answer': opts[at]}, 200
 
