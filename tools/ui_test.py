@@ -3792,7 +3792,8 @@ def sprint_run(pw):
             go(pg, '#/exam'); pg.wait_for_timeout(300)
             tr = pg.evaluate("""() => { const s = document.querySelector('.trend-chart.big svg'); if (!s) return null; const r = s.getBoundingClientRect();
               return [document.querySelectorAll('.trend-chart.big circle').length, Math.round(r.right) <= innerWidth, document.querySelectorAll('.trend-parts .tp').length]; }""")
-            check(dev, f'{size} hub: the score trend has four sets and three parts, inside the screen', tr == [4, True, 3], tr)
+            # (四级整套 since 0029: 听力、选词填空、长篇匹配、仔细阅读 marked here; 写作、翻译 by the AI, not in these sets)
+            check(dev, f'{size} hub: the score trend has four sets and four parts, inside the screen', tr == [4, True, 4], tr)
             check(dev, f'{size}: no script errors', not errs, errs[:3])
             ctx.close()
         # 练习's 复习单词 (B9's audit 第 1 条): today's new words are said as new, not 「到期」 (this learner: new words,
