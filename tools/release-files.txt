@@ -411,6 +411,7 @@ flow/tests/test_guardian_sweep.py
 flow/tests/test_guide.py
 flow/tests/test_harmony_link_console.py
 flow/tests/test_history.py
+flow/tests/test_identity_privacy.py
 flow/tests/test_ielts_speaking.py
 flow/tests/test_inapp_audio.py
 flow/tests/test_lab.py
