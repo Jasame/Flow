@@ -3,7 +3,7 @@ read back from what is already kept. Nothing new is stored.
 
 - lab_jobs: each AI result as the practice page got it (lab_service.run_job), kept 180 days (ai_quota.JOB_KEEP_DAYS).
   One record is one finished practice: a dialog's end (its rounds are the turns before it), the IELTS feedback (Part 1's
-  answers are the rows before it), and each retelling, essay, translation and rewrite.
+  answers are the rows before it), and each retelling, essay, translation, rewrite and 写作批改 (writing_service).
 - next_assess and next_exam_results: in the list only. They are results, and are not deleted here.
 
 Deleting a record takes its rows (a dialog's rounds with it), the disputes on it and the copy the old dispute route
@@ -21,7 +21,7 @@ import ui_lang
 
 JOB_KINDS = {'next-dialog': 'dialog', 'next-ielts': 'ielts', 'next-retell': 'retell', 'next-essay': 'essay',
              'next-translate': 'translate', 'next-rewrite': 'rewrite', 'next-shadow': 'shadow', 'next-say': 'say',
-             'next-two-check': 'two'}
+             'next-two-check': 'two', 'next-writing': 'write'}
 JOB_OF = {v: k for k, v in JOB_KINDS.items()}
 KINDS = tuple(JOB_KINDS.values()) + ('assess', 'exam')
 TYPES = ('speaking', 'writing', 'translation', 'assess', 'exam')
@@ -45,7 +45,7 @@ def _daily(col, kind, rows=False):
 # The row that is the record: a dialog's end has a summary, IELTS's feedback the four criteria; every row of the others.
 # CASE first, so a row that is not JSON is never read as JSON.
 _JSON = "CASE WHEN json_valid(result) THEN json_type(result,'$.%s') END IS NOT NULL"
-RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite')"
+RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite','next-writing')"
           " OR (kind='next-dialog' AND " + _JSON % 'summary' + ")"
           " OR (kind='next-ielts' AND " + _JSON % 'criteria' + ")"
           + ''.join(" OR (kind='%s' AND %s AND id=(SELECT MAX(g.id) FROM lab_jobs g WHERE g.user_id=lab_jobs.user_id"
@@ -55,13 +55,15 @@ RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite')
           + ")")
 DAY_SQL = "date(created+28800,'unixepoch')"  # the Beijing day of a row
 TYPE_SQL = {'speaking': "(kind IN ('next-dialog','next-ielts','next-shadow','next-say') OR (kind IN ('next-retell','next-two-check') AND skill='speaking'))",
-            'writing': "(kind IN ('next-essay','next-rewrite') OR (kind IN ('next-retell','next-two-check') AND skill!='speaking'))",
-            'translation': "kind='next-translate'"}
+            'writing': "(kind IN ('next-essay','next-rewrite') OR (kind IN ('next-retell','next-two-check') AND skill!='speaking')"
+                       " OR (kind='next-writing' AND skill NOT IN ('speaking','translation')))",
+            'translation': "(kind='next-translate' OR (kind='next-writing' AND skill='translation'))"}
 
 LABELS = {'scene': ('口语情景', 'Speaking scene'), 'dialog': ('对话', 'Dialogue'), 'ielts': ('雅思口语', 'IELTS speaking'),
           'retell': ('复述', 'Retelling'), 'essay': ('作文批改', 'Essay feedback'), 'translate': ('翻译', 'Translation'),
           'rewrite': ('仿写', 'Rewriting'), 'shadow': ('跟读', 'Shadowing'),
-          'say': ('单词读音', 'Word sounds'), 'two': ('听两句答一句', 'Two lines, one reply'), 'assess': ('能力测评', 'Skill test'), 'exam': ('考试练习', 'Exam practice')}
+          'say': ('单词读音', 'Word sounds'), 'two': ('听两句答一句', 'Two lines, one reply'), 'assess': ('能力测评', 'Skill test'), 'exam': ('考试练习', 'Exam practice'),
+          'write': ('写作批改', 'Writing feedback'), 'zh2en': ('中译英', 'Chinese to English')}
 VERDICTS = {'natural': ('自然', 'Natural'), 'minor': ('小改', 'Small fixes'), 'rewrite': ('要重写', 'Rewrite')}
 SKILLS_EN = {'listening': 'Listening', 'reading': 'Reading', 'vocab': 'Vocabulary', 'grammar': 'Grammar',
              'speaking': 'Speaking', 'writing': 'Writing'}
@@ -249,6 +251,9 @@ def _title(c, uid, pack, cache):
     t = ''
     if pack == 'daily-line':
         t = ui_lang.L('今日好句', 'Line of the day')
+    elif pack.startswith('write-'):  # 写作批改 (writing_service): what was written, by its type; 中译英 is its own label
+        ws = __import__('writing_service')
+        t = ui_lang.L(ws.TYPES[pack[6:]], ws.TYPES_EN[pack[6:]]) if pack[6:] in ws.TYPES and pack != 'write-zh2en' else ''
     elif pack.startswith('scene-'):
         s = __import__('scenarios').SCENES.get(pack[6:])
         t = ui_lang.L(s[1], s[2]) if s else ''
@@ -267,6 +272,8 @@ def _title(c, uid, pack, cache):
 
 
 def _label(kind, pack):
+    if kind == 'write' and pack == 'write-zh2en':
+        return _L(LABELS['zh2en'])
     return _L(LABELS['scene' if kind == 'dialog' and (pack or '').startswith('scene-') else kind])
 
 
@@ -286,6 +293,10 @@ def _score(kind, r):
         if r.get('level'):
             return r['level']
         return '%d/20' % sum(r['scores'].values()) if isinstance(r.get('scores'), dict) else ''  # out of 20, not 100 like the others
+    if kind == 'write':  # 四六级作文: its band of 15; the others their four scores out of 20, as an essay's
+        if isinstance(r.get('band'), dict) and r['band'].get('range'):
+            return ui_lang.L('%s 分档' % r['band']['range'], 'Band %s/15' % r['band']['range'])
+        return '%d/20' % sum(r['scores'].values()) if isinstance(r.get('scores'), dict) else ''
     if kind == 'rewrite' and r.get('verdict') in VERDICTS:
         return _L(VERDICTS[r['verdict']])
     return ''
@@ -330,6 +341,8 @@ def _again(c, uid, kind, pack):
         return '#/radar/test/' + pack if pack in ('listening', 'reading', 'speaking', 'writing') else '#/radar/test'
     if kind == 'exam':
         return '#/exam/' + quote(pack, safe='')
+    if kind == 'write':  # 写作批改: its page, on the same type (#/write/<type>)
+        return '#/write/' + quote(pack[6:], safe='') if pack.startswith('write-') else '#/write'
     if kind in OUTPUT and nx._pack_row(c, uid, pack):
         return '#/m/' + quote(pack, safe='') + '/output' + ('/' + OUTPUT[kind] if OUTPUT[kind] else '')
     return ''
@@ -419,7 +432,7 @@ def _job_item(c, uid, row, cache, r=None, rounds=None):
                 'score': ui_lang.L('平均 %d 分' % round(sum(scored) / len(scored)), 'avg %d' % round(sum(scored) / len(scored))) if scored else '',
                 'note': note, 'round': None, 'open': '', 'items': items}
     typ = 'speaking' if kind in ('dialog', 'ielts') or (kind == 'retell' and row['skill'] == 'speaking') else \
-        'translation' if kind == 'translate' else 'writing'
+        'translation' if kind == 'translate' or (kind == 'write' and row['skill'] == 'translation') else 'writing'
     return {'id': 'j%d' % row['id'], 'kind': kind, 'type': typ, 'title': _title(c, uid, row['pack'] or '', cache),
             'label': _label(kind, row['pack']), 'at': int(row['created']), 'day': _day(row['created']),
             'score': _score(kind, r), 'note': _note(kind, r, rounds), 'round': _round(c, uid, row), 'open': ''}

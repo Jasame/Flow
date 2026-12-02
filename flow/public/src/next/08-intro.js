@@ -53,14 +53,20 @@
       <g class="ip d2"><rect class="fr" x="44" y="138" width="192" height="58" rx="14"/><path class="lns" d="M62 154h40"/><path class="axis" d="M70 178h140"/>
         <circle class="hl knob" cx="80" cy="178" r="9"/></g></svg>`,
   };
-  // the steps; setup: only when there is no profile yet; tab: which place of the tab bar (今日 练习 能力 单词 我的), -1 all
-  function introSteps(setup) {
+  // the steps; setup: only when there is no profile yet; tab: which place of the tab bar (今日 练习 能力 单词 我的), -1 all.
+  // 新手引导缩短 (PRODUCT-CHANGES 2, 2026-11-27: thirteen steps felt long to all three testers): a new learner gets 欢迎,
+  // 学英语为了什么, 想到什么水平 (with 每天大概多久 and the exam's date) and 都设好了; the ten places are offered there
+  // (「看看各个地方（1 分钟）」), not played. An account that has its goals already gets 都设好了 alone; 我的 → 帮助 (again)
+  // plays the places. from: a place left half way, so the places come after 都设好了 again.
+  function introSteps(setup, again, from) {
     const left = typeof KNOW === 'object' && KNOW.side() === 'left';
     const all = [
       { id: 'hello', setup: true },
       { id: 'who', setup: true, ask: true, phase1: true },  // 你现在是…… (第一期, the 内测版 only; 09-identity.js)
       { id: 'goals', setup: true, ask: true },
       { id: 'aim', setup: true, ask: true },
+      { id: 'pace', setup: true, ask: true },  // 一周几天、每天多久 and the exam's date: 想达到什么水平 had no room left for them on a small phone
+      { id: 'ready', end: true },
       { id: 'tabs', tab: -1, t: '底下五个地方', d: '今日、练习、能力、单词、我的。每天打开先看「今日」，别的随时点过去。', art: INTRO_ART.tabs },
       { id: 'today', tab: 0, t: '每天从「今日」开始', d: '今天的计划从上往下做，做完一项打一个勾。右上角能换成卡片的样子，长按一张卡片可以调整顺序。', art: INTRO_ART.today },
       { id: 'practice', tab: 1, t: '练习：想练哪样点哪样', d: '语法、听和读、说和写、单词、考试分成几块。最上面「今天建议」告诉你先练什么。', art: INTRO_ART.practice },
@@ -73,23 +79,31 @@
       { id: 'report', tab: 4, t: '周报', d: '最近 7 天学了几天、学了什么、哪里进步了，一页看完，还能存成一张图分享。在「我的」最上面点开。', art: INTRO_ART.report },
       { id: 'habits', tab: 4, t: '使用习惯', d: '今日的样子、主题色、「认识」放哪边、字号这些，都在「我的 → 使用习惯」一页里改。', art: INTRO_ART.habits },
     ];
-    return all.filter(s => (!s.phase1 || phase1On()) && (setup || !s.setup));
+    // 你现在是…… (who) only where 第一期 is on (phase1On, the 内测版); the places after 都设好了 only when asked for
+    const shown = s => !s.phase1 || phase1On();
+    const places = all.filter(introTour);
+    if (again) return places;
+    const head = all.filter(s => shown(s) && ((setup && s.setup) || s.end));
+    return places.some(s => s.id === from) ? head.concat(places) : head;
   }
+  // 「我是零基础，从头开始」 (PRODUCT-CHANGES 3): the level to reach A2, 中文辅助 on (07-prefs.js); here and on the one-page form
+  const ZERO_START = ['我是零基础，从头开始', '从最简单的句子学起：听和读的句子下面有中文，AI 用中文给你讲'];
+  const INTRO_MINUTES = [5, 10, 20, 30];  // 每天大概多久 (next_service.MINUTES has these and more, for 我的 → 学习目标和水平)
   const INTRO = { el: null, steps: [], i: 0, done: null, prev: null, st: null, again: false, busy: false, tab: null, demo: 0, res: 0 };
   // how it moves (B9 and A0, 2026-11-26: 「新手引导是要有流畅的动画的哦」): both steps at once, fast then slow
   const INTRO_EASE = 'cubic-bezier(.2,.8,.2,1)', INTRO_MS = 300;
   // where it was left (this browser): the step's id and whose it was
   const introWho = () => (S.user ? 'u' + S.user.id : 'guest');
   function introLeftAt() { const a = load('flow-intro-at'); return a && a.who === introWho() ? a.id : ''; }
-  const introTour = s => !s.setup;  // a step of the places: picture, title, sentence, and the one shared button
+  const introTour = s => !s.setup && !s.end;  // a step of the places: picture, title, sentence, and the one shared button
 
   // opts: { setup: from 欢迎, again: 我的 → 帮助, from: a step's id to go on from }; done(result, step, again)
   function introStart(opts, done) {
     if (INTRO.el) return;
-    const steps = INTRO.steps = introSteps(!!opts.setup);
+    const steps = INTRO.steps = introSteps(!!opts.setup, !!opts.again, opts.from);
     INTRO.done = done; INTRO.again = !!opts.again; INTRO.prev = document.activeElement;
     INTRO.i = Math.max(0, steps.findIndex(s => s.id === opts.from)); INTRO.tab = null; INTRO.busy = false;
-    INTRO.st = INTRO.st || { goals: [], exam: '', target: '', days: 0, picked: false, dayPicked: false, identity: null, grade: null, goalsTouched: false };
+    INTRO.st = INTRO.st || { goals: [], exam: '', target: '', days: 0, picked: false, dayPicked: false, identity: null, grade: null, goalsTouched: false, minutes: 0, date: '', zero: false };
     const el = INTRO.el = document.createElement('div');
     el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'introT'); el.tabIndex = -1;
     // the tab bar's own icons and names, in its place at the bottom (nothing to tap: it only shows where things are)
@@ -117,6 +131,7 @@
     if (a === 'skip') introEnd('skip');
     else if (a === 'back') introBack();
     else if (a === 'next') introNext();
+    else if (a === 'places') introPlaces();
     else if (a === 'login' || a === 'reg') { introEnd('later'); openLogin('', a === 'reg' ? 'reg' : ''); }
   }
   function introKey(e) {
@@ -138,7 +153,8 @@
     const el = INTRO.el; if (!el) return;
     const stage = el.querySelector('.intro-stage'), probe = document.createElement('div');
     probe.className = 'intro-step intro-place intro-probe'; probe.setAttribute('aria-hidden', 'true');
-    probe.innerHTML = INTRO.steps.filter(introTour).map(s => introStepHTML(s)).join('');
+    // (the ten places, whether or not they are in the steps yet: 0023 offers them on 都设好了, and the setting steps sit by the same gap)
+    probe.innerHTML = introSteps(false, true).map(s => introStepHTML(s)).join('');
     stage.appendChild(probe);
     if (uiLang() === 'en') enTree(probe);  // measured right away: in English before the observer's turn
     INTRO.res = Math.max(...[...probe.querySelectorAll('.intro-body')].map(b => b.offsetHeight), 0);
@@ -152,7 +168,7 @@
   function introMake(i) {
     const s = INTRO.steps[i], page = document.createElement('section');
     // (想达到什么水平 is short: it sits down by the button too, B9; 学英语为了什么 fills its room from the top)
-    page.className = 'intro-step' + (s.ask ? ' ask' : '') + (s.id === 'aim' ? ' low' : '') + (introTour(s) ? ' intro-place' : '') + (s.id === 'hello' ? ' intro-hello' : '');
+    page.className = 'intro-step' + (s.ask ? ' ask' : '') + (s.id === 'aim' || s.id === 'pace' ? ' low' : '') + (introTour(s) ? ' intro-place' : '') + (s.id === 'hello' || s.end ? ' intro-hello' : '');
     page.dataset.k = String(i);
     page.innerHTML = introStepHTML(s);
     if (uiLang() === 'en') enTree(page);  // its title and sentence are read right away (introSettle's announce)
@@ -198,14 +214,15 @@
     if (!first || INTRO.i) announce(zhEn(`第 ${INTRO.i + 1} 步，共 ${n} 步：${tt}。${dd}`, `Step ${INTRO.i + 1} of ${n}: ${tt}${/[.?!]$/.test(tt) ? '' : '.'} ${dd}`));  // i18n: keep
     introDemo(page);
   }
-  // under the button: 注册 and 登录 on 欢迎 (a guest), what is still to choose on 学英语为了什么
+  // under the button: 注册 and 登录 on 欢迎 (a guest), what is still to choose on 学英语为了什么, the places on 都设好了
   function introUnder() {
     const el = INTRO.el; if (!el) return;
     const s = INTRO.steps[INTRO.i], u = el.querySelector('.intro-under'), b = el.querySelector('.intro-go .intro-next');
     const st = INTRO.st, ok = s.id !== 'goals' || introGoalsOk();
     b.disabled = !ok || INTRO.busy;
     const html = s.id === 'hello' && !S.user ? '<div class="intro-acct"><button type="button" data-intro="reg" data-tap="intro-reg">注册账号</button><button type="button" data-intro="login" data-tap="intro-login">已有账号？登录</button></div>'
-      : s.id === 'goals' && !ok ? `<p class="intro-need">${!st.goals.length ? '先选一个' : '再选一个考试'}</p>` : '';
+      : s.id === 'goals' && !ok ? `<p class="intro-need">${!st.goals.length ? '先选一个' : '再选一个考试'}</p>`
+      : s.end && INTRO.i === INTRO.steps.length - 1 ? '<div class="intro-acct"><button type="button" data-intro="places" data-tap="intro-places">看看各个地方（1 分钟）</button></div>' : '';
     if (u.dataset.was !== html) { u.innerHTML = html; u.dataset.was = html; }
   }
   // the progress bar and the tab bar's mark: at step i, or part of the way (p, 0–1) to step j while a finger drags
@@ -250,7 +267,7 @@
   function introCanGo(j) {
     const steps = INTRO.steps, s = steps[INTRO.i], t = steps[j];
     if (!t || j === INTRO.i) return false;
-    if (j > INTRO.i) return s.id === 'goals' ? introGoalsOk() : s.id !== 'aim';
+    if (j > INTRO.i) return s.id === 'goals' ? introGoalsOk() : s.id !== 'pace';
     return !(t.setup && !s.setup && hasProfile());
   }
 
@@ -355,6 +372,12 @@
 </div>`;
     }
     const M = S.meta || {}, st = INTRO.st;
+    if (s.end) {
+      return `<div class="intro-body"><h2 class="intro-t intro-big">都设好了</h2>
+        <p class="intro-d">${zhEn(`${st.minutes ? `每天大概 ${st.minutes} 分钟，` : ''}从「今日」的第一项开始，做完一项打一个勾。想先认一认各个地方，点下面的「看看各个地方」。`,
+          `${st.minutes ? `About ${st.minutes} minutes a day. ` : ''}Start with the first item in Today and tick each one off. To see where everything is first, tap "Look around" below.`)}</p>
+</div>`;
+    }
     if (s.id === 'who') {
       return `<div class="intro-body wg"><h2 class="intro-t">你现在是……</h2>
         <p class="intro-d">选填，用来给你排更合适的路线。不想说也可以，以后在「我的」里随时改。</p>${identityHTML(st.identity, st.grade)}</div>`;
@@ -372,10 +395,19 @@
     if (s.id === 'aim') {
       return `<div class="intro-body wg"><h2 class="intro-t">想达到什么水平？</h2>
         <p class="intro-d">按你的目标推荐了一档，可以改。现在的水平不用先测，以后在「能力」里测一下更准。</p>
+        <div class="intro-opts wg-goals intro-zero"><button class="opt" type="button" data-iz aria-pressed="${st.zero}"><span class="l">${ZERO_START[0]}</span><span class="d">${ZERO_START[1]}</span>
+          <svg class="ck" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg></button></div>
         <div class="intro-opts wg-targets" role="radiogroup" aria-label="想达到什么水平">${(M.targets || []).map(x => `<button class="opt" type="button" role="radio" data-it="${esc(x.id)}" aria-checked="false">
           <b>${esc(x.id)}</b><span class="d">${esc(x.label)}</span><span class="rec" hidden>推荐</span></button>`).join('')}</div>
-        <h3 class="intro-h" id="introDaysH">一周大概能学几天？</h3>
+</div>`;
+    }
+    if (s.id === 'pace') {
+      return `<div class="intro-body wg"><h2 class="intro-t" id="introDaysH">一周大概能学几天？</h2>
         <div class="chips intro-days" role="radiogroup" aria-labelledby="introDaysH">${[2, 3, 4, 5, 6, 7].map(d => `<button class="chip" type="button" role="radio" data-id="${d}" aria-checked="false">${d} 天</button>`).join('')}</div>
+        <h3 class="intro-h" id="introMinH">每天大概多久？</h3>
+        <div class="chips intro-days" role="radiogroup" aria-labelledby="introMinH">${INTRO_MINUTES.map(m => `<button class="chip" type="button" role="radio" data-im="${m}" aria-checked="${m === st.minutes}">${m} 分钟</button>`).join('')}</div>
+        <div class="intro-date" hidden><h3 class="intro-h"><label for="introDateIn">考试日期（选填，不确定可以先空着）</label></h3>
+          <input type="date" id="introDateIn" min="${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}" value="${esc(st.date)}"></div>
 </div>`;
     }
     return `<div class="intro-body"><div class="intro-art" aria-hidden="true">${s.art}</div>
@@ -421,13 +453,25 @@
     } else if (s.id === 'aim') {
       const suggest = () => (M.target_for || {})[hasExam() && st.exam ? st.exam : st.goals[0]] || 'B1';
       if (!st.picked) st.target = suggest();
-      if (!st.dayPicked) st.days = hasExam() ? 5 : 4;
       const sync = () => {
         page.querySelectorAll('[data-it]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.it === st.target)); b.querySelector('.rec').hidden = b.dataset.it !== suggest(); });
-        page.querySelectorAll('[data-id]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.id) === st.days)));
+        page.querySelector('[data-iz]').setAttribute('aria-pressed', String(st.zero));
       };
-      page.querySelectorAll('[data-it]').forEach(b => b.onclick = () => { st.target = b.dataset.it; st.picked = true; sync(); });
+      page.querySelectorAll('[data-it]').forEach(b => b.onclick = () => { st.target = b.dataset.it; st.picked = true; st.zero = st.zero && st.target === 'A2'; sync(); });
+      // 我是零基础，从头开始 (PRODUCT-CHANGES 3): A2, and 中文辅助 on once saved; another target takes it off
+      page.querySelector('[data-iz]').onclick = () => { st.zero = !st.zero; if (st.zero) { st.target = 'A2'; st.picked = true; } sync(); };
+      sync();
+    } else if (s.id === 'pace') {
+      if (!st.dayPicked) st.days = hasExam() ? 5 : 4;
+      const sync = () => {
+        page.querySelectorAll('[data-id]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.id) === st.days)));
+        page.querySelectorAll('[data-im]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.im) === st.minutes)));
+        page.querySelector('.intro-date').hidden = !(hasExam() && st.exam);
+      };
       page.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { st.days = Number(b.dataset.id); st.dayPicked = true; sync(); });
+      // 每天大概多久: none chosen until tapped (我的 then says 还没设); 考试日期 optional, left empty when not known
+      page.querySelectorAll('[data-im]').forEach(b => b.onclick = () => { st.minutes = Number(b.dataset.im); sync(); });
+      page.querySelector('.intro-date input').onchange = e => { st.date = e.target.value; };
       sync();
     }
   }
@@ -436,17 +480,25 @@
     if (!INTRO.el || INTRO.busy) return;
     if (INTRO.i === INTRO.steps.length - 1) { introEnd('done'); return; }
     if (s.id === 'goals' && !introGoalsOk()) return;
-    if (s.id === 'aim') {  // the profile, as the one-page form saves it; then 今日 is drawn under the steps still to come
+    if (s.id === 'pace') {  // the profile, as the one-page form saves it; then 今日 is drawn under the steps still to come
       const st = INTRO.st, exam = st.goals.includes('exam') ? st.exam : '';
       const prof = { goal: st.goals[0], goals: st.goals, target: st.target, level: S.placed || below(st.target), level_source: S.placed ? 'placed' : 'guess',
-                     themes: [], minutes: 10, exam, exam_date: '', weekly_goal: st.days,
+                     themes: [], exam, exam_date: exam ? st.date : '', weekly_goal: st.days, ...(st.minutes ? { minutes: st.minutes } : {}),
                      ...(phase1On() ? { identity: st.identity || null, grade: st.grade || null } : {}) };
       const b = INTRO.el.querySelector('.intro-go .intro-next'); INTRO.busy = true; b.disabled = true;
       try { await welcomeSave(prof, false); } catch (x) { INTRO.busy = false; if (b) b.disabled = false; toast(x.message); return; }
       if (phase1On()) TIPS.mark('identity');  // asked here (不想说 too): 今日 does not ask again
+      if (st.zero) setZhHelp(true);  // (after the profile: the account keeps it there)
       INTRO.busy = false;
       if (location.hash !== '#/') location.hash = '#/';
     }
+    introGo(INTRO.i + 1);
+  }
+  // 看看各个地方（1 分钟） on 都设好了: the ten places after it, from the first
+  function introPlaces() {
+    if (!INTRO.el || INTRO.busy || INTRO.steps.some(introTour)) return;
+    INTRO.steps = INTRO.steps.concat(introSteps(false, true));
+    introLayout();
     introGo(INTRO.i + 1);
   }
   // result: 'done' (the last step), 'skip', or 'later' (to 登录 / 注册: the steps go on after it, from where they were)

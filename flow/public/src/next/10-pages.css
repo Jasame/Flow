@@ -58,6 +58,14 @@
 .line.now{background:var(--green-soft);border-color:var(--green-line)}
 .line .txt{font-family:var(--serif);font-size:18px;line-height:1.6}
 .line .txt.blind{color:transparent;text-shadow:0 0 9px var(--ink);text-shadow:0 0 9px color-mix(in srgb,var(--ink) 55%,transparent);-webkit-user-select:none;user-select:none}
+/* 中文辅助 (07-prefs.js zhHelp): a sentence's Chinese under it, on 听 (in its line, blurred with it in 只听不看) and 读 */
+.line-zh,.sent-zh{-webkit-user-select:none;user-select:none;display:block;font-family:var(--sans);font-size:14.5px;line-height:1.6;color:var(--muted)}
+.line-zh{margin-top:2px}
+/* 只听不看: the Chinese under a line is blurred with it (its own color had kept it readable, 2026-12-01 audit) */
+.line .txt.blind .line-zh{color:transparent}
+.text.zh-help .sent{display:block}
+.sent-zh{margin:1px 0 10px 2px}
+.zh-help-note{margin:4px 0}
 .selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--sab));z-index:40;background:var(--ink);color:var(--bg);border-radius:99px;padding:6px 6px 6px 14px;display:flex;align-items:center;gap:8px;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
 .selbar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;font-family:var(--serif)}
 .selbar button{border:0;border-radius:99px;background:var(--fill);color:var(--on-fill);font-weight:700;padding:8px 14px}

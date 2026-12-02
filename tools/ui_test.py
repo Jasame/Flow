@@ -40,7 +40,7 @@ DEVICES = {
 }
 PAGES = ['#/', '#/library', f'#/m/{PID}/listen', f'#/m/{PID}/read', f'#/m/{PID}/check', f'#/m/{PID}/output', f'#/m/{PID}/output/retell',
          f'#/m/{PID}/output/dialog', f'#/m/{PID}/output/translate', f'#/m/{PID}/output/essay', '#/cards', '#/cards/mistake', '#/vocab/plan',
-         '#/vocab/test', '#/review', '#/sounds', '#/sounds/th-s', '#/report', '#/me', '#/import', '#/graph', '#/graph/voice-basic', '#/graph/emph-inversion', '#/welcome/edit',
+         '#/vocab/test', '#/review', '#/sounds', '#/sounds/th-s', '#/write/email', '#/write/zh2en', '#/report', '#/me', '#/import', '#/graph', '#/graph/voice-basic', '#/graph/emph-inversion', '#/welcome/edit',
          '#/placement', '#/exam', '#/exam/cet6', '#/series/lighthouse-ledger', '#/m/v5-culture-c1-lighthouse-ledger-1/read',
          '#/mix', '#/mix/pair/tense-past,tense-perfect', '#/graph/link-contrast',
          '#/easy', '#/words/confuse', '#/words/confuse/borrow-lend,make-do', '#/speak', '#/speak/cafe-order', '#/speak/ielts', '#/speak/ielts/p1-mornings', '#/speak/ielts/p2-skill', '#/growth', '#/series/a-new-term',
@@ -1982,7 +1982,7 @@ def ux_run(pw):
         start = pg.evaluate('location.hash')
         nx = INTRO_NEXT
         pg.wait_for_selector('.intro.in', timeout=8000); pg.click(nx); pg.wait_for_timeout(450)
-        pg.click('[data-ig="daily"]'); pg.click(nx); pg.wait_for_timeout(450); pg.click(nx)
+        pg.click('[data-ig="daily"]'); pg.click(nx); pg.wait_for_timeout(450); pg.click(nx); pg.wait_for_timeout(450); pg.click(nx)  # 想达到什么水平, 一周几天
         pg.wait_for_function("() => location.hash === '#/'", timeout=6000); pg.click('.intro [data-intro=skip]'); settle(pg)
         today = pg.query_selector('#view .hello') is not None
         pg.goto(BASE + f'/#/m/{PID}/read'); settle(pg)
@@ -3437,7 +3437,8 @@ def updates_run(pw):
 
 
 # ---- 新手引导 v2 (08-intro.js, 08-tour.js, tour_service.py): one step at a time over the whole screen; a new learner
-# first 欢迎, 学英语为了什么 and 想到什么水平, then one step per place of the app with a copy of the tab bar walking along
+# first 欢迎, 学英语为了什么 and 想到什么水平 (with 每天大概多久), then 都设好了; from there, if asked (「看看各个地方」),
+# one step per place of the app with a copy of the tab bar walking along (PRODUCT-CHANGES 2, 2026-11-27)
 INTRO_JS = """() => { const t = document.querySelector('.intro'); if (!t) return null;
   const s = t.querySelector('.intro-step.cur'), b = t.querySelector('.intro-go .intro-next'), r = b ? b.getBoundingClientRect() : null;
   return {title: s && s.querySelector('.intro-t').textContent, next: b && b.textContent.trim(), dis: !!b && b.disabled,
@@ -3452,6 +3453,7 @@ INTRO_JS = """() => { const t = document.querySelector('.intro'); if (!t) return
 # the places, in the order of the tab bar (今日, 周报 and 使用习惯 wait for their pull requests: a plain 等合并 there)
 INTRO_PLACES = ['底下五个地方', '每天从「今日」开始', '练习：想练哪样点哪样', '考试练习', '能力：看看差在哪', '单词和错题本', '我的', '我的进步', '周报', '使用习惯']
 INTRO_TABS = ['', '今日', '练习', '练习', '能力', '单词', '我的', '我的', '我的', '我的']
+INTRO_READY, INTRO_PLACES_BTN = '都设好了', '看看各个地方（1 分钟）'  # the last of the setting steps, and what it offers under its button
 TOUR_JS = """() => { const t = document.querySelector('.tour'); if (!t) return null;
   const tip = t.querySelector('.tour-tip'), hole = t.querySelector('.tour-hole'), r = tip.getBoundingClientRect(), h = hole.getBoundingClientRect();
   return {n: (t.querySelector('.tour-n') || {}).textContent, title: (t.querySelector('#tourT') || {}).textContent, text: (t.querySelector('#tourD') || {}).textContent,
@@ -3464,13 +3466,13 @@ NO_INTRO = "try { localStorage.setItem('flow-intro', JSON.stringify('skip')); } 
 
 
 def tour_run(pw):
-    """新手引导 v2: a new account sees it on 今日 at once (375 px, a small iPhone): ten steps from 底下五个地方, the button
-    in one place on every step, the tab bar's copy marking each step's place (all five alike on the first); closed half
+    """新手引导 v2: a new account sees it on 今日 at once (375 px, a small iPhone): 都设好了, which offers the places
+    (「看看各个地方（1 分钟）」): ten steps from 底下五个地方, the button in one place on every step, the tab bar's copy marking each step's place (all five alike on the first); closed half
     way, it goes on from that step; the last button puts a ring round today's first task; it does not come back (not on
     reload, not on another phone); an older account never sees it; 我的 → 帮助 → 「再看一遍新手引导」 plays it again
     at 390 px (← → and 跳过) and on a computer, dark, with reduced motion; the focus stays in it. A guest's first opening
-    starts with 欢迎, 学英语为了什么 and 想到什么水平, which save the choices as the one-page form does; 跳过 on 欢迎 leaves
-    that form. A 老师账号 keeps its own three on 我的班级, and 跳过 ends it for good."""
+    starts with 欢迎, 学英语为了什么 and 想到什么水平, which save the choices as the one-page form does (每天 20 分钟 then
+    shows in 我的), then 都设好了; 跳过 on 欢迎 leaves that form. A 老师账号 keeps its own three on 我的班级, and 跳过 ends it for good."""
     dev = 'tour'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv, args=['--mute-audio'])
     small = dict(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN')
@@ -3520,17 +3522,21 @@ def tour_run(pw):
         return seen
 
     try:
-        # a new account, a small iPhone: it shows by itself, from 底下五个地方 (the account has its goals already)
+        # a new account, a small iPhone: it shows by itself, 都设好了 alone (the account has its goals already), the places
+        # one tap away under the button
         ctx, pg = open_('tour', small)
         first = shown(pg)
-        check(dev, '375 px: a new account sees it on 今日 by itself, a modal dialog with its title, the focus in it',
-              bool(first) and first['role'] == 'dialog' and first['modal'] == 'true' and first['named'] and first['focus'] and first['title'] == INTRO_PLACES[0], first)
+        check(dev, '375 px: a new account sees it on 今日 by itself, a modal dialog with its title, the focus in it: 都设好了, the places offered',
+              bool(first) and first['role'] == 'dialog' and first['modal'] == 'true' and first['named'] and first['focus'] and first['title'] == INTRO_READY
+              and first['next'] == '开始学习' and first['acct'] == [INTRO_PLACES_BTN] and not first['bar'], first)
         check(dev, 'one notice at a time: the first day 「语流更新了」 and the reminders step aside, a 公告 while it is open',
               bool(first) and first['day'] and pg.evaluate("""() => { const v = document.getElementById('view'), x = [];
                 for (const [id, cls] of [['notice', 'notice'], ['updCard', 'notice'], ['announce', 'notice']]) {
                   let e = document.getElementById(id); if (!e) { e = document.createElement('div'); e.id = id; e.className = cls; e.textContent = 'x'; v.appendChild(e); x.push(e); }
                   if (getComputedStyle(e).display !== 'none') return false; }
                 x.forEach(e => e.remove()); return true; }"""))
+        if first:
+            pg.click('.intro [data-intro=places]'); pg.wait_for_timeout(450)
         steps = tour_run_tour(pg, '375', 0, 3, shots=True) if first else []
         # closed half way (on 考试练习): the next opening goes on from there
         pg.goto(BASE + '/#/', wait_until='load'); pg.reload(wait_until='load'); settle(pg)
@@ -3544,7 +3550,7 @@ def tour_run(pw):
         check(dev, '375 px: the button in one place on every step, on screen above the tab bar, no sideways scroll; a picture (or 等合并) on each',
               len(steps) == 10 and len({x['btn'] for x in steps}) == 1 and all(x['inside'] and not x['wide'] and (x['art'] or x['wait']) for x in steps),
               [(x['title'], x['btn'], x['inside'], x['wide']) for x in steps])
-        check(dev, '375 px: no way back from the first place into the choices already saved', bool(steps) and not steps[0]['back'] and all(x['back'] for x in steps[1:]))
+        check(dev, '375 px: back from every place (from the first, to 都设好了)', bool(steps) and all(x['back'] for x in steps))
         if steps:
             pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab'); pg.keyboard.press('Tab')
             check(dev, 'Tab keeps the focus in it while it is open', pg.evaluate("() => !!document.activeElement.closest('.intro')"))
@@ -3606,17 +3612,25 @@ def tour_run(pw):
             pg.click('[data-ie="cet4"]'); pg.wait_for_timeout(150); g2 = pg.evaluate(INTRO_JS)
             check(dev, '学英语为了什么: 下一步 waits for a goal, and with 考试 for the exam', g0['title'] == '你学英语主要为了什么？' and g0['dis'] and g1['dis'] and not g2['dis'], (g0, g1['dis'], g2['dis']))
             nxt(pg)
-            aim = pg.evaluate("""() => [[...document.querySelectorAll('.intro-step.cur [data-it]')].filter(b => !b.querySelector('.rec').hidden).map(b => b.dataset.it),
-              [...document.querySelectorAll('.intro-step.cur [data-id][aria-checked=true]')].map(b => b.dataset.id)]""")
+            # 想达到什么水平, then 一周几天、每天多久 (and the exam's date) on a step of their own: one step had no room for them on a small phone
+            aim = pg.evaluate("() => [...document.querySelectorAll('.intro-step.cur [data-it]')].filter(b => !b.querySelector('.rec').hidden).map(b => b.dataset.it)")
+            nxt(pg)
+            aim = [aim, pg.evaluate("() => [...document.querySelectorAll('.intro-step.cur [data-id][aria-checked=true]')].map(b => b.dataset.id)")]
             check(dev, '想达到什么水平: 四级 suggests B1, an exam 5 days a week', aim == [['B1'], ['5']], aim)
+            # 每天大概多久: none chosen until tapped; with an exam, its date (optional) under it
+            pick = pg.evaluate("() => [[...document.querySelectorAll('.intro-step.cur [data-im][aria-checked=true]')].length, !document.querySelector('.intro-step.cur .intro-date').hidden]")
+            pg.click('.intro-step.cur [data-im="20"]'); pg.wait_for_timeout(150)
+            check(dev, '每天大概多久: nothing chosen at first; 考试日期 asked with an exam', pick == [0, True], pick)
             nxt(pg); pg.wait_for_function("() => location.hash === '#/'", timeout=6000); pg.wait_for_timeout(500)
-            kept = pg.evaluate("(g => g && [g.goals, g.exam, g.target, g.weekly_goal])(JSON.parse(localStorage.getItem('flow-next-guest') || 'null'))")
+            kept = pg.evaluate("(g => g && [g.goals, g.exam, g.target, g.weekly_goal, g.minutes])(JSON.parse(localStorage.getItem('flow-next-guest') || 'null'))")
             after = pg.evaluate(INTRO_JS)
-            check(dev, 'saved as the one-page form saves them, then 今日 under the places still to come (no way back to the choices)',
-                  kept == [['exam'], 'cet4', 'B1', 5] and after and after['title'] == INTRO_PLACES[0] and not after['back'], (kept, after and after['title']))
+            check(dev, 'saved as the one-page form saves them (and 20 minutes), then 都设好了 over 今日, the places offered (no way back to the choices)',
+                  kept == [['exam'], 'cet4', 'B1', 5, 20] and after and after['title'] == INTRO_READY and not after['back'] and after['acct'] == [INTRO_PLACES_BTN], (kept, after))
             pg.click('.intro [data-intro=skip]'); pg.wait_for_timeout(500); pg.reload(wait_until='load'); settle(pg); pg.wait_for_timeout(1500)
             check(dev, 'a guest\'s 跳过: kept on this phone, not shown again', pg.query_selector('.intro') is None and pg.evaluate("localStorage.getItem('flow-intro')") == '"skip"'
                   and pg.query_selector('#view .hello') is not None)
+            go(pg, '#/me'); line = pg.text_content('#view .me-head .me-line') or ''
+            check(dev, '我的 says the minutes chosen there and the exam: 每天 20 分钟 · 四级', '每天 20 分钟' in line and '四级' in line, line)
         ctx.close()
         ctx, pg = open_(None, small)
         if shown(pg, 8000):
@@ -5347,6 +5361,36 @@ def shell_run(pw):
         pg.unroute(two_url)
         check(dev, '练习记录, 听两句答一句: the question when it was kept, 说到了 / 意思还没到, the phrase to learn in bold with 收藏, 看了提示 where the hint was used, no 你写的, 再练一次 to that practice',
               tr['q'] == [True, False] and tr['st'] == ['说到了', '意思还没到'] and tr['bold'] == 'catch up on' and tr['keep'] == 1 and tr['hint'] and not tr['own'] and tr['again'] == f'#/two/{PID}' and tr['solid'] == 1 and not tr['sideways'], tr)
+        # 写作批改 and 口语测评 as records (stand-ins; B9 12-01: nobody watched these two): the title, no sideways scroll, one
+        # solid button (再练一次); 写作批改 shows the marking with what was written folded; a 测评 with feedback can be deleted
+        today = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600))
+        write_rec = {'id': 'j66', 'kind': 'write', 'type': 'writing', 'title': '工作邮件', 'label': '写作批改', 'at': int(time.time()), 'day': today, 'score': '', 'note': '改了 1 处',
+                     'round': None, 'lang': 'zh', 'minutes': 5, 'answer': None, 'said': None, 'fixes': {'total': 1, 'kept': 1}, 'saved': [], 'again': '#/write/email',
+                     'result': {'type': 'email', 'task': '告诉客户发货晚一周', 'text': 'Dear Mr. Chen,\n\nThe delivery will be late one week.\n\nBest regards,\nLi Hua',
+                                'comment': '结构清楚。', 'level': 'B1', 'scores': {'content': 4, 'organization': 4, 'accuracy': 3, 'range': 3},
+                                'fixes': [{'from': 'late one week', 'to': 'a week late', 'why': '时间放在 late 前面'}],
+                                'sentences': [{'original': 'The delivery will be late one week.', 'better': 'The delivery will be a week late.', 'fixes': [0]}],
+                                'corrected': 'Dear Mr. Chen,\n\nThe delivery will be a week late.\n\nBest regards,\nLi Hua'}}
+        assess_rec = {'id': 'a55', 'kind': 'assess', 'type': 'assess', 'title': '口语', 'label': '能力测评', 'at': int(time.time()), 'day': today, 'score': 'B1', 'note': '',
+                      'round': None, 'lang': 'zh', 'minutes': None, 'answer': None, 'said': None, 'fixes': {'total': 1, 'kept': 1}, 'saved': [], 'again': '#/radar/test/speaking',
+                      'result': {'strength': '说得流利。', 'next': ['多用连接词'], 'transcript': 'I very like my hometown.',
+                                 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}}
+        for rec_id, stand in (('j66', write_rec), ('a55', assess_rec)):
+            # (one-argument callables: Playwright hands a two-argument route handler the request as its second)
+            url = (lambda rid: lambda u: '/api/next/history/' + rid in u)(rec_id)
+            pg.route(url, (lambda body: lambda route: route.fulfill(json=body))(stand))
+            go(pg, '#/history/' + rec_id); pg.wait_for_selector('#view .hist-foot', timeout=8000); pg.wait_for_timeout(300)
+            got = pg.evaluate("""() => ({ h1: document.querySelector('#view h1').textContent.trim(), blocks: [...document.querySelectorAll('#view .hist-blk h2, #view h2')].map(h => h.textContent.trim()),
+              folds: [...document.querySelectorAll('#view .hist-fold summary span:first-child')].map(x => x.textContent.trim()), del: !!document.getElementById('histDel'),
+              solid: document.querySelectorAll('#view .btn.primary').length, again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'),
+              sideways: document.documentElement.scrollWidth > innerWidth })""")
+            pg.unroute(url)
+            if rec_id == 'j66':
+                check(dev, '练习记录, 写作批改: the marking (逐句改错) with what was written folded under 你写的, one solid button (再练一次 to that type), can be deleted',
+                      got['h1'] == '今天的练习' and '逐句改错' in got['blocks'] and '你写的' in got['folds'] and got['solid'] == 1 and got['again'] == '#/write/email' and got['del'] and not got['sideways'], got)
+            else:
+                check(dev, '练习记录, 口语测评: 做得好的地方 and 改进建议, one solid button (再练一次 to that test), can be deleted (its level stays)',
+                      got['h1'] == '今天的练习' and '做得好的地方' in got['blocks'] and '改进建议' in got['blocks'] and got['solid'] == 1 and got['del'] and not got['sideways'], got)
         go(pg, f'#/m/{PID}/output'); pg.wait_for_selector('#pane .hist-fold', timeout=8000)
         fold = (pg.text_content('#pane .hist-fold summary') or '').replace('\n', ' ').strip()
         go(pg, '#/me'); pg.wait_for_function("document.getElementById('meHistV') && document.getElementById('meHistV').textContent.trim()", timeout=8000)
@@ -5911,9 +5955,11 @@ def start_run(pw):
               '《六级词汇》每天 10 个新词' in said and vp == ['cet6', 10], (said, vp))
         prof = pg.evaluate("fetch('/api/next/home').then(r => r.json()).then(h => [h.profile, h.level_guess])")
         note = pg.evaluate("(document.getElementById('levelGuess') || {}).textContent || ''")
-        check(dev, 'the account keeps goal, exam (the exam goal of 考试冲刺), target and a guessed level; 今日 suggests a test',
+        # (PRODUCT-CHANGES 3, 0024: the 3-minute 测词汇量 first, 能力's tests beside it)
+        links = pg.evaluate("[...document.querySelectorAll('#levelGuess a')].map(a => a.getAttribute('href'))")
+        check(dev, 'the account keeps goal, exam (the exam goal of 考试冲刺), target and a guessed level; 今日 suggests a test: 测词汇量 first, 能力 beside it',
               prof[0]['goal'] == 'exam' and prof[0]['exam'] == 'cet6' and prof[0]['target'] == 'B2' and prof[0]['level'] == 'B1' and prof[0]['weekly_goal'] == 5 and prof[1]
-              and '去能力里测一下' in note and pg.get_attribute('#levelGuess a', 'href') == '#/radar/test', (prof, note[:40]))
+              and '测词汇量' in note and links == ['#/vocab/test', '#/radar/test'], (prof, note[:40], links))
         pg.screenshot(path=str(OUT / 'start-today-hint.png'))
         pg.click('#lgLater'); pg.wait_for_timeout(200)
         check(dev, '「以后再说」 puts the suggestion away', pg.query_selector('#levelGuess') is None)
@@ -6086,6 +6132,9 @@ def english_progress_walk(browser, dev):
         seen.append((pg.evaluate(LEAK_JS), over))
         if pg.query_selector('.intro-step.cur [data-ig]'):
             pg.click('.intro-step.cur [data-ig="work"]')
+        if pg.query_selector('.intro [data-intro="places"]'):  # 都设好了: the places play only when asked for (0023)
+            pg.click('.intro [data-intro="places"]'); pg.wait_for_timeout(350)
+            continue
         pg.click(INTRO_NEXT); pg.wait_for_timeout(350)
     pg.wait_for_selector('.coach.in', timeout=8000); pg.wait_for_timeout(300)
     pg.screenshot(path=str(OUT / 'english-progress-intro-ring.png'))

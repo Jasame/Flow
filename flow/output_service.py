@@ -228,6 +228,9 @@ def dialog(c, uid, data):
                    '你的下一句要更短、用更常见的词，并在 say 里给一句学习者可以直接套用的英文；如果这句有 '
                    f'{SC.PACE_LONG} 个词以上而且基本没错，你的下一句可以更地道，并追问一个需要展开说的问题；其他情况保持原来的难度。')
     system += ai_lang.tail()  # last, after the level and the pace (an English page's: the explanations in English)
+    # 中文辅助: once the learner has said something (the opening is kept for everyone and asks nothing of them)
+    zh = bool(hist) and nx.zh_help(prof) and not ai_lang.en()
+    system += ai_lang.zh_help(zh)
     # a material's task is written to the learner (「角色扮演：你是登机口工作人员…」): its 你 is the learner, not the AI
     scene = (f"情景：{p['title']}（{p['title_en']}）\n{p['body']}\n口语任务：{task}" if sc else
              f"材料：{p['title']}\n材料内容：{p['body'][:1500]}\n口语任务（写给学习者的，里面的「你」指学习者，不是你）：{task}")
@@ -288,7 +291,7 @@ def dialog(c, uid, data):
         return out
 
     spec = {'pack': p['id'], 'turns': len(hist), 'text': text, 'end': end, 'audio': bool(audio), 'last': hist[-1]['text'] if hist else '',
-            **({'mode': sc['mode']} if sc else {})}
+            **({'mode': sc['mode']} if sc else {}), **({'zh': True} if zh else {})}
     result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', spec, system, user, convert, audio)
     if status == 200 and not hist:
         c.execute('INSERT OR IGNORE INTO next_dialog_openers VALUES(?,?,?,?)', (opener_key, ai_lang.key(level), json.dumps(result['result'], ensure_ascii=False), time.time()))

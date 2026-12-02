@@ -30,6 +30,7 @@ RESET_TEXT_EN = '8:00 Beijing time'
 # shows 「其他」 / "Other", never its key (the owner, 2026-11-26 22:1x: 「AI 用量显示界面存在一些汉化不完全的问题」).
 NAMES = {
     'next-rewrite': ('仿写批改', 'Rewrite feedback'), 'next-essay': ('作文批改', 'Essay feedback'),
+    'next-writing': ('写作和邮件批改', 'Writing and email feedback'),
     'next-translate': ('翻译批改', 'Translation feedback'), 'next-transsrc': ('翻译练习的中文句子', 'Sentence to translate'),
     'next-retell': ('复述点评', 'Retelling feedback'), 'next-dialog': ('情景对话', 'Role-play'),
     'next-ielts': ('雅思口语', 'IELTS Speaking'), 'next-two-ask': ('听两句、答一句：出题', 'Two lines, one reply: question'),

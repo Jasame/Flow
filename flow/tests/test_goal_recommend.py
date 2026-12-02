@@ -1,6 +1,8 @@
-"""今日 by 学习目的 (r28 第 5 段, audit 7.1/7.2): the first text suits the learner's goal when this tier has one, on a
-short day one that fits the time first; the other two are ranked as before; no level is skipped for a goal; 今日热点
-is the newest at the learner's level, or one below. Counts come from the corpus, never hard-coded."""
+"""今日 by 学习目的 (r28 第 5 段, audit 7.1/7.2, PRODUCT-CHANGES 1): the first text suits the learner's goal when this
+tier has one, on a short day one that fits the time first; two of the three suit it when the tier has that many, the
+third is ranked as before; no level is skipped for a goal; a guest's goal (kept on the device, sent with the request)
+ranks the same and is stored nowhere; 今日热点 is the newest at the learner's level, or one below. Counts come from the
+corpus, never hard-coded."""
 import copy, json, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -41,6 +43,62 @@ class GoalRecommendTests(unittest.TestCase):
                     self.assertEqual(first['reasons'][0], nx.GOAL_REASON[goal])
                 self.assertEqual(len(h['today']), 3)
                 self.assertFalse(any(nx.GOAL_REASON[goal] in m['reasons'] for m in h['today'][1:]))  # only the first says so
+
+    def suited(self, h, level, goal):
+        packs = {p['id']: p for _, p in nx._public_packs(self.c, level)}
+        return sum(nx.suits_goal(packs[m['id']], goal) for m in h['today'])
+
+    def test_two_of_three_suit_the_goal(self):
+        self.learner('B1', 'work')  # learner3's case: 工作沟通 was shown no workplace text
+        h = nx.home(self.c, 1)
+        self.assertGreaterEqual(self.suited(h, 'B1', 'work'), 2)
+        self.assertTrue(all(m['level'] == 'B1' for m in h['today']))
+        self.assertTrue(all('workplace' in p['purposes'] for p in [next(p for _, p in nx._public_packs(self.c, 'B1') if p['id'] == m['id'])
+                                                                     for m in h['today'][:2]]))
+        for goal in nx.GOAL_PURPOSES:
+            for level in ('A2', 'B1', 'B2', 'C1'):
+                self.learner(level, goal)
+                n = sum(nx.suits_goal(p, goal) for p in self.featured(level))
+                self.assertGreaterEqual(self.suited(nx.home(self.c, 1), level, goal), min(2, n), (goal, level))
+
+    def test_with_按学习记录推荐_off_today_reads_no_records(self):
+        # B1 12-01: with the switch off today is ranked as before (featured first, newest first: the chosen level only),
+        # not by the goal either; nothing from the records is read (the saved words, the serials) and what was learned
+        # does not move the three (follows_records)
+        self.learner('B1', 'work')
+        nx.set_personalize(self.c, 1, {'on': False})
+        with patch.object(nx, '_card_norms', side_effect=AssertionError('saved words read')), \
+                patch.object(nx, 'series_list', side_effect=AssertionError('serials read')):
+            before = [m['id'] for m in nx.home(self.c, 1)['today']]
+        self.learn(before[:2])
+        after = nx.home(self.c, 1)
+        self.assertEqual([m['id'] for m in after['today']], before)
+        nx.set_personalize(self.c, 1, {'on': True}); nx.set_personalize(self.c, 1, {'on': False})
+        self.learner('B1', 'abroad')  # another goal: the same three, the goal does not rank them with the switch off
+        self.assertEqual([m['id'] for m in nx.home(self.c, 1)['today']], before)
+
+    def test_a_guests_goal_ranks_the_same_and_is_stored_nowhere(self):
+        h = nx.home(self.c, None, 'B1', None, 'work')
+        self.assertGreaterEqual(self.suited(h, 'B1', 'work'), 2)
+        self.assertEqual(h['today'][0]['reasons'][0], nx.GOAL_REASON['work'])
+        self.assertIsNone(h['profile'])
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_profiles').fetchone()[0], 0)
+        # through the address the page asks (02-shell.js refreshHome → guestQuery(true, true)); an unknown goal ranks as before
+        q = lambda **k: nx.get(self.c, None, '/api/next/home', {k_: [v] for k_, v in k.items()})[0]
+        self.assertEqual([m['id'] for m in q(level='B1', goal='work')['today']], [m['id'] for m in h['today']])
+        self.assertEqual([m['id'] for m in q(level='B1', goal='bogus')['today']], [m['id'] for m in nx.home(self.c, None, 'B1')['today']])
+        # signed in, the profile decides: the query's goal is not read (app.py drops it with the guest's level and themes)
+        self.learner('B1', 'media')
+        self.assertEqual(nx.home(self.c, 1, None, None, 'work')['today'][0]['reasons'][0], nx.GOAL_REASON['media'])
+
+    def test_the_third_stays_at_the_level_when_one_text_suits(self):
+        self.learner('A2', 'work')
+        suit = [p['id'] for p in self.featured('A2') if nx.suits_goal(p, 'work')]
+        self.learn(suit[1:])  # one A2 workplace text left: it comes first, the other two are A2 texts too, not B1 workplace ones
+        h = nx.home(self.c, 1)
+        self.assertEqual(h['today'][0]['id'], suit[0])
+        self.assertTrue(all(m['level'] == 'A2' for m in h['today']))
+        self.assertEqual(self.suited(h, 'A2', 'work'), 1)
 
     def test_no_level_is_skipped_for_a_goal(self):
         self.learner('A2', 'media')

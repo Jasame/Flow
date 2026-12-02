@@ -57,6 +57,15 @@
 .intro-opts{margin-top:18px}
 .intro-h{margin:22px 0 10px;font-size:16px;font-weight:650}
 .intro-exam .chips,.intro-days{display:flex;flex-wrap:wrap;gap:8px}
+/* 一周几天 and 每天多久: one row each, the width shared (with the exam's date under them they fit a small phone) */
+.intro-days{flex-wrap:nowrap;gap:6px}
+.intro-days .chip{flex:1 1 0;min-width:0;padding:8px 0;white-space:nowrap;text-align:center}
+html[lang=en] .intro-days .chip{font-size:13px}  /* 「5 days」 in a sixth of a small phone */
+@media (max-width:359px){html[lang=en] .intro-days{flex-wrap:wrap}html[lang=en] .intro-days .chip{flex:1 0 auto;padding:8px 8px}}  /* narrower still: two rows */
+/* 想达到什么水平 (零基础 above the four levels) on a small phone: the step's own padding is the room under it, not .wg's too */
+.intro .intro-body.wg{padding-bottom:0}
+.intro .intro-zero .opt{padding:12px 14px}
+.intro .intro-zero + .wg-targets{margin-top:10px}
 .intro-need{margin:0;text-align:center;font-size:13.5px;color:var(--muted)}
 .intro .wg .opt[aria-pressed=true] .d,.intro .wg .opt[aria-checked=true] .d{color:var(--ink2)}
 .intro .chip[aria-checked=true],.intro .chip[aria-pressed=true]{color:var(--ink)}

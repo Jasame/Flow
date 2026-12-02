@@ -24,14 +24,21 @@
   // materials start one band below the target (level_source 'guess'); 今日 then suggests a test (levelGuessHTML).
   const BANDS = ['A2', 'B1', 'B2', 'C1'];
   const below = t => BANDS[Math.max(0, BANDS.indexOf(t) - 1)] || 'B1';
+  // 每天大概多久 chosen (新手引导, or 我的 → 学习目标和水平), not the 10 the plan uses meanwhile (next_service minutes_set);
+  // a guest's profile has minutes only once chosen
+  const minutesSet = p => !!p && (p.minutes_set != null ? !!p.minutes_set : !!p.minutes);
+  // 现在的水平 never measured: 还没测, not the A2 (or one band below the target) the texts start from meanwhile.
+  // Signed in, 今日's level_guess says so (no test of 能力 or 测词汇量 yet); a guest's profile says how it was set.
+  const levelUntested = p => (S.user ? !!(S.home && S.home.level_guess) : !!p && p.level_source === 'guess');
   async function welcome(edit) {
     if (!S.meta || !S.meta.targets) S.meta = await api('/api/next/meta');
     const M = S.meta, cur = edit ? ((S.home && S.home.profile) || S.guest || {}) : {};
     // 学英语为了什么: more than one may be chosen (the user, 2026-11-26), up to three; the first is the main one (goal)
     const st = { goals: (cur.goals && cur.goals.length ? cur.goals : cur.goal ? [cur.goal] : []).slice(0, 3), goal: '', exam: cur.exam || '', date: cur.exam_date || '', target: cur.target || '', level: cur.level || '',
-                 minutes: cur.minutes || 10, themes: (cur.themes || []).slice(), days: cur.weekly_goal || 0,
+                 minutes: minutesSet(cur) ? cur.minutes : 0, themes: (cur.themes || []).slice(), days: cur.weekly_goal || 0,
                  identity: cur.identity || null, grade: cur.grade || null };
     let picked = !!cur.target;  // a target chosen by hand is not replaced by the suggestion
+    let zero = false;  // 我是零基础，从头开始 (a new learner's page only)
     // 一周学几天 (r28 第 6 段, 每周目标): 5 for an exam, 4 otherwise (save_profile's default) until chosen by hand
     let dayPicked = !!cur.weekly_goal;
     st.goal = st.goals[0] || '';
@@ -51,6 +58,7 @@
         <div class="chips" role="radiogroup" aria-labelledby="wgExamH">${M.exams.map(e => radio('exam', e.id, e.id === st.exam, esc(e.short))).join('')}</div>
         <div class="stack-s" id="wgDate" hidden><label class="small" for="wgDateIn">考试日期（选填，不确定可以先空着）</label><input type="date" id="wgDateIn" min="${today}" value="${esc(st.date)}"></div></section>
       <section class="stack-s" aria-labelledby="wgTargetH"><h2 class="h3" id="wgTargetH">想达到什么水平？</h2>
+        ${edit ? '' : `<button class="opt wg-zero" type="button" data-zero aria-pressed="false"><span class="l">${ZERO_START[0]}</span><span class="d">${ZERO_START[1]}</span></button>`}
         <div class="wg-targets" role="radiogroup" aria-labelledby="wgTargetH">${M.targets.map(t => radio('target', t.id, t.id === st.target,
           `<b>${t.id}</b><span class="d">${esc(t.label)}</span><span class="rec" hidden>推荐</span>`, 'opt')).join('')}</div>
         <p class="tiny muted">${edit ? '' : '现在的水平不用先测：文章先按比目标低一档挑，以后在「能力」里测一下就更准。'}</p></section>
@@ -58,8 +66,8 @@
         <div class="chips wg-days" role="radiogroup" aria-labelledby="wgDaysH">${[2, 3, 4, 5, 6, 7].map(d => radio('days', d, d === st.days, `${d} 天`)).join('')}</div>
         <p class="tiny muted">学一步材料或复习几个词就算一天，哪周没学够也不会清零。</p></section>
       ${edit ? `<section class="stack-s" aria-labelledby="wgLevelH"><h2 class="h3" id="wgLevelH">现在的水平</h2>
-          <div class="chips" role="radiogroup" aria-labelledby="wgLevelH">${M.levels.map(l => radio('level', l.id, l.id === st.level, `${l.id} ${esc(l.label)}`)).join('')}</div>
-          <p class="tiny muted">${cur.level_source === 'guess' ? '这是按目标估的。' : cur.level_source === 'placed' ? '这是语法起点小测给的。' : ''}<a class="link" href="#/radar">去能力里测一下</a>，比自己估更准。</p></section>
+          <div class="chips" role="radiogroup" aria-labelledby="wgLevelH">${M.levels.map(l => radio('level', l.id, l.id === st.level, `${l.id} ${esc(l.label)}${l.plain ? ' · ' + esc(l.plain) : ''}`)).join('')}</div>
+          <p class="tiny muted">${levelUntested(cur) ? '还没测：文章先按这一档挑。' : cur.level_source === 'guess' ? '这是按目标估的。' : cur.level_source === 'placed' ? '这是语法起点小测给的。' : ''}<a class="link" href="#/radar">去能力里测一下</a>，比自己估更准。</p></section>
         <section class="stack-s" aria-labelledby="wgMinH"><h2 class="h3" id="wgMinH">每天想学多久？</h2>
           <div class="chips" role="radiogroup" aria-labelledby="wgMinH">${M.minutes.map(m => radio('min', m, m === st.minutes, `${m} 分钟`)).join('')}</div></section>
         <section class="stack-s" aria-labelledby="wgThemeH"><h2 class="h3" id="wgThemeH">感兴趣的话题</h2><p class="tiny muted">可以多选，不选就每天随机。</p>
@@ -83,6 +91,7 @@
         if (main) b.setAttribute('aria-describedby', 'wgMainNote'); else b.removeAttribute('aria-describedby');
       });
       view.querySelectorAll('[data-exam]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.exam === st.exam)));
+      const z = view.querySelector('[data-zero]'); if (z) z.setAttribute('aria-pressed', String(zero));
       view.querySelectorAll('[data-target]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.target === st.target)); b.querySelector('.rec').hidden = !st.goal || b.dataset.target !== suggest(); });
       document.getElementById('wgExam').hidden = !hasExam();
       document.getElementById('wgDate').hidden = !hasExam() || !st.exam;
@@ -104,7 +113,8 @@
     });
     view.querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { st.exam = b.dataset.exam; sync(); });
     if (phase1On()) identityWire(view, st);  // 你现在是…… (09-identity.js; 第一期, the 内测版 only)
-    view.querySelectorAll('[data-target]').forEach(b => b.onclick = () => { st.target = b.dataset.target; picked = true; sync(); });
+    view.querySelectorAll('[data-target]').forEach(b => b.onclick = () => { st.target = b.dataset.target; picked = true; zero = zero && st.target === 'A2'; sync(); });
+    const zb = view.querySelector('[data-zero]'); if (zb) zb.onclick = () => { zero = !zero; if (zero) { st.target = 'A2'; picked = true; } sync(); };
     view.querySelectorAll('[data-days]').forEach(b => b.onclick = () => { st.days = Number(b.dataset.days); dayPicked = true; sync(); });
     view.querySelectorAll('[data-level]').forEach(b => b.onclick = () => { st.level = b.dataset.level; view.querySelectorAll('[data-level]').forEach(x => x.setAttribute('aria-checked', String(x === b))); });
     view.querySelectorAll('[data-min]').forEach(b => b.onclick = () => { st.minutes = Number(b.dataset.min); view.querySelectorAll('[data-min]').forEach(x => x.setAttribute('aria-checked', String(x === b))); });
@@ -119,10 +129,11 @@
       // the level: from the starting check if it was just taken; from 我的 as chosen (or kept); otherwise one band below the target
       const level = S.placed ? S.placed : edit ? st.level || below(st.target) : below(st.target);
       const source = S.placed ? 'placed' : edit && st.level === cur.level ? (cur.level_source || 'self') : edit && st.level ? 'self' : 'guess';
-      const prof = { goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, minutes: st.minutes, exam, exam_date: date, weekly_goal: st.days,
-                     ...(phase1On() ? { identity: st.identity, grade: st.grade } : {}) };
+      const prof = { goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, exam, exam_date: date, weekly_goal: st.days,
+                     ...(st.minutes ? { minutes: st.minutes } : {}), ...(phase1On() ? { identity: st.identity, grade: st.grade } : {}) };
       try { await welcomeSave(prof, edit); } catch (x) { btn.disabled = false; toast(x.message); return; }
       if (phase1On()) TIPS.mark('identity');  // asked on this page (不想说 too): 今日 does not ask again
+      if (zero) setZhHelp(true);
       location.hash = edit ? '#/me' : '#/';
     };
     // 新手引导 v2 (08-intro.js): a new learner gets 欢迎 and these choices one at a time over this page, once (跳过: this page)
@@ -143,13 +154,14 @@
     return made;
   }
 
-  // 今日: the level was guessed from the target and nothing has been tested yet; one notice suggests a test (the
-  // 能力 tab comes in r28; until then 能力雷达's test page). 「以后再说」 puts it off for a week.
+  // 今日: the level was never measured (guessed from the target, or 我是零基础 from A2) and nothing has been tested yet;
+  // one notice offers the 3-minute 测词汇量 (50-words.js, recorded as 能力's vocabulary: then the notice goes) and 能力's
+  // tests (PRODUCT-CHANGES 3). 「以后再说」 puts it off for a week.
   function levelGuessHTML(h) {
     if (!h.level_guess || Date.now() - (load('flow-level-hint-later') || 0) < 7 * 864e5) return '';
-    return `<div class="card sunk section notice stack-s" id="levelGuess"><b>文章先按比目标低一档挑的（${esc(h.level)}）</b>
-      <span class="small">去能力里测一下现在的水平，推荐会更准，每天的计划也会跟着调整。</span>
-      <div class="row"><a class="btn small primary" href="#/radar/test" data-tap="notice-test">去能力里测一下</a><button class="btn small ghost" id="lgLater" type="button">以后再说</button></div></div>`;
+    return `<div class="card sunk section notice stack-s" id="levelGuess"><b>现在的水平还没测，文章先按 ${esc(h.level)} 挑</b>
+      <span class="small">花 3 分钟测一下词汇量，推荐会更准，每天的计划也会跟着调整。</span>
+      <div class="row"><a class="btn small primary" href="#/vocab/test" data-tap="notice-vocab-test">测词汇量（约 3 分钟）</a><a class="btn small" href="#/radar/test" data-tap="notice-test">去能力里测</a><button class="btn small ghost" id="lgLater" type="button">以后再说</button></div></div>`;
   }
   function bindLevelGuess(redraw) {
     const b = document.getElementById('lgLater'); if (b) b.onclick = () => { save('flow-level-hint-later', Date.now()); redraw(); };

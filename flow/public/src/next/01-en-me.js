@@ -58,7 +58,7 @@
     // 81-me.js: the page
     '进步': 'Progress', '目标': 'Goal', '现在': 'Now', '未设置': 'Not set',
     '目标 A2': 'Goal A2', '目标 B1': 'Goal B1', '目标 B2': 'Goal B2', '目标 C1': 'Goal C1',
-    '现在 A2': 'Now A2', '现在 B1': 'Now B1', '现在 B2': 'Now B2', '现在 C1': 'Now C1',
+    '现在 A2': 'Now A2', '现在 B1': 'Now B1', '现在 B2': 'Now B2', '现在 C1': 'Now C1', '现在 还没测': 'Now: not tested', '水平还没测': 'Level not tested',
     '我的考试': 'My exam', '每周目标': 'Weekly goal', '每周 {n} 天': '{1} {1|day|days} a week', '每周进度邮件': 'Weekly progress email',
     '单词读音方式': 'Word playback', '背词': 'Learn words', '外观': 'Appearance', '每天提醒': 'Daily reminder',
     // 提醒统一 (第一期 1e, 81-me.js remindAllSheet)
@@ -80,7 +80,7 @@
     '邮箱：{x}，点这里更换': 'Email: {1}. Tap to change', '绑定邮箱': 'Add email', '更换邮箱': 'Change email',
     '系统权限': 'System permissions', '麦克风、通知': 'Microphone, notifications',
     '更多': 'More', '认识语流、匿名问卷、新手引导': 'About Flow, survey, tour',
-    '还没有设置水平': 'Level not set', '每天 {n} 分钟': '{1} min a day',
+    '还没有设置水平': 'Level not set', '每天 {n} 分钟': '{1} min a day', '每天多久还没设': 'Daily time not set',
     '入门（A2）': 'Elementary (A2)', '中级（B1）': 'Intermediate (B1)', '中高级（B2）': 'Upper intermediate (B2)', '高级（C1）': 'Advanced (C1)',
     '本周学习天数': 'Days this week', '学完的材料': 'Texts done', '单词与表达': 'Words and expressions',
     '登录后才能保存进度、收藏表达和使用 AI。': 'Sign in to save progress and expressions, and to use AI.',
@@ -131,7 +131,7 @@
     '和大多数背词 App 一样，右手点着顺。往右滑是认识，往左滑是不认识。': "Like most word apps; easy for the right hand. Swipe right if you know it, left if you don't.",
     '往左滑是认识，往右滑是不认识。': "Swipe left if you know it, right if you don't.",
     '复习单词和测词汇量都跟着变：按钮的位置、滑动的方向，电脑上的按键（1 2 3 和 ← →）也按按钮在屏幕上的位置。只影响这台设备。': 'Review and the vocabulary test both follow it: button positions, swipe directions, and on a computer the keys (1 2 3 and ← →) match the buttons on screen. Only on this device.',
-    '点卡片作答': 'Tap to answer', '开': 'On', '关': 'Off',
+    '点卡片作答': 'Tap to answer', '开': 'On', '关': 'Off', '中文辅助（每句下面有中文）': 'Chinese help (Chinese under each sentence)',
     '复习卡的左、中、右三块，和下面三个按钮一样（「认识」那边就是认识）。只翻面看答案，翻面后还是点按钮评分；点错了可以「撤销」。': 'The left, middle and right of a review card work like the three buttons below (the “Know it” side is Know it). A tap only flips the card; after flipping, rate it with the buttons. Tapped by mistake? Use “Undo”.',
     '只用下面的按钮、滑动和按键。': 'Use only the buttons below, swipes and keys.',
     '手机和平板默认开，用鼠标的电脑默认关。': 'On by default on phones and tablets; off on computers with a mouse.',

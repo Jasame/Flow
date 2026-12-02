@@ -6,10 +6,10 @@
   // 全英文界面: "1 word" / "2 words" inside this file's English sentences
   const enCount = (n, word) => `${num(n)} ${Number(n) === 1 ? word : word + 's'}`;
   const PART_TITLE = { vocab: '词汇', grammar: '语法', reading: '阅读' };
+  function examShort(id) { return { zk: '中考', gk: '高考', cet4: '四级', cet6: '六级', ky: '考研', tem4: '专四', tem8: '专八', ielts: '雅思' }[id] || id; }
   function examLabel(p) {
     if (!p || !p.exam) return '未设置';
-    const short = { zk: '中考', gk: '高考', cet4: '四级', cet6: '六级', ky: '考研', tem4: '专四', tem8: '专八', ielts: '雅思' }[p.exam] || p.exam;
-    return `${short} · ${p.exam_date ? mdDay(p.exam_date) : '没填日期'}`;
+    return `${examShort(p.exam)} · ${p.exam_date ? mdDay(p.exam_date) : '没填日期'}`;
   }
   // 今日: one line under the plan's title, never a card (the top of 今日 belongs to 看得见的进步).
   function sprintLine(h) {

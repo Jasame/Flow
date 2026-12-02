@@ -335,6 +335,7 @@ FLOW_FILES=(
   word_clip.py
   word_extras.py
   word_links.py
+  writing_service.py
 )
 for name in "${FLOW_FILES[@]}"; do
   install -m 644 "$FLOW_SOURCE_DIR/$name" "$FLOW_TARGET_DIR/$name"
