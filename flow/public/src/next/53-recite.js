@@ -34,32 +34,52 @@
     sleep: () => '睡前把整篇再听一遍',
     keep: () => '每段都到了脱稿：整篇再说一遍，保持住',
   };
-  const RC = { tok: 0, mr: null, timer: 0 };
+  // page: this drawing of a recite page; leaving it (route(), a redraw) moves it on, so a recording or an answer that
+  // comes back later is dropped (rcLeave). shadow: the 跟读 sentences already passed on this paragraph and level.
+  const RC = { tok: 0, mr: null, timer: 0, page: 0, recording: false, shadow: null };
   const rcWhy = t => (RC_WHY[t.why] ? RC_WHY[t.why](t.para == null ? '' : t.para + 1) : '');
   const rcLabel = (list, v) => { const x = list.find(r => r[0] === v); return x ? x[1] : ''; };
+  // 脱稿 (R5) is not open yet: a task for it is done from the outline meanwhile, so no button leads to a placeholder
+  const rcTask = t => (t && t.method === 'full' ? Object.assign({}, t, { method: 'outline' }) : t);
   const rcHref = (id, t) => `#/recite/${id}/${t.para == null ? 'all' : t.para}/${t.method}`;
   const rcBar = lv => `<span class="rc-bar" role="img" aria-label="${esc(RC_LEVELS[lv - 1] || '')}">${RC_LEVELS.map((x, k) => `<i${k < lv ? ' class="on"' : ''}></i>`).join('')}</span>`;
   const rcDays = s => (s.days_left == null ? '' : s.days_left < 0 ? '那天已经过了' : s.days_left === 0 ? '就是今天' : `离那天还有 ${s.days_left} 天`);
+  // still on this text (a late answer must not draw over another page)
+  const rcOn = id => new RegExp('^#/recite/' + id + '(/|$)').test(location.hash);
+  const rcRedraw = (id, b, m) => { if (rcOn(id)) reciteView(String(id), b || '', m || ''); };
+  // the day picker's range: today (Beijing's day, as recite.day) to a year on
+  function rcDates() {
+    const day = ms => new Date(Date.now() + 8 * 3600e3 + ms).toISOString().slice(0, 10);
+    return [day(0), day(366 * 86400e3)];
+  }
   function rcStop() { RC.tok++; TTS.stop(); CLIP.stop(); if (RC.mr && RC.mr.state === 'recording') RC.mr.stop(); }
-  // a list of sentences read one after another (the server voice of this text when it is on, else the browser's)
+  // leaving the page or drawing it again (route() calls this where it stops the other recorders)
+  function rcLeave() { RC.page++; rcStop(); }
+  // a list of sentences read one after another (the server voice of this text when it is on, else the browser's);
+  // done(all said): false when the browser could not say one (no voice), so a play that was not heard is not counted
   function rcPlay(texts, pack, done) {
     rcStop();
     const tok = RC.tok;
-    let k = 0;
+    let k = 0, bad = false;
     const next = () => {
       if (tok !== RC.tok) return;
-      if (k >= texts.length) { if (done) done(); return; }
-      TTS.say(texts[k++], next, null, { pack, title: '背稿' });
+      if (k >= texts.length) { if (done) done(!bad); return; }
+      const t = texts[k++];
+      if (SV.on()) TTS.say(t, next, null, { pack, title: '背稿' });
+      else TTS.browser(t, next, null, () => { bad = true; next(); }, null);
     };
     next();
   }
   async function reciteView(a, b, m) {
     if (!S.user || !phase1On()) { location.replace('#/practice'); return; }
-    if (a === 'new') return reciteNew(false);
-    if (!a) return reciteHome();
+    rcLeave();
+    const at = location.hash;
+    if (a === 'new') return reciteNew(false, at);
+    if (!a) return reciteHome(at);
     let r;
     try { r = await api('/api/next/recite/one?id=' + encodeURIComponent(a)); }
-    catch (e) { view.innerHTML = `<div><a class="link small" href="#/recite">← 背稿</a></div><div class="empty"><p>${esc(e.message)}</p></div>`; return; }
+    catch (e) { if (location.hash === at) view.innerHTML = `<div><a class="link small" href="#/recite">← 背稿</a></div><div class="empty"><p>${esc(e.message)}</p></div>`; return; }
+    if (location.hash !== at) return;
     if (b === 'all') return recitePart(r, null, m);
     if (b !== '' && /^\d+$/.test(b) && Number(b) < r.paragraphs.length) return recitePart(r, Number(b), m);
     return reciteOne(r);
@@ -75,11 +95,12 @@
       catch (x) { const el = host.querySelector('[data-rc-err]'); el.textContent = x.message; el.hidden = false; e.target.disabled = false; }
     };
   }
-  async function reciteHome() {
+  async function reciteHome(at) {
     const d = await api('/api/next/recite');
-    if (!d.items.length) return reciteNew(true);
+    if (location.hash !== at) return;
+    if (!d.items.length) return reciteNew(true, at);
     const row = s => s.missing
-      ? `<div class="stack-s"><div class="rc-item"><div class="rc-item-t"><b>原文已删除</b><span class="tiny muted">这篇稿子的原文在「我的文章」里删掉了。</span></div>
+      ? `<div class="stack-s"><div class="rc-item"><div class="rc-item-t"><b>原文已删除</b><span class="tiny muted">这篇稿子用的课文或材料已经不在网站上了。</span></div>
           <button class="link small" type="button" data-rc-del="${s.id}">删掉</button></div><div data-rc-host="${s.id}"></div></div>`
       : `<a class="rc-item" href="${esc(s.open)}"><span class="rc-item-t"><b translate="no">${esc(s.title)}</b>
           <span class="tiny muted">${esc([rcLabel(RC_PURPOSE, s.purpose), `${s.paras} 段`, s.learnt ? '背过了' : '', s.archived ? '已归档' : rcDays(s)].filter(Boolean).join(' · '))}</span></span>
@@ -89,17 +110,17 @@
       <section class="card stack-s rc-list" aria-label="在背的稿子">${d.items.map(row).join('')}</section>
       <a class="btn primary block" href="#/recite/new" data-tap="recite-new">新稿子</a>`;
     view.querySelectorAll('[data-rc-del]').forEach(btn => btn.onclick = () => {
-      rcAskDelete(view.querySelector(`[data-rc-host="${btn.dataset.rcDel}"]`), Number(btn.dataset.rcDel), () => reciteHome());
+      rcAskDelete(view.querySelector(`[data-rc-host="${btn.dataset.rcDel}"]`), Number(btn.dataset.rcDel), () => { if (location.hash === at) reciteHome(at); });
     });
   }
   // 新稿子: one screen (plan 2.1). first: #/recite with nothing yet (no way back to a list)
-  async function reciteNew(first) {
+  async function reciteNew(first, at) {
     const mine = await api('/api/next/import').catch(() => ({ items: [] }));
+    if (location.hash !== at) return;
     const pm = S.home && S.home.profile && S.home.profile.minutes;
-    const st = { purpose: 'speech', strict: 'word', due: '', minutes: [25, 15, 10].find(x => x <= (pm || 0)) || 10, pack: '' };
+    const st = { purpose: 'speech', strict: 'word', due: '', minutes: [25, 15, 10].find(x => x <= (pm || 0)) || 10, pack: '', mine: false };
     const radio = (attr, v, on, label) => `<button class="chip" type="button" role="radio" data-${attr}="${esc(v)}" aria-checked="${on}">${label}</button>`;
-    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);  // the learner's day is Beijing's (recite.day)
-    const max = new Date(Date.now() + (8 * 3600 + 366 * 86400) * 1e3).toISOString().slice(0, 10);
+    const dates = rcDates();
     view.innerHTML = `${first ? '<div><a class="link small" href="#/practice">← 练习</a></div>' : '<div><a class="link small" href="#/recite">← 背稿</a></div>'}
       <div><h1 class="h1">${first ? '背稿' : '新稿子'}</h1><p class="muted small">贴一篇要背的英文稿子，每段一级一级往上背：听熟、跟读、首字母、关键词、提纲、脱稿。</p></div>
       <section class="card stack-s rc-new">
@@ -115,7 +136,7 @@
         <div class="chips" role="radiogroup" aria-labelledby="rcStrH">${RC_STRICT.map(([v, l]) => radio('str', v, v === st.strict, l)).join('')}</div>
         <p class="tiny muted" id="rcStrLine">${RC_STRICT_LINE[st.strict]}</p>
         <h2 class="h3"><label for="rcDue">哪天要用</label></h2>
-        <input id="rcDue" type="date" min="${today}" max="${max}">
+        <input id="rcDue" type="date" min="${dates[0]}" max="${dates[1]}">
         <p class="tiny muted">不填就是没有固定日子。</p>
         <h2 class="h3" id="rcMinH">每天练</h2>
         <div class="chips" role="radiogroup" aria-labelledby="rcMinH">${[10, 15, 25].map(v => radio('min', v, v === st.minutes, `${v} 分钟`)).join('')}</div>
@@ -132,8 +153,8 @@
     const mineBtn = view.querySelector('#rcMineBtn');
     if (mineBtn) mineBtn.onclick = () => {
       const box = view.querySelector('#rcMine'), open = box.hidden;
-      box.hidden = !open; mineBtn.setAttribute('aria-expanded', String(open));
-      mineBtn.textContent = open ? '还是贴稿子' : '用导入的文章';
+      box.hidden = !open; mineBtn.setAttribute('aria-expanded', String(open)); st.mine = open;
+      mineBtn.textContent = open ? zhEn('还是贴稿子') : zhEn('用导入的文章');
       view.querySelector('#rcPasteBox').hidden = open;
       if (!open) { st.pack = ''; pick('pack', ''); }
     };
@@ -142,22 +163,26 @@
     go.onclick = async () => {
       const text = view.querySelector('#rcText').value, due = view.querySelector('#rcDue').value || '';
       const say = m => { err.textContent = m; err.hidden = false; };
-      if (!st.pack && text.trim().length < 60) { say(zhEn('先贴进稿子（至少 60 个字符）', 'Paste your text first (at least 60 characters)')); return; }
+      if (st.mine && !st.pack) { say(zhEn('先选一篇文章', 'Pick a text first')); return; }
+      if (!st.mine && text.trim().length < 60) { say(zhEn('先贴进稿子（至少 60 个字符）', 'Paste your text first (at least 60 characters)')); return; }
       const body = { purpose: st.purpose, strict: st.strict, minutes: st.minutes, due };
       go.disabled = true; err.hidden = true;
       try {
-        const res = st.pack ? await api('/api/next/recite/new', Object.assign({ pack: st.pack }, body))
+        const res = st.mine ? await api('/api/next/recite/new', Object.assign({ pack: st.pack }, body))
           : await api('/api/next/recite/paste', Object.assign({ text }, body));
-        if (!st.pack) draftDone('recite');
-        location.hash = '#/recite/' + res.id;
+        if (!st.mine) draftDone('recite');
+        if (location.hash === at) location.hash = '#/recite/' + res.id;
       } catch (e) { say(e.message); go.disabled = false; }
     };
   }
   // one text: today first, then the paragraphs, the outline, the settings, 删掉
   function reciteOne(r) {
-    const td = r.today || { tasks: [], behind: [] }, first = td.tasks[0], more = td.tasks.slice(1), alt = td.alt;
+    const td = r.today || { tasks: [], behind: [] }, tasks = td.tasks.map(rcTask), first = tasks[0], more = tasks.slice(1), alt = rcTask(td.alt);
     const taskLine = t => `${RC_METHOD[t.method] || ''} · ${t.para == null ? '整篇' : `第 ${t.para + 1} 段`}${t.minutes ? ` · 约 ${t.minutes} 分钟` : ''}`;
-    const titled = r.paragraphs.some(p => p.title);
+    // an outline is kept (made by the AI or by hand): 重新整理 replaces it, so it asks first
+    const outlined = r.paragraphs.some(p => p.title || p.link || p.lang);
+    const behind = (td.behind || []).map(k => String(k + 1));
+    const dates = rcDates();
     const paraRow = (p, k) => {
       const lv = r.states[k].level, head = p.sentences.length ? p.sentences[0].text : '';
       return `<a class="rc-para" href="#/recite/${r.id}/${k}"><span class="rc-para-t"><span><b>第 ${k + 1} 段</b>${p.title ? ` <b translate="no">${esc(p.title)}</b>` : ''}</span>
@@ -168,23 +193,23 @@
         <p class="muted small">${esc([rcLabel(RC_PURPOSE, r.purpose), rcLabel(RC_STRICT, r.strict), `每天 ${r.minutes} 分钟`, rcDays(r), r.learnt ? '背过了' : ''].filter(Boolean).join(' · '))}</p></div>
       <section class="card stack-s rc-today" aria-labelledby="rcTodayH"><h2 class="h3" id="rcTodayH">今天练这个</h2>
         ${first ? `<b>${taskLine(first)}</b>${rcWhy(first) ? `<span class="small muted">${esc(rcWhy(first))}</span>` : ''}
-          ${first.method === 'full' ? '<p class="small muted">脱稿：录一遍让语流听（马上开放）</p>' : ''}
           <a class="btn primary block" href="${rcHref(r.id, first)}" data-tap="recite-task">开始</a>
           ${alt ? `<button class="link small" type="button" id="rcAltBtn" aria-expanded="false">换个练法</button>
             <a class="rc-task" id="rcAlt" hidden href="${rcHref(r.id, alt)}"><b>${taskLine(alt)}</b><span class="tiny muted">${esc(rcWhy(alt))}</span></a>` : ''}
           ${more.length ? `<div class="stack-s"><span class="tiny muted">时间够的话还有：</span>${more.map(t => `<a class="rc-task" href="${rcHref(r.id, t)}"><b>${taskLine(t)}</b><span class="tiny muted">${esc(rcWhy(t))}</span></a>`).join('')}</div>` : ''}`
         : `<p class="small muted">${td.stage === 'past' ? '那天已经过了，这篇已经归档。改一个新的日子就能接着练。' : '今天没有要练的了。'}</p>`}
-        ${td.behind && td.behind.length ? `<p class="small muted">照现在的进度，第 ${td.behind.map(k => k + 1).join('、')} 段到那天可能还背不下来。可以把程度改成「骨架」，或带一张提示卡上台。</p>` : ''}
+        ${behind.length ? `<p class="small muted">${esc(zhEn(`照现在的进度，第 ${listJoin(behind)} 段到那天可能还背不下来。可以把程度改成「骨架」，或带一张提示卡上台。`,
+          `At this pace, ${behind.length > 1 ? 'paragraphs' : 'paragraph'} ${listJoin(behind)} may not be learnt by the day. You could switch to Backbone, or take a cue card with you.`))}</p>` : ''}
       </section>
       <section class="card stack-s" aria-labelledby="rcParasH"><div class="row between"><h2 class="h3" id="rcParasH">每段走到哪一级</h2><button class="link small" type="button" id="rcEditBtn">改提纲</button></div>
         <div class="stack-s" id="rcParas">${r.paragraphs.map(paraRow).join('')}</div>
-        <div class="stack-s" id="rcPrepBox"><button class="btn" type="button" id="rcPrep">${titled ? '重新整理提纲' : '整理提纲'}</button>
-          <p class="tiny muted" id="rcPrepLine">${titled ? '重新整理会换掉现在的提纲，包括你改过的地方。' : '让 AI 给每段起个小标题、找出每句的关键词，用一次 AI 次数。'}</p></div>
+        <div class="stack-s" id="rcPrepBox"><button class="btn" type="button" id="rcPrep">${outlined ? '重新整理提纲' : '整理提纲'}</button>
+          <p class="tiny muted" id="rcPrepLine">让 AI 给每段起个小标题、找出每句的关键词，用一次 AI 次数。</p></div>
       </section>
-      <section class="card stack-s" aria-labelledby="rcSetH"><h2 class="h3" id="rcSetH">设置</h2>
+      <section class="card stack-s rc-set" aria-labelledby="rcSetH"><h2 class="h3" id="rcSetH">设置</h2>
         <div class="chips" role="radiogroup" aria-label="要背到">${RC_STRICT.map(([v, l]) => `<button class="chip" type="button" role="radio" data-set-str="${v}" aria-checked="${v === r.strict}">${l}</button>`).join('')}</div>
         <div class="chips" role="radiogroup" aria-label="每天练">${[10, 15, 25].map(v => `<button class="chip" type="button" role="radio" data-set-min="${v}" aria-checked="${v === r.minutes}">${v} 分钟</button>`).join('')}</div>
-        <label class="small" for="rcSetDue">哪天要用</label><input id="rcSetDue" type="date" value="${esc(r.due || '')}">
+        <label class="small" for="rcSetDue">哪天要用</label><input id="rcSetDue" type="date" min="${dates[0]}" max="${dates[1]}" value="${esc(r.due || '')}">
         <p class="tiny muted" id="rcSetLine" aria-live="polite"></p>
       </section>
       <div class="stack-s"><button class="link small rc-del" type="button" id="rcDel">删掉这篇稿子</button><div id="rcDelHost"></div></div>`;
@@ -193,23 +218,32 @@
     // settings: each change saved at once
     const setLine = view.querySelector('#rcSetLine');
     const saveSet = async body => {
-      try { await api('/api/next/recite/edit', Object.assign({ id: r.id }, body)); reciteView(String(r.id), '', ''); }
+      try { await api('/api/next/recite/edit', Object.assign({ id: r.id }, body)); rcRedraw(r.id); }
       catch (e) { setLine.textContent = e.message; }
     };
     view.querySelectorAll('[data-set-str]').forEach(x => x.onclick = () => saveSet({ strict: x.dataset.setStr }));
     view.querySelectorAll('[data-set-min]').forEach(x => x.onclick = () => saveSet({ minutes: Number(x.dataset.setMin) }));
-    view.querySelector('#rcSetDue').onchange = e => saveSet({ due: e.target.value || '' });
-    // 整理提纲: the AI once; then the text again
+    // the day: saved only when it is a whole date in range (a picker half typed sends nothing), or cleared
+    view.querySelector('#rcSetDue').onchange = e => {
+      const v = e.target.value || '';
+      if (v && !(/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= dates[0] && v <= dates[1])) { setLine.textContent = zhEn('日期要在今天到一年以内'); return; }
+      if (v !== (r.due || '')) saveSet({ due: v });
+    };
+    // 整理提纲: the AI once; then the text again. With an outline kept, the first tap says it will be replaced.
     const prep = view.querySelector('#rcPrep'), prepLine = view.querySelector('#rcPrepLine');
     prep.onclick = async () => {
+      if (outlined && !prep.dataset.sure) {
+        prep.dataset.sure = '1'; prep.textContent = zhEn('确定重新整理'); prepLine.textContent = zhEn('重新整理会换掉现在的提纲，包括你改过的地方。'); return;
+      }
       prep.disabled = true; prep.innerHTML = '<span class="spin"></span> ' + esc(zhEn('正在整理…', 'Working on it…'));
-      try { await api('/api/next/recite/prep', { id: r.id, request_id: rid('rp') }); reciteView(String(r.id), '', ''); }
-      catch (e) { prep.disabled = false; prep.textContent = titled ? zhEn('重新整理提纲') : zhEn('整理提纲'); prepLine.textContent = e.message; }
+      try { await api('/api/next/recite/prep', { id: r.id, request_id: rid('rp') }); rcRedraw(r.id); }
+      catch (e) { prep.disabled = false; delete prep.dataset.sure; prep.textContent = outlined ? zhEn('重新整理提纲') : zhEn('整理提纲'); prepLine.textContent = e.message; }
     };
     view.querySelector('#rcEditBtn').onclick = () => rcEditOutline(r);
-    view.querySelector('#rcDel').onclick = () => rcAskDelete(view.querySelector('#rcDelHost'), r.id, () => { location.hash = '#/recite'; });
+    view.querySelector('#rcDel').onclick = () => rcAskDelete(view.querySelector('#rcDelHost'), r.id, () => { if (rcOn(r.id)) location.hash = '#/recite'; });
   }
-  // 改提纲: each paragraph's title, how it follows the one before, each sentence's key words (comma-separated)
+  // 改提纲: each paragraph's title, how it follows the one before, each sentence's key words (comma-separated; an
+  // emptied box is sent as no key words)
   function rcEditOutline(r) {
     const box = view.querySelector('#rcParas');
     view.querySelector('#rcPrepBox').hidden = true; view.querySelector('#rcEditBtn').hidden = true;
@@ -223,21 +257,25 @@
     box.querySelector('#rcEditSave').onclick = async e => {
       const outline = r.paragraphs.map((p, k) => {
         const el = box.querySelector(`.rc-edit[data-k="${k}"]`), kws = {};
-        el.querySelectorAll('[data-i]').forEach(x => { const ws = x.value.split(/[,，、]/).map(w => w.trim()).filter(Boolean).slice(0, 6); if (ws.length) kws[x.dataset.i] = ws; });
+        el.querySelectorAll('[data-i]').forEach(x => { kws[x.dataset.i] = x.value.split(/[,，、]/).map(w => w.trim()).filter(Boolean).slice(0, 6); });
         const link = el.querySelector('[data-f="link"]');
-        return Object.assign({ title: el.querySelector('[data-f="title"]').value.trim(), link: link ? link.value.trim() : '', keywords: kws }, p.lang ? { lang: p.lang } : {});
+        // lang: the language the outline is written in (kept; a first outline by hand is in the page's language)
+        return { title: el.querySelector('[data-f="title"]').value.trim(), link: link ? link.value.trim() : '', keywords: kws, lang: p.lang || (uiLang() === 'en' ? 'en' : 'zh') };
       });
       e.target.disabled = true;
-      try { await api('/api/next/recite/edit', { id: r.id, outline }); reciteView(String(r.id), '', ''); }
+      try { await api('/api/next/recite/edit', { id: r.id, outline }); rcRedraw(r.id); }
       catch (x) { const el = box.querySelector('#rcEditErr'); el.textContent = x.message; el.hidden = false; e.target.disabled = false; }
     };
   }
   // one paragraph (k) at a method; k null: the whole text. Marked on the server only at the paragraph's own level 1–5.
   function recitePart(r, k, method) {
     const para = k == null ? null : r.paragraphs[k], lv = k == null ? 0 : r.states[k].level;
-    const m = RC_METHOD[method] ? method : k == null ? 'outline' : lv >= 6 ? 'full' : ['listen', 'shadow', 'initials', 'keywords', 'outline'][lv - 1];
+    let m = RC_METHOD[method] ? method : k == null ? 'outline' : ['listen', 'shadow', 'initials', 'keywords', 'outline', 'outline'][lv - 1];
+    if (m === 'chain' && !k) m = k == null ? 'outline' : ['listen', 'shadow', 'initials', 'keywords', 'outline', 'outline'][lv - 1];  // no paragraph before the first
+    const soon = m === 'full' || lv >= 6;  // 脱稿 (R5) not open yet: from the outline meanwhile
+    if (m === 'full') m = 'outline';
     const counts = k != null && RC_LEVEL_OF[m] === lv && lv <= 5;  // this try moves the paragraph (else: practice only)
-    const task = [].concat(r.today ? r.today.tasks : [], r.today && r.today.alt ? [r.today.alt] : []).find(t => t.method === m && t.para === k);
+    const task = [].concat(r.today ? r.today.tasks : [], r.today && r.today.alt ? [r.today.alt] : []).map(rcTask).find(t => t.method === m && t.para === k);
     const sents = para ? para.sentences : [].concat.apply([], r.paragraphs.map(p => p.sentences));
     const texts = sents.map(s => s.text);
     const head = k == null ? `整篇 · ${RC_METHOD[m]}` : `第 ${k + 1} 段 · ${RC_METHOD[m]}`;
@@ -248,9 +286,9 @@
     if (m === 'listen') {
       body = `${aiVoiceNote('朗读由 AI 合成')}${textHTML(sents)}
         <div class="row"><button class="btn primary" type="button" id="rcPlay">${playIcon(false, 15)}<span>${k == null ? '播放整篇' : '播放这一段'}</span></button><span class="tiny muted" id="rcTimes" aria-live="polite"></span></div>
-        ${k == null ? '' : '<p class="small muted">边听边看，听两遍以上。</p><button class="btn" type="button" id="rcHeard">我听了两遍</button>'}`;
+        ${k == null ? '' : '<p class="small muted">边听边看，听两遍以上。</p><button class="btn" type="button" id="rcHeard" disabled>我听了两遍</button>'}`;
     } else if (m === 'shadow') {
-      body = `${aiVoiceNote('朗读由 AI 合成')}<p class="small muted">每一句：先点 ▶ 听，再点录音键跟着说一遍（再点一次停止）。说完语流会听一下这一句。</p>
+      body = `${aiVoiceNote('朗读由 AI 合成')}<p class="small muted">每一句：先点 ▶ 听，再点录音键跟着说一遍（再点一次停止）。说完语流会听一下这一句，每句用一次 AI 次数。</p>
         <div class="stack-s">${sents.map((s, j) => `<div class="rc-sh" data-j="${j}"><p lang="en" translate="no">${esc((s.groups && s.groups.length ? s.groups : [s.text]).join(' / '))}</p>
           <div class="row"><button class="icon-btn" type="button" data-o="${j}" aria-label="听原声">${ICON.play.replace('<svg', '<svg fill="currentColor"')}</button>
             <button class="icon-btn rec" type="button" data-r="${j}" aria-label="录音" aria-pressed="false">${REC_MARK}</button><span class="small muted" data-out="${j}" aria-live="polite"></span></div></div>`).join('')}</div>
@@ -260,22 +298,21 @@
         <div class="rc-cue stack-s" lang="en" translate="no">${sents.map(s => `<p>${esc(m === 'initials' ? s.initials : (s.keywords || []).join(' … '))}</p>`).join('')}</div>${peek}${marks}`;
     } else if (m === 'outline') {
       const list = k == null ? r.paragraphs.map((p, j) => [j, p]) : [[k, para]];
-      body = `<p class="small muted">${k == null ? '看每段的小标题，把整篇说一遍。' : '看这一段的小标题，把整段说出来。'}</p>${r.paragraphs.some(p => p.title) ? '' : '<p class="small muted">还没有提纲：先在稿子页点「整理提纲」，现在先看每段第一句的关键词。</p>'}
+      body = `${soon ? '<p class="small muted">脱稿：录一遍让语流听（马上开放）。现在先看提纲说一遍。</p>' : ''}
+        <p class="small muted">${k == null ? '看每段的小标题，把整篇说一遍。' : '看这一段的小标题，把整段说出来。'}</p>${r.paragraphs.some(p => p.title) ? '' : '<p class="small muted">还没有提纲：先在稿子页点「整理提纲」，现在先看每段第一句的关键词。</p>'}
         <div class="rc-cue stack-s">${list.map(([j, p]) => `<p><b>第 ${j + 1} 段</b> <span translate="no">${esc(p.title || (p.sentences[0] && p.sentences[0].keywords || []).join(' … '))}</span>${p.link ? `<br><span class="tiny muted" translate="no">${esc(p.link)}</span>` : ''}</p>`).join('')}</div>
         ${peek}${k == null ? '' : marks}`;
     } else if (m === 'chain') {
-      const prev = k ? r.paragraphs[k - 1].sentences : [];
+      const prev = r.paragraphs[k - 1].sentences;
       body = `<p class="small muted">听上一段的最后一句，接着说出这一段的第一句。</p>
-        ${prev.length ? `<div class="rc-cue"><span class="tiny muted">上一段最后一句</span><p lang="en" translate="no">${esc(prev[prev.length - 1].text)}</p></div>
-        <button class="link small" type="button" id="rcChainPlay">听这一句</button>` : ''}
+        <div class="rc-cue"><span class="tiny muted">上一段最后一句</span><p lang="en" translate="no">${esc(prev[prev.length - 1].text)}</p></div>
+        <button class="link small" type="button" id="rcChainPlay">听这一句</button>
         <button class="link small" type="button" id="rcPeek" aria-expanded="false">看原文</button><div id="rcPeekBox" hidden>${textHTML(sents.slice(0, 1))}</div>${marks}`;
-    } else if (m === 'repeat') {
+    } else {  // repeat
       const pick = task && task.sentences && task.sentences.length ? sents.filter(s => task.sentences.indexOf(s.i) >= 0) : sents;
       body = `<p class="small muted">不看稿子，把这几句各说三遍。</p>
         <div class="rc-cue stack-s">${pick.map(s => `<p>第 ${sents.indexOf(s) + 1} 句 <span class="tiny muted" lang="en" translate="no">${esc(s.initials)}</span></p>`).join('')}</div>
         <button class="link small" type="button" id="rcPeek" aria-expanded="false">看原文</button><div id="rcPeekBox" hidden>${textHTML(pick)}</div>${marks}`;
-    } else {  // full: 脱稿 (R5)
-      body = `<p class="small muted">脱稿：录一遍让语流听（马上开放）</p>${k == null ? '' : `<a class="link small" href="#/recite/${r.id}/${k}/outline">先看提纲说一遍</a>`}`;
     }
     view.innerHTML = `<div><a class="link small" href="#/recite/${r.id}">← 这篇稿子</a></div>
       <div class="study-head"><span class="kicker">${head}</span><h1 class="h1" translate="no">${esc(r.title)}</h1>
@@ -294,11 +331,20 @@
       const nextBtn = res.querySelector('#rcNext'); if (nextBtn) nextBtn.onclick = () => { const h = `#/recite/${r.id}/${k}`; if (location.hash === h) reciteView(String(r.id), String(k), ''); else location.hash = h; };
       res.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' });
     };
-    const fail = e => { res.innerHTML = `<div class="card stack-s"><p class="small muted">${esc(e.message)}</p><a class="link small" href="#/recite/${r.id}">回到这篇稿子</a></div>`; };
+    // a mark that did not go through: its message; the buttons work again unless the paragraph moved on (409)
+    const fail = e => {
+      res.innerHTML = `<div class="card stack-s"><p class="small muted">${esc(e.message)}</p><a class="link small" href="#/recite/${r.id}">回到这篇稿子</a></div>`;
+      if (e.status === 409) return;
+      view.querySelectorAll('[data-ok], #rcHeard').forEach(x => { x.disabled = false; });
+      const fin = view.querySelector('#rcShDone'); if (fin) fin.disabled = false;
+    };
     const mark = async (body2, ok) => {
       if (!counts) { result(ok, null); return; }
-      try { const out = await api('/api/next/recite/self', Object.assign({ id: r.id, para: k, level: lv }, body2)); result(body2.ratios ? !!out.up : ok, out); }
-      catch (e) { fail(e); }
+      try {
+        const out = await api('/api/next/recite/self', Object.assign({ id: r.id, para: k, level: lv }, body2));
+        if (out.up) RC.shadow = null;
+        result(body2.ratios ? !!out.up : ok, out);
+      } catch (e) { fail(e); }
     };
     const pk = view.querySelector('#rcPeek');
     if (pk) pk.onclick = () => { const b = view.querySelector('#rcPeekBox'); b.hidden = !b.hidden; pk.setAttribute('aria-expanded', String(!b.hidden)); pk.textContent = b.hidden ? zhEn('看原文') : zhEn('收起原文'); };
@@ -311,54 +357,77 @@
     if (m === 'listen') {
       let times = 0;
       const play = view.querySelector('#rcPlay'), heard = view.querySelector('#rcHeard'), tm = view.querySelector('#rcTimes');
-      play.onclick = () => rcPlay(texts, r.pack, () => {
+      play.onclick = () => rcPlay(texts, r.pack, said => {
+        if (!said) return;  // no voice on this device: not a play
         times += 1; tm.textContent = zhEn(`听了 ${times} 遍`, `Heard ${times} ${times === 1 ? 'time' : 'times'}`);
-        if (heard && times >= 2) { play.classList.remove('primary'); heard.classList.add('primary'); }  // one solid button
+        if (heard && times >= 2) { heard.disabled = false; play.classList.remove('primary'); heard.classList.add('primary'); }  // one solid button
       });
       if (heard) heard.onclick = () => { rcStop(); heard.disabled = true; mark({ ok: true }, true); };
     }
-    if (m === 'shadow') rcShadowWire(r, sents, ratios => mark({ ratios }, ratios.every(x => x >= 0.8)));
+    if (m === 'shadow') rcShadowWire(r, k, lv, sents, ratios => mark({ ratios }, ratios.every(x => x >= 0.8)));
   }
-  // 跟读 one sentence at a time (/api/next/shadow, as on 听 → 跟读): each sentence's share of its words heard; the
-  // paragraph's ratios go to /recite/self (passed at 0.8 each, on the server)
-  function rcShadowWire(r, sents, done) {
-    const ratios = sents.map(() => null), finish = view.querySelector('#rcShDone');
+  // 跟读 one sentence at a time (/api/next/shadow, as on 听 → 跟读; one AI use a sentence): each sentence's share of its
+  // words heard; the paragraph's ratios go to /recite/self (passed at 0.8 each, on the server). A sentence that passed
+  // is kept for 再来一遍 (only the others are said again).
+  function rcShadowWire(r, k, lv, sents, done) {
+    const key = `${r.id}/${k}/${lv}`, kept = RC.shadow && RC.shadow.key === key ? RC.shadow.ratios : [];
+    const ratios = sents.map((s, j) => (kept[j] >= 0.8 ? kept[j] : null)), finish = view.querySelector('#rcShDone');
+    RC.shadow = { key, ratios };
+    const sync = () => {
+      const ready = !RC.recording && ratios.every(v => v != null);
+      finish.disabled = !ready; finish.classList.toggle('primary', ready);
+    };
+    ratios.forEach((v, j) => { if (v != null) view.querySelector(`[data-out="${j}"]`).textContent = zhEn('这句过了'); });
+    sync();
     view.querySelectorAll('[data-o]').forEach(b => b.onclick = () => rcPlay([sents[Number(b.dataset.o)].text], r.pack));
-    const check = async (j, blob) => {
+    const check = async (j, blob, page) => {
       const out = view.querySelector(`[data-out="${j}"]`);
-      if (blob.size > 1400000) { out.textContent = zhEn('录音太长了，说这一句就好', 'Too long: just this sentence'); return; }
+      if (!blob) { out.textContent = zhEn('录音太短，没有交给语流', 'Too short: not sent'); sync(); return; }
+      if (blob.size > 1400000) { out.textContent = zhEn('录音太长了，说这一句就好', 'Too long: just this sentence'); sync(); return; }
       out.innerHTML = '<span class="spin"></span>';
       try {
         const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = no; fr.readAsDataURL(blob); });
+        if (page !== RC.page) return;
         const mime = /wav/.test(blob.type) ? 'audio/wav' : /mp4|m4a|aac/.test(blob.type) ? 'audio/mp4' : /ogg/.test(blob.type) ? 'audio/ogg' : 'audio/webm';
         const x = (await api('/api/next/shadow', { pack: r.pack, i: sents[j].i, audio: { mime_type: mime, data }, request_id: rid('rs') })).result;
+        if (page !== RC.page) return;
         const ws = x.words || [], miss = ws.filter(w => !w.ok).map(w => w.w);
         ratios[j] = ws.length ? ws.filter(w => w.ok).length / ws.length : 0;
         out.textContent = ratios[j] >= 0.8 ? zhEn('这句过了') : miss.length ? zhEn(`还差一点：没听到 ${miss.slice(0, 6).join(', ')}`, `Not yet: missed ${miss.slice(0, 6).join(', ')}`) : zhEn('还差一点');
-      } catch (e) { out.textContent = e.message; }
-      if (ratios.every(v => v != null)) { finish.disabled = false; finish.classList.add('primary'); }
+      } catch (e) { if (page !== RC.page) return; out.textContent = e.message; }
+      sync();
     };
     view.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
       const j = Number(b.dataset.r), n = (sents[j].text.match(/\S+/g) || []).length;
-      rcRecord(b, n * 0.6 + 3, blob => check(j, blob));
+      rcRecord(b, n * 1.0 + 4, (blob, page) => check(j, blob, page), sync);
     });
     finish.onclick = () => { rcStop(); finish.disabled = true; done(ratios.map(v => Math.max(0, Math.min(1, v)))); };
   }
-  // one recording (the record key: tap to start, tap again to stop; stops on its own after secs)
-  async function rcRecord(btn, secs, done) {
+  // one recording (the record key: tap to start, tap again to stop; stops on its own after secs, at most 25).
+  // done(blob, page): blob null when shorter than 0.7 s (a stray tap, not sent to the AI); nothing when the page was
+  // left meanwhile (the recording is dropped). state(): called when recording starts and stops.
+  async function rcRecord(btn, secs, done, state) {
     if (RC.mr && RC.mr.state === 'recording') { RC.mr.stop(); return; }
-    if (!micReady(() => rcRecord(btn, secs, done))) return;
+    if (!micReady(() => rcRecord(btn, secs, done, state))) return;
     rcStop();
+    const page = RC.page;
     let stream;
     try { stream = await micOpen(); } catch (e) { toast(e.message); return; }
-    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    if (page !== RC.page) { micClose(stream); return; }
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
     const mr = recorderFor(stream, type ? { mimeType: type } : undefined, 25), chunks = [];
+    const t0 = Date.now();
     RC.mr = mr;
-    mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    mr.ondataavailable = e => { if (e.data && e.data.size && page === RC.page) chunks.push(e.data); };
     mr.onstop = () => {
-      micClose(stream); clearTimeout(RC.timer); btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false'); btn.setAttribute('aria-label', zhEn('录音'));
-      if (chunks.length) done(new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' }));
+      micClose(stream); clearTimeout(RC.timer); RC.recording = false;
+      btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false'); btn.setAttribute('aria-label', zhEn('录音'));
+      if (page !== RC.page) return;  // left the page: dropped, never sent
+      if (state) state();
+      if (Date.now() - t0 < 700) { done(null, page); return; }
+      if (chunks.length) done(new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' }), page);
     };
-    mr.start(); btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true'); btn.setAttribute('aria-label', zhEn('停止录音'));
+    mr.start(); RC.recording = true; btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true'); btn.setAttribute('aria-label', zhEn('停止录音'));
+    if (state) state();
     RC.timer = setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, Math.min(25, secs) * 1000);
   }

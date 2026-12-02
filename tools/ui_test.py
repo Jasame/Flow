@@ -2339,6 +2339,7 @@ def recite_check(browser):
     opts = LS_SIZES['phone'][1]
     ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
     ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][LS_SIZES['phone'][0]]['token'], 'url': BASE}])
+    ctx.add_init_script(FAKE_TTS)
     pg = ctx.new_page(); errors = []
     pg.on('pageerror', lambda e: errors.append(str(e)))
     dialogs = []
@@ -2349,19 +2350,28 @@ def recite_check(browser):
     check(dev, '背稿 off (正式版): no row on 练习, #/recite goes back to 练习', off and pg.url.endswith('#/practice'), pg.url)
     ctx.add_cookies([PHASE1_COOKIE])
     pg.goto(BASE + '/#/practice'); pg.reload(wait_until='networkidle'); settle(pg)
-    pg.click('#view a[href="#/recite"]'); pg.wait_for_selector('#rcText', timeout=8000)
+    pg.click('#view a[href="#/recite"]'); pg.wait_for_selector('#rcText, #view .rc-list', timeout=8000)
+    if pg.query_selector('#view .rc-list'):  # a text left from another run in this server: start a new one from the list
+        pg.click('#view a[href="#/recite/new"]'); pg.wait_for_selector('#rcText', timeout=8000)
     paste = pg.evaluate("() => [document.querySelectorAll('#view .btn.primary').length, document.querySelector('#rcPasteBox').textContent.includes('别贴公司的保密内容'), document.querySelectorAll('#view [data-pur]').length]")
     check(dev, '背稿: the paste screen with the D2 line, 用在哪 chips and one solid button', paste == [1, True, 8], paste)
     speech = ("Good morning, everyone. Three years ago, I could not order a coffee in English. Today, I want to tell you how I learned to stop being afraid.\n\n"
               "For a long time, I believed that I had to be perfect before I could speak. So I waited, and I said nothing.\n\n"
-              "So here is my message: do not wait to be ready. Begin with one sentence. Thank you.")
+              f"So here is my message: do not wait to be ready. Begin with one sentence today, number {int(time.time() * 1000) % 1000000}. Thank you.")  # never a text saved before
     pg.fill('#rcText', speech); pg.click('#view [data-pur="report"]')
     strict = pg.evaluate("() => document.querySelector('#view [data-str][aria-checked=true]').dataset.str")
     pg.click('#rcGo'); pg.wait_for_selector('#view .rc-today', timeout=8000)
     one = pg.evaluate("() => [document.querySelectorAll('#view .rc-para').length, document.querySelectorAll('#view .rc-para .rc-bar').length, document.querySelectorAll('#view .btn.primary').length, document.querySelector('#view .rc-today').textContent]")
     check(dev, '背稿: 汇报 picks 骨架; the text page: today\'s task and why, each paragraph with its bar, one solid button',
           strict == 'bone' and one[0] == 3 and one[1] == 3 and one[2] == 1 and '第一次打开这篇' in one[3], [strict, one])
+    # 听熟: 「我听了两遍」 only after two plays (the browser voice here, faked: FAKE_TTS)
+    pg.route('**/api/next/tts', lambda q: q.fulfill(status=503, json={'error': '服务器朗读没有开启', 'code': 'off'}))
     pg.click('#view a.rc-para >> nth=0'); pg.wait_for_selector('#rcHeard', timeout=8000)
+    early = pg.evaluate("() => document.getElementById('rcHeard').disabled")
+    pg.click('#rcPlay'); pg.wait_for_function("() => /1/.test(document.getElementById('rcTimes').textContent)", timeout=8000)
+    pg.click('#rcPlay'); pg.wait_for_function("() => !document.getElementById('rcHeard').disabled", timeout=8000)
+    solid = pg.evaluate("() => [...document.querySelectorAll('#view .btn.primary')].map(b => b.id)")
+    check(dev, '背稿: 「我听了两遍」 opens after two plays and is then the one solid button', early and solid == ['rcHeard'], [early, solid])
     pg.click('#rcHeard'); pg.wait_for_selector('#rcRes .rc-res', timeout=8000)
     res = pg.evaluate("() => document.querySelector('#rcRes').textContent")
     check(dev, '背稿: 听熟 marked 「我听了两遍」: 过了, up to 跟读, no number', '过了' in res and '跟读' in res and not re.search(r'\d', res), res)
@@ -2372,8 +2382,8 @@ def recite_check(browser):
     check(dev, '背稿: no sideways scroll on a phone', l['overflow'] <= 1, l['overflow'])
     pg.click('#rcDel'); pg.wait_for_selector('#rcDelHost [data-rc-yes]', timeout=4000)
     ask = pg.evaluate("() => document.querySelector('#rcDelHost').textContent")
-    pg.click('#rcDelHost [data-rc-yes]'); pg.wait_for_selector('#rcText', timeout=8000)
-    check(dev, '背稿: 删掉 asks on the page (no dialog), then back to an empty list (the paste screen)',
+    pg.click('#rcDelHost [data-rc-yes]'); pg.wait_for_selector('#rcText, #view .rc-list', timeout=8000)
+    check(dev, '背稿: 删掉 asks on the page (no dialog), then back to the list (the paste screen when it was the only one)',
           '删了就找不回来' in ask and not dialogs and pg.url.endswith('#/recite'), [ask, dialogs, pg.url])
     check(dev, 'no script errors', not errors, errors[:3])
     ctx.close()

@@ -213,6 +213,19 @@ class ReciteApiTests(unittest.TestCase):
         self.assertEqual(self.post('self', {'id': rid, 'para': 0, 'level': 2, 'ratios': [0.9, 0.85, 1]})[0]['level'], 4)
         self.assertEqual(self.post('self', {'id': rid, 'para': 0, 'level': 2, 'ratios': 'all'})[1], 409)
 
+    def test_switching_to_points_moves_a_paragraph_off_first_letters(self):
+        # 逐字 → 要点 with a paragraph at 首字母: it goes on at 关键词, the level one() shows and self_mark checks (no 409)
+        rid = self.new()
+        self.post('self', {'id': rid, 'para': 0, 'level': 1, 'ok': True})
+        self.post('self', {'id': rid, 'para': 0, 'level': 2, 'ratios': [1, 1, 1]})
+        self.post('self', {'id': rid, 'para': 0, 'level': 3, 'ok': True})  # a streak of 1 at 首字母
+        self.assertEqual(self.post('edit', {'id': rid, 'strict': 'point'})[1], 200)
+        got, _ = self.get('/api/next/recite/one', {'id': [str(rid)]})
+        self.assertEqual(got['states'][0]['level'], 4)
+        self.assertEqual(tuple(self.c.execute('SELECT level, streak FROM next_recite_paras WHERE recite=? AND para=0', (rid,)).fetchone()), (4, 0))
+        res, status = self.post('self', {'id': rid, 'para': 0, 'level': 4, 'ok': True})
+        self.assertEqual(status, 200, res)
+
     # ---------- 准备 (R3) ----------
     def prep(self, rid, answer, n=[0]):
         n[0] += 1
@@ -749,7 +762,11 @@ class RecitePageTests(unittest.TestCase):
             self.assertRegex(src, rf"\n    '?{why}'?: ", why)
         self.assertIn("'soon-weak'", src)
         self.assertIn("name === 'recite'", (src_dir / '02-shell.js').read_text(encoding='utf-8'))
-        self.assertIn("'#/recite', '背稿'", (src_dir / '49-practice.js').read_text(encoding='utf-8'))
+        hub = (src_dir / '49-practice.js').read_text(encoding='utf-8')
+        self.assertIn("'#/recite', '背稿'", hub)
+        self.assertIn("name === '说和写' ? reciteRow()", hub)  # in 说和写 (plan 5.1), only where phase1On
+        self.assertIn('MIC.stop(); rcLeave();', (src_dir / '02-shell.js').read_text(encoding='utf-8'))  # leaving the page stops its recording
+        self.assertNotIn("/all/full", src)  # no button leads to the 脱稿 placeholder
         self.assertIn('[去看看](#/recite)', (Path(app.ROOT) / 'public' / 'guide' / 'guide.md').read_text(encoding='utf-8'))
         en = ''.join(f.read_text(encoding='utf-8') for f in src_dir.glob('01-en-*.js'))
         for zh in ('说对了', '卡住了', '过了', '还差一点', '因为上次第 {n} 段有句子漏了', '删掉这篇稿子'):

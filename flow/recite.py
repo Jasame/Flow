@@ -886,6 +886,8 @@ def edit(c, uid, data):
         sets['outline'] = json.dumps(clean, ensure_ascii=False)
     if sets:
         c.execute('UPDATE next_recite SET ' + ', '.join(f'{k}=?' for k in sets) + ' WHERE id=?', (*sets.values(), row['id']))
+        if sets.get('strict') == POINT:  # 要点 has no 首字母 level: a paragraph left at 3 goes on at 关键词 (as one() shows it)
+            c.execute('UPDATE next_recite_paras SET level=4, streak=0 WHERE recite=? AND level=3', (row['id'],))
         c.commit()
     return {'ok': True}, 200
 
