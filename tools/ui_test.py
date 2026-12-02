@@ -739,6 +739,31 @@ def run_device(pw, dev, opts):
     other.click('.grow-mon a[aria-label="上个月"]'); other.wait_for_selector('.grow-top a[href="#/growth"]', timeout=8000)
     before = other.evaluate(js); other.close()
     check(dev, 'my progress on a device in another month: this month and last are still told apart', here == [False, False] and before == [True, True], (here, before))
+    # 随身听，记住了多少 (第一期 2f; the figures are B2's, stood in here): under 30 checks only how many so far, never a
+    # percentage; with enough, a row for each form beside the words not heard, a row with too few of its own says so,
+    # and a winner is named only when both sides have 15 and are 10 points apart; nothing without the key
+    def grow_with(listen):
+        def handle(route):
+            r = route.fetch(); j = r.json()
+            if listen is not None: j['listen'] = listen
+            route.fulfill(json=j)
+        url = lambda u: '/api/next/growth' in u
+        # a page seen before is shown from what it had: a reload asks again
+        pg.route(url, handle); go(pg, '#/growth'); pg.reload(wait_until='networkidle'); settle(pg); pg.wait_for_selector('.grow-mon', timeout=8000); pg.wait_for_timeout(500)
+        out = pg.evaluate("""() => { const b = document.querySelector('.grow-listen'); return b ? { text: b.textContent.replace(/\\s+/g, ' ').trim(), rows: [...b.querySelectorAll('.gl-row')].map(r => r.textContent.replace(/\\s+/g, ' ').trim()),
+          bars: [...b.querySelectorAll('.vbar i')].map(i => i.dataset.w), sideways: document.documentElement.scrollWidth > innerWidth } : null; }""")
+        pg.unroute(url)
+        return out
+    none = grow_with(None)
+    few = grow_with({'heard': {'days': 3, 'minutes': 32}, 'probes': 12, 'need': 30, 'enough': False, 'forms': [{'key': 'recall', 'label': '回想练习', 'n': 9, 'right': 7}], 'control': {'n': 3, 'right': 1}})
+    full = grow_with({'heard': {'days': 14, 'minutes': 190}, 'probes': 46, 'need': 30, 'enough': True,
+                      'forms': [{'key': 'recall', 'label': '回想练习', 'n': 25, 'right': 18}, {'key': 'story', 'label': '故事', 'n': 6, 'right': 5}], 'control': {'n': 15, 'right': 9}})
+    check(dev, '我的进步: without the figures there is no 随身听 block', none is None, none)
+    check(dev, '我的进步, 随身听 under 30 checks: 还在攒数据 with the count and a bar, no percentage anywhere',
+          bool(few) and '还在攒数据：抽查了 12 次，到 30 次再告诉你。' in few['text'] and '这个月听了 3 天 · 32 分钟' in few['text'] and '%' not in few['text'] and few['bars'] == ['40'] and not few['sideways'], few)
+    check(dev, '我的进步, 随身听 with enough: 回想练习 72% beside 没听过 60%, a form with 6 checks says 次数还少, the winner named (15 each, 12 points apart), the count and 语流估算',
+          bool(full) and full['rows'] == ['回想练习第二天 72%', '故事次数还少', '没听过、只在桌前背的第二天 60%'] and '回想练习对你管用。' in full['text'] and '按 46 次抽查算（语流估算）。' in full['text']
+          and '这个月听了 14 天 · 3 小时 10 分' in full['text'] and full['bars'] == ['72', '0', '60'] and not full['sideways'], full)
 
     # ---- ability radar: set goals, take the reading check, the radar draws the skill against the goal
     go(pg, '#/radar/goals')
