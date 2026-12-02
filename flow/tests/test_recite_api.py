@@ -364,6 +364,7 @@ class ReciteApiTests(unittest.TestCase):
 
     def test_too_fast_is_marked(self):
         rid = self.new()
+        self.at_top(rid, 0)
         (res, _), _, _ = self.say(rid, P0, duration=2.0, pauses=[[0.5, 1.0], ['x', 1], [3, 2]])
         self.assertTrue(res['result']['too_fast'])
         self.assertEqual(res['result']['needed'], recite.seconds_needed([recite.layout(SPEECH)[0]]))
@@ -374,6 +375,7 @@ class ReciteApiTests(unittest.TestCase):
 
     def test_changed_words_are_judged_once_and_a_failed_judging_still_gives_a_result(self):
         rid = self.new()
+        self.at_top(rid, 0)
         said = P0.replace('order a coffee', 'order a tea')
         (res, status), wd, rm = self.say(rid, said, judge={'items': [{'k': 0, 'kind': 'misread'}, {'k': 9, 'kind': 'same'}]})
         self.assertEqual(status, 200, res)
@@ -403,8 +405,9 @@ class ReciteApiTests(unittest.TestCase):
     def test_nothing_heard_judges_nothing_and_moves_nothing(self):
         rid = self.new()
         self.at_top(rid, 0)
-        (res, status), _, rm = self.say(rid, '  ')
+        (res, status), wd, rm = self.say(rid, '  ')
         self.assertEqual((status, res['result'].get('nothing_heard')), (200, True))
+        self.assertEqual(wd.call_count, 2)  # an empty answer is asked once more, then taken
         rm.assert_not_called()
         self.assertEqual(self.levels(rid), [(6, 0)])
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_recite_tries').fetchone()[0], 0)
@@ -413,6 +416,7 @@ class ReciteApiTests(unittest.TestCase):
 
     def test_the_daily_limit_comes_before_any_model(self):
         rid = self.new()
+        self.at_top(rid, 0)
         with patch.dict(os.environ, {'FLOW_RECITE_DAILY': '2'}):
             first = self.say(rid, P0, request_id='recite-check-daily-1')[0][0]
             self.say(rid, P0)
@@ -458,6 +462,7 @@ class ReciteApiTests(unittest.TestCase):
 
     def test_another_accounts_text_and_tries_are_not_there(self):
         rid = self.new()
+        self.at_top(rid, 0)
         (res, _), _, _ = self.say(rid, P0)
         tid = res['result']['try_id']
         (res, status), wd, _ = self.say(rid, P0, uid=2)
@@ -484,10 +489,12 @@ class ReciteApiTests(unittest.TestCase):
         cols = [r[1] for r in self.c.execute('PRAGMA table_info(next_recite_stats)')]
         self.assertNotIn('user_id', cols)
         rid = self.new()
+        self.at_top(rid, 0)
         self.say(rid, P0)
         self.assertEqual(self.stats()['checks'], 1)
         u = self.c.execute('SELECT * FROM users WHERE id=1').fetchone()
         self.assertNotIn('next_recite_stats', json.loads(account_data.records(self.c, u))['tables'])
+        self.assertIn('next_recite_daily', json.loads(account_data.records(self.c, u))['tables'])
         self.assertIn('next_recite_tries', json.loads(account_data.records(self.c, u))['tables'])
         pack = self.c.execute('SELECT pack FROM next_recite WHERE id=?', (rid,)).fetchone()[0]
         self.post('delete', {'id': rid})
@@ -505,6 +512,165 @@ class ReciteApiTests(unittest.TestCase):
         for path in ('/api/next/recite/confirm', '/api/next/recite/fix'):  # nothing of the learner's goes to an AI
             self.assertNotIn(path, privacy_service.GUARDED)
             self.assertNotIn(path, nx.AI_PATHS)
+
+    # ---------- the independent review of R5 (2026-12-02): each finding stays fixed ----------
+    def test_a_try_moves_only_paragraphs_at_the_top_then_and_unchanged_since(self):
+        rid = self.new()
+        self.at_top(rid, 0, 2)
+        (res, _), _, _ = self.say(rid, ' '.join([P0, P1, P2]), para=None)
+        self.assertTrue(res['result']['pending'])
+        self.at_top(rid, 1)  # paragraph 1 reached 脱稿 after the check: the old pass is not its pass
+        row = self.c.execute('SELECT * FROM next_recite WHERE id=?', (rid,)).fetchone()
+        recite._save_para(self.c, row, 2, 5, 0); self.c.commit()  # paragraph 2 moved since: left alone
+        self.post('confirm', {'id': rid, 'try': res['result']['try_id'], 'ok': True})
+        self.assertEqual([x[:2] for x in self.levels(rid)], [(6, 1), (6, 0), (5, 0)])
+
+    def test_taking_a_failure_back_never_undoes_a_later_move(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        said = P0.replace('Today, I want to tell you how I learned to stop being afraid of my own voice.', 'Today, I want to tell you a story.')
+        (res, _), _, _ = self.say(rid, said)
+        lv = self.levels(rid)[0]
+        row = self.c.execute('SELECT * FROM next_recite WHERE id=?', (rid,)).fetchone()
+        time.sleep(0.01)
+        recite._save_para(self.c, row, 0, *lv); self.c.commit()  # moved since to the same place (its own 「卡住了」, say)
+        out, status = self.post('fix', {'id': rid, 'try': res['result']['try_id'], 'i': 2})
+        self.assertEqual((status, out['result']['state']), (200, 'pending'))
+        self.assertEqual(self.levels(rid)[0], lv)  # not put back to 脱稿
+
+    def test_only_the_newest_check_of_a_part_can_be_confirmed(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        first = self.say(rid, P0)[0][0]['result']['try_id']
+        second = self.say(rid, P0)[0][0]['result']['try_id']
+        out, status = self.post('confirm', {'id': rid, 'try': first, 'ok': True})
+        self.assertEqual((status, out['code']), (409, 'recite_old'))
+        self.assertEqual(self.post('fix', {'id': rid, 'try': first, 'i': 0})[0]['code'], 'recite_old')
+        self.assertEqual(self.post('confirm', {'id': rid, 'try': second, 'ok': True})[1], 200)
+
+    def test_a_long_part_is_refused_before_any_model_and_a_cut_transcript_moves_nothing(self):
+        rid, _ = self.post('paste', {'text': '\n\n'.join([SPEECH] * 5), 'title': 'Long'})
+        rid = rid['id']
+        self.assertGreater(recite.seconds_needed(recite.layout('\n\n'.join([SPEECH] * 5))), recite.CHECK_MAX_SECONDS)
+        (res, status), wd, _ = self.say(rid, P0, para=None)
+        self.assertEqual((status, res['code']), (400, 'recite_too_long'))
+        wd.assert_not_called()
+        rid = self.new()
+        self.at_top(rid, 0, 1, 2)
+        heard = (' '.join([P0, P1]) + ' ') * 10
+        (res, status), _, _ = self.say(rid, heard[:recite.HEARD_MAX], para=None)
+        r = res['result']
+        self.assertEqual((status, r['cut'], r['state'], r['pending'], r['confirm']), (200, True, 'cut', False, []))
+        self.assertEqual(self.levels(rid), [(6, 0), (6, 0), (6, 0)])
+        self.assertEqual(self.post('confirm', {'id': rid, 'try': r['try_id'], 'ok': True})[1], 409)
+
+    def test_paragraph_passes_covering_the_text_on_one_day_count_as_a_whole_pass(self):
+        rid = self.new()
+        self.at_top(rid, 0, 1, 2)
+        self.c.execute("INSERT INTO next_recite_tries(user_id, recite, para, method, ok, created) VALUES(1,?,NULL,'full',1,?)", (rid, time.time() - 86400))
+        self.c.commit()
+        out = None
+        for k, text in enumerate((P0, P1, P2)):
+            (res, _), _, _ = self.say(rid, text, para=k)
+            out, _ = self.post('confirm', {'id': rid, 'try': res['result']['try_id'], 'ok': True})
+            self.assertEqual(out['learnt'], k == 2)
+
+    def test_the_daily_limit_stays_when_the_text_is_deleted_and_its_counts_go_after_a_week(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        with patch.dict(os.environ, {'FLOW_RECITE_DAILY': '1'}):
+            self.say(rid, P0)
+            self.post('delete', {'id': rid})
+            rid = self.new()
+            self.at_top(rid, 0)
+            (res, status), wd, _ = self.say(rid, P0)
+            self.assertEqual((status, res['code']), (429, 'recite_daily'))
+            with patch('ui_lang.lang', return_value='en'):
+                (res, _), _, _ = self.say(rid, P0)
+            self.assertIn('Come back tomorrow', res['error'])
+        self.c.execute("INSERT INTO next_recite_daily(user_id, day, n) VALUES(1, '2026-01-01', 3)")
+        recite.prune(self.c)
+        self.assertEqual([r[0] for r in self.c.execute('SELECT day FROM next_recite_daily')], [recite.day()])
+
+    def test_a_check_lost_after_its_answer_is_kept_on_the_same_request_again(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        with patch.object(recite, '_settle', side_effect=RuntimeError('gone')):
+            with self.assertRaises(RuntimeError):
+                self.say(rid, P0, request_id='recite-check-lost-01')
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_recite_tries').fetchone()[0], 0)
+        (res, status), wd, _ = self.say(rid, P0, request_id='recite-check-lost-01')
+        self.assertEqual((status, res.get('replayed')), (200, True))
+        wd.assert_not_called()
+        self.assertTrue(res['result']['try_id'])
+        self.assertEqual(self.stats()['checks'], 1)
+        (again, _), _, _ = self.say(rid, P0, request_id='recite-check-lost-01')
+        self.assertEqual(again['result']['try_id'], res['result']['try_id'])
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_recite_tries').fetchone()[0], 1)
+
+    def test_two_confirms_at_once_count_once(self):
+        import threading
+        rid = self.new()
+        self.at_top(rid, 0)
+        tid = self.say(rid, P0)[0][0]['result']['try_id']
+        out, go = [], threading.Barrier(2)
+
+        def tap():
+            c = app.db()
+            try:
+                go.wait()
+                out.append(nx.post(c, 1, '/api/next/recite/confirm', {'id': rid, 'try': tid, 'ok': True})[1])
+            finally:
+                c.close()
+        threads = [threading.Thread(target=tap) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(sorted(out), [200, 409])
+        self.assertEqual(self.levels(rid)[0], (6, 1))
+        self.assertEqual(self.stats()['confirmed'], 1)
+
+    def test_a_changed_text_is_said_again_not_an_error(self):
+        rid = self.new()
+        self.at_top(rid, 1)
+        tid = self.say(rid, P1, para=1)[0][0]['result']['try_id']
+        pack = self.c.execute('SELECT pack FROM next_recite WHERE id=?', (rid,)).fetchone()[0]
+        content = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pack,)).fetchone()[0])
+        content['body'] = P0
+        self.c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(content), pack)); self.c.commit()
+        out, status = self.post('confirm', {'id': rid, 'try': tid, 'ok': True})
+        self.assertEqual((status, out['code']), (409, 'recite_changed'))
+        self.assertEqual(self.post('fix', {'id': rid, 'try': tid, 'i': 3})[1], 409)
+
+    def test_a_paragraph_not_at_the_top_is_not_checked(self):
+        rid = self.new()
+        (res, status), wd, _ = self.say(rid, P0)
+        self.assertEqual((status, res['code']), (409, 'recite_not_full'))
+        wd.assert_not_called()
+        self.assertEqual(self.say(rid, ' '.join([P0, P1, P2]), para=None)[0][1], 200)  # the whole text: any time
+
+    def test_a_failure_only_on_misread_words_waits_for_the_learner(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        (res, _), _, _ = self.say(rid, P0.replace('coffee', 'copy'), judge={'items': [{'k': 0, 'kind': 'misread'}]})
+        r = res['result']
+        self.assertEqual((r['passed'], r['state'], r['misread_only'], r['confirm']), (False, 'pending', True, [0, 1, 2]))
+        self.assertEqual(self.levels(rid)[0], (6, 0))
+
+    def test_a_failed_transcription_fails_the_request_and_keeps_nothing(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        with patch.dict(os.environ, {**AI_ENV, 'FLOW_AI_AUDIO': '1'}), patch('chat_service.write_down', side_effect=TimeoutError('slow')), \
+                patch('chat_service.request_model') as rm:
+            res, status = self.post('check', {'id': rid, 'para': 0, 'audio': AUDIO, 'request_id': 'recite-check-slow-01'})
+        self.assertEqual(status, 504)
+        rm.assert_not_called()
+        self.assertEqual(self.c.execute("SELECT status FROM lab_jobs WHERE request_id='recite-check-slow-01'").fetchone()[0], 'failed')
+        self.assertEqual((recite._used_today(self.c, 1), self.c.execute('SELECT COUNT(*) FROM next_recite_tries').fetchone()[0]), (0, 0))
+        with patch.dict(os.environ, {**AI_ENV, 'FLOW_AI_AUDIO': '1'}), patch('chat_service.write_down', side_effect=['', P0]) as wd:
+            res, status = self.post('check', {'id': rid, 'para': 0, 'audio': AUDIO, 'request_id': 'recite-check-slow-01'})
+        self.assertEqual((status, wd.call_count, res['result']['state']), (200, 2, 'pending'))  # an empty answer, asked again
 
     def test_with_the_switch_off_nothing_is_there(self):
         rid = self.new()
