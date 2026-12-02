@@ -80,7 +80,10 @@
       el.innerHTML = `<div class="card sunk section notice recall-line" role="status"><span>${zhEn(`昨天听过的词，记得吗？一共 ${items.length} 道，选意思`, `Words you heard before: do you remember them? ${items.length} quick ${items.length === 1 ? 'question' : 'questions'}`)}</span>`
         + `<div class="row"><button class="btn small primary" type="button" id="rcGo" data-tap="recall-start">开始</button><button class="btn small ghost" type="button" id="rcOff" data-tap="recall-off">不用了</button></div></div>`;
       document.getElementById('rcGo').onclick = () => recallSheet(items);
-      document.getElementById('rcOff').onclick = () => { save('flow-recall-off', sceneDay()); document.getElementById('recallSlot').innerHTML = ''; };
+      document.getElementById('rcOff').onclick = () => {
+        save('flow-recall-off', sceneDay()); document.getElementById('recallSlot').innerHTML = '';
+        items.forEach(it => api('/api/next/recall', { key: it.key, choice: null }).catch(() => {}));  // not now: skipped, or the word is asked again tomorrow
+      };
     }).catch(() => {});
   }
   function recallSheet(items) {
