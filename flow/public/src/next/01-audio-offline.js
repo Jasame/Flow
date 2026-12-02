@@ -292,6 +292,7 @@
       if (!AAC) { noAac(); return false; }  // as a text without a recording: sentence by sentence
       const key = voice + '/' + id + '@' + version + (sp === 1 ? '' : '@' + sp);
       if (this.key === key && this.meta) return true;
+      const was = { meta: this.meta, key: this.key, speed: this.speed };
       this.stop(); this.meta = null; this.key = '';
       try {
         this.meta = await mediaJSON(`/audio${pre}/${voice}/${encodeURIComponent(id)}.json?v=${version}`); this.key = key; this.speed = sp;
@@ -299,7 +300,7 @@
         mediaSrc(this.audio, net);  // the copy in memory, when it was preloaded
         PRELOAD.warm(net).then(b => { if (b && this.net === net && this.audio.paused && this.audio.getAttribute('src') === net) this.audio.src = b; });
         return true;
-      } catch (e) { return false; }
+      } catch (e) { this.meta = was.meta; this.key = was.key; this.speed = was.speed; return false; }  // the recording before stays, with its timing
     },
     play(from, to, onTick, onEnd) {
       if (!AAC) { this.onEnd = onEnd; this.noFormat(); return; }  // found out before (the file would not decode): no try

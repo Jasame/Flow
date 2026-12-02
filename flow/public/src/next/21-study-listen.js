@@ -106,7 +106,7 @@
       // page turns it off, 播放设置's 「每句」 stays as it was). since: when the sentence being read started (上一句)
       let one = false, since = 0;
       // 段落循环 (内测版): the stretch of sentences {lo, hi} read again and again; like 单句循环 not kept
-      let ab = null, abLo = -1;
+      let ab = null, abLo = -1, swapping = false;  // swapping: a slower recording is being fetched, nothing starts meanwhile
       const repN = () => (one ? 0 : LOOP.rep);
       // 按原文显示 / 自动分段 (29-paras.js): only the lines' spacing changes, so what is playing goes on
       const paraSwitch = () => {
@@ -182,12 +182,12 @@
         onWord: (i, c) => light(lineEl(i), c),
         onDone: () => {
           markStep('listen'); st.heardAll = true; if (st.bf && !st.bf.done && st.bf.k == null) bfAsk();
-          if (LOOP.all && phase1On()) { PROG.clear(PKEY); readAll(0); }  // 整篇循环: once more from the top
+          if (LOOP.all && phase1On() && !(st.bf && !st.bf.done)) { PROG.clear(PKEY); readAll(0); }  // 整篇循环: once more from the top
         },
       }, from);
       const onScreen = el => { if (!el) return false; const r = el.getBoundingClientRect(), bar = MINI.el && !MINI.el.hidden ? MINI.el.getBoundingClientRect().top : innerHeight; return r.top >= 0 && r.bottom <= bar; };
       // a tap on a sentence's blank: the whole text goes on from that sentence, playing, paused or stopped
-      const jumpTo = i => { if (!nm && !TTS.can()) return; stopAll(); held = i; readAll(i); };
+      const jumpTo = i => { if (swapping || (!nm && !TTS.can())) return; stopAll(); held = i; readAll(i); };
       const cur = () => { const r = LONG.of(PKEY); return r ? r.i : PROG.at(PKEY, ls.length); };
       const clamp = i => Math.max(0, Math.min(ls.length - 1, i));
       // 上一句: more than 1.5 s into the sentence, back to its start; again, the one before. 下一句. Both read on.
@@ -204,6 +204,7 @@
         setBtn();
       };
       const playAll = () => {
+        if (swapping) return;
         if (LONG.of(PKEY)) { LONG.toggle(); return; }
         loopTok++; clearTimeout(loopTimer);  // a sentence repeating
         const at = PROG.at(PKEY, ls.length);
@@ -237,15 +238,18 @@
           card.querySelectorAll(`[data-${k}]`).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         });
         card.querySelectorAll('[data-rate]').forEach(b => b.onclick = async () => {
+          if (swapping) return;
           const was = TTS.rate; TTS.rate = Number(b.dataset.rate); save('flow-next-rate', TTS.rate); NAR.audio.playbackRate = NAR.eff(); NATIVE.retune();
           card.querySelectorAll('[data-rate]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); setBtn();
           // 0.75× and 0.6× are the voice's own slower recordings where there are some (another file with its own timing): the
           // recording is changed, and what was playing goes on from the sentence it was at
           if (nm && TTS.rate !== was && slowSpeed() !== NAR.speed) {
             const r = LONG.of(PKEY), playing = !!r && r.state === 'playing', at = cur();
-            stopAll();
-            const next = await narration(ls, true);
-            if (next) { nm = next; PROG.set(PKEY, at); setBtn(); if (playing) readAll(at); return; }
+            stopAll(); swapping = true;
+            let next = null;
+            try { next = await narration(ls, true); } finally { swapping = false; }
+            if (next && NAR.meta === next) { nm = next; PROG.set(PKEY, at); setBtn(); if (playing) readAll(at); return; }
+            toast('慢速录音没取到，先用原来的');  // the recording before is still the one (NAR.load puts it back)
           }
           // a recording changes speed as it plays; an AI-voice sentence is started again at the new speed (iPhones play it
           // another way at other speeds)
