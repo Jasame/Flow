@@ -56,6 +56,20 @@ class BackupEnvTests(unittest.TestCase):
     def folders(self):
         return set((self.tmp / 'backups').glob('flow-*'))
 
+    def test_the_audio_folder_stays_out_of_the_code_copy(self):
+        """Narration and word audio (2.2 GB on 2026-12-02) are not code and have their own master copy: source.tar.gz
+        keeps the code, an audio folder deeper down (a material's own clips) and nothing under the top-level audio/."""
+        import tarfile
+        for rel in ('audio/us-f/campus-a2.m4a', 'audio/s075/us-f/campus-a2.m4a', 'audio/index.json', 'corpus_data/pilot/audio/a.m4a'):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_bytes(b'x')
+        folder, _ = self.backup(env_required=False)
+        with tarfile.open(folder / 'source.tar.gz') as t:
+            names = set(t.getnames())
+        self.assertIn('app.py', names)
+        self.assertIn('corpus_data/pilot/audio/a.m4a', names)
+        self.assertFalse([n for n in names if n == 'audio' or n.startswith('audio/')], names)
+
     @staticmethod
     def stand_in(output=None, fail=None):
         """age as subprocess.run sees it: writes what age would (or `output`), or raises `fail`."""

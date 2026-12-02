@@ -44,6 +44,7 @@ def backup(env_required=True):
     rel=path.relative_to(ROOT)
     if path.is_relative_to(BACKUPS):continue
     if any(x in rel.parts for x in ('data','.venv','__pycache__','.git')) or path.is_symlink():continue
+    if rel.parts[0]==AUDIO:continue  # narration and word audio: their own copy, not this one (see AUDIO)
     if path.is_file():archive.add(path,arcname=str(rel),recursive=False)
   env,env_error=save_env(folder)
   (folder/'manifest.json').write_text(json.dumps({'version':'2.1','created':time.time(),'integrity':'ok','restore_copy_checked':True,'env':env}))
@@ -61,6 +62,11 @@ def backup(env_required=True):
   status_file=ROOT/'data/backup-status.json';temp=status_file.with_suffix('.tmp');temp.write_text(json.dumps(status));temp.chmod(0o644);temp.replace(status_file)
  return folder
 
+# The audio folder (narration, slow sets, word sprites, the voice's sentence cache) stays out of source.tar.gz: it is
+# no code, holds no learner's data, and its master copy is the owner's media folder (~/Flow-media/tts, the packs A1
+# installs from). With it the daily copy grew from 0.7 to 2.2 GB on 2026-12-02 (the slow sets), and 14 of those do not
+# fit the disk. After a restore, put the audio back from those packs.
+AUDIO='audio'
 KEEP=14  # the daily backups kept: today's and the 13 before it (the 隐私说明: 最近 14 天, here and in 杭州's copy)
 STAMP=re.compile(r'flow-(\d{8}-\d{6})(?:-|$)')
 def made_at(folder):
