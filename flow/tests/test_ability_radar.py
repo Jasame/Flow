@@ -241,6 +241,14 @@ class RadarTests(unittest.TestCase):
         self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['I really like']))
         self.assertEqual([x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']], ['I really like'])
 
+    def test_a_score_written_as_text_is_read_not_failed(self):
+        # "3.5" or "4分" for a score: int() raised, run_job took it as bad content (no retry) and the whole test failed
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': '3.5', 'organization': '4分', 'accuracy': 'x', 'range': 7}, 'strength': 'ok', 'next': [], 'fixes': []}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I like cooking because it is cheap. ' * 8, 'request_id': 'assess-writing-0401'})
+        self.assertEqual((code, r['result']['scores']), (200, {'content': 4, 'organization': 4, 'accuracy': 1, 'range': 5}))
+
     def test_a_single_fix_written_as_an_object_is_still_read(self):
         # the model wrote "fixes": {...} instead of a list: the test is marked, not failed (review 12-01)
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],
