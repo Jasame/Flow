@@ -134,29 +134,39 @@ def dry_default(chan):
  """FLOW_PRUNE_DRY_RUN=1 lists only, =0 deletes; unset: the 内测版 lists only, 语流 deletes."""
  v=os.getenv('FLOW_PRUNE_DRY_RUN','').strip()
  return v=='1' if v in ('0','1') else chan=='beta'
-def prune_deploy_copies(ops=Path('/root/claude-ops'),days=14,now=None,channel='prod',dry_run=None,say=print):
+# The 内测版 deploys up to 70 times a day (2026-12-02: 212 copies, 4.4 GB inside 14 days), so it also keeps only its
+# newest DEPLOY_KEEP copies; 语流 deploys a few times a week and goes by the 14 days alone.
+DEPLOY_KEEP={'prod':None,'beta':20}
+def prune_deploy_copies(ops=Path('/root/claude-ops'),days=14,now=None,channel='prod',dry_run=None,say=print,keep=None):
  """The database copies of this site's deploys older than 14 days go (the code files stay, for a rollback), so an
  account deleted with 注销账号 is gone from every backup within 14 days, as the 隐私说明 says. Only this site's own
  folders (COPIES[channel], the whole name) are looked at; anything else is left alone. Each copy is logged with its
- size before it goes; dry_run lists them and deletes nothing. Returns [(path, bytes, mtime)]."""
+ size before it goes; dry_run lists them and deletes nothing. keep (default DEPLOY_KEEP[channel]): besides, only the
+ newest that many copies stay, by the date in their name. Returns [(path, bytes, mtime)]."""
  pattern=COPIES.get(channel)
  if pattern is None:say('prune: unknown site %r, nothing done'%channel);return []
  dry=dry_default(channel) if dry_run is None else dry_run
  now=now or time.time();found=[]
  try:folders=sorted(p for p in ops.iterdir() if p.is_dir() and pattern.fullmatch(p.name))
  except OSError:return []
+ keep=DEPLOY_KEEP.get(channel) if keep is None else keep
+ copies=[]
  for d in folders:
   f=d/'flow-before.sqlite3'
   try:st=f.stat()
   except OSError:continue
-  if now-st.st_mtime>days*86400:found.append((f,st.st_size,st.st_mtime))
+  copies.append((f,st))
+ extra=set(f for f,_ in copies[:-keep]) if keep else set()  # folders sort by the date in their name, oldest first
+ for f,st in copies:
+  if now-st.st_mtime>days*86400 or f in extra:found.append((f,st.st_size,st.st_mtime))
  label='只列不删' if dry else '删除'
  for f,size,mtime in found:
   say('prune %s [%s] %s %.1f MB %s'%(channel,label,f,size/1048576,datetime.datetime.fromtimestamp(mtime).strftime('%Y-%m-%d')))
   if not dry:
    try:f.unlink()
    except OSError as exc:say('prune %s: could not delete %s: %s'%(channel,f,exc))
- say('prune %s [%s]: %d 个超过 %d 天的旧数据库副本，共 %.1f MB'%(channel,label,len(found),days,sum(x[1] for x in found)/1048576))
+ by_count=keep and any(now-m<=days*86400 for _,_,m in found)
+ say('prune %s [%s]: %d 个超过 %d 天%s的旧数据库副本，共 %.1f MB'%(channel,label,len(found),days,'或不在最近 %d 份里'%keep if by_count else '',sum(x[1] for x in found)/1048576))
  return found
 
 def restore(folder,apply):
