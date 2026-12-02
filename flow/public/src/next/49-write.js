@@ -55,9 +55,10 @@
       if (zh2en && words() < 2) { toast('先写下你的英文译文'); return; }
       const btn = e.currentTarget, out = view.querySelector('#wrOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在批改…';
       try {
-        const x = (await api('/api/next/writing', { type: cur, text: ta.value, task: task.value, request_id: rid('wr') })).result;
+        const q = rid('wr'), mine = ta.value, x = (await api('/api/next/writing', { type: cur, text: mine, task: task.value, request_id: q })).result;
         if (!out.isConnected) return;  // the learner moved on: nothing written into the newer page
-        out.innerHTML = writeResult(x);
+        out.innerHTML = writeResult(x) + '<div class="redo-host"></div>';
+        redoOffer(out.querySelector('.redo-host'), { rid: q }, mine);  // 改完再写一遍 (86-history.js): the corrected places, written again
         out.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
         const cp = out.querySelector('#wrCopy');
         if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));

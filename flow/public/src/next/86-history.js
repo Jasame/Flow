@@ -293,10 +293,11 @@
       <p class="hist-foot">${HIST_KEEP}${/^x/.test(r.id) || (/^a/.test(r.id) && !r.result) ? '' : '<br><button class="hist-link" id="histDel" type="button" data-tap="history-delete">删除这一次</button>'}</p>`;
     if (r.kind === 'write') {
       // 写作批改: the marking as its page showed it (49-write.js writeResult), with what was written under it
-      view.innerHTML = `${head}${writeResult(x)}
+      view.innerHTML = `${head}${writeResult(x)}<div class="redo-host" id="histRedo"></div>
         ${x.task ? blk(x.type === 'zh2en' ? '中文原句' : '题目或要求', '', `<p class="hist-p wr-text" data-zh>${esc(x.task)}</p>`) : ''}
         ${x.text ? `<details class="hist-fold"><summary><span>你写的</span><span class="r">原文</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p wr-text" lang="en">${esc(x.text)}</p></div></details>` : ''}${foot}`;
       view.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
+      if (x.text && /^j/.test(r.id)) redoOffer(document.getElementById('histRedo'), { id: r.id }, x.text);  // 改完再写一遍
       const cp = document.getElementById('wrCopy');
       if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
       const del = document.getElementById('histDel');
