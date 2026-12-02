@@ -39,8 +39,19 @@ pub struct Input {
     pub has_words: bool,
     pub plan_hour: Option<u32>,
     pub plan_minutes: u32,
+    /// 提醒统一 (内测版, GET /api/next/remind): what a reminder says now, sent at the reminder hour; None = the
+    /// server has none (正式版, 「不用提醒」, today's plan done)
+    pub today: Option<Today>,
     /// the learner wants the app's reminders (FlowApp.notify.sync({app: false}) / sync(null) turn them off)
     pub app: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Today {
+    pub title: String,
+    pub body: String,
+    /// 随身听 (#/walk) or the home page
+    pub walk: bool,
 }
 
 impl Default for Input {
@@ -58,6 +69,7 @@ impl Default for Input {
             has_words: false,
             plan_hour: None,
             plan_minutes: 10,
+            today: None,
             app: true,
         }
     }
@@ -123,6 +135,24 @@ pub fn slots(x: &Input, now: DateTime<Utc>) -> Vec<Planned> {
         .map(day);
 
     let mut out = Vec::new();
+    // 提醒统一: one reminder with today's plan, at the next reminder hour; a word reminder at that time is left out
+    let today_at = x.today.as_ref().and_then(|_| {
+        (0..2).find_map(|k| at_hour(today + Duration::days(k), x.hour).filter(|&t| t > now_s + 60))
+    });
+    if let (Some(td), Some(t)) = (&x.today, today_at) {
+        let d = day(t);
+        out.push(Planned {
+            id: format!(
+                "{}-{}",
+                if td.walk { "walk" } else { "today" },
+                d.format("%Y-%m-%d")
+            ),
+            at: t,
+            title: td.title.clone(),
+            body: td.body.clone(),
+            route: if td.walk { "/walk" } else { "/" },
+        });
+    }
     for k in 0..DAYS {
         let d = today + Duration::days(k);
         let tag = d.format("%Y-%m-%d");
@@ -153,7 +183,7 @@ pub fn slots(x: &Input, now: DateTime<Utc>) -> Vec<Planned> {
         if once_day == Some(d) {
             continue; // that day's reminder was the chosen one
         }
-        if plan_at == Some(t) {
+        if plan_at == Some(t) || today_at == Some(t) {
             continue;
         }
         let n = count(k);
@@ -238,6 +268,25 @@ pub fn input_from(j: &Value, old: &Input) -> Input {
             x.once = num(r.get("once"));
         }
     }
+    // GET /api/next/remind (内测版 only; the bridge adds it as "remind", absent on 正式版)
+    x.today = j
+        .get("remind")
+        .and_then(Value::as_object)
+        .filter(|r| r.get("slot").and_then(Value::as_str) != Some("off"))
+        .and_then(|r| r.get("today"))
+        .and_then(Value::as_object)
+        .and_then(|t| {
+            let title = t.get("title")?.as_str()?.trim();
+            (!title.is_empty()).then(|| Today {
+                title: title.to_string(),
+                body: t
+                    .get("body")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                walk: t.get("url").and_then(Value::as_str) == Some("#/walk"),
+            })
+        });
     x.due = int(j.get("due")).unwrap_or(0);
     x.new = int(j.get("new")).unwrap_or(0);
     x.later = int(j.get("later")).unwrap_or(0);
@@ -561,5 +610,48 @@ mod tests {
             (s.plan_hour, s.app, s.due, s.once),
             (Some(7), false, 0, None)
         );
+    }
+
+    #[test]
+    fn today_reminder_replaces_the_word_one_at_its_hour() {
+        let now = t(2026, 12, 3, 8, 0);
+        let mut x = Input {
+            hour: 12,
+            due: 5,
+            forecast: vec![5, 0, 0],
+            has_words: true,
+            ..Input::default()
+        };
+        x.today = Some(Today {
+            title: "路上听一听".into(),
+            body: "今天能听的：单词。".into(),
+            walk: true,
+        });
+        let p = slots(&x, now);
+        assert_eq!(
+            (p[0].id.as_str(), p[0].route, p[0].title.as_str()),
+            ("walk-2026-12-03", "/walk", "路上听一听")
+        );
+        assert!(!p.iter().any(|q| q.id == "review-2026-12-03"));
+        // past the hour today: tomorrow's
+        let p = slots(&x, t(2026, 12, 3, 13, 0));
+        assert_eq!(p[0].id, "walk-2026-12-04");
+        // the server has none (done, off, 正式版): word reminders as before
+        x.today = None;
+        assert!(slots(&x, now).iter().any(|q| q.id == "review-2026-12-03"));
+    }
+
+    #[test]
+    fn remind_answer_is_read() {
+        let j = serde_json::json!({"remind": {"slot": "noon", "today": {"title": "语流 · 今天的计划，约 8 分钟", "body": "还有 2 项。", "url": "#/"}}});
+        let x = input_from(&j, &Input::default());
+        assert_eq!(x.today.as_ref().map(|t| t.walk), Some(false));
+        let off = serde_json::json!({"remind": {"slot": "off", "today": {"title": "x", "body": "", "url": "#/"}}});
+        assert!(input_from(&off, &Input::default()).today.is_none());
+        let none = serde_json::json!({"remind": {"slot": "noon", "today": null}});
+        assert!(input_from(&none, &Input::default()).today.is_none());
+        assert!(input_from(&serde_json::json!({}), &Input::default())
+            .today
+            .is_none());
     }
 }
