@@ -1874,3 +1874,11 @@
   - #658 登录凭证改存哈希（后台和班级）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46849734144
+
+### b229 · 2026-12-02 17:32
+- main `6ae9f5e`，构建 `1321037`
+- 新合并的 PR（自 b228 起）：
+  - #660 能力测评改错：每条标 error 或 better，只有 error 进错题本（开局和考试）
+  - #678 邀请链接直达注册：内测邀请码带链接、班级链接停在注册（开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 7 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46851820762
