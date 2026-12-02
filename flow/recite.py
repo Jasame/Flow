@@ -788,7 +788,9 @@ def one(c, uid, q):
         para['lang'] = o.get('lang') or ''  # the language the outline was written in (an English page's is English)
         for s in para['sentences']:
             s['initials'] = initials(s['text'])
-            s['keywords'] = (o.get('keywords') or {}).get(str(s['i'])) or keywords(s['text'])
+            kws = o.get('keywords') if isinstance(o.get('keywords'), dict) else {}
+            # kept even when empty: a learner who cleared a sentence's key words wants none, not the automatic ones
+            s['keywords'] = kws[str(s['i'])] if str(s['i']) in kws else keywords(s['text'])
     st = _states(c, row, len(paras))
     if row['strict'] == POINT:  # 要点 has no 首字母 level
         st = [dict(s, level=4 if s['level'] == 3 else s['level']) for s in st]

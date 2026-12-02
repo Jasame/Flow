@@ -118,6 +118,9 @@ class ReciteApiTests(unittest.TestCase):
         res, _ = self.get('/api/next/recite/one', {'id': [str(rid)]})
         self.assertEqual(res['paragraphs'][0]['title'], ('开场' * 30)[:recite.TITLE_MAX])
         self.assertEqual(res['paragraphs'][0]['sentences'][0]['keywords'], ['morning'])
+        self.post('edit', {'id': rid, 'outline': [{'title': '开场', 'keywords': {'0': []}}]})  # cleared: none, not the automatic ones
+        res, _ = self.get('/api/next/recite/one', {'id': [str(rid)]})
+        self.assertEqual(res['paragraphs'][0]['sentences'][0]['keywords'], [])
 
     def test_deleting_takes_everything_with_it_and_another_account_sees_nothing(self):
         rid = self.new()
