@@ -938,6 +938,8 @@ def self_mark(c, uid, data):
     if not isinstance(para, int) or isinstance(para, bool) or not 0 <= para < n or level not in (1, 2, 3, 4, 5):
         return {'error': '参数不正确'}, 400
     st = _states(c, row, n)[para]
+    if row['strict'] == POINT and st['level'] == 3:  # 要点 has no 首字母 level, however the text came to be 要点
+        st = dict(st, level=4)
     if st['level'] != level:
         return {'error': '这一段已经不在这一级了，刷新一下'}, 409
     if level == 2:

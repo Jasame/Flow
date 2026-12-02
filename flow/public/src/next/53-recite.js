@@ -46,7 +46,9 @@
   const rcDays = s => (s.days_left == null ? '' : s.days_left < 0 ? '那天已经过了' : s.days_left === 0 ? '就是今天' : `离那天还有 ${s.days_left} 天`);
   // still on this text (a late answer must not draw over another page)
   const rcOn = id => new RegExp('^#/recite/' + id + '(/|$)').test(location.hash);
-  const rcRedraw = (id, b, m) => { if (rcOn(id)) reciteView(String(id), b || '', m || ''); };
+  // a late answer from the text's own page (settings, outline) redraws it only while that page is still open:
+  // not over one of its paragraphs, where it would end a recording
+  const rcRedraw = id => { if (location.hash === '#/recite/' + id) reciteView(String(id), '', ''); };
   // the day picker's range: today (Beijing's day, as recite.day) to a year on
   function rcDates() {
     const day = ms => new Date(Date.now() + 8 * 3600e3 + ms).toISOString().slice(0, 10);

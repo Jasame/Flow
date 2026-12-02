@@ -726,6 +726,13 @@ class ReciteApiTests(unittest.TestCase):
         self.say(rid, P0)
         self.assertEqual(used(), 1)
 
+    def test_a_paragraph_at_first_letters_is_not_stuck_when_the_text_becomes_the_points_by_pasting_again(self):
+        rid = self.new()  # 逐字
+        self.c.execute('INSERT INTO next_recite_paras(user_id, recite, para, level, streak) VALUES(1,?,0,3,0)', (rid,))
+        self.post('paste', {'text': SPEECH, 'purpose': 'ielts'})  # the same text again, now 要点
+        res, status = self.post('self', {'id': rid, 'para': 0, 'level': 4, 'ok': True})
+        self.assertEqual(status, 200, res)
+
     def test_with_the_switch_off_nothing_is_there(self):
         rid = self.new()
         with patch.object(recite, 'on', return_value=False):
@@ -755,8 +762,9 @@ class RecitePageTests(unittest.TestCase):
         self.assertIn('稿子、提纲和练习记录会一起删掉，删了就找不回来', src)
         for path in recite.GETS:
             self.assertIn(path, src)
-        for path in recite.POSTS:
-            self.assertIn(path, src)
+        for path in recite.POSTS:  # the 脱稿 routes (check, confirm, fix) come to the page with R6
+            if path not in ('/api/next/recite/check', '/api/next/recite/confirm', '/api/next/recite/fix'):
+                self.assertIn(path, src)
         for why in ('first', 'new', 'next', 'due', 'left', 'moved', 'link', 'part', 'halt', 'changed', 'misread', 'soon', 'day',
                     'every-other-day', 'near', 'sleep', 'keep'):
             self.assertRegex(src, rf"\n    '?{why}'?: ", why)
