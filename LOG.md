@@ -1882,3 +1882,10 @@
   - #678 邀请链接直达注册：内测邀请码带链接、班级链接停在注册（开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 7 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46851820762
+
+### b230 · 2026-12-02 18:13
+- main `4c96fc3`，构建 `e2ebbfb`
+- 新合并的 PR（自 b229 起）：
+  - #679 后台：内测邀请码列表、班级列表每行加「复制链接」（后台和班级）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46855805422
