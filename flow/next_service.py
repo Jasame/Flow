@@ -2313,6 +2313,12 @@ def get(c, uid, path, q):
             return {'error': '请先登录'}, 401
         cs = __import__('class_service')
         return cs.mine(c, uid) if path == '/api/next/class' else cs.teach(c, uid, one('id'))
+    if path == '/api/next/recall':  # 快速回想 (第一期 2e, listen_words.py): yesterday's words, a three-way choice of meaning
+        if not phase1():
+            return PHASE1_OFF
+        if not uid:
+            return {'error': '请先登录'}, 401
+        return __import__('listen_words').recall(c, uid)
     if path == '/api/next/class/picks':  # 班级本周练 (第一期): what a teacher can pick
         if not phase1():
             return PHASE1_OFF
@@ -2533,6 +2539,10 @@ def post(c, uid, path, data):
             return PHASE1_OFF
         rl = __import__('relisten_service')
         return (rl.heard_clear if path.endswith('/clear') else rl.heard_record)(c, uid, data)
+    if path == '/api/next/recall':  # 快速回想: one answer (or a skip)
+        if not phase1():
+            return PHASE1_OFF
+        return __import__('listen_words').recall_answer(c, uid, data)
     if path == '/api/next/relisten':
         return __import__('relisten_service').record(c, uid, data)
     if path == '/api/next/radar/goals':
