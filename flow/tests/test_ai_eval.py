@@ -346,6 +346,37 @@ class MarkedQuestionTests(unittest.TestCase):
         why, _ = ai_eval.check_fixes(c, short + [{'from': 'Tom, are you free', 'to': 'Tom, are you free'}, {'from': 'a pizza', 'to': 'pizza'}], strict=False)
         self.assertEqual(why, ['改了等于没改：Tom, are you free → Tom, are you free', '改的片段不在原文里：a pizza → pizza'])
 
+    def test_short_english_reasons_pass_on_an_english_page(self):
+        by = {c['id']: c for g in ('assess', 'writing') for c in CASES[g]['cases']}
+        c = by['assess-teacher-email-en']
+        result, cards = reference(c, 'assess')
+        r = result['result']
+        r.update(strength='You explain the reason clearly.', next=['Prepositions of time.', 'Indirect questions.'])
+        for f in r['fixes']:
+            f['why'] = 'Wrong preposition.'
+        self.assertEqual(ai_eval.check_assess(c, result, 200, cards, 'en'), [])
+        r['next'][1] = '间接疑问句'
+        self.assertEqual(ai_eval.check_assess(c, result, 200, cards, 'en'), ['英文界面下改进建议不是英文：间接疑问句'])
+        r['next'][1], r['strength'] = 'Indirect questions.', 'Good.'  # the main explanation must read as English sentences
+        self.assertEqual(ai_eval.check_assess(c, result, 200, cards, 'en'), ['英文界面下优点不是英文：Good.'])
+        c = by['writing-email-no-closing-en']
+        result, cards = reference(c, 'writing')
+        result['result'].update(comment='Polite and clear, but it needs a closing.')
+        for v in result['result']['email'].values():
+            v['note'] = 'Polite greeting.'
+        self.assertEqual(ai_eval.check_writing(c, result, 200, cards, 'en'), [])
+
+    def test_the_sites_first_cards_only(self):
+        c = {c['id']: c for c in CASES['writing']['cases']}['writing-cet-reading-three-errors']
+        result, _ = reference(c, 'writing')
+        polish = [{'from': f, 'to': f + ' indeed', 'why': '更自然', 'node': None} for f in ('Nowadays', 'In my opinion', 'First')]
+        result['result']['fixes'] = polish + result['result']['fixes']  # the planted ones after 3 others: none of them a card
+        notes = []
+        self.assertEqual(ai_eval.check_writing(c, result, 200, [{'from': f['from'], 'to': f['to']} for f in polish], 'zh', notes), [])
+        self.assertEqual(notes, ['改对的错误都排在前 3 条之后，网站只把前 3 条记进错题本'])
+        result, _ = reference(c, 'writing')  # the planted ones first, yet no card: the site lost them
+        self.assertEqual(ai_eval.check_writing(c, result, 200, [], 'zh'), ['改对的错误一条也没进错题本'])
+
     def test_flaky_passes_on_two_of_three(self):
         def asker(oks):
             it = iter(oks)

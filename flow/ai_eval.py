@@ -331,27 +331,31 @@ def check_fixes(case, fixes, strict):
     return why, found
 
 
-def explained(r, fields, lang, what):
-    """An English page's explanations must be English, a Chinese page's Chinese: the reasons they are not."""
+def explained(fields, lang, what):
+    """An English page's explanations must be English, a Chinese page's main one (what: the strength, the comment)
+    Chinese: the reasons they are not. Only the main one must read as English sentences (english()); the short ones (a
+    fix's why, a next step, an email check's note: 'Plural needed.') only must have no Chinese in them."""
     why = []
     for name, val in fields:
         for s in (val if isinstance(val, list) else [val]):
             if not isinstance(s, str) or not s.strip() or s.strip() == '—':
                 continue
-            if lang == 'en' and not english(s):
+            if lang == 'en' and (not english(s) if name == what else HAN.search(s)):
                 why.append(f'英文界面下{name}不是英文：' + s[:60])
             elif lang != 'en' and name == what and not HAN.search(s):
                 why.append(f'{name}不是中文：' + s[:60])
     return why
 
 
-def check_assess(case, result, status, cards, lang='zh'):
+def check_assess(case, result, status, cards, lang='zh', notes=None):
     """An ability-test writing answer's judgement (ability_radar.judged): the reasons it is wrong ([] when it is right).
-    cards: the 错题本 cards this request filed ({from, to})."""
+    cards: the 错题本 cards this request filed ({from, to}); notes: a list for what is worth saying but not wrong."""
     if status != 200:
         return [f'没有测评结果（{status}：{(result or {}).get("error", "")}）']
     import ability_radar as ar
     r, why = result['result'], []
+    # the level, the four scores and the 4 fixes below cannot be wrong today (judged's convert refuses another level and
+    # clamps the scores and the fixes): guards for when that code changes, not checks of the model
     if r.get('level') not in ar.BANDS:
         why.append(f'等级不是 A1–C1：{r.get("level")}')
     sc, dims = r.get('scores') if isinstance(r.get('scores'), dict) else {}, [k for k, _ in ar.RUBRIC['writing']]
@@ -371,11 +375,11 @@ def check_assess(case, result, status, cards, lang='zh'):
     why += ['错误没进错题本：' + e['original'] for e in found if not any(overlaps(text, k['from'], e['original']) for k in cards)]
     if not case.get('errors') and cards:
         why.append('全对的回答也记进了错题本：' + '、'.join(f"{k['from']} → {k['to']}" for k in cards))
-    why += explained(r, [('优点', r.get('strength')), ('改进建议', nxt), ('改错原因', [f.get('why') for f in fixes if isinstance(f, dict)])], lang, '优点')
+    why += explained([('优点', r.get('strength')), ('改进建议', nxt), ('改错原因', [f.get('why') for f in fixes if isinstance(f, dict)])], lang, '优点')
     return why
 
 
-def check_writing(case, result, status, cards, lang='zh'):
+def check_writing(case, result, status, cards, lang='zh', notes=None):
     """A text's 写作批改 (writing_service.write): the reasons it is wrong ([] when it is right). cards: as above."""
     if status != 200:
         return [f'没有批改结果（{status}：{(result or {}).get("error", "")}）']
@@ -397,11 +401,18 @@ def check_writing(case, result, status, cards, lang='zh'):
             why.append(f'邮件检查没指出{EMAIL_PART.get(part, part)}的问题')
     if len(cards) > ws.MISTAKES_MAX:
         why.append(f'进了错题本 {len(cards)} 条，最多 {ws.MISTAKES_MAX} 条')
-    if found and not any(overlaps(text, k['from'], e['original']) for k in cards for e in found):
-        why.append('改对的错误一条也没进错题本')
+    # the site files the first MISTAKES_MAX fixes only: a planted error fixed later in the list is the site's order, not
+    # the model's fault (a note); wrong only when one of those first fixes put a planted error right and has no card
+    carded = any(overlaps(text, k['from'], e['original']) for k in cards for e in found)
+    early = any(overlaps(text, f.get('from') or '', e['original']) for f in fixes[:ws.MISTAKES_MAX] if isinstance(f, dict) for e in found)
+    if found and not carded:
+        if early:
+            why.append('改对的错误一条也没进错题本')
+        elif notes is not None:
+            notes.append(f'改对的错误都排在前 {ws.MISTAKES_MAX} 条之后，网站只把前 {ws.MISTAKES_MAX} 条记进错题本')
     why += check_types(case, fixes, getattr(ws, 'FIX_TYPES', None))
-    notes = [v.get('note') for v in (r.get('email') or {}).values() if isinstance(v, dict)]
-    why += explained(r, [('总评', r.get('comment')), ('改错原因', [f.get('why') for f in fixes if isinstance(f, dict)]), ('邮件检查说明', notes)], lang, '总评')
+    said = [v.get('note') for v in (r.get('email') or {}).values() if isinstance(v, dict)]
+    why += explained([('总评', r.get('comment')), ('改错原因', [f.get('why') for f in fixes if isinstance(f, dict)]), ('邮件检查说明', said)], lang, '总评')
     return why
 
 
@@ -671,11 +682,12 @@ def _marked(c, uid, kind, group, fn, data_of, check, call, report, say):
         finally:
             ui_lang.use(None)
         cards = cards_of(c, uid, str((result or {}).get('request_id') or '')) if status == 200 else []
-        why = check(case, result, status, cards, lang)
+        notes = []
+        why = check(case, result, status, cards, lang, notes)
         r = (result or {}).get('result') or {}
         u = usage_since(c, before)
         item = {'kind': kind, 'id': case['id'], 'lang': lang, 'ok': not why, 'why': why, 'status': status, 'fixes': r.get('fixes'),
-                'cards': cards, 'usage': {k: u[k] for k in ('calls', 'prompt', 'completion', 'cost')}, **meta}
+                'cards': cards, 'usage': {k: u[k] for k in ('calls', 'prompt', 'completion', 'cost')}, **meta, **({'notes': notes} if notes else {})}
         if kind == 'assess':
             item.update(level=r.get('level'), scores=r.get('scores'))
         else:
