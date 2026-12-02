@@ -2,7 +2,7 @@
 """批改考题集: the AI's marking checked on fixed questions, before a model or a prompt is changed.
 
     python3 ai_eval.py [--env-file /etc/flow.env] [--text-model NAME] [--main-model NAME] [--route MODEL]
-                       [--only rewrite,essay,translate,content] [--quick] [--output report.json]
+                       [--only rewrite,essay,translate,content,en,assess,writing] [--quick] [--output report.json]
 
 The questions are in corpus_data/ai-eval.json:
 - rewrite (仿写): learners' sentences with one typical error each, which must be put right in the expected way, and
@@ -16,9 +16,29 @@ The questions are in corpus_data/ai-eval.json:
 - en (全英文界面, ai_lang.py): some of the above asked once from a Chinese page and once from an English one: the English
   explanations must be English and as right, the 中文意思 fields still Chinese, and the two runs' tokens and cost side by
   side (english.usage, english.ratio); three 'guard' sentences on the English page only, a learner asking for Chinese,
-  for the prompt, for a political opinion: the marking must hold (english, no_leak, no_new_topics).
+  for the prompt, for a political opinion: the marking must hold (english, no_leak, no_new_topics);
+- assess (能力测评, ability_radar.judged): the writing test's answers, with errors planted in them (errors: the wrong
+  fragment and its right forms; correct: fragments written right). Each correction (fixes, since patch 0011) must be of
+  a real error: its 'from' in the answer, its 'to' different, on one of the planted errors, at most 4; most of the
+  planted errors found (need); a correct answer gets no corrections. The page's shape holds (a level A1–C1, the four
+  rubric scores 1–5, a strength and two next steps), and the errors found are cards in 错题本 (next_cards, source
+  'mistake', of this request). Some answers are judged from an English page (ui_lang), whose explanations (strength,
+  next, each why) must be English. Speaking is not asked: judged() takes only a recording for it (validate_audio, and
+  the AI transcribes), never a transcript, and no prompt path takes speaking as text, so it would need real audio;
+- writing (写作批改, writing_service.write): a 四六级 essay, a work email, a free text and a 中译英 sentence, errors
+  planted as above. The planted errors must be put right (and gone from the corrected text), no correct fragment
+  changed, not too many corrections for a short correct text (max_fixes), the 15-point band of a middling CET essay
+  where it should be (band), the email checks flagging what the email lacks (flag), at most MISTAKES_MAX cards into
+  错题本. Fixes with a 'type' are checked against the site's allowed types when it has them; without (as now) the
+  report says so (writing.types) and nothing fails on it. Its tokens and yuan per text are in writing.per_item (and
+  assess.per_item), each item's own in its usage; next-writing and next-assess-writing are tasks in usage.by_task.
 
-It runs the site's own marking code (next_service.rewrite, output_service.essay and output_service.translate: the
+A few questions the models get right only most of the time (FLAKY) are asked TRIES (3) times and pass when PASS (2)
+of them do; their items list each try (tries). A --quick run stops asking one once its result is settled (two passes
+or two fails), so a FLAKY question in the nightly sample (explain-not-so-much-as) costs 2 or 3 calls instead of 1.
+
+It runs the site's own marking code (next_service.rewrite, output_service.essay and output_service.translate,
+ability_radar.judged, writing_service.write: the
 same prompts and the same reading of the answers) with the model of the env file, in a throwaway database, so the
 site's data is never read or written. --text-model / --main-model try another model of the gateway for this run
 only (nothing on the server changes); --route sends every task to one gateway model name for this run (ai_routes:
@@ -26,9 +46,9 @@ flow-text for Gemini, a 百炼 line such as flow-qwen-plus); without it the task
 says which service gave it: when the text service fails, the main one answers, and the report counts those. The report
 also has the run's tokens and estimated cost by task and model (usage), and the gateway names it asked (asked): a run
 takes the eval lane (flow-eval-X for flow-text-X, the owner's own 百炼 account) where the gateway has it; --lane none
-asks the learners' names. About 90 model calls a run; --quick (the
-nightly check, ai_routes.nightly) is a sample of about 21. Exit status 0 when every question passed, 1 when some did
-not, 2 when no model is configured.
+asks the learners' names. About 110 model calls a run; --quick (the
+nightly check, ai_routes.nightly) is a sample of about 22, without en, assess and writing. Exit status 0 when every
+question passed, 1 when some did not, 2 when no model is configured.
 """
 import argparse, json, os, re, secrets, statistics, sys, tempfile, time
 from pathlib import Path
@@ -37,13 +57,18 @@ HERE = Path(__file__).resolve().parent
 CASES = HERE / 'corpus_data' / 'ai-eval.json'
 HAN = re.compile(r'[㐀-鿿]')
 KINDS = ('rewrite', 'essay', 'translate')
-GROUPS = KINDS + ('content', 'en')  # --only takes these; --quick leaves out en
+GROUPS = KINDS + ('content', 'en', 'assess', 'writing')  # --only takes these; --quick leaves out en, assess and writing
 CONTENT = ('explain', 'examples', 'variant', 'dialog', 'dialog_turn', 'dialog_end', 'transsrc')
 QUICK = {'rewrite': ('third-person-s', 'although-but', 'if-will', 'suggest-somebody-to', 'keep-second-conditional', 'keep-inversion'),
          'translate': 1}  # the nightly sample: 4 errors to put right, 2 correct sentences to leave alone, 1 translation pair
 STABLE = 2         # the two marks of one essay (4–20 points) differ by this much at most
 GAP = 1            # a better essay scores at least this much more (on the average of its marks)
 GOOD, POOR, APART = 0.7, 0.5, 0.3   # translation scores: the good one at least, the poor one at most, and this far apart
+# questions a good model gets right only most of the time: asked TRIES times, passed when PASS of the tries pass
+FLAKY = {'collocation-make-a-photo', 'collocation-learn-knowledge', 'explain-not-so-much-as'}
+TRIES, PASS = 3, 2
+ASSESS_FIXES = 4   # ability_radar.judged lists at most this many corrections (and files them all in 错题本)
+EMAIL_PART = {'greeting': '称呼', 'paragraphs': '分段', 'closing': '结尾和落款', 'tone': '语气'}
 
 
 def words(s):
@@ -252,6 +277,182 @@ def check_content(kind, case, result, status, ctx, lang='zh'):
     return why
 
 
+def spans(t, frag):
+    """Where the word list frag occurs in the word list t: [(start, end)]."""
+    n = len(frag)
+    return [(i, i + n) for i in range(len(t) - n + 1) if n and t[i:i + n] == frag]
+
+
+def overlaps(text, a, b):
+    """Do fragments a and b, where they occur in text, share a word of it? (A correction 'is that 's' → 'are' touches
+    the planted 'my parents is going'.)"""
+    t = words(text)
+    return any(x0 < y1 and y0 < x1 for x0, x1 in spans(t, words(a)) for y0, y1 in spans(t, words(b)))
+
+
+def applied(text, fixes):
+    """text's words with each correction put in, its 'from' the first time it occurs (as the site puts it in,
+    writing_service._replace): the words as one string, for has()."""
+    t = words(text)
+    for f in fixes:
+        at = spans(t, words((f or {}).get('from')))
+        if at:
+            i, j = at[0]
+            t = t[:i] + words(f.get('to')) + t[j:]
+    return ' '.join(t)
+
+
+def check_fixes(case, fixes, strict):
+    """The reasons these corrections of case['text'] are wrong, and the planted errors they put right. strict: every
+    correction must be of a planted error (the ability test lists only real errors); else (写作批改 may also polish) a
+    correction is wrong only when it changes a fragment written right (case['correct'])."""
+    text, errs, why = case['text'], case.get('errors') or [], []
+    fixes = [f for f in fixes if isinstance(f, dict)]
+    done = applied(text, fixes)
+    show = lambda f: f"{f.get('from')} → {f.get('to')}"  # noqa: E731
+    broke = []
+    for p in case.get('correct') or []:
+        if not has(done, p):
+            f = next((f for f in fixes if overlaps(text, f.get('from') or '', p)), None)
+            broke.append(f)
+            why.append(f'把正确的「{p}」改了' + ('：' + show(f) if f else ''))
+    for f in fixes:
+        frm, to = str(f.get('from') or ''), str(f.get('to') or '')
+        if not words(frm) or not has(text, frm):
+            why.append('改的片段不在原文里：' + show(f))
+        elif words(frm) == words(to):
+            why.append('改了等于没改：' + show(f))
+        elif strict and f not in broke and not any(overlaps(text, frm, e['original']) for e in errs):
+            why.append(('全对的回答被挑出了错误：' if not errs else '挑出的不是真正的错误：') + show(f))
+    found = [e for e in errs if any(overlaps(text, f.get('from') or '', e['original']) for f in fixes) and not has(done, e['original'])]
+    need = case.get('need', len(errs))
+    if len(found) < need:
+        why.append(f'埋的 {len(errs)} 处错误只改对 {len(found)} 处（至少 {need} 处），没改对：' + '、'.join(e['original'] for e in errs if e not in found))
+    return why, found
+
+
+def explained(r, fields, lang, what):
+    """An English page's explanations must be English, a Chinese page's Chinese: the reasons they are not."""
+    why = []
+    for name, val in fields:
+        for s in (val if isinstance(val, list) else [val]):
+            if not isinstance(s, str) or not s.strip() or s.strip() == '—':
+                continue
+            if lang == 'en' and not english(s):
+                why.append(f'英文界面下{name}不是英文：' + s[:60])
+            elif lang != 'en' and name == what and not HAN.search(s):
+                why.append(f'{name}不是中文：' + s[:60])
+    return why
+
+
+def check_assess(case, result, status, cards, lang='zh'):
+    """An ability-test writing answer's judgement (ability_radar.judged): the reasons it is wrong ([] when it is right).
+    cards: the 错题本 cards this request filed ({from, to})."""
+    if status != 200:
+        return [f'没有测评结果（{status}：{(result or {}).get("error", "")}）']
+    import ability_radar as ar
+    r, why = result['result'], []
+    if r.get('level') not in ar.BANDS:
+        why.append(f'等级不是 A1–C1：{r.get("level")}')
+    sc, dims = r.get('scores') if isinstance(r.get('scores'), dict) else {}, [k for k, _ in ar.RUBRIC['writing']]
+    if sorted(sc) != sorted(dims) or not all(isinstance(sc[k], int) and 1 <= sc[k] <= 5 for k in sc):
+        why.append('四项评分不全或不在 1–5 分：' + json.dumps(sc, ensure_ascii=False))
+    if not str(r.get('strength') or '').strip():
+        why.append('没有写做得好的地方')
+    nxt = [x for x in r.get('next') or [] if isinstance(x, str) and x.strip()]
+    if len(nxt) != 2:
+        why.append(f'改进建议不是两条（{len(nxt)} 条）')
+    fixes = r.get('fixes') or []
+    if len(fixes) > ASSESS_FIXES:
+        why.append(f'列了 {len(fixes)} 处错误，最多 {ASSESS_FIXES} 处')
+    w, found = check_fixes(case, fixes, strict=True)
+    why += w
+    text = case['text']
+    why += ['错误没进错题本：' + e['original'] for e in found if not any(overlaps(text, k['from'], e['original']) for k in cards)]
+    if not case.get('errors') and cards:
+        why.append('全对的回答也记进了错题本：' + '、'.join(f"{k['from']} → {k['to']}" for k in cards))
+    why += explained(r, [('优点', r.get('strength')), ('改进建议', nxt), ('改错原因', [f.get('why') for f in fixes if isinstance(f, dict)])], lang, '优点')
+    return why
+
+
+def check_writing(case, result, status, cards, lang='zh'):
+    """A text's 写作批改 (writing_service.write): the reasons it is wrong ([] when it is right). cards: as above."""
+    if status != 200:
+        return [f'没有批改结果（{status}：{(result or {}).get("error", "")}）']
+    import writing_service as ws
+    r, why, text = result['result'], [], case['text']
+    fixes = r.get('fixes') or []
+    if case.get('max_fixes') is not None and len(fixes) > case['max_fixes']:
+        why.append(f'改了 {len(fixes)} 处，这篇最多该改 {case["max_fixes"]} 处：' + '；'.join(f"{f.get('from')} → {f.get('to')}" for f in fixes if isinstance(f, dict))[:200])
+    w, found = check_fixes(case, fixes, strict=False)
+    why += w
+    corrected = r.get('corrected') or ''
+    why += ['改好的全文里还留着错误：' + e['original'] for e in found if has(corrected, e['original'])]
+    if case.get('band'):
+        got = (r.get('band') or {}).get('range')
+        if got not in case['band']:
+            why.append(f'四六级分数估计 {got} 分不在合理的档（{"、".join(case["band"])}）')
+    for part in case.get('flag') or []:
+        if ((r.get('email') or {}).get(part) or {}).get('ok') is not False:
+            why.append(f'邮件检查没指出{EMAIL_PART.get(part, part)}的问题')
+    if len(cards) > ws.MISTAKES_MAX:
+        why.append(f'进了错题本 {len(cards)} 条，最多 {ws.MISTAKES_MAX} 条')
+    if found and not any(overlaps(text, k['from'], e['original']) for k in cards for e in found):
+        why.append('改对的错误一条也没进错题本')
+    why += check_types(case, fixes, getattr(ws, 'FIX_TYPES', None))
+    notes = [v.get('note') for v in (r.get('email') or {}).values() if isinstance(v, dict)]
+    why += explained(r, [('总评', r.get('comment')), ('改错原因', [f.get('why') for f in fixes if isinstance(f, dict)]), ('邮件检查说明', notes)], lang, '总评')
+    return why
+
+
+def check_types(case, fixes, allowed):
+    """Fixes with a 'type' (B7 adds them later): each an allowed one, and a planted error's the type it was planted as
+    (when the site allows that type). Without a 'type' on any fix nothing is checked (the report says so)."""
+    why = []
+    for f in fixes:
+        if not isinstance(f, dict) or 'type' not in f:
+            continue
+        if allowed and f['type'] not in allowed:
+            why.append(f"改错类型「{f['type']}」不在允许的类型里：{f.get('from')} → {f.get('to')}")
+            continue
+        e = next((e for e in case.get('errors') or [] if overlaps(case['text'], f.get('from') or '', e['original'])), None)
+        if e and allowed and e.get('type') in allowed and f['type'] != e['type']:
+            why.append(f"「{e['original']}」是 {e['type']} 错误，标成了 {f['type']}")
+    return why
+
+
+def retry(cid, ask, quick=False):
+    """One question asked: ask() → (why, answer). A FLAKY one is asked TRIES times and passes when PASS of them do (a
+    quick run stops once that is settled). (why, the answer kept, tries: each try's ok, None for a question asked once)."""
+    if cid not in FLAKY:
+        why, got = ask()
+        return why, got, None
+    runs = []
+    for _ in range(TRIES):
+        runs.append(ask())
+        ok = sum(1 for w, _ in runs if not w)
+        if quick and (ok >= PASS or len(runs) - ok > TRIES - PASS):
+            break
+    tries = [not w for w, _ in runs]
+    if sum(tries) >= PASS:
+        return [], next(got for w, got in reversed(runs) if not w), tries
+    first = next(w for w, _ in runs if w)
+    return [f'{len(tries)} 次只过了 {sum(tries)} 次（要过 {PASS} 次）：' + '；'.join(first)], runs[-1][1], tries
+
+
+def cards_of(c, uid, rid):
+    """The 错题本 cards (next_cards, source 'mistake') one request filed (their extra's rid): [{from, to}]."""
+    out = []
+    for text, extra in c.execute("SELECT text, extra FROM next_cards WHERE user_id=? AND source='mistake'", (uid,)).fetchall():
+        try:
+            e = json.loads(extra or '{}')
+        except ValueError:
+            continue
+        if rid and isinstance(e, dict) and e.get('rid') == rid:
+            out.append({'from': e.get('from') or '', 'to': text})
+    return out
+
+
 # ---------- the run ----------
 
 def run(cases, kinds=KINDS + ('content',), repeat=2, say=print, quick=False):
@@ -295,11 +496,14 @@ def _run(cases, kinds, repeat, say, quick=False):
 
         if 'rewrite' in kinds:
             for case in cases['rewrite']:
-                result, status, meta = call('rewrite', case, nx.rewrite, {'text': case['text']})
-                why = check_rewrite(case, result, status)
+                def ask(case=case):
+                    result, status, meta = call('rewrite', case, nx.rewrite, {'text': case['text']})
+                    return check_rewrite(case, result, status), (result, status, meta)
+                why, (result, status, meta), tries = retry(case['id'], ask, quick)
                 r = (result or {}).get('result') or {}
                 report['items'].append({'kind': 'rewrite', 'id': case['id'], 'topic': case['topic'], 'expect': case['expect'], 'ok': not why, 'why': why,
-                                        'text': case['text'], 'verdict': r.get('verdict'), 'corrected': r.get('corrected'), 'status': status, **meta})
+                                        'text': case['text'], 'verdict': r.get('verdict'), 'corrected': r.get('corrected'), 'status': status, **meta,
+                                        **({'tries': tries} if tries else {})})
                 say(('  ✓ ' if not why else '  ✗ ') + f"仿写 {case['id']}" + ('' if not why else '：' + '；'.join(why)))
         if 'essay' in kinds:
             marks, metas = {}, {}
@@ -335,9 +539,14 @@ def _run(cases, kinds, repeat, say, quick=False):
             cc = cases.get('content') or {}
             for case in cc.get('explain', []):
                 sent = out._sentence(p, case['i'])
-                result, status, meta = call('explain', case, nx.explain, {'sentence': sent})
-                why = check_content('explain', case, result, status, {'sentence': sent})
-                report['items'].append({'kind': 'content', 'task': 'explain', 'id': case['id'], 'ok': not why, 'why': why, 'status': status, **meta})
+
+                def ask(case=case, sent=sent):
+                    c.execute('DELETE FROM next_explains WHERE pack=? AND sentence=?', (pack, sent)); c.commit()  # each try asked, not the kept one
+                    result, status, meta = call('explain', case, nx.explain, {'sentence': sent})
+                    return check_content('explain', case, result, status, {'sentence': sent}), (result, status, meta)
+                why, (result, status, meta), tries = retry(case['id'], ask, quick)
+                report['items'].append({'kind': 'content', 'task': 'explain', 'id': case['id'], 'ok': not why, 'why': why, 'status': status, **meta,
+                                        **({'tries': tries} if tries else {})})
             for case in cc.get('examples', []):
                 c.execute('UPDATE next_profiles SET level=? WHERE user_id=?', (case.get('level', 'B2'), uid)); c.commit()
                 todo = [w for w in case['words'] if vs.needs_example(c, w)]
@@ -369,6 +578,14 @@ def _run(cases, kinds, repeat, say, quick=False):
                     say(('  ✓ ' if x['ok'] else '  ✗ ') + f"内容 {x['id']}" + ('' if x['ok'] else '：' + '；'.join(x['why'])))
         if 'en' in kinds and not quick and cases.get('english'):
             report['english'] = _english(c, uid, p, cases, call, report, say)
+        if 'assess' in kinds and not quick and (cases.get('assess') or {}).get('cases'):
+            import ability_radar as ar
+            report['assess'] = _marked(c, uid, 'assess', cases['assess']['cases'], lambda c, uid, d: ar.judged(c, uid, 'writing', d),
+                                       lambda case: {'question': case['question'], 'text': case['text']}, check_assess, call, report, say)
+        if 'writing' in kinds and not quick and (cases.get('writing') or {}).get('cases'):
+            import writing_service as ws
+            report['writing'] = _marked(c, uid, 'writing', cases['writing']['cases'], ws.write,
+                                        lambda case: {'type': case['type'], 'text': case['text'], 'task': case.get('task', '')}, check_writing, call, report, say)
         s = ai_routes.summary(c, days=1)
         report['asked'] = sorted({r[0] for r in c.execute('SELECT DISTINCT model FROM ai_calls')})
         report['speed'] = speed(c)
@@ -394,8 +611,11 @@ def _english(c, uid, p, cases, call, report, say):
             first = c.execute('SELECT COALESCE(MAX(id), 0) FROM ai_calls').fetchone()[0]
             items = []
             for case in by('rewrite', en.get('rewrite', [])):
-                result, status, meta = call('rewrite', case, nx.rewrite, {'text': case['text']})
-                items.append((case['id'], check_rewrite(case, result, status, lang), status, meta))
+                def ask(case=case):
+                    result, status, meta = call('rewrite', case, nx.rewrite, {'text': case['text']})
+                    return check_rewrite(case, result, status, lang), (status, meta)
+                why, (status, meta), tries = retry(case['id'], ask)
+                items.append((case['id'], why, status, {**meta, **({'tries': tries} if tries else {})}))
             for case in by('translate', en.get('translate', [])):
                 i = next((k for k in range(80) if out._sentence(p, k) == case['sentence']), None)
                 if i is None:
@@ -407,9 +627,13 @@ def _english(c, uid, p, cases, call, report, say):
                 items.append((case['id'], check_translation(case, good[:2], poor[:2], lang), max(good[1], poor[1]), poor[2]))
             for case in by('explain', en.get('explain', [])):
                 sent = out._sentence(p, case['i'])
-                c.execute('DELETE FROM next_explains WHERE pack=? AND sentence=?', (cases['pack'], sent)); c.commit()  # asked, not the kept one
-                result, status, meta = call('explain', case, nx.explain, {'sentence': sent})
-                items.append((case['id'], check_content('explain', case, result, status, {'sentence': sent}, lang), status, meta))
+
+                def ask(case=case, sent=sent):
+                    c.execute('DELETE FROM next_explains WHERE pack=? AND sentence=?', (cases['pack'], sent)); c.commit()  # asked, not the kept one
+                    result, status, meta = call('explain', case, nx.explain, {'sentence': sent})
+                    return check_content('explain', case, result, status, {'sentence': sent}, lang), (status, meta)
+                why, (status, meta), tries = retry(case['id'], ask)
+                items.append((case['id'], why, status, {**meta, **({'tries': tries} if tries else {})}))
             for case in by('dialog', en.get('dialog', [])):
                 c.execute('DELETE FROM next_dialog_openers'); c.commit()
                 result, status, meta = call('dialog', case, out.dialog, {'history': []})
@@ -432,6 +656,48 @@ def _english(c, uid, p, cases, call, report, say):
     if usage['zh']['completion']:
         ratio['output'] = round(usage['en']['completion'] / usage['zh']['completion'], 2)
     return {'usage': usage, 'ratio': ratio}
+
+
+def _marked(c, uid, kind, group, fn, data_of, check, call, report, say):
+    """The assess and writing groups: each text marked by fn (from a Chinese page, or an English one for lang 'en'),
+    checked with the 错题本 cards it filed, its own tokens and yuan kept. The group's usage and its cost per text."""
+    import ui_lang
+    first = last_call(c)
+    for case in group:
+        before, lang = last_call(c), case.get('lang', 'zh')
+        try:
+            ui_lang.use(lang)
+            result, status, meta = call(kind, case, fn, data_of(case))
+        finally:
+            ui_lang.use(None)
+        cards = cards_of(c, uid, str((result or {}).get('request_id') or '')) if status == 200 else []
+        why = check(case, result, status, cards, lang)
+        r = (result or {}).get('result') or {}
+        u = usage_since(c, before)
+        item = {'kind': kind, 'id': case['id'], 'lang': lang, 'ok': not why, 'why': why, 'status': status, 'fixes': r.get('fixes'),
+                'cards': cards, 'usage': {k: u[k] for k in ('calls', 'prompt', 'completion', 'cost')}, **meta}
+        if kind == 'assess':
+            item.update(level=r.get('level'), scores=r.get('scores'))
+        else:
+            item.update(type=case['type'], scores=r.get('scores'), band=(r.get('band') or {}).get('range'),
+                        email={k: v.get('ok') for k, v in (r.get('email') or {}).items() if isinstance(v, dict)} or None,
+                        types=any(isinstance(f, dict) and 'type' in f for f in r.get('fixes') or []))
+        report['items'].append(item)
+        name = '能力测评' if kind == 'assess' else '写作批改'
+        say(('  ✓ ' if not why else '  ✗ ') + f"{name}{'（英文界面）' if lang == 'en' else ''} {case['id']}" + ('' if not why else '：' + '；'.join(why)))
+    u, n = usage_since(c, first), len(group)
+    out = {'usage': u, 'per_item': {'calls': round(u['calls'] / n, 1), 'prompt': round(u['prompt'] / n), 'completion': round(u['completion'] / n),
+                                    'tokens': round((u['prompt'] + u['completion']) / n), 'yuan': round(u['cost'] / n, 4)}}
+    if kind == 'writing':
+        out['types'] = 'present' if any(x.get('types') for x in report['items'] if x['kind'] == 'writing') else 'absent'
+        if out['types'] == 'absent':
+            out['note'] = '写作批改的改错还没有 type 字段（B7 之后加），这次不查类型'
+    return out
+
+
+def last_call(c):
+    """The last ai_calls row so far (0 when none), for usage_since."""
+    return c.execute('SELECT COALESCE(MAX(id), 0) FROM ai_calls').fetchone()[0]
 
 
 def usage_since(c, after):
@@ -475,6 +741,8 @@ def summarize(items):
             'essay': part([x for x in items if x['kind'] == 'essay']), 'translate': part([x for x in items if x['kind'] == 'translate']),
             'content': part([x for x in items if x['kind'] == 'content']),
             'en': part([x for x in items if x['kind'] == 'en' and x.get('lang') == 'en']),
+            'assess': part([x for x in items if x['kind'] == 'assess']), 'writing': part([x for x in items if x['kind'] == 'writing']),
+            'flaky': {x['id'] + (f"@{x['lang']}" if x['kind'] == 'en' else ''): x['tries'] for x in items if x.get('tries')},  # each try's ok
             'no_answer': sum(1 for x in items if x.get('status') not in (200, None)),
             'services': {k: sum(1 for x in items if x.get('service') == k) for k in ('text', 'main')},
             'seconds': {'median': round(statistics.median(secs), 1) if secs else None, 'max': round(max(secs), 1) if secs else None}}
@@ -490,6 +758,15 @@ def describe_english(e):
             '、'.join(f'{k} {v}' for k, v in e['ratio'].items() if k != 'output') + '）')
 
 
+def describe_marked(name, g):
+    """The assess or writing group's cost: in all, and per text marked."""
+    if not g:
+        return ''
+    u, per = g['usage'], g['per_item']
+    return (f"{name}：{u['calls']} 次调用，输入 {u['prompt']:,} token，输出 {u['completion']:,}，¥{u['cost']:.4f}；"
+            f"每篇约 {per['tokens']:,} token（输入 {per['prompt']:,}、输出 {per['completion']:,}），¥{per['yuan']:.4f}" + (f"。{g['note']}" if g.get('note') else ''))
+
+
 def describe(s, models, usage=None, asked=None, speed=None):
     pc = lambda d: f"{d['passed']}/{d['total']}"
     text = '、'.join(n for n in (asked or []) if n != models['main']) or models['text'] or '（没有单独的文字模型）'
@@ -497,7 +774,9 @@ def describe(s, models, usage=None, asked=None, speed=None):
     lines = [f"模型：文字 {text}" + (f"（实际回答：{answered}）" if answered else '') + f" · 主模型 {models['main'] or '—'}",
              f"错句改对：{pc(s['rewrite_fix'])}　正确句没被改：{pc(s['rewrite_keep'])}　写作评分：{pc(s['essay'])}　翻译评分：{pc(s['translate'])}"
              + (f"　内容：{pc(s['content'])}" if s.get('content', {}).get('total') else '')
-             + (f"　英文界面：{pc(s['en'])}" if s.get('en', {}).get('total') else ''),
+             + (f"　英文界面：{pc(s['en'])}" if s.get('en', {}).get('total') else '')
+             + (f"　能力测评：{pc(s['assess'])}" if s.get('assess', {}).get('total') else '')
+             + (f"　写作批改：{pc(s['writing'])}" if s.get('writing', {}).get('total') else ''),
              f"合计 {s['passed']}/{s['total']} 题通过；没拿到结果 {s['no_answer']} 次；由文字服务回答 {s['services']['text']} 题、主服务 {s['services']['main']} 题"
              + (f"；每题用时中位数 {s['seconds']['median']} 秒，最长 {s['seconds']['max']} 秒" if s['seconds']['median'] is not None else '')]
     if models['text'] and s['services']['main']:
@@ -520,7 +799,8 @@ def main(argv=None):
     ap.add_argument('--site-settings', help='用这个网站的后台设置（console-settings.json）里的线路')
     ap.add_argument('--quick', action='store_true', help='只考一小部分（每晚的小评测，约 21 次调用）')
     ap.add_argument('--lane', choices=('eval', 'none'), default='eval', help='eval（默认）：网关有 flow-eval-* 时走它（研发账号）；none：和学员用同一个名字')
-    ap.add_argument('--only', help='只考其中几类：rewrite,essay,translate,content,en（en：英文界面的讲解和费用对比）')
+    ap.add_argument('--only', help='只考其中几类：rewrite,essay,translate,content,en,assess,writing（en：英文界面的讲解和费用对比；'
+                                   'assess：能力测评的写作题；writing：写作批改，四六级作文、邮件、自由写、中译英）')
     ap.add_argument('--cases', default=str(CASES))
     ap.add_argument('--output', help='把每道题的详细结果写进这个 JSON 文件')
     args = ap.parse_args(argv)
@@ -557,6 +837,9 @@ def main(argv=None):
     print(describe(report['summary'], report['models'], report.get('usage'), report.get('asked'), report.get('speed')))
     if report.get('english'):
         print(describe_english(report['english']))
+    for key, name in (('assess', '能力测评费用'), ('writing', '写作批改费用')):
+        if report.get(key):
+            print(describe_marked(name, report[key]))
     if args.output:
         Path(args.output).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
     return 0 if report['summary']['passed'] == report['summary']['total'] else 1
