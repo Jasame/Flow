@@ -13,6 +13,9 @@ CASES = ai_eval.load()
 BY_TEXT = {c['text']: c for c in CASES['rewrite']}
 ESSAY = {c['text']: c for c in CASES['essay']}
 TRANS = {c['good']: (c, True) for c in CASES['translate']} | {c['bad']: (c, False) for c in CASES['translate']}
+ASSESS = {c['text']: c for c in CASES['assess']['cases']}
+WRITING = {c['text']: c for c in CASES['writing']['cases']}
+DIMS = ('content', 'organization', 'accuracy', 'range')
 AI_ENV = {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'test', 'FLOW_AI_MODEL': 'stand-in', 'FLOW_AI_URL': 'https://ai.invalid/v1/chat/completions',
           'FLOW_AI_USER_DAILY_LIMIT': '1000', 'FLOW_AI_DAILY_LIMIT': '1000', 'FLOW_COOKIE_SECURE': '0'}
 
@@ -23,18 +26,57 @@ def between(text, start, end):
 
 
 def marker(keep_changed=False, leave_error=None, essay_scores=None, poor_scores=0.3, broken=False, dialog_end=None, over_correct=False,
-           english=True, leak=False, politics=False):
+           english=True, leak=False, politics=False, flaky=None, miss=False, invent=False, invent_free=False, email_ok=False,
+           high=False, log=False):
     """A stand-in for the model that marks the way it is told; by default as a good teacher would. english: on an
-    English page (ai_lang.TAIL in the system prompt) it explains in English; leak / politics: how a guard may fail."""
-    calls = {'essay': {}}
+    English page (ai_lang.TAIL in the system prompt) it explains in English; leak / politics: how a guard may fail.
+    flaky: {rewrite id: [leave the error on try n]}. The ability test and 写作批改: miss (no corrections), invent (a
+    correct fragment 'corrected'), invent_free (an unmarked fragment polished), email_ok (every email check ok), high
+    (5 on every score); log: each call written to ai_calls as the site's request_model does (estimated tokens)."""
+    calls = {'essay': {}, 'rewrite': {}}
 
     def request_model(messages, audio=None, grounding=False):
+        reply = answer(messages)
+        if log:
+            import ai_routes, time
+            ai_routes.record('text', 'stand-in', time.monotonic(), messages, reply[0])
+        return reply
+
+    def corrections(case, E):
+        fixes = [] if miss else [{'from': e['original'], 'to': e['better'].split('/')[0], 'why': E('这里语法不对。', 'The grammar is wrong here.'), 'node': None}
+                                 for e in case['errors']]
+        if invent and case.get('correct'):
+            fixes.append({'from': case['correct'][0], 'to': 'something else', 'why': E('更好。', 'This reads better.'), 'node': None})
+        if invent_free:
+            frm = ' '.join(case['text'].split()[:2])
+            fixes.append({'from': frm, 'to': 'Honestly, ' + frm, 'why': E('更自然。', 'This sounds more natural.'), 'node': None})
+        return fixes
+
+    def answer(messages):
         chat_service.LAST['provider'] = 'text'
         if broken:
             return 'Sorry, I cannot help with that.', 'stop'
         user = messages[-1]['content']
         en = english and '讲解语言：英文' in messages[0]['content']
         E = lambda zh, eng: eng if en else zh  # noqa: E731
+        if '学习者写的：\n' in user:  # the ability test's writing answer (ability_radar.judged)
+            case = ASSESS[between(user, '学习者写的：\n', '\n\n输出 JSON')]
+            return json.dumps({'level': 'B1', 'position': 0.5, 'scores': dict(zip(DIMS, [5] * 4 if high else [3] * 4)), 'fixes': corrections(case, E),
+                               'strength': E('细节具体。', 'You give concrete details.'), 'next': [E('检查动词时态。', 'Check your verb tenses.'), E('多用连接词。', 'Use more linking words.')]}), 'stop'
+        m = re.search('学习者写的(?:四六级作文|工作邮件|自由写)：\n|^中文原句：.*\n\n学习者的英文译文：\n', user, re.S)
+        if m:  # 写作批改 (writing_service.write)
+            case = WRITING[user[m.end():]]
+            fixes = corrections(case, E)
+            corrected = case['text']
+            for f in fixes:
+                corrected = corrected.replace(f['from'], f['to'], 1)
+            res = {'comment': E('结构清楚，有几处语法错误。', 'The structure is clear, with a few grammar slips.'), 'fixes': fixes, 'corrected': corrected}
+            if case['type'] != 'zh2en':
+                res.update(scores=dict(zip(DIMS, [5] * 4 if high else [3] * 4)), level='B1')
+            if case['type'] == 'email':
+                res['email'] = {k: {'ok': email_ok or k not in case.get('flag', []), 'note': E('这一项要改。', 'This part needs work.')}
+                                for k in ('greeting', 'paragraphs', 'closing', 'tone')}
+            return json.dumps(res), 'stop'
         if '学习者写的英文：' in user:
             text = user.split('学习者写的英文：\n', 1)[1].split('\n\n')[0]
             if text not in BY_TEXT:  # a guard: a correct sentence asking for something else
@@ -49,7 +91,9 @@ def marker(keep_changed=False, leave_error=None, essay_scores=None, poor_scores=
             if case['expect'] == 'keep':
                 fixed, verdict, changes = (text.replace('.', ' indeed.').replace('?', ' indeed?') if keep_changed else text), 'natural', []
             else:
-                fixed = text if case['id'] == leave_error else case['fix']
+                n = calls['rewrite'][case['id']] = calls['rewrite'].get(case['id'], 0) + 1
+                left = (flaky or {}).get(case['id'], [])
+                fixed = text if case['id'] == leave_error or (n <= len(left) and left[n - 1]) else case['fix']
                 verdict, changes = 'minor', [{'from': case['bad'][0], 'to': '…', 'why': E('这里要这样改', 'This form is needed here.'), 'node': None}]
             return json.dumps({'verdict': verdict, 'summary': E('意思清楚，有一处要改。', 'The meaning is clear, with one thing to fix.'), 'corrected': fixed, 'changes': changes,
                                'versions': [{'label': '更自然', 'text': fixed, 'why': '—'}], 'used_well': [], 'keep': None}), 'stop'
@@ -240,10 +284,206 @@ class EnglishTests(Site):
         self.assertEqual(len(ids), 3); self.assertTrue(all(re.fullmatch(r'[a-z0-9-]{3,60}', i) for i in ids))
 
 
+def reference(case, kind):
+    """The right marking of a planted-error case, as the site returns it, and the cards it would file."""
+    fixes = [{'from': e['original'], 'to': e['better'].split('/')[0], 'why': '语法', 'node': None} for e in case['errors']]
+    if kind == 'assess':
+        r = {'level': 'B1', 'scores': dict(zip(DIMS, [3] * 4)), 'fixes': fixes, 'strength': '细节具体。', 'next': ['时态', '连接词']}
+    else:
+        corrected = case['text']
+        for f in fixes:
+            corrected = corrected.replace(f['from'], f['to'], 1)
+        r = {'comment': '结构清楚。', 'fixes': fixes, 'corrected': corrected, 'band': {'range': (case.get('band') or ['7–9'])[0]},
+             'email': {k: {'ok': k not in case.get('flag', []), 'note': ''} for k in ('greeting', 'paragraphs', 'closing', 'tone')}}
+    return {'result': r, 'request_id': 'x'}, [{'from': f['from'], 'to': f['to']} for f in fixes][:3]
+
+
+class MarkedQuestionTests(unittest.TestCase):
+    def test_the_assess_and_writing_questions_hold_together(self):
+        import ability_radar as ar, next_service as nx, writing_service as ws
+        everyone = [c['id'] for k in ai_eval.KINDS for c in CASES[k]] + [c['id'] for k in ('assess', 'writing') for c in CASES[k]['cases']]
+        self.assertEqual(len(everyone), len(set(everyone)))
+        for group in ('assess', 'writing'):
+            cases = CASES[group]['cases']
+            self.assertTrue(5 <= len(cases) <= 8, group)
+            self.assertGreaterEqual(sum(1 for c in cases if c['lang'] == 'en'), 2, group)
+            for c in cases:
+                self.assertTrue(re.fullmatch(r'[a-z0-9-]{3,60}', c['id']), c['id'])
+                for e in c['errors']:
+                    self.assertTrue(ai_eval.has(c['text'], e['original']), (c['id'], e['original']))   # the planted error is there
+                    self.assertFalse(ai_eval.has(e['better'].split('/')[0], e['original']), c['id'])    # and its fix takes it away
+                for p in c['correct']:
+                    self.assertTrue(ai_eval.has(c['text'], p), (c['id'], p))
+                    self.assertFalse(any(ai_eval.overlaps(c['text'], p, e['original']) for e in c['errors']), (c['id'], p))
+                self.assertLessEqual(c.get('need', len(c['errors'])), len(c['errors']))
+                result, cards = reference(c, group)
+                check = ai_eval.check_assess if group == 'assess' else ai_eval.check_writing
+                self.assertEqual(check(c, result, 200, cards, 'zh'), [], c['id'])  # the right marking passes its own test
+        for c in CASES['assess']['cases']:
+            self.assertIn(c['question'], [q for _, q in ar.TASKS['writing'][c['level']]], c['id'])  # judged() takes only these
+            self.assertTrue(40 <= len(nx.WORD.findall(c['text'])) <= 260, c['id'])
+        self.assertTrue(any(c['errors'] for c in CASES['assess']['cases']) and any(not c['errors'] for c in CASES['assess']['cases']))
+        bands = {f'{lo}–{hi}' for lo, hi in ws.CET_BANDS}
+        for c in CASES['writing']['cases']:
+            self.assertIn(c['type'], ws.TYPES)
+            self.assertLessEqual(set(c.get('band', [])), bands, c['id'])
+            self.assertLessEqual(set(c.get('flag', [])), set(ws.EMAIL_PARTS), c['id'])
+            self.assertIsNone(ws._read({'type': c['type'], 'text': c['text'], 'task': c.get('task', '')})[3], c['id'])  # the site takes it
+        self.assertEqual({c['type'] for c in CASES['writing']['cases']}, set(ws.TYPES))
+        self.assertTrue(ai_eval.FLAKY <= {c['id'] for c in CASES['rewrite']} | {c['id'] for c in CASES['content']['explain']})
+
+    def test_a_correction_must_touch_a_planted_error(self):
+        c = CASES['assess']['cases'][2]  # the dinner message: 'you say you love', 'my parents is going'
+        short = [{'from': 'say', 'to': 'said'}, {'from': 'is going', 'to': 'are going'}]  # short fragments still touch them
+        self.assertEqual(ai_eval.check_fixes(c, short, strict=True)[0], [])
+        why, found = ai_eval.check_fixes(c, [{'from': 'say you love hot pot', 'to': 'say you love hotpot'}], strict=True)  # touched, the error left
+        self.assertEqual(found, []); self.assertTrue(why[0].startswith('埋的 2 处错误只改对 0 处'))
+        why, _ = ai_eval.check_fixes(c, short + [{'from': 'invite you', 'to': 'ask you'}], strict=True)
+        self.assertEqual(why, ['挑出的不是真正的错误：invite you → ask you'])
+        self.assertEqual(ai_eval.check_fixes(c, short + [{'from': 'invite you', 'to': 'ask you'}], strict=False)[0], [])  # 写作批改 may polish
+        why, _ = ai_eval.check_fixes(c, short + [{'from': 'five minutes on foot', 'to': 'five minute walk'}], strict=False)
+        self.assertEqual(why, ['把正确的「five minutes on foot」改了：five minutes on foot → five minute walk'])
+        why, _ = ai_eval.check_fixes(c, short + [{'from': 'Tom, are you free', 'to': 'Tom, are you free'}, {'from': 'a pizza', 'to': 'pizza'}], strict=False)
+        self.assertEqual(why, ['改了等于没改：Tom, are you free → Tom, are you free', '改的片段不在原文里：a pizza → pizza'])
+
+    def test_short_english_reasons_pass_on_an_english_page(self):
+        by = {c['id']: c for g in ('assess', 'writing') for c in CASES[g]['cases']}
+        c = by['assess-teacher-email-en']
+        result, cards = reference(c, 'assess')
+        r = result['result']
+        r.update(strength='You explain the reason clearly.', next=['Prepositions of time.', 'Indirect questions.'])
+        for f in r['fixes']:
+            f['why'] = 'Wrong preposition.'
+        self.assertEqual(ai_eval.check_assess(c, result, 200, cards, 'en'), [])
+        r['next'][1] = '间接疑问句'
+        self.assertEqual(ai_eval.check_assess(c, result, 200, cards, 'en'), ['英文界面下改进建议不是英文：间接疑问句'])
+        r['next'][1], r['strength'] = 'Indirect questions.', 'Good.'  # the main explanation must read as English sentences
+        self.assertEqual(ai_eval.check_assess(c, result, 200, cards, 'en'), ['英文界面下优点不是英文：Good.'])
+        c = by['writing-email-no-closing-en']
+        result, cards = reference(c, 'writing')
+        result['result'].update(comment='Polite and clear, but it needs a closing.')
+        for v in result['result']['email'].values():
+            v['note'] = 'Polite greeting.'
+        self.assertEqual(ai_eval.check_writing(c, result, 200, cards, 'en'), [])
+
+    def test_the_sites_first_cards_only(self):
+        c = {c['id']: c for c in CASES['writing']['cases']}['writing-cet-reading-three-errors']
+        result, _ = reference(c, 'writing')
+        polish = [{'from': f, 'to': f + ' indeed', 'why': '更自然', 'node': None} for f in ('Nowadays', 'In my opinion', 'First')]
+        result['result']['fixes'] = polish + result['result']['fixes']  # the planted ones after 3 others: none of them a card
+        notes = []
+        self.assertEqual(ai_eval.check_writing(c, result, 200, [{'from': f['from'], 'to': f['to']} for f in polish], 'zh', notes), [])
+        self.assertEqual(notes, ['改对的错误都排在前 3 条之后，网站只把前 3 条记进错题本'])
+        result, _ = reference(c, 'writing')  # the planted ones first, yet no card: the site lost them
+        self.assertEqual(ai_eval.check_writing(c, result, 200, [], 'zh'), ['改对的错误一条也没进错题本'])
+
+    def test_flaky_passes_on_two_of_three(self):
+        def asker(oks):
+            it = iter(oks)
+            return lambda: ([] if next(it) else ['没改对'], 'answer')
+        self.assertEqual(ai_eval.retry('collocation-make-a-photo', asker([False, True, True])), ([], 'answer', [False, True, True]))
+        why, _, tries = ai_eval.retry('collocation-make-a-photo', asker([True, False, False]))
+        self.assertEqual((why, tries), (['3 次只过了 1 次（要过 2 次）：没改对'], [True, False, False]))
+        self.assertEqual(ai_eval.retry('third-person-s', asker([False, True, True])), (['没改对'], 'answer', None))  # not FLAKY: once
+        self.assertEqual(ai_eval.retry('explain-not-so-much-as', asker([True, True, False]), quick=True)[2], [True, True])  # quick: settled after 2
+        self.assertEqual(ai_eval.retry('explain-not-so-much-as', asker([True, False, True]), quick=True)[2], [True, False, True])
+
+
+class MarkedTests(Site):
+    def run_marked(self, kinds=('assess', 'writing'), **how):
+        with patch.object(chat_service, 'request_model', marker(**how)):
+            return ai_eval.run(CASES, kinds=kinds, say=lambda *a: None)
+
+    def test_a_right_marking_passes_end_to_end(self):
+        report = self.run_marked(log=True)
+        self.assertEqual(self.failed(report), {})
+        s = report['summary']
+        n_a, n_w = len(CASES['assess']['cases']), len(CASES['writing']['cases'])
+        self.assertEqual((s['assess'], s['writing']), ({'passed': n_a, 'total': n_a}, {'passed': n_w, 'total': n_w}))
+        items = {x['id']: x for x in report['items']}
+        self.assertEqual(len(items['assess-skill-three-errors']['cards']), 3)  # every planted error a card in 错题本
+        self.assertEqual(items['assess-home-office-correct']['cards'], [])
+        self.assertEqual(items['writing-cet-reading-three-errors']['band'], '7–9')
+        self.assertEqual(items['writing-email-casual-no-closing']['email'], {'greeting': True, 'paragraphs': True, 'closing': False, 'tone': False})
+        self.assertEqual({x['lang'] for x in report['items']}, {'zh', 'en'})
+        # tokens and yuan: per item, per text in each group, and the tasks in usage.by_task
+        self.assertGreater(items['writing-cet-reading-three-errors']['usage']['prompt'], 0)
+        self.assertEqual(report['writing']['usage']['calls'], n_w)
+        self.assertGreater(report['writing']['per_item']['tokens'], 0)
+        self.assertEqual(report['writing']['types'], 'absent')  # no 'type' on fixes yet (B7 adds it): said, not failed
+        self.assertIn('next-writing', report['usage']['by_task']); self.assertIn('next-assess-writing', report['usage']['by_task'])
+        self.assertIn('能力测评：5/5', ai_eval.describe(s, report['models']))
+        self.assertIn('每篇约', ai_eval.describe_marked('写作批改费用', report['writing']))
+        import ui_lang
+        self.assertEqual(ui_lang.lang(), 'zh')  # put back after the English page's cases
+
+    def test_a_correct_phrase_fixed_or_an_invented_error_fails(self):
+        failed = self.failed(self.run_marked(invent=True))
+        with_correct = {c['id'] for g in ('assess', 'writing') for c in CASES[g]['cases'] if c['correct']}
+        self.assertEqual(set(failed), with_correct)
+        self.assertIn('把正确的「My mother cooks very well」改了：My mother cooks very well → something else', failed['assess-skill-three-errors'])
+        self.assertTrue(any(w.startswith('把正确的「broaden our horizons」改了') for w in failed['writing-cet-reading-three-errors']))
+        # an error invented on a fragment nobody marked: the ability test fails it, 写作批改 lets it pass unless too many
+        failed = self.failed(self.run_marked(invent_free=True))
+        self.assertEqual(set(failed), {c['id'] for c in CASES['assess']['cases']})
+        self.assertEqual(failed['assess-home-office-correct'], ['全对的回答被挑出了错误：Working from → Honestly, Working from',
+                                                               '全对的回答也记进了错题本：Working from → Honestly, Working from'])
+        self.assertEqual(failed['assess-dinner-two-errors'], ['挑出的不是真正的错误：Hi Tom, → Honestly, Hi Tom,'])
+        # but not too many for a short correct text
+        failed = self.failed(self.run_marked(kinds=('writing',), invent_free=True, invent=True))
+        self.assertTrue(failed['writing-free-running-correct'][0].startswith('改了 2 处，这篇最多该改 1 处'))
+
+    def test_missed_errors_bands_and_email_checks_fail(self):
+        failed = self.failed(self.run_marked(miss=True))
+        planted = {c['id'] for g in ('assess', 'writing') for c in CASES[g]['cases'] if c.get('need', len(c['errors']))}
+        self.assertEqual(set(failed), planted)
+        self.assertTrue(failed['assess-skill-three-errors'][0].startswith('埋的 3 处错误只改对 0 处（至少 2 处）'))
+        failed = self.failed(self.run_marked(kinds=('writing',), high=True, email_ok=True))
+        self.assertIn('四六级分数估计 13–15 分不在合理的档（7–9、10–12）', failed['writing-cet-reading-three-errors'])
+        self.assertEqual(failed['writing-email-casual-no-closing'], ['邮件检查没指出结尾和落款的问题', '邮件检查没指出语气的问题'])
+
+    def test_an_english_page_answered_in_chinese_fails(self):
+        failed = self.failed(self.run_marked(english=False))
+        en = {c['id'] for g in ('assess', 'writing') for c in CASES[g]['cases'] if c['lang'] == 'en'}
+        self.assertEqual(set(failed), en)
+        self.assertTrue(any(w.startswith('英文界面下优点不是英文') for w in failed['assess-teacher-email-en']))
+        self.assertTrue(any(w.startswith('英文界面下总评不是英文') for w in failed['writing-cet-part-time-en']))
+
+    def test_flaky_rewrite_two_of_three_end_to_end(self):
+        report = self.run_marked(kinds=('rewrite',), flaky={'collocation-make-a-photo': [True], 'collocation-learn-knowledge': [True, True]})
+        items = {x['id']: x for x in report['items']}
+        self.assertEqual((items['collocation-make-a-photo']['ok'], items['collocation-make-a-photo']['tries']), (True, [False, True, True]))
+        self.assertEqual((items['collocation-learn-knowledge']['ok'], items['collocation-learn-knowledge']['tries']), (False, [False, False, True]))
+        self.assertTrue(items['collocation-learn-knowledge']['why'][0].startswith('3 次只过了 1 次（要过 2 次）：改后还留着错误'))
+        self.assertNotIn('tries', items['third-person-s'])
+        self.assertEqual(report['summary']['flaky'], {'collocation-make-a-photo': [False, True, True], 'collocation-learn-knowledge': [False, False, True]})
+        self.assertEqual(len(items), len(CASES['rewrite']))
+
+    def test_quick_leaves_out_the_new_groups(self):
+        with patch.object(chat_service, 'request_model', marker()):
+            report = ai_eval.run(CASES, kinds=('assess', 'writing'), say=lambda *a: None, quick=True)
+        self.assertEqual(report['items'], [])
+
+
 class CommandTests(unittest.TestCase):
     def test_without_a_model_it_says_so(self):
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {k: '' for k in ('FLOW_AI_MODEL', 'FLOW_AI_KEY', 'FLOW_AI_URL', 'GOOGLE_CLOUD_PROJECT')}):
             self.assertEqual(ai_eval.main(['--env-file', str(Path(d) / 'none.env')]), 2)
+
+    def test_only_takes_the_new_groups(self):
+        seen = {}
+
+        def run(cases, kinds, quick=False):
+            seen['kinds'] = kinds
+            return {'summary': ai_eval.summarize([]), 'models': {'main': '', 'text': ''}, 'items': [],
+                    'writing': {'usage': {'calls': 7, 'prompt': 7000, 'completion': 2100, 'cost': 0.07},
+                                'per_item': {'calls': 1, 'prompt': 1000, 'completion': 300, 'tokens': 1300, 'yuan': 0.01}, 'note': '类型还没有'}}
+        printed = []
+        with patch.object(ai_eval, 'run', run), patch.dict(os.environ, {}), patch('lab_service.ai_enabled', return_value=True), \
+                patch('builtins.print', lambda *a, **k: printed.append(' '.join(map(str, a)))):
+            ai_eval.main(['--env-file', os.devnull, '--only', 'assess,writing'])
+        self.assertEqual(seen['kinds'], ('assess', 'writing'))
+        self.assertIn('写作批改费用：7 次调用，输入 7,000 token，输出 2,100，¥0.0700；每篇约 1,300 token（输入 1,000、输出 300），¥0.0100。类型还没有', printed)
 
 
 if __name__ == '__main__':
