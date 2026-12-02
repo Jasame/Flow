@@ -300,6 +300,39 @@ class MsiRunnerTests(unittest.TestCase):
         self.assertLess(waited[1], self.cr.MAIN_WATCH_MINUTES)
         self.assertGreaterEqual(waited[1], self.cr.WATCH_MINUTES)
 
+    def test_a_pull_request_leaves_github_s_machines_to_a_running_main(self):
+        # 2026-12-02 (the MSI off): six UI shares per pull request filled GitHub's 20 jobs and main, which the 内测版
+        # waits for, queued behind them. A pull request started while main is queued or running takes 2 at a time.
+        def api_with(main_runs, fail=None):
+            def api(method, path, body=None):
+                if fail:
+                    raise fail
+                if path.startswith('actions/workflows/tests.yml/runs?branch=main&status='):
+                    status = path.split('status=')[1].split('&')[0]
+                    return {'workflow_runs': [r for r in main_runs if r['status'] == status]}
+                raise AssertionError(path)
+            return api
+        running = [{'id': 9, 'event': 'push', 'status': 'in_progress'}]
+        self.assertEqual(self.cr.ui_parallel(self.env(), api_with(running))[0], self.cr.PR_UI_PARALLEL_WHILE_MAIN)
+        self.assertEqual(self.cr.ui_parallel(self.env(), api_with([{'id': 9, 'event': 'workflow_dispatch', 'status': 'queued'}]))[0], 2)
+        self.assertEqual(self.cr.ui_parallel(self.env(), api_with([]))[0], self.cr.UI_SHARES)  # main idle: all at once
+        # main itself, and a run that is main's own, always take all of them
+        self.assertEqual(self.cr.ui_parallel(self.env(GITHUB_EVENT_NAME='push', GITHUB_REF_NAME='main'), api_with(running))[0], self.cr.UI_SHARES)
+        self.assertEqual(self.cr.ui_parallel(self.env(GITHUB_RUN_ID='9'), api_with(running))[0], self.cr.UI_SHARES)
+        # a pull request's own run on main's branch name never counts; nor can an error slow a pull request down
+        self.assertEqual(self.cr.ui_parallel(self.env(), api_with([{'id': 9, 'event': 'pull_request', 'status': 'queued'}]))[0], 6)
+        import urllib.error
+        self.assertEqual(self.cr.ui_parallel(self.env(), api_with([], fail=urllib.error.URLError('x')))[0], self.cr.UI_SHARES)
+        self.assertEqual(self.cr.ui_parallel(self.env(), None)[0], self.cr.UI_SHARES)
+        # pick writes it where the workflow reads it
+        out = Path(tempfile.mkdtemp()) / 'out'
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GITHUB_')}
+        env.update(GITHUB_OUTPUT=str(out), GITHUB_EVENT_NAME='push', MSI_RUNNER='')
+        r = subprocess.run([sys.executable, 'ci_runner.py', 'pick'], cwd=ROOT / 'tools', env=env, capture_output=True, text=True)
+        self.assertIn(f'ui_parallel={self.cr.UI_SHARES}\n', out.read_text(), r.stdout + r.stderr)
+        self.assertIn("ui_parallel: ${{ steps.pick.outputs.ui_parallel }}", self.jobs['changes'])
+        self.assertIn("max-parallel: ${{ fromJSON(needs.changes.outputs.ui_parallel || '6') }}", self.jobs['ui-share'])
+
     def test_the_watch_cancels_a_run_whose_msi_jobs_find_no_machine(self):
         calls = []
         state = {'status': 'queued'}

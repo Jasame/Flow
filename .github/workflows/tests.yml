@@ -46,6 +46,7 @@ jobs:
       web: ${{ steps.paths.outputs.web }}
       runner: ${{ steps.pick.outputs.runner }}
       where: ${{ steps.pick.outputs.where }}
+      ui_parallel: ${{ steps.pick.outputs.ui_parallel }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -170,6 +171,9 @@ jobs:
                          # machines, so six shares (about 10 there) and 20 minutes leave room for the groups still coming
     strategy:
       fail-fast: false
+      # a pull request started while main is queued or running takes 2 at a time, so main gets GitHub's machines first
+      # (tools/ci_runner.py ui_parallel); otherwise all at once
+      max-parallel: ${{ fromJSON(needs.changes.outputs.ui_parallel || '6') }}
       matrix:
         share: [1, 2, 3, 4, 5, 6]
     steps:
