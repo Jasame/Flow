@@ -1835,3 +1835,10 @@
   - #639 桌面版提醒说今天的计划（内测版）：按 /api/next/remind 的 today 发本地通知（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46829297279
+
+### b224 · 2026-12-02 15:55
+- main `e214364`，构建 `c56c8cc`
+- 新合并的 PR（自 b223 起）：
+  - #662 第一期 2e 快速回想：第二天问昨天随身听里的词（内测版）（单词、听和说、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 7 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46836392358
