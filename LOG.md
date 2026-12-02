@@ -1771,3 +1771,10 @@
   - #643 随身听：在语流 App 里交给 App 播放（内测版）（听和说、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46807852829
+
+### b216 · 2026-12-02 12:24
+- main `d4bae0e`，构建 `1c838e0`
+- 新合并的 PR（自 b215 起）：
+  - #646 每日备份：source.tar.gz 不再打包 audio/ 目录（测试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46809505926
