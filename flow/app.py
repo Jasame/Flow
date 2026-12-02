@@ -391,11 +391,11 @@ class Handler(BaseHTTPRequestHandler):
   now=time.time()
   # an account an operator stopped (xmc.hk console) has no session: its sessions are deleted and none is read
   # the table keeps the token's hash (auth_service.sid); `token` in the row is the cookie's own, for the code that passes it on
-  u=c.execute('SELECT users.id,username,admin,csrf,? AS token,expires,email,age_band,guardian_ok,role,storage_ok,storage_no,terms_version FROM sessions JOIN users ON users.id=user_id WHERE sessions.token=? AND expires>? AND NOT COALESCE(users.disabled,0)',(token,__import__('auth_service').sid(token),now)).fetchone() if token else None
+  u=c.execute('SELECT users.id,username,admin,csrf,? AS token,expires,email,age_band,guardian_ok,role,storage_ok,storage_no,terms_version FROM sessions JOIN users ON users.id=user_id WHERE sessions.token IN (?,?) AND expires>? AND NOT COALESCE(users.disabled,0)',(token,*__import__('auth_service').keys(token),now)).fetchone() if token else None
   # Sliding sessions: a learner who keeps coming back stays signed in; SESSION_DAYS after the last visit it ends.
   # At most one write a day per session; the cookie is renewed with the same answer (send()).
   if u and u['expires']<now+(SESSION_DAYS-1)*86400:
-   c.execute('UPDATE sessions SET expires=? WHERE token=?',(now+SESSION_DAYS*86400,__import__('auth_service').sid(token)));c.commit();self.renew=token
+   c.execute('UPDATE sessions SET expires=? WHERE token IN (?,?)',(now+SESSION_DAYS*86400,*__import__('auth_service').keys(token)));c.commit();self.renew=token
   return u
  def do_GET(self):
   ui_lang.use(self.headers.get('X-Flow-Lang'))  # the language this answer is written in (ui_lang.py)
@@ -789,7 +789,7 @@ class Handler(BaseHTTPRequestHandler):
    if path=='/api/logout':
     # {"all": true} signs this account out on every device (a lost phone, a shared computer).
     if data.get('all') is True:c.execute('DELETE FROM sessions WHERE user_id=?',(u['id'],))
-    else:c.execute('DELETE FROM sessions WHERE token=?',(__import__('auth_service').sid(u['token']),))
+    else:c.execute('DELETE FROM sessions WHERE token IN (?,?)',__import__('auth_service').keys(u['token']))
     c.commit();return self.send({'ok':True},cookie='flow_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax')
    if path=='/api/password':
     old=str(data.get('old_password',''));new=str(data.get('new_password',''))
@@ -901,6 +901,9 @@ if __name__=='__main__':
     try:
      with db() as c:__import__('privacy_service').purge_paused(c)  # paused accounts, 30 days on: deleted as 隐私和数据 says
     except Exception as exc:print('paused-account deletion failed:',type(exc).__name__,flush=True)
+    try:
+     with db() as c:__import__('auth_service').hash_sessions(c)  # sign-ins from before the hash: hashed once the build has settled
+    except Exception as exc:print('session hashing failed:',type(exc).__name__,flush=True)
     time.sleep(300)
   threading.Thread(target=remind_loop,daemon=True).start()
   class Server(ThreadingHTTPServer):

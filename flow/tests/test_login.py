@@ -76,9 +76,15 @@ class LoginTests(unittest.TestCase):
             uid = c.execute("SELECT id FROM users WHERE username='learner'").fetchone()[0]
             c.execute("INSERT INTO sessions VALUES('old-token-from-before-the-change-1234567890',?,'csrf',?)", (uid, time.time() + DAY))
             c.commit()
-            auth_service.schema(c)
+            auth_service.hash_sessions(c)  # the first days: kept as it is, so a rollback to an older build still finds it
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions WHERE token=?', ('old-token-from-before-the-change-1234567890',)).fetchone()[0], 1)
+        old = 'flow_session=old-token-from-before-the-change-1234567890'
+        self.assertEqual(self.call('/api/next/home', cookie=old)[1]['session']['user']['username'], 'learner')
+        with app.db() as c:  # once the build has run HASH_AFTER: hashed in place, and it still opens
+            self.assertEqual(auth_service.hash_sessions(c, now=time.time() + auth_service.HASH_AFTER + 60), 1)
             self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions WHERE token=?', ('old-token-from-before-the-change-1234567890',)).fetchone()[0], 0)
-        self.assertEqual(self.call('/api/next/home', cookie='flow_session=old-token-from-before-the-change-1234567890')[1]['session']['user']['username'], 'learner')
+            self.assertEqual(auth_service.hash_sessions(c, now=time.time() + auth_service.HASH_AFTER + 120), 0)  # once
+        self.assertEqual(self.call('/api/next/home', cookie=old)[1]['session']['user']['username'], 'learner')
         self.call('/api/logout', {})  # signing out takes this session away by its hash
         with app.db() as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions WHERE token=?', (auth_service.sid(raw),)).fetchone()[0], 0)
