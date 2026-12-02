@@ -29,12 +29,34 @@
   // leaves the text beside it to read and to tap (no dimming, no locked page, focus free to go back to the text; B8's
   // device plan, the user's pick 2026-12-01); narrower, the usual sheet.
   const SIDE = matchMedia('(min-width:1200px)');
+  // While a dialog is open (this sheet, 新手引导 08-intro.js, the tour 08-tour.js, WeChat's first-visit guide), the page
+  // behind it is out of reach (欢迎页无障碍, PRODUCT-CHANGES 10): inert, which keeps the keyboard and a screen reader out
+  // (Safari 15.5+, Chrome 102+), and aria-hidden for older browsers and for TalkBack, which does not go by aria-modal.
+  // Each dialog says when it opens and closes (open: true / false); the page comes back when the last one is closed, and
+  // before the focus goes back to it. An aria-hidden the page had itself is put back as it was.
+  const BEHIND = '.skip, #bar, .beta-bar, .wx-bar, .tabs, #view, .mini-player, .easy-bar';
+  const DIALOGS = new Set();
+  // A dialog taken off the page without saying it closed (a route change, a re-render) is let go too, so the page is
+  // never left out of reach (2026-12-01 audit); route() checks on every page change with pageBehind(null, false).
+  function pageBehind(dlg, open) {
+    if (open) DIALOGS.add(dlg); else DIALOGS.delete(dlg);
+    DIALOGS.forEach(d => { if (d && d.isConnected === false) DIALOGS.delete(d); });
+    const off = DIALOGS.size > 0;
+    document.querySelectorAll(BEHIND).forEach(x => {
+      if (off && !x.hasAttribute('data-behind')) { x.setAttribute('data-behind', x.getAttribute('aria-hidden') || ''); x.setAttribute('aria-hidden', 'true'); x.inert = true; }
+      else if (!off && x.hasAttribute('data-behind')) {
+        const was = x.getAttribute('data-behind'); x.removeAttribute('data-behind'); x.inert = false;
+        if (was) x.setAttribute('aria-hidden', was); else x.removeAttribute('aria-hidden');
+      }
+    });
+  }
   function openSheet(html, onMount, opts) {
     if (sheetEl.hidden) sheetReturn = document.activeElement;
     const side = !!(opts && opts.side && SIDE.matches);
     sheetEl.classList.toggle('side', side); sheetCard.setAttribute('aria-modal', String(!side));
     document.body.classList.toggle('side-sheet', side);
     sheetCard.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sheetEl.hidden = false; document.body.classList.toggle('sheet-open', !side);
+    if (!side) pageBehind(sheetEl, true);  // the side panel leaves the text beside it to read and tap: nothing locked
     // A finger does not need a focused field (it would pop the keyboard up over the sheet); a keyboard user does.
     const f = sheetCard.querySelector(TOUCH ? '[autofocus]' : '[autofocus],input,button:not([data-close])');
     setTimeout(() => (f || sheetCard).focus({ preventScroll: true }), 30);
@@ -55,6 +77,7 @@
     sheetGhost();
     sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open', 'side-sheet');
     sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
+    pageBehind(sheetEl, false);
     if (sheetReturn && document.contains(sheetReturn) && sheetReturn.focus) sheetReturn.focus({ preventScroll: true });
     sheetReturn = null;
   }
@@ -206,14 +229,18 @@
     // The first visit in WeChat: an arrow to the ··· menu, the two steps, and a way to copy the address instead.
     if (!load('flow-wx-guide')) {
       save('flow-wx-guide', Date.now());
-      const g = document.createElement('div'); g.className = 'wx-guide'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-label', '在浏览器里打开');
+      const g = document.createElement('div'); g.className = 'wx-guide'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); g.setAttribute('aria-label', '在浏览器里打开'); g.tabIndex = -1;
       g.innerHTML = `<svg class="wx-arrow" viewBox="0 0 120 120" aria-hidden="true"><path d="M20 110 C 40 60, 70 40, 104 16" /><path d="M86 14 L106 14 L102 34" /></svg>
         <div class="wx-steps"><b>在浏览器里打开，用起来更顺</b>
           <ol><li>点右上角的「···」</li><li>选「${menu}」</li></ol>
           <span class="small">在浏览器里可以听全部录音、用浏览器朗读，还能把语流放到手机桌面。</span>
           <div class="row"><button class="btn" type="button" id="wxCopy">复制网址</button><button class="btn primary" type="button" id="wxStay">先在微信里看看</button></div></div>`;
       document.body.appendChild(g);
-      g.querySelector('#wxStay').onclick = () => g.remove();
+      // a dialog like the others: the page behind out of reach, the focus on 先在微信里看看, Esc closes, back to the page
+      const close = () => { pageBehind(g, false); g.remove(); view.focus({ preventScroll: true }); };
+      g.querySelector('#wxStay').onclick = close;
+      g.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
+      setTimeout(() => { if (g.isConnected) { pageBehind(g, true); g.querySelector('#wxStay').focus({ preventScroll: true }); } }, 0);  // after the bar below is in
       g.querySelector('#wxCopy').onclick = async () => {
         const url = location.origin + '/';
         try { await navigator.clipboard.writeText(url); toast('网址已复制，到浏览器里粘贴打开'); } catch (e) { toast('长按复制：' + url); }
@@ -427,6 +454,7 @@
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);
     }
+    pageBehind(null, false);  // a dialog gone with the last page does not keep this one out of reach
     LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); MINI.undock(); MINI.hide(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'onboarding'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)

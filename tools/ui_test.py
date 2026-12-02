@@ -1081,7 +1081,7 @@ def platform_run(pw):
         if link:
             link.dispatch_event('pointerdown'); pg.wait_for_timeout(250)
         check(dev, 'preload: touching a material link starts its request before the tap ends', link is not None and any(a.startswith('/api/next/material?id=') for a in asked), asked[:5])
-        go(pg, '#/me'); pg.click('#out'); pg.wait_for_timeout(800)
+        go(pg, '#/me'); pg.click('#out'); pg.click('#soGo'); pg.wait_for_timeout(800)  # 退出登录 asks first (clear this device's settings too?)
         left = pg.evaluate("() => localStorage.getItem('flow-snap') || ''")
         check(dev, 'preload: signing out clears the copy kept on the phone (a guest\'s 今日 may follow, nothing of the account)',
               '"owner":"u' not in left and 'username' not in left, left[:120])

@@ -11,7 +11,7 @@
     let before = false;
     try {
       before = Object.keys(localStorage).some(k => k.startsWith('flow-'));
-      ['flow-snap', 'flow-offline', 'flow-next-outbox', 'flow-next-review-cache', 'flow-habit-lastweek', 'flow-habit-cheered'].forEach(k => localStorage.removeItem(k));
+      ['flow-snap', 'flow-offline', 'flow-next-outbox', 'flow-next-review-cache', 'flow-next-review-other', 'flow-habit-lastweek', 'flow-habit-cheered'].forEach(k => localStorage.removeItem(k));
     } catch (e) { /* private mode */ }
     save('flow-channel', 'beta');
     return before;

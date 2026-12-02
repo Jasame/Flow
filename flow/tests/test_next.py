@@ -867,6 +867,120 @@ class AuthSheetTests(unittest.TestCase):
         self.assertIn('authKeep(form, tab);', shell)
 
 
+class SignOutClearTests(unittest.TestCase):
+    """退出登录后目标还在设备上 (PRODUCT-CHANGES 10, 81-me.js): 退出登录 and 退出所有设备 ask whether this device's learning
+    settings go too; ticked, the guest's goal and level and the rest go, the device's own choices stay, and the app's
+    review reminders are turned off where the app has them (docs/native-bridge.md §5), nothing native without FlowApp."""
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def page(self, app_js):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        parts = [_re.search(r"  const appNotifyHere = .*?\n", me).group(0), _re.search(r"  function clearStudyHere\(.*?\n  }\n", me, _re.S).group(0)]
+        head = ('const store = {"flow-next-guest": "{}", "flow-next-guest-test": "{}", "flow-next-lib-theme": "1", "flow-accent-guest": "1",'
+                ' "flow-lang-guest": "1", "flow-level-hint-later": "1", "flow-next-voice": "1", "flow-next-text": "1", "flow-signed-in": "1"};'
+                'const save = (k, v) => { if (v == null) delete store[k]; else store[k] = JSON.stringify(v); };'
+                'const S = { guest: { goal: "work", level: "B2" }, placed: "x" }; const calls = [];' + app_js)
+        out = subprocess.run(['node', '-e', head + ''.join(parts) + 'clearStudyHere(); setTimeout(() => console.log(JSON.stringify({ keys: Object.keys(store).sort(), guest: S.guest, calls })), 0);'],
+                             capture_output=True, text=True, check=True).stdout
+        return json.loads(out)
+
+    def test_ticked_clears_the_guests_settings_and_keeps_the_devices_choices(self):
+        got = self.page('')
+        self.assertEqual(got['keys'], ['flow-next-text', 'flow-next-voice'])  # 登录过的记号 goes too (D2 12-01)
+        self.assertIsNone(got['guest']); self.assertEqual(got['calls'], [])
+
+    def test_the_apps_reminders_go_off_only_where_the_app_has_them(self):
+        off = self.page('window = globalThis; FlowApp = { has: f => f === "notify", notify: { off() { calls.push("off"); return Promise.resolve(); }, sync(r) { calls.push(["sync", r]); } } };')
+        self.assertEqual(off['calls'], ['off'])
+        old = self.page('window = globalThis; FlowApp = { has: f => f === "notify", notify: { sync(r) { calls.push(["sync", r]); } } };')  # an app without off()
+        self.assertEqual(old['calls'], [['sync', None]])
+        harmony = self.page('window = globalThis; FlowApp = { has: () => false, notify: { off() { calls.push("off"); } } };')  # HarmonyOS: no notify
+        self.assertEqual(harmony['calls'], [])
+        broken = self.page('window = globalThis; FlowApp = { has: () => true, notify: { off() { throw new Error("no"); } } };')  # the app's trouble is not the page's
+        self.assertEqual(broken['keys'], ['flow-next-text', 'flow-next-voice'])
+
+    def test_both_ways_of_signing_out_ask_and_unticked_is_as_before(self):
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn("document.getElementById('out').onclick = () => signOutSheet(false);", me)
+        self.assertIn('function signOutEverywhere() { signOutSheet(true); }', me)
+        sheet = me[me.index('function signOutSheet('):me.index('const appNotifyHere')]
+        self.assertIn("tickbox('clear')", sheet); self.assertNotIn('checked', sheet.split("tickbox('clear')")[0][-80:])  # never ticked beforehand
+        self.assertIn("api('/api/logout', all ? { all: true } : {})", sheet)
+        self.assertIn('if (clear) { clearStudyHere(); forgetAccountHere(); }', sheet)  # ticked: as much as deleting the account clears here
+        self.assertIn("setAttribute('aria-describedby', 'soWhat')", sheet)  # what goes is read with the box
+        data = (self.SRC / '05-data.js').read_text(encoding='utf-8')
+        self.assertIn("'flow-next-review-other'", data[data.index('function snapClear'):])  # 错题和句型's offline copy goes at sign-out
+        doc = (self.SRC / '81-privacy.js').read_text(encoding='utf-8')
+        doc = doc[doc.index('function docOver('):]
+        self.assertIn('pageBehind(el, true); show(id);', doc); self.assertIn("el.remove(); pageBehind(el, false);", doc)  # a dialog like the others
+        self.assertIn('e.preventDefault(); fs[to].focus();', doc)  # Tab goes round inside it
+        self.assertIn('accountChanged();', sheet); self.assertIn('snapClear();', sheet)
+
+
+class DialogPageBehindTests(unittest.TestCase):
+    """欢迎页无障碍 (PRODUCT-CHANGES 10): every dialog (the sheet, 新手引导, the tour, WeChat's first-visit guide) is
+    role=dialog + aria-modal, takes the focus and keeps it, Esc closes it and the focus goes back; while one is open the
+    page behind is inert and aria-hidden (TalkBack does not go by aria-modal), one helper for all (02-shell.js pageBehind)."""
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def page(self, js):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        start = shell.index('  const BEHIND = '); end = shell.index('  function openSheet(')
+        head = ('function el(sel, hidden) { const a = {}; if (hidden) a["aria-hidden"] = hidden; return { sel, a, inert: false,'
+                ' hasAttribute(k) { return k in this.a; }, getAttribute(k) { return k in this.a ? this.a[k] : null; },'
+                ' setAttribute(k, v) { this.a[k] = String(v); }, removeAttribute(k) { delete this.a[k]; } }; }'
+                'const all = [el(".skip"), el("#bar"), el(".tabs"), el("#view"), el(".mini-player", "false")];'
+                'const document = { querySelectorAll: q => all.filter(x => q.split(", ").includes(x.sel)) };'
+                'const show = () => all.map(x => [x.sel, x.inert, x.getAttribute("aria-hidden")]);')
+        return json.loads(subprocess.run(['node', '-e', head + shell[start:end] + js], capture_output=True, text=True, check=True).stdout)
+
+    def test_the_page_behind_is_out_of_reach_until_the_last_dialog_closes(self):
+        got = self.page('const out = []; pageBehind("sheet", true); out.push(show()); pageBehind("intro", true); pageBehind("sheet", false); out.push(show());'
+                        'pageBehind("intro", false); out.push(show()); pageBehind("intro", false); out.push(show()); console.log(JSON.stringify(out));')
+        opened, one_left, closed, again = got
+        self.assertTrue(all(inert and hidden == 'true' for _, inert, hidden in opened), opened)
+        self.assertEqual(one_left, opened)  # the intro still open: the page stays behind
+        self.assertEqual(closed, [['.skip', False, None], ['#bar', False, None], ['.tabs', False, None], ['#view', False, None], ['.mini-player', False, 'false']])
+        self.assertEqual(again, closed)  # closing twice changes nothing
+
+    def test_a_dialog_taken_away_without_closing_does_not_keep_the_page_out_of_reach(self):
+        got = self.page('const g = { isConnected: true }; pageBehind(g, true); const a = show(); g.isConnected = false;'
+                        'pageBehind(null, false); console.log(JSON.stringify([a, show()]));')
+        opened, after = got
+        self.assertTrue(all(inert for _, inert, _ in opened), opened)
+        self.assertFalse(any(inert for _, inert, _ in after), after)
+        shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        route = shell[shell.index('  async function route('):]
+        self.assertIn('pageBehind(null, false);', route[:route.index('LONG.stop();')])  # every page change checks
+
+    def test_every_dialog_says_when_it_opens_and_closes(self):
+        shell = (self.SRC / '02-shell.js').read_text(encoding='utf-8')
+        sheet_open = shell[shell.index('  function openSheet('):shell.index('  function sheetGhost(')]
+        self.assertIn('pageBehind(sheetEl, true);', sheet_open)
+        self.assertLess(sheet_open.index('sheetReturn = document.activeElement'), sheet_open.index('pageBehind(sheetEl, true)'))
+        close = shell[shell.index('  function closeSheet('):shell.index('  const sheetLocked')]
+        self.assertLess(close.index('pageBehind(sheetEl, false)'), close.index('sheetReturn.focus('))  # released before the focus goes back
+        html = (Path(app.ROOT) / 'public' / 'next.html').read_text(encoding='utf-8')
+        self.assertIn('class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"', html)
+        intro = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        self.assertIn("el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');", intro)
+        self.assertIn('pageBehind(el, true);', intro)
+        end = intro[intro.index('  function introEnd('):intro.index('  const COACH')]
+        self.assertLess(end.index('pageBehind(el, false)'), end.index('back.focus('))
+        self.assertIn("if (e.key === 'Escape') { e.preventDefault(); introEnd('skip'); return; }", intro)
+        self.assertIn('INTRO.prev !== document.body ? INTRO.prev : view', end)  # on the first screen: back to the page
+        tour = (self.SRC / '08-tour.js').read_text(encoding='utf-8')
+        self.assertIn('pageBehind(el, true);', tour); self.assertIn('pageBehind(TOUR.el, false); TOUR.el.remove();', tour)
+        wx = shell[shell.index('  function wechatBar('):shell.index('  function bindMailNudge(')]
+        self.assertIn("g.setAttribute('aria-modal', 'true')", wx); self.assertIn('pageBehind(g, true)', wx); self.assertIn("e.key === 'Escape'", wx)
+
+
 class IntroStepsTests(unittest.TestCase):
     """新手引导缩短 (PRODUCT-CHANGES 2, 08-intro.js): the setting steps end on 都设好了, the places only when asked for;
     the profile they save carries the minutes and exam date chosen; 我的 says 还没设 for minutes never chosen."""

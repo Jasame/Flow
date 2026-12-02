@@ -259,7 +259,7 @@
       document.getElementById('meSwitch').onclick = () => switchSheet(); const swt = document.getElementById('meSwitchTop'); if (swt) swt.onclick = () => switchSheet();
       fillSwitchRow();  // 切换账号 (81-switch.js)
       // 退出登录: only this account; with others remembered here, they are offered (none is opened by itself)
-      document.getElementById('out').onclick = async () => { await OUTBOX.flush(); try { await api('/api/logout', {}); } catch (e) { /* ignore */ } snapClear(); S.user = null; S.csrf = ''; accountChanged(); await refreshHome(); toast('已退出'); route(); switchSheet(true); };
+      document.getElementById('out').onclick = () => signOutSheet(false);
     }
   }
   // 字号和行距: the reading text (a material, the listening lines, review sentences, questions, the guide, meanings)
@@ -457,16 +457,42 @@
     } catch (e) { /* private mode */ }
   }
   // A lost phone, a shared computer: end the account's sessions everywhere, this one included.
-  function signOutEverywhere() {
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">退出所有设备？</h2>
-      <p class="small">所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。</p>
-      <button class="btn primary" id="soAll" type="button">退出所有设备</button><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
-      card.querySelector('#soAll').onclick = async e => {
+  function signOutEverywhere() { signOutSheet(true); }
+  // 退出登录 and 退出所有设备 ask whether this device's learning settings go too (PRODUCT-CHANGES 10: on a shared phone the
+  // next person saw the last one's 工作沟通 · B2). Unticked, signing out is as before; ticked, clearStudyHere().
+  function signOutSheet(all) {
+    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${all ? '退出所有设备？' : '退出登录？'}</h2>
+      <p class="small">${all ? '所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。' : '这台设备会退出登录。学习记录不会丢，重新登录就回来了。'}</p>
+      <label class="checkline">${tickbox('clear')}<span>也清掉这台设备上的学习设置</span></label>
+      <p class="tiny muted" id="soWhat">${appNotifyHere() ? '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号，还有这台设备上 App 的复习提醒。' : '学习目标和水平、每天多久、没登录时测的词汇量、资料库选的话题、这台设备登录过的记号。'}<span>离线存的材料和没写完的草稿，退出时都会清掉。公用电脑上建议勾上；朗读声音、字号这些本机的偏好会留着。</span></p>
+      <button class="btn primary" id="soGo" type="button">${all ? '退出所有设备' : '退出登录'}</button><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
+      card.querySelector('input[name=clear]').setAttribute('aria-describedby', 'soWhat');  // what goes is read with the box
+      card.querySelector('#soGo').onclick = async e => {
         e.currentTarget.disabled = true;
-        await OUTBOX.flush(); try { await api('/api/logout', { all: true }); } catch (x) { /* signed out already */ } snapClear(); accountChanged();
-        S.user = null; S.csrf = ''; closeSheet(); await refreshHome(); toast('已在所有设备上退出'); route();
+        const clear = card.querySelector('input[name=clear]').checked;
+        await OUTBOX.flush(); try { await api('/api/logout', all ? { all: true } : {}); } catch (x) { /* signed out already */ }
+        snapClear(); S.user = null; S.csrf = ''; accountChanged();
+        if (clear) { clearStudyHere(); forgetAccountHere(); }  // ticked: what account deletion clears here too (steps shown done, habits…)
+        closeSheet(); await refreshHome();
+        toast(all ? (clear ? '已在所有设备上退出，这台设备上的学习设置也清掉了' : '已在所有设备上退出') : clear ? '已退出，这台设备上的学习设置也清掉了' : '已退出'); route();
+        if (!all) switchSheet(true);  // the other accounts remembered here, if any (81-switch.js)
       };
     });
+  }
+  // the app on this device has its own review reminders (docs/native-bridge.md §5; not HarmonyOS, not a browser)
+  const appNotifyHere = () => { try { return !!(window.FlowApp && FlowApp.has && FlowApp.has('notify') && FlowApp.notify); } catch (e) { return false; } };
+  // What this device keeps for whoever uses it without signing in (and hands to the next account that signs in): the
+  // 学习目标, 水平 and 每天多久 (S.guest), the vocabulary test taken signed out, the library topic chosen, the 口音 and the
+  // interface language waiting to go to an account, the 水平 hint put off. The app's reminders go off too (off(); an older
+  // app without it: sync(null), the same per native-bridge.md). The device's own choices (voice, text size) stay.
+  function clearStudyHere() {
+    S.guest = null; S.placed = '';
+    // flow-signed-in too (0032: the sign-in sheet opens on 登录 on a device signed in before; D2 12-01: cleared with these)
+    ['flow-next-guest', 'flow-next-guest-test', 'flow-next-lib-theme', 'flow-accent-guest', 'flow-lang-guest', 'flow-level-hint-later', 'flow-signed-in'].forEach(k => save(k, null));
+    if (appNotifyHere()) {
+      try { const n = FlowApp.notify; Promise.resolve(typeof n.off === 'function' ? n.off() : n.sync(null)).catch(() => { /* the app's own business */ }); }
+      catch (e) { /* the app's own business */ }
+    }
   }
 
 

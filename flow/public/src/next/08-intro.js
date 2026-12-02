@@ -115,6 +115,7 @@
         <div class="intro-under" aria-live="polite"></div></div>
       <div class="intro-tabs" aria-hidden="true"><span class="intro-pill"></span>${tabs}</div>`;
     document.body.appendChild(el); document.body.classList.add('introing');
+    pageBehind(el, true);  // the page behind is out of reach while it is open (02-shell.js)
     el.addEventListener('click', introClick);
     el.addEventListener('keydown', introKey);
     introDragWire(el.querySelector('.intro-stage'));
@@ -509,9 +510,14 @@
     clearInterval(INTRO.demo); INTRO.demo = 0; INTRO.busy = false; removeEventListener('resize', introLayout);
     setTimeout(() => el.remove(), REDUCED ? 0 : 300);
     if (result !== 'later') save('flow-intro-at', null);
-    if (INTRO.prev && INTRO.prev.isConnected && result !== 'done') { try { INTRO.prev.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+    pageBehind(el, false);
+    // the focus back where it was (on the first screen nothing was focused: the page itself, #view)
+    const back = INTRO.prev && INTRO.prev.isConnected && INTRO.prev !== document.body ? INTRO.prev : view;
+    if (result !== 'done') { try { back.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
     const cb = INTRO.done; INTRO.done = null;
     if (cb) cb(result, step, s);
+    // 都设好了: what comes next takes the focus if it wants it; else the page, not the dialog going away
+    if (result === 'done') { const a = document.activeElement; if (!a || a === document.body || el.contains(a)) view.focus({ preventScroll: true }); }
   }
 
   /* 带着做第一步: a soft ring around the button meant and a short line by it. The page stays usable: tapping that button

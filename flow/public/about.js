@@ -29,7 +29,7 @@ document.documentElement.classList.add('js');
   function counters(root) {
     $$('[data-count]', root).forEach(b => {
       if (b.dataset.done) return; b.dataset.done = '1';
-      const to = Number(b.dataset.count); if (RM) { b.textContent = to; return; }
+      const to = Number(b.dataset.count); if (RM || !isFinite(to)) return;  // as written (a figure such as 200+ stays)
       const t0 = performance.now(), dur = 1300;
       const tick = now => { const k = clamp((now - t0) / dur, 0, 1); b.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(tick); };
       b.textContent = '0'; requestAnimationFrame(tick);
@@ -264,7 +264,7 @@ document.documentElement.classList.add('js');
     ['按词频', '从你的水平往上走：按词频排位，基础词汇是最常用的 2000 个词。', [['基础词汇', 1751, '最常用的词，读懂日常文章的地基'], ['进阶词汇', 2538, '读懂一般报刊、课本文章需要的常用词'], ['高阶词汇', 2531, '读懂深度文章和学术入门材料的常见词'], ['精通词汇', 4266, '面向英语专业和高阶考试的较低频词'], ['拓展词汇', 6238, '更少见的词，适合继续扩充词汇量']]],
     ['中学英语', '取自开源英汉词典 ECDICT（MIT 许可）中标为中考、高考的词，按词频排序。', [['中考词汇', 1580, '中考英语词汇，常用词在前'], ['高考词汇', 3647, '高考英语词汇（含中考词），常用词在前']]],
     ['大学英语', '常用词在前，先背最可能遇到的。', [['四级词汇', 3818, '大学英语四级考试大纲词汇'], ['六级词汇', 5362, '大学英语六级考试大纲词汇'], ['考研词汇', 4785, '全国硕士研究生招生考试英语大纲词汇']]],
-    ['英语专业', '按《高等学校英语专业英语教学大纲》的认知词汇量要求，由 Flow 自编。不是官方词表。', [['专四词汇', 6161, '约 6200 词，覆盖四级词汇，常用词在前', '自编 · 非官方词表'], ['专八词汇', 4892, '专四之外再加约 4900 词，覆盖六级、考研词汇', '自编 · 非官方词表']]],
+    ['英语专业', '按《高等学校英语专业英语教学大纲》的认知词汇量要求，由 Flow 自编。不是官方词表。', [['专四词汇', 6161, '约 6200 词，覆盖四级词汇，常用词在前', '自编 · 非官方词表'], ['专八词汇', 4892, '只收专四没有的词，背完专四再背这些；两本合起来约 1.1 万词，覆盖六级、考研词汇', '自编 · 非官方词表', '另加']]],
     ['出国留学', '常用词在前，先背最可能遇到的。', [['雅思词汇', 4705, 'IELTS 常考词汇'], ['托福词汇', 6828, 'TOEFL 常考词汇'], ['GRE 词汇', 7365, 'GRE 常考词汇，难度最高']]],
     ['学术与职场', '改编自 New Academic Word List 1.2 和 Business Service List 1.2（CC BY-SA 4.0 许可），改编后同样以 CC BY-SA 4.0 发布。', [['学术英语', 946, '大学课程和学术论文里最常用的学术词'], ['商务英语', 1721, '商务文件、财经新闻和职场里最常用的词']]],
   ];
@@ -276,7 +276,7 @@ document.documentElement.classList.add('js');
       const g = SHELF[i];
       $$('.tab', tabs).forEach((t, j) => { t.setAttribute('aria-selected', String(j === i)); t.tabIndex = j === i ? 0 : -1; });
       panel.setAttribute('aria-labelledby', 'shelfTab' + i);
-      panel.innerHTML = g[2].map((b, k) => `<div class="book" data-k="${k}"><b>${b[0]}</b><span class="cnt">${b[1].toLocaleString('en-US')}<small>词</small></span><p>${b[2]}</p><div class="bar"><i></i></div>${b[3] ? `<span class="flag">${b[3]}</span>` : ''}</div>`).join('');
+      panel.innerHTML = g[2].map((b, k) => `<div class="book" data-k="${k}"><b>${b[0]}</b><span class="cnt">${b[4] ? `<small class="pre">${b[4]}</small>` : ''}${b[1].toLocaleString('en-US')}<small>词</small></span><p>${b[2]}</p><div class="bar"><i></i></div>${b[3] ? `<span class="flag">${b[3]}</span>` : ''}</div>`).join('');
       $$('.book', panel).forEach((el, k) => { el.style.setProperty('--i', k); $('.bar i', el).style.setProperty('--w', (g[2][k][1] / max).toFixed(3)); });
       requestAnimationFrame(() => requestAnimationFrame(() => $$('.bar', panel).forEach(b => b.classList.add('go'))));
       basis.textContent = g[1];
@@ -340,6 +340,8 @@ document.documentElement.classList.add('js');
     });
   }
 
+  // The first screen is shown at once (about.css: the hero's parts do not wait for .in); these classes only start the
+  // underline under 用起来 and the ring in 记得的概率.
   function hero() {
     const h = $('.hero .display');
     if (h) requestAnimationFrame(() => setTimeout(() => h.classList.add('in'), 60));
@@ -360,8 +362,9 @@ document.documentElement.classList.add('js');
 
   /* ---------- 下载安装 (#download): /download/latest.json says which installer each platform gets now
      ({"android"|"windows"|"mac": {version, file, size, sha256, date, cert?}}; put on the server by hand, nginx serves
-     it, app.py answers {} where nobody has). A listed platform gets its button, version, size and SHA-256; the others
-     keep 即将开放. 下载安装 first opens a sheet with what the app is, who makes it, the permissions, the privacy notes
+     it, app.py answers {} where nobody has). A listed platform gets its button, version, size and SHA-256, and its
+     install step for people on an old build (「已经装了 1.0.1 的」, data-upgrade) shows unless the listed one is that
+     build; the others keep 即将开放 and no such step (there is nothing to download yet). 下载安装 first opens a sheet with what the app is, who makes it, the permissions, the privacy notes
      and the checksum; the file only comes with 下载 there (or 取消). ---------- */
   const mb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(apk|exe|dmg|deb|AppImage)$/, SHA256 = /^[0-9a-f]{64}$/, CERT = /^[0-9A-Fa-f:]{64,95}$/;
@@ -380,7 +383,8 @@ document.documentElement.classList.add('js');
         meta.textContent = ver; meta.hidden = !ver;
         $('.dl-hash', sum).textContent = a.sha256; sum.hidden = false;
         if (cert) { const c = $('.dl-cert', sum); $('code', c).textContent = cert; c.hidden = false; }
-        if (chip) { chip.textContent = '可以下载'; chip.className = 'app-chip ok'; }
+        if (chip) { chip.textContent = chip.dataset.chip || '可以下载'; chip.className = 'app-chip ok'; }
+        $$('[data-upgrade]', box.closest('.app-card')).forEach(li => { if (a.version && a.version !== li.dataset.upgrade) li.hidden = false; });
         if (!ask || !ask.showModal) return;  // no sheet in this browser: the button downloads at once
         btn.addEventListener('click', e => {
           e.preventDefault();
@@ -400,7 +404,7 @@ document.documentElement.classList.add('js');
     }).catch(() => { /* no list: 即将开放 stays */ });
   }
 
-  /* ---------- 一分钟看懂语流 (#film): one timeline for the stage on this page and for the two videos ----------
+  /* ---------- 一分多钟看懂语流 (#film, 1:21): one timeline for the stage on this page and for the two videos ----------
      draw(t) sets every moving value from the time alone, so playing, jumping to a part and the frame-by-frame
      recording (/about?record=1&cut=long|short; the recorder seeks window.FILM frame by frame and lives with the promo files, not in this repo) show the same picture. Each scene's parts carry
      data-in / data-out (seconds into the scene); --a and --o go 0→1 as a part comes in and goes, and about.css turns
@@ -529,7 +533,7 @@ document.documentElement.classList.add('js');
     function ui() {
       btn.classList.toggle('playing', playing);
       lbl.textContent = playing ? '暂停' : ended ? '再看一遍' : '播放';
-      btn.setAttribute('aria-label', (playing ? '暂停' : ended ? '再看一遍' : '播放') + '：一分钟看懂语流');
+      btn.setAttribute('aria-label', (playing ? '暂停' : ended ? '再看一遍' : '播放') + '：语流介绍动画');
     }
     function show() {
       t = draw(t);
@@ -607,20 +611,40 @@ document.documentElement.classList.add('js');
     if (/Linux|X11/.test(ua)) return 'linux';
     return '';
   }
+  // inside one of 语流's own apps (FlowApp, or the shell's mark at the end of the User-Agent): nothing to download here
+  const inApp = () => !!window.FlowApp || /\bFlow(Android|iOS|Desktop|Harmony)\//.test(navigator.userAgent || '');
+  /* ---------- 选择你的设备 (#download, the owner 2026-11-28: 安装说明太长): one card at a time, this device's; the
+     buttons above switch (aria-pressed, aria-controls), the others are hidden, not removed. 网页版 when the device is
+     unknown, on iPhone and iPad (the App is not out yet; the web card says how to put the site on the home screen) and
+     inside 语流's own apps. Without the script the buttons stay hidden and every card shows. ---------- */
+  const PICK = { android: 'android', windows: 'windows', mac: 'mac', linux: 'linux', harmony: 'harmony' };
+  let pickApp = () => {};
+  function appPick() {
+    const bar = $('[data-app-pick]'), sec = $('#download'); if (!bar || !sec) return;
+    const cards = $$('[data-app]', sec), btns = $$('[data-pick]', bar);
+    pickApp = k => {
+      if (!cards.some(c => c.dataset.app === k)) k = 'web';
+      cards.forEach(c => { c.hidden = c.dataset.app !== k; });
+      btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pick === k)));
+    };
+    bar.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) pickApp(b.dataset.pick); });
+    pickApp(inApp() ? 'web' : PICK[deviceKind()] || 'web');
+    bar.hidden = false; sec.classList.add('picked');
+  }
   const DL_GO = {
     android: ['下载安卓 App', '[data-app=android]', 'android'], windows: ['下载 Windows 版', '[data-app=windows]', 'windows'],
     mac: ['下载 Mac 版', '[data-app=mac]', 'mac'], linux: ['下载 Linux 测试版', '[data-app=linux]', ''],
     ios: ['加到 iPhone 主屏幕', '[data-app=web]', ''], harmony: ['鸿蒙版内测中', '[data-app=harmony]', '']
   };
   function downloadEntry() {
-    const go = DL_GO[deviceKind()];
+    const app = inApp(), go = app ? ['在其他设备上用', '[data-app=web]', ''] : DL_GO[deviceKind()];  // in an app: not 「下载安卓 App」
     $$('[data-dl-go]').forEach(a => {
       const t = $('.hd-t', a);
       if (go && t) t.textContent = go[0];
       a.addEventListener('click', e => {
         const card = go && $(go[1]);
         if (!card) return;  // no idea which device: the plain #download jump
-        e.preventDefault();
+        e.preventDefault(); pickApp(card.dataset.app);
         card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
         const btn = go[2] && $('[data-dl="' + go[2] + '"] .dl-btn');
         if (btn && btn.getAttribute('href')) setTimeout(() => btn.click(), 450);  // the installer is listed: its sheet
@@ -661,7 +685,7 @@ document.documentElement.classList.add('js');
   }
 
   function start() {
-    taps(); hero(); reveal(); pauseOffscreen(); statusBars(); story(); lookup(); curve(); levels(); graph(); radar(); shelf(); timers(); faq(); downloads(); harmony(); downloadEntry(); ctaReveal(); scrollCue(); film(); scrolling();
+    taps(); hero(); reveal(); pauseOffscreen(); statusBars(); story(); lookup(); curve(); levels(); graph(); radar(); shelf(); timers(); faq(); appPick(); downloads(); harmony(); downloadEntry(); ctaReveal(); scrollCue(); film(); scrolling();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

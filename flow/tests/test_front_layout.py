@@ -183,6 +183,23 @@ class OldSafariTests(unittest.TestCase):
                         self.assertTrue(any(e.startswith(prop + ':') and 'dvh' not in e for e in decls[:k]),
                                         f'{name}: {d} needs a vh value for the same property first (iOS before 15.4)')
 
+    def test_todays_greeting_stays_clear_of_the_status_bar_without_the_top_bar(self):
+        # PRODUCT-CHANGES 10: 「早上好」 clipped at the top on a phone. With html.bar-off (phones, 04-home-app.js) the page
+        # starts under the status bar and its strip keeps the page's colour, so nothing scrolled shows through the notch.
+        css = (NEXT / 'src' / 'next' / '98-home-app.css').read_text(encoding='utf-8')
+        phone = css[css.index('@media (max-width:959px){'):]  # phones and big phones (B8 12-01: tabs at the foot up to 959)
+        phone = phone[:phone.index('\n}') + 2]
+        self.assertIn('html.bar-off body{padding-top:var(--sat)}', phone)
+        strip = re.search(r'html\.bar-off body::before\{([^}]*)\}', phone).group(1)
+        for need in ('position:fixed', 'top:0', 'height:var(--sat)', 'background:var(--bg)', 'pointer-events:none'):
+            self.assertIn(need, strip)
+        self.assertLess(int(re.search(r'z-index:(\d+)', strip).group(1)), 59)  # under the sheets, the update line and the tips
+        self.assertIn('html.bar-off{scroll-padding-top:var(--sat)}', phone)
+        self.assertIn('html.bar-off #view>.greet-row:first-child{padding-top:', phone)
+        today = (NEXT / 'src' / 'next' / '10-welcome-today.js').read_text(encoding='utf-8')
+        self.assertIn('view.innerHTML = `<div class="greet-row">', today)  # the greeting is the page's first thing
+        self.assertIn('viewport-fit=cover', (NEXT / 'next.html').read_text(encoding='utf-8'))
+
 
 class KeyHintTests(unittest.TestCase):
     def test_keyboard_hints_are_left_out_on_touch_screens(self):
