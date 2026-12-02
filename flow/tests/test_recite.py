@@ -228,6 +228,10 @@ class LadderTests(unittest.TestCase):
         self.assertFalse(r.learnt([(t0, True, True), (t0 + 3600, True, True)], day))
         self.assertFalse(r.learnt([(t0, True, True), (t0 + 86400, False, True)], day))  # one paragraph is not the text
         self.assertTrue(r.learnt([(t0, True, True), (t0 + 86400, True, True)], day))
+        parts = [(t0 + 86400 + k, False, True, k) for k in range(3)]  # every paragraph said on its own the next day
+        self.assertTrue(r.learnt([(t0, True, True)] + parts, day, paras=3))
+        self.assertFalse(r.learnt([(t0, True, True)] + parts[:2], day, paras=3))
+        self.assertFalse(r.learnt([(t0, True, True)] + parts, day))  # without the number of paragraphs: as before
 
 
 class RecommendTests(unittest.TestCase):

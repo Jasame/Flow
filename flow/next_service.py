@@ -81,7 +81,7 @@ PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_re
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
-NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*|tem4-dict-\d{2}(?:-slow)?')  # tem4-dict: 听写三级's passages (skills_service)
+NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*|tem4-dict-\d{2}(?:-slow)?|tem4-pron-[0-9a-f]{8}')  # tem4-dict: 听写三级's passages (skills_service); tem4-pron: 语音小课 clips (corpus_data/tem4.json pron_clips)
 AUDIO_DIR = Path(os.getenv('FLOW_AUDIO_DIR') or Path(__file__).resolve().parent / 'audio')
 _AUDIO = {'mtime': None, 'index': {}}
 WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
@@ -2313,6 +2313,12 @@ def get(c, uid, path, q):
             return {'error': '请先登录'}, 401
         cs = __import__('class_service')
         return cs.mine(c, uid) if path == '/api/next/class' else cs.teach(c, uid, one('id'))
+    if path == '/api/next/recall':  # 快速回想 (第一期 2e, listen_words.py): yesterday's words, a three-way choice of meaning
+        if not phase1():
+            return PHASE1_OFF
+        if not uid:
+            return {'error': '请先登录'}, 401
+        return __import__('listen_words').recall(c, uid)
     if path == '/api/next/class/picks':  # 班级本周练 (第一期): what a teacher can pick
         if not phase1():
             return PHASE1_OFF
@@ -2454,7 +2460,7 @@ def post_public(c, uid, path, data):
 
 AI_PATHS = ('/api/next/assess/speaking', '/api/next/assess/writing', '/api/next/rewrite', '/api/next/variant', '/api/next/explain', '/api/next/shadow', '/api/next/vocab/examples', '/api/next/import/enrich',
             '/api/next/retell', '/api/next/dialog', '/api/next/essay', '/api/next/translate/source', '/api/next/translate', '/api/next/say',
-            '/api/next/ielts', '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/prep', '/api/next/history/resay', '/api/next/writing')
+            '/api/next/ielts', '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/prep', '/api/next/recite/check', '/api/next/history/resay', '/api/next/writing')
 
 
 def _two_lines():
@@ -2533,6 +2539,10 @@ def post(c, uid, path, data):
             return PHASE1_OFF
         rl = __import__('relisten_service')
         return (rl.heard_clear if path.endswith('/clear') else rl.heard_record)(c, uid, data)
+    if path == '/api/next/recall':  # 快速回想: one answer (or a skip)
+        if not phase1():
+            return PHASE1_OFF
+        return __import__('listen_words').recall_answer(c, uid, data)
     if path == '/api/next/relisten':
         return __import__('relisten_service').record(c, uid, data)
     if path == '/api/next/radar/goals':

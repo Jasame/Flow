@@ -203,7 +203,7 @@ class RadarTests(unittest.TestCase):
                  'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词', 'node': None}, {'from': '—', 'to': 'x', 'why': ''}]}
         q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
         text = 'I very like cooking because I live alone now and it is cheap. ' * 5
-        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')) as m:
+        with patch.object(AR, 'ASSESS_FIXES_TO_MISTAKES', True), patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')) as m:
             r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': text, 'request_id': 'assess-writing-0101'})
         self.assertEqual(code, 200); self.assertIn('"fixes"', m.call_args[0][0][1]['content'])
         self.assertEqual(r['result']['fixes'][0]['to'], 'I really like')
@@ -227,8 +227,21 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(detail['rid'], 'assess-writing-0101')
         # the result page's line about them, with its English (全英文模式; 2026-12-01 audit: it had none)
         src = Path(app.ROOT) / 'public' / 'src' / 'next'
-        self.assertIn('改过的地方，对得上原文的已收进错题本', (src / '48-radar.js').read_text(encoding='utf-8'))  # only those that can be cards are (mistakes_from_changes)
-        self.assertIn("'改过的地方，对得上原文的已收进错题本': 'Corrections; those that match your words are saved to your mistake log'", (src / '01-en-exam.js').read_text(encoding='utf-8'))
+        self.assertIn('<div class="small muted">改过的地方</div>', (src / '48-radar.js').read_text(encoding='utf-8'))  # (it says nothing of 错题本 while that is off)
+        self.assertIn("'改过的地方': 'Corrections'", (src / '01-en-history.js').read_text(encoding='utf-8'))
+
+    def test_for_now_the_corrections_are_shown_but_not_put_into_the_mistake_book(self):
+        # A0 12-02 (B7's eval): the model rewrites right phrases too, so this version keeps the test's corrections out of
+        # 错题本; the result still has them, and the page no longer says they were saved
+        self.assertFalse(AR.ASSESS_FIXES_TO_MISTAKES)
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],
+                 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不能修饰动词'}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like cooking because it is cheap. ' * 5, 'request_id': 'assess-writing-0701'})
+        self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['I really like']))
+        self.assertEqual(nx.cards(self.c, 1, f='mistake')['items'], [])
+        self.assertNotIn('已收进错题本', (Path(app.ROOT) / 'public' / 'src' / 'next' / '48-radar.js').read_text(encoding='utf-8'))
 
     def test_a_correction_of_words_not_written_is_dropped(self):
         # the model's "from" must be in the learner's own text (as 写作批改 keeps it, writing_service._fixes): one made
@@ -236,7 +249,7 @@ class RadarTests(unittest.TestCase):
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'ok', 'next': [],
                  'fixes': [{'from': 'they was', 'to': 'they were', 'why': '主谓一致'}, {'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}
         q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
-        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+        with patch.object(AR, 'ASSESS_FIXES_TO_MISTAKES', True), patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
             r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like cooking because it is cheap. ' * 5, 'request_id': 'assess-writing-0301'})
         self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['I really like']))
         self.assertEqual([x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']], ['I really like'])
@@ -265,7 +278,7 @@ class RadarTests(unittest.TestCase):
                            {'from': 'I very like', 'to': 'I really like', 'why': 'very 不能修饰动词，really like 更地道'}]}
         q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
         text = 'The restaurant is only five minutes on foot and it take no time. The food was very nice and we was happy. I very like it. ' * 3
-        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+        with patch.object(AR, 'ASSESS_FIXES_TO_MISTAKES', True), patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
             r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': text, 'request_id': 'assess-writing-0601'})
         self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['it takes', 'we were', 'I really like']))
         self.assertEqual(sorted(x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']), ['I really like', 'it takes', 'we were'])

@@ -118,10 +118,10 @@ pub fn schedule(items: &[Planned], scheme: &str) -> Result<usize, String> {
     for p in items {
         let launch = format!(
             "{scheme}://{}",
-            if p.route == "/review" {
-                "review"
-            } else {
-                "open"
+            match p.route {
+                "/review" => "review",
+                "/walk" => "walk",
+                _ => "open",
             }
         );
         let st = ScheduledToastNotification::CreateScheduledToastNotification(

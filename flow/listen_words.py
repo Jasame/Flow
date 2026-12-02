@@ -10,6 +10,7 @@ import datetime
 import hashlib
 import random
 import re
+import time
 
 import fsrs
 import next_service as nx
@@ -201,3 +202,203 @@ def plan(c, uid, minutes=10, now=None, heard=None):
             segments += _round(part, label, random.Random(f'{uid}:{lesson}:{k}'))
     return {'lesson': lesson, 'minutes': minutes, 'words': len(items), 'seconds': sum(s['seconds'] for s in segments),
             'segments': segments, 'left_out': [{'card': r['id'], 'text': r['text'], 'why': 'no_zh'} for r in silent]}
+
+
+# ---------- 快速回想 (第一期 2e): did hearing it stick? ----------
+# The day after a lesson, 2–3 of the words heard (and 1 of the same lesson's words not heard, for comparison) are asked
+# as a three-way choice of meaning, once; seven days later once more. Each answer is one row of 「听过」 (next_heard,
+# kind 'recall'): lesson 'recall:<days>:<heard|control>' (days: 1 or 7), ref the card, count 1 right / 0 wrong / -1
+# skipped. The schedule of the words is not touched. A word reviewed at the desk since it was heard is not asked: its
+# answer would say nothing about listening.
+RECALL = 'recall'
+RECALL_HEARD, RECALL_CONTROL = 3, 1  # at the first day; at the seventh, up to RECALL_LATER of either
+RECALL_LATER = 2
+RECALL_WINDOW = 2   # a lesson heard the day before yesterday still gets its question once
+LATER_FROM, LATER_TO = 6, 8   # days after the first question: the second
+POOL_RANK = 400     # wrong meanings come from words this near in frequency
+
+
+def _day_of(t):
+    return datetime.datetime.fromtimestamp(t, nx.TZ).date()
+
+
+def _meaning(c, r, now):
+    return spoken_zh(vs.card_out(r, now)['meaning'])
+
+
+def _pos(meaning):
+    m = re.match(r'\s*([a-z]{1,6})\.', meaning or '')
+    return m.group(1) if m else ''
+
+
+_POOL = {}
+
+
+def _pool():
+    """(rank, word, part of speech, said meaning) of the dictionary's words that have one, in frequency order."""
+    if not _POOL:
+        rows = []
+        for w, e in nx.dictionary().items():
+            if w.isalpha() and e.get('rank') and ' ' not in w:
+                zh = spoken_zh(e['meaning'])
+                if zh and len(zh) <= 8:
+                    rows.append((e['rank'], w, _pos(e['meaning']), zh))
+        _POOL['rows'] = sorted(rows)
+    return _POOL['rows']
+
+
+def options_for(uid, norm, gap, right):
+    """(three meanings in a fixed order, index of the right one): two wrong ones from words near it in frequency, of
+    the same part of speech where there are enough, sharing no character with it. The same for the same learner, word
+    and day-gap, so asking and checking agree without storing the question."""
+    import bisect
+    import random
+    rng = random.Random(f'{uid}:{norm}:{gap}')
+    entry = nx.dictionary().get(norm) or {}
+    rank, pos = entry.get('rank') or 3000, _pos(entry.get('meaning'))
+    rows = _pool()
+    lo = bisect.bisect_left(rows, (rank - POOL_RANK,))
+    hi = bisect.bisect_right(rows, (rank + POOL_RANK, '￿'))
+    near = [r for r in rows[lo:hi] if r[1] != norm and r[3] != right and not (set(r[3]) & set(right))]
+    same = [r for r in near if pos and r[2] == pos]
+    pick = []
+    for group in (same, near):
+        pool = [r for r in group if r[3] not in pick]
+        rng.shuffle(pool)
+        for r in pool:
+            if r[3] not in pick:
+                pick.append(r[3])
+            if len(pick) == 2:
+                break
+        if len(pick) == 2:
+            break
+    if len(pick) < 2:
+        return None
+    opts = pick + [right]
+    rng.shuffle(opts)
+    return opts, opts.index(right)
+
+
+def _recall_rows(c, uid):
+    return c.execute("SELECT day, lesson, ref, count, created FROM next_heard WHERE user_id=? AND kind=? ORDER BY id", (uid, RECALL)).fetchall()
+
+
+def eligible(c, uid, now=None):
+    """The words to ask today: [{card, gap, group}] ('heard' or 'control'), in a fixed order. Nothing but what the
+    「听过」 record and the lesson say; no card is added, no schedule changed."""
+    now = now or time.time()
+    today = _day_of(now)
+    rows = _recall_rows(c, uid)
+    asked = {(int(r['ref']), r['lesson'].split(':')[1]) for r in rows}
+    # what today's questions already used up: the day's share is the same however many are answered
+    used = {}
+    for r in rows:
+        if r['day'] == today.isoformat():
+            _, gap, group = r['lesson'].split(':')
+            used[(gap, group)] = used.get((gap, group), 0) + 1
+    out = []
+    # the second question: seven days after the first, whatever the first answer was
+    first = {}
+    for r in rows:
+        _, gap, group = r['lesson'].split(':')
+        if gap == '1' and r['count'] >= 0:
+            first.setdefault(int(r['ref']), (r['day'], group))
+    for card, (day, group) in first.items():
+        age = (today - datetime.date.fromisoformat(day)).days
+        if LATER_FROM <= age <= LATER_TO and (card, '7') not in asked:
+            out.append({'card': card, 'gap': 7, 'group': group})
+    out = out[:max(0, RECALL_LATER - used.get(('7', 'heard'), 0) - used.get(('7', 'control'), 0))]
+    # the first question: the words of a lesson heard yesterday
+    days = {(today - datetime.timedelta(days=k)).isoformat() for k in range(1, RECALL_WINDOW + 1)}
+    heard = [r for r in c.execute("SELECT day, lesson, ref, created FROM next_heard WHERE user_id=? AND kind='words' AND day IN (%s) "
+                                  'ORDER BY created, id' % ','.join('?' * len(days)), (uid, *sorted(days)))]
+    lessons, heard_cards = {}, {int(r['ref']): r for r in heard}
+    for r in heard:
+        lessons.setdefault(r['lesson'], int(r['ref']))
+
+    def reviewed_since(card, when):
+        return bool(c.execute("SELECT 1 FROM next_reviews WHERE user_id=? AND card=? AND created>=? LIMIT 1", (uid, card, when - 3600)).fetchone())
+    mine = [card for card, r in heard_cards.items() if (card, '1') not in asked and not reviewed_since(card, r['created'])]
+    for card in mine[:max(0, RECALL_HEARD - used.get(('1', 'heard'), 0))]:
+        out.append({'card': card, 'gap': 1, 'group': 'heard'})
+    if mine:
+        every = set()
+        for lid in lessons:
+            lesson = __import__('listen_mix').lesson(uid, lid) or {}
+            for ch in lesson.get('chapters', []):
+                every |= {it['card'] for it in ch.get('items', []) if it.get('card')}
+        ever = {int(r[0]) for r in c.execute("SELECT ref FROM next_heard WHERE user_id=? AND kind='words' AND created>=?", (uid, now - 14 * 86400))}
+        mine_words = {r[0] for r in c.execute("SELECT id FROM next_cards WHERE user_id=? AND known=0 AND kind='word'", (uid,))}
+        left = sorted((every & mine_words) - ever)
+        left = [x for x in left if (x, '1') not in asked and not reviewed_since(x, now - 3 * 86400)]
+        for card in left[:max(0, RECALL_CONTROL - used.get(('1', 'control'), 0))]:
+            out.append({'card': card, 'gap': 1, 'group': 'control'})
+    return out
+
+
+def recall(c, uid, now=None):
+    """GET /api/next/recall: {items: [{key, text, options}]}, up to a handful, the words heard and the ones not mixed
+    (the page does not say which). Empty when there is nothing to ask. Read only."""
+    now = now or time.time()
+    items = []
+    for q in eligible(c, uid, now):
+        r = c.execute("SELECT * FROM next_cards WHERE id=? AND user_id=? AND known=0 AND kind='word'", (q['card'], uid)).fetchone()
+        right = _meaning(c, r, now) if r else ''
+        got = options_for(uid, r['norm'], q['gap'], right) if right else None
+        if got:
+            items.append({'key': f"{q['card']}:{q['gap']}", 'text': r['text'], 'options': got[0]})
+    import random
+    random.Random(f'{uid}:{_day_of(now)}').shuffle(items)
+    return {'items': items}, 200
+
+
+def recall_answer(c, uid, data, now=None):
+    """POST /api/next/recall {key, choice}: choice the index of the option, or null to skip. Records one row and says
+    whether it was right: {ok, correct, answer}. A question that is not one of today's: 404; asked twice: the first stays."""
+    now = now or time.time()
+    key, choice = data.get('key'), data.get('choice')
+    m = re.fullmatch(r'(\d{1,18}):(1|7)', key) if isinstance(key, str) else None
+    if not m or not (choice is None or (type(choice) is int and 0 <= choice <= 2)):
+        return {'error': '记录格式不正确'}, 400
+    card, gap = int(m.group(1)), int(m.group(2))
+    q = next((x for x in eligible(c, uid, now) if x['card'] == card and x['gap'] == gap), None)
+    r = c.execute("SELECT * FROM next_cards WHERE id=? AND user_id=? AND kind='word'", (card, uid)).fetchone()
+    if not q or not r:
+        return {'error': '没有这道题'}, 404
+    right = _meaning(c, r, now)
+    got = options_for(uid, r['norm'], gap, right) if right else None
+    if not got:
+        return {'error': '没有这道题'}, 404
+    opts, at = got
+    result = -1 if choice is None else int(choice == at)
+    if not c.execute('INSERT OR IGNORE INTO next_heard(user_id, day, lesson, kind, ref, word, count, seconds, created) VALUES(?,?,?,?,?,?,?,?,?)',
+                     (uid, _day_of(now).isoformat(), f"{RECALL}:{gap}:{q['group']}", RECALL, str(card), r['text'], result, 0, now)).rowcount:
+        return {'error': '这道题已经答过了'}, 409  # two taps at once: the first stays, and is what was shown
+    c.commit()
+    return {'ok': True, 'correct': result == 1, 'answer': opts[at]}, 200
+
+
+NEED_PROBES = 30   # fewer answers than this say nothing yet (「我的进步」 shows 「还在攒数据」)
+
+
+def recall_stats(c, uid, now=None):
+    """For 「我的进步」 (第一期 2f), the key `listen` of GET /api/next/growth: None until there is a record, else
+    {heard: {days, minutes}, probes, need, enough, forms: [{key, label, n, right}], control: {n, right}}. The words heard
+    and the control words, asked the day after only (the seventh-day answers are kept, not counted here); skipped
+    questions are not counted. Last 180 days, which is how long the record stays."""
+    now = now or time.time()
+    since = now - 180 * 86400
+    heard = c.execute("SELECT COUNT(DISTINCT day), COALESCE(SUM(seconds), 0) FROM next_heard WHERE user_id=? AND kind IN ('words','listen','own') AND created>=?", (uid, since)).fetchone()
+    rows = c.execute("SELECT lesson, count FROM next_heard WHERE user_id=? AND kind=? AND count>=0 AND created>=?", (uid, RECALL, since)).fetchall()
+    if not heard[0] and not rows:
+        return None
+    asked = {'heard': [0, 0], 'control': [0, 0]}
+    for r in rows:
+        _, gap, group = r['lesson'].split(':')
+        if gap == '1' and group in asked:
+            asked[group][0] += 1
+            asked[group][1] += r['count']
+    return {'heard': {'days': heard[0], 'minutes': int(round(heard[1] / 60))}, 'probes': len(rows), 'need': NEED_PROBES,
+            'enough': len(rows) >= NEED_PROBES,
+            'forms': [{'key': 'recall', 'label': '单词回想', 'n': asked['heard'][0], 'right': asked['heard'][1]}],
+            'control': {'n': asked['control'][0], 'right': asked['control'][1]}}
