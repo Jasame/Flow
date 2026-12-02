@@ -9,7 +9,7 @@
     if (!x || (!x.probes && !(x.heard && x.heard.days))) return '';
     const h = x.heard || {}, mins = h.minutes || 0;
     const time = mins >= 60 ? zhEn(`${Math.floor(mins / 60)} 小时 ${mins % 60} 分`, `${Math.floor(mins / 60)} h ${mins % 60} min`) : zhEn(`${mins} 分钟`, `${mins} min`);
-    const heard = h.days ? zhEn(`这个月听了 ${h.days} 天 · ${time}`, `${qty(h.days, '天', 'day')} this month · ${time}`) : '';
+    const heard = h.days ? zhEn(`近半年听了 ${h.days} 天 · ${time}`, `${qty(h.days, '天', 'day')} in the last six months · ${time}`) : '';  // the record's 180 days, not the page's month
     const head = `<div class="row between"><h2>随身听，记住了多少</h2>${heard ? `<span class="tiny muted">${heard}</span>` : ''}</div>`;
     const need = x.need || 30;
     if (!x.enough) return `<section class="card flat grow-listen">${head}
@@ -18,7 +18,8 @@
     const rate = r => r.n ? Math.round(r.right / r.n * 100) : 0;
     const line = (label, r, mine) => `<div class="gl-row${mine ? ' mine' : ''}"><span class="t">${esc(label)}</span><b class="num${r.n >= 10 ? '' : ' few'}">${r.n >= 10 ? zhEn(`第二天 ${rate(r)}%`, `${rate(r)}% next day`) : '次数还少'}</b>
       <span class="vbar"><i data-w="${r.n >= 10 ? rate(r) : 0}"></i></span></div>`;
-    const forms = (x.forms || []).filter(f => f && f.n), c = x.control || { n: 0, right: 0 };
+    const NAME = { recall: zhEn('单词回想', 'Word recall') };  // the server names a form in Chinese; the ones the page knows it names itself
+    const forms = (x.forms || []).filter(f => f && f.n).map(f => Object.assign({}, f, { label: NAME[f.key] || f.label })), c = x.control || { n: 0, right: 0 };
     const best = forms.filter(f => f.n >= 15 && c.n >= 15 && rate(f) - rate(c) >= 10).sort((a, b) => rate(b) - rate(a))[0];
     const said = best ? zhEn(`${esc(best.label)}对你管用。`, `${esc(best.label)} works for you.`) : c.n >= 15 && forms.some(f => f.n >= 15) ? '和只在桌前背的差别不大，再多听一阵看看。' : '';
     return `<section class="card flat grow-listen">${head}${forms.map(f => line(f.label, f, true)).join('')}${c.n ? line(zhEn('没听过、只在桌前背的', 'Not heard, desk only'), c, false) : ''}

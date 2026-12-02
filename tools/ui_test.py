@@ -760,10 +760,10 @@ def run_device(pw, dev, opts):
                       'forms': [{'key': 'recall', 'label': '回想练习', 'n': 25, 'right': 18}, {'key': 'story', 'label': '故事', 'n': 6, 'right': 5}], 'control': {'n': 15, 'right': 9}})
     check(dev, '我的进步: without the figures there is no 随身听 block', none is None, none)
     check(dev, '我的进步, 随身听 under 30 checks: 还在攒数据 with the count and a bar, no percentage anywhere',
-          bool(few) and '还在攒数据：抽查了 12 次，到 30 次再告诉你。' in few['text'] and '这个月听了 3 天 · 32 分钟' in few['text'] and '%' not in few['text'] and few['bars'] == ['40'] and not few['sideways'], few)
-    check(dev, '我的进步, 随身听 with enough: 回想练习 72% beside 没听过 60%, a form with 6 checks says 次数还少, the winner named (15 each, 12 points apart), the count and 语流估算',
-          bool(full) and full['rows'] == ['回想练习第二天 72%', '故事次数还少', '没听过、只在桌前背的第二天 60%'] and '回想练习对你管用。' in full['text'] and '按 46 次抽查算（语流估算）。' in full['text']
-          and '这个月听了 14 天 · 3 小时 10 分' in full['text'] and full['bars'] == ['72', '0', '60'] and not full['sideways'], full)
+          bool(few) and '还在攒数据：抽查了 12 次，到 30 次再告诉你。' in few['text'] and '近半年听了 3 天 · 32 分钟' in few['text'] and '%' not in few['text'] and few['bars'] == ['40'] and not few['sideways'], few)
+    check(dev, '我的进步, 随身听 with enough: 单词回想 72% beside 没听过 60%, a form with 6 checks says 次数还少, the winner named (15 each, 12 points apart), the count and 语流估算',
+          bool(full) and full['rows'] == ['单词回想第二天 72%', '故事次数还少', '没听过、只在桌前背的第二天 60%'] and '单词回想对你管用。' in full['text'] and '按 46 次抽查算（语流估算）。' in full['text']
+          and '近半年听了 14 天 · 3 小时 10 分' in full['text'] and full['bars'] == ['72', '0', '60'] and not full['sideways'], full)
 
     # ---- ability radar: set goals, take the reading check, the radar draws the skill against the goal
     go(pg, '#/radar/goals')
