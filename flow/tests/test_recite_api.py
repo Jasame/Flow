@@ -3,6 +3,7 @@ own article (a short toast too), a 课文 is used as it is; each paragraph climb
 deleting the text takes its places and tries with it (and the pasted article, not a 课文); tries go after 180 days;
 another account sees nothing; with the 内测版 switch off every route is 404. The path page (B9) and 今日 (B1) read
 recite_progress and recite_today."""
+import base64
 import json
 import os
 import sys
@@ -24,6 +25,10 @@ So here is my message: do not wait to be ready. Begin with one sentence, and let
 PID = 'v5-science-b2-noise-cancelling'
 AI_ENV = {'FLOW_AI_PROVIDER': 'openai', 'FLOW_AI_KEY': 'k', 'FLOW_AI_MODEL': 'm', 'FLOW_AI_URL': 'https://x.test/v1/chat/completions',
           'FLOW_AI_DAILY_LIMIT': '0', 'FLOW_AI_USER_DAILY_LIMIT': '0'}
+AUDIO = {'mime_type': 'audio/webm', 'data': base64.b64encode(b'\x1aE\xdf\xa3' + b'\0' * 64).decode()}
+P0 = 'Good morning, everyone. Three years ago, I could not order a coffee in English. Today, I want to tell you how I learned to stop being afraid of my own voice.'
+P1 = 'For a long time, I believed that I had to be perfect before I could speak. So I waited. I read grammar books, I memorized word lists, and I said nothing.'
+P2 = 'So here is my message: do not wait to be ready. Begin with one sentence, and let it carry you to the next. Thank you.'
 
 
 class ReciteApiTests(unittest.TestCase):
@@ -281,6 +286,225 @@ class ReciteApiTests(unittest.TestCase):
         self.assertIn('next-recite-prep', ai_lang.EXPLAINED)
         self.assertIn('/api/next/recite/prep', nx.AI_PATHS)
         self.assertIn('/api/next/recite/prep', privacy_service.GUARDED)
+
+    # ---------- 脱稿诊断 (R5) ----------
+    def at_top(self, rid, *paras):
+        row = self.c.execute('SELECT * FROM next_recite WHERE id=?', (rid,)).fetchone()
+        for k in paras:
+            recite._save_para(self.c, row, k, recite.TOP, 0)
+        self.c.commit()
+
+    def levels(self, rid):
+        return [(r['level'], r['streak']) for r in self.c.execute('SELECT level, streak FROM next_recite_paras WHERE recite=? ORDER BY para', (rid,))]
+
+    def say(self, rid, heard, para=0, judge=None, n=[0], uid=1, request_id=None, **kw):
+        """A recording 'heard' as the given words; judge: the text model's answer (an exception to raise, or a dict)."""
+        n[0] += 1
+        rm_kw = {'side_effect': judge} if isinstance(judge, Exception) else {'return_value': (judge if isinstance(judge, str) else json.dumps(judge or {'items': []}), 'stop')}
+        with patch.dict(os.environ, {**AI_ENV, 'FLOW_AI_AUDIO': '1'}), patch('chat_service.write_down', return_value=heard) as wd, \
+                patch('chat_service.request_model', **rm_kw) as rm:
+            res = self.post('check', {'id': rid, 'para': para, 'audio': AUDIO, 'request_id': request_id or f'recite-check-{n[0]:06d}', **kw}, uid=uid)
+        return res, wd, rm
+
+    def stats(self):
+        row = self.c.execute('SELECT * FROM next_recite_stats WHERE day=?', (recite.day(),)).fetchone()
+        return dict(row) if row else {}
+
+    def test_a_right_recitation_waits_for_the_learners_word_then_counts(self):
+        rid = self.new()
+        self.at_top(rid, 0, 1, 2)
+        (res, status), wd, rm = self.say(rid, P1, para=1)
+        self.assertEqual(status, 200, res)
+        r = res['result']
+        self.assertEqual((r['passed'], r['pending'], r['state'], r['confirm'], r['para']), (True, True, 'pending', [3, 4, 5], 1))
+        self.assertEqual(wd.call_count, 1)
+        rm.assert_not_called()  # no changed words: no judging
+        self.assertEqual(self.levels(rid)[1], (6, 0))  # not moved until the learner confirms
+        self.assertEqual(self.c.execute('SELECT ok FROM next_recite_tries WHERE id=?', (r['try_id'],)).fetchone()[0], 0)
+        out, status = self.post('confirm', {'id': rid, 'try': r['try_id'], 'ok': True})
+        self.assertEqual((status, out['state']), (200, 'confirmed'))
+        self.assertEqual(self.levels(rid)[1], (6, 1))  # one more pass at 脱稿
+        self.assertEqual(self.c.execute('SELECT ok FROM next_recite_tries WHERE id=?', (r['try_id'],)).fetchone()[0], 1)
+        self.assertEqual(self.post('confirm', {'id': rid, 'try': r['try_id'], 'ok': True})[1], 409)  # once
+        self.assertEqual(self.post('confirm', {'id': rid, 'try': r['try_id'], 'ok': 'yes'})[1], 400)
+        got, _ = self.get('/api/next/recite/one', {'id': [str(rid)]})
+        self.assertEqual(got['last']['state'], 'confirmed')
+
+    def test_the_whole_text_confirmed_on_two_days_is_learnt(self):
+        rid = self.new()
+        self.c.execute("INSERT INTO next_recite_tries(user_id, recite, para, method, ok, created) VALUES(1,?,NULL,'full',1,?)", (rid, time.time() - 86400))
+        self.c.commit()
+        (res, _), _, _ = self.say(rid, ' '.join([P0, P1, P2]), para=None)
+        self.assertTrue(res['result']['pending'])
+        self.assertFalse(recite.recite_progress(self.c, 1)['done'])  # a pending pass is not 背过
+        out, _ = self.post('confirm', {'id': rid, 'try': res['result']['try_id'], 'ok': True})
+        self.assertTrue(out['learnt'])
+
+    def test_not_said_from_memory_goes_back(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        (res, _), _, _ = self.say(rid, P0)
+        out, status = self.post('confirm', {'id': rid, 'try': res['result']['try_id'], 'ok': False})
+        self.assertEqual((status, out['state']), (200, 'denied'))
+        self.assertEqual(self.levels(rid)[0][0], 5)  # no findings: back to 提纲
+        self.assertEqual(self.stats()['denied'], 1)
+
+    def test_a_paragraph_left_out_goes_back_at_once(self):
+        rid = self.new()
+        self.at_top(rid, 0, 1, 2)
+        (res, status), _, _ = self.say(rid, P0 + ' ' + P2, para=None)
+        r = res['result']
+        self.assertEqual((status, r['passed'], r['pending'], r['state'], r['confirm']), (200, False, False, 'failed', []))
+        self.assertEqual(r['findings'][0]['code'], 'left')
+        self.assertEqual([lv for lv, _ in self.levels(rid)], [6, 5, 6])  # only the paragraph left out, to 提纲
+        self.assertEqual(r['levels'], [6, 5, 6])
+        self.assertEqual(self.post('confirm', {'id': rid, 'try': r['try_id'], 'ok': True})[1], 409)  # nothing to confirm
+        st = self.stats()
+        self.assertEqual((st['checks'], st['sentences'], st['left']), (1, 9, 3))
+
+    def test_too_fast_is_marked(self):
+        rid = self.new()
+        (res, _), _, _ = self.say(rid, P0, duration=2.0, pauses=[[0.5, 1.0], ['x', 1], [3, 2]])
+        self.assertTrue(res['result']['too_fast'])
+        self.assertEqual(res['result']['needed'], recite.seconds_needed([recite.layout(SPEECH)[0]]))
+        (res, _), _, _ = self.say(rid, P0, duration=15.0)
+        self.assertFalse(res['result']['too_fast'])
+        self.assertEqual(self.stats()['too_fast'], 1)
+        self.assertEqual(self.c.execute('SELECT seconds FROM next_recite_tries ORDER BY id DESC').fetchone()[0], 15.0)
+
+    def test_changed_words_are_judged_once_and_a_failed_judging_still_gives_a_result(self):
+        rid = self.new()
+        said = P0.replace('order a coffee', 'order a tea')
+        (res, status), wd, rm = self.say(rid, said, judge={'items': [{'k': 0, 'kind': 'misread'}, {'k': 9, 'kind': 'same'}]})
+        self.assertEqual(status, 200, res)
+        self.assertEqual(rm.call_count, 1)
+        sent = json.loads(rm.call_args[0][0][1]['content'].split('\n\n')[0])
+        self.assertEqual((sent[0]['script'], sent[0]['said'], sent[0]['before']), ('coffee', 'tea', 'could not order a'))
+        self.assertNotIn(P0, json.dumps(rm.call_args[0][0], ensure_ascii=False))  # never the whole text
+        self.assertEqual(res['result']['sentences'][1]['misread'], 1)
+        self.assertFalse(res['result']['judge_failed'])
+        for bad in (RuntimeError('down'), 'not json at all', {'items': 'x'}):
+            (res, status), wd, rm = self.say(rid, said, judge=bad)
+            self.assertEqual(status, 200, res)
+            self.assertTrue(res['result']['judge_failed'])
+            self.assertEqual(res['result']['sentences'][1]['misread'], 0)
+            self.assertEqual(wd.call_count, 1)
+        self.assertEqual(self.stats()['judge_failed'], 3)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-recite' AND status='complete'").fetchone()[0], 4)
+
+    def test_at_most_forty_changed_words_go_to_the_model(self):
+        paras = recite.layout(' '.join(['The quick brown fox jumps over the lazy dog.'] * 8))
+        said = ' '.join(['A slow red cat walks under a busy cow.'] * 8)
+        items, where = recite.judge_items(recite.check(paras, said))
+        self.assertEqual(len(items), recite.JUDGE_MAX)
+        self.assertEqual(recite.read_judged({'items': [{'k': 0, 'kind': 'odd'}, {'k': 99, 'kind': 'same'}, 'x']}, where), {where[0]: 'other'})
+        self.assertIsNone(recite.read_judged({'nope': 1}, where))
+
+    def test_nothing_heard_judges_nothing_and_moves_nothing(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        (res, status), _, rm = self.say(rid, '  ')
+        self.assertEqual((status, res['result'].get('nothing_heard')), (200, True))
+        rm.assert_not_called()
+        self.assertEqual(self.levels(rid), [(6, 0)])
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_recite_tries').fetchone()[0], 0)
+        self.assertEqual(recite._used_today(self.c, 1), 0)  # not one of the day's checks
+        self.assertEqual(self.stats(), {})
+
+    def test_the_daily_limit_comes_before_any_model(self):
+        rid = self.new()
+        with patch.dict(os.environ, {'FLOW_RECITE_DAILY': '2'}):
+            first = self.say(rid, P0, request_id='recite-check-daily-1')[0][0]
+            self.say(rid, P0)
+            (res, status), wd, rm = self.say(rid, P0)
+            self.assertEqual((status, res['code'], res['limit'], res['used']), (429, 'recite_daily', 2, 2))
+            self.assertIn('今天已经背了 2 遍', res['error'])
+            wd.assert_not_called(); rm.assert_not_called()
+            (again, status), wd, _ = self.say(rid, P0, request_id='recite-check-daily-1')  # the same request again still answers
+            self.assertEqual((status, again['result']['try_id']), (200, first['result']['try_id']))
+            wd.assert_not_called()
+
+    def test_a_replay_keeps_and_moves_nothing_twice(self):
+        rid = self.new()
+        self.at_top(rid, 0, 1, 2)
+        (a, _), _, _ = self.say(rid, P0 + ' ' + P2, para=None, request_id='recite-check-replay-1')
+        (b, status), wd, _ = self.say(rid, P0 + ' ' + P2, para=None, request_id='recite-check-replay-1')
+        self.assertEqual((status, b.get('replayed')), (200, True))
+        wd.assert_not_called()
+        self.assertEqual(b['result']['try_id'], a['result']['try_id'])
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_recite_tries').fetchone()[0], 1)
+        self.assertEqual([lv for lv, _ in self.levels(rid)], [6, 5, 6])
+        self.assertEqual(self.stats()['checks'], 1)
+
+    def test_my_words_were_right_turns_a_failing_check_into_one_to_confirm(self):
+        rid = self.new()
+        self.at_top(rid, 0)
+        said = P0.replace('Today, I want to tell you how I learned to stop being afraid of my own voice.', 'Today, I want to tell you a story.')
+        (res, _), _, _ = self.say(rid, said)
+        r = res['result']
+        self.assertEqual(r['state'], 'failed')
+        self.assertLess(self.levels(rid)[0][0], 6)
+        out, status = self.post('fix', {'id': rid, 'try': r['try_id'], 'i': 2})
+        self.assertEqual(status, 200, out)
+        self.assertEqual((out['result']['state'], out['result']['pending'], out['result']['confirm']), ('pending', True, [0, 1, 2]))
+        self.assertTrue(out['result']['sentences'][2]['fixed'])
+        self.assertEqual(self.levels(rid)[0], (6, 0))  # the move back is taken back
+        self.assertEqual(self.post('fix', {'id': rid, 'try': r['try_id'], 'i': 7})[1], 400)  # not a sentence of this check
+        self.post('confirm', {'id': rid, 'try': r['try_id'], 'ok': True})
+        self.assertEqual(self.levels(rid)[0], (6, 1))
+        self.assertEqual(self.post('fix', {'id': rid, 'try': r['try_id'], 'i': 2})[1], 409)
+        st = self.stats()
+        self.assertEqual((st['fixed'], st['confirmed']), (1, 1))
+
+    def test_another_accounts_text_and_tries_are_not_there(self):
+        rid = self.new()
+        (res, _), _, _ = self.say(rid, P0)
+        tid = res['result']['try_id']
+        (res, status), wd, _ = self.say(rid, P0, uid=2)
+        self.assertEqual(status, 404)
+        wd.assert_not_called()
+        self.assertEqual(self.post('confirm', {'id': rid, 'try': tid, 'ok': True}, uid=2)[1], 404)
+        self.assertEqual(self.post('fix', {'id': rid, 'try': tid, 'i': 0}, uid=2)[1], 404)
+        other, _ = self.post('paste', {'text': TOAST}, uid=2)
+        self.assertEqual(self.post('confirm', {'id': other['id'], 'try': tid, 'ok': True}, uid=2)[1], 404)
+        self.assertEqual(self.say(rid, P0, para=7)[0][1], 400)
+        self.assertEqual(self.post('check', {'id': rid, 'para': 0, 'request_id': 'recite-check-noaudio'})[1], 400)
+
+    def test_the_check_is_off_with_the_switch(self):
+        rid = self.new()
+        with patch.object(recite, 'on', return_value=False):
+            (res, status), wd, _ = self.say(rid, P0)
+            self.assertEqual(status, 404)
+            wd.assert_not_called()
+            self.assertEqual(self.post('confirm', {'id': rid, 'try': 1, 'ok': True})[1], 404)
+            self.assertEqual(self.post('fix', {'id': rid, 'try': 1, 'i': 0})[1], 404)
+
+    def test_the_counts_name_no_account_and_the_checks_go_with_the_text(self):
+        import account_data
+        cols = [r[1] for r in self.c.execute('PRAGMA table_info(next_recite_stats)')]
+        self.assertNotIn('user_id', cols)
+        rid = self.new()
+        self.say(rid, P0)
+        self.assertEqual(self.stats()['checks'], 1)
+        u = self.c.execute('SELECT * FROM users WHERE id=1').fetchone()
+        self.assertNotIn('next_recite_stats', json.loads(account_data.records(self.c, u))['tables'])
+        self.assertIn('next_recite_tries', json.loads(account_data.records(self.c, u))['tables'])
+        pack = self.c.execute('SELECT pack FROM next_recite WHERE id=?', (rid,)).fetchone()[0]
+        self.post('delete', {'id': rid})
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-recite' AND pack=?", (pack,)).fetchone()[0], 0)
+        self.assertEqual(self.stats()['checks'], 1)  # the day's counts stay: they are no one's
+
+    def test_check_is_an_ai_task_with_its_names(self):
+        import ai_routes, ai_lang, privacy_service
+        self.assertIn(('next-recite', '背稿·脱稿诊断', 'grading'), ai_routes.TASKS)
+        self.assertEqual(ai_quota.NAMES['next-recite'], ('背稿：脱稿诊断', 'Recitation: check'))
+        self.assertIn('next-recite', ai_lang.EXPLAINED)
+        self.assertIn('/api/next/recite/check', nx.AI_PATHS)
+        self.assertIn('/api/next/recite/check', app.AUDIO_PATHS)
+        self.assertIn('/api/next/recite/check', privacy_service.GUARDED)
+        for path in ('/api/next/recite/confirm', '/api/next/recite/fix'):  # nothing of the learner's goes to an AI
+            self.assertNotIn(path, privacy_service.GUARDED)
+            self.assertNotIn(path, nx.AI_PATHS)
 
     def test_with_the_switch_off_nothing_is_there(self):
         rid = self.new()

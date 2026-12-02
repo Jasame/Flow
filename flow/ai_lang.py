@@ -47,7 +47,7 @@ TAIL = ('\n\n讲解语言：英文。这位学习者用的是英文界面：总�
 # (in English: the eval of 2026-11-26 had an explanation's structure and a translation's comment come back in Chinese
 # with the language asked only in the system prompt, in Chinese). Shared content and 「看中文」 itself are left alone.
 EXPLAINED = {'next-rewrite', 'next-explain', 'next-shadow', 'next-retell', 'next-dialog', 'next-essay', 'next-translate',
-             'next-say', 'next-two-check', 'next-assess-speaking', 'next-assess-writing', 'next-recite-prep', 'next-writing'}
+             'next-say', 'next-two-check', 'next-assess-speaking', 'next-assess-writing', 'next-recite-prep', 'next-recite', 'next-writing'}
 LAST = ('\n\nLanguage: this learner uses Flow in English. Write every explanation and comment (summary, why, note, structure, '
         'points, accuracy, fluency, comment, hint, tip, scene, role, strength, next) in plain English, with no Chinese in '
         'them. Keep meaning, translation and zh in Chinese.')
