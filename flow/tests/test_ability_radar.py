@@ -300,7 +300,7 @@ class RadarTests(unittest.TestCase):
         seen = []
         def model(messages, *a, **k):
             seen.append(' '.join(m['content'] for m in messages)); return json.dumps(reply), 'stop'
-        with patch('chat_service.request_model', side_effect=model):
+        with patch.object(AR, 'ASSESS_FIXES_TO_MISTAKES', True), patch('chat_service.request_model', side_effect=model):  # (into 错题本 once switched on again)
             r, code = AR.judged(self.c, 1, 'writing', {'question': q, 'text': text, 'request_id': 'assess-writing-0701'})
         self.assertEqual((code, [f['to'] for f in r['result']['fixes']]), (200, ['it takes', 'I really like']))
         self.assertEqual(sorted(x['text'] for x in nx.cards(self.c, 1, f='mistake')['items']), ['I really like', 'it takes'])
