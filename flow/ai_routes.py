@@ -869,7 +869,7 @@ def nightly(c, now=None):
     cmd = [sys.executable, os.path.join(here, 'ai_eval.py'), '--quick', '--env-file', os.devnull, '--output', str(out),
            '--site-settings', str(__import__('console_ops').data_dir() / 'console-settings.json')]
     with open(d / f'{day}.log', 'w', encoding='utf-8') as log:
-        subprocess.Popen(cmd, cwd=here, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
+        __import__('console_ops').spawn(cmd, cwd=here, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
     mark.write_text(json.dumps({'started': now, 'day': day}))
     return True
 
