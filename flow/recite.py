@@ -886,6 +886,8 @@ def edit(c, uid, data):
         sets['outline'] = json.dumps(clean, ensure_ascii=False)
     if sets:
         c.execute('UPDATE next_recite SET ' + ', '.join(f'{k}=?' for k in sets) + ' WHERE id=?', (*sets.values(), row['id']))
+        if sets.get('strict') == POINT:  # 要点 has no 首字母 level: a paragraph left at 3 goes on at 关键词 (as one() shows it)
+            c.execute('UPDATE next_recite_paras SET level=4, streak=0 WHERE recite=? AND level=3', (row['id'],))
         c.commit()
     return {'ok': True}, 200
 
@@ -936,6 +938,8 @@ def self_mark(c, uid, data):
     if not isinstance(para, int) or isinstance(para, bool) or not 0 <= para < n or level not in (1, 2, 3, 4, 5):
         return {'error': '参数不正确'}, 400
     st = _states(c, row, n)[para]
+    if row['strict'] == POINT and st['level'] == 3:  # 要点 has no 首字母 level, however the text came to be 要点
+        st = dict(st, level=4)
     if st['level'] != level:
         return {'error': '这一段已经不在这一级了，刷新一下'}, 409
     if level == 2:
