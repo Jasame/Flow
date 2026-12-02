@@ -201,6 +201,6 @@ echo "$SHA" > "$OPS/$SVC-deployed-commit"
 # Each deploy stages the release in $OPS/pull<site>-<sha12>; a rollback needs only $BK, so of this site's staging folders
 # just the two newest stay (2026-12-02: 214 of the 内测版's were left behind, 5.8 GB).
 case "$SVC" in flow) SP='pull-[0-9a-f]{12}';; flow-beta) SP='pull-beta-[0-9a-f]{12}';; *) SP=;; esac
-if [ -n "$SP" ]; then ls -dt "$OPS"/pull-* 2>/dev/null | grep -E "/$SP\$" | tail -n +3 | while read -r d; do rm -rf -- "${d:?}"; done; fi
+if [ -n "$SP" ]; then ls -dt "${OPS:?}"/pull-* 2>/dev/null | grep -E "/$SP\$" | tail -n +3 | while read -r d; do rm -rf -- "${d:?}"; done; fi
 echo "rollback later with: FLOW_SERVICE=$SVC FLOW_URL=$U bash $HERE/flow-pull-rollback.sh $BK"
 echo RESULT=DEPLOYED; date
