@@ -1,0 +1,19 @@
+语流 Flow 发音打分用到的数据文件：来源和许可
+Pronunciation scoring data files used by 语流 Flow: sources and licences
+
+pron-vocab.json
+  The phoneme token list (vocab.json) of the speech model facebook/wav2vec2-xlsr-53-espeak-cv-ft
+  (https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft, revision 2c733782da5604684829819a5eb744c193fe9398),
+  by Meta AI. Licensed under the Apache License, Version 2.0: see PRON-MODEL-LICENSE-Apache-2.0.txt.
+  The model itself is not in this repository. 语流 runs it on its own server, converted by us to an 8-bit (int8)
+  ONNX file; that conversion is a modification of the original model.
+
+pron-scorer.json
+  Three small tree models made by 语流 Flow (B7, 2026-12-02) that turn the model's per-phone measurements into
+  scores. They were trained on the train split of speechocean762 (Junbo Zhang et al., "speechocean762: An Open-Source
+  Non-native English Speech Corpus For Pronunciation Assessment", 2021; https://www.openslr.org/101/), licensed under
+  CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). They were not trained on any learner's recordings.
+
+cmudict.dict
+  The CMU Pronouncing Dictionary, Copyright (C) 1993-2015 Carnegie Mellon University. Redistributed under its BSD-style
+  licence: see CMUDICT-LICENSE.txt.

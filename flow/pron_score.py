@@ -8,8 +8,10 @@ Two halves in one file:
   capped): wav2vec2-xlsr-53-espeak (int8 ONNX, onnxruntime, no torch) gives frame log posteriors; a CTC forced alignment
   to the sentence's phones (CMU pronouncing dictionary) gives each phone's GOP features (log posterior of the right
   phone, of the best one, their difference, frames); three small tree models trained on speechocean762's train split
-  (CC BY 4.0; never on learners' recordings: D2's rule) score each phone, word and the sentence. Files in
-  FLOW_PRON_DIR (/opt/b7-pron): model.onnx, vocab.json, scorer.json, cmudict.dict. It listens on a unix socket only.
+  (CC BY 4.0; never on learners' recordings: D2's rule) score each phone, word and the sentence. The model (303 MB)
+  is FLOW_PRON_DIR/model.onnx (/opt/b7-pron); the rest ships with the site in corpus_data: pron-scorer.json (the
+  trees, scorer_export.py on the int8 model's features), pron-vocab.json (the model's tokens), cmudict.dict with
+  CMUDICT-LICENSE.txt (BSD). It listens on a unix socket only.
   Nothing is kept: a recording is scored and dropped.
 - The client (score()): off unless FLOW_PRON_LOCAL=1 (the 内测版 first). The recording is decoded to 16 kHz mono by ffmpeg
   (at most 61 s) and sent to the socket, all within one deadline of FLOW_PRON_TIMEOUT seconds (4); past it, the service
@@ -22,6 +24,7 @@ Measured on 香港 2026-12-01 (2 cores, 1.2 GB cap): 1.31 s a sentence on averag
 import base64, http.client, io, json, math, os, re, socket, subprocess, sys, threading, time, wave
 
 SOCKET = '/run/flow-pron/pron.sock'
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corpus_data')
 MAX_SECONDS = 60
 MAX_BODY = 4 * 1024 * 1024    # 60 s of 16 kHz 16-bit audio is 1.9 MB, 2.6 MB as base64
 # ARPAbet (stress dropped, except AH0 / ER0) -> eSpeak IPA tokens of the model to try, in order (as the eval, gop.py)
@@ -132,8 +135,8 @@ class Engine:
         def logits(wav):
             x = (wav - wav.mean()) / np.sqrt(wav.var() + 1e-7)
             return sess.run(['logits'], {'input_values': x[None, :].astype(np.float32)})[0][0]
-        read = lambda name: json.load(open(os.path.join(folder, name), encoding='utf-8'))  # noqa: E731
-        return cls(logits, read('vocab.json'), read('scorer.json'), read_dict(os.path.join(folder, 'cmudict.dict')))
+        read = lambda name: json.load(open(os.path.join(DATA, name), encoding='utf-8'))  # noqa: E731
+        return cls(logits, read('pron-vocab.json'), read('pron-scorer.json'), read_dict(os.path.join(DATA, 'cmudict.dict')))
 
     def score(self, wav, text):
         """{total: 0-100 | None, words: [{w, score (0-100) | None, ok, phones: [{ph, ok, heard}]}], unknown: [words not
