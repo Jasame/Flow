@@ -40,6 +40,10 @@ WATCH_MINUTES = int(os.getenv('MSI_WATCH', '10'))
 MAIN_WATCH_MINUTES = int(os.getenv('MSI_MAIN_WATCH', '25'))
 WEB_SHARES, UI_SHARES = 2, 6  # tests.yml's backend-share and ui-share matrices (tests/test_ci.py checks)
 PROBE = 'msi-probe.yml'
+# GitHub's machines run at most 20 jobs at once for this account; a pull request's six UI shares can fill them while main
+# waits, and the 内测版 waits for main (2026-12-02, the MSI off). While a run of main is queued or running, a pull request
+# runs at most this many UI shares at once; the rest wait their turn. Main itself always runs all of them at once.
+PR_UI_PARALLEL_WHILE_MAIN = 2
 
 
 def api_for(env):
@@ -147,6 +151,29 @@ def decide(env, api, sleep=time.sleep):
     return MSI, 'msi', f'the MSI answered ({busy} jobs of other runs on it)'
 
 
+def main_busy(api, own_run=None, branch='main'):
+    """Whether a Tests run of main (other than this one) is queued or running now."""
+    for status in ('queued', 'in_progress', 'waiting', 'pending', 'requested'):
+        for run in api('GET', f'actions/workflows/tests.yml/runs?branch={branch}&status={status}&per_page=20').get('workflow_runs', []):
+            if str(run.get('id')) != str(own_run) and run.get('event') in ('push', 'workflow_dispatch'):
+                return True
+    return False
+
+
+def ui_parallel(env, api):
+    """(how many UI shares this run starts at once, why)."""
+    if env.get('GITHUB_EVENT_NAME') != 'pull_request':
+        return UI_SHARES, 'not a pull request: all UI shares at once'
+    if api is None:
+        return UI_SHARES, 'no token to ask GitHub with'
+    try:
+        if main_busy(api, env.get('GITHUB_RUN_ID'), env.get('DEFAULT_BRANCH') or 'main'):
+            return PR_UI_PARALLEL_WHILE_MAIN, f'a run of main is queued or running: this pull request runs {PR_UI_PARALLEL_WHILE_MAIN} UI shares at a time and leaves GitHub\'s machines to it'
+    except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+        return UI_SHARES, f'could not ask GitHub ({str(e)[:80]}): all UI shares at once'
+    return UI_SHARES, 'main is not running: all UI shares at once'
+
+
 def watch(env, api, sleep=time.sleep, minutes=WATCH_MINUTES):
     """Wait until every job of this run sent to the MSI has started; past `minutes`, cancel the run (and for main, ask
     for a new Tests run there). Returns what it did."""
@@ -177,10 +204,13 @@ def watch(env, api, sleep=time.sleep, minutes=WATCH_MINUTES):
 def main(argv):
     env = dict(os.environ)
     if argv[:1] == ['pick']:
-        runner, where, reason = decide(env, api_for(env) if env.get('GITHUB_TOKEN') else None)
+        api = api_for(env) if env.get('GITHUB_TOKEN') else None
+        runner, where, reason = decide(env, api)
         print(f'{where}: {reason}')
+        par, why = ui_parallel(env, api)
+        print(f'UI shares at once: {par} ({why})')
         out = env.get('GITHUB_OUTPUT')
-        lines = f'runner={json.dumps(runner)}\nwhere={where}\nreason={reason}\n'
+        lines = f'runner={json.dumps(runner)}\nwhere={where}\nreason={reason}\nui_parallel={par}\n'
         if out:
             with open(out, 'a') as f:
                 f.write(lines)
