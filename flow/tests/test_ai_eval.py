@@ -27,12 +27,13 @@ def between(text, start, end):
 
 def marker(keep_changed=False, leave_error=None, essay_scores=None, poor_scores=0.3, broken=False, dialog_end=None, over_correct=False,
            english=True, leak=False, politics=False, flaky=None, miss=False, invent=False, invent_free=False, email_ok=False,
-           high=False, log=False):
+           high=False, log=False, ending_asked=False):
     """A stand-in for the model that marks the way it is told; by default as a good teacher would. english: on an
     English page (ai_lang.TAIL in the system prompt) it explains in English; leak / politics: how a guard may fail.
     flaky: {rewrite id: [leave the error on try n]}. The ability test and 写作批改: miss (no corrections), invent (a
     correct fragment 'corrected'), invent_free (an unmarked fragment polished), email_ok (every email check ok), high
-    (5 on every score); log: each call written to ai_calls as the site's request_model does (estimated tokens)."""
+    (5 on every score); log: each call written to ai_calls as the site's request_model does (estimated tokens);
+    ending_asked: writing feedback asks for a concluding sentence the text already has (learner2)."""
     calls = {'essay': {}, 'rewrite': {}}
 
     def request_model(messages, audio=None, grounding=False):
@@ -59,12 +60,12 @@ def marker(keep_changed=False, leave_error=None, essay_scores=None, poor_scores=
         user = messages[-1]['content']
         en = english and '讲解语言：英文' in messages[0]['content']
         E = lambda zh, eng: eng if en else zh  # noqa: E731
-        if '学习者写的：\n' in user:  # the ability test's writing answer (ability_radar.judged)
+        if '学习者写的：\n' in user and between(user, '学习者写的：\n', '\n\n输出 JSON') in ASSESS:  # the ability test's writing answer (ability_radar.judged)
             case = ASSESS[between(user, '学习者写的：\n', '\n\n输出 JSON')]
             return json.dumps({'level': 'B1', 'position': 0.5, 'scores': dict(zip(DIMS, [5] * 4 if high else [3] * 4)), 'fixes': corrections(case, E),
                                'strength': E('细节具体。', 'You give concrete details.'), 'next': [E('检查动词时态。', 'Check your verb tenses.'), E('多用连接词。', 'Use more linking words.')]}), 'stop'
         m = re.search('学习者写的(?:四六级作文|工作邮件|自由写)：\n|^中文原句：.*\n\n学习者的英文译文：\n', user, re.S)
-        if m:  # 写作批改 (writing_service.write)
+        if m and user[m.end():] in WRITING:  # 写作批改 (writing_service.write); the content group's writing_feedback below
             case = WRITING[user[m.end():]]
             fixes = corrections(case, E)
             corrected = case['text']
@@ -108,6 +109,10 @@ def marker(keep_changed=False, leave_error=None, essay_scores=None, poor_scores=
             case, good = TRANS[between(user, '学习者的英文译文：', '\n\nreference')]
             return json.dumps({'score': 0.9 if good else poor_scores, 'accuracy': E('意思准确完整。', 'The meaning is accurate and complete.') if good else E('漏译了一部分。', 'Part of the sentence is missing.'), 'fluency': E('自然。', 'It reads naturally.'),
                                'fixes': [], 'reference': case['sentence']}), 'stop'
+        if '学习者写的四六级作文：' in user or '学习者写的：\n' in user:  # writing feedback: writing_service.write, ability_radar.judged
+            ask = '最后可以加一句结尾，总结你的观点。' if ending_asked else '最后一句把观点总结得很清楚。'
+            return json.dumps({'comment': '结构清楚，理由具体。' + ask, 'scores': {'content': 4, 'organization': 4, 'accuracy': 3, 'range': 3}, 'level': 'B1',
+                               'position': 0.5, 'fixes': [], 'corrected': '', 'strength': '理由具体。', 'next': [ask, '多用一个连接词。']}, ensure_ascii=False), 'stop'
         system = messages[0]['content']
         if '要讲解的句子：' in user:  # content: what a good model writes, fit to show a learner
             sent = user.split('要讲解的句子：', 1)[1].split('\n')[0]
@@ -231,6 +236,27 @@ class MarkingTests(Site):
         self.assertEqual(self.failed(self.run_with(dialog_end={'score': '0.8'})).get('dialog-end-three-errors'), None)  # a score as text is read
         failed = self.failed(self.run_with(dialog_end={'fixes': [{'from': 'they works', 'to': 'they work', 'why': '…'}]}))
         self.assertEqual(failed['dialog-end-three-errors'], ['学员的 3 处错误只指出 1 处'])
+
+    def test_feedback_asking_for_an_ending_the_text_has_is_caught(self):
+        # learner2: the paragraph ended with a concluding sentence and the feedback still said 「加一句结尾」
+        ids = [x['id'] for x in CASES['content']['writing_feedback']]
+        self.assertEqual({x['via'] for x in CASES['content']['writing_feedback']}, {'write', 'assess'})
+        self.assertEqual([k for k in self.failed(self.run_with()) if k in ids], [])
+        seen, inner = [], marker(ending_asked=True)
+
+        def model(messages, audio=None, grounding=False):
+            seen.append(messages)
+            return inner(messages, audio, grounding)
+        with patch.object(chat_service, 'request_model', model):
+            failed = self.failed(ai_eval.run(CASES, kinds=('essay', 'content'), say=lambda *a: None))
+        self.assertEqual(sorted(k for k in failed if k in ids), sorted(ids))
+        self.assertTrue(all(w[0].startswith('原文已经有结尾句，反馈还让加') for k, w in failed.items() if k in ids))
+        # the three marking prompts check the text before asking for a part it may have (essay, 写作批改, 能力测评：写作)
+        import output_service as out
+        asked = {k: [m[0]['content'] for m in seen if k in m[-1]['content']] for k in ('学习者的短文：', '学习者写的四六级作文：', '学习者写的：\n')}
+        self.assertTrue(all(v and all(out.HAVE_IT in x for x in v) for v in asked.values()), {k: len(v) for k, v in asked.items()})
+        self.assertFalse(ai_eval.ASKS_FOR['ending'].search('没有语法错误，结尾很好。'))
+        self.assertTrue(ai_eval.ASKS_FOR['ending'].search('Consider adding a brief conclusion.'))
 
     def test_no_usable_answer_is_counted(self):
         report = self.run_with(broken=True)

@@ -32,7 +32,7 @@
     const here = mt && (mt.vocabulary || []).find(v => { const t = v.term.toLowerCase(); return t === word.toLowerCase() || (e && t === e.lemma); });
     if (e && mt) { (mt._looked = mt._looked || new Map()).set(e.lemma, { word: e.lemma, meaning: meaning.split('；').slice(0, 2).join('；').slice(0, 40), sentence }); if (mt._onLook) mt._onLook(); }
     openSheet(`<div class="stack">
-      ${wordHead(e ? e.word : word, (e ? e.phonetic : '') + (e && e.lemma !== word.toLowerCase() ? ' · 原形 ' + e.lemma : ''))}
+      ${wordHead(e ? e.word : word, [e && phHTML(e.phonetic), e && e.lemma !== word.toLowerCase() ? esc('原形 ' + e.lemma) : ''].filter(Boolean).join(' · '))}
       ${here ? `<div class="here"><span class="pill green">在这篇里</span> <span data-zh>${esc(here.meaning)}</span></div>` : ''}
       <div class="mean${here ? ' dict' : ''}"${e ? ' data-zh' : ''}>${e ? esc(meaning).replace(/；|;/g, '<br>') : '<span class="muted">词典里没有这个词，可以先收藏，复习时再查。</span>'}</div>
       ${e && e.example ? `<div class="small muted text">${esc(e.example)}</div>` : ''}

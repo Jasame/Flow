@@ -4,7 +4,7 @@
     const LV = { A2: '入门', B1: '中级', B2: '中高级', C1: '高级' };
     view.innerHTML = `<div class="stack"><div><h1 class="h1">口语路线</h1>
         <p class="muted small">AI 扮演店员、房东、同事、面试官……你用英文完成任务，说或打字都行。</p>
-        <details class="basis"><summary>怎么练</summary><p class="small">每说一句，AI 会顺手纠正一处，并按你的回答放慢或加深一点；结束时告诉你哪里说得好、哪里要改。练过的情景过两周会回来：第 2 轮多一条要求，第 3 轮换角色。</p></details></div>
+        <details class="basis"><summary>怎么练</summary><p class="small">每说一句，AI 会顺手纠正（一句最多两处），并按你的回答放慢或加深一点；结束时告诉你哪里说得好、哪里要改。练过的情景过两周会回来：第 2 轮多一条要求，第 3 轮换角色。</p></details></div>
       ${d.next ? (n => `<a class="btn primary block" href="#/speak/${encodeURIComponent(d.next)}">下一个：${esc(n.title)}${n.rounds ? ` · 第 ${n.round} 轮` : ''}<span aria-hidden="true">→</span></a>`)(d.items.find(x => x.id === d.next)) : ''}${aiMark('对话里的角色由 AI 扮演').replace('class="ai-line"', 'class="ai-line route-ai"')}
       <p class="small muted">${d.round_two ? `${d.total} 个情景都练过了，现在是复练：练过的情景会多一条要求，或者换角色再演一次。` : `已完成 ${d.done} / ${d.total} 个情景`}</p>
       <a class="card flat ielts-entry" href="#/speak/ielts" data-tap="speak-ielts"><span class="stack-xs"><b>雅思口语 · Part 1 和 Part 2</b>
@@ -104,9 +104,9 @@
       // 按回答调难度 (scenarios.pace): the AI's next line follows this answer's length and mistakes; say so in one line
       const pace = r.pace === 'easier' ? '放慢了一点' : r.pace === 'harder' ? '加深了一点' : '';
       if (pace) paced[r.pace] += 1;
-      bubble('me', me, (r.correction ? `<div class="fix tiny"><del translate="no">${esc(r.correction.original)}</del> → <b translate="no">${esc(r.correction.better)}</b> <span class="muted" data-ex>${esc(r.correction.why)}</span></div>` : '')
-        + (pace ? `<div class="pace tiny muted" data-pace="${r.pace}">↳ AI 按你的回答${pace}</div>` : ''));
-      hist.push({ role: 'me', text: me, ...(r.correction ? { fix: r.correction.original } : {}) });  // what was corrected: the summary does not praise it
+      const fs = turnFixes(r);
+      bubble('me', me, turnFixHTML(fs) + (pace ? `<div class="pace tiny muted" data-pace="${r.pace}">↳ AI 按你的回答${pace}</div>` : ''));
+      hist.push({ role: 'me', text: me, ...(fs.length ? { fix: fs.map(f => f.original) } : {}) });  // what was corrected: the summary does not praise it
       bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
       const hint = view.querySelector('#dlgHint');
       hint.innerHTML = (r.hint ? esc('提示：' + r.hint) + zhEn('', ' ') : '') + (r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '');

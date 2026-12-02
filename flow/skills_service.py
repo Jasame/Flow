@@ -591,13 +591,24 @@ def daily_path(c, uid, home, now=None):
         extra = [{'key': 'review-other', 'title': f"错题和句型复习 · {oc['due']} 道", 'sub': '做错过的题和收藏的句型，到期再来一次',  # 今日 adds 「· 约 N 分钟」 from minutes
                   'href': '#/review/other', 'done': False, 'minutes': oc['minutes'], 'group': 'extra', 'part': 'other'}] + extra[:EXTRA - 1]
     done = sum(1 for s in must if s['done'])
+    # 额外做了 (PRODUCT-CHANGES 10): a scene of the speaking route finished today while the plan had no speaking step
+    # (5 or 10 minutes a day: words and today's text only) is said under the plan, one line, not counted in done / total.
+    # It counts as a study day and in the weekly report already (a finished scene is a next_skill_events row).
+    also = []
+    if not any(s['key'] == 'speak' for s in must + extra):
+        SC = __import__('scenarios')
+        for (pk,) in c.execute("SELECT pack FROM next_skill_events WHERE user_id=? AND kind='dialog' AND pack LIKE 'scene-%' AND created>=? "
+                               'GROUP BY pack ORDER BY MIN(created)', (uid, start)):
+            if pk[6:] in SC.SCENES:
+                also.append({'title': SC.SCENES[pk[6:]][1], 'title_en': SC.SCENES[pk[6:]][2], 'href': '#/speak/' + pk[6:]})
     studied = ps.active_minutes(c, uid, start, now + 1)
     note = '今天练表达，单词留到下次。5 分钟的日子，单词和表达轮着来。' if use_day and not back else ''
     listen = _listen(c, uid, now, minutes, must, extra + week, pick, recite) if nx.phase1() else None
+    # minutes_set: chosen by the learner, or the 10 a newcomer gets until they choose (「超过你定的」 only when chosen)
     return {**({'listen': listen} if listen else {}),
-            'minutes': minutes, 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
+            'minutes': minutes, 'minutes_set': bool(prof.get('minutes_set')), 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
             'must_minutes': sum(s['minutes'] for s in must), 'left_minutes': sum(s['minutes'] for s in must if not s['done']),
-            'studied': studied, 'over': studied >= tb.over_at(minutes) and done < len(must), 'back': back}
+            'studied': studied, 'over': studied >= tb.over_at(minutes) and done < len(must), 'back': back, 'also': also}
 
 
 # ---------- weekly report ----------

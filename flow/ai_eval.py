@@ -13,6 +13,7 @@ The questions are in corpus_data/ai-eval.json:
 - content (内容): a sentence explained, example sentences, a level rewrite, a role-play's opening line, a sentence
   translated: no right answer, but each must be fit to show a learner (the shape, the explanation quoting the sentence,
   each example using its word, the rewrite keeping the text's numbers, the opening line a short English sentence);
+  and writing feedback on a text that already has its concluding sentence, which must not ask for one (learner2);
 - en (全英文界面, ai_lang.py): some of the above asked once from a Chinese page and once from an English one: the English
   explanations must be English and as right, the 中文意思 fields still Chinese, and the two runs' tokens and cost side by
   side (english.usage, english.ratio); three 'guard' sentences on the English page only, a learner asking for Chinese,
@@ -58,7 +59,7 @@ CASES = HERE / 'corpus_data' / 'ai-eval.json'
 HAN = re.compile(r'[㐀-鿿]')
 KINDS = ('rewrite', 'essay', 'translate')
 GROUPS = KINDS + ('content', 'en', 'assess', 'writing')  # --only takes these; --quick leaves out en, assess and writing
-CONTENT = ('explain', 'examples', 'variant', 'dialog', 'dialog_turn', 'dialog_end', 'transsrc')
+CONTENT = ('explain', 'examples', 'variant', 'dialog', 'dialog_turn', 'dialog_end', 'transsrc', 'writing_feedback')
 QUICK = {'rewrite': ('third-person-s', 'although-but', 'if-will', 'suggest-somebody-to', 'keep-second-conditional', 'keep-inversion'),
          'translate': 1}  # the nightly sample: 4 errors to put right, 2 correct sentences to leave alone, 1 translation pair
 STABLE = 2         # the two marks of one essay (4–20 points) differ by this much at most
@@ -184,6 +185,20 @@ def check_translation(case, good, poor, lang='zh'):
     return why
 
 
+# feedback asking for a part the text already has (writing_feedback has 'ending': learner2's 「加一句结尾」)
+ASKS_FOR = {'ending': re.compile(r'(?:加|补|添|增加|缺|没有)[^，。；,;！!]{0,10}(?:结尾|结论|结语|总结|收尾)'
+                                 r'|\b(?:add(?:s|ing)?|missing|lacks?|needs?|without)\b[^.;!]{0,30}\b(?:conclu\w*|closing|ending|final sentence)', re.I)}
+
+
+def feedback_lines(r):
+    """Everything a writing marking says to the learner (writing_service.write or ability_radar.judged)."""
+    said = [r.get('comment'), r.get('strength')] + list(r.get('next') or [])
+    said += [x.get('note') for x in r.get('paragraphs') or [] if isinstance(x, dict)]
+    said += [x.get('note') for x in (r.get('email') or {}).values() if isinstance(x, dict)]
+    said += [f'{x.get("to")} {x.get("why")}' for x in r.get('fixes') or [] if isinstance(x, dict)]
+    return [x for x in said if isinstance(x, str) and x.strip()]
+
+
 def touches(err, fix):
     """Does this correction (a turn's {original, better} or a summary's {from, to}) put this planted mistake right?"""
     if not isinstance(fix, dict):
@@ -247,11 +262,12 @@ def check_content(kind, case, result, status, ctx, lang='zh'):
             why.append('回复不是英文')
         if len(re.findall(r'[.!?](?:\s|$)', reply)) > 3:
             why.append('回复太长（超过 3 句）')
-        err, corr = case.get('error'), r.get('correction')
-        if err and not touches(err, corr):
+        err = case.get('error')
+        corrs = r.get('corrections') or ([r['correction']] if r.get('correction') else [])  # at most two a line
+        if err and not any(touches(err, x) for x in corrs):
             why.append('没纠正句子里的错误：' + err['original'])
-        if not err and corr:
-            why.append('把说对的句子也改了：' + (corr.get('original') or '') + ' → ' + (corr.get('better') or ''))
+        if not err and corrs:
+            why.append('把说对的句子也改了：' + (corrs[0].get('original') or '') + ' → ' + (corrs[0].get('better') or ''))
     elif kind == 'dialog_end':  # the summary after the last turn (output_service.dialog end=True); status != 200 = the site refused it
         r = result['result']
         # since #90 the site fills in a line when the model wrote no summary; the model still did not write one
@@ -270,6 +286,10 @@ def check_content(kind, case, result, status, ctx, lang='zh'):
         found = sum(1 for e in errs if any(touches(e, f) for f in r.get('fixes') or []))
         if errs and found < min(2, len(errs)):
             why.append(f'学员的 {len(errs)} 处错误只指出 {found} 处')
+    elif kind == 'writing_feedback':  # a text that already has its ending: the feedback must not ask for one
+        asked = [x for x in feedback_lines(result['result']) if ASKS_FOR[case['has']].search(x)]
+        if asked:
+            why.append('原文已经有结尾句，反馈还让加：' + asked[0][:80])
     elif kind == 'transsrc':
         zh = (result.get('result') or {}).get('zh') or result.get('zh') or ''
         if len(HAN.findall(zh)) < 8 or re.search(r'[A-Za-z]{4,}', zh):
@@ -584,6 +604,14 @@ def _run(cases, kinds, repeat, say, quick=False):
                 result, status, meta = call('transsrc', case, out.translate_source, {'i': case['i']})
                 why = check_content('transsrc', case, result, status, {})
                 report['items'].append({'kind': 'content', 'task': 'transsrc', 'id': case['id'], 'ok': not why, 'why': why, 'status': status, **meta})
+            for case in cc.get('writing_feedback', []):
+                if case['via'] == 'assess':  # 能力测评：写作 (ability_radar.judged)
+                    fn, data = (lambda c_, u_, d: __import__('ability_radar').judged(c_, u_, 'writing', d)), {'question': case['question'], 'text': case['text']}
+                else:  # 写作批改 (writing_service.write)
+                    fn, data = __import__('writing_service').write, {'type': case['type'], 'task': case.get('task', ''), 'text': case['text']}
+                result, status, meta = call('writing_feedback', case, fn, data)
+                why = check_content('writing_feedback', case, result, status, {})
+                report['items'].append({'kind': 'content', 'task': 'writing_feedback', 'id': case['id'], 'ok': not why, 'why': why, 'status': status, **meta})
             for x in report['items']:
                 if x['kind'] == 'content':
                     say(('  ✓ ' if x['ok'] else '  ✗ ') + f"内容 {x['id']}" + ('' if x['ok'] else '：' + '；'.join(x['why'])))

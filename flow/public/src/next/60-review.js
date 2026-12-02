@@ -76,6 +76,9 @@
     if (lacking.length && !offline) api('/api/next/vocab/examples', { words: lacking, request_id: rid('ve') }).then(r => {
       Object.entries(r.examples || {}).forEach(([w, ex]) => items.forEach(x => { if (x.text.toLowerCase() === w && !(x.examples || []).length) x.examples = ex; }));
     }).catch(() => {});
+    // The end page's heading: below half remembered, with some forgotten, it says they come back (PRODUCT-CHANGES 10);
+    // the share stays in the grey line under it
+    const endHead = (n, pct, soonN, tmrN) => `这一轮复习了 ${n} 个` + (pct != null && pct < 50 && soonN + tmrN ? `，忘了的${!soonN ? '明天' : !tmrN ? '过一会儿' : '过一会儿和明天'}再来` : '');
     const items = first.items.slice(), seen = new Set(items.map(x => x.id));
     let i = 0, doneN = 0, left = first, farthest = 0; const tally = { again: 0, hard: 0, good: 0, easy: 0, known: 0 };
     const OUTCOME = { passed: '过关！这张错题卡完成了，不会再出现', reread: '这题先放下：回原文把那一段再读一遍更有用', later: '后天带着原文再做一次',
@@ -99,7 +102,7 @@
     // the word itself plays too (like the speaker beside its phonetics); a tap on it answers nothing
     const sayBtn = (label, big) => `<button class="icon-btn ${big ? 'big' : 'say-btn'}" id="sayW" type="button" aria-label="${label}（AI 朗读）">${ICON.speak}</button>`;
     // the word's own letters play it (not the whole row: a tap beside it is a tap on the card, 「点哪儿都行」)
-    const wordHTML = (cls) => `<div class="wordbig${cls || ''}"><span class="tapsay">${esc(c.text)}</span></div><div class="ph">${esc(c.phonetic || '')}${sayBtn('播放读音')}</div>`;
+    const wordHTML = (cls) => `<div class="wordbig${cls || ''}"><span class="tapsay">${esc(c.text)}</span></div><div class="ph">${phHTML(c.phonetic)}${sayBtn('播放读音')}</div>`;
     let undo = null;  // the latest rating, while it can be taken back (撤销)
     // the answer shown and not yet rated: 撤销 turns the card back (a slip on the front, a tap or a button, sent nothing)
     let peek = null;
@@ -126,6 +129,7 @@
       const rp = document.getElementById('rp'); if (rp) rp.style.width = (doneIds.size / Math.max(1, uniq.size) * 100) + '%';
       const u = document.getElementById('undo'); if (u) u.onclick = takeBack;
       const eb = document.getElementById('easyBtn'); if (eb) eb.onclick = () => known();
+      const tm = document.getElementById('tagsMore'); if (tm) tm.onclick = () => { const open = tm.getAttribute('aria-expanded') !== 'true'; tm.setAttribute('aria-expanded', String(open)); tm.textContent = open ? tm.dataset.rest : '+' + tm.dataset.n; if (open) tm.removeAttribute('aria-label'); else tm.setAttribute('aria-label', tm.dataset.label); };
       document.querySelectorAll('#vmode [data-v]').forEach(x => { x.onclick = () => { if ((x.dataset.v === 'detailed') !== detailed()) flipView(); }; });
     };
     const keys = map => { document.onkeydown = e => { if (!sheetEl.hidden || e.metaKey || e.ctrlKey || e.altKey) return; if (e.target.matches && e.target.matches('input,textarea')) { if (e.key === 'Enter' && map.Enter && ['spellIn', 'fixIn'].includes(e.target.id)) { e.preventDefault(); map.Enter(); } return; } const f = map[e.key] || map[e.key.toLowerCase()]; if (f) { e.preventDefault(); f(); } }; };
@@ -264,7 +268,7 @@
       const m = (c.mode === 'recall' || c.mode === 'cloze') && !c.meaning && !sent ? 'recognize' : c.mode;
       let body = '', choices = '';
       if (m === 'recognize') {
-        body = wordHTML(c.kind === 'word' ? '' : ' phrase') + (detailed() ? `<div class="detail-line">${esc(metaLine())}</div>` : '');
+        body = wordHTML(c.kind === 'word' ? '' : ' phrase') + (detailed() ? `<div class="detail-line">${metaLine()}</div>` : '');
         choices = ['认识', '模糊', '不认识'];
       } else if (m === 'spell') {
         body = `<div class="muted small">听发音，拼出这个词</div><div class="row center">${sayBtn('再听一次', true)}</div>${meaningHTML(c)}
@@ -389,12 +393,19 @@
       else { const t = t0; ask(true); t0 = t; }
     }
     const TAGS = { zk: '中考', gk: '高考', cet4: '四级', cet6: '六级', ky: '考研', tem4: '专四', tem8: '专八', ielts: '雅思', toefl: '托福', gre: 'GRE' };
+    // [shown, behind 「+N」]: the exam focused on alone (when the word is in its list), or up to three with no exam
+    const examTags = (tags, focus) => { const all = (tags || []).filter(t => TAGS[t]); return focus ? [all.filter(t => t === focus).map(t => TAGS[t]), all.filter(t => t !== focus).map(t => TAGS[t])] : [all.slice(0, 3).map(t => TAGS[t]), []]; };
     const ago = s => { const d = Math.floor((Date.now() / 1000 - s) / 86400); return d <= 0 ? '今天' : d === 1 ? '昨天' : d + ' 天前'; };
-    // 详细's grey line on the front: which exams list it, how common it is, how many times seen — nothing of its meaning
+    // 详细's grey line on the front (HTML): which exams list it, how common it is, how many times seen — nothing of its
+    // meaning. The exams: only the one of the book being learned, or the learner's exam (first.exam, vocab_service.
+    // exam_focus; PRODUCT-CHANGES 10: a 六级 learner saw 「雅思·GRE」 and thought it the wrong book), the others behind 「+N」;
+    // with neither, up to three as before.
     function metaLine() {
       const r = c.rank || 0, freq = !r ? '' : r <= 2000 ? '最常用' : r <= 5000 ? '常用' : r <= 10000 ? '较常用' : '';
       const seen = c.state === 'new' || !c.reps ? '新词' : `第 ${c.reps + 1} 次见${c.last ? ' · 上次 ' + ago(c.last) : ''}`;
-      return [...(c.tags || []).map(t => TAGS[t]).filter(Boolean).slice(0, 3), freq, seen].filter(Boolean).join(' · ');
+      const [mine, rest] = examTags(c.tags, first.exam);
+      const more = rest.length ? `<button class="link tags-more hit44" type="button" id="tagsMore" aria-expanded="false" data-rest="${esc(rest.join(' · '))}" data-n="${rest.length}" data-label="还有 ${rest.length} 个考试的词表里有这个词" aria-label="还有 ${rest.length} 个考试的词表里有这个词">+${rest.length}</button>` : '';
+      return [...mine.map(esc), more, esc(freq), esc(seen)].filter(Boolean).join(' · ');
     }
     function memLine() {
       if (c.state === 'new' || !c.reps) return '新词 · 第一次见';
@@ -562,9 +573,13 @@
       undo = null;
       const rated = tally.again + tally.hard + tally.good + tally.easy, mins = Math.max(1, Math.round((Date.now() - started) / 60000));
       const tmrN = [...missed.values()].filter(Boolean).length, soonN = missed.size - tmrN;
-      const missLine = !missed.size ? '' : `忘了的 ${soonN ? `${soonN} 个过一会儿再来` : ''}${soonN && tmrN ? '，' : ''}${tmrN ? `${tmrN} 个明天再来` : ''}：忘了再想起来，正是记牢的过程。`;
-      view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">这一轮复习了 ${doneIds.size} 个</h2>
-        <p class="small rsum">用时约 ${mins} 分钟${rated ? ` · 记住了 ${Math.round((tally.good + tally.easy) / rated * 100)}%` : ''}<span id="tmr"></span></p>${doneN > doneIds.size ? `<p class="muted tiny">共作答 ${doneN} 次，其中 ${doneN - doneIds.size} 次是再巩固</p>` : ''}
+      const pct = rated ? Math.round((tally.good + tally.easy) / rated * 100) : null, low = pct != null && pct < 50 && missed.size > 0;
+      // under half remembered (PRODUCT-CHANGES 10: 「记住了 29%」 discourages a beginner): the heading says when the
+      // forgotten ones come back, the line under it the counts only when they come back at two times
+      const missLine = !missed.size ? '' : low && !(soonN && tmrN) ? '忘了再想起来，正是记牢的过程。'
+        : `忘了的 ${soonN ? `${soonN} 个过一会儿再来` : ''}${soonN && tmrN ? '，' : ''}${tmrN ? `${tmrN} 个明天再来` : ''}：忘了再想起来，正是记牢的过程。`;
+      view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">${endHead(doneIds.size, pct, soonN, tmrN)}</h2>
+        <p class="small rsum">用时约 ${mins} 分钟${pct == null ? '' : low ? `<span class="muted"> · 记住了 ${pct}%</span>` : ` · 记住了 ${pct}%`}<span id="tmr"></span></p>${doneN > doneIds.size ? `<p class="muted tiny">共作答 ${doneN} 次，其中 ${doneN - doneIds.size} 次是再巩固</p>` : ''}
         <p class="muted small">记得 ${tally.good + tally.easy} · 模糊 ${tally.hard} · 忘了 ${tally.again}${tally.known ? ' · 熟知 ' + tally.known : ''}。</p>
         <p class="small cheer">${tally.good + tally.easy ? `记得的都往后推了${farthest > 1 ? `，最远的要 ${farthest} 天后才再见` : ''}。` : ''}${missLine || (!tally.again && tally.good + tally.easy ? '这一轮全都记得，很稳。' : '')}</p>
         ${left && !(left.due + left.new) && left.later ? `<p class="small stop-ok" id="capDone"><b>今天的单词做完了。</b>还有 ${left.later} 个复习留到之后几天，最容易忘的排在前面。想多背可以继续。</p>` : ''}

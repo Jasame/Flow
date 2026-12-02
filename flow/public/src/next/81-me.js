@@ -154,11 +154,12 @@
   }
   // 「我的」顶上第二行 (B9's audit, 2026-11-26: 提醒和真实状态对不上 7): this week's days, then what adds up over time, said
   // as such (累计) so the two totals do not read as this week's. The words are the words and expressions only
-  // (stats.word_cards, the word page's 共 N 个), not every card: mistakes and patterns were counted as 词 before. A copy
-  // of the home data kept from before that number existed says the texts only.
+  // (stats.word_cards, the word page's 共 N 个), not every card: mistakes and patterns were counted as 词 before. They are
+  // 单词本 N 个, not 累计 N 个词 (PRODUCT-CHANGES 10): the count holds today's new words not learned yet, and beside 累计 N 篇
+  // it read as N words learned. A copy of the home data kept from before that number existed says the texts only.
   function meTotals(st, days) {
     const words = st.word_cards;
-    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : `、${words} 个词`}`;
+    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : ` · 单词本 ${words} 个`}`;
   }
   async function meView(fold, fresh) {
     if (!S.meta) S.meta = await api('/api/next/meta');
@@ -293,7 +294,7 @@
   }
   function voiceSheet() {
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">朗读声音</h2>${voiceChips(null)}
-      <p class="muted small">语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。放声音的地方写着一行小灰字「读音由 AI 合成」或「朗读由 AI 合成」，喇叭多的列表里每个喇叭右上角有一个淡淡的「AI」。学一篇材料时，也可以在「听」这一步随时切换声音。</p><button class="btn ghost" data-close type="button">完成</button></div>`, card => {
+      <p class="muted small">语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。放声音的地方写着一行小灰字「读音由 AI 合成」或「朗读由 AI 合成」，喇叭多的列表里每个喇叭右上角有一个淡淡的「AI」。学一篇材料时，也可以在「听」这一步随时切换声音。</p><p class="muted small">词典里的音标是英式的：选美音时，音标前面标一个「英」，表示它写的是英式读音。</p><button class="btn ghost" data-close type="button">完成</button></div>`, card => {
       card.querySelectorAll('[data-voice]').forEach(b => b.onclick = async () => {
         await setVoice(b.dataset.voice);
         card.querySelectorAll('[data-voice]').forEach(x => { x.setAttribute('aria-pressed', String(x === b)); x.setAttribute('aria-checked', String(x === b)); });

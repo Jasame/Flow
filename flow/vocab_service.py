@@ -635,10 +635,36 @@ def queue(c, uid, limit=BATCH, more=False, part='words'):
     cap = None if more else word_cap(c, uid, now)
     if cap is None:
         picked = (reviews + steps + new)[:limit]
-        return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}
+        return _focus({'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}, c, uid)
     n = counts(c, uid, now, cap)
     picked = ((reviews + steps)[:n['due']] + new[:n['new']])[:limit]
-    return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **n, 'more': False, 'veteran': _veteran(c, uid)}
+    return _focus({'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **n, 'more': False, 'veteran': _veteran(c, uid)}, c, uid)
+
+
+# The exams a word card's 详细 line can name (60-review.js TAGS): ECDICT's tags and the data books 专四、专八
+EXAM_TAGS = ('zk', 'gk', 'cet4', 'cet6', 'ky', 'tem4', 'tem8', 'ielts', 'toefl', 'gre')
+
+
+def exam_focus(c, uid):
+    """The exam a word card names (PRODUCT-CHANGES 10: a 六级 learner saw 「雅思·GRE」 and thought it the wrong book): the
+    word book's own when it is an exam's, else the learner's exam (我的考试), else None (every exam shown, as before)."""
+    p = plan(c, uid)
+    if p and p['book'] in EXAM_TAGS:
+        return p['book']
+    ex = (nx.profile(c, uid) or {}).get('exam')
+    return ex if ex in EXAM_TAGS else None
+
+
+def _focus(out, c, uid):
+    """The review's exam (exam_focus), and that exam among a word's tags when its book lists the word: 专四、专八 are
+    data books, not ECDICT tags."""
+    out['exam'] = f = exam_focus(c, uid)
+    if f:
+        words = {w for _, w in book_words().get(f, ())}
+        for x in out['items']:
+            if 'tags' in x and f not in x['tags'] and x['text'].lower() in words:
+                x['tags'] = x['tags'] + [f]  # a new list: a word's tags may be the dictionary's own (cached, shared)
+    return out
 
 
 KNOW_MOVED = datetime.datetime(2026, 11, 26, tzinfo=nx.TZ).timestamp()  # 「认识」 moved to the right (60-review.js)

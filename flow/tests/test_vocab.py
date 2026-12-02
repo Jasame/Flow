@@ -534,6 +534,10 @@ class WordCapTests(unittest.TestCase):
         with patch.object(vs.time, 'time', lambda: self.now), patch.object(nx.time, 'time', lambda: self.now):
             st, o = nx.stats(self.c, 1), vs.overview(self.c, 1)
         self.assertEqual((st['word_cards'], st['cards']), (o['total'], o['total'] + 1)); self.assertGreaterEqual(o['total'], 3)  # + today's book words
+        # said as 「单词本 N 个」, not 「累计 N 个词」 (PRODUCT-CHANGES 10): today's new words are in it, not learned yet
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn('累计 ${st.materials_done} 篇${words == null ? \'\' : ` · 单词本 ${words} 个`}', js); self.assertNotIn('个词`', js)
+        self.assertIn("'这周学了 {n} 天 · 累计 {n} 篇 · 单词本 {n} 个':", (Path(app.ROOT) / 'public' / 'src' / 'next' / '01-en-me.js').read_text(encoding='utf-8'))
 
     def test_new_words_come_in_the_time_the_reviews_leave(self):
         self.plan(5, daily=10)
@@ -673,6 +677,26 @@ class ReviewEndTests(unittest.TestCase):
         self.assertNotIn('忘了的 ${tally.again} 个明天再来', js)
         for s in ("missed.set(c.id, res.outcome === 'tomorrow' || !before.offline && n.due >= tmr0())", '个过一会儿再来', '${tmrN} 个明天再来'):
             self.assertIn(s, js)
+
+    def test_under_half_remembered_the_heading_says_they_come_back(self):
+        """PRODUCT-CHANGES 10 (鼓励文案): below half remembered, with some forgotten, the heading is 「这一轮复习了 N 个，
+        忘了的明天再来」 and the share goes into the grey line; at half or more, as before."""
+        import shutil, subprocess
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertIn('<h2 class="h2">${endHead(doneIds.size, pct, soonN, tmrN)}</h2>', js)
+        self.assertIn('<span class="muted"> · 记住了 ${pct}%</span>', js)
+        en = (Path(app.ROOT) / 'public' / 'src' / 'next' / '01-en-words.js').read_text(encoding='utf-8')
+        for k in ('这一轮复习了 {n} 个，忘了的明天再来', '这一轮复习了 {n} 个，忘了的过一会儿再来', '这一轮复习了 {n} 个，忘了的过一会儿和明天再来',
+                  '记得的都往后推了。忘了再想起来，正是记牢的过程。', '忘了再想起来，正是记牢的过程。'):
+            self.assertIn(f"'{k}':", en)
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        fn = re.search(r'    const endHead = .*?;\n', js).group(0)
+        cases = [(12, 29, 0, 5), (12, 40, 3, 0), (12, 20, 2, 4), (12, 50, 0, 3), (12, 80, 0, 1), (12, None, 0, 0), (12, 0, 0, 0)]
+        out = json.loads(subprocess.run(['node', '-e', fn + f'console.log(JSON.stringify({json.dumps(cases)}.map(a => endHead(...a))))'],
+                                        capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, ['这一轮复习了 12 个，忘了的明天再来', '这一轮复习了 12 个，忘了的过一会儿再来', '这一轮复习了 12 个，忘了的过一会儿和明天再来',
+                               '这一轮复习了 12 个', '这一轮复习了 12 个', '这一轮复习了 12 个', '这一轮复习了 12 个'])
 
 
 class ReadingLinkedTests(unittest.TestCase):
@@ -1170,3 +1194,79 @@ class WordPlanGoalTests(unittest.TestCase):
         r = vs.rate(self.c, 1, {'id': first['id'], 'rating': 'good'})[0]
         self.assertEqual(r['card']['state'], 'learning')
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=1').fetchone()[0], 1)
+
+
+class PhoneticAccentTests(unittest.TestCase):
+    """PRODUCT-CHANGES 10 (音标和朗读口音一致): the dictionary's transcriptions are British; they always show, and with an
+    American voice (S.voice us-*, the default) they are marked 「英」 (英式音标 for a screen reader), on every page."""
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def test_the_dictionarys_transcriptions_are_british(self):
+        d = nx.dictionary()
+        for w, ph in (('water', 'ˈwɔːtə'), ('car', 'kɑː'), ('hot', 'hɒt'), ('go', 'əʊ'), ('nurse', 'nɜːs')):
+            self.assertIn(ph, d[w]['phonetic'], w)  # no r after a vowel, ɒ and əʊ: British, not American
+
+    def test_with_an_american_voice_it_is_marked_british(self):
+        import shutil, subprocess
+        head = (self.SRC / '00-head.js').read_text(encoding='utf-8')
+        self.assertIn("const PH_ACCENT = 'uk';", head)
+        for f in ('60-review.js', '50-words.js', '30-lookup.js', '21-study-listen.js', '42-exam.js', '72-sounds.js'):
+            js = (self.SRC / f).read_text(encoding='utf-8')
+            self.assertIn('phHTML(', js, f)
+            self.assertNotRegex(js, r'esc\((?:c|w|x|e)\.phonetic', f)  # none drawn without the mark
+        self.assertIn('.ph-tag{', (self.SRC / '30-words.css').read_text(encoding='utf-8'))
+        self.assertIn('音标前面标一个「英」', (self.SRC / '81-me.js').read_text(encoding='utf-8'))
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        fn = re.search(r"  const PH_ACCENT = 'uk';\n  function phHTML\(p\) \{.*?\n  \}\n", head, re.S).group(0)
+        stub = "const S = {}; let LANG = 'zh'; const zhEn = (zh, en) => LANG === 'en' ? en : zh; const esc = s => String(s).replace(/</g, '&lt;');"
+        js = stub + fn + """const out = []; for (const v of ['us-f', 'uk-m', '']) { S.voice = v; out.push(phHTML('[ˈwɔːtə]'), phHTML(null)); }
+          LANG = 'en'; S.voice = 'us-m'; out.push(phHTML('[kɑː]')); console.log(JSON.stringify(out));"""
+        out = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        mark = lambda zh, sr, p: f'<span class="ph-uk"><span class="ph-tag" aria-hidden="true">{zh}</span><span class="sr-only">{sr}</span>{p}</span>'
+        self.assertEqual(out, [mark('英', '英式音标', '[ˈwɔːtə]'), '', '[ˈwɔːtə]', '', mark('英', '英式音标', '[ˈwɔːtə]'), '',  # no voice: us-f
+                               mark('UK', 'UK phonetics', '[kɑː]')])
+
+
+class ExamTagTests(unittest.TestCase):
+    """PRODUCT-CHANGES 10 (词卡上的考试标签): a word card's 详细 line names the exam of the book being learned (or the
+    learner's exam), the other exams' lists behind 「+N」; with neither, up to three as before."""
+    setUp, tearDown = BacklogTests.setUp, BacklogTests.tearDown
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def test_the_review_names_the_books_exam(self):
+        self.assertIsNone(vs.exam_focus(self.c, 1))
+        vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5, 'retention': 0.9})  # a frequency book: no exam
+        self.assertIsNone(vs.exam_focus(self.c, 1))
+        with patch.object(nx, 'profile', lambda c, uid: {'exam': 'cet6'}):
+            self.assertEqual(vs.exam_focus(self.c, 1), 'cet6')  # the learner's exam, with a frequency book
+        vs.save_plan(self.c, 1, {'book': 'cet4', 'daily_new': 5, 'retention': 0.9})
+        self.assertEqual(vs.exam_focus(self.c, 1), 'cet4')
+        q = vs.queue(self.c, 1)
+        self.assertEqual(q['exam'], 'cet4')
+        words = [x for x in q['items'] if x['kind'] == 'word']
+        self.assertTrue(words and all('cet4' in x['tags'] for x in words))  # all from the 四级 book
+        # a data book (专四 is not an ECDICT tag): a word in its list gets the tag for the line
+        if 'tem4' in vs.book_words():
+            w = vs.book_words()['tem4'][0][1]
+            with patch.object(vs, 'exam_focus', lambda c, uid: 'tem4'):
+                out = vs._focus({'items': [{'text': w, 'tags': []}, {'text': 'zzzz', 'tags': ['gre']}]}, self.c, 1)
+            self.assertEqual([x['tags'] for x in out['items']], [['tem4'], ['gre']])
+            shared = ['gre']  # the dictionary's cached list for the word: never changed in place (2026-12-01 audit)
+            with patch.object(vs, 'exam_focus', lambda c, uid: 'tem4'):
+                out = vs._focus({'items': [{'text': w, 'tags': shared}]}, self.c, 1)
+            self.assertEqual((out['items'][0]['tags'], shared), (['gre', 'tem4'], ['gre']))
+
+    def test_the_line_shows_that_exam_and_folds_the_rest(self):
+        import shutil, subprocess
+        js = (self.SRC / '60-review.js').read_text(encoding='utf-8')
+        self.assertIn('const [mine, rest] = examTags(c.tags, first.exam);', js)
+        self.assertIn('id="tagsMore" aria-expanded="false"', js)
+        self.assertIn("'还有 {n} 个考试的词表里有这个词':", (self.SRC / '01-en-words.js').read_text(encoding='utf-8'))
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        fn = re.search(r"    const TAGS = \{.*?\};\n", js).group(0) + re.search(r"    const examTags = .*?;\n", js).group(0)
+        cases = [(['cet4', 'ielts', 'gre'], 'cet4'), (['ielts', 'gre'], 'cet6'), (['cet6', 'ky', 'ielts', 'toefl'], None), ([], 'cet4'), (None, None)]
+        out = json.loads(subprocess.run(['node', '-e', fn + f'console.log(JSON.stringify({json.dumps(cases)}.map(a => examTags(...a))))'],
+                                        capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, [[['四级'], ['雅思', 'GRE']], [[], ['雅思', 'GRE']], [['六级', '考研', '雅思'], []], [[], []], [[], []]])

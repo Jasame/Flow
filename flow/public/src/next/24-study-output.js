@@ -46,7 +46,11 @@
 
     function dialogMode() {
       const hist = [];
-      pane.innerHTML = `${outTabs('dialog')}<div class="card flat task stack-s"><b${m.speaking_task ? ' data-zh' : ''}>${esc(m.speaking_task || '围绕这篇的话题和 AI 聊几句')}</b>
+      // The heading says what the pane is, a conversation (learner1 read 「用 1 分钟说说…」 above a chat with Jo): the
+      // material's speaking task, written for talking alone, is the topic under it without its 「用 1 分钟」; once the AI
+      // opens, the heading is the scene written to the learner (「你是…」) and who the AI plays, in place of a line in the chat.
+      const topic = String(m.speaking_task || '').replace(/^用\s*\d+\s*分钟(?:的)?\s*/, '').replace(/^(?:说说|谈谈|讲讲)\s*[：:]\s*/, '');
+      pane.innerHTML = `${outTabs('dialog')}<div class="card flat task stack-s"><b id="dlgTitle">围绕这篇的话题和 AI 聊几句</b>${topic ? `<span class="small" data-zh>${esc(topic)}</span>` : ''}
           <div class="ai-line">${aiTag()}<span>对话里的另一方由 AI 扮演</span>${aiVoiceNote('AI 朗读', 'span')}</div><span class="muted small">AI 扮演情景里的另一方。可以打字或说，每说一句它会顺手纠正；聊 4–6 轮后点「结束并总结」。</span></div>
         <div class="chat" id="chat" data-ex-block></div>
         <div id="dlgIn" class="stack-s" hidden><div class="tiny muted" id="dlgHint"></div>
@@ -71,7 +75,9 @@
         const btn = e.currentTarget; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
         const x = await turn({}); if (!x) { btn.disabled = false; btn.textContent = '开始对话'; return; }
         btn.parentNode.remove();
-        chat.insertAdjacentHTML('beforeend', `<div class="scene small">${x.scene ? `<span data-ex>${esc(x.scene)}</span>` : ''}${x.role ? `（AI 扮演：${esc(x.role)}）` : ''}</div>`);
+        const title = pane.querySelector('#dlgTitle');
+        if (x.scene) title.innerHTML = `<span data-ex>${esc(x.scene)}</span>`;
+        if (x.role) title.insertAdjacentHTML('beforeend', `<span class="muted">（AI 扮演：${esc(x.role)}）</span>`);
         bubble('ai', x.reply); TTS.say(x.reply); hist.push({ role: 'ai', text: x.reply });
         pane.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) pane.querySelector('#dlgText').focus({ preventScroll: true });
       };
@@ -80,8 +86,9 @@
         const body = blob ? { audio: await MIC.payload(blob) } : { text };
         const x = await turn(body); if (!x) return;
         const me = x.heard || text;
-        bubble('me', me, x.correction ? `<div class="fix tiny"><del>${esc(x.correction.original)}</del> → <b>${esc(x.correction.better)}</b> <span class="muted" data-ex>${esc(x.correction.why)}</span></div>` : '');
-        hist.push({ role: 'me', text: me, ...(x.correction ? { fix: x.correction.original } : {}) });  // what was corrected: the summary does not praise it
+        const fs = turnFixes(x);
+        bubble('me', me, turnFixHTML(fs));
+        hist.push({ role: 'me', text: me, ...(fs.length ? { fix: fs.map(f => f.original) } : {}) });  // what was corrected: the summary does not praise it
         bubble('ai', x.reply); TTS.say(x.reply); hist.push({ role: 'ai', text: x.reply });
         pane.querySelector('#dlgHint').textContent = x.hint ? '提示：' + x.hint : '';
         busy(false); showInput();
@@ -110,7 +117,10 @@
     function translateMode() {
       const ls = lines().map(s => s.replace(/^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+/, ''));
       const good = ls.map((s, i) => [s, i]).filter(([s]) => (s.match(/[A-Za-z]+/g) || []).length >= 8);
-      let k = Math.max(0, good.findIndex(([, i]) => i === m.dictation_index)), dir = load('flow-next-trans-dir') || 'zh2en';
+      // dictation_index is a sentence of the original (next_service maps it to the page's split): not of the rewrite at
+      // the learner's level shown in its place, where the first good sentence is taken instead (review 12-01)
+      const at = !m.original || st.showOriginal ? m.dictation_index : -1;
+      let k = Math.max(0, good.findIndex(([, i]) => i === at)), dir = load('flow-next-trans-dir') || 'zh2en';
       async function render() {
         const [en, i] = good[k] || [ls[0], 0];
         pane.innerHTML = `${outTabs('translate')}<div class="seg two" role="tablist"><button data-dir="zh2en" aria-selected="${dir === 'zh2en'}">汉译英</button><button data-dir="en2zh" aria-selected="${dir === 'en2zh'}">英译汉</button></div>

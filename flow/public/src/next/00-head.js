@@ -13,6 +13,18 @@
   const toastEl = document.getElementById('toast');
   const S = { user: null, csrf: '', meta: null, home: null, homeFresh: false, placed: '', guest: load('flow-next-guest'), lastRoute: '', voice: load('flow-next-voice') || 'us-f' };
   const VOICE_LABELS = { 'us-f': '美音 · 女', 'us-m': '美音 · 男', 'uk-f': '英音 · 女', 'uk-m': '英音 · 男' };
+  // 音标和朗读口音 (PRODUCT-CHANGES 10: a learner saw a British transcription and heard an American voice). The
+  // dictionary's transcriptions are British (ECDICT, the reference list and the hand-reviewed ones in meaning-fixes:
+  // [ˈwɔːtə], [kɑː], [ɡəʊ]); it has no American ones, and CET textbooks teach the British ones. So the transcription
+  // always shows; with an American voice (我的 → 朗读声音, the default us-f) it is marked 「英」, so it does not read as
+  // the sound being heard, and a screen reader hears 「英式音标」. The same voice picks the sound on every app (the apps'
+  // own voices follow S.voice too, docs/native-bridge.md §3). phHTML(p): HTML, escaped; '' with no transcription.
+  const PH_ACCENT = 'uk';
+  function phHTML(p) {
+    if (!p) return '';
+    if ((S.voice || 'us-f').slice(0, 2) === PH_ACCENT) return esc(p);
+    return `<span class="ph-uk"><span class="ph-tag" aria-hidden="true">${zhEn('英', 'UK')}</span><span class="sr-only">${zhEn('英式音标', 'UK phonetics')}</span>${esc(p)}</span>`;
+  }
   const STEP = { listen: '听', read: '读', check: '理解', output: '用出来' };
   const STEPS = Object.keys(STEP);
   const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;

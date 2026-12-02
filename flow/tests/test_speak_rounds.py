@@ -1,6 +1,6 @@
 """r28 口语情景: scenes come back in rounds (a harder requirement, then the roles swapped), so speaking never drops out of
 the plan; and the AI pitches each line by the learner's last answer (按回答调难度: length and mistakes, no emotion)."""
-import json, os, sys, tempfile, time, unittest
+import datetime, json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -97,6 +97,38 @@ class RoundTests(unittest.TestCase):
         s = st['speak']
         self.assertEqual((s['title'], s['href'], s['done']), ('口语：看房租房 · 第 2 轮', '#/speak/flat-viewing', False))
         self.assertEqual(s['sub'], '这次多一条：' + SC.CHALLENGE['flat-viewing'])
+
+    def test_a_scene_done_outside_the_plan_is_said_under_it_and_counts_for_the_week(self):
+        """PRODUCT-CHANGES 10 (口语情景算进今日计划): at 10 minutes the plan has no speaking step; a scene finished today is
+        「额外做了：…」 under the steps, outside done / total, and a study day for 这周, 每周目标 and the weekly report."""
+        nx.save_profile(self.c, 1, {'level': 'B2', 'goal': 'work', 'themes': [], 'minutes': 10})
+        p0 = sk.daily_path(self.c, 1, nx.home(self.c, 1), self.now)
+        self.assertEqual(p0['also'], [])
+        self.did('disagree-meeting', 2 / DAY); self.did('disagree-meeting', 1 / DAY); self.did('cafe-order', 1 / DAY)  # twice the same scene: once
+        self.did('flat-viewing', 3)  # an earlier day: not today's
+        p = sk.daily_path(self.c, 1, nx.home(self.c, 1), self.now)
+        self.assertFalse(any(s['key'] == 'speak' for s in p['steps']))
+        self.assertEqual([x['title'] for x in p['also']], ['会上提出不同意见', '在咖啡店点单'])
+        self.assertEqual(p['also'][0], {'title': '会上提出不同意见', 'title_en': 'Disagreeing in a meeting', 'href': '#/speak/disagree-meeting'})
+        self.assertEqual((p['done'], p['total']), (p0['done'], p0['total']))  # the plan's own count as it was
+        today = datetime.datetime.fromtimestamp(self.now, nx.TZ).date().isoformat()
+        st = nx.stats(self.c, 1)
+        self.assertTrue(next(d for d in st['week'] if d['day'] == today)['active'])
+        self.assertTrue(next(d for d in st['habit']['days'] if d['day'] == today)['active'])
+        r = sk.report(self.c, 1, self.now)
+        self.assertGreaterEqual(r['days'], 1); self.assertEqual(r['speaking']['scenes_week'], 3)
+        # the page: one grey line under the steps, in both of 今日's looks, and its English
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '13-today-views.js').read_text(encoding='utf-8')
+        self.assertEqual(js.count('${stepsHTML(f)}${alsoHTML(f.p)}'), 2)
+        self.assertIn('额外做了：${esc(', js)
+        self.assertIn("'额外做了：{x} ✓': 'Also done: {1} ✓'", (Path(app.ROOT) / 'public' / 'src' / 'next' / '01-en-today.js').read_text(encoding='utf-8'))
+
+    def test_a_plan_with_a_speaking_step_says_nothing_extra(self):
+        self.did('cafe-order', 0)
+        with patch('ability_radar.weakest', return_value='writing'):
+            p = sk.daily_path(self.c, 1, nx.home(self.c, 1), self.now)  # 30 minutes: the speaking step is there, done
+        s = next(s for s in p['steps'] if s['key'] == 'speak')
+        self.assertTrue(s['done']); self.assertEqual(p['also'], [])
 
     def test_pace_follows_the_answer(self):
         self.assertEqual(SC.pace('yes', False), 'easier')
@@ -235,6 +267,69 @@ class LiveSiteTests(unittest.TestCase):
         self.assertEqual(r['result']['correction']['better'], "We're visiting")  # this line's own mistake stays
         self.assertTrue(out.quotes('If key test pass … ship', 'If key test pass, we ship on Friday.'))
         self.assertFalse(out.quotes('I go to Japan', "I'm going to Japan."))
+
+    def test_two_mistakes_in_one_line_are_both_corrected_whatever_shape_the_model_writes(self):
+        # learner3: 「If key test pass」 was the second mistake in its line and only came up in the summary
+        said = 'If key test pass, we ship it on friday and tell the client.'
+        two = [{'original': 'If key test pass', 'better': 'If the key tests pass', 'why': '主谓一致'},
+               {'original': 'on friday', 'better': 'on Friday', 'why': '星期大写'}]
+        shapes = {'a list': {'correction': two},
+                  'from/to': {'correction': [{'from': x['original'], 'to': x['better'], 'reason': x['why']} for x in two]},
+                  'a corrections list': {'correction': two[0], 'corrections': two[1:]},
+                  'other words': {'correction': [{'wrong': x['original'], 'corrected': x['better'], 'explanation': x['why']} for x in two]}}
+        for n, (name, corr) in enumerate(shapes.items()):
+            with patch('chat_service.request_model', return_value=(json.dumps({'reply': 'Great.', 'hint': '', **corr}, ensure_ascii=False), 'stop')) as m, patch('tts_service.start'):
+                r, code = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': [{'role': 'ai', 'text': 'When do we ship?'}], 'text': said,
+                                                 'request_id': f'live-two-{n:04d}'})
+            self.assertEqual(code, 200, name)
+            self.assertEqual(r['result']['corrections'], two, name)
+            self.assertEqual(r['result']['correction'], two[0], name)  # the first, for a page from before two a line
+        self.assertIn('两处明显错误时写成两项的数组', m.call_args[0][0][1]['content'])
+        three = {'reply': 'OK.', 'correction': two + [{'original': 'tell the client', 'better': 'let the client know'}, {'note': 'no better part'}]}
+        with patch('chat_service.request_model', return_value=(json.dumps(three, ensure_ascii=False), 'stop')), patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': [{'role': 'ai', 'text': 'When?'}], 'text': said, 'request_id': 'live-two-0009'})
+        self.assertEqual(r['result']['corrections'], two)  # two at most, the first ones
+        # one about an earlier line first: left out before the two are counted, so both of this line's stay (2026-12-01 audit)
+        before = {'reply': 'OK.', 'correction': [{'original': 'we goes', 'better': 'we go'}] + two}
+        with patch('chat_service.request_model', return_value=(json.dumps(before, ensure_ascii=False), 'stop')), patch('tts_service.start'):
+            r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'request_id': 'live-two-0010', 'text': said,
+                                          'history': [{'role': 'ai', 'text': 'Hi.'}, {'role': 'me', 'text': 'Then we goes home.'}, {'role': 'ai', 'text': 'When?'}]})
+        self.assertEqual(r['result']['corrections'], two)
+        self.assertEqual(out.turn_fixes({'correction': None}), [])
+        self.assertEqual(out.turn_fixes({'correction': 'null'}), [])
+        # both originals come back with the history (a list now; a page from before sends one string): neither is praised
+        hist = [{'role': 'ai', 'text': 'When?'}, {'role': 'me', 'text': said, 'fix': ['If key test pass', 'on friday']},
+                {'role': 'ai', 'text': 'OK.'}, {'role': 'me', 'text': 'On Friday is good.', 'fix': 'On Friday is good'}, {'role': 'ai', 'text': 'Bye.'}]
+        summary = {'summary': '不错。', 'good': [said, 'On Friday is good.'], 'fixes': [], 'expressions': [], 'score': 0.6}
+        with patch('chat_service.request_model', return_value=(json.dumps(summary, ensure_ascii=False), 'stop')):
+            r, code = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': hist, 'end': True, 'request_id': 'live-two-end1'})
+        self.assertEqual((code, r['result']['good']), (200, []))
+
+    def test_the_page_shows_every_correction_of_a_line(self):
+        # the page's sources, not the built next.js (not in git: a run without the build read an old one or none)
+        js = ''.join(f.read_text(encoding='utf-8') for f in sorted((Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next').glob('*.js')))
+        self.assertIn('const turnFixes = x => x.corrections || (x.correction ? [x.correction] : []);', js)
+        self.assertEqual(js.count('bubble(\'me\', me, turnFixHTML(fs)'), 2)  # the scene page and a material's dialogue
+        self.assertEqual(js.count('fix: fs.map(f => f.original)'), 2)
+        self.assertIn('顺手纠正（一句最多两处）', js); self.assertNotIn('顺手纠正一处', js)
+
+    def test_a_materials_dialogue_is_headed_as_a_dialogue_not_a_one_minute_talk(self):
+        # learner1: 「用 1 分钟说说…」 in bold above a chat with Jo. The heading says it is a conversation, the task is the
+        # topic under it without its 「用 1 分钟」, and the opening's scene and role become the heading (no line in the chat)
+        import re as _re, shutil, subprocess
+        src = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '24-study-output.js').read_text(encoding='utf-8')
+        pane = src[src.index('function dialogMode()'):src.index('function translateMode()')]
+        self.assertIn('<b id="dlgTitle">围绕这篇的话题和 AI 聊几句</b>', pane)
+        self.assertNotIn('class="scene small"', pane); self.assertNotIn('esc(m.speaking_task', pane)
+        self.assertIn("title.insertAdjacentHTML('beforeend', `<span class=\"muted\">（AI 扮演：${esc(x.role)}）</span>`)", pane)
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        line = _re.search(r'const topic = (.*?);\n', pane).group(1).replace('m.speaking_task', 't')
+        tasks = ['用 1 分钟说说：你以前怎么上学？用上 first。', '用 1 分钟说说你的早晨：几点起床。', '用 1 分钟向朋友解释：人为什么会起鸡皮疙瘩。',
+                 '和同伴模拟：你们要做一个 10 分钟的小组展示。用 1 分钟商量分工。', '']
+        got = json.loads(subprocess.run(['node', '-e', f'console.log(JSON.stringify({json.dumps(tasks, ensure_ascii=False)}.map(t => {line})))'],
+                                        capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(got, ['你以前怎么上学？用上 first。', '说说你的早晨：几点起床。', '向朋友解释：人为什么会起鸡皮疙瘩。', tasks[3], ''])
 
     def test_the_summary_never_praises_a_sentence_it_corrected(self):
         hist = [{'role': 'ai', 'text': 'Any plans?'}, {'role': 'me', 'text': 'I go to Japan next month.'}, {'role': 'ai', 'text': 'Nice!'},

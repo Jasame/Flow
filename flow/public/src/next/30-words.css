@@ -111,7 +111,12 @@ body.reviewing .review:not(.vtest) .wordbig.one-line{white-space:nowrap}
 .vt button:first-child::after{left:-11px}
 .vt button:last-child::after{right:-11px}
 .vt button.on{background:var(--paper);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+/* 「英」 before a British transcription while an American voice reads (phHTML, 00-head.js): small, quiet, one with the text */
+.ph-uk{white-space:nowrap}
+.ph-tag{display:inline-block;font-family:var(--sans);font-size:.72em;line-height:1.35;padding:0 .3em;margin-right:.3em;border:1px solid var(--line2);border-radius:4px;color:var(--muted);vertical-align:.1em}
 .review .detail-line{font-size:12.5px;color:var(--muted);text-align:center;margin-top:-8px}
+/* the other exams' lists, behind 「+N」 (60-review.js metaLine): the line's size, a link's colour; a tap shows them */
+.review .detail-line .tags-more{font-size:inherit;padding:0 2px}
 /* 词性 | 释义: the first column as wide as the widest 词性 on this card (one 「v.」 sits next to its meaning, as in 简洁; several line up) */
 .review .mean-pos{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:6px;row-gap:4px;align-items:baseline;text-align:left;width:max-content;max-width:100%;margin:0 auto;font-size:16px;line-height:1.5;color:var(--ink2)}
 .review .mean-pos .all{grid-column:1/-1}

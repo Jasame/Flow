@@ -42,6 +42,7 @@
     '今天的几件事做完了，明天照常。': "Today's tasks are done. Back to normal tomorrow.",
     '今天的几件事做完了，明天照常。{x}': "Today's tasks are done. Back to normal tomorrow. {1}",
     '今天已经学了约 {n} 分钟，超过你定的 {n} 分钟，剩下的可以留到明天。': "You've studied about {1} min today, past your {2} min. The rest can wait until tomorrow.",
+    '今天已经学了约 {n} 分钟，超过今天计划的 {n} 分钟，剩下的可以留到明天。': "You've studied about {1} min today, past today's planned {2} min. The rest can wait until tomorrow.",
     // 每周目标
     '每周学几天': 'Days a week',
     '一周里学够这么多天就算达成。哪天没空也没关系，不会清零；坚持的是一周一周，不是天天打卡。': "Study this many days in a week to reach it. Missing a day is fine and nothing resets: it's about keeping going week by week, not checking in every day.",
@@ -68,6 +69,8 @@
     '像 App 一样一点就开，全屏；听过的音频网络差的时候也能复习。': 'It opens with one tap, full screen, like an app. Audio you have played works for review even on a weak connection.',
     '怎么放': 'Show me how',
     '第一次用？看操作指南': 'New here? Read the guide', '每个页面怎么用、按哪里，一步一步讲清楚。': 'How each page works and what to tap, step by step.',
+    // 13-today-views.js: a scene finished outside the plan, under its steps
+    '额外做了：{x} ✓': 'Also done: {1} ✓',
     // 单词 on 今日 (no plan yet)
     '背单词': 'Learn words', '按遗忘曲线': 'Spaced repetition',
     '选一本词书，每天几个新词；例句来自你读的文章，还能听原文录音。': 'Pick a word book and learn a few new words a day. Examples come from texts you read, with their original recordings.',

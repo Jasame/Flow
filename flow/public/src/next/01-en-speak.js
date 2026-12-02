@@ -5,8 +5,8 @@
     // 46-speak.js: the list
     'AI 扮演店员、房东、面试官……你用英文完成任务，说或打字都行。': 'The AI plays a barista, a landlord, an interviewer and more. Finish your tasks in English, speaking or typing.',
     '怎么练': 'How it works',
-    '每说一句，AI 会顺手纠正一处，并按你的回答放慢或加深一点；结束时告诉你哪里说得好、哪里要改。练过的情景过两周会回来：第 2 轮多一条要求，第 3 轮换角色。':
-      'After each line the AI corrects one thing and gets a little easier or harder to match you. At the end it tells you what went well and what to fix. A scene comes back after two weeks: round 2 adds a task, round 3 swaps roles.',
+    '每说一句，AI 会顺手纠正（一句最多两处），并按你的回答放慢或加深一点；结束时告诉你哪里说得好、哪里要改。练过的情景过两周会回来：第 2 轮多一条要求，第 3 轮换角色。':
+      'After each line the AI corrects up to two things and gets a little easier or harder to match you. At the end it tells you what went well and what to fix. A scene comes back after two weeks: round 2 adds a task, round 3 swaps roles.',
     '下一个：{x}': 'Next: {1}', '下一个：{x} · 第 {n} 轮': 'Next: {1} · Round {2}', '对话里的角色由 AI 扮演': 'The AI plays the other role',
     '{n} 个情景都练过了，现在是复练：练过的情景会多一条要求，或者换角色再演一次。': 'You have done all {1} scenes. Now they come back with one more task, or with the roles swapped.',
     '已完成 {n} / {n} 个情景': '{1} of {2} scenes done',
