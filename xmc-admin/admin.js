@@ -728,7 +728,7 @@
         e.preventDefault();
         var b = f.querySelector('button');
         busy(b, postJSON('/beta-invite/create', { uses: +f.uses.value, days: +f.days.value, note: f.note.value })).then(function (r) {
-          var msg = '语流内测版邀请码：' + r.code + '（能用 ' + r.uses + ' 次，' + r.expires + ' 以前有效）。打开 ' + siteUrl('/') + '，点「注册」时填这个码。';
+          var msg = '语流内测版邀请码：' + r.code + '（能用 ' + r.uses + ' 次，' + r.expires + ' 以前有效）。点这个链接直接注册，邀请码已经填好：' + siteUrl('/#/join/') + encodeURIComponent(r.code);
           invitesView().then(function () {
             var out = document.getElementById('invOut');
             out.innerHTML = '<p class="inv-code"><code>' + esc(r.code) + '</code></p><p><input class="input acc-link" id="invMsg" readonly value="' + esc(msg) + '"> <button class="btn" type="button" id="invCopy">复制这段话</button></p>' +
