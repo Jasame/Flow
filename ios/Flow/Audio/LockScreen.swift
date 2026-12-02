@@ -12,6 +12,7 @@ enum LockScreen {
         var title = ""
         var i = 0
         var n = 0
+        var section: String?      // 随身听: the chapter being said (i and n count chapters then, not sentences)
         var elapsed: Double?      // a recording straight through: where it is, and how long it is
         var duration: Double?
         var rate: Float = 1
@@ -29,8 +30,13 @@ enum LockScreen {
     /// Every voice 语流 plays is synthesized (Kokoro recordings, CosyVoice, the iPhone's own voice): 《人工智能生成合成内容
     /// 标识办法》 wants it said where it plays, as the page's aiVoice() does. It leads the title, the line every one of
     /// these screens shows; the sentence goes on the second line.
-    nonisolated static func labels(title: String, i: Int, n: Int) -> (title: String, artist: String) {
+    nonisolated static func labels(title: String, i: Int, n: Int, section: String? = nil) -> (title: String, artist: String) {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let s = section {  // 随身听: the chapter leads, the lesson and where in it go below
+            let name = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            let place = n > 0 ? "第 \(min(max(i, 0) + 1, n)) / \(n) 段" : ""
+            return (name.isEmpty ? "AI 朗读" : "AI 朗读 · " + name, ["语流", t, place].filter { !$0.isEmpty }.joined(separator: " · "))
+        }
         return (t.isEmpty ? "AI 朗读" : "AI 朗读 · " + t, n > 0 ? "语流 · 第 \(min(max(i, 0) + 1, n)) / \(n) 句" : "语流")
     }
 
@@ -47,7 +53,7 @@ enum LockScreen {
         #endif
         RemoteCommands.enable(true)
         let (title, i, n, elapsed, duration, rate, playing) = (now.title, now.i, now.n, now.elapsed, now.duration, now.rate, now.playing)
-        let shown = labels(title: title, i: i, n: n)
+        let shown = labels(title: title, i: i, n: n, section: now.section)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: shown.title,
             MPMediaItemPropertyArtist: shown.artist,

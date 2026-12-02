@@ -37,6 +37,8 @@ final class Reminders {
     /// A refresh within 10 minutes of it gives this back (the widgets and Siri must not take a signed-out phone for one
     /// with nothing to review); while offline Siri goes by it too.
     private(set) var known = Outcome.fresh
+    /// 「提醒统一」: what GET /api/next/remind said last (nil: the site has none, 404, or nobody is signed in)
+    private(set) var remind: RemindAnswer?
     private var generation = 0  // refreshes overlap (opening, the page's sync, the background): the newest one wins
     private(set) var input: ReminderPlan.Input
 
@@ -141,6 +143,7 @@ final class Reminders {
         generation += 1
         lastFetch = nil
         known = .fresh
+        remind = nil
         input = ReminderPlan.signedOut(input)  // nobody's words until the site says whose
         save()
         center.removeAllDeliveredNotifications()
@@ -160,16 +163,19 @@ final class Reminders {
             lastFetch = Date()
             known = .fresh
             input = ReminderPlan.input(from: j, keeping: input)
+            remind = await askRemind(keeping: remind)
         } catch SiteError.signedOut {
             guard mine == generation else { return .signedOut }
             lastFetch = Date()
             known = .signedOut
+            remind = nil
             input = ReminderPlan.signedOut(input)  // no word reminders for an account that is not here; the plan stays
             outcome = .signedOut
         } catch SiteError.status(403, "storage", _) {
             guard mine == generation else { return .paused }
             lastFetch = Date()
             known = .paused
+            remind = nil
             input = ReminderPlan.paused(input)  // not agreed to 数据存放在香港: no reminders at all until it is
             outcome = .paused
         } catch {
@@ -180,8 +186,26 @@ final class Reminders {
         return outcome
     }
 
+    /// GET /api/next/remind (the 内测版 with 提醒统一 on): 404 and signed out mean there is none; a bad line keeps what was.
+    private func askRemind(keeping old: RemindAnswer?) async -> RemindAnswer? {
+        do {
+            return RemindAnswer(json: try await site.json("/api/next/remind"))
+        } catch SiteError.status(404, _, _), SiteError.signedOut, SiteError.status(403, _, _) {
+            return nil
+        } catch {
+            return old
+        }
+    }
+
     func schedule() async {
-        let slots = await allowed() ? ReminderPlan.slots(input, now: Date()) : []
+        var slots: [ReminderPlan.Slot] = []
+        if await allowed() {
+            if let r = remind, r.replacesOldOnes, input.app, !input.paused {
+                slots = RemindUnified.slot(r, now: Date()).map { [$0] } ?? []  // one a day, in place of the word and plan ones
+            } else {
+                slots = ReminderPlan.slots(input, now: Date())
+            }
+        }
         input = ReminderPlan.remember(input, scheduled: slots)
         save()
         await clear()

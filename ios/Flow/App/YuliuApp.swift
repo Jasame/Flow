@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         }
         #endif
         Packs.register()
+        Lessons.shared.sweep()  // 随身听's lesson past its date (the site's `expires`) goes
         _ = Shell.shared
         return true
     }

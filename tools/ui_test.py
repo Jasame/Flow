@@ -2271,6 +2271,40 @@ LS_SIZES = {'phone': ('phone', DEVICES['phone']), 'phone-360': ('phone-360', dic
             'phone-land': ('phone-land', DEVICES['phone-land']), 'tablet': ('tablet', DEVICES['tablet']), 'desktop': ('desktop', DEVICES['desktop'])}
 
 
+def dictation_check(browser):
+    """听写三级 (52-dictation.js; the 内测版 only), one size: off, no row on 练习 and #/dictation goes back; on, 练习 → 听写
+    lists the levels with their numbers, a 句子 is written with autocorrect off and the text never on the page, and
+    对一下 shows the words marked and why (the marking itself: tests/test_dictation.py)."""
+    dev = 'dictation'
+    opts = LS_SIZES['phone'][1]
+    ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
+    ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][LS_SIZES['phone'][0]]['token'], 'url': BASE}])
+    pg = ctx.new_page(); errors = []
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.goto(BASE + '/#/practice', wait_until='networkidle'); settle(pg)
+    off = pg.query_selector('#view a[href="#/dictation"]') is None
+    pg.goto(BASE + '/#/dictation'); pg.wait_for_timeout(1200)
+    check(dev, '听写 off (正式版): no row on 练习, #/dictation goes back to 练习', off and pg.url.endswith('#/practice'), pg.url)
+    ctx.add_cookies([PHASE1_COOKIE])
+    pg.goto(BASE + '/#/practice'); pg.reload(wait_until='networkidle'); settle(pg)
+    pg.click('#view a[href="#/dictation"]'); pg.wait_for_selector('#view .dict-levels', timeout=8000)
+    rows = pg.evaluate("() => [...document.querySelectorAll('#view .dict-levels .pc-row')].map(a => [a.getAttribute('href'), a.querySelector('.dict-n').textContent])")
+    check(dev, '听写: the levels that have something today, each with its number', any(h == '#/dictation/sentence' for h, _ in rows) and all(n for _, n in rows), rows)
+    pg.click('#view a[href="#/dictation/sentence"]'); pg.wait_for_selector('#dIn', timeout=8000)
+    box = pg.evaluate("() => { const i = document.getElementById('dIn'); return [i.getAttribute('autocorrect'), i.getAttribute('autocapitalize'), i.getAttribute('spellcheck'), document.querySelectorAll('#view .btn.primary').length, !!document.querySelector('#dPlay.primary')]; }")
+    check(dev, '听写: autocorrect, capitals and spell check off; one solid button, 播放', box == ['off', 'off', 'false', 1, True], box)
+    pg.fill('#dIn', 'the people'); pg.wait_for_timeout(100)
+    swap = pg.evaluate("() => [!!document.querySelector('#dCheck.primary'), !!document.querySelector('#dPlay.primary')]")
+    pg.click('#dCheck'); pg.wait_for_selector('#dRes .dict-res', timeout=8000)
+    res = pg.evaluate("() => { const r = document.querySelector('#dRes'); return [r.querySelector('.dict-pct').textContent, r.querySelectorAll('.dict-w').length, r.querySelectorAll('.dict-why li').length, getComputedStyle(r.querySelector('.dict-w')).color === getComputedStyle(document.body).color, document.getElementById('dBox').hidden]; }")
+    check(dev, '听写: written, 对一下 becomes the solid button; then the score, the missed words on grey with a reason each, the box put away',
+          swap == [True, False] and res[0].endswith('%') and res[1] > 0 and res[2] >= res[1] and res[3] and res[4], [swap, res])
+    l = pg.evaluate(LAYOUT_JS, True)
+    check(dev, '听写: no sideways scroll on a phone', l['overflow'] <= 1, l['overflow'])
+    check(dev, 'no script errors', not errors, errors[:3])
+    ctx.close()
+
+
 def walk_check(browser):
     """随身听's player (27-walk.js) with a made-up lesson: the lesson's two calls are answered here (a silent file), the
     听过 report goes to the server. One phone only (the group's time)."""
@@ -2946,6 +2980,7 @@ def listen_speak_run(pw):
             ctx.close()
         walk_check(browser)
         walk_shell_check(browser)
+        dictation_check(browser)
     finally:
         browser.close()
 
@@ -5775,7 +5810,7 @@ def start_run(pw):
         check(dev, '路径 on: 英语专业 · 大二 is kept (the route needs it)', said == 200, said)
         pg.goto(BASE + '/#/', wait_until='networkidle'); pg.reload(wait_until='networkidle'); settle(pg); pg.wait_for_timeout(500)
         line = pg.evaluate("(document.querySelector('.route-line') || {textContent: ''}).textContent.trim()")
-        check(dev, '路径 on: under 今日\'s button, 备考专四 · 这一段 n / 4, to 能力', bool(re.fullmatch(r'备考专四 · 这一段 \d / 4', line)), line)
+        check(dev, '路径 on: under 今日\'s button, 备考专四 · 这一段 n / 4 (or 5), to 能力', bool(re.fullmatch(r'备考专四 · 这一段 \d / [45]', line)), line)  # 5 where this server has 段落听写 to practise
         go(pg, '#/radar'); pg.wait_for_selector('.path-row', timeout=8000); pg.wait_for_timeout(400)
         route = pg.evaluate("""() => ({ title: document.querySelector('.path-card h2').textContent.trim(), stages: [...document.querySelectorAll('.path-stages li')].map(l => l.className + ':' + l.querySelector('b').textContent.trim()),
           rows: [...document.querySelectorAll('.path-row')].map(r => [r.querySelector('.t').textContent.trim(), /^\\d+ \\/ \\d+$|^做到了$/.test(r.querySelector('.r').textContent.trim()), (r.getAttribute('href') || '').startsWith('#/')]),
@@ -5789,7 +5824,7 @@ def start_run(pw):
         back = [back_label, pg.evaluate("document.querySelector('.path-stages .now b').textContent.trim()")]
         ctx.close()
         check(dev, '路径 on (as on the 内测版): under the radar, 给英语专业同学的练习路线 with 备考专四 as 现在 and four milestones, each a count and a link; the radar button still on the first screen, one solid button, 44px rows',
-              route['title'] == '给英语专业同学的练习路线' and route['stages'][:2] == ['open:打基础', 'now:备考专四'] and len(route['rows']) == 4 and all(r[1] and r[2] for r in route['rows'])
+              route['title'] == '给英语专业同学的练习路线' and route['stages'][:2] == ['open:打基础', 'now:备考专四'] and len(route['rows']) in (4, 5) and all(r[1] and r[2] for r in route['rows'])
               and '语流自编' in route['rows'][1][0] and route['first'] and route['solid'] == 1 and not route['small'] and not route['sideways'] and not errs, (route, errs[:2]))
         check(dev, '路径: 换一段 → 练表达 is 现在; its practice is not written yet, so the page says so and shows 备考专四\'s milestones',
               picked == ['练表达', '先把前面这一段补齐', True], picked)
