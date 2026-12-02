@@ -24,6 +24,11 @@
 .hb-lh{display:flex;align-items:center;gap:8px;flex:none}
 .hb-lh .hb-seg{width:118px;height:32px}
 .hb-lh .hb-seg button{font-size:14px}
+/* 中文辅助 at the top of the same card, its switch as wide as 行距's */
+.hb-zh{margin-bottom:6px}
+.hb-zh .hb-name{min-width:0}
+.hb-zh .hb-seg{flex:none;width:118px;height:32px}
+.hb-zh .hb-seg button{font-size:14px}
 .hb-slide{display:flex;align-items:center;gap:10px;margin:6px 0 0}
 .hb-a{flex:none;width:24px;text-align:center;font-size:14px;line-height:1;color:var(--muted)}
 .hb-a.big{font-size:26px;color:var(--ink2)}
