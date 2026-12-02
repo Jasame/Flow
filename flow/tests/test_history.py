@@ -436,6 +436,17 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)
 
+    def test_a_writing_feedback_record_can_be_written_again(self):  # 0025's kind write (B9: the page blanks its own copy)
+        r = {'type': 'cet', 'text': 'He go to school every day. It is good.', 'level': None,
+             'fixes': [{'from': 'He go', 'to': 'He goes', 'why': '第三人称单数', 'node': None}]}
+        self.c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) "
+                       "VALUES(1,'hist-write-00001','next-writing','write-cet','writing','f','complete',?,?,?)", (json.dumps(r), T0, T0))
+        self.c.commit()
+        got, code = hs.redo_get(self.c, 1, {'rid': ['hist-write-00001']})
+        self.assertEqual((code, got['kind'], got['say']), (200, 'write', False))
+        self.assertEqual(got['items'], [{'i': 0, 'text': 'He goes', 'from': 'He go', 'to': 'He goes'}])
+        self.assertEqual(hs.redo(self.c, 1, {'id': got['id'], 'i': 0, 'how': 'write', 'ok': True}), ({'ok': True}, 200))
+
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
         self.c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(1,'cet4','p1',8,10,'{}',600,?)", (T0 + 10,))
