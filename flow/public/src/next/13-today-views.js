@@ -66,6 +66,52 @@
     view.querySelectorAll('[data-walk-min]').forEach(a => a.addEventListener('click', () => save('flow-walk-minutes', Number(a.dataset.walkMin))));
   }
 
+  // ---- 快速回想 (按场景学 第一期 2e, the 内测版 only): the day after 随身听, a few of the words heard, which meaning? ----
+  // GET /api/next/recall (listen_words.recall: 昨天听过的 and, unnamed, ones that were not, a week on again; nothing = no
+  // line). One line above the plan, then a sheet with the questions one at a time; 跳过 is sent too, or the word comes
+  // back. 不用了 puts the line away for today on this phone. Nothing here touches the plan or its count.
+  function recallFill() {
+    const slot = document.getElementById('recallSlot'); if (!slot || !phase1On() || !S.user) return;
+    const off = load('flow-recall-off'); if (off && off === sceneDay()) return;
+    api('/api/next/recall').then(r => {
+      const items = r && Array.isArray(r.items) ? r.items : [];
+      const el = document.getElementById('recallSlot');
+      if (!items.length || !el || !el.isConnected) return;
+      el.innerHTML = `<div class="card sunk section notice recall-line" role="status"><span>${zhEn(`昨天听过的词，记得吗？一共 ${items.length} 道，选意思`, `Words you heard before: do you remember them? ${items.length} quick ${items.length === 1 ? 'question' : 'questions'}`)}</span>`
+        + `<div class="row"><button class="btn small primary" type="button" id="rcGo" data-tap="recall-start">开始</button><button class="btn small ghost" type="button" id="rcOff" data-tap="recall-off">不用了</button></div></div>`;
+      document.getElementById('rcGo').onclick = () => recallSheet(items);
+      document.getElementById('rcOff').onclick = () => { save('flow-recall-off', sceneDay()); document.getElementById('recallSlot').innerHTML = ''; };
+    }).catch(() => {});
+  }
+  function recallSheet(items) {
+    let k = 0, right = 0;
+    openSheet(`<div class="stack" id="rcBox"></div>`, card => {
+      const box = card.querySelector('#rcBox');
+      const send = (it, choice) => api('/api/next/recall', { key: it.key, choice }).catch(() => null);
+      const finish = () => {
+        box.innerHTML = `<h2 class="h2" id="sheetTitle">${zhEn('答完了', 'All done')}</h2><p>${zhEn(`${items.length} 道里答对 ${right} 道`, `${right} of ${items.length} right`)}</p><button class="btn primary" data-close type="button">${zhEn('完成', 'Done')}</button>`;
+        const el = document.getElementById('recallSlot'); if (el) el.innerHTML = '';
+      };
+      const ask = () => {
+        if (k >= items.length) return finish();
+        const it = items[k];
+        box.innerHTML = `<h2 class="h2" id="sheetTitle" lang="en" translate="no">${esc(it.text)}</h2><p class="tiny muted">${k + 1} / ${items.length}</p>
+          <div class="stack-s" role="group" aria-label="${zhEn('选意思', 'Pick the meaning')}">${it.options.map((o, i) => `<button class="btn block rc-opt" type="button" data-i="${i}">${esc(o)}</button>`).join('')}</div>
+          <button class="link small hit44" type="button" id="rcSkip">${zhEn('跳过', 'Skip')}</button>`;
+        box.querySelector('#rcSkip').onclick = async () => { await send(it, null); k++; ask(); };
+        box.querySelectorAll('.rc-opt').forEach(b => b.onclick = async () => {
+          box.querySelectorAll('.rc-opt').forEach(x => { x.disabled = true; });
+          const res = await send(it, Number(b.dataset.i)), ok = !!(res && res.correct);
+          if (ok) right++;
+          b.classList.add(ok ? 'primary' : 'ghost');
+          box.insertAdjacentHTML('beforeend', `<p class="rc-answer" role="status">${ok ? zhEn('对了', 'Right') : zhEn('正确的是：', 'The answer: ') + esc((res && res.answer) || '')}</p><button class="btn primary" type="button" id="rcNext">${k + 1 < items.length ? zhEn('下一道', 'Next') : zhEn('完成', 'Finish')}</button>`);
+          box.querySelector('#rcNext').onclick = () => { k++; ask(); };
+        });
+      };
+      ask();
+    });
+  }
+
   // ---- the parts ----
   // 这周: one sentence and the days as dots (progress_service.week and habit, in the home data); a tap opens the details
   // A number and the word beside it on one line (「目标 4 天」「正确率 74%」 at 320 wide; B8's audit item 10): the spaces
