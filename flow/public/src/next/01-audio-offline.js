@@ -283,15 +283,19 @@
 
   /* ---------- narration: pre-generated Kokoro audio + timings (sentence exact, words estimated) ---------- */
   const NAR = {
-    audio: new Audio(), meta: null, key: '', raf: 0, stopAt: null, onTick: null, onEnd: null, aac: AAC,
-    async load(id, voice, version) {
+    audio: new Audio(), meta: null, key: '', raf: 0, stopAt: null, onTick: null, onEnd: null, aac: AAC, speed: 1,
+    // speed 0.75 or 0.6: the slower reading of the same text, in the voice's own recording (内测版: /audio/s075/…, s060/…)
+    // and played at 1×; 1 (the default): the normal recording
+    eff() { return this.speed !== 1 ? 1 : TTS.rate; },  // the rate the player applies
+    async load(id, voice, version, speed) {
+      const sp = speed === 0.75 || speed === 0.6 ? speed : 1, pre = sp === 1 ? '' : sp === 0.75 ? '/s075' : '/s060';
       if (!AAC) { noAac(); return false; }  // as a text without a recording: sentence by sentence
-      const key = voice + '/' + id + '@' + version;
+      const key = voice + '/' + id + '@' + version + (sp === 1 ? '' : '@' + sp);
       if (this.key === key && this.meta) return true;
       this.stop(); this.meta = null; this.key = '';
       try {
-        this.meta = await mediaJSON(`/audio/${voice}/${encodeURIComponent(id)}.json?v=${version}`); this.key = key;
-        const net = this.net = `/audio/${voice}/${encodeURIComponent(id)}.mp4?v=${version}`;
+        this.meta = await mediaJSON(`/audio${pre}/${voice}/${encodeURIComponent(id)}.json?v=${version}`); this.key = key; this.speed = sp;
+        const net = this.net = `/audio${pre}/${voice}/${encodeURIComponent(id)}.mp4?v=${version}`;
         mediaSrc(this.audio, net);  // the copy in memory, when it was preloaded
         PRELOAD.warm(net).then(b => { if (b && this.net === net && this.audio.paused && this.audio.getAttribute('src') === net) this.audio.src = b; });
         return true;
@@ -303,7 +307,7 @@
       this.stopLoop(); this.stopAt = to; this.onTick = onTick; this.onEnd = onEnd; this.paused = false;
       const a = this.audio, asked = a.src;
       this.name();
-      claim(a); keepPitch(a, TTS.rate); a.dataset.want = '1'; a._from = from;
+      claim(a); keepPitch(a, this.eff()); a.dataset.want = '1'; a._from = from;
       try { a.currentTime = from; } catch (e) { /* not seekable yet */ }
       // Refused (WeChat: not inside a tap): say how to hear it. A file that fails is tried on the other line first
       // (mediaSwap changes the source, and that play() is the one that counts); only when none is left, give up.
@@ -847,7 +851,7 @@
     // 单句循环 there is rep 0 with loop; turned off, the app sends the page's own back. An older app sends none: false.
     takeKnobs(d, r) {
       if (!d || typeof d.rate !== 'number' || !(d.rate > 0)) return false;
-      if (d.rate !== TTS.rate) { TTS.rate = d.rate; save('flow-next-rate', TTS.rate); NAR.audio.playbackRate = TTS.rate; }
+      if (d.rate !== TTS.rate) { TTS.rate = d.rate; save('flow-next-rate', TTS.rate); NAR.audio.playbackRate = NAR.eff(); }
       if (typeof d.rep === 'number' && d.rep >= 0 && r.setRep) r.setRep(d.rep);
       this.sent = JSON.stringify(this.knobs(r));
       if (r.onKnobs) r.onKnobs();
@@ -1064,7 +1068,10 @@
       r.n += 1;
       if (!(rep === 0 || r.n < rep)) {
         r.n = 0; r.i += 1;
-        if (r.i >= r.texts.length) { this.finish(); return; }
+        // 段落循环 (o.range → {lo, hi}): past its last sentence, back to its first; else the end of the text
+        const ab = r.range ? r.range() : null;
+        if (ab && r.i > ab.hi) r.i = ab.lo;
+        else if (r.i >= r.texts.length) { this.finish(); return; }
         this.save();
       }
       const tok = r.tok;
