@@ -21,12 +21,14 @@
     blocks.push(['card_review', '复习卡', two(['simple', '简洁'], ['detailed', '详细']), KNOW.view('review')]);
     blocks.push(['know', '背单词「认识」在', two(['left', '左边'], ['right', '右边']), KNOW.side()]);
     blocks.push(['tap', '点卡片作答', two(['on', '开'], ['off', '关']), KNOW.tap() ? 'on' : 'off']);  // until chosen: this device's own (a finger on, a mouse off)
+    // 中文辅助 (07-prefs.js): drawn in the 字号和行距 card, how the text is shown (a card of its own is a fourth row)
+    const zhRow = ['zh', '中文辅助（每句下面有中文）', two(['on', '开'], ['off', '关']), zhHelp() ? 'on' : 'off'];
     const at = Math.max(0, TEXT_SIZES.findIndex(x => x[0] === TEXT.size));
     // 界面语言 on the title row's right (语流 E1, 07-lang.js): 中文 | English
     view.innerHTML = `<div class="hb-top"><h1 class="h1 hb-h"><a class="hb-back" href="#/me" aria-label="返回我的">‹</a>使用习惯</h1>${typeof langSwitchHTML === 'function' ? langSwitchHTML() : ''}</div>
       <div class="hb-grid">${blocks.map(([key, name, opts, cur]) => `<div class="hb-card"><span class="hb-name" id="hb-${key}">${esc(name)}</span>
         <div class="hb-seg" role="radiogroup" aria-labelledby="hb-${key}">${opts.map(([v, l]) => `<button type="button" role="radio" data-hb="${key}" data-v="${v}" aria-checked="${v === cur}">${key === 'accent' ? `<i class="hb-dot" data-c="${v}" aria-hidden="true"></i>` : ''}${esc(l)}</button>`).join('')}</div></div>`).join('')}</div>
-      <div class="hb-card hb-size"><div class="hb-row hb-zh"><span class="hb-name" id="hb-zh">中文辅助（每句下面有中文）</span><span class="hb-seg" role="radiogroup" aria-labelledby="hb-zh">${[['on', '开'], ['off', '关']].map(([v, l]) => `<button type="button" role="radio" data-hb="zh" data-v="${v}" aria-checked="${v === (zhHelp() ? 'on' : 'off')}">${l}</button>`).join('')}</span></div>
+      <div class="hb-card hb-size"><div class="hb-row hb-zh"><span class="hb-name" id="hb-${zhRow[0]}">${esc(zhRow[1])}</span><span class="hb-seg" role="radiogroup" aria-labelledby="hb-${zhRow[0]}">${zhRow[2].map(([v, l]) => `<button type="button" role="radio" data-hb="${zhRow[0]}" data-v="${v}" aria-checked="${v === zhRow[3]}">${l}</button>`).join('')}</span></div>
         <div class="hb-row"><span class="hb-name"><span id="hbSizeN">字号</span> · <b id="hbSizeV">${TEXT_SIZES[at][1]}</b></span>
           <span class="hb-lh"><span class="hb-name" id="hb-lh">行距</span><span class="hb-seg" role="radiogroup" aria-labelledby="hb-lh">${TEXT_LH.map(([v, l]) => `<button type="button" role="radio" data-hb="lh" data-v="${v}" aria-checked="${v === TEXT.lh}">${esc(l)}</button>`).join('')}</span></span></div>
         <div class="hb-slide"><span class="hb-a" aria-hidden="true">A</span>
