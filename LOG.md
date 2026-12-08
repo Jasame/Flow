@@ -2044,3 +2044,10 @@
   - #710 AI 内容统一用「AI生成」「AI合成」小标记（单词、听和说、今日和计划、开局和考试、AI、操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48038262481
+
+### b250 · 2026-12-08 18:47
+- main `eb07a4a`，构建 `5d0e0c0`
+- 新合并的 PR（自 b249 起）：
+  - #719 雅思写作练习：没登录也能看题目和写，交的时候再登录（测试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48043079053
