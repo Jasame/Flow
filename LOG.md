@@ -2102,3 +2102,10 @@
   - #731 背词计划减负：词书两行白卡，新词三个一排，单词每天四格（单词、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 9 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48079611831
+
+### b257 · 2026-12-08 22:45
+- main `0fc1184`，构建 `d83b654`
+- 新合并的 PR（自 b256 起）：
+  - #733 CI：网站测试固定走 GitHub 的机器，界面测试留在 MSI（修 main）（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48082656699
