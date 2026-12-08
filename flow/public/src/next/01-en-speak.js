@@ -34,7 +34,7 @@
     '像考场一样开口说：Part 1 日常问答；Part 2 话题卡，准备 1 分钟，说 1–2 分钟。': 'Speak as in the test. Part 1: everyday questions. Part 2: a cue card, 1 minute to prepare, 1–2 minutes to talk.',
     '怎么评分': 'How it is scored', '说完按雅思口语的四项标准（流利与连贯、词汇、语法、发音）给出估计分和改法。': 'After you speak, you get estimated scores on the 4 IELTS criteria (fluency and coherence, vocabulary, grammar, pronunciation) and how to improve.',
     'AI 估计，练习用，不是官方成绩。题目是语流原创的练习题，不是真题。': "AI estimates for practice, not official scores. The questions are Flow's own, not real test questions.",
-    'Part 1 · 日常问答': 'Part 1 · Everyday questions', '每个话题 4 个问题，大约 3 分钟。模拟考官不打断你，每句下面可以看「这句可以更好」。': '4 questions per topic, about 3 minutes. The mock examiner does not interrupt; under each answer you can open “A better way”.',
+    'Part 1 · 日常问答': 'Part 1 · Everyday questions', '每个话题 4–5 个问题，大约 3 分钟。模拟考官不打断你，每句下面可以看「这句可以更好」。': '4–5 questions per topic, about 3 minutes. The mock examiner does not interrupt; under each answer you can open “A better way”.',
     'Part 2 · 话题卡': 'Part 2 · Cue cards', '准备 1 分钟（可以记关键词），时间到自动开始录音，最多说 2 分钟。': '1 minute to prepare (notes allowed), then recording starts by itself. Speak for up to 2 minutes.',
     '没有这个练习。': 'No such practice.',
     // ielts_speaking.PART2: the cue cards' names

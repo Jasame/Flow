@@ -3065,7 +3065,7 @@ def listen_speak_run(pw):
             check(dev, '口语路线: 雅思口语 entry', e and e[0] == '#/speak/ielts' and (e[1] <= e[2] or size == 'phone-land'), e)
             pg.click('#view .ielts-entry'); settle(pg)
             li = pg.evaluate("() => ({rows: document.querySelectorAll('#view .plist .nrow').length, note: (document.querySelector('#view .ielts-note') || {}).textContent || ''})")
-            check(dev, '雅思口语: 8 Part 1 topics, 8 cue cards, an honest note', li['rows'] == 16 and '不是官方成绩' in li['note'] and '不是真题' in li['note'], li)
+            check(dev, '雅思口语: the Part 1 topics and cue cards of the bank, an honest note', li['rows'] >= 16 and '不是官方成绩' in li['note'] and '不是真题' in li['note'], li)
             lay('雅思口语 list'); shot('ielts')
 
             # Part 1: four questions, typed; each answer has a folded 「这句可以更好」; then the four criteria

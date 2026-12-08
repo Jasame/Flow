@@ -54,6 +54,11 @@ B65 = {
 }
 
 
+def other_bytes(data):
+    """Other bytes of the same length: only a hash can tell them from `data`."""
+    return data[:-1] + (b'X' if data[-1:] != b'X' else b'Y')
+
+
 def b64(data):
     return base64.b64encode(hashlib.sha256(data).digest()).decode()
 
@@ -72,17 +77,33 @@ def load(beta):
 
 
 class CDN:
-    """jsDelivr as the server sees it: the request files by tag, the commit's files and their listing by commit."""
+    """jsDelivr as the server sees it: the request files by tag, the commit's files and their listing by commit. GitHub:
+    its tree of the commit and its copy of the commit's files (`github`, or `github_files` for the copies; None: 404 for
+    both), asked when jsDelivr's listing fails (`listing_down`: the HTTP status it answers with)."""
 
-    def __init__(self, tags, files=None, listed=None):
+    def __init__(self, tags, files=None, listed=None, github=None, listing_down=None, github_files=None):
         self.tags, self.files = tags, dict(FILES if files is None else files)
         self.listed = dict(self.files if listed is None else listed)
+        self.github, self.listing_down = github, listing_down
+        self.github_files = github if github_files is None else github_files
         self.asked = []
 
     def fetch(self, url, timeout=40):
         self.asked.append(url)
         if url.startswith('https://data.jsdelivr.com/'):
+            if self.listing_down:
+                raise urllib.error.HTTPError(url, self.listing_down, 'down', {}, None)
             return json.dumps({'files': [{'name': '/' + p, 'hash': b64(b), 'size': len(b)} for p, b in self.listed.items()]}).encode()
+        if url.startswith(('https://api.github.com/', 'https://raw.githubusercontent.com/')):
+            if self.github is None:
+                raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
+            if url.startswith('https://api.github.com/'):
+                assert url == f'https://api.github.com/repos/Jasame/Flow/git/trees/{SHA}?recursive=1', url
+                return json.dumps({'tree': [{'path': p, 'type': 'blob', 'size': len(b), 'sha': hashlib.sha1(b'blob %d\0' % len(b) + b).hexdigest()}
+                                            for p, b in self.github.items()], 'truncated': False}).encode()
+            ref, path = url.split('/raw.githubusercontent.com/Jasame/Flow/', 1)[1].split('/', 1)
+            assert ref == SHA, url  # GitHub's copy, like jsDelivr's, by the commit
+            return self.github_files[path]
         ref, path = url.split('/gh/Jasame/Flow@', 1)[1].split('/', 1)
         found = self.files.get(path) if ref == SHA else self.tags.get(ref, {}).get(path)
         if found is None:
@@ -90,7 +111,7 @@ class CDN:
         return found
 
     def from_commit(self):
-        return [u for u in self.asked if f'@{SHA}' in u]
+        return [u for u in self.asked if f'@{SHA}' in u or f'/{SHA}' in u]
 
 
 class Signing(unittest.TestCase):
@@ -297,6 +318,43 @@ class Signing(unittest.TestCase):
         st, ran = self.deploy(mod, cdn)
         self.assertEqual((st['result'], len(ran)), ('DEPLOYED', 1), st)
         self.assertFalse([u for u in cdn.asked if 'qa-audio' in u])
+
+    def test_when_jsdelivr_cannot_list_github_does_and_the_signed_list_still_decides(self):
+        """jsDelivr's listing down (2026-12-08): GitHub's tree of the commit and GitHub's copy of each tool, each still
+        checked against its line in the signed TOOLS; a tool that is not that one, wherever it came from, stops it."""
+        self.need_keygen()
+        self.pin('beta')
+        mod = load(True)
+        cdn = CDN({'b9': self.signed('b9', 'beta', 'flow-beta-release')}, github=FILES, listing_down=503)
+        st, ran = self.deploy(mod, cdn)
+        self.assertEqual((st['result'], st['signature'], st.get('listed_by')), ('DEPLOYED', 'ok', 'github'), st)
+        self.assertEqual(ran, [FILES['tools/flow-pull.sh']])
+        self.assertEqual((self.home / 'flow-autodeploy.py').read_bytes(), FILES['tools/flow-autodeploy.py'])
+        files = [u for u in cdn.asked if '/tools/' in u]
+        self.assertTrue(files and all(u.startswith('https://raw.githubusercontent.com/') for u in files), files)
+        for n, path in ((10, 'tools/flow-pull.sh'), (11, 'tools/flow-autodeploy.py')):  # numbered above the one installed
+            with self.subTest(path):
+                swapped = {**FILES, path: other_bytes(FILES[path])}
+                cdn = CDN({f'b{n}': self.signed(f'b{n}', 'beta', 'flow-beta-release')}, files=swapped, github=swapped, listing_down=503)
+                st, ran = self.deploy(mod, cdn, n=n)
+                self.assertEqual(st['result'], 'ABORT_FETCH', st)
+                self.assertIn(f'{path}: content does not match TOOLS', st['error'])
+                self.assertEqual((ran, self.replaced), ([], []))
+        cdn = CDN({'b12': self.signed('b12', 'beta', 'flow-beta-release')}, listing_down=503)  # GitHub down too
+        st, ran = self.deploy(mod, cdn, n=12)
+        self.assertEqual((st['result'], ran, self.replaced), ('ABORT_FETCH', [], []), st)
+        self.assertIn('listing', st['error'])
+
+    def test_without_signatures_github_s_tree_is_the_listing_files_are_checked_against(self):
+        mod = load(True)  # no line for the site
+        swapped = {**FILES, 'tools/flow-pull.sh': other_bytes(FILES['tools/flow-pull.sh'])}
+        cdn = CDN({'b9': {'REQUEST': self.request('b9')}}, files=swapped, github=FILES, listing_down=504)
+        st, ran = self.deploy(mod, cdn)  # jsDelivr's mirrors serve another flow-pull.sh: GitHub's, the listed one, is taken
+        self.assertEqual((st['result'], st.get('listed_by'), ran), ('DEPLOYED', 'github', [FILES['tools/flow-pull.sh']]), st)
+        cdn = CDN({'b10': {'REQUEST': self.request('b10')}}, files=swapped, github=FILES, github_files=swapped, listing_down=504)
+        st, ran = self.deploy(mod, cdn, n=10)  # no copy anywhere is the one GitHub listed
+        self.assertEqual((st['result'], ran), ('ABORT_FETCH', []), st)
+        self.assertIn('content does not match the listing', st['error'])
 
     def test_the_tool_list_must_be_the_one_signed_and_complete(self):
         self.need_keygen()

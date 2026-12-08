@@ -46,7 +46,8 @@ branch and tags it `r<N>`. The server needs nothing new: it deploys the build co
 machine needs Python 3.11 with Playwright for the PDF (`FLOW_PLAYWRIGHT_PYTHON` names one); the 内测版 release
 takes about a minute longer for it. On the server,
 `flow-autodeploy.timer` runs `flow-autodeploy.py` every minute: it asks jsDelivr for the next tag only
-(the server cannot reach GitHub; a new tag is never cached, branch heads are), takes `flow-pull.sh` and the
+(through jsDelivr: a new tag is never cached, branch heads are; GitHub itself only lists a commit's files when
+jsDelivr cannot), takes `flow-pull.sh` and the
 test from that commit (sha256-checked), deploys (per-file sha256, manifest, backup, health checks, automatic
 rollback), runs `qa_e2e.py` when asked, and writes the outcome to `data/deploy-status.json`, served at
 `/api/deploy-status`. `deploy.sh` waits for it and exits non-zero if the deploy or the test failed.
