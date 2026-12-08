@@ -29,3 +29,12 @@
 {content:"";position:absolute;left:50%;top:50%;width:100%;height:100%;min-width:44px;min-height:44px;transform:translate(-50%,-50%)}
 :where(#view) details:not(.better)>summary:not(:has(a,button,input,select))::before,:where(#sheet) details:not(.better)>summary:not(:has(a,button,input,select))::before
 {/* compat-ok: before iOS 15.4 fold titles keep their own tap size */content:"";position:absolute;left:50%;top:50%;width:100%;height:100%;min-width:44px;min-height:44px;transform:translate(-50%,-50%)}
+
+/* an iPhone SE (667 high): the one button whole above the tabs on the first screen, not half under the see-through bar
+   (B8's comfort audit 5): a little less room around the two blocks; the button still 48 high */
+@media (max-height:700px){
+  .out1{gap:6px}
+  .card.flat.task.out-card{padding-bottom:8px;gap:4px}
+  .out-write{padding-top:8px;padding-bottom:6px}
+  .out-go{min-height:48px}
+}
