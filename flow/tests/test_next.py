@@ -39,6 +39,53 @@ class NextServiceTests(unittest.TestCase):
         self.assertEqual(h['profile']['themes'], ['work']); self.assertTrue(all(x['theme'] == 'work' for x in h['today']))
         self.assertEqual(nx.save_profile(self.c, 1, {'level': 'Z9'})[1], 400)
 
+    def test_minutes_and_exam_date_chosen_in_the_steps_are_kept(self):
+        """新手引导缩短 (PRODUCT-CHANGES 2): the steps send 每天大概多久 and the exam's date only when chosen; 我的 says 还没设
+        until then (minutes_set), and a page that sends the profile back as it had it does not make it chosen."""
+        p = nx.save_profile(self.c, 1, {'goals': ['daily'], 'target': 'B1'})[0]['profile']
+        self.assertEqual((p['minutes'], p['minutes_set']), (10, False))  # 10 for the plan meanwhile, not chosen
+        exam = __import__('exam_sprint').available()[0]
+        day = (datetime.date.today() + datetime.timedelta(days=60)).isoformat()
+        out, st = nx.save_profile(self.c, 1, {'goals': ['exam'], 'target': 'B2', 'level': 'B1', 'level_source': 'guess', 'exam': exam, 'exam_date': day, 'minutes': 20})
+        self.assertEqual(st, 200, out)
+        p = out['profile']
+        self.assertEqual((p['minutes'], p['minutes_set'], p['exam'], p['exam_date']), (20, True, exam, day))
+        self.assertEqual(nx.save_profile(self.c, 1, {**p, 'level': 'A2'})[0]['profile']['minutes'], 20)  # 用 A2 开始学: kept
+        self.assertTrue(nx.profile(self.c, 1)['minutes_set'])
+        q = nx.save_profile(self.c, 2, {'goals': ['work'], 'target': 'B2'})[0]['profile']
+        q = nx.save_profile(self.c, 2, {**q, 'level': 'B2'})[0]['profile']  # 换到 B2 (posts the profile back)
+        self.assertFalse(q['minutes_set'])
+        self.assertTrue(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 10})[0]['profile']['minutes_set'])  # 10 chosen by hand
+        self.assertEqual(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 7})[0]['profile']['minutes'], 10)  # not one of MINUTES
+
+    def test_zero_start_chinese_help_and_an_untested_level(self):
+        """「我是零基础，从头开始」 (PRODUCT-CHANGES 3): A2, 中文辅助 kept with the account (使用习惯 zh), the sentences' Chinese
+        that is kept already in the material (no AI asked), 还没测 until a test, the levels in plain words."""
+        p = nx.save_profile(self.c, 1, {'goals': ['daily'], 'target': 'A2', 'level': 'A2', 'level_source': 'guess'})[0]['profile']
+        self.assertEqual((p['level'], p['target'], p['level_source']), ('A2', 'A2', 'guess'))
+        self.assertFalse(nx.zh_help(p))
+        self.assertEqual(nx.set_prefs(self.c, 1, {'zh': 'on'}), ({'prefs': {'zh': 'on'}}, 200))
+        self.assertTrue(nx.zh_help(nx.profile(self.c, 1)))
+        self.assertEqual(nx.set_prefs(self.c, 1, {'zh': 'maybe'})[1], 400)
+        self.assertTrue(nx.home(self.c, 1, 'B1')['level_guess'])  # 还没测: 今日 offers 测词汇量
+        pid = nx.home(self.c, 1, 'A2')['today'][0]['id']
+        ss = nx.material(self.c, 1, pid)[0]['sentences']
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, ss[0], 'B1', json.dumps({'translation': '别的档的译文'}), 0))
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, ss[0], 'A2', json.dumps({'translation': '第一句的中文'}), 0))
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, ss[1], 'B2@en', json.dumps({'translation': '第二句的中文'}), 0))
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, 'Not in this text.', 'A2', json.dumps({'translation': '无关'}), 0))
+        self.c.commit()
+        with patch('chat_service.request_model', side_effect=AssertionError('no AI when the page opens')):
+            m, st = nx.material(self.c, 1, pid)
+        self.assertEqual(st, 200)
+        self.assertEqual(m['sentence_zh'], {ss[0]: '第一句的中文', ss[1]: '第二句的中文'})  # this level's first; only this text's
+        __import__('ability_radar').record(self.c, 1, 'vocab', 30, {'estimate': 1500})  # 测词汇量 taken
+        self.assertFalse(nx.home(self.c, 1, 'B1')['level_guess'])
+        meta = nx.meta()
+        self.assertEqual({t['id']: t['label'] for t in meta['targets']},
+                         {'A2': '能看懂简单句子', 'B1': '能读日常短文', 'B2': '能读一般文章、开会交流', 'C1': '能读专业和长文章'})
+        self.assertEqual(next(l for l in meta['levels'] if l['id'] == 'A2')['plain'], '能看懂简单句子')
+
     def test_daily_picks_are_stable_within_a_day_and_skip_finished_material(self):
         a = [x['id'] for x in nx.home(self.c, 1, 'B1')['today']]
         self.assertEqual(a, [x['id'] for x in nx.home(self.c, 1, 'B1')['today']])
@@ -703,6 +750,44 @@ class SentenceSplitTests(unittest.TestCase):
         self.assertEqual(json.loads(out), list(self.CASES.values()))
 
 
+class GoalFrontTests(unittest.TestCase):
+    """PRODUCT-CHANGES 1: 全部材料's 话题 starts at the main 学习目的's theme until the learner picks one (05-data.js
+    libDefault, 80-library.js), and a guest's goal goes with the home request (00-head.js guestQuery, 02-shell.js)."""
+
+    def run_js(self, body):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = Path(app.ROOT) / 'public' / 'src' / 'next'
+        data, head = (src / '05-data.js').read_text(encoding='utf-8'), (src / '00-head.js').read_text(encoding='utf-8')
+        fns = (_re.search(r'  const GOAL_THEME = .*?;\n', data).group(0) + _re.search(r'  function libDefault\(.*?\n  }\n', data, _re.S).group(0)
+               + _re.search(r'  function libraryPath\(.*?\n  }\n', data, _re.S).group(0) + _re.search(r'  function guestQuery\(.*?\n  }\n', head, _re.S).group(0))
+        js = ('let S = {}, stored = {}; const load = k => k in stored ? JSON.parse(stored[k]) : null; const sessionStorage = {getItem: () => null};'
+              'const hasProfile = () => true, level = () => "B1";' + fns + body)
+        return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+    def test_library_topic_follows_the_goal_until_picked(self):
+        out = self.run_js('const r = []; for (const g of ["work", "exam", "daily", "media", ""]) { S = {guest: {level: "B1", goal: g}}; r.push(libDefault().theme); }'
+                          'S = {user: {id: 1}, home: {profile: {goal: "work"}}}; r.push(libraryPath());'
+                          'stored["flow-next-lib-theme"] = JSON.stringify(""); r.push(libDefault().theme);'  # picked 全部话题: kept
+                          'stored["flow-next-lib-theme"] = JSON.stringify("travel"); r.push(libDefault().theme);'
+                          'console.log(JSON.stringify(r));')
+        self.assertEqual(out, ['work', 'campus', 'life', '', '', '/api/next/library?level=B1&theme=work&page=1&featured=1', '', 'travel'])
+        for k in ('work', 'campus', 'life'):
+            self.assertIn(k, nx.THEMES)
+        lib = (Path(app.ROOT) / 'public' / 'src' / 'next' / '80-library.js').read_text(encoding='utf-8')
+        self.assertIn('f = f || saved || libDefault();', lib)  # the page and the preload ask the same address
+        self.assertIn("save('flow-next-lib-theme', e.target.value)", lib)  # the learner's pick is kept
+
+    def test_guest_goal_goes_with_the_home_request(self):
+        out = self.run_js('S = {guest: {level: "A2", goal: "work"}}; const a = [guestQuery(true, true), guestQuery(true), guestQuery(false)];'
+                          'S = {user: {id: 1}, guest: {goal: "work"}}; a.push(guestQuery(true, true)); console.log(JSON.stringify(a));')
+        self.assertEqual(out, ['?level=A2&goal=work', '?level=A2', '&level=A2', ''])
+        shell = (Path(app.ROOT) / 'public' / 'src' / 'next' / '02-shell.js').read_text(encoding='utf-8')
+        self.assertIn("api('/api/next/home' + guestQuery(true, true))", shell)
+        self.assertIn("'level','themes','goal'", (Path(app.ROOT) / 'app.py').read_text(encoding='utf-8'))  # signed in, the profile decides
+
+
 class EmailLinesTests(unittest.TestCase):
     """读 shows an email's greeting and sign-off on their own lines (22-study-read.js emailLines, wordSpans' <br>)."""
 
@@ -726,3 +811,101 @@ class EmailLinesTests(unittest.TestCase):
         self.assertEqual(article, [ls[0], False])  # only emails
         self.assertIn('Daniel</span>,<br><span', html)
         self.assertEqual(len(first[0]), len(ls[0]))  # word offsets unchanged
+
+
+class IntroStepsTests(unittest.TestCase):
+    """新手引导缩短 (PRODUCT-CHANGES 2, 08-intro.js): the setting steps end on 都设好了, the places only when asked for;
+    the profile they save carries the minutes and exam date chosen; 我的 says 还没设 for minutes never chosen."""
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def node(self, js):
+        import shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+    def test_which_steps_are_played(self):
+        import re as _re
+        src = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        fn = _re.search(r'  function introSteps\(.*?\n  }\n', src, _re.S).group(0)
+        tour = _re.search(r'  const introTour = .*?\n', src).group(0)
+        js = ('const INTRO_ART = new Proxy({}, { get: () => () => "" }); const KNOW = { side: () => "right" }; const zhEn = zh => zh; const phase1On = () => false;' + tour + fn +
+              'const ids = a => a.map(s => s.id); console.log(JSON.stringify([ids(introSteps(true)), ids(introSteps(false)), ids(introSteps(false, true)), ids(introSteps(false, false, "exam"))]));')
+        setup, first, again, half = self.node(js)
+        self.assertEqual(setup, ['hello', 'goals', 'aim', 'pace', 'ready'])  # a new learner: the choices, then 都设好了
+        self.assertEqual(first, ['ready'])  # an account with its goals already
+        self.assertEqual(len(again), 10); self.assertNotIn('ready', again)  # 我的 → 帮助: the places
+        self.assertEqual(half, ['ready'] + again)  # left on a place half way: the places after 都设好了 again
+        self.assertIn('data-intro="places"', src); self.assertIn('看看各个地方（1 分钟）', src)
+
+    def test_the_steps_save_what_was_chosen(self):
+        src = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        self.assertNotIn('minutes: 10', src); self.assertNotIn("exam_date: ''", src)
+        self.assertIn("exam_date: exam ? st.date : ''", src)
+        self.assertIn('...(st.minutes ? { minutes: st.minutes } : {})', src)
+        self.assertIn('data-im="${m}"', src)  # 每天大概多久: 5 / 10 / 20 / 30
+        self.assertIn('const INTRO_MINUTES = [5, 10, 20, 30];', src)
+
+    def test_me_says_minutes_not_set_and_the_exam(self):
+        import re as _re
+        start = (self.SRC / '09-start.js').read_text(encoding='utf-8')
+        fn = _re.search(r'  const minutesSet = .*?\n', start).group(0)
+        got = self.node(fn + 'console.log(JSON.stringify([minutesSet({minutes: 10, minutes_set: false}), minutesSet({minutes: 20, minutes_set: true}), minutesSet({minutes: 20}), minutesSet({}), minutesSet(null)]));')
+        self.assertEqual(got, [False, True, True, False, False])
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn("minutesSet(p) ? `每天 ${p.minutes} 分钟` : '每天多久还没设'", me)
+        self.assertIn('p.exam && examShort(p.exam)', me)
+        self.assertNotIn('每天 ${p.minutes || 10} 分钟', me)
+        self.assertIn("'每天多久还没设': 'Daily time not set'", (self.SRC / '01-en-me.js').read_text(encoding='utf-8'))
+
+
+class ZhHelpPageTests(IntroStepsTests):
+    """中文辅助 on the pages (PRODUCT-CHANGES 3): kept like the other 使用习惯 (07-prefs.js), the zero start turning it on,
+    each sentence's Chinese under it on 听 and 读 when on (and nothing when off), 还没测 and 测词汇量 for a level never measured."""
+
+    def test_sentence_chinese_only_when_on(self):
+        import re as _re
+        src = (self.SRC / '21-study-listen.js').read_text(encoding='utf-8')
+        fns = _re.search(r'    const sentZh = .*?\n    const zhHelpNote = .*?\n.*?\n', src, _re.S).group(0)
+        js = ('const esc = s => s; let on = false; const zhHelp = () => on; const m = {sentence_zh: {"A b.": "甲乙。"}};' + fns +
+              'const off = [sentZh("A b.", "line-zh"), zhHelpNote(["A b.", "C d."])]; on = true;'
+              'console.log(JSON.stringify([off, sentZh("A b.", "line-zh"), sentZh("C d.", "sent-zh"), zhHelpNote(["A b.", "C d."]), zhHelpNote(["A b."])]));')
+        off, one, none, note, full = self.node(js)
+        self.assertEqual(off, ['', ''])
+        self.assertEqual(one, '<span class="line-zh" data-zh lang="zh-CN">甲乙。</span>')
+        self.assertEqual(none, '')
+        self.assertIn('有的句子还没有中文', note); self.assertEqual(full, '')
+        self.assertIn("${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div>", src)  # 听: in the line (blurred in 只听不看)
+        read = (self.SRC / '22-study-read.js').read_text(encoding='utf-8')
+        self.assertIn("${sentZh(s, 'sent-zh')}", read); self.assertIn("zhHelp() ? ' zh-help' : ''", read)
+        # 只听不看 blurs the line: its Chinese too, whose own colour came after the blur's and kept it readable
+        css = (self.SRC / '10-pages.css').read_text(encoding='utf-8')
+        self.assertGreater(css.index('.line .txt.blind .line-zh{color:transparent}'), css.index('.line-zh,.sent-zh{'))
+        self.assertIn('.line-zh,.sent-zh{-webkit-user-select:none;user-select:none;', css)  # a selection to save never takes the Chinese line
+
+    def test_kept_like_the_other_habits_and_turned_on_by_the_zero_start(self):
+        prefs = (self.SRC / '07-prefs.js').read_text(encoding='utf-8')
+        self.assertIn("localStorage.getItem('flow-zh-help')", prefs)
+        self.assertIn("function setZhHelp(on) { PREF_IO.zh.put(on ? 'on' : 'off'); prefSave('zh', on ? 'on' : 'off'); }", prefs)
+        self.assertIn("['zh', '中文辅助（每句下面有中文）'", (self.SRC / '81-habits.js').read_text(encoding='utf-8'))
+        intro = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        self.assertIn("if (st.zero) { st.target = 'A2'; st.picked = true; }", intro)
+        self.assertIn('if (st.zero) setZhHelp(true);', intro)
+        self.assertIn("'我是零基础，从头开始'", intro)
+        self.assertIn('if (zero) setZhHelp(true);', (self.SRC / '09-start.js').read_text(encoding='utf-8'))
+
+    def test_a_level_never_measured_says_so(self):
+        import re as _re
+        start = (self.SRC / '09-start.js').read_text(encoding='utf-8')
+        un = _re.search(r'  const levelUntested = .*?\n', start).group(0)
+        guess = _re.search(r'  function levelGuessHTML\(h\) \{.*?\n  }\n', start, _re.S).group(0)
+        js = ('const esc = s => s; const load = () => 0; let S = {user: null};' + un + guess +
+              'const g = [levelUntested({level_source: "guess"}), levelUntested({level_source: "self"})];'
+              'S = {user: {id: 1}, home: {level_guess: true}}; g.push(levelUntested({level_source: "placed"})); S.home.level_guess = false; g.push(levelUntested({level_source: "guess"}));'
+              'console.log(JSON.stringify([g, levelGuessHTML({level_guess: true, level: "A2"}), levelGuessHTML({level_guess: false, level: "A2"})]));')
+        un_, notice, none = self.node(js)
+        self.assertEqual(un_, [True, False, True, False])
+        self.assertIn('现在的水平还没测，文章先按 A2 挑', notice); self.assertIn('href="#/vocab/test"', notice); self.assertIn('测词汇量（约 3 分钟）', notice)
+        self.assertEqual(none, '')
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn("untested ? '水平还没测'", me); self.assertIn("(untested ? '还没测' : lv.id)", me)

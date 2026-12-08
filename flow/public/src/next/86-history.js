@@ -123,6 +123,73 @@
     const finish = () => { closeSheet(); toast(right === gaps.length ? `${gaps.length} 处都自己改对了` : `${gaps.length} 处里自己改对了 ${right} 处`); after(); };
     step();
   }
+  // 改完再说一遍 (情景对话; the user, 2026-12-01: 被改的 2–3 句再说一遍). Under a talk's feedback and on its record: the
+  // learner's own sentences as they are after the correction (the server gives them), one at a time in a sheet: hear
+  // it, say it, hear yourself. No marking by default (the learner compares by ear; the try is kept as 重说了);
+  // 「让 AI 听一下」 is a small link that costs one AI use (history_service.resay: written down and compared word by word).
+  // The recorder is the shared one (MIC, 70-learner.js; B3): the first use of the microphone opens its own sheet, which
+  // brings this one back; closing the sheet stops the microphone and any sound, which closeSheet does not.
+  const resayLine = done => { const n = done.filter(d => d.how === 'say').length; return n ? `重说了 ${n} 句` : ''; };
+  async function redoSayOffer(host, ref) {
+    if (!host || !S.user) return;
+    let r;
+    try { r = await api('/api/next/history/redo?' + (ref.id ? 'id=' + encodeURIComponent(ref.id) : 'rid=' + encodeURIComponent(ref.rid))); } catch (e) { return; }
+    if (!r || !r.say || !host.isConnected) return;
+    const items = (r.items || []).filter(it => it && it.text).slice(0, 3); if (!items.length) return;
+    const done = r.done || [];
+    const draw = () => {
+      host.innerHTML = `<div class="redo-offer"><button class="btn block" type="button" id="resayGo" data-tap="redo-say">把改过的 ${items.length} 句再说一遍</button>${resayLine(done) ? `<p class="tiny muted redo-done">${resayLine(done)}</p>` : ''}</div>`;
+      host.querySelector('#resayGo').onclick = () => resaySheet(r.id, items, done, draw);
+    };
+    draw();
+  }
+  function resaySheet(id, items, done, after) {
+    let k = 0, said = 0;
+    const quiet = () => { MIC.stop(); TTS.stop(); CLIP.stop(); };
+    const note = (i, ok) => { const at = done.findIndex(d => d.i === i && d.how === 'say'), row = { i, how: 'say', ok }; if (at < 0) done.push(row); else done[at] = row; };
+    const step = () => {
+      const it = items[k]; let url = '', heard = false;
+      openSheet(`<div class="stack resay"><h2 class="h2" id="sheetTitle">再说一遍</h2><p class="tiny muted">第 ${k + 1} 句，共 ${items.length} 句 · 这是你那句话改好以后的样子，先听，再自己说。</p>
+        <p class="redo-s" lang="en" translate="no">${esc(it.text)}</p>
+        <div class="resay-keys"><button class="btn small" type="button" id="rsModel">听示范</button>${recBtn('rsRec', '录音', true)}<button class="btn small" type="button" id="rsMine" disabled>听我说的</button></div>
+        <p class="redo-res" id="rsRes" role="status"></p>
+        <button class="hist-link" type="button" id="rsAI" hidden data-tap="redo-say-ai">让 AI 听一下 · 算 1 次 AI 次数</button>
+        ${aiVoiceNote('示范由 AI 合成')}
+        <button class="btn primary block" type="button" id="rsNext">${k + 1 < items.length ? '下一句' : '说完了'}</button><button class="btn ghost block" type="button" data-close>先不说了</button></div>`, card => {
+        const here = () => card.isConnected && !!card.querySelector('#rsRec') && card.querySelector('.redo-s').textContent === it.text;
+        const res = card.querySelector('#rsRes'), rec = card.querySelector('#rsRec'), mine = card.querySelector('#rsMine'), ai = card.querySelector('#rsAI');
+        let blob = null;
+        // the sheet closed any way (a button, the backdrop, Escape, another sheet): the microphone and the sound stop
+        const watch = new MutationObserver(() => { if (sheetEl.hidden || !here()) { quiet(); if (url) URL.revokeObjectURL(url); watch.disconnect(); } });
+        watch.observe(sheetEl, { attributes: true, attributeFilter: ['hidden'] }); watch.observe(sheetCard, { childList: true });
+        card.querySelector('#rsModel').onclick = () => { MIC.stop(); CLIP.stop(); TTS.say(it.text); };
+        rec.onclick = () => {
+          if (!MIC.busy() && !micReady(step)) return;  // the microphone's own sheet took this one's place: its button reopens this sentence
+          MIC.toggle(rec, 30, b => {
+            if (!here()) return;
+            blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b);
+            mine.disabled = false; ai.hidden = false; res.className = 'redo-res'; res.textContent = '录好了。听一下示范，再听自己说的，比一比。';
+            if (!heard) { heard = true; said++; note(it.i, null); const body = { id, i: it.i, how: 'say', ok: null }; api('/api/next/history/redo', body).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/history/redo', body }); }); }
+          });
+        };
+        mine.onclick = () => { if (url) { TTS.stop(); CLIP.mine(url); } };
+        ai.onclick = async () => {
+          if (!blob) return;
+          ai.disabled = true; res.className = 'redo-res'; res.innerHTML = '<span class="spin"></span>';
+          try {
+            const x = (await api('/api/next/history/resay', { id, i: it.i, audio: await MIC.payload(blob), request_id: rid('rs') })).result;
+            if (!here()) return;
+            note(it.i, !!x.ok);
+            res.className = 'redo-res ' + (x.ok ? 'ok' : 'no');
+            res.innerHTML = x.ok ? '每个词都说到了' : `AI 听到的：<span lang="en" translate="no">${(x.words || []).map(w => w.ok ? esc(w.w) : `<span class="miss">${esc(w.w)}</span>`).join(' ')}</span><br><span class="tiny muted">灰色的词没听到，可以再说一遍。</span>`;
+          } catch (e) { if (here()) { res.className = 'redo-res'; res.textContent = e.message; } }
+          if (here()) ai.disabled = false;
+        };
+        card.querySelector('#rsNext').onclick = () => { quiet(); k++; if (k < items.length) step(); else { closeSheet(); toast(said ? `重说了 ${said} 句` : '这次没有说'); after(); } };
+      });
+    };
+    step();
+  }
   // 周报's fourth row (73-report.js): the AI feedback of these 7 days, to read again. Only when there is some
   // (能点的才有内容); the count is of the records the list gives, 50 at most.
   async function historyWeekRow(host) {
@@ -131,7 +198,7 @@
     try { r = await api('/api/next/history?limit=50'); } catch (e) { return; }
     const since = Date.now() / 1000 - 7 * 86400, n = (r.items || []).filter(x => x.at >= since && !x.open).length;
     if (!n || !host.isConnected) return;
-    host.outerHTML = `<a class="rep-row" href="#/history" data-tap="report-history">${fiTile('clock')}<span class="t"><b>练习记录</b><span class="small muted">这 7 天有 ${n} 次 AI 反馈，可以再看。</span></span><span class="go" aria-hidden="true">›</span></a>`;
+    host.outerHTML = `<a class="rep-row" href="#/history" data-tap="report-history">${fiTile('clock')}<span class="t"><b>${zhEn('练习记录', 'Practice history')}</b><span class="small muted">${zhEn(`这 7 天有 ${n} 次 AI 反馈，可以再看。`, `${n} AI feedback${n === 1 ? '' : 's'} in these 7 days, to read again.`)}</span></span><span class="go" aria-hidden="true">›</span></a>`;
   }
   // #/history: every record, newest first, a day a block; the kinds across the top
   async function historyView() {
@@ -220,9 +287,26 @@
     const missed = r.fixes ? r.fixes.total : 0;
     if (read.length) said.splice(0, said.length, ...read.map(it => it.heard).filter(Boolean));
     const again = r.kind === 'shadow' && /\/listen$/.test(r.again || '') ? r.again + '/shadow' : r.again;  // straight to the 跟读 tab (21-study-listen.js)
-    view.innerHTML = `<div><a class="link small hit44" href="#/history">← 练习记录</a></div>
-      <div class="hist-head"><span class="kicker"><span>${esc(r.label)}${r.title ? ' · ' + esc(r.title) : ''}</span>${r.round ? ` <span>· 第 ${r.round} 次</span>` : ''}</span><h1 class="h1">${histDate(r.day)}的练习</h1>${aiMark('这是当时的反馈，仅供参考')}</div>
+    const head = `<div><a class="link small hit44" href="#/history">← 练习记录</a></div>
+      <div class="hist-head"><span class="kicker"><span>${esc(r.label)}${r.title ? ' · ' + esc(r.title) : ''}</span>${r.round ? ` <span>· 第 ${r.round} 次</span>` : ''}</span><h1 class="h1">${histDate(r.day)}的练习</h1>${aiMark('这是当时的反馈，仅供参考')}</div>`;
+    const foot = `${again ? `<a class="btn primary block hist-main" href="${esc(again)}" data-tap="history-again">再练一次</a>` : ''}
+      <p class="hist-foot">${HIST_KEEP}${/^x/.test(r.id) || (/^a/.test(r.id) && !r.result) ? '' : '<br><button class="hist-link" id="histDel" type="button" data-tap="history-delete">删除这一次</button>'}</p>`;
+    if (r.kind === 'write') {
+      // 写作批改: the marking as its page showed it (49-write.js writeResult), with what was written under it
+      view.innerHTML = `${head}${writeResult(x)}<div class="redo-host" id="histRedo"></div>
+        ${x.task ? blk(x.type === 'zh2en' ? '中文原句' : '题目或要求', '', `<p class="hist-p wr-text" data-zh>${esc(x.task)}</p>`) : ''}
+        ${x.text ? `<details class="hist-fold"><summary><span>你写的</span><span class="r">原文</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p wr-text" lang="en">${esc(x.text)}</p></div></details>` : ''}${foot}`;
+      view.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
+      if (x.text && /^j/.test(r.id)) redoOffer(document.getElementById('histRedo'), { id: r.id }, x.text);  // 改完再写一遍
+      const cp = document.getElementById('wrCopy');
+      if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
+      const del = document.getElementById('histDel');
+      if (del) del.onclick = () => historyDelete(r, () => { location.hash = '#/history'; });
+      return;
+    }
+    view.innerHTML = `${head}
       ${blk('这次的结果', r.minutes ? `约 ${r.minutes} 分钟` : '', `${r.score ? `<p class="hist-big">${esc(r.score)}</p>` : ''}${r.note ? `<p class="hist-note">${esc(r.note)}</p>` : ''}`)}
+      ${r.kind === 'assess' && !r.result && /^a/.test(r.id) && r.open !== '#/radar' ? '<p class="small muted">当时的反馈已删除或已过期。</p>' : ''}
       ${r.answer ? `<section class="hist-blk"><div class="hist-blk-h"><h2>你写的</h2></div><p class="hist-p hist-own${String(r.answer).length > 280 ? ' clip' : ''}" lang="en">${esc(r.answer)}</p>${String(r.answer).length > 280 ? '<button class="hist-more" id="histOwnAll" type="button">展开全文</button>' : ''}</section>` : ''}
       ${read.length ? blk('读过的句子', !missed ? `${read.length} 句` : !kept ? `${missed} 个词没读准` : kept >= missed ? `${missed} 个词没读准 · 都在错题本里` : `${missed} 个词没读准 · 其中 ${kept} 个在错题本里`,
         read.map(readLine).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 个词 ${HIST_GO}</a>` : '')) : ''}
@@ -230,6 +314,8 @@
         said1.map(sayRow).join('') + (kept ? `<a class="hist-more" href="#/cards/mistake" data-tap="history-mistakes">去错题本复习这 ${kept} 个词 ${HIST_GO}</a>` : '')) : ''}
       ${asked.length ? blk('答过的题', asked.some(it => it.save) ? '收藏后会在单词里复习' : `${asked.length} 道`, asked.map(twoRow).join('')) : ''}
       ${summary && !read.length && !said1.length && !asked.length ? blk('AI 的总结', '', `<p class="hist-p">${esc(summary)}</p>`) : ''}
+      ${x.strength ? blk('做得好的地方', '', `<p class="hist-p">${esc(x.strength)}</p>`) : ''}
+      ${(x.next || []).length ? blk('改进建议', '', x.next.map(t => `<p class="hist-p">${esc(t)}</p>`).join('')) : ''}
       ${points.length ? blk('原文要点', `讲到 ${points.filter(p => p.covered).length} / ${points.length} 个`, points.map(p => `<p class="hist-pt${p.covered ? ' ok' : ''}"><i aria-hidden="true">${p.covered ? '✓' : '·'}</i><span>${esc(p.point)}</span><span class="sr-only">${p.covered ? '讲到了' : '没讲到'}</span></p>`).join('')) : ''}
       ${good.length ? blk('说得好的句子', '收藏后会在单词里复习', good.map(g => `<div class="hist-say"><span class="t"><b lang="en">${esc(g)}</b></span>${keep(g)}</div>`).join('')) : ''}
       ${fixes.length ? blk('改过的地方', `<span id="histFixN">${fixHead(kept)}</span>`, fixes.map(fixRow).join('') + fixGo(kept)) : ''}
@@ -239,8 +325,7 @@
       ${x.reference ? blk('参考译文', '', `<p class="hist-p" lang="en">${esc(x.reference)}</p>`) : ''}
       ${x.model ? `<details class="hist-fold"><summary><span>示范</span><span class="r">AI 写的一版</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p" lang="en">${esc(x.model)}</p></div></details>` : ''}
       ${said.length ? `<details class="hist-fold"><summary><span>${read.length ? 'AI 听到的' : '你说的话'}</span><span class="r">${(r.said && r.said.length) || read.length ? said.length + ' 句 · ' : ''}文字</span>${HIST_DOWN}</summary><div class="hist-list">${said.map(s => `<p class="hist-p" lang="en">${esc(s)}</p>`).join('')}</div></details>` : ''}
-      ${again ? `<a class="btn primary block hist-main" href="${esc(again)}" data-tap="history-again">再练一次</a>` : ''}
-      <p class="hist-foot">${HIST_KEEP}<br><button class="hist-link" id="histDel" type="button" data-tap="history-delete">删除这一次</button></p>`;
+      ${foot}`;
     view.querySelectorAll('[data-keep]').forEach(b => b.onclick = async () => {
       b.disabled = true;
       try { await api('/api/next/cards', { text: b.dataset.keep, meaning: '', context: r.title || '', pack: r.pack || null }); b.classList.add('on'); b.querySelector('span').textContent = '已收藏'; toast('已收藏，会在单词里复习'); }
@@ -256,8 +341,10 @@
       } catch (e) { b.disabled = false; toast(e.message); }
     });
     if (r.answer && fixes.length && /^j/.test(r.id)) redoOffer(document.getElementById('histRedo'), { id: r.id }, r.answer);  // 改完再写一遍
+    else if (r.kind === 'dialog' && fixes.length && /^j/.test(r.id)) redoSayOffer(document.getElementById('histRedo'), { id: r.id });  // 改完再说一遍
     // 你写的 (phase 2, the user 2026-12-01: what was typed is kept 180 days with its feedback): long ones open in place
     const ownAll = document.getElementById('histOwnAll');
     if (ownAll) ownAll.onclick = () => { view.querySelector('.hist-own').classList.remove('clip'); ownAll.remove(); };
-    document.getElementById('histDel').onclick = () => historyDelete(r, () => { location.hash = '#/history'; });
+    const del = document.getElementById('histDel');  // 考试 has no feedback to delete; a 测评's feedback goes, its level stays
+    if (del) del.onclick = () => historyDelete(r, () => { location.hash = '#/history'; });
   }

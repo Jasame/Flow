@@ -9,7 +9,7 @@
   function walkForget() {
     try { localStorage.removeItem(WALK_KEY); } catch (e) { /* private mode */ }
     if (window.caches) caches.delete(WALK_CACHE).catch(() => {});
-    if (typeof WALK !== 'undefined') { WALK.gen++; WALK.drop(); }
+    if (typeof WALK !== 'undefined') { WALK.gen++; WALK.unprime(); WALK.drop(); }
   }
   const walkClock = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
   const walkDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);  // China's day, as the server counts it
@@ -22,25 +22,19 @@
     });
     return out;
   }
-  // 听过, as listen_mix.heard counts it: per word or text, the entries played for 60% of their length, and the seconds
-  function walkHeard(lesson, spans) {
-    const merged = walkMerge(spans), found = new Map();
-    (lesson.chapters || []).forEach(ch => (ch.items || []).forEach(it => {
-      // an imported text of the learner's own is not named in the report (no article id is kept: 听过's rule)
-      const length = it.end - it.start, kind = it.card ? 'words' : it.pack && !it.own ? 'listen' : '';
-      const got = merged.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, it.end) - Math.max(a, it.start)), 0);
-      if (!kind || got <= 0 || length <= 0) return;
-      const key = kind + ':' + (it.card || it.pack);
-      const row = found.get(key) || { kind, [kind === 'words' ? 'card' : 'pack']: it.card || it.pack, count: 0, seconds: 0 };
-      row.count += Math.min(got, length) >= 0.6 * length ? 1 : 0;
-      row.seconds += Math.min(got, length);
-      found.set(key, row);
-    }));
-    return [...found.values()].map(r => Object.assign(r, { seconds: Math.round(r.seconds) })).slice(0, 100);
+  // half a second of silence, made here (a data: address is not allowed by the page's media rules)
+  function walkSilence() {
+    const n = 4000, b = new DataView(new ArrayBuffer(44 + n * 2)), word = (at, t) => { for (let k = 0; k < t.length; k++) b.setUint8(at + k, t.charCodeAt(k)); };
+    word(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); word(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, 8000, true); b.setUint32(28, 16000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); word(36, 'data'); b.setUint32(40, n * 2, true);
+    return new Blob([b.buffer], { type: 'audio/wav' });
   }
   const WALK = {
     s: null,        // what is kept: { user, day, data, t, spans, done, saved (the file is on the phone) }
     audio: null, url: '', span: null, shown: '', saveAt: 0, sentAt: 0, sent: '',
+    app: null,      // in 语流's apps the app plays it: { key, started, playing, t }
+    primed: null,   // the player started by a tap, waiting for its file: { audio, url }
+    pending: null,  // where to go on from, until the file's length is known; a tap on a chapter or the bar comes first
     gen: 0,         // bumped when the player is left or forgotten: a file still on its way then opens nothing
     texts: {},      // sentences of the learner's own imported texts in this lesson, by pack: in memory only
     mine() { return (S.user && S.user.username) || ''; },
@@ -50,14 +44,36 @@
       return s && s.data && s.user === this.mine() && s.data.expires * 1000 > Date.now() ? s : null;
     },
     keep() { if (this.s) save(WALK_KEY, this.s); },
+    // An iPhone plays only what a tap started, and the file is asked for first: so the tap itself starts the player,
+    // on silence, and the lesson is put into that same player when it is here
+    // in an app the lesson is played and pinned by the app (docs/native-bridge.md, §3 lesson), as one text is
+    shell() { return window.FlowApp && FlowApp.has && FlowApp.has('lesson') && FlowApp.audio ? FlowApp.audio : null; },
+    prime() {
+      this.unprime();
+      if (this.shell()) return;
+      const audio = new Audio(), url = URL.createObjectURL(walkSilence());
+      audio.loop = true; audio.src = url;
+      const p = audio.play(); if (p && p.catch) p.catch(() => {});
+      this.primed = { audio, url };
+    },
+    unprime() { const p = this.primed; if (!p) return; this.primed = null; p.audio.pause(); URL.revokeObjectURL(p.url); },
+    // the kept lesson goes from the phone: past its date, or its file cannot be had or played
+    discard() {
+      try { localStorage.removeItem(WALK_KEY); } catch (e) { /* private mode */ }
+      if (window.caches) caches.delete(WALK_CACHE).catch(() => {});
+    },
+    sweep() { const s = load(WALK_KEY); if (s && !(s.data && s.data.expires * 1000 > Date.now())) this.discard(); },
     drop() {
+      if (this.app) { const sh = this.shell(); if (sh && this.app.started) { try { sh.stop(); } catch (e) { /* the app has gone */ } } this.app = null; }
       if (this.audio) { this.audio.pause(); this.audio.removeAttribute('src'); this.audio.load(); }
       if (this.url) URL.revokeObjectURL(this.url);
-      this.audio = null; this.url = ''; this.s = null; this.span = null; this.shown = ''; this.sent = ''; this.texts = {};
+      this.audio = null; this.url = ''; this.s = null; this.span = null; this.shown = ''; this.sent = ''; this.texts = {}; this.pending = null;
+      if (MS.owner === 'walk' && navigator.mediaSession) { try { navigator.mediaSession.setActionHandler('seekto', null); } catch (e) { /* not supported */ } }
       MS.release('walk');
     },
     // Leaving the page: it stops there (as every sound of a page does), the place kept
-    leave() { this.gen++; if (!this.audio) return; this.pause(); this.mark(); this.report(); this.drop(); },
+    // (in an app it goes on, the screen locked or not: the lesson is the app's, and what is heard is still counted here)
+    leave() { this.gen++; this.unprime(); if (this.app) { this.mark(); this.report(); return; } if (!this.audio) return; this.pause(); this.mark(); this.report(); this.drop(); },
     // The file: from the phone when it is there, else fetched whole. {blob, cache, kept}
     async file(data) {
       let cache = null;
@@ -66,7 +82,8 @@
       if (hit) return { blob: await hit.blob(), cache, kept: true };
       const offline = () => { const e = new Error('网络连接失败，请检查网络'); e.network = true; return e; };
       let r, blob;
-      try { r = await fetch(data.audio, { credentials: 'same-origin' }); } catch (x) { throw offline(); }
+      // no-store: the browser's own cache would keep the learner's lesson a week, and past signing out
+      try { r = await fetch(data.audio, { credentials: 'same-origin', cache: 'no-store' }); } catch (x) { throw offline(); }
       if (!r.ok || r.status !== 200) { const e = new Error('这节音频没下载下来，请再试一次'); e.status = r.status; throw e; }
       try { blob = await r.blob(); } catch (x) { throw offline(); }
       return { blob, cache, kept: false };
@@ -84,6 +101,15 @@
     // nothing of this one is kept or played
     async open(state, here) {
       const gen = ++this.gen;
+      if (this.shell()) {
+        if (state.user !== this.mine()) return false;
+        this.drop();
+        this.s = state; state.saved = true;  // the app pins the file on its own before it plays
+        this.roll();
+        this.app = { key: 'walk:' + state.data.lesson, started: false, playing: false, t: state.done ? 0 : Math.max(0, (state.t || 0) - WALK_BACK) };
+        this.keep(); this.ownTexts();
+        return true;
+      }
       const wanted = () => gen === this.gen && state.user === this.mine() && parts()[0] === 'walk' && (!here || here());
       const f = await this.file(state.data);
       if (!wanted()) return false;
@@ -93,11 +119,14 @@
       this.s = state; state.saved = saved;
       this.roll();
       this.url = URL.createObjectURL(f.blob);
-      const a = this.audio = new Audio();
+      let a = null;
+      if (this.primed) { a = this.primed.audio; a.pause(); a.loop = false; URL.revokeObjectURL(this.primed.url); this.primed = null; } else a = new Audio();
+      this.audio = a;
       a.preload = 'auto'; a.src = this.url;
-      const from = state.done ? 0 : Math.max(0, (state.t || 0) - WALK_BACK);
+      this.pending = state.done ? null : Math.max(0, (state.t || 0) - WALK_BACK) || null;
       const on = (name, fn, opt) => a.addEventListener(name, () => { if (this.audio === a) fn(); }, opt);  // a player put away says nothing more
-      on('loadedmetadata', () => { if (from && a.currentTime < from) a.currentTime = from; this.draw(true); }, { once: true });
+      on('loadedmetadata', () => { if (this.pending != null) a.currentTime = this.pending; this.pending = null; this.draw(true); }, { once: true });
+      on('error', () => { this.discard(); toast('这节音频放不了，点「换一节」重新拿一节'); });
       on('play', () => { this.claim(); this.draw(true); });
       on('pause', () => { this.cut(); this.mark(); this.report(); MS.state('paused'); this.draw(true); });
       on('seeking', () => this.cut());
@@ -124,15 +153,51 @@
         }).catch(() => {});
       });
     },
-    time() { return this.audio ? this.audio.currentTime || 0 : 0; },
+    // The app's news of this lesson (a page that loaded again while it plays gets the last one at once)
+    news(d) {
+      const a = this.app; if (!a || !d || d.key !== a.key || !this.s) return;
+      if (typeof d.t === 'number') a.t = d.t;
+      if (d.state === 'playing' || d.state === 'waiting') { a.started = true; a.playing = true; this.roll(); }
+      else if (d.state === 'paused') { a.started = true; a.playing = false; }
+      else if (d.state === 'idle') {
+        a.started = false; a.playing = false;
+        if (d.why === 'ended') { this.s.done = true; this.s.t = 0; a.t = 0; this.keep(); }
+      }
+      if (d.why === 'error') toast('这节音频放不了，点「换一节」重新拿一节');
+      if (d.state !== 'playing' && d.state !== 'waiting') { this.cut(); this.mark(); this.report(); }
+      this.draw(true);
+      if (d.state === 'idle' && d.why === 'ended') walkEndPage();
+    },
+    ticked(d) { const a = this.app; if (!a || !d || d.key !== a.key || typeof d.t !== 'number') return; a.t = d.t; this.tick(); },
+    time() { if (this.app) return this.app.t; return this.pending != null ? this.pending : this.audio ? this.audio.currentTime || 0 : 0; },
     length() { return (this.s && this.s.data.duration) || 0; },
-    playing() { return !!this.audio && !this.audio.paused; },
-    play() { if (!this.audio) return; const p = this.audio.play(); if (p && p.catch) p.catch(() => toast('点一下播放按钮开始')); },
-    pause() { if (this.playing()) this.audio.pause(); },
+    playing() { return this.app ? this.app.playing : !!this.audio && !this.audio.paused; },
+    play() {
+      if (this.app) {
+        const a = this.app, sh = this.shell(), d = this.s.data;
+        if (!sh) return;
+        a.playing = true; this.draw(true);
+        if (a.started) { sh.resume(); return; }
+        a.started = true;
+        // the chapters as the page moves by them (the spoken opening belongs to the first), the file pinned until it expires
+        const chapters = this.chapters().map(c => ({ kind: c.kind, title: c.title, start: c.start, end: c.end }));
+        Promise.resolve(sh.play({ key: a.key, title: zhEn('今天的随身听', "Today's listening"), src: new URL(d.audio, location.origin).href, chapters, pin: { until: d.expires }, at: a.t, csrf: S.csrf || '' }))
+          .then(r => { if (r && r.ok === false) { a.started = false; a.playing = false; this.draw(true); toast(r.why === 'offline' ? '网络连接失败，请检查网络' : '这节音频放不了，请再试一次'); } },
+            () => { a.started = false; a.playing = false; this.draw(true); });
+        return;
+      }
+      if (!this.audio) return; const p = this.audio.play(); if (p && p.catch) p.catch(() => toast('点一下播放按钮开始')); },
+    pause() { if (!this.playing()) return; if (this.app) { this.app.playing = false; this.shell().pause(); this.draw(true); } else this.audio.pause(); },
     toggle() { if (this.playing()) this.pause(); else this.play(); },
     seek(t) {
+      if (this.app) {
+        this.cut(); this.app.t = Math.max(0, Math.min(t, Math.max(0, this.length() - 0.2)));
+        if (this.app.started) { const sh = this.shell(); if (sh.seekTo) Promise.resolve(sh.seekTo(this.app.t)).catch(() => {}); }  // a shell without seekTo yet: the bar only moves on the page
+        this.mark(); this.draw(true); return;
+      }
       if (!this.audio) return;
       this.cut();
+      this.pending = null;
       this.audio.currentTime = Math.max(0, Math.min(t, Math.max(0, this.length() - 0.2)));
       this.mark(); this.draw(true);
     },
@@ -158,6 +223,7 @@
       if (it && it.gap && t < it.end) return { head: ch.title || '', big: ch.kind === 'recite' ? '先自己背一遍' : '停一下，自己说一说', small: '' };
       const said = items.reduce((x, i) => (!i.gap && t >= i.start - 0.05 ? i : x), null) || items.find(i => !i.gap);
       if (!said) return { head: ch.title || '', big: ch.title || '', small: '' };
+      if (!said.card && !said.own && !said.text && !said.word) return { head: ch.title || '', big: said.speaker || ch.title || '对话', small: '' };  // 对话、播客: who speaks
       if (said.card) {
         const words = items.filter(i => i.card).map(i => i.card).filter((c, k, l) => l.indexOf(c) === k);
         return { head: `${ch.title || '单词'} · 第 ${words.indexOf(said.card) + 1} 个，共 ${words.length} 个`, big: said.word || said.text || '', small: said.zh || '', en: true };
@@ -174,7 +240,13 @@
         play: () => this.play(), pause: () => this.pause(), stop: () => this.pause(),
         previoustrack: () => this.step(-1), nexttrack: () => this.step(1),
       });
-      this.shown = ''; this.lock(n);
+      try { if (navigator.mediaSession) navigator.mediaSession.setActionHandler('seekto', d => { if (d && typeof d.seekTime === 'number') this.seek(d.seekTime); }); } catch (e) { /* not supported */ }
+      this.shown = ''; this.lock(n); this.place();
+    },
+    place() {
+      const ms = navigator.mediaSession;
+      if (!ms || !ms.setPositionState || MS.owner !== 'walk' || !this.length()) return;
+      try { ms.setPositionState({ duration: this.length(), position: Math.max(0, Math.min(this.time(), this.length())), playbackRate: 1 }); } catch (e) { /* not supported */ }
     },
     lock(n) {
       const ms = navigator.mediaSession;
@@ -184,7 +256,7 @@
     },
     cut() { this.span = null; },
     tick() {
-      if (!this.audio || !this.s) return;
+      if ((!this.audio && !this.app) || !this.s) return;
       if (this.s.user !== this.mine()) { this.drop(); return; }  // signed out, or another account: it stops
       const t = this.time();
       if (this.playing()) {
@@ -200,23 +272,24 @@
       this.draw(false);
     },
     mark() {
-      if (!this.s || !this.audio) return;
+      if (!this.s || !(this.audio || this.app)) return;
       this.saveAt = Date.now();
-      if (!this.s.done && this.audio.readyState) this.s.t = this.time();
+      if (!this.s.done && (this.app || this.audio.readyState)) this.s.t = this.time();
       this.keep();
     },
-    // 听过, cumulative (the server keeps the larger number), so a report sent twice counts once. It waits in the outbox
+    // 听过: the stretches played since the day's first, cumulative (the server works out what was heard and keeps the larger number), so a report sent twice counts once. It waits in the outbox
     // until the server has it: closing the app, no network or a server restarting loses nothing
     report() {
       if (!this.s || !S.user || this.s.user !== this.mine()) return;
       this.sentAt = Date.now();
       this.s.spans = walkMerge(this.s.spans); this.span = null;
-      const lesson = this.s.data.lesson, items = walkHeard(this.s.data, this.s.spans), path = '/api/next/listen/heard';
+      const lesson = this.s.data.lesson, path = '/api/next/listen/heard';
+      const played = this.s.spans.map(([a, b]) => [Math.round(a * 10) / 10, Math.round(b * 10) / 10]).filter(([a, b]) => b > a).slice(-500);
       const at = this.s.heardAt || Math.round(Date.now() / 1000), day = x => new Date(x * 1000 + 8 * 3600e3).toISOString().slice(0, 10);
-      const mark = lesson + day(at) + JSON.stringify(items);
-      if (!items.length || mark === this.sent) return;
+      const mark = lesson + day(at) + JSON.stringify(played);
+      if (!played.length || mark === this.sent) return;
       this.sent = mark;
-      const body = { lesson, at, items }, entry = { path, body };
+      const body = { lesson, at, played }, entry = { path, body };
       const rest = OUTBOX.list().filter(x => !(x.path === path && x.body.lesson === lesson && day(x.body.at) === day(at)));
       save(OUTBOX.key, rest.concat(entry).slice(-500));
       if (!navigator.onLine) return;
@@ -243,6 +316,7 @@
         if (n.en) big.setAttribute('lang', 'en'); else big.removeAttribute('lang');
       }
       this.lock(n);
+      if (all) this.place();
       if (all || box.dataset.k !== String(k)) {
         box.dataset.k = String(k);
         box.querySelectorAll('[data-ch]').forEach(b => { const on = Number(b.dataset.ch) === k; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
@@ -256,6 +330,8 @@
     },
   };
   window.addEventListener('pagehide', () => { WALK.mark(); WALK.report(); });
+  if (window.FlowApp && FlowApp.has && FlowApp.has('lesson') && FlowApp.on) { FlowApp.on('audio', d => WALK.news(d)); FlowApp.on('audio-tick', d => WALK.ticked(d)); }
+  WALK.sweep();  // a lesson past its date does not stay on the phone
 
   const walkTop = '<p class="wk-back"><a class="link" href="#/">← 今日</a></p><h1 class="h1">今天的随身听</h1>';
   // The page: the lesson kept on this phone goes on where it stopped; else 10 or 20 minutes and 「开始」
@@ -268,13 +344,16 @@
       return;
     }
     if (sub === 'new') { WALK.leave(); history.replaceState(null, '', '#/walk'); S.lastRoute = 'walk'; return walkStart(true); }
+    WALK.sweep();
     if (WALK.s && WALK.s.user !== WALK.mine()) WALK.drop();
-    if (WALK.s && WALK.audio) { if (WALK.s.done) walkEndPage(); else walkPlayerPage(); return; }
+    if (WALK.s && (WALK.audio || WALK.app)) { if (WALK.s.done) walkEndPage(); else walkPlayerPage(); return; }
     const s = WALK.stored();
     if (s && (!s.done || s.day === walkDay())) {
       const gen = WALK.gen + 1;
       try { if (await WALK.open(s)) { if (s.done) walkEndPage(); else walkPlayerPage(); } return; } catch (e) {
-        if (gen !== WALK.gen || parts()[0] !== 'walk') return;  // the file is gone from the phone and there is no network: the start page says it
+        if (gen !== WALK.gen || parts()[0] !== 'walk') return;
+        if (e.status === 404) WALK.discard();  // the server no longer has it; without a network the lesson is kept
+        return walkStart(false, e.message);
       }
     }
     walkStart(false);
@@ -299,6 +378,7 @@
       const line = view.querySelector('#wkSaid'), here = () => go.isConnected;
       const say = text => { if (here()) line.textContent = zhEn(text); };
       go.disabled = true; say('正在拼今天这一节…');
+      WALK.prime();  // in the tap itself
       try {
         let path = `/api/next/listen-session?minutes=${minutes}${fresh ? '&next=1' : ''}`, data;
         for (let tries = 0; ; tries++) {
@@ -311,12 +391,12 @@
           await new Promise(r => setTimeout(r, 2000));
           if (!here()) return;
         }
-        if (!data.audio) { go.disabled = false; say('现在没有可以听的内容：先去背几个词，或学一篇课文。'); return; }
+        if (!data.audio) { WALK.unprime(); go.disabled = false; say('现在没有可以听的内容：先去背几个词，或学一篇课文。'); return; }
         say('正在下载到本机…');
         if (!await WALK.open({ user: WALK.mine(), day: walkDay(), data, t: 0, spans: [], done: false }, here)) return;
         walkPlayerPage(); WALK.play();
       } catch (e) {
-        if (here()) { go.disabled = false; line.textContent = e.message; }
+        if (here()) { WALK.unprime(); go.disabled = false; line.textContent = e.message; }
       }
     };
   }

@@ -97,7 +97,11 @@ def month(c, uid, ym=None, now=None):
     plo, phi, *_ = _month(prev_ym, now)
     cur, before = _figures(c, uid, lo, hi), _figures(c, uid, plo, phi)
     ms = _milestones(c, uid)
-    return {'month': cur_ym, 'label': label, 'prev': prev_ym, 'now': cur, 'before': before,
+    # 随身听，记住了多少 (第一期 2f, the 内测版 only): the quick recall's figures (listen_words.recall_stats, read-only); the key
+    # is not there with the switch off, and None until the learner has listened or been asked
+    nx = __import__('next_service')
+    listen = {'listen': __import__('listen_words').recall_stats(c, uid, now)} if nx.phase1() else {}
+    return {**listen, 'month': cur_ym, 'label': label, 'prev': prev_ym, 'now': cur, 'before': before,
             'current': _month(now=now)[4],  # this month where the months are counted: the device's clock may be in another
             'milestones': sorted(ms, key=lambda m: (m['done'], -m['have'] / max(1, m['need']))),
             'reached': sum(1 for m in ms if m['done']), 'total': len(ms),

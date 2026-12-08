@@ -32,8 +32,9 @@ DAY = 86400
 TASKS = [  # kind, label, group (grading: marks what a learner wrote or said; content: shared material; chat: free answers)
     ('next-rewrite', '仿写批改', 'grading'), ('next-essay', '写作批改', 'grading'), ('next-translate', '翻译批改', 'grading'),
     ('next-retell', '复述点评', 'grading'), ('next-dialog', '情景对话', 'grading'), ('next-ielts', '雅思口语点评', 'grading'),
+    ('next-writing', '写作和邮件批改', 'grading'),
     ('next-two-check', '听两句·答一句批改', 'grading'), ('next-resay', '改后重说·AI 听写', 'grading'), ('next-two-ask', '听两句·出题', 'content'),
-    ('next-recite-prep', '背稿·整理提纲', 'content'),
+    ('next-recite-prep', '背稿·整理提纲', 'content'), ('next-recite', '背稿·脱稿诊断', 'grading'),
     ('next-explain', '句子讲解', 'content'), ('next-variant', '难度改写', 'content'), ('next-examples', 'AI 例句', 'content'),
     ('next-transsrc', '翻译原句', 'content'), ('next-enrich', '导入文章出题', 'content'), ('daily-news', '今日热点改写', 'content'),
     ('daily-topic', '今日一读（原创短文）', 'content'),
@@ -869,7 +870,7 @@ def nightly(c, now=None):
     cmd = [sys.executable, os.path.join(here, 'ai_eval.py'), '--quick', '--env-file', os.devnull, '--output', str(out),
            '--site-settings', str(__import__('console_ops').data_dir() / 'console-settings.json')]
     with open(d / f'{day}.log', 'w', encoding='utf-8') as log:
-        subprocess.Popen(cmd, cwd=here, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
+        __import__('console_ops').spawn(cmd, cwd=here, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
     mark.write_text(json.dumps({'started': now, 'day': day}))
     return True
 

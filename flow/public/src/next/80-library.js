@@ -9,7 +9,7 @@
   }
   async function libraryView(f) {
     let saved = null; try { saved = JSON.parse(sessionStorage.getItem('flow-next-lib') || 'null'); } catch (e) { /* private mode */ }
-    f = f || saved || { level: hasProfile() ? level() : '', theme: '', page: 1, featured: '1' };
+    f = f || saved || libDefault();  // the first time: 话题 by the main 学习目的 (05-data.js)
     try { sessionStorage.setItem('flow-next-lib', JSON.stringify(f)); } catch (e) { /* private mode */ }
     const d = await api(libraryPath(f));  // the same address a touch of the link already preloaded
     const pages = Math.max(1, Math.ceil(d.total / d.per));
@@ -33,7 +33,7 @@
     const again = nf => libraryView(nf).then(() => enter(document.getElementById('lib')));
     document.getElementById('ff').onchange = e => again({ ...f, featured: e.target.value, page: 1 });
     document.getElementById('fl').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.l !== (f.level || '')) again({ ...f, level: b.dataset.l, page: 1 }); });
-    document.getElementById('ft').onchange = e => again({ ...f, theme: e.target.value, page: 1 });
+    document.getElementById('ft').onchange = e => { save('flow-next-lib-theme', e.target.value); again({ ...f, theme: e.target.value, page: 1 }); };
     const pv = document.getElementById('pv'), nx = document.getElementById('nx');
     if (pv) pv.onclick = () => { scrollTo(0, 0); again({ ...f, page: f.page - 1 }); };
     if (nx) nx.onclick = () => { scrollTo(0, 0); again({ ...f, page: f.page + 1 }); };

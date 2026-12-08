@@ -88,6 +88,70 @@
       card.querySelector('#rmMail').onclick = weeklyMailSheet;  // 11-progress.js
     });
   }
+  // 提醒统一 (第一期 1e, the 内测版: vocab_service.remind): one screen for when, where, the mail, the calendar, the app and the
+  // weekly mail. What a reminder says is today's plan (随身听 for one out then); 不用提醒 hides the rest but the weekly mail.
+  const REMIND_SLOTS = [['morning', '早上'], ['noon', '中午'], ['evening', '晚上'], ['night', '睡前'], ['off', '不用提醒']];
+  async function remindAllSheet(minutes) {
+    let r; try { r = (await api('/api/next/remind')); } catch (e) { toast(e.message); return; }
+    const app = !!(window.FlowApp && FlowApp.notify);
+    const hours = () => { const s = r.slots[r.slot]; return s ? Array.from({ length: s[1] - s[0] }, (_, k) => s[0] + k) : []; };
+    const ics = () => `/api/next/vocab/reminder.ics?kind=plan&hour=${r.hour}&minutes=${minutes}`;
+    const body = () => `<div class="stack-s"><h3 class="h3" id="rmWhenH">一般什么时候学？</h3>
+        <div class="chips" role="radiogroup" aria-labelledby="rmWhenH">${REMIND_SLOTS.map(([v, l]) => `<button class="chip" type="button" role="radio" data-rs="${v}" aria-checked="${r.slot === v}">${l}</button>`).join('')}</div></div>
+      ${r.slot && r.slot !== 'off' ? `<div class="row between"><label class="small" for="rmHour">几点提醒</label><select id="rmHour">${hours().map(h => `<option value="${h}" ${h === r.hour ? 'selected' : ''}>${h}:00</option>`).join('')}</select></div>
+      <div class="stack-s"><h3 class="h3" id="rmWhereH">这个时候一般在哪？</h3>
+        <div class="chips" role="radiogroup" aria-labelledby="rmWhereH">${[['walk', '在路上'], ['desk', '在桌前']].map(([v, l]) => `<button class="chip" type="button" role="radio" data-rp="${v}" aria-checked="${r.place === v}">${l}</button>`).join('')}</div>
+        <p class="tiny muted">${r.place === 'walk' ? '这个时段打开「今日」，先给你随身听；提醒也说能听的那几项。' : '提醒说今天计划里还剩哪几项。'}</p></div>
+      <div class="glist"><label class="grow gswitch gi" for="rmMail"><span class="t">邮件提醒${r.has_email ? '' : '<span class="tiny muted">（先在「账号和隐私」里绑定邮箱）</span>'}</span><input type="checkbox" class="sw-in" id="rmMail" role="switch"${r.mail ? ' checked' : ''}${r.has_email ? '' : ' disabled'}><span class="sw" aria-hidden="true"></span></label>
+        <a class="grow" id="rmCal" href="${ics()}" data-tap="remind-calendar"><span class="t">加到手机日历<span class="tiny muted">每天 ${r.hour}:00，不用装 App、不用邮箱</span></span><span class="go" aria-hidden="true">›</span></a>
+        </div>
+      ${r.today ? `<p class="tiny muted">现在提醒的话会说：<span data-zh>${esc(r.today.title.replace(/^语流 · /, ''))}。${esc(r.today.body)}</span></p>` : '<p class="tiny muted">今天的计划做完了，今天不会再提醒。</p>'}` : ''}
+      ${app ? '<div class="glist"><div class="grow" id="rmAppRow"></div></div>' : ''}
+      <p class="tiny muted">一天最多提醒一次，今天的计划做完了就不提醒；几天没学，就改成一周提醒一次，不催。</p>
+      <div class="glist">${grow('rmMailW', '每周进度邮件', weeklyMailLabel(), '', 'me-weekly-mail')}</div>`;
+    // the app's own notification follows the hour (and 不用提醒 turns it off): synced as the word plan page does (50-words.js)
+    const syncApp = async () => {
+      if (!app) return;
+      try {
+        if (r.slot === 'off') { if (typeof FlowApp.notify.off === 'function' && await appOn()) await Promise.resolve(FlowApp.notify.off()); return; }
+        const v = await api('/api/next/vocab'); appNotify({ ...v.reminder, forecast: v.forecast });
+      } catch (e) { /* the app's own business */ }
+    };
+    const save = async patch => {
+      try { r = await api('/api/next/remind', patch); syncApp(); } catch (e) { toast(e.message); }
+      draw();
+    };
+    let card = null;
+    const draw = () => {
+      const box = card && card.querySelector('#rmBody'); if (!box) return;
+      box.innerHTML = body(); wire();
+    };
+    const wire = () => {
+      card.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => save({ slot: b.dataset.rs }));
+      card.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => save({ place: b.dataset.rp }));
+      const h = card.querySelector('#rmHour'); if (h) h.onchange = () => save({ hour: Number(h.value) });
+      const m = card.querySelector('#rmMail'); if (m) m.onchange = () => save({ mail: m.checked });
+      card.querySelector('#rmMailW').onclick = weeklyMailSheet;  // 11-progress.js
+      const row = card.querySelector('#rmAppRow');
+      if (row) appOn().then(on => {  // the app's own notification (50-words.js): asked once, then scheduled from the reminder
+        if (!document.contains(row)) return;
+        row.innerHTML = appRowHTML(on);
+        const ask = row.querySelector('#rApp');
+        if (ask) ask.onclick = async () => {
+          let ok = false; try { ok = await Promise.resolve(FlowApp.notify.ask()); } catch (e) { ok = false; }
+          if (!ok) { toast(`通知没有打开：可以到${appPlace()[1]}里打开`); return; }
+          try { const v = await api('/api/next/vocab'); appNotify({ ...v.reminder, forecast: v.forecast }); toast(`好，每天 ${r.hour}:00 用 App 通知提醒你`); } catch (e) { toast(e.message); }
+          draw();
+        };
+        const off = row.querySelector('#rAppOff');
+        if (off) off.onclick = async () => { try { await Promise.resolve(FlowApp.notify.off()); toast('App 通知提醒关了；邮件和日历提醒照旧'); } catch (e) { toast(e.message || '没有关掉，再试一次'); } draw(); };
+        const set = row.querySelector('#rAppSet');
+        if (set) set.onclick = () => { try { FlowApp.notify.settings(); } catch (e) { toast(`可以到${appPlace()[1]}里改`); } };
+      });
+    };
+    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">提醒和每周邮件</h2><div class="stack" id="rmBody"></div>
+      <button class="btn ghost" data-close type="button">完成</button></div>`, c2 => { card = c2; draw(); });
+  }
   // 「我的」顶上第二行 (B9's audit, 2026-11-26: 提醒和真实状态对不上 7): this week's days, then what adds up over time, said
   // as such (累计) so the two totals do not read as this week's. The words are the words and expressions only
   // (stats.word_cards, the word page's 共 N 个), not every card: mistakes and patterns were counted as 词 before. A copy
@@ -96,17 +160,17 @@
     const words = st.word_cards;
     return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : `、${words} 个词`}`;
   }
-  async function meView(fold) {
+  async function meView(fold, fresh) {
     if (!S.meta) S.meta = await api('/api/next/meta');
     if (ME_FOLDS[fold]) ME_OPEN[fold] = true;  // #/me/account, #/me/help
     const p = (S.home && S.home.profile) || S.guest || {}, u = S.user, st = S.home && S.home.stats;
-    const lv = S.meta.levels.find(l => l.id === p.level);
+    const lv = S.meta.levels.find(l => l.id === p.level), untested = levelUntested(p);  // 现在的水平 never measured: 还没测
     // 学英语为了什么: every goal chosen, the main one first (2026-11-26; an older profile has goal only)
     const goalNames = ((p.goals && p.goals.length ? p.goals : p.goal ? [p.goal] : [])).map(id => (S.meta.goals.find(g => g.id === id) || {}).label).filter(Boolean);
     const installed = HOME_APP;  // the home-screen app, an install, or one of Flow's apps: nothing to add to the desktop
     const days = st ? (st.habit ? st.habit.done : st.week.filter(d => d.active).length) : 0;
     const app = appSettings();
-    const settings = [grow('#/welcome/edit', '学习目标和水平', [goalNames.length && esc(goalNames.join('、')), p.target && '目标 ' + p.target, lv && (p.target ? '现在 ' : '') + lv.id].filter(Boolean).join(' · ') || '未设置', '', 'me-level', 'target'),
+    const settings = [grow('#/welcome/edit', '学习目标和水平', [goalNames.length && esc(goalNames.join('、')), p.target && '目标 ' + p.target, lv && (p.target ? '现在 ' : '') + (untested ? '还没测' : lv.id)].filter(Boolean).join(' · ') || '未设置', '', 'me-level', 'target'),
       u ? grow('meExam', '我的考试', examLabel(p), 'meExamV', 'me-exam', 'cap') : '', u ? grow('meHabit', '每周目标', `每周 ${(st && st.habit && st.habit.goal) || 4} 天`, 'meHabitV', 'me-habit', 'calok') : '',
       grow('meVoice', '朗读声音', VOICE_LABELS[S.voice] || VOICE_LABELS['us-f'], 'meVoiceV', 'me-voice', 'voice'), WORD_CLIPS ? grow('meSound', '单词读音方式', soundLabel(), 'meSoundV', 'me-sound', 'book') : '',
       grow('#/me/habits', '使用习惯', habitsLabel(), '', 'me-habits', 'sliders'),  // 今日的样子、主题色、卡片、「认识」、字号 (81-habits.js)
@@ -136,7 +200,7 @@
     view.innerHTML = `${u ? '<div class="me-cols"><div class="me-main">' : ''}<section class="me-card me-head">${u ? `<span class="avatar" aria-hidden="true">${esc([...u.username][0].toUpperCase())}</span>` : ''}
         <div class="t"><div class="sw-nameline"><h1 class="me-name">${u ? esc(u.username) : '我的'}${BETA ? ' <span class="beta-pill" aria-label="内测版">内测</span>' : ''}</h1>
           ${u ? '<button class="link small me-switch-top" id="meSwitchTop" type="button" hidden>切换 ›</button>' : ''}</div>
-          <span class="me-line">${lv ? `${esc(lv.label)}（${lv.id}）` : '还没有设置水平'} · 每天 ${p.minutes || 10} 分钟</span>
+          <span class="me-line">${[untested ? '水平还没测' : lv ? `${esc(lv.label)}（${lv.id}）` : '还没有设置水平', minutesSet(p) ? `每天 ${p.minutes} 分钟` : '每天多久还没设', p.exam && examShort(p.exam)].filter(Boolean).join(' · ')}</span>
           ${st ? `<span class="me-line">${meTotals(st, days)}</span>` : u ? '' : '<span class="me-line">登录后才能保存进度、收藏表达和使用 AI。</span>'}</div>
         ${u ? '' : '<button class="btn primary small" id="lg" type="button">登录 / 注册</button>'}</section>
       ${u ? '<div id="meTeach"></div>' : ''}
@@ -153,6 +217,9 @@
       ${u ? '<div class="me-out"><button class="grow danger" id="out" type="button"><span class="t">退出登录</span></button></div></div></div>' : ''}`;
     document.body.classList.toggle('wide-me', !!u);  // route() takes it off again (clearWide)
     view.querySelectorAll('details.me-fold').forEach(d => d.addEventListener('toggle', () => { ME_OPEN[d.dataset.fold] = d.open; }));
+    // 累计 N 篇 and this week's days come from the home data, which may be from before the text just finished (a learner,
+    // 2026-11-27: 学完一整篇，我的 still said 累计 0 篇): asked again, the page drawn again quietly if anything changed (as 练习)
+    if (u && !fresh) { const drawnFor = location.hash; refreshHome().then(changed => { if (changed) redrawQuietly(drawnFor); }).catch(() => {}); }
     const opened = ME_FOLDS[fold] && document.getElementById('meFold-' + fold);
     if (opened) requestAnimationFrame(() => opened.scrollIntoView({ block: 'start', behavior: 'auto' }));
     const lg = document.getElementById('lg'); if (lg) lg.onclick = () => openLogin();
@@ -160,7 +227,7 @@
     if (document.getElementById('meSound')) document.getElementById('meSound').onclick = soundSheet;
     const mh = document.getElementById('meHabit'); if (mh) mh.onclick = habitSheet;
     const me = document.getElementById('meExam'); if (me) me.onclick = () => examGoalSheet(() => meView());
-    document.getElementById('meRemind').onclick = () => (u ? remindMailSheet : remindSheet)(p.minutes || 10);
+    document.getElementById('meRemind').onclick = () => (u ? (phase1On() ? remindAllSheet : remindMailSheet) : remindSheet)(p.minutes || 10);
     if (u) fillMailRow();  // 11-progress.js
     const mai = document.getElementById('meAi'); if (mai) { mai.onclick = aiUsageSheet; fillAiRow(); }
     personalizeWire();  // the switch and 「了解更多」 (81-privacy.js)

@@ -82,6 +82,33 @@ class PageTests(unittest.TestCase):
             self.assertIn(s, JS)
         self.assertIn(':root[data-size=xl]{--read-zoom:1.25}', CSS)
 
+    def test_the_top_undo_takes_back_too_easy_as_well(self):
+        # 太简单 (a learner, 2026-11-27): the top 「↶ 撤销」 stayed grey after it, only the bar's own 撤销 worked. 太简单 is
+        # now the latest thing to take back, and both ways go through one function
+        known = JS[JS.index('async function known()'):JS.index('async function unknown(')]
+        self.assertIn('undo = was;', known)
+        self.assertIn('if (u.known) return await unknown(u);', JS[JS.index('async function takeBack()'):JS.index('async function known()')])
+        bar = JS[JS.index('function easyBar(was)'):JS.index('async function more()')]
+        self.assertIn('await unknown(was)', bar); self.assertNotIn("api('/api/next/vocab/known'", bar)
+
+    def test_too_easy_is_taken_back_once_when_both_undos_are_tapped(self):
+        # the top 撤销 then the bar's 撤销 while the first waits for the server: one step back, the card put back once
+        import re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        fn = re.search(r'    async function unknown\(was\) \{.*?\n    \}\n', JS, re.S).group(0)
+        js = ('let calls = 0, undo = null, left = 0, i = 0, doneN = 1; const tally = {known: 1}, doneIds = new Set([7]), missed = new Map(), items = [];'
+              'const api = () => { calls++; return new Promise(r => setTimeout(() => r(3), 20)); }, haptic = () => {}, toast = () => {}, ask = () => {};'
+              + fn + 'const was = {c: {id: 7}, i: 0, had: false, known: true}; undo = was;'
+              'Promise.all([unknown(was), unknown(was)]).then(() => console.log(JSON.stringify([calls, items.length, tally.known, doneN, undo])));')
+        out = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, [1, 1, 0, 0, None])
+        bar = JS[JS.index('function easyBar(was)'):JS.index('async function more()')]
+        self.assertIn('if (busy) return; busy = true;', bar)
+        # the server not reached: 太简单 stays the latest step, and the top 撤销 stays to try again
+        back = JS[JS.index('async function takeBack()'):JS.index('async function known()')]
+        self.assertIn("if (!(u.known && undo === u)) { undo = null;", back)
+
 
 if __name__ == '__main__':
     unittest.main()

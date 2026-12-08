@@ -180,7 +180,24 @@ def record(c, uid, skill, idx, detail=None, now=None):
 # ---------------------------------------------------------------- the radar
 
 TIPS = {'listening': ('逐句听写和精听', '#/library'), 'reading': ('轻松读，读得多一点', '#/easy'), 'vocab': ('提高每天新词数', '#/vocab/plan'),
-        'grammar': ('语法混合复习', '#/mix'), 'speaking': ('口语路线的情景对话', '#/speak'), 'writing': ('写一段短文，让 AI 批改', '#/')}
+        'grammar': ('语法混合复习', '#/mix'), 'speaking': ('口语路线的情景对话', '#/speak'), 'writing': ('写一段短文，让 AI 批改', '#/write')}
+
+
+# loop.md P3 ② (第一期, the 内测版): a change is told as 涨了 / 跌了 only past CHANGE_MIN points and with two tests of the
+# skill or more; under that it is 和上次差不多 (a guessed answer moves a 4–6 question check by 13 points). 口语、写作 are one
+# AI estimate each, and say so.
+CHANGE_MIN = 10
+AI_JUDGED = ('speaking', 'writing')
+
+
+def change(c, uid, skill, now_s, before_s):
+    """'up', 'down' or 'same' between two radar scores; None when there is nothing to compare."""
+    if now_s is None or before_s is None:
+        return None
+    tests = c.execute('SELECT COUNT(*) FROM next_assess WHERE user_id=? AND skill=?', (uid, skill)).fetchone()[0]
+    if abs(now_s - before_s) >= CHANGE_MIN and tests >= 2:
+        return 'up' if now_s > before_s else 'down'
+    return 'same'
 
 
 def radar(c, uid, now=None):
@@ -203,6 +220,9 @@ def radar(c, uid, now=None):
                      'prev_score': _score(prev, g[k]) if prev is not None else None, 'confidence': v['confidence'], 'source': v['source'],
                      'assessed': v['assessed'], 'due': not v['assessed'] or v['assessed'] < now - RETEST * DAY,
                      'tip': TIPS[k][0], 'href': TIPS[k][1]})
+        if nx.phase1():
+            dims[-1]['change'] = change(c, uid, k, dims[-1]['score'], dims[-1]['prev_score'])
+            dims[-1]['ai'] = k in AI_JUDGED and bool(v['assessed'])
     gap = furthest(c, uid, now)
     history = [{'created': s['created'], 'source': s['source'], 'scores': {k: _score(v, g[k]) if v is not None else None for k, v in s['scores'].items()}} for s in snaps]
     return {'dims': dims, 'goals': g, 'goals_chosen': chosen, 'gap': gap, 'history': history, 'before': before['created'] if before else None,
@@ -273,33 +293,95 @@ def weakest(c, uid, now=None):
 
 # ---------------------------------------------------------------- reading and listening checks
 
-def comprehension_test(c, uid, kind, seed=None):
-    """Two or three short texts around the learner's level (one below, at, one above), two questions each.
-    Listening sends the text too, for the browser voice when no recording exists; the page does not show it."""
-    if kind not in ('reading', 'listening'):
-        return {'error': '没有这项测评'}, 400
-    cur = current(c, uid)[kind]['index']
-    lv = level_of(cur) if cur is not None else ((nx.profile(c, uid) or {}).get('level') or 'B1')
-    lv = lv if lv in GOALS else 'A2'
-    i = GOALS.index(lv)
-    levels = sorted({GOALS[max(0, i - 1)], lv, GOALS[min(len(GOALS) - 1, i + 1)]}, key=GOALS.index)
-    rnd = random.Random(seed)
+def _passage(c, uid, kind, level, rnd, nq, avoid=()):
+    """One text of this level for a reading or listening check, nq questions (its recording if there is one)."""
     seen = {json.loads(r[0]).get('pack') for r in c.execute("SELECT detail FROM next_assess WHERE user_id=? AND skill=?", (uid, kind))} if uid else set()
     voices, version = nx.audio_index()
-    out = []
-    for level in levels:
-        pool = [p for _, p in nx._public_packs(c) if nx.cefr(p) == level and str(p['id']).startswith('v5-') and not p.get('series')
-                and len(p.get('questions') or []) >= 2 and (kind == 'reading' or voices.get(p['id']))]
-        if not pool:
-            pool = [p for _, p in nx._public_packs(c) if nx.cefr(p) == level and str(p['id']).startswith('v5-') and not p.get('series') and len(p.get('questions') or []) >= 2]
-        fresh = [p for p in pool if p['id'] not in seen] or pool
-        if not fresh:
-            continue
-        p = rnd.choice(fresh)
-        out.append({'pack': p['id'], 'level': level, 'title': p.get('title_en') or p['title'], 'body': p['body'],
-                    'audio': {'voices': voices.get(p['id'], []), 'version': version},
-                    'questions': [{'i': k, 'prompt': q['prompt'], 'options': q['options']} for k, q in enumerate(p['questions'][:2])]})
+    base = [p for _, p in nx._public_packs(c) if nx.cefr(p) == level and str(p['id']).startswith('v5-') and not p.get('series')
+            and len(p.get('questions') or []) >= nq and p['id'] not in avoid]
+    pool = [p for p in base if kind == 'reading' or voices.get(p['id'])] or base
+    fresh = [p for p in pool if p['id'] not in seen] or pool
+    if not fresh:
+        return None
+    p = rnd.choice(fresh)
+    return {'pack': p['id'], 'level': level, 'title': p.get('title_en') or p['title'], 'body': p['body'],
+            'audio': {'voices': voices.get(p['id'], []), 'version': version},
+            'questions': [{'i': k, 'prompt': q['prompt'], 'options': q['options']} for k, q in enumerate(p['questions'][:nq])]}
+
+
+def _start_level(c, uid, kind):
+    cur = current(c, uid)[kind]['index']
+    lv = level_of(cur) if cur is not None else ((nx.profile(c, uid) or {}).get('level') or 'B1')
+    return lv if lv in GOALS else 'A2'
+
+
+# 测评能改难度、也要测得准 (loop.md P3 ①; 路径 × 场景 第一期, the 内测版 only): four questions a text, and adaptive:
+# the first text at the learner's level, then one level up after 3 or 4 right, one down otherwise; a third text only
+# when the second went on the same way (3–4 right going up, 0–1 right going down). 8–12 questions, about 8 minutes.
+ADAPT_Q, ADAPT_MAX = 4, 3
+
+
+def comprehension_test(c, uid, kind, seed=None):
+    """Two or three short texts around the learner's level (one below, at, one above), two questions each.
+    Listening sends the text too, for the browser voice when no recording exists; the page does not show it.
+    On the 内测版 (nx.phase1): the first text only, four questions, and the next comes from comprehension_next."""
+    if kind not in ('reading', 'listening'):
+        return {'error': '没有这项测评'}, 400
+    lv = _start_level(c, uid, kind)
+    rnd = random.Random(seed)
+    if nx.phase1():
+        first = _passage(c, uid, kind, lv, rnd, ADAPT_Q)
+        return {'kind': kind, 'adaptive': True, 'max': ADAPT_MAX, 'passages': [first] if first else [], 'minutes': 8}, 200
+    i = GOALS.index(lv)
+    levels = sorted({GOALS[max(0, i - 1)], lv, GOALS[min(len(GOALS) - 1, i + 1)]}, key=GOALS.index)
+    out = [x for x in (_passage(c, uid, kind, level, rnd, 2) for level in levels) if x]
     return {'kind': kind, 'passages': out, 'minutes': 6 if kind == 'reading' else 8}, 200
+
+
+def adapt_next(done):
+    """done: [(level, right, of)] in the order taken -> the next level, or None when the check is over."""
+    if not done or len(done) >= ADAPT_MAX:
+        return None
+    lv, right, of = done[-1]
+    up = right * 4 >= 3 * of  # 3 or 4 of 4
+    if len(done) >= 2:
+        went_up = GOALS.index(lv) > GOALS.index(done[-2][0])
+        again = (went_up and up) or (not went_up and right * 4 <= of)  # going on the same way: 3–4 right up, 0–1 right down
+        if not again:
+            return None
+        up = went_up
+    i = GOALS.index(lv) + (1 if up else -1)
+    nxt = GOALS[i] if 0 <= i < len(GOALS) else None
+    return nxt if nxt and nxt not in {d[0] for d in done} else None
+
+
+def comprehension_next(c, uid, data, seed=None):
+    """The next text of an adaptive check, from the answers so far ({kind, answers}); {done: true} when it is over."""
+    if not nx.phase1():
+        return nx.PHASE1_OFF
+    kind, answers = data.get('kind'), data.get('answers')
+    if kind not in ('reading', 'listening') or not isinstance(answers, list) or not 1 <= len(answers) <= ADAPT_Q * ADAPT_MAX:
+        return {'error': '答案格式不正确'}, 400
+    done, packs = [], []
+    for a in answers:
+        if not isinstance(a, dict) or type(a.get('i')) is not int:
+            return {'error': '答案格式不正确'}, 400
+        row = nx._pack_row(c, uid, str(a.get('pack', '')))
+        if not row:
+            return {'error': '材料不存在'}, 404
+        p = json.loads(row['content'])
+        qs = p.get('questions') or []
+        if not 0 <= a['i'] < len(qs):
+            return {'error': '题目不存在'}, 400
+        if row['id'] not in packs:
+            if nx.cefr(p) not in GOALS:
+                return {'error': '材料不存在'}, 400
+            packs.append(row['id']); done.append([nx.cefr(p), 0, 0])
+        k = packs.index(row['id'])
+        done[k][1] += int(a.get('choice') == qs[a['i']]['answer']); done[k][2] += 1
+    lv = adapt_next([tuple(d) for d in done])
+    nxt = _passage(c, uid, kind, lv, random.Random(seed), ADAPT_Q, avoid=packs) if lv else None
+    return ({'done': False, 'passage': nxt} if nxt else {'done': True}), 200
 
 
 def comprehension_score(c, uid, data):
@@ -327,7 +409,18 @@ def comprehension_score(c, uid, data):
            'results': [{'pack': a['pack'], 'i': a['i'], 'answer': packs[a['pack']]['questions'][a['i']]['answer']} for a in answers]}
     if uid:
         out['recorded'] = record(c, uid, kind, idx, {'levels': out['levels'], 'pack': answers[0]['pack']})
+        if nx.phase1():
+            out['use_level'] = use_level(c, uid, out['level'], len(answers))
     return out, 200
+
+
+def use_level(c, uid, level, asked):
+    """loop.md P1 ①: an adaptive check (8 questions or more) a band or more from the level the learner reads at offers
+    「用 B2 学（现在 B1）」; None otherwise. The level is one the materials have."""
+    now = (nx.profile(c, uid) or {}).get('level')
+    if asked < 2 * ADAPT_Q or not now or level not in GOALS or now not in BANDS:
+        return None
+    return {'level': level, 'now': now} if abs(BANDS.index(level) - BANDS.index(now)) >= 1 else None
 
 
 # ---------------------------------------------------------------- speaking and writing, judged by the AI
@@ -389,6 +482,34 @@ def task(c, uid, kind, seed=None):
             'minutes': 3 if kind == 'speaking' else 10}, 200
 
 
+# a correction whose reason says the original was fine (B7's eval 12-02: 「此句无误……原句可接受」, a right phrase made
+# 「更地道」) is not an error: not shown, not put into 错题本. A reason that also names an error (「不对」「应该」, "wrong",
+# "should") is one, so kept; 「正确的说法是…」, "not acceptable" and "X is correct here" are not taken for 'fine'.
+_RE = __import__('re')
+NOT_WRONG = _RE.compile(r'无误|没有?错|(?<!不)可以?接受|也可以|也对|更常见|更地道|(?<!not )acceptable|no errors?\b|not wrong|nothing wrong'
+                        r'|(?:already|also|grammatically|perfectly) correct|correct as (?:is|written)', _RE.I)
+IS_WRONG = _RE.compile(r'不对|不能|不可(?!以)|不符|应该|应为|应改|要用|写错|拼错|用错|错用|(?<!not )(?<!nothing )wrong|incorrect|should|must|mistake', _RE.I)
+
+
+NOT_ERROR_KINDS = {'better', 'suggestion', 'suggest', 'style', 'improvement', 'optional', '建议', '更好', '改进', '可选'}
+
+
+def suggestion(fix):
+    """A correction the model itself marked as not an error: kind "better" (as asked), or a word meaning the same."""
+    k = fix.get('kind') if isinstance(fix, dict) else None
+    return isinstance(k, str) and k.strip().lower() in NOT_ERROR_KINDS
+
+
+def _really_wrong(fix):
+    return not NOT_WRONG.search(fix['why']) or bool(IS_WRONG.search(fix['why']))
+
+
+# what the test's AI corrects goes to 错题本 (0011): off for now (A0 12-02, B7's eval: the model also rewrites right phrases
+# in other words, with reasons no filter can tell apart). The result page still lists the corrections. On again once the
+# prompt marks each one an error or a suggestion and only errors are kept.
+ASSESS_FIXES_TO_MISTAKES = False
+
+
 def judged(c, uid, kind, data):
     """A spoken answer or a short text, judged against CEFR descriptors by the AI: level, position within it, four rubric scores."""
     out = __import__('output_service')
@@ -410,21 +531,38 @@ def judged(c, uid, kind, data):
         if not 40 <= len(nx.WORD.findall(text)) <= 260:
             return {'error': '写 40–260 个英文词'}, 400
     dims = RUBRIC[kind]
+    valid = set(nx.nodes_meta(c))
     system = ('你是英语' + ('口语' if kind == 'speaking' else '写作') + '评估老师，按 CEFR 能力描述评估一位中国学习者这一次表现出的水平。'
               '只评估这段' + ('录音' if kind == 'speaking' else '文字') + '本身，不要因为话题难易加减分；口音不算错，只看别人能不能听懂。'
               '给出等级（A1/A2/B1/B2/C1）和在这个等级里的位置（0 到 1，0.5 是典型水平），四个维度各 1–5 分。'
+              '列出' + ('录音' if kind == 'speaking' else '文字') + '里确实' + ('说错' if kind == 'speaking' else '写错') + '的地方（语法、用词' +
+              ('' if kind == 'speaking' else '、拼写') + '），错误最多 4 条，没有就给空数组。每条标 kind：确实错了标 "error"；'
+              '原文没错、只是可以说得更地道、更正式或更顺的不要列；万一列了，标 "better"。写对的地方不要当错误列。'
               '最后写一个做得好的地方和两条最重要的改进建议，都用' + __import__('ai_lang').word() + '、具体到能马上练。只输出 JSON。' + __import__('ai_lang').tail())
     user = (f'题目：{question}\n' + ('学习者的回答是一段录音，请先忠实转写。' if audio else '学习者写的：\n' + text) +
             '\n\n输出 JSON：{' + ('"transcript":"转写",' if audio else '') + '"level":"A1|A2|B1|B2|C1","position":0到1的数字,'
-            '"scores":{' + ','.join(f'"{k}":1-5' for k, _ in dims) + '},"strength":"' + __import__('ai_lang').word() + '：做得好的地方","next":["' + __import__('ai_lang').word() + '改进建议1","' + __import__('ai_lang').word() + '改进建议2"]}')
+            '"scores":{' + ','.join(f'"{k}":1-5' for k, _ in dims) + '},"fixes":[' + out.fix()[:-1] + ',"kind":"error 或 better"}],"strength":"' + __import__('ai_lang').word() + '：做得好的地方","next":["' + __import__('ai_lang').word() + '改进建议1","' + __import__('ai_lang').word() + '改进建议2"]}')
 
     def convert(raw):
         if not isinstance(raw, dict) or raw.get('level') not in BANDS or not isinstance(raw.get('scores'), dict):
             raise ValueError('bad')
         pos = raw.get('position')
         pos = max(0.0, min(1.0, float(pos))) if isinstance(pos, (int, float)) and not isinstance(pos, bool) else 0.5
-        return {'level': raw['level'], 'position': pos, 'transcript': out._clean(raw.get('transcript') or '', 0, 2000) if audio else '',
-                'scores': {k: max(1, min(5, int(raw['scores'].get(k) or 1))) for k, _ in dims},
+        said = out._clean(raw.get('transcript') or '', 0, 2000) if audio else ''
+        # a score as the model wrote it: 4, "3.5", "4分" (lab_service.mnum), to a whole 1–5; unreadable or missing is 1
+        mnum = __import__('lab_service').mnum
+        score = lambda v: max(1, min(5, int(mnum(v, 1.0, 5.0, default=1.0) + 0.5)))
+        # the corrections whose 'from' is in what was written (or said), within one sentence, as 写作批改 keeps them
+        # (writing_service._fixes): one made up is not shown and not put into 错题本; one fix written as an object is read too
+        fixes = raw.get('fixes')
+        fixes = [fixes] if isinstance(fixes, dict) else fixes
+        # only what the model marks as an error is shown and put into 错题本; a "better" (right as written, could
+        # read better: B7's eval 12-02, "on foot" → "five minutes' walk", "can't" → "won't be able to") is left out.
+        # A fix with no kind (a reply from before the prompt asked for it) counts as an error, as it always did.
+        fixes = [f for f in fixes if not suggestion(f)] if isinstance(fixes, list) else fixes
+        return {'level': raw['level'], 'position': pos, 'transcript': said,
+                'scores': {k: score(raw['scores'].get(k)) for k, _ in dims},
+                'fixes': [f for f in __import__('writing_service')._fixes(fixes, text or said, valid) if _really_wrong(f)][:4],
                 'strength': out._clean(raw.get('strength') or '', 0, 300),
                 'next': [out._clean(x, 1, 300) for x in (raw.get('next') or [])[:2] if isinstance(x, str) and x.strip()]}
 
@@ -435,7 +573,12 @@ def judged(c, uid, kind, data):
         r = result['result']
         idx = START[r['level']] + 20 * r['position']
         result['result']['index'] = round(idx, 1)
-        result['result']['recorded'] = record(c, uid, kind, idx, {'question': question, 'scores': r['scores'], 'level': r['level']})
+        rid = str(result.get('request_id') or data.get('request_id', ''))
+        # rid: this feedback in lab_jobs, for 练习记录 (history_service.one)
+        result['result']['recorded'] = record(c, uid, kind, idx, {'question': question, 'scores': r['scores'], 'level': r['level'], 'rid': rid})
+        # what the AI found wrong goes to 错题本, as an essay's or a role-play's corrections do (the page promises it)
+        if ASSESS_FIXES_TO_MISTAKES:
+            __import__('skills_service').mistakes_from_changes(c, uid, r.get('fixes'), text or r['transcript'], kind, limit=4, request_id=rid, kind='assess')
     return result, status
 
 
@@ -454,14 +597,11 @@ PATHS = {'tem': {
          'milestones': (('grammar', 'A2'), ('grammar', 'B1'), ('book', 'core'), ('radar', None))},
         {'key': 'tem4', 'title': ('备考专四', 'Preparing for TEM-4'), 'sub': ('听写、专四常考词、语法到 B2', 'Dictation, TEM-4 words, grammar to B2'),
          'radar': {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'},
-         # ('dictation', 20) joins when the passage dictation page is there (F1; scenes/dictation-page.md): the
-         # sentence-by-sentence records of today are not counted as passages (B1, 2026-12-01)
-         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('radar', None))},
+         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('dictation', 20), ('radar', None))},
         {'key': 'express', 'title': ('练表达', 'Expression'), 'sub': ('翻译、写作、泛读', 'Translation, writing, wide reading'), 'radar': {}, 'milestones': ()},
         {'key': 'tem8', 'title': ('备考专八 / 考研 / 求职', 'TEM-8, postgraduate exams, job hunting'), 'sub': ('', ''), 'radar': {}, 'milestones': ()}),
     'by_grade': {1: 'base', 2: 'tem4', 3: 'express', 4: 'tem8', 5: 'tem8'}, 'by_exam': {'tem4': 'tem4', 'tem8': 'tem8'}}}
 BOOK_NAME = {'tem4': ('专四常考词（语流自编）', 'TEM-4 words (compiled by Flow)')}  # the others by the name the word page gives them
-DICTATION_DAYS, DICTATION_PASS = 60, 0.8
 
 
 def path_schema(c):
@@ -493,10 +633,14 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
         b = vs.book_progress(c, uid, arg, p={'book': arg, 'skip_rank': memo['plan'].get('skip_rank') or 0}, rows=memo['cards'])
         return {'key': 'book-' + arg, 'title': _L(BOOK_NAME.get(arg, (vs.book_title(arg), vs.book_title(arg)))), 'n': b['started'],
                 'total': max(1, b['size'] - b['skipped']), 'open': '#/vocab'} if b else None
-    if kind == 'dictation':  # texts dictated in the last 60 days whose words were mostly right (a text counts once)
-        n = c.execute("SELECT COUNT(*) FROM (SELECT pack FROM next_skill_events WHERE user_id=? AND kind='dictation' AND pack IS NOT NULL AND created>? "
-                      'GROUP BY pack HAVING AVG(score)>=?)', (uid, now - DICTATION_DAYS * DAY, DICTATION_PASS)).fetchone()[0]
-        return {'key': 'dictation', 'title': _L(('听写 %d 篇，正确率过八成' % arg, '%d texts dictated, over 80%% right' % arg)), 'n': min(n, arg), 'total': arg, 'open': '#/library'}
+    if kind == 'dictation':
+        # 段落听写 (F1 #638, skills_service.dictation_passages): the different passages written mostly right in the last 60
+        # days. Only the passages, not the sentence-by-sentence dictation of 学一篇 (B1). Shown only when this server has
+        # passages to practise (their recordings installed), and never asking for more than there are.
+        d = __import__('skills_service').dictation_passages(c, uid)
+        total = min(arg, d.get('ready') or 0)
+        return {'key': 'dictation', 'title': _L(('听写 %d 段，正确率过八成' % total, '%d passages dictated, over 80%% right' % total)),
+                'n': min(d['n'], total), 'total': total, 'open': '#/dictation/passage'} if total else None
     if kind == 'radar' and stage['radar']:
         if 'cur' not in memo:
             memo['cur'] = current(c, uid, now)

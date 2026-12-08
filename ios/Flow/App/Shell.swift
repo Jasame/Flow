@@ -84,6 +84,7 @@ final class Shell {
         await ReviewActivities.endAll()
         WidgetsFeed.forget()
         player.forgetAccount()
+        Lessons.shared.clear()  // the day's lesson lists the last account's words
         site.forgetSession()
         await reminders.forgetAccount()
         Task { [reminders, site] in

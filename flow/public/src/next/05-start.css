@@ -34,13 +34,18 @@ body.onboarding{padding-bottom:var(--sab)}
 .wg-goals .opt{display:grid;gap:2px;align-content:start;text-align:left;padding:14px;min-height:72px}
 .wg-goals .opt .l{font-weight:700;font-size:15.5px}
 .wg-goals .opt .d{font-size:12.5px;line-height:1.45;color:var(--ink2)}
-.wg-targets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.wg-targets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+/* 我是零基础，从头开始 (PRODUCT-CHANGES 3): one wide choice above the four levels, on the one-page form and in 新手引导 */
+.wg-goals.intro-zero{grid-template-columns:minmax(0,1fr);margin-bottom:10px}
+.wg .opt.wg-zero{display:grid;gap:2px;width:100%;text-align:left;padding:14px}
+.wg .opt.wg-zero .l{font-weight:700;font-size:15.5px}
+.wg .opt.wg-zero .d{font-size:12.5px;line-height:1.45;color:var(--ink2)}
 /* 一周学几天: 2–7 in one row, even on a small phone */
 .chips.wg-days{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}  /* over .chips (flex), loaded later */
 .chips.wg-days .chip{justify-content:center;text-align:center;padding-left:4px;padding-right:4px;white-space:nowrap;min-width:0}
-.wg-targets .opt{display:grid;justify-items:center;gap:2px;padding:10px 4px;text-align:center;min-height:72px;position:relative}
+.wg-targets .opt{display:grid;justify-items:center;gap:2px;padding:10px 2px;text-align:center;min-height:72px;position:relative}
 .wg-targets .opt b{font-size:16px}
-.wg-targets .opt .d{font-size:12px;line-height:1.35;color:var(--ink2)}
+.wg-targets .opt .d{font-size:11.5px;line-height:1.35;color:var(--ink2)}  /* 能读一般文章、开会交流 in two lines at 375 px */
 /* 推荐 is a corner badge, not a third line: four tiles in a row stay one height on a 375 px phone (B8 audit, 2026-11-25) */
 .wg-targets .rec{position:absolute;top:-8px;right:-4px;font-size:11px;font-weight:700;color:var(--on-fill);background:var(--fill);border-radius:99px;padding:0 6px;line-height:1.6;pointer-events:none}
 .wg .opt[aria-checked=true] .d,.wg .opt[aria-pressed=true] .d{color:var(--green-ink)}

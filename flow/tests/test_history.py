@@ -105,7 +105,7 @@ class HistoryTests(unittest.TestCase):
         with patch('ui_lang.lang', return_value='en'):  # 全英文界面: the words the server writes come in English
             en = self.items()['items'][1]
             refused = [hs.one(self.c, 1, 'j999999')[0], hs.listing(self.c, 1, {'type': 'nope'})[0], hs.delete(self.c, 1, {'id': new['id']})[0],
-                       hs.delete(self.c, 1, {'id': 'a1', 'mistakes': False})[0], hs.keep(self.c, 1, {'id': new['id'], 'i': 99})[0]]
+                       hs.delete(self.c, 1, {'id': 'x1', 'mistakes': False})[0], hs.keep(self.c, 1, {'id': new['id'], 'i': 99})[0]]
         self.assertEqual([x['error'] for x in refused], ['This record does not exist', 'That filter is not valid', 'Choose whether the mistakes go too',
                                                          'Test and exam results are not deleted here', 'This one cannot be added to the mistake log'])  # a refusal too
         self.assertEqual((en['label'], en['title'], en['score'], en['note']), ('Speaking scene', 'Ordering at a café', '78/100', '2 lines · 1 fix'))
@@ -436,6 +436,17 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_redo').fetchone()[0], 0)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)
 
+    def test_a_writing_feedback_record_can_be_written_again(self):  # 0025's kind write (B9: the page blanks its own copy)
+        r = {'type': 'cet', 'text': 'He go to school every day. It is good.', 'level': None,
+             'fixes': [{'from': 'He go', 'to': 'He goes', 'why': '第三人称单数', 'node': None}]}
+        self.c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,result,created,updated) "
+                       "VALUES(1,'hist-write-00001','next-writing','write-cet','writing','f','complete',?,?,?)", (json.dumps(r), T0, T0))
+        self.c.commit()
+        got, code = hs.redo_get(self.c, 1, {'rid': ['hist-write-00001']})
+        self.assertEqual((code, got['kind'], got['say']), (200, 'write', False))
+        self.assertEqual(got['items'], [{'i': 0, 'text': 'He goes', 'from': 'He go', 'to': 'He goes'}])
+        self.assertEqual(hs.redo(self.c, 1, {'id': got['id'], 'i': 0, 'how': 'write', 'ok': True}), ({'ok': True}, 200))
+
     def test_tests_and_exams_are_listed_but_not_deleted_here(self):
         self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'listening',0.5,'B1','{}',?)", (T0,))
         self.c.execute("INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(1,'cet4','p1',8,10,'{}',600,?)", (T0 + 10,))
@@ -450,10 +461,65 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(self.items(type='exam')['total'], 1)
         self.assertEqual(self.items(kind='assess', pack='listening')['total'], 1)
         self.assertEqual(self.items(type='speaking', kind='exam')['total'], 0)
-        for rid in (ex['id'], a['id']):
-            self.assertEqual(hs.delete(self.c, 1, {'id': rid, 'mistakes': False})[1], 400)
+        self.assertEqual(hs.delete(self.c, 1, {'id': ex['id'], 'mistakes': False})[1], 400)  # an exam's score: no feedback to delete
+        self.assertEqual(hs.delete(self.c, 1, {'id': a['id'], 'mistakes': False})[1], 404)  # 听力测评: none either (no AI)
         self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': True}), ({'ok': True, 'records': 1, 'mistakes': 1}, 200))
         self.assertEqual([x['kind'] for x in self.items()['items']], ['exam', 'assess'])
+
+    def test_a_writing_test_opens_its_own_feedback(self):
+        # 练习记录's 能力测评：写作 opened the radar, not the feedback kept for it (a learner, 2026-11-27)
+        AR = __import__('ability_radar')
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': '例子具体。',
+                 'next': ['多用连接词'], 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        # (its correction into 错题本 too, as it will be again: ASSESS_FIXES_TO_MISTAKES is off for now)
+        with patch.object(AR, 'ASSESS_FIXES_TO_MISTAKES', True), patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            self.assertEqual(AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like cooking because it is cheap and fun. ' * 5,
+                                                              'request_id': 'hist-assess-0001'})[1], 200)
+        self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'reading',50,'B1','{}',?)", (T0,)); self.c.commit()
+        w, rd = self.items(type='assess')['items']
+        self.assertEqual((w['title'], w['open'], rd['open']), ('写作', '', '#/radar'))  # reading has no AI feedback: the radar
+        d, code = hs.one(self.c, 1, w['id'])
+        self.assertEqual(code, 200)
+        self.assertEqual((d['result']['strength'], d['result']['next'], d['fixes']), ('例子具体。', ['多用连接词'], {'total': 1, 'kept': 1}))
+        self.assertEqual(d['again'], '#/radar/test/writing')
+        self.assertIsNone(hs.one(self.c, 1, rd['id'])[0]['result'])
+        card = self.c.execute("SELECT * FROM next_cards WHERE source='mistake' AND user_id=1").fetchone()
+        self.assertEqual(hs.source_of(self.c, 1, card)['id'], w['id'])  # the mistake card's 「来自 …」 is this test
+        self.c.execute("UPDATE next_assess SET detail='{}' WHERE skill='writing'"); self.c.commit()  # a test from before the rid was kept
+        self.assertEqual(hs.one(self.c, 1, w['id'])[0]['result']['strength'], '例子具体。')
+        # it shows what was written, so it can be deleted like any record (B9 / the owner's rule of 11-27): the feedback goes,
+        # with its mistake if chosen; the level stays in next_assess for 进步 and the radar
+        self.assertEqual(hs.delete(self.c, 1, {'id': w['id'], 'mistakes': True}), ({'ok': True, 'mistakes': 1}, 200))
+        self.assertIsNone(hs.one(self.c, 1, w['id'])[0]['result'])
+        page = (Path(app.ROOT) / 'public' / 'src' / 'next' / '86-history.js').read_text(encoding='utf-8')
+        self.assertIn("r.kind === 'assess' && !r.result", page); self.assertIn('当时的反馈已删除或已过期。', page)  # says why it is bare (B9)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind='next-assess-writing'").fetchone()[0], 0)
+        self.assertEqual(self.c.execute("SELECT level FROM next_assess WHERE skill='writing'").fetchone()[0], 'B1')
+        self.assertIsNone(self.c.execute("SELECT 1 FROM next_cards WHERE source='mistake' AND user_id=1").fetchone())
+        self.assertEqual(hs.delete(self.c, 1, {'id': w['id'], 'mistakes': True})[1], 404)  # nothing left to delete
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')):
+            AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I very like tea. ' * 12, 'request_id': 'hist-assess-0002'})
+        self.assertEqual(hs.delete_all(self.c, 1, {'mistakes': False})[1], 200)  # 全部删除 takes a test's feedback too
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM lab_jobs WHERE kind LIKE 'next-assess-%'").fetchone()[0], 0)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_assess WHERE skill='writing'").fetchone()[0], 2)
+
+    def test_an_older_tests_feedback_is_never_another_tests(self):
+        # two 写作测评 saved before the rid was kept, minutes apart: each opens its own feedback, and once the second's is
+        # deleted it has none (it never shows, nor deletes again, the first's) (review 12-01)
+        AR = __import__('ability_radar')
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': 'S1', 'next': [], 'fixes': []}
+        q = AR.task(self.c, 1, 'writing', seed=1)[0]['question']
+        for k, word in ((1, 'S1'), (2, 'S2')):
+            with patch('chat_service.request_model', return_value=(json.dumps(dict(reply, strength=word)), 'stop')):
+                AR.judged(self.c, 1, 'writing', {'question': q, 'text': 'I like cooking because it is cheap and fun. ' * 5, 'request_id': f'hist-old-000{k}'})
+        self.c.execute("UPDATE next_assess SET detail='{}' WHERE skill='writing'"); self.c.commit()
+        first, second = sorted(self.items(type='assess')['items'], key=lambda x: int(x['id'][1:]))
+        self.assertEqual([hs.one(self.c, 1, x['id'])[0]['result']['strength'] for x in (first, second)], ['S1', 'S2'])
+        self.assertEqual(hs.delete(self.c, 1, {'id': second['id'], 'mistakes': False})[1], 200)
+        self.assertIsNone(hs.one(self.c, 1, second['id'])[0]['result'])
+        self.assertEqual(hs.delete(self.c, 1, {'id': second['id'], 'mistakes': False})[1], 404)
+        self.assertEqual(hs.one(self.c, 1, first['id'])[0]['result']['strength'], 'S1')
 
     def test_delete_all_takes_every_practice_row_and_leaves_the_other_learner(self):
         self.cafe()
@@ -558,7 +624,7 @@ class HistoryHttpTests(unittest.TestCase):
         self.assertEqual(self.call('/api/next/history/j1')[0], 404)
         self.assertEqual(self.call('/api/next/history/delete-all', {'mistakes': True})[0], 403)  # no CSRF token
         self.assertEqual(self.call('/api/next/history/delete', {'id': 'j1'}, csrf)[0], 400)
-        self.assertEqual(self.call('/api/next/history/delete', {'id': 'a1', 'mistakes': False}, csrf)[0], 400)
+        self.assertEqual(self.call('/api/next/history/delete', {'id': 'x1', 'mistakes': False}, csrf)[0], 400)  # an exam's score
         self.assertEqual(self.call('/api/next/history/delete-all', {'mistakes': True}, csrf), (200, {'ok': True, 'records': 0, 'mistakes': 0}))
 
 

@@ -60,6 +60,7 @@
     try {
       const r = await api('/api/next/explain', { pack, sentence, request_id: rid('nx') });
       const x = r.result;
+      if (MAT[pack] && x.translation) MAT[pack].sentence_zh = Object.assign({}, MAT[pack].sentence_zh, { [sentence]: x.translation });  // 中文辅助: under it from now on
       openSheet(`<div class="stack explain enter" data-ex-block><div class="row between"><div class="kicker">AI 讲解</div>${aiTag()}<span class="say-pair"><button class="icon-btn say-btn" id="sayS" type="button" aria-label="朗读这句（AI 朗读）">${ICON.speak}</button>${aiVoiceNote('AI 合成', 'span')}</span></div>
         <div class="text" id="sheetTitle">${esc(sentence)}</div>
         <div class="tr" data-zh>${esc(x.translation)}</div>${x.structure ? `<div class="small muted" data-ex>${esc(x.structure)}</div>` : ''}

@@ -336,6 +336,13 @@ ERRORS = {
     '音频编码不正确': 'The audio could not be read',
     '音频大小不正确': 'The audio is the wrong size',
     '音频内容与格式不匹配，请重新录制': 'The recording does not match its format. Please record it again',
+    # writing_service.py
+    '请选择写作类型': 'Please choose what you are writing',
+    '写作内容不完整': 'The writing is incomplete',
+    '先写下要翻译的中文（{n} 字以内）': 'First write the Chinese to translate (up to {1} characters)',
+    '译文最多 {n} 个字符': 'The translation can be up to {1} characters',
+    '题目或要求最多 {n} 个字': 'The task can be up to {1} characters',
+    '最多 {n} 个英文词（{n} 个字符）': 'Up to {1} English words ({2} characters)',
     # pilot_service.py
     '这道题已经提交过，结果不会改变。': 'This question was already submitted. The result will not change',
     '现在不是这道题的步骤，请刷新。': 'This is not the step for this question. Please reload',

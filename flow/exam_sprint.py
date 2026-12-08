@@ -249,6 +249,78 @@ def _norm(w):
     return ''.join(ch for ch in str(w).lower() if ch.isalpha() or ch in "'-")
 
 
+def _gap(text, n):
+    """The sentence of a gap-fill text that holds gap n (as ____, the other gaps as …); a gap that is a whole sentence
+    (七选五, 补全对话) with the sentence either side."""
+    parts = [x.strip() for x in re.split(r'(?<=[.!?"”])\s+|\n+', text) if x.strip()]
+    k = next((j for j, x in enumerate(parts) if '{%d}' % n in x), None)
+    if k is None:
+        return ''
+    alone = not re.search(r'[A-Za-z]{2}', re.sub(r'\{\d+\}', '', parts[k]))
+    out = ' '.join(parts[max(0, k - 1):k + 2] if alone else parts[k:k + 1])
+    return re.sub(r'\{(\d+)\}', lambda m: '____' if m.group(1) == str(n) else '…', out)
+
+
+def _four(n, answer, seed):
+    """Four of n options for a review card, the right one among them: (option indexes, the right one's place)."""
+    if n <= 4:
+        return list(range(n)), answer
+    rnd = random.Random(seed)
+    idx = [answer] + rnd.sample([j for j in range(n) if j != answer], 3)
+    rnd.shuffle(idx)
+    return idx, idx.index(answer)
+
+
+def _mistake(c, uid, exam, t, s, i, it):
+    """A wrong answer in 题型专练 as a question card for 错题本 (as a missed comprehension question is, nx.check): the
+    item with its sentence of the text, four options, and the explanation or the sentence it rests on."""
+    k, seed, passage = t['kind'], f'{exam}:{s["id"]}:{i}:review', None
+    if k == 'proof':
+        line = s['lines'][it['line']]
+        words = list(dict.fromkeys(w for w in re.findall(r"[A-Za-z'-]+", line) if _norm(w) != _norm(it['wrong'])))
+        rnd = random.Random(seed)
+        opts = [it['wrong']] + rnd.sample(words, min(3, len(words)))
+        rnd.shuffle(opts)
+        prompt, ans = line, opts.index(it['wrong'])
+        ev = it['why'] + (f"（改成 {it['fix']}）" if it['fix'] else '（删去这个词）')
+    else:
+        if k in ('cloze', 'bank'):
+            prompt = _gap(s['text'], i + 1)
+        elif k == 'headings':
+            prompt = ' '.join(nx.sentences(s['paras'][i])[:2])  # the paragraph's start says what it is about
+        else:
+            prompt = it.get('prompt', '')
+        opts = (s['bank'] if k in ('bank', 'headings') else [f"{'ABCDEFGHIJ'[j]}. " + ' '.join(p.split()[:10]) + ' …' for j, p in enumerate(s['paras'])]
+                if k == 'match' else ['TRUE', 'FALSE', 'NOT GIVEN'] if k == 'tfng' else it['options'])
+        idx, ans = _four(len(opts), it['answer'], seed)
+        opts, ev = [opts[j] for j in idx], (k != 'match' and it.get('evidence')) or it['why']  # 段落匹配's why names the paragraph
+        if k == 'tfng' and it.get('evidence'):
+            sents = nx.sentences(s['text'])
+            hit = next((j for j, x in enumerate(sents) if it['evidence'][:60] in x), None)
+            if hit is not None:
+                lo, hi = max(0, hit - 1), min(len(sents), hit + 2)
+                passage = {'text': ' '.join(sents[lo:hi]), 'evidence': it['evidence'], 'title': s.get('title', ''), 'start': lo > 0, 'end': hi < len(sents)}
+    if not prompt:
+        return
+    __import__('skills_service').add_mistake(c, uid, 'question', prompt, f"xq:{exam}:{s['id']}:{i}", ev, '', 'reading',
+                                             extra={'options': opts, 'answer': ans, 'evidence': ev, 'exam': exam, 'type': t['id'],
+                                                    **({'passage': passage} if passage else {})}, commit=False)
+
+
+# 考试练习也算阅读 (product-audit loop.md P9①, the owner's OK 2026-12-01): a reading question answered in 考试整套, 阅读一篇 or a
+# reading type of 题型专练 (判断、段落匹配、小标题) is one next_skill_events row (skill reading, at the exam's reading level),
+# as 读's 理解题 are: the radar's everyday estimate and 建议换水平 see the reading done here. A blank answer is not one.
+READING_KINDS = ('tfng', 'match', 'headings')
+
+
+def reading_evidence(c, uid, exam, results, pack=None):
+    """results: [(answered, correct), …] of one exam's reading questions."""
+    sk, level = __import__('skills_service'), ES.EXAMS[exam]['reading']
+    for answered, ok in results:
+        if answered:
+            sk.log(c, uid, 'reading', 'exam', 1.0 if ok else 0.0, level, pack, commit=False)
+
+
 def type_submit(c, uid, data):
     exam, tid, sid = data.get('exam'), data.get('type'), data.get('set')
     if isinstance(exam, str) and _reading_tid(tid):
@@ -273,6 +345,11 @@ def type_submit(c, uid, data):
     if uid:
         c.execute('INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(?,?,?,?,?,?,?)',
                   (uid, exam, tid, sid, right, len(items), time.time()))
+        for i, (x, it) in enumerate(zip(items, s['items'])):
+            if not x['correct'] and x['choice'] is not None:  # a blank is no evidence either way (exam_service.submit)
+                _mistake(c, uid, exam, t, s, i, it)
+        if k in READING_KINDS:
+            reading_evidence(c, uid, exam, [(x['choice'] is not None, x['correct']) for x in items])
         c.commit()
     nxt = t['sets'][(t['sets'].index(s) + 1) % len(t['sets'])]['id']
     return {'right': right, 'of': len(items), 'items': items, 'saved': bool(uid), 'next': nxt}, 200
@@ -358,6 +435,12 @@ def reading_submit(c, uid, data):
     if uid:
         c.execute('INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(?,?,?,?,?,?,?)',
                   (uid, exam, READING, p['id'], right, len(items), time.time()))
+        sk = __import__('skills_service')
+        for i, (x, q) in enumerate(zip(items, qs)):
+            if not x['correct'] and x['choice'] is not None:  # the same card as a miss in 学一篇's questions (nx.check)
+                sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{p['id']}:{i}", q.get('evidence', ''), '', 'reading', pack=p['id'],
+                               extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'exam': exam}, commit=False)
+        reading_evidence(c, uid, exam, [(x['choice'] is not None, x['correct']) for x in items], p['id'])
         c.commit()
     nxt = _reading_pack(c, uid, exam)
     return {'right': right, 'of': len(items), 'items': items, 'saved': bool(uid), 'next': nxt['id'] if nxt and nxt['id'] != p['id'] else None}, 200

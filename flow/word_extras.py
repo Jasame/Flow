@@ -438,7 +438,7 @@ def nightly(c, now=None):
            '--max-yuan', str(cap), '--output', str(d / f'{day}.json')] + (['--own-cap'] if plan.get('own_cap') else [])
     d.mkdir(parents=True, exist_ok=True)
     with open(d / f'{day}.log', 'w', encoding='utf-8') as log:
-        subprocess.Popen(cmd, cwd=here, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
+        __import__('console_ops').spawn(cmd, cwd=here, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env={**os.environ, 'PYTHONUNBUFFERED': '1'})
     _write(d / 'running.json', {'started': now, 'day': day})
     return True
 

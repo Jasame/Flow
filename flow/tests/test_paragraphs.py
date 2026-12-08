@@ -158,7 +158,7 @@ class PageTests(unittest.TestCase):
         fns = ((SRC / '29-paras.js').read_text(encoding='utf-8') + re.search(r'    function emailLines\(.*?\n    }\n', src, re.S).group(0)
                + re.search(r'    function sentenceHTML\(.*?\n    }\n', src, re.S).group(0))
         ls = nx.sentences(SAMPLES['an email with Windows line ends'][1])
-        js = ('const wordSpans = (s, c, a) => `<span class="w"${a}>${s}</span>`, wordClass = null, PREF_IO = {paras: {get: () => null}};'
+        js = ('const wordSpans = (s, c, a) => `<span class="w"${a}>${s}</span>`, wordClass = null, sentZh = () => "", PREF_IO = {paras: {get: () => null}};'
               f'let m = {{breaks: [1, 3, 4], paras: [1, 4], variant: null}}, st = {{}};' + fns
               + f'const ls = {json.dumps(ls)}; const a = ls.map((s, i) => sentenceHTML(s, i, ls));'
               'm.variant = {level: "B1"}; const b = ls.map((s, i) => sentenceHTML(s, i, ls)); console.log(JSON.stringify([a, b]));')

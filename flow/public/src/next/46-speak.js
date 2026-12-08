@@ -47,9 +47,10 @@
     const busy = on => { ['#dlgSend', '#dlgEnd', '#dlgMic', '#dlgText'].forEach(s => { const b = view.querySelector(s); if (b) b.disabled = (on && s !== '#dlgText') || (s !== '#dlgEnd' && full()); }); };  // the box only when the round is full
     const showInput = () => { const box = view.querySelector('#dlgIn'); if (box && !box.hidden) box.scrollIntoView({ block: 'end', behavior: REDUCED ? 'auto' : 'smooth' }); };
     const mine = () => hist.filter(h => h.role === 'me').length;
+    let lastRid = '';  // the request id of the latest turn: the end's is the record's (改完再说一遍, 86-history.js)
     async function turn(body) {
       busy(true);
-      try { return (await api('/api/next/dialog', { scenario: sid, history: hist, request_id: rid('sp'), ...body })).result; }
+      try { return (await api('/api/next/dialog', { scenario: sid, history: hist, request_id: (lastRid = rid('sp')), ...body })).result; }
       catch (e) { toast(e.message); return null; } finally { busy(false); }
     }
     view.querySelector('#dlgStart').onclick = async e => {
@@ -58,7 +59,7 @@
       const before = document.getElementById('histFold'); if (before) before.remove();
       const r = await turn({}); if (!r) { btn.disabled = false; btn.textContent = '开始对话'; return; }
       btn.parentNode.remove();
-      chat.insertAdjacentHTML('beforeend', `<div class="scene small"><span data-ex>${esc(r.scene)}</span>${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>`);
+      chat.insertAdjacentHTML('beforeend', `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>`);
       bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
       view.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) view.querySelector('#dlgText').focus({ preventScroll: true });
     };
@@ -105,7 +106,7 @@
       if (pace) paced[r.pace] += 1;
       bubble('me', me, (r.correction ? `<div class="fix tiny"><del translate="no">${esc(r.correction.original)}</del> → <b translate="no">${esc(r.correction.better)}</b> <span class="muted" data-ex>${esc(r.correction.why)}</span></div>` : '')
         + (pace ? `<div class="pace tiny muted" data-pace="${r.pace}">↳ AI 按你的回答${pace}</div>` : ''));
-      hist.push({ role: 'me', text: me });
+      hist.push({ role: 'me', text: me, ...(r.correction ? { fix: r.correction.original } : {}) });  // what was corrected: the summary does not praise it
       bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
       const hint = view.querySelector('#dlgHint');
       hint.innerHTML = (r.hint ? esc('提示：' + r.hint) + zhEn('', ' ') : '') + (r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '');
@@ -124,7 +125,7 @@
       view.querySelector('#dlgIn').hidden = true; TTS.stop();
       view.querySelector('#dlgOut').innerHTML = `<div class="result enter stack" data-ex-block>${aiMark('总结和建议由 AI 生成，仅供参考')}<div class="card verdict"><span class="dot"></span><div data-ex>${esc(r.summary)}</div></div>
         ${r.good.length ? `<div class="stack-s"><b>说得好的句子</b>${r.good.map(g => `<div class="small text" translate="no">${esc(g)}</div>`).join('')}</div>` : ''}
-        ${r.fixes.length ? `<div class="stack-s"><b>要改的地方</b>${fixesHTML(r.fixes)}</div>` : ''}
+        ${r.fixes.length ? `<div class="stack-s"><b>要改的地方</b>${fixesHTML(r.fixes)}</div><div class="redo-host" id="dlgRedo"></div>` : ''}
         ${r.challenge ? `<div class="round-extra small"><b>这一轮的要求：</b><span data-zh>${esc(r.challenge)}</span>${typeof r.challenge_met === 'boolean' ? (r.challenge_met ? ' <span class="ok-mark">✓ 做到了</span>' : ' <span class="muted">· 这次还没做到，下一轮再试</span>') : ''}</div>` : ''}
         ${paced.easier || paced.harder ? `<p class="tiny muted">${pacedLine(paced)}</p>` : ''}
         ${r.expressions.length ? `<div class="stack-s"><b>可以学的表达</b>${r.expressions.map((ex, k) => `<div class="row between small"><span><b>${esc(ex.text)}</b> <span class="muted" data-zh>${esc(ex.meaning)}</span></span><button class="btn small" data-kx="${k}">收藏</button></div>`).join('')}</div>` : ''}
@@ -132,6 +133,7 @@
         <div class="row"><button class="btn" id="dlgAgain">${zhEn('再练一次', 'Practice again')}</button><a class="btn primary" href="#/speak">下一个情景</a></div></div>`;
       view.querySelectorAll('[data-kx]').forEach(b => b.onclick = () => { const ex = r.expressions[Number(b.dataset.kx)]; saveCard({ text: ex.text, meaning: ex.meaning, context: '', pack: null }, b); });
       view.querySelector('#dlgAgain').onclick = () => { scrollTo({ top: 0 }); speakScene(sid); };
+      if (r.fixes.length) redoSayOffer(document.getElementById('dlgRedo'), { rid: lastRid });  // 把改过的几句再说一遍
       bringIntoView(view.querySelector('#dlgOut'));
       if (S.user) refreshHome().catch(() => {});
     };

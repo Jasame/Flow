@@ -78,7 +78,7 @@ class RecoveryTests(unittest.TestCase):
   self.assertNotEqual(self.c.execute('SELECT digest FROM recovery_tokens').fetchone()[0],token)
   self.assertEqual(account.private(self.c,u,'/api/account/email/confirm',{'token':token},app.verify)[1],200)
   self.assertEqual(account.private(self.c,u,'/api/account/email/confirm',{'token':token},app.verify)[1],400)
-  self.c.execute("INSERT INTO sessions VALUES('session',1,'csrf',?)",(time.time()+100,));self.c.commit()
+  self.c.execute("INSERT INTO sessions VALUES(?,1,'csrf',?)",(__import__('auth_service').sid('session'),time.time()+100));self.c.commit()
   with patch.object(account,'mail') as send:
    self.assertEqual(account.public(self.c,'/api/recovery/request',{'email':'me@example.com'},app.password,'1.2.3.4')[1],200)
    token=send.call_args[0][2].split('#reset=')[1].split('\n')[0]

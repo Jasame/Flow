@@ -129,7 +129,13 @@
         if (j && (j.code === 'storage' || j.code === 'terms')) return await invoke('notify_hold');
       }
       if (!r.ok) return { ok: false, planned: 0, why: 'http ' + r.status };
-      return await invoke('notify_plan', { v: await r.json() });
+      const v = await r.json();
+      // 提醒统一 (内测版 only; 404 on 正式版): what a reminder says today. Any failure plans the word reminders as before.
+      try {
+        const m = await fetch('/api/next/remind', { credentials: 'same-origin' });
+        if (m.ok) v.remind = await m.json();
+      } catch (e) { /* offline: no today reminder */ }
+      return await invoke('notify_plan', { v });
     } catch (e) {
       return { ok: false, planned: 0, why: 'offline' };  // the ones already planned stay
     } finally { planning = null; }

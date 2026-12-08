@@ -17,7 +17,13 @@
     // 自动分段 of an imported block of text (29-paras.js): 'original' = 按原文显示
     paras: { get: () => { try { return localStorage.getItem('flow-paras') === 'original' ? 'original' : null; } catch (e) { return null; } },
              put: v => { try { if (v === 'original') localStorage.setItem('flow-paras', 'original'); else localStorage.removeItem('flow-paras'); } catch (e) { /* private mode */ } } },
+    // 中文辅助 (PRODUCT-CHANGES 3): each sentence's Chinese under it on 听 and 读, AI 讲解 and 情景对话 in Chinese first
+    zh: { get: () => { try { const v = localStorage.getItem('flow-zh-help'); return v ? (v === '1' ? 'on' : 'off') : null; } catch (e) { return null; } },
+          put: v => { try { localStorage.setItem('flow-zh-help', v === 'on' ? '1' : '0'); } catch (e) { /* private mode */ } } },
   };
+  // 中文辅助: on when chosen (「我是零基础，从头开始」, or 我的 → 使用习惯); off until then
+  const zhHelp = () => PREF_IO.zh.get() === 'on';
+  function setZhHelp(on) { PREF_IO.zh.put(on ? 'on' : 'off'); prefSave('zh', on ? 'on' : 'off'); }
   // one choice made on this device: kept with the account too (a guest: here only, handed over after signing in)
   function prefSave(key, value) {
     if (S.user && S.home && S.home.profile) {

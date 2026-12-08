@@ -30,13 +30,14 @@ RESET_TEXT_EN = '8:00 Beijing time'
 # shows 「其他」 / "Other", never its key (the owner, 2026-11-26 22:1x: 「AI 用量显示界面存在一些汉化不完全的问题」).
 NAMES = {
     'next-rewrite': ('仿写批改', 'Rewrite feedback'), 'next-essay': ('作文批改', 'Essay feedback'),
+    'next-writing': ('写作和邮件批改', 'Writing and email feedback'),
     'next-translate': ('翻译批改', 'Translation feedback'), 'next-transsrc': ('翻译练习的中文句子', 'Sentence to translate'),
     'next-retell': ('复述点评', 'Retelling feedback'), 'next-dialog': ('情景对话', 'Role-play'),
     'next-ielts': ('雅思口语', 'IELTS Speaking'), 'next-two-ask': ('听两句、答一句：出题', 'Two lines, one reply: question'),
     'next-two-check': ('听两句、答一句：批改', 'Two lines, one reply: feedback'), 'next-resay': ('改后重说：AI 听一下', 'Say it again: AI check'), 'next-explain': ('句子讲解', 'Sentence explanation'),
     'next-variant': ('难度改写', 'Easier or harder version'), 'next-examples': ('AI 例句', 'AI example sentences'),
     'next-enrich': ('导入文章出题', 'Questions for your text'), 'next-shadow': ('跟读', 'Shadowing'),
-    'next-recite-prep': ('背稿：准备', 'Recitation: prep'),
+    'next-recite-prep': ('背稿：准备', 'Recitation: prep'), 'next-recite': ('背稿：脱稿诊断', 'Recitation: check'),
     'next-say': ('单词发音', 'Word pronunciation'), 'next-assess-speaking': ('能力测评：口语', 'Skills test: speaking'),
     'next-assess-writing': ('能力测评：写作', 'Skills test: writing'), 'next-zh': ('看中文', 'Show Chinese'),
     'context-help': ('随堂提示', 'Hints'), 'chat': ('导师问答', 'Ask the tutor'), 'coach': ('学习教练', 'Study coach'),

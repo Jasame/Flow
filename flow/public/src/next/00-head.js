@@ -144,10 +144,12 @@
   // this, and off, every page is as before
   function phase1On() { return !!(S.home && S.home.session && S.home.session.paths); }
   function hasProfile() { return S.user ? !!(S.home && S.home.profile) || !!(S.guest && S.guest.level) : !!(S.guest && S.guest.level); }
-  function guestQuery(first) {
+  // goal: 今日 also ranks a guest's texts by the main 学习目的 kept on the device (the server only ranks by it, stores nothing)
+  function guestQuery(first, goal) {
     if (S.user) return '';
     const g = S.guest || {};
-    return (first ? '?' : '&') + 'level=' + encodeURIComponent(g.level || 'B1') + (g.themes && g.themes.length ? '&themes=' + encodeURIComponent(g.themes.join(',')) : '');
+    return (first ? '?' : '&') + 'level=' + encodeURIComponent(g.level || 'B1') + (g.themes && g.themes.length ? '&themes=' + encodeURIComponent(g.themes.join(',')) : '')
+      + (goal && g.goal ? '&goal=' + encodeURIComponent(g.goal) : '');
   }
   function enter(el) { if (!el) return; el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
   const ST_LABEL = { untouched: '还没接触', met: '读到过', used: '用出来过', watch: '需要留意', tried: '做对过', solid: '做题已验证' };  // next_service.STATUS_LABEL

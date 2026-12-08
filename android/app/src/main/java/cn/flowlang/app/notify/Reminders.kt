@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import cn.flowlang.app.MainActivity
 import cn.flowlang.app.Mute
 import cn.flowlang.app.Accent
+import cn.flowlang.app.BuildConfig
 import cn.flowlang.app.R
 import cn.flowlang.app.net.Http
 import kotlinx.coroutines.CoroutineScope
@@ -128,11 +129,25 @@ object Reminders {
                 r.ok -> save(app, Planner.input(r.json(), input(app)))
                 else -> outcome = Outcome.OFFLINE
             }
+            if (outcome == Outcome.FRESH) refreshWalk(app, mine)
         } catch (e: Exception) {
             outcome = Outcome.OFFLINE  // what was known last time
         }
         schedule(app)
         return outcome
+    }
+
+    /** 随身听 (内测版 only): what the site would remind of now (GET /api/next/remind; 404 while the switch is off = none). */
+    private suspend fun refreshWalk(app: Context, mine: Int) {
+        if (BuildConfig.FLAVOR != "beta") return
+        try {
+            val r = Http.get("/api/next/remind")
+            if (mine != generation) return  // another account since: this answer is not theirs
+            when {
+                r.ok -> save(app, Planner.walk(r.json(), input(app)))
+                r.code == 404 || r.code == 401 || r.code == 403 -> save(app, input(app).copy(walk = null))
+            }
+        } catch (e: Exception) { /* offline: what was known stays */ }
     }
 
     fun refreshLater(c: Context, force: Boolean = false) {
@@ -190,9 +205,15 @@ object Reminders {
         lastFetch = 0L
         pausedCode = null
         save(app, Planner.signedOut(input(app)))
-        try { NotificationManagerCompat.from(app).cancel(NOTE_REVIEW) } catch (e: Exception) { /* nothing shown */ }
+        try { NotificationManagerCompat.from(app).cancel(NOTE_REVIEW); NotificationManagerCompat.from(app).cancel(NOTE_WALK) } catch (e: Exception) { /* nothing shown */ }
         if (!fetch) { schedule(app); return Outcome.FRESH }
         return refresh(app, force = true)
+    }
+
+    /** The 随身听 reminder was shown: the next one comes from the site (the next look at it), not from what was kept. */
+    fun walkShown(c: Context) {
+        val x = input(c)
+        if (x.walk != null) save(c, x.copy(walk = null))
     }
 
     /** 不同意 or 撤回同意 (MainActivity.forgetHere): nothing on the phone, the hours and counts forgotten, no start at boot. */
@@ -283,6 +304,7 @@ object Reminders {
         var x = Planner.input(a, input(c))
         if (a.has("app")) x = x.copy(app = a.optBoolean("app"))
         if (a.has("planHour")) x = x.copy(planHour = if (a.isNull("planHour")) null else a.optInt("planHour"))
+        a.optJSONObject("walkAnswer")?.let { x = Planner.walk(it, x) }  // GET /api/next/remind's answer, as the test gives it
         save(c, x)
         schedule(c)
         return JSONObject().put("ok", true).put("pending", pendingJson(c))
@@ -306,16 +328,18 @@ object Reminders {
             .setSilent(Mute.on)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
-        try { NotificationManagerCompat.from(c).notify(if (id.startsWith("plan")) NOTE_PLAN else NOTE_REVIEW, n) } catch (e: SecurityException) { /* not allowed after all */ }
+        try { NotificationManagerCompat.from(c).notify(if (id.startsWith("plan")) NOTE_PLAN else if (id.startsWith("walk")) NOTE_WALK else NOTE_REVIEW, n) } catch (e: SecurityException) { /* not allowed after all */ }
     }
 
     const val NOTE_REVIEW = 2001
     const val NOTE_PLAN = 2002
+    const val NOTE_WALK = 2003
 }
 
 /** A reminder is due: show it, then put the rest back from what is kept (no network needed). */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
+        if ((intent.getStringExtra("id") ?: "").startsWith("walk")) Reminders.walkShown(c)
         Reminders.show(c, intent.getStringExtra("id") ?: "review", intent.getStringExtra("title") ?: "该复习单词了",
             intent.getStringExtra("body") ?: "花几分钟，把今天到期的单词复习一下", intent.getStringExtra("path") ?: "#/review")
         Reminders.schedule(c)

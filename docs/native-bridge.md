@@ -102,9 +102,12 @@ window.__flowAppTransport = {
 | `from` / `at` | 从第几句 / 第几秒开始 |
 | `loop`、`rep`、`gap` | 复读：有录音时也一句一句放；每句几遍（0 = 一直重复）；`gap[i]` 是第 i 句**每次读完之后**停的毫秒数（「留时间跟说」，按刚读完的那句算；复读的每一遍之后都停，整篇最后一句之后不停）；也可以给一个数，每句一样 |
 | `rate` | 语速 0.5–2 |
+| `chapters` + `duration` + `pin` | **随身听**（`#/walk`，内测版）：一节课是一个文件 `src`（`/audio/listen/<hash>.m4a`）加 `chapters: [{title, start, end}]`（秒，首尾相接；开头的「intro」由网页并进第一章）。有 `chapters` 就不用 `sentences`：App 按章走，`i`、`n` 是第几章、共几章，锁屏和控制中心第一行写章名（「AI 朗读 · 快过 第 1 组」），第二行「语流 · 今天的随身听 · 第 2 / 5 段」；上一首、下一首、耳机键、`step(±1)`、`seek(i)` 都按章（上一首：离本章开头超过 1.5 秒先回本章开头）；拖进度条和「退回 5 秒」照常；`duration` 是整个文件的秒数。`pin: {until}`（四个壳统一写这个，也认 `expires`；`state()` 多一个 `chapter`（章名）；Unix 秒，课文件被清的时刻；能力 `lesson` 为真才有）：App 先把文件下到手机上（几 MB，期间 `state` 是 `waiting`），放的时候用手机上这份，没网也能放，到 `expires` 删；一次只留一节，换账号、退出登录（`account.changed`）马上删。`at` 是整个文件里的秒数；`key` 用 `walk:<lesson>`，`progress(key)` 给 `{i, t, at}` |
 
 旧写法 `texts: [句子]` 等于 `items` 里 url 都是 null，App 照样认。
 
+`seekTo(秒)`（整个文件里的第几秒，播放中、暂停中都行；页面自己的进度条用，一整个录音才有效，`seek(i)` 是按句、按章）。放完了：`audio` 事件 `state: 'idle'`、`why: 'ended'`（和别的整篇一样）。
+`pinned({src})` → `{pinned: true/false}`（这节课现在在手机上吗，网页据此知道没网也能放）。
 `pause()`、`resume()`、`stop()`（停下，进度留着）、`step(±1)`、`seek(i)`、`set({rate, rep, gap})`（播放中改语速、复读，立刻生效）、
 `state()` → `{key, state, i, n, t, title, rate, rep, loop}`、`progress(key)` → `{i, t, at}`、读完了是 `{ended: true, at}`，没有记录是 null（`at` 是毫秒时间戳）。
 
@@ -174,6 +177,12 @@ window.__flowAppTransport = {
     没同意当前版本《用户协议》的账号也一样：同样回 403 `storage`，另带字段 `need`（`'storage'` 或 `'terms'`，B6 #244）。协议或隐私说明改版以后会不定期出现，
     App 不用分开处理。
   - App 自己也会拿 `/api/next/vocab` 重排（iOS、安卓用 WebView 的 cookie；桌面在页面里 fetch 再 sync）。
+- **提醒统一（`GET /api/next/remind`，路径 × 场景第一期，只在内测版，语流 B5）**：iOS 在回到前台、后台刷新、`notify.sync`、`account.changed` 时取一次 `{slot, hour, place, mail, has_email, once, slots, today}`。
+  - 404（开关关着、正式版）、401、403：照原来的复习提醒和每天计划提醒，什么都不变。
+  - `slot` 是 `null`（还没问过）：也照原来的。`slot` 有值：用一条本地通知代替原来的单词提醒和每天计划提醒（id `plan-remind`），一天最多一次；`slot` 是 `off`（不用提醒）就一条也不发。
+  - 通知在北京时间 `hour` 点：今天这个钟点还没到、`today` 不是 `null`，就今天发，内容取 `today.title`、`today.body`，点开 `today.url`（`#/` 或 `#/walk`，只认本站 `#/` 页面）；今天的计划做完了（`today` 是 `null`）或钟点已过，就排明天同一时刻，明天的计划还不知道，只写去哪（随身听：「路上听一听」，别的：「今天的学习」），下一次 App 取到新的就换掉。几天不打开 App 就只有这一条，不催（同每周邮件的规矩）。
+  - 通知的标题和正文是学员今天计划的字，锁屏上别人看得到；iOS 的「专注模式」把它算「每天计划」那一类。
+  - 开关（App 提醒开着）、系统权限、「不满 14 岁」「没同意存放」都照现有的：不满足就什么都不排。
 - **切换账号以后 `account.changed`**（语流 B6，2026-11-26，网页 81-switch.js）：
   - 网页在这几种时候调用一次 `FlowApp.call('account.changed')`：在「切换账号」里点了另一个账号；「添加账号」登录成功（之前那个账号留在设备上）；退出登录（包括「退出所有设备」、隐私页上的退出登录）；注销账号。
   - 登录凭证还在 WebView 的 cookie 里：服务器多发一个 HttpOnly 的 `flow_more`，App 照样保存、带上，不用读它。
@@ -305,6 +314,11 @@ Kotlin，minSdk 26，targetSdk 37；说明在 `android/README.md`。flavor `beta
   - App 打开（onStart）和切后台（onStop）时，用 WebView 的 cookie 拿 `/api/next/vocab` 重排：10 分钟内不重复拿，`sync` 和 `ask` 时一定拿。
   - `reminder.ics` 链接：App 先问「App 通知」还是「系统日历」。系统日历打开日历 App 的新建日程页（CalendarContract 的 ACTION_INSERT），不要日历权限。
   - 内测版有 `call('notify.test', 计数)`。
+- **lesson**（安卓，第一期 3a，只在内测版有网页用）：`FlowApp.has('lesson')`。一节课是一个文件加章节，交给 `audio.play`：
+  - `{key, title, src, chapters: [{kind, title, start, end}], pin: {until}, at, csrf}`。章节（秒，同一个文件）是上一段、下一段的单位，锁屏写「AI 朗读 · 段名 · 第 n / N 段」；没有可用的章节就按 `sentences` 放，和以前一样。
+  - `pin.until`（秒）：App 把这个文件下到自己的目录，从文件放，没网也能放，不被音频缓存清掉；过期、超过 3 节、换账号时删。
+  - 事件和 `audio` 一样：`i` 是第几章，`audio-tick` 的 `t` 是这一秒，`state()` 多一个 `chapter`（这一章的名字）。
+  - 提醒：内测版还拉 `GET /api/next/remind`，`today` 不是 null 才排一条本地通知（`url` 只认本站的页面），发出去就清掉；换账号时也清。
   - `account.changed`（1.0.5 起，第 5 节）：停掉朗读、清掉本机各篇的朗读进度；撤掉上一个账号的提醒和已经弹出的复习通知，忘掉它的钟点和 `once`，同意过的话马上按现在的账号拉 `/api/next/vocab` 重排；cookie 立刻写盘。App 提醒的开关和「每天的学习」跟手机走，不跟账号走。App 不存用户名。→ `{ok, scheduled}`。
 - **speech**（第 7 节）：
   - 用 TextToSpeech 换掉 WebView 里没有声音的 speechSynthesis 和 SpeechSynthesisUtterance；引擎在 App 打开时就初始化好。
@@ -345,6 +359,7 @@ Tauri 2，一套代码出 Windows（WebView2）、macOS（WKWebView）和 Linux�
   - permission() 照第 5 节说的，是 App 的提醒开没开：系统允许并且开着是 `'granted'`，没开或关了是 `'undetermined'`，系统里关了是 `'denied'`。Windows 在第一次弹通知之前读不到系统设置，这时只看开关；ask() 不弹框。
     Linux 没有通知权限可问：桌面有通知服务（`org.freedesktop.Notifications`）就看开关，没有就是 `'denied'`。
   - 「每天的计划」（plan）：字段保留了；桌面的 `.ics` 链接还是交给系统日历。
+  - 「今天的计划」（内测版，`GET /api/next/remind`）：桥在排提醒时多问一次这个接口（正式版回 404，就不管）。`today` 不是空、`slot` 不是 `off`，就在下一个提醒钟点发一条本地通知，标题和正文照 `today`；`today.url` 是 `#/walk` 点开去随身听，否则去今日。同一个钟点的单词提醒让给它；`today` 是 null（今天的必做都做完了）就不发这一条。
   - `account.changed`（切换账号、添加账号、退出登录，第 5 节）：先撤掉上一个账号排好的提醒，和通知中心里已经弹出来的（Windows、macOS；Linux 的通知服务各管各的），
     忘掉它的「这次什么时候复习」，再马上按现在这个账号的 `/api/next/vocab` 重排；网页要是先走开了，下次打开或回到前台就排，不等 30 分钟。
     提醒开关是这台电脑的，不跟账号走。登录凭证全在 WebView 自己的 cookie 里（`flow_session`、`flow_more` 一样存），桥不读也不挑。
@@ -399,6 +414,11 @@ product `default`（cn.flowlang.app.beta，「语流内测」，flow.jasa.hk）�
   - 按现在这个账号的 `/api/next/vocab` 重排提醒，403 `storage` 就不排（`notify` 还没开，所以眼下只是清空）；
   - 马上把 cookie 写进磁盘。`flow_session` 和 `flow_more` 都是 HttpOnly、带 Max-Age，ArkWeb 一样长期保存；切到后台时也写一次，免得刚登录或刚切换就划掉 App 时丢了；
   - App 不存用户名；「加到手机日历」用系统自己的新建日程页保存，App 里不留东西。
+- **随身听 `lesson`**（鸿蒙，第一期 3a，只在内测版有；约定同安卓那一条）：`FlowApp.has('lesson')`。`audio.play` 多认 `chapters: [{kind, title, start, end}]`（秒，同一个文件）：上一段、下一段按章，`i` 是第几章，锁屏和播控中心写「AI 朗读 · 段名 · 第 n / N 段」，`state()` 多一个 `chapter`；`audio.seekTo({t})` 跳到整个文件里的第 t 秒。
+  - `pin: {until}`（秒）：把这个文件下到应用自己的目录（`files/lessons`，一次拿整份，2–5 MB），之后从文件放，没网也能放；过期、超过 3 节、换账号、撤回同意时删。只下本站的文件，带登录 cookie。
+  - 后台继续放、来电打断后接着放：用原来的长时任务和 AVSession，没改。
+  - 提醒：鸿蒙的后台代理提醒还没开通（`has('notify')` 为 false），所以 `GET /api/next/remind` 的本地通知这一块鸿蒙没有做，仍用邮件和日历。
+  - 模拟器上试过：章节上一段、下一段、`seekTo`、pin 和从文件放、换账号清掉。真机（锁屏、控制中心、来电）要用户试。
 - **静音开关**：`hdc shell aa start -a EntryAbility -b cn.flowlang.app.beta --pb flow.mute true`（调试包和内测包）。打开以后：AVPlayer 音量 0，网页的 `<audio>` 静音，Web Audio 接一个音量为 0 的节点，speechSynthesis 不出声。
 - **测试**：
   - 本地单元测试（hypium）：排期、句子、WAV、.ics 解析、第一次打开的规则；

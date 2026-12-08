@@ -551,7 +551,7 @@ class RouteTests(Case):
         h = dict(headers or {})
         if uid:
             tok = 'tok-%d-%s' % (uid, '0' * 20)
-            self.c.execute('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)', (tok, uid, 'csrf', time.time() + 3600)); self.c.commit()
+            self.c.execute('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)', (__import__('auth_service').sid(tok), uid, 'csrf', time.time() + 3600)); self.c.commit()
             h['Cookie'] = 'flow_session=' + tok
         req = urllib.request.Request(f'http://127.0.0.1:{self.srv.server_address[1]}{path}', headers=h)
         try:

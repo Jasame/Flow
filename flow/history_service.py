@@ -3,7 +3,7 @@ read back from what is already kept. Nothing new is stored.
 
 - lab_jobs: each AI result as the practice page got it (lab_service.run_job), kept 180 days (ai_quota.JOB_KEEP_DAYS).
   One record is one finished practice: a dialog's end (its rounds are the turns before it), the IELTS feedback (Part 1's
-  answers are the rows before it), and each retelling, essay, translation and rewrite.
+  answers are the rows before it), and each retelling, essay, translation, rewrite and 写作批改 (writing_service).
 - next_assess and next_exam_results: in the list only. They are results, and are not deleted here.
 
 Deleting a record takes its rows (a dialog's rounds with it), the disputes on it and the copy the old dispute route
@@ -21,7 +21,7 @@ import ui_lang
 
 JOB_KINDS = {'next-dialog': 'dialog', 'next-ielts': 'ielts', 'next-retell': 'retell', 'next-essay': 'essay',
              'next-translate': 'translate', 'next-rewrite': 'rewrite', 'next-shadow': 'shadow', 'next-say': 'say',
-             'next-two-check': 'two'}
+             'next-two-check': 'two', 'next-writing': 'write'}
 JOB_OF = {v: k for k, v in JOB_KINDS.items()}
 KINDS = tuple(JOB_KINDS.values()) + ('assess', 'exam')
 TYPES = ('speaking', 'writing', 'translation', 'assess', 'exam')
@@ -45,7 +45,7 @@ def _daily(col, kind, rows=False):
 # The row that is the record: a dialog's end has a summary, IELTS's feedback the four criteria; every row of the others.
 # CASE first, so a row that is not JSON is never read as JSON.
 _JSON = "CASE WHEN json_valid(result) THEN json_type(result,'$.%s') END IS NOT NULL"
-RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite')"
+RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite','next-writing')"
           " OR (kind='next-dialog' AND " + _JSON % 'summary' + ")"
           " OR (kind='next-ielts' AND " + _JSON % 'criteria' + ")"
           + ''.join(" OR (kind='%s' AND %s AND id=(SELECT MAX(g.id) FROM lab_jobs g WHERE g.user_id=lab_jobs.user_id"
@@ -55,13 +55,15 @@ RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite')
           + ")")
 DAY_SQL = "date(created+28800,'unixepoch')"  # the Beijing day of a row
 TYPE_SQL = {'speaking': "(kind IN ('next-dialog','next-ielts','next-shadow','next-say') OR (kind IN ('next-retell','next-two-check') AND skill='speaking'))",
-            'writing': "(kind IN ('next-essay','next-rewrite') OR (kind IN ('next-retell','next-two-check') AND skill!='speaking'))",
-            'translation': "kind='next-translate'"}
+            'writing': "(kind IN ('next-essay','next-rewrite') OR (kind IN ('next-retell','next-two-check') AND skill!='speaking')"
+                       " OR (kind='next-writing' AND skill NOT IN ('speaking','translation')))",
+            'translation': "(kind='next-translate' OR (kind='next-writing' AND skill='translation'))"}
 
 LABELS = {'scene': ('口语情景', 'Speaking scene'), 'dialog': ('对话', 'Dialogue'), 'ielts': ('雅思口语', 'IELTS speaking'),
           'retell': ('复述', 'Retelling'), 'essay': ('作文批改', 'Essay feedback'), 'translate': ('翻译', 'Translation'),
           'rewrite': ('仿写', 'Rewriting'), 'shadow': ('跟读', 'Shadowing'),
-          'say': ('单词读音', 'Word sounds'), 'two': ('听两句答一句', 'Two lines, one reply'), 'assess': ('能力测评', 'Skill test'), 'exam': ('考试练习', 'Exam practice')}
+          'say': ('单词读音', 'Word sounds'), 'two': ('听两句答一句', 'Two lines, one reply'), 'assess': ('能力测评', 'Skill test'), 'exam': ('考试练习', 'Exam practice'),
+          'write': ('写作批改', 'Writing feedback'), 'zh2en': ('中译英', 'Chinese to English')}
 VERDICTS = {'natural': ('自然', 'Natural'), 'minor': ('小改', 'Small fixes'), 'rewrite': ('要重写', 'Rewrite')}
 SKILLS_EN = {'listening': 'Listening', 'reading': 'Reading', 'vocab': 'Vocabulary', 'grammar': 'Grammar',
              'speaking': 'Speaking', 'writing': 'Writing'}
@@ -249,6 +251,9 @@ def _title(c, uid, pack, cache):
     t = ''
     if pack == 'daily-line':
         t = ui_lang.L('今日好句', 'Line of the day')
+    elif pack.startswith('write-'):  # 写作批改 (writing_service): what was written, by its type; 中译英 is its own label
+        ws = __import__('writing_service')
+        t = ui_lang.L(ws.TYPES[pack[6:]], ws.TYPES_EN[pack[6:]]) if pack[6:] in ws.TYPES and pack != 'write-zh2en' else ''
     elif pack.startswith('scene-'):
         s = __import__('scenarios').SCENES.get(pack[6:])
         t = ui_lang.L(s[1], s[2]) if s else ''
@@ -267,6 +272,8 @@ def _title(c, uid, pack, cache):
 
 
 def _label(kind, pack):
+    if kind == 'write' and pack == 'write-zh2en':
+        return _L(LABELS['zh2en'])
     return _L(LABELS['scene' if kind == 'dialog' and (pack or '').startswith('scene-') else kind])
 
 
@@ -286,6 +293,10 @@ def _score(kind, r):
         if r.get('level'):
             return r['level']
         return '%d/20' % sum(r['scores'].values()) if isinstance(r.get('scores'), dict) else ''  # out of 20, not 100 like the others
+    if kind == 'write':  # 四六级作文: its band of 15; the others their four scores out of 20, as an essay's
+        if isinstance(r.get('band'), dict) and r['band'].get('range'):
+            return ui_lang.L('%s 分档' % r['band']['range'], 'Band %s/15' % r['band']['range'])
+        return '%d/20' % sum(r['scores'].values()) if isinstance(r.get('scores'), dict) else ''
     if kind == 'rewrite' and r.get('verdict') in VERDICTS:
         return _L(VERDICTS[r['verdict']])
     return ''
@@ -330,6 +341,8 @@ def _again(c, uid, kind, pack):
         return '#/radar/test/' + pack if pack in ('listening', 'reading', 'speaking', 'writing') else '#/radar/test'
     if kind == 'exam':
         return '#/exam/' + quote(pack, safe='')
+    if kind == 'write':  # 写作批改: its page, on the same type (#/write/<type>)
+        return '#/write/' + quote(pack[6:], safe='') if pack.startswith('write-') else '#/write'
     if kind in OUTPUT and nx._pack_row(c, uid, pack):
         return '#/m/' + quote(pack, safe='') + '/output' + ('/' + OUTPUT[kind] if OUTPUT[kind] else '')
     return ''
@@ -419,10 +432,13 @@ def _job_item(c, uid, row, cache, r=None, rounds=None):
                 'score': ui_lang.L('平均 %d 分' % round(sum(scored) / len(scored)), 'avg %d' % round(sum(scored) / len(scored))) if scored else '',
                 'note': note, 'round': None, 'open': '', 'items': items}
     typ = 'speaking' if kind in ('dialog', 'ielts') or (kind == 'retell' and row['skill'] == 'speaking') else \
-        'translation' if kind == 'translate' else 'writing'
+        'translation' if kind == 'translate' or (kind == 'write' and row['skill'] == 'translation') else 'writing'
     return {'id': 'j%d' % row['id'], 'kind': kind, 'type': typ, 'title': _title(c, uid, row['pack'] or '', cache),
             'label': _label(kind, row['pack']), 'at': int(row['created']), 'day': _day(row['created']),
             'score': _score(kind, r), 'note': _note(kind, r, rounds), 'round': _round(c, uid, row), 'open': ''}
+
+
+JUDGED = ('speaking', 'writing')  # the tests the AI judges (ability_radar.judged): their feedback is in lab_jobs
 
 
 def _assess_item(row):
@@ -430,7 +446,23 @@ def _assess_item(row):
     return {'id': 'a%d' % row['id'], 'kind': 'assess', 'type': 'assess',
             'title': ui_lang.L(dims.get(row['skill'], row['skill']), SKILLS_EN.get(row['skill'], row['skill'])),
             'label': _L(LABELS['assess']), 'at': int(row['created']), 'day': _day(row['created']), 'score': row['level'] or '',
-            'note': '', 'round': None, 'open': '#/radar'}
+            'note': '', 'round': None, 'open': '' if row['skill'] in JUDGED else '#/radar'}  # 口语/写作: its own feedback, as the others
+
+
+def _assess_job(c, uid, row):
+    """A 口语/写作测评's AI feedback (lab_jobs, kind next-assess-<skill>): by the request id the test keeps (detail.rid),
+    an older test's by its job just before it. None for 阅读/听力 (no AI) or when it has gone (180 days)."""
+    if row['skill'] not in JUDGED:
+        return None
+    rid, kind = _load(row['detail']).get('rid'), 'next-assess-' + row['skill']
+    if rid:
+        return c.execute("SELECT id, result FROM lab_jobs WHERE user_id=? AND request_id=? AND kind=? AND status='complete'",
+                         (uid, str(rid), kind)).fetchone()
+    # an older test (no rid): its job is the latest in the 10 minutes before it, and after the test before it of the same
+    # skill, so a deleted feedback is not stood in for by the earlier test's (which deleting again would take too)
+    before = c.execute('SELECT MAX(created) FROM next_assess WHERE user_id=? AND skill=? AND created<?', (uid, row['skill'], row['created'])).fetchone()[0]
+    return c.execute("SELECT id, result FROM lab_jobs WHERE user_id=? AND kind=? AND status='complete' AND created BETWEEN ? AND ? "
+                     "ORDER BY created DESC LIMIT 1", (uid, kind, max(row['created'] - 10 * 60, (before or 0) + 1e-6), row['created'])).fetchone()
 
 
 def _exam_item(row):
@@ -474,7 +506,7 @@ def _where(src, uid, typ, kind, pack, before):
 
 
 TABLE = {'job': 'lab_jobs', 'assess': 'next_assess', 'exam': 'next_exam_results'}
-COLS = {'job': 'id, request_id, kind, pack, skill, result, created', 'assess': 'id, skill, level, created',
+COLS = {'job': 'id, request_id, kind, pack, skill, result, created', 'assess': 'id, skill, level, detail, created',
         'exam': 'id, exam, score, total, seconds, created'}
 
 
@@ -529,7 +561,10 @@ def one(c, uid, rid):
             return {'error': _L(ERR['没有这条记录'])}, 404
         item = _assess_item(row) if src == 'assess' else _exam_item(row)
         pack = row['skill'] if src == 'assess' else row['exam']
-        return {**item, 'lang': 'zh', 'minutes': None, 'result': None, 'answer': None, 'said': None, 'fixes': None, 'saved': [],
+        job = _assess_job(c, uid, row) if src == 'assess' else None
+        r = _load(job['result']) if job else None  # 口语/写作测评: the feedback as the page got it
+        return {**item, 'lang': (r or {}).get('lang') or 'zh', 'minutes': None, 'result': r, 'answer': None, 'said': None,
+                'fixes': {'total': len(_fixes(r)), 'kept': len(_cards(c, uid, _norms(r)))} if r else None, 'saved': [],
                 'again': _again(c, uid, src, pack)}, 200
     row = _job(c, uid, rid)
     if not row:
@@ -579,8 +614,10 @@ def origin(c, uid, request_id, cache=None):
         return None
     row = c.execute("SELECT id, kind, pack, created FROM lab_jobs WHERE user_id=? AND request_id=? AND status='complete' AND "
                     + RECORD, (uid, str(request_id))).fetchone()
-    if not row:
-        return None
+    if not row:  # a 口语/写作测评's mistakes: that test's record
+        a = c.execute("SELECT id, skill, level, detail, created FROM next_assess WHERE user_id=? AND skill IN ('speaking','writing') AND "
+                      "CASE WHEN json_valid(detail) THEN json_extract(detail,'$.rid') END=?", (uid, str(request_id))).fetchone() if _table(c, 'next_assess') else None
+        return {k: v for k, v in _assess_item(a).items() if k in ('id', 'label', 'title', 'at')} if a else None
     return {'id': 'j%d' % row['id'], 'label': _label(JOB_KINDS[row['kind']], row['pack']),
             'title': _title(c, uid, row['pack'] or '', {} if cache is None else cache), 'at': int(row['created'])}
 
@@ -678,8 +715,20 @@ def delete(c, uid, data):
     rid = str(data.get('id') or '')
     if m is None:
         return {'error': _L(ERR['请选择错题要不要一起删']), 'code': 'mistakes'}, 400
-    if rid[:1] in ('a', 'x'):
+    if rid[:1] == 'x' or (rid[:1] == 'a' and not rid[1:].isdigit()):
         return {'error': _L(ERR['测评和考试的成绩不在这里删'])}, 400
+    if rid[:1] == 'a':
+        # 口语/写作测评 (opened since 0012, with what was said or written): its AI feedback goes (lab_jobs); the result
+        # stays in next_assess (a level, no text) for 进步 and the radar, as every record's score does
+        a = c.execute('SELECT id, skill, detail, created FROM next_assess WHERE id=? AND user_id=?', (int(rid[1:]), uid)).fetchone() \
+            if _table(c, 'next_assess') else None
+        job = _assess_job(c, uid, a) if a else None
+        if not job:
+            return {'error': _L(ERR['没有这条记录'])}, 404
+        job = c.execute('SELECT id, request_id, result FROM lab_jobs WHERE id=?', (job['id'],)).fetchone()
+        gone = _remove(c, uid, [job], [_load(job['result'])], m)
+        c.commit()
+        return {'ok': True, 'mistakes': gone}, 200
     row = _job(c, uid, rid)
     if not row:
         return {'error': _L(ERR['没有这条记录'])}, 404
@@ -692,11 +741,12 @@ def delete(c, uid, data):
 
 def delete_all(c, uid, data):
     """Every record from lab_jobs, and the rest of those practices' rows too (a dialog left before its end, Part 1
-    answers without the feedback); a job still being answered is left to finish. 测评 and 考试 stay."""
+    answers without the feedback), 口语/写作测评's feedback included; a job still being answered is left to finish.
+    The results of 测评 and 考试 stay (next_assess, next_exam_results: levels and scores, no text)."""
     m = _mistakes(data)
     if m is None:
         return {'error': _L(ERR['请选择错题要不要一起删']), 'code': 'mistakes'}, 400
-    kinds = tuple(JOB_KINDS) + ('next-resay',)
+    kinds = tuple(JOB_KINDS) + ('next-resay',) + tuple('next-assess-' + k for k in JUDGED)  # 再说一遍 too; 测评's feedback too (its results stay)
     q = ','.join('?' * len(kinds))
     records = c.execute("SELECT COUNT(*) FROM lab_jobs WHERE user_id=? AND status='complete' AND " + RECORD, (uid,)).fetchone()[0]
     rows = c.execute("SELECT id, request_id, result FROM lab_jobs WHERE user_id=? AND status!='pending' AND kind IN (%s)" % q, (uid, *kinds)).fetchall()

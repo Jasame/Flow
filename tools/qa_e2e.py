@@ -17,7 +17,7 @@
 - At most QA_AI_SLOTS (default 1) AI requests of this test are in flight at once, so the test never takes all of a
   model's places from learners while it runs (2026-11-24: three release tests in half an hour slowed 语流 down).
 """
-import base64, concurrent.futures as cf, contextlib, datetime, json, os, re, secrets, sqlite3, statistics, sys, threading, time, traceback
+import base64, concurrent.futures as cf, contextlib, datetime, hashlib, json, os, re, secrets, sqlite3, statistics, sys, threading, time, traceback
 import urllib.error, urllib.request
 from pathlib import Path
 
@@ -168,7 +168,7 @@ def setup():
         c.execute('INSERT INTO users(id,username,password,admin,storage_ok,terms_ok,terms_version) VALUES(?,?,?,0,?,?,?)',
                   (uid, f'qa-e2e-{name}', 'qa-e2e-no-login:' + secrets.token_hex(16), time.time(), time.time(), CONSENT))
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
-        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (token, uid, csrf, time.time() + 3 * 3600))
+        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (hashlib.sha256(token.encode()).hexdigest(), uid, csrf, time.time() + 3 * 3600))  # the table keeps the hash (auth_service.sid)
         out[name] = Client(name, token, csrf)
     c.commit()
     c.close()
@@ -470,7 +470,18 @@ def persona_exam(cl):
     s, rg = cl.post('/api/next/radar/goals', {'goals': {'reading': 'B2', 'speaking': 'B1'}})
     check(who, 'radar: goals saved', s == 200 and rg.get('goals', {}).get('speaking') == 'B1', s)
     s, at = cl.get('/api/next/assess/test?kind=reading')
-    check(who, 'radar: a reading check of 2–3 texts around the level', s == 200 and 2 <= len(at.get('passages', [])) <= 3, s)
+    if s == 200 and at.get('adaptive'):  # 内测版 (第一期): one text of four questions, the next from /api/next/assess/next
+        check(who, 'radar: an adaptive reading check starts with one text of four questions',
+              len(at.get('passages', [])) == 1 and len(at['passages'][0]['questions']) == 4, at.get('passages'))
+        ans = [{'pack': at['passages'][0]['pack'], 'i': q['i'], 'choice': 0} for q in at['passages'][0]['questions']]
+        s2, nx_ = cl.post('/api/next/assess/next', {'kind': 'reading', 'answers': ans})
+        # (done at once is right too when the first text was at the edge: A2 not managed, or C1 managed)
+        check(who, 'radar: the adaptive check gives a second text, or ends at the edge of the levels',
+              s2 == 200 and (nx_.get('done') is True or len(nx_['passage']['questions']) == 4), s2)
+        if s2 == 200 and not nx_.get('done'):
+            at = {'passages': at['passages'] + [nx_['passage']]}
+    else:
+        check(who, 'radar: a reading check of 2–3 texts around the level', s == 200 and 2 <= len(at.get('passages', [])) <= 3, s)
     if s == 200:
         ans = [{'pack': p['pack'], 'i': q['i'], 'choice': 0} for p in at['passages'] for q in p['questions']]
         s, sc = cl.post('/api/next/assess/comprehension', {'kind': 'reading', 'answers': ans})

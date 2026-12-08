@@ -7,7 +7,7 @@ has no account in it; next_tours only says, per account, that its tour is behind
 """
 import datetime, os, time
 
-TOURS = {'learner': 14, 'teacher': 3}  # name: steps (新手引导 v2: the entries of 08-intro.js's list, 'who' only on the 内测版)
+TOURS = {'learner': 16, 'teacher': 3}  # name: steps (新手引导 v2: up to 16 for a new learner who also looks at the places, 08-intro.js; 'who' only on the 内测版)
 # Accounts made before the tour existed never see it (they know the pages); FLOW_TOUR_FROM moves the date (the UI tests
 # set it far ahead and give the tour to their own learner only).
 TOUR_FROM = float(os.getenv('FLOW_TOUR_FROM') or datetime.datetime(2026, 11, 25, tzinfo=datetime.timezone(datetime.timedelta(hours=8))).timestamp())

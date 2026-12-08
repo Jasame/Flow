@@ -47,11 +47,14 @@ object Planner {
         // Android 13 the phone allows notifications without asking, so that cannot be the question (iOS: it is).
         var app: Boolean = false,
         var paused: Boolean = false,    // the account has not agreed to 数据存放在香港 (403 code storage): no reminders at all
+        // 随身听 (内测版, GET /api/next/remind): the day's plan reminder as the site words it; null = none to send
+        var walk: Walk? = null,
     ) {
         fun toJson(): JSONObject = JSONObject().put("hour", hour).put("once", once ?: JSONObject.NULL).put("onceSeen", onceSeen ?: JSONObject.NULL)
             .put("due", due).put("new", new).put("later", later).put("minutes", minutes).put("forecast", JSONArray(forecast))
             .put("dailyNew", dailyNew).put("hasWords", hasWords).put("planHour", planHour ?: JSONObject.NULL).put("planMinutes", planMinutes)
             .put("app", app).put("paused", paused)
+            .put("walk", walk?.let { JSONObject().put("hour", it.hour).put("title", it.title).put("body", it.body).put("path", it.path).put("day", it.day) } ?: JSONObject.NULL)
 
         companion object {
             fun fromJson(o: JSONObject?): Input {
@@ -62,10 +65,17 @@ object Planner {
                     forecast = o.optJSONArray("forecast").ints(), dailyNew = o.optInt("dailyNew"), hasWords = o.optBoolean("hasWords"),
                     planHour = if (o.isNull("planHour") || !o.has("planHour")) null else o.optInt("planHour"),
                     planMinutes = o.optInt("planMinutes", 10), app = o.optBoolean("app", false), paused = o.optBoolean("paused", false),
+                    walk = o.optJSONObject("walk")?.let { w -> Walk(w.optInt("hour", 20), w.optString("title"), w.optString("body"), w.optString("path", "#/"), w.optString("day")) },
                 )
             }
         }
     }
+
+    /**
+     * The 随身听 reminder: [hour] (China time), what it says, the page it opens ("#/walk" to start listening, "#/"), and the
+     * day (China) the site said it: it is good for that day, or the next if the hour had passed, and no longer.
+     */
+    data class Walk(val hour: Int, val title: String, val body: String, val path: String, val day: String)
 
     data class Slot(val id: String, val at: Long, val title: String, val body: String, val path: String)
 
@@ -119,7 +129,32 @@ object Planner {
             out += Slot("review-once", once.toEpochMilli(), "到你选的复习时间了",
                 if (n > 0) "你选的复习时间到了：$n 个词等你，现在复习记得最牢。" else "你选的复习时间到了，现在复习记得最牢。", "#/review")
         }
+        x.walk?.let { w ->
+            // what the site says now (it knows if today is done and how long the learner has been away): the next time at
+            // that hour, today if it is still ahead, else tomorrow; the next look at the site replaces it
+            val hourAt = today.atTime(w.hour.coerceIn(0, 23), 0).atZone(zone).toInstant()
+            val t = if (hourAt.isAfter(soon)) hourAt else hourAt.plus(1, ChronoUnit.DAYS)
+            val said = try { LocalDate.parse(w.day) } catch (e: Exception) { null }
+            val on = t.atZone(zone).toLocalDate()
+            if (said != null && !on.isAfter(said.plusDays(1))) out += Slot("walk-$on", t.toEpochMilli(), w.title, w.body, w.path)
+        }
         return out.sortedBy { it.at }
+    }
+
+    private val WALK_PATH = Regex("^#/[A-Za-z0-9/_-]*$")
+
+    /**
+     * From GET /api/next/remind ({slot, hour, place, mail, …, today: {title, body, url} | null}): the plan reminder the
+     * app shows. No `today` (nothing to say: the plan is done, or the learner wants none) = no reminder. The path is only
+     * one of the site's own pages ("#/walk", "#/"); anything else opens "#/".
+     */
+    fun walk(answer: JSONObject, old: Input, today: LocalDate = LocalDate.now(ZONE)): Input {
+        val t = answer.optJSONObject("today")
+        val title = t?.optString("title")?.trim().orEmpty()
+        val body = t?.optString("body")?.trim().orEmpty()
+        if (t == null || (title.isEmpty() && body.isEmpty()) || !answer.has("hour") || answer.isNull("hour")) return old.copy(walk = null)
+        val path = t.optString("url").takeIf { WALK_PATH.matches(it) } ?: "#/"
+        return old.copy(walk = Walk(answer.optInt("hour", 20).coerceIn(0, 23), title.ifEmpty { "语流" }, body, path, today.toString()))
     }
 
     /** From GET /api/next/vocab (reminder, forecast, counts, plan, book, total); keeps what only the app knows. */

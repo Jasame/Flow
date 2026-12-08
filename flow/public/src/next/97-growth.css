@@ -33,3 +33,17 @@
 .grow-link .go{font-size:13.5px;font-weight:600;color:var(--green-ink)}
 .grow-note{margin:0;text-align:center}
 @media (prefers-reduced-motion:reduce){.grow-all>summary svg{transition:none}}
+/* 随身听，记住了多少 (47-growth.js growListen): the learner's own rows in the theme colour, the comparison row grey */
+.grow-listen{padding:14px 16px 12px}
+.grow-listen h2{margin:0;font-size:17px;font-weight:600}
+.grow-listen .gl-wait{margin:10px 0 8px;color:var(--ink2)}
+.grow-listen>.vbar{display:block}
+.gl-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:10px 0 2px}
+.gl-row .t{font-size:15.5px;min-width:0}
+.gl-row b{font-size:13.5px;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+.gl-row.mine b{color:var(--green-ink);font-weight:600}
+.gl-row b.few{color:var(--muted);font-weight:400}
+.gl-row .vbar{grid-column:1 / -1;display:block}
+.gl-row:not(.mine) .vbar i{background:var(--muted)}
+.gl-note{margin:10px 0 0;line-height:1.6}
+

@@ -219,6 +219,8 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'leaver': ('B1', 'work', ['work', 'science']),  # 注销账号 in tools/ui_test.py (learner_run)
             'returning': ('B1', 'work', ['work']),  # an older account signing in from the start page (start_run)
             'who': ('B1', 'work', ['work']),  # 你现在是…… (第一期 1a, start_run): not said yet
+            'remind': ('B1', 'work', ['work']),  # 提醒统一 (第一期 1e, start_run)
+            'adapt': ('B1', 'work', ['work']),  # 测评自适应 and 用 B2 学 (第一期, start_run)
             'a11y': ('B1', 'work', ['work', 'science']),  # the screen-reader and contrast audit (a11y_run)
             'pile': ('B1', 'work', ['work', 'science']),  # back from a break: reviews piled up (backlog_run)
             'side': ('B1', 'work', ['work']),  # 「认识」放在 and 这次什么时候复习 (review_side_run): 20 words due
@@ -257,7 +259,7 @@ with app.db() as c:
         c.execute('INSERT INTO users(username,password) VALUES(?,?)', (uname, app.password(secret) if secret else 'ui-no-login:' + secrets.token_hex(8)))
         uid = c.execute('SELECT id FROM users WHERE username=?', (uname,)).fetchone()[0]
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
-        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (token, uid, csrf, time.time() + 86400))
+        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (__import__('auth_service').sid(token), uid, csrf, time.time() + 86400))  # the table keeps the hash
         c.commit()
         if name.startswith('fresh'):
             out[name] = {'token': token, 'csrf': csrf, 'id': uid}

@@ -10,7 +10,7 @@ on the server, with the X-Requested-With header, and written to the operator log
 - 例句预生成 (fill_examples.py) started, followed and stopped from the console;
 - 公告: one line learners see at the top of 今日 until it ends or an operator ends it.
 """
-import json, os, re, signal, sqlite3, subprocess, sys, time
+import json, os, re, signal, sqlite3, subprocess, sys, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -432,6 +432,20 @@ def _read(p):
         return {}
 
 
+def spawn(cmd, **kw):
+    """A background job of the site (例句预生成, 单词搭配 at night, the console's quick marking check): started, and waited
+    for on a thread of its own, so the site's process collects it when it ends. Left unwaited, each finished job stayed
+    a zombie (Z) until the next restart (A1, 香港 2026-12-02)."""
+    proc = subprocess.Popen(cmd, **kw)
+    try:
+        wait, pid = proc.wait, proc.pid
+    except Exception:  # noqa: BLE001 - tests stand a fake in for Popen
+        return proc
+    if callable(wait):
+        threading.Thread(target=wait, name='reap-%s' % pid, daemon=True).start()
+    return proc
+
+
 def _running(task):
     p = _PROC['p']
     if p is not None and task.get('pid') == p.pid:
@@ -500,7 +514,7 @@ def start_examples(data, by):
             pass
     env = {**os.environ, 'FLOW_DATA_DIR': str(data_dir()), 'PYTHONUNBUFFERED': '1'}
     with open(log_p, 'w', encoding='utf-8') as log:
-        proc = subprocess.Popen(cmd, cwd=str(HERE), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
+        proc = spawn(cmd, cwd=str(HERE), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
     _PROC['p'] = proc
     task = {'pid': proc.pid, 'started': time.time(), 'by': by, 'books': books, 'max_calls': max_calls, 'offpeak': offpeak}
     task_p.write_text(json.dumps(task, ensure_ascii=False), encoding='utf-8')
