@@ -1,6 +1,6 @@
 """考试冲刺 (r27): the exam goal and its date, the countdown word plan, the score trend, question-type practice
 (original items whose answers rest on their texts) and what 今日's plan adds in the last four weeks."""
-import datetime, json, re, sys, tempfile, time, unittest
+import datetime, json, os, re, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -430,3 +430,74 @@ class EnglishTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class IeltsReadingTypesTests(unittest.TestCase):
+    """雅思备考 1i: 选择题 with a passage, 摘要填空 from a passage, and 填空 typed from it (gap); a type with no sets is not
+    listed; the data B4 writes is checked: every accepted gap answer is word for word in its passage, one gap per item."""
+    GAP = {'title': 'Tides', 'source': 'Tides rise twice a day. The pull of the Moon causes them; in 1687 Newton explained why.',
+           'limit': 2, 'form': 'sentences', 'text': 'Tides are caused by the pull of the {1}. Newton explained them in {2}.',
+           'items': [('Moon|the Moon', 'the pull of the Moon causes them'), ('1687', 'in 1687 Newton explained why')]}
+    CHOICE = {'title': 'Tides', 'text': 'Tides rise twice a day.', 'items': [('How often do tides rise?', 'twice a day|once a day|weekly|never', 'Tides rise twice a day.')]}
+    SUMMARY = {'title': 'Tides', 'source': 'Tides rise twice a day.', 'text': 'Tides rise {1} a day.', 'bank': ['twice', 'once', 'never'], 'items': [('twice', 'Tides rise twice a day.')]}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'types.db'); self.p.start()
+        app.init(); self.c = app.db()
+        self.c.execute("INSERT INTO users(username,password) VALUES('learner','h')"); self.c.commit()
+        built = [T._build('ielts', 'gap', '句子、表格和笔记填空', 'gap', T.HOW['gap'], [self.GAP]),
+                 T._build('ielts', 'choice', '选择题', 'choice', T.HOW['ielts-choice'], [self.CHOICE]),
+                 T._build('ielts', 'summary', '摘要填空', 'bank', T.HOW['summary'], [self.SUMMARY])]
+        self.t = patch.dict(T.TYPES, {'ielts': T.TYPES['ielts'] + built}); self.t.start()
+        self.e = patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}); self.e.start()
+        nx.ielts_use(''); self.addCleanup(nx.ielts_use, '')
+
+    def tearDown(self):
+        self.e.stop(); self.t.stop(); self.c.close(); self.p.stop(); self.tmp.cleanup()
+
+    def test_off_the_new_types_are_not_there(self):
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.ielts_use('')
+            self.assertFalse({'gap', 'choice', 'summary'} & {t['id'] for t in sp.type_list(self.c, 1, 'ielts')})
+            self.assertEqual(sp.type_set(self.c, 1, 'ielts', 'gap')[1], 404)
+
+    def test_served_without_answers_and_judged(self):
+        r, code = sp.type_set(self.c, 1, 'ielts', 'gap')
+        s = r['set']
+        self.assertEqual((code, s['kind'], s['limit'], s['form'], s['items']), (200, 'gap', 2, 'sentences', [{}, {}]))
+        self.assertIn('Newton', s['source']); self.assertNotIn('answers', json.dumps(s))
+        out, _ = sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 'gap', 'set': s['id'], 'answers': ['  the   MOON ', '1687']})
+        self.assertEqual((out['right'], out['of']), (2, 2))
+        out, _ = sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 'gap', 'set': s['id'], 'answers': ['by the Moon', None]})
+        self.assertEqual([x['correct'] for x in out['items']], [False, False])  # over the limit (and not an answer); a blank
+        self.assertEqual(out['items'][0]['answer'], 'Moon')
+        c = sp.type_set(self.c, 1, 'ielts', 'choice')[0]['set']
+        self.assertEqual(c['text'], 'Tides rise twice a day.')
+        b = sp.type_set(self.c, 1, 'ielts', 'summary')[0]['set']
+        self.assertEqual((b['source'], b['text']), ('Tides rise twice a day.', 'Tides rise {1} a day.'))
+        self.assertEqual(sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 'summary', 'set': b['id'], 'answers': [b['bank'].index('twice')]})[0]['right'], 1)
+        ids = [t['id'] for t in sp.type_list(self.c, 1, 'ielts')]
+        self.assertTrue({'gap', 'choice', 'summary'} <= set(ids))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE user_id=1 AND skill='reading'").fetchone()[0], 4)  # 2 gaps answered + 1 + 1 (a blank is not one)
+
+    def test_a_type_with_no_sets_is_not_listed(self):
+        self.t.stop()
+        ids = [t['id'] for t in T.TYPES['ielts']]
+        for empty, tid in ((T.IELTS_CHOICE, 'choice'), (T.IELTS_MATCH, 'match'), (T.IELTS_SUMMARY, 'summary'), (T.IELTS_GAP, 'gap')):
+            self.assertEqual(tid in ids, bool(empty))
+        self.t.start()
+
+    def test_the_written_gap_sets_rest_on_their_passage(self):
+        import re as _re
+        for st in T.IELTS_GAP + [self.GAP]:
+            body = st.get('text') or ' '.join(c for r in st['table']['rows'] for c in r)
+            self.assertEqual(len(_re.findall(r'\{\d+\}', body)), len(st['items']), st['title'])
+            for ans, _ in st['items']:
+                for a in ans.split('|'):
+                    self.assertIn(a.lower(), st['source'].lower(), (st['title'], a))
+                    self.assertLessEqual(len(a.split()), st['limit'], (st['title'], a))
+        for st in T.IELTS_SUMMARY:
+            self.assertTrue(st.get('source'), st['title'])
+            self.assertGreaterEqual(len(st['bank']) - len(st['items']), 3, st['title'])
+

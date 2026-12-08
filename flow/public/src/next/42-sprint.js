@@ -195,7 +195,7 @@
     const r = await api(`/api/next/exam/type?exam=${encodeURIComponent(exam)}&type=${encodeURIComponent(tid)}${setId ? '&set=' + encodeURIComponent(setId) : ''}`);
     const s = r.set, k = s.kind, n = s.items.length, ans = Array(n).fill(null);
     const label = (i, a) => a == null ? '' : k === 'bank' ? `${LETTERS[a]}. ${s.bank[a]}` : k === 'headings' ? `${ROMAN[a]}. ${s.bank[a]}` : k === 'match' ? zhEn(`${LETTERS[a]} 段`, `Paragraph ${LETTERS[a]}`)
-      : k === 'tfng' ? TFNG[a] : k === 'proof' ? a : s.items[i].options[a];
+      : k === 'tfng' ? TFNG[a] : k === 'proof' || k === 'gap' ? a : s.items[i].options[a];
     const gapText = t => esc(t).replace(/\{(\d+)\}/g, (_, d) => k === 'bank' ? `<button class="gap" type="button" data-gap="${d - 1}" aria-label="第 ${d} 空，点这里选">(${d}) <span class="gv">＿＿＿</span></button>`
       : `<span class="gap ro" data-gap="${d - 1}">(${d}) <span class="gv">＿＿＿</span></span>`);
     const opts = (i, list, fmt) => `<div class="xt-opts">${list.map((x, j) => `<button class="ans" type="button" data-i="${i}" data-o="${j}"><span class="k">${fmt ? fmt(j) : LETTERS[j]}</span><span>${esc(x)}</span></button>`).join('')}</div>`;
@@ -208,7 +208,14 @@
     if (k === 'match') body = `${s.paras.map((p, i) => `<p class="exam-passage xt-para"><b>${LETTERS[i]}</b> ${esc(p)}</p>`).join('')}
       <div class="stack-s">${s.items.map((it, i) => `<div class="q gq xt-q" data-q="${i}"><div class="prompt">${i + 1}. ${esc(it.prompt)}</div><div class="xt-letters">${s.paras.map((_, j) => `<button class="ans" type="button" data-i="${i}" data-o="${j}" aria-label="${zhEn(`${LETTERS[j]} 段`, `Paragraph ${LETTERS[j]}`)}">${LETTERS[j]}</button>`).join('')}</div></div>`).join('')}</div>`;
     if (k === 'tfng') body = `<div class="exam-passage xt-text">${esc(s.text)}</div><div class="stack-s">${s.items.map((it, i) => `<div class="q gq xt-q" data-q="${i}"><div class="prompt">${i + 1}. ${esc(it.prompt)}</div><div class="xt-tf">${TFNG.map((x, j) => `<button class="ans" type="button" data-i="${i}" data-o="${j}">${x}</button>`).join('')}</div></div>`).join('')}</div>`;
-    if (k === 'choice') body = `<div class="stack-s">${s.items.map((it, i) => `<div class="q gq xt-q" data-q="${i}"><div class="prompt">${i + 1}. ${esc(it.prompt)}</div>${opts(i, it.options)}</div>`).join('')}</div>`;
+    // 雅思 (1i): the passage over 选择题 and 摘要填空; 填空 typed from it (a gap is an input, at most s.limit words)
+    const src = s.source ? `<div class="exam-passage xt-text" lang="en">${esc(s.source)}</div>` : '';
+    if (k === 'bank' && src) body = src + body;
+    const gapIn = t => esc(t).replace(/\{(\d+)\}/g, (_, d) => `<input class="xt-in" type="text" data-gi="${d - 1}" lang="en" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="第 ${d} 空">`);
+    if (k === 'gap') body = `${src}<p class="tiny muted">${zhEn(`每空不超过 ${s.limit} 个词，从原文里找，数字也算一个词。`, `No more than ${s.limit} words for each blank, from the passage. A number counts as one word.`)}</p>
+      ${s.table ? `<div class="xt-table-wrap"><table class="xt-table" lang="en"><thead><tr>${s.table.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${s.table.rows.map(r => `<tr>${r.map(c => `<td>${gapIn(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        : `<div class="exam-passage xt-text${s.form === 'notes' ? ' xt-notes' : ''}" lang="en">${gapIn(s.text)}</div>`}`;
+    if (k === 'choice') body = `${s.text ? `<div class="exam-passage xt-text" lang="en">${esc(s.text)}</div>` : ''}<div class="stack-s">${s.items.map((it, i) => `<div class="q gq xt-q" data-q="${i}"><div class="prompt">${i + 1}. ${esc(it.prompt)}</div>${opts(i, it.options)}</div>`).join('')}</div>`;
     // 阅读一篇 (考试小练, r28): a passage at the exam's level, then its questions
     if (k === 'reading') body = `<div class="exam-passage xt-text" lang="en">${esc(s.text)}</div><div class="stack-s">${s.items.map((it, i) => `<div class="q gq xt-q" data-q="${i}"><div class="prompt" lang="en">${i + 1}. ${esc(it.prompt)}</div>${opts(i, it.options)}</div>`).join('')}</div>`;
     if (k === 'proof') body = `<div class="stack-s">${s.lines.map((line, i) => `<div class="q gq xt-q xt-line" data-q="${i}"><div class="tiny muted">第 ${i + 1} 行</div><div class="xt-words">${tapWords(line).map((w, j) => `<button class="xw" type="button" data-i="${i}" data-w="${j}" aria-pressed="false">${esc(w)}</button>`).join('')}</div></div>`).join('')}</div>`;
@@ -227,6 +234,7 @@
       if (k === 'cloze') fillGap(i);
       left();
     });
+    view.querySelectorAll('.xt-in').forEach(f => f.oninput = () => { const v = f.value.trim(); ans[+f.dataset.gi] = v ? v : null; left(); });
     view.querySelectorAll('.xw').forEach(b => b.onclick = () => {
       const i = +b.dataset.i, on = !b.classList.contains('chosen');
       view.querySelectorAll(`.xw[data-i="${i}"]`).forEach(x => { x.classList.toggle('chosen', on && x === b); x.setAttribute('aria-pressed', String(on && x === b)); });
@@ -262,9 +270,9 @@
   }
   function typeResult(r, ans, out, label) {
     const s = r.set, k = s.kind;
-    const what = i => k === 'cloze' || k === 'bank' ? `第 ${i + 1} 空` : k === 'headings' ? zhEn(`${LETTERS[i]} 段`, `Paragraph ${LETTERS[i]}`) : k === 'proof' ? `第 ${i + 1} 行` : `${i + 1}. ${s.items[i].prompt}`;
+    const what = i => k === 'cloze' || k === 'bank' || k === 'gap' ? `第 ${i + 1} 空` : k === 'headings' ? zhEn(`${LETTERS[i]} 段`, `Paragraph ${LETTERS[i]}`) : k === 'proof' ? `第 ${i + 1} 行` : `${i + 1}. ${s.items[i].prompt}`;
     const right = (it, i) => k === 'proof' ? `${it.wrong} → ${it.fix || zhEn('删去', 'delete it')}` : label(i, it.answer);
-    const text = k === 'match' || k === 'headings' ? s.paras.map((p, i) => `${LETTERS[i]}  ${p}`).join('\n\n') : k === 'proof' ? s.lines.join('\n')
+    const text = k === 'gap' || (k === 'bank' && s.source) ? s.source : k === 'match' || k === 'headings' ? s.paras.map((p, i) => `${LETTERS[i]}  ${p}`).join('\n\n') : k === 'proof' ? s.lines.join('\n')
       : s.text ? s.text.replace(/\{(\d+)\}/g, (_, d) => `(${d}) ${label(d - 1, out.items[d - 1].answer)}`) : '';  // 单选题 have no passage
     view.innerHTML = `<div class="stack xt"><div><span class="kicker">${esc(r.exam_title)} · ${esc(r.title)}</span><h1 class="h1">${out.of} 题做对 ${out.right} 题</h1>
         <p class="small muted">${zhEn(`${out.saved ? `结果已记下，题型列表会显示上次的成绩。${out.right < out.of ? '做错的题放进了错题本，会按遗忘曲线再出现。' : ''}` : '登录后会记下每次的成绩，做错的题进错题本。'}每题都写了答案在原文里的依据。`,
@@ -272,7 +280,7 @@
       <div class="stack-s">${out.items.map((it, i) => `<div class="pit"><div class="small">${esc(what(i))}</div>
         <div class="${it.correct ? 'ok' : 'no'} small">${it.correct ? zhEn('✓ 答对', '✓ Correct') : zhEn('✗ 答错了，答案是', '✗ Wrong. Answer')}${zhEn('：', ': ')}${esc(right(it, i))}${!it.correct && ans[i] != null ? `<span class="tiny muted">${zhEn(`（你选的：${esc(k === 'proof' ? ans[i] : label(i, ans[i]))}）`, ` (you chose: ${esc(k === 'proof' ? ans[i] : label(i, ans[i]))})`)}</span>` : ''}</div>
         <div class="tiny muted"${ZH_CHAR.test(it.why) ? ' data-zh' : ''}>${esc(it.why)}</div></div>`).join('')}</div>
-      ${text ? `<details class="section"><summary class="small">看原文${k === 'cloze' || k === 'bank' ? '（空里填的是答案）' : ''}</summary><div class="exam-passage xt-text">${esc(text)}</div></details>` : ''}
+      ${text ? `<details class="section"><summary class="small">看原文${(k === 'cloze' || k === 'bank') && !s.source ? '（空里填的是答案）' : ''}</summary><div class="exam-passage xt-text">${esc(text)}</div></details>` : ''}
       <div class="row"><button class="btn primary" id="xtNext" type="button">${k === 'reading' ? '再读一篇' : '再做一组'}</button><a class="btn ghost" href="#/exam/${esc(r.exam)}">回到考试练习</a></div></div>`;
     announce(`${out.of} 题做对 ${out.right} 题`);
     document.getElementById('xtNext').onclick = () => { window.scrollTo(0, 0); examTypeView(r.exam, r.type, out.next); };

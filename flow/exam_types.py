@@ -15,6 +15,12 @@ Written form (turned into the served form by _build at import):
   match     paras [A, B, …]; items ('statement', 'C', 'evidence in paragraph C')   (a paragraph can be the answer twice)
   headings  paras; bank [headings, more than the paragraphs]; items ('right heading', 'evidence'), one per paragraph
   tfng      text; items ('statement', 'T' | 'F' | 'NG', 'evidence' ('' for NG), note)
+  雅思 (雅思备考 1i; the format for 内容线 in shared notes ielts/b5-reading-format.md):
+  choice    as above, with 'text' (the passage) for 雅思选择题
+  bank      as above, with 'source' (the passage the summary rewrites) for 雅思摘要填空
+  gap       source; limit (words at most, a number counts as one); form 'sentences' | 'notes' | 'table'; text with
+            {1}…{n} (or table {'head': [...], 'rows': [[cells, '{n}' for a gap]]}); items ('answer|other accepted', why),
+            every answer word for word in the source (typed, case and spaces aside)
   proof     items ('line', 'wrong word', 'fix' ('' = delete it), why), one error per line
 """
 import random
@@ -30,6 +36,11 @@ HOW = {
     'proof': '每行有一处错误：有的词用错了，有的词多余。点出错的那个词；正式考试还要写出改法，这里交卷后会给出改法。',
     'tfng': '和原文一致选 TRUE，和原文矛盾选 FALSE，原文没提到选 NOT GIVEN。不要用常识判断，只看原文。',
     'headings': '先读每段的第一两句抓主旨，再选最能概括全段的标题；标题比段落多，有几个用不上。',
+    # 雅思 (1i): in our own words, after the public descriptions of the test
+    'ielts-choice': '先读题干划出关键词，回原文找对应的那一段；正确答案通常换了说法，原样照搬原文词句的选项要小心。',
+    'ielts-match': '先读陈述划出关键词，再到各段里找意思相同、换了说法的句子；有的段落用两次，有的一次也不用。',
+    'summary': '摘要是对原文一部分的改写：先找到它对应原文的哪一段，再按空前后的词性和意思选；选项比空多，有几个用不上。',
+    'gap': '答案要从原文里原样找出来，不超过题目规定的词数，数字也算一个词；先看空要的是名词、数字还是日期，再回原文找。',
 }
 TF = ('T', 'F', 'NG')
 
@@ -47,7 +58,7 @@ def _build(exam, tid, title, kind, how, sets):
         seed = f'{exam}:{sid}'
         x = {'id': sid, 'title': s.get('title', '')}
         if kind in ('cloze', 'choice'):
-            if kind == 'cloze':
+            if kind == 'cloze' or s.get('text'):  # 雅思选择题 have a passage
                 x['text'] = s['text']
             x['items'] = []
             for i, it in enumerate(s['items']):
@@ -59,6 +70,15 @@ def _build(exam, tid, title, kind, how, sets):
         elif kind == 'bank':
             bank = sorted(s['bank'], key=str.lower) if s.get('sort') else _shuffled(s['bank'], seed)
             x.update(text=s['text'], bank=bank, items=[{'answer': bank.index(a), 'why': why} for a, why in s['items']])
+            if s.get('source'):  # 雅思摘要填空: the passage the summary rewrites
+                x['source'] = s['source']
+        elif kind == 'gap':
+            x.update(source=s['source'], limit=s['limit'], form=s.get('form', 'sentences'),
+                     items=[{'answers': a.split('|'), 'answer': a.split('|')[0], 'why': why} for a, why in s['items']])
+            if s.get('table'):
+                x['table'] = s['table']
+            else:
+                x['text'] = s['text']
         elif kind == 'match':
             x['paras'] = s['paras']
             x['items'] = [{'prompt': p, 'answer': 'ABCDEFGHIJ'.index(l), 'evidence': ev, 'why': f'见 {l} 段：“{ev}”'} for p, l, ev in s['items']]
@@ -919,6 +939,9 @@ IELTS_HEADINGS = [
 
 # ============================================================ every exam, two types each
 
+# 雅思 (雅思备考 1i): 内容线 (B4) writes these; until then they are empty and not listed
+IELTS_CHOICE, IELTS_MATCH, IELTS_SUMMARY, IELTS_GAP = [], [], [], []
+
 _RAW = {
     'zk': [('cloze', '完形填空', 'cloze', 'cloze', ZK_CLOZE), ('dialog', '补全对话', 'bank', 'dialog', ZK_DIALOG)],
     'gk': [('seven', '七选五', 'bank', 'seven', GK_SEVEN), ('cloze', '完形填空', 'cloze', 'cloze', GK_CLOZE)],
@@ -927,6 +950,9 @@ _RAW = {
     'ky': [('cloze', '完形填空', 'cloze', 'cloze', KY_CLOZE), ('newtype', '新题型（七选五）', 'bank', 'newtype', KY_NEW)],
     'tem4': [('cloze', '完形填空', 'cloze', 'cloze', TEM4_CLOZE), ('choice', '语法与词汇', 'choice', 'choice', TEM4_CHOICE)],
     'tem8': [('proof', '改错', 'proof', 'proof', TEM8_PROOF), ('choice', '语言知识', 'choice', 'choice', TEM8_CHOICE)],
-    'ielts': [('tfng', 'True / False / Not Given', 'tfng', 'tfng', IELTS_TFNG), ('headings', '段落标题匹配', 'headings', 'headings', IELTS_HEADINGS)],
+    'ielts': [('tfng', 'True / False / Not Given', 'tfng', 'tfng', IELTS_TFNG), ('headings', '段落标题匹配', 'headings', 'headings', IELTS_HEADINGS),
+              ('choice', '选择题', 'choice', 'ielts-choice', IELTS_CHOICE), ('match', '信息配对', 'match', 'ielts-match', IELTS_MATCH),
+              ('summary', '摘要填空', 'bank', 'summary', IELTS_SUMMARY), ('gap', '句子、表格和笔记填空', 'gap', 'gap', IELTS_GAP)],
 }
-TYPES = {exam: [_build(exam, tid, title, kind, HOW[how], sets) for tid, title, kind, how, sets in types] for exam, types in _RAW.items()}
+# a type with no sets yet is not listed (雅思's new types until 内容线's first sets: a page offers only what has content)
+TYPES = {exam: [_build(exam, tid, title, kind, HOW[how], sets) for tid, title, kind, how, sets in types if sets] for exam, types in _RAW.items()}
