@@ -303,6 +303,7 @@ TAP_LABEL = {
     'practice-review-other': '练习 · 错题和句型复习',  # 练习 → 复习 (49-practice.js)
     'practice-walk': '练习 · 随身听',  # 换个地方练 (27-walk.js)
     'practice-dictation': '练习 · 听写', 'dictation-word': '听写 · 单词', 'dictation-sentence': '听写 · 句子', 'dictation-passage': '听写 · 段落',  # 52-dictation.js
+    'practice-recite': '练习 · 背稿', 'recite-new': '背稿 · 新稿子', 'recite-start': '背稿 · 开始', 'recite-task': '背稿 · 今天练这个',  # 53-recite.js
     'words-plan': '单词 · 词书计划', 'words-confuse': '单词 · 辨析', 'words-mistake': '单词 · 错题本', 'words-test': '单词 · 测词汇量', 'words-import': '单词 · 导入',
     'words-stats': '单词 · 展开统计', 'confuse-how': '词汇辨析 · 展开怎么区分', 'read-gains': '读 · 展开这篇的收获', 'listen-preread': '听 · 展开读前生词',
     'study-origin': '学习页 · 看来源', 'notice-install': '今日 · 提醒：放到桌面',

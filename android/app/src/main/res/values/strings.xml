@@ -23,6 +23,9 @@
     <string name="ics_app">App 通知</string>
     <string name="ics_calendar">系统日历</string>
     <string name="no_calendar">这台手机上没有能用的日历 App</string>
+    <!-- 「语流查词」 in other apps' selection menus and the share sheet (lookup/LookupActivity.kt) -->
+    <string name="lookup_label">语流查词</string>
+    <string name="lookup_nothing">没有可以查的文字</string>
     <string name="no_browser">没有找到能打开这个链接的 App</string>
     <!-- the first start's question (privacy/Consent.kt): its words follow the guide's 《用户协议》 and 《隐私和数据》 -->
     <string name="consent_title">欢迎使用语流</string>
