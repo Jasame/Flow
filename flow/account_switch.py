@@ -27,6 +27,10 @@ def tokens(raw):
     return out[:MAX - 1]
 
 
+
+def _keys(raw):
+    return __import__('auth_service').keys(raw)  # the sessions table keeps hashes (and, for a while, older tokens)
+
 def cookie(toks, days, secure):
     """Set-Cookie for flow_more: the tokens, or the cookie gone when there are none."""
     if not toks:
@@ -36,8 +40,8 @@ def cookie(toks, days, secure):
 
 def _account(c, token, now):
     """The account a token opens, if it may be remembered: a live session, not stopped, not staff, not paused."""
-    r = c.execute('SELECT u.*, s.token, s.expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token=? AND s.expires>?',
-                  (token, now)).fetchone()
+    r = c.execute('SELECT u.*, ? AS token, s.expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token IN (?, ?) AND s.expires>?',
+                  (token, *__import__('auth_service').keys(token), now)).fetchone() if token else None  # hashes (and, for a while, older tokens)
     if not r or r['admin'] or ('disabled' in r.keys() and r['disabled']):
         return None
     if __import__('privacy_service').storage(r) == 'no':
@@ -81,7 +85,7 @@ def switch(c, current, raw, target, now=None):
     keep = [t for t, u in others if t != hit[0]]
     if current:
         if current['admin']:
-            c.execute('DELETE FROM sessions WHERE token=?', (current['token'],)); c.commit()
+            c.execute('DELETE FROM sessions WHERE token IN (?, ?)', _keys(current['token'])); c.commit()
         else:
             keep = [current['token']] + keep
     return {'ok': True, 'username': hit[1]['username'], 'teacher': _row(hit[1], True)['teacher']}, 200, hit[0], keep[:MAX - 1]
@@ -93,7 +97,7 @@ def forget(c, current, raw, target, now=None):
     others = remembered(c, current, raw, now)
     hit = next(((t, u) for t, u in others if str(u['id']) == str(target)), None)
     if hit:
-        c.execute('DELETE FROM sessions WHERE token=?', (hit[0],)); c.commit()
+        c.execute('DELETE FROM sessions WHERE token IN (?, ?)', _keys(hit[0])); c.commit()
     return {'ok': True}, 200, [t for t, u in others if not hit or t != hit[0]]
 
 
@@ -117,14 +121,14 @@ def after_add(c, current, raw, new_user, now=None):
     keep = []
     if current and current['id'] != new_user['id']:
         if current['admin']:
-            c.execute('DELETE FROM sessions WHERE token=?', (current['token'],))
+            c.execute('DELETE FROM sessions WHERE token IN (?, ?)', _keys(current['token']))
         else:
             keep.append(current['token'])
     elif current:  # the same account signing in again: its new token replaces the one in use here
-        c.execute('DELETE FROM sessions WHERE token=?', (current['token'],))
+        c.execute('DELETE FROM sessions WHERE token IN (?, ?)', _keys(current['token']))
     for t, u in others:
         if u['id'] == new_user['id']:
-            c.execute('DELETE FROM sessions WHERE token=?', (t,))
+            c.execute('DELETE FROM sessions WHERE token IN (?, ?)', _keys(t))
         else:
             keep.append(t)
     c.commit()

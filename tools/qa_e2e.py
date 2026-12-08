@@ -17,7 +17,7 @@
 - At most QA_AI_SLOTS (default 1) AI requests of this test are in flight at once, so the test never takes all of a
   model's places from learners while it runs (2026-11-24: three release tests in half an hour slowed 语流 down).
 """
-import base64, concurrent.futures as cf, contextlib, datetime, json, os, re, secrets, sqlite3, statistics, sys, threading, time, traceback
+import base64, concurrent.futures as cf, contextlib, datetime, hashlib, json, os, re, secrets, sqlite3, statistics, sys, threading, time, traceback
 import urllib.error, urllib.request
 from pathlib import Path
 
@@ -168,7 +168,7 @@ def setup():
         c.execute('INSERT INTO users(id,username,password,admin,storage_ok,terms_ok,terms_version) VALUES(?,?,?,0,?,?,?)',
                   (uid, f'qa-e2e-{name}', 'qa-e2e-no-login:' + secrets.token_hex(16), time.time(), time.time(), CONSENT))
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
-        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (token, uid, csrf, time.time() + 3 * 3600))
+        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (hashlib.sha256(token.encode()).hexdigest(), uid, csrf, time.time() + 3 * 3600))  # the table keeps the hash (auth_service.sid)
         out[name] = Client(name, token, csrf)
     c.commit()
     c.close()

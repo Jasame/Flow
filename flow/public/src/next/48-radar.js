@@ -231,7 +231,7 @@
         assessResult(name, x.recorded, `${aiMark('评分和建议由 AI 估计，仅供参考')}${x.transcript ? `<div class="small"><span class="muted">AI 听到的：</span><span translate="no">${esc(x.transcript)}</span></div>` : ''}
           <div class="ab-list">${Object.entries(x.scores).map(([k2, v]) => `<div class="ab"><span class="nm">${DIMN[k2] || k2}</span><span class="vbar"><i data-w="${v * 20}"></i></span><span class="lv">${v} / 5</span></div>`).join('')}</div>
           <div class="stack-s" data-ex-block>${x.strength ? `<div class="small"><span class="ok">做得好：</span><span data-ex>${esc(x.strength)}</span></div>` : ''}${(x.next || []).map(s => `<div class="small">· <span data-ex>${esc(s)}</span></div>`).join('')}</div>
-          ${(x.fixes || []).length ? `<div class="stack-s"><div class="small muted">改过的地方，对得上原文的已收进错题本</div>${x.fixes.map(f => `<div class="small"><span lang="en">${f.from && f.from !== '—' ? `<del>${esc(f.from)}</del> → ` : ''}<b>${esc(f.to)}</b></span>${f.why && f.why !== '—' ? ` <span class="muted">${esc(f.why)}</span>` : ''}</div>`).join('')}</div>` : ''}`);
+          ${(x.fixes || []).length ? `<div class="stack-s"><div class="small muted">改过的地方</div>${x.fixes.map(f => `<div class="small"><span lang="en">${f.from && f.from !== '—' ? `<del>${esc(f.from)}</del> → ` : ''}<b>${esc(f.to)}</b></span>${f.why && f.why !== '—' ? ` <span class="muted">${esc(f.why)}</span>` : ''}</div>`).join('')}</div>` : ''}`);
       } catch (e) { out.innerHTML = ''; toast(e.message); }
     };
     if (kind === 'speaking') {

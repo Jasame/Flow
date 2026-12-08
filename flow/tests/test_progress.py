@@ -154,6 +154,27 @@ class WeeksTests(Db):
                 self.assertEqual(gr.month(c, self.uid, ym, now=at(2026, 12, 1, 7, 43))[0]['current'], '2026-12')
         self.assertIn('const cur = d.current;', JS)
 
+    def test_my_progress_carries_the_quick_recall_figures_on_the_beta_only(self):
+        """随身听，记住了多少 (第一期 2f): GET /api/next/growth has `listen` on the 内测版 only: None until the learner has
+        listened or been asked, then the quick recall's figures (listen_words.recall_stats) as the page reads them."""
+        import growth_report as gr
+        self.addCleanup(nx.phase1_use, '')
+        with app.db() as c:
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                nx.phase1_use(''); self.assertNotIn('listen', gr.month(c, self.uid)[0])
+            with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+                nx.phase1_use(''); self.assertIsNone(gr.month(c, self.uid)[0]['listen'])
+                now = datetime.datetime.now().timestamp()
+                ins = 'INSERT INTO next_heard(user_id, day, lesson, kind, ref, word, count, seconds, created) VALUES(?,?,?,?,?,?,?,?,?)'
+                c.execute(ins, (self.uid, '2026-12-01', 'l1', 'words', 'w1', 'reluctant', 3, 600, now - 86400))
+                for n, (lesson, count) in enumerate([('recall:1:heard', 1), ('recall:1:heard', 0), ('recall:1:control', 1), ('recall:7:heard', 1), ('recall:1:heard', -1)]):
+                    c.execute(ins, (self.uid, '2026-12-02', lesson, 'recall', 'q%d' % n, 'w', count, 0, now))
+                c.commit()
+                got = gr.month(c, self.uid)[0]['listen']
+                self.assertEqual((got['heard'], got['probes'], got['need'], got['enough']), ({'days': 1, 'minutes': 10}, 4, 30, False))  # a skipped one is not a check
+                self.assertEqual(([(f['key'], f['n'], f['right']) for f in got['forms']], got['control']), ([('recall', 2, 1)], {'n': 1, 'right': 1}))  # the next day's only
+        self.assertIn('${growListen(d.listen)}', JS)
+
     def test_one_rule_for_a_study_day_wherever_the_week_is_shown(self):
         # 今日's 这周 and 我的 (habit), the home numbers' last 7 days (stats.week), 我的进步 and the class all ask
         # progress_service.study_days. Signing in or saving a word is not studying; a scored practice or an answered

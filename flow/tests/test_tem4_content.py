@@ -1,4 +1,4 @@
-"""备考专四的练习内容（B4，2026-12-01）：corpus_data/tem4.json 的听写段落，corpus_data/wordgroups.json 的「每 20 个词一篇短文」。
+"""备考专四的练习内容（B4，2026-12-01）：corpus_data/tem4.json 的听写段落和语音小课，corpus_data/wordgroups.json 的「每 20 个词一篇短文」。
 Counts come from the files, never hard-coded. A group's words must be exactly that group of vocab_service.book_words()
 (B2: a dictionary or word-list change that shifts the groups shows up here, not as a text pointing at the wrong words)."""
 import json, re, sys, unittest
@@ -35,6 +35,53 @@ class Tem4DictationTests(unittest.TestCase):
         for p in self.paras:
             self.assertEqual(tg.hits({'title': p['title'], 'title_en': p['title_en'], 'body': p['text']}), [], p['id'])
 
+
+
+class PronLessonTests(unittest.TestCase):
+    """语音小课：每节一条规律、6 条示范、3 句跟读、3 道听辨题；答案的位置不全一样；不碰新闻时政，也不说成考试原题。"""
+    def setUp(self):
+        self.lessons = json.loads((DATA / 'tem4.json').read_text(encoding='utf-8'))['pron_lessons']
+
+    def test_shape(self):
+        self.assertTrue(self.lessons)
+        ids = [l['id'] for l in self.lessons]
+        self.assertEqual(len(ids), len(set(ids)))
+        for l in self.lessons:
+            self.assertTrue(re.fullmatch(r'pron-[a-z]+-\d', l['id']), l['id'])
+            self.assertTrue(l['group'] and l['title'] and l['rule'] and l['tip'], l['id'])
+            self.assertEqual(l['ai'], 'AI 辅助编写')
+            self.assertEqual((len(l['demos']), len(l['shadow']), len(l['quiz'])), (6, 3, 3), l['id'])
+            self.assertTrue(all(WORD.search(s) for s in l['shadow']), l['id'])
+            self.assertTrue(all(WORD.search(d['text']) and d['mark'] for d in l['demos']), l['id'])
+            for q in l['quiz']:
+                self.assertTrue(WORD.search(q['audio']) and q['prompt'], l['id'])
+                self.assertTrue(len(q['options']) >= 2 and 0 <= q['answer'] < len(q['options']), l['id'])
+                self.assertEqual(len(set(q['options'])), len(q['options']), l['id'])
+                if q['prompt'].startswith('听录音，选出你听到的'):  # the key is the recording itself
+                    self.assertEqual(q['options'][q['answer']].rstrip('.?!'), q['audio'].rstrip('.?!'), l['id'])
+                if q['prompt'] == '听录音，你听到了几个词？':
+                    self.assertEqual(q['options'][q['answer']], f"{len(WORD.findall(q['audio']))} 个", l['id'])
+            self.assertGreater(len({q['answer'] for q in l['quiz']}), 1, l['id'])  # the right answer is not always in one place
+
+    def test_every_line_has_a_recording_id(self):
+        clips = json.loads((DATA / 'tem4.json').read_text(encoding='utf-8'))['pron_clips']
+        self.assertTrue(clips['voices'] and set(clips['voices']) <= set(nx.VOICES))
+        ids = clips['ids']
+        self.assertEqual(len(set(ids.values())), len(ids))
+        self.assertTrue(all(nx.NARRATION_ID.fullmatch(i) and i.startswith('tem4-pron-') for i in ids.values()))  # served by /audio/<voice>/<id>
+        for l in self.lessons:
+            for text in [d['text'] for d in l['demos']] + l['shadow'] + [q['audio'] for q in l['quiz']]:
+                self.assertIn(text, ids, l['id'])
+
+    def test_wording_and_topics(self):
+        for l in self.lessons:
+            text = json.dumps(l, ensure_ascii=False)
+            for bad in ('官方', '真题', '保过', '原题', '考题'):
+                self.assertNotIn(bad, text, l['id'])
+            body = ' '.join([d['text'] for d in l['demos']] + l['shadow'] + [q['audio'] for q in l['quiz']])
+            notes = ' '.join(d['note'] for d in l['demos'])
+            self.assertEqual(tg.hits({'title': l['title'], 'summary_zh': l['rule'] + l['tip'] + notes, 'body': body,
+                                      'questions': l['quiz']}), [], l['id'])
 
 class WordGroupTextTests(unittest.TestCase):
     def setUp(self):

@@ -376,7 +376,7 @@ class OwnTests(RouteTests):
 
     def session(self, uid):
         tok = 'tok-%d-%s' % (uid, '0' * 20)
-        self.c.execute('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)', (tok, uid, 'csrf', time.time() + 3600)); self.c.commit()
+        self.c.execute('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)', (__import__('auth_service').sid(tok), uid, 'csrf', time.time() + 3600)); self.c.commit()
         return {'Cookie': 'flow_session=' + tok}
 
     def test_a_sentence_of_my_article_is_kept_for_me_only(self):
