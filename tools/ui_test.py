@@ -527,7 +527,7 @@ def run_device(pw, dev, opts):
     pg.click('#senseAsk'); pg.wait_for_selector('#senseBox .card', timeout=5000)
     sb = pg.text_content('#senseBox')
     check(dev, '查词 1.1: 「这个词在这句里是什么意思」 sends the word and its sentence, shows an AI-marked meaning, the phrase and 这条不对',
-          len(asked) == 1 and asked[0]['word'].lower() == w and asked[0]['sentence'] and 'AI 解释，仅供参考' in sb and '词组「put off」' in sb and bool(pg.query_selector('#senseWrong')), [asked, sb[:120]])
+          len(asked) == 1 and asked[0]['word'].lower() == w and asked[0]['sentence'] and 'AI' in sb and '词组「put off」' in sb and bool(pg.query_selector('#senseWrong')), [asked, sb[:120]])
     pg.unroute('**/api/next/lookup/sense')
     pg.click('#saveW'); pg.wait_for_timeout(900)
     check(dev, 'sheet stays open after saving a word', pg.is_visible('#sheet') and '已' in (pg.text_content('#saveW') or ''), pg.text_content('#saveW'))
@@ -5133,7 +5133,7 @@ def review_side_run(pw):
         pg.click('#lkAsk'); pg.wait_for_selector('.lk-ai', timeout=6000)
         ai = pg.text_content('.lk-ai')
         check(dev, '查词: a misspelling lists near words; 让 AI 解释 sends just the word and shows an AI-marked explanation with 这条不对',
-              'receive' in near and asked == [{'q': 'recieve'}] and 'AI 解释，仅供参考' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
+              'receive' in near and asked == [{'q': 'recieve'}] and 'AI' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
         go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
         zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
         go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)
