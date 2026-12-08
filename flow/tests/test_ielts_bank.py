@@ -1,4 +1,4 @@
-"""雅思口语练习的题目（corpus_data/ielts_speaking.json，B4）：现有题目的 id 不变，题卡格式完整，
+"""雅思口语和写作练习的题目（corpus_data/ielts_speaking.json、ielts_writing.json，B4）：现有题目的 id 不变，题卡格式完整，
 不碰新闻时政，不出现 D2 列的禁用词。Counts come from the file."""
 import json, re, sys, unittest
 from pathlib import Path
@@ -33,6 +33,8 @@ class SpeakingBankTests(unittest.TestCase):
             self.assertTrue(c['title'] and c['card'].startswith('Describe ') and c['explain'].startswith('and explain'), c['id'])
             self.assertEqual((len(c['points']), len(c['part3'])), (3, 4), c['id'])
             self.assertTrue(all(q.endswith('?') for q in c['part3']), c['id'])
+        p3 = [q for c in self.d['part2'] for q in c['part3']]
+        self.assertEqual(len(p3), len(set(p3)), 'a Part 3 question repeats')
 
     def test_wording_and_topics(self):
         text = json.dumps(self.d, ensure_ascii=False)
@@ -44,6 +46,41 @@ class SpeakingBankTests(unittest.TestCase):
             body = ' '.join([c['card'], *c['points'], c['explain'], *c['part3']])
             self.assertEqual(tg.hits({'title': c['title'], 'body': body}), [], c['id'])
 
+
+
+class WritingPromptTests(unittest.TestCase):
+    """Task 2 never asks about governments (用户 12-08 第 6 条); Task 1 carries the data its chart is drawn from and
+    the marking checks figures against; charts use no years, so the dated-report check stays on."""
+    def setUp(self):
+        self.d = json.loads((DATA / 'ielts_writing.json').read_text(encoding='utf-8'))
+
+    def test_shape(self):
+        ids = [p['id'] for p in self.d]
+        self.assertTrue(ids)
+        self.assertEqual(len(ids), len(set(ids)))
+        for p in self.d:
+            self.assertIn(p['task'], (1, 2), p['id'])
+            self.assertEqual((p['min_words'], p['minutes']), (150, 20) if p['task'] == 1 else (250, 40), p['id'])
+            self.assertTrue(p['topic'] and p['prompt'], p['id'])
+            self.assertEqual('chart' in p, p['task'] == 1, p['id'])
+            if p['task'] == 1:
+                c = p['chart']
+                self.assertIn(c['type'], ('line', 'bar', 'pie', 'table'), p['id'])
+                self.assertTrue(c['title'] and c['x'] and c['series'], p['id'])
+                for ser in c['series']:
+                    self.assertEqual(len(ser['values']), len(c['x']), p['id'])
+                    self.assertTrue(all(isinstance(v, (int, float)) for v in ser['values']), p['id'])
+                if c['type'] == 'pie':
+                    self.assertEqual((len(c['series']), sum(c['series'][0]['values'])), (1, 100), p['id'])
+
+    def test_wording_and_topics(self):
+        text = json.dumps(self.d, ensure_ascii=False)
+        for w in BANNED:
+            self.assertNotIn(w, text)
+        for p in self.d:
+            self.assertNotIn('government', p['prompt'].lower(), p['id'])
+            body = p['prompt'] + ' ' + json.dumps(p.get('chart', {}), ensure_ascii=False)
+            self.assertEqual(tg.hits({'title': p['topic'], 'body': body}), [], p['id'])
 
 if __name__ == '__main__':
     unittest.main()
