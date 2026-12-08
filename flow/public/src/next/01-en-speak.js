@@ -44,7 +44,9 @@
     // 46-ielts.js: the feedback
     '估计分、点评和示范回答由 AI 生成，不是官方成绩': 'Scores, comments and model answers are AI-generated, not official',
     '约 {n}': '≈{1}', '总体估计': 'Overall estimate', '流利与连贯': 'Fluency', '这次是打字作答，不评发音。': 'Typed answer: pronunciation is not scored.',
-    '示范回答': 'Model answer', 'AI 示范，不代表某个分数': 'AI example, not tied to any score', 'AI 示范，不代表某个分数{x}': 'AI example, not tied to any score{1}', '雅思口语练习': 'IELTS speaking practice', '朗读示范（AI 朗读）': 'Play the example (AI voice)', 'IELTS 是英国文化协会、IDP（IELTS Australia）和剑桥大学英语考评部的注册商标。语流与它们没有关联，练习内容都是语流自编的。': 'IELTS is a registered trademark of the British Council, IDP (IELTS Australia) and Cambridge University Press & Assessment. Flow is not affiliated with them; all practice material is written by Flow.', '示范回答：{x}': 'Model answer: {1}', '朗读示范': 'Play the model answer', 'AI 写的示范，学说法，不用背': 'AI example to learn from, not to memorize',
+    '示范回答': 'Model answer', 'AI 示范，不代表某个分数': 'AI example, not tied to any score', 'AI 示范，不代表某个分数{x}': 'AI example, not tied to any score{1}', '雅思口语练习': 'IELTS speaking practice', 'AI 估计 {x}': 'AI estimate {1}', '语流估算，不是官方成绩': "Flow's estimate, not an official score", '这次样本不够，不估': 'Too little to estimate this time',
+    '{x}：多说几句再看估计': '{1}: say a bit more to get an estimate', '回答太短': 'Answers too short', '听不清的地方太多': 'Too much was unclear', '上次 AI 估计 {x}': 'Last AI estimate {1}', '{x}上次 AI 估计 {x}': '{1}Last AI estimate {2}',
+    '听起来不太清楚的词：': 'Words that sounded unclear: ', '偏弱': 'Weak', '一般': 'Fair', '清楚': 'Clear', '朗读示范（AI 朗读）': 'Play the example (AI voice)', 'IELTS 是英国文化协会、IDP（IELTS Australia）和剑桥大学英语考评部的注册商标。语流与它们没有关联，练习内容都是语流自编的。': 'IELTS is a registered trademark of the British Council, IDP (IELTS Australia) and Cambridge University Press & Assessment. Flow is not affiliated with them; all practice material is written by Flow.', '示范回答：{x}': 'Model answer: {1}', '朗读示范': 'Play the model answer', 'AI 写的示范，学说法，不用背': 'AI example to learn from, not to memorize',
     '换一个': 'Try another', '再试一次': 'Try again',
     // 46-ielts.js: Part 1
     '雅思口语练习 · Part 1': 'IELTS speaking practice · Part 1', '模拟考官的声音由 AI 合成': 'AI 合成 · AI voice',
