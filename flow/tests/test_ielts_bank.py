@@ -28,7 +28,7 @@ class SpeakingBankTests(unittest.TestCase):
             self.assertEqual(len(ids), len(set(ids)), part)
             self.assertTrue(all(re.fullmatch(r'[a-z]+(?:-[a-z]+)*', i) for i in ids), part)
         for t in self.d['part1']:
-            self.assertTrue(t['title'] and t['topic'] and 4 <= len(t['questions']) <= 5, t['id'])
+            self.assertTrue(t['title'] and t['title_en'] and 4 <= len(t['questions']) <= 5, t['id'])
             self.assertTrue(all(q.endswith('?') for q in t['questions']), t['id'])
         for c in self.d['part2']:
             self.assertTrue(c['title'] and c['card'].startswith('Describe ') and c['explain'].startswith('and explain'), c['id'])
@@ -42,7 +42,7 @@ class SpeakingBankTests(unittest.TestCase):
         for w in BANNED:
             self.assertNotIn(w, text)
         for t in self.d['part1']:
-            self.assertEqual(tg.hits({'title': t['title'], 'title_en': t['topic'], 'body': ' '.join(t['questions'])}), [], t['id'])
+            self.assertEqual(tg.hits({'title': t['title'], 'title_en': t['title_en'], 'body': ' '.join(t['questions'])}), [], t['id'])
         for c in self.d['part2']:
             body = ' '.join([c['card'], *c['points'], c['explain'], *c['part3']])
             self.assertEqual(tg.hits({'title': c['title'], 'body': body}), [], c['id'])
