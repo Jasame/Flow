@@ -1923,3 +1923,10 @@
   - #630 界面测试：宣传片「按钮暂停」那一项不再偶尔失败（发版和构建）
 - 自检：ABORT_FETCH
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/47998342737
+
+### b235 · 2026-12-08 14:21
+- main `59c27ad`，构建 `bb48e47`
+- 新合并的 PR（自 b234 起）：
+  - #687 查词第一版（内测版先上）：单词页查词框、#/lookup/<词>、词典查不到时让 AI 解释（单词、开局和考试、后台和班级、AI、操作指南、发版和构建）
+- 自检：ABORT_FETCH
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48001424960
