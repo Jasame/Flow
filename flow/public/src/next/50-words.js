@@ -160,7 +160,7 @@
     // a book not by frequency (an exam's, 专四…) with no vocabulary test yet starts with the everyday words: the test skips
     // the ones known (the learner, 12-08: 「一开始推的都是很简单的词，不知道怎么按自己水平调」)
     const bkMeta = bk ? (o.books || []).find(b => b.id === bk.id) || {} : {};
-    const testFirst = bk && !bk.done && bkMeta.group !== '按词频' && !(o.plan && o.plan.estimate) && bk.started < 200
+    const testFirst = bk && !bk.done && bkMeta.group !== '按词频' && !(o.plan && o.plan.estimate != null) && bk.started < 200
       ? `<p class="wp-note" id="testFirst">没测过词汇量：<a class="link" href="#/vocab/test">先测 3 分钟</a>，跳过你已经认识的词，不用从最简单的背起。</p>` : '';
     const soon = bk && !bk.done && bk.soon ? `<p class="wp-note" id="bookSoon">《${esc(bk.title)}》还剩 ${bk.left} 个新词，大约 ${bk.days} 天背完。${nb ? `接下来推荐《${esc(nb.title)}》：你学过的词会跳过，还剩约 ${nb.new.toLocaleString()} 个新词。` : ''}</p>` : '';
     const done = !bk || !bk.done || rested ? '' : `<section class="wp-blk stack-s" id="bookDone"><h2 class="wp-blk-t">《${esc(bk.title)}》背完了</h2>
@@ -459,7 +459,7 @@
         ${b.blurb ? `<span class="small">${esc(b.blurb)}</span>` : ''}${b.range ? `<span class="tiny muted">词频第 ${b.range} 位</span>` : ''}</button>
         ${b.basis ? `<details class="basis"><summary>这份词书怎么来的</summary><p class="tiny muted">${esc(b.basis)}</p></details>` : ''}</div>`;
     // a vocabulary test, on the plan or taken before there was one (o.test): its known words are skipped unless unticked
-    const tested = !!((o.plan && o.plan.estimate) || o.test), testSkip = o.plan ? o.plan.test_skip : o.test && o.test.skip_rank;
+    const tested = !!((o.plan && o.plan.estimate != null) || o.test), testSkip = o.plan ? o.plan.test_skip : o.test && o.test.skip_rank;
     view.innerHTML = `<h1 class="h1">背词计划</h1><span class="muted small">随时可以改，已学的进度不会丢。</span>
       <div class="section stack-s"><h2 class="h2">词书</h2>
         ${(o.exam_goals || []).length ? `<div class="stack-s"><span class="small" id="goalQ">你在准备什么考试？点一下就选好对应的词书。</span>

@@ -1116,18 +1116,25 @@ def overview(c, uid):
             **counts(c, uid, now, cap=word_cap(c, uid, now, p))}
 
 
+TEST_DAYS = 90  # an older vocabulary test is not applied to a new plan
+
+
 def last_test(c, uid):
-    """The learner's latest vocabulary test, {estimate, skip_rank, suggest} (skip_rank 0 for a test from before it was
-    kept), or None. The radar keeps every test (ability_radar.record), so it is there before any plan is."""
+    """The learner's latest vocabulary test of the last TEST_DAYS, {estimate, skip_rank, suggest}, or None. The radar keeps
+    every test (ability_radar.record), so it is there before any plan is. A test from before what it skips was kept with
+    it counts as none: 先测 3 分钟 is offered again rather than a plan that skips nothing and says it is tested."""
     try:
-        r = c.execute("SELECT detail FROM next_assess WHERE user_id=? AND skill='vocab' ORDER BY created DESC, id DESC LIMIT 1", (uid,)).fetchone()
+        r = c.execute("SELECT detail FROM next_assess WHERE user_id=? AND skill='vocab' AND created>=? ORDER BY created DESC, id DESC LIMIT 1",
+                      (uid, time.time() - TEST_DAYS * 86400)).fetchone()
         d = json.loads(r[0] or '{}') if r else None
     except (sqlite3.Error, ValueError):  # the radar's table not there yet
         return None
     if not isinstance(d, dict) or type(d.get('estimate')) is not int:
         return None
     skip = d.get('skip_rank')
-    return {'estimate': d['estimate'], 'skip_rank': skip if type(skip) is int and skip >= 0 else 0,
+    if type(skip) is not int or skip < 0:
+        return None
+    return {'estimate': d['estimate'], 'skip_rank': skip,
             'suggest': d.get('suggest') if d.get('suggest') in book_words() else None}
 
 

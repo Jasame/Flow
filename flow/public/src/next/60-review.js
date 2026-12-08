@@ -431,14 +431,14 @@
       document.getElementById('go').onclick = () => rate(r, ms); keys({ Enter: () => rate(r, ms), ' ': () => rate(r, ms) });
       onSwipe(...KNOW.swipe(() => rate(r, ms), null));
     }
-    let busy = false, knownRun = 0;
+    let busy = false, knownRun = 0, easyTold = false;
     const EASY_RUN = 5;  // new words in a row known: then the tip
-    tipSeen('too-easy', 'flow-too-easy-tip');  // asks for what this account has put away, so it is known by the fifth card
+    tipSeen('too-easy');  // asks for what this account has put away, so it is known by the fifth card
     async function rate(r, ms) {
       if (busy) return; busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
         const body = { id: c.id, rating: r, mode: c.mode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
-        const before = { c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id) };
+        const before = { c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id), run: knownRun };
         let res;
         try { res = await api('/api/next/review', body); }
         catch (e) {
@@ -453,7 +453,7 @@
         // new words answered right one after another: once per account, where 「太简单」 and the vocabulary test are
         if (!other && c.kind === 'word' && c.state === 'new' && !c.repeat) {
           knownRun = r === 'good' || r === 'easy' ? knownRun + 1 : 0;
-          if (knownRun === EASY_RUN && tipSeen('too-easy', 'flow-too-easy-tip') === false) { TIPS.mark('too-easy'); setTimeout(() => toast('太简单？点右上「太简单」就不再背，或去「测词汇量」跳过你认识的词'), 400); }
+          if (knownRun >= EASY_RUN && !easyTold && tipSeen('too-easy') === false) { easyTold = true; TIPS.mark('too-easy'); setTimeout(() => toast('太简单？点右上「太简单」就不再背，或去「测词汇量」跳过你认识的词'), 400); }
         }
         haptic(r === 'again' ? 'warning' : r === 'hard' ? 'tap' : 'success');
         if (!other) activity('review', doneIds.size, uniq.size);
@@ -487,7 +487,7 @@
         tally[u.r]--; doneN--; if (!u.had) doneIds.delete(u.c.id);
         if (u.miss == null) missed.delete(u.c.id); else missed.set(u.c.id, u.miss);
         if (u.inserted >= 0) items.splice(u.inserted, 1);
-        i = u.i; left = res; undo = null; badge(res);
+        i = u.i; left = res; undo = null; badge(res); knownRun = u.run;  // 撤销: the run of known new words as before that answer
         toast('已撤销，再答一次这一张'); haptic('tap'); ask();
       } catch (e) {
         toast(e.message);

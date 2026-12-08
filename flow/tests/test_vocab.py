@@ -165,10 +165,14 @@ class VocabTests(unittest.TestCase):
         self.assertIsNone(vs.last_test(self.c, 1))
         vs.save_plan(self.c, 2, {'book': 'ielts', 'daily_new': 10})
         self.assertEqual((vs.plan(self.c, 2)['estimate'], vs.plan(self.c, 2)['skip_rank']), (None, 0))
-        self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'vocab',40,'B1','{\"estimate\": 3500}',?)", (time.time(),)); self.c.commit()
-        self.assertEqual(vs.last_test(self.c, 1), {'estimate': 3500, 'skip_rank': 0, 'suggest': None})
+        add = lambda detail, ago: (self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'vocab',40,'B1',?,?)",
+                                                  (detail, time.time() - ago)), self.c.commit())
+        add('{"estimate": 3500}', 0)  # before skip_rank was kept with it: as if untested, so 先测 is offered again
+        self.assertIsNone(vs.last_test(self.c, 1))
+        add('{"estimate": 4000, "skip_rank": 5000}', 100 * 86400)  # too old
+        self.assertIsNone(vs.last_test(self.c, 1))
         vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})
-        self.assertEqual((vs.plan(self.c, 1)['estimate'], vs.plan(self.c, 1)['skip_rank']), (3500, 0))
+        self.assertEqual((vs.plan(self.c, 1)['estimate'], vs.plan(self.c, 1)['skip_rank']), (None, 0))
 
     def test_word_book_plan_daily_new_and_known(self):
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'nope'})[1], 400)

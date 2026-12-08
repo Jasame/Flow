@@ -5021,7 +5021,6 @@ def review_side_run(pw):
             posted.append(route.request.post_data_json)
             route.fulfill(json={'card': {'state': 'learning', 'due': time.time() + 600}, 'due': 0, 'new': max(0, 6 - len(posted))})
         pg.route(re.compile(r'.*/api/next/review(\?.*)?$'), lambda r: queue(r) if r.request.method == 'GET' else rated(r))
-        pg.evaluate("() => { try { localStorage.removeItem('flow-too-easy-tip'); } catch (e) {} }")
         go(pg, '#/review'); pg.wait_for_selector('[data-claim]', timeout=8000)
         for k in range(5):
             pg.click('.ractions [data-claim="know"]'); pg.wait_for_selector('[data-rate="good"]', timeout=4000); pg.click('[data-rate="good"]'); pg.wait_for_timeout(450)
