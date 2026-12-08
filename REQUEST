@@ -1,3 +1,3 @@
-5e41d1f8216a5d8d4f7363ffd5688d6ce61acd79 acc017fb19d97cb21b30cea36ef50978196afae25d5d9d8442e5ea50343b48d5 e2e light ref=build-3fa7934a1bc7 tag=b231 tools=a50eea323edb7a34bbab2b2c2108ba54f29a59da18ee7ccdc58e90ddd408afd1
-# b231 main: Merge pull request #684 from Jasame/fix-stable-picks = build of 3fa7934a1bc7
+5e41d1f8216a5d8d4f7363ffd5688d6ce61acd79 acc017fb19d97cb21b30cea36ef50978196afae25d5d9d8442e5ea50343b48d5 e2e light ref=build-3fa7934a1bc7 tag=b232 tools=a50eea323edb7a34bbab2b2c2108ba54f29a59da18ee7ccdc58e90ddd408afd1
+# b232 main: Merge pull request #684 from Jasame/fix-stable-picks = build of 3fa7934a1bc7
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
