@@ -44,7 +44,7 @@
     // today's words as the review gives them (today's share, the same as the 单词 tab's dot): reviews due and new words
     const st = S.home && S.home.stats, words = { due: st ? st.due || 0 : 0, new: st ? st.new || 0 : 0 }, due = words.due + words.new;
     const said = words.due && words.new ? `复习单词，${words.due} 个到期，${words.new} 个新词` : words.due ? '' : `复习单词，今天还有 ${words.new} 个新词`;
-    const col = side => (side === 'left' ? reviewGroup(st) + walkGroup() : '') + PRACTICE.filter(g => g[1] === side)
+    const col = side => (side === 'left' ? reviewGroup(st) + walkGroup() : ieltsGroup()) + PRACTICE.filter(g => g[1] === side)
       .map(([name, , items]) => practiceGroup(name, items.map(x => x[4] === 'due' ? practiceRow(x, due, '', said) : practiceRow(x, 0)).join(''))).join('');
     view.innerHTML = `<h1 class="h1">练习</h1>
       <div id="pSuggest">${practiceTip(null, words)}</div>
@@ -57,6 +57,8 @@
       const el = document.getElementById('pSuggest'); if (el && r && r.gap) el.innerHTML = practiceTip(r, words);
     }).catch(() => { /* the plain suggestion stays */ });
   }
+  // 雅思备考 (47-ielts-home.js; the 内测版 only: ieltsOn): one row to its page, on top of the right column
+  function ieltsGroup() { return ieltsOn() ? practiceGroup('雅思', practiceRow(['#/ielts', '雅思备考', '', 'target'], 0, 'practice-ielts')) : ''; }
   // 换个地方练 (按场景学 第一期: the 内测版 only): 随身听 (27-walk.js)
   // 听写三级 (52-dictation.js): 单词、句子、段落, the same 内测版 switch
   function walkGroup() { return S.user && phase1On() ? practiceGroup('换个地方练', practiceRow(['#/walk', '随身听', '', 'phones'], 0, 'practice-walk') + practiceRow(['#/dictation', '听写', '', 'docpen'], 0, 'practice-dictation')) : ''; }
