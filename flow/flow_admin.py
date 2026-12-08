@@ -519,7 +519,11 @@ def console_get(c, path, one, op):
         return word_extras_list(c, one('days', '7'))
     if path == '/lookup-flagged':  # 查词的 AI 解释，学员点了「这条不对」先撤下的 (word_lookup, B7 每周看)
         wl = __import__('word_lookup')
-        return {'items': wl.flagged(c), 'senses': wl.flagged_senses(c)}  # senses: 「这个词在这句里」 ones, by key
+        senses = wl.flagged_senses(c)  # 「这个词在这句里」 ones, by key; + the text's title for the console
+        for x in senses:
+            r = c.execute("SELECT json_extract(content,'$.title') t FROM lab_packs WHERE id=?", (x['pack'],)).fetchone()
+            x['title'] = (r['t'] if r else '') or ''
+        return {'items': wl.flagged(c), 'senses': senses}
 
 
 ACCOUNT_POSTS = {'/learner/disable', '/learner/signout', '/learner/staff', '/learner/teacher', '/learner/level', '/learner/daily-new'}

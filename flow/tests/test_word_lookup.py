@@ -247,6 +247,19 @@ class SenseTests(AiTests):
         self.assertTrue(self.sense('put', s, pid)[0]['shared'])
         self.assertEqual(wl.flag_sense(self.c, 2, {'word': 'put', 'sentence': 'I put it off.', 'pack': None})[1], 404)
 
+    def test_the_console_lists_it_with_the_texts_title_and_acts_by_key(self):
+        import flow_admin as fa
+        pid = self.text(); s = 'We had to put off the trip because of the rain.'
+        self.sense('put', s, pid)
+        wl.flag_sense(self.c, 2, {'word': 'put', 'sentence': s, 'pack': pid})
+        op = {'email': 'a@example.test', 'role': 'admin', 'label': 'a'}
+        got = fa.console_get(self.c, '/lookup-flagged', lambda k, d=None: d, op)['senses']
+        self.assertEqual([(x['word'], x['title'], x['sentence']) for x in got], [('put', 'T', s)])
+        self.assertEqual(fa.console_post(self.c, '/lookup-flagged/put-back', {'key': got[0]['key']}, op)[1], 200)
+        self.assertEqual(fa.console_get(self.c, '/lookup-flagged', lambda k, d=None: d, op)['senses'], [])
+        self.assertEqual(fa.console_post(self.c, '/lookup-flagged/delete', {'key': got[0]['key']}, op)[1], 200)
+        self.assertEqual(fa.console_post(self.c, '/lookup-flagged/delete', {'key': got[0]['key']}, op)[1], 404)
+
     def test_guarded_and_counted_under_its_own_name(self):
         import privacy_service as ps, ai_quota, ai_routes
         self.assertIn('/api/next/lookup/sense', ps.GUARDED)
