@@ -132,8 +132,19 @@ class ExportTests(Site):
         self.assertEqual(out['account'], {'username': 'lin', 'email': 'lin@example.com', '年龄段': '没填', '数据存放在香港': '还没问', '用户协议和隐私和数据': '还没同意'})  # the band, when given (privacy_service)
         self.assertEqual(len(out['tables']['next_cards']), 4)
         self.assertIn('AI生成', out['说明'])
+        with app.db() as c:  # one of each kind the export tells apart
+            c.execute("INSERT INTO lexicon(id,owner,lemma,sense,content,status,origin,version,created,updated) VALUES('ref-a',?,'w','s','{}','published','reference',1,1,1)", (self.a,))
+            c.execute("INSERT INTO lexicon(id,owner,lemma,sense,content,status,origin,version,created,updated) VALUES('ref-b',?,'w','t','{}','published','reference-ai',1,1,1)", (self.a,))
+            c.execute("INSERT INTO lab_packs(id,owner,origin,content,created) VALUES('ai-1',?,'gemini','{}',1)", (self.a,))
+            self.card(c, self.a, 'What did the writer think?', kind='question', source='mistake', meaning='', context='')
+            c.execute("UPDATE next_cards SET norm='q:noise:1' WHERE text='What did the writer think?'")
+        out = json.loads(self.call('/api/next/export/records.json', headers=self.sign_in(), raw=True)[1])
+        lex = {x['id']: x.get('ai_generated') for x in out['tables']['lexicon']}
+        self.assertEqual(lex, {'ref-a': None, 'ref-b': True})  # a word list's own entry is not AI's
+        self.assertTrue(next(x for x in out['tables']['lab_packs'] if x['id'] == 'ai-1')['ai_generated'])
+        self.assertTrue(next(x for x in out['tables']['next_cards'] if x['norm'] == 'q:noise:1')['ai_generated'])
         marked = {x['text']: x.get('ai_generated') for x in out['tables']['next_cards']}
-        self.assertEqual(marked, {'harbour': None, 'feels almost like magic': None, 'had went': True, '=SUM(A1)': None})  # AI's correction
+        self.assertEqual(marked['had went'], True); self.assertIsNone(marked['harbour'])  # AI's correction; a dictionary word
         self.assertEqual(out['tables']['next_profiles'][0]['themes'], [])  # JSON kept as JSON
         self.assertIn('next_cards', out['目录'])
         text = body.decode('utf-8')

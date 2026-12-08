@@ -235,19 +235,28 @@ def _value(v):
     return v
 
 
-def _ai_row(t, r):
-    """Is this exported row AI's output (D2, ai-label: the full export marks it, the text itself left as it was)?"""
+def _ai_row(t, r, ai_entries=()):
+    """Is this exported row AI's output (D2, ai-label: the full export marks it, the text itself left as it was)?
+    ai_entries: the learner's reference entries AI wrote (lexicon origin 'reference-ai'; 'reference' is a word list's own)."""
     if t == 'lab_jobs':  # each AI result: a correction, feedback, a transcript of what was said
         return bool(r.get('result'))
     if t == 'chat_turns':  # the tutor's replies
         return bool(r.get('reply'))
     if t == 'next_recite_tries':  # 背稿's diagnosis
         return bool(r.get('result'))
-    if t in ('lexicon', 'lexicon_versions'):  # reference entries written by AI on the learner's request
-        return True
+    if t == 'lexicon':
+        return r.get('origin') == 'reference-ai'
+    if t == 'lexicon_versions':
+        return r.get('entry') in ai_entries
+    if t == 'next_recite':  # 背稿's outline is AI's (the learner may change it after)
+        return bool(r.get('outline'))
+    if t == 'lab_packs':  # a text AI wrote for the learner (an import is the learner's own)
+        return r.get('origin') == 'gemini'
     if t == 'next_cards':  # a correction AI made, a meaning from 查词's 「让 AI 解释」, a new question AI wrote for a mistake
         extra = r.get('extra') if isinstance(r.get('extra'), dict) else {}
-        return r.get('kind') == 'fix' or bool(extra.get('ai_meaning')) or bool(extra.get('again'))
+        norm = str(r.get('norm') or '')
+        return (r.get('kind') == 'fix' or bool(extra.get('ai_meaning')) or bool(extra.get('again'))
+                or (r.get('kind') == 'question' and norm.startswith(('q:', 'xq:'))))  # a comprehension question AI wrote
     return False
 
 
@@ -268,9 +277,11 @@ def records(c, u):
         rows = c.execute(f'SELECT {",".join(chr(34) + x + chr(34) for x in keep)} FROM "{t}" WHERE "{key}"=?', (uid,)).fetchall()
         if rows:
             tables[t] = [{k: _value(r[i]) for i, k in enumerate(keep)} for r in rows]
-            for x in tables[t]:
-                if _ai_row(t, x):
-                    x['ai_generated'] = True
+    ai_entries = {x.get('id') for x in tables.get('lexicon', []) if x.get('origin') == 'reference-ai'}
+    for t, rows in tables.items():
+        for x in rows:
+            if _ai_row(t, x, ai_entries):
+                x['ai_generated'] = True
     out = {'说明': '语流 Flow 为这个账号保存的全部学习记录。时间是 Unix 时间戳（秒）；每张表一组记录，常用的几张在「目录」里有说明。'
                    '下面 ai_generated 为 true 的条目是 AI 生成的内容（AI生成），仅供参考。',
            'exported_at': datetime.datetime.now(CN).isoformat(timespec='seconds'),

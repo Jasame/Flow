@@ -1813,7 +1813,8 @@ def save_card(c, uid, data):
     # separate steps let both see no card and the second insert hit UNIQUE(user_id, norm), a 500 (语流 02, 2026-11-25).
     c.execute('INSERT INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due) VALUES(?,?,?,?,?,?,?,?,?) '
               "ON CONFLICT(user_id, norm) DO UPDATE SET meaning=CASE WHEN excluded.meaning!='' THEN excluded.meaning ELSE meaning END, "
-              "context=CASE WHEN excluded.context!='' THEN excluded.context ELSE context END",
+              "context=CASE WHEN excluded.context!='' THEN excluded.context ELSE context END, "
+              "pack=CASE WHEN excluded.context!='' THEN excluded.pack ELSE pack END",  # the text a new sentence came from
               (uid, text, norm, meaning, context, pack, kind, now, tomorrow))
     # the meaning written by AI (查词's 「让 AI 解释」): kept on the card, so an export can say so; a meaning saved later
     # from elsewhere (the dictionary, the text's own gloss) takes the mark away

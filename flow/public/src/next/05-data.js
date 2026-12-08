@@ -68,7 +68,11 @@
   // leaves with 「（AI生成）」 at its end (D2, ai-label: what is copied out carries the mark). Every copy button uses this.
   function copyOut(text, ai, done) {
     const t = String(text || '') + (ai ? zhEn('（AI生成）', ' (AI-generated)') : '');
-    return (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(done || '已复制'), () => toast('长按选中文字来复制'));
+    return (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(done || '已复制'), () => {
+      // no clipboard here (an old browser, an app view): the same text, its mark included, selected in a box to copy by hand
+      openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">长按选中文字来复制</h2><textarea class="copy-box" readonly rows="8">${esc(t)}</textarea><button class="btn ghost" data-close>关闭</button></div>`,
+        card => { const ta = card.querySelector('textarea'); ta.focus(); ta.select(); });
+    });
   }
   function snapClear() {
     save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)

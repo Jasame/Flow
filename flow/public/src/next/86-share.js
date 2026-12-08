@@ -93,5 +93,5 @@
   function shareFromMaterial(m) {
     const xs = (m.expressions || []).slice(0, 3); if (!xs.length) return toast('这篇没有可以分享的表达');
     const ls = m.sentences || [];
-    shareSheet(xs.map(x => ({ label: x.text, draw: () => sentenceCard(x, ls.find(s => s.toLowerCase().includes(x.text.toLowerCase())) || '', m.title, !m.imported) })), zhEn('分享今天学会的一句'));
+    shareSheet(xs.map(x => ({ label: x.text, draw: () => sentenceCard(x, ls.find(s => s.toLowerCase().includes(x.text.toLowerCase())) || '', m.title, !m.imported || !!x.meaning) })), zhEn('分享今天学会的一句'));  // a text Flow wrote, or a meaning (AI's, also for an import)
   }
