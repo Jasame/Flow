@@ -147,6 +147,13 @@ App 打开、回到前台、切到后台、以及 iOS 每天叫醒它几次时�
   - 钥匙串：没签名的模拟器包（`CODE_SIGNING_ALLOWED=NO`，CI 也是）根本用不了钥匙串（-34018），所以 `CookieKeychainTests` 在那里自动跳过；要真测就用签名的包跑（`CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=`）。
   - 模拟器上的坑：没签名的包（`CODE_SIGNING_ALLOWED=NO`）装到放了语流控制中心按钮的模拟器时，系统的 AppIntentsLiveEntityService 会崩，连带 FlowWidgets 崩（WidgetKit「Can't create CHSIntentReference」）；签名的包（`CODE_SIGN_IDENTITY=-`）不会，真机也不会。测试跑着时别往放了按钮的模拟器装没签名的包：XCTest 会把这次崩记到正在跑的那个测试头上。
 
+## 系统里的查词入口（只在内测版）
+
+- 分享菜单的操作「用语流查词」（扩展 `FlowShare/`）：选中的文字直接出一张查词卡（`POST /api/next/lookup/find`：词典，不登录，不调 AI，不带 cookie）。卡上「在语流里看完整释义」把词存进 App Group（10 分钟内有效，App 允许通知时再发一条本地通知），语流回到前台时打开 `#/lookup/<词>`。
+- 快捷指令动作「用语流查词」（`LookUpIntent`，受「快捷指令和 Siri」开关管）。
+- 文字最多 200 字（`Common/Lookup.swift`）。正式版：扩展的 `Info-Release.plist` 不匹配任何内容，动作不编译进去。
+- 工程文件由 `tools/gen_pbxproj.py` 生成，不要手改 `project.pbxproj`。
+
 ## 隐私
 
 - `Flow/PrivacyInfo.xcprivacy`：不跟踪、没有跟踪域名；收集的数据只为 App 功能：邮箱和用户名（账号）、录音（批改用，不留存）、学员自己写的内容、问题反馈和截图；页面出错和打开快慢的记录不带账号；用到的「需要说明理由」的 API：UserDefaults（CA92.1，只读写 App 自己的设置）、文件时间（C617.1，删掉 App 自己缓存里 7 天前的朗读文件）。

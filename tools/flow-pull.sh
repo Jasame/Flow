@@ -3,8 +3,8 @@
 #
 #   bash flow-pull.sh <40-char commit sha> <manifest sha256> [--dry-run]
 #
-# 1. Lists the commit's files through jsDelivr (data.jsdelivr.com, sha256 per file; after a 404, by the build's tag
-#    FLOW_TREE_REF, the same tree) and downloads every
+# 1. Lists the commit's files through jsDelivr (data.jsdelivr.com, sha256 per file; after a 404, a 5xx or a timeout,
+#    by the build's tag FLOW_TREE_REF, the same tree) and downloads every
 #    release file under flow/ (from tools/release-files.txt at that commit, tests excluded) plus the
 #    xmc.hk admin page, checking each against its listed sha256.
 # 2. Builds a manifest ("<base64 sha256>  <path>" per line, sorted) and requires its sha256 to equal the
@@ -52,10 +52,15 @@ def get_any(path, rounds=4):
                 last = e
         time.sleep(2 + 3 * k)
     raise RuntimeError(f'{path}: {last}')
-# After a 404 for the commit's listing (jsDelivr can keep an early "not found" for hours: b34, 2026-11-25), the same tree
-# by its tag (FLOW_TREE_REF=build-<sha12>, from REQUEST through flow-autodeploy.py). Files are still fetched by the commit.
+# After a 404 for the commit's listing (jsDelivr can keep an early "not found" for hours: b34, 2026-11-25), a 5xx or a
+# timeout (503 "first byte timeout" and read timeouts for the commit: b231/b232, 2026-12-08), the same tree by its tag
+# (FLOW_TREE_REF=build-<sha12>, from REQUEST through flow-autodeploy.py). Files are still fetched by the commit.
 alt = os.environ.get('FLOW_TREE_REF', '')
 alt = alt if re.fullmatch(r'build-[0-9a-f]{12}', alt) else ''
+def by_tag(e):
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code == 404 or 500 <= e.code < 600
+    return isinstance(e, TimeoutError) or isinstance(e, urllib.error.URLError) and isinstance(e.reason, TimeoutError)
 def listing():
     last = None
     for k in range(6):
@@ -64,7 +69,7 @@ def listing():
                 return json.loads(fetch(f'https://data.jsdelivr.com/v1/package/gh/{repo}@{ref}/flat'))['files']
             except Exception as e:
                 last = e
-                if not (isinstance(e, urllib.error.HTTPError) and e.code == 404):
+                if not by_tag(e):
                     break
         time.sleep(2 + 3 * k)
     raise RuntimeError(f'listing: {last}')

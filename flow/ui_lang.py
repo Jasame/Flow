@@ -274,6 +274,15 @@ ERRORS = {
     '至少需要 3 个句子': 'It needs at least 3 sentences',
     '最多保存 {n} 篇，先删掉几篇旧的': 'You can keep up to {1} {1|text|texts}. Delete a few old ones first',
     '文章不存在': 'Text not found',
+    '稿子需要 {n}–{n} 个字符': 'A text to learn must be {1}–{2} characters',
+    '至少需要 {n} 个句子': 'It needs at least {1} {1|sentence|sentences}',
+    # recite.py: 背稿 (the 内测版 only)
+    '稿子不存在': 'Text not found',
+    '这一段已经不在这一级了，刷新一下': 'This paragraph has moved to another level. Please reload',
+    '日期格式不对': 'The date is in the wrong format',
+    '日期要在今天到一年以内': 'The date must be between today and a year from now',
+    '提纲格式不对': 'The outline is in the wrong format',
+    '稿子超过 {n} 个词，先分成两篇再整理提纲': 'The text is over {1} words. Split it into two before making an outline',
     # lab_service.py
     '请求标识已用于其他内容': 'This request ID was already used for something else',
     '正在处理，请稍候再刷新记录': 'Still working on it. Please reload the history in a moment',
@@ -338,6 +347,7 @@ ERRORS = {
     '音频内容与格式不匹配，请重新录制': 'The recording does not match its format. Please record it again',
     # writing_service.py
     '请选择写作类型': 'Please choose what you are writing',
+    '找不到这道题': 'That question was not found',
     '写作内容不完整': 'The writing is incomplete',
     '先写下要翻译的中文（{n} 字以内）': 'First write the Chinese to translate (up to {1} characters)',
     '译文最多 {n} 个字符': 'The translation can be up to {1} characters',

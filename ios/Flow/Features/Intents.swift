@@ -53,6 +53,28 @@ nonisolated struct DueCountIntent: AppIntent {
     }
 }
 
+#if BETA
+/// 「用语流查词」 (内测版): the app on #/lookup/<text>. In the Shortcuts app, switch the shortcut's 「在共享表单中显示」 on and
+/// the selected text comes in as the word. 查词's dictionary needs no sign-in.
+struct LookUpIntent: AppIntent {
+    static let title: LocalizedStringResource = "用语流查词"
+    static let description = IntentDescription("在语流里查一个单词、短语或中文意思（最多 200 字）。")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "要查的词", inputOptions: String.IntentInputOptions(capitalizationType: .none),
+               requestValueDialog: "查哪个词？", inputConnectionBehavior: .connectToPreviousIntentResult)
+    var word: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard Features.on(.siri) else { throw SiriOff() }
+        guard let path = Lookup.path(for: word) else { throw $word.needsValueError("查哪个词？") }
+        Shell.shared.open(path: path)
+        return .result()
+    }
+}
+#endif
+
 /// 「快捷指令和 Siri」 switched off: Siri and Shortcuts show this instead of doing anything.
 nonisolated struct SiriOff: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { "\(AskLines.off)" }
@@ -96,6 +118,11 @@ nonisolated struct FlowShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenTodayTextIntent(),
                     phrases: ["用\(.applicationName)打开今天这篇", "\(.applicationName)今天读什么"],
                     shortTitle: "今天这篇", systemImageName: "book")
+        #if BETA
+        AppShortcut(intent: LookUpIntent(),
+                    phrases: ["用\(.applicationName)查词", "\(.applicationName)查单词"],
+                    shortTitle: "查词", systemImageName: "character.book.closed")
+        #endif
     }
 }
 
