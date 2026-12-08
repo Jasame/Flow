@@ -520,6 +520,8 @@ def run_device(pw, dev, opts):
     pg.click('#reader .w >> nth=5')
     pg.wait_for_selector('#saveW', timeout=5000)
     w = (pg.text_content('#sheetCard .word') or '').strip().lower()
+    full = pg.evaluate("({ href: (document.getElementById('fullW') || {}).getAttribute ? document.getElementById('fullW').getAttribute('href') : '', save: document.getElementById('saveW').textContent })")
+    check(dev, '查词 1.1: the word card links to the full entry (#/lookup/<词>) and its button says 加进复习', full['href'].startswith('#/lookup/') and '加进复习' in full['save'], full)
     pg.click('#saveW'); pg.wait_for_timeout(900)
     check(dev, 'sheet stays open after saving a word', pg.is_visible('#sheet') and '已' in (pg.text_content('#saveW') or ''), pg.text_content('#saveW'))
     pg.evaluate("document.querySelector('#sheet [data-close]').click()")
@@ -5622,6 +5624,12 @@ def review_side_run(pw):
         pg.click('#lkClear'); pg.wait_for_timeout(200)
         check(dev, '查词: Chinese finds words by meaning; the last words looked up are listed (this device only) and 清空 clears them',
               'commute' in zh and recent[:2] == ['recieve', 'city'] and not pg.query_selector('#lkRecent') and pg.evaluate("localStorage.getItem('flow-lookup-recent')") is None, [zh[:5], recent])
+        # a new guest (no level questions answered) opening #/lookup/<词> from another app gets the word, not the welcome pages (C2)
+        g = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        gp = g.new_page(); gp.goto(BASE + '/#/lookup/commute', wait_until='load'); gp.wait_for_selector('.lk-hw, .welcome, #view h1', timeout=8000); gp.wait_for_timeout(400)
+        check(dev, '查词: a new guest opening #/lookup/<词> stays on the word (not sent to the first questions)',
+              gp.evaluate('location.hash') == '#/lookup/commute' and (gp.text_content('.lk-hw') or '') == 'commute', gp.evaluate('location.hash'))
+        g.close()
         check(dev, 'no script errors (查词)', not errs, errs[:3])
         ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;

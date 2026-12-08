@@ -76,7 +76,7 @@
   function lookupMine(o, word, meaning, ai) {
     const m = o.mine;
     if (m) return `<p class="lk-mine small">在你的单词本里 · ${m.known ? '已标为太简单' : m.mastered ? '已掌握' : m.state === 'new' ? '待学' : esc(dueText(m.due))} <a class="link" href="#/cards/find/${encodeURIComponent(word)}">看这张卡 ›</a></p>`;
-    return `<button class="btn primary" type="button" id="lkAdd" data-w="${esc(word)}" data-m="${esc(meaning || '')}"${ai ? ' data-ai="1"' : ''}>加入复习</button>`;
+    return `<button class="btn primary" type="button" id="lkAdd" data-w="${esc(word)}" data-m="${esc(meaning || '')}"${ai ? ' data-ai="1"' : ''}>加进复习</button>`;
   }
   function bindAdd() {
     const b = document.getElementById('lkAdd'); if (!b) return;
@@ -87,6 +87,7 @@
     const senses = (e.meaning || '').split(/；|;/).map(s => s.trim()).filter(Boolean);
     const ex = (o.examples || []).slice(0, 2);
     out.innerHTML = `<section class="card lk-card stack-s">
+        ${(e.tags || []).indexOf('ielts') >= 0 ? '<div><span class="pill">雅思词汇</span></div>' : ''}
         <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b>${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
         ${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
         <div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>

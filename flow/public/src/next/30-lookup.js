@@ -19,7 +19,8 @@
   }
   function findContext(term, ls) { const t = term.toLowerCase(); return ls.find(s => s.toLowerCase().includes(t)) || ''; }
 
-  async function lookupSheet(word, sentence, pack, mine) {
+  // opts.own: the sentence is the learner's own (a correction, what they said): 查词 1.1's 「在这句里」 keeps nothing of it
+  async function lookupSheet(word, sentence, pack, mine, opts) {
     if (mine && S.user) api('/api/next/vocab/met', { word }).then(r => { if (r.card && r.card.moved) toast('这个词在你的复习里，查了说明还不熟，已提前安排复习'); }).catch(() => {});
     openSheet(`<p class="loading"><span class="spin"></span></p>`, null, SIDE_OPTS);
     let e = null;
@@ -33,13 +34,15 @@
     if (e && mt) { (mt._looked = mt._looked || new Map()).set(e.lemma, { word: e.lemma, meaning: meaning.split('；').slice(0, 2).join('；').slice(0, 40), sentence }); if (mt._onLook) mt._onLook(); }
     openSheet(`<div class="stack">
       ${wordHead(e ? e.word : word, (e ? e.phonetic : '') + (e && e.lemma !== word.toLowerCase() ? ' · 原形 ' + e.lemma : ''))}
+      ${e && (e.tags || []).indexOf('ielts') >= 0 ? '<div><span class="pill">雅思词汇</span></div>' : ''}
       ${here ? `<div class="here"><span class="pill green">在这篇里</span> <span data-zh>${esc(here.meaning)}</span></div>` : ''}
       <div class="mean${here ? ' dict' : ''}"${e ? ' data-zh' : ''}>${e ? esc(meaning).replace(/；|;/g, '<br>') : '<span class="muted">词典里没有这个词，可以先收藏，复习时再查。</span>'}</div>
       ${e && e.example ? `<div class="small muted text">${esc(e.example)}</div>` : ''}
       ${e && e.confusable && e.confusable.length ? e.confusable.map(g => `<div class="cf-hint"><div><span class="pill amber">容易混</span> <b class="en">${esc(g.words.join(' / '))}</b></div>
         <div class="tiny muted" data-zh>${esc(g.how)}</div><a class="link small" href="#/words/confuse/${encodeURIComponent(g.id)}" data-close>辨析练习 →</a></div>`).join('') : ''}
       <div class="card sunk small text">${esc(sentence)}</div>
-      <div class="row"><button class="btn primary" id="saveW">${ICON.star.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"')}收藏这个词</button><button class="btn" id="saveS">收藏整句</button><button class="btn" id="exS">✦ AI 讲解整句</button></div>
+      <div class="row"><button class="btn primary" id="saveW">${ICON.star.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"')}加进复习</button><button class="btn" id="saveS">收藏整句</button><button class="btn" id="exS">✦ AI 讲解整句</button></div>
+      <a class="link small" id="fullW" href="${lookupHref(e ? e.lemma : word)}" data-close>完整释义 ›</a>
       <button class="btn ghost" data-close>关闭</button></div>`, card => {
       card.querySelectorAll('#sayW, .tapsay').forEach(b => { b.onclick = sayWord; });
       card.querySelector('#saveW').onclick = () => saveCard({ text: e ? e.lemma : word, meaning: here ? here.meaning + '；' + meaning : meaning, context: sentence, pack, ai: !!here }, card.querySelector('#saveW')).then(ok => {
@@ -53,6 +56,38 @@
       card.querySelector('#exS').onclick = () => explainSheet(sentence, pack);
     }, SIDE_OPTS);
     sayWord();
+  }
+  // 查词 1.1: English in a correction or a model answer (B9's writing, B3's speaking) taps like a text's words: tapToLookup(el,
+  // {pack, own}) wraps each word of el's text in a span once (not inside inputs, buttons, links or [data-notap]) and opens
+  // the word card with the sentence it is in. own: the learner's own words (nothing of them is kept by 「在这句里」).
+  // not: controls, a learner's struck-out words (del), score bars (.vbar's i carries data-w: its width, B3), and text the
+  // English page looks up whole ([data-zh], [data-ex]: split into words it would no longer be found, B9)
+  const TAP_SKIP = 'input,textarea,button,a,select,del,.vbar,[data-notap],[data-zh],[data-ex],.wt,script,style';
+  function tapToLookup(el, opts) {
+    if (!el || el.dataset.tapped) return;
+    el.dataset.tapped = '1'; opts = opts || {};
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (/[A-Za-z]{2}/.test(n.nodeValue) && !(n.parentElement && n.parentElement.closest(TAP_SKIP)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+    const nodes = []; while (walk.nextNode()) nodes.push(walk.currentNode);
+    nodes.forEach(n => {
+      const frag = document.createDocumentFragment(), re = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g, s = n.nodeValue; let at = 0, m;
+      while ((m = re.exec(s))) {
+        if (m.index > at) frag.appendChild(document.createTextNode(s.slice(at, m.index)));
+        const w = document.createElement('span'); w.className = 'wt'; w.dataset.w = m[0].replace(/’/g, "'"); w.textContent = m[0]; frag.appendChild(w); at = m.index + m[0].length;
+      }
+      if (at < s.length) frag.appendChild(document.createTextNode(s.slice(at)));
+      n.parentNode.replaceChild(frag, n);
+    });
+    el.addEventListener('click', ev => {
+      const w = ev.target.closest && ev.target.closest('.wt'); if (!w || !el.contains(w) || String(getSelection()).trim()) return;
+      // the sentence it is in, cut from el's whole text (marks such as <b> or <ins> may sit inside one, B9): the one that
+      // covers where the tapped word starts
+      let at = 0; const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) { const n = walk.currentNode; if (w.contains(n)) break; at += n.nodeValue.length; }
+      const text = el.textContent; let sent = '', from = 0;
+      splitSentences(text).some(s => { const k = text.indexOf(s, from); if (k < 0) return false; from = k + s.length; if (at < from) { sent = s; return true; } return false; });
+      LONG.other(); TTS.stop();  // a text being read waits where it was (继续 after); an AI reply being said stops (B3)
+      lookupSheet(w.dataset.w, (sent || text).slice(0, 300), opts.pack || null, false, { own: !!opts.own });
+    });
   }
   async function explainSheet(sentence, pack) {
     if (!S.user) { needLogin('登录后，AI 会结合知识图谱讲解这句话的结构、语气和可模仿的句型。'); return; }
