@@ -1,5 +1,13 @@
   /* ---------- cards ---------- */
   /* ---------- words: one FSRS memory queue for word books, saved words/expressions and imports ---------- */
+  // The part of a card's meaning AI wrote (meaning_ai: how many characters from its start, vocab_service.meaning_ai)
+  // carries the AI mark right after it: lists, the card and review show it beside the dictionary's meanings and the
+  // texts' own sentences, so the AI part is marked on its own. br: each sense on its own line.
+  function aiUpto(x) { return x && x.meaning && x.meaning_ai ? Math.min(x.meaning_ai, x.meaning.length) : 0; }
+  function meanAiHTML(x, br) {
+    const m = (x && x.meaning) || '', n = aiUpto(x), f = t => br ? esc(t).replace(/；|;/g, '<br>') : esc(t);
+    return n ? f(m.slice(0, n)) + ' ' + aiTag() + f(m.slice(n)) : f(m);
+  }
   function highlight(ctx, text) {
     if (!ctx) return '';
     const i = ctx.toLowerCase().indexOf(text.toLowerCase());
@@ -292,7 +300,8 @@
     const none = q ? `没找到「${esc(q)}」${f && FILT[f] ? `（只在「${FILT[f]}」里找了）` : ''}。可以换个写法，或者搜中文意思。` : { word: '还没有单词。选一本词书，或者读文章时点词收藏。', phrase: '还没有收藏的表达。读文章时选中一段文字，或在「地道表达」里点 ☆。',
       mistake: '还没有错题。理解题答错、写作和口语里被改出的错误，都会自动收进来。' }[f] || '还没有单词。选一本词书，或者学一篇材料时点词收藏。';
     const sub = c => c.source === 'mistake' ? '错题 · ' + ({ fix: '改错', question: '理解题', sound: '发音' }[c.kind] || '') + (c.context ? ' · ' + esc(c.context) : '')
-      : esc(c.meaning || c.context || SOURCE[c.source] || '');
+      // all AI's: the mark first, as a long line is cut at its end; only the text's gloss before the dictionary's: right after it
+      : aiUpto(c) && aiUpto(c) < c.meaning.length ? meanAiHTML(c) : (aiUpto(c) ? aiTag() + ' ' : '') + esc(c.meaning || c.context || SOURCE[c.source] || '');
     // one word a row (B9's 第一批): the English left in the serif, its meaning grey on the right; how well it is held is in
     // its sheet (a tap on the row)
     // 错题本 (mistakes): two lines — the question (serif), its kind and where it came from — and on the right when it is
@@ -403,7 +412,7 @@
     openSheet(`<div class="stack">
       ${wordHead(c.text, c.phonetic)}
       ${c.source === 'mistake' && (c.extra || {}).from ? `<div class="fixline"><del>${esc(c.extra.from)}</del> → <ins>${esc(c.text)}</ins></div>` : ''}
-      ${c.meaning ? `<div class="mean" data-zh>${esc(c.meaning).replace(/；|;/g, '<br>')}</div>` : ''}${rootsHTML(c)}
+      ${c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>` : ''}${rootsHTML(c)}
       <div class="wd-meta">${[c.known ? '熟知' : c.state === 'new' ? (c.source === 'mistake' ? dueText(c.due) : '待学') : `${c.mastered ? '已掌握 · ' : ''}<span title="此刻记得的概率">记得 ${pct(c.recall)}</span>`,
         c.stability ? `记忆稳定性 ${c.stability < 1 ? '不到 1 天' : Math.round(c.stability) + ' 天'}` : '', c.state !== 'new' && !c.known ? dueText(c.due) : ''].filter(Boolean).join(' · ')}</div>
       ${curveSVG(c, d.retention)}

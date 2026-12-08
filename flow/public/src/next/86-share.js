@@ -55,7 +55,7 @@
       g.fillStyle = '#3c4038'; g.font = shareFont(34, 400, true); quote.forEach((l, k) => { if (k) y += 50; g.fillText(l, 110, y); });
     }
     if (title) { y += 70; g.fillStyle = muted; g.font = shareFont(28, 400); g.fillText(zhEn(`出自《${title}》`, `From “${title}”`), 80, y); }
-    if (ai) {  // the line comes from a text written with AI: the picture says so (D2, ai-label)
+    if (ai) {  // the line comes from a text written with AI: the picture says so
       const tag = zhEn('AI生成', 'AI-generated'); g.font = shareFont(26, 600); const tw = g.measureText(tag).width;
       g.fillStyle = '#e3efe7'; g.fillRect(W - 80 - tw - 28, 96, tw + 28, 44); g.fillStyle = '#2f5d43'; g.fillText(tag, W - 80 - tw - 14, 127);
     }

@@ -13,6 +13,10 @@
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a4ada4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
 }
 
+/* 去绑定 and ✕ apart, so a thumb does not catch the other one (B8's comfort audit 10); the link's own tap area at least 44 high */
+.mail-line .mn-x{margin-left:10px}
+.mail-line .link{min-height:44px;display:inline-flex;align-items:center}
+
 /* 点按区至少 44×44：小按钮、胶囊、图标按钮、分段按钮（听 / 读 / 理解 / 用出来这类）、单独一行的小字链接（「← 口语路线」只有 16px 高）、折叠标题。
    和 .hit44（70-input-devices.css）同一个办法：一层看不见的 ::after 把可点范围撑大，排版一点不动，一屏的页面不会因此变高。
    position 用 :where() 写成最低优先级，本来就定了位置的控件（绝对定位的眼睛按钮等）不受影响。每条选择器都写全（#view …），
@@ -29,3 +33,12 @@
 {content:"";position:absolute;left:50%;top:50%;width:100%;height:100%;min-width:44px;min-height:44px;transform:translate(-50%,-50%)}
 :where(#view) details:not(.better)>summary:not(:has(a,button,input,select))::before,:where(#sheet) details:not(.better)>summary:not(:has(a,button,input,select))::before
 {/* compat-ok: before iOS 15.4 fold titles keep their own tap size */content:"";position:absolute;left:50%;top:50%;width:100%;height:100%;min-width:44px;min-height:44px;transform:translate(-50%,-50%)}
+
+/* an iPhone SE (667 high): the one button whole above the tabs on the first screen, not half under the see-through bar
+   (B8's comfort audit 5): a little less room around the two blocks; the button still 48 high */
+@media (max-height:700px){
+  .out1{gap:6px}
+  .card.flat.task.out-card{padding-bottom:8px;gap:4px}
+  .out-write{padding-top:8px;padding-bottom:6px}
+  .out-go{min-height:48px}
+}
