@@ -63,7 +63,7 @@ GUIDE = {
     'next_node_notes': '语法点笔记', 'next_grammar_review': '语法复习', 'next_vocab_plans': '词书计划', 'next_reminders': '每天提醒',
     'feedback': '你发过的问题反馈（截图不在文件里）', 'lab_packs': '你导入的文章',
     'next_goal_weeks': '每周目标改过几次：每个目标从哪一周开始算', 'next_weekly': '每周进度邮件：收不收、上次什么时候发的',
-    'class_members': '加入过的班级：什么时候加入、什么时候退出（班级名在最上面的「班级」里）',
+    'class_members': '加入过的班级：什么时候加入、什么时候退出（班级名在最上面的「班级」里）；内测版还有老师看到的称呼（alias），和「让老师看到我练没练」同意、关掉的时间（show_ok、show_off，不满 14 岁的家长同意时间 show_guardian）',
     'beta_invite_uses': '内测版注册时用的邀请码和使用时间（只在内测版）',
     'lexicon_versions': '你生成的参考词条以前的版本', 'lexicon_audit': '你生成的参考词条的修改记录',
     'lab_jobs': '每次用 AI 的结果：AI 的批改和反馈；口语练习时，还有 AI 听写出来的你说的话（录音本身不保存）；answer 一列是你在练习里写的原文，保留 180 天',
@@ -122,6 +122,48 @@ def _state(card):
     return {'new': '还没学', 'learning': '学习中', 'relearning': '重新学', 'review': '复习中'}.get(card['state'], card['state'] or '')
 
 
+AI_MARK = '（AI生成）'  # D2 (ai-label): what an exported or copied line written by AI ends with
+
+
+def _ai_packs(c, uid, packs, glosses=None):
+    """The ones of these texts that Flow wrote (with AI: featured, 简版, 热点, 今日一读), not a learner's import.
+    glosses, a dict, gets each text's own glosses (本篇词汇, expressions, notes: AI's, in an import too) by term."""
+    out = set()
+    for chunk in _ids(packs):
+        q = f'SELECT id, content FROM lab_packs WHERE id IN ({",".join("?" * len(chunk))}) AND (owner IS NULL OR owner=?)'
+        for r in c.execute(q, (*chunk, uid)).fetchall():
+            try:
+                m = json.loads(r[1])
+                if not m.get('imported'):
+                    out.add(r[0])
+                if glosses is not None:
+                    g = glosses.setdefault(r[0], {})
+                    for x in (m.get('vocabulary') or []) + (m.get('expressions') or []) + ((m.get('variant') or {}).get('notes') or []):
+                        t, mean = (x.get('term') or x.get('text') or '').strip().lower(), (x.get('meaning') or '').strip()
+                        if t and mean:
+                            g.setdefault(t, []).append(mean)
+            except (ValueError, AttributeError, TypeError):
+                pass
+    return out
+
+
+def _gloss_meaning(r, glosses):
+    """A card saved before the mark was kept (D2 12-08: mark the old ones where the source is clear): its meaning
+    starts with its text's own gloss for that word. A meaning the learner changed since no longer does."""
+    meaning = (r['meaning'] or '').strip()
+    if not meaning or not r['pack']:
+        return False
+    g = glosses.get(r['pack']) or {}
+    return any(meaning.startswith(m) for m in g.get((r['text'] or '').strip().lower(), []) + g.get(r['norm'] or '', []))
+
+
+def _ai_meaning(r):
+    try:
+        return bool(json.loads(r['extra'] or '{}').get('ai_meaning'))
+    except (ValueError, TypeError, IndexError, KeyError):
+        return False
+
+
 def word_book(c, uid):
     """The word book as the learner sees it (the meaning from the dictionary where the list shows it from there),
     oldest first, with the material each came from."""
@@ -129,6 +171,8 @@ def word_book(c, uid):
     rows = c.execute('SELECT * FROM next_cards WHERE user_id=? ORDER BY created, id', (uid,)).fetchall()
     titles, now, words = _titles(c, uid, [r['pack'] for r in rows]), time.time(), nx.dictionary()
     extras = _extras(c, uid, [r['norm'] for r in rows if r['kind'] == 'word'])
+    glosses = {}
+    ai_packs = _ai_packs(c, uid, [r['pack'] for r in rows if r['pack']], glosses)
     out = []
     for r in rows:
         card = vocab_service.card_out(r, now)
@@ -139,7 +183,12 @@ def word_book(c, uid):
                     'source': f'《{title}》' if title else {'book': '词书', 'import': '导入的词表', 'mistake': '错题'}.get(r['source'] or '', ''),
                     'added': _day(r['created']), 'due': '' if r['state'] == 'new' or card['mastered'] else _day(r['due']),
                     'reps': r['reps'] or 0, 'lapses': r['lapses'] or 0, 'state': _state(card),
-                    'colloc': '；'.join(extras.get((r['norm'], 'colloc'), [])), 'near': '；'.join(extras.get((r['norm'], 'near'), []))})
+                    'colloc': '；'.join(extras.get((r['norm'], 'colloc'), [])), 'near': '；'.join(extras.get((r['norm'], 'near'), [])),
+                    # written by AI: a sentence from one of Flow's texts (a mistake's sentence is the learner's own), a meaning
+                    # saved marked as AI's (查词's 「让 AI 解释」, a text's gloss, AI feedback) or, on an older card, a text's gloss
+                    'context_ai': bool(r['context']) and r['pack'] in ai_packs and (r['source'] or '') != 'mistake',
+                    'meaning_ai': bool(card['meaning']) and (r['source'] or '') != 'mistake'
+                                  and (_ai_meaning(r) or (r['meaning'] or '') == card['meaning'] and _gloss_meaning(r, glosses))})
     return out
 
 
@@ -171,6 +220,7 @@ def cards_csv(c, uid):
     w.writerow(['英文', '中文意思', '音标', '原文例句', '类型', '来源', '加入日期', '下次复习', '复习次数', '忘记次数', '状态',
                 '常用搭配（AI 生成，仅供参考）', '近义和易混词（AI 生成，仅供参考）'])
     for x in word_book(c, uid):
+        x = {**x, 'meaning': x['meaning'] + (AI_MARK if x['meaning_ai'] else ''), 'context': x['context'] + (AI_MARK if x['context_ai'] else '')}
         w.writerow([_cell(x[k]) for k in ('text', 'meaning', 'phonetic', 'context', 'kind', 'source', 'added', 'due', 'reps', 'lapses', 'state',
                                           'colloc', 'near')])
     return buf.getvalue().encode('utf-8-sig')
@@ -182,11 +232,12 @@ def cards_anki(c, uid):
     clean = lambda s: html.escape(' '.join(str(s).split()))
     lines = ['#separator:tab', '#html:true', '#columns:正面\t背面\t标签', '#tags column:3']
     for x in word_book(c, uid):
+        x = {**x, 'meaning': x['meaning'] + (AI_MARK if x['meaning_ai'] else ''), 'context': x['context'] + (AI_MARK if x['context_ai'] else '')}
         back = [f'<b>{clean(x["meaning"])}</b>' if x['meaning'] else '', f'<span style="color:#888">{clean(x["phonetic"])}</span>' if x['phonetic'] else '',
                 f'<i>{clean(x["context"])}</i>' if x['context'] else '', f'<small>{clean(x["source"])}</small>' if x['source'] else '',
                 f'<small>常用搭配（AI 生成）：{clean(x["colloc"])}</small>' if x['colloc'] else '',
                 f'<small>近义和易混词（AI 生成）：{clean(x["near"])}</small>' if x['near'] else '']
-        tag = '语流 ' + x['kind'].replace('·', '_') + (' 语流_AI生成' if x['colloc'] or x['near'] else '')  # filtered in Anki at once (D2)
+        tag = '语流 ' + x['kind'].replace('·', '_') + (' 语流_AI生成' if x['colloc'] or x['near'] or x['meaning_ai'] or x['context_ai'] else '')  # filtered in Anki at once (D2)
         lines.append('\t'.join([clean(x['text']), '<br>'.join(b for b in back if b), tag]))
     return ('\n'.join(lines) + '\n').encode('utf-8')
 
@@ -202,6 +253,32 @@ def _value(v):
     if isinstance(v, bytes):
         return None  # no binary columns are the learner's own words
     return v
+
+
+def _ai_row(t, r, ai_entries=(), gloss_cards=()):
+    """Is this exported row AI's output (D2, ai-label: the full export marks it, the text itself left as it was)?
+    ai_entries: the learner's reference entries AI wrote (lexicon origin 'reference-ai'; 'reference' is a word list's own).
+    gloss_cards: older cards whose meaning is still their text's own gloss (_gloss_meaning)."""
+    if t == 'lab_jobs':  # each AI result: a correction, feedback, a transcript of what was said
+        return bool(r.get('result'))
+    if t == 'chat_turns':  # the tutor's replies
+        return bool(r.get('reply'))
+    if t == 'next_recite_tries':  # 背稿's diagnosis
+        return bool(r.get('result'))
+    if t == 'lexicon':
+        return r.get('origin') == 'reference-ai'
+    if t == 'lexicon_versions':
+        return r.get('entry') in ai_entries
+    if t == 'next_recite':  # 背稿's outline is AI's (the learner may change it after)
+        return bool(r.get('outline'))
+    if t == 'lab_packs':  # a text AI wrote for the learner (an import is the learner's own)
+        return r.get('origin') == 'gemini'
+    if t == 'next_cards':  # a correction AI made, a meaning from 查词's 「让 AI 解释」, a new question AI wrote for a mistake
+        extra = r.get('extra') if isinstance(r.get('extra'), dict) else {}
+        norm = str(r.get('norm') or '')
+        return (r.get('kind') == 'fix' or bool(extra.get('ai_meaning')) or bool(extra.get('again')) or r.get('id') in gloss_cards
+                or (r.get('kind') == 'question' and norm.startswith(('q:', 'xq:'))))  # a comprehension question AI wrote
+    return False
 
 
 def records(c, u):
@@ -221,7 +298,18 @@ def records(c, u):
         rows = c.execute(f'SELECT {",".join(chr(34) + x + chr(34) for x in keep)} FROM "{t}" WHERE "{key}"=?', (uid,)).fetchall()
         if rows:
             tables[t] = [{k: _value(r[i]) for i, k in enumerate(keep)} for r in rows]
-    out = {'说明': '语流 Flow 为这个账号保存的全部学习记录。时间是 Unix 时间戳（秒）；每张表一组记录，常用的几张在「目录」里有说明。',
+    ai_entries = {x.get('id') for x in tables.get('lexicon', []) if x.get('origin') == 'reference-ai'}
+    cards = c.execute("SELECT id, text, norm, meaning, pack FROM next_cards WHERE user_id=? AND pack IS NOT NULL AND pack!='' "
+                      "AND meaning!='' AND COALESCE(source, '')!='mistake'", (uid,)).fetchall()
+    glosses = {}
+    _ai_packs(c, uid, [r['pack'] for r in cards], glosses)
+    gloss_cards = {r['id'] for r in cards if _gloss_meaning(r, glosses)}
+    for t, rows in tables.items():
+        for x in rows:
+            if _ai_row(t, x, ai_entries, gloss_cards):
+                x['ai_generated'] = True
+    out = {'说明': '语流 Flow 为这个账号保存的全部学习记录。时间是 Unix 时间戳（秒）；每张表一组记录，常用的几张在「目录」里有说明。'
+                   '下面 ai_generated 为 true 的条目是 AI 生成的内容（AI生成），仅供参考。',
            'exported_at': datetime.datetime.now(CN).isoformat(timespec='seconds'),
            'account': {'username': row['username'], 'email': row['email'] or '', '年龄段': pv.label(pv.info(row)['age']),
                        **({'监护人同意': _day(row['guardian_ok'])} if pv.info(row)['guardian'] else {}),

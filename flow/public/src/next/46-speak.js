@@ -131,7 +131,7 @@
         ${r.expressions.length ? `<div class="stack-s"><b>可以学的表达</b>${r.expressions.map((ex, k) => `<div class="row between small"><span><b>${esc(ex.text)}</b> <span class="muted" data-zh>${esc(ex.meaning)}</span></span><button class="btn small" data-kx="${k}">收藏</button></div>`).join('')}</div>` : ''}
         <p class="small cheer">${mine() >= 4 ? '完整完成了一个情景。' : ''}敢开口就是进步：说错的地方，正是下次能说对的地方。</p>
         <div class="row"><button class="btn" id="dlgAgain">${zhEn('再练一次', 'Practice again')}</button><a class="btn primary" href="#/speak">下一个情景</a></div></div>`;
-      view.querySelectorAll('[data-kx]').forEach(b => b.onclick = () => { const ex = r.expressions[Number(b.dataset.kx)]; saveCard({ text: ex.text, meaning: ex.meaning, context: '', pack: null }, b); });
+      view.querySelectorAll('[data-kx]').forEach(b => b.onclick = () => { const ex = r.expressions[Number(b.dataset.kx)]; saveCard({ text: ex.text, meaning: ex.meaning, context: '', pack: null, ai: true }, b); });
       view.querySelector('#dlgAgain').onclick = () => { scrollTo({ top: 0 }); speakScene(sid); };
       if (r.fixes.length) redoSayOffer(document.getElementById('dlgRedo'), { rid: lastRid });  // 把改过的几句再说一遍
       bringIntoView(view.querySelector('#dlgOut'));

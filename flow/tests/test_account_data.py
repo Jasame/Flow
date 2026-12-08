@@ -101,6 +101,40 @@ class ExportTests(Site):
         self.assertIn('<i>I had went home &lt;early&gt;.</i>', fix[1])  # the learner's text is text, not HTML
         self.assertEqual(fix[2], '语流 错题_改错')
 
+    def test_what_ai_wrote_leaves_marked(self):
+        import next_service as nx
+        self.fill()
+        with app.db() as c:
+            c.execute("INSERT INTO lab_packs(id,owner,origin,content,created) VALUES('mine',?,'import',?,?)", (self.a, json.dumps(
+                {'id': 'mine', 'title': 'Mine', 'imported': True, 'expressions': [{'text': 'drains away', 'meaning': '渐渐消失'}]}), time.time()))
+            c.execute("UPDATE lab_packs SET content=? WHERE id='noise'", (json.dumps({'id': 'noise', 'title': '降噪耳机为什么能“消音”',
+                      'vocabulary': [{'term': 'cancel', 'meaning': '抵消'}, {'term': 'muffle', 'meaning': '使声音减弱'}]}),))
+            # saved before the mark was kept: the meaning is still the text's own gloss (AI's, in an import too) or not
+            self.card(c, self.a, 'drains away', kind='phrase', meaning='渐渐消失｜常和 noise 连用', pack='mine', context='The roar drains away.')
+            self.card(c, self.a, 'cancel', meaning='抵消；v. 取消', pack='noise', context='It cancels the noise.')
+            self.card(c, self.a, 'muffle', meaning='蒙住', pack='noise', context='Muffle the sound.')  # the learner's own words since
+            nx.save_card(c, self.a, {'text': 'echo', 'meaning': '回声', 'pack': 'noise', 'context': 'An echo.', 'ai': True})  # 本篇词汇, now
+            nx.save_card(c, self.a, {'text': 'totally clueless', 'meaning': '对…一无所知', 'ai': True})
+            nx.save_card(c, self.a, {'text': 'kick off', 'meaning': '开始', 'ai': True})
+            nx.save_card(c, self.a, {'text': 'kick off', 'meaning': '开球；开始'})  # saved again from elsewhere: no longer AI's
+        h = self.sign_in()
+        rows = {r[0]: r for r in csv.reader(io.StringIO(self.call('/api/next/export/cards.csv', headers=h, raw=True)[1].decode('utf-8-sig')))}
+        self.assertTrue(rows['feels almost like magic'][3].endswith('（AI生成）'))  # a sentence of a text Flow wrote
+        self.assertFalse(rows['drains away'][3].endswith('（AI生成）'))  # the learner's own import
+        self.assertFalse(rows['had went'][3].endswith('（AI生成）'))  # a mistake: the learner's own sentence
+        self.assertEqual(rows['totally clueless'][1], '对…一无所知（AI生成）')
+        self.assertEqual(rows['kick off'][1], '开球；开始')
+        self.assertEqual(rows['harbour'][1], '港口')
+        self.assertEqual(rows['drains away'][1], '渐渐消失｜常和 noise 连用（AI生成）')
+        self.assertEqual(rows['cancel'][1], '抵消；v. 取消（AI生成）')
+        self.assertEqual(rows['muffle'][1], '蒙住')
+        self.assertEqual(rows['echo'][1], '回声（AI生成）')
+        marked = {x['text']: x.get('ai_generated') for x in json.loads(self.call('/api/next/export/records.json', headers=h, raw=True)[1])['tables']['next_cards']}
+        self.assertEqual((marked['drains away'], marked['cancel'], marked['muffle'], marked['echo']), (True, True, None, True))
+        anki = {l.split('\t')[0]: l.split('\t') for l in self.call('/api/next/export/cards-anki.txt', headers=h, raw=True)[1].decode('utf-8').splitlines()[4:]}
+        self.assertIn('对…一无所知（AI生成）', anki['totally clueless'][1]); self.assertIn('语流_AI生成', anki['totally clueless'][2])
+        self.assertNotIn('AI生成', anki['harbour'][1] + anki['harbour'][2])
+
     def test_every_record_as_json_without_secrets(self):
         self.fill()
         with app.db() as c:
@@ -110,6 +144,20 @@ class ExportTests(Site):
         out = json.loads(body)
         self.assertEqual(out['account'], {'username': 'lin', 'email': 'lin@example.com', '年龄段': '没填', '数据存放在香港': '还没问', '用户协议和隐私和数据': '还没同意'})  # the band, when given (privacy_service)
         self.assertEqual(len(out['tables']['next_cards']), 4)
+        self.assertIn('AI生成', out['说明'])
+        with app.db() as c:  # one of each kind the export tells apart
+            c.execute("INSERT INTO lexicon(id,owner,lemma,sense,content,status,origin,version,created,updated) VALUES('ref-a',?,'w','s','{}','published','reference',1,1,1)", (self.a,))
+            c.execute("INSERT INTO lexicon(id,owner,lemma,sense,content,status,origin,version,created,updated) VALUES('ref-b',?,'w','t','{}','published','reference-ai',1,1,1)", (self.a,))
+            c.execute("INSERT INTO lab_packs(id,owner,origin,content,created) VALUES('ai-1',?,'gemini','{}',1)", (self.a,))
+            self.card(c, self.a, 'What did the writer think?', kind='question', source='mistake', meaning='', context='')
+            c.execute("UPDATE next_cards SET norm='q:noise:1' WHERE text='What did the writer think?'")
+        out = json.loads(self.call('/api/next/export/records.json', headers=self.sign_in(), raw=True)[1])
+        lex = {x['id']: x.get('ai_generated') for x in out['tables']['lexicon']}
+        self.assertEqual(lex, {'ref-a': None, 'ref-b': True})  # a word list's own entry is not AI's
+        self.assertTrue(next(x for x in out['tables']['lab_packs'] if x['id'] == 'ai-1')['ai_generated'])
+        self.assertTrue(next(x for x in out['tables']['next_cards'] if x['norm'] == 'q:noise:1')['ai_generated'])
+        marked = {x['text']: x.get('ai_generated') for x in out['tables']['next_cards']}
+        self.assertEqual(marked['had went'], True); self.assertIsNone(marked['harbour'])  # AI's correction; a dictionary word
         self.assertEqual(out['tables']['next_profiles'][0]['themes'], [])  # JSON kept as JSON
         self.assertIn('next_cards', out['目录'])
         text = body.decode('utf-8')

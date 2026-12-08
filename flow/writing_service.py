@@ -3,7 +3,8 @@ breaks, marked by the AI. Not tied to a material, unlike 用出来 (output_servi
 
 POST /api/next/writing {type, text, task?, request_id}
 - type: cet (四六级作文), email (工作邮件), free (自由写), or zh2en (中译英: task is one Chinese sentence, text the
-  learner's English for it; a 六级 translation question can be pasted as the task).
+  learner's English for it; a 六级 translation question can be pasted as the task). ielts1 and ielts2 (雅思写作练习,
+  the 内测版 only) are marked by ielts_writing, which has its own fields and answer.
 - One AI job (lab_service.run_job, kind next-writing, the shared daily quota via ai_quota) in the page's language
   (ai_lang: an English page gets its explanations in English).
 - The answer: comment, fixes ({from, to, why, node}: output_service's format, only fragments the learner really
@@ -13,7 +14,9 @@ POST /api/next/writing {type, text, task?, request_id}
   (greeting, paragraphs, closing, tone: each ok and a note).
 - The fixes go into 错题本 the way an essay's and a writing test's do (skills_service.mistakes_from_changes), and the
   job is a record in 练习记录 (history_service: kind 'write', pack 'write-<type>')."""
+import json
 import re
+from pathlib import Path
 
 import ai_lang
 import next_service as nx
@@ -22,14 +25,17 @@ import skills_service as sk
 from lab_service import Shape, mbool, mnum
 
 KIND = 'next-writing'
-TYPES = {'cet': '四六级作文', 'email': '工作邮件', 'free': '自由写', 'zh2en': '中译英'}
-TYPES_EN = {'cet': 'CET essay', 'email': 'Work email', 'free': 'Free writing', 'zh2en': 'Chinese to English'}
+TYPES = {'cet': '四六级作文', 'email': '工作邮件', 'free': '自由写', 'zh2en': '中译英',
+         'ielts1': '雅思写作练习 Task 1', 'ielts2': '雅思写作练习 Task 2'}  # the last two: ielts_writing (雅思备考, the 内测版 only)
+TYPES_EN = {'cet': 'CET essay', 'email': 'Work email', 'free': 'Free writing', 'zh2en': 'Chinese to English',
+            'ielts1': 'IELTS Writing practice, Task 1', 'ielts2': 'IELTS Writing practice, Task 2'}
 MIN_WORDS, MAX_WORDS, MAX_CHARS = 10, 600, 4000  # an essay or an email: at least a few sentences, at most a long essay
 ZH_MAX, EN_MAX, TASK_MAX = 300, 800, 600  # 中译英: one sentence (or a 六级 paragraph's worth); the task line of the others
 MAX_FIXES = 12  # shown on the page
 MISTAKES_MAX = 3  # of them, into 错题本 a time (B7's plan 12-01: a few that matter, not a dozen to review)
 RUBRIC = __import__('ability_radar').RUBRIC['writing']  # the writing test's four scores (content, organization, accuracy, range)
 CET_BANDS = ((1, 3), (4, 6), (7, 9), (10, 12), (13, 15))  # 四六级作文's five bands of a 15-point score
+IELTS = ('ielts1', 'ielts2')
 EMAIL_PARTS = ('greeting', 'paragraphs', 'closing', 'tone')
 HAN = re.compile('[㐀-鿿]')
 
@@ -109,7 +115,7 @@ def _applied(text, fixes):
 def _read(data):
     """(type, text, task) as the learner sent them, or an error answer."""
     typ = data.get('type')
-    if typ not in TYPES:
+    if typ not in TYPES or typ in IELTS:
         return None, None, None, ({'error': '请选择写作类型'}, 400)
     text, task = data.get('text'), data.get('task') if data.get('task') is not None else ''
     if not isinstance(text, str) or not isinstance(task, str):
@@ -166,6 +172,8 @@ def prompt(c, typ, text, task, level):
 
 
 def write(c, uid, data):
+    if data.get('type') in IELTS:  # 雅思写作批改: its own marking (ielts_writing; refused there with the switch off)
+        return __import__('ielts_writing').write(c, uid, data)
     typ, text, task, err = _read(data)
     if err:
         return err
@@ -216,3 +224,92 @@ def write(c, uid, data):
         sk.mistakes_from_changes(c, uid, r['fixes'], text, skill, None, limit=MISTAKES_MAX, request_id=rid,
                                  kind='translate' if typ == 'zh2en' else 'write', assisted=data.get('assisted'))
     return result, status
+
+
+# ---------- 雅思写作练习的题目 (2026-12-08, shared notes ielts/split.md 二 4; the 内测版 only: nx.ielts) ----------
+# The questions are 语流's own (B4, corpus_data/ielts_writing.json), read here for the page's list (GET
+# /api/next/ielts/writing) and for the marking (ielts_prompt: a Task 1's figures are checked against its chart data,
+# which is also what the page draws, so the model is never shown a picture). A file not on this server yet, or an
+# entry that is not whole, is simply not there: the page shows what can really be practised.
+IELTS_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'ielts_writing.json'
+IELTS_TASKS = {1: ('ielts1', 150, 20), 2: ('ielts2', 250, 40)}  # task → (type, its least words, its minutes)
+IELTS_CHARTS = ('line', 'bar', 'pie', 'table')  # the charts the page can draw from data
+IELTS_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+IELTS_LABELS, IELTS_SERIES, IELTS_VALUE_MAX = 12, 6, 999999  # what the page's drawing holds: labels along x, colours, digits on the axis
+_IELTS = {'mtime': None, 'items': []}
+
+
+def _ielts_chart(ch):
+    """A Task 1's chart as the page draws it and the marking reads it, or None when it is not whole: labels along x,
+    and series of as many numbers. Each label and each series name is there once (the marking finds a figure by them);
+    the numbers are zero or more, with something to draw; a pie is one series of parts, as many as there are colours."""
+    if not isinstance(ch, dict) or ch.get('type') not in IELTS_CHARTS:
+        return None
+    kind, xs, rows = ch['type'], ch.get('x'), ch.get('series')
+    text = lambda v, n: v.strip()[:n] if isinstance(v, str) else ''
+    same = lambda names: len({' '.join(v.lower().split()) for v in names}) != len(names)  # as the marking compares names
+    if not isinstance(xs, list) or not isinstance(rows, list) or any(isinstance(v, bool) or not isinstance(v, (str, int)) for v in xs):
+        return None
+    x = [text(v, 40) if isinstance(v, str) else str(v) for v in xs]
+    if not 2 <= len(x) <= (IELTS_SERIES if kind == 'pie' else IELTS_LABELS) or not all(x) or same(x):
+        return None
+    series = []
+    for sr in rows:
+        vals, name = (sr.get('values'), text(sr.get('name'), 40)) if isinstance(sr, dict) else (None, '')
+        if not isinstance(vals, list) or len(vals) != len(x) or not name and kind != 'pie':
+            return None
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= IELTS_VALUE_MAX for v in vals):  # (NaN is not >= 0)
+            return None
+        series.append({'name': name, 'values': vals})
+    if not 1 <= len(series) <= (1 if kind == 'pie' else IELTS_SERIES) or same([sr['name'] for sr in series]):
+        return None
+    if kind == 'pie' and not all(v > 0 for v in series[0]['values']) or not any(v > 0 for sr in series for v in sr['values']):
+        return None  # nothing to draw
+    return {'type': kind, 'title': text(ch.get('title'), 120), 'unit': text(ch.get('unit'), 20), 'x': x, 'series': series}
+
+
+def _ielts_item(raw):
+    task = raw.get('task') if isinstance(raw, dict) else None
+    if isinstance(task, bool) or not isinstance(task, int) or task not in IELTS_TASKS:
+        return None
+    pid, q = raw.get('id'), raw.get('prompt')
+    if not isinstance(pid, str) or not IELTS_ID.fullmatch(pid) or len(pid) > 40 or not isinstance(q, str) or not 20 <= len(q.strip()) <= TASK_MAX:
+        return None
+    typ, words, minutes = IELTS_TASKS[task]
+    item = {'id': pid, 'task': task, 'type': typ, 'topic': raw['topic'].strip()[:20] if isinstance(raw.get('topic'), str) else '',
+            'prompt': keep_lines(q), 'min_words': words, 'minutes': minutes}
+    if task == 1:
+        item['chart'] = _ielts_chart(raw.get('chart'))
+        if not item['chart']:
+            return None  # a Task 1 with nothing to describe
+    return item
+
+
+def ielts_prompts():
+    """The questions that can be practised on this server, in the file's order; [] when the file is not here."""
+    try:
+        m = IELTS_FILE.stat().st_mtime
+    except OSError:
+        return []
+    if _IELTS['mtime'] != m:
+        try:
+            raw = json.loads(IELTS_FILE.read_text(encoding='utf-8'))
+        except (OSError, ValueError):  # gone since the look at it, or not JSON (not UTF-8 is a ValueError too)
+            raw = []
+        items, seen = [], set()
+        for it in map(_ielts_item, raw if isinstance(raw, list) else []):
+            if it and it['id'] not in seen:
+                seen.add(it['id']); items.append(it)
+        _IELTS['items'], _IELTS['mtime'] = items, m
+    return _IELTS['items']
+
+
+def ielts_prompt(pid):
+    """One question by its id (with a Task 1's chart data), or None."""
+    return next((it for it in ielts_prompts() if it['id'] == pid), None) if isinstance(pid, str) else None
+
+
+def ielts_list(c, uid):
+    """GET /api/next/ielts/writing: the questions, and ready: whether a text can be handed in for marking here (the
+    marking of the two IELTS types is on this server). The page shows the practice only when both are there."""
+    return {'ready': all(t in TYPES for t, _, _ in IELTS_TASKS.values()), 'tasks': ielts_prompts()}, 200

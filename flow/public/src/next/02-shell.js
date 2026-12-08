@@ -404,7 +404,7 @@
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);
     }
-    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); MINI.undock(); MINI.hide(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'onboarding'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
+    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); rcLeave(); MINI.undock(); MINI.hide(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'onboarding'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');
@@ -434,12 +434,13 @@
       else if (name === 'teacher') { setNav(''); await teacherSignup(decodeURIComponent(a || '')); }
       else if (name === 'teach' || (name === '' && S.user && S.user.teacher)) { setNav('today'); await teachHome(); }
       // Only the personalised home needs the level questions first; everything else works for a new guest too.
-      else if (!hasProfile() && !['lookup', 'walk', 'me', 'vocab', 'sounds', 'library', 'graph', 'm', 'cards', 'import', 'report', 'review', 'placement', 'exam', 'series', 'mix', 'easy', 'words', 'speak', 'write', 'growth', 'radar', 'practice', 'guide', 'feedback', 'weekly-off', 'invite', 'class', 'updates', 'history'].includes(name)) { location.replace('#/welcome'); return; }
+      else if (!hasProfile() && !['lookup', 'walk', 'me', 'vocab', 'sounds', 'library', 'graph', 'm', 'cards', 'import', 'report', 'review', 'placement', 'exam', 'series', 'mix', 'easy', 'words', 'speak', 'write', 'growth', 'radar', 'practice', 'ielts', 'guide', 'feedback', 'weekly-off', 'invite', 'class', 'updates', 'history'].includes(name)) { location.replace('#/welcome'); return; }
       else if (name === 'placement') { setNav('practice'); await placementView(); }
       else if (name === 'exam') { setNav('practice'); await (b ? examTypeView(a, decodeURIComponent(b)) : examView(a)); }
       else if (name === 'series') { setNav('today'); await seriesView(decodeURIComponent(a || '')); }
       else if (name === 'walk') { setNav('practice'); await walkView(a || ''); }  // 随身听 (27-walk.js)
       else if (name === 'dictation') { setNav('practice'); await dictationView(a || '', b ? decodeURIComponent(b) : ''); }  // 听写三级 (52-dictation.js)
+      else if (name === 'recite') { setNav('practice'); await reciteView(a || '', b || '', parts()[3] || ''); }  // 背稿 (53-recite.js)
       else if (name === 'easy') { setNav('practice'); await (a ? easyRead(decodeURIComponent(a)) : easyView()); }
       else if (name === 'words' && a === 'confuse') { setNav('cards'); await (b ? confuseRound(decodeURIComponent(b)) : confuseView()); }
       else if (name === 'speak') { setNav('practice'); await (a === 'ielts' ? (b ? ieltsPractice(decodeURIComponent(b)) : ieltsView()) : a ? speakScene(decodeURIComponent(a)) : speakView()); }
@@ -458,6 +459,8 @@
       else if (name === 'cards') { setNav('cards'); await vocabView('', 1, a || ''); }
       else if (name === 'import') { setNav('practice'); await importView(); }
       else if (name === 'sounds') { setNav('practice'); await soundsView(a ? decodeURIComponent(a) : ''); }
+      // #/write/ielts[/<题目>], and ielts1 / ielts2 (a record's 再练一次): 雅思写作练习 (49-write-ielts.js); with 雅思备考 off they are 写作批改's
+      else if (name === 'write' && /^ielts[12]?$/.test(a || '') && ieltsOn()) { setNav('practice'); await (a === 'ielts' && b && !/^[12]$/.test(b) ? ieltsWriteView(decodeURIComponent(b)) : ieltsWriteList(+(b || a.slice(5)))); }  // 雅思写作练习: a question, or a list (#/write/ielts/1 from the week's plan)
       else if (name === 'write') { setNav('practice'); await writeView(a ? decodeURIComponent(a) : ''); }  // 写作批改 (49-write.js)
       else if (name === 'report') { setNav('me'); await reportView(); }
       else if (name === 'today') { setNav('today'); todayEditView(); }  // 调整顺序 (#/today/edit, 13-today-views.js)
@@ -466,6 +469,7 @@
       else if (name === 'review') { setNav(a === 'other' ? 'practice' : 'cards'); await reviewView(a === 'more', a === 'other' ? 'other' : 'words'); }
       else if (name === 'library') { setNav('practice'); await libraryView(); }
       else if (name === 'practice') { setNav('practice'); await practiceView(fresh); }
+      else if (name === 'ielts' && ieltsOn()) { setNav('practice'); await ieltsHome(); }  // 雅思备考 (47-ielts-home.js; the 内测版 only)
       else if (name === 'guide') { setNav('practice'); await guideView(a ? decodeURIComponent(a) : ''); }
       else if (name === 'me') { setNav('me'); if (a === 'habits') habitsView(); else await meView(a, fresh); }  // #/me/account, #/me/help: that fold open; 使用习惯 (81-habits.js)
       else if (name === 'invite') { setNav('me'); await joinRoute(decodeURIComponent(a || '')); }

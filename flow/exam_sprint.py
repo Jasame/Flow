@@ -62,10 +62,74 @@ def _today(now=None):
 def goal(c, uid):
     if not uid:
         return None
-    r = c.execute('SELECT exam, exam_date FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    r = c.execute('SELECT * FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
     if not r or r['exam'] not in ES.EXAMS:
         return None
-    return {'exam': r['exam'], 'date': r['exam_date'] or None, 'title': ES.EXAMS[r['exam']]['title'], 'short': short(r['exam'])}
+    return {'exam': r['exam'], 'date': r['exam_date'] or None, 'title': ES.EXAMS[r['exam']]['title'], 'short': short(r['exam']),
+            **({'target': target_of(r)} if r['exam'] == 'ielts' and nx.ielts() else {})}
+
+
+# ---------- 雅思目标分 (雅思备考 1a, the 内测版 only: nx.ielts; shared notes ielts/split.md) ----------
+# The overall band the learner aims at, 5.5–8 in half bands, and each of the four skills if they like (else the
+# overall). Kept with the exam goal (next_profiles.exam_target); only for IELTS; cleared with another exam.
+IELTS_BANDS = tuple(x / 2 for x in range(11, 17))
+IELTS_SKILLS = ('speaking', 'writing', 'listening', 'reading')
+
+
+def parse_target(t):
+    """(target, None) or (None, error); None / {} / '' clears it."""
+    if not t:
+        return None, None
+    def num(v):
+        try:
+            return float(v) if not isinstance(v, bool) and isinstance(v, (int, float)) else None
+        except OverflowError:
+            return None
+    if not isinstance(t, dict) or num(t.get('overall')) not in IELTS_BANDS:
+        return None, '目标分要在 5.5 到 8 之间，半分一档'
+    sk = t.get('skills') or {}
+    if not isinstance(sk, dict) or any(k not in IELTS_SKILLS or (v is not None and num(v) not in IELTS_BANDS) for k, v in sk.items()):
+        return None, '目标分要在 5.5 到 8 之间，半分一档'
+    overall = num(t['overall'])
+    return {'overall': overall, 'skills': {k: num(sk[k]) if sk.get(k) is not None else overall for k in IELTS_SKILLS}}, None
+
+
+def target_changed(sent, kept):
+    """Whether a profile save changes the target: the same overall band without skills (the pages send only the overall)
+    keeps the four skills as they were; the same target sent back writes nothing."""
+    t = parse_target(sent)[0] if sent else None
+    if not sent:
+        return bool(kept)
+    if t is None:
+        return True  # not a target: set_target says why
+    if kept and t['overall'] == kept['overall'] and not (isinstance(sent, dict) and sent.get('skills')):
+        return False
+    return t != kept
+
+
+def target_of(r):
+    """The stored target of a next_profiles row, or None."""
+    raw = r['exam_target'] if 'exam_target' in r.keys() else None
+    try:
+        return parse_target(json.loads(raw))[0] if raw else None
+    except (TypeError, ValueError):
+        return None
+
+
+def set_target(c, uid, t):
+    """The target alone (我的考试, 开局): only with IELTS as the exam."""
+    if not nx.ielts():
+        return nx.IELTS_OFF
+    t, err = parse_target(t)
+    if err:
+        return {'error': err}, 400
+    g = goal(c, uid)
+    if t and (not g or g['exam'] != 'ielts'):
+        return {'error': '目标分只给雅思用'}, 400
+    if not c.execute('UPDATE next_profiles SET exam_target=? WHERE user_id=?', (json.dumps(t) if t else None, uid)).rowcount:
+        return {'error': '请先回答几个问题，设好学习目标和水平'}, 400
+    c.commit()
+    return {'goal': goal(c, uid), 'countdown': countdown(c, uid)}, 200
 
 
 def set_goal(c, uid, data, now=None):
@@ -84,8 +148,17 @@ def set_goal(c, uid, data, now=None):
         date = d.isoformat()
     else:
         date = ''
+    target, keep = None, True
+    if nx.ielts() and 'target' in data:
+        target, err = parse_target(data.get('target'))
+        if err:
+            return {'error': err}, 400
+        target = target if exam == 'ielts' else None  # another exam with an old target (a guest's saved choices): dropped, not refused
+        keep = False
     if not c.execute('UPDATE next_profiles SET exam=?, exam_date=?, updated=? WHERE user_id=?', (exam or None, date or None, time.time(), uid)).rowcount:
         return {'error': '请先回答几个问题，设好学习目标和水平'}, 400
+    if exam != 'ielts' or not keep:  # another exam: no IELTS target left behind
+        c.execute('UPDATE next_profiles SET exam_target=? WHERE user_id=?', (json.dumps(target) if target else None, uid))
     c.commit()
     return {'goal': goal(c, uid), 'countdown': countdown(c, uid, now)}, 200
 
@@ -473,6 +546,98 @@ def drill_pick(c, uid, exam, minutes, now=None):
     return out[_today(now).toordinal() % len(out)]
 
 
+# ---------- 雅思每周计划和首页的数 (雅思备考 1a; ielts/split.md 二 3) ----------
+# A week (Monday to Sunday, Beijing) of IELTS practice: speaking, writing and reading, a few times each, more for a skill
+# the AI estimate puts a band or more under its target. Listening comes in the second phase (no content yet), and a
+# skill without content is never offered (WRITING_OPEN: the writing page and its marking, B9 and B7).
+WEEK = {'speaking': 3, 'writing': 2, 'reading': 3}
+WEEK_MORE = {'speaking': 4, 'writing': 3, 'reading': 4}
+WRITING_OPEN = True  # on since the IELTS writing page (49-write-ielts.js) and its marking (ielts_writing.py); each marked essay saves a next_skill_events row of kind ielts_speaking.WRITING_KIND (one not estimated does not count)
+OPEN = {'speaking': '#/speak/ielts', 'writing': '#/write/ielts', 'reading': '#/exam/ielts'}
+CONVERT_AT = 20  # listening and reading: answers before a band range is given (the second phase); a rate until then
+
+
+def _week_start(now=None):
+    d = _today(now)
+    return datetime.datetime.combine(d - datetime.timedelta(days=d.weekday()), datetime.time(), nx.TZ).timestamp()
+
+
+def _ielts_done(c, uid, key, since):
+    if key == 'reading':
+        return c.execute("SELECT COUNT(*) FROM next_exam_type_results WHERE user_id=? AND exam='ielts' AND created>=?", (uid, since)).fetchone()[0]
+    kind = 'ielts' if key == 'speaking' else getattr(__import__('ielts_speaking'), 'WRITING_KIND', 'ielts-writing')  # B7's constant
+    return c.execute('SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND kind=? AND created>=?', (uid, kind, since)).fetchone()[0]
+
+
+def _ranges(c, uid):
+    rr = getattr(__import__('ielts_speaking'), 'recent_range', None)  # B3's (1b); until then no range is shown
+    return {k: (rr(c, uid, k) if rr else None) for k in ('speaking', 'writing')}
+
+
+def week_plan(c, uid, now=None, g=None, ranges=None):
+    """{'done', 'total', 'items': [{'key', 'n', 'done', 'open'}]} for this week, or None (no IELTS, switch off)."""
+    g = g or goal(c, uid)
+    if not nx.ielts() or not g or g['exam'] != 'ielts':
+        return None
+    target = (g.get('target') or {}).get('skills') or {}
+    ranges = ranges if ranges is not None else _ranges(c, uid)
+    since, items = _week_start(now), []
+    for key, n in WEEK.items():
+        if key == 'writing' and not WRITING_OPEN:
+            continue
+        r = ranges.get(key)
+        if target.get(key) and r and target[key] - r[1] >= 1:  # a band or more under the target: once more a week
+            n = WEEK_MORE[key]
+        items.append({'key': key, 'n': n, 'done': min(n, _ielts_done(c, uid, key, since)), 'open': OPEN[key]})
+    return {'done': sum(i['done'] for i in items), 'total': sum(i['n'] for i in items), 'items': items}
+
+
+def _today_item(c, uid, week, minutes, now=None, skip=()):
+    """Today's IELTS piece from the week: the skill furthest behind its count (in turn by day on a tie), or None."""
+    left = [i for i in (week or {}).get('items', []) if i['done'] < i['n'] and i['key'] not in skip]
+    turn = _today(now).toordinal()
+    for i in sorted(left, key=lambda i: (i['done'] / i['n'], (turn + list(WEEK).index(i['key'])) % len(WEEK))):
+        got = _ielts_piece(c, uid, i['key'], minutes, now)
+        if got:  # a skill with nothing to give today (no reading set): the next one
+            return got
+    return None
+
+
+def _ielts_piece(c, uid, key, minutes, now=None):
+    i = {'key': key}
+    if i['key'] == 'writing':
+        t2 = (minutes or 0) >= 30  # Task 2 takes 40 minutes; a shorter day gets Task 1
+        return {'key': 'writing', 'title': L('写一篇 Task 2' if t2 else '写一篇 Task 1', 'Write a Task 2' if t2 else 'Write a Task 1'),
+                'minutes': 40 if t2 else 20, 'open': OPEN['writing'] + ('/2' if t2 else '/1')}
+    if i['key'] == 'speaking':
+        return {'key': 'speaking', 'title': L('练一个 Part 1 话题', 'One Part 1 topic'), 'minutes': 8, 'open': OPEN['speaking']}
+    pick = drill_pick(c, uid, 'ielts', max(8, minutes or 10), now)
+    if not pick:
+        return None
+    return {'key': 'reading', 'title': L(f"阅读：{pick['title']}", _title(pick['title'])), 'minutes': pick['minutes'], 'open': f"#/exam/ielts/{pick['tid']}"}
+
+
+def ielts_home(c, uid, now=None):
+    """GET /api/next/ielts/home: the target, the date, each skill's estimate, the week and today's piece."""
+    if not nx.ielts():
+        return nx.IELTS_OFF
+    if not uid:
+        return {'error': '请先登录'}, 401
+    g = goal(c, uid)
+    g = g if g and g['exam'] == 'ielts' else None
+    ranges = _ranges(c, uid)
+    skills = [{'key': 'speaking', 'range': ranges['speaking'], 'kind': 'ai', **({} if ranges['speaking'] else {'need': L('还没练过', 'Not practised yet')})}]
+    if WRITING_OPEN:
+        skills.append({'key': 'writing', 'range': ranges['writing'], 'kind': 'ai', **({} if ranges['writing'] else {'need': L('还没写过', 'Not written yet')})})
+    right, total = c.execute("SELECT COALESCE(SUM(right),0), COALESCE(SUM(total),0) FROM next_exam_type_results WHERE user_id=? AND exam='ielts'", (uid,)).fetchone()
+    skills.append({'key': 'reading', 'range': None, 'kind': 'practice', 'rate': round(right / total, 2) if total else None, 'need': max(0, CONVERT_AT - total)})
+    week = week_plan(c, uid, now, g, ranges) if g else None
+    minutes = ((nx.profile(c, uid) or {}).get('minutes') or 10)
+    days = (datetime.date.fromisoformat(g['date']) - _today(now)).days if g and g['date'] else None
+    return {'exam': bool(g), 'target': g.get('target') if g else None, 'date': g['date'] if g else None, 'days': days,
+            'skills': skills, 'week': week, 'today': _today_item(c, uid, week, minutes, now)}, 200
+
+
 def drill_step(c, uid, minutes, now=None):
     if not uid or not minutes or minutes <= 0:
         return None
@@ -493,6 +658,12 @@ def drill_step(c, uid, minutes, now=None):
         return {'key': 'exam-drill', 'title': L(f'考试小练：{short_}{title}', f'{short_} drill'),
                 'sub': L(f"今天做过了：{r['total']} 题对 {got} 题", f"Done today: {got} of {r['total']} correct"),
                 'href': f'#/exam/{exam}', 'done': True, 'minutes': 0}
+    if exam == 'ielts' and nx.ielts():  # 雅思备考: today's piece of the week (speaking is the plan's 用出来 step already)
+        it = _today_item(c, uid, week_plan(c, uid, now, g), minutes, now, skip=('speaking',))
+        if it and it['key'] == 'writing':
+            return {'key': 'exam-drill', 'title': L(f"考试小练：{short_}{it['title']}", f'{short_} drill'),
+                    'sub': L('按你的每周计划，原创题，AI 批改', 'From your weekly plan: an original task, marked by AI'),
+                    'href': it['open'], 'done': False, 'minutes': it['minutes']}
     pick = drill_pick(c, uid, exam, minutes, now)
     if not pick:
         return None
@@ -537,6 +708,8 @@ def get(c, uid, path, q):
     one = lambda k: (q.get(k) or [''])[0]
     if path == '/api/next/exam/type':
         return type_set(c, uid, one('exam'), one('type'), one('set') or None)
+    if path == '/api/next/ielts/home':  # 雅思备考 (the 内测版 only)
+        return ielts_home(c, uid)
     if path == '/api/next/exam/goal':
         if not uid:
             return {'error': '请先登录'}, 401

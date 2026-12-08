@@ -1,6 +1,6 @@
 """考试冲刺 (r27): the exam goal and its date, the countdown word plan, the score trend, question-type practice
 (original items whose answers rest on their texts) and what 今日's plan adds in the last four weeks."""
-import datetime, json, re, sys, tempfile, time, unittest
+import datetime, json, os, re, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -428,5 +428,143 @@ class EnglishTests(unittest.TestCase):
         self.assertEqual((sp._title(t['title']), sp._public_set(t, t['sets'][0])['title']), ('Grammar and words', ''))
 
 
+
+class IeltsReadingBankTests(unittest.TestCase):
+    """雅思阅读新题型的题（B4；页面和判分 B5）：每种至少 3 套、每套 6–8 题；配对的依据句只在它那一段，
+    有的段落用两次、有的不用；摘要答案在选项表里；自己写词的答案是原文里的整词。"""
+    @staticmethod
+    def _words(t):
+        import re
+        return re.findall(r"[a-z0-9']+", t.lower())
+
+    def test_sets_and_counts(self):
+        for name in ('IELTS_CHOICE', 'IELTS_MATCH', 'IELTS_SUMMARY', 'IELTS_GAP'):
+            sets = getattr(T, name)
+            self.assertGreaterEqual(len(sets), 3, name)
+            self.assertEqual(len({s['title'] for s in sets}), len(sets), name)
+            for s in sets:
+                self.assertTrue(6 <= len(s['items']) <= 8, (name, s['title']))
+
+    def test_choice(self):
+        for s in T.IELTS_CHOICE:
+            for q, opts, why in s['items']:
+                o = opts.split('|')
+                self.assertEqual((len(o), len(set(o))), (4, 4), q)
+                self.assertTrue(why, q)
+
+    def test_match_evidence_is_in_its_paragraph(self):
+        for s in T.IELTS_MATCH:
+            for p, letter, ev in s['items']:
+                k = 'ABCDEFGHIJ'.index(letter)
+                self.assertIn(ev, s['paras'][k], (s['title'], p))
+                self.assertFalse(any(ev in q for j, q in enumerate(s['paras']) if j != k), (s['title'], p))
+            used = [l for _, l, _ in s['items']]
+            self.assertTrue(len(set(used)) < len(used) and len(set(used)) < len(s['paras']), s['title'])  # one used twice, one never
+
+    def test_summary(self):
+        import re
+        for s in T.IELTS_SUMMARY:
+            n = len(re.findall(r'\{\d+\}', s['text']))
+            self.assertEqual(n, len(s['items']), s['title'])
+            self.assertGreaterEqual(len(s['bank']), n + 3, s['title'])
+            self.assertEqual(len(set(s['bank'])), len(s['bank']), s['title'])
+            self.assertTrue(all(a in s['bank'] for a, _ in s['items']), s['title'])
+            self.assertTrue(s['source'], s['title'])
+
+    def test_gap_answers_are_words_from_the_passage(self):
+        import re
+        for s in T.IELTS_GAP:
+            self.assertIn(s['form'], ('sentences', 'notes', 'table'), s['title'])
+            text = str(s['table']) if s['form'] == 'table' else s['text']
+            self.assertEqual(len(re.findall(r'\{\d+\}', text)), len(s['items']), s['title'])
+            src = ' ' + ' '.join(self._words(s['source'])) + ' '
+            for ans, why in s['items']:
+                for alt in ans.split('|'):
+                    w = self._words(alt)
+                    self.assertTrue(w and len(w) <= s['limit'], (s['title'], alt))
+                    self.assertIn(' ' + ' '.join(w) + ' ', src, (s['title'], alt))  # whole words
+
 if __name__ == '__main__':
     unittest.main()
+
+
+class IeltsGoalTests(unittest.TestCase):
+    """雅思备考 1a (the 内测版 only): the target band with the exam goal, the week of IELTS practice, its home data, and
+    today's 考试小练 from the week; off (语流): none of it."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'ielts.db'); self.p.start()
+        app.init(); self.c = app.db()
+        self.c.execute("INSERT INTO users(username,password) VALUES('learner','h')"); self.c.commit()
+        nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'exam', 'exam': 'ielts', 'themes': [], 'minutes': 20})
+        self.addCleanup(nx.ielts_use, '')
+
+    def tearDown(self):
+        self.c.close(); self.p.stop(); self.tmp.cleanup()
+
+    def test_off_nothing_changes(self):
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.ielts_use('')
+            self.assertEqual(sp.ielts_home(self.c, 1)[1], 404)
+            self.assertEqual(sp.set_target(self.c, 1, {'overall': 7})[1], 404)
+            self.assertNotIn('target', sp.goal(self.c, 1)); self.assertNotIn('exam_target', nx.profile(self.c, 1))
+            nx.save_profile(self.c, 1, {**nx.profile(self.c, 1), 'exam_target': {'overall': 7}})
+            self.assertIsNone(self.c.execute('SELECT exam_target FROM next_profiles WHERE user_id=1').fetchone()[0])
+            self.assertIsNone(sp.week_plan(self.c, 1))
+
+    def test_target_week_home_and_today(self):
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.ielts_use('')
+            for bad in ({'overall': 9}, {'overall': 6.3}, {'overall': True}, {'overall': 7, 'skills': {'singing': 7}}, {'overall': 7, 'skills': {'writing': 5}}, 'x'):
+                self.assertEqual(sp.set_target(self.c, 1, bad)[1], 400, bad)
+            g, code = sp.set_target(self.c, 1, {'overall': 7, 'skills': {'speaking': 6.5}})
+            self.assertEqual((code, g['goal']['target']), (200, {'overall': 7.0, 'skills': {'speaking': 6.5, 'writing': 7.0, 'listening': 7.0, 'reading': 7.0}}))
+            self.assertEqual(nx.profile(self.c, 1)['exam_target']['overall'], 7.0)
+            h, code = sp.ielts_home(self.c, 1)
+            self.assertEqual(code, 200)
+            self.assertEqual([s['key'] for s in h['skills']], ['speaking', 'writing', 'reading'])  # no listening yet
+            self.assertEqual(h['skills'][1]['range'], None); self.assertTrue(h['skills'][1]['need'])  # not written yet: no estimate
+            self.assertEqual(h['skills'][2], {'key': 'reading', 'range': None, 'kind': 'practice', 'rate': None, 'need': 20})
+            self.assertEqual([(i['key'], i['n'], i['done']) for i in h['week']['items']], [('speaking', 3, 0), ('writing', 2, 0), ('reading', 3, 0)])
+            self.assertEqual(h['today']['key'] in ('speaking', 'writing', 'reading'), True)
+            with patch.object(sp, 'WRITING_OPEN', False):  # a skill without its page is not offered
+                off, _ = sp.ielts_home(self.c, 1)
+                self.assertEqual(([s['key'] for s in off['skills']], [i['key'] for i in off['week']['items']]), (['speaking', 'reading'], ['speaking', 'reading']))
+            # a reading set done this week counts, and the rate shows
+            self.c.execute("INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(1,'ielts','tfng','a',5,7,?)", (time.time(),)); self.c.commit()
+            h, _ = sp.ielts_home(self.c, 1)
+            self.assertEqual((h['week']['done'], h['skills'][2]['rate'], h['skills'][2]['need']), (1, 0.71, 13))
+            # speaking a band under its target: once more a week (B3's range)
+            import ielts_speaking
+            with patch.object(ielts_speaking, 'recent_range', lambda c, uid, k: [5.0, 5.5] if k == 'speaking' else None, create=True):
+                self.assertEqual(sp.week_plan(self.c, 1)['items'][0]['n'], 4)
+                self.assertEqual(sp.ielts_home(self.c, 1)[0]['skills'][0]['range'], [5.0, 5.5])
+            # writing once its page is there: Task 2 on a 30-minute day, Task 1 on a shorter one; today's drill from the week
+            with patch.object(sp, 'WRITING_OPEN', True):
+                w = sp.week_plan(self.c, 1)
+                self.assertIn('writing', [i['key'] for i in w['items']])
+                self.assertEqual(sp._today_item(self.c, 1, {'items': [{'key': 'writing', 'n': 2, 'done': 0}]}, 30)['open'], '#/write/ielts/2')
+                self.assertEqual(sp._today_item(self.c, 1, {'items': [{'key': 'writing', 'n': 2, 'done': 0}]}, 20)['open'], '#/write/ielts/1')
+            # the whole profile sent back (学习目标和水平): the four skills stay as they were
+            nx.save_profile(self.c, 1, {**nx.profile(self.c, 1), 'exam_target': {'overall': 7}})
+            self.assertEqual(sp.goal(self.c, 1)['target']['skills']['speaking'], 6.5)
+            nx.save_profile(self.c, 1, {**nx.profile(self.c, 1)})
+            self.assertEqual(sp.goal(self.c, 1)['target']['skills']['speaking'], 6.5)
+            self.assertEqual(sp.set_target(self.c, 1, {'overall': int('1' + '0' * 400)})[1], 400)  # not a 500
+            # a guest's saved choices at sign-up: 四级 now, an old IELTS target still in them: the exam is kept, the target dropped
+            out, code = nx.save_profile(self.c, 1, {**nx.profile(self.c, 1), 'exam': 'cet4', 'exam_target': {'overall': 7}})
+            self.assertEqual((code, sp.goal(self.c, 1)['exam']), (200, 'cet4'))
+            self.assertIsNone(self.c.execute('SELECT exam_target FROM next_profiles WHERE user_id=1').fetchone()[0])
+            sp.set_goal(self.c, 1, {'exam': 'ielts', 'target': {'overall': 7}})
+            # another exam: the target goes with it
+            sp.set_goal(self.c, 1, {'exam': 'cet4'})
+            self.assertIsNone(self.c.execute('SELECT exam_target FROM next_profiles WHERE user_id=1').fetchone()[0])
+            self.assertEqual(sp.set_target(self.c, 1, {'overall': 7})[1], 400)  # only for IELTS
+            h, _ = sp.ielts_home(self.c, 1)
+            self.assertEqual((h['exam'], h['target'], h['week']), (False, None, None))
+            # the target set with the exam in one call (开局), and cleared with an empty one
+            g, code = sp.set_goal(self.c, 1, {'exam': 'ielts', 'target': {'overall': 6.5}})
+            self.assertEqual((code, g['goal']['target']['overall']), (200, 6.5))
+            sp.set_goal(self.c, 1, {'exam': 'ielts', 'target': None})
+            self.assertIsNone(sp.goal(self.c, 1)['target'])
+

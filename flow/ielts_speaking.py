@@ -9,7 +9,10 @@ call: what it heard (when spoken), a quiet 「这句可以更好」 the learner 
 pronunciation for the final feedback (the AI hears one answer at a time, so the notes carry what it heard).
 Part 2: one recording of up to two minutes (or typed, then pronunciation is not judged) gets the feedback directly.
 """
+import json
 import math
+import re
+from pathlib import Path
 
 import ai_lang  # 全英文界面: an English page's marking in English (ai_lang.py)
 import next_service as nx
@@ -20,69 +23,37 @@ CRITERIA = (('fc', '流利与连贯', 'Fluency and Coherence'), ('lr', '词汇',
             ('gra', '语法', 'Grammatical Range and Accuracy'), ('p', '发音', 'Pronunciation'))
 NOTICE = 'AI 估计，练习用，不是官方成绩。题目是语流原创的练习题，不是真题。'
 
-# topic id -> (Chinese title, English title, the examiner's questions in order)
-PART1 = {
-    'study-work': ('学习还是工作', 'Work or studies', (
-        'Let\'s talk about what you do. Do you work, or are you a student at the moment?',
-        'What do you enjoy most about it?',
-        'Is there anything about it you find difficult?',
-        'What would you like to be doing in five years\' time?')),
-    'hometown': ('家乡', 'Your hometown', (
-        'Let\'s talk about your hometown. Where is it, and what is it like?',
-        'How has it changed since you were a child?',
-        'Is it a good place for young people to live? Why or why not?',
-        'Would you like to live there in the future?')),
-    'mornings': ('早晨', 'Mornings', (
-        'Are you more of a morning person or an evening person?',
-        'What is the first thing you usually do after you wake up?',
-        'Did you get up earlier when you were at school?',
-        'What would a perfect morning look like for you?')),
-    'phones': ('手机和应用', 'Phones and apps', (
-        'Roughly how much time do you spend on your phone each day?',
-        'Which app do you use most, and what do you use it for?',
-        'Have you deleted an app recently? Why?',
-        'At what age do you think children should have their own phone?')),
-    'food': ('吃饭和做饭', 'Food and cooking', (
-        'Do you often cook for yourself?',
-        'Which dish from your hometown would you recommend to a visitor?',
-        'Do you prefer eating at home or eating out? Why?',
-        'Has the way you eat changed in the last few years?')),
-    'weather': ('天气', 'The weather', (
-        'What is the weather usually like where you live?',
-        'Which season do you like best, and why?',
-        'Has the weather ever changed your plans?',
-        'Do you check the weather forecast every day?')),
-    'music': ('音乐', 'Music', (
-        'What kind of music do you usually listen to?',
-        'When do you listen to music most?',
-        'Did you learn to play an instrument when you were a child?',
-        'Is there a song that brings back a special memory for you?')),
-    'getting-around': ('出行', 'Getting around', (
-        'How do you usually get around your city?',
-        'Do you enjoy walking? Where do you like to walk?',
-        'What do you think of the public transport where you live?',
-        'Would you like to own a car one day? Why or why not?')),
-}
+# The questions and cue cards: corpus_data/ielts_speaking.json (B4's file, #683; all Flow's own; the ids never change:
+# practice records find a topic by ielts-p1-<id>, a card by ielts-p2-<id>).
+#   {"part1": [{"id", "title" (中文), "topic" (English; "title_en" read too), "questions": [4–5]}],
+#    "part2": [{"id", "title" (中文), "card": "Describe …", "points": [3], "explain": "and explain …", "part3": [0–6]}]}
+# Kept here in the shapes the code used before: topic id -> (Chinese title, English title, questions); card id ->
+# (Chinese title, the task, the points, the final point); card id -> its Part 3 questions (none shown yet).
+BANK_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'ielts_speaking.json'
+ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 
-# card id -> (Chinese title, the task, the points to cover, the final point)
-PART2 = {
-    'skill': ('课外学会的一项技能', 'Describe a skill you learned outside school or work.',
-              ('what the skill is', 'how and where you learned it', 'how long it took you to learn it'), 'and explain how this skill helps you in your life now.'),
-    'place': ('喜欢待的一个地方', 'Describe a place in your town or city where you like to spend time.',
-              ('where it is', 'how often you go there', 'what you usually do there'), 'and explain why you enjoy spending time there.'),
-    'helped': ('帮助陌生人的一次经历', 'Describe a time when you helped someone you did not know.',
-               ('when and where it happened', 'who the person was', 'what you did to help'), 'and explain how you felt afterwards.'),
-    'object': ('一件舍不得放弃的东西', 'Describe something you own that you would find hard to give up.',
-               ('what it is', 'how you got it', 'how often you use it'), 'and explain why it matters so much to you.'),
-    'teacher': ('教会你重要一课的人', 'Describe a person who taught you something important.',
-                ('who the person is', 'how you know them', 'what they taught you'), 'and explain why it was important to you.'),
-    'journey': ('一次难忘的短途出行', 'Describe a short journey you remember well.',
-                ('where you went', 'who you went with', 'what happened on the way'), 'and explain why you still remember it.'),
-    'advice': ('一条后来很有用的建议', 'Describe a piece of advice you were given that turned out to be useful.',
-               ('who gave it to you', 'when you were given it', 'what the advice was'), 'and explain how it helped you.'),
-    'routine': ('想在日常作息里做的改变', 'Describe a change you would like to make to your daily routine.',
-                ('what the change is', 'why you want to make it', 'how you would go about it'), 'and explain how your life might be different afterwards.'),
-}
+
+def _bank():
+    d = json.loads(BANK_FILE.read_text(encoding='utf-8'))
+    p1 = {x['id']: (x['title'], x.get('topic') or x.get('title_en') or '', tuple(x['questions'])) for x in d['part1']}
+    p2 = {x['id']: (x['title'], x['card'], tuple(x['points']), x['explain']) for x in d['part2']}
+    p3 = {x['id']: tuple(x.get('part3') or ()) for x in d['part2']}
+    en = {x['id']: x['title_en'] for x in d['part2'] if isinstance(x.get('title_en'), str) and x['title_en'].strip()}
+    return p1, p2, p3, en
+
+
+PART1, PART2, PART3, CARD_EN = _bank()
+
+
+def card_title_en(key):
+    """A cue card's name on an English page: its title_en in the file when there is one, else the card itself without
+    「Describe」 (Describe a book you would recommend. -> A book you would recommend)."""
+    if key in CARD_EN:
+        return CARD_EN[key]
+    t = PART2[key][1].strip().rstrip('.')
+    t = t[9:] if t.lower().startswith('describe ') else t
+    return t[:1].upper() + t[1:]
+
 PREP_SECONDS, TALK_SECONDS = 60, 120
 
 
@@ -180,7 +151,10 @@ def listing(c, uid):
         for r in c.execute("SELECT pack, score, created FROM next_skill_events WHERE user_id=? AND kind='ielts' ORDER BY created", (uid,)):
             last[r['pack']] = round(r['score'] * 18) / 2  # the overall band was logged as band / 9
     p1 = [{'id': k, **_names(v), 'questions': list(v[2]), 'last': last.get(pack_id(1, k)), 'last_range': band_range(last.get(pack_id(1, k)))} for k, v in PART1.items()]
-    p2 = [{'id': k, 'title': v[0], 'task': v[1], 'points': list(v[2]), 'last_point': v[3], 'last': last.get(pack_id(2, k)), 'last_range': band_range(last.get(pack_id(2, k)))} for k, v in PART2.items()]
+    en = ui_lang.lang() == 'en'
+    p2 = [{'id': k, 'title': card_title_en(k) if en else v[0], 'task': v[1], 'points': list(v[2]), 'last_point': v[3], 'last': last.get(pack_id(2, k)), 'last_range': band_range(last.get(pack_id(2, k)))} for k, v in PART2.items()]
+    # the ones not done yet first (in the file's order), then the ones done (as the bank grows, a learner meets new ones)
+    p1.sort(key=lambda x: x['last'] is not None); p2.sort(key=lambda x: x['last'] is not None)
     return {'part1': p1, 'part2': p2, 'criteria': [{'id': k, 'title': zh, 'en': en} for k, zh, en in CRITERIA],
             'notice': NOTICE, 'prep': PREP_SECONDS, 'talk': TALK_SECONDS, 'done': len(last), 'recent': recent_range(c, uid, 'speaking')}
 

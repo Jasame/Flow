@@ -103,7 +103,7 @@
     const steps = INTRO.steps = introSteps(!!opts.setup, !!opts.again, opts.from);
     INTRO.done = done; INTRO.again = !!opts.again; INTRO.prev = document.activeElement;
     INTRO.i = Math.max(0, steps.findIndex(s => s.id === opts.from)); INTRO.tab = null; INTRO.busy = false;
-    INTRO.st = INTRO.st || { goals: [], exam: '', target: '', days: 0, picked: false, dayPicked: false, identity: null, grade: null, goalsTouched: false, minutes: 0, date: '', zero: false };
+    INTRO.st = INTRO.st || { goals: [], exam: '', target: '', days: 0, picked: false, dayPicked: false, identity: null, grade: null, goalsTouched: false, minutes: 0, date: '', zero: false, band: null };
     const el = INTRO.el = document.createElement('div');
     el.className = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'introT'); el.tabIndex = -1;
     // the tab bar's own icons and names, in its place at the bottom (nothing to tap: it only shows where things are)
@@ -389,7 +389,7 @@
         <div class="intro-opts wg-goals" role="group" aria-label="学英语为了什么，可以多选">${goals.map(g => `<button class="opt" type="button" data-ig="${esc(g.id)}" aria-pressed="${st.goals.includes(g.id)}">
           <span class="l">${esc(g.label)}</span><span class="d">${esc((M.goal_hints || {})[g.id] || '')}</span><span class="main" hidden>主要</span><svg class="ck" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-6.5"/></svg></button>`).join('')}</div>
         <div class="intro-exam" id="introExam" hidden><h3 class="intro-h" id="introExamH">准备哪个考试？</h3>
-          <div class="chips" role="radiogroup" aria-labelledby="introExamH">${(M.exams || []).map(x => `<button class="chip" type="button" role="radio" data-ie="${esc(x.id)}" aria-checked="${x.id === st.exam}">${esc(x.short)}</button>`).join('')}</div></div>
+          <div class="chips" role="radiogroup" aria-labelledby="introExamH">${(M.exams || []).map(x => `<button class="chip" type="button" role="radio" data-ie="${esc(x.id)}" aria-checked="${x.id === st.exam}">${esc(x.short)}</button>`).join('')}</div></div>${ieltsTargetHTML(st.band, 'introBand')}
 </div>`;
     }
     if (s.id === 'aim') {
@@ -437,8 +437,10 @@
         });
         page.querySelectorAll('[data-ie]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.ie === st.exam)));
         page.querySelector('#introExam').hidden = !hasExam();
+        if (bandSync) { bandSync(); if (!hasExam()) page.querySelector('#introBand').hidden = true; }
         if (INTRO.el && INTRO.steps[INTRO.i].id === 'goals') introUnder();
       };
+      let bandSync = null;
       page.querySelectorAll('[data-ig]').forEach(b => b.onclick = () => {
         const g = b.dataset.ig;
         st.goalsTouched = true;
@@ -449,6 +451,7 @@
         sync();
       });
       page.querySelectorAll('[data-ie]').forEach(b => b.onclick = () => { st.exam = b.dataset.ie; sync(); });
+      bandSync = ieltsTargetWire(page, 'introBand', st);  // 雅思目标分 (内测版): under the exam chips, for IELTS
       sync();
     } else if (s.id === 'aim') {
       const suggest = () => (M.target_for || {})[hasExam() && st.exam ? st.exam : st.goals[0]] || 'B1';
@@ -483,7 +486,7 @@
     if (s.id === 'pace') {  // the profile, as the one-page form saves it; then 今日 is drawn under the steps still to come
       const st = INTRO.st, exam = st.goals.includes('exam') ? st.exam : '';
       const prof = { goal: st.goals[0], goals: st.goals, target: st.target, level: S.placed || below(st.target), level_source: S.placed ? 'placed' : 'guess',
-                     themes: [], exam, exam_date: exam ? st.date : '', weekly_goal: st.days, ...(st.minutes ? { minutes: st.minutes } : {}),
+                     themes: [], exam, exam_date: exam ? st.date : '', weekly_goal: st.days, ...ieltsTargetField({ ...st, exam }), ...(st.minutes ? { minutes: st.minutes } : {}),
                      ...(phase1On() ? { identity: st.identity || null, grade: st.grade || null } : {}) };
       const b = INTRO.el.querySelector('.intro-go .intro-next'); INTRO.busy = true; b.disabled = true;
       try { await welcomeSave(prof, false); } catch (x) { INTRO.busy = false; if (b) b.disabled = false; toast(x.message); return; }

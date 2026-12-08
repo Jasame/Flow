@@ -1,6 +1,31 @@
   /* ---------- English: 我的进步, 周报 and its picture, 这周进步, 问题反馈, 班级 and the teacher pages, 新手引导 (47-growth.js
      73-report.js 86-share.js 11-progress.js 83-feedback.js 82-class.js 08-intro.js 81-me.js); docs/english-ui.md has the terms ---------- */
   enTable({
+    // 82-class.js 让老师看到我练没练 (第一期, the 内测版)
+    '这周的全班数字暂不显示。': "This week's class numbers aren't shown for now.",
+    '先选一下年龄段，老师才能看到你。': 'Choose your age band first, then your teacher can see you.',
+    '自己同意了的同学：称呼，以及每周学过没有、本周练练过没有': "Students who agreed: their name, and whether they studied and did this week's practice each week",
+    '任何学生写的内容、作业、答题和分数，学了多久、错了什么': "Any student's writing, work, answers and scores, how long they studied or what they got wrong",
+    '没同意的同学的名字和练没练': "The names and practice of students who haven't agreed",
+    '老师想看到大家每周练没练': 'Your teacher would like to see who practised each week',
+    '同意的话，老师能看到你在班里的称呼，以及你这周学过没有、本周练练过没有（只有这两个勾）。看不到你写的内容、分数、错题和学了多久。不同意也能加入班级，以后随时可以在设置里改。': "If you agree, your teacher sees the name you use in the class and two ticks: whether you studied this week, and whether you did this week's practice. Not what you wrote, your scores, mistakes or how long you studied. You can join without agreeing, and change it in settings any time.",
+    '老师看到的称呼（可以写名字或昵称，默认是你的用户名）': 'Name your teacher sees (your name or a nickname; your username if left as is)',
+    '同意': 'Agree',
+    '先不': 'Not now',
+    '我是家长（或监护人），也同意老师看到孩子每周练没练（只有两个勾）。': 'I am the parent or guardian, and I also agree that the teacher can see whether my child practised each week (two ticks only).',
+    '让老师看到我练没练': 'Let my teacher see whether I practised',
+    '打开后，老师能看到你的称呼，以及这周学过没有、本周练练过没有（只有这两个勾），看不到内容和分数。随时可以关掉。': "When on, your teacher sees your name and two ticks: studied this week, and this week's practice done. Not what you wrote or your scores. You can turn it off any time.",
+    '老师看到的称呼': 'Name your teacher sees',
+    '家长还没有勾选，老师现在看不到你。': "A parent hasn't ticked it yet, so your teacher can't see you for now.",
+    '请先选「同意」或「先不」': 'Choose “Agree” or “Not now” first',
+    '请先选「同意」或「先不」：老师能不能看到你每周练没练': 'Choose “Agree” or “Not now” first: whether your teacher can see if you practised each week',
+    '同学这周练没练': 'Who practised this week',
+    '本周学过': 'Studied this week',
+    '上周学过': 'Studied last week',
+    '上周练': "Last week's practice",
+    '还没有同学打开「让老师看到我练没练」。': 'No student has turned on “Let my teacher see whether I practised” yet.',
+    '还有 {n} 人没开（同学自己决定，不代表没练）': '{1} more {1|student has|students have} it off (their choice; it does not mean they did not practise)',
+    '只列自己同意的同学，只有这两个勾，只算到昨天。看不到内容、分数、错题和学了多久。': 'Only students who agreed, only these two ticks, counted up to yesterday. Not what they wrote, scores, mistakes or how long they studied.',
     // 47-growth.js: 我的进步
     '登录后可以看到每个月的进步。': 'Sign in to see your progress month by month.',
     '只和自己的上个月比': 'You vs. last month', '回到本月': 'Back to this month', '上个月': 'Previous month', '下个月': 'Next month',

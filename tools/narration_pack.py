@@ -87,6 +87,11 @@ def main(argv):
     missing = [f for f in files if not (src / f).is_file()]
     if missing:
         sys.exit('missing in the master copy: ' + ' '.join(missing[:10]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'flow'))
+    import aigc_label
+    unlabelled = [f for f in files if f.endswith('.m4a') and aigc_label.read_mp4((src / f).read_bytes()) is None]
+    if unlabelled:  # every recording that reaches a site says it was made by AI (隐式标识)
+        sys.exit('no AIGC label (run tools/label_narration_audio.py first): ' + ' '.join(unlabelled[:10]))
     out.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, COPYFILE_DISABLE='1')  # no macOS ._ files in the tar
     # and no extended attributes (com.apple.provenance): GNU tar on 香港 warns about each LIBARCHIVE.xattr header
