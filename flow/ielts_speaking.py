@@ -38,10 +38,21 @@ def _bank():
     p1 = {x['id']: (x['title'], x.get('topic') or x.get('title_en') or '', tuple(x['questions'])) for x in d['part1']}
     p2 = {x['id']: (x['title'], x['card'], tuple(x['points']), x['explain']) for x in d['part2']}
     p3 = {x['id']: tuple(x.get('part3') or ()) for x in d['part2']}
-    return p1, p2, p3
+    en = {x['id']: x['title_en'] for x in d['part2'] if isinstance(x.get('title_en'), str) and x['title_en'].strip()}
+    return p1, p2, p3, en
 
 
-PART1, PART2, PART3 = _bank()
+PART1, PART2, PART3, CARD_EN = _bank()
+
+
+def card_title_en(key):
+    """A cue card's name on an English page: its title_en in the file when there is one, else the card itself without
+    「Describe」 (Describe a book you would recommend. -> A book you would recommend)."""
+    if key in CARD_EN:
+        return CARD_EN[key]
+    t = PART2[key][1].strip().rstrip('.')
+    t = t[9:] if t.lower().startswith('describe ') else t
+    return t[:1].upper() + t[1:]
 
 PREP_SECONDS, TALK_SECONDS = 60, 120
 
@@ -140,7 +151,8 @@ def listing(c, uid):
         for r in c.execute("SELECT pack, score, created FROM next_skill_events WHERE user_id=? AND kind='ielts' ORDER BY created", (uid,)):
             last[r['pack']] = round(r['score'] * 18) / 2  # the overall band was logged as band / 9
     p1 = [{'id': k, **_names(v), 'questions': list(v[2]), 'last': last.get(pack_id(1, k)), 'last_range': band_range(last.get(pack_id(1, k)))} for k, v in PART1.items()]
-    p2 = [{'id': k, 'title': v[0], 'task': v[1], 'points': list(v[2]), 'last_point': v[3], 'last': last.get(pack_id(2, k)), 'last_range': band_range(last.get(pack_id(2, k)))} for k, v in PART2.items()]
+    en = ui_lang.lang() == 'en'
+    p2 = [{'id': k, 'title': card_title_en(k) if en else v[0], 'task': v[1], 'points': list(v[2]), 'last_point': v[3], 'last': last.get(pack_id(2, k)), 'last_range': band_range(last.get(pack_id(2, k)))} for k, v in PART2.items()]
     # the ones not done yet first (in the file's order), then the ones done (as the bank grows, a learner meets new ones)
     p1.sort(key=lambda x: x['last'] is not None); p2.sort(key=lambda x: x['last'] is not None)
     return {'part1': p1, 'part2': p2, 'criteria': [{'id': k, 'title': zh, 'en': en} for k, zh, en in CRITERIA],

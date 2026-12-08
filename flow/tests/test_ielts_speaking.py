@@ -86,6 +86,14 @@ class IeltsTests(unittest.TestCase):
         out, s = nx.get(self.c, None, '/api/next/ielts', {})
         self.assertEqual((s, len(out['part1'])), (200, len(ie.PART1)))
 
+    def test_an_english_page_names_every_cue_card_in_english(self):
+        self.assertEqual(ie.card_title_en('skill'), 'A skill you learned outside school or work')
+        with patch('ui_lang.lang', return_value='en'):
+            cards = ie.listing(self.c, None)['part2']
+        han = [x['title'] for x in cards if any('\u4e00' <= ch <= '\u9fff' for ch in x['title'])]
+        self.assertEqual(han, [])
+        self.assertEqual(ie.listing(self.c, None)['part2'][0]['title'], ie.PART2[ie.listing(self.c, None)['part2'][0]['id']][0])  # a Chinese page as before
+
     def test_the_ones_not_done_come_first(self):
         import skills_service as sk
         sk.log(self.c, 1, 'speaking', 'ielts', 6 / 9, 'B2', ie.pack_id(1, 'study-work'))
