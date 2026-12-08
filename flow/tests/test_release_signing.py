@@ -54,6 +54,11 @@ B65 = {
 }
 
 
+def other_bytes(data):
+    """Other bytes of the same length: only a hash can tell them from `data`."""
+    return data[:-1] + (b'X' if data[-1:] != b'X' else b'Y')
+
+
 def b64(data):
     return base64.b64encode(hashlib.sha256(data).digest()).decode()
 
@@ -329,7 +334,7 @@ class Signing(unittest.TestCase):
         self.assertTrue(files and all(u.startswith('https://raw.githubusercontent.com/') for u in files), files)
         for n, path in ((10, 'tools/flow-pull.sh'), (11, 'tools/flow-autodeploy.py')):  # numbered above the one installed
             with self.subTest(path):
-                swapped = {**FILES, path: FILES[path] + b'\nsomething else\n'}
+                swapped = {**FILES, path: other_bytes(FILES[path])}
                 cdn = CDN({f'b{n}': self.signed(f'b{n}', 'beta', 'flow-beta-release')}, files=swapped, github=swapped, listing_down=503)
                 st, ran = self.deploy(mod, cdn, n=n)
                 self.assertEqual(st['result'], 'ABORT_FETCH', st)
@@ -342,7 +347,7 @@ class Signing(unittest.TestCase):
 
     def test_without_signatures_github_s_tree_is_the_listing_files_are_checked_against(self):
         mod = load(True)  # no line for the site
-        swapped = {**FILES, 'tools/flow-pull.sh': FILES['tools/flow-pull.sh'] + b'\nsomething else\n'}
+        swapped = {**FILES, 'tools/flow-pull.sh': other_bytes(FILES['tools/flow-pull.sh'])}
         cdn = CDN({'b9': {'REQUEST': self.request('b9')}}, files=swapped, github=FILES, listing_down=504)
         st, ran = self.deploy(mod, cdn)  # jsDelivr's mirrors serve another flow-pull.sh: GitHub's, the listed one, is taken
         self.assertEqual((st['result'], st.get('listed_by'), ran), ('DEPLOYED', 'github', [FILES['tools/flow-pull.sh']]), st)

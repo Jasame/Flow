@@ -1,5 +1,6 @@
 #!/bin/bash
-# Deploy a pushed Flow commit on the server, which cannot reach GitHub but can reach jsDelivr.
+# Deploy a pushed Flow commit on the server, which fetches it through jsDelivr; GitHub itself (api.github.com,
+# raw.githubusercontent.com) is only the last way, when jsDelivr cannot list the commit (2026-12-08).
 #
 #   bash flow-pull.sh <40-char commit sha> <manifest sha256> [--dry-run]
 #

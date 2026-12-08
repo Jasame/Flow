@@ -20,6 +20,8 @@ GITHUB = 'github'
 CONTENT = {'flow/app.py': b'print("hi")\n', 'flow/public/next.js': b'var a = 1;\n',
            'xmc-admin/index.html': b'<!doctype html>\n', 'tools/release-files.txt': b'flow/app.py\nflow/public/next.js\nflow/tests/x.py\n',
            'flow/tests/x.py': b'# a test, never installed\n'}
+TAMPERED = b'print("ho")\n'  # as long as flow/app.py's real bytes: only the hash can tell them apart
+assert len(TAMPERED) == len(CONTENT['flow/app.py'])
 
 
 def http(code):
@@ -225,15 +227,15 @@ class AutodeployListing(Listing, unittest.TestCase):
                 self.assertEqual(mod.verified(SHA, 'flow/app.py', flat, None, way == mod.GITHUB), CONTENT['flow/app.py'])
             self.assertTrue(fake.files_asked[0].startswith('https://raw.githubusercontent.com/'), fake.files_asked)
             # GitHub's copy wrong, a mirror's right: the right bytes, from the mirror
-            fake = Fake(raw={**CONTENT, 'flow/app.py': b'tampered\n'})
+            fake = Fake(raw={**CONTENT, 'flow/app.py': TAMPERED})
             with mock.patch.object(mod, 'fetch', fake):
                 self.assertEqual(mod.verified(SHA, 'flow/app.py', flat, None, True), CONTENT['flow/app.py'])
             # wrong everywhere: refused, and that is the error reported
-            fake = Fake(raw={**CONTENT, 'flow/app.py': b'tampered\n'}, cdn={**CONTENT, 'flow/app.py': b'tampered\n'})
+            fake = Fake(raw={**CONTENT, 'flow/app.py': TAMPERED}, cdn={**CONTENT, 'flow/app.py': TAMPERED})
             with mock.patch.object(mod, 'fetch', fake), self.assertRaisesRegex(RuntimeError, 'content does not match the listing'):
                 mod.verified(SHA, 'flow/app.py', flat, None, True)
             # with signatures: the signed sha256 decides, whichever way the listing came
-            fake = Fake(raw={**CONTENT, 'flow/app.py': b'tampered\n'}, cdn=None)
+            fake = Fake(raw={**CONTENT, 'flow/app.py': TAMPERED}, cdn=None)
             with mock.patch.object(mod, 'fetch', fake), self.assertRaisesRegex(RuntimeError, 'content does not match TOOLS'):
                 mod.verified(SHA, 'flow/app.py', flat, sha256_b64(CONTENT['flow/app.py']), True)
 
@@ -289,14 +291,27 @@ class PullManifest(unittest.TestCase):
                     self.assertTrue(all(u.startswith('https://raw.githubusercontent.com/') for u in fake.files_asked), fake.files_asked)
 
     def test_a_wrong_file_from_github_or_a_wrong_manifest_still_aborts(self):
-        fake = Fake(commit=NEXT_ERRORS['503'], tag=NEXT_ERRORS['503'], raw={**CONTENT, 'flow/app.py': b'tampered\n'})
+        fake = Fake(commit=NEXT_ERRORS['503'], tag=NEXT_ERRORS['503'], raw={**CONTENT, 'flow/app.py': TAMPERED})
         with self.assertRaisesRegex(RuntimeError, 'flow/app.py: content does not match the listing'):
             self.pull(fake)
         # GitHub listing other bytes than the release (a wrong tree): every file matches its listing, the manifest does not
-        other = {**CONTENT, 'flow/app.py': b'other\n'}
+        other = {**CONTENT, 'flow/app.py': TAMPERED}
         fake = Fake(commit=NEXT_ERRORS['503'], tag=NEXT_ERRORS['503'], listed=other, raw=other)
         with self.assertRaisesRegex(SystemExit, 'manifest mismatch'):
             self.pull(fake)
+
+    def test_an_installed_copy_counts_only_when_its_hash_matches_github_s_listing(self):
+        github = dict(commit=NEXT_ERRORS['503'], tag=NEXT_ERRORS['503'])
+        for installed, downloaded in ((CONTENT['flow/app.py'], 2), (TAMPERED, 3)):  # same size either way
+            with self.subTest(installed=installed), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / 'flow').mkdir()
+                (Path(tmp) / 'flow' / 'app.py').write_bytes(installed)
+                argv = ['-', tmp, 'Jasame/Flow', SHA, self.manifest(), str(Path(tmp) / 'flow'), str(Path(tmp) / 'xmc')]
+                out = io.StringIO()
+                with mock.patch('sys.stdout', out):
+                    run_pull(Fake(**github), TAG, argv)
+                self.assertIn(f'3 files verified ({downloaded} downloaded', out.getvalue())
+                self.assertEqual((Path(tmp) / 'files' / 'flow' / 'app.py').read_bytes(), CONTENT['flow/app.py'])
 
     def test_all_three_failing_aborts(self):
         e = NEXT_ERRORS['503']

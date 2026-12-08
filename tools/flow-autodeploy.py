@@ -4,8 +4,9 @@
 A release is a git tag r<N> on GitHub whose REQUEST file reads "<commit sha> <manifest sha256> [e2e [light]] [ref=<tag>]
 tag=<tag> tools=<sha256 of TOOLS>", with TOOLS (what the server runs from the release, as "<base64 sha256>  <path>"
 lines) and REQUEST.sig (`ssh-keygen -Y sign` over REQUEST) beside it; tools/deploy.sh writes and pushes them. The server
-cannot reach GitHub, only jsDelivr, and jsDelivr caches branch heads for hours, but a tag it has never seen resolves
-fresh. So the server only ever asks for the next tag number: it handles r<N> once, then waits for r<N+1>.
+reads releases through jsDelivr (GitHub itself only as the last way to list a commit's files, see listing()), and
+jsDelivr caches branch heads for hours, but a tag it has never seen resolves fresh. So the server only ever asks for
+the next tag number: it handles r<N> once, then waits for r<N+1>.
 
 For each request it
 0. checks the request (发版请求签名校验), once this site's key is in /etc/flow-release/allowed_signers (one line per
