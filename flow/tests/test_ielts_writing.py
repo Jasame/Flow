@@ -95,8 +95,9 @@ class MarkingTests(Base):
                          ('ielts2', 't2-cities', PROMPTS['t2-cities']['prompt'], 1800, [], '', None))
         self.assertEqual(r['words'], iw.count(ESSAY))
         self.assertEqual(r['score'], round(6.0 / 9, 2))
-        ev = self.c.execute("SELECT kind, score FROM next_skill_events WHERE user_id=1").fetchall()
-        self.assertEqual([(k, round(v * 9, 6)) for k, v in ev], [(ie.WRITING_KIND, 6.0)])  # what recent_range reads
+        ev = self.c.execute("SELECT kind, score, pack FROM next_skill_events WHERE user_id=1").fetchall()
+        self.assertEqual([(k, round(v * 9, 6), p) for k, v, p in ev], [(ie.WRITING_KIND, 6.0, 't2-cities')])  # what recent_range reads, once
+        self.assertEqual(__import__('skills_service').report(self.c, 1)['outputs'], 1)  # the weekly report counts it as one output
         self.assertEqual(ie.recent_range(self.c, 1, 'writing'), [5.5, 6.0])
         system, user = self.seen[0][0]['content'], self.seen[0][1]['content']
         # errors, then the bands; our own description of each band; no overall from the model

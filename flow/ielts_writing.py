@@ -318,7 +318,7 @@ def write(c, uid, data):
         rid = str(result.get('request_id') or data.get('request_id', ''))
         if r.get('range'):
             # unrounded (ielts_speaking.recent_range takes it back to a band, × 9)
-            sk.log(c, uid, 'writing', ie.WRITING_KIND, statistics.mean(x['range'][1] for x in r['criteria']) / 9, r['level'] or level, None, commit=False)
+            sk.log(c, uid, 'writing', ie.WRITING_KIND, statistics.mean(x['range'][1] for x in r['criteria']) / 9, r['level'] or level, item.get('id'), commit=False)
         __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'write', rid, data.get('assisted'))
         sk.mistakes_from_changes(c, uid, r['fixes'], text, 'writing', None, limit=ws.MISTAKES_MAX, request_id=rid,
                                  kind='write', assisted=data.get('assisted'))
