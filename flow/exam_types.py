@@ -973,7 +973,7 @@ Human activity adds further heat. Cars, factories and air-conditioning units all
 
 The effect is not only uncomfortable. Higher night-time temperatures can make it difficult for people to sleep and increase the risk of illness during heatwaves, especially for older residents. For this reason, many cities are now planting more trees, creating parks and painting roofs in light colours that reflect sunlight rather than absorbing it.''',
      'items': [
-         ('When is the difference between city and countryside temperatures described in the passage?', 'On a still summer evening.|On a windy winter morning.|At midday in spring.|During heavy rain.',
+         ('When, according to the passage, can a city be several degrees warmer than the countryside?', 'On a still summer evening.|On a windy winter morning.|At midday in spring.|During heavy rain.',
           '原文：“On a still summer evening, the centre of a large city can be several degrees warmer”。'),
          ('What happens to heat absorbed by city materials during the day?', 'It is released slowly after dark.|It is reflected back immediately.|It disappears when the sun sets.|It is stored underground for months.',
           '原文：“absorb heat from the sun during the day and release it slowly after dark”。'),
@@ -1039,7 +1039,7 @@ A new beekeeper should inspect the hive about once a week during the warmer mont
 Position of hive: sheltered from strong winds; facing the {2}
 Keep away from: {3}
 Equipment: protective suit, gloves and a {4}
-The smoker produces {5} smoke to calm the bees
+It produces {5} smoke to calm the bees
 Inspections: about once a {6} in warmer months
 First year: leave honey so the colony survives the {7}''',
      'items': [('spring', '原文：“start in spring”。'), ('morning sun', '原文：“facing the morning sun”。'), ('paths', '原文：“away from paths”。'),
@@ -1075,14 +1075,15 @@ IELTS_MATCH = [
          ('a reason why some large animals have little time for sleep', 'D', 'because they must spend most of their time eating'),
          ('evidence that sleep is necessary for many kinds of animals', 'F', 'animals prevented from sleeping usually show problems with memory and health'),
          ('a way of resting that allows an animal to keep moving', 'B', 'allowing the animal to keep swimming'),
-         ('the reason scientists compare how different animals sleep', 'A', 'helps scientists understand why sleep exists at all'),
+         ('a sea animal that rests while still coming up for air', 'B', 'come to the surface to breathe'),
      ]},
     {'title': 'Making a Map', 'paras': [
         'Every map is a simplified picture of the world. A mapmaker must decide what to include and what to leave out, because showing every detail would make the map impossible to read.',
         'One of the first decisions is scale. On a large-scale map, a small area such as a town is shown in great detail; on a small-scale map, a whole country fits on one page, but individual streets disappear.',
         'Because the Earth is round and paper is flat, no map can show the whole planet without distortion. Some maps keep the shapes of countries correct but make areas near the poles look much larger than they really are.',
         'Symbols allow mapmakers to show a great deal of information in a small space. A blue line may represent a river and a small cross a church, and a key explains what each symbol means.',
-        'Modern maps are often made from satellite images and measurements taken from aircraft. Even so, people still visit places in person to check details such as the names of streets, which cannot be read from above.'],
+        'Modern maps are often made from satellite images and measurements taken from aircraft. Even so, people still visit places in person to check details such as the names of streets, which cannot be read from above.',
+        'Old maps were drawn by hand and copied slowly, so mistakes were often repeated for many years. Some early maps even showed islands that did not exist, because sailors had reported seeing land that later turned out to be clouds.'],
      'items': [
          ('the reason a map cannot include everything', 'A', 'showing every detail would make the map impossible to read'),
          ('a problem caused by representing a round surface on paper', 'C', 'no map can show the whole planet without distortion'),
@@ -1096,7 +1097,8 @@ IELTS_MATCH = [
         'As new layers are added, the weight presses the older snow underneath into dense ice. Over time, this ice becomes so thick and heavy that it begins to move downhill under its own weight.',
         'Moving glaciers act like giant tools. They pick up rocks and drag them along, scraping the ground beneath and carving out deep, U-shaped valleys.',
         'At its lower end, where the air is warmer, a glacier melts. If melting is faster than the supply of new ice from above, the front of the glacier moves back up the valley, even though the ice itself is still flowing downhill.',
-        'Glaciers store a large share of the world’s fresh water. In some regions, rivers fed by melting glaciers provide water for farms and towns during the dry summer months.'],
+        'Glaciers store a large share of the world’s fresh water. In some regions, rivers fed by melting glaciers provide water for farms and towns during the dry summer months.',
+        'Some glaciers flow all the way to the sea. There, large pieces of ice break off the front and float away as icebergs, which can travel long distances before they melt.'],
      'items': [
          ('the conditions needed for a glacier to start forming', 'A', 'more snow falls in winter than melts in summer'),
          ('the way a glacier changes the shape of the land', 'C', 'carving out deep, U-shaped valleys'),
@@ -1124,7 +1126,7 @@ For its weight, bamboo is remarkably strong. Its hollow stems resist bending, wh
 
 Bamboo does have weaknesses. Untreated, it can be attacked by insects and may rot if it stays wet. Builders therefore treat it with natural or chemical preservatives and design roofs that keep the stems dry.''',
      'text': 'Bamboo grows extremely {1}, and its stems can be used for building after only a few {2}. Although light, it is very {3}, and because it is {4}, bamboo buildings cope well with earthquakes. However, it can be damaged by {5} and may rot unless it is kept {6}.',
-     'bank': ['quickly', 'years', 'strong', 'flexible', 'insects', 'dry', 'slowly', 'months', 'heavy', 'rigid', 'fire', 'cool'],
+     'bank': ['quickly', 'years', 'strong', 'flexible', 'insects', 'dry', 'slowly', 'months', 'heavy', 'brittle', 'fire', 'cool'],
      'items': [('quickly', '原文：“one of the fastest-growing plants in the world”。'), ('years', '原文：“ready for building in three to five years”。'),
                ('strong', '原文：“For its weight, bamboo is remarkably strong.”'), ('flexible', '原文：“because the material is flexible and light”。'),
                ('insects', '原文：“it can be attacked by insects”。'), ('dry', '原文：“may rot if it stays wet… keep the stems dry”。')]},

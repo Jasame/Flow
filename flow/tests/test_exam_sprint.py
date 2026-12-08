@@ -434,7 +434,8 @@ class EnglishTests(unittest.TestCase):
 
 
 class IeltsReadingBankTests(unittest.TestCase):
-    """雅思阅读新题型的题（B4；页面和判分 B5）：每种至少 3 套、每套 6–8 题；答案都能在原文里找到依据。"""
+    """雅思阅读新题型的题（B4；页面和判分 B5）：每种至少 3 套、每套 6–8 题；配对的依据句只在它那一段，
+    有的段落用两次、有的不用；摘要答案在选项表里；自己写词的答案是原文里的整词。"""
     @staticmethod
     def _words(t):
         import re
@@ -458,7 +459,11 @@ class IeltsReadingBankTests(unittest.TestCase):
     def test_match_evidence_is_in_its_paragraph(self):
         for s in T.IELTS_MATCH:
             for p, letter, ev in s['items']:
-                self.assertIn(ev, s['paras']['ABCDEFGHIJ'.index(letter)], (s['title'], p))
+                k = 'ABCDEFGHIJ'.index(letter)
+                self.assertIn(ev, s['paras'][k], (s['title'], p))
+                self.assertFalse(any(ev in q for j, q in enumerate(s['paras']) if j != k), (s['title'], p))
+            used = [l for _, l, _ in s['items']]
+            self.assertTrue(len(set(used)) < len(used) and len(set(used)) < len(s['paras']), s['title'])  # one used twice, one never
 
     def test_summary(self):
         import re
@@ -476,12 +481,12 @@ class IeltsReadingBankTests(unittest.TestCase):
             self.assertIn(s['form'], ('sentences', 'notes', 'table'), s['title'])
             text = str(s['table']) if s['form'] == 'table' else s['text']
             self.assertEqual(len(re.findall(r'\{\d+\}', text)), len(s['items']), s['title'])
-            src = ' '.join(self._words(s['source']))
+            src = ' ' + ' '.join(self._words(s['source'])) + ' '
             for ans, why in s['items']:
                 for alt in ans.split('|'):
                     w = self._words(alt)
                     self.assertTrue(w and len(w) <= s['limit'], (s['title'], alt))
-                    self.assertIn(' '.join(w), src, (s['title'], alt))
+                    self.assertIn(' ' + ' '.join(w) + ' ', src, (s['title'], alt))  # whole words
 
 if __name__ == '__main__':
     unittest.main()
