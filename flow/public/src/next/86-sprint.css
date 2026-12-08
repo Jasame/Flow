@@ -48,6 +48,13 @@
 /* one question type */
 .xt .exam-passage{margin:0}
 .xt-text{padding:4px 0}
+/* 雅思填空 (1i): a typed gap inside the text or a table cell */
+.xt-in{display:inline-block;width:9em;max-width:100%;min-height:36px;margin:2px 4px;padding:4px 8px;font:inherit;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+.xt-notes{white-space:pre-line}
+.xt-table-wrap{overflow-x:auto}
+.xt-table{border-collapse:collapse;width:100%;font-size:.95em}
+.xt-table th,.xt-table td{padding:6px 8px;text-align:left;vertical-align:top;background:var(--sunk)}
+.xt-table th{font-weight:600}
 .xt .gap{display:inline;font:inherit;color:inherit;line-height:inherit;padding:2px 6px;border:0;border-bottom:2px solid var(--green);border-radius:6px;background:var(--green-soft)}
 .xt button.gap{min-height:32px;cursor:pointer}
 .xt .gap.ro{background:transparent}

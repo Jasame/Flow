@@ -77,6 +77,12 @@
       'Decide if it tests grammar or word partners, then rule options out. Afterwards, read why the others are wrong.',
     '每行有一处错误：有的词用错了，有的词多余。点出错的那个词；正式考试还要写出改法，这里交卷后会给出改法。':
       'Each line has one error: a wrong word or an extra one. Tap it. In the real exam you also write the fix; here you see it after you hand in.',
+    // 雅思 (雅思备考 1i): the new question types
+    '先读题干划出关键词，回原文找对应的那一段；正确答案通常换了说法，原样照搬原文词句的选项要小心。': 'Mark the key words in the question, then find the matching part of the passage. The right answer is usually reworded; be careful with an option that copies the passage word for word.',
+    '先读陈述划出关键词，再到各段里找意思相同、换了说法的句子；有的段落用两次，有的一次也不用。': 'Mark the key words in each statement, then find the paragraph that says the same in other words. A paragraph can be used twice, or not at all.',
+    '摘要是对原文一部分的改写：先找到它对应原文的哪一段，再按空前后的词性和意思选；选项比空多，有几个用不上。': 'The summary rewrites part of the passage. Find that part first, then choose by the word class and meaning around each blank. There are more options than blanks.',
+    '答案要从原文里原样找出来，不超过题目规定的词数，数字也算一个词；先看空要的是名词、数字还是日期，再回原文找。': 'Take each answer word for word from the passage, within the word limit (a number counts as one word). Decide first whether the blank needs a noun, a number or a date.',
+    '每空不超过 {n} 个词，从原文里找，数字也算一个词。': 'No more than {1} words for each blank, from the passage. A number counts as one word.',
     '和原文一致选 TRUE，和原文矛盾选 FALSE，原文没提到选 NOT GIVEN。不要用常识判断，只看原文。':
       'TRUE if it agrees with the text, FALSE if it disagrees, NOT GIVEN if the text does not say. Judge by the text only.',
     '先读每段的第一两句抓主旨，再选最能概括全段的标题；标题比段落多，有几个用不上。':

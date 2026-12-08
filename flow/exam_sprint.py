@@ -38,7 +38,8 @@ def short(exam):
 SHORT_EN = {'zk': 'Zhongkao', 'gk': 'Gaokao', 'cet4': 'CET-4', 'cet6': 'CET-6', 'ky': 'Kaoyan', 'tem4': 'TEM-4', 'tem8': 'TEM-8', 'ielts': 'IELTS'}
 TITLE_EN = {'完形填空': 'Cloze', '补全对话': 'Dialogue gaps', '七选五': 'Missing sentences', '选词填空': 'Word bank', '段落匹配': 'Paragraph matching',
             '新题型（七选五）': 'Missing sentences', '语法与词汇': 'Grammar and words', '语言知识': 'Language knowledge', '改错': 'Error correction',
-            '段落标题匹配': 'Matching headings', '阅读一篇': 'One reading'}
+            '段落标题匹配': 'Matching headings', '阅读一篇': 'One reading',
+            '选择题': 'Multiple choice', '信息配对': 'Matching information', '摘要填空': 'Summary completion', '句子、表格和笔记填空': 'Sentence, table and note completion'}
 
 
 UNNAMED = ('第一组', '第二组')  # sets with no title of their own: "Set 1 of 2" on the English page says it
@@ -244,9 +245,15 @@ def trend(c, uid, exam, limit=TREND_N):
 
 # ---------- 题型专练 ----------
 
+IELTS_NEW_TYPES = ('choice', 'match', 'summary', 'gap')  # 雅思备考 1i: on the 内测版 only (nx.ielts)
+
+
 def _types(exam):
     import exam_types
-    return exam_types.TYPES.get(exam, [])
+    ts = exam_types.TYPES.get(exam, [])
+    if exam == 'ielts' and not nx.ielts():
+        ts = [t for t in ts if t['id'] not in IELTS_NEW_TYPES]
+    return ts
 
 
 def _type(exam, tid):
@@ -273,10 +280,14 @@ def _public_set(t, s):
     k = t['kind']
     title = s.get('title', '')
     out = {'id': s['id'], 'title': '' if title in UNNAMED and lang() == 'en' else title, 'kind': k}
-    if k in ('cloze', 'bank'):
+    if k in ('cloze', 'bank') or (k == 'choice' and s.get('text')):  # 雅思选择题 have a passage
         out['text'] = s['text']
     if k in ('tfng',):
         out['text'] = s['text']
+    if k == 'bank' and s.get('source'):  # 雅思摘要填空
+        out['source'] = s['source']
+    if k == 'gap':  # 雅思填空: typed, from the passage
+        out.update(source=s['source'], limit=s['limit'], form=s['form'], **({'table': s['table']} if s.get('table') else {'text': s['text']}))
     if k in ('match', 'headings'):
         out['paras'] = s['paras']
     if k == 'proof':
@@ -383,7 +394,7 @@ def _mistake(c, uid, exam, t, s, i, it):
 # 考试练习也算阅读 (product-audit loop.md P9①, the owner's OK 2026-12-01): a reading question answered in 考试整套, 阅读一篇 or a
 # reading type of 题型专练 (判断、段落匹配、小标题) is one next_skill_events row (skill reading, at the exam's reading level),
 # as 读's 理解题 are: the radar's everyday estimate and 建议换水平 see the reading done here. A blank answer is not one.
-READING_KINDS = ('tfng', 'match', 'headings')
+READING_KINDS = ('tfng', 'match', 'headings', 'gap')  # (雅思's choice and summary are read like the others: see type_submit)
 
 
 def reading_evidence(c, uid, exam, results, pack=None):
@@ -407,6 +418,11 @@ def type_submit(c, uid, data):
     k, items = t['kind'], []
     for i, it in enumerate(s['items']):
         a = get(i)
+        if k == 'gap':  # typed: one of the accepted answers, case and spaces aside, within the word limit
+            typed = ' '.join(a.split())[:80] if isinstance(a, str) and a.strip() else None
+            ok = bool(typed) and len(typed.split()) <= s['limit'] and typed.lower() in {x.lower() for x in it['answers']}
+            items.append({'correct': ok, 'choice': typed, 'answer': it['answer'], 'why': it['why']})
+            continue
         if k == 'proof':
             ok = isinstance(a, str) and _norm(a) == _norm(it['wrong'])
             items.append({'correct': ok, 'choice': a if isinstance(a, str) else None, 'wrong': it['wrong'], 'fix': it['fix'], 'why': it['why']})
@@ -419,9 +435,9 @@ def type_submit(c, uid, data):
         c.execute('INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(?,?,?,?,?,?,?)',
                   (uid, exam, tid, sid, right, len(items), time.time()))
         for i, (x, it) in enumerate(zip(items, s['items'])):
-            if not x['correct'] and x['choice'] is not None:  # a blank is no evidence either way (exam_service.submit)
+            if not x['correct'] and x['choice'] is not None and k != 'gap':  # a blank is no evidence either way (exam_service.submit); a typed gap has no options to review with
                 _mistake(c, uid, exam, t, s, i, it)
-        if k in READING_KINDS:
+        if k in READING_KINDS or (exam == 'ielts' and k in ('choice', 'bank')):  # 雅思's choice and summary are reading too
             reading_evidence(c, uid, exam, [(x['choice'] is not None, x['correct']) for x in items])
         c.commit()
     nxt = t['sets'][(t['sets'].index(s) + 1) % len(t['sets'])]['id']
@@ -433,7 +449,7 @@ def type_submit(c, uid, data):
 # types, whichever fits the minutes: the weakest part of the last full set first when that was reading, else the three
 # in turn, day by day. Time: the text once at 130 words a minute, then each item (21–36 s by kind).
 WPM = 130
-ITEM_SECS = {'cloze': 21, 'bank': 24, 'choice': 24, 'tfng': 30, 'match': 30, 'headings': 36, 'proof': 36, 'reading': 30}
+ITEM_SECS = {'cloze': 21, 'bank': 24, 'choice': 24, 'tfng': 30, 'match': 30, 'headings': 36, 'proof': 36, 'reading': 30, 'gap': 36}
 READING = 'reading'  # 阅读一篇; 'reading-2' asks only the first two questions (a short budget)
 
 
@@ -446,7 +462,7 @@ def est_minutes(kind, words, items):
 
 
 def _set_words(s):
-    text = s.get('text') or ' '.join(s.get('paras') or []) or ' '.join(s.get('lines') or []) or ' '.join(it.get('prompt', '') for it in s['items'])
+    text = (s.get('source') or '') + ' ' + (s.get('text') or ' '.join(s.get('paras') or []) or ' '.join(s.get('lines') or []) or ' '.join(it.get('prompt', '') for it in s['items']))  # 雅思: the passage read too
     return len(re.sub(r'\{\d+\}', ' ', text).split())
 
 
@@ -662,7 +678,7 @@ def drill_step(c, uid, minutes, now=None):
         it = _today_item(c, uid, week_plan(c, uid, now, g), minutes, now, skip=('speaking',))
         if it and it['key'] == 'writing':
             return {'key': 'exam-drill', 'title': L(f"考试小练：{short_}{it['title']}", f'{short_} drill'),
-                    'sub': L('按你的每周计划，原创题，AI 批改', 'From your weekly plan: an original task, marked by AI'),
+                    'sub': L('按你的每周计划，原创题', 'From your weekly plan: an original task'),  # the AI label is the writing page's (aiScoreNote)
                     'href': it['open'], 'done': False, 'minutes': it['minutes']}
     pick = drill_pick(c, uid, exam, minutes, now)
     if not pick:
