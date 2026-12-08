@@ -1,6 +1,6 @@
 /* ---------- 雅思口语练习 (46-ielts.js): entry on the speaking route, Part 1 chat, Part 2 cue card and clock, feedback ---------- */
 .card.ielts-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:14px 16px;text-decoration:none;color:inherit;border-left:3px solid var(--green)}
-.ielts-entry .go{color:var(--muted);font-size:20px}
+.ielts-entry .go{color:var(--muted);font-size:calc(20px*var(--tz))}
 .ielts-note{color:var(--muted);margin:0}  /* 「AI 估计，练习用，不是官方成绩」: the same words, grey (B7, 2026-11-25), 4.5:1 and more */
 .msg .who{padding:0 6px}
 .msg .better{padding:0 6px}
@@ -8,19 +8,19 @@
 .msg .better summary::-webkit-details-marker{display:none}
 .msg .better summary::before{content:'▸ '}
 .msg .better[open] summary::before{content:'▾ '}
-.msg .better .text{font-family:var(--serif);font-size:15.5px;line-height:1.5;background:var(--paper);border:1px solid var(--green-line);border-radius:10px;padding:8px 12px;margin:4px 0}
-.cue{border:1.5px solid var(--line2);border-radius:var(--r);padding:14px 16px;background:var(--paper);font-family:var(--serif);font-size:16.5px;line-height:1.55;display:grid;gap:4px;overflow-wrap:anywhere}
+.msg .better .text{font-family:var(--serif);font-size:var(--t-body);line-height:1.5;background:var(--paper);border:1px solid var(--green-line);border-radius:10px;padding:8px 12px;margin:4px 0}
+.cue{border:1.5px solid var(--line2);border-radius:var(--r);padding:14px 16px;background:var(--paper);font-family:var(--serif);font-size:calc(16.5px*var(--tz));line-height:1.55;display:grid;gap:4px;overflow-wrap:anywhere}
 .cue{scroll-margin-top:84px}
 .cue ul{margin:0;padding-left:1.2em}
 .cue .small{font-family:var(--sans);color:var(--ink2)}
 .p2-clock{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:10px;align-items:center;padding:12px 14px;border-radius:12px;background:var(--sunk)}
-.p2-clock .lbl{font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.p2-clock b{font-size:24px;font-variant-numeric:tabular-nums;min-width:3.2ch}
+.p2-clock .lbl{font-size:var(--t-sub);font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.p2-clock b{font-size:calc(24px*var(--tz));font-variant-numeric:tabular-nums;min-width:3.2ch}
 .p2-clock .vbar i{transition:width 1s linear}
 .p2-clock.talk{background:var(--red-soft)}
 .p2-clock.talk .vbar i{background:var(--red)}
 .rec-dot{width:10px;height:10px;border-radius:50%;background:var(--red);display:inline-block;animation:pulse 1s ease-in-out infinite}
-#p2Notes,#p2Txt{font-size:16px}
+#p2Notes,#p2Txt{font-size:var(--t-body)}
 .p2-kept{white-space:pre-wrap;overflow-wrap:anywhere}
 .ielts-top{display:grid;gap:8px}
 .ielts-overall{display:flex;align-items:baseline;gap:10px}
@@ -31,10 +31,10 @@
 .ielts-crit .ab .nm{white-space:nowrap}
 html[lang=en] .ielts-crit .ab{grid-template-columns:7.5em minmax(0,1fr) 3em}  /* 「Pronunciation」 */
 .ielts-crit .up{color:var(--ok-ink);font-weight:700}
-.ielts-model{font-size:16px;line-height:1.6;margin:0}
+.ielts-model{font-size:var(--t-body);line-height:1.6;margin:0}
 /* a phone held sideways: while speaking, the card stays at the top and the clock at the foot of the screen */
 @media (max-height:500px) and (orientation:landscape){
-  .cue{font-size:15px;line-height:1.4;padding:10px 14px}
+  .cue{font-size:var(--t-body);line-height:1.4;padding:10px 14px}
   .p2-clock.talk{position:sticky;bottom:8px;z-index:2;box-shadow:var(--shadow)}
 }
 /* 口语情景 rounds and pace (46-speak.js): the round's extra requirement (the last task, marked), the pace note under an
@@ -56,7 +56,7 @@ div.round-extra{margin-top:8px;padding:8px 12px;border-radius:10px;background:va
 .sv-prep{margin:6px 0 0}
 /* 朗读 (01-audio-offline.js SV, LONG): 「正在准备朗读…」 over the page while a sentence is made; 暂停 / 继续 and ✕ in the
    mini player (✕ keeps where it was); 从头开始 beside 播放全文 and 伴读 once there is a place to go on from */
-.sv-wait{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(136px + var(--sab));z-index:46;background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 14px;font-size:14px;box-shadow:var(--shadow);max-width:calc(100% - 32px);pointer-events:none}
+.sv-wait{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(136px + var(--sab));z-index:46;background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 14px;font-size:var(--t-sub);box-shadow:var(--shadow);max-width:calc(100% - 32px);pointer-events:none}
 .sv-wait[hidden]{display:none}
 .mini-player .toggle{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:99px;background:var(--fill);color:var(--on-fill);font-weight:700;padding:8px 14px;min-height:40px}
 .mini-player .close{background:transparent;color:var(--bg);padding:8px 12px;min-width:40px;justify-content:center;font-weight:600}
@@ -102,7 +102,7 @@ body.docked #lsPrep:not([hidden]){position:fixed;left:50%;transform:translateX(-
 /* 读前先认识: no card under it (F1) */
 details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow:none}
 /* dark: the bar one step lighter than the page with a thin line, not a near-white strip (B9 F2, the user's G5: large light
-   areas dimmed in dark); the green play / pause unchanged; 「AI 合成」 in --muted (5.8:1 on --sunk) */
+   areas dimmed in dark); the green play / pause unchanged; 「AI 合成」 in --muted (6.7:1 on --sunk) */
 @media (prefers-color-scheme:dark){
   .mini-player{background:var(--sunk);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4)}
   :root .mini-player .ai-voice-note{color:var(--muted);opacity:1}  /* over 99-ai-mark.css's inherit + .78 */

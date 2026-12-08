@@ -11,21 +11,21 @@
   border:0;background:none;width:100%;text-align:left;font:inherit;cursor:pointer}
 .mrow:hover,.grow:hover{background:var(--sunk)}
 .mrow .t,.grow .t{display:grid;gap:2px;min-width:0}
-.mrow .t b{font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow .t b{font-size:var(--t-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mrow .t .tiny{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mrow .go,.grow .go,.notice .go{color:var(--muted);font-size:20px}
+.mrow .go,.grow .go,.notice .go{color:var(--muted);font-size:calc(20px*var(--tz))}
 .mrow.more b{color:var(--green-ink)}
 .mrow:not(:has(.pill)){/* compat-ok: before iOS 15.4 a row without a tag keeps an empty narrow column */grid-template-columns:minmax(0,1fr) 14px}
 .mlist+.tiny{margin-top:8px}
 @media (hover:none){.mrow:hover,.grow:hover{background:none}}
 /* the single notice slot */
 .notice.guide-hint{display:grid;grid-template-columns:minmax(0,1fr) 14px;gap:10px;align-items:center;text-decoration:none;color:inherit}
-.notice.guide-hint b{font-size:15.5px}
+.notice.guide-hint b{font-size:var(--t-body)}
 .gsec{margin-top:22px}
-.ghead{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.04em;margin:0 12px 6px}
+.ghead{font-size:var(--t-note);font-weight:600;color:var(--muted);letter-spacing:.04em;margin:0 12px 6px}
 .grow{position:relative;grid-template-columns:auto minmax(0,1fr) 14px}
 /* 简洁化 (the user's pick, 2026-11-25): rows are told apart by their height and the space between, no line between them */
-.grow .t{font-size:15.5px}
+.grow .t{font-size:var(--t-body)}
 .grow .v{justify-self:end;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .grow:disabled{cursor:default;color:inherit}
 .grow:disabled .go{visibility:hidden}
@@ -33,7 +33,7 @@
 .gfoot{margin:6px 12px 0}
 .grow.danger{grid-template-columns:minmax(0,1fr);justify-items:center;color:var(--red);font-weight:600}
 /* a folded card: its summary is the heading, a chevron turns when it opens */
-details.fold>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;list-style:none;padding:0 26px 0 0;color:inherit;position:relative;min-height:24px;font-size:15.5px}
+details.fold>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;list-style:none;padding:0 26px 0 0;color:inherit;position:relative;min-height:24px;font-size:var(--t-body)}
 details.fold>summary::-webkit-details-marker{display:none}
 details.fold>summary::after{content:"";position:absolute;right:6px;top:6px;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s var(--ease)}
 details.fold[open]>summary::after{transform:rotate(225deg);top:10px}
@@ -41,7 +41,7 @@ details.fold[open]>summary{margin-bottom:12px}
 /* 单词: a row of tools, the stats folded, one row per word (its sentence and curve are on the card's sheet) */
 .tools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .tools a,.tools button{display:grid;justify-items:center;align-content:center;gap:4px;min-height:66px;padding:8px 2px;border:0;border-radius:12px;background:var(--paper);
-  color:var(--ink2);font:inherit;font-size:12.5px;text-decoration:none;cursor:pointer}
+  color:var(--ink2);font:inherit;font-size:var(--t-note);text-decoration:none;cursor:pointer}
 .tools a:hover,.tools button:hover{background:var(--sunk)}
 .tools svg{width:22px;height:22px;fill:none;stroke:var(--green-ink);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tools span{white-space:nowrap}
@@ -51,7 +51,7 @@ details.fold[open]>summary{margin-bottom:12px}
 .xlist>.xrow+.xrow::before{content:"";position:absolute;left:10px;right:10px;top:-1px;height:1px;background:var(--line)}
 .xrow:hover{background:var(--sunk)}
 .xrow .t{display:grid;gap:1px;min-width:0}
-.xrow .x{font-family:var(--serif);font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xrow .x{font-family:var(--serif);font-size:calc(17px*var(--tz));font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xrow .tiny{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (hover:none){.xrow:hover{background:none}.tools a:hover,.tools button:hover{background:var(--paper)}}
 /* 图谱: one level open at a time; a folded level is a bar with its count */
@@ -77,7 +77,7 @@ details.preread>summary .tiny{flex-basis:100%}
 .origin-rules{margin:0;padding-left:1.2em;display:grid;gap:4px}
 @media (max-width:959px){.study-head[data-at=check] .origin,.study-head[data-at=output] .origin{display:none}}
 /* on the home screen: two numbered steps, the share icon drawn as the phone shows it */
-.isteps{margin:0;padding-left:1.4em;display:grid;gap:10px;font-size:15px;line-height:1.6}
+.isteps{margin:0;padding-left:1.4em;display:grid;gap:10px;font-size:var(--t-body);line-height:1.6}
 .ishare{width:20px;height:20px;vertical-align:-4px;fill:none;stroke:var(--accent,#0a84ff);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* 复读: how many times each sentence, and the pause after it */
 .loopbar{display:grid;gap:8px;margin-top:10px}
@@ -90,7 +90,7 @@ details.preread>summary .tiny{flex-basis:100%}
 /* 每周目标 on 今日: a button (a tap changes the goal); today's day marked; the goal reached in green */
 .wk .week span.today{outline:1.5px solid var(--green);outline-offset:1px}
 /* 存到手机 on a material's page */
-.offk{display:inline-flex;align-items:center;font-size:13.5px;min-height:24px}
+.offk{display:inline-flex;align-items:center;font-size:var(--t-sub);min-height:24px}
 .offk .offi{width:15px;height:15px;margin-right:3px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .origin .offk{margin-left:4px}  /* on the source line: the icon sets it apart from 怎么写的 */
 .offk.on{color:var(--green-ink)}

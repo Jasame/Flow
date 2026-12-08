@@ -26,6 +26,21 @@
 .btn,.icon-btn,.ans,.opt,.chip,.rate button,.mini,.steps button{transition:transform .12s var(--ease),background .2s,border-color .2s,color .2s,box-shadow .2s}
 .btn:active,.icon-btn:active,.opt:active,.chip:active,.rate button:active,.steps button:active{transform:scale(.97)}
 .mini:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+/* 舒适度 F0 (the user's pick 2026-12-08): everything that can be pressed answers the press. A row or a bottom-bar cell
+   goes a shade darker (a row that shrank would shift its text), a tappable white card shrinks a hair; buttons and
+   chips above already do. Under reduced motion a card changes shade instead of size.
+   Later files reset :hover on touch screens (@media (hover:none){.mrow:hover{background:none}} and the like), and
+   Chrome on Android sets :hover together with :active, so these have to outrank a plain .x:hover: the row list is
+   one :is() (it takes the weight of its heaviest entry, button.grow:not(:disabled)), the cards are written under main.
+   --line, not --sunk: with a mouse the row is already --sunk from :hover. A <div class="grow"> is a holder, not a row. */
+:is(.mrow,a.grow,label.grow,button.grow:not(:disabled),.nrow,.serial .ep):active{background:var(--line)}
+.tabs a:not([aria-current=page]):active{background:var(--sunk)}
+.hist-row:active{opacity:.6}  /* no side padding: a darker strip would touch the text */
+.bookc,.place-cta,.tile,.tv-week,.lib-way,.lib-ser,.iw-row,.iw-entry,.ielts-entry,.cls-row,.cls-week-item{transition:transform .12s var(--ease)}
+main :is(.mini,.bookc,.place-cta,.tile,.tv-week,.lib-way,.lib-ser,.iw-row,.iw-entry,.ielts-entry,.cls-row,.cls-week-item):active{transform:scale(.985)}
+@media (prefers-reduced-motion:reduce){
+  main :is(.mini,.bookc,.place-cta,.tile,.tv-week,.lib-way,.lib-ser,.iw-row,.iw-entry,.ielts-entry,.cls-row,.cls-week-item):active{transform:none;background:var(--sunk)}
+}
 
 /* header auto-hides while reading (focus mode) */
 /* Hide by moving the sticky bar's offset, not with transform: a transformed bar would carry the fixed
@@ -68,7 +83,7 @@
 @keyframes star{0%{transform:scale(.6) rotate(-20deg)}70%{transform:scale(1.25) rotate(8deg)}100%{transform:none}}
 .badge.bump,.tabs a.bump svg{animation:bump .5s var(--ease-spring)}
 @keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
-.flyer{position:fixed;z-index:90;pointer-events:none;font-family:var(--serif);font-weight:700;color:var(--green-ink);background:var(--green-soft);border:1px solid var(--green-line);border-radius:99px;padding:4px 10px;font-size:14px;transition:transform .6s var(--ease),opacity .6s var(--ease);white-space:nowrap}
+.flyer{position:fixed;z-index:90;pointer-events:none;font-family:var(--serif);font-weight:700;color:var(--green-ink);background:var(--green-soft);border:1px solid var(--green-line);border-radius:99px;padding:4px 10px;font-size:var(--t-sub);transition:transform .6s var(--ease),opacity .6s var(--ease);white-space:nowrap}
 
 /* review */
 .review .gap{transition:color .3s,background .3s,border-color .3s}
@@ -89,32 +104,32 @@
 
 /* reasons & badges */
 .reasons{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.reason{font-size:12.5px;color:var(--green-ink);background:var(--green-soft);border-radius:8px;padding:3px 8px}
+.reason{font-size:var(--t-note);color:var(--green-ink);background:var(--green-soft);border-radius:8px;padding:3px 8px}
 .pill.feat{background:var(--ink);color:var(--bg)}
-.title-en{font-family:var(--serif);color:var(--muted);font-size:15.5px;font-style:italic}
+.title-en{font-family:var(--serif);color:var(--muted);font-size:var(--t-body);font-style:italic}
 
 /* summary / expressions */
 details.guide{background:var(--sunk);border-radius:12px;padding:10px 14px;margin-bottom:14px}
-details.guide summary{cursor:pointer;font-weight:600;font-size:14px;list-style:none}
+details.guide summary{cursor:pointer;font-weight:600;font-size:var(--t-sub);list-style:none}
 details.guide summary::-webkit-details-marker{display:none}
 details.guide summary::after{content:'＋';float:right;color:var(--muted);transition:transform .2s}
 details.guide[open] summary::after{transform:rotate(45deg)}
-details.guide p{margin:8px 0 0;font-size:15px}
+details.guide p{margin:8px 0 0;font-size:var(--t-body)}
 .expr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--paper)}
-.expr .e{font-family:var(--serif);font-weight:700;font-size:17px}
-.expr .m{font-size:14px}
-.expr .n{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.expr .e{font-family:var(--serif);font-weight:700;font-size:calc(17px*var(--tz))}
+.expr .m{font-size:var(--t-sub)}
+.expr .n{grid-column:1/-1;font-size:var(--t-note);color:var(--muted)}
 .mark-expr{background:linear-gradient(transparent 62%,var(--green-soft) 62%);background:linear-gradient(transparent 62%,color-mix(in srgb,var(--green) 28%,transparent) 62%);border-radius:2px}
 
 /* knowledge graph */
 .st{--c:var(--st-untouched)}
 .st-met{--c:var(--st-met)}.st-used{--c:var(--st-used)}.st-tried{--c:var(--st-tried)}.st-solid{--c:var(--st-solid)}.st-watch{--c:var(--st-watch)}
-.node-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--paper);border-radius:99px;padding:4px 10px 4px 8px;font-size:13px;text-decoration:none;font-weight:600}
+.node-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--paper);border-radius:99px;padding:4px 10px 4px 8px;font-size:var(--t-note);text-decoration:none;font-weight:600}
 .node-chip::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--c)}
 .node-chip:hover{border-color:var(--c)}
 .knote{display:grid;gap:6px;padding:12px 14px;border-radius:12px;background:var(--sunk)}
 .knote q{font-family:var(--serif);font-style:italic;quotes:none}
-.glegend{display:flex;flex-wrap:wrap;gap:10px 14px;justify-content:center;font-size:12.5px;color:var(--muted);margin:10px 0 4px}
+.glegend{display:flex;flex-wrap:wrap;gap:10px 14px;justify-content:center;font-size:var(--t-note);color:var(--muted);margin:10px 0 4px}
 .glegend span{display:inline-flex;align-items:center;gap:6px}
 .glegend span::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--c)}
 .topic-list{display:grid;gap:10px}
@@ -122,18 +137,18 @@ details.guide p{margin:8px 0 0;font-size:15px}
 .topic .nodes{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .gsum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .gsum div{text-align:center;padding:10px 4px;border-radius:12px;background:var(--sunk)}
-.gsum b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.gsum b{display:block;font-size:calc(20px*var(--tz));font-variant-numeric:tabular-nums}
 .gsum span{font-size:11.5px;color:var(--muted)}
 .gbar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line);margin-top:10px}
 .gbar i{display:block;height:100%;background:var(--c);transition:width .6s var(--ease)}
-.ex-quote{font-family:var(--serif);font-size:16.5px;border-left:3px solid var(--green);padding:4px 0 4px 12px;text-decoration:none;display:block}
+.ex-quote{font-family:var(--serif);font-size:calc(16.5px*var(--tz));border-left:3px solid var(--green);padding:4px 0 4px 12px;text-decoration:none;display:block}
 
 /* AI explain */
 .explain{display:grid;gap:12px}
-.explain .tr{font-size:16.5px}
+.explain .tr{font-size:calc(16.5px*var(--tz))}
 .explain .pt{display:grid;gap:4px;padding:10px 12px;border-radius:12px;background:var(--sunk)}
 .explain .pt b{font-family:var(--serif)}
-.explain .frame{font-family:var(--serif);font-size:17px;font-weight:700;color:var(--green-ink)}
+.explain .frame{font-family:var(--serif);font-size:calc(17px*var(--tz));font-weight:700;color:var(--green-ink)}
 .sent-tools{display:inline-flex;gap:4px;vertical-align:middle}
 .used-well{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 
@@ -145,6 +160,6 @@ main>.section,main>*+.section{margin-top:28px}
 .gsum .st b{color:var(--c)}
 .brand em{display:none}
 .voices{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.chip.small{padding:6px 12px;font-size:13.5px}
+.chip.small{padding:6px 12px;font-size:var(--t-sub)}
 .chip[disabled]{opacity:.4;cursor:not-allowed}
 

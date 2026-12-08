@@ -6,10 +6,10 @@
 /* a finger-sized place to tap, the layout unchanged (as .hit44) */
 .ai-mark::after,.ai-voice-note::after{content:"";position:absolute;left:50%;top:50%;min-width:32px;min-height:32px;width:100%;height:100%;transform:translate(-50%,-50%)}
 .ai-mark:focus-visible,.ai-voice-note:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:4px}
-.ai-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;line-height:1.5;color:var(--muted)}
+.ai-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--t-note);line-height:1.5;color:var(--muted)}
 .result>.ai-line:first-child,.card>.ai-line:first-child{margin-bottom:2px}
 .ai-tip{position:fixed;z-index:90;max-width:min(300px,calc(100vw - 16px));padding:8px 11px;border-radius:10px;background:var(--ink);color:var(--bg);
-  font-size:13.5px;line-height:1.5;box-shadow:var(--shadow);pointer-events:none}
+  font-size:var(--t-sub);line-height:1.5;box-shadow:var(--shadow);pointer-events:none}
 /* 喇叭多、要滚动的地方每个喇叭右上一个淡淡的「AI」aiBadge()（10px 加粗，同样的灰，对比度 ≥3:1）。读屏读按钮自己的名字
    「……（AI 朗读）」，角标对读屏隐藏。 */
 .ai-voice-note.tc{display:flex;justify-content:center}  /* a line of its own, the badge in the middle (发音入门, 72-sounds.js) */

@@ -1,6 +1,6 @@
 /* 年龄段 (81-privacy.js): three chips (radio buttons) and, under 14, the guardian's agreement */
 .agefs{border:0;margin:0;padding:0;display:grid;gap:8px;min-width:0}
-.agefs legend{padding:0;margin-bottom:6px;font-weight:600;font-size:14.5px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.agefs legend{padding:0;margin-bottom:6px;font-weight:600;font-size:var(--t-sub);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .agefs legend .hint{font-weight:400}
 .agechip{display:inline-flex;align-items:center;cursor:pointer;min-height:40px}
 .agechip input{position:absolute;opacity:0;width:1px;height:1px}
@@ -20,7 +20,7 @@
 /* 《用户协议》《隐私和数据》 over the page (81-privacy.js docOver): above the sign-up sheet, under the toast */
 .doc-over{position:fixed;inset:0;z-index:70;background:var(--bg);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 16px calc(16px + var(--sab))}
 .doc-bar{position:sticky;top:0;display:flex;gap:10px;align-items:center;padding:calc(10px + var(--sat)) 0 10px;background:var(--bg);border-bottom:1px solid var(--line);z-index:1}
-.doc-bar b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-bar b{font-size:var(--t-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .doc-body{max-width:720px;margin:12px auto 0}
 .doc-foot{max-width:720px;margin:20px auto 0}
 .doc-body [id]{scroll-margin-top:72px}
@@ -55,7 +55,7 @@
 .aiq-bar.low::-webkit-progress-value{background:var(--amber)}
 .aiq-bar.low::-moz-progress-bar{background:var(--amber)}
 .aiq-kinds{list-style:none;margin:0;padding:0}
-.aiq-kinds li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:15px}
+.aiq-kinds li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:var(--t-body)}
 
 /* 数据存放 page (81-privacy.js storageView): the long note on the storage folds under one quiet line */
 .sto-why{margin-top:2px}

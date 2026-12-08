@@ -1,10 +1,10 @@
 /* ---- 今日好句 (r27): the sentence, what it means, where it is from, 听一遍 · 跟读 · 收藏 ----
    Opened in place from its row under 还有时间的话 (列表), or the whole of its card (卡片): 97-today-views.css lays those out. */
 .lc-body{display:grid;gap:8px}
-.lc-en{margin:2px 0 0;font-family:var(--serif);font-size:22px;line-height:1.4;font-weight:500;color:var(--ink);overflow-wrap:anywhere}
-.lc-en.long{font-size:19px}
+.lc-en{margin:2px 0 0;font-family:var(--serif);font-size:calc(22px*var(--tz));line-height:1.4;font-weight:500;color:var(--ink);overflow-wrap:anywhere}
+.lc-en.long{font-size:calc(19px*var(--tz))}
 .lc-en b{font-weight:600;background:linear-gradient(transparent 62%,var(--mark) 0)}
-.lc-zh{margin:0;font-size:14.5px;line-height:1.6;color:var(--ink2)}
+.lc-zh{margin:0;font-size:var(--t-sub);line-height:1.6;color:var(--ink2)}
 .lc-note{margin:0}
 .lc-src{margin:0;color:var(--muted);line-height:1.5}
 .lc-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
@@ -19,4 +19,4 @@
 .lc-sh .btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 .lc-out .miss{color:var(--red);text-decoration:underline wavy}
 .lc-out:empty{display:none}
-.lc-score{font-size:20px;font-variant-numeric:tabular-nums;color:var(--green-ink);margin-right:2px}
+.lc-score{font-size:calc(20px*var(--tz));font-variant-numeric:tabular-nums;color:var(--green-ink);margin-right:2px}

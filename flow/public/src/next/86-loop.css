@@ -1,15 +1,15 @@
 /* ---------- learning loop: grammar re-checks, starting check, exam practice, serial stories ---------- */
 .due-tag{color:var(--amber);font-weight:700}
 .place-cta{display:grid;gap:4px;text-decoration:none;color:inherit;padding:14px 16px}
-.place-cta b{font-size:15px}
+.place-cta b{font-size:var(--t-body)}
 .place-link{display:inline-block;margin-top:4px}
-.place .q .prompt{font-size:18px;line-height:1.5}
+.place .q .prompt{font-size:calc(18px*var(--tz));line-height:1.5}
 .ans.chosen{border-color:var(--ink2);background:var(--sunk)}
 .pl-bands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .pl-band{display:grid;gap:2px;justify-items:center;padding:10px 4px;border-radius:12px;background:var(--green-soft);color:var(--green-ink)}
 .pl-band.low{background:var(--sunk);color:var(--muted)}
-.pl-band b{font-size:13px}
-.pl-band span{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.pl-band b{font-size:var(--t-note)}
+.pl-band span{font-size:calc(18px*var(--tz));font-weight:700;font-variant-numeric:tabular-nums}
 details>summary{cursor:pointer;padding:8px 0;color:var(--ink2)}
 details[open]>summary{margin-bottom:8px}
 /* the series link in an episode's header is a real tap target */
@@ -20,11 +20,11 @@ details[open]>summary{margin-bottom:8px}
 .exam-bar .clock.late{color:var(--red)}
 .exam-part{display:grid;gap:12px}
 .exam-part>h2{margin-top:8px}
-.exam-part h3{font-size:16px;margin:8px 0 0}
-.exam-passage{font-family:var(--serif);font-size:17px;line-height:1.75;white-space:pre-line}
+.exam-part h3{font-size:var(--t-body);margin:8px 0 0}
+.exam-passage{font-family:var(--serif);font-size:calc(17px*var(--tz));line-height:1.75;white-space:pre-line}
 .exam-score{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .exam-score div{display:grid;gap:2px;padding:12px 8px;border-radius:12px;background:var(--sunk);text-align:center}
-.exam-score b{font-size:22px;font-variant-numeric:tabular-nums}
+.exam-score b{font-size:calc(22px*var(--tz));font-variant-numeric:tabular-nums}
 .exam-hist{display:flex;gap:6px;align-items:flex-end;height:56px}
 .exam-hist i{flex:1;min-width:6px;max-width:28px;border-radius:4px 4px 0 0;background:var(--green-line)}
 .exam-hist i:last-child{background:var(--green)}
@@ -32,11 +32,11 @@ details[open]>summary{margin-bottom:8px}
 .serial{display:grid;gap:10px}
 .serial .ep{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 8px;border-radius:12px;text-decoration:none;color:inherit}
 .serial .ep:hover{background:var(--sunk)}
-.serial .ep .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;background:var(--sunk)}
+.serial .ep .n{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:var(--t-note);font-weight:700;background:var(--sunk)}
 .serial .ep.done .n{background:var(--fill);color:var(--on-fill)}
 .serial .ep.next .n{box-shadow:0 0 0 2px var(--green)}
 .serial .ep .t{display:grid;gap:2px;min-width:0}
-@media (max-width:420px){.pl-bands{gap:6px}.pl-band span{font-size:16px}}
+@media (max-width:420px){.pl-bands{gap:6px}.pl-band span{font-size:var(--t-body)}}
 @media (hover:none){.serial .ep:hover{background:none}}
 /* 起点小测's first page on a short screen (Safari's toolbars showing: 375×553): 「开始」 above the tab bar (B8 audit) */
 @media (max-height:620px){

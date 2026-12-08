@@ -9,7 +9,7 @@
 /* 40 px to tap, but no taller a row than the logo's: the bar keeps its height on every page (a back button made it
    12 px taller, which pushed one-screen pages past the screen — the owner's iPhone, 2026-11-25) */
 .back-btn{display:inline-flex;align-items:center;gap:2px;min-height:40px;min-width:44px;padding:4px 10px 4px 4px;margin:-6px 0 -6px -6px;border:0;border-radius:10px;
-  background:transparent;color:var(--green-ink);font:600 16px/1 var(--sans);cursor:pointer}
+  background:transparent;color:var(--green-ink);font:600 var(--t-body)/1 var(--sans);cursor:pointer}
 .back-btn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .back-btn:active{background:var(--green-soft)}
 /* the keyboard: the sheet stands on it; the page has room below to bring a field's button above it */
@@ -21,9 +21,9 @@ body.kb-room{padding-bottom:max(60vh,calc(var(--kb,0px) + 16px))}
 /* a new version waiting (04-home-app.js): one line just under the top bar, clear of 返回 */
 .update-bar{position:fixed;z-index:70;top:calc(var(--sat) + 64px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;
   max-width:calc(100vw - 24px);background:var(--ink);color:var(--bg);border-radius:99px;box-shadow:var(--shadow);padding:2px}
-.update-bar button{border:0;background:transparent;color:inherit;font:600 14px/1 var(--sans);min-height:40px;cursor:pointer}
+.update-bar button{border:0;background:transparent;color:inherit;font:600 var(--t-sub)/1 var(--sans);min-height:40px;cursor:pointer}
 .update-bar .ub-go{padding:0 8px 0 16px;white-space:nowrap}
-.update-bar .ub-x{min-width:40px;font-size:18px;opacity:.85}
+.update-bar .ub-x{min-width:40px;font-size:calc(18px*var(--tz));opacity:.85}
 /* phones, once in the app (B9's batch 1, the user 2026-11-26; 04-home-app.js homeBack sets html.bar-off): no 「语流 Flow」
    bar, the page starts under the status bar; the bar stays for 返回 in the home-screen app and on the first-visit page */
 @media (max-width:959px){
@@ -46,6 +46,6 @@ body.kb-room{padding-bottom:max(60vh,calc(var(--kb,0px) + 16px))}
 /* next.html's 「正在打开…」 when no page is ever drawn over it (a browser too old to read next.js, a boot error, a very
    slow network): after 12 s a few lines say what to do. No script: it has to work where next.js does not run. The
    first page drawn replaces all of #view, this too. */
-.boot-help{visibility:hidden;opacity:0;max-width:30em;margin:0 auto;padding:0 16px;text-align:center;color:var(--ink2);font-size:15px;line-height:1.6;animation:boot-help .3s 12s forwards}
+.boot-help{visibility:hidden;opacity:0;max-width:30em;margin:0 auto;padding:0 16px;text-align:center;color:var(--ink2);font-size:var(--t-body);line-height:1.6;animation:boot-help .3s 12s forwards}
 .boot-help p{margin:0 0 8px}
 @keyframes boot-help{to{visibility:visible;opacity:1}}
