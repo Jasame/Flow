@@ -2051,3 +2051,10 @@
   - #719 雅思写作练习：没登录也能看题目和写，交的时候再登录（测试）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48043079053
+
+### b251 · 2026-12-08 19:00
+- main `44dd4ca`，构建 `52e2afa`
+- 新合并的 PR（自 b250 起）：
+  - #713 查词候选框改成实色白块，不再被下面的内容盖住；测试拦住没定义的 CSS 变量（单词）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48045333853
