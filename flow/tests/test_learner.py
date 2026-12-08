@@ -362,4 +362,10 @@ class QARound2Tests(LearnerModelTests):
     def test_beginner_hard_words_and_stable_picks(self):
         self.assertNotIn('forty', nx.material(self.c, None, PID, 'A2')[0]['hard'])
         guest = nx.home(self.c, None, 'B2', ['science'])['today'][0]['id']
-        self.assertEqual(nx.home(self.c, 1)['today'][0]['id'], guest)  # same level and topics: signing in keeps today's pick
+        # same level and topics: signing in keeps today's pick, unless the learner's 学习目的 put another text first (learner 1
+        # prepares for an exam in 15 minutes a day: some days a text of an exam's kind goes first, with that reason). Which day
+        # it is decides that, so the test says what may differ and not which text comes first.
+        mine = nx.home(self.c, 1)['today']
+        if mine[0]['id'] != guest:
+            self.assertEqual(mine[0]['reasons'][:1], [nx.GOAL_REASON['exam']])
+            self.assertIn(guest, [x['id'] for x in mine])
