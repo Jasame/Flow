@@ -188,6 +188,7 @@
     // no words yet (a new account): the block above says how to start; counts of 0, a search box and filters wait for words
     const none = !o.total;
     view.innerHTML = `<div class="wp-head"><h1 class="h1">单词</h1>${none ? '' : `<span class="wp-sub">共 ${o.total} 个 · 已掌握 ${o.mastered}</span>`}</div>
+      ${lookupBox('', 'wpLookup')}
       ${today}
       <nav class="tools wp-tools" aria-label="单词工具">${WORD_TOOLS.map(([to, label, icon]) => `${to[0] === '#' ? `<a href="${to}" data-tap="${TAP[to]}">` : `<button type="button" id="${to}" data-tap="${TAP[to]}">`}
         ${fi(icon)}<span>${label}</span>${to[0] === '#' ? '</a>' : '</button>'}`).join('')}</nav>
@@ -203,6 +204,7 @@
         <div class="seg wp-filt" role="group" aria-label="筛选">${[['', '全部'], ['word', '单词'], ['phrase', '表达']].map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>
       <div id="listSlot">${listHTML(list, q, page, f)}</div>`}
       ${o.total ? '<p class="tc"><button class="link small wp-link" type="button" id="wbExport" data-tap="words-export">导出单词本：Excel 表格或 Anki ›</button></p>' : ''}`;
+    bindLookupBox(document.getElementById('wpLookup'));  // 查词 (51-lookup.js)
     // from 1200 wide (99-wide.css): 今天要背 and the book on the left, staying in view; the tools, the stats and the word
     // list on the right. Only with a plan and words: otherwise the page is short enough as one column
     document.body.classList.toggle('wide-words', !!(o.plan && !none));  // route() takes it off again (clearWide)
@@ -345,7 +347,7 @@
     const col = xs.filter(x => x.kind === 'colloc'), near = xs.filter(x => x.kind === 'near'), SHOW = { colloc: 3, near: 2 };
     const part = (g, kind, title) => g.length ? `<div class="xtra-h" data-xk="${kind}">${title}</div><ul class="xtra" data-xk="${kind}">${g.map(li).join('')}</ul>` : '';
     const more = col.slice(SHOW.colloc).length + near.slice(SHOW.near).length;
-    return `<section class="xtra-wrap" aria-label="常用搭配和近义、易混词（AI 生成）"><p class="xtra-ai">常用搭配和近义、易混词 · AI 生成，仅供参考</p>
+    return `<section class="xtra-wrap" aria-label="常用搭配和近义、易混词（AI 生成）"><p class="xtra-ai">常用搭配和近义、易混词 ${aiTag()}</p>
       ${part(col.slice(0, SHOW.colloc), 'colloc', '常用搭配')}${part(near.slice(0, SHOW.near), 'near', '近义和易混词')}
       ${more ? `<details class="xtra-more"><summary>更多 ${more} 条</summary>${part(col.slice(SHOW.colloc), 'colloc', '常用搭配')}${part(near.slice(SHOW.near), 'near', '近义和易混词')}</details>` : ''}
       <div class="xtra-foot"><button class="link small xbad-open" type="button">有不对的？</button><a class="link small" href="#/guide/ai-service">AI 服务说明</a></div></section>`;

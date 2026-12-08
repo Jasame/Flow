@@ -184,6 +184,10 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
         c.execute('ALTER TABLE next_profiles ADD COLUMN identity TEXT')
         c.execute('ALTER TABLE next_profiles ADD COLUMN grade INTEGER')
         c.execute('ALTER TABLE next_profiles ADD COLUMN grade_set TEXT')
+    if 'exam_target' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        # 雅思备考 (ielts/split.md 1a): the target band, {"overall": 7.0, "skills": {...}} (exam_sprint.parse_target), for
+        # IELTS only; nothing else is asked (no country, school or visa)
+        c.execute('ALTER TABLE next_profiles ADD COLUMN exam_target TEXT')
     if 'prefs' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 使用习惯 (PREFS), a JSON object
         c.execute("ALTER TABLE next_profiles ADD COLUMN prefs TEXT NOT NULL DEFAULT '{}'")
     if 'personalize' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
@@ -617,7 +621,8 @@ def profile(c, uid):
             'lang': r['lang'] if 'lang' in r.keys() and r['lang'] in LANGS else 'zh',
             'prefs': _prefs(r['prefs'] if 'prefs' in r.keys() else None),
             'personalize': bool(r['personalize']) if 'personalize' in r.keys() else True,
-            **(_identity(r) if phase1() else {})}
+            **(_identity(r) if phase1() else {}),
+            **({'exam_target': __import__('exam_sprint').target_of(r)} if ielts() else {})}
 
 
 # ---------- 你现在是…… (路径 × 场景 第一期 1a; the user, 2026-12-01; D2's notes) ----------
@@ -785,7 +790,13 @@ def save_profile(c, uid, data):
         put_identity(c, uid, data.get('identity'), data.get('grade'))
     # the exam goal (考试冲刺) in the same call, when it changed (an exam whose date has passed does not block other settings)
     if 'exam' in data and ((data.get('exam') or None), (data.get('exam_date') or None)) != (old.get('exam'), old.get('exam_date')):
-        out, code = sp.set_goal(c, uid, {'exam': data.get('exam') or '', 'date': data.get('exam_date') or ''})
+        out, code = sp.set_goal(c, uid, {'exam': data.get('exam') or '', 'date': data.get('exam_date') or '',
+                                         **({'target': data['exam_target']} if 'exam_target' in data else {})})
+        if code != 200:
+            c.commit()
+            return out, code
+    elif ielts() and 'exam_target' in data and sp.target_changed(data['exam_target'], old.get('exam_target')):  # 雅思目标分 alone
+        out, code = sp.set_target(c, uid, data['exam_target'])
         if code != 200:
             c.commit()
             return out, code
@@ -1802,8 +1813,15 @@ def save_card(c, uid, data):
     # separate steps let both see no card and the second insert hit UNIQUE(user_id, norm), a 500 (语流 02, 2026-11-25).
     c.execute('INSERT INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due) VALUES(?,?,?,?,?,?,?,?,?) '
               "ON CONFLICT(user_id, norm) DO UPDATE SET meaning=CASE WHEN excluded.meaning!='' THEN excluded.meaning ELSE meaning END, "
-              "context=CASE WHEN excluded.context!='' THEN excluded.context ELSE context END",
+              "context=CASE WHEN excluded.context!='' THEN excluded.context ELSE context END, "
+              "pack=CASE WHEN excluded.context!='' THEN excluded.pack ELSE pack END",  # the text a new sentence came from
               (uid, text, norm, meaning, context, pack, kind, now, tomorrow))
+    # the meaning written by AI (查词's 「让 AI 解释」): kept on the card, so an export can say so; a meaning saved later
+    # from elsewhere (the dictionary, the text's own gloss) takes the mark away
+    if meaning:
+        flag = "json_set(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning', 1)" if data.get('ai') is True else \
+            "json_remove(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning')"
+        c.execute(f"UPDATE next_cards SET extra={flag} WHERE user_id=? AND norm=? AND COALESCE(source, '')!='mistake'", (uid, norm))
     c.commit()
     row = c.execute('SELECT id, created FROM next_cards WHERE user_id=? AND norm=?', (uid, norm)).fetchone()
     return {'card': card(c, uid, row['id']), 'existing': row['created'] != now}, 200  # this save made it, or it was there
@@ -2451,11 +2469,13 @@ def get(c, uid, path, q):
         return __import__('ability_radar').radar(c, uid), 200
     if path == '/api/next/path':  # 路径 (路径 × 场景 第一期: the 内测版 only)
         return (__import__('ability_radar').path(c, uid), 200) if phase1() else PHASE1_OFF
+    if path == '/api/next/ielts/writing':  # 雅思写作练习的题目 (雅思备考: the 内测版 only)
+        return __import__('writing_service').ielts_list(c, uid) if ielts() else IELTS_OFF
     if path == '/api/next/assess/test':
         return __import__('ability_radar').comprehension_test(c, uid, one('kind'))
     if path == '/api/next/assess/task':
         return __import__('ability_radar').task(c, uid, one('kind'))
-    if path == '/api/next/exam/goal':
+    if path in ('/api/next/exam/goal', '/api/next/ielts/home'):
         return __import__('exam_sprint').get(c, uid, path, q)
     return None
 
@@ -2485,6 +2505,8 @@ def post_public(c, uid, path, data):
         return listen_check(c, uid, data)
     if path == '/api/next/vocab/test':
         return __import__('vocab_service').score_test(c, uid, data)
+    if path in ('/api/next/lookup/find', '/api/next/lookup/suggest'):  # 查词 (word_lookup.py): the dictionary, guests too
+        return __import__('word_lookup').post(c, uid, path, data)
     if path == '/api/next/node/answer':
         return node_answer(c, uid, data)
     if path == '/api/next/placement':
@@ -2510,7 +2532,7 @@ def post_public(c, uid, path, data):
 
 AI_PATHS = ('/api/next/assess/speaking', '/api/next/assess/writing', '/api/next/rewrite', '/api/next/variant', '/api/next/explain', '/api/next/shadow', '/api/next/vocab/examples', '/api/next/import/enrich',
             '/api/next/retell', '/api/next/dialog', '/api/next/essay', '/api/next/translate/source', '/api/next/translate', '/api/next/say',
-            '/api/next/ielts', '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/prep', '/api/next/recite/check', '/api/next/history/resay', '/api/next/writing')
+            '/api/next/ielts', '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/prep', '/api/next/recite/check', '/api/next/history/resay', '/api/next/writing', '/api/next/lookup/ai', '/api/next/lookup/sense')
 
 
 def _two_lines():
@@ -2551,6 +2573,8 @@ def two_check(c, uid, data):
 
 
 def post(c, uid, path, data):
+    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag', '/api/next/lookup/sense', '/api/next/lookup/sense/flag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
+        return __import__('word_lookup').post(c, uid, path, data)
     if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
         return __import__('recite').post(c, uid, path, data)
     if path == '/api/next/two/ask':
@@ -2560,6 +2584,8 @@ def post(c, uid, path, data):
     if path in ('/api/next/class/create', '/api/next/class/rename'):
         ts = __import__('teacher_service')  # 老师账号: its own classes (teacher_service.py)
         return (ts.create_class if path.endswith('/create') else ts.rename_class)(c, uid, data)
+    if path == '/api/next/class/show':  # 让老师看到我练没练 (第一期): the learner's own switch, and the name the teacher sees
+        return __import__('class_service').set_show(c, uid, data) if phase1() else PHASE1_OFF
     if path == '/api/next/class/week':  # 班级本周练 (第一期): the teacher picks this week's, or takes it away
         return __import__('class_service').set_week(c, uid, data) if phase1() else PHASE1_OFF
     if path in ('/api/next/class/find', '/api/next/class/join', '/api/next/class/leave'):

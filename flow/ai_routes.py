@@ -35,7 +35,7 @@ TASKS = [  # kind, label, group (grading: marks what a learner wrote or said; co
     ('next-writing', '写作和邮件批改', 'grading'),
     ('next-two-check', '听两句·答一句批改', 'grading'), ('next-resay', '改后重说·AI 听写', 'grading'), ('next-two-ask', '听两句·出题', 'content'),
     ('next-recite-prep', '背稿·整理提纲', 'content'), ('next-recite', '背稿·脱稿诊断', 'grading'),
-    ('next-explain', '句子讲解', 'content'), ('next-variant', '难度改写', 'content'), ('next-examples', 'AI 例句', 'content'),
+    ('next-explain', '句子讲解', 'content'), ('next-variant', '难度改写', 'content'), ('next-examples', 'AI 例句', 'content'), ('next-lookup', '查词 AI 解释', 'content'), ('next-lookup-sense', '查词·词在这句里', 'content'),
     ('next-transsrc', '翻译原句', 'content'), ('next-enrich', '导入文章出题', 'content'), ('daily-news', '今日热点改写', 'content'),
     ('daily-topic', '今日一读（原创短文）', 'content'),
     ('context-help', '随堂提示', 'chat'), ('chat', '导师问答', 'chat'),
@@ -915,6 +915,10 @@ def tick(c, now=None):
             __import__('progress_service').prune(c, now)  # 周报的改错记录 180 天、写对的句子 90 天 (B7)
         except Exception as exc:  # noqa: BLE001 - never stops the site's loop (budget mails, the nightly check)
             print('progress prune:', type(exc).__name__, str(exc)[:120], flush=True)
+        try:
+            __import__('word_lookup').prune(c, now)  # 查词: each account's AI explanation counts, 3 days
+        except Exception as exc:  # noqa: BLE001
+            print('lookup prune:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
             __import__('relisten_service').heard_prune(c, now)  # 随身听「听过」180 天
         except Exception as exc:

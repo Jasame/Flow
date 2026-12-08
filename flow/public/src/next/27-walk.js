@@ -252,7 +252,7 @@
       const ms = navigator.mediaSession;
       if (!ms || MS.owner !== 'walk' || !window.MediaMetadata || this.shown === n.big) return;
       this.shown = n.big;
-      try { ms.metadata = new MediaMetadata({ title: zhEn(n.big), artist: zhEn('语流 · 今天的随身听 · AI 朗读', "Flow · Today's listening · AI voice") }); } catch (e) { /* ignore */ }
+      try { ms.metadata = new MediaMetadata({ title: zhEn(n.big), artist: zhEn('语流 · 今天的随身听 · AI 合成朗读', "Flow · Today's listening · AI-generated voice") }); } catch (e) { /* ignore */ }
     },
     cut() { this.span = null; },
     tick() {
@@ -367,7 +367,7 @@
         <div class="chips" role="group" aria-label="一节多长">${[10, 20].map(m => `<button class="chip" type="button" data-min="${m}" aria-pressed="${m === minutes}">约 ${m} 分钟</button>`).join('')}</div>
         <button class="btn primary block" type="button" id="wkGo">开始</button>
         <p class="small muted" id="wkSaid" role="status" aria-live="polite">${esc(said || '')}</p>
-        <span class="ai-mark">AI 朗读</span>
+        ${aiVoiceNote('AI 朗读', 'span')}
       </div>`;
     view.querySelectorAll('[data-min]').forEach(b => b.onclick = () => {
       minutes = Number(b.dataset.min); save('flow-walk-minutes', minutes);
@@ -413,7 +413,7 @@
         <div class="wk-times tiny muted"><span id="wkAt">0:00</span><span>${walkClock(d.duration)}</span></div>
         <div class="wk-keys">${side('wkPrev', '上一章节', '<path d="M7 6v12M19 6l-9 6 9 6z"/>')}<button class="wk-play" type="button" id="wkPlay"></button>${side('wkNext', '下一章节', '<path d="M17 6v12M5 6l9 6-9 6z"/>')}</div>
         <div class="wk-chs" role="group" aria-label="章节">${list.map((c, k) => `<button type="button" data-ch="${k}">${esc(c.title)}</button>`).join('')}</div>
-        <span class="ai-mark">AI 朗读</span>
+        ${aiVoiceNote('AI 朗读', 'span')}
       </section>
       <p class="small"><a class="link" href="#/walk/new" id="wkNew">换一节</a></p>`;
     const box = view.querySelector('#walkPlayer'), seek = box.querySelector('#wkSeek');

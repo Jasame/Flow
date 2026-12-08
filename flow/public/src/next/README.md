@@ -44,6 +44,7 @@ other part's names. `20`–`24` are consecutive slices of `study()` (the four le
 | `49-guide.js` | 操作指南: the in-site guide (table of contents, search, PDF link), rendered from `public/guide/guide.md` by `user_guide.py` |
 | `49-practice.js` | 练习 tab: every kind of practice grouped by skill, with one suggestion from the radar on top |
 | `50-words.js` | 单词 page, word cards, word-list import, plan, vocabulary test |
+| `53-recite.js` | 背稿 (the 内测版 only, recite.py): the texts being learnt, the paste screen, one text (today's task and why, each paragraph's level, the outline), one paragraph at its level 1–5 (`97-recite.css`) |
 | `60-review.js` | review session (keys, swipes, mistake cards) |
 | `70-learner.js` | ability profile, daily plan, level suggestion, microphone; the record key (`recBtn`, `REC_MARK`: 语流's mark, its waves move while recording, `97-rec-key.css`) |
 | `71-import.js` | 我的文章 |

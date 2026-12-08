@@ -10,6 +10,8 @@
     // 00-head.js: the four steps, AI marks (both languages, Chinese first), waiting, errors, the AI count
     '听': 'Listen', '读': 'Read', '理解': 'Check', '用出来': 'Use it',
     'AI 生成': 'AI 生成 · AI-generated',
+    // AI badges (00-head.js, 2026-12-08): the sentences in their bubble
+    '批改由 AI 生成，仅供参考。': 'Marked by AI; use it as a guide only.',
     '这部分由人工智能生成，可能有错，仅供参考': 'Written by AI. It may be wrong; use it as a guide only',
     '读音由 AI 合成': '读音由 AI 合成 · AI voice',
     '这段声音由人工智能合成，不是真人录音': 'This voice is made by AI, not recorded by a person',
@@ -202,7 +204,11 @@
     // 09-start.js: goal and level (first run, and 我的 → 学习目标)
     '学习目标和水平': 'Goal and level', '你学英语主要为了什么？': 'What are you learning English for?',
     '选一个，之后在「我的」里随时能改。': 'Pick one. You can change it anytime in Me.', '学英语主要为了什么': 'What you learn English for',
-    '准备哪个考试？': 'Which exam?', '考试日期（选填，不确定可以先空着）': 'Exam date (optional, leave it blank if unsure)',
+    '准备哪个考试？': 'Which exam?',
+    // 雅思目标分 (雅思备考 1a, 42-ielts-target.js)
+    '雅思目标分（选填）': 'IELTS target band (optional)', '不填': 'None',
+    '只用来排每周的练习、看离目标还有多远。分数都是语流的估算，不是官方成绩。': "Used only to plan your week and show how far you are from it. All bands are Flow's estimates, not official scores.",
+    '目标分要在 5.5 到 8 之间，半分一档': 'The target band is 5.5 to 8, in half bands', '目标分只给雅思用': 'A target band is for IELTS only', '考试日期（选填，不确定可以先空着）': 'Exam date (optional, leave it blank if unsure)',
     '想达到什么水平？': 'What level do you want to reach?',
     '现在的水平不用先测：文章先按比目标低一档挑，以后在「能力」里测一下就更准。': 'No test needed now: texts start one level below your goal. A test in Skills later makes it more accurate.',
     '一周大概能学几天？': 'How many days a week?',

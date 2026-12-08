@@ -97,6 +97,11 @@ def phonemes(word, lang):
     return _phon[k]
 
 
+def produce_id(pid, slow=''):
+    """The ProduceID in a narration file's AIGC label: flow-pack-<id>, or flow-pack-<s075|s060>-<id> for a slow one."""
+    return f'flow-pack-{slow}-{pid}' if slow else f'flow-pack-{pid}'
+
+
 def render(job):
     import numpy as np, soundfile as sf
     pid, key, sentences = job
@@ -146,6 +151,8 @@ def render(job):
     sf.write(wav, audio, sr, subtype='PCM_16')
     subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', str(wav), str(m4a)], check=True, capture_output=True)
     wav.unlink()
+    import aigc_label  # 隐式标识 (GB 45438 附录 E): the file says it was made by AI; tools/label_narration_audio.py labels older ones
+    m4a.write_bytes(aigc_label.mp4(m4a.read_bytes(), produce_id(pid)))
     meta.write_text(json.dumps({'v': 1, 'voice': key, 'duration': round(len(audio) / sr, 3), 'sentences': timeline,
                                 'speakers': {k: v[0] for k, v in speakers.items()}}, ensure_ascii=False, separators=(',', ':')))
     return pid, key, 'ok', time.time() - t0

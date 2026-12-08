@@ -235,6 +235,7 @@ flow/growth_service.py
 flow/guest_first.py
 flow/history_service.py
 flow/ielts_speaking.py
+flow/ielts_writing.py
 flow/import_service.py
 flow/knowledge_service.py
 flow/lab_service.py
@@ -382,6 +383,7 @@ flow/tests/test_beta_tools.py
 flow/tests/test_card_again.py
 flow/tests/test_channels.py
 flow/tests/test_chat.py
+flow/tests/test_class_show.py
 flow/tests/test_class_signup.py
 flow/tests/test_class_week.py
 flow/tests/test_classes.py
@@ -416,6 +418,7 @@ flow/tests/test_history.py
 flow/tests/test_identity_privacy.py
 flow/tests/test_ielts_bank.py
 flow/tests/test_ielts_speaking.py
+flow/tests/test_ielts_writing.py
 flow/tests/test_inapp_audio.py
 flow/tests/test_lab.py
 flow/tests/test_lab_jobs_privacy.py
@@ -480,6 +483,7 @@ flow/tests/test_welcome.py
 flow/tests/test_word_clip.py
 flow/tests/test_word_extras.py
 flow/tests/test_word_extras_card.py
+flow/tests/test_word_lookup.py
 flow/tests/test_wordbook_registry.py
 flow/tests/test_wordbooks.py
 flow/tests/test_wordbooks_open.py
@@ -503,6 +507,7 @@ flow/voice_eval.py
 flow/word_clip.py
 flow/word_extras.py
 flow/word_links.py
+flow/word_lookup.py
 flow/writing_service.py
 tests/test_release.py
 tools/build_ecdict_subset.py

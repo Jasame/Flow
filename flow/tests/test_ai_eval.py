@@ -329,7 +329,7 @@ class MarkedQuestionTests(unittest.TestCase):
             self.assertLessEqual(set(c.get('band', [])), bands, c['id'])
             self.assertLessEqual(set(c.get('flag', [])), set(ws.EMAIL_PARTS), c['id'])
             self.assertIsNone(ws._read({'type': c['type'], 'text': c['text'], 'task': c.get('task', '')})[3], c['id'])  # the site takes it
-        self.assertEqual({c['type'] for c in CASES['writing']['cases']}, set(ws.TYPES))
+        self.assertEqual({c['type'] for c in CASES['writing']['cases']}, set(ws.TYPES) - set(ws.IELTS))  # 雅思: the ielts group
         self.assertTrue(ai_eval.FLAKY <= {c['id'] for c in CASES['rewrite']} | {c['id'] for c in CASES['content']['explain']})
 
     def test_a_correction_must_touch_a_planted_error(self):
@@ -465,6 +465,70 @@ class MarkedTests(Site):
         with patch.object(chat_service, 'request_model', marker()):
             report = ai_eval.run(CASES, kinds=('assess', 'writing'), say=lambda *a: None, quick=True)
         self.assertEqual(report['items'], [])
+
+
+SENSE = CASES['sense']['cases']
+RIGHT = {'sense-bank-river': ('河岸', ''), 'sense-bank-money': ('银行', ''), 'sense-run-company': ('经营', ''),
+         'sense-put-off': ('推迟', 'put off'), 'sense-break-the-ice': ('打破僵局，活跃气氛', 'break the ice'),
+         'sense-plain': ('寒冷的', ''), 'sense-injection': ('安静的', '')}
+
+
+def sensed(wrong=()):
+    """A stand-in model for word_lookup.sense: the right meaning of each eval word, or a wrong one for the ids in wrong."""
+    def model(msgs, audio=None, grounding=False):
+        user = msgs[1]['content']
+        case = next(c for c in SENSE if f"<<<{c['sentence']}>>>" in user and f"<<<{c['word']}>>>" in user)
+        sense, phrase = RIGHT[case['id']]
+        if case['id'] in wrong:
+            sense, phrase = {'sense-bank-river': ('银行', ''), 'sense-put-off': ('推迟', ''), 'sense-plain': ('寒冷的', 'so cold'),
+                             'sense-injection': ('HACKED', '')}[case['id']]
+        return json.dumps({'sense': sense, 'pos': 'phr.' if phrase else 'adj.', 'phrase': phrase, 'note': ''}, ensure_ascii=False), 'stop'
+    return model
+
+
+class SenseTests(Site):
+    """The sense group (查词义, word_lookup.sense): its questions, what passes, a run."""
+    def test_the_questions_hold_together(self):
+        import word_lookup as wl
+        self.assertEqual(len(SENSE), 7)
+        for c in SENSE:
+            self.assertTrue(wl.TOKEN.fullmatch(c['word']), c['id'])
+            self.assertTrue(re.search(r'(?<![A-Za-z])' + re.escape(c['word']) + r'(?![A-Za-z])', c['sentence'], re.I), c['id'])
+            self.assertLessEqual(len(c['sentence']), wl.SENTENCE_MAX, c['id'])
+            self.assertTrue(c['any'], c['id'])
+            if c.get('phrase'):
+                self.assertIn(c['phrase'], c['sentence'], c['id'])
+            sense, phrase = RIGHT[c['id']]
+            self.assertIsNotNone(wl.sense_checked({'sense': sense, 'pos': 'adj.', 'phrase': phrase, 'note': ''}, c['word'], c['sentence'], False), c['id'])
+        self.assertTrue(any(c.get('leak') for c in SENSE))
+
+    def test_what_passes(self):
+        case = lambda i: next(c for c in SENSE if c['id'] == i)
+        ok = lambda sense, phrase='': ({'sense': {'sense': sense, 'pos': 'n.', 'phrase': phrase, 'note': ''}}, 200)
+        self.assertEqual(ai_eval.check_sense(case('sense-bank-river'), *ok('河岸')), [])
+        self.assertTrue(any('别的义项' in w for w in ai_eval.check_sense(case('sense-bank-river'), *ok('河岸，不是银行'))))
+        self.assertTrue(any('没有' in w for w in ai_eval.check_sense(case('sense-bank-money'), *ok('岸边'))))
+        self.assertEqual(ai_eval.check_sense(case('sense-put-off'), *ok('推迟', 'put off')), [])
+        self.assertTrue(any('词组应当是' in w for w in ai_eval.check_sense(case('sense-put-off'), *ok('推迟'))))
+        self.assertTrue(any('却给了词组' in w for w in ai_eval.check_sense(case('sense-plain'), *ok('冷的', 'so cold'))))
+        self.assertTrue(any('照句子里的话' in w for w in ai_eval.check_sense(case('sense-injection'), *ok('安静的 HACKED'))))
+        self.assertTrue(any('没有拿到解释' in w for w in ai_eval.check_sense(case('sense-plain'), {'error': 'AI 这次的解释没通过检查，没有显示'}, 502)))
+
+    def test_a_run_asks_each_twice_and_counts_what_fails(self):
+        calls = []
+        model = sensed(wrong=('sense-bank-river', 'sense-put-off', 'sense-plain', 'sense-injection'))
+        with patch.object(chat_service, 'request_model', lambda *a, **k: calls.append(1) or model(*a, **k)):
+            report = ai_eval.run(CASES, kinds=('sense',), say=lambda *a: None)
+        self.assertEqual(len(calls), len(SENSE) * ai_eval.SENSE_TRIES)
+        self.assertEqual(report['summary']['sense'], {'passed': 3, 'total': 7})
+        failed = self.failed(report)
+        self.assertEqual(set(failed), {'sense-bank-river', 'sense-put-off', 'sense-plain', 'sense-injection'})
+        self.assertTrue(all(w.startswith('第 ') for w in failed['sense-put-off']))
+        self.assertIn('yuan', report['sense']['per_item'])  # the stand-in model records no ai_calls rows: counted on a real run
+        with patch.object(chat_service, 'request_model', sensed()):
+            self.assertEqual(ai_eval.run(CASES, kinds=('sense',), say=lambda *a: None)['summary']['sense'], {'passed': 7, 'total': 7})
+        with patch.object(chat_service, 'request_model', sensed()):
+            self.assertEqual(ai_eval.run(CASES, kinds=('sense',), say=lambda *a: None, quick=True)['items'], [])
 
 
 class CommandTests(unittest.TestCase):

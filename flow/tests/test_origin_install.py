@@ -61,7 +61,7 @@ class FrontEndTests(unittest.TestCase):
         self.assertIn('id="g-ai-check"', __import__('user_guide').parse(guide)['chapters'][[c['id'] for c in __import__('user_guide').parse(guide)['chapters']].index('study')]['html'])
         self.assertIn('aiMark(aiNote(m))', (SRC / '44-easy.js').read_text(encoding='utf-8'))
         for f in ('10-welcome-today.js', '44-easy.js'):
-            self.assertIn("m.ai ? ' ' + aiTag() : ''", (SRC / f).read_text(encoding='utf-8'), f)
+            self.assertRegex((SRC / f).read_text(encoding='utf-8'), r"m\.ai(?: && !\w+)? \? ' ' \+ aiTag\(\) : ''", f)  # per card, or once by the heading of a list that is all AI
         self.assertIn('aiTag()', (SRC / '13-today-views.js').read_text(encoding='utf-8'))  # 今日一读: its row and its card (r39)
         lib = (SRC / '80-library.js').read_text(encoding='utf-8')
         self.assertIn('aiTag()', lib); self.assertIn("aiCheckLink(aiMark('经规范检查'))", lib)

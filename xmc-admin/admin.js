@@ -35,7 +35,7 @@
   // top and this question keep a change meant for the 内测版 off 语流). Survey and feedback housekeeping does not ask.
   var PROD_ASK = { '/learner/disable': '停用或恢复这个账号', '/learner/signout': '让这个账号在所有设备上退出登录',
     '/learner/level': '改这个学员的水平', '/learner/daily-new': '改这个学员每天的新词数', '/learner/staff': '改员工账号',
-    '/learner/teacher': '改老师账号', '/learner/ai-quota': '改这个学员的 AI 额度', '/word-extras/take-down': '下架这一条单词搭配', '/word-extras/put-back': '放回这一条单词搭配', '/learner/ai-quota/clear': '恢复这个学员的普通 AI 额度', '/users/reset-link': '生成重设密码链接', '/material/hide': '下架或恢复这篇材料',
+    '/learner/teacher': '改老师账号', '/learner/ai-quota': '改这个学员的 AI 额度', '/word-extras/take-down': '下架这一条单词搭配', '/lookup-flagged/put-back': '放回这条查词解释', '/lookup-flagged/delete': '删掉这条查词解释', '/word-extras/put-back': '放回这一条单词搭配', '/learner/ai-quota/clear': '恢复这个学员的普通 AI 额度', '/users/reset-link': '生成重设密码链接', '/material/hide': '下架或恢复这篇材料',
     '/settings/ai-limits': '改 AI 额度', '/settings/ai-budget': '改 AI 预算和上限', '/settings/ai-routes': '改各项任务用的 AI 模型',
     '/daily/run': '生成今日一读', '/tasks/examples/start': '开始例句预生成', '/tasks/examples/stop': '停止例句预生成',
     '/announcements/create': '发布公告（学员马上在「今日」看到）', '/announcements/end': '结束公告', '/class/create': '新建班级',
@@ -1053,6 +1053,81 @@
       });
     }).catch(fail);
   }
+  // 查词反馈 (管理员 only): the AI explanations of 查词 (word_lookup, B2 #687) a learner marked 「这条不对」: taken off at
+  // once, waiting here. 放回 shows it to everyone again; 删除 drops it, and the next learner who asks gets a new one written.
+  // No names: a mark only adds to the count (nothing kept about who). Both go into the operator log.
+  function lookupsView() {
+    return getJSON('/lookup-flagged').then(function (d) {
+      var sense = function (x) { return esc(typeof x === 'string' ? x : (x && (x.zh || x.meaning || x.def || x.text)) || ''); };
+      main.innerHTML =
+        '<div class="head-row"><div><h1>查词反馈</h1><p class="muted">学员在查词里对 AI 解释点了「这条不对」的，先对所有人撤下，在这里等你看：没问题就「放回」；确实不对就「删除」，下一个查这个词的学员会重新写一条。不记是谁点的。</p></div></div>' +
+        '<section class="card">' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>解释</th><th class="num">点了几次</th><th class="opt">写好的时间</th><th></th></tr></thead><tbody>' +
+          d.items.map(function (r) {
+            var a = r.data || {}, senses = (a.senses || []).slice(0, 3);
+            return '<tr><td><b>' + esc(r.q) + '</b><span class="sub">' + (r.lang === 'en' ? '英文页面' : '中文页面') + '</span></td>' +
+              '<td class="small">' + (a.pos && a.pos.length ? '<span class="muted">' + esc([].concat(a.pos).join(' / ')) + '</span> ' : '') +
+                senses.map(function (x, i) { return '<div>' + (i + 1) + '. ' + sense(x) + '</div>'; }).join('') +
+                (a.example ? '<div class="muted">' + esc(a.example) + (a.translation ? ' — ' + esc(a.translation) : '') + '</div>' : '') +
+                (a.known === false ? '<div class="muted">AI 说不认识这个词</div>' : '') + '</td>' +
+              '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + esc(rel(r.created)) + '</td>' +
+              '<td>' + (isAdmin() ? '<button class="btn" type="button" data-lkback="' + esc(r.q) + '" data-lang="' + esc(r.lang) + '">放回</button> <button class="btn danger" type="button" data-lkdel="' + esc(r.q) + '" data-lang="' + esc(r.lang) + '">删除</button>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的查词解释。</p>') + '</section>' +
+        lookupSenses(d.senses || []);
+      main.querySelectorAll('[data-lsback]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('放回「' + b.dataset.word + '」在这句里的解释？所有学员又能看到它。')) return;
+          busy(b, postJSON('/lookup-flagged/put-back', { key: b.dataset.lsback })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-lsdel]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('删掉「' + b.dataset.word + '」在这句里的解释？\n\n删掉以后不能恢复；下一个在这句里问这个词的学员会让 AI 重新写一条。')) return;
+          busy(b, postJSON('/lookup-flagged/delete', { key: b.dataset.lsdel })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-lkback]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('放回「' + b.dataset.lkback + '」的这条解释？所有学员又能看到它。')) return;
+          busy(b, postJSON('/lookup-flagged/put-back', { q: b.dataset.lkback, lang: b.dataset.lang })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-lkdel]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('删掉「' + b.dataset.lkdel + '」的这条解释？\n\n删掉以后不能恢复；下一个查这个词的学员会让 AI 重新写一条。')) return;
+          busy(b, postJSON('/lookup-flagged/delete', { q: b.dataset.lkdel, lang: b.dataset.lang })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+    }).catch(fail);
+  }
+  // 「这个词在这句里」 (B2 #700): only sentences of the site's own texts are kept and can be marked, so no learner text here.
+  // The word is marked in its sentence (first whole-word match, else the phrase); 放回/删除 go by its key.
+  function lookupSenses(list) {
+    var mark = function (sentence, word, phrase) {
+      var s = String(sentence || ''), lw = s.toLowerCase(), hit = -1, len = 0;
+      [phrase, word].forEach(function (w) {
+        if (hit >= 0 || !w) return;
+        var lw2 = String(w).toLowerCase(), i = lw.indexOf(lw2);
+        while (i >= 0) {
+          var a = i ? lw.charAt(i - 1) : ' ', z = lw.charAt(i + lw2.length) || ' ';
+          if (!/[a-z0-9]/.test(a) && !/[a-z0-9]/.test(z)) { hit = i; len = lw2.length; return; }
+          i = lw.indexOf(lw2, i + 1);
+        }
+      });
+      return hit < 0 ? esc(s) : esc(s.slice(0, hit)) + '<mark>' + esc(s.slice(hit, hit + len)) + '</mark>' + esc(s.slice(hit + len));
+    };
+    return '<section class="card"><h2>词在句子里的解释</h2><p class="muted">学员读文章时问「这个词在这句里是什么意思」，对 AI 的回答点了「这条不对」的。只有站里文章的句子会被保存，学员自己导入的句子不在这里。</p>' +
+      (list.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>原句</th><th>AI 的解释</th><th class="num">点了几次</th><th class="opt">写好的时间</th><th></th></tr></thead><tbody>' +
+        list.map(function (r) {
+          var a = r.data || {};
+          return '<tr><td><b>' + esc(r.word) + '</b><span class="sub">' + (r.lang === 'en' ? '英文页面' : '中文页面') + '</span></td>' +
+            '<td class="small">' + mark(r.sentence, r.word, a.phrase) + '<span class="sub">' + esc(r.title || r.pack) + '</span></td>' +
+            '<td class="small">' + (a.pos ? '<span class="muted">' + esc([].concat(a.pos).join(' / ')) + '</span> ' : '') + esc(a.sense || '') +
+              (a.phrase ? '<div class="muted">词组：' + esc(a.phrase) + '</div>' : '') +
+              (a.note ? '<div class="muted">' + esc(a.note) + '</div>' : '') + '</td>' +
+            '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + esc(rel(r.created)) + '</td>' +
+            '<td>' + (isAdmin() ? '<button class="btn" type="button" data-lsback="' + esc(r.key) + '" data-word="' + esc(r.word) + '">放回</button> <button class="btn danger" type="button" data-lsdel="' + esc(r.key) + '" data-word="' + esc(r.word) + '">删除</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的这类解释。</p>') + '</section>';
+  }
   function booksView() {
     getJSON('/books').then(function (d) {
       var b = d.books, ex = d.exams;
@@ -1424,7 +1499,7 @@
 
   /* ---------- 路由：#tab 或 #tab/参数（#learners/12 打开 12 号学员；#learners/f=disabled 先筛选） ---------- */
   var VIEWS = { overview: overview, learning: learningView, funnel: funnelView, compare: compareView, speed: speedView, survey: surveyStats, responses: responses,
-    learners: learnersView, classes: classesView, aiquota: aiQuotaView, invites: invitesView, feedback: feedbackView, content: contentView, books: booksView, extras: extrasView, announce: announceView, ai: aiView, tasks: tasksView, tests: testsView, errors: errorsView, log: logView };
+    learners: learnersView, classes: classesView, aiquota: aiQuotaView, invites: invitesView, feedback: feedbackView, content: contentView, books: booksView, extras: extrasView, lookups: lookupsView, announce: announceView, ai: aiView, tasks: tasksView, tests: testsView, errors: errorsView, log: logView };
   var ADMIN_TABS = ['responses', 'learners', 'classes', 'invites', 'feedback', 'errors', 'log', 'tests'];
   var GROUP_HOME = { data: 'overview', people: 'learners', content: 'content', ops: 'ai' };
   function route() {

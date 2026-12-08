@@ -45,7 +45,7 @@ VIEWER_GET = {'/me', '/overview', '/learning', '/survey/definition', '/survey/su
               '/funnel', '/cohorts', '/content', '/books', '/ai', '/ai/samples', '/tasks', '/announcements'}
 ADMIN_GET = {'/users', '/survey/responses', '/survey/export.csv', '/errors', '/log', '/feedback', '/feedback/image',
              '/learners', '/learner', '/export/learners.csv', '/export/materials.csv', '/export/ai.csv',
-             '/classes', '/class', '/export/classes.csv', '/teacher-links', '/beta-invites', '/beta-tests', '/ai-people', '/word-extras'}
+             '/classes', '/class', '/export/classes.csv', '/teacher-links', '/beta-invites', '/beta-tests', '/ai-people', '/word-extras', '/lookup-flagged'}
 CSV_EXPORTS = {'/export/learners.csv': ('learners', '学员'), '/export/materials.csv': ('materials', '材料'), '/export/ai.csv': ('ai', 'AI 用量'),
                '/export/classes.csv': ('classes', '班级试用人次')}
 ROLE_LABEL = {'admin': '管理员', 'viewer': '只看数据', 'system': '自动'}  # system: the site itself (privacy_service.purge_paused)
@@ -303,12 +303,14 @@ TAP_LABEL = {
     'practice-review-other': '练习 · 错题和句型复习',  # 练习 → 复习 (49-practice.js)
     'practice-walk': '练习 · 随身听',  # 换个地方练 (27-walk.js)
     'practice-dictation': '练习 · 听写', 'dictation-word': '听写 · 单词', 'dictation-sentence': '听写 · 句子', 'dictation-passage': '听写 · 段落',  # 52-dictation.js
+    'practice-recite': '练习 · 背稿', 'recite-new': '背稿 · 新稿子', 'recite-start': '背稿 · 开始', 'recite-task': '背稿 · 今天练这个',  # 53-recite.js
     'words-plan': '单词 · 词书计划', 'words-confuse': '单词 · 辨析', 'words-mistake': '单词 · 错题本', 'words-test': '单词 · 测词汇量', 'words-import': '单词 · 导入',
     'words-stats': '单词 · 展开统计', 'confuse-how': '词汇辨析 · 展开怎么区分', 'read-gains': '读 · 展开这篇的收获', 'listen-preread': '听 · 展开读前生词',
     'study-origin': '学习页 · 看来源', 'notice-install': '今日 · 提醒：放到桌面',
     'me-growth': '我的 · 我的进步', 'me-report': '我的 · 这周的报告', 'me-mistake': '我的 · 错题本',
     # 练习记录 (86-history.js, B9 2026-11-27): the tile, a row, 之前练过 under a practice page, and what is done on a record
-    'home-route': '今日 · 路线那一行', 'path-pick': '能力 · 路线：换一段', 'path-milestone': '能力 · 路线：点一条里程碑', 'redo-write': '批改之后 · 把改过的地方自己再写一遍', 'redo-say': '对话反馈 · 把改过的几句再说一遍', 'redo-say-ai': '再说一遍 · 让 AI 听一下', 'me-history': '我的 · 练习记录', 'history-row': '练习记录 · 点开一条', 'report-history': '周报 · 练习记录', 'history-add-mistake': '练习记录 · 把一处改法加进错题本', 'history-fold': '练习页 · 展开之前练过', 'history-again': '练习记录 · 再练一次',
+    'home-route': '今日 · 路线那一行', 'path-pick': '能力 · 路线：换一段', 'path-milestone': '能力 · 路线：点一条里程碑', 'redo-write': '批改之后 · 把改过的地方自己再写一遍', 'iw-entry': '写作批改 · 雅思写作练习', 'iw-open': '雅思写作练习 · 点开一道题', 'iw-submit': '雅思写作练习 · 交给 AI 批改', 'iw-second': '雅思写作练习 · 写第二稿',  # 49-write-ielts.js (内测版)
+    'redo-say': '对话反馈 · 把改过的几句再说一遍', 'redo-say-ai': '再说一遍 · 让 AI 听一下', 'me-history': '我的 · 练习记录', 'history-row': '练习记录 · 点开一条', 'report-history': '周报 · 练习记录', 'history-add-mistake': '练习记录 · 把一处改法加进错题本', 'history-fold': '练习页 · 展开之前练过', 'history-again': '练习记录 · 再练一次',
     'history-mistakes': '练习记录 · 去错题本复习', 'history-delete': '练习记录 · 删除这一次', 'history-delete-all': '练习记录 · 删除全部记录',
     'me-level': '我的 · 学习目标和水平', 'me-voice': '我的 · 朗读声音', 'me-habits': '我的 · 使用习惯', 'me-remind': '我的 · 提醒和每周邮件', 'me-install': '我的 · 添加到桌面',
     'trial-level': '试读之后 · 选学习目标',
@@ -332,7 +334,8 @@ TAP_LABEL = {
     'home-more-one': '今日 · 计划完成后再学一篇', 'home-more-grammar': '今日 · 计划完成后做 4 道语法题',
     'home-extra': '今日 · 还有时间的话', 'home-week-task': '今日 · 本周任务',
     'line-say': '今日好句 · 听一遍', 'line-shadow': '今日好句 · 跟读', 'line-keep': '今日好句 · 收藏', 'line-read': '今日好句 · 读原文',
-    'shadow-sound': '跟读 · 去练要练的音', 'speak-ielts': '口语路线 · 雅思口语',
+    'shadow-sound': '跟读 · 去练要练的音', 'speak-ielts': '口语路线 · 雅思口语', 'practice-ielts': '练习 · 雅思备考', 'ielts-home-skill': '雅思备考 · 打开一项练习',
+    'ielts-home-week': '雅思备考 · 这周的一项', 'ielts-home-today': '雅思备考 · 今天这一篇', 'ielts-home-goal': '雅思备考 · 设考试和目标分',
     'two-play': '听两句、答一句 · 听这两句', 'two-hint': '听两句、答一句 · 给我一点提示', 'two-next': '听两句、答一句 · 下一步',
     # 从提醒点进来 (r29): counted per day and kind, no account (99-boot.js remindOpen)
     'remind-review': '从复习提醒邮件点进来', 'remind-once': '从「这次什么时候复习」的提醒点进来', 'remind-weekly': '从周报邮件点进来', 'remind-other': '从其他提醒链接点进来',
@@ -514,6 +517,13 @@ def console_get(c, path, one, op):
         return cd.ai_people(c)
     if path == '/word-extras':
         return word_extras_list(c, one('days', '7'))
+    if path == '/lookup-flagged':  # 查词的 AI 解释，学员点了「这条不对」先撤下的 (word_lookup, B7 每周看)
+        wl = __import__('word_lookup')
+        senses = wl.flagged_senses(c)  # 「这个词在这句里」 ones, by key; + the text's title for the console
+        for x in senses:
+            r = c.execute("SELECT json_extract(content,'$.title') t FROM lab_packs WHERE id=?", (x['pack'],)).fetchone()
+            x['title'] = (r['t'] if r else '') or ''
+        return {'items': wl.flagged(c), 'senses': senses}
 
 
 ACCOUNT_POSTS = {'/learner/disable', '/learner/signout', '/learner/staff', '/learner/teacher', '/learner/level', '/learner/daily-new'}
@@ -633,6 +643,23 @@ def console_post(c, path, data, op):
     # 单词搭配反馈 (word_extras, B7; B2's 「这条不对」): a row learners marked is taken down for everyone, or put back
     if path in ('/word-extras/take-down', '/word-extras/put-back'):
         return word_extras_post(c, path, data, op, who)
+    if path in ('/lookup-flagged/put-back', '/lookup-flagged/delete'):  # 查词: back on, or deleted to be written again
+        wl = __import__('word_lookup')
+        if data.get('key'):  # 「这个词在这句里」: by its key, as /lookup-flagged lists it
+            k = str(data['key'])[:200]
+            n = (wl.sense_put_back if path.endswith('put-back') else wl.sense_remove)(c, k)
+            if not n:
+                return {'error': '没有找到这一条'}, 404
+            log_action(c, op, 'lookup-back' if path.endswith('put-back') else 'lookup-delete', k)
+            return {'ok': True}, 200
+        q, lg = str(data.get('q') or '')[:40], data.get('lang')
+        if lg not in ('zh', 'en'):
+            return {'error': '参数不正确'}, 400
+        n = (wl.put_back if path.endswith('put-back') else wl.remove)(c, q, lg)
+        if not n:
+            return {'error': '没有找到这一条'}, 404
+        log_action(c, op, 'lookup-back' if path.endswith('put-back') else 'lookup-delete', f'{wl.norm(q)} ({lg})')
+        return {'ok': True}, 200
     if path == '/settings/harmony-link':
         import app
         if app.CHANNEL != 'beta':

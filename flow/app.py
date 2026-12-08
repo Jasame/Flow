@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   __import__('word_extras').schema(c)  # AI 常用搭配和近义词 (单词详细模式)
   __import__('two_lines').schema(c)  # 听两句、答一句: the day's shared questions
   __import__('ai_quota').schema(c)  # each account's AI quota, set in a console; calls by task
+  __import__('word_lookup').schema(c)  # 查词: AI explanations kept for everyone, and each account's count a day
   __import__('recite').schema(c)  # 背稿: the texts being learnt, each paragraph's level, each recitation (the 内测版 only)
 def wrong_questions(c,uid):
  return c.execute('''SELECT q.id,q.topic,q.prompt,q.options,q.explanation,q.answer,a.selected FROM questions q
@@ -337,7 +338,11 @@ class Handler(BaseHTTPRequestHandler):
    try:u=self.user(c)
    finally:c.close()
    f=__import__('listen_mix').audio_file(u['id'],parts[3]) if u else None;private=True
-  else:f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1],slow) if len(parts)==4 and '.' in parts[3] else None
+  else:
+   f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1],slow) if len(parts)==4 and '.' in parts[3] else None
+   # 隐式标识 of a whole narration (a synthetic reading, its slower copies too): the file is served as it is, the AIGC value
+   # goes in a header, the same as for the sentences cut from it; the timing .json is not audio and gets none
+   if f and parts[3].rsplit('.',1)[-1] in ('m4a','mp4'):aigc=('flow-narration',)+((slow,) if slow else ())+(parts[2],parts[3].rsplit('.',1)[0])
   if not f:return self.send({'error':'音频不存在'},404)
   data=data if data is not None else f.read_bytes();size=len(data);start,end=0,size-1;status=200
   rng=self.headers.get('Range','')

@@ -146,15 +146,18 @@
       <div class="chips" role="radiogroup" aria-label="在准备哪个考试">${[{ id: '', short: '不考试' }, ...o.exams].map(e => `<button class="chip" type="button" role="radio" data-exam="${e.id}" aria-checked="${e.id === exam}">${esc(e.short)}</button>`).join('')}</div>
       <div class="stack-s" id="egDate"><label class="small" for="egIn">考试日期（选填，不确定可以先空着）</label>
         <input type="date" id="egIn" min="${today}" value="${esc(o.goal && o.goal.date || '')}"></div>
+      ${ieltsTargetHTML(o.goal && o.goal.target ? o.goal.target.overall : null, 'egBand')}
       <p class="err" id="egErr" role="alert"></p>
       <div class="row"><button class="btn primary" type="button" id="egSave">保存</button><button class="btn ghost" type="button" data-close>取消</button></div></div>`, card => {
-      const date = card.querySelector('#egDate'), sync = () => { date.hidden = !exam; };
+      const bst = { exam, band: o.goal && o.goal.target ? o.goal.target.overall : null }, bandSync = ieltsTargetWire(card, 'egBand', bst);
+      const date = card.querySelector('#egDate'), sync = () => { date.hidden = !exam; bst.exam = exam; bandSync(); };
       card.querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { exam = b.dataset.exam; card.querySelectorAll('[data-exam]').forEach(x => x.setAttribute('aria-checked', String(x === b))); sync(); });
       sync();
       card.querySelector('#egSave').onclick = async e => {
         e.currentTarget.disabled = true;
         try {
-          const r = await api('/api/next/exam/goal', { exam, date: exam ? card.querySelector('#egIn').value : '' });
+          const tf = ieltsTargetField(bst);  // 雅思目标分 (内测版): sent with the exam as target
+          const r = await api('/api/next/exam/goal', { exam, date: exam ? card.querySelector('#egIn').value : '', ...('exam_target' in tf ? { target: tf.exam_target } : {}) });
           closeSheet(); await refreshHome();
           toast(r.goal ? zhEn(`我的考试：${r.goal.short}${r.goal.date ? ' · ' + mdDay(r.goal.date) : ''}`, `My exam: ${enText(r.goal.short)}${r.goal.date ? ' · ' + mdDay(r.goal.date) : ''}`) : '已改成不考试');
           if (onSaved) onSaved();

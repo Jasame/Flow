@@ -238,3 +238,17 @@ details.fold.wp-stats>summary .wp-r{flex:1;min-width:0;text-align:right;font-siz
 .xlist.wp-mlist .xrow .st{font-size:13.5px;color:var(--muted);white-space:nowrap}
 /* 练习记录 (B9, practice-history): 「来自 … ›」, one grey line at the bottom of a mistake's back and its sheet */
 .from-line{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:13.5px;color:var(--muted);text-align:center;text-decoration:none}
+
+/* 查词 (51-lookup.js): the box on 单词 and #/lookup */
+.lk-form{position:relative;display:flex;gap:8px;margin:0 0 14px}
+.lk-in{flex:1;min-width:0;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.lk-sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:var(--card);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);display:grid;padding:4px 0;max-height:60vh;overflow:auto}
+.lk-opt,.lk-row{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:10px;align-items:baseline;padding:10px 14px;text-decoration:none;color:inherit;min-height:44px}
+.lk-opt span,.lk-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lk-list{display:grid;background:var(--card);border-radius:12px}
+.lk-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lk-hw{font-family:var(--serif);font-size:32px;line-height:1.15;word-break:break-word}
+.lk-ipa{color:var(--muted);font-family:var(--serif)}
+.lk-senses p{margin:2px 0}
+.lk-mine{margin:4px 0 0}
+.wt{cursor:pointer;border-radius:3px}.wt:active{background:var(--line)}  /* plain text as a text's words; a press shows it (B9: no lines) */
