@@ -474,6 +474,53 @@ def new_context(r, again):
     return {'kind': kind, 'prompt': prompt.strip(), 'answer': answer.strip()}
 
 
+_GLOSSES = {}  # pack: (when read, its own glosses by word: 本篇词汇, expressions, notes); kept GLOSS_KEEP seconds
+GLOSS_KEEP = 600
+
+
+def pack_glosses(c, pack):
+    """{word or phrase, lower case: [its meanings]} from one text's own glosses, all written by AI (in an import too)."""
+    if not pack or c is None:
+        return {}
+    now = time.time()
+    hit = _GLOSSES.get(pack)
+    g = hit[1] if hit and now - hit[0] < GLOSS_KEEP else None
+    if g is None:
+        g = {}
+        row = c.execute('SELECT content FROM lab_packs WHERE id=?', (pack,)).fetchone()
+        try:
+            m = json.loads(row[0]) if row else {}
+            for x in (m.get('vocabulary') or []) + (m.get('expressions') or []) + ((m.get('variant') or {}).get('notes') or []):
+                t, mean = (x.get('term') or x.get('text') or '').strip().lower(), (x.get('meaning') or '').strip()
+                if t and mean:
+                    g.setdefault(t, []).append(mean)
+        except (ValueError, AttributeError, TypeError):
+            g = {}
+        if len(_GLOSSES) >= 512:
+            _GLOSSES.clear()
+        _GLOSSES[pack] = (now, g)
+    return g
+
+
+def meaning_ai(r, shown, c=None):
+    """Is the meaning shown for this card AI's writing? The dictionary's (swapped in for a book word) is not. AI's: one
+    saved marked so (查词's 「让 AI 解释」, a text's gloss, AI feedback), a correction's reason, a pronunciation note
+    from the read-aloud check (one from the fixed sound tips has no sentence), and, on a card saved before the mark was
+    kept, a meaning that still starts with its text's own gloss for that word (one the learner changed since does not)."""
+    meaning = (r['meaning'] or '').strip()
+    if not meaning or shown != r['meaning']:
+        return False
+    if r['source'] == 'mistake':
+        return r['kind'] == 'fix' or (r['kind'] == 'sound' and bool(r['context']))
+    try:
+        if json.loads(r['extra'] or '{}').get('ai_meaning'):
+            return True
+    except (ValueError, TypeError, AttributeError, IndexError):
+        pass
+    g = pack_glosses(c, r['pack'])
+    return any(meaning.startswith(m) for m in g.get((r['text'] or '').strip().lower(), []) + g.get(r['norm'] or '', []))
+
+
 def card_out(r, now=None, level=None, rich=False, c=None):
     out = {k: r[k] for k in ('id', 'text', 'meaning', 'context', 'pack', 'kind', 'created', 'due', 'reps', 'lapses', 'state',
                              'stability', 'difficulty', 'last', 'source', 'known')}
@@ -484,6 +531,7 @@ def card_out(r, now=None, level=None, rich=False, c=None):
         entry = nx.dictionary().get(r['norm'])
         if entry and entry['meaning']:
             out['meaning'] = entry['meaning'][:300]
+    out['meaning_ai'] = meaning_ai(r, out['meaning'], c)  # the page marks it AI生成
     if rich:
         entry = nx.dictionary().get(r['norm']) if r['kind'] == 'word' else None
         out['phonetic'] = entry['phonetic'] if entry else ''

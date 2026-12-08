@@ -159,7 +159,7 @@ class LessonTests(Fixture):
         for g in range(3):
             self.assertEqual(ids(segs[2 * g]), ids(segs[2 * g + 1]))  # the quick round keeps the order
             self.assertEqual(sorted(ids(segs[6])[4 * g:4 * g + 4]), sorted(ids(segs[2 * g])))  # the last round: by group
-        self.assertEqual(set(segs[1]['items'][0]), {'card', 'text', 'norm', 'zh', 'pause'})
+        self.assertEqual(set(segs[1]['items'][0]), {'card', 'text', 'norm', 'zh', 'zh_ai', 'pause'})
         self.assertEqual(segs[0]['items'][0]['norm'], segs[0]['items'][0]['text'].lower())  # the key of its recording
 
     def test_small_lessons_balance_the_groups(self):

@@ -1830,7 +1830,7 @@ def save_card(c, uid, data):
 def card(c, uid, cid):
     import vocab_service
     r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (cid, uid)).fetchone()
-    return vocab_service.card_out(r) if r else None
+    return vocab_service.card_out(r, c=c) if r else None
 
 
 def cards(c, uid, q='', page=1, per=30, f=''):
@@ -1849,7 +1849,7 @@ def cards(c, uid, q='', page=1, per=30, f=''):
     now = time.time()
     items, cache = [], {}
     for r in rows[(page - 1) * per: page * per]:
-        out = vocab_service.card_out(r, now)
+        out = vocab_service.card_out(r, now, c=c)
         src = vocab_service.card_from(c, r, cache) if f == 'mistake' else None  # 错题本: where each mistake came from (练习记录)
         items.append({**out, 'from': src} if src else out)
     return {'total': len(rows), 'page': page, 'per': per, 'items': items}

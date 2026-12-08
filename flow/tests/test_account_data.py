@@ -22,6 +22,7 @@ class Site(unittest.TestCase):
             p.start()
         app.SECURE = False
         app.init()
+        __import__('vocab_service')._GLOSSES.clear()  # texts below are rewritten per test
         with app.db() as c:
             for name, pw in (('lin', PW), ('ma', PW_B)):
                 c.execute('INSERT INTO users(username,password,email) VALUES(?,?,?)', (name, app.password(pw), name + '@example.com'))
@@ -99,7 +100,7 @@ class ExportTests(Site):
         self.assertTrue(all(len(n) == 3 for n in notes))
         fix = next(n for n in notes if n[0] == 'had went')
         self.assertIn('<i>I had went home &lt;early&gt;.</i>', fix[1])  # the learner's text is text, not HTML
-        self.assertEqual(fix[2], '语流 错题_改错')
+        self.assertEqual(fix[2], '语流 错题_改错 语流_AI生成')  # a correction's reason is AI's
 
     def test_what_ai_wrote_leaves_marked(self):
         import next_service as nx
