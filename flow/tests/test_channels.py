@@ -246,7 +246,8 @@ class LightEndToEndTests(unittest.TestCase):
 class ListingFallbackTests(unittest.TestCase):
     """jsDelivr answered 404 for b34's build commit listing for hours while the same tree by its tag answered (2026-11-25):
     the server then lists it by the build's tag (REQUEST ref=build-<sha12>), still fetching every file by the commit and
-    checking it; both 404 still aborts. tools/flow-autodeploy.py and the fetch in tools/flow-pull.sh do the same."""
+    checking it; both failing still aborts. Since 2026-12-08 a 5xx or a timeout asks by the tag too.
+    tools/flow-autodeploy.py and the fetch in tools/flow-pull.sh do the same."""
     SHA = 'a' * 40
     TAG = 'build-' + 'b' * 12
     TOOLS_FILES = {'tools/flow-pull.sh': b'#!/bin/bash\nF=${FLOW_DIR:-/www/wwwroot/flow}\n', 'tools/flow-pull-rollback.sh': b'#\n',
@@ -290,10 +291,13 @@ class ListingFallbackTests(unittest.TestCase):
             with patch.object(mod, 'fetch', fetch):
                 self.assertRaises(RuntimeError, mod.listing, self.SHA, self.TAG)
                 self.assertRaises(RuntimeError, mod.listing, self.SHA)
-            fetch, asked = self.cdn(by_sha=503)
+            fetch, _ = self.cdn(by_sha=503)  # a 5xx or a timeout asks by the tag too (b231/b232, 2026-12-08)
+            with patch.object(mod, 'fetch', fetch):
+                self.assertEqual(mod.listing(self.SHA, self.TAG)[1], self.TAG)
+            fetch, asked = self.cdn(by_sha=403)
             with patch.object(mod, 'fetch', fetch):
                 self.assertRaises(RuntimeError, mod.listing, self.SHA, self.TAG)
-            self.assertFalse([u for u in asked if self.TAG in u])  # only a 404 asks by the tag
+            self.assertFalse([u for u in asked if self.TAG in u])  # other errors do not (tests/test_listing_fallback.py)
 
     def run_main(self, request, fetch):
         mod = self.autodeploy()

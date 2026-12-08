@@ -213,6 +213,19 @@ class ReciteApiTests(unittest.TestCase):
         self.assertEqual(self.post('self', {'id': rid, 'para': 0, 'level': 2, 'ratios': [0.9, 0.85, 1]})[0]['level'], 4)
         self.assertEqual(self.post('self', {'id': rid, 'para': 0, 'level': 2, 'ratios': 'all'})[1], 409)
 
+    def test_switching_to_points_moves_a_paragraph_off_first_letters(self):
+        # 逐字 → 要点 with a paragraph at 首字母: it goes on at 关键词, the level one() shows and self_mark checks (no 409)
+        rid = self.new()
+        self.post('self', {'id': rid, 'para': 0, 'level': 1, 'ok': True})
+        self.post('self', {'id': rid, 'para': 0, 'level': 2, 'ratios': [1, 1, 1]})
+        self.post('self', {'id': rid, 'para': 0, 'level': 3, 'ok': True})  # a streak of 1 at 首字母
+        self.assertEqual(self.post('edit', {'id': rid, 'strict': 'point'})[1], 200)
+        got, _ = self.get('/api/next/recite/one', {'id': [str(rid)]})
+        self.assertEqual(got['states'][0]['level'], 4)
+        self.assertEqual(tuple(self.c.execute('SELECT level, streak FROM next_recite_paras WHERE recite=? AND para=0', (rid,)).fetchone()), (4, 0))
+        res, status = self.post('self', {'id': rid, 'para': 0, 'level': 4, 'ok': True})
+        self.assertEqual(status, 200, res)
+
     # ---------- 准备 (R3) ----------
     def prep(self, rid, answer, n=[0]):
         n[0] += 1
@@ -713,6 +726,13 @@ class ReciteApiTests(unittest.TestCase):
         self.say(rid, P0)
         self.assertEqual(used(), 1)
 
+    def test_a_paragraph_at_first_letters_is_not_stuck_when_the_text_becomes_the_points_by_pasting_again(self):
+        rid = self.new()  # 逐字
+        self.c.execute('INSERT INTO next_recite_paras(user_id, recite, para, level, streak) VALUES(1,?,0,3,0)', (rid,))
+        self.post('paste', {'text': SPEECH, 'purpose': 'ielts'})  # the same text again, now 要点
+        res, status = self.post('self', {'id': rid, 'para': 0, 'level': 4, 'ok': True})
+        self.assertEqual(status, 200, res)
+
     def test_with_the_switch_off_nothing_is_there(self):
         rid = self.new()
         with patch.object(recite, 'on', return_value=False):
@@ -726,6 +746,41 @@ class ReciteApiTests(unittest.TestCase):
         import privacy_service
         self.assertIn('/api/next/recite/paste', privacy_service.GUARDED)
         self.assertNotIn('/api/next/recite/new', privacy_service.GUARDED)  # a 课文 sends none of the learner's words
+
+
+class RecitePageTests(unittest.TestCase):
+    """The page (53-recite.js, R4): the 内测版 only, its routes and 练习 row, Safari 15 syntax, the D2 line under the paste box,
+    no number on a mark (「过了 / 还差一点」), no confirm(), its English and the guide."""
+    def test_page(self):
+        src_dir = Path(app.ROOT) / 'public' / 'src' / 'next'
+        src = (src_dir / '53-recite.js').read_text(encoding='utf-8')
+        self.assertIn("if (!S.user || !phase1On()) { location.replace('#/practice'); return; }", src)
+        self.assertIsNone(__import__('re').search(r'\?\.|\?\?|\|\|=|&&=|\(\?<', src))
+        self.assertNotIn('confirm(', src)
+        self.assertNotIn('alert(', src)
+        self.assertIn('稿子会交给 AI 朗读和批改。别贴公司的保密内容、客户名单、没公开的数字，可以用『某公司』『X%』代替。', src)
+        self.assertIn('稿子、提纲和练习记录会一起删掉，删了就找不回来', src)
+        for path in recite.GETS:
+            self.assertIn(path, src)
+        for path in recite.POSTS:  # the 脱稿 routes (check, confirm, fix) come to the page with R6
+            if path not in ('/api/next/recite/check', '/api/next/recite/confirm', '/api/next/recite/fix'):
+                self.assertIn(path, src)
+        for why in ('first', 'new', 'next', 'due', 'left', 'moved', 'link', 'part', 'halt', 'changed', 'misread', 'soon', 'day',
+                    'every-other-day', 'near', 'sleep', 'keep'):
+            self.assertRegex(src, rf"\n    '?{why}'?: ", why)
+        self.assertIn("'soon-weak'", src)
+        self.assertIn("name === 'recite'", (src_dir / '02-shell.js').read_text(encoding='utf-8'))
+        hub = (src_dir / '49-practice.js').read_text(encoding='utf-8')
+        self.assertIn("'#/recite', '背稿'", hub)
+        self.assertIn("name === '说和写' ? reciteRow()", hub)  # in 说和写 (plan 5.1), only where phase1On
+        self.assertIn('MIC.stop(); rcLeave();', (src_dir / '02-shell.js').read_text(encoding='utf-8'))  # leaving the page stops its recording
+        self.assertNotIn("/all/full", src)  # no button leads to the 脱稿 placeholder
+        self.assertIn('[去看看](#/recite)', (Path(app.ROOT) / 'public' / 'guide' / 'guide.md').read_text(encoding='utf-8'))
+        en = ''.join(f.read_text(encoding='utf-8') for f in src_dir.glob('01-en-*.js'))
+        for zh in ('说对了', '卡住了', '过了', '还差一点', '因为上次第 {n} 段有句子漏了', '删掉这篇稿子'):
+            self.assertIn(f"'{zh}':", en)
+        labels = __import__('flow_admin').TAP_LABEL
+        self.assertTrue(all(k in labels for k in ('practice-recite', 'recite-new', 'recite-start', 'recite-task')))
 
 
 if __name__ == '__main__':

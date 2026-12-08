@@ -280,9 +280,11 @@ def listing(sha, alt=None):
     """jsDelivr's list of the commit's files with their sha256 ({path: file}), and the name it was asked by.
 
     jsDelivr can keep an early "not found" for a commit for hours: b34's build 39d16ba got 404 for its listing while the
-    same tree by its tag, and every file by the commit, came back fine (2026-11-25). So after a 404 for the commit the
-    same tree is asked for by its tag, `alt` (REQUEST's ref=build-<sha12>). Every file is still fetched by the commit
-    and checked against this list, and flow-pull.sh checks the whole manifest, so a tag on another tree only fails."""
+    same tree by its tag, and every file by the commit, came back fine (2026-11-25). It can also time out on a commit's
+    listing (b231: 503 "first byte timeout", b232: read timeout, 2026-12-08). So after a 404, a 5xx or a timeout for
+    the commit the same tree is asked for by its tag, `alt` (REQUEST's ref=build-<sha12>). Every file is still fetched
+    by the commit and checked against this list, and flow-pull.sh checks the whole manifest, so a tag on another tree
+    only fails."""
     last = None
     for k in range(5):
         for ref in (sha, alt) if alt else (sha,):
@@ -290,10 +292,18 @@ def listing(sha, alt=None):
                 return {f['name'].lstrip('/'): f for f in json.loads(fetch(f'https://data.jsdelivr.com/v1/package/gh/{REPO}@{ref}/flat'))['files']}, ref
             except Exception as e:
                 last = e
-                if not (isinstance(e, urllib.error.HTTPError) and e.code == 404):
-                    break  # only a 404 asks by the tag; anything else is asked again after a pause
+                if not by_tag(e):
+                    break  # only a 404, a 5xx or a timeout asks by the tag; anything else is asked again after a pause
         time.sleep(2 + 3 * k)
     raise RuntimeError(f'listing: {last!r}')
+
+
+def by_tag(e):
+    """Whether a failed listing of the commit is asked again by the build's tag: a 404, a 5xx or a timeout (on connecting:
+    URLError around it; on reading: TimeoutError itself)."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code == 404 or 500 <= e.code < 600
+    return isinstance(e, TimeoutError) or isinstance(e, urllib.error.URLError) and isinstance(e.reason, TimeoutError)
 
 
 def verified(sha, path, flat, want=None):

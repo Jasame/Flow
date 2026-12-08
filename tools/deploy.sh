@@ -79,7 +79,8 @@ trap 'git worktree remove --force "$WT" >/dev/null 2>&1 || rm -rf "$WT"' EXIT
 git fetch -q origin "$BRANCH" 2>/dev/null || git fetch -q origin "release:refs/remotes/origin/$BRANCH"
 git worktree add -q --detach "$WT" "origin/$BRANCH"
 FROM=""; [ "$BUILD" = "$SHA" ] || FROM=" = build of ${SHA:0:12}"
-# ref=: the build's tag, which the server lists the tree by when jsDelivr answers 404 for the commit (b34, 2026-11-25)
+# ref=: the build's tag, which the server lists the tree by when jsDelivr answers 404, a 5xx or a timeout for the commit
+# (b34, 2026-11-25; b231/b232, 2026-12-08)
 REF=""; [ "$BUILD" = "$SHA" ] || REF=" ref=build-${SHA:0:12}"
 # TOOLS: what the server runs from this release before installing it (flow-pull.sh, autodeploy, the end-to-end test and
 # its recordings), as "<base64 sha256>  <path>" lines; REQUEST names its sha256 (tools=) and the tag (tag=), and

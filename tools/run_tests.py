@@ -54,7 +54,7 @@ DEFAULT_SECONDS = 30
 # ui_test.py has must be in one (tests/test_ci.py checks): a new group goes into the shortest share.
 UI_SHARDS = [
     ['about', 'review-side', 'trial-survey'],                                       # ~585 s ('about' alone ~535)
-    ['layout', 'sprint', 'platforms', 'class', 'devices'],                          # ~570 s + devices (各种尺寸, B8, ~70 s)
+    ['layout', 'sprint', 'platforms', 'class', 'devices', 'recite'],                # ~570 s + devices (B8, ~70 s) + recite (背稿, ~40 s)
     ['home-app', 'phone-land', 'progress', 'backlog', 'tour', 'privacy'],           # ~575 s
     ['english', 'tablet', 'ux', 'ios-audio', 'wait', 'updates'],                    # ~580 s
     ['one-screen', 'desktop', 'start', 'wechat', 'shell', 'learner'],               # ~570 s

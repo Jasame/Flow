@@ -2462,6 +2462,8 @@ def get(c, uid, path, q):
         return __import__('ability_radar').radar(c, uid), 200
     if path == '/api/next/path':  # 路径 (路径 × 场景 第一期: the 内测版 only)
         return (__import__('ability_radar').path(c, uid), 200) if phase1() else PHASE1_OFF
+    if path == '/api/next/ielts/writing':  # 雅思写作练习的题目 (雅思备考: the 内测版 only)
+        return __import__('writing_service').ielts_list(c, uid) if ielts() else IELTS_OFF
     if path == '/api/next/assess/test':
         return __import__('ability_radar').comprehension_test(c, uid, one('kind'))
     if path == '/api/next/assess/task':
