@@ -435,6 +435,7 @@ flow/tests/test_listen_words.py
 flow/tests/test_login.py
 flow/tests/test_loop.py
 flow/tests/test_mail.py
+flow/tests/test_meaning_ai.py
 flow/tests/test_meaning_fixes.py
 flow/tests/test_media.py
 flow/tests/test_migration.py

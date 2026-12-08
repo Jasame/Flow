@@ -1830,7 +1830,7 @@ def save_card(c, uid, data):
 def card(c, uid, cid):
     import vocab_service
     r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (cid, uid)).fetchone()
-    return vocab_service.card_out(r) if r else None
+    return vocab_service.card_out(r, c=c) if r else None
 
 
 def cards(c, uid, q='', page=1, per=30, f=''):
@@ -1849,7 +1849,7 @@ def cards(c, uid, q='', page=1, per=30, f=''):
     now = time.time()
     items, cache = [], {}
     for r in rows[(page - 1) * per: page * per]:
-        out = vocab_service.card_out(r, now)
+        out = vocab_service.card_out(r, now, c=c)
         src = vocab_service.card_from(c, r, cache) if f == 'mistake' else None  # 错题本: where each mistake came from (练习记录)
         items.append({**out, 'from': src} if src else out)
     return {'total': len(rows), 'page': page, 'per': per, 'items': items}
@@ -1860,12 +1860,19 @@ def card_index(c, uid, have=''):
     the app keeps the index on the phone only. Not the mistakes, saved sentences or sentence patterns (练习 → 复习 has those).
     zh is the meaning's first part. v changes whenever the list does: an app that sends the v it holds gets {v, same: true}
     and keeps its index."""
-    rows = c.execute("SELECT id, text, meaning FROM next_cards WHERE user_id=? AND kind IN ('word','phrase') AND COALESCE(source,'')!='mistake'"
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND kind IN ('word','phrase') AND COALESCE(source,'')!='mistake'"
                      " AND meaning NOT LIKE '句型｜例：%' ORDER BY created DESC LIMIT 5000", (uid,)).fetchall()
-    def zh(m):
-        z = re.split(r'[；;\n]', m or '', maxsplit=1)[0].strip()
+    import vocab_service as vs
+    def zh(r):
+        m = r['meaning'] or ''
+        # the system's search list cannot carry the AI mark: a meaning AI wrote is left out there (the dictionary's
+        # first sense in its place for a word)
+        if vs.meaning_ai(r, m, c):
+            hit = dictionary().get(r['norm']) if r['kind'] == 'word' else None
+            m = hit['meaning'] if hit and hit['meaning'] else ''
+        z = re.split(r'[；;\n]', m, maxsplit=1)[0].strip()
         return z if len(z) <= 40 else z[:39] + '…'
-    words = [{'id': r['id'], 'text': r['text'], 'zh': zh(r['meaning'])} for r in rows]
+    words = [{'id': r['id'], 'text': r['text'], 'zh': zh(r)} for r in rows]
     v = hashlib.sha1(json.dumps(words, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
     return {'v': v, 'same': True} if have and have == v else {'v': v, 'words': words}
 

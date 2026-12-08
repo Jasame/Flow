@@ -485,7 +485,7 @@ def _norm(c, uid, item):
 
 
 def _word_entry(c, uid, item):
-    return {'word': item.get('text'), 'card': item.get('card'), 'zh': item.get('zh')}
+    return {'word': item.get('text'), 'card': item.get('card'), 'zh': item.get('zh'), 'zh_ai': bool(item.get('zh_ai'))}  # the page marks it AI生成
 
 
 def _pause(item):
