@@ -83,8 +83,9 @@
   // 查词 1.1: English in a correction or a model answer (B9's writing, B3's speaking) taps like a text's words: tapToLookup(el,
   // {pack, own}) wraps each word of el's text in a span once (not inside inputs, buttons, links or [data-notap]) and opens
   // the word card with the sentence it is in. own: the learner's own words (nothing of them is kept by 「在这句里」).
-  // not: controls, a learner's struck-out words (del), score bars (.vbar's i carries data-w: its width, B3)
-  const TAP_SKIP = 'input,textarea,button,a,select,del,.vbar,[data-notap],.wt,script,style';
+  // not: controls, a learner's struck-out words (del), score bars (.vbar's i carries data-w: its width, B3), and text the
+  // English page looks up whole ([data-zh], [data-ex]: split into words it would no longer be found, B9)
+  const TAP_SKIP = 'input,textarea,button,a,select,del,.vbar,[data-notap],[data-zh],[data-ex],.wt,script,style';
   function tapToLookup(el, opts) {
     if (!el || el.dataset.tapped) return;
     el.dataset.tapped = '1'; opts = opts || {};
@@ -101,9 +102,14 @@
     });
     el.addEventListener('click', ev => {
       const w = ev.target.closest && ev.target.closest('.wt'); if (!w || !el.contains(w) || String(getSelection()).trim()) return;
-      const block = w.closest('p,li,div,td,blockquote') || el, text = block.textContent;
+      // the sentence it is in, cut from el's whole text (marks such as <b> or <ins> may sit inside one, B9): the one that
+      // covers where the tapped word starts
+      let at = 0; const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) { const n = walk.currentNode; if (w.contains(n)) break; at += n.nodeValue.length; }
+      const text = el.textContent; let sent = '', from = 0;
+      splitSentences(text).some(s => { const k = text.indexOf(s, from); if (k < 0) return false; from = k + s.length; if (at < from) { sent = s; return true; } return false; });
       LONG.other(); TTS.stop();  // a text being read waits where it was (继续 after); an AI reply being said stops (B3)
-      lookupSheet(w.dataset.w, findContext(w.dataset.w, splitSentences(text)) || text.slice(0, 300), opts.pack || null, false, { own: !!opts.own });
+      lookupSheet(w.dataset.w, (sent || text).slice(0, 300), opts.pack || null, false, { own: !!opts.own });
     });
   }
   async function explainSheet(sentence, pack) {
