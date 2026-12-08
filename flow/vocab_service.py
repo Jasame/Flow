@@ -11,6 +11,7 @@ import math
 import os
 import random
 import re
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -1093,12 +1094,13 @@ def overview(c, uid):
                 cd = None
             # an exam still ahead on this book: review until the exam first, the next book after it
             book['exam_first'] = bool(cd and cd.get('book') == p['book'] and (cd.get('days') or 0) > 0)
+    test = None if p else last_test(c, uid)  # no plan yet: a test taken already, for the plan page's skip box
     books = registry()
     for b in books:  # how many words a plan would skip in each book, for the estimate on the plan page
-        b['skippable'] = _skipped(b['id'], ((p.get('test_skip') or skip_rank) if p else 0) or 0, force=True)
+        b['skippable'] = _skipped(b['id'], ((p.get('test_skip') or skip_rank) if p else (test or {}).get('skip_rank')) or 0, force=True)
     ids = {b['id'] for b in books}
     return {'today': nx._day(now),  # today in China, where exam days are counted (the device may be a day off)
-            'plan': p, 'book': book, 'books': books, 'groups': book_groups(books), 'daily_new_options': list(DAILY_NEW), 'retention_options': list(RETENTION),
+            'plan': p, 'test': test, 'book': book, 'books': books, 'groups': book_groups(books), 'daily_new_options': list(DAILY_NEW), 'retention_options': list(RETENTION),
             'exam_goals': [{'title': t, 'book': b, 'exam': b in __import__('exam_service').EXAMS} for t, b in EXAM_GOALS if b in ids],
             # no plan yet: the book of the learner's exam (考试冲刺) comes first, then the one the vocabulary test suggested, then the level's
             'suggested_book': (None if p else ((nx.profile(c, uid) or {}).get('exam') if (nx.profile(c, uid) or {}).get('exam') in book_words() else None))
@@ -1112,6 +1114,21 @@ def overview(c, uid):
             # and the floor an exam date puts under any choice (word_cap): the plan page's 「按单词每天 N 分钟」 and its days use it
             'word_floor': exam_minutes(c, uid, p, now) if p else 0,
             **counts(c, uid, now, cap=word_cap(c, uid, now, p))}
+
+
+def last_test(c, uid):
+    """The learner's latest vocabulary test, {estimate, skip_rank, suggest} (skip_rank 0 for a test from before it was
+    kept), or None. The radar keeps every test (ability_radar.record), so it is there before any plan is."""
+    try:
+        r = c.execute("SELECT detail FROM next_assess WHERE user_id=? AND skill='vocab' ORDER BY created DESC, id DESC LIMIT 1", (uid,)).fetchone()
+        d = json.loads(r[0] or '{}') if r else None
+    except (sqlite3.Error, ValueError):  # the radar's table not there yet
+        return None
+    if not isinstance(d, dict) or type(d.get('estimate')) is not int:
+        return None
+    skip = d.get('skip_rank')
+    return {'estimate': d['estimate'], 'skip_rank': skip if type(skip) is int and skip >= 0 else 0,
+            'suggest': d.get('suggest') if d.get('suggest') in book_words() else None}
 
 
 def save_plan(c, uid, data):
@@ -1137,6 +1154,10 @@ def save_plan(c, uid, data):
                  ON CONFLICT(user_id) DO UPDATE SET book=excluded.book, daily_new=excluded.daily_new, retention=excluded.retention, updated=excluded.updated''',
               (uid, book, daily, retention, now, now))
     c.execute('UPDATE next_vocab_plans SET word_minutes=? WHERE user_id=?', (minutes, uid))
+    t = None if old else last_test(c, uid)
+    if t:  # the first plan, after a test: its result, and the words it showed as known skipped unless asked not to
+        c.execute('UPDATE next_vocab_plans SET estimate=?, test_skip=?, skip_rank=?, suggest=COALESCE(suggest, ?) WHERE user_id=?',
+                  (t['estimate'], t['skip_rank'], t['skip_rank'], t['suggest'], uid))
     if data.get('skip_known') is False:
         c.execute('UPDATE next_vocab_plans SET skip_rank=0 WHERE user_id=?', (uid,))
     elif data.get('skip_known') is True:
@@ -1206,7 +1227,8 @@ def score_test(c, uid, data):
                   (estimate, skip_rank, skip_rank, suggest, time.time(), uid))
         c.commit()
         ar = __import__('ability_radar')  # the vocabulary test is the radar's vocabulary assessment
-        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate})
+        # kept with the result: a test taken before any word book is chosen is applied when one is (save_plan)
+        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest})
     return {'estimate': estimate, 'suggest': suggest, 'bands': {k: round(v, 2) for k, v in known.items()}, 'ceiling': ceiling,
             'titles': {**{b['id']: b['title'] for b in registry()}, 'beyond': '超纲难词'},
             'guessing': fa > 0.2, 'skip_rank': skip_rank}, 200

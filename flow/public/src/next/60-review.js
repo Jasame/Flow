@@ -431,7 +431,9 @@
       document.getElementById('go').onclick = () => rate(r, ms); keys({ Enter: () => rate(r, ms), ' ': () => rate(r, ms) });
       onSwipe(...KNOW.swipe(() => rate(r, ms), null));
     }
-    let busy = false;
+    let busy = false, knownRun = 0;
+    const EASY_RUN = 5;  // new words in a row known: then the tip
+    tipSeen('too-easy', 'flow-too-easy-tip');  // asks for what this account has put away, so it is known by the fifth card
     async function rate(r, ms) {
       if (busy) return; busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
@@ -448,6 +450,11 @@
           res.card.step = (c.step || 0) + 1;
         }
         tally[r]++; doneN++; left = res; i++; doneIds.add(c.id); badge(res); spent += Math.min(ms, 60000); undo = before;
+        // new words answered right one after another: once per account, where 「太简单」 and the vocabulary test are
+        if (!other && c.kind === 'word' && c.state === 'new' && !c.repeat) {
+          knownRun = r === 'good' || r === 'easy' ? knownRun + 1 : 0;
+          if (knownRun === EASY_RUN && tipSeen('too-easy', 'flow-too-easy-tip') === false) { TIPS.mark('too-easy'); setTimeout(() => toast('太简单？点右上「太简单」就不再背，或去「测词汇量」跳过你认识的词'), 400); }
+        }
         haptic(r === 'again' ? 'warning' : r === 'hard' ? 'tap' : 'success');
         if (!other) activity('review', doneIds.size, uniq.size);
         const n = res.card;
