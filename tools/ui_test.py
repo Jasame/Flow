@@ -2541,7 +2541,8 @@ def slow_check(browser):
         pg.click('#mpNext'); pg.wait_for_timeout(300); pg.click('#mpNext'); pg.wait_for_timeout(500)  # sentence 4
         pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psB', timeout=4000); pg.click('#sheet #psB'); pg.wait_for_timeout(600)
         mark = pg.evaluate("(() => { const e = document.querySelector('.mini-player .mp-top .one'); return e ? [e.hidden, e.textContent] : null; })()")
-        check(dev, '内测版: 段落循环 from sentence 2 to 4 says so on the bar', mark == [False, '2–4 句循环'], mark)
+        ok = bool(mark) and mark[0] is False and bool(re.fullmatch(r'(\d+)–(\d+) 句循环', mark[1] or '')) and int(mark[1].split('–')[0]) < int(mark[1].split('–')[1].split(' ')[0])
+        check(dev, '内测版: 段落循环 from a start to a later end says so on the bar (「N–M 句循环」)', ok, mark)  # the reader moves on meanwhile: which sentences depends on timing
         pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psAbOff', timeout=4000); pg.click('#sheet #psAbOff'); pg.wait_for_timeout(400)
         mark = pg.evaluate("(() => { const e = document.querySelector('.mini-player .mp-top .one'); return e ? e.hidden : null; })()")
         check(dev, '内测版: 取消 takes the stretch loop away', mark is not False, mark)
