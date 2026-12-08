@@ -88,6 +88,11 @@ class ShowTests(Classes):
         self.me(names[0], '/api/next/class/show', {'on': False})
         self.me(names[0], '/api/next/class/show', {'on': True})
         self.assertEqual(self.teach(cid)['roster'], [])  # off clears the guardian's too: asked again
+        self.me(names[0], '/api/next/class/show', {'on': True, 'guardian': True})
+        self.assertEqual(len(self.teach(cid)['roster']), 1)
+        with app.db() as c:  # the band changed away and back: a new guardian agreement, the old tick does not carry over
+            c.execute('UPDATE users SET guardian_ok=? WHERE id=?', (WED + DAY * 30, ids[0])); c.commit()
+        self.assertEqual(self.teach(cid)['roster'], [])
 
     def test_the_guardian_unticking_takes_it_back_and_no_band_is_shown_to_nobody(self):
         self.on()
@@ -124,6 +129,20 @@ class ShowTests(Classes):
                 self.me(n, '/api/next/class/show', {'on': False})
             m = mine()                                                  # 5 off: shown as a number on the teacher's page too
             self.assertFalse(m.get('paused')); self.assertEqual(m['studied'], {'key': 'all'})
+
+    def test_the_class_number_less_the_list_never_gives_a_masked_number(self):
+        # the review's case: 10, 5 agreed and studied, 5 off and none studied. The teacher's page shows the 5 off as
+        # 「不到 5」; the class's 5 less the list's 5 would give exactly 0 of them: so the classmates' line is held back
+        self.on()
+        cid, code, names, ids = self.klass(10)
+        for u in ids[:5]:
+            self.step(u, MON + DAY)
+        for n in names[:5]:
+            self.me(n, '/api/next/class/show', {'on': True})
+        with app.db() as c:
+            self.assertEqual(cs._class(c, cid) is not None, True)
+            m = cs.member_week(c, ids[0], now=WED)
+            self.assertTrue(m.get('paused')); self.assertNotIn('studied', m)
 
     def test_a_week_without_a_pick_has_no_practice_column(self):
         self.on()

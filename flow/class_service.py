@@ -458,8 +458,10 @@ def member_week(c, uid, now=None):
     # 让老师看到我练没练 (D2, 2026-12-08): the class's numbers here, less the teacher's list, would tell about the ones who
     # have it off. So they show only when that tells nothing: none have it off, or MIN or more do (the teacher's page shows
     # those as a number of its own). With 1 to MIN-1 off, the class line is held back, without saying why.
-    off = len(members) - len(visible_ids(c, k, members))
-    if out['ready'] and 0 < off < MIN:
+    shown = visible_ids(c, k, members)
+    off = len(members) - len(shown)
+    # nobody on the teacher's list: nothing to take away, the numbers are the teacher's own (masked the same way)
+    if out['ready'] and off and shown and not _rest_plain(c, k, members, shown, now, today, monday):
         out['paused'] = True
         if out['week']:
             out['week'].pop('practised', None)
@@ -467,6 +469,28 @@ def member_week(c, uid, now=None):
     if out['ready']:
         out['studied'] = count(_studied(c, k, monday, today), len(members)) if today > monday else None
     return out
+
+
+def _rest_plain(c, k, members, shown, now, today, monday):
+    """Whether the class's numbers on a member's page tell nothing about the ones with it off, once the teacher's list
+    is taken away from them: that group's own numbers (this week's studying, 本周练) would be shown as they are on the
+    teacher's page — MIN or more of them, each number a plain one or 「全班」, never 「不到 5」 or 「大部分」 (which the
+    teacher's page uses to hide a small number, and the class's number less the list would give it exactly)."""
+    rest = [u for u, _ in members if u not in shown]
+    if len(rest) < MIN:
+        return False
+    if today > monday:
+        n = len(_studied_set(c, k, monday, today) - shown)
+        if count(n, len(rest))['key'] not in ('n', 'all'):
+            return False
+    row = _pick(c, k, now)
+    if row and _title(c, row['kind'], row['ref']):
+        since = max(row['set_at'], monday)
+        if today > since:
+            n = len(_practised(c, rest, row['kind'], row['ref'], since, today))
+            if count(n, len(rest))['key'] not in ('n', 'all'):
+                return False
+    return True
 
 
 def picks(c, uid, cid, q=''):
@@ -529,7 +553,7 @@ def _alias_error(alias):
 
 
 def _membership(c, uid):
-    return c.execute('SELECT m.*, k.active, u.username, u.age_band FROM class_members m JOIN classes k ON k.id=m.class_id JOIN users u ON u.id=m.user_id '
+    return c.execute('SELECT m.*, k.active, u.username, u.age_band, u.guardian_ok FROM class_members m JOIN classes k ON k.id=m.class_id JOIN users u ON u.id=m.user_id '
                      'WHERE m.user_id=? AND m.left_at IS NULL', (uid,)).fetchone()
 
 
@@ -538,7 +562,12 @@ def _shown(r):
     until it is chosen), and under 14 a guardian too."""
     if not r['show_ok'] or not r['age_band']:
         return False
-    return r['age_band'] != 'u14' or bool(r['show_guardian'])
+    if r['age_band'] != 'u14':
+        return True
+    # under 14: the guardian's tick for this, given since the account's present guardian agreement (a band changed away
+    # and back clears that agreement, privacy_service.set_age; an older tick does not carry over)
+    g = r['guardian_ok'] if 'guardian_ok' in r.keys() else None
+    return bool(r['show_guardian'] and g and r['show_guardian'] >= g)
 
 
 def show_state(c, uid):
@@ -579,7 +608,7 @@ def set_show(c, uid, data, now=None):
 def visible_ids(c, k, members):
     """The members the teacher sees by name: agreed (and under 14, a guardian too), still in the class."""
     ids = {u for u, _ in members}
-    rows = c.execute('SELECT m.user_id, m.show_ok, m.show_guardian, u.age_band FROM class_members m JOIN users u ON u.id=m.user_id '
+    rows = c.execute('SELECT m.user_id, m.show_ok, m.show_guardian, u.age_band, u.guardian_ok FROM class_members m JOIN users u ON u.id=m.user_id '
                      'WHERE m.class_id=? AND m.left_at IS NULL AND m.show_ok IS NOT NULL', (k['id'],))
     return {r['user_id'] for r in rows if r['user_id'] in ids and _shown(r)}
 
