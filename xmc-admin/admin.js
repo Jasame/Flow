@@ -1071,7 +1071,20 @@
                 (a.known === false ? '<div class="muted">AI 说不认识这个词</div>' : '') + '</td>' +
               '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + esc(rel(r.created)) + '</td>' +
               '<td>' + (isAdmin() ? '<button class="btn" type="button" data-lkback="' + esc(r.q) + '" data-lang="' + esc(r.lang) + '">放回</button> <button class="btn danger" type="button" data-lkdel="' + esc(r.q) + '" data-lang="' + esc(r.lang) + '">删除</button>' : '') + '</td></tr>';
-          }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的查词解释。</p>') + '</section>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的查词解释。</p>') + '</section>' +
+        lookupSenses(d.senses || []);
+      main.querySelectorAll('[data-lsback]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('放回「' + b.dataset.word + '」在这句里的解释？所有学员又能看到它。')) return;
+          busy(b, postJSON('/lookup-flagged/put-back', { key: b.dataset.lsback })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-lsdel]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('删掉「' + b.dataset.word + '」在这句里的解释？\n\n删掉以后不能恢复；下一个在这句里问这个词的学员会让 AI 重新写一条。')) return;
+          busy(b, postJSON('/lookup-flagged/delete', { key: b.dataset.lsdel })).then(lookupsView, function () { /* shown */ });
+        };
+      });
       main.querySelectorAll('[data-lkback]').forEach(function (b) {
         b.onclick = function () {
           if (!ask('放回「' + b.dataset.lkback + '」的这条解释？所有学员又能看到它。')) return;
@@ -1085,6 +1098,35 @@
         };
       });
     }).catch(fail);
+  }
+  // 「这个词在这句里」 (B2 #700): only sentences of the site's own texts are kept and can be marked, so no learner text here.
+  // The word is marked in its sentence (first whole-word match, else the phrase); 放回/删除 go by its key.
+  function lookupSenses(list) {
+    var mark = function (sentence, word, phrase) {
+      var s = String(sentence || ''), lw = s.toLowerCase(), hit = -1, len = 0;
+      [phrase, word].forEach(function (w) {
+        if (hit >= 0 || !w) return;
+        var lw2 = String(w).toLowerCase(), i = lw.indexOf(lw2);
+        while (i >= 0) {
+          var a = i ? lw.charAt(i - 1) : ' ', z = lw.charAt(i + lw2.length) || ' ';
+          if (!/[a-z0-9]/.test(a) && !/[a-z0-9]/.test(z)) { hit = i; len = lw2.length; return; }
+          i = lw.indexOf(lw2, i + 1);
+        }
+      });
+      return hit < 0 ? esc(s) : esc(s.slice(0, hit)) + '<mark>' + esc(s.slice(hit, hit + len)) + '</mark>' + esc(s.slice(hit + len));
+    };
+    return '<section class="card"><h2>词在句子里的解释</h2><p class="muted">学员读文章时问「这个词在这句里是什么意思」，对 AI 的回答点了「这条不对」的。只有站里文章的句子会被保存，学员自己导入的句子不在这里。</p>' +
+      (list.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>原句</th><th>AI 的解释</th><th class="num">点了几次</th><th class="opt">写好的时间</th><th></th></tr></thead><tbody>' +
+        list.map(function (r) {
+          var a = r.data || {};
+          return '<tr><td><b>' + esc(r.word) + '</b><span class="sub">' + (r.lang === 'en' ? '英文页面' : '中文页面') + '</span></td>' +
+            '<td class="small">' + mark(r.sentence, r.word, a.phrase) + '<span class="sub">' + esc(r.title || r.pack) + '</span></td>' +
+            '<td class="small">' + (a.pos ? '<span class="muted">' + esc([].concat(a.pos).join(' / ')) + '</span> ' : '') + esc(a.sense || '') +
+              (a.phrase ? '<div class="muted">词组：' + esc(a.phrase) + '</div>' : '') +
+              (a.note ? '<div class="muted">' + esc(a.note) + '</div>' : '') + '</td>' +
+            '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + esc(rel(r.created)) + '</td>' +
+            '<td>' + (isAdmin() ? '<button class="btn" type="button" data-lsback="' + esc(r.key) + '" data-word="' + esc(r.word) + '">放回</button> <button class="btn danger" type="button" data-lsdel="' + esc(r.key) + '" data-word="' + esc(r.word) + '">删除</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的这类解释。</p>') + '</section>';
   }
   function booksView() {
     getJSON('/books').then(function (d) {
