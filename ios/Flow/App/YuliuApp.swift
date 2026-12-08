@@ -42,6 +42,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             SharedStore.save(c)
         }
         #endif
+        #if BETA
+        // tests: the share card asks the local test server too, and a share sheet with this text over the app
+        SharedStore.defaults?.set(ProcessInfo.processInfo.environment["FLOW_START_URL"] == nil ? nil : AppConfig.origin.absoluteString, forKey: "lookup-site")
+        if let t = UserDefaults.standard.string(forKey: "FlowShareSample") {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                let top = application.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+                let sheet = UIActivityViewController(activityItems: [t], applicationActivities: nil)
+                sheet.popoverPresentationController?.sourceView = top?.view
+                top?.present(sheet, animated: false)
+            }
+        }
+        #endif
         Packs.register()
         Lessons.shared.sweep()  // 随身听's lesson past its date (the site's `expires`) goes
         _ = Shell.shared
