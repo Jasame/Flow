@@ -12,6 +12,7 @@
     'AI 生成': 'AI 生成 · AI-generated',
     // AI badges (00-head.js, 2026-12-08): the sentences in their bubble
     '批改由 AI 生成，仅供参考。': 'Marked by AI; use it as a guide only.',
+    '这里的区间由 AI 估计，语流估算，不是官方成绩。': 'These ranges are AI estimates by Flow, not official scores.',
     '这部分由人工智能生成，可能有错，仅供参考': 'Written by AI. It may be wrong; use it as a guide only',
     '读音由 AI 合成': '读音由 AI 合成 · AI voice',
     '这段声音由人工智能合成，不是真人录音': 'This voice is made by AI, not recorded by a person',

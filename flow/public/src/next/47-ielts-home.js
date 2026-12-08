@@ -40,7 +40,7 @@
       return `<a class="ih-skill" href="${IH_OPEN[s.key]}" data-tap="ielts-home-skill"><span class="ih-top"><b>${IH_NAME[s.key]}</b>${val}<span class="go" aria-hidden="true">›</span></span>${ai ? ihStrip(s.range, goal) : ''}</a>`;
     };
     const skills = (d.skills || []).filter(s => IH_OPEN[s.key]), est = skills.some(s => s.kind === 'ai' && ihRange(s.range));
-    const now = `<section class="card ih-card" aria-labelledby="ihNowH"><div class="ih-h"><h2 class="h2" id="ihNowH">现在大约在哪</h2><span class="tiny muted">AI 估计</span></div>
+    const now = `<section class="card ih-card" aria-labelledby="ihNowH"><div class="ih-h"><h2 class="h2" id="ihNowH">现在大约在哪</h2>${aiTag('这里的区间由 AI 估计，语流估算，不是官方成绩。')}</div>
       ${skills.map(skill).join('')}
       <p class="tiny muted">${target ? '竖线是你的目标。' : ''}${est || target ? '语流估算，不是官方成绩。' : '练过口语或写作以后，这里是 AI 估计的区间。语流估算，不是官方成绩。'}</p></section>`;
     // this week: each skill's count, the dot filled once it is done
