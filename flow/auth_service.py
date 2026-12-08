@@ -53,7 +53,42 @@ def register_per_hour():
  try:return max(1,int(os.getenv('FLOW_REGISTER_CODES_PER_HOUR','') or 300))
  except ValueError:return 300
 
+def sid(raw):
+ """What the sessions table keeps for a sign-in: the SHA-256 of the cookie's token, never the token itself, so a copy of
+ the database (a backup) opens no account. The cookie carries the token; every lookup hashes it first."""
+ return hashlib.sha256(str(raw or '').encode()).hexdigest() if raw else ''
+
+
+HASH_AFTER=3*86400  # how long a new build runs before the sign-ins kept from before are hashed in place
+
+
+def keys(raw):
+ """The two forms a sign-in may be kept in while the change settles: its hash (every sign-in since), and the token
+ itself (one kept from before, until hash_sessions has run). A lookup asks for either."""
+ # never the 64-character form itself: what the table keeps (a hash) must not open an account when sent as a cookie
+ return (sid(raw),raw if len(str(raw))!=64 else '') if raw else ('','')
+
+
+def hash_sessions(c,now=None):
+ """Sessions kept from before: their tokens hashed in place, so nobody is signed out (a token is 43 characters, a
+ hash 64). Not at once: HASH_AFTER after this build first starts, so a rollback to an older build in the first days
+ (which looks tokens up as they are) still finds them; only the sign-ins made since would have to sign in again.
+ Run at start and from the 5-minute loop (app.remind_loop)."""
+ if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone():return 0
+ now=now or time.time()
+ c.execute('CREATE TABLE IF NOT EXISTS auth_meta(key TEXT PRIMARY KEY,value REAL NOT NULL)')
+ c.execute("INSERT OR IGNORE INTO auth_meta VALUES('sessions_hash_from',?)",(now,));c.commit()
+ since=c.execute("SELECT value FROM auth_meta WHERE key='sessions_hash_from'").fetchone()[0]
+ if now-since<HASH_AFTER:return 0
+ n=0
+ for rowid,tok in c.execute('SELECT rowid,token FROM sessions WHERE length(token)!=64').fetchall():
+  n+=c.execute('UPDATE OR IGNORE sessions SET token=? WHERE rowid=?',(sid(tok),rowid)).rowcount
+ c.commit()
+ return n
+
+
 def schema(c):
+ hash_sessions(c)
  c.executescript('''CREATE TABLE IF NOT EXISTS email_codes(id INTEGER PRIMARY KEY,email TEXT NOT NULL,purpose TEXT NOT NULL,salt TEXT NOT NULL,digest TEXT NOT NULL,expires REAL NOT NULL,tries INTEGER NOT NULL DEFAULT 0,used INTEGER NOT NULL DEFAULT 0,created REAL NOT NULL);
  CREATE INDEX IF NOT EXISTS email_codes_lookup ON email_codes(email,purpose,used);
  CREATE TABLE IF NOT EXISTS login_failures(key TEXT PRIMARY KEY,count INTEGER NOT NULL,first REAL NOT NULL,until REAL NOT NULL DEFAULT 0);''')

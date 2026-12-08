@@ -153,7 +153,7 @@ class ClassicArchivedTests(Servers):
                     return self.call(self.site, '/api/next/harmony-test', headers=h)[:2]
             with app.db() as c:
                 uid = c.execute("INSERT INTO users(username,password,admin,created) VALUES('hm-learner','x',0,?)", (time.time(),)).lastrowid
-                c.execute("INSERT INTO sessions VALUES('tok-harmony',?,'csrf',?)", (uid, time.time() + 3600)); c.commit()
+                c.execute("INSERT INTO sessions VALUES(?,?,'csrf',?)", (__import__('auth_service').sid('tok-harmony'), uid, time.time() + 3600)); c.commit()
             beta = card('beta')
             self.assertIn('AppTest', beta); self.assertIn('邀请码每月更新', beta); self.assertIn('未成年模式', beta)
             self.assertIn('没有的话在 App 里注册一个', beta)

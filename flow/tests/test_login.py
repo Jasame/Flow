@@ -59,9 +59,36 @@ class LoginTests(unittest.TestCase):
 
     def session_expires(self):
         with app.db() as c:
-            return c.execute('SELECT expires FROM sessions WHERE token=?', (self.cookie.split('=', 1)[1],)).fetchone()[0]
+            return c.execute('SELECT expires FROM sessions WHERE token=?', (__import__('auth_service').sid(self.cookie.split('=', 1)[1]),)).fetchone()[0]
 
     # ---- sessions
+    def test_the_database_keeps_only_a_hash_of_the_sign_in(self):
+        import auth_service
+        self.sign_in()
+        raw = self.cookie.split('=', 1)[1]
+        with app.db() as c:
+            kept = [r[0] for r in c.execute('SELECT token FROM sessions')]
+        self.assertEqual(kept, [auth_service.sid(raw)])  # not the token: a copy of the database opens no account
+        self.assertEqual(self.call('/api/next/home', cookie='flow_session=' + kept[0])[1]['session']['user'], None)
+        self.assertEqual(self.call('/api/next/home')[1]['session']['user']['username'], 'learner')
+        # a sign-in kept from before the change (the token itself in the table) is hashed in place: nobody is signed out
+        with app.db() as c:
+            uid = c.execute("SELECT id FROM users WHERE username='learner'").fetchone()[0]
+            c.execute("INSERT INTO sessions VALUES('old-token-from-before-the-change-1234567890',?,'csrf',?)", (uid, time.time() + DAY))
+            c.commit()
+            auth_service.hash_sessions(c)  # the first days: kept as it is, so a rollback to an older build still finds it
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions WHERE token=?', ('old-token-from-before-the-change-1234567890',)).fetchone()[0], 1)
+        old = 'flow_session=old-token-from-before-the-change-1234567890'
+        self.assertEqual(self.call('/api/next/home', cookie=old)[1]['session']['user']['username'], 'learner')
+        with app.db() as c:  # once the build has run HASH_AFTER: hashed in place, and it still opens
+            self.assertEqual(auth_service.hash_sessions(c, now=time.time() + auth_service.HASH_AFTER + 60), 1)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions WHERE token=?', ('old-token-from-before-the-change-1234567890',)).fetchone()[0], 0)
+            self.assertEqual(auth_service.hash_sessions(c, now=time.time() + auth_service.HASH_AFTER + 120), 0)  # once
+        self.assertEqual(self.call('/api/next/home', cookie=old)[1]['session']['user']['username'], 'learner')
+        self.call('/api/logout', {})  # signing out takes this session away by its hash
+        with app.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions WHERE token=?', (auth_service.sid(raw),)).fetchone()[0], 0)
+
     def test_a_session_lasts_30_days_and_slides_while_the_learner_keeps_coming_back(self):
         st, body, h = self.sign_in()
         self.assertEqual(st, 200); self.assertEqual(body['username'], 'learner')
@@ -70,7 +97,7 @@ class LoginTests(unittest.TestCase):
         # a fresh session is not rewritten on every request
         self.assertNotIn('Set-Cookie', self.call('/api/next/home')[2])
         with app.db() as c:
-            c.execute('UPDATE sessions SET expires=? WHERE token=?', (time.time() + 3 * DAY, self.cookie.split('=', 1)[1]))
+            c.execute('UPDATE sessions SET expires=? WHERE token=?', (time.time() + 3 * DAY, __import__('auth_service').sid(self.cookie.split('=', 1)[1])))
         st, _, h = self.call('/api/next/home')
         self.assertEqual(st, 200); self.assertIn('Max-Age=%d' % (30 * DAY), h.get('Set-Cookie', ''))
         self.assertAlmostEqual(self.session_expires(), time.time() + 30 * DAY, delta=60)
