@@ -177,6 +177,15 @@ CI（`.github/workflows/android.yml`，语流 A2）：
 
 **网页要做的**（B3）：`FlowApp.has('lesson')` 为真时，点「开始」改成 `FlowApp.call('audio.play', {key: 'walk:<课>', title, src: <音频地址>, chapters, pin: {until: expires}, at, csrf})`，用 `audio` 和 `audio-tick` 事件画进度、报「听过」；没有这个能力就照现在的 `<audio>` 放。网页自己存的那份课文件（Cache API）App 读不到，所以两边各存一份。
 
+## 别的 App 里查词（`lookup/`，只有内测版）
+
+- 选中文字，菜单里的「语流查词」（`ACTION_PROCESS_TEXT`）；系统分享菜单里的「语流查词」（`ACTION_SEND`，text/plain）。只写在 `src/beta/AndroidManifest.xml`，正式版没有。
+- 文字去首尾空白，最多取 200 个字符，按 `encodeURIComponent` 编码，打开 `#/lookup/<…>`。是词还是整段由网页判断。不另存、不发到别处，不加权限。
+- 没有自己的界面（`LookupActivity`）。它要有单独的任务归属（`taskAffinity=""`），不然 App 已经开着时系统只把旧任务拉到前面，新的词送不进来。
+- 第一次打开还没回答同意时先问，回答后再跳。
+- 微信、部分国产浏览器的选中菜单不显示别的 App 的项目，那里只能分享或复制。
+- 模拟器上试：`adb shell "am start -a android.intent.action.PROCESS_TEXT -t text/plain -n cn.flowlang.app.beta/cn.flowlang.app.lookup.LookupActivity --es android.intent.extra.PROCESS_TEXT 'serendipity'"`。
+
 ## 录音（`rec/`）
 
 - 16 kHz 单声道。`wav` 是 16 位 PCM（每秒 32 KB），和网页的 FLOW_SAY_WAV 格式相同；`m4a` 是 AAC。
