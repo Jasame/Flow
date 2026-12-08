@@ -60,6 +60,27 @@ def _index():
     return _INDEX['words']
 
 
+def base_of(w):
+    """The dictionary entry a typed form belongs to, {query, lemma, ...}, or None. A plural or third person takes off
+    the -s before the -es (notes → note, not 「not」; toes → toe; boxes → box), -ies is -y, an irregular form its word;
+    other endings as reading's look-up does (nx.lookup, most common candidate)."""
+    d = nx.dictionary()
+    if w in d:
+        return {'query': w, 'lemma': w, **d[w]}
+    irr = nx.irregular().get(w)
+    order = [irr] if irr else []
+    if w.endswith('ies') and len(w) > 4:
+        order.append(w[:-3] + 'y')
+    if w.endswith('s') and len(w) > 3 and not w.endswith('ss'):
+        order.append(w[:-1])
+        if w.endswith('es'):
+            order.append(w[:-2])
+    for x in order:
+        if x in d:
+            return {'query': w, 'lemma': x, **d[x]}
+    return nx.lookup(w)
+
+
 def brief(entry):
     return vs.brief_meaning((entry or {}).get('meaning', ''), 2)
 
@@ -80,17 +101,20 @@ def suggest(q, limit=SUGGEST):
 
 
 def _distance(a, b, most=2):
-    """Edit distance of a and b, or most + 1 once it is clearly more."""
+    """Edit distance of a and b, two neighbouring letters swapped counting one (recieve, teh), or most + 1 once it is
+    clearly more."""
     if abs(len(a) - len(b)) > most:
         return most + 1
-    prev = list(range(len(b) + 1))
+    before, prev = None, list(range(len(b) + 1))
     for i, x in enumerate(a, 1):
         cur = [i] + [0] * len(b)
         for j, y in enumerate(b, 1):
             cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                cur[j] = min(cur[j], before[j - 2] + 1)
         if min(cur) > most:
             return most + 1
-        prev = cur
+        before, prev = prev, cur
     return prev[-1]
 
 
@@ -178,7 +202,7 @@ def find(c, uid, data):
         if n in d:
             entry = {'query': q, 'lemma': n, **d[n]}
     else:
-        entry = nx.lookup(n)
+        entry = base_of(n)
     out = {'mode': 'word', 'q': q, 'entry': None, 'examples': [], 'mine': None, 'near': [], 'ai': None, 'ai_ok': False}
     if entry:
         lemma = entry['lemma']
@@ -302,6 +326,27 @@ def explain(c, uid, data, now=None):
                   (key(q, lg), q, lg, json.dumps(got, ensure_ascii=False), now))
         c.commit()
     return {'ai': got}, 200
+
+
+def prune(c, now=None):
+    """Once a day (ai_routes.tick): each account's counts of AI explanations go after three days."""
+    n = c.execute('DELETE FROM next_lookup_ai_use WHERE day<?', (_day((now or time.time()) - 3 * 86400),)).rowcount
+    c.commit()
+    return n
+
+
+def put_back(c, q, lg):
+    """The console's 放回: an explanation taken down by 「这条不对」 shown again."""
+    n = c.execute('UPDATE next_lookup_ai SET hidden=0 WHERE key=? AND hidden=1', (key(q, lg),)).rowcount
+    c.commit()
+    return n
+
+
+def remove(c, q, lg):
+    """The console's 删除: gone, so the next learner who asks gets a new one written."""
+    n = c.execute('DELETE FROM next_lookup_ai WHERE key=?', (key(q, lg),)).rowcount
+    c.commit()
+    return n
 
 
 def flag(c, uid, data):

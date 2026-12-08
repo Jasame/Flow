@@ -29,6 +29,15 @@ class DictionaryTests(Base):
         self.assertIn('audio', o['entry']); self.assertIsInstance(o['examples'], list)
         self.assertIsNone(o['mine']); self.assertFalse(o['ai_ok'])
 
+    def test_plurals_come_back_to_the_right_word(self):
+        for typed, word in (('notes', 'note'), ('toes', 'toe'), ('planes', 'plane'), ('sites', 'site'), ('ones', 'one'),
+                            ('boxes', 'box'), ('glasses', 'glass'), ('studies', 'study'), ('went', 'go')):
+            self.assertEqual(self.find(typed)[0]['entry']['lemma'], word, typed)
+
+    def test_swapped_letters_find_the_word_first(self):
+        for typed, word in (('recieve', 'receive'), ('wierd', 'weird'), ('teh', 'the'), ('freind', 'friend')):
+            self.assertEqual(wl.near(typed)[0]['word'], word, typed)
+
     def test_the_learners_own_card_is_named(self):
         cid = nx.save_card(self.c, 1, {'text': 'commute'})[0]['card']['id']
         self.assertEqual(self.find('commuting')[0]['mine']['id'], cid)
@@ -125,6 +134,16 @@ class AiTests(Base):
         self.assertEqual(self.ask('another word')[0].get('code'), 'lookup_day')
         self.c.execute('INSERT INTO next_lookup_ai_use(user_id, day, n) VALUES(2, ?, 1980)', (day,)); self.c.commit()
         self.assertEqual(self.ask('another word', uid=2)[0].get('code'), 'lookup_day')  # the site's line
+
+    def test_counts_go_after_three_days_and_the_console_can_restore(self):
+        self.ask('totally clueless')
+        self.c.execute("UPDATE next_lookup_ai_use SET day='2000-01-01'"); self.c.commit()
+        self.assertEqual(wl.prune(self.c), 1)
+        wl.flag(self.c, 1, {'q': 'totally clueless'})
+        self.assertEqual(wl.put_back(self.c, 'Totally Clueless', 'zh'), 1)
+        self.assertEqual(self.find('totally clueless')[0]['ai']['senses'], ['对…一无所知'])
+        self.assertEqual(wl.remove(self.c, 'totally clueless', 'zh'), 1)
+        self.assertIsNone(self.find('totally clueless')[0]['ai'])
 
     def test_wrong_takes_it_down_for_everyone(self):
         self.ask('totally clueless')

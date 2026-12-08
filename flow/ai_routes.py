@@ -916,6 +916,10 @@ def tick(c, now=None):
         except Exception as exc:  # noqa: BLE001 - never stops the site's loop (budget mails, the nightly check)
             print('progress prune:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
+            __import__('word_lookup').prune(c, now)  # 查词: each account's AI explanation counts, 3 days
+        except Exception as exc:  # noqa: BLE001
+            print('lookup prune:', type(exc).__name__, str(exc)[:120], flush=True)
+        try:
             __import__('relisten_service').heard_prune(c, now)  # 随身听「听过」180 天
         except Exception as exc:
             print('heard prune:', type(exc).__name__, str(exc)[:120], flush=True)

@@ -32,7 +32,9 @@
         } catch (e) { hide(); }
       }, 180);
     };
-    inp.onkeydown = e => { if (e.key === 'Escape') hide(); };
+    const shut = () => { clearTimeout(t); asked = ''; hide(); };
+    inp.onkeydown = e => { if (e.key === 'Escape') shut(); };
+    inp.onblur = () => setTimeout(() => { if (!form.contains(document.activeElement)) shut(); }, 150);  // a tap on a word still lands
     form.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); hide(); if (v) location.hash = lookupHref(v.slice(0, 200)); };
   }
 
@@ -44,10 +46,11 @@
     const out = document.getElementById('lkOut');
     if (!q) { lookupRecentHTML(out); const i = view.querySelector('.lk-in'); if (i && !TOUCH) i.focus(); return; }
     out.innerHTML = '<p class="loading"><span class="spin"></span> 正在查…</p>';
+    const tok = lookupView.tok = {};
     let o;
     try { o = await api('/api/next/lookup/find', { q }); }
-    catch (e) { out.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
-    if (location.hash !== lookupHref(q) && decodeHash() !== q) return;  // left while it was asked
+    catch (e) { if (lookupView.tok === tok) out.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+    if (lookupView.tok !== tok || !document.body.contains(out)) return;  // another look-up, or another page, since
     if (o.mode === 'zh') {
       out.innerHTML = o.words.length ? `<p class="small muted">意思里有「${esc(o.q)}」的词，常用的在前：</p><div class="lk-list">${o.words.map(lookupRow).join('')}</div>`
         : `<p class="muted">词典里没有意思是「${esc(o.q)}」的词，换个说法试试。</p>`;
@@ -61,7 +64,6 @@
     if (o.entry) { lookupRemember(o.entry.lemma); lookupEntry(out, o); return; }
     lookupMissing(out, o);
   }
-  function decodeHash() { try { return decodeURIComponent(location.hash.replace(/^#\/lookup\//, '')); } catch (e) { return ''; } }
   function lookupRow(x) { return `<a class="lk-row" href="${lookupHref(x.word)}"><b lang="en">${esc(x.word)}</b><span class="muted small" data-zh>${esc(x.brief)}</span></a>`; }
   function lookupRecentHTML(out) {
     const r = lookupRecent();
@@ -86,17 +88,17 @@
     const ex = (o.examples || []).slice(0, 2);
     out.innerHTML = `<section class="card lk-card stack-s">
         <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b>${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}</div>
-        ${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 <b lang="en">${esc(word)}</b> 的变形。</p>` : ''}
+        ${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
         <div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>
         ${ex.length ? `<div class="lk-ex stack-s">${ex.map(x => `<p class="small"><span lang="en">${esc(x.text)}</span>${x.ai ? ' ' + aiTag() : ''}${x.zh ? `<br><span class="muted" data-zh>${esc(x.zh)}</span>` : ''}</p>`).join('')}</div>` : ''}
         ${(e.confusable || []).length ? `<p class="small muted">容易和它混：<a class="link" lang="en" href="#/words/confuse/${encodeURIComponent(e.confusable[0].id)}">${esc([].concat(e.confusable[0].words).join(' / '))}</a></p>` : ''}
-        ${lookupMine(o, word, '')}</section>`;
+        ${lookupMine(o, word, word.indexOf(' ') >= 0 ? (e.meaning || '').slice(0, 300) : '')}</section>`;
     const say = document.getElementById('lkSay'); if (say) say.onclick = () => CLIP.word({ text: word, audio: e.audio || {} });
     bindAdd();
   }
   function lookupMissing(out, o) {
     const near = o.near || [];
-    out.innerHTML = `<section class="card lk-card stack-s"><p>词典里没有「<b lang="en">${esc(o.q)}</b>」。</p>
+    out.innerHTML = `<section class="card lk-card stack-s"><p>词典里没有「${esc(o.q)}」。</p>
         ${near.length ? `<p class="small">你是不是要找：</p><div class="lk-list">${near.map(lookupRow).join('')}</div>` : ''}
         <div id="lkAi" class="stack-s"></div></section>`;
     const box = document.getElementById('lkAi');
@@ -116,7 +118,7 @@
   }
   function lookupAi(box, o, ai) {
     if (!ai.known) {
-      box.innerHTML = `<p class="small">${aiTag()} AI 认为这可能不是英语里常用的词或词组。${(ai.spellings || []).length ? '你是不是要找：' : ''}</p>${(ai.spellings || []).length ? `<div class="chips">${ai.spellings.map(w => `<a class="chip" lang="en" href="${lookupHref(w)}">${esc(w)}</a>`).join('')}</div>` : ''}`;
+      box.innerHTML = `<p class="small">${aiTag()} <span>AI 认为这可能不是英语里常用的词或词组。</span>${(ai.spellings || []).length ? '<span>你是不是要找：</span>' : ''}</p>${(ai.spellings || []).length ? `<div class="chips">${ai.spellings.map(w => `<a class="chip" lang="en" href="${lookupHref(w)}">${esc(w)}</a>`).join('')}</div>` : ''}`;
       return;
     }
     lookupRemember(o.q.toLowerCase());
