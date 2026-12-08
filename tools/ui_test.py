@@ -2532,6 +2532,11 @@ def ielts_write_check(browser):
           hist == {'big': 'AI 估计 6.0–6.5', 'crit': 4, 'bars': 0, 'again': '#/write/ielts/t1-library-visits', 'q': True, 'tm': True, 'solid': 1, 'sideways': False}, hist)
     go(pg, '#/write/ielts1'); pg.wait_for_selector('#view .iw-row', timeout=8000)
     check(dev, '#/write/ielts1 (a record\'s own link) is the Task 1 list', pg.evaluate("document.querySelector('#view .iw-tabs [aria-selected=true]').dataset.k") == '1')
+    lists = []
+    for k in ('2', '1'):  # the week's plan opens the list of one task (exam_sprint.OPEN)
+        go(pg, '#/write/ielts/' + k); pg.wait_for_selector('#view .iw-row', timeout=8000); pg.wait_for_timeout(200)
+        lists.append(pg.evaluate("[document.querySelector('#view .iw-tabs [aria-selected=true]').dataset.k, !!document.getElementById('iwIn'), location.hash]"))
+    check(dev, '#/write/ielts/2 and /1 (今天这一篇) are the two lists, not a question', lists == [['2', False, '#/write/ielts/2'], ['1', False, '#/write/ielts/1']], lists)
     check(dev, 'no script errors', not errors, errors[:3])
     ctx.close()
 

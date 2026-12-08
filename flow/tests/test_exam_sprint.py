@@ -466,14 +466,18 @@ class IeltsGoalTests(unittest.TestCase):
             self.assertEqual(nx.profile(self.c, 1)['exam_target']['overall'], 7.0)
             h, code = sp.ielts_home(self.c, 1)
             self.assertEqual(code, 200)
-            self.assertEqual([s['key'] for s in h['skills']], ['speaking', 'reading'])  # no writing until its page is there, no listening
-            self.assertEqual(h['skills'][1], {'key': 'reading', 'range': None, 'kind': 'practice', 'rate': None, 'need': 20})
-            self.assertEqual([(i['key'], i['n'], i['done']) for i in h['week']['items']], [('speaking', 3, 0), ('reading', 3, 0)])
-            self.assertEqual(h['today']['key'] in ('speaking', 'reading'), True)
+            self.assertEqual([s['key'] for s in h['skills']], ['speaking', 'writing', 'reading'])  # no listening yet
+            self.assertEqual(h['skills'][1]['range'], None); self.assertTrue(h['skills'][1]['need'])  # not written yet: no estimate
+            self.assertEqual(h['skills'][2], {'key': 'reading', 'range': None, 'kind': 'practice', 'rate': None, 'need': 20})
+            self.assertEqual([(i['key'], i['n'], i['done']) for i in h['week']['items']], [('speaking', 3, 0), ('writing', 2, 0), ('reading', 3, 0)])
+            self.assertEqual(h['today']['key'] in ('speaking', 'writing', 'reading'), True)
+            with patch.object(sp, 'WRITING_OPEN', False):  # a skill without its page is not offered
+                off, _ = sp.ielts_home(self.c, 1)
+                self.assertEqual(([s['key'] for s in off['skills']], [i['key'] for i in off['week']['items']]), (['speaking', 'reading'], ['speaking', 'reading']))
             # a reading set done this week counts, and the rate shows
             self.c.execute("INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(1,'ielts','tfng','a',5,7,?)", (time.time(),)); self.c.commit()
             h, _ = sp.ielts_home(self.c, 1)
-            self.assertEqual((h['week']['done'], h['skills'][1]['rate'], h['skills'][1]['need']), (1, 0.71, 13))
+            self.assertEqual((h['week']['done'], h['skills'][2]['rate'], h['skills'][2]['need']), (1, 0.71, 13))
             # speaking a band under its target: once more a week (B3's range)
             import ielts_speaking
             with patch.object(ielts_speaking, 'recent_range', lambda c, uid, k: [5.0, 5.5] if k == 'speaking' else None, create=True):
