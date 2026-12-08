@@ -15,6 +15,7 @@
   --t-sub:14.5px;  /* secondary text, explanations, small buttons */
   --t-body:16px;   /* body text, row titles, fields (never under 16: an iPhone zooms the page into a smaller field) */
   --tz:1;          /* headings: the multiplier for 17 px and up */
+  --d:1;           /* room: the multiplier for the page's structural spacing (main, .section, .card, .stack, list rows) */
   /* solid fills behind text (buttons, badges, the current step): 4.5:1 or more for the text on them, in both themes */
   --fill:#188546;--on-fill:#fff;--on-red:#fff;--amber-fill:#9a5a0c;--on-amber:#fff;
   /* always green, whatever 主题色 is chosen (99-accent.css changes only the --green* / --fill accent): a right answer,
@@ -83,8 +84,13 @@ button{cursor:pointer}
   .badge{position:static;flex:none;align-self:center;margin-left:2px}
 }
 
+/* ---- 三套样式 (舒适度 S1, the user's picks 2026-12-08): <html data-look> from 我的 → 使用习惯 → 显示 (02-shell.js
+   setLook). 标准 is the :root above; the other two only set the five sizes again, the room (--d) and the reading zoom
+   (94-reading.css). Dark/light and 减少动态效果 follow the phone in every look. ---- */
+:root[data-look=big]{--t-tag:12.5px;--t-note:14.5px;--t-sub:16px;--t-body:17.5px;--tz:1.1;--d:1.18}
+:root[data-look=tight]{--t-tag:12px;--t-note:12.5px;--t-sub:14px;--t-body:16px;--tz:1;--d:.8}
 /* ---- layout ---- */
-main{max-width:var(--max);margin:0 auto;padding:20px var(--gut) 40px;outline:none;overflow-x:clip}
+main{max-width:var(--max);margin:0 auto;padding:calc(20px*var(--d)) var(--gut) calc(40px*var(--d));outline:none;overflow-x:clip}
 .loading{color:var(--muted);text-align:center;padding:48px 0}
 h1,h2,h3{margin:0;line-height:1.25}
 /* 字号阶梯: under 17 px the four names in :root (12 · 13 · 14.5 · 16; before 舒适度 F0 they were 12 · 13.5 · 15.5, the
@@ -97,11 +103,11 @@ h1,h2,h3{margin:0;line-height:1.25}
    are grey, the due-word count on the 单词 tab is ink on paper (red read as an error), amber text one step darker */
 .kicker{font-size:var(--t-tag);font-weight:600;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
 .muted{color:var(--muted)}.small{font-size:var(--t-sub)}.tiny{font-size:var(--t-note)}
-.stack{display:grid;gap:14px}.stack-s{display:grid;gap:8px}.stack-xs{display:grid;gap:3px}
+.stack{display:grid;gap:calc(14px*var(--d))}.stack-s{display:grid;gap:calc(8px*var(--d))}.stack-xs{display:grid;gap:3px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row.between{justify-content:space-between}
-.section{margin-top:28px}
+.section{margin-top:calc(28px*var(--d))}
 .section-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;gap:10px}
-.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--shadow)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:calc(16px*var(--d));box-shadow:var(--shadow)}
 .card.flat{box-shadow:none}
 .card.sunk{background:var(--sunk);box-shadow:none}
 .pill{display:inline-flex;align-items:center;gap:4px;font-size:var(--t-tag);font-weight:600;border-radius:99px;padding:2px 9px;background:var(--sunk);color:var(--ink2);white-space:nowrap}

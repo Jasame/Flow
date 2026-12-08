@@ -14,6 +14,8 @@
            put: v => { try { localStorage.setItem('flow-tap-zones', v === 'on' ? '1' : '0'); } catch (e) { /* private mode */ } } },
     size: { get: () => (load('flow-next-text') || {}).size || null, put: v => { TEXT.size = v; save('flow-next-text', TEXT); } },
     lh: { get: () => (load('flow-next-text') || {}).lh || null, put: v => { TEXT.lh = v; save('flow-next-text', TEXT); } },
+    // 显示 (02-shell.js LOOKS); size and lh are the 字号和行距 of before, still carried for the look they lead to
+    look: { get: () => (load('flow-next-text') || {}).look || null, put: v => { TEXT.look = v; save('flow-next-text', TEXT); } },
     // 自动分段 of an imported block of text (29-paras.js): 'original' = 按原文显示
     paras: { get: () => { try { return localStorage.getItem('flow-paras') === 'original' ? 'original' : null; } catch (e) { return null; } },
              put: v => { try { if (v === 'original') localStorage.setItem('flow-paras', 'original'); else localStorage.removeItem('flow-paras'); } catch (e) { /* private mode */ } } },

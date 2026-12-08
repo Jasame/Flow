@@ -567,6 +567,9 @@ class NextAudioTests(unittest.TestCase):
             self.assertEqual(nx.set_prefs(c, 1, {})[1], 400)
             self.assertEqual(nx.set_prefs(c, 1, {'know': 'left', 'size': 'xl'}), ({'prefs': {'know': 'left', 'size': 'xl'}}, 200))
             self.assertEqual(nx.set_prefs(c, 1, {'size': 'l'})[0]['prefs'], {'know': 'left', 'size': 'l'})  # one changed, the rest kept
+            self.assertEqual(nx.set_prefs(c, 1, {'look': 'big'})[0]['prefs'], {'know': 'left', 'size': 'l', 'look': 'big'})  # 显示 (舒适度 S1)
+            self.assertEqual(nx.set_prefs(c, 1, {'look': 'huge'})[1], 400)
+            nx.set_prefs(c, 1, {'look': 'tight'}); c.execute("UPDATE next_profiles SET prefs=json_remove(prefs, '$.look') WHERE user_id=1")
             nx.save_profile(c, 1, {'level': 'B2'})  # other settings saved later keep them
             self.assertEqual(nx.profile(c, 1)['prefs'], {'know': 'left', 'size': 'l'})
             c.execute("UPDATE next_profiles SET prefs='{\"know\": \"up\", \"lh\": \"w\"}' WHERE user_id=1")

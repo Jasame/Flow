@@ -1985,15 +1985,17 @@ def ux_run(pw):
         pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="3"]', timeout=4000)
         check(dev, '复读: the choice is remembered', pg.get_attribute('#sheet [data-rep="3"]', 'aria-pressed') == 'true')
         pg.click('#sheet [data-rep="1"]'); pg.click('#psDone'); pg.wait_for_timeout(200)
-        # 字号: 特大 makes the reading text larger, and a 360-pixel phone still does not scroll sideways
-        go(pg, '#/me/habits'); pg.wait_for_selector('#hbSize', timeout=4000)  # 我的 → 使用习惯 (81-habits.js)
-        pg.evaluate("v => { const r = document.getElementById('hbSize'); r.value = v; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }", 2); pg.click('[data-hb="lh"][data-v="w"]')
+        # 显示: 大字舒展 makes the reading text larger with more room, and a 360-pixel phone still does not scroll sideways
+        go(pg, '#/me/habits'); pg.wait_for_selector('[data-hb="look"]', timeout=4000)  # 我的 → 使用习惯 (81-habits.js)
+        pg.click('[data-hb="look"][data-v="big"]')
         pg.set_viewport_size({'width': 360, 'height': 780}); go(pg, f'#/m/{PID}/read'); pg.wait_for_timeout(400)
         z = pg.evaluate("() => { const t = document.querySelector('#view .text'); return t ? [getComputedStyle(t).zoom, getComputedStyle(t).lineHeight] : null; }")
         wide = pg.evaluate('document.scrollingElement.scrollWidth - innerWidth')
-        check(dev, '字号: 特大 and 宽松 apply to the reading text, and the page stays within the screen', z and float(z[0]) == 1.25 and wide <= 0, (z, wide))
-        pg.set_viewport_size({'width': 390, 'height': 844}); go(pg, '#/me/habits'); pg.wait_for_selector('#hbSize', timeout=4000)
-        pg.evaluate("v => { const r = document.getElementById('hbSize'); r.value = v; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }", 0); pg.click('[data-hb="lh"][data-v="n"]')
+        fs = pg.evaluate("() => parseFloat(getComputedStyle(document.querySelector('#view .text')).fontSize)")
+        check(dev, '显示: 大字舒展 applies to the reading text (zoom 1.14, line height 1.75), and the page stays within the screen',
+              z and float(z[0]) == 1.14 and abs(float(z[1].replace('px', '')) / fs - 1.75) < .02 and wide <= 0, (z, fs, wide))
+        pg.set_viewport_size({'width': 390, 'height': 844}); go(pg, '#/me/habits'); pg.wait_for_selector('[data-hb="look"]', timeout=4000)
+        pg.click('[data-hb="look"][data-v="std"]')
         # 撤销: a rating taken back brings the same card up again
         go(pg, '#/review'); pg.wait_for_timeout(400)
         first = pg.text_content('#view .review') or ''
@@ -5822,13 +5824,20 @@ def one_screen_run(pw):
     tok = CFG['learners']['screen']['token']
     sizes = {'iphone-se': (375, 667, 20, 0), 'iphone-14': (390, 844, 47, 34), 'iphone-15-pro': HOME_SIZES['iphone-15-pro'][:4], 'iphone-15-pro-max': (430, 932, 59, 34)}
     try:
+      # each of the three looks (显示, 舒适度 S1: 02-shell.js setLook): 标准 as it was, then 大字舒展 and 紧凑 chosen on this
+      # device only (the account keeps none: /api/next/prefs is answered here, so the next look's device is not overruled)
+      for look in ('std', 'big', 'tight'):
+        sfx = '' if look == 'std' else f'-{look}'
         for size, (w, h, top, bottom) in sizes.items():
             for home in (False, True):
-                where = f"{size} {'home-screen app' if home else 'Safari'}"
+                where = f"{size} {'home-screen app' if home else 'Safari'}" + ('' if look == 'std' else f' [{look}]')
                 ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True, device_scale_factor=3, locale='zh-CN',
                                           bypass_csp=True, reduced_motion='reduce')
                 if home:
                     ctx.add_init_script(HOME_INIT % json.dumps([top, bottom, 0]))
+                if look != 'std':
+                    ctx.add_init_script("try { localStorage.setItem('flow-next-text', JSON.stringify({ look: %s })); } catch (e) {}" % json.dumps(look))
+                    ctx.route('**/api/next/prefs', lambda r: r.fulfill(json={'prefs': {}}))
                 ctx.add_cookies([{'name': 'flow_session', 'value': tok, 'url': BASE}])
                 pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
                 pg.goto(BASE + '/#/cards', wait_until='load'); settle(pg)
@@ -5838,7 +5847,7 @@ def one_screen_run(pw):
                     go(pg, page); pg.wait_for_selector(wait, timeout=8000); pg.wait_for_timeout(400)
                     s = pg.evaluate(ONE_SCREEN_JS)
                     name = '复习卡' if page == '#/review' else '测词汇量'
-                    pg.screenshot(path=str(OUT / f"one-screen-{size}-{'home' if home else 'safari'}-{page.strip('#/').replace('/', '_')}.png"))
+                    pg.screenshot(path=str(OUT / f"one-screen-{size}{sfx}-{'home' if home else 'safari'}-{page.strip('#/').replace('/', '_')}.png"))
                     check(dev, f'{where} {name}: one screen, nothing to scroll ({s["page"]} of {s["H"]}px)', s['page'] <= s['H'], s)
                     check(dev, f'{where} {name}: the page fills the screen, the answers at the bottom', abs(s['mainBottom'] - s['H']) <= 1 and min(s['answers'] or [0]) > s['H'] * 0.6, s)
                     check(dev, f'{where} {name}: the answers and the line below them clear the home bar', s['answers'] and max(s['answers'] + [s['lastBottom']]) <= s['H'] - s['sab'], s)
@@ -5849,7 +5858,7 @@ def one_screen_run(pw):
                         f = pg.evaluate(REVIEW_BAR_JS)
                         pg.click('[data-claim="know"]'); pg.wait_for_selector('#view .open-card', timeout=4000); pg.wait_for_timeout(400)
                         b = pg.evaluate(REVIEW_BAR_JS)
-                        pg.screenshot(path=str(OUT / f"one-screen-{size}-{'home' if home else 'safari'}-review-back.png"))
+                        pg.screenshot(path=str(OUT / f"one-screen-{size}{sfx}-{'home' if home else 'safari'}-review-back.png"))
                         check(dev, f'{where} 复习卡翻面: the buttons in the front\'s place at the bottom, clear of the home bar', b['bottom'] == f['bottom'] and b['bottom'] <= s['H'] - s['sab'] and b['n'] in (1, 2, 3), [f, b])
                         check(dev, f'{where} 复习卡: the word at the same height on both sides, on one line (the owner, 2026-11-26)',
                               f['wtop'] is None or (b['wtop'] == f['wtop'] and f['wfits'] and b['wfits']), [f, b])
@@ -5860,7 +5869,7 @@ def one_screen_run(pw):
                 # 详细's front (words-modes-plan.md): one grey line more than 简洁, still one screen, the answers clear of the home bar
                 pg.evaluate("localStorage.setItem('flow-card-view-review', 'detailed')"); go(pg, '#/cards'); go(pg, '#/review')
                 pg.wait_for_selector('[data-claim]', timeout=8000); pg.wait_for_timeout(400); s = pg.evaluate(ONE_SCREEN_JS)
-                pg.screenshot(path=str(OUT / f"one-screen-{size}-{'home' if home else 'safari'}-review-detailed.png"))
+                pg.screenshot(path=str(OUT / f"one-screen-{size}{sfx}-{'home' if home else 'safari'}-review-detailed.png"))
                 check(dev, f'{where} 复习卡（详细）: one screen, nothing to scroll ({s["page"]} of {s["H"]}px)',
                       s['page'] <= s['H'] and pg.query_selector('.review .detail-line') is not None and s['answers'] and max(s['answers'] + [s['lastBottom']]) <= s['H'] - s['sab'], s)
                 if size == 'iphone-se' and not home:  # Safari with its bars showing (375×553): 详细's front still fits
@@ -5882,7 +5891,7 @@ def one_screen_run(pw):
                         pg.click('#mixQ .ans'); pg.wait_for_selector('#mixNext', timeout=4000); pg.click('#mixNext')
                         pg.wait_for_selector('#mixQ .ans:not([disabled])', timeout=4000); pg.wait_for_timeout(400)
                     s = pg.evaluate(ONE_SCREEN_JS)
-                    pg.screenshot(path=str(OUT / f"one-screen-{size}-{'home' if home else 'safari'}-confuse-q{k}.png"))
+                    pg.screenshot(path=str(OUT / f"one-screen-{size}{sfx}-{'home' if home else 'safari'}-confuse-q{k}.png"))
                     check(dev, f'{where} 词汇辨析第 {k} 题: one screen, nothing to scroll ({s["page"]} of {s["H"]}px)', s['page'] <= s['H'], s)
                     check(dev, f'{where} 词汇辨析第 {k} 题: the answers at the bottom, clear of the home bar',
                           abs(s['mainBottom'] - s['H']) <= 1 and s['answers'] and min(s['answers']) > s['H'] * 0.6 and max(s['answers']) <= s['H'] - s['sab'], s)
@@ -5896,14 +5905,27 @@ def one_screen_run(pw):
                 ls = pg.evaluate(LS1); tipped = None
                 if ls['tip']:
                     tipped = ls; pg.click('#view .tip-once .link'); pg.wait_for_timeout(300); ls = pg.evaluate(LS1)
-                pg.screenshot(path=str(OUT / f"one-screen-{size}-{'home' if home else 'safari'}-listen.png"))
-                check(dev, f'{where} 精听: the first sentence at {round(ls["first"] / ls["H"] * 100)}% of the screen (58% or higher up), above the bar, the bar one line',
-                      ls['first'] <= ls['H'] * 0.58 and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
+                pg.screenshot(path=str(OUT / f"one-screen-{size}{sfx}-{'home' if home else 'safari'}-listen.png"))
+                # 大字舒展's larger type and room take the first sentence a little lower: there it is above the bar
+                check(dev, f'{where} 精听: the first sentence at {round(ls["first"] / ls["H"] * 100)}% of the screen (58% or higher up; 大字舒展 64%), above the bar, the bar one line',
+                      ls['first'] <= ls['H'] * (0.64 if look == 'big' else 0.58) and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
+                if size == 'iphone-se' and not home:  # 我的 → 使用习惯 itself: one screen in every look, above the tabs
+                    go(pg, '#/me/habits'); pg.wait_for_selector('[data-hb="look"]', timeout=8000); pg.wait_for_timeout(300)
+                    hb = pg.evaluate("""() => ({ look: document.documentElement.dataset.look, scroll: document.scrollingElement.scrollHeight - innerHeight,
+                      bottom: Math.round(document.querySelector('.hb-size').getBoundingClientRect().bottom), tabs: Math.round(document.querySelector('.tabs').getBoundingClientRect().top),
+                      wide: document.scrollingElement.scrollWidth - innerWidth })""")
+                    pg.screenshot(path=str(OUT / f"one-screen-{size}{sfx}-habits.png"))
+                    check(dev, f'{where} 使用习惯: one screen in this look, above the tabs, nothing sideways', hb['look'] == look and hb['scroll'] <= 0 and hb['bottom'] <= hb['tabs'] and hb['wide'] <= 0, hb)
                 check(dev, f'{where}: no script errors', not errs, errs[:3])
                 ctx.close()
-        # 今日 on a small phone with the 班级试用问卷 line there: it sits under the plan, and the plan's button is whole above
-        # the tabs, at the desk and in 随身听 (场景, on as on the 内测版)
-        ctx = browser.new_context(viewport={'width': 320, 'height': 640}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+      # 今日 on a small phone with the 班级试用问卷 line there: it sits under the plan, and the plan's button is whole above
+      # the tabs, at the desk and in 随身听 (场景, on as on the 内测版)
+      # also in 大字舒展 (显示, 舒适度 S1), where a long step name takes two lines (B1: the green button stays on the first screen)
+      for look, w, h in (('std', 320, 640), ('big', 320, 640), ('big', 375, 667)):
+        ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        if look != 'std':
+            ctx.add_init_script("try { localStorage.setItem('flow-next-text', JSON.stringify({ look: %s })); } catch (e) {}" % json.dumps(look))
+            ctx.route('**/api/next/prefs', lambda r: r.fulfill(json={'prefs': {}}))
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['veteran']['token'], 'url': BASE}])
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
         pg.goto(BASE + '/#/', wait_until='load'); settle(pg); pg.wait_for_selector('#trialSv', timeout=8000)
@@ -5915,8 +5937,8 @@ def one_screen_run(pw):
         for scene in ('desk', 'listen'):
             pg.click(f'.vt-scene [data-scene={scene}]') if pg.query_selector(f'.vt-scene [data-scene={scene}]:not(.on)') else None
             pg.wait_for_timeout(400); settle(pg); s = pg.evaluate(small)
-            pg.screenshot(path=str(OUT / f'one-screen-320-today-survey-{scene}.png'))
-            check(dev, f'320×640 今日 ({scene}) with the 问卷 line: the plan\'s button whole above the tabs, the line under the plan',
+            pg.screenshot(path=str(OUT / f"one-screen-{w}-today-survey-{scene}{'' if look == 'std' else '-' + look}.png"))
+            check(dev, f'{w}×{h} 今日 ({scene}{"" if look == "std" else ", " + look}) with the 问卷 line: the plan\'s button whole above the tabs, the line under the plan',
                   s['go'] <= s['tabs'] and s['survey'] >= s['plan'] and s['wide'] <= 0 and not errs, (s, errs[:2]))
         ctx.close()
     finally:
@@ -6246,24 +6268,24 @@ def shell_run(pw):
               calm(r, lib, y, [prac]) and bool(pale), (r['skel'], len(pale), r['f'][:2], r['f'][-2:]))
         ctx.close()
         # 我的 → 使用习惯 (the user and B9, 2026-11-26): one screen on an iPhone SE, nothing to scroll and no sheet; each
-        # two-choice setting a radio group with one chosen, 字号 a slider said by name; a choice takes effect at once and is
-        # kept with the account, so another device has it (07-prefs.js)
-        ctx, pg = open_(False, hash_='#/me'); pg.click('[data-tap="me-habits"]'); pg.wait_for_selector('#hbSize', timeout=6000); pg.wait_for_timeout(300)
+        # two-choice setting a radio group with one chosen, 显示 one of three (舒适度 S1); a choice takes effect at once and
+        # is kept with the account, so another device has it (07-prefs.js)
+        ctx, pg = open_(False, hash_='#/me'); pg.click('[data-tap="me-habits"]'); pg.wait_for_selector('[data-hb="look"]', timeout=6000); pg.wait_for_timeout(300)
         hb = pg.evaluate("""() => ({ hash: location.hash, scroll: document.scrollingElement.scrollHeight - innerHeight, sheet: !document.getElementById('sheet').hidden,
           bottom: Math.round(document.querySelector('.hb-size').getBoundingClientRect().bottom), tabs: Math.round(document.querySelector('.tabs').getBoundingClientRect().top),
           groups: [...document.querySelectorAll('.hb-seg')].map(g => [g.getAttribute('role'), document.getElementById(g.getAttribute('aria-labelledby')).textContent, g.querySelectorAll('[role=radio][aria-checked=true]').length]),
-          slider: document.getElementById('hbSize').getAttribute('aria-valuetext') })""")
-        pg.click('[data-hb="card_review"][data-v="detailed"]'); pg.evaluate("v => { const r = document.getElementById('hbSize'); r.value = v; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }", 1); pg.wait_for_timeout(600)
-        size_now = pg.evaluate("document.documentElement.dataset.size"); ctx.close()
-        ctx, pg = open_(False, hash_='#/me/habits'); pg.wait_for_selector('#hbSize', timeout=6000)  # another device, the same account
+          look: [...document.querySelectorAll('[data-hb="look"]')].map(b => b.textContent + (b.getAttribute('aria-checked') === 'true' ? '*' : '')) })""")
+        pg.click('[data-hb="card_review"][data-v="detailed"]'); pg.click('[data-hb="look"][data-v="tight"]'); pg.wait_for_timeout(600)
+        look_now = pg.evaluate("[document.documentElement.dataset.look, getComputedStyle(document.documentElement).getPropertyValue('--d').trim()]"); ctx.close()
+        ctx, pg = open_(False, hash_='#/me/habits'); pg.wait_for_selector('[data-hb="look"]', timeout=6000)  # another device, the same account
         other = pg.evaluate("""() => ({ review: (document.querySelector('[data-hb="card_review"][aria-checked="true"]') || {dataset: {}}).dataset.v,
-          size: document.documentElement.dataset.size, label: document.getElementById('hbSize').getAttribute('aria-valuetext') })""")
-        pg.click('[data-hb="card_review"][data-v="simple"]'); pg.evaluate("v => { const r = document.getElementById('hbSize'); r.value = v; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }", 0); pg.wait_for_timeout(500); ctx.close()
-        check(dev, '我的 → 使用习惯: one screen at 375×667 (no scrolling, above the tabs, no sheet), each switch a radio group with one chosen, 字号 a slider said by name',
-              hb['hash'] == '#/me/habits' and hb['scroll'] <= 0 and hb['bottom'] <= hb['tabs'] and not hb['sheet'] and len(hb['groups']) >= 5
-              and all(g[0] == 'radiogroup' and g[2] == 1 for g in hb['groups']) and hb['slider'] == '标准', hb)
-        check(dev, '使用习惯 takes effect at once and is kept with the account: another device has 复习卡 详细 and 字号 大',
-              size_now == 'l' and other == {'review': 'detailed', 'size': 'l', 'label': '大'}, (size_now, other))
+          look: document.documentElement.dataset.look, chosen: (document.querySelector('[data-hb="look"][aria-checked="true"]') || {dataset: {}}).dataset.v })""")
+        pg.click('[data-hb="card_review"][data-v="simple"]'); pg.click('[data-hb="look"][data-v="std"]'); pg.wait_for_timeout(500); ctx.close()
+        check(dev, '我的 → 使用习惯: one screen at 375×667 (no scrolling, above the tabs, no sheet), each switch a radio group with one chosen, 显示 标准 of three',
+              hb['hash'] == '#/me/habits' and hb['scroll'] <= 0 and hb['bottom'] <= hb['tabs'] and not hb['sheet'] and len(hb['groups']) >= 6
+              and all(g[0] == 'radiogroup' and g[2] == 1 for g in hb['groups']) and hb['look'] == ['标准*', '大字舒展', '紧凑'], hb)
+        check(dev, '使用习惯 takes effect at once and is kept with the account: another device has 复习卡 详细 and 显示 紧凑',
+              look_now[0] == 'tight' and float(look_now[1]) == .8 and other == {'review': 'detailed', 'look': 'tight', 'chosen': 'tight'}, (look_now, other))
         # 路径 × 场景 第一期's switch: off as on 语流 (no cookie), on as on the 内测版 (PHASE1_COOKIE); a guest and an account
         seen = []
         for on in (False, True):
@@ -6459,9 +6481,9 @@ def start_run(pw):
                 pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
                 # a first visit: the full mark (name and line), about a second, then the page, which is the one-page start
                 pg.goto(BASE + '/', wait_until='commit'); pg.wait_for_selector('#splash', state='attached', timeout=5000)
-                # read the mark once next.js has run (it sets <html data-size> in the same go as the mark's 「first」): a
+                # read the mark once next.js has run (it sets <html data-look> in the same go as the mark's 「first」): a
                 # fixed 120 ms was before that on a busy runner, and the mark was read as if it were not a first visit
-                pg.wait_for_function("() => !!document.documentElement.dataset.size || !document.getElementById('splash')", timeout=5000)
+                pg.wait_for_function("() => !!document.documentElement.dataset.look || !document.getElementById('splash')", timeout=5000)
                 first = pg.evaluate(SPLASH_JS)
                 if size == 'phone':
                     pg.wait_for_timeout(500); pg.screenshot(path=str(OUT / f'start-splash-{theme}.png'))

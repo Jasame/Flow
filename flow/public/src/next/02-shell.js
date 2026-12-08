@@ -359,9 +359,21 @@
     if (gt && gt.answers) { try { await api('/api/next/vocab/test', { answers: gt.answers }); save('flow-next-guest-test', null); } catch (e) { /* try next time */ } }
   }
 
-  /* ---------- 字号和行距 (81-me.js): set before anything is drawn ---------- */
+  /* ---------- 显示: 标准 / 大字舒展 / 紧凑 (舒适度 S1), set on <html data-look> before anything is drawn ---------- */
+  // Chosen in 我的 → 使用习惯 (81-habits.js) or 读和听's 「Aa」 (B3), kept on this device in flow-next-text.look and with
+  // the account (prefs.look, 07-prefs.js). Until one is chosen it comes from the 字号和行距 of before: 大, 特大 or 宽松 →
+  // 大字舒展, else 标准 (also when only those old keys come from the account).
   const TEXT = Object.assign({ size: 'm', lh: 'n' }, load('flow-next-text') || {});
-  function applyText() { document.documentElement.dataset.size = TEXT.size; document.documentElement.dataset.lh = TEXT.lh; }
+  const LOOKS = [['std', '标准'], ['big', '大字舒展'], ['tight', '紧凑']];
+  const isLook = v => LOOKS.some(x => x[0] === v);
+  function lookNow() { return isLook(TEXT.look) ? TEXT.look : (TEXT.size === 'l' || TEXT.size === 'xl' || TEXT.lh === 'w' ? 'big' : 'std'); }
+  function applyText() { document.documentElement.dataset.look = lookNow(); }
+  // setLook(v): kept here and with the account, applied at once; whatever shows the choice hears 'flow-look' on document
+  function setLook(v) {
+    if (!isLook(v)) return;
+    TEXT.look = v; save('flow-next-text', TEXT); applyText(); prefSave('look', v);
+    try { document.dispatchEvent(new CustomEvent('flow-look', { detail: { look: v } })); } catch (e) { /* a very old browser: nothing listens there */ }
+  }
   applyText();
   // Older iPhone Safari shows a :active style only on a page that listens for touches (按下去有反应, 20-motion-graph.css).
   document.addEventListener('touchstart', function () {}, { passive: true });

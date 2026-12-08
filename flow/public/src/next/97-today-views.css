@@ -22,6 +22,8 @@
 .tv-step{display:flex;align-items:center;gap:12px;min-height:52px;font-size:var(--t-body);color:var(--ink2);text-decoration:none}
 .tv-step .n{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:var(--t-sub);background:var(--sunk);color:var(--muted)}
 .tv-step .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 大字舒展 (显示, 舒适度 S1): a long step name goes to a second line, not cut (only this line's wrapping) */
+:root[data-look=big] .tv-step .t{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.35}
 .tv-step .m{flex:none;font-size:var(--t-sub);color:var(--muted)}
 .tv-step.next{color:var(--ink);font-weight:600}
 .tv-step.next .n{background:var(--ink);color:var(--paper);font-weight:600}
