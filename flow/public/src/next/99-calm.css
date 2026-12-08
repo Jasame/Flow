@@ -19,6 +19,7 @@
 .mail-line span{flex:1}
 .mail-line .link{flex:none;font-weight:600}
 .mail-line .mn-x{flex:none;border:0;background:none;color:var(--muted);width:44px;height:44px;font-size:16px;border-radius:50%}
+
 /* 去绑定 and ✕ apart, so a thumb does not catch the other one (B8's comfort audit 10); the link's own tap area at least 44 high */
 .mail-line .mn-x{margin-left:10px}
 .mail-line .link{min-height:44px;display:inline-flex;align-items:center}
