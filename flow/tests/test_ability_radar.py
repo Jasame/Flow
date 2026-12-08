@@ -450,5 +450,67 @@ class RadarTests(unittest.TestCase):
             self.assertIsNone(nx.home(self.c, 1)['route']); self.assertIsNone(AR.stage_goals(self.c, 1))
         nx.phase1_use('')
 
+    def test_the_ielts_route_for_a_learner_whose_exam_is_ielts(self):
+        """准备雅思 (雅思备考 1h), where 路径 and 雅思备考 are both on: three stages; the stage by the exam date (the last four
+        weeks), then the level, or the learner's own pick; practice counted over the last 60 days as the week's plan
+        counts it; before the route of who they are; gone with the exam or the switch."""
+        import datetime, exam_sprint as sp
+        self.addCleanup(nx.phase1_use, ''); self.addCleanup(nx.ielts_use, '')
+        day = lambda n: (datetime.datetime.fromtimestamp(time.time(), nx.TZ).date() + datetime.timedelta(days=n)).isoformat()
+        prof = {'level': 'B1', 'goal': 'exam', 'exam': 'ielts', 'themes': [], 'minutes': 20}
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use(''); nx.ielts_use('')
+            nx.save_profile(self.c, 1, prof)
+            p = nx.get(self.c, 1, '/api/next/path', {})[0]
+            self.assertEqual((p['path'], p['title'], p['stage'], p['stage_source']), ('ielts', '准备雅思的练习路线', 'ielts-base', 'default'))
+            self.assertEqual([(s['key'], s['title'], s['state']) for s in p['stages']], [('ielts-base', '打基础', 'now'), ('ielts-skills', '分项突破', 'later'), ('ielts-sprint', '模拟冲刺', 'later')])
+            self.assertEqual([m['key'] for m in p['milestones']], ['grammar-b1', 'grammar-b2', 'book-ielts', 'radar'])
+            self.assertIn('非官方词表', {m['key']: m for m in p['milestones']}['book-ielts']['title'])  # D2's name for the word book
+            self.assertEqual(AR.stage_goals(self.c, 1), {'vocab': 'B2', 'grammar': 'B2', 'reading': 'B2'})
+            # B2 and up: 分项突破, each skill counted over the last 60 days; writing only once its page is there
+            nx.save_profile(self.c, 1, {**prof, 'level': 'B2'})
+            now = time.time()
+            for kind, age in (('ielts', 1), ('ielts', 3), ('ielts', 61), ('ielts-writing', 2)):
+                self.c.execute("INSERT INTO next_skill_events(user_id, skill, kind, score, pack, created) VALUES(1, 'speaking', ?, 0.6, 'x', ?)", (kind, now - age * 86400))
+            self.c.execute("INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(1,'ielts','tfng','a',5,7,?)", (now - 86400,)); self.c.commit()
+            with patch.object(sp, 'WRITING_OPEN', True):
+                p = AR.path(self.c, 1)
+                self.assertEqual((p['stage'], p['stage_source'], p['stages'][0]['state']), ('ielts-skills', 'level', 'open'))
+                self.assertEqual([(m['key'], m['n'], m['total'], m['open']) for m in p['milestones']],
+                                 [('ielts-speaking', 2, 6, '#/speak/ielts'), ('ielts-writing', 1, 4, '#/write/ielts'), ('ielts-reading', 1, 6, '#/exam/ielts')])
+                self.assertIn('最近 60 天', p['milestones'][0]['title'])
+            with patch.object(sp, 'WRITING_OPEN', False):
+                self.assertEqual([m['key'] for m in AR.path(self.c, 1)['milestones']], ['ielts-speaking', 'ielts-reading'])
+            self.assertIsNone(AR.stage_goals(self.c, 1))  # this stage names no levels
+            # the last four weeks before the date: 模拟冲刺, this week's plan as its milestone
+            nx.save_profile(self.c, 1, {**prof, 'level': 'B2', 'exam_date': day(20)})
+            p = AR.path(self.c, 1)
+            self.assertEqual((p['stage'], p['stage_source']), ('ielts-sprint', 'date'))
+            w = sp.week_plan(self.c, 1)
+            self.assertEqual([(m['key'], m['n'], m['total'], m['open']) for m in p['milestones']], [('ielts-week', w['done'], w['total'], '#/ielts')])
+            self.assertEqual(nx.home(self.c, 1)['route'], {'title': '模拟冲刺', 'stage': 'ielts-sprint', 'done': 0, 'total': 1})
+            nx.save_profile(self.c, 1, {**prof, 'level': 'B2', 'exam_date': day(40)})
+            self.assertEqual(AR.path(self.c, 1)['stage'], 'ielts-skills')
+            # the learner's own pick stands; one from another route is not read as a stage of this one
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': 'tem4'})[1], 400)
+            p, code = nx.post(self.c, 1, '/api/next/path', {'stage': 'ielts-base'})
+            self.assertEqual((code, p['stage'], p['stage_source'], p['auto']), (200, 'ielts-base', 'picked', 'level'))
+            self.assertEqual(nx.post(self.c, 1, '/api/next/path', {'stage': None})[0]['stage'], 'ielts-skills')
+            # before the route of who they are; back to it with another exam, or with 雅思备考 off
+            nx.set_identity(self.c, 1, {'identity': 'tem', 'grade': 2})
+            self.assertEqual(AR.path(self.c, 1)['path'], 'ielts')
+            with patch.object(nx, 'ielts', lambda: False):
+                self.assertEqual((AR.path(self.c, 1)['path'], AR.path(self.c, 1)['stage']), ('tem', 'tem4'))
+            nx.save_profile(self.c, 1, {**prof, 'exam': 'tem4'})
+            self.assertEqual(AR.path(self.c, 1)['path'], 'tem')
+            nx.save_profile(self.c, 1, {**prof, 'level': 'B2'})
+            __import__('ui_lang').use('en'); self.addCleanup(__import__('ui_lang').use, None)
+            en = AR.path(self.c, 1)
+            self.assertEqual((en['title'], [s['title'] for s in en['stages']]), ('A practice route for IELTS', ['Foundations', 'Skill by skill', 'Timed practice']))
+            __import__('ui_lang').use(None)
+            for bad in ('官方课程', '真题', '保分', '提分'):
+                self.assertNotIn(bad, json.dumps(AR.path(self.c, 1), ensure_ascii=False))
+        nx.phase1_use(''); nx.ielts_use('')
+
 if __name__ == '__main__':
     unittest.main()
