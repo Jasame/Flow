@@ -68,6 +68,12 @@ def schema(c):
     CREATE INDEX IF NOT EXISTS class_members_class ON class_members(class_id, left_at);
     CREATE TABLE IF NOT EXISTS class_week(class_id INTEGER NOT NULL REFERENCES classes(id), week TEXT NOT NULL, kind TEXT NOT NULL,
       ref TEXT NOT NULL, by INTEGER REFERENCES users(id), set_at REAL NOT NULL, PRIMARY KEY(class_id, week));''')
+    # 让老师看到我练没练 (第一期, the 内测版): the name the teacher sees, and when the learner agreed / turned it off; under
+    # 14, when a guardian also agreed. Kept with the membership (导出 carries it, 注销 deletes it).
+    cols = {r[1] for r in c.execute('PRAGMA table_info(class_members)')}
+    for col, kind in (('alias', 'TEXT'), ('show_ok', 'REAL'), ('show_off', 'REAL'), ('show_guardian', 'REAL')):
+        if col not in cols:
+            c.execute(f'ALTER TABLE class_members ADD COLUMN {col} {kind}')
 
 
 def _day(t):
@@ -226,6 +232,7 @@ def mine(c, uid):
                 c.execute('SELECT * FROM classes WHERE teacher=? ORDER BY active DESC, created DESC', (uid,))]
     if member and __import__('next_service').phase1():
         member.update(member_week(c, uid) or {})  # 班级本周练 (第一期): this week, numbers up to yesterday
+        member['show'] = show_state(c, uid)  # 让老师看到我练没练 (第一期)
     return {'member': member, 'teaching': teaching, 'min': MIN}, 200
 
 
@@ -296,8 +303,14 @@ def join(c, uid, data):
             return mine(c, uid)
         return {'error': L(f'你已经在「{now_in["name"]}」里了。一次只能在一个班级，先退出再加入新的',
                            f'You are already in “{now_in["name"]}”. You can be in one class at a time: leave it before joining another'), 'field': 'code'}, 409
+    if __import__('next_service').phase1() and data.get('show') in (True, False):
+        bad = _alias_error(data.get('alias'))
+        if bad:
+            return bad
     c.execute('INSERT INTO class_members(user_id, class_id, joined_at) VALUES(?,?,?)', (uid, k['id'], time.time()))
     c.commit()
+    if __import__('next_service').phase1() and data.get('show') in (True, False):  # asked in the join sheet: 〔同意〕 or 〔先不〕
+        set_show(c, uid, {'on': data['show'], 'alias': data.get('alias'), 'guardian': data.get('show_guardian')})
     return mine(c, uid)
 
 
@@ -320,18 +333,26 @@ def teach(c, uid, cid, now=None):
         return {'error': '没有找到这个班级'}, 404
     now = now or time.time()
     out = {'id': k['id'], 'name': k['name'], 'code': k['code'], 'active': bool(k['active']), 'min': MIN, 'rule': L(TEACH_RULE, TEACH_RULE_EN)}
-    if __import__('next_service').phase1() and k['active']:
-        out['week'] = _week(c, k, now, _end(now) - DAY)  # 班级本周练 (第一期): the pick, how many practised it up to yesterday (D2)
     members = _members(c, k)
+    shown = set()
+    if __import__('next_service').phase1() and k['active']:
+        # 让老师看到我练没练: the ones who agreed by name, two ticks each; the rest only as how many (D2, 2026-12-08)
+        shown = visible_ids(c, k, members)
+        out['roster'], out['hidden'] = roster(c, k, members, shown, now), len(members) - len(shown)
+        out['week'] = _week(c, k, now, _end(now) - DAY, exclude=shown)  # 班级本周练: its number over the others only
     if not k['active'] or len(members) < MIN:
         out['ready'] = False
         return out, 200
     # up to yesterday (TEACH_RULE): the 7-day windows end where today begins
     yday = now - DAY
     weeks = _weeks(c, k['id'], yday, 4, True)
-    # the numbers as count() words them: never how many did not study (the teacher knows the class's size)
-    out.update(ready=True, members=len(members), active_7d=count(len(weeks[-1]), len(members)),
-               weeks=[{'label': l, 'studied': count(len(w), len(members))} for l, w in zip(_week_labels(yday, 4), weeks)],
+    # the numbers as count() words them: never how many did not study (the teacher knows the class's size). With some
+    # shown by name, the numbers are over the rest only, and none at all under MIN of them: else the class's number
+    # less the names would tell one of the rest
+    rest = len(members) - len(shown)
+    out.update(ready=True, members=len(members),
+               active_7d=count(len(weeks[-1] - shown), rest) if rest >= MIN else None,
+               weeks=[{'label': l, 'studied': count(len(w - shown), rest) if rest >= MIN else None} for l, w in zip(_week_labels(yday, 4), weeks)],
                points=_points(c, members, yday, until=_end(yday)))
     return out, 200
 
@@ -392,7 +413,7 @@ def _studied(c, k, since, until):
     return len(who)
 
 
-def _week(c, k, now, until, uid=None):
+def _week(c, k, now, until, uid=None, exclude=()):
     """This week's pick for a class, with the whole class's number up to until (None before there can be one: Monday,
     or picked today)."""
     row = _pick(c, k, now)
@@ -400,7 +421,7 @@ def _week(c, k, now, until, uid=None):
     if not title:
         return None
     since = max(row['set_at'], _monday(now)[1])
-    members = [u for u, _ in _members(c, k)]
+    members = [u for u, _ in _members(c, k) if u not in exclude]
     out = {'kind': row['kind'], 'id': row['ref'], 'title': title, 'set': _day(row['set_at'])}
     if len(members) >= MIN:
         out['practised'] = count(len(_practised(c, members, row['kind'], row['ref'], since, until)), len(members)) if until > since else None
@@ -475,6 +496,108 @@ def set_week(c, uid, data, now=None):
               'DO UPDATE SET kind=excluded.kind, ref=excluded.ref, by=excluded.by, set_at=excluded.set_at', (k['id'], wk, kind, ref, uid, now))
     c.commit()
     return {'ok': True, 'week': _week(c, k, now, _end(now) - DAY)}, 200
+
+
+# ---------------------------------------------------------------- 让老师看到我练没练 (第一期: the 内测版 only)
+# The user, 2026-12-08: asked once when joining (〔同意〕〔先不〕, neither chosen beforehand), joining either way; turned on
+# or off any time in 我的 → 班级. The teacher sees, for those who agreed, the name they chose and two ticks a week (this
+# week and last): studied a step, practised 本周练. Not what, not scores, not how long. Under 14, a guardian also agrees
+# (show_guardian) before anything is shown. The ticks are read from the records already kept; stored are only the name
+# and when they agreed or turned it off. A member who leaves is out at once (left_at).
+ALIAS_MAX = 20
+
+
+def _alias_error(alias):
+    if alias is None:
+        return None
+    a = str(alias).strip()
+    if len(a) > ALIAS_MAX or any(ord(ch) < 32 for ch in a):
+        return {'error': f'称呼最多 {ALIAS_MAX} 个字', 'field': 'alias'}, 400
+    return None
+
+
+def _membership(c, uid):
+    return c.execute('SELECT m.*, k.active, u.username, u.age_band FROM class_members m JOIN classes k ON k.id=m.class_id JOIN users u ON u.id=m.user_id '
+                     'WHERE m.user_id=? AND m.left_at IS NULL', (uid,)).fetchone()
+
+
+def _shown(r):
+    """A membership row (with age_band) that the teacher may see: agreed, and under 14 a guardian too."""
+    return bool(r['show_ok']) and (r['age_band'] != 'u14' or bool(r['show_guardian']))
+
+
+def show_state(c, uid):
+    """我的 → 班级: the learner's own setting. asked: answered once (agreed or 先不), so the question is not shown again."""
+    r = _membership(c, uid)
+    if not r:
+        return None
+    return {'on': bool(r['show_ok']), 'shown': _shown(r), 'asked': bool(r['show_ok'] or r['show_off']),
+            'alias': r['alias'] or r['username'], 'under14': r['age_band'] == 'u14', 'guardian': bool(r['show_guardian'])}
+
+
+def set_show(c, uid, data, now=None):
+    """POST /api/next/class/show {on?, alias?, guardian?}: turn it on or off, the name the teacher sees, and under 14 the
+    guardian's agreement to it. Off clears the guardian's too (asked again when turned on)."""
+    r = _membership(c, uid)
+    if not r:
+        return {'error': '你现在没有加入班级'}, 409
+    bad = _alias_error(data.get('alias'))
+    if bad:
+        return bad
+    now = now or time.time()
+    if data.get('alias') is not None:
+        a = str(data['alias']).strip()
+        c.execute('UPDATE class_members SET alias=? WHERE id=?', (a if a and a != r['username'] else None, r['id']))
+    if data.get('on') is True:
+        c.execute('UPDATE class_members SET show_ok=COALESCE(show_ok, ?) WHERE id=?', (now, r['id']))
+        if r['age_band'] == 'u14' and data.get('guardian') is True:
+            c.execute('UPDATE class_members SET show_guardian=COALESCE(show_guardian, ?) WHERE id=?', (now, r['id']))
+    elif data.get('on') is False:
+        c.execute('UPDATE class_members SET show_ok=NULL, show_guardian=NULL, show_off=? WHERE id=?', (now, r['id']))
+    c.commit()
+    return {'ok': True, 'show': show_state(c, uid)}, 200
+
+
+def visible_ids(c, k, members):
+    """The members the teacher sees by name: agreed (and under 14, a guardian too), still in the class."""
+    ids = {u for u, _ in members}
+    rows = c.execute('SELECT m.user_id, m.show_ok, m.show_guardian, u.age_band FROM class_members m JOIN users u ON u.id=m.user_id '
+                     'WHERE m.class_id=? AND m.left_at IS NULL AND m.show_ok IS NOT NULL', (k['id'],))
+    return {r['user_id'] for r in rows if r['user_id'] in ids and _shown(r)}
+
+
+def _studied_set(c, k, since, until):
+    who = set()
+    for t in _tables(c):
+        sql, args = _base(t, k['id'], True)
+        who |= {r[0] for r in c.execute(f'SELECT DISTINCT m.user_id {sql} AND s.created>=? AND s.created<?', [*args, since, until])}
+    return who
+
+
+def roster(c, k, members, shown, now):
+    """The teacher's list: for each member shown, the name and, this week (to yesterday) and last week, whether they
+    studied a step and practised 本周练 (None: no 本周练 that week, or nothing to count yet)."""
+    if not shown:
+        return []
+    today, mon = _end(now) - DAY, _monday(now)[1]
+    last = mon - WEEK
+
+    def practised(at, since, until):
+        row = _pick(c, k, at)
+        if not row or not _title(c, row['kind'], row['ref']):
+            return None
+        start = max(row['set_at'], since)
+        return _practised(c, list(shown), row['kind'], row['ref'], start, until) if until > start else None
+
+    this_st = _studied_set(c, k, mon, today) if today > mon else None
+    last_st = _studied_set(c, k, last, mon)
+    this_pr, last_pr = practised(now, mon, today), practised(now - WEEK, last, mon)
+    names = {r[0]: r[1] for r in c.execute('SELECT m.user_id, COALESCE(m.alias, u.username) FROM class_members m JOIN users u ON u.id=m.user_id '
+                                           'WHERE m.class_id=? AND m.left_at IS NULL', (k['id'],))}
+    rows = [{'name': names.get(u, ''),
+             'this': {'studied': None if this_st is None else u in this_st, 'practised': None if this_pr is None else u in this_pr},
+             'last': {'studied': u in last_st, 'practised': None if last_pr is None else u in last_pr}} for u in shown]
+    return sorted(rows, key=lambda r: r['name'])
 
 
 # ---------------------------------------------------------------- 运营后台 (flow_admin.py: 管理员 only)
