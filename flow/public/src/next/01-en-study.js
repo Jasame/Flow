@@ -232,7 +232,7 @@
     '原形 {x}': 'Base form: {1}', '· 原形 {x}': '· Base form: {1}', '在这篇里': 'In this text',
     '词典里没有这个词，可以先收藏，复习时再查。': "This word isn't in the dictionary. Save it now and look it up when you review.",
     '容易混': 'Easy to mix up', '辨析练习 →': 'Practice word pairs →',
-    '收藏这个词': 'Save word', '收藏整句': 'Save sentence', '✦ AI 讲解整句': '✦ Explain with AI',
+    '收藏这个词': 'Save word', '加进复习': 'Add to review', '完整释义 ›': 'Full entry ›', '雅思词汇': 'IELTS word', '收藏整句': 'Save sentence', '✦ AI 讲解整句': '✦ Explain with AI',
     '登录后，AI 会结合知识图谱讲解这句话的结构、语气和可模仿的句型。': "Sign in and the AI explains this sentence's structure, tone and patterns to copy, linked to the grammar map.",
     'AI 讲解': 'AI explanation', '正在分析这句话…': 'Looking at this sentence…', '朗读这句（AI 朗读）': 'Play this sentence (AI voice)',
     '可模仿的句型': 'Pattern to copy', '收藏这个句型': 'Save pattern',

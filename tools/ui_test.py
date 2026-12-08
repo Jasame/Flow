@@ -520,6 +520,8 @@ def run_device(pw, dev, opts):
     pg.click('#reader .w >> nth=5')
     pg.wait_for_selector('#saveW', timeout=5000)
     w = (pg.text_content('#sheetCard .word') or '').strip().lower()
+    full = pg.evaluate("({ href: (document.getElementById('fullW') || {}).getAttribute ? document.getElementById('fullW').getAttribute('href') : '', save: document.getElementById('saveW').textContent })")
+    check(dev, '查词 1.1: the word card links to the full entry (#/lookup/<词>) and its button says 加进复习', full['href'].startswith('#/lookup/') and '加进复习' in full['save'], full)
     pg.click('#saveW'); pg.wait_for_timeout(900)
     check(dev, 'sheet stays open after saving a word', pg.is_visible('#sheet') and '已' in (pg.text_content('#saveW') or ''), pg.text_content('#saveW'))
     pg.evaluate("document.querySelector('#sheet [data-close]').click()")
