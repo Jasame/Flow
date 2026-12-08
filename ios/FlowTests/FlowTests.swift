@@ -1030,3 +1030,53 @@ final class RemindUnifiedTests: XCTestCase {
         XCTAssertNil(RemindAnswer(json: ["slot": "evening"]))
     }
 }
+
+/// 查词 from outside the app: what is cut, how the page's address is written, the word waiting for the app.
+final class LookupTests: XCTestCase {
+    func testCleanAndPath() {
+        XCTAssertEqual(Lookup.clean("  make\n up   for "), "make up for")
+        XCTAssertNil(Lookup.clean(" \n "))
+        XCTAssertEqual(Lookup.clean(String(repeating: "a", count: 300))?.count, 200)
+        XCTAssertEqual(Lookup.path(for: "make up for"), "#/lookup/make%20up%20for")
+        XCTAssertEqual(Lookup.path(for: "a/b?c#d%"), "#/lookup/a%2Fb%3Fc%23d%25")
+        XCTAssertEqual(Lookup.path(for: "don't"), "#/lookup/don't")
+        XCTAssertEqual(Lookup.path(for: "彩虹"), "#/lookup/%E5%BD%A9%E8%99%B9")
+        XCTAssertNil(Lookup.path(for: "   "))
+    }
+
+    func testWaitingWordIsTakenOnceAndExpires() {
+        let d = UserDefaults(suiteName: "lookup-tests")!
+        defer { d.removePersistentDomain(forName: "lookup-tests") }
+        let now = Date()
+        Lookup.keep("rainbow", in: d, now: now)
+        XCTAssertEqual(Lookup.take(from: d, now: now.addingTimeInterval(60)), "rainbow")
+        XCTAssertNil(Lookup.take(from: d, now: now.addingTimeInterval(61)))
+        Lookup.keep("rainbow", in: d, now: now)
+        XCTAssertNil(Lookup.take(from: d, now: now.addingTimeInterval(601)))
+        XCTAssertNil(d.object(forKey: Lookup.pendingKey))
+    }
+
+    func testAnswerShapes() throws {
+        let word = #"{"mode":"word","q":"went","entry":{"lemma":"go","query":"went","meaning":"v. 去；走","audio":{"us":["w001",1.5,2.25]},"confusable":null},"examples":[{"text":"Go on.","audio":0,"pack":null}],"mine":null}"#
+        let a = try JSONDecoder().decode(LookupAnswer.self, from: Data(word.utf8))
+        XCTAssertEqual(a.entry?.senses, ["v. 去", "走"])
+        XCTAssertEqual(a.entry?.clipPath, "/audio/words/us/w001.aac?s=1.5&e=2.25&l=0.2")
+        let pick = try JSONDecoder().decode(LookupAnswer.self, from: Data(#"{"mode":"pick","q":"x","words":["a","b"]}"#.utf8))
+        XCTAssertEqual(pick.words?.map(\.word), ["a", "b"])
+        let zh = try JSONDecoder().decode(LookupAnswer.self, from: Data(#"{"mode":"zh","q":"虹","words":[{"word":"rainbow","brief":"n. 彩虹"}]}"#.utf8))
+        XCTAssertEqual(zh.words?.first?.brief, "n. 彩虹")
+    }
+}
+
+/// UIKit asks a dynamic colour for its value on its own threads too.
+final class AccentThreadTests: XCTestCase {
+    func testColorResolvesOffTheMainThread() {
+        let c = Accent.color("indigo")
+        let done = expectation(description: "resolved")
+        DispatchQueue.global().async {
+            XCTAssertNotNil(c.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)))
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+    }
+}

@@ -149,6 +149,31 @@ final class FlowUITests: XCTestCase {
         wait(line("state: idle"), 5, "stopped")
     }
 
+    /// 「用语流查词」 in the share sheet, against the local test server (python3 tools/ui_server.py 8771 …; skipped without).
+    @MainActor func test16LookupFromTheShareSheet() async throws {
+        let server = URL(string: "http://localhost:8771/")!
+        do { _ = try await URLSession.shared.data(from: server) } catch { throw XCTSkip("no local test server on 8771") }
+        app.launchEnvironment["FLOW_START_URL"] = server.absoluteString
+        app.launchArguments += ["-FlowShareSample", "went"]
+        app.launchEnvironment["FLOW_BRIDGE_TEST"] = "1"  // its 「hash:」 line says which page the app asked for
+        app.launch()
+        let action = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "用语流查词")).firstMatch
+        wait(action, 30, "用语流查词 in the share sheet")
+        shot("share-sheet", screen: true)
+        action.tap()
+        wait(app.staticTexts["「went」是 go 的变形。"], 30, "the card with the dictionary's answer")
+        shot("lookup-card", screen: true)
+        app.buttons["在语流里看完整释义"].tap()
+        let kept = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "10 分钟内")).firstMatch
+        wait(kept, 15, "the word is kept for the app")
+        shot("lookup-kept", screen: true)
+        app.buttons["完成"].tap()
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        wait(line("hash: #/lookup/went"), 30, "the app asks for the word's page: \(value("hash:"))")
+        shot("lookup-page", screen: true)
+    }
+
     @MainActor func test4LockScreenAndControlCenter() throws {
         bridgePage()
         tapButton("播放全文")

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import UIKit
 import WebKit
 import BackgroundTasks
@@ -56,6 +57,7 @@ final class Shell {
         switch p {
         case .active:
             bridge.resendState()
+            openLookupWaiting()
             Task { [reminders, site] in
                 let outcome = await reminders.refresh()
                 await WidgetsFeed.publish(reminders.input, outcome: outcome, site: site)  // the widgets' numbers too
@@ -74,6 +76,13 @@ final class Shell {
     }
 
     func open(path: String) { web.open(path: path) }
+
+    /// A word the share card left for the app (「在语流里看完整释义」, Common/Lookup.swift): its page, once.
+    private func openLookupWaiting() {
+        guard let q = Lookup.take(from: SharedStore.defaults), let path = Lookup.path(for: q) else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Lookup.notificationID])
+        open(path: path)
+    }
 
     /// The page switched the account, added one, signed out or deleted it (FlowApp.call('account.changed'),
     /// docs/native-bridge.md §5). What is the last account's goes before this answers (the page may move on at once):
