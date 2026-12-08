@@ -115,7 +115,7 @@
   }
   // A material as one row: title, then level, topic and time; a pill says why it is on the list. tag false: no pill,
   // where the section or the filter above already says what it would (全部材料 under 精选, B9's audit P2-E7).
-  // aiOnce: the list's heading carries the one 「AI生成」 (every row is AI-written; D2: once per block that is all AI)
+  // aiOnce: the list's heading carries the one 「AI生成」 (every row is AI-written: one mark for a block that is all AI)
   function mrow(m, tag, href, tapKey, aiOnce) {
     return `<a class="mrow" href="${href || '#/m/' + encodeURIComponent(m.id)}"${tapKey ? ` data-tap="${tapKey}"` : ''}><span class="t"><b>${esc(m.title)}</b>
       <span class="tiny muted">${m.level} · ${esc(m.theme_label)}${m.minutes ? ` · 约 ${m.minutes} 分钟` : ''}${m.steps && m.steps.length ? ` · 学了 ${m.steps.length}/4 步` : ''}${OFF.has(m.id) ? ' · 已存到本机' : ''}${m.ai && !aiOnce ? ' ' + aiTag() : ''}</span></span>

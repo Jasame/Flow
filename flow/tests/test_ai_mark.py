@@ -30,10 +30,10 @@ class AiMarkTests(unittest.TestCase):
         self.assertIn('function aiTag(tip)', head)
         self.assertIn('function aiPartner()', head)
         self.assertIn('function aiMark(note)', head)
-        # 2026-12-08 (the user: 「去掉所有ai标识，改更简洁的方式」): one small grey badge, what it means in its title / aria-label
-        # the badge itself says 「AI生成」 / 「AI合成」 (D2: 「AI」 alone is not enough); the sentence is in its title and aria-label
+        # one small grey badge, what it means in its title / aria-label
+        # the badge itself says 「AI生成」 / 「AI合成」 (「AI」 alone would not say what kind); the sentence is in its title and aria-label
         self.assertIn("zhEn('AI生成', 'AI-generated')", head)
-        self.assertIn("zhEn('AI合成', 'AI-generated')", head)  # English: one word for both (D2, #710)
+        self.assertIn("zhEn('AI合成', 'AI-generated')", head)  # English: one word for both
         self.assertIn('title="${esc(tip)}"', head)
         # synthesized voices: the 「AI合成」 badge where they play, a faint 「AI」 on each of many speakers
         self.assertIn('function aiVoiceNote(text, tag, cls)', head)

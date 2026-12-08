@@ -1,7 +1,6 @@
-/* AI 标识（《人工智能生成合成内容标识办法》；用户 2026-12-08「去掉所有ai标识，改更简洁的方式」；D2 的最小合规形式，共享笔记
-   ai-label/d2.md）。00-head.js 的 aiTag / aiMark / aiVoiceNote 都画成同一个小角标：灰色小字「AI生成」或「AI合成」（英文页面
-   AI-generated），12px 加粗，没有框、没有底色、不加新的颜色，紧挨着它标的东西；浅色深色对比度都 ≥4.5。整句说明：电脑上悬停
-   （title），手机上点一下弹出 .ai-tip 小气泡。 */
+/* AI 内容统一用「AI生成」「AI合成」小标记。00-head.js 的 aiTag / aiMark / aiVoiceNote 都画成同一个小角标：灰色小字「AI生成」或
+   「AI合成」（英文页面 AI-generated），12px 加粗，没有框、没有底色、不加新的颜色，紧挨着它标的东西；浅色深色对比度都 ≥4.5。整句
+   说明：电脑上悬停（title），手机上点一下弹出 .ai-tip 小气泡。 */
 .ai-mark,.ai-voice-note{display:inline-flex;align-items:center;font:700 12px/18px var(--sans);font-style:normal;color:var(--muted);letter-spacing:.04em;
   white-space:nowrap;vertical-align:middle;margin:0;cursor:help;position:relative;-webkit-tap-highlight-color:transparent}
 /* a finger-sized place to tap, the layout unchanged (as .hit44) */

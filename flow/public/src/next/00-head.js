@@ -19,10 +19,9 @@
 
   /* ---------- utilities ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  // AI 标识（《人工智能生成合成内容标识办法》；用户 2026-12-08「去掉所有ai标识，改更简洁的方式」，D2 定的最小合规形式，
-  // 共享笔记 ai-label/d2.md）：AI 写的内容旁边一个小灰字角标「AI生成」，AI 合成的声音旁边「AI合成」，不再写整句；角标一直看得见，
-  // 跟在标题或文字后面同一行，一块全是 AI 的内容只标一次。整句说明在角标的 title 和读屏名字里：电脑上悬停，手机上点一下弹出小气泡
-  // （下面的 click 处理，样式在 99-ai-mark.css）。必须留整句的：和 AI 对话的入口（aiPartner），分数「不是官方成绩」那句。
+  // AI 内容统一用「AI生成」「AI合成」小标记：AI 写的内容旁边一个灰色小字角标「AI生成」，AI 合成的声音旁边「AI合成」，跟在标题或
+  // 文字后面同一行，一块全是 AI 的内容只标一次。整句说明在角标的 title 和读屏名字里：电脑上悬停，手机上点一下弹出小气泡（下面的
+  // click 处理，样式在 99-ai-mark.css）。留整句的：和 AI 对话的入口（aiPartner），分数是估计的那句（aiScoreNote）。
   // aiTag(tip)：信息行里的角标，tip 换掉默认的那句；aiMark(note)：一块 AI 内容上面的角标，note 接在说明后面；aiVoiceNote(text)：
   // 合成声音的角标（text 留作代码里的说明，气泡用统一的一句）；aiBadge()：喇叭右上角的「AI」，读屏读按钮名字里的「（AI 朗读）」。
   // 每个放合成声音的页面部分都要调用 aiVoiceNote 或 aiPartner，每个显示 AI 内容的都要有 aiTag / aiMark（tests/test_ai_mark.py 查）。
@@ -41,9 +40,9 @@
   // a speaker in a list of many (单词表、对比的句子、用得上的说法、改写的几种说法): 「（AI 朗读）」 in its name, a faint 「AI」 on it
   function sayIcon(attrs, label) { return `<button class="icon-btn has-ai" type="button" ${attrs} aria-label="${esc(label)}（AI 朗读）">${ICON.speak}${aiBadge()}</button>`; }
   function aiMark(note) { return `<div class="ai-line">${aiChip('ai-mark', aiGen(), note ? aiSays() + zhEn('（', ' (') + zhEn(note) + zhEn('）', ')') : aiSays())}</div>`; }
-  // a score AI gave (发音分、评分): the sentence that it is an estimate stays in full by the badge (D2: every result says so)
+  // a score AI gave (发音分、评分): the sentence that it is an estimate stays in full by the badge (every result says so)
   function aiScoreNote(note) { return `<div class="ai-line ai-score">${aiTag()}<span>${esc(note)}</span></div>`; }
-  // talking with AI (口语场景、模拟考官、用出来里的对话): the first screen says it in a whole sentence (D2: a badge alone is not clear
+  // talking with AI (口语场景、模拟考官、用出来里的对话): the first screen says it in a whole sentence (a badge alone is not clear
   // enough for a simulated person and a synthetic voice); the messages after it need no badge each
   function aiPartner() { return `<div class="ai-line ai-partner">${aiTag()}<span>${zhEn('对面是 AI，不是真人；声音由 AI 合成。', 'You are talking with AI, not a person; the voice is made by AI.')}</span></div>`; }
   // the bubble: a tap (or Enter) on a 「AI」 shows what it stands for under it for a few seconds; one at a time. Inside a link

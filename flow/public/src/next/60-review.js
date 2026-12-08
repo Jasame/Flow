@@ -107,7 +107,7 @@
     // the card leaves at once, 撤销 for six seconds at the bottom
     // voice: this side plays the word (or its examples) — 「读音由 AI 合成」, one grey line under the progress bar (aiVoiceNote)
     // .rhead: the two lines stay under the top bar while the card scrolls (80-flat.css), as the buttons stay at the bottom
-    // 「AI合成」 by the speaker beside the phonetics when the card has one (A0, 2026-12-08: by the sound, not under 结束);
+    // 「AI合成」 by the speaker beside the phonetics when the card has one (by the sound, not under 结束);
     // the line under the bar keeps it on a card without (examples only) and keeps 太简单
     const voiceByPh = () => { const v = view.querySelector('.rsub .rvoice'), ph = view.querySelector('.review .ph'); if (!v || !ph) return;
       const rs = v.parentElement; ph.appendChild(v); if (!rs.querySelector('button')) rs.remove(); };
