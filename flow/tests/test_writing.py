@@ -269,9 +269,13 @@ class IeltsPromptTests(Base):
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
             nx.ielts_use(''); self.addCleanup(nx.ielts_use, '')
             self.assertEqual(nx.get(self.c, 1, '/api/next/ielts/writing', {})[1], 404)
+            self.assertEqual(nx.get(self.c, None, '/api/next/ielts/writing', {})[1], 404)
         self.on()
         r, status = nx.get(self.c, 1, '/api/next/ielts/writing', {})
         self.assertEqual((status, [t['id'] for t in r['tasks']]), (200, ['t2-edu-01']))
+        # without an account too (雅思备考 offers 写作 to a guest, who signs in to hand a text in): the questions hold
+        # nothing of a learner (the marking is a POST: the server asks for the account before it gets here)
+        self.assertEqual(nx.get(self.c, None, '/api/next/ielts/writing', {}), (r, 200))
 
     def test_no_file_means_nothing_to_practise(self):
         self.on()

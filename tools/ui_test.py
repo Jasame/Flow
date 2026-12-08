@@ -3008,6 +3008,19 @@ def ielts_home_check(browser):
     go(pg, '#/ielts'); pg.wait_for_selector('#view .ih', timeout=8000); pg.wait_for_timeout(300)
     guest = pg.evaluate("[[...document.querySelectorAll('#view .ih .nrow')].map(a => a.getAttribute('href')), [...document.querySelectorAll('#view .btn.primary')].map(b => b.textContent.trim()), !!document.querySelector('#view .ielts-tm')]")
     check(dev, 'a guest: the three practices and 登录, no numbers asked for', guest == [['#/speak/ielts', '#/write/ielts', '#/exam/ielts'], ['登录'], True] and not errors, (guest, errors[:2]))
+    # each of the three opens its own page for a guest too (the server's own answers, nothing stood in: on the 内测版 the
+    # writing questions asked for an account, and 写作 led back to 写作批改, 2026-12-08); handing a text in asks to sign in
+    there = []
+    for href in guest[0]:
+        go(pg, href); pg.wait_for_timeout(900); there.append(pg.evaluate("location.hash"))
+    go(pg, '#/write/ielts'); pg.wait_for_timeout(900)
+    wrote = [pg.locator('#view .iw-row').count()]
+    if wrote[0]:
+        pg.click('#view .iw-row'); pg.wait_for_selector('#iwIn', timeout=8000)
+        pg.locator('#iwIn').press_sequentially('Some people think that school uniforms are useful.', delay=0); pg.click('#iwGo'); pg.wait_for_timeout(600)
+        wrote += [pg.evaluate("!document.getElementById('sheet').hidden && /登录/.test(document.getElementById('sheetCard').textContent)"), pg.evaluate("location.hash").startswith('#/write/ielts/')]
+    check(dev, 'a guest: 口语, 写作 and 阅读 each open their own page; a question can be read and written, and handing it in asks to sign in',
+          there == guest[0] and wrote[0] > 0 and wrote[1:] == [True, True] and not errors, (there, wrote, errors[:2]))
     ctx.close()
 
     # 全英文界面 (today's piece and what a skill needs come from the server in the page's language)
