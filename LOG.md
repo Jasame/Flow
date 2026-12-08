@@ -2014,3 +2014,10 @@
   - #694 查词 1.1：词卡加「完整释义」「雅思词汇」、按钮叫「加进复习」；批改里的词能点（共用函数）（单词、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48025626907
+
+### b246 · 2026-12-08 17:24
+- main `cab5cd7`，构建 `d8dcfb3`
+- 新合并的 PR（自 b245 起）：
+  - #700 查词 1.1：词卡上问 AI「这个词在这句里是什么意思」（内测版先上）（单词、开局和考试、后台和班级、AI、操作指南）
+- 自检：DEPLOYED，装了 11 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48028850598
