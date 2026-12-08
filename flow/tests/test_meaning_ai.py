@@ -41,12 +41,19 @@ class MeaningAiTests(unittest.TestCase):
         self.assertFalse(vs.meaning_ai(row(meaning='抵消', pack='noise'), '抵消'))  # no database: not guessed
 
     def test_only_the_texts_gloss_before_the_dictionarys_senses(self):
-        r = row(meaning='抵消；v. 取消', extra=json.dumps({'ai_meaning': 1, 'ai_upto': 2}))
-        self.assertEqual(vs.meaning_ai(r, r['meaning']), 2)
+        r = row(meaning='抵消；v. 取消', pack='noise', extra=json.dumps({'ai_meaning': 1}))
+        self.assertEqual(vs.meaning_ai(r, r['meaning'], self.c), 2)  # saved marked from reading's look-up
         self.assertEqual(vs.meaning_ai(row(meaning='抵消；v. 取消', pack='noise'), '抵消；v. 取消', self.c), 2)  # an older card
         self.assertEqual(vs.meaning_ai(row(meaning='抵消', pack='noise'), '抵消', self.c), 2)  # all of it
-        r = row(meaning='抵消', extra=json.dumps({'ai_meaning': 1, 'ai_upto': 9}))
-        self.assertEqual(vs.meaning_ai(r, r['meaning']), 2)  # never past the end
+        self.assertEqual(vs.meaning_ai(row(meaning='抵消；', pack='noise'), '抵消；', self.c), 3)  # no dictionary part after it
+        r = row(meaning='安静；v. 取消', pack='noise', extra=json.dumps({'ai_meaning': 1}))
+        self.assertEqual(vs.meaning_ai(r, r['meaning'], self.c), 8)  # marked, no gloss to split by: all of it
+
+    def test_the_page_counts_as_a_page_does(self):
+        r = row(meaning='𝔸抵消', extra=json.dumps({'ai_meaning': 1}))
+        self.assertEqual(vs.meaning_ai(r, r['meaning']), 3)
+        self.assertEqual(vs.card_out({**r, 'created': 1, 'due': 1, 'reps': 0, 'lapses': 0, 'state': 'new', 'stability': 0,
+                                      'difficulty': 0, 'last': None, 'known': 0}, 1)['meaning_ai'], 4)  # UTF-16, as JS counts
 
     def test_a_gloss_on_another_form_of_the_word(self):
         self.assertEqual(vs.meaning_ai(row(text='muffle', norm='muffle', meaning='使减弱', pack='noise'), '使减弱', self.c), 3)

@@ -168,7 +168,7 @@ def word_book(c, uid):
                     # written by AI: a sentence from one of Flow's texts (a mistake's sentence is the learner's own), a meaning
                     # saved marked as AI's (查词's 「让 AI 解释」, a text's gloss, AI feedback) or, on an older card, a text's gloss
                     'context_ai': bool(r['context']) and r['pack'] in ai_packs and (r['source'] or '') != 'mistake',
-                    'meaning_ai': card['meaning_ai']})  # how many characters from the start AI wrote, 0 none
+                    'meaning_ai': vocab_service.meaning_ai(r, card['meaning'], c)})  # how many characters from the start AI wrote, 0 none
     return out
 
 

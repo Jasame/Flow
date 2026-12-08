@@ -521,19 +521,18 @@ def meaning_ai(r, shown, c=None):
     whole = len(r['meaning'])
     if r['source'] == 'mistake':
         return whole if r['kind'] == 'fix' or (r['kind'] == 'sound' and (bool(r['context']) or bool(extra.get('ai_note')))) else 0
-    if extra.get('ai_meaning'):
-        upto = extra.get('ai_upto')
-        return upto if type(upto) is int and 0 < upto < whole else whole
+    flagged = bool(extra.get('ai_meaning'))
     if r['kind'] != 'word' and meaning.startswith('句型｜例：'):  # a pattern kept from AI 讲解, its example AI's
         return whole
+    # a meaning that starts with its text's own gloss: that gloss is AI's; what follows a 「；」 is the dictionary's
+    # (a word saved from reading), a note after 「｜」 the text's own
     g = pack_glosses(c, r['pack'])
-    if not g:
-        return 0
-    for name in {(r['text'] or '').strip().lower(), r['norm'] or ''}:
+    for name in {(r['text'] or '').strip().lower(), r['norm'] or ''} if g else ():
         for m in g.get(name, []):
-            if meaning.startswith(m):  # what follows a 「；」 is the dictionary's (a word saved from reading); a note after 「｜」 the text's
-                return len(m) if meaning[len(m):].startswith(('；', ';')) and meaning[len(m):].strip('；; ') else whole
-    return 0
+            if meaning.startswith(m):
+                rest = meaning[len(m):]
+                return len(m) if rest.startswith(('；', ';')) and rest.strip('；; ') else whole
+    return whole if flagged else 0
 
 
 def _base(t):
@@ -556,7 +555,8 @@ def card_out(r, now=None, level=None, rich=False, c=None):
         entry = nx.dictionary().get(r['norm'])
         if entry and entry['meaning']:
             out['meaning'] = entry['meaning'][:300]
-    out['meaning_ai'] = meaning_ai(r, out['meaning'], c)  # the page marks that part AI生成
+    n = meaning_ai(r, out['meaning'], c)
+    out['meaning_ai'] = len(out['meaning'][:n].encode('utf-16-le')) // 2  # the page marks that part AI生成 (counted as a page counts)
     if rich:
         entry = nx.dictionary().get(r['norm']) if r['kind'] == 'word' else None
         out['phonetic'] = entry['phonetic'] if entry else ''

@@ -300,7 +300,8 @@
     const none = q ? `没找到「${esc(q)}」${f && FILT[f] ? `（只在「${FILT[f]}」里找了）` : ''}。可以换个写法，或者搜中文意思。` : { word: '还没有单词。选一本词书，或者读文章时点词收藏。', phrase: '还没有收藏的表达。读文章时选中一段文字，或在「地道表达」里点 ☆。',
       mistake: '还没有错题。理解题答错、写作和口语里被改出的错误，都会自动收进来。' }[f] || '还没有单词。选一本词书，或者学一篇材料时点词收藏。';
     const sub = c => c.source === 'mistake' ? '错题 · ' + ({ fix: '改错', question: '理解题', sound: '发音' }[c.kind] || '') + (c.context ? ' · ' + esc(c.context) : '')
-      : (aiUpto(c) ? aiTag() + ' ' : '') + esc(c.meaning || c.context || SOURCE[c.source] || '');  // first: a long line is cut at its end
+      // all AI's: the mark first, as a long line is cut at its end; only the text's gloss before the dictionary's: right after it
+      : aiUpto(c) && aiUpto(c) < c.meaning.length ? meanAiHTML(c) : (aiUpto(c) ? aiTag() + ' ' : '') + esc(c.meaning || c.context || SOURCE[c.source] || '');
     // one word a row (B9's 第一批): the English left in the serif, its meaning grey on the right; how well it is held is in
     // its sheet (a tap on the row)
     // 错题本 (mistakes): two lines — the question (serif), its kind and where it came from — and on the right when it is

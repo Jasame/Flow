@@ -109,19 +109,19 @@ class ExportTests(Site):
             c.execute("INSERT INTO lab_packs(id,owner,origin,content,created) VALUES('mine',?,'import',?,?)", (self.a, json.dumps(
                 {'id': 'mine', 'title': 'Mine', 'imported': True, 'expressions': [{'text': 'drains away', 'meaning': '渐渐消失'}]}), time.time()))
             c.execute("UPDATE lab_packs SET content=? WHERE id='noise'", (json.dumps({'id': 'noise', 'title': '降噪耳机为什么能“消音”',
-                      'vocabulary': [{'term': 'cancel', 'meaning': '抵消'}, {'term': 'muffle', 'meaning': '使声音减弱'}]}),))
+                      'vocabulary': [{'term': 'cancel', 'meaning': '抵消'}, {'term': 'muffle', 'meaning': '使声音减弱'}, {'term': 'hushes', 'meaning': '安静'}]}),))
             # saved before the mark was kept: the meaning is still the text's own gloss (AI's, in an import too) or not
             self.card(c, self.a, 'drains away', kind='phrase', meaning='渐渐消失｜常和 noise 连用', pack='mine', context='The roar drains away.')
             self.card(c, self.a, 'cancel', meaning='抵消；v. 取消', pack='noise', context='It cancels the noise.')
             self.card(c, self.a, 'muffle', meaning='蒙住', pack='noise', context='Muffle the sound.')  # the learner's own words since
             nx.save_card(c, self.a, {'text': 'echo', 'meaning': '回声', 'pack': 'noise', 'context': 'An echo.', 'ai': True})  # 本篇词汇, now
-            nx.save_card(c, self.a, {'text': 'hush', 'meaning': '安静；n. 嘘声', 'pack': 'noise', 'context': 'Hush.', 'ai': True, 'ai_upto': 2})
+            nx.save_card(c, self.a, {'text': 'hush', 'meaning': '安静；n. 嘘声', 'pack': 'noise', 'context': 'Hush.', 'ai': True})  # the gloss + the dictionary's
             nx.save_card(c, self.a, {'text': 'totally clueless', 'meaning': '对…一无所知', 'ai': True})
-            nx.save_card(c, self.a, {'text': 'kick off', 'meaning': '开始', 'ai': True, 'ai_upto': 99})  # past the end: all of it
+            nx.save_card(c, self.a, {'text': 'kick off', 'meaning': '开始', 'ai': True})
             kick = c.execute("SELECT extra FROM next_cards WHERE norm='kick off'").fetchone()[0]
             nx.save_card(c, self.a, {'text': 'kick off', 'meaning': '开球；开始'})  # saved again from elsewhere: no longer AI's
             idx = {w['text']: w['zh'] for w in nx.card_index(c, self.a)['words']}
-        self.assertNotIn('ai_upto', kick)
+        self.assertIn('ai_meaning', kick)
         # the system's search list cannot carry the mark: an AI meaning is left out, the dictionary's in its place for a word
         self.assertEqual(idx['totally clueless'], '')
         self.assertEqual(idx['echo'], nx.dictionary()['echo']['meaning'].split('；')[0].strip())
