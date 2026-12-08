@@ -61,6 +61,7 @@
         out.innerHTML = writeResult(x) + '<div class="redo-host"></div>';
         redoOffer(out.querySelector('.redo-host'), { rid: q }, mine);  // 改完再写一遍 (86-history.js): the corrected places, written again
         out.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
+        writeTap(out);
         const cp = out.querySelector('#wrCopy');
         if (cp) cp.onclick = () => copyOut(x.corrected, true, '已复制改好的全文');  // AI's correction: with its mark
         draftDone('write-' + cur); bringIntoView(out);
@@ -69,19 +70,26 @@
     };
   }
   // 逐句改错 and 改好的全文: the two blocks every marking has (雅思写作练习 shows them too, 49-write-ielts.js)
+  // 查词 1.1 (B2's tapToLookup, 30-lookup.js): the corrected English taps like a text's words and opens the same word card.
+  // Only what was corrected: the learner's own sentence may hold a misspelt word (nothing to look up, and a card made
+  // from it would carry a wrong example); scores, reasons and the question stay plain. own: it is still the learner's
+  // writing, so nothing of the sentence is kept by the card's AI. Called after the marking is drawn (here, 雅思写作练习
+  // and 练习记录); one grey line says the words can be tapped (no line under each word).
+  const WRITE_TAP = '<div class="tiny muted wr-tap">改好的英文里，点一个词可以查。</div>';
+  function writeTap(root) { root.querySelectorAll('.wr-sent .fixed, .wr-fixed').forEach(el => tapToLookup(el, { pack: null, own: true })); }
   function writeSentences(x) {
     const fixes = x.fixes || [], sents = x.sentences || [];
     const change = f => `<div class="change"><span class="ft"><del>${esc(f.from)}</del> → <ins>${esc(f.to)}</ins></span><span class="why" data-ex>${esc(f.why)}</span>${f.node ? `<span>${nodeChip({ id: f.node, title: f.node_title || f.node, status: 'watch' })}</span>` : ''}</div>`;
-    return sents.length ? `<div class="stack-s"><h2 class="h2">逐句改错</h2>${sents.map(s => `<div class="card compare wr-sent"><div class="yours" lang="en">${esc(s.original)}</div><div class="fixed" lang="en">${esc(s.better)}</div>
+    return sents.length ? `<div class="stack-s"><h2 class="h2">逐句改错</h2>${WRITE_TAP}${sents.map(s => `<div class="card compare wr-sent"><div class="yours" lang="en">${esc(s.original)}</div><div class="fixed" lang="en">${esc(s.better)}</div>
           <div>${s.fixes.map(k => fixes[k] ? change(fixes[k]) : '').join('')}</div></div>`).join('')}
         <div class="tiny muted">${fixes.length > 3 ? '前 3 处已经放进错题本' : '这些已经放进错题本'}，会按遗忘曲线回来让你再改一次。</div></div>`
         : '<div class="card sunk small">没有找到要改的错误。</div>';
   }
-  const writeCorrected = x => (x.corrected ? `<div class="card flat stack-s"><div class="row between"><b>${x.type === 'zh2en' ? '改好的译文' : '改好的全文'}</b><button class="btn small" id="wrCopy" type="button">复制</button></div><div class="text small wr-text" lang="en">${esc(x.corrected)}</div></div>` : '');
+  const writeCorrected = x => (x.corrected ? `<div class="card flat stack-s"><div class="row between"><b>${x.type === 'zh2en' ? '改好的译文' : '改好的全文'}</b><button class="btn small" id="wrCopy" type="button">复制</button></div>${(x.sentences || []).length ? '' : WRITE_TAP}<div class="text small wr-text wr-fixed" lang="en">${esc(x.corrected)}</div></div>` : '');
   // One marking as the page shows it (and 练习记录 shows the same parts, 86-history.js)
   function writeResult(x) {
     const ok = b => `<span class="${b ? 'ok-mark' : 'bad-mark'}">${b ? '✓' : '✗'}</span>`;
-    return `<div class="result enter stack" data-ex-block>${aiMark('批改和评分由 AI 生成，仅供参考')}
+    return `<div class="result enter stack" data-ex-block>${aiScoreNote('批改和评分由 AI 生成，仅供参考')}
       <div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span>${x.level ? `<div class="tiny muted">这篇体现的水平约 ${esc(x.level)}</div>` : ''}</div></div>
       ${x.band ? `<div class="card flat stack-s"><b>四六级作文：约 ${esc(x.band.range)} 分档（满分 ${x.band.of} 分）</b><span class="tiny muted">按下面四项的分数估一个分数档，不是官方分数。</span></div>` : ''}
       ${x.scores ? `<div class="card flat ab-list wr-bars">${Object.entries(WRITE_DIMS).map(([k, l]) => `<div class="ab"><span class="nm">${l}</span><span class="vbar"><i data-w="${x.scores[k] * 20}"></i></span><span class="lv">${x.scores[k]} / 5</span></div>`).join('')}</div>` : ''}

@@ -22,6 +22,7 @@ class Site(unittest.TestCase):
             p.start()
         app.SECURE = False
         app.init()
+        __import__('vocab_service')._GLOSSES.clear()  # texts below are rewritten per test
         with app.db() as c:
             for name, pw in (('lin', PW), ('ma', PW_B)):
                 c.execute('INSERT INTO users(username,password,email) VALUES(?,?,?)', (name, app.password(pw), name + '@example.com'))
@@ -99,7 +100,7 @@ class ExportTests(Site):
         self.assertTrue(all(len(n) == 3 for n in notes))
         fix = next(n for n in notes if n[0] == 'had went')
         self.assertIn('<i>I had went home &lt;early&gt;.</i>', fix[1])  # the learner's text is text, not HTML
-        self.assertEqual(fix[2], '语流 错题_改错')
+        self.assertEqual(fix[2], '语流 错题_改错 语流_AI生成')  # a correction's reason is AI's
 
     def test_what_ai_wrote_leaves_marked(self):
         import next_service as nx
@@ -108,15 +109,23 @@ class ExportTests(Site):
             c.execute("INSERT INTO lab_packs(id,owner,origin,content,created) VALUES('mine',?,'import',?,?)", (self.a, json.dumps(
                 {'id': 'mine', 'title': 'Mine', 'imported': True, 'expressions': [{'text': 'drains away', 'meaning': '渐渐消失'}]}), time.time()))
             c.execute("UPDATE lab_packs SET content=? WHERE id='noise'", (json.dumps({'id': 'noise', 'title': '降噪耳机为什么能“消音”',
-                      'vocabulary': [{'term': 'cancel', 'meaning': '抵消'}, {'term': 'muffle', 'meaning': '使声音减弱'}]}),))
+                      'vocabulary': [{'term': 'cancel', 'meaning': '抵消'}, {'term': 'muffle', 'meaning': '使声音减弱'}, {'term': 'hushes', 'meaning': '安静'}]}),))
             # saved before the mark was kept: the meaning is still the text's own gloss (AI's, in an import too) or not
             self.card(c, self.a, 'drains away', kind='phrase', meaning='渐渐消失｜常和 noise 连用', pack='mine', context='The roar drains away.')
             self.card(c, self.a, 'cancel', meaning='抵消；v. 取消', pack='noise', context='It cancels the noise.')
             self.card(c, self.a, 'muffle', meaning='蒙住', pack='noise', context='Muffle the sound.')  # the learner's own words since
             nx.save_card(c, self.a, {'text': 'echo', 'meaning': '回声', 'pack': 'noise', 'context': 'An echo.', 'ai': True})  # 本篇词汇, now
+            nx.save_card(c, self.a, {'text': 'hush', 'meaning': '安静；n. 嘘声', 'pack': 'noise', 'context': 'Hush.', 'ai': True})  # the gloss + the dictionary's
             nx.save_card(c, self.a, {'text': 'totally clueless', 'meaning': '对…一无所知', 'ai': True})
             nx.save_card(c, self.a, {'text': 'kick off', 'meaning': '开始', 'ai': True})
+            kick = c.execute("SELECT extra FROM next_cards WHERE norm='kick off'").fetchone()[0]
             nx.save_card(c, self.a, {'text': 'kick off', 'meaning': '开球；开始'})  # saved again from elsewhere: no longer AI's
+            idx = {w['text']: w['zh'] for w in nx.card_index(c, self.a)['words']}
+        self.assertIn('ai_meaning', kick)
+        # the system's search list cannot carry the mark: an AI meaning is left out, the dictionary's in its place for a word
+        self.assertEqual(idx['totally clueless'], '')
+        self.assertEqual(idx['echo'], nx.dictionary()['echo']['meaning'].split('；')[0].strip())
+        self.assertEqual(idx['harbour'], '港口')
         h = self.sign_in()
         rows = {r[0]: r for r in csv.reader(io.StringIO(self.call('/api/next/export/cards.csv', headers=h, raw=True)[1].decode('utf-8-sig')))}
         self.assertTrue(rows['feels almost like magic'][3].endswith('（AI生成）'))  # a sentence of a text Flow wrote
@@ -126,9 +135,10 @@ class ExportTests(Site):
         self.assertEqual(rows['kick off'][1], '开球；开始')
         self.assertEqual(rows['harbour'][1], '港口')
         self.assertEqual(rows['drains away'][1], '渐渐消失｜常和 noise 连用（AI生成）')
-        self.assertEqual(rows['cancel'][1], '抵消；v. 取消（AI生成）')
+        self.assertEqual(rows['cancel'][1], '抵消（AI生成）；v. 取消')  # the text's gloss, then the dictionary's sense
         self.assertEqual(rows['muffle'][1], '蒙住')
         self.assertEqual(rows['echo'][1], '回声（AI生成）')
+        self.assertEqual(rows['hush'][1], '安静（AI生成）；n. 嘘声')
         marked = {x['text']: x.get('ai_generated') for x in json.loads(self.call('/api/next/export/records.json', headers=h, raw=True)[1])['tables']['next_cards']}
         self.assertEqual((marked['drains away'], marked['cancel'], marked['muffle'], marked['echo']), (True, True, None, True))
         anki = {l.split('\t')[0]: l.split('\t') for l in self.call('/api/next/export/cards-anki.txt', headers=h, raw=True)[1].decode('utf-8').splitlines()[4:]}

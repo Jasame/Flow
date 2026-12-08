@@ -226,7 +226,7 @@
       if (!said.card && !said.own && !said.text && !said.word) return { head: ch.title || '', big: said.speaker || ch.title || '对话', small: '' };  // 对话、播客: who speaks
       if (said.card) {
         const words = items.filter(i => i.card).map(i => i.card).filter((c, k, l) => l.indexOf(c) === k);
-        return { head: `${ch.title || '单词'} · 第 ${words.indexOf(said.card) + 1} 个，共 ${words.length} 个`, big: said.word || said.text || '', small: said.zh || '', en: true };
+        return { head: `${ch.title || '单词'} · 第 ${words.indexOf(said.card) + 1} 个，共 ${words.length} 个`, big: said.word || said.text || '', small: said.zh || '', ai: !!(said.zh && said.zh_ai), en: true };
       }
       const lines = items.filter(i => !i.gap);
       const head = `${ch.title || ''} · 第 ${lines.indexOf(said) + 1} 句，共 ${lines.length} 句`;
@@ -252,7 +252,7 @@
       const ms = navigator.mediaSession;
       if (!ms || MS.owner !== 'walk' || !window.MediaMetadata || this.shown === n.big) return;
       this.shown = n.big;
-      try { ms.metadata = new MediaMetadata({ title: zhEn(n.big), artist: zhEn('语流 · 今天的随身听 · AI 朗读', "Flow · Today's listening · AI voice") }); } catch (e) { /* ignore */ }
+      try { ms.metadata = new MediaMetadata({ title: zhEn(n.big), artist: zhEn('语流 · 今天的随身听 · AI 合成朗读', "Flow · Today's listening · AI-generated voice") }); } catch (e) { /* ignore */ }
     },
     cut() { this.span = null; },
     tick() {
@@ -309,6 +309,7 @@
       put('#wkAt', walkClock(t));
       put('#wkHead', n.head);
       put('#wkSmall', n.small);
+      const ai = box.querySelector('#wkAi'); if (ai) ai.hidden = !n.ai;  // a meaning AI wrote (a text's gloss, 查词's AI)
       const big = box.querySelector('#wkBig');
       if (big && big.dataset.said !== n.big) {
         big.dataset.said = n.big; big.textContent = n.en ? n.big : zhEn(n.big);
@@ -367,7 +368,7 @@
         <div class="chips" role="group" aria-label="一节多长">${[10, 20].map(m => `<button class="chip" type="button" data-min="${m}" aria-pressed="${m === minutes}">约 ${m} 分钟</button>`).join('')}</div>
         <button class="btn primary block" type="button" id="wkGo">开始</button>
         <p class="small muted" id="wkSaid" role="status" aria-live="polite">${esc(said || '')}</p>
-        <span class="ai-mark">AI 朗读</span>
+        ${aiVoiceNote('AI 朗读', 'span')}
       </div>`;
     view.querySelectorAll('[data-min]').forEach(b => b.onclick = () => {
       minutes = Number(b.dataset.min); save('flow-walk-minutes', minutes);
@@ -408,12 +409,12 @@
       <section class="card wk-card" id="walkPlayer" aria-label="播放器">
         <p class="tiny muted" id="wkHead"></p>
         <p class="wk-big" id="wkBig" data-zh></p>
-        <p class="wk-small muted" id="wkSmall" data-zh></p>
+        <p class="wk-small muted"><span id="wkSmall" data-zh></span> <span id="wkAi" hidden>${aiTag()}</span></p>
         <input class="wk-seek" id="wkSeek" type="range" min="0" max="${Math.round(d.duration)}" step="1" value="0" aria-label="播放进度">
         <div class="wk-times tiny muted"><span id="wkAt">0:00</span><span>${walkClock(d.duration)}</span></div>
         <div class="wk-keys">${side('wkPrev', '上一章节', '<path d="M7 6v12M19 6l-9 6 9 6z"/>')}<button class="wk-play" type="button" id="wkPlay"></button>${side('wkNext', '下一章节', '<path d="M17 6v12M5 6l9 6-9 6z"/>')}</div>
         <div class="wk-chs" role="group" aria-label="章节">${list.map((c, k) => `<button type="button" data-ch="${k}">${esc(c.title)}</button>`).join('')}</div>
-        <span class="ai-mark">AI 朗读</span>
+        ${aiVoiceNote('AI 朗读', 'span')}
       </section>
       <p class="small"><a class="link" href="#/walk/new" id="wkNew">换一节</a></p>`;
     const box = view.querySelector('#walkPlayer'), seek = box.querySelector('#wkSeek');

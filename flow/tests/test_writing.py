@@ -233,7 +233,7 @@ class PageTests(unittest.TestCase):
         shell = (SRC / '02-shell.js').read_text(encoding='utf-8')
         self.assertIn("name === 'write') { setNav('practice'); await writeView(", shell)
         page = (SRC / '49-write.js').read_text(encoding='utf-8')
-        self.assertIn("api('/api/next/writing'", page); self.assertIn('aiMark(', page)
+        self.assertIn("api('/api/next/writing'", page); self.assertRegex(page, r'\baiMark\(|\baiScoreNote\(')  # the badge, with the score's sentence
         self.assertEqual(re.findall(r"\['(cet|email|free|zh2en)', '", page), [t for t in ws.TYPES if t not in ws.IELTS])  # 雅思: its own pages
         # what was written keeps its line breaks on the page (the box sends it as typed; the text is shown pre-line)
         self.assertIn('white-space:pre-line', (SRC / '98-write.css').read_text(encoding='utf-8'))
@@ -269,9 +269,13 @@ class IeltsPromptTests(Base):
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
             nx.ielts_use(''); self.addCleanup(nx.ielts_use, '')
             self.assertEqual(nx.get(self.c, 1, '/api/next/ielts/writing', {})[1], 404)
+            self.assertEqual(nx.get(self.c, None, '/api/next/ielts/writing', {})[1], 404)
         self.on()
         r, status = nx.get(self.c, 1, '/api/next/ielts/writing', {})
         self.assertEqual((status, [t['id'] for t in r['tasks']]), (200, ['t2-edu-01']))
+        # without an account too (雅思备考 offers 写作 to a guest, who signs in to hand a text in): the questions hold
+        # nothing of a learner (the marking is a POST: the server asks for the account before it gets here)
+        self.assertEqual(nx.get(self.c, None, '/api/next/ielts/writing', {}), (r, 200))
 
     def test_no_file_means_nothing_to_practise(self):
         self.on()

@@ -65,7 +65,7 @@
   // anything still waiting to be sent (the sign-out sends it first while there is a connection: OUTBOX.flush), so the
   // next person on a shared phone sees none of it and none of it is sent into their account.
   // Copying out: navigator.clipboard where it works, else a hint to long-press. ai: the text was written by AI, so it
-  // leaves with 「（AI生成）」 at its end (D2, ai-label: what is copied out carries the mark). Every copy button uses this.
+  // leaves with 「（AI生成）」 at its end. Every copy button uses this.
   function copyOut(text, ai, done) {
     const t = String(text || '') + (ai ? zhEn('（AI生成）', ' (AI-generated)') : '');
     return (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(done || '已复制'), () => {
