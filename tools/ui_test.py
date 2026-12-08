@@ -2857,7 +2857,7 @@ def listen_speak_run(pw):
             pg.wait_for_selector('#ieOut .ielts-fb', timeout=10000); pg.wait_for_timeout(400)
             f = pg.evaluate("""() => { const o = document.querySelector('#ieOut'); return {overall: o.querySelector('.ielts-overall b').textContent, crit: [...o.querySelectorAll('.crit .nm')].map(x => x.textContent),
                 note: o.querySelector('.ielts-note').textContent, bands: [...o.querySelectorAll('.crit .lv')].map(x => x.textContent), model: !!o.querySelector('#ieModel'), fix: !!o.querySelector('.change'), input: !document.querySelector('#ieIn').hidden}; }""")
-            check(dev, 'Part 1 feedback: an overall estimate and the four criteria', f['overall'] == '约 6.0' and f['crit'] == ['流利与连贯', '词汇', '语法', '发音'] and f['bands'][:3] == ['6.0', '6.5', '5.5'], f)
+            check(dev, 'Part 1 feedback: the estimate as a range, and the four criteria', f['overall'] == 'AI 估计 5.5–6.0' and f['crit'] == ['流利与连贯', '词汇', '语法', '发音'] and f['bands'][:3] == ['5.5–6.0', '6.0–6.5', '5.0–5.5'], f)
             check(dev, 'Part 1 feedback: says it is an estimate, has a model answer and the fixes', '不是官方成绩' in f['note'] and f['model'] and f['fix'] and not f['input'], f)
             check(dev, 'Part 1: typed only, so 发音 is not judged', f['bands'][3] == '—', f['bands'])
             lay('Part 1 feedback'); pg.evaluate("document.querySelector('#ieOut').scrollIntoView()"); shot('ielts-p1-feedback')
@@ -2878,7 +2878,7 @@ def listen_speak_run(pw):
             check(dev, 'Part 2: the audio session is back to playback for the feedback', pg.evaluate('navigator.audioSession.type') == 'playback')
             f = pg.evaluate("""() => { const o = document.querySelector('#ieOut'); return {overall: o.querySelector('.ielts-overall b').textContent, p: [...o.querySelectorAll('.crit .lv')].map(x => x.textContent)[3],
                 said: (o.querySelector('details summary') || {}).textContent || '', cov: o.querySelectorAll('.ok-mark, .bad-mark').length}; }""")
-            check(dev, 'Part 2 feedback: spoken, so 发音 is judged; what was said, with its length', f['overall'] == '约 6.0' and f['p'] == '6.0' and 'AI 转写' in f['said'] and '0:0' in f['said'], f)
+            check(dev, 'Part 2 feedback: spoken, so 发音 is judged (a word, no band); what was said, with its length', f['overall'] == 'AI 估计 5.5–6.0' and f['p'] == '一般' and 'AI 转写' in f['said'] and '0:0' in f['said'], f)
             lay('Part 2 feedback'); pg.evaluate("document.querySelector('#ieOut').scrollIntoView()"); shot('ielts-p2-feedback')
             if size == 'desktop':  # no microphone: typed answer, 发音 not judged
                 go(pg, '#/speak/ielts/p2-place'); pg.click('#p2Type')
@@ -4988,6 +4988,47 @@ def review_side_run(pw):
         pg.fill('#fixIn', 'She walks to school.'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#go, #fixMiss', timeout=5000)
         check(dev, '错题换语境: the whole sentence typed into a gap counts', bool(pg.query_selector('#go')) and '换了一句也写对了' in pg.text_content('#view .review'), pg.text_content('#view .review')[-200:])
         check(dev, 'no script errors (错题换语境)', not errs, errs[:3])
+        ctx.close()
+        # 雅思书开头太简单 (12-08): a book not by frequency and no vocabulary test → 「先测 3 分钟」 on 单词 and in 背词计划;
+        # five new words known in a row → the 「太简单？」 tip, once
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
+        ctx.add_init_script("window.__toasts = []; document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => { const t = document.querySelector('.toast'); "
+                            "if (t && t.classList.contains('show') && window.__toasts[window.__toasts.length - 1] !== t.textContent) window.__toasts.push(t.textContent); }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }));")
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); posted = []
+
+        def ielts(route):
+            got = route.fetch().json()
+            plan = {**(got.get('plan') or {'daily_new': 10, 'retention': 0.9, 'word_minutes': 0}), 'book': 'ielts', 'estimate': None, 'skip_rank': 0, 'test_skip': 0}
+            book = {**(got.get('book') or {}), 'id': 'ielts', 'title': '雅思词汇', 'size': 4705, 'started': 3, 'skipped': 0, 'done': False, 'soon': False, 'left': 4702, 'finish': None, 'next': None}
+            route.fulfill(json={**got, 'plan': plan, 'book': book, 'test': None})
+        pg.route(re.compile(r'.*/api/next/vocab$'), ielts)
+        pg.goto(BASE + '/#/cards', wait_until='load'); pg.wait_for_selector('#testFirst', timeout=8000)
+        w1 = pg.evaluate("({ text: document.getElementById('testFirst').textContent, href: document.querySelector('#testFirst a').getAttribute('href') })")
+        go(pg, '#/vocab/plan'); pg.wait_for_selector('#savePlan', timeout=8000)
+        w2 = pg.evaluate("({ hint: (document.getElementById('testFirst') || {}).textContent || '', box: !!document.getElementById('skipKnown') })")
+        check(dev, '雅思书、没测过: 单词 and 背词计划 point to the 3-minute test, no skip box yet',
+              '先测 3 分钟' in w1['text'] and w1['href'] == '#/vocab/test' and '先测 3 分钟' in w2['hint'] and not w2['box'], [w1, w2])
+        pg.unroute(re.compile(r'.*/api/next/vocab$'))
+        cards = [{'id': 910000 + k, 'text': w, 'kind': 'word', 'mode': 'recognize', 'state': 'new', 'source': 'book', 'reps': 0, 'meaning': 'n. 词', 'examples': [], 'audio': {}, 'context': ''}
+                 for k, w in enumerate(['because', 'people', 'little', 'number', 'always', 'family'])]
+
+        def queue(route):
+            got = route.fetch().json()
+            route.fulfill(json={**got, 'items': cards, 'due': 0, 'new': 6})
+
+        def rated(route):
+            posted.append(route.request.post_data_json)
+            route.fulfill(json={'card': {'state': 'learning', 'due': time.time() + 600}, 'due': 0, 'new': max(0, 6 - len(posted))})
+        pg.route(re.compile(r'.*/api/next/review(\?.*)?$'), lambda r: queue(r) if r.request.method == 'GET' else rated(r))
+        go(pg, '#/review'); pg.wait_for_selector('[data-claim]', timeout=8000)
+        for k in range(5):
+            pg.click('.ractions [data-claim="know"]'); pg.wait_for_selector('[data-rate="good"]', timeout=4000); pg.click('[data-rate="good"]'); pg.wait_for_timeout(450)
+        pg.wait_for_timeout(600)
+        toasts = pg.evaluate('window.__toasts')
+        check(dev, '五个新词连着认识: the 「太简单？」 tip once, pointing to 太简单 and the test',
+              len(posted) == 5 and sum('太简单？' in t for t in toasts) == 1 and '测词汇量' in next((t for t in toasts if '太简单？' in t), ''), [len(posted), toasts])
+        check(dev, 'no script errors (先测再背)', not errs, errs[:3])
         ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
         # in a browser nothing is called
