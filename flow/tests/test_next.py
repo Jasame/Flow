@@ -587,6 +587,21 @@ class NextAudioTests(unittest.TestCase):
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
             nx.phase1_use(''); self.assertFalse(nx.phase1())
 
+    def test_ielts_has_its_own_switch_on_the_beta_only(self):
+        """雅思备考: on where FLOW_CHANNEL=beta, off elsewhere; its own test cookie, apart from 第一期's."""
+        from unittest.mock import patch
+        self.addCleanup(nx.ielts_use, ''); self.addCleanup(nx.phase1_use, '')
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.ielts_use('1'); self.assertFalse(nx.ielts())  # no test cookie configured: the cookie means nothing
+            with patch.object(nx, 'IELTS_TEST_COOKIE', 'flow_ielts'):
+                nx.ielts_use('1'); nx.phase1_use('1')
+                self.assertEqual((nx.ielts(), nx.phase1()), (True, False))  # one switch does not turn on the other
+                nx.ielts_use(''); self.assertFalse(nx.ielts())
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.ielts_use(''); self.assertTrue(nx.ielts())
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.ielts_use(''); self.assertFalse(nx.ielts())
+
     def test_who_the_learner_is_on_the_beta_only(self):
         """你现在是…… (第一期 1a): kept with the account on the 内测版 only, optional (null = 不想说), the 年级段 with the day
         it was chosen, so it moves up in September (no year of entry, D2); a year past 大四 it is not known any more;
