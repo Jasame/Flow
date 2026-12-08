@@ -87,7 +87,7 @@
     const senses = (e.meaning || '').split(/；|;/).map(s => s.trim()).filter(Boolean);
     const ex = (o.examples || []).slice(0, 2);
     out.innerHTML = `<section class="card lk-card stack-s">
-        <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b>${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}</div>
+        <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b>${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
         ${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
         <div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>
         ${ex.length ? `<div class="lk-ex stack-s">${ex.map(x => `<p class="small"><span lang="en">${esc(x.text)}</span>${x.ai ? ' ' + aiTag() : ''}${x.zh ? `<br><span class="muted" data-zh>${esc(x.zh)}</span>` : ''}</p>`).join('')}</div>` : ''}
