@@ -459,6 +459,8 @@
       else if (name === 'cards') { setNav('cards'); await vocabView('', 1, a || ''); }
       else if (name === 'import') { setNav('practice'); await importView(); }
       else if (name === 'sounds') { setNav('practice'); await soundsView(a ? decodeURIComponent(a) : ''); }
+      // #/write/ielts[/<题目>], and ielts1 / ielts2 (a record's 再练一次): 雅思写作练习 (49-write-ielts.js); with 雅思备考 off they are 写作批改's
+      else if (name === 'write' && /^ielts[12]?$/.test(a || '') && ieltsOn()) { setNav('practice'); await (a === 'ielts' && b && !/^[12]$/.test(b) ? ieltsWriteView(decodeURIComponent(b)) : ieltsWriteList(+(b || a.slice(5)))); }  // 雅思写作练习: a question, or a list (#/write/ielts/1 from the week's plan)
       else if (name === 'write') { setNav('practice'); await writeView(a ? decodeURIComponent(a) : ''); }  // 写作批改 (49-write.js)
       else if (name === 'report') { setNav('me'); await reportView(); }
       else if (name === 'today') { setNav('today'); todayEditView(); }  // 调整顺序 (#/today/edit, 13-today-views.js)

@@ -2296,6 +2296,295 @@ LS_SIZES = {'phone': ('phone', DEVICES['phone']), 'phone-360': ('phone-360', dic
             'phone-land': ('phone-land', DEVICES['phone-land']), 'tablet': ('tablet', DEVICES['tablet']), 'desktop': ('desktop', DEVICES['desktop'])}
 
 
+# 雅思写作练习's stand-ins (49-write-ielts.js): the questions as GET /api/next/ielts/writing lists them, one of each chart
+# type, and a marking as POST /api/next/writing answers for ielts1 / ielts2 (ielts_writing.py; the marking itself:
+# tests/test_ielts_writing.py). The page is checked against these, whatever questions and AI the checkout has.
+IW_BANK = [
+    {'id': 't2-uniforms', 'task': 2, 'type': 'ielts2', 'topic': '教育', 'min_words': 250, 'minutes': 40,
+     'prompt': 'Some people think schools should require students to wear uniforms, while others believe students should be free to choose their own clothes. Discuss both views and give your own opinion.'},
+    {'id': 't1-library-visits', 'task': 1, 'type': 'ielts1', 'topic': '学习', 'min_words': 150, 'minutes': 20,
+     'prompt': 'The line graph shows the average number of daily visitors to three libraries in one city over a six-month period. Summarise the main features and make comparisons where relevant.',
+     'chart': {'type': 'line', 'title': 'Average daily visitors to three libraries', 'unit': 'visitors', 'x': ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+               'series': [{'name': 'Central Library', 'values': [820, 790, 860, 910, 760, 640]}, {'name': 'Riverside Library', 'values': [310, 340, 380, 420, 450, 470]},
+                          {'name': 'University Library', 'values': [1200, 1350, 1300, 1450, 980, 520]}]}},
+    {'id': 't1-commute', 'task': 1, 'type': 'ielts1', 'topic': '交通', 'min_words': 150, 'minutes': 20, 'prompt': 'The bar chart shows how employees at two sites of one company travel to work. Summarise the main features.',
+     'chart': {'type': 'bar', 'title': 'How employees travel to work', 'unit': '% of employees', 'x': ['Car', 'Bus', 'Train', 'Bicycle', 'On foot from the station'],
+               'series': [{'name': 'Head office', 'values': [22, 18, 40, 12, 8]}, {'name': 'Factory site', 'values': [55, 25, 5, 10, 5]}]}},
+    {'id': 't1-energy-home', 'task': 1, 'type': 'ielts1', 'topic': '环境', 'min_words': 150, 'minutes': 20, 'prompt': 'The pie chart shows how energy is used in an average home. Summarise the main features.',
+     'chart': {'type': 'pie', 'title': 'Energy use in an average home', 'unit': '%', 'x': ['Heating', 'Hot water', 'Cooking', 'Lighting', 'Appliances'], 'series': [{'name': '', 'values': [45, 20, 8, 7, 20]}]}},
+    {'id': 't1-cinema-prices', 'task': 1, 'type': 'ielts1', 'topic': '文化', 'min_words': 150, 'minutes': 20, 'prompt': 'The table shows the price of a cinema ticket and the average number of visitors per day at three cinemas. Summarise the main features.',
+     'chart': {'type': 'table', 'title': 'Ticket prices and daily visitors at three cinemas', 'unit': '', 'x': ['Star Cinema', 'Riverside Screen', 'City Plaza'],
+               'series': [{'name': 'Ticket price (dollars)', 'values': [12, 8, 15]}, {'name': 'Visitors per day', 'values': [640, 910, 420]}, {'name': 'Screens', 'values': [6, 4, 9]}]}},
+]
+# ten groups with names too long to sit under their bars, one of them markup: numbered under the chart, each name listed
+IW_LONG = {'id': 't1-city-spending', 'task': 1, 'type': 'ielts1', 'topic': '城市', 'min_words': 150, 'minutes': 20, 'prompt': 'The bar chart shows what ten city departments spent in two years. Summarise the main features.',
+           'chart': {'type': 'bar', 'title': 'Spending by department <img src=x onerror="window.iwBad=1">', 'unit': 'million dollars',
+                     'x': ['Public transport and roads', 'Schools and libraries', 'Parks and open spaces', 'Waste and recycling', 'Housing support', 'Health centres', 'Street lighting',
+                           'Sports and leisure <img src=x onerror="window.iwBad=1">', 'Museums and galleries', 'Emergency services'],
+                     'series': [{'name': '2019', 'values': [42.5, 61, 12.25, 18, 33, 47, 6.125, 9, 7, 52]}, {'name': '2024', 'values': [55, 58, 14, 21, 40, 49, 5, 11, 6, 60]}]}}
+IW_BAD = '<img src=x onerror="window.iwBad=1">'
+IW_TEXT = ('The line graph compares how many people visited three libraries each day. Overall, Riverside Library grew steadily. '
+           'In January the University Library had 1,200 visitors. Riverside Library started at 350 and rise every month to 470 in June.')
+
+
+def iw_marking(body, en=False):
+    """A stand-in marking of what the page sent: no estimate for a text under 12 words, a second draft's comparison with prev."""
+    item = next(i for i in IW_BANK if i['id'] == body['prompt'])
+    short = len(body['text'].split()) < 12
+    crit = [('task', ('Task Achievement' if item['task'] == 1 else 'Task Response') if en else ('任务完成' if item['task'] == 1 else '任务回应'), [6.0, 6.5]),
+            ('coherence', 'Coherence and Cohesion' if en else '连贯与衔接', [6.0, 6.5]), ('lexical', 'Lexical Resource' if en else '词汇', [5.5, 6.0]),
+            ('grammar', 'Grammatical Range and Accuracy' if en else '语法', [5.5, 6.0])]
+    r = {'type': body['type'], 'prompt': item['id'], 'task': item['prompt'], 'text': body['text'], 'comment': 'Clear structure.' if en else '结构清楚，有概述。', 'level': None if short else 'B2',
+         'fixes': [{'from': 'rise every month', 'to': 'rose every month', 'why': 'Past data takes the past tense.' if en else '讲过去的数据用一般过去时。', 'node': None}],
+         'sentences': [{'original': 'Riverside Library started at 350 and rise every month to 470 in June.', 'better': 'Riverside Library started at 310 and rose every month to 470 in June.', 'fixes': [0]}],
+         'corrected': body['text'].replace('rise every', 'rose every'), 'range': None if short else [6.0, 6.5], 'words': len(body['text'].split()), 'seconds': body.get('seconds'),
+         'reason': ('Too short to estimate a band.' if en else '字数太少，这次不估分（这一题至少要写 150 词）。') if short else None,
+         'notice': 'This is under the words asked for.' if en else '这篇少于题目要求的 150 词；字数不够会影响「任务完成」这一项。',
+         'criteria': [{'key': k, 'title': t, 'range': None if short else rng, 'good': 'A clear overview.' if en else '有清楚的概述。', 'why': 'Key features are not fully covered.' if en else '关键特征写得不够充分。'} for k, t, rng in crit],
+         'figures': [{'said': '1,200 visitors', 'series': 'University Library', 'x': 'Jan', 'value': 1200, 'real': 1200, 'ok': True},
+                     {'said': 'started at 350', 'series': 'Riverside Library', 'x': 'Jan', 'value': 350, 'real': 310, 'ok': False}] if item['task'] == 1 else []}
+    if body.get('prev'):
+        r.update(prev=body['prev'], prev_range=[5.5, 6.0], prev_fixed=1, fixes=[], sentences=[])
+    if 'markup' in body['text']:  # everything the AI writes, and the numbers, as markup: the page shows it as text or leaves it out
+        r.update(comment=IW_BAD, notice=IW_BAD, words=IW_BAD, prev_fixed=IW_BAD, prev_range=[5.5, 6.0], range=[6.0, 6.0],
+                 criteria=[dict(c, title=IW_BAD, good=IW_BAD, why=IW_BAD) for c in r['criteria']],
+                 figures=[{'said': IW_BAD, 'series': IW_BAD, 'x': IW_BAD, 'value': 1, 'real': 42.4375, 'ok': False}])
+    return r
+
+
+def ielts_write_check(browser):
+    """雅思写作练习 (49-write-ielts.js; 雅思备考 第一期 1e, the 内测版 only), on a phone: off, nothing of it; on but with no
+    questions or marking on the server, nothing either; on, the way in from 写作批改, the two lists, each kind of chart,
+    the clock and the word count, the draft with its seconds, the estimate as a range with its four criteria and the
+    figures, 写第二稿 with the two estimates, the record in 练习记录, and the English page."""
+    dev = 'ielts-write'
+    opts = LS_SIZES['phone'][1]
+    me = CFG['learners'][LS_SIZES['phone'][0]]
+    sideways = 'document.documentElement.scrollWidth > innerWidth + 1'
+
+    def open_(cookie, bank, who=me, en=False):
+        ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies(([IELTS_COOKIE] if cookie else []) + [{'name': 'flow_session', 'value': who['token'], 'url': BASE}])
+        if en:
+            ctx.add_init_script(EN_ONCE)
+        posts = []
+        if bank is not None:
+            ctx.route(lambda u: u.endswith('/api/next/ielts/writing'), lambda route: route.fulfill(json={'ready': True, 'tasks': bank}))
+
+            def marking(route):
+                body = json.loads(route.request.post_data or '{}'); posts.append(body)
+                route.fulfill(json={'result': iw_marking(body, en), 'request_id': body.get('request_id')})
+            ctx.route(lambda u: u.endswith('/api/next/writing'), marking)
+        pg = ctx.new_page(); errors = []
+        pg.on('pageerror', lambda e: errors.append(page_error(pg, e)))
+        return ctx, pg, posts, errors
+
+    # off (as on 语流), and on with nothing behind it (this checkout's own answer): no way in, the routes are 写作批改's
+    seen = []
+    for cookie in (False, True):
+        ctx, pg, _, errors = open_(cookie, None)
+        pg.goto(BASE + '/#/write/free', wait_until='networkidle'); settle(pg); pg.wait_for_timeout(500)
+        entry = pg.locator('#view .iw-entry').count()
+        ready = pg.evaluate("fetch('/api/next/ielts/writing').then(r => r.status === 200 ? r.json().then(d => d.ready && d.tasks.length > 0) : r.status)")
+        go(pg, '#/write/ielts'); pg.wait_for_timeout(600)
+        seen.append((entry, ready, pg.url.split('#')[1], not errors))
+        ctx.close()
+    check(dev, 'off: no 雅思写作练习 on 写作批改, the list answers 404 and #/write/ielts is 写作批改', seen[0][0] == 0 and seen[0][1] == 404 and seen[0][2].startswith('/write/') and 'ielts' not in seen[0][2] and seen[0][3], seen[0])
+    check(dev, 'on, but no questions or marking here: still no way in and no empty page', seen[1][1] is True or (seen[1][0] == 0 and 'ielts' not in seen[1][2] and seen[1][3]), seen[1])
+
+    # this checkout's own questions (corpus_data/ielts_writing.json, as its own route lists them; only the marking stands
+    # in): both lists have them all, and every Task 1 chart is drawn inside its card with every group named
+    ctx, pg, _, errors = open_(True, None)
+    pg.goto(BASE + '/#/write/free', wait_until='networkidle'); settle(pg)
+    own = pg.evaluate("fetch('/api/next/ielts/writing').then(r => r.ok ? r.json() : {}).then(d => d.tasks || [])")
+    ctx.close()
+    ctx, pg, _, errors = open_(True, own)
+    pg.goto(BASE + '/#/write/ielts', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .iw-row', timeout=8000); pg.wait_for_timeout(300)
+    rows = [pg.locator('#view .iw-row').count()]
+    pg.click('#view .iw-tabs button[data-k="1"]'); pg.wait_for_timeout(200); rows.append(pg.locator('#view .iw-row').count())
+    off = []
+    for q in [t for t in own if t['task'] == 1]:
+        go(pg, '#/write/ielts/' + q['id']); pg.wait_for_selector('#view .iw-chart', timeout=8000); pg.wait_for_timeout(150)
+        got = pg.evaluate("""() => { const c = document.querySelector('#view .iw-chart'), svg = c.querySelector('svg'), box = svg && svg.getBoundingClientRect(), edge = c.getBoundingClientRect().right + 1;
+          const texts = svg ? [...svg.querySelectorAll('text')] : [], names = texts.filter(t => t.getAttribute('text-anchor') === 'middle').map(t => t.getBoundingClientRect());
+          return { drawn: !!(svg || c.querySelector('.iw-table')), out: texts.some(t => { const b = t.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; }),
+            over: names.some((b, i) => i && b.left < names[i - 1].right - 0.5 && b.top < names[i - 1].bottom && names[i - 1].top < b.bottom),
+            wide: [...c.querySelectorAll('svg, table, .iw-keys span, .iw-cats li')].some(e => e.getBoundingClientRect().right > edge && !e.closest('.iw-scroll')), sideways: %s }; }""" % sideways)
+        if not got['drawn'] or got['out'] or got['over'] or got['wide'] or got['sideways']:
+            off.append((q['id'], got))
+    check(dev, 'the questions of this checkout: all in the two lists, every Task 1 chart drawn inside its card with no names on top of each other',
+          len(own) > 0 and rows == [sum(t['task'] == 2 for t in own), sum(t['task'] == 1 for t in own)] and rows[1] > 0 and not off and not errors, (len(own), rows, off[:3], errors[:2]))
+    ctx.close()
+
+    ctx, pg, posts, errors = open_(True, IW_BANK)
+    pg.goto(BASE + '/#/write/free', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .iw-entry', timeout=8000)
+    pg.click('#view .iw-entry'); pg.wait_for_selector('#view .iw-row', timeout=8000); pg.wait_for_timeout(300)
+    lst = pg.evaluate("""() => ({ h1: document.querySelector('#view h1').textContent.trim(), tab: document.querySelector('#view .iw-tabs [aria-selected=true]').textContent.trim(),
+      rows: [...document.querySelectorAll('#view .iw-row')].map(a => [a.getAttribute('href'), a.querySelector('.tiny').textContent.trim()]),
+      tm: !!document.querySelector('#view .ielts-tm'), sideways: %s })""" % sideways)
+    check(dev, 'the list: from 写作批改, Task 2 first, each question with its topic, words and minutes, the trademark line',
+          lst['h1'] == '雅思写作练习' and lst['tab'] == 'Task 2 · 议论文' and lst['rows'] == [['#/write/ielts/t2-uniforms', '教育 · 至少 250 词 · 40 分钟']] and lst['tm'] and not lst['sideways'], lst)
+    pg.click('#view .iw-tabs button[data-k="1"]'); pg.wait_for_timeout(200)
+    t1 = pg.evaluate("[...document.querySelectorAll('#view .iw-row')].map(a => [a.querySelector('.iw-q').textContent.trim(), a.querySelector('.tiny').textContent.trim()])")
+    check(dev, 'the list, Task 1: a row is named by its chart, with the kind of chart',
+          [r[1].split(' · ')[1] for r in t1] == ['折线图', '柱状图', '饼图', '表格'] and t1[0][0] == 'Average daily visitors to three libraries' and '至少 150 词 · 20 分钟' in t1[0][1], t1)
+
+    # each kind of chart is drawn from the question's own numbers, and 看数字 has them all as text
+    charts = {}
+    for pid in ('t1-library-visits', 't1-commute', 't1-energy-home', 't1-cinema-prices'):
+        go(pg, '#/write/ielts/' + pid); pg.wait_for_selector('#view .iw-chart', timeout=8000)
+        charts[pid] = pg.evaluate("""() => { const c = document.querySelector('#view .iw-chart'), svg = c.querySelector('svg'), q = s => c.querySelectorAll(s).length;
+          const box = svg && svg.getBoundingClientRect(), out = svg ? [...svg.querySelectorAll('text')].some(t => { const b = t.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; }) : false;
+          return { lines: q('polyline'), dots: q('circle'), bars: q('rect'), slices: q('path'), keys: [...c.querySelectorAll('.iw-keys span')].map(x => x.textContent.trim()),
+            cells: [...c.querySelectorAll('.iw-table td')].map(x => x.textContent.trim()), fold: !!c.querySelector('details.iw-nums'), made: /数据为虚构/.test(c.textContent), out,
+            dash: [...c.querySelectorAll('.iw-keys svg .iw-ln')].map(l => getComputedStyle(l).strokeDasharray !== 'none').join(), open: [...c.querySelectorAll('.iw-ln')].every(l => getComputedStyle(l).fill === 'none'), names: svg ? [...svg.querySelectorAll('text')].map(t => t.textContent).filter(t => !/^[\d.]+$/.test(t)) : [],
+            ticks: svg ? [...svg.querySelectorAll('text')].map(t => t.textContent).filter(t => /^[\\d.]+$/.test(t)) : [], sideways: %s }; }""" % sideways)
+    ln, bar, pie, tb = (charts[k] for k in ('t1-library-visits', 't1-commute', 't1-energy-home', 't1-cinema-prices'))
+    check(dev, 'Task 1, a line graph: a line and a legend entry per series, a dot per value, round steps on the axis, 看数字 with every value',
+          ln['lines'] == 3 and ln['dots'] == 18 and ln['keys'] == ['Central Library', 'Riverside Library', 'University Library'] and ln['ticks'] == ['0', '500', '1000', '1500']
+          and ln['dash'] == 'false,true,true' and ln['open'] and ln['names'][:6] == ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']
+          and ln['fold'] and len(ln['cells']) == 18 and '1450' in ln['cells'] and ln['made'] and not ln['out'] and not ln['sideways'], ln)
+    check(dev, 'Task 1, a bar chart: a bar per value, round steps, every group named (a long name on lines of its own, inside the chart)',
+          bar['bars'] == 10 and bar['keys'] == ['Head office', 'Factory site'] and bar['ticks'] == ['0', '20', '40', '60'] and ''.join(bar['names']).replace(' ', '').startswith('CarBusTrainBicycleOnfootfromthestation')
+          and not bar['out'] and not bar['sideways'], bar)
+    check(dev, 'Task 1, a pie chart: a slice per part, the legend has the chart\'s own values', pie['slices'] == 5 and pie['keys'][0] == 'Heating 45%' and pie['keys'][3] == 'Lighting 7%' and not pie['sideways'], pie)
+    check(dev, 'Task 1, a table: the table itself, nothing drawn, no sideways scroll of the page', tb['lines'] + tb['bars'] + tb['slices'] == 0 and not tb['fold'] and tb['cells'] == ['12', '640', '6', '8', '910', '4', '15', '420', '9'] and not tb['sideways'], tb)
+
+    # the box, the clock, the count
+    go(pg, '#/write/ielts/t1-library-visits'); pg.wait_for_selector('#iwIn', timeout=8000); pg.wait_for_timeout(300)
+    box = pg.evaluate("""() => { const t = document.getElementById('iwIn'); return { off: ['spellcheck', 'autocorrect', 'autocapitalize', 'autocomplete'].map(a => t.getAttribute(a)).join(' '),
+      clock: document.getElementById('iwClock').textContent, n: document.getElementById('iwN').textContent, solid: document.querySelectorAll('#view .btn.primary').length, tm: !!document.querySelector('#view .ielts-tm') }; }""")
+    check(dev, 'a question: auto-correction off in the box, the clock waits for the first letter, one solid button, the trademark line',
+          box == {'off': 'false off off off', 'clock': '限时 20 分钟，写下第一个字开始计时', 'n': '0 词 · 至少 150', 'solid': 1, 'tm': True}, box)
+    pg.locator('#iwIn').press_sequentially('In 2020 there were 1,200 visitors', delay=5); pg.wait_for_timeout(2200)
+    run = pg.evaluate("[document.getElementById('iwClock').textContent, document.getElementById('iwN').textContent]")
+    pg.wait_for_timeout(2100); run.append(pg.evaluate("document.getElementById('iwClock').textContent"))
+    tick = [int(m.group(1)) if m else -1 for m in (re.fullmatch(r'限时 20 分钟 · 已用 0:0(\d)', t) for t in (run[0], run[2]))]
+    check(dev, 'typing starts the clock and it goes on; a number counts as a word, as the marking counts', 2 <= tick[0] <= 4 and 2 <= tick[1] - tick[0] <= 3 and run[1] == '6 词 · 至少 150', run)
+    pg.locator('#iwIn').press_sequentially('. ' + IW_TEXT, delay=0)
+    go(pg, '#/write/ielts'); pg.wait_for_selector('#view .iw-row', timeout=8000)
+    go(pg, '#/write/ielts/t1-library-visits'); pg.wait_for_selector('#iwIn', timeout=8000); pg.wait_for_timeout(1500)
+    back = pg.evaluate("[document.getElementById('iwClock').textContent, document.getElementById('iwIn').value.length, !!document.querySelector('#view .draft-note')]")
+    check(dev, 'left and back: the draft is there with the time used on it, and the clock waits for the next letter', re.fullmatch(r'限时 20 分钟 · 已用 0:0[4-8]', back[0]) and back[1] > 200 and back[2], back)
+
+    # the marking: a range and its caveat, the four criteria, the figures against the chart, the sentences, 写第二稿
+    pg.locator('#iwIn').press_sequentially(' ', delay=0)
+    pg.click('#iwGo'); pg.wait_for_selector('#iwOut .result', timeout=8000); pg.wait_for_timeout(300)
+    res = pg.evaluate("""() => { const o = document.getElementById('iwOut'), t = s => [...o.querySelectorAll(s)].map(x => x.textContent.trim().replace(/\\s+/g, ' '));
+      return { big: t('.iw-big'), est: o.querySelector('.iw-est').textContent.replace(/\\s+/g, ' '), crit: t('.iw-crit b'), ranges: t('.iw-crit .iw-r'), figs: t('.card.flat .small').filter(x => /^[✓✗]/.test(x)),
+        red: [...o.querySelectorAll('.iw-off')].map(x => getComputedStyle(x).color === getComputedStyle(o.querySelector('.tiny.muted')).color), sents: o.querySelectorAll('.wr-sent').length,
+        copy: !!o.querySelector('#wrCopy'), second: !!o.querySelector('#iwSecond'), solid: document.querySelectorAll('#view .btn.primary').length, sideways: %s,
+        hint: /看数字/.test((o.querySelector('.iw-off') || o).closest('.card').textContent), clock: document.getElementById('iwClock').textContent, go: document.getElementById('iwGo').textContent.trim(),
+        tip: document.getElementById('iwDraft').textContent.trim(), ro: document.getElementById('iwIn').readOnly }; }""" % sideways)
+    sent = posts[-1] if posts else {}
+    check(dev, 'what is sent: the type, the question, the seconds used, no first draft', sent.get('type') == 'ielts1' and sent.get('prompt') == 't1-library-visits' and 4 <= (sent.get('seconds') or 0) <= 15 and not sent.get('prev') and sent.get('request_id'), {k: v for k, v in sent.items() if k != 'text'})
+    check(dev, 'the estimate is a range with 「语流估算，不是官方成绩」, never one number', res['big'] == ['AI 估计 6.0–6.5'] and '语流估算，不是官方成绩' in res['est'] and '少于题目要求' in res['est'], res)
+    check(dev, 'the four criteria by the marking\'s own names, each a range', res['crit'] == ['任务完成', '连贯与衔接', '词汇', '语法'] and res['ranges'] == ['6.0–6.5', '6.0–6.5', '5.5–6.0', '5.5–6.0'], res)
+    check(dev, 'Task 1: the figures written against the chart\'s, a wrong one in grey with what the chart has', res['figs'] == ['✓ 1,200 visitors', '✗ started at 350 图里是 310'] and res['red'] == [True] and res['hint'], res)
+    check(dev, 'the corrected sentences and text as 写作批改 shows them, 写第二稿 offered, one solid button, no sideways scroll', res['sents'] == 1 and res['copy'] and res['second'] and res['solid'] == 1 and not res['sideways'], res)
+    check(dev, 'once marked, what is handed in next is the second draft: the button says so, the clock starts again, the box can be written in',
+          res['go'] == '交第二稿' and res['tip'] == '第二稿：在上面直接改，改完再交。' and res['clock'] == '限时 20 分钟，写下第一个字开始计时' and not res['ro'], res)
+    first = sent.get('request_id')
+    pg.click('#iwSecond'); pg.wait_for_timeout(200)
+    second = [pg.evaluate("!!document.getElementById('iwSecond')")]
+    pg.locator('#iwIn').press_sequentially(' Central Library also', delay=5); pg.wait_for_timeout(2200); pg.locator('#iwIn').press_sequentially(' went down.', delay=5)
+    # left half-way and back: it is still the second draft of the same first one
+    go(pg, '#/write/ielts'); pg.wait_for_selector('#view .iw-row', timeout=8000)
+    go(pg, '#/write/ielts/t1-library-visits'); pg.wait_for_selector('#iwIn', timeout=8000); pg.wait_for_timeout(1500)
+    second += pg.evaluate("[document.getElementById('iwGo').textContent.trim(), document.getElementById('iwDraft').textContent.trim(), /Central Library also went down/.test(document.getElementById('iwIn').value)]")
+    pg.locator('#iwIn').press_sequentially(' ', delay=0)
+    pg.click('#iwGo'); pg.wait_for_selector('#iwOut .iw-est .small', timeout=8000); pg.wait_for_timeout(300)
+    two = pg.evaluate("[document.querySelector('#iwOut .iw-est').textContent.replace(/\\s+/g, ' '), !!document.getElementById('iwSecond'), document.getElementById('iwGo').textContent.trim(), document.getElementById('iwDraft').textContent.trim()]")
+    check(dev, '写第二稿: written in the same box (also after leaving and coming back), sent with the first draft\'s id and its own seconds, the two estimates side by side and how many points are gone',
+          second == [False, '交第二稿', '第二稿：在上面直接改，改完再交。', True] and posts[-1].get('prev') == first and 2 <= (posts[-1].get('seconds') or 0) <= 4
+          and '第一稿 5.5–6.0 → 这一稿 6.0–6.5' in two[0] and '这一稿改掉了 1 处' in two[0] and not two[1] and two[2:] == ['再批改一次', ''], (second, two, {k: v for k, v in posts[-1].items() if k != 'text'}, first))
+
+    # too little to judge by: said so, no number anywhere
+    go(pg, '#/write/ielts/t2-uniforms'); pg.wait_for_selector('#iwIn', timeout=8000)
+    pg.locator('#iwIn').press_sequentially('I think uniforms are good for all the students at school.', delay=0)
+    pg.click('#iwGo'); pg.wait_for_selector('#iwOut .result', timeout=8000); pg.wait_for_timeout(300)
+    none = pg.evaluate("[document.querySelector('#iwOut .iw-est').textContent.replace(/\\s+/g, ' '), document.querySelectorAll('#iwOut .iw-big, #iwOut .iw-r').length, document.querySelectorAll('#iwOut .iw-crit').length]")
+    check(dev, 'too little to judge by: 「这次样本不够，不估」 with the reason, no band on the page, the criteria still say why',
+          none[0].startswith('这次样本不够，不估') and '字数太少' in none[0] and none[1] == 0 and none[2] == 4 and posts[-1].get('type') == 'ielts2', none)
+    short = posts[-1].get('request_id')
+    pg.locator('#iwIn').press_sequentially(' Here is some markup too.', delay=0)
+    pg.click('#iwGo'); pg.wait_for_selector('#iwOut .iw-big', timeout=8000); pg.wait_for_timeout(400)
+    bad = pg.evaluate("""() => { const o = document.getElementById('iwOut'); return { ran: !!window.iwBad, tags: o.querySelectorAll('img').length, shown: o.textContent.split('<img src=x').length - 1,
+      big: o.querySelector('.iw-big').textContent, est: o.querySelector('.iw-est').textContent.replace(/\\s+/g, ' '), real: /图里是 42\\.4375/.test(o.textContent), sideways: %s }; }""" % sideways)
+    check(dev, 'handed in again without 写第二稿: still sent as the next draft of the first', posts[-1].get('prev') == short and bool(short), (posts[-1].get('prev'), short))
+    check(dev, 'markup in what the AI wrote is shown as text, a number that is not one is left out, one band is still shown as a range, a chart value keeps its decimals',
+          not bad['ran'] and bad['tags'] == 0 and bad['shown'] >= 10 and bad['big'] == 'AI 估计 5.5–6.0' and '第一稿 5.5–6.0 → 这一稿 5.5–6.0' in bad['est'] and ' 词' not in bad['est'].replace('至少', '') and '改掉了' not in bad['est']
+          and bad['real'] and not bad['sideways'], bad)
+    go(pg, '#/write/ielts/not-a-question'); pg.wait_for_selector('#view .iw-row', timeout=8000)
+    check(dev, 'a question that is not there goes to the list', pg.url.endswith('#/write/ielts'), pg.url)
+
+    # its record in 练习记录: the same marking, the question, 再练一次 to that question
+    today = time.strftime('%Y-%m-%d', time.gmtime(time.time() + 8 * 3600))
+    rec = {'id': 'j77', 'kind': 'write', 'type': 'writing', 'title': '雅思写作练习 Task 1', 'label': '写作批改', 'at': int(time.time()), 'day': today, 'score': 'AI 估计 6.0–6.5', 'note': '改了 1 处',
+           'round': None, 'lang': 'zh', 'minutes': 18, 'answer': None, 'said': None, 'fixes': {'total': 1, 'kept': 1}, 'saved': [], 'again': '#/write/ielts1',
+           'result': iw_marking({'type': 'ielts1', 'prompt': 't1-library-visits', 'text': IW_TEXT, 'seconds': 1080})}
+    pg.route(lambda u: '/api/next/history/j77' in u, lambda route: route.fulfill(json=rec))
+    go(pg, '#/history/j77'); pg.wait_for_selector('#view .hist-foot', timeout=8000); pg.wait_for_timeout(300)
+    hist = pg.evaluate("""() => ({ big: (document.querySelector('#view .iw-big') || {}).textContent, crit: document.querySelectorAll('#view .iw-crit').length, bars: document.querySelectorAll('#view .wr-bars').length,
+      again: (document.querySelector('#view .hist-main') || { getAttribute: () => '' }).getAttribute('href'), q: [...document.querySelectorAll('#view h2')].map(h => h.textContent.trim()).includes('题目'),
+      tm: !!document.querySelector('#view .ielts-tm'), solid: document.querySelectorAll('#view .btn.primary').length, sideways: %s })""" % sideways)
+    check(dev, '练习记录: the record shows the range and the four criteria (not 写作批改\'s four scores), the question, 再练一次 to that question',
+          hist == {'big': 'AI 估计 6.0–6.5', 'crit': 4, 'bars': 0, 'again': '#/write/ielts/t1-library-visits', 'q': True, 'tm': True, 'solid': 1, 'sideways': False}, hist)
+    go(pg, '#/write/ielts1'); pg.wait_for_selector('#view .iw-row', timeout=8000)
+    check(dev, '#/write/ielts1 (a record\'s own link) is the Task 1 list', pg.evaluate("document.querySelector('#view .iw-tabs [aria-selected=true]').dataset.k") == '1')
+    lists = []
+    for k in ('2', '1'):  # the week's plan opens the list of one task (exam_sprint.OPEN)
+        go(pg, '#/write/ielts/' + k); pg.wait_for_selector('#view .iw-row', timeout=8000); pg.wait_for_timeout(200)
+        lists.append(pg.evaluate("[document.querySelector('#view .iw-tabs [aria-selected=true]').dataset.k, !!document.getElementById('iwIn'), location.hash]"))
+    check(dev, '#/write/ielts/2 and /1 (今天这一篇) are the two lists, not a question', lists == [['2', False, '#/write/ielts/2'], ['1', False, '#/write/ielts/1']], lists)
+    check(dev, 'no script errors', not errors, errors[:3])
+    ctx.close()
+
+    # 全英文界面: nothing Chinese left on the list, a question or its marking (a question's topic word is left out; the AI
+    # label keeps both languages: 「AI 生成 · AI-generated」)
+    ctx, pg, posts, errors = open_(True, IW_BANK, CFG['learners']['english'], en=True)
+    left = """() => [...document.querySelectorAll('#view *')].filter(e => !e.closest('[data-zh],[translate=no],textarea') && [...e.childNodes].some(n => n.nodeType === 3 && /[\\u3400-\\u9fff]/.test(n.textContent) && !/^AI 生成 · AI-generated$/.test(n.textContent.trim())))
+      .map(e => e.textContent.trim().slice(0, 30)).concat([...document.querySelectorAll('#view [aria-label],#view [placeholder]')].map(e => (e.getAttribute('aria-label') || '') + (e.getAttribute('placeholder') || '')).filter(t => /[\\u3400-\\u9fff]/.test(t)))"""
+    pg.goto(BASE + '/#/write/ielts', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .iw-row', timeout=8000); pg.wait_for_timeout(300)
+    en = {'list': pg.evaluate(left), 'row': pg.evaluate("document.querySelector('#view .iw-row .tiny').textContent.trim()")}
+    go(pg, '#/write/ielts/t1-library-visits'); pg.wait_for_selector('#iwIn', timeout=8000)
+    pg.locator('#iwIn').press_sequentially(IW_TEXT, delay=0); pg.wait_for_timeout(1100)
+    en['clock'] = pg.evaluate("[document.getElementById('iwClock').textContent, document.getElementById('iwN').textContent]")
+    pg.click('#iwGo'); pg.wait_for_selector('#iwOut .result', timeout=8000); pg.wait_for_timeout(300)
+    en['page'] = pg.evaluate(left); en['big'] = pg.evaluate("document.querySelector('#iwOut .iw-big').textContent + ' | ' + document.querySelector('#iwOut .iw-est .tiny').textContent")
+    en['sideways'] = pg.evaluate(sideways)
+    pg.locator('#iwIn').press_sequentially(' More.', delay=0); pg.click('#iwGo'); pg.wait_for_selector('#iwOut .iw-est .small', timeout=8000); pg.wait_for_timeout(300)
+    en['second'] = pg.evaluate(left); en['two'] = pg.evaluate("document.querySelector('#iwOut .iw-est').textContent.replace(/\\s+/g, ' ')")
+    go(pg, '#/write/ielts1'); pg.wait_for_selector('#view .iw-row', timeout=8000); pg.wait_for_timeout(300)
+    en['task1'] = pg.evaluate(left); en['kinds'] = pg.evaluate("[...document.querySelectorAll('#view .iw-row .tiny')].map(x => x.textContent.trim().split(' · ')[0])")
+    go(pg, '#/write/ielts/t2-uniforms'); pg.wait_for_selector('#iwIn', timeout=8000)
+    pg.locator('#iwIn').press_sequentially('I think uniforms are good for all the students at school.', delay=0)
+    pg.click('#iwGo'); pg.wait_for_selector('#iwOut .result', timeout=8000); pg.wait_for_timeout(300)
+    en['none'] = pg.evaluate(left); en['why'] = pg.evaluate("document.querySelector('#iwOut .iw-est').textContent.trim().slice(0, 40)")
+    check(dev, 'English: the list, a question and its marking have no Chinese left, the estimate reads as a range with its caveat',
+          not en['list'] and not en['page'] and en['row'] == 'at least 250 words · 40 min' and re.fullmatch(r'20 minutes · used 0:0\d', en['clock'][0]) and en['clock'][1].endswith('words · at least 150')
+          and en['big'].startswith("AI estimate 6.0–6.5 | Flow's estimate, not an official score") and not en['sideways'] and not errors, (en, errors[:2]))
+    check(dev, 'English: the Task 1 list, a second draft and a text too short to estimate have no Chinese left either',
+          not en['second'] and 'First draft 5.5–6.0 → this draft 6.0–6.5' in en['two'] and not en['task1'] and len(en['kinds']) == 4 and not en['none'] and bool(en['why']) and not errors, (en, errors[:2]))
+    ctx.close()
+
+    # a narrow phone in the dark, ten groups with long names (one of them markup): numbered under the bars, every name listed, nothing run
+    ctx, pg, posts, errors = open_(True, IW_BANK + [IW_LONG])
+    pg.set_viewport_size({'width': 360, 'height': 740}); pg.emulate_media(color_scheme='dark')
+    pg.goto(BASE + '/#/write/ielts/t1-city-spending', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .iw-chart svg', timeout=8000); pg.wait_for_timeout(300)
+    many = pg.evaluate("""() => { const c = document.querySelector('#view .iw-chart'), svg = c.querySelector('svg'), box = svg.getBoundingClientRect();
+      const texts = [...svg.querySelectorAll('text')], names = texts.filter(t => t.getAttribute('text-anchor') === 'middle'), r = names.map(t => t.getBoundingClientRect());
+      return { bars: c.querySelectorAll('rect').length, nums: names.map(t => t.textContent).join(), cats: [...c.querySelectorAll('.iw-cats li')].map(l => l.textContent.trim().slice(0, 12)),
+        over: r.some((b, i) => i && b.left < r[i - 1].right - 0.5), out: texts.some(t => { const b = t.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; }),
+        wide: [svg, ...c.querySelectorAll('.iw-cats li, .iw-keys span')].some(e => e.getBoundingClientRect().right > c.getBoundingClientRect().right + 1 || e.getBoundingClientRect().right > innerWidth),
+        ran: !!window.iwBad, tags: c.querySelectorAll('img').length, cell: [...c.querySelectorAll('.iw-table td')].map(x => x.textContent.trim()).includes('6.125'),
+        dark: getComputedStyle(c).getPropertyValue('--c0').trim(), sideways: %s }; }""" % sideways)
+    check(dev, '360 px, dark: ten long group names are numbered under their bars and listed below, none dropped or overlapping, markup in a name is text, a value keeps its decimals, the dark colours',
+          many['bars'] == 20 and many['nums'] == '1,2,3,4,5,6,7,8,9,10' and len(many['cats']) == 10 and many['cats'][0] == 'Public trans' and not many['over'] and not many['out'] and not many['wide'] and not many['ran'] and many['tags'] == 0
+          and many['cell'] and many['dark'] == '#338ced' and not many['sideways'] and not errors, (many, errors[:2]))
+    ctx.close()
+
+
 def dictation_check(browser):
     """听写三级 (52-dictation.js; the 内测版 only), one size: off, no row on 练习 and #/dictation goes back; on, 练习 → 听写
     lists the levels with their numbers, a 句子 is written with autocorrect off and the text never on the page, and
@@ -3237,6 +3526,7 @@ def listen_speak_run(pw):
         slow_check(browser)
         walk_shell_check(browser)
         dictation_check(browser)
+        ielts_write_check(browser)
     finally:
         browser.close()
 
@@ -6316,8 +6606,8 @@ def start_run(pw):
             home = pg.evaluate("fetch('/api/next/ielts/home').then(r => r.status === 200 ? r.json() : r.status)")
             band.append((shown, home if not on else (home['target']['overall'], [i['key'] for i in home['week']['items']], bool(home['today'])), not errs))
             ctx.close()
-        check(dev, '雅思目标分: off, no band row and the IELTS home data is a 404; on, 雅思 shows the row, 7.0 is kept, the week has speaking and reading',
-              band == [(False, 404, True), (True, (7.0, ['speaking', 'reading'], True), True)], band)
+        check(dev, '雅思目标分: off, no band row and the IELTS home data is a 404; on, 雅思 shows the row, 7.0 is kept, the week has speaking, writing and reading',
+              band == [(False, 404, True), (True, (7.0, ['speaking', 'writing', 'reading'], True), True)], band)
         # 提醒统一 (第一期 1e): 我的 → 提醒和每周邮件 is one screen on (when, the hour in it, where, mail, calendar, weekly
         # mail), the two rows as before off
         rem = []
