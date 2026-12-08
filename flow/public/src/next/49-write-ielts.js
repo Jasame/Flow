@@ -158,6 +158,7 @@
         drafts += 1; used = 0; back = false;
         out.innerHTML = iwResult(x) + '<div class="redo-host"></div>' + (prev ? '' : '<div><button class="btn block" type="button" id="iwSecond" data-tap="iw-second">写第二稿</button></div>');
         redoOffer(out.querySelector('.redo-host'), { rid: r }, text);  // 改完再写一遍 (86-history.js)
+        writeTap(out);  // the corrected English taps to the word card (49-write.js)
         const cp = out.querySelector('#wrCopy'), again = out.querySelector('#iwSecond');
         if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
         if (again) again.onclick = () => { again.parentNode.remove(); bringIntoView(ta); ta.focus(); };

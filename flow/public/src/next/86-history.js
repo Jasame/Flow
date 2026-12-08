@@ -299,6 +299,7 @@
         ${x.task ? blk(x.type === 'zh2en' ? '中文原句' : iw ? '题目' : '题目或要求', '', `<p class="hist-p wr-text"${iw ? ' lang="en"' : ' data-zh'}>${esc(x.task)}</p>`) : ''}
         ${x.text ? `<details class="hist-fold"><summary><span>你写的</span><span class="r">原文</span>${HIST_DOWN}</summary><div class="hist-list"><p class="hist-p wr-text" lang="en">${esc(x.text)}</p></div></details>` : ''}${foot}${iw ? IELTS_TM : ''}`;
       view.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
+      writeTap(view);
       if (x.text && /^j/.test(r.id)) redoOffer(document.getElementById('histRedo'), { id: r.id }, x.text);  // 改完再写一遍
       const cp = document.getElementById('wrCopy');
       if (cp) cp.onclick = () => copyOut(x.corrected, true, '已复制改好的全文');  // AI's correction: with its mark

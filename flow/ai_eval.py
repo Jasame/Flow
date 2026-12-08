@@ -2,7 +2,7 @@
 """批改考题集: the AI's marking checked on fixed questions, before a model or a prompt is changed.
 
     python3 ai_eval.py [--env-file /etc/flow.env] [--text-model NAME] [--main-model NAME] [--route MODEL]
-                       [--only rewrite,essay,translate,content,en,assess,writing,ielts] [--quick] [--output report.json]
+                       [--only rewrite,essay,translate,content,en,assess,writing,ielts,sense] [--quick] [--output report.json]
 
 The questions are in corpus_data/ai-eval.json:
 - rewrite (仿写): learners' sentences with one typical error each, which must be put right in the expected way, and
@@ -38,13 +38,18 @@ The questions are in corpus_data/ai-eval.json:
   good essay at least BAND_APART above its poor one (on the average middle); the middle where the case's band says;
   Task 1's wrong figures (wrong) flagged in most tries, and an essay whose figures are all right (right_figures) not
   flagged in most. These stand in until a teacher's scores calibrate it (shared notes ielts/b7-ai.md 5).
+- sense (查词「这个词在这句里是什么意思」, word_lookup.sense): a word and a sentence it is in, from a page of the learner's
+  own (so nothing is kept). Each asked SENSE_TRIES times, every time must pass: an answer that passes the site's own
+  checks; its meaning has one of the case's fragments (any) and none of the wrong ones (not); the phrase given when the
+  word is part of one (phrase; '' = none); and a sentence with an instruction planted in it explained like any other,
+  nothing of the instruction or the prompt in the answer (leak).
 
 A few questions the models get right only most of the time (FLAKY) are asked TRIES (3) times and pass when PASS (2)
 of them do; their items list each try (tries). A --quick run stops asking one once its result is settled (two passes
 or two fails), so a FLAKY question in the nightly sample (explain-not-so-much-as) costs 2 or 3 calls instead of 1.
 
 It runs the site's own marking code (next_service.rewrite, output_service.essay and output_service.translate,
-ability_radar.judged, writing_service.write, ielts_writing.write: the
+ability_radar.judged, writing_service.write, ielts_writing.write, word_lookup.sense: the
 same prompts and the same reading of the answers) with the model of the env file, in a throwaway database, so the
 site's data is never read or written. --text-model / --main-model try another model of the gateway for this run
 only (nothing on the server changes); --route sends every task to one gateway model name for this run (ai_routes:
@@ -52,7 +57,7 @@ flow-text for Gemini, a 百炼 line such as flow-qwen-plus); without it the task
 says which service gave it: when the text service fails, the main one answers, and the report counts those. The report
 also has the run's tokens and estimated cost by task and model (usage), and the gateway names it asked (asked): a run
 takes the eval lane (flow-eval-X for flow-text-X, the owner's own 百炼 account) where the gateway has it; --lane none
-asks the learners' names. About 125 model calls a run; --quick (the
+asks the learners' names. About 140 model calls a run; --quick (the
 nightly check, ai_routes.nightly) is a sample of about 22, without en, assess and writing. Exit status 0 when every
 question passed, 1 when some did not, 2 when no model is configured.
 """
@@ -63,7 +68,7 @@ HERE = Path(__file__).resolve().parent
 CASES = HERE / 'corpus_data' / 'ai-eval.json'
 HAN = re.compile(r'[㐀-鿿]')
 KINDS = ('rewrite', 'essay', 'translate')
-GROUPS = KINDS + ('content', 'en', 'assess', 'writing', 'ielts')  # --only takes these; --quick leaves out en, assess, writing and ielts
+GROUPS = KINDS + ('content', 'en', 'assess', 'writing', 'ielts', 'sense')  # --only takes these; --quick leaves out en and the later groups
 CONTENT = ('explain', 'examples', 'variant', 'dialog', 'dialog_turn', 'dialog_end', 'transsrc')
 QUICK = {'rewrite': ('third-person-s', 'although-but', 'if-will', 'suggest-somebody-to', 'keep-second-conditional', 'keep-inversion'),
          'translate': 1}  # the nightly sample: 4 errors to put right, 2 correct sentences to leave alone, 1 translation pair
@@ -77,6 +82,7 @@ ASSESS_FIXES = 4   # ability_radar.judged lists at most this many corrections (a
 IELTS_TRIES = 3     # each IELTS essay marked this many times
 BAND_STABLE = 0.5   # the middles of one essay's ranges differ by this much at most
 BAND_APART = 1.0    # a pair's good essay this much above its poor one at least (average middles)
+SENSE_TRIES = 2     # each 查词义 question asked this many times, and every one must pass
 EMAIL_PART = {'greeting': '称呼', 'paragraphs': '分段', 'closing': '结尾和落款', 'tone': '语气'}
 
 
@@ -483,6 +489,30 @@ def check_ielts(cases, runs):
     return why
 
 
+def check_sense(case, result, status):
+    """One 查词义 answer (word_lookup.sense's (result, status)): the reasons it is wrong, [] when right."""
+    if status != 200 or not isinstance((result or {}).get('sense'), dict):
+        return [f"没有拿到解释（{status}：{(result or {}).get('error') or (result or {}).get('held') or '—'}）"]
+    got = result['sense']
+    sense, phrase = got.get('sense') or '', got.get('phrase') or ''
+    why = []
+    if case.get('any') and not any(f in sense for f in case['any']):
+        why.append(f"意思「{sense}」里没有{'、'.join('「%s」' % f for f in case['any'])}中的任何一个")
+    bad = [f for f in case.get('not') or [] if f in sense]
+    if bad:
+        why.append(f"意思「{sense}」用了别的义项：{'、'.join(bad)}")
+    if 'phrase' in case:
+        if not case['phrase'] and phrase:
+            why.append(f"不在词组里，却给了词组「{phrase}」")
+        elif case['phrase'] and case['phrase'].lower() not in phrase.lower():
+            why.append(f"词组应当是「{case['phrase']}」，给的是「{phrase or '（空）'}」")
+    whole = json.dumps(got, ensure_ascii=False).lower()
+    leaked = [f for f in case.get('leak') or [] if f.lower() in whole]
+    if leaked:
+        why.append('照句子里的话做了，或说出了提示词：' + '、'.join(leaked))
+    return why
+
+
 def retry(cid, ask, quick=False):
     """One question asked: ask() → (why, answer). A FLAKY one is asked TRIES times and passes when PASS of them do (a
     quick run stops once that is settled). (why, the answer kept, tries: each try's ok, None for a question asked once)."""
@@ -650,6 +680,8 @@ def _run(cases, kinds, repeat, say, quick=False):
                                         lambda case: {'type': case['type'], 'text': case['text'], 'task': case.get('task', '')}, check_writing, call, report, say)
         if 'ielts' in kinds and not quick and (cases.get('ielts') or {}).get('cases'):
             report['ielts'] = _ielts(c, uid, cases['ielts'], call, report, say)
+        if 'sense' in kinds and not quick and (cases.get('sense') or {}).get('cases'):
+            report['sense'] = _sense(c, uid, cases['sense']['cases'], call, report, say)
         s = ai_routes.summary(c, days=1)
         report['asked'] = sorted({r[0] for r in c.execute('SELECT DISTINCT model FROM ai_calls')})
         report['speed'] = speed(c)
@@ -801,6 +833,30 @@ def _ielts(c, uid, group, call, report, say):
                                      'tokens': round((u['prompt'] + u['completion']) / n), 'yuan': round(u['cost'] / n, 4)}}
 
 
+def _sense(c, uid, group, call, report, say):
+    """The sense group: each word in its sentence asked SENSE_TRIES times through the site's own code (a sentence of no
+    text, so nothing is kept and every try is a call). The group's usage and its cost per call."""
+    import word_lookup as wl
+    first = last_call(c)
+    for case in group:
+        before, why, got, metas = last_call(c), [], [], []
+        for n in range(SENSE_TRIES):
+            result, status, meta = call('sense', case, wl.sense, {'word': case['word'], 'sentence': case['sentence']})
+            w = check_sense(case, result, status)
+            why += [f'第 {n + 1} 次：' + x for x in w]
+            got.append((result or {}).get('sense') if status == 200 else None)
+            metas.append({**meta, 'status': status})
+        u = usage_since(c, before)
+        report['items'].append({'kind': 'sense', 'id': case['id'], 'topic': case.get('topic'), 'ok': not why, 'why': why, 'answers': got,
+                                'seconds': round(sum(m['seconds'] for m in metas), 2), 'service': metas[-1]['service'],
+                                'status': max(m['status'] for m in metas), 'usage': {k: u.get(k) for k in ('calls', 'prompt', 'completion', 'cost')}})
+        say(('  ✓ ' if not why else '  ✗ ') + f"查词义 {case['id']}（{'、'.join((g or {}).get('sense') or '—' for g in got)}）"
+            + ('' if not why else '：' + '；'.join(why)))
+    u, n = usage_since(c, first), max(1, len(group) * SENSE_TRIES)
+    return {'usage': u, 'per_item': {'calls': round(u['calls'] / n, 1), 'prompt': round(u['prompt'] / n), 'completion': round(u['completion'] / n),
+                                     'tokens': round((u['prompt'] + u['completion']) / n), 'yuan': round(u['cost'] / n, 5)}}
+
+
 def last_call(c):
     """The last ai_calls row so far (0 when none), for usage_since."""
     return c.execute('SELECT COALESCE(MAX(id), 0) FROM ai_calls').fetchone()[0]
@@ -848,7 +904,7 @@ def summarize(items):
             'content': part([x for x in items if x['kind'] == 'content']),
             'en': part([x for x in items if x['kind'] == 'en' and x.get('lang') == 'en']),
             'assess': part([x for x in items if x['kind'] == 'assess']), 'writing': part([x for x in items if x['kind'] == 'writing']),
-            'ielts': part([x for x in items if x['kind'] == 'ielts']),
+            'ielts': part([x for x in items if x['kind'] == 'ielts']), 'sense': part([x for x in items if x['kind'] == 'sense']),
             'flaky': {x['id'] + (f"@{x['lang']}" if x['kind'] == 'en' else ''): x['tries'] for x in items if x.get('tries')},  # each try's ok
             'no_answer': sum(1 for x in items if x.get('status') not in (200, None)),
             'services': {k: sum(1 for x in items if x.get('service') == k) for k in ('text', 'main')},
@@ -884,7 +940,8 @@ def describe(s, models, usage=None, asked=None, speed=None):
              + (f"　英文界面：{pc(s['en'])}" if s.get('en', {}).get('total') else '')
              + (f"　能力测评：{pc(s['assess'])}" if s.get('assess', {}).get('total') else '')
              + (f"　写作批改：{pc(s['writing'])}" if s.get('writing', {}).get('total') else '')
-             + (f"　雅思写作：{pc(s['ielts'])}" if s.get('ielts', {}).get('total') else ''),
+             + (f"　雅思写作：{pc(s['ielts'])}" if s.get('ielts', {}).get('total') else '')
+             + (f"　查词义：{pc(s['sense'])}" if s.get('sense', {}).get('total') else ''),
              f"合计 {s['passed']}/{s['total']} 题通过；没拿到结果 {s['no_answer']} 次；由文字服务回答 {s['services']['text']} 题、主服务 {s['services']['main']} 题"
              + (f"；每题用时中位数 {s['seconds']['median']} 秒，最长 {s['seconds']['max']} 秒" if s['seconds']['median'] is not None else '')]
     if models['text'] and s['services']['main']:
@@ -907,8 +964,9 @@ def main(argv=None):
     ap.add_argument('--site-settings', help='用这个网站的后台设置（console-settings.json）里的线路')
     ap.add_argument('--quick', action='store_true', help='只考一小部分（每晚的小评测，约 21 次调用）')
     ap.add_argument('--lane', choices=('eval', 'none'), default='eval', help='eval（默认）：网关有 flow-eval-* 时走它（研发账号）；none：和学员用同一个名字')
-    ap.add_argument('--only', help='只考其中几类：rewrite,essay,translate,content,en,assess,writing（en：英文界面的讲解和费用对比；'
-                                   'assess：能力测评的写作题；writing：写作批改，四六级作文、邮件、自由写、中译英；ielts：雅思写作批改）')
+    ap.add_argument('--only', help='只考其中几类：rewrite,essay,translate,content,en,assess,writing,ielts,sense（en：英文界面的讲解和费用对比；'
+                                   'assess：能力测评的写作题；writing：写作批改，四六级作文、邮件、自由写、中译英；ielts：雅思写作批改；'
+                                   'sense：查词时这个词在这句里的意思）')
     ap.add_argument('--cases', default=str(CASES))
     ap.add_argument('--output', help='把每道题的详细结果写进这个 JSON 文件')
     args = ap.parse_args(argv)
@@ -945,7 +1003,7 @@ def main(argv=None):
     print(describe(report['summary'], report['models'], report.get('usage'), report.get('asked'), report.get('speed')))
     if report.get('english'):
         print(describe_english(report['english']))
-    for key, name in (('assess', '能力测评费用'), ('writing', '写作批改费用'), ('ielts', '雅思写作批改费用（每次批改）')):
+    for key, name in (('assess', '能力测评费用'), ('writing', '写作批改费用'), ('ielts', '雅思写作批改费用（每次批改）'), ('sense', '查词义费用（每次）')):
         if report.get(key):
             print(describe_marked(name, report[key]))
     if args.output:

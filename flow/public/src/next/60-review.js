@@ -107,7 +107,12 @@
     // the card leaves at once, 撤销 for six seconds at the bottom
     // voice: this side plays the word (or its examples) — 「读音由 AI 合成」, one grey line under the progress bar (aiVoiceNote)
     // .rhead: the two lines stay under the top bar while the card scrolls (80-flat.css), as the buttons stay at the bottom
-    const top = voice => `<h1 class="sr-only">${NAME}</h1><div class="rhead"><div class="rtop"><a class="link small hit44" href="#/cards">结束</a><div class="bar-progress"><i id="rp"></i></div>${peek ? '<button class="link small undo" id="undo" type="button" aria-label="撤销：回到这一张的正面">↶ 撤销</button>' : undo ? `<button class="link small undo" id="undo" type="button" aria-label="撤销上一张：${esc(undo.c.text)}">↶ 撤销</button>` : '<button class="link small undo" id="undo" type="button" disabled aria-label="撤销（还没有可撤销的）">↶ 撤销</button>'}${viewBtn()}</div>${sub(voice)}</div>`;
+    // 「AI合成」 by the speaker beside the phonetics when the card has one (by the sound, not under 结束);
+    // the line under the bar keeps it on a card without (examples only) and keeps 太简单
+    const voiceByPh = () => { const v = view.querySelector('.rsub .rvoice'), ph = view.querySelector('.review .ph'); if (!v || !ph) return;
+      const rs = v.parentElement; ph.appendChild(v); if (!rs.querySelector('button')) rs.remove(); };
+    const top = voice => { requestAnimationFrame(voiceByPh); return topHTML(voice); };
+    const topHTML = voice => `<h1 class="sr-only">${NAME}</h1><div class="rhead"><div class="rtop"><a class="link small hit44" href="#/cards">结束</a><div class="bar-progress"><i id="rp"></i></div>${peek ? '<button class="link small undo" id="undo" type="button" aria-label="撤销：回到这一张的正面">↶ 撤销</button>' : undo ? `<button class="link small undo" id="undo" type="button" aria-label="撤销上一张：${esc(undo.c.text)}">↶ 撤销</button>` : '<button class="link small undo" id="undo" type="button" disabled aria-label="撤销（还没有可撤销的）">↶ 撤销</button>'}${viewBtn()}</div>${sub(voice)}</div>`;
     // the line under the bar (B9, 2026-11-26: the top bar is 结束 · 进度条 · 撤销 · 简|详 only, so the bar keeps its width):
     // 「读音由 AI 合成」 on the left, a grey 「太简单」 on the right for a word to recall
     const sub = voice => { const easy = c && c.kind === 'word' && !['fix', 'question', 'sound'].includes(c.mode);

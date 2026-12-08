@@ -1,23 +1,32 @@
-/* 「AI 生成」标识（2026-11-25，《人工智能生成合成内容标识办法》）。aiTag() / aiMark(note) 在 00-head.js。
-   一定要有，但不抢内容（用户 2026-11-25：「只做告示就可以了」；语流 B7 认可）：没有框和底色，12px 灰字，字重 600，前面一个 ✦，
-   位置不变；灰字在浅色、深色下对比度都 ≥4.5。深色模式跟着颜色变量走。 */
-.ai-mark{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;line-height:18px;color:var(--muted);white-space:nowrap;vertical-align:middle;letter-spacing:.02em}
-.ai-mark::before{content:'✦';font-size:10px;opacity:.75}
+/* AI 内容统一用「AI生成」「AI合成」小标记。00-head.js 的 aiTag / aiMark / aiVoiceNote 都画成同一个小角标：灰色小字「AI生成」或
+   「AI合成」（英文页面 AI-generated），12px 加粗，没有框、没有底色、不加新的颜色，紧挨着它标的东西；浅色深色对比度都 ≥4.5。整句
+   说明：电脑上悬停（title），手机上点一下弹出 .ai-tip 小气泡。 */
+.ai-mark,.ai-voice-note{display:inline-flex;align-items:center;font:700 12px/18px var(--sans);font-style:normal;color:var(--muted);letter-spacing:.04em;
+  white-space:nowrap;vertical-align:middle;margin:0;cursor:help;position:relative;-webkit-tap-highlight-color:transparent}
+/* a finger-sized place to tap, the layout unchanged (as .hit44) */
+.ai-mark::after,.ai-voice-note::after{content:"";position:absolute;left:50%;top:50%;min-width:32px;min-height:32px;width:100%;height:100%;transform:translate(-50%,-50%)}
+.ai-mark:focus-visible,.ai-voice-note:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:4px}
 .ai-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;line-height:1.5;color:var(--muted)}
 .result>.ai-line:first-child,.card>.ai-line:first-child{margin-bottom:2px}
-/* 合成的声音：一页一行小灰字 aiVoiceNote()，和播放键同屏；喇叭多、要滚动的地方每个喇叭右上一个淡淡的「AI」aiBadge()
-   （10px 加粗，同样的灰，对比度 ≥3:1）。读屏读按钮自己的名字「……（AI 朗读）」，角标对读屏隐藏。 */
-.ai-voice-note{font-size:12px;line-height:1.5;color:var(--muted);font-weight:400;margin:0}
-.ai-voice-note.tc{text-align:center}
-.ai-line .ai-voice-note,.ai-voice-note.in{font-size:inherit}  /* inside a line of small text: its size (12–13.5px) */
+.ai-tip{position:fixed;z-index:90;max-width:min(300px,calc(100vw - 16px));padding:8px 11px;border-radius:10px;background:var(--ink);color:var(--bg);
+  font-size:13.5px;line-height:1.5;box-shadow:var(--shadow);pointer-events:none}
+/* 喇叭多、要滚动的地方每个喇叭右上一个淡淡的「AI」aiBadge()（10px 加粗，同样的灰，对比度 ≥3:1）。读屏读按钮自己的名字
+   「……（AI 朗读）」，角标对读屏隐藏。 */
+.ai-voice-note.tc{display:flex;justify-content:center}  /* a line of its own, the badge in the middle (发音入门, 72-sounds.js) */
 .has-ai{position:relative}
 .ai-badge{position:absolute;top:3px;right:1px;font:700 10px/1 var(--sans);font-style:normal;color:var(--muted);letter-spacing:.02em;pointer-events:none}
 /* where: by 听一遍 at the end of 今日好句's row, in the mini player (after the label, which gives way first), by 播放这一句 */
 .lc-acts .ai-voice-note{margin-left:auto;align-self:center;white-space:nowrap}
 .mini-player .ai-voice-note{flex-shrink:0;white-space:nowrap;color:inherit;opacity:.78}
 .dict .row .ai-voice-note{align-self:center;white-space:nowrap}
-/* 文章头: 「✦ AI 生成 · 经规范检查」 and 「来源：……」 on one line under the title (20-study.js originHTML), wrapping on a narrow phone */
+/* 文章头: 「AI生成」 and 「来源：……」 on one line under the title (20-study.js originHTML), wrapping on a narrow phone */
 .head-note{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}
 .head-note>.ai-link,.head-note>.origin{margin-top:0}
-/* 口语路线: 「AI 生成 · 对话里的角色由 AI 扮演」 under 下一个 (46-speak.js), still on the first screen */
+/* 口语路线: the 「AI生成」 line under 下一个 (46-speak.js), still on the first screen */
 .route-ai{margin-top:-4px}
+/* a list that is all AI-written (也可以读, 单篇, 今天可以读): its one 「AI生成」 right after the heading, on its line */
+.head-ai{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
+.head-ai .ai-mark{vertical-align:baseline}
+/* 复习卡: 「AI合成」 right after the speaker by the phonetics (60-review.js voiceByPh) */
+.review .ph .rvoice{margin-left:4px}
+.head-ai>h2,.head-ai>.lib-cap{white-space:nowrap}

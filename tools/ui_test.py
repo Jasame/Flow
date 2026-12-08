@@ -329,9 +329,9 @@ def run_device(pw, dev, opts):
     check(dev, 'exam: every question of the paper (as the server sizes it) in three parts with a clock',
           n == want and n >= 18 and pg.evaluate("() => document.querySelectorAll('.exam-part').length") == len(paper['parts']) == 3, (n, want))
     marks = pg.evaluate("""() => ({ passages: [...document.querySelectorAll('.exam-part article h3')].map(h => !!h.querySelector('.ai-mark')),
-      grammar: [...document.querySelectorAll('.exam-part')].filter(s => s.querySelector('h2').textContent.startsWith('语法')).map(s => (s.querySelector('.ai-line') || {}).textContent || '') })""")
+      grammar: [...document.querySelectorAll('.exam-part')].filter(s => s.querySelector('h2').textContent.startsWith('语法')).map(s => { const m = s.querySelector('.ai-line .ai-mark'); return m ? m.textContent + ' ' + m.title : ''; }) })""")
     check(dev, 'exam: 「AI 生成」 by every passage; 语法 (the bank, original and AI-assisted) says 「题目和解析由 AI 辅助编写」',
-          marks['passages'] and all(marks['passages']) and len(marks['grammar']) == 1 and '题目和解析由 AI 辅助编写' in marks['grammar'][0], marks)
+          marks['passages'] and all(marks['passages']) and len(marks['grammar']) == 1 and 'AI生成' in marks['grammar'][0] and '题目和解析由 AI 辅助编写' in marks['grammar'][0], marks)
     for k in range(n):
         pg.click(f'.exam-part .gq >> nth={k} >> .ans >> nth=0')
     # 成绩走势 on the result page, with an earlier set handed in at 00:30 in China (still the day before on UTC)
@@ -366,7 +366,7 @@ def run_device(pw, dev, opts):
         h: innerHeight, folded: w ? !w.open : true, ai: q('.ai-voice-note').textContent || '', rate: q('.speed-set').textContent || '', eye: !!(bar && bar.querySelector('#blind')),
         row: !!document.querySelector('#view .ls-head, #view .ls-tools, #view #blind, #view #playRestart') }; }""")
     check(dev, 'listen: 播放全文 in the bar above the tabs with 「AI 合成」, the speed and 👁; no row of tools above the sentences',
-          lp['inBar'] and lp['docked'] and lp['onScreen'] and 'AI 合成' in lp['ai'] and lp['rate'].endswith('×') and lp['eye'] and not lp['row'] and lp['folded'], lp)
+          lp['inBar'] and lp['docked'] and lp['onScreen'] and 'AI合成' in lp['ai'] and lp['rate'].endswith('×') and lp['eye'] and not lp['row'] and lp['folded'], lp)
     # 先盲听 (2026-12-01): a B1 learner's first listen of a text starts with it hidden; questions only after listening;
     # 「先看原文」 shows it (the questions themselves: tests/test_listen_first.py)
     if dev == 'phone':
@@ -520,6 +520,15 @@ def run_device(pw, dev, opts):
     pg.click('#reader .w >> nth=5')
     pg.wait_for_selector('#saveW', timeout=5000)
     w = (pg.text_content('#sheetCard .word') or '').strip().lower()
+    full = pg.evaluate("({ href: (document.getElementById('fullW') || {}).getAttribute ? document.getElementById('fullW').getAttribute('href') : '', save: document.getElementById('saveW').textContent })")
+    check(dev, '查词 1.1: the word card links to the full entry (#/lookup/<词>) and its button says 加进复习', full['href'].startswith('#/lookup/') and '加进复习' in full['save'], full)
+    asked = []
+    pg.route('**/api/next/lookup/sense', lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={'sense': {'sense': '推迟', 'pos': 'phr.', 'phrase': 'put off', 'note': ''}, 'shared': True})))
+    pg.click('#senseAsk'); pg.wait_for_selector('#senseBox .card', timeout=5000)
+    sb = pg.text_content('#senseBox')
+    check(dev, '查词 1.1: 「这个词在这句里是什么意思」 sends the word and its sentence, shows an AI-marked meaning, the phrase and 这条不对',
+          len(asked) == 1 and asked[0]['word'].lower() == w and asked[0]['sentence'] and 'AI' in sb and '词组「put off」' in sb and bool(pg.query_selector('#senseWrong')), [asked, sb[:120]])
+    pg.unroute('**/api/next/lookup/sense')
     pg.click('#saveW'); pg.wait_for_timeout(900)
     check(dev, 'sheet stays open after saving a word', pg.is_visible('#sheet') and '已' in (pg.text_content('#saveW') or ''), pg.text_content('#saveW'))
     pg.evaluate("document.querySelector('#sheet [data-close]').click()")
@@ -994,8 +1003,8 @@ def platform_run(pw):
         pg.evaluate("document.querySelector('#sheet [data-close]').click()")
         go(pg, f'#/m/{PID}/read')
         o = pg.text_content('#view .origin') or ''
-        mark = pg.text_content('#view .study-head .ai-line') or ''  # 「AI 生成」 under the title (人工智能生成合成内容标识办法)
-        check(dev, 'a text says where it comes from and that AI wrote it', '来源：' in o and 'AI 生成' in mark and '经规范检查' in mark and '人工审核' not in mark, (o, mark))
+        mark = pg.evaluate("(() => { const m = document.querySelector('#view .study-head .ai-mark'); return m ? m.textContent + ' ' + m.title : ''; })()")  # 「AI生成」 under the title, what it means in its title
+        check(dev, 'a text says where it comes from and that AI wrote it', '来源：' in o and 'AI生成' in mark and '经规范检查' in mark and '人工审核' not in mark, (o, mark))
         pg.click('#originMore'); pg.wait_for_selector('#sheetCard .origin-rules', timeout=4000)
         check(dev, 'the source line opens the writing rules', '在原文里找得到依据' in (pg.text_content('#sheetCard') or ''))
         pg.evaluate("document.querySelector('#sheet [data-close]').click()")
@@ -1466,7 +1475,7 @@ def ios_audio_run(pw):
         pg.evaluate(f"window.__nar = {playing}")
         ms = pg.evaluate("({ title: navigator.mediaSession.metadata && navigator.mediaSession.metadata.title, artist: navigator.mediaSession.metadata && navigator.mediaSession.metadata.artist, state: navigator.mediaSession.playbackState, acts: Object.keys(window.__wa.ms).filter(k => window.__wa.ms[k]) })")
         check(dev, 'a whole text: the lock screen shows 「语流 · 标题」 and 「AI 朗读」 with play, pause, previous and next sentence',
-              (ms['title'] or '').startswith('语流 · ') and 'AI 朗读' in (ms['artist'] or '') and ms['state'] == 'playing' and {'play', 'pause', 'previoustrack', 'nexttrack'} <= set(ms['acts']), ms)
+              (ms['title'] or '').startswith('语流 · ') and 'AI 合成朗读' in (ms['artist'] or '') and ms['state'] == 'playing' and {'play', 'pause', 'previoustrack', 'nexttrack'} <= set(ms['acts']), ms)
         nar = "window.__nar"
         pg.evaluate(f"{nar}.pause()"); pg.wait_for_timeout(300)  # what a call does
         mini = pg.evaluate("({ label: document.querySelector('.mini-player .lbl').textContent, resume: !!document.querySelector('.mini-player .resume'), state: navigator.mediaSession.playbackState })")
@@ -2482,6 +2491,15 @@ def ielts_write_check(browser):
     check(dev, 'the four criteria by the marking\'s own names, each a range', res['crit'] == ['任务完成', '连贯与衔接', '词汇', '语法'] and res['ranges'] == ['6.0–6.5', '6.0–6.5', '5.5–6.0', '5.5–6.0'], res)
     check(dev, 'Task 1: the figures written against the chart\'s, a wrong one in grey with what the chart has', res['figs'] == ['✓ 1,200 visitors', '✗ started at 350 图里是 310'] and res['red'] == [True] and res['hint'], res)
     check(dev, 'the corrected sentences and text as 写作批改 shows them, 写第二稿 offered, one solid button, no sideways scroll', res['sents'] == 1 and res['copy'] and res['second'] and res['solid'] == 1 and not res['sideways'], res)
+    # 查词 1.1: a word of the corrected sentence opens the word card (the same one a text's words open); a struck-out or own
+    # sentence, the figures and the criteria are not words to tap
+    tap = pg.evaluate("""() => { const o = document.getElementById('iwOut'); return { fixed: o.querySelectorAll('.wr-sent .fixed .wt').length, text: o.querySelectorAll('.wr-fixed .wt').length,
+        stray: [...document.querySelectorAll('#view .wt')].filter(w => !w.closest('.wr-sent .fixed, .wr-fixed')).length, hint: o.querySelectorAll('.wr-tap').length }; }""")
+    pg.click('#iwOut .wr-sent .fixed .wt[data-w="rose"]'); pg.wait_for_function("() => !document.getElementById('sheet').hidden && !document.querySelector('#sheetCard .loading')", timeout=8000)
+    tap['card'] = 'rose' in (pg.text_content('#sheetCard') or '')
+    pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=5000); pg.wait_for_timeout(250)
+    check(dev, 'the corrected English taps word by word and a word opens its card; one grey line says so; nothing else on the page can be tapped as a word',
+          tap['fixed'] == 11 and tap['text'] > 20 and tap['stray'] == 0 and tap['hint'] == 1 and tap['card'], tap)
     check(dev, 'once marked, what is handed in next is the second draft: the button says so, the clock starts again, the box can be written in',
           res['go'] == '交第二稿' and res['tip'] == '第二稿：在上面直接改，改完再交。' and res['clock'] == '限时 20 分钟，写下第一个字开始计时' and not res['ro'], res)
     first = sent.get('request_id')
@@ -2738,7 +2756,7 @@ def walk_check(browser):
     pg.wait_for_function("document.querySelector('#wkBig').textContent === 'commute'", timeout=8000)
     seen = pg.evaluate("[document.querySelector('#wkHead').textContent, document.querySelector('#wkSmall').textContent, navigator.mediaSession.metadata.title, navigator.mediaSession.metadata.artist]")
     check(dev, '随身听: the word, its meaning and its number, the same on the lock screen with 「AI 朗读」',
-          seen[0] == '单词 第 1 组 · 第 1 个，共 2 个' and seen[1] == '通勤' and seen[2] == 'commute' and 'AI 朗读' in seen[3], seen)
+          seen[0] == '单词 第 1 组 · 第 1 个，共 2 个' and seen[1] == '通勤' and seen[2] == 'commute' and 'AI 合成朗读' in seen[3], seen)
     l = pg.evaluate(LAYOUT_JS, True)
     check(dev, '随身听: no sideways scroll, no squeezed text', l['overflow'] <= 1 and not l['squeezed'], l)
     pg.screenshot(path=str(OUT / f'{dev}-player.png'))
@@ -3369,8 +3387,8 @@ def listen_speak_run(pw):
                 if k == 0:
                     q = pg.evaluate("() => [document.querySelectorAll('#chat .msg.ai').length, !!document.querySelector('#chat .msg.me details.better'), document.querySelector('#ieQn').textContent]")
                     check(dev, 'Part 1: the examiner asks the next question; a better way to say it is folded', q[0] == 2 and q[1] and '第 2 / 4 题' in q[2], q)
-                    em = pg.evaluate("() => { const l = [...document.querySelectorAll('#view .ai-line')].find(x => x.querySelector('.ai-voice-note')); return l ? l.textContent : ''; }")
-                    check(dev, 'Part 1: 「考官的声音由 AI 合成」 says the examiner\'s voice is synthesized', '考官的声音由 AI 合成' in em, em)
+                    em = pg.text_content('#view .ai-partner') or ''
+                    check(dev, 'Part 1: the first screen says the examiner is AI and its voice is synthesized', 'AI生成' in em and '对面是 AI，不是真人；声音由 AI 合成。' in em, em)
                     pg.click('#chat .msg.me details.better summary'); lay('Part 1 chat'); shot('ielts-p1-chat')
             pg.wait_for_selector('#ieOut .ielts-fb', timeout=10000); pg.wait_for_timeout(400)
             f = pg.evaluate("""() => { const o = document.querySelector('#ieOut'); return {overall: o.querySelector('.ielts-overall b').textContent, crit: [...o.querySelectorAll('.crit .nm')].map(x => x.textContent),
@@ -3398,6 +3416,13 @@ def listen_speak_run(pw):
                 said: (o.querySelector('details summary') || {}).textContent || '', cov: o.querySelectorAll('.ok-mark, .bad-mark').length}; }""")
             check(dev, 'Part 2 feedback: spoken, so 发音 is judged (a word, no band); what was said, with its length', f['overall'] == 'AI 估计 5.5–6.0' and f['p'] == '一般' and 'AI 转写' in f['said'] and '0:0' in f['said'], f)
             lay('Part 2 feedback'); pg.evaluate("document.querySelector('#ieOut').scrollIntoView()"); shot('ielts-p2-feedback')
+            # 查词 1.1 (tapToLookup): the model answer's words tap, the Chinese explanations stay whole, one line says so
+            tp = pg.evaluate("""() => { const o = document.querySelector('#ieOut'); return {note: !!o.querySelector('.tap-note'), model: o.querySelectorAll('.ielts-model .wt').length,
+                said: o.querySelectorAll('.fold p.text .wt').length, ex: o.querySelectorAll('[data-ex] .wt').length}; }""")
+            check(dev, '雅思 feedback: the model answer and what was said tap like a text (查词), explanations stay whole', tp['note'] and tp['model'] > 5 and tp['said'] > 5 and tp['ex'] == 0, tp)
+            pg.click('#ieOut .ielts-model .wt >> nth=2'); pg.wait_for_selector('#sheetCard .word', timeout=5000)
+            check(dev, '雅思 feedback: a tapped word opens its card', bool(pg.text_content('#sheetCard .word')))
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
             if size == 'desktop':  # no microphone: typed answer, 发音 not judged
                 go(pg, '#/speak/ielts/p2-place'); pg.click('#p2Type')
                 pg.fill('#p2Txt', ' '.join(['I often go to the small park near my flat after work because it is quiet and green.'] * 2)); pg.click('#p2Send')
@@ -3414,8 +3439,8 @@ def listen_speak_run(pw):
             p3.goto(BASE + '/#/speak/cafe-order', wait_until='networkidle'); settle(p3)
             hd = p3.evaluate("() => [document.querySelector('#view .kicker').textContent, (document.querySelector('#view .round-extra') || {}).textContent || '']")
             check(dev, '口语情景: round 2 shows the round and its extra requirement', '第 2 轮' in hd[0] and '这一轮多一条' in hd[1], hd)
-            vm = p3.evaluate("() => { const l = [...document.querySelectorAll('#view .ai-line')].find(x => x.querySelector('.ai-voice-note')); return l ? l.textContent : ''; }")
-            check(dev, '口语情景: 「AI 朗读」 says the role\'s voice is synthesized', '角色、纠正和声音都由 AI 生成' in vm and 'AI 生成' in vm and 'AI 朗读' in vm, vm)
+            vm = p3.text_content('#view .ai-partner') or ''
+            check(dev, '口语情景: the first screen says the other side is AI and the voice is synthesized', 'AI生成' in vm and '对面是 AI，不是真人；声音由 AI 合成。' in vm, vm)
             if size == 'phone':  # B8's audit: on a small phone, Safari's toolbars showing, 「开始对话」 sat under the tab bar
                 vp = p3.viewport_size; p3.set_viewport_size({'width': 375, 'height': 553})
                 go_at = p3.evaluate("() => { const b = document.getElementById('dlgStart').getBoundingClientRect(), t = document.querySelector('.tabs').getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), Math.round(t.top)]; }")
@@ -3503,7 +3528,7 @@ def listen_speak_run(pw):
                 p5.wait_for_timeout(200)
                 res = p5.evaluate("() => ({ out: document.getElementById('dlgOut').textContent.slice(0, 120), toasts: [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' ') })")
                 check(dev, f'{start}: after 8 lines 「{label}」 gives the feedback, no 「对话太长了」',
-                      '由 AI 生成' in res['out'] and '对话太长' not in res['toasts'] + full['toasts'], res)
+                      'AI生成' in res['out'] and '对话太长' not in res['toasts'] + full['toasts'], res)
                 p5.close()
             c3.close()
             if size == 'desktop':  # 能力测评的口语题 (2026-11-25): every real recording got 「请求大小不正确」 (the route had the 20 KB limit)
@@ -4420,7 +4445,7 @@ def sprint_run(pw):
         for page, n in (('#/exam/cet4/match', 10), ('#/exam/ielts/tfng', 7), ('#/exam/tem4/choice', 10), ('#/exam/ky/cloze', 10), ('#/exam/cet4/reading', None)):
             go(pg, page); pg.wait_for_selector('.xt-q', timeout=6000)
             n = n or pg.evaluate("document.querySelectorAll('.xt-q').length")  # 阅读一篇 (考试小练): as many as the passage has, 2–4
-            mark = pg.evaluate("({ line: (document.querySelector('.xt .ai-line') || {}).textContent || '', tag: !!document.querySelector('.xt .row .ai-mark') })")
+            mark = pg.evaluate("({ line: (m => m ? m.textContent + ' ' + m.title : '')(document.querySelector('.xt .ai-line .ai-mark')), tag: !!document.querySelector('.xt .row .ai-mark') })")
             check(dev, f'{page}: marked as AI-assisted (《标识办法》)', mark['tag'] if page.endswith('/reading') else '题目和解析由 AI 辅助编写' in mark['line'], mark)
             pg.evaluate("() => document.querySelectorAll('.xt-q').forEach(q => q.querySelector('.ans').click())")
             pg.click('#xtDone'); pg.wait_for_selector('.xt .pit', timeout=6000)
@@ -4799,7 +4824,7 @@ def progress_run(pw):
                 mine = next((x for x in more if x['t'] == '我的材料'), None); news = next((x for x in more if x['t'] == '今日一读'), None)
                 check(dev, f'{tag}: 还有时间的话 starts with 今日好句, 我的材料 and 今日一读; 我的材料 asks for a text to paste in; 今日一读 marked AI 生成, the one the server picked, never an old 今日热点',
                       names == [n for n in ('今日好句', '我的材料', '今日一读') if n in names] and names[:2] == ['今日好句', '我的材料'] and mine and mine['href'] == '#/import'
-                      and mine['m'] == '贴课本或讲义进来练' and (not home.get('news') or (news and news['ai'] and 'AI 生成' in news['m'] and home['news']['id'] != 'daily-ui-old-news'
+                      and mine['m'] == '贴课本或讲义进来练' and (not home.get('news') or (news and news['ai'] and 'AI生成' in news['m'] and home['news']['id'] != 'daily-ui-old-news'
                       and news['href'] == '#/m/' + __import__('urllib.parse').parse.quote(home['news']['id'], safe=''))) and not pg.query_selector('#view a[href="#/m/daily-ui-old-news"]'), more)
                 pg.click('#view .tv-fold > summary'); pg.wait_for_timeout(100)
                 # the plan's rows, 本周任务 included (an exam learner has one): one line each, nothing squashed, filled or out of its row
@@ -4938,7 +4963,7 @@ def progress_run(pw):
         said = pg.evaluate('window.__said || []') + voiced
         mark = pg.evaluate("() => { const m = document.querySelector('#lineCard .lc-acts .ai-voice-note'), b = document.getElementById('lcSay'); "
                            "return m && [m.textContent.trim(), Math.abs(m.getBoundingClientRect().top + m.offsetHeight / 2 - b.getBoundingClientRect().top - b.offsetHeight / 2) < 8, !!m.title, parseFloat(getComputedStyle(m).fontSize) >= 12]; }")
-        check(dev, '好句: 「AI 合成」 one grey line at the end of 听一遍\'s row, with what it means on hover, 12px or more', mark == ['AI 合成', True, True, True], mark)
+        check(dev, '好句: 「AI 合成」 one grey line at the end of 听一遍\'s row, with what it means on hover, 12px or more', mark == ['AI合成', True, True, True], mark)
         pg.click('#lcShadow'); pg.wait_for_timeout(200)
         panel = pg.evaluate("() => { const p = document.getElementById('lcPanel'); return [p.hidden, !!p.querySelector('#lsRec'), document.getElementById('lsBack').disabled, document.getElementById('lcShadow').getAttribute('aria-expanded')]; }")
         pg.click('#lcShadow'); pg.wait_for_timeout(150)
@@ -5614,7 +5639,7 @@ def review_side_run(pw):
         pg.click('#lkAsk'); pg.wait_for_selector('.lk-ai', timeout=6000)
         ai = pg.text_content('.lk-ai')
         check(dev, '查词: a misspelling lists near words; 让 AI 解释 sends just the word and shows an AI-marked explanation with 这条不对',
-              'receive' in near and asked == [{'q': 'recieve'}] and 'AI 解释，仅供参考' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
+              'receive' in near and asked == [{'q': 'recieve'}] and 'AI' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
         go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
         zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
         go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)
@@ -5622,6 +5647,12 @@ def review_side_run(pw):
         pg.click('#lkClear'); pg.wait_for_timeout(200)
         check(dev, '查词: Chinese finds words by meaning; the last words looked up are listed (this device only) and 清空 clears them',
               'commute' in zh and recent[:2] == ['recieve', 'city'] and not pg.query_selector('#lkRecent') and pg.evaluate("localStorage.getItem('flow-lookup-recent')") is None, [zh[:5], recent])
+        # a new guest (no level questions answered) opening #/lookup/<词> from another app gets the word, not the welcome pages (C2)
+        g = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        gp = g.new_page(); gp.goto(BASE + '/#/lookup/commute', wait_until='load'); gp.wait_for_selector('.lk-hw, .welcome, #view h1', timeout=8000); gp.wait_for_timeout(400)
+        check(dev, '查词: a new guest opening #/lookup/<词> stays on the word (not sent to the first questions)',
+              gp.evaluate('location.hash') == '#/lookup/commute' and (gp.text_content('.lk-hw') or '') == 'commute', gp.evaluate('location.hash'))
+        g.close()
         check(dev, 'no script errors (查词)', not errs, errs[:3])
         ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
@@ -5660,7 +5691,7 @@ def review_side_run(pw):
         # note hides that item for this learner (B7's reported() counts it), the word's detail lists it, 放回 brings it back
         go(pg, '#/cards/find/commute'); pg.wait_for_selector('#listSlot [data-card]', timeout=5000)
         pg.click('#listSlot [data-card] >> nth=0'); pg.wait_for_selector('#xtraSlot .xtra-wrap', timeout=8000)
-        ai = 'AI 生成' in (pg.text_content('#xtraSlot .xtra-ai') or '')  # a grey line, no coloured tag (the user, 2026-11-26)
+        ai = 'AI生成' in (pg.text_content('#xtraSlot .xtra-ai .ai-mark') or '')  # the 「AI生成」 badge on its heading line (2026-12-08)
         first = pg.text_content('#xtraSlot .xtra li b') or ''
         pg.click('#xtraSlot .xbad-open'); pg.wait_for_selector('[name=xpick]', timeout=4000)
         hint = pg.text_content('#sheet') or ''
@@ -5765,7 +5796,7 @@ FIXED_BAR_JS = """() => { const ra = document.querySelector('.review .ractions')
            last: Math.round(Math.max(...kids.map(e => e.getBoundingClientRect().bottom))) }; }"""
 
 
-REVIEW_BAR_JS = """() => { const c = document.querySelector('.review .ractions .choice'), r = c.getBoundingClientRect(), n = document.querySelector('.rtop + .rsub .rvoice, .rtop + .rvoice');
+REVIEW_BAR_JS = """() => { const c = document.querySelector('.review .ractions .choice'), r = c.getBoundingClientRect(), n = document.querySelector('.review .ph .rvoice, .rtop + .rsub .rvoice, .rtop + .rvoice');
   const wb = document.querySelector('.review .wordbig');
   return { bottom: Math.round(r.bottom), n: c.querySelectorAll('button').length, word: !!document.querySelector('.review .tapsay'),
            wtop: wb ? Math.round(wb.getBoundingClientRect().top) : null, wfits: wb ? wb.scrollWidth <= wb.clientWidth : null,
@@ -5809,8 +5840,8 @@ def one_screen_run(pw):
                         check(dev, f'{where} 复习卡翻面: the buttons in the front\'s place at the bottom, clear of the home bar', b['bottom'] == f['bottom'] and b['bottom'] <= s['H'] - s['sab'] and b['n'] in (1, 2, 3), [f, b])
                         check(dev, f'{where} 复习卡: the word at the same height on both sides, on one line (the owner, 2026-11-26)',
                               f['wtop'] is None or (b['wtop'] == f['wtop'] and f['wfits'] and b['wfits']), [f, b])
-                        check(dev, f'{where} 复习卡: 「读音由 AI 合成」 under the progress bar where the word plays, 12px or more',
-                              b['note'] == ['读音由 AI 合成', True] and (f['note'] == ['读音由 AI 合成', True] if f['word'] else True), [f, b])
+                        check(dev, f'{where} 复习卡: 「AI合成」 by the speaker (or under the progress bar) where the word plays, 12px or more',
+                              b['note'] == ['AI合成', True] and (f['note'] == ['AI合成', True] if f['word'] else True), [f, b])
                     if home:
                         check(dev, f'{where} {name}: --bar-h is the top bar\'s height', s['barH'] == f"{s['bar']}px", s)
                 # 详细's front (words-modes-plan.md): one grey line more than 简洁, still one screen, the answers clear of the home bar
@@ -6045,9 +6076,17 @@ def shell_run(pw):
             got = pg.evaluate("""() => ({ h1: document.querySelector('#view h1').textContent.trim(), blocks: [...document.querySelectorAll('#view .hist-blk h2, #view h2')].map(h => h.textContent.trim()),
               folds: [...document.querySelectorAll('#view .hist-fold summary span:first-child')].map(x => x.textContent.trim()), del: !!document.getElementById('histDel'),
               solid: document.querySelectorAll('#view .btn.primary').length, again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'),
-              sideways: document.documentElement.scrollWidth > innerWidth })""")
+              sideways: document.documentElement.scrollWidth > innerWidth,
+              tap: { fixed: document.querySelectorAll('#view .wr-sent .fixed .wt').length, text: document.querySelectorAll('#view .wr-fixed .wt').length,
+                stray: [...document.querySelectorAll('#view .wt')].filter(w => !w.closest('.wr-sent .fixed, .wr-fixed')).length, hint: document.querySelectorAll('#view .wr-tap').length,
+                bars: [...document.querySelectorAll('#view .wr-bars i')].map(i => i.style.width), whole: (document.querySelector('#view .wr-fixed') || {}).textContent || '' } })""")
             pg.unroute(url)
             if rec_id == 'j66':
+                # 查词 1.1 (B2's tapToLookup): the corrected English taps like a text's words; the learner's own sentence, the
+                # scores, the task and 你写的 do not; nothing of the text changes and the score bars keep their widths
+                check(dev, '练习记录, 写作批改: the corrected sentence and text can be tapped word by word (one grey line says so), nothing else can, the text and the bars are as they were',
+                      got['tap']['fixed'] == 7 and got['tap']['text'] >= 10 and got['tap']['stray'] == 0 and got['tap']['hint'] == 1 and got['tap']['bars'] == ['80%', '80%', '60%', '60%']
+                      and got['tap']['whole'] == write_rec['result']['corrected'], got['tap'])
                 check(dev, '练习记录, 写作批改: the marking (逐句改错) with what was written folded under 你写的, one solid button (再练一次 to that type), can be deleted',
                       got['h1'] == '今天的练习' and '逐句改错' in got['blocks'] and '你写的' in got['folds'] and got['solid'] == 1 and got['again'] == '#/write/email' and got['del'] and not got['sideways'], got)
             else:
