@@ -3080,7 +3080,20 @@ def class_run(pw):
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['veteran']['token'], 'url': BASE}])
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(BASE + '/#/me', wait_until='networkidle'); settle(pg)
+        # 让老师看到我练没练 (第一期): a member from before is asked once, neither answer chosen; 同意 with a name of their own
+        pg.wait_for_selector('#sheetCard #clsShow', timeout=6000)
+        pressed = pg.evaluate("[...document.querySelectorAll('#sheetCard [data-show]')].map(b => b.getAttribute('aria-pressed'))")
+        pg.click('#clsShowOk'); pg.wait_for_timeout(200)
+        needs = pg.text_content('#clsShowErr') or ''
+        pg.fill('#sheetCard [name=alias]', '老学员'); pg.click('#sheetCard [data-show="1"]'); pg.click('#clsShowOk')
+        pg.wait_for_selector('#sheetCard #clsShow', state='detached', timeout=6000)
+        check(dev, '让老师看到我练没练: asked once with neither button chosen, an answer needed, then saved with the name',
+              pressed == ['false', 'false'] and '同意' in needs, (pressed, needs))
+        pg.goto(BASE + '/#/me', wait_until='networkidle'); settle(pg); pg.wait_for_timeout(600)
+        check(dev, '让老师看到我练没练: not asked again once answered', pg.query_selector('#sheetCard #clsShow') is None)
         pg.wait_for_selector('#meClass', timeout=6000); pg.click('#meClass'); pg.wait_for_selector('#sheetCard .cls-week', timeout=6000)
+        on = pg.evaluate("(document.querySelector('#clsShowSet [name=show_on]') || {}).checked")
+        check(dev, '让老师看到我练没练: 我的 → 班级 has the switch, on', on is True, on)
         week = pg.text_content('#sheetCard .cls-week') or ''
         check(dev, '班级本周练: a member sees the pick, their own 还没练, and the class in words up to yesterday, no names',
               '本周练' in week and '你：还没练' in week and '只算到昨天' in week and 'ui-member' not in week, week[:120])
@@ -3126,6 +3139,10 @@ def class_run(pw):
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(BASE + '/#/class/%d' % k['id'], wait_until='networkidle'); pg.wait_for_selector('#clsWeekOff', timeout=8000)
+        roster = pg.text_content('.cls-roster') or ''
+        check(dev, '让老师看到我练没练: the teacher sees the one who agreed by name, the rest only as how many, no member names',
+              '老学员' in roster and '人没开' in roster and 'ui-member' not in roster and pg.evaluate(wide), roster[:120])
+        pg.screenshot(path=str(OUT / 'class-roster.png'), full_page=True)
         pg.click('#clsWeekOff'); pg.wait_for_selector('#clsWeek button#clsWeekPick.primary', timeout=6000)
         check(dev, '班级本周练: 这周不练了 takes it away', pg.query_selector('#clsWeek .cls-week-pick') is None)
         ctx.close()
