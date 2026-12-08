@@ -2575,6 +2575,8 @@ def post(c, uid, path, data):
     if path in ('/api/next/class/create', '/api/next/class/rename'):
         ts = __import__('teacher_service')  # 老师账号: its own classes (teacher_service.py)
         return (ts.create_class if path.endswith('/create') else ts.rename_class)(c, uid, data)
+    if path == '/api/next/class/show':  # 让老师看到我练没练 (第一期): the learner's own switch, and the name the teacher sees
+        return __import__('class_service').set_show(c, uid, data) if phase1() else PHASE1_OFF
     if path == '/api/next/class/week':  # 班级本周练 (第一期): the teacher picks this week's, or takes it away
         return __import__('class_service').set_week(c, uid, data) if phase1() else PHASE1_OFF
     if path in ('/api/next/class/find', '/api/next/class/join', '/api/next/class/leave'):

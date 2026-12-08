@@ -39,3 +39,10 @@
 .cls-points.pick li{display:flex;align-items:center;gap:8px}
 .cls-points.pick li a{flex:1;min-width:0}
 .cls-points.pick li button{white-space:nowrap}
+/* 让老师看到我练没练 (第一期): the question's two buttons, and the teacher's list */
+.cls-show [data-show][aria-pressed="true"]{background:var(--green-ink);color:#fff;border-color:var(--green-ink)}
+.cls-tbl{width:100%;border-collapse:collapse;font-size:14px}
+.cls-tbl th{text-align:left;font-weight:600;color:var(--muted);padding:6px 4px}
+.cls-tbl td{padding:8px 4px}
+.cls-tbl td:not(:first-child),.cls-tbl th:not(:first-child){text-align:center}
+.cls-tbl .ok{color:var(--green-ink);font-weight:700}

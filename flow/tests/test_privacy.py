@@ -520,7 +520,8 @@ class PromiseTests(unittest.TestCase):
         import user_guide as ug
         ch = next(c for c in ug.parse()['chapters'] if c['id'] == 'privacy')
         for words in ('香港的服务器', '保留 14 天', '最迟 14 天后删除', '阿里云百炼', '不交给境外的 AI', '不会用这些内容训练', '不带你的用户名',
-                      '录音不保存', '不满 14 岁', '导出我的数据', '注销账号', '只能看到全班的汇总数字'):
+                      '录音不保存', '不满 14 岁', '导出我的数据', '注销账号', '老师能看到全班的汇总数字',
+                      '不同意也能留在班里', '没同意的同学，老师那边不显示名字'):  # 让老师看到我练没练 (the user, 2026-12-08): asked separately, no names without it
             self.assertIn(words, ch['text'], words)
         self.assertIn('/#/guide/privacy', (HERE / 'public' / 'about.html').read_text())
 
