@@ -219,7 +219,7 @@ def answer(c, uid, data):
     question = PART1[topic][2][q]
     system = ('你在陪一位中国学习者练雅思口语 Part 1。考官问了一个问题，学习者刚回答。' +
               ('先忠实转写录音里学习者说的英文，听不清的部分写 [听不清]，不要补全。' if audio else '') +
-              '然后：better 是在学习者原意上更自然、更像 7 分的回答（英文，1–3 句，保留原意和内容，不要另编经历），why 用一句' + ai_lang.word() + '说明主要改了什么；'
+              '然后：better 是在学习者原意上更自然、更地道的回答（英文，1–3 句，保留原意和内容，不要另编经历），why 用一句' + ai_lang.word() + '说明主要改了什么；'
               '回答已经很好就给 null。note 是留给最后评分用的简短' + ai_lang.word() + '记录：流利度、语法、用词' + ('、发音（只写有把握的）' if audio else '') +
               '各一两个具体观察。只输出 JSON。')
     user = ('考官的问题：' + question + ('\n\n学习者的回答是一段录音。' if audio else '\n\n学习者的回答：' + text) +
@@ -292,7 +292,7 @@ def part2_talk(c, uid, data):
     long_turn = (f'学习者准备了 1 分钟，然后说了 {secs} 秒（要求 1–2 分钟，考官 2 分钟时会打断；明显不到 1 分钟、说不下去会影响流利与连贯）。'
                  if spoken else '学习者没有录音，是打字作答的（这时不评发音、不看时长）。')
     system = system_feedback() + ('先忠实转写录音（transcript），听不清的部分写 [听不清]，不要补全。' if spoken else '这次是打字作答，p 填 null。') + \
-        '看学习者有没有覆盖话题卡上的要点、能不能连贯地展开。最后给一段同一张话题卡的示范回答（model，英文，约 180–220 词，7 分左右，用学习者学得会的说法）。'
+        '看学习者有没有覆盖话题卡上的要点、能不能连贯地展开。最后给一段同一张话题卡的示范回答（model，英文，约 180–220 词，用学习者学得会的说法，不要写它值多少分）。'
     user = ('雅思口语 Part 2 · 话题卡：\n' + card_text(card) + '\n\n' + long_turn +
             ('' if spoken else '\n\n学习者的回答：\n' + text) +
             '\n\n输出 JSON：{' + ('"transcript":"转写",' if spoken else '') + feedback_json() + ',"covered":[话题卡 4 个要点各有没有讲到，true/false],"model":"示范回答（英文）"}')

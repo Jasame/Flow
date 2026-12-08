@@ -182,7 +182,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(code, 200, r); self.at('hist-ie-feedback', T0 + 90)
         item = self.items(type='speaking')['items'][0]
         self.assertEqual((item['kind'], item['label'], item['title'], item['score'], item['note']),
-                         ('ielts', '雅思口语', 'Part 1 · 学习还是工作', '6.0', '答了 2 题 · 改了 1 处'))
+                         ('ielts', '雅思口语练习', 'Part 1 · 学习还是工作', '6.0', '答了 2 题 · 改了 1 处'))
         d = hs.one(self.c, 1, item['id'])[0]
         self.assertEqual((d['said'], d['again'], d['fixes']), (['I am study law.', 'Yes, I like it a lot.'], '#/speak/ielts/p1-study-work', {'total': 1, 'kept': 1, 'each': ['kept']}))
         self.assertEqual(hs.delete(self.c, 1, {'id': item['id'], 'mistakes': False})[0]['ok'], True)
