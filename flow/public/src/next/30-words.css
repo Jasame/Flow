@@ -251,4 +251,4 @@ details.fold.wp-stats>summary .wp-r{flex:1;min-width:0;text-align:right;font-siz
 .lk-ipa{color:var(--muted);font-family:var(--serif)}
 .lk-senses p{margin:2px 0}
 .lk-mine{margin:4px 0 0}
-.wt{cursor:pointer;text-decoration:underline dotted;text-decoration-color:var(--muted);text-underline-offset:3px}
+.wt{cursor:pointer;border-radius:3px}.wt:active{background:var(--line)}  /* plain text as a text's words; a press shows it (B9: no lines) */
