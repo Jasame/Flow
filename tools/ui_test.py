@@ -2316,6 +2316,13 @@ IW_BANK = [
      'chart': {'type': 'table', 'title': 'Ticket prices and daily visitors at three cinemas', 'unit': '', 'x': ['Star Cinema', 'Riverside Screen', 'City Plaza'],
                'series': [{'name': 'Ticket price (dollars)', 'values': [12, 8, 15]}, {'name': 'Visitors per day', 'values': [640, 910, 420]}, {'name': 'Screens', 'values': [6, 4, 9]}]}},
 ]
+# ten groups with names too long to sit under their bars, one of them markup: numbered under the chart, each name listed
+IW_LONG = {'id': 't1-city-spending', 'task': 1, 'type': 'ielts1', 'topic': '城市', 'min_words': 150, 'minutes': 20, 'prompt': 'The bar chart shows what ten city departments spent in two years. Summarise the main features.',
+           'chart': {'type': 'bar', 'title': 'Spending by department <img src=x onerror="window.iwBad=1">', 'unit': 'million dollars',
+                     'x': ['Public transport and roads', 'Schools and libraries', 'Parks and open spaces', 'Waste and recycling', 'Housing support', 'Health centres', 'Street lighting',
+                           'Sports and leisure <img src=x onerror="window.iwBad=1">', 'Museums and galleries', 'Emergency services'],
+                     'series': [{'name': '2019', 'values': [42.5, 61, 12.25, 18, 33, 47, 6.125, 9, 7, 52]}, {'name': '2024', 'values': [55, 58, 14, 21, 40, 49, 5, 11, 6, 60]}]}}
+IW_BAD = '<img src=x onerror="window.iwBad=1">'
 IW_TEXT = ('The line graph compares how many people visited three libraries each day. Overall, Riverside Library grew steadily. '
            'In January the University Library had 1,200 visitors. Riverside Library started at 350 and rise every month to 470 in June.')
 
@@ -2338,6 +2345,10 @@ def iw_marking(body, en=False):
                      {'said': 'started at 350', 'series': 'Riverside Library', 'x': 'Jan', 'value': 350, 'real': 310, 'ok': False}] if item['task'] == 1 else []}
     if body.get('prev'):
         r.update(prev=body['prev'], prev_range=[5.5, 6.0], prev_fixed=1, fixes=[], sentences=[])
+    if 'markup' in body['text']:  # everything the AI writes, and the numbers, as markup: the page shows it as text or leaves it out
+        r.update(comment=IW_BAD, notice=IW_BAD, words=IW_BAD, prev_fixed=IW_BAD, prev_range=[5.5, 6.0], range=[6.0, 6.0],
+                 criteria=[dict(c, title=IW_BAD, good=IW_BAD, why=IW_BAD) for c in r['criteria']],
+                 figures=[{'said': IW_BAD, 'series': IW_BAD, 'x': IW_BAD, 'value': 1, 'real': 42.4375, 'ok': False}])
     return r
 
 
@@ -2402,13 +2413,16 @@ def ielts_write_check(browser):
           const box = svg && svg.getBoundingClientRect(), out = svg ? [...svg.querySelectorAll('text')].some(t => { const b = t.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; }) : false;
           return { lines: q('polyline'), dots: q('circle'), bars: q('rect'), slices: q('path'), keys: [...c.querySelectorAll('.iw-keys span')].map(x => x.textContent.trim()),
             cells: [...c.querySelectorAll('.iw-table td')].map(x => x.textContent.trim()), fold: !!c.querySelector('details.iw-nums'), made: /数据为虚构/.test(c.textContent), out,
+            dash: [...c.querySelectorAll('.iw-keys svg .iw-ln')].map(l => getComputedStyle(l).strokeDasharray !== 'none').join(), open: [...c.querySelectorAll('.iw-ln')].every(l => getComputedStyle(l).fill === 'none'), names: svg ? [...svg.querySelectorAll('text')].map(t => t.textContent).filter(t => !/^[\d.]+$/.test(t)) : [],
             ticks: svg ? [...svg.querySelectorAll('text')].map(t => t.textContent).filter(t => /^[\\d.]+$/.test(t)) : [], sideways: %s }; }""" % sideways)
     ln, bar, pie, tb = (charts[k] for k in ('t1-library-visits', 't1-commute', 't1-energy-home', 't1-cinema-prices'))
     check(dev, 'Task 1, a line graph: a line and a legend entry per series, a dot per value, round steps on the axis, 看数字 with every value',
           ln['lines'] == 3 and ln['dots'] == 18 and ln['keys'] == ['Central Library', 'Riverside Library', 'University Library'] and ln['ticks'] == ['0', '500', '1000', '1500']
+          and ln['dash'] == 'false,true,true' and ln['open'] and ln['names'][:6] == ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']
           and ln['fold'] and len(ln['cells']) == 18 and '1450' in ln['cells'] and ln['made'] and not ln['out'] and not ln['sideways'], ln)
-    check(dev, 'Task 1, a bar chart: a bar per value, round steps, a long group name stays inside the chart',
-          bar['bars'] == 10 and bar['keys'] == ['Head office', 'Factory site'] and bar['ticks'] == ['0', '20', '40', '60'] and not bar['out'] and not bar['sideways'], bar)
+    check(dev, 'Task 1, a bar chart: a bar per value, round steps, every group named (a long name on lines of its own, inside the chart)',
+          bar['bars'] == 10 and bar['keys'] == ['Head office', 'Factory site'] and bar['ticks'] == ['0', '20', '40', '60'] and ''.join(bar['names']).replace(' ', '').startswith('CarBusTrainBicycleOnfootfromthestation')
+          and not bar['out'] and not bar['sideways'], bar)
     check(dev, 'Task 1, a pie chart: a slice per part, the legend has the chart\'s own values', pie['slices'] == 5 and pie['keys'][0] == 'Heating 45%' and pie['keys'][3] == 'Lighting 7%' and not pie['sideways'], pie)
     check(dev, 'Task 1, a table: the table itself, nothing drawn, no sideways scroll of the page', tb['lines'] + tb['bars'] + tb['slices'] == 0 and not tb['fold'] and tb['cells'] == ['12', '640', '6', '8', '910', '4', '15', '420', '9'] and not tb['sideways'], tb)
 
@@ -2420,12 +2434,14 @@ def ielts_write_check(browser):
           box == {'off': 'false off off off', 'clock': '限时 20 分钟，写下第一个字开始计时', 'n': '0 词 · 至少 150', 'solid': 1, 'tm': True}, box)
     pg.locator('#iwIn').press_sequentially('In 2020 there were 1,200 visitors', delay=5); pg.wait_for_timeout(2200)
     run = pg.evaluate("[document.getElementById('iwClock').textContent, document.getElementById('iwN').textContent]")
-    check(dev, 'typing starts the clock; a number counts as a word, as the marking counts', re.fullmatch(r'限时 20 分钟 · 已用 0:0[2-4]', run[0]) and run[1] == '6 词 · 至少 150', run)
+    pg.wait_for_timeout(2100); run.append(pg.evaluate("document.getElementById('iwClock').textContent"))
+    tick = [int(m.group(1)) if m else -1 for m in (re.fullmatch(r'限时 20 分钟 · 已用 0:0(\d)', t) for t in (run[0], run[2]))]
+    check(dev, 'typing starts the clock and it goes on; a number counts as a word, as the marking counts', 2 <= tick[0] <= 4 and 2 <= tick[1] - tick[0] <= 3 and run[1] == '6 词 · 至少 150', run)
     pg.locator('#iwIn').press_sequentially('. ' + IW_TEXT, delay=0)
     go(pg, '#/write/ielts'); pg.wait_for_selector('#view .iw-row', timeout=8000)
     go(pg, '#/write/ielts/t1-library-visits'); pg.wait_for_selector('#iwIn', timeout=8000); pg.wait_for_timeout(1500)
     back = pg.evaluate("[document.getElementById('iwClock').textContent, document.getElementById('iwIn').value.length, !!document.querySelector('#view .draft-note')]")
-    check(dev, 'left and back: the draft is there with the time used on it, and the clock waits for the next letter', re.fullmatch(r'限时 20 分钟 · 已用 0:0[2-5]', back[0]) and back[1] > 200 and back[2], back)
+    check(dev, 'left and back: the draft is there with the time used on it, and the clock waits for the next letter', re.fullmatch(r'限时 20 分钟 · 已用 0:0[4-8]', back[0]) and back[1] > 200 and back[2], back)
 
     # the marking: a range and its caveat, the four criteria, the figures against the chart, the sentences, 写第二稿
     pg.locator('#iwIn').press_sequentially(' ', delay=0)
@@ -2433,21 +2449,31 @@ def ielts_write_check(browser):
     res = pg.evaluate("""() => { const o = document.getElementById('iwOut'), t = s => [...o.querySelectorAll(s)].map(x => x.textContent.trim().replace(/\\s+/g, ' '));
       return { big: t('.iw-big'), est: o.querySelector('.iw-est').textContent.replace(/\\s+/g, ' '), crit: t('.iw-crit b'), ranges: t('.iw-crit .iw-r'), figs: t('.card.flat .small').filter(x => /^[✓✗]/.test(x)),
         red: [...o.querySelectorAll('.iw-off')].map(x => getComputedStyle(x).color === getComputedStyle(o.querySelector('.tiny.muted')).color), sents: o.querySelectorAll('.wr-sent').length,
-        copy: !!o.querySelector('#wrCopy'), second: !!o.querySelector('#iwSecond'), solid: document.querySelectorAll('#view .btn.primary').length, sideways: %s }; }""" % sideways)
+        copy: !!o.querySelector('#wrCopy'), second: !!o.querySelector('#iwSecond'), solid: document.querySelectorAll('#view .btn.primary').length, sideways: %s,
+        hint: /看数字/.test((o.querySelector('.iw-off') || o).closest('.card').textContent), clock: document.getElementById('iwClock').textContent, go: document.getElementById('iwGo').textContent.trim(),
+        tip: document.getElementById('iwDraft').textContent.trim(), ro: document.getElementById('iwIn').readOnly }; }""" % sideways)
     sent = posts[-1] if posts else {}
-    check(dev, 'what is sent: the type, the question, the seconds used, no first draft', sent.get('type') == 'ielts1' and sent.get('prompt') == 't1-library-visits' and 2 <= (sent.get('seconds') or 0) <= 30 and not sent.get('prev') and sent.get('request_id'), {k: v for k, v in sent.items() if k != 'text'})
+    check(dev, 'what is sent: the type, the question, the seconds used, no first draft', sent.get('type') == 'ielts1' and sent.get('prompt') == 't1-library-visits' and 4 <= (sent.get('seconds') or 0) <= 15 and not sent.get('prev') and sent.get('request_id'), {k: v for k, v in sent.items() if k != 'text'})
     check(dev, 'the estimate is a range with 「语流估算，不是官方成绩」, never one number', res['big'] == ['AI 估计 6.0–6.5'] and '语流估算，不是官方成绩' in res['est'] and '少于题目要求' in res['est'], res)
     check(dev, 'the four criteria by the marking\'s own names, each a range', res['crit'] == ['任务完成', '连贯与衔接', '词汇', '语法'] and res['ranges'] == ['6.0–6.5', '6.0–6.5', '5.5–6.0', '5.5–6.0'], res)
-    check(dev, 'Task 1: the figures written against the chart\'s, a wrong one in grey with what the chart has', res['figs'] == ['✓ 1,200 visitors', '✗ started at 350 图里是 310'] and res['red'] == [True], res)
+    check(dev, 'Task 1: the figures written against the chart\'s, a wrong one in grey with what the chart has', res['figs'] == ['✓ 1,200 visitors', '✗ started at 350 图里是 310'] and res['red'] == [True] and res['hint'], res)
     check(dev, 'the corrected sentences and text as 写作批改 shows them, 写第二稿 offered, one solid button, no sideways scroll', res['sents'] == 1 and res['copy'] and res['second'] and res['solid'] == 1 and not res['sideways'], res)
+    check(dev, 'once marked, what is handed in next is the second draft: the button says so, the clock starts again, the box can be written in',
+          res['go'] == '交第二稿' and res['tip'] == '第二稿：在上面直接改，改完再交。' and res['clock'] == '限时 20 分钟，写下第一个字开始计时' and not res['ro'], res)
     first = sent.get('request_id')
     pg.click('#iwSecond'); pg.wait_for_timeout(200)
-    second = pg.evaluate("[document.getElementById('iwGo').textContent.trim(), document.getElementById('iwDraft').textContent.trim(), !!document.getElementById('iwSecond')]")
-    pg.locator('#iwIn').press_sequentially(' Central Library also went down.', delay=0)
+    second = [pg.evaluate("!!document.getElementById('iwSecond')")]
+    pg.locator('#iwIn').press_sequentially(' Central Library also', delay=5); pg.wait_for_timeout(2200); pg.locator('#iwIn').press_sequentially(' went down.', delay=5)
+    # left half-way and back: it is still the second draft of the same first one
+    go(pg, '#/write/ielts'); pg.wait_for_selector('#view .iw-row', timeout=8000)
+    go(pg, '#/write/ielts/t1-library-visits'); pg.wait_for_selector('#iwIn', timeout=8000); pg.wait_for_timeout(1500)
+    second += pg.evaluate("[document.getElementById('iwGo').textContent.trim(), document.getElementById('iwDraft').textContent.trim(), /Central Library also went down/.test(document.getElementById('iwIn').value)]")
+    pg.locator('#iwIn').press_sequentially(' ', delay=0)
     pg.click('#iwGo'); pg.wait_for_selector('#iwOut .iw-est .small', timeout=8000); pg.wait_for_timeout(300)
-    two = pg.evaluate("[document.querySelector('#iwOut .iw-est').textContent.replace(/\\s+/g, ' '), !!document.getElementById('iwSecond'), document.getElementById('iwGo').textContent.trim()]")
-    check(dev, '写第二稿: written in the same box, sent with the first draft\'s id, the two estimates side by side and how many points are gone',
-          second == ['交第二稿', '第二稿：在上面直接改，改完再交。', False] and posts[-1].get('prev') == first and '第一稿 5.5–6.0 → 这一稿 6.0–6.5' in two[0] and '这一稿改掉了 1 处' in two[0] and not two[1], (second, two, posts[-1].get('prev'), first))
+    two = pg.evaluate("[document.querySelector('#iwOut .iw-est').textContent.replace(/\\s+/g, ' '), !!document.getElementById('iwSecond'), document.getElementById('iwGo').textContent.trim(), document.getElementById('iwDraft').textContent.trim()]")
+    check(dev, '写第二稿: written in the same box (also after leaving and coming back), sent with the first draft\'s id and its own seconds, the two estimates side by side and how many points are gone',
+          second == [False, '交第二稿', '第二稿：在上面直接改，改完再交。', True] and posts[-1].get('prev') == first and 2 <= (posts[-1].get('seconds') or 0) <= 4
+          and '第一稿 5.5–6.0 → 这一稿 6.0–6.5' in two[0] and '这一稿改掉了 1 处' in two[0] and not two[1] and two[2:] == ['再批改一次', ''], (second, two, {k: v for k, v in posts[-1].items() if k != 'text'}, first))
 
     # too little to judge by: said so, no number anywhere
     go(pg, '#/write/ielts/t2-uniforms'); pg.wait_for_selector('#iwIn', timeout=8000)
@@ -2456,6 +2482,15 @@ def ielts_write_check(browser):
     none = pg.evaluate("[document.querySelector('#iwOut .iw-est').textContent.replace(/\\s+/g, ' '), document.querySelectorAll('#iwOut .iw-big, #iwOut .iw-r').length, document.querySelectorAll('#iwOut .iw-crit').length]")
     check(dev, 'too little to judge by: 「这次样本不够，不估」 with the reason, no band on the page, the criteria still say why',
           none[0].startswith('这次样本不够，不估') and '字数太少' in none[0] and none[1] == 0 and none[2] == 4 and posts[-1].get('type') == 'ielts2', none)
+    short = posts[-1].get('request_id')
+    pg.locator('#iwIn').press_sequentially(' Here is some markup too.', delay=0)
+    pg.click('#iwGo'); pg.wait_for_selector('#iwOut .iw-big', timeout=8000); pg.wait_for_timeout(400)
+    bad = pg.evaluate("""() => { const o = document.getElementById('iwOut'); return { ran: !!window.iwBad, tags: o.querySelectorAll('img').length, shown: o.textContent.split('<img src=x').length - 1,
+      big: o.querySelector('.iw-big').textContent, est: o.querySelector('.iw-est').textContent.replace(/\\s+/g, ' '), real: /图里是 42\\.4375/.test(o.textContent), sideways: %s }; }""" % sideways)
+    check(dev, 'handed in again without 写第二稿: still sent as the next draft of the first', posts[-1].get('prev') == short and bool(short), (posts[-1].get('prev'), short))
+    check(dev, 'markup in what the AI wrote is shown as text, a number that is not one is left out, one band is still shown as a range, a chart value keeps its decimals',
+          not bad['ran'] and bad['tags'] == 0 and bad['shown'] >= 10 and bad['big'] == 'AI 估计 5.5–6.0' and '第一稿 5.5–6.0 → 这一稿 5.5–6.0' in bad['est'] and ' 词' not in bad['est'].replace('至少', '') and '改掉了' not in bad['est']
+          and bad['real'] and not bad['sideways'], bad)
     go(pg, '#/write/ielts/not-a-question'); pg.wait_for_selector('#view .iw-row', timeout=8000)
     check(dev, 'a question that is not there goes to the list', pg.url.endswith('#/write/ielts'), pg.url)
 
@@ -2489,9 +2524,35 @@ def ielts_write_check(browser):
     pg.click('#iwGo'); pg.wait_for_selector('#iwOut .result', timeout=8000); pg.wait_for_timeout(300)
     en['page'] = pg.evaluate(left); en['big'] = pg.evaluate("document.querySelector('#iwOut .iw-big').textContent + ' | ' + document.querySelector('#iwOut .iw-est .tiny').textContent")
     en['sideways'] = pg.evaluate(sideways)
+    pg.locator('#iwIn').press_sequentially(' More.', delay=0); pg.click('#iwGo'); pg.wait_for_selector('#iwOut .iw-est .small', timeout=8000); pg.wait_for_timeout(300)
+    en['second'] = pg.evaluate(left); en['two'] = pg.evaluate("document.querySelector('#iwOut .iw-est').textContent.replace(/\\s+/g, ' ')")
+    go(pg, '#/write/ielts1'); pg.wait_for_selector('#view .iw-row', timeout=8000); pg.wait_for_timeout(300)
+    en['task1'] = pg.evaluate(left); en['kinds'] = pg.evaluate("[...document.querySelectorAll('#view .iw-row .tiny')].map(x => x.textContent.trim().split(' · ')[0])")
+    go(pg, '#/write/ielts/t2-uniforms'); pg.wait_for_selector('#iwIn', timeout=8000)
+    pg.locator('#iwIn').press_sequentially('I think uniforms are good for all the students at school.', delay=0)
+    pg.click('#iwGo'); pg.wait_for_selector('#iwOut .result', timeout=8000); pg.wait_for_timeout(300)
+    en['none'] = pg.evaluate(left); en['why'] = pg.evaluate("document.querySelector('#iwOut .iw-est').textContent.trim().slice(0, 40)")
     check(dev, 'English: the list, a question and its marking have no Chinese left, the estimate reads as a range with its caveat',
           not en['list'] and not en['page'] and en['row'] == 'at least 250 words · 40 min' and re.fullmatch(r'20 minutes · used 0:0\d', en['clock'][0]) and en['clock'][1].endswith('words · at least 150')
           and en['big'].startswith("AI estimate 6.0–6.5 | Flow's estimate, not an official score") and not en['sideways'] and not errors, (en, errors[:2]))
+    check(dev, 'English: the Task 1 list, a second draft and a text too short to estimate have no Chinese left either',
+          not en['second'] and 'First draft 5.5–6.0 → this draft 6.0–6.5' in en['two'] and not en['task1'] and len(en['kinds']) == 4 and not en['none'] and bool(en['why']) and not errors, (en, errors[:2]))
+    ctx.close()
+
+    # a narrow phone in the dark, ten groups with long names (one of them markup): numbered under the bars, every name listed, nothing run
+    ctx, pg, posts, errors = open_(True, IW_BANK + [IW_LONG])
+    pg.set_viewport_size({'width': 360, 'height': 740}); pg.emulate_media(color_scheme='dark')
+    pg.goto(BASE + '/#/write/ielts/t1-city-spending', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .iw-chart svg', timeout=8000); pg.wait_for_timeout(300)
+    many = pg.evaluate("""() => { const c = document.querySelector('#view .iw-chart'), svg = c.querySelector('svg'), box = svg.getBoundingClientRect();
+      const texts = [...svg.querySelectorAll('text')], names = texts.filter(t => t.getAttribute('text-anchor') === 'middle'), r = names.map(t => t.getBoundingClientRect());
+      return { bars: c.querySelectorAll('rect').length, nums: names.map(t => t.textContent).join(), cats: [...c.querySelectorAll('.iw-cats li')].map(l => l.textContent.trim().slice(0, 12)),
+        over: r.some((b, i) => i && b.left < r[i - 1].right - 0.5), out: texts.some(t => { const b = t.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; }),
+        wide: [svg, ...c.querySelectorAll('.iw-cats li, .iw-keys span')].some(e => e.getBoundingClientRect().right > c.getBoundingClientRect().right + 1 || e.getBoundingClientRect().right > innerWidth),
+        ran: !!window.iwBad, tags: c.querySelectorAll('img').length, cell: [...c.querySelectorAll('.iw-table td')].map(x => x.textContent.trim()).includes('6.125'),
+        dark: getComputedStyle(c).getPropertyValue('--c0').trim(), sideways: %s }; }""" % sideways)
+    check(dev, '360 px, dark: ten long group names are numbered under their bars and listed below, none dropped or overlapping, markup in a name is text, a value keeps its decimals, the dark colours',
+          many['bars'] == 20 and many['nums'] == '1,2,3,4,5,6,7,8,9,10' and len(many['cats']) == 10 and many['cats'][0] == 'Public trans' and not many['over'] and not many['out'] and not many['wide'] and not many['ran'] and many['tags'] == 0
+          and many['cell'] and many['dark'] == '#338ced' and not many['sideways'] and not errors, (many, errors[:2]))
     ctx.close()
 
 

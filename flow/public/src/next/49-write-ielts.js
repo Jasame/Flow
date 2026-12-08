@@ -15,9 +15,11 @@
     if (!S.iwBank) { try { S.iwBank = await api('/api/next/ielts/writing'); } catch (e) { return null; } }
     return S.iwBank && S.iwBank.ready && S.iwBank.tasks && S.iwBank.tasks.length ? S.iwBank : null;
   }
-  const iwBand = r => (r[0] === r[1] ? r[0].toFixed(1) : r[0].toFixed(1) + '–' + r[1].toFixed(1));
+  // an estimate is always written as a range, at least half a band wide (never one number: D2)
+  // (one band given twice reads as the half band below it, as the ranges are made; at the bottom, the half band above)
+  const iwBand = r => { const one = !(r[1] > r[0]), up = one && r[1] < 1.5, lo = up ? 1 : one ? r[1] - 0.5 : r[0], hi = up ? 1.5 : r[1]; return lo.toFixed(1) + '–' + hi.toFixed(1); };
   const iwRange = r => Array.isArray(r) && r.length === 2 && typeof r[0] === 'number' && typeof r[1] === 'number';
-  const iwNum = v => String(Math.round(v * 100) / 100);
+  const iwNum = v => String(Math.round(v * 1e4) / 1e4);
   // 写作批改's page offers the way in, once there is something behind it
   async function iwEntry(host) {
     const bank = await iwBank();
@@ -25,7 +27,8 @@
     host.innerHTML = `<a class="card flat iw-entry" href="#/write/ielts" data-tap="iw-entry"><span><b>雅思写作练习</b><span class="tiny muted">Task 1、Task 2，限时写，按四项给 AI 估计的区间</span></span><span aria-hidden="true">›</span></a>`;
   }
   async function ieltsWriteList(task) {
-    const bank = await iwBank();
+    const at = location.hash, bank = await iwBank();
+    if (location.hash !== at) return;  // moved on while the questions were fetched
     if (!bank) { location.replace('#/write'); return; }
     const has = k => bank.tasks.some(t => t.task === k), want = task || load('flow-next-iw-task');
     let cur = want === 1 && has(1) ? 1 : has(2) ? 2 : 1;
@@ -51,7 +54,8 @@
     const head = `<div class="iw-cap"><b lang="en">${esc(ch.title)}</b>${ch.unit ? `<span class="tiny muted" lang="en">${esc(ch.unit)}</span>` : ''}</div>`;
     const foot = '<span class="tiny muted">数据为虚构，仅供练习。</span>';
     if (ch.type === 'table') return `<div class="card flat stack-s iw-chart">${head}<div class="iw-scroll">${grid}</div>${foot}</div>`;
-    const key = names => `<div class="iw-keys" lang="en">${names.map((s, i) => `<span><i class="iw-key iw-c${i}${ch.type === 'line' ? ' ln' : ''}" aria-hidden="true"></i>${esc(s)}</span>`).join('')}</div>`;
+    const mark = i => (ch.type === 'line' ? `<svg class="iw-key ln" viewBox="0 0 26 6" aria-hidden="true"><line class="iw-ln iw-c${i}" x1="1" y1="3" x2="25" y2="3"/></svg>` : `<i class="iw-key iw-c${i % 6}" aria-hidden="true"></i>`);
+    const key = names => `<div class="iw-keys" lang="en">${names.map((s, i) => `<span>${mark(i)}${esc(s)}</span>`).join('')}</div>`;
     let svg, keys;
     if (ch.type === 'pie') {
       const vals = ch.series[0].values.map(v => Math.max(0, v)), sum = vals.reduce((a, b) => a + b, 0) || 1;
@@ -59,14 +63,19 @@
       svg = `<svg viewBox="0 0 200 200" class="iw-svg pie" role="img" aria-label="${esc(ch.title)}">${vals.map((v, i) => {
         const b = a + v / sum * Math.PI * 2, p = t => (100 + 90 * Math.cos(t)).toFixed(1) + ' ' + (100 + 90 * Math.sin(t)).toFixed(1);
         const d = v >= sum ? 'M100 10A90 90 0 1 1 99.9 10Z' : `M100 100L${p(a)}A90 90 0 ${b - a > Math.PI ? 1 : 0} 1 ${p(b)}Z`;
-        a = b; return v ? `<path class="iw-c${i}" d="${d}"><title>${esc(ch.x[i])}: ${iwNum(v)}</title></path>` : '';
+        a = b; return v ? `<path class="iw-c${i % 6}" d="${d}"><title>${esc(ch.x[i])}: ${iwNum(v)}</title></path>` : '';
       }).join('')}</svg>`;
       keys = key(ch.x.map((x, i) => `${x} ${iwNum(ch.series[0].values[i])}${ch.unit === '%' ? '%' : ''}`));
     } else {
-      const W = 320, L = 38, R = 8, T = 8, band = (W - L - R) / n, every = Math.ceil(n / 7);
-      // a long name under its group goes on two lines
-      const cut = t => { const k = t.lastIndexOf(' ', Math.ceil(t.length / 2) + 2); return k > 0 ? [t.slice(0, k), t.slice(k + 1)] : [t]; };
-      const two = ch.x.some(t => t.length * 5.4 > band * every - 4 && cut(t).length > 1), B = two ? 36 : 24, H = 166 + B;
+      const W = 320, L = 38, R = 8, T = 8, band = (W - L - R) / n;
+      // The names along the bottom: each under its group, on up to three lines; when they do not fit so, every other one along a
+      // line graph's axis (years), and otherwise numbers, with the names listed under the chart. None is left out of a bar chart.
+      const fits = (t, room) => t.length * 5.4 <= room - 4, skip = Math.ceil(n / 6);
+      const wrap = t => t.split(' ').reduce((ls, w) => { const k = ls.length - 1; if (k >= 0 && fits(ls[k] + ' ' + w, band)) ls[k] += ' ' + w; else ls.push(w); return ls; }, []);
+      const rows = ch.x.map(wrap), deep = Math.max.apply(null, rows.map(r => r.length));
+      const how = deep <= 3 && rows.every(r => r.every(l => fits(l, band))) ? 'wrap' : ch.type === 'line' && ch.x.every(t => fits(t, band * skip)) ? 'skip' : 'num';
+      const every = how === 'skip' ? skip : 1, B = 13 + 11 * (how === 'wrap' ? deep : 1), H = 166 + B;
+      const name = (t, i) => (how === 'num' ? [String(i + 1)] : how === 'wrap' ? rows[i] : [t]);
       const top = Math.max.apply(null, all.concat([0])), low = Math.min.apply(null, all.concat([0]));
       const step = Math.pow(10, Math.floor(Math.log(Math.max(top - low, 1e-9)) / Math.LN10)), nice = [0.1, 0.2, 0.5, 1, 2, 5, 10].map(k => k * step);  // round steps, five lines at most
       const unit = nice.filter(k => (top - low) / k <= 5)[0] || step, hi = Math.ceil(top / unit) * unit || unit, lo = Math.floor(low / unit) * unit;
@@ -74,7 +83,7 @@
       for (let v = lo; v <= hi + unit / 2; v += unit) ticks.push(v);
       const xc = i => L + band * (i + 0.5);
       const axes = ticks.map(v => `<line class="iw-grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="iw-tick" x="${L - 5}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${iwNum(v)}</text>`).join('')
-        + ch.x.map((x, i) => i % every ? '' : `<text class="iw-tick" y="${H - B + 15}" text-anchor="middle">${(two ? cut(x) : [x]).map((t, k) => `<tspan x="${xc(i).toFixed(1)}" dy="${k ? 11 : 0}">${esc(t)}</tspan>`).join('')}</text>`).join('');
+        + ch.x.map((x, i) => i % every ? '' : `<text class="iw-tick" y="${H - B + 15}" text-anchor="middle">${name(x, i).map((t, k) => `<tspan x="${xc(i).toFixed(1)}" dy="${k ? 11 : 0}">${esc(t)}</tspan>`).join('')}</text>`).join('');
       const marks = ch.type === 'line'
         ? ch.series.map((s, k) => `<polyline class="iw-ln iw-c${k}" points="${s.values.map((v, i) => xc(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>`).join('')
           + ch.series.map((s, k) => s.values.map((v, i) => `<circle class="iw-c${k}" cx="${xc(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4"><title>${esc((s.name ? s.name + ', ' : '') + ch.x[i])}: ${iwNum(v)}</title></circle>`).join('')).join('')
@@ -83,12 +92,14 @@
           return `<rect class="iw-c${k}" rx="2" x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${Math.max(w, 2).toFixed(1)}" height="${h.toFixed(1)}"><title>${esc((s.name ? s.name + ', ' : '') + ch.x[i])}: ${iwNum(v)}</title></rect>`;
         }).join('')).join('');
       svg = `<svg viewBox="0 0 ${W} ${H}" class="iw-svg" role="img" aria-label="${esc(ch.title)}">${axes}${marks}</svg>`;
-      keys = m > 1 || ch.series[0].name ? key(ch.series.map(s => s.name)) : '';
+      keys = (m > 1 || ch.series[0].name ? key(ch.series.map(s => s.name)) : '')
+        + (how === 'num' ? `<ol class="iw-cats" lang="en">${ch.x.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : '');
     }
     return `<div class="card flat stack-s iw-chart">${head}${svg}${keys}<details class="iw-nums"><summary class="link small">看数字</summary><div class="iw-scroll">${grid}</div></details>${foot}</div>`;
   }
   async function ieltsWriteView(id) {
-    const bank = await iwBank(), q = bank && bank.tasks.filter(t => t.id === id)[0];
+    const at = location.hash, bank = await iwBank(), q = bank && bank.tasks.filter(t => t.id === id)[0];
+    if (location.hash !== at) return;
     if (!q) { location.replace(bank ? '#/write/ielts' : '#/write'); return; }
     const limit = q.minutes * 60;
     view.innerHTML = `<div><a class="link small hit44" href="#/write/ielts">← 雅思写作练习</a></div>
@@ -96,7 +107,7 @@
       <div class="card flat iw-prompt" lang="en">${esc(q.prompt)}</div>${q.chart ? iwChart(q.chart) : ''}
       <div class="row between iw-bar"><span class="small muted" id="iwClock" role="timer"></span><span class="counter" id="iwN"></span></div>
       <textarea id="iwIn" data-draft="write-ielts-${esc(q.id)}" aria-label="你写的英文" rows="14" maxlength="4000" lang="en" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-submit="#iwGo" placeholder="Write here…"></textarea>
-      <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。自动纠错已经关掉，和考试时一样靠自己拼。</p>
+      <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。这个框关掉了自动纠错，拼写靠自己。</p>
       <div class="row between"><span class="small muted" id="iwDraft"></span><button class="btn primary" id="iwGo" data-tap="iw-submit">交给 AI 批改</button></div>
       <div id="iwOut"></div><div class="hist-host"></div>${IELTS_TM}`;
     historyFold(view.querySelector('.hist-host'), 'write', 'write-' + q.type);  // 之前练过 (86-history.js)
@@ -104,67 +115,72 @@
     const words = () => (ta.value.match(/[A-Za-z0-9]+(?:['’.,-][A-Za-z0-9]+)*/g) || []).length;  // as the marking counts (ielts_writing.WORD): a number is a word
     // The clock runs from the first letter typed. A draft given back (08-drafts.js fills the box, then sends an input
     // event that is not the learner's) brings the seconds already used on it, and the clock goes on with the next letter.
-    const slot = iwSlot(q.id), kept = load(slot);
-    let used = 0, back = false, since = 0, timer = 0, first = null;
+    // Kept with it, as the drafts are (a guest's go to whoever signs in to hand it in): the seconds, and the first
+    // marked draft when this one is the second.
+    const slot = iwSlot(q.id), was = load(slot), kept = was && (was.who === snapOwner() || was.who === 'guest') ? was : null;
+    const go = view.querySelector('#iwGo'), tip = view.querySelector('#iwDraft');
+    let used = 0, back = false, since = 0, timer = 0, first = null, drafts = 0;
     const secs = () => Math.round(used + (since ? (Date.now() - since) / 1000 : 0));
     const show = () => {
       const s = secs();
       clock.textContent = !since && !(back && used) ? `限时 ${q.minutes} 分钟，写下第一个字开始计时` : s > limit ? `已用 ${mmss(s)} · 超过 ${q.minutes} 分钟了` : `限时 ${q.minutes} 分钟 · 已用 ${mmss(s)}`;
       const w = words(); n.textContent = `${w} 词 · 至少 ${q.min_words}`; n.classList.toggle('warn', w > 600);
     };
-    const keep = () => save(slot, ta.value.trim() ? { s: secs(), at: Date.now(), who: snapOwner() } : null);
+    // what the button and the line beside it say: a first draft, the second (after a marked one), or one more
+    const stage = () => { go.textContent = !first ? '交给 AI 批改' : drafts < 2 ? '交第二稿' : '再批改一次'; tip.textContent = first && drafts < 2 ? '第二稿：在上面直接改，改完再交。' : ''; };
+    const keep = () => save(slot, ta.value.trim() ? { s: secs(), at: Date.now(), who: snapOwner(), first: first || undefined } : null);
     const stop = () => { if (since) { used = secs(); since = 0; } clearInterval(timer); timer = 0; };
     const start = () => {
-      if (since) return;
+      if (since || ta.readOnly) return;
       if (!back) used = 0;
       since = Date.now(); back = true;
       timer = setInterval(() => { if (!clock.isConnected) { stop(); keep(); return; } show(); if (secs() % 5 === 0) keep(); }, 1000);
     };
     ta.addEventListener('input', e => {
-      if (!e.isTrusted && !since) { back = !!ta.value.trim(); used = back && kept && kept.who === snapOwner() ? +kept.s || 0 : 0; }
-      else if (ta.value.trim()) start();
+      if (!e.isTrusted && !since) {
+        back = !!ta.value.trim(); used = back && kept ? +kept.s || 0 : 0;
+        if (back && kept && kept.first && kept.who === snapOwner() && !first) { first = String(kept.first); drafts = 1; stage(); }
+      } else if (ta.value.trim()) start();
       if (since) keep();  // with every letter, as the draft is: leaving the page loses at most the pause after the last one
       show();
     });
     show();
-    view.querySelector('#iwGo').onclick = async e => {
+    go.onclick = async () => {
       if (!S.user) { needLogin('登录后 AI 会按四项批改你写的这一篇。'); return; }
       if (words() < 10) { toast('至少写 10 个英文词'); return; }
-      const btn = e.currentTarget, label = btn.textContent, text = ta.value, took = secs(); stop(); keep();
-      btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在批改…';
+      const text = ta.value, took = secs(), prev = first; stop(); keep();
+      go.disabled = true; ta.readOnly = true; go.innerHTML = '<span class="spin"></span> 正在批改…';  // the text sent is the text on the page until the answer is back
       try {
-        const r = rid('wr'), x = (await api('/api/next/writing', { type: q.type, prompt: q.id, text, seconds: took, prev: first, request_id: r })).result;
+        const r = rid('wr'), x = (await api('/api/next/writing', { type: q.type, prompt: q.id, text, seconds: took, prev, request_id: r })).result;
         if (!out.isConnected) return;  // the learner moved on: nothing written into the newer page
-        out.innerHTML = iwResult(x) + '<div class="redo-host"></div>' + (first ? '' : '<div><button class="btn block" type="button" id="iwSecond" data-tap="iw-second">写第二稿</button></div>');
+        // a text marked on this page is a draft: what is handed in after it is compared with the first one
+        if (!first) first = r;
+        drafts += 1; used = 0; back = false;
+        out.innerHTML = iwResult(x) + '<div class="redo-host"></div>' + (prev ? '' : '<div><button class="btn block" type="button" id="iwSecond" data-tap="iw-second">写第二稿</button></div>');
         redoOffer(out.querySelector('.redo-host'), { rid: r }, text);  // 改完再写一遍 (86-history.js)
         const cp = out.querySelector('#wrCopy'), again = out.querySelector('#iwSecond');
         if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
-        if (again) again.onclick = () => {
-          first = r; again.parentNode.remove(); btn.textContent = '交第二稿'; used = 0; back = false; show();
-          view.querySelector('#iwDraft').textContent = '第二稿：在上面直接改，改完再交。';
-          bringIntoView(ta); ta.focus();
-        };
-        if (first) { btn.textContent = '再批改一次'; view.querySelector('#iwDraft').textContent = ''; }
-        draftDone('write-ielts-' + q.id); save(slot, null); bringIntoView(out);
-      } catch (x) { toast(x.message); btn.textContent = label; }
-      btn.disabled = false; if (btn.querySelector('.spin')) btn.textContent = label;
+        if (again) again.onclick = () => { again.parentNode.remove(); bringIntoView(ta); ta.focus(); };
+        draftDone('write-ielts-' + q.id); save(slot, null); show(); bringIntoView(out);
+      } catch (x) { toast(x.message); }
+      go.disabled = false; ta.readOnly = false; stage();
     };
   }
   // One marking as the page shows it (练习记录 shows the same, 86-history.js): the estimate as a range, or that there
   // was too little to judge by; the four criteria; a Task 1's figures against the chart's; then 写作批改's sentences.
   function iwResult(x) {
-    const ok = iwRange(x.range), mins = x.seconds ? Math.max(1, Math.round(x.seconds / 60)) : 0;
-    const facts = [x.words ? `${x.words} 词` : '', mins ? `用时 ${mins} 分钟` : ''].filter(Boolean).join(' · ');
+    const ok = iwRange(x.range), mins = x.seconds > 0 ? Math.ceil(x.seconds / 60) : 0, count = Math.round(+x.words) || 0, gone = Math.round(+x.prev_fixed) || 0;  // (the minutes as the marking's own note counts them)
+    const facts = [count ? `${count} 词` : '', mins ? `用时 ${mins} 分钟` : ''].filter(Boolean).join(' · ');
     const crit = (x.criteria || []).filter(c => c && c.title).map(c => `<div class="card flat stack-s iw-crit"><div class="row between"><b>${esc(c.title)}</b>${iwRange(c.range) ? `<span class="iw-r">${iwBand(c.range)}</span>` : ''}</div>
       ${c.why ? `<span class="small" data-ex>${esc(c.why)}</span>` : ''}${c.good ? `<span class="tiny muted" data-ex>${esc(c.good)}</span>` : ''}</div>`).join('');
     const figs = (x.figures || []).filter(f => f && f.said), note = x.notice ? `<span class="small" data-ex>${esc(x.notice)}</span>` : '';
     return `<div class="result enter stack" data-ex-block>${aiMark('批改和估分由 AI 生成，参照雅思公开的评分标准，仅供参考')}
       ${ok ? `<div class="card flat stack-s iw-est"><b class="iw-big">AI 估计 ${iwBand(x.range)}</b><span class="tiny muted">语流估算，不是官方成绩${facts ? ' · ' + facts : ''}</span>
           ${iwRange(x.prev_range) ? `<span class="small"><span>第一稿 ${iwBand(x.prev_range)}</span> → <span>这一稿 ${iwBand(x.range)}</span></span>` : ''}
-          ${x.prev_fixed ? `<span class="small">第一稿指出的地方，这一稿改掉了 ${x.prev_fixed} 处</span>` : ''}${note}</div>`
+          ${gone > 0 ? `<span class="small">第一稿指出的地方，这一稿改掉了 ${gone} 处</span>` : ''}${note}</div>`
         : `<div class="card sunk stack-s iw-est"><b>这次样本不够，不估</b>${x.reason ? `<span class="small muted" data-ex>${esc(x.reason)}</span>` : ''}${facts ? `<span class="tiny muted">${facts}</span>` : ''}${note}</div>`}
       ${x.comment ? `<div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span></div></div>` : ''}
       ${crit ? `<div class="stack-s"><h2 class="h2">四项</h2>${crit}<span class="tiny muted">每一项写的是：为什么不是更高一档。</span></div>` : ''}
-      ${figs.length ? `<div class="card flat stack-s"><b>你写到的数字</b>${figs.map(f => `<div class="small"><span class="${f.ok ? 'ok-mark' : 'iw-off'}">${f.ok ? '✓' : '✗'}</span> <span lang="en">${esc(f.said)}</span>${f.ok || typeof f.real !== 'number' ? '' : ` <span class="muted">图里是 ${iwNum(f.real)}</span>`}</div>`).join('')}</div>` : ''}
+      ${figs.length ? `<div class="card flat stack-s"><b>你写到的数字</b>${figs.map(f => `<div class="small"><span class="${f.ok ? 'ok-mark' : 'iw-off'}">${f.ok ? '✓' : '✗'}</span> <span lang="en">${esc(f.said)}</span>${f.ok || typeof f.real !== 'number' ? '' : ` <span class="muted">图里是 ${iwNum(f.real)}</span>`}</div>`).join('')}<span class="tiny muted">差得不多的算对。图里每个准确的数，在题目下面的「看数字」里。</span></div>` : ''}
       ${writeSentences(x)}${writeCorrected(x)}</div>`;
   }
