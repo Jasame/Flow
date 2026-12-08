@@ -35,7 +35,7 @@
       : done > 0 && !weeksOnly ? zhEn(`这周学了 ${done} 天`, `${qty(done, '天', 'day')} of study this week`) : '';
   }
   // A learned expression: big, its meaning, the sentence it came in, and where from.
-  function sentenceCard(x, from, title) {
+  function sentenceCard(x, from, title, ai) {
     const W = 1080, H = 1440, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d'), green = '#1f9d55', ink = '#1b1d1a', muted = '#6f7369';
     const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#f6fbf7'); bg.addColorStop(1, '#e6f2ea'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
@@ -55,6 +55,10 @@
       g.fillStyle = '#3c4038'; g.font = shareFont(34, 400, true); quote.forEach((l, k) => { if (k) y += 50; g.fillText(l, 110, y); });
     }
     if (title) { y += 70; g.fillStyle = muted; g.font = shareFont(28, 400); g.fillText(zhEn(`出自《${title}》`, `From “${title}”`), 80, y); }
+    if (ai) {  // the line comes from a text written with AI: the picture says so (D2, ai-label)
+      const tag = zhEn('AI生成', 'AI-generated'); g.font = shareFont(26, 600); const tw = g.measureText(tag).width;
+      g.fillStyle = '#e3efe7'; g.fillRect(W - 80 - tw - 28, 96, tw + 28, 44); g.fillStyle = '#2f5d43'; g.fillText(tag, W - 80 - tw - 14, 127);
+    }
     brandFoot(g, W, H, habitNote(true));
     return cv.toDataURL('image/png');
   }
@@ -89,5 +93,5 @@
   function shareFromMaterial(m) {
     const xs = (m.expressions || []).slice(0, 3); if (!xs.length) return toast('这篇没有可以分享的表达');
     const ls = m.sentences || [];
-    shareSheet(xs.map(x => ({ label: x.text, draw: () => sentenceCard(x, ls.find(s => s.toLowerCase().includes(x.text.toLowerCase())) || '', m.title) })), zhEn('分享今天学会的一句'));
+    shareSheet(xs.map(x => ({ label: x.text, draw: () => sentenceCard(x, ls.find(s => s.toLowerCase().includes(x.text.toLowerCase())) || '', m.title, !m.imported) })), zhEn('分享今天学会的一句'));
   }

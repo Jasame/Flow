@@ -122,6 +122,30 @@ def _state(card):
     return {'new': '还没学', 'learning': '学习中', 'relearning': '重新学', 'review': '复习中'}.get(card['state'], card['state'] or '')
 
 
+AI_MARK = '（AI生成）'  # D2 (ai-label): what an exported or copied line written by AI ends with
+
+
+def _ai_packs(c, uid, packs):
+    """The ones of these texts that Flow wrote (with AI: featured, 简版, 热点, 今日一读), not a learner's import."""
+    out = set()
+    for chunk in _ids(packs):
+        q = f'SELECT id, content FROM lab_packs WHERE id IN ({",".join("?" * len(chunk))}) AND (owner IS NULL OR owner=?)'
+        for r in c.execute(q, (*chunk, uid)).fetchall():
+            try:
+                if not json.loads(r[1]).get('imported'):
+                    out.add(r[0])
+            except (ValueError, AttributeError):
+                pass
+    return out
+
+
+def _ai_meaning(r):
+    try:
+        return bool(json.loads(r['extra'] or '{}').get('ai_meaning'))
+    except (ValueError, TypeError, IndexError, KeyError):
+        return False
+
+
 def word_book(c, uid):
     """The word book as the learner sees it (the meaning from the dictionary where the list shows it from there),
     oldest first, with the material each came from."""
@@ -129,6 +153,7 @@ def word_book(c, uid):
     rows = c.execute('SELECT * FROM next_cards WHERE user_id=? ORDER BY created, id', (uid,)).fetchall()
     titles, now, words = _titles(c, uid, [r['pack'] for r in rows]), time.time(), nx.dictionary()
     extras = _extras(c, uid, [r['norm'] for r in rows if r['kind'] == 'word'])
+    ai_packs = _ai_packs(c, uid, [r['pack'] for r in rows if r['pack']])
     out = []
     for r in rows:
         card = vocab_service.card_out(r, now)
@@ -139,7 +164,11 @@ def word_book(c, uid):
                     'source': f'《{title}》' if title else {'book': '词书', 'import': '导入的词表', 'mistake': '错题'}.get(r['source'] or '', ''),
                     'added': _day(r['created']), 'due': '' if r['state'] == 'new' or card['mastered'] else _day(r['due']),
                     'reps': r['reps'] or 0, 'lapses': r['lapses'] or 0, 'state': _state(card),
-                    'colloc': '；'.join(extras.get((r['norm'], 'colloc'), [])), 'near': '；'.join(extras.get((r['norm'], 'near'), []))})
+                    'colloc': '；'.join(extras.get((r['norm'], 'colloc'), [])), 'near': '；'.join(extras.get((r['norm'], 'near'), [])),
+                    # written by AI: a sentence from one of Flow's texts (a mistake's sentence is the learner's own), a meaning
+                    # from 查词's 「让 AI 解释」
+                    'context_ai': bool(r['context']) and r['pack'] in ai_packs and (r['source'] or '') != 'mistake',
+                    'meaning_ai': bool(card['meaning']) and _ai_meaning(r)})
     return out
 
 
@@ -171,6 +200,7 @@ def cards_csv(c, uid):
     w.writerow(['英文', '中文意思', '音标', '原文例句', '类型', '来源', '加入日期', '下次复习', '复习次数', '忘记次数', '状态',
                 '常用搭配（AI 生成，仅供参考）', '近义和易混词（AI 生成，仅供参考）'])
     for x in word_book(c, uid):
+        x = {**x, 'meaning': x['meaning'] + (AI_MARK if x['meaning_ai'] else ''), 'context': x['context'] + (AI_MARK if x['context_ai'] else '')}
         w.writerow([_cell(x[k]) for k in ('text', 'meaning', 'phonetic', 'context', 'kind', 'source', 'added', 'due', 'reps', 'lapses', 'state',
                                           'colloc', 'near')])
     return buf.getvalue().encode('utf-8-sig')
@@ -182,11 +212,12 @@ def cards_anki(c, uid):
     clean = lambda s: html.escape(' '.join(str(s).split()))
     lines = ['#separator:tab', '#html:true', '#columns:正面\t背面\t标签', '#tags column:3']
     for x in word_book(c, uid):
+        x = {**x, 'meaning': x['meaning'] + (AI_MARK if x['meaning_ai'] else ''), 'context': x['context'] + (AI_MARK if x['context_ai'] else '')}
         back = [f'<b>{clean(x["meaning"])}</b>' if x['meaning'] else '', f'<span style="color:#888">{clean(x["phonetic"])}</span>' if x['phonetic'] else '',
                 f'<i>{clean(x["context"])}</i>' if x['context'] else '', f'<small>{clean(x["source"])}</small>' if x['source'] else '',
                 f'<small>常用搭配（AI 生成）：{clean(x["colloc"])}</small>' if x['colloc'] else '',
                 f'<small>近义和易混词（AI 生成）：{clean(x["near"])}</small>' if x['near'] else '']
-        tag = '语流 ' + x['kind'].replace('·', '_') + (' 语流_AI生成' if x['colloc'] or x['near'] else '')  # filtered in Anki at once (D2)
+        tag = '语流 ' + x['kind'].replace('·', '_') + (' 语流_AI生成' if x['colloc'] or x['near'] or x['meaning_ai'] or x['context_ai'] else '')  # filtered in Anki at once (D2)
         lines.append('\t'.join([clean(x['text']), '<br>'.join(b for b in back if b), tag]))
     return ('\n'.join(lines) + '\n').encode('utf-8')
 

@@ -101,6 +101,27 @@ class ExportTests(Site):
         self.assertIn('<i>I had went home &lt;early&gt;.</i>', fix[1])  # the learner's text is text, not HTML
         self.assertEqual(fix[2], '语流 错题_改错')
 
+    def test_what_ai_wrote_leaves_marked(self):
+        import next_service as nx
+        self.fill()
+        with app.db() as c:
+            c.execute("INSERT INTO lab_packs(id,owner,origin,content,created) VALUES('mine',?,'import',?,?)", (self.a, json.dumps({'id': 'mine', 'title': 'Mine', 'imported': True}), time.time()))
+            self.card(c, self.a, 'drains away', kind='phrase', meaning='渐渐消失', pack='mine', context='The roar drains away.')
+            nx.save_card(c, self.a, {'text': 'totally clueless', 'meaning': '对…一无所知', 'ai': True})
+            nx.save_card(c, self.a, {'text': 'kick off', 'meaning': '开始', 'ai': True})
+            nx.save_card(c, self.a, {'text': 'kick off', 'meaning': '开球；开始'})  # saved again from elsewhere: no longer AI's
+        h = self.sign_in()
+        rows = {r[0]: r for r in csv.reader(io.StringIO(self.call('/api/next/export/cards.csv', headers=h, raw=True)[1].decode('utf-8-sig')))}
+        self.assertTrue(rows['feels almost like magic'][3].endswith('（AI生成）'))  # a sentence of a text Flow wrote
+        self.assertFalse(rows['drains away'][3].endswith('（AI生成）'))  # the learner's own import
+        self.assertFalse(rows['had went'][3].endswith('（AI生成）'))  # a mistake: the learner's own sentence
+        self.assertEqual(rows['totally clueless'][1], '对…一无所知（AI生成）')
+        self.assertEqual(rows['kick off'][1], '开球；开始')
+        self.assertEqual(rows['harbour'][1], '港口')
+        anki = {l.split('\t')[0]: l.split('\t') for l in self.call('/api/next/export/cards-anki.txt', headers=h, raw=True)[1].decode('utf-8').splitlines()[4:]}
+        self.assertIn('对…一无所知（AI生成）', anki['totally clueless'][1]); self.assertIn('语流_AI生成', anki['totally clueless'][2])
+        self.assertNotIn('AI生成', anki['harbour'][1] + anki['harbour'][2])
+
     def test_every_record_as_json_without_secrets(self):
         self.fill()
         with app.db() as c:

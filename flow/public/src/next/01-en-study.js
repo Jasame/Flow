@@ -273,7 +273,7 @@
     '你的英文译文': 'Your English translation', '你写的英文': 'Your English',
     '登录后 AI 会逐句批改你写的作文或邮件。': 'Sign in and AI will correct your essay or email sentence by sentence.',
     '先写下要翻译的中文': 'First write the Chinese to translate', '至少写 10 个英文词': 'Write at least 10 English words', '先写下你的英文译文': 'First write your English translation',
-    '已复制改好的全文': 'Corrected text copied', '长按选中全文来复制': 'Press and hold to select the text and copy it',
+    '已复制改好的全文': 'Corrected text copied', '已复制': 'Copied', '长按选中文字来复制': 'Press and hold to select the text and copy it', '长按选中全文来复制': 'Press and hold to select the text and copy it',
     '批改和评分由 AI 生成，仅供参考': 'Corrections and scores by AI, for reference only',
     '四六级作文：约 {n}–{n} 分档（满分 {n} 分）': 'CET essay: about band {1}–{2} (out of {3})',
     '四六级作文：约 {x} 分档（满分 {n} 分）': 'CET essay: about band {1} (out of {2})',

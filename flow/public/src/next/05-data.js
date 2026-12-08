@@ -64,6 +64,12 @@
   // Signing out (and 注销账号): the account's copies on this phone go, with the review queue kept for offline review and
   // anything still waiting to be sent (the sign-out sends it first while there is a connection: OUTBOX.flush), so the
   // next person on a shared phone sees none of it and none of it is sent into their account.
+  // Copying out: navigator.clipboard where it works, else a hint to long-press. ai: the text was written by AI, so it
+  // leaves with 「（AI生成）」 at its end (D2, ai-label: what is copied out carries the mark). Every copy button uses this.
+  function copyOut(text, ai, done) {
+    const t = String(text || '') + (ai ? zhEn('（AI生成）', ' (AI-generated)') : '');
+    return (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(done || '已复制'), () => toast('长按选中文字来复制'));
+  }
   function snapClear() {
     save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
     try { localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-outbox'); localStorage.removeItem('flow-lookup-recent'); } catch (e) { /* private mode */ }  // 查词's last words too (D2)

@@ -1815,6 +1815,12 @@ def save_card(c, uid, data):
               "ON CONFLICT(user_id, norm) DO UPDATE SET meaning=CASE WHEN excluded.meaning!='' THEN excluded.meaning ELSE meaning END, "
               "context=CASE WHEN excluded.context!='' THEN excluded.context ELSE context END",
               (uid, text, norm, meaning, context, pack, kind, now, tomorrow))
+    # the meaning written by AI (查词's 「让 AI 解释」): kept on the card, so an export can say so; a meaning saved later
+    # from elsewhere (the dictionary, the text's own gloss) takes the mark away
+    if meaning:
+        flag = "json_set(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning', 1)" if data.get('ai') is True else \
+            "json_remove(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning')"
+        c.execute(f"UPDATE next_cards SET extra={flag} WHERE user_id=? AND norm=? AND COALESCE(source, '')!='mistake'", (uid, norm))
     c.commit()
     row = c.execute('SELECT id, created FROM next_cards WHERE user_id=? AND norm=?', (uid, norm)).fetchone()
     return {'card': card(c, uid, row['id']), 'existing': row['created'] != now}, 200  # this save made it, or it was there
