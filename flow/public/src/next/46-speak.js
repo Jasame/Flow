@@ -34,7 +34,7 @@
     const goals = swap ? x.swap_goals : x.goals;
     view.innerHTML = `<div><a class="link small" href="#/speak">← 口语路线</a></div>
       <div class="stack"><div><span class="kicker">情景对话 · ${esc(x.level)}${again ? ` · 第 ${x.round} 轮` : ''}</span><h1 class="h1">${esc(x.title)}</h1>${x.title_en ? `<div class="title-en">${esc(x.title_en)}</div>` : ''}
-        <div class="ai-line">${aiTag()}<span>角色、纠正和声音都由 AI 生成</span>${aiVoiceNote('AI 朗读', 'span')}</div><p class="small">${swap ? `这一轮换过来：你扮演${esc(x.ai)}，AI 扮演${esc(x.me)}。情景还是：` : ''}<span data-zh>${esc(x.brief)}</span></p></div>
+        ${aiPartner()}<p class="small">${swap ? `这一轮换过来：你扮演${esc(x.ai)}，AI 扮演${esc(x.me)}。情景还是：` : ''}<span data-zh>${esc(x.brief)}</span></p></div>
       <div class="scene-goals"><div class="kicker">你的任务${swap ? `（你是${esc(x.ai)}）` : ''}</div><ol class="steps-list small">${goals.map(g => `<li><span data-zh>${esc(g)}</span></li>`).join('')}
         ${x.mode === 'challenge' ? `<li class="round-extra"><b>这一轮多一条：</b><span data-zh>${esc(x.challenge)}</span></li>` : ''}</ol></div>
       ${swap ? '' : `<details class="useful"><summary class="small">用得上的说法（${x.useful.length}）</summary><div class="plist">${x.useful.map(u => `<div class="crow">${sayIcon(`data-say="${esc(u.text)}"`, '朗读')}<span><span class="en">${esc(u.text)}</span><span class="tiny muted" data-zh>${esc(u.meaning)}</span></span></div>`).join('')}</div></details>`}

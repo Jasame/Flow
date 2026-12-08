@@ -89,7 +89,7 @@
   // One marking as the page shows it (and 练习记录 shows the same parts, 86-history.js)
   function writeResult(x) {
     const ok = b => `<span class="${b ? 'ok-mark' : 'bad-mark'}">${b ? '✓' : '✗'}</span>`;
-    return `<div class="result enter stack" data-ex-block>${aiMark('批改和评分由 AI 生成，仅供参考')}
+    return `<div class="result enter stack" data-ex-block>${aiScoreNote('批改和评分由 AI 生成，仅供参考')}
       <div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span>${x.level ? `<div class="tiny muted">这篇体现的水平约 ${esc(x.level)}</div>` : ''}</div></div>
       ${x.band ? `<div class="card flat stack-s"><b>四六级作文：约 ${esc(x.band.range)} 分档（满分 ${x.band.of} 分）</b><span class="tiny muted">按下面四项的分数估一个分数档，不是官方分数。</span></div>` : ''}
       ${x.scores ? `<div class="card flat ab-list wr-bars">${Object.entries(WRITE_DIMS).map(([k, l]) => `<div class="ab"><span class="nm">${l}</span><span class="vbar"><i data-w="${x.scores[k] * 20}"></i></span><span class="lv">${x.scores[k]} / 5</span></div>`).join('')}</div>` : ''}

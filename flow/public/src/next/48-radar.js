@@ -165,7 +165,7 @@
       // a title for a screen reader (the page has no visible one: the passage's own heading, or none for 听力; B8 audit)
       view.innerHTML = `<div class="stack"><h1 class="sr-only">${name}测评</h1><div class="row between"><span class="kicker">${name}测评 · ${step()}</span><span class="pill">${esc(p.level)}</span></div>
         ${kind === 'reading' ? `<h2 class="h2">${esc(p.title)} ${aiTag()}</h2><div class="exam-passage">${esc(p.body)}</div>` :
-          `<p class="small muted">${p.questions.length === 4 ? '听一段录音，然后回答四道题。最多听两遍，听的时候看不到原文。' : '听一段录音，然后回答两道题。最多听两遍，听的时候看不到原文。'} ${aiTag()} ${aiVoiceNote('录音由 AI 合成', 'span', 'in')}</p><button class="btn primary block" id="aPlay">▶ 播放录音</button><p class="tiny muted" id="aNote" role="status" hidden></p><p class="tiny muted" id="aPlays"></p>`}
+          `<p class="small muted">${p.questions.length === 4 ? '听一段录音，然后回答四道题。最多听两遍，听的时候看不到原文。' : '听一段录音，然后回答两道题。最多听两遍，听的时候看不到原文。'} ${aiTag()} ${aiVoiceNote('录音由 AI 合成', 'span')}</p><button class="btn primary block" id="aPlay">▶ 播放录音</button><p class="tiny muted" id="aNote" role="status" hidden></p><p class="tiny muted" id="aPlays"></p>`}
         <div id="aQs" ${kind === 'listening' ? 'hidden' : ''}>${p.questions.map(q => `<div class="q gq" data-i="${q.i}"><div class="prompt">${esc(q.prompt)}</div>
           ${q.options.map((o, j) => `<button class="ans" data-o="${j}"><span class="k">${'ABCD'[j]}</span><span>${esc(o)}</span></button>`).join('')}</div>`).join('')}
           <button class="btn primary block" id="aNext" disabled>${last() ? '交卷，看结果' : '下一段'}</button></div></div>`;
@@ -228,7 +228,7 @@
         const x = (await api('/api/next/assess/' + kind, { question: t.question, request_id: rid('as'), ...body })).result;
         if (body.text) draftDone(`assess-${kind}-${draftHash(t.question)}`);
         const DIMN = kind === 'speaking' ? { fluency: '流利度', accuracy: '准确度', range: '词汇句式', pronunciation: '发音清晰度' } : { content: '内容切题', organization: '结构衔接', accuracy: '语言准确', range: '词汇句式' };
-        assessResult(name, x.recorded, `${aiMark('评分和建议由 AI 估计，仅供参考')}${x.transcript ? `<div class="small"><span class="muted">AI 听到的：</span><span translate="no">${esc(x.transcript)}</span></div>` : ''}
+        assessResult(name, x.recorded, `${aiScoreNote('评分和建议由 AI 估计，仅供参考')}${x.transcript ? `<div class="small"><span class="muted">AI 听到的：</span><span translate="no">${esc(x.transcript)}</span></div>` : ''}
           <div class="ab-list">${Object.entries(x.scores).map(([k2, v]) => `<div class="ab"><span class="nm">${DIMN[k2] || k2}</span><span class="vbar"><i data-w="${v * 20}"></i></span><span class="lv">${v} / 5</span></div>`).join('')}</div>
           <div class="stack-s" data-ex-block>${x.strength ? `<div class="small"><span class="ok">做得好：</span><span data-ex>${esc(x.strength)}</span></div>` : ''}${(x.next || []).map(s => `<div class="small">· <span data-ex>${esc(s)}</span></div>`).join('')}</div>
           ${(x.fixes || []).length ? `<div class="stack-s"><div class="small muted">改过的地方</div>${x.fixes.map(f => `<div class="small"><span lang="en">${f.from && f.from !== '—' ? `<del>${esc(f.from)}</del> → ` : ''}<b>${esc(f.to)}</b></span>${f.why && f.why !== '—' ? ` <span class="muted">${esc(f.why)}</span>` : ''}</div>`).join('')}</div>` : ''}`);
