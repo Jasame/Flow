@@ -10,6 +10,8 @@
 .lib-cap{margin:0 4px;font-size:13.5px;font-weight:400;color:var(--muted)}
 .lib-sers{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -16px;padding:0 16px}
 .lib-sers::-webkit-scrollbar{display:none}
+/* more to the right: the row fades out at the screen's edge instead of cutting a card or a chip in half (B8's comfort audit 11, 12) */
+@media (max-width:959px){.lib-sers{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}}
 .lib-ser{flex:0 0 236px;box-sizing:border-box;scroll-snap-align:start;display:grid;gap:2px;align-content:start;padding:14px 16px;border-radius:16px;background:var(--paper);text-decoration:none;color:var(--ink)}
 .lib-ser b{font-size:15.5px;font-weight:600;line-height:1.35}
 .lib-ser .en{font-family:var(--serif);font-size:13.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

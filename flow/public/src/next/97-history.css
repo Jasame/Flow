@@ -3,6 +3,8 @@
    what was written before the correction is grey, never red; one solid accent button a page (再练一次). */
 .hist-head{margin:6px 4px 14px}.hist-head .h1{margin:0}.hist-head>p{margin:6px 0 0;font-size:13.5px;color:var(--muted)}
 .hist-chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 4px;padding:0 16px 4px;scrollbar-width:none}
+/* more to the right: the row fades out at the screen's edge instead of cutting a card or a chip in half (B8's comfort audit 11, 12) */
+@media (max-width:959px){.hist-chips{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}}
 .hist-chips::-webkit-scrollbar{display:none}
 .hist-chip{flex:none;height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--sunk);color:var(--ink2);font:inherit;font-size:13.5px;cursor:pointer}
 .hist-chip[aria-checked=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
