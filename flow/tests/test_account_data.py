@@ -131,6 +131,9 @@ class ExportTests(Site):
         out = json.loads(body)
         self.assertEqual(out['account'], {'username': 'lin', 'email': 'lin@example.com', '年龄段': '没填', '数据存放在香港': '还没问', '用户协议和隐私和数据': '还没同意'})  # the band, when given (privacy_service)
         self.assertEqual(len(out['tables']['next_cards']), 4)
+        self.assertIn('AI生成', out['说明'])
+        marked = {x['text']: x.get('ai_generated') for x in out['tables']['next_cards']}
+        self.assertEqual(marked, {'harbour': None, 'feels almost like magic': None, 'had went': True, '=SUM(A1)': None})  # AI's correction
         self.assertEqual(out['tables']['next_profiles'][0]['themes'], [])  # JSON kept as JSON
         self.assertIn('next_cards', out['目录'])
         text = body.decode('utf-8')

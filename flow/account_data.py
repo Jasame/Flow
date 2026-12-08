@@ -235,6 +235,22 @@ def _value(v):
     return v
 
 
+def _ai_row(t, r):
+    """Is this exported row AI's output (D2, ai-label: the full export marks it, the text itself left as it was)?"""
+    if t == 'lab_jobs':  # each AI result: a correction, feedback, a transcript of what was said
+        return bool(r.get('result'))
+    if t == 'chat_turns':  # the tutor's replies
+        return bool(r.get('reply'))
+    if t == 'next_recite_tries':  # 背稿's diagnosis
+        return bool(r.get('result'))
+    if t in ('lexicon', 'lexicon_versions'):  # reference entries written by AI on the learner's request
+        return True
+    if t == 'next_cards':  # a correction AI made, a meaning from 查词's 「让 AI 解释」, a new question AI wrote for a mistake
+        extra = r.get('extra') if isinstance(r.get('extra'), dict) else {}
+        return r.get('kind') == 'fix' or bool(extra.get('ai_meaning')) or bool(extra.get('again'))
+    return False
+
+
 def records(c, u):
     uid = u['id']
     row = c.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
@@ -252,7 +268,11 @@ def records(c, u):
         rows = c.execute(f'SELECT {",".join(chr(34) + x + chr(34) for x in keep)} FROM "{t}" WHERE "{key}"=?', (uid,)).fetchall()
         if rows:
             tables[t] = [{k: _value(r[i]) for i, k in enumerate(keep)} for r in rows]
-    out = {'说明': '语流 Flow 为这个账号保存的全部学习记录。时间是 Unix 时间戳（秒）；每张表一组记录，常用的几张在「目录」里有说明。',
+            for x in tables[t]:
+                if _ai_row(t, x):
+                    x['ai_generated'] = True
+    out = {'说明': '语流 Flow 为这个账号保存的全部学习记录。时间是 Unix 时间戳（秒）；每张表一组记录，常用的几张在「目录」里有说明。'
+                   '下面 ai_generated 为 true 的条目是 AI 生成的内容（AI生成），仅供参考。',
            'exported_at': datetime.datetime.now(CN).isoformat(timespec='seconds'),
            'account': {'username': row['username'], 'email': row['email'] or '', '年龄段': pv.label(pv.info(row)['age']),
                        **({'监护人同意': _day(row['guardian_ok'])} if pv.info(row)['guardian'] else {}),
