@@ -1,3 +1,3 @@
-bcf83d295f8ba5a3df671a1a095f2407837e1145 91f2c15900a65deaf0a1d285225c233cd6cfdf45e15b366b2ff9ee351e110506 e2e light ref=build-2ef39062eeac tag=b238 tools=8b78c924896784deed501f81c6117f3085bbe82a76f53e46df06e7cb8d942075
-# b238 main: Merge pull request #696 from Jasame/ielts-writing-list = build of 2ef39062eeac
+c5347500221443fb315c1a97c9d801980ed7d183 48d17ed02b0f136fee0cf5db3a6c1feb3f7a3a3661af2d3dcc5df248fb11971c e2e light ref=build-b0465f262dac tag=b239 tools=8b78c924896784deed501f81c6117f3085bbe82a76f53e46df06e7cb8d942075
+# b239 main: Merge pull request #706 from Jasame/android-lookup-entry = build of b0465f262dac
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
