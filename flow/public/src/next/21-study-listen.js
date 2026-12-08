@@ -474,7 +474,8 @@
           out.innerHTML = `<div class="card flat sh-res stack-s enter" data-ex-block>${aiMark('发音分和点评由 AI 估计，仅供参考')}${pronHTML(x)}${soundsHTML(x.sounds)}
             ${x.issues.length ? `<div class="stack-s"><b class="small">${x.sounds && x.sounds.length ? '其他要注意的' : '要注意的'}</b>${x.issues.map(it => `<div class="small"><b>${esc(it.word)}</b>：<span data-ex>${esc(it.note)}</span></div>`).join('')}</div>` : ''}
             ${x.tip ? `<div class="small tip">建议：<span data-ex>${esc(x.tip)}</span></div>` : ''}
-            <div class="stack-xs">${wordsHTML(x.words)}<div class="tiny muted">AI 听到：${esc(x.transcript || '（没听清）')} · 读到 ${x.matched}/${x.words.length} 个词${x.score ? '' : ' · ' + flu}</div></div></div>`;
+            ${TAP_NOTE}<div class="stack-xs">${wordsHTML(x.words)}<div class="tiny muted">AI 听到：<span class="sh-heard">${esc(x.transcript || '（没听清）')}</span> · 读到 ${x.matched}/${x.words.length} 个词${x.score ? '' : ' · ' + flu}</div></div></div>`;
+          tapEach(out, '.wdiff', false, id); tapEach(out, '.sh-heard', true);  // 查词: the text's sentence, and what the AI heard (the learner's own)
           requestAnimationFrame(() => requestAnimationFrame(() => out.querySelectorAll('.vbar i').forEach(b => { b.style.width = b.dataset.w + '%'; })));
           if (x.score) {
             shScores[i] = x.score.total;

@@ -1,4 +1,9 @@
   /* ---------- the speaking route: role-play scenes from ordering a coffee to answering a sceptical boss ---------- */
+  // 查词 1.1 in speaking (B2's tapToLookup, 30-lookup.js): one line above a block says its English words can be tapped (no
+  // underline, B9). What the learner said, and a correction of it, is their own (own: nothing of it is kept); the AI's lines
+  // and expressions are not. Chinese explanations ([data-zh], [data-ex]) are never split into words.
+  const TAP_NOTE = '<p class="tiny muted tap-note">英文单词点一下可以查词</p>';
+  const tapEach = (root, sel, own, pack) => { if (root) root.querySelectorAll(sel).forEach(el => tapToLookup(el, { own: !!own, pack: pack || null })); };
   async function speakView() {
     const d = await api('/api/next/speak' + guestQuery(true));
     const LV = { A2: '入门', B1: '中级', B2: '中高级', C1: '高级' };
@@ -41,7 +46,11 @@
     historyFold(document.getElementById('histFold'), 'dialog', 'scene-' + sid);  // 之前练过 (86-history.js): under the main button, gone once the talk starts
     view.querySelectorAll('[data-say]').forEach(b => b.onclick = () => TTS.say(b.dataset.say));
     const chat = view.querySelector('#chat');
-    const bubble = (role, text, extra) => { chat.insertAdjacentHTML('beforeend', `<div class="msg ${role}"><div class="b" translate="no">${esc(text)}</div>${extra || ''}</div>`); chat.lastElementChild.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' }); };
+    const bubble = (role, text, extra) => {
+      chat.insertAdjacentHTML('beforeend', `<div class="msg ${role}"><div class="b" translate="no">${esc(text)}</div>${extra || ''}</div>`);
+      const m = chat.lastElementChild; tapEach(m, '.b', role === 'me'); tapEach(m, '.fix', true);
+      m.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
+    };
     // 8 lines a round (output_service.DIALOG_LINES): then only 结束并看反馈, which the server takes whatever the length
     const FULL = 8, full = () => mine() >= FULL;
     const busy = on => { ['#dlgSend', '#dlgEnd', '#dlgMic', '#dlgText'].forEach(s => { const b = view.querySelector(s); if (b) b.disabled = (on && s !== '#dlgText') || (s !== '#dlgEnd' && full()); }); };  // the box only when the round is full
@@ -59,7 +68,7 @@
       const before = document.getElementById('histFold'); if (before) before.remove();
       const r = await turn({}); if (!r) { btn.disabled = false; btn.textContent = '开始对话'; return; }
       btn.parentNode.remove();
-      chat.insertAdjacentHTML('beforeend', `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>`);
+      chat.insertAdjacentHTML('beforeend', `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`);
       bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
       view.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) view.querySelector('#dlgText').focus({ preventScroll: true });
     };
@@ -123,15 +132,16 @@
       const btn = e.currentTarget; btn.innerHTML = '<span class="spin"></span>';
       const r = await turn({ end: true }); if (!r) { btn.textContent = '结束并看反馈'; return; }
       view.querySelector('#dlgIn').hidden = true; TTS.stop();
-      view.querySelector('#dlgOut').innerHTML = `<div class="result enter stack" data-ex-block>${aiMark('总结和建议由 AI 生成，仅供参考')}<div class="card verdict"><span class="dot"></span><div data-ex>${esc(r.summary)}</div></div>
+      view.querySelector('#dlgOut').innerHTML = `<div class="result enter stack" data-ex-block>${aiMark('总结和建议由 AI 生成，仅供参考')}${TAP_NOTE}<div class="card verdict"><span class="dot"></span><div data-ex>${esc(r.summary)}</div></div>
         ${r.good.length ? `<div class="stack-s"><b>说得好的句子</b>${r.good.map(g => `<div class="small text" translate="no">${esc(g)}</div>`).join('')}</div>` : ''}
         ${r.fixes.length ? `<div class="stack-s"><b>要改的地方</b>${fixesHTML(r.fixes)}</div><div class="redo-host" id="dlgRedo"></div>` : ''}
         ${r.challenge ? `<div class="round-extra small"><b>这一轮的要求：</b><span data-zh>${esc(r.challenge)}</span>${typeof r.challenge_met === 'boolean' ? (r.challenge_met ? ' <span class="ok-mark">✓ 做到了</span>' : ' <span class="muted">· 这次还没做到，下一轮再试</span>') : ''}</div>` : ''}
         ${paced.easier || paced.harder ? `<p class="tiny muted">${pacedLine(paced)}</p>` : ''}
-        ${r.expressions.length ? `<div class="stack-s"><b>可以学的表达</b>${r.expressions.map((ex, k) => `<div class="row between small"><span><b>${esc(ex.text)}</b> <span class="muted" data-zh>${esc(ex.meaning)}</span></span><button class="btn small" data-kx="${k}">收藏</button></div>`).join('')}</div>` : ''}
+        ${r.expressions.length ? `<div class="stack-s"><b>可以学的表达</b>${r.expressions.map((ex, k) => `<div class="row between small"><span><b class="kx">${esc(ex.text)}</b> <span class="muted" data-zh>${esc(ex.meaning)}</span></span><button class="btn small" data-kx="${k}">收藏</button></div>`).join('')}</div>` : ''}
         <p class="small cheer">${mine() >= 4 ? '完整完成了一个情景。' : ''}敢开口就是进步：说错的地方，正是下次能说对的地方。</p>
         <div class="row"><button class="btn" id="dlgAgain">${zhEn('再练一次', 'Practice again')}</button><a class="btn primary" href="#/speak">下一个情景</a></div></div>`;
       view.querySelectorAll('[data-kx]').forEach(b => b.onclick = () => { const ex = r.expressions[Number(b.dataset.kx)]; saveCard({ text: ex.text, meaning: ex.meaning, context: '', pack: null, ai: true }, b); });
+      const res = view.querySelector('#dlgOut'); tapEach(res, '.result > .stack-s > .text, .change .ft', true); tapEach(res, '.kx', false);
       view.querySelector('#dlgAgain').onclick = () => { scrollTo({ top: 0 }); speakScene(sid); };
       if (r.fixes.length) redoSayOffer(document.getElementById('dlgRedo'), { rid: lastRid });  // 把改过的几句再说一遍
       bringIntoView(view.querySelector('#dlgOut'));

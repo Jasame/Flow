@@ -2,6 +2,8 @@
      Part 1 names and the two parts of a scene come from the server in the page's language (scenarios.listing,
      ielts_speaking.listing); briefs, tasks, tips and meanings stay Chinese (data-zh); docs/english-ui.md ---------- */
   enTable({
+    // 46-speak.js, 46-ielts.js, 21-study-listen.js: above a block whose English words open 查词
+    '英文单词点一下可以查词': 'Tap an English word to look it up',
     // 46-speak.js: the list
     'AI 扮演店员、房东、面试官……你用英文完成任务，说或打字都行。': 'The AI plays a barista, a landlord, an interviewer and more. Finish your tasks in English, speaking or typing.',
     '怎么练': 'How it works',
