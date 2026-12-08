@@ -465,26 +465,35 @@
     const prof = (S.home && S.home.profile) || {}, exam0 = prof.exam || '', date0 = prof.exam_date || '';
     let examSel = exam0;
     // One book in the picker: title, word count and what it is for; a data book (专四、专八…) also says how it was made.
+    // a book compiled by Flow (专四、专八) says so on its card, not only inside 「这份词书怎么来的」
+    const unofficial = b => !!b.basis && b.basis.indexOf('不是官方词表') >= 0;
     const bookCard = b => `<div class="bookcell"><button class="card flat bookc" data-book="${esc(b.id)}" aria-pressed="${b.id === book}">
         <span class="bk-top"><b>${esc(b.title)}</b><span class="bk-tags">${b.id === o.suggested_book ? '<span class="pill green">推荐</span>' : ''}<span class="pill bk-on">已选</span><span class="tiny muted bk-n">${(b.count || b.size || 0).toLocaleString()} 词</span></span></span>
-        ${b.blurb ? `<span class="small">${esc(b.blurb)}</span>` : ''}${b.range ? `<span class="tiny muted">词频第 ${b.range} 位</span>` : ''}</button>
+        ${b.blurb ? `<span class="small">${esc(b.blurb)}</span>` : ''}${unofficial(b) ? '<span class="tiny muted bk-own">语流自编，不是官方词表</span>' : ''}${b.range ? `<span class="tiny muted">词频第 ${b.range} 位</span>` : ''}</button>
         ${b.basis ? `<details class="basis"><summary>这份词书怎么来的</summary><p class="tiny muted">${esc(b.basis)}</p></details>` : ''}</div>`;
     // a vocabulary test, on the plan or taken before there was one (o.test): its known words are skipped unless unticked
     const tested = !!((o.plan && o.plan.estimate != null) || o.test), testSkip = o.plan ? o.plan.test_skip : o.test && o.test.skip_rank;
+    // 减负 (P1, 12-08): five counts and 自己定 three to a row; the word time as 「跟着每天计划」, 10, 15 and 更多 for the rest
+    const dnMain = o.daily_new_options.filter(v => v <= 30), dnOwn0 = dnMain.indexOf(daily) < 0;
+    const wmOpts = o.word_minutes_options || [], wmMain = wmOpts.filter(v => v === 10 || v === 15), wmRest = wmOpts.filter(v => wmMain.indexOf(v) < 0);
+    const wmOpen = wmRest.indexOf(wm) >= 0;
     view.innerHTML = `<h1 class="h1">背词计划</h1><span class="muted small">随时可以改，已学的进度不会丢。</span>
-      <div class="section stack-s"><h2 class="h2">词书</h2>
+      <div class="section glist plan-top">
+        <button class="grow" type="button" id="bookRow" aria-expanded="false" aria-controls="bookLayer"><span class="t">词书</span><span class="v" id="bookNow" aria-live="polite"></span><span class="go" aria-hidden="true">›</span></button>
+        <button class="grow" type="button" id="impBook"><span class="t">自己的词表</span><span class="v muted">导入老师给的</span><span class="go" aria-hidden="true">›</span></button>
+      </div>
+      <div id="bookNote"></div>
+      <div class="section stack-s plan-layer" id="bookLayer" hidden>
         ${(o.exam_goals || []).length ? `<div class="stack-s"><span class="small" id="goalQ">你在准备什么考试？点一下就选好对应的词书。</span>
           <div class="chips" id="goal" role="group" aria-labelledby="goalQ">${[{ title: '不考试', book: '' }, ...o.exam_goals].map(g => `<button class="chip" data-goal="${esc(g.book)}" data-exam="${g.exam ? esc(g.book) : ''}" aria-pressed="false">${esc(g.title)}</button>`).join('')}</div>${planExamRow(prof, o.today)}</div>` : ''}
-        <div class="card flat booksel stack-s"><div class="row between"><span class="small" id="bookNow" aria-live="polite"></span>
-          <button class="link small" id="moreBooks" type="button" aria-expanded="false" aria-controls="allBooks">换一本（共 ${o.books.length} 本）</button></div><div id="bookSelInfo"></div></div>
-        <div class="bookgroups" id="allBooks" hidden><span class="muted tiny">按词频的词书从你的水平往上走；其他词书按考试或用途分组，点一本就选中。</span>${(o.groups || [...new Set(o.books.map(b => b.group))]).map(g => `<section class="bookgroup" aria-label="${esc(g)}"><div class="kicker">${esc(g)}</div><div class="books">${o.books.filter(b => b.group === g).map(bookCard).join('')}</div></section>`).join('')}</div>
-        <section class="bookgroup" aria-label="自己的词表"><div class="kicker">自己的词表</div><div class="books"><button class="card flat bookc" id="impBook" type="button"><b>导入老师给的词表</b><span class="small">把手上的词表粘贴进来，和词书一起按遗忘曲线复习。</span><span class="tiny muted">导入词表 →</span></button></div></section></div>
-      <div class="section stack-s"><h2 class="h2">每天新词</h2><div class="chips" id="dn">${o.daily_new_options.map(v => `<button class="chip" data-v="${v}" aria-pressed="${v === daily}">${v} 个</button>`).join('')}</div>
-        <div class="row"><label class="small" for="dnOwn">自己定：</label><input id="dnOwn" type="number" inputmode="numeric" min="1" max="200" step="1" class="num-in" value="${o.daily_new_options.includes(daily) ? '' : daily}" placeholder="1–200"><span class="small muted">个 / 天</span></div>
-        <span class="muted tiny" id="dnHint"></span><button class="btn small" type="button" id="dnTen" hidden>改成每天 10 个</button><span class="muted tiny">学完当天的，复习页还可以「再学 10 个」，不用改计划。</span></div>
-      <div class="section stack-s"><h2 class="h2">单词每天</h2><div class="chips" id="wm"><button class="chip" data-m="0" aria-pressed="${!wm}">${o.word_auto ? `跟着每天计划（${o.word_auto} 分钟）` : '不限时间'}</button>${(o.word_minutes_options || []).map(v => `<button class="chip" data-m="${v}" aria-pressed="${v === wm}">${v} 分钟</button>`).join('')}</div>
-        <span class="muted tiny" id="wmHint"></span><button class="btn small" type="button" id="wmFit" hidden></button>
-        <span class="muted tiny">做到这个时间，今天的单词就算完成；剩下的复习按遗忘风险留到之后几天，想多背随时可以继续。</span></div>
+        <div id="bookSelInfo"></div>
+        <div class="bookgroups" id="allBooks"><span class="muted tiny">按词频的词书从你的水平往上走；其他词书按考试或用途分组，点一本就选中。</span>${(o.groups || [...new Set(o.books.map(b => b.group))]).map(g => `<section class="bookgroup" aria-label="${esc(g)}"><div class="kicker">${esc(g)}</div><div class="books">${o.books.filter(b => b.group === g).map(bookCard).join('')}</div></section>`).join('')}</div>
+        <button class="btn ghost small" type="button" id="bookDone">收起</button></div>
+      <div class="section card flat stack-s"><h2 class="h2">每天新词</h2><div class="chips grid3" id="dn">${dnMain.map(v => `<button class="chip" data-v="${v}" aria-pressed="${v === daily}">${v} 个</button>`).join('')}<button class="chip" type="button" id="dnMine" aria-pressed="${dnOwn0}" aria-controls="dnOwnRow">自己定</button></div>
+        <div class="row" id="dnOwnRow" ${dnOwn0 ? '' : 'hidden'}><label class="small" for="dnOwn">每天</label><input id="dnOwn" type="number" inputmode="numeric" min="1" max="200" step="1" class="num-in" value="${dnOwn0 ? daily : ''}" placeholder="1–200"><span class="small muted">个新词（最多 200）</span></div>
+        <span class="muted tiny" id="dnHint"></span><button class="btn small" type="button" id="dnTen" hidden>改成每天 10 个</button></div>
+      <div class="section card flat stack-s"><h2 class="h2">单词每天</h2><div class="chips grid3" id="wm"><button class="chip wide" data-m="0" aria-pressed="${!wm}">${o.word_auto ? `跟着每天计划（${o.word_auto} 分钟）` : '不限时间'}</button>${wmMain.map(v => `<button class="chip" data-m="${v}" aria-pressed="${v === wm}">${v} 分钟</button>`).join('')}${wmRest.length ? `<button class="chip" type="button" id="wmMore" aria-expanded="${wmOpen}" ${wmOpen ? 'hidden' : ''}>更多</button>` : ''}${wmRest.map(v => `<button class="chip" data-m="${v}" data-more aria-pressed="${v === wm}" ${wmOpen ? '' : 'hidden'}>${v} 分钟</button>`).join('')}</div>
+        <span class="muted tiny" id="wmHint"></span><button class="btn small" type="button" id="wmFit" hidden></button></div>
       <div class="section stack-s"><h2 class="h2">目标记住率</h2><div class="chips" id="rt">${o.retention_options.map(v => `<button class="chip" data-v="${v}" aria-pressed="${v === ret}">${Math.round(v * 100)}%</button>`).join('')}</div>
         <span class="muted tiny">系统会在你记住的概率降到这个数时安排复习。越高记得越牢，但每天复习更多；90% 是比较均衡的选择。</span></div>
       ${tested ? `<label class="section checkline"><input type="checkbox" id="skipKnown" ${(o.plan ? o.plan.skip_rank : o.test.skip_rank) ? 'checked' : ''}>跳过测试显示你已经认识的常用词${testSkip ? `（词频前 ${testSkip} 位）` : ''}，按词频的词书不受影响</label>` : ''}
@@ -503,10 +512,12 @@
       const skip = book === 'core' || (sk ? sk.checked : true) ? (b.skippable || 0) : 0;
       const done = o.book && o.book.id === book ? o.book.started : 0;
       const days = Math.ceil(Math.max(0, (b.size || 0) - skip - done) / daily);
-      document.getElementById('bookNow').textContent = b.title ? `已选《${b.title}》，${(b.count || b.size || 0).toLocaleString()} 词` : '还没选词书';
-      document.getElementById('bookSelInfo').innerHTML = b.title ? `${b.blurb ? `<span class="small">${esc(b.blurb)}</span>` : ''}${book === o.suggested_book ? ' <span class="pill green">推荐</span>' : ''}
-        ${b.basis ? `<details class="basis"><summary>这份词书怎么来的</summary><p class="tiny muted">${esc(b.basis)}</p></details>` : ''}
-        ${!tested && b.group !== '按词频' ? '<p class="small" id="testFirst">这本书从最常用的词开始。没测过词汇量的话，<a class="link" href="#/vocab/test">先测 3 分钟</a>，跳过你已经认识的词。</p>' : ''}` : '<span class="small muted">点上面的考试，或点「换一本」挑一本。</span>';
+      // the top row names the book whole (a long title wraps, never cut); the rest of what was said about it is in the layer
+      document.getElementById('bookNow').textContent = b.title ? `《${b.title}》 · ${(b.count || b.size || 0).toLocaleString()} 词` : '还没选词书';
+      document.getElementById('bookNote').innerHTML = (b.title && unofficial(b) ? '<p class="tiny muted bk-own">语流自编，不是官方词表</p>' : '') +
+        (b.title && !tested && b.group !== '按词频' ? '<p class="small" id="testFirst">这本书从最常用的词开始。没测过词汇量的话，<a class="link" href="#/vocab/test">先测 3 分钟</a>，跳过你已经认识的词。</p>' : '');
+      document.getElementById('bookSelInfo').innerHTML = b.title ? `<div class="card flat booksel stack-s"><span class="small"><b>已选《${esc(b.title)}》</b>${book === o.suggested_book ? ' <span class="pill green">推荐</span>' : ''}</span>${b.blurb ? `<span class="small">${esc(b.blurb)}</span>` : ''}</div>`
+        : '<span class="small muted">点上面的考试，或在下面挑一本。</span>';
       const px = document.getElementById('pxRow');
       if (px) { px.hidden = !examSel; document.getElementById('pxHint').textContent = planExamHint(examSel, document.getElementById('pxDate').value, meta(examSel), book, daily, o.book && o.book.id === examSel ? o.book.started : 0, o.today); }
       // a month in: the same numbers as the day's estimate (vocab_service: reviews by target retention, answers, pace)
@@ -521,9 +532,8 @@
       const cap = wm ? Math.max(wm, floor) : o.word_auto, perNew = L.per_new + (L.month_reviews_per_new[String(ret)] || 6) * L.per_review;
       const fit = cap ? Math.max(1, Math.floor(cap * 60 / L.answer_seconds / perNew)) : 0, slow = cap && daily > fit;
       const capDays = cap ? Math.ceil(Math.max(0, (b.size || 0) - skip - done) / Math.min(daily, fit)) : days;
-      document.getElementById('dnHint').textContent = !b.title ? '先在上面选一本词书。' : `学完《${b.title}》大约需要 ${capDays} 天${skip ? `（跳过 ${skip} 个常用词）` : ''}；每天 ${daily} 个新词，一个月后每天大约要复习 ${month} 个${heavy && !cap
-        ? `。按现在的设置，一个月后每天大约要 ${mins} 分钟${ten ? '。时间紧的话，可以改成每天 10 个新词' : ''}。` : `，连新词约 ${mins} 分钟。`}`;
-      document.getElementById('dnTen').hidden = !ten || !!cap;
+      // one line (P1): days to finish and the minutes a day a month in; how they are worked out is in the guide
+      document.getElementById('dnHint').textContent = !b.title ? '先选一本词书。' : `约 ${capDays} 天学完${skip ? `（跳过 ${skip} 个常用词）` : ''} · 一个月后每天约 ${mins} 分钟${ten && !cap ? '，时间紧可以改成每天 10 个' : ''}`;      document.getElementById('dnTen').hidden = !ten || !!cap;
       document.getElementById('wmHint').textContent = !cap ? '不限时间：每天到期的复习和新词都排进今天。'
         : `${floor > wm ? `赶上考试，单词每天至少要 ${floor} 分钟，比选的 ${wm} 分钟多。` : ''}按单词每天 ${cap} 分钟，每天大约能学 ${fit} 个新词${slow ? `。每天 ${daily} 个新词，一个月后单词每天约 ${mins} 分钟，比 ${cap} 分钟多：可以把单词时间改长，或者新词改成 ${fit} 个` : ''}。`;
       const wf = document.getElementById('wmFit'); wf.hidden = !slow; wf.textContent = `新词改成每天 ${fit} 个`; wf.dataset.n = fit;
@@ -534,20 +544,33 @@
     view.querySelectorAll('[data-book]').forEach(b => b.onclick = () => choose(b.dataset.book));
     view.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => { examSel = b.dataset.exam || ''; choose(b.dataset.goal || o.suggested_book); });
     const pxDate = document.getElementById('pxDate'); if (pxDate) pxDate.oninput = hint;
-    const more = document.getElementById('moreBooks'), all = document.getElementById('allBooks');
-    more.onclick = () => { const open = all.hidden; all.hidden = !open; more.setAttribute('aria-expanded', String(open)); more.textContent = open ? '收起' : `换一本（共 ${o.books.length} 本）`; };
+    // 词书 opens the layer under the row (exams, the chosen book, every book); 收起 or the row again closes it
+    const bookRow = document.getElementById('bookRow'), layer = document.getElementById('bookLayer');
+    const openLayer = open => { layer.hidden = !open; bookRow.setAttribute('aria-expanded', String(open)); };
+    bookRow.onclick = () => openLayer(layer.hidden);
+    document.getElementById('bookDone').onclick = () => { openLayer(false); bookRow.focus(); };
+    if (!o.plan) openLayer(true);  // the first plan: the book is the first thing to choose
     syncGoal();
     const pick = (sel, set) => view.querySelectorAll(sel + ' [data-v]').forEach(b => b.onclick = () => { set(Number(b.dataset.v)); view.querySelectorAll(sel + ' [data-v]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); hint(); });
-    pick('#dn', v => { daily = v; document.getElementById('dnOwn').value = ''; }); pick('#rt', v => { ret = v; });
+    // 自己定: its own chip; the number field shows only while it is chosen
+    const dnMine = document.getElementById('dnMine'), dnRow = document.getElementById('dnOwnRow'), dnIn = document.getElementById('dnOwn');
+    const ownMode = on => { dnMine.setAttribute('aria-pressed', String(on)); dnRow.hidden = !on; if (on) view.querySelectorAll('#dn [data-v]').forEach(x => x.setAttribute('aria-pressed', 'false')); else dnIn.value = ''; };
+    pick('#dn', v => { daily = v; ownMode(false); }); pick('#rt', v => { ret = v; });
+    dnMine.onclick = () => { ownMode(true); if (!dnIn.value) dnIn.value = daily; dnIn.focus(); };
     view.querySelectorAll('#wm [data-m]').forEach(b => b.onclick = () => { wm = Number(b.dataset.m); view.querySelectorAll('#wm [data-m]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); hint(); });
+    const wmMore = document.getElementById('wmMore');
+    if (wmMore) wmMore.onclick = () => {  // 更多: the other times take its place
+      const rest = view.querySelectorAll('#wm [data-more]'); rest.forEach(x => { x.hidden = false; });
+      wmMore.setAttribute('aria-expanded', 'true'); wmMore.hidden = true; if (rest[0]) rest[0].focus();
+    };
     document.getElementById('wmFit').onclick = e => {  // the new words a day that fit the time, one tap away
       const v = Number(e.currentTarget.dataset.n), chip = view.querySelector(`#dn [data-v="${v}"]`);
-      if (chip) chip.click(); else { daily = v; document.getElementById('dnOwn').value = v; view.querySelectorAll('#dn [data-v]').forEach(x => x.setAttribute('aria-pressed', 'false')); hint(); }
+      if (chip) chip.click(); else { daily = v; ownMode(true); dnIn.value = v; hint(); }
     };
     document.getElementById('dnTen').onclick = () => { const t = view.querySelector('#dn [data-v="10"]'); if (t) t.click(); };
-    document.getElementById('dnOwn').oninput = e => {
+    dnIn.oninput = e => {
       const v = Math.round(Number(e.target.value));
-      if (v >= 1 && v <= 200) { daily = v; view.querySelectorAll('#dn [data-v]').forEach(x => x.setAttribute('aria-pressed', String(Number(x.dataset.v) === v))); hint(); }
+      if (v >= 1 && v <= 200) { daily = v; hint(); }
     };
     const skBox = document.getElementById('skipKnown'); if (skBox) skBox.onchange = hint;
     document.getElementById('impBook').onclick = importSheet;

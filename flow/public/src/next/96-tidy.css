@@ -23,12 +23,24 @@
 .read-hint{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;margin:0 0 10px}
 .read-hint .legend{margin:0}
 
-/* 背词计划: the chosen book on top (换一本 opens the whole list); 保存 stays in reach above the tab bar */
+/* 背词计划 (减负, P1 12-08): a white card of two rows on top, 词书 opening the layer of exams and books under it;
+   the counts three to a row; 保存 stays in reach above the tab bar */
+.plan-top{margin-top:20px}
+.plan-top .grow{grid-template-columns:auto minmax(0,1fr) 14px}
+.plan-top .grow .v{white-space:normal;overflow:visible;font-size:var(--t-sub);color:var(--muted)}  /* a book's whole name, wrapped, never cut */
+#bookRow .go{transition:transform .15s}
+#bookRow[aria-expanded=true] .go{transform:rotate(90deg)}
+#bookNote:empty{display:none}
+#bookNote{margin-top:6px;padding:0 12px}
+#bookNote p{margin:0}
+.plan-layer{margin-top:12px}
+.plan-layer #bookDone{justify-self:start}
 .booksel{padding:12px 14px;gap:6px}
-.booksel .basis{margin:0}
-.booksel #moreBooks{flex:none;font-weight:600}
 #allBooks{display:grid;gap:14px}
-#allBooks[hidden]{display:none}
+.bookc .bk-own{display:block}
+.chips.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.chips.grid3 .chip{text-align:center}
+.chips.grid3 .chip.wide{grid-column:1/-1}
 @media (max-width:959px){
   .savebar{position:sticky;bottom:calc(72px + var(--sab));z-index:5;background:var(--bg);padding:10px 0;box-shadow:0 -1px 0 var(--line)}
 }
