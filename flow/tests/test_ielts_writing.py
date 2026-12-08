@@ -136,13 +136,31 @@ class MarkingTests(Base):
         self.assertEqual(st, 200, body)
         figs = body['result']['figures']
         # only what the learner wrote, of a series and an item the chart has (names as the chart has them, case aside)
-        self.assertEqual([(f['said'], f['real'], f['ok']) for f in figs],
-                         [('60% of people went by car', 60, True), ('fell to 40% in 2020', 45, False), ('rose from 25% to 30%', 30, True)])
+        self.assertEqual([(f['said'], f['series'], f['x'], f['value'], f['real'], f['ok']) for f in figs],
+                         [('60% of people went by car', 'Car', '2000', 60, 60, True), ('fell to 40% in 2020', 'Car', '2020', 40, 45, False),
+                          ('rose from 25% to 30%', 'Bus', '2020', 30, 30, True)])  # the chart's own names kept
         self.assertEqual(body['result']['criteria'][0]['title'], '任务完成')
         user = self.seen[0][1]['content']
         self.assertIn('Car：2000=60 | 2020=45', user); self.assertIn('单位：%', user)
         self.assertIn(iw.DESCRIPTORS['task1'][1], self.seen[0][0]['content'])
         self.assertIn('notice', body['result'])
+        system = self.seen[0][0]['content']
+        self.assertIn('写的数和数据表不一样的一定要列', system); self.assertIn('变化量、差值、倍数', system)
+        self.assertIn('估分只看作文本身', system)
+
+    def test_figures_as_a_model_writes_them(self):
+        self.assertEqual([iw._num(v) for v in (45, 45.5, '60%', '1,200', '2.5', ' 7 million', '3/4', True, 'forty', None, float('nan'))],
+                         [45, 45.5, 60, 1200, 2.5, 7, None, None, None, None, None])
+        pie = {'type': 'pie', 'unit': '%', 'x': ['Rent', 'Food'], 'series': [{'name': '', 'values': [38, 24]}]}
+        got = iw.figures([{'said': 'rent takes 38%', 'series': 'share', 'x': 'rent', 'value': '38%'},
+                          {'said': 'food 1,200', 'series': '', 'x': 'Food', 'value': '1,200'}], 'Rent takes 38% and food 1,200.', pie)
+        self.assertEqual([(f['x'], f['real'], f['ok']) for f in got], [('Rent', 38, True), ('Food', 24, False)])
+        self.assertEqual(iw.figures([{'said': 'x'}], 'x', None), [])
+
+    def test_task_1_without_a_word_on_the_overview_is_asked_again(self):
+        reply = {k: v for k, v in REPLY1.items() if k != 'overview'}
+        body, st = self.mark({'type': 'ielts1', 'prompt': 't1-trips', 'text': TASK1}, reply)
+        self.assertNotEqual(st, 200); self.assertEqual(len(self.seen), 3)
 
     def test_task_1_without_an_overview_is_at_most_5_for_the_task(self):
         body, st = self.mark({'type': 'ielts1', 'prompt': 't1-trips', 'text': TASK1}, {**REPLY1, 'overview': False})
@@ -180,9 +198,31 @@ class MarkingTests(Base):
         self.assertEqual((r['prev'], r['prev_range'], r['prev_fixed']), (first['request_id'], [5.5, 6.0], 2))
         self.assertEqual(r['range'], [6.0, 6.5])
         self.assertNotIn('5.5', self.seen[1][0]['content'] + self.seen[1][1]['content'])  # the first estimate is not shown to the model
-        # someone else's or another type's record is not a first draft
+        # another type's record is not a first draft; another essay altogether gets its range but no count of fixes
         body, st = self.mark({'type': 'ielts1', 'prompt': 't1-trips', 'text': TASK1, 'prev': first['request_id']}, REPLY1)
         self.assertEqual((body['result']['prev_range'], body['result']['prev_fixed']), (None, None))
+        other = ('Cities need better buses and safer cycle lanes, and the money for them should come from road budgets. ' * 14)
+        body, st = self.mark({'type': 'ielts2', 'prompt': 't2-cities', 'text': other, 'prev': first['request_id']}, {**REPLY2, 'fixes': []})
+        self.assertEqual((body['result']['prev_range'], body['result']['prev_fixed']), ([5.5, 6.0], None))
+
+    def test_someone_elses_record_is_not_a_first_draft(self):
+        first, st = self.mark({'type': 'ielts2', 'prompt': 't2-cities', 'text': ESSAY})
+        self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('other', 'h')); self.c.commit()
+        nx.save_profile(self.c, 2, {'level': 'B1', 'goal': 'exam', 'themes': [], 'minutes': 15})
+        with patch('chat_service.request_model', return_value=(json.dumps(REPLY2), 'stop')):
+            body, st = nx.post(self.c, 2, '/api/next/writing', {'request_id': 'ielts-other-000001', 'type': 'ielts2', 'prompt': 't2-cities',
+                                                                 'text': ESSAY, 'prev': first['request_id']})
+        self.assertEqual(st, 200, body)
+        self.assertEqual((body['result']['prev_range'], body['result']['prev_fixed']), (None, None))
+
+    def test_a_replay_is_the_kept_answer_and_files_nothing_again(self):
+        data = {'request_id': 'ielts-replay-000001', 'type': 'ielts2', 'prompt': 't2-cities', 'text': ESSAY}
+        with patch('chat_service.request_model', return_value=(json.dumps(REPLY2), 'stop')) as m:
+            a, st = nx.post(self.c, 1, '/api/next/writing', data)
+            b, st2 = nx.post(self.c, 1, '/api/next/writing', data)
+        self.assertEqual((st, st2, m.call_count), (200, 200, 1))
+        self.assertTrue(b.get('replayed')); self.assertEqual(a['result'], b['result'])
+        self.assertEqual(len(nx.cards(self.c, 1, f='mistake')['items']), 3)
 
     def test_bands_missing_is_asked_again_and_then_not_kept(self):
         body, st = self.mark({'type': 'ielts2', 'prompt': 't2-cities', 'text': ESSAY}, {**REPLY2, 'bands': {'task': 6}})

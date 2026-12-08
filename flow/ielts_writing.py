@@ -16,6 +16,8 @@ hands these two types here; with the switch off they are refused as any type the
 - The answer is writing_service's (fixes, sentences, corrected, text, task, comment) plus range, criteria, words,
   seconds, figures, notice, reason. Fixes go into 错题本 and the job is a record in 练习记录 (pack write-ielts1/2) the
   way the other 写作批改 types are. Every band is an estimate for practice, never an official score."""
+import difflib
+import json
 import math
 import re
 import statistics
@@ -27,7 +29,7 @@ import output_service as out
 import skills_service as sk
 import ui_lang
 import writing_service as ws
-from lab_service import Shape, mbool, mnum
+from lab_service import Shape, mbool
 
 TYPES = {'ielts1': 1, 'ielts2': 2}
 KIND = ws.KIND
@@ -38,7 +40,8 @@ TITLES = {'task1': ('任务完成', 'Task Achievement'), 'task2': ('任务回应
           'coherence': ('连贯与衔接', 'Coherence and Cohesion'), 'lexical': ('词汇', 'Lexical Resource'),
           'grammar': ('语法', 'Grammatical Range and Accuracy')}
 WORD = re.compile(r"[A-Za-z0-9]+(?:['’.,-][A-Za-z0-9]+)*")  # as IELTS counts: numbers are words (60%, 1,200, 2020)
-OVERVIEW_CAP = 5.0  # Task 1 with no clear overview: the task criterion at most 5
+OVERVIEW_CAP = 5.0
+DRAFT_ALIKE = 0.5  # a second draft shares at least this much of its words, in order, with the first (difflib ratio)  # Task 1 with no clear overview: the task criterion at most 5
 
 # What each band looks like, in Flow's own words (a summary of the public descriptors, not their text; D2 reads it).
 DESCRIPTORS = {
@@ -80,7 +83,9 @@ def count(text):
 
 
 def on():
-    return nx.ielts()
+    """雅思备考's switch (next_service.ielts, PR #682); off where the site has none."""
+    f = getattr(nx, 'ielts', None)
+    return bool(f and f())
 
 
 def title(key, task):
@@ -128,7 +133,7 @@ def _chart_lines(chart):
     return '\n'.join(lines)
 
 
-def prompt(task, item, text, words, level):
+def prompt(c, task, item, text, words, level):
     """(system, user) for one marking: the errors first, then (Task 1) the figures and the overview, then the bands."""
     w = ai_lang.word()
     key = 'task%d' % task
@@ -138,8 +143,10 @@ def prompt(task, item, text, words, level):
                '保留学习者的意思和写法，原文没错的不要列。from 必须从学习者的原文里逐字照抄，只抄要改的那一小段；to 是改后的这一段。\n')
     if task == 1:
         system += ('2. 再核对数字：figures 列出学习者写到的具体数据（最多 ' + str(MAX_FIGURES) + ' 条）：said 从原文逐字照抄写这个数据的那一小段，'
-                   'series 和 x 是它说的是数据表里哪一组、哪一项（照数据表里的名字写），value 是学习者写的那个数（只写数字）。'
-                   '只写了趋势、没写具体数字的不要列，在数据表里对不上的也不要列。'
+                   'series 和 x 是它说的是数据表里哪一组、哪一项（照数据表里的名字逐字写；组名为空的写空字符串），'
+                   'value 是学习者写的那个数，按数据表的单位、只写数字（比如 45，不写 45% 或 forty-five）。'
+                   '只列说某一格数值的地方；写变化量、差值、倍数、比例（rose by 10%、doubled、a third）的不要列，只写了趋势的也不要列；'
+                   '数据表里找不到对应组和项的不要列。学习者写的数和数据表不一样的一定要列，程序会核对。'
                    'overview：这篇有没有清楚的概述，点出总体趋势或最主要的差异（true 或 false）。\n')
     else:
         system += '2. off_topic：这篇是不是基本没有回应题目（true 或 false；只是回应不充分的写 false）。\n'
@@ -151,13 +158,14 @@ def prompt(task, item, text, words, level):
                '每一项写 good（一句' + w + '，这一项做得好的地方，具体到原文）和 why（一句' + w +
                '，为什么不是更高一档：差在哪里，怎样能到高一档）。\n'
                'corrected 是改好的全文：只改 fixes 里的地方，原文的分段和换行原样保留（用 \\n 表示换行）。只输出 JSON。'
+               '\n可用语法节点：' + nx._node_list(c) +
                '\n\n输出 JSON：{"fixes":[' + out.fix() + '],' +
                ('"figures":[{"said":"原文片段","series":"数据表里的组名","x":"数据表里的项","value":数字}],"overview":true,' if task == 1
                 else '"off_topic":false,') +
                '"bands":{' + ','.join('"%s":分数' % k for k in CRITERIA) + '},'
                '"notes":{' + ','.join('"%s":{"good":"%s一句","why":"%s一句"}' % (k, w, w) for k in CRITERIA) + '},'
                '"comment":"两三句' + w + '总评，先说优点","corrected":"改好的全文（英文）"}'
-               '\n\n' + ai_lang.note(level, out.LEVEL_NOTE.get(level, '')) + ai_lang.tail())
+               '\n\n' + ai_lang.note(level, out.LEVEL_NOTE.get(level, '')) + '（这一句只决定讲解怎么写；估分只看作文本身。）' + ai_lang.tail())
     user = 'Task %d 题目（至少 %d 词，限时 %d 分钟）：\n%s' % (task, item.get('min_words') or 0, item.get('minutes') or 0, item.get('prompt') or '')
     if task == 1 and item.get('chart'):
         user += '\n\n数据表：\n' + _chart_lines(item['chart'])
@@ -165,10 +173,21 @@ def prompt(task, item, text, words, level):
     return system, user
 
 
+NUMBER = re.compile(r'-?\d[\d,]*(?:\.\d+)?')
+
+
 def _num(v):
+    """A figure as the model wrote it: 45, 45.5, "45", "45%", "1,200" -> a number; a fraction, a word or no number -> None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if math.isfinite(v) else None
+    if not isinstance(v, str) or '/' in v:
+        return None
+    m = NUMBER.search(v)
     try:
-        return mnum(v, -1e12, 1e12)
-    except Shape:
+        return float(m.group().replace(',', '')) if m else None
+    except ValueError:
         return None
 
 
@@ -178,8 +197,10 @@ def figures(raw, text, chart):
     if not isinstance(chart, dict) or not isinstance(raw, list):
         return []
     norm = lambda s: ' '.join(str(s).lower().split())
-    xs = [norm(x) for x in chart.get('x') or []]
-    series = {norm(s.get('name')): s.get('values') for s in chart.get('series') or [] if isinstance(s, dict) and isinstance(s.get('values'), list)}
+    xs_shown = chart.get('x') if isinstance(chart.get('x'), list) else []
+    xs = [norm(x) for x in xs_shown]
+    named = {norm(s.get('name') or ''): s for s in chart.get('series') or [] if isinstance(s, dict) and isinstance(s.get('values'), list)}
+    series = {k: s['values'] for k, s in named.items()}
     have = [ws._squash(x) for x in nx.sentences(text)]
     top = max([abs(v) for vs in series.values() for v in vs if isinstance(v, (int, float))] or [0])
     outl = []
@@ -187,7 +208,10 @@ def figures(raw, text, chart):
         if not isinstance(f, dict) or not isinstance(f.get('said'), str):
             continue
         said = ' '.join(f['said'].split())[:160]
-        vals, value = series.get(norm(f.get('series') or '')), _num(f.get('value'))
+        name = norm(f.get('series') or '')
+        if name not in series and len(series) == 1:
+            name = next(iter(series))  # one series (a pie chart's): the model need not name it
+        vals, value = series.get(name), _num(f.get('value'))
         i = xs.index(norm(f.get('x') or '')) if norm(f.get('x') or '') in xs else None
         if not said or not any(ws._squash(said) in x for x in have) or vals is None or i is None or i >= len(vals) or value is None:
             continue
@@ -196,7 +220,7 @@ def figures(raw, text, chart):
             continue
         # a learner may round: within 5% of the value, or 2% of the chart's largest value, is right
         ok = abs(value - real) <= max(0.05 * abs(real), 0.02 * top)
-        outl.append({'said': said, 'series': f.get('series'), 'x': f.get('x'), 'value': value, 'real': real, 'ok': ok})
+        outl.append({'said': said, 'series': named[name].get('name') or '', 'x': xs_shown[i], 'value': value, 'real': real, 'ok': ok})
         if len(outl) == MAX_FIGURES:
             break
     return outl
@@ -209,12 +233,15 @@ def _prev(c, uid, rid, pack, text):
     row = c.execute("SELECT result FROM lab_jobs WHERE user_id=? AND request_id=? AND kind=? AND pack=? AND status='complete'",
                     (uid, rid, KIND, pack)).fetchone()
     try:
-        r = __import__('json').loads(row['result']) if row else None
+        r = json.loads(row['result']) if row else None
     except ValueError:
         r = None
     if not isinstance(r, dict):
         return None, None
     rng = r.get('range') if isinstance(r.get('range'), list) else None
+    old = r.get('text') if isinstance(r.get('text'), str) else ''
+    if not old or difflib.SequenceMatcher(None, WORD.findall(old.lower()), WORD.findall(text.lower()), autojunk=False).ratio() < DRAFT_ALIKE:
+        return rng, None  # another essay altogether (or the first draft's text is gone): nothing to count as fixed
     have = ws._squash(text)
     fixed = sum(1 for f in r.get('fixes') or [] if isinstance(f, dict) and isinstance(f.get('from'), str) and ws._squash(f['from']) not in have)
     return rng, fixed
@@ -230,7 +257,7 @@ def write(c, uid, data):
     words = count(text)
     need = int(item.get('min_words') or (150 if task == 1 else 250))
     minutes = int(item.get('minutes') or (20 if task == 1 else 40))
-    system, user = prompt(task, item, text, words, level)
+    system, user = prompt(c, task, item, text, words, level)
     prev_range, prev_fixed = _prev(c, uid, prev, 'write-' + typ, text)
 
     def convert(raw):
@@ -250,7 +277,7 @@ def write(c, uid, data):
         figs = []
         if task == 1:
             figs = figures(raw.get('figures'), text, item.get('chart'))
-            if raw.get('overview') is not None and not mbool(raw.get('overview'), 'overview') and bands['task'] > OVERVIEW_CAP:
+            if not mbool(raw.get('overview'), 'overview_missing') and bands['task'] > OVERVIEW_CAP:  # missing: asked again
                 bands['task'] = OVERVIEW_CAP
                 notice.append(ui_lang.L('没有写出清楚的概述（总体趋势或主要差异），「任务完成」这一项估计不会超过 5 分。',
                                         'There is no clear overview (the main trend or difference), so Task Achievement is unlikely to go above 5.'))
