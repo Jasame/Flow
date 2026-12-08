@@ -1,23 +1,23 @@
 /* 路径 (48-radar.js pathBlock; 路径 × 场景 第一期): the route's four stages and this stage's milestones, two white blocks
    under the radar. No lines; done and now in the theme colour (the learner's own progress), not yet in grey. */
 .path-card,.path-ms{padding:14px 16px 12px}
-.path-card h2,.path-ms h2{margin:0;font-size:17px;font-weight:600}
-.path-pick{display:inline-flex;align-items:center;min-height:44px;margin:-12px -4px -12px 0;padding:0 4px;border:0;background:none;font:inherit;font-size:13.5px;font-weight:600;color:var(--green-ink);cursor:pointer}
+.path-card h2,.path-ms h2{margin:0;font-size:calc(17px*var(--tz));font-weight:600}
+.path-pick{display:inline-flex;align-items:center;min-height:44px;margin:-12px -4px -12px 0;padding:0 4px;border:0;background:none;font:inherit;font-size:var(--t-sub);font-weight:600;color:var(--green-ink);cursor:pointer}
 .path-stages{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
 .path-stages li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:12px;align-items:start}
 .path-stages i{width:18px;height:18px;margin-top:3px;border-radius:50%;background:var(--sunk)}
 .path-stages .done i{background:var(--green)}
 .path-stages .now i{background:var(--paper);box-shadow:inset 0 0 0 5px var(--green)}
-.path-stages b{font-size:15.5px;font-weight:400}
+.path-stages b{font-size:var(--t-body);font-weight:400}
 .path-stages .now b{font-weight:600}
 .path-stages .later b{color:var(--muted)}
-.path-stages em{margin-left:8px;font-style:normal;font-size:13.5px;font-weight:600;color:var(--green-ink)}
-.path-stages small{display:block;margin-top:1px;font-size:13.5px;color:var(--muted)}
+.path-stages em{margin-left:8px;font-style:normal;font-size:var(--t-sub);font-weight:600;color:var(--green-ink)}
+.path-stages small{display:block;margin-top:1px;font-size:var(--t-sub);color:var(--muted)}
 .path-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 0;color:var(--ink);text-decoration:none}
 .path-row i{flex:none;width:18px;height:18px;border-radius:50%;background:var(--sunk)}
 .path-row.done i{background:var(--green)}
-.path-row .t{flex:1;min-width:0;font-size:15.5px;line-height:1.45}
-.path-row .r{flex:none;font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.path-row .t{flex:1;min-width:0;font-size:var(--t-body);line-height:1.45}
+.path-row .r{flex:none;font-size:var(--t-sub);color:var(--muted);font-variant-numeric:tabular-nums}
 .path-row.done .r{color:var(--green-ink);font-weight:600}
 .path-ms>.row{margin-bottom:4px}
 .path-wait,.path-note{margin:6px 0 0;line-height:1.6}

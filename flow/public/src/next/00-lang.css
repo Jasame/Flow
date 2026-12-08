@@ -9,6 +9,6 @@ html[lang=en] .cf-how[open]>summary::after{content:'Hide'}
 html[lang=en] .sp-others summary::after{content:'Show ›'}
 html[lang=en] .sp-others[open] summary::after{content:'Hide'}
 html[lang=en][data-channel=beta] .auth::before{content:'This is the beta: its accounts are separate from flowlang.cn, so sign up here the first time.'}
-.lang-seg button{font-size:13px}  /* the look is .vt's (列表 | 卡片, 简 | 详; 30-words.css) */
+.lang-seg button{font-size:var(--t-note)}  /* the look is .vt's (列表 | 卡片, 简 | 详; 30-words.css) */
 .easy-bar.lang-undo{bottom:calc(76px + var(--sab, 0px));z-index:60}  /* .easy-bar's look (30-words.css), above the tabs */
 .lang-undo span+span{opacity:.75}

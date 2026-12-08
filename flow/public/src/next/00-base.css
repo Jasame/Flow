@@ -3,10 +3,18 @@
 :root{
   color-scheme:light dark;
   --bg:#fbfaf6;--paper:#ffffff;--sunk:#f3f1ea;--line:#e7e3d8;--line2:#d6d1c3;
-  --ink:#1b1d1a;--ink2:#4b4f48;--muted:#666a60;
+  --ink:#1b1d1a;--ink2:#4b4f48;--muted:#5b5f56;
   --green:#1f9d55;--green-ink:#12733c;--green-soft:#e9f5ee;--green-line:#bfe3cd;
   --amber:#9a5a0c;--amber-soft:#fbf1e1;--red:#b42318;--red-soft:#fdeceb;
   --mark:#fff2b8;
+  /* 字号表 (舒适度 F0, the user's picks 2026-12-08). Every size under 17 px is one of four names; 17 px and up is
+     written calc(Npx*var(--tz)). A second look (大字舒展, 紧凑) only sets these five again, so a rule that writes
+     its own px under 17 falls out of every look: use a name. */
+  --t-tag:12px;    /* not a sentence: badges, the bottom bar, counts */
+  --t-note:13px;   /* a sentence in small type: the grey line under a row, hints, captions */
+  --t-sub:14.5px;  /* secondary text, explanations, small buttons */
+  --t-body:16px;   /* body text, row titles, fields (never under 16: an iPhone zooms the page into a smaller field) */
+  --tz:1;          /* headings: the multiplier for 17 px and up */
   /* solid fills behind text (buttons, badges, the current step): 4.5:1 or more for the text on them, in both themes */
   --fill:#188546;--on-fill:#fff;--on-red:#fff;--amber-fill:#9a5a0c;--on-amber:#fff;
   /* always green, whatever 主题色 is chosen (99-accent.css changes only the --green* / --fill accent): a right answer,
@@ -24,7 +32,7 @@
    学优秀 UI G5): the brightest thing on a dark page was the main button; its dark text stays at 6.4:1 */
 @media (prefers-color-scheme:dark){:root{
   --bg:#101412;--paper:#171c19;--sunk:#1d231f;--line:#28302b;--line2:#36403a;
-  --ink:#ecefe9;--ink2:#c3c9c0;--muted:#97a097;
+  --ink:#ecefe9;--ink2:#c3c9c0;--muted:#a4ada4;
   --green:#3ccf7c;--green-ink:#6ee0a0;--green-soft:#173024;--green-line:#24553a;
   --amber:#f2b55b;--amber-soft:#2f2617;--red:#ff8a80;--red-soft:#351c1a;--mark:#4a4116;
   --fill:#2fb36a;--on-fill:#0b1f12;--on-red:#2a0e0c;--amber-fill:#f2b55b;--on-amber:#2a1a05;
@@ -33,7 +41,7 @@
 }}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;padding-bottom:calc(72px + var(--sab))}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--t-body)/1.6 var(--sans);-webkit-font-smoothing:antialiased;padding-bottom:calc(72px + var(--sab))}
 a{color:inherit}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -45,11 +53,11 @@ button{cursor:pointer}
 /* No backdrop-filter on phones: it would make the fixed bottom tabs position relative to this bar. */
 .bar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
 .bar{display:flex;align-items:center;justify-content:space-between;max-width:none;padding:10px var(--gut);gap:12px}
-.brand{display:flex;align-items:center;gap:8px;text-decoration:none;font-weight:700;font-size:17px}
+.brand{display:flex;align-items:center;gap:8px;text-decoration:none;font-weight:700;font-size:calc(17px*var(--tz))}
 .brand svg{width:28px;height:28px}.brand-bg{fill:var(--brand)}.brand-fg{stroke:#fff;stroke-width:3;stroke-linecap:round;fill:none}
-.brand em{font-style:normal;font-size:12px;font-weight:600;color:var(--green-ink);background:var(--green-soft);border-radius:99px;padding:1px 8px}
+.brand em{font-style:normal;font-size:var(--t-tag);font-weight:600;color:var(--green-ink);background:var(--green-soft);border-radius:99px;padding:1px 8px}
 .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:var(--paper);border-top:1px solid var(--line);padding:6px 8px calc(6px + var(--sab));z-index:30}
-.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;font-size:12px;color:var(--muted);padding:4px 0;position:relative;border-radius:10px}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;font-size:var(--t-tag);color:var(--muted);padding:4px 0;position:relative;border-radius:10px}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* 「能力」's radar (the user, 2026-11-26: C): three thin axes, and the shape inside filled lightly; both follow the tab's colour */
 .tabs svg .t{stroke-width:1;opacity:.55}
@@ -69,7 +77,7 @@ button{cursor:pointer}
   .bar .brand{padding:0 8px}
   .bar .back-btn{align-self:flex-start}
   .tabs{position:static;flex-direction:column;align-items:stretch;justify-content:flex-start;border:0;background:none;padding:0;gap:2px}
-  .tabs a{flex:none;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;font-size:15px;min-height:44px;padding:0 12px;border-radius:12px}
+  .tabs a{flex:none;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;font-size:var(--t-body);min-height:44px;padding:0 12px;border-radius:12px}
   .tabs a[aria-current=page]{background:var(--green-soft)}
   .tabs svg{width:20px;height:20px}
   .badge{position:static;flex:none;align-self:center;margin-left:2px}
@@ -79,15 +87,16 @@ button{cursor:pointer}
 main{max-width:var(--max);margin:0 auto;padding:20px var(--gut) 40px;outline:none;overflow-x:clip}
 .loading{color:var(--muted);text-align:center;padding:48px 0}
 h1,h2,h3{margin:0;line-height:1.25}
-/* 字号阶梯 (G1, 学优秀 UI 第一批, the user's pick 2026-11-25): 12 · 13.5 · 15.5 · 17 · 20 · 24 · 28, weights 400 · 600 · 700.
-   Outside it on purpose: body text and fields 16 (an iPhone zooms the page into a field under 16 px), count badges 11,
-   the reading text of 听 and 读, and the big word on a review card. A new size picks one of these, not a value in between. */
-.h1{font-size:24px;font-weight:700;letter-spacing:-.01em}
-.h2{font-size:17px;font-weight:700}
+/* 字号阶梯: under 17 px the four names in :root (12 · 13 · 14.5 · 16; before 舒适度 F0 they were 12 · 13.5 · 15.5, the
+   user's pick 2026-11-25, raised one step 2026-12-08); from there 17 · 20 · 24 · 28 times --tz; weights 400 · 600 · 700.
+   Left in px on purpose: count badges and chart labels under 12, sizes that English needs to fit a cell
+   (html[lang=en] …), display sizes of 30 and up, the reading text of 听 and 读 (--read-zoom), the big word on a review card. */
+.h1{font-size:calc(24px*var(--tz));font-weight:700;letter-spacing:-.01em}
+.h2{font-size:calc(17px*var(--tz));font-weight:700}
 /* 配色 A (2026-11-25, the user's pick): green only on what can be pressed or shows progress — small labels above a title
    are grey, the due-word count on the 单词 tab is ink on paper (red read as an error), amber text one step darker */
-.kicker{font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
-.muted{color:var(--muted)}.small{font-size:13.5px}.tiny{font-size:12px}
+.kicker{font-size:var(--t-tag);font-weight:600;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+.muted{color:var(--muted)}.small{font-size:var(--t-sub)}.tiny{font-size:var(--t-note)}
 .stack{display:grid;gap:14px}.stack-s{display:grid;gap:8px}.stack-xs{display:grid;gap:3px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row.between{justify-content:space-between}
 .section{margin-top:28px}
@@ -95,26 +104,26 @@ h1,h2,h3{margin:0;line-height:1.25}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--shadow)}
 .card.flat{box-shadow:none}
 .card.sunk{background:var(--sunk);box-shadow:none}
-.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--sunk);color:var(--ink2);white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:var(--t-tag);font-weight:600;border-radius:99px;padding:2px 9px;background:var(--sunk);color:var(--ink2);white-space:nowrap}
 .pill.green{background:var(--green-soft);color:var(--green-ink)}
 .pill.amber{background:var(--amber-soft);color:var(--amber)}
 .link{color:var(--green-ink);font-weight:600;text-decoration:none;background:none;border:0;padding:0}
 .link:hover{text-decoration:underline}
 
 /* ---- buttons / inputs ---- */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line2);background:var(--paper);font-weight:600;font-size:15.5px;text-decoration:none;transition:background .15s,border-color .15s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line2);background:var(--paper);font-weight:600;font-size:var(--t-body);text-decoration:none;transition:background .15s,border-color .15s}
 .btn:hover{border-color:var(--green)}
 .btn.primary{background:var(--fill);border-color:var(--fill);color:var(--on-fill)}
 .btn.primary:hover{filter:brightness(1.05)}
 .btn.ghost{border-color:transparent;background:none}
-.btn.small{min-height:36px;padding:0 12px;font-size:13.5px;border-radius:10px}
+.btn.small{min-height:36px;padding:0 12px;font-size:var(--t-sub);border-radius:10px}
 .btn.block{width:100%}
 .btn[disabled]{opacity:.55;cursor:not-allowed}
 .icon-btn{width:40px;height:40px;display:inline-grid;place-items:center;border-radius:10px;border:1px solid var(--line2);background:var(--paper)}
 .icon-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .icon-btn.on{background:var(--green-soft);border-color:var(--green-line);color:var(--green-ink)}
-input[type=text],input[type=email],input[type=password],input[type=search],textarea,select{width:100%;min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--paper);font-size:16px}
-textarea{min-height:120px;resize:vertical;line-height:1.55;font-family:var(--serif);font-size:18px}
-label.field{display:grid;gap:6px;font-size:14px;font-weight:600}
-.err{color:var(--red);font-size:14px;min-height:1.3em;margin:0}
+input[type=text],input[type=email],input[type=password],input[type=search],textarea,select{width:100%;min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--paper);font-size:var(--t-body)}
+textarea{min-height:120px;resize:vertical;line-height:1.55;font-family:var(--serif);font-size:calc(18px*var(--tz))}
+label.field{display:grid;gap:6px;font-size:var(--t-sub);font-weight:600}
+.err{color:var(--red);font-size:var(--t-sub);min-height:1.3em;margin:0}
 

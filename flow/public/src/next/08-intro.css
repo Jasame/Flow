@@ -12,7 +12,7 @@
 .intro-back{width:44px;display:flex;align-items:center;justify-content:center;padding:0}
 .intro-back svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .intro-back[hidden]{display:flex;visibility:hidden}
-.intro-skip{font-size:15px;justify-self:end;padding:0 8px;grid-column:3}
+.intro-skip{font-size:var(--t-body);justify-self:end;padding:0 8px;grid-column:3}
 /* how far along: a short soft bar, no numbers to count down. Its own column: on the first step 上一步 is [hidden], which
    00-base.css makes display:none, and the bar slid into the 52 px first column and off the screen's left edge (B8, 2026-12-01) */
 .intro-prog{grid-column:2;justify-self:center;display:block;width:min(180px,46vw);height:4px;border-radius:2px;background:var(--sunk);overflow:hidden}
@@ -33,12 +33,12 @@
 .intro-body{width:100%;max-width:360px}
 .intro-art{width:260px;max-width:72vw;margin:0 auto 28px}
 .intro-art svg{display:block;width:100%;height:auto;overflow:visible}
-.intro-t{margin:0 0 10px;font-size:24px;line-height:1.3;font-weight:650;color:var(--ink)}
-.intro-big{font-size:28px}
-.intro-d{margin:0 auto;max-width:20em;font-size:15.5px;line-height:1.7;color:var(--muted)}
-.intro-next{max-width:320px;min-height:52px;font-size:16px;border-radius:16px}
+.intro-t{margin:0 0 10px;font-size:calc(24px*var(--tz));line-height:1.3;font-weight:650;color:var(--ink)}
+.intro-big{font-size:calc(28px*var(--tz))}
+.intro-d{margin:0 auto;max-width:20em;font-size:var(--t-body);line-height:1.7;color:var(--muted)}
+.intro-next{max-width:320px;min-height:52px;font-size:var(--t-body);border-radius:16px}
 .intro-acct{display:flex;justify-content:center;gap:4px}
-.intro-acct button{background:none;border:0;color:var(--ink2);font:inherit;font-size:15px;min-height:44px;padding:0 12px;cursor:pointer}
+.intro-acct button{background:none;border:0;color:var(--ink2);font:inherit;font-size:var(--t-body);min-height:44px;padding:0 12px;cursor:pointer}
 /* 欢迎: the mark of the start animation, its five bars rising */
 .intro-mark{width:80px;height:80px;border-radius:22px;background:var(--brand);display:flex;align-items:center;justify-content:center;gap:6px;margin:0 auto 28px}
 .intro-mark i{display:block;width:7px;border-radius:4px;background:#fff;transform-origin:center bottom}
@@ -50,12 +50,12 @@
 .intro-mark i:nth-child(5){height:26px;animation-delay:.2s}
 /* the steps that ask: from the top, the list scrolls if a small phone needs it (the choices look as on the one-page form) */
 .intro-step.ask{justify-content:flex-start;overflow-y:auto;-webkit-overflow-scrolling:touch;text-align:left;padding:8px 20px 16px;bottom:calc(var(--btn-b) + 52px + 12px)}
-.intro-step.ask .intro-d{margin:0;max-width:none;font-size:14.5px}
+.intro-step.ask .intro-d{margin:0;max-width:none;font-size:var(--t-sub)}
 /* a short one sits down by the button (an auto margin: on a small phone it still scrolls from its top) */
 .intro-step.ask.low{padding-bottom:max(4px,calc(var(--gap,28px) - 12px))}
 .intro-step.ask.low .intro-body{margin-top:auto}
 .intro-opts{margin-top:18px}
-.intro-h{margin:22px 0 10px;font-size:16px;font-weight:650}
+.intro-h{margin:22px 0 10px;font-size:var(--t-body);font-weight:650}
 .intro-exam .chips,.intro-days{display:flex;flex-wrap:wrap;gap:8px}
 /* 一周几天 and 每天多久: one row each, the width shared (with the exam's date under them they fit a small phone) */
 .intro-days{flex-wrap:nowrap;gap:6px}
@@ -66,7 +66,7 @@ html[lang=en] .intro-days .chip{font-size:13px}  /* 「5 days」 in a sixth of a
 .intro .intro-body.wg{padding-bottom:0}
 .intro .intro-zero .opt{padding:12px 14px}
 .intro .intro-zero + .wg-targets{margin-top:10px}
-.intro-need{margin:0;text-align:center;font-size:13.5px;color:var(--muted)}
+.intro-need{margin:0;text-align:center;font-size:var(--t-sub);color:var(--muted)}
 .intro .wg .opt[aria-pressed=true] .d,.intro .wg .opt[aria-checked=true] .d{color:var(--ink2)}
 .intro .chip[aria-checked=true],.intro .chip[aria-pressed=true]{color:var(--ink)}
 /* a goal picked: a small check drawn in its corner (the learner's own choice: the accent); 主要 springs in */
@@ -94,7 +94,7 @@ html[lang=en] .intro-h{margin:14px 0 8px}
 .intro-tabs.show{opacity:1;transform:none}
 .intro-pill{position:absolute;left:8px;top:6px;bottom:calc(6px + var(--sab));width:calc((100% - 16px) / 5);border-radius:12px;background:var(--sunk);
   transition:transform .42s cubic-bezier(.34,1.4,.64,1)}
-.intro-tab{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;font-size:12px;color:var(--muted);transition:color .3s var(--ease)}
+.intro-tab{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;font-size:var(--t-tag);color:var(--muted);transition:color .3s var(--ease)}
 .intro-tab.on{color:var(--ink)}
 .intro-tab svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .intro-tab svg .t{stroke-width:1;opacity:.55}
@@ -163,9 +163,9 @@ html[lang=en] .intro-h{margin:14px 0 8px}
   border-radius:16px;padding:14px 16px 8px;box-shadow:var(--shadow);opacity:0;transform:scale(.92);
   transition:opacity .26s var(--ease) .1s,transform .3s cubic-bezier(.2,.8,.2,1) .1s}
 .coach.in .coach-tip{opacity:1;transform:none}
-.coach-tip b{display:block;font-size:17px;line-height:1.35;margin:0 0 4px}
-.coach-tip p{margin:0;font-size:15px;line-height:1.6;color:var(--ink2)}
-.coach-tip .coach-x{display:block;margin:4px 0 0 auto;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;min-height:44px;padding:0 4px;cursor:pointer}
+.coach-tip b{display:block;font-size:calc(17px*var(--tz));line-height:1.35;margin:0 0 4px}
+.coach-tip p{margin:0;font-size:var(--t-body);line-height:1.6;color:var(--ink2)}
+.coach-tip .coach-x{display:block;margin:4px 0 0 auto;background:none;border:0;color:var(--muted);font:inherit;font-size:var(--t-sub);min-height:44px;padding:0 4px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.coach-ring,.coach-tip{transition:none}.coach.in .coach-ring,.coach.in .coach-ring::after{animation:none}.coach-tip{transform:none}}
 /* while it is open nothing else asks for attention (one notice at a time) */
 body.introing #announce,body.introing #updCard,body.introing #notice,body.coaching #announce,body.coaching #updCard,body.coaching #notice,body.coaching .tip-once{display:none}

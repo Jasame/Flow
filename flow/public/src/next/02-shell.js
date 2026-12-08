@@ -363,6 +363,8 @@
   const TEXT = Object.assign({ size: 'm', lh: 'n' }, load('flow-next-text') || {});
   function applyText() { document.documentElement.dataset.size = TEXT.size; document.documentElement.dataset.lh = TEXT.lh; }
   applyText();
+  // Older iPhone Safari shows a :active style only on a page that listens for touches (按下去有反应, 20-motion-graph.css).
+  document.addEventListener('touchstart', function () {}, { passive: true });
 
   /* ---------- the tab bar's place ---------- */
   // On phones and big phones (under 960: folds opened, tablets upright) the tabs are fixed to the bottom, outside the

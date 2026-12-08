@@ -11,7 +11,7 @@
 /* the word can be tapped: a pointer and a faint underline under the mouse */
 .tapsay{cursor:pointer}
 @media (hover:hover){.tapsay:hover{text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--line2);text-underline-offset:.16em}}
-.review .roots,.sheet .roots{display:block;text-align:center;color:var(--muted);font-size:13px;line-height:1.6}
+.review .roots,.sheet .roots{display:block;text-align:center;color:var(--muted);font-size:var(--t-note);line-height:1.6}
 .review .roots .root,.sheet .roots .root{display:inline;background:none;padding:0;border:0;font-size:inherit;color:inherit}
 .review .roots .root+.root::before,.sheet .roots .root+.root::before{content:' · '}
 .review .roots .k,.sheet .roots .k{color:inherit;font-weight:400}
@@ -21,7 +21,7 @@
 /* z 1: above the card (.review.zoned is positioned and comes later), so 「太简单」's 44 px reaching onto the card's top edge stay its own (B9, 2026-11-26) */
 .rsub .rvoice{margin:0;text-align:left}
 /* 「太简单」 at the line's right end: grey, not bold; a 32-px box (99-tap.css makes it 44 to a finger) set low, so the line stays 18 px */
-.rsub button.easy-btn{pointer-events:auto;flex:none;min-height:32px;min-width:32px;margin:-3px 0 -11px;padding:3px 2px 0;align-items:flex-start;font-size:13px;line-height:18px;font-weight:400;color:var(--muted)}  /* the word on the note's line, the box hanging below */
+.rsub button.easy-btn{pointer-events:auto;flex:none;min-height:32px;min-width:32px;margin:-3px 0 -11px;padding:3px 2px 0;align-items:flex-start;font-size:var(--t-note);line-height:18px;font-weight:400;color:var(--muted)}  /* the word on the note's line, the box hanging below */
 .rsub button.easy-btn::after{top:auto;bottom:-19px;height:44px;transform:translateX(-50%)}  /* its 44 px hang down from under 简|详 (which keep theirs), 16 px onto the card's top edge */
 .rtop .undo:disabled{color:var(--muted);opacity:.5;cursor:default}
 .ractions{display:grid;gap:10px}
@@ -32,7 +32,7 @@
 .wd-head{display:grid;justify-items:center;gap:0;text-align:center;margin-top:4px}
 .wd-head .word{font-size:34px;line-height:1.15}
 .wd-head .ph{font-family:var(--serif);color:var(--muted)}
-.wd-meta{color:var(--muted);font-size:13px;text-align:center}
+.wd-meta{color:var(--muted);font-size:var(--t-note);text-align:center}
 .say-pair{display:inline-flex;align-items:center;gap:2px}  /* 查词's AI 讲解: the speaker and 「AI 合成」 */
 /* the top bar is see-through (80-flat.css); in review a long answer scrolls under it, so there it has the page's colour (B2) */
 body.reviewing .bar{background:var(--bg)}

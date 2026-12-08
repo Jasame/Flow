@@ -3,7 +3,7 @@
 /* the route: one metro line per level */
 .route{display:grid;gap:22px}
 .rband-h{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
-.rband-h b{font-size:18px}
+.rband-h b{font-size:calc(18px*var(--tz))}
 .rline{list-style:none;margin:0;padding:0}
 .rnode{position:relative}
 .rnode::before{content:"";position:absolute;left:19px;top:0;bottom:0;width:3px;border-radius:2px;background:var(--line2);transform-origin:top;transform:scaleY(0);transition:transform .35s var(--ease) var(--d,0ms)}
@@ -17,17 +17,17 @@
 .rnode .dot{position:relative;z-index:1;width:16px;height:16px;margin-left:4px;border-radius:50%;background:var(--paper);box-shadow:0 0 0 2px var(--line2)}
 .rnode.lit .dot{background:var(--c);box-shadow:0 0 0 2px var(--c)}
 .rnode.st-watch .dot{background:var(--c);box-shadow:0 0 0 2px var(--c)}
-.rnode .t{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15px;font-weight:600;min-width:0}
-.rnode .go{color:var(--muted);font-size:20px}
-.here-tag{font-size:12px;font-weight:700;color:var(--on-fill);background:var(--fill);border-radius:999px;padding:1px 8px}
-.rnode .due-tag{font-size:12px;border-radius:999px;padding:1px 8px;background:var(--amber-soft)}
+.rnode .t{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--t-body);font-weight:600;min-width:0}
+.rnode .go{color:var(--muted);font-size:calc(20px*var(--tz))}
+.here-tag{font-size:var(--t-tag);font-weight:700;color:var(--on-fill);background:var(--fill);border-radius:999px;padding:1px 8px}
+.rnode .due-tag{font-size:var(--t-tag);border-radius:999px;padding:1px 8px;background:var(--amber-soft)}
 .rnode.here a{background:var(--green-soft)}
 .rnode.here .dot{animation:here 1.8s var(--ease) infinite}
 @keyframes here{0%{box-shadow:0 0 0 2px var(--green),0 0 0 2px var(--green-soft);box-shadow:0 0 0 2px var(--green),0 0 0 2px color-mix(in srgb,var(--green) 40%,transparent)}70%{box-shadow:0 0 0 2px var(--green),0 0 0 12px transparent}100%{box-shadow:0 0 0 2px var(--green),0 0 0 2px transparent}}
 @media (hover:none){.rnode a:hover{background:none}.rnode.here a:hover{background:var(--green-soft)}}
 /* a point's page: the Chinese-speaker trap and the points it connects to */
 .l1{display:grid;gap:8px;padding:14px 16px;border-radius:14px;background:var(--sunk)}
-.l1-rows{display:grid;gap:6px;font-size:15px}
+.l1-rows{display:grid;gap:6px;font-size:var(--t-body)}
 .l1-rows .zh{display:flex;gap:8px;align-items:baseline}
 .l1-rows .bad{color:var(--red);text-decoration:line-through;text-decoration-thickness:1px}
 .l1-rows .bad span{text-decoration:none;display:inline-block}
@@ -60,7 +60,7 @@
   body.reviewing .mix .q{gap:8px}
   body.reviewing .mix .fb:empty{display:none}
   body.reviewing .mix .ans{padding-top:8px;padding-bottom:8px;min-height:44px}
-  body.reviewing .mix .h1{font-size:20px;line-height:1.3}
+  body.reviewing .mix .h1{font-size:calc(20px*var(--tz));line-height:1.3}
   body.reviewing .mix .kicker{margin-bottom:2px}
   body.reviewing .mix .howto{padding-top:9px;padding-bottom:9px}
   body.reviewing .mix>div:first-child>p.muted{display:none}
@@ -73,7 +73,7 @@
 .done-burst.all .done-ring{animation:pop .6s var(--ease-spring)}
 /* review: a reading question comes back with its passage */
 .passage-q{display:grid;gap:6px;padding:12px 14px;border-radius:12px;background:var(--sunk);text-align:left}
-.passage-q .ptext{margin:0;font-family:var(--serif);font-size:16px;line-height:1.7}
+.passage-q .ptext{margin:0;font-family:var(--serif);font-size:var(--t-body);line-height:1.7}
 .passage-q mark{background:var(--mark);border-radius:3px;padding:0 2px}
 .num-in{width:96px;min-height:44px}
 @media (prefers-reduced-motion:reduce){.rnode::before{transition:none;transform:none}.rnode.here .dot,.pop-in,.node-chip.lit-up{animation:none}}

@@ -2,14 +2,14 @@
 /* 今日: under the plan's title, one line (never a card) */
 .sprint-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:6px;text-decoration:none;color:var(--ink2);min-height:32px}
 .sprint-line b{color:var(--green-ink)}
-.sprint-line .pace{padding:1px 8px;border-radius:99px;background:var(--green-soft);color:var(--green-ink);font-size:12.5px}
+.sprint-line .pace{padding:1px 8px;border-radius:99px;background:var(--green-soft);color:var(--green-ink);font-size:var(--t-note)}
 .sprint-line.behind .pace{background:var(--amber-soft);color:var(--amber)}
 
 /* the hub */
 .sp-when{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:4px 0 0}
 .sp-when .link{min-height:32px}
 .sp-pace{display:grid;gap:8px;padding:16px;border-left:4px solid var(--line2)}
-.sp-pace h2{margin:0;font-size:17px}
+.sp-pace h2{margin:0;font-size:calc(17px*var(--tz))}
 .sp-pace p{margin:0}
 .sp-pace.st-on_time,.sp-pace.st-done{border-left-color:var(--green)}
 .sp-pace.st-behind,.sp-pace.st-other_book,.sp-pace.st-no_plan,.sp-pace.st-past{border-left-color:var(--amber)}
@@ -42,7 +42,7 @@
 .chip[aria-checked=true]{border-color:var(--green);background:var(--green-soft);color:var(--green-ink);font-weight:600}
 
 /* dates */
-.plan-exam input[type=date],#sheetCard input[type=date]{width:100%;max-width:280px;min-height:46px;padding:8px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--paper);font-size:16px}
+.plan-exam input[type=date],#sheetCard input[type=date]{width:100%;max-width:280px;min-height:46px;padding:8px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--paper);font-size:var(--t-body)}
 .plan-exam{margin-top:4px}
 
 /* one question type */
@@ -54,22 +54,22 @@
 .xt .gap .gv{font-family:var(--sans);font-size:.92em;color:var(--green-ink)}
 .xt-bank{display:grid;gap:8px;padding:14px}
 .xt-banklist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.xt-banklist li{display:flex;gap:10px;align-items:baseline;font-family:var(--serif);font-size:16px;line-height:1.5}
-.xt-banklist .k{font:700 14px var(--sans);color:var(--ink2);min-width:1.8em;flex:none}
+.xt-banklist li{display:flex;gap:10px;align-items:baseline;font-family:var(--serif);font-size:var(--t-body);line-height:1.5}
+.xt-banklist .k{font:700 var(--t-sub) var(--sans);color:var(--ink2);min-width:1.8em;flex:none}
 .xt-banklist.words{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 12px}
 .xt-banklist li.used span:last-child{color:var(--muted)}
 .xt-banklist li.used .k::after{content:' ✓';color:var(--green-ink)}
 .xt-para{display:grid;gap:6px}
 .xt-para>.row{gap:10px;align-items:center}
 .xt-para>.row>b,.xt-para>p>b,p.xt-para>b{font-family:var(--sans);color:var(--green-ink)}
-.xt-q .prompt{font-family:var(--serif);font-size:16.5px;line-height:1.55}
+.xt-q .prompt{font-family:var(--serif);font-size:calc(16.5px*var(--tz));line-height:1.55}
 .xt-opts{display:grid;gap:6px}
 .xt-letters{display:flex;flex-wrap:wrap;gap:6px}
 .xt-letters .ans{min-width:44px;min-height:44px;justify-content:center;padding:8px 0;font-family:var(--sans);font-weight:600}
 .xt-tf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.xt-tf .ans{justify-content:center;text-align:center;padding:10px 4px;font:600 13.5px var(--sans);min-height:44px}
+.xt-tf .ans{justify-content:center;text-align:center;padding:10px 4px;font:600 var(--t-sub) var(--sans);min-height:44px}
 .xt-words{display:flex;flex-wrap:wrap;gap:6px}
-.xw{min-height:36px;min-width:32px;padding:4px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--paper);font-family:var(--serif);font-size:16px}
+.xw{min-height:36px;min-width:32px;padding:4px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--paper);font-family:var(--serif);font-size:var(--t-body)}
 .xw.chosen{border-color:var(--amber);background:var(--amber-soft);box-shadow:inset 0 0 0 1px var(--amber)}
 .xt-pick .ans{width:100%}
 .xt-pick .ans .tiny{display:block}

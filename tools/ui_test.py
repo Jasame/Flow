@@ -312,8 +312,8 @@ def run_device(pw, dev, opts):
       mins: [...document.querySelectorAll('#view .ex-row .m')].every(m => /^约 \\d+ 分钟 ›$/.test(m.textContent)), greens: document.querySelectorAll('#view .btn.primary').length,
       invite: !!document.getElementById('exInvite'), wide: document.scrollingElement.scrollWidth - innerWidth }; }""")
     if not ev['hub']:
-        check(dev, 'exam: the note under the title as it was (12 px), the exams in one white card with 「约 N 分钟 ›」, 设定我的考试 the one green button',
-              ev['note'] and '不是真题' in ev['note'][0] and ev['note'][1] == '12px' and ev['cards'] == 1 and ev['rows'] >= 7 and ev['mins']
+        check(dev, 'exam: the note under the title in the small-sentence size (13 px), the exams in one white card with 「约 N 分钟 ›」, 设定我的考试 the one green button',
+              ev['note'] and '不是真题' in ev['note'][0] and ev['note'][1] == '13px' and ev['cards'] == 1 and ev['rows'] >= 7 and ev['mins']
               and ev['invite'] and ev['greens'] == 1 and ev['wide'] <= 0, ev)
     go(pg, '#/exam/cet4')
     ex = pg.evaluate("""() => { const c = document.querySelector('#view .ex-row[aria-pressed=true]'), d = document.getElementById('examCur');
@@ -5522,15 +5522,15 @@ def review_side_run(pw):
         mst = pg.evaluate("[...document.querySelectorAll('#clist .xrow .st')].map(x => [x.textContent.trim(), x.firstChild && x.firstChild.nodeType === 3 ? x.firstChild.textContent : ''])")
         check(dev, '错题本: the mistake due says 该复习了 (not 待学), its words in a text of their own', mst == [['该复习了 ›', '该复习了']], mst)
         # 练习记录 (B9's sheet A): the mistake came from an essay two days ago; its sheet ends with one grey line
-        # 「来自 … · 作文批改：… ›」 (44 px to tap, 13.5 px, muted) that closes the sheet and opens #/history/<id>
+        # 「来自 … · 作文批改：… ›」 (44 px to tap, 14.5 px, muted) that closes the sheet and opens #/history/<id>
         FROM_JS = """() => { const a = document.querySelector('#sheetCard .from-line, #view .from-line'); if (!a) return null; const r = a.getBoundingClientRect(), st = getComputedStyle(a);
           return { text: a.textContent.replace(/\\s+/g, ' ').trim(), href: a.getAttribute('href'), h: Math.round(r.height), size: st.fontSize, last: a === a.parentElement.lastElementChild }; }"""
         pg.click('#clist .xrow'); pg.wait_for_selector('#sheetCard .from-line', timeout=5000)
         fl = pg.evaluate(FROM_JS)
         pg.screenshot(path=str(OUT / 'mistake-sheet-from.png'))
         d2 = __import__('datetime').date.fromtimestamp(time.time() - 2 * 86400)
-        check(dev, '错题本 → a mistake: the last line says where it came from (来自 <day> · 作文批改：<title> ›), 44 px high, 13.5 px',
-              fl and fl['text'].startswith(f'来自 {d2.month}月{d2.day}日 · 作文批改：') and fl['text'].endswith(' ›') and fl['href'].startswith('#/history/j') and fl['h'] >= 44 and fl['size'] == '13.5px' and fl['last'], fl)
+        check(dev, '错题本 → a mistake: the last line says where it came from (来自 <day> · 作文批改：<title> ›), 44 px high, 14.5 px',
+              fl and fl['text'].startswith(f'来自 {d2.month}月{d2.day}日 · 作文批改：') and fl['text'].endswith(' ›') and fl['href'].startswith('#/history/j') and fl['h'] >= 44 and fl['size'] == '14.5px' and fl['last'], fl)
         pg.click('#sheetCard .from-line'); pg.wait_for_timeout(400)
         gone = pg.evaluate("[location.hash, document.getElementById('sheet').hidden]")
         check(dev, '「来自 … ›」 closes the sheet and opens that record', gone[0] == fl['href'] and gone[1], gone)

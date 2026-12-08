@@ -1,7 +1,7 @@
 /* ---------- 精听's bar in two rows (the user's pick, 2026-12-01): where it is, 「AI 合成」, ✕ / the progress line / 1×, 上一句,
    play, 下一句, 单句循环, 👁. Only its inside: where it sits is the shell's (97-listen-speak.css, B8) ---------- */
 .mini-player.docked.two{flex-direction:column;align-items:stretch;gap:0;border-radius:22px;padding:6px 8px}
-.mp-top{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 6px;font-size:13px}
+.mp-top{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 6px;font-size:var(--t-note)}
 .mp-top .pos{flex:1 1 auto;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .mp-top .one{white-space:nowrap;font-weight:600;color:var(--green)}
 .mp-top .one[hidden]{display:none}

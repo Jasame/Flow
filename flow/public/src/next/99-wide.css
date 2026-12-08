@@ -63,7 +63,7 @@
   .ss-list{display:grid;gap:2px}
   .ss-row{display:grid;gap:1px;justify-items:start;text-align:left;min-height:44px;padding:7px 8px;border:0;border-radius:10px;background:none}
   .ss-row:hover{background:var(--sunk)}
-  .ss-row .term{font-family:var(--serif);font-size:16.5px;font-weight:600}
+  .ss-row .term{font-family:var(--serif);font-size:calc(16.5px*var(--tz));font-weight:600}
   body.side-sheet,body.side-aside{padding-right:var(--panel)}
   body.side-sheet .selbar,body.side-sheet .toast,body.side-sheet .easy-bar,body.side-sheet .mini-player,body.side-sheet .mini-player.docked,
   body.side-sheet .sv-wait,body.side-sheet.docked #lsPrep:not([hidden]),

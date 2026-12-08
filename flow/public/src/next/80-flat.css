@@ -62,29 +62,29 @@ input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,input[
 
 /* Chinese summaries read better in the sans face; serif stays for English text */
 .hero .preview,.mini .p{font-family:var(--sans)}
-.hero .preview{font-size:16px;line-height:1.65;color:var(--ink2)}
-.mini .p{font-size:14.5px}
+.hero .preview{font-size:var(--t-body);line-height:1.65;color:var(--ink2)}
+.mini .p{font-size:var(--t-sub)}
 
 /* home: one clear next action, then the plan as plain rows */
 .greet{display:block;margin-bottom:4px;color:var(--ink2)}
 .today-plan{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}  /* the column never wider than the screen: a long grey line is cut, not widening it */
 .ring{--p:0%;flex:none;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;
   background:radial-gradient(closest-side,var(--bg) 78%,transparent 80% 100%),conic-gradient(var(--green) var(--p),var(--line) 0)}
-.ring b{font-size:13.5px;font-variant-numeric:tabular-nums}
-.go-next{min-height:56px;font-size:17px;border-radius:16px;justify-content:space-between;padding:0 20px;box-shadow:0 6px 18px rgba(0,0,0,.12);box-shadow:0 6px 18px color-mix(in srgb,var(--green) 28%,transparent)}
-.go-next span{font-size:20px}
+.ring b{font-size:var(--t-sub);font-variant-numeric:tabular-nums}
+.go-next{min-height:56px;font-size:calc(17px*var(--tz));border-radius:16px;justify-content:space-between;padding:0 20px;box-shadow:0 6px 18px rgba(0,0,0,.12);box-shadow:0 6px 18px color-mix(in srgb,var(--green) 28%,transparent)}
+.go-next span{font-size:calc(20px*var(--tz))}
 .tp-done{display:flex;align-items:center;gap:12px}.tp-done .done-ring{width:44px;height:44px;margin:0}
 .plist{display:grid;gap:2px;background:var(--paper);border-radius:var(--r);padding:6px}
 .prow{display:grid;grid-template-columns:32px minmax(0,1fr) 14px;gap:12px;align-items:center;padding:12px 10px;border-radius:12px;text-decoration:none;color:inherit}
 .prow:hover{background:var(--sunk)}
-.prow .num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13.5px;background:var(--sunk);color:var(--muted)}
+.prow .num{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:var(--t-sub);background:var(--sunk);color:var(--muted)}
 .prow.next .num{background:var(--fill);color:var(--on-fill)}
 .prow.next b{color:var(--green-ink)}
 .prow.done .num{background:var(--green-soft);color:var(--green-ink)}
 .prow.done b{color:var(--muted);font-weight:600}
 .prow .t{display:grid;gap:2px;min-width:0}
-.prow .t b{font-size:15.5px}
-.prow .go{color:var(--muted);font-size:20px}
+.prow .t b{font-size:var(--t-body)}
+.prow .go{color:var(--muted);font-size:calc(20px*var(--tz))}
 .hero{display:grid;gap:10px}
 .hero .go-next{margin-top:4px}
 @media (hover:none){.prow:hover{background:none}}
@@ -97,7 +97,7 @@ body.reviewing{touch-action:pan-y pinch-zoom}
   body.reviewing .tabs{display:none}
   body.reviewing .review:not(.q){display:flex;flex-direction:column;flex:1 0 auto;gap:14px}
   body.reviewing .review:not(.open-card):not(.q) .choice{margin-top:auto}
-  body.reviewing .choice button{min-height:64px;font-size:16.5px}
+  body.reviewing .choice button{min-height:64px;font-size:calc(16.5px*var(--tz))}
 }
 /* 复习 on every screen, phones, tablets and computers alike, in the browser and in the apps (the owner, 2026-11-28, on a
    Mac and other devices: 「下面认不认识那个栏目要固定，中间可以上下滑动」; the buttons had been at the bottom on phones only,
