@@ -15,6 +15,14 @@
 .grow-row .t{flex:1;min-width:0;font-size:var(--t-body)}
 .grow-row b{flex:none;font-size:var(--t-body);font-weight:600;font-variant-numeric:tabular-nums}
 .grow-row .d{flex:none;width:64px;text-align:right;font-variant-numeric:tabular-nums}
+/* the number at the right edge of the row, the change from last month (when there is one) right under it: the numbers
+   line up on the right whether a row has a change or not (B8's comfort audit 15) */
+.gtile.grow-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"i t b" "i t d";row-gap:0}
+.grow-row>.fi{grid-area:i}
+.grow-row .t{grid-area:t}
+.grow-row b{grid-area:b;justify-self:end}
+.grow-row .d{grid-area:d;justify-self:end;width:auto}
+.grow-row .d:empty{display:none}
 .grow-miles{padding:16px 18px 6px}
 .grow-miles h2{margin:0;font-size:calc(17px*var(--tz));font-weight:600}
 .grow-miles .miles{gap:0;margin-top:2px}
