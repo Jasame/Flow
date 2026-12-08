@@ -19,22 +19,54 @@
 
   /* ---------- utilities ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  // 「AI 生成」标识（2026-11-25，《人工智能生成合成内容标识办法》）：AI 写的、给学员看的内容都带它，样式在 99-ai-mark.css。
-  // aiMark(note)：放在一块内容最上面的一行，note 是后面的一句小字（可省），如「未经人工审核」；aiTag()：卡片信息行里的小标签。
-  // 全英文界面: the small tag in an info line stays 「AI 生成」 (D2: Chinese first; where both do not fit, the Chinese alone);
-  // on the line above AI content (aiMark) it reads 「AI 生成 · AI-generated」. Its title is in the page's language.
-  function aiTag() { return aiPill(' translate="no"'); }
-  function aiPill(attrs) { return `<span class="ai-mark"${attrs} title="${zhEn('这部分由人工智能生成，可能有错，仅供参考', 'Written by AI. It may be wrong; use it as a guide only')}">AI 生成</span>`; }
-  // 合成的声音（文章录音、AI 朗读、AI 角色和考官的话、单词和例句读音）：《标识办法》要求合成人声在交互界面上有显著提示。
-  // 2026-11-25 用户：提示要有，但不抢眼——不再每个喇叭旁边一个胶囊，一页一行小灰字，按播放时它和播放键在同一屏（语流 B7 的最低
-  // 要求：不用点开就看得见、≥12px、浅色深色对比度 ≥4.5、字里有「AI」和「合成」或者「AI 朗读」）。aiVoiceNote(text, tag, cls)：
-  // 这一行（样式在 99-ai-mark.css）；喇叭多、页面要滚动的地方（例句、长单词表）每个喇叭再加一个 aiBadge()，读屏的名字写「（AI 朗读）」。
-  // 每个会放合成声音的页面部分都要调用 aiVoiceNote（tests/test_ai_mark.py 查）。
-  function aiVoiceNote(text, tag, cls) { tag = tag || 'p'; return `<${tag} class="ai-voice-note${cls ? ' ' + cls : ''}" title="这段声音由人工智能合成，不是真人录音">${esc(text || '读音由 AI 合成')}</${tag}>`; }
+  // AI 标识（《人工智能生成合成内容标识办法》；用户 2026-12-08「去掉所有ai标识，改更简洁的方式」，D2 定的最小合规形式，
+  // 共享笔记 ai-label/d2.md）：AI 写的内容旁边一个小灰字角标「AI生成」，AI 合成的声音旁边「AI合成」，不再写整句；角标一直看得见，
+  // 跟在标题或文字后面同一行，一块全是 AI 的内容只标一次。整句说明在角标的 title 和读屏名字里：电脑上悬停，手机上点一下弹出小气泡
+  // （下面的 click 处理，样式在 99-ai-mark.css）。必须留整句的：和 AI 对话的入口（aiPartner），分数「不是官方成绩」那句。
+  // aiTag(tip)：信息行里的角标，tip 换掉默认的那句；aiMark(note)：一块 AI 内容上面的角标，note 接在说明后面；aiVoiceNote(text)：
+  // 合成声音的角标（text 留作代码里的说明，气泡用统一的一句）；aiBadge()：喇叭右上角的「AI」，读屏读按钮名字里的「（AI 朗读）」。
+  // 每个放合成声音的页面部分都要调用 aiVoiceNote 或 aiPartner，每个显示 AI 内容的都要有 aiTag / aiMark（tests/test_ai_mark.py 查）。
+  function aiChip(cls, label, tip, tag) {
+    tag = tag || 'span';
+    return `<${tag} class="${cls}" role="note" tabindex="0" title="${esc(tip)}" aria-label="${esc(label + zhEn('：', ': ') + tip)}">${esc(label)}</${tag}>`;
+  }
+  const aiGen = () => zhEn('AI生成', 'AI-generated');
+  const aiSays = () => zhEn('这段由 AI 生成，仅供参考，可能有错。', 'Written by AI. It may be wrong; use it as a guide only.');
+  function aiTag(tip) { return aiChip('ai-mark', aiGen(), tip ? zhEn(tip) : aiSays()); }
+  function aiPill() { return aiTag(); }
+  function aiVoiceNote(text, tag, cls) {
+    return aiChip('ai-voice-note' + (cls ? ' ' + cls : ''), zhEn('AI合成', 'AI voice'), zhEn('这个声音由 AI 合成，不是真人录音。', 'This voice is made by AI, not recorded by a person.'), tag === 'p' || !tag ? 'span' : tag);
+  }
   function aiBadge() { return '<i class="ai-badge" aria-hidden="true">AI</i>'; }
   // a speaker in a list of many (单词表、对比的句子、用得上的说法、改写的几种说法): 「（AI 朗读）」 in its name, a faint 「AI」 on it
   function sayIcon(attrs, label) { return `<button class="icon-btn has-ai" type="button" ${attrs} aria-label="${esc(label)}（AI 朗读）">${ICON.speak}${aiBadge()}</button>`; }
-  function aiMark(note) { return `<div class="ai-line">${aiPill('')}${note ? `<span>${esc(note)}</span>` : ''}</div>`; }
+  function aiMark(note) { return `<div class="ai-line">${aiChip('ai-mark', aiGen(), note ? aiSays() + zhEn('（', ' (') + zhEn(note) + zhEn('）', ')') : aiSays())}</div>`; }
+  // a score AI gave (发音分、评分): the sentence that it is an estimate stays in full by the badge (D2: every result says so)
+  function aiScoreNote(note) { return `<div class="ai-line ai-score">${aiTag()}<span>${esc(note)}</span></div>`; }
+  // talking with AI (口语场景、模拟考官、用出来里的对话): the first screen says it in a whole sentence (D2: a badge alone is not clear
+  // enough for a simulated person and a synthetic voice); the messages after it need no badge each
+  function aiPartner() { return `<div class="ai-line ai-partner">${aiTag()}<span>${zhEn('对面是 AI，不是真人；声音由 AI 合成。', 'You are talking with AI, not a person; the voice is made by AI.')}</span></div>`; }
+  // the bubble: a tap (or Enter) on a 「AI」 shows what it stands for under it for a few seconds; one at a time. Inside a link
+  // or a button the tap stays theirs (经规范检查 opens its guide section; the title still says it on a computer).
+  (function aiTips() {
+    let tip = null, timer = 0;
+    const hide = () => { if (tip) { tip.remove(); tip = null; } clearTimeout(timer); };
+    const show = el => {
+      hide();
+      tip = document.createElement('div'); tip.className = 'ai-tip'; tip.setAttribute('role', 'tooltip');
+      tip.textContent = el.getAttribute('title') || '';
+      document.body.appendChild(tip);
+      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+      const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+      const y = r.bottom + 6 + h > innerHeight - 8 ? r.top - h - 6 : r.bottom + 6;
+      tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(y) + 'px';
+      timer = setTimeout(hide, 5000);
+    };
+    const chip = t => { const el = t && t.closest && t.closest('.ai-mark,.ai-voice-note'); return el && !el.parentElement.closest('a,button') ? el : null; };
+    document.addEventListener('click', e => { const el = chip(e.target); if (!el) { hide(); return; } e.preventDefault(); e.stopPropagation(); if (tip && tip.textContent === el.getAttribute('title')) hide(); else show(el); }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); else if (e.key === 'Enter') { const el = chip(e.target); if (el) { e.preventDefault(); show(el); } } });
+    addEventListener('scroll', hide, { passive: true }); addEventListener('hashchange', hide);
+  })();
   function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
   function rid(prefix) { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }

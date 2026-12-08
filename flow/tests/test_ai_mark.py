@@ -27,16 +27,21 @@ def calls(text, path):
 class AiMarkTests(unittest.TestCase):
     def test_the_mark_and_its_style_exist(self):
         head = (SRC / '00-head.js').read_text(encoding='utf-8')
-        self.assertIn('function aiTag()', head)
+        self.assertIn('function aiTag(tip)', head)
+        self.assertIn('function aiPartner()', head)
         self.assertIn('function aiMark(note)', head)
-        self.assertIn('>AI 生成<', head)
+        # 2026-12-08 (the user: 「去掉所有ai标识，改更简洁的方式」): one small 「AI」, what it means in its title / aria-label
+        # the badge itself says 「AI生成」 / 「AI合成」 (D2: 「AI」 alone is not enough); the sentence is in its title and aria-label
+        self.assertIn("zhEn('AI生成', 'AI-generated')", head)
+        self.assertIn("zhEn('AI合成', 'AI voice')", head)
+        self.assertIn('title="${esc(tip)}"', head)
         # synthesized voices (2026-11-25): one grey line where they play, a faint 「AI」 on each of many speakers
         self.assertIn('function aiVoiceNote(text, tag, cls)', head)
         self.assertIn('function aiBadge()', head)
         css = (SRC / '99-ai-mark.css').read_text(encoding='utf-8')
-        self.assertIn('.ai-mark{', css)
+        self.assertIn('.ai-mark,.ai-voice-note{', css)  # one chip for both (2026-12-08)
+        self.assertIn('.ai-tip{', css)  # the bubble a tap opens on a phone
         self.assertIn('.ai-line{', css)
-        self.assertIn('.ai-voice-note{', css)
         self.assertIn('.ai-badge{', css)
 
     def test_every_part_that_plays_a_synthetic_voice_says_so(self):
@@ -50,7 +55,7 @@ class AiMarkTests(unittest.TestCase):
             if not plays.search(text):
                 continue
             checked += 1
-            if 'aiVoiceNote(' not in text:
+            if 'aiVoiceNote(' not in text and 'aiPartner(' not in text:  # aiPartner's sentence says the voice is AI
                 missing.append(part.name)
         self.assertGreater(checked, 10)
         self.assertEqual(missing, [], '这些页面会放合成的声音，但没有「AI 合成」提示（aiVoiceNote）')
@@ -66,8 +71,8 @@ class AiMarkTests(unittest.TestCase):
                 self.assertTrue('AI 朗读' in t or ('AI' in t and '合成' in t), f'{part.name}: 「{t}」')
         self.assertGreater(len(said), 15)
         css = (SRC / '99-ai-mark.css').read_text(encoding='utf-8')
-        size = re.search(r'\.ai-voice-note\{[^}]*font-size:(\d+)px', css)
-        self.assertTrue(size and int(size.group(1)) >= 12, 'the line is at least 12px')
+        size = re.search(r'\.ai-mark,\.ai-voice-note\{[^}]*font:\d+ (\d+)px', css)
+        self.assertTrue(size and int(size.group(1)) >= 12, 'the 「AI」 is at least 12px')
         badge = re.search(r'\.ai-badge\{[^}]*font:\d+ (\d+)px', css)
         self.assertTrue(badge and int(badge.group(1)) >= 10, 'the badge is at least 10px')
 
@@ -81,7 +86,7 @@ class AiMarkTests(unittest.TestCase):
             if not used or part.name in SHOWS_NOTHING:
                 continue
             checked += 1
-            if not re.search(r'\bai(Mark|Tag)\(', text):
+            if not re.search(r'\bai(Mark|Tag|ScoreNote|Partner)\(', text):  # each carries the 「AI生成」 badge
                 missing.append(f'{part.name}: {used}')
         self.assertGreater(checked, 5)
         self.assertEqual(missing, [], '这些页面用了 AI 接口，但没有「AI 生成」标识')

@@ -47,7 +47,7 @@
     function dialogMode() {
       const hist = [];
       pane.innerHTML = `${outTabs('dialog')}<div class="card flat task stack-s"><b${m.speaking_task ? ' data-zh' : ''}>${esc(m.speaking_task || '围绕这篇的话题和 AI 聊几句')}</b>
-          <div class="ai-line">${aiTag()}<span>对话里的另一方由 AI 扮演</span>${aiVoiceNote('AI 朗读', 'span')}</div><span class="muted small">AI 扮演情景里的另一方。可以打字或说，每说一句它会顺手纠正；聊 4–6 轮后点「结束并总结」。</span></div>
+          ${aiPartner()}<span class="muted small">AI 扮演情景里的另一方。可以打字或说，每说一句它会顺手纠正；聊 4–6 轮后点「结束并总结」。</span></div>
         <div class="chat" id="chat" data-ex-block></div>
         <div id="dlgIn" class="stack-s" hidden><div class="tiny muted" id="dlgHint"></div>
           <div class="chat-in"><textarea id="dlgText" rows="2" maxlength="480" lang="en" enterkeyhint="send" placeholder="用英文回答…"></textarea>${recBtn('dlgMic', '说出来')}<button class="btn primary" id="dlgSend">发送</button></div>
@@ -222,7 +222,7 @@
     function renderResult(r, yours, remaining) {
       const box = pane.querySelector('#result');
       const same = r.corrected.trim() === yours.trim();
-      box.innerHTML = `<div class="result enter" data-ex-block><div class="ai-line">${aiTag()}<span>批改由 AI 生成，仅供参考</span>${aiVoiceNote('AI 朗读', 'span')}</div>
+      box.innerHTML = `<div class="result enter" data-ex-block><div class="ai-line">${aiTag('批改由 AI 生成，仅供参考。')}${aiVoiceNote('AI 朗读', 'span')}</div>
         <div class="card verdict ${esc(r.verdict)}"><span class="dot"></span><div data-ex>${esc(r.summary)}</div></div>
         <div class="card compare"><div class="kicker">${same ? '你写的已经是对的' : '改对之后'}</div>
           ${same ? '' : `<div class="yours">${esc(yours)}</div>`}<div class="fixed">${esc(r.corrected)} ${sayIcon(`data-say-text="${esc(r.corrected)}"`, '朗读')}</div>

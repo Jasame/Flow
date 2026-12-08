@@ -51,7 +51,7 @@
 .tv-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:0;border:0;background:none;font:inherit;font-size:15.5px;color:var(--ink);text-align:left;text-decoration:none;cursor:pointer}
 .tv-row .t{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-row .m{flex:1 1 auto;min-width:0;text-align:right;font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tv-row .m .ai-mark{font-size:13.5px;font-weight:400;line-height:inherit;vertical-align:baseline;color:inherit}
+.tv-row .m .ai-mark{line-height:inherit;vertical-align:baseline}
 .tv-row.named .t,.tv-row .m.tm{flex-shrink:0}  /* a name stays whole, and so does a time: the other side gives way */
 .tv-row.done{color:var(--muted)}
 .line-row .lc-body{display:none;padding:4px 0 16px}
