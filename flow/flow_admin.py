@@ -45,7 +45,7 @@ VIEWER_GET = {'/me', '/overview', '/learning', '/survey/definition', '/survey/su
               '/funnel', '/cohorts', '/content', '/books', '/ai', '/ai/samples', '/tasks', '/announcements'}
 ADMIN_GET = {'/users', '/survey/responses', '/survey/export.csv', '/errors', '/log', '/feedback', '/feedback/image',
              '/learners', '/learner', '/export/learners.csv', '/export/materials.csv', '/export/ai.csv',
-             '/classes', '/class', '/export/classes.csv', '/teacher-links', '/beta-invites', '/beta-tests', '/ai-people', '/word-extras'}
+             '/classes', '/class', '/export/classes.csv', '/teacher-links', '/beta-invites', '/beta-tests', '/ai-people', '/word-extras', '/lookup-flagged'}
 CSV_EXPORTS = {'/export/learners.csv': ('learners', '学员'), '/export/materials.csv': ('materials', '材料'), '/export/ai.csv': ('ai', 'AI 用量'),
                '/export/classes.csv': ('classes', '班级试用人次')}
 ROLE_LABEL = {'admin': '管理员', 'viewer': '只看数据', 'system': '自动'}  # system: the site itself (privacy_service.purge_paused)
@@ -514,6 +514,8 @@ def console_get(c, path, one, op):
         return cd.ai_people(c)
     if path == '/word-extras':
         return word_extras_list(c, one('days', '7'))
+    if path == '/lookup-flagged':  # 查词的 AI 解释，学员点了「这条不对」先撤下的 (word_lookup, B7 每周看)
+        return {'items': __import__('word_lookup').flagged(c)}
 
 
 ACCOUNT_POSTS = {'/learner/disable', '/learner/signout', '/learner/staff', '/learner/teacher', '/learner/level', '/learner/daily-new'}
@@ -633,6 +635,16 @@ def console_post(c, path, data, op):
     # 单词搭配反馈 (word_extras, B7; B2's 「这条不对」): a row learners marked is taken down for everyone, or put back
     if path in ('/word-extras/take-down', '/word-extras/put-back'):
         return word_extras_post(c, path, data, op, who)
+    if path in ('/lookup-flagged/put-back', '/lookup-flagged/delete'):  # 查词: back on, or deleted to be written again
+        wl = __import__('word_lookup')
+        q, lg = str(data.get('q') or '')[:40], data.get('lang')
+        if lg not in ('zh', 'en'):
+            return {'error': '参数不正确'}, 400
+        n = (wl.put_back if path.endswith('put-back') else wl.remove)(c, q, lg)
+        if not n:
+            return {'error': '没有找到这一条'}, 404
+        log_action(c, op, 'lookup-back' if path.endswith('put-back') else 'lookup-delete', f'{wl.norm(q)} ({lg})')
+        return {'ok': True}, 200
     if path == '/settings/harmony-link':
         import app
         if app.CHANNEL != 'beta':

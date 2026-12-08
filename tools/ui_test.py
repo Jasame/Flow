@@ -5103,6 +5103,37 @@ def review_side_run(pw):
               len(posted) == 5 and sum('太简单？' in t for t in toasts) == 1 and '测词汇量' in next((t for t in toasts if '太简单？' in t), ''), [len(posted), toasts])
         check(dev, 'no script errors (先测再背)', not errs, errs[:3])
         ctx.close()
+        # 查词 (51-lookup.js, word_lookup.py): the box on 单词 offers words while typing; a form opens its word; a misspelling
+        # gets near words and 「让 AI 解释」 (served here); Chinese finds words; the last ones stay on this device, 清空 clears them
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); asked = []
+        pg.route('**/api/next/lookup/ai', lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={'ai': {'known': True, 'pos': ['v.'], 'senses': ['收到'], 'example': 'Did you recieve it?', 'translation': '你收到了吗？'}})))
+        pg.goto(BASE + '/#/cards', wait_until='load'); pg.wait_for_selector('#wpLookup .lk-in', timeout=8000)
+        pg.fill('#wpLookup .lk-in', 'comm'); pg.wait_for_selector('#wpLookup .lk-opt', timeout=6000)
+        opts = pg.evaluate("[...document.querySelectorAll('#wpLookup .lk-opt b')].map(b => b.textContent)")
+        pg.press('#wpLookup .lk-in', 'Enter'); pg.wait_for_timeout(200)
+        check(dev, '查词: the box on 单词 offers words starting with what is typed; Enter opens #/lookup/<词>',
+              opts and all(w.startswith('comm') for w in opts) and pg.evaluate('location.hash') == '#/lookup/comm', [opts, pg.evaluate('location.hash')])
+        go(pg, '#/lookup/cities'); pg.wait_for_selector('.lk-hw', timeout=8000)
+        e1 = pg.evaluate("({ hw: document.querySelector('.lk-hw').textContent, text: document.getElementById('lkOut').textContent, add: !!document.getElementById('lkAdd'), wide: document.documentElement.scrollWidth <= innerWidth })")
+        check(dev, '查词: a form opens its word (cities → city), says so, and offers 加入复习; nothing wider than the phone',
+              e1['hw'] == 'city' and '「cities」是 city 的变形' in e1['text'] and e1['add'] and e1['wide'], e1)
+        go(pg, '#/lookup/recieve'); pg.wait_for_selector('#lkAsk', timeout=8000)
+        near = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
+        pg.click('#lkAsk'); pg.wait_for_selector('.lk-ai', timeout=6000)
+        ai = pg.text_content('.lk-ai')
+        check(dev, '查词: a misspelling lists near words; 让 AI 解释 sends just the word and shows an AI-marked explanation with 这条不对',
+              'receive' in near and asked == [{'q': 'recieve'}] and 'AI 解释，仅供参考' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
+        go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
+        zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
+        go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)
+        recent = pg.evaluate("[...document.querySelectorAll('#lkRecent .chip')].map(b => b.textContent)")
+        pg.click('#lkClear'); pg.wait_for_timeout(200)
+        check(dev, '查词: Chinese finds words by meaning; the last words looked up are listed (this device only) and 清空 clears them',
+              'commute' in zh and recent[:2] == ['recieve', 'city'] and not pg.query_selector('#lkRecent') and pg.evaluate("localStorage.getItem('flow-lookup-recent')") is None, [zh[:5], recent])
+        check(dev, 'no script errors (查词)', not errs, errs[:3])
+        ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
         # in a browser nothing is called
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
