@@ -2021,3 +2021,10 @@
   - #700 查词 1.1：词卡上问 AI「这个词在这句里是什么意思」（内测版先上）（单词、开局和考试、后台和班级、AI、操作指南）
 - 自检：DEPLOYED，装了 11 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48028850598
+
+### b247 · 2026-12-08 17:45
+- main `db4ce1c`，构建 `f4e25d8`
+- 新合并的 PR（自 b246 起）：
+  - #715 写作批改：改好的句子和全文里点英文词弹词卡（查词 1.1）（开局和考试、操作指南）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48032481714
