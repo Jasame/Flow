@@ -62,7 +62,7 @@
           const needAge = !S.user.age || (S.user.age === 'u14' && !S.user.guardian);
           // the teacher's name stays as typed (「还没有指定」 comes from the server in the page's language)
           found.innerHTML = `<div class="card sunk cls-found"><b data-zh>${esc(r.name)}</b><span class="small muted">老师 <span translate="no">${esc(r.teacher)}</span></span></div>
-            ${r.teaching ? '<p class="small muted">你是这个班的老师，不用加入；在「我的班级」里看全班汇总。</p>' : `${needAge ? classAge(ageFields(S.user.age, S.user.guardian)) : ''}${phase1On() ? classShowAsk(S.user.username, S.user.age === 'u14' || needAge) : ''}<button class="btn primary" id="clsJoin" type="button">加入这个班</button>`}`;
+            ${r.teaching ? '<p class="small muted">你是这个班的老师，不用加入；在「我的班级」里看全班汇总。</p>' : `${needAge ? classAge(ageFields(S.user.age, S.user.guardian)) : ''}${phase1On() ? classShowAsk('', S.user.age === 'u14' || needAge) : ''}<button class="btn primary" id="clsJoin" type="button">加入这个班</button>`}`;
           found.hidden = false;
           if (needAge) bindAge(found, S.user.guardian);
           const ask = found.querySelector('#clsShow'); if (ask) bindShowAsk(ask);
@@ -144,7 +144,7 @@
   // the block itself: the name, then 〔同意〕〔先不〕 with neither chosen; under 14 a guardian's tick once 同意 is chosen
   function classShowAsk(alias, under14) {
     return `<div class="card sunk stack-s cls-show" id="clsShow"><b>老师想看到大家每周练没练</b><p class="small">${SHOW_TEXT}</p>
-      <label class="field">老师看到的称呼（可以写名字或昵称，默认是你的用户名）<input name="alias" type="text" maxlength="20" autocomplete="off" value="${esc(alias || '')}"></label>
+      <label class="field">老师看到的称呼（可以写名字或昵称，默认是你的用户名）<input name="alias" type="text" maxlength="20" autocomplete="off" placeholder="默认是你的用户名" value="${esc(alias || '')}"></label>
       <div class="row" role="group" aria-label="让老师看到我练没练"><button class="btn" type="button" data-show="1" aria-pressed="false">同意</button><button class="btn" type="button" data-show="0" aria-pressed="false">先不</button></div>
       ${under14 ? `<label class="checkline" id="clsShowG" hidden><input type="checkbox" name="show_guardian"><span>${SHOW_GUARD}</span></label>` : ''}</div>`;
   }
