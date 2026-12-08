@@ -2116,3 +2116,10 @@
   - #730 今日卡片视图：改目标提示整句折行（舒适度 M1）（今日和计划）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48089738350
+
+### b259 · 2026-12-08 23:23
+- main `102e164`，构建 `f62dc84`
+- 新合并的 PR（自 b258 起）：
+  - #734 CI：网站测试放回 MSI（撤回 #733，runner 已挂 tmpfs）（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48092828848
