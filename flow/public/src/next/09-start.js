@@ -34,7 +34,7 @@
     if (!S.meta || !S.meta.targets) S.meta = await api('/api/next/meta');
     const M = S.meta, cur = edit ? ((S.home && S.home.profile) || S.guest || {}) : {};
     // 学英语为了什么: more than one may be chosen (the user, 2026-11-26), up to three; the first is the main one (goal)
-    const st = { goals: (cur.goals && cur.goals.length ? cur.goals : cur.goal ? [cur.goal] : []).slice(0, 3), goal: '', exam: cur.exam || '', date: cur.exam_date || '', target: cur.target || '', level: cur.level || '',
+    const st = { band: ieltsBandOf(cur), goals: (cur.goals && cur.goals.length ? cur.goals : cur.goal ? [cur.goal] : []).slice(0, 3), goal: '', exam: cur.exam || '', date: cur.exam_date || '', target: cur.target || '', level: cur.level || '',
                  minutes: minutesSet(cur) ? cur.minutes : 0, themes: (cur.themes || []).slice(), days: cur.weekly_goal || 0,
                  identity: cur.identity || null, grade: cur.grade || null };
     let picked = !!cur.target;  // a target chosen by hand is not replaced by the suggestion
@@ -56,7 +56,7 @@
         <span class="l">${esc(g.label)}</span><span class="d">${esc((M.goal_hints || {})[g.id] || '')}</span><span class="main" hidden>主要</span></button>`).join('')}</div><span class="sr-only" id="wgMainNote">主要目标</span>
       <section class="stack-s" id="wgExam" aria-labelledby="wgExamH" hidden><h2 class="h3" id="wgExamH">准备哪个考试？</h2>
         <div class="chips" role="radiogroup" aria-labelledby="wgExamH">${M.exams.map(e => radio('exam', e.id, e.id === st.exam, esc(e.short))).join('')}</div>
-        <div class="stack-s" id="wgDate" hidden><label class="small" for="wgDateIn">考试日期（选填，不确定可以先空着）</label><input type="date" id="wgDateIn" min="${today}" value="${esc(st.date)}"></div></section>
+        <div class="stack-s" id="wgDate" hidden><label class="small" for="wgDateIn">考试日期（选填，不确定可以先空着）</label><input type="date" id="wgDateIn" min="${today}" value="${esc(st.date)}"></div></section>${ieltsTargetHTML(ieltsBandOf(cur), 'wgBand')}
       <section class="stack-s" aria-labelledby="wgTargetH"><h2 class="h3" id="wgTargetH">想达到什么水平？</h2>
         ${edit ? '' : `<button class="opt wg-zero" type="button" data-zero aria-pressed="false"><span class="l">${ZERO_START[0]}</span><span class="d">${ZERO_START[1]}</span></button>`}
         <div class="wg-targets" role="radiogroup" aria-labelledby="wgTargetH">${M.targets.map(t => radio('target', t.id, t.id === st.target,
@@ -79,6 +79,7 @@
           <button class="btn block" id="wgLogin" type="button" data-tap="welcome-login">已有账号？登录</button></div>
         <p class="tiny muted tc">不注册也能先学；注册以后，进度换手机、换电脑都在。</p>`}</div>
       </div>`;  // 认识语流 (#32) is in 我的 → 帮助 → 更多: 新手引导 v2 says what it said (one-time-list.md #3)
+    let bandSync = null;  // 雅思目标分 (42-ielts-target.js), wired below
     const sync = () => {
       if (!picked) st.target = suggest();
       if (!dayPicked) st.days = daysFor();
@@ -94,6 +95,7 @@
       const z = view.querySelector('[data-zero]'); if (z) z.setAttribute('aria-pressed', String(zero));
       view.querySelectorAll('[data-target]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.target === st.target)); b.querySelector('.rec').hidden = !st.goal || b.dataset.target !== suggest(); });
       document.getElementById('wgExam').hidden = !hasExam();
+      if (bandSync) { bandSync(); if (!hasExam()) document.getElementById('wgBand').hidden = true; }
       document.getElementById('wgDate').hidden = !hasExam() || !st.exam;
       document.getElementById('wgGo').disabled = !st.goals.length;
       // with an exam and no word plan yet, starting makes one on the exam's book (save_profile): said here first
@@ -112,6 +114,7 @@
       sync();
     });
     view.querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { st.exam = b.dataset.exam; sync(); });
+    bandSync = ieltsTargetWire(view, 'wgBand', st);  // 雅思目标分 (内测版): under the exam chips, for IELTS
     if (phase1On()) identityWire(view, st);  // 你现在是…… (09-identity.js; 第一期, the 内测版 only)
     view.querySelectorAll('[data-target]').forEach(b => b.onclick = () => { st.target = b.dataset.target; picked = true; zero = zero && st.target === 'A2'; sync(); });
     const zb = view.querySelector('[data-zero]'); if (zb) zb.onclick = () => { zero = !zero; if (zero) { st.target = 'A2'; picked = true; } sync(); };
@@ -129,7 +132,7 @@
       // the level: from the starting check if it was just taken; from 我的 as chosen (or kept); otherwise one band below the target
       const level = S.placed ? S.placed : edit ? st.level || below(st.target) : below(st.target);
       const source = S.placed ? 'placed' : edit && st.level === cur.level ? (cur.level_source || 'self') : edit && st.level ? 'self' : 'guess';
-      const prof = { goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, exam, exam_date: date, weekly_goal: st.days,
+      const prof = { ...ieltsTargetField({ ...st, exam }), goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, exam, exam_date: date, weekly_goal: st.days,
                      ...(st.minutes ? { minutes: st.minutes } : {}), ...(phase1On() ? { identity: st.identity, grade: st.grade } : {}) };
       try { await welcomeSave(prof, edit); } catch (x) { btn.disabled = false; toast(x.message); return; }
       if (phase1On()) TIPS.mark('identity');  // asked on this page (不想说 too): 今日 does not ask again

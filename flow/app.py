@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   __import__('word_extras').schema(c)  # AI 常用搭配和近义词 (单词详细模式)
   __import__('two_lines').schema(c)  # 听两句、答一句: the day's shared questions
   __import__('ai_quota').schema(c)  # each account's AI quota, set in a console; calls by task
+  __import__('word_lookup').schema(c)  # 查词: AI explanations kept for everyone, and each account's count a day
   __import__('recite').schema(c)  # 背稿: the texts being learnt, each paragraph's level, each recitation (the 内测版 only)
 def wrong_questions(c,uid):
  return c.execute('''SELECT q.id,q.topic,q.prompt,q.options,q.explanation,q.answer,a.selected FROM questions q
@@ -237,7 +238,8 @@ def session_info(u):
  # age/guardian: 年龄段 and a guardian's agreement under 14 (privacy_service): an account without a band is asked once.
  # teacher: a 老师账号 (teacher_service): its home is the teacher page, it makes classes and never joins one.
  # paths: 路径 × 场景 第一期 on (the 内测版 only; next_service.phase1); the page reads it as phase1On().
- return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
+ # ielts: 雅思备考 on (the 内测版 only; next_service.ielts); the page reads it as ieltsOn().
+ return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
 def verify(p,stored): return hmac.compare_digest(password(p,stored.split(':')[0]),stored)
 def topics(c):
  out=[]
@@ -363,6 +365,7 @@ class Handler(BaseHTTPRequestHandler):
  def phase1(self):
   # 路径 × 场景 第一期 on or off for this request (next_service.phase1: the 内测版; a UI test's cookie on its local server)
   nx=__import__('next_service');nx.phase1_use(self.cookie_value(nx.PHASE1_TEST_COOKIE) if nx.PHASE1_TEST_COOKIE else '')
+  nx.ielts_use(self.cookie_value(nx.IELTS_TEST_COOKIE) if nx.IELTS_TEST_COOKIE else '')  # 雅思备考, its own switch the same way
  def cookie_value(self,name):
   jar=SimpleCookie()
   try:jar.load(self.headers.get('Cookie',''))

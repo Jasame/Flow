@@ -44,7 +44,7 @@ SQUASH = re.compile(r'\s*\(#(\d+)\)$')  # GitHub 的「Squash and merge」：mai
 
 # 改动落在哪个区域：按 tools/README.md「Working agreement」里的区域负责人分。从上往下，第一个对上的算数。
 AREAS = [
-    ('单词', ['flow/vocab_*', 'flow/fill_examples.py', 'flow/core_words.py', 'flow/lexicon_service.py', 'flow/word_links.py', 'flow/listen_words.py',
+    ('单词', ['flow/vocab_*', 'flow/fill_examples.py', 'flow/core_words.py', 'flow/lexicon_service.py', 'flow/word_links.py', 'flow/listen_words.py', 'flow/word_lookup.py',
             'flow/corpus_data/wordbook*', 'flow/corpus_data/dictionary*', 'flow/corpus_data/meaning-fixes.json',
             'flow/corpus_data/irregular*', 'flow/corpus_data/ecdict*', 'flow/WORDBOOKS*', 'flow/public/src/next/30-*',
             'flow/public/src/next/45-confuse.js', 'flow/public/src/next/50-words.js', 'flow/public/src/next/60-review.js',

@@ -188,6 +188,7 @@
     // no words yet (a new account): the block above says how to start; counts of 0, a search box and filters wait for words
     const none = !o.total;
     view.innerHTML = `<div class="wp-head"><h1 class="h1">单词</h1>${none ? '' : `<span class="wp-sub">共 ${o.total} 个 · 已掌握 ${o.mastered}</span>`}</div>
+      ${lookupBox('', 'wpLookup')}
       ${today}
       <nav class="tools wp-tools" aria-label="单词工具">${WORD_TOOLS.map(([to, label, icon]) => `${to[0] === '#' ? `<a href="${to}" data-tap="${TAP[to]}">` : `<button type="button" id="${to}" data-tap="${TAP[to]}">`}
         ${fi(icon)}<span>${label}</span>${to[0] === '#' ? '</a>' : '</button>'}`).join('')}</nav>
@@ -203,6 +204,7 @@
         <div class="seg wp-filt" role="group" aria-label="筛选">${[['', '全部'], ['word', '单词'], ['phrase', '表达']].map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>
       <div id="listSlot">${listHTML(list, q, page, f)}</div>`}
       ${o.total ? '<p class="tc"><button class="link small wp-link" type="button" id="wbExport" data-tap="words-export">导出单词本：Excel 表格或 Anki ›</button></p>' : ''}`;
+    bindLookupBox(document.getElementById('wpLookup'));  // 查词 (51-lookup.js)
     // from 1200 wide (99-wide.css): 今天要背 and the book on the left, staying in view; the tools, the stats and the word
     // list on the right. Only with a plan and words: otherwise the page is short enough as one column
     document.body.classList.toggle('wide-words', !!(o.plan && !none));  // route() takes it off again (clearWide)

@@ -2486,6 +2486,70 @@ def walk_shell_check(browser):
     ctx.close()
 
 
+def slow_check(browser):
+    """精听's 播放设置 on the 内测版 (21-study-listen.js): 0.6× and 0.75× play the voice's own slower recordings, the 跟读
+    switch, 整篇 and 段落循环; the 正式版 has none of it. The material's narration is made up here: the normal file's timing
+    served under each speed's address, and a silent file for the sound."""
+    dev = 'ls-slow'
+    fix = Path(__file__).with_name('ui-fixtures') / 'audio' / 'us-f' / f'{PID}.json'
+    timing = json.loads(fix.read_text())
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b'\0\0' * 8000 * 3)
+    asked = []
+    def narration(route):
+        asked.append(route.request.url.split('?')[0].replace(BASE, ''))
+        if route.request.url.split('?')[0].endswith('.json'):
+            route.fulfill(status=200, content_type='application/json', body=json.dumps(timing))
+        else:
+            route.fulfill(status=200, content_type='audio/mp4', body=buf.getvalue())
+    def material(route):
+        r = route.fetch(); body = r.json()
+        body['audio'] = {'voices': ['us-f'], 'version': 1, 'slow': {'s075': ['us-f'], 's060': ['us-f']}}
+        route.fulfill(response=r, json=body)
+    opts = LS_SIZES['phone'][1]
+    token = CFG['learners'][LS_SIZES['phone'][0]]['token']
+    for beta in (True, False):
+        ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
+        ctx.add_cookies([{'name': 'flow_session', 'value': token, 'url': BASE}] + ([PHASE1_COOKIE] if beta else []))
+        pg = ctx.new_page(); errors = []
+        pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.route('**/api/next/material?id=' + PID + '*', material)
+        pg.route('**/audio/**/' + PID + '.*', narration)
+        pg.route('**/audio/' + PID + '.*', narration)
+        pg.goto(BASE + f'/#/m/{PID}/listen', wait_until='networkidle'); pg.wait_for_selector('#playAll', timeout=8000)
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rate]', timeout=4000)
+        chips = pg.evaluate("[...document.querySelectorAll('#sheet [data-rate]')].map(b => b.dataset.rate)")
+        extras = pg.evaluate("['#psFollow', '#psAll', '#psA', '#psB'].map(s => !!document.querySelector('#sheet ' + s))")
+        if not beta:
+            check(dev, '正式版: 语速 is 0.75 / 1 / 1.25 and there is no 跟读 switch, 整篇 or 段落', chips == ['0.75', '1', '1.25'] and not any(extras), (chips, extras))
+            ctx.close(); continue
+        check(dev, '内测版: 语速 has 0.6 / 0.75 / 0.9 / 1 / 1.25, and the 跟读 switch, 整篇 and 段落循环 are there',
+              chips == ['0.6', '0.75', '0.9', '1', '1.25'] and all(extras), (chips, extras))
+        pg.click('#sheet [data-rate="0.75"]'); pg.wait_for_timeout(1200)
+        pg.click('#sheet [data-rate="0.6"]'); pg.wait_for_timeout(1200)
+        pg.click('#sheet [data-rate="0.9"]'); pg.wait_for_timeout(800)
+        check(dev, '内测版: 0.75× and 0.6× fetch the slower recordings, 0.9× goes back to the normal one',
+              any('/audio/s075/us-f/' + PID + '.json' in a for a in asked) and any('/audio/s060/us-f/' + PID + '.json' in a for a in asked)
+              and asked[-1].startswith('/audio/us-f/' + PID), asked)
+        pg.click('#sheet #psFollow'); pg.click('#sheet #psAll')
+        st = pg.evaluate("[document.querySelector('#sheet #psFollow').getAttribute('aria-pressed'), document.querySelector('#sheet #psAll').getAttribute('aria-pressed'), document.querySelector('#sheet [data-gap=\"-1\"]').getAttribute('aria-pressed')]")
+        check(dev, '内测版: the 跟读 switch is 句后 「留时间跟说」, 整篇 is on', st == ['true', 'true', 'true'], st)
+        pg.click('#psDone'); pg.wait_for_timeout(300)
+        pg.click('#mpNext'); pg.wait_for_timeout(500)  # 下一句: reading sentence 2
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psA', timeout=4000); pg.click('#sheet #psA'); pg.wait_for_timeout(300)
+        pg.click('#mpNext'); pg.wait_for_timeout(300); pg.click('#mpNext'); pg.wait_for_timeout(500)  # sentence 4
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psB', timeout=4000); pg.click('#sheet #psB'); pg.wait_for_timeout(600)
+        mark = pg.evaluate("(() => { const e = document.querySelector('.mini-player .mp-top .one'); return e ? [e.hidden, e.textContent] : null; })()")
+        ok = bool(mark) and mark[0] is False and bool(re.fullmatch(r'(\d+)–(\d+) 句循环', mark[1] or '')) and int(mark[1].split('–')[0]) < int(mark[1].split('–')[1].split(' ')[0])
+        check(dev, '内测版: 段落循环 from a start to a later end says so on the bar (「N–M 句循环」)', ok, mark)  # the reader moves on meanwhile: which sentences depends on timing
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psAbOff', timeout=4000); pg.click('#sheet #psAbOff'); pg.wait_for_timeout(400)
+        mark = pg.evaluate("(() => { const e = document.querySelector('.mini-player .mp-top .one'); return e ? e.hidden : null; })()")
+        check(dev, '内测版: 取消 takes the stretch loop away', mark is not False, mark)
+        check(dev, '内测版: no script errors', not errors, errors[:3])
+        ctx.close()
+
+
 def listen_speak_run(pw):
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
                                  args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
@@ -3004,6 +3068,7 @@ def listen_speak_run(pw):
             check(dev, 'no script errors', not errors, errors[:3])
             ctx.close()
         walk_check(browser)
+        slow_check(browser)
         walk_shell_check(browser)
         dictation_check(browser)
     finally:
@@ -3080,7 +3145,20 @@ def class_run(pw):
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['veteran']['token'], 'url': BASE}])
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(BASE + '/#/me', wait_until='networkidle'); settle(pg)
+        # 让老师看到我练没练 (第一期): a member from before is asked once, neither answer chosen; 同意 with a name of their own
+        pg.wait_for_selector('#sheetCard #clsShow', timeout=6000)
+        pressed = pg.evaluate("[...document.querySelectorAll('#sheetCard [data-show]')].map(b => b.getAttribute('aria-pressed'))")
+        pg.click('#clsShowOk'); pg.wait_for_timeout(200)
+        needs = pg.text_content('#clsShowErr') or ''
+        pg.fill('#sheetCard [name=alias]', '老学员'); pg.click('#sheetCard [data-show="1"]'); pg.click('#clsShowOk')
+        pg.wait_for_selector('#sheetCard #clsShow', state='detached', timeout=6000)
+        check(dev, '让老师看到我练没练: asked once with neither button chosen, an answer needed, then saved with the name',
+              pressed == ['false', 'false'] and '同意' in needs, (pressed, needs))
+        pg.goto(BASE + '/#/me', wait_until='networkidle'); settle(pg); pg.wait_for_timeout(600)
+        check(dev, '让老师看到我练没练: not asked again once answered', pg.query_selector('#sheetCard #clsShow') is None)
         pg.wait_for_selector('#meClass', timeout=6000); pg.click('#meClass'); pg.wait_for_selector('#sheetCard .cls-week', timeout=6000)
+        on = pg.evaluate("(document.querySelector('#clsShowSet [name=show_on]') || {}).checked")
+        check(dev, '让老师看到我练没练: 我的 → 班级 has the switch, on', on is True, on)
         week = pg.text_content('#sheetCard .cls-week') or ''
         check(dev, '班级本周练: a member sees the pick, their own 还没练, and the class in words up to yesterday, no names',
               '本周练' in week and '你：还没练' in week and '只算到昨天' in week and 'ui-member' not in week, week[:120])
@@ -3095,6 +3173,23 @@ def class_run(pw):
             row = pg.evaluate(row_js)
             check(dev, f'班级本周练 on 今日 ({look}): the first of 还有时间的话, to the grammar point, not in the plan',
                   bool(row) and '班级本周练：语法点' in row['text'] and row['href'].startswith('#/graph/') and row['n'] == 1 and not row['plan'], row)
+        # 快速回想 (2e): a line above the plan when the server has questions, a sheet that asks one by one; 跳过 is sent too
+        sent = []
+        pg.route('**/api/next/recall', lambda route: (sent.append(route.request.post_data) or route.fulfill(status=200, content_type='application/json',
+                 body=json.dumps({'ok': True, 'correct': True, 'answer': 'x'} if route.request.method == 'POST' else {'items': [{'key': 'k1', 'text': 'reliable', 'options': ['可靠的', '昂贵的', '危险的']}, {'key': 'k2', 'text': 'priority', 'options': ['优先事项', '预算', '会议']}]}))))
+        # the page is on 今日 already, where going to #/ again draws nothing anew: reload, so 今日 asks for the questions
+        pg.reload(wait_until='networkidle'); settle(pg); pg.wait_for_selector('#rcGo', timeout=8000)
+        line = pg.text_content('.recall-line') or ''
+        pg.click('#rcGo'); pg.wait_for_selector('#rcBox .rc-opt', timeout=4000)
+        first = pg.text_content('#rcBox h2') or ''
+        pg.click('#rcBox .rc-opt'); pg.wait_for_selector('#rcNext', timeout=4000); pg.click('#rcNext')
+        pg.wait_for_selector('#rcSkip', timeout=4000); pg.click('#rcSkip'); pg.wait_for_selector('#rcBox .btn.primary[data-close]', timeout=4000)
+        done = pg.text_content('#rcBox') or ''
+        check(dev, '快速回想: a line above the plan, a sheet asking each word, 跳过 sent as null, the end says how many were right',
+              '昨天听过的词' in line and first == 'reliable' and '2 道里答对 1 道' in done and any('"choice": null' in (s or '') or '"choice":null' in (s or '') for s in sent), (line, first, done, sent))
+        pg.click('#rcBox .btn.primary[data-close]'); pg.wait_for_selector('#sheet', state='hidden', timeout=4000)
+        pg.unroute('**/api/next/recall')
+        pg.reload(wait_until='networkidle'); settle(pg)
         # 场景 on 今日's plan (按场景学 2c), in both looks, and at 320 wide the button still on the first screen
         scene_js = """() => { const q = s => document.querySelector(s), b = q('#view .today-plan .go-next'), r = b && b.getBoundingClientRect();
           return { on: [...document.querySelectorAll('.vt-scene button')].map(x => x.textContent + (x.getAttribute('aria-checked') === 'true' ? '*' : '')),
@@ -3126,6 +3221,10 @@ def class_run(pw):
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(BASE + '/#/class/%d' % k['id'], wait_until='networkidle'); pg.wait_for_selector('#clsWeekOff', timeout=8000)
+        roster = pg.text_content('.cls-roster') or ''
+        check(dev, '让老师看到我练没练: the teacher sees the one who agreed by name, the rest only as how many, no member names',
+              '老学员' in roster and '人没开' in roster and 'ui-member' not in roster and pg.evaluate(wide), roster[:120])
+        pg.screenshot(path=str(OUT / 'class-roster.png'), full_page=True)
         pg.click('#clsWeekOff'); pg.wait_for_selector('#clsWeek button#clsWeekPick.primary', timeout=6000)
         check(dev, '班级本周练: 这周不练了 takes it away', pg.query_selector('#clsWeek .cls-week-pick') is None)
         ctx.close()
@@ -3983,8 +4082,16 @@ def about_run(pw):
                     check(tag, 'the one-minute film plays by itself once it is on screen', t1 != t2 and pg.evaluate("document.getElementById('fmPlayL').textContent") == '暂停', (t1, t2))
                     pg.click('#fmCh .fm-cb:nth-child(5)'); pg.wait_for_timeout(500)
                     now = pg.evaluate("[document.getElementById('fmNow').textContent, document.querySelector('.fm-sc[data-seg=daily]').classList.contains('on')]")
-                    pg.click('#fmPlay'); pg.wait_for_timeout(200)
-                    t3 = pg.evaluate("document.getElementById('fmTime').textContent"); pg.wait_for_timeout(700)
+                    # The button pauses it. Playwright scrolls the button into view before clicking; on a phone held sideways
+                    # that scroll could take the film under half on screen, the page paused it by itself, and the click then
+                    # played it again (2026-12-02, #617: 0:38 kept moving). So: the button in view first, the film settled
+                    # and playing, then the click, then the time must hold.
+                    pg.evaluate("document.getElementById('fmPlay').scrollIntoView({block: 'nearest', behavior: 'instant'})"); pg.wait_for_timeout(400)
+                    if pg.evaluate("document.getElementById('fmPlayL').textContent") != '暂停':
+                        pg.click('#fmPlay'); pg.wait_for_function("document.getElementById('fmPlayL').textContent === '暂停'", timeout=5000)
+                    pg.click('#fmPlay')
+                    pg.wait_for_function("document.getElementById('fmPlayL').textContent !== '暂停'", timeout=5000); pg.wait_for_timeout(300)
+                    t3 = pg.evaluate("document.getElementById('fmTime').textContent"); pg.wait_for_timeout(1000)
                     check(tag, 'a bar under the film jumps to its part (5 · 每天一篇) and the button pauses it', now == ['5 / 10 · 每天一篇', True] and t3 == pg.evaluate("document.getElementById('fmTime').textContent"), (now, t3))
                     if dev == 'desktop':
                         pg.evaluate("document.querySelector('.step[data-step=\"2\"]').scrollIntoView({block: 'center', behavior: 'instant'})"); pg.wait_for_timeout(900)
@@ -5030,6 +5137,37 @@ def review_side_run(pw):
               len(posted) == 5 and sum('太简单？' in t for t in toasts) == 1 and '测词汇量' in next((t for t in toasts if '太简单？' in t), ''), [len(posted), toasts])
         check(dev, 'no script errors (先测再背)', not errs, errs[:3])
         ctx.close()
+        # 查词 (51-lookup.js, word_lookup.py): the box on 单词 offers words while typing; a form opens its word; a misspelling
+        # gets near words and 「让 AI 解释」 (served here); Chinese finds words; the last ones stay on this device, 清空 clears them
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); asked = []
+        pg.route('**/api/next/lookup/ai', lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={'ai': {'known': True, 'pos': ['v.'], 'senses': ['收到'], 'example': 'Did you recieve it?', 'translation': '你收到了吗？'}})))
+        pg.goto(BASE + '/#/cards', wait_until='load'); pg.wait_for_selector('#wpLookup .lk-in', timeout=8000)
+        pg.fill('#wpLookup .lk-in', 'comm'); pg.wait_for_selector('#wpLookup .lk-opt', timeout=6000)
+        opts = pg.evaluate("[...document.querySelectorAll('#wpLookup .lk-opt b')].map(b => b.textContent)")
+        pg.press('#wpLookup .lk-in', 'Enter'); pg.wait_for_timeout(200)
+        check(dev, '查词: the box on 单词 offers words starting with what is typed; Enter opens #/lookup/<词>',
+              opts and all(w.startswith('comm') for w in opts) and pg.evaluate('location.hash') == '#/lookup/comm', [opts, pg.evaluate('location.hash')])
+        go(pg, '#/lookup/cities'); pg.wait_for_selector('.lk-hw', timeout=8000)
+        e1 = pg.evaluate("({ hw: document.querySelector('.lk-hw').textContent, text: document.getElementById('lkOut').textContent, add: !!document.getElementById('lkAdd'), wide: document.documentElement.scrollWidth <= innerWidth })")
+        check(dev, '查词: a form opens its word (cities → city), says so, and offers 加入复习; nothing wider than the phone',
+              e1['hw'] == 'city' and '「cities」是 city 的变形' in e1['text'] and e1['add'] and e1['wide'], e1)
+        go(pg, '#/lookup/recieve'); pg.wait_for_selector('#lkAsk', timeout=8000)
+        near = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
+        pg.click('#lkAsk'); pg.wait_for_selector('.lk-ai', timeout=6000)
+        ai = pg.text_content('.lk-ai')
+        check(dev, '查词: a misspelling lists near words; 让 AI 解释 sends just the word and shows an AI-marked explanation with 这条不对',
+              'receive' in near and asked == [{'q': 'recieve'}] and 'AI 解释，仅供参考' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
+        go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
+        zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
+        go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)
+        recent = pg.evaluate("[...document.querySelectorAll('#lkRecent .chip')].map(b => b.textContent)")
+        pg.click('#lkClear'); pg.wait_for_timeout(200)
+        check(dev, '查词: Chinese finds words by meaning; the last words looked up are listed (this device only) and 清空 clears them',
+              'commute' in zh and recent[:2] == ['recieve', 'city'] and not pg.query_selector('#lkRecent') and pg.evaluate("localStorage.getItem('flow-lookup-recent')") is None, [zh[:5], recent])
+        check(dev, 'no script errors (查词)', not errs, errs[:3])
+        ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
         # in a browser nothing is called
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
@@ -5287,6 +5425,8 @@ def one_screen_run(pw):
 
 # 路径 × 场景 第一期 on for one browser (next_service.phase1; the local UI server only): ctx.add_cookies([PHASE1_COOKIE])
 PHASE1_COOKIE = {'name': 'flow_phase1', 'value': '1', 'url': BASE}
+# 雅思备考 on for one browser (next_service.ielts; the local UI server only): ctx.add_cookies([IELTS_COOKIE])
+IELTS_COOKIE = {'name': 'flow_ielts', 'value': '1', 'url': BASE}
 
 
 def shell_run(pw):
@@ -5628,6 +5768,17 @@ def shell_run(pw):
                 ctx.close()
         check(dev, '第一期 switch: off without the test cookie (as on 语流), on with it (as on the 内测版), in the session and the home data',
               seen == [[False, False], [False, False], [True, True], [True, True]], seen)
+        # 雅思备考's switch: its own cookie, independent of 第一期's (IELTS_COOKIE alone, PHASE1_COOKIE alone)
+        seen = []
+        for cookies in ([], [IELTS_COOKIE], [PHASE1_COOKIE]):
+            ctx = browser.new_context(viewport={'width': 375, 'height': 667}, locale='zh-CN')
+            ctx.add_cookies(cookies + [{'name': 'flow_session', 'value': tok, 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/robots.txt')
+            seen.append(pg.evaluate("""async () => { const s = await (await fetch('/api/session')).json(), h = (await (await fetch('/api/next/home')).json()).session || {};
+              return [s.ielts, h.ielts, s.paths]; }"""))
+            ctx.close()
+        check(dev, '雅思备考 switch: off without its cookie, on with it, apart from 第一期 (in the session and the home data)',
+              seen == [[False, False, False], [True, True, False], [False, False, True]], seen)
         check(dev, 'no page errors', not errs, errs[:3])
     finally:
         browser.close()
@@ -5981,6 +6132,26 @@ def start_run(pw):
               2 <= len(seen) <= 3 and all(x[1] == 4 and '最多 3 段' in x[0] for x in seen)
               and [x[2] for x in seen] == ['下一段'] * (len(seen) - 1) + (['交卷，看结果'] if len(seen) == 3 else ['下一段']) and btn == '用 B2 学（现在 B1）'
               and kept == ['B2', 'placed'] and not errs, (seen, btn, kept, errs[:2]))
+        # 雅思目标分 (雅思备考 1a): off, 我的考试 has no band row; on, choosing 雅思 shows it, 7.0 is kept with the exam and the
+        # IELTS home data has it with a week of practice
+        band = []
+        for on in (False, True):
+            ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
+            ctx.add_init_script(NO_INTRO)
+            ctx.add_cookies(([IELTS_COOKIE] if on else []) + [{'name': 'flow_session', 'value': CFG['learners']['band']['token'], 'url': BASE}])
+            pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+            pg.goto(BASE + '/#/me', wait_until='networkidle'); settle(pg)
+            pg.click('#meExam'); pg.wait_for_selector('#egSave', timeout=6000)
+            pg.click('#sheetCard [data-exam="ielts"]'); pg.wait_for_timeout(200)
+            shown = pg.is_visible('#egBand')
+            if shown:
+                pg.click('#egBand [data-ib="7"]')
+            pg.click('#egSave'); pg.wait_for_function("() => document.getElementById('sheet').hidden", timeout=6000)
+            home = pg.evaluate("fetch('/api/next/ielts/home').then(r => r.status === 200 ? r.json() : r.status)")
+            band.append((shown, home if not on else (home['target']['overall'], [i['key'] for i in home['week']['items']], bool(home['today'])), not errs))
+            ctx.close()
+        check(dev, '雅思目标分: off, no band row and the IELTS home data is a 404; on, 雅思 shows the row, 7.0 is kept, the week has speaking and reading',
+              band == [(False, 404, True), (True, (7.0, ['speaking', 'reading'], True), True)], band)
         # 提醒统一 (第一期 1e): 我的 → 提醒和每周邮件 is one screen on (when, the hour in it, where, mail, calendar, weekly
         # mail), the two rows as before off
         rem = []

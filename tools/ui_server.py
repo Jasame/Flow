@@ -32,6 +32,7 @@ import ai_lang, app, chat_service, next_service as nx, vocab_service as vs, skil
 # 路径 × 场景 第一期 (next_service.phase1): off here as on 语流; a browser with the cookie flow_phase1=1 gets it on, as on
 # the 内测版 (tools/ui_test.py PHASE1_COOKIE), so both states are tested
 nx.PHASE1_TEST_COOKIE = 'flow_phase1'
+nx.IELTS_TEST_COOKIE = 'flow_ielts'  # 雅思备考 (next_service.ielts): the same way, with flow_ielts=1
 # 练习记录 (B7's history_service, practice-history/api.md 第 4 节): until it is merged, a stand-in that finds a mistake's
 # practice by its rid in lab_jobs, so 「来自 … ›」 can be checked (review_side_run); the real module is used once here
 try:
@@ -220,6 +221,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'returning': ('B1', 'work', ['work']),  # an older account signing in from the start page (start_run)
             'who': ('B1', 'work', ['work']),  # 你现在是…… (第一期 1a, start_run): not said yet
             'remind': ('B1', 'work', ['work']),  # 提醒统一 (第一期 1e, start_run)
+            'band': ('B1', 'work', ['work']),  # 雅思目标分 (雅思备考 1a, start_run)
             'adapt': ('B1', 'work', ['work']),  # 测评自适应 and 用 B2 学 (第一期, start_run)
             'a11y': ('B1', 'work', ['work', 'science']),  # the screen-reader and contrast audit (a11y_run)
             'pile': ('B1', 'work', ['work', 'science']),  # back from a break: reviews piled up (backlog_run)

@@ -66,7 +66,7 @@
   // next person on a shared phone sees none of it and none of it is sent into their account.
   function snapClear() {
     save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
-    try { localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-outbox'); } catch (e) { /* private mode */ }
+    try { localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-outbox'); localStorage.removeItem('flow-lookup-recent'); } catch (e) { /* private mode */ }  // 查词's last words too (D2)
   }
 
   // ---- preloading
