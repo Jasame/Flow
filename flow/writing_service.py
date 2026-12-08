@@ -229,39 +229,50 @@ IELTS_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'ielts_writing.js
 IELTS_TASKS = {1: ('ielts1', 150, 20), 2: ('ielts2', 250, 40)}  # task → (type, its least words, its minutes)
 IELTS_CHARTS = ('line', 'bar', 'pie', 'table')  # the charts the page can draw from data
 IELTS_ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+IELTS_LABELS, IELTS_SERIES, IELTS_VALUE_MAX = 12, 6, 999999  # what the page's drawing holds: labels along x, colours, digits on the axis
 _IELTS = {'mtime': None, 'items': []}
 
 
 def _ielts_chart(ch):
     """A Task 1's chart as the page draws it and the marking reads it, or None when it is not whole: labels along x,
-    and series of as many numbers (a pie has one series)."""
+    and series of as many numbers. Each label and each series name is there once (the marking finds a figure by them);
+    the numbers are zero or more, with something to draw; a pie is one series of parts, as many as there are colours."""
     if not isinstance(ch, dict) or ch.get('type') not in IELTS_CHARTS:
         return None
+    kind, xs, rows = ch['type'], ch.get('x'), ch.get('series')
     text = lambda v, n: v.strip()[:n] if isinstance(v, str) else ''
-    x = [text(v, 40) if isinstance(v, str) else str(v) for v in ch.get('x') or [] if isinstance(v, (str, int))]
-    series = []
-    for sr in ch.get('series') if isinstance(ch.get('series'), list) else []:
-        vals = sr.get('values') if isinstance(sr, dict) else None
-        if not isinstance(vals, list) or len(vals) != len(x) or not text(sr.get('name'), 40) and ch['type'] != 'pie':
-            return None
-        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or abs(v) > 1e12 for v in vals):
-            return None
-        series.append({'name': text(sr.get('name'), 40), 'values': vals})
-    if not 2 <= len(x) <= 12 or not 1 <= len(series) <= 6 or not all(x) or ch['type'] == 'pie' and len(series) != 1:
+    same = lambda names: len({' '.join(v.lower().split()) for v in names}) != len(names)  # as the marking compares names
+    if not isinstance(xs, list) or not isinstance(rows, list) or any(isinstance(v, bool) or not isinstance(v, (str, int)) for v in xs):
         return None
-    return {'type': ch['type'], 'title': text(ch.get('title'), 120), 'unit': text(ch.get('unit'), 20), 'x': x, 'series': series}
+    x = [text(v, 40) if isinstance(v, str) else str(v) for v in xs]
+    if not 2 <= len(x) <= (IELTS_SERIES if kind == 'pie' else IELTS_LABELS) or not all(x) or same(x):
+        return None
+    series = []
+    for sr in rows:
+        vals, name = (sr.get('values'), text(sr.get('name'), 40)) if isinstance(sr, dict) else (None, '')
+        if not isinstance(vals, list) or len(vals) != len(x) or not name and kind != 'pie':
+            return None
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= IELTS_VALUE_MAX for v in vals):  # (NaN is not >= 0)
+            return None
+        series.append({'name': name, 'values': vals})
+    if not 1 <= len(series) <= (1 if kind == 'pie' else IELTS_SERIES) or same([sr['name'] for sr in series]):
+        return None
+    if kind == 'pie' and not all(v > 0 for v in series[0]['values']) or not any(v > 0 for sr in series for v in sr['values']):
+        return None  # nothing to draw
+    return {'type': kind, 'title': text(ch.get('title'), 120), 'unit': text(ch.get('unit'), 20), 'x': x, 'series': series}
 
 
 def _ielts_item(raw):
-    if not isinstance(raw, dict) or raw.get('task') not in IELTS_TASKS or isinstance(raw.get('task'), bool):
+    task = raw.get('task') if isinstance(raw, dict) else None
+    if isinstance(task, bool) or not isinstance(task, int) or task not in IELTS_TASKS:
         return None
     pid, q = raw.get('id'), raw.get('prompt')
     if not isinstance(pid, str) or not IELTS_ID.fullmatch(pid) or len(pid) > 40 or not isinstance(q, str) or not 20 <= len(q.strip()) <= TASK_MAX:
         return None
-    typ, words, minutes = IELTS_TASKS[raw['task']]
-    item = {'id': pid, 'task': raw['task'], 'type': typ, 'topic': raw['topic'].strip()[:20] if isinstance(raw.get('topic'), str) else '',
+    typ, words, minutes = IELTS_TASKS[task]
+    item = {'id': pid, 'task': task, 'type': typ, 'topic': raw['topic'].strip()[:20] if isinstance(raw.get('topic'), str) else '',
             'prompt': keep_lines(q), 'min_words': words, 'minutes': minutes}
-    if raw['task'] == 1:
+    if task == 1:
         item['chart'] = _ielts_chart(raw.get('chart'))
         if not item['chart']:
             return None  # a Task 1 with nothing to describe
@@ -277,7 +288,7 @@ def ielts_prompts():
     if _IELTS['mtime'] != m:
         try:
             raw = json.loads(IELTS_FILE.read_text(encoding='utf-8'))
-        except ValueError:
+        except (OSError, ValueError):  # gone since the look at it, or not JSON (not UTF-8 is a ValueError too)
             raw = []
         items, seen = [], set()
         for it in map(_ielts_item, raw if isinstance(raw, list) else []):
