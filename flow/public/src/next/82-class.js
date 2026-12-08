@@ -62,7 +62,7 @@
           const needAge = !S.user.age || (S.user.age === 'u14' && !S.user.guardian);
           // the teacher's name stays as typed (「还没有指定」 comes from the server in the page's language)
           found.innerHTML = `<div class="card sunk cls-found"><b data-zh>${esc(r.name)}</b><span class="small muted">老师 <span translate="no">${esc(r.teacher)}</span></span></div>
-            ${r.teaching ? '<p class="small muted">你是这个班的老师，不用加入；在「我的班级」里看全班汇总。</p>' : `${needAge ? classAge(ageFields(S.user.age, S.user.guardian)) : ''}${phase1On() ? classShowAsk(S.user.username, S.user.age === 'u14') : ''}<button class="btn primary" id="clsJoin" type="button">加入这个班</button>`}`;
+            ${r.teaching ? '<p class="small muted">你是这个班的老师，不用加入；在「我的班级」里看全班汇总。</p>' : `${needAge ? classAge(ageFields(S.user.age, S.user.guardian)) : ''}${phase1On() ? classShowAsk(S.user.username, S.user.age === 'u14' || needAge) : ''}<button class="btn primary" id="clsJoin" type="button">加入这个班</button>`}`;
           found.hidden = false;
           if (needAge) bindAge(found, S.user.guardian);
           const ask = found.querySelector('#clsShow'); if (ask) bindShowAsk(ask);
@@ -71,6 +71,7 @@
             const a = needAge ? readAge(found) : {}, p = needAge ? ageProblem(a, true, S.user.guardian) : '';
             if (p) { err.setAttribute('data-zh', ''); err.textContent = p; return; }
             const sh = ask ? readShowAsk(ask) : {};
+            if (sh && (a.age || S.user.age) !== 'u14') sh.show_guardian = false;  // the guardian's tick counts under 14 only
             if (!sh) { err.removeAttribute('data-zh'); err.textContent = '请先选「同意」或「先不」：老师能不能看到你每周练没练'; return; }
             err.removeAttribute('data-zh'); j.disabled = true;
             try { S.myClass = await api('/api/next/class/join', { code: c, ...a, ...sh }); if (needAge) Object.assign(S.user, { age: a.age, guardian: S.user.guardian || a.guardian }); closeSheet(); toast(zhEn(`已加入「${r.name}」`, `Joined “${r.name}”`)); meClassValue(r.name); if (location.hash.startsWith('#/invite')) location.replace('#/me'); }
@@ -165,7 +166,7 @@
       <p class="small muted">打开后，老师能看到你的称呼，以及这周学过没有、本周练练过没有（只有这两个勾），看不到内容和分数。随时可以关掉。</p>
       <label class="field">老师看到的称呼<input name="alias" type="text" maxlength="20" autocomplete="off" value="${esc(sh.alias || '')}"></label>
       ${sh.under14 ? `<label class="checkline"><input type="checkbox" name="show_guardian" ${sh.guardian ? 'checked' : ''}><span>${SHOW_GUARD}</span></label>` : ''}
-      ${sh.on && !sh.shown ? '<p class="small">家长还没有勾选，老师现在看不到你。</p>' : ''}
+      ${sh.on && !sh.shown ? (sh.no_age ? '<p class="small">先选一下年龄段，老师才能看到你。</p>' : '<p class="small">家长还没有勾选，老师现在看不到你。</p>') : ''}
       <button class="btn" type="button" id="clsShowSave">保存</button></div>`;
   }
   async function saveShow(data, done) {
@@ -175,7 +176,7 @@
   // asked once (an older member, after the feature came): the same block, no joining button
   function classShowOnce(k) {
     const sh = k && k.member && k.member.show;
-    if (!sh || sh.asked || S.showAsked || !phase1On()) return;
+    if (!sh || sh.asked || !sh.active || S.showAsked || !phase1On()) return;
     S.showAsked = true;
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${esc(k.member.name)}</h2>${classShowAsk(sh.alias, sh.under14)}
       <p class="err" id="clsShowErr" role="alert"></p><button class="btn primary" id="clsShowOk" type="button">好</button></div>`, card => {
@@ -199,7 +200,8 @@
       const set = card.querySelector('#clsShowSet');
       if (set) set.querySelector('#clsShowSave').onclick = () => {
         const g = set.querySelector('[name=show_guardian]');
-        saveShow({ on: set.querySelector('[name=show_on]').checked, alias: set.querySelector('[name=alias]').value.trim(), ...(g ? { guardian: g.checked } : {}) });
+        saveShow({ on: set.querySelector('[name=show_on]').checked, alias: set.querySelector('[name=alias]').value.trim(), ...(g ? { guardian: g.checked } : {}) },
+          () => classMemberSheet(S.myClass));  // drawn again, so what it says matches what was kept
       };
       card.querySelector('#clsOut').onclick = () => {
         box.innerHTML = `<p class="small">退出后，老师的汇总里马上不再算你；你自己的学习记录都还在。以后想回来，再输入一次邀请码就行。</p>
@@ -304,9 +306,10 @@
   // 让老师看到我练没练: the ones who agreed, by the name they chose; two ticks this week (to yesterday) and last
   function classRoster(k) {
     const tick = v => v === null || v === undefined ? '<span class="muted">·</span>' : v ? '<span class="ok">✓</span>' : '<span class="muted">—</span>';
-    const rows = k.roster.map(r => `<tr><td data-zh>${esc(r.name)}</td><td>${tick(r.this.studied)}</td><td>${tick(r.this.practised)}</td><td>${tick(r.last.studied)}</td><td>${tick(r.last.practised)}</td></tr>`).join('');
+    const wk = k.roster_weeks || {}, pt = !!wk.this, pl = !!wk.last;  // a 本周练 column only for a week that had one
+    const rows = k.roster.map(r => `<tr><td data-zh>${esc(r.name)}</td><td>${tick(r.this.studied)}</td>${pt ? `<td>${tick(r.this.practised)}</td>` : ''}<td>${tick(r.last.studied)}</td>${pl ? `<td>${tick(r.last.practised)}</td>` : ''}</tr>`).join('');
     return `<div class="card flat stack-s cls-roster"><h2 class="h2">同学这周练没练</h2>
-      ${k.roster.length ? `<table class="cls-tbl"><thead><tr><th>称呼</th><th>本周学过</th><th>本周练</th><th>上周学过</th><th>上周练</th></tr></thead><tbody>${rows}</tbody></table>`
+      ${k.roster.length ? `<table class="cls-tbl"><thead><tr><th>称呼</th><th>本周学过</th>${pt ? '<th>本周练</th>' : ''}<th>上周学过</th>${pl ? '<th>上周练</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`
         : '<p class="small muted">还没有同学打开「让老师看到我练没练」。</p>'}
       ${k.hidden ? `<p class="tiny muted">还有 ${k.hidden} 人没开（同学自己决定，不代表没练）</p>` : ''}
       <p class="tiny muted">只列自己同意的同学，只有这两个勾，只算到昨天。看不到内容、分数、错题和学了多久。</p></div>`;
@@ -326,7 +329,7 @@
           ${k.points.length ? `<ol class="cls-points${k.week !== undefined ? ' pick' : ''}">${k.points.map(p => `<li><a href="#/graph/${encodeURIComponent(p.node)}" data-tap="class-point"><span class="t">${esc(p.title)}</span><span class="small muted">${p.learners.key === 'few' ? `不到 ${k.min} 人错过` : `${p.learners.n} 人错过`}</span><span class="go small">讲解 ›</span></a>${k.week !== undefined ? `<button class="link small" type="button" data-week-node="${esc(p.node)}">${k.week && k.week.kind === 'node' && k.week.id === p.node ? '本周练' : '设为本周练'}</button>` : ''}</li>`).join('')}</ol>
             <p class="tiny muted">做语法题、考试练习答错的，和 AI 批改写作时因为这个语法点改过的，都算。点进去是这个语法点的讲解和练习，上课可以直接用。</p>`
             : '<p class="small muted">近 7 天全班还没有做错的语法点（也可能还没人做语法题）。</p>'}</div>`;
-    view.innerHTML = `<div class="stack cls-page"><div><a class="kicker link" href="#/teach">‹ 我的班级</a><h1 class="h1" data-zh>${esc(k.name)}</h1><span class="small muted">${k.ready ? zhEn(`${k.members} 人 · `, `${qty(k.members, '人', 'student')} · `) : ''}${zhEn('全班汇总，只有数字', 'Class totals only')} · <button class="link small" id="clsRename" type="button">改名</button></span></div>
+    view.innerHTML = `<div class="stack cls-page"><div><a class="kicker link" href="#/teach">‹ 我的班级</a><h1 class="h1" data-zh>${esc(k.name)}</h1><span class="small muted">${k.ready ? zhEn(`${k.members} 人 · `, `${qty(k.members, '人', 'student')} · `) : ''}${k.roster !== undefined && phase1On() ? zhEn('全班汇总，和同意了的同学练没练', 'Class totals, and who practised among those who agreed') : zhEn('全班汇总，只有数字', 'Class totals only')} · <button class="link small" id="clsRename" type="button">改名</button></span></div>
       ${k.week !== undefined && phase1On() ? classWeekTeach(k) : ''}${k.roster !== undefined && phase1On() ? classRoster(k) : ''}${body}
       <div class="card flat stack-s"><h2 class="h2">邀请学生</h2>
         <div class="cls-code" aria-label="邀请码">${esc(k.code)}</div>

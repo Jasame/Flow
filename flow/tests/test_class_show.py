@@ -51,12 +51,12 @@ class ShowTests(Classes):
         self.person('xiaoli'); self.person('xiaozhang')
         st, body = self.me('xiaoli', '/api/next/class/join', {'code': code, 'show': True, 'alias': '李同学'})
         self.assertEqual(st, 200, body)
-        self.assertEqual(body['member']['show'], {'on': True, 'shown': True, 'asked': True, 'alias': '李同学', 'under14': False, 'guardian': False})
+        self.assertEqual(body['member']['show'], {'on': True, 'shown': True, 'asked': True, 'alias': '李同学', 'under14': False, 'guardian': False, 'no_age': False, 'active': True})
         st, body = self.me('xiaozhang', '/api/next/class/join', {'code': code, 'show': False})
         self.assertEqual((st, body['member']['show']['on'], body['member']['show']['asked']), (200, False, True))  # 先不: in the class all the same
         t = self.teach(cid)
         self.assertEqual([r['name'] for r in t['roster']], ['李同学'])
-        self.assertEqual(t['hidden'], 1)
+        self.assertIsNone(t['hidden'])  # 2 members: never how many have it off under 5 (it would say who joined)
         self.assertNotIn('xiaozhang', json.dumps(t, ensure_ascii=False))
         self.assertEqual(self.me('xiaozhang', '/api/next/class/show', {'on': True})[0], 200)
         self.assertEqual(sorted(r['name'] for r in self.teach(cid)['roster']), ['xiaozhang', '李同学'])  # the user name until they choose one
@@ -88,6 +88,30 @@ class ShowTests(Classes):
         self.me(names[0], '/api/next/class/show', {'on': False})
         self.me(names[0], '/api/next/class/show', {'on': True})
         self.assertEqual(self.teach(cid)['roster'], [])  # off clears the guardian's too: asked again
+
+    def test_the_guardian_unticking_takes_it_back_and_no_band_is_shown_to_nobody(self):
+        self.on()
+        cid, code, names, ids = self.klass(5)
+        with app.db() as c:
+            c.execute("UPDATE users SET age_band='u14', guardian_ok=? WHERE id=?", (MON, ids[0]))
+            c.execute("UPDATE users SET age_band=NULL WHERE id=?", (ids[1],)); c.commit()
+        self.me(names[0], '/api/next/class/show', {'on': True, 'guardian': True})
+        self.me(names[1], '/api/next/class/show', {'on': True})
+        t = self.teach(cid)
+        self.assertEqual([r['name'] for r in t['roster']], [names[0]])  # no 年龄段 on record: not shown
+        self.assertTrue(self.me(names[1], '/api/next/class')[1]['member']['show']['no_age'])
+        self.me(names[0], '/api/next/class/show', {'on': True, 'guardian': False})  # the parent unticks it
+        self.assertEqual(self.teach(cid)['roster'], [])
+        self.assertEqual(self.teach(cid)['hidden'], 5)  # 5 members: how many have it off may show
+
+    def test_a_week_without_a_pick_has_no_practice_column(self):
+        self.on()
+        cid, code, names, ids = self.klass(5)
+        self.me(names[0], '/api/next/class/show', {'on': True})
+        self.assertEqual(self.teach(cid)['roster_weeks'], {'this': False, 'last': False})
+        with app.db() as c:
+            cs.set_week(c, self.people['wanglaoshi'][2], {'id': cid, 'kind': 'node', 'ref': self.nodes[0][0]}, now=MON + 3600)
+        self.assertEqual(self.teach(cid)['roster_weeks'], {'this': True, 'last': False})
 
     def test_two_ticks_this_week_to_yesterday_and_last_week_nothing_more(self):
         self.on()

@@ -338,7 +338,10 @@ def teach(c, uid, cid, now=None):
     if __import__('next_service').phase1() and k['active']:
         # 让老师看到我练没练: the ones who agreed by name, two ticks each; the rest only as how many (D2, 2026-12-08)
         shown = visible_ids(c, k, members)
-        out['roster'], out['hidden'] = roster(c, k, members, shown, now), len(members) - len(shown)
+        out['roster'] = roster(c, k, members, shown, now)
+        # how many have it off: never a number under MIN members (with 2 or 3 the teacher could tell who joined)
+        out['hidden'] = len(members) - len(shown) if len(members) >= MIN else None
+        out['roster_weeks'] = {'this': bool(_pick(c, k, now)), 'last': bool(_pick(c, k, now - WEEK))}  # a 本周练 column only when one was picked
         out['week'] = _week(c, k, now, _end(now) - DAY, exclude=shown)  # 班级本周练: its number over the others only
     if not k['active'] or len(members) < MIN:
         out['ready'] = False
@@ -522,8 +525,11 @@ def _membership(c, uid):
 
 
 def _shown(r):
-    """A membership row (with age_band) that the teacher may see: agreed, and under 14 a guardian too."""
-    return bool(r['show_ok']) and (r['age_band'] != 'u14' or bool(r['show_guardian']))
+    """A membership row (with age_band) that the teacher may see: agreed, a 年龄段 on record (no band: shown to nobody
+    until it is chosen), and under 14 a guardian too."""
+    if not r['show_ok'] or not r['age_band']:
+        return False
+    return r['age_band'] != 'u14' or bool(r['show_guardian'])
 
 
 def show_state(c, uid):
@@ -532,7 +538,8 @@ def show_state(c, uid):
     if not r:
         return None
     return {'on': bool(r['show_ok']), 'shown': _shown(r), 'asked': bool(r['show_ok'] or r['show_off']),
-            'alias': r['alias'] or r['username'], 'under14': r['age_band'] == 'u14', 'guardian': bool(r['show_guardian'])}
+            'alias': r['alias'] or r['username'], 'under14': r['age_band'] == 'u14', 'guardian': bool(r['show_guardian']),
+            'no_age': not r['age_band'], 'active': bool(r['active'])}
 
 
 def set_show(c, uid, data, now=None):
@@ -552,6 +559,8 @@ def set_show(c, uid, data, now=None):
         c.execute('UPDATE class_members SET show_ok=COALESCE(show_ok, ?) WHERE id=?', (now, r['id']))
         if r['age_band'] == 'u14' and data.get('guardian') is True:
             c.execute('UPDATE class_members SET show_guardian=COALESCE(show_guardian, ?) WHERE id=?', (now, r['id']))
+        elif data.get('guardian') is False:  # the guardian unticked it: not shown from now on
+            c.execute('UPDATE class_members SET show_guardian=NULL WHERE id=?', (r['id'],))
     elif data.get('on') is False:
         c.execute('UPDATE class_members SET show_ok=NULL, show_guardian=NULL, show_off=? WHERE id=?', (now, r['id']))
     c.commit()
