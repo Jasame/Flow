@@ -552,7 +552,7 @@ def drill_pick(c, uid, exam, minutes, now=None):
 # skill without content is never offered (WRITING_OPEN: the writing page and its marking, B9 and B7).
 WEEK = {'speaking': 3, 'writing': 2, 'reading': 3}
 WEEK_MORE = {'speaking': 4, 'writing': 3, 'reading': 4}
-WRITING_OPEN = False  # turned on with the IELTS writing page (B9) and marking (B7); each saves a next_skill_events row of kind 'ielts-writing'
+WRITING_OPEN = False  # turned on with the IELTS writing page (B9) and marking (B7); each marked essay saves a next_skill_events row of kind ielts_speaking.WRITING_KIND (one not estimated does not count)
 OPEN = {'speaking': '#/speak/ielts', 'writing': '#/write/ielts', 'reading': '#/exam/ielts'}
 CONVERT_AT = 20  # listening and reading: answers before a band range is given (the second phase); a rate until then
 
@@ -565,7 +565,7 @@ def _week_start(now=None):
 def _ielts_done(c, uid, key, since):
     if key == 'reading':
         return c.execute("SELECT COUNT(*) FROM next_exam_type_results WHERE user_id=? AND exam='ielts' AND created>=?", (uid, since)).fetchone()[0]
-    kind = 'ielts' if key == 'speaking' else 'ielts-writing'
+    kind = 'ielts' if key == 'speaking' else getattr(__import__('ielts_speaking'), 'WRITING_KIND', 'ielts-writing')  # B7's constant
     return c.execute('SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND kind=? AND created>=?', (uid, kind, since)).fetchone()[0]
 
 
