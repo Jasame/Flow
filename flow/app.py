@@ -238,7 +238,8 @@ def session_info(u):
  # age/guardian: 年龄段 and a guardian's agreement under 14 (privacy_service): an account without a band is asked once.
  # teacher: a 老师账号 (teacher_service): its home is the teacher page, it makes classes and never joins one.
  # paths: 路径 × 场景 第一期 on (the 内测版 only; next_service.phase1); the page reads it as phase1On().
- return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
+ # ielts: 雅思备考 on (the 内测版 only; next_service.ielts); the page reads it as ieltsOn().
+ return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
 def verify(p,stored): return hmac.compare_digest(password(p,stored.split(':')[0]),stored)
 def topics(c):
  out=[]
@@ -309,7 +310,8 @@ class Handler(BaseHTTPRequestHandler):
   # /audio/words/<accent>/<sprite>.aac?s=<start>&e=<end>: one word cut from its sprite with silence in front (word_clip:
   # an iPhone waking its audio lost the start of a word played from the middle of the sprite).
   import next_service
-  parts=path.split('/');data=None;mime=None;private=False;aigc=None
+  parts=path.split('/');data=None;mime=None;private=False;aigc=None;slow=None
+  if len(parts)==5 and parts[2] in next_service.SLOW:slow=parts[2];parts=parts[:2]+parts[3:]  # /audio/s075/<voice>/<material>.<ext>: the slower reading (内测版)
   if len(parts)==5 and parts[2]=='words' and parts[4][-4:] in ('.m4a','.mp4'):f=__import__('vocab_service').word_audio_file(parts[3],parts[4][:-4])
   elif len(parts)==5 and parts[2]=='words' and parts[4].endswith('.aac'):
    f=__import__('vocab_service').word_audio_file(parts[3],parts[4][:-4]);q=parse_qs(urlsplit(self.path).query)
@@ -319,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
    f=f if data else None;mime='audio/aac';aigc=('flow-words',parts[3],parts[4][:-4])
   elif len(parts)==4 and parts[3].endswith('.aac'):
    # /audio/<voice>/<material>.aac?v=&s=&e=: one sentence of a narration, cut the same way (played by Web Audio on iPhones)
-   f=next_service.audio_file(parts[2],parts[3][:-4],'m4a');q=parse_qs(urlsplit(self.path).query);wc=__import__('word_clip')
+   f=next_service.audio_file(parts[2],parts[3][:-4],'m4a',slow);q=parse_qs(urlsplit(self.path).query);wc=__import__('word_clip')
    try:data=wc.clip(f,float(q.get('s',[''])[0]),float(q.get('e',[''])[0]),wc.SENTENCE,float(q.get('l',[wc.LEAD])[0])) if f and f.is_file() else None
    except (ValueError,OSError,IndexError,KeyError,StopIteration,TypeError,__import__('struct').error):data=None
    f=f if data else None;mime='audio/aac';aigc=('flow-narration',parts[2],parts[3][:-4])
@@ -336,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
    try:u=self.user(c)
    finally:c.close()
    f=__import__('listen_mix').audio_file(u['id'],parts[3]) if u else None;private=True
-  else:f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1]) if len(parts)==4 and '.' in parts[3] else None
+  else:f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1],slow) if len(parts)==4 and '.' in parts[3] else None
   if not f:return self.send({'error':'音频不存在'},404)
   data=data if data is not None else f.read_bytes();size=len(data);start,end=0,size-1;status=200
   rng=self.headers.get('Range','')
@@ -363,6 +365,7 @@ class Handler(BaseHTTPRequestHandler):
  def phase1(self):
   # 路径 × 场景 第一期 on or off for this request (next_service.phase1: the 内测版; a UI test's cookie on its local server)
   nx=__import__('next_service');nx.phase1_use(self.cookie_value(nx.PHASE1_TEST_COOKIE) if nx.PHASE1_TEST_COOKIE else '')
+  nx.ielts_use(self.cookie_value(nx.IELTS_TEST_COOKIE) if nx.IELTS_TEST_COOKIE else '')  # 雅思备考, its own switch the same way
  def cookie_value(self,name):
   jar=SimpleCookie()
   try:jar.load(self.headers.get('Cookie',''))

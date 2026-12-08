@@ -50,6 +50,25 @@ def phase1():
     return _beta() if on is None else on
 
 
+# 雅思备考 (2026-12-08, shared notes ielts/split.md): a switch of its own, read the same way: ielts() on the server
+# (off: IELTS_OFF, a 404), ieltsOn() in the page (session.ielts), IELTS_TEST_COOKIE for the UI tests' local server
+# (tools/ui_test.py IELTS_COOKIE). It covers the new IELTS work only; the IELTS speaking practice there already is not under it.
+IELTS_TEST_COOKIE = None
+IELTS_OFF = ({'error': '接口不存在'}, 404)
+_IELTS = threading.local()
+
+
+def ielts_use(cookie_value=''):
+    """This request's 雅思备考 switch (app.py, before each GET and POST)."""
+    _IELTS.on = _beta() or bool(IELTS_TEST_COOKIE and cookie_value == '1')
+
+
+def ielts():
+    """雅思备考 on for this request: the 内测版 (or a UI test that turned it on)."""
+    on = getattr(_IELTS, 'on', None)
+    return _beta() if on is None else on
+
+
 MAX_GOALS = 3  # 学英语为了什么: up to three, the first the main one
 GOALS = {'daily': '日常交流', 'work': '工作沟通', 'exam': '考试', 'abroad': '留学和海外生活', 'media': '看懂影视、新闻', 'interest': '兴趣'}
 THEMES = {'campus': '校园学习', 'travel': '旅行生活', 'life': '日常生活', 'work': '职场沟通', 'culture': '文化交流', 'science': '科学素养'}
@@ -84,6 +103,10 @@ VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英�
 NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*|tem4-dict-\d{2}(?:-slow)?|tem4-pron-[0-9a-f]{8}')  # tem4-dict: 听写三级's passages (skills_service); tem4-pron: 语音小课 clips (corpus_data/tem4.json pron_clips)
 AUDIO_DIR = Path(os.getenv('FLOW_AUDIO_DIR') or Path(__file__).resolve().parent / 'audio')
 _AUDIO = {'mtime': None, 'index': {}}
+# 慢速朗读 (按场景学 第一期 播放条第二批, the 内测版 only): the same narrations read slower by the voice itself (Kokoro), in
+# audio/s075/<voice>/<id>.m4a|json and audio/s060/…, listed in audio/index-slow.json {id: {s075: [voices], s060: [voices]}}
+SLOW = ('s075', 's060')
+_SLOW = {'mtime': None, 'index': {}}
 WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 
 # Knowledge graph: 44 grammar points in 13 topics (the first 18 from content_v05, 26 more from grammar_more).
@@ -889,10 +912,36 @@ def audio_index():
     return _AUDIO['index'], int(max(mtimes))
 
 
-def audio_file(voice, pid, ext):
-    """Path of a narration file, or None. Names are validated so nothing outside AUDIO_DIR can be served."""
+def slow_index():
+    """{material id: {'s075': [voices], 's060': [voices]}}, from audio/index-slow.json (reloaded when it changes)."""
+    f = AUDIO_DIR / 'index-slow.json'
+    try:
+        mtime = f.stat().st_mtime
+    except OSError:
+        return {}
+    if _SLOW['mtime'] != mtime:
+        index = {}
+        try:
+            for k, v in json.loads(f.read_text()).items():
+                if NARRATION_ID.fullmatch(k) and isinstance(v, dict):
+                    got = {s: [x for x in v.get(s, []) if x in VOICES] for s in SLOW}
+                    index[k] = {s: vs for s, vs in got.items() if vs}
+        except (OSError, ValueError, AttributeError):
+            index = {}
+        _SLOW['index'], _SLOW['mtime'] = index, mtime
+    return _SLOW['index']
+
+
+def audio_file(voice, pid, ext, slow=None):
+    """Path of a narration file, or None. Names are validated so nothing outside AUDIO_DIR can be served. slow: 's075' or
+    's060', the slower reading of it (the 内测版 only, and only files here: not from R2)."""
     if voice not in VOICES or ext not in ('m4a', 'mp4', 'json') or not NARRATION_ID.fullmatch(pid or ''):
         return None
+    if slow:
+        if slow not in SLOW or not phase1():
+            return None
+        f = AUDIO_DIR / slow / voice / (pid + '.' + ('m4a' if ext == 'mp4' else ext))
+        return f if f.is_file() else None
     name = pid + '.' + ('m4a' if ext == 'mp4' else ext)  # .mp4 is the same file, for edge caching
     return __import__('media').path(f'{voice}/{name}', AUDIO_DIR / voice / name)  # fetched from R2 when missing here
 
@@ -1637,7 +1686,8 @@ def material(c, uid, pid, level=None, offline=False):
             'speaking_task': p.get('speaking', ''), 'writing_task': p.get('writing', ''), 'imported': bool(p.get('imported')),
             'listen_qs': listen_qs,  # 先盲听: the questions answered by listening, before the text is shown
             'user_level': level, 'can_variant': level != cefr(p) and not variant,
-            'audio': {'voices': audio_index()[0].get(p['id'], []), 'version': audio_index()[1]}, 'series': _series_nav(c, p),
+            'audio': {'voices': audio_index()[0].get(p['id'], []), 'version': audio_index()[1],
+                      **({'slow': slow_index().get(p['id'], {})} if phase1() else {})}, 'series': _series_nav(c, p),
             **({'answers': [{'answer': q['answer'], 'evidence': q.get('evidence', '')} for q in p.get('questions', [])]} if offline else {})}, 200
 
 
