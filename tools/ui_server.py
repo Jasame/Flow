@@ -116,7 +116,7 @@ def fake(messages, audio=None, grounding=False):
               'model': 'I\'d like to talk about cooking, which I picked up from my grandmother. I started when I was fifteen, mostly by watching her and asking questions, and it took me about a year before I could make a proper meal on my own. These days it saves me money and, more importantly, it\'s how I relax after a long day.',
               'model_q': 1}
         if 'Part 2' in prompt:
-            fb.update(transcript='I want to talk about cooking. I learn it last year from my grandmother. It is very good for me because I can save money.', covered=[True, True, False, True])
+            fb.update(transcript='I want to talk about cooking. I learn it last year from my grandmother. It is very good for me because I can save money, and on Sundays I cook noodles for my family and friends.', covered=[True, True, False, True])
         return J(fb)
     if '复述' in system:
         return J({'transcript': 'The headphones make an opposite sound wave so the noise is cancelled.',
@@ -337,7 +337,7 @@ with app.db() as c:
             for k in range(30):
                 ev.record(c, uid, 'skill:reading', f'guide-prev:{k}', 'choice', str(k), 'q', int(k % 10 not in (1, 4, 8)), 0, 'rule', created=at(monday - dt.timedelta(days=1 + k % 7), 10) + k)
             c.execute("INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,?,?,?)", (uid, 'agreement-head', PID, 'flag', 'guide|it make → it makes', now - 7200))
-            sk.log(c, uid, 'speaking', 'ielts', 6.0 / 9, 'B2', 'ielts-p1-mornings')  # 雅思口语: 「上次约 6.0」 on the list
+            sk.log(c, uid, 'speaking', 'ielts', 6.0 / 9, 'B2', 'ielts-p1-mornings')  # 雅思口语: 「上次 AI 估计 5.5–6.0」 on the list
             c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,'speaking','dialog',0.6,'A2','scene-cafe-order',?)", (uid, now - 20 * 86400))  # 情景第 2 轮 (the guide's scene picture)
         if name in ('side', 'screen', 'zones', 'english-screen'):  # 20 word reviews due, shown as 不认识 / 模糊 / 认识 (stability 1: recognise)
             c.execute("DELETE FROM next_cards WHERE user_id=? AND source='book'", (uid,))
