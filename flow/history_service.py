@@ -293,7 +293,10 @@ def _score(kind, r):
         if r.get('level'):
             return r['level']
         return '%d/20' % sum(r['scores'].values()) if isinstance(r.get('scores'), dict) else ''  # out of 20, not 100 like the others
-    if kind == 'write':  # 四六级作文: its band of 15; the others their four scores out of 20, as an essay's
+    if kind == 'write':  # 四六级作文: its band of 15; 雅思: its estimate's range; the others their four scores out of 20, as an essay's
+        if 'range' in r and 'criteria' in r:
+            rng = r['range']
+            return ui_lang.L('AI 估计 %.1f–%.1f' % tuple(rng), 'AI estimate %.1f–%.1f' % tuple(rng)) if isinstance(rng, list) and len(rng) == 2 else ''
         if isinstance(r.get('band'), dict) and r['band'].get('range'):
             return ui_lang.L('%s 分档' % r['band']['range'], 'Band %s/15' % r['band']['range'])
         return '%d/20' % sum(r['scores'].values()) if isinstance(r.get('scores'), dict) else ''

@@ -3,7 +3,8 @@ breaks, marked by the AI. Not tied to a material, unlike 用出来 (output_servi
 
 POST /api/next/writing {type, text, task?, request_id}
 - type: cet (四六级作文), email (工作邮件), free (自由写), or zh2en (中译英: task is one Chinese sentence, text the
-  learner's English for it; a 六级 translation question can be pasted as the task).
+  learner's English for it; a 六级 translation question can be pasted as the task). ielts1 and ielts2 (雅思写作练习,
+  the 内测版 only) are marked by ielts_writing, which has its own fields and answer.
 - One AI job (lab_service.run_job, kind next-writing, the shared daily quota via ai_quota) in the page's language
   (ai_lang: an English page gets its explanations in English).
 - The answer: comment, fixes ({from, to, why, node}: output_service's format, only fragments the learner really
@@ -22,14 +23,17 @@ import skills_service as sk
 from lab_service import Shape, mbool, mnum
 
 KIND = 'next-writing'
-TYPES = {'cet': '四六级作文', 'email': '工作邮件', 'free': '自由写', 'zh2en': '中译英'}
-TYPES_EN = {'cet': 'CET essay', 'email': 'Work email', 'free': 'Free writing', 'zh2en': 'Chinese to English'}
+TYPES = {'cet': '四六级作文', 'email': '工作邮件', 'free': '自由写', 'zh2en': '中译英',
+         'ielts1': '雅思写作练习 Task 1', 'ielts2': '雅思写作练习 Task 2'}  # the last two: ielts_writing (雅思备考, the 内测版 only)
+TYPES_EN = {'cet': 'CET essay', 'email': 'Work email', 'free': 'Free writing', 'zh2en': 'Chinese to English',
+            'ielts1': 'IELTS Writing practice, Task 1', 'ielts2': 'IELTS Writing practice, Task 2'}
 MIN_WORDS, MAX_WORDS, MAX_CHARS = 10, 600, 4000  # an essay or an email: at least a few sentences, at most a long essay
 ZH_MAX, EN_MAX, TASK_MAX = 300, 800, 600  # 中译英: one sentence (or a 六级 paragraph's worth); the task line of the others
 MAX_FIXES = 12  # shown on the page
 MISTAKES_MAX = 3  # of them, into 错题本 a time (B7's plan 12-01: a few that matter, not a dozen to review)
 RUBRIC = __import__('ability_radar').RUBRIC['writing']  # the writing test's four scores (content, organization, accuracy, range)
 CET_BANDS = ((1, 3), (4, 6), (7, 9), (10, 12), (13, 15))  # 四六级作文's five bands of a 15-point score
+IELTS = ('ielts1', 'ielts2')
 EMAIL_PARTS = ('greeting', 'paragraphs', 'closing', 'tone')
 HAN = re.compile('[㐀-鿿]')
 
@@ -109,7 +113,7 @@ def _applied(text, fixes):
 def _read(data):
     """(type, text, task) as the learner sent them, or an error answer."""
     typ = data.get('type')
-    if typ not in TYPES:
+    if typ not in TYPES or typ in IELTS:
         return None, None, None, ({'error': '请选择写作类型'}, 400)
     text, task = data.get('text'), data.get('task') if data.get('task') is not None else ''
     if not isinstance(text, str) or not isinstance(task, str):
@@ -166,6 +170,8 @@ def prompt(c, typ, text, task, level):
 
 
 def write(c, uid, data):
+    if data.get('type') in IELTS:  # 雅思写作批改: its own marking (ielts_writing; refused there with the switch off)
+        return __import__('ielts_writing').write(c, uid, data)
     typ, text, task, err = _read(data)
     if err:
         return err

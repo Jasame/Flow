@@ -234,7 +234,7 @@ class PageTests(unittest.TestCase):
         self.assertIn("name === 'write') { setNav('practice'); await writeView(", shell)
         page = (SRC / '49-write.js').read_text(encoding='utf-8')
         self.assertIn("api('/api/next/writing'", page); self.assertIn('aiMark(', page)
-        self.assertEqual(re.findall(r"\['(cet|email|free|zh2en)', '", page), list(ws.TYPES))
+        self.assertEqual(re.findall(r"\['(cet|email|free|zh2en)', '", page), [t for t in ws.TYPES if t not in ws.IELTS])  # 雅思: its own pages
         # what was written keeps its line breaks on the page (the box sends it as typed; the text is shown pre-line)
         self.assertIn('white-space:pre-line', (SRC / '98-write.css').read_text(encoding='utf-8'))
         self.assertIn("r.kind === 'write'", (SRC / '86-history.js').read_text(encoding='utf-8'))  # 练习记录 reopens it

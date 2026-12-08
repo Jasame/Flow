@@ -112,6 +112,18 @@ def overall(bands):
     return math.floor(sum(xs) / len(xs) * 2 + 0.5) / 2 if xs else None
 
 
+BAND_WIDTH = 0.5  # how wide a shown estimate is (shared notes ielts/split.md 二 2); 1.0 if the retest (ielts/retest.md) says so
+
+
+def band_range(raw):
+    """The estimate a page shows, [lo, hi]: BAND_WIDTH wide on the cautious side of raw (a band or a mean of bands):
+    hi is raw rounded up to a half band, lo BAND_WIDTH below it (6.5 → 6.0–6.5, 6.6 → 6.5–7.0). None when raw is None."""
+    if raw is None:
+        return None
+    hi = max(1.0, min(9.0, math.ceil(round(raw * 2, 6)) / 2))
+    return [max(1.0, hi - BAND_WIDTH), hi]
+
+
 def cefr(b):
     """The CEFR level a band corresponds to, by the published IELTS–CEFR alignment (B1 4–5, B2 5.5–6.5, C1 7–8)."""
     return None if b is None else 'A2' if b < 4 else 'B1' if b < 5.5 else 'B2' if b < 7 else 'C1'

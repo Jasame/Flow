@@ -338,6 +338,7 @@ ERRORS = {
     '音频内容与格式不匹配，请重新录制': 'The recording does not match its format. Please record it again',
     # writing_service.py
     '请选择写作类型': 'Please choose what you are writing',
+    '找不到这道题': 'That question was not found',
     '写作内容不完整': 'The writing is incomplete',
     '先写下要翻译的中文（{n} 字以内）': 'First write the Chinese to translate (up to {1} characters)',
     '译文最多 {n} 个字符': 'The translation can be up to {1} characters',
