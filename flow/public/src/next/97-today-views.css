@@ -66,6 +66,11 @@
 .tv-notes .notice>.small,.tv-notes .notice>span.muted{display:none}
 .tv-notes .notice>b,.tv-notes .notice>span:first-child{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--t-sub);font-weight:500}
 .tv-notes .notice .row{flex:none;flex-wrap:nowrap;gap:4px}
+/* 改目标 (#goalLower) asks a whole question and has two buttons: the question wraps and is read in full, the buttons on the
+   line under it to the right, instead of 「最近两…」 squeezed beside them (B8's comfort audit, B9 12-08) */
+.tv-notes #goalLower{flex-wrap:wrap;row-gap:8px}
+.tv-notes #goalLower>b{flex:1 1 100%;white-space:normal;overflow:visible;word-break:keep-all}
+.tv-notes #goalLower .row{margin-left:auto}
 .tv-deckbox{position:relative;margin:2px calc(-1 * var(--gut)) 0}
 .tv-deck{display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:0 26px;scrollbar-width:none;outline:none}
 .tv-deck::-webkit-scrollbar{display:none}
