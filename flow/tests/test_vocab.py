@@ -135,6 +135,45 @@ class VocabTests(unittest.TestCase):
         finally:
             nx.phase1_use('')
 
+    def test_a_test_taken_before_any_plan_is_kept_and_skips_in_the_first_book(self):
+        d = nx.dictionary()
+        items = vs.test_items(1)['items']
+        answers = {w: bool((d.get(w) or {}).get('rank') and d[w]['rank'] <= 5000) for w in items}
+        r = vs.score_test(self.c, 1, {'answers': answers})[0]
+        self.assertEqual((r['skip_rank'], vs.plan(self.c, 1)), (5000, None))  # no plan to put it on yet
+        o = vs.overview(self.c, 1)
+        self.assertEqual(o['test'], {'estimate': r['estimate'], 'skip_rank': 5000, 'suggest': r['suggest']})
+        ielts = next(b for b in o['books'] if b['id'] == 'ielts')
+        self.assertGreater(ielts['skippable'], 2000)  # the plan page counts it before the book is chosen
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})
+        p = vs.plan(self.c, 1)
+        self.assertEqual((p['estimate'], p['skip_rank'], p['test_skip']), (r['estimate'], 5000, 5000))
+        self.assertIsNone(vs.overview(self.c, 1)['test'])
+        first = [i['text'] for i in vs.queue(self.c, 1)['items']]
+        self.assertTrue(first and all((d[w].get('rank') or 99999) > 5000 for w in first), first)
+        self.assertEqual(vs.overview(self.c, 1)['book']['skipped'], ielts['skippable'])
+
+    def test_skip_can_be_turned_off_and_a_later_plan_change_keeps_it(self):
+        vs.score_test(self.c, 1, {'answers': {w: True for w in vs.test_items(2)['items']}})  # all known: large skip, guessing corrected
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'skip_known': False})
+        self.assertEqual(vs.plan(self.c, 1)['skip_rank'], 0)
+        self.assertGreater(vs.plan(self.c, 1)['test_skip'], -1)
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})  # not the first plan: what the learner chose stays
+        self.assertEqual(vs.plan(self.c, 1)['skip_rank'], 0)
+
+    def test_an_old_test_without_its_skip_and_no_test_at_all(self):
+        self.assertIsNone(vs.last_test(self.c, 1))
+        vs.save_plan(self.c, 2, {'book': 'ielts', 'daily_new': 10})
+        self.assertEqual((vs.plan(self.c, 2)['estimate'], vs.plan(self.c, 2)['skip_rank']), (None, 0))
+        add = lambda detail, ago: (self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'vocab',40,'B1',?,?)",
+                                                  (detail, time.time() - ago)), self.c.commit())
+        add('{"estimate": 3500}', 0)  # before skip_rank was kept with it: as if untested, so 先测 is offered again
+        self.assertIsNone(vs.last_test(self.c, 1))
+        add('{"estimate": 4000, "skip_rank": 5000}', 100 * 86400)  # too old
+        self.assertIsNone(vs.last_test(self.c, 1))
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})
+        self.assertEqual((vs.plan(self.c, 1)['estimate'], vs.plan(self.c, 1)['skip_rank']), (None, 0))
+
     def test_word_book_plan_daily_new_and_known(self):
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'nope'})[1], 400)
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 7})[1], 200)  # any number from 1 to 200
