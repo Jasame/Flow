@@ -348,6 +348,7 @@
           : `翻面也是这三块：${swipe[0]}或点${KNOW.side() === 'right' ? '右' : '左'}边是没错，另一边是记错了，中间是模糊。翻面前选的那个加了框${TOUCH ? '' : '，回车或空格就是它'}。点一下收起`;  // no keys on a phone
         card.insertAdjacentHTML('beforeend', `<div class="zone-guide n${btns.length}" id="zoneGuide" aria-hidden="true">${btns.map(b => `<span>${esc(b.firstChild.textContent)}</span>`).join('')}<p>${say}</p></div>`);
         const gd = document.getElementById('zoneGuide'), ra = card.querySelector('.ractions');
+        toastEl.classList.add('up');  // a toast already showing (没有放出声音) moves off the guide's text
         if (ra) gd.style.bottom = (card.getBoundingClientRect().bottom - ra.getBoundingClientRect().top) + 'px';  // the buttons stay in view below it
         // shown once: seen now. It lets taps through (pointer-events: none), so the word still plays and the buttons answer;
         // a tap on the page itself only puts it away (above)
