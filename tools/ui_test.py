@@ -5953,6 +5953,26 @@ def start_run(pw):
               2 <= len(seen) <= 3 and all(x[1] == 4 and '最多 3 段' in x[0] for x in seen)
               and [x[2] for x in seen] == ['下一段'] * (len(seen) - 1) + (['交卷，看结果'] if len(seen) == 3 else ['下一段']) and btn == '用 B2 学（现在 B1）'
               and kept == ['B2', 'placed'] and not errs, (seen, btn, kept, errs[:2]))
+        # 雅思目标分 (雅思备考 1a): off, 我的考试 has no band row; on, choosing 雅思 shows it, 7.0 is kept with the exam and the
+        # IELTS home data has it with a week of practice
+        band = []
+        for on in (False, True):
+            ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
+            ctx.add_init_script(NO_INTRO)
+            ctx.add_cookies(([IELTS_COOKIE] if on else []) + [{'name': 'flow_session', 'value': CFG['learners']['band']['token'], 'url': BASE}])
+            pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
+            pg.goto(BASE + '/#/me', wait_until='networkidle'); settle(pg)
+            pg.click('#meExam'); pg.wait_for_selector('#egSave', timeout=6000)
+            pg.click('#sheetCard [data-exam="ielts"]'); pg.wait_for_timeout(200)
+            shown = pg.is_visible('#egBand')
+            if shown:
+                pg.click('#egBand [data-ib="7"]')
+            pg.click('#egSave'); pg.wait_for_function("() => document.getElementById('sheet').hidden", timeout=6000)
+            home = pg.evaluate("fetch('/api/next/ielts/home').then(r => r.status === 200 ? r.json() : r.status)")
+            band.append((shown, home if not on else (home['target']['overall'], [i['key'] for i in home['week']['items']], bool(home['today'])), not errs))
+            ctx.close()
+        check(dev, '雅思目标分: off, no band row and the IELTS home data is a 404; on, 雅思 shows the row, 7.0 is kept, the week has speaking and reading',
+              band == [(False, 404, True), (True, (7.0, ['speaking', 'reading'], True), True)], band)
         # 提醒统一 (第一期 1e): 我的 → 提醒和每周邮件 is one screen on (when, the hour in it, where, mail, calendar, weekly
         # mail), the two rows as before off
         rem = []
