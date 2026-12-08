@@ -1975,3 +1975,10 @@
   - #701 发版：jsDelivr 列文件和 build 标签都失败时，改从 GitHub 取（发版和构建）
 - 自检：DEPLOYED，装了 32 个文件（4 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48010911729
+
+### b241 · 2026-12-08 15:42
+- main `fb956a0`，构建 `e908602`
+- 新合并的 PR（自 b240 起）：
+  - #704 整篇朗读音频带 AIGC 响应头（隐式标识）（测试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48012735305
