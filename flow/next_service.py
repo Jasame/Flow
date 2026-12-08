@@ -2436,6 +2436,10 @@ def get(c, uid, path, q):
         return __import__('scenarios').listing(c, uid, (profile(c, uid) or {}).get('level') or one('level') or None), 200
     if path == '/api/next/ielts':
         return __import__('ielts_speaking').listing(c, uid), 200
+    if path == '/api/next/ielts/writing':
+        # 雅思写作练习的题目 (雅思备考: the 内测版 only). Read without an account, as the speaking questions above are: 雅思备考
+        # offers 写作 to a guest too, who reads the question and writes, and is asked to sign in when handing it in
+        return __import__('writing_service').ielts_list(c, uid) if ielts() else IELTS_OFF
     if path == '/api/next/mix':
         n = one('n')
         return GB.mix(c, uid, pair=one('pair') or None, topic=one('topic') or None, level=one('level') or None, exam=one('exam') or None,
@@ -2469,8 +2473,6 @@ def get(c, uid, path, q):
         return __import__('ability_radar').radar(c, uid), 200
     if path == '/api/next/path':  # 路径 (路径 × 场景 第一期: the 内测版 only)
         return (__import__('ability_radar').path(c, uid), 200) if phase1() else PHASE1_OFF
-    if path == '/api/next/ielts/writing':  # 雅思写作练习的题目 (雅思备考: the 内测版 only)
-        return __import__('writing_service').ielts_list(c, uid) if ielts() else IELTS_OFF
     if path == '/api/next/assess/test':
         return __import__('ability_radar').comprehension_test(c, uid, one('kind'))
     if path == '/api/next/assess/task':
