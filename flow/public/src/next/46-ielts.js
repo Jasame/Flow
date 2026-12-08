@@ -1,6 +1,8 @@
   /* ---------- 雅思口语练习 (ielts_speaking): Part 1 questions and Part 2 cue cards, on the four criteria ---------- */
   // Every band shown is the AI's estimate for practice, and each page with one says so (d.notice).
-  const IELTS_BACK = '<div><a class="link small" href="#/speak/ielts">← 雅思口语</a></div>';
+  const IELTS_BACK = '<div><a class="link small" href="#/speak/ielts">← 雅思口语练习</a></div>';
+  // 商标说明, at the foot of every 雅思 page (D2)
+  const IELTS_TM = '<p class="tiny muted ielts-tm">IELTS 是英国文化协会、IDP（IELTS Australia）和剑桥大学英语考评部的注册商标。语流与它们没有关联，练习内容都是语流自编的。</p>';
   const bandTxt = b => (b == null ? '—' : b.toFixed(1));
   // what the learner said is never looked up in the English tables; 「[听不清]」 alone (nothing was heard) is the page's
   const asSaid = t => (t === '[听不清]' ? '' : ' translate="no"');
@@ -9,19 +11,19 @@
     const row = (href, title, sub, last) => `<a class="nrow ${last != null ? 'st st-solid' : 'st st-untouched'}" href="${href}"><i class="dot" aria-hidden="true"></i>
         <span class="t"><b>${esc(title)}</b>${sub || last != null ? `<span class="tiny muted">${esc(sub)}${last != null ? `${sub ? ' · ' : ''}上次约 ${bandTxt(last)}` : ''}</span>` : ''}</span><span></span><span class="go" aria-hidden="true">›</span></a>`;
     view.innerHTML = `<div><a class="link small" href="#/speak">← 口语路线</a></div>
-      <div class="stack"><div><h1 class="h1">雅思口语</h1>
+      <div class="stack"><div><h1 class="h1">雅思口语练习</h1>
         <p class="muted small">像考场一样开口说：Part 1 日常问答；Part 2 话题卡，准备 1 分钟，说 1–2 分钟。</p>
         <details class="basis"><summary>怎么评分</summary><p class="small">说完按雅思口语的四项标准（流利与连贯、词汇、语法、发音）给出估计分和改法。</p></details>
         <p class="tiny ielts-note">${esc(d.notice)}</p></div>
-      <section class="stack-s"><h2 class="h2">Part 1 · 日常问答</h2><p class="tiny muted">每个话题 4 个问题，大约 3 分钟。考官不打断你，每句下面可以看「这句可以更好」。</p>
+      <section class="stack-s"><h2 class="h2">Part 1 · 日常问答</h2><p class="tiny muted">每个话题 4 个问题，大约 3 分钟。模拟考官不打断你，每句下面可以看「这句可以更好」。</p>
         <div class="plist">${d.part1.map(x => row(`#/speak/ielts/p1-${x.id}`, x.title, x.title_en, x.last)).join('')}</div></section>
       <section class="stack-s"><h2 class="h2">Part 2 · 话题卡</h2><p class="tiny muted">准备 1 分钟（可以记关键词），时间到自动开始录音，最多说 2 分钟。</p>
-        <div class="plist">${d.part2.map(x => row(`#/speak/ielts/p2-${x.id}`, x.title, x.task, x.last)).join('')}</div></section></div>`;
+        <div class="plist">${d.part2.map(x => row(`#/speak/ielts/p2-${x.id}`, x.title, x.task, x.last)).join('')}</div></section>${IELTS_TM}</div>`;
   }
   async function ieltsPractice(key) {
     const d = await api('/api/next/ielts');
     const m = /^p([12])-([a-z-]+)$/.exec(key || ''), list = m && (m[1] === '1' ? d.part1 : d.part2), x = list && list.find(t => t.id === m[2]);
-    if (!x) { view.innerHTML = '<div class="empty"><p>没有这个练习。</p><a class="btn" href="#/speak/ielts">雅思口语</a></div>'; return; }
+    if (!x) { view.innerHTML = '<div class="empty"><p>没有这个练习。</p><a class="btn" href="#/speak/ielts">雅思口语练习</a></div>'; return; }
     return m[1] === '1' ? ieltsPart1(d, x) : ieltsPart2(d, x);
   }
   // The feedback of either part: overall estimate, the four criteria (a bar each, what went well, what to do next),
@@ -35,7 +37,7 @@
             ${c.band == null && c.id === 'p' ? '<div class="tiny muted">这次是打字作答，不评发音。</div>' : ''}
             ${c.good ? `<div class="tiny"><span class="ok-mark" aria-hidden="true">✓</span> <span data-ex>${esc(c.good)}</span></div>` : ''}${c.next ? `<div class="tiny"><span class="up" aria-hidden="true">↑</span> <span data-ex>${esc(c.next)}</span></div>` : ''}</div>`).join('')}</div>
         ${said}
-        ${r.model ? `<details class="card flat fold" open><summary><b class="small">示范回答${r.model_q ? '：' + esc(r.model_q) : ''}</b></summary><div class="stack-s">
+        ${r.model ? `<details class="card flat fold" open><summary><b class="small">AI 示范，不代表某个分数${r.model_q ? '：' + esc(r.model_q) : ''}</b></summary><div class="stack-s">
           <div class="row"><button class="btn small" id="ieModel" type="button" aria-label="朗读示范（AI 朗读）">${ICON.speak.replace('<svg', '<svg width="16" height="16"')}<span>朗读</span></button><span class="tiny muted">AI 写的示范，学说法，不用背 · ${aiVoiceNote('AI 朗读', 'span', 'in')}</span></div>
           <p class="text ielts-model" translate="no">${esc(r.model)}</p></div></details>` : ''}
         ${r.fixes.length ? `<div class="stack-s"><b>要改的地方</b>${fixesHTML(r.fixes)}</div>` : ''}
@@ -54,29 +56,29 @@
   function ieltsPart1(d, x) {
     const answers = [];
     let q = 0;
-    view.innerHTML = `${IELTS_BACK}<div class="stack"><div><span class="kicker">雅思口语 Part 1 · 练习</span><h1 class="h1">${esc(x.title)}</h1>${x.title_en ? `<div class="title-en">${esc(x.title_en)}</div>` : ''}
-        <div class="ai-line">${aiVoiceNote('考官的声音由 AI 合成', 'span')}</div><p class="small">考官一题一题问，不会打断你。每题说 2–4 句：先直接回答，再加一个理由或例子。可以说，也可以打字（打字不评发音）。</p></div>
+    view.innerHTML = `${IELTS_BACK}<div class="stack"><div><span class="kicker">雅思口语练习 · Part 1</span><h1 class="h1">${esc(x.title)}</h1>${x.title_en ? `<div class="title-en">${esc(x.title_en)}</div>` : ''}
+        <div class="ai-line">${aiVoiceNote('模拟考官的声音由 AI 合成', 'span')}</div><p class="small">模拟考官一题一题问，不会打断你。每题说 2–4 句：先直接回答，再加一个理由或例子。可以说，也可以打字（打字不评发音）。</p></div>
       <div class="chat" id="chat" data-ex-block></div>
       <div id="ieIn" class="stack-s" hidden><div class="tiny muted" id="ieQn"></div>
         <div class="chat-in"><textarea id="ieText" rows="2" maxlength="600" lang="en" enterkeyhint="send" placeholder="${zhEn('用英文回答，或者点录音键说出来', 'Type or record in English')}"></textarea>${recBtn('ieMic', '说出来')}<button class="btn primary" id="ieSend">发送</button></div>
         <div class="row between"><span class="tiny muted">说完再点一次录音键停止，最长 45 秒</span><button class="btn small ghost" id="ieEnd">结束并看反馈</button></div></div>
-      <div><button class="btn primary block" id="ieStart">开始</button></div><div id="ieOut"></div><div class="hist-host"></div></div>`;
+      <div><button class="btn primary block" id="ieStart">开始</button></div><div id="ieOut"></div><div class="hist-host"></div>${IELTS_TM}</div>`;
     historyFold(view.querySelector('.hist-host'), 'ielts', 'ielts-p1-' + x.id);  // 之前练过 (86-history.js)
     const chat = view.querySelector('#chat'), box = view.querySelector('#ieIn');
     const bubble = (role, text, extra) => { chat.insertAdjacentHTML('beforeend', `<div class="msg ${role}"><div class="b"${asSaid(text)}>${esc(text)}</div>${extra || ''}</div>`); chat.lastElementChild.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' }); };
     const busy = on => ['#ieSend', '#ieEnd', '#ieMic'].forEach(s => { const b = view.querySelector(s); if (b) b.disabled = on; });
     const ask = () => {
-      const t = x.questions[q]; bubble('ai', t, `<span class="tiny muted who">考官 · 第 ${q + 1} / ${x.questions.length} 题</span>`); ieltsSay(t);
+      const t = x.questions[q]; bubble('ai', t, `<span class="tiny muted who">模拟考官 · 第 ${q + 1} / ${x.questions.length} 题</span>`); ieltsSay(t);
       view.querySelector('#ieQn').textContent = `第 ${q + 1} / ${x.questions.length} 题`;
     };
     view.querySelector('#ieStart').onclick = e => {
-      if (!S.user) { needLogin('登录后可以练雅思口语，AI 会听你的回答并给估计分。'); return; }
+      if (!S.user) { needLogin('登录后可以做雅思口语练习，AI 会听你的回答并给估计分。'); return; }
       e.currentTarget.parentNode.remove(); box.hidden = false; ask();
       if (!TOUCH) view.querySelector('#ieText').focus({ preventScroll: true });
     };
     async function feedback() {
       MIC.stop(); box.hidden = true; TTS.stop();
-      const out = view.querySelector('#ieOut'); out.innerHTML = '<div class="card sunk small row"><span class="spin"></span><span>考官在看你的回答，给四项估计分（约 10–20 秒）</span></div>';
+      const out = view.querySelector('#ieOut'); out.innerHTML = '<div class="card sunk small row"><span class="spin"></span><span>模拟考官在看你的回答，给四项估计分（约 10–20 秒）</span></div>';
       try {
         const r = (await api('/api/next/ielts', { step: 'part1', topic: x.id, answers, request_id: rid('ie') })).result;
         const said = `<details class="card flat fold"><summary><b class="small">你的回答（${r.answered} 题）</b></summary><div class="stack-s">${answers.map(a => `<div class="small"><div class="muted">${esc(x.questions[a.q])}</div><div class="text"${asSaid(a.text)}>${esc(a.text)}</div></div>`).join('')}</div></details>`;
@@ -131,11 +133,11 @@
   function ieltsPart2(d, x) {
     let timer = 0;
     const alive = () => document.body.contains(card);  // left the page: let go of the microphone
-    view.innerHTML = `${IELTS_BACK}<div class="stack"><div><span class="kicker">雅思口语 Part 2 · 练习</span><h1 class="h1">${esc(x.title)}</h1></div>
+    view.innerHTML = `${IELTS_BACK}<div class="stack"><div><span class="kicker">雅思口语练习 · Part 2</span><h1 class="h1">${esc(x.title)}</h1></div>
       <div class="cue" id="cue" lang="en"><b>${esc(x.task)}</b><div class="small">You should say:</div><ul>${x.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul><div class="small">${esc(x.last_point)}</div></div>
       <div id="p2" class="stack-s"><p class="small">点「开始准备」：1 分钟准备，可以在下面记几个关键词；时间到自动开始录音，最多说 2 分钟，到时间自动停。也可以提前开始、提前结束。尽量说满 1 分钟以上。</p>
         <button class="btn primary block" id="p2Start">开始准备</button><button class="btn small ghost" id="p2Type" type="button">不方便说话？打字作答（不评发音）</button></div>
-      <div id="ieOut"></div><div class="hist-host"></div></div>`;
+      <div id="ieOut"></div><div class="hist-host"></div>${IELTS_TM}</div>`;
     historyFold(view.querySelector('.hist-host'), 'ielts', 'ielts-p2-' + x.id);  // 之前练过 (86-history.js)
     const card = view.querySelector('#cue'), stage = view.querySelector('#p2'), out = view.querySelector('#ieOut');
     const meter = (label, s, total, cls) => `<div class="p2-clock ${cls}" role="timer" aria-live="off"><span class="lbl">${label}</span><b id="p2T">${mmss(Math.max(0, s))}</b><span class="vbar"><i id="p2Bar" style="width:${Math.round((total - s) / total * 100)}%"></i></span></div>`;
@@ -172,7 +174,7 @@
       card.scrollIntoView({ block: 'start', behavior: REDUCED ? 'auto' : 'smooth' });  // the card in view while speaking
     }
     stage.querySelector('#p2Start').onclick = async e => {
-      if (!S.user) { needLogin('登录后可以练雅思口语，AI 会听你的回答并给估计分。'); return; }
+      if (!S.user) { needLogin('登录后可以做雅思口语练习，AI 会听你的回答并给估计分。'); return; }
       const b = e.currentTarget;
       if (!micReady(() => b.click())) return;
       b.disabled = true;
@@ -185,7 +187,7 @@
       timer = setInterval(() => { if (!alive()) { clearInterval(timer); LONGREC.close(); return; } left -= 1; tick(left, d.prep); if (left <= 0) talk(); }, 1000);
     };
     stage.querySelector('#p2Type').onclick = () => {
-      if (!S.user) { needLogin('登录后可以练雅思口语，AI 会看你的回答并给估计分。'); return; }
+      if (!S.user) { needLogin('登录后可以做雅思口语练习，AI 会看你的回答并给估计分。'); return; }
       stage.innerHTML = `<textarea id="p2Txt" data-draft="ielts-p2-${esc(x.id)}" rows="8" maxlength="3000" lang="en" placeholder="像说话一样写下你的回答（至少 20 个英文词）"></textarea>
         <div class="row between"><span class="tiny muted">打字作答不评发音，其他三项照常估计</span><button class="btn primary" id="p2Send">提交</button></div>`;
       stage.querySelector('#p2Send').onclick = () => { const v = stage.querySelector('#p2Txt').value.trim(); if ((v.match(/[A-Za-z]+/g) || []).length < 20) { toast('至少写 20 个英文词'); return; } submit({ text: v }); };
