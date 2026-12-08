@@ -43,14 +43,16 @@ class ExamReadingTests(unittest.TestCase):
         return [dict(r) for r in self.c.execute("SELECT * FROM next_cards WHERE user_id=1 AND source='mistake' ORDER BY id")]
 
     def test_the_reading_types_count_as_reading_and_the_others_do_not(self):
+        self.enterContext(patch.dict('os.environ', {'FLOW_CHANNEL': 'beta'}))  # 雅思's new reading types show on the beta only
         for exam, types in T.TYPES.items():
             for t in types:
                 s = t['sets'][0]
                 before = len(self.events())
-                answers = [None] + [(it['answer'] + 1) % options_of(t, s, it) if t['kind'] != 'proof' else 'zzz' for it in s['items'][1:]]
+                answers = [None] + [(it['answer'] + 1) % options_of(t, s, it) if t['kind'] not in ('proof', 'gap') else 'zzz' for it in s['items'][1:]]
                 sp.type_submit(self.c, 1, {'exam': exam, 'type': t['id'], 'set': s['id'], 'answers': answers})
                 new = self.events()[before:]
-                want = len(s['items']) - 1 if t['kind'] in sp.READING_KINDS else 0  # the blank first one is no evidence
+                reading = t['kind'] in sp.READING_KINDS or (exam == 'ielts' and t['kind'] in ('choice', 'bank'))
+                want = len(s['items']) - 1 if reading else 0  # the blank first one is no evidence
                 self.assertEqual(len(new), want, (exam, t['id']))
                 self.assertTrue(all((e['skill'], e['kind'], e['score'], e['level']) == ('reading', 'exam', 0.0, ex.EXAMS[exam]['reading']) for e in new))
         self.assertTrue(all(json.loads(c['extra']).get('exam') for c in self.cards()))
