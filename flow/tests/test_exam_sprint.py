@@ -428,5 +428,56 @@ class EnglishTests(unittest.TestCase):
         self.assertEqual((sp._title(t['title']), sp._public_set(t, t['sets'][0])['title']), ('Grammar and words', ''))
 
 
+
+class IeltsReadingBankTests(unittest.TestCase):
+    """雅思阅读新题型的题（B4；页面和判分 B5）：每种至少 3 套、每套 6–8 题；答案都能在原文里找到依据。"""
+    @staticmethod
+    def _words(t):
+        import re
+        return re.findall(r"[a-z0-9']+", t.lower())
+
+    def test_sets_and_counts(self):
+        for name in ('IELTS_CHOICE', 'IELTS_MATCH', 'IELTS_SUMMARY', 'IELTS_GAP'):
+            sets = getattr(T, name)
+            self.assertGreaterEqual(len(sets), 3, name)
+            self.assertEqual(len({s['title'] for s in sets}), len(sets), name)
+            for s in sets:
+                self.assertTrue(6 <= len(s['items']) <= 8, (name, s['title']))
+
+    def test_choice(self):
+        for s in T.IELTS_CHOICE:
+            for q, opts, why in s['items']:
+                o = opts.split('|')
+                self.assertEqual((len(o), len(set(o))), (4, 4), q)
+                self.assertTrue(why, q)
+
+    def test_match_evidence_is_in_its_paragraph(self):
+        for s in T.IELTS_MATCH:
+            for p, letter, ev in s['items']:
+                self.assertIn(ev, s['paras']['ABCDEFGHIJ'.index(letter)], (s['title'], p))
+
+    def test_summary(self):
+        import re
+        for s in T.IELTS_SUMMARY:
+            n = len(re.findall(r'\{\d+\}', s['text']))
+            self.assertEqual(n, len(s['items']), s['title'])
+            self.assertGreaterEqual(len(s['bank']), n + 3, s['title'])
+            self.assertEqual(len(set(s['bank'])), len(s['bank']), s['title'])
+            self.assertTrue(all(a in s['bank'] for a, _ in s['items']), s['title'])
+            self.assertTrue(s['source'], s['title'])
+
+    def test_gap_answers_are_words_from_the_passage(self):
+        import re
+        for s in T.IELTS_GAP:
+            self.assertIn(s['form'], ('sentences', 'notes', 'table'), s['title'])
+            text = str(s['table']) if s['form'] == 'table' else s['text']
+            self.assertEqual(len(re.findall(r'\{\d+\}', text)), len(s['items']), s['title'])
+            src = ' '.join(self._words(s['source']))
+            for ans, why in s['items']:
+                for alt in ans.split('|'):
+                    w = self._words(alt)
+                    self.assertTrue(w and len(w) <= s['limit'], (s['title'], alt))
+                    self.assertIn(' '.join(w), src, (s['title'], alt))
+
 if __name__ == '__main__':
     unittest.main()
