@@ -25,7 +25,7 @@ NOTICE = 'AI 估计，练习用，不是官方成绩。题目是语流原创的�
 
 # The questions and cue cards: corpus_data/ielts_speaking.json (B4 writes them, all Flow's own; the ids never change:
 # practice records find a topic by ielts-p1-<id>, a card by ielts-p2-<id>).
-#   {"part1": [{"id", "title" (中文), "topic" (English), "questions": [4–5]}],
+#   {"notice", "part1": [{"id", "title" (中文), "title_en" (English), "questions": [4–5]}],
 #    "part2": [{"id", "title" (中文), "card": "Describe …", "points": [3], "explain": "and explain …", "part3": [0–6]}]}
 # Kept here in the shapes the code used before: topic id -> (Chinese title, English title, questions); card id ->
 # (Chinese title, the task, the points, the final point); card id -> its Part 3 questions (none shown yet).
@@ -35,7 +35,7 @@ ID = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 
 def _bank():
     d = json.loads(BANK_FILE.read_text(encoding='utf-8'))
-    p1 = {x['id']: (x['title'], x['topic'], tuple(x['questions'])) for x in d['part1']}
+    p1 = {x['id']: (x['title'], x['title_en'], tuple(x['questions'])) for x in d['part1']}
     p2 = {x['id']: (x['title'], x['card'], tuple(x['points']), x['explain']) for x in d['part2']}
     p3 = {x['id']: tuple(x.get('part3') or ()) for x in d['part2']}
     return p1, p2, p3

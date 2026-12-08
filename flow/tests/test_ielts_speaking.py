@@ -37,7 +37,7 @@ class IeltsTests(unittest.TestCase):
             ids = [x['id'] for x in raw[part]]
             self.assertEqual(len(ids), len(set(ids)), part)
             self.assertTrue(all(ie.ID.fullmatch(i) for i in ids), part)
-        banned = ('真题', '机经', '题库', '剑桥', 'Cambridge', 'official')
+        banned = ('官方', '授权', '合作', '剑桥雅思', '真题', '机经', '题库', '前考官', '雅思考官', '提分', '保分', '预测分', '和考试一致')  # D2's list
         for k, (zh, en, qs) in ie.PART1.items():
             self.assertTrue(zh and en, k); self.assertIn(len(qs), (4, 5), k); self.assertTrue(all(q.endswith('?') for q in qs), k)
         for k, (zh, task, points, last) in ie.PART2.items():

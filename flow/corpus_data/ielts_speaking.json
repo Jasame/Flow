@@ -1,9 +1,10 @@
 {
+ "notice": "雅思口语练习的题目，语流原创，不参考市面上流传的题目。题型参照雅思考试的公开说明。Part 3 的问题由 Part 2 的题卡引出。",
  "part1": [
   {
    "id": "study-work",
    "title": "学习还是工作",
-   "topic": "Work or studies",
+   "title_en": "Work or studies",
    "questions": [
     "Let's talk about what you do. Do you work, or are you a student at the moment?",
     "What do you enjoy most about it?",
@@ -14,7 +15,7 @@
   {
    "id": "hometown",
    "title": "家乡",
-   "topic": "Your hometown",
+   "title_en": "Your hometown",
    "questions": [
     "Let's talk about your hometown. Where is it, and what is it like?",
     "How has it changed since you were a child?",
@@ -25,7 +26,7 @@
   {
    "id": "mornings",
    "title": "早晨",
-   "topic": "Mornings",
+   "title_en": "Mornings",
    "questions": [
     "Are you more of a morning person or an evening person?",
     "What is the first thing you usually do after you wake up?",
@@ -36,7 +37,7 @@
   {
    "id": "phones",
    "title": "手机和应用",
-   "topic": "Phones and apps",
+   "title_en": "Phones and apps",
    "questions": [
     "Roughly how much time do you spend on your phone each day?",
     "Which app do you use most, and what do you use it for?",
@@ -47,7 +48,7 @@
   {
    "id": "food",
    "title": "吃饭和做饭",
-   "topic": "Food and cooking",
+   "title_en": "Food and cooking",
    "questions": [
     "Do you often cook for yourself?",
     "Which dish from your hometown would you recommend to a visitor?",
@@ -58,7 +59,7 @@
   {
    "id": "weather",
    "title": "天气",
-   "topic": "The weather",
+   "title_en": "The weather",
    "questions": [
     "What is the weather usually like where you live?",
     "Which season do you like best, and why?",
@@ -69,7 +70,7 @@
   {
    "id": "music",
    "title": "音乐",
-   "topic": "Music",
+   "title_en": "Music",
    "questions": [
     "What kind of music do you usually listen to?",
     "When do you listen to music most?",
@@ -80,7 +81,7 @@
   {
    "id": "getting-around",
    "title": "出行",
-   "topic": "Getting around",
+   "title_en": "Getting around",
    "questions": [
     "How do you usually get around your city?",
     "Do you enjoy walking? Where do you like to walk?",
