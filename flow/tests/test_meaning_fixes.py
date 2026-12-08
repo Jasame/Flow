@@ -98,6 +98,27 @@ class KnownBadMeaningTests(unittest.TestCase):
             self.assertTrue(self.meaning(word).startswith(start), (word, self.meaning(word)))
         self.assertNotIn('茶壶', self.meaning('kettle')); self.assertNotIn('小池', self.meaning('puddle'))
 
+    def test_flagged_common_words_lead_with_the_main_sense(self):
+        for word, start in {'a': 'art. 一个',          # was 第一个字母 A + computing abbreviations
+                            'actor': 'n. 演员',        # was n. 男演员
+                            'teen': 'n. 青少年',       # was n. 愤怒, 悲哀
+                            'counter': 'n. 柜台',      # was n. 计算器 first
+                            'scary': 'adj. 可怕的',    # was adj. 容易受惊的
+                            'monitor': 'n. 显示器',    # 显示器 was missing
+                            'mall': 'n. 购物中心',     # was n. 林荫路
+                            'pm': 'abbr. 下午',        # was 出纳员, 军需官
+                            'ms': 'abbr. 女士',        # was 美国微软公司
+                            'medication': 'n. 药物',   # 药物 was missing
+                            'running': 'n. 跑步'}.items():  # 跑步 was missing
+            self.assertTrue(self.meaning(word).startswith(start), (word, self.meaning(word)))
+        self.assertNotIn('累加器', self.meaning('a'))
+
+    def test_true_false_rows_are_not_words(self):
+        d = nx.dictionary()
+        self.assertNotIn('1', d)
+        self.assertNotIn('0', d)
+        self.assertTrue(all(k[:1].isalpha() for k in d), [k for k in d if not k[:1].isalpha()][:5])
+
     def test_inflection_notes_read_as_notes(self):
         self.assertIn('（lose 的过去式和过去分词）', self.meaning('lost'))
         self.assertIn('（drink 的过去分词）', self.meaning('drunk'))  # ECDICT: drink的过去式
