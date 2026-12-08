@@ -80,7 +80,7 @@ class PageTests(unittest.TestCase):
                   'OUTBOX.unpush', 'function habitsView', "save('flow-next-text', TEXT)", 'data-tap="welcome-start"', 'data-tap="trial-level"',  # r27: the one start page took the place of 先试读一篇
                   "load('flow-wx-guide')"):
             self.assertIn(s, JS)
-        self.assertIn(':root[data-size=xl]{--read-zoom:1.25}', CSS)
+        self.assertIn(':root[data-look=big]{--read-zoom:1.14}', CSS)
 
     def test_the_top_undo_takes_back_too_easy_as_well(self):
         # 太简单 (a learner, 2026-11-27): the top 「↶ 撤销」 stayed grey after it, only the bar's own 撤销 worked. 太简单 is
