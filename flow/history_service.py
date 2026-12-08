@@ -282,13 +282,24 @@ def _points(v):
     return ui_lang.L('%d 分' % n, '%d/100' % n)
 
 
+def _band(r):
+    """雅思口语's estimate as its practice page writes it: a range, never one number, and nothing estimated when too
+    little was said. A record kept before the ranges has only its overall band: the same range is worked out from it."""
+    if r.get('thin'):
+        return ui_lang.L('样本不够，不估', 'Too little to estimate')
+    rng = r.get('range')
+    if not (isinstance(rng, list) and len(rng) == 2 and all(_num(v) for v in rng)):
+        rng = __import__('ielts_speaking').band_range(r['overall']) if _num(r.get('overall')) else None
+    return ui_lang.L('AI 估计 %.1f–%.1f' % tuple(rng), 'AI estimate %.1f–%.1f' % tuple(rng)) if rng else ''
+
+
 def _score(kind, r):
     if kind in ('dialog', 'translate') and _num(r.get('score')):
         return _points(r['score'])
     if kind == 'retell' and isinstance(r.get('points'), list) and r['points'] and isinstance(r.get('fixes'), list):
         return _points(__import__('output_service').retell_score(r))
-    if kind == 'ielts' and _num(r.get('overall')):
-        return '%.1f' % r['overall']
+    if kind == 'ielts':
+        return _band(r)
     if kind == 'essay':
         if r.get('level'):
             return r['level']

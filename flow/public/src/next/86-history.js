@@ -305,7 +305,7 @@
       return;
     }
     view.innerHTML = `${head}
-      ${blk('这次的结果', r.minutes ? `约 ${r.minutes} 分钟` : '', `${r.score ? `<p class="hist-big">${esc(r.score)}</p>` : ''}${r.note ? `<p class="hist-note">${esc(r.note)}</p>` : ''}`)}
+      ${blk('这次的结果', r.minutes ? `约 ${r.minutes} 分钟` : '', `${r.score ? `<p class="hist-big">${esc(r.score)}</p>` : ''}${r.kind === 'ielts' && r.score && !x.thin ? '<p class="hist-note">语流估算，不是官方成绩</p>' : ''}${r.note ? `<p class="hist-note">${esc(r.note)}</p>` : ''}`)}
       ${r.kind === 'assess' && !r.result && /^a/.test(r.id) && r.open !== '#/radar' ? '<p class="small muted">当时的反馈已删除或已过期。</p>' : ''}
       ${r.answer ? `<section class="hist-blk"><div class="hist-blk-h"><h2>你写的</h2></div><p class="hist-p hist-own${String(r.answer).length > 280 ? ' clip' : ''}" lang="en">${esc(r.answer)}</p>${String(r.answer).length > 280 ? '<button class="hist-more" id="histOwnAll" type="button">展开全文</button>' : ''}</section>` : ''}
       ${read.length ? blk('读过的句子', !missed ? `${read.length} 句` : !kept ? `${missed} 个词没读准` : kept >= missed ? `${missed} 个词没读准 · 都在错题本里` : `${missed} 个词没读准 · 其中 ${kept} 个在错题本里`,
