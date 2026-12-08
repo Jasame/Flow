@@ -38,7 +38,7 @@
     }
     box.querySelector('#lcSay').onclick = () => sayLine(l);
     box.querySelector('#lcKeep').onclick = e => saveCard(l.kind === 'text'
-      ? { text: l.expression, meaning: l.meaning, context: l.en, pack: l.pack }
+      ? { text: l.expression, meaning: l.meaning, context: l.en, pack: l.pack, ai: true }
       : { text: l.say, meaning: l.zh, context: l.source }, e.currentTarget);
     const tog = box.querySelector('#lcShadow'), panel = box.querySelector('#lcPanel');
     if (!tog || !panel) return;  // 卡片: 听一遍 and 收藏 only

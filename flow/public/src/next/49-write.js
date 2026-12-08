@@ -30,8 +30,9 @@
       <textarea id="wrIn" data-draft="write-${cur}" aria-label="${zh2en ? '你的英文译文' : '你写的英文'}" rows="${zh2en ? 3 : 12}" maxlength="${max}" lang="en" data-submit="#wrGo" placeholder="${zh2en ? '译成英文…' : cur === 'email' ? 'Dear …,' : 'Write or paste here…'}"></textarea>
       <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。别贴别人的电话、地址、身份证号和公司的保密内容；邮件里的人名可以换成 A、B。</p>
       <div class="row between"><span class="counter" id="wrN"></span><button class="btn primary" id="wrGo">AI 批改</button></div>
-      <div id="wrOut"></div><div class="hist-host"></div>`;
+      <div id="wrOut"></div><div class="hist-host"></div><div id="wrIelts"></div>`;
     historyFold(view.querySelector('.hist-host'), 'write', 'write-' + cur);  // 之前练过 (86-history.js)
+    iwEntry(view.querySelector('#wrIelts'));  // 雅思写作练习 (49-write-ielts.js): only when it is on and has questions
     const ta = view.querySelector('#wrIn'), task = view.querySelector('#wrTask'), n = view.querySelector('#wrN');
     const words = () => (ta.value.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || []).length;
     const count = () => { const w = words(); n.textContent = zh2en ? `${ta.value.length} / ${max}` : `${w} 词`; n.classList.toggle('warn', !zh2en && w > 600); };
@@ -61,25 +62,29 @@
         redoOffer(out.querySelector('.redo-host'), { rid: q }, mine);  // 改完再写一遍 (86-history.js): the corrected places, written again
         out.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
         const cp = out.querySelector('#wrCopy');
-        if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
+        if (cp) cp.onclick = () => copyOut(x.corrected, true, '已复制改好的全文');  // AI's correction: with its mark
         draftDone('write-' + cur); bringIntoView(out);
       } catch (x) { toast(x.message); }
       btn.disabled = false; btn.textContent = '再批改一次';
     };
   }
-  // One marking as the page shows it (and 练习记录 shows the same parts, 86-history.js)
-  function writeResult(x) {
+  // 逐句改错 and 改好的全文: the two blocks every marking has (雅思写作练习 shows them too, 49-write-ielts.js)
+  function writeSentences(x) {
     const fixes = x.fixes || [], sents = x.sentences || [];
     const change = f => `<div class="change"><span class="ft"><del>${esc(f.from)}</del> → <ins>${esc(f.to)}</ins></span><span class="why" data-ex>${esc(f.why)}</span>${f.node ? `<span>${nodeChip({ id: f.node, title: f.node_title || f.node, status: 'watch' })}</span>` : ''}</div>`;
+    return sents.length ? `<div class="stack-s"><h2 class="h2">逐句改错</h2>${sents.map(s => `<div class="card compare wr-sent"><div class="yours" lang="en">${esc(s.original)}</div><div class="fixed" lang="en">${esc(s.better)}</div>
+          <div>${s.fixes.map(k => fixes[k] ? change(fixes[k]) : '').join('')}</div></div>`).join('')}
+        <div class="tiny muted">${fixes.length > 3 ? '前 3 处已经放进错题本' : '这些已经放进错题本'}，会按遗忘曲线回来让你再改一次。</div></div>`
+        : '<div class="card sunk small">没有找到要改的错误。</div>';
+  }
+  const writeCorrected = x => (x.corrected ? `<div class="card flat stack-s"><div class="row between"><b>${x.type === 'zh2en' ? '改好的译文' : '改好的全文'}</b><button class="btn small" id="wrCopy" type="button">复制</button></div><div class="text small wr-text" lang="en">${esc(x.corrected)}</div></div>` : '');
+  // One marking as the page shows it (and 练习记录 shows the same parts, 86-history.js)
+  function writeResult(x) {
     const ok = b => `<span class="${b ? 'ok-mark' : 'bad-mark'}">${b ? '✓' : '✗'}</span>`;
     return `<div class="result enter stack" data-ex-block>${aiScoreNote('批改和评分由 AI 生成，仅供参考')}
       <div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span>${x.level ? `<div class="tiny muted">这篇体现的水平约 ${esc(x.level)}</div>` : ''}</div></div>
       ${x.band ? `<div class="card flat stack-s"><b>四六级作文：约 ${esc(x.band.range)} 分档（满分 ${x.band.of} 分）</b><span class="tiny muted">按下面四项的分数估一个分数档，不是官方分数。</span></div>` : ''}
       ${x.scores ? `<div class="card flat ab-list wr-bars">${Object.entries(WRITE_DIMS).map(([k, l]) => `<div class="ab"><span class="nm">${l}</span><span class="vbar"><i data-w="${x.scores[k] * 20}"></i></span><span class="lv">${x.scores[k]} / 5</span></div>`).join('')}</div>` : ''}
       ${x.email ? `<div class="card flat stack-s"><b>邮件格式</b>${Object.entries(WRITE_EMAIL).map(([k, l]) => x.email[k] ? `<div class="small">${ok(x.email[k].ok)} <b>${l}</b>${x.email[k].note ? `：<span data-ex>${esc(x.email[k].note)}</span>` : ''}</div>` : '').join('')}</div>` : ''}
-      ${sents.length ? `<div class="stack-s"><h2 class="h2">逐句改错</h2>${sents.map(s => `<div class="card compare wr-sent"><div class="yours" lang="en">${esc(s.original)}</div><div class="fixed" lang="en">${esc(s.better)}</div>
-          <div>${s.fixes.map(k => fixes[k] ? change(fixes[k]) : '').join('')}</div></div>`).join('')}
-        <div class="tiny muted">${fixes.length > 3 ? '前 3 处已经放进错题本' : '这些已经放进错题本'}，会按遗忘曲线回来让你再改一次。</div></div>`
-        : '<div class="card sunk small">没有找到要改的错误。</div>'}
-      ${x.corrected ? `<div class="card flat stack-s"><div class="row between"><b>${x.type === 'zh2en' ? '改好的译文' : '改好的全文'}</b><button class="btn small" id="wrCopy" type="button">复制</button></div><div class="text small wr-text" lang="en">${esc(x.corrected)}</div></div>` : ''}</div>`;
+      ${writeSentences(x)}${writeCorrected(x)}</div>`;
   }

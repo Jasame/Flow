@@ -73,20 +73,21 @@
     const b = document.getElementById('lkClear'); if (b) b.onclick = () => { save(LOOKUP_RECENT, null); lookupRecentHTML(out); toast('已清空'); };
   }
   // the learner's own card, or a button that adds the word (first review tomorrow, as a saved word)
-  function lookupMine(o, word, meaning) {
+  function lookupMine(o, word, meaning, ai) {
     const m = o.mine;
     if (m) return `<p class="lk-mine small">在你的单词本里 · ${m.known ? '已标为太简单' : m.mastered ? '已掌握' : m.state === 'new' ? '待学' : esc(dueText(m.due))} <a class="link" href="#/cards/find/${encodeURIComponent(word)}">看这张卡 ›</a></p>`;
-    return `<button class="btn primary" type="button" id="lkAdd" data-w="${esc(word)}" data-m="${esc(meaning || '')}">加入复习</button>`;
+    return `<button class="btn primary" type="button" id="lkAdd" data-w="${esc(word)}" data-m="${esc(meaning || '')}"${ai ? ' data-ai="1"' : ''}>加进复习</button>`;
   }
   function bindAdd() {
     const b = document.getElementById('lkAdd'); if (!b) return;
-    b.onclick = () => saveCard({ text: b.dataset.w, meaning: b.dataset.m, context: '', pack: null }, b, b);
+    b.onclick = () => saveCard({ text: b.dataset.w, meaning: b.dataset.m, context: '', pack: null, ai: b.dataset.ai === '1' }, b, b);  // ai: the card keeps that its meaning is AI's (exports say so)
   }
   function lookupEntry(out, o) {
     const e = o.entry, word = e.lemma;
     const senses = (e.meaning || '').split(/；|;/).map(s => s.trim()).filter(Boolean);
     const ex = (o.examples || []).slice(0, 2);
     out.innerHTML = `<section class="card lk-card stack-s">
+        ${(e.tags || []).indexOf('ielts') >= 0 ? '<div><span class="pill">雅思词汇</span></div>' : ''}
         <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b>${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
         ${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
         <div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>
@@ -122,10 +123,10 @@
       return;
     }
     lookupRemember(o.q.toLowerCase());
-    box.innerHTML = `<div class="lk-ai stack-s"><p class="tiny muted">AI 解释 ${aiTag()}</p>
+    box.innerHTML = `<div class="lk-ai stack-s">${aiMark()}
         <p class="small muted" lang="en">${esc((ai.pos || []).join(' '))}</p><div class="lk-senses" data-zh>${(ai.senses || []).map(s => `<p>${esc(s)}</p>`).join('')}</div>
         <p class="small"><span lang="en">${esc(ai.example)}</span>${ai.translation ? `<br><span class="muted" data-zh>${esc(ai.translation)}</span>` : ''}</p>
-        <div class="row">${lookupMine(o, o.q.toLowerCase(), (ai.senses || []).join('；'))}<button class="link small" type="button" id="lkWrong">这条不对</button></div></div>`;
+        <div class="row">${lookupMine(o, o.q.toLowerCase(), (ai.senses || []).join('；'), true)}<button class="link small" type="button" id="lkWrong">这条不对</button></div></div>`;
     bindAdd();
     document.getElementById('lkWrong').onclick = async () => {
       if (!S.user) return needLogin('登录后可以报告解释不对。');

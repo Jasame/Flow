@@ -119,6 +119,32 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(self.get('/audio/us-f/v5-science-b2-noise-cancelling.aac?v=1&s=0.2&e=60')[0], 404)  # longer than a sentence
             self.assertEqual(self.get('/audio/zz/v5-science-b2-noise-cancelling.aac?v=1&s=0.2&e=0.9')[0], 404)
 
+    def test_a_whole_narration_says_it_is_synthetic_in_a_header(self):
+        """隐式标识 of a whole narration, its .mp4 name and its slower copy: an AIGC header (the file is served as it is);
+        the timing .json is not audio and has none."""
+        import next_service as nx
+        pid = 'v5-science-b2-noise-cancelling'
+        voices = Path(self.tmp.name) / 'audio'
+        for d in (voices / 'us-f', voices / 's075' / 'us-f'):
+            d.mkdir(parents=True)
+            shutil.copy(FIXTURE / 'us' / 'w000.m4a', d / (pid + '.m4a'))
+        (voices / 'us-f' / (pid + '.json')).write_text('{"v":1}')
+        with patch.object(nx, 'AUDIO_DIR', voices), patch.object(nx, 'phase1', lambda: True):
+            for path, want in (('/audio/us-f/%s.m4a' % pid, 'flow-narration-us-f-' + pid),
+                               ('/audio/us-f/%s.mp4' % pid, 'flow-narration-us-f-' + pid),
+                               ('/audio/s075/us-f/%s.m4a' % pid, 'flow-narration-s075-us-f-' + pid)):
+                st, h, body = self.get(path)
+                self.assertEqual(st, 200, path)
+                self.assertEqual(body, (FIXTURE / 'us' / 'w000.m4a').read_bytes(), path)  # bytes untouched
+                tag = json.loads(h['AIGC'])
+                self.assertEqual((tag['Label'], tag['ContentProducer'], tag['ProduceID']), ('1', 'FlowLang', want), path)
+            st, h, _ = self.get('/audio/us-f/%s.json' % pid)
+            self.assertEqual(st, 200)
+            self.assertNotIn('AIGC', h)
+            st, h, _ = self.get('/audio/us-f/v5-science-b2-missing.m4a')
+            self.assertEqual(st, 404)
+            self.assertNotIn('AIGC', h)
+
     def test_a_clip_that_cannot_be_cut_is_not_found(self):
         for path in ('/audio/words/us/w000.aac', '/audio/words/us/w000.aac?s=x&e=1', '/audio/words/us/w000.aac?s=0.9&e=0.2', '/audio/words/us/w000.aac?s=0.2&e=0.9&l=1',
                      '/audio/words/us/w999.aac?s=0.2&e=0.9', '/audio/words/zz/w000.aac?s=0.2&e=0.9', '/audio/words/us/../w000.aac?s=0.2&e=0.9'):

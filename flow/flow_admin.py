@@ -309,7 +309,8 @@ TAP_LABEL = {
     'study-origin': '学习页 · 看来源', 'notice-install': '今日 · 提醒：放到桌面',
     'me-growth': '我的 · 我的进步', 'me-report': '我的 · 这周的报告', 'me-mistake': '我的 · 错题本',
     # 练习记录 (86-history.js, B9 2026-11-27): the tile, a row, 之前练过 under a practice page, and what is done on a record
-    'home-route': '今日 · 路线那一行', 'path-pick': '能力 · 路线：换一段', 'path-milestone': '能力 · 路线：点一条里程碑', 'redo-write': '批改之后 · 把改过的地方自己再写一遍', 'redo-say': '对话反馈 · 把改过的几句再说一遍', 'redo-say-ai': '再说一遍 · 让 AI 听一下', 'me-history': '我的 · 练习记录', 'history-row': '练习记录 · 点开一条', 'report-history': '周报 · 练习记录', 'history-add-mistake': '练习记录 · 把一处改法加进错题本', 'history-fold': '练习页 · 展开之前练过', 'history-again': '练习记录 · 再练一次',
+    'home-route': '今日 · 路线那一行', 'path-pick': '能力 · 路线：换一段', 'path-milestone': '能力 · 路线：点一条里程碑', 'redo-write': '批改之后 · 把改过的地方自己再写一遍', 'iw-entry': '写作批改 · 雅思写作练习', 'iw-open': '雅思写作练习 · 点开一道题', 'iw-submit': '雅思写作练习 · 交给 AI 批改', 'iw-second': '雅思写作练习 · 写第二稿',  # 49-write-ielts.js (内测版)
+    'redo-say': '对话反馈 · 把改过的几句再说一遍', 'redo-say-ai': '再说一遍 · 让 AI 听一下', 'me-history': '我的 · 练习记录', 'history-row': '练习记录 · 点开一条', 'report-history': '周报 · 练习记录', 'history-add-mistake': '练习记录 · 把一处改法加进错题本', 'history-fold': '练习页 · 展开之前练过', 'history-again': '练习记录 · 再练一次',
     'history-mistakes': '练习记录 · 去错题本复习', 'history-delete': '练习记录 · 删除这一次', 'history-delete-all': '练习记录 · 删除全部记录',
     'me-level': '我的 · 学习目标和水平', 'me-voice': '我的 · 朗读声音', 'me-habits': '我的 · 使用习惯', 'me-remind': '我的 · 提醒和每周邮件', 'me-install': '我的 · 添加到桌面',
     'trial-level': '试读之后 · 选学习目标',
@@ -333,7 +334,8 @@ TAP_LABEL = {
     'home-more-one': '今日 · 计划完成后再学一篇', 'home-more-grammar': '今日 · 计划完成后做 4 道语法题',
     'home-extra': '今日 · 还有时间的话', 'home-week-task': '今日 · 本周任务',
     'line-say': '今日好句 · 听一遍', 'line-shadow': '今日好句 · 跟读', 'line-keep': '今日好句 · 收藏', 'line-read': '今日好句 · 读原文',
-    'shadow-sound': '跟读 · 去练要练的音', 'speak-ielts': '口语路线 · 雅思口语',
+    'shadow-sound': '跟读 · 去练要练的音', 'speak-ielts': '口语路线 · 雅思口语', 'practice-ielts': '练习 · 雅思备考', 'ielts-home-skill': '雅思备考 · 打开一项练习',
+    'ielts-home-week': '雅思备考 · 这周的一项', 'ielts-home-today': '雅思备考 · 今天这一篇', 'ielts-home-goal': '雅思备考 · 设考试和目标分',
     'two-play': '听两句、答一句 · 听这两句', 'two-hint': '听两句、答一句 · 给我一点提示', 'two-next': '听两句、答一句 · 下一步',
     # 从提醒点进来 (r29): counted per day and kind, no account (99-boot.js remindOpen)
     'remind-review': '从复习提醒邮件点进来', 'remind-once': '从「这次什么时候复习」的提醒点进来', 'remind-weekly': '从周报邮件点进来', 'remind-other': '从其他提醒链接点进来',
@@ -516,7 +518,8 @@ def console_get(c, path, one, op):
     if path == '/word-extras':
         return word_extras_list(c, one('days', '7'))
     if path == '/lookup-flagged':  # 查词的 AI 解释，学员点了「这条不对」先撤下的 (word_lookup, B7 每周看)
-        return {'items': __import__('word_lookup').flagged(c)}
+        wl = __import__('word_lookup')
+        return {'items': wl.flagged(c), 'senses': wl.flagged_senses(c)}  # senses: 「这个词在这句里」 ones, by key
 
 
 ACCOUNT_POSTS = {'/learner/disable', '/learner/signout', '/learner/staff', '/learner/teacher', '/learner/level', '/learner/daily-new'}
@@ -638,6 +641,13 @@ def console_post(c, path, data, op):
         return word_extras_post(c, path, data, op, who)
     if path in ('/lookup-flagged/put-back', '/lookup-flagged/delete'):  # 查词: back on, or deleted to be written again
         wl = __import__('word_lookup')
+        if data.get('key'):  # 「这个词在这句里」: by its key, as /lookup-flagged lists it
+            k = str(data['key'])[:200]
+            n = (wl.sense_put_back if path.endswith('put-back') else wl.sense_remove)(c, k)
+            if not n:
+                return {'error': '没有找到这一条'}, 404
+            log_action(c, op, 'lookup-back' if path.endswith('put-back') else 'lookup-delete', k)
+            return {'ok': True}, 200
         q, lg = str(data.get('q') or '')[:40], data.get('lang')
         if lg not in ('zh', 'en'):
             return {'error': '参数不正确'}, 400
