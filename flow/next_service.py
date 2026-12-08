@@ -2512,7 +2512,7 @@ def post_public(c, uid, path, data):
 
 AI_PATHS = ('/api/next/assess/speaking', '/api/next/assess/writing', '/api/next/rewrite', '/api/next/variant', '/api/next/explain', '/api/next/shadow', '/api/next/vocab/examples', '/api/next/import/enrich',
             '/api/next/retell', '/api/next/dialog', '/api/next/essay', '/api/next/translate/source', '/api/next/translate', '/api/next/say',
-            '/api/next/ielts', '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/prep', '/api/next/recite/check', '/api/next/history/resay', '/api/next/writing', '/api/next/lookup/ai')
+            '/api/next/ielts', '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/prep', '/api/next/recite/check', '/api/next/history/resay', '/api/next/writing', '/api/next/lookup/ai', '/api/next/lookup/sense')
 
 
 def _two_lines():
@@ -2553,7 +2553,7 @@ def two_check(c, uid, data):
 
 
 def post(c, uid, path, data):
-    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
+    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag', '/api/next/lookup/sense', '/api/next/lookup/sense/flag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
         return __import__('word_lookup').post(c, uid, path, data)
     if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
         return __import__('recite').post(c, uid, path, data)

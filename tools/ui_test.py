@@ -522,6 +522,13 @@ def run_device(pw, dev, opts):
     w = (pg.text_content('#sheetCard .word') or '').strip().lower()
     full = pg.evaluate("({ href: (document.getElementById('fullW') || {}).getAttribute ? document.getElementById('fullW').getAttribute('href') : '', save: document.getElementById('saveW').textContent })")
     check(dev, '查词 1.1: the word card links to the full entry (#/lookup/<词>) and its button says 加进复习', full['href'].startswith('#/lookup/') and '加进复习' in full['save'], full)
+    asked = []
+    pg.route('**/api/next/lookup/sense', lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={'sense': {'sense': '推迟', 'pos': 'phr.', 'phrase': 'put off', 'note': ''}, 'shared': True})))
+    pg.click('#senseAsk'); pg.wait_for_selector('#senseBox .card', timeout=5000)
+    sb = pg.text_content('#senseBox')
+    check(dev, '查词 1.1: 「这个词在这句里是什么意思」 sends the word and its sentence, shows an AI-marked meaning, the phrase and 这条不对',
+          len(asked) == 1 and asked[0]['word'].lower() == w and asked[0]['sentence'] and 'AI 解释，仅供参考' in sb and '词组「put off」' in sb and bool(pg.query_selector('#senseWrong')), [asked, sb[:120]])
+    pg.unroute('**/api/next/lookup/sense')
     pg.click('#saveW'); pg.wait_for_timeout(900)
     check(dev, 'sheet stays open after saving a word', pg.is_visible('#sheet') and '已' in (pg.text_content('#saveW') or ''), pg.text_content('#saveW'))
     pg.evaluate("document.querySelector('#sheet [data-close]').click()")
