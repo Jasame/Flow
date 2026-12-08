@@ -118,8 +118,7 @@ def probe(api, nonce, ref, wait=None, sleep=time.sleep):
 
 def need(env):
     """How many jobs this run sends to the MSI, from what the changes job found (0: not known)."""
-    # only the UI shares go to the MSI: the website shares run on GitHub's machines (tests.yml backend-share, 2026-12-08)
-    return UI_SHARES * (env.get('NEED_UI') == 'true')
+    return WEB_SHARES * (env.get('NEED_WEB') == 'true') + UI_SHARES * (env.get('NEED_UI') == 'true')
 
 
 def decide(env, api, sleep=time.sleep):
