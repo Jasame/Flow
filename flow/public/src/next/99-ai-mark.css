@@ -22,9 +22,7 @@
 /* 文章头: 「AI生成」 and 「来源：……」 on one line under the title (20-study.js originHTML), wrapping on a narrow phone */
 .head-note{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}
 .head-note>.ai-link,.head-note>.origin{margin-top:0}
-/* 口语路线: the 「AI生成」 line under 下一个 (46-speak.js), still on the first screen */
-.route-ai{margin-top:-4px}
-/* a list that is all AI-written (也可以读, 单篇, 今天可以读): its one 「AI生成」 right after the heading, on its line */
+/* a list that is all AI-written (也可以读, 单篇, 今天可以读), and 口语路线's heading: the one 「AI生成」 right after it, on its line */
 .head-ai{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
 .head-ai .ai-mark{vertical-align:baseline}
 /* 复习卡: 「AI合成」 right after the speaker by the phonetics (60-review.js voiceByPh) */
