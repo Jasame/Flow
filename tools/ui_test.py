@@ -3416,6 +3416,13 @@ def listen_speak_run(pw):
                 said: (o.querySelector('details summary') || {}).textContent || '', cov: o.querySelectorAll('.ok-mark, .bad-mark').length}; }""")
             check(dev, 'Part 2 feedback: spoken, so 发音 is judged (a word, no band); what was said, with its length', f['overall'] == 'AI 估计 5.5–6.0' and f['p'] == '一般' and 'AI 转写' in f['said'] and '0:0' in f['said'], f)
             lay('Part 2 feedback'); pg.evaluate("document.querySelector('#ieOut').scrollIntoView()"); shot('ielts-p2-feedback')
+            # 查词 1.1 (tapToLookup): the model answer's words tap, the Chinese explanations stay whole, one line says so
+            tp = pg.evaluate("""() => { const o = document.querySelector('#ieOut'); return {note: !!o.querySelector('.tap-note'), model: o.querySelectorAll('.ielts-model .wt').length,
+                said: o.querySelectorAll('.fold p.text .wt').length, ex: o.querySelectorAll('[data-ex] .wt').length}; }""")
+            check(dev, '雅思 feedback: the model answer and what was said tap like a text (查词), explanations stay whole', tp['note'] and tp['model'] > 5 and tp['said'] > 5 and tp['ex'] == 0, tp)
+            pg.click('#ieOut .ielts-model .wt >> nth=2'); pg.wait_for_selector('#sheetCard .word', timeout=5000)
+            check(dev, '雅思 feedback: a tapped word opens its card', bool(pg.text_content('#sheetCard .word')))
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
             if size == 'desktop':  # no microphone: typed answer, 发音 not judged
                 go(pg, '#/speak/ielts/p2-place'); pg.click('#p2Type')
                 pg.fill('#p2Txt', ' '.join(['I often go to the small park near my flat after work because it is quiet and green.'] * 2)); pg.click('#p2Send')
