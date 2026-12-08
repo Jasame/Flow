@@ -1948,3 +1948,12 @@
   - #692 雅思阅读新题型的题：选择、配对、摘要填空、自己写词填空各 3 套（开局和考试）
 - 自检：ABORT_FETCH
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48005613312
+
+### b238 · 2026-12-08 15:04
+- main `2ef3906`，构建 `bcf83d2`
+- 新合并的 PR（自 b237 起）：
+  - #698 iOS 内测版：分享菜单和快捷指令里的「用语流查词」（网站其他）
+  - #693 发版：jsDelivr 列文件超时或 5xx 时也改用 build 标签（发版和构建）
+  - #696 雅思写作练习：题目列表接口（只在内测版）（测试）
+- 自检：ABORT_FETCH
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48007334159
