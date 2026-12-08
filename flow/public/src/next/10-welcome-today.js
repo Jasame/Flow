@@ -50,10 +50,10 @@
           <a class="mrow more" href="#/library" data-tap="home-more"><span class="t"><b>更多材料</b><span class="tiny muted">按话题和级别挑一篇</span></span><span class="go" aria-hidden="true">›</span></a></div></section>`;
     view.innerHTML = `<div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span>
         ${path ? todaySwitchHTML() : st && !st.habit ? `<span class="wk" title="本周学了 ${weekN} 天"><span class="tiny muted">本周 ${weekN} 天</span><span class="week" aria-hidden="true">${st.week.map(d => `<span class="${d.active ? 'on' : ''}"></span>`).join('')}</span></span>` : ''}</div>
-      ${deck ? `<div class="tv-notes">${notes}<div id="notice"></div></div>${deck.html}`
+      ${deck ? `<div class="tv-notes">${notes}<div id="notice"></div><div id="recallSlot"></div></div>${deck.html}`
         // 列表 with a plan: from 1200 wide two columns (99-wide.css; the user's pick 2026-12-01, B1's terms): 这周 and 今天的
         // 计划 on the left, 通知 and 也可以读 on the right; the greeting, the switch and the reminders above, across both
-        : path ? `${news1}<div class="today-cols"><div class="today-main">${todayListHTML(h, news)}${survey}</div><div class="today-side"><div id="notice"></div>${alsoRead}</div></div>`
+        : path ? `${news1}<div id="recallSlot"></div><div class="today-cols"><div class="today-main">${todayListHTML(h, news)}${survey}</div><div class="today-side"><div id="notice"></div>${alsoRead}</div></div>`
         : `${notes}
       ${top + weekCardSlot()}
       <div id="notice"></div>
@@ -61,6 +61,7 @@
       ${alsoRead}`}`;
     document.body.classList.toggle('wide-today', !!(path && !deck));  // route() takes it off again (clearWide)
     fillNotice(h);
+    if (path) recallFill();  // 快速回想 (13-today-views.js): a line above the plan when there is something to ask
     bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey();  // 「语流更新了」 where a 公告 would be (83-updates.js)
     if (path) { bindTodaySwitch(); bindScene(); if (deck) mountDeck(deck.start); else bindTodayList(); }  // after the reminders: the deck fits under them
     EGG.bindGreeting(view.querySelector('.greet-row .greet'));  // 小彩蛋 (14-today-egg.js): hold the greeting
