@@ -6287,6 +6287,34 @@ def shell_run(pw):
             ctx.close()
         check(dev, '雅思备考 switch: off without its cookie, on with it, apart from 第一期 (in the session and the home data)',
               seen == [[False, False, False], [True, True, False], [False, False, True]], seen)
+        # 舒适度 F0 (2026-12-08): a row, a bottom-bar cell and a tappable white card answer a press. Pressed with the
+        # pointer over them, as Chrome on Android sets :hover together with :active: later files clear a row's :hover
+        # shade on touch screens, and the press has to win over that. Under reduced motion the card changes shade.
+        PRESSED = """s => { const e = [...document.querySelectorAll(s)].find(x => x.offsetParent && x.getBoundingClientRect().height > 0); if (!e) return null;
+          e.scrollIntoView({ block: 'center' }); const cs = getComputedStyle(e), r = e.getBoundingClientRect(); return [cs.backgroundColor, cs.transform, r.x + r.width / 2, r.y + r.height / 2]; }"""
+
+        def press(pg, sel):
+            if not pg.evaluate(PRESSED, sel):
+                return None
+            pg.wait_for_timeout(80); rest = pg.evaluate(PRESSED, sel)
+            pg.mouse.move(rest[2], rest[3]); pg.mouse.down(); pg.wait_for_timeout(260)
+            held = pg.evaluate(PRESSED, sel); pg.mouse.move(1, 1); pg.mouse.up(); pg.wait_for_timeout(120)
+            return [rest[0] != held[0], held[1] != 'none']  # [the shade changed, it shrank]
+
+        for motion, card in (('no-preference', [False, True]), ('reduce', [True, False])):
+            ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, reduced_motion=motion)
+            ctx.add_cookies([{'name': 'flow_session', 'value': tok, 'url': BASE}])
+            pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+            pg.goto(BASE + '/#/', wait_until='load'); settle(pg); pg.wait_for_timeout(400)
+            got = {'tab': press(pg, '.tabs a:not([aria-current=page])'), 'tab-on': press(pg, '.tabs a[aria-current=page]')}
+            go(pg, '#/me'); pg.wait_for_selector('#view a.grow', timeout=8000); pg.wait_for_timeout(300)
+            got.update({'row': press(pg, '#view a.grow'), 'button-row': press(pg, '#view button.grow'), 'out': press(pg, '#view .me-out .grow.danger')})
+            go(pg, '#/library'); pg.wait_for_selector('#view .lib-way', timeout=8000); pg.wait_for_timeout(300)
+            got['card'] = press(pg, '#view .lib-way')
+            check(dev, f'按下去有反应 (motion {motion}): a row and a bottom-bar cell go a shade darker, the tab one is on stays, a white card ' + ('changes shade' if motion == 'reduce' else 'shrinks a hair'),
+                  got['tab'] == [True, False] and got['tab-on'] == [False, False] and got['row'] == [True, False] and got['button-row'] in (None, [True, False])
+                  and got['out'] in (None, [True, False]) and got['card'] == card, got)
+            ctx.close()
         check(dev, 'no page errors', not errs, errs[:3])
     finally:
         browser.close()

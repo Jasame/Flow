@@ -89,7 +89,7 @@ main{max-width:var(--max);margin:0 auto;padding:20px var(--gut) 40px;outline:non
 h1,h2,h3{margin:0;line-height:1.25}
 /* 字号阶梯: under 17 px the four names in :root (12 · 13 · 14.5 · 16; before 舒适度 F0 they were 12 · 13.5 · 15.5, the
    user's pick 2026-11-25, raised one step 2026-12-08); from there 17 · 20 · 24 · 28 times --tz; weights 400 · 600 · 700.
-   Left in px on purpose: count badges and chart labels under 12, sizes that English needs to fit a cell
+   Left in px on purpose: count badges and chart labels under 12, the 「AI生成」 badge (12, its floor: 99-ai-mark.css), sizes that English needs to fit a cell
    (html[lang=en] …), display sizes of 30 and up, the reading text of 听 and 读 (--read-zoom), the big word on a review card. */
 .h1{font-size:calc(24px*var(--tz));font-weight:700;letter-spacing:-.01em}
 .h2{font-size:calc(17px*var(--tz));font-weight:700}

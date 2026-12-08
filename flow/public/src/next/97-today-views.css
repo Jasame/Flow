@@ -1,6 +1,6 @@
 /* 今日的样子 (r39, the user's picks 2026-11-26, B9's v3): 列表 and 卡片 drawn from the same parts — a white block, a
    step row (the next one in ink), the one green button, a grey second button. No lines and no borders; sizes from the
-   seven steps (12 / 13.5 / 15.5 / 17 / 20 / 24 / 28). 13-today-views.js draws them. */
+   type table in 00-base.css. 13-today-views.js draws them. */
 .vt-today button{min-width:48px;height:30px;font-size:var(--t-sub);font-weight:500}
 .tv-card{display:block;width:100%;box-sizing:border-box;background:var(--paper);border:0;border-radius:20px;text-decoration:none;color:inherit;text-align:left;font:inherit}
 .tv-hd{display:flex;justify-content:space-between;align-items:baseline;gap:12px}

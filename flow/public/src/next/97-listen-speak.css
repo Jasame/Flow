@@ -102,7 +102,7 @@ body.docked #lsPrep:not([hidden]){position:fixed;left:50%;transform:translateX(-
 /* 读前先认识: no card under it (F1) */
 details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow:none}
 /* dark: the bar one step lighter than the page with a thin line, not a near-white strip (B9 F2, the user's G5: large light
-   areas dimmed in dark); the green play / pause unchanged; 「AI 合成」 in --muted (5.8:1 on --sunk) */
+   areas dimmed in dark); the green play / pause unchanged; 「AI 合成」 in --muted (6.7:1 on --sunk) */
 @media (prefers-color-scheme:dark){
   .mini-player{background:var(--sunk);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4)}
   :root .mini-player .ai-voice-note{color:var(--muted);opacity:1}  /* over 99-ai-mark.css's inherit + .78 */

@@ -5,7 +5,7 @@
 /* iOS Safari zooms the page when a field smaller than 16px gets focus, and it stays zoomed afterwards:
    on touch screens every field is 16px, whatever the component above set. */
 @media (pointer:coarse),(max-width:959px){
-  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:var(--t-body)!important}
+  input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:max(16px,var(--t-body))!important}
 }
 
 /* material cards (home, node pages): level and 精选 above the title, so the title gets the whole width;

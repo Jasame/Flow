@@ -86,7 +86,7 @@
 .evidence{background:var(--mark);border-radius:6px;padding:8px 10px;font-family:var(--serif)}
 .task{display:grid;gap:8px}
 .model{font-family:var(--serif);font-size:calc(18px*var(--tz));background:var(--sunk);border-radius:12px;padding:12px 14px}
-.counter{text-align:right;font-size:var(--t-note);color:var(--muted)}
+.counter{text-align:right;font-size:var(--t-tag);color:var(--muted)}
 .result{display:grid;gap:14px}
 .verdict{display:flex;gap:10px;align-items:flex-start}
 .verdict .dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:8px;background:var(--amber)}

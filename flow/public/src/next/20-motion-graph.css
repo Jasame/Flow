@@ -27,15 +27,19 @@
 .btn:active,.icon-btn:active,.opt:active,.chip:active,.rate button:active,.steps button:active{transform:scale(.97)}
 .mini:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
 /* 舒适度 F0 (the user's pick 2026-12-08): everything that can be pressed answers the press. A row or a bottom-bar cell
-   goes one shade darker (a row that shrank would shift its text), a tappable white card shrinks a hair; buttons and
-   chips above already do. Under reduced motion a card changes shade instead of size. */
-.mrow:active,.grow:active,.nrow:active,.serial .ep:active,.tabs a:active{background:var(--sunk)}
-.grow:disabled:active{background:none}
-.hist-row:active{opacity:.6}
+   goes a shade darker (a row that shrank would shift its text), a tappable white card shrinks a hair; buttons and
+   chips above already do. Under reduced motion a card changes shade instead of size.
+   Later files reset :hover on touch screens (@media (hover:none){.mrow:hover{background:none}} and the like), and
+   Chrome on Android sets :hover together with :active, so these have to outrank a plain .x:hover: the row list is
+   one :is() (it takes the weight of its heaviest entry, button.grow:not(:disabled)), the cards are written under main.
+   --line, not --sunk: with a mouse the row is already --sunk from :hover. A <div class="grow"> is a holder, not a row. */
+:is(.mrow,a.grow,label.grow,button.grow:not(:disabled),.nrow,.serial .ep):active{background:var(--line)}
+.tabs a:not([aria-current=page]):active{background:var(--sunk)}
+.hist-row:active{opacity:.6}  /* no side padding: a darker strip would touch the text */
 .bookc,.place-cta,.tile,.tv-week,.lib-way,.lib-ser,.iw-row,.iw-entry,.ielts-entry,.cls-row,.cls-week-item{transition:transform .12s var(--ease)}
-.mini:active,.bookc:active,.place-cta:active,.tile:active,.tv-week:active,.lib-way:active,.lib-ser:active,.iw-row:active,.iw-entry:active,.ielts-entry:active,.cls-row:active,.cls-week-item:active{transform:scale(.985)}
+main :is(.mini,.bookc,.place-cta,.tile,.tv-week,.lib-way,.lib-ser,.iw-row,.iw-entry,.ielts-entry,.cls-row,.cls-week-item):active{transform:scale(.985)}
 @media (prefers-reduced-motion:reduce){
-  .mini:active,.bookc:active,.place-cta:active,.tile:active,.tv-week:active,.lib-way:active,.lib-ser:active,.iw-row:active,.iw-entry:active,.ielts-entry:active,.cls-row:active,.cls-week-item:active{transform:none;background:var(--sunk)}
+  main :is(.mini,.bookc,.place-cta,.tile,.tv-week,.lib-way,.lib-ser,.iw-row,.iw-entry,.ielts-entry,.cls-row,.cls-week-item):active{transform:none;background:var(--sunk)}
 }
 
 /* header auto-hides while reading (focus mode) */

@@ -33,11 +33,11 @@
   .wk-tile b{font-size:calc(28px*var(--tz))}
   .wk-foot .week{width:150px}
 }
+.wk-tile .tiny{font-size:var(--t-tag)}  /* a label, not a sentence: five characters share a quarter of the card at 375 */
 @media (max-width:374px){
   .week-card{padding:12px 12px 10px}
   .wk-tile{padding:0 4px}
   .wk-tile b{font-size:calc(20px*var(--tz))}
-  .wk-tile .tiny{font-size:var(--t-tag)}
 }
 
 /* the details sheet */
