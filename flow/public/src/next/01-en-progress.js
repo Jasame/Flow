@@ -52,7 +52,7 @@
     '请输入老师给你的邀请码': 'Enter the invite code from your teacher', '你是这个班的老师，不用加入；在「我的班级」里看全班汇总。': 'You teach this class, so there is no need to join. See its summary in “My class”.',
     '加入这个班': 'Join this class', '还没有指定': 'not set yet', '这个班级已经停用：老师不再看到汇总。你可以退出。': 'This class is closed: the teacher no longer sees a summary. You can leave it.',
     '退出班级': 'Leave class', '退出后，老师的汇总里马上不再算你；你自己的学习记录都还在。以后想回来，再输入一次邀请码就行。': "Once you leave, the teacher's summary stops counting you right away. Your own study records stay. To come back, enter the invite code again.",
-    '确定退出': 'Leave', '不退出': 'Stay', '登录后就能加入班级（还没有账号可以先注册）': 'Sign in to join the class (no account yet? Sign up first)',
+    '确定退出': 'Leave', '不退出': 'Stay', '注册以后就能加入这个班（已经有账号就点「登录」）': 'Sign up to join this class (already have an account? Tap “Sign in”)', '登录后就能加入班级（还没有账号可以先注册）': 'Sign in to join the class (no account yet? Sign up first)',
 
     // 82-class.js: the teacher's pages
     '全班最近 7 天几人在学，和近 4 周每周的人数': 'How many in the class studied in the last 7 days, and in each of the last 4 weeks',
