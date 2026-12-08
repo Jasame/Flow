@@ -594,10 +594,10 @@ PATHS = {'tem': {
     'stages': (
         {'key': 'base', 'title': ('打基础', 'Foundations'), 'sub': ('语法、核心词', 'Grammar, core words'),
          'radar': {'vocab': 'B1', 'grammar': 'B1', 'reading': 'B1'},
-         'milestones': (('grammar', 'A2'), ('grammar', 'B1'), ('book', 'core'), ('radar', None))},
+         'milestones': (('grammar', 'A2'), ('grammar', 'B1'), ('book', 'core'), ('recite', 3), ('radar', None))},
         {'key': 'tem4', 'title': ('备考专四', 'Preparing for TEM-4'), 'sub': ('听写、专四常考词、语法到 B2', 'Dictation, TEM-4 words, grammar to B2'),
          'radar': {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'},
-         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('dictation', 20), ('radar', None))},
+         'milestones': (('grammar', 'B1'), ('book', 'tem4'), ('grammar', 'B2'), ('dictation', 20), ('recite', 5), ('radar', None))},
         {'key': 'express', 'title': ('练表达', 'Expression'), 'sub': ('翻译、写作、泛读', 'Translation, writing, wide reading'), 'radar': {}, 'milestones': ()},
         {'key': 'tem8', 'title': ('备考专八 / 考研 / 求职', 'TEM-8, postgraduate exams, job hunting'), 'sub': ('', ''), 'radar': {}, 'milestones': ()}),
     'by_grade': {1: 'base', 2: 'tem4', 3: 'express', 4: 'tem8', 5: 'tem8'}, 'by_exam': {'tem4': 'tem4', 'tem8': 'tem8'}}}
@@ -684,6 +684,15 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
         total = min(arg, d.get('ready') or 0)
         return {'key': 'dictation', 'title': _L(('听写 %d 段，正确率过八成' % total, '%d passages dictated, over 80%% right' % total)),
                 'n': min(d['n'], total), 'total': total, 'open': '#/dictation/passage'} if total else None
+    if kind == 'recite':
+        # 背稿 (F2 #673, recite.recite_progress): the texts learnt by heart (背过; a text only listened to or half learnt
+        # is not one). Shown only where 背稿 is on; the row opens the text being learnt, or the page to pick one.
+        rc = __import__('recite')
+        if not rc.on():
+            return None
+        p = rc.recite_progress(c, uid)
+        return {'key': 'recite', 'title': _L(('背过 %d 篇' % arg, '%d text%s learnt by heart' % (arg, '' if arg == 1 else 's'))),
+                'n': min(p['done'], arg), 'total': arg, 'open': (p['current'] or {}).get('open') or '#/recite'}
     if kind == 'ielts':
         # 雅思 practice of one skill over the last 60 days, counted as the week's plan counts it (exam_sprint._ielts_done);
         # a skill with nothing to practise here yet (writing before its page) is not asked for

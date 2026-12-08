@@ -376,9 +376,24 @@ class RadarTests(unittest.TestCase):
             self.assertEqual((p['path'], p['stage'], p['stage_source'], p['shown']), ('tem', 'tem4', 'grade', 'tem4'))
             self.assertEqual([(s['key'], s['state']) for s in p['stages']], [('base', 'open'), ('tem4', 'now'), ('express', 'later'), ('tem8', 'later')])
             ms = {m['key']: m for m in p['milestones']}
-            self.assertEqual(list(ms), ['grammar-b1', 'book-tem4', 'grammar-b2', 'radar'])  # 听写 joins with the passage page (F1)
-            self.assertEqual((p['done'], p['total']), (0, 4))
-            self.assertEqual(nx.home(self.c, 1)['route'], {'title': '备考专四', 'stage': 'tem4', 'done': 0, 'total': 4})  # 今日's line
+            self.assertEqual(list(ms), ['grammar-b1', 'book-tem4', 'grammar-b2', 'recite', 'radar'])  # 听写 joins with the passage page (F1)
+            self.assertEqual((p['done'], p['total']), (0, 5))
+            # 背过 N 篇 (F2's recite_progress): the texts learnt by heart, never more than asked; the row opens the text
+            # being learnt, or the page to pick one
+            rc = __import__('recite')
+            self.assertEqual((ms['recite']['n'], ms['recite']['total'], ms['recite']['title'], ms['recite']['open']), (0, 5, '背过 5 篇', '#/recite'))
+            for got, want in (({'done': 2, 'current': {'title': 'T', 'level': 1, 'open': '#/recite/7'}}, (2, 5, False, '#/recite/7')),
+                              ({'done': 9, 'current': None}, (5, 5, True, '#/recite'))):
+                with patch.object(rc, 'recite_progress', return_value=got):
+                    m = {x['key']: x for x in AR.path(self.c, 1)['milestones']}['recite']
+                    self.assertEqual((m['n'], m['total'], m['done'], m['open']), want)
+            base = next(x for x in AR.PATHS['tem']['stages'] if x['key'] == 'base')
+            self.assertEqual(AR._milestone(self.c, 1, 'recite', 3, base, {}, time.time())['total'], 3)
+            with patch('ui_lang.lang', return_value='en'):
+                self.assertEqual(AR._milestone(self.c, 1, 'recite', 3, base, {}, time.time())['title'], '3 texts learnt by heart')
+            with patch.object(rc, 'on', return_value=False):  # 背稿 not on here: not asked for
+                self.assertIsNone(AR._milestone(self.c, 1, 'recite', 3, base, {}, time.time()))
+            self.assertEqual(nx.home(self.c, 1)['route'], {'title': '备考专四', 'stage': 'tem4', 'done': 0, 'total': 5})  # 今日's line
             self.assertEqual(AR.stage_goals(self.c, 1), {'listening': 'B2', 'grammar': 'B2', 'vocab': 'B2'})
             nx.save_profile(self.c, 1, {'level': 'B1', 'goal': 'abroad', 'target': 'C1', 'themes': [], 'minutes': 20})
             g, chosen = AR.goals(self.c, 1)  # the stage's levels over the target chosen at the start
