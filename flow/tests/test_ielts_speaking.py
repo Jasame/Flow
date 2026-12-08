@@ -29,11 +29,22 @@ class IeltsTests(unittest.TestCase):
         return patch('chat_service.request_model', return_value=(json.dumps(reply, ensure_ascii=False), 'stop'))
 
     def test_content_is_original_and_complete(self):
-        self.assertEqual(len(ie.PART1), 8); self.assertEqual(len(ie.PART2), 8)
+        # the bank (corpus_data/ielts_speaking.json) grows; the first 8 + 8 keep their ids (practice records use them)
+        self.assertTrue({'study-work', 'hometown', 'mornings', 'phones', 'food', 'weather', 'music', 'getting-around'} <= set(ie.PART1))
+        self.assertTrue({'skill', 'place', 'helped', 'object', 'teacher', 'journey', 'advice', 'routine'} <= set(ie.PART2))
+        raw = json.loads(ie.BANK_FILE.read_text(encoding='utf-8'))
+        for part in ('part1', 'part2'):
+            ids = [x['id'] for x in raw[part]]
+            self.assertEqual(len(ids), len(set(ids)), part)
+            self.assertTrue(all(ie.ID.fullmatch(i) for i in ids), part)
+        banned = ('真题', '机经', '题库', '剑桥', 'Cambridge', 'official')
         for k, (zh, en, qs) in ie.PART1.items():
-            self.assertEqual(len(qs), 4, k); self.assertTrue(all(q.endswith('?') for q in qs), k)
+            self.assertTrue(zh and en, k); self.assertIn(len(qs), (4, 5), k); self.assertTrue(all(q.endswith('?') for q in qs), k)
         for k, (zh, task, points, last) in ie.PART2.items():
-            self.assertTrue(task.startswith('Describe '), k); self.assertEqual(len(points), 3, k); self.assertTrue(last.startswith('and explain'), k)
+            self.assertTrue(zh, k); self.assertTrue(task.startswith('Describe '), k); self.assertEqual(len(points), 3, k); self.assertTrue(last.startswith('and explain'), k)
+            self.assertLessEqual(len(ie.PART3[k]), 6, k); self.assertTrue(all(q.endswith('?') for q in ie.PART3[k]), k)
+        text = ie.BANK_FILE.read_text(encoding='utf-8')
+        self.assertFalse([w for w in banned if w in text])
         self.assertIn('不是官方成绩', ie.NOTICE); self.assertIn('不是真题', ie.NOTICE)
         self.assertEqual((ie.PREP_SECONDS, ie.TALK_SECONDS), (60, 120))
 
@@ -54,7 +65,15 @@ class IeltsTests(unittest.TestCase):
         self.assertEqual([c['title'] for c in d['criteria']], ['流利与连贯', '词汇', '语法', '发音'])
         self.assertEqual(d['notice'], ie.NOTICE)
         out, s = nx.get(self.c, None, '/api/next/ielts', {})
-        self.assertEqual((s, len(out['part1'])), (200, 8))
+        self.assertEqual((s, len(out['part1'])), (200, len(ie.PART1)))
+
+    def test_the_ones_not_done_come_first(self):
+        import skills_service as sk
+        sk.log(self.c, 1, 'speaking', 'ielts', 6 / 9, 'B2', ie.pack_id(1, 'study-work'))
+        sk.log(self.c, 1, 'speaking', 'ielts', 6.5 / 9, 'B2', ie.pack_id(2, 'skill'))
+        d = ie.listing(self.c, 1)
+        self.assertEqual(d['part1'][0]['id'], 'hometown'); self.assertEqual(d['part1'][-1]['id'], 'study-work')
+        self.assertEqual(d['part2'][0]['id'], 'place'); self.assertEqual((d['part2'][-1]['id'], d['part2'][-1]['last']), ('skill', 6.5))
 
     def test_part1_answer_spoken_and_typed(self):
         reply = {'heard': 'I prefer morning because I am more fresh', 'better': {'text': 'Definitely a morning person: I feel much fresher then.', 'why': '比较级用 fresher'},
@@ -107,7 +126,7 @@ class IeltsTests(unittest.TestCase):
         ev = self.c.execute("SELECT skill, score, level, pack FROM next_skill_events WHERE kind='ielts'").fetchall()
         self.assertEqual([tuple(e) for e in ev], [('speaking', 6.0 / 9, 'B2', 'ielts-p1-mornings')])
         self.assertEqual(self.c.execute("SELECT text FROM next_cards WHERE source='mistake'").fetchone()[0], 'I feel fresher')
-        self.assertEqual(ie.listing(self.c, 1)['part1'][2]['last'], 6.0)
+        self.assertEqual(next(x for x in ie.listing(self.c, 1)['part1'] if x['id'] == 'mornings')['last'], 6.0)
         with self.ai(FEEDBACK):  # the same request again: replayed, logged once
             ie.post(self.c, 1, {'step': 'part1', 'topic': 'mornings', 'answers': answers, 'request_id': 'ielts-p1-fb-001'})
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='ielts'").fetchone()[0], 1)
