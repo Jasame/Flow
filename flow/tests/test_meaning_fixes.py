@@ -85,6 +85,19 @@ class KnownBadMeaningTests(unittest.TestCase):
             self.assertTrue(self.meaning(word).startswith(start), (word, self.meaning(word)))
         self.assertNotIn('梳妆', self.meaning('toilet')); self.assertNotIn('教父', self.meaning('sponsorship'))
 
+    def test_picture_words_lead_with_the_everyday_sense(self):
+        for word, start in {'kettle': 'n. 水壶',      # was n. 茶壶, 罐 (a kettle boils water; a teapot is teapot)
+                            'puddle': 'n. 水坑',      # was n. 小池
+                            'faucet': 'n. 水龙头',    # was n. 龙头 (dragon head / leader)
+                            'wallet': 'n. 钱包',      # was n. 皮夹
+                            'elephant': 'n. 大象',    # was n. 象
+                            'ladder': 'n. 梯子',      # was n. 梯
+                            'curly': 'adj. 卷曲的',   # was adj. 拳曲的
+                            'tow': 'v. 拖',           # was n. 拖, 拖绳 first
+                            'yawn': 'v. 打哈欠'}.items():  # was n. 哈欠 first
+            self.assertTrue(self.meaning(word).startswith(start), (word, self.meaning(word)))
+        self.assertNotIn('茶壶', self.meaning('kettle')); self.assertNotIn('小池', self.meaning('puddle'))
+
     def test_inflection_notes_read_as_notes(self):
         self.assertIn('（lose 的过去式和过去分词）', self.meaning('lost'))
         self.assertIn('（drink 的过去分词）', self.meaning('drunk'))  # ECDICT: drink的过去式
