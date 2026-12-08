@@ -6499,8 +6499,8 @@ def start_run(pw):
             home = pg.evaluate("fetch('/api/next/ielts/home').then(r => r.status === 200 ? r.json() : r.status)")
             band.append((shown, home if not on else (home['target']['overall'], [i['key'] for i in home['week']['items']], bool(home['today'])), not errs))
             ctx.close()
-        check(dev, '雅思目标分: off, no band row and the IELTS home data is a 404; on, 雅思 shows the row, 7.0 is kept, the week has speaking and reading',
-              band == [(False, 404, True), (True, (7.0, ['speaking', 'reading'], True), True)], band)
+        check(dev, '雅思目标分: off, no band row and the IELTS home data is a 404; on, 雅思 shows the row, 7.0 is kept, the week has speaking, writing and reading',
+              band == [(False, 404, True), (True, (7.0, ['speaking', 'writing', 'reading'], True), True)], band)
         # 提醒统一 (第一期 1e): 我的 → 提醒和每周邮件 is one screen on (when, the hour in it, where, mail, calendar, weekly
         # mail), the two rows as before off
         rem = []
