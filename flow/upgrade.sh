@@ -125,6 +125,7 @@ FLOW_FILES=(
   corpus_data/dictionary-flow.json
   corpus_data/ecdict-flow.json
   corpus_data/graded-packs.json
+  corpus_data/ielts_speaking.json
   corpus_data/irregular-flow.json
   corpus_data/meaning-fixes.json
   corpus_data/pilot/audio/18593289706a0b4e622f.m4a
