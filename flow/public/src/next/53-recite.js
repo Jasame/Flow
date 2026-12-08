@@ -204,7 +204,7 @@
           `At this pace, ${behind.length > 1 ? 'paragraphs' : 'paragraph'} ${listJoin(behind)} may not be learnt by the day. You could switch to Backbone, or take a cue card with you.`))}</p>` : ''}
       </section>
       <section class="card stack-s" aria-labelledby="rcParasH"><div class="row between"><h2 class="h3" id="rcParasH">每段走到哪一级</h2><button class="link small" type="button" id="rcEditBtn">改提纲</button></div>
-        <div class="stack-s" id="rcParas">${r.paragraphs.map(paraRow).join('')}</div>
+        ${outlined ? aiMark('小标题和关键词由 AI 整理，可以自己改') : ''}<div class="stack-s" id="rcParas">${r.paragraphs.map(paraRow).join('')}</div>
         <div class="stack-s" id="rcPrepBox"><button class="btn" type="button" id="rcPrep">${outlined ? '重新整理提纲' : '整理提纲'}</button>
           <p class="tiny muted" id="rcPrepLine">让 AI 给每段起个小标题、找出每句的关键词，用一次 AI 次数。</p></div>
       </section>
@@ -290,7 +290,7 @@
         <div class="row"><button class="btn primary" type="button" id="rcPlay">${playIcon(false, 15)}<span>${k == null ? '播放整篇' : '播放这一段'}</span></button><span class="tiny muted" id="rcTimes" aria-live="polite"></span></div>
         ${k == null ? '' : '<p class="small muted">边听边看，听两遍以上。</p><button class="btn" type="button" id="rcHeard" disabled>我听了两遍</button>'}`;
     } else if (m === 'shadow') {
-      body = `${aiVoiceNote('朗读由 AI 合成')}<p class="small muted">每一句：先点 ▶ 听，再点录音键跟着说一遍（再点一次停止）。说完语流会听一下这一句，每句用一次 AI 次数。</p>
+      body = `${aiVoiceNote('朗读由 AI 合成')}${aiMark('「过了 / 还差一点」由 AI 听了判断，仅供参考')}<p class="small muted">每一句：先点 ▶ 听，再点录音键跟着说一遍（再点一次停止）。说完语流会听一下这一句，每句用一次 AI 次数。</p>
         <div class="stack-s">${sents.map((s, j) => `<div class="rc-sh" data-j="${j}"><p lang="en" translate="no">${esc((s.groups && s.groups.length ? s.groups : [s.text]).join(' / '))}</p>
           <div class="row"><button class="icon-btn" type="button" data-o="${j}" aria-label="听原声">${ICON.play.replace('<svg', '<svg fill="currentColor"')}</button>
             <button class="icon-btn rec" type="button" data-r="${j}" aria-label="录音" aria-pressed="false">${REC_MARK}</button><span class="small muted" data-out="${j}" aria-live="polite"></span></div></div>`).join('')}</div>
