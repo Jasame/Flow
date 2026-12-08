@@ -150,7 +150,7 @@
   async function joinRoute(code) {
     S.invite = code;  // a sign-up from here counts against the class's allowance, not the school network's (auth_service)
     await meView();
-    if (!S.user) return openLogin('登录后就能加入班级（还没有账号可以先注册）');
+    if (!S.user) return openLogin('注册以后就能加入这个班（已经有账号就点「登录」）', 'reg');  // the link is mostly for new learners
     classSheet(code);
   }
 

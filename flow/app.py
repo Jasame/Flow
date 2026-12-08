@@ -146,7 +146,7 @@ CHANNEL='beta' if os.getenv('FLOW_CHANNEL','').strip().lower()=='beta' else 'pro
 # 1.87 MB as base64, and audio_validation to 1.5 MB, so these take up to 2.2 MB, under nginx's 3 MB. A route left out
 # of this list answered every real recording with 「请求大小不正确」 (/api/next/assess/speaking, 2026-11-25), so
 # tests/test_request_size.py finds the routes whose handlers read audio and fails when one is missing here.
-AUDIO_PATHS=('/api/lab/audio','/api/next/shadow','/api/next/retell','/api/next/dialog','/api/next/say','/api/next/ielts','/api/next/assess/speaking','/api/next/two/check','/api/next/history/resay')
+AUDIO_PATHS=('/api/lab/audio','/api/next/shadow','/api/next/retell','/api/next/dialog','/api/next/say','/api/next/ielts','/api/next/assess/speaking','/api/next/two/check','/api/next/history/resay','/api/next/recite/check')
 TOO_LONG='录音太长了，请在 1 分钟内说完再交'
 _SLIM={}
 def shell_file(name):
@@ -391,11 +391,12 @@ class Handler(BaseHTTPRequestHandler):
   token=jar['flow_session'].value if 'flow_session' in jar else ''
   now=time.time()
   # an account an operator stopped (xmc.hk console) has no session: its sessions are deleted and none is read
-  u=c.execute('SELECT users.id,username,admin,csrf,token,expires,email,age_band,guardian_ok,role,storage_ok,storage_no,terms_version FROM sessions JOIN users ON users.id=user_id WHERE token=? AND expires>? AND NOT COALESCE(users.disabled,0)',(token,now)).fetchone()
+  # the table keeps the token's hash (auth_service.sid); `token` in the row is the cookie's own, for the code that passes it on
+  u=c.execute('SELECT users.id,username,admin,csrf,? AS token,expires,email,age_band,guardian_ok,role,storage_ok,storage_no,terms_version FROM sessions JOIN users ON users.id=user_id WHERE sessions.token IN (?,?) AND expires>? AND NOT COALESCE(users.disabled,0)',(token,*__import__('auth_service').keys(token),now)).fetchone() if token else None
   # Sliding sessions: a learner who keeps coming back stays signed in; SESSION_DAYS after the last visit it ends.
   # At most one write a day per session; the cookie is renewed with the same answer (send()).
   if u and u['expires']<now+(SESSION_DAYS-1)*86400:
-   c.execute('UPDATE sessions SET expires=? WHERE token=?',(now+SESSION_DAYS*86400,token));c.commit();self.renew=token
+   c.execute('UPDATE sessions SET expires=? WHERE token IN (?,?)',(now+SESSION_DAYS*86400,*__import__('auth_service').keys(token)));c.commit();self.renew=token
   return u
  def do_GET(self):
   ui_lang.use(self.headers.get('X-Flow-Lang'))  # the language this answer is written in (ui_lang.py)
@@ -727,7 +728,7 @@ class Handler(BaseHTTPRequestHandler):
      refused=sw.adding(c,cur,raw,u)
      if refused:return self.send(*refused)
     token=secrets.token_urlsafe(32);csrf=secrets.token_urlsafe(24)
-    c.execute('DELETE FROM sessions WHERE expires<?',(time.time(),));c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(token,u['id'],csrf,time.time()+SESSION_DAYS*86400))
+    c.execute('DELETE FROM sessions WHERE expires<?',(time.time(),));c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(auth_service.sid(token),u['id'],csrf,time.time()+SESSION_DAYS*86400))
     more=sw.cookie(sw.after_add(c,cur,raw,u),SESSION_DAYS,SECURE) if add else None
    return self.send({'ok':True,'username':u['username']},cookie=[session_cookie(token)]+([more] if more else []))
   if path in ('/api/account/switch','/api/account/forget'):return self.switch_post(path,data)  # 切换账号, signed out too
@@ -789,7 +790,7 @@ class Handler(BaseHTTPRequestHandler):
    if path=='/api/logout':
     # {"all": true} signs this account out on every device (a lost phone, a shared computer).
     if data.get('all') is True:c.execute('DELETE FROM sessions WHERE user_id=?',(u['id'],))
-    else:c.execute('DELETE FROM sessions WHERE token=?',(u['token'],))
+    else:c.execute('DELETE FROM sessions WHERE token IN (?,?)',__import__('auth_service').keys(u['token']))
     c.commit();return self.send({'ok':True},cookie='flow_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax')
    if path=='/api/password':
     old=str(data.get('old_password',''));new=str(data.get('new_password',''))
@@ -901,6 +902,9 @@ if __name__=='__main__':
     try:
      with db() as c:__import__('privacy_service').purge_paused(c)  # paused accounts, 30 days on: deleted as 隐私和数据 says
     except Exception as exc:print('paused-account deletion failed:',type(exc).__name__,flush=True)
+    try:
+     with db() as c:__import__('auth_service').hash_sessions(c)  # sign-ins from before the hash: hashed once the build has settled
+    except Exception as exc:print('session hashing failed:',type(exc).__name__,flush=True)
     time.sleep(300)
   threading.Thread(target=remind_loop,daemon=True).start()
   class Server(ThreadingHTTPServer):

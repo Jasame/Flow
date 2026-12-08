@@ -391,7 +391,9 @@ class MarkedQuestionTests(unittest.TestCase):
 
 class MarkedTests(Site):
     def run_marked(self, kinds=('assess', 'writing'), **how):
-        with patch.object(chat_service, 'request_model', marker(**how)):
+        # (the test's corrections into 错题本 too, as they will be again: ability_radar.ASSESS_FIXES_TO_MISTAKES is off for now)
+        import ability_radar
+        with patch.object(ability_radar, 'ASSESS_FIXES_TO_MISTAKES', True), patch.object(chat_service, 'request_model', marker(**how)):
             return ai_eval.run(CASES, kinds=kinds, say=lambda *a: None)
 
     def test_a_right_marking_passes_end_to_end(self):
