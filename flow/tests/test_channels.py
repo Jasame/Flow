@@ -246,7 +246,9 @@ class LightEndToEndTests(unittest.TestCase):
 class ListingFallbackTests(unittest.TestCase):
     """jsDelivr answered 404 for b34's build commit listing for hours while the same tree by its tag answered (2026-11-25):
     the server then lists it by the build's tag (REQUEST ref=build-<sha12>), still fetching every file by the commit and
-    checking it; both 404 still aborts. tools/flow-autodeploy.py and the fetch in tools/flow-pull.sh do the same."""
+    checking it; both failing still aborts. Since 2026-12-08 a 5xx or a timeout asks by the tag too, and when the tag
+    fails as well, GitHub's tree of the commit (tests/test_listing_fallback.py has every case).
+    tools/flow-autodeploy.py and the fetch in tools/flow-pull.sh do the same."""
     SHA = 'a' * 40
     TAG = 'build-' + 'b' * 12
     TOOLS_FILES = {'tools/flow-pull.sh': b'#!/bin/bash\nF=${FLOW_DIR:-/www/wwwroot/flow}\n', 'tools/flow-pull-rollback.sh': b'#\n',
@@ -259,11 +261,13 @@ class ListingFallbackTests(unittest.TestCase):
             mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         return mod
 
-    def cdn(self, by_sha=404, by_tag=200, files=None):
+    def cdn(self, by_sha=404, by_tag=200, files=None, github=404):
         import base64, hashlib, urllib.error
         files = self.TOOLS_FILES if files is None else files
         listing = {'files': [{'name': '/' + p, 'hash': base64.b64encode(hashlib.sha256(b).digest()).decode(), 'size': len(b)}
                              for p, b in files.items()]}
+        tree = {'tree': [{'path': p, 'type': 'blob', 'size': len(b), 'sha': hashlib.sha1(b'blob %d\0' % len(b) + b).hexdigest()}
+                         for p, b in files.items()], 'truncated': False}
         asked = []
 
         def fetch(url, timeout=40):
@@ -273,6 +277,12 @@ class ListingFallbackTests(unittest.TestCase):
                 if code != 200:
                     raise urllib.error.HTTPError(url, code, 'no', {}, None)
                 return json.dumps(listing).encode()
+            if url.startswith('https://api.github.com/'):
+                if github != 200:
+                    raise urllib.error.HTTPError(url, github, 'no', {}, None)
+                return json.dumps(tree).encode()
+            if url.startswith('https://raw.githubusercontent.com/'):
+                return files[url.split(f'/{self.SHA}/', 1)[1]]
             return files[url.split(f'@{self.SHA}/', 1)[1]]  # a file: always by the commit
         return fetch, asked
 
@@ -290,10 +300,13 @@ class ListingFallbackTests(unittest.TestCase):
             with patch.object(mod, 'fetch', fetch):
                 self.assertRaises(RuntimeError, mod.listing, self.SHA, self.TAG)
                 self.assertRaises(RuntimeError, mod.listing, self.SHA)
-            fetch, asked = self.cdn(by_sha=503)
+            fetch, _ = self.cdn(by_sha=503)  # a 5xx or a timeout asks by the tag too (b231/b232, 2026-12-08)
+            with patch.object(mod, 'fetch', fetch):
+                self.assertEqual(mod.listing(self.SHA, self.TAG)[1], self.TAG)
+            fetch, asked = self.cdn(by_sha=403)
             with patch.object(mod, 'fetch', fetch):
                 self.assertRaises(RuntimeError, mod.listing, self.SHA, self.TAG)
-            self.assertFalse([u for u in asked if self.TAG in u])  # only a 404 asks by the tag
+            self.assertFalse([u for u in asked if self.TAG in u])  # other errors do not (tests/test_listing_fallback.py)
 
     def run_main(self, request, fetch):
         mod = self.autodeploy()
@@ -320,20 +333,25 @@ class ListingFallbackTests(unittest.TestCase):
         self.assertEqual(st['result'], 'ABORT_FETCH'); self.assertIn('listing', st['error']); self.assertEqual(seen, [])
         st, _ = self.run_main(f'{self.SHA} {"c" * 64}\n', self.cdn()[0])  # no ref= (a commit from before builds): as before
         self.assertEqual(st['result'], 'ABORT_FETCH')
+        st, seen = self.run_main(req, self.cdn(by_tag=503, github=200)[0])  # all of jsDelivr down: GitHub's tree
+        self.assertEqual((st['result'], st.get('listed_by')), ('DEPLOYED', 'github'), st)
+        st, seen = self.run_main(req, self.cdn(by_sha=503, by_tag=503, github=503)[0])  # all three: as before
+        self.assertEqual((st['result'], seen), ('ABORT_FETCH', []), st)
         st, seen = self.run_main(f'{self.SHA} {"c" * 64} ref=build-NOT-A-TAG\n', self.cdn()[0])
         self.assertEqual(st['result'], 'ABORT_FETCH')  # only a build-<12 hex> tag is asked for
 
     def test_flow_pull_lists_by_the_tag_too(self):
         import types, urllib.error
         src = (TOOLS / 'flow-pull.sh').read_text()
-        code = src[src.index("alt = os.environ.get('FLOW_TREE_REF', '')"):src.index('flat = {f[')]  # its real listing code
+        code = src[src.index("alt = os.environ.get('FLOW_TREE_REF', '')"):src.index('files, listed_by = listing()')]  # its real listing code
         fetch, asked = self.cdn()
         for env, want in (({'FLOW_TREE_REF': self.TAG}, 'ok'), ({}, 'error'), ({'FLOW_TREE_REF': 'master'}, 'error')):
             ns = {'os': types.SimpleNamespace(environ=env), 're': __import__('re'), 'json': json, 'urllib': urllib,
-                  'time': types.SimpleNamespace(sleep=lambda s: None), 'fetch': fetch, 'repo': 'Jasame/Flow', 'sha': self.SHA}
+                  'time': types.SimpleNamespace(sleep=lambda s: None), 'fetch': fetch, 'repo': 'Jasame/Flow', 'sha': self.SHA,
+                  'GITHUB': 'github'}
             exec(code, ns)
             try:
-                got = 'ok' if len(ns['listing']()) == len(self.TOOLS_FILES) else 'short'
+                got = 'ok' if len(ns['listing']()[0]) == len(self.TOOLS_FILES) else 'short'
             except RuntimeError:
                 got = 'error'
             self.assertEqual(got, want, env)

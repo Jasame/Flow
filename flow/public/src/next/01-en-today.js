@@ -168,6 +168,8 @@
     '班级本周练：《{x}》': 'Class practice: “{1}”', '班级本周练：语法点 {x}': 'Class practice: grammar point {1}',
     '背稿：{x}': 'Learn by heart: {1}', '还有 {n} 天上台': '{1} {1|day|days} until you give it', '今天上台': 'You give it today',
     '听过': 'Listened',
+    // 快速回想 on 今日 (13-today-views.js)
+    '开始': 'Start', '答完了': 'All done', '选意思': 'Pick the meaning', '跳过': 'Skip', '下一道': 'Next', '对了': 'Correct', '正确的是：': 'The answer: ',
     // 场景 on 今日's plan (13-today-views.js)
     '在桌前': 'At a desk', '场景': 'Where you are', '开始听 · 约 {n} 分钟': 'Start listening · about {1} min', '这一段约 {n} 分钟': 'This lesson: about {1} min',
     '另有 {n} 项回到桌前做': '{1} more {1|step|steps} for the desk',

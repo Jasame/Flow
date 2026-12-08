@@ -234,10 +234,107 @@ class PageTests(unittest.TestCase):
         self.assertIn("name === 'write') { setNav('practice'); await writeView(", shell)
         page = (SRC / '49-write.js').read_text(encoding='utf-8')
         self.assertIn("api('/api/next/writing'", page); self.assertIn('aiMark(', page)
-        self.assertEqual(re.findall(r"\['(cet|email|free|zh2en)', '", page), list(ws.TYPES))
+        self.assertEqual(re.findall(r"\['(cet|email|free|zh2en)', '", page), [t for t in ws.TYPES if t not in ws.IELTS])  # 雅思: its own pages
         # what was written keeps its line breaks on the page (the box sends it as typed; the text is shown pre-line)
         self.assertIn('white-space:pre-line', (SRC / '98-write.css').read_text(encoding='utf-8'))
         self.assertIn("r.kind === 'write'", (SRC / '86-history.js').read_text(encoding='utf-8'))  # 练习记录 reopens it
+
+
+class IeltsPromptTests(Base):
+    """雅思写作练习的题目 (ielts/split.md 二 4): read from the content file, listed for the page on the 内测版 only."""
+    GOOD2 = {'id': 't2-edu-01', 'task': 2, 'topic': '教育', 'prompt': 'Some people think schools should teach practical skills. To what extent do you agree?'}
+    GOOD1 = {'id': 't1-line-01', 'task': 1, 'topic': '交通', 'prompt': 'The graph shows how people in one city travelled to work. Summarise the information.',
+             'chart': {'type': 'line', 'title': 'Travel to work', 'unit': '%', 'x': [2010, 2015, 2020],
+                       'series': [{'name': 'car', 'values': [50, 42, 30]}, {'name': 'bicycle', 'values': [10, 22, 41.5]}]}}
+
+    def file(self, items):
+        f = Path(self.tmp.name) / 'ielts_writing.json'
+        f.write_bytes(items if isinstance(items, bytes) else (items if isinstance(items, str) else json.dumps(items)).encode())
+        p = patch.object(ws, 'IELTS_FILE', f); p.start(); self.addCleanup(p.stop)
+        ws._IELTS['mtime'] = None
+        self.addCleanup(ws._IELTS.update, {'mtime': None, 'items': []})
+
+    def on(self):
+        p = patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}); p.start(); self.addCleanup(p.stop)
+        nx.ielts_use(''); self.addCleanup(nx.ielts_use, '')
+
+    def marking(self, *types):
+        """Which of the two IELTS types this server marks (whatever the checkout's writing_service.TYPES has)."""
+        keep = {k: v for k, v in ws.TYPES.items() if not k.startswith('ielts')}
+        keep.update({t: t for t in types})
+        p = patch.dict(ws.TYPES, keep, clear=True); p.start(); self.addCleanup(p.stop)
+
+    def test_the_list_is_there_on_the_beta_only(self):
+        self.file([self.GOOD2])
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.ielts_use(''); self.addCleanup(nx.ielts_use, '')
+            self.assertEqual(nx.get(self.c, 1, '/api/next/ielts/writing', {})[1], 404)
+        self.on()
+        r, status = nx.get(self.c, 1, '/api/next/ielts/writing', {})
+        self.assertEqual((status, [t['id'] for t in r['tasks']]), (200, ['t2-edu-01']))
+
+    def test_no_file_means_nothing_to_practise(self):
+        self.on()
+        with patch.object(ws, 'IELTS_FILE', Path(self.tmp.name) / 'missing.json'):
+            self.assertEqual(nx.get(self.c, 1, '/api/next/ielts/writing', {})[0]['tasks'], [])
+        for text in ('{not json', '{"a": 1}', b'\xff\xfe not utf-8'):
+            self.file(text)
+            self.assertEqual(ws.ielts_prompts(), [])
+
+    def test_the_file_is_read_again_only_when_it_changes(self):
+        self.file([self.GOOD2])
+        first = ws.ielts_prompts()
+        with patch.object(ws.json, 'loads', side_effect=AssertionError('read again')):
+            self.assertIs(ws.ielts_prompts(), first)
+        ws.IELTS_FILE.write_text(json.dumps([self.GOOD2, self.GOOD1]), encoding='utf-8')
+        os.utime(ws.IELTS_FILE, (1, 1))  # another time on it, as a new upload has
+        self.assertEqual([t['id'] for t in ws.ielts_prompts()], ['t2-edu-01', 't1-line-01'])
+
+    def test_a_question_carries_its_type_words_minutes_and_chart(self):
+        self.file([self.GOOD2, self.GOOD1])
+        t2, t1 = ws.ielts_prompts()
+        self.assertEqual((t2['type'], t2['min_words'], t2['minutes'], 'chart' in t2), ('ielts2', 250, 40, False))
+        self.assertEqual((t1['type'], t1['min_words'], t1['minutes']), ('ielts1', 150, 20))
+        self.assertEqual(t1['chart']['x'], ['2010', '2015', '2020'])  # labels, as the page writes them
+        self.assertEqual(ws.ielts_prompt('t1-line-01')['chart']['series'][1], {'name': 'bicycle', 'values': [10, 22, 41.5]})
+        self.assertIsNone(ws.ielts_prompt('nowhere')); self.assertIsNone(ws.ielts_prompt(None))
+
+    def test_an_entry_that_is_not_whole_is_left_out(self):
+        n = iter(range(99))
+        chart = lambda **k: {**self.GOOD1, 'id': 'x-%d' % next(n), 'chart': {**self.GOOD1['chart'], **k}}
+        bad = [{**self.GOOD1, 'id': 't1-none', 'chart': None},  # a Task 1 with nothing to describe
+               chart(type='map'),  # not a chart the page can draw
+               chart(series=[{'name': 'car', 'values': [1, 2]}]),  # not a number for every label
+               chart(series=[{'name': 'car', 'values': [1, 2, 'many']}]),
+               chart(type='pie'),  # a pie has one series
+               chart(x=[2010]), chart(x=2010), chart(x='2010'), chart(x=[2010, 2015, True]), chart(x=[2010, 2015, ' 2015 ']),  # the labels: a list, each one once
+               chart(series='car'), chart(series=[['car', 1, 2, 3]]),
+               chart(series=[{'name': 'Car', 'values': [1, 2, 3]}, {'name': ' car', 'values': [3, 2, 1]}]),  # which of the two would a figure be checked against?
+               chart(series=[{'name': 'car', 'values': [1, -2, 3]}]), chart(series=[{'name': 'car', 'values': [1, float('nan'), 3]}]),
+               chart(series=[{'name': 'car', 'values': [1, 2, 10 ** 6]}]), chart(series=[{'name': 'car', 'values': [0, 0, 0]}]),  # nothing to draw
+               chart(type='pie', series=[{'name': '', 'values': [60, 40, 0]}]),  # a part of nothing
+               chart(type='pie', x=list('abcdefg'), series=[{'name': '', 'values': [1] * 7}]),  # more parts than colours
+               chart(series=[{'name': 'n%d' % i, 'values': [1, 2, 3]} for i in range(7)]),
+               chart(x=list(range(13)), series=[{'name': 'car', 'values': [1] * 13}]),
+               {**self.GOOD2, 'id': 't2-list', 'task': [2]}, {**self.GOOD2, 'id': 't2-bool', 'task': True}, {**self.GOOD2, 'id': 't2-long', 'prompt': 'word ' * 200},
+               {**self.GOOD2, 'id': 'Bad ID'}, {**self.GOOD2, 'id': 't2-short', 'prompt': 'Too short'},
+               {**self.GOOD2, 'id': 't2-task', 'task': 3}, {**self.GOOD2}, 'not an entry']
+        self.file([self.GOOD2] + bad + [self.GOOD1])
+        self.assertEqual([t['id'] for t in ws.ielts_prompts()], ['t2-edu-01', 't1-line-01'])
+        ok = [chart(type='pie', x=['a', 'b'], series=[{'values': [60, 40]}]), chart(type='table', series=[{'name': 'car', 'values': [0, 2.5, 999999]}]),
+              chart(type='bar', x=list(range(12)), series=[{'name': 'n%d' % i, 'values': [1] * 12} for i in range(6)])]
+        self.file(ok)
+        self.assertEqual(len(ws.ielts_prompts()), 3)
+
+    def test_ready_only_when_the_marking_is_on_this_server(self):
+        self.file([self.GOOD2]); self.on()
+        ready = lambda: nx.get(self.c, 1, '/api/next/ielts/writing', {})[0]['ready']
+        self.marking()
+        self.assertFalse(ready())
+        self.marking('ielts2')
+        self.assertFalse(ready())  # one of the two is not enough
+        self.marking('ielts1', 'ielts2')
+        self.assertTrue(ready())
 
 
 if __name__ == '__main__':

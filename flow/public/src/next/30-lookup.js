@@ -46,7 +46,7 @@
       <a class="link small" id="fullW" href="${lookupHref(e ? e.lemma : word)}" data-close>完整释义 ›</a>
       <button class="btn ghost" data-close>关闭</button></div>`, card => {
       card.querySelectorAll('#sayW, .tapsay').forEach(b => { b.onclick = sayWord; });
-      card.querySelector('#saveW').onclick = () => saveCard({ text: e ? e.lemma : word, meaning: here ? here.meaning + '；' + meaning : meaning, context: sentence, pack }, card.querySelector('#saveW')).then(ok => {
+      card.querySelector('#saveW').onclick = () => saveCard({ text: e ? e.lemma : word, meaning: here ? here.meaning + '；' + meaning : meaning, context: sentence, pack, ai: !!here }, card.querySelector('#saveW')).then(ok => {
         if (!ok || !mt) return;
         const forms = new Set([word.toLowerCase(), e ? e.lemma : word.toLowerCase()]);
         mt.mine = (mt.mine || []).concat([...forms].map(f => ({ form: f, id: 0 })));

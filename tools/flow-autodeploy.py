@@ -4,8 +4,9 @@
 A release is a git tag r<N> on GitHub whose REQUEST file reads "<commit sha> <manifest sha256> [e2e [light]] [ref=<tag>]
 tag=<tag> tools=<sha256 of TOOLS>", with TOOLS (what the server runs from the release, as "<base64 sha256>  <path>"
 lines) and REQUEST.sig (`ssh-keygen -Y sign` over REQUEST) beside it; tools/deploy.sh writes and pushes them. The server
-cannot reach GitHub, only jsDelivr, and jsDelivr caches branch heads for hours, but a tag it has never seen resolves
-fresh. So the server only ever asks for the next tag number: it handles r<N> once, then waits for r<N+1>.
+reads releases through jsDelivr (GitHub itself only as the last way to list a commit's files, see listing()), and
+jsDelivr caches branch heads for hours, but a tag it has never seen resolves fresh. So the server only ever asks for
+the next tag number: it handles r<N> once, then waits for r<N+1>.
 
 For each request it
 0. checks the request (发版请求签名校验), once this site's key is in /etc/flow-release/allowed_signers (one line per
@@ -37,7 +38,7 @@ With --beta it does the same for the 内测版 (flow.jasa.hk: /www/wwwroot/flow-
 on port 8092, its console at xmc.hk/flow-beta on admin port 8093): tags b<N>, its own state in /root/claude-ops/autodeploy-beta, its own copies of these
 tools in /root/claude-ops/beta (a version on trial never replaces the ones 语流's releases run with), no daily run.
 """
-import base64, datetime, fcntl, fnmatch, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import base64, datetime, fcntl, fnmatch, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 REPO = 'Jasame/Flow'
@@ -277,47 +278,90 @@ TREE_REF = re.compile(r'ref=(build-[0-9a-f]{12})')  # REQUEST's name of the buil
 
 
 def listing(sha, alt=None):
-    """jsDelivr's list of the commit's files with their sha256 ({path: file}), and the name it was asked by.
+    """The list of the commit's files with their hash ({path: file}), and the name it was asked by (GITHUB for GitHub's).
 
     jsDelivr can keep an early "not found" for a commit for hours: b34's build 39d16ba got 404 for its listing while the
-    same tree by its tag, and every file by the commit, came back fine (2026-11-25). So after a 404 for the commit the
-    same tree is asked for by its tag, `alt` (REQUEST's ref=build-<sha12>). Every file is still fetched by the commit
-    and checked against this list, and flow-pull.sh checks the whole manifest, so a tag on another tree only fails."""
+    same tree by its tag, and every file by the commit, came back fine (2026-11-25). It can also time out on a commit's
+    listing (b231: 503 "first byte timeout", b232: read timeout, 2026-12-08). So after a 404, a 5xx or a timeout for
+    the commit the same tree is asked for by its tag, `alt` (REQUEST's ref=build-<sha12>). Every file is still fetched
+    by the commit and checked against this list, and flow-pull.sh checks the whole manifest, so a tag on another tree
+    only fails. When the tag fails the same way too (or there is no tag), the commit's tree comes from GitHub itself
+    (2026-12-08): each file with its size and git blob sha1 instead of jsDelivr's sha256 (`matches`). flow-pull.sh
+    lists the same three ways."""
     last = None
     for k in range(5):
-        for ref in (sha, alt) if alt else (sha,):
+        for ref in (sha,) + ((alt,) if alt else ()) + (GITHUB,):
             try:
+                if ref == GITHUB:
+                    return {f['name'].lstrip('/'): f for f in github_listing(sha)}, ref
                 return {f['name'].lstrip('/'): f for f in json.loads(fetch(f'https://data.jsdelivr.com/v1/package/gh/{REPO}@{ref}/flat'))['files']}, ref
             except Exception as e:
-                last = e
-                if not (isinstance(e, urllib.error.HTTPError) and e.code == 404):
-                    break  # only a 404 asks by the tag; anything else is asked again after a pause
+                last = repr(e)  # as text, like verified()'s: a kept exception would hold main()'s frame and its lock
+                if not try_next(e):
+                    break  # only a 404, a 5xx or a timeout asks the next way; anything else is asked again after a pause
         time.sleep(2 + 3 * k)
-    raise RuntimeError(f'listing: {last!r}')
+    raise RuntimeError(f'listing: {last}')
 
 
-def verified(sha, path, flat, want=None):
+GITHUB = 'github'  # the listing's last way: GitHub's tree of the commit (api.github.com, no key: the repository is public)
+
+
+def try_next(e):
+    """Whether a failed listing is asked the next way (the commit, then the build's tag, then GitHub): a 404, a 5xx or a
+    timeout (on connecting: URLError around it; on reading: TimeoutError itself)."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code == 404 or 500 <= e.code < 600
+    return isinstance(e, TimeoutError) or isinstance(e, urllib.error.URLError) and isinstance(e.reason, TimeoutError)
+
+
+def github_listing(sha):
+    """Every file of the commit's tree on GitHub, in jsDelivr's shape but with git's blob sha1 ('git') for its hash."""
+    tree = json.loads(fetch(f'https://api.github.com/repos/{REPO}/git/trees/{sha}?recursive=1'))
+    if tree.get('truncated'):
+        raise RuntimeError('GitHub listed only part of the tree')
+    return [{'name': '/' + t['path'], 'size': t['size'], 'git': t['sha']} for t in tree['tree'] if t['type'] == 'blob']
+
+
+def matches(f, data):
+    """The bytes are the listed file's: its size, and its sha256 (jsDelivr's listing) or its git blob sha1 (GitHub's)."""
+    if len(data) != f['size']:
+        return False
+    if 'git' in f:
+        return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest() == f['git']
+    return base64.b64encode(hashlib.sha256(data).digest()).decode() == f['hash']
+
+
+def file_urls(sha, path, from_github=False):
+    """Where the commit's file can be fetched: jsDelivr's mirrors, then GitHub's own copy (first when GitHub listed it)."""
+    cdn = [f'https://{h}/gh/{REPO}@{sha}/{path}' for h in HOSTS]
+    raw = f'https://raw.githubusercontent.com/{REPO}/{sha}/{urllib.parse.quote(path)}'
+    return [raw] + cdn if from_github else cdn + [raw]
+
+
+def verified(sha, path, flat, want=None, from_github=False):
     """The commit's file from whichever mirror gives the right bytes: those whose sha256 is `want` (the file's line in
-    the signed TOOLS) when given, else those of jsDelivr's listing."""
-    last = None
+    the signed TOOLS) when given, else those of the listing (`matches`). When a mirror gave other bytes, that is the
+    error reported, not a later mirror that could not be reached. Errors are kept as text: an exception kept here would
+    hold this frame, and main()'s with it, until the next garbage collection."""
+    last = bad = None
     for k in range(3):
-        for h in HOSTS:
+        for url in file_urls(sha, path, from_github):
             try:
-                data = fetch(f'https://{h}/gh/{REPO}@{sha}/{path}')
+                data = fetch(url)
             except Exception as e:
-                last = e
+                last = repr(e)
                 continue
             digest = base64.b64encode(hashlib.sha256(data).digest()).decode()
             if want is not None:
                 if digest == want:
                     return data
-                last = RuntimeError(f'{path}: content does not match TOOLS')
-            elif len(data) == flat[path]['size'] and digest == flat[path]['hash']:
+                bad = repr(RuntimeError(f'{path}: content does not match TOOLS'))
+            elif matches(flat[path], data):
                 return data
             else:
-                last = RuntimeError(f'{path}: content does not match the listing')
+                bad = repr(RuntimeError(f'{path}: content does not match the listing'))
         time.sleep(2 + 3 * k)
-    raise RuntimeError(f'{path}: {last!r}')
+    raise RuntimeError(f'{path}: {bad or last}')
 
 
 ERROR_TEXT = re.compile(r"""['"]error['"]:\s*(['"])(.*?)\1""")
@@ -462,7 +506,7 @@ def main():
         else:  # what the signed TOOLS lists (each of TOOLS is there: check_request), checked against its line there
             todo = [(p, listed[p]) for p in TOOLS + sorted(x for x in listed if e2e and x.startswith(AUDIO))]
         for p, want in todo:
-            (work / (('qa-audio/' if p.startswith(AUDIO) else '') + Path(p).name)).write_bytes(verified(sha, p, flat, want))
+            (work / (('qa-audio/' if p.startswith(AUDIO) else '') + Path(p).name)).write_bytes(verified(sha, p, flat, want, listed_by == GITHUB))
     except Exception as e:
         write_status({**st, 'state': 'done', 'result': 'ABORT_FETCH', 'error': str(e)[:300], 'finished': now()})
         return

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 import UIKit
 import WebKit
 import BackgroundTasks
@@ -36,6 +37,7 @@ final class Shell {
         // when it closes, the audio session stays ours while that text is still there to go on with
         recorder.willRecord = { [weak player] in player?.pause(why: .other) }
         recorder.keepSession = { [weak player] in (player?.state ?? .idle) != .idle }
+        watchLookup()
         // 「iOS 专属功能」 switched on the app's page: what acts at once
         Packs.shared.site = site
         Features.changed.append { [weak player, site] f, on in
@@ -56,6 +58,7 @@ final class Shell {
         switch p {
         case .active:
             bridge.resendState()
+            openLookupWaiting()
             Task { [reminders, site] in
                 let outcome = await reminders.refresh()
                 await WidgetsFeed.publish(reminders.input, outcome: outcome, site: site)  // the widgets' numbers too
@@ -74,6 +77,23 @@ final class Shell {
     }
 
     func open(path: String) { web.open(path: path) }
+
+    /// The share card used over 语流 itself (or beside it on an iPad) changes no scene phase: the card says so, and an
+    /// app on the screen opens the word at once.
+    private func watchLookup() {
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            Task { @MainActor in
+                if UIApplication.shared.applicationState == .active { Shell.shared.openLookupWaiting() }
+            }
+        }, Lookup.signal as CFString, nil, .deliverImmediately)
+    }
+
+    /// A word the share card left for the app (「在语流里看完整释义」, Common/Lookup.swift): its page, once.
+    fileprivate func openLookupWaiting() {
+        guard let q = Lookup.take(from: SharedStore.defaults), let path = Lookup.path(for: q) else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Lookup.notificationID])
+        open(path: path)
+    }
 
     /// The page switched the account, added one, signed out or deleted it (FlowApp.call('account.changed'),
     /// docs/native-bridge.md §5). What is the last account's goes before this answers (the page may move on at once):

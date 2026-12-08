@@ -329,7 +329,7 @@ class MarkedQuestionTests(unittest.TestCase):
             self.assertLessEqual(set(c.get('band', [])), bands, c['id'])
             self.assertLessEqual(set(c.get('flag', [])), set(ws.EMAIL_PARTS), c['id'])
             self.assertIsNone(ws._read({'type': c['type'], 'text': c['text'], 'task': c.get('task', '')})[3], c['id'])  # the site takes it
-        self.assertEqual({c['type'] for c in CASES['writing']['cases']}, set(ws.TYPES))
+        self.assertEqual({c['type'] for c in CASES['writing']['cases']}, set(ws.TYPES) - set(ws.IELTS))  # 雅思: the ielts group
         self.assertTrue(ai_eval.FLAKY <= {c['id'] for c in CASES['rewrite']} | {c['id'] for c in CASES['content']['explain']})
 
     def test_a_correction_must_touch_a_planted_error(self):
