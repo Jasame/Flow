@@ -518,7 +518,8 @@ def console_get(c, path, one, op):
     if path == '/word-extras':
         return word_extras_list(c, one('days', '7'))
     if path == '/lookup-flagged':  # 查词的 AI 解释，学员点了「这条不对」先撤下的 (word_lookup, B7 每周看)
-        return {'items': __import__('word_lookup').flagged(c)}
+        wl = __import__('word_lookup')
+        return {'items': wl.flagged(c), 'senses': wl.flagged_senses(c)}  # senses: 「这个词在这句里」 ones, by key
 
 
 ACCOUNT_POSTS = {'/learner/disable', '/learner/signout', '/learner/staff', '/learner/teacher', '/learner/level', '/learner/daily-new'}
@@ -640,6 +641,13 @@ def console_post(c, path, data, op):
         return word_extras_post(c, path, data, op, who)
     if path in ('/lookup-flagged/put-back', '/lookup-flagged/delete'):  # 查词: back on, or deleted to be written again
         wl = __import__('word_lookup')
+        if data.get('key'):  # 「这个词在这句里」: by its key, as /lookup-flagged lists it
+            k = str(data['key'])[:200]
+            n = (wl.sense_put_back if path.endswith('put-back') else wl.sense_remove)(c, k)
+            if not n:
+                return {'error': '没有找到这一条'}, 404
+            log_action(c, op, 'lookup-back' if path.endswith('put-back') else 'lookup-delete', k)
+            return {'ok': True}, 200
         q, lg = str(data.get('q') or '')[:40], data.get('lang')
         if lg not in ('zh', 'en'):
             return {'error': '参数不正确'}, 400

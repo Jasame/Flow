@@ -123,7 +123,7 @@
       return;
     }
     lookupRemember(o.q.toLowerCase());
-    box.innerHTML = `<div class="lk-ai stack-s"><p class="tiny muted">${aiTag()} AI 解释，仅供参考</p>
+    box.innerHTML = `<div class="lk-ai stack-s">${aiMark()}
         <p class="small muted" lang="en">${esc((ai.pos || []).join(' '))}</p><div class="lk-senses" data-zh>${(ai.senses || []).map(s => `<p>${esc(s)}</p>`).join('')}</div>
         <p class="small"><span lang="en">${esc(ai.example)}</span>${ai.translation ? `<br><span class="muted" data-zh>${esc(ai.translation)}</span>` : ''}</p>
         <div class="row">${lookupMine(o, o.q.toLowerCase(), (ai.senses || []).join('；'), true)}<button class="link small" type="button" id="lkWrong">这条不对</button></div></div>`;

@@ -36,7 +36,7 @@ NAMES = {
     'next-ielts': ('雅思口语', 'IELTS Speaking'), 'next-two-ask': ('听两句、答一句：出题', 'Two lines, one reply: question'),
     'next-two-check': ('听两句、答一句：批改', 'Two lines, one reply: feedback'), 'next-resay': ('改后重说：AI 听一下', 'Say it again: AI check'), 'next-explain': ('句子讲解', 'Sentence explanation'),
     'next-variant': ('难度改写', 'Easier or harder version'), 'next-examples': ('AI 例句', 'AI example sentences'),
-    'next-lookup': ('查词：AI 解释', 'Look-up: AI explanation'),
+    'next-lookup': ('查词：AI 解释', 'Look-up: AI explanation'), 'next-lookup-sense': ('查词：词在这句里', 'Look-up: meaning in the sentence'),
     'next-enrich': ('导入文章出题', 'Questions for your text'), 'next-shadow': ('跟读', 'Shadowing'),
     'next-recite-prep': ('背稿：准备', 'Recitation: prep'), 'next-recite': ('背稿：脱稿诊断', 'Recitation: check'),
     'next-say': ('单词发音', 'Word pronunciation'), 'next-assess-speaking': ('能力测评：口语', 'Skills test: speaking'),

@@ -41,6 +41,7 @@
       ${e && e.confusable && e.confusable.length ? e.confusable.map(g => `<div class="cf-hint"><div><span class="pill amber">容易混</span> <b class="en">${esc(g.words.join(' / '))}</b></div>
         <div class="tiny muted" data-zh>${esc(g.how)}</div><a class="link small" href="#/words/confuse/${encodeURIComponent(g.id)}" data-close>辨析练习 →</a></div>`).join('') : ''}
       <div class="card sunk small text">${esc(sentence)}</div>
+      ${sentence && /[A-Za-z]/.test(word) ? '<div id="senseBox" class="stack-s"><button class="btn small" type="button" id="senseAsk">这个词在这句里是什么意思？</button><span class="tiny muted">AI 解释，只发这个词和这一句</span></div>' : ''}
       <div class="row"><button class="btn primary" id="saveW">${ICON.star.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"')}加进复习</button><button class="btn" id="saveS">收藏整句</button><button class="btn" id="exS">✦ AI 讲解整句</button></div>
       <a class="link small" id="fullW" href="${lookupHref(e ? e.lemma : word)}" data-close>完整释义 ›</a>
       <button class="btn ghost" data-close>关闭</button></div>`, card => {
@@ -54,8 +55,30 @@
       });
       card.querySelector('#saveS').onclick = () => saveCard({ text: sentence, meaning: '', context: '', pack }, card.querySelector('#saveS'));
       card.querySelector('#exS').onclick = () => explainSheet(sentence, pack);
+      const sa = card.querySelector('#senseAsk'); if (sa) sa.onclick = () => senseAsk(card.querySelector('#senseBox'), word, sentence, pack);
     }, SIDE_OPTS);
     sayWord();
+  }
+  // 查词 1.1: what the word means in this sentence (word_lookup.sense, AI on request). Only the word and the sentence go; a
+  // sentence of Flow's own text is kept for everyone (shared, with 「这条不对」), any other is used and dropped (no 「这条不对」:
+  // nothing was kept to correct, D2).
+  async function senseAsk(box, word, sentence, pack) {
+    if (!S.user) return needLogin('登录后可以让 AI 解释这个词在这句里的意思。');
+    const b = box.querySelector('#senseAsk'); b.disabled = true; b.innerHTML = '<span class="spin"></span> AI 正在看这一句…';
+    try {
+      const r = await api('/api/next/lookup/sense', { word, sentence, pack: pack || null });
+      if (r.held) { box.innerHTML = '<p class="small muted">这条 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
+      const x = r.sense, zh = r.lang !== 'en' ? ' data-zh' : ' lang="en"';  // an English page's explanation is English
+      box.innerHTML = `<div class="card sunk stack-s">${aiMark()}
+        ${x.phrase ? `<p class="small">在这句里是词组「${esc(x.phrase)}」的一部分</p>` : ''}
+        <p><span class="muted small" lang="en">${esc(x.pos)}</span> <span${zh}>${esc(x.sense)}</span></p>${x.note ? `<p class="small muted"${zh}>${esc(x.note)}</p>` : ''}
+        ${r.shared ? '<button class="link small" type="button" id="senseWrong">这条不对</button>' : ''}</div>`;
+      const w = box.querySelector('#senseWrong');
+      if (w) w.onclick = async () => {
+        try { await api('/api/next/lookup/sense/flag', { word, sentence, pack }); box.innerHTML = '<p class="small muted">谢谢，这条解释已经先撤下，我们会复核。</p>'; }
+        catch (e) { toast(e.message); }
+      };
+    } catch (e) { b.disabled = false; b.textContent = '这个词在这句里是什么意思？'; if (e.code !== 'guardian') toast(e.message); }
   }
   // 查词 1.1: English in a correction or a model answer (B9's writing, B3's speaking) taps like a text's words: tapToLookup(el,
   // {pack, own}) wraps each word of el's text in a span once (not inside inputs, buttons, links or [data-notap]) and opens

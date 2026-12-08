@@ -38,7 +38,7 @@ NEED_GUARDIAN = '不满 14 岁需要先告诉家长（或监护人）并得到�
 GUARDED = {'/api/next/assess/speaking', '/api/next/assess/writing', '/api/next/rewrite', '/api/next/shadow', '/api/next/retell',
            '/api/next/dialog', '/api/next/essay', '/api/next/translate', '/api/next/say', '/api/next/ielts', '/api/next/import/enrich',
            '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/paste', '/api/next/recite/prep', '/api/next/recite/check', '/api/next/history/resay', '/api/next/writing',
-           '/api/next/lookup/ai',  # 查词: the word the learner typed goes to AI (D2, 2026-12-08)
+           '/api/next/lookup/ai', '/api/next/lookup/sense',  # 查词: the word (and its sentence) go to AI (D2, 2026-12-08)
            '/api/ai/help', '/api/chat', '/api/coach/chat', '/api/lab/feedback', '/api/lab/audio', '/api/vocab/feedback'}
 
 
