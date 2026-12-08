@@ -2484,6 +2484,15 @@ def ielts_write_check(browser):
     check(dev, 'the four criteria by the marking\'s own names, each a range', res['crit'] == ['任务完成', '连贯与衔接', '词汇', '语法'] and res['ranges'] == ['6.0–6.5', '6.0–6.5', '5.5–6.0', '5.5–6.0'], res)
     check(dev, 'Task 1: the figures written against the chart\'s, a wrong one in grey with what the chart has', res['figs'] == ['✓ 1,200 visitors', '✗ started at 350 图里是 310'] and res['red'] == [True] and res['hint'], res)
     check(dev, 'the corrected sentences and text as 写作批改 shows them, 写第二稿 offered, one solid button, no sideways scroll', res['sents'] == 1 and res['copy'] and res['second'] and res['solid'] == 1 and not res['sideways'], res)
+    # 查词 1.1: a word of the corrected sentence opens the word card (the same one a text's words open); a struck-out or own
+    # sentence, the figures and the criteria are not words to tap
+    tap = pg.evaluate("""() => { const o = document.getElementById('iwOut'); return { fixed: o.querySelectorAll('.wr-sent .fixed .wt').length, text: o.querySelectorAll('.wr-fixed .wt').length,
+        stray: [...document.querySelectorAll('#view .wt')].filter(w => !w.closest('.wr-sent .fixed, .wr-fixed')).length, hint: o.querySelectorAll('.wr-tap').length }; }""")
+    pg.click('#iwOut .wr-sent .fixed .wt[data-w="rose"]'); pg.wait_for_function("() => !document.getElementById('sheet').hidden && !document.querySelector('#sheetCard .loading')", timeout=8000)
+    tap['card'] = 'rose' in (pg.text_content('#sheetCard') or '')
+    pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=5000); pg.wait_for_timeout(250)
+    check(dev, 'the corrected English taps word by word and a word opens its card; one grey line says so; nothing else on the page can be tapped as a word',
+          tap['fixed'] == 11 and tap['text'] > 20 and tap['stray'] == 0 and tap['hint'] == 1 and tap['card'], tap)
     check(dev, 'once marked, what is handed in next is the second draft: the button says so, the clock starts again, the box can be written in',
           res['go'] == '交第二稿' and res['tip'] == '第二稿：在上面直接改，改完再交。' and res['clock'] == '限时 20 分钟，写下第一个字开始计时' and not res['ro'], res)
     first = sent.get('request_id')
@@ -6053,9 +6062,17 @@ def shell_run(pw):
             got = pg.evaluate("""() => ({ h1: document.querySelector('#view h1').textContent.trim(), blocks: [...document.querySelectorAll('#view .hist-blk h2, #view h2')].map(h => h.textContent.trim()),
               folds: [...document.querySelectorAll('#view .hist-fold summary span:first-child')].map(x => x.textContent.trim()), del: !!document.getElementById('histDel'),
               solid: document.querySelectorAll('#view .btn.primary').length, again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'),
-              sideways: document.documentElement.scrollWidth > innerWidth })""")
+              sideways: document.documentElement.scrollWidth > innerWidth,
+              tap: { fixed: document.querySelectorAll('#view .wr-sent .fixed .wt').length, text: document.querySelectorAll('#view .wr-fixed .wt').length,
+                stray: [...document.querySelectorAll('#view .wt')].filter(w => !w.closest('.wr-sent .fixed, .wr-fixed')).length, hint: document.querySelectorAll('#view .wr-tap').length,
+                bars: [...document.querySelectorAll('#view .wr-bars i')].map(i => i.style.width), whole: (document.querySelector('#view .wr-fixed') || {}).textContent || '' } })""")
             pg.unroute(url)
             if rec_id == 'j66':
+                # 查词 1.1 (B2's tapToLookup): the corrected English taps like a text's words; the learner's own sentence, the
+                # scores, the task and 你写的 do not; nothing of the text changes and the score bars keep their widths
+                check(dev, '练习记录, 写作批改: the corrected sentence and text can be tapped word by word (one grey line says so), nothing else can, the text and the bars are as they were',
+                      got['tap']['fixed'] == 7 and got['tap']['text'] >= 10 and got['tap']['stray'] == 0 and got['tap']['hint'] == 1 and got['tap']['bars'] == ['80%', '80%', '60%', '60%']
+                      and got['tap']['whole'] == write_rec['result']['corrected'], got['tap'])
                 check(dev, '练习记录, 写作批改: the marking (逐句改错) with what was written folded under 你写的, one solid button (再练一次 to that type), can be deleted',
                       got['h1'] == '今天的练习' and '逐句改错' in got['blocks'] and '你写的' in got['folds'] and got['solid'] == 1 and got['again'] == '#/write/email' and got['del'] and not got['sideways'], got)
             else:

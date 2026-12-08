@@ -279,6 +279,6 @@
     '四六级作文：约 {x} 分档（满分 {n} 分）': 'CET essay: about band {1} (out of {2})',
     '按下面四项的分数估一个分数档，不是官方分数。': 'An estimate from the four scores below, not an official score.',
     '邮件格式': 'Email format', '称呼': 'Greeting', '分段': 'Paragraphs', '结尾和落款': 'Closing and sign-off', '语气': 'Tone',
-    '逐句改错': 'Sentence by sentence', '没有找到要改的错误。': 'No mistakes found.', '改好的全文': 'Corrected text', '改好的译文': 'Corrected translation', '复制': 'Copy',
+    '逐句改错': 'Sentence by sentence', '改好的英文里，点一个词可以查。': 'Tap a word in the corrected English to look it up.', '没有找到要改的错误。': 'No mistakes found.', '改好的全文': 'Corrected text', '改好的译文': 'Corrected translation', '复制': 'Copy',
     '中文原句': 'Chinese sentence', '题目或要求': 'Task', '你写的': 'What you wrote',
   });
