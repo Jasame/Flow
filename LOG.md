@@ -1967,3 +1967,11 @@
   - #706 安卓内测版：别的 App 里「语流查词」（选中菜单和分享）（网站其他）
 - 自检：ABORT_FETCH
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48009112273
+
+### b240 · 2026-12-08 15:29
+- main `e342379`，构建 `d37d7fd`
+- 新合并的 PR（自 b239 起）：
+  - #685 雅思口语：题目搬到数据文件，没做过的排前面（听和说、开局和考试）
+  - #701 发版：jsDelivr 列文件和 build 标签都失败时，改从 GitHub 取（发版和构建）
+- 自检：DEPLOYED，装了 32 个文件（4 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48010911729
