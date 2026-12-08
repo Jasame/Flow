@@ -35,7 +35,7 @@
   function aiTag(tip) { return aiChip('ai-mark', aiGen(), tip ? zhEn(tip) : aiSays()); }
   function aiPill() { return aiTag(); }
   function aiVoiceNote(text, tag, cls) {
-    return aiChip('ai-voice-note' + (cls ? ' ' + cls : ''), zhEn('AI合成', 'AI voice'), zhEn('这个声音由 AI 合成，不是真人录音。', 'This voice is made by AI, not recorded by a person.'), tag === 'p' || !tag ? 'span' : tag);
+    return aiChip('ai-voice-note' + (cls ? ' ' + cls : ''), zhEn('AI合成', 'AI-generated'), zhEn('这个声音由 AI 合成，不是真人录音。', 'This voice is made by AI, not recorded by a person.'), tag === 'p' || !tag ? 'span' : tag);
   }
   function aiBadge() { return '<i class="ai-badge" aria-hidden="true">AI</i>'; }
   // a speaker in a list of many (单词表、对比的句子、用得上的说法、改写的几种说法): 「（AI 朗读）」 in its name, a faint 「AI」 on it
