@@ -2109,3 +2109,10 @@
   - #733 CI：网站测试固定走 GitHub 的机器，界面测试留在 MSI（修 main）（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48082656699
+
+### b258 · 2026-12-08 23:12
+- main `0bbfc68`，构建 `fda66f7`
+- 新合并的 PR（自 b257 起）：
+  - #730 今日卡片视图：改目标提示整句折行（舒适度 M1）（今日和计划）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48089738350
