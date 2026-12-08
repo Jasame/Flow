@@ -3164,7 +3164,8 @@ def class_run(pw):
         sent = []
         pg.route('**/api/next/recall', lambda route: (sent.append(route.request.post_data) or route.fulfill(status=200, content_type='application/json',
                  body=json.dumps({'ok': True, 'correct': True, 'answer': 'x'} if route.request.method == 'POST' else {'items': [{'key': 'k1', 'text': 'reliable', 'options': ['可靠的', '昂贵的', '危险的']}, {'key': 'k2', 'text': 'priority', 'options': ['优先事项', '预算', '会议']}]}))))
-        pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#rcGo', timeout=8000)
+        # the page is on 今日 already, where going to #/ again draws nothing anew: reload, so 今日 asks for the questions
+        pg.reload(wait_until='networkidle'); settle(pg); pg.wait_for_selector('#rcGo', timeout=8000)
         line = pg.text_content('.recall-line') or ''
         pg.click('#rcGo'); pg.wait_for_selector('#rcBox .rc-opt', timeout=4000)
         first = pg.text_content('#rcBox h2') or ''
@@ -3173,8 +3174,9 @@ def class_run(pw):
         done = pg.text_content('#rcBox') or ''
         check(dev, '快速回想: a line above the plan, a sheet asking each word, 跳过 sent as null, the end says how many were right',
               '昨天听过的词' in line and first == 'reliable' and '2 道里答对 1 道' in done and any('"choice": null' in (s or '') or '"choice":null' in (s or '') for s in sent), (line, first, done, sent))
+        pg.click('#rcBox .btn.primary[data-close]'); pg.wait_for_selector('#sheet', state='hidden', timeout=4000)
         pg.unroute('**/api/next/recall')
-        pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+        pg.reload(wait_until='networkidle'); settle(pg)
         # 场景 on 今日's plan (按场景学 2c), in both looks, and at 320 wide the button still on the first screen
         scene_js = """() => { const q = s => document.querySelector(s), b = q('#view .today-plan .go-next'), r = b && b.getBoundingClientRect();
           return { on: [...document.querySelectorAll('.vt-scene button')].map(x => x.textContent + (x.getAttribute('aria-checked') === 'true' ? '*' : '')),
