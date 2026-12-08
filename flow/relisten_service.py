@@ -221,7 +221,7 @@ def heard_today(c, uid, now=None):
     out = {'seconds': 0, 'cards': [], 'packs': []}
     for kind, ref, seconds in c.execute('SELECT kind, ref, seconds FROM next_heard WHERE user_id=? AND day=? ORDER BY id', (uid, _cn_day(start))):
         out['seconds'] += seconds
-        if kind == 'own':  # their own article: the time counts, nothing names it
+        if kind not in ('words', 'listen'):  # 'own': their own article, the time counts and nothing names it; 'recall': an answer, not listening
             continue
         key, value = ('cards', int(ref)) if kind == 'words' else ('packs', ref)
         if value not in out[key]:

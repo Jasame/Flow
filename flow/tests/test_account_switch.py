@@ -102,7 +102,9 @@ class AccountSwitch(unittest.TestCase):
         with app.db() as c:  # the teacher's session here has ended; the account stays
             self.assertIsNone(c.execute('SELECT 1 FROM sessions WHERE user_id=?', (self.ids['wang'],)).fetchone())
             self.assertIsNotNone(c.execute('SELECT 1 FROM users WHERE id=?', (self.ids['wang'],)).fetchone())
-        for t in self.tokens():  # no answer ever carries a token
+        raw = [v for k, val in d.jar.items() if k in ('flow_session', 'flow_more') for v in val.split('.') if v]
+        self.assertTrue(raw)
+        for t in raw + self.tokens():  # no answer ever carries a token (the cookie's) or what the table keeps for it
             self.assertFalse(any(t in b for b in self.seen))
 
     def test_three_at_most_and_never_staff(self):
