@@ -1,0 +1,737 @@
+{
+ "notice": "雅思口语练习的题目，语流原创，不参考市面上流传的题目。题型参照雅思考试的公开说明。Part 3 的问题由 Part 2 的题卡引出。",
+ "part1": [
+  {
+   "id": "study-work",
+   "title": "学习还是工作",
+   "title_en": "Work or studies",
+   "questions": [
+    "Let's talk about what you do. Do you work, or are you a student at the moment?",
+    "What do you enjoy most about it?",
+    "Is there anything about it you find difficult?",
+    "What would you like to be doing in five years' time?"
+   ]
+  },
+  {
+   "id": "hometown",
+   "title": "家乡",
+   "title_en": "Your hometown",
+   "questions": [
+    "Let's talk about your hometown. Where is it, and what is it like?",
+    "How has it changed since you were a child?",
+    "Is it a good place for young people to live? Why or why not?",
+    "Would you like to live there in the future?"
+   ]
+  },
+  {
+   "id": "mornings",
+   "title": "早晨",
+   "title_en": "Mornings",
+   "questions": [
+    "Are you more of a morning person or an evening person?",
+    "What is the first thing you usually do after you wake up?",
+    "Did you get up earlier when you were at school?",
+    "What would a perfect morning look like for you?"
+   ]
+  },
+  {
+   "id": "phones",
+   "title": "手机和应用",
+   "title_en": "Phones and apps",
+   "questions": [
+    "Roughly how much time do you spend on your phone each day?",
+    "Which app do you use most, and what do you use it for?",
+    "Have you deleted an app recently? Why?",
+    "At what age do you think children should have their own phone?"
+   ]
+  },
+  {
+   "id": "food",
+   "title": "吃饭和做饭",
+   "title_en": "Food and cooking",
+   "questions": [
+    "Do you often cook for yourself?",
+    "Which dish from your hometown would you recommend to a visitor?",
+    "Do you prefer eating at home or eating out? Why?",
+    "Has the way you eat changed in the last few years?"
+   ]
+  },
+  {
+   "id": "weather",
+   "title": "天气",
+   "title_en": "The weather",
+   "questions": [
+    "What is the weather usually like where you live?",
+    "Which season do you like best, and why?",
+    "Has the weather ever changed your plans?",
+    "Do you check the weather forecast every day?"
+   ]
+  },
+  {
+   "id": "music",
+   "title": "音乐",
+   "title_en": "Music",
+   "questions": [
+    "What kind of music do you usually listen to?",
+    "When do you listen to music most?",
+    "Did you learn to play an instrument when you were a child?",
+    "Is there a song that brings back a special memory for you?"
+   ]
+  },
+  {
+   "id": "getting-around",
+   "title": "出行",
+   "title_en": "Getting around",
+   "questions": [
+    "How do you usually get around your city?",
+    "Do you enjoy walking? Where do you like to walk?",
+    "What do you think of the public transport where you live?",
+    "Would you like to own a car one day? Why or why not?"
+   ]
+  },
+  {
+   "id": "reading",
+   "title": "读书",
+   "title_en": "Reading",
+   "questions": [
+    "Do you read much in your free time?",
+    "What kind of things do you like to read?",
+    "Do you prefer reading on paper or on a screen? Why?",
+    "Did you enjoy reading when you were a child?"
+   ]
+  },
+  {
+   "id": "exercise",
+   "title": "运动",
+   "title_en": "Exercise",
+   "questions": [
+    "How do you usually keep fit?",
+    "Is there a sport you enjoy watching?",
+    "Did you do much sport at school?",
+    "Is it easy to find places to exercise where you live?"
+   ]
+  },
+  {
+   "id": "friends",
+   "title": "朋友",
+   "title_en": "Friends",
+   "questions": [
+    "How often do you see your friends?",
+    "What do you usually do together?",
+    "Do you keep in touch with friends from primary school?",
+    "Is it easy for you to make new friends?"
+   ]
+  },
+  {
+   "id": "shopping",
+   "title": "购物",
+   "title_en": "Shopping",
+   "questions": [
+    "Do you enjoy shopping?",
+    "Do you usually shop online or in shops?",
+    "What was the last thing you bought for yourself?",
+    "Do you ever regret buying something?"
+   ]
+  },
+  {
+   "id": "sleep",
+   "title": "睡觉",
+   "title_en": "Sleep",
+   "questions": [
+    "How many hours do you usually sleep?",
+    "Do you ever take a nap during the day?",
+    "What helps you fall asleep?",
+    "Did you sleep more when you were younger?"
+   ]
+  },
+  {
+   "id": "photos",
+   "title": "照片",
+   "title_en": "Photos",
+   "questions": [
+    "Do you take a lot of photos?",
+    "What do you usually take photos of?",
+    "Do you print any of your photos?",
+    "Do you like having your photo taken? Why or why not?"
+   ]
+  },
+  {
+   "id": "festivals",
+   "title": "节日",
+   "title_en": "Festivals",
+   "questions": [
+    "Which festival do you enjoy most?",
+    "How do you usually spend it?",
+    "Has the way people celebrate it changed since you were a child?",
+    "Is there a festival from another country you would like to experience?"
+   ]
+  },
+  {
+   "id": "plants",
+   "title": "植物",
+   "title_en": "Plants",
+   "questions": [
+    "Do you have any plants at home?",
+    "Are you good at looking after plants?",
+    "Is there a flower or tree you particularly like?",
+    "Are there many green spaces near where you live?"
+   ]
+  },
+  {
+   "id": "museums",
+   "title": "博物馆",
+   "title_en": "Museums",
+   "questions": [
+    "How often do you visit museums?",
+    "What kind of museum do you find most interesting?",
+    "Did your school take you to museums?",
+    "Do you think museums should be free to visit?"
+   ]
+  },
+  {
+   "id": "handwriting",
+   "title": "手写",
+   "title_en": "Handwriting",
+   "questions": [
+    "Do you still write by hand very often?",
+    "What do you write by hand?",
+    "Do you think your handwriting is easy to read?",
+    "Should children still learn to write by hand?"
+   ]
+  },
+  {
+   "id": "colours",
+   "title": "颜色",
+   "title_en": "Colours",
+   "questions": [
+    "What is your favourite colour?",
+    "Are there colours you never wear?",
+    "What colour are the walls in your bedroom?",
+    "Do colours affect your mood?"
+   ]
+  },
+  {
+   "id": "neighbours",
+   "title": "邻居",
+   "title_en": "Neighbours",
+   "questions": [
+    "Do you know your neighbours well?",
+    "How often do you talk to them?",
+    "Have your neighbours ever helped you?",
+    "What makes someone a good neighbour?"
+   ]
+  }
+ ],
+ "part2": [
+  {
+   "id": "skill",
+   "title": "课外学会的一项技能",
+   "card": "Describe a skill you learned outside school or work.",
+   "points": [
+    "what the skill is",
+    "how and where you learned it",
+    "how long it took you to learn it"
+   ],
+   "explain": "and explain how this skill helps you in your life now.",
+   "part3": [
+    "Which skills are most useful for young people today?",
+    "Is it better to learn a skill from a teacher or by yourself?",
+    "Should schools teach more practical skills?",
+    "Are some skills becoming less important because of technology?"
+   ]
+  },
+  {
+   "id": "place",
+   "title": "喜欢待的一个地方",
+   "card": "Describe a place in your town or city where you like to spend time.",
+   "points": [
+    "where it is",
+    "how often you go there",
+    "what you usually do there"
+   ],
+   "explain": "and explain why you enjoy spending time there.",
+   "part3": [
+    "Why do people like to have a favourite place?",
+    "What makes a public place pleasant to spend time in?",
+    "Do young and older people enjoy the same kinds of places?",
+    "How have the places where people meet changed?"
+   ]
+  },
+  {
+   "id": "helped",
+   "title": "帮助陌生人的一次经历",
+   "card": "Describe a time when you helped someone you did not know.",
+   "points": [
+    "when and where it happened",
+    "who the person was",
+    "what you did to help"
+   ],
+   "explain": "and explain how you felt afterwards.",
+   "part3": [
+    "Why do some people help strangers and others do not?",
+    "Are people less helpful in big cities?",
+    "Should schools encourage students to do volunteer work?",
+    "Can companies encourage employees to help others?"
+   ]
+  },
+  {
+   "id": "object",
+   "title": "一件舍不得放弃的东西",
+   "card": "Describe something you own that you would find hard to give up.",
+   "points": [
+    "what it is",
+    "how you got it",
+    "how often you use it"
+   ],
+   "explain": "and explain why it matters so much to you.",
+   "part3": [
+    "Why do people keep things they no longer use?",
+    "Do people today own too many things?",
+    "Is it better to repair things or buy new ones?",
+    "How do advertisements make people want more things?"
+   ]
+  },
+  {
+   "id": "teacher",
+   "title": "教会你重要一课的人",
+   "card": "Describe a person who taught you something important.",
+   "points": [
+    "who the person is",
+    "how you know them",
+    "what they taught you"
+   ],
+   "explain": "and explain why it was important to you.",
+   "part3": [
+    "What makes a good teacher?",
+    "Can people learn as much from friends as from teachers?",
+    "Should teachers be strict?",
+    "How will the role of teachers change in the future?"
+   ]
+  },
+  {
+   "id": "journey",
+   "title": "一次难忘的短途出行",
+   "card": "Describe a short journey you remember well.",
+   "points": [
+    "where you went",
+    "who you went with",
+    "what happened on the way"
+   ],
+   "explain": "and explain why you still remember it.",
+   "part3": [
+    "Why do people like short trips?",
+    "Is it better to travel alone or with others?",
+    "How has travel changed in the last twenty years?",
+    "Should people travel less to protect the environment?"
+   ]
+  },
+  {
+   "id": "advice",
+   "title": "一条后来很有用的建议",
+   "card": "Describe a piece of advice you were given that turned out to be useful.",
+   "points": [
+    "who gave it to you",
+    "when you were given it",
+    "what the advice was"
+   ],
+   "explain": "and explain how it helped you.",
+   "part3": [
+    "Who do young people usually go to for advice?",
+    "Is advice from older people always useful?",
+    "Why do people sometimes ignore good advice?",
+    "Is advice found online reliable?"
+   ]
+  },
+  {
+   "id": "routine",
+   "title": "想在日常作息里做的改变",
+   "card": "Describe a change you would like to make to your daily routine.",
+   "points": [
+    "what the change is",
+    "why you want to make it",
+    "how you would go about it"
+   ],
+   "explain": "and explain how your life might be different afterwards.",
+   "part3": [
+    "Why do people find it hard to change their habits?",
+    "Is it good to have a fixed daily routine?",
+    "Should companies let employees choose their working hours?",
+    "How have daily routines changed in recent years?"
+   ]
+  },
+  {
+   "id": "book",
+   "title": "一本想推荐给别人的书",
+   "card": "Describe a book you would recommend to a friend.",
+   "points": [
+    "what the book is",
+    "when you read it",
+    "what it is about"
+   ],
+   "explain": "and explain why you would recommend it.",
+   "part3": [
+    "Do people read less than they used to?",
+    "What can books give us that films cannot?",
+    "Should schools let students choose what they read?",
+    "How might reading habits change in the future?"
+   ]
+  },
+  {
+   "id": "late",
+   "title": "一次迟到的经历",
+   "card": "Describe a time when you were late for something important.",
+   "points": [
+    "what you were late for",
+    "why you were late",
+    "what happened as a result"
+   ],
+   "explain": "and explain how you felt about it.",
+   "part3": [
+    "Why are some people always late?",
+    "Is being on time more important in some jobs than others?",
+    "How do different cultures view punctuality?",
+    "Has technology made it easier to be on time?"
+   ]
+  },
+  {
+   "id": "app",
+   "title": "一个很有用的网站或应用",
+   "card": "Describe a website or app that you find useful.",
+   "points": [
+    "what it is",
+    "how you found out about it",
+    "how often you use it"
+   ],
+   "explain": "and explain why it is useful to you.",
+   "part3": [
+    "What kinds of apps are most popular with young people?",
+    "Do people rely too much on their phones?",
+    "How have apps changed the way people shop?",
+    "Should companies limit the time children spend on apps?"
+   ]
+  },
+  {
+   "id": "celebration",
+   "title": "一次家庭聚会",
+   "card": "Describe a family celebration you enjoyed.",
+   "points": [
+    "what the celebration was",
+    "who was there",
+    "what you did"
+   ],
+   "explain": "and explain why you enjoyed it.",
+   "part3": [
+    "Why are family celebrations important?",
+    "How have family gatherings changed in recent years?",
+    "Do young people enjoy family events as much as older people do?",
+    "Is it better to celebrate at home or in a restaurant?"
+   ]
+  },
+  {
+   "id": "goal",
+   "title": "一个正在努力的目标",
+   "card": "Describe a goal you are working towards.",
+   "points": [
+    "what the goal is",
+    "when you set it",
+    "what you are doing to reach it"
+   ],
+   "explain": "and explain why it matters to you.",
+   "part3": [
+    "Is it better to have one big goal or several small ones?",
+    "Why do many people give up on their goals?",
+    "Should schools teach students how to set goals?",
+    "Do people today have more choices than their parents did?"
+   ]
+  },
+  {
+   "id": "park",
+   "title": "一个喜欢的公园",
+   "card": "Describe a park or garden you like to visit.",
+   "points": [
+    "where it is",
+    "what it looks like",
+    "what people do there"
+   ],
+   "explain": "and explain why you like it.",
+   "part3": [
+    "Why do cities need parks?",
+    "What do different age groups use parks for?",
+    "Should new housing areas always include green space?",
+    "How could parks be made more attractive to young people?"
+   ]
+  },
+  {
+   "id": "mind",
+   "title": "一次改变主意的决定",
+   "card": "Describe a decision you changed your mind about.",
+   "points": [
+    "what the decision was",
+    "why you first made it",
+    "what made you change your mind"
+   ],
+   "explain": "and explain whether you think it was the right choice.",
+   "part3": [
+    "Is it a sign of weakness to change your mind?",
+    "Should parents make important decisions for their teenage children?",
+    "Do people make decisions too quickly nowadays?",
+    "How can schools help students make better decisions?"
+   ]
+  },
+  {
+   "id": "mistake",
+   "title": "一次从错误中学到东西的经历",
+   "card": "Describe a time you learned something from a mistake.",
+   "points": [
+    "what the mistake was",
+    "when it happened",
+    "what you did about it"
+   ],
+   "explain": "and explain what you learned from it.",
+   "part3": [
+    "Why are some people afraid of making mistakes?",
+    "Should teachers point out every mistake a student makes?",
+    "Do companies benefit when employees feel free to make mistakes?",
+    "What is the difference between a mistake and a failure?"
+   ]
+  },
+  {
+   "id": "conversation",
+   "title": "一次让你改变看法的谈话",
+   "card": "Describe a conversation that changed your opinion about something.",
+   "points": [
+    "who you talked to",
+    "what you talked about",
+    "what you thought before"
+   ],
+   "explain": "and explain how your opinion changed.",
+   "part3": [
+    "Is it easier to talk about serious topics online or face to face?",
+    "Why do people find it hard to accept other opinions?",
+    "Should schools teach students how to discuss things politely?",
+    "Do people listen to each other less than in the past?"
+   ]
+  },
+  {
+   "id": "clothes",
+   "title": "一件常穿的衣服",
+   "card": "Describe a piece of clothing you wear often.",
+   "points": [
+    "what it is",
+    "where you got it",
+    "when you wear it"
+   ],
+   "explain": "and explain why you like wearing it.",
+   "part3": [
+    "Why do some people care a lot about fashion?",
+    "Should students wear school uniforms?",
+    "How has online shopping changed the way people buy clothes?",
+    "What can be done about clothes that are thrown away?"
+   ]
+  },
+  {
+   "id": "gift",
+   "title": "一份送给别人的礼物",
+   "card": "Describe a gift you gave to someone.",
+   "points": [
+    "who you gave it to",
+    "what the gift was",
+    "why you chose it"
+   ],
+   "explain": "and explain how the person reacted.",
+   "part3": [
+    "Is it the thought or the price that matters most in a gift?",
+    "Why do some people find it hard to choose gifts?",
+    "Are handmade gifts more valuable than bought ones?",
+    "Has gift-giving become too commercial?"
+   ]
+  },
+  {
+   "id": "building",
+   "title": "一座欣赏的建筑",
+   "card": "Describe a building you find attractive.",
+   "points": [
+    "where it is",
+    "what it looks like",
+    "what it is used for"
+   ],
+   "explain": "and explain why you find it attractive.",
+   "part3": [
+    "Should old buildings always be protected?",
+    "What makes a city pleasant to live in?",
+    "Do modern buildings look too similar to each other?",
+    "Should the people who live nearby have a say in new buildings?"
+   ]
+  },
+  {
+   "id": "hobby",
+   "title": "一个想尝试的爱好",
+   "card": "Describe a hobby you would like to try.",
+   "points": [
+    "what the hobby is",
+    "how you heard about it",
+    "what you would need to start"
+   ],
+   "explain": "and explain why you would like to try it.",
+   "part3": [
+    "Why are hobbies important?",
+    "Do people have less free time than before?",
+    "Should companies encourage employees to have hobbies?",
+    "Are expensive hobbies better than cheap ones?"
+   ]
+  },
+  {
+   "id": "busy",
+   "title": "一段特别忙的时间",
+   "card": "Describe a time when you were very busy.",
+   "points": [
+    "when it was",
+    "why you were so busy",
+    "how you managed your time"
+   ],
+   "explain": "and explain how you felt during that time.",
+   "part3": [
+    "Why do people feel busier than ever?",
+    "Is it good for young people to be busy?",
+    "How can companies help employees who are overworked?",
+    "Is it possible to be busy and happy at the same time?"
+   ]
+  },
+  {
+   "id": "shop",
+   "title": "一家喜欢的本地小店",
+   "card": "Describe a small local shop or business you like.",
+   "points": [
+    "what it sells",
+    "where it is",
+    "how often you go there"
+   ],
+   "explain": "and explain why you like it.",
+   "part3": [
+    "Why do small shops find it hard to compete with big ones?",
+    "What do local shops offer that online shops cannot?",
+    "Should people make an effort to buy from local shops?",
+    "Will there still be small shops in twenty years?"
+   ]
+  },
+  {
+   "id": "film",
+   "title": "一部看过不止一次的电影",
+   "card": "Describe a film you have watched more than once.",
+   "points": [
+    "what the film is",
+    "when you first saw it",
+    "what it is about"
+   ],
+   "explain": "and explain why you watched it again.",
+   "part3": [
+    "Why do people enjoy watching the same film again?",
+    "Is it better to watch films at home or in a cinema?",
+    "Can films teach people about other cultures?",
+    "Should films for children always have a message?"
+   ]
+  },
+  {
+   "id": "photo",
+   "title": "一张你喜欢的照片",
+   "card": "Describe a photo you like.",
+   "points": [
+    "what is in the photo",
+    "when and where it was taken",
+    "who took it"
+   ],
+   "explain": "and explain why you like it.",
+   "part3": [
+    "Why do people take so many photos nowadays?",
+    "Are printed photos still important?",
+    "Should people ask before taking photos of others?",
+    "Do photos help us remember or make us forget?"
+   ]
+  },
+  {
+   "id": "wait",
+   "title": "一次等了很久的经历",
+   "card": "Describe a time when you had to wait a long time for something.",
+   "points": [
+    "what you were waiting for",
+    "how long you waited",
+    "what you did while waiting"
+   ],
+   "explain": "and explain how you felt about waiting.",
+   "part3": [
+    "Are people less patient than they used to be?",
+    "Where do people usually have to wait in your city?",
+    "How can businesses make waiting less boring?",
+    "Is patience something that can be learned?"
+   ]
+  },
+  {
+   "id": "meal",
+   "title": "一顿难忘的饭",
+   "card": "Describe a meal you remember well.",
+   "points": [
+    "where you had it",
+    "who you were with",
+    "what you ate"
+   ],
+   "explain": "and explain why you remember it.",
+   "part3": [
+    "Why do people like to eat together?",
+    "How have eating habits changed in your country?",
+    "Should schools teach children how to cook?",
+    "Is fast food a problem for young people?"
+   ]
+  },
+  {
+   "id": "team",
+   "title": "一次和别人一起完成任务的经历",
+   "card": "Describe a time you worked in a team.",
+   "points": [
+    "what the task was",
+    "who was in the team",
+    "what your role was"
+   ],
+   "explain": "and explain how well the team worked together.",
+   "part3": [
+    "What makes a good team member?",
+    "Is it better to work alone or in a team?",
+    "Should schools give students more group projects?",
+    "How can a team deal with a member who does not help?"
+   ]
+  },
+  {
+   "id": "handmade",
+   "title": "一件亲手做的东西",
+   "card": "Describe something you made by hand.",
+   "points": [
+    "what it was",
+    "how you made it",
+    "how long it took"
+   ],
+   "explain": "and explain how you felt when you finished it.",
+   "part3": [
+    "Why do some people enjoy making things by hand?",
+    "Are practical skills valued less than they used to be?",
+    "Do children today have fewer chances to make things by hand?",
+    "Will machines make handmade things more valuable?"
+   ]
+  },
+  {
+   "id": "quiet",
+   "title": "一个安静的地方",
+   "card": "Describe a quiet place you like to go to.",
+   "points": [
+    "where it is",
+    "how you found it",
+    "what you do there"
+   ],
+   "explain": "and explain why you like going there.",
+   "part3": [
+    "Is it hard to find quiet places in cities?",
+    "Why do some people need quiet time?",
+    "Should libraries and cafés have quiet areas?",
+    "Is noise a bigger problem now than in the past?"
+   ]
+  }
+ ]
+}
