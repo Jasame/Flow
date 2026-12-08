@@ -230,18 +230,18 @@ class MsiRunnerTests(unittest.TestCase):
 
     def test_a_run_goes_to_a_busy_msi_only_if_its_shares_fit_in_what_is_left(self):
         full_run = dict(NEED_WEB='true', NEED_UI='true')
-        self.assertEqual(self.cr.need(self.env(**full_run)), 8)
-        self.assertEqual(self.cr.need(self.env(NEED_WEB='true', NEED_UI='false')), 2)
-        self.assertEqual(self.decide(self.env(**full_run), self.fake(load=0)[0])[1], 'msi')  # the MSI to itself: 8 on 6
+        self.assertEqual(self.cr.need(self.env(**full_run)), 6)  # the UI shares only: the website shares run on GitHub's machines
+        self.assertEqual(self.cr.need(self.env(NEED_WEB='true', NEED_UI='false')), 0)
+        self.assertEqual(self.decide(self.env(**full_run), self.fake(load=0)[0])[1], 'msi')  # the MSI to itself: 6 on 6
         where, reason = self.decide(self.env(**full_run), self.fake(load=2)[0])[1:]
-        self.assertEqual(where, 'hosted', reason)  # 2 + 8 > 6: it would wait behind the other run
-        self.assertIn('room for 4 more jobs and this run has 8', reason)
-        self.assertEqual(self.decide(self.env(NEED_WEB='true', NEED_UI='false'), self.fake(load=2)[0])[1], 'msi')  # 2 + 2
+        self.assertEqual(where, 'hosted', reason)  # 2 + 6 > 6: it would wait behind the other run
+        self.assertIn('room for 4 more jobs and this run has 6', reason)
+        self.assertEqual(self.decide(self.env(NEED_WEB='true', NEED_UI='false'), self.fake(load=2)[0])[1], 'msi')  # 2 + 0
         old = self.cr.SLOTS
         self.cr.SLOTS = 10
         try:
-            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=2)[0])[1], 'msi')  # 2 + 8 = 10
-            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=3)[0])[1], 'hosted')
+            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=4)[0])[1], 'msi')  # 4 + 6 = 10
+            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=5)[0])[1], 'hosted')
         finally:
             self.cr.SLOTS = old
         self.assertIn('NEED_WEB: ${{ steps.paths.outputs.web }}', self.jobs['changes'])
@@ -355,11 +355,14 @@ class MsiRunnerTests(unittest.TestCase):
         self.assertEqual([c[1] for c in calls if c[0] == 'POST'], ['actions/runs/5/cancel'])
 
     def test_only_the_shares_can_go_to_the_msi_and_nothing_secret_goes_with_them(self):
+        # a fork's pull request never reaches the MSI, whatever ci_runner.py (the pull request's own copy) printed
+        self.assertIn("runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '\"ubuntu-24.04\"' || needs.changes.outputs.runner) }}", self.jobs['ui-share'])
+        self.assertIn("if: needs.changes.outputs.where == 'msi'", self.jobs['ui-share'])  # the MSI's own Python 3.11
+        # the website shares stay on GitHub's machines (2026-12-08: 3-4 times slower on the rebuilt MSI)
+        self.assertIn('runs-on: ubuntu-24.04\n', self.jobs['backend-share'])
+        self.assertNotIn('needs.changes.outputs.runner', self.jobs['backend-share'])
         for job in ('backend-share', 'ui-share'):
-            # a fork's pull request never reaches the MSI, whatever ci_runner.py (the pull request's own copy) printed
-            self.assertIn("runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '\"ubuntu-24.04\"' || needs.changes.outputs.runner) }}", self.jobs[job], job)
             self.assertIn('echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"', self.jobs[job], job)  # each runner its own temp
-            self.assertIn("if: needs.changes.outputs.where == 'msi'", self.jobs[job])  # the MSI's own Python 3.11
         for job in ('changes', 'msi-watch', 'backend', 'ui', 'frontend'):
             self.assertIn('runs-on: ubuntu-24.04', self.jobs[job], job)
         self.assertIn('/tmp', self.jobs['ui-share'].replace('$RUNNER_TEMP/ui-out', '').replace('runner.temp }}/ui-out', '') + '/tmp')
