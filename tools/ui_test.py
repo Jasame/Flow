@@ -2392,6 +2392,30 @@ def ielts_write_check(browser):
     check(dev, 'off: no 雅思写作练习 on 写作批改, the list answers 404 and #/write/ielts is 写作批改', seen[0][0] == 0 and seen[0][1] == 404 and seen[0][2].startswith('/write/') and 'ielts' not in seen[0][2] and seen[0][3], seen[0])
     check(dev, 'on, but no questions or marking here: still no way in and no empty page', seen[1][1] is True or (seen[1][0] == 0 and 'ielts' not in seen[1][2] and seen[1][3]), seen[1])
 
+    # this checkout's own questions (corpus_data/ielts_writing.json, as its own route lists them; only the marking stands
+    # in): both lists have them all, and every Task 1 chart is drawn inside its card with every group named
+    ctx, pg, _, errors = open_(True, None)
+    pg.goto(BASE + '/#/write/free', wait_until='networkidle'); settle(pg)
+    own = pg.evaluate("fetch('/api/next/ielts/writing').then(r => r.ok ? r.json() : {}).then(d => d.tasks || [])")
+    ctx.close()
+    ctx, pg, _, errors = open_(True, own)
+    pg.goto(BASE + '/#/write/ielts', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .iw-row', timeout=8000); pg.wait_for_timeout(300)
+    rows = [pg.locator('#view .iw-row').count()]
+    pg.click('#view .iw-tabs button[data-k="1"]'); pg.wait_for_timeout(200); rows.append(pg.locator('#view .iw-row').count())
+    off = []
+    for q in [t for t in own if t['task'] == 1]:
+        go(pg, '#/write/ielts/' + q['id']); pg.wait_for_selector('#view .iw-chart', timeout=8000); pg.wait_for_timeout(150)
+        got = pg.evaluate("""() => { const c = document.querySelector('#view .iw-chart'), svg = c.querySelector('svg'), box = svg && svg.getBoundingClientRect(), edge = c.getBoundingClientRect().right + 1;
+          const texts = svg ? [...svg.querySelectorAll('text')] : [], names = texts.filter(t => t.getAttribute('text-anchor') === 'middle').map(t => t.getBoundingClientRect());
+          return { drawn: !!(svg || c.querySelector('.iw-table')), out: texts.some(t => { const b = t.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; }),
+            over: names.some((b, i) => i && b.left < names[i - 1].right - 0.5 && b.top < names[i - 1].bottom && names[i - 1].top < b.bottom),
+            wide: [...c.querySelectorAll('svg, table, .iw-keys span, .iw-cats li')].some(e => e.getBoundingClientRect().right > edge && !e.closest('.iw-scroll')), sideways: %s }; }""" % sideways)
+        if not got['drawn'] or got['out'] or got['over'] or got['wide'] or got['sideways']:
+            off.append((q['id'], got))
+    check(dev, 'the questions of this checkout: all in the two lists, every Task 1 chart drawn inside its card with no names on top of each other',
+          len(own) > 0 and rows == [sum(t['task'] == 2 for t in own), sum(t['task'] == 1 for t in own)] and rows[1] > 0 and not off and not errors, (len(own), rows, off[:3], errors[:2]))
+    ctx.close()
+
     ctx, pg, posts, errors = open_(True, IW_BANK)
     pg.goto(BASE + '/#/write/free', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .iw-entry', timeout=8000)
     pg.click('#view .iw-entry'); pg.wait_for_selector('#view .iw-row', timeout=8000); pg.wait_for_timeout(300)
