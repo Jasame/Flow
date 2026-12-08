@@ -6,7 +6,9 @@ import UIKit
 enum Accent {
     static let key = "flow.accent"
 
-    static func color(_ name: String?) -> UIColor {
+    /// nonisolated: UIKit resolves a dynamic colour off the main thread too (a share sheet encoding the traits), and a
+    /// main-actor closure stops the app there.
+    nonisolated static func color(_ name: String?) -> UIColor {
         let indigo = name == "indigo"
         return UIColor { t in
             switch (indigo, t.userInterfaceStyle == .dark) {
@@ -44,7 +46,7 @@ enum Accent {
 }
 
 extension UIColor {
-    convenience init(rgb: Int) {
+    nonisolated convenience init(rgb: Int) {
         self.init(red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
     }
 }

@@ -1,12 +1,14 @@
 #!/bin/bash
-# Deploy a pushed Flow commit on the server, which cannot reach GitHub but can reach jsDelivr.
+# Deploy a pushed Flow commit on the server, which fetches it through jsDelivr; GitHub itself (api.github.com,
+# raw.githubusercontent.com) is only the last way, when jsDelivr cannot list the commit (2026-12-08).
 #
 #   bash flow-pull.sh <40-char commit sha> <manifest sha256> [--dry-run]
 #
-# 1. Lists the commit's files through jsDelivr (data.jsdelivr.com, sha256 per file; after a 404, by the build's tag
-#    FLOW_TREE_REF, the same tree) and downloads every
+# 1. Lists the commit's files through jsDelivr (data.jsdelivr.com, sha256 per file; after a 404, a 5xx or a timeout,
+#    by the build's tag FLOW_TREE_REF, the same tree; when that fails the same way too, from GitHub itself: the
+#    commit's tree, git's sha1 per file) and downloads every
 #    release file under flow/ (from tools/release-files.txt at that commit, tests excluded) plus the
-#    xmc.hk admin page, checking each against its listed sha256.
+#    xmc.hk admin page, checking each against its listed hash.
 # 2. Builds a manifest ("<base64 sha256>  <path>" per line, sorted) and requires its sha256 to equal the
 #    value given on the command line, computed beforehand from git with tools/release_manifest.py. So
 #    what gets installed is exactly what was pushed, not merely what the CDN says.
@@ -32,43 +34,74 @@ PY=$(readlink /proc/$(systemctl show -p MainPID --value "$SVC")/exe 2>/dev/null)
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 
 "$PY" -I - "$STAGE" "$REPO" "$SHA" "$WANT" "$F" "$XMC" <<'PYEOF' || { echo ABORT_FETCH; exit 1; }
-import base64, hashlib, json, os, re, sys, time, urllib.error, urllib.request
+import base64, hashlib, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 stage, repo, sha, want, flow_dir, xmc_dir = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6]
 # jsDelivr mirrors: connections to any one of them get reset now and then from mainland China. Every file is
-# checked against its sha256, so whichever mirror answers is fine.
+# checked against its listed hash, so whichever mirror answers is fine. GitHub's own copy of the commit's files
+# (raw.githubusercontent.com) is asked last, or first when the listing itself came from GitHub.
 HOSTS = ['cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'testingcf.jsdelivr.net']
+GITHUB = 'github'  # the listing's last way: GitHub's tree of the commit (api.github.com, no key: the repository is public)
 def fetch(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'flow-pull/1'}), timeout=45) as r:
         return r.read()
+def file_urls(path, from_github=False):
+    cdn = [f'https://{h}/gh/{repo}@{sha}/{path}' for h in HOSTS]
+    raw = f'https://raw.githubusercontent.com/{repo}/{sha}/{urllib.parse.quote(path)}'
+    return [raw] + cdn if from_github else cdn + [raw]
 def get_any(path, rounds=4):
     last = None
     for k in range(rounds):
-        for h in HOSTS:
+        for url in file_urls(path, listed_by == GITHUB):
             try:
-                return fetch(f'https://{h}/gh/{repo}@{sha}/{path}')
+                return fetch(url)
             except Exception as e:
                 last = e
         time.sleep(2 + 3 * k)
     raise RuntimeError(f'{path}: {last}')
-# After a 404 for the commit's listing (jsDelivr can keep an early "not found" for hours: b34, 2026-11-25), the same tree
-# by its tag (FLOW_TREE_REF=build-<sha12>, from REQUEST through flow-autodeploy.py). Files are still fetched by the commit.
+def matches(f, data):
+    """The bytes are the listed file's: its size, and its sha256 (jsDelivr) or its git blob sha1 (GitHub)."""
+    if len(data) != f['size']:
+        return False
+    if 'git' in f:
+        return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest() == f['git']
+    return base64.b64encode(hashlib.sha256(data).digest()).decode() == f['hash']
+# After a 404 for the commit's listing (jsDelivr can keep an early "not found" for hours: b34, 2026-11-25), a 5xx or a
+# timeout (503 "first byte timeout" and read timeouts for the commit: b231/b232, 2026-12-08), the same tree by its tag
+# (FLOW_TREE_REF=build-<sha12>, from REQUEST through flow-autodeploy.py). Files are still fetched by the commit.
 alt = os.environ.get('FLOW_TREE_REF', '')
 alt = alt if re.fullmatch(r'build-[0-9a-f]{12}', alt) else ''
+# When the tag fails the same way too (or there is no tag), the commit's tree from GitHub (2026-12-08): every blob with
+# its size and git sha1. Same files, same manifest check; only the listed hash is git's instead of jsDelivr's sha256.
+def try_next(e):
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code == 404 or 500 <= e.code < 600
+    return isinstance(e, TimeoutError) or isinstance(e, urllib.error.URLError) and isinstance(e.reason, TimeoutError)
+def github_listing():
+    tree = json.loads(fetch(f'https://api.github.com/repos/{repo}/git/trees/{sha}?recursive=1'))
+    if tree.get('truncated'):
+        raise RuntimeError('GitHub listed only part of the tree')
+    return [{'name': '/' + t['path'], 'size': t['size'], 'git': t['sha']} for t in tree['tree'] if t['type'] == 'blob']
 def listing():
     last = None
     for k in range(6):
-        for ref in ([sha, alt] if alt else [sha]):
+        for ref in [sha] + ([alt] if alt else []) + [GITHUB]:
             try:
-                return json.loads(fetch(f'https://data.jsdelivr.com/v1/package/gh/{repo}@{ref}/flat'))['files']
+                if ref == GITHUB:
+                    return github_listing(), ref
+                return json.loads(fetch(f'https://data.jsdelivr.com/v1/package/gh/{repo}@{ref}/flat'))['files'], ref
             except Exception as e:
                 last = e
-                if not (isinstance(e, urllib.error.HTTPError) and e.code == 404):
+                if not try_next(e):
                     break
         time.sleep(2 + 3 * k)
     raise RuntimeError(f'listing: {last}')
-flat = {f['name'].lstrip('/'): f for f in listing()}
+listed_by = None
+files, listed_by = listing()
+flat = {f['name'].lstrip('/'): f for f in files}
+if listed_by != sha:
+    print(f'listed by {listed_by}')
 names = get_any('tools/release-files.txt').decode().split()
 names = [n for n in names if n.startswith('flow/') and not n.startswith('flow/tests/')]
 # The console's page files are checked on every site (they are part of the release's manifest), installed with 语流's only.
@@ -84,7 +117,7 @@ def local(n):
             f = root / n[len(prefix):]
             if f.is_file() and f.stat().st_size == flat[n]['size']:
                 data = f.read_bytes()
-                if base64.b64encode(hashlib.sha256(data).digest()).decode() == flat[n]['hash']:
+                if matches(flat[n], data):
                     return data
     return None
 fetched = []
@@ -93,9 +126,9 @@ def one(n):
     if data is None:
         data = get_any(n)
         fetched.append(n)
-    digest = base64.b64encode(hashlib.sha256(data).digest()).decode()
-    if digest != flat[n]['hash'] or len(data) != flat[n]['size']:
+    if not matches(flat[n], data):
         raise RuntimeError(f'{n}: content does not match the listing')
+    digest = base64.b64encode(hashlib.sha256(data).digest()).decode()
     out = stage / 'files' / n
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)

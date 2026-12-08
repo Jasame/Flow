@@ -428,6 +428,62 @@ class EnglishTests(unittest.TestCase):
         self.assertEqual((sp._title(t['title']), sp._public_set(t, t['sets'][0])['title']), ('Grammar and words', ''))
 
 
+
+class IeltsReadingBankTests(unittest.TestCase):
+    """雅思阅读新题型的题（B4；页面和判分 B5）：每种至少 3 套、每套 6–8 题；配对的依据句只在它那一段，
+    有的段落用两次、有的不用；摘要答案在选项表里；自己写词的答案是原文里的整词。"""
+    @staticmethod
+    def _words(t):
+        import re
+        return re.findall(r"[a-z0-9']+", t.lower())
+
+    def test_sets_and_counts(self):
+        for name in ('IELTS_CHOICE', 'IELTS_MATCH', 'IELTS_SUMMARY', 'IELTS_GAP'):
+            sets = getattr(T, name)
+            self.assertGreaterEqual(len(sets), 3, name)
+            self.assertEqual(len({s['title'] for s in sets}), len(sets), name)
+            for s in sets:
+                self.assertTrue(6 <= len(s['items']) <= 8, (name, s['title']))
+
+    def test_choice(self):
+        for s in T.IELTS_CHOICE:
+            for q, opts, why in s['items']:
+                o = opts.split('|')
+                self.assertEqual((len(o), len(set(o))), (4, 4), q)
+                self.assertTrue(why, q)
+
+    def test_match_evidence_is_in_its_paragraph(self):
+        for s in T.IELTS_MATCH:
+            for p, letter, ev in s['items']:
+                k = 'ABCDEFGHIJ'.index(letter)
+                self.assertIn(ev, s['paras'][k], (s['title'], p))
+                self.assertFalse(any(ev in q for j, q in enumerate(s['paras']) if j != k), (s['title'], p))
+            used = [l for _, l, _ in s['items']]
+            self.assertTrue(len(set(used)) < len(used) and len(set(used)) < len(s['paras']), s['title'])  # one used twice, one never
+
+    def test_summary(self):
+        import re
+        for s in T.IELTS_SUMMARY:
+            n = len(re.findall(r'\{\d+\}', s['text']))
+            self.assertEqual(n, len(s['items']), s['title'])
+            self.assertGreaterEqual(len(s['bank']), n + 3, s['title'])
+            self.assertEqual(len(set(s['bank'])), len(s['bank']), s['title'])
+            self.assertTrue(all(a in s['bank'] for a, _ in s['items']), s['title'])
+            self.assertTrue(s['source'], s['title'])
+
+    def test_gap_answers_are_words_from_the_passage(self):
+        import re
+        for s in T.IELTS_GAP:
+            self.assertIn(s['form'], ('sentences', 'notes', 'table'), s['title'])
+            text = str(s['table']) if s['form'] == 'table' else s['text']
+            self.assertEqual(len(re.findall(r'\{\d+\}', text)), len(s['items']), s['title'])
+            src = ' ' + ' '.join(self._words(s['source'])) + ' '
+            for ans, why in s['items']:
+                for alt in ans.split('|'):
+                    w = self._words(alt)
+                    self.assertTrue(w and len(w) <= s['limit'], (s['title'], alt))
+                    self.assertIn(' ' + ' '.join(w) + ' ', src, (s['title'], alt))  # whole words
+
 if __name__ == '__main__':
     unittest.main()
 
@@ -466,14 +522,18 @@ class IeltsGoalTests(unittest.TestCase):
             self.assertEqual(nx.profile(self.c, 1)['exam_target']['overall'], 7.0)
             h, code = sp.ielts_home(self.c, 1)
             self.assertEqual(code, 200)
-            self.assertEqual([s['key'] for s in h['skills']], ['speaking', 'reading'])  # no writing until its page is there, no listening
-            self.assertEqual(h['skills'][1], {'key': 'reading', 'range': None, 'kind': 'practice', 'rate': None, 'need': 20})
-            self.assertEqual([(i['key'], i['n'], i['done']) for i in h['week']['items']], [('speaking', 3, 0), ('reading', 3, 0)])
-            self.assertEqual(h['today']['key'] in ('speaking', 'reading'), True)
+            self.assertEqual([s['key'] for s in h['skills']], ['speaking', 'writing', 'reading'])  # no listening yet
+            self.assertEqual(h['skills'][1]['range'], None); self.assertTrue(h['skills'][1]['need'])  # not written yet: no estimate
+            self.assertEqual(h['skills'][2], {'key': 'reading', 'range': None, 'kind': 'practice', 'rate': None, 'need': 20})
+            self.assertEqual([(i['key'], i['n'], i['done']) for i in h['week']['items']], [('speaking', 3, 0), ('writing', 2, 0), ('reading', 3, 0)])
+            self.assertEqual(h['today']['key'] in ('speaking', 'writing', 'reading'), True)
+            with patch.object(sp, 'WRITING_OPEN', False):  # a skill without its page is not offered
+                off, _ = sp.ielts_home(self.c, 1)
+                self.assertEqual(([s['key'] for s in off['skills']], [i['key'] for i in off['week']['items']]), (['speaking', 'reading'], ['speaking', 'reading']))
             # a reading set done this week counts, and the rate shows
             self.c.execute("INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(1,'ielts','tfng','a',5,7,?)", (time.time(),)); self.c.commit()
             h, _ = sp.ielts_home(self.c, 1)
-            self.assertEqual((h['week']['done'], h['skills'][1]['rate'], h['skills'][1]['need']), (1, 0.71, 13))
+            self.assertEqual((h['week']['done'], h['skills'][2]['rate'], h['skills'][2]['need']), (1, 0.71, 13))
             # speaking a band under its target: once more a week (B3's range)
             import ielts_speaking
             with patch.object(ielts_speaking, 'recent_range', lambda c, uid, k: [5.0, 5.5] if k == 'speaking' else None, create=True):

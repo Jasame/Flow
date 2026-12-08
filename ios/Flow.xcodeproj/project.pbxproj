@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		65F74B412E71DDDF10A8CD70 /* flowapp.js in Resources */ = {isa = PBXBuildFile; fileRef = 0466368CCE6AA73D89684269 /* flowapp.js */; };
 		4CCD05817685F82E104EA50E /* FlowWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1FAE7A6D238FECB07C2C245D /* FlowWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E884012F634E2420659849B6 /* FlowShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 02AB6FEF869F2EB9C832BFF4 /* FlowShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,6 +34,13 @@
 			remoteGlobalIDString = 1EDDDDBF62AAEC2B02A4F38D;
 			remoteInfo = FlowWidgets;
 		};
+		C708432FA35D09B8820141BE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C7213D2993B78B40B09823E0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CAD661DB0DA63FC28B5E62F1;
+			remoteInfo = FlowShare;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -43,6 +51,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				4CCD05817685F82E104EA50E /* FlowWidgets.appex in Embed Foundation Extensions */,
+				E884012F634E2420659849B6 /* FlowShare.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -54,6 +63,7 @@
 		BAB816168F4D090B6E7CD170 /* FlowTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FlowTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D253219243AC34EB35910581 /* FlowUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FlowUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1FAE7A6D238FECB07C2C245D /* FlowWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FlowWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		02AB6FEF869F2EB9C832BFF4 /* FlowShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FlowShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		997D3F159AE966A93A37E784 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
 		6A2AB7B46815A5A87C73EEA5 /* Beta.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Beta.xcconfig; sourceTree = "<group>"; };
 		58994FA7E4E9FB910499DC22 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
@@ -77,6 +87,15 @@
 			);
 			target = 1EDDDDBF62AAEC2B02A4F38D /* FlowWidgets */;
 		};
+		71FDC86B2E101C92488673A2 /* Exceptions for "FlowShare" folder in "FlowShare" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				FlowShare.entitlements,
+				"Info-Release.plist",
+				Info.plist,
+			);
+			target = CAD661DB0DA63FC28B5E62F1 /* FlowShare */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -99,6 +118,14 @@
 				48238FB5FBD1ED11150F9F72 /* Exceptions for "FlowWidgets" folder in "FlowWidgets" target */,
 			);
 			path = FlowWidgets;
+			sourceTree = "<group>";
+		};
+		C6231725EFAA62ECF4E8FFDE /* FlowShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				71FDC86B2E101C92488673A2 /* Exceptions for "FlowShare" folder in "FlowShare" target */,
+			);
+			path = FlowShare;
 			sourceTree = "<group>";
 		};
 		5F21F97F3D9C6807F48B170A /* FlowTests */ = {
@@ -142,6 +169,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		425BB64E67F429739097AF13 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -153,6 +187,7 @@
 				C0CA3009F43BCDF8A3BC3F23 /* Flow */,
 				38AD2A3416F567C1F05E9AFC /* Common */,
 				CCDBB05F1EE22B09C92741DC /* FlowWidgets */,
+				C6231725EFAA62ECF4E8FFDE /* FlowShare */,
 				5F21F97F3D9C6807F48B170A /* FlowTests */,
 				3878117C015CDB3116FA907F /* FlowUITests */,
 				5C8C5EA09D14FAD397A1D190 /* Products */,
@@ -185,6 +220,7 @@
 				BAB816168F4D090B6E7CD170 /* FlowTests.xctest */,
 				D253219243AC34EB35910581 /* FlowUITests.xctest */,
 				1FAE7A6D238FECB07C2C245D /* FlowWidgets.appex */,
+				02AB6FEF869F2EB9C832BFF4 /* FlowShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -205,6 +241,7 @@
 			);
 			dependencies = (
 				2BF9252827FAB2891E4AFE97 /* PBXTargetDependency */,
+				05A01FE05479175358586001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				C0CA3009F43BCDF8A3BC3F23 /* Flow */,
@@ -286,6 +323,29 @@
 			productReference = 1FAE7A6D238FECB07C2C245D /* FlowWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		CAD661DB0DA63FC28B5E62F1 /* FlowShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 23AE8BD9BDE44164604B11EB /* Build configuration list for PBXNativeTarget "FlowShare" */;
+			buildPhases = (
+				9E0049E306C358DA078DCEE9 /* Sources */,
+				425BB64E67F429739097AF13 /* Frameworks */,
+				0F40DE35F3DEAA3CB6C974DF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C6231725EFAA62ECF4E8FFDE /* FlowShare */,
+				38AD2A3416F567C1F05E9AFC /* Common */,
+			);
+			name = FlowShare;
+			packageProductDependencies = (
+			);
+			productName = FlowShare;
+			productReference = 02AB6FEF869F2EB9C832BFF4 /* FlowShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -310,6 +370,9 @@
 					1EDDDDBF62AAEC2B02A4F38D = {
 						CreatedOnToolsVersion = 27.2;
 					};
+					CAD661DB0DA63FC28B5E62F1 = {
+						CreatedOnToolsVersion = 27.2;
+					};
 				};
 			};
 			buildConfigurationList = 120A26488AA68E05A5B6C6DC /* Build configuration list for PBXProject "Flow" */;
@@ -330,6 +393,7 @@
 				AE81DCE019785598A3660E71 /* FlowTests */,
 				4B65691B6BCE2F830278411D /* FlowUITests */,
 				1EDDDDBF62AAEC2B02A4F38D /* FlowWidgets */,
+				CAD661DB0DA63FC28B5E62F1 /* FlowShare */,
 			);
 		};
 /* End PBXProject section */
@@ -358,6 +422,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		7B605EE1B2D74FAA6D88E008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0F40DE35F3DEAA3CB6C974DF /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -395,6 +466,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9E0049E306C358DA078DCEE9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -412,6 +490,11 @@
 			isa = PBXTargetDependency;
 			target = 1EDDDDBF62AAEC2B02A4F38D /* FlowWidgets */;
 			targetProxy = 76EAF282FFB29FCFE6C596CF /* PBXContainerItemProxy */;
+		};
+		05A01FE05479175358586001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CAD661DB0DA63FC28B5E62F1 /* FlowShare */;
+			targetProxy = C708432FA35D09B8820141BE /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -594,6 +677,50 @@
 			};
 			name = Release;
 		};
+		2FBB2EA921652C6AF381762F /* Beta */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6A2AB7B46815A5A87C73EEA5 /* Beta.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FlowShare/FlowShare.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FlowShare/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "用语流查词";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FLOW_BUNDLE_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Beta;
+		};
+		0816DE1A4FAD904FD9C913C9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 58994FA7E4E9FB910499DC22 /* Release.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FlowShare/FlowShare.entitlements;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FlowShare/Info-Release.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "用语流查词";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FLOW_BUNDLE_ID).share";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -638,6 +765,15 @@
 			buildConfigurations = (
 				C4A1FC89791A4F332D10283E /* Beta */,
 				B31CE6B4376A9C593BD0C26B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Beta;
+		};
+		23AE8BD9BDE44164604B11EB /* Build configuration list for PBXNativeTarget "FlowShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2FBB2EA921652C6AF381762F /* Beta */,
+				0816DE1A4FAD904FD9C913C9 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Beta;

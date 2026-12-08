@@ -552,7 +552,7 @@ def drill_pick(c, uid, exam, minutes, now=None):
 # skill without content is never offered (WRITING_OPEN: the writing page and its marking, B9 and B7).
 WEEK = {'speaking': 3, 'writing': 2, 'reading': 3}
 WEEK_MORE = {'speaking': 4, 'writing': 3, 'reading': 4}
-WRITING_OPEN = False  # turned on with the IELTS writing page (B9) and marking (B7); each marked essay saves a next_skill_events row of kind ielts_speaking.WRITING_KIND (one not estimated does not count)
+WRITING_OPEN = True  # on since the IELTS writing page (49-write-ielts.js) and its marking (ielts_writing.py); each marked essay saves a next_skill_events row of kind ielts_speaking.WRITING_KIND (one not estimated does not count)
 OPEN = {'speaking': '#/speak/ielts', 'writing': '#/write/ielts', 'reading': '#/exam/ielts'}
 CONVERT_AT = 20  # listening and reading: answers before a band range is given (the second phase); a rate until then
 

@@ -182,8 +182,24 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(code, 200, r); self.at('hist-ie-feedback', T0 + 90)
         item = self.items(type='speaking')['items'][0]
         self.assertEqual((item['kind'], item['label'], item['title'], item['score'], item['note']),
-                         ('ielts', '雅思口语练习', 'Part 1 · 学习还是工作', '6.0', '答了 2 题 · 改了 1 处'))
+                         ('ielts', '雅思口语练习', 'Part 1 · 学习还是工作', '样本不够，不估', '答了 2 题 · 改了 1 处'))  # nine words said
         d = hs.one(self.c, 1, item['id'])[0]
+        self.assertEqual((d['score'], d['result']['thin']), ('样本不够，不估', 'short'))
+        # the estimate is a range, never one number: as the page gave it; a record from before the ranges, from its band
+        job = self.c.execute("SELECT id, result FROM lab_jobs WHERE request_id='hist-ie-feedback'").fetchone()
+        kept = json.loads(job['result'])
+        for change, score, en in (({'thin': '', 'range': [6.0, 6.5]}, 'AI 估计 6.0–6.5', 'AI estimate 6.0–6.5'),
+                                  ({'thin': '', 'range': None, 'overall': 6.6}, 'AI 估计 6.5–7.0', 'AI estimate 6.5–7.0'),
+                                  ({'thin': '', 'range': None, 'overall': None}, '', '')):
+            r = {**kept, **change}
+            if change['range'] is None:
+                del r['thin'], r['range']  # as it was kept before the ranges
+            self.c.execute('UPDATE lab_jobs SET result=? WHERE id=?', (json.dumps(r), job['id']))
+            self.assertEqual(self.items(type='speaking')['items'][0]['score'], score)
+            self.assertEqual(hs.one(self.c, 1, item['id'])[0]['score'], score)
+            with patch('ui_lang.lang', return_value='en'):
+                self.assertEqual(self.items(type='speaking')['items'][0]['score'], en)
+        self.c.execute('UPDATE lab_jobs SET result=? WHERE id=?', (json.dumps(kept), job['id']))
         self.assertEqual((d['said'], d['again'], d['fixes']), (['I am study law.', 'Yes, I like it a lot.'], '#/speak/ielts/p1-study-work', {'total': 1, 'kept': 1, 'each': ['kept']}))
         self.assertEqual(hs.delete(self.c, 1, {'id': item['id'], 'mistakes': False})[0]['ok'], True)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM lab_jobs').fetchone()[0], 0)

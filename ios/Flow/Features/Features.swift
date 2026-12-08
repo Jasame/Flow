@@ -64,10 +64,18 @@ nonisolated enum Feature: String, CaseIterable, Identifiable, Sendable {
         case .haptics: "复习单词点「认识 / 模糊 / 不认识」、做题答对答错时，手机轻轻一震，手感各不一样"
         case .frugal: "开了低电量模式、或者系统提示要省着用时，少提前下载录音和文章，等用到再下"
         case .reviewActivity: "复习单词时，锁屏和灵动岛上显示「12 / 30」，切到别的 App 也看得到。锁屏上别人也看得到这个数字"
-        case .siri: "对 Siri 说「\(Self.appName)开始复习」「\(Self.appName)还有多少词要复习」「用\(Self.appName)打开今天这篇」，「快捷指令」App 里也有这三个。只打开语流的页面、读这台手机上的数字"
+        case .siri: "对 Siri 说「\(Self.appName)开始复习」「\(Self.appName)还有多少词要复习」「用\(Self.appName)打开今天这篇」\(Self.lookupPhrase)，「快捷指令」App 里也有这\(Self.shortcutCount)个。只打开语流的页面、读这台手机上的数字"
         case .wordSearch: "在主屏往下拉的搜索里输入单词或表达，直接打开语流里那张卡。只把你的词和中文意思存进这台手机的系统搜索，不上传；关掉就删"
         }
     }
+
+    #if BETA
+    nonisolated private static var lookupPhrase: String { "「用\(appName)查词」" }
+    nonisolated private static var shortcutCount: String { "四" }
+    #else
+    nonisolated private static var lookupPhrase: String { "" }
+    nonisolated private static var shortcutCount: String { "三" }
+    #endif
 
     var defaultOn: Bool {
         switch self {
