@@ -324,7 +324,7 @@
       <button class="btn primary block" type="submit">登录</button>`;
     if (tab === 'code') return email + code + '<div class="auth-links"><button class="link small" type="button" data-tab="pw">用密码登录</button></div><button class="btn primary block" type="submit">登录</button>';
     if (tab === 'reset') return email + code + pwField('新密码', 'password', 'new-password', '至少 10 位，最好是一句只有你知道的话') + '<button class="btn primary block" type="submit">设置新密码并登录</button>';
-    const inv = invite ? '<label class="field">邀请码<input name="invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required>'
+    const inv = invite ? `<label class="field">邀请码<input name="invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required value="${esc(S.betaInvite || '')}">`
       + '<span class="hint">内测版要凭邀请码注册。字母不分大小写，横线可以不写。</span></label>' : '';
     return inv + (mail ? email + code : '') + `<label class="field">用户名<input name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="40" required>
         <span class="hint">2–40 个字符，可以用中文，不能有空格和 @。登录时用户名和邮箱都可以用。</span></label>
@@ -421,7 +421,8 @@
     try {
       if (!S.home) { await refreshHome(); fresh = true; }
       // 认识语流's 「注册账号」 (/#/join): the first page with the sign-up sheet open over it; signed in, just the first page.
-      if (name === 'join') { location.replace('#/'); if (!S.user) setTimeout(() => openLogin('', 'reg'), 0); return; }
+      // /#/join/<码>: the 内测版's invite link (console 内测邀请码): the same, with the code filled in (beta_invites).
+      if (name === 'join') { if (a) S.betaInvite = decodeURIComponent(a).slice(0, 12); location.replace('#/'); if (!S.user) setTimeout(() => openLogin('', 'reg'), 0); return; }
       // 数据存放在香港 not agreed (an older account, or paused): that page first, every page but the guide (81-privacy.js)
       if (S.user && (S.user.storage !== 'ok' || S.user.terms !== 'ok') && name !== 'guide') { setNav(''); await storageView(); }
       // 选方向和目标 is the first-time page: a guest lands on it (no goals yet), and when it signs in there (「已有账号？
