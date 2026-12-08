@@ -3,7 +3,7 @@
   "id": "t2-uniforms",
   "task": 2,
   "topic": "教育",
-  "prompt": "Some people think schools should require students to wear uniforms, while others believe students should be free to choose their own clothes. Discuss both views and give your own opinion. Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Some people think schools should require students to wear uniforms, while others believe students should be free to choose their own clothes. Discuss both views and give your own opinion. Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -11,7 +11,7 @@
   "id": "t2-homework",
   "task": 2,
   "topic": "教育",
-  "prompt": "Many schools give students homework every day. Do the advantages of daily homework outweigh the disadvantages? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Many schools give students homework every day. Do the advantages of daily homework outweigh the disadvantages? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -19,7 +19,7 @@
   "id": "t2-gap-year",
   "task": 2,
   "topic": "教育",
-  "prompt": "More and more young people take a year off between school and university. What are the benefits and drawbacks of doing this? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "More and more young people take a year off between school and university. What are the benefits and drawbacks of doing this? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -27,7 +27,7 @@
   "id": "t2-online-classes",
   "task": 2,
   "topic": "教育",
-  "prompt": "Some people believe that online classes will soon replace traditional classrooms. To what extent do you agree or disagree? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Some people believe that online classes will soon replace traditional classrooms. To what extent do you agree or disagree? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -35,7 +35,7 @@
   "id": "t2-phones-children",
   "task": 2,
   "topic": "科技",
-  "prompt": "Children are getting their own smartphones at a younger age. Why is this happening, and is it a positive or negative development? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Children are getting their own smartphones at a younger age. Why is this happening, and is it a positive or negative development? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -43,7 +43,7 @@
   "id": "t2-robots-jobs",
   "task": 2,
   "topic": "科技",
-  "prompt": "Machines and software are now doing many jobs that people used to do. What problems does this cause, and what can companies do to help their workers? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Machines and software are now doing many jobs that people used to do. What problems does this cause, and what can companies do to help their workers? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -51,7 +51,7 @@
   "id": "t2-social-media-world",
   "task": 2,
   "topic": "科技",
-  "prompt": "Many people now learn about the world mainly through social media. Is this a positive or negative development? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Many people now learn about the world mainly through social media. Is this a positive or negative development? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -59,7 +59,7 @@
   "id": "t2-plastic",
   "task": 2,
   "topic": "环境",
-  "prompt": "Shops in some cities have stopped giving customers free plastic bags. Should all shops do the same? To what extent do you agree or disagree? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "All shops should stop giving customers free plastic bags. To what extent do you agree or disagree? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -67,7 +67,7 @@
   "id": "t2-city-cars",
   "task": 2,
   "topic": "环境",
-  "prompt": "Some cities are closing their centres to private cars. Do the advantages of this outweigh the disadvantages? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Some cities are closing their centres to private cars. Do the advantages of this outweigh the disadvantages? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -75,7 +75,7 @@
   "id": "t2-flying",
   "task": 2,
   "topic": "环境",
-  "prompt": "Air travel has become cheaper and more popular. Should people fly less to protect the environment, even if it means seeing less of the world? Discuss both views and give your own opinion. Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Some people think we should fly less to protect the environment, while others believe that travelling by air to see the world is worth the cost. Discuss both views and give your own opinion. Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -83,7 +83,7 @@
   "id": "t2-remote-work",
   "task": 2,
   "topic": "工作",
-  "prompt": "Many companies now let employees work from home for part of the week. What are the advantages and disadvantages for employees and for companies? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Many companies now let employees work from home for part of the week. What are the advantages and disadvantages for employees and for companies? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -91,7 +91,7 @@
   "id": "t2-four-day-week",
   "task": 2,
   "topic": "工作",
-  "prompt": "Some companies have introduced a four-day working week. Do you think this is a good idea for most companies? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Some companies have introduced a four-day working week. Do you think this is a good idea for most companies? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -99,7 +99,7 @@
   "id": "t2-job-for-life",
   "task": 2,
   "topic": "工作",
-  "prompt": "In the past, many people stayed in one job for their whole career, but today people change jobs more often. Why is this, and is it a good thing? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "In the past, many people stayed in one job for their whole career, but today people change jobs more often. Why is this, and is it a good thing? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -107,7 +107,7 @@
   "id": "t2-fast-food",
   "task": 2,
   "topic": "健康",
-  "prompt": "Young people are eating more fast food than in the past. What are the reasons for this, and what can schools and families do about it? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Young people are eating more fast food than in the past. What are the reasons for this, and what can schools and families do about it? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -115,7 +115,7 @@
   "id": "t2-sport-school",
   "task": 2,
   "topic": "健康",
-  "prompt": "Some people think that schools should spend more time on sport and physical activity, even if this means less time for academic subjects. To what extent do you agree or disagree? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Some people think that schools should spend more time on sport and physical activity, even if this means less time for academic subjects. To what extent do you agree or disagree? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -123,7 +123,7 @@
   "id": "t2-old-buildings",
   "task": 2,
   "topic": "城市",
-  "prompt": "Some people believe old buildings in city centres should be kept, while others think they should be replaced with modern buildings. Discuss both views and give your own opinion. Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Some people believe old buildings in city centres should be kept, while others think they should be replaced with modern buildings. Discuss both views and give your own opinion. Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -131,7 +131,7 @@
   "id": "t2-big-cities",
   "task": 2,
   "topic": "城市",
-  "prompt": "More people are moving from small towns to big cities. What problems does this cause, and what can be done to solve them? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "More people are moving from small towns to big cities. What problems does this cause, and what can be done to solve them? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -139,7 +139,7 @@
   "id": "t2-museums-free",
   "task": 2,
   "topic": "文化",
-  "prompt": "Some people think museums and art galleries should be free for everyone, while others think visitors should pay. Discuss both views and give your own opinion. Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Some people think museums and art galleries should be free for everyone, while others think visitors should pay. Discuss both views and give your own opinion. Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -147,7 +147,7 @@
   "id": "t2-traditions",
   "task": 2,
   "topic": "文化",
-  "prompt": "As the world becomes more connected, some local traditions are disappearing. Is this a positive or negative development? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "As the world becomes more connected, some local traditions are disappearing. Is this a positive or negative development? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -155,7 +155,7 @@
   "id": "t2-advertising-children",
   "task": 2,
   "topic": "消费",
-  "prompt": "Many advertisements are aimed at children. Some people think companies should not be allowed to advertise to children at all. To what extent do you agree or disagree? Give reasons for your answer and include any relevant examples from your own knowledge or experience.",
+  "prompt": "Many advertisements are aimed at children. Some people think companies should stop advertising to children altogether. To what extent do you agree or disagree? Support your answer with reasons and with examples from your own knowledge or experience.",
   "min_words": 250,
   "minutes": 40
  },
@@ -163,7 +163,7 @@
   "id": "t1-library-visits",
   "task": 1,
   "topic": "学习",
-  "prompt": "The line graph shows the average number of daily visitors to three libraries in one city over a six-month period. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The line graph shows the average number of daily visitors to three libraries in one city over a six-month period. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {
@@ -219,7 +219,7 @@
   "id": "t1-cafe-sales",
   "task": 1,
   "topic": "消费",
-  "prompt": "The line graph shows the number of hot and cold drinks sold at a café over one week. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The line graph shows the number of hot and cold drinks sold at a café over one week. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {
@@ -267,7 +267,7 @@
   "id": "t1-bike-hire",
   "task": 1,
   "topic": "交通",
-  "prompt": "The line graph shows how many bicycles were hired from a city scheme each month over half a year, on weekdays and at weekends. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The line graph shows how many bicycles were hired from a city scheme each month over half a year, on weekdays and at weekends. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {
@@ -312,7 +312,7 @@
   "id": "t1-free-time",
   "task": 1,
   "topic": "生活",
-  "prompt": "The bar chart shows how many hours per week people in four age groups spend on three free-time activities. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The bar chart shows how many hours per week people in four age groups spend on three free-time activities. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {
@@ -360,7 +360,7 @@
   "id": "t1-commute",
   "task": 1,
   "topic": "交通",
-  "prompt": "The bar chart shows how employees at a company travel to work, comparing the head office and a factory site. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The bar chart shows how employees at a company travel to work, comparing the head office and a factory site. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {
@@ -402,7 +402,7 @@
   "id": "t1-recycling",
   "task": 1,
   "topic": "环境",
-  "prompt": "The bar chart shows the amount of waste recycled by four neighbourhoods in one month. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The bar chart shows the amount of waste recycled by four neighbourhoods in one month. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {
@@ -450,7 +450,7 @@
   "id": "t1-student-spending",
   "task": 1,
   "topic": "学习",
-  "prompt": "The pie chart shows how a typical university student spends their monthly budget. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The pie chart shows how a typical university student spends their monthly budget. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {
@@ -484,7 +484,7 @@
   "id": "t1-energy-home",
   "task": 1,
   "topic": "环境",
-  "prompt": "The pie chart shows how energy is used in an average home. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The pie chart shows how energy is used in an average home. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {
@@ -516,7 +516,7 @@
   "id": "t1-cinema-prices",
   "task": 1,
   "topic": "文化",
-  "prompt": "The table shows the price of a cinema ticket and the average number of visitors per day at three cinemas. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The table shows the ticket price, the average number of visitors per day and the number of screens at three cinemas. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {
@@ -560,7 +560,7 @@
   "id": "t1-sleep-hours",
   "task": 1,
   "topic": "健康",
-  "prompt": "The table shows the average hours of sleep per night for people in four age groups on weekdays and at weekends. Summarise the main features and make comparisons where relevant.",
+  "prompt": "The table shows the average hours of sleep per night for people in four age groups on weekdays and at weekends. Describe the most important information and compare the figures where it is useful.",
   "min_words": 150,
   "minutes": 20,
   "chart": {

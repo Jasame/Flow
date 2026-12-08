@@ -59,6 +59,8 @@ class WritingPromptTests(unittest.TestCase):
         self.assertTrue(ids)
         self.assertEqual(len(ids), len(set(ids)))
         for p in self.d:
+            self.assertTrue(re.fullmatch(r'[a-z0-9-]{1,40}', p['id']), p['id'])  # writing_service.ielts_prompts drops what breaks these (B9)
+            self.assertTrue(20 <= len(p['prompt']) <= 600, p['id'])
             self.assertIn(p['task'], (1, 2), p['id'])
             self.assertEqual((p['min_words'], p['minutes']), (150, 20) if p['task'] == 1 else (250, 40), p['id'])
             self.assertTrue(p['topic'] and p['prompt'], p['id'])
@@ -67,6 +69,10 @@ class WritingPromptTests(unittest.TestCase):
                 c = p['chart']
                 self.assertIn(c['type'], ('line', 'bar', 'pie', 'table'), p['id'])
                 self.assertTrue(c['title'] and c['x'] and c['series'], p['id'])
+                self.assertTrue(2 <= len(c['x']) <= 12 and 1 <= len(c['series']) <= 6, p['id'])
+                self.assertFalse(any(re.search(r'\b(1[6-9]|20)\d\d\b', str(x)) for x in c['x']), p['id'])  # no years on the axis
+                if c['type'] != 'pie':
+                    self.assertTrue(all(ser['name'] for ser in c['series']), p['id'])
                 for ser in c['series']:
                     self.assertEqual(len(ser['values']), len(c['x']), p['id'])
                     self.assertTrue(all(isinstance(v, (int, float)) for v in ser['values']), p['id'])
