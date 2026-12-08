@@ -8,7 +8,7 @@
 - History: a snapshot after each assessment and at most weekly otherwise, so the radar can show what moved.
 This is an estimate to steer practice, not a certificate; it is never converted to an exam score.
 """
-import json, random, time
+import datetime, json, random, time
 
 import next_service as nx
 from ui_lang import L
@@ -601,7 +601,50 @@ PATHS = {'tem': {
         {'key': 'express', 'title': ('练表达', 'Expression'), 'sub': ('翻译、写作、泛读', 'Translation, writing, wide reading'), 'radar': {}, 'milestones': ()},
         {'key': 'tem8', 'title': ('备考专八 / 考研 / 求职', 'TEM-8, postgraduate exams, job hunting'), 'sub': ('', ''), 'radar': {}, 'milestones': ()}),
     'by_grade': {1: 'base', 2: 'tem4', 3: 'express', 4: 'tem8', 5: 'tem8'}, 'by_exam': {'tem4': 'tem4', 'tem8': 'tem8'}}}
-BOOK_NAME = {'tem4': ('专四常考词（语流自编）', 'TEM-4 words (compiled by Flow)')}  # the others by the name the word page gives them
+BOOK_NAME = {'tem4': ('专四常考词（语流自编）', 'TEM-4 words (compiled by Flow)'),
+             'ielts': ('雅思词汇（非官方词表）', 'IELTS words (not an official list)')}  # the others by the name the word page gives them
+# 准备雅思 (雅思备考 第一期 1h; ielts/split.md): the route of a learner whose exam is IELTS, where 雅思备考 is on
+# (next_service.ielts). It comes before the route of who they are: the exam is what they are working towards now. Three
+# stages; the one they are in goes by the exam date (the last four weeks: 模拟冲刺), then by their level (B2 and up:
+# 分项突破), unless they picked one. Its keys are its own, so a stage picked on another route is never read as one of these.
+IELTS_PATH = {
+    'title': ('准备雅思的练习路线', 'A practice route for IELTS'),
+    'stages': (
+        {'key': 'ielts-base', 'title': ('打基础', 'Foundations'), 'sub': ('核心词、语法到 B2', 'Core words, grammar to B2'),
+         'radar': {'vocab': 'B2', 'grammar': 'B2', 'reading': 'B2'},
+         'milestones': (('grammar', 'B1'), ('grammar', 'B2'), ('book', 'ielts'), ('radar', None))},
+        {'key': 'ielts-skills', 'title': ('分项突破', 'Skill by skill'), 'sub': ('口语、写作、阅读各练够', 'Enough speaking, writing and reading'), 'radar': {},
+         'milestones': (('ielts', ('speaking', 6)), ('ielts', ('writing', 4)), ('ielts', ('reading', 6)))},
+        {'key': 'ielts-sprint', 'title': ('模拟冲刺', 'Timed practice'), 'sub': ('按每周的计划练满', "Every piece of each week's plan"), 'radar': {},
+         'milestones': (('ielts-week', None),)}),
+    'by_grade': {}, 'by_exam': {}}
+IELTS_DAYS, IELTS_SPRINT = 60, 28  # practice counted over the last 60 days; the last four weeks before the date are 模拟冲刺
+IELTS_STEP = {'speaking': (('雅思口语练 %d 次', 'IELTS speaking, %d times'), '#/speak/ielts'), 'writing': (('雅思写作写 %d 篇', 'IELTS writing, %d essays'), '#/write/ielts'),
+              'reading': (('雅思阅读做 %d 组', 'IELTS reading, %d sets'), '#/exam/ielts')}
+
+
+def _route(prof):
+    """(key, route) for this learner, or (None, None): 准备雅思 for one whose exam is IELTS (where 雅思备考 is on), else the
+    route of who they said they are."""
+    if prof.get('exam') == 'ielts' and nx.ielts():
+        return 'ielts', IELTS_PATH
+    return (prof.get('identity'), PATHS[prof['identity']]) if prof.get('identity') in PATHS else (None, None)
+
+
+def _auto_stage(prof, route, now=None):
+    """(why, stage key): the stage a learner is in when they picked none."""
+    keys = [s['key'] for s in route['stages']]
+    if route is IELTS_PATH:
+        try:
+            day = datetime.date.fromisoformat(prof.get('exam_date') or '')
+            today = datetime.datetime.fromtimestamp(now or time.time(), nx.TZ).date()
+            if 0 <= (day - today).days <= IELTS_SPRINT:
+                return 'date', 'ielts-sprint'
+        except ValueError:
+            pass
+        return ('level', 'ielts-skills') if prof.get('level') in ('B2', 'C1', 'C2') else ('default', keys[0])
+    return ('grade', route['by_grade'].get(prof.get('grade'))) if route['by_grade'].get(prof.get('grade')) else \
+        ('exam', route['by_exam'].get(prof.get('exam'))) if route['by_exam'].get(prof.get('exam')) else ('default', keys[0])
 
 
 def path_schema(c):
@@ -641,6 +684,18 @@ def _milestone(c, uid, kind, arg, stage, memo, now):
         total = min(arg, d.get('ready') or 0)
         return {'key': 'dictation', 'title': _L(('听写 %d 段，正确率过八成' % total, '%d passages dictated, over 80%% right' % total)),
                 'n': min(d['n'], total), 'total': total, 'open': '#/dictation/passage'} if total else None
+    if kind == 'ielts':
+        # 雅思 practice of one skill over the last 60 days, counted as the week's plan counts it (exam_sprint._ielts_done);
+        # a skill with nothing to practise here yet (writing before its page) is not asked for
+        sp, (skill, want) = __import__('exam_sprint'), arg
+        if skill == 'writing' and not sp.WRITING_OPEN:
+            return None
+        (title, href), n = IELTS_STEP[skill], sp._ielts_done(c, uid, skill, now - IELTS_DAYS * 86400)
+        return {'key': 'ielts-' + skill, 'title': _L((title[0] % want + '（最近 %d 天）' % IELTS_DAYS, title[1] % want + ' (last %d days)' % IELTS_DAYS)),
+                'n': min(n, want), 'total': want, 'open': href}
+    if kind == 'ielts-week':
+        w = __import__('exam_sprint').week_plan(c, uid, now)  # this week's plan (Monday to Sunday), as 雅思备考 shows it
+        return {'key': 'ielts-week', 'title': _L(('这周的雅思练习都做完', "All of this week's IELTS practice done")), 'n': w['done'], 'total': w['total'], 'open': '#/ielts'} if w and w['total'] else None
     if kind == 'radar' and stage['radar']:
         if 'cur' not in memo:
             memo['cur'] = current(c, uid, now)
@@ -658,14 +713,13 @@ def path(c, uid, now=None, graph=None):
     (no identity said, or a route that is not written yet)."""
     now = now or time.time()
     prof = nx.profile(c, uid) or {}
-    route = PATHS.get(prof.get('identity'))
+    name, route = _route(prof)
     if not route:
         return {'path': None}
     keys = [s['key'] for s in route['stages']]
     r = c.execute('SELECT path_stage FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
     picked = r['path_stage'] if r and r['path_stage'] in keys else None
-    auto = ('grade', route['by_grade'].get(prof.get('grade'))) if route['by_grade'].get(prof.get('grade')) else \
-        ('exam', route['by_exam'].get(prof.get('exam'))) if route['by_exam'].get(prof.get('exam')) else ('default', keys[0])
+    auto = _auto_stage(prof, route, now)
     stage_key = picked or auto[1]
     at = keys.index(stage_key)
     memo, counted = ({'graph': graph} if graph else {}), {}  # home has the grammar states already: counted once a request
@@ -687,7 +741,7 @@ def path(c, uid, now=None, graph=None):
         state = 'now' if i == at else 'later' if i > at else 'done' if ms and all(m['done'] for m in ms) else 'open'
         stages.append({'key': s['key'], 'title': _L(s['title']), 'sub': _L(s['sub']), 'state': state, 'ready': bool(s['milestones'])})
     ms = milestones(route['stages'][shown]) if shown is not None else []
-    return {'path': prof['identity'], 'title': _L(route['title']), 'stage': stage_key, 'stage_source': 'picked' if picked else auto[0], 'auto': auto[0],
+    return {'path': name, 'title': _L(route['title']), 'stage': stage_key, 'stage_source': 'picked' if picked else auto[0], 'auto': auto[0],
             'stages': stages, 'shown': route['stages'][shown]['key'] if shown is not None else None,
             'shown_title': _L(route['stages'][shown]['title']) if shown is not None else '',
             'milestones': ms, 'done': sum(1 for m in ms if m['done']), 'total': len(ms),
@@ -704,18 +758,18 @@ def stage_goals(c, uid):
     """The levels the learner's stage suggests for some skills ({skill: level}), or None. goals() uses them while the
     learner has set none: their own > this > the target chosen at the start > one level up."""
     prof = nx.profile(c, uid) or {}
-    route = PATHS.get(prof.get('identity')) if nx.phase1() else None
+    route = _route(prof)[1] if nx.phase1() else None
     if not route:
         return None
     keys = [s['key'] for s in route['stages']]
     r = c.execute('SELECT path_stage FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
-    key = (r['path_stage'] if r and r['path_stage'] in keys else None) or route['by_grade'].get(prof.get('grade')) or route['by_exam'].get(prof.get('exam')) or keys[0]
+    key = (r['path_stage'] if r and r['path_stage'] in keys else None) or _auto_stage(prof, route)[1]
     return dict(route['stages'][keys.index(key)]['radar']) or None
 
 
 def set_path(c, uid, data):
     """POST /api/next/path {stage: a stage of the learner's route, or null (back to the one for their year)}."""
-    route = PATHS.get((nx.profile(c, uid) or {}).get('identity'))
+    route = _route(nx.profile(c, uid) or {})[1]
     stage = data.get('stage') if isinstance(data, dict) else 0
     if not route or not isinstance(data, dict) or 'stage' not in data or (stage is not None and stage not in [s['key'] for s in route['stages']]):
         return {'error': _L(('没有这一段', 'No such stage'))}, 400
