@@ -125,6 +125,13 @@ def _state(card):
 AI_MARK = '（AI生成）'  # what an exported or copied line written by AI ends with
 
 
+def _marked(text, upto):
+    """text with the AI mark after the part AI wrote (all of it, or a text's gloss before the dictionary's senses)."""
+    if not upto or not text:
+        return text
+    return text + AI_MARK if upto >= len(text) else text[:upto] + AI_MARK + text[upto:]
+
+
 def _ai_packs(c, uid, packs):
     """The ones of these texts that Flow wrote (with AI: featured, 简版, 热点, 今日一读), not a learner's import."""
     out = set()
@@ -161,7 +168,7 @@ def word_book(c, uid):
                     # written by AI: a sentence from one of Flow's texts (a mistake's sentence is the learner's own), a meaning
                     # saved marked as AI's (查词's 「让 AI 解释」, a text's gloss, AI feedback) or, on an older card, a text's gloss
                     'context_ai': bool(r['context']) and r['pack'] in ai_packs and (r['source'] or '') != 'mistake',
-                    'meaning_ai': card['meaning_ai']})
+                    'meaning_ai': card['meaning_ai']})  # how many characters from the start AI wrote, 0 none
     return out
 
 
@@ -193,7 +200,7 @@ def cards_csv(c, uid):
     w.writerow(['英文', '中文意思', '音标', '原文例句', '类型', '来源', '加入日期', '下次复习', '复习次数', '忘记次数', '状态',
                 '常用搭配（AI 生成，仅供参考）', '近义和易混词（AI 生成，仅供参考）'])
     for x in word_book(c, uid):
-        x = {**x, 'meaning': x['meaning'] + (AI_MARK if x['meaning_ai'] else ''), 'context': x['context'] + (AI_MARK if x['context_ai'] else '')}
+        x = {**x, 'meaning': _marked(x['meaning'], x['meaning_ai']), 'context': x['context'] + (AI_MARK if x['context_ai'] else '')}
         w.writerow([_cell(x[k]) for k in ('text', 'meaning', 'phonetic', 'context', 'kind', 'source', 'added', 'due', 'reps', 'lapses', 'state',
                                           'colloc', 'near')])
     return buf.getvalue().encode('utf-8-sig')
@@ -205,7 +212,7 @@ def cards_anki(c, uid):
     clean = lambda s: html.escape(' '.join(str(s).split()))
     lines = ['#separator:tab', '#html:true', '#columns:正面\t背面\t标签', '#tags column:3']
     for x in word_book(c, uid):
-        x = {**x, 'meaning': x['meaning'] + (AI_MARK if x['meaning_ai'] else ''), 'context': x['context'] + (AI_MARK if x['context_ai'] else '')}
+        x = {**x, 'meaning': _marked(x['meaning'], x['meaning_ai']), 'context': x['context'] + (AI_MARK if x['context_ai'] else '')}
         back = [f'<b>{clean(x["meaning"])}</b>' if x['meaning'] else '', f'<span style="color:#888">{clean(x["phonetic"])}</span>' if x['phonetic'] else '',
                 f'<i>{clean(x["context"])}</i>' if x['context'] else '', f'<small>{clean(x["source"])}</small>' if x['source'] else '',
                 f'<small>常用搭配（AI 生成）：{clean(x["colloc"])}</small>' if x['colloc'] else '',

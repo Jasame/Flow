@@ -42,7 +42,7 @@
       <div class="row"><button class="btn primary" id="saveW">${ICON.star.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"')}收藏这个词</button><button class="btn" id="saveS">收藏整句</button><button class="btn" id="exS">✦ AI 讲解整句</button></div>
       <button class="btn ghost" data-close>关闭</button></div>`, card => {
       card.querySelectorAll('#sayW, .tapsay').forEach(b => { b.onclick = sayWord; });
-      card.querySelector('#saveW').onclick = () => saveCard({ text: e ? e.lemma : word, meaning: here ? here.meaning + '；' + meaning : meaning, context: sentence, pack, ai: !!here }, card.querySelector('#saveW')).then(ok => {
+      card.querySelector('#saveW').onclick = () => saveCard({ text: e ? e.lemma : word, meaning: here ? here.meaning + '；' + meaning : meaning, context: sentence, pack, ai: !!here, ai_upto: here ? here.meaning.length : 0 }, card.querySelector('#saveW')).then(ok => {
         if (!ok || !mt) return;
         const forms = new Set([word.toLowerCase(), e ? e.lemma : word.toLowerCase()]);
         mt.mine = (mt.mine || []).concat([...forms].map(f => ({ form: f, id: 0 })));
@@ -69,7 +69,7 @@
         <button class="btn ghost" data-close>关闭</button></div>`, card => {
         card.querySelector('#sayS').onclick = () => TTS.say(sentence, null, null, { pack, rate: 1 });  // an import's sentence: its owner's file
         card.querySelectorAll('.node-chip').forEach(a => a.addEventListener('click', closeSheet));
-        const sp = card.querySelector('#savePat'); if (sp) sp.onclick = () => saveCard({ text: x.pattern.frame, meaning: '句型' + (x.pattern.example ? '｜例：' + x.pattern.example : ''), context: sentence, pack }, sp);
+        const sp = card.querySelector('#savePat'); if (sp) sp.onclick = () => saveCard({ text: x.pattern.frame, meaning: '句型' + (x.pattern.example ? '｜例：' + x.pattern.example : ''), context: sentence, pack, ai: true }, sp);
       }, SIDE_OPTS);
     } catch (e) { openSheet(`<div class="stack"><p class="err">${esc(e.message)}</p><button class="btn" data-close>关闭</button></div>`, null, SIDE_OPTS); }
   }

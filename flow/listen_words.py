@@ -188,7 +188,7 @@ def plan(c, uid, minutes=10, now=None, heard=None):
     def item(pair):
         r, zh = pair
         new = r['state'] == 'new'
-        return {'card': r['id'], 'text': r['text'], 'norm': r['norm'], 'zh': zh, 'zh_ai': vs.meaning_ai(r, vs.card_out(r, now)['meaning'], c),
+        return {'card': r['id'], 'text': r['text'], 'norm': r['norm'], 'zh': zh, 'zh_ai': bool(vs.meaning_ai(r, vs.card_out(r, now)['meaning'], c)),
                 'new': new, 'pause': PAUSE_NEW if new else PAUSE,
                 'example': example_for(c, r['norm'], level) if r['kind'] == 'word' else None}
 

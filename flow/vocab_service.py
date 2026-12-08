@@ -493,7 +493,8 @@ def pack_glosses(c, pack):
             for x in (m.get('vocabulary') or []) + (m.get('expressions') or []) + ((m.get('variant') or {}).get('notes') or []):
                 t, mean = (x.get('term') or x.get('text') or '').strip().lower(), (x.get('meaning') or '').strip()
                 if t and mean:
-                    g.setdefault(t, []).append(mean)
+                    for k in {t, _base(t)}:  # the gloss may be on a form of the word (cancels → cancel)
+                        g.setdefault(k, []).append(mean)
         except (ValueError, AttributeError, TypeError):
             g = {}
         if len(_GLOSSES) >= 512:
@@ -503,22 +504,46 @@ def pack_glosses(c, pack):
 
 
 def meaning_ai(r, shown, c=None):
-    """Is the meaning shown for this card AI's writing? The dictionary's (swapped in for a book word) is not. AI's: one
-    saved marked so (查词's 「让 AI 解释」, a text's gloss, AI feedback), a correction's reason, a pronunciation note
-    from the read-aloud check (one from the fixed sound tips has no sentence), and, on a card saved before the mark was
-    kept, a meaning that still starts with its text's own gloss for that word (one the learner changed since does not)."""
+    """How much of the meaning shown for this card AI wrote, counted from its start: 0 none, else a number of characters
+    (all of it, or just the text's gloss that a word saved from reading puts before the dictionary's senses).
+    The dictionary's meaning (swapped in for a book word) is not AI's. AI's: a meaning saved marked so (查词's
+    「让 AI 解释」, a text's gloss, AI feedback), a pattern kept from AI 讲解, a correction's reason, a pronunciation
+    note the model wrote (the fixed sound tips are not), and, on a card saved before the mark was kept, a meaning that
+    still starts with its text's own gloss for that word (one the learner changed since does not)."""
     meaning = (r['meaning'] or '').strip()
     if not meaning or shown != r['meaning']:
-        return False
-    if r['source'] == 'mistake':
-        return r['kind'] == 'fix' or (r['kind'] == 'sound' and bool(r['context']))
+        return 0
     try:
-        if json.loads(r['extra'] or '{}').get('ai_meaning'):
-            return True
-    except (ValueError, TypeError, AttributeError, IndexError):
-        pass
+        extra = json.loads(r['extra'] or '{}') if 'extra' in r.keys() else {}
+        extra = extra if isinstance(extra, dict) else {}
+    except (ValueError, TypeError):
+        extra = {}
+    whole = len(r['meaning'])
+    if r['source'] == 'mistake':
+        return whole if r['kind'] == 'fix' or (r['kind'] == 'sound' and (bool(r['context']) or bool(extra.get('ai_note')))) else 0
+    if extra.get('ai_meaning'):
+        upto = extra.get('ai_upto')
+        return upto if type(upto) is int and 0 < upto < whole else whole
+    if r['kind'] != 'word' and meaning.startswith('句型｜例：'):  # a pattern kept from AI 讲解, its example AI's
+        return whole
     g = pack_glosses(c, r['pack'])
-    return any(meaning.startswith(m) for m in g.get((r['text'] or '').strip().lower(), []) + g.get(r['norm'] or '', []))
+    if not g:
+        return 0
+    for name in {(r['text'] or '').strip().lower(), r['norm'] or ''}:
+        for m in g.get(name, []):
+            if meaning.startswith(m):  # what follows a 「；」 is the dictionary's (a word saved from reading); a note after 「｜」 the text's
+                return len(m) if meaning[len(m):].startswith(('；', ';')) and meaning[len(m):].strip('；; ') else whole
+    return 0
+
+
+def _base(t):
+    if ' ' in t:
+        return t
+    try:
+        e = __import__('word_lookup').base_of(t)
+    except Exception:  # noqa: BLE001 — a look-up failure only means no match
+        return t
+    return (e or {}).get('lemma') or t
 
 
 def card_out(r, now=None, level=None, rich=False, c=None):
@@ -531,7 +556,7 @@ def card_out(r, now=None, level=None, rich=False, c=None):
         entry = nx.dictionary().get(r['norm'])
         if entry and entry['meaning']:
             out['meaning'] = entry['meaning'][:300]
-    out['meaning_ai'] = meaning_ai(r, out['meaning'], c)  # the page marks it AI生成
+    out['meaning_ai'] = meaning_ai(r, out['meaning'], c)  # the page marks that part AI生成
     if rich:
         entry = nx.dictionary().get(r['norm']) if r['kind'] == 'word' else None
         out['phonetic'] = entry['phonetic'] if entry else ''
@@ -932,7 +957,7 @@ def rate(c, uid, data):
     c.execute('INSERT OR REPLACE INTO next_undo VALUES(?,?,?,?,?)', (uid, r['id'], rid, json.dumps({k: r[k] for k in UNDO_FIELDS}), time.time()))
     c.commit()
     r2 = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
-    return {'card': card_out(r2, now), 'outcome': outcome, **counts_for(c, uid, r2, now)}, 200
+    return {'card': card_out(r2, now, c=c), 'outcome': outcome, **counts_for(c, uid, r2, now)}, 200
 
 
 UNDO_FIELDS = ('state', 'step', 'stability', 'difficulty', 'last', 'due', 'lapses', 'interval', 'reps', 'known')
@@ -957,7 +982,7 @@ def undo(c, uid, data):
     c.commit()
     now = time.time()
     r3 = c.execute('SELECT * FROM next_cards WHERE id=?', (card,)).fetchone()
-    return {'card': card_out(r3, now), **counts_for(c, uid, r3, now)}, 200
+    return {'card': card_out(r3, now, c=c), **counts_for(c, uid, r3, now)}, 200
 
 
 MISSES_A_DAY = 2  # a card missed this many times today waits for tomorrow: a review session always ends

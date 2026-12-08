@@ -1819,9 +1819,13 @@ def save_card(c, uid, data):
     # the meaning written by AI (查词's 「让 AI 解释」): kept on the card, so an export can say so; a meaning saved later
     # from elsewhere (the dictionary, the text's own gloss) takes the mark away
     if meaning:
-        flag = "json_set(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning', 1)" if data.get('ai') is True else \
-            "json_remove(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning')"
-        c.execute(f"UPDATE next_cards SET extra={flag} WHERE user_id=? AND norm=? AND COALESCE(source, '')!='mistake'", (uid, norm))
+        # ai_upto: only that many characters from the start are AI's (a text's gloss with the dictionary's senses after it)
+        upto = data.get('ai_upto') if type(data.get('ai_upto')) is int and 0 < data.get('ai_upto') < len(meaning) else None
+        flag = ("json_set(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning', 1, '$.ai_upto', ?)" if upto else
+                "json_remove(json_set(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning', 1), '$.ai_upto')") if data.get('ai') is True else \
+            "json_remove(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning', '$.ai_upto')"
+        c.execute(f"UPDATE next_cards SET extra={flag} WHERE user_id=? AND norm=? AND COALESCE(source, '')!='mistake'",
+                  ((upto,) if upto and data.get('ai') is True else ()) + (uid, norm))
     c.commit()
     row = c.execute('SELECT id, created FROM next_cards WHERE user_id=? AND norm=?', (uid, norm)).fetchone()
     return {'card': card(c, uid, row['id']), 'existing': row['created'] != now}, 200  # this save made it, or it was there
@@ -1860,12 +1864,19 @@ def card_index(c, uid, have=''):
     the app keeps the index on the phone only. Not the mistakes, saved sentences or sentence patterns (练习 → 复习 has those).
     zh is the meaning's first part. v changes whenever the list does: an app that sends the v it holds gets {v, same: true}
     and keeps its index."""
-    rows = c.execute("SELECT id, text, meaning FROM next_cards WHERE user_id=? AND kind IN ('word','phrase') AND COALESCE(source,'')!='mistake'"
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND kind IN ('word','phrase') AND COALESCE(source,'')!='mistake'"
                      " AND meaning NOT LIKE '句型｜例：%' ORDER BY created DESC LIMIT 5000", (uid,)).fetchall()
-    def zh(m):
-        z = re.split(r'[；;\n]', m or '', maxsplit=1)[0].strip()
+    import vocab_service as vs
+    def zh(r):
+        m = r['meaning'] or ''
+        # the system's search list cannot carry the AI mark: a meaning AI wrote is left out there (the dictionary's
+        # first sense in its place for a word)
+        if vs.meaning_ai(r, m, c):
+            hit = dictionary().get(r['norm']) if r['kind'] == 'word' else None
+            m = hit['meaning'] if hit and hit['meaning'] else ''
+        z = re.split(r'[；;\n]', m, maxsplit=1)[0].strip()
         return z if len(z) <= 40 else z[:39] + '…'
-    words = [{'id': r['id'], 'text': r['text'], 'zh': zh(r['meaning'])} for r in rows]
+    words = [{'id': r['id'], 'text': r['text'], 'zh': zh(r)} for r in rows]
     v = hashlib.sha1(json.dumps(words, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
     return {'v': v, 'same': True} if have and have == v else {'v': v, 'words': words}
 

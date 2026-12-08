@@ -17,7 +17,7 @@ class MeaningAiTests(unittest.TestCase):
         vs._GLOSSES.clear()
         self.c = sqlite3.connect(':memory:')
         self.c.execute('CREATE TABLE lab_packs(id TEXT PRIMARY KEY, owner INTEGER, origin TEXT, content TEXT, created REAL)')
-        self.c.execute("INSERT INTO lab_packs VALUES('noise',NULL,'daily',?,1)", (json.dumps({'vocabulary': [{'term': 'cancel', 'meaning': '抵消'}],
+        self.c.execute("INSERT INTO lab_packs VALUES('noise',NULL,'daily',?,1)", (json.dumps({'vocabulary': [{'term': 'cancel', 'meaning': '抵消'}, {'term': 'muffles', 'meaning': '使减弱'}],
                        'expressions': [{'text': 'drain away', 'meaning': '渐渐消失'}]}),))
 
     def tearDown(self):
@@ -40,14 +40,32 @@ class MeaningAiTests(unittest.TestCase):
         self.assertFalse(vs.meaning_ai(row(meaning='抵消', pack='gone'), '抵消', self.c))  # a text no longer there
         self.assertFalse(vs.meaning_ai(row(meaning='抵消', pack='noise'), '抵消'))  # no database: not guessed
 
+    def test_only_the_texts_gloss_before_the_dictionarys_senses(self):
+        r = row(meaning='抵消；v. 取消', extra=json.dumps({'ai_meaning': 1, 'ai_upto': 2}))
+        self.assertEqual(vs.meaning_ai(r, r['meaning']), 2)
+        self.assertEqual(vs.meaning_ai(row(meaning='抵消；v. 取消', pack='noise'), '抵消；v. 取消', self.c), 2)  # an older card
+        self.assertEqual(vs.meaning_ai(row(meaning='抵消', pack='noise'), '抵消', self.c), 2)  # all of it
+        r = row(meaning='抵消', extra=json.dumps({'ai_meaning': 1, 'ai_upto': 9}))
+        self.assertEqual(vs.meaning_ai(r, r['meaning']), 2)  # never past the end
+
+    def test_a_gloss_on_another_form_of_the_word(self):
+        self.assertEqual(vs.meaning_ai(row(text='muffle', norm='muffle', meaning='使减弱', pack='noise'), '使减弱', self.c), 3)
+
+    def test_a_pattern_kept_from_ai_explaining(self):
+        r = row(text='not only … but also', norm='not only … but also', kind='phrase', meaning='句型｜例：Not only cheap but also good.')
+        self.assertTrue(vs.meaning_ai(r, r['meaning']))
+
     def test_mistakes_a_corrections_reason_and_a_read_aloud_note(self):
         self.assertTrue(vs.meaning_ai(row(source='mistake', kind='fix', meaning='时态'), '时态'))
         self.assertTrue(vs.meaning_ai(row(source='mistake', kind='sound', meaning='th：舌尖', context='Think.'), 'th：舌尖'))
         self.assertFalse(vs.meaning_ai(row(source='mistake', kind='sound', meaning='听起来像 sink'), '听起来像 sink'))  # fixed tips
+        r = row(source='mistake', kind='sound', meaning='舌尖放上齿', extra=json.dumps({'focus': 'th', 'ai_note': 1}))
+        self.assertTrue(vs.meaning_ai(r, r['meaning']))  # the model judged it
         self.assertFalse(vs.meaning_ai(row(source='mistake', kind='question', meaning='evidence'), 'evidence'))
 
     def test_glosses_are_read_again_after_a_while(self):
         self.assertEqual(vs.pack_glosses(self.c, 'noise')['cancel'], ['抵消'])
+        self.assertEqual(vs.pack_glosses(self.c, 'noise')['muffle'], ['使减弱'])
         self.c.execute("UPDATE lab_packs SET content='{}' WHERE id='noise'")
         self.assertEqual(vs.pack_glosses(self.c, 'noise')['cancel'], ['抵消'])
         vs._GLOSSES['noise'] = (time.time() - vs.GLOSS_KEEP - 1, vs._GLOSSES['noise'][1])

@@ -662,7 +662,9 @@ def say(c, uid, data):
         sk.log(c, uid, 'pronunciation', 'say', 0.5 if r.get('tentative') else 1.0 if r['ok'] else 0.0, pack=key, commit=False)
         r['confirmed'] = not r.get('tentative') and not r['ok'] and last is not None and last['score'] == 0
         if r['confirmed']:
-            sk.add_mistake(c, uid, 'sound', target, 'sound:' + target.lower(), r['tip'] or r['note'], '', 'pronunciation', extra={'focus': focus}, commit=False)
+            # ai_note: the model wrote the tip (the local judge's comes from the fixed sound tips)
+            sk.add_mistake(c, uid, 'sound', target, 'sound:' + target.lower(), r['tip'] or r['note'], '', 'pronunciation',
+                           extra={'focus': focus, **({} if judge else {'ai_note': 1})}, commit=False)
         if judge and r.get('reason'):
             log_say(c, target, partner, judge, r['reason'], r['ok'], r.get('ai_sure', not r.get('tentative')))
         c.commit()
