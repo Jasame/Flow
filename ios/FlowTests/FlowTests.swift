@@ -1044,6 +1044,14 @@ final class LookupTests: XCTestCase {
         XCTAssertNil(Lookup.path(for: "   "))
     }
 
+    func testWhatASelectionDragsAlong() {
+        XCTAssertEqual(Lookup.clean("rainbow."), "rainbow")
+        XCTAssertEqual(Lookup.clean("“well-being”, "), "well-being")
+        XCTAssertEqual(Lookup.clean("don’t"), "don't")
+        XCTAssertEqual(Lookup.clean("彩虹。"), "彩虹")
+        XCTAssertNil(Lookup.clean("…"))
+    }
+
     func testWaitingWordIsTakenOnceAndExpires() {
         let d = UserDefaults(suiteName: "lookup-tests")!
         defer { d.removePersistentDomain(forName: "lookup-tests") }

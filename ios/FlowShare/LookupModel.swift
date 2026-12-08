@@ -85,6 +85,11 @@ final class LookupModel {
     func openInApp() async {
         guard !query.isEmpty, let path = Lookup.path(for: query) else { return }
         Lookup.keep(query, in: SharedStore.defaults)
+        // after the notification below is in: an app on the screen takes the word (and the notification) at once
+        defer {
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                 CFNotificationName(Lookup.signal as CFString), nil, nil, true)
+        }
         let center = UNUserNotificationCenter.current()
         let status = await center.notificationSettings().authorizationStatus
         if status == .authorized || status == .provisional {
@@ -93,10 +98,10 @@ final class LookupModel {
             c.body = query
             c.userInfo = ["path": path]
             if (try? await center.add(UNNotificationRequest(identifier: Lookup.notificationID, content: c, trigger: nil))) != nil {
-                handedOver = "点刚发的通知就能打开；10 分钟内打开语流也行。"
+                handedOver = "存好了。语流开着的话已经打开这个词；否则点刚发的通知，或 10 分钟内打开语流。"
                 return
             }
         }
-        handedOver = "存好了。10 分钟内打开语流，就会看到这个词。"
+        handedOver = "存好了。语流开着的话已经打开这个词；否则 10 分钟内打开语流就能看到。"
     }
 }

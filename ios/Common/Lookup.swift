@@ -6,10 +6,16 @@ import Foundation
 nonisolated enum Lookup {
     static let limit = 200
 
-    /// What is looked up: spaces and line breaks as single spaces, the ends trimmed, at most 200 characters (counted as
-    /// the server counts them: Unicode scalars). nil: nothing to look up.
+    /// what a selection often drags along at its ends: 「rainbow.」「“well-being”,」
+    private static let edges = CharacterSet(charactersIn: " .,;:!?\"'()[]{}<>…—–“”«»。，；：！？、（）《》「」『』【】")
+
+    /// What is looked up: spaces and line breaks as single spaces, a book's curly apostrophe as the dictionary's ('),
+    /// punctuation off the ends, at most 200 characters (counted as the server counts them: Unicode scalars).
+    /// nil: nothing to look up.
     static func clean(_ text: String) -> String? {
         let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
+            .trimmingCharacters(in: edges)
         let cut = String(String.UnicodeScalarView(words.unicodeScalars.prefix(limit)))
             .trimmingCharacters(in: .whitespaces)
         return cut.isEmpty ? nil : cut
@@ -26,6 +32,8 @@ nonisolated enum Lookup {
     static let pendingKey = "lookup-pending"
     static let pendingLife: TimeInterval = 600
     static let notificationID = "lookup"
+    /// said across processes (Darwin) when a word is left: an app already on the screen opens it at once
+    static var signal: String { (SharedStore.group ?? "cn.flowlang.app") + ".lookup" }
 
     static func keep(_ text: String, in d: UserDefaults?, now: Date = Date()) {
         guard let q = clean(text) else { return }

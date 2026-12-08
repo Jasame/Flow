@@ -168,8 +168,7 @@ final class FlowUITests: XCTestCase {
         wait(kept, 15, "the word is kept for the app")
         shot("lookup-kept", screen: true)
         app.buttons["完成"].tap()
-        XCUIDevice.shared.press(.home)
-        app.activate()
+        // the card was over 语流 itself: no scene phase changes, the app opens the word on the card's signal
         wait(line("hash: #/lookup/went"), 30, "the app asks for the word's page: \(value("hash:"))")
         shot("lookup-page", screen: true)
     }

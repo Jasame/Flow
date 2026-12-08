@@ -21,12 +21,18 @@ final class ShareViewController: UIViewController {
         Task { await model.start(await Self.text(from: items)) }
     }
 
-    /// The selected text: the first attachment that gives text (apps hand it over as a string or as its bytes), else
-    /// the item's own text.
+    /// The types to read as words: plain text only. Rich text and HTML also count as "text" and are often listed first;
+    /// read as bytes they are markup.
+    nonisolated static func textTypes(_ registered: [String]) -> [String] {
+        registered.filter { UTType($0)?.conforms(to: .plainText) == true && UTType($0)?.conforms(to: .rtf) != true }
+    }
+
+    /// The selected text: the first attachment that gives plain text (apps hand it over as a string or as its bytes),
+    /// else the item's own text.
     static func text(from items: [NSExtensionItem]) async -> String? {
         for item in items {
             for p in item.attachments ?? [] {
-                for type in p.registeredTypeIdentifiers where UTType(type)?.conforms(to: .text) == true {
+                for type in textTypes(p.registeredTypeIdentifiers) {
                     if let s = await load(p, type) { return s }
                 }
             }
