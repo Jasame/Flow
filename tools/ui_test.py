@@ -5391,6 +5391,8 @@ def one_screen_run(pw):
 
 # 路径 × 场景 第一期 on for one browser (next_service.phase1; the local UI server only): ctx.add_cookies([PHASE1_COOKIE])
 PHASE1_COOKIE = {'name': 'flow_phase1', 'value': '1', 'url': BASE}
+# 雅思备考 on for one browser (next_service.ielts; the local UI server only): ctx.add_cookies([IELTS_COOKIE])
+IELTS_COOKIE = {'name': 'flow_ielts', 'value': '1', 'url': BASE}
 
 
 def shell_run(pw):
@@ -5732,6 +5734,17 @@ def shell_run(pw):
                 ctx.close()
         check(dev, '第一期 switch: off without the test cookie (as on 语流), on with it (as on the 内测版), in the session and the home data',
               seen == [[False, False], [False, False], [True, True], [True, True]], seen)
+        # 雅思备考's switch: its own cookie, independent of 第一期's (IELTS_COOKIE alone, PHASE1_COOKIE alone)
+        seen = []
+        for cookies in ([], [IELTS_COOKIE], [PHASE1_COOKIE]):
+            ctx = browser.new_context(viewport={'width': 375, 'height': 667}, locale='zh-CN')
+            ctx.add_cookies(cookies + [{'name': 'flow_session', 'value': tok, 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/robots.txt')
+            seen.append(pg.evaluate("""async () => { const s = await (await fetch('/api/session')).json(), h = (await (await fetch('/api/next/home')).json()).session || {};
+              return [s.ielts, h.ielts, s.paths]; }"""))
+            ctx.close()
+        check(dev, '雅思备考 switch: off without its cookie, on with it, apart from 第一期 (in the session and the home data)',
+              seen == [[False, False, False], [True, True, False], [False, False, True]], seen)
         check(dev, 'no page errors', not errs, errs[:3])
     finally:
         browser.close()

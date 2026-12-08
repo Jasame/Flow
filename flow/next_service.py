@@ -50,6 +50,25 @@ def phase1():
     return _beta() if on is None else on
 
 
+# 雅思备考 (2026-12-08, shared notes ielts/split.md): a switch of its own, read the same way: ielts() on the server
+# (off: IELTS_OFF, a 404), ieltsOn() in the page (session.ielts), IELTS_TEST_COOKIE for the UI tests' local server
+# (tools/ui_test.py IELTS_COOKIE). It covers the new IELTS work only; the IELTS speaking practice there already is not under it.
+IELTS_TEST_COOKIE = None
+IELTS_OFF = ({'error': '接口不存在'}, 404)
+_IELTS = threading.local()
+
+
+def ielts_use(cookie_value=''):
+    """This request's 雅思备考 switch (app.py, before each GET and POST)."""
+    _IELTS.on = _beta() or bool(IELTS_TEST_COOKIE and cookie_value == '1')
+
+
+def ielts():
+    """雅思备考 on for this request: the 内测版 (or a UI test that turned it on)."""
+    on = getattr(_IELTS, 'on', None)
+    return _beta() if on is None else on
+
+
 MAX_GOALS = 3  # 学英语为了什么: up to three, the first the main one
 GOALS = {'daily': '日常交流', 'work': '工作沟通', 'exam': '考试', 'abroad': '留学和海外生活', 'media': '看懂影视、新闻', 'interest': '兴趣'}
 THEMES = {'campus': '校园学习', 'travel': '旅行生活', 'life': '日常生活', 'work': '职场沟通', 'culture': '文化交流', 'science': '科学素养'}
