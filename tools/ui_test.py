@@ -2486,6 +2486,70 @@ def walk_shell_check(browser):
     ctx.close()
 
 
+def slow_check(browser):
+    """精听's 播放设置 on the 内测版 (21-study-listen.js): 0.6× and 0.75× play the voice's own slower recordings, the 跟读
+    switch, 整篇 and 段落循环; the 正式版 has none of it. The material's narration is made up here: the normal file's timing
+    served under each speed's address, and a silent file for the sound."""
+    dev = 'ls-slow'
+    fix = Path(__file__).with_name('ui-fixtures') / 'audio' / 'us-f' / f'{PID}.json'
+    timing = json.loads(fix.read_text())
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b'\0\0' * 8000 * 3)
+    asked = []
+    def narration(route):
+        asked.append(route.request.url.split('?')[0].replace(BASE, ''))
+        if route.request.url.split('?')[0].endswith('.json'):
+            route.fulfill(status=200, content_type='application/json', body=json.dumps(timing))
+        else:
+            route.fulfill(status=200, content_type='audio/mp4', body=buf.getvalue())
+    def material(route):
+        r = route.fetch(); body = r.json()
+        body['audio'] = {'voices': ['us-f'], 'version': 1, 'slow': {'s075': ['us-f'], 's060': ['us-f']}}
+        route.fulfill(response=r, json=body)
+    opts = LS_SIZES['phone'][1]
+    token = CFG['learners'][LS_SIZES['phone'][0]]['token']
+    for beta in (True, False):
+        ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
+        ctx.add_cookies([{'name': 'flow_session', 'value': token, 'url': BASE}] + ([PHASE1_COOKIE] if beta else []))
+        pg = ctx.new_page(); errors = []
+        pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.route('**/api/next/material?id=' + PID + '*', material)
+        pg.route('**/audio/**/' + PID + '.*', narration)
+        pg.route('**/audio/' + PID + '.*', narration)
+        pg.goto(BASE + f'/#/m/{PID}/listen', wait_until='networkidle'); pg.wait_for_selector('#playAll', timeout=8000)
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rate]', timeout=4000)
+        chips = pg.evaluate("[...document.querySelectorAll('#sheet [data-rate]')].map(b => b.dataset.rate)")
+        extras = pg.evaluate("['#psFollow', '#psAll', '#psA', '#psB'].map(s => !!document.querySelector('#sheet ' + s))")
+        if not beta:
+            check(dev, '正式版: 语速 is 0.75 / 1 / 1.25 and there is no 跟读 switch, 整篇 or 段落', chips == ['0.75', '1', '1.25'] and not any(extras), (chips, extras))
+            ctx.close(); continue
+        check(dev, '内测版: 语速 has 0.6 / 0.75 / 0.9 / 1 / 1.25, and the 跟读 switch, 整篇 and 段落循环 are there',
+              chips == ['0.6', '0.75', '0.9', '1', '1.25'] and all(extras), (chips, extras))
+        pg.click('#sheet [data-rate="0.75"]'); pg.wait_for_timeout(1200)
+        pg.click('#sheet [data-rate="0.6"]'); pg.wait_for_timeout(1200)
+        pg.click('#sheet [data-rate="0.9"]'); pg.wait_for_timeout(800)
+        check(dev, '内测版: 0.75× and 0.6× fetch the slower recordings, 0.9× goes back to the normal one',
+              any('/audio/s075/us-f/' + PID + '.json' in a for a in asked) and any('/audio/s060/us-f/' + PID + '.json' in a for a in asked)
+              and asked[-1].startswith('/audio/us-f/' + PID), asked)
+        pg.click('#sheet #psFollow'); pg.click('#sheet #psAll')
+        st = pg.evaluate("[document.querySelector('#sheet #psFollow').getAttribute('aria-pressed'), document.querySelector('#sheet #psAll').getAttribute('aria-pressed'), document.querySelector('#sheet [data-gap=\"-1\"]').getAttribute('aria-pressed')]")
+        check(dev, '内测版: the 跟读 switch is 句后 「留时间跟说」, 整篇 is on', st == ['true', 'true', 'true'], st)
+        pg.click('#psDone'); pg.wait_for_timeout(300)
+        pg.click('#mpNext'); pg.wait_for_timeout(500)  # 下一句: reading sentence 2
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psA', timeout=4000); pg.click('#sheet #psA'); pg.wait_for_timeout(300)
+        pg.click('#mpNext'); pg.wait_for_timeout(300); pg.click('#mpNext'); pg.wait_for_timeout(500)  # sentence 4
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psB', timeout=4000); pg.click('#sheet #psB'); pg.wait_for_timeout(600)
+        mark = pg.evaluate("(() => { const e = document.querySelector('.mini-player .mp-top .one'); return e ? [e.hidden, e.textContent] : null; })()")
+        ok = bool(mark) and mark[0] is False and bool(re.fullmatch(r'(\d+)–(\d+) 句循环', mark[1] or '')) and int(mark[1].split('–')[0]) < int(mark[1].split('–')[1].split(' ')[0])
+        check(dev, '内测版: 段落循环 from a start to a later end says so on the bar (「N–M 句循环」)', ok, mark)  # the reader moves on meanwhile: which sentences depends on timing
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psAbOff', timeout=4000); pg.click('#sheet #psAbOff'); pg.wait_for_timeout(400)
+        mark = pg.evaluate("(() => { const e = document.querySelector('.mini-player .mp-top .one'); return e ? e.hidden : null; })()")
+        check(dev, '内测版: 取消 takes the stretch loop away', mark is not False, mark)
+        check(dev, '内测版: no script errors', not errors, errors[:3])
+        ctx.close()
+
+
 def listen_speak_run(pw):
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
                                  args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
@@ -2857,7 +2921,7 @@ def listen_speak_run(pw):
             pg.wait_for_selector('#ieOut .ielts-fb', timeout=10000); pg.wait_for_timeout(400)
             f = pg.evaluate("""() => { const o = document.querySelector('#ieOut'); return {overall: o.querySelector('.ielts-overall b').textContent, crit: [...o.querySelectorAll('.crit .nm')].map(x => x.textContent),
                 note: o.querySelector('.ielts-note').textContent, bands: [...o.querySelectorAll('.crit .lv')].map(x => x.textContent), model: !!o.querySelector('#ieModel'), fix: !!o.querySelector('.change'), input: !document.querySelector('#ieIn').hidden}; }""")
-            check(dev, 'Part 1 feedback: an overall estimate and the four criteria', f['overall'] == '约 6.0' and f['crit'] == ['流利与连贯', '词汇', '语法', '发音'] and f['bands'][:3] == ['6.0', '6.5', '5.5'], f)
+            check(dev, 'Part 1 feedback: the estimate as a range, and the four criteria', f['overall'] == 'AI 估计 5.5–6.0' and f['crit'] == ['流利与连贯', '词汇', '语法', '发音'] and f['bands'][:3] == ['5.5–6.0', '6.0–6.5', '5.0–5.5'], f)
             check(dev, 'Part 1 feedback: says it is an estimate, has a model answer and the fixes', '不是官方成绩' in f['note'] and f['model'] and f['fix'] and not f['input'], f)
             check(dev, 'Part 1: typed only, so 发音 is not judged', f['bands'][3] == '—', f['bands'])
             lay('Part 1 feedback'); pg.evaluate("document.querySelector('#ieOut').scrollIntoView()"); shot('ielts-p1-feedback')
@@ -2878,7 +2942,7 @@ def listen_speak_run(pw):
             check(dev, 'Part 2: the audio session is back to playback for the feedback', pg.evaluate('navigator.audioSession.type') == 'playback')
             f = pg.evaluate("""() => { const o = document.querySelector('#ieOut'); return {overall: o.querySelector('.ielts-overall b').textContent, p: [...o.querySelectorAll('.crit .lv')].map(x => x.textContent)[3],
                 said: (o.querySelector('details summary') || {}).textContent || '', cov: o.querySelectorAll('.ok-mark, .bad-mark').length}; }""")
-            check(dev, 'Part 2 feedback: spoken, so 发音 is judged; what was said, with its length', f['overall'] == '约 6.0' and f['p'] == '6.0' and 'AI 转写' in f['said'] and '0:0' in f['said'], f)
+            check(dev, 'Part 2 feedback: spoken, so 发音 is judged (a word, no band); what was said, with its length', f['overall'] == 'AI 估计 5.5–6.0' and f['p'] == '一般' and 'AI 转写' in f['said'] and '0:0' in f['said'], f)
             lay('Part 2 feedback'); pg.evaluate("document.querySelector('#ieOut').scrollIntoView()"); shot('ielts-p2-feedback')
             if size == 'desktop':  # no microphone: typed answer, 发音 not judged
                 go(pg, '#/speak/ielts/p2-place'); pg.click('#p2Type')
@@ -3004,6 +3068,7 @@ def listen_speak_run(pw):
             check(dev, 'no script errors', not errors, errors[:3])
             ctx.close()
         walk_check(browser)
+        slow_check(browser)
         walk_shell_check(browser)
         dictation_check(browser)
     finally:
@@ -3983,8 +4048,16 @@ def about_run(pw):
                     check(tag, 'the one-minute film plays by itself once it is on screen', t1 != t2 and pg.evaluate("document.getElementById('fmPlayL').textContent") == '暂停', (t1, t2))
                     pg.click('#fmCh .fm-cb:nth-child(5)'); pg.wait_for_timeout(500)
                     now = pg.evaluate("[document.getElementById('fmNow').textContent, document.querySelector('.fm-sc[data-seg=daily]').classList.contains('on')]")
-                    pg.click('#fmPlay'); pg.wait_for_timeout(200)
-                    t3 = pg.evaluate("document.getElementById('fmTime').textContent"); pg.wait_for_timeout(700)
+                    # The button pauses it. Playwright scrolls the button into view before clicking; on a phone held sideways
+                    # that scroll could take the film under half on screen, the page paused it by itself, and the click then
+                    # played it again (2026-12-02, #617: 0:38 kept moving). So: the button in view first, the film settled
+                    # and playing, then the click, then the time must hold.
+                    pg.evaluate("document.getElementById('fmPlay').scrollIntoView({block: 'nearest', behavior: 'instant'})"); pg.wait_for_timeout(400)
+                    if pg.evaluate("document.getElementById('fmPlayL').textContent") != '暂停':
+                        pg.click('#fmPlay'); pg.wait_for_function("document.getElementById('fmPlayL').textContent === '暂停'", timeout=5000)
+                    pg.click('#fmPlay')
+                    pg.wait_for_function("document.getElementById('fmPlayL').textContent !== '暂停'", timeout=5000); pg.wait_for_timeout(300)
+                    t3 = pg.evaluate("document.getElementById('fmTime').textContent"); pg.wait_for_timeout(1000)
                     check(tag, 'a bar under the film jumps to its part (5 · 每天一篇) and the button pauses it', now == ['5 / 10 · 每天一篇', True] and t3 == pg.evaluate("document.getElementById('fmTime').textContent"), (now, t3))
                     if dev == 'desktop':
                         pg.evaluate("document.querySelector('.step[data-step=\"2\"]').scrollIntoView({block: 'center', behavior: 'instant'})"); pg.wait_for_timeout(900)
@@ -4988,6 +5061,78 @@ def review_side_run(pw):
         pg.fill('#fixIn', 'She walks to school.'); pg.press('#fixIn', 'Enter'); pg.wait_for_selector('#go, #fixMiss', timeout=5000)
         check(dev, '错题换语境: the whole sentence typed into a gap counts', bool(pg.query_selector('#go')) and '换了一句也写对了' in pg.text_content('#view .review'), pg.text_content('#view .review')[-200:])
         check(dev, 'no script errors (错题换语境)', not errs, errs[:3])
+        ctx.close()
+        # 雅思书开头太简单 (12-08): a book not by frequency and no vocabulary test → 「先测 3 分钟」 on 单词 and in 背词计划;
+        # five new words known in a row → the 「太简单？」 tip, once
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
+        ctx.add_init_script("window.__toasts = []; document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => { const t = document.querySelector('.toast'); "
+                            "if (t && t.classList.contains('show') && window.__toasts[window.__toasts.length - 1] !== t.textContent) window.__toasts.push(t.textContent); }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }));")
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); posted = []
+
+        def ielts(route):
+            got = route.fetch().json()
+            plan = {**(got.get('plan') or {'daily_new': 10, 'retention': 0.9, 'word_minutes': 0}), 'book': 'ielts', 'estimate': None, 'skip_rank': 0, 'test_skip': 0}
+            book = {**(got.get('book') or {}), 'id': 'ielts', 'title': '雅思词汇', 'size': 4705, 'started': 3, 'skipped': 0, 'done': False, 'soon': False, 'left': 4702, 'finish': None, 'next': None}
+            route.fulfill(json={**got, 'plan': plan, 'book': book, 'test': None})
+        pg.route(re.compile(r'.*/api/next/vocab$'), ielts)
+        pg.goto(BASE + '/#/cards', wait_until='load'); pg.wait_for_selector('#testFirst', timeout=8000)
+        w1 = pg.evaluate("({ text: document.getElementById('testFirst').textContent, href: document.querySelector('#testFirst a').getAttribute('href') })")
+        go(pg, '#/vocab/plan'); pg.wait_for_selector('#savePlan', timeout=8000)
+        w2 = pg.evaluate("({ hint: (document.getElementById('testFirst') || {}).textContent || '', box: !!document.getElementById('skipKnown') })")
+        check(dev, '雅思书、没测过: 单词 and 背词计划 point to the 3-minute test, no skip box yet',
+              '先测 3 分钟' in w1['text'] and w1['href'] == '#/vocab/test' and '先测 3 分钟' in w2['hint'] and not w2['box'], [w1, w2])
+        pg.unroute(re.compile(r'.*/api/next/vocab$'))
+        cards = [{'id': 910000 + k, 'text': w, 'kind': 'word', 'mode': 'recognize', 'state': 'new', 'source': 'book', 'reps': 0, 'meaning': 'n. 词', 'examples': [], 'audio': {}, 'context': ''}
+                 for k, w in enumerate(['because', 'people', 'little', 'number', 'always', 'family'])]
+
+        def queue(route):
+            got = route.fetch().json()
+            route.fulfill(json={**got, 'items': cards, 'due': 0, 'new': 6})
+
+        def rated(route):
+            posted.append(route.request.post_data_json)
+            route.fulfill(json={'card': {'state': 'learning', 'due': time.time() + 600}, 'due': 0, 'new': max(0, 6 - len(posted))})
+        pg.route(re.compile(r'.*/api/next/review(\?.*)?$'), lambda r: queue(r) if r.request.method == 'GET' else rated(r))
+        go(pg, '#/review'); pg.wait_for_selector('[data-claim]', timeout=8000)
+        for k in range(5):
+            pg.click('.ractions [data-claim="know"]'); pg.wait_for_selector('[data-rate="good"]', timeout=4000); pg.click('[data-rate="good"]'); pg.wait_for_timeout(450)
+        pg.wait_for_timeout(600)
+        toasts = pg.evaluate('window.__toasts')
+        check(dev, '五个新词连着认识: the 「太简单？」 tip once, pointing to 太简单 and the test',
+              len(posted) == 5 and sum('太简单？' in t for t in toasts) == 1 and '测词汇量' in next((t for t in toasts if '太简单？' in t), ''), [len(posted), toasts])
+        check(dev, 'no script errors (先测再背)', not errs, errs[:3])
+        ctx.close()
+        # 查词 (51-lookup.js, word_lookup.py): the box on 单词 offers words while typing; a form opens its word; a misspelling
+        # gets near words and 「让 AI 解释」 (served here); Chinese finds words; the last ones stay on this device, 清空 clears them
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
+        pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); asked = []
+        pg.route('**/api/next/lookup/ai', lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={'ai': {'known': True, 'pos': ['v.'], 'senses': ['收到'], 'example': 'Did you recieve it?', 'translation': '你收到了吗？'}})))
+        pg.goto(BASE + '/#/cards', wait_until='load'); pg.wait_for_selector('#wpLookup .lk-in', timeout=8000)
+        pg.fill('#wpLookup .lk-in', 'comm'); pg.wait_for_selector('#wpLookup .lk-opt', timeout=6000)
+        opts = pg.evaluate("[...document.querySelectorAll('#wpLookup .lk-opt b')].map(b => b.textContent)")
+        pg.press('#wpLookup .lk-in', 'Enter'); pg.wait_for_timeout(200)
+        check(dev, '查词: the box on 单词 offers words starting with what is typed; Enter opens #/lookup/<词>',
+              opts and all(w.startswith('comm') for w in opts) and pg.evaluate('location.hash') == '#/lookup/comm', [opts, pg.evaluate('location.hash')])
+        go(pg, '#/lookup/cities'); pg.wait_for_selector('.lk-hw', timeout=8000)
+        e1 = pg.evaluate("({ hw: document.querySelector('.lk-hw').textContent, text: document.getElementById('lkOut').textContent, add: !!document.getElementById('lkAdd'), wide: document.documentElement.scrollWidth <= innerWidth })")
+        check(dev, '查词: a form opens its word (cities → city), says so, and offers 加入复习; nothing wider than the phone',
+              e1['hw'] == 'city' and '「cities」是 city 的变形' in e1['text'] and e1['add'] and e1['wide'], e1)
+        go(pg, '#/lookup/recieve'); pg.wait_for_selector('#lkAsk', timeout=8000)
+        near = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
+        pg.click('#lkAsk'); pg.wait_for_selector('.lk-ai', timeout=6000)
+        ai = pg.text_content('.lk-ai')
+        check(dev, '查词: a misspelling lists near words; 让 AI 解释 sends just the word and shows an AI-marked explanation with 这条不对',
+              'receive' in near and asked == [{'q': 'recieve'}] and 'AI 解释，仅供参考' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
+        go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
+        zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
+        go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)
+        recent = pg.evaluate("[...document.querySelectorAll('#lkRecent .chip')].map(b => b.textContent)")
+        pg.click('#lkClear'); pg.wait_for_timeout(200)
+        check(dev, '查词: Chinese finds words by meaning; the last words looked up are listed (this device only) and 清空 clears them',
+              'commute' in zh and recent[:2] == ['recieve', 'city'] and not pg.query_selector('#lkRecent') and pg.evaluate("localStorage.getItem('flow-lookup-recent')") is None, [zh[:5], recent])
+        check(dev, 'no script errors (查词)', not errs, errs[:3])
         ctx.close()
         # 复习时的轻触震动 (语流 C1): in the app (has('haptic')), turning a card is 'select' and the rating says how it went;
         # in a browser nothing is called

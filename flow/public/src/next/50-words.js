@@ -157,6 +157,11 @@
           <span class="vbar"><i data-w="${o.book.started / Math.max(1, o.book.size - (o.book.skipped || 0)) * 100}"></i></span>
           <span class="wp-bk-s">${o.plan ? `每天 ${o.plan.daily_new} 个新词 · ` : ''}${o.book.finish ? '预计 ' + dayLabel(o.book.finish) + '学完' : '已全部学过'}${o.book.skipped ? ` · 跳过 ${o.book.skipped} 个常用词` : ''}${o.plan ? ` · 目标记住率 ${Math.round(o.plan.retention * 100)}%` : ''}</span>
           <span class="wp-link">换词书或改计划 ›</span></span></a>` : '';
+    // a book not by frequency (an exam's, 专四…) with no vocabulary test yet starts with the everyday words: the test skips
+    // the ones known (the learner, 12-08: 「一开始推的都是很简单的词，不知道怎么按自己水平调」)
+    const bkMeta = bk ? (o.books || []).find(b => b.id === bk.id) || {} : {};
+    const testFirst = bk && !bk.done && bkMeta.group !== '按词频' && !(o.plan && o.plan.estimate != null) && bk.started < 200
+      ? `<p class="wp-note" id="testFirst">没测过词汇量：<a class="link" href="#/vocab/test">先测 3 分钟</a>，跳过你已经认识的词，不用从最简单的背起。</p>` : '';
     const soon = bk && !bk.done && bk.soon ? `<p class="wp-note" id="bookSoon">《${esc(bk.title)}》还剩 ${bk.left} 个新词，大约 ${bk.days} 天背完。${nb ? `接下来推荐《${esc(nb.title)}》：你学过的词会跳过，还剩约 ${nb.new.toLocaleString()} 个新词。` : ''}</p>` : '';
     const done = !bk || !bk.done || rested ? '' : `<section class="wp-blk stack-s" id="bookDone"><h2 class="wp-blk-t">《${esc(bk.title)}》背完了</h2>
         <p class="wp-note">${bk.exam_first ? '离考试还有一段时间，先把学过的词复习牢，考完再换下一本。' : nb ? `接下来推荐《${esc(nb.title)}》：你学过的词会跳过，还剩约 ${nb.new.toLocaleString()} 个新词。` : '可以在背词计划里换一本接着背。'}</p>
@@ -172,17 +177,18 @@
             : `<div class="wp-blk-h"><h2 class="wp-blk-t">今天的都完成了</h2></div><p class="wp-note">已完成 ${o.done_today} 次 · 明天预计 ${o.forecast[1]} 个复习</p>`}
           ${note}</section>
           ${n ? '<a class="btn primary wp-go" href="#/review">开始背单词</a>' : o.later ? '<a class="btn primary wp-go" href="#/review/more" id="moreRev">继续复习</a>' : '<button class="btn primary wp-go" type="button" id="moreNew">再学 10 个</button>'}
-          ${book}${soon}${done}</div>`
+          ${book}${testFirst}${soon}${done}</div>`
       : `<section class="wp-blk wp-today stack-s"><h2 class="wp-blk-t">开始背单词</h2><p class="wp-lead">选一本词书，每天几个新词，按遗忘曲线复习</p>
           <p class="wp-note">例句来自你读的文章，还能听原文录音。不选词书也可以：读文章时点词收藏，收藏的词同样按遗忘曲线复习。</p>
           ${n ? `<div class="wp-row">${fi('again')}<span>收藏的词：复习 ${o.due} · 待学 ${o.new}</span><a class="wp-link" href="#/review">开始复习 ›</a></div>` : ''}</section>
         <a class="btn primary wp-go" href="#/vocab/plan">选词书</a><p class="tc"><a class="wp-link" href="#/vocab/test">先测词汇量（约 3 分钟）›</a></p>`;
     let statsOpen = false; try { statsOpen = localStorage.getItem('flow-words-stats') === 'open'; } catch (e) { /* private mode */ }
-    const est = o.plan && o.plan.estimate;
+    const est = (o.plan && o.plan.estimate) || (o.test && o.test.estimate);
     const TAP = { '#/vocab/plan': 'words-plan', '#/words/confuse': 'words-confuse', '#/cards/mistake': 'words-mistake', '#/vocab/test': 'words-test', imp: 'words-import' };
     // no words yet (a new account): the block above says how to start; counts of 0, a search box and filters wait for words
     const none = !o.total;
     view.innerHTML = `<div class="wp-head"><h1 class="h1">单词</h1>${none ? '' : `<span class="wp-sub">共 ${o.total} 个 · 已掌握 ${o.mastered}</span>`}</div>
+      ${lookupBox('', 'wpLookup')}
       ${today}
       <nav class="tools wp-tools" aria-label="单词工具">${WORD_TOOLS.map(([to, label, icon]) => `${to[0] === '#' ? `<a href="${to}" data-tap="${TAP[to]}">` : `<button type="button" id="${to}" data-tap="${TAP[to]}">`}
         ${fi(icon)}<span>${label}</span>${to[0] === '#' ? '</a>' : '</button>'}`).join('')}</nav>
@@ -198,6 +204,7 @@
         <div class="seg wp-filt" role="group" aria-label="筛选">${[['', '全部'], ['word', '单词'], ['phrase', '表达']].map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>
       <div id="listSlot">${listHTML(list, q, page, f)}</div>`}
       ${o.total ? '<p class="tc"><button class="link small wp-link" type="button" id="wbExport" data-tap="words-export">导出单词本：Excel 表格或 Anki ›</button></p>' : ''}`;
+    bindLookupBox(document.getElementById('wpLookup'));  // 查词 (51-lookup.js)
     // from 1200 wide (99-wide.css): 今天要背 and the book on the left, staying in view; the tools, the stats and the word
     // list on the right. Only with a plan and words: otherwise the page is short enough as one column
     document.body.classList.toggle('wide-words', !!(o.plan && !none));  // route() takes it off again (clearWide)
@@ -453,6 +460,8 @@
         <span class="bk-top"><b>${esc(b.title)}</b><span class="bk-tags">${b.id === o.suggested_book ? '<span class="pill green">推荐</span>' : ''}<span class="pill bk-on">已选</span><span class="tiny muted bk-n">${(b.count || b.size || 0).toLocaleString()} 词</span></span></span>
         ${b.blurb ? `<span class="small">${esc(b.blurb)}</span>` : ''}${b.range ? `<span class="tiny muted">词频第 ${b.range} 位</span>` : ''}</button>
         ${b.basis ? `<details class="basis"><summary>这份词书怎么来的</summary><p class="tiny muted">${esc(b.basis)}</p></details>` : ''}</div>`;
+    // a vocabulary test, on the plan or taken before there was one (o.test): its known words are skipped unless unticked
+    const tested = !!((o.plan && o.plan.estimate != null) || o.test), testSkip = o.plan ? o.plan.test_skip : o.test && o.test.skip_rank;
     view.innerHTML = `<h1 class="h1">背词计划</h1><span class="muted small">随时可以改，已学的进度不会丢。</span>
       <div class="section stack-s"><h2 class="h2">词书</h2>
         ${(o.exam_goals || []).length ? `<div class="stack-s"><span class="small" id="goalQ">你在准备什么考试？点一下就选好对应的词书。</span>
@@ -469,7 +478,7 @@
         <span class="muted tiny">做到这个时间，今天的单词就算完成；剩下的复习按遗忘风险留到之后几天，想多背随时可以继续。</span></div>
       <div class="section stack-s"><h2 class="h2">目标记住率</h2><div class="chips" id="rt">${o.retention_options.map(v => `<button class="chip" data-v="${v}" aria-pressed="${v === ret}">${Math.round(v * 100)}%</button>`).join('')}</div>
         <span class="muted tiny">系统会在你记住的概率降到这个数时安排复习。越高记得越牢，但每天复习更多；90% 是比较均衡的选择。</span></div>
-      ${o.plan && o.plan.estimate ? `<label class="section checkline"><input type="checkbox" id="skipKnown" ${o.plan.skip_rank ? 'checked' : ''}>跳过测试显示你已经认识的常用词${o.plan.test_skip ? `（词频前 ${o.plan.test_skip} 位）` : ''}，按词频的词书不受影响</label>` : ''}
+      ${tested ? `<label class="section checkline"><input type="checkbox" id="skipKnown" ${(o.plan ? o.plan.skip_rank : o.test.skip_rank) ? 'checked' : ''}>跳过测试显示你已经认识的常用词${testSkip ? `（词频前 ${testSkip} 位）` : ''}，按词频的词书不受影响</label>` : ''}
       <div class="section row savebar"><button class="btn primary" id="savePlan">${o.plan ? '保存' : '开始背'}</button><a class="btn ghost" href="#/cards">取消</a></div>
       <div class="section card flat stack-s" id="remind"><h2 class="h2">复习提醒</h2>
         <span class="muted tiny">遗忘曲线最怕"到期没人提醒"。选一个每天方便的时间：</span>
@@ -487,7 +496,8 @@
       const days = Math.ceil(Math.max(0, (b.size || 0) - skip - done) / daily);
       document.getElementById('bookNow').textContent = b.title ? `已选《${b.title}》，${(b.count || b.size || 0).toLocaleString()} 词` : '还没选词书';
       document.getElementById('bookSelInfo').innerHTML = b.title ? `${b.blurb ? `<span class="small">${esc(b.blurb)}</span>` : ''}${book === o.suggested_book ? ' <span class="pill green">推荐</span>' : ''}
-        ${b.basis ? `<details class="basis"><summary>这份词书怎么来的</summary><p class="tiny muted">${esc(b.basis)}</p></details>` : ''}` : '<span class="small muted">点上面的考试，或点「换一本」挑一本。</span>';
+        ${b.basis ? `<details class="basis"><summary>这份词书怎么来的</summary><p class="tiny muted">${esc(b.basis)}</p></details>` : ''}
+        ${!tested && b.group !== '按词频' ? '<p class="small" id="testFirst">这本书从最常用的词开始。没测过词汇量的话，<a class="link" href="#/vocab/test">先测 3 分钟</a>，跳过你已经认识的词。</p>' : ''}` : '<span class="small muted">点上面的考试，或点「换一本」挑一本。</span>';
       const px = document.getElementById('pxRow');
       if (px) { px.hidden = !examSel; document.getElementById('pxHint').textContent = planExamHint(examSel, document.getElementById('pxDate').value, meta(examSel), book, daily, o.book && o.book.id === examSel ? o.book.started : 0, o.today); }
       // a month in: the same numbers as the day's estimate (vocab_service: reviews by target retention, answers, pace)
@@ -590,12 +600,16 @@
       if (!S.user) save('flow-next-guest-test', { answers, at: Date.now() });  // kept, and saved to the account after signing in
       const o = S.user ? await api('/api/next/vocab') : null;
       const titles = r.titles || {}, title = titles[r.suggest] || r.suggest;
+      // already on a book not by frequency (雅思、专四…): the test has just set what it skips, so that book goes on
+      const onBook = o && o.plan && (o.books || []).find(b => b.id === o.plan.book), keep = onBook && onBook.group !== '按词频' && onBook.id !== r.suggest ? onBook : null;
       view.innerHTML = `<div class="card done-card enter stack"><div class="kicker">词汇量估计</div><div class="huge">${r.estimate.toLocaleString()}</div>
         <p class="muted small">${r.guessing ? '你选了不少假词，估计可能偏高，已经按比例扣除。' : '按词频分段抽样估算，误差约几百词。'}</p>
         <div class="vt-bands">${Object.entries(r.bands).map(([k, v]) => `<div class="row between small"><span>${esc(titles[k] || k)}</span><span class="vbar"><i data-w="${v * 100}"></i></span><span class="muted">${Math.round(v * 100)}%</span></div>`).join('')}</div>
         <p>${r.ceiling ? `常用的 2 万词你几乎都认识，超出了这个测试能测的范围。建议用《${esc(title)}》这类考试词表${o && o.books.some(b => b.group === '英语专业') ? '，或在「背词计划」里选英语专业的词书' : ''}，也可以导入自己的词表。` : `建议从《${esc(title)}》开始。`}</p>
         ${S.user ? '' : '<p class="muted small">结果已经记下，登录后会存到你的账号。</p>'}
-        <div class="row center"><button class="btn primary" id="useBook">用《${esc(title)}》开始</button><button class="btn" id="retest">重新测</button><a class="btn ghost" href="#/cards">返回单词</a></div></div>`;
+        ${keep ? `<p id="keepNote">${keep.skippable ? `《${esc(keep.title)}》里你认识的约 ${keep.skippable.toLocaleString()} 个常用词已经跳过，接着背剩下的。` : `《${esc(keep.title)}》照常背；这次测试没有可以跳过的常用词。`}</p>` : ''}
+        <div class="row center">${keep ? `<a class="btn primary" id="keepBook" href="#/cards">继续背《${esc(keep.title)}》</a><button class="btn" id="useBook">改用《${esc(title)}》</button>`
+          : `<button class="btn primary" id="useBook">用《${esc(title)}》开始</button>`}<button class="btn" id="retest">重新测</button>${keep ? '' : '<a class="btn ghost" href="#/cards">返回单词</a>'}</div></div>`;
       document.getElementById('retest').onclick = () => vocabTest();
       requestAnimationFrame(() => requestAnimationFrame(() => view.querySelectorAll('.vbar i').forEach(x => { x.style.width = x.dataset.w + '%'; })));
       document.getElementById('useBook').onclick = async () => {

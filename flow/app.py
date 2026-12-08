@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   __import__('word_extras').schema(c)  # AI 常用搭配和近义词 (单词详细模式)
   __import__('two_lines').schema(c)  # 听两句、答一句: the day's shared questions
   __import__('ai_quota').schema(c)  # each account's AI quota, set in a console; calls by task
+  __import__('word_lookup').schema(c)  # 查词: AI explanations kept for everyone, and each account's count a day
   __import__('recite').schema(c)  # 背稿: the texts being learnt, each paragraph's level, each recitation (the 内测版 only)
 def wrong_questions(c,uid):
  return c.execute('''SELECT q.id,q.topic,q.prompt,q.options,q.explanation,q.answer,a.selected FROM questions q
@@ -309,7 +310,8 @@ class Handler(BaseHTTPRequestHandler):
   # /audio/words/<accent>/<sprite>.aac?s=<start>&e=<end>: one word cut from its sprite with silence in front (word_clip:
   # an iPhone waking its audio lost the start of a word played from the middle of the sprite).
   import next_service
-  parts=path.split('/');data=None;mime=None;private=False;aigc=None
+  parts=path.split('/');data=None;mime=None;private=False;aigc=None;slow=None
+  if len(parts)==5 and parts[2] in next_service.SLOW:slow=parts[2];parts=parts[:2]+parts[3:]  # /audio/s075/<voice>/<material>.<ext>: the slower reading (内测版)
   if len(parts)==5 and parts[2]=='words' and parts[4][-4:] in ('.m4a','.mp4'):f=__import__('vocab_service').word_audio_file(parts[3],parts[4][:-4])
   elif len(parts)==5 and parts[2]=='words' and parts[4].endswith('.aac'):
    f=__import__('vocab_service').word_audio_file(parts[3],parts[4][:-4]);q=parse_qs(urlsplit(self.path).query)
@@ -319,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
    f=f if data else None;mime='audio/aac';aigc=('flow-words',parts[3],parts[4][:-4])
   elif len(parts)==4 and parts[3].endswith('.aac'):
    # /audio/<voice>/<material>.aac?v=&s=&e=: one sentence of a narration, cut the same way (played by Web Audio on iPhones)
-   f=next_service.audio_file(parts[2],parts[3][:-4],'m4a');q=parse_qs(urlsplit(self.path).query);wc=__import__('word_clip')
+   f=next_service.audio_file(parts[2],parts[3][:-4],'m4a',slow);q=parse_qs(urlsplit(self.path).query);wc=__import__('word_clip')
    try:data=wc.clip(f,float(q.get('s',[''])[0]),float(q.get('e',[''])[0]),wc.SENTENCE,float(q.get('l',[wc.LEAD])[0])) if f and f.is_file() else None
    except (ValueError,OSError,IndexError,KeyError,StopIteration,TypeError,__import__('struct').error):data=None
    f=f if data else None;mime='audio/aac';aigc=('flow-narration',parts[2],parts[3][:-4])
@@ -336,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
    try:u=self.user(c)
    finally:c.close()
    f=__import__('listen_mix').audio_file(u['id'],parts[3]) if u else None;private=True
-  else:f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1]) if len(parts)==4 and '.' in parts[3] else None
+  else:f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1],slow) if len(parts)==4 and '.' in parts[3] else None
   if not f:return self.send({'error':'音频不存在'},404)
   data=data if data is not None else f.read_bytes();size=len(data);start,end=0,size-1;status=200
   rng=self.headers.get('Range','')

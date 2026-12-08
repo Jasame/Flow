@@ -125,6 +125,8 @@ FLOW_FILES=(
   corpus_data/dictionary-flow.json
   corpus_data/ecdict-flow.json
   corpus_data/graded-packs.json
+  corpus_data/ielts_speaking.json
+  corpus_data/ielts_writing.json
   corpus_data/irregular-flow.json
   corpus_data/meaning-fixes.json
   corpus_data/pilot/audio/18593289706a0b4e622f.m4a
@@ -335,6 +337,7 @@ FLOW_FILES=(
   word_clip.py
   word_extras.py
   word_links.py
+  word_lookup.py
   writing_service.py
 )
 for name in "${FLOW_FILES[@]}"; do
