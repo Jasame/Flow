@@ -221,6 +221,9 @@ class SenseTests(AiTests):
         for bad in ({**SENSE, 'pos': 'noun'}, {**SENSE, 'sense': ''}, {**SENSE, 'sense': '推迟' * 11}, {**SENSE, 'sense': 'postpone'},
                     {**SENSE, 'phrase': 'call off'}, {**SENSE, 'note': '长' * 41}, 'not json'):
             self.assertEqual(self.sense('put', s, answer=bad)[1], 502, bad)
+        self.assertEqual(self.c.execute('SELECT n FROM next_lookup_sense_use WHERE user_id=1').fetchone()[0], 0)  # failed checks cost no try
+        self.assertEqual(self.sense('a', 'I ate a banana.', answer={**SENSE, 'phrase': 'banana'})[1], 502)  # 「a」 is not in 「banana」
+        self.assertEqual(self.sense('don\u2019t', 'I don\u2019t know.', answer={**SENSE, 'phrase': ''})[1], 200)  # a curly apostrophe both sides
         o = self.sense('put', s, answer={**SENSE, 'phrase': 'Put', 'note': ''})[0]
         self.assertEqual((o['sense']['phrase'], o['sense']['note']), ('', ''))  # the word alone is no phrase; an empty note passes
 

@@ -68,10 +68,10 @@
     try {
       const r = await api('/api/next/lookup/sense', { word, sentence, pack: pack || null });
       if (r.held) { box.innerHTML = '<p class="small muted">这条 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
-      const x = r.sense;
+      const x = r.sense, zh = r.lang !== 'en' ? ' data-zh' : ' lang="en"';  // an English page's explanation is English
       box.innerHTML = `<div class="card sunk stack-s"><p class="tiny muted">${aiTag()} AI 解释，仅供参考</p>
-        ${x.phrase ? `<p class="small">在这句里是词组「<span lang="en">${esc(x.phrase)}</span>」的一部分</p>` : ''}
-        <p><span class="muted small" lang="en">${esc(x.pos)}</span> <span data-zh>${esc(x.sense)}</span></p>${x.note ? `<p class="small muted" data-zh>${esc(x.note)}</p>` : ''}
+        ${x.phrase ? `<p class="small">在这句里是词组「${esc(x.phrase)}」的一部分</p>` : ''}
+        <p><span class="muted small" lang="en">${esc(x.pos)}</span> <span${zh}>${esc(x.sense)}</span></p>${x.note ? `<p class="small muted"${zh}>${esc(x.note)}</p>` : ''}
         ${r.shared ? '<button class="link small" type="button" id="senseWrong">这条不对</button>' : ''}</div>`;
       const w = box.querySelector('#senseWrong');
       if (w) w.onclick = async () => {

@@ -433,7 +433,8 @@ def sense_checked(raw, word, sentence, en):
     note = raw.get('note').strip() if isinstance(raw.get('note'), str) else ''
     if not sense or len(sense) > (60 if en else 20) or (not en and not HAN.search(sense)) or pos not in SENSE_POS:
         return None
-    if phrase and (phrase.lower() not in sentence.lower() or word.lower() not in phrase.lower() or phrase.lower() == word.lower()):
+    in_phrase = re.search(r'(?<![a-z])' + re.escape(word.lower()) + r'(?![a-z])', phrase.lower())
+    if phrase and (phrase.lower() not in sentence.replace('\u2019', "'").lower() or not in_phrase or phrase.lower() == word.lower()):
         phrase = '' if phrase.lower() == word.lower() else None
         if phrase is None:
             return None
@@ -455,7 +456,7 @@ def sense(c, uid, data, now=None):
     pack = data.get('pack') if isinstance(data.get('pack'), str) and len(data.get('pack')) <= 120 else None
     if not TOKEN.fullmatch(word) or len(word) > WORD_MAX or not 3 <= len(sentence) <= SENTENCE_MAX:
         return {'error': '记录格式不正确'}, 400
-    if not re.search(r'(?<![A-Za-z])' + re.escape(word) + r'(?![A-Za-z])', sentence, re.I):  # B7: no call for a word not there
+    if not re.search(r'(?<![A-Za-z])' + re.escape(word) + r'(?![A-Za-z])', sentence.replace('\u2019', "'"), re.I):  # B7: no call for a word not there
         return {'error': '这个词不在这句里'}, 400
     lg = lang()
     shared = _in_text(c, pack, sentence)
@@ -463,7 +464,7 @@ def sense(c, uid, data, now=None):
     if k:
         r = c.execute('SELECT data, hidden FROM next_lookup_sense WHERE key=?', (k,)).fetchone()
         if r:
-            return ({'held': True} if r['hidden'] else {'sense': json.loads(r['data']), 'shared': True}), 200
+            return ({'held': True} if r['hidden'] else {'sense': json.loads(r['data']), 'shared': True, 'lang': lg}), 200
     if not ai_enabled():
         return {'error': 'AI 暂未开启'}, 503
     day = _day(now)
@@ -489,13 +490,16 @@ def sense(c, uid, data, now=None):
         c.execute('UPDATE next_lookup_sense_use SET n=MAX(0, n-1) WHERE user_id=? AND day=?', (uid, day))
         c.commit()
         return {'error': 'AI 这会儿解释不了，稍后再试'}, 502
-    if not got:
+    if not got:  # nothing to show: the learner's try and the day's call come back (the site still paid the model)
+        __import__('ai_quota').give_back(c, uid, SENSE_TASK)
+        c.execute('UPDATE next_lookup_sense_use SET n=MAX(0, n-1) WHERE user_id=? AND day=?', (uid, day))
+        c.commit()
         return {'error': 'AI 这次的解释没通过检查，没有显示'}, 502
     if k:
         c.execute('INSERT OR IGNORE INTO next_lookup_sense(key, word, pack, sentence, lang, data, created) VALUES(?,?,?,?,?,?,?)',
                   (k, word.lower(), pack, sentence, lg, json.dumps(got, ensure_ascii=False), now))
         c.commit()
-    return {'sense': got, 'shared': bool(k)}, 200
+    return {'sense': got, 'shared': bool(k), 'lang': lg}, 200
 
 
 def flag_sense(c, uid, data):
