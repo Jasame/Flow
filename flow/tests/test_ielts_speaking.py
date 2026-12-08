@@ -58,6 +58,25 @@ class IeltsTests(unittest.TestCase):
         self.assertEqual(ie.overall({'fc': 6, 'lr': 6, 'gra': 5, 'p': None}), 5.5)   # typed: three criteria
         self.assertEqual([ie.cefr(b) for b in (3.5, 4, 5, 5.5, 6.5, 7, 8.5)], ['A2', 'B1', 'B1', 'B2', 'B2', 'C1', 'C1'])
 
+    def test_ranges_are_half_a_band_on_the_cautious_side(self):
+        self.assertEqual([ie.band_range(v) for v in (6.5, 6.6, 6.0, 6.25, 9, 1, 0, None, 'x', float('nan'))],
+                         [[6.0, 6.5], [6.5, 7.0], [5.5, 6.0], [6.0, 6.5], [8.5, 9.0], [1.0, 1.5], [1.0, 1.5], None, None, None])
+        with patch.object(ie, 'BAND_WIDTH', 1.0):
+            self.assertEqual(ie.band_range(6.5), [5.5, 6.5])
+        self.assertEqual([ie.p_level(b) for b in (5, 5.5, 6.5, 7, None)], ['偏弱', '一般', '一般', '清楚', None])
+        self.assertEqual(ie.thin('I like it.'), 'short')
+        self.assertEqual(ie.thin(' '.join(['word'] * 40)), '')
+        self.assertEqual(ie.thin('[听不清] I [听不清] go [听不清] there and then'), 'unclear')
+
+    def test_recent_range_is_the_middle_of_the_last_three(self):
+        import skills_service as sk
+        self.assertIsNone(ie.recent_range(self.c, 1, 'speaking'))
+        for i, b in enumerate((5.0, 7.0, 6.0, 6.5)):  # the first is older than the last three
+            sk.log(self.c, 1, 'speaking', 'ielts', b / 9, 'B2', 'ielts-p1-food')
+            self.c.execute('UPDATE next_skill_events SET created=? WHERE id=(SELECT MAX(id) FROM next_skill_events)', (1000 + i,))
+        self.assertEqual(ie.recent_range(self.c, 1, 'speaking'), [6.0, 6.5])  # 7.0, 6.0, 6.5 -> 6.5
+        self.assertIsNone(ie.recent_range(self.c, 1, 'writing'))
+
     def test_listing_for_a_guest_and_after_practice(self):
         d = ie.listing(self.c, None)
         self.assertEqual([x['id'] for x in d['part1']][:2], ['study-work', 'hometown'])
@@ -112,8 +131,8 @@ class IeltsTests(unittest.TestCase):
         self.assertEqual((s, out['result']['lang'], len(out['result']['summary']) > 400), (200, 'en', True))
 
     def test_part1_feedback_scores_logs_and_honest_label(self):
-        answers = [{'q': 0, 'text': 'I prefer morning because I am more fresh.', 'note': 'th 读成 s', 'spoken': True},
-                   {'q': 1, 'text': 'I drink water.', 'note': '', 'spoken': False}]
+        answers = [{'q': 0, 'text': 'I prefer morning because I am more fresh. I can think clearly and I usually finish my homework before my classmates wake up.', 'note': 'th 读成 s', 'spoken': True},
+                   {'q': 1, 'text': 'I drink water first, and then I open the window and listen to the birds for a few minutes.', 'note': '', 'spoken': False}]
         with self.ai(FEEDBACK) as model:
             out, s = ie.post(self.c, 1, {'step': 'part1', 'topic': 'mornings', 'answers': answers, 'request_id': 'ielts-p1-fb-001'})
         self.assertEqual(s, 200)
@@ -122,6 +141,8 @@ class IeltsTests(unittest.TestCase):
         self.assertIn('不要说这是官方成绩', model.call_args[0][0][0]['content'])
         r = out['result']
         self.assertEqual([c['band'] for c in r['criteria']], [6.0, 6.5, 5.5, 6.0]); self.assertEqual(r['overall'], 6.0)
+        self.assertEqual([c['range'] for c in r['criteria']], [[5.5, 6.0], [6.0, 6.5], [5.0, 5.5], None])  # 发音: a word, not a band
+        self.assertEqual((r['criteria'][3]['level'], r['range'], r['thin']), ('一般', [5.5, 6.0], ''))
         self.assertEqual((r['model_q'], r['answered'], r['spoken'], r['notice']), (ie.PART1['mornings'][2][0], 2, True, ie.NOTICE))
         ev = self.c.execute("SELECT skill, score, level, pack FROM next_skill_events WHERE kind='ielts'").fetchall()
         self.assertEqual([tuple(e) for e in ev], [('speaking', 6.0 / 9, 'B2', 'ielts-p1-mornings')])
@@ -130,6 +151,15 @@ class IeltsTests(unittest.TestCase):
         with self.ai(FEEDBACK):  # the same request again: replayed, logged once
             ie.post(self.c, 1, {'step': 'part1', 'topic': 'mornings', 'answers': answers, 'request_id': 'ielts-p1-fb-001'})
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='ielts'").fetchone()[0], 1)
+
+    def test_too_little_said_is_not_estimated_and_not_recorded(self):
+        answers = [{'q': 0, 'text': 'Morning.', 'note': '', 'spoken': True}]
+        with self.ai(FEEDBACK):
+            out, s = ie.post(self.c, 1, {'step': 'part1', 'topic': 'mornings', 'answers': answers, 'request_id': 'ielts-p1-thin-01'})
+        r = out['result']
+        self.assertEqual((s, r['range'], r['thin'], r['thin_text']), (200, None, 'short', '回答太短'))
+        self.assertTrue(all(c['range'] is None for c in r['criteria']))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='ielts'").fetchone()[0], 0)
 
     def test_typed_only_has_no_pronunciation_band(self):
         answers = [{'q': 0, 'text': 'I am a student of chemistry.', 'note': '', 'spoken': False}]
@@ -149,7 +179,7 @@ class IeltsTests(unittest.TestCase):
         self.assertEqual(s, 502); self.assertIn('error', out)
 
     def test_part2_talk_spoken(self):
-        reply = {**FEEDBACK, 'transcript': 'I want to talk about cooking, which I learned from my grandmother.', 'covered': [True, True, False, True]}
+        reply = {**FEEDBACK, 'transcript': 'I want to talk about cooking, which I learned from my grandmother when I was about twelve. She showed me how to make noodles by hand, and now I cook for my roommates every weekend.', 'covered': [True, True, False, True]}
         with self.ai(reply) as model:
             out, s = ie.post(self.c, 1, {'step': 'part2', 'card': 'skill', 'audio': AUDIO, 'seconds': 95, 'request_id': 'ielts-p2-00001'})
         self.assertEqual(s, 200); self.assertEqual(model.call_args.kwargs['audio'], AUDIO)

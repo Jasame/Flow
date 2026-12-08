@@ -10,8 +10,8 @@
     '下一个：{x}': 'Next: {1}', '下一个：{x} · 第 {n} 轮': 'Next: {1} · Round {2}', '对话里的角色由 AI 扮演': 'The AI plays the other role',
     '{n} 个情景都练过了，现在是复练：练过的情景会多一条要求，或者换角色再演一次。': 'You have done all {1} scenes. Now they come back with one more task, or with the roles swapped.',
     '已完成 {n} / {n} 个情景': '{1} of {2} scenes done',
-    '雅思口语 · Part 1 和 Part 2': 'IELTS Speaking · Parts 1 and 2',
-    '考官提问、话题卡计时，按四项标准给 AI 估计分（练习用，不是官方成绩）': 'Examiner questions and timed cue cards, with AI estimates on 4 criteria (for practice, not official scores)',
+    '雅思口语练习 · Part 1 和 Part 2': 'IELTS speaking practice · Parts 1 and 2',
+    '模拟考官提问、话题卡计时，按四项标准给 AI 估计分（练习用，不是官方成绩）': 'Mock examiner questions and timed cue cards, with AI estimates on 4 criteria (for practice, not official scores)',
     '练过 {n} 轮': '{1} {1|round|rounds}',
     // 46-speak.js: a scene
     '没有这个情景。': 'No such scene.', '角色、纠正和声音都由 AI 生成': 'Roles, corrections and voices are made by AI',
@@ -30,11 +30,11 @@
     '{x}敢开口就是进步：说错的地方，正是下次能说对的地方。': '{1}Speaking up is progress: what you got wrong today you can get right next time.',
     '下一个情景': 'Next scene',
     // 46-ielts.js: the list (the notice is ielts_speaking.NOTICE, also kept in each result)
-    '← 雅思口语': '← IELTS Speaking', '上次约 {n}': 'Last ≈{1}',
+    '← 雅思口语练习': '← IELTS speaking practice', '上次约 {n}': 'Last ≈{1}',
     '像考场一样开口说：Part 1 日常问答；Part 2 话题卡，准备 1 分钟，说 1–2 分钟。': 'Speak as in the test. Part 1: everyday questions. Part 2: a cue card, 1 minute to prepare, 1–2 minutes to talk.',
     '怎么评分': 'How it is scored', '说完按雅思口语的四项标准（流利与连贯、词汇、语法、发音）给出估计分和改法。': 'After you speak, you get estimated scores on the 4 IELTS criteria (fluency and coherence, vocabulary, grammar, pronunciation) and how to improve.',
     'AI 估计，练习用，不是官方成绩。题目是语流原创的练习题，不是真题。': "AI estimates for practice, not official scores. The questions are Flow's own, not real test questions.",
-    'Part 1 · 日常问答': 'Part 1 · Everyday questions', '每个话题 4–5 个问题，大约 3 分钟。考官不打断你，每句下面可以看「这句可以更好」。': '4–5 questions per topic, about 3 minutes. The examiner does not interrupt; under each answer you can open “A better way”.',
+    'Part 1 · 日常问答': 'Part 1 · Everyday questions', '每个话题 4–5 个问题，大约 3 分钟。模拟考官不打断你，每句下面可以看「这句可以更好」。': '4–5 questions per topic, about 3 minutes. The mock examiner does not interrupt; under each answer you can open “A better way”.',
     'Part 2 · 话题卡': 'Part 2 · Cue cards', '准备 1 分钟（可以记关键词），时间到自动开始录音，最多说 2 分钟。': '1 minute to prepare (notes allowed), then recording starts by itself. Speak for up to 2 minutes.',
     '没有这个练习。': 'No such practice.',
     // ielts_speaking.PART2: the cue cards' names
@@ -44,19 +44,21 @@
     // 46-ielts.js: the feedback
     '估计分、点评和示范回答由 AI 生成，不是官方成绩': 'Scores, comments and model answers are AI-generated, not official',
     '约 {n}': '≈{1}', '总体估计': 'Overall estimate', '流利与连贯': 'Fluency', '这次是打字作答，不评发音。': 'Typed answer: pronunciation is not scored.',
-    '示范回答': 'Model answer', '示范回答：{x}': 'Model answer: {1}', '朗读示范': 'Play the model answer', 'AI 写的示范，学说法，不用背': 'AI example to learn from, not to memorize',
+    '示范回答': 'Model answer', 'AI 示范，不代表某个分数': 'AI example, not tied to any score', 'AI 示范，不代表某个分数{x}': 'AI example, not tied to any score{1}', '雅思口语练习': 'IELTS speaking practice', 'AI 估计 {x}': 'AI estimate {1}', '语流估算，不是官方成绩': "Flow's estimate, not an official score", '这次样本不够，不估': 'Too little to estimate this time',
+    '{x}：多说几句再看估计': '{1}: say a bit more to get an estimate', '回答太短': 'Answers too short', '听不清的地方太多': 'Too much was unclear', '上次 AI 估计 {x}': 'Last AI estimate {1}', '{x}上次 AI 估计 {x}': '{1}Last AI estimate {2}',
+    '听起来不太清楚的词：': 'Words that sounded unclear: ', '偏弱': 'Weak', '一般': 'Fair', '清楚': 'Clear', '朗读示范（AI 朗读）': 'Play the example (AI voice)', 'IELTS 是英国文化协会、IDP（IELTS Australia）和剑桥大学英语考评部的注册商标。语流与它们没有关联，练习内容都是语流自编的。': 'IELTS is a registered trademark of the British Council, IDP (IELTS Australia) and Cambridge University Press & Assessment. Flow is not affiliated with them; all practice material is written by Flow.', '示范回答：{x}': 'Model answer: {1}', '朗读示范': 'Play the model answer', 'AI 写的示范，学说法，不用背': 'AI example to learn from, not to memorize',
     '换一个': 'Try another', '再试一次': 'Try again',
     // 46-ielts.js: Part 1
-    '雅思口语 Part 1 · 练习': 'IELTS Speaking Part 1 · Practice', '考官的声音由 AI 合成': 'AI 合成 · AI voice',
-    '考官一题一题问，不会打断你。每题说 2–4 句：先直接回答，再加一个理由或例子。可以说，也可以打字（打字不评发音）。':
+    '雅思口语练习 · Part 1': 'IELTS speaking practice · Part 1', '模拟考官的声音由 AI 合成': 'AI 合成 · AI voice',
+    '模拟考官一题一题问，不会打断你。每题说 2–4 句：先直接回答，再加一个理由或例子。可以说，也可以打字（打字不评发音）。':
       'The examiner asks one question at a time and does not interrupt. Give 2–4 sentences: answer directly, then add a reason or example. Speak or type (typing: no pronunciation score).',
-    '说完再点一次录音键停止，最长 45 秒': 'Tap record again to stop. 45 s max', '考官 · 第 {n} / {n} 题': 'Examiner · Question {1} of {2}',
-    '登录后可以练雅思口语，AI 会听你的回答并给估计分。': 'Sign in to practice IELTS Speaking. The AI listens and estimates your score.',
-    '考官在看你的回答，给四项估计分（约 {n}–{n} 秒）': 'The examiner is scoring your answers on 4 criteria (about {1}–{2} s)',
+    '说完再点一次录音键停止，最长 45 秒': 'Tap record again to stop. 45 s max', '模拟考官 · 第 {n} / {n} 题': 'Mock examiner · Question {1} of {2}',
+    '登录后可以做雅思口语练习，AI 会听你的回答并给估计分。': 'Sign in to practice IELTS Speaking. The AI listens and estimates your score.',
+    '模拟考官在看你的回答，给四项估计分（约 {n}–{n} 秒）': 'The mock examiner is scoring your answers on 4 criteria (about {1}–{2} s)',
     '你的回答（{n} 题）': 'Your answers ({1})', '[听不清]': '[unclear]', '这句可以更好 {x}': 'A better way {1}', '这句可以更好': 'A better way', '先回答一题再看反馈': 'Answer one question first',
     // 46-ielts.js: Part 2
     '{x}；也可以打字作答': '{1}. You can also type your answer',
-    '雅思口语 Part 2 · 练习': 'IELTS Speaking Part 2 · Practice',
+    '雅思口语练习 · Part 2': 'IELTS speaking practice · Part 2',
     '点「开始准备」：1 分钟准备，可以在下面记几个关键词；时间到自动开始录音，最多说 2 分钟，到时间自动停。也可以提前开始、提前结束。尽量说满 1 分钟以上。':
       'Tap “Start preparing” for 1 minute of preparation; jot a few key words below. Recording then starts by itself and stops at 2 minutes. You can start or finish early. Try to speak for at least 1 minute.',
     '开始准备': 'Start preparing', '不方便说话？打字作答（不评发音）': "Can't speak now? Type (no pronunciation score)",
@@ -64,7 +66,7 @@
     '话题卡的 {n} 个要点：': 'Cue card points ({1}): ', '你说的（AI 转写）': 'What you said (AI transcript)', '你说的（AI 转写 · {n}:{n}）': 'What you said (AI transcript · {1}:{2})',
     '正在录音': 'Recording', '你的笔记：': 'Your notes: ', '说完了': "I'm done", '录音太短了。': 'The recording is too short.', '重新开始': 'Start over',
     '准备': 'Preparing', '记几个关键词，例如：cooking · grandma · {n} months · saves money': 'Key words, e.g. cooking · grandma · {1} months · saves money', '提前开始说': 'Start speaking now',
-    '登录后可以练雅思口语，AI 会看你的回答并给估计分。': 'Sign in to practice IELTS Speaking. The AI reads your answer and estimates your score.',
+    '登录后可以做雅思口语练习，AI 会看你的回答并给估计分。': 'Sign in to practice IELTS Speaking. The AI reads your answer and estimates your score.',
     '像说话一样写下你的回答（至少 {n} 个英文词）': 'Write your answer as you would say it (at least {1} words)', '打字作答不评发音，其他三项照常估计': 'No pronunciation score when typing; the other 3 as usual',
     '至少写 {n} 个英文词': 'Write at least {1} English words',
     // sounds.py: the groups' names (the tips stay Chinese)
@@ -105,5 +107,10 @@
     '没有中文释义': 'no Chinese meaning', '没有声音': 'no audio', '暂时放不了': "can't be played yet", '再听一遍': 'Listen again',
     '记下了。': 'Noted.', '记下了：听懂了{x}。': 'Noted: {1}.', '这篇已经听熟了。': 'You know this one now.', '{n} 天后再听一次。': 'Listen again in {1} {1|day|days}.', '记下了，联网后同步。': 'Noted. It syncs when you are online.',
     '背课文': 'Recitation', '背课文 · 第 {n} 段 · {x}': 'Recitation · Paragraph {1} · {2}', '听熟': 'Get to know it', '跟说': 'Say after it', '接下句': 'Next line', '整段背': 'Whole paragraph',
-    '播放': 'Play', '约 {n} 分钟{x}': 'About {1} min{2}', '· 已存到本机，没网也能听': '· Saved on this device, works offline', '这一节 {x}{x}{x}': 'This lesson: {1}{2}{3}', '· 单词 {n} 个': '· {1} {1|word|words}', '· 精听 {n} 句': '· {1} {1|sentence|sentences}', '你导入的文章': 'Your imported text', '这节音频放不了，请再试一次': "This lesson can't be played. Please try again", '对话': 'Dialogue', '这节音频放不了，点「换一节」重新拿一节': "This lesson can't be played. Tap “New lesson” to get another", '第 {n} 句': 'Sentence {1}', '导入的文章 {n} 句': 'Imported text: {1} {1|sentence|sentences}', '· 导入的文章 {n} 句': '· Imported text: {1} {1|sentence|sentences}', '这一节 {x}{x}{x}{x}': 'This lesson: {1}{2}{3}{4}',
+    '播放': 'Play', '约 {n} 分钟{x}': 'About {1} min{2}', '· 已存到本机，没网也能听': '· Saved on this device, works offline', '这一节 {x}{x}{x}': 'This lesson: {1}{2}{3}', '· 单词 {n} 个': '· {1} {1|word|words}', '· 精听 {n} 句': '· {1} {1|sentence|sentences}', '你导入的文章': 'Your imported text', '慢速录音没取到，先用原来的': "Couldn't get the slower recording. Keeping the current one",
+    // 精听's 播放设置 (21-study-listen.js, 内测版): 跟读, 整篇, 段落循环
+    '读一句，停下跟说': 'Read a line, then pause to say it', '整篇': 'Whole text', '读完再来一遍': 'Read it again when done', '段落循环': 'Loop a stretch',
+    '设当前句为起点': 'Start at this sentence', '设当前句为终点': 'End at this sentence', '起点：第 {n} 句': 'Start: sentence {1}', '终点：第 {n} 句': 'End: sentence {1}',
+    '{n}–{n} 句循环': 'Looping {1}–{2}', '段落起点：第 {n} 句，再设终点': 'Start is sentence {1}. Now set the end', '段落循环关了': 'Stretch loop is off',
+    '循环第 {n}–{n} 句，在播放设置里可以取消': 'Looping sentences {1}–{2}. You can turn it off in the play settings', '这节音频放不了，请再试一次': "This lesson can't be played. Please try again", '对话': 'Dialogue', '这节音频放不了，点「换一节」重新拿一节': "This lesson can't be played. Tap “New lesson” to get another", '第 {n} 句': 'Sentence {1}', '导入的文章 {n} 句': 'Imported text: {1} {1|sentence|sentences}', '· 导入的文章 {n} 句': '· Imported text: {1} {1|sentence|sentences}', '这一节 {x}{x}{x}{x}': 'This lesson: {1}{2}{3}{4}',
   });

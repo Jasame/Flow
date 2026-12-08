@@ -66,6 +66,57 @@ def band(v):
     return max(1.0, min(9.0, round(f * 2) / 2))
 
 
+# 区间 (the user, 2026-12-08: a range until the estimates are calibrated; split.md 二 2). One place for speaking and
+# writing (B7's marking imports band_range). BAND_WIDTH: half a band; B7's re-test (ielts/retest.md) may make it 1.0.
+BAND_WIDTH = 0.5
+SPEAKING_KIND, WRITING_KIND = 'ielts', 'ielts-writing'  # next_skill_events.kind of each, score = band / 9
+THIN_WORDS = 30          # fewer words than this in what was said (or typed): too little to estimate
+THIN_UNCLEAR = 3         # this many [听不清] (and as many as one in eight words): too unclear to estimate
+THIN = {'short': '回答太短', 'unclear': '听不清的地方太多'}  # why: the page says 「这次样本不够，不估」 and this
+
+
+def band_range(raw):
+    """An estimate as a range [lo, hi], BAND_WIDTH wide, on the cautious side: hi is raw rounded up to a half band,
+    lo = hi - BAND_WIDTH (6.5 -> [6.0, 6.5], 6.6 -> [6.5, 7.0]); None when there is no estimate."""
+    try:
+        f = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if f != f:
+        return None
+    f = max(1.0, min(9.0, f))
+    hi = math.ceil(f * 2 - 1e-9) / 2
+    lo = max(1.0, hi - BAND_WIDTH)
+    if lo == hi:
+        hi = min(9.0, lo + BAND_WIDTH)
+    return [lo, hi]
+
+
+def recent_range(c, uid, skill):
+    """The learner's recent level in a skill ('speaking' or 'writing'): the middle one of the last three estimates, as a
+    range; None before the first."""
+    kind = {'speaking': SPEAKING_KIND, 'writing': WRITING_KIND}.get(skill)
+    if not uid or not kind:
+        return None
+    xs = sorted(r[0] * 9 for r in c.execute('SELECT score FROM next_skill_events WHERE user_id=? AND kind=? ORDER BY created DESC LIMIT 3', (uid, kind)))
+    return band_range(xs[len(xs) // 2]) if xs else None
+
+
+def thin(text):
+    """Why there is too little to estimate from (a key of THIN), or ''."""
+    t = text or ''
+    unclear = t.count('[听不清]')
+    words = len(nx.WORD.findall(t.replace('[听不清]', ' ')))
+    if unclear >= THIN_UNCLEAR and unclear * 8 >= words:
+        return 'unclear'
+    return 'short' if words < THIN_WORDS else ''
+
+
+def p_level(b):
+    """Pronunciation is not given a band on the page (the user, 2026-12-08): 偏弱 / 一般 / 清楚."""
+    return None if b is None else '偏弱' if b < 5.5 else '一般' if b < 7 else '清楚'
+
+
 def overall(bands):
     """The mean of the criteria given, rounded the way IELTS rounds the overall speaking band (.25 and .75 go up)."""
     xs = [b for b in bands.values() if b is not None]
@@ -88,12 +139,12 @@ def listing(c, uid):
     if uid:
         for r in c.execute("SELECT pack, score, created FROM next_skill_events WHERE user_id=? AND kind='ielts' ORDER BY created", (uid,)):
             last[r['pack']] = round(r['score'] * 18) / 2  # the overall band was logged as band / 9
-    p1 = [{'id': k, **_names(v), 'questions': list(v[2]), 'last': last.get(pack_id(1, k))} for k, v in PART1.items()]
-    p2 = [{'id': k, 'title': v[0], 'task': v[1], 'points': list(v[2]), 'last_point': v[3], 'last': last.get(pack_id(2, k))} for k, v in PART2.items()]
+    p1 = [{'id': k, **_names(v), 'questions': list(v[2]), 'last': last.get(pack_id(1, k)), 'last_range': band_range(last.get(pack_id(1, k)))} for k, v in PART1.items()]
+    p2 = [{'id': k, 'title': v[0], 'task': v[1], 'points': list(v[2]), 'last_point': v[3], 'last': last.get(pack_id(2, k)), 'last_range': band_range(last.get(pack_id(2, k)))} for k, v in PART2.items()]
     # the ones not done yet first (in the file's order), then the ones done (as the bank grows, a learner meets new ones)
     p1.sort(key=lambda x: x['last'] is not None); p2.sort(key=lambda x: x['last'] is not None)
     return {'part1': p1, 'part2': p2, 'criteria': [{'id': k, 'title': zh, 'en': en} for k, zh, en in CRITERIA],
-            'notice': NOTICE, 'prep': PREP_SECONDS, 'talk': TALK_SECONDS, 'done': len(last)}
+            'notice': NOTICE, 'prep': PREP_SECONDS, 'talk': TALK_SECONDS, 'done': len(last), 'recent': recent_range(c, uid, 'speaking')}
 
 
 def for_ielts(c, uid, prof):
@@ -139,8 +190,9 @@ def _room(n):
     return n * 2 if ai_lang.en() else n
 
 
-def _feedback(raw, spoken, valid):
-    """The four criteria as given by the AI, checked; pronunciation only when something was heard."""
+def _feedback(raw, spoken, valid, said=''):
+    """The four criteria as given by the AI, checked; pronunciation only when something was heard. said: what the
+    learner said or typed, to tell when it is too little to estimate (then no range at all, and why)."""
     from output_service import _fixes
     if not isinstance(raw, dict) or not isinstance(raw.get('bands'), dict):
         raise __import__('lab_service').Shape('bands_missing')
@@ -153,8 +205,19 @@ def _feedback(raw, spoken, valid):
     crit = []
     for k, zh, en in CRITERIA:
         n = notes.get(k) if isinstance(notes.get(k), dict) and bands[k] is not None else {}  # nothing heard: no notes on sounds
-        crit.append({'id': k, 'title': zh, 'en': en, 'band': bands[k], 'good': _clean(n.get('good') or '', 0, _room(200)), 'next': _clean(n.get('next') or '', 0, _room(200))})
-    return {'overall': overall(bands), 'criteria': crit, 'summary': _clean(raw.get('summary') or '', 0, _room(400)),
+        row = {'id': k, 'title': zh, 'en': en, 'band': bands[k], 'good': _clean(n.get('good') or '', 0, _room(200)), 'next': _clean(n.get('next') or '', 0, _room(200))}
+        if k == 'p':  # a word for it and the words that were unclear, never a band
+            pw = raw.get('p_words') if isinstance(raw.get('p_words'), list) and bands['p'] is not None else []
+            row.update(range=None, level=p_level(bands['p']), words=[w.strip()[:30] for w in pw if isinstance(w, str) and nx.WORD.search(w)][:3])
+        else:
+            row['range'] = band_range(bands[k])
+        crit.append(row)
+    why = thin(said)
+    if why:
+        for row in crit:
+            row['range'] = None; row['level'] = None if row['id'] == 'p' else row.get('level')
+    whole = overall(bands)
+    return {'overall': whole, 'range': None if why else band_range(whole), 'thin': why, 'thin_text': THIN.get(why, ''), 'criteria': crit, 'summary': _clean(raw.get('summary') or '', 0, _room(400)),
             'fixes': _fixes(raw.get('fixes'), valid)[:4], 'model': _clean(raw.get('model') or '', 0, 1600),
             'spoken': bool(spoken), 'notice': NOTICE}
 
@@ -164,7 +227,7 @@ SYSTEM_FEEDBACK = ('你是有经验的雅思口语考官，按雅思口语公开
                    'Pronunciation）。这是练习，不是正式考试：每项给你估计的分数（1–9，可以用 .5），不要说这是官方成绩，也不要因为话题难易加减分。'
                    '口音本身不扣分，只看是否清楚、能否让人轻松听懂。每项写一句做得好的（good）和一句最该提高、具体能做的（next），都用中文。'
                    '改出最影响分数的语言错误（最多 4 条）。只评学习者实际说的内容，不要编造。只输出 JSON。')
-FEEDBACK_JSON = ('"bands":{"fc":分数,"lr":分数,"gra":分数,"p":分数或 null},"notes":{"fc":{"good":"中文","next":"中文"},"lr":{…},"gra":{…},"p":{…}},'
+FEEDBACK_JSON = ('"bands":{"fc":分数,"lr":分数,"gra":分数,"p":分数或 null},"p_words":[发音最不清楚的词，最多 3 个英文词，没有或没听录音就是 []],"notes":{"fc":{"good":"中文","next":"中文"},"lr":{…},"gra":{…},"p":{…}},'
                  '"summary":"两三句中文总评，先说优点","fixes":[' + '{"from":"学习者原话片段","to":"改后片段","why":"简短中文原因","node":null}' + ']')
 
 
@@ -181,7 +244,7 @@ def answer(c, uid, data):
     question = PART1[topic][2][q]
     system = ('你在陪一位中国学习者练雅思口语 Part 1。考官问了一个问题，学习者刚回答。' +
               ('先忠实转写录音里学习者说的英文，听不清的部分写 [听不清]，不要补全。' if audio else '') +
-              '然后：better 是在学习者原意上更自然、更像 7 分的回答（英文，1–3 句，保留原意和内容，不要另编经历），why 用一句' + ai_lang.word() + '说明主要改了什么；'
+              '然后：better 是在学习者原意上更自然、更地道的回答（英文，1–3 句，保留原意和内容，不要另编经历），why 用一句' + ai_lang.word() + '说明主要改了什么；'
               '回答已经很好就给 null。note 是留给最后评分用的简短' + ai_lang.word() + '记录：流利度、语法、用词' + ('、发音（只写有把握的）' if audio else '') +
               '各一两个具体观察。只输出 JSON。')
     user = ('考官的问题：' + question + ('\n\n学习者的回答是一段录音。' if audio else '\n\n学习者的回答：' + text) +
@@ -223,7 +286,7 @@ def part1_feedback(c, uid, data):
             '\n\n输出 JSON：{' + feedback_json() + ',"model":"示范回答（英文）","model_q":示范回答针对的问题序号（从 1 开始）}')
 
     def convert(raw):
-        out = _feedback(raw, spoken, valid)
+        out = _feedback(raw, spoken, valid, ' '.join(a['text'] for a in ans))
         mq = raw.get('model_q')
         out['model_q'] = qs[mq - 1] if isinstance(mq, int) and 1 <= mq <= len(qs) else ''
         out['answered'] = len(rows)
@@ -254,14 +317,15 @@ def part2_talk(c, uid, data):
     long_turn = (f'学习者准备了 1 分钟，然后说了 {secs} 秒（要求 1–2 分钟，考官 2 分钟时会打断；明显不到 1 分钟、说不下去会影响流利与连贯）。'
                  if spoken else '学习者没有录音，是打字作答的（这时不评发音、不看时长）。')
     system = system_feedback() + ('先忠实转写录音（transcript），听不清的部分写 [听不清]，不要补全。' if spoken else '这次是打字作答，p 填 null。') + \
-        '看学习者有没有覆盖话题卡上的要点、能不能连贯地展开。最后给一段同一张话题卡的示范回答（model，英文，约 180–220 词，7 分左右，用学习者学得会的说法）。'
+        '看学习者有没有覆盖话题卡上的要点、能不能连贯地展开。最后给一段同一张话题卡的示范回答（model，英文，约 180–220 词，用学习者学得会的说法，不要写它值多少分）。'
     user = ('雅思口语 Part 2 · 话题卡：\n' + card_text(card) + '\n\n' + long_turn +
             ('' if spoken else '\n\n学习者的回答：\n' + text) +
             '\n\n输出 JSON：{' + ('"transcript":"转写",' if spoken else '') + feedback_json() + ',"covered":[话题卡 4 个要点各有没有讲到，true/false],"model":"示范回答（英文）"}')
 
     def convert(raw):
-        out = _feedback(raw, spoken, valid)
-        out['transcript'] = __import__('lab_service').mheard(raw.get('transcript'), 3000) if spoken else text
+        heard = __import__('lab_service').mheard(raw.get('transcript'), 3000) if spoken else text
+        out = _feedback(raw, spoken, valid, heard)
+        out['transcript'] = heard
         cov = raw.get('covered') if isinstance(raw.get('covered'), list) else []
         out['covered'] = [bool(x) for x in cov[:4]] if len(cov) >= 4 else None
         out['seconds'] = secs if spoken else None
@@ -279,8 +343,8 @@ def _record(c, uid, result, status, pack):
     if status != 200 or result.get('replayed'):
         return result, status
     r = result['result']
-    if r.get('overall') is not None:
-        sk.log(c, uid, 'speaking', 'ielts', r['overall'] / 9, cefr(r['overall']), pack, commit=False)
+    if r.get('overall') is not None and not r.get('thin'):  # too little to estimate: no level recorded
+        sk.log(c, uid, 'speaking', SPEAKING_KIND, r['overall'] / 9, cefr(r['overall']), pack, commit=False)
     sk.mistakes_from_changes(c, uid, r['fixes'], r.get('transcript') or '', 'speaking', pack, request_id=str(result.get('request_id') or ''), kind='ielts')
     c.commit()
     return result, status

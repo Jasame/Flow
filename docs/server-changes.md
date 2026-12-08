@@ -52,6 +52,25 @@
 - **撤回**：把 `/etc/flow-beta.env` 里的 `FLOW_PRON_LOCAL=1` 那一行按行删掉（不要拿备份整份覆盖），重启 `flow-beta`；
   `systemctl disable --now flow-pron`；删 `/etc/systemd/system/flow-pron.service`；要全部清掉再删 `/opt/b7-pron`。
 
+### 12:1x · 香港：系统日志加上限，apt 定期清缓存
+
+- **改了什么**（用户在语流 A1 选了「两个都改（推荐）」）：
+  - `/etc/systemd/journald.conf.d/50-flow-size.conf`（新文件）设 `SystemMaxUse=300M`，重启 `systemd-journald` 后系统日志从 696 MB 降到 199 MB，以后不再无限涨；
+  - `/etc/apt/apt.conf.d/52-flow-autoclean`（新文件）把 `CleanInterval` 和 `AutocleanInterval` 都设成 7（盖过 `10periodic` 里的 0），apt 的缓存每周自动清。
+- **谁、为什么**：语流 A1，起因是盘用到了 91%（见下面 12:0x 那条）。flow 和 flow-beta 一直在跑，盘剩 11 GB。
+- **撤回**：删掉这两个文件，再重启 `systemd-journald`。
+
+### 12:0x · 香港：存储清理（A 类，腾出约 7.6 GB）
+
+- **起因**：香港的盘只剩 3.6 GB（用了 91%）。清单在语流 A0 的共享笔记里；用户在语流 A0 回复「A 类删，B 类不动（推荐）」，语流 A1 执行。
+- **删掉的**：
+  - 发版时从 GitHub 拉下来的旧工作目录：`pull-beta-*` 212 个、`pull-*` 21 个，两类都只留最新 2 个（回退只用 `backup-pull-*`，核对过 `flow-pull-rollback.sh`）；
+  - 旧装包里的 tar（`narration-content1/2`、`narration-serials`、`narration-serials-bundle`、`flow-audio-packs`、`words-b`），装包脚本和 `SHA256SUMS` 留着，母本都在 Mac 的 `~/Flow-media`；
+  - apt 缓存、`/root/.cache/pip`，以及 snap core20 的停用版本。
+- **结果**：可用空间从 3.6 GB 涨到 11 GB（用量 91% → 72%）；删的时候锁住了两个 autodeploy，避免和正在跑的发版撞上。删除清单在 `/root/claude-ops/cleanup-a-20261202.txt`。
+- **没动的**：B 类全部、lxd、语流 B7 的临时文件、别人在 `/root/claude-tmp` 里的文件。系统日志当时压到 200M 一个字节也没腾出来（全是正在写的文件），靠上面的 journald 上限解决。
+- **撤回**：删掉的是缓存、旧工作目录和有母本的包，不用撤回；需要时按 tag 重新拉。
+
 ### 11:40 · 香港 · 正式版：每日备份的脚本热修，不再打包 audio/
 
 - **起因**：12-02 03:16 那份正式版每日备份的源码包有 2.2 GB（原来 0.7 GB），因为把整个 `audio/`（装了慢速朗读以后更大）也打进去了，
@@ -61,7 +80,7 @@
 - **谁、为什么**：语流 A1。用户在 A1 选了「先热修正式版备份脚本（推荐）」；今天那份 2.2 GB 的备份没删。
 - **备份**：原文件在 `/root/claude-ops/backup-ops-py-20261202-114050/ops.py`。
 - **撤回**：把备份的内容写回 `/www/wwwroot/flow/ops.py`。
-- **后面**：#646 11:52 合进 main，之后发的正式版自带这个改动；12-03 03:15 那次备份要核对实际大小和盘的余量（语流 A1）。
+- **后面**：#646 11:52 合进 main；16:29 正式版 r42 装上以后，`ops.py` 换成了 main 上的版本（跳过 `audio/` 和只留 20 份两条都在），这个热修已经被正式代码取代。12-03 03:15 那次备份要核对实际大小和盘的余量（语流 A1）。
 
 ### 11:36 · 香港：专四听写录音（180 个文件）
 
