@@ -2,6 +2,7 @@
      73-report.js 86-share.js 11-progress.js 83-feedback.js 82-class.js 08-intro.js 81-me.js); docs/english-ui.md has the terms ---------- */
   enTable({
     // 82-class.js 让老师看到我练没练 (第一期, the 内测版)
+    '这周的全班数字暂不显示。': "This week's class numbers aren't shown for now.",
     '先选一下年龄段，老师才能看到你。': 'Choose your age band first, then your teacher can see you.',
     '自己同意了的同学：称呼，以及每周学过没有、本周练练过没有': "Students who agreed: their name, and whether they studied and did this week's practice each week",
     '任何学生写的内容、作业、答题和分数，学了多久、错了什么': "Any student's writing, work, answers and scores, how long they studied or what they got wrong",

@@ -455,6 +455,15 @@ def member_week(c, uid, now=None):
     today, monday = _end(now) - DAY, _monday(now)[1]
     members = _members(c, k)
     out = {'week': _week(c, k, now, today, uid), 'ready': len(members) >= MIN}
+    # 让老师看到我练没练 (D2, 2026-12-08): the class's numbers here, less the teacher's list, would tell about the ones who
+    # have it off. So they show only when that tells nothing: none have it off, or MIN or more do (the teacher's page shows
+    # those as a number of its own). With 1 to MIN-1 off, the class line is held back, without saying why.
+    off = len(members) - len(visible_ids(c, k, members))
+    if out['ready'] and 0 < off < MIN:
+        out['paused'] = True
+        if out['week']:
+            out['week'].pop('practised', None)
+        return out
     if out['ready']:
         out['studied'] = count(_studied(c, k, monday, today), len(members)) if today > monday else None
     return out

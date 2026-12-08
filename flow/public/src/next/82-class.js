@@ -95,6 +95,7 @@
   function classWeekMember(m, min) {
     const w = m.week;
     const nums = !m.ready ? `<p class="small muted">班里满 ${min} 人以后，这里会显示全班这周的情况。</p>`
+      : m.paused ? '<p class="small muted">这周的全班数字暂不显示。</p>'
       : `<p class="small">${m.studied ? `这周${classCount(m.studied, '学过')}` : '这周的数字明天起显示'}</p>${w ? `<p class="small">${w.practised ? `本周练${classCount(w.practised, '练过')}` : '本周练的数字明天起显示'}</p>` : ''}
         <p class="tiny muted">只算到昨天，看不到任何人的名字和记录。</p>`;
     return `<div class="card flat stack-s cls-week"><b>这周</b>

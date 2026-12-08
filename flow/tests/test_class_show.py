@@ -104,6 +104,27 @@ class ShowTests(Classes):
         self.assertEqual(self.teach(cid)['roster'], [])
         self.assertEqual(self.teach(cid)['hidden'], 5)  # 5 members: how many have it off may show
 
+    def test_classmates_see_the_class_numbers_only_when_they_tell_nothing_about_those_with_it_off(self):
+        self.on()
+        cid, code, names, ids = self.klass(10)
+        for u in ids:
+            self.step(u, MON + DAY)
+        with app.db() as c:
+            mine = lambda: cs.member_week(c, ids[0], now=WED)
+            self.assertEqual(mine()['studied'], {'key': 'all'})          # 10 off (nobody shown): as before
+            for n in names[:7]:
+                self.me(n, '/api/next/class/show', {'on': True})
+            m = mine()                                                  # 3 off: the class line held back
+            self.assertTrue(m.get('paused')); self.assertNotIn('studied', m)
+            for n in names[7:]:
+                self.me(n, '/api/next/class/show', {'on': True})
+            m = mine()                                                  # 0 off: the list tells it all anyway
+            self.assertFalse(m.get('paused')); self.assertEqual(m['studied'], {'key': 'all'})
+            for n in names[:5]:
+                self.me(n, '/api/next/class/show', {'on': False})
+            m = mine()                                                  # 5 off: shown as a number on the teacher's page too
+            self.assertFalse(m.get('paused')); self.assertEqual(m['studied'], {'key': 'all'})
+
     def test_a_week_without_a_pick_has_no_practice_column(self):
         self.on()
         cid, code, names, ids = self.klass(5)
