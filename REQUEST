@@ -1,3 +1,3 @@
-09ba90c4394ba11966f82c7716edb6fbae43d90b 49df3b4c64482dbd7ee47f573b501ca4ee7a39c6ca3fd1fbe4473b6fa34e8e19 e2e light ref=build-f97a2fb72dd9 tag=b253 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
-# b253 main: Merge pull request #714 from Jasame/ai-label-cards = build of f97a2fb72dd9
+bd8e8dd66837f89940b1558293c5e8520c12d22a f0a923189c1c810734b22c5f8c47214aef7f07cd375626b403595d3568b8d7d6 e2e light ref=build-3a84b2e80c4d tag=b254 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
+# b254 main: Merge pull request #724 from Jasame/m1-mail = build of 3a84b2e80c4d
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
