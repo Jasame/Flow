@@ -2073,3 +2073,10 @@
   - #714 单词页面：AI 写的意思标「AI 生成」（单词、听和说、开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 13 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48058639779
+
+### b254 · 2026-12-08 20:46
+- main `3a84b2e`，构建 `bd8e8dd`
+- 新合并的 PR（自 b253 起）：
+  - #724 今日：「绑定邮箱」那一行，「去绑定」和关闭 ✕ 拉开距离（网站其他）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48062805026
