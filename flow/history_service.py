@@ -59,7 +59,7 @@ TYPE_SQL = {'speaking': "(kind IN ('next-dialog','next-ielts','next-shadow','nex
                        " OR (kind='next-writing' AND skill NOT IN ('speaking','translation')))",
             'translation': "(kind='next-translate' OR (kind='next-writing' AND skill='translation'))"}
 
-LABELS = {'scene': ('口语情景', 'Speaking scene'), 'dialog': ('对话', 'Dialogue'), 'ielts': ('雅思口语', 'IELTS speaking'),
+LABELS = {'scene': ('口语情景', 'Speaking scene'), 'dialog': ('对话', 'Dialogue'), 'ielts': ('雅思口语练习', 'IELTS speaking practice'),
           'retell': ('复述', 'Retelling'), 'essay': ('作文批改', 'Essay feedback'), 'translate': ('翻译', 'Translation'),
           'rewrite': ('仿写', 'Rewriting'), 'shadow': ('跟读', 'Shadowing'),
           'say': ('单词读音', 'Word sounds'), 'two': ('听两句答一句', 'Two lines, one reply'), 'assess': ('能力测评', 'Skill test'), 'exam': ('考试练习', 'Exam practice'),
