@@ -2058,3 +2058,10 @@
   - #713 查词候选框改成实色白块，不再被下面的内容盖住；测试拦住没定义的 CSS 变量（单词）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48045333853
+
+### b252 · 2026-12-08 20:07
+- main `fa2f326`，构建 `9dcb34f`
+- 新合并的 PR（自 b251 起）：
+  - #720 口语路线：「AI生成」跟在标题后面，不再单独占一行（听和说、AI）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48056262084
