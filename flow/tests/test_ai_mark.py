@@ -30,12 +30,12 @@ class AiMarkTests(unittest.TestCase):
         self.assertIn('function aiTag(tip)', head)
         self.assertIn('function aiPartner()', head)
         self.assertIn('function aiMark(note)', head)
-        # 2026-12-08 (the user: 「去掉所有ai标识，改更简洁的方式」): one small 「AI」, what it means in its title / aria-label
+        # 2026-12-08 (the user: 「去掉所有ai标识，改更简洁的方式」): one small grey badge, what it means in its title / aria-label
         # the badge itself says 「AI生成」 / 「AI合成」 (D2: 「AI」 alone is not enough); the sentence is in its title and aria-label
         self.assertIn("zhEn('AI生成', 'AI-generated')", head)
         self.assertIn("zhEn('AI合成', 'AI-generated')", head)  # English: one word for both (D2, #710)
         self.assertIn('title="${esc(tip)}"', head)
-        # synthesized voices (2026-11-25): one grey line where they play, a faint 「AI」 on each of many speakers
+        # synthesized voices: the 「AI合成」 badge where they play, a faint 「AI」 on each of many speakers
         self.assertIn('function aiVoiceNote(text, tag, cls)', head)
         self.assertIn('function aiBadge()', head)
         css = (SRC / '99-ai-mark.css').read_text(encoding='utf-8')
@@ -61,7 +61,7 @@ class AiMarkTests(unittest.TestCase):
         self.assertEqual(missing, [], '这些页面会放合成的声音，但没有「AI 合成」提示（aiVoiceNote）')
 
     def test_what_the_voice_line_says(self):
-        """Each line says 「AI」 and 「合成」, or 「AI 朗读」 (B7); the old pill by every button is gone."""
+        """Each aiVoiceNote call names the voice (「AI」 and 「合成」, or 「AI 朗读」, kept as the code's note; the badge says 「AI合成」)."""
         said = []
         for part in sorted(SRC.glob('*.js')):
             text = part.read_text(encoding='utf-8')
@@ -72,7 +72,7 @@ class AiMarkTests(unittest.TestCase):
         self.assertGreater(len(said), 15)
         css = (SRC / '99-ai-mark.css').read_text(encoding='utf-8')
         size = re.search(r'\.ai-mark,\.ai-voice-note\{[^}]*font:\d+ (\d+)px', css)
-        self.assertTrue(size and int(size.group(1)) >= 12, 'the 「AI」 is at least 12px')
+        self.assertTrue(size and int(size.group(1)) >= 12, 'the 「AI生成」 / 「AI合成」 badge is at least 12px')
         badge = re.search(r'\.ai-badge\{[^}]*font:\d+ (\d+)px', css)
         self.assertTrue(badge and int(badge.group(1)) >= 10, 'the badge is at least 10px')
 

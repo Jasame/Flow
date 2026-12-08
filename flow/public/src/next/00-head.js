@@ -47,7 +47,8 @@
   // enough for a simulated person and a synthetic voice); the messages after it need no badge each
   function aiPartner() { return `<div class="ai-line ai-partner">${aiTag()}<span>${zhEn('对面是 AI，不是真人；声音由 AI 合成。', 'You are talking with AI, not a person; the voice is made by AI.')}</span></div>`; }
   // the bubble: a tap (or Enter) on a 「AI」 shows what it stands for under it for a few seconds; one at a time. Inside a link
-  // or a button the tap stays theirs (经规范检查 opens its guide section; the title still says it on a computer).
+  // a button or a <summary> the tap stays theirs (经规范检查 opens its guide section, 这句可以更好 opens; the title still says
+  // it on a computer).
   (function aiTips() {
     let tip = null, timer = 0;
     const hide = () => { if (tip) { tip.remove(); tip = null; } clearTimeout(timer); };
@@ -62,7 +63,7 @@
       tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(y) + 'px';
       timer = setTimeout(hide, 5000);
     };
-    const chip = t => { const el = t && t.closest && t.closest('.ai-mark,.ai-voice-note'); return el && !el.parentElement.closest('a,button') ? el : null; };
+    const chip = t => { const el = t && t.closest && t.closest('.ai-mark,.ai-voice-note'); return el && !el.parentElement.closest('a,button,summary') ? el : null; };
     document.addEventListener('click', e => { const el = chip(e.target); if (!el) { hide(); return; } e.preventDefault(); e.stopPropagation(); if (tip && tip.textContent === el.getAttribute('title')) hide(); else show(el); }, true);
     document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); else if (e.key === 'Enter') { const el = chip(e.target); if (el) { e.preventDefault(); show(el); } } });
     addEventListener('scroll', hide, { passive: true }); addEventListener('hashchange', hide);
