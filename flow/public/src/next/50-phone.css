@@ -26,7 +26,7 @@
   .row.center .btn{flex:1 1 auto}
 }
 /* keyboard open on phones: handled by body.typing (see the end of this file); a height rule also hid the tabs in landscape */
-#dn,#rt{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}#rt{grid-template-columns:repeat(4,minmax(0,1fr))}
+#dn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#rt{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}  /* 每天新词 three to a row (P1) */
 #dn .chip,#rt .chip{padding:8px 0;text-align:center}
 .mean-a,.mean-q{text-align:left;max-width:32em;margin:0 auto;width:fit-content}
 

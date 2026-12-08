@@ -911,17 +911,25 @@ def run_device(pw, dev, opts):
       basis: !!document.querySelector('#view [data-book=tem4] ~ details.basis > summary'),
       wide: [...document.querySelectorAll('#view .bookc, #view details.basis')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length})""")
     check(dev, 'plan: books grouped 按词频 → 中学 → 大学 → 英语专业 → 出国 → 学术与职场, then 自己的词表',
-          pick['groups'] == ['按词频', '中学英语', '大学英语', '英语专业', '出国留学', '学术与职场', '自己的词表'], pick['groups'])
+          pick['groups'] == ['按词频', '中学英语', '大学英语', '英语专业', '出国留学', '学术与职场'], pick['groups'])
     check(dev, 'plan: 专四 and 专八 from the data file, with a word count and a 怎么来的 note, inside the width',
           pick['tem'] == ['tem4', 'tem8'] and pick['count'] == '30 词' and pick['basis'] and not pick['wide'], pick)
-    fold = pg.evaluate("() => ({hidden: document.getElementById('allBooks').hidden, now: document.getElementById('bookNow').textContent, imp: !!document.getElementById('impBook') && document.getElementById('impBook').offsetParent !== null})")
-    check(dev, 'plan: the book list is folded; the chosen book is named on top, the word-list import stays in view', fold['hidden'] and '已选《' in fold['now'] and fold['imp'], fold)
-    pg.click('#moreBooks')
-    check(dev, 'plan: 换一本 opens every book', pg.is_visible('[data-book=tem4]') and pg.text_content('#moreBooks') == '收起')
+    # 减负 (P1): one white card of two rows on top; 词书 opens the layer of exams and books (open at once on a first plan)
+    fold = pg.evaluate("""() => ({hidden: document.getElementById('bookLayer').hidden, now: document.getElementById('bookNow').textContent,
+      imp: !!document.getElementById('impBook') && document.getElementById('impBook').offsetParent !== null,
+      chips: [...document.querySelectorAll('#view .chip')].filter(e => e.offsetParent !== null).length})""")
+    check(dev, 'plan: the chosen book is named on the top row (《…》 · N 词), the word-list import beside it',
+          fold['now'].startswith('《') and ' · ' in fold['now'] and fold['imp'], fold)
+    if fold['hidden']:
+        check(dev, 'plan: with the layer closed, at most 14 chips are in view (were 18 and more)', fold['chips'] <= 14, fold)
+        pg.click('#bookRow')
+    check(dev, 'plan: 词书 opens every book', pg.is_visible('[data-book=tem4]') and pg.get_attribute('#bookRow', 'aria-expanded') == 'true')
     pg.click('[data-book=tem4]')
     sel = pg.evaluate("""() => ({pressed: [...document.querySelectorAll('#view [data-book][aria-pressed=true]')].map(b => b.dataset.book),
       tag: getComputedStyle(document.querySelector('#view [data-book=tem4] .bk-on')).display, now: document.getElementById('bookNow').textContent})""")
     check(dev, 'plan: choosing 专四 marks only that card 已选 and names it', sel['pressed'] == ['tem4'] and sel['tag'] != 'none' and '专四词汇' in sel['now'], sel)
+    own = pg.evaluate("""() => ({card: (document.querySelector('#view [data-book=tem4] .bk-own') || {}).textContent, top: document.getElementById('bookNote').textContent})""")
+    check(dev, 'plan: 专四 says 「不是官方词表」 on its card and under the top row, without a tap', own['card'] == '语流自编，不是官方词表' and '不是官方词表' in own['top'], own)
     goal = lambda: pg.evaluate("""() => ({goal: [...document.querySelectorAll('#goal [aria-pressed=true]')].map(b => b.textContent.trim()),
       book: [...document.querySelectorAll('#view [data-book][aria-pressed=true]')].map(b => b.dataset.book), now: document.getElementById('bookNow').textContent})""")
     g = goal()
@@ -942,8 +950,16 @@ def run_device(pw, dev, opts):
         pg.click('#savePlan'); pg.wait_for_function("() => location.hash === '#/cards'", timeout=5000); settle(pg)
         check(dev, 'plan: a 专四 plan is saved and the 单词 page shows it', '《专四词汇》' in (pg.text_content('#view .vtoday') or ''))
         go(pg, '#/vocab/plan')
+    pg.click('#dnMine')
+    dn = pg.evaluate("() => ({row: !document.getElementById('dnOwnRow').hidden, focus: document.activeElement && document.activeElement.id, on: document.getElementById('dnMine').getAttribute('aria-pressed')})")
+    check(dev, 'plan: 自己定 shows its number field (only then) and puts the cursor in it', dn['row'] and dn['focus'] == 'dnOwn' and dn['on'] == 'true', dn)
+    pg.click('#dn [data-v="10"]')
+    check(dev, 'plan: a count chip folds 自己定 away again', pg.evaluate("() => document.getElementById('dnOwnRow').hidden && document.getElementById('dnMine').getAttribute('aria-pressed') === 'false'"))
+    if pg.evaluate("() => !!document.getElementById('wmMore') && !document.getElementById('wmMore').hidden"):
+        pg.click('#wmMore')
+        check(dev, 'plan: 更多 shows the other word times', pg.evaluate("() => [...document.querySelectorAll('#wm [data-more]')].every(e => e.offsetParent !== null)"))
     pg.click('#impBook'); pg.wait_for_selector('#impText', timeout=4000)
-    check(dev, 'plan: the 导入老师给的词表 entry opens the word-list import', pg.is_visible('#impText'))
+    check(dev, 'plan: the 自己的词表 row opens the word-list import', pg.is_visible('#impText'))
     pg.evaluate("document.querySelector('#sheet [data-close]').click()")
     go(pg, '#/import')
     check(dev, 'import: a topic can be chosen', pg.evaluate("() => document.querySelectorAll('#impF select[name=theme] option').length") >= 7)
@@ -4504,7 +4520,7 @@ def sprint_run(pw):
                 day = china()
                 ctx2, other, errs2 = context(390, 844, True)  # its own context: a fixed clock holds for all of one
                 other.clock.set_fixed_time(time.time() + off * 86400)
-                other.goto(BASE + '/#/vocab/plan'); other.reload(wait_until='load'); other.wait_for_selector('#pxRow:not([hidden])', timeout=8000); other.wait_for_timeout(300)
+                other.goto(BASE + '/#/vocab/plan'); other.reload(wait_until='load'); other.wait_for_selector('#pxRow:not([hidden])', state='attached', timeout=8000); other.wait_for_timeout(300)
                 seen = other.evaluate("() => ({hint: document.getElementById('pxHint').textContent, min: document.getElementById('pxDate').min, device: new Date().toLocaleDateString('sv-SE')})")
                 go(other, '#/me'); other.click('#meExam'); other.wait_for_selector('#egSave')
                 seen['sheet'] = other.get_attribute('#egIn', 'min')
@@ -6405,7 +6421,7 @@ def backlog_run(pw):
         wmh = pg.text_content('#wmHint') or ''
         fit = pg.get_attribute('#wmFit', 'data-n')
         check(dev, 'plan: more than the day\'s word time says the minutes and offers the number that fits, one tap away',
-              '连新词约' in hint and '按单词每天 15 分钟' in wmh and '比 15 分钟多' in wmh and pg.is_visible('#wmFit') and not pg.is_visible('#dnTen'), (hint, wmh))
+              '一个月后每天约' in hint and '按单词每天 15 分钟' in wmh and '比 15 分钟多' in wmh and pg.is_visible('#wmFit') and not pg.is_visible('#dnTen'), (hint, wmh))
         pg.click('#wmFit'); pg.wait_for_timeout(200)
         check(dev, 'plan: after the tap, that number is chosen and the offer is gone',
               fit and pg.input_value('#dnOwn') == fit and not pg.is_visible('#wmFit'), (fit, pg.input_value('#dnOwn'), pg.text_content('#wmHint')))
@@ -7217,7 +7233,9 @@ def english_exam_walk(pw):
         go(pg, '#/me'); state(pg, 'me', 'CET-4' in said(pg, '#meExamV'), shot=False)
         pg.click('#meExam'); pg.wait_for_selector('#egSave'); state(pg, 'sheet')
         pg.click('#sheetCard [data-close]'); pg.wait_for_selector('#egSave', state='hidden')
-        go(pg, '#/vocab/plan'); pg.wait_for_selector('#pxDate')
+        go(pg, '#/vocab/plan'); pg.wait_for_selector('#bookRow')
+        pg.evaluate("() => { const b = document.getElementById('bookRow'); if (b.getAttribute('aria-expanded') !== 'true') b.click(); }")  # the exams are in 词书's layer
+        pg.wait_for_selector('#pxDate')
         for name, days in (('far', 300), ('near', 30), ('close', 5), ('today', 0), ('past', -4), ('none', None)):
             pg.evaluate("""d => { const e = document.getElementById('pxDate'); e.value = d == null ? '' : new Date(Date.now() + 8 * 36e5 + d * 864e5).toISOString().slice(0, 10);
                 e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }""", days)
