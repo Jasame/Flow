@@ -1,10 +1,9 @@
 {
- "notice": "雅思口语练习的题目，语流原创，不参考市面上流传的题目。题型参照雅思考试的公开说明。Part 3 的问题由 Part 2 的题卡引出。",
  "part1": [
   {
    "id": "study-work",
    "title": "学习还是工作",
-   "title_en": "Work or studies",
+   "topic": "Work or studies",
    "questions": [
     "Let's talk about what you do. Do you work, or are you a student at the moment?",
     "What do you enjoy most about it?",
@@ -15,7 +14,7 @@
   {
    "id": "hometown",
    "title": "家乡",
-   "title_en": "Your hometown",
+   "topic": "Your hometown",
    "questions": [
     "Let's talk about your hometown. Where is it, and what is it like?",
     "How has it changed since you were a child?",
@@ -26,7 +25,7 @@
   {
    "id": "mornings",
    "title": "早晨",
-   "title_en": "Mornings",
+   "topic": "Mornings",
    "questions": [
     "Are you more of a morning person or an evening person?",
     "What is the first thing you usually do after you wake up?",
@@ -37,7 +36,7 @@
   {
    "id": "phones",
    "title": "手机和应用",
-   "title_en": "Phones and apps",
+   "topic": "Phones and apps",
    "questions": [
     "Roughly how much time do you spend on your phone each day?",
     "Which app do you use most, and what do you use it for?",
@@ -48,7 +47,7 @@
   {
    "id": "food",
    "title": "吃饭和做饭",
-   "title_en": "Food and cooking",
+   "topic": "Food and cooking",
    "questions": [
     "Do you often cook for yourself?",
     "Which dish from your hometown would you recommend to a visitor?",
@@ -59,7 +58,7 @@
   {
    "id": "weather",
    "title": "天气",
-   "title_en": "The weather",
+   "topic": "The weather",
    "questions": [
     "What is the weather usually like where you live?",
     "Which season do you like best, and why?",
@@ -70,7 +69,7 @@
   {
    "id": "music",
    "title": "音乐",
-   "title_en": "Music",
+   "topic": "Music",
    "questions": [
     "What kind of music do you usually listen to?",
     "When do you listen to music most?",
@@ -81,7 +80,7 @@
   {
    "id": "getting-around",
    "title": "出行",
-   "title_en": "Getting around",
+   "topic": "Getting around",
    "questions": [
     "How do you usually get around your city?",
     "Do you enjoy walking? Where do you like to walk?",
@@ -92,7 +91,7 @@
   {
    "id": "reading",
    "title": "读书",
-   "title_en": "Reading",
+   "topic": "Reading",
    "questions": [
     "Do you read much in your free time?",
     "What kind of things do you like to read?",
@@ -103,7 +102,7 @@
   {
    "id": "exercise",
    "title": "运动",
-   "title_en": "Exercise",
+   "topic": "Exercise",
    "questions": [
     "How do you usually keep fit?",
     "Is there a sport you enjoy watching?",
@@ -114,7 +113,7 @@
   {
    "id": "friends",
    "title": "朋友",
-   "title_en": "Friends",
+   "topic": "Friends",
    "questions": [
     "How often do you see your friends?",
     "What do you usually do together?",
@@ -125,7 +124,7 @@
   {
    "id": "shopping",
    "title": "购物",
-   "title_en": "Shopping",
+   "topic": "Shopping",
    "questions": [
     "Do you enjoy shopping?",
     "Do you usually shop online or in shops?",
@@ -136,7 +135,7 @@
   {
    "id": "sleep",
    "title": "睡觉",
-   "title_en": "Sleep",
+   "topic": "Sleep",
    "questions": [
     "How many hours do you usually sleep?",
     "Do you ever take a nap during the day?",
@@ -147,7 +146,7 @@
   {
    "id": "photos",
    "title": "照片",
-   "title_en": "Photos",
+   "topic": "Photos",
    "questions": [
     "Do you take a lot of photos?",
     "What do you usually take photos of?",
@@ -158,7 +157,7 @@
   {
    "id": "festivals",
    "title": "节日",
-   "title_en": "Festivals",
+   "topic": "Festivals",
    "questions": [
     "Which festival do you enjoy most?",
     "How do you usually spend it?",
@@ -169,7 +168,7 @@
   {
    "id": "plants",
    "title": "植物",
-   "title_en": "Plants",
+   "topic": "Plants",
    "questions": [
     "Do you have any plants at home?",
     "Are you good at looking after plants?",
@@ -180,7 +179,7 @@
   {
    "id": "museums",
    "title": "博物馆",
-   "title_en": "Museums",
+   "topic": "Museums",
    "questions": [
     "How often do you visit museums?",
     "What kind of museum do you find most interesting?",
@@ -191,7 +190,7 @@
   {
    "id": "handwriting",
    "title": "手写",
-   "title_en": "Handwriting",
+   "topic": "Handwriting",
    "questions": [
     "Do you still write by hand very often?",
     "What do you write by hand?",
@@ -202,7 +201,7 @@
   {
    "id": "colours",
    "title": "颜色",
-   "title_en": "Colours",
+   "topic": "Colours",
    "questions": [
     "What is your favourite colour?",
     "Are there colours you never wear?",
@@ -213,7 +212,7 @@
   {
    "id": "neighbours",
    "title": "邻居",
-   "title_en": "Neighbours",
+   "topic": "Neighbours",
    "questions": [
     "Do you know your neighbours well?",
     "How often do you talk to them?",
