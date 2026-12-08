@@ -4,21 +4,23 @@
   // 商标说明, at the foot of every 雅思 page (D2)
   const IELTS_TM = '<p class="tiny muted ielts-tm">IELTS 是英国文化协会、IDP（IELTS Australia）和剑桥大学英语考评部的注册商标。语流与它们没有关联，练习内容都是语流自编的。</p>';
   const bandTxt = b => (b == null ? '—' : b.toFixed(1));
+  // an estimate is a range until it is calibrated (the user, 2026-12-08): 6.0–6.5
+  const rangeTxt = r => (r ? `${bandTxt(r[0])}–${bandTxt(r[1])}` : '—');
   // what the learner said is never looked up in the English tables; 「[听不清]」 alone (nothing was heard) is the page's
   const asSaid = t => (t === '[听不清]' ? '' : ' translate="no"');
   async function ieltsView() {
     const d = await api('/api/next/ielts');
-    const row = (href, title, sub, last) => `<a class="nrow ${last != null ? 'st st-solid' : 'st st-untouched'}" href="${href}"><i class="dot" aria-hidden="true"></i>
-        <span class="t"><b>${esc(title)}</b>${sub || last != null ? `<span class="tiny muted">${esc(sub)}${last != null ? `${sub ? ' · ' : ''}上次约 ${bandTxt(last)}` : ''}</span>` : ''}</span><span></span><span class="go" aria-hidden="true">›</span></a>`;
+    const row = (href, title, sub, last, lastR) => `<a class="nrow ${last != null ? 'st st-solid' : 'st st-untouched'}" href="${href}"><i class="dot" aria-hidden="true"></i>
+        <span class="t"><b>${esc(title)}</b>${sub || last != null ? `<span class="tiny muted">${esc(sub)}${last != null ? `${sub ? ' · ' : ''}上次 AI 估计 ${rangeTxt(lastR)}` : ''}</span>` : ''}</span><span></span><span class="go" aria-hidden="true">›</span></a>`;
     view.innerHTML = `<div><a class="link small" href="#/speak">← 口语路线</a></div>
       <div class="stack"><div><h1 class="h1">雅思口语练习</h1>
         <p class="muted small">像考场一样开口说：Part 1 日常问答；Part 2 话题卡，准备 1 分钟，说 1–2 分钟。</p>
         <details class="basis"><summary>怎么评分</summary><p class="small">说完按雅思口语的四项标准（流利与连贯、词汇、语法、发音）给出估计分和改法。</p></details>
         <p class="tiny ielts-note">${esc(d.notice)}</p></div>
       <section class="stack-s"><h2 class="h2">Part 1 · 日常问答</h2><p class="tiny muted">每个话题 4 个问题，大约 3 分钟。模拟考官不打断你，每句下面可以看「这句可以更好」。</p>
-        <div class="plist">${d.part1.map(x => row(`#/speak/ielts/p1-${x.id}`, x.title, x.title_en, x.last)).join('')}</div></section>
+        <div class="plist">${d.part1.map(x => row(`#/speak/ielts/p1-${x.id}`, x.title, x.title_en, x.last, x.last_range)).join('')}</div></section>
       <section class="stack-s"><h2 class="h2">Part 2 · 话题卡</h2><p class="tiny muted">准备 1 分钟（可以记关键词），时间到自动开始录音，最多说 2 分钟。</p>
-        <div class="plist">${d.part2.map(x => row(`#/speak/ielts/p2-${x.id}`, x.title, x.task, x.last)).join('')}</div></section>${IELTS_TM}</div>`;
+        <div class="plist">${d.part2.map(x => row(`#/speak/ielts/p2-${x.id}`, x.title, x.task, x.last, x.last_range)).join('')}</div></section>${IELTS_TM}</div>`;
   }
   async function ieltsPractice(key) {
     const d = await api('/api/next/ielts');
@@ -30,11 +32,13 @@
   // what was said, a model answer to listen to, and the corrections (already in the mistake book).
   function ieltsFeedbackHTML(r, said) {
     return `<div class="result enter stack ielts-fb" data-ex-block>${aiMark('估计分、点评和示范回答由 AI 生成，不是官方成绩')}
-        <div class="card ielts-top"><div class="ielts-overall"><b>${r.overall == null ? '—' : '约 ' + bandTxt(r.overall)}</b><span class="small">总体估计</span></div>
+        <div class="card ielts-top"><div class="ielts-overall">${r.range ? `<b>AI 估计 ${rangeTxt(r.range)}</b><span class="small">语流估算，不是官方成绩</span>`
+          : r.thin ? `<b class="ielts-thin">这次样本不够，不估</b><span class="small">${esc(r.thin_text || '')}：多说几句再看估计</span>` : '<b>—</b>'}</div>
           <p class="tiny ielts-note">${esc(r.notice)}</p>${r.summary ? `<p class="small" data-ex>${esc(r.summary)}</p>` : ''}</div>
         <div class="stack-s ielts-crit">${r.criteria.map(c => `<div class="crit">
-            <div class="ab"><span class="nm">${esc(c.title)}</span><span class="vbar"><i data-w="${c.band == null ? 0 : Math.round(c.band / 9 * 100)}"></i></span><span class="lv">${bandTxt(c.band)}</span></div>
+            <div class="ab"><span class="nm">${esc(c.title)}</span>${c.id === 'p' ? `<span class="lv lv-word">${c.level ? esc(c.level) : '—'}</span>` : `<span class="vbar"><i data-w="${c.range ? Math.round(c.range[1] / 9 * 100) : 0}"></i></span><span class="lv">${rangeTxt(c.range)}</span>`}</div>
             ${c.band == null && c.id === 'p' ? '<div class="tiny muted">这次是打字作答，不评发音。</div>' : ''}
+            ${c.id === 'p' && c.words && c.words.length ? `<div class="tiny">听起来不太清楚的词：<span translate="no" lang="en">${c.words.map(esc).join('、')}</span></div>` : ''}
             ${c.good ? `<div class="tiny"><span class="ok-mark" aria-hidden="true">✓</span> <span data-ex>${esc(c.good)}</span></div>` : ''}${c.next ? `<div class="tiny"><span class="up" aria-hidden="true">↑</span> <span data-ex>${esc(c.next)}</span></div>` : ''}</div>`).join('')}</div>
         ${said}
         ${r.model ? `<details class="card flat fold" open><summary><b class="small">AI 示范，不代表某个分数${r.model_q ? '：' + esc(r.model_q) : ''}</b></summary><div class="stack-s">

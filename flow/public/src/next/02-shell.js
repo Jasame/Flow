@@ -449,6 +449,8 @@
       else if (name === 'mix') { setNav('practice'); await mixView(a === 'pair' || a === 'topic' || a === 'exam' || a === 'more' ? a : 'due', b ? decodeURIComponent(b) : ''); }
       else if (name === 'm' && a) { setNav('today'); await study(decodeURIComponent(a), b || 'listen', sameMaterial); }
       else if (name === 'graph') { setNav('practice'); await (a ? nodeView(decodeURIComponent(a)) : graphView()); }
+      // 查词 (51-lookup.js): #/lookup/<词> (a phone's 分享 brings a passage here too; the page picks the words out of it)
+      else if (name === 'lookup') { setNav('cards'); let w = ''; try { w = parts().slice(1).map(x => decodeURIComponent(x)).join('/'); } catch (e) { w = ''; } await lookupView(w); }
       else if (name === 'cards' && a === 'mistake') { setNav('practice'); await mistakeView(); }  // 错题本: 练习 → 复习
       // #/cards/find/<词>: the words list with that word searched (the iPhone's system search opens a word this way, 语流 C1)
       // (a 「/」 left unencoded, as in borrow / lend, is still part of the word)
