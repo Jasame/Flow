@@ -1889,3 +1889,10 @@
   - #679 后台：内测邀请码列表、班级列表每行加「复制链接」（后台和班级）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/46855805422
+
+### b231 · 2026-12-08 13:17
+- main `3fa7934`，构建 `5e41d1f`
+- 新合并的 PR（自 b230 起）：
+  - #684 修 main：test_learner 登录前后推荐的第一篇按日期会不同（测试）
+- 自检：ABORT_FETCH
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/47993009507
