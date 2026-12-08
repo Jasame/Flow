@@ -1941,3 +1941,10 @@
   - #695 后台：查词反馈（放回 / 删除）（后台和班级）
 - 自检：ABORT_FETCH
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48003808703
+
+### b237 · 2026-12-08 14:51
+- main `732b2cb`，构建 `6d65358`
+- 新合并的 PR（自 b236 起）：
+  - #692 雅思阅读新题型的题：选择、配对、摘要填空、自己写词填空各 3 套（开局和考试）
+- 自检：ABORT_FETCH
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48005613312
