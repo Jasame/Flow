@@ -15,52 +15,22 @@
 .hb-dot{display:block;flex:none;width:9px;height:9px;border-radius:50%}
 .hb-dot[data-c=green]{background:#1f9d55}
 .hb-dot[data-c=indigo]{background:#3461d1}
-/* 字号: three stops on a line, the name of each under it, a sample that follows */
+/* 显示 (舒适度 S1): 中文辅助 then 显示's three looks, a sample that follows */
 .hb-size{margin:8px 0 12px}
 .hb-row{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:34px}
 .hb-row .hb-name{margin-bottom:0}
-#hbSizeV{font-weight:500;color:var(--ink)}
-/* 行距 by the title: a smaller switch of the same kind */
-.hb-lh{display:flex;align-items:center;gap:8px;flex:none}
-.hb-lh .hb-seg{width:118px;height:32px}
-.hb-lh .hb-seg button{font-size:var(--t-sub)}
-/* 中文辅助 at the top of the same card, its switch as wide as 行距's */
+.hb-look .hb-seg{flex:1;max-width:252px;height:32px;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.8fr)}
+.hb-look .hb-seg button{font-size:var(--t-sub);white-space:nowrap}
+/* 中文辅助 at the top of the same card */
 .hb-zh{margin-bottom:6px}
 .hb-zh .hb-name{min-width:0}
 .hb-zh .hb-seg{flex:none;width:118px;height:32px}
 .hb-zh .hb-seg button{font-size:var(--t-sub)}
-.hb-slide{display:flex;align-items:center;gap:10px;margin:6px 0 0}
-.hb-a{flex:none;width:24px;text-align:center;font-size:var(--t-sub);line-height:1;color:var(--muted)}
-.hb-a.big{font-size:calc(26px*var(--tz));color:var(--ink2)}
-.hb-track{position:relative;flex:1;height:32px}
-.hb-track::before,.hb-track::after{content:"";position:absolute;left:14px;right:14px;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--line2)}
-.hb-track::after{background:var(--ink2);transform:scaleX(0);transform-origin:left center;transition:transform .2s var(--ease)}
-.hb-track[data-at="1"]::after{transform:scaleX(.5)}
-.hb-track[data-at="2"]::after{transform:scaleX(1)}
-.hb-track i{position:absolute;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--line2)}
-.hb-track i:nth-child(1){left:14px;background:var(--ink2)}
-.hb-track i:nth-child(2){left:50%}
-.hb-track i:nth-child(3){left:calc(100% - 14px)}
-.hb-track[data-at="1"] i:nth-child(2),.hb-track[data-at="2"] i:nth-child(2),.hb-track[data-at="2"] i:nth-child(3){background:var(--ink2)}
-.hb-range{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;margin:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
-.hb-range::-webkit-slider-runnable-track{height:32px;background:transparent;border:0}
-.hb-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:28px;height:28px;margin-top:2px;border-radius:50%;background:var(--paper);border:1px solid var(--line2);box-shadow:0 1px 4px rgba(30,30,20,.18)}
-.hb-range::-moz-range-track{height:32px;background:transparent;border:0}
-.hb-range::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:var(--paper);border:1px solid var(--line2);box-shadow:0 1px 4px rgba(30,30,20,.18)}
-.hb-range:focus-visible{outline:none}
-.hb-range:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--line2)}
-.hb-ticks{position:relative;height:18px;margin:2px 34px 0;font-size:var(--t-note);line-height:18px;color:var(--muted)}
-.hb-ticks span{position:absolute;top:0;white-space:nowrap;transform:translateX(-50%)}
-.hb-ticks span:nth-child(1){left:14px}
-.hb-ticks span:nth-child(2){left:50%}
-.hb-ticks span:nth-child(3){left:calc(100% - 14px)}
 .hb-sample{margin:10px 2px 0;font-family:var(--serif);font-size:calc(17px*var(--tz));line-height:1.4;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* dark: the chosen side lighter than its slot, and a light knob */
+/* dark: the chosen side lighter than its slot */
 @media (prefers-color-scheme:dark){
   .hb-seg button[aria-checked=true]{background:var(--line2);box-shadow:none}
-  .hb-range::-webkit-slider-thumb{background:var(--ink);border-color:var(--ink)}
-  .hb-range::-moz-range-thumb{background:var(--ink);border-color:var(--ink)}
   .hb-dot[data-c=green]{background:#3ccf7c}
   .hb-dot[data-c=indigo]{background:#8eaefc}
 }
-@media (prefers-reduced-motion:reduce){.hb-seg button,.hb-track::after{transition:none}}
+@media (prefers-reduced-motion:reduce){.hb-seg button{transition:none}}

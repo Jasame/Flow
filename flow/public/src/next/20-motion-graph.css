@@ -155,8 +155,8 @@ details.guide p{margin:8px 0 0;font-size:var(--t-body)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
-main>*+*{margin-top:14px}
-main>.section,main>*+.section{margin-top:28px}
+main>*+*{margin-top:calc(14px*var(--d))}
+main>.section,main>*+.section{margin-top:calc(28px*var(--d))}
 .gsum .st b{color:var(--c)}
 .brand em{display:none}
 .voices{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
