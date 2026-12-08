@@ -2609,6 +2609,112 @@ def slow_check(browser):
         ctx.close()
 
 
+# 雅思备考's stand-ins (47-ielts-home.js): GET /api/next/ielts/home as exam_sprint.ielts_home answers it (tests/test_exam_sprint.py)
+IH_FULL = {'exam': True, 'target': {'overall': 7.0, 'skills': {'speaking': 6.5, 'writing': 7.0, 'listening': 7.0, 'reading': 7.0}}, 'date': '2027-02-08', 'days': 62,
+           'skills': [{'key': 'speaking', 'range': [6.0, 6.5], 'kind': 'ai'}, {'key': 'writing', 'range': [5.0, 5.0], 'kind': 'ai'}, {'key': 'reading', 'range': None, 'kind': 'practice', 'rate': 0.62, 'need': 8}],
+           'week': {'done': 3, 'total': 8, 'items': [{'key': 'speaking', 'n': 3, 'done': 3, 'open': '#/speak/ielts'}, {'key': 'writing', 'n': 2, 'done': 0, 'open': '#/write/ielts'},
+                                                      {'key': 'reading', 'n': 3, 'done': 0, 'open': '#/exam/ielts'}]},
+           'today': {'key': 'writing', 'title': '写一篇 Task 2', 'minutes': 40, 'open': '#/write/ielts/2'}}
+IH_NONE = {'exam': False, 'target': None, 'date': None, 'days': None, 'week': None, 'today': None,
+           'skills': [{'key': 'speaking', 'range': None, 'kind': 'ai', 'need': '还没练过'}, {'key': 'reading', 'range': None, 'kind': 'practice', 'rate': None, 'need': 20}]}
+
+
+def ielts_home_check(browser):
+    """雅思备考 (47-ielts-home.js; 雅思备考 第一期 1h, the 内测版 only), on a phone: off, no row on 练习 and #/ielts is 今日; on,
+    the row on 练习, the page from this server's own numbers, and from stand-ins: the target and days, each skill's
+    estimate as a range on its strip with the target's line, reading as a rate, the week, today's piece as the one green
+    button; without IELTS as 我的考试 the offer to set it; a guest; the English page."""
+    dev = 'ielts-home'
+    opts = LS_SIZES['phone'][1]
+    me = CFG['learners'][LS_SIZES['phone'][0]]
+    sideways = 'document.documentElement.scrollWidth > innerWidth + 1'
+
+    def open_(cookie=True, data=None, who=me, en=False):
+        ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies(([IELTS_COOKIE] if cookie else []) + ([{'name': 'flow_session', 'value': who['token'], 'url': BASE}] if who else []))
+        if en:
+            ctx.add_init_script(EN_ONCE)
+        if data is not None:
+            ctx.route(lambda u: u.endswith('/api/next/ielts/home'), lambda route: route.fulfill(json=data))
+        pg = ctx.new_page(); errors = []
+        pg.on('pageerror', lambda e: errors.append(page_error(pg, e)))
+        return ctx, pg, errors
+
+    read = """() => { const v = document.querySelector('#view'), t = s => [...v.querySelectorAll(s)].map(x => x.textContent.trim().replace(/\\s+/g, ' '));
+      return { h1: t('h1')[0], sub: t('h1 + p')[0] || '', skills: [...v.querySelectorAll('.ih-skill')].map(a => [a.getAttribute('href'), a.querySelector('b').textContent, a.querySelector('.ih-top span').textContent.trim(),
+          a.querySelectorAll('.ih-est').length, a.querySelectorAll('.ih-goal').length, Math.round(a.getBoundingClientRect().height) >= 44]),
+        week: [...v.querySelectorAll('.ih-week .nrow')].map(a => [a.getAttribute('href'), a.classList.contains('st-solid'), [...a.querySelectorAll('b, .small')].map(x => x.textContent.trim()).join(' | ')]), count: t('#ihWeekH + span')[0] || '',
+        solid: [...v.querySelectorAll('.btn.primary')].map(b => [b.textContent.trim(), b.getAttribute('href')]), note: t('.ih-card .tiny.muted').join(' '), tm: !!v.querySelector('.ielts-tm'), sideways: %s }; }""" % sideways
+
+    # off (as on 语流): no row on 练习, #/ielts is 今日, the numbers answer 404
+    ctx, pg, errors = open_(cookie=False)
+    pg.goto(BASE + '/#/practice', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .pc-card', timeout=8000)
+    off = [pg.locator('#view a[href="#/ielts"]').count(), pg.evaluate("fetch('/api/next/ielts/home').then(r => r.status)")]
+    go(pg, '#/ielts'); pg.wait_for_timeout(600); off.append(pg.locator('#view .ih').count())
+    check(dev, 'off: no 雅思备考 on 练习, its numbers answer 404, #/ielts shows nothing of it', off == [0, 404, 0] and not errors, (off, errors[:2]))
+    ctx.close()
+
+    # on: the row on 练习, and the page from this server's own numbers (no IELTS goal for this learner: the offer to set it)
+    ctx, pg, errors = open_()
+    pg.goto(BASE + '/#/practice', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view a[href="#/ielts"]', timeout=8000)
+    pg.click('#view a[href="#/ielts"]'); pg.wait_for_selector('#view .ih .ih-skill', timeout=8000); pg.wait_for_timeout(300)
+    own = pg.evaluate(read)
+    check(dev, 'on: 练习 → 雅思备考, from this server\'s own numbers: a row for each skill there is practice for, each opening it, the trademark line, one green button',
+          own['h1'] == '雅思备考' and len(own['skills']) >= 2 and all(s[0] in ('#/speak/ielts', '#/write/ielts', '#/exam/ielts') and s[5] for s in own['skills']) and own['tm'] and len(own['solid']) == 1
+          and not own['sideways'] and not errors, (own, errors[:2]))
+    if own['solid'] and own['solid'][0][0] == '设成我的考试':
+        pg.click('#ihSet'); pg.wait_for_selector('#sheetTitle', timeout=8000)
+        check(dev, '设成我的考试 opens 我的考试', pg.inner_text('#sheetTitle') == '我的考试')
+    ctx.close()
+
+    # with a target, a date and practice behind it
+    ctx, pg, errors = open_(data=IH_FULL)
+    pg.goto(BASE + '/#/ielts', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .ih .ih-skill', timeout=8000); pg.wait_for_timeout(300)
+    full = pg.evaluate(read)
+    bar = pg.evaluate("""() => { const a = document.querySelector('#view .ih-skill'), s = a.querySelector('.ih-strip').getBoundingClientRect(), e = a.querySelector('.ih-est').getBoundingClientRect(), g = a.querySelector('.ih-goal').getBoundingClientRect();
+      return [Math.round((e.left - s.left) / s.width * 100), Math.round((e.right - s.left) / s.width * 100), Math.round((g.left + g.width / 2 - s.left) / s.width * 100)]; }""")
+    check(dev, 'the head and where each skill is: the target and the days; an estimate is a range (one band given twice still reads as one), reading is its practice rate',
+          full['sub'] == '目标 7.0 · 离考试 62 天' and full['skills'] == [['#/speak/ielts', '口语', '6.0–6.5', 1, 1, True], ['#/write/ielts', '写作', '4.5–5.0', 1, 1, True], ['#/exam/ielts', '阅读', '练习正确率 62%', 0, 0, True]]
+          and '竖线是你的目标' in full['note'] and '语流估算，不是官方成绩' in full['note'], full)
+    check(dev, 'the strip: bands 1 to 9 from left to right, the estimate\'s block and the line of that skill\'s own target', abs(bar[0] - 62) <= 2 and abs(bar[1] - 69) <= 2 and abs(bar[2] - 69) <= 2, bar)
+    check(dev, 'this week: each skill\'s count and what is done, the dot filled only when it is; today\'s piece is the one green button',
+          full['count'] == '3 / 8' and full['week'] == [['#/speak/ielts', True, '口语 3 次 | 做完了'], ['#/write/ielts', False, '写作 2 篇 | 做了 0 篇'], ['#/exam/ielts', False, '阅读 3 组 | 做了 0 组']]
+          and full['solid'] == [['今天：写一篇 Task 2 · 约 40 分钟', '#/write/ielts/2']] and full['tm'] and not full['sideways'] and not errors, (full, errors[:2]))
+    ctx.close()
+
+    # IELTS not the learner's exam; the week done; a guest
+    ctx, pg, errors = open_(data=IH_NONE)
+    pg.goto(BASE + '/#/ielts', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .ih .ih-skill', timeout=8000); pg.wait_for_timeout(300)
+    none = pg.evaluate(read)
+    check(dev, 'IELTS not set as 我的考试: no target line, no week, what each skill still needs, and the offer to set it as the one green button',
+          none['sub'] == '' and [s[2:5] for s in none['skills']] == [['还没练过', 0, 0], ['还没做过', 0, 0]] and none['week'] == [] and [b[0] for b in none['solid']] == ['设成我的考试']
+          and '竖线' not in none['note'] and not errors, (none, errors[:2]))
+    ctx.close()
+    done = dict(IH_FULL, today=None, week={'done': 8, 'total': 8, 'items': [dict(i, done=i['n']) for i in IH_FULL['week']['items']]})
+    ctx, pg, errors = open_(data=done)
+    pg.goto(BASE + '/#/ielts', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .ih .ih-skill', timeout=8000); pg.wait_for_timeout(300)
+    fin = pg.evaluate(read)
+    check(dev, 'the week done: every dot filled, no green button, a line saying so', fin['solid'] == [] and all(w[1] for w in fin['week']) and pg.locator('#view .ih-done').count() == 1 and not errors, (fin, errors[:2]))
+    ctx.close()
+    ctx, pg, errors = open_(who=None)
+    pg.goto(BASE + '/#/ielts', wait_until='networkidle'); settle(pg)  # a first visit starts at 开局; the page is asked for after it
+    go(pg, '#/ielts'); pg.wait_for_selector('#view .ih', timeout=8000); pg.wait_for_timeout(300)
+    guest = pg.evaluate("[[...document.querySelectorAll('#view .ih .nrow')].map(a => a.getAttribute('href')), [...document.querySelectorAll('#view .btn.primary')].map(b => b.textContent.trim()), !!document.querySelector('#view .ielts-tm')]")
+    check(dev, 'a guest: the three practices and 登录, no numbers asked for', guest == [['#/speak/ielts', '#/write/ielts', '#/exam/ielts'], ['登录'], True] and not errors, (guest, errors[:2]))
+    ctx.close()
+
+    # 全英文界面 (today's piece and what a skill needs come from the server in the page's language)
+    data = dict(IH_FULL, today=dict(IH_FULL['today'], title='Write a Task 2'))
+    ctx, pg, errors = open_(data=data, who=CFG['learners']['english'], en=True)
+    pg.goto(BASE + '/#/ielts', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view .ih .ih-skill', timeout=8000); pg.wait_for_timeout(300)
+    left = pg.evaluate("""() => [...document.querySelectorAll('#view *')].filter(e => !e.closest('[data-zh],[translate=no]') && [...e.childNodes].some(n => n.nodeType === 3 && /[\\u3400-\\u9fff]/.test(n.textContent))).map(e => e.textContent.trim().slice(0, 30))""")
+    en = pg.evaluate(read)
+    check(dev, 'English: no Chinese left, the head, the week and today\'s piece read in English',
+          not left and en['sub'] == 'Target 7.0 · 62 days to the test' and en['week'][1][2] == 'Writing × 2 | 0 done' and en['solid'] == [['Today: Write a Task 2 · About 40 min', '#/write/ielts/2']] and not en['sideways'] and not errors,
+          (left, en, errors[:2]))
+    ctx.close()
+
+
 def listen_speak_run(pw):
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
                                  args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
@@ -3127,6 +3233,7 @@ def listen_speak_run(pw):
             check(dev, 'no script errors', not errors, errors[:3])
             ctx.close()
         walk_check(browser)
+        ielts_home_check(browser)
         slow_check(browser)
         walk_shell_check(browser)
         dictation_check(browser)
