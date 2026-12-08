@@ -338,7 +338,11 @@ class Handler(BaseHTTPRequestHandler):
    try:u=self.user(c)
    finally:c.close()
    f=__import__('listen_mix').audio_file(u['id'],parts[3]) if u else None;private=True
-  else:f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1],slow) if len(parts)==4 and '.' in parts[3] else None
+  else:
+   f=next_service.audio_file(parts[2],parts[3].rsplit('.',1)[0],parts[3].rsplit('.',1)[-1],slow) if len(parts)==4 and '.' in parts[3] else None
+   # 隐式标识 of a whole narration (a synthetic reading, its slower copies too): the file is served as it is, the AIGC value
+   # goes in a header, the same as for the sentences cut from it; the timing .json is not audio and gets none
+   if f and parts[3].rsplit('.',1)[-1] in ('m4a','mp4'):aigc=('flow-narration',)+((slow,) if slow else ())+(parts[2],parts[3].rsplit('.',1)[0])
   if not f:return self.send({'error':'音频不存在'},404)
   data=data if data is not None else f.read_bytes();size=len(data);start,end=0,size-1;status=200
   rng=self.headers.get('Range','')
