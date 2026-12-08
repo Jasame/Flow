@@ -12,8 +12,11 @@
 .lib-sers::-webkit-scrollbar{display:none}
 /* more to the right: the row fades out at the screen's edge instead of cutting a card or a chip in half (B8's comfort audit 11, 12) */
 @media (max-width:959px){.lib-sers{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}}
-/* a narrow phone: 单篇's count (and its AI生成) on one line, the two filters on the next, not squeezed beside it (B8's comfort audit 11) */
-@media (max-width:400px){.lib-caprow{flex-wrap:wrap;row-gap:8px}.lib-caprow>.head-ai{flex:1 1 100%}.lib-caprow>.lib-filt{margin-left:auto}}
+/* a narrow phone: 单篇's count, its AI生成 and the two filters still on one line (the owner's layout), the filters a little
+   narrower so the count is not squeezed against them (B8's comfort audit 11) */
+@media (max-width:400px){.lib-caprow{gap:8px}.lib-filt{gap:6px}#view .lib-filt select{max-width:6.6em;padding-left:10px;padding-right:26px;background-position:right 9px center}}
+/* 320 wide (an iPhone SE of the first kind): no room for one line; the filters go under it, to the right */
+@media (max-width:340px){.lib-caprow{flex-wrap:wrap;row-gap:8px}.lib-caprow>.head-ai{flex:1 1 100%}.lib-caprow>.lib-filt{margin-left:auto}}
 .lib-ser{flex:0 0 236px;box-sizing:border-box;scroll-snap-align:start;display:grid;gap:2px;align-content:start;padding:14px 16px;border-radius:16px;background:var(--paper);text-decoration:none;color:var(--ink)}
 .lib-ser b{font-size:15.5px;font-weight:600;line-height:1.35}
 .lib-ser .en{font-family:var(--serif);font-size:13.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
