@@ -20,5 +20,5 @@
     sync();
     return sync;
   }
-  // what a save sends: the target only on the 内测版 and for IELTS (null clears it)
-  const ieltsTargetField = st => (ieltsOn() && st.exam === 'ielts' ? { exam_target: st.band ? { overall: st.band } : null } : {});
+  // what a save sends on the 内测版: the band for IELTS, null otherwise (so a guest's saved choices hold no old target)
+  const ieltsTargetField = st => (ieltsOn() ? { exam_target: st.exam === 'ielts' && st.band ? { overall: st.band } : null } : {});

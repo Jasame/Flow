@@ -80,7 +80,11 @@ def parse_target(t):
     """(target, None) or (None, error); None / {} / '' clears it."""
     if not t:
         return None, None
-    num = lambda v: float(v) if not isinstance(v, bool) and isinstance(v, (int, float)) else None
+    def num(v):
+        try:
+            return float(v) if not isinstance(v, bool) and isinstance(v, (int, float)) else None
+        except OverflowError:
+            return None
     if not isinstance(t, dict) or num(t.get('overall')) not in IELTS_BANDS:
         return None, '目标分要在 5.5 到 8 之间，半分一档'
     sk = t.get('skills') or {}
@@ -88,6 +92,19 @@ def parse_target(t):
         return None, '目标分要在 5.5 到 8 之间，半分一档'
     overall = num(t['overall'])
     return {'overall': overall, 'skills': {k: num(sk[k]) if sk.get(k) is not None else overall for k in IELTS_SKILLS}}, None
+
+
+def target_changed(sent, kept):
+    """Whether a profile save changes the target: the same overall band without skills (the pages send only the overall)
+    keeps the four skills as they were; the same target sent back writes nothing."""
+    t = parse_target(sent)[0] if sent else None
+    if not sent:
+        return bool(kept)
+    if t is None:
+        return True  # not a target: set_target says why
+    if kept and t['overall'] == kept['overall'] and not (isinstance(sent, dict) and sent.get('skills')):
+        return False
+    return t != kept
 
 
 def target_of(r):
@@ -136,8 +153,7 @@ def set_goal(c, uid, data, now=None):
         target, err = parse_target(data.get('target'))
         if err:
             return {'error': err}, 400
-        if target and exam != 'ielts':
-            return {'error': '目标分只给雅思用'}, 400
+        target = target if exam == 'ielts' else None  # another exam with an old target (a guest's saved choices): dropped, not refused
         keep = False
     if not c.execute('UPDATE next_profiles SET exam=?, exam_date=?, updated=? WHERE user_id=?', (exam or None, date or None, time.time(), uid)).rowcount:
         return {'error': '请先回答几个问题，设好学习目标和水平'}, 400
@@ -579,10 +595,16 @@ def week_plan(c, uid, now=None, g=None, ranges=None):
 def _today_item(c, uid, week, minutes, now=None, skip=()):
     """Today's IELTS piece from the week: the skill furthest behind its count (in turn by day on a tie), or None."""
     left = [i for i in (week or {}).get('items', []) if i['done'] < i['n'] and i['key'] not in skip]
-    if not left:
-        return None
     turn = _today(now).toordinal()
-    i = sorted(left, key=lambda i: (i['done'] / i['n'], (turn + list(WEEK).index(i['key'])) % len(WEEK)))[0]
+    for i in sorted(left, key=lambda i: (i['done'] / i['n'], (turn + list(WEEK).index(i['key'])) % len(WEEK))):
+        got = _ielts_piece(c, uid, i['key'], minutes, now)
+        if got:  # a skill with nothing to give today (no reading set): the next one
+            return got
+    return None
+
+
+def _ielts_piece(c, uid, key, minutes, now=None):
+    i = {'key': key}
     if i['key'] == 'writing':
         t2 = (minutes or 0) >= 30  # Task 2 takes 40 minutes; a shorter day gets Task 1
         return {'key': 'writing', 'title': L('写一篇 Task 2' if t2 else '写一篇 Task 1', 'Write a Task 2' if t2 else 'Write a Task 1'),

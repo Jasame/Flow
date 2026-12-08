@@ -485,6 +485,17 @@ class IeltsGoalTests(unittest.TestCase):
                 self.assertIn('writing', [i['key'] for i in w['items']])
                 self.assertEqual(sp._today_item(self.c, 1, {'items': [{'key': 'writing', 'n': 2, 'done': 0}]}, 30)['open'], '#/write/ielts/2')
                 self.assertEqual(sp._today_item(self.c, 1, {'items': [{'key': 'writing', 'n': 2, 'done': 0}]}, 20)['open'], '#/write/ielts/1')
+            # the whole profile sent back (学习目标和水平): the four skills stay as they were
+            nx.save_profile(self.c, 1, {**nx.profile(self.c, 1), 'exam_target': {'overall': 7}})
+            self.assertEqual(sp.goal(self.c, 1)['target']['skills']['speaking'], 6.5)
+            nx.save_profile(self.c, 1, {**nx.profile(self.c, 1)})
+            self.assertEqual(sp.goal(self.c, 1)['target']['skills']['speaking'], 6.5)
+            self.assertEqual(sp.set_target(self.c, 1, {'overall': int('1' + '0' * 400)})[1], 400)  # not a 500
+            # a guest's saved choices at sign-up: 四级 now, an old IELTS target still in them: the exam is kept, the target dropped
+            out, code = nx.save_profile(self.c, 1, {**nx.profile(self.c, 1), 'exam': 'cet4', 'exam_target': {'overall': 7}})
+            self.assertEqual((code, sp.goal(self.c, 1)['exam']), (200, 'cet4'))
+            self.assertIsNone(self.c.execute('SELECT exam_target FROM next_profiles WHERE user_id=1').fetchone()[0])
+            sp.set_goal(self.c, 1, {'exam': 'ielts', 'target': {'overall': 7}})
             # another exam: the target goes with it
             sp.set_goal(self.c, 1, {'exam': 'cet4'})
             self.assertIsNone(self.c.execute('SELECT exam_target FROM next_profiles WHERE user_id=1').fetchone()[0])

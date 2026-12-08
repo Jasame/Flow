@@ -791,7 +791,7 @@ def save_profile(c, uid, data):
         if code != 200:
             c.commit()
             return out, code
-    elif ielts() and 'exam_target' in data and data['exam_target'] != old.get('exam_target'):  # 雅思目标分 alone
+    elif ielts() and 'exam_target' in data and sp.target_changed(data['exam_target'], old.get('exam_target')):  # 雅思目标分 alone
         out, code = sp.set_target(c, uid, data['exam_target'])
         if code != 200:
             c.commit()
