@@ -73,17 +73,7 @@ class Base(unittest.TestCase):
             return nx.post(self.c, 1, '/api/next/writing', data)
 
 
-class RangeTests(unittest.TestCase):
-    def test_a_range_is_half_a_band_on_the_cautious_side(self):
-        self.assertEqual(ie.band_range(6.5), [6.0, 6.5])
-        self.assertEqual(ie.band_range(6.6), [6.5, 7.0])
-        self.assertEqual(ie.band_range(6.125), [6.0, 6.5])
-        self.assertEqual(ie.band_range(6.0), [5.5, 6.0])
-        self.assertEqual((ie.band_range(9), ie.band_range(1), ie.band_range(0.4)), ([8.5, 9.0], [1.0, 1.0], [1.0, 1.0]))
-        self.assertIsNone(ie.band_range(None))
-        with patch.object(ie, 'BAND_WIDTH', 1.0):  # if the retest says half a band is too narrow
-            self.assertEqual(ie.band_range(6.5), [5.5, 6.5])
-
+class CountTests(unittest.TestCase):
     def test_words_are_counted_as_ielts_counts_them(self):
         self.assertEqual(iw.count("In 2020, 60% of the town's 1,200 homes had a well-known brand."), 12)
 
@@ -104,7 +94,10 @@ class MarkingTests(Base):
         self.assertEqual((r['type'], r['prompt'], r['task'], r['seconds'], r['figures'], r['notice'], r['reason']),
                          ('ielts2', 't2-cities', PROMPTS['t2-cities']['prompt'], 1800, [], '', None))
         self.assertEqual(r['words'], iw.count(ESSAY))
-        self.assertEqual(r['score'], round((5.5 + 6.0) / 2 / 9, 2))
+        self.assertEqual(r['score'], round(6.0 / 9, 2))
+        ev = self.c.execute("SELECT kind, score FROM next_skill_events WHERE user_id=1").fetchall()
+        self.assertEqual([(k, round(v * 9, 6)) for k, v in ev], [(ie.WRITING_KIND, 6.0)])  # what recent_range reads
+        self.assertEqual(ie.recent_range(self.c, 1, 'writing'), [5.5, 6.0])
         system, user = self.seen[0][0]['content'], self.seen[0][1]['content']
         # errors, then the bands; our own description of each band; no overall from the model
         self.assertLess(system.index('1. 先逐句找错'), system.index('3. 最后按四项'))

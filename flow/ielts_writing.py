@@ -43,7 +43,7 @@ WORD = re.compile(r"[A-Za-z0-9]+(?:['’.,-][A-Za-z0-9]+)*")  # as IELTS counts:
 OVERVIEW_CAP = 5.0
 DRAFT_ALIKE = 0.5  # a second draft shares at least this much of its words, in order, with the first (difflib ratio)  # Task 1 with no clear overview: the task criterion at most 5
 
-# What each band looks like, in Flow's own words (a summary of the public descriptors, not their text; D2 reads it).
+# What each band looks like, in Flow's own words (a summary of the public descriptors, not their text).
 DESCRIPTORS = {
     'task1': ('任务完成（Task 1）',
               '8–9：要求全部覆盖，关键特征突出、清楚，数据准确；'
@@ -58,7 +58,7 @@ DESCRIPTORS = {
               '5：只部分回应题目，立场时有时无，论点少、展开不够，可能有无关内容；'
               '4：回应很少或偏题，立场不清，论点难以辨认或重复。'),
     'coherence': ('连贯与衔接',
-                  '8–9：信息和观点排列自然，衔接自如不显眼，分段得当；'
+                  '8–9：信息和观点排列自然，衔接顺、看不出刻意，分段得当；'
                   '7：逻辑清楚、整体有推进，衔接词恰当但偶尔过多或不足，每段中心清楚；'
                   '6：整体连贯，但句间、段内的衔接有时机械、用错或过多，分段不总合理；'
                   '5：有一定组织但推进不清，衔接词少、不准或重复，分段不当；'
@@ -311,12 +311,14 @@ def write(c, uid, data):
     spec = {'type': typ, 'prompt': item.get('id'), 'text': text, 'prev': prev}
     result, status = out._ai(c, uid, data, KIND, 'write-' + typ, 'writing', spec, system, user, convert)
     if status == 200 and result['result'].get('range'):
-        result['result']['score'] = round(sum(result['result']['range']) / 18, 2)  # the range's middle / 9, as 雅思口语 logs its band
+        # the mean of the four bands / 9, as 雅思口语 logs its band (each criterion's range tops out at its band)
+        result['result']['score'] = round(statistics.mean(x['range'][1] for x in result['result']['criteria']) / 9, 2)
     if status == 200 and not result.get('replayed'):
         r = result['result']
         rid = str(result.get('request_id') or data.get('request_id', ''))
         if r.get('range'):
-            sk.log(c, uid, 'writing', 'write', r['score'], r['level'] or level, None, commit=False)
+            # unrounded (ielts_speaking.recent_range takes it back to a band, × 9)
+            sk.log(c, uid, 'writing', ie.WRITING_KIND, statistics.mean(x['range'][1] for x in r['criteria']) / 9, r['level'] or level, None, commit=False)
         __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'write', rid, data.get('assisted'))
         sk.mistakes_from_changes(c, uid, r['fixes'], text, 'writing', None, limit=ws.MISTAKES_MAX, request_id=rid,
                                  kind='write', assisted=data.get('assisted'))
