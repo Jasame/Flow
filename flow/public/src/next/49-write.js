@@ -62,7 +62,7 @@
         redoOffer(out.querySelector('.redo-host'), { rid: q }, mine);  // 改完再写一遍 (86-history.js): the corrected places, written again
         out.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
         const cp = out.querySelector('#wrCopy');
-        if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
+        if (cp) cp.onclick = () => copyOut(x.corrected, true, '已复制改好的全文');  // AI's correction: with its mark
         draftDone('write-' + cur); bringIntoView(out);
       } catch (x) { toast(x.message); }
       btn.disabled = false; btn.textContent = '再批改一次';
