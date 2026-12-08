@@ -2037,3 +2037,10 @@
   - #718 口语结果里点词查词（跟读、口语情景、雅思口语）（听和说、开局和考试）
 - 自检：DEPLOYED，装了 8 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48034909701
+
+### b249 · 2026-12-08 18:19
+- main `dd75b13`，构建 `f8c7c12`
+- 新合并的 PR（自 b248 起）：
+  - #710 AI 内容统一用「AI生成」「AI合成」小标记（单词、听和说、今日和计划、开局和考试、AI、操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48038262481
