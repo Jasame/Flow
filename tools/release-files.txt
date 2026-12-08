@@ -76,6 +76,8 @@ flow/corpus_data/cmudict.dict
 flow/corpus_data/dictionary-flow.json
 flow/corpus_data/ecdict-flow.json
 flow/corpus_data/graded-packs.json
+flow/corpus_data/ielts_speaking.json
+flow/corpus_data/ielts_writing.json
 flow/corpus_data/irregular-flow.json
 flow/corpus_data/meaning-fixes.json
 flow/corpus_data/pilot/audio/18593289706a0b4e622f.m4a
@@ -412,6 +414,7 @@ flow/tests/test_guide.py
 flow/tests/test_harmony_link_console.py
 flow/tests/test_history.py
 flow/tests/test_identity_privacy.py
+flow/tests/test_ielts_bank.py
 flow/tests/test_ielts_speaking.py
 flow/tests/test_inapp_audio.py
 flow/tests/test_lab.py

@@ -20,10 +20,10 @@ class ContentTests(unittest.TestCase):
     def test_two_types_per_exam_about_twenty_items_each(self):
         self.assertEqual(set(T.TYPES), set(ex.EXAMS))
         for exam, types in T.TYPES.items():
-            self.assertEqual(len(types), 2, exam)
+            self.assertEqual(len(types), 6 if exam == 'ielts' else 2, exam)  # 雅思备考 1i: four more reading types
             for t in types:
                 n = sum(len(s['items']) for s in t['sets'])
-                self.assertTrue(18 <= n <= 22, (exam, t['id'], n))
+                self.assertTrue(18 <= n <= 24, (exam, t['id'], n))
                 self.assertTrue(t['how'])
 
     def test_answers_rest_on_the_text(self):
@@ -42,7 +42,7 @@ class ContentTests(unittest.TestCase):
                         for i in items:
                             self.assertEqual(len(set(i['options'])), 4, at)
                             self.assertIn(i['answer'], range(4))
-                            if k == 'choice':
+                            if k == 'choice' and not s.get('text'):  # a grammar item; 雅思选择题 ask about their passage
                                 self.assertIn('____', i['prompt'], at)
                     if k == 'match':  # the quoted sentence is in the answer's paragraph and in no other
                         for i in items:
@@ -233,6 +233,7 @@ class SprintTests(unittest.TestCase):
         self.assertEqual([t['day'] for t in sp.trend(self.c, 1, 'cet4')], ['2026-11-30', '2026-12-02'])
 
     def test_a_set_hides_its_answers_and_is_graded_on_submit(self):
+        self.enterContext(patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'})); nx.ielts_use(''); self.addCleanup(nx.ielts_use, '')  # 雅思's new types too
         for exam, types in T.TYPES.items():
             for t in types:
                 s, code = sp.type_set(self.c, 1, exam, t['id'])
@@ -281,9 +282,12 @@ class SprintTests(unittest.TestCase):
         sp.type_submit(self.c, 1, {'exam': 'cet6', 'type': 'reading', 'set': pack['id'], 'answers': [(right[0] + 1) % 4] + right[1:]})
         self.assertEqual(len(mistakes()), 3)
         self.assertTrue(any(c['pack'] == pack['id'] for c in mistakes()))  # the card of a missed question in 学一篇, its passage too
-        # every type makes a card that can be answered again: four options or fewer, the right one among them
+        # every type makes a card that can be answered again: four options or fewer, the right one among them (a typed gap makes none)
+        self.enterContext(patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'})); nx.ielts_use(''); self.addCleanup(nx.ielts_use, '')
         for exam, types in T.TYPES.items():
             for t in types:
+                if t['kind'] == 'gap':
+                    continue
                 s = t['sets'][0]
                 bad = [('zzz' if t['kind'] == 'proof' else (i['answer'] + 1) % 2) for i in s['items']]
                 sp.type_submit(self.c, 2, {'exam': exam, 'type': t['id'], 'set': s['id'], 'answers': bad})
@@ -428,6 +432,57 @@ class EnglishTests(unittest.TestCase):
         self.assertEqual((sp._title(t['title']), sp._public_set(t, t['sets'][0])['title']), ('Grammar and words', ''))
 
 
+
+class IeltsReadingBankTests(unittest.TestCase):
+    """雅思阅读新题型的题（B4；页面和判分 B5）：每种至少 3 套、每套 6–8 题；答案都能在原文里找到依据。"""
+    @staticmethod
+    def _words(t):
+        import re
+        return re.findall(r"[a-z0-9']+", t.lower())
+
+    def test_sets_and_counts(self):
+        for name in ('IELTS_CHOICE', 'IELTS_MATCH', 'IELTS_SUMMARY', 'IELTS_GAP'):
+            sets = getattr(T, name)
+            self.assertGreaterEqual(len(sets), 3, name)
+            self.assertEqual(len({s['title'] for s in sets}), len(sets), name)
+            for s in sets:
+                self.assertTrue(6 <= len(s['items']) <= 8, (name, s['title']))
+
+    def test_choice(self):
+        for s in T.IELTS_CHOICE:
+            for q, opts, why in s['items']:
+                o = opts.split('|')
+                self.assertEqual((len(o), len(set(o))), (4, 4), q)
+                self.assertTrue(why, q)
+
+    def test_match_evidence_is_in_its_paragraph(self):
+        for s in T.IELTS_MATCH:
+            for p, letter, ev in s['items']:
+                self.assertIn(ev, s['paras']['ABCDEFGHIJ'.index(letter)], (s['title'], p))
+
+    def test_summary(self):
+        import re
+        for s in T.IELTS_SUMMARY:
+            n = len(re.findall(r'\{\d+\}', s['text']))
+            self.assertEqual(n, len(s['items']), s['title'])
+            self.assertGreaterEqual(len(s['bank']), n + 3, s['title'])
+            self.assertEqual(len(set(s['bank'])), len(s['bank']), s['title'])
+            self.assertTrue(all(a in s['bank'] for a, _ in s['items']), s['title'])
+            self.assertTrue(s['source'], s['title'])
+
+    def test_gap_answers_are_words_from_the_passage(self):
+        import re
+        for s in T.IELTS_GAP:
+            self.assertIn(s['form'], ('sentences', 'notes', 'table'), s['title'])
+            text = str(s['table']) if s['form'] == 'table' else s['text']
+            self.assertEqual(len(re.findall(r'\{\d+\}', text)), len(s['items']), s['title'])
+            src = ' '.join(self._words(s['source']))
+            for ans, why in s['items']:
+                for alt in ans.split('|'):
+                    w = self._words(alt)
+                    self.assertTrue(w and len(w) <= s['limit'], (s['title'], alt))
+                    self.assertIn(' '.join(w), src, (s['title'], alt))
+
 if __name__ == '__main__':
     unittest.main()
 
@@ -446,9 +501,9 @@ class IeltsReadingTypesTests(unittest.TestCase):
         self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'types.db'); self.p.start()
         app.init(); self.c = app.db()
         self.c.execute("INSERT INTO users(username,password) VALUES('learner','h')"); self.c.commit()
-        built = [T._build('ielts', 'gap', '句子、表格和笔记填空', 'gap', T.HOW['gap'], [self.GAP]),
-                 T._build('ielts', 'choice', '选择题', 'choice', T.HOW['ielts-choice'], [self.CHOICE]),
-                 T._build('ielts', 'summary', '摘要填空', 'bank', T.HOW['summary'], [self.SUMMARY])]
+        built = [T._build('ielts', 't-gap', '句子、表格和笔记填空', 'gap', T.HOW['gap'], [self.GAP]),
+                 T._build('ielts', 't-choice', '选择题', 'choice', T.HOW['ielts-choice'], [self.CHOICE]),
+                 T._build('ielts', 't-summary', '摘要填空', 'bank', T.HOW['summary'], [self.SUMMARY])]
         self.t = patch.dict(T.TYPES, {'ielts': T.TYPES['ielts'] + built}); self.t.start()
         self.e = patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}); self.e.start()
         nx.ielts_use(''); self.addCleanup(nx.ielts_use, '')
@@ -463,22 +518,22 @@ class IeltsReadingTypesTests(unittest.TestCase):
             self.assertEqual(sp.type_set(self.c, 1, 'ielts', 'gap')[1], 404)
 
     def test_served_without_answers_and_judged(self):
-        r, code = sp.type_set(self.c, 1, 'ielts', 'gap')
+        r, code = sp.type_set(self.c, 1, 'ielts', 't-gap')
         s = r['set']
         self.assertEqual((code, s['kind'], s['limit'], s['form'], s['items']), (200, 'gap', 2, 'sentences', [{}, {}]))
         self.assertIn('Newton', s['source']); self.assertNotIn('answers', json.dumps(s))
-        out, _ = sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 'gap', 'set': s['id'], 'answers': ['  the   MOON ', '1687']})
+        out, _ = sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 't-gap', 'set': s['id'], 'answers': ['  the   MOON ', '1687']})
         self.assertEqual((out['right'], out['of']), (2, 2))
-        out, _ = sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 'gap', 'set': s['id'], 'answers': ['by the Moon', None]})
+        out, _ = sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 't-gap', 'set': s['id'], 'answers': ['by the Moon', None]})
         self.assertEqual([x['correct'] for x in out['items']], [False, False])  # over the limit (and not an answer); a blank
         self.assertEqual(out['items'][0]['answer'], 'Moon')
-        c = sp.type_set(self.c, 1, 'ielts', 'choice')[0]['set']
+        c = sp.type_set(self.c, 1, 'ielts', 't-choice')[0]['set']
         self.assertEqual(c['text'], 'Tides rise twice a day.')
-        b = sp.type_set(self.c, 1, 'ielts', 'summary')[0]['set']
+        b = sp.type_set(self.c, 1, 'ielts', 't-summary')[0]['set']
         self.assertEqual((b['source'], b['text']), ('Tides rise twice a day.', 'Tides rise {1} a day.'))
-        self.assertEqual(sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 'summary', 'set': b['id'], 'answers': [b['bank'].index('twice')]})[0]['right'], 1)
+        self.assertEqual(sp.type_submit(self.c, 1, {'exam': 'ielts', 'type': 't-summary', 'set': b['id'], 'answers': [b['bank'].index('twice')]})[0]['right'], 1)
         ids = [t['id'] for t in sp.type_list(self.c, 1, 'ielts')]
-        self.assertTrue({'gap', 'choice', 'summary'} <= set(ids))
+        self.assertTrue({'gap', 'choice', 'summary', 'match'} <= set(ids))
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE user_id=1 AND skill='reading'").fetchone()[0], 4)  # 2 gaps answered + 1 + 1 (a blank is not one)
 
     def test_a_type_with_no_sets_is_not_listed(self):

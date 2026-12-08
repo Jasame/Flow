@@ -939,8 +939,207 @@ IELTS_HEADINGS = [
 
 # ============================================================ every exam, two types each
 
-# 雅思 (雅思备考 1i): 内容线 (B4) writes these; until then they are empty and not listed
-IELTS_CHOICE, IELTS_MATCH, IELTS_SUMMARY, IELTS_GAP = [], [], [], []
+# 雅思阅读新题型（B4 写题，B5 接页面和判分，ielts/b5-reading-format.md）。题型由 B5 在 _RAW 里登记；
+# 选择题第一项是正确答案；配对的依据句在对应段落里；摘要的选项比空多 3 个；自己写词的答案是原文里原样出现的词。
+IELTS_CHOICE = [
+    {'title': 'How Lighthouses Warn Ships', 'text': '''For centuries, lighthouses have helped sailors avoid dangerous coastlines at night. The earliest lighthouses were simply fires burning on hilltops or towers, but these gave a weak and uncertain light that could easily be confused with other fires on the shore.
+
+A major improvement came in the early nineteenth century, when the French engineer Augustin Fresnel designed a new kind of lens. Instead of one thick piece of glass, his lens was made of many thin rings arranged in steps. This design bent the light into a strong, narrow beam while using far less glass, so the lens was lighter and cheaper to build. A lighthouse fitted with such a lens could be seen from much farther away.
+
+Seeing a light, however, is not enough: sailors also need to know which lighthouse they are looking at. For this reason, each lighthouse has its own pattern, known as its character. One light may flash once every five seconds, while another may show two quick flashes followed by a long pause. Sailors compare the pattern they see with the information printed on their charts.
+
+Today, most lighthouses are automatic, and satellite navigation has reduced the need for them. Even so, many countries keep their lighthouses working, because electronic systems can fail and a light on the coast remains a simple and reliable warning.''',
+     'items': [
+         ('What was the main problem with the earliest lighthouses?', 'Their light could be mistaken for other fires.|They were too expensive to build.|They could only be used in summer.|They were built too far from the coast.',
+          '原文：“could easily be confused with other fires on the shore”。'),
+         ('What was special about the lens designed by Fresnel?', 'It produced a strong beam using less glass.|It was made from a single thick piece of glass.|It could change the colour of the light.|It did not need any fuel.',
+          '原文：“bent the light into a strong, narrow beam while using far less glass”。'),
+         ('Why does each lighthouse have its own pattern of light?', 'So that sailors can tell which lighthouse it is.|So that it uses less electricity.|So that it can be seen in fog.|So that it does not disturb people on the shore.',
+          '原文：“sailors also need to know which lighthouse they are looking at. For this reason, each lighthouse has its own pattern”。'),
+         ('How do sailors identify a lighthouse from its pattern?', 'They compare it with the information on their charts.|They send a radio message to the lighthouse.|They count the number of towers.|They wait until morning to see its shape.',
+          '原文：“Sailors compare the pattern they see with the information printed on their charts.”'),
+         ('According to the passage, why do many countries keep their lighthouses working?', 'Because electronic systems can fail.|Because sailors refuse to use satellites.|Because lighthouses attract tourists.|Because automatic lights are cheap to replace.',
+          '原文：“because electronic systems can fail and a light on the coast remains a simple and reliable warning”。'),
+         ('What is the writer’s main purpose in the passage?', 'To explain how lighthouses developed and why they are still used.|To argue that lighthouses should be closed.|To describe the life of a lighthouse keeper.|To compare French and British engineers.',
+          '全文讲灯塔怎样从篝火发展到透镜和灯光图案，以及今天为什么还保留。'),
+     ]},
+    {'title': 'Why Cities Are Warmer Than the Countryside', 'text': '''On a still summer evening, the centre of a large city can be several degrees warmer than the farmland around it. Scientists call this the urban heat island effect, and it has several causes.
+
+The first is the materials that cities are made of. Roads, roofs and walls of concrete, brick and asphalt absorb heat from the sun during the day and release it slowly after dark. Fields and forests, by contrast, cool down quickly once the sun sets.
+
+The second cause is the lack of plants. Trees and other vegetation release water into the air through their leaves, a process that cools their surroundings in much the same way that sweating cools the human body. Where green space is replaced by buildings, this natural cooling is lost.
+
+Human activity adds further heat. Cars, factories and air-conditioning units all give off warmth, and in dense areas this heat can build up in narrow streets where tall buildings block the wind.
+
+The effect is not only uncomfortable. Higher night-time temperatures can make it difficult for people to sleep and increase the risk of illness during heatwaves, especially for older residents. For this reason, many cities are now planting more trees, creating parks and painting roofs in light colours that reflect sunlight rather than absorbing it.''',
+     'items': [
+         ('When is the difference between city and countryside temperatures described in the passage?', 'On a still summer evening.|On a windy winter morning.|At midday in spring.|During heavy rain.',
+          '原文：“On a still summer evening, the centre of a large city can be several degrees warmer”。'),
+         ('What happens to heat absorbed by city materials during the day?', 'It is released slowly after dark.|It is reflected back immediately.|It disappears when the sun sets.|It is stored underground for months.',
+          '原文：“absorb heat from the sun during the day and release it slowly after dark”。'),
+         ('How do trees help to cool an area?', 'By releasing water into the air through their leaves.|By blocking all sunlight from the ground.|By producing cold winds at night.|By absorbing heat from buildings.',
+          '原文：“release water into the air through their leaves, a process that cools their surroundings”。'),
+         ('Why can heat build up in narrow streets?', 'Tall buildings block the wind.|There are too many trees.|The roads are painted white.|There is no traffic at night.',
+          '原文：“build up in narrow streets where tall buildings block the wind”。'),
+         ('Which group of people is mentioned as being especially at risk during heatwaves?', 'Older residents.|Young children.|Factory workers.|Visitors from the countryside.',
+          '原文：“especially for older residents”。'),
+         ('Why are some roofs being painted in light colours?', 'To reflect sunlight instead of absorbing it.|To make buildings easier to see.|To protect the roof from rain.|To save money on paint.',
+          '原文：“light colours that reflect sunlight rather than absorbing it”。'),
+         ('Which of the following is NOT given as a cause of the urban heat island effect?', 'The height of the land above sea level.|The materials buildings are made of.|The loss of green space.|Heat from cars and machines.',
+          '原文列出的原因是建筑材料、缺少植物、人类活动产生的热，没有提到海拔。'),
+     ]},
+    {'title': 'The Humble Pencil', 'text': '''The pencil is one of the simplest tools we use, yet its history is surprisingly rich. Its story begins with graphite, a soft, dark form of carbon. In the sixteenth century, a large deposit of unusually pure graphite was found in northern England. Local people discovered that it left a clear grey mark, and they began cutting it into sticks for marking sheep.
+
+At first, people believed that graphite was a kind of lead, and this mistake explains why the centre of a pencil is still often called its "lead", even though pencils have never contained the metal.
+
+Pure graphite was rare, so inventors looked for ways to make a little go a long way. In the late eighteenth century, a method was developed in France of mixing powdered graphite with clay and baking the mixture. This had an important advantage: by changing the amount of clay, makers could control how hard or soft the pencil was. More clay produced a harder pencil and a lighter line; less clay produced a softer pencil and a darker line.
+
+Wrapping the graphite in wood made pencils cleaner to hold. Cedar became a popular choice because it is soft enough to sharpen easily and does not split. Although digital devices now do much of our writing, pencils remain popular with artists, engineers and students, partly because their marks can be removed with an eraser.''',
+     'items': [
+         ('What was graphite first used for in northern England?', 'Marking sheep.|Writing letters.|Making jewellery.|Lighting fires.',
+          '原文：“they began cutting it into sticks for marking sheep”。'),
+         ('Why is the centre of a pencil called its "lead"?', 'Graphite was once thought to be a kind of lead.|Early pencils contained lead.|Lead was added to make pencils darker.|The word comes from the name of a factory.',
+          '原文：“people believed that graphite was a kind of lead, and this mistake explains why…”。'),
+         ('Why did inventors look for new ways of making pencils?', 'Pure graphite was rare.|Clay was becoming expensive.|Wooden pencils broke easily.|People wanted coloured pencils.',
+          '原文：“Pure graphite was rare, so inventors looked for ways to make a little go a long way.”'),
+         ('What was the main advantage of mixing graphite with clay?', 'The hardness of the pencil could be controlled.|Pencils no longer needed sharpening.|The pencil marks could not be erased.|Pencils could be made without heat.',
+          '原文：“by changing the amount of clay, makers could control how hard or soft the pencil was”。'),
+         ('A pencil that makes a darker line contains', 'less clay.|more clay.|more wood.|no graphite.',
+          '原文：“less clay produced a softer pencil and a darker line”。'),
+         ('Why was cedar a popular wood for pencils?', 'It is easy to sharpen and does not split.|It is the hardest wood available.|It has a pleasant colour.|It grows only in northern England.',
+          '原文：“soft enough to sharpen easily and does not split”。'),
+     ]},
+]
+
+IELTS_GAP = [
+    {'title': 'Surviving in the Desert', 'form': 'sentences', 'limit': 2, 'source': '''Deserts are places where very little rain falls, yet many plants manage to survive in them. They do so by collecting water when it is available and losing as little as possible.
+
+Cacti are perhaps the best-known desert plants. Instead of broad leaves, most cacti have spines, which lose far less water than leaves do and also protect the plant from animals. The thick stem of a cactus stores water, and its surface is covered with a waxy layer that slows evaporation. Many cacti also have shallow roots that spread widely just below the surface, so they can absorb water quickly after a rare shower.
+
+Other desert plants avoid dry periods altogether. Some survive as seeds for months or even years, and only grow when heavy rain finally arrives. Within a few weeks they produce flowers and new seeds, before the ground dries out again.
+
+A third group, which includes some desert shrubs, have very long roots that reach water deep underground. These plants may look small above the surface, but their roots can extend many metres down.''',
+     'text': '''1. Most cacti have {1} instead of broad leaves.
+2. Water is stored in the cactus’s thick {2}.
+3. A {3} on the surface of a cactus slows evaporation.
+4. The shallow roots of cacti allow them to absorb water quickly after a {4}.
+5. Some plants survive dry periods as {5}.
+6. Certain desert shrubs have long roots that reach water deep {6}.''',
+     'items': [('spines', '原文：“most cacti have spines”。'), ('stem', '原文：“The thick stem of a cactus stores water”。'),
+               ('waxy layer|layer', '原文：“covered with a waxy layer that slows evaporation”。'), ('rare shower|shower', '原文：“absorb water quickly after a rare shower”。'),
+               ('seeds', '原文：“Some survive as seeds for months or even years”。'), ('underground', '原文：“long roots that reach water deep underground”。')]},
+    {'title': 'Starting a Beehive', 'form': 'notes', 'limit': 2, 'source': '''Keeping bees is a popular hobby, but it requires some planning. Beginners are usually advised to start in spring, when flowers are plentiful and the colony can grow quickly.
+
+The hive should be placed somewhere sheltered from strong winds, ideally facing the morning sun so that the bees start working early in the day. It should also be away from paths, because bees can become defensive if people walk directly in front of the entrance.
+
+Essential equipment includes a protective suit, gloves and a smoker. The smoker produces cool smoke, which calms the bees and makes it safer to open the hive.
+
+A new beekeeper should inspect the hive about once a week during the warmer months, checking that the queen is laying eggs and that the bees have enough space. In the first year, it is wise not to take too much honey, as the colony needs it to survive the winter.''',
+     'text': '''Best season to begin: {1}
+Position of hive: sheltered from strong winds; facing the {2}
+Keep away from: {3}
+Equipment: protective suit, gloves and a {4}
+The smoker produces {5} smoke to calm the bees
+Inspections: about once a {6} in warmer months
+First year: leave honey so the colony survives the {7}''',
+     'items': [('spring', '原文：“start in spring”。'), ('morning sun', '原文：“facing the morning sun”。'), ('paths', '原文：“away from paths”。'),
+               ('smoker', '原文：“a protective suit, gloves and a smoker”。'), ('cool', '原文：“The smoker produces cool smoke, which calms the bees”。'),
+               ('week', '原文：“inspect the hive about once a week”。'), ('winter', '原文：“the colony needs it to survive the winter”。')]},
+    {'title': 'Three Kinds of Cloud', 'form': 'table', 'limit': 2, 'source': '''Clouds are named mainly by their shape and height. Three common types are cumulus, stratus and cirrus.
+
+Cumulus clouds are the white, fluffy clouds often seen on sunny days. They form at low to middle heights when warm air rises, and they usually mean fair weather. If they grow very tall, however, they can develop into storm clouds.
+
+Stratus clouds form flat, grey layers that can cover the whole sky. They sit low in the atmosphere and often bring light rain or drizzle. When stratus forms at ground level, we call it fog.
+
+Cirrus clouds are thin and wispy, and they appear very high in the sky, where the air is so cold that they are made of ice crystals. Cirrus clouds do not usually bring rain themselves, but they can be a sign that the weather will change within a day or so.''',
+     'table': {'head': ['Cloud', 'Appearance', 'Height', 'Weather'],
+               'rows': [['Cumulus', 'white and {1}', 'low to middle', 'usually fair; tall ones may become {2}'],
+                        ['Stratus', 'flat, grey {3}', 'low', 'light rain or {4}'],
+                        ['Cirrus', 'thin and wispy, made of {5}', 'very high', 'a sign that the weather will {6}']]},
+     'items': [('fluffy', '原文：“the white, fluffy clouds”。'), ('storm clouds', '原文：“they can develop into storm clouds”。'),
+               ('layers', '原文：“Stratus clouds form flat, grey layers”。'), ('drizzle', '原文：“bring light rain or drizzle”。'),
+               ('ice crystals', '原文：“they are made of ice crystals”。'), ('change', '原文：“a sign that the weather will change”。')]},
+]
+
+IELTS_MATCH = [
+    {'title': 'How Animals Sleep', 'paras': [
+        'All animals with a brain appear to need some form of rest, but the way they sleep varies enormously. Studying these differences helps scientists understand why sleep exists at all.',
+        'Some marine mammals, such as dolphins, can sleep with only half of their brain at a time. One side rests while the other stays alert, allowing the animal to keep swimming and to come to the surface to breathe.',
+        'Many birds can do something similar. A duck sleeping at the edge of a group may keep one eye open, watching for danger, while ducks in the middle of the group close both eyes.',
+        'Large plant-eating animals often sleep surprisingly little. Wild elephants have been recorded sleeping for only about two hours a day, possibly because they must spend most of their time eating.',
+        'At the other extreme, some small animals sleep for most of the day. Certain bats rest for around twenty hours, waking mainly at dusk, when the insects they feed on are most active.',
+        'Whatever the pattern, animals prevented from sleeping usually show problems with memory and health, which suggests that sleep serves basic needs shared across many species.'],
+     'items': [
+         ('an animal that sleeps with one eye open while others nearby close both', 'C', 'keep one eye open, watching for danger'),
+         ('a link between when an animal wakes and when its food is available', 'E', 'waking mainly at dusk, when the insects they feed on are most active'),
+         ('a reason why some large animals have little time for sleep', 'D', 'because they must spend most of their time eating'),
+         ('evidence that sleep is necessary for many kinds of animals', 'F', 'animals prevented from sleeping usually show problems with memory and health'),
+         ('a way of resting that allows an animal to keep moving', 'B', 'allowing the animal to keep swimming'),
+         ('the reason scientists compare how different animals sleep', 'A', 'helps scientists understand why sleep exists at all'),
+     ]},
+    {'title': 'Making a Map', 'paras': [
+        'Every map is a simplified picture of the world. A mapmaker must decide what to include and what to leave out, because showing every detail would make the map impossible to read.',
+        'One of the first decisions is scale. On a large-scale map, a small area such as a town is shown in great detail; on a small-scale map, a whole country fits on one page, but individual streets disappear.',
+        'Because the Earth is round and paper is flat, no map can show the whole planet without distortion. Some maps keep the shapes of countries correct but make areas near the poles look much larger than they really are.',
+        'Symbols allow mapmakers to show a great deal of information in a small space. A blue line may represent a river and a small cross a church, and a key explains what each symbol means.',
+        'Modern maps are often made from satellite images and measurements taken from aircraft. Even so, people still visit places in person to check details such as the names of streets, which cannot be read from above.'],
+     'items': [
+         ('the reason a map cannot include everything', 'A', 'showing every detail would make the map impossible to read'),
+         ('a problem caused by representing a round surface on paper', 'C', 'no map can show the whole planet without distortion'),
+         ('an explanation of what different symbols stand for', 'D', 'a key explains what each symbol means'),
+         ('information that must still be collected on the ground', 'E', 'check details such as the names of streets, which cannot be read from above'),
+         ('a comparison between maps showing different amounts of detail', 'B', 'a small area such as a town is shown in great detail'),
+         ('a modern way of collecting information for maps', 'E', 'made from satellite images and measurements taken from aircraft'),
+     ]},
+    {'title': 'The Life of a Glacier', 'paras': [
+        'A glacier begins as snow. In places where more snow falls in winter than melts in summer, the snow slowly builds up year after year.',
+        'As new layers are added, the weight presses the older snow underneath into dense ice. Over time, this ice becomes so thick and heavy that it begins to move downhill under its own weight.',
+        'Moving glaciers act like giant tools. They pick up rocks and drag them along, scraping the ground beneath and carving out deep, U-shaped valleys.',
+        'At its lower end, where the air is warmer, a glacier melts. If melting is faster than the supply of new ice from above, the front of the glacier moves back up the valley, even though the ice itself is still flowing downhill.',
+        'Glaciers store a large share of the world’s fresh water. In some regions, rivers fed by melting glaciers provide water for farms and towns during the dry summer months.'],
+     'items': [
+         ('the conditions needed for a glacier to start forming', 'A', 'more snow falls in winter than melts in summer'),
+         ('the way a glacier changes the shape of the land', 'C', 'carving out deep, U-shaped valleys'),
+         ('the importance of glaciers for people living nearby', 'E', 'provide water for farms and towns during the dry summer months'),
+         ('how snow is turned into ice', 'B', 'the weight presses the older snow underneath into dense ice'),
+         ('an explanation of how a glacier can shrink while its ice still moves forward', 'D', 'the front of the glacier moves back up the valley, even though the ice itself is still flowing downhill'),
+         ('the reason a glacier starts to move', 'B', 'begins to move downhill under its own weight'),
+     ]},
+]
+
+IELTS_SUMMARY = [
+    {'title': 'Coral Reefs', 'source': '''Coral reefs cover less than one per cent of the ocean floor, yet they are home to roughly a quarter of all known marine species. A reef is built by tiny animals called coral polyps, which take calcium from seawater to make hard skeletons. Over many years, these skeletons build up into large structures.
+
+Most reef-building corals depend on algae that live inside their tissues. The algae use sunlight to produce food, part of which they pass to the coral. In return, the coral provides the algae with shelter. Because the algae need light, most reefs grow in clear, shallow water.
+
+When the water becomes too warm, corals push out their algae and turn white, a process known as bleaching. Bleached corals are not dead, but without the algae they are short of food, and if the high temperatures last for weeks, many of them die.''',
+     'text': 'Coral reefs occupy a very {1} part of the sea floor but support a great {2} of marine life. They are built from the hard {3} of tiny animals. Algae living inside the corals make food with the help of {4}, and the coral gives them {5} in exchange. If the water gets too {6}, the corals lose their algae and may eventually die.',
+     'bank': ['small', 'variety', 'skeletons', 'sunlight', 'shelter', 'warm', 'large', 'cold', 'salt', 'colour', 'shells', 'deep'],
+     'items': [('small', '原文：“less than one per cent of the ocean floor”。'), ('variety', '原文：“home to roughly a quarter of all known marine species”。'),
+               ('skeletons', '原文：“to make hard skeletons”。'), ('sunlight', '原文：“The algae use sunlight to produce food”。'),
+               ('shelter', '原文：“the coral provides the algae with shelter”。'), ('warm', '原文：“When the water becomes too warm…”。')]},
+    {'title': 'Building with Bamboo', 'source': '''Bamboo is a type of grass, but some species grow as tall as trees. It is one of the fastest-growing plants in the world: certain kinds can grow almost a metre in a single day, and a stem can be ready for building in three to five years, compared with decades for many trees.
+
+For its weight, bamboo is remarkably strong. Its hollow stems resist bending, which is why it has long been used for houses, bridges and scaffolding in many parts of Asia. Buildings made of bamboo can also survive earthquakes well, because the material is flexible and light.
+
+Bamboo does have weaknesses. Untreated, it can be attacked by insects and may rot if it stays wet. Builders therefore treat it with natural or chemical preservatives and design roofs that keep the stems dry.''',
+     'text': 'Bamboo grows extremely {1}, and its stems can be used for building after only a few {2}. Although light, it is very {3}, and because it is {4}, bamboo buildings cope well with earthquakes. However, it can be damaged by {5} and may rot unless it is kept {6}.',
+     'bank': ['quickly', 'years', 'strong', 'flexible', 'insects', 'dry', 'slowly', 'months', 'heavy', 'rigid', 'fire', 'cool'],
+     'items': [('quickly', '原文：“one of the fastest-growing plants in the world”。'), ('years', '原文：“ready for building in three to five years”。'),
+               ('strong', '原文：“For its weight, bamboo is remarkably strong.”'), ('flexible', '原文：“because the material is flexible and light”。'),
+               ('insects', '原文：“it can be attacked by insects”。'), ('dry', '原文：“may rot if it stays wet… keep the stems dry”。')]},
+    {'title': 'Noise and Learning', 'source': '''Many schools are located near busy roads or under flight paths, and researchers have long asked whether noise affects how well children learn. Studies comparing pupils in noisy and quiet schools have generally found that constant background noise makes reading and memory tasks harder.
+
+One reason is that noise competes for attention. Children must spend effort ignoring sounds, leaving less mental energy for the task itself. Younger children appear to be more affected than older ones, perhaps because they are still learning to focus.
+
+Noise also makes it harder to hear the teacher clearly, especially for pupils sitting at the back of the room. Simple measures can help: carpets and soft ceiling panels absorb sound, and closing windows on the side facing a road can reduce noise considerably.''',
+     'text': 'Research suggests that steady background noise makes {1} and memory tasks more difficult. Pupils have to use effort to {2} the sounds, so they have less energy left for their work, and {3} children seem to suffer most. Noise can also make the teacher hard to {4}, particularly at the {5} of the classroom. Soft materials such as carpets help because they {6} sound.',
+     'bank': ['reading', 'ignore', 'younger', 'hear', 'back', 'absorb', 'writing', 'repeat', 'older', 'see', 'front', 'reflect'],
+     'items': [('reading', '原文：“makes reading and memory tasks harder”。'), ('ignore', '原文：“spend effort ignoring sounds”。'),
+               ('younger', '原文：“Younger children appear to be more affected”。'), ('hear', '原文：“harder to hear the teacher clearly”。'),
+               ('back', '原文：“pupils sitting at the back of the room”。'), ('absorb', '原文：“carpets and soft ceiling panels absorb sound”。')]},
+]
+
 
 _RAW = {
     'zk': [('cloze', '完形填空', 'cloze', 'cloze', ZK_CLOZE), ('dialog', '补全对话', 'bank', 'dialog', ZK_DIALOG)],

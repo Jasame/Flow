@@ -2486,6 +2486,70 @@ def walk_shell_check(browser):
     ctx.close()
 
 
+def slow_check(browser):
+    """精听's 播放设置 on the 内测版 (21-study-listen.js): 0.6× and 0.75× play the voice's own slower recordings, the 跟读
+    switch, 整篇 and 段落循环; the 正式版 has none of it. The material's narration is made up here: the normal file's timing
+    served under each speed's address, and a silent file for the sound."""
+    dev = 'ls-slow'
+    fix = Path(__file__).with_name('ui-fixtures') / 'audio' / 'us-f' / f'{PID}.json'
+    timing = json.loads(fix.read_text())
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b'\0\0' * 8000 * 3)
+    asked = []
+    def narration(route):
+        asked.append(route.request.url.split('?')[0].replace(BASE, ''))
+        if route.request.url.split('?')[0].endswith('.json'):
+            route.fulfill(status=200, content_type='application/json', body=json.dumps(timing))
+        else:
+            route.fulfill(status=200, content_type='audio/mp4', body=buf.getvalue())
+    def material(route):
+        r = route.fetch(); body = r.json()
+        body['audio'] = {'voices': ['us-f'], 'version': 1, 'slow': {'s075': ['us-f'], 's060': ['us-f']}}
+        route.fulfill(response=r, json=body)
+    opts = LS_SIZES['phone'][1]
+    token = CFG['learners'][LS_SIZES['phone'][0]]['token']
+    for beta in (True, False):
+        ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
+        ctx.add_cookies([{'name': 'flow_session', 'value': token, 'url': BASE}] + ([PHASE1_COOKIE] if beta else []))
+        pg = ctx.new_page(); errors = []
+        pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.route('**/api/next/material?id=' + PID + '*', material)
+        pg.route('**/audio/**/' + PID + '.*', narration)
+        pg.route('**/audio/' + PID + '.*', narration)
+        pg.goto(BASE + f'/#/m/{PID}/listen', wait_until='networkidle'); pg.wait_for_selector('#playAll', timeout=8000)
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rate]', timeout=4000)
+        chips = pg.evaluate("[...document.querySelectorAll('#sheet [data-rate]')].map(b => b.dataset.rate)")
+        extras = pg.evaluate("['#psFollow', '#psAll', '#psA', '#psB'].map(s => !!document.querySelector('#sheet ' + s))")
+        if not beta:
+            check(dev, '正式版: 语速 is 0.75 / 1 / 1.25 and there is no 跟读 switch, 整篇 or 段落', chips == ['0.75', '1', '1.25'] and not any(extras), (chips, extras))
+            ctx.close(); continue
+        check(dev, '内测版: 语速 has 0.6 / 0.75 / 0.9 / 1 / 1.25, and the 跟读 switch, 整篇 and 段落循环 are there',
+              chips == ['0.6', '0.75', '0.9', '1', '1.25'] and all(extras), (chips, extras))
+        pg.click('#sheet [data-rate="0.75"]'); pg.wait_for_timeout(1200)
+        pg.click('#sheet [data-rate="0.6"]'); pg.wait_for_timeout(1200)
+        pg.click('#sheet [data-rate="0.9"]'); pg.wait_for_timeout(800)
+        check(dev, '内测版: 0.75× and 0.6× fetch the slower recordings, 0.9× goes back to the normal one',
+              any('/audio/s075/us-f/' + PID + '.json' in a for a in asked) and any('/audio/s060/us-f/' + PID + '.json' in a for a in asked)
+              and asked[-1].startswith('/audio/us-f/' + PID), asked)
+        pg.click('#sheet #psFollow'); pg.click('#sheet #psAll')
+        st = pg.evaluate("[document.querySelector('#sheet #psFollow').getAttribute('aria-pressed'), document.querySelector('#sheet #psAll').getAttribute('aria-pressed'), document.querySelector('#sheet [data-gap=\"-1\"]').getAttribute('aria-pressed')]")
+        check(dev, '内测版: the 跟读 switch is 句后 「留时间跟说」, 整篇 is on', st == ['true', 'true', 'true'], st)
+        pg.click('#psDone'); pg.wait_for_timeout(300)
+        pg.click('#mpNext'); pg.wait_for_timeout(500)  # 下一句: reading sentence 2
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psA', timeout=4000); pg.click('#sheet #psA'); pg.wait_for_timeout(300)
+        pg.click('#mpNext'); pg.wait_for_timeout(300); pg.click('#mpNext'); pg.wait_for_timeout(500)  # sentence 4
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psB', timeout=4000); pg.click('#sheet #psB'); pg.wait_for_timeout(600)
+        mark = pg.evaluate("(() => { const e = document.querySelector('.mini-player .mp-top .one'); return e ? [e.hidden, e.textContent] : null; })()")
+        ok = bool(mark) and mark[0] is False and bool(re.fullmatch(r'(\d+)–(\d+) 句循环', mark[1] or '')) and int(mark[1].split('–')[0]) < int(mark[1].split('–')[1].split(' ')[0])
+        check(dev, '内测版: 段落循环 from a start to a later end says so on the bar (「N–M 句循环」)', ok, mark)  # the reader moves on meanwhile: which sentences depends on timing
+        pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psAbOff', timeout=4000); pg.click('#sheet #psAbOff'); pg.wait_for_timeout(400)
+        mark = pg.evaluate("(() => { const e = document.querySelector('.mini-player .mp-top .one'); return e ? e.hidden : null; })()")
+        check(dev, '内测版: 取消 takes the stretch loop away', mark is not False, mark)
+        check(dev, '内测版: no script errors', not errors, errors[:3])
+        ctx.close()
+
+
 def listen_speak_run(pw):
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv,
                                  args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
@@ -3004,6 +3068,7 @@ def listen_speak_run(pw):
             check(dev, 'no script errors', not errors, errors[:3])
             ctx.close()
         walk_check(browser)
+        slow_check(browser)
         walk_shell_check(browser)
         dictation_check(browser)
     finally:
