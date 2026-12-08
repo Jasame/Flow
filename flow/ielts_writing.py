@@ -173,6 +173,7 @@ def prompt(c, task, item, text, words, level):
     return system, user
 
 
+ROUGHLY = re.compile(r"\b(about|around|approximately|roughly|nearly|almost|just (?:over|under|below|above)|over|under|more than|less than|fewer than|close to|some)\b", re.I)
 NUMBER = re.compile(r'-?\d[\d,]*(?:\.\d+)?')
 
 
@@ -218,8 +219,10 @@ def figures(raw, text, chart):
         real = vals[i]
         if not isinstance(real, (int, float)):
             continue
-        # a learner may round: within 5% of the value, or 2% of the chart's largest value, is right
-        ok = abs(value - real) <= max(0.05 * abs(real), 0.02 * top)
+        # a learner may round: within 5% of the value, or 2% of the chart's largest value, is right; twice that when
+        # the learner says it is rough ("about 30%", "just over 40", "nearly half")
+        loose = 2 if ROUGHLY.search(said) else 1
+        ok = abs(value - real) <= loose * max(0.05 * abs(real), 0.02 * top)
         outl.append({'said': said, 'series': named[name].get('name') or '', 'x': xs_shown[i], 'value': value, 'real': real, 'ok': ok})
         if len(outl) == MAX_FIGURES:
             break

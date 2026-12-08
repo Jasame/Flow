@@ -150,6 +150,11 @@ class MarkingTests(Base):
                           {'said': 'food 1,200', 'series': '', 'x': 'Food', 'value': '1,200'}], 'Rent takes 38% and food 1,200.', pie)
         self.assertEqual([(f['x'], f['real'], f['ok']) for f in got], [('Rent', 38, True), ('Food', 24, False)])
         self.assertEqual(iw.figures([{'said': 'x'}], 'x', None), [])
+        # "about" / "just over": rounded further is still right; said plainly, the same number is wrong
+        bar = {'type': 'bar', 'unit': '%', 'x': ['2010'], 'series': [{'name': 'Car', 'values': [43]}]}
+        rough = iw.figures([{'said': 'about 40% drove', 'series': 'Car', 'x': '2010', 'value': 40}], 'In 2010 about 40% drove.', bar)
+        plain = iw.figures([{'said': '40% drove', 'series': 'Car', 'x': '2010', 'value': 40}], 'In 2010, 40% drove.', bar)
+        self.assertEqual((rough[0]['ok'], plain[0]['ok']), (True, False))
 
     def test_task_1_without_a_word_on_the_overview_is_asked_again(self):
         reply = {k: v for k, v in REPLY1.items() if k != 'overview'}
