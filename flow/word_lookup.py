@@ -1,0 +1,334 @@
+"""查词 (the owner, 2026-12-08: 「查词的功能也要做」, then 「按推荐做」): look up any word from 单词's box or #/lookup/<词>.
+
+The dictionary does the work: words as typed come back to their base form, Chinese finds words by their meaning, a
+word not there gets near spellings. Only when the learner asks, a word or phrase the dictionary lacks is explained by
+AI (B7's rules, 2026-12-08): just the English words are sent, nothing of the learner; the answer is checked by code and
+kept for everyone (next_lookup_ai), and one marked 「这条不对」 goes off until looked at. D2: an account under 14 without a
+guardian's tick does not get the AI part (privacy_service.GUARDED); the server keeps no list of what anyone looked up
+(a learner's last 20 stay on the device), only how many AI explanations each account asked for today.
+
+Words travel in the request body (POST), never in an address, so no access log holds them."""
+import bisect
+import datetime
+import json
+import re
+import time
+
+import next_service as nx
+import vocab_service as vs
+
+MAX_Q = 200                 # what a box or a phone's 分享 may send; longer is cut
+WORD_MAX = 40               # a word or phrase to look up, as the AI part takes it
+PHRASE_WORDS = 4            # more words than this: a sentence, offered word by word
+SUGGEST = 8                 # words that start with what is typed
+NEAR = 5                    # near spellings for a word not found
+ZH_HITS = 12
+USER_DAY, SITE_DAY = 20, 2000   # AI explanations a day (B7; A0 approved about ¥3 a day for the site)
+VERSION = 'v1'              # in the cache key: a new prompt files its answers apart
+TASK = 'next-lookup'
+
+HAN = re.compile(r'[㐀-鿿]')
+ENGLISH = re.compile(r"[A-Za-z][A-Za-z' -]*")
+AI_INPUT = re.compile(r"[a-z][a-z' -]{0,39}")    # D2: letters, spaces, hyphens, apostrophes only
+TOKEN = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)*")
+POS = {'n.', 'v.', 'vt.', 'vi.', 'adj.', 'adv.', 'prep.', 'conj.', 'pron.', 'int.', 'num.', 'art.', 'aux.', 'abbr.', 'phr.'}
+
+
+def schema(c):
+    c.execute('CREATE TABLE IF NOT EXISTS next_lookup_ai(key TEXT PRIMARY KEY, q TEXT NOT NULL, lang TEXT NOT NULL, data TEXT NOT NULL, '
+              'flagged INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL)')
+    # how many AI explanations an account asked for on a day (no words: D2), for USER_DAY; and the site's, for SITE_DAY
+    c.execute('CREATE TABLE IF NOT EXISTS next_lookup_ai_use(user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL, '
+              'n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id, day))')
+
+
+def norm(q):
+    return re.sub(r'\s+', ' ', (q or '').strip()).lower()
+
+
+# ---------- the dictionary ----------
+
+_INDEX = {}
+
+
+def _index():
+    """(words in alphabetical order, the same with their frequency rank), built once."""
+    if not _INDEX:
+        d = nx.dictionary()
+        words = sorted(w for w in d if w.isascii())
+        _INDEX['words'] = words
+    return _INDEX['words']
+
+
+def brief(entry):
+    return vs.brief_meaning((entry or {}).get('meaning', ''), 2)
+
+
+def suggest(q, limit=SUGGEST):
+    """Words that start with what is typed, the most common first: [{word, brief}]."""
+    q = norm(q)
+    if not q or not ENGLISH.fullmatch(q):
+        return []
+    words, d = _index(), nx.dictionary()
+    i = bisect.bisect_left(words, q)
+    found = []
+    while i < len(words) and words[i].startswith(q) and len(found) < 400:
+        found.append(words[i])
+        i += 1
+    found.sort(key=lambda w: (w != q, d[w].get('rank') or 99999))
+    return [{'word': w, 'brief': brief(d[w])} for w in found[:limit]]
+
+
+def _distance(a, b, most=2):
+    """Edit distance of a and b, or most + 1 once it is clearly more."""
+    if abs(len(a) - len(b)) > most:
+        return most + 1
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, y in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y))
+        if min(cur) > most:
+            return most + 1
+        prev = cur
+    return prev[-1]
+
+
+def near(q, limit=NEAR):
+    """Common words spelt nearly so (two letters' difference at most), the closest and most common first."""
+    q = norm(q)
+    if not q or len(q) < 3 or not q.isalpha():
+        return []
+    d = nx.dictionary()
+    hits = []
+    for w in _index():
+        if w != q and abs(len(w) - len(q)) <= 2 and w.isalpha():
+            k = _distance(q, w)
+            if k <= 2:
+                hits.append((k, d[w].get('rank') or 99999, w))
+    hits.sort()
+    return [{'word': w, 'brief': brief(d[w])} for _, _, w in hits[:limit]]
+
+
+def by_meaning(q, limit=ZH_HITS):
+    """Words whose Chinese meaning holds what was typed, a whole sense first, then the most common."""
+    q = re.sub(r'\s+', '', q or '')
+    d = nx.dictionary()
+    hits = []
+    for w, e in d.items():
+        m = e.get('meaning') or ''
+        if q in m and w.isascii():
+            whole = any(s.strip(' .') == q or re.sub(r'^[a-z]+\.\s*', '', s.strip()) == q for s in re.split(r'[；;,，]', m))
+            hits.append((not whole, e.get('rank') or 99999, w))
+    hits.sort()
+    return [{'word': w, 'brief': brief(d[w])} for _, _, w in hits[:limit]]
+
+
+def _mine(c, uid, words):
+    """The learner's own card for one of these forms: {id, state, due, mastered}, or None."""
+    if not uid or not words:
+        return None
+    marks = ','.join('?' * len(words))
+    r = c.execute(f"SELECT id, state, due, known, stability FROM next_cards WHERE user_id=? AND norm IN ({marks}) AND COALESCE(source,'')!='mistake' "
+                  'ORDER BY known, id LIMIT 1', (uid, *words)).fetchone()
+    if not r:
+        return None
+    return {'id': r['id'], 'state': r['state'], 'due': r['due'], 'known': bool(r['known']),
+            'mastered': bool(r['known'] or (r['stability'] or 0) >= vs.MASTERED)}
+
+
+def cached_ai(c, q, lang):
+    r = c.execute('SELECT data, hidden FROM next_lookup_ai WHERE key=?', (key(q, lang),)).fetchone()
+    if not r:
+        return None
+    return {'held': True} if r['hidden'] else json.loads(r['data'])
+
+
+def key(q, lang):
+    return f'{VERSION}:{lang}:{norm(q)}'
+
+
+def lang():
+    return 'en' if __import__('ai_lang').en() else 'zh'
+
+
+def find(c, uid, data):
+    """POST /api/next/lookup/find {q}: what to show for what was typed.
+    {mode: 'word', q, entry|None, examples, mine, near, ai, ai_ok} — entry: the dictionary's (base form, phonetic,
+    meaning, audio, words mixed up with it); ai: an explanation already written for a word the dictionary lacks.
+    {mode: 'zh', q, words} for Chinese; {mode: 'pick', q, words} for a sentence; {mode: 'bad', q} otherwise."""
+    q = data.get('q')
+    if not isinstance(q, str):
+        return {'error': '请输入要查的词'}, 400
+    q = re.sub(r'\s+', ' ', q.strip())[:MAX_Q]
+    if not q:
+        return {'error': '请输入要查的词'}, 400
+    if HAN.search(q):
+        return {'mode': 'zh', 'q': q, 'words': by_meaning(q)}, 200
+    tokens = TOKEN.findall(q)
+    if len(q) > WORD_MAX or len(tokens) > PHRASE_WORDS:
+        seen = list(dict.fromkeys(t.lower() for t in tokens))
+        return {'mode': 'pick', 'q': q, 'words': seen[:24]}, 200
+    if not ENGLISH.fullmatch(q):
+        return {'mode': 'bad', 'q': q}, 200
+    n = norm(q)
+    d = nx.dictionary()
+    entry = None
+    if ' ' in n:
+        if n in d:
+            entry = {'query': q, 'lemma': n, **d[n]}
+    else:
+        entry = nx.lookup(n)
+    out = {'mode': 'word', 'q': q, 'entry': None, 'examples': [], 'mine': None, 'near': [], 'ai': None, 'ai_ok': False}
+    if entry:
+        lemma = entry['lemma']
+        out['entry'] = {**entry, 'audio': vs.word_audio(lemma),
+                        'confusable': __import__('word_links').group_of(lemma) or __import__('word_links').group_of(n)}
+        ex = vs.examples(lemma, vs._level(c, uid) if uid else 'B1', 2)
+        out['examples'] = ex or vs.extra_examples(c, lemma)
+        out['mine'] = _mine(c, uid, list(dict.fromkeys([lemma, n])))
+        return out, 200
+    out['mine'] = _mine(c, uid, [n])
+    out['near'] = near(n) if ' ' not in n else []
+    out['ai_ok'] = bool(AI_INPUT.fullmatch(n))
+    if out['ai_ok']:
+        out['ai'] = cached_ai(c, n, lang())
+    return out, 200
+
+
+# ---------- AI, for what the dictionary lacks ----------
+
+def messages(q, en):
+    if en:
+        system = ('You are a dictionary editor for Chinese learners of English. Explain the English word or phrase given. If it is not a real '
+                  'word or phrase used in English (a misspelling, a made-up word, a name), answer known: false and give up to 3 likely spellings; '
+                  'never invent a meaning. Keep it plain and accurate. Output JSON only.')
+        user = (f'Word or phrase: {q}\n\nJSON: {{"known": true or false, "pos": ["one of n. v. vt. vi. adj. adv. prep. conj. pron. int. phr. abbr."], '
+                '"senses": ["1 to 3 short English senses, the most common first, each at most 30 characters"], '
+                '"example": "one natural English sentence of 8 to 16 words that uses it", "translation": "", "spellings": ["only when known is false"]}')
+    else:
+        system = ('你是英语词典编辑，给中国学生解释英文单词或词组。如果它不是英语里真实使用的词或词组（拼错的、编出来的、人名），'
+                  '就返回 known: false，并给 0–3 个可能的拼写，不要编释义。释义要准确、常用的在前。只输出 JSON。')
+        user = (f'单词或词组：{q}\n\n输出 JSON：{{"known": true 或 false, "pos": ["词性，从 n. v. vt. vi. adj. adv. prep. conj. pron. int. phr. abbr. 里选"], '
+                '"senses": ["1–3 条中文释义，常用的在前，每条不超过 30 个字"], "example": "一句 8–16 词的自然英文例句，必须用到它", '
+                '"translation": "例句的中文翻译", "spellings": ["只在 known 为 false 时给"]}')
+    return [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
+
+
+def _uses(example, q):
+    """Does the sentence use the word or phrase (each word, or the start of it for a changed ending)?"""
+    low = example.lower()
+    for w in q.split(' '):
+        stem = w[:max(3, len(w) - 2)] if len(w) > 4 else w
+        if not re.search(r'(?<![a-z])' + re.escape(stem), low):
+            return False
+    return True
+
+
+def checked(raw, q, en):
+    """The model's answer if it passes the checks ({known: True, pos, senses, example, translation} or {known: False,
+    spellings}); None when it does not (shown as a failure, never kept)."""
+    if not isinstance(raw, dict) or not isinstance(raw.get('known'), bool):
+        return None
+    if not raw['known']:
+        d = nx.dictionary()
+        sp = [s.lower() for s in (raw.get('spellings') or []) if isinstance(s, str) and s.lower() in d and s.lower() != q][:3]
+        return {'known': False, 'spellings': sp}
+    pos = [p.strip() for p in (raw.get('pos') or []) if isinstance(p, str)]
+    senses = [s.strip() for s in (raw.get('senses') or []) if isinstance(s, str) and s.strip()]
+    example = raw.get('example') if isinstance(raw.get('example'), str) else ''
+    tr = raw.get('translation') if isinstance(raw.get('translation'), str) else ''
+    if not pos or not set(pos) <= POS or not 1 <= len(senses) <= 3 or any(len(s) > (60 if en else 30) for s in senses):
+        return None
+    if not 3 <= len(example.split()) <= 30 or not _uses(example, q):
+        return None
+    if not en and (not tr.strip() or len(tr) > 80 or not HAN.search(tr)):
+        return None
+    if not en and not all(HAN.search(s) for s in senses):
+        return None
+    return {'known': True, 'pos': pos[:3], 'senses': senses, 'example': example.strip(), 'translation': tr.strip() if not en else ''}
+
+
+def _day(now):
+    return datetime.datetime.fromtimestamp(now, nx.TZ).date().isoformat()
+
+
+def explain(c, uid, data, now=None):
+    """POST /api/next/lookup/ai {q}: an AI explanation of a word or phrase the dictionary lacks, written once for
+    everyone. {ai: {...}} or {ai: {known: False, spellings}}; {held: True} for one taken down after 「这条不对」."""
+    from chat_service import refusal, request_model, reserve
+    from lab_service import ai_enabled, parse
+    now = now or time.time()
+    q = norm(data.get('q') if isinstance(data.get('q'), str) else '')
+    if not AI_INPUT.fullmatch(q):
+        return {'error': '请输入英文单词或词组', 'code': 'lookup_input'}, 400
+    d = nx.dictionary()
+    if q in d or (' ' not in q and nx.lookup(q)):
+        return {'error': '词典里有这个词'}, 409
+    lg = lang()
+    have = cached_ai(c, q, lg)
+    if have:
+        return ({'held': True} if have.get('held') else {'ai': have}), 200
+    if not ai_enabled():
+        return {'error': 'AI 暂未开启'}, 503
+    day = _day(now)
+    c.execute('BEGIN IMMEDIATE')
+    c.execute('DELETE FROM next_lookup_ai_use WHERE day<?', (_day(now - 3 * 86400),))
+    mine = (c.execute('SELECT n FROM next_lookup_ai_use WHERE user_id=? AND day=?', (uid, day)).fetchone() or [0])[0]
+    site = c.execute('SELECT COALESCE(SUM(n), 0) FROM next_lookup_ai_use WHERE day=?', (day,)).fetchone()[0]
+    if mine >= USER_DAY or site >= SITE_DAY:
+        c.rollback()
+        return {'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}, 429
+    problem = reserve(c, uid, TASK)
+    if problem:
+        c.rollback()
+        return refusal(problem, c, uid), 429
+    c.execute('INSERT INTO next_lookup_ai_use(user_id, day, n) VALUES(?,?,1) ON CONFLICT(user_id, day) DO UPDATE SET n=n+1', (uid, day))
+    c.commit()
+    en = lg == 'en'
+    try:
+        with __import__('ai_routes').task(TASK):
+            reply, _ = request_model(messages(q, en))
+        got = checked(parse(reply), q, en)
+    except Exception:  # noqa: BLE001 - no answer: nothing charged
+        __import__('ai_quota').give_back(c, uid, TASK)
+        c.execute('UPDATE next_lookup_ai_use SET n=MAX(0, n-1) WHERE user_id=? AND day=?', (uid, day))
+        c.commit()
+        return {'error': 'AI 这会儿解释不了，稍后再试'}, 502
+    if not got:
+        return {'error': 'AI 这次的解释没通过检查，没有显示'}, 502
+    if got['known']:
+        c.execute('INSERT OR IGNORE INTO next_lookup_ai(key, q, lang, data, created) VALUES(?,?,?,?,?)',
+                  (key(q, lg), q, lg, json.dumps(got, ensure_ascii=False), now))
+        c.commit()
+    return {'ai': got}, 200
+
+
+def flag(c, uid, data):
+    """POST /api/next/lookup/flag {q}: 「这条不对」. The explanation goes off for everyone until it is looked at (B7's
+    weekly look; flagged() lists them)."""
+    q = norm(data.get('q') if isinstance(data.get('q'), str) else '')
+    n = c.execute('UPDATE next_lookup_ai SET flagged=flagged+1, hidden=1 WHERE key=?', (key(q, lang()),)).rowcount
+    c.commit()
+    return ({'ok': True}, 200) if n else ({'error': '没有这条解释'}, 404)
+
+
+def flagged(c, limit=200):
+    """The explanations taken down by 「这条不对」, the newest first (for the console)."""
+    return [{'q': r['q'], 'lang': r['lang'], 'flagged': r['flagged'], 'data': json.loads(r['data']), 'created': r['created']}
+            for r in c.execute('SELECT * FROM next_lookup_ai WHERE hidden=1 ORDER BY created DESC LIMIT ?', (limit,))]
+
+
+def post(c, uid, path, data):
+    if path == '/api/next/lookup/find':
+        return find(c, uid, data)
+    if path == '/api/next/lookup/suggest':
+        q = data.get('q')
+        return {'words': suggest(q if isinstance(q, str) else '')}, 200
+    if not uid:
+        return {'error': '请先登录'}, 401
+    if path == '/api/next/lookup/ai':
+        return explain(c, uid, data)
+    if path == '/api/next/lookup/flag':
+        return flag(c, uid, data)
+    return None
