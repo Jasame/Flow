@@ -396,18 +396,18 @@
     if (!(c.extras || []).length) { const w = root.querySelector('.xtra-wrap'); if (w) w.remove(); }
   }
   // 单词插图 (the 内测版, B2 2026-12-09; D2's wording): drawn before by AI, checked, shown on the back of a word card and in
-  // the word's details, under the word. 「AI生成」 is drawn on the picture itself (it goes wherever the file goes), so the
-  // big one has no aiTag beside it; the list's small one (no mark drawn on it) has one. 「这张图不合适」: hidden for this
+  // the word's details, under the word; a small one in the list. No AI mark on or beside them for now (the owner 12-09:
+  // the 内测版 is a trial, the look comes first). 「这张图不合适」: hidden for this
   // learner from then on, a note to 语流's admins with no name, an undo; 放回 in the word's details.
   const picSrc = (p, size) => `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
   function picHTML(c) {
     const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
-    return `<figure class="wpic"><img src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(zhEn(`${c.text} 的插图（AI生成）`, `Illustration of ${c.text} (AI-generated)`))}">
+    return `<figure class="wpic"><img src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}">
       <figcaption><button class="link tiny wpic-bad" type="button">这张图不合适</button></figcaption></figure>`;
   }
   function picThumb(c) {
     const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
-    return `<span class="wthumb">${aiTag('这张小图由 AI 生成、经人工审核；点开单词可以看大图，大图上标着「AI生成」。')}<img src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
+    return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
   }
   function bindPic(root, c) {
     const f = root.querySelector('.wpic'); if (!f) return;
