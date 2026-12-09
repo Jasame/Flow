@@ -19,6 +19,7 @@
     '{x}（AI 朗读）': '{1} (AI voice)',
     'AI 还在听，可能要多等一会儿': 'The AI is still listening. This may take a little longer',
     'AI 还在想，可能要多等一会儿': 'The AI is still thinking. This may take a little longer',
+    '今天的 AI 次数用完了，北京时间早上 {n} 点重置；学材料、背单词和做题照常能用': "Today's AI requests are used up. They reset at {1} a.m. Beijing time; texts, words and exercises still work",
     '今天的 {n} 次 AI 用完了，北京时间早上 {n} 点重置；学材料、背单词和做题照常能用': "You've used today's {1} AI {1|request|requests}. They reset at {2} a.m. Beijing time; texts, words and exercises still work",
     '今天的 AI 还剩 {n} 次，北京时间早上 {n} 点重置': '{1} AI {1|request|requests} left today. They reset at {2} a.m. Beijing time',
     '网络连接失败，请检查网络': 'No connection. Check your network',
