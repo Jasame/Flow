@@ -506,7 +506,7 @@
     const n = root.querySelector('.pic-nudge');
     if (n) {
       n.querySelector('[data-pn="on"]').onclick = e => {
-        e.stopPropagation(); setPic(true); n.insertAdjacentHTML('afterend', picHTML(c)); n.remove(); bindPic(root, c); toast('已打开单词插图');
+        e.stopPropagation(); setPic(true); n.insertAdjacentHTML('afterend', picHTML(c)); n.remove(); bindPic(root, c); tabRe(); toast('已打开单词插图');
       };
       n.querySelector('[data-pn="off"]').onclick = e => {
         e.stopPropagation(); try { localStorage.setItem(PIC_NUDGE.off, '1'); } catch (x) { /* nothing to keep it in */ } n.remove();
@@ -514,7 +514,7 @@
     }
     const f = root.querySelector('.wpic'); if (!f) return;
     const hi = f.querySelector('.wpic-hi'), lo = f.querySelector('.wpic-lo');
-    hi.onerror = () => f.remove();  // offline, or the file not there yet: no picture, nothing broken
+    hi.onerror = () => { f.remove(); tabRe(); };  // offline, or the file not there yet: no picture, nothing broken (a tablet's columns again)
     if (lo) lo.onerror = () => lo.remove();
     if (hi.complete && hi.naturalWidth) { if (lo) lo.remove(); }  // already here (fetched ahead, picWarm): the big one at once
     else { hi.classList.add('wait'); hi.onload = () => { hi.classList.remove('wait'); if (lo) setTimeout(() => lo.remove(), 200); }; }
@@ -536,7 +536,8 @@
         try {
           await api('/api/next/vocab/image-flag', { w: p.w, why: pick.value, note: card.querySelector('#pNote').value });
           closeSheet(); c.image = null;
-          const f = root.querySelector('.wpic'), fAt = f && f.parentNode, fNext = f && f.nextSibling; if (f) f.remove();
+          const f = root.querySelector('.wpic'), fAt = f && f.parentNode, fNext = f && f.nextSibling, fCard = f && f.closest('.review.open-card');
+          if (f) { f.remove(); if (fCard) tabRe(); }  // a tablet's two columns drawn again without it
           const rows = () => document.querySelectorAll(`.xrow[data-card="${c.id}"]`);
           rows().forEach(r => {  // the list row behind the sheet too
             const t = r.querySelector('.wthumb'); if (t) t.outerHTML = rowTile(c);  // its square of text now
@@ -544,7 +545,8 @@
           undoBar('这张图不再给你看了', async () => {
             try {
               await api('/api/next/vocab/image-unflag', { w: p.w }); c.image = p; toast('已放回');
-              if (f && fAt && fAt.isConnected) fAt.insertBefore(f, fNext && fNext.parentNode === fAt ? fNext : null);
+              if (f && fCard && fCard === view.querySelector('.review.open-card')) tabRe(f);  // back in its place on the answer, turned since or not
+              else if (f && fAt && fAt.isConnected) fAt.insertBefore(f, fNext && fNext.parentNode === fAt ? fNext : null);
               rows().forEach(r => { const t = r.querySelector('.wthumb'); if (t) t.outerHTML = rowTile(c); });
             } catch (y) { toast(y.message); }
           });
