@@ -428,16 +428,21 @@ def meaning_held(word):
     return bool(word) and str(word).strip().lower() in meanings_held()
 
 
-def held_copy(word, meaning):
-    """meaning (a card's, saved from the dictionary) is the dictionary's own text for a word still being checked.
-    A meaning the learner wrote, or AI's, is theirs and stays."""
-    if not meaning or not meaning_held(word):
+def dict_copy(word, meaning):
+    """meaning (a card's) is the dictionary's own text for word, saved from it: not one the learner or AI wrote."""
+    if not meaning or not word:
         return False
     e = dictionary().get(str(word).strip().lower())
     if not e or not e['meaning']:
         return False
     a, b = meaning.strip()[:60], e['meaning'].strip()[:60]
     return a == b or a.startswith(b) or b.startswith(a)
+
+
+def held_copy(word, meaning):
+    """meaning (a card's, saved from the dictionary) is the dictionary's own text for a word still being checked.
+    A meaning the learner wrote, or AI's, is theirs and stays."""
+    return meaning_held(word) and dict_copy(word, meaning)
 
 
 def above_level(word, hard_rank):

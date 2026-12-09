@@ -561,7 +561,9 @@ def console_get(c, path, one, op):
         for x in senses:
             r = c.execute("SELECT json_extract(content,'$.title') t FROM lab_packs WHERE id=?", (x['pack'],)).fetchone()
             x['title'] = (r['t'] if r else '') or ''
-        return {'items': wl.flagged(c), 'senses': senses}
+        # 释义准确率 (2026-12-09): reports on dictionary meanings, how long each kind waits (24 小时内处理) and the error rate
+        return {'items': wl.flagged(c), 'senses': senses, 'meanings': wl.meaning_flags(c), 'waiting': wl.waiting(c), 'rates': wl.rates(c),
+                'due_hours': wl.DUE_HOURS, 'why': wl.MEANING_WHY}
 
 
 ACCOUNT_POSTS = {'/learner/disable', '/learner/signout', '/learner/staff', '/learner/teacher', '/learner/level', '/learner/daily-new'}
@@ -683,6 +685,15 @@ def console_post(c, path, data, op):
         return word_extras_post(c, path, data, op, who)
     if path in ('/word-images/take-down', '/word-images/put-back'):  # 单词插图: down for everyone, or back
         return word_images_post(c, path, data, op, who)
+    if path == '/lookup-flagged/meaning':  # 词典释义的「这条不对」: 改好了 (corrected in meaning-fixes) or 没问题
+        wl = __import__('word_lookup')
+        word, outcome = str(data.get('word') or '')[:40], data.get('outcome')
+        if outcome not in ('fixed', 'ok'):
+            return {'error': '参数不正确'}, 400
+        if not wl.meaning_close(c, word, outcome):
+            return {'error': '没有找到这一条'}, 404
+        log_action(c, op, 'meaning-' + outcome, wl.norm(word))
+        return {'ok': True}, 200
     if path in ('/lookup-flagged/put-back', '/lookup-flagged/delete'):  # 查词: back on, or deleted to be written again
         wl = __import__('word_lookup')
         if data.get('key'):  # 「这个词在这句里」: by its key, as /lookup-flagged lists it

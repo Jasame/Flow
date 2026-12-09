@@ -1093,12 +1093,46 @@
   // 查词反馈 (管理员 only): the AI explanations of 查词 (word_lookup, B2 #687) a learner marked 「这条不对」: taken off at
   // once, waiting here. 放回 shows it to everyone again; 删除 drops it, and the next learner who asks gets a new one written.
   // No names: a mark only adds to the count (nothing kept about who). Both go into the operator log.
+  // 释义准确率 (2026-12-09): every report is answered within a day — how long each has waited (red past due_hours),
+  // the count waiting on the nav, and the last week's reports per thousand shown
+  function lkBadge(w) {
+    var k = (w && w.count) || 0;
+    ['lkBadge', 'lkBadgeG'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) { b.textContent = k > 99 ? '99+' : String(k); b.hidden = !k; }
+    });
+  }
+  function waited(t, due) {
+    if (!t) return '—';
+    var h = (Date.now() / 1000 - t) / 3600, txt = h < 1 ? '不到 1 小时' : h < 48 ? Math.floor(h) + ' 小时' : Math.floor(h / 24) + ' 天';
+    return '<span class="' + (h > (due || 24) ? 'err' : '') + '">' + esc(txt) + '</span>';
+  }
+  function lookupRates(d) {
+    var w = d.waiting || {}, r = d.rates || {}, label = { dict: '词典释义（查词 + 单词卡背面）', ai: '查词的 AI 解释', sense: '词在句子里的解释' };
+    var row = function (k) { var x = r[k] || {}; return '<tr><td>' + label[k] + '</td><td class="num">' + n(x.shown || 0) + '</td><td class="num">' + n(x.flags || 0) + '</td><td class="num">' + (x.per_k == null ? '—' : esc(String(x.per_k)) + '‰') + '</td></tr>'; };
+    return '<section class="card"><h2>处理情况和错误率</h2><p>' + (w.count ? '等着处理 <b>' + n(w.count) + '</b> 条' + (w.late ? '，其中 <b class="err">' + n(w.late) + ' 条超过 ' + n(d.due_hours || 24) + ' 小时</b>' : '') + '，最久的等了 ' + esc(String(w.oldest)) + ' 小时。' : '现在没有等着处理的报错。') + '每条报错要在 ' + n(d.due_hours || 24) + ' 小时内处理。</p>' +
+      '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>最近 ' + n(r.days || 7) + ' 天</th><th class="num">显示次数</th><th class="num">报错</th><th class="num">每千次报错</th></tr></thead><tbody>' +
+      row('dict') + row('ai') + row('sense') + '</tbody></table></div><p class="muted small">只记每天的次数，不记是谁看的。</p></section>';
+  }
+  function lookupMeanings(list, why, due) {
+    return '<section class="card"><h2>词典释义</h2><p class="muted">学员在单词卡或查词里，对词典释义点了「这条不对」的。词典释义不会因此撤下。确实要改：在 meaning-fixes 里改好以后点「改好了」；看过觉得没问题就点「没问题」。</p>' +
+      (list.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>现在的释义</th><th>学员说</th><th class="num">几个人</th><th class="opt">等了多久</th><th></th></tr></thead><tbody>' +
+        list.map(function (r) {
+          var whys = Object.keys(r.whys || {}).map(function (k) { return esc((why || {})[k] || k) + (r.whys[k] > 1 ? ' ×' + n(r.whys[k]) : ''); }).join('、');
+          return '<tr><td><b>' + esc(r.word) + '</b></td><td class="small">' + esc(r.meaning).replace(/；/g, '<br>') + '</td>' +
+            '<td class="small">' + whys + (r.notes || []).map(function (x) { return '<div class="muted">「' + esc(x) + '」</div>'; }).join('') + '</td>' +
+            '<td class="num">' + n(r.people) + '</td><td class="opt">' + waited(r.since, due) + '</td>' +
+            '<td>' + (isAdmin() ? '<button class="btn" type="button" data-mfix="' + esc(r.word) + '">改好了</button> <button class="btn" type="button" data-mok="' + esc(r.word) + '">没问题</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的词典释义报错。</p>') + '</section>';
+  }
   function lookupsView() {
     return getJSON('/lookup-flagged').then(function (d) {
+      lkBadge(d.waiting);
       var sense = function (x) { return esc(typeof x === 'string' ? x : (x && (x.zh || x.meaning || x.def || x.text)) || ''); };
       main.innerHTML =
-        '<div class="head-row"><div><h1>查词反馈</h1><p class="muted">学员在查词里对 AI 解释点了「这条不对」的，先对所有人撤下，在这里等你看：没问题就「放回」；确实不对就「删除」，下一个查这个词的学员会重新写一条。不记是谁点的。</p></div></div>' +
-        '<section class="card">' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>解释</th><th class="num">点了几次</th><th class="opt">写好的时间</th><th></th></tr></thead><tbody>' +
+        '<div class="head-row"><div><h1>查词反馈</h1><p class="muted">学员点了「这条不对」的，都在这一页等你看，24 小时内处理。词典释义的报错只是记下来；AI 解释和词在句子里的解释，被报错后会先对所有人撤下：没问题就「放回」，确实不对就「删除」，下一个查这个词的学员会重新写一条。页面上不显示是谁点的。</p></div></div>' +
+        lookupRates(d) + lookupMeanings(d.meanings || [], d.why, d.due_hours) +
+        '<section class="card"><h2>查词的 AI 解释</h2>' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>解释</th><th class="num">点了几次</th><th class="opt">等了多久</th><th></th></tr></thead><tbody>' +
           d.items.map(function (r) {
             var a = r.data || {}, senses = (a.senses || []).slice(0, 3);
             return '<tr><td><b>' + esc(r.q) + '</b><span class="sub">' + (r.lang === 'en' ? '英文页面' : '中文页面') + '</span></td>' +
@@ -1106,10 +1140,17 @@
                 senses.map(function (x, i) { return '<div>' + (i + 1) + '. ' + sense(x) + '</div>'; }).join('') +
                 (a.example ? '<div class="muted">' + esc(a.example) + (a.translation ? ' — ' + esc(a.translation) : '') + '</div>' : '') +
                 (a.known === false ? '<div class="muted">AI 说不认识这个词</div>' : '') + '</td>' +
-              '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + esc(rel(r.created)) + '</td>' +
+              '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + waited(r.flagged_at || r.created, d.due_hours) + '</td>' +
               '<td>' + (isAdmin() ? '<button class="btn" type="button" data-lkback="' + esc(r.q) + '" data-lang="' + esc(r.lang) + '">放回</button> <button class="btn danger" type="button" data-lkdel="' + esc(r.q) + '" data-lang="' + esc(r.lang) + '">删除</button>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的查词解释。</p>') + '</section>' +
-        lookupSenses(d.senses || []);
+        lookupSenses(d.senses || [], d.due_hours);
+      main.querySelectorAll('[data-mfix], [data-mok]').forEach(function (b) {
+        b.onclick = function () {
+          var w = b.dataset.mfix || b.dataset.mok, fixed = !!b.dataset.mfix;
+          if (!ask(fixed ? '「' + w + '」的释义已经在 meaning-fixes 里改好了？这个词的报错都标为已处理。' : '看过了，「' + w + '」的释义没问题？这个词的报错都标为已处理。')) return;
+          busy(b, postJSON('/lookup-flagged/meaning', { word: w, outcome: fixed ? 'fixed' : 'ok' })).then(lookupsView, function () { /* shown */ });
+        };
+      });
       main.querySelectorAll('[data-lsback]').forEach(function (b) {
         b.onclick = function () {
           if (!ask('放回「' + b.dataset.word + '」在这句里的解释？所有学员又能看到它。')) return;
@@ -1138,7 +1179,7 @@
   }
   // 「这个词在这句里」 (B2 #700): only sentences of the site's own texts are kept and can be marked, so no learner text here.
   // The word is marked in its sentence (first whole-word match, else the phrase); 放回/删除 go by its key.
-  function lookupSenses(list) {
+  function lookupSenses(list, due) {
     var mark = function (sentence, word, phrase) {
       var s = String(sentence || ''), lw = s.toLowerCase(), hit = -1, len = 0;
       [phrase, word].forEach(function (w) {
@@ -1153,7 +1194,7 @@
       return hit < 0 ? esc(s) : esc(s.slice(0, hit)) + '<mark>' + esc(s.slice(hit, hit + len)) + '</mark>' + esc(s.slice(hit + len));
     };
     return '<section class="card"><h2>词在句子里的解释</h2><p class="muted">学员读文章时问「这个词在这句里是什么意思」，对 AI 的回答点了「这条不对」的。只有站里文章的句子会被保存，学员自己导入的句子不在这里。</p>' +
-      (list.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>原句</th><th>AI 的解释</th><th class="num">点了几次</th><th class="opt">写好的时间</th><th></th></tr></thead><tbody>' +
+      (list.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>原句</th><th>AI 的解释</th><th class="num">点了几次</th><th class="opt">等了多久</th><th></th></tr></thead><tbody>' +
         list.map(function (r) {
           var a = r.data || {};
           return '<tr><td><b>' + esc(r.word) + '</b><span class="sub">' + (r.lang === 'en' ? '英文页面' : '中文页面') + '</span></td>' +
@@ -1161,7 +1202,7 @@
             '<td class="small">' + (a.pos ? '<span class="muted">' + esc([].concat(a.pos).join(' / ')) + '</span> ' : '') + esc(a.sense || '') +
               (a.phrase ? '<div class="muted">词组：' + esc(a.phrase) + '</div>' : '') +
               (a.note ? '<div class="muted">' + esc(a.note) + '</div>' : '') + '</td>' +
-            '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + esc(rel(r.created)) + '</td>' +
+            '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + waited(r.flagged_at || r.created, due) + '</td>' +
             '<td>' + (isAdmin() ? '<button class="btn" type="button" data-lsback="' + esc(r.key) + '" data-word="' + esc(r.word) + '">放回</button> <button class="btn danger" type="button" data-lsdel="' + esc(r.key) + '" data-word="' + esc(r.word) + '">删除</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的这类解释。</p>') + '</section>';
   }
@@ -1618,6 +1659,7 @@
       if (el && me.server) { el.textContent = '数据来自' + me.server; el.hidden = false; }
       document.querySelectorAll('.adm-tabs [data-admin], .adm-groups [data-admin]').forEach(function (a) { a.hidden = !isAdmin() || (a.hasAttribute('data-beta') && !isBeta()); });
       if (isAdmin()) getJSON('/feedback?status=new&page=1').then(function (d) { fbBadge(d.counts.new); }).catch(function () { /* an older Flow */ });
+      if (isAdmin()) getJSON('/lookup-flagged').then(function (d) { lkBadge(d.waiting); }).catch(function () { /* an older Flow */ });
     }).catch(function () { /* an older Flow without /me: everything as before */ });
   }
   window.addEventListener('hashchange', route);

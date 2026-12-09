@@ -188,7 +188,7 @@ COUNTS = ('shown-ai', 'shown-sense', 'shown-dict', 'flag-ai', 'flag-sense', 'fla
 
 def count(c, what, now=None, commit=True):
     """One more of what today (next_lookup_counts). Never stops a look-up."""
-    if what not in COUNTS:
+    if c is None or what not in COUNTS:
         return
     try:
         c.execute('INSERT INTO next_lookup_counts(day, what, n) VALUES(?,?,1) ON CONFLICT(day, what) DO UPDATE SET n=n+1',
@@ -251,7 +251,8 @@ def find(c, uid, data):
         ex = vs.examples(lemma, vs._level(c, uid) if uid else 'B1', 2)
         out['examples'] = ex or vs.extra_examples(c, lemma)
         out['mine'] = _mine(c, uid, list(dict.fromkeys([lemma, n])))
-        count(c, 'shown-dict')
+        if not out['entry'].get('meaning_held'):
+            count(c, 'shown-dict')
         return out, 200
     out['mine'] = _mine(c, uid, [n])
     out['near'] = near(n) if ' ' not in n else []
@@ -615,6 +616,7 @@ def post(c, uid, path, data):
 MEANING_WHY = {'wrong': '意思不对', 'missing': '缺了常用的意思', 'order': '常用的意思没排在前面', 'typo': '有错字', 'other': '其他'}
 NOTE_MAX = 100
 DUE_HOURS = 24   # a report is answered within a day
+MEANING_DAY = 30  # new reports per account a day
 RATE_DAYS = 7
 
 
@@ -632,6 +634,8 @@ def flag_meaning(c, uid, data, now=None):
     if r:
         c.execute('UPDATE next_meaning_flags SET why=?, note=? WHERE id=?', (why, note, r['id']))
     else:
+        if c.execute('SELECT COUNT(*) FROM next_meaning_flags WHERE user_id=? AND created>=?', (uid, now - 86400)).fetchone()[0] >= MEANING_DAY:
+            return {'error': '今天报告得太多了，明天再来'}, 429
         c.execute('INSERT INTO next_meaning_flags(user_id, word, why, note, created) VALUES(?,?,?,?,?)', (uid, w, why, note, now))
         count(c, 'flag-dict', now, commit=False)
     c.commit()

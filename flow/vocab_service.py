@@ -772,6 +772,8 @@ def card_out(r, now=None, level=None, rich=False, c=None):
         out['meaning'], out['meaning_held'] = '', True
     n = meaning_ai(r, out['meaning'], c)
     out['meaning_ai'] = len(out['meaning'][:n].encode('utf-16-le')) // 2  # the page marks that part AI生成 (counted as a page counts)
+    if r['kind'] == 'word' and not n and nx.dict_copy(r['norm'], out['meaning']):
+        out['meaning_dict'] = True  # the dictionary's meaning: the card offers 「这条不对」 on it (释义准确率)
     if r['kind'] == 'word' and not held:  # 单词插图 (the 内测版): the back of the card and the word list's small picture
         out['image'] = word_image(c, r, out['meaning'])
         tr = tile_roots(r['norm'])
