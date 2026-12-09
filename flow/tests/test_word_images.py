@@ -47,10 +47,10 @@ class WordImageBase(unittest.TestCase):
 
 class OnTheCardTests(WordImageBase):
     def test_a_listed_word_carries_its_picture_and_the_index_skips_bad_rows(self):
-        self.assertEqual(self.card()['image'], {'w': 'apple', 'v': 'abc1234567'})
+        self.assertEqual(self.card()['image'], {'w': 'apple', 'v': 'abc1234567', 'k': 'img'})
         self.assertEqual(set(vs.image_index()), {'apple', 'river'})  # BAD and x/y are not names
         r = self.c.execute('SELECT * FROM next_cards WHERE id=?', (self.cid,)).fetchone()
-        self.assertEqual(vs.card_out(r, c=self.c)['image'], {'w': 'apple', 'v': 'abc1234567'})  # the list's rows too
+        self.assertEqual(vs.card_out(r, c=self.c)['image'], {'w': 'apple', 'v': 'abc1234567', 'k': 'img'})  # the list's rows too
 
     def test_a_word_not_in_the_index_or_a_card_with_a_meaning_of_its_own_has_none(self):
         nx.save_card(self.c, 1, {'text': 'banana'})
@@ -64,7 +64,7 @@ class OnTheCardTests(WordImageBase):
         self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong', 'note': '  像梨\x00‮  '})[1], 200)
         self.assertIsNone(self.card(1)['image'])
         self.assertIsNotNone(self.card(2)['image'])  # the other learner still sees it
-        self.assertEqual(vs.detail(self.c, 1, self.cid)[0]['image_marked'], {'w': 'apple', 'v': 'abc1234567'})
+        self.assertEqual(vs.detail(self.c, 1, self.cid)[0]['image_marked'], {'w': 'apple', 'v': 'abc1234567', 'k': 'img'})
         self.assertEqual(self.c.execute('SELECT why, note FROM vocab_image_flags WHERE user_id=1').fetchone()[:], ('wrong', '像梨'))
         self.assertEqual(vs.unflag_image(self.c, 1, {'w': 'apple'})[1], 200)
         self.assertIsNotNone(self.card(1)['image'])
@@ -100,11 +100,73 @@ class OnTheCardTests(WordImageBase):
         self.assertEqual(nx.PREFS['pic'], ('on', 'off'))
 
 
+class SwitchTests(unittest.TestCase):
+    def test_on_for_both_sites_and_the_server_env_can_turn_it_off(self):  # 语流 since r43 (the owner 12-09)
+        for env, on in (({}, True), ({'FLOW_CHANNEL': 'beta'}, True), ({'FLOW_WORD_IMAGES': 'off'}, False),
+                        ({'FLOW_CHANNEL': 'beta', 'FLOW_WORD_IMAGES': '0'}, False), ({'FLOW_WORD_IMAGES': 'on'}, True)):
+            with patch.dict(os.environ, env, clear=False):
+                for k in ('FLOW_CHANNEL', 'FLOW_WORD_IMAGES'):
+                    if k not in env:
+                        os.environ.pop(k, None)
+                self.assertEqual(vs.images_on(), on, env)
+
+
+class AnimTests(WordImageBase):
+    """单词动画 (the 内测版): in the picture's place and before it, the same switch, 「这张图不合适」 and the console."""
+    SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><style>.a{animation:s 3s infinite}'
+           '@keyframes s{50%{opacity:.2}}@media (prefers-reduced-motion: reduce){*{animation:none !important}}</style>'
+           '<rect class="a" width="200" height="200"/></svg>')
+
+    def setUp(self):
+        super().setUp()
+        self.anim = {'apple': ('a1b2c3d4e5', self.SVG), 'leap': ('0f0f0f0f0f', self.SVG)}
+        for p in (patch.object(vs, 'word_anim_index', lambda: self.anim), patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'})):
+            p.start(); self.addCleanup(p.stop)
+
+    def test_the_switch_beta_only_unless_the_server_says_and_off_with_pictures_off(self):
+        for env, on in (({'FLOW_CHANNEL': 'beta'}, True), ({'FLOW_CHANNEL': ''}, False), ({'FLOW_WORD_ANIM': 'on'}, True),
+                        ({'FLOW_CHANNEL': 'beta', 'FLOW_WORD_ANIM': 'off'}, False)):
+            with patch.dict(os.environ, {'FLOW_CHANNEL': '', 'FLOW_WORD_ANIM': '', **env}):
+                self.assertEqual(vs.anim_on(), on, env)
+        self.on = False
+        self.assertFalse(vs.anim_on())  # 单词插图 off: the animations too
+
+    def test_an_animation_comes_before_the_picture_and_is_marked_like_one(self):
+        self.assertEqual(self.card()['image'], {'w': 'apple', 'v': 'a1b2c3d4e5', 'k': 'anim'})
+        nx.save_card(self.c, 1, {'text': 'leap'})
+        self.assertEqual(self.card(word='leap')['image']['k'], 'anim')
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'leap', 'why': 'unclear'})[1], 200)
+        self.assertIsNone(self.card(word='leap')['image'])
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):  # 语流: the picture as before, no animation served
+            self.assertEqual(self.card()['image']['k'], 'img')
+            self.assertIsNone(vs.word_anim_svg('apple'))
+        self.assertTrue(vs.image_take_down(self.c, 'apple', 'test', 'boss'))
+        self.assertIsNone(self.card()['image'])
+        self.assertIsNone(vs.word_anim_svg('apple', self.c))
+
+    def test_the_drawing_and_its_still_frame(self):
+        self.assertEqual(vs.word_anim_svg('leap'), self.SVG)
+        still = vs.word_anim_svg('leap', still=True)
+        self.assertIn('*{animation:none !important}</style>', still)
+        for bad in ('river', 'LEAP', '../x', None):
+            self.assertIsNone(vs.word_anim_svg(bad))
+
+    def test_the_real_file_is_plain_drawing_with_a_still_frame(self):
+        words = json.loads((Path(__file__).resolve().parents[1] / 'corpus_data' / 'word-anim.json').read_text(encoding='utf-8'))['words']
+        self.assertGreaterEqual(len(words), 100)
+        for w, svg in words.items():
+            self.assertRegex(w, r'^[a-z][a-z-]{0,39}$')
+            self.assertTrue(svg.startswith('<svg') and 'prefers-reduced-motion' in svg, w)
+            self.assertNotRegex(svg, r'(?i)<script|<foreignObject|<image|<animate|<set\b|\bon[a-z]+\s*=|href|url\(|@import', w)
+        d = nx.dictionary()
+        self.assertEqual([w for w in words if w not in d], [])
+
+
 class OffTests(WordImageBase):
     on = False
 
     def test_off_nothing_shows_and_nothing_is_served(self):
-        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong'})[1], 404)  # nothing kept on 语流
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong'})[1], 404)  # nothing kept while off
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_image_flags').fetchone()[0], 0)
         self.assertIsNone(self.card()['image'])
         self.assertIsNone(vs.word_image_file('512', 'apple'))
@@ -153,6 +215,23 @@ class ServedTests(WordImageBase):
         self.assertEqual(vs.detail(self.c, 1, self.cid)[0]['image_marked']['w'], 'apple')  # 放回 still offered
         vs.unflag_image(self.c, 1, {'w': 'apple'})
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_image_flags WHERE user_id=1').fetchone()[0], 0)
+
+
+class AnimServedTests(ServedTests):
+    def test_an_animation_is_served_as_a_locked_svg_on_the_beta_only(self):
+        anim = {'leap': ('0f0f0f0f0f', AnimTests.SVG)}
+        with patch.object(vs, 'word_anim_index', lambda: anim), patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            st, h, body = self.get('/img/words-anim/leap.svg?v=0f0f0f0f0f')
+            self.assertEqual(st, 200)
+            self.assertEqual(h['Content-Type'], 'image/svg+xml; charset=utf-8')
+            self.assertEqual(h['Content-Security-Policy'], "default-src 'none'; style-src 'unsafe-inline'")
+            self.assertIn('immutable', h['Cache-Control'])
+            self.assertEqual(body.decode(), AnimTests.SVG)
+            self.assertIn(b'animation:none !important', self.get('/img/words-anim/leap.svg?v=0f0f0f0f0f&still=1')[2])
+            for bad in ('/img/words-anim/river.svg', '/img/words-anim/leap.png', '/img/words-anim/x/leap.svg'):
+                self.assertEqual(self.get(bad)[0], 404, bad)
+        with patch.object(vs, 'word_anim_index', lambda: anim), patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            self.assertEqual(self.get('/img/words-anim/leap.svg')[0], 404)  # 语流: not yet
 
 
 class ConsoleTests(WordImageBase):
@@ -226,6 +305,33 @@ class NudgeTests(unittest.TestCase):
         en = (self.SRC / '01-en-words.js').read_text(encoding='utf-8')
         for zh in ('单词记不住？试试打开单词插图', '不再提示', '已打开单词插图'):
             self.assertIn(f"'{zh}':", en)
+
+
+class SpeedTests(unittest.TestCase):
+    """图片和动画提速 (A0 12-09): fetched ahead in the review, small first then big, kept by the home-screen app."""
+    SRC = Path(__file__).resolve().parents[1] / 'public'
+
+    def test_the_review_fetches_the_next_cards_ahead_but_not_on_a_saving_or_2g_line(self):
+        words = (self.SRC / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
+        review = (self.SRC / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertIn('picWarm(items.slice(i, i + 6))', review)
+        warm = words[words.index('function picWarm'):]
+        self.assertIn('if (!picOn() || PRELOAD.frugal()) return;', warm[:200])  # 省流量, 2G, the iOS app saving power
+
+    def test_the_card_shows_the_small_one_under_the_big_one_until_it_comes(self):
+        words = (self.SRC / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
+        html = words[words.index('function picHTML'):words.index('function picThumb')]
+        self.assertLess(html.index("picSrc(p, 'thumb')"), html.index("picSrc(p, '512')"))  # the small one underneath
+        self.assertIn('alt="${esc(p.k', html)  # the big one keeps its description
+        css = (self.SRC / 'src' / 'next' / '99-word-card.css').read_text(encoding='utf-8')
+        self.assertIn('.wpic-box{display:grid;width:100%;aspect-ratio:1/1', css)  # its place kept: nothing moves
+        self.assertIn('.wpic-hi.wait{opacity:0}', css)
+
+    def test_the_service_worker_keeps_versioned_pictures_and_animations_only(self):
+        sw = (self.SRC / 'sw.js').read_text(encoding='utf-8')
+        self.assertIn("/^\\/img\\/words(-anim)?\\//.test(url.pathname) && url.searchParams.get('v')", sw)
+        self.assertIn('k !== WORDIMG)', sw)  # kept over a new release
+        self.assertIn('trim(cache, WORDIMG_MAX)', sw)
 
 
 if __name__ == '__main__':

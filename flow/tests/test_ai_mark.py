@@ -1,5 +1,5 @@
-"""「AI 生成」标识 (2026-11-25, 《人工智能生成合成内容标识办法》): every page part that asks an AI endpoint for something
-the learner then reads shows the mark (aiTag() / aiMark(note) from 00-head.js). The endpoints come from the server's own
+"""AI marks: every page part that asks an AI endpoint for something the learner then reads calls aiTag() / aiMark(note)
+from 00-head.js (which draw nothing in the test stage, 2026-12-09). The endpoints come from the server's own
 list (next_service.AI_PATHS), so a new AI feature fails here until its page marks what the AI wrote."""
 import ast, re, unittest
 from pathlib import Path
@@ -25,24 +25,35 @@ def calls(text, path):
 
 
 class AiMarkTests(unittest.TestCase):
-    def test_the_mark_and_its_style_exist(self):
+    def test_the_marks_are_off_in_one_place(self):
+        """Test stage: the AI marks are not shown (aiTag / aiMark / aiVoiceNote / aiPartner / aiBadge draw nothing, copyOut
+        adds nothing). The calls stay everywhere (the checks below), so turning the marks back on is a change in 00-head.js."""
         head = (SRC / '00-head.js').read_text(encoding='utf-8')
-        self.assertIn('function aiTag(tip)', head)
-        self.assertIn('function aiPartner()', head)
-        self.assertIn('function aiMark(note)', head)
-        # one small grey badge, what it means in its title / aria-label
-        # the badge itself says 「AI生成」 / 「AI合成」 (「AI」 alone would not say what kind); the sentence is in its title and aria-label
-        self.assertIn("zhEn('AI生成', 'AI-generated')", head)
-        self.assertIn("zhEn('AI合成', 'AI-generated')", head)  # English: one word for both
-        self.assertIn('title="${esc(tip)}"', head)
-        # synthesized voices: the 「AI合成」 badge where they play, a faint 「AI」 on each of many speakers
-        self.assertIn('function aiVoiceNote(text, tag, cls)', head)
-        self.assertIn('function aiBadge()', head)
+        for sig in ('function aiTag(tip)', 'function aiPill()', 'function aiVoiceNote(text, tag, cls)', 'function aiBadge()', 'function aiMark(note)', 'function aiPartner()'):
+            self.assertIn(sig + " { return ''; }", head)
+        # a score keeps the sentence that says what it is, without who made it
+        self.assertIn('function aiScoreNote(note)', head)
+        self.assertIn("replace(/由 ?AI ?(?:生成|估计)，?/, '')", head)
+        data = (SRC / '05-data.js').read_text(encoding='utf-8')
+        self.assertIn("const t = String(text || '');", data)
         css = (SRC / '99-ai-mark.css').read_text(encoding='utf-8')
-        self.assertIn('.ai-mark,.ai-voice-note{', css)  # one chip for both (2026-12-08)
-        self.assertIn('.ai-tip{', css)  # the bubble a tap opens on a phone
-        self.assertIn('.ai-line{', css)
-        self.assertIn('.ai-badge{', css)
+        for gone in ('.ai-mark', '.ai-voice-note', '.ai-tip', '.ai-badge'):
+            self.assertNotIn(gone, css)
+        self.assertIn('.ai-line{', css)  # the score's sentence
+
+    def test_no_hand_written_marks_on_the_pages(self):
+        """No 「AI生成」 / 「AI合成」 typed into a page outside the helpers (the share picture, the lock screen's now playing)."""
+        found = []
+        for part in sorted(SRC.glob('*.js')):
+            if part.name.startswith('01-en-'):
+                continue
+            for n, line in enumerate(part.read_text(encoding='utf-8').splitlines(), 1):
+                code = re.sub(r'\s//\s.*$', '', line)
+                if code.lstrip().startswith(('//', '/*', '*')):
+                    continue
+                if re.search(r"'[^']*(AI生成|AI合成|AI 合成朗读)[^']*'", code):
+                    found.append(f'{part.name}:{n}')
+        self.assertEqual(found, [])
 
     def test_every_part_that_plays_a_synthetic_voice_says_so(self):
         """Every page part that plays a synthesized voice (a word, an example, a sentence, a whole text, the mini player)
@@ -70,11 +81,6 @@ class AiMarkTests(unittest.TestCase):
                 said.append(t)
                 self.assertTrue('AI 朗读' in t or ('AI' in t and '合成' in t), f'{part.name}: 「{t}」')
         self.assertGreater(len(said), 15)
-        css = (SRC / '99-ai-mark.css').read_text(encoding='utf-8')
-        size = re.search(r'\.ai-mark,\.ai-voice-note\{[^}]*font:\d+ (\d+)px', css)
-        self.assertTrue(size and int(size.group(1)) >= 12, 'the 「AI生成」 / 「AI合成」 badge is at least 12px')
-        badge = re.search(r'\.ai-badge\{[^}]*font:\d+ (\d+)px', css)
-        self.assertTrue(badge and int(badge.group(1)) >= 10, 'the badge is at least 10px')
 
     def test_every_page_part_that_shows_ai_output_marks_it(self):
         paths = ai_paths()

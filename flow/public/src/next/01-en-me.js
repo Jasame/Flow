@@ -131,7 +131,7 @@
     '和大多数背词 App 一样，右手点着顺。往右滑是认识，往左滑是不认识。': "Like most word apps; easy for the right hand. Swipe right if you know it, left if you don't.",
     '往左滑是认识，往右滑是不认识。': "Swipe left if you know it, right if you don't.",
     '复习单词和测词汇量都跟着变：按钮的位置、滑动的方向，电脑上的按键（1 2 3 和 ← →）也按按钮在屏幕上的位置。只影响这台设备。': 'Review and the vocabulary test both follow it: button positions, swipe directions, and on a computer the keys (1 2 3 and ← →) match the buttons on screen. Only on this device.',
-    '点卡片作答': 'Tap to answer', '单词插图': 'Word pictures', '开': 'On', '关': 'Off', '中文辅助（每句下面有中文）': 'Chinese help (Chinese under each sentence)',
+    '点卡片作答': 'Tap to answer', '单词插图': 'Word pictures', '单词插图和动画': 'Word pictures and animations', '开': 'On', '关': 'Off', '中文辅助（每句下面有中文）': 'Chinese help (Chinese under each sentence)',
     '复习卡的左、中、右三块，和下面三个按钮一样（「认识」那边就是认识）。只翻面看答案，翻面后还是点按钮评分；点错了可以「撤销」。': 'The left, middle and right of a review card work like the three buttons below (the “Know it” side is Know it). A tap only flips the card; after flipping, rate it with the buttons. Tapped by mistake? Use “Undo”.',
     '只用下面的按钮、滑动和按键。': 'Use only the buttons below, swipes and keys.',
     '手机和平板默认开，用鼠标的电脑默认关。': 'On by default on phones and tablets; off on computers with a mouse.',
@@ -144,7 +144,7 @@
     '点卡片作答关了，只用按钮和滑动': 'Card tapping is off. Use the buttons and swipes',
 
     // 81-me.js: 朗读声音, 每天提醒
-    '语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。放声音的地方写着一行小灰字「读音由 AI 合成」或「朗读由 AI 合成」，喇叭多的列表里每个喇叭右上角有一个淡淡的「AI」。学一篇材料时，也可以在「听」这一步随时切换声音。': 'All audio in Flow is made by AI, not recorded by people: featured texts and words use Kokoro; the rest (AI replies, speaking scenes, lines with no recording) uses CosyVoice. Both are natural voices. Where audio plays, a small gray line says “AI voice”; in lists with many speakers, each has a faint “AI” at its top right. When you study a text, you can switch the voice any time in the Listen step.',
+    '语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。学一篇材料时，也可以在「听」这一步随时切换声音。': 'All audio in Flow is made by AI, not recorded by people: featured texts and words use Kokoro; the rest (AI replies, speaking scenes, lines with no recording) uses CosyVoice. Both are natural voices. When you study a text, you can switch the voice any time in the Listen step.',
     '朗读声音：{x}': 'Voice: {1}',
     '加到手机日历：每天到点提醒你打开今天的计划。不用装 App、不用邮箱，iPhone 和安卓都能用。': "Add it to your phone's calendar: a daily reminder to open today's plan. No app or email needed; works on iPhone and Android.",
     '打开下载的文件，选「添加到日历」即可；不想要了就在日历里删掉这个日程。': 'Open the downloaded file and choose “Add to Calendar”. To stop, delete the event in your calendar.',

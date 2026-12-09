@@ -247,6 +247,7 @@ FLOW_FILES=(
   corpus_data/v5/work.C1.5.json
   corpus_data/v5/work.C1.json
   corpus_data/voice-eval.json
+  corpus_data/word-anim.json
   corpus_data/wordbooks-open.json
   corpus_data/wordbooks.json
   corpus_data/wordgroups.json

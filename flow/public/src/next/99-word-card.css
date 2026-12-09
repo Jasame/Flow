@@ -37,10 +37,14 @@
 /* the top bar is see-through (80-flat.css); in review a long answer scrolls under it, so there it has the page's colour (B2) */
 body.reviewing .bar{background:var(--bg)}
 /* 单词插图 (the 内测版, B2 2026-12-09; 50-words.js picHTML): under the word on the back of the card and in the word's
-   details, a square that keeps its place while it loads; 「AI生成」 is drawn on the picture, so the whole picture shows
+   details, a square that keeps its place while it loads; the picture carries no visible mark; the whole picture shows
    (contain, never cropped). The list's small one (40 px) with its aiTag on the row's right. */
 .wpic{margin:4px auto 0;width:min(100%,240px);display:flex;flex-direction:column;align-items:stretch}
-.wpic img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:contain;border-radius:14px;background:var(--sunk)}
+.wpic-box{display:grid;width:100%;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:var(--sunk)}
+.wpic-box img{grid-area:1/1;display:block;width:100%;height:100%;object-fit:contain}
+.wpic-hi{transition:opacity .15s}
+.wpic-hi.wait{opacity:0}
+@media (prefers-reduced-motion: reduce){.wpic-hi{transition:none}}
 .wpic figcaption{display:flex;justify-content:flex-end}
 .wpic .wpic-bad{color:var(--muted);min-height:32px}
 body.reviewing .review .wpic{width:min(100%,220px,30vh)}

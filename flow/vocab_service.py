@@ -6,6 +6,7 @@ Example sentences come from Flow's own narrated materials, so a word is reviewed
 real sentence and can be heard in it.
 """
 import datetime
+import hashlib
 import json
 import math
 import os
@@ -96,6 +97,7 @@ _EX = None
 _ROOTS = None
 _WA = {'mtime': None, 'index': {}}
 _WI = {'mtime': None, 'index': {}}
+_WAN = {}  # 单词动画 (word_anim_index): loaded once, it ships with the release
 ROOT_CLASS = {'root': '词根', 'prefix': '前缀', 'noun-forming suffix': '名词后缀', 'adjective-forming suffix': '形容词后缀',
               'verb-forming suffix': '动词后缀', 'adverb-forming suffix': '副词后缀', 'adjective- and noun-forming suffix': '后缀'}
 _ROOT_ZH = None
@@ -418,8 +420,41 @@ def word_audio_file(accent, sprite):
 
 
 def images_on():
-    """单词插图 is on the 内测版 only for now (语流 later, with the user's 「发」)."""
-    return os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta'
+    """单词插图 is on for both sites (语流 since r43, the owner 12-09 「今晚一起上」). FLOW_WORD_IMAGES=off turns the
+    pictures, the list thumbnails and 「这张图不合适」 off on a site without a release (the server env)."""
+    return os.getenv('FLOW_WORD_IMAGES', '').strip().lower() not in ('off', '0', 'no')
+
+
+def anim_on():
+    """单词动画 (B7's SVGs, corpus_data/word-anim.json): with 单词插图 on, the 内测版 only until the owner says (the owner
+    12-09 「放进内测版试」). FLOW_WORD_ANIM=on / off on the server turns it on or off for a site without a release."""
+    v = os.getenv('FLOW_WORD_ANIM', '').strip().lower()
+    if v in ('off', '0', 'no') or not images_on():
+        return False
+    return v in ('on', '1', 'yes') or os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta'
+
+
+def word_anim_index():
+    """{word: (version, svg)} from corpus_data/word-anim.json (tools/build_word_anim.py); the version (a short hash of
+    the drawing) goes in the URL, so a changed one is fetched again."""
+    if 'index' not in _WAN:
+        try:
+            words = json.loads((Path(__file__).resolve().parent / 'corpus_data' / 'word-anim.json').read_text(encoding='utf-8')).get('words') or {}
+        except (OSError, ValueError, AttributeError):
+            words = {}
+        _WAN['index'] = {w: (hashlib.sha256(svg.encode()).hexdigest()[:10], svg) for w, svg in words.items()
+                         if IMG_NAME.fullmatch(w) and isinstance(svg, str) and svg.startswith('<svg')}
+    return _WAN['index']
+
+
+def shown_media(norm):
+    """(version, kind) of what a word card shows on its back: 'anim' when the word has an animation (it comes first),
+    else 'img' for its picture; None when neither."""
+    a = word_anim_index().get(norm) if anim_on() else None
+    if a:
+        return a[0], 'anim'
+    v = image_index().get(norm) if images_on() else None
+    return (v, 'img') if v else None
 
 
 def image_index():
@@ -449,14 +484,14 @@ def _img_hidden(c, norm):
 
 
 def word_image(c, r, meaning):
-    """{w, v} when this word card shows a picture: on, the word in the index, the card showing the dictionary's meaning
+    """{w, v, k} when this word card shows a picture (k 'img') or an animation (k 'anim', it comes first): on, the word in the index, the card showing the dictionary's meaning
     (the picture was checked against it: a card saved with a meaning of its own may mean another sense), not taken down
     in the console, not marked 「这张图不合适」 by this learner. None otherwise."""
     if r['kind'] != 'word' or not images_on():
         return None
     norm = r['norm'] or ''
-    v = image_index().get(norm)
-    if not v:
+    m = shown_media(norm)
+    if not m:
         return None
     if r['source'] not in ('book', 'import'):
         entry = nx.dictionary().get(norm)
@@ -466,7 +501,7 @@ def word_image(c, r, meaning):
                                    'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
                                    (norm, r['user_id'], norm)).fetchone():
         return None
-    return {'w': norm, 'v': v}
+    return {'w': norm, 'v': m[0], 'k': m[1]}
 
 
 def word_image_file(size, name, c=None):
@@ -479,6 +514,17 @@ def word_image_file(size, name, c=None):
     return f if f.is_file() else None
 
 
+def word_anim_svg(name, c=None, still=False):
+    """The drawing for /img/words-anim/<word>.svg: on, a listed word, not taken down (c given); None otherwise. still:
+    stopped on the drawing as it stands, the frame that tells the word (the list's small one)."""
+    if not anim_on() or not isinstance(name, str) or not IMG_NAME.fullmatch(name) or _img_hidden(c, name):
+        return None
+    a = word_anim_index().get(name)
+    if not a:
+        return None
+    return a[1].replace('</style>', '*{animation:none !important}</style>', 1) if still else a[1]
+
+
 def flag_image(c, uid, data):
     """「这张图不合适」: the picture is not shown to this learner again (放回 in the word's details); the console counts the
     marks so a picture can be taken down for everyone. A note is optional (no name shown to the admins)."""
@@ -487,7 +533,7 @@ def flag_image(c, uid, data):
     norm, why = data.get('w'), data.get('why')
     if not isinstance(norm, str) or not IMG_NAME.fullmatch(norm) or why not in IMG_WHY:
         return {'error': '参数不正确'}, 400
-    if norm not in image_index():
+    if not shown_media(norm):
         return {'error': '这张图已经没有了'}, 404
     now = time.time()
     if c.execute('SELECT COUNT(*) FROM vocab_image_flags WHERE user_id=? AND created>=? AND norm<>?',
@@ -517,7 +563,8 @@ def image_marked(c, uid, norm):
         return None
     if not c.execute('SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, norm)).fetchone():
         return None
-    return {'w': norm, 'v': image_index().get(norm, '')}
+    m = shown_media(norm)
+    return {'w': norm, 'v': m[0] if m else '', 'k': m[1] if m else 'img'}
 
 
 def image_reports(c, since=None, limit=200):
@@ -527,13 +574,14 @@ def image_reports(c, since=None, limit=200):
     rows = c.execute('SELECT norm, COUNT(DISTINCT user_id), MAX(created) FROM vocab_image_flags WHERE created>=? GROUP BY norm '
                      'ORDER BY COUNT(DISTINCT user_id) DESC, MAX(created) DESC LIMIT ?', (since, int(limit))).fetchall()
     hidden = {r[0]: r[1:] for r in c.execute('SELECT norm, why, by, at FROM vocab_image_hidden')}
-    idx, out = image_index(), []
+    out = []
     for norm, users, last in rows:
         why = dict(c.execute('SELECT why, COUNT(*) FROM vocab_image_flags WHERE norm=? AND created>=? GROUP BY why', (norm, since)).fetchall())
         notes = [r[0] for r in c.execute("SELECT note FROM vocab_image_flags WHERE norm=? AND created>=? AND TRIM(note)<>'' "
                                          'ORDER BY created DESC LIMIT 5', (norm, since))]
         h = hidden.get(norm)
-        out.append({'norm': norm, 'v': idx.get(norm, ''), 'users': users, 'last': last, 'why': why, 'notes': notes,
+        m = shown_media(norm)
+        out.append({'norm': norm, 'v': m[0] if m else '', 'kind': m[1] if m else '', 'users': users, 'last': last, 'why': why, 'notes': notes,
                     'hidden': bool(h), 'hidden_why': h[0] if h else '', 'meaning': (nx.dictionary().get(norm) or {}).get('meaning', '')[:80]})
     return out
 

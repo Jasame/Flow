@@ -108,7 +108,6 @@ details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow
   :root .mini-player .ai-voice-note{color:var(--muted);opacity:1}  /* over 99-ai-mark.css's inherit + .78 */
   .mini-player .close{color:inherit}
 }
-.mini-player .ai-voice-note[hidden]{display:none}  /* the browser's own voice: not 「AI 合成」 */
 /* 跟读模式 (内测版, 2026-12-09): the chip under the text, 读's 跟读 button, the 跟读 tab's way to it, the sentence being recorded */
 .follow-row{gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
 .follow-row .chip{display:inline-flex;align-items:center;gap:4px}
