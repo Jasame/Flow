@@ -270,6 +270,7 @@
     '点左、中、右也能作答，和下面的按钮一样；也可以{x}「认识」，{x}「不认识」。点单词只是播放。点一下收起': 'Tapping left, middle or right answers like the buttons below. You can also {1} for “Know it” and {2} for “Forgot”. Tapping the word only plays it. Tap to close',
     '翻面也是这三块：{x}或点{x}边是没错，另一边是记错了，中间是模糊。翻面前选的那个加了框，回车或空格就是它。点一下收起': 'The back has the same three parts: {1} or tap the {2} side for “Right”, the other side for “Wrong”, the middle for “Not sure”. The one you chose before turning has a frame; Enter or Space picks it. Tap to close',
     '翻面也是这三块：{x}或点{x}边是没错，另一边是记错了，中间是模糊。翻面前选的那个加了框。点一下收起': 'The back has the same three parts: {1} or tap the {2} side for “Right”, the other side for “Wrong”, the middle for “Not sure”. The one you chose before turning has a frame. Tap to close',
+    '整个屏幕分左、中、右三块，和下面的按钮一样：点左边是「{x}」，点右边是「{x}」，中间是「{x}」，翻面后也一样。也可以左右滑；接了键盘按 ← ↓ → 或空格。点单词只是播放。点一下收起': 'The whole screen is three parts, like the buttons below: tap the left for “{1}”, the right for “{2}”, the middle for “{3}”, and the same after turning. You can also swipe, or press ← ↓ → or space on a keyboard. Tapping the word only plays it. Tap to close',
     '再看 {n} 句 ⌄': 'See {1} more ⌄',
     '易混：': 'Often confused: ', '易混：{x}': 'Often confused: {1}', '怎么区分 ›': 'Tell them apart ›',
     '简': 'Brief', '详': 'Full', '复习卡': 'Review card',
