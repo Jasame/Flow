@@ -27,7 +27,7 @@
     };
     document.ontouchcancel = () => { sx = null; settle(); };  // the browser took the gesture (a scroll, the system): the card goes back
   }
-  function swipeOff() { document.ontouchstart = document.ontouchmove = document.ontouchend = document.ontouchcancel = null; view.onclick = view.onpointerdown = null; document.querySelectorAll('.zone-flash, .zone-part').forEach(x => x.remove()); activityEnd(); }
+  function swipeOff() { document.ontouchstart = document.ontouchmove = document.ontouchend = document.ontouchcancel = null; view.onclick = view.onpointerdown = view.onpointermove = view.onpointerup = view.onpointercancel = null; document.querySelectorAll('.zone-flash, .zone-part').forEach(x => x.remove()); activityEnd(); }
   // goOn: 继续复习 past today's share (r28: a day of words has a cap in minutes), or the extra new words of 再学 10 个
   // part 'other': 其他复习 (练习 → 复习; review-split-plan.md): mistakes, saved sentences and patterns, apart from the words
   // The word in one place and on one line (the owner, 2026-11-26: 「单词要固定在一个位置…最好是一行展示完毕，字体太大就按设备
@@ -365,7 +365,7 @@
     // part's size stood over the answer as a dark panel (the owner's Mac, 2026-11-28, 「worthy」); the buttons stay where
     // they are on both sides (80-flat.css), so the flash stays on the one that was taken
     function flash(btn) {
-      document.querySelectorAll('.zone-flash, .zone-part').forEach(x => x.remove());
+      document.querySelectorAll('.zone-flash').forEach(x => x.remove());
       const f = document.createElement('div'), tone = btn.classList.contains('good') ? 'good' : btn.classList.contains('again') ? 'again' : 'mid', r = btn.getBoundingClientRect();
       if (!r.width || r.bottom <= 0 || r.top >= innerHeight) return;
       f.className = 'zone-flash ' + tone; f.textContent = btn.firstChild.textContent.replace(/，.*$/, ''); f.setAttribute('aria-hidden', 'true');
@@ -373,15 +373,30 @@
       document.body.appendChild(f); setTimeout(() => f.remove(), REDUCED ? 250 : 520);
     }
     // on a tablet the part itself lights up too, softly and the whole height between the lines on top and the buttons:
-    // the side the thumb took is seen to be that answer, not only the button far below it
-    function flashPart(card, k, n, btn) {
+    // the side the thumb took is seen to be that answer, not only the button far below it. Only while a finger is on it
+    // (the owner on an iPad, 12-09: 「平板左右都不要显示这种条条，很有压迫感……现在点下去显示判别区域是没问题的」): nothing
+    // marks the sides before; the part under the finger lights up the moment it is down and fades when it lifts, and a
+    // finger that moves (a scroll, a swipe) takes it away at once. B8 12-09: drawn under the words (they stay clear), soft,
+    // and the button below it pressed with it (.zone-on), so the finger's place and the button line up
+    function partEl(card, k, n, btn) {
       const r = card.getBoundingClientRect(), hd = view.querySelector('.rhead'), ra = card.querySelector('.ractions');
       const top = Math.max(r.top, hd ? hd.getBoundingClientRect().bottom : 0), bottom = Math.min(innerHeight, ra ? ra.getBoundingClientRect().top : r.bottom);
-      if (bottom - top < 40) return;
+      if (bottom - top < 40) return null;
+      document.querySelectorAll('.zone-part').forEach(x => x.remove());
+      document.querySelectorAll('.zone-on').forEach(x => x.classList.remove('zone-on'));
       const f = document.createElement('div'), tone = btn.classList.contains('good') ? 'good' : btn.classList.contains('again') ? 'again' : 'mid';
-      f.className = 'zone-part ' + tone; f.setAttribute('aria-hidden', 'true');
+      f.className = 'zone-part on ' + tone; f.setAttribute('aria-hidden', 'true'); f.dataset.k = k;
       Object.assign(f.style, { left: (r.left + r.width * k / n) + 'px', width: (r.width / n) + 'px', top: top + 'px', height: (bottom - top) + 'px' });
-      document.body.appendChild(f); setTimeout(() => f.remove(), REDUCED ? 250 : 520);
+      document.body.appendChild(f); btn.classList.add('zone-on'); f.btn = btn; return f;
+    }
+    // lit (.on) → fading out (99-zz-tablet.css), then gone; fast: gone at once
+    function partOff(f, fast) {
+      if (!f || !f.isConnected) return;
+      if (f.btn) f.btn.classList.remove('zone-on');  // the finger is off: the button is let go at once
+      if (fast) { f.remove(); return; }
+      if (REDUCED) { setTimeout(() => f.remove(), 200); return; }  // no fading: lit a moment longer, then gone
+      getComputedStyle(f).opacity;  // its lit state drawn first, so a tap as short as a frame still fades
+      f.classList.remove('on'); setTimeout(() => f.remove(), 420);
     }
     let turned = 0;
     function tapZones(btns, back) {
@@ -389,24 +404,35 @@
       const card = view.querySelector('.review'); if (!card) return;
       card.classList.add('zoned'); turned = Date.now();  // a new card or a turned one: the next 600 ms are not an answer
       // 平板 (the owner 12-09: 「点右边就是没错，点左边就是记错了」): the card is the whole width, so its thirds reach the
-      // screen's edges, where the thumbs are; a soft strip at each edge says what that side is (不认识 · 认识, then
-      // 记错了 · 没错; mirrored with 「认识」 on the left). Drawn under the taps (pointer-events: none): the tap is the card's.
-      if (TABLET.matches && btns.length > 1 && !card.matches('.q, .vtest')) {  // a word's card (99-zz-tablet.css widens those only)
-        const rail = (b, side) => `<div class="zrail ${side} ${b.classList.contains('good') ? 'good' : b.classList.contains('again') ? 'again' : 'mid'}" aria-hidden="true"><span>${esc(b.firstChild.textContent)}</span></div>`;
-        card.insertAdjacentHTML('beforeend', rail(btns[0], 'zl') + rail(btns[btns.length - 1], 'zr'));
-      }
+      // screen's edges, where the thumbs are. Nothing drawn at the edges (「左右都不要显示这种条条」): the part a finger is
+      // on lights up while it is down (partEl), when that tap can answer
       const skip = '.tapsay,#sayW,[data-exp],a,button,input,summary,details,.ractions,.know-tip,.rhead,.rvoice,.sheet';
-      let down = null;
-      view.onpointerdown = e => { down = [e.clientX, e.clientY]; };
+      const third = x => { const r = card.getBoundingClientRect(); return Math.min(btns.length - 1, Math.max(0, Math.floor((x - r.left) / (r.width / btns.length)))); };
+      let down = null, held = null;
+      const drop = () => { partOff(held, true); held = null; };
+      view.onpointerdown = e => {
+        down = [e.clientX, e.clientY];
+        if (!e.isPrimary) return;
+        drop();
+        if (!TABLET.matches || !card.isConnected || card.querySelector('.zone-guide') || e.target.closest(skip)
+            || Date.now() - turned < 600 || Date.now() - SCROLLED < 300 || Date.now() - SWIPED < 350) return;  // a tap that answers nothing lights nothing
+        const k = third(e.clientX); held = partEl(card, k, btns.length, btns[k]);
+      };
+      view.onpointermove = e => { if (held && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 10) drop(); };
+      view.onpointerup = e => { if (e.isPrimary) partOff(held); };  // fades; the click after it still knows which part it was
+      view.onpointercancel = drop;  // the page took the finger (a scroll)
       view.onclick = e => {
-        const d = down; down = null;
-        if (!card.isConnected) { view.onclick = view.onpointerdown = null; return; }  // the card is gone (rated, the round over)
-        if (Date.now() - turned < 600 || Date.now() - SCROLLED < 300) return;  // a double tap, or the tap that ends a scroll
-        const g = card.querySelector('.zone-guide'); if (g) { g.remove(); card.classList.remove('guiding'); return; }  // the first tap puts the guide away, answers nothing
-        if (e.target.closest(skip) || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 10 || Date.now() - SWIPED < 350) return;
-        const r = card.getBoundingClientRect(), n = btns.length;
-        const k = Math.min(n - 1, Math.max(0, Math.floor((e.clientX - r.left) / (r.width / n))));
-        flash(btns[k]); if (TABLET.matches) flashPart(card, k, n, btns[k]); btns[k].click();
+        const d = down, f = held; down = held = null;
+        if (!card.isConnected) { view.onclick = view.onpointerdown = view.onpointermove = view.onpointerup = view.onpointercancel = null; return; }  // the card is gone (rated, the round over)
+        if (Date.now() - turned < 600 || Date.now() - SCROLLED < 300) { partOff(f, true); return; }  // a double tap, or the tap that ends a scroll
+        const g = card.querySelector('.zone-guide'); if (g) { g.remove(); partOff(f, true); return; }  // the first tap puts the guide away, answers nothing
+        if (e.target.closest(skip) || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 10 || Date.now() - SWIPED < 350) { partOff(f, true); return; }
+        const k = third(e.clientX);
+        flash(btns[k]);
+        if (TABLET.matches && !(f && f.isConnected && +f.dataset.k === k)) {  // no finger was seen on that part (a click a frame after the card turned): lit now, fading
+          partOff(f, true); const p = partEl(card, k, btns.length, btns[k]); if (p) setTimeout(() => partOff(p), REDUCED ? 0 : 90);
+        }
+        btns[k].click();
       };
       // the first time on each side: its parts drawn over the card, a tap puts it away (and answers nothing); once per
       // account (08-tips.js), so another phone does not draw it again
@@ -423,7 +449,6 @@
           : `翻面也是这三块：${swipe[0]}或点${KNOW.side() === 'right' ? '右' : '左'}边是没错，另一边是记错了，中间是模糊。翻面前选的那个加了框${TOUCH ? '' : '，回车或空格就是它'}。点一下收起`;  // no keys on a phone
         card.insertAdjacentHTML('beforeend', `<div class="zone-guide n${btns.length}" id="zoneGuide" aria-hidden="true">${btns.map(b => `<span>${esc(b.firstChild.textContent)}</span>`).join('')}<p>${say}</p></div>`);
         const gd = document.getElementById('zoneGuide'), ra = card.querySelector('.ractions');
-        card.classList.add('guiding');  // a tablet's edge strips wait under it (99-zz-tablet.css)
         toastEl.classList.add('up');  // a toast already showing (没有放出声音) moves off the guide's text
         if (ra) gd.style.bottom = (card.getBoundingClientRect().bottom - ra.getBoundingClientRect().top) + 'px';  // the buttons stay in view below it
         // shown once: seen now. It lets taps through (pointer-events: none), so the word still plays and the buttons answer;
