@@ -69,6 +69,24 @@ class ClientTests(unittest.TestCase):
             self.assertIsNone(ps.score(b'x', 'x' * 601))
         self.assertEqual(ps._STATE['fails'], 0)
 
+    def test_a_long_sentence_gets_longer_to_be_scored(self):  # A1 12-09: 10.6 s took 4.4 s and always ran past 4 s
+        got = []
+        class Conn:
+            def __init__(self, path, timeout):
+                got.append(timeout)
+            def request(self, *a, **k):
+                raise ConnectionRefusedError('stop here')
+            def close(self):
+                pass
+        for secs in (2, 10.6):
+            with patch.dict(os.environ, {'FLOW_PRON_LOCAL': '1', 'FLOW_PRON_TIMEOUT': '4'}), patch.object(ps, '_Conn', Conn), \
+                    patch.object(ps, 'decode', return_value=b'\1\0' * int(16000 * secs)), patch('builtins.print'):
+                ps._STATE.update(fails=0, until=0.0, trial=False)
+                ps.score(b'x', 'hello there')
+        self.assertTrue(3.5 < got[0] <= 4.0, got)   # short: the usual 4 s
+        self.assertTrue(5.8 < got[1] <= 6.3, got)   # 1 + 0.5 x 10.6 = 6.3 s
+        ps._STATE.update(fails=0, until=0.0, trial=False)
+
     def test_after_a_rest_one_request_tries_first(self):
         ps._STATE.update(until=time.time() - 1)
         self.assertTrue(ps._admit(time.time()))      # the trial
