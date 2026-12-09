@@ -3826,6 +3826,32 @@ def class_run(pw):
         check(dev, '今天这一件 流程: ✕ back to 今日, four segments, 「n / 4」, no 下一步 while the step is open', bar['x'] == '#/' and bar['segs'] == 4 and '/ 4' in bar['t'] and not bar['go'], bar)
         pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
         pg.set_viewport_size({'width': 390, 'height': 844})
+        # 学完了 (A0 12-09, a learner: 「学完再点学习的时候会重复上次的」): the day done, the button's place says so and leads
+        # nowhere; 再学一点 starts with what is new (not today's steps), 再练一遍今天的 apart; on a tablet the next text at the right
+        def done_home(route):
+            r = route.fetch(); j = r.json(); L = (j.get('path') or {}).get('line')
+            if L:
+                for s in L['steps']:
+                    s['state'] = 'done'
+                L.update(done=True, next=None, minutes_left=0, again=3)
+            route.fulfill(response=r, json=j)
+        pg.route('**/api/next/home*', done_home)
+        pg.goto(BASE + '/#/', wait_until='networkidle'); pg.reload(wait_until='networkidle'); settle(pg)
+        fin_js = """() => { const q = s => document.querySelector(s), steps = [...document.querySelectorAll('.one-step')].map(a => a.getAttribute('href'));
+          const rows = [...document.querySelectorAll('.one-moreday .om-row')].map(a => a.getAttribute('href') || a.id), k = q('.one-moreday .k');
+          return { link: !!q('#view a.one-go, #view a.one-start'), fin: ((q('.one-foot .one-fin') || q('.one-start.one-fin') || {}).textContent || '').trim(), steps, rows,
+                   again: k ? k.textContent : '', prev: ((q('.one-prev .k') || {}).textContent || ''), notes: document.querySelectorAll('#view .one-notes').length, wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
+        fin = pg.evaluate(fin_js)
+        check(dev, '今天这一件 学完了 (390): 「今天学完了」 where the button was, no link back into the day; 再学一点 begins with something new, 再练一遍今天的 apart',
+              not fin['link'] and fin['fin'] == '✓ 今天学完了' and fin['rows'] and fin['rows'][0] not in fin['steps'] and 'oneMoreWords' in fin['rows']
+              and fin['again'] == '再练一遍今天的' and '#/review' in fin['rows'] and fin['wide'] <= 0, fin)
+        pg.screenshot(path=str(OUT / 'one-done-390.png'))
+        pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(300)
+        fin = pg.evaluate(fin_js)
+        check(dev, '今天这一件 学完了 (1180): 「今天学完了」 at the right, the next text above it, the notices once (the page was drawn more than once at 390)',
+              not fin['link'] and fin['fin'] == '✓ 今天学完了' and fin['prev'].startswith('下一篇') and fin['notes'] == 1, fin)
+        pg.screenshot(path=str(OUT / 'one-done-1180.png'))
+        pg.unroute('**/api/next/home*'); pg.set_viewport_size({'width': 390, 'height': 844})
         ctx.close()
         ctx = browser.new_context(**phone)
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])
