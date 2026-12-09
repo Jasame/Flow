@@ -471,6 +471,7 @@ flow/tests/test_slim.py
 flow/tests/test_slow_audio.py
 flow/tests/test_speak_rounds.py
 flow/tests/test_survey.py
+flow/tests/test_tablet_shell.py
 flow/tests/test_teachers.py
 flow/tests/test_tem4_content.py
 flow/tests/test_time_budget.py
