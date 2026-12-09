@@ -181,6 +181,26 @@ class DialogStream(unittest.TestCase):
         self.assertEqual((r['heard'], r['reply']), ('We bought apples', 'Sounds fun. What did you buy?'))
         self.assertNotIn('pace', r)  # a scene's pacing note is for scenes only
 
+    def test_a_shadowing_turn_sends_the_local_score_before_the_ai_result(self):
+        import next_service as nx
+        pack = {'id': 'mat-1', 'title': 'Market', 'body': 'We went to the market. It was fun.', 'cefr': 'B1'}
+        row = {'content': json.dumps(pack), 'id': 'mat-1'}
+        ai = {'transcript': 'We went to the market', 'accuracy': 70, 'fluency_score': 70, 'fluency': 'ok', 'sounds': [], 'issues': [], 'tip': 'Good.'}
+        local = {'total': 65, 'words': [{'w': 'went', 'ok': False, 'phones': [{'ph': 'EH', 'ok': False, 'heard': 'ɪ'}]}]}
+        body_in = {'pack': 'mat-1', 'i': 0, 'audio': WEBM, 'request_id': 'shadow-req-00001'}
+        with patch.object(nx, '_pack_row', return_value=row), patch.object(nx, 'local_pron', return_value=lambda: local), \
+                patch('chat_service.request_model', side_effect=Model(self, [ai])):
+            st, hd, body = self.raw('/api/next/shadow', body_in, 'text/event-stream')
+        self.assertIn('text/event-stream', hd['Content-Type'], body)
+        ev = self.events(body)
+        self.assertEqual([n for n, _ in ev], ['local', 'result'])
+        self.assertEqual(ev[0][1]['total'], 65)
+        self.assertEqual(ev[1][1]['result']['score']['accuracy'], 65)  # the local accuracy is the result's, as without a stream
+        with patch.object(nx, '_pack_row', return_value=row), patch.object(nx, 'local_pron', return_value=lambda: local), \
+                patch('chat_service.request_model', side_effect=Model(self, [ai])):
+            st, hd, body = self.raw('/api/next/shadow', {**body_in, 'request_id': 'shadow-req-00002'})  # no header: one JSON
+        self.assertIn('application/json', hd['Content-Type']); self.assertEqual(json.loads(body)['result']['score']['accuracy'], 65)
+
     def test_a_replay_is_one_result_without_asking_the_model_and_counts_once(self):
         model = Model(self, [TURN, TURN])
         with patch('chat_service.request_model', side_effect=model):

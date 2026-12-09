@@ -94,6 +94,7 @@
       'Tap a sentence to practice: tap ▶ to hear it, then the record button to read it after (tap again to stop). “Compare” plays the original, then your recording. {1}',
     '「AI 点评」给一个发音分（AI 估计），写出它听到的内容和要练的音。': '“AI feedback” gives a pronunciation score (AI estimate), what it heard and sounds to practice.',
     '登录后可以让 AI 点评、给发音分。': 'Sign in for AI feedback and a pronunciation score.',
+    '发音准确度': 'Pronunciation accuracy', '读得不准：': 'Not quite right: ', '正在写建议…': 'Writing tips…',
     '听原声': 'Hear the original', '对比': 'Compare', '✦ AI 点评': '✦ AI feedback',
     '这一句的发音分（AI 估计）': 'Pronunciation score for this sentence (AI estimate)', '停止录音': 'Stop recording',
     '登录后，AI 会听你的跟读，指出漏读、读错和需要连读的地方。': 'Sign in and the AI listens to your shadowing and points out missed words, mistakes and sounds to link.',
