@@ -97,6 +97,21 @@ class FrontLayoutTests(unittest.TestCase):
         words = (NEXT / 'src' / 'next' / '30-words.css').read_text(encoding='utf-8')
         self.assertIn('.zone-flash.good{background:var(--green-soft);box-shadow', words)  # solid: nothing shows through
 
+    def test_the_study_page_on_a_tablet_folds_the_left_column_and_uses_the_side_panel(self):
+        """听 and 读 on a touch screen from 960 (an iPad sideways, 1194 for the 11"): the column on the right and the lookup panel work
+        from there, not only from 1200 (02-shell.js SIDE and 99-wide.css use the same two conditions), and the left column folds to
+        icons only while body.side-aside is on (listen / read), so every other page and every phone or computer keeps its layout."""
+        wide = (NEXT / 'src' / 'next' / '99-wide.css').read_text(encoding='utf-8')
+        shell = (NEXT / 'src' / 'next' / '02-shell.js').read_text(encoding='utf-8')
+        cond = '(min-width:1200px),(min-width:960px) and (pointer:coarse)'
+        self.assertIn('@media ' + cond + '{\n  :root{--panel:384px}', wide)
+        self.assertIn("matchMedia('" + cond.replace(',', ', ', 1) + "')", shell)
+        m = re.search(r'@media \(min-width:960px\) and \(pointer:coarse\)\{\s*body\.side-aside\{--side:88px\}(.*?)\n\}', wide, re.S)
+        self.assertTrue(m, 'the tablet rule for 听 / 读 is missing')
+        rules = re.findall(r'(?m)^\s*([^{}]+)\{', m.group(1))
+        stray = [r for r in rules if 'side-aside' not in r and '.ss-row' not in r]
+        self.assertEqual(stray, [], 'every rule of the folded column must be under body.side-aside')
+
     def test_the_left_column_tabs_line_up_with_the_logo(self):
         """From 960 the tabs are a column under the logo: left-aligned with it, not centred by the touch rule (70-input-devices.css
         centres .tabs a for the bottom tabs) or narrowed by the home-screen app's side padding (98-home-app.css). Measured by

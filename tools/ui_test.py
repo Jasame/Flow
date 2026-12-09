@@ -8243,6 +8243,56 @@ def devices_run(pw):
             go(pg, '#/'); pg.wait_for_timeout(800)
             check(dev, f'{name}: 今日 has the page back (no room kept on the right)', not pg.evaluate("document.body.classList.contains('side-aside') || !!document.getElementById('studySide')"))
             ctx.close()
+        # 听 and 读 on a tablet sideways (B8, 「按建议做」 2026-12-09): the left column folds to icons (88 px), the column on the right
+        # with 本篇词汇 (also under 1200: an iPad 11" is 1194), a word opens in it; turned upright the open word becomes the usual
+        # sheet and nothing overflows; 今日 has the full column back; a mouse on a laptop keeps the full column on 读
+        for (w, h) in ((1194, 834), (1080, 810), (1366, 1024)):
+            name = f'ipad-{w}'
+            ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True, locale='zh-CN')
+            ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+            pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
+            bw0 = pg.evaluate("Math.round(document.getElementById('bar').getBoundingClientRect().width)")
+            check(dev, f'{name}: 今日 keeps the full left column (≥ 200 px)', bw0 >= 200, bw0)
+            go(pg, f'#/m/{PID}/read'); pg.wait_for_selector('#reader .w', timeout=8000); pg.wait_for_timeout(400)
+            T = pg.evaluate("""() => { const R = e => { e = typeof e === 'string' ? document.querySelector(e) : e; if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.top), Math.round(b.bottom)]; };
+                const tabs = [...document.querySelectorAll('.tabs a')].map(a => R(a)), s = document.getElementById('studySide');
+                return { bar: R('#bar'), side: s && s.getClientRects().length ? R(s) : null, text: R('#reader'), tabs, over: document.documentElement.scrollWidth > innerWidth,
+                         label: getComputedStyle(document.querySelector('.tabs a span')).fontSize, brandText: getComputedStyle(document.querySelector('.bar .brand span')).display }; }""")
+            check(dev, f'{name}: 读 folds the left column to icons (88 px, tabs inside it, 60 px to tap)',
+                  T['bar'][1] == 88 and all(t[0] >= 0 and t[1] <= 88 and t[3] - t[2] >= 56 for t in T['tabs']) and T['brandText'] == 'none', T)
+            check(dev, f'{name}: 读 has 本篇词汇 on the right (24 px from the edge), the text between, nothing overflows',
+                  T['side'] and abs(T['side'][1] - (w - 24)) <= 2 and T['text'][1] <= T['side'][0] and T['text'][0] >= 88 and not T['over'], T)
+            check(dev, f'{name}: 读\'s text is at least 560 px wide', T['text'][1] - T['text'][0] >= 560, T['text'])
+            pg.screenshot(path=str(OUT / f'devices-{name}-read-rail.png'))
+            pg.click('#reader .w'); pg.wait_for_timeout(1200)
+            check(dev, f'{name}: a word opens in the column on the right, no dimming',
+                  pg.evaluate("(() => { const sh = document.getElementById('sheet'); return !sh.hidden && sh.classList.contains('side') && !document.body.classList.contains('sheet-open'); })()"))
+            if w == 1194:
+                pg.set_viewport_size({'width': 834, 'height': 1194}); pg.wait_for_timeout(900)
+                U = pg.evaluate("""() => { const sh = document.getElementById('sheet'); return { open: !sh.hidden, side: sh.classList.contains('side'), locked: document.body.classList.contains('sheet-open'),
+                    sideSheet: document.body.classList.contains('side-sheet'), over: document.documentElement.scrollWidth > innerWidth, bar: Math.round(document.getElementById('bar').getBoundingClientRect().width) }; }""")
+                check(dev, f'{name}: turned upright, the open word is the usual sheet (nothing lost, nothing left half laid out)',
+                      U['open'] and not U['side'] and U['locked'] and not U['sideSheet'] and not U['over'], U)
+                pg.screenshot(path=str(OUT / f'devices-{name}-read-upright.png'))
+                pg.set_viewport_size({'width': w, 'height': h}); pg.wait_for_timeout(600)
+                pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+                pg.evaluate("window.scrollTo(0, 170); window.dispatchEvent(new Event('scroll'))"); pg.wait_for_timeout(300)
+                y0 = pg.evaluate("(() => { const e = document.querySelector('#view [data-si]'); return Math.round(e.getBoundingClientRect().top); })()")
+                pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(700)
+                y1 = pg.evaluate("(() => { const e = document.querySelector('#view [data-si]'); return Math.round(e.getBoundingClientRect().top); })()")
+                check(dev, f'{name}: after a resize the line at the top of the screen is still there (±40 px)', abs(y1 - y0) <= 40, [y0, y1])
+            go(pg, f'#/m/{PID}/listen'); pg.wait_for_timeout(900)
+            L = pg.evaluate("(() => { const s = document.getElementById('studySide'); return { bar: Math.round(document.getElementById('bar').getBoundingClientRect().width), side: !!(s && s.getClientRects().length) }; })()")
+            check(dev, f'{name}: 听 has the folded column and 本篇词汇 too', L['bar'] <= 90 and L['side'], L)
+            go(pg, '#/'); pg.wait_for_timeout(800)
+            bw1 = pg.evaluate("Math.round(document.getElementById('bar').getBoundingClientRect().width)")
+            check(dev, f'{name}: back on 今日 the full left column is back (≥ 200 px)', bw1 >= 200, bw1)
+            ctx.close()
+        ctx = browser.new_context(viewport={'width': 1366, 'height': 1024}, locale='zh-CN')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+        pg = ctx.new_page(); pg.goto(BASE + f'/#/m/{PID}/read', wait_until='networkidle'); pg.wait_for_selector('#reader .w', timeout=8000); pg.wait_for_timeout(400)
+        bw = pg.evaluate("Math.round(document.getElementById('bar').getBoundingClientRect().width)")
+        check(dev, 'a mouse at 1366: 读 keeps the full left column (208 px), as before', bw >= 200, bw); ctx.close()
         # the first visit: on a phone its progress line in the middle of the top row (it had slid off the left edge); on a
         # wide screen the steps in a card in the middle, its progress line and 跳过 in it
         for name in ('w320', 'fold-884', 'laptop'):
