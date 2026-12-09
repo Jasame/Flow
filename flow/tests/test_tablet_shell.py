@@ -99,6 +99,42 @@ class TabletShellTests(unittest.TestCase):
         for s in ('.mini-player', '.selbar', '.toast', '.easy-bar'):
             self.assertRegex(rail, r'body\.rail-off:not\(\.reviewing\):not\(\.focus\):not\(\.onboarding\) ' + re.escape(s) + r'[,{][^}]*?--side:76px', s)
 
+    def test_every_column_that_scrolls_on_a_tablet_keeps_its_scroll(self):
+        """The user's iPad, 2026-12-10: 单词's word scrolled to its end took the list beside it along. On a tablet the
+        page itself does not bounce, and every block that scrolls on its own inside a tablet's layout (a column of 单词,
+        查词, 考试, 雅思写作, 口语, 我的; a card of 今日) has overscroll-behavior-y:contain, from the shell's one list or
+        from its own rule. A new column that scrolls fails here until it is on the list."""
+        lists = []
+        for q in (RAIL, TOP_TABS):
+            b = block(SHELL, q)
+            self.assertIn('html{overscroll-behavior-y:none}', b, q)
+            m = re.search(r'\n  ([^{}\n]+)\{overscroll-behavior-y:contain\}', b)
+            self.assertTrue(m, q)
+            lists.append(m.group(1))
+        self.assertEqual(lists[0], lists[1], 'the same list sideways and upright')
+        own = [x.strip() for x in lists[0].split(',')]
+        for want in ('.wd-l', '.wd-r', '.lk-side', '#lkOut', '.iw-side', '.sp-side', '.me-pane', '.exam-paged .gq', '.exam-paged .xp-text', '.exam-paged .xp-list'):
+            self.assertIn(want, own)
+        missing = []
+        for f in sorted(SRC.glob('99-z*.css')) + [SRC / '97-today-views.css']:
+            css = re.sub(r'/\*.*?\*/', '', f.read_text(encoding='utf-8'), flags=re.S)
+            for sel, body in re.findall(r'([^{}@]+)\{([^{}]*)\}', css):
+                if not re.search(r'overflow(-y)?:(auto|scroll)', body) or 'overscroll-behavior' in body:
+                    continue
+                for one in sel.split(','):
+                    one = re.sub(r':not\([^)]*\)', '', one.strip())
+                    if not any(re.search(re.escape(o.split()[-1]) + r'(?![\w-])', one) for o in own):
+                        missing.append(f'{f.name}: {one}')
+        self.assertEqual(missing, [], 'these scroll on their own on a tablet without overscroll-behavior-y:contain')
+        # 单词 and 查词 sideways: the page stays, both columns scroll on their own
+        words = (SRC / '99-zy-words-tab.css').read_text(encoding='utf-8')
+        side = block(words, '(pointer:coarse) and (min-width:960px) and (min-height:600px)')
+        self.assertIn('body.wide-wtab,body.wide-lktab{overflow:hidden;padding-bottom:0}', side)
+        self.assertIn('body.wide-wtab #view,body.wide-lktab #view{padding-bottom:0}', side)
+        for sel in ('.wd-l', '.wd-r', '.lk-side', 'body.wide-lktab #lkOut'):
+            self.assertRegex(side, r'\n  ' + re.escape(sel) + r'\{[^}]*overflow(-y)?:auto;overscroll-behavior(-y)?:contain', sel)
+        self.assertIn("if (side) { pane.scrollTop = 0; pane.parentNode.scrollTop = 0; }", (SRC / '50-words.js').read_text(encoding='utf-8'))
+
 
 SHELL_NAME = '99-zz-shell.css'
 

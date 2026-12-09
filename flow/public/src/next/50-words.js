@@ -403,7 +403,7 @@
       pane.innerHTML = html + foot; bind(pane);
       pane.querySelector('#wdBack').onclick = () => wordPaneShut();
       pane.querySelectorAll('[data-wgo]').forEach(b => { b.onclick = () => wordPane(+b.dataset.wgo); });
-      if (side) pane.scrollTop = 0;
+      if (side) { pane.scrollTop = 0; pane.parentNode.scrollTop = 0; }  // .wd-r scrolls on its own (99-zy-words-tab.css)
     }, () => wordPaneShut(), () => wordPane(id), top);
   }
   function wordPaneShut(popped) {
