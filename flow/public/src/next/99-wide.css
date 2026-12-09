@@ -1,8 +1,9 @@
 /* 各种尺寸 (the user, 2026-12-01: 「对所有设备都需要进行完善适配 … 如电脑 折叠屏幕等」; picks in B8's shared notes
    ui-audit/devices/plan.md). Four widths instead of one line at 760:
    - under 600, a phone: as before;
-   - 600 to 959, a big phone (a fold opened near square, a tablet upright, a narrow desktop window): still the phone's
-     bottom tabs and bottom buttons (thumbs), the page in a column of 640 in the middle instead of stretched;
+   - 600 to 959, a big phone (a fold opened near square, a tablet upright, a narrow desktop window): the page in a column
+     of 640 in the middle instead of stretched; not wider than 7:4 the tabs moved to the top bar and the page to 736 (B8's shell,
+     the user 2026-12-09: 99-zz-shell.css), so the rules below are for a phone sideways now;
    - 960 and up, a computer or a tablet sideways: the bar is a column down the left (00-base.css), the page beside it;
    - 2200 and up (a 2560 screen at 100 %): everything 1.15 times as large, the same layout.
    The other parts' (min-width:960px) / (max-width:959px) are the same line; 02-shell.js WIDE moves the tabs into the bar. */
@@ -72,22 +73,9 @@
   body.side-sheet .mini-player.docked,body.side-aside .mini-player.docked{width:min(720px,calc(100% - var(--side) - var(--panel) - 24px))}
 }
 
-/* ---- 听 and 读 on a tablet (960 up, a touch screen; B8, the user's 「按建议做」 2026-12-09): the left column folds to a column of
-   icons (88 px, as 备忘录 does when you open a note) so the text keeps the width, and the column on the right is a little narrower
-   under 1200 (an iPad 11" sideways is 1194). body.side-aside is set by 20-study.js only on 听 and 读 and dropped on any other page, so
-   the full column comes back by itself. A phone, an upright tablet and a computer are not touched. ---- */
+/* ---- 听 and 读 on a tablet (960 up, a touch screen): the column on the right a little narrower under 1200 (an iPad 11"
+   sideways is 1194), beside the left column of icons (88 px on every page of a tablet since B8's tablet shell, 99-zz-shell.css). ---- */
 @media (min-width:960px) and (max-width:1199px) and (pointer:coarse){:root{--panel:340px}}
-@media (min-width:960px) and (pointer:coarse){
-  body.side-aside{--side:88px}
-  body.side-aside .bar,body.side-aside .bar.hide{padding-left:8px;padding-right:8px;align-items:center;gap:14px}
-  body.side-aside .bar .brand{padding:0;justify-content:center;min-height:44px}
-  body.side-aside .bar .brand span,body.side-aside .bar .brand em,body.side-aside .bar .beta-pill{display:none}
-  body.side-aside .tabs{align-self:stretch}
-  body.side-aside .tabs a{flex-direction:column;justify-content:center;gap:2px;min-height:60px;padding:0;font-size:var(--t-tag);border-radius:14px}
-  body.side-aside .tabs svg{width:22px;height:22px}
-  body.side-aside .tabs .badge{position:absolute;top:8px;right:14px;margin:0}
-  .ss-row{min-height:56px}
-}
 
 /* ---- 今日 (列表 with a plan; 10-welcome-today.js): one column up to 1199, as before; from 1200 two (the user's pick
    2026-12-01, B1's terms): 这周 and 今天的计划 with its button on the left, 通知 and 也可以读 on the right; the greeting,

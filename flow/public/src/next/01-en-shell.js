@@ -85,6 +85,10 @@
     // 02-shell.js: keyboard shortcuts
     '键盘快捷键': 'Keyboard shortcuts', '通用': 'General', '显示这张快捷键表': 'Show this list of shortcuts', '跳到搜索框': 'Jump to the search box',
     '关闭弹窗': 'Close a panel', '提交写作、复述、翻译': 'Submit writing, a retelling or a translation',
+    '关闭弹窗；顶栏有「返回」时，返回上一页': 'Close a panel; where the top bar has Back, go back', '收起或展开左边的图标栏': 'Fold or show the column of icons on the left',
+    // next.html: the tablet shell's tools (99-zz-shell.css)
+    '查词（⌘K）': 'Look up (⌘K)', '收起左栏': 'Fold the left column', '收起左栏（⌘\\）': 'Fold the left column (⌘\\)',
+    '展开左栏': 'Show the left column', '展开左栏（⌘\\）': 'Show the left column (⌘\\)',
     '空格 / K': 'Space / K', '播放、暂停或继续全文': 'Play, pause or resume the whole text',
     'Tab 进入正文，← →': 'Tab into the text, then ← →', '逐词移动': 'Move word by word', '查当前的词': 'Look up the current word',
     'AI 讲解当前这句': 'AI explains the current sentence',

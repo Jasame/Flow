@@ -119,7 +119,8 @@
     else if (e.key === '/') { const q = view.querySelector('input[type=search]'); if (q) { e.preventDefault(); q.focus(); } }
   });
   function shortcutHelp() {
-    const rows = [['通用', [['?', '显示这张快捷键表'], ['/', '跳到搜索框'], ['Esc', '关闭弹窗'], ['⌘/Ctrl + ↵', '提交写作、复述、翻译']]],
+    const rows = [['通用', [['?', '显示这张快捷键表'], ['/', '跳到搜索框'], ['⌘/Ctrl + K', '查词'], ['Esc', '关闭弹窗；顶栏有「返回」时，返回上一页'], ['⌘/Ctrl + ↵', '提交写作、复述、翻译']]
+        .concat(RAIL.matches ? [['⌘ + \\', '收起或展开左边的图标栏']] : [])],
       ['听', [['空格 / K', '播放、暂停或继续全文']]], ['读', [['Tab 进入正文，← →', '逐词移动'], ['↵', '查当前的词'], ['E', 'AI 讲解当前这句']]],
       ['复习', [['← ↓ →', '正面：不认识 / 模糊 / 认识（「认识」放在左边时左右反过来）'], ['← ↓ →', '翻面：记错了 / 模糊 / 没错'], ['1 / 2 / 3', '从左到右的按钮'], ['↵ 或 空格', '翻面：加了框的那个（正面选的那一个）'], ['E', '太简单，以后不用再背'], ['X', '其实记错了'],
         ['← →', '测词汇量：默认不认识 / 认识（「认识」放在左边时反过来）']]]];  // 「认识」放在 (50-words.js KNOW): by place on screen
@@ -405,19 +406,62 @@
   document.addEventListener('touchstart', function () {}, { passive: true });
 
   /* ---------- the tab bar's place ---------- */
-  // On phones and big phones (under 960: folds opened, tablets upright) the tabs are fixed to the bottom, outside the
+  // On phones (under 600 wide, or wider than 7:4: a phone sideways) the tabs are fixed to the bottom, outside the
   // sticky top bar: iOS Safari moves a fixed element along with a sticky ancestor, and inside the bar the tabs slid up
   // the screen on a long page. From 960 (computers, tablets sideways) the bar is a column down the left and the tabs
   // are a list in it, under the logo (00-base.css, 99-wide.css; the user's pick 2026-12-01).
+  // From 600 to 959 wide and not wider than 7:4 (an iPad upright, an opened fold, a narrow window; the user 2026-12-09, B8's
+  // shell) they are in the top bar too, a row in the middle (99-zz-shell.css; the same query there). A phone, upright or
+  // sideways, keeps them at the bottom. The shape and not the height: in the apps the keyboard makes the page shorter, and
+  // an opened fold would jump to the phone's layout while typing.
   const WIDE = matchMedia('(min-width:960px)');
+  const TOP_TABS = matchMedia('(min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4)');
   function placeTabs() {
-    const t = document.querySelector('.tabs'), bar = document.getElementById('bar');
+    const t = document.querySelector('.tabs'), bar = document.getElementById('bar'), top = WIDE.matches || TOP_TABS.matches;
     if (!t || !bar) return;
-    if (WIDE.matches && t.parentElement !== bar) bar.appendChild(t);
-    else if (!WIDE.matches && t.parentElement === bar) bar.after(t);
+    if (top && t.parentElement !== bar) bar.insertBefore(t, bar.querySelector('.bar-tools'));  // before 查词, as on the screen (Tab)
+    else if (!top && t.parentElement === bar) bar.after(t);
   }
   placeTabs();
-  if (WIDE.addEventListener) WIDE.addEventListener('change', placeTabs); else if (WIDE.addListener) WIDE.addListener(placeTabs);
+  [WIDE, TOP_TABS].forEach(q => { if (q.addEventListener) q.addEventListener('change', placeTabs); else if (q.addListener) q.addListener(placeTabs); });
+
+  // A tablet sideways (960 up, a touch screen): the column of icons folds away with ⌘\ or its 「收起」, and comes back with
+  // ⌘\ or the button left at the bottom corner. Kept on this device (B8's tablet shell; 99-zz-shell.css).
+  const RAIL = matchMedia('(min-width:960px) and (pointer:coarse)');
+  function railOff(off, byKey) {
+    document.body.classList.toggle('rail-off', off); save('flow-rail-off', off ? 1 : null);
+    const f = document.getElementById(off ? 'railShow' : 'railFold');
+    if (!byKey && f) f.focus({ preventScroll: true });
+  }
+  if (load('flow-rail-off')) document.body.classList.add('rail-off');
+  (function railButtons() {
+    const fold = document.getElementById('railFold'), show = document.getElementById('railShow');
+    if (fold) fold.onclick = () => railOff(true);
+    if (show) show.onclick = () => railOff(false);
+  })();
+  // ⌘K / Ctrl+K: 查词, its box ready to type in (51-lookup.js asks findKey); ⌘\: the column above; Esc with no panel open:
+  // 返回, where the top bar has it (the home-screen app and Flow's apps). Esc waits for the page's own keys to have their
+  // say first (a tour, the first-visit pages, a panel closing): they mark the key as used.
+  let FIND_AT = 0;
+  const findKey = () => { const k = Date.now() - FIND_AT < 3000; FIND_AT = 0; return k; };
+  document.addEventListener('keydown', e => {
+    const mod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+    if (mod && (e.key === 'k' || e.key === 'K')) {
+      if (!sheetEl.hidden && sheetLocked() || isTyping(e) && !e.target.closest('input[type=search]')) return;  // a writing box keeps its text
+      e.preventDefault();
+      const box = /^#\/lookup(\/|$)/.test(location.hash) && view.querySelector('.lk-in');
+      if (box) { box.focus(); box.select(); return; }
+      FIND_AT = Date.now(); location.hash = '#/lookup';
+    } else if (mod && e.key === '\\' && RAIL.matches) {
+      e.preventDefault(); railOff(!document.body.classList.contains('rail-off'), true);
+    } else if (e.key === 'Escape' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e)) {
+      setTimeout(() => {
+        if (e.defaultPrevented || !sheetEl.hidden) return;
+        const b = document.getElementById('backBtn'), folded = RAIL.matches && document.body.matches('.rail-off:not(.reviewing):not(.focus)');
+        if (b && !b.hidden && (b.getClientRects().length || folded)) b.click();  // the folded column has 返回 in it
+      }, 0);
+    }
+  });
 
   // A 老师账号's first tab is its classes (#/ is the teacher page, 82-class.js); everyone else's is 今日.
   function roleTabs() { const t = document.querySelector('[data-nav="today"] span'); if (t) t.textContent = S.user && S.user.teacher ? '班级' : '今日'; }
@@ -444,7 +488,7 @@
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);
     }
-    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); rcLeave(); MINI.undock(); MINI.hide(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
+    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); rcLeave(); MINI.undock(); MINI.hide(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding', 'focus'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');
@@ -533,7 +577,7 @@
       // an older front end than the server's may be what failed: a new version first (04-home-app.js), then the page again
       document.getElementById('retry').onclick = async ev => { ev.currentTarget.disabled = true; if (!(await retryOrUpdate())) route(); };
       errorPageUpdate();
-    } finally { if (again && turn === routeTurn) view.removeAttribute('data-busy'); if (!keepScroll && !sameMaterial && !quiet) view.focus({ preventScroll: true }); }
+    } finally { if (again && turn === routeTurn) view.removeAttribute('data-busy'); if (!keepScroll && !sameMaterial && !quiet && !(view.contains(document.activeElement) && isTyping({ target: document.activeElement }))) view.focus({ preventScroll: true }); }  // a box the page put the cursor in keeps it (查词 by ⌘K)
   }
   // How the page changed (the Navigation API where there is one; else a longer history means a link, and a back or a
   // redirect cannot be told apart, so neither closes a sheet)

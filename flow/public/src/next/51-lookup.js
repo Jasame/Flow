@@ -44,7 +44,7 @@
     view.innerHTML = `<div class="wp-head"><a class="link small" href="#/cards">← 单词</a><h1 class="h1">查词</h1></div>${lookupBox(q)}<div id="lkOut" class="stack" aria-live="polite"></div>`;
     bindLookupBox(document.getElementById('lkForm'));
     const out = document.getElementById('lkOut');
-    if (!q) { lookupRecentHTML(out); const i = view.querySelector('.lk-in'); if (i && !TOUCH) i.focus(); return; }
+    if (!q) { lookupRecentHTML(out); const i = view.querySelector('.lk-in'); if (i && (!TOUCH || findKey())) i.focus(); return; }  // ⌘K on a tablet's keyboard too (02-shell.js)
     out.innerHTML = '<p class="loading"><span class="spin"></span> 正在查…</p>';
     const tok = lookupView.tok = {};
     let o;
