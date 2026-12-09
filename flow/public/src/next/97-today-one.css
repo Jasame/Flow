@@ -80,7 +80,7 @@
   .one-main{gap:12px}
   .one-foot .one-go,.one-foot .one-line{display:none}.one-foot{position:static;margin:0;padding:0;background:none}.one-main{display:flex;flex-direction:column;min-height:calc(100vh - 140px)}
   .one-step{min-height:78px}
-  .one-start{margin-top:auto;align-self:flex-end;min-width:240px}
+  .one-start{margin-top:auto;align-self:flex-end;min-width:240px;position:sticky;bottom:calc(16px + var(--sab,0px));box-shadow:0 0 0 10px var(--bg),0 16px 0 10px var(--bg);z-index:5}  /* landscape too: a long notice above (语流更新了) never pushes it under the screen's edge (内测版 b288, 1180×820) */
 }
 /* 流程里的进度条和「下一步」 (16-today-one-flow.js) */
 .one-flow{display:flex;align-items:center;gap:12px;margin:0 0 12px;min-height:44px}

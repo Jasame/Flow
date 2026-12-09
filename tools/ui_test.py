@@ -4003,6 +4003,13 @@ def class_run(pw):
         pg.set_viewport_size({'width': 390, 'height': 844})
         # 学完了 (A0 12-09, a learner: 「学完再点学习的时候会重复上次的」): the day done, the button's place says so and leads
         # nowhere; 再学一点 starts with what is new (not today's steps), 再练一遍今天的 apart; on a tablet the next text at the right
+        # 内测版 b288 at 1180×820: 「语流更新了」 (223 px) in the right column put 开始今天 half under the screen's edge
+        pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(300)
+        low = pg.evaluate("""() => { const n = document.querySelector('.one-main .one-notes'), st = document.querySelector('.one-start'); if (!n || !st) return 'none';
+          const d = document.createElement('div'); d.style.height = '320px'; n.appendChild(d);
+          return new Promise(r => requestAnimationFrame(() => { const b = st.getBoundingClientRect().bottom; d.remove(); r(Math.round(b - innerHeight)); })); }""")
+        check(dev, '今天这一件 (1180×820): a long notice above 开始今天 never pushes it under the screen\'s edge', low != 'none' and low <= 0, low)
+        pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(300)
         def done_home(route):
             r = route.fetch(); j = r.json(); L = (j.get('path') or {}).get('line')
             if L:
