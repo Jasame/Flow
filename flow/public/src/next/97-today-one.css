@@ -36,8 +36,11 @@
 .one-prev p{margin:0;color:var(--ink2);line-height:1.6}
 .one-start{display:grid;place-items:center;min-height:60px;margin-top:16px;padding:0 28px;border-radius:18px;background:var(--fill);color:var(--on-fill);font:600 20px/1.2 var(--sans);text-decoration:none}
 @media (min-width:600px) and (max-width:959px){
-  .one-foot .one-go,.one-foot .one-line{display:none}.one-foot{position:static;margin:0;padding:0;background:none}.one-main{display:block;margin-top:16px}
-  .one-start{position:sticky;bottom:calc(16px + var(--sab,0px))}
+  .one-foot .one-go,.one-foot .one-line{display:none}.one-foot{position:static;margin:0;padding:0;background:none}
+  /* portrait iPad: the button at the foot of the screen even when the page is short (a flex column as tall as the screen), sticky when it is long */
+  .one-cols{display:flex;flex-direction:column;min-height:calc(100vh - 150px)}
+  .one-main{display:flex;flex-direction:column;flex:1;margin-top:16px}
+  .one-start{margin-top:auto;position:sticky;bottom:calc(16px + var(--sab,0px))}
 }
 @media (min-width:960px){
   body.wide-one #view{max-width:1100px}

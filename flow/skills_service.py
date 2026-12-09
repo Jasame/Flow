@@ -308,7 +308,7 @@ def _line(c, uid, now, steps, pick, done_steps, today_kinds, prof, counts):
     if words:
         due, new = counts.get('due') or 0, counts.get('new') or 0
         sub = f'{due} 个到期的词' if due else f'{new} 个新词' if new else '今天的都完成了'
-        out.append({'key': 'review', 'title': ('认 8 个新词' if not due and new and young else '复习到期的词') if words['href'] == '#/review' else words['title'], 'sub': sub if words['href'] == '#/review' else '', 'href': words['href'],
+        out.append({'key': 'review', 'title': ('认 8 个新词' if not due and new and young else '认新词' if not due and new else '复习到期的词') if words['href'] == '#/review' else words['title'], 'sub': sub if words['href'] == '#/review' else '', 'href': words['href'],
                     'minutes': words['minutes'], 'state': 'done' if words['done'] else 'todo'})
     if pid:
         out.append({'key': 'read', 'title': '读一篇', 'sub': pick['title'], 'href': f'#/m/{pid}', 'minutes': tb.read_minutes(pick.get('words'), 'core'),
