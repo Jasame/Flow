@@ -5653,7 +5653,8 @@ def review_side_run(pw):
           const sp = c.querySelector('.tsplit'), kh = document.querySelector('.ractions small.kh'), cls = x => x.className.split(' ')[0];
           return { left: Math.round(r.left), right: Math.round(innerWidth - r.right), guide: (document.querySelector('#zoneGuide p') || {}).textContent || '',
                    rails: [...c.querySelectorAll('.zrail')].map(z => [z.classList.contains('zl') ? 'L' : 'R', z.textContent, getComputedStyle(z).display]),
-                   parts: [...document.querySelectorAll('.zone-part')].map(z => [z.className, Math.round(z.getBoundingClientRect().left), Math.round(z.getBoundingClientRect().width), +getComputedStyle(z).opacity]),
+                   parts: [...document.querySelectorAll('.zone-part')].map(z => [z.className, Math.round(z.getBoundingClientRect().left), Math.round(z.getBoundingClientRect().width), +getComputedStyle(z).opacity, +getComputedStyle(z).zIndex]),
+                   pressed: [...document.querySelectorAll('.ractions .zone-on')].map(b => b.dataset.rate || b.textContent.trim()),
                    front: !!document.querySelector('.ractions [data-claim]'), back: c.classList.contains('open-card'), word: w ? w.textContent.trim() : '',
                    wtop: w ? Math.round(w.getBoundingClientRect().top) : null, def: (document.querySelector('.ractions [data-rate].def') || {dataset: {}}).dataset.rate || null,
                    cols: sp ? [...sp.children].map(k => [...k.children].map(cls)) : null, order: [...c.querySelectorAll('.mean-a, .exs, .ex-wrap, .wmore')].map(cls),
@@ -5675,13 +5676,15 @@ def review_side_run(pw):
         steady(pg); touch('touchStart', 1150, 560); tm0 = pg.evaluate(TAB_JS); touch('touchMove', 1150, 470); pg.wait_for_timeout(100); tm1 = pg.evaluate(TAB_JS)
         touch('touchEnd'); pg.wait_for_timeout(500); tm2 = pg.evaluate(TAB_JS)
         check(dev, 'iPad: a finger down at the right edge lights the right third (认识) at once; moving it (a scroll) takes it away, and it answers nothing',
-              len(tm0['parts']) == 1 and 'good' in tm0['parts'][0][0] and tm0['parts'][0][1] >= 760 and tm0['parts'][0][3] >= .5 and tm1['parts'] == [] and tm2['front'] and not tm2['back'], [tm0, tm1, tm2])
+              len(tm0['parts']) == 1 and 'good' in tm0['parts'][0][0] and tm0['parts'][0][1] >= 760 and tm0['parts'][0][3] >= .3 and len(tm0['pressed']) == 1
+              and tm1['parts'] == [] and tm1['pressed'] == [] and tm2['front'] and not tm2['back'], [tm0, tm1, tm2])
         steady(pg); touch('touchStart', 30, 420); pg.wait_for_timeout(150); th = pg.evaluate(TAB_JS)  # on the left edge, beside where the old card ended
-        check(dev, 'iPad: while a finger is down at the left edge, the left third is lit red (不认识), the whole third, and nothing is answered yet',
-              len(th['parts']) == 1 and 'again' in th['parts'][0][0] and th['parts'][0][1] <= 24 and 340 <= th['parts'][0][2] <= 420 and th['parts'][0][3] >= .5 and th['front'] and not th['back'], th)
+        check(dev, 'iPad: while a finger is down at the left edge, the left third is lit red (不认识) under the words, the whole third, its button pressed with it, and nothing is answered yet',
+              len(th['parts']) == 1 and 'again' in th['parts'][0][0] and th['parts'][0][1] <= 24 and 340 <= th['parts'][0][2] <= 420 and .3 <= th['parts'][0][3] <= .6
+              and th['parts'][0][4] < 0 and len(th['pressed']) == 1 and th['front'] and not th['back'], th)
         touch('touchEnd'); pg.wait_for_timeout(500)
         t1 = pg.evaluate(TAB_JS)
-        check(dev, 'iPad: lifting it there (outside the old 560 card) is 不认识: the back shows, 不认识 framed, the lit part gone', t1['back'] and t1['def'] == 'again' and t1['parts'] == [], t1)
+        check(dev, 'iPad: lifting it there (outside the old 560 card) is 不认识: the back shows, 不认识 framed, the lit part gone, no button left pressed', t1['back'] and t1['def'] == 'again' and t1['parts'] == [] and t1['pressed'] == [], t1)
         check(dev, 'iPad sideways: the back is two columns (the meaning on the left), the word where it was on the front',
               t1['cols'] is not None and 'mean-a' in t1['cols'][0] and len(t1['cols'][1]) > 0 and t1['wtop'] == t0['wtop'], t1)
         pg.wait_for_selector('#zoneGuide', timeout=4000); g = pg.evaluate(TAB_JS)['guide']  # the back's own guide, the first time

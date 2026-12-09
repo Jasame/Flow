@@ -376,20 +376,23 @@
     // the side the thumb took is seen to be that answer, not only the button far below it. Only while a finger is on it
     // (the owner on an iPad, 12-09: 「平板左右都不要显示这种条条，很有压迫感……现在点下去显示判别区域是没问题的」): nothing
     // marks the sides before; the part under the finger lights up the moment it is down and fades when it lifts, and a
-    // finger that moves (a scroll, a swipe) takes it away at once
+    // finger that moves (a scroll, a swipe) takes it away at once. B8 12-09: drawn under the words (they stay clear), soft,
+    // and the button below it pressed with it (.zone-on), so the finger's place and the button line up
     function partEl(card, k, n, btn) {
       const r = card.getBoundingClientRect(), hd = view.querySelector('.rhead'), ra = card.querySelector('.ractions');
       const top = Math.max(r.top, hd ? hd.getBoundingClientRect().bottom : 0), bottom = Math.min(innerHeight, ra ? ra.getBoundingClientRect().top : r.bottom);
       if (bottom - top < 40) return null;
       document.querySelectorAll('.zone-part').forEach(x => x.remove());
+      document.querySelectorAll('.zone-on').forEach(x => x.classList.remove('zone-on'));
       const f = document.createElement('div'), tone = btn.classList.contains('good') ? 'good' : btn.classList.contains('again') ? 'again' : 'mid';
       f.className = 'zone-part on ' + tone; f.setAttribute('aria-hidden', 'true'); f.dataset.k = k;
       Object.assign(f.style, { left: (r.left + r.width * k / n) + 'px', width: (r.width / n) + 'px', top: top + 'px', height: (bottom - top) + 'px' });
-      document.body.appendChild(f); return f;
+      document.body.appendChild(f); btn.classList.add('zone-on'); f.btn = btn; return f;
     }
     // lit (.on) → fading out (99-zz-tablet.css), then gone; fast: gone at once
     function partOff(f, fast) {
       if (!f || !f.isConnected) return;
+      if (f.btn) f.btn.classList.remove('zone-on');  // the finger is off: the button is let go at once
       if (fast) { f.remove(); return; }
       if (REDUCED) { setTimeout(() => f.remove(), 200); return; }  // no fading: lit a moment longer, then gone
       getComputedStyle(f).opacity;  // its lit state drawn first, so a tap as short as a frame still fades
