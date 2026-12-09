@@ -33,7 +33,7 @@ MSI = ['self-hosted', 'msi']
 # tools/msi-setup.sh RUNNERS, which also says how many fit its processors)
 SLOTS = int(os.getenv('MSI_SLOTS') or 6)
 PROBE_WAIT = int(os.getenv('MSI_PROBE_WAIT', '45'))
-WATCH_MINUTES = int(os.getenv('MSI_WATCH', '10'))
+WATCH_MINUTES = int(os.getenv('MSI_WATCH', '20'))  # 10 until 2026-12-09: two runs that picked the MSI within the same minute (neither saw the other's shares yet) left the second one's last shares waiting past 10 min, and it was cancelled; a share takes 9-15 min there
 # main waits in the MSI's queue behind running shares (each at most ~12 min) instead of going to GitHub's machines,
 # whose 20 jobs pull requests fill up (2026-12-01: main runs took 30–50 min there and the 内测版 stood still for an
 # hour); so main's watch only gives up after this long
