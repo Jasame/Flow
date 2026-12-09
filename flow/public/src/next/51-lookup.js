@@ -134,7 +134,7 @@
     out.innerHTML = `<section class="card lk-card stack-s">
         ${(e.tags || []).indexOf('ielts') >= 0 ? '<div><span class="pill">雅思词汇</span></div>' : ''}
         <div class="lk-top${pic ? ' has-pic' : ''}">
-        <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b>${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
+        <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b><span class="lk-pron">${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}</span>${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
         ${pic}
         <div class="lk-def stack-s">${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
         ${e.meaning_held ? heldHTML(e) : `<div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>${senses.length ? meanBadHTML(e.lemma || word) : ''}`}</div></div>
