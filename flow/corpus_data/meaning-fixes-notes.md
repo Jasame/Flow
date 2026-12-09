@@ -145,3 +145,4 @@ python3 tools/audit_meanings.py --min-rank 0        # 连最常用的 150 个词
 - 一个词里既有现代义又有标「古」「旧」的整段词性的，去掉古旧那一段（30 个，如 habit、witch、plight、relive）；本身就是古词的（thee、hie 等）保留标注。
 - 没收的 7 条（词性写法不合规矩：non、pre、mega、thy、whichever、his/her、bring about）保留原释义，留给下一轮手改。
 - 没核出结论的 40 个词见 meaning-unverified.txt，页面上显示「释义核对中」（#779）。
+- 补核（B7，每次一个词、两个模型、分歧再复判）：没核出结论的 40 个词和词性不合规的 7 条全部有了结论，改 22 个、保留 25 个；词性只用规定的词性表（non、pre、mega、thy、whichever、bring about 已改，his/her 本来就是 pron.）。frigidity 无害义放前面。所以「释义核对中」的名单不用填了（#779 关掉）。
