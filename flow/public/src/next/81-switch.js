@@ -31,6 +31,7 @@
   }
   // signedOut: after 退出登录, the accounts still remembered, to pick one or none
   async function switchSheet(signedOut) {
+    const open = meSheetLater();  // 我的's row on a tablet: its column, if that is still wanted when the list is here (81-me.js)
     const d = await switchList();
     if (!d) { toast('读不到这台设备上的账号，请稍后再试'); return; }
     if (signedOut && !d.items.length) return;
@@ -38,7 +39,7 @@
         <span class="sw-av" aria-hidden="true">${switchAvatar(x.username)}</span><span class="sw-name">${esc(x.username)}</span><span class="sw-role">${x.teacher ? '老师' : '学生'}</span>
         ${x.current ? '<span class="sw-on"><span aria-hidden="true">✓</span><span class="sr-only">正在用</span></span>' : ''}</button>
         ${x.current ? '' : `<button class="sw-more" type="button" data-swm="${x.id}" aria-label="${esc(x.username)}：更多">⋯</button>`}</div>`;
-    openSheet(`<div class="stack sw-sheet"><h2 class="h2" id="sheetTitle">${signedOut ? '选一个账号继续' : '切换账号'}</h2>
+    open(`<div class="stack sw-sheet"><h2 class="h2" id="sheetTitle">${signedOut ? '选一个账号继续' : '切换账号'}</h2>
       <div class="sw-list" role="list">${d.items.map(row).join('')}
         <div class="sw-row" role="listitem"><button class="sw-main sw-add" type="button" id="swAdd"${d.full ? ' disabled' : ''}><span class="sw-av" aria-hidden="true">＋</span><span class="sw-name">添加账号</span></button></div></div>
       ${d.full ? '<p class="small muted sw-why">这台设备最多记住 3 个账号，先移除一个。</p>' : ''}
@@ -71,7 +72,7 @@
   // 从这台设备移除: plain ink, not red (nothing is deleted)
   function forgetSheet(x, signedOut) {
     if (!x) return;
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${esc(x.username)}</h2>
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${esc(x.username)}</h2>
       <div class="glist"><button class="grow" type="button" id="swForget"><span class="t">从这台设备移除</span></button></div>
       <p class="small muted">只是这台设备忘掉这个账号，相当于它在这台设备上退出登录；账号和学习记录都不动，以后用密码还能登录。</p>
       <button class="btn ghost" type="button" id="swBack">返回</button></div>`, card => {
@@ -91,7 +92,7 @@
       openLogin(S.user ? '添加以后，现在这个账号也留在这台设备上，在「切换账号」里点一下就能回来。' : '', 'pw', { add: true });
     };
     if (d.items.length !== 1 || !S.user) return go();
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">是你自己的设备吗？</h2>
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">是你自己的设备吗？</h2>
       <p>这台设备会记住两个账号，以后不用密码就能切换。拿到这台设备的人，也能切进这两个账号。</p>
       <button class="btn primary" type="button" id="swYes">是我的设备，添加</button><button class="btn ghost" data-close type="button">不添加</button></div>`, card => {
       card.querySelector('#swYes').onclick = go;

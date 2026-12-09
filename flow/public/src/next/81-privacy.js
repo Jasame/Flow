@@ -35,7 +35,7 @@
   }
   function ageSheet(locked) {
     const u = S.user; if (!u) return;
-    openSheet(`<div class="stack"${locked ? ' data-lock' : ''}><h2 class="h2" id="sheetTitle">${locked ? '补充一个问题：你现在多大？' : '年龄段'}</h2>
+    (locked ? openSheet : meSheet)(`<div class="stack"${locked ? ' data-lock' : ''}><h2 class="h2" id="sheetTitle">${locked ? '补充一个问题：你现在多大？' : '年龄段'}</h2>
       <form id="ageF" class="stack" novalidate>${ageFields(u.age, u.guardian)}
         <p class="small muted">不满 14 岁、还没告诉家长的，可以先选；学材料、背单词、做题都照常，要交给 AI 批改的作文和录音等家长同意以后再用。</p>
         <button class="btn primary" type="submit">好了</button></form>
@@ -194,7 +194,7 @@
   const PERM = { granted: '已允许', denied: '已拒绝', undetermined: '还没问过' };
   function withdrawInApp() { FlowApp.call('privacy.withdraw').catch(() => toast('打不开撤回同意，把语流 App 更新到最新版再试')); }
   function permissionsSheet() {
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">系统权限</h2>
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">系统权限</h2>
       <p class="small">语流只用这两项，都是第一次用到时才问。点一下，打开手机设置里对应的那一页，随时可以改。</p>
       <div class="glist">${grow('permMic', '麦克风', '…', 'permMicV')}${grow('permNotify', '通知', '…', 'permNotifyV')}</div>
       <p class="tiny muted">麦克风：只在跟读、口语对话和发音练习录音时用；录音只在批改的那一次交给 AI，不保存。通知：只在你打开「到点用 App 通知提醒」以后，到点提醒复习单词。</p>
@@ -253,7 +253,7 @@
   }
   // 我的 → 账号和隐私 → 数据存放: what was agreed, and 撤回同意 (the account is paused at once).
   function storageSheet() {
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">数据存放</h2>
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">数据存放</h2>
       <p class="small">你已经同意语流在香港的服务器上存放和处理你的账号和学习数据。${STORAGE_WHY}</p>
       <a class="link small" href="${PRIVACY}" target="_blank" rel="noopener">看隐私说明：存了什么、存多久、怎么删</a>
       <div id="stoW" class="stack-s"><button class="btn" id="stoWithdraw" type="button">撤回同意</button></div>

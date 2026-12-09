@@ -92,7 +92,7 @@
   }
   function habitSheet() {
     const hb = (S.home && S.home.stats && S.home.stats.habit) || { goal: 4 };
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">每周目标</h2>
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">每周目标</h2>
       <p class="muted small">一周里学够这么多天就算达成。哪天没空也没关系，不会清零；坚持的是一周一周，不是天天打卡。</p>
       <div class="chips" role="radiogroup" aria-label="每周学几天">${[2, 3, 4, 5, 6, 7].map(n => `<button class="chip" type="button" role="radio" data-goal="${n}" aria-checked="${hb.goal === n}">每周 ${n} 天</button>`).join('')}</div>
       <p class="tiny muted">学一步材料或复习几个词，都算学了这一天。</p><button class="btn ghost" data-close type="button">完成</button></div>`, card => {

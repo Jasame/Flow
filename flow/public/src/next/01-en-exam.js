@@ -98,6 +98,9 @@
     '先定一个目标': 'Set a goal first', '每一项想到什么水平？现在先按你开局选的目标和路线阶段来算，可以随时改。': 'What level do you want in each skill? For now it follows the target you chose at the start and your route stage. You can change it any time.',
     '每一项想到什么水平？现在先按比你的水平高一级来算，可以随时改。': 'What level do you want in each skill? For now it is one above yours; change it any time.',
     '每一项': 'Each skill', '调整目标 ›': 'Edit goals ›', '还没有数据': 'No data yet', '测一测': 'Test it', '重测': 'Retest',
+    // the page on a tablet (99-zz-tablet-b5.css): three figures, the six rows, since last time, the one button
+    '现在大约': 'Now about', '还没测': 'Not tested', '测过': 'Tested', '最该补': 'Work on', '六项': 'Six skills', '平时练习': 'From practice',
+    '和上次比': 'Since last time', '先补{x}': '{1} first', '离目标最远': 'Furthest from your goal', '去测{x}': 'Test {1}',
     '差距最大：{x}': 'Biggest gap: {1}', '{x}离目标最远，每天的计划会多安排这方面的练习。': '{1} is furthest from its goal, so your daily plan gives it more practice.',
     '雷达图上 100 分 = 稳定达到你设定的目标等级。分数是根据测评和平时练习做出的估计，用来安排学习，不是考试成绩。':
       '100 on the radar means you reliably reach your goal level. Scores are estimates from tests and practice, used to plan study. They are not exam scores.',

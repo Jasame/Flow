@@ -41,7 +41,7 @@ other part's names. `20`–`24` are consecutive slices of `study()` (the four le
 | `46-speak.js` | 口语路线: twelve role-play scenes with the AI |
 | `46-speak-tablet.js` | a scene on a tablet (`speakTablet`, called once by 46-speak.js): the whole screen, sideways a right column with the tasks, the hint and 用得上的说法, the record key large with the box behind 「打字」, space bar = record key |
 | `47-growth.js` | 我的进步: the month in one sentence, seven figures a row each, the three nearest milestones (the rest folded), the way to 周报 (`97-growth.css`) |
-| `48-radar.js` | 能力雷达: goals, the radar against them, the test hub and the reading/listening/speaking/writing checks |
+| `48-radar.js` | 能力雷达: goals, the radar against them, the test hub and the reading/listening/speaking/writing checks; on a tablet three figures, the six skills a row each, since last time and the one button (`radarStats`, `radarSide`: drawn for every screen, shown by 99-zz-tablet-b5.css only) |
 | `49-guide.js` | 操作指南: the in-site guide (table of contents, search, PDF link), rendered from `public/guide/guide.md` by `user_guide.py` |
 | `49-practice.js` | 练习 tab: every kind of practice grouped by skill, with one suggestion from the radar on top |
 | `50-words.js` | 单词 page, word cards, word-list import, plan, vocabulary test |
@@ -52,7 +52,7 @@ other part's names. `20`–`24` are consecutive slices of `study()` (the four le
 | `72-sounds.js` | 发音入门 and its listening quiz |
 | `73-report.js` | weekly report and share picture; the page in blocks: the week in one sentence with seven dots, a block a subject, rows to open, one full-width button (`97-report.css`) |
 | `80-library.js` | 全部材料, serial stories and their episode list; the page: two ways out, serial stories as cards to swipe, 单篇 with its filters on one line and the level as a switch (`97-library.css`) |
-| `81-me.js` | 我的, email binding |
+| `81-me.js` | 我的, email binding; on a tablet the row tapped opens in the column on the right, not in a sheet (`PANE`, `paneHost` / `paneOpen` / `paneDone` used by `openSheet` and `closeSheet` in 02-shell.js), and a 键盘快捷键 row |
 | `81-privacy.js` | 年龄段 and a guardian's agreement under 14: the sign-up chips, the one-time ask for older accounts, the prompt when AI needs the agreement |
 | `82-class.js` | 班级试用: joining a class with an invite code and leaving it (我的 → 班级), the teacher's whole-class summary (#/class/<id>) |
 | `86-history.js` | 练习记录: 之前练过 under a practice page (`historyFold`), every record (#/history), one record as it was (#/history/<id>), deleting one or all (`97-history.css`, `01-en-history.js`) |
@@ -82,6 +82,7 @@ other part's names. `20`–`24` are consecutive slices of `study()` (the four le
 | `99-privacy.css` | 年龄段: the three chips and the guardian's box |
 | `99-ai-mark.css` | the line under an AI score (`aiScoreNote`) and the heading rows the AI marks sat in; the marks themselves (`aiTag()`, `aiMark(note)`, `aiVoiceNote`, `aiPartner`, `aiBadge` in `00-head.js`) draw nothing in the test stage (2026-12-09) |
 | `99-zz-tablet-b4.css` | 考试做题 (one question at a time, `examPaged` in 42-exam.js), 雅思写作 (the box beside the chart, the criteria and the marking) and 口语情景 on a tablet: the shell's two widths only, nothing for phones or a mouse (tests/test_tablet_pages_b4.py); sorted before the last part |
+| `99-zz-tablet-b5.css` | 练习, 能力 and 我的 on a tablet (2026-12-09), inside the shell's two queries only (tests/test_tablet_b5.py): 练习 three tiles across and the groups in three columns sideways, two upright (`body.wide-practice`); 能力 the radar and three figures beside the six rows (`body.wide-radar`); 我的 the list on the left and the row tapped open on the right (`#mePane`). Outside the queries it only hides what is drawn for a tablet |
 | `99-zz-tablet.css` | the review on a tablet (touch, ≥ 700 × 600, 2026-12-09): the whole width is the three parts, an edge strip on each side, the part tapped flashes; sideways (≥ 960) the back is two columns (`tabSplit` in 60-review.js); key hints once a key is pressed; after every other sheet on purpose |
 | `99-tap.css` | last on purpose: `<select>` drawn by us, not the system (Safari ignored our height and colours), a 44×44 hit area for small buttons, chips, icon buttons, standalone links and fold titles (an invisible `::after`, the layout unchanged); no colours here, those are the palette's (UI audit, 2026-11-25) |
 
