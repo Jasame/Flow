@@ -2381,3 +2381,10 @@
   - #804 发音打分：时限随录音长度放大（× 0.6，4–12 秒），长录音超时不触发休息（测试）
 - 自检：DEPLOYED，装了 9 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48343383450
+
+### b290 · 2026-12-10 00:06
+- main `a1b6ff1`，构建 `a1c5abb`
+- 新合并的 PR（自 b289 起）：
+  - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
+- 自检：DEPLOYED，装了 12 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48344178916
