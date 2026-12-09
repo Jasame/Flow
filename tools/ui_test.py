@@ -5751,13 +5751,16 @@ def review_side_run(pw):
               b1['scrolled'] > 0 and abs(b1['head'] - b1['barH']) <= 1 and b1['last'] <= b1['top'] + 1, [b0, b1])
         ctx.close()
         # 平板 (B8, 2026-12-09; the user: 「横屏的界面左边右边都是空白……点右边它就是没错，点左边就是记错了」): on an iPad
-        # the whole width is the three parts and a strip at each edge names its side; sideways the back is two columns,
+        # the whole width is the three parts, nothing drawn at the edges (the user 12-09: 「平板左右都不要显示这种条条」) —
+        # the part under a finger lights up while it is down, fades when it lifts, goes at once when it moves; sideways the back is two columns,
         # upright one, and turning keeps the card and its side; the keys show on the buttons once a key is pressed; the
         # tablet's own guide once, even where the phone's was seen
         TAB_JS = """() => { const c = document.querySelector('#view .review'), r = c.getBoundingClientRect(), w = c.querySelector('.wordbig');
           const sp = c.querySelector('.tsplit'), kh = document.querySelector('.ractions small.kh'), cls = x => x.className.split(' ')[0];
           return { left: Math.round(r.left), right: Math.round(innerWidth - r.right), guide: (document.querySelector('#zoneGuide p') || {}).textContent || '',
                    rails: [...c.querySelectorAll('.zrail')].map(z => [z.classList.contains('zl') ? 'L' : 'R', z.textContent, getComputedStyle(z).display]),
+                   parts: [...document.querySelectorAll('.zone-part')].map(z => [z.className, Math.round(z.getBoundingClientRect().left), Math.round(z.getBoundingClientRect().width), +getComputedStyle(z).opacity, +getComputedStyle(z).zIndex]),
+                   pressed: [...document.querySelectorAll('.ractions .zone-on')].map(b => b.dataset.rate || b.textContent.trim()),
                    front: !!document.querySelector('.ractions [data-claim]'), back: c.classList.contains('open-card'), word: w ? w.textContent.trim() : '',
                    wtop: w ? Math.round(w.getBoundingClientRect().top) : null, def: (document.querySelector('.ractions [data-rate].def') || {dataset: {}}).dataset.rate || null,
                    cols: sp ? [...sp.children].map(k => [...k.children].map(cls)) : null, order: [...c.querySelectorAll('.mean-a, .exs, .ex-wrap, .wmore')].map(cls),
@@ -5771,13 +5774,23 @@ def review_side_run(pw):
         pg.evaluate(TIP_SEEN, 'review-zones'); pg.evaluate("localStorage.setItem('flow-card-view-review', 'detailed'); localStorage.setItem('flow-tap-guide', '1')")  # the phone's guide seen
         pg.reload(wait_until='load'); settle(pg); go(pg, '#/review'); steady(pg)
         t0 = pg.evaluate(TAB_JS)
-        check(dev, 'iPad sideways (1180×820): the card is the whole width, a strip at each edge (不认识 left, 认识 right), nothing wider than the screen',
-              t0['left'] <= 24 and t0['right'] <= 24 and t0['rails'] == [['L', '不认识', 'flex'], ['R', '认识', 'flex']] and t0['wide'] <= 0, t0)
+        check(dev, 'iPad sideways (1180×820): the card is the whole width, no strips at its edges, no part lit before a finger is down, nothing wider than the screen',
+              t0['left'] <= 24 and t0['right'] <= 24 and t0['rails'] == [] and t0['parts'] == [] and t0['wide'] <= 0, t0)
         check(dev, 'iPad: its own guide once, though the phone\'s was seen (the whole screen is three parts, keys too)', t0['guide'].startswith('整个屏幕分左、中、右三块') and '←' in t0['guide'], t0['guide'])
         pg.touchscreen.tap(590, 420); pg.wait_for_timeout(300)  # puts the guide away, answers nothing
-        steady(pg); pg.touchscreen.tap(30, 420); pg.wait_for_timeout(500)  # on the left strip, beside where the old card ended
+        cdp = ctx.new_cdp_session(pg); touch = lambda kind, x=0, y=0: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': x, 'y': y}]})
+        steady(pg); touch('touchStart', 1150, 560); tm0 = pg.evaluate(TAB_JS); touch('touchMove', 1150, 470); pg.wait_for_timeout(100); tm1 = pg.evaluate(TAB_JS)
+        touch('touchEnd'); pg.wait_for_timeout(500); tm2 = pg.evaluate(TAB_JS)
+        check(dev, 'iPad: a finger down at the right edge lights the right third (认识) at once; moving it (a scroll) takes it away, and it answers nothing',
+              len(tm0['parts']) == 1 and 'good' in tm0['parts'][0][0] and tm0['parts'][0][1] >= 760 and tm0['parts'][0][3] >= .3 and len(tm0['pressed']) == 1
+              and tm1['parts'] == [] and tm1['pressed'] == [] and tm2['front'] and not tm2['back'], [tm0, tm1, tm2])
+        steady(pg); touch('touchStart', 30, 420); pg.wait_for_timeout(150); th = pg.evaluate(TAB_JS)  # on the left edge, beside where the old card ended
+        check(dev, 'iPad: while a finger is down at the left edge, the left third is lit red (不认识) under the words, the whole third, its button pressed with it, and nothing is answered yet',
+              len(th['parts']) == 1 and 'again' in th['parts'][0][0] and th['parts'][0][1] <= 24 and 340 <= th['parts'][0][2] <= 420 and .3 <= th['parts'][0][3] <= .6
+              and th['parts'][0][4] < 0 and len(th['pressed']) == 1 and th['front'] and not th['back'], th)
+        touch('touchEnd'); pg.wait_for_timeout(500)
         t1 = pg.evaluate(TAB_JS)
-        check(dev, 'iPad: a tap at the left edge (outside the old 560 card) is 不认识: the back shows, 不认识 framed', t1['back'] and t1['def'] == 'again', t1)
+        check(dev, 'iPad: lifting it there (outside the old 560 card) is 不认识: the back shows, 不认识 framed, the lit part gone, no button left pressed', t1['back'] and t1['def'] == 'again' and t1['parts'] == [] and t1['pressed'] == [], t1)
         check(dev, 'iPad sideways: the back is two columns (the meaning on the left), the word where it was on the front',
               t1['cols'] is not None and 'mean-a' in t1['cols'][0] and len(t1['cols'][1]) > 0 and t1['wtop'] == t0['wtop'], t1)
         pg.wait_for_selector('#zoneGuide', timeout=4000); g = pg.evaluate(TAB_JS)['guide']  # the back's own guide, the first time
@@ -5796,7 +5809,7 @@ def review_side_run(pw):
         pg.reload(wait_until='load'); settle(pg); go(pg, '#/review'); steady(pg); t6 = pg.evaluate(TAB_JS)
         check(dev, 'iPad, next time: the guide is not drawn again; the keys still known on this tablet', not t6['guide'] and t6['kbd'], t6)
         pg.set_viewport_size({'width': 600, 'height': 820}); pg.wait_for_timeout(400); t7 = pg.evaluate(TAB_JS)
-        check(dev, 'iPad in Split View narrower than a tablet: the strips hide, nothing wider than the screen', len(t7['rails']) == 2 and all(z[2] == 'none' for z in t7['rails']) and t7['wide'] <= 0, t7)
+        check(dev, 'iPad in Split View narrower than a tablet: nothing at the edges, nothing wider than the screen', t7['rails'] == [] and t7['parts'] == [] and t7['wide'] <= 0, t7)
         pg.set_viewport_size({'width': 1180, 'height': 820}); go(pg, '#/vocab/test'); pg.wait_for_selector('.vtest', timeout=8000)
         mw = pg.evaluate("Math.round(document.querySelector('main').getBoundingClientRect().width)")
         check(dev, 'iPad: 测词汇量 keeps its own width (only the word review takes the whole screen)', mw <= 800, mw)

@@ -69,6 +69,51 @@ class ClientTests(unittest.TestCase):
             self.assertIsNone(ps.score(b'x', 'x' * 601))
         self.assertEqual(ps._STATE['fails'], 0)
 
+    def test_a_long_sentence_gets_longer_to_be_scored(self):  # A1 12-09: 10.6 s took 4.4 s and always ran past 4 s
+        got = []
+        class Conn:
+            def __init__(self, path, timeout):
+                got.append(timeout)
+            def request(self, *a, **k):
+                pass
+            def getresponse(self):
+                class R:
+                    status = 200
+                    def read(self):
+                        return b'{"accuracy": 80}'
+                return R()
+            def close(self):
+                pass
+        for secs in (2, 10.6, 30):
+            with patch.dict(os.environ, {'FLOW_PRON_LOCAL': '1', 'FLOW_PRON_TIMEOUT': '4'}), patch.object(ps, '_Conn', Conn), \
+                    patch.object(ps, 'decode', return_value=b'\1\0' * int(16000 * secs)):
+                self.assertEqual(ps.score(b'x', 'hello there'), {'accuracy': 80})  # a 10 s sentence is scored too
+        self.assertTrue(3.5 < got[0] <= 4.0, got)    # short: the usual 4 s
+        self.assertTrue(6.0 < got[1] <= 6.36, got)   # 0.6 x 10.6 = 6.36 s
+        self.assertTrue(11.5 < got[2] <= 12.0, got)  # at most 12 s
+
+    def test_long_recordings_running_out_of_time_do_not_switch_scoring_off(self):  # A0 12-09
+        class Slow:
+            def __init__(self, path, timeout):
+                pass
+            def request(self, *a, **k):
+                raise TimeoutError('timed out')
+            def close(self):
+                pass
+        with patch.dict(os.environ, {'FLOW_PRON_LOCAL': '1', 'FLOW_PRON_TIMEOUT': '4'}), patch.object(ps, '_Conn', Slow), \
+                patch.object(ps, 'decode', return_value=b'\1\0' * int(16000 * 10.6)):
+            for _ in range(5):
+                self.assertIsNone(ps.score(b'x', 'a long sentence'))
+        self.assertEqual(ps._STATE['until'], 0.0)  # no rest
+        with patch.dict(os.environ, {'FLOW_PRON_LOCAL': '1'}), patch.object(ps, 'decode', side_effect=ps.Skip('asked')) as d:
+            ps.score(b'x', 'short')
+        d.assert_called_once()  # the next short recording is still asked
+        with patch.dict(os.environ, {'FLOW_PRON_LOCAL': '1', 'FLOW_PRON_TIMEOUT': '4'}), patch.object(ps, '_Conn', Slow), \
+                patch.object(ps, 'decode', return_value=b'\1\0' * int(16000 * 3)), patch('builtins.print'):
+            for _ in range(3):
+                ps.score(b'x', 'short')
+        self.assertGreater(ps._STATE['until'], 0.0)  # a short one timing out three times still means the service is in trouble
+
     def test_after_a_rest_one_request_tries_first(self):
         ps._STATE.update(until=time.time() - 1)
         self.assertTrue(ps._admit(time.time()))      # the trial
