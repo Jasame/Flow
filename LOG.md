@@ -2130,3 +2130,10 @@
   - #737 界面测试：预加载检查改点一篇还没请求过的材料（修 12-09 起 ui 2/6 失败）（测试）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48218193772
+
+### b261 · 2026-12-09 11:35
+- main `f29171e`，构建 `87ca1cd`
+- 新合并的 PR（自 b260 起）：
+  - #735 界面测试等服务器更稳；PR 在 MSI 上排队最多等 20 分钟（测试）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48221866744
