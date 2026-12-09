@@ -169,6 +169,14 @@
     '听过': 'Listened',
     // 快速回想 on 今日 (13-today-views.js)
     '开始': 'Start', '答完了': 'All done', '选意思': 'Pick the meaning', '跳过': 'Skip', '下一道': 'Next', '对了': 'Correct', '正确的是：': 'The answer: ',
+    // 今天这一件 (15-today-one.js; its steps come from skills_service._line)
+    '今天还可以练': 'More for today', '认 8 个新词': 'Learn 8 new words', '读的时候听过了': 'Heard while reading',
+    '复习到期的词': 'Review the words due', '读一篇': 'Read a text', '听「今天这篇」': "Listen to today's text", '开口说两句': 'Say two lines', '说两句': 'Say two lines',
+    '{n} 个到期的词': '{1} {1|word is|words are} due', '{n} 个新词': '{1} new {1|word|words}', '同一篇，用耳朵再过一遍': 'The same text, once more by ear',
+    '听着复习': 'Review by listening', '{n} 个到期的词，听了再想意思': '{1} {1|word|words} due: listen, then think of the meaning', '听今天这篇': "Listen to today's text",
+    '第一遍，只听': 'First time, just listen', '再听一遍': 'Listen again', '一句英文，一句中文': 'A line of English, a line of Chinese', '回到桌前再做': 'Do it back at the desk', '桌前': 'Desk',
+    '开始今天': 'Start today', '开始听': 'Start listening', '继续：{x}': 'Continue: {1}', '做完了': 'Done',
+    '还要约 {n} 分钟 · 做完 {n} 步': 'About {1} min left · {2} {2|step|steps} done', '约 {n} 分钟 · 四步': 'About {1} min · 4 steps',
     // 场景 on 今日's plan (13-today-views.js)
     '在桌前': 'At a desk', '场景': 'Where you are', '开始听 · 约 {n} 分钟': 'Start listening · about {1} min', '这一段约 {n} 分钟': 'This lesson: about {1} min',
     '另有 {n} 项回到桌前做': '{1} more {1|step|steps} for the desk',

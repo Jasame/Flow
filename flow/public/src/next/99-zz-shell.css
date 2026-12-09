@@ -1,0 +1,87 @@
+/* ---- 外框 (B8's shell: part 1 of the iPad redesign the user approved 2026-12-09). Three widths:
+   - under 600 wide, or wider than 7:4 (phones, upright or sideways): the bottom tabs, as before;
+   - 600 to 959 wide and not wider than 7:4 (an iPad upright, an opened fold, a narrow window; the user 2026-12-09, in place of
+     12-01's 「折叠屏当大手机」): the five tabs in a row in the middle of the top bar, the logo (or 返回) on the left, 查词 on
+     the right. Nothing at the bottom, so what sat above the bottom tabs goes down to the bottom; the page as on an upright
+     tablet (736, about 700 of text). 复习 and body.focus pages have no bar;
+   - 960 and up on a touch screen (a tablet sideways): the left column is a column of icons 88 wide on every page (it was 208,
+     and 88 only on 听 and 读): the logo, the five tabs with their names under them, and at its foot 查词 and 收起. 收起 (or ⌘\)
+     folds it away, the button at the bottom left (or ⌘\) brings it back (02-shell.js railOff). 复习 (body.reviewing) and
+     the pages that want the whole screen (body.focus: a test being taken, a dialogue; set by the page, dropped by the
+     router) have none. A mouse from 960 keeps the 208 column with names until the all-device design is agreed.
+   02-shell.js moves the tabs into the bar for both; its TOP_TABS has the query of the second block. ---- */
+.bar-tools,.rail-show{display:none}
+.bar-tools a,.bar-tools button,.rail-show{color:var(--muted);text-decoration:none;border:0;background:none;font:inherit;cursor:pointer}
+.bar-tools svg,.rail-show svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+@media (min-width:960px) and (pointer:coarse){
+  :root{--side:88px}
+  .bar,.bar.hide{padding-left:8px;padding-right:8px;align-items:center;gap:14px}
+  .bar .brand{padding:0;justify-content:center;min-height:44px}
+  .bar .brand span,.bar .brand em,.bar .beta-pill{display:none}
+  .bar .back-btn{align-self:stretch;flex-direction:column;justify-content:center;gap:2px;min-height:60px;margin:0;padding:0;font-size:var(--t-tag);border-radius:14px}
+  .tabs,.bar-tools{align-self:stretch}
+  .tabs a,.bar-tools a,.bar-tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px;padding:0;
+    font-size:var(--t-tag);border-radius:14px}
+  .tabs svg{width:22px;height:22px}
+  .tabs .badge{position:absolute;top:8px;right:14px;margin:0}
+  .bar-tools{display:flex;flex-direction:column;gap:2px;margin-top:auto;order:1}
+  .bar-tools a:active,.bar-tools button:active{background:var(--sunk)}
+  body.reviewing,body.focus,body.rail-off{--side:0px;padding-left:0}
+  body.focus .bar,body.rail-off .bar{display:none}
+  /* the bars that float at the bottom keep clear of the button that brings the column back (听's player was over it) */
+  body.rail-off:not(.reviewing):not(.focus):not(.onboarding) .selbar,body.rail-off:not(.reviewing):not(.focus):not(.onboarding) .toast,
+  body.rail-off:not(.reviewing):not(.focus):not(.onboarding) .easy-bar,body.rail-off:not(.reviewing):not(.focus):not(.onboarding) .mini-player,
+  body.rail-off:not(.reviewing):not(.focus):not(.onboarding) .sv-wait,body.rail-off:not(.reviewing):not(.focus):not(.onboarding) #lsPrep{--side:76px}
+  body.rail-off:not(.reviewing):not(.focus):not(.onboarding) .rail-show{display:grid;place-items:center;position:fixed;z-index:31;left:max(12px,var(--sal));
+    bottom:calc(12px + var(--sab));width:52px;height:52px;border-radius:16px;background:var(--paper);color:var(--ink2);box-shadow:var(--shadow)}
+  .ss-row{min-height:56px}
+}
+
+@media (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
+  :root{--max:736px}
+  body{padding-bottom:calc(16px + var(--sab))}
+  .bar,html.bar-off .bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;column-gap:12px;
+    padding-top:calc(8px + var(--sat));padding-bottom:8px}
+  html.bar-off body{padding-top:0}
+  .bar>.back-btn,.bar>.brand{grid-area:1/1;justify-self:start;white-space:nowrap}
+  .bar>.tabs{grid-area:1/2;position:static;display:flex;gap:2px;padding:4px;border:0;border-radius:999px;background:var(--sunk);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .tabs a{flex:none;flex-direction:row;justify-content:center;min-height:44px;padding:0 18px;border-radius:999px;font-size:var(--t-sub);font-weight:600;color:var(--ink2)}
+  .tabs a svg{display:none}
+  .tabs a[aria-current=page]{background:var(--green-soft);color:var(--green-ink)}  /* as in the column sideways; white on the grey row was lost in dark mode */
+  .tabs .badge{top:6px;right:6px;left:auto}
+  .bar>.bar-tools{grid-area:1/3;justify-self:end;display:flex}
+  .bar-find{display:grid;place-items:center;width:44px;height:44px;border-radius:13px}
+  .bar-find span,.bar-fold{display:none}
+  body.typing:not(.onboarding) .tabs{display:flex}
+  body.reviewing .bar,body.focus .bar{display:none}
+  body.reviewing,body.focus{padding-top:var(--sat)}
+  .steps,html.bar-off .bar~main .steps{top:var(--bar-h,68px)}
+  .bar.hide{top:calc(-8px - var(--bar-h,68px))}
+  .bar.hide~main .steps,html.bar-off .bar.hide~main .steps{top:var(--sat)}
+  .update-bar,html.bar-off .update-bar{top:calc(var(--bar-h,68px) + 8px)}
+  /* what sat above the bottom tabs */
+  .selbar{bottom:calc(24px + var(--sab))}
+  .toast{bottom:calc(32px + var(--sab))}
+  .mini-player{bottom:calc(24px + var(--sab))}
+  .mini-player.docked{width:min(712px,calc(100% - 24px))}
+  body.playing .selbar{bottom:calc(84px + var(--sab))}
+  body.playing .toast{bottom:calc(88px + var(--sab))}
+  body.docked .toast{bottom:calc(172px + var(--sab))}
+  body.docked .selbar,body.docked #lsPrep:not([hidden]){bottom:calc(168px + var(--sab))}
+  .sv-wait{bottom:calc(80px + var(--sab))}
+  .easy-bar{bottom:calc(80px + var(--sab))}
+  body.reviewing .easy-bar{bottom:calc(140px + var(--sab))}  /* above 复习's buttons, as on a phone */
+  .easy-bar.lang-undo{bottom:calc(16px + var(--sab))}
+  .wnav,.savebar,.dlg-go,.rc-go{bottom:var(--sab)}
+  .chk-res{bottom:calc(12px + var(--sab))}
+  #dlgIn,#mixNext{scroll-margin-bottom:calc(24px + var(--sab))}
+}
+/* the narrower ones (600 to 759: an opened fold, an iPad mini is 744): the row a little tighter, so 语流 Flow keeps one line
+   beside it in English and with 大字; under 700 the logo alone */
+@media (min-width:600px) and (max-width:759px) and (max-aspect-ratio:7/4){
+  .tabs a{padding:0 13px}
+}
+@media (min-width:600px) and (max-width:699px) and (max-aspect-ratio:7/4){
+  .bar .brand span{display:none}
+}

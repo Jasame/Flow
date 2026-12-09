@@ -399,12 +399,69 @@ def easiest_rank(word):
     return min(d[c]['rank'] for c in cands) if cands else 99999
 
 
+# 释义核对 (2026-12-09, the owner: the meanings' accuracy comes first): every dictionary meaning is checked again (B7's
+# cross-check, meaning-recheck/); the words not checked yet are listed in corpus_data/meaning-unverified.txt and their
+# dictionary meaning is not shown anywhere a learner sees it — 「释义核对中」 on cards and in 查词, no gloss in a text, never
+# a quiz item or option. Empty or missing file: nothing held. Read again when the file changes.
+HELD_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'meaning-unverified.txt'
+_HELD = {'stamp': None, 'words': frozenset()}
+
+
+def meanings_held():
+    try:
+        st = HELD_FILE.stat()
+    except OSError:
+        return frozenset()
+    stamp = (st.st_mtime_ns, st.st_size)
+    if _HELD['stamp'] != stamp:
+        try:
+            lines = HELD_FILE.read_text(encoding='utf-8').splitlines()
+        except (OSError, UnicodeDecodeError):
+            lines = []
+        _HELD['words'] = frozenset(x.strip().lower() for x in lines if x.strip() and not x.startswith('#'))
+        _HELD['stamp'] = stamp
+    return _HELD['words']
+
+
+def meaning_held(word):
+    """The dictionary meaning of this word is still being checked: not shown."""
+    return bool(word) and str(word).strip().lower() in meanings_held()
+
+
+def _dict_like(word, meaning):
+    """meaning starts like the dictionary's text for word (either one a start of the other, first 60 characters)."""
+    if not meaning or not word:
+        return False
+    e = dictionary().get(str(word).strip().lower())
+    if not e or not e['meaning']:
+        return False
+    a, b = meaning.strip()[:60], e['meaning'].strip()[:60]
+    return a == b or a.startswith(b) or b.startswith(a)
+
+
+def dict_copy(word, meaning):
+    """meaning (a card's) is exactly the dictionary's text for word as a card keeps it (save_card: its first 300
+    characters): not one the learner changed, nor AI's. 释义准确率: only then does the card offer 「这条不对」."""
+    if not meaning or not word:
+        return False
+    e = dictionary().get(str(word).strip().lower())
+    return bool(e and e['meaning']) and meaning.strip() == e['meaning'][:300].strip()
+
+
+def held_copy(word, meaning):
+    """meaning (a card's, saved from the dictionary) is the dictionary's own text for a word still being checked.
+    A meaning the learner wrote, or AI's, is theirs and stays."""
+    return meaning_held(word) and _dict_like(word, meaning)
+
+
 def above_level(word, hard_rank):
     """The dictionary entry of a word that may be above a reader whose words go up to hard_rank, else None. Not: a word
     the dictionary lacks (a typo, a name), numbers (forty), interjections (hi, wow) and 中考 words (toilet, goodbye),
     which a frequency list of adult text ranks low but every learner meets first."""
     hit = lookup(word)
     if not hit or easiest_rank(word) <= hard_rank or 'zk' in hit['tags'] or hit['meaning'].startswith(('num.', 'interj.', 'int.')):
+        return None
+    if meaning_held(hit['lemma']):  # no gloss while its meaning is checked (nor in 读前先认识)
         return None
     return hit
 
@@ -1480,7 +1537,8 @@ def stats(c, uid):
         # words and phrases only: the 单词 page's 「共 N 个」 (B9's audit 第 7 条: 我的 said all cards beside it)
         'word_cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND ' + vocab_service.WORDS, (uid,)).fetchone()[0],
         'materials_done': c.execute("SELECT COUNT(DISTINCT pack) FROM next_progress WHERE user_id=? AND step='check'", (uid,)).fetchone()[0],
-        'reviews_week': c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>?', (uid, week_start)).fetchone()[0],
+        'reviews_week': c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND ' + __import__('vocab_service').CARD_REVIEW,
+                                  (uid, week_start)).fetchone()[0],
         'week': [{'day': d, 'active': d in days} for d in week],
         'habit': habit(c, uid, ((profile(c, uid) or {}).get('weekly_goal')) or 4, now),
         'progress': __import__('progress_service').week(c, uid, now),  # 这周进步 at the top of 今日 (r27)
@@ -1869,6 +1927,8 @@ def card_index(c, uid, have=''):
     import vocab_service as vs
     def zh(r):
         m = r['meaning'] or ''
+        if r['kind'] == 'word' and held_copy(r['norm'], m):
+            return ''
         # the system's search list cannot carry the AI mark: a meaning AI wrote is left out there (the dictionary's
         # first sense in its place for a word)
         if vs.meaning_ai(r, m, c):
@@ -1885,6 +1945,7 @@ def delete_card(c, uid, data):
     n = c.execute('DELETE FROM next_cards WHERE id=? AND user_id=?', (int(data['id']), uid)).rowcount
     if n:
         c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (int(data['id']), uid))
+        __import__('vocab_service').drop_meets(c, uid, [int(data['id'])])
     c.commit()
     return ({'ok': True}, 200) if n else ({'error': '记录不存在'}, 404)
 
@@ -2371,6 +2432,8 @@ def get(c, uid, path, q):
         return __import__('sounds').listing(), 200
     if path.startswith('/api/next/dictation'):  # 听写三级 (skills_service; the 内测版 only)
         return __import__('skills_service').dictation_get(c, uid, path, q)
+    if path == '/api/next/listen/today':  # 每天一段为你写的听力 (listen_texts; the 内测版 only)
+        return __import__('listen_texts').today_api(c, uid)
     if path == '/api/next/listen-session':  # 随身听: one lesson as one audio file with its chapters (listen_mix; 内测版 only)
         return __import__('listen_mix').session(c, uid, q)
     if path == '/api/next/history' or path.startswith('/api/next/history/'):  # 练习记录: the learner's own (history_service)
@@ -2467,6 +2530,10 @@ def get(c, uid, path, q):
         if hit:  # words Chinese speakers mix up with this one, and its recorded pronunciation (a copy: the cached entry stays as it is)
             hit = {**hit, 'confusable': __import__('word_links').group_of(hit['lemma']) or __import__('word_links').group_of(w),
                    'audio': __import__('vocab_service').word_audio(hit['lemma'])}
+            if meaning_held(hit['lemma']):
+                hit.update(meaning='', meaning_held=True)
+        if hit and uid and not hit.get('meaning_held'):  # signed in: who can report it (not /about's sound demo)
+            __import__('word_lookup').count(c, 'shown-dict')
         return ({'entry': hit} if hit else {'entry': None, 'query': w}), 200
     if not uid:
         return ({'error': '请先登录'}, 401) if path.startswith('/api/next/') else None
@@ -2586,7 +2653,8 @@ def two_check(c, uid, data):
 
 
 def post(c, uid, path, data):
-    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag', '/api/next/lookup/sense', '/api/next/lookup/sense/flag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
+    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag', '/api/next/lookup/sense', '/api/next/lookup/sense/flag',
+                '/api/next/lookup/meaning-flag', '/api/next/lookup/meaning-unflag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
         return __import__('word_lookup').post(c, uid, path, data)
     if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
         return __import__('recite').post(c, uid, path, data)
@@ -2623,11 +2691,17 @@ def post(c, uid, path, data):
         return __import__('exam_sprint').set_goal(c, uid, data)
     if path == '/api/next/weekly-mail':
         return __import__('progress_service').post(c, uid, path, data)
+    if path == '/api/next/listen/today/flag':  # 为你写的听力: 「这段有问题」 (listen_texts; the 内测版 only)
+        return __import__('listen_texts').flag(c, uid, data)
     if path in ('/api/next/listen/heard', '/api/next/listen/heard/clear'):  # 听过: what 随身听 played (relisten_service)
         if not phase1():
             return PHASE1_OFF
         rl = __import__('relisten_service')
         return (rl.heard_clear if path.endswith('/clear') else rl.heard_record)(c, uid, data)
+    if path == '/api/next/listen/words-check':  # 个人听力稿听完那一问 (单词一根线 做法 1; 内测版)
+        if not phase1():
+            return PHASE1_OFF
+        return __import__('vocab_service').words_check(c, uid, data)
     if path == '/api/next/recall':  # 快速回想: one answer (or a skip)
         if not phase1():
             return PHASE1_OFF

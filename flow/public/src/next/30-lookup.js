@@ -36,7 +36,7 @@
       ${wordHead(e ? e.word : word, (e ? e.phonetic : '') + (e && e.lemma !== word.toLowerCase() ? ' · 原形 ' + e.lemma : ''))}
       ${e && (e.tags || []).indexOf('ielts') >= 0 ? '<div><span class="pill">雅思词汇</span></div>' : ''}
       ${here ? `<div class="here"><span class="pill green">在这篇里</span> <span data-zh>${esc(here.meaning)}</span></div>` : ''}
-      <div class="mean${here ? ' dict' : ''}"${e ? ' data-zh' : ''}>${e ? esc(meaning).replace(/；|;/g, '<br>') : '<span class="muted">词典里没有这个词，可以先收藏，复习时再查。</span>'}</div>
+      ${e && e.meaning_held ? (here ? '' : heldHTML(e)) : `<div class="mean${here ? ' dict' : ''}"${e ? ' data-zh' : ''}>${e ? esc(meaning).replace(/；|;/g, '<br>') : '<span class="muted">词典里没有这个词，可以先收藏，复习时再查。</span>'}</div>${e && meaning ? meanBadHTML(e.lemma) : ''}`}
       ${e && e.example ? `<div class="small muted text">${esc(e.example)}</div>` : ''}
       ${e && e.confusable && e.confusable.length ? e.confusable.map(g => `<div class="cf-hint"><div><span class="pill amber">容易混</span> <b class="en">${esc(g.words.join(' / '))}</b></div>
         <div class="tiny muted" data-zh>${esc(g.how)}</div><a class="link small" href="#/words/confuse/${encodeURIComponent(g.id)}" data-close>辨析练习 →</a></div>`).join('') : ''}
@@ -45,8 +45,8 @@
       <div class="row"><button class="btn primary" id="saveW">${ICON.star.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"')}加进复习</button><button class="btn" id="saveS">收藏整句</button><button class="btn" id="exS">✦ AI 讲解整句</button></div>
       <a class="link small" id="fullW" href="${lookupHref(e ? e.lemma : word)}" data-close>完整释义 ›</a>
       <button class="btn ghost" data-close>关闭</button></div>`, card => {
-      card.querySelectorAll('#sayW, .tapsay').forEach(b => { b.onclick = sayWord; });
-      card.querySelector('#saveW').onclick = () => saveCard({ text: e ? e.lemma : word, meaning: here ? here.meaning + '；' + meaning : meaning, context: sentence, pack, ai: !!here }, card.querySelector('#saveW')).then(ok => {
+      card.querySelectorAll('#sayW, .tapsay').forEach(b => { b.onclick = sayWord; }); bindMeanBad(card);
+      card.querySelector('#saveW').onclick = () => saveCard({ text: e ? e.lemma : word, meaning: here ? (meaning ? here.meaning + '；' + meaning : here.meaning) : meaning, context: sentence, pack, ai: !!here }, card.querySelector('#saveW')).then(ok => {
         if (!ok || !mt) return;
         const forms = new Set([word.toLowerCase(), e ? e.lemma : word.toLowerCase()]);
         mt.mine = (mt.mine || []).concat([...forms].map(f => ({ form: f, id: 0 })));

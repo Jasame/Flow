@@ -435,7 +435,7 @@ def text_summary(c, uid, pid):
     p = json.loads(row['content'])
     cards = c.execute("SELECT text, meaning, kind FROM next_cards WHERE user_id=? AND pack=? AND source='saved' ORDER BY created", (uid, pid)).fetchall()
     saved = [{'text': r['text'], 'meaning': r['meaning']} for r in cards if r['kind'] != 'word']
-    words = [{'text': r['text'], 'meaning': r['meaning']} for r in cards if r['kind'] == 'word']
+    words = [{'text': r['text'], 'meaning': '' if nx.held_copy(r['text'], r['meaning']) else r['meaning']} for r in cards if r['kind'] == 'word']
     key = [x.get('text') for x in p.get('expressions', []) if x.get('text')][:3]
     mine = []
     if not words:  # nothing saved: the words of the learner's own word book this text went over

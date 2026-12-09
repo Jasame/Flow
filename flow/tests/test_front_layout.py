@@ -97,20 +97,17 @@ class FrontLayoutTests(unittest.TestCase):
         words = (NEXT / 'src' / 'next' / '30-words.css').read_text(encoding='utf-8')
         self.assertIn('.zone-flash.good{background:var(--green-soft);box-shadow', words)  # solid: nothing shows through
 
-    def test_the_study_page_on_a_tablet_folds_the_left_column_and_uses_the_side_panel(self):
+    def test_the_study_page_on_a_tablet_uses_the_side_panel(self):
         """听 and 读 on a touch screen from 960 (an iPad sideways, 1194 for the 11"): the column on the right and the lookup panel work
-        from there, not only from 1200 (02-shell.js SIDE and 99-wide.css use the same two conditions), and the left column folds to
-        icons only while body.side-aside is on (listen / read), so every other page and every phone or computer keeps its layout."""
+        from there, not only from 1200 (02-shell.js SIDE and 99-wide.css use the same two conditions). The left column is a column
+        of icons on every page of a tablet sideways since B8's tablet shell (99-zz-shell.css, tests/test_tablet_shell.py), so
+        听 and 读 no longer fold it themselves."""
         wide = (NEXT / 'src' / 'next' / '99-wide.css').read_text(encoding='utf-8')
         shell = (NEXT / 'src' / 'next' / '02-shell.js').read_text(encoding='utf-8')
         cond = '(min-width:1200px),(min-width:960px) and (pointer:coarse)'
         self.assertIn('@media ' + cond + '{\n  :root{--panel:384px}', wide)
         self.assertIn("matchMedia('" + cond.replace(',', ', ', 1) + "')", shell)
-        m = re.search(r'@media \(min-width:960px\) and \(pointer:coarse\)\{\s*body\.side-aside\{--side:88px\}(.*?)\n\}', wide, re.S)
-        self.assertTrue(m, 'the tablet rule for 听 / 读 is missing')
-        rules = re.findall(r'(?m)^\s*([^{}]+)\{', m.group(1))
-        stray = [r for r in rules if 'side-aside' not in r and '.ss-row' not in r]
-        self.assertEqual(stray, [], 'every rule of the folded column must be under body.side-aside')
+        self.assertNotIn('body.side-aside{--side', wide)
 
     def test_the_left_column_tabs_line_up_with_the_logo(self):
         """From 960 the tabs are a column under the logo: left-aligned with it, not centred by the touch rule (70-input-devices.css
@@ -216,9 +213,38 @@ class KeyHintTests(unittest.TestCase):
         The shortcut sheet (02-shell.js) opens from the ? key only; 01-en-*.js are the English tables."""
         hint = re.compile(r"回车或空格|空格键|空格再听|Tab 进入正文|<small>\$\{(?:k \?|\[')")
         bare = [f'{f.name}:{n}' for f in sorted((NEXT / 'src' / 'next').glob('*.js')) if not f.name.startswith(('01-en', '02-shell'))
-                for n, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1) if hint.search(line) and 'TOUCH ?' not in line]
+                for n, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1) if hint.search(line) and 'TOUCH ?' not in line and 'keyHint(' not in line]
         self.assertEqual(bare, [])
+        # keyHint (60-review.js): a computer's keys always, a tablet's once a key has been pressed there (99-zz-tablet.css), a phone's never
+        js = (NEXT / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertRegex(js, r"const keyHint = k => !TOUCH \? .+ : TABLET\.matches \? .+ : '';")
 
+
+
+class TabletReviewTests(unittest.TestCase):
+    """The review on a tablet (B8, 2026-12-09): 00-head.js decides in script what 99-zz-tablet.css decides in style."""
+    def test_the_script_and_the_style_ask_the_same_question(self):
+        head = (NEXT / 'src' / 'next' / '00-head.js').read_text(encoding='utf-8')
+        css = (NEXT / 'src' / 'next' / '99-zz-tablet.css').read_text(encoding='utf-8')
+        norm = lambda q: re.sub(r'\s+', '', q)
+        for name in ('TABLET', 'TABLET_WIDE'):
+            q = re.search(rf"const {name} = matchMedia\('([^']+)'\)", head).group(1)
+            self.assertIn('@media' + norm(q) + '{', norm(css), f'{name}: {q} has no rule of the same conditions in 99-zz-tablet.css')
+
+    def test_the_tablet_rules_come_after_the_card_sizes_they_replace(self):
+        self.assertEqual(PARTS[-1].name, '99-zz-tablet.css', [p.name for p in PARTS[-3:]])
+
+    def test_turning_the_tablet_is_heard_on_older_safari_too(self):
+        # MediaQueryList.addEventListener came in Safari 14: before it only addListener
+        js = (NEXT / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertRegex(js, r"TABLET_WIDE\.addEventListener\) TABLET_WIDE\.addEventListener\('change', tabSplit\); else if \(TABLET_WIDE\.addListener\) TABLET_WIDE\.addListener\(tabSplit\)")
+
+    def test_the_tablet_guide_is_a_tip_the_server_keeps(self):
+        import sys
+        sys.path.insert(0, str(NEXT.parent))
+        import tour_service
+        self.assertIn('review-zones-tablet', tour_service.TIPS)
+        self.assertIn("'review-zones-tablet'", (NEXT / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8'))
 
 if __name__ == '__main__':
     unittest.main()

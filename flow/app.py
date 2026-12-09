@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   __import__('survey_service').schema(c)
   __import__('next_service').schema(c)
   __import__('relisten_service').schema(c)
+  __import__('listen_texts').schema(c)  # 每天一段为你写的听力 (the 内测版 only)
   __import__('tts_service').schema(c)
   __import__('tts_service').CONNECT=db  # 声音接力: a sentence made in a thread while the reply travels needs its own connection
   __import__('class_service').schema(c)
@@ -672,6 +673,7 @@ class Handler(BaseHTTPRequestHandler):
     self.ai_transport.stop.set()
     import ai_stream
     ai_stream.LOCAL.callback=None
+    ai_stream.LOCAL.named=False;ai_stream.LOCAL.release=None
  def post(self):
   length=int(self.headers.get('Content-Length',0))
   # /api/feedback: up to three screenshots shrunk on the phone, sent as base64; under nginx's 3 MB (client_max_body_size 3m)
@@ -730,6 +732,14 @@ class Handler(BaseHTTPRequestHandler):
      import ai_jobs
      try:self.ai_ticket=ai_jobs.enter(u['id'])
      except TimeoutError:return self.send({'error':'排队较久，本次未调用模型，请稍后重试。'},503)
+    import ai_stream
+    if ai_stream.wants(path,self.headers.get('Accept'),data):  # 情景对话 as named events (heard, sentence, audio, result)
+     self.ai_transport=ai_stream.DialogTransport(self,path,public_text)
+     ai_stream.LOCAL.callback=self.ai_transport.write;ai_stream.LOCAL.structured=True;ai_stream.LOCAL.named=True
+     def release(handler=self):
+      import ai_jobs
+      ai_jobs.leave(getattr(handler,'ai_ticket',None));handler.ai_ticket=None  # do_POST's finally then leaves nothing
+     ai_stream.LOCAL.release=release
     result=next_service.post(c,u['id'],path,data)
     return self.send(*result) if result is not None else self.send({'error':'接口不存在'},404)
   if path==meeting.FIRST_TASK:
