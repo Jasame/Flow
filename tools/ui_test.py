@@ -5662,7 +5662,7 @@ def review_side_run(pw):
         check(dev, 'no script errors (先测再背)', not errs, errs[:3])
         ctx.close()
         # 查词 (51-lookup.js, word_lookup.py): the box on 单词 offers words while typing; a form opens its word; a misspelling
-        # gets near words and 「让 AI 解释」 (served here); Chinese finds words; the last ones stay on this device, 清空 clears them
+        # gets near words and an AI explanation asked by itself (served here); Chinese finds words; the last ones stay on this device, 清空 clears them
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e))); asked = []
@@ -5670,19 +5670,24 @@ def review_side_run(pw):
         pg.goto(BASE + '/#/cards', wait_until='load'); pg.wait_for_selector('#wpLookup .lk-in', timeout=8000)
         pg.fill('#wpLookup .lk-in', 'comm'); pg.wait_for_selector('#wpLookup .lk-opt', timeout=6000)
         opts = pg.evaluate("[...document.querySelectorAll('#wpLookup .lk-opt b')].map(b => b.textContent)")
+        typed = list(asked)  # typing (the suggestions) asks AI nothing
         pg.press('#wpLookup .lk-in', 'Enter'); pg.wait_for_timeout(200)
         check(dev, '查词: the box on 单词 offers words starting with what is typed; Enter opens #/lookup/<词>',
-              opts and all(w.startswith('comm') for w in opts) and pg.evaluate('location.hash') == '#/lookup/comm', [opts, pg.evaluate('location.hash')])
+              opts and all(w.startswith('comm') for w in opts) and pg.evaluate('location.hash') == '#/lookup/comm' and typed == [], [opts, pg.evaluate('location.hash'), typed])
         go(pg, '#/lookup/cities'); pg.wait_for_selector('.lk-hw', timeout=8000)
         e1 = pg.evaluate("({ hw: document.querySelector('.lk-hw').textContent, text: document.getElementById('lkOut').textContent, add: !!document.getElementById('lkAdd'), wide: document.documentElement.scrollWidth <= innerWidth })")
         check(dev, '查词: a form opens its word (cities → city), says so, and offers 加入复习; nothing wider than the phone',
               e1['hw'] == 'city' and '「cities」是 city 的变形' in e1['text'] and e1['add'] and e1['wide'], e1)
-        go(pg, '#/lookup/recieve'); pg.wait_for_selector('#lkAsk', timeout=8000)
+        go(pg, '#/lookup/recieve'); pg.wait_for_selector('.lk-ai', timeout=8000)  # asked by itself (the owner 12-09), no button
         near = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
-        pg.click('#lkAsk'); pg.wait_for_selector('.lk-ai', timeout=6000)
         ai = pg.text_content('.lk-ai')
-        check(dev, '查词: a misspelling lists near words; 让 AI 解释 sends just the word and shows an AI-marked explanation with 这条不对',
-              'receive' in near and asked == [{'q': 'recieve'}] and 'AI' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
+        below = pg.evaluate("(() => { const a = document.querySelector('.lk-ai'), r = document.querySelector('#lkOut .lk-row'); return !!(a && r && (a.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING)); })()")
+        check(dev, '查词: a misspelling asks AI by itself once Enter or 查 opened it (typing asked nothing): just the word goes, an AI-marked explanation with 这条不对, the near words under it',
+              'receive' in near and asked == [{'q': 'comm'}, {'q': 'recieve'}] and 'AI' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')) and below and not pg.query_selector('#lkAsk'), [near, asked, ai[:120], below])
+        pg.unroute('**/api/next/lookup/ai')
+        pg.route('**/api/next/lookup/ai', lambda r: r.fulfill(status=429, json={'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}))
+        go(pg, '#/lookup/recieev'); pg.wait_for_selector('#lkAsk', timeout=8000)
+        check(dev, '查词: today\'s AI explanations used up: back to 让 AI 解释 with why', '明天可以再点' in (pg.text_content('#lkAi') or ''), pg.text_content('#lkAi'))
         go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
         zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
         go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)
