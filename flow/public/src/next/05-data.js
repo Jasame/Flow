@@ -64,12 +64,12 @@
   // Signing out (and 注销账号): the account's copies on this phone go, with the review queue kept for offline review and
   // anything still waiting to be sent (the sign-out sends it first while there is a connection: OUTBOX.flush), so the
   // next person on a shared phone sees none of it and none of it is sent into their account.
-  // Copying out: navigator.clipboard where it works, else a hint to long-press. ai: the text was written by AI, so it
-  // leaves with 「（AI生成）」 at its end. Every copy button uses this.
+  // Copying out: navigator.clipboard where it works, else a hint to long-press. ai: the text was written by AI (kept for
+  // the callers; nothing is added to the copied text while AI marks are off, 00-head.js). Every copy button uses this.
   function copyOut(text, ai, done) {
-    const t = String(text || '') + (ai ? zhEn('（AI生成）', ' (AI-generated)') : '');
+    const t = String(text || '');
     return (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(done || '已复制'), () => {
-      // no clipboard here (an old browser, an app view): the same text, its mark included, selected in a box to copy by hand
+      // no clipboard here (an old browser, an app view): the same text, selected in a box to copy by hand
       openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">长按选中文字来复制</h2><textarea class="copy-box" readonly rows="8">${esc(t)}</textarea><button class="btn ghost" data-close>关闭</button></div>`,
         card => { const ta = card.querySelector('textarea'); ta.focus(); ta.select(); });
     });

@@ -330,8 +330,8 @@ def run_device(pw, dev, opts):
           n == want and n >= 18 and pg.evaluate("() => document.querySelectorAll('.exam-part').length") == len(paper['parts']) == 3, (n, want))
     marks = pg.evaluate("""() => ({ passages: [...document.querySelectorAll('.exam-part article h3')].map(h => !!h.querySelector('.ai-mark')),
       grammar: [...document.querySelectorAll('.exam-part')].filter(s => s.querySelector('h2').textContent.startsWith('语法')).map(s => { const m = s.querySelector('.ai-line .ai-mark'); return m ? m.textContent + ' ' + m.title : ''; }) })""")
-    check(dev, 'exam: 「AI 生成」 by every passage; 语法 (the bank, original and AI-assisted) says 「题目和解析由 AI 辅助编写」',
-          marks['passages'] and all(marks['passages']) and len(marks['grammar']) == 1 and 'AI生成' in marks['grammar'][0] and '题目和解析由 AI 辅助编写' in marks['grammar'][0], marks)
+    check(dev, 'exam: no AI mark by the passages or on 语法 (marks are off in the test stage)',
+          marks['passages'] and not any(marks['passages']) and marks['grammar'] == [''], marks)
     for k in range(n):
         pg.click(f'.exam-part .gq >> nth={k} >> .ans >> nth=0')
     # 成绩走势 on the result page, with an earlier set handed in at 00:30 in China (still the day before on UTC)
@@ -346,8 +346,8 @@ def run_device(pw, dev, opts):
     check(dev, 'exam result: 成绩走势 dates a set handed in at 00:30 by China, not UTC', '从 11月5日 到 11月6日' in span, span)
     res = pg.evaluate("() => ({h: (document.querySelector('#view h1') || {}).textContent || '', parts: document.querySelectorAll('.exam-score div').length})")
     check(dev, 'exam: handed in, scored by part', '题做对' in res['h'] and res['parts'] == 3, res)
-    missed = pg.evaluate("() => [...document.querySelectorAll('#view h2')].filter(h => h.textContent.startsWith('没认出')).map(h => { const n = h.nextElementSibling; return !!n && n.classList.contains('ai-voice-note') && n.textContent.includes('AI') && !!h.parentElement.querySelector('.crow .ai-badge'); })")
-    check(dev, 'exam: 没认出的词 (their sound is synthesized) says 「读音由 AI 合成」 under its heading, a faint 「AI」 on each speaker', missed in ([], [True]), missed)
+    missed = pg.evaluate("() => [...document.querySelectorAll('#view h2')].filter(h => h.textContent.startsWith('没认出')).map(h => { const n = h.nextElementSibling; return !!n && n.classList.contains('ai-voice-note') || !!h.parentElement.querySelector('.crow .ai-badge'); })")
+    check(dev, 'exam: 没认出的词: no 「读音由 AI 合成」 line, no 「AI」 on the speakers (marks off)', missed in ([], [False]), missed)
 
     # ---- serial: six episodes in order, an episode names its place in the series
     go(pg, '#/series/lighthouse-ledger')
@@ -365,8 +365,8 @@ def run_device(pw, dev, opts):
         onScreen: !!r && r.top >= 0 && r.bottom <= innerHeight, first: l ? Math.round(l.getBoundingClientRect().top) : null, barTop: bar ? Math.round(bar.getBoundingClientRect().top) : null,
         h: innerHeight, folded: w ? !w.open : true, ai: q('.ai-voice-note').textContent || '', rate: q('.speed-set').textContent || '', eye: !!(bar && bar.querySelector('#blind')),
         row: !!document.querySelector('#view .ls-head, #view .ls-tools, #view #blind, #view #playRestart') }; }""")
-    check(dev, 'listen: 播放全文 in the bar above the tabs with 「AI 合成」, the speed and 👁; no row of tools above the sentences',
-          lp['inBar'] and lp['docked'] and lp['onScreen'] and 'AI合成' in lp['ai'] and lp['rate'].endswith('×') and lp['eye'] and not lp['row'] and lp['folded'], lp)
+    check(dev, 'listen: 播放全文 in the bar above the tabs with the speed and 👁 (no 「AI 合成」: marks off); no row of tools above the sentences',
+          lp['inBar'] and lp['docked'] and lp['onScreen'] and not lp['ai'] and lp['rate'].endswith('×') and lp['eye'] and not lp['row'] and lp['folded'], lp)
     # 先盲听 (2026-12-01): a B1 learner's first listen of a text starts with it hidden; questions only after listening;
     # 「先看原文」 shows it (the questions themselves: tests/test_listen_first.py)
     if dev == 'phone':
@@ -526,8 +526,8 @@ def run_device(pw, dev, opts):
     pg.route('**/api/next/lookup/sense', lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={'sense': {'sense': '推迟', 'pos': 'phr.', 'phrase': 'put off', 'note': ''}, 'shared': True})))
     pg.click('#senseAsk'); pg.wait_for_selector('#senseBox .card', timeout=5000)
     sb = pg.text_content('#senseBox')
-    check(dev, '查词 1.1: 「这个词在这句里是什么意思」 sends the word and its sentence, shows an AI-marked meaning, the phrase and 这条不对',
-          len(asked) == 1 and asked[0]['word'].lower() == w and asked[0]['sentence'] and 'AI' in sb and '词组「put off」' in sb and bool(pg.query_selector('#senseWrong')), [asked, sb[:120]])
+    check(dev, '查词 1.1: 「这个词在这句里是什么意思」 sends the word and its sentence, shows the meaning (no AI mark: marks off), the phrase and 这条不对',
+          len(asked) == 1 and asked[0]['word'].lower() == w and asked[0]['sentence'] and 'AI生成' not in sb and '词组「put off」' in sb and bool(pg.query_selector('#senseWrong')), [asked, sb[:120]])
     pg.unroute('**/api/next/lookup/sense')
     pg.click('#saveW'); pg.wait_for_timeout(900)
     check(dev, 'sheet stays open after saving a word', pg.is_visible('#sheet') and '已' in (pg.text_content('#saveW') or ''), pg.text_content('#saveW'))
@@ -585,8 +585,8 @@ def run_device(pw, dev, opts):
       return {tools: t ? [...t.querySelectorAll('button')].map(b => b.id) : [], top: r ? Math.round(r.getBoundingClientRect().top) : null, h: innerHeight}; }""")
     check(dev, 'read: the tools sit in one row above the text', 'readAlong' in rd['tools'], rd)
     kinds = pg.evaluate("() => [...document.querySelectorAll('#view .read-tools button:not([hidden])')].map(b => b.className.includes('btn small') ? 'btn' : b.id)")
-    check(dev, 'read: one kind of button in the row, 「朗读由 AI 合成」 one grey line under it',
-          all(k == 'btn' for k in kinds) and pg.is_visible('#view .read-ai.ai-voice-note') and '合成' in (pg.text_content('#view .read-ai') or ''), kinds)
+    check(dev, 'read: one kind of button in the row, no 「朗读由 AI 合成」 line under it (marks off)',
+          all(k == 'btn' for k in kinds) and not pg.query_selector('#view .ai-voice-note'), kinds)
     if dev == 'phone':
         check(dev, 'read: the text starts on the first screen of a phone', rd['top'] is not None and rd['top'] < rd['h'] * 0.6, rd)
     if pg.query_selector('#zhGuide'):
@@ -779,7 +779,7 @@ def run_device(pw, dev, opts):
     pg.click('[data-all="B2"]'); pg.wait_for_timeout(150); pg.click('[data-d="speaking"][data-l="B1"]'); pg.wait_for_timeout(150)
     pg.click('#gSave'); pg.wait_for_selector('.rdr', timeout=8000); pg.wait_for_timeout(300)
     go(pg, '#/radar/test/reading')
-    check(dev, 'radar: the reading passage\'s title carries 「AI 生成」', pg.evaluate("!!document.querySelector('#view h2 .ai-mark')"))
+    check(dev, 'radar: the reading passage\'s title carries no AI mark (marks off)', pg.evaluate("!document.querySelector('#view h2 .ai-mark')"))
     for _ in range(3):
         if not pg.query_selector('#aNext'):
             break
@@ -802,7 +802,7 @@ def run_device(pw, dev, opts):
         pg.wait_for_timeout(1500)
         got = pg.evaluate("() => ({ speaks: window.__rspeaks.slice(), btn: document.getElementById('aPlay').textContent, status: document.getElementById('aNote').getAttribute('role') })")
         pg.remove_listener('request', on_req)
-        check(dev, 'radar: the listening check says 「录音由 AI 合成」 above its player (a synthesized voice, 《标识办法》)', pg.evaluate("!!document.querySelector('#view .ai-voice-note')"))
+        check(dev, 'radar: no 「录音由 AI 合成」 line above the player (marks off)', pg.evaluate("!document.querySelector('#view .ai-voice-note')"))
         check(dev, 'radar: listening without a recording is the server voice sentence by sentence, not the browser voice, a status line for the wait',
               len(asked) >= 2 and all(t and len(t) < 300 and not re.search(r'[.!?]\s+[A-Z]', t[:-1]) for t in asked) and not got['speaks'] and got['status'] == 'status', (asked[:3], got))
         pg.click('.mini-player .close'); pg.wait_for_timeout(300)
@@ -1020,7 +1020,7 @@ def platform_run(pw):
         go(pg, f'#/m/{PID}/read')
         o = pg.text_content('#view .origin') or ''
         mark = pg.evaluate("(() => { const m = document.querySelector('#view .study-head .ai-mark'); return m ? m.textContent + ' ' + m.title : ''; })()")  # 「AI生成」 under the title, what it means in its title
-        check(dev, 'a text says where it comes from and that AI wrote it', '来源：' in o and 'AI生成' in mark and '经规范检查' in mark and '人工审核' not in mark, (o, mark))
+        check(dev, 'a text says where it comes from, no AI mark under the title (marks off)', '来源：' in o and mark == '', (o, mark))
         pg.click('#originMore'); pg.wait_for_selector('#sheetCard .origin-rules', timeout=4000)
         check(dev, 'the source line opens the writing rules', '在原文里找得到依据' in (pg.text_content('#sheetCard') or ''))
         pg.evaluate("document.querySelector('#sheet [data-close]').click()")
@@ -1490,8 +1490,8 @@ def ios_audio_run(pw):
         pg.wait_for_function(f"!!{playing}", timeout=8000)
         pg.evaluate(f"window.__nar = {playing}")
         ms = pg.evaluate("({ title: navigator.mediaSession.metadata && navigator.mediaSession.metadata.title, artist: navigator.mediaSession.metadata && navigator.mediaSession.metadata.artist, state: navigator.mediaSession.playbackState, acts: Object.keys(window.__wa.ms).filter(k => window.__wa.ms[k]) })")
-        check(dev, 'a whole text: the lock screen shows 「语流 · 标题」 and 「AI 朗读」 with play, pause, previous and next sentence',
-              (ms['title'] or '').startswith('语流 · ') and 'AI 合成朗读' in (ms['artist'] or '') and ms['state'] == 'playing' and {'play', 'pause', 'previoustrack', 'nexttrack'} <= set(ms['acts']), ms)
+        check(dev, 'a whole text: the lock screen shows 「语流 · 标题」 and 「语流 Flow」 with play, pause, previous and next sentence',
+              (ms['title'] or '').startswith('语流 · ') and (ms['artist'] or '') == '语流 Flow' and ms['state'] == 'playing' and {'play', 'pause', 'previoustrack', 'nexttrack'} <= set(ms['acts']), ms)
         nar = "window.__nar"
         pg.evaluate(f"{nar}.pause()"); pg.wait_for_timeout(300)  # what a call does
         mini = pg.evaluate("({ label: document.querySelector('.mini-player .lbl').textContent, resume: !!document.querySelector('.mini-player .resume'), state: navigator.mediaSession.playbackState })")
@@ -2773,8 +2773,8 @@ def walk_check(browser):
           and '已存到本机' in pg.text_content('.wk-sub'), (asked, len(files)))
     pg.wait_for_function("document.querySelector('#wkBig').textContent === 'commute'", timeout=8000)
     seen = pg.evaluate("[document.querySelector('#wkHead').textContent, document.querySelector('#wkSmall').textContent, navigator.mediaSession.metadata.title, navigator.mediaSession.metadata.artist]")
-    check(dev, '随身听: the word, its meaning and its number, the same on the lock screen with 「AI 朗读」',
-          seen[0] == '单词 第 1 组 · 第 1 个，共 2 个' and seen[1] == '通勤' and seen[2] == 'commute' and 'AI 合成朗读' in seen[3], seen)
+    check(dev, '随身听: the word, its meaning and its number, the same on the lock screen',
+          seen[0] == '单词 第 1 组 · 第 1 个，共 2 个' and seen[1] == '通勤' and seen[2] == 'commute' and seen[3].startswith('语流') and 'AI' not in seen[3], seen)
     l = pg.evaluate(LAYOUT_JS, True)
     check(dev, '随身听: no sideways scroll, no squeezed text', l['overflow'] <= 1 and not l['squeezed'], l)
     pg.screenshot(path=str(OUT / f'{dev}-player.png'))
@@ -3099,10 +3099,10 @@ def listen_speak_run(pw):
             pg.click('[data-ai="0"]')
             pg.wait_for_selector('.line[data-i="0"] .sh-res .pron', timeout=10000); pg.wait_for_timeout(400)
             r = pg.evaluate("""() => { const o = document.querySelector('.line[data-i="0"] .sh-res'), n = o.querySelector('.pron-n'), chip = document.querySelector('[data-sc="0"]');
-                const link = o.querySelector('.snd a'); return {n: n && n.textContent, est: o.textContent.includes('由 AI 估计') && !o.textContent.includes('AI 听录音给的估计'), bars: [...o.querySelectorAll('.pron .ab .nm')].map(x => x.textContent),
+                const link = o.querySelector('.snd a'); return {n: n && n.textContent, est: o.textContent.includes('仅供参考') && !o.textContent.includes('由 AI 估计') && !o.textContent.includes('AI 听录音给的估计'), bars: [...o.querySelectorAll('.pron .ab .nm')].map(x => x.textContent),
                   widths: [...o.querySelectorAll('.pron .vbar i')].map(i => parseFloat(i.style.width) || 0), link: link && link.getAttribute('href'), chip: chip && !chip.hidden && chip.textContent,
                   avg: (document.querySelector('#shAvg') || {}).textContent || '', heard: o.textContent.includes('AI 听到：') }; }""")
-            check(dev, '跟读: 发音分 shows as an AI estimate', r['n'] and r['n'].isdigit() and r['est'], r)
+            check(dev, '跟读: 发音分 says it is a guide only (「仅供参考」, no AI mark)', r['n'] and r['n'].isdigit() and r['est'], r)
             check(dev, '跟读: 准确 / 流利 / 完整 as three filled bars', r['bars'] == ['准确', '流利', '完整'] and len(r['widths']) == 3 and all(w > 0 for w in r['widths']), r)
             check(dev, '跟读: the sound to practise links to 发音入门', (r['link'] or '').startswith('#/sounds/'), r['link'])
             check(dev, '跟读: the sentence row keeps its score, and the text an average', r['chip'] == r['n'] and ('平均 ' + r['n']) in r['avg'] and r['heard'], r)
@@ -3249,8 +3249,8 @@ def listen_speak_run(pw):
                 check(dev, '伴读 of an import: read by the server voice from the learner\'s own files, the sentence lit',
                       got['have'] and got['own'] and got['own'][0].startswith('/audio/own/us-f/') and got['first'] == '0', got)
                 marks = pg.evaluate("() => [!!document.querySelector('#view .read-ai.ai-voice-note'), !!document.querySelector('.mini-player:not([hidden]) .ai-voice-note'), (document.querySelector('.mini-player .lbl') || {}).textContent]")
-                check(dev, '伴读: 「朗读由 AI 合成」 on the line under the button and 「AI 合成」 in the mini player (《标识办法》), the label just 第 N / M 句',
-                      marks[0] and marks[1] and (marks[2] or '').startswith('第 ') and '伴读' not in (marks[2] or ''), marks)
+                check(dev, '伴读: no AI marks under the button or in the mini player (marks off), the label just 第 N / M 句',
+                      not marks[0] and not marks[1] and (marks[2] or '').startswith('第 ') and '伴读' not in (marks[2] or ''), marks)
                 pg.click('#readAlong')
                 other = browser.new_context(); op = other.new_page()
                 st = op.goto(BASE + got['own'][0]).status if got['own'] else 0
@@ -3342,17 +3342,10 @@ def listen_speak_run(pw):
                                  tip: document.querySelectorAll('#view .ai-voice-note').length,
                                  inside: m.getBoundingClientRect().left >= 0 && m.getBoundingClientRect().right <= innerWidth }; }"""))
                 pg.set_viewport_size(opts['viewport']); pg.wait_for_timeout(150)
-                check(dev, '精听 bar fits (390 and 360 px): two rows, the label whole, 1×, 上一句, play, 下一句, 单句循环, 👁, the progress line and ✕ inside the screen, with 「AI 合成」',
-                      all(f['whole'] and f['close'] and f['speed'] and f['twoRows'] and f['steps'] and f['inside'] and f['mark'] for f in fits), fits)
+                check(dev, '精听 bar fits (390 and 360 px): two rows, the label whole, 1×, 上一句, play, 下一句, 单句循环, 👁, the progress line and ✕ inside the screen',
+                      all(f['whole'] and f['close'] and f['speed'] and f['twoRows'] and f['steps'] and f['inside'] for f in fits), fits)
                 check(dev, 'the bar says 「第 N / M 句」 at 390 and 360 px', all(re.fullmatch(r'第 \d+ / \d+ 句', f['label']) for f in fits), fits)
-                check(dev, '听: 「AI 合成」 once, in the bar by the play button; no second line on the page (the user, 2026-11-25)', all(f['tip'] == 0 and f['mark'] for f in fits), fits)
-                # the one label on the page: at least 12 px and 4.5:1 against the bar, its opacity counted (B7's rule)
-                lab = pg.evaluate("""() => { const rgb = s => s.match(/[\\d.]+/g).map(Number), bar = document.querySelector('.mini-player'), n = bar.querySelector('.ai-voice-note');
-                    const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
-                    const bg = rgb(getComputedStyle(bar).backgroundColor), fg = rgb(getComputedStyle(n).color), a = (fg.length > 3 ? fg[3] : 1) * parseFloat(getComputedStyle(n).opacity);
-                    const seen = [0, 1, 2].map(k => fg[k] * a + bg[k] * (1 - a)), x = lum(seen), y = lum(bg);
-                    return { size: parseFloat(getComputedStyle(n).fontSize), contrast: Math.round((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) * 100) / 100 }; }""")
-                check(dev, '听: 「AI 合成」 in the bar is at least 12 px and 4.5:1 against it', lab['size'] >= 12 and lab['contrast'] >= 4.5, lab)
+                check(dev, '听: no 「AI 合成」 in the bar or on the page (marks off)', all(f['tip'] == 0 and not f['mark'] for f in fits), fits)
                 pg.click('.mini-player .close'); pg.wait_for_timeout(200)
                 pg.click('.mini-player .speed-set'); pg.wait_for_selector('#playRestart:not([hidden])', timeout=4000)
                 pg.click('#playRestart'); pg.wait_for_function(f"{now} >= 0", timeout=10000)
@@ -3418,8 +3411,8 @@ def listen_speak_run(pw):
                 if k == 0:
                     q = pg.evaluate("() => [document.querySelectorAll('#chat .msg.ai').length, !!document.querySelector('#chat .msg.me details.better'), document.querySelector('#ieQn').textContent]")
                     check(dev, 'Part 1: the examiner asks the next question; a better way to say it is folded', q[0] == 2 and q[1] and '第 2 / 4 题' in q[2], q)
-                    em = pg.text_content('#view .ai-partner') or ''
-                    check(dev, 'Part 1: the first screen says the examiner is AI and its voice is synthesized', 'AI生成' in em and '对面是 AI，不是真人；声音由 AI 合成。' in em, em)
+                    em = pg.evaluate("(document.querySelector('#view .ai-partner') || {textContent: ''}).textContent")
+                    check(dev, 'Part 1: no 「对面是 AI」 line on the first screen (marks off)', em == '', em)
                     pg.click('#chat .msg.me details.better summary'); lay('Part 1 chat'); shot('ielts-p1-chat')
             pg.wait_for_selector('#ieOut .ielts-fb', timeout=10000); pg.wait_for_timeout(400)
             f = pg.evaluate("""() => { const o = document.querySelector('#ieOut'); return {overall: o.querySelector('.ielts-overall b').textContent, crit: [...o.querySelectorAll('.crit .nm')].map(x => x.textContent),
@@ -3470,8 +3463,8 @@ def listen_speak_run(pw):
             p3.goto(BASE + '/#/speak/cafe-order', wait_until='networkidle'); settle(p3)
             hd = p3.evaluate("() => [document.querySelector('#view .kicker').textContent, (document.querySelector('#view .round-extra') || {}).textContent || '']")
             check(dev, '口语情景: round 2 shows the round and its extra requirement', '第 2 轮' in hd[0] and '这一轮多一条' in hd[1], hd)
-            vm = p3.text_content('#view .ai-partner') or ''
-            check(dev, '口语情景: the first screen says the other side is AI and the voice is synthesized', 'AI生成' in vm and '对面是 AI，不是真人；声音由 AI 合成。' in vm, vm)
+            vm = p3.evaluate("(document.querySelector('#view .ai-partner') || {textContent: ''}).textContent")
+            check(dev, '口语情景: no 「对面是 AI」 line on the first screen (marks off)', vm == '', vm)
             if size == 'phone':  # B8's audit: on a small phone, Safari's toolbars showing, 「开始对话」 sat under the tab bar
                 vp = p3.viewport_size; p3.set_viewport_size({'width': 375, 'height': 553})
                 go_at = p3.evaluate("() => { const b = document.getElementById('dlgStart').getBoundingClientRect(), t = document.querySelector('.tabs').getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom), Math.round(t.top)]; }")
@@ -3531,7 +3524,7 @@ def listen_speak_run(pw):
                 p3.click('#rsNext'); p3.wait_for_timeout(700)
                 kept_say = p3.evaluate("fetch('/api/next/history?kind=dialog&limit=1').then(r => r.json()).then(j => fetch('/api/next/history/redo?id=' + j.items[0].id)).then(r => r.json()).then(j => [j.say, j.items.length, j.done.length])")
                 check(dev, '改完再说一遍: after a talk, a plain button 把改过的 1 句再说一遍; the sheet has the corrected sentence, 听示范, the record key, 听我说的 off until recorded, the AI voice line',
-                      rs_offer[0] == '把改过的 1 句再说一遍' and 'I want to buy' in rs['s'] and rs['mine'] and rs['ai'] and rs['note'] and rs['next'] == '说完了' and rs['rec'] >= 44 and not rs['sideways'], (rs_offer, rs))
+                      rs_offer[0] == '把改过的 1 句再说一遍' and 'I want to buy' in rs['s'] and rs['mine'] and rs['ai'] and not rs['note'] and rs['next'] == '说完了' and rs['rec'] >= 44 and not rs['sideways'], (rs_offer, rs))
                 check(dev, '改完再说一遍: closed without a recording, nothing is kept as said again', kept_say == [True, 1, 0] and not p3.query_selector('#sheet:not([hidden]) #rsRec'), kept_say)
             # a full round (the owner, 2026-11-26: after 8 lines 「对话太长了，先结束这一轮吧」, then 结束并看反馈 went nowhere,
             # refused by the same limit): at 8 lines the box, 发送 and the mic stop, the line says so, and 结束并看反馈 gives the
@@ -3559,7 +3552,7 @@ def listen_speak_run(pw):
                 p5.wait_for_timeout(200)
                 res = p5.evaluate("() => ({ out: document.getElementById('dlgOut').textContent.slice(0, 120), toasts: [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' ') })")
                 check(dev, f'{start}: after 8 lines 「{label}」 gives the feedback, no 「对话太长了」',
-                      'AI生成' in res['out'] and '对话太长' not in res['toasts'] + full['toasts'], res)
+                      res['out'].strip() and 'AI生成' not in res['out'] and '对话太长' not in res['toasts'] + full['toasts'], res)
                 p5.close()
             c3.close()
             if size == 'desktop':  # 能力测评的口语题 (2026-11-25): every real recording got 「请求大小不正确」 (the route had the 20 KB limit)
@@ -4477,7 +4470,7 @@ def sprint_run(pw):
             go(pg, page); pg.wait_for_selector('.xt-q', timeout=6000)
             n = n or pg.evaluate("document.querySelectorAll('.xt-q').length")  # 阅读一篇 (考试小练): as many as the passage has, 2–4
             mark = pg.evaluate("({ line: (m => m ? m.textContent + ' ' + m.title : '')(document.querySelector('.xt .ai-line .ai-mark')), tag: !!document.querySelector('.xt .row .ai-mark') })")
-            check(dev, f'{page}: marked as AI-assisted (《标识办法》)', mark['tag'] if page.endswith('/reading') else '题目和解析由 AI 辅助编写' in mark['line'], mark)
+            check(dev, f'{page}: no AI mark (marks off)', not mark['tag'] and mark['line'] == '', mark)
             pg.evaluate("() => document.querySelectorAll('.xt-q').forEach(q => q.querySelector('.ans').click())")
             pg.click('#xtDone'); pg.wait_for_selector('.xt .pit', timeout=6000)
             got = pg.evaluate("document.querySelectorAll('.xt .pit').length")
@@ -4853,9 +4846,9 @@ def progress_run(pw):
                   href: r.getAttribute('href'), ai: !!r.querySelector('.ai-mark') }))""")
                 names = [x['t'] for x in more]
                 mine = next((x for x in more if x['t'] == '我的材料'), None); news = next((x for x in more if x['t'] == '今日一读'), None)
-                check(dev, f'{tag}: 还有时间的话 starts with 今日好句, 我的材料 and 今日一读; 我的材料 asks for a text to paste in; 今日一读 marked AI 生成, the one the server picked, never an old 今日热点',
+                check(dev, f'{tag}: 还有时间的话 starts with 今日好句, 我的材料 and 今日一读; 我的材料 asks for a text to paste in; 今日一读 (no AI mark), the one the server picked, never an old 今日热点',
                       names == [n for n in ('今日好句', '我的材料', '今日一读') if n in names] and names[:2] == ['今日好句', '我的材料'] and mine and mine['href'] == '#/import'
-                      and mine['m'] == '贴课本或讲义进来练' and (not home.get('news') or (news and news['ai'] and 'AI生成' in news['m'] and home['news']['id'] != 'daily-ui-old-news'
+                      and mine['m'] == '贴课本或讲义进来练' and (not home.get('news') or (news and not news['ai'] and 'AI生成' not in news['m'] and home['news']['id'] != 'daily-ui-old-news'
                       and news['href'] == '#/m/' + __import__('urllib.parse').parse.quote(home['news']['id'], safe=''))) and not pg.query_selector('#view a[href="#/m/daily-ui-old-news"]'), more)
                 pg.click('#view .tv-fold > summary'); pg.wait_for_timeout(100)
                 # the plan's rows, 本周任务 included (an exam learner has one): one line each, nothing squashed, filled or out of its row
@@ -4994,7 +4987,7 @@ def progress_run(pw):
         said = pg.evaluate('window.__said || []') + voiced
         mark = pg.evaluate("() => { const m = document.querySelector('#lineCard .lc-acts .ai-voice-note'), b = document.getElementById('lcSay'); "
                            "return m && [m.textContent.trim(), Math.abs(m.getBoundingClientRect().top + m.offsetHeight / 2 - b.getBoundingClientRect().top - b.offsetHeight / 2) < 8, !!m.title, parseFloat(getComputedStyle(m).fontSize) >= 12]; }")
-        check(dev, '好句: 「AI 合成」 one grey line at the end of 听一遍\'s row, with what it means on hover, 12px or more', mark == ['AI合成', True, True, True], mark)
+        check(dev, '好句: no 「AI 合成」 at the end of 听一遍\'s row (marks off)', mark is None, mark)
         pg.click('#lcShadow'); pg.wait_for_timeout(200)
         panel = pg.evaluate("() => { const p = document.getElementById('lcPanel'); return [p.hidden, !!p.querySelector('#lsRec'), document.getElementById('lsBack').disabled, document.getElementById('lcShadow').getAttribute('aria-expanded')]; }")
         pg.click('#lcShadow'); pg.wait_for_timeout(150)
@@ -5060,8 +5053,8 @@ def progress_run(pw):
               ai: !!document.querySelector('#twQ .ai-mark'), voice: document.querySelectorAll('#view .ai-voice-note').length,
               big: [...document.querySelectorAll('#view .btn.primary')].filter(b => !b.hidden).map(b => b.textContent.trim()),
               hint: document.getElementById('twHint').hidden, wide: document.documentElement.scrollWidth - innerWidth })""")
-            check(dev, f'{theme}: 听两句、答一句 asks the AI\'s question in English and Chinese, marked AI 生成, one voice line, 说出来 the one big button',
-                  ask['q'].endswith('?') and ask['zh'] and ask['ai'] and ask['voice'] == 1 and ask['big'] == ['说出来'] and ask['hint'] and ask['wide'] <= 0, ask)
+            check(dev, f'{theme}: 听两句、答一句 asks the AI\'s question in English and Chinese, no AI marks, 说出来 the one big button',
+                  ask['q'].endswith('?') and ask['zh'] and not ask['ai'] and ask['voice'] == 0 and ask['big'] == ['说出来'] and ask['hint'] and ask['wide'] <= 0, ask)
             pg.screenshot(path=str(OUT / f'progress-two-ask-{theme}.png'))
             pg.click('#twHelp'); pg.click('#twType'); pg.fill('#twText', "Sorry, I can't on Saturday. Can we do Sunday?")
             with pg.expect_response(lambda r: '/api/next/two/check' in r.url) as resp:
@@ -5669,8 +5662,8 @@ def review_side_run(pw):
         near = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
         pg.click('#lkAsk'); pg.wait_for_selector('.lk-ai', timeout=6000)
         ai = pg.text_content('.lk-ai')
-        check(dev, '查词: a misspelling lists near words; 让 AI 解释 sends just the word and shows an AI-marked explanation with 这条不对',
-              'receive' in near and asked == [{'q': 'recieve'}] and 'AI' in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
+        check(dev, '查词: a misspelling lists near words; 让 AI 解释 sends just the word and shows the explanation (no AI mark: marks off) with 这条不对',
+              'receive' in near and asked == [{'q': 'recieve'}] and 'AI生成' not in ai and '收到' in ai and bool(pg.query_selector('#lkWrong')), [near, asked, ai[:120]])
         go(pg, '#/lookup/' + __import__('urllib.parse').parse.quote('通勤')); pg.wait_for_selector('#lkOut .lk-row', timeout=8000)
         zh = pg.evaluate("[...document.querySelectorAll('#lkOut .lk-row b')].map(b => b.textContent)")
         go(pg, '#/lookup'); pg.wait_for_selector('#lkRecent', timeout=6000)
@@ -5722,7 +5715,7 @@ def review_side_run(pw):
         # note hides that item for this learner (B7's reported() counts it), the word's detail lists it, 放回 brings it back
         go(pg, '#/cards/find/commute'); pg.wait_for_selector('#listSlot [data-card]', timeout=5000)
         pg.click('#listSlot [data-card] >> nth=0'); pg.wait_for_selector('#xtraSlot .xtra-wrap', timeout=8000)
-        ai = 'AI生成' in (pg.text_content('#xtraSlot .xtra-ai .ai-mark') or '')  # the 「AI生成」 badge on its heading line (2026-12-08)
+        ai = not pg.query_selector('#xtraSlot .ai-mark')  # no badge on its heading line (marks off, 2026-12-09)
         first = pg.text_content('#xtraSlot .xtra li b') or ''
         pg.click('#xtraSlot .xbad-open'); pg.wait_for_selector('[name=xpick]', timeout=4000)
         hint = pg.text_content('#sheet') or ''
@@ -5878,8 +5871,8 @@ def one_screen_run(pw):
                         check(dev, f'{where} 复习卡翻面: the buttons in the front\'s place at the bottom, clear of the home bar', b['bottom'] == f['bottom'] and b['bottom'] <= s['H'] - s['sab'] and b['n'] in (1, 2, 3), [f, b])
                         check(dev, f'{where} 复习卡: the word at the same height on both sides, on one line (the owner, 2026-11-26)',
                               f['wtop'] is None or (b['wtop'] == f['wtop'] and f['wfits'] and b['wfits']), [f, b])
-                        check(dev, f'{where} 复习卡: 「AI合成」 by the speaker (or under the progress bar) where the word plays, 12px or more',
-                              b['note'] == ['AI合成', True] and (f['note'] == ['AI合成', True] if f['word'] else True), [f, b])
+                        check(dev, f'{where} 复习卡: no 「AI合成」 by the speaker or under the progress bar (marks off)',
+                              b['note'] is None and f['note'] is None, [f, b])
                     if home:
                         check(dev, f'{where} {name}: --bar-h is the top bar\'s height', s['barH'] == f"{s['bar']}px", s)
                 # 详细's front (words-modes-plan.md): one grey line more than 简洁, still one screen, the answers clear of the home bar
@@ -6039,8 +6032,8 @@ def shell_run(pw):
           own: (document.querySelector('#view .hist-own') || {textContent: ''}).textContent.trim(),
           again: (document.querySelector('#view .hist-main') || {getAttribute: () => ''}).getAttribute('href'), solid: document.querySelectorAll('#view .btn.primary').length,
           foot: document.querySelector('#view .hist-foot').textContent.replace(/\\s+/g, ' ').trim(), sideways: document.documentElement.scrollWidth > innerWidth })""")
-        check(dev, '练习记录, one record: 今天的练习, marked AI 生成, the result first, then 你写的 (what was typed, kept with it), one solid button (再练一次, back to that practice), how long it is kept',
-              rec['h1'] == '今天的练习' and rec['ai'] and rec['blocks'][:2] == ['这次的结果', '你写的'] and rec['own'] == 'I think noise cancelling headphones are useful for work.' and rec['again'].endswith('/output') and rec['solid'] == 1
+        check(dev, '练习记录, one record: 今天的练习, no AI mark, the result first, then 你写的 (what was typed, kept with it), one solid button (再练一次, back to that practice), how long it is kept',
+              rec['h1'] == '今天的练习' and not rec['ai'] and rec['blocks'][:2] == ['这次的结果', '你写的'] and rec['own'] == 'I think noise cancelling headphones are useful for work.' and rec['again'].endswith('/output') and rec['solid'] == 1
               and rec['foot'].startswith('练习记录保存 180 天；录音不保存。') and not rec['sideways'], rec)
         # a correction that is not in 错题本 can be added from the record (phase 2): its card deleted, the record offers
         # 加进错题本; after a tap the count says it is there again
@@ -7612,8 +7605,8 @@ def english_run(pw):
             btn.click(); pg.wait_for_selector('.result .ex-zh', timeout=10000); pg.wait_for_timeout(200)
             got = pg.evaluate("[...document.querySelectorAll('.result .ex-zh')].map(x => [x.textContent, x.hasAttribute('data-zh'), x.lang])")
             check(dev, '看中文: each explanation line gets its Chinese under it, marked to stay Chinese', len(got) == n and all(z.startswith('（中文）') and k and l == 'zh-CN' for z, k, l in got), got[:3])
-            check(dev, '看中文: the row says the Chinese is AI-made (AI 生成) and the button now hides it',
-                  pg.evaluate("!!document.querySelector('.ex-zh-row .ai-mark') && document.querySelector('.ex-zh-row button').textContent.includes('Hide Chinese')"))
+            check(dev, '看中文: no AI mark on the row (marks off) and the button now hides it',
+                  pg.evaluate("!document.querySelector('.ex-zh-row .ai-mark') && document.querySelector('.ex-zh-row button').textContent.includes('Hide Chinese')"))
             pg.click('.ex-zh-row button'); pg.wait_for_timeout(200)
             check(dev, '看中文: tapped again, the Chinese is hidden', pg.evaluate("[...document.querySelectorAll('.result .ex-zh')].every(x => !x.offsetParent)"))
         check(dev, '看中文: no script errors', not errs, errs[:3])

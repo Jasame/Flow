@@ -116,7 +116,8 @@
     // the line under the bar (B9, 2026-11-26: the top bar is 结束 · 进度条 · 撤销 · 简|详 only, so the bar keeps its width):
     // 「读音由 AI 合成」 on the left, a grey 「太简单」 on the right for a word to recall
     const sub = voice => { const easy = c && c.kind === 'word' && !['fix', 'question', 'sound'].includes(c.mode);
-      return voice || easy ? `<div class="rsub">${voice ? aiVoiceNote('读音由 AI 合成', 'p', 'rvoice') : '<span></span>'}${easy ? '<button class="link small easy-btn" id="easyBtn" type="button" aria-label="太简单，以后不用再背">太简单</button>' : ''}</div>` : ''; };
+      const vn = voice ? aiVoiceNote('读音由 AI 合成', 'p', 'rvoice') : '';  // '' while AI marks are off (00-head.js): no empty line
+      return vn || easy ? `<div class="rsub">${vn || '<span></span>'}${easy ? '<button class="link small easy-btn" id="easyBtn" type="button" aria-label="太简单，以后不用再背">太简单</button>' : ''}</div>` : ''; };
     const badge = res => { if (!other && res && res.due != null) tabCount('dueBadge', res.due + res.new, '单词'); };  // 02-shell.js
     // Touch: swipe the card right for "I know it" (or the main button), left for "I don't".
     let swipe = null;

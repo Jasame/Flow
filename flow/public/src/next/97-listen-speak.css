@@ -108,4 +108,3 @@ details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow
   :root .mini-player .ai-voice-note{color:var(--muted);opacity:1}  /* over 99-ai-mark.css's inherit + .78 */
   .mini-player .close{color:inherit}
 }
-.mini-player .ai-voice-note[hidden]{display:none}  /* the browser's own voice: not 「AI 合成」 */

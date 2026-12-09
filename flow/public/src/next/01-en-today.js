@@ -118,7 +118,6 @@
     '原句': 'Original', '录音': 'Record', '对比回放': 'Compare',
     '录好了，可以对比回放': 'Recorded. You can compare now',
     '发音分 · 准确 {n} · 流利 {n} · 完整 {n}/{n}': 'pronunciation · accuracy {1} · fluency {2} · completeness {3}/{4}',
-    '（AI 估计，仅供参考）': ' (AI estimate, a guide only)',
     '· 读到 {n}/{n} 个词': '· {1}/{2} words read',
     '今日一读': "Today's read", '· 约 {n} 分钟': '· About {1} min', '读这篇 →': 'Read it →',
     // 26-two-lines.js: 听两句，答一句 (the question's Chinese and the AI's note are content)
