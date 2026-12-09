@@ -207,5 +207,26 @@ class ConsoleTests(WordImageBase):
         self.assertEqual(self.call('/lookup-flagged')[0], 200)
 
 
+class NudgeTests(unittest.TestCase):
+    """关了单词插图的学员答错一个有图的词: one small line on the back (a learner's idea), at most weekly, never after 不再提示."""
+    SRC = Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next'
+
+    def test_the_line_is_shown_only_when_it_should_be(self):
+        words = (self.SRC / '50-words.js').read_text(encoding='utf-8')
+        body = words[words.index('function picNudgeHTML'):words.index('function bindPic')]
+        self.assertIn("if (!missed || !c || c.kind !== 'word' || !c.image || !picHere() || picOn()) return '';", body)
+        self.assertIn('PIC_NUDGE.off', body); self.assertIn('Date.now() - at < PIC_NUDGE.gap', body)
+        self.assertIn('gap: 7 * 864e5', words)  # a week
+        self.assertIn('setPic(true)', words[words.index('function bindPic'):])
+        review = (self.SRC / '60-review.js').read_text(encoding='utf-8')
+        self.assertEqual(review.count('picHTML(c) || picNudgeHTML(c, wrongHere)'), 2)  # 简洁 and 详细
+        self.assertIn("wrongHere = how === 'forgot';", review); self.assertIn("wrongHere = r === 'again';", review)
+
+    def test_its_words_have_english(self):
+        en = (self.SRC / '01-en-words.js').read_text(encoding='utf-8')
+        for zh in ('单词记不住？试试打开单词插图', '不再提示', '已打开单词插图'):
+            self.assertIn(f"'{zh}':", en)
+
+
 if __name__ == '__main__':
     unittest.main()
