@@ -4647,7 +4647,7 @@ def about_run(pw):
                     t1 = pg.evaluate("document.getElementById('fmTime').textContent"); pg.wait_for_timeout(1200)
                     t2 = pg.evaluate("document.getElementById('fmTime').textContent")
                     check(tag, 'the one-minute film plays by itself once it is on screen', t1 != t2 and pg.evaluate("document.getElementById('fmPlayL').textContent") == '暂停', (t1, t2))
-                    pg.click('#fmCh .fm-cb:nth-child(5)'); pg.wait_for_timeout(500)
+                    pg.click('#fmCh .fm-cb:nth-child(2)'); pg.wait_for_timeout(500)
                     now = pg.evaluate("[document.getElementById('fmNow').textContent, document.querySelector('.fm-sc[data-seg=daily]').classList.contains('on')]")
                     # The button pauses it. Playwright scrolls the button into view before clicking; on a phone held sideways
                     # that scroll could take the film under half on screen, the page paused it by itself, and the click then
@@ -4659,7 +4659,7 @@ def about_run(pw):
                     pg.click('#fmPlay')
                     pg.wait_for_function("document.getElementById('fmPlayL').textContent !== '暂停'", timeout=5000); pg.wait_for_timeout(300)
                     t3 = pg.evaluate("document.getElementById('fmTime').textContent"); pg.wait_for_timeout(1000)
-                    check(tag, 'a bar under the film jumps to its part (5 · 每天一篇) and the button pauses it', now == ['5 / 10 · 每天一篇', True] and t3 == pg.evaluate("document.getElementById('fmTime').textContent"), (now, t3))
+                    check(tag, 'a bar under the film jumps to its part (2 · 每天一篇) and the button pauses it', now == ['2 / 8 · 每天一篇', True] and t3 == pg.evaluate("document.getElementById('fmTime').textContent"), (now, t3))
                     if dev == 'desktop':
                         pg.evaluate("document.querySelector('.step[data-step=\"2\"]').scrollIntoView({block: 'center', behavior: 'instant'})"); pg.wait_for_timeout(900)
                         on = pg.evaluate("[document.querySelector('.layer.on') && document.querySelector('.layer.on').dataset.i, getComputedStyle(document.querySelector('.stage-in')).position]")
@@ -4691,21 +4691,19 @@ def about_run(pw):
             check('about', f'with less motion every part is shown at once ({theme})', shown)
             pg.evaluate("document.getElementById('fmStage').scrollIntoView({block: 'center', behavior: 'instant'})"); pg.wait_for_timeout(1500)
             still = pg.evaluate("[document.getElementById('fmPlayL').textContent, document.getElementById('fmNow').textContent, document.querySelector('.fm-sc[data-seg=speak]').classList.contains('on')]")
-            check('about', f'with less motion the film does not play by itself and shows the café conversation ({theme})', still == ['播放', '2 / 10 · 口语情景', True], still)
+            check('about', f'with less motion the film does not play by itself and shows the café conversation ({theme})', still == ['播放', '6 / 8 · 口语情景', True], still)
             for kind, items in pg.evaluate(A11Y_JS).items():
                 found.setdefault((kind, theme), []).extend(items)
             ctx.close()
         # the film's recording view: the stage alone, the long and short cuts, and only the words the server allows
         ctx = browser.new_context(viewport={'width': 1280, 'height': 720}, locale='zh-CN')
         pg = ctx.new_page()
-        pg.goto(BASE + '/about?record=1&cut=short&gates=voice,fast', wait_until='networkidle')
-        rec = pg.evaluate("[Math.round(FILM.dur * 100) / 100, FILM.segs.map(s => s.id).join(' '), getComputedStyle(document.getElementById('fmStage')).position, FILM.caps.some(c => c[2].includes('一两秒'))]")
-        check('about', 'the film records: the short cut is 28.8 s in 6 parts, the stage fills the window', rec == [28.8, 'open speak daily words any end', 'fixed', True], rec)
-        pg.goto(BASE + '/about?record=1&cut=long', wait_until='networkidle')  # what this server has on (<html data-film>): the test server reads with the server voice, not on 百炼
-        said = pg.evaluate("""(() => { const on = (document.documentElement.dataset.film || '').split(' '), said = FILM.caps.map(c => c[2]).join(' ');
-          return [Math.round(FILM.dur * 100) / 100, FILM.segs.length, /一两秒/.test(said) === on.includes('fast'), /更像真人/.test(said) === on.includes('voice'),
-                  (getComputedStyle(document.querySelector('.fm-fast')).display === 'none') === !on.includes('fast'), on.join(' ')]; })()""")
-        check('about', 'the film mentions the server voice and quick replies only where the server has them on (long cut: 81.5 s, 10 parts)', said[:5] == [81.5, 10, True, True, True], said)
+        pg.goto(BASE + '/about?record=1&cut=long', wait_until='networkidle')  # the test server reads with the server voice, not on 百炼
+        rec = pg.evaluate("""(() => { const said = FILM.caps.map(c => c[2]).join(' ');
+          return [Math.round(FILM.dur * 100) / 100, FILM.segs.map(s => s.id).join(' '), getComputedStyle(document.getElementById('fmStage')).position,
+                  /AI 朗读|AI 估计|AI 扮演|一两秒|更像真人/.test(said), /查词|配了图/.test(said)]; })()""")
+        check('about', 'the film records: one cut of 73.9 s in 8 parts, the stage fills the window, no 「AI …」 label or server-dependent wording in the captions',
+              rec == [73.9, 'open daily lookup images words speak exam end', 'fixed', False, True], rec)
         ctx.close()
         for kind, label in (('unnamed', 'every button and link has a name'), ('noalt', 'every image has alt text'), ('dupid', 'no id is used twice'),
                             ('contrast', 'text contrast meets WCAG AA'), ('lang', 'English is marked lang="en"')):
