@@ -544,6 +544,7 @@
           if (REC.url[i]) URL.revokeObjectURL(REC.url[i]);
           REC.url[i] = URL.createObjectURL(REC.blobs[i]);
           row(i).querySelector('[data-c]').disabled = false; row(i).querySelector('[data-ai]').disabled = false;
+          if (S.user) aiCheck(i, row(i).querySelector('[data-ai]'));  // 口语提速: the score comes by itself, no button to press
         };
         mr.start(); btn.classList.add('on'); btn.setAttribute('aria-label', '停止录音');
         const secs = nm ? (nm.sentences[i].e - nm.sentences[i].s) * 2.2 + 2 : 12;
@@ -558,9 +559,11 @@
         try {
           const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
           const mime = /wav/.test(blob.type) ? 'audio/wav' : /mp4|m4a|aac/.test(blob.type) ? 'audio/mp4' : /ogg/.test(blob.type) ? 'audio/ogg' : 'audio/webm';  // wav: 语流's iOS app
-          const x = (await api('/api/next/shadow', { pack: id, i, audio: { mime_type: mime, data }, request_id: rid('sh') })).result;
-          const flu = { smooth: '流畅', ok: '基本流畅', choppy: '有点断断续续' }[x.fluency];
           const out = row(i).querySelector('.sh-out');
+          // 口语提速: the local accuracy (and the sounds it heard wrong) shows the moment it is made; the AI's words, fluency and tip follow
+          const quick = d => { out.innerHTML = `<div class="card flat sh-res stack-s enter" data-ex-block><div class="small">发音准确度 <b>${d.total}</b>${d.bad && d.bad.length ? ' · 读得不准：' + [...new Set(d.bad.map(b => b.w))].slice(0, 4).map(w => `<b>${esc(w)}</b>`).join('、') : ''}</div><div class="tiny muted"><span class="spin"></span> 正在写建议…</div></div>`; };
+          const x = (await requestStream('/api/next/shadow', { pack: id, i, audio: { mime_type: mime, data }, request_id: rid('sh') }, (name, d) => { if (name === 'local' && d && typeof d.total === 'number' && !out.querySelector('.sh-heard')) quick(d); })).result;
+          const flu = { smooth: '流畅', ok: '基本流畅', choppy: '有点断断续续' }[x.fluency];
           out.innerHTML = `<div class="card flat sh-res stack-s enter" data-ex-block>${aiScoreNote('发音分和点评由 AI 估计，仅供参考')}${pronHTML(x)}${soundsHTML(x.sounds)}
             ${x.issues.length ? `<div class="stack-s"><b class="small">${x.sounds && x.sounds.length ? '其他要注意的' : '要注意的'}</b>${x.issues.map(it => `<div class="small"><b>${esc(it.word)}</b>：<span data-ex>${esc(it.note)}</span></div>`).join('')}</div>` : ''}
             ${x.tip ? `<div class="small tip">建议：<span data-ex>${esc(x.tip)}</span></div>` : ''}

@@ -1336,7 +1336,7 @@ def app_audio_run(pw):
         rpg.goto(BASE + '/', wait_until='load'); settle(rpg)
         go(rpg, f'#/m/{PID}/listen'); rpg.click('[data-mode="shadow"]'); rpg.wait_for_selector('.line.sh.cur [data-r="0"]')
         rpg.click('[data-r="0"]'); rpg.wait_for_timeout(500); rpg.click('[data-r="0"]')
-        rpg.wait_for_selector('[data-ai="0"]:not([disabled])', timeout=5000); rpg.click('[data-ai="0"]'); rpg.wait_for_timeout(1200)
+        rpg.wait_for_selector('[data-c="0"]:not([disabled])', timeout=5000); rpg.wait_for_timeout(1500)  # the score is asked for by itself
         rc = rpg.evaluate("window.__cmds.map(c => c[0]).filter(c => c.startsWith('rec.'))")
         wav = any('"audio/wav"' in (b or '') for b in posted)
         check(dev, '跟读 in the app: recorded by the app (rec.ask, rec.start, rec.stop), no getUserMedia, sent as audio/wav',
@@ -3250,11 +3250,10 @@ def listen_speak_run(pw):
                 pg.click('#micGo')
             pg.wait_for_selector('[data-r="0"].on', timeout=5000); pg.wait_for_timeout(1200)
             during = pg.evaluate('navigator.audioSession.type'); pg.click('[data-r="0"]')
-            pg.wait_for_selector('[data-ai="0"]:not([disabled])', timeout=5000)
+            pg.wait_for_selector('[data-c="0"]:not([disabled])', timeout=5000)
             check(dev, '跟读: the microphone is let go when the recording ends', pg.evaluate(mic_free), pg.evaluate('window.__mics.length'))
             after = pg.evaluate('navigator.audioSession.type')
             check(dev, '跟读: iPhone audio session is play-and-record while recording, playback after', (during, after) == ('play-and-record', 'playback'), (during, after))
-            pg.click('[data-ai="0"]')
             pg.wait_for_selector('.line[data-i="0"] .sh-res .pron', timeout=10000); pg.wait_for_timeout(400)
             r = pg.evaluate("""() => { const o = document.querySelector('.line[data-i="0"] .sh-res'), n = o.querySelector('.pron-n'), chip = document.querySelector('[data-sc="0"]');
                 const link = o.querySelector('.snd a'); return {n: n && n.textContent, est: o.textContent.includes('仅供参考') && !o.textContent.includes('由 AI 估计') && !o.textContent.includes('AI 听录音给的估计'), bars: [...o.querySelectorAll('.pron .ab .nm')].map(x => x.textContent),
