@@ -49,7 +49,8 @@ EXTRA = {'fill-examples': ('例句预生成（批量）', 'next-examples'), 'dai
          'tts': ('AI 朗读（声音）', None), 'tts-prewarm': ('AI 朗读预生成（夜间）', None),
          'word-extras': ('单词搭配和近义、易混词（批量）', 'next-examples'),  # word_extras.py: AI 例句's route, batch lane
          'card-again': ('错题换语境出题（批量）', 'next-examples'),  # card_again.py: the night's new questions for mistake cards
-         'next-zh': ('讲解看中文', 'next-transsrc')}  # ai_lang.py: an English page's explanation put into Chinese on request
+         'next-zh': ('讲解看中文', 'next-transsrc'),  # ai_lang.py: an English page's explanation put into Chinese on request
+         'listen-text': ('为你写的听力稿（夜间）', 'next-examples')}  # listen_texts.py: a learner's daily script, batch lane
 LABEL.update({k: v[0] for k, v in EXTRA.items()})
 FREE_TEXT = {'chat', 'ai-check'}  # answers in prose, not JSON
 LANES = ('eval', 'batch')
@@ -204,7 +205,7 @@ def _pick(kind, tables):
     return default_model(), 'default'
 
 
-LANE_OF = {'fill-examples': 'batch', 'word-extras': 'batch', 'card-again': 'batch'}  # batch work in the site's own process, whatever FLOW_AI_LANE says
+LANE_OF = {'fill-examples': 'batch', 'word-extras': 'batch', 'card-again': 'batch', 'listen-text': 'batch'}  # batch work in the site's own process, whatever FLOW_AI_LANE says
 
 
 def route(kind=None):
@@ -674,10 +675,10 @@ def learner_day_start(now=None):
 # Work no learner asked for: batch fills, the daily texts, deploy checks, the night's voice prewarm, and every call on
 # the eval or batch lanes (ai_eval, fill_examples). The ¥10 stop counts learners only, so a night of batch work never
 # stops a learner who is still studying (语流 B7, 2026-11-25); the ¥5 budget still counts everything.
-NOT_LEARNER = ('fill-examples', 'daily-search', 'daily-news', 'daily-topic', 'ai-check', 'ai-check-json', 'tts-prewarm', 'word-extras', 'card-again')
+NOT_LEARNER = ('fill-examples', 'daily-search', 'daily-news', 'daily-topic', 'ai-check', 'ai-check-json', 'tts-prewarm', 'word-extras', 'card-again', 'listen-text')
 # Batch work, with a ceiling of its own a night (A0 for the owner, 2026-11-25: 「批量另外设一个每晚上限，比如 ¥15，到线就停，
 # 后台看得到」): the kinds below and every call on the eval or batch lanes. The ¥5 budget still stops them too.
-BATCH = ('fill-examples', 'daily-search', 'daily-news', 'daily-topic', 'tts-prewarm', 'word-extras', 'card-again')
+BATCH = ('fill-examples', 'daily-search', 'daily-news', 'daily-topic', 'tts-prewarm', 'word-extras', 'card-again', 'listen-text')
 BATCH_DEFAULT = 15.0
 
 

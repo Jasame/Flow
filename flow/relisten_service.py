@@ -236,8 +236,10 @@ def heard_cards(c, uid, since):
 
 
 def heard_clear(c, uid, data=None):
-    """POST /api/next/listen/heard/clear: 清空随身听记录, all of this learner's. Returns how many rows went."""
+    """POST /api/next/listen/heard/clear: 清空随身听记录, all of this learner's (and the scripts written for them,
+    listen_texts.clear). Returns how many 听过 rows went."""
     n = c.execute('DELETE FROM next_heard WHERE user_id=?', (uid,)).rowcount
+    __import__('listen_texts').clear(c, uid)  # 为你写的听力: the scripts, their lessons and audio go too
     c.commit()
     return {'ok': True, 'removed': n}, 200
 

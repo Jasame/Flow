@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   __import__('survey_service').schema(c)
   __import__('next_service').schema(c)
   __import__('relisten_service').schema(c)
+  __import__('listen_texts').schema(c)  # 每天一段为你写的听力 (the 内测版 only)
   __import__('tts_service').schema(c)
   __import__('tts_service').CONNECT=db  # 声音接力: a sentence made in a thread while the reply travels needs its own connection
   __import__('class_service').schema(c)
