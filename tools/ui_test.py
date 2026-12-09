@@ -875,6 +875,12 @@ def run_device(pw, dev, opts):
         check(dev, '能力 on a tablet: three figures beside the radar, six rows each with 去测 or 重测 56 high, one solid button to a check; the phone\'s button and list are not shown',
               rt['stats'] == 3 and rt['rows'] == 6 and rt['bars'] == 6 and len(rt['go']) == 6 and all(re.fullmatch(r'去测|重测|该测了', t) and h >= 56 for t, h in rt['go'])
               and rt['btn'] and rt['btn'][1] >= 56 and rt['btn'][2].startswith('#/') and rt['beside'] and rt['phone'] == 0, rt)
+        tip = pg.evaluate("() => { const a = document.querySelector('a.rd-next-t'), g = document.querySelector('.rd-h .radar-goals').getBoundingClientRect(); return { href: a && a.getAttribute('href'), tip: a && (a.querySelector('.rd-tip') || {}).textContent, h: a && Math.round(a.getBoundingClientRect().height), goals: Math.round(g.height) }; }")
+        check(dev, '能力 on a tablet: beside the button, the practice suggested for the weakest skill is a link 56 high; 调整目标 56 high too',
+              tip['goals'] >= 56 and (tip['href'] is None or (tip['href'].startswith('#/') and tip['tip'] and tip['h'] >= 56)), tip)
+    else:
+        off = pg.evaluate("() => ['.rd-stats', '.rd-right', '.rd-btn'].filter(s => { const e = document.querySelector(s); return e && e.getClientRects().length; })")
+        check(dev, 'radar: the tablet\'s figures, rows and button are not shown here', off == [] and pg.is_visible('#radarGo'), off)
     pg.click('.rdr-ax.k1'); pg.wait_for_timeout(500)
     check(dev, 'radar: a tap on 「阅读」 on the radar opens the reading check', pg.evaluate('location.hash') == '#/radar/test/reading', pg.evaluate('location.hash'))
     go(pg, '#/radar'); pg.wait_for_timeout(600)
@@ -896,24 +902,107 @@ def run_device(pw, dev, opts):
     # ---- account email, exam word lists, import topic
     # 我的 (B9's batch 1): 账号和隐私 and 帮助 are folds; on #/me both are shut, #/me/account opens its own (the guide's link)
     # A tablet (平板第 5 批, 81-me.js PANE): the list on the left has every group open, no folds, and the row tapped opens in
-    # the column on the right, not in a sheet; 朗读声音 is open there to begin with; a 键盘快捷键 row lists the keys
+    # the column on the right, not in a sheet; 使用习惯 is open there to begin with (it fills the column); a 键盘快捷键 row lists the keys
     go(pg, '#/me'); pg.reload(); settle(pg); pg.wait_for_timeout(300)  # a fold opened earlier stays open while the page lives
     shut = pg.evaluate("() => [...document.querySelectorAll('#view details.me-fold')].map(d => [d.dataset.fold, d.open])")
     box = me_box(pg)
     if dev == 'tablet':
         tb = pg.evaluate("""() => { const p = document.getElementById('mePane'), l = document.querySelector('.me-main').getBoundingClientRect(), r = p.getBoundingClientRect(), on = [...document.querySelectorAll('.me-cols .me-on')];
-          return { title: (p.querySelector('h1,h2') || {}).textContent, on: on.map(e => e.id), right: r.left >= l.right && r.width > l.width, sheet: !document.getElementById('sheet').hidden,
+          return { title: (p.querySelector('h1,h2') || {}).textContent, on: on.map(e => e.id || e.getAttribute('href')), fill: Math.round(100 * (p.firstElementChild ? p.firstElementChild.getBoundingClientRect().bottom : 0) / innerHeight), right: r.left >= l.right && r.width > l.width, sheet: !document.getElementById('sheet').hidden,
             x: [...p.querySelectorAll('button[data-close]')].filter(b => getComputedStyle(b).display !== 'none').length, keys: getComputedStyle(document.getElementById('meKeys')).display !== 'none',
             low: [...document.querySelectorAll('.me-main .grow, .me-side .grow, .me-main .me-tile')].filter(e => e.getBoundingClientRect().height < 56).length, wide: document.documentElement.scrollWidth > innerWidth }; }""")
-        check(dev, 'me on a tablet: the groups all open on the left, 朗读声音 open on the right with its row lit, no sheet and no ✕, rows 56 high',
-              box == '#mePane' and shut == [['account', True], ['help', True]] and pg.is_visible('#chPw') and pg.is_visible('[data-tap="me-guide"]') and tb['title'] == '朗读声音' and tb['on'] == ['meVoice']
+        check(dev, 'me on a tablet: the groups all open on the left, 使用习惯 open on the right with its row lit (the column is not left bare), no sheet and no ✕, rows 56 high',
+              box == '#mePane' and shut == [['account', True], ['help', True]] and pg.is_visible('#chPw') and pg.is_visible('[data-tap="me-guide"]') and tb['title'] == '使用习惯' and tb['on'] == ['#/me/habits'] and tb['fill'] >= 55
               and tb['right'] and not tb['sheet'] and tb['x'] == 0 and tb['keys'] and tb['low'] == 0 and not tb['wide'], (box, shut, tb))
         pg.click('#meKeys'); pg.wait_for_selector('#mePane dl.keys', timeout=4000)
         keys = pg.evaluate("() => [document.querySelector('#mePane h2').textContent, document.querySelectorAll('#mePane dl.keys dt').length, [...document.querySelectorAll('.me-cols .me-on')].map(e => e.id), !document.getElementById('sheet').hidden]")
         check(dev, 'me on a tablet: 键盘快捷键 lists the keys on the right', keys[0] == '键盘快捷键' and keys[1] >= 10 and keys[2] == ['meKeys'] and not keys[3], keys)
+        # only what a row of 我的 opens goes to the column (the shell's owner, 2026-12-09): the same list from the ? key, and a
+        # sheet that is no row's (了解更多) right after a tap on a row that opened nothing, are sheets as everywhere
+        ME_PANE = """() => { const p = document.getElementById('mePane'), sh = document.getElementById('sheet'), a = document.activeElement, t = el => (el.querySelector('#sheetTitle,#paneTitle') || {}).textContent || '';
+          return { pane: t(p), sheet: sh.hidden ? null : t(sh), ids: document.querySelectorAll('#sheetTitle').length, h1: document.querySelectorAll('#view h1').length, on: [...document.querySelectorAll('.me-cols .me-on')].map(e => e.id), act: a ? a.tagName + '#' + a.id : '', field: !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName),
+            nested: !!p.querySelector('[data-nested]'), close: [...p.querySelectorAll('button[data-close]')].filter(b => getComputedStyle(b).display !== 'none').length }; }"""
+        pg.click('#meHabit'); pg.wait_for_selector('#mePane [data-goal]', timeout=4000)
+        pg.keyboard.press('?'); pg.wait_for_timeout(300); q = pg.evaluate(ME_PANE)
+        check(dev, 'me on a tablet: the ? key opens its list as a sheet, the column stays on 每周目标; one #sheetTitle on the page', q['sheet'] == '键盘快捷键' and q['pane'] == '每周目标' and q['on'] == ['meHabit'] and q['ids'] == 1, q)
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+        pg.evaluate("document.getElementById('meMore').onclick = null"); pg.click('#meMore'); pg.evaluate("document.getElementById('mePersInfo').click()"); pg.wait_for_timeout(300); q = pg.evaluate(ME_PANE)
+        check(dev, 'me on a tablet: a sheet that is not a row\'s (了解更多) stays a sheet right after a tap on a row', q['sheet'] == '按我的学习记录推荐' and q['pane'] == '每周目标', q)
+        pg.click('#sheetCard [data-close]'); pg.wait_for_timeout(300); q = pg.evaluate(ME_PANE)
+        check(dev, 'me on a tablet: closing that sheet leaves the column as it was', q['sheet'] is None and q['pane'] == '每周目标' and q['on'] == ['meHabit'], q)
+        # 修改密码 opened by a tap: no field focused (a finger would get the keyboard over the page)
+        pg.click('#chPw'); pg.wait_for_selector('#mePane #cp', timeout=4000); q = pg.evaluate(ME_PANE)
+        check(dev, 'me on a tablet: 修改密码 opens in the column, focus on the column itself (no field), nothing to close', q['pane'] == '修改密码' and not q['field'] and q['act'] == 'DIV#' and q['close'] == 0 and not q['nested'] and q['sheet'] is None, q)
+        # what is opened from inside the column has its 完成, which leads back to the row's own; focus back on the row
+        pg.click('#meRemind'); pg.wait_for_selector('#mePane #rmMailW, #mePane #rmMail', timeout=4000)
+        pg.click('#mePane #rmMailW, #mePane #rmMail'); pg.wait_for_function("() => (document.querySelector('#mePane #paneTitle') || {}).textContent === '每周进度邮件'", timeout=4000); q = pg.evaluate(ME_PANE)
+        check(dev, 'me on a tablet: 每周进度邮件 from inside the column opens there, 提醒 still lit, one button back', q['nested'] and q['close'] == 1 and q['on'] == ['meRemind'] and q['sheet'] is None, q)
+        pg.click('#mePane button[data-close]'); pg.wait_for_function("() => (document.querySelector('#mePane #paneTitle') || {}).textContent === '提醒和每周邮件'", timeout=4000); pg.wait_for_timeout(200); q = pg.evaluate(ME_PANE)
+        check(dev, 'me on a tablet: that button leads back to 提醒和每周邮件, focus on its row', not q['nested'] and q['close'] == 0 and q['act'] == 'BUTTON#meRemind' and q['sheet'] is None, q)
+        # a review, 2026-12-09. An answer that comes late goes under its own row or nowhere: never under the row tapped
+        # since, never a sheet over another page (no time window: the tap itself says where)
+        def late(route):
+            time.sleep(1.2); route.continue_()
+        if pg.query_selector('#meAi'):
+            pg.route('**/api/account/ai*', late)
+            pg.click('#meAi'); pg.wait_for_timeout(150); pg.click('#meHabit'); pg.wait_for_timeout(2000); q = pg.evaluate(ME_PANE)
+            check(dev, 'me on a tablet: AI 用量 still waiting when 每周目标 is tapped: 每周目标 stays, the late answer is dropped', q['pane'] == '每周目标' and q['on'] == ['meHabit'] and q['sheet'] is None and not q['nested'], q)
+            pg.click('#meAi'); pg.wait_for_timeout(150); pg.evaluate("location.hash = '#/practice'"); pg.wait_for_timeout(2000)
+            check(dev, 'me on a tablet: AI 用量 still waiting when the page is left: nothing opens over the other page', pg.evaluate("document.getElementById('sheet').hidden && location.hash === '#/practice'"))
+            pg.unroute('**/api/account/ai*'); go(pg, '#/me'); pg.wait_for_timeout(600)
+        pg.route('**/api/account/list*', late)
+        pg.click('#meSwitch'); pg.wait_for_timeout(150); pg.evaluate("location.hash = '#/'"); pg.wait_for_timeout(2400)
+        check(dev, 'me on a tablet: 切换账号 still waiting when the page changes (as a switch does): no sheet over 今日', pg.evaluate("document.getElementById('sheet').hidden && location.hash === '#/'"))
+        pg.unroute('**/api/account/list*'); go(pg, '#/me'); pg.wait_for_timeout(900)
+        pg.click('#meSwitch'); pg.wait_for_function("() => (document.querySelector('#mePane #paneTitle') || {}).textContent === '切换账号'", timeout=4000); q = pg.evaluate(ME_PANE)
+        check(dev, 'me on a tablet: 切换账号 by its row opens in the column', q['on'] == ['meSwitch'] and q['sheet'] is None, q)
+        # back on 我的: the row opened last is open again, also one that cannot be tapped the moment the page is drawn (邮箱
+        # waits for the account's answer); 修改密码 is not opened by itself
+        if pg.evaluate("!document.getElementById('bindMail').disabled"):
+            pg.click('#bindMail'); pg.wait_for_function("() => /邮箱/.test((document.querySelector('#mePane #paneTitle') || {}).textContent || '')", timeout=4000)
+            go(pg, '#/practice'); pg.wait_for_timeout(300); go(pg, '#/me'); pg.wait_for_timeout(900); q = pg.evaluate(ME_PANE)
+            check(dev, 'me on a tablet: back on 我的 with 邮箱 open last: 邮箱 again, not an empty column', '邮箱' in q['pane'] and q['on'] == ['bindMail'] and q['sheet'] is None, q)
+        pg.click('#chPw'); pg.wait_for_selector('#mePane #cp', timeout=4000)
+        go(pg, '#/practice'); pg.wait_for_timeout(300); go(pg, '#/me'); pg.wait_for_timeout(900); q = pg.evaluate(ME_PANE)
+        check(dev, 'me on a tablet: back on 我的 with 修改密码 open last: 使用习惯, not the password form again', q['pane'] == '使用习惯' and q['on'] == [''], q)
+        # 使用习惯 on the right: a heading of the column (the page keeps one h1), every switch 56 to tap, and its row on the
+        # left says what is chosen now
+        pg.click('.me-side a[href="#/me/habits"]'); pg.wait_for_selector('#mePane .hb-grid', timeout=4000); q = pg.evaluate(ME_PANE)
+        hb = pg.evaluate("""() => { const row = () => document.querySelector('.me-side a[href="#/me/habits"] .v').textContent, was = row();
+          const low = [...document.querySelectorAll('#mePane button, #mePane a')].filter(b => b.getClientRects().length).map(b => { const x = getComputedStyle(b, '::after'), more = x.content !== 'none' && x.position === 'absolute' ? -(parseFloat(x.top) || 0) - (parseFloat(x.bottom) || 0) : 0;
+            return [b.textContent.trim().slice(0, 8), Math.round(b.getBoundingClientRect().height + more)]; }).filter(x => x[1] < 56);
+          document.querySelector('#mePane [data-hb=look][aria-checked=false]').click(); const now = row();
+          document.querySelector('#mePane [data-hb=look][data-v=std]').click(); return { was, now, back: row(), low }; }""")
+        check(dev, 'me on a tablet: 使用习惯 opens on the right under one h1, its switches 56 to tap', q['pane'] == '使用习惯' and q['h1'] == 1 and q['sheet'] is None and pg.evaluate('location.hash') == '#/me' and not hb['low'], (q, hb['low']))
+        check(dev, 'me on a tablet: 显示 changed on the right, the row on the left says so at once', hb['was'] != hb['now'] and hb['back'] == hb['was'], hb)
+        # the groups are headings there: not a Tab stop, and a click does not fold them
+        pg.evaluate("document.querySelector('#meFold-help summary').click()")
+        fs = pg.evaluate("() => [...document.querySelectorAll('#view details.me-fold')].map(d => [d.open, d.querySelector('summary').getAttribute('tabindex')])")
+        check(dev, 'me on a tablet: the groups stay open, their headings are no Tab stop', fs == [[True, '-1'], [True, '-1']], fs)
+        # turned with a form half filled in: nothing is drawn again; at a phone's width the form goes on in a sheet
+        vp = pg.viewport_size
+        pg.click('#chPw'); pg.wait_for_selector('#mePane #cp', timeout=4000); pg.fill('#cp [name=old]', 'old one'); pg.fill('#cp [name=new]', 'half typed'); pg.focus('#cp [name=new]')
+        typed = "() => { const f = document.getElementById('cp'), a = document.activeElement; return f ? [f.old.value, f.new.value, a ? a.name || '' : '', f.closest('#mePane') ? 'column' : f.closest('#sheetCard') ? 'sheet' : '?'] : null; }"
+        pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(500); t1 = pg.evaluate(typed)
+        pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(600); t2 = pg.evaluate(typed); q = pg.evaluate(ME_PANE)
+        pg.set_viewport_size(vp); pg.wait_for_timeout(600); t3 = pg.evaluate(typed); q3 = pg.evaluate(ME_PANE); forms = pg.evaluate("document.querySelectorAll('#cp').length")
+        check(dev, 'me on a tablet: wide again with that sheet open: the same form is back in the column with what was typed, no sheet, one form on the page',
+              t3 == ['old one', 'half typed', 'new', 'column'] and q3['sheet'] is None and q3['pane'] == '修改密码' and forms == 1, (t3, q3, forms))
+        # narrow once more: the sheet closed, a row tapped opens its sheet as on a phone (not lost to a column that is not there)
+        pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(600)
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(400); pg.click('#meHabit'); pg.wait_for_timeout(500); narrow = pg.evaluate(ME_PANE)
+        pg.set_viewport_size(vp); pg.wait_for_timeout(600); q3 = pg.evaluate(ME_PANE)
+        fs = pg.evaluate("() => [...document.querySelectorAll('#view details.me-fold')].map(d => d.open)")
+        check(dev, 'me on a tablet: turned sideways with 修改密码 half filled in: the same column, what was typed and the cursor kept', t1 == ['old one', 'half typed', 'new', 'column'], t1)
+        check(dev, 'me on a tablet: narrowed to a phone\'s width: the form goes on in a sheet with what was typed, one #sheetTitle', t2 == ['old one', 'half typed', 'new', 'sheet'] and q['sheet'] == '修改密码' and q['ids'] == 1, (t2, q))
+        check(dev, 'me on a tablet: still narrow, a row tapped opens its sheet as on a phone', narrow['sheet'] == '每周目标' and narrow['pane'] == '', narrow)
+        check(dev, 'me on a tablet: wide again with that sheet open: the sheet stays, the groups are open and the column is filled behind it',
+              q3['sheet'] == '每周目标' and fs == [True, True] and q3['pane'] != '' and q3['ids'] == 1, (fs, q3))
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
+        check(dev, 'me on a tablet: that sheet closed, the column is there', pg.evaluate("document.getElementById('sheet').hidden") and pg.evaluate(ME_PANE)['pane'] != '')
     else:
         check(dev, 'me: 账号和隐私 and 帮助 are two folds, shut until tapped', shut == [['account', False], ['help', False]] and not pg.is_visible('#chPw'), shut)
-        check(dev, 'me: no column on the right, no 键盘快捷键 row', box == '#sheetCard' and not pg.is_visible('#meKeys'), box)
+        check(dev, 'me: no column on the right, no 键盘快捷键 row', box == '#sheetCard' and not pg.is_visible('#meKeys') and not pg.is_visible('#mePane'), box)
         pg.click('#meFold-help summary'); pg.wait_for_timeout(300)
         check(dev, 'me: a tap on 帮助 opens it in place', pg.is_visible('[data-tap="me-guide"]') and not pg.is_visible('#chPw'))
     go(pg, '#/me/account'); pg.wait_for_function("() => !document.querySelector('#acctEmail .spin')", timeout=5000)
@@ -5100,7 +5189,7 @@ def progress_run(pw):
                     pg.click('#meRemind'); pg.wait_for_selector(box + ' #rmMail', timeout=4000)
                     two = pg.evaluate("b => [...document.querySelectorAll(b + ' .grow .t')].map(t => t.textContent)", box)
                     pg.click(box + ' #rmMail'); pg.wait_for_timeout(250)
-                    title = pg.evaluate("(document.getElementById('sheetTitle') || {}).textContent")
+                    title = pg.evaluate("b => (document.querySelector(b + ' #sheetTitle, ' + b + ' #paneTitle') || {}).textContent", box)  # the column's heading is #paneTitle
                     pg.keyboard.press('Escape')
                     check(dev, f'{tag}: 我的 → 提醒和每周邮件 says how the mail stands and opens 每天提醒 and 每周进度邮件, the second its switch', '提醒和每周邮件' in row and '绑定邮箱' in row and two == ['每天提醒', '每周进度邮件'] and title == '每周进度邮件', (row, two, title))
                 check(dev, f'{tag}: no page errors', not errors, errors[:3])
