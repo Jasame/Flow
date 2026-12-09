@@ -2123,3 +2123,10 @@
   - #734 CI：网站测试放回 MSI（撤回 #733，runner 已挂 tmpfs）（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48092828848
+
+### b260 · 2026-12-09 11:06
+- main `ad6be80`，构建 `3dbb3b0`
+- 新合并的 PR（自 b259 起）：
+  - #737 界面测试：预加载检查改点一篇还没请求过的材料（修 12-09 起 ui 2/6 失败）（测试）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48218193772
