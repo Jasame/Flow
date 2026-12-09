@@ -89,8 +89,34 @@ ACCENTS = ('us', 'uk')
 WORD_IMG_DIR = WORD_AUDIO_DIR.parent / 'words-img'
 IMG_SIZES = ('512', 'thumb')
 IMG_NAME = re.compile(r'[a-z][a-z-]{0,39}')
+PIC_KINDS = ('word', 'phrase')  # cards that show a picture: words, and phrases of 2 to 6 words (ice cream, account for)
 IMG_WHY = ('wrong', 'unclear', 'upsetting', 'other')  # 「这张图不合适」: 画的不是这个词 / 看不出画的是什么 / 让人不舒服 / 其他
 IMG_FLAG_DAY = 30  # marks a learner can make in 24 hours
+
+
+def pic_name(text):
+    """The name a word's or a phrase's picture and animation go by: the file (512/<name>.webp), index.tsv, the URL, a
+    learner's 「这张图不合适」 and the console's takedown. Lower case, a space or a slash a hyphen, an apostrophe dropped
+    (A0 12-09; B7's pictures from the 11th set are named so): account for → account-for, his/her → his-her, o'clock →
+    oclock, per capita → per-capita. A word's name is the word itself. 50-words.js picFile is the same rule
+    (tests/test_word_images.py checks they agree, and that no two of the dictionary's entries get one name but ice
+    cream and ice-cream, the same thing)."""
+    return re.sub(r"['\u2019]", '', re.sub(r'[ /]', '-', str(text or '').lower()))
+
+
+_PIC_ENTRY = {}
+
+
+def pic_entry(name):
+    """The dictionary entry a picture's name stands for (account-for → account for), for the console's line; the name
+    itself when it is one."""
+    d = nx.dictionary()
+    if name in d:
+        return name
+    if _PIC_ENTRY.get('n') != len(d):
+        _PIC_ENTRY.update(n=len(d), map={pic_name(k): k for k in d if pic_name(k) != k})
+    return _PIC_ENTRY['map'].get(name, name)
+
 
 _BOOK = None
 _DATA = None
@@ -539,10 +565,11 @@ def word_anim_index():
 def shown_media(norm):
     """(version, kind) of what a word card shows on its back: 'anim' when the word has an animation (it comes first),
     else 'img' for its picture; None when neither."""
-    a = word_anim_index().get(norm) if anim_on() else None
+    name = pic_name(norm)
+    a = word_anim_index().get(name) if anim_on() else None
     if a:
         return a[0], 'anim'
-    v = image_index().get(norm) if images_on() else None
+    v = image_index().get(name) if images_on() else None
     return (v, 'img') if v else None
 
 
@@ -576,7 +603,7 @@ def word_image(c, r, meaning):
     """{w, v, k} when this word card shows a picture (k 'img') or an animation (k 'anim', it comes first): on, the word in the index, the card showing the dictionary's meaning
     (the picture was checked against it: a card saved with a meaning of its own may mean another sense), not taken down
     in the console, not marked 「这张图不合适」 by this learner. None otherwise."""
-    if r['kind'] != 'word' or not images_on():
+    if r['kind'] not in PIC_KINDS or not images_on():
         return None
     norm = r['norm'] or ''
     if not shown_media(norm):
@@ -597,11 +624,12 @@ def word_media(c, uid, norm):
     m = shown_media(norm)
     if not m:
         return None
+    name = pic_name(norm)  # hidden and marked by its picture's name (account-for), as the page sends it back
     if c is not None and c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=? UNION ALL '
                                    'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
-                                   (norm, uid or 0, norm)).fetchone():
+                                   (name, uid or 0, name)).fetchone():
         return None
-    return {'w': norm, 'v': m[0], 'k': m[1]}
+    return {'w': name, 'v': m[0], 'k': m[1]}
 
 
 def lookup_more(c, uid, lemma, held=False):
@@ -659,7 +687,8 @@ def flag_image(c, uid, data):
     if not images_on():
         return {'error': '接口不存在'}, 404
     norm, why = data.get('w'), data.get('why')
-    if not isinstance(norm, str) or not IMG_NAME.fullmatch(norm) or why not in IMG_WHY:
+    norm = pic_name(norm) if isinstance(norm, str) else None  # the picture's name; a phrase as typed gives the same
+    if not norm or not IMG_NAME.fullmatch(norm) or why not in IMG_WHY:
         return {'error': '参数不正确'}, 400
     if not shown_media(norm):
         return {'error': '这张图已经没有了'}, 404
@@ -677,7 +706,8 @@ def flag_image(c, uid, data):
 def unflag_image(c, uid, data):
     """放回: the learner's mark taken back (the row goes, note and all)."""
     norm = data.get('w')
-    if not isinstance(norm, str) or not IMG_NAME.fullmatch(norm):
+    norm = pic_name(norm) if isinstance(norm, str) else None
+    if not norm or not IMG_NAME.fullmatch(norm):
         return {'error': '参数不正确'}, 400
     c.execute('DELETE FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, norm))
     c.commit()
@@ -689,10 +719,11 @@ def image_marked(c, uid, norm):
     takes the mark away, even after the picture was taken down for everyone or left the index (v is '' then)."""
     if not images_on() or not norm:
         return None
-    if not c.execute('SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, norm)).fetchone():
+    name = pic_name(norm)
+    if not c.execute('SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, name)).fetchone():
         return None
-    m = shown_media(norm)
-    return {'w': norm, 'v': m[0] if m else '', 'k': m[1] if m else 'img'}
+    m = shown_media(name)
+    return {'w': name, 'v': m[0] if m else '', 'k': m[1] if m else 'img'}
 
 
 def image_reports(c, since=None, limit=200):
@@ -710,7 +741,7 @@ def image_reports(c, since=None, limit=200):
         h = hidden.get(norm)
         m = shown_media(norm)
         out.append({'norm': norm, 'v': m[0] if m else '', 'kind': m[1] if m else '', 'users': users, 'last': last, 'why': why, 'notes': notes,
-                    'hidden': bool(h), 'hidden_why': h[0] if h else '', 'meaning': (nx.dictionary().get(norm) or {}).get('meaning', '')[:80]})
+                    'hidden': bool(h), 'hidden_why': h[0] if h else '', 'meaning': (nx.dictionary().get(pic_entry(norm)) or {}).get('meaning', '')[:80]})
     return out
 
 
@@ -886,7 +917,7 @@ def card_out(r, now=None, level=None, rich=False, c=None):
     out['meaning_ai'] = len(out['meaning'][:n].encode('utf-16-le')) // 2  # the page marks that part AI生成 (counted as a page counts)
     if r['kind'] == 'word' and not n and nx.dict_copy(r['norm'], out['meaning']):
         out['meaning_dict'] = True  # the dictionary's meaning: the card offers 「这条不对」 on it (释义准确率)
-    if r['kind'] == 'word' and not held:  # 单词插图 (the 内测版): the back of the card and the word list's small picture
+    if r['kind'] in PIC_KINDS and not held:  # 单词插图: the back of the card and the word list's small picture (a phrase's too)
         out['image'] = word_image(c, r, out['meaning'])
         tr = tile_roots(r['norm'])
         if tr:
@@ -1753,7 +1784,7 @@ def detail(c, uid, cid):
     hist = [dict(h) for h in c.execute('SELECT rating, created, mode FROM next_reviews WHERE card=? AND user_id=? ORDER BY created', (cid, uid))]
     return {'card': card_out(r, level=_level(c, uid), rich=True, c=c), 'history': hist, 'retention': _retention(c, uid),
             'marked': marked_extras(c, uid, r['norm']) if r['kind'] == 'word' else [],
-            'image_marked': image_marked(c, uid, r['norm']) if r['kind'] == 'word' else None}, 200
+            'image_marked': image_marked(c, uid, r['norm']) if r['kind'] in PIC_KINDS else None}, 200
 
 
 # ---------- reading: words before and after ----------

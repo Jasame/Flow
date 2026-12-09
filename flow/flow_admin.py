@@ -147,7 +147,8 @@ def word_images_post(c, path, data, op, who):
     import vocab_service as vs
     vs.schema(c)
     norm = data.get('w')
-    if not isinstance(norm, str) or not vs.IMG_NAME.fullmatch(norm):
+    norm = vs.pic_name(norm) if isinstance(norm, str) else None  # the picture's name (account-for), as the list gives it
+    if not norm or not vs.IMG_NAME.fullmatch(norm):
         return {'error': '参数不正确'}, 400
     if path.endswith('take-down'):
         why = re.sub(r'\s+', ' ', str(data.get('why') or '')).strip()

@@ -287,6 +287,91 @@ class ConsoleTests(WordImageBase):
         self.assertEqual(self.call('/lookup-flagged')[0], 200)
 
 
+class PhraseNameTests(WordImageBase):
+    """词组的配图 (A0 12-09): a picture goes by one name everywhere — lower case, a space or a slash a hyphen, an
+    apostrophe dropped — in index.tsv and the files (B7's 11th set), the URL the page asks for, a learner's mark and the
+    console's takedown; a phrase card (2 to 6 words) shows its picture as a word card does."""
+    A0 = {'account for': 'account-for', 'his/her': 'his-her', "o'clock": 'oclock', 'per capita': 'per-capita'}
+
+    def add_picture(self, name):
+        img = vs.WORD_IMG_DIR
+        for size in vs.IMG_SIZES:
+            (img / size / f'{name}.webp').write_bytes(WEBP)
+        with open(img / 'index.tsv', 'a', encoding='utf-8') as f:
+            f.write(f'{name}\t5555aaaa55\n')
+        vs._WI.update(mtime=None)
+
+    def test_the_rule(self):
+        for text, name in {**self.A0, "o''clock": 'oclock', 'O’Clock': 'oclock', 'Ice Cream': 'ice-cream', 'ice-cream': 'ice-cream',
+                           'and/or': 'and-or', 'apple': 'apple', '': ''}.items():
+            self.assertEqual(vs.pic_name(text), name, text)
+            self.assertEqual(vs.pic_name(name), name)  # a name stays itself
+        self.assertEqual(vs.pic_name(nx._norm('his/her')), 'his-her')  # a card's norm (his her) gives the same name
+
+    def test_the_page_uses_the_same_rule(self):
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        import subprocess
+        js = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
+        line = next(x for x in js.splitlines() if x.strip().startswith('const picFile = '))
+        cases = [*self.A0, "o''clock", 'O’Clock', 'Ice Cream', 'ice-cream', 'and/or', 'apple', "y''all", 'In Spite Of']
+        prog = line + f'\nconsole.log(JSON.stringify({json.dumps(cases)}.map(picFile)));'
+        got = json.loads(subprocess.run(['node', '-e', prog], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(got, [vs.pic_name(x) for x in cases])
+        self.assertIn('encodeURIComponent(picFile(p.w))', js)  # both URLs: the picture's and the animation's
+        self.assertEqual(js.count('encodeURIComponent(picFile(p.w))'), 2)
+        self.assertIn("const picOf = c => c && (c.kind === 'word' || c.kind === 'phrase') && c.image;", js)
+        self.assertNotIn("c.kind === 'word' && c.image", js)  # every picture place goes through picOf
+        walk = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '27-walk.js').read_text(encoding='utf-8')
+        self.assertIn('p = picOf(c) && picOn() ? c.image : null', walk)
+
+    def test_every_dictionary_entry_gets_a_name_the_server_takes_and_only_ice_cream_shares_one(self):
+        names = {}
+        for k in nx.dictionary():
+            n = vs.pic_name(k)
+            self.assertTrue(vs.IMG_NAME.fullmatch(n), (k, n))
+            names.setdefault(n, []).append(k)
+        # a phrase and a hyphenated word that are one thing share one picture; any other pair would need B7 to tell
+        # them apart before drawing either
+        self.assertEqual({n: sorted(ks) for n, ks in names.items() if len(ks) > 1}, {'ice-cream': ['ice cream', 'ice-cream']})
+        for text, name in self.A0.items():
+            self.assertEqual(vs.pic_entry(name), next(k for k in nx.dictionary() if vs.pic_name(k) == name), text)
+
+    def test_a_phrase_card_shows_its_picture_and_is_marked_and_taken_down_by_its_name(self):
+        self.add_picture('account-for')
+        cid = nx.save_card(self.c, 1, {'text': 'account for'})[0]['card']['id']
+        r = self.c.execute('SELECT * FROM next_cards WHERE id=?', (cid,)).fetchone()
+        self.assertEqual((r['kind'], r['norm']), ('phrase', 'account for'))
+        self.c.execute("UPDATE next_cards SET meaning=? WHERE id=?", (nx.dictionary()['account for']['meaning'], cid)); self.c.commit()
+        self.assertEqual(self.card(word='account for')['image'], {'w': 'account-for', 'v': '5555aaaa55', 'k': 'img'})
+        self.assertIsNotNone(vs.word_image_file('512', 'account-for', self.c))
+        self.assertIsNone(vs.word_image_file('512', 'account for', self.c))  # the URL carries the name, nothing else
+        # 这张图不合适 with the name the page has (and with the phrase as typed: the same row), 放回 the same
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'account-for', 'why': 'wrong'})[1], 200)
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'Account for', 'why': 'unclear'})[1], 200)
+        self.assertEqual([r[0] for r in self.c.execute('SELECT norm FROM vocab_image_flags WHERE user_id=1')], ['account-for'])
+        self.assertIsNone(self.card(word='account for')['image'])
+        self.assertEqual(vs.detail(self.c, 1, cid)[0]['image_marked'], {'w': 'account-for', 'v': '5555aaaa55', 'k': 'img'})
+        self.assertEqual(vs.lookup_more(self.c, 1, 'account for').get('image_marked'), {'w': 'account-for', 'v': '5555aaaa55', 'k': 'img'})
+        self.assertEqual(vs.unflag_image(self.c, 1, {'w': 'account-for'})[1], 200)
+        self.assertEqual(self.card(word='account for')['image']['w'], 'account-for')
+        # 查词 shows it too; the console's list names the phrase's meaning; a takedown hides it for everyone
+        self.assertEqual(vs.lookup_more(self.c, 2, 'account for')['image'], {'w': 'account-for', 'v': '5555aaaa55', 'k': 'img'})
+        vs.flag_image(self.c, 2, {'w': 'account-for', 'why': 'wrong'})
+        item = next(x for x in vs.image_reports(self.c) if x['norm'] == 'account-for')
+        self.assertEqual(item['meaning'], nx.dictionary()['account for']['meaning'][:80])
+        self.assertEqual(flow_admin.word_images_post(self.c, '/word-images/take-down', {'w': 'account for', 'why': '画错了'}, {'email': BOSS, 'role': 'admin'}, BOSS)[1], 200)
+        self.assertIsNone(self.card(word='account for')['image'])
+        self.assertIsNone(vs.word_image_file('512', 'account-for', self.c))
+
+    def test_a_sentence_card_never_shows_one(self):
+        self.add_picture('i-like-it-very-much-indeed-today')
+        nx.save_card(self.c, 1, {'text': 'I like it very much indeed today'})
+        r = self.c.execute("SELECT * FROM next_cards WHERE user_id=1 AND kind='sentence'").fetchone()
+        self.assertIsNotNone(r)
+        self.assertNotIn('image', vs.card_out(r, rich=True, c=self.c))
+
+
 class NudgeTests(unittest.TestCase):
     """关了单词插图的学员答错一个有图的词: one small line on the back (a learner's idea), at most weekly, never after 不再提示."""
     SRC = Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next'
@@ -294,7 +379,7 @@ class NudgeTests(unittest.TestCase):
     def test_the_line_is_shown_only_when_it_should_be(self):
         words = (self.SRC / '50-words.js').read_text(encoding='utf-8')
         body = words[words.index('function picNudgeHTML'):words.index('function bindPic')]
-        self.assertIn("if (!missed || !c || c.kind !== 'word' || !c.image || !picHere() || picOn()) return '';", body)
+        self.assertIn("if (!missed || !picOf(c) || !picHere() || picOn()) return '';", body)
         self.assertIn('PIC_NUDGE.off', body); self.assertIn('Date.now() - at < PIC_NUDGE.gap', body)
         self.assertIn('gap: 7 * 864e5', words)  # a week
         self.assertIn('setPic(true)', words[words.index('function bindPic'):])
