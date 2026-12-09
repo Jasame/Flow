@@ -782,10 +782,12 @@ def sweep(now=None):
 
 
 def audio_file(uid, name):
-    """The learner's lesson file for /audio/listen/<name> (.m4a or .mp4), or None."""
+    """The learner's lesson file for /audio/listen/<name> (.m4a or .mp4), or None (a lesson, or a script of listen_texts)."""
     if not uid or not NAME.fullmatch(name or ''):
         return None
     f = folder(uid) / (name[:-4] + '.m4a')
+    if not f.is_file():
+        f = folder(uid) / 'pt' / f.name  # 为你写的听力 (listen_texts): kept 7 days, apart from prune's 3
     return f if f.is_file() else None
 
 
@@ -875,11 +877,13 @@ def _make_missing(uid, key, needs):
 
 
 def session(c, uid, query, wait=False):
-    """GET /api/next/listen-session?minutes=10|20[&next=1] (按场景学 phase 1, the 内测版 only)."""
+    """GET /api/next/listen-session?minutes=10|20[&next=1] (按场景学 phase 1, the 内测版 only), or ?lesson=pt-… (listen_texts)."""
     if not nx.phase1():
         return nx.PHASE1_OFF
     if not uid:
         return {'error': '登录后才能用随身听'}, 401
+    if (query.get('lesson') or [''])[0]:  # 为你写的听力 (listen_texts): pt-<uid>-<YYYYMMDD>, the learner's own only
+        return __import__('listen_texts').session(c, uid, query['lesson'][0], wait)
     try:
         minutes = int((query.get('minutes') or ['10'])[0])
     except ValueError:
@@ -991,12 +995,15 @@ def heard(c, uid, lesson_id, played, share=0.6):
             got = sum(max(0.0, min(b, it['end']) - max(a, it['start'])) for a, b in spans)
             if got <= 0 or length <= 0:
                 continue
-            # a learner's own article: counted as one 'own' row without its id (nothing of an import is kept there)
-            key = ('words', it['card']) if it.get('card') else ('own', None) if it.get('own') else ('listen', it['pack']) if it.get('pack') else None
-            if not key:
-                continue
-            row = found.setdefault(key, {'kind': key[0], **({} if key[0] == 'own' else {'card' if key[0] == 'words' else 'pack': key[1]}),
-                                         'count': 0, 'seconds': 0.0})
-            row['count'] += int(min(got, length) >= share * length)
-            row['seconds'] += min(got, length)
+            # a learner's own article: counted as one 'own' row without its id (nothing of an import is kept there);
+            # a sentence of a script written for the learner (listen_texts): each due word in it ('cards')
+            keys = [('words', k) for k in it['cards']] if it.get('cards') else [
+                ('words', it['card']) if it.get('card') else ('own', None) if it.get('own') else ('listen', it['pack']) if it.get('pack') else None]
+            for key in keys:
+                if not key:
+                    continue
+                row = found.setdefault(key, {'kind': key[0], **({} if key[0] == 'own' else {'card' if key[0] == 'words' else 'pack': key[1]}),
+                                             'count': 0, 'seconds': 0.0})
+                row['count'] += int(min(got, length) >= share * length)
+                row['seconds'] += min(got, length)
     return [{**r, 'seconds': int(round(r['seconds']))} for r in found.values()][:MOST_HEARD]

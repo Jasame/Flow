@@ -2418,6 +2418,8 @@ def get(c, uid, path, q):
         return __import__('sounds').listing(), 200
     if path.startswith('/api/next/dictation'):  # 听写三级 (skills_service; the 内测版 only)
         return __import__('skills_service').dictation_get(c, uid, path, q)
+    if path == '/api/next/listen/today':  # 每天一段为你写的听力 (listen_texts; the 内测版 only)
+        return __import__('listen_texts').today_api(c, uid)
     if path == '/api/next/listen-session':  # 随身听: one lesson as one audio file with its chapters (listen_mix; 内测版 only)
         return __import__('listen_mix').session(c, uid, q)
     if path == '/api/next/history' or path.startswith('/api/next/history/'):  # 练习记录: the learner's own (history_service)
@@ -2672,6 +2674,8 @@ def post(c, uid, path, data):
         return __import__('exam_sprint').set_goal(c, uid, data)
     if path == '/api/next/weekly-mail':
         return __import__('progress_service').post(c, uid, path, data)
+    if path == '/api/next/listen/today/flag':  # 为你写的听力: 「这段有问题」 (listen_texts; the 内测版 only)
+        return __import__('listen_texts').flag(c, uid, data)
     if path in ('/api/next/listen/heard', '/api/next/listen/heard/clear'):  # 听过: what 随身听 played (relisten_service)
         if not phase1():
             return PHASE1_OFF

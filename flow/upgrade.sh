@@ -291,6 +291,7 @@ FLOW_FILES=(
   learning_service.py
   lexicon_service.py
   listen_mix.py
+  listen_texts.py
   listen_words.py
   loop_service.py
   mail_layout.py
