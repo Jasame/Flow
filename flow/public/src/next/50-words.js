@@ -339,7 +339,7 @@
     const pages = Math.max(1, Math.ceil(list.total / list.per));
     // nothing found: say what was searched, and a way out (清除搜索; with a filter on, the search across all of them) (语流 B9)
     const FILT = { word: '单词', phrase: '表达', mistake: '错题', new: '待学', learning: '在学', known: '记得' };
-    const none = q ? `没找到「${esc(q)}」${f && FILT[f] ? `（只在「${FILT[f]}」里找了）` : ''}。可以换个写法，或者搜中文意思。` : { word: '还没有单词。选一本词书，或者读文章时点词收藏。', phrase: '还没有收藏的表达。读文章时选中一段文字，或在「地道表达」里点 ☆。',
+    const none = q ? `没找到「${esc(q)}」${f && FILT[f] ? `（只在「${FILT[f]}」里找了）` : ''}。可以换个写法，或者搜中文意思。` : { new: '没有待学的词：词书里的新词都开始学了。', learning: '没有正在学的词。', known: '还没有记得的词：复习得越久，记得的越多。', word: '还没有单词。选一本词书，或者读文章时点词收藏。', phrase: '还没有收藏的表达。读文章时选中一段文字，或在「地道表达」里点 ☆。',
       mistake: '还没有错题。理解题答错、写作和口语里被改出的错误，都会自动收进来。' }[f] || '还没有单词。选一本词书，或者学一篇材料时点词收藏。';
     const sub = c => c.source === 'mistake' ? '错题 · ' + ({ fix: '改错', question: '理解题', sound: '发音' }[c.kind] || '') + (c.context ? ' · ' + esc(c.context) : '')
       // all AI's: the mark first, as a long line is cut at its end; only the text's gloss before the dictionary's: right after it
@@ -399,10 +399,8 @@
     const pane = document.getElementById('wdPane'); if (!pane || !WD.sel) return;
     wordPane.tok = null; WD.sel = 0; wordMark();
     document.body.classList.remove('wide-wopen'); pane.hidden = true; pane.innerHTML = '';
-    if (!view.querySelector('.wd-split')) {
-      if (!popped && history.state && history.state.wd) history.back();
-      window.scrollTo(0, WD.y);
-    }
+    if (!popped && history.state && history.state.wd) history.back();  // the entry the open word pushed (upright, or before a turn)
+    if (!view.querySelector('.wd-split')) window.scrollTo(0, WD.y);
   }
   function wordStep(d) {
     const rows = wordRows(); if (!rows.length) return;
@@ -413,7 +411,7 @@
   }
   window.addEventListener('popstate', () => { if (WD.sel && document.getElementById('wdPane')) wordPaneShut(true); });
   document.addEventListener('keydown', e => {
-    if (!document.body.classList.contains('wide-wtab') || !document.getElementById('wdPane') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.defaultPrevented || !document.body.classList.contains('wide-wtab') || !document.getElementById('wdPane') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable) || document.body.classList.contains('sheet-open')) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); wordStep(e.key === 'ArrowDown' ? 1 : -1); }
     else if (e.key === 'Escape' && WD.sel) { e.preventDefault(); wordPaneShut(); }
@@ -428,12 +426,13 @@
     if (Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) / 2) wordStep(dx < 0 ? 1 : -1);
   }, { passive: true });
   // turned between sideways and upright: the page laid out again for the other way, the same word open
-  TABLET_WIDE.addEventListener('change', () => {
+  // (the history entry of an open word stays: upright it is not pushed twice, and closing the word takes it back either way)
+  const wdTurn = () => {
     if (!document.body.classList.contains('wide-wtab') || !WD.st || !document.getElementById('wdPane')) return;
     const sel = WD.sel, after = WD.after, st = WD.st;
-    if (history.state && history.state.wd) history.replaceState(null, '');
     vocabView(st.q, st.page, st.f).then(() => { if (sel) wordPane(sel, after); }).catch(() => {});
-  });
+  };
+  if (TABLET_WIDE.addEventListener) TABLET_WIDE.addEventListener('change', wdTurn); else if (TABLET_WIDE.addListener) TABLET_WIDE.addListener(wdTurn);  // Safari before 14
 
   // Memory curve: recall chance from the last review onwards, with today and the target retention marked.
   function curveSVG(c, retention) {
