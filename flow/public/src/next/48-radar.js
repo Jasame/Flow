@@ -99,7 +99,8 @@
       return d.change === 'same' ? '<span class="tiny">差不多</span>' : 'change' in d ? radarMove(d, delta) || '—' : delta ? `<span class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : ''}${delta}</span>` : delta === 0 ? '0' : '—'; };
     return `<div class="rd-right"><section class="rd-card rd-six" aria-labelledby="rdSixH"><div class="rd-h"><h2 id="rdSixH">六项</h2><a class="radar-goals" href="#/radar/goals" data-tap="radar-goals">调整目标 ›</a></div>${rows}</section>
       ${moved ? `<section class="rd-card rd-moves" aria-labelledby="rdMoveH"><h2 class="rd-k" id="rdMoveH">和上次比</h2><div class="rd-mv">${r.dims.map(d => `<div><span>${esc(d.label)}</span><b>${move(d)}</b></div>`).join('')}</div></section>` : ''}
-      <section class="rd-card rd-next"><div class="rd-next-t"><b>${gap ? `先补${esc(gap.label)}` : head}</b><span>${gap ? `离目标最远 · 约 ${RADAR_MIN[gap.id]} 分钟` : '每项 3–8 分钟，可以分几次测。'}</span></div>
+      <section class="rd-card rd-next">${gap ? `<a class="rd-next-t" href="${gap.href}"><b>先补${esc(gap.label)}</b><span>离目标最远 · 约 ${RADAR_MIN[gap.id]} 分钟</span><span class="rd-tip">${esc(gap.tip)}</span></a>`
+        : `<div class="rd-next-t"><b>${head}</b><span>每项 3–8 分钟，可以分几次测。</span></div>`}
         <a class="rd-btn" href="${gap ? DIM_TEST[gap.id] : '#/radar/test'}" data-tap="radar-go">${gap ? `去测${esc(gap.label)}` : goText}</a></section></div>`;
   }
   async function radarView() {

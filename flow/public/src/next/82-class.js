@@ -41,10 +41,11 @@
   }
   async function classSheet(code) {
     if (!S.user) return needLogin('登录后才能加入班级');
+    const open = meSheetLater(code && '#meClass');  // 我的's row on a tablet: its column, if that is still wanted when the answer is here; the invite link asks for that row (81-me.js)
     let k = S.myClass;
     try { k = await api('/api/next/class'); S.myClass = k; } catch (e) { if (!k) return toast(e.message); }
-    if (k.member) return classMemberSheet(k);
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">加入班级</h2>
+    if (k.member) return classMemberSheet(k, open);
+    open(`<div class="stack"><h2 class="h2" id="sheetTitle">加入班级</h2>
       <p class="small">${consentLine('老师给你邀请码，加入后老师能看到全班的学习情况，但看不到你一个人的。',  // i18n: keep (consent)
         'Your teacher gives you the invite code. After you join, they see how the class is doing, but nothing about you alone.')}</p>${classTerms(k.min)}
       <form id="clsF" class="stack" novalidate><div class="code-row"><label class="field">邀请码<input name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="6 位，字母和数字" value="${esc(code || '')}" required></label>
@@ -189,9 +190,9 @@
       };
     });
   }
-  function classMemberSheet(k) {
+  function classMemberSheet(k, open) {
     const m = k.member;
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">我的班级</h2>
+    (open || meSheet)(`<div class="stack"><h2 class="h2" id="sheetTitle">我的班级</h2>
       <div class="card sunk cls-found"><b data-zh>${esc(m.name)}</b><span class="small muted">${zhEn(`老师 ${esc(m.teacher || '还没有指定')} · ${esc(m.joined)} 加入`,  // i18n: keep
         `${m.teacher ? `Teacher <span translate="no">${esc(m.teacher)}</span>` : 'No teacher yet'} · joined ${m.joined ? dayMonth(m.joined, true) : ''}`)}</span></div>
       ${m.active ? '' : '<p class="small">这个班级已经停用：老师不再看到汇总。你可以退出。</p>'}${m.active && phase1On() && m.week !== undefined ? classWeekMember(m, k.min) : ''}${m.active && phase1On() && m.show ? classShowSetting(m.show) : ''}${classTerms(k.min)}

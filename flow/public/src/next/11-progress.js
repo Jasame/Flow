@@ -100,7 +100,7 @@
   }
   function weeklyMailSheet() {
     const p = S.home && S.home.stats && S.home.stats.progress, m = mailState() || { on: true, email: false };
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">每周进度邮件</h2>
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">每周进度邮件</h2>
       <p class="small">每周日晚上 8 点，把这周的进步发到你绑定的邮箱：记住的新词、学完的文章、做题正确率和每周目标。这周没学的话，会提醒你一下；连着几周没学就不再发。</p>
       ${m.email ? `<div class="chips" role="radiogroup" aria-label="收不收每周进度邮件">${[[true, '每周收'], [false, '不收']].map(([v, l]) => `<button class="chip" type="button" role="radio" data-mail="${v}" aria-checked="${m.on === v}">${l}</button>`).join('')}</div>
         <p class="tiny muted">每封邮件最下面也有退订链接。</p>`

@@ -138,10 +138,11 @@
 
   // ---- 我的考试: which exam and when (我的, 考试练习; 背词计划 sets it with its chips) ----
   async function examGoalSheet(onSaved) {
+    const open = meSheetLater();  // 我的's row on a tablet: its column, if that is still wanted when the answer is here (81-me.js)
     const o = await api('/api/next/exam/goal');
     let exam = o.goal ? o.goal.exam : '';
     const today = o.today || chinaDay();  // China time, as the server checks the date
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">我的考试</h2>
+    open(`<div class="stack"><h2 class="h2" id="sheetTitle">我的考试</h2>
       <p class="muted small">设好考试和日期，「考试练习」会变成你的备考主页：倒计时、每天该背多少词、成绩走势和题型专练；考前最后四周，今日的计划会加上每周一套和这个考试的语法点。</p>
       <div class="chips" role="radiogroup" aria-label="在准备哪个考试">${[{ id: '', short: '不考试' }, ...o.exams].map(e => `<button class="chip" type="button" role="radio" data-exam="${e.id}" aria-checked="${e.id === exam}">${esc(e.short)}</button>`).join('')}</div>
       <div class="stack-s" id="egDate"><label class="small" for="egIn">考试日期（选填，不确定可以先空着）</label>

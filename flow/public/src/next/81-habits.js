@@ -29,7 +29,8 @@
     const rows = [['zh', '中文辅助（每句下面有中文）', two(['on', '开'], ['off', '关']), zhHelp() ? 'on' : 'off']];
     if (picHere()) rows.unshift(['pic', picName(), two(['on', '开'], ['off', '关']), picOn() ? 'on' : 'off']);
     // 界面语言 on the title row's right (语流 E1, 07-lang.js): 中文 | English
-    box.innerHTML = `<div class="hb-top"><h1 class="h1 hb-h"><a class="hb-back" href="#/me" aria-label="返回我的">‹</a>使用习惯</h1>${typeof langSwitchHTML === 'function' ? langSwitchHTML() : ''}</div>
+    // in the column it is the heading of a part of 我的 (one h1 on a page), and the column is named by it
+    box.innerHTML = `<div class="hb-top">${into ? '<h2 class="h1 hb-h" id="paneTitle">使用习惯</h2>' : '<h1 class="h1 hb-h"><a class="hb-back" href="#/me" aria-label="返回我的">‹</a>使用习惯</h1>'}${typeof langSwitchHTML === 'function' ? langSwitchHTML() : ''}</div>
       <div class="hb-grid">${blocks.map(([key, name, opts, cur]) => `<div class="hb-card"><span class="hb-name" id="hb-${key}">${esc(name)}</span>
         <div class="hb-seg" role="radiogroup" aria-labelledby="hb-${key}">${opts.map(([v, l]) => `<button type="button" role="radio" data-hb="${key}" data-v="${v}" aria-checked="${v === cur}">${key === 'accent' ? `<i class="hb-dot" data-c="${v}" aria-hidden="true"></i>` : ''}${esc(l)}</button>`).join('')}</div></div>`).join('')}</div>
       <div class="hb-card hb-size">${rows.map(([key, name, opts, cur]) => `<div class="hb-row hb-zh"><span class="hb-name" id="hb-${key}">${esc(name)}</span><span class="hb-seg" role="radiogroup" aria-labelledby="hb-${key}">${opts.map(([v, l]) => `<button type="button" role="radio" data-hb="${key}" data-v="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</span></div>`).join('')}
@@ -48,6 +49,8 @@
       else if (key === 'zh') setZhHelp(v === 'on');
       else if (key === 'pic') setPic(v === 'on');
       else if (key === 'look') setLook(v);
+      // 我的's row beside the column says what is chosen now
+      const row = into && document.querySelector('.me-side a[href="#/me/habits"] .v'); if (row) row.textContent = habitsLabel();
     });
     // 显示 chosen elsewhere while this page is open (读和听's 「Aa」): the switch follows
     document.removeEventListener('flow-look', habitsLookShown); document.addEventListener('flow-look', habitsLookShown);
