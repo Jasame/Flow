@@ -14,8 +14,9 @@ Two halves in one file:
   CMUDICT-LICENSE.txt (BSD). It listens on a unix socket only.
   Nothing is kept: a recording is scored and dropped.
 - The client (score()): off unless FLOW_PRON_LOCAL=1 (the 内测版 first). The recording is decoded to 16 kHz mono by ffmpeg
-  (at most 61 s) and sent to the socket, all within one deadline: FLOW_PRON_TIMEOUT seconds (4), or 1 s + half the
-  recording's length when that is longer (scoring takes ~0.4 x the length: 10.6 s took 4.4 s, A1 12-09); past it, the service
+  (at most 61 s) and sent to the socket, all within one deadline: FLOW_PRON_TIMEOUT seconds (4), or 0.6 x the
+  recording's length when that is longer, at most 12 s (scoring takes ~0.4 x the length: 10.6 s took 4.4 s, A1 12-09; A0
+  12-09). A long recording that still runs past it is not counted as the service failing; past it, the service
   missing or busy, or an error: None, and the caller goes on with Omni alone. A recording too short or too long, or a
   sentence with a word the dictionary does not have, is simply not scored here (not a failure). Three failures in a row
   (timeouts, no service, 5xx) and it is not asked for 10 minutes; then one request tries it before the others do.
@@ -260,6 +261,9 @@ def enabled():
     return os.getenv('FLOW_PRON_LOCAL', '').strip() == '1'
 
 
+LONG_CAP = 12.0  # seconds a long recording may take to be scored
+
+
 def _timeout():
     try:
         return max(0.5, float(os.getenv('FLOW_PRON_TIMEOUT', '4')))
@@ -322,11 +326,14 @@ def score(raw, text):
     if not enabled() or not isinstance(text, str) or len(text) > 600 or not _admit(now):
         return None
     deadline = now + _timeout()
+    long = False
     try:
         pcm = decode(raw, timeout=max(0.5, deadline - time.time()))
         if not 0.2 * 16000 * 2 <= len(pcm) <= MAX_SECONDS * 16000 * 2:
             raise Skip('length')
-        deadline = max(deadline, now + 1 + 0.5 * len(pcm) / 32000)  # a long sentence takes longer to score
+        secs = len(pcm) / 32000
+        long = 0.6 * secs > _timeout()
+        deadline = max(deadline, now + min(LONG_CAP, 0.6 * secs))  # a long sentence takes longer to score
         body = json.dumps({'text': text, 'pcm': base64.b64encode(pcm).decode()})
         left = deadline - time.time()
         if left <= 0:
@@ -344,6 +351,15 @@ def score(raw, text):
             raise ValueError('status %s' % r.status)
         _outcome(True, now)
         return data
+    except TimeoutError as exc:
+        if not long:
+            _outcome(False, now)
+            print('pron_score:', type(exc).__name__, str(exc)[:80], flush=True)
+            return None
+        with _LOCK:  # a long recording ran out of time: not the service failing, no rest (A0 12-09)
+            if _STATE['trial']:
+                _STATE['trial'] = False
+        return None
     except Skip:
         with _LOCK:
             if _STATE['trial']:  # a trial that could not tell: let the next request try
