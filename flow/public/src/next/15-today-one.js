@@ -48,6 +48,10 @@
       + `${top}<section class="one-card" aria-label="${zhEn('今天这一件', 'Today')}"><ol class="one-steps">${stepsHTML}</ol></section>${rest}${foot ? `<div class="one-foot">${foot}</div>` : ''}</div>`
       + `<div class="one-main">${prev}${start}</div></div>`;
     document.body.classList.toggle('wide-one', true);
+    // from 600 up the one-time notice sits in the right column, above the button (B8's today-L); on a phone under the steps
+    const noteHome = document.getElementById('notice'), noteSlot = noteHome && noteHome.parentNode, mm = window.matchMedia('(min-width:600px)');
+    const placeNote = () => { const main = view.querySelector('.one-main'), st = view.querySelector('.one-start'); if (!noteHome || !main) return; if (mm.matches) main.insertBefore(noteHome, st || null); else if (noteHome.parentNode !== noteSlot) noteSlot.appendChild(noteHome); };
+    placeNote(); if (mm.addEventListener) mm.addEventListener('change', placeNote);
     fillNotice(h);  // 你现在是…… (09-identity.js) and the other one-time notices: also in the first week, one line at a time
     if (!first) { recallFill(); bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey(); bindScene(); }
     view.querySelectorAll('.one-go,.one-start').forEach(go => go.addEventListener('click', () => save('flow-line', { day: sceneDay(), from: next ? next.key : '' })));

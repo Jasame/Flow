@@ -59,3 +59,4 @@
 .of-t{flex:none;font-size:13.5px;color:var(--muted)}
 .one-flow-go{position:sticky;bottom:calc(12px + var(--sab,0px));display:grid;place-items:center;min-height:56px;margin-top:16px;border-radius:18px;background:var(--fill);color:var(--on-fill);font:600 18px/1.2 var(--sans);text-decoration:none;z-index:5}
 .pc-fold{margin-top:14px}.pc-fold>summary{min-height:44px;display:flex;align-items:center;color:var(--green-ink);font-weight:600;cursor:pointer}
+.one-main>#notice{margin-top:auto}.one-main>#notice~.one-start{margin-top:12px}
