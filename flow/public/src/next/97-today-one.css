@@ -1,6 +1,8 @@
 /* 今天这一件 (15-today-one.js; B9's frames today-one/p1–p5): a big button, four steps in a white card, the rest in quiet lines */
 .one-go{display:grid;place-items:center;min-height:60px;margin:0;border-radius:18px;background:var(--fill);color:var(--on-fill);font:600 20px/1.2 var(--sans);text-decoration:none}
-.one-line{margin:8px 0 14px;text-align:center;font-size:14.5px;color:var(--muted)}
+.one-foot{position:sticky;bottom:calc(72px + var(--sab,0px));z-index:5;margin:12px -16px 0;padding:10px 16px 6px;background:linear-gradient(to top,var(--bg) 78%,transparent)}
+.one-foot .route-line{display:block;text-align:center;min-height:0;margin:0}
+.one-line{margin:8px 0 6px;text-align:center;font-size:14.5px;color:var(--muted)}
 .one-done{display:grid;gap:2px;place-items:center;min-height:60px;padding:10px 16px;border-radius:18px;background:var(--green-soft);color:var(--green-ink);text-align:center}
 .one-done b{font-size:19px}.one-done span{font-size:14px}
 .one-card{background:var(--paper);border-radius:20px;padding:4px 6px}
@@ -34,13 +36,13 @@
 .one-prev p{margin:0;color:var(--ink2);line-height:1.6}
 .one-start{display:grid;place-items:center;min-height:60px;margin-top:16px;padding:0 28px;border-radius:18px;background:var(--fill);color:var(--on-fill);font:600 20px/1.2 var(--sans);text-decoration:none}
 @media (min-width:600px) and (max-width:959px){
-  .one-go{display:none}.one-main{display:block;margin-top:16px}
+  .one-foot .one-go,.one-foot .one-line{display:none}.one-foot{position:static;margin:0;padding:0;background:none}.one-main{display:block;margin-top:16px}
   .one-start{position:sticky;bottom:calc(16px + var(--sab,0px))}
 }
 @media (min-width:960px){
   body.wide-one #view{max-width:1100px}
   .one-cols{display:grid;grid-template-columns:440px minmax(0,1fr);column-gap:32px;align-items:start}
-  .one-go{display:none}.one-main{display:flex;flex-direction:column;min-height:calc(100vh - 140px)}
+  .one-foot .one-go,.one-foot .one-line{display:none}.one-foot{position:static;margin:0;padding:0;background:none}.one-main{display:flex;flex-direction:column;min-height:calc(100vh - 140px)}
   .one-step{min-height:78px}
   .one-start{margin-top:auto;align-self:flex-end;min-width:240px}
 }

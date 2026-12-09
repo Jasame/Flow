@@ -20,18 +20,18 @@
     const p = h.path, L = p.line, first = L.stage === 'first-week', ear = !first && todayScene(p) === 'listen';
     const open = L.steps.filter(s => s.state !== 'done'), next = L.steps.find(s => s.state !== 'done') || null, doneN = L.steps.length - open.length;
     const total = L.steps.reduce((n, s) => n + (s.minutes || 0), 0), left = L.minutes_left, name = S.user.username || '';
-    let top;
+    let top = '', foot = '';  // foot: the button, its line and the route line, at the bottom of a phone above the tabs (the user, 12-09)
     if (L.done) {
       const spent = L.steps.reduce((n, s) => n + (s.minutes || 0), 0);
       top = `<div class="one-done" role="status"><b>✓ ${zhEn('今天完成', 'Done for today')}</b><span>${zhEn(`今天做了 ${L.steps.length} 步，约 ${spent} 分钟`, `${L.steps.length} steps, about ${spent} min`)}</span></div>`;
     } else if (ear) {
       const m = sceneMinutes(p);
-      top = `<a class="one-go" href="#/walk" data-walk-min="${m}" data-tap="one-go-listen">开始听</a><p class="one-line">${zhEn(`约 ${m} 分钟 · 不用看屏幕`, `About ${m} min · no need to look`)}</p>`;
+      foot = `<a class="one-go" href="#/walk" data-walk-min="${m}" data-tap="one-go-listen">开始听</a><p class="one-line">${zhEn(`约 ${m} 分钟 · 不用看屏幕`, `About ${m} min · no need to look`)}</p>`;
     } else {
       const label = doneN ? `继续：${ONE_STEP_NAME[next.key]}` : '开始今天';
-      top = `<a class="one-go" href="${esc(next.href)}" data-tap="one-go">${label}</a><p class="one-line">${doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`}</p>`;
+      foot = `<a class="one-go" href="${esc(next.href)}" data-tap="one-go">${label}</a><p class="one-line">${doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`}</p>`;
     }
-    top += routeLineHTML();  // 路径 (第一期 2d): under the button, where the learner is on their route; opens 能力
+    if (!L.done) foot += routeLineHTML();  // 路径 (第一期 2d): under the button, where the learner is on their route; opens 能力
     const stepsHTML = L.steps.map((s, k) => oneRow(s, k, ear, next && s.key === next.key)).join('');
     const hb = h.stats && h.stats.habit, recite = p.steps.find(s => s.key === 'recite');
     const week = hb ? `<button class="one-week" type="button" id="weekCard" data-tap="home-week"><span>${esc(numGlue(`这周学了 ${hb.done} 天，目标 ${hb.goal} 天`))}</span>`
@@ -45,7 +45,7 @@
     const prev = pk && !L.done ? `<section class="one-prev"><span class="k">${zhEn('今天这篇', "Today's text")}</span><b>${esc(pk.title)}</b>${pk.preview ? `<p>${esc(pk.preview)}</p>` : ''}</section>` : '';
     const start = !L.done && next ? `<a class="one-start" href="${esc(ear && next.key !== 'speak' ? '#/walk' : next.href)}" data-tap="one-start">${ear ? '开始听' : doneN ? '继续：' + ONE_STEP_NAME[next.key] : '开始今天'}</a>` : '';
     view.innerHTML = `<div class="one-cols"><div class="one-side"><div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span></div>`
-      + `${top}<section class="one-card" aria-label="${zhEn('今天这一件', 'Today')}"><ol class="one-steps">${stepsHTML}</ol></section>${rest}</div>`
+      + `${top}<section class="one-card" aria-label="${zhEn('今天这一件', 'Today')}"><ol class="one-steps">${stepsHTML}</ol></section>${rest}${foot ? `<div class="one-foot">${foot}</div>` : ''}</div>`
       + `<div class="one-main">${prev}${start}</div></div>`;
     document.body.classList.toggle('wide-one', true);
     fillNotice(h);  // 你现在是…… (09-identity.js) and the other one-time notices: also in the first week, one line at a time
