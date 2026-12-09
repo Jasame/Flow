@@ -2467,6 +2467,8 @@ def get(c, uid, path, q):
         if hit:  # words Chinese speakers mix up with this one, and its recorded pronunciation (a copy: the cached entry stays as it is)
             hit = {**hit, 'confusable': __import__('word_links').group_of(hit['lemma']) or __import__('word_links').group_of(w),
                    'audio': __import__('vocab_service').word_audio(hit['lemma'])}
+        if hit:
+            __import__('word_lookup').count(c, 'shown-dict')
         return ({'entry': hit} if hit else {'entry': None, 'query': w}), 200
     if not uid:
         return ({'error': '请先登录'}, 401) if path.startswith('/api/next/') else None
@@ -2586,7 +2588,8 @@ def two_check(c, uid, data):
 
 
 def post(c, uid, path, data):
-    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag', '/api/next/lookup/sense', '/api/next/lookup/sense/flag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
+    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag', '/api/next/lookup/sense', '/api/next/lookup/sense/flag',
+                '/api/next/lookup/meaning-flag', '/api/next/lookup/meaning-unflag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
         return __import__('word_lookup').post(c, uid, path, data)
     if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
         return __import__('recite').post(c, uid, path, data)

@@ -917,6 +917,7 @@ def tick(c, now=None):
             print('progress prune:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
             __import__('word_lookup').prune(c, now)  # 查词: each account's AI explanation counts, 3 days
+            __import__('word_lookup').counts_prune(c, now)  # 查词的显示和报错次数一年，处理过的释义报错 180 天
         except Exception as exc:  # noqa: BLE001
             print('lookup prune:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
