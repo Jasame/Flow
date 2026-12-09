@@ -682,6 +682,8 @@ def _remove(c, uid, rows, results, mistakes):
             q = ','.join('?' * len(part))
             gone += c.execute('DELETE FROM next_cards WHERE user_id=? AND id IN (%s)' % q, (uid, *part)).rowcount
             c.execute('UPDATE next_reviews SET card=-card WHERE user_id=? AND card IN (%s)' % q, (uid, *part))
+            if _table(c, 'next_meets'):
+                c.execute('DELETE FROM next_meets WHERE user_id=? AND card IN (%s)' % q, (uid, *part))
     if _table(c, 'next_evidence'):
         for part in _chunks({'ev:' + r['request_id'] for r in rows if r['request_id']}):
             c.execute('DELETE FROM next_evidence WHERE user_id=? AND source IN (%s)' % ','.join('?' * len(part)), (uid, *part))
@@ -691,6 +693,8 @@ def _remove(c, uid, rows, results, mistakes):
             c.execute('DELETE FROM feedback_disputes WHERE job IN (%s)' % q, part)  # these ids are the learner's own rows
         if _table(c, 'teaching_corrections'):  # the old dispute route's copy of the result (ai_quota.prune drops it at 180 days too)
             c.execute("DELETE FROM teaching_corrections WHERE kind='feedback' AND ref IN (%s)" % q, part)
+        if _table(c, 'next_meets'):
+            c.execute('DELETE FROM next_meets WHERE user_id=? AND job IN (%s)' % q, (uid, *part))
         c.execute('DELETE FROM lab_jobs WHERE user_id=? AND id IN (%s)' % q, (uid, *part))
     return gone
 

@@ -324,7 +324,8 @@ def eligible(c, uid, now=None):
         lessons.setdefault(r['lesson'], int(r['ref']))
 
     def reviewed_since(card, when):
-        return bool(c.execute("SELECT 1 FROM next_reviews WHERE user_id=? AND card=? AND created>=? LIMIT 1", (uid, card, when - 3600)).fetchone())
+        return bool(c.execute("SELECT 1 FROM next_reviews WHERE user_id=? AND card=? AND created>=? AND " + vs.CARD_REVIEW + " LIMIT 1",
+                              (uid, card, when - 3600)).fetchone())
     mine = [card for card, r in heard_cards.items() if (card, '1') not in asked and not reviewed_since(card, r['created'])]
     for card in mine[:max(0, RECALL_HEARD - used.get(('1', 'heard'), 0))]:
         out.append({'card': card, 'gap': 1, 'group': 'heard'})

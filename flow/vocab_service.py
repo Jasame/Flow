@@ -160,6 +160,7 @@ CREATE TABLE IF NOT EXISTS vocab_image_hidden(norm TEXT PRIMARY KEY, why TEXT NO
     if 'test_skip' not in pcols:  # what the test said may be skipped, kept so "skip known words" can be turned back on
         c.execute('ALTER TABLE next_vocab_plans ADD COLUMN test_skip INTEGER NOT NULL DEFAULT 0')
         c.execute('UPDATE next_vocab_plans SET test_skip=skip_rank')
+    meets_schema(c)
     # review rows of deleted cards: unlink them (a new card may get the same id), keep them for statistics
     c.execute('UPDATE next_reviews SET card=-card WHERE card>0 AND NOT EXISTS (SELECT 1 FROM next_cards k WHERE k.id=next_reviews.card AND k.user_id=next_reviews.user_id)')
     c.commit()
@@ -1044,7 +1045,7 @@ def answer_seconds(c, uid, now=None, part='words'):
     """This learner's own seconds per answer, words or 其他复习 apart: the mean of their last 300 answers in 30 days
     (an answer over a minute is someone who looked away, and is left out); ANSWER_SECONDS (OTHER_SECONDS) until 30."""
     now = now or time.time()
-    ms = [r[0] for r in c.execute('SELECT ms FROM next_reviews WHERE user_id=? AND created>? AND ms BETWEEN 1000 AND 60000 '
+    ms = [r[0] for r in c.execute('SELECT ms FROM next_reviews WHERE user_id=? AND created>? AND ms BETWEEN 1000 AND 60000 AND ' + CARD_REVIEW + ' '
                                   'AND card ' + _card_in(part) + ' '
                                   'ORDER BY created DESC LIMIT 300', (uid, now - 30 * fsrs.DAY, uid))]
     return round(sum(ms) / len(ms) / 1000, 1) if len(ms) >= 30 else (OTHER_SECONDS if part == 'other' else ANSWER_SECONDS)
@@ -1056,7 +1057,7 @@ def _card_in(part):
 
 
 def _answers_today(c, uid, now, part='words'):
-    return c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=? AND card ' + _card_in(part),
+    return c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=? AND ' + CARD_REVIEW + ' AND card ' + _card_in(part),
                      (uid, _day_start(now), uid)).fetchone()[0]
 
 
@@ -1197,7 +1198,7 @@ def _catch_up(c, uid, p, now, due, budget):
         st = None
     holds = int(budget // ANSWERS_PER_REVIEW + 1e-9)
     if not st:
-        last = c.execute('SELECT MAX(created) FROM next_reviews WHERE user_id=? AND created<?', (uid, _day_start(now))).fetchone()[0]
+        last = c.execute('SELECT MAX(created) FROM next_reviews WHERE user_id=? AND created<? AND ' + CARD_REVIEW, (uid, _day_start(now))).fetchone()[0]
         # BACK_DAYS whole days without a review in between: the last one 4 days before today or earlier, as 今日's
         # 回来那天 (r28 section 2, 语流 08) counts the days without study (a day is 23-25 hours around a clock change)
         if not last or due <= holds or (_day_start(now) - _day_start(last)) / fsrs.DAY < BACK_DAYS + 0.5:
@@ -1232,6 +1233,12 @@ def rate(c, uid, data):
     if not r:
         return {'error': '记录不存在'}, 404
     now = time.time()
+    # 单词一根线 7.1 第 6、7 条: an answer on the cards is the stronger evidence — a scoring from a listening text or a
+    # dialogue today is taken back first (an offline answer synced late included), then this answer is applied
+    if _has_table(c, 'next_meets') and c.execute('SELECT 1 FROM next_meets WHERE user_id=? AND card=? AND counted=1 AND at>=? LIMIT 1',
+                                                  (uid, r['id'], _day_start(now))).fetchone():
+        _take_back(c, uid, r['id'], _day_start(now))
+        r = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
     at = data.get('at')  # reviews done offline are synced later with the time they happened
     if isinstance(at, (int, float)) and not isinstance(at, bool) and now - 3 * 86400 <= at <= now + 60 and at >= (r['last'] or 0):
         now = float(min(at, now))
@@ -1430,7 +1437,7 @@ def overview(c, uid):
         if k < 7:
             forecast[k] += 1
     days = {}
-    for (t,) in c.execute('SELECT created FROM next_reviews WHERE user_id=? AND created>?', (uid, start - 34 * fsrs.DAY)):
+    for (t,) in c.execute('SELECT created FROM next_reviews WHERE user_id=? AND created>? AND ' + CARD_REVIEW, (uid, start - 34 * fsrs.DAY)):
         d = nx._day(t)
         days[d] = days.get(d, 0) + 1
     calendar = [{'day': nx._day(start - i * fsrs.DAY + 3600), 'n': days.get(nx._day(start - i * fsrs.DAY + 3600), 0)} for i in range(34, -1, -1)]
@@ -1522,6 +1529,7 @@ def save_plan(c, uid, data):
         for cid in gone:
             c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (cid, uid))
             c.execute('DELETE FROM next_cards WHERE id=?', (cid,))
+        drop_meets(c, uid, gone)
     c.execute('''INSERT INTO next_vocab_plans(user_id,book,daily_new,retention,created,updated) VALUES(?,?,?,?,?,?)
                  ON CONFLICT(user_id) DO UPDATE SET book=excluded.book, daily_new=excluded.daily_new, retention=excluded.retention, updated=excluded.updated''',
               (uid, book, daily, retention, now, now))
@@ -1847,6 +1855,229 @@ def record_use(c, uid, uses, now=None):
                 c.execute('UPDATE next_cards SET due=? WHERE id=?', (now, r['id']))
             c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode) VALUES(?,?,?,?,?)', (uid, r['id'], 'misused', now, 'writing'))
     c.commit()
+
+
+# ---------- 遇见 (单词一根线; word-thread/b2-design.md 第一节和第七节) ----------
+# A word met outside the cards — heard in 随身听's personal listening text (B7), said in a dialogue (B3) — is noted in
+# next_meets every time; it moves the word's schedule only when it is real evidence that it was recalled, only for a
+# card due today and on time, at most once a day, and never twice running from listening:
+#   heard_ok  the learner ticked 「听懂了」 after hearing it (played at least twice): like 'hard', its difficulty kept
+#   used      said and used right in a dialogue (B3): like 'good', as writing's record_use
+#   misheard  ticked 「没听懂」: due now, nothing else changes (as met_in_reading); a scoring of today is taken back
+#   heard_seen / misused / met: noted only
+# next_reviews gets a row only when the schedule moved (rating 'heard' / 'used', mode listening / speaking /
+# dialog-typed); those rows are not card reviews (CARD_REVIEW): no part of the day's minutes, catch-up or counts.
+
+CARD_REVIEW = "COALESCE(mode,'') NOT IN ('listening','speaking','dialog-typed','mine')"
+MEET_EVENTS = ('heard_ok', 'heard_seen', 'misheard', 'used', 'misused', 'met')
+MEET_LINES = ('words', 'expression', 'listening', 'task')
+MEET_MODES = ('listening', 'speaking', 'dialog-typed', 'writing', 'reading', 'review', 'fast')
+ON_TIME = 1.2  # a card heard more than 1.2 × its interval after its last review is too late for 'hard' to be right
+USED_GAP = 12 * 3600  # as record_use
+HEARD_TIMES = 2  # a target word is in a text 2-3 times: heard at least twice (each played to 60%, listen_mix.heard)
+
+
+def meets_schema(c):
+    # 个人听力稿 (B7's table, word-thread/b7-design.md 4.5; created here because next_meets refers to it and SQLite
+    # will not write a row that refers to a table not there; B7 adds columns with ALTER)
+    c.executescript('''
+CREATE TABLE IF NOT EXISTS next_listen_texts(id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL,
+ level TEXT, topic TEXT, title TEXT, text TEXT, words TEXT NOT NULL DEFAULT '[]', model TEXT, tries INTEGER, checks TEXT,
+ voice TEXT, audio TEXT, status TEXT NOT NULL DEFAULT 'written', created REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS next_listen_texts_user ON next_listen_texts(user_id, day);
+CREATE TABLE IF NOT EXISTS next_meets(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+ line TEXT NOT NULL, kind TEXT NOT NULL, card INTEGER REFERENCES next_cards(id) ON DELETE CASCADE, key TEXT,
+ event TEXT NOT NULL, mode TEXT, job INTEGER REFERENCES lab_jobs(id) ON DELETE CASCADE,
+ lesson TEXT REFERENCES next_listen_texts(id) ON DELETE CASCADE, counted INTEGER NOT NULL DEFAULT 0, src TEXT,
+ prior TEXT, at REAL NOT NULL, UNIQUE(user_id, card, event, src));
+CREATE INDEX IF NOT EXISTS next_meets_user ON next_meets(user_id, at);
+CREATE INDEX IF NOT EXISTS next_meets_card ON next_meets(card);''')
+
+
+def listen_scoring():
+    """'hard': 听懂了 moves the schedule; 'log': noted only. FLOW_ENCOUNTER_LISTEN on the server; the 内测版 only by
+    default (b2-design.md 1.5: the console's check may turn it to log)."""
+    v = os.getenv('FLOW_ENCOUNTER_LISTEN', '').strip().lower()
+    if v in ('hard', 'log'):
+        return v
+    return 'hard' if os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta' else 'log'
+
+
+def _due_today(r, now):
+    return r['state'] == 'review' and (r['due'] or 0) < _day_start(now) + fsrs.DAY
+
+
+def _on_time(r, now):
+    return bool(r['last'] and r['interval']) and (now - r['last']) / fsrs.DAY <= ON_TIME * r['interval']
+
+
+def _moved_today(r, now):
+    return bool(r['last']) and r['last'] >= _day_start(now)
+
+
+def _last_from_listening(c, uid, r):
+    """The card's last move came from listening: its latest next_reviews row (kept as long as the account; next_meets
+    goes at 180 days) is a 'heard' one."""
+    m = c.execute('SELECT rating FROM next_reviews WHERE user_id=? AND card=? ORDER BY created DESC, id DESC LIMIT 1', (uid, r['id'])).fetchone()
+    return bool(m) and m['rating'] == 'heard'
+
+
+def _share_ids(c, uid, now):
+    """The cards a listening text or a dialogue may score today: None (any) without a cap; else the reviews today's cap
+    holds (share()'s due, most at risk first, as the review page takes them) and none while catching up after a break:
+    the rest wait for the cards, not for a listening text."""
+    p = plan(c, uid)
+    cap = word_cap(c, uid, now, p) if p else None
+    if cap is None:
+        return None
+    s = share(c, uid, now, cap, p)
+    if s['catch_up']:
+        return set()
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND known=0 AND state!='new' AND " + WORDS + ' AND ' + DUE_TODAY,
+                     (uid, _day_start(now) + fsrs.DAY, now)).fetchall()
+    rows.sort(key=lambda x: (recall_now(x, now) or 0.0, x['id']))
+    return {x['id'] for x in rows[:s['due']]}
+
+
+def _in_share(c, uid, r, now):
+    ids = _share_ids(c, uid, now)
+    return ids is None or r['id'] in ids
+
+
+def due_for_encounter(c, uid, n=8, now=None):
+    """Words for a personal listening text (B7) or a dialogue (B3): [{card, text, meaning, kind}], at most n, the
+    least likely to be recalled first — word cards in review, due today and on time, not moved today, within today's
+    share. Only these can be scored when met (encounter); the text records them by card id, never by spelling."""
+    now = now or time.time()
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND known=0 AND kind='word' AND state='review' AND due<? AND " + WORDS,
+                     (uid, _day_start(now) + fsrs.DAY)).fetchall()
+    rows = [r for r in rows if _on_time(r, now) and not _moved_today(r, now)]
+    rows.sort(key=lambda x: (recall_now(x, now) or 0.0, x['id']))
+    ids = _share_ids(c, uid, now) if rows else None
+    rows = [r for r in rows if ids is None or r['id'] in ids][:max(0, int(n))]
+    return [{'card': r['id'], 'text': r['text'], 'meaning': brief_meaning(r['meaning']), 'kind': r['kind']} for r in rows]
+
+
+def _take_back(c, uid, card, since):
+    """A scoring from listening or a dialogue today, then evidence against it (没听懂, a card answered 'again'): the
+    card as it was, its next_reviews row gone, the note kept as not counted (b2-design.md 7.1 第 6 条)."""
+    for m in c.execute('SELECT * FROM next_meets WHERE user_id=? AND card=? AND counted=1 AND at>=? ORDER BY at DESC, id DESC',
+                       (uid, card, since)).fetchall():
+        try:
+            prior = json.loads(m['prior'] or 'null')
+        except ValueError:
+            prior = None
+        now_last = c.execute('SELECT last FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+        moved = not now_last or abs((now_last[0] or 0) - (m['at'] or 0)) > 1e-6  # answered on the cards since: that stands
+        if not moved and isinstance(prior, dict) and all(k in prior for k in UNDO_FIELDS):
+            c.execute('UPDATE next_cards SET ' + ', '.join(f'{k}=?' for k in UNDO_FIELDS) + ' WHERE id=? AND user_id=?',
+                      (*[prior[k] for k in UNDO_FIELDS], card, uid))
+        c.execute("DELETE FROM next_reviews WHERE user_id=? AND card=? AND created=? AND mode IN ('listening','speaking','dialog-typed')",
+                  (uid, card, m['at']))
+        c.execute('UPDATE next_meets SET counted=0, prior=NULL WHERE id=?', (m['id'],))
+
+
+def encounter(c, uid, card, event, now=None, src=None, mode=None, line=None, job=None, lesson=None, commit=True):
+    """Note one meeting of a word card (next_meets) and move its schedule when it counts (see above). The same
+    (card, event, src) again is noted once and counted once. {event, changed} — changed: the schedule moved; None
+    when there is no such card of this learner's or the event is not one of MEET_EVENTS."""
+    now = now or time.time()
+    if event not in MEET_EVENTS:
+        return None
+    r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+    if not r:
+        return None
+    mode = mode if mode in MEET_MODES else ('listening' if event in ('heard_ok', 'heard_seen', 'misheard') else 'speaking')
+    line = line if line in MEET_LINES else ('listening' if mode == 'listening' else 'words')
+    ins = c.execute('INSERT OR IGNORE INTO next_meets(user_id,line,kind,card,event,mode,job,lesson,counted,src,at) VALUES(?,?,?,?,?,?,?,?,0,?,?)',
+                    (uid, line, r['kind'], r['id'], event, mode, job, lesson, src, now))
+    if ins.rowcount != 1:
+        return {'event': event, 'changed': False}
+    mid, changed = ins.lastrowid, False
+    if event == 'misheard':
+        _take_back(c, uid, r['id'], _day_start(now))
+        r = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
+        if r['state'] != 'new' and not r['known'] and (r['due'] or 0) > now:
+            c.execute('UPDATE next_cards SET due=? WHERE id=?', (now, r['id']))
+    elif event in ('heard_ok', 'used') and r['kind'] == 'word' and not r['known'] and _due_today(r, now) and not _moved_today(r, now):
+        if event == 'heard_ok':
+            ok = listen_scoring() == 'hard' and _on_time(r, now) and not _last_from_listening(c, uid, r) and _in_share(c, uid, r, now)
+            grade, rating = 'hard', 'heard'
+        else:
+            ok = now - (r['last'] or 0) > USED_GAP
+            grade, rating = 'good', 'used'
+        if ok:
+            n = fsrs.review(dict(r), grade, now, _retention(c, uid))
+            if grade == 'hard':
+                n['difficulty'] = r['difficulty']  # 7.1 第 2 条: a weak sign; harder cards would make every later gap shorter
+            c.execute('UPDATE next_cards SET state=?, step=?, stability=?, difficulty=?, last=?, due=?, lapses=?, interval=?, reps=reps+1 WHERE id=?',
+                      (n['state'], n['step'], n['stability'], n['difficulty'], n['last'], n['due'], n['lapses'], n['interval'], r['id']))
+            c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,elapsed,stability) VALUES(?,?,?,?,?,?,?)',
+                      (uid, r['id'], rating, now, mode, (now - r['last']) / fsrs.DAY if r['last'] else None, n['stability']))
+            c.execute('UPDATE next_meets SET counted=1, prior=? WHERE id=?', (json.dumps({k: r[k] for k in UNDO_FIELDS}), mid))
+            changed = True
+    if commit:
+        c.commit()
+    return {'event': event, 'changed': changed}
+
+
+def drop_meets(c, uid, cards):
+    """The notes of cards being deleted (not left to the connection's foreign keys: the codebase's rule)."""
+    ids = [int(x) for x in cards]
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        c.execute('DELETE FROM next_meets WHERE user_id=? AND card IN (%s)' % ','.join('?' * len(part)), (uid, *part))
+
+
+def meets_prune(c, now=None):
+    """Once a day (ai_routes.tick): notes older than ai_quota.JOB_KEEP_DAYS go (D2); the levels they built stay."""
+    days = getattr(__import__('ai_quota'), 'JOB_KEEP_DAYS', 180)
+    n = c.execute('DELETE FROM next_meets WHERE at<?', ((now or time.time()) - days * 86400,)).rowcount
+    c.commit()
+    return n
+
+
+def words_check(c, uid, data, now=None):
+    """POST /api/next/listen/words-check {lesson, ok: [card], missed: [card]} after a personal listening text: ok the
+    words ticked 「听懂了」, missed 「没听懂」, the rest neither. Only the text's own words (B7's next_listen_texts.words),
+    each card once; 听懂了 on a word played fewer than HEARD_TIMES times (next_heard) is noted as heard_seen.
+    {words: [{card, event, changed}]}; 404 when the text is not this learner's. No AI."""
+    now = now or time.time()
+    lesson, ok, missed = data.get('lesson'), data.get('ok', []), data.get('missed', [])
+    if not isinstance(lesson, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', lesson):
+        return {'error': '记录格式不正确'}, 400
+    if not all(isinstance(x, list) and len(x) <= 50 and all(type(i) is int and 0 < i < 2 ** 62 for i in x) for x in (ok, missed)):
+        return {'error': '记录格式不正确'}, 400
+    t = c.execute('SELECT words, day FROM next_listen_texts WHERE id=? AND user_id=?', (lesson, uid)).fetchone()
+    if not t:
+        return {'error': '没有这篇听力'}, 404
+    today = nx._day(now)
+    if t['day'] not in (today, nx._day(now - fsrs.DAY)):  # yesterday's too: heard late at night, ticked after midnight
+        return {'error': '这篇听力已经过期了'}, 409
+    try:
+        words = json.loads(t['words'] or '[]')
+    except ValueError:
+        words = []
+    cards = [w.get('card') for w in words if isinstance(w, dict) and type(w.get('card')) is int]
+    plays = {int(r[0]): r[1] for r in c.execute("SELECT ref, SUM(count) FROM next_heard WHERE user_id=? AND lesson=? AND kind='words' AND day=? GROUP BY ref",
+                                                (uid, lesson, today)) if str(r[0]).isdigit()} if _has_table(c, 'next_heard') else {}
+    out, src = [], 'lesson:' + lesson
+    for card in dict.fromkeys(cards):
+        if card in missed:
+            event = 'misheard'
+        elif card in ok and plays.get(card, 0) >= HEARD_TIMES:
+            event = 'heard_ok'
+        else:
+            event = 'heard_seen'
+        res = encounter(c, uid, card, event, now, src=src, mode='listening', line='listening', lesson=lesson, commit=False)
+        if res:
+            out.append({'card': card, **res})
+    c.commit()
+    return {'words': out}, 200
+
+
+def _has_table(c, name):
+    return bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
 
 
 # ---------- reminders ----------

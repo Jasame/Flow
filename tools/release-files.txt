@@ -490,6 +490,7 @@ flow/tests/test_word_extras.py
 flow/tests/test_word_extras_card.py
 flow/tests/test_word_images.py
 flow/tests/test_word_lookup.py
+flow/tests/test_word_meets.py
 flow/tests/test_word_more.py
 flow/tests/test_wordbook_registry.py
 flow/tests/test_wordbooks.py
