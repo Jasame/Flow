@@ -39,7 +39,7 @@
   }
 
   async function lookupView(q) {
-    document.body.classList.remove('reviewing');
+    document.body.classList.remove('reviewing', 'wreview');
     q = (q || '').trim().slice(0, 200);
     view.innerHTML = `<div class="wp-head"><a class="link small" href="#/cards">← 单词</a><h1 class="h1">查词</h1></div>${lookupBox(q)}<div id="lkOut" class="stack" aria-live="polite"></div>`;
     bindLookupBox(document.getElementById('lkForm'));
