@@ -45,7 +45,7 @@
     const st = S.home && S.home.stats, words = { due: st ? st.due || 0 : 0, new: st ? st.new || 0 : 0 }, due = words.due + words.new;
     const said = words.due && words.new ? `复习单词，${words.due} 个到期，${words.new} 个新词` : words.due ? '' : `复习单词，今天还有 ${words.new} 个新词`;
     const col = side => (side === 'left' ? reviewGroup(st) + walkGroup() : ieltsGroup()) + PRACTICE.filter(g => g[1] === side)
-      .map(([name, , items]) => practiceGroup(name, items.map(x => x[4] === 'due' ? practiceRow(x, due, '', said) : practiceRow(x, 0)).join('') + (name === '说和写' ? followRow() + reciteRow() : ''))).join('');
+      .map(([name, , items]) => practiceGroup(name, items.map(x => x[4] === 'due' ? practiceRow(x, due, '', said) : practiceRow(x, 0)).join('') + (name === '说和写' ? reciteRow() + followRow() : ''))).join('');
     view.innerHTML = `<h1 class="h1">练习</h1>
       <div id="pSuggest">${practiceTip(null, words)}</div>
       <div class="pc-cols"><div class="pc-col">${col('left')}</div><div class="pc-col">${col('right')}</div></div>
