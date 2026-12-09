@@ -23,14 +23,31 @@ ONLY = sys.argv[2:]
 STATE = Path(tempfile.mkdtemp(prefix='flow-ui-state-'))
 with socket.socket() as _s:
     _s.bind(('127.0.0.1', 0)); PORT = _s.getsockname()[1]
-SERVER = subprocess.Popen([sys.executable, str(Path(__file__).with_name('ui_server.py')), str(PORT), str(STATE)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def wait_for_server(state, srv, seconds=120):
+    """The server writes sessions.json once its learners are seeded. On a busy test machine that took over 30 s
+    (2026-12-08, the MSI with two runs at once); a server that died says so at once, with its own error output."""
+    deadline = time.monotonic() + seconds
+    while not (state / 'sessions.json').exists():
+        if srv.poll() is not None:
+            log = state / 'server.log'
+            raise SystemExit(f'ui_server.py exited with {srv.returncode} before writing sessions.json:\n'
+                             + (log.read_text(errors='replace')[-3000:] if log.exists() else '(no output)'))
+        if time.monotonic() > deadline:
+            raise SystemExit(f'ui_server.py wrote no sessions.json in {seconds} s')
+        time.sleep(0.25)
+    time.sleep(0.5)
+    return json.loads((state / 'sessions.json').read_text())
+
+
+def server_log(state):
+    return open(state / 'server.log', 'wb')
+
+
+SERVER = subprocess.Popen([sys.executable, str(Path(__file__).with_name('ui_server.py')), str(PORT), str(STATE)], stdout=subprocess.DEVNULL, stderr=server_log(STATE))
 atexit.register(SERVER.terminate)
-for _ in range(120):
-    if (STATE / 'sessions.json').exists():
-        break
-    time.sleep(0.25)
-time.sleep(0.5)
-CFG = json.loads((STATE / 'sessions.json').read_text())
+CFG = wait_for_server(STATE, SERVER)
 BASE, PID = CFG['base'], CFG['pid']
 DEVICES = {
     'phone': dict(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2),
@@ -1335,16 +1352,11 @@ def ios_audio_run(pw):
     state = Path(tempfile.mkdtemp(prefix='flow-ui-ios-'))
     with socket.socket() as so:
         so.bind(('127.0.0.1', 0)); port = so.getsockname()[1]
-    srv = subprocess.Popen([sys.executable, str(Path(__file__).with_name('ui_server.py')), str(port), str(state)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    srv = subprocess.Popen([sys.executable, str(Path(__file__).with_name('ui_server.py')), str(port), str(state)], stdout=subprocess.DEVNULL, stderr=server_log(state),
                            env={**os.environ, 'FLOW_AUDIO_DIR': str(Path(__file__).with_name('ui-fixtures') / 'audio')})
     browser = None
     try:
-        for _ in range(120):
-            if (state / 'sessions.json').exists():
-                break
-            time.sleep(0.25)
-        time.sleep(0.5)
-        cfg = json.loads((state / 'sessions.json').read_text()); base, pid = cfg['base'], cfg['pid']
+        cfg = wait_for_server(state, srv); base, pid = cfg['base'], cfg['pid']
         word = json.loads((Path(__file__).with_name('ui-fixtures') / 'audio' / 'words' / 'index.json').read_text())['us']['drain']
         browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv)
 
@@ -1526,15 +1538,10 @@ def wechat_run(pw):
     state = Path(tempfile.mkdtemp(prefix='flow-ui-wx-'))
     with socket.socket() as so:
         so.bind(('127.0.0.1', 0)); port = so.getsockname()[1]
-    srv = subprocess.Popen([sys.executable, str(Path(__file__).with_name('ui_server.py')), str(port), str(state)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    srv = subprocess.Popen([sys.executable, str(Path(__file__).with_name('ui_server.py')), str(port), str(state)], stdout=subprocess.DEVNULL, stderr=server_log(state),
                            env={**os.environ, 'FLOW_AUDIO_DIR': str(Path(__file__).with_name('ui-fixtures') / 'audio')})
     try:
-        for _ in range(120):
-            if (state / 'sessions.json').exists():
-                break
-            time.sleep(0.25)
-        time.sleep(0.5)
-        cfg = json.loads((state / 'sessions.json').read_text()); base, pid = cfg['base'], cfg['pid']
+        cfg = wait_for_server(state, srv); base, pid = cfg['base'], cfg['pid']
         browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv)
         ctx = browser.new_context(**DEVICES['phone'], user_agent=WECHAT_UA, locale='zh-CN', bypass_csp=True)
         ctx.add_cookies([{'name': 'flow_session', 'value': cfg['learners']['phone']['token'], 'url': base}])
