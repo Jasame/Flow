@@ -3,7 +3,8 @@
 when the card shows the dictionary's meaning; 「这张图不合适」 hides it for that learner (放回 undoes it) with a cleaned
 note and a daily cap; the console lists the marks without names and takes a picture down for everyone; the files are
 served with the AIGC header and nothing outside the index is served."""
-import json, os, shutil, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+import json
+import re, os, shutil, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -320,7 +321,7 @@ class SpeedTests(unittest.TestCase):
 
     def test_the_card_shows_the_small_one_under_the_big_one_until_it_comes(self):
         words = (self.SRC / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
-        html = words[words.index('function picHTML'):words.index('function picThumb')]
+        html = words[words.index('function picHTML'):words.index('const TILE_TONE')]
         self.assertLess(html.index("picSrc(p, 'thumb')"), html.index("picSrc(p, '512')"))  # the small one underneath
         self.assertIn('alt="${esc(p.k', html)  # the big one keeps its description
         css = (self.SRC / 'src' / 'next' / '99-word-card.css').read_text(encoding='utf-8')
@@ -332,6 +333,38 @@ class SpeedTests(unittest.TestCase):
         self.assertIn("/^\\/img\\/words(-anim)?\\//.test(url.pathname) && url.searchParams.get('v')", sw)
         self.assertIn('k !== WORDIMG)', sw)  # kept over a new release
         self.assertIn('trim(cache, WORDIMG_MAX)', sw)
+
+
+
+class ListTileTests(WordImageBase):
+    """单词总览的小方块 (the owner 12-09, 方案 A): every list row ends in the same square; roots come later."""
+    def test_a_card_carries_its_checked_roots_and_none_without(self):
+        self.assertEqual(vs.tile_roots('perspective'), ['per', 'spect'])  # the real file
+        self.assertEqual(vs.tile_roots('nonexistentword'), [])
+        r = self.c.execute('SELECT * FROM next_cards WHERE id=?', (self.cid,)).fetchone()
+        with patch.object(vs, 'tile_roots', lambda norm: []):
+            self.assertNotIn('tile_roots', vs.card_out(r, c=self.c))
+        with patch.object(vs, 'tile_roots', lambda norm: ['ap', 'ple']):
+            self.assertEqual(vs.card_out(r, c=self.c)['tile_roots'], ['ap', 'ple'])
+
+    def test_the_roots_file_holds_only_what_the_square_shows(self):
+        words = json.loads((Path(__file__).resolve().parents[1] / 'corpus_data' / 'word-tile-roots.json').read_text(encoding='utf-8'))['words']
+        self.assertGreater(len(words), 5000)
+        for w, parts in words.items():
+            self.assertRegex(w, r'^[a-z][a-z-]{0,39}$')
+            self.assertTrue(1 <= len(parts) <= 2 and all(re.fullmatch(r'[a-z]{1,7}', p) for p in parts), (w, parts))
+
+    def test_every_row_gets_a_square_of_one_size(self):
+        js = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
+        tile = js[js.index('function rowTile'):js.index('function picHTML') if js.index('function picHTML') > js.index('function rowTile') else None]
+        self.assertIn("const th = mistakes ? '' : rowTile(c);", js)
+        self.assertIn('<i class="wplay"', tile)  # an animation's still frame carries the play mark
+        self.assertIn('c.tile_roots', tile)
+        self.assertIn('t.outerHTML = rowTile(c)', js)  # 这张图不合适 and its undo swap the square, the row keeps its shape
+        css = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '99-word-card.css').read_text(encoding='utf-8')
+        self.assertIn('.wthumb{position:relative;flex:none;width:44px;height:44px', css)
+        for tone in ('.wtx-n{background:var(--green-soft)', '.wtx-v{background:var(--amber-soft)', '.wtx-o{background:var(--sunk)'):
+            self.assertIn(tone, css)
 
 
 if __name__ == '__main__':

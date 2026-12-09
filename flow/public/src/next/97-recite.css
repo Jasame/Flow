@@ -27,3 +27,12 @@ a.rc-item:hover,a.rc-item:active,.rc-para:hover,.rc-para:active,.rc-task:hover,.
 .rc-kw span{overflow-wrap:anywhere}
 .rc-kw{display:flex;flex-direction:column;gap:4px}
 .rc-del{align-self:flex-start}
+
+/* 新稿子 (界面舒适度 P3): the small headings at 17 px, 要背到 and 每天练 as segmented controls, 「开始」 pinned above the
+   tab bar with a fade over what scrolls under it (wide screens have the tabs in the side bar: it sits at the bottom) */
+.rc-new h2{font-size:calc(17px*var(--tz));margin:0}
+.rc-new .seg{margin-bottom:0}
+.rc-new .seg button[aria-checked=true]{background:var(--paper);color:var(--ink);box-shadow:var(--shadow)}
+.rc-lede .link{white-space:nowrap}
+.rc-go{position:sticky;bottom:calc(72px + var(--sab));z-index:5;padding-top:22px;background:linear-gradient(to bottom,transparent,var(--bg) 70%)}
+@media (min-width:960px){.rc-go{bottom:0;padding-bottom:12px}}

@@ -339,6 +339,22 @@ def roots(norm):
     return [{'part': clean(r), 'meaning': _ROOT_ZH.get(m, m), 'kind': ROOT_CLASS.get(k, '后缀' if 'suffix' in k else '词缀')} for r, m, k in _ROOTS.get(norm, [])]
 
 
+_TILE = {}
+
+
+def tile_roots(norm):
+    """The roots on a word's square in the word list (50-words.js rowTile), e.g. ['per', 'spect']: B7's word-extras,
+    checked roots only (corpus_data/word-tile-roots.json, tools/build_tile_roots.py; the owner 12-09, 方案 A). [] for a
+    word without: its square shows its first two letters."""
+    if 'words' not in _TILE:
+        try:
+            _TILE['words'] = json.loads((Path(__file__).resolve().parent / 'corpus_data' / 'word-tile-roots.json')
+                                        .read_text(encoding='utf-8')).get('words') or {}
+        except (OSError, ValueError, AttributeError):
+            _TILE['words'] = {}
+    return list(_TILE['words'].get(norm) or [])
+
+
 def brief_meaning(meaning, k=3):
     """The first part of speech and its first few senses ("n. 音高, 程度, 坡度"): enough to recognise a word while reading."""
     first = (meaning or '').split('；')[0]
@@ -755,6 +771,9 @@ def card_out(r, now=None, level=None, rich=False, c=None):
     out['meaning_ai'] = len(out['meaning'][:n].encode('utf-16-le')) // 2  # the page marks that part AI生成 (counted as a page counts)
     if r['kind'] == 'word':  # 单词插图 (the 内测版): the back of the card and the word list's small picture
         out['image'] = word_image(c, r, out['meaning'])
+        tr = tile_roots(r['norm'])
+        if tr:
+            out['tile_roots'] = tr  # the list's square of text (rowTile); left out while empty
     if rich:
         entry = nx.dictionary().get(r['norm']) if r['kind'] == 'word' else None
         out['phonetic'] = entry['phonetic'] if entry else ''

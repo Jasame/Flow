@@ -309,7 +309,7 @@
     // the English table finds the words alone
     const MK = { fix: '改错', question: '理解题', sound: '发音' };
     const mrow = c => `<button class="xrow" type="button" data-card="${c.id}"><span class="t"><span class="x">${esc(c.text)}</span><span class="m">${[MK[c.kind] || '错题', c.context ? esc(c.context) : ''].filter(Boolean).join(' · ')}</span></span><span class="st">${dueText(c.due)}<span aria-hidden="true"> ›</span></span></button>`;
-    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : picThumb(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' ? '' : ' data-zh'}>${sub(c)}</span>${th}</button>`; }).join('')}</div>`
+    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' ? '' : ' data-zh'}>${sub(c)}</span>${th}</button>`; }).join('')}</div>`
         : `<div class="empty"><p>${none}</p>${q ? `<div class="row center">${f && FILT[f] ? '<button class="btn small" type="button" id="sfAll">在全部里找</button>' : ''}<button class="btn small" type="button" id="sfClear">清除搜索</button></div>` : ''}</div>`}
       ${pages > 1 ? `<div class="pager"><button class="btn small" id="pv" ${page <= 1 ? 'disabled' : ''}>上一页</button><span class="muted small">${page} / ${pages}</span><button class="btn small" id="nx" ${page >= pages ? 'disabled' : ''}>下一页</button></div>` : ''}`;
   }
@@ -415,9 +415,30 @@
       `<img class="wpic-hi" src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(p.k === 'anim' ? zhEn(`${c.text} 的动画`, `Animation of ${c.text}`) : zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}"></span>
       <figcaption><button class="link tiny wpic-bad" type="button">这张图不合适</button></figcaption></figure>`;
   }
-  function picThumb(c) {
-    const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
-    return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
+  // 单词总览的小方块 (the owner 12-09 「可以」 to A0's 方案 A): every row of the list ends in the same square — the word's
+  // picture, an animation's still frame with a small play mark, or else a pale square of text in the colour of its part
+  // of speech (名词 green, 动词 amber, the rest grey): its roots when the card carries them (c.tile_roots, e.g. ['per',
+  // 'spect']: vocab_service.tile_roots, B7's checked word-extras), else its first two letters; a long piece a size
+  // smaller. Pictures switched off: text squares only.
+  // the first part of the meaning that names one (a word saved while reading starts with the article's own gloss: 「预算；n. 预算」)
+  const TILE_TONE = m => {
+    const parts = String(m || '').split('；');
+    for (let i = 0; i < parts.length; i++) {
+      const p = /^\s*([a-z]+)\./.exec(parts[i]);
+      if (p) return p[1] === 'n' ? 'wtx-n' : /^v[ti]?$/.test(p[1]) ? 'wtx-v' : 'wtx-o';
+    }
+    return 'wtx-o';
+  };
+  function rowTile(c) {
+    const p = c && c.kind === 'word' && c.image;
+    if (p && picOn()) {
+      return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="44" height="44" alt="" loading="lazy" decoding="async" draggable="false">${p.k === 'anim' ? '<i class="wplay" aria-hidden="true"></i>' : ''}</span>`;
+    }
+    const roots = (c && Array.isArray(c.tile_roots) ? c.tile_roots : []).filter(x => typeof x === 'string' && x).slice(0, 2);
+    const t = String((c && c.text) || '').split('').filter(ch => ch.toLowerCase() !== ch.toUpperCase()).join('') || String((c && c.text) || '').trim();
+    const two = t.charAt(0).toUpperCase() + t.charAt(1).toLowerCase();
+    const small = roots.some(x => x.length > 5) ? ' wtx-s' : '';
+    return `<span class="wthumb wtx ${TILE_TONE(c && c.meaning)}${small}" aria-hidden="true">${roots.length ? roots.map(x => `<b>${esc(x)}</b>`).join('') : `<span class="wtx-one">${esc(two)}</span>`}</span>`;
   }
   // Fetched ahead (A0 12-09 「图片和动画提速」): the next few cards' pictures (and animations) while this one is on the
   // screen, so the back shows them at once; the small ones first, they are tiny. Not with 省流量 on, on a 2G line, nor
@@ -490,13 +511,13 @@
           const f = root.querySelector('.wpic'), fAt = f && f.parentNode, fNext = f && f.nextSibling; if (f) f.remove();
           const rows = () => document.querySelectorAll(`.xrow[data-card="${c.id}"]`);
           rows().forEach(r => {  // the list row behind the sheet too
-            const t = r.querySelector('.wthumb'); if (t) t.remove(); r.classList.remove('has-pic');
+            const t = r.querySelector('.wthumb'); if (t) t.outerHTML = rowTile(c);  // its square of text now
           });
           undoBar('这张图不再给你看了', async () => {
             try {
               await api('/api/next/vocab/image-unflag', { w: p.w }); c.image = p; toast('已放回');
               if (f && fAt && fAt.isConnected) fAt.insertBefore(f, fNext && fNext.parentNode === fAt ? fNext : null);
-              rows().forEach(r => { if (!r.querySelector('.wthumb')) { r.insertAdjacentHTML('beforeend', picThumb(c)); r.classList.add('has-pic'); } });
+              rows().forEach(r => { const t = r.querySelector('.wthumb'); if (t) t.outerHTML = rowTile(c); });
             } catch (y) { toast(y.message); }
           });
         } catch (y) { toast(y.message); go.disabled = false; }

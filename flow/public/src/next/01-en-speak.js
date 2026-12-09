@@ -116,6 +116,8 @@
     '{n}–{n} 句循环': 'Looping {1}–{2}', '段落起点：第 {n} 句，再设终点': 'Start is sentence {1}. Now set the end', '段落循环关了': 'Stretch loop is off',
     '循环第 {n}–{n} 句，在播放设置里可以取消': 'Looping sentences {1}–{2}. You can turn it off in the play settings', '这节音频放不了，请再试一次': "This lesson can't be played. Please try again", '对话': 'Dialogue', '这节音频放不了，点「换一节」重新拿一节': "This lesson can't be played. Tap “New lesson” to get another", '第 {n} 句': 'Sentence {1}', '导入的文章 {n} 句': 'Imported text: {1} {1|sentence|sentences}', '· 导入的文章 {n} 句': '· Imported text: {1} {1|sentence|sentences}', '这一节 {x}{x}{x}{x}': 'This lesson: {1}{2}{3}{4}',
     // 53-recite.js: 背稿 (the 内测版 only)
+    '贴一篇要背的英文稿子，一段一段往上背。': 'Paste an English text to memorise, one paragraph at a time.', '怎么用': 'How it works',
+    '每段一级一级往上背：听熟、跟读、首字母、关键词、提纲、脱稿。': 'Each paragraph climbs level by level: listen, shadow, first letters, key words, outline, from memory.',
     '小标题和关键词由 AI 整理，可以自己改': 'Titles and key words sorted out by AI; you can change them',
     '「过了 / 还差一点」由 AI 听了判断，仅供参考': '“Passed / not yet” is AI listening: a guide only',
     '背稿': 'Recite',
