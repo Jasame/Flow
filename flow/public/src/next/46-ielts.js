@@ -42,7 +42,7 @@
             ${c.good ? `<div class="tiny"><span class="ok-mark" aria-hidden="true">✓</span> <span data-ex>${esc(c.good)}</span></div>` : ''}${c.next ? `<div class="tiny"><span class="up" aria-hidden="true">↑</span> <span data-ex>${esc(c.next)}</span></div>` : ''}</div>`).join('')}</div>
         ${said}
         ${r.model ? `<details class="card flat fold" open><summary><b class="small">AI 示范，不代表某个分数${r.model_q ? '：' + esc(r.model_q) : ''}</b></summary><div class="stack-s">
-          <div class="row"><button class="btn small" id="ieModel" type="button" aria-label="朗读示范（AI 朗读）">${ICON.speak.replace('<svg', '<svg width="16" height="16"')}<span>朗读</span></button><span class="tiny muted">AI 写的示范，学说法，不用背 · ${aiVoiceNote('AI 朗读', 'span')}</span></div>
+          <div class="row"><button class="btn small" id="ieModel" type="button" aria-label="朗读示范（AI 朗读）">${ICON.speak.replace('<svg', '<svg width="16" height="16"')}<span>朗读</span></button><span class="tiny muted">AI 写的示范，学说法，不用背${aiVoiceNote('AI 朗读', 'span')}</span></div>
           <p class="text ielts-model" translate="no">${esc(r.model)}</p></div></details>` : ''}
         ${r.fixes.length ? `<div class="stack-s"><b>要改的地方</b>${fixesHTML(r.fixes)}</div>` : ''}
         <div class="row"><button class="btn" id="ieAgain" type="button">${zhEn('再练一次', 'Practice again')}</button><a class="btn primary" href="#/speak/ielts">换一个</a></div></div>`;

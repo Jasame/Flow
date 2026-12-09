@@ -111,8 +111,10 @@ jobs:
     # a fork's pull request runs on GitHub's machines whatever ci_runner.py printed; the MSI's job-started hook
     # (tools/msi-setup.sh) refuses one too, since a fork can also edit this file
     runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '"ubuntu-24.04"' || needs.changes.outputs.runner) }}
-    timeout-minutes: 20  # a share took about 4 minutes (2026-11-24); on GitHub's machines with pull requests queued
-                         # around it, backend 1/2 passed 15 on 2026-12-01 (main's a04516f4, cancelled at the limit)
+    # on the MSI a share takes 8–12 minutes; msi-watch (above) is what ends a share that waits for a runner there. On
+    # GitHub's machines (the MSI had no room for the run) a share is slower: backend 1/2 passed 15 on 2026-12-01
+    # (main's a04516f4, cancelled at the limit) and was cancelled at 20 twice for #747 on 2026-12-09 with its tests passing
+    timeout-minutes: ${{ needs.changes.outputs.where == 'msi' && 20 || 35 }}
     strategy:
       fail-fast: false
       matrix:

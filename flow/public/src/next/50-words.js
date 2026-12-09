@@ -395,9 +395,9 @@
     if (!ul.children.length) { const h = root.querySelector(`.xtra-h[data-xk="${ul.dataset.xk}"]`); if (h) h.remove(); ul.remove(); }
     if (!(c.extras || []).length) { const w = root.querySelector('.xtra-wrap'); if (w) w.remove(); }
   }
-  // 单词插图 (the 内测版, B2 2026-12-09; D2's wording): drawn before by AI, checked, shown on the back of a word card and in
+  // 单词插图 (both sites since r43, B2 2026-12-09; D2's wording): drawn before by AI, checked, shown on the back of a word card and in
   // the word's details, under the word; a small one in the list. No AI mark on or beside them for now (the owner 12-09:
-  // the 内测版 is a trial, the look comes first). 「这张图不合适」: hidden for this
+  // a trial, the look comes first). 「这张图不合适」: hidden for this
   // learner from then on, a note to 语流's admins with no name, an undo; 放回 in the word's details.
   const picSrc = (p, size) => `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
   function picHTML(c) {

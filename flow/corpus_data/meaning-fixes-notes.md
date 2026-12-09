@@ -107,8 +107,22 @@ python3 tools/audit_meanings.py --min-rank 0        # 连最常用的 150 个词
   由 `next_service.NOT_WORDS` 在建词典时去掉。它们从没进过任何词书（词书只收字母词，至少两个字母）；
   学员卡片自己存释义，查词也只匹配字母，所以不碰学员数据。
 
+## 2026-12-09 单词配图核图时标出的释义（第二批）
+
+- 给第二批和第三批单词插图核图时，有些图本身画对了，卡片上却没有那个意思，或者第一个意思不常用、和图对不上。这里改了 49 个：
+  - 卡片上没有图上的常用义：comforter 缺「被子」、lifesaver 缺「救生圈」、pylon 缺「高压线铁塔」、roundabout 缺「环岛」、
+    topping 缺「配料, 浇头」、marshmallow 只有「药用蜀葵」、copier 只有「誊写者」、pothole 只有「壶穴」、pallet 缺「托盘」、
+    paprika「红灯笼辣椒」（应是红辣椒粉）、patty 缺「肉饼」；
+  - 第一个意思不常用：lifeguard「卫兵, 禁卫军」、queue「辫子」、harrow「哈罗公学」、cornet「圆锥形纸袋」、cutlery「刀剑制造业」、
+    sectional「部分的」、conservatory「保存性的」、lint「绷带用麻布」、dispenser「分配者」、loon「懒人」、peddler「(毒品)小贩」、
+    itchy「渴望的」、feeder「饲养者」、windbreaker「防风林」、hump「驼背」、stylus「铁笔」，常用义提到前面；
+  - 错字和怪说法：grapefruit「葡萄轴」、bandanna「一各印花大手帕」、garret「层顶层……头」、gadfly「形似苍蝇」、lacy「丝带的」、
+    clover「红花草」、eraser「擦子」、dandelion「药蒲公英」、candlestick「蜡杆」、carafe「卡拉夫瓶」、mri 的「Magnatic」；
+  - cyclone 原来是「龙卷风」，改成「气旋」（龙卷风是 tornado）；paddy 去掉对爱尔兰人的蔑称和「警察」。
+- pop-up 补了「弹出窗口, 快闪店」，同时保留「自动弹起的」（插图画的是弹出吐司的烤面包机）。
+
 ## 还没做的
 
-- 1,282 个可疑词里还剩约 1,180 个，按词频每批 200 个左右继续。
+- 1,282 个可疑词里还剩约 1,140 个，按词频每批 200 个左右继续。
 
 - 目前没有已知的机械问题；审计还剩 ie、etc、mm、ohp 四个按缩写使用的词。

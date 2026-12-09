@@ -21,8 +21,9 @@
 .hb-row .hb-name{margin-bottom:0}
 .hb-look .hb-seg{flex:1;max-width:252px;height:32px;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.8fr)}
 .hb-look .hb-seg button{font-size:var(--t-sub);white-space:nowrap}
-/* 中文辅助 at the top of the same card */
-.hb-zh{margin-bottom:6px}
+/* 单词插图 and 中文辅助 at the top of the same card: two rows on the 内测版 and 语流, kept low so the page stays one screen
+   on an iPhone SE in every look */
+.hb-zh{margin-bottom:4px;min-height:32px}
 .hb-zh .hb-name{min-width:0}
 .hb-zh .hb-seg{flex:none;width:118px;height:32px}
 .hb-zh .hb-seg button{font-size:var(--t-sub)}

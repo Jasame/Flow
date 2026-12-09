@@ -187,7 +187,7 @@
       by.mine.push(`<a class="tv-row named" href="${href}" data-tap="home-mine"><span class="t">我的材料</span><span class="m">${it ? `${it.started ? '继续' : '练'}《${esc(it.title)}》` : '贴课本或讲义进来练'}</span></a>`);
     }
     by.news = [];
-    if (news) by.news.push(`<a class="tv-row named" href="#/m/${encodeURIComponent(news.id)}" data-tap="home-news"><span class="t">今日一读</span><span class="m">${aiTag()}${news.minutes ? ` · 约 ${news.minutes} 分钟` : ''}</span></a>`);
+    if (news) by.news.push(`<a class="tv-row named" href="#/m/${encodeURIComponent(news.id)}" data-tap="home-news"><span class="t">今日一读</span><span class="m">${aiTag()}${news.minutes ? `${aiTag() ? ' · ' : ''}约 ${news.minutes} 分钟` : ''}</span></a>`);
     by.extra = f.extra.map(s => extraRowHTML(s, 'home-extra'));
     const cw = classWeekRow();
     return todayOrder().filter(k => by[k]).reduce((rows, k) => rows.concat(by[k]), cw ? [extraRowHTML(cw, 'home-class-week')] : []);
@@ -257,7 +257,7 @@
         <a class="tv-act" href="#/m/${encodeURIComponent(it.id)}${it.started ? '/' + nextStep(it.steps) : ''}" data-tap="home-mine">${it.started ? '接着读' : '开始练'}</a>`
         : `<p class="tv-lb">我的材料</p><h2 class="tv-big">贴课本或讲义进来练</h2><p class="tv-sub">课本、讲义、面试题都行，用语流的四步来练</p>
         <a class="tv-act" href="#/import" data-tap="home-mine">贴一篇</a>`),
-      news: () => news && `<p class="tv-lb">今日一读 · ${aiTag()}</p><h2 class="tv-ttl">${esc(news.title)}</h2>
+      news: () => news && `<p class="tv-lb">今日一读${aiTag() ? ' · ' + aiTag() : ''}</p><h2 class="tv-ttl">${esc(news.title)}</h2>
         <p class="tv-sub">${[news.level, news.theme_label, news.minutes ? `约 ${news.minutes} 分钟` : ''].filter(Boolean).map(esc).join(' · ')}</p>${news.preview ? `<p class="tv-p tv-clamp">${esc(news.preview)}</p>` : ''}
         <a class="tv-act" href="#/m/${encodeURIComponent(news.id)}" data-tap="home-news">读这篇</a>`,
       extra: () => extra.length && `<p class="tv-lb">还有时间的话</p><h2 class="tv-big">还可以再练 ${extra.length} 项</h2><p class="tv-sub">不算进今天的计划</p>

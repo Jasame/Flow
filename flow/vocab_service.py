@@ -418,8 +418,9 @@ def word_audio_file(accent, sprite):
 
 
 def images_on():
-    """单词插图 is on the 内测版 only for now (语流 later, with the user's 「发」)."""
-    return os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta'
+    """单词插图 is on for both sites (语流 since r43, the owner 12-09 「今晚一起上」). FLOW_WORD_IMAGES=off turns the
+    pictures, the list thumbnails and 「这张图不合适」 off on a site without a release (the server env)."""
+    return os.getenv('FLOW_WORD_IMAGES', '').strip().lower() not in ('off', '0', 'no')
 
 
 def image_index():

@@ -3,8 +3,8 @@
      spec, today-regroup/final): one screen with no sheets: the two-choice settings as switches in two columns (点哪边就是
      哪个), then 显示 at the bottom (标准 / 大字舒展 / 紧凑, 舒适度 S1, in place of 2026-11-26's 字号 slider and 行距 switch;
      a sample that follows). Each takes effect at once and is kept with the account (07-prefs.js; 主题色 07-accent.js;
-     今日的样子 is 今日's own switch). 中文辅助 (07-prefs.js) sits with 显示, how the text is shown: a card of its own
-     would be a fourth row, past one screen on an iPhone SE. ---------- */
+     今日的样子 is 今日's own switch). 中文辅助 and 单词插图 (07-prefs.js) sit with 显示, how things are shown: a card of
+     their own would be a fourth row, past one screen on an iPhone SE. ---------- */
   // 我的's row: the gist of what is chosen (今日的样子, 主题色, 显示)
   function habitsLabel() {
     const tv = typeof todayView === 'function' && S.user && S.home && S.home.profile ? (todayView() === 'cards' ? '今日卡片' : '今日列表') : '';
@@ -22,14 +22,15 @@
     blocks.push(['card_review', '复习卡', two(['simple', '简洁'], ['detailed', '详细']), KNOW.view('review')]);
     blocks.push(['know', '背单词「认识」在', two(['left', '左边'], ['right', '右边']), KNOW.side()]);
     blocks.push(['tap', '点卡片作答', two(['on', '开'], ['off', '关']), KNOW.tap() ? 'on' : 'off']);  // until chosen: this device's own (a finger on, a mouse off)
-    if (picHere()) blocks.push(['pic', '单词插图', two(['on', '开'], ['off', '关']), picOn() ? 'on' : 'off']);  // the 内测版 (07-prefs.js)
-    // 中文辅助 (07-prefs.js): drawn in the 显示 card, how the text is shown (a card of its own is a fourth row)
-    const zhRow = ['zh', '中文辅助（每句下面有中文）', two(['on', '开'], ['off', '关']), zhHelp() ? 'on' : 'off'];
+    // 中文辅助 (07-prefs.js) and 单词插图 (where the site has them, 07-prefs.js picHere): drawn in the 显示 card as rows, how
+    // things are shown (a card of their own would be a fourth row of switches, past one screen on an iPhone SE)
+    const rows = [['zh', '中文辅助（每句下面有中文）', two(['on', '开'], ['off', '关']), zhHelp() ? 'on' : 'off']];
+    if (picHere()) rows.unshift(['pic', '单词插图', two(['on', '开'], ['off', '关']), picOn() ? 'on' : 'off']);
     // 界面语言 on the title row's right (语流 E1, 07-lang.js): 中文 | English
     view.innerHTML = `<div class="hb-top"><h1 class="h1 hb-h"><a class="hb-back" href="#/me" aria-label="返回我的">‹</a>使用习惯</h1>${typeof langSwitchHTML === 'function' ? langSwitchHTML() : ''}</div>
       <div class="hb-grid">${blocks.map(([key, name, opts, cur]) => `<div class="hb-card"><span class="hb-name" id="hb-${key}">${esc(name)}</span>
         <div class="hb-seg" role="radiogroup" aria-labelledby="hb-${key}">${opts.map(([v, l]) => `<button type="button" role="radio" data-hb="${key}" data-v="${v}" aria-checked="${v === cur}">${key === 'accent' ? `<i class="hb-dot" data-c="${v}" aria-hidden="true"></i>` : ''}${esc(l)}</button>`).join('')}</div></div>`).join('')}</div>
-      <div class="hb-card hb-size"><div class="hb-row hb-zh"><span class="hb-name" id="hb-${zhRow[0]}">${esc(zhRow[1])}</span><span class="hb-seg" role="radiogroup" aria-labelledby="hb-${zhRow[0]}">${zhRow[2].map(([v, l]) => `<button type="button" role="radio" data-hb="${zhRow[0]}" data-v="${v}" aria-checked="${v === zhRow[3]}">${l}</button>`).join('')}</span></div>
+      <div class="hb-card hb-size">${rows.map(([key, name, opts, cur]) => `<div class="hb-row hb-zh"><span class="hb-name" id="hb-${key}">${esc(name)}</span><span class="hb-seg" role="radiogroup" aria-labelledby="hb-${key}">${opts.map(([v, l]) => `<button type="button" role="radio" data-hb="${key}" data-v="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</span></div>`).join('')}
         <div class="hb-row hb-look"><span class="hb-name" id="hb-look">显示</span><span class="hb-seg" role="radiogroup" aria-labelledby="hb-look">${LOOKS.map(([v, l]) => `<button type="button" role="radio" data-hb="look" data-v="${v}" aria-checked="${v === lookNow()}">${esc(l)}</button>`).join('')}</span></div>
         <p class="text hb-sample" lang="en">The first time you switch on a pair of noise-cancelling headphones, the world goes quiet.</p></div>`;
     if (typeof langSwitchWire === 'function') langSwitchWire(view);
