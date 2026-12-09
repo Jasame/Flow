@@ -37,7 +37,7 @@
     const week = hb ? `<button class="one-week" type="button" id="weekCard" data-tap="home-week"><span>${esc(numGlue(`这周学了 ${hb.done} 天，目标 ${hb.goal} 天`))}</span>`
       + `<span class="one-dots" aria-hidden="true">${Array.from({ length: hb.goal }, (_, i) => `<i class="${i < hb.done ? 'on' : ''}"></i>`).join('')}</span><span class="chev" aria-hidden="true">›</span></button>` : '';
     const dated = recite ? `<a class="one-dated" href="${esc(recite.href)}" data-tap="one-dated"><span>${esc(recite.title)}${recite.sub ? ' · ' + esc(recite.sub) : ''}</span><span class="chev" aria-hidden="true">›</span></a>` : '';
-    const rest = first ? '<div id="notice"></div>' : `${sceneHTML(p)}${dated}<div id="recallSlot"></div>${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div>${trialSurveyHTML(h)}${week}`
+    const rest = first ? '<div class="one-notes"><div id="notice"></div></div>' : `${sceneHTML(p)}${dated}<div id="recallSlot"></div><div class="one-notes">${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div></div>${trialSurveyHTML(h)}${week}`
       + `<a class="one-more" href="#/practice" data-tap="one-more">${zhEn('更多练习', 'More practice')}<span class="chev" aria-hidden="true">›</span></a>`;
     // 横屏 (B8's today-L): the left column the steps, the right the text for today and the button at its foot; on a phone
     // one column, the button on top (.one-go) and the preview left out of sight (.one-main shows from 600 up)
@@ -49,7 +49,7 @@
       + `<div class="one-main">${prev}${start}</div></div>`;
     document.body.classList.toggle('wide-one', true);
     // from 600 up the one-time notice sits in the right column, above the button (B8's today-L); on a phone under the steps
-    const noteHome = document.getElementById('notice'), noteSlot = noteHome && noteHome.parentNode, mm = window.matchMedia('(min-width:600px)');
+    const noteHome = view.querySelector('.one-notes'), noteSlot = noteHome && noteHome.parentNode, mm = window.matchMedia('(min-width:600px)');
     const placeNote = () => { const main = view.querySelector('.one-main'), st = view.querySelector('.one-start'); if (!noteHome || !main) return; if (mm.matches) main.insertBefore(noteHome, st || null); else if (noteHome.parentNode !== noteSlot) noteSlot.appendChild(noteHome); };
     placeNote(); if (mm.addEventListener) mm.addEventListener('change', placeNote);
     fillNotice(h);  // 你现在是…… (09-identity.js) and the other one-time notices: also in the first week, one line at a time
