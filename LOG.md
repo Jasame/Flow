@@ -2238,3 +2238,10 @@
   - #775 服务器变动：补记 12-02 到 12-09（发版和构建）
 - 自检：ABORT_FETCH
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48290072033
+
+### b274 · 2026-12-09 19:34
+- main `9664448`，构建 `14ab94b`
+- 新合并的 PR（自 b273 起）：
+  - #739 更新记录 r43（候选，deploy.sh --notes=b259）（内容）
+- 自检：ABORT_FETCH
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48292674082
