@@ -2189,3 +2189,10 @@
   - #745 单词插图：语流也打开（随 r43）（单词、开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 10 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48244770576
+
+### b269 · 2026-12-09 14:58
+- main `a27767c`，构建 `7662d08`
+- 新合并的 PR（自 b268 起）：
+  - #748 iPad 左栏：导航项和 Logo 对齐（测试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48247391605
