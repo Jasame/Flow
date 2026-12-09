@@ -299,7 +299,7 @@ class NudgeTests(unittest.TestCase):
         self.assertIn('gap: 7 * 864e5', words)  # a week
         self.assertIn('setPic(true)', words[words.index('function bindPic'):])
         review = (self.SRC / '60-review.js').read_text(encoding='utf-8')
-        self.assertEqual(review.count('picHTML(c) || picNudgeHTML(c, wrongHere)'), 2)  # 简洁 and 详细
+        self.assertEqual(review.count('picHTML(c) || picNudgeHTML(c, wrongHere)') + review.count('const pic = picHTML(c); return `${wordHTML()}${pic || picNudgeHTML(c, wrongHere)}'), 2)  # 简洁 and 详细
         self.assertIn("wrongHere = how === 'forgot';", review); self.assertIn("wrongHere = r === 'again';", review)
 
     def test_its_words_have_english(self):
