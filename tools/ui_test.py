@@ -121,6 +121,9 @@ TIP_BACK = """async name => { const s = await (await fetch('/api/session')).json
   Object.keys(localStorage).filter(k => k.startsWith('flow-tips-')).forEach(k => { try { localStorage.setItem(k, JSON.stringify((JSON.parse(localStorage.getItem(k)) || []).filter(n => n !== name))); } catch (e) {} }); }"""
 
 
+# 第一周 (今天这一件, 49-practice.js): a first-week learner's 练习 folds everything but three rows under 「全部练习 N 项」;
+# tests that open a row by its link unfold it first (the test learners are all days old)
+OPEN_FOLDS = "document.querySelectorAll('#view details.pc-fold').forEach(d => { d.open = true; })"
 def go(pg, hash_):
     pg.evaluate("h => { location.hash = h; }", hash_)
     pg.wait_for_timeout(50)
@@ -2896,7 +2899,7 @@ def dictation_check(browser):
     check(dev, '听写 off (正式版): no row on 练习, #/dictation goes back to 练习', off and pg.url.endswith('#/practice'), pg.url)
     ctx.add_cookies([PHASE1_COOKIE])
     pg.goto(BASE + '/#/practice'); pg.reload(wait_until='networkidle'); settle(pg)
-    pg.click('#view a[href="#/dictation"]'); pg.wait_for_selector('#view .dict-levels', timeout=8000)
+    pg.evaluate(OPEN_FOLDS); pg.click('#view a[href="#/dictation"]'); pg.wait_for_selector('#view .dict-levels', timeout=8000)
     rows = pg.evaluate("() => [...document.querySelectorAll('#view .dict-levels .pc-row')].map(a => [a.getAttribute('href'), a.querySelector('.dict-n').textContent])")
     check(dev, '听写: the levels that have something today, each with its number', any(h == '#/dictation/sentence' for h, _ in rows) and all(n for _, n in rows), rows)
     pg.click('#view a[href="#/dictation/sentence"]'); pg.wait_for_selector('#dIn', timeout=8000)
@@ -2934,6 +2937,7 @@ def recite_check(browser):
     check(dev, '背稿 off (正式版): no row on 练习, #/recite goes back to 练习', off and pg.url.endswith('#/practice'), pg.url)
     ctx.add_cookies([PHASE1_COOKIE])
     pg.goto(BASE + '/#/practice'); pg.reload(wait_until='networkidle'); settle(pg)
+    pg.wait_for_selector('#view a[href="#/recite"]', state='attached', timeout=8000); pg.evaluate(OPEN_FOLDS)
     pg.click('#view a[href="#/recite"]'); pg.wait_for_selector('#rcText, #view .rc-list', timeout=8000)
     if pg.query_selector('#view .rc-list'):  # a text left from another run in this server: start a new one from the list
         pg.click('#view a[href="#/recite/new"]'); pg.wait_for_selector('#rcText', timeout=8000)
@@ -3271,7 +3275,7 @@ def slow_check(browser):
             check(dev, '正式版: 语速 is 0.75 / 1 / 1.25, 跟读模式 is there (2026-12-09), 整篇 and 段落 are not', chips == ['0.75', '1', '1.25'] and extras == [True, False, False, False], (chips, extras))
             pg.click('#psDone'); pg.wait_for_timeout(200)
             has = pg.evaluate("[!!document.querySelector('#lsFollow')]")
-            pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href=\"#/follow\"]', timeout=8000)
+            pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href=\"#/follow\"]', state='attached', timeout=8000)
             check(dev, '正式版: 精听 has 「跟读模式」 and 练习 has the 跟读 row', has == [True], has)
             ctx.close(); continue
         check(dev, '内测版: 语速 has 0.6 / 0.75 / 0.9 / 1 / 1.25, and the 跟读 switch, 整篇 and 段落循环 are there',
@@ -3305,7 +3309,7 @@ def slow_check(browser):
         pg.goto(BASE + f'/#/m/{PID}/read'); pg.wait_for_selector('#toFollow', timeout=8000); pg.click('#toFollow'); pg.wait_for_selector('#lsFollow', timeout=8000)
         on = pg.evaluate("document.querySelector('#lsFollow').getAttribute('aria-pressed')")
         check(dev, '内测版: 读 has 「跟读」, and it opens 精听 with 跟读模式 on', on == 'true' and pg.url.endswith('/listen/follow'), (on, pg.url))
-        pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href="#/follow"]', timeout=8000); pg.click('.pc-row[href="#/follow"]')
+        pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href="#/follow"]', state='attached', timeout=8000); pg.evaluate(OPEN_FOLDS); pg.click('.pc-row[href="#/follow"]')
         pg.wait_for_selector('#flList .mrow, #flList p', timeout=8000); pg.wait_for_timeout(1500)
         got = pg.evaluate("[!!document.querySelector('[data-tap=\"follow-last\"][href$=\"/listen/follow\"]'), document.querySelectorAll('#flList .mrow').length]")
         check(dev, '内测版: 练习 → 跟读 has 「接着上次」 and texts to pick', got[0] and got[1] > 0, got)
@@ -3360,8 +3364,8 @@ def ielts_home_check(browser):
 
     # on: the row on 练习, and the page from this server's own numbers (no IELTS goal for this learner: the offer to set it)
     ctx, pg, errors = open_()
-    pg.goto(BASE + '/#/practice', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view a[href="#/ielts"]', timeout=8000)
-    pg.click('#view a[href="#/ielts"]'); pg.wait_for_selector('#view .ih .ih-skill', timeout=8000); pg.wait_for_timeout(300)
+    pg.goto(BASE + '/#/practice', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#view a[href="#/ielts"]', state='attached', timeout=8000)
+    pg.evaluate(OPEN_FOLDS); pg.click('#view a[href="#/ielts"]'); pg.wait_for_selector('#view .ih .ih-skill', timeout=8000); pg.wait_for_timeout(300)
     own = pg.evaluate(read)
     check(dev, 'on: 练习 → 雅思备考, from this server\'s own numbers: a row for each skill there is practice for, each opening it, the trademark line, one green button',
           own['h1'] == '雅思备考' and len(own['skills']) >= 2 and all(s[0] in ('#/speak/ielts', '#/write/ielts', '#/exam/ielts') and s[5] for s in own['skills']) and own['tm'] and len(own['solid']) == 1
@@ -4121,21 +4125,26 @@ def class_run(pw):
         one_js = """() => { const q = s => document.querySelector(s), b = q('#view .one-go'), r = b && b.getBoundingClientRect(), tabs = q('.tabs');
           return { btn: b ? b.textContent.trim() : '', href: b ? b.getAttribute('href') : '', on: [...document.querySelectorAll('.vt-scene button')].map(x => x.textContent + (x.getAttribute('aria-checked') === 'true' ? '*' : '')),
             steps: [...document.querySelectorAll('.one-step')].map(a => a.querySelector('.t b').textContent.trim()), hrefs: [...document.querySelectorAll('.one-step')].map(a => a.getAttribute('href')),
-            onScreen: !!r && r.bottom <= (tabs ? tabs.getBoundingClientRect().top : innerHeight), wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
+            onScreen: !!r && r.bottom <= (tabs ? tabs.getBoundingClientRect().top : innerHeight), gap: r && tabs ? Math.round(tabs.getBoundingClientRect().top - r.bottom) : null,
+            how: !!q('.one-card .one-how .vt-scene') && (q('.one-how .k') || {}).textContent === '今天怎么学', earLine: !!q('.one-card.ear .one-ear'),
+            wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
         pg.wait_for_selector('#view .one-go', timeout=8000)
         if pg.query_selector('#tsClose'):
             pg.click('#tsClose')  # the one-off survey line would push anything down a small screen
         desk = pg.evaluate(one_js)
         check(dev, '今天这一件: a button and the four steps in order, 在桌前 chosen to begin with, the steps open their own pages',
-              desk['steps'] == ['复习到期的词', '读一篇', '听「今天这篇」', '开口说两句'] and (desk['btn'] == '开始今天' or desk['btn'].startswith('继续：')) and desk['on'] == ['在桌前*', '随身听']
+              desk['steps'][1:] == ['读一篇', '听「今天这篇」', '开口说两句'] and desk['steps'][0] in ('复习到期的词', '认新词') and (desk['btn'] == '开始今天' or desk['btn'].startswith('继续：')) and desk['on'] == ['在桌前*', '随身听']
               and '#/walk' not in desk['hrefs'] and desk['href'] != '#/walk', desk)
+        # the user's pick (12-09): the button at the foot of a phone's screen, just above the tabs, whatever the page's length;
+        # 在桌前 | 随身听 named 今天怎么学 at the head of the steps' card (A0 12-09)
+        check(dev, '今天这一件 (390): the button and its line just above the tabs on a short page, 今天怎么学 at the head of the card', desk['how'] and desk['gap'] is not None and 0 <= desk['gap'] <= 60, desk)  # its minutes line between
         for width in (390, 320):
             pg.set_viewport_size({'width': width, 'height': 844 if width == 390 else 640}); pg.wait_for_timeout(200)
             if pg.query_selector('.vt-scene [data-scene=listen].on') is None:
                 pg.click('.vt-scene [data-scene=listen]'); pg.wait_for_timeout(400); settle(pg)
             ear = pg.evaluate(one_js)
             check(dev, f'今天这一件 随身听 ({width}): the button starts the player, 说两句 waits for the desk, the button whole above the tabs',
-                  ear['on'] == ['在桌前', '随身听*'] and ear['btn'] == '开始听' and ear['href'] == '#/walk' and ear['steps'][-1] == '开口说两句' and ear['onScreen'] and ear['wide'] <= 0, ear)
+                  ear['on'] == ['在桌前', '随身听*'] and ear['btn'] == '开始听' and ear['href'] == '#/walk' and ear['steps'][-1] == '开口说两句' and ear['onScreen'] and ear['earLine'] and ear['wide'] <= 0, ear)
             pg.screenshot(path=str(OUT / f'one-{width}.png'))
         pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(300); settle(pg)
         oneL = pg.evaluate("""() => { const R = s => { const e = document.querySelector(s); return e && e.getBoundingClientRect(); }, side = R('.one-side'), st = R('.one-start'), go = R('.one-go');
@@ -4148,7 +4157,38 @@ def class_run(pw):
         pg.reload(wait_until='networkidle'); settle(pg)
         check(dev, '场景: today\'s choice kept on this phone', pg.query_selector('.vt-scene [data-scene=listen].on') is not None)
         pg.click('.vt-scene [data-scene=desk]'); pg.wait_for_timeout(300)
+        # 流程里的进度条: opened from the button, a step's page has ✕ and four segments; 「下一步」 only once the plan says it is done
+        pg.click('#view .one-go'); pg.wait_for_selector('.one-flow', timeout=8000)
+        bar = pg.evaluate("() => { const b = document.querySelector('.one-flow'); return { x: b.querySelector('.of-x').getAttribute('href'), segs: b.querySelectorAll('.of-seg i').length, t: b.querySelector('.of-t').textContent, go: !!document.getElementById('oneFlowGo') }; }")
+        check(dev, '今天这一件 流程: ✕ back to 今日, four segments, 「n / 4」, no 下一步 while the step is open', bar['x'] == '#/' and bar['segs'] == 4 and '/ 4' in bar['t'] and not bar['go'], bar)
+        pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
         pg.set_viewport_size({'width': 390, 'height': 844})
+        # 学完了 (A0 12-09, a learner: 「学完再点学习的时候会重复上次的」): the day done, the button's place says so and leads
+        # nowhere; 再学一点 starts with what is new (not today's steps), 再练一遍今天的 apart; on a tablet the next text at the right
+        def done_home(route):
+            r = route.fetch(); j = r.json(); L = (j.get('path') or {}).get('line')
+            if L:
+                for s in L['steps']:
+                    s['state'] = 'done'
+                L.update(done=True, next=None, minutes_left=0, again=3)
+            route.fulfill(response=r, json=j)
+        pg.route('**/api/next/home*', done_home)
+        pg.goto(BASE + '/#/', wait_until='networkidle'); pg.reload(wait_until='networkidle'); settle(pg)
+        fin_js = """() => { const q = s => document.querySelector(s), steps = [...document.querySelectorAll('.one-step')].map(a => a.getAttribute('href'));
+          const rows = [...document.querySelectorAll('.one-moreday .om-row')].map(a => a.getAttribute('href') || a.id), k = q('.one-moreday .k');
+          return { link: !!q('#view a.one-go, #view a.one-start'), fin: ((q('.one-foot .one-fin') || q('.one-start.one-fin') || {}).textContent || '').trim(), steps, rows,
+                   again: k ? k.textContent : '', prev: !!q('.one-prev'), main: !!q('.one-main .one-moreday'), notes: document.querySelectorAll('#view .one-notes').length, wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
+        fin = pg.evaluate(fin_js)
+        check(dev, '今天这一件 学完了 (390): 「今天学完了」 where the button was, no link back into the day; 再学一点 begins with something new, 再练一遍今天的 apart',
+              not fin['link'] and fin['fin'] == '✓ 今天学完了' and fin['rows'] and fin['rows'][0] not in fin['steps'] and 'oneMoreWords' in fin['rows']
+              and fin['again'] == '再练一遍今天的' and '#/review' in fin['rows'] and fin['wide'] <= 0, fin)
+        pg.screenshot(path=str(OUT / 'one-done-390.png'))
+        pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(300)
+        fin = pg.evaluate(fin_js)
+        check(dev, '今天这一件 学完了 (1180): 「今天学完了」 at the right, 再学一点 above it in place of the preview, the notices once (the page was drawn more than once at 390)',
+              not fin['link'] and fin['fin'] == '✓ 今天学完了' and fin['main'] and not fin['prev'] and fin['notes'] == 1, fin)
+        pg.screenshot(path=str(OUT / 'one-done-1180.png'))
+        pg.unroute('**/api/next/home*'); pg.set_viewport_size({'width': 390, 'height': 844})
         ctx.close()
         ctx = browser.new_context(**phone)
         ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['teacher']['token'], 'url': BASE}])
@@ -5866,13 +5906,16 @@ def review_side_run(pw):
               b1['scrolled'] > 0 and abs(b1['head'] - b1['barH']) <= 1 and b1['last'] <= b1['top'] + 1, [b0, b1])
         ctx.close()
         # 平板 (B8, 2026-12-09; the user: 「横屏的界面左边右边都是空白……点右边它就是没错，点左边就是记错了」): on an iPad
-        # the whole width is the three parts and a strip at each edge names its side; sideways the back is two columns,
+        # the whole width is the three parts, nothing drawn at the edges (the user 12-09: 「平板左右都不要显示这种条条」) —
+        # the part under a finger lights up while it is down, fades when it lifts, goes at once when it moves; sideways the back is two columns,
         # upright one, and turning keeps the card and its side; the keys show on the buttons once a key is pressed; the
         # tablet's own guide once, even where the phone's was seen
         TAB_JS = """() => { const c = document.querySelector('#view .review'), r = c.getBoundingClientRect(), w = c.querySelector('.wordbig');
           const sp = c.querySelector('.tsplit'), kh = document.querySelector('.ractions small.kh'), cls = x => x.className.split(' ')[0];
           return { left: Math.round(r.left), right: Math.round(innerWidth - r.right), guide: (document.querySelector('#zoneGuide p') || {}).textContent || '',
                    rails: [...c.querySelectorAll('.zrail')].map(z => [z.classList.contains('zl') ? 'L' : 'R', z.textContent, getComputedStyle(z).display]),
+                   parts: [...document.querySelectorAll('.zone-part')].map(z => [z.className, Math.round(z.getBoundingClientRect().left), Math.round(z.getBoundingClientRect().width), +getComputedStyle(z).opacity, +getComputedStyle(z).zIndex]),
+                   pressed: [...document.querySelectorAll('.ractions .zone-on')].map(b => b.dataset.rate || b.textContent.trim()),
                    front: !!document.querySelector('.ractions [data-claim]'), back: c.classList.contains('open-card'), word: w ? w.textContent.trim() : '',
                    wtop: w ? Math.round(w.getBoundingClientRect().top) : null, def: (document.querySelector('.ractions [data-rate].def') || {dataset: {}}).dataset.rate || null,
                    cols: sp ? [...sp.children].map(k => [...k.children].map(cls)) : null, order: [...c.querySelectorAll('.mean-a, .exs, .ex-wrap, .wmore')].map(cls),
@@ -5886,13 +5929,23 @@ def review_side_run(pw):
         pg.evaluate(TIP_SEEN, 'review-zones'); pg.evaluate("localStorage.setItem('flow-card-view-review', 'detailed'); localStorage.setItem('flow-tap-guide', '1')")  # the phone's guide seen
         pg.reload(wait_until='load'); settle(pg); go(pg, '#/review'); steady(pg)
         t0 = pg.evaluate(TAB_JS)
-        check(dev, 'iPad sideways (1180×820): the card is the whole width, a strip at each edge (不认识 left, 认识 right), nothing wider than the screen',
-              t0['left'] <= 24 and t0['right'] <= 24 and t0['rails'] == [['L', '不认识', 'flex'], ['R', '认识', 'flex']] and t0['wide'] <= 0, t0)
+        check(dev, 'iPad sideways (1180×820): the card is the whole width, no strips at its edges, no part lit before a finger is down, nothing wider than the screen',
+              t0['left'] <= 24 and t0['right'] <= 24 and t0['rails'] == [] and t0['parts'] == [] and t0['wide'] <= 0, t0)
         check(dev, 'iPad: its own guide once, though the phone\'s was seen (the whole screen is three parts, keys too)', t0['guide'].startswith('整个屏幕分左、中、右三块') and '←' in t0['guide'], t0['guide'])
         pg.touchscreen.tap(590, 420); pg.wait_for_timeout(300)  # puts the guide away, answers nothing
-        steady(pg); pg.touchscreen.tap(30, 420); pg.wait_for_timeout(500)  # on the left strip, beside where the old card ended
+        cdp = ctx.new_cdp_session(pg); touch = lambda kind, x=0, y=0: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': x, 'y': y}]})
+        steady(pg); touch('touchStart', 1150, 560); tm0 = pg.evaluate(TAB_JS); touch('touchMove', 1150, 470); pg.wait_for_timeout(100); tm1 = pg.evaluate(TAB_JS)
+        touch('touchEnd'); pg.wait_for_timeout(500); tm2 = pg.evaluate(TAB_JS)
+        check(dev, 'iPad: a finger down at the right edge lights the right third (认识) at once; moving it (a scroll) takes it away, and it answers nothing',
+              len(tm0['parts']) == 1 and 'good' in tm0['parts'][0][0] and tm0['parts'][0][1] >= 760 and tm0['parts'][0][3] >= .3 and len(tm0['pressed']) == 1
+              and tm1['parts'] == [] and tm1['pressed'] == [] and tm2['front'] and not tm2['back'], [tm0, tm1, tm2])
+        steady(pg); touch('touchStart', 30, 420); pg.wait_for_timeout(150); th = pg.evaluate(TAB_JS)  # on the left edge, beside where the old card ended
+        check(dev, 'iPad: while a finger is down at the left edge, the left third is lit red (不认识) under the words, the whole third, its button pressed with it, and nothing is answered yet',
+              len(th['parts']) == 1 and 'again' in th['parts'][0][0] and th['parts'][0][1] <= 24 and 340 <= th['parts'][0][2] <= 420 and .3 <= th['parts'][0][3] <= .6
+              and th['parts'][0][4] < 0 and len(th['pressed']) == 1 and th['front'] and not th['back'], th)
+        touch('touchEnd'); pg.wait_for_timeout(500)
         t1 = pg.evaluate(TAB_JS)
-        check(dev, 'iPad: a tap at the left edge (outside the old 560 card) is 不认识: the back shows, 不认识 framed', t1['back'] and t1['def'] == 'again', t1)
+        check(dev, 'iPad: lifting it there (outside the old 560 card) is 不认识: the back shows, 不认识 framed, the lit part gone, no button left pressed', t1['back'] and t1['def'] == 'again' and t1['parts'] == [] and t1['pressed'] == [], t1)
         check(dev, 'iPad sideways: the back is two columns (the meaning on the left), the word where it was on the front',
               t1['cols'] is not None and 'mean-a' in t1['cols'][0] and len(t1['cols'][1]) > 0 and t1['wtop'] == t0['wtop'], t1)
         pg.wait_for_selector('#zoneGuide', timeout=4000); g = pg.evaluate(TAB_JS)['guide']  # the back's own guide, the first time
@@ -5911,7 +5964,7 @@ def review_side_run(pw):
         pg.reload(wait_until='load'); settle(pg); go(pg, '#/review'); steady(pg); t6 = pg.evaluate(TAB_JS)
         check(dev, 'iPad, next time: the guide is not drawn again; the keys still known on this tablet', not t6['guide'] and t6['kbd'], t6)
         pg.set_viewport_size({'width': 600, 'height': 820}); pg.wait_for_timeout(400); t7 = pg.evaluate(TAB_JS)
-        check(dev, 'iPad in Split View narrower than a tablet: the strips hide, nothing wider than the screen', len(t7['rails']) == 2 and all(z[2] == 'none' for z in t7['rails']) and t7['wide'] <= 0, t7)
+        check(dev, 'iPad in Split View narrower than a tablet: nothing at the edges, nothing wider than the screen', t7['rails'] == [] and t7['parts'] == [] and t7['wide'] <= 0, t7)
         pg.set_viewport_size({'width': 1180, 'height': 820}); go(pg, '#/vocab/test'); pg.wait_for_selector('.vtest', timeout=8000)
         mw = pg.evaluate("Math.round(document.querySelector('main').getBoundingClientRect().width)")
         check(dev, 'iPad: 测词汇量 keeps its own width (only the word review takes the whole screen)', mw <= 800, mw)
@@ -5995,7 +6048,7 @@ def review_side_run(pw):
             pg.click('[data-rate="good"]'); pg.wait_for_timeout(500)
         check(dev, '复习 (单词) shows the words only', seen == {'borrow', 'lend'}, sorted(seen))
         pg.wait_for_selector('.done-card', timeout=6000)
-        go(pg, '#/practice'); pg.wait_for_selector('#view .pc-row[href="#/review"]', timeout=6000)
+        go(pg, '#/practice'); pg.wait_for_selector('#view .pc-row[href="#/review"]', state='attached', timeout=6000)
         d1 = pg.evaluate(dots); pg.unroute('**/api/next/home*')
         check(dev, '练习 right after the last word: no dot on 复习单词 nor on the 「单词」 tab (no fresh home data needed)',
               d1 == {'row': False, 'label': None, 'tab': False}, d1)
@@ -7294,7 +7347,7 @@ def start_run(pw):
         check(dev, '路径 on: 英语专业 · 大二 is kept (the route needs it)', said == 200, said)
         pg.goto(BASE + '/#/', wait_until='networkidle'); pg.reload(wait_until='networkidle'); settle(pg); pg.wait_for_timeout(500)
         line = pg.evaluate("(document.querySelector('.route-line') || {textContent: ''}).textContent.trim()")
-        check(dev, '路径 on: under 今日\'s button, 备考专四 · 这一段 n / 5 (or 6), to 能力', bool(re.fullmatch(r'备考专四 · 这一段 \d / [56]', line)), line)  # 6 where this server has 段落听写 to practise
+        check(dev, '路径 on: at the foot of 今日\'s steps, 本阶段：备考专四 · 小目标 n / 5 (or 6), to 能力', bool(re.fullmatch(r'本阶段：备考专四 · 小目标 \d / [56]\s*›?', line)), line)  # 6 where this server has 段落听写 to practise
         go(pg, '#/radar'); pg.wait_for_selector('.path-row', timeout=8000); pg.wait_for_timeout(400)
         route = pg.evaluate("""() => ({ title: document.querySelector('.path-card h2').textContent.trim(), stages: [...document.querySelectorAll('.path-stages li')].map(l => l.className + ':' + l.querySelector('b').textContent.trim()),
           rows: [...document.querySelectorAll('.path-row')].map(r => [r.querySelector('.t').textContent.trim(), /^\\d+ \\/ \\d+$|^做到了$/.test(r.querySelector('.r').textContent.trim()), (r.getAttribute('href') || '').startsWith('#/')]),

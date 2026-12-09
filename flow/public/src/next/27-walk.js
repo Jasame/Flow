@@ -373,7 +373,7 @@
         WALK_CARDS.set(cur.i.card, null);
         api('/api/next/vocab/card?id=' + cur.i.card).then(d => { WALK_CARDS.set(cur.i.card, (d && d.card) || false); walkWideDraw(true); }, () => WALK_CARDS.set(cur.i.card, false));
       }
-      const c = card || {}, p = c.kind === 'word' && c.image && picOn() ? c.image : null;
+      const c = card || {}, p = picOf(c) && picOn() ? c.image : null;
       const e = c.context ? { text: c.context, form: c.text } : (c.examples || [])[0];
       ex.innerHTML = (p ? `<img class="wk-pic" src="${picSrc(p, '512')}" width="512" height="512" alt="" decoding="async">` : '')
         + (e && e.text ? `<p class="wk-ex" lang="en">${gapped(e.text, e.form || c.text || cur.i.word || '', true)}</p>${e.zh ? `<p class="tiny muted" data-zh>${esc(e.zh)}</p>` : ''}` : '');

@@ -73,6 +73,7 @@
   .easy-bar{bottom:calc(80px + var(--sab))}
   body.reviewing .easy-bar{bottom:calc(140px + var(--sab))}  /* above 复习's buttons, as on a phone */
   .easy-bar.lang-undo{bottom:calc(16px + var(--sab))}
+  .one-foot{bottom:calc(16px + var(--sab))}  /* 今日's button block (97-today-one.css): static here, the value for a phone-like top-tabs layout */
   .wnav,.savebar,.dlg-go,.rc-go{bottom:var(--sab)}
   .chk-res{bottom:calc(12px + var(--sab))}
   #dlgIn,#mixNext{scroll-margin-bottom:calc(24px + var(--sab))}

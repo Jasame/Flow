@@ -87,7 +87,7 @@
    as before. */
 .tv-week .tv-hd b,.tv-week .tv-sub,.tv-week .tv-big{word-break:keep-all}
 .today-side>*+.section{margin-top:28px}
-@media (min-width:1200px){
+@media (min-width:1200px),(min-width:960px) and (pointer:coarse){
   body.wide-today #view{max-width:1120px}
   .today-cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:32px;align-items:start}
   .today-cols>.today-side{margin-top:0}
