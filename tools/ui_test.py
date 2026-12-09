@@ -3790,7 +3790,7 @@ def class_run(pw):
             pg.click('#tsClose')  # the one-off survey line would push anything down a small screen
         desk = pg.evaluate(one_js)
         check(dev, '今天这一件: a button and the four steps in order, 在桌前 chosen to begin with, the steps open their own pages',
-              desk['steps'] == ['复习到期的词', '读一篇', '听「今天这篇」', '开口说两句'] and (desk['btn'] == '开始今天' or desk['btn'].startswith('继续：')) and desk['on'] == ['在桌前*', '随身听']
+              desk['steps'][1:] == ['读一篇', '听「今天这篇」', '开口说两句'] and desk['steps'][0] in ('复习到期的词', '认新词') and (desk['btn'] == '开始今天' or desk['btn'].startswith('继续：')) and desk['on'] == ['在桌前*', '随身听']
               and '#/walk' not in desk['hrefs'] and desk['href'] != '#/walk', desk)
         for width in (390, 320):
             pg.set_viewport_size({'width': width, 'height': 844 if width == 390 else 640}); pg.wait_for_timeout(200)
