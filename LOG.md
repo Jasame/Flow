@@ -2286,3 +2286,12 @@
   - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
 - 自检：DEPLOYED，装了 12 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48302220816
+
+### b280 · 2026-12-09 20:57
+- main `c2e95a3`，构建 `7d8e3df`
+- 新合并的 PR（自 b279 起）：
+  - #763 每天一段为你写的听力：服务端（内测版）（听和说、后台和班级、AI）
+  - #771 今日「今天这一件」第 1 批（内测版）：手机版主线页（今日和计划、开局和考试）
+  - #776 发版：jsDelivr 清单返回 403 时也改走 GitHub（发版和构建）
+- 自检：DEPLOYED，装了 12 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48306916121
