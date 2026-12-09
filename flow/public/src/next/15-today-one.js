@@ -31,12 +31,13 @@
       const label = doneN ? `继续：${ONE_STEP_NAME[next.key]}` : '开始今天';
       top = `<a class="one-go" href="${esc(next.href)}" data-tap="one-go">${label}</a><p class="one-line">${doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`}</p>`;
     }
+    top += routeLineHTML();  // 路径 (第一期 2d): under the button, where the learner is on their route; opens 能力
     const stepsHTML = L.steps.map((s, k) => oneRow(s, k, ear, next && s.key === next.key)).join('');
     const hb = h.stats && h.stats.habit, recite = p.steps.find(s => s.key === 'recite');
     const week = hb ? `<button class="one-week" type="button" id="weekCard" data-tap="home-week"><span>${esc(numGlue(`这周学了 ${hb.done} 天，目标 ${hb.goal} 天`))}</span>`
       + `<span class="one-dots" aria-hidden="true">${Array.from({ length: hb.goal }, (_, i) => `<i class="${i < hb.done ? 'on' : ''}"></i>`).join('')}</span><span class="chev" aria-hidden="true">›</span></button>` : '';
     const dated = recite ? `<a class="one-dated" href="${esc(recite.href)}" data-tap="one-dated"><span>${esc(recite.title)}${recite.sub ? ' · ' + esc(recite.sub) : ''}</span><span class="chev" aria-hidden="true">›</span></a>` : '';
-    const rest = first ? '' : `${sceneHTML(p)}${dated}<div id="recallSlot"></div>${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div>${trialSurveyHTML(h)}${week}`
+    const rest = first ? '<div id="notice"></div>' : `${sceneHTML(p)}${dated}<div id="recallSlot"></div>${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div>${trialSurveyHTML(h)}${week}`
       + `<a class="one-more" href="#/practice" data-tap="one-more">${zhEn('更多练习', 'More practice')}<span class="chev" aria-hidden="true">›</span></a>`;
     // 横屏 (B8's today-L): the left column the steps, the right the text for today and the button at its foot; on a phone
     // one column, the button on top (.one-go) and the preview left out of sight (.one-main shows from 600 up)
@@ -47,7 +48,8 @@
       + `${top}<section class="one-card" aria-label="${zhEn('今天这一件', 'Today')}"><ol class="one-steps">${stepsHTML}</ol></section>${rest}</div>`
       + `<div class="one-main">${prev}${start}</div></div>`;
     document.body.classList.toggle('wide-one', true);
-    if (!first) { fillNotice(h); recallFill(); bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey(); bindScene(); }
+    fillNotice(h);  // 你现在是…… (09-identity.js) and the other one-time notices: also in the first week, one line at a time
+    if (!first) { recallFill(); bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey(); bindScene(); }
     view.querySelectorAll('.one-go,.one-start').forEach(go => go.addEventListener('click', () => save('flow-line', { day: sceneDay(), from: next ? next.key : '' })));
     const wk = document.getElementById('weekCard'); if (wk) wk.onclick = weekSheet;
     EGG.bindGreeting(view.querySelector('.greet-row .greet'));
