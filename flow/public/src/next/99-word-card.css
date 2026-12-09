@@ -65,3 +65,15 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
 .wplay::after{content:"";margin-left:2px;border-left:6px solid #fff;border-top:4px solid transparent;border-bottom:4px solid transparent}
 .xlist.wp-list .xrow.has-pic{grid-template-columns:minmax(0,auto) minmax(0,1fr) auto}
 .xlist.wp-list .xrow.has-pic .x{max-width:calc(62vw - 72px)}  /* the square takes its room from the word, so a long phrase still leaves its meaning */
+
+/* 词根 · 搭配 · 反义词 (50-words.js wordRootsHTML / moreHTML, the 内测版): B7's roots where the dictionary's were, as quiet;
+   the collocations and antonyms in the extras' look (.xtra-wrap) */
+.wroots{max-width:440px;width:100%;margin:0 auto;overflow-wrap:anywhere;text-align:center;color:var(--muted);font-size:var(--t-note);line-height:1.6}
+.sheet .wroots{text-align:left}
+.wr-parts b{font-family:var(--serif);font-weight:600;color:var(--green-ink)}
+.wr-story,.wr-cog{margin:2px 0 0}
+.wr-cog b{font-weight:600;color:var(--ink2)}
+.wr-k{color:var(--muted)}
+.wmore .wm-ex{display:block;font-size:var(--t-sub);line-height:1.5;color:var(--muted)}
+.wmore .wm-ant{margin:0;font-size:var(--t-body);line-height:1.6;color:var(--ink2)}
+.wmore .wm-ant b{color:var(--ink);font-weight:600}
