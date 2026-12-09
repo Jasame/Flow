@@ -399,10 +399,15 @@
   // the word's details, under the word; a small one in the list. No AI mark on or beside them for now (the owner 12-09:
   // a trial, the look comes first). 「这张图不合适」: hidden for this
   // learner from then on, a note to 语流's admins with no name, an undo; 放回 in the word's details.
-  const picSrc = (p, size) => `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
+  // 单词动画 (the 内测版, the owner 12-09 「放进内测版试」): k 'anim', in the picture's place and before it; the drawing
+  // stops on its telling frame with the system's 减少动态效果 (asked here: inside an <img> the drawing's own rule is not
+  // always told), and in the list it is always still.
+  const picSrc = (p, size) => p.k === 'anim'
+    ? `/img/words-anim/${encodeURIComponent(p.w)}.svg?v=${encodeURIComponent(p.v)}${size === 'thumb' || matchMedia('(prefers-reduced-motion: reduce)').matches ? '&still=1' : ''}`
+    : `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
   function picHTML(c) {
     const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
-    return `<figure class="wpic"><img src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}">
+    return `<figure class="wpic"><img src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(p.k === 'anim' ? zhEn(`${c.text} 的动画`, `Animation of ${c.text}`) : zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}">
       <figcaption><button class="link tiny wpic-bad" type="button">这张图不合适</button></figcaption></figure>`;
   }
   function picThumb(c) {

@@ -1053,7 +1053,7 @@
       });
     }).catch(fail);
   }
-  // 单词插图反馈 (管理员 only; both sites): pictures learners marked 「这张图不合适」 (vocab_service.image_reports,
+  // 单词插图反馈 (管理员 only; both sites; 单词动画 marked 动画, the same take-down): pictures learners marked 「这张图不合适」 (vocab_service.image_reports,
   // B2), most learners first, the reasons counted, the last notes, no names; 下架 hides a picture for everyone with a
   // reason (the file stays), 放回 undoes it. Looked at once a week, like 单词搭配反馈.
   var WI = { days: 7 };
@@ -1067,7 +1067,7 @@
           d.items.map(function (r) {
             var st = !r.hidden ? '<button class="btn" type="button" data-widown="' + esc(r.norm) + '">下架</button>'
               : '<span class="pill off">已下架</span> <button class="btn" type="button" data-wiup="' + esc(r.norm) + '">放回</button>';
-            return '<tr' + (r.hidden ? ' class="dim"' : '') + '><td><b>' + esc(r.norm) + '</b><span class="sub">' + esc(r.meaning) + '</span></td>' +
+            return '<tr' + (r.hidden ? ' class="dim"' : '') + '><td><b>' + esc(r.norm) + '</b>' + (r.kind === 'anim' ? ' <span class="pill">动画</span>' : '') + '<span class="sub">' + esc(r.meaning) + '</span></td>' +
               '<td class="small">' + Object.keys(r.why_label).map(function (k) { return esc(k) + ' ' + n(r.why_label[k]); }).join('<br>') + '</td>' +
               '<td class="num">' + n(r.users) + '<span class="sub">' + esc(rel(r.last)) + '</span></td>' +
               '<td class="small">' + (r.notes.length ? r.notes.map(function (x) { return '<div>「' + esc(x) + '」</div>'; }).join('') : '<span class="muted">没写</span>') + '</td>' +

@@ -33,6 +33,8 @@
   // switched them off (我的 → 使用习惯; default on, D2)
   const picHere = () => !!(S.home && S.home.session && S.home.session.word_img);
   const picOn = () => picHere() && PREF_IO.pic.get() !== 'off';
+  // the switch's name: 单词插图和动画 where the site has 单词动画 too (the 内测版: session.word_anim)
+  const picName = () => (S.home && S.home.session && S.home.session.word_anim ? '单词插图和动画' : '单词插图');
   function setPic(on) { PREF_IO.pic.put(on ? 'on' : 'off'); prefSave('pic', on ? 'on' : 'off'); }
   // one choice made on this device: kept with the account too (a guest: here only, handed over after signing in)
   function prefSave(key, value) {
