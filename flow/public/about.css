@@ -56,9 +56,9 @@ p{margin:0}
 .nav a:hover{color:var(--ink);background:var(--sunk)}
 .top-cta{margin-left:auto}
 @media (min-width:860px){.nav{display:flex}.top-cta{margin-left:8px}}
-.beta-note{display:none}
-html[data-channel=beta] .beta-note{display:block;margin:0;padding:7px var(--gut);font-size:13px;text-align:center;background:var(--amber-soft);color:var(--ink)}
-.beta-note a{color:var(--green-ink);font-weight:600;margin-left:6px}
+/* the 内测版's line (only its page has it: app.py about_parts); the link's tap area reaches 44px without making the line taller */
+.beta-note{margin:0;padding:7px var(--gut);font-size:13px;text-align:center;background:var(--amber-soft);color:var(--ink)}
+.beta-note a{display:inline-block;padding:12px 4px;margin:-12px 0 -12px 2px;color:var(--green-ink);font-weight:600}
 
 /* ---- buttons ---- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border-radius:14px;border:1px solid var(--line2);background:var(--paper);font-weight:600;font-size:16px;text-decoration:none;white-space:nowrap;transition:transform .25s var(--ease),box-shadow .25s,background-color .2s,border-color .2s}
@@ -398,7 +398,7 @@ em.ink::after{content:'';position:absolute;left:-2%;right:-2%;bottom:.06em;heigh
 @keyframes eq{from{transform:scaleY(.5)}to{transform:scaleY(2.2)}}
 .scenes{margin-top:28px}
 .marquee{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.mq-track{display:flex;gap:10px;width:max-content;animation:marquee 46s linear infinite}
+.mq-track{display:flex;gap:10px;width:max-content;animation:marquee 69s linear infinite}  /* 46 s for 12 scenes, as fast with 18 */
 .mq-track span{flex:none;padding:10px 18px;border-radius:99px;border:1px solid var(--line);background:var(--paper);font-size:14.5px;white-space:nowrap}
 .marquee:hover .mq-track{animation-play-state:paused}
 @keyframes marquee{to{transform:translate3d(-50%,0,0)}}
@@ -531,7 +531,6 @@ ul.app-steps{list-style:disc}
 .dl-btn[aria-disabled=true]{background:var(--sunk);border-color:var(--line2);color:var(--muted);box-shadow:none;cursor:default;pointer-events:none}
 .dl-meta{font-size:13.5px;color:var(--muted)}
 .dl-sum{font-size:13px;color:var(--muted);max-width:100%}
-.dl-sum summary{cursor:pointer}
 .dl-sum code{display:block;margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--sunk);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all;color:var(--ink2)}
 .app-warn{font-size:13.5px;line-height:1.6;color:var(--ink);padding:10px 12px;border-radius:12px;background:var(--amber-soft);border:1px solid var(--line2);border:1px solid color-mix(in srgb,var(--amber) 30%,transparent)}
 .app-perm{font-size:13.5px;line-height:1.6;color:var(--ink2)}
@@ -571,6 +570,26 @@ ul.app-steps{list-style:disc}
   .app-card.wide{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;padding:22px}
 }
 @media (min-width:1100px){.app-card.wide .app-shot{min-height:340px}}
+/* 选择你的设备 (about.js appPick): this device's card only, the buttons switch; without the script they stay hidden and
+   every card shows. A card's longer notes (more steps, warnings, permissions, older builds) sit in 更多, closed. */
+.app-pick{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0 auto 20px;max-width:760px}
+.app-pick[hidden]{display:none}
+.app-tab{min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--line2);background:var(--paper);color:var(--ink2);font:600 15px/1 var(--sans);cursor:pointer;transition:background-color .2s,border-color .2s,color .2s}
+.app-tab:hover{border-color:var(--green)}
+.app-tab[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:var(--on-fill)}
+.app-tab:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.app-card[hidden]{display:none}
+.apps.picked .app-grid .app-card{grid-column:1/-1}
+.app-more{font-size:14px;color:var(--ink2)}
+.app-more>summary,.dl-sum>summary{min-height:44px;padding:11px 0;line-height:22px;width:max-content;max-width:100%;cursor:pointer}
+.app-more>summary{color:var(--green-ink);font-weight:600}
+.app-more[open]{display:grid;gap:10px}
+@media (max-width:759px){
+  .app-shot{min-height:0;padding:14px}
+  .app-shot .dev-frame.tall{max-width:120px}
+  .app-shot .dev-frame.wide,.app-shot .laptop{max-width:300px}
+}
+@media (min-width:760px){.apps.picked .app-grid .app-card:not(.ios){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;padding:22px}}
 
 /* ============ who ============ */
 .who{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -911,3 +930,19 @@ html.fm-rec .fm-stage{position:fixed;inset:0;width:100vw;height:100vh;max-width:
   .fm-text{margin-top:0}
   .phone::before,.phone .screen::before,.phone .screen::after{display:none}
 }
+
+
+/* ============ refresh 2026-12-09 (the owner: 排版优化) ============ */
+/* 单词插图 / 查词: a second row of two cards under the three 记得住 cards */
+.mem-cards.two{margin-top:16px}
+.mem-ico{display:grid;place-items:center;width:42px;height:42px;margin-bottom:12px;border-radius:12px;background:var(--green-soft);color:var(--green-ink)}
+.mem-ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (min-width:760px){.mem-cards.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* no hairlines: sections are told apart by their backgrounds and cards by their own white block, not by 1px lines */
+.numbers,.lookup,.map,.who,.faq,.final,.foot,.film{border-top:0;border-bottom:0}
+.trust-list>div,.trust-list>div:last-child{border-top:0;border-bottom:0;padding:16px 0}
+.relisten,.paper,.look-card,.curve,.mem-card,.ai-card,.map-card,.shelf,.exam,.tile,.app-card,.who-card,.qa,.fm-stage,.fm-card,.fm-chat,.fm-rnd li,.dl-ask{border-color:transparent}
+.relisten,.mem-card,.who-card,.qa,.tile,.exam{box-shadow:0 1px 2px rgba(31,40,35,.05),0 8px 22px -12px rgba(31,40,35,.14)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .relisten,:root:not([data-theme=light]) .mem-card,:root:not([data-theme=light]) .who-card,:root:not([data-theme=light]) .qa,:root:not([data-theme=light]) .tile,:root:not([data-theme=light]) .exam{box-shadow:none}}
+:root[data-theme=dark] .relisten,:root[data-theme=dark] .mem-card,:root[data-theme=dark] .who-card,:root[data-theme=dark] .qa,:root[data-theme=dark] .tile,:root[data-theme=dark] .exam{box-shadow:none}
