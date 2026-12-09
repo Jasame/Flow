@@ -226,6 +226,10 @@
     '正在查…': 'Looking up…', '意思里有「{x}」的词，常用的在前：': 'Words meaning “{1}”, the most common first:',
     '词典里没有意思是「{x}」的词，换个说法试试。': 'No word in the dictionary means “{1}”. Try other words.',
     '这是一段话，点一个词查：': 'This is a passage. Tap a word to look it up:', '请输入英文单词、词组或中文。': 'Type an English word, a phrase, or Chinese.',
+    // 50-words.js on a tablet: the list's filters and where each word is, the word's pane
+    '没有待学的词：词书里的新词都开始学了。': 'Nothing to learn: every new word in your book has been started.',
+    '没有正在学的词。': 'No words being learned.', '还没有记得的词：复习得越久，记得的越多。': 'No words held yet: the longer you review, the more you hold.',
+    '在学': 'Learning', '单词概览': 'Words overview', '左右滑换词': 'Swipe for another word', '换词': 'Other words',
     '最近查过': 'Recently looked up', '清空': 'Clear', '只存在这台设备上。': 'Kept on this device only.', '已清空': 'Cleared',
     '输入英文单词、词组，或者中文意思。查过的词会留在这里（只存在这台设备上）。': 'Type an English word or phrase, or a meaning in Chinese. Words you look up stay here (on this device only).',
     '在你的单词本里 · {x}': 'In your words · {1}', '已标为太简单': 'Marked too easy', '看这张卡 ›': 'See the card ›', '加入复习': 'Add to review',

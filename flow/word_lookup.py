@@ -472,19 +472,31 @@ def sense_messages(word, sentence, en):
     return [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
 
 
+def _in_order(phrase, sentence):
+    """Every word of phrase in sentence, in that order, maybe with others between."""
+    words = re.findall(r"[a-z']+", sentence.replace('\u2019', "'").lower())
+    rest = iter(words)
+    return all(w in rest for w in re.findall(r"[a-z']+", phrase.replace('\u2019', "'").lower()))
+
+
 def sense_checked(raw, word, sentence, en):
     """{sense, pos, phrase, note} if the answer passes the checks, else None (shown as a failure, never kept)."""
     if not isinstance(raw, dict):
         return None
     sense = raw.get('sense').strip() if isinstance(raw.get('sense'), str) else ''
     pos = raw.get('pos').strip() if isinstance(raw.get('pos'), str) else ''
+    if pos + '.' in SENSE_POS:  # 「v」 for 「v.」: the meaning was right and 502'd (B7 2026-12-09, eval sense-run-company 6 of 6)
+        pos += '.'
     phrase = raw.get('phrase').strip() if isinstance(raw.get('phrase'), str) else ''
     note = raw.get('note').strip() if isinstance(raw.get('note'), str) else ''
     if not sense or len(sense) > (60 if en else 20) or (not en and not HAN.search(sense)) or pos not in SENSE_POS:
         return None
     in_phrase = re.search(r'(?<![a-z])' + re.escape(word.lower()) + r'(?![a-z])', phrase.lower())
     if phrase and (phrase.lower() not in sentence.replace('\u2019', "'").lower() or not in_phrase or phrase.lower() == word.lower()):
-        phrase = '' if phrase.lower() == word.lower() else None
+        # the word alone is no phrase; one written shorter than the sentence has it (「run a restaurant」 for 「run a small
+        # restaurant」: its words there, in order) is the same expression: the meaning shown, the phrase not; a phrase that is
+        # not the sentence's (「call off」 for put off) may be another expression's meaning: none shown
+        phrase = '' if phrase.lower() == word.lower() or in_phrase and _in_order(phrase, sentence) else None
         if phrase is None:
             return None
     if len(note) > (100 if en else 40):
