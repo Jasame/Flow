@@ -302,10 +302,12 @@ def _line(c, uid, now, steps, pick, done_steps, today_kinds, prof, counts):
     heard = rl.heard_today(c, uid, now)['packs']
     pid = pick['id'] if pick else None
     out = []
+    made = c.execute('SELECT created FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    young = bool(made and made['created'] and now - made['created'] < FIRST_WEEK_DAYS * 86400)
     if words:
         due, new = counts.get('due') or 0, counts.get('new') or 0
         sub = f'{due} 个到期的词' if due else f'{new} 个新词' if new else '今天的都完成了'
-        out.append({'key': 'review', 'title': '复习到期的词' if words['href'] == '#/review' else words['title'], 'sub': sub if words['href'] == '#/review' else '', 'href': words['href'],
+        out.append({'key': 'review', 'title': ('认 8 个新词' if not due and new and young else '复习到期的词') if words['href'] == '#/review' else words['title'], 'sub': sub if words['href'] == '#/review' else '', 'href': words['href'],
                     'minutes': words['minutes'], 'state': 'done' if words['done'] else 'todo'})
     if pid:
         out.append({'key': 'read', 'title': '读一篇', 'sub': pick['title'], 'href': f'#/m/{pid}', 'minutes': tb.read_minutes(pick.get('words'), 'core'),
@@ -315,8 +317,6 @@ def _line(c, uid, now, steps, pick, done_steps, today_kinds, prof, counts):
         if _two_ready():
             out.append({'key': 'speak', 'title': '开口说两句', 'sub': '听两句，用一句话回答', 'href': f'#/two/{pid}', 'minutes': 3, 'state': 'done' if 'two' in today_kinds else 'todo'})
     open_ = [x for x in out if x['state'] != 'done' and x['state'] != 'skipped']
-    made = c.execute('SELECT created FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
-    young = bool(made and made['created'] and now - made['created'] < FIRST_WEEK_DAYS * 86400)
     return {'steps': out, 'next': open_[0]['key'] if open_ else None, 'done': bool(out) and not open_,
             'minutes_left': sum(x['minutes'] for x in open_), 'stage': 'first-week' if young else 'regular'}
 

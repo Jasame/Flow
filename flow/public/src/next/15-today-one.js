@@ -9,10 +9,10 @@
   const ONE_EAR = { review: ['听着复习', '个到期的词，听了再想意思'], read: ['听今天这篇', '第一遍，只听'], listen: ['再听一遍', '一句英文，一句中文'], speak: ['开口说两句', '回到桌前再做'] };
   function oneOn(h) { return !!(phase1On() && S.user && h.path && h.path.line && h.path.line.steps && h.path.line.steps.length); }
   function oneRow(s, k, ear, first) {
-    const desk = ear && s.key === 'speak', done = s.state === 'done', heard = s.state === 'heard';
-    const t = ear ? ONE_EAR[s.key][0] : s.title, sub = ear ? (s.key === 'review' ? `${(s.sub || '').split(' ')[0]} ${ONE_EAR.review[1]}` : ONE_EAR[s.key][1]) : s.sub;
+    const desk = ear && s.key === 'speak', heard = s.state === 'heard', done = s.state === 'done' || heard;
+    const t = ear ? ONE_EAR[s.key][0] : s.title, sub = heard && !ear ? '读的时候听过了' : ear ? (s.key === 'review' ? `${(s.sub || '').split(' ')[0]} ${ONE_EAR.review[1]}` : ONE_EAR[s.key][1]) : s.sub;
     const right = done ? '做完了' : desk ? '桌前' : heard ? '听过' : s.minutes ? `约 ${s.minutes} 分钟` : '';
-    return `<li><a class="one-step${done ? ' done' : heard ? ' heard' : ''}${first ? ' next' : ''}${desk ? ' desk' : ''}" href="${esc(ear && !desk && s.key !== 'speak' ? '#/walk' : s.href)}" data-tap="one-step-${s.key}">`
+    return `<li><a class="one-step${done ? ' done' : ''}${first ? ' next' : ''}${desk ? ' desk' : ''}" href="${esc(ear && !desk && s.key !== 'speak' ? '#/walk' : s.href)}" data-tap="one-step-${s.key}">`
       + `<span class="n" aria-hidden="true">${done ? '✓' : k + 1}</span><span class="t"><b>${esc(t)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span>`
       + `<span class="m">${esc(right)}</span><span class="chev" aria-hidden="true">›</span></a></li>`;
   }

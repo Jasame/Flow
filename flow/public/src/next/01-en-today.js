@@ -170,7 +170,7 @@
     // 快速回想 on 今日 (13-today-views.js)
     '开始': 'Start', '答完了': 'All done', '选意思': 'Pick the meaning', '跳过': 'Skip', '下一道': 'Next', '对了': 'Correct', '正确的是：': 'The answer: ',
     // 今天这一件 (15-today-one.js; its steps come from skills_service._line)
-    '今天还可以练': 'More for today',
+    '今天还可以练': 'More for today', '认 8 个新词': 'Learn 8 new words', '读的时候听过了': 'Heard while reading',
     '复习到期的词': 'Review the words due', '读一篇': 'Read a text', '听「今天这篇」': "Listen to today's text", '开口说两句': 'Say two lines', '说两句': 'Say two lines',
     '{n} 个到期的词': '{1} {1|word is|words are} due', '{n} 个新词': '{1} new {1|word|words}', '同一篇，用耳朵再过一遍': 'The same text, once more by ear',
     '听着复习': 'Review by listening', '{n} 个到期的词，听了再想意思': '{1} {1|word|words} due: listen, then think of the meaning', '听今天这篇': "Listen to today's text",
