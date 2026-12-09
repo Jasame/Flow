@@ -2182,3 +2182,10 @@
   - #743 测试阶段先不在页面上显示 AI 标识（含用户协议第 4 章那句）（单词、听和说、今日和计划、开局和考试、后台和班级、AI、操作指南）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48239636235
+
+### b268 · 2026-12-09 14:35
+- main `bc08863`，构建 `80dbccd`
+- 新合并的 PR（自 b267 起）：
+  - #745 单词插图：语流也打开（随 r43）（单词、开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 10 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48244770576
