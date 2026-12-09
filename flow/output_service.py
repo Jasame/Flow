@@ -296,7 +296,7 @@ def dialog(c, uid, data):
     spec = {'pack': p['id'], 'turns': len(hist), 'text': text, 'end': end, 'audio': bool(audio), 'last': hist[-1]['text'] if hist else '',
             **({'mode': sc['mode']} if sc else {}), **({'zh': True} if zh else {})}
     turn = None
-    if sc and not end and __import__('ai_stream').named():
+    if (sc or hist) and not end and __import__('ai_stream').named():  # a material's dialogue streams too, from its first answer on (the opening stays whole)
         # 口语提速: the page reads the turn as it is written (ai_stream.DialogTransport): what was heard, each sentence of
         # the reply, and each sentence's voice, made the moment the sentence is whole; the result last, as without it.
         def fill(heard, reply):
@@ -305,7 +305,7 @@ def dialog(c, uid, data):
                 return {'scene': f"你是{sc['me']}。" if not ai_lang.en() else '', 'role': SC.ROLES_EN.get(sc['ai'], sc['ai']) if ai_lang.en() else sc['ai'],
                         'reply': reply, **rnd}
             h = heard if audio else text
-            return {'heard': h, 'reply': reply, 'correction': None, 'hint': '', 'pace': SC.pace(h, False), 'say': ''}
+            return {'heard': h, 'reply': reply, 'correction': None, 'hint': '', **({'pace': SC.pace(h, False), 'say': ''} if sc else {})}
         turn = _Turn(uid, voice, bool(audio), fill)
         convert = turn.convert(convert)
     result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', spec, system, user, convert, audio,
