@@ -69,9 +69,15 @@ def _on():
 
 
 def schema(c):
+    # The same CREATE as vocab_service (B2) uses for next_meets' foreign key, so whichever module runs first makes the same
+    # table; columns added later go in with ALTER below.
     c.execute('CREATE TABLE IF NOT EXISTS next_listen_texts(id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), '
-              'day TEXT NOT NULL, level TEXT, topic TEXT, title TEXT, text TEXT, words TEXT, model TEXT, tries INTEGER, checks TEXT, '
-              'voice TEXT, audio TEXT, status TEXT NOT NULL, created REAL NOT NULL, flagged REAL, flag_note TEXT)')
+              "day TEXT NOT NULL, level TEXT, topic TEXT, title TEXT, text TEXT, words TEXT NOT NULL DEFAULT '[]', model TEXT, "
+              "tries INTEGER, checks TEXT, voice TEXT, audio TEXT, status TEXT NOT NULL DEFAULT 'written', created REAL NOT NULL)")
+    have = {r[1] for r in c.execute('PRAGMA table_info(next_listen_texts)')}
+    for col, kind in (('flagged', 'REAL'), ('flag_note', 'TEXT')):  # 「这段不合适」
+        if col not in have:
+            c.execute(f'ALTER TABLE next_listen_texts ADD COLUMN {col} {kind}')
     c.execute('CREATE INDEX IF NOT EXISTS next_listen_texts_user ON next_listen_texts(user_id, day)')
     c.execute('CREATE INDEX IF NOT EXISTS next_listen_texts_when ON next_listen_texts(created)')
 

@@ -92,6 +92,18 @@ class Case(unittest.TestCase):
 
 
 class TableAndWords(Case):
+    def test_the_words_side_may_make_the_table_first(self):
+        import sqlite3
+        c = sqlite3.connect(':memory:')
+        c.execute('CREATE TABLE users(id INTEGER PRIMARY KEY)')
+        c.execute('CREATE TABLE IF NOT EXISTS next_listen_texts(id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), '
+                  "day TEXT NOT NULL, level TEXT, topic TEXT, title TEXT, text TEXT, words TEXT NOT NULL DEFAULT '[]', model TEXT, "
+                  "tries INTEGER, checks TEXT, voice TEXT, audio TEXT, status TEXT NOT NULL DEFAULT 'written', created REAL NOT NULL)")
+        lt.schema(c)
+        lt.schema(c)  # twice is fine
+        cols = {r[1] for r in c.execute('PRAGMA table_info(next_listen_texts)')}
+        self.assertTrue({'flagged', 'flag_note', 'words', 'status'} <= cols)
+
     def test_the_table_is_made_with_the_others(self):
         cols = {r[1] for r in self.c.execute('PRAGMA table_info(next_listen_texts)')}
         self.assertTrue({'id', 'user_id', 'day', 'level', 'topic', 'title', 'text', 'words', 'model', 'tries', 'checks', 'voice',
