@@ -50,11 +50,14 @@
       <div id="pSuggest">${practiceTip(null, words)}</div>
       <div class="pc-cols"><div class="pc-col">${col('left')}</div><div class="pc-col">${col('right')}</div></div>
       ${tipSeen('guide') === false ? '<a class="guide-cta link" href="#/guide" data-tip-seen="guide">第一次用？看操作指南 ›</a>' : ''}`;  // 一次性 (08-tips.js)
-    // the dots from fresher home data (words come due during the day; a review just done elsewhere): drawn again quietly,
+    // 今天这一件 (15-today-one.js): what 今日 used to carry beside the plan (the class's pick, 今日好句, 我的材料, 今日一读 …) is the first card here
+    const one = S.user && S.home && oneOn(S.home), more = one ? moreRows(S.home, planFacts(S.home), S.home.news) : [];
+    if (one && more.length) { document.getElementById('pSuggest').innerHTML = `<section class="pc-card" aria-label="今天还可以练"><h2 class="pc-h">今天还可以练</h2><div class="pc-more tv-card tv-more">${more.join('')}</div></section>`; bindLine(S.home); }
+        // the dots from fresher home data (words come due during the day; a review just done elsewhere): drawn again quietly,
     // once (fresh: drawn from data just fetched)
     if (S.user && !fresh) { const drawnFor = location.hash; refreshHome().then(changed => { if (changed) redrawQuietly(drawnFor); }).catch(() => {}); }
     if (S.user) api('/api/next/radar').then(r => {
-      const el = document.getElementById('pSuggest'); if (el && r && r.gap) el.innerHTML = practiceTip(r, words);
+      const el = document.getElementById('pSuggest'); if (el && r && r.gap && !(S.home && oneOn(S.home))) el.innerHTML = practiceTip(r, words);
     }).catch(() => { /* the plain suggestion stays */ });
   }
   // 雅思备考 (47-ielts-home.js; the 内测版 only: ieltsOn): one row to its page, on top of the right column

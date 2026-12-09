@@ -700,13 +700,10 @@ class MainLineTests(Db):
             rl.heard_record(c, self.uid, {'lesson': 'lesson-line-0001', 'items': [{'kind': 'listen', 'pack': pid, 'count': 1, 'seconds': 60}]})
             self.assertEqual(next(s for s in self.line(c)['steps'] if s['key'] == 'listen')['state'], 'heard')
 
-    def test_the_first_week_shows_only_the_main_line(self):
+    def test_the_first_week_is_the_accounts_age(self):
         with app.db() as c:
             self.assertEqual(self.line(c)['stage'], 'first-week')
-            c.execute('UPDATE next_profiles SET created=? WHERE user_id=?', (time.time() - 10 * 86400, self.uid))
-            for k in range(3):
-                c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,created) VALUES(?,'speaking','retell',0.8,?)", (self.uid, time.time() - (k + 1) * 86400))
-            c.commit()
+            c.execute('UPDATE next_profiles SET created=? WHERE user_id=?', (time.time() - 10 * 86400, self.uid)); c.commit()
             self.assertEqual(self.line(c)['stage'], 'regular')
 
     def test_without_the_switch_there_is_no_line_and_the_plan_is_as_before(self):
