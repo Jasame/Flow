@@ -911,3 +911,28 @@ html.fm-rec .fm-stage{position:fixed;inset:0;width:100vw;height:100vh;max-width:
   .fm-text{margin-top:0}
   .phone::before,.phone .screen::before,.phone .screen::after{display:none}
 }
+
+
+/* ============ refresh 2026-12-09 (the owner: 排版优化) ============ */
+/* 单词插图 / 查词: a second row of two cards under the three 记得住 cards */
+.mem-cards.two{margin-top:16px}
+.mem-ico{display:grid;place-items:center;width:42px;height:42px;margin-bottom:12px;border-radius:12px;background:var(--green-soft);color:var(--green-ink)}
+.mem-ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (min-width:760px){.mem-cards.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* no hairlines: sections are told apart by their backgrounds and cards by their own white block, not by 1px lines */
+.numbers,.lookup,.map,.who,.faq,.final,.foot,.film{border-top:0;border-bottom:0}
+.trust-list>div,.trust-list>div:last-child{border-top:0;border-bottom:0;padding:16px 0}
+.relisten,.paper,.look-card,.curve,.mem-card,.ai-card,.map-card,.shelf,.exam,.tile,.app-card,.who-card,.qa,.fm-stage,.fm-card,.fm-chat,.fm-rnd li,.dl-ask{border-color:transparent}
+.relisten,.mem-card,.who-card,.qa,.tile,.exam{box-shadow:0 1px 2px rgba(31,40,35,.05),0 8px 22px -12px rgba(31,40,35,.14)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .relisten,:root:not([data-theme=light]) .mem-card,:root:not([data-theme=light]) .who-card,:root:not([data-theme=light]) .qa,:root:not([data-theme=light]) .tile,:root:not([data-theme=light]) .exam{box-shadow:none}}
+:root[data-theme=dark] .relisten,:root[data-theme=dark] .mem-card,:root[data-theme=dark] .who-card,:root[data-theme=dark] .qa,:root[data-theme=dark] .tile,:root[data-theme=dark] .exam{box-shadow:none}
+
+/* download section on a phone: this device's card first, and no big pictures for the computer-only cards (about.js adds
+   .me-<device> to #download) */
+@media (max-width:759px){
+  .app-grid{display:flex;flex-direction:column}
+  .apps.me-android [data-app=android],.apps.me-ios [data-app=ios],.apps.me-harmony [data-app=harmony]{order:-1}
+  .app-grid [data-app=windows] .app-shot,.app-grid [data-app=mac] .app-shot,.app-grid [data-app=linux] .app-shot{display:none}
+  .app-grid [data-app=windows] .app-steps,.app-grid [data-app=mac] .app-steps,.app-grid [data-app=linux] .app-steps,.app-grid [data-app=windows] h4,.app-grid [data-app=mac] h4,.app-grid [data-app=linux] h4,.app-grid [data-app=windows] .app-warn,.app-grid [data-app=mac] .app-warn,.app-grid [data-app=linux] .app-warn,.app-grid [data-app=windows] .app-perm,.app-grid [data-app=mac] .app-perm,.app-grid [data-app=linux] .app-perm{display:none}  /* the steps are for the computer; the sheet before the download still says everything */
+}

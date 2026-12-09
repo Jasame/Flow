@@ -614,6 +614,7 @@ document.documentElement.classList.add('js');
   };
   function downloadEntry() {
     const go = DL_GO[deviceKind()];
+    const dl = $('#download'); if (dl && deviceKind()) dl.classList.add('me-' + deviceKind());
     $$('[data-dl-go]').forEach(a => {
       const t = $('.hd-t', a);
       if (go && t) t.textContent = go[0];
