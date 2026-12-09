@@ -307,5 +307,32 @@ class NudgeTests(unittest.TestCase):
             self.assertIn(f"'{zh}':", en)
 
 
+class SpeedTests(unittest.TestCase):
+    """图片和动画提速 (A0 12-09): fetched ahead in the review, small first then big, kept by the home-screen app."""
+    SRC = Path(__file__).resolve().parents[1] / 'public'
+
+    def test_the_review_fetches_the_next_cards_ahead_but_not_on_a_saving_or_2g_line(self):
+        words = (self.SRC / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
+        review = (self.SRC / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertIn('picWarm(items.slice(i, i + 6))', review)
+        warm = words[words.index('function picWarm'):]
+        self.assertIn('if (!picOn() || PRELOAD.frugal()) return;', warm[:200])  # 省流量, 2G, the iOS app saving power
+
+    def test_the_card_shows_the_small_one_under_the_big_one_until_it_comes(self):
+        words = (self.SRC / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
+        html = words[words.index('function picHTML'):words.index('function picThumb')]
+        self.assertLess(html.index("picSrc(p, 'thumb')"), html.index("picSrc(p, '512')"))  # the small one underneath
+        self.assertIn('alt="${esc(p.k', html)  # the big one keeps its description
+        css = (self.SRC / 'src' / 'next' / '99-word-card.css').read_text(encoding='utf-8')
+        self.assertIn('.wpic-box{display:grid;width:100%;aspect-ratio:1/1', css)  # its place kept: nothing moves
+        self.assertIn('.wpic-hi.wait{opacity:0}', css)
+
+    def test_the_service_worker_keeps_versioned_pictures_and_animations_only(self):
+        sw = (self.SRC / 'sw.js').read_text(encoding='utf-8')
+        self.assertIn("/^\\/img\\/words(-anim)?\\//.test(url.pathname) && url.searchParams.get('v')", sw)
+        self.assertIn('k !== WORDIMG)', sw)  # kept over a new release
+        self.assertIn('trim(cache, WORDIMG_MAX)', sw)
+
+
 if __name__ == '__main__':
     unittest.main()
