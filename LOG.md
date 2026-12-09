@@ -2175,3 +2175,10 @@
   - #746 释义：单词配图核图时标出的 49 个词（单词、内容）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48237736217
+
+### b267 · 2026-12-09 13:56
+- main `66314ca`，构建 `f6c64fc`
+- 新合并的 PR（自 b266 起）：
+  - #743 测试阶段先不在页面上显示 AI 标识（含用户协议第 4 章那句）（单词、听和说、今日和计划、开局和考试、后台和班级、AI、操作指南）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48239636235
