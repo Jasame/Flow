@@ -254,6 +254,8 @@ class TabletB5Tests(unittest.TestCase):
         self.assertIn("openSheet('', card => card.appendChild(box), typing ? { focus: false } : null); PANE.moved = box;", turn)
         self.assertIn("if (!(opts && opts.focus === false)) setTimeout(() => (f || sheetCard).focus({ preventScroll: true }), 30);", (SRC / '02-shell.js').read_text(encoding='utf-8'))
         self.assertIn("PANE.nested = box.hasAttribute('data-nested');", turn)
+        # the field that had the focus until the column was hidden still counts as being typed in
+        self.assertIn("if (!typing && f && box.contains(f) && (!at || at === document.body)) { at = f; typing = true; }", turn)
         self.assertIn("if (PANE.nested) m.setAttribute('data-nested', '');", turn)
         # wide again with that sheet still open: the same form goes back into the column (never two of it on the page)
         self.assertIn("if (m && !sheetEl.hidden && sheetEl.contains(m)) {", turn)

@@ -180,7 +180,7 @@
   //    column while its row is still the one open, dropped once another row was tapped or the page left (PANE.from);
   //  · asked by a key (the ? list) or by a tap outside the list, a row's sheet is a sheet as on a phone.
   // Phones and computers have no column: #mePane is not shown and meSheet() is openSheet().
-  const PANE = { seq: 0, at: null, tap: null, from: -1, moved: null, nested: false, off: false, sel: '', title: '', stale: false, left: false, who: '', wait: null, habits: 'a[href="#/me/habits"]', spare: '#meVoice',
+  const PANE = { seq: 0, at: null, tap: null, from: -1, moved: null, nested: false, field: null, off: false, sel: '', title: '', stale: false, left: false, who: '', wait: null, habits: 'a[href="#/me/habits"]', spare: '#meVoice',
     once: ['#chPw', '#outAll', '#meDelete'] };  // once: never open by itself on coming back to 我的
   const paneOn = () => RAIL.matches || TOP_TABS.matches;
   // something typed into a form of the column: a quiet redraw waits (02-shell.js redrawQuietly)
@@ -311,6 +311,10 @@
     }, true);
     // 完成 / 取消 in the column (the sheet's own listener is on the sheet, not here): done, the row's own again
     pane.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c && !c.getAttribute('href') && sheetEl.hidden) paneDone(); });
+    // the field of the column being typed in (paneTurn). Left by the learner it is forgotten; the focus taken because
+    // the column is no longer shown (the layout changed), it is still the one
+    pane.addEventListener('focusin', e => { PANE.field = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) ? e.target : null; });
+    pane.addEventListener('focusout', e => { if (PANE.field === e.target && pane.getClientRects().length) PANE.field = null; });
     if (!paneOn()) return;
     if (PANE.left) { PANE.left = false; if (PANE.once.indexOf(PANE.sel) >= 0) PANE.sel = ''; }  // not straight onto 注销账号 again
     if (kept && kept.length && !PANE.stale && paneRow(PANE.sel)) { kept.forEach(n => pane.appendChild(n)); paneMark(); return; }
@@ -352,7 +356,11 @@
       return;
     }
     const box = pane.firstChild; if (!box) return;
-    const at = document.activeElement, typing = box.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName);
+    // the field being typed in: the one with the focus, or the one that had it until the column was hidden a moment ago
+    // (a browser may take the focus from a field that is no longer shown before it says the layout changed)
+    let at = document.activeElement, typing = box.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName);
+    const f = PANE.field;
+    if (!typing && f && box.contains(f) && (!at || at === document.body)) { at = f; typing = true; }
     const filled = typing || [].some.call(box.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea'), x => x.value);
     if (!filled) { pane.innerHTML = ''; return; }
     if (!sheetEl.hidden) return;  // a sheet is over it already: it waits where it is
