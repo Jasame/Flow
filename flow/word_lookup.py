@@ -183,16 +183,16 @@ def _mine(c, uid, words):
             'mastered': bool(r['known'] or (r['stability'] or 0) >= vs.MASTERED)}
 
 
-COUNTS = ('shown-ai', 'shown-sense', 'shown-dict', 'flag-ai', 'flag-sense', 'flag-dict')
+COUNTS = ('shown-ai', 'shown-sense', 'shown-dict', 'shown-card', 'flag-ai', 'flag-sense', 'flag-dict')
 
 
-def count(c, what, now=None, commit=True):
-    """One more of what today (next_lookup_counts). Never stops a look-up."""
+def count(c, what, now=None, commit=True, n=1):
+    """One more (n=-1: one fewer, never below 0) of what on that day (next_lookup_counts). Never stops a look-up."""
     if c is None or what not in COUNTS:
         return
     try:
-        c.execute('INSERT INTO next_lookup_counts(day, what, n) VALUES(?,?,1) ON CONFLICT(day, what) DO UPDATE SET n=n+1',
-                  (_day(now or time.time()), what))
+        c.execute('INSERT INTO next_lookup_counts(day, what, n) VALUES(?,?,MAX(0,?)) ON CONFLICT(day, what) DO UPDATE SET n=MAX(0, n+?)',
+                  (_day(now or time.time()), what, n, n))
         if commit:
             c.commit()
     except sqlite3.Error:
@@ -251,7 +251,7 @@ def find(c, uid, data):
         ex = vs.examples(lemma, vs._level(c, uid) if uid else 'B1', 2)
         out['examples'] = ex or vs.extra_examples(c, lemma)
         out['mine'] = _mine(c, uid, list(dict.fromkeys([lemma, n])))
-        if not out['entry'].get('meaning_held'):
+        if uid and uid > 0 and not out['entry'].get('meaning_held'):  # signed in: who can report it
             count(c, 'shown-dict')
         return out, 200
     out['mine'] = _mine(c, uid, [n])
@@ -630,6 +630,8 @@ def flag_meaning(c, uid, data, now=None):
     note = re.sub(r'\s+', ' ', data.get('note') if isinstance(data.get('note'), str) else '').strip()[:NOTE_MAX]
     if not w or w not in nx.dictionary():
         return {'error': '词典里没有这个词'}, 404
+    if nx.meaning_held(w):  # 释义核对中: nobody sees this meaning now
+        return {'error': '这个词的释义正在核对'}, 409
     r = c.execute('SELECT id FROM next_meaning_flags WHERE user_id=? AND word=? AND handled IS NULL', (uid, w)).fetchone()
     if r:
         c.execute('UPDATE next_meaning_flags SET why=?, note=? WHERE id=?', (why, note, r['id']))
@@ -645,9 +647,13 @@ def flag_meaning(c, uid, data, now=None):
 def unflag_meaning(c, uid, data):
     """POST /api/next/lookup/meaning-unflag {w}: the learner takes their open report back."""
     w = norm(data.get('w') if isinstance(data.get('w'), str) else '')
-    n = c.execute('DELETE FROM next_meaning_flags WHERE user_id=? AND word=? AND handled IS NULL', (uid, w)).rowcount
+    r = c.execute('SELECT id, created FROM next_meaning_flags WHERE user_id=? AND word=? AND handled IS NULL', (uid, w)).fetchone()
+    if not r:
+        return {'error': '没有这条报错'}, 404
+    c.execute('DELETE FROM next_meaning_flags WHERE id=?', (r['id'],))
+    count(c, 'flag-dict', r['created'], commit=False, n=-1)  # taken back: not a report
     c.commit()
-    return ({'ok': True}, 200) if n else ({'error': '没有这条报错'}, 404)
+    return {'ok': True}, 200
 
 
 def meaning_flags(c, limit=200):
@@ -690,16 +696,13 @@ def waiting(c, now=None):
 
 def rates(c, now=None, days=RATE_DAYS):
     """The last days' reports per thousand shown, each kind: {kind: {shown, flags, per_k}}. A dictionary meaning is
-    also shown on the back of every word card answered (next_reviews of word cards), so those count as shown too."""
+    also shown on the back of a word card answered whose meaning is the dictionary's (shown-card, counted by rate())."""
     now = now or time.time()
     lo = _day(now - (days - 1) * 86400)
     got = dict(((r['what']), r['n']) for r in c.execute('SELECT what, SUM(n) n FROM next_lookup_counts WHERE day>=? GROUP BY what', (lo,)))
-    start = datetime.datetime.fromisoformat(lo).replace(tzinfo=nx.TZ).timestamp()
-    cards = c.execute("SELECT COUNT(*) FROM next_reviews r JOIN next_cards k ON k.id=r.card WHERE r.created>=? AND k.kind='word' "
-                      "AND r.rating IN ('again','hard','good','easy')", (start,)).fetchone()[0]
     out = {}
     for kind in ('ai', 'sense', 'dict'):
-        shown = got.get('shown-' + kind, 0) + (cards if kind == 'dict' else 0)
+        shown = got.get('shown-' + kind, 0) + (got.get('shown-card', 0) if kind == 'dict' else 0)
         flags = got.get('flag-' + kind, 0)
         out[kind] = {'shown': shown, 'flags': flags, 'per_k': round(flags * 1000 / shown, 2) if shown else None}
     out['days'] = days

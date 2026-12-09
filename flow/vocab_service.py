@@ -1179,7 +1179,10 @@ def rate(c, uid, data):
     c.execute('INSERT OR REPLACE INTO next_undo VALUES(?,?,?,?,?)', (uid, r['id'], rid, json.dumps({k: r[k] for k in UNDO_FIELDS}), time.time()))
     c.commit()
     r2 = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
-    return {'card': card_out(r2, now, c=c), 'outcome': outcome, **counts_for(c, uid, r2, now)}, 200
+    out = card_out(r2, now, c=c)
+    if out.get('meaning_dict'):  # 释义准确率: the dictionary's meaning was on the back of this card
+        __import__('word_lookup').count(c, 'shown-card')
+    return {'card': out, 'outcome': outcome, **counts_for(c, uid, r2, now)}, 200
 
 
 UNDO_FIELDS = ('state', 'step', 'stability', 'difficulty', 'last', 'due', 'lapses', 'interval', 'reps', 'known')
@@ -1204,7 +1207,10 @@ def undo(c, uid, data):
     c.commit()
     now = time.time()
     r3 = c.execute('SELECT * FROM next_cards WHERE id=?', (card,)).fetchone()
-    return {'card': card_out(r3, now, c=c), **counts_for(c, uid, r3, now)}, 200
+    out = card_out(r3, now, c=c)
+    if out.get('meaning_dict'):  # the rating taken back: its showing too
+        __import__('word_lookup').count(c, 'shown-card', n=-1)
+    return {'card': out, **counts_for(c, uid, r3, now)}, 200
 
 
 MISSES_A_DAY = 2  # a card missed this many times today waits for tomorrow: a review session always ends

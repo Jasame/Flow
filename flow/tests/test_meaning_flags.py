@@ -68,6 +68,11 @@ class MeaningFlagTests(Base):
         self.assertEqual(wl.unflag_meaning(self.c, 2, {'w': 'commute'})[1], 404)
         self.assertEqual(wl.unflag_meaning(self.c, 1, {'w': 'commute'})[1], 200)
         self.assertEqual(self.console()['meanings'], [])
+        self.assertEqual(self.counts().get('flag-dict'), 0)  # taken back: not a report
+
+    def test_a_held_meaning_cannot_be_reported(self):
+        with patch.object(nx, 'meanings_held', return_value=frozenset({'commute'})):
+            self.assertEqual(wl.flag_meaning(self.c, 1, {'w': 'commute'})[1], 409)
 
     def test_the_console_closes_a_word_and_logs_it(self):
         wl.flag_meaning(self.c, 1, {'w': 'commute'}); wl.flag_meaning(self.c, 2, {'w': 'commute'})
@@ -127,7 +132,9 @@ class WaitTests(Base):
 
 class RateTests(Base):
     def test_shown_and_reported_are_counted_with_no_one_kept(self):
-        wl.find(self.c, 1, {'q': 'commute'}); wl.find(self.c, None, {'q': 'cities'})
+        wl.find(self.c, 1, {'q': 'commute'}); wl.find(self.c, None, {'q': 'cities'})  # a guest cannot report: not counted
+        nx.get(self.c, 1, '/api/next/lookup', {'w': ['commute']})
+        nx.get(self.c, None, '/api/next/lookup', {'w': ['commute']})  # /about's sound demo
         nx.get(self.c, 1, '/api/next/lookup', {'w': ['commute']})
         self.ask('totally clueless'); self.ask('totally clueless', uid=2)
         wl.flag(self.c, 3, {'q': 'totally clueless'})
@@ -143,11 +150,14 @@ class RateTests(Base):
             nx.get(self.c, 1, '/api/next/lookup', {'w': ['commute']})
         self.assertIsNone(self.counts().get('shown-dict'))
 
-    def test_the_rate_adds_word_cards_answered(self):
+    def test_the_rate_adds_word_cards_answered_with_the_dictionary_meaning(self):
         cid = nx.save_card(self.c, 1, {'text': 'commute'})[0]['card']['id']
-        self.c.execute("INSERT INTO next_reviews(user_id, card, rating, created) VALUES(1, ?, 'good', ?)", (cid, time.time()))
-        self.c.execute("INSERT INTO next_reviews(user_id, card, rating, created) VALUES(1, ?, 'heard', ?)", (cid, time.time()))
-        self.c.commit()
+        own = nx.save_card(self.c, 1, {'text': 'borrow', 'meaning': '借'})[0]['card']['id']
+        self.assertEqual(vs.rate(self.c, 1, {'id': own, 'rating': 'good'})[1], 200)  # the learner's own meaning: not counted
+        self.assertEqual(vs.rate(self.c, 1, {'id': cid, 'rating': 'good'})[1], 200)
+        self.assertEqual(self.counts().get('shown-card'), 1)
+        vs.undo(self.c, 1, {'id': cid}); self.assertEqual(self.counts().get('shown-card'), 0)
+        vs.rate(self.c, 1, {'id': cid, 'rating': 'good'})
         wl.find(self.c, 1, {'q': 'commute'})
         wl.flag_meaning(self.c, 1, {'w': 'commute'})
         r = wl.rates(self.c)
@@ -163,6 +173,8 @@ class CardTests(Base):
         rows = {r['id']: r for r in self.c.execute('SELECT * FROM next_cards WHERE user_id=1')}
         self.assertTrue(vs.card_out(rows[cid], c=self.c).get('meaning_dict'))
         self.assertFalse(vs.card_out(rows[own], c=self.c).get('meaning_dict'))
+        first = nx.dictionary()['commute']['meaning'].split('；')[0]  # the learner cut it short: theirs now
+        self.assertFalse(nx.dict_copy('commute', first) and first != nx.dictionary()['commute']['meaning'])
 
 
 if __name__ == '__main__':
