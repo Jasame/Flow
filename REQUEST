@@ -1,3 +1,3 @@
-699d4355275e399969c01ed17f7c88c1a9901d43 1d7b7d6b746a52ce95a77c8d5528cba3c0eb703ef8db7d5d07c954f5a758bb2e e2e light ref=build-1f8fe2215ec2 tag=b285 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
-# b285 main: Merge pull request #791 from Jasame/tablet-words-2 = build of 1f8fe2215ec2
+5939247ab7faff3891f80ded83f6e8029088d395 f99da4ac98e800f2495e1cd0949ec3983f1aa3aa8b00f10dd85480b999ed764d e2e ref=build-883df7341446 tag=b286 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
+# b286 main: Merge pull request #800 from Jasame/b3-opener-stream = build of 883df7341446
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
