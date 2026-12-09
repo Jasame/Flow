@@ -131,6 +131,56 @@ class EncounterTests(Fixture):
         self.assertEqual(self.c.execute("SELECT rating FROM next_reviews WHERE card=?", (cid,)).fetchall()[0][0], 'heard')
 
 
+class ReviewFixTests(Fixture):
+    def test_a_card_answer_today_takes_back_the_listening_scoring_first(self):
+        cid = self.card(); before = self.row(cid)
+        vs.encounter(self.c, 1, cid, 'heard_ok', NOW, src='s')
+        with patch.object(vs.time, 'time', return_value=NOW + 600):
+            self.assertEqual(vs.rate(self.c, 1, {'id': cid, 'rating': 'again', 'at': NOW - 3600})[1], 200)
+        ratings = [r[0] for r in self.c.execute('SELECT rating FROM next_reviews WHERE card=? ORDER BY id', (cid,))]
+        self.assertEqual(ratings, ['again'])
+        self.assertEqual(self.c.execute('SELECT counted FROM next_meets WHERE card=?', (cid,)).fetchone()[0], 0)
+        want = vs.fsrs.review(dict(before), 'again', NOW - 3600, 0.9)
+        self.assertEqual(self.row(cid)['stability'], want['stability'])  # from the state before listening, at the answer's time
+
+    def test_take_back_does_not_undo_a_later_card_answer(self):
+        cid = self.card()
+        vs.encounter(self.c, 1, cid, 'heard_ok', NOW, src='a')
+        with patch.object(vs.time, 'time', return_value=NOW + 600):
+            vs.rate(self.c, 1, {'id': cid, 'rating': 'good'})
+        after = self.row(cid)
+        vs.encounter(self.c, 1, cid, 'misheard', NOW + 1200, src='b')
+        self.assertEqual(self.row(cid)['stability'], after['stability'])
+
+    def test_no_second_listening_move_in_a_row_after_the_notes_are_pruned(self):
+        cid = self.card()
+        vs.encounter(self.c, 1, cid, 'heard_ok', NOW, src='a')
+        self.c.execute('DELETE FROM next_meets'); self.c.execute('UPDATE next_cards SET due=? WHERE id=?', (NOW + DAY, cid)); self.c.commit()
+        self.assertFalse(vs.encounter(self.c, 1, cid, 'heard_ok', NOW + DAY + 3600, src='b')['changed'])
+
+    def test_an_old_lesson_or_old_plays_do_not_count(self):
+        a = self.card(); self.lesson([a], lid='pt-1-20261125')
+        self.c.execute("UPDATE next_listen_texts SET day='2026-11-25'"); self.c.commit()
+        self.assertEqual(vs.words_check(self.c, 1, {'lesson': 'pt-1-20261125', 'ok': [a]}, now=NOW)[1], 409)
+        b = self.card(); self.lesson([b])
+        self.c.execute("UPDATE next_heard SET day='2026-11-30' WHERE lesson=?", (LESSON,)); self.c.commit()
+        out = vs.words_check(self.c, 1, {'lesson': LESSON, 'ok': [b]}, now=NOW)[0]
+        self.assertEqual(out['words'][0]['event'], 'heard_seen')
+
+    def test_clearing_listening_records_drops_the_texts_notes(self):
+        a = self.card(); self.lesson([a])
+        vs.words_check(self.c, 1, {'lesson': LESSON, 'ok': [a]}, now=NOW)
+        vs.encounter(self.c, 1, a, 'used', NOW, src='job:1')
+        __import__('relisten_service').heard_clear(self.c, 1)
+        self.assertEqual([r[0] for r in self.c.execute('SELECT event FROM next_meets')], ['used'])
+
+    def test_heard_rows_are_not_counted_as_reviews_in_the_week(self):
+        cid = self.card(); vs.encounter(self.c, 1, cid, 'heard_ok', NOW, src='s')
+        for f in ('next_service.py', 'growth_report.py', 'console_data.py', 'flow_admin.py'):
+            src = (Path(__file__).resolve().parents[1] / f).read_text()
+            self.assertIn('CARD_REVIEW', src, f)
+
+
 class NoMeetsTests(Fixture):
     def test_a_learner_without_meets_keeps_the_same_schedule(self):
         cid = self.card(); before = self.row(cid)

@@ -1158,6 +1158,12 @@ def rate(c, uid, data):
     if not r:
         return {'error': '记录不存在'}, 404
     now = time.time()
+    # 单词一根线 7.1 第 6、7 条: an answer on the cards is the stronger evidence — a scoring from a listening text or a
+    # dialogue today is taken back first (an offline answer synced late included), then this answer is applied
+    if _has_table(c, 'next_meets') and c.execute('SELECT 1 FROM next_meets WHERE user_id=? AND card=? AND counted=1 AND at>=? LIMIT 1',
+                                                  (uid, r['id'], _day_start(now))).fetchone():
+        _take_back(c, uid, r['id'], _day_start(now))
+        r = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
     at = data.get('at')  # reviews done offline are synced later with the time they happened
     if isinstance(at, (int, float)) and not isinstance(at, bool) and now - 3 * 86400 <= at <= now + 60 and at >= (r['last'] or 0):
         now = float(min(at, now))
@@ -1356,7 +1362,7 @@ def overview(c, uid):
         if k < 7:
             forecast[k] += 1
     days = {}
-    for (t,) in c.execute('SELECT created FROM next_reviews WHERE user_id=? AND created>?', (uid, start - 34 * fsrs.DAY)):
+    for (t,) in c.execute('SELECT created FROM next_reviews WHERE user_id=? AND created>? AND ' + CARD_REVIEW, (uid, start - 34 * fsrs.DAY)):
         d = nx._day(t)
         days[d] = days.get(d, 0) + 1
     calendar = [{'day': nx._day(start - i * fsrs.DAY + 3600), 'n': days.get(nx._day(start - i * fsrs.DAY + 3600), 0)} for i in range(34, -1, -1)]
@@ -1835,25 +1841,32 @@ def _moved_today(r, now):
 
 
 def _last_from_listening(c, uid, r):
-    m = c.execute('SELECT line, at FROM next_meets WHERE user_id=? AND card=? AND counted=1 ORDER BY at DESC, id DESC LIMIT 1',
-                  (uid, r['id'])).fetchone()
-    return bool(m) and m['line'] == 'listening' and abs((m['at'] or 0) - (r['last'] or -1)) < 1e-6
+    """The card's last move came from listening: its latest next_reviews row (kept as long as the account; next_meets
+    goes at 180 days) is a 'heard' one."""
+    m = c.execute('SELECT rating FROM next_reviews WHERE user_id=? AND card=? ORDER BY created DESC, id DESC LIMIT 1', (uid, r['id'])).fetchone()
+    return bool(m) and m['rating'] == 'heard'
 
 
-def _in_share(c, uid, r, now):
-    """Not while catching up after a break, and only among the reviews today's cap holds (share()'s due, most at
-    risk first, as the review page takes them): the rest wait for the cards, not for a listening text."""
+def _share_ids(c, uid, now):
+    """The cards a listening text or a dialogue may score today: None (any) without a cap; else the reviews today's cap
+    holds (share()'s due, most at risk first, as the review page takes them) and none while catching up after a break:
+    the rest wait for the cards, not for a listening text."""
     p = plan(c, uid)
     cap = word_cap(c, uid, now, p) if p else None
     if cap is None:
-        return True
+        return None
     s = share(c, uid, now, cap, p)
     if s['catch_up']:
-        return False
+        return set()
     rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND known=0 AND state!='new' AND " + WORDS + ' AND ' + DUE_TODAY,
                      (uid, _day_start(now) + fsrs.DAY, now)).fetchall()
     rows.sort(key=lambda x: (recall_now(x, now) or 0.0, x['id']))
-    return r['id'] in {x['id'] for x in rows[:s['due']]}
+    return {x['id'] for x in rows[:s['due']]}
+
+
+def _in_share(c, uid, r, now):
+    ids = _share_ids(c, uid, now)
+    return ids is None or r['id'] in ids
 
 
 def due_for_encounter(c, uid, n=8, now=None):
@@ -1865,13 +1878,9 @@ def due_for_encounter(c, uid, n=8, now=None):
                      (uid, _day_start(now) + fsrs.DAY)).fetchall()
     rows = [r for r in rows if _on_time(r, now) and not _moved_today(r, now)]
     rows.sort(key=lambda x: (recall_now(x, now) or 0.0, x['id']))
-    out = []
-    for r in rows:
-        if len(out) >= max(0, int(n)):
-            break
-        if _in_share(c, uid, r, now):
-            out.append({'card': r['id'], 'text': r['text'], 'meaning': brief_meaning(r['meaning']), 'kind': r['kind']})
-    return out
+    ids = _share_ids(c, uid, now) if rows else None
+    rows = [r for r in rows if ids is None or r['id'] in ids][:max(0, int(n))]
+    return [{'card': r['id'], 'text': r['text'], 'meaning': brief_meaning(r['meaning']), 'kind': r['kind']} for r in rows]
 
 
 def _take_back(c, uid, card, since):
@@ -1883,7 +1892,9 @@ def _take_back(c, uid, card, since):
             prior = json.loads(m['prior'] or 'null')
         except ValueError:
             prior = None
-        if isinstance(prior, dict) and all(k in prior for k in UNDO_FIELDS):
+        now_last = c.execute('SELECT last FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+        moved = not now_last or abs((now_last[0] or 0) - (m['at'] or 0)) > 1e-6  # answered on the cards since: that stands
+        if not moved and isinstance(prior, dict) and all(k in prior for k in UNDO_FIELDS):
             c.execute('UPDATE next_cards SET ' + ', '.join(f'{k}=?' for k in UNDO_FIELDS) + ' WHERE id=? AND user_id=?',
                       (*[prior[k] for k in UNDO_FIELDS], card, uid))
         c.execute("DELETE FROM next_reviews WHERE user_id=? AND card=? AND created=? AND mode IN ('listening','speaking','dialog-typed')",
@@ -1962,16 +1973,19 @@ def words_check(c, uid, data, now=None):
         return {'error': '记录格式不正确'}, 400
     if not all(isinstance(x, list) and len(x) <= 50 and all(type(i) is int and 0 < i < 2 ** 62 for i in x) for x in (ok, missed)):
         return {'error': '记录格式不正确'}, 400
-    t = c.execute('SELECT words FROM next_listen_texts WHERE id=? AND user_id=?', (lesson, uid)).fetchone()
+    t = c.execute('SELECT words, day FROM next_listen_texts WHERE id=? AND user_id=?', (lesson, uid)).fetchone()
     if not t:
         return {'error': '没有这篇听力'}, 404
+    today = nx._day(now)
+    if t['day'] not in (today, nx._day(now - fsrs.DAY)):  # yesterday's too: heard late at night, ticked after midnight
+        return {'error': '这篇听力已经过期了'}, 409
     try:
         words = json.loads(t['words'] or '[]')
     except ValueError:
         words = []
     cards = [w.get('card') for w in words if isinstance(w, dict) and type(w.get('card')) is int]
-    plays = {int(r[0]): r[1] for r in c.execute("SELECT ref, SUM(count) FROM next_heard WHERE user_id=? AND lesson=? AND kind='words' GROUP BY ref",
-                                                (uid, lesson)) if str(r[0]).isdigit()} if _has_table(c, 'next_heard') else {}
+    plays = {int(r[0]): r[1] for r in c.execute("SELECT ref, SUM(count) FROM next_heard WHERE user_id=? AND lesson=? AND kind='words' AND day=? GROUP BY ref",
+                                                (uid, lesson, today)) if str(r[0]).isdigit()} if _has_table(c, 'next_heard') else {}
     out, src = [], 'lesson:' + lesson
     for card in dict.fromkeys(cards):
         if card in missed:

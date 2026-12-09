@@ -90,7 +90,8 @@ def learners(c):
     prof = {r['user_id']: r for r in c.execute('SELECT user_id, level, goal, created FROM next_profiles')}
     plans = {r['user_id']: r for r in c.execute('SELECT user_id, book, daily_new FROM next_vocab_plans')}
     cards = {u: (n, b) for u, n, b in c.execute("SELECT user_id, COUNT(*), SUM(source='book') FROM next_cards GROUP BY user_id")}
-    rev7 = dict(c.execute('SELECT user_id, COUNT(*) FROM next_reviews WHERE created>? GROUP BY user_id', (now - 7 * DAY,)).fetchall())
+    rev7 = dict(c.execute('SELECT user_id, COUNT(*) FROM next_reviews WHERE created>? AND ' + __import__('vocab_service').CARD_REVIEW + ' GROUP BY user_id',
+                          (now - 7 * DAY,)).fetchall())
     mats = dict(c.execute('SELECT user_id, COUNT(DISTINCT pack) FROM next_progress GROUP BY user_id').fetchall())
     done = dict(c.execute("SELECT user_id, COUNT(DISTINCT pack) FROM next_progress WHERE step='output' GROUP BY user_id").fetchall())
     since = (td - datetime.timedelta(days=6)).isoformat()
@@ -209,7 +210,8 @@ def learner(c, uid):
     # the console never shows what a learner wrote (隐私和数据: 看不到作文内容)
     mistakes = [dict(r) for r in c.execute("SELECT text, meaning, lapses, reps FROM next_cards WHERE user_id=? AND lapses>0 AND kind IN ('word','phrase') "
                                            "AND COALESCE(source,'')!='mistake' ORDER BY lapses DESC, last DESC LIMIT 12", (uid,))]
-    ratings = {RATE_LABEL.get(k, k): n for k, n in c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE user_id=? AND created>? GROUP BY rating', (uid, now - 30 * DAY))}
+    ratings = {RATE_LABEL.get(k, k): n for k, n in c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND '
+                                                                 + __import__('vocab_service').CARD_REVIEW + ' GROUP BY rating', (uid, now - 30 * DAY))}
     mature = c.execute("SELECT COUNT(*), SUM(rating!='again') FROM next_reviews WHERE user_id=? AND created>? AND elapsed>=1 AND rating IN ('again','hard','good','easy')",
                        (uid, now - 30 * DAY)).fetchone()
     exams = [{'exam': r['exam'], 'title': ex.EXAMS.get(r['exam'], {}).get('title', r['exam']), 'score': r['score'], 'total': r['total'],

@@ -238,6 +238,8 @@ def heard_cards(c, uid, since):
 def heard_clear(c, uid, data=None):
     """POST /api/next/listen/heard/clear: 清空随身听记录, all of this learner's. Returns how many rows went."""
     n = c.execute('DELETE FROM next_heard WHERE user_id=?', (uid,)).rowcount
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_meets'").fetchone():  # 单词一根线: the texts' notes
+        c.execute('DELETE FROM next_meets WHERE user_id=? AND lesson IS NOT NULL', (uid,))
     c.commit()
     return {'ok': True, 'removed': n}, 200
 
