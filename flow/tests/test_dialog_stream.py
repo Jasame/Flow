@@ -188,7 +188,7 @@ class DialogStream(unittest.TestCase):
         ai = {'transcript': 'We went to the market', 'accuracy': 70, 'fluency_score': 70, 'fluency': 'ok', 'sounds': [], 'issues': [], 'tip': 'Good.'}
         local = {'total': 65, 'words': [{'w': 'went', 'ok': False, 'phones': [{'ph': 'EH', 'ok': False, 'heard': 'ɪ'}]}]}
         body_in = {'pack': 'mat-1', 'i': 0, 'audio': WEBM, 'request_id': 'shadow-req-00001'}
-        with patch.object(nx, '_pack_row', return_value=row), patch.object(nx, 'local_pron', return_value=lambda: local), \
+        with patch.object(nx, '_pack_row', return_value=row), patch.object(nx, 'local_pron', return_value=lambda full=False: local), \
                 patch('chat_service.request_model', side_effect=Model(self, [ai])):
             st, hd, body = self.raw('/api/next/shadow', body_in, 'text/event-stream')
         self.assertIn('text/event-stream', hd['Content-Type'], body)
@@ -196,7 +196,7 @@ class DialogStream(unittest.TestCase):
         self.assertEqual([n for n, _ in ev], ['local', 'result'])
         self.assertEqual(ev[0][1]['total'], 65)
         self.assertEqual(ev[1][1]['result']['score']['accuracy'], 65)  # the local accuracy is the result's, as without a stream
-        with patch.object(nx, '_pack_row', return_value=row), patch.object(nx, 'local_pron', return_value=lambda: local), \
+        with patch.object(nx, '_pack_row', return_value=row), patch.object(nx, 'local_pron', return_value=lambda full=False: local), \
                 patch('chat_service.request_model', side_effect=Model(self, [ai])):
             st, hd, body = self.raw('/api/next/shadow', {**body_in, 'request_id': 'shadow-req-00002'})  # no header: one JSON
         self.assertIn('application/json', hd['Content-Type']); self.assertEqual(json.loads(body)['result']['score']['accuracy'], 65)
@@ -321,6 +321,22 @@ class DialogStream(unittest.TestCase):
             self.assertTrue(t.is_alive()); go.set(); t.join(10)
         self.assertEqual(self.events(firsts[0][2])[-1][0], 'result')
         self.assertEqual(out._Turn.WAIT, 4)
+
+
+class LocalWait(unittest.TestCase):
+    def test_the_result_waits_for_the_local_score_only_up_to_the_usual_time_but_the_early_event_longer(self):  # A1 12-10
+        import next_service as nx, pron_score as ps
+        def slow(raw, text):
+            time.sleep(0.6)
+            return {'total': 80}
+        with patch.object(ps, 'enabled', return_value=True), patch.object(ps, 'score', side_effect=slow), \
+                patch.dict(os.environ, {'FLOW_PRON_TIMEOUT': '0.5'}):  # _timeout() floors at 0.5 s
+            get = nx.local_pron(b'x', 'hello')
+            t = time.time()
+            self.assertIsNone(get())  # the AI's result: not past the usual time from the start
+            self.assertLess(time.time() - t, 0.55)
+            self.assertEqual(get(full=True), {'total': 80})  # the early event: until the score is made
+            self.assertEqual(get(), {'total': 80})  # once made, the result has it at once
 
 
 class Transport(unittest.TestCase):

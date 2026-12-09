@@ -2148,10 +2148,14 @@ def local_pron(raw_audio, text):
         return None
     box = {}
     t = threading.Thread(target=lambda: box.update(r=ps.score(raw_audio, text)), daemon=True)
+    t0 = time.time()
     t.start()
 
-    def get():
-        t.join(ps._timeout() + 1.0)  # the client keeps its own deadline; this only guards against a stuck thread
+    def get(full=False):
+        # full (the early 'local' event): as long as the client may take, a long sentence up to LONG_CAP (#804).
+        # Otherwise (the AI's result) no later than the usual FLOW_PRON_TIMEOUT from the start: a long sentence's
+        # result does not wait for its local score (A1 12-10: 7–9 s); the event has already shown it.
+        t.join((ps.LONG_CAP + 1.0) if full else max(0.0, t0 + ps._timeout() - time.time()))
         return box.get('r')
     return get
 
@@ -2166,7 +2170,7 @@ def _local_early(get, sentence):
 
     def run():
         try:
-            loc = local_summary(get())
+            loc = local_summary(get(full=True))
             if loc:
                 send({'event': 'local', 'data': {'total': loc['total'], 'bad': loc['bad'], 'sentence': sentence}})
         except Exception:  # the AI's answer carries the score as before
