@@ -22,7 +22,7 @@
     // 中文辅助 (PRODUCT-CHANGES 3): each sentence's Chinese under it on 听 and 读, AI 讲解 and 情景对话 in Chinese first
     zh: { get: () => { try { const v = localStorage.getItem('flow-zh-help'); return v ? (v === '1' ? 'on' : 'off') : null; } catch (e) { return null; } },
           put: v => { try { localStorage.setItem('flow-zh-help', v === 'on' ? '1' : '0'); } catch (e) { /* private mode */ } } },
-    // 单词插图 (the 内测版, B2 2026-12-09): on until switched off
+    // 单词插图 (both sites since r43, B2 2026-12-09): on until switched off
     pic: { get: () => { try { const v = localStorage.getItem('flow-word-pic'); return v ? (v === '1' ? 'on' : 'off') : null; } catch (e) { return null; } },
            put: v => { try { localStorage.setItem('flow-word-pic', v === 'on' ? '1' : '0'); } catch (e) { /* private mode */ } } },
   };
