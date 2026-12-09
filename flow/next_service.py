@@ -274,6 +274,7 @@ DICT_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'dictionary-flow.j
 DICT_SOURCES = ('yl-reference.json', 'ecdict-flow.json', 'meaning-fixes.json', 'irregular-flow.json')
 # Headwords ECDICT spells wrongly (reservior is tagged 四级; saut is sauté without its accent): built under the right one
 HEADWORD_FIXES = {'reservior': 'reservoir', 'saut': 'saute'}
+NOT_WORDS = ('1', '0')  # reference-list rows for true/false, not words: never in a word book (book_words needs letters)
 
 
 def _load_dictionary():
@@ -317,6 +318,8 @@ def build_dictionary():
             out[right]['tags'] = list(dict.fromkeys(list(out[right]['tags']) + list(e['tags'])))
         else:
             out[right] = {**e, 'word': right}
+    for k in NOT_WORDS:  # reference-list rows that are not words ("1" glossed 真实的, "0" glossed 伪造的)
+        out.pop(k, None)
     try:  # senses reviewed by hand for common words whose dictionary order misleads (mean: 吝啬的 before 意思是)
         fx = json.loads((base / 'meaning-fixes.json').read_text(encoding='utf-8'))
         fixes, phonetics = fx['words'], fx.get('phonetics') or {}
