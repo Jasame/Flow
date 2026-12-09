@@ -147,6 +147,13 @@ class ServedTests(WordImageBase):
         self.assertTrue(vs.image_put_back(self.c, 'apple'))
         self.assertEqual(self.get('/img/words/512/apple.webp')[0], 200)
 
+    def test_a_mark_can_be_taken_back_after_the_picture_was_taken_down(self):
+        vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong'})
+        vs.image_take_down(self.c, 'apple', '画得不像', 'boss')
+        self.assertEqual(vs.detail(self.c, 1, self.cid)[0]['image_marked']['w'], 'apple')  # 放回 still offered
+        vs.unflag_image(self.c, 1, {'w': 'apple'})
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_image_flags WHERE user_id=1').fetchone()[0], 0)
+
 
 class ConsoleTests(WordImageBase):
     def setUp(self):

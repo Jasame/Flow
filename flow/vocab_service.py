@@ -511,12 +511,13 @@ def unflag_image(c, uid, data):
 
 
 def image_marked(c, uid, norm):
-    """{w, v} when this learner marked the word's picture 「这张图不合适」 (the word's details offer 放回), else None."""
-    if not images_on() or not norm or norm not in image_index() or _img_hidden(c, norm):
+    """{w, v} when this learner marked the word's picture 「这张图不合适」, else None: the word's details offer 放回, which
+    takes the mark away, even after the picture was taken down for everyone or left the index (v is '' then)."""
+    if not images_on() or not norm:
         return None
     if not c.execute('SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, norm)).fetchone():
         return None
-    return {'w': norm, 'v': image_index()[norm]}
+    return {'w': norm, 'v': image_index().get(norm, '')}
 
 
 def image_reports(c, since=None, limit=200):
