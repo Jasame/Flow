@@ -200,11 +200,12 @@
           <span class="vbar"><i data-w="${o.book.started / Math.max(1, o.book.size - (o.book.skipped || 0)) * 100}"></i></span>
           <span class="wp-bk-s">${o.plan ? `每天 ${o.plan.daily_new} 个新词 · ` : ''}${o.book.finish ? '预计 ' + dayLabel(o.book.finish) + '学完' : '已全部学过'}${o.book.skipped ? ` · 跳过 ${o.book.skipped} 个常用词` : ''}${o.plan ? ` · 目标记住率 ${Math.round(o.plan.retention * 100)}%` : ''}</span>
           <span class="wp-link">换词书或改计划 ›</span></span></a>` : '';
-    // a book not by frequency (an exam's, 专四…) with no vocabulary test yet starts with the everyday words: the test skips
-    // the ones known (the learner, 12-08: 「一开始推的都是很简单的词，不知道怎么按自己水平调」)
-    const bkMeta = bk ? (o.books || []).find(b => b.id === bk.id) || {} : {};
-    const testFirst = bk && !bk.done && bkMeta.group !== '按词频' && !(o.plan && o.plan.estimate != null) && bk.started < 200
-      ? `<p class="wp-note" id="testFirst">没测过词汇量：<a class="link" href="#/vocab/test">先测 3 分钟</a>，跳过你已经认识的词，不用从最简单的背起。</p>` : '';
+    // no vocabulary test yet (the learner, 12-08: 「一开始推的都是很简单的词，不知道怎么按自己水平调」; a friend trying it, 12-09:
+    // 「有些超简单的可以不用再出现」): the 3-minute test skips the words known (an exam's book, 专四…) or points to the book
+    // at the learner's level. Any learner on a book, however far in, until they take it or put it away with 不用了 (once
+    // for the account, 08-tips.js; shown while this phone does not know yet, as the line always was)
+    const testFirst = bk && !bk.done && !(o.plan && o.plan.estimate != null) && !o.test && tipSeen('vocab-test-hint') !== true
+      ? `<section class="wp-blk wp-hint" id="testFirst"><p>没测过词汇量：<a class="link" href="#/vocab/test">先测 3 分钟</a>，跳过你已经认识的词，不用从最简单的背起。</p><button class="link small" type="button" id="testFirstX">不用了</button></section>` : '';
     const soon = bk && !bk.done && bk.soon ? `<p class="wp-note" id="bookSoon">《${esc(bk.title)}》还剩 ${bk.left} 个新词，大约 ${bk.days} 天背完。${nb ? `接下来推荐《${esc(nb.title)}》：你学过的词会跳过，还剩约 ${nb.new.toLocaleString()} 个新词。` : ''}</p>` : '';
     const done = !bk || !bk.done || rested ? '' : `<section class="wp-blk stack-s" id="bookDone"><h2 class="wp-blk-t">《${esc(bk.title)}》背完了</h2>
         <p class="wp-note">${bk.exam_first ? '离考试还有一段时间，先把学过的词复习牢，考完再换下一本。' : nb ? `接下来推荐《${esc(nb.title)}》：你学过的词会跳过，还剩约 ${nb.new.toLocaleString()} 个新词。` : '可以在背词计划里换一本接着背。'}</p>
@@ -281,6 +282,8 @@
     };
     const br = document.getElementById('bookRest');
     if (br) br.onclick = () => { try { localStorage.setItem('flow-book-rest-' + bk.id, '1'); } catch (e) { /* private mode */ } const d = document.getElementById('bookDone'); if (d) d.remove(); };
+    const tf = document.getElementById('testFirstX');  // 不用了: not again for this account
+    if (tf) tf.onclick = () => { TIPS.mark('vocab-test-hint'); const h = document.getElementById('testFirst'); if (h) h.remove(); };
     const st = st0;
     const reload = WD.after = async () => {
       const slot = document.getElementById('listSlot'); slot.classList.add('busy');
