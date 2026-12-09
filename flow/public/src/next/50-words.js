@@ -399,15 +399,41 @@
   // the word's details, under the word; a small one in the list. No AI mark on or beside them for now (the owner 12-09:
   // a trial, the look comes first). 「这张图不合适」: hidden for this
   // learner from then on, a note to 语流's admins with no name, an undo; 放回 in the word's details.
-  const picSrc = (p, size) => `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
+  // 单词动画 (the 内测版, the owner 12-09 「放进内测版试」): k 'anim', in the picture's place and before it; the drawing
+  // stops on its telling frame with the system's 减少动态效果 (asked here: inside an <img> the drawing's own rule is not
+  // always told), and in the list it is always still.
+  const picSrc = (p, size) => p.k === 'anim'
+    ? `/img/words-anim/${encodeURIComponent(p.w)}.svg?v=${encodeURIComponent(p.v)}${size === 'thumb' || matchMedia('(prefers-reduced-motion: reduce)').matches ? '&still=1' : ''}`
+    : `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
+  // Small first, then big (A0 12-09 「图片和动画提速」): the list's small one (most often already here) fills the place at
+  // once, scaled up, and the 512 one takes it over when it has come (bindPic) — no blank and nothing moving.
   function picHTML(c) {
     const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
-    return `<figure class="wpic"><img src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}">
+    // an animation has no smaller file (its still frame is the same drawing): it comes alone
+    const lo = p.k === 'anim' ? '' : `<img class="wpic-lo" src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" aria-hidden="true" decoding="async">`;
+    return `<figure class="wpic"><span class="wpic-box">${lo}` +
+      `<img class="wpic-hi" src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(p.k === 'anim' ? zhEn(`${c.text} 的动画`, `Animation of ${c.text}`) : zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}"></span>
       <figcaption><button class="link tiny wpic-bad" type="button">这张图不合适</button></figcaption></figure>`;
   }
   function picThumb(c) {
     const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
     return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
+  }
+  // Fetched ahead (A0 12-09 「图片和动画提速」): the next few cards' pictures (and animations) while this one is on the
+  // screen, so the back shows them at once; the small ones first, they are tiny. Not with 省流量 on, on a 2G line, nor
+  // while 语流's iOS app saves power (PRELOAD.frugal, as for the lessons fetched ahead).
+  // The browser keeps them for a year (the URL carries the version); the home-screen app keeps them too (sw.js).
+  const picWarmed = new Set(), picWarmKeep = [];
+  function picWarm(cards) {
+    if (!picOn() || PRELOAD.frugal()) return;
+    const ps = cards.map(c => c && c.kind === 'word' && c.image).filter(Boolean);
+    ['thumb', '512'].forEach(size => ps.forEach(p => {
+      if (size === 'thumb' && p.k === 'anim') return;  // no smaller file (picHTML)
+      const u = picSrc(p, size); if (picWarmed.has(u)) return; picWarmed.add(u);
+      const im = new Image(); im.decoding = 'async'; im.onerror = () => picWarmed.delete(u); im.src = u;  // a failed one is asked again
+      if (size === '512' && im.decode) im.decode().catch(() => {});
+      picWarmKeep.push(im); if (picWarmKeep.length > 24) picWarmKeep.shift();  // held until it has come
+    }));
   }
   // A learner who turned 单词插图 off and got a pictured word wrong: one small line where the picture would be (a learner's
   // idea, 12-09), 打开 shows it there and then; at most once a week and never after 不再提示 (this device only).
@@ -438,7 +464,11 @@
       };
     }
     const f = root.querySelector('.wpic'); if (!f) return;
-    f.querySelector('img').onerror = () => f.remove();  // offline, or the file not there yet: no picture, nothing broken
+    const hi = f.querySelector('.wpic-hi'), lo = f.querySelector('.wpic-lo');
+    hi.onerror = () => f.remove();  // offline, or the file not there yet: no picture, nothing broken
+    if (lo) lo.onerror = () => lo.remove();
+    if (hi.complete && hi.naturalWidth) { if (lo) lo.remove(); }  // already here (fetched ahead, picWarm): the big one at once
+    else { hi.classList.add('wait'); hi.onload = () => { hi.classList.remove('wait'); if (lo) setTimeout(() => lo.remove(), 200); }; }
     f.querySelector('.wpic-bad').onclick = e => { e.stopPropagation(); picBad(c, root); };
   }
   function picBad(c, root) {
@@ -496,7 +526,7 @@
       ${curveSVG(c, d.retention)}
       <div id="exSlot">${examplesHTML(c) || (c.kind === 'word' && S.user ? '<p class="muted tiny"><span class="spin"></span> 正在找例句…</p>' : '')}</div>
       <div id="xtraSlot">${extrasHTML(c)}</div>
-      ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张插图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
+      ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
       ${(d.marked || []).length ? `<div class="xtra-marked tiny muted">你标为不对的：${d.marked.map(m => `<span><b>${esc(m.en)}</b> <button class="link small" type="button" data-xback="${m.id}" aria-label="放回 ${esc(m.en)}">放回</button></span>`).join('　')}</div>` : ''}
       ${d.history.length ? `<div class="tiny muted">复习记录：${d.history.slice(-8).map(h => `${new Date(h.created * 1000).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ${tl[h.rating] || h.rating}`).join(' · ')}</div>` : ''}
       <div class="row"><button class="btn" id="known">${c.known ? '取消熟知，继续复习' : '标为熟知，不再复习'}</button><button class="btn ghost" id="del">删除</button><button class="btn ghost" data-close>关闭</button></div>${fromLine(c)}</div>`, card => {

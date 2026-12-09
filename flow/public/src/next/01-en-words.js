@@ -116,7 +116,7 @@
     '看不出画的是什么': "I can't tell what it shows", '让人不舒服': "It's upsetting", '还想说什么？（可以不写）': 'Anything else? (optional)',
     '比如：图上画的是另一样东西（不用写你的名字）': "E.g. it shows something else (don't write your name)",
     '留言会给语流的管理员看，不显示你的名字。标了以后这张图不再给你看，在这个词的详情里可以放回。': "Flow's admins see your note, without your name. Once marked, you won't see this picture again; you can put it back in this word's details.",
-    '这张图不再给你看了': "You won't see this picture again", '你标过这张插图不合适': 'You marked this picture as not right',
+    '这张图不再给你看了': "You won't see this picture again", '你标过这张图不合适': 'You marked this picture as not right',
     '忘了': 'Forgot', '模糊': 'Not sure', '记得': 'Remembered', '很熟': 'Easy', '读文章时查过': 'Looked up while reading',
     '{n}/{n} 忘了': '{1}/{2} Forgot', '{n}/{n} 模糊': '{1}/{2} Not sure', '{n}/{n} 记得': '{1}/{2} Remembered', '{n}/{n} 很熟': '{1}/{2} Easy',
     '{n}/{n} 熟知': '{1}/{2} Known', '{n}/{n} 读文章时查过': '{1}/{2} Looked up while reading',

@@ -25,7 +25,7 @@
     // 中文辅助 (07-prefs.js) and 单词插图 (where the site has them, 07-prefs.js picHere): drawn in the 显示 card as rows, how
     // things are shown (a card of their own would be a fourth row of switches, past one screen on an iPhone SE)
     const rows = [['zh', '中文辅助（每句下面有中文）', two(['on', '开'], ['off', '关']), zhHelp() ? 'on' : 'off']];
-    if (picHere()) rows.unshift(['pic', '单词插图', two(['on', '开'], ['off', '关']), picOn() ? 'on' : 'off']);
+    if (picHere()) rows.unshift(['pic', picName(), two(['on', '开'], ['off', '关']), picOn() ? 'on' : 'off']);
     // 界面语言 on the title row's right (语流 E1, 07-lang.js): 中文 | English
     view.innerHTML = `<div class="hb-top"><h1 class="h1 hb-h"><a class="hb-back" href="#/me" aria-label="返回我的">‹</a>使用习惯</h1>${typeof langSwitchHTML === 'function' ? langSwitchHTML() : ''}</div>
       <div class="hb-grid">${blocks.map(([key, name, opts, cur]) => `<div class="hb-card"><span class="hb-name" id="hb-${key}">${esc(name)}</span>
