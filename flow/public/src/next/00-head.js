@@ -19,54 +19,19 @@
 
   /* ---------- utilities ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  // AI 内容统一用「AI生成」「AI合成」小标记：AI 写的内容旁边一个灰色小字角标「AI生成」，AI 合成的声音旁边「AI合成」，跟在标题或
-  // 文字后面同一行，一块全是 AI 的内容只标一次。整句说明在角标的 title 和读屏名字里：电脑上悬停，手机上点一下弹出小气泡（下面的
-  // click 处理，样式在 99-ai-mark.css）。留整句的：和 AI 对话的入口（aiPartner），分数是估计的那句（aiScoreNote）。
-  // aiTag(tip)：信息行里的角标，tip 换掉默认的那句；aiMark(note)：一块 AI 内容上面的角标，note 接在说明后面；aiVoiceNote(text)：
-  // 合成声音的角标（text 留作代码里的说明，气泡用统一的一句）；aiBadge()：喇叭右上角的「AI」，读屏读按钮名字里的「（AI 朗读）」。
-  // 每个放合成声音的页面部分都要调用 aiVoiceNote 或 aiPartner，每个显示 AI 内容的都要有 aiTag / aiMark（tests/test_ai_mark.py 查）。
-  function aiChip(cls, label, tip, tag) {
-    tag = tag || 'span';
-    return `<${tag} class="${cls}" role="note" tabindex="0" title="${esc(tip)}" aria-label="${esc(label + zhEn('：', ': ') + tip)}">${esc(label)}</${tag}>`;
-  }
-  const aiGen = () => zhEn('AI生成', 'AI-generated');
-  const aiSays = () => zhEn('这段由 AI 生成，仅供参考，可能有错。', 'Written by AI. It may be wrong; use it as a guide only.');
-  function aiTag(tip) { return aiChip('ai-mark', aiGen(), tip ? zhEn(tip) : aiSays()); }
-  function aiPill() { return aiTag(); }
-  function aiVoiceNote(text, tag, cls) {
-    return aiChip('ai-voice-note' + (cls ? ' ' + cls : ''), zhEn('AI合成', 'AI-generated'), zhEn('这个声音由 AI 合成，不是真人录音。', 'This voice is made by AI, not recorded by a person.'), tag === 'p' || !tag ? 'span' : tag);
-  }
-  function aiBadge() { return '<i class="ai-badge" aria-hidden="true">AI</i>'; }
-  // a speaker in a list of many (单词表、对比的句子、用得上的说法、改写的几种说法): 「（AI 朗读）」 in its name, a faint 「AI」 on it
+  // AI 标识（测试阶段先不显示）：aiTag / aiMark / aiVoiceNote / aiPartner / aiBadge 现在什么都不画，调用的地方都留着，
+  // 以后要恢复只改这里（和 99-ai-mark.css）。aiScoreNote 只留告诉学员分数是什么意思的那句（「……仅供参考」）。
+  // 页面上不显示，读屏的按钮名字（sayIcon 的「（AI 朗读）」）、音频和图片文件里的标记照旧。
+  function aiTag(tip) { return ''; }
+  function aiPill() { return ''; }
+  function aiVoiceNote(text, tag, cls) { return ''; }
+  function aiBadge() { return ''; }
+  // a speaker in a list of many (单词表、对比的句子、用得上的说法、改写的几种说法): 「（AI 朗读）」 in its name for screen readers
   function sayIcon(attrs, label) { return `<button class="icon-btn has-ai" type="button" ${attrs} aria-label="${esc(label)}（AI 朗读）">${ICON.speak}${aiBadge()}</button>`; }
-  function aiMark(note) { return `<div class="ai-line">${aiChip('ai-mark', aiGen(), note ? aiSays() + zhEn('（', ' (') + zhEn(note) + zhEn('）', ')') : aiSays())}</div>`; }
-  // a score AI gave (发音分、评分): the sentence that it is an estimate stays in full by the badge (every result says so)
-  function aiScoreNote(note) { return `<div class="ai-line ai-score">${aiTag()}<span>${esc(note)}</span></div>`; }
-  // talking with AI (口语场景、模拟考官、用出来里的对话): the first screen says it in a whole sentence (a badge alone is not clear
-  // enough for a simulated person and a synthetic voice); the messages after it need no badge each
-  function aiPartner() { return `<div class="ai-line ai-partner">${aiTag()}<span>${zhEn('对面是 AI，不是真人；声音由 AI 合成。', 'You are talking with AI, not a person; the voice is made by AI.')}</span></div>`; }
-  // the bubble: a tap (or Enter) on a 「AI」 shows what it stands for under it for a few seconds; one at a time. Inside a link
-  // a button or a <summary> the tap stays theirs (经规范检查 opens its guide section, 这句可以更好 opens; the title still says
-  // it on a computer).
-  (function aiTips() {
-    let tip = null, timer = 0;
-    const hide = () => { if (tip) { tip.remove(); tip = null; } clearTimeout(timer); };
-    const show = el => {
-      hide();
-      tip = document.createElement('div'); tip.className = 'ai-tip'; tip.setAttribute('role', 'tooltip');
-      tip.textContent = el.getAttribute('title') || '';
-      document.body.appendChild(tip);
-      const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
-      const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
-      const y = r.bottom + 6 + h > innerHeight - 8 ? r.top - h - 6 : r.bottom + 6;
-      tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(y) + 'px';
-      timer = setTimeout(hide, 5000);
-    };
-    const chip = t => { const el = t && t.closest && t.closest('.ai-mark,.ai-voice-note'); return el && !el.parentElement.closest('a,button,summary') ? el : null; };
-    document.addEventListener('click', e => { const el = chip(e.target); if (!el) { hide(); return; } e.preventDefault(); e.stopPropagation(); if (tip && tip.textContent === el.getAttribute('title')) hide(); else show(el); }, true);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); else if (e.key === 'Enter') { const el = chip(e.target); if (el) { e.preventDefault(); show(el); } } });
-    addEventListener('scroll', hide, { passive: true }); addEventListener('hashchange', hide);
-  })();
+  function aiMark(note) { return ''; }
+  // a score AI gave (发音分、评分): what the score is, without who made it — 「发音分和点评由 AI 估计，仅供参考」 shows as 「发音分和点评仅供参考」
+  function aiScoreNote(note) { return `<div class="ai-line ai-score"><span>${esc(String(note || '').replace(/由 ?AI ?(?:生成|估计)，?/, ''))}</span></div>`; }
+  function aiPartner() { return ''; }
   function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
   function rid(prefix) { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }

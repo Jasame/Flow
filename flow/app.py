@@ -368,8 +368,8 @@ class Handler(BaseHTTPRequestHandler):
    except ValueError:pass
   self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
  def send_word_image(self,path):
-  # /img/words/<512|thumb>/<word>.webp?v=<hash>: 单词插图 (vocab_service; the 内测版). The 「AI生成」 mark is drawn on each
-  # picture and its file carries the AIGC XMP; the header says it too, as for the word audio. The hash changes with the
+  # /img/words/<512|thumb>/<word>.webp?v=<hash>: 单词插图 (vocab_service; the 内测版). The picture carries no visible
+  # mark; its file carries the AIGC XMP; the header says it too, as for the word audio. The hash changes with the
   # picture, so a URL with it is kept for a year.
   parts=path.split('/');f=None
   if len(parts)==5 and parts[4].endswith('.webp'):
