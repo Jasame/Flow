@@ -6545,7 +6545,9 @@ def shell_run(pw):
           return { col: !!(a && !a.hidden && a.querySelector('.q')), page: !!document.querySelector('#pane .q'), text: !!document.querySelector('#pane .chk-text'),
             ev: document.querySelectorAll('.chk-text .sent.ev').length, answered: !!(q && q.querySelector('.ans.right')), q: q ? q.dataset.q : null,
             foot: !!(r && c && c.bottom - r.bottom < 40), x: Math.round(document.querySelector('.study-head').getBoundingClientRect().left),
-            wide: document.documentElement.scrollWidth > innerWidth + 1 }; }"""
+            wide: document.documentElement.scrollWidth > innerWidth + 1, dots: !!document.querySelector('#pane .chk-dots'), nav: !!document.querySelector('#pane .chk-nav'),
+            list: [...document.querySelectorAll('#studySide:not([hidden]) .chk-nav [data-k]')].map(b => [b.querySelector('.k').textContent, b.getAttribute('aria-current') === 'true',
+              b.getBoundingClientRect().right <= c.right + 1]), coldots: !!document.querySelector('#studySide:not([hidden]) .chk-dots') }; }"""
         ctx = browser.new_context(viewport={'width': 1180, 'height': 820}, is_mobile=True, has_touch=True, device_scale_factor=1, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         ctx.add_cookies([{'name': 'flow_session', 'value': tok, 'url': BASE}])
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -6562,6 +6564,11 @@ def shell_run(pw):
         check(dev, '平板 理解: an answer marks its sentence in the text, 下一题 at the column\'s foot', t1['answered'] and t1['ev'] >= 1 and t1['foot'], t1)
         check(dev, '平板 理解 turned upright: the question in the page, answered as before; turned back, in the column again',
               t2['page'] and not t2['col'] and not t2['text'] and t2['answered'] and t3['col'] and t3['text'] and t3['answered'] and t3['q'] == t1['q'], [t2, t3])
+        pg.click('#studySide .chk-nav [data-k="2"]'); pg.wait_for_selector('#studySide .q[data-q="2"]', timeout=4000); t4 = pg.evaluate(CHK)
+        check(dev, '平板 理解: the column lists the questions in place of the dots (the answered one ticked or crossed, the one on screen marked, '
+              'inside the column); a tap goes to that question; upright the dots as on a phone',
+              len(t3['list']) >= 3 and t3['list'][0][0] in ('✓', '✕') and t3['list'][0][1] and t3['list'][1][0] == '2' and all(x[2] for x in t3['list'])
+              and not t3['coldots'] and t4['q'] == '2' and t4['list'][2][1] and not t4['answered'] and t2['dots'] and not t2['nav'], [t3['list'], t4['list'], t4['q'], t2['dots'], t2['nav']])
         ctx.close()
         check(dev, 'no page errors', not errs, errs[:3])
     finally:

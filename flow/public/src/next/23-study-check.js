@@ -54,17 +54,23 @@
       const toQ = () => { if (aside()) return; const q = H().querySelector('.q'), st = document.querySelector('.steps'); if (!q) return;
         const cs = st ? getComputedStyle(st) : null, under = cs && cs.position === 'sticky' ? st.getBoundingClientRect().height + (parseFloat(cs.top) || 0) : 0;
         window.scrollTo({ top: Math.max(0, window.scrollY + q.getBoundingClientRect().top - under - 8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+      // In the column the progress is the list of this text's questions: answered ones ticked or crossed, the one on
+      // screen marked, a tap goes to that question (in place of the row of dots, which stays on a phone).
+      const nav = k => `<nav class="chk-nav" aria-label="这篇的题">${m.questions.map((q, i) => { const g = got[i];
+        return `<button class="chk-it" type="button" data-k="${i}"${i === k ? ' aria-current="true"' : ''}><span class="k${g && g.correct ? ' ok' : ''}" aria-hidden="true">${g ? (g.correct ? '✓' : '✕') : i + 1}</span><span class="t" lang="en">${esc(q.prompt)}</span><span class="sr-only">${g ? (g.correct ? '答对了' : '答错了') : '还没答'}</span></button>`; }).join('')}</nav>`;
+      const navOn = k => { const v = H().querySelector('.chk-nav'); if (!v) return;
+        v.outerHTML = nav(k); H().querySelectorAll('.chk-nav [data-k]').forEach(b => b.onclick = () => { if (Number(b.dataset.k) !== cur) show(Number(b.dataset.k)); }); };
       const onward = () => { const b = H().querySelector('#chkGo'); if (!b) return;
         b.onclick = () => { const next = m.questions.findIndex((q, i) => !got[i]); if (next < 0) { end(); window.scrollTo(0, 0); } else { show(next); toQ(); } }; };
       const show = k => {
         const q = m.questions[k], g = got[k];
         cur = k; if (aside()) markEvidence(g && g.evidence);
         H().innerHTML = `<div class="stack-s chk1">${note}<div class="q" data-q="${k}"><div class="chk-top"><span class="tiny muted">第 ${k + 1} / ${n} 题${q.type ? ` · ${esc(q.type)}` : ''}</span>
-          <span class="chk-dots" aria-hidden="true">${m.questions.map((x, i) => `<i${i <= k || got[i] ? ' class="on"' : ''}></i>`).join('')}</span></div>
+          ${aside() ? '' : `<span class="chk-dots" aria-hidden="true">${m.questions.map((x, i) => `<i${i <= k || got[i] ? ' class="on"' : ''}></i>`).join('')}</span>`}</div>
           <div class="prompt">${esc(q.prompt)}</div>
           ${q.options.map((o, j) => `<div class="chk-o${g && j !== g.answer && j !== g.pick ? ' gone' : ''}"><button class="ans${g ? (j === g.answer ? ' right' : j === g.pick ? ' wrong' : '') : ''}" data-q="${k}" data-o="${j}"${g ? ' disabled' : ''}><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span>${g && j === g.pick && !g.correct ? '<span class="me">你选的</span>' : ''}</button></div>`).join('')}
-          <div class="fb card flat chk-res" aria-live="polite">${g ? result(k) : ''}</div></div></div>`;
-        onward();
+          ${aside() ? '<nav class="chk-nav"></nav>' : ''}<div class="fb card flat chk-res" aria-live="polite">${g ? result(k) : ''}</div></div></div>`;
+        onward(); navOn(k);
         const box = H().querySelector('.q');
         box.querySelectorAll('.ans').forEach(b => b.onclick = async () => {
           if (got[k] || box.dataset.busy) return;
@@ -89,7 +95,7 @@
               else x.parentNode.classList.add('gone'); });
             box.querySelector('.fb').innerHTML = result(k);
             if (aside()) markEvidence(r.evidence);
-            onward(); toQ();
+            onward(); navOn(k); toQ();
             const go2 = box.querySelector('#chkGo'); if (go2 && !matchMedia('(pointer:coarse)').matches) go2.focus({ preventScroll: true });
           } catch (e) { toast(e.message); delete box.dataset.busy; box.querySelectorAll('.ans').forEach(x => x.disabled = false); }
         });
