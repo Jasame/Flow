@@ -26,6 +26,7 @@
       else await refreshHome();
     }
     const h = S.home, pick = h.today[0], st = h.stats;
+    if (oneOn(h)) { renderOne(h); return; }  // 今天这一件 (15-today-one.js): the 内测版's 今日
     const name = S.user ? S.user.username : '';
     const path = S.user && h.path, weekN = st ? st.week.filter(d => d.active).length : 0;
     // A learner with a plan: 今日 in the look they chose (列表 or 卡片, 13-today-views.js), the switch beside the

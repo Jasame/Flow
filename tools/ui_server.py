@@ -428,6 +428,7 @@ with app.db() as c:
         for n in nodes[:3 - k % 3]:
             c.execute("INSERT INTO learning_events(user_id,node,source,kind,item,correct,evaluator,created) VALUES(?,?,?,'choice','q',0,'rule',?)", (mid, n, f'ui:{mid}:{n}', now - 30 * 3600))  # before today: the teacher's numbers stop at yesterday
     c.execute('INSERT INTO class_members(user_id, class_id, joined_at) VALUES(?,?,?)', (out['veteran']['id'], cid, now - 25 * 86400))
+    c.execute('UPDATE next_profiles SET created=? WHERE user_id=?', (now - 30 * 86400, out['veteran']['id']))  # not in its first week (今天这一件)
     # english_progress_walk: a new 老师账号 with its tour to see, a learner under 14, a weekly mail's link, a teacher sign-up link
     c.execute("UPDATE users SET role='teacher' WHERE username='ui-english-teacher'")
     c.execute("INSERT INTO next_tours(user_id, tour, result, created) VALUES(?,'teacher','pending',?)", (out['english-teacher']['id'], now))
