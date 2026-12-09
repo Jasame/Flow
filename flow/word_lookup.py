@@ -102,6 +102,8 @@ def base_of(w):
 
 
 def brief(entry):
+    if nx.meaning_held((entry or {}).get('word')):
+        return ''
     return vs.brief_meaning((entry or {}).get('meaning', ''), 2)
 
 
@@ -161,7 +163,7 @@ def by_meaning(q, limit=ZH_HITS):
     hits = []
     for w, e in d.items():
         m = e.get('meaning') or ''
-        if q in m and w.isascii():
+        if q in m and w.isascii() and not nx.meaning_held(w):
             whole = any(s.strip(' .') == q or re.sub(r'^[a-z]+\.\s*', '', s.strip()) == q for s in re.split(r'[；;,，]', m))
             hits.append((not whole, e.get('rank') or 99999, w))
     hits.sort()
@@ -244,6 +246,8 @@ def find(c, uid, data):
         lemma = entry['lemma']
         out['entry'] = {**entry, 'audio': vs.word_audio(lemma),
                         'confusable': __import__('word_links').group_of(lemma) or __import__('word_links').group_of(n)}
+        if nx.meaning_held(lemma):
+            out['entry'].update(meaning='', meaning_held=True)
         ex = vs.examples(lemma, vs._level(c, uid) if uid else 'B1', 2)
         out['examples'] = ex or vs.extra_examples(c, lemma)
         out['mine'] = _mine(c, uid, list(dict.fromkeys([lemma, n])))
