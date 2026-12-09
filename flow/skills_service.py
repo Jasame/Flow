@@ -285,6 +285,40 @@ def _weak_step(c, uid, skill, pick, today_kinds, kind_n, start):
 
 
 LISTEN_LENGTHS = (10, 20)  # a 随身听 lesson, in minutes (listen_mix)
+FIRST_WEEK_DAYS, FIRST_WEEK_STUDIED = 7, 3  # 今天这一件: only the main line until the account is a week old and has studied this many days
+
+
+def _line(c, uid, now, steps, pick, done_steps, today_kinds, prof):
+    """今天这一件 (blueprint/b1-today-one.md; the 内测版 only): the day as four steps in a fixed order, 复习到期的词 → 读一篇
+    → 听「今天这篇」 → 开口说两句, each read from what the plan already knows (nothing here is a new record):
+    {steps: [{key, title, href, minutes, state: todo | heard | done | skipped}], next, done, minutes_left, stage}.
+    ① is the plan's 单词 step (the day's share after a break, or 选一本词书); ② is done when the text's questions are,
+    ③ when its 听 step is (the same text as ②), ④ when 听两句、答一句 has been done today. A step with nothing to do
+    (no text, 听两句 not there) is 'skipped': it never holds the line up. stage: first-week | regular, which the page
+    uses to show only the main line to a new learner."""
+    import progress_service as ps
+    import relisten_service as rl
+    import time_budget as tb
+    words = next((x for x in steps if x['key'] == 'review'), None)
+    heard = rl.heard_today(c, uid, now)['packs']
+    pid = pick['id'] if pick else None
+    out = []
+    if words:
+        out.append({'key': 'review', 'title': '复习到期的词' if words['href'] == '#/review' else words['title'], 'href': words['href'],
+                    'minutes': words['minutes'], 'state': 'done' if words['done'] else 'todo'})
+    if pid:
+        out.append({'key': 'read', 'title': '读一篇', 'sub': pick['title'], 'href': f'#/m/{pid}', 'minutes': tb.read_minutes(pick.get('words'), 'core'),
+                    'state': 'done' if 'check' in done_steps else 'todo'})
+        out.append({'key': 'listen', 'title': '听「今天这篇」', 'sub': pick['title'], 'href': f'#/m/{pid}/listen', 'minutes': tb.read_minutes(pick.get('words'), 'glance'),
+                    'state': 'done' if 'listen' in done_steps else 'heard' if pid in heard else 'todo'})
+        if _two_ready():
+            out.append({'key': 'speak', 'title': '开口说两句', 'href': f'#/two/{pid}', 'minutes': 3, 'state': 'done' if 'two' in today_kinds else 'todo'})
+    open_ = [x for x in out if x['state'] != 'done' and x['state'] != 'skipped']
+    made = c.execute('SELECT created FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    young = bool(made and made['created'] and now - made['created'] < FIRST_WEEK_DAYS * 86400)
+    few = len(ps.study_days(c, uid, 0, now)) < FIRST_WEEK_STUDIED
+    return {'steps': out, 'next': open_[0]['key'] if open_ else None, 'done': bool(out) and not open_,
+            'minutes_left': sum(x['minutes'] for x in open_), 'stage': 'first-week' if young or few else 'regular'}
 
 
 def _listen(c, uid, now, minutes, must, rest, pick, recite):
@@ -594,7 +628,8 @@ def daily_path(c, uid, home, now=None):
     studied = ps.active_minutes(c, uid, start, now + 1)
     note = '今天练表达，单词留到下次。5 分钟的日子，单词和表达轮着来。' if use_day and not back else ''
     listen = _listen(c, uid, now, minutes, must, extra + week, pick, recite) if nx.phase1() else None
-    return {**({'listen': listen} if listen else {}),
+    line = _line(c, uid, now, steps, pick, done_steps, today_kinds, prof) if nx.phase1() else None
+    return {**({'listen': listen} if listen else {}), **({'line': line} if line else {}),
             'minutes': minutes, 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
             'must_minutes': sum(s['minutes'] for s in must), 'left_minutes': sum(s['minutes'] for s in must if not s['done']),
             'studied': studied, 'over': studied >= tb.over_at(minutes) and done < len(must), 'back': back}
