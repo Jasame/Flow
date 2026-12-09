@@ -304,6 +304,10 @@ def run_device(pw, dev, opts):
     check(dev, 'point page: an answer is checked, the point changes and its next re-check is shown', fb['right'] and ok, fb)
     for k in range(1, 4):
         pg.click(f'#practice .gq >> nth={k} >> .ans >> nth=0'); pg.wait_for_timeout(500)
+    try:
+        pg.wait_for_selector('#again', state='visible', timeout=5000)  # each answer is checked on the server first
+    except Exception:
+        pass  # the check below says so
     check(dev, 'point page: after the round, another round of 4 is offered', pg.is_visible('#again'))
     before = pg.evaluate("() => [...document.querySelectorAll('#practice .gq .prompt')].map(x => x.textContent).join('|')")
     pg.click('#again'); settle(pg); pg.wait_for_timeout(300)
@@ -652,6 +656,7 @@ def run_device(pw, dev, opts):
         foot0 = pg.text_content('.rfoot') or ''
         total0 = foot0.split('/')[-1].split('·')[0].strip()
         for step in range(16):
+            card_still(pg)
             if pg.query_selector('.done-card'):
                 break
             if pg.query_selector('#fixIn'):
@@ -680,7 +685,11 @@ def run_device(pw, dev, opts):
                     touch_swipe(pg, '.review', 160)
                 else:
                     pg.keyboard.press('3')  # 1 2 3 by place: 「认识」 is on the right (KNOW, 50-words.js)
-                pg.wait_for_timeout(300)
+                try:
+                    pg.wait_for_selector('#view .open-card', timeout=3000)
+                except Exception:
+                    pass  # the check below says so
+                card_still(pg)
                 check(dev, 'know (swipe right / key 3, the right button) reveals the answer', pg.query_selector('.open-card') is not None) if step < 2 else None
                 if touch:
                     touch_swipe(pg, '.review', 160)
@@ -1674,6 +1683,20 @@ AUDIT_JS = r"""() => {
 }"""
 TABS_JS = """() => { const t = document.querySelector('.tabs'); if (!t) return null; const cs = getComputedStyle(t);
   if (cs.position !== 'fixed' || cs.display === 'none') return null; return Math.round(innerHeight - t.getBoundingClientRect().bottom); }"""
+CARD_STILL_JS = """() => { if (document.querySelector('#view .review.out')) return false;
+  const r = document.querySelector('#view .review'); if (!r) return true;
+  return !r.getAnimations({ subtree: true }).some(a => a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime))
+    && getComputedStyle(r).transform === 'none'; }"""
+def card_still(pg, timeout=4000):
+    """The card that left (.review.out slides 24 px over .22 s) is gone and the one on screen has stopped moving. A slow
+    runner otherwise acts on, or measures, a card still on its way (CI 12-09: layout card 2 at -5 px, phone-land
+    review steps lost). A card that never settles is left to the checks."""
+    try:
+        pg.wait_for_function(CARD_STILL_JS, timeout=timeout, polling=50)
+    except Exception:
+        pass
+
+
 QTOP_JS = """() => { const r = document.querySelector('#view .review'); if (!r || !r.querySelector('.qopts, #fixIn') || r.querySelector('.wordbig')) return null;
   const f = r.querySelector('.rtag') || r.firstElementChild; return f ? Math.round(f.getBoundingClientRect().top / innerHeight * 100) : null; }"""
 
@@ -1732,6 +1755,7 @@ def layout_run(pw, engine):
             # review: each card as it comes, answered so the next one shows; questions start near the top
             go(pg, '#/review/other'); pg.wait_for_timeout(300); asked = 0
             for k in range(40):  # 错题和句型 (#344): questions, and saved sentences or patterns before them
+                card_still(pg)
                 if not pg.query_selector('#view .review') or asked:
                     break  # a question is checked and left unanswered, so it is still due for the next run
                 audit(f'#/review card {k + 1}')
