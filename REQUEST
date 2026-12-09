@@ -1,3 +1,3 @@
-7662d08f68f706ff17e4ebb87d8edd4b0e219f1c aef84bd463627597d354b3e10c15c78cd4b47d546f8039e14f067c2e77f4e939 e2e light ref=build-a27767cbbe91 tag=b269 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
-# b269 main: Merge pull request #748 from Jasame/tablet-align = build of a27767cbbe91
+e529895b18c8e6f6262ea801f3bfeeb3b28d421f a992938a45140d1d4a25569627a75351615209a8acb12a076c0e7e8c023c77eb e2e ref=build-95f794ed45da tag=b270 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
+# b270 main: Merge pull request #765 from Jasame/meaning-fix-pictures2 = build of 95f794ed45da
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
