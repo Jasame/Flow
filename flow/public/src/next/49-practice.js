@@ -62,8 +62,8 @@
   // 换个地方练 (按场景学 第一期: the 内测版 only): 随身听 (27-walk.js)
   // 听写三级 (52-dictation.js): 单词、句子、段落, the same 内测版 switch
   function walkGroup() { return S.user && phase1On() ? practiceGroup('换个地方练', practiceRow(['#/walk', '随身听', '', 'phones'], 0, 'practice-walk') + practiceRow(['#/dictation', '听写', '', 'docpen'], 0, 'practice-dictation')) : ''; }
-  // 跟读 (54-follow.js, the learner's ask 2026-12-09): a row of 说和写, the 内测版 only
-  const followRow = () => (phase1On() ? practiceRow(['#/follow', '跟读', '', 'mic'], 0, 'practice-follow') : '');
+  // 跟读 (54-follow.js, the learner's ask 2026-12-09): a row of 说和写, on 正式版 too since 2026-12-09 (the user)
+  const followRow = () => practiceRow(['#/follow', '跟读', '', 'mic'], 0, 'practice-follow');
   // 背稿 (53-recite.js): a row of 说和写, the same 内测版 switch
   const reciteRow = () => (S.user && phase1On() ? practiceRow(['#/recite', '背稿', '', 'voice'], 0, 'practice-recite') : '');
   // 今天建议: the skill furthest from the learner's goal (能力雷达), else the words due, else today's plan. A white card

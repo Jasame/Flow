@@ -339,6 +339,34 @@
   function wordHead(word, phonetic) {
     return `<div class="wd-head"><div class="word tapsay" id="sheetTitle">${esc(word)}</div><div class="ph">${esc(phonetic || '')}<button class="icon-btn say-btn" id="sayW" type="button" aria-label="播放读音（AI 朗读）">${ICON.speak}</button></div>${aiVoiceNote('读音由 AI 合成')}</div>`;
   }
+  // 词根 · 搭配 · 反义词 (B7's checked word-extras, c.more, the 内测版; A0 12-09): B7's roots take the place of the
+  // dictionary's (rootsHTML) where a word has them — its pieces, and with full the line on how they make the word and
+  // words of the same root; the collocations and antonyms come after the examples (moreHTML). Two blocks of their own
+  // (.wroots, .wmore) so a wide screen can put them in a side column with the picture and the examples (B8's 复习).
+  function wordRootsHTML(c, full) {
+    const m = (c && c.more) || {}, rs = m.roots || [];
+    if (!rs.length) return rootsHTML(c);
+    const cog = full ? (m.cognates || []) : [];
+    return `<div class="wroots"><div class="wr-parts">${rs.map(p => `<span class="wr-p"><b>${esc(p.part)}</b>${p.zh ? ` <span data-zh>${esc(p.zh)}</span>` : ''}</span>`).join('<span class="wr-plus" aria-hidden="true"> + </span>')}</div>
+      ${full && m.story ? `<p class="wr-story" data-zh>${esc(m.story)}</p>` : ''}
+      ${cog.length ? `<p class="wr-cog"><span class="wr-k">${zhEn('同根词', 'Same root')}</span> ${cog.map(x => `<span class="wr-c"><b>${esc(x.en)}</b>${x.zh ? ` <span data-zh>${esc(x.zh)}</span>` : ''}</span>`).join('<span aria-hidden="true"> · </span>')}</p>` : ''}</div>`;
+  }
+  // n: how many collocations show (the rest folded); ex: each with its example. simple (简洁, short, nothing folded):
+  // drawn without extrasHTML. Where extrasHTML is drawn too, its collocations (with 「这条不对」) win: these then show
+  // only the antonyms; on 简洁 they show.
+  function moreHTML(c, n, ex, simple) {
+    const m = (c && c.more) || {};
+    const own = !simple && ((c && c.extras) || []).some(x => x.kind === 'colloc');
+    const col = own ? [] : (m.colloc || []), ant = m.ant || [];
+    if (!col.length && !ant.length) return '';
+    const li = x => `<li><b>${esc(x.en)}</b>${x.zh ? ` <span data-zh>${esc(x.zh)}</span>` : ''}${ex && x.ex ? `<span class="wm-ex">${esc(x.ex)}${x.ex_zh ? ` <span data-zh>${esc(x.ex_zh)}</span>` : ''}</span>` : ''}</li>`;
+    const rest = simple ? [] : col.slice(n);
+    return `<section class="xtra-wrap wmore" aria-label="${zhEn('常用搭配和反义词', 'Collocations and opposites')}">
+      ${col.length ? `<div class="xtra-h">${zhEn('常用搭配', 'Collocations')}</div><ul class="xtra">${col.slice(0, n).map(li).join('')}</ul>` : ''}
+      ${rest.length ? `<details class="xtra-more"><summary>${zhEn(`更多 ${rest.length} 条`, `${rest.length} more`)}</summary><ul class="xtra">${rest.map(li).join('')}</ul></details>` : ''}
+      ${ant.length ? `<div class="xtra-h">${zhEn('反义词', 'Opposites')}</div><p class="wm-ant">${ant.map(x => `<span><b>${esc(x.en)}</b>${x.zh ? ` <span data-zh>${esc(x.zh)}</span>` : ''}</span>`).join('<span aria-hidden="true"> · </span>')}</p>` : ''}
+    </section>`;
+  }
   function rootsHTML(c) {
     return c.roots && c.roots.length ? `<div class="roots">${c.roots.map(r => `<span class="root"><span class="k">${esc(r.kind)}</span> <b>${esc(r.part)}</b> ${esc(r.meaning)}</span>`).join('')}</div>` : '';
   }
@@ -393,7 +421,7 @@
     const li = root.querySelector(`li[data-xid="${id}"]`); if (!li) return;
     const ul = li.parentNode; li.remove();
     if (!ul.children.length) { const h = root.querySelector(`.xtra-h[data-xk="${ul.dataset.xk}"]`); if (h) h.remove(); ul.remove(); }
-    if (!(c.extras || []).length) { const w = root.querySelector('.xtra-wrap'); if (w) w.remove(); }
+    if (!(c.extras || []).length) { const w = root.querySelector('.xtra-wrap:not(.wmore)'); if (w) w.remove(); }  // not 词根·搭配·反义词's
   }
   // 单词插图 (both sites since r43, B2 2026-12-09; D2's wording): drawn before by AI, checked, shown on the back of a word card and in
   // the word's details, under the word; a small one in the list. No AI mark on or beside them for now (the owner 12-09:
@@ -541,12 +569,12 @@
     openSheet(`<div class="stack">
       ${wordHead(c.text, c.phonetic)}${picHTML(c)}
       ${c.source === 'mistake' && (c.extra || {}).from ? `<div class="fixline"><del>${esc(c.extra.from)}</del> → <ins>${esc(c.text)}</ins></div>` : ''}
-      ${c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>` : ''}${rootsHTML(c)}
+      ${c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>` : ''}${wordRootsHTML(c, true)}
       <div class="wd-meta">${[c.known ? '熟知' : c.state === 'new' ? (c.source === 'mistake' ? dueText(c.due) : '待学') : `${c.mastered ? '已掌握 · ' : ''}<span title="此刻记得的概率">记得 ${pct(c.recall)}</span>`,
         c.stability ? `记忆稳定性 ${c.stability < 1 ? '不到 1 天' : Math.round(c.stability) + ' 天'}` : '', c.state !== 'new' && !c.known ? dueText(c.due) : ''].filter(Boolean).join(' · ')}</div>
       ${curveSVG(c, d.retention)}
       <div id="exSlot">${examplesHTML(c) || (c.kind === 'word' && S.user ? '<p class="muted tiny"><span class="spin"></span> 正在找例句…</p>' : '')}</div>
-      <div id="xtraSlot">${extrasHTML(c)}</div>
+      ${moreHTML(c, 3, true)}<div id="xtraSlot">${extrasHTML(c)}</div>
       ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
       ${(d.marked || []).length ? `<div class="xtra-marked tiny muted">你标为不对的：${d.marked.map(m => `<span><b>${esc(m.en)}</b> <button class="link small" type="button" data-xback="${m.id}" aria-label="放回 ${esc(m.en)}">放回</button></span>`).join('　')}</div>` : ''}
       ${d.history.length ? `<div class="tiny muted">复习记录：${d.history.slice(-8).map(h => `${new Date(h.created * 1000).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ${tl[h.rating] || h.rating}`).join(' · ')}</div>` : ''}
