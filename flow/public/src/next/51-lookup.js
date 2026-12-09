@@ -7,12 +7,12 @@
   function lookupRecent() { const r = load(LOOKUP_RECENT); return Array.isArray(r) ? r.filter(x => typeof x === 'string').slice(0, LOOKUP_KEEP) : []; }
   function lookupRemember(w) { save(LOOKUP_RECENT, [w, ...lookupRecent().filter(x => x !== w)].slice(0, LOOKUP_KEEP)); }
   function lookupHref(w) { return '#/lookup/' + encodeURIComponent(w); }
-  // the page 查词 was opened from (Esc on a tablet goes back to it; 单词 when it was opened directly)
-  let LK_FROM = '';
-  window.addEventListener('hashchange', e => {
-    const was = String(e.oldURL || '').replace(/^[^#]*/, '');
-    if (/^#\/lookup(\/|$)/.test(location.hash) && !/^#\/lookup(\/|$)/.test(was)) LK_FROM = was || '#/';
-  });
+  // Esc on a tablet: back past every 查词 page to the one 查词 was opened from (04-home-app.js's HIST follows the
+  // history), or to 单词 when 查词 was opened directly
+  function lookupLeave() {
+    let n = 0; while (n < HIST.length && /^#\/lookup(\/|$)/.test(HIST[HIST.length - 1 - n])) n++;
+    if (n && n < HIST.length) history.go(-n); else location.replace('#/cards');
+  }
   function lookupBox(q, id) {
     return `<form class="lk-form" id="${id || 'lkForm'}" role="search" autocomplete="off"><input class="lk-in" type="search" lang="en" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false"
       placeholder="查词：英文单词、词组或中文" aria-label="查词" maxlength="200" value="${esc(q || '')}"><button class="btn small" type="submit">查</button>
@@ -37,19 +37,19 @@
           if (!r.words.length) return hide();
           const on = keep && keep.word;
           box.innerHTML = r.words.map(x => `<a class="lk-opt" role="option" href="${lookupHref(x.word)}"${on === x.word ? ' aria-selected="true"' : ''}><b lang="en">${esc(x.word)}</b><span class="muted small" data-zh>${esc(x.brief)}</span></a>`).join('');
-          // the next word in place of this one (no history entry each): Esc still goes back to the page before
-          if (keep) box.querySelectorAll('.lk-opt').forEach(a => { a.onclick = ev => { ev.preventDefault(); lookupView.typed = inp.value.trim(); location.replace(a.getAttribute('href')); }; });
+          // what was typed stays in the box on the word opened (not when it is the word already open: no page is drawn)
+          if (keep) box.querySelectorAll('.lk-opt').forEach(a => { a.onclick = () => { if (a.getAttribute('href') !== location.hash) lookupView.typed = inp.value.trim(); }; });
           box.hidden = false;
         } catch (e) { hide(); }
       }, 180);
     };
     const shut = () => { clearTimeout(t); asked = ''; hide(); };
     inp.onkeydown = e => {
-      if (e.key === 'Escape') { if (keep) location.hash = LK_FROM || '#/cards'; else shut(); return; }
+      if (e.key === 'Escape') { if (keep) lookupLeave(); else shut(); return; }
       if (!keep || box.hidden || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
       // ↑ ↓ along the words offered, Enter opens the one marked (a keyboard on the tablet)
       e.preventDefault();
-      const o = [...box.querySelectorAll('.lk-opt')], k = o.findIndex(a => a.classList.contains('kb'));
+      const o = [...box.querySelectorAll('.lk-opt')].filter(a => a.offsetParent !== null), k = o.findIndex(a => a.classList.contains('kb'));  // upright: the first 3 only are shown
       const to = o[Math.max(0, Math.min(o.length - 1, k + (e.key === 'ArrowDown' ? 1 : -1)))];
       o.forEach(a => a.classList.toggle('kb', a === to)); if (to) to.scrollIntoView({ block: 'nearest' });
     };
@@ -58,7 +58,8 @@
     form.onsubmit = e => {
       e.preventDefault();
       const kb = keep && box.querySelector('.lk-opt.kb');
-      if (kb) { lookupView.typed = inp.value.trim(); location.replace(kb.getAttribute('href')); return; }
+      if (kb && kb.getAttribute('href') !== location.hash) { lookupView.typed = inp.value.trim(); location.hash = kb.getAttribute('href'); return; }
+      if (kb) return;
       const v = inp.value.trim(); if (!keep) hide(); if (v) location.hash = lookupHref(v.slice(0, 200));
     };
   }

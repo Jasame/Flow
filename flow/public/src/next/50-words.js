@@ -171,7 +171,7 @@
   }
   function dayLabel(iso) { const [y, m, d] = iso.split('-').map(Number); return (y !== new Date().getFullYear() ? y + '年' : '') + m + '月' + d + '日'; }
 
-  async function vocabView(q, page, f) {
+  async function vocabView(q, page, f, still) {
     if (!S.user) {
       view.innerHTML = `<h1 class="h1">单词</h1><div class="empty"><div class="big">☆</div><p>选一本词书，每天学几个新词，系统按遗忘曲线安排复习；<br>读文章时点词收藏的单词和表达，也会一起复习。</p>
         <div class="row center"><button class="btn primary" id="lg">登录 / 注册</button><a class="btn" href="#/vocab/test">先测测词汇量</a></div></div>`;
@@ -180,6 +180,7 @@
     q = q || ''; page = page || 1; f = f || '';
     const st0 = { q, page, f };
     const [o, list] = await Promise.all([api('/api/next/vocab'), api('/api/next/cards?q=' + encodeURIComponent(q) + '&page=' + page + '&f=' + f)]);
+    if (still && !still()) return;  // turned while another page was opened: that page stays
     wordCounts(o);  // today's share, the same as 今天要背 below: the tab's dot follows it (02-shell.js)
     const n = o.due + o.new;
     const start = new Date(); start.setHours(0, 0, 0, 0);
@@ -258,6 +259,9 @@
     document.body.classList.toggle('wide-words', !!(o.plan && !none) && !tab);  // route() takes it off again (clearWide)
     document.body.classList.toggle('wide-wtab', tab);  // a tablet: 99-zy-words-tab.css; route() takes it off too
     WD.st = st0; WD.sel = 0; WD.after = null; document.body.classList.remove('wide-wopen');
+    // come back (from another page) to the entry an open word pushed: the word is not open any more, so the entry goes,
+    // or the next back would seem to do nothing (a turn of the tablet keeps it: wdTurn opens the word again)
+    if (history.state && history.state.wd && !still) history.back();
     requestAnimationFrame(() => requestAnimationFrame(() => {
       view.querySelectorAll('.vbar i').forEach(i => { i.style.width = i.dataset.w + '%'; });
       view.querySelectorAll('.forecast i').forEach(i => { i.style.height = Math.max(3, i.dataset.h) + '%'; });
@@ -278,7 +282,7 @@
     const br = document.getElementById('bookRest');
     if (br) br.onclick = () => { try { localStorage.setItem('flow-book-rest-' + bk.id, '1'); } catch (e) { /* private mode */ } const d = document.getElementById('bookDone'); if (d) d.remove(); };
     const st = st0;
-    const reload = async () => {
+    const reload = WD.after = async () => {
       const slot = document.getElementById('listSlot'); slot.classList.add('busy');
       try { const l = await api('/api/next/cards?q=' + encodeURIComponent(st.q) + '&page=' + st.page + '&f=' + st.f); slot.innerHTML = listHTML(l, st.q, st.page, st.f, false, tab); bindList(); wordMark(); }
       catch (e) { toast(e.message); } finally { slot.classList.remove('busy'); }
@@ -381,11 +385,15 @@
     pane.innerHTML = '<p class="loading"><span class="spin"></span></p>';
     if (!side) window.scrollTo(0, 0);
     const tok = wordPane.tok = {};
-    let d; try { d = await api('/api/next/vocab/card?id=' + id); } catch (e) { if (wordPane.tok === tok) pane.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    const top = `<button class="link wd-back" type="button" id="wdBack"><span aria-hidden="true">‹ </span>${side ? '单词概览' : '单词'}</button>`;
+    let d; try { d = await api('/api/next/vocab/card?id=' + id); } catch (e) {
+      if (wordPane.tok !== tok) return;
+      pane.innerHTML = `<div class="wd-top">${top}</div><p class="err">${esc(e.message)}</p>`;  // a way back while the page is hidden
+      pane.querySelector('#wdBack').onclick = () => wordPaneShut(); return;
+    }
     if (wordPane.tok !== tok || !document.contains(pane)) return;  // another word, or another page, since
     const rows = wordRows(), k = rows.findIndex(b => +b.dataset.card === id), prev = rows[k - 1], next = rows[k + 1];
     const name = b => esc((b.querySelector('.x') || b).textContent.trim());
-    const top = `<button class="link wd-back" type="button" id="wdBack"><span aria-hidden="true">‹ </span>${side ? '单词概览' : '单词'}</button>`;
     const foot = side ? '' : `<nav class="wd-nav" aria-label="换词">${prev ? `<button class="link" type="button" data-wgo="${prev.dataset.card}">‹ ${name(prev)}</button>` : '<span></span>'}
       <span class="tiny muted">左右滑换词</span>${next ? `<button class="link" type="button" data-wgo="${next.dataset.card}">${name(next)} ›</button>` : '<span></span>'}</nav>`;
     cardBody(d, WD.after, (html, bind) => {
@@ -415,7 +423,7 @@
     if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable) || document.body.classList.contains('sheet-open')) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); wordStep(e.key === 'ArrowDown' ? 1 : -1); }
     else if (e.key === 'Escape' && WD.sel) { e.preventDefault(); wordPaneShut(); }
-    else if (e.key === ' ' && WD.sel) { const b = document.querySelector('#wdPane #sayW, #wdPane .tapsay'); if (b) { e.preventDefault(); b.click(); } }
+    else if (e.key === ' ' && WD.sel && !(e.target && e.target.closest && e.target.closest('button,a,summary,[role=button],[role=option]'))) { const b = document.querySelector('#wdPane #sayW, #wdPane .tapsay'); if (b) { e.preventDefault(); b.click(); } }
   });
   // upright: a swipe across the word, the word before or after it
   let wdTouch = null;
@@ -427,12 +435,16 @@
   }, { passive: true });
   // turned between sideways and upright: the page laid out again for the other way, the same word open
   // (the history entry of an open word stays: upright it is not pushed twice, and closing the word takes it back either way)
+  // Also into and out of a tablet's size (Split View, Slide Over: under 700 wide is a phone's page). The page drawn again
+  // only while it is still the page shown (another tab tapped meanwhile wins); 查词 too.
   const wdTurn = () => {
-    if (!document.body.classList.contains('wide-wtab') || !WD.st || !document.getElementById('wdPane')) return;
-    const sel = WD.sel, after = WD.after, st = WD.st;
-    vocabView(st.q, st.page, st.f).then(() => { if (sel) wordPane(sel, after); }).catch(() => {});
+    const h = location.hash, still = () => location.hash === h;
+    if (/^#\/lookup(\/|$)/.test(h)) { let w = ''; try { w = h.split('/').slice(2).map(x => decodeURIComponent(x)).join('/'); } catch (e) { w = ''; } lookupView(w); return; }
+    if (!WD.st || !view.querySelector('.wp-search #sf')) return;  // 单词's own list (not 错题本)
+    const sel = WD.sel, st = WD.st;
+    vocabView(st.q, st.page, st.f, still).then(() => { if (sel && still()) wordPane(sel); }).catch(() => {});
   };
-  if (TABLET_WIDE.addEventListener) TABLET_WIDE.addEventListener('change', wdTurn); else if (TABLET_WIDE.addListener) TABLET_WIDE.addListener(wdTurn);  // Safari before 14
+  [TABLET_WIDE, TABLET].forEach(m => { if (m.addEventListener) m.addEventListener('change', wdTurn); else if (m.addListener) m.addListener(wdTurn); });  // addListener: Safari before 14
 
   // Memory curve: recall chance from the last review onwards, with today and the target retention marked.
   function curveSVG(c, retention) {
