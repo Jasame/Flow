@@ -180,9 +180,11 @@
   //    column while its row is still the one open, dropped once another row was tapped or the page left (PANE.from);
   //  · asked by a key (the ? list) or by a tap outside the list, a row's sheet is a sheet as on a phone.
   // Phones and computers have no column: #mePane is not shown and meSheet() is openSheet().
-  const PANE = { seq: 0, at: null, tap: null, from: -1, moved: null, off: false, sel: '', title: '', stale: false, left: false, who: '', wait: null, habits: 'a[href="#/me/habits"]', spare: '#meVoice',
+  const PANE = { seq: 0, at: null, tap: null, from: -1, moved: null, nested: false, off: false, sel: '', title: '', stale: false, left: false, who: '', wait: null, habits: 'a[href="#/me/habits"]', spare: '#meVoice',
     once: ['#chPw', '#outAll', '#meDelete'] };  // once: never open by itself on coming back to 我的
   const paneOn = () => RAIL.matches || TOP_TABS.matches;
+  // something typed into a form of the column: a quiet redraw waits (02-shell.js redrawQuietly)
+  function paneFilling() { return [].some.call(document.querySelectorAll('#mePane form input:not([type=checkbox]):not([type=radio]):not([type=hidden]),#mePane form textarea'), x => x.value); }
   function paneCol() { const el = document.getElementById('mePane'); return el && paneOn() && view.contains(el) ? el : null; }
   // where a row's sheet asked for now will open: null a sheet, else the column. own: the row of a sheet nobody tapped for
   // (the invite link's 加入班级)
@@ -206,7 +208,10 @@
     else if (document.getElementById('mePane')) openSheet(html, onMount);  // turned to a phone's shape meanwhile
   }
   // const open = meSheetLater(); … await …; open(html, onMount)
-  function meSheetLater(own) { const at = paneAt(own); return (html, onMount) => meSheet(html, onMount, { at }); }
+  function meSheetLater(own) {
+    if (own && paneCol()) PANE.seq++;  // what the row opened again is still waiting for gives way to it
+    const at = paneAt(own); return (html, onMount) => meSheet(html, onMount, { at });
+  }
   function paneRow(sel) { const c = document.querySelector('.me-cols'); return sel && c ? c.querySelector('.me-main ' + sel + ',.me-side ' + sel) : null; }
   function paneMark() {
     document.querySelectorAll('.me-cols .me-on').forEach(x => { x.classList.remove('me-on'); x.removeAttribute('aria-current'); });
@@ -248,9 +253,15 @@
   }
   function paneFresh() {
     const el = paneCol();
-    if (el && PANE.stale) paneAgain(el, true);
+    if (el && PANE.stale && S.user) paneAgain(el, true);  // not when what was saved signed the learner out (修改密码, 退出所有设备, 注销账号)
   }
-  function paneTap(row) { row.click(); PANE.tap = null; }
+  // the page opens a row itself (coming to 我的, 完成, a save): not a tap of the learner's, so it is not counted as one
+  // (02-shell.js sends every click on [data-tap])
+  function paneTap(row) {
+    const k = row.getAttribute('data-tap'); if (k) row.removeAttribute('data-tap');
+    row.click(); if (k) row.setAttribute('data-tap', k);
+    PANE.tap = null;
+  }
   // the row opened (again). back: what was open is done, so focus goes back to the row as it does when a sheet closes
   // (not when it is somewhere else by now: a field of the page, the bar)
   function paneAgain(pane, back) {
@@ -332,7 +343,7 @@
       if (m && !sheetEl.hidden && sheetEl.contains(m)) {  // the form that went on in a sheet comes back as it is: one form, not two
         const at = document.activeElement, typing = m.contains(at);
         pane.innerHTML = ''; m.className = 'me-pane-in'; m.setAttribute('tabindex', '-1'); m.setAttribute('role', 'region'); m.setAttribute('aria-labelledby', 'paneTitle');
-        if (paneTitle(m, 'sheetTitle', 'paneTitle') !== PANE.title) m.setAttribute('data-nested', '');
+        paneTitle(m, 'sheetTitle', 'paneTitle'); if (PANE.nested) m.setAttribute('data-nested', '');
         pane.appendChild(m); closeSheet(); paneMark();
         if (typing) { at.focus({ preventScroll: true }); setTimeout(() => { if (document.contains(at)) at.focus({ preventScroll: true }); }, 60); }
         return;
@@ -345,9 +356,12 @@
     const filled = typing || [].some.call(box.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea'), x => x.value);
     if (!filled) { pane.innerHTML = ''; return; }
     if (!sheetEl.hidden) return;  // a sheet is over it already: it waits where it is
+    PANE.nested = box.hasAttribute('data-nested');
     ['class', 'tabindex', 'role', 'aria-labelledby', 'data-nested'].forEach(a => box.removeAttribute(a)); paneTitle(box, 'paneTitle', 'sheetTitle');
-    openSheet('', card => card.appendChild(box)); PANE.moved = box;
-    if (typing) { at.focus({ preventScroll: true }); setTimeout(() => { if (document.contains(at)) at.focus({ preventScroll: true }); }, 60); }  // after the sheet's own focus
+    // typing: the sheet does not take the focus a moment later (the field would lose it, the keyboard go down, and in the
+    // apps the screen change shape again)
+    openSheet('', card => card.appendChild(box), typing ? { focus: false } : null); PANE.moved = box;
+    if (typing) at.focus({ preventScroll: true });
   }
   [RAIL, TOP_TABS].forEach(q => { if (q.addEventListener) q.addEventListener('change', paneTurn); else if (q.addListener) q.addListener(paneTurn); });
   async function meView(fold, fresh) {
@@ -426,7 +440,7 @@
     document.getElementById('meVoice').onclick = voiceSheet;
     if (document.getElementById('meSound')) document.getElementById('meSound').onclick = soundSheet;
     const mh = document.getElementById('meHabit'); if (mh) mh.onclick = habitSheet;
-    const me = document.getElementById('meExam'); if (me) me.onclick = () => examGoalSheet(() => meView());
+    const me = document.getElementById('meExam'); if (me) me.onclick = () => examGoalSheet(() => { if (/^#\/me(\/|$)/.test(location.hash)) meView(); });  // saved, and the learner has not gone to another page meanwhile
     document.getElementById('meRemind').onclick = () => (u ? (phase1On() ? remindAllSheet : remindMailSheet) : remindSheet)(p.minutes || 10);
     if (u) fillMailRow();  // 11-progress.js
     const mai = document.getElementById('meAi'); if (mai) { mai.onclick = aiUsageSheet; fillAiRow(); }
@@ -489,15 +503,23 @@
       });
     });
   }
+  const VOICE_TRY = 'It was a bright, cold morning, and the streets were almost empty.';
   function voiceSheet() {
-    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">朗读声音</h2>${voiceChips(null)}
+    // Each voice with a key to hear it say one sentence (a tablet's column: four cards, 99-zz-tablet-b5.css; a phone's
+    // sheet keeps its four chips: the wrapper is no box there and 试听 is not shown). 试听 does not choose the voice. The
+    // sentence is the server voice's (made once for everyone); where that is off there is no key.
+    const cards = `<div class="voices mv-cards" role="radiogroup" aria-label="朗读声音">${Object.entries(VOICE_LABELS).map(([k, l]) =>
+      `<div class="mv-card${S.voice === k ? ' on' : ''}"><button class="chip small" role="radio" data-voice="${k}" aria-checked="${S.voice === k}" aria-pressed="${S.voice === k}">${l}</button><span class="mv-now tb-only" aria-hidden="true">正在用</span>${
+        SV.on() ? `<button class="link mv-try tb-only" type="button" data-try="${k}" aria-label="试听${l}">${fi('voice')}<span>试听</span></button>` : ''}</div>`).join('')}</div>`;
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">朗读声音</h2>${cards}${aiVoiceNote('AI 合成')}
       <p class="muted small">语流里的读音和朗读都是 AI 合成的，不是真人录的：精选材料和单词用 Kokoro，其余（AI 的回复、口语情景、没有录音的句子）用 CosyVoice，都是自然人声。学一篇材料时，也可以在「听」这一步随时切换声音。</p><button class="btn ghost" data-close type="button">完成</button></div>`, card => {
       card.querySelectorAll('[data-voice]').forEach(b => b.onclick = async () => {
         await setVoice(b.dataset.voice);
-        card.querySelectorAll('[data-voice]').forEach(x => { x.setAttribute('aria-pressed', String(x === b)); x.setAttribute('aria-checked', String(x === b)); });
+        card.querySelectorAll('[data-voice]').forEach(x => { x.setAttribute('aria-pressed', String(x === b)); x.setAttribute('aria-checked', String(x === b)); x.parentNode.classList.toggle('on', x === b); });
         const v = document.getElementById('meVoiceV'); if (v) v.textContent = VOICE_LABELS[b.dataset.voice];
         toast('朗读声音：' + VOICE_LABELS[b.dataset.voice]);
       });
+      card.querySelectorAll('[data-try]').forEach(b => b.onclick = () => TTS.say(VOICE_TRY, null, null, { voice: b.dataset.try, rate: 1, title: '语流 · 试听' }));
     });
   }
   function remindSheet(minutes) {

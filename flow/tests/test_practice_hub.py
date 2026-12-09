@@ -33,7 +33,7 @@ class PracticeHubTests(unittest.TestCase):
         # r20: four tabs; the grammar map has no tab of its own and is the 语法 group's wide card in the hub
         self.assertNotIn('data-nav="graph"', html)
         self.assertEqual(re.findall(r'data-nav="([a-z]+)"', html), ['today', 'practice', 'radar', 'cards', 'me'])  # 能力 (2026-11-26)
-        self.assertIn("['#/graph', '知识图谱', '44 个语法点按顺序连成路线，点亮一个学一个', 'graph']", hub)  # B9's batch 1: a row like the rest (its icon 'graph')
+        self.assertIn("['#/graph', '知识图谱', '44 个语法点，按顺序一个个点亮', 'graph']", hub)  # B9's batch 1: a row like the rest (its icon 'graph')
         for name in ('graph', 'mix', 'placement'):
             self.assertIn(f"name === '{name}') {{ setNav('practice')", shell)
         # 我的 is a grouped list: progress, settings, account and help; practice lives in its tab, not in a list here

@@ -670,7 +670,10 @@ def run_device(pw, dev, opts):
     pr = pg.evaluate("""lim => { const rows = [...document.querySelectorAll('#view .pc-row')], g = [...document.querySelectorAll('#view .pc-card')].find(c => c.querySelector('.pc-h').textContent === '语法');
       return { rows: rows.length, noicon: rows.filter(r => !r.querySelector('svg.fi') || !r.querySelector('svg.fi').children.length).length,
                wide: rows.filter(e => e.getBoundingClientRect().right > innerWidth + 1).length,
-               tall: rows.filter(r => !r.querySelector('.pc-sub') && r.getBoundingClientRect().height > lim).length,
+               tall: rows.filter(r => !r.querySelector('.pc-sub:not(.tb-only)') && r.getBoundingClientRect().height > lim).length,
+               subs: rows.filter(r => { const s = r.querySelector('.pc-sub'); return s && s.getBoundingClientRect().height > 0 && s.textContent.trim(); }).length,
+               ai: rows.filter(r => r.querySelector('.pc-sub:not(.tb-only)')).length,
+               wrapped: rows.map(r => r.querySelector('.pc-sub')).filter(s => s && s.getBoundingClientRect().height > 1.6 * parseFloat(getComputedStyle(s).lineHeight)).map(s => s.textContent),
                low: rows.filter(r => r.getBoundingClientRect().height < 56).length,
                solid: (() => { const i = document.createElement('i'); i.style.background = 'var(--fill)'; document.body.appendChild(i); const fill = getComputedStyle(i).backgroundColor; i.remove();
                  return [...document.querySelectorAll('#view a, #view button')].filter(e => e.getBoundingClientRect().height > 0 && getComputedStyle(e).backgroundColor === fill).length; })(),
@@ -680,6 +683,10 @@ def run_device(pw, dev, opts):
           pr['rows'] >= 13 and pr['noicon'] == 0 and pr['wide'] == 0 and pr['tall'] == 0 and pr['greens'] == 1 and pr['map'] == '#/graph' and pr['cols'] == 2, pr)
     if dev == 'tablet':
         check(dev, '练习 on a tablet: every row 56 high, no solid button on the page', pr['low'] == 0 and pr['solid'] == 0, pr)
+        # B8, 2026-12-09: every row says under its name what the page knows (3 道该复习了) or what it is for, on one line
+        check(dev, '练习 on a tablet: every row has its second line, none of them wrapped', pr['subs'] == pr['rows'] and pr['wrapped'] == [], pr)
+    else:
+        check(dev, '练习: a second line only where it says what AI does (a tablet has one on every row)', pr['subs'] == pr['ai'], pr)
     # r20: a tap on a counted entry point sends its key only (the console compares releases with these counts)
     with pg.expect_request(lambda r: r.url.endswith('/api/next/tap'), timeout=4000) as tap:
         pg.click('#view .pc-go')
@@ -1000,18 +1007,29 @@ def run_device(pw, dev, opts):
         check(dev, 'me on a tablet: that button leads back to 提醒和每周邮件, focus on its row', not q['nested'] and q['close'] == 0 and q['act'] == 'BUTTON#meRemind' and q['sheet'] is None, q)
         # a review, 2026-12-09. An answer that comes late goes under its own row or nowhere: never under the row tapped
         # since, never a sheet over another page (no time window: the tap itself says where)
-        def late(route):
-            time.sleep(1.2); route.continue_()
+        # the answer is held until the second thing has been done (a sleep in the handler would hold the test itself)
+        held = []
+        def late(route): held.append(route)
+        def let_go():
+            n = len(held)
+            while held: held.pop(0).continue_()
+            pg.wait_for_timeout(900); return n
         if pg.query_selector('#meAi'):
             pg.route('**/api/account/ai*', late)
-            pg.click('#meAi'); pg.wait_for_timeout(150); pg.click('#meHabit'); pg.wait_for_timeout(2000); q = pg.evaluate(ME_PANE)
-            check(dev, 'me on a tablet: AI 用量 still waiting when 每周目标 is tapped: 每周目标 stays, the late answer is dropped', q['pane'] == '每周目标' and q['on'] == ['meHabit'] and q['sheet'] is None and not q['nested'], q)
-            pg.click('#meAi'); pg.wait_for_timeout(150); pg.evaluate("location.hash = '#/practice'"); pg.wait_for_timeout(2000)
-            check(dev, 'me on a tablet: AI 用量 still waiting when the page is left: nothing opens over the other page', pg.evaluate("document.getElementById('sheet').hidden && location.hash === '#/practice'"))
+            pg.click('#meAi'); pg.wait_for_timeout(250); pg.click('#meHabit'); pg.wait_for_timeout(300); n = let_go(); q = pg.evaluate(ME_PANE)
+            check(dev, 'me on a tablet: AI 用量 still waiting when 每周目标 is tapped: 每周目标 stays, the late answer is dropped', n >= 1 and q['pane'] == '每周目标' and q['on'] == ['meHabit'] and q['sheet'] is None and not q['nested'], (n, q))
+            pg.click('#meAi'); pg.wait_for_timeout(250); pg.evaluate("location.hash = '#/practice'"); pg.wait_for_timeout(300); n = let_go()
+            check(dev, 'me on a tablet: AI 用量 still waiting when the page is left: nothing opens over the other page', n >= 1 and pg.evaluate("document.getElementById('sheet').hidden && location.hash === '#/practice'"), n)
             pg.unroute('**/api/account/ai*'); go(pg, '#/me'); pg.wait_for_timeout(600)
         pg.route('**/api/account/list*', late)
-        pg.click('#meSwitch'); pg.wait_for_timeout(150); pg.evaluate("location.hash = '#/'"); pg.wait_for_timeout(2400)
-        check(dev, 'me on a tablet: 切换账号 still waiting when the page changes (as a switch does): no sheet over 今日', pg.evaluate("document.getElementById('sheet').hidden && location.hash === '#/'"))
+        pg.click('#meSwitch'); pg.wait_for_timeout(250); pg.evaluate("location.hash = '#/'"); pg.wait_for_timeout(300); n = let_go(); pg.wait_for_timeout(500)
+        check(dev, 'me on a tablet: 切换账号 still waiting when the page changes (as a switch does): no sheet over 今日', n >= 1 and pg.evaluate("document.getElementById('sheet').hidden && location.hash === '#/'"), n)
+        # the second review, 2026-12-09: the row the page opens itself on coming to 我的 is not counted as a tap; a tap is
+        pg.unroute('**/api/account/list*'); taps = []
+        seen = lambda r: taps.append(r.post_data or '') if r.url.endswith('/api/next/tap') else None
+        pg.on('request', seen); go(pg, '#/practice'); go(pg, '#/me'); pg.wait_for_timeout(900); keys = lambda: [k for k in (json.loads(t or '{}').get('k', '') for t in taps) if k.startswith('me-')]; auto = keys()
+        pg.click('#meRemind'); pg.wait_for_timeout(500); pg.remove_listener('request', seen)
+        check(dev, 'me on a tablet: the row opened by the page itself sends no tap, the row tapped sends its own', auto == [] and keys() == ['me-remind'], (auto, taps))
         pg.unroute('**/api/account/list*'); go(pg, '#/me'); pg.wait_for_timeout(900)
         pg.click('#meSwitch'); pg.wait_for_function("() => (document.querySelector('#mePane #paneTitle') || {}).textContent === '切换账号'", timeout=4000); q = pg.evaluate(ME_PANE)
         check(dev, 'me on a tablet: 切换账号 by its row opens in the column', q['on'] == ['meSwitch'] and q['sheet'] is None, q)
@@ -1078,6 +1096,19 @@ def run_device(pw, dev, opts):
     check(dev, 'me: 账号和隐私 has its ten rows, 切换账号 first, 隐私说明 next to 用户协议 (D2)', me['account'] == ['切换账号', '邮箱', '修改密码', '退出所有设备', '年龄段', '数据存放', '用户协议', '隐私说明', '导出我的数据', '注销账号'], me['account'])
     close = "(document.querySelector('#sheet [data-close]') || { click() {} }).click()"  # a tablet's column has nothing to close
     pg.click('#meVoice'); pg.wait_for_selector(box + ' [data-voice]', timeout=4000)
+    vc = pg.evaluate("""box => { const seen = e => e.getBoundingClientRect().height > 0, cards = [...document.querySelectorAll(box + ' .mv-card')];
+      return { cards: cards.filter(c => getComputedStyle(c).display !== 'contents').length, voices: document.querySelectorAll(box + ' [data-voice]').length, keys: document.querySelectorAll(box + ' [data-try]').length,
+               tries: [...document.querySelectorAll(box + ' [data-try]')].filter(seen).length, low: [...document.querySelectorAll(box + ' [data-try]')].filter(e => seen(e) && e.getBoundingClientRect().height < 56).length,
+               on: cards.filter(c => c.classList.contains('on')).map(c => c.querySelector('[data-voice]').dataset.voice), now: [...document.querySelectorAll(box + ' .mv-now')].filter(seen).length,
+               row: new Set(cards.map(c => Math.round(c.getBoundingClientRect().top))).size }; }""", box)
+    if dev == 'tablet':  # B8, 2026-12-09: a card a voice with 试听 on it, the one in use marked (upright two by two)
+        check(dev, 'me on a tablet: 朗读声音 is four cards two by two, each with 试听 (56 to tap), the one in use marked 正在用',
+              vc['cards'] == 4 and vc['voices'] == 4 and vc['tries'] == vc['keys'] and vc['low'] == 0 and vc['on'] == ['us-f'] and vc['now'] == 1 and vc['row'] == 2, vc)
+        if vc['keys']:
+            pg.click(box + ' [data-try="uk-f"]'); pg.wait_for_timeout(300)
+            check(dev, 'me on a tablet: 试听 does not choose the voice', pg.evaluate("box => [...document.querySelectorAll(box + ' .mv-card.on [data-voice]')].map(b => b.dataset.voice)", box) == ['us-f'] and '美音 · 女' in (pg.text_content('#meVoiceV') or ''))
+    else:
+        check(dev, 'me: 朗读声音 in a sheet is its four chips as before (no cards, no 试听)', vc['cards'] == 0 and vc['voices'] == 4 and vc['tries'] == 0 and vc['now'] == 0, vc)
     pg.click(box + ' [data-voice="uk-m"]'); pg.wait_for_timeout(300)
     check(dev, 'me: the voice row opens a sheet (a tablet: in the column on the right), and the row shows the new voice',
           '英音 · 男' in (pg.text_content('#meVoiceV') or '') and pg.is_visible('#sheet') == (box == '#sheetCard'), pg.text_content('#meVoiceV'))
@@ -5943,7 +5974,7 @@ def review_side_run(pw):
         # one way in, not two); the 「练习」 tab carries the same number
         go(pg, '#/practice'); pg.wait_for_selector('#view .pc-card[aria-label="复习"]', timeout=6000)
         rb = pg.evaluate("""() => { const b = document.querySelector('#view .pc-card[aria-label="复习"]'), rows = [...b.querySelectorAll('.pc-row')], first = b === document.querySelector('#view .pc-card');
-          return { first, rows: rows.map(r => [r.getAttribute('href'), r.querySelector('.pc-name').textContent.replace(/\\s+/g, ' ').trim(), r.getAttribute('aria-label'), !!r.querySelector('.pc-dot')]),
+          return { first, rows: rows.map(r => [r.getAttribute('href'), [...r.querySelector('.pc-name').childNodes].filter(c => c.nodeType === 3 || getComputedStyle(c).display !== 'none').map(c => c.textContent).join('').replace(/\\s+/g, ' ').trim(), r.getAttribute('aria-label'), !!r.querySelector('.pc-dot')]),
                    mistake: document.querySelectorAll('#view a[href="#/cards/mistake"]').length, tab: document.getElementById('otherBadge').closest('a').getAttribute('aria-label') || '', dotText: document.getElementById('otherBadge').textContent,
                    tabShown: !document.getElementById('otherBadge').hidden }; }""")
         check(dev, '练习 → 复习 first: 错题和句型 with a dot (2 due, said to a screen reader) and 错题本 (only there); the 「练习」 tab has a dot, and says 2',

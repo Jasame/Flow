@@ -32,7 +32,7 @@
     '详见隐私说明': 'See the privacy notes',
 
     // 49-practice.js
-    '听和读': 'Listen and read', '说和写': 'Speak and write', '混合练习': 'Mixed drill', '{n} 个语法点按顺序连成路线，点亮一个学一个': '{1} grammar points in one path. Light them up one by one',
+    '听和读': 'Listen and read', '说和写': 'Speak and write', '混合练习': 'Mixed drill', '{n} 个语法点，按顺序一个个点亮': '{1} grammar points, lit one by one in order',
     '{n} 个生活和校园情景，和 AI 对话': '{1} scenes with AI',
     '做错的题、句型和整句': 'Missed questions, patterns and sentences', '现在没有到期的': 'Nothing due now',
     '第一次用？看操作指南 ›': 'New here? Read the guide ›',
@@ -200,8 +200,14 @@
     '中国学习者容易混的音，听辨再跟读': 'Sounds Chinese speakers mix up: hear the difference, then shadow',
     '到期的单词和短语，一张张过': 'Due words and phrases, one card at a time', '最容易混的词放在一起练': 'Practice the words most often confused',
     '换词书、改每天学多少': 'Change your word book or daily amount', '{n} 分钟估一估你认识多少词': 'Estimate your vocabulary in {1} min',
-    '考试和测评': 'Exams and tests', '中考高考、四六级、考研、专四专八、雅思，限时做': 'Timed sets: Zhongkao, Gaokao, CET-4/6, Kaoyan, TEM-4/8, IELTS',
+    '考试和测评': 'Exams and tests', '中高考、四六级、考研、雅思等，限时做': 'Timed sets: Gaokao, CET-4/6, Kaoyan, IELTS and more',
     '{n} 题定出你的语法起点': '{1} questions to find your grammar level', '错题和句型': 'Mistakes',
+    // the second line of every row of 练习 on a tablet (49-practice.js practiceRow, .tb-only)
+    '做错的题和学过的句型，隔几天再练一遍': 'Mistakes and patterns you met, practised again days later', '做错过的题都收在这里': 'Every question you got wrong',
+    '目标、各项的估计和这周的安排': 'Your target, an estimate for each part, and this week', '戴上耳机听一节，锁屏也接着放': 'One lesson to listen to; it plays on with the screen locked',
+    '单词、句子、段落，听了写下来': 'Words, sentences, passages: listen and write', '听一句，停一下，跟着说一句': 'Hear a sentence, pause, say it back',
+    '把要说的稿子一段一段背下来': 'Learn a talk by heart, a paragraph at a time', '{n} 道该复习了': '{1} to review', '{n} 个该复习': '{1} to review',
+    '{n} 个该复习，{n} 个新词': '{1} to review, {2} new', '试听': 'Listen', '试听{x}': 'Listen to {1}', '正在用': 'In use',
     '{x}离你的目标最远，先练它': '{1} is furthest from your goal', '去练{x}': 'Practice {1}',
     '{x}，有 {n} 项到期': '{1}, {2} due',
     // 81-privacy.js: 按我的学习记录推荐 (a description of the feature; D2 2026-11-26: English is fine, the name matches the privacy notes)

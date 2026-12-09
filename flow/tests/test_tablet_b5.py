@@ -19,7 +19,7 @@ OWN = ('rd-left', 'rd-stats', 'rd-stat', 'rd-right', 'rd-card', 'rd-six', 'rd-ro
 # the two ranges differ in these only: how wide the page is and how many columns it has
 PER_RANGE = {'body.wide-practice #view,body.wide-radar #view,body.wide-me #view', 'body.wide-practice #view', 'body.wide-me #view',
              # sideways on a tall screen (1366 × 1024) the rows grow with the height; upright the name card and the voices stack
-             'body.wide-practice .pc-row', '.pc-more>.tv-row,.pc-more>.line-row>.tv-row', '#pSuggest>.pc-tip', '.rd-six', '.me-pane .voices',
+             'body.wide-practice .pc-row', '.pc-more>.tv-row,.pc-more>.line-row>.tv-row', '#pSuggest>.pc-tip', '.rd-six', '.me-pane .voices', '.me-pane .mv-cards',
              '.me-pane .glist>.grow:not(.gi):not(.gswitch):not(.danger)', '.me-pane .glist>.grow:not(.gi):not(.gswitch) .v', '.me-pane .glist>.grow:not(.gi) .v:empty', '.me-pane .glist>.grow:not(.gi) .go',
              'body.wide-me .me-head', 'body.wide-me .me-head .avatar', 'body.wide-me .me-head .t', 'body.wide-me .me-head .sw-nameline', 'body.wide-me .me-head .me-line',
              'body.wide-practice .pc-cols', 'body.wide-radar .radar-page', '.radar-page>.rd-left', '.radar-page>.rd-left>:first-child',
@@ -62,7 +62,7 @@ class TabletB5Tests(unittest.TestCase):
 
     def test_outside_the_ranges_it_only_hides_what_a_tablet_draws(self):
         """A phone's and a computer's pages are as they were: the wrapper lays nothing out, the tablet's blocks are not shown."""
-        self.assertEqual(rules(OUTSIDE), [('.rd-left', 'display:contents'), (','.join(TABLET_ONLY), 'display:none')])
+        self.assertEqual(rules(OUTSIDE), [('.rd-left,.mv-card', 'display:contents'), (','.join(TABLET_ONLY), 'display:none')])
 
     def test_what_is_hidden_outside_is_shown_in_both_ranges(self):
         for q in (RAIL, TOP_TABS):
@@ -148,7 +148,8 @@ class TabletB5Tests(unittest.TestCase):
         self.assertRegex(shell, r"function closeSheet\(\) \{\s*if \(sheetEl\.hidden && paneDone\(\)\) return;")
         self.assertRegex(me, r"function paneDone\(\) \{\s*const el = paneCol\(\);\s*if \(!el \|\| !el\.firstChild\) return false;\s*PANE\.stale = true;")
         self.assertIn('<div class="me-pane" id="mePane"></div>', me)
-        self.assertIn("document.querySelector('#mePane form')", shell, 'a quiet redraw leaves a form being filled in alone')
+        self.assertIn("audioBusy() || paneFilling()) return;", shell, 'a quiet redraw leaves a form being filled in alone')
+        self.assertIn("function paneFilling() { return [].some.call(document.querySelectorAll('#mePane form input:not([type=checkbox]):not([type=radio]):not([type=hidden]),#mePane form textarea'), x => x.value); }", me)
         for q in (RAIL, TOP_TABS):  # a row's own 完成 has nothing to close there
             self.assertEqual(body_of(q, '.me-pane-in:not([data-nested]) button[data-close]'), 'display:none', q)
         # what was opened from inside the column has its 完成 / 取消, and that leads back to the row's own (the sheet's
@@ -213,7 +214,10 @@ class TabletB5Tests(unittest.TestCase):
         self.assertIn("return { seq: PANE.from, row: '', hand: false };", pane)
         self.assertIn("if (!paneOn()) PANE.from = -1;  // a phone's shape has no column to answer to", pane)
         self.assertRegex(pane, r"function meSheet\(html, onMount, opts\) \{\s*const at = opts && 'at' in opts \? opts\.at : paneAt\(\);\s*if \(!at\) \{ openSheet\(html, onMount, opts\); return; \}\s*if \(at\.seq !== PANE\.seq\) return;")
-        self.assertIn("function meSheetLater(own) { const at = paneAt(own); return (html, onMount) => meSheet(html, onMount, { at }); }", pane)
+        self.assertRegex(pane, r"function meSheetLater\(own\) \{\s*if \(own && paneCol\(\)\) PANE\.seq\+\+;[^\n]*\n\s*const at = paneAt\(own\); return \(html, onMount\) => meSheet\(html, onMount, \{ at \}\);\s*\}")
+        # a row the page opens itself is no tap of the learner's (not counted), and nothing opens again once signed out
+        self.assertRegex(pane, r"function paneTap\(row\) \{\s*const k = row\.getAttribute\('data-tap'\); if \(k\) row\.removeAttribute\('data-tap'\);\s*row\.click\(\); if \(k\) row\.setAttribute\('data-tap', k\);")
+        self.assertIn("if (el && PANE.stale && S.user) paneAgain(el, true);", pane)
         # the ticket: a row (its id) or the column (''), for as long as the tap is handled; another row ends what was waited for
         self.assertIn("if (inPane) PANE.from = PANE.seq; else PANE.seq++;", pane)
         self.assertIn("const t = PANE.tap = { row: inPane ? '' : row.id === 'meSwitchTop' ? '#meSwitch' : '#' + row.id, hand: e.isTrusted };", pane)
@@ -247,7 +251,10 @@ class TabletB5Tests(unittest.TestCase):
         turn = me[me.index('  function paneTurn() {'):me.index('  [RAIL, TOP_TABS].forEach(q =>')]
         self.assertNotRegex(turn, r'\broute\(|meView\(')
         self.assertIn("if (!pane.firstChild) paneAgain(pane, false);", turn)
-        self.assertIn("openSheet('', card => card.appendChild(box)); PANE.moved = box;", turn)
+        self.assertIn("openSheet('', card => card.appendChild(box), typing ? { focus: false } : null); PANE.moved = box;", turn)
+        self.assertIn("if (!(opts && opts.focus === false)) setTimeout(() => (f || sheetCard).focus({ preventScroll: true }), 30);", (SRC / '02-shell.js').read_text(encoding='utf-8'))
+        self.assertIn("PANE.nested = box.hasAttribute('data-nested');", turn)
+        self.assertIn("if (PANE.nested) m.setAttribute('data-nested', '');", turn)
         # wide again with that sheet still open: the same form goes back into the column (never two of it on the page)
         self.assertIn("if (m && !sheetEl.hidden && sheetEl.contains(m)) {", turn)
         self.assertIn("pane.appendChild(m); closeSheet(); paneMark();", turn)

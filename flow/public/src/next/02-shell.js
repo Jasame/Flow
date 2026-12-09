@@ -38,7 +38,7 @@
     sheetCard.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sheetEl.hidden = false; document.body.classList.toggle('sheet-open', !side);
     // A finger does not need a focused field (it would pop the keyboard up over the sheet); a keyboard user does.
     const f = sheetCard.querySelector(TOUCH ? '[autofocus]' : '[autofocus],input,button:not([data-close])');
-    setTimeout(() => (f || sheetCard).focus({ preventScroll: true }), 30);
+    if (!(opts && opts.focus === false)) setTimeout(() => (f || sheetCard).focus({ preventScroll: true }), 30);  // focus: false — the caller keeps the focus where it is
     if (onMount) onMount(sheetCard);
   }
   // Closing slides the sheet down and fades it (0.16 s; B9's design audit, 2026-11-25), from wherever a finger let it
@@ -178,7 +178,7 @@
   // right after opening an article, the fresher 今日 came in and the reading was gone, as if read to its end).
   function redrawQuietly(drawnFor) {
     if (location.hash !== drawnFor || !sheetEl.hidden || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))) return;
-    if (LONG.r || audioBusy() || document.querySelector('#mePane form')) return;  // a form open in 我的's column on a tablet (81-me.js)
+    if (LONG.r || audioBusy() || paneFilling()) return;  // a form being filled in in 我的's column on a tablet (81-me.js)
     S.homeFresh = true; route(true, true);
   }
   // Back in front after a while (the phone unlocked the next morning, a tab left open): the page still said what was
