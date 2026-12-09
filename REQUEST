@@ -1,3 +1,3 @@
-c58c6ff1681e157001552172895db618d970efdb 86ad4ae1e51b9eaa62eccef936ab5abbc241b3f7e71fc244e5ce26483fc15068 e2e ref=build-da1038d28c7d tag=b282 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
-# b282 main: Merge pull request #786 from Jasame/b7-dialog-heard-first = build of da1038d28c7d
+4edcf4f0c02f63524545ff47171d96e808781c6f 7d4d0aaa630b2605e93ee52e0203f77ddceb2a0b258d21286c3498e5e51bad02 e2e light ref=build-d06616d984f5 tag=b283 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
+# b283 main: Merge pull request #788 from Jasame/sw-fresh = build of d06616d984f5
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
