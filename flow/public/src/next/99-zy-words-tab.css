@@ -46,11 +46,8 @@
   .wd-pane .wd-head .ph{justify-content:flex-start}
   .wd-pane .mean{font-size:calc(var(--t-body)*1.12);line-height:1.6;text-align:left}
   .wd-hero .wpic{width:min(230px,26vw);margin:6px 0 0}
-  /* no picture: the list's square of text, large */
-  .wd-tile .wthumb{width:min(200px,24vw);height:min(200px,24vw);border-radius:24px;margin-top:6px}
-  .wd-tile .wtx b{font-size:calc(min(200px,24vw)*.17)}
-  .wd-tile .wtx-s b{font-size:calc(min(200px,24vw)*.14)}
-  .wd-tile .wtx-one{font-size:calc(min(200px,24vw)*.36)}
+  /* no picture: the word and its meaning take the whole width */
+  .wd-hero .wd-hl:only-child{grid-column:1/-1}
   /* the rest in white blocks, two to a row */
   .wd-blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
   .wd-blk{background:var(--paper);border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0}

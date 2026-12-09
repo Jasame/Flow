@@ -594,7 +594,11 @@
     if (p && picOn()) {
       return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="44" height="44" alt="" loading="lazy" decoding="async" draggable="false">${p.k === 'anim' ? '<i class="wplay" aria-hidden="true"></i>' : ''}</span>`;
     }
-    const roots = (c && Array.isArray(c.tile_roots) ? c.tile_roots : []).filter(x => typeof x === 'string' && x).slice(0, 2);
+    let roots = (c && Array.isArray(c.tile_roots) ? c.tile_roots : []).filter(x => typeof x === 'string' && x).slice(0, 2);
+    // never the word cut in two (volunt / eer read as a broken word, A0 12-09): a short word whole on one line, a long
+    // one its longest piece alone
+    const low = String((c && c.text) || '').toLowerCase();
+    if (roots.length > 1 && roots.join('').toLowerCase() === low) roots = [low.length <= 7 ? low : roots.reduce((a, b) => b.length > a.length ? b : a)];
     const t = String((c && c.text) || '').split('').filter(ch => ch.toLowerCase() !== ch.toUpperCase()).join('') || String((c && c.text) || '').trim();
     const two = t.charAt(0).toUpperCase() + t.charAt(1).toLowerCase();
     const small = roots.some(x => x.length > 5) ? ' wtx-s' : '';
@@ -716,12 +720,12 @@
     const histHTML = d.history.length ? `<div class="tiny muted">复习记录：${d.history.slice(-8).map(h => `${new Date(h.created * 1000).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ${tl[h.rating] || h.rating}`).join(' · ')}</div>` : '';
     const actHTML = `<div class="row"><button class="btn" id="known">${c.known ? '取消熟知，继续复习' : '标为熟知，不再复习'}</button><button class="btn ghost" id="del">删除</button>${pane ? '' : '<button class="btn ghost" data-close>关闭</button>'}</div>${fromLine(c)}`;
     // a tablet's pane (B8's 平板 design; A0 12-09: as full as the review's right column): the word and its meaning beside its
-    // picture (no picture: the list's square, large); then white blocks: 例句, 词根, 搭配和反义, 我的记录
+    // picture (no picture: they take the whole width, no square of letters); then white blocks: 例句, 词根, 搭配和反义, 我的记录
     const blk = (cls, title, body) => body && body.replace(/<[^>]+>|\s/g, '') ? `<section class="wd-blk ${cls}">${title ? `<div class="xtra-h">${title}</div>` : ''}${body}</section>` : '';
     const roots = wordRootsHTML(c, true), more = moreHTML(c, 3, true) + `<div id="xtraSlot">${extrasHTML(c)}</div>`;
     paint(pane ? `<div class="stack wd-card">
       <div class="wd-top">${pane}</div>
-      <div class="wd-hero"><div class="wd-hl">${head}${fix}${mean}</div>${picHTML(c) || (c.kind === 'word' ? `<div class="wd-tile" aria-hidden="true">${rowTile(Object.assign({}, c, { image: null }))}</div>` : '')}</div>
+      <div class="wd-hero"><div class="wd-hl">${head}${fix}${mean}</div>${picHTML(c)}</div>
       <div class="wd-blocks">${blk('wd-ex wd-full', '例句', exHTML)}${blk('wd-roots', '词根', roots)}${blk('wd-more', '', more)}
         ${blk('wd-mine' + ([roots, more].filter(x => x.replace(/<[^>]+>|\s/g, '')).length === 1 ? '' : ' wd-full'), '我的记录', metaHTML + curveSVG(c, d.retention) + histHTML + markedHTML)}</div>
       ${actHTML}</div>` : `<div class="stack">
