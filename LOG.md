@@ -2145,3 +2145,10 @@
   - #740 指南：查词上正式版，去掉「（内测版）」并写明查词次数保存 3 天（操作指南）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48223739566
+
+### b263 · 2026-12-09 12:35
+- main `b97bb56`，构建 `dbe47fe`
+- 新合并的 PR（自 b262 起）：
+  - #738 单词插图（内测版）：翻面插图、列表小图、开关、「这张图不合适」、后台下架（单词、开局和考试、后台和班级、内容、操作指南）
+- 自检：DEPLOYED，装了 14 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48229454696
