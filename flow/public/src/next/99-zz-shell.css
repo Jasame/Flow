@@ -16,6 +16,11 @@
 
 @media (min-width:960px) and (pointer:coarse){
   :root{--side:88px}
+  /* Two columns (the user's iPad, 2026-12-10: 单词's word scrolled to its end took the list with it). The page itself does
+     not bounce, and every column that scrolls on its own keeps its scroll to itself: one list for all the pages, kept in
+     step by tests/test_tablet_shell.py. Before iOS 16 the two lines are not known and nothing changes. */
+  html{overscroll-behavior-y:none}
+  .wd-l,.wd-r,.lk-side,#lkOut,.iw-side,.sp-side,.me-pane,.exam-paged .gq,.exam-paged .xp-text,.exam-paged .xp-list,.tv-scroll,.tv-st,.tv-rows,.tv-dc.tv-line{overscroll-behavior-y:contain}
   .bar,.bar.hide{padding-left:8px;padding-right:8px;align-items:center;gap:14px}
   .bar .brand{padding:0;justify-content:center;min-height:44px}
   .bar .brand span,.bar .brand em,.bar .beta-pill{display:none}
@@ -40,6 +45,11 @@
 
 @media (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
   :root{--max:736px}
+  /* Two columns (the user's iPad, 2026-12-10: 单词's word scrolled to its end took the list with it). The page itself does
+     not bounce, and every column that scrolls on its own keeps its scroll to itself: one list for all the pages, kept in
+     step by tests/test_tablet_shell.py. Before iOS 16 the two lines are not known and nothing changes. */
+  html{overscroll-behavior-y:none}
+  .wd-l,.wd-r,.lk-side,#lkOut,.iw-side,.sp-side,.me-pane,.exam-paged .gq,.exam-paged .xp-text,.exam-paged .xp-list,.tv-scroll,.tv-st,.tv-rows,.tv-dc.tv-line{overscroll-behavior-y:contain}
   body{padding-bottom:calc(16px + var(--sab))}
   .bar,html.bar-off .bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;column-gap:12px;
     padding-top:calc(8px + var(--sat));padding-bottom:8px}
