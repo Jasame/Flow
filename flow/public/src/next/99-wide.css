@@ -49,7 +49,7 @@
    leaves the text beside it to read and tap (no dimming). The player and what floats at the bottom stay over the text,
    clear of the column. Narrower, the usual sheet and no column. ---- */
 .study-side{display:none}
-@media (min-width:1200px){
+@media (min-width:1200px),(min-width:960px) and (pointer:coarse){
   :root{--panel:384px}
   #sheet.side{left:auto;width:var(--panel);display:block;pointer-events:none}
   #sheet.side .sheet-scrim{display:none}
@@ -70,6 +70,23 @@
   body.side-aside .selbar,body.side-aside .toast,body.side-aside .easy-bar,body.side-aside .mini-player,body.side-aside .mini-player.docked,
   body.side-aside .sv-wait,body.side-aside.docked #lsPrep:not([hidden]){left:calc(50% + (var(--side) - var(--panel)) / 2)}
   body.side-sheet .mini-player.docked,body.side-aside .mini-player.docked{width:min(720px,calc(100% - var(--side) - var(--panel) - 24px))}
+}
+
+/* ---- 听 and 读 on a tablet (960 up, a touch screen; B8, the user's 「按建议做」 2026-12-09): the left column folds to a column of
+   icons (88 px, as 备忘录 does when you open a note) so the text keeps the width, and the column on the right is a little narrower
+   under 1200 (an iPad 11" sideways is 1194). body.side-aside is set by 20-study.js only on 听 and 读 and dropped on any other page, so
+   the full column comes back by itself. A phone, an upright tablet and a computer are not touched. ---- */
+@media (min-width:960px) and (max-width:1199px) and (pointer:coarse){:root{--panel:340px}}
+@media (min-width:960px) and (pointer:coarse){
+  body.side-aside{--side:88px}
+  body.side-aside .bar,body.side-aside .bar.hide{padding-left:8px;padding-right:8px;align-items:center;gap:14px}
+  body.side-aside .bar .brand{padding:0;justify-content:center;min-height:44px}
+  body.side-aside .bar .brand span,body.side-aside .bar .brand em,body.side-aside .bar .beta-pill{display:none}
+  body.side-aside .tabs{align-self:stretch}
+  body.side-aside .tabs a{flex-direction:column;justify-content:center;gap:2px;min-height:60px;padding:0;font-size:var(--t-tag);border-radius:14px}
+  body.side-aside .tabs svg{width:22px;height:22px}
+  body.side-aside .tabs .badge{position:absolute;top:8px;right:14px;margin:0}
+  .ss-row{min-height:56px}
 }
 
 /* ---- 今日 (列表 with a plan; 10-welcome-today.js): one column up to 1199, as before; from 1200 two (the user's pick
