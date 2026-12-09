@@ -2314,3 +2314,10 @@
   - #786 内测版情景对话录音：先转写再由文字模型回答，Omni 只作备用（AI）
 - 自检：DEPLOYED，装了 12 个文件（0 个新的）；e2e 176/176，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48315719371
+
+### b283 · 2026-12-09 21:52
+- main `d06616d`，构建 `4edcf4f`
+- 新合并的 PR（自 b282 起）：
+  - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
+- 自检：DEPLOYED，装了 12 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48316866274
