@@ -3840,7 +3840,7 @@ def class_run(pw):
         fin_js = """() => { const q = s => document.querySelector(s), steps = [...document.querySelectorAll('.one-step')].map(a => a.getAttribute('href'));
           const rows = [...document.querySelectorAll('.one-moreday .om-row')].map(a => a.getAttribute('href') || a.id), k = q('.one-moreday .k');
           return { link: !!q('#view a.one-go, #view a.one-start'), fin: ((q('.one-foot .one-fin') || q('.one-start.one-fin') || {}).textContent || '').trim(), steps, rows,
-                   again: k ? k.textContent : '', prev: ((q('.one-prev .k') || {}).textContent || ''), notes: document.querySelectorAll('#view .one-notes').length, wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
+                   again: k ? k.textContent : '', prev: !!q('.one-prev'), main: !!q('.one-main .one-moreday'), notes: document.querySelectorAll('#view .one-notes').length, wide: document.scrollingElement.scrollWidth - innerWidth }; }"""
         fin = pg.evaluate(fin_js)
         check(dev, '今天这一件 学完了 (390): 「今天学完了」 where the button was, no link back into the day; 再学一点 begins with something new, 再练一遍今天的 apart',
               not fin['link'] and fin['fin'] == '✓ 今天学完了' and fin['rows'] and fin['rows'][0] not in fin['steps'] and 'oneMoreWords' in fin['rows']
@@ -3848,8 +3848,8 @@ def class_run(pw):
         pg.screenshot(path=str(OUT / 'one-done-390.png'))
         pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(300)
         fin = pg.evaluate(fin_js)
-        check(dev, '今天这一件 学完了 (1180): 「今天学完了」 at the right, the next text above it, the notices once (the page was drawn more than once at 390)',
-              not fin['link'] and fin['fin'] == '✓ 今天学完了' and fin['prev'].startswith('下一篇') and fin['notes'] == 1, fin)
+        check(dev, '今天这一件 学完了 (1180): 「今天学完了」 at the right, 再学一点 above it in place of the preview, the notices once (the page was drawn more than once at 390)',
+              not fin['link'] and fin['fin'] == '✓ 今天学完了' and fin['main'] and not fin['prev'] and fin['notes'] == 1, fin)
         pg.screenshot(path=str(OUT / 'one-done-1180.png'))
         pg.unroute('**/api/next/home*'); pg.set_viewport_size({'width': 390, 'height': 844})
         ctx.close()

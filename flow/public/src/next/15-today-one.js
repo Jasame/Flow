@@ -55,21 +55,20 @@
     // 今天这篇 (B8's today-L/P; the user 12-09 「尽量不要留空」): what the text is, then its opening in English and the words to
     // know first once the material is here (fetched ahead for 读一篇 anyway, onePrevFill); under the steps on a phone, the
     // right column on a tablet, as tall as the room down to the button
-    // the day done: the next text instead (what 再学一点 starts with), the way to it at its foot
+    // the day done: 再学一点 takes the preview's place (the main column on a tablet), the next text its first row
     const readOne = L.steps.find(s => s.key === 'read'), todayId = readOne ? decodeURIComponent(readOne.href.split('/')[2] || '') : '';
     const nextText = L.done ? (h.today || []).find(m => m && m.id !== todayId && (!(m.steps || []).includes('check') || m.redo)) || null : null;
-    const pk = L.done ? nextText : h.today && h.today[0], pName = L.done ? zhEn('下一篇', 'Next text') : zhEn('今天这篇', "Today's text");
-    const kick = pk ? [pName, pk.level, pk.theme_label].filter(Boolean).join(' · ') : '';
-    const prev = pk ? `<section class="one-prev" aria-label="${pName}"><span class="k">${esc(kick)}</span><b>${esc(pk.title)}</b>`
-      + `${pk.title_en && pk.title_en !== pk.title ? `<i class="en" lang="en">${esc(pk.title_en)}</i>` : ''}${pk.preview ? `<p>${esc(pk.preview)}</p>` : ''}<div class="one-prev-more" id="onePrevMore"></div>`
-      + `${L.done ? `<a class="one-prev-go" href="#/m/${encodeURIComponent(pk.id)}" data-tap="one-next-text">${zhEn('读这一篇', 'Read this one')}<span class="chev" aria-hidden="true">›</span></a>` : ''}</section>` : '';
+    const pk = !L.done && h.today && h.today[0];
+    const kick = pk ? [zhEn('今天这篇', "Today's text"), pk.level, pk.theme_label].filter(Boolean).join(' · ') : '';
+    const prev = pk ? `<section class="one-prev" aria-label="${zhEn('今天这篇', "Today's text")}"><span class="k">${esc(kick)}</span><b>${esc(pk.title)}</b>`
+      + `${pk.title_en && pk.title_en !== pk.title ? `<i class="en" lang="en">${esc(pk.title_en)}</i>` : ''}${pk.preview ? `<p>${esc(pk.preview)}</p>` : ''}<div class="one-prev-more" id="onePrevMore"></div></section>` : '';
     const dur = L.done ? zhEn(`今天做了 ${L.steps.length} 步，约 ${spent} 分钟`, `${L.steps.length} steps today, about ${spent} min`) : ear ? zhEn(`约 ${sceneMinutes(p)} 分钟 · 不用看屏幕`, `About ${sceneMinutes(p)} min · no need to look`) : doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`;
     const head = `<div class="one-head"><h1>${zhEn('今天这一件', 'Today')}</h1>${dur ? `<span>${dur}</span>` : ''}</div>`;  // a tablet's (the phone says it under its button)
     const start = L.done ? `<div class="one-start one-fin" role="status">✓ ${zhEn('今天学完了', 'Done for today')}</div>` : next ? `<a class="one-start" href="${esc(ear && next.key !== 'speak' ? '#/walk' : next.href)}" data-tap="one-start">${ear ? '开始听' : doneN ? '继续：' + ONE_STEP_NAME[next.key] : '开始今天'}</a>` : '';
     const moreDay = L.done ? oneMoreDayHTML(h, L, nextText, readOne) : '';
     view.innerHTML = `<div class="one-cols${foot ? ' has-foot' : ''}"><div class="one-side"><div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span></div>`
-      + `${head}${top}<section class="one-card${ear ? ' ear' : ''}" aria-label="${zhEn('今天这一件', 'Today')}">${how}${earNote}<ol class="one-steps">${stepsHTML}</ol>${routeRow}</section>${moreDay}${rest}</div>`
-      + `<div class="one-main">${prev}${start}</div></div>${foot ? `<div class="one-foot">${foot}</div>` : ''}`;  // the foot outside the columns: fixed to the screen on a phone
+      + `${head}${top}<section class="one-card${ear ? ' ear' : ''}" aria-label="${zhEn('今天这一件', 'Today')}">${how}${earNote}<ol class="one-steps">${stepsHTML}</ol>${routeRow}</section>${rest}</div>`
+      + `<div class="one-main">${L.done ? start + moreDay : prev + start}</div></div>${foot ? `<div class="one-foot">${foot}</div>` : ''}`;  // the foot outside the columns: fixed to the screen on a phone
     document.body.classList.toggle('wide-one', true);
     // from 600 up the one-time notice sits in the right column, above the button (B8's today-L); on a phone under the steps
     const noteHome = view.querySelector('.one-notes'), noteSlot = noteHome && noteHome.parentNode, mm = window.matchMedia('(min-width:600px)');
@@ -78,7 +77,7 @@
     const placeNote = () => {
       if (!noteSlot || !view.contains(noteSlot)) { if (mm.removeEventListener) mm.removeEventListener('change', placeNote); return; }
       const main = view.querySelector('.one-main'), st = view.querySelector('.one-start'); if (!main) return;
-      if (mm.matches) main.insertBefore(noteHome, st || null); else if (noteHome.parentNode !== noteSlot) noteSlot.appendChild(noteHome);
+      if (mm.matches) main.insertBefore(noteHome, L.done ? null : st || null);  // the day done: under 再学一点 else if (noteHome.parentNode !== noteSlot) noteSlot.appendChild(noteHome);
     };
     placeNote(); if (mm.addEventListener) mm.addEventListener('change', placeNote);
     fillNotice(h);  // 你现在是…… (09-identity.js) and the other one-time notices: also in the first week, one line at a time
