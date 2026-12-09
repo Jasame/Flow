@@ -2413,3 +2413,11 @@
   - #805 今天这一件 平板横屏：「开始今天」不再被提示挤出屏幕（测试）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48382487978
+
+### b294 · 2026-12-10 03:15
+- main `85b058d`，构建 `bbe0b14`
+- 新合并的 PR（自 b293 起）：
+  - #807 平板两栏页面：一栏滚到头不再带着另一栏动（单词）
+  - #806 跟读：AI 结果最多等本地打分到平常的 4 秒，长句子不再拖慢完整卡片（测试）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48383550729
