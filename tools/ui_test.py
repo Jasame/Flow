@@ -2783,6 +2783,35 @@ def walk_check(browser):
     pg.on('request', lambda r: heard.append(r.post_data_json) if r.url.endswith('/api/next/listen/heard') else None)
     pg.goto(BASE + '/#/practice'); pg.reload(wait_until='networkidle'); settle(pg)
     pg.click('#view a[href="#/walk"]'); pg.wait_for_selector('#wkGo', timeout=8000)
+    check(dev, '随身听: no 今天这篇 row while the server has none', pg.query_selector('#wkTodayGo') is None)
+    # 今天这篇 (单词一根线 · 做法 1): its row, the lesson asked by id, 听完那一问, 「这段不合适」
+    today = {'lesson': 'pt-1-2026-12-09', 'audio': '/audio/listen/' + 'b' * 32 + '.m4a', 'duration': 30, 'size': 480044, 'minutes': 3, 'ai': True, 'expires': int(time.time()) + 7 * 86400,
+             'chapters': [{'kind': 'listen', 'title': '今天这篇', 'start': 0, 'end': 30, 'items': [{'start': 0, 'end': 30, 'text': 'I commute by bus.'}]}]}
+    posted = []
+    def today_api(route):
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'ready': True, 'id': today['lesson'], 'title': 'A thorough commute', 'minutes': 3,
+                      'words': [{'card': 900001, 'word': 'commute'}, {'card': 900002, 'word': 'thorough'}], 'sentences': 1, 'expires': today['expires']}))
+    def today_session(route):
+        asked.append(route.request.url); route.fulfill(status=200, content_type='application/json', body=json.dumps(today))
+    def today_post(route):
+        posted.append([route.request.url.split('/api/next/')[1], route.request.post_data_json])
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'ok': True}))
+    pg.route('**/api/next/listen/today', today_api); pg.route('**/api/next/listen-session?lesson=**', today_session)
+    pg.route('**/api/next/listen/today/flag', today_post); pg.route('**/api/next/listen/words-check', today_post)
+    pg.goto(BASE + '/#/walk/new'); pg.wait_for_selector('#wkGo', timeout=8000); pg.goto(BASE + '/#/walk/new')
+    pg.reload(wait_until='networkidle'); pg.wait_for_selector('#wkTodayGo', timeout=8000)
+    row = pg.text_content('#wkToday')
+    check(dev, '随身听: 今天这篇 is a row above the usual lesson, with its title, minutes and word count', '用你的生词写的' in row and 'A thorough commute' in row and '3 分钟' in row and '2 个词' in row, row)
+    pg.click('#wkTodayGo'); pg.wait_for_selector('#walkPlayer', timeout=12000)
+    check(dev, '随身听: 今天这篇 is asked by its id and plays as a lesson, with 「这段不合适」', any('lesson=pt-1-2026-12-09' in a for a in asked) and pg.query_selector('#wkFlag') is not None, asked[-2:])
+    pg.click('#wkFlag'); pg.wait_for_timeout(300)
+    pg.evaluate("(() => { const k = document.querySelector('#wkSeek'); k.value = '29'; k.dispatchEvent(new Event('change')); })()"); pg.wait_for_selector('#wkWords', timeout=12000)
+    pg.click('[data-miss="900002"]'); pg.click('#wkMissGo'); pg.wait_for_timeout(500)
+    check(dev, '随身听: 今天这篇 listen-done question sends the missed words by card, the flag goes with the id',
+          ['listen/today/flag', {'id': 'pt-1-2026-12-09'}] in posted and ['listen/words-check', {'lesson': 'pt-1-2026-12-09', 'ok': [], 'missed': [900002]}] in posted, posted)
+    pg.unroute('**/api/next/listen/today'); pg.unroute('**/api/next/listen-session?lesson=**')
+    pg.goto(BASE + '/#/walk/new'); pg.wait_for_selector('#wkGo', timeout=8000)
+    asked.clear(); files.clear()
     pg.click('#wkGo'); pg.wait_for_selector('#walkPlayer', timeout=12000)
     pg.wait_for_function("document.querySelector('#wkPlay').dataset.on === 'true'", timeout=6000)
     check(dev, '随身听: 开始 asks until the sound is ready, fetches the file once and plays it', len(asked) == 2 and len(files) == 1
