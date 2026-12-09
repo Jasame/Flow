@@ -1,3 +1,3 @@
-7f5721a7c17d71773d69cdb396ac9c81e33da720 de0f7d385e1f5806837e2f7f1eecd17359d4635cd871ec59acf37cb1d0df6fce e2e light ref=build-4b3bb31f6a8e tag=b292 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
-# b292 main: Merge pull request #808 from Jasame/b7-fix-history-test = build of 4b3bb31f6a8e
+ffd8f908037af48a5be7ce1f459541e8a56f661f b0cea275151ca0e0af5922e8707ff75731498e7fc5416085803946bc34075474 e2e light ref=build-3a12090d9894 tag=b293 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
+# b293 main: Merge pull request #805 from Jasame/today-one-sticky-wide = build of 3a12090d9894
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
