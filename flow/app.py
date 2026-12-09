@@ -705,12 +705,12 @@ class Handler(BaseHTTPRequestHandler):
    with db() as c:
     u=self.user(c);signed=bool(u) and hmac.compare_digest(self.headers.get('X-CSRF-Token',''),u['csrf'])
     return self.send(*__import__('feedback_service').submit(c,data,self.visitor_address(),u['id'] if signed else None))
-  if path in ('/api/next/issues','/api/next/opentime'):
+  if path in ('/api/next/issues','/api/next/opentime','/api/next/speakwait'):
    # What the browser reports about the site itself (field_service): no session, no address; the User-Agent only for
    # its family (iPhone · Safari, Android · 微信 …).
    with db() as c:
     f=__import__('field_service')
-    return self.send(*(f.issues if path=='/api/next/issues' else f.open_time)(c,data,self.headers.get('User-Agent','')))
+    return self.send(*(f.issues if path=='/api/next/issues' else f.speak_wait if path=='/api/next/speakwait' else f.open_time)(c,data,self.headers.get('User-Agent','')))
   if path.startswith('/api/next/'):
    import next_service
    with db() as c:

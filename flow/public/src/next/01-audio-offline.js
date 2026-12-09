@@ -198,6 +198,7 @@
       if (t !== TTS.token) return;  // stopped, or something else spoke, while the sentence was being made
       this.note('');
       if (!u) { this.why(err); TTS.browser(text, onend, o.onword, null, null, o.rate); return; }
+      if (o.onstart) o.onstart();  // 口语等待 (46-speak.js): the moment the voice begins
       CLIP.play(u, 0, 1e6, text, () => { this.active = false; if (onend) onend(); }, null, { url: u, from: 0, to: Infinity, title: o.title ? zhEn(o.title) : zhEn('语流', 'Flow'), rate: o.rate });  // the lock screen: in the page's language
       this.active = true; TTS.token = t;  // CLIP.play stops the browser voice (a new token); keep this one current
     },

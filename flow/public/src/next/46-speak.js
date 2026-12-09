@@ -76,9 +76,10 @@
     // (声音接力), so it is usually there at once. SV.say waits for it with 「正在准备朗读…」 rather than switch to the browser
     // voice for being a few seconds late (the owner hears that as a robot); the browser voice only when the server cannot
     // give it, and one line says why. Played as SV plays (#78): Web Audio where it can, so an iPhone keeps the first word.
-    function speakReply(text, voice) {
-      if (!voice || !SV.on()) { TTS.say(text); return; }
-      SV.say(text, null, { voice, title: '语流 · 口语情景' });
+    function speakReply(text, voice, onstart) {
+      if (!voice || !SV.on()) { TTS.say(text); return false; }
+      SV.say(text, null, { voice, title: '语流 · 口语情景', onstart });
+      return true;
     }
     // 说完就显示进度: from the moment an answer is sent, a line at the end of the chat says what is happening and for how
     // long (the seconds are not read aloud); a recording that did not get through stays to be sent again, not said twice.
@@ -99,10 +100,10 @@
     }
     async function send(text, blob) {
       if (full()) return;
-      const w = waiting(!!blob);
+      const w = waiting(!!blob), t0 = performance.now();
       let body;
       try { body = blob ? { audio: await MIC.payload(blob) } : { text }; } catch (e) { w.done(); toast(e.message); return; }
-      const r = await turn(body);
+      const r = await turn(body), aiMs = performance.now() - t0;
       if (!r) {
         if (blob) { w.failed(() => send('', blob)); return; }
         w.done(); const box = view.querySelector('#dlgText'); if (box && !box.value) box.value = text;  // typed: back in the box
@@ -116,7 +117,10 @@
       bubble('me', me, (r.correction ? `<div class="fix tiny"><del translate="no">${esc(r.correction.original)}</del> → <b translate="no">${esc(r.correction.better)}</b> <span class="muted" data-ex>${esc(r.correction.why)}</span></div>` : '')
         + (pace ? `<div class="pace tiny muted" data-pace="${r.pace}">↳ AI 按你的回答${pace}</div>` : ''));
       hist.push({ role: 'me', text: me, ...(r.correction ? { fix: r.correction.original } : {}) });  // what was corrected: the summary does not praise it
-      bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
+      bubble('ai', r.reply); hist.push({ role: 'ai', text: r.reply });
+      // 口语等待 (field_service.speak_wait): numbers only, from the answer sent to the AI's voice beginning
+      const waitSent = (sound, server) => beacon('/api/next/speakwait', { mode: blob ? 'spoken' : 'typed', voice: server ? 'server' : 'browser', ai: Math.round(aiMs), sound: sound == null ? null : Math.round(sound), total: Math.round(sound == null ? aiMs : sound) });
+      if (!speakReply(r.reply, r.voice, () => waitSent(performance.now() - t0, true))) waitSent(null, false);
       const hint = view.querySelector('#dlgHint');
       hint.innerHTML = (r.hint ? esc('提示：' + r.hint) + zhEn('', ' ') : '') + (r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '');
       const sb = hint.querySelector('#dlgSay'); if (sb) sb.onclick = () => TTS.say(r.say);

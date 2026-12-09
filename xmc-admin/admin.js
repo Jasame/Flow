@@ -305,6 +305,21 @@
 
   // 打开速度: how long learners waited for the first page (field_service.speed), and where the time went.
   var SP = { days: 7 };
+  // 口语等待: how long a scene turn made the learner wait (numbers only), the median and the slowest tenth
+  function speakCard(sp) {
+    if (!sp) return '';
+    var sec = function (v) { return v == null ? '—' : (v / 1000).toFixed(1) + ' 秒'; };
+    var NAME = { spoken: '说话', typed: '打字' }, row = function (label, m) {
+      return '<tr><td>' + label + '</td><td class="num">' + n(m.turns) + '</td><td class="num">' + sec(m.ai.p50) + '</td><td class="num">' + sec(m.ai.p90) +
+        '</td><td class="num">' + sec(m.sound.p50) + '</td><td class="num">' + sec(m.sound.p90) + '</td><td class="num">' + sec(m.total.p50) + '</td><td class="num">' + sec(m.total.p90) + '</td></tr>';
+    };
+    var head = '<thead><tr><th></th><th class="num">轮数</th><th class="num">回话到 中位数</th><th class="num">最慢一成</th><th class="num">开始出声 中位数</th><th class="num">最慢一成</th><th class="num">从说完到出声 中位数</th><th class="num">最慢一成</th></tr></thead>';
+    var rows = Object.keys(NAME).map(function (k) { return row(NAME[k], sp.modes[k]); }).join('');
+    var days = sp.daily.map(function (x) { return row(esc(x.day) + ' ' + NAME[x.mode], x); }).join('');
+    return '<section class="card"><h2>口语对话的等待（情景对话每一轮）</h2><p class="muted small">从学员说完（或发出）到 AI 的回话到，再到声音开始。只记数字，不记内容和账号。「最慢一成」是十轮里最慢的那一轮的时间。声音没用服务器声音的轮次只记回话到。</p>' +
+      '<table class="cmp">' + head + '<tbody>' + rows + '</tbody></table><details><summary>按天</summary><table class="cmp">' + head + '<tbody>' + days + '</tbody></table></details></section>';
+  }
+
   function speedView() {
     getJSON('/speed?days=' + SP.days).then(function (d) {
       var o = d.overall, sec = function (v) { return v == null ? '—' : (v / 1000).toFixed(1) + ' 秒'; };
@@ -325,7 +340,7 @@
       main.innerHTML = '<div class="head-row"><div><h1>打开速度</h1><p class="muted">学员打开网站后，多久看到第一个页面（每次打开记一次，不记账号和地址）。「75%」表示四分之三的人在这个时间内看到了页面。</p></div>' +
         '<div class="toolbar"><select id="spDays"><option value="7"' + (SP.days === 7 ? ' selected' : '') + '>近 7 天</option><option value="30"' + (SP.days === 30 ? ' selected' : '') + '>近 30 天</option></select></div></div>' +
         '<div class="kpi-grid">' + kpi('打开次数', n(o.visits), '近 ' + d.days + ' 天') + kpi('中位数', sec(o.p50), '一半的人在这个时间内看到页面') + kpi('90% 的人', sec(o.p90), '慢的那一成要等这么久') + kpi('没等到就离开', o.left_pct + '%', n(o.left) + ' 次，页面还没出来就关了') + '</div>' +
-        (o.visits ? '<section class="card"><h2>时间花在哪（各段的中位数）</h2>' + bar(d.phases) +
+        speakCard(d.speak) + (o.visits ? '<section class="card"><h2>时间花在哪（各段的中位数）</h2>' + bar(d.phases) +
           (d.slow_visits ? '<h2>最慢的四分之一（' + n(d.slow_visits) + ' 次）时间花在哪</h2>' + bar(d.phases_slow || {}) : '') + '<p class="muted small">「打开前」慢，多半是手机或微信自己（检查链接、从后台唤醒、启动后台脚本）；「运行脚本」慢，是手机性能不够；「查域名」「建立连接」「加密握手」慢，多半是网络线路的问题；「服务器响应」「取首页数据」慢，是服务器的问题；「等脚本下载完」慢，是网页太大或网络带宽不够。' + (d.hidden_visits ? '另有 ' + n(d.hidden_visits) + ' 次是在后台打开的（比如微信预先加载了链接），没有人在等，不算进这一页的任何数字。' : '') + '</p></section>' +
           table('按访问的网址', d.by.domain) + table('按手机', d.by.platform) + table('按浏览器（微信、Safari…）', d.by.browser) +
           table('先显示上次的内容 / 等服务器的回答', d.by.snap || []) + table('先打开的页面', d.by.page || []) + table('第一次打开 / 再次打开', d.by.repeat) + table('从桌面打开 / 在浏览器里', d.by.standalone) + table('按网络（安卓浏览器会告诉）', d.by.net) +

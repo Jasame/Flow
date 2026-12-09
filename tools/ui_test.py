@@ -3515,6 +3515,7 @@ def listen_speak_run(pw):
             c3 = browser.new_context(**opts, locale='zh-CN', bypass_csp=True)
             c3.add_cookies([{'name': 'flow_session', 'value': me3['token'], 'url': BASE}])
             p3 = c3.new_page(); p3.on('pageerror', lambda e: errors.append(str(e)))
+            waits = []; p3.on('request', lambda r: waits.append(r.post_data) if r.url.endswith('/api/next/speakwait') else None)
             p3.goto(BASE + '/#/speak', wait_until='networkidle'); settle(p3)
             row = p3.evaluate("() => { const a = document.querySelector('#view a.nrow[href=\"#/speak/cafe-order\"]'); return a ? a.textContent.replace(/\\s+/g, ' ') : ''; }")
             check(dev, '口语情景: a scene done once says so on the route', '练过 1 轮' in row, row)
@@ -3548,6 +3549,10 @@ def listen_speak_run(pw):
             p3.wait_for_function("document.querySelectorAll('#chat .msg.me').length >= 2", timeout=8000)
             pc = p3.evaluate("() => [...document.querySelectorAll('#chat .msg.me')].map(m => (m.querySelector('.pace') || {dataset: {}}).dataset.pace || '')")
             check(dev, '口语情景: a long, correct answer makes the AI go deeper', pc == ['easier', 'harder'], pc)
+            p3.wait_for_timeout(1500)
+            ww = [json.loads(x) for x in waits if x]
+            check(dev, '口语等待: each typed turn sends numbers only (mode, voice, ai, sound, total), nothing of what was said',
+                  len(ww) >= 2 and all(set(x) == {'mode', 'voice', 'ai', 'sound', 'total'} and x['mode'] == 'typed' and x['total'] >= x['ai'] >= 0 for x in ww), ww)
             l3 = p3.evaluate(LAYOUT_JS, touch); check(dev, '口语情景 with pace notes: no sideways scroll', l3['overflow'] <= 1, f"{l3['overflow']}px {l3['wide']}")
             p3.screenshot(path=str(OUT / f'{dev}-scene-round2.png'), full_page=False)
             if size == 'desktop':  # 说完就显示进度: a slow reply shows what is happening and for how long; a failed one gives the answer back
