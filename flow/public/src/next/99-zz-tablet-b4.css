@@ -1,0 +1,173 @@
+/* ---------- 平板上的考试做题、雅思写作、口语情景 (语流 B9, 2026-12-09: batch 4 of the tablet pages in B8's design the user approved,
+   给你看/12). The shell's two widths and nothing else (99-zz-shell.css; tests/test_tablet_pages.py holds the queries):
+   - sideways: (min-width:960px) and (pointer:coarse);
+   - upright, an opened fold: (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4).
+   A phone and a computer with a mouse see none of it: outside the queries there are only the wrappers that are no box of
+   their own (display:contents) and what a tablet alone draws, hidden. Sizes from the type steps (--t-*, --tz), so 大字 and
+   紧凑 hold; one filled button a page; no lines. Sorted before 99-zz-tablet.css, which has to stay the last part. ---------- */
+.q-ask,.xp-text{display:contents}
+.xp-only,.iw-rubric,.sp-only,.sp-side{display:none}
+.iw-side>.hist-host{margin-top:calc(14px*var(--d))}
+
+/* ===== 考试做题: one question at a time (42-exam.js examPaged sets .exam-paged, body.focus and body.wide-exam) ===== */
+@media (min-width:960px) and (pointer:coarse),(min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
+  .exam-paged .exam-part>h2,.exam-paged .exam-part>h2+p,.exam-paged>p{display:none}
+  .exam-paged .exam-bar{justify-content:flex-start;gap:8px 16px;padding:0;border-radius:0;background:var(--bg);box-shadow:none}
+  .exam-paged .exam-bar>b{font-size:calc(18px*var(--tz));line-height:1.3;min-width:0}
+  .exam-paged .exam-bar .clock{padding:5px 12px;border-radius:999px;background:var(--sunk);font-size:var(--t-sub)}
+  .exam-paged .xp-quit{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--green-ink);font-weight:650;text-decoration:none;white-space:nowrap}
+  .exam-paged .xp-hand{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
+  .exam-paged .xp-nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:2px 0}
+  .exam-paged .xp-nav::-webkit-scrollbar{display:none}
+  .xp-nav button{position:relative;flex:none;min-width:44px;height:44px;padding:0 6px;border:0;border-radius:13px;background:var(--sunk);color:var(--ink2);
+    font-size:var(--t-sub);font-weight:700;font-variant-numeric:tabular-nums}
+  .xp-nav button.done{background:var(--green-soft);color:var(--green-ink)}
+  .xp-nav button[aria-current]{background:var(--ink);color:var(--bg)}
+  .xp-nav button.flag::after{content:'';position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--amber)}
+  .exam-paged .xp-count{display:grid;gap:2px;padding:2px 4px 4px;font-size:var(--t-note);line-height:1.5;color:var(--muted)}
+  .xp-count b{font-weight:600}
+  .exam-paged .gq .ans{min-height:56px;align-items:center;gap:12px;padding:12px 18px;border-color:transparent;border-radius:16px;background:var(--paper);
+    font-size:calc(17px*var(--tz));line-height:1.4}
+  .exam-paged .gq .ans .k{width:20px;font-size:var(--t-note)}
+  .exam-paged .gq .ans.chosen{background:var(--green-soft);color:var(--green-ink);font-weight:600}
+  .exam-paged .gq .ans.chosen .k{color:var(--green-ink)}
+  .exam-paged .xp-flag{display:inline-flex;align-items:center;gap:8px;justify-self:start;min-height:44px;padding:0 6px;border:0;background:none;
+    font-size:var(--t-sub);color:var(--muted)}
+  .xp-flag[aria-pressed=true]{color:var(--amber);font-weight:600}
+  .exam-paged .xp-text,.exam-paged .exam-part>.gq>.q-ask{display:block;border-radius:20px;background:var(--paper)}
+  .exam-paged .xp-text h3{margin:0 0 12px;font-size:calc(22px*var(--tz));line-height:1.3}
+  .exam-paged .exam-passage{max-width:700px;font-size:calc(20px*var(--tz));line-height:1.78}
+  .exam-paged article>.gq .prompt{font-size:calc(20px*var(--tz));line-height:1.4}
+  .exam-paged .gq[data-key=grammar] .prompt{font-size:calc(24px*var(--tz));font-weight:500;line-height:1.6}
+  /* a word: the number is in the line above the options, the word alone and large, at the top as on 复习 */
+  .exam-paged .gq[data-key=vocab] .prompt{font-size:0;line-height:1.1}
+  .exam-paged .gq[data-key=vocab] .prompt b{font-size:calc(60px*var(--tz));font-weight:700;overflow-wrap:anywhere}
+  .exam-paged .gq[data-key=vocab] .q-ask>.tiny{margin-top:10px;font-size:var(--t-body)}
+  /* 上一题 and 下一题 (交卷 on the last) over the foot of the page, where the right thumb is */
+  .exam-paged .xp-foot{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 20px;z-index:20}
+  .xp-foot .xp-prev{display:inline-flex;align-items:center;gap:6px;min-height:56px;padding:0 10px;white-space:nowrap}
+  .xp-foot .xp-prev[disabled]{visibility:hidden}
+  .xp-foot .xp-next,.xp-foot #exDone{justify-self:end;width:auto;min-width:176px;min-height:56px;padding:0 24px;border-radius:16px;font-size:calc(17px*var(--tz))}
+  .xp-foot .xp-keys{display:none;grid-column:1/-1;justify-self:end;font-size:var(--t-note);color:var(--muted)}
+  html.kbd .xp-foot .xp-keys{display:block}
+}
+@media (min-width:960px) and (pointer:coarse){
+  body.wide-exam main{max-width:none;padding:calc(8px + var(--sat)) 28px 0}
+  .exam-paged{position:relative;display:flex;flex-direction:column;gap:0;height:calc(100vh - 9px - var(--sat));height:calc(100dvh - 9px - var(--sat))}
+  .exam-paged .exam-bar{position:static;flex:none;min-height:60px}
+  .exam-paged .xp-nav{margin-left:auto;max-width:46%}
+  .exam-paged .exam-part:not([hidden]){flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);gap:0;padding:8px 0 24px}
+  .exam-paged .exam-part>.gq,.exam-paged .exam-part>article{display:grid;grid-template-columns:minmax(0,1fr) 384px;column-gap:28px;min-height:0}
+  .exam-paged .exam-part>.gq{grid-template-rows:repeat(6,auto) minmax(0,1fr);row-gap:10px;align-items:start}
+  .exam-paged .exam-part>.gq>*{grid-column:2}
+  .exam-paged .exam-part>.gq>.q-ask{grid-column:1;grid-row:1/-1;align-self:stretch;padding:44px 52px;overflow:auto}
+  .exam-paged .exam-part>article{grid-template-rows:minmax(0,1fr);row-gap:0}
+  .exam-paged .xp-text{grid-column:1;grid-row:1;padding:28px 36px;overflow:auto;-webkit-overflow-scrolling:touch}
+  .exam-paged article>.gq{grid-column:2;grid-row:1;align-content:start;gap:10px;padding-bottom:120px;overflow:auto}
+  .exam-paged .xp-foot{position:absolute;right:0;bottom:calc(20px + var(--sab));width:384px}
+}
+@media (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
+  .exam-paged{display:flex;flex-direction:column;gap:0;min-height:calc(100vh - 60px*var(--d) - 16px - var(--sat) - var(--sab))}
+  .exam-paged .exam-bar{top:var(--sat);flex-wrap:wrap;padding:8px 0}
+  .exam-paged .exam-bar>b{flex:1}
+  .exam-paged .xp-nav{order:9;flex:0 0 100%}
+  .exam-paged .exam-part:not([hidden]){display:block;margin-top:8px}
+  .exam-paged .exam-part>.gq>.q-ask{min-height:200px;padding:36px 32px}
+  .exam-paged .xp-text{max-height:46vh;padding:24px 28px;overflow:auto;-webkit-overflow-scrolling:touch}  /* the text scrolls in its own block: the question under it stays on screen */
+  .exam-paged .exam-part>article{gap:14px}
+  /* at the foot of the screen while the page is longer than it, under the question when it is shorter */
+  .exam-paged .xp-foot{position:sticky;bottom:calc(16px + var(--sab));margin-top:auto;padding-top:20px}
+  .xp-foot::before{content:'';position:absolute;z-index:-1;top:0;left:-16px;right:-16px;bottom:calc(-16px - var(--sab));background:linear-gradient(transparent,var(--bg) 30%)}
+}
+
+/* ===== 雅思写作 (49-write-ielts.js; body.wide-iw one question, body.wide-iwl the list) ===== */
+@media (min-width:960px) and (pointer:coarse),(min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
+  body.wide-iw .kicker{margin:0;font-size:calc(22px*var(--tz));font-weight:700;letter-spacing:0;line-height:1.3;text-transform:none;color:var(--ink)}
+  body.wide-iw .iw-prompt{padding:16px 20px;border-radius:20px;background:var(--sunk)}
+  body.wide-iw #iwIn{display:block;width:100%;padding:22px 26px;border:0;border-radius:20px;background:var(--paper);font-size:calc(19px*var(--tz));line-height:1.75}
+  body.wide-iw #iwGo{min-width:240px;min-height:56px;border-radius:16px;font-size:calc(17px*var(--tz))}
+  body.wide-iw .iw-side .card,body.wide-iwl .iw-row{border-radius:20px}
+  body.wide-iwl .iw-row{min-height:88px;padding:18px 20px;align-content:center}
+}
+@media (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
+  body.wide-iw .iw-chart svg{display:block;max-height:380px;margin:0 auto}  /* upright the chart would take the screen, and the box is under it */
+}
+@media (min-width:960px) and (pointer:coarse){
+  /* the rows: 返回, the title, the question, the clock, the box (what is left of the screen), its note, the button, the
+     trademark line. The box is taken out of the rows' sizing (a textarea's own height is its rows attribute, and the
+     row would be that tall), so what comes after it is placed by name. */
+  body.wide-iw main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 384px;grid-template-rows:repeat(4,auto) minmax(260px,1fr) repeat(3,auto);column-gap:28px;
+    max-width:none;min-height:calc(100vh - 1px);box-sizing:border-box;padding-left:28px;padding-right:28px;padding-bottom:20px}
+  body.wide-iw main>*{grid-column:1;min-width:0}
+  body.wide-iw #iwIn{position:absolute;grid-row:5/6;grid-column:1/2;top:calc(14px*var(--d));left:0;right:0;bottom:0;width:auto;height:auto;min-height:0;margin:0;resize:none}
+  body.wide-iw main>.wr-note{grid-row:6}
+  body.wide-iw main>.row:not(.iw-bar){grid-row:7}
+  body.wide-iw main>.ielts-tm{grid-row:8}
+  body.wide-iw main>.iw-side{grid-column:2;grid-row:1/-1;align-self:start;position:sticky;top:calc(20px + var(--sat));display:flex;flex-direction:column;gap:14px;
+    max-height:calc(100vh - 40px - var(--sat));margin-top:0;overflow:auto;-webkit-overflow-scrolling:touch}
+  body.wide-iw .iw-side>*{margin-top:0;flex:none}
+  body.wide-iw .iw-side .card{padding:18px 20px}
+  body.wide-iw .iw-side:not(.marked) .iw-rubric{display:grid}
+  .iw-rubric>b{font-size:var(--t-sub);color:var(--muted);font-weight:600}
+  .iw-rub{display:grid;gap:1px;min-height:44px;align-content:center;font-weight:600}
+  .iw-rub .tiny{font-weight:400}
+  body.wide-iwl main{max-width:1040px;padding-left:28px;padding-right:28px}
+  body.wide-iwl .iw-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+}
+
+/* ===== 口语情景 (46-speak.js draws it; 46-speak-tablet.js sets body.focus and body.wide-speak and moves the tasks) ===== */
+@media (min-width:960px) and (pointer:coarse),(min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
+  body.wide-speak main>div:first-child>.link{display:inline-flex;align-items:center;min-height:44px}
+  body.wide-speak .sp-page .h1{font-size:calc(26px*var(--tz));line-height:1.25}
+  body.wide-speak .msg{max-width:80%}
+  body.wide-speak .msg .b{padding:14px 20px;border-radius:20px;font-size:calc(19px*var(--tz));line-height:1.55}
+  body.wide-speak .msg.ai .b{background:var(--paper);border-bottom-left-radius:8px}
+  body.wide-speak .msg.me .b{border-bottom-right-radius:8px}
+  body.wide-speak .msg .fix,body.wide-speak .msg .pace{font-size:var(--t-note)}
+  /* under the talk: the record key, large and alone; 「打字」 brings the box and 发送 back beside it */
+  body.wide-speak #dlgIn{position:sticky;z-index:5;bottom:0;justify-items:center;gap:10px;padding:20px 0 calc(16px + var(--sab));background:linear-gradient(transparent,var(--bg) 22px)}
+  body.wide-speak #dlgIn>*{width:100%}
+  body.wide-speak #dlgIn>#dlgHint:empty{display:none}
+  body.wide-speak #dlgIn>#dlgHint{font-size:var(--t-sub);text-align:center}
+  body.wide-speak #dlgIn>#dlgHint .say-line{margin-left:8px}
+  body.wide-speak .chat-in{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:20px}
+  body.wide-speak .chat-in>textarea,body.wide-speak .chat-in>#dlgSend{display:none}
+  body.wide-speak .chat-in>.rec{grid-column:2;width:76px;height:76px;border-radius:22px;background:var(--fill)}
+  body.wide-speak .chat-in>.rec .rec-mark rect{fill:var(--on-fill)}
+  body.wide-speak .chat-in>.rec.on{box-shadow:0 0 0 8px var(--green-line),0 0 0 18px var(--green-soft)}
+  body.wide-speak .chat-in>.sp-type{display:inline-flex;align-items:center;justify-self:start;grid-column:3;min-height:56px;padding:0 8px}
+  body.wide-speak #dlgIn.typing .chat-in{grid-template-columns:minmax(0,1fr) auto auto auto;gap:12px}
+  body.wide-speak #dlgIn.typing .chat-in>textarea{display:block;min-height:56px;resize:none;padding:14px 18px;border:0;border-radius:16px;background:var(--paper);font-size:calc(17px*var(--tz))}
+  body.wide-speak #dlgIn.typing .chat-in>#dlgSend{display:inline-flex;min-height:56px;padding:0 22px;border-radius:16px}
+  body.wide-speak #dlgIn.typing .chat-in>.rec{grid-column:auto;width:56px;height:56px;border-radius:16px;background:var(--green-soft)}
+  body.wide-speak #dlgIn.typing .chat-in>.rec:not(.on) .rec-mark rect{fill:var(--green-ink)}
+  body.wide-speak #dlgIn.typing .chat-in>.rec.on{background:var(--fill)}
+  body.wide-speak #dlgIn.typing .chat-in>.sp-type{grid-column:auto}
+  body.wide-speak #dlgIn #dlgEnd{min-height:44px}
+  html.kbd body.wide-speak #dlgIn:not(.typing)>.sp-keys{display:block;width:auto;font-size:var(--t-note);color:var(--muted)}
+  body.wide-speak .dlg-go{position:static;padding:0;background:none;box-shadow:none}
+  body.wide-speak #dlgStart{max-width:420px;min-height:56px;border-radius:16px;font-size:calc(17px*var(--tz))}
+}
+@media (min-width:960px) and (pointer:coarse){
+  body.wide-speak main{display:flex;flex-direction:column;max-width:none;min-height:calc(100vh - 1px);box-sizing:border-box;padding:calc(8px + var(--sat)) 28px 0}
+  body.wide-speak .sp-page{grid-template-columns:minmax(0,1fr) 384px;grid-template-rows:auto minmax(0,1fr) repeat(4,auto);gap:0 28px;flex:1}
+  body.wide-speak .sp-page>*{grid-column:1;min-width:0;max-width:760px}
+  body.wide-speak .sp-page>*+*{margin-top:16px}
+  body.wide-speak .sp-page>#chat{align-content:start;margin-bottom:0}
+  body.wide-speak .sp-page>#chat:empty{display:none}  /* before 开始对话: the key under the brief, not at the foot of the screen */
+  body.wide-speak .sp-page>.dlg-go,body.wide-speak .sp-page>#histFold{align-self:start}
+  body.wide-speak .sp-page>.sp-side{display:flex;flex-direction:column;gap:14px;grid-column:2;grid-row:1/7;align-self:start;position:sticky;top:calc(16px + var(--sat));
+    max-width:none;max-height:calc(100vh - 32px - var(--sat));margin-top:0;overflow:auto;-webkit-overflow-scrolling:touch}
+  .sp-side>*{flex:none;margin:0;padding:18px 20px;border-radius:20px;background:var(--paper)}
+  .sp-side>#dlgHint{font-size:var(--t-sub);line-height:1.6;color:var(--ink2)}
+  .sp-side>#dlgHint:empty{display:none}
+  .sp-side>.useful>summary{min-height:28px;list-style:none;font-size:var(--t-tag);font-weight:600;color:var(--muted)}
+  .sp-side>.useful>summary::-webkit-details-marker{display:none}
+  .sp-side>.useful .crow{padding:8px 0;min-height:56px}
+}
+@media (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
+  /* upright: the tasks are a row of chips over the talk */
+  body.wide-speak .scene-goals{padding:0;background:none}
+  body.wide-speak .scene-goals .steps-list{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none;line-height:1.4}
+  body.wide-speak .scene-goals .steps-list li{padding:8px 14px;border-radius:999px;background:var(--sunk);font-size:var(--t-note)}
+}

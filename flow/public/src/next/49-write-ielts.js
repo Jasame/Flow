@@ -37,6 +37,7 @@
       <span class="muted small">题目是语流自编的，题型参照雅思考试的公开说明。限时写完交给 AI，按四项给估计的区间。</span>
       ${tabs.length > 1 ? `<div class="seg iw-tabs section" role="tablist" aria-label="题型">${tabs.map(([k, l]) => `<button type="button" role="tab" data-k="${k}">${l}</button>`).join('')}</div>` : ''}
       <div class="iw-list" id="iwList"></div>${IELTS_TM}`;
+    document.body.classList.add('wide-iwl');  // two columns of questions on a tablet sideways (99-zz-tablet-b4.css); route() takes it off (clearWide)
     const draw = () => {
       view.querySelectorAll('.iw-tabs button').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.k === cur)));
       view.querySelector('#iwList').innerHTML = bank.tasks.filter(t => t.task === cur).map(t => `<a class="card flat iw-row" href="#/write/ielts/${encodeURIComponent(t.id)}" data-tap="iw-open">
@@ -109,7 +110,22 @@
       <textarea id="iwIn" data-draft="write-ielts-${esc(q.id)}" aria-label="你写的英文" rows="14" maxlength="4000" lang="en" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-submit="#iwGo" placeholder="Write here…"></textarea>
       <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。这个框关掉了自动纠错，拼写靠自己。</p>
       <div class="row between"><span class="small muted" id="iwDraft"></span><button class="btn primary" id="iwGo" data-tap="iw-submit">交给 AI 批改</button></div>
-      <div id="iwOut"></div><div class="hist-host"></div>${IELTS_TM}`;
+      <aside class="iw-side"><div class="card flat stack-s iw-rubric"><b>批改看这四项</b>${[q.task === 1 ? ['任务完成', 'Task Achievement'] : ['任务回应', 'Task Response'],
+        ['连贯与衔接', 'Coherence and Cohesion'], ['词汇', 'Lexical Resource'], ['语法', 'Grammatical Range and Accuracy']].map(([zh, en]) => `<span class="iw-rub" translate="no">${uiLang() === 'en' ? `<span lang="en">${en}</span>` : `<span>${zh}</span><span class="tiny muted" lang="en">${en}</span>`}</span>`).join('')}</div>
+        <div id="iwOut"></div><div class="hist-host"></div></aside>${IELTS_TM}`;
+    // A tablet sideways (B8's tablet design, its batch 4; 99-zz-tablet-b4.css): the text on the left, and on the right a
+    // Task 1's chart (it is looked at with every sentence), the four criteria until there is a marking, then the marking.
+    // Upright and on a phone the chart is back under the question.
+    document.body.classList.add('wide-iw');  // route() takes it off (clearWide)
+    const side = view.querySelector('.iw-side'), chart = view.querySelector('.iw-chart'), promptEl = view.querySelector('.iw-prompt');
+    if (chart) {
+      const place = () => {
+        if (!chart.isConnected) { if (RAIL.removeEventListener) RAIL.removeEventListener('change', place); else if (RAIL.removeListener) RAIL.removeListener(place); return; }
+        if (RAIL.matches) side.insertBefore(chart, side.firstChild); else promptEl.parentNode.insertBefore(chart, promptEl.nextSibling);
+      };
+      if (RAIL.addEventListener) RAIL.addEventListener('change', place); else if (RAIL.addListener) RAIL.addListener(place);
+      place();
+    }
     historyFold(view.querySelector('.hist-host'), 'write', 'write-' + q.type);  // 之前练过 (86-history.js)
     const ta = view.querySelector('#iwIn'), clock = view.querySelector('#iwClock'), n = view.querySelector('#iwN'), out = view.querySelector('#iwOut');
     const words = () => (ta.value.match(/[A-Za-z0-9]+(?:['’.,-][A-Za-z0-9]+)*/g) || []).length;  // as the marking counts (ielts_writing.WORD): a number is a word
@@ -156,6 +172,7 @@
         // a text marked on this page is a draft: what is handed in after it is compared with the first one
         if (!first) first = r;
         drafts += 1; used = 0; back = false;
+        side.classList.add('marked');  // the four criteria give way to the marking, which has them with their ranges
         out.innerHTML = iwResult(x) + '<div class="redo-host"></div>' + (prev ? '' : '<div><button class="btn block" type="button" id="iwSecond" data-tap="iw-second">写第二稿</button></div>');
         redoOffer(out.querySelector('.redo-host'), { rid: r }, text);  // 改完再写一遍 (86-history.js)
         writeTap(out);  // the corrected English taps to the word card (49-write.js)

@@ -44,6 +44,7 @@
         <div class="row between"><span class="tiny muted" id="dlgCount"></span><button class="btn small ghost" id="dlgEnd">结束并看反馈</button></div></div>
       <div class="dlg-go"><button class="btn primary block" id="dlgStart">开始对话</button></div><div id="dlgOut"></div><div id="histFold"></div></div>`;
     historyFold(document.getElementById('histFold'), 'dialog', 'scene-' + sid);  // 之前练过 (86-history.js): under the main button, gone once the talk starts
+    speakTablet(view);  // a tablet: the whole screen, tasks and 用得上的说法 in a right column, the record key large (46-speak-tablet.js)
     view.querySelectorAll('[data-say]').forEach(b => b.onclick = () => TTS.say(b.dataset.say));
     const chat = view.querySelector('#chat');
     const bubble = (role, text, extra) => {

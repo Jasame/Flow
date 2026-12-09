@@ -127,6 +127,13 @@ def go(pg, hash_):
     settle(pg)
 
 
+def typing(pg):
+    """口语情景 on a tablet (46-speak-tablet.js): the record key is alone under the talk and the box to type in comes with
+    「打字」. A phone and a computer have the box at once, and this does nothing there."""
+    if pg.evaluate("() => { const b = document.querySelector('#dlgIn .sp-type'); return !!b && b.offsetParent !== null && b.getAttribute('aria-pressed') !== 'true'; }"):
+        pg.click('#dlgIn .sp-type'); pg.wait_for_timeout(150)
+
+
 def answer_all(pg, pick=0):
     """理解 is one question a screen (23-study-check.js): answer each (pick 0 = the first option, -1 = the last), then 下一题,
     and 看结果 after the last. Returns what each screen showed after its answer."""
@@ -353,8 +360,28 @@ def run_device(pw, dev, opts):
       grammar: [...document.querySelectorAll('.exam-part')].filter(s => s.querySelector('h2').textContent.startsWith('语法')).map(s => { const m = s.querySelector('.ai-line .ai-mark'); return m ? m.textContent + ' ' + m.title : ''; }) })""")
     check(dev, 'exam: no AI mark by the passages or on 语法 (marks are off in the test stage)',
           marks['passages'] and not any(marks['passages']) and marks['grammar'] == [''], marks)
+    # a tablet (examPaged, 99-zz-tablet-b4.css): one question at a time over the whole screen, its number in the row at the top
+    paged = pg.evaluate("() => !!document.querySelector('.exam-paged')")
+    check(dev, 'exam: one question at a time on a tablet and only there', paged == (dev == 'tablet'), paged)
+    if paged:
+        one = pg.evaluate("""() => { const vis = e => !!e && e.offsetParent !== null, q = [...document.querySelectorAll('.exam-part .gq')].filter(vis);
+          return { shown: q.length, chips: document.querySelectorAll('.xp-nav button').length, cur: (document.querySelector('.xp-nav [aria-current]') || {}).textContent,
+            focus: document.body.classList.contains('focus'), tabs: vis(document.querySelector('.bar')), next: vis(document.querySelector('.xp-next')), done: vis(document.getElementById('exDone')),
+            prev: getComputedStyle(document.querySelector('.xp-prev')).visibility, solid: [...document.querySelectorAll('#view .btn.primary')].filter(vis).length,
+            wide: document.documentElement.scrollWidth - innerWidth }; }""")
+        check(dev, 'exam on a tablet: the first question alone, a number for each, no tabs, 下一题 the one solid button, 交卷 not yet, no 上一题 on the first',
+              one['shown'] == 1 and one['chips'] == n and one['cur'] == '1' and one['focus'] and not one['tabs'] and one['next'] and not one['done']
+              and one['prev'] == 'hidden' and one['solid'] == 1 and one['wide'] <= 0, one)
     for k in range(n):
+        if paged and k:
+            pg.click('.xp-next' if k < 3 else f'.xp-nav button >> nth={k}')  # 下一题 for the first few, then by the numbers
         pg.click(f'.exam-part .gq >> nth={k} >> .ans >> nth=0')
+    if paged:
+        last = pg.evaluate("""() => { const vis = e => !!e && e.offsetParent !== null;
+          return { done: document.querySelectorAll('.xp-nav button.done').length, next: vis(document.querySelector('.xp-next')), hand: vis(document.getElementById('exDone')),
+            top: vis(document.querySelector('.xp-hand')), solid: [...document.querySelectorAll('#view .btn.primary')].filter(vis).length }; }""")
+        check(dev, 'exam on a tablet: every number answered is marked, and on the last question 交卷 takes the place of 下一题',
+              last['done'] == n and not last['next'] and last['hand'] and not last['top'] and last['solid'] == 1, last)
     # 成绩走势 on the result page, with an earlier set handed in at 00:30 in China (still the day before on UTC)
     def early(route):
         got = route.fetch(); o = got.json(); last = o['history'][-1]
@@ -744,6 +771,17 @@ def run_device(pw, dev, opts):
     check(dev, 'speaking route: twelve scenes and the next one to do', sc['rows'] == 12 and sc['next'], sc)
     go(pg, '#/speak/cafe-order')
     pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000)
+    if dev == 'tablet':  # the whole screen, the record key large and alone, the box behind 「打字」 (46-speak-tablet.js)
+        sp = pg.evaluate("""() => { const vis = e => !!e && e.offsetParent !== null, r = document.getElementById('dlgMic').getBoundingClientRect();
+          return { focus: document.body.classList.contains('focus'), tabs: vis(document.querySelector('.bar')), box: vis(document.getElementById('dlgText')), send: vis(document.getElementById('dlgSend')),
+            type: vis(document.querySelector('#dlgIn .sp-type')), mic: [Math.round(r.width), Math.round(r.height)], back: vis(document.querySelector('#view a[href="#/speak"]')),
+            wide: document.documentElement.scrollWidth - innerWidth }; }""")
+        check(dev, '口语情景 on a tablet: no tabs, a way back, the record key 76 px and alone, 「打字」 beside it, no sideways scroll',
+              sp['focus'] and not sp['tabs'] and not sp['box'] and not sp['send'] and sp['type'] and sp['mic'] == [76, 76] and sp['back'] and sp['wide'] <= 0, sp)
+    else:
+        check(dev, '口语情景: the box to type in is there at once on a phone and a computer, and no 「打字」 key',
+              pg.is_visible('#dlgText') and not pg.is_visible('#dlgIn .sp-type') and not pg.evaluate("document.body.classList.contains('focus')"))
+    typing(pg)
     pg.fill('#dlgText', 'Could I have a large latte, please?'); pg.click('#dlgSend'); pg.wait_for_selector('#chat .msg.me', timeout=8000)
     check(dev, 'speaking route: the AI answers in the scene', pg.evaluate("() => document.querySelectorAll('#chat .msg').length") >= 3)
 
@@ -3559,7 +3597,7 @@ def listen_speak_run(pw):
                 check(dev, '口语情景 round 2 at 375×553: 「开始对话」 on the first screen, above the tab bar', 0 < go_at[0] and go_at[1] <= go_at[2], go_at)
                 p3.set_viewport_size(vp)
             l3 = p3.evaluate(LAYOUT_JS, touch); check(dev, '口语情景 round 2: no sideways scroll', l3['overflow'] <= 1, f"{l3['overflow']}px {l3['wide']}")
-            p3.click('#dlgStart'); p3.wait_for_selector('#chat .msg.ai', timeout=8000)
+            p3.click('#dlgStart'); p3.wait_for_selector('#chat .msg.ai', timeout=8000); typing(p3)
             if size == 'phone':  # the AI's line is said by the server voice (an mp3 made once and stored), not the browser voice,
                 # in its role's voice: the barista is a woman, the accent is the learner's (set to uk-m for this check, then back)
                 p3.wait_for_function("performance.getEntriesByType('resource').some(e => e.name.includes('/api/next/tts'))", timeout=8000)
@@ -3625,7 +3663,7 @@ def listen_speak_run(pw):
                     continue
                 p5 = c3.new_page(); p5.on('pageerror', lambda e: errors.append(str(e)))
                 p5.goto(BASE + '/' + where, wait_until='networkidle'); settle(p5)
-                p5.click('#dlgStart'); p5.wait_for_selector('#chat .msg.ai', timeout=8000)
+                p5.click('#dlgStart'); p5.wait_for_selector('#chat .msg.ai', timeout=8000); typing(p5)
                 for k in range(8):
                     p5.fill('#dlgText', f'This is my answer number {k + 1}, and I would like to say a little more.'); p5.click('#dlgSend')
                     p5.wait_for_function(f"document.querySelectorAll('#chat .msg.me').length >= {k + 1} && !document.getElementById('dlgEnd').disabled", timeout=12000)

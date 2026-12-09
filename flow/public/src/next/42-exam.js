@@ -56,14 +56,14 @@
     // a word's meanings are Chinese on purpose (data-zh); the grammar and reading options are English
     const q = (key, i, prompt, options, map, sub) => {
       const k = n++;
-      return `<div class="q gq" data-key="${key}" data-i="${i}"><div class="prompt">${k + 1}. ${prompt}</div>${sub || ''}
+      return `<div class="q gq" data-key="${key}" data-i="${i}"><div class="q-ask"><div class="prompt">${k + 1}. ${prompt}</div>${sub || ''}</div>
         ${options.map((x, j) => `<button class="ans" data-o="${map ? map[j] : j}"><span class="k">${'ABCD'[j]}</span><span${key === 'vocab' ? ' data-zh' : ''}>${esc(x)}</span></button>`).join('')}</div>`;
     };
     const part = pt => {
       if (pt.key === 'vocab') return pt.items.map((x, i) => q('vocab', i, `<b class="en">${esc(x.word)}</b>`, x.options, null, x.phonetic ? `<div class="tiny muted">${esc(x.phonetic)}</div>` : '')).join('');
       if (pt.key === 'grammar') return pt.items.map((x, i) => q('grammar', i, esc(x.prompt), x.options, x.map)).join('');
       let i = 0;
-      return pt.passages.map(ps => `<article class="stack-s"><h3 class="h3">${esc(ps.title)} ${aiTag()}</h3><div class="exam-passage">${esc(ps.body)}</div>
+      return pt.passages.map(ps => `<article class="stack-s"><div class="xp-text"><h3 class="h3">${esc(ps.title)} ${aiTag()}</h3><div class="exam-passage">${esc(ps.body)}</div></div>
         ${ps.items.map(x => q('reading', i++, esc(x.prompt), x.options)).join('')}</article>`).join('');
     };
     const total = p.parts.reduce((s, pt) => s + (pt.items ? pt.items.length : pt.passages.reduce((a, ps) => a + ps.items.length, 0)), 0);
@@ -76,9 +76,10 @@
       if (!document.body.contains(clock)) { clearInterval(tick); return; }
       const s = Math.round((Date.now() - started) / 1000); clock.textContent = mmss(s); clock.classList.toggle('late', s > p.minutes * 60);
     }, 1000);
+    const paged = examPaged(view.firstElementChild, exam);
     view.querySelectorAll('.gq').forEach(box => box.querySelectorAll('.ans').forEach(b => b.onclick = () => {
       box.querySelectorAll('.ans').forEach(x => x.classList.toggle('chosen', x === b));
-      ans[box.dataset.key][+box.dataset.i] = +b.dataset.o;
+      ans[box.dataset.key][+box.dataset.i] = +b.dataset.o; paged.answered(box);
     }));
     let warned = false;
     document.getElementById('exDone').onclick = async () => {
@@ -92,9 +93,74 @@
       try {
         const r = await api('/api/next/exam/submit', { paper: p.paper, seconds: Math.round((Date.now() - started) / 1000),
           answers: { vocab: fill(ans.vocab, lens.vocab), grammar: fill(ans.grammar, lens.grammar), reading: fill(ans.reading, lens.reading) } });
-        clearInterval(tick); window.scrollTo(0, 0); examResult(p, r);
+        clearInterval(tick); paged.off(); window.scrollTo(0, 0); examResult(p, r);
       } catch (e) { btn.disabled = false; toast(e.message); }
     };
+  }
+  // 考试做题 on a tablet (the shell's two widths, 02-shell.js RAIL and TOP_TABS; B8's tablet design, its batch 4): the whole
+  // screen (body.focus), one question at a time. What is read is on the left (the passage, the sentence, the word), its
+  // options on the right; the numbers are in the bar (answered ones green, a marked one with a dot); 上一题 and 下一题 at the
+  // bottom right, 交卷 in 下一题's place on the last one. With a keyboard A–D choose and ← → move. The questions are the
+  // long page's own elements shown one at a time, so a window made narrower than a tablet (Split View, a fold closed)
+  // is the long page again with every answer where it was. 99-zz-tablet-b4.css lays it out.
+  function examPaged(root, exam) {
+    const qs = [].slice.call(root.querySelectorAll('.gq')), bar = root.querySelector('.exam-bar'), done = root.querySelector('#exDone'), note = done.nextElementSibling;
+    const tablet = () => RAIL.matches || TOP_TABS.matches;
+    bar.insertAdjacentHTML('afterbegin', `<a class="xp-quit xp-only" href="#/exam/${esc(exam)}"><span aria-hidden="true">✕</span> <span>结束</span></a>`);
+    bar.insertAdjacentHTML('beforeend', `<nav class="xp-nav xp-only" aria-label="题号">${qs.map((x, i) => `<button type="button" data-n="${i}">${i + 1}</button>`).join('')}</nav>
+      <button class="link xp-hand xp-only" type="button">交卷</button>`);
+    root.insertAdjacentHTML('beforeend', `<div class="xp-foot xp-only"><button class="link xp-prev" type="button"><span aria-hidden="true">‹</span> 上一题</button>
+      <button class="btn primary xp-next" type="button">下一题</button><span class="xp-keys" aria-hidden="true">按 A–D 选 · ← → 换题</span></div>`);
+    const count = document.createElement('div'), flag = document.createElement('button');
+    count.className = 'xp-count xp-only'; flag.className = 'xp-flag xp-only'; flag.type = 'button'; flag.setAttribute('aria-pressed', 'false');
+    flag.innerHTML = '<span aria-hidden="true">☆</span> <span>标记，交卷前再看</span>';
+    const nav = bar.querySelector('.xp-nav'), chips = [].slice.call(nav.children), foot = root.querySelector('.xp-foot'), next = foot.querySelector('.xp-next');
+    const prev = foot.querySelector('.xp-prev'), hand = bar.querySelector('.xp-hand'), quit = bar.querySelector('.xp-quit');
+    let at = 0, on = false, sure = false;
+    const show = n => {
+      at = Math.max(0, Math.min(qs.length - 1, n));
+      const cur = qs[at], part = cur.closest('.exam-part'), art = cur.closest('article'), last = at === qs.length - 1;
+      qs.forEach(x => { x.hidden = on && x !== cur; });
+      root.querySelectorAll('.exam-part').forEach(x => { x.hidden = on && x !== part; });
+      root.querySelectorAll('.exam-part article').forEach(x => { x.hidden = on && x !== art; });
+      chips.forEach((c, i) => { if (i === at) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current'); });
+      if (!on) return;
+      const h = part.querySelector('h2'), hint = part.querySelector('h2 + p');
+      count.innerHTML = `<b>${h ? h.innerHTML : ''} · <span>第 ${at + 1} 题</span> · <span>共 ${qs.length} 题</span></b>${hint ? `<span>${hint.innerHTML}</span>` : ''}`;
+      cur.insertBefore(count, cur.firstChild); cur.appendChild(flag);
+      flag.setAttribute('aria-pressed', String(chips[at].classList.contains('flag')));
+      prev.disabled = at === 0; next.hidden = last; done.hidden = !last; hand.hidden = last; if (last) foot.insertBefore(done, foot.querySelector('.xp-keys'));
+      if (chips[at].scrollIntoView) chips[at].scrollIntoView({ block: 'nearest', inline: 'center' });
+      if (TOP_TABS.matches) window.scrollTo(0, 0);
+    };
+    const key = e => {
+      if (!sheetEl.hidden || e.metaKey || e.ctrlKey || e.altKey || e.target.matches && e.target.matches('input,textarea')) return;
+      const k = e.key.length === 1 ? e.key.toUpperCase() : e.key, o = 'ABCD'.indexOf(k), b = o < 0 ? null : qs[at].querySelectorAll('.ans')[o];
+      if (b) b.click(); else if (k === 'ArrowRight' && at < qs.length - 1) show(at + 1); else if (k === 'ArrowLeft' && at > 0) show(at - 1); else return;
+      e.preventDefault();
+      // a keyboard on a touch screen shows its keys from its first one on (html.kbd, as 复习 does: 60-review.js)
+      if (TOUCH && !document.documentElement.classList.contains('kbd')) { document.documentElement.classList.add('kbd'); try { localStorage.setItem('flow-kbd', '1'); } catch (x) { /* private mode */ } }
+    };
+    const set = () => {
+      if (!root.isConnected) { off(); return; }
+      const want = tablet(); if (want === on) return;
+      on = want; root.classList.toggle('exam-paged', on); document.body.classList.toggle('focus', on); document.body.classList.toggle('wide-exam', on);  // route() takes both off
+      bar.style.top = on ? '' : (topBarH() + 6) + 'px';
+      if (on) { try { if (TOUCH && localStorage.getItem('flow-kbd') === '1') document.documentElement.classList.add('kbd'); } catch (x) { /* private mode */ } document.onkeydown = key; }
+      else { document.onkeydown = null; done.hidden = false; hand.hidden = false; root.insertBefore(done, note); count.remove(); flag.remove(); }
+      show(at);
+    };
+    const listen = (q, f) => { if (q.addEventListener) q.addEventListener('change', f); else if (q.addListener) q.addListener(f); };
+    const unlisten = (q, f) => { if (q.removeEventListener) q.removeEventListener('change', f); else if (q.removeListener) q.removeListener(f); };
+    function off() { unlisten(RAIL, set); unlisten(TOP_TABS, set); }
+    nav.onclick = e => { const b = e.target.closest('button'); if (b) show(+b.dataset.n); };
+    prev.onclick = () => show(at - 1); next.onclick = () => show(at + 1);
+    flag.onclick = () => { flag.setAttribute('aria-pressed', String(chips[at].classList.toggle('flag'))); };
+    hand.onclick = () => { done.click(); hand.textContent = done.disabled ? '交卷' : done.textContent; };
+    // leaving with answers on the page is asked once more: nothing of a paper not handed in is kept
+    quit.onclick = e => { if (sure || !root.querySelector('.ans.chosen')) return; e.preventDefault(); sure = true; quit.lastElementChild.textContent = '再点一次离开，答案不保存'; };
+    listen(RAIL, set); listen(TOP_TABS, set); set();
+    return { answered: box => { const i = qs.indexOf(box); if (i >= 0) chips[i].classList.add('done'); }, off };
   }
   function examResult(p, r) {
     const missed = r.vocab.filter(v => !v.correct), gmiss = r.grammar.filter(g => !g.correct);
