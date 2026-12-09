@@ -1537,7 +1537,8 @@ def stats(c, uid):
         # words and phrases only: the 单词 page's 「共 N 个」 (B9's audit 第 7 条: 我的 said all cards beside it)
         'word_cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND ' + vocab_service.WORDS, (uid,)).fetchone()[0],
         'materials_done': c.execute("SELECT COUNT(DISTINCT pack) FROM next_progress WHERE user_id=? AND step='check'", (uid,)).fetchone()[0],
-        'reviews_week': c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>?', (uid, week_start)).fetchone()[0],
+        'reviews_week': c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND ' + __import__('vocab_service').CARD_REVIEW,
+                                  (uid, week_start)).fetchone()[0],
         'week': [{'day': d, 'active': d in days} for d in week],
         'habit': habit(c, uid, ((profile(c, uid) or {}).get('weekly_goal')) or 4, now),
         'progress': __import__('progress_service').week(c, uid, now),  # 这周进步 at the top of 今日 (r27)
@@ -1944,6 +1945,7 @@ def delete_card(c, uid, data):
     n = c.execute('DELETE FROM next_cards WHERE id=? AND user_id=?', (int(data['id']), uid)).rowcount
     if n:
         c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (int(data['id']), uid))
+        __import__('vocab_service').drop_meets(c, uid, [int(data['id'])])
     c.commit()
     return ({'ok': True}, 200) if n else ({'error': '记录不存在'}, 404)
 
@@ -2692,6 +2694,10 @@ def post(c, uid, path, data):
             return PHASE1_OFF
         rl = __import__('relisten_service')
         return (rl.heard_clear if path.endswith('/clear') else rl.heard_record)(c, uid, data)
+    if path == '/api/next/listen/words-check':  # 个人听力稿听完那一问 (单词一根线 做法 1; 内测版)
+        if not phase1():
+            return PHASE1_OFF
+        return __import__('vocab_service').words_check(c, uid, data)
     if path == '/api/next/recall':  # 快速回想: one answer (or a skip)
         if not phase1():
             return PHASE1_OFF

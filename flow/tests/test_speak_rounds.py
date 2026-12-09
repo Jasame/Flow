@@ -188,7 +188,7 @@ class HumanTests(RoundTests):
             voice = SC.voice_for('cafe-order', 'first', 'us-f')
             self.assertEqual(r['result']['voice'], voice); soon.assert_called_with(1, replies[0]['reply'], voice)
             system = calls[0][0]['content']
-            for rule in ('1–2 句', '不超过 25 个英文词', '先接住对方刚说的内容', '一次只问一个问题', '不纠错', SC.PERSONA['cafe-order'][0]):
+            for rule in ('1–2 句', '不超过 20 个英文词', '先接住对方刚说的内容', '一次只问一个问题', '不纠错', SC.PERSONA['cafe-order'][0]):
                 self.assertIn(rule, system)
             r, _ = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': [{'role': 'ai', 'text': replies[0]['reply']}], 'text': 'A latte, please.',
                                           'request_id': 'human-req-0002'})

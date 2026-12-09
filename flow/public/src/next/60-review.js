@@ -27,7 +27,7 @@
     };
     document.ontouchcancel = () => { sx = null; settle(); };  // the browser took the gesture (a scroll, the system): the card goes back
   }
-  function swipeOff() { document.ontouchstart = document.ontouchmove = document.ontouchend = document.ontouchcancel = null; view.onclick = view.onpointerdown = null; document.querySelectorAll('.zone-flash').forEach(x => x.remove()); activityEnd(); }
+  function swipeOff() { document.ontouchstart = document.ontouchmove = document.ontouchend = document.ontouchcancel = null; view.onclick = view.onpointerdown = null; document.querySelectorAll('.zone-flash, .zone-part').forEach(x => x.remove()); activityEnd(); }
   // goOn: 继续复习 past today's share (r28: a day of words has a cap in minutes), or the extra new words of 再学 10 个
   // part 'other': 其他复习 (练习 → 复习; review-split-plan.md): mistakes, saved sentences and patterns, apart from the words
   // The word in one place and on one line (the owner, 2026-11-26: 「单词要固定在一个位置…最好是一行展示完毕，字体太大就按设备
@@ -46,6 +46,49 @@
       while (el.scrollWidth > w && size > least) { size -= 1; el.style.fontSize = size + 'px'; }  // a pixel of rounding left over
       if (el.scrollWidth > w) el.classList.remove('one-line');
     });
+  }
+  // The back of a word card on a tablet held sideways (TABLET_WIDE): the word and its sound stay where the front had them
+  // (the owner, 2026-11-26: 「单词要固定在一个位置」), and under them two columns use the width: on the left what it
+  // means (the meaning, its roots, 易混, how well it is held), on the right how it is used (the examples, the
+  // collocations and opposites, the nightly extras). A picture or an animation goes at the top on the right, level with
+  // the meaning, both seen at once without scrolling; the examples then come under the meaning, so neither column runs
+  // long while the other is short. The same parts are moved, not drawn again: turning the iPad
+  // upright puts them back in one column in the phone's order, nothing reloaded (a picture, an open fold, a playing
+  // animation stay as they are). A back with nothing for the right column stays one column.
+  const SPLIT_ORDER = ['.wpic,.pic-nudge', '.mean-a,.mean-bad', '.wroots,.roots', '.ex-wrap,.exs', '.conf-wrap', '.wmore', '.xtra-wrap:not(.wmore)', '.mem-line'];
+  const SPLIT_RIGHT = ['.ex-wrap,.exs,.wmore,.xtra-wrap,.pic-nudge', '.wpic,.wmore,.xtra-wrap'];  // without a picture, with one
+  const splitRank = el => { for (let i = 0; i < SPLIT_ORDER.length; i++) if (el.matches(SPLIT_ORDER[i])) return i; return -1; };
+  function tabSplit() {
+    const card = view.querySelector('.review.open-card'); if (!card) return;
+    const sp = card.querySelector(':scope > .tsplit');
+    if (TABLET_WIDE.matches && !sp) {
+      const parts = [...card.children].filter(x => splitRank(x) >= 0);
+      const right = SPLIT_RIGHT[parts.some(x => x.matches('.wpic')) ? 1 : 0];
+      if (!parts.some(x => x.matches(right) && (x.matches('.wpic, .pic-nudge') || x.textContent.trim()))) return;  // 详细 draws .ex-wrap even empty
+      const s = document.createElement('div'); s.className = 'tsplit';
+      s.innerHTML = '<div class="tcol tl"></div><div class="tcol tr"></div>';
+      card.insertBefore(s, parts[0]);
+      parts.forEach(x => s.children[x.matches(right) ? 1 : 0].appendChild(x));
+    } else if (!TABLET_WIDE.matches && sp) tabUnsplit(card);
+  }
+  function tabUnsplit(card) {  // the phone's order (answerHTML), a part drawn since in its own place
+    const sp = card.querySelector(':scope > .tsplit'); if (!sp) return;
+    [...sp.querySelectorAll(':scope > .tcol > *')].map((x, k) => [splitRank(x), k, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([, , x]) => card.insertBefore(x, sp));
+    sp.remove();
+  }
+  // a part gone or come back after the split (a picture that did not load, 这张图不合适 and its 撤销, one opened from its
+  // nudge): the columns drawn again from the phone's order, `put` first set in its place there; false: no answer showing
+  function tabRe(put) {
+    const card = view.querySelector('.review.open-card'); if (!card) return false;
+    tabUnsplit(card);
+    if (put) { const r = splitRank(put); card.insertBefore(put, [...card.children].find(x => splitRank(x) > r) || card.querySelector(':scope > .ractions')); }
+    tabSplit(); return true;
+  }
+  // the word's card takes a tablet's whole width (99-zz-tablet.css); 练习, 词汇辨析 and the empty and done pages keep theirs
+  function wideCard(on) { document.body.classList.toggle('wreview', on); }
+  if (!tabSplit.on) {
+    tabSplit.on = true;
+    if (TABLET_WIDE.addEventListener) TABLET_WIDE.addEventListener('change', tabSplit); else if (TABLET_WIDE.addListener) TABLET_WIDE.addListener(tabSplit);
   }
   if (!fitWords.on) {
     fitWords.on = true;
@@ -124,7 +167,7 @@
     const onSwipe = (right, left2) => { swipe = { right, left: left2 }; };
     if (!items.length) {
       document.body.classList.remove('reviewing');
-      view.innerHTML = `<div class="empty"><div class="big">✓</div><p>${other ? '现在没有要复习的错题和句型。' : '现在没有要复习的单词。'}</p><div class="row center">${other ? '<a class="btn" href="#/practice">练习</a>' : '<a class="btn" href="#/cards">单词</a>'}<a class="btn primary" href="#/">回到今日</a></div></div>`; return;
+      wideCard(false); view.innerHTML = `<div class="empty"><div class="big">✓</div><p>${other ? '现在没有要复习的错题和句型。' : '现在没有要复习的单词。'}</p><div class="row center">${other ? '<a class="btn" href="#/practice">练习</a>' : '<a class="btn" href="#/cards">单词</a>'}<a class="btn primary" href="#/">回到今日</a></div></div>`; return;
     }
     let c, t0, claim, wrongHere = false;  // wrongHere: wrong on this card (不认识, or a spelling not right), for picNudgeHTML
     const bar = () => {
@@ -134,11 +177,18 @@
       const eb = document.getElementById('easyBtn'); if (eb) eb.onclick = () => known();
       document.querySelectorAll('#vmode [data-v]').forEach(x => { x.onclick = () => { if ((x.dataset.v === 'detailed') !== detailed()) flipView(); }; });
     };
-    const keys = map => { document.onkeydown = e => { if (!sheetEl.hidden || e.metaKey || e.ctrlKey || e.altKey) return; if (e.target.matches && e.target.matches('input,textarea')) { if (e.key === 'Enter' && map.Enter && ['spellIn', 'fixIn'].includes(e.target.id)) { e.preventDefault(); map.Enter(); } return; } const f = map[e.key] || map[e.key.toLowerCase()]; if (f) { e.preventDefault(); f(); } }; };
+    // a keyboard on a touch screen (an iPad's Magic Keyboard, a Bluetooth one): its first key shows the keys on the
+    // buttons from then on, on this device (html.kbd, 99-zz-tablet.css); a phone or an iPad without one never sees them
+    const kbd = () => { if (!TOUCH || document.documentElement.classList.contains('kbd')) return; document.documentElement.classList.add('kbd'); try { localStorage.setItem('flow-kbd', '1'); } catch (e) { /* private mode */ } };
+    try { if (TOUCH && localStorage.getItem('flow-kbd') === '1') document.documentElement.classList.add('kbd'); } catch (e) { /* private mode */ }
+    const keys = map => { document.onkeydown = e => { if (!sheetEl.hidden || e.metaKey || e.ctrlKey || e.altKey) return; if (e.target.matches && e.target.matches('input,textarea')) { if (e.key === 'Enter' && map.Enter && ['spellIn', 'fixIn'].includes(e.target.id)) { e.preventDefault(); map.Enter(); } return; } const f = map[e.key] || map[e.key.toLowerCase()]; if (f) { e.preventDefault(); kbd(); f(); } }; };
+    // the key under each of the three buttons, by place (← · ↓ · →, as KNOW.keys): with a mouse always; on a tablet drawn
+    // and shown once a keyboard has been used there (kbd above); never on a phone
+    const keyHint = k => !TOUCH ? `<small>${['←', '↓', '→'][k]}</small>` : TABLET.matches ? `<small class="kh" aria-hidden="true">${['←', '↓', '→'][k]}</small>` : '';
     swipeOn(() => swipe);
     // the swipe tip, once; where the zones' first-time guide comes it says this too
     // once per account (08-tips.js: put away on another device, or by seeing the 新手引导 through, it is not said again)
-    if (TOUCH && tipSeen('swipe-tip', 'flow-next-swipe-tip') === false && !(KNOW.tap() && tipSeen('review-zones', 'flow-tap-guide') === false)) { TIPS.mark('swipe-tip'); setTimeout(() => toast(KNOW.side() === 'right' ? '小技巧：右滑「认识」，左滑「不认识」' : '小技巧：左滑「认识」，右滑「不认识」'), 600); }
+    if (TOUCH && tipSeen('swipe-tip', 'flow-next-swipe-tip') === false && !(KNOW.tap() && (tipSeen('review-zones', 'flow-tap-guide') === false || TABLET.matches && tipSeen('review-zones-tablet', 'flow-tap-guide-tablet') === false))) { TIPS.mark('swipe-tip'); setTimeout(() => toast(KNOW.side() === 'right' ? '小技巧：右滑「认识」，左滑「不认识」' : '小技巧：左滑「认识」，右滑「不认识」'), 600); }
     // A saved sentence pattern: the frame's fixed words become gaps in its example, so the front does not give it away.
     const frameCloze = (example, frame) => {
       const fixed = (frame.match(/[A-Za-z']+/g) || []).filter(w => !/^(A|B|C|sb|sth|do|doing|done|adj|n|v|X|Y)$/.test(w)).map(w => w.toLowerCase());
@@ -185,7 +235,7 @@
           ${actions(`<div class="choice">${KNOW.order([['读准了', 'good', 'good'], ['还不稳', '', 'hard'], ['不会读', 'again', 'again']]).map(([t, cls, r]) => `<button class="${cls}" data-self="${r}">${t}</button>`).join('')}</div>`)}`;
       }
       // A question or a sentence to fix has no word to put in the middle of the screen: it starts at the top.
-      view.innerHTML = `${top(c.mode === 'sound')}<div class="review enter${c.mode === 'sound' ? '' : ' q'}">${body}${c.mode === 'sound' ? '' : foot()}</div>`;
+      wideCard(false); view.innerHTML = `${top(c.mode === 'sound')}<div class="review enter${c.mode === 'sound' ? '' : ' q'}">${body}${c.mode === 'sound' ? '' : foot()}</div>`;
       bar(); swipe = null;
       const after = (r, html) => {
         const ms = Date.now() - t0;
@@ -281,9 +331,9 @@
           ${c.kind === 'word' ? `<div class="muted tiny">首字母 ${esc(c.text[0])} · ${c.text.length} 个字母</div>` : ''}`;
         choices = ['想起来了', '有点模糊', '想不起来'];
       }
-      view.innerHTML = `${top(m === 'recognize' || m === 'spell')}<div class="review enter">${body}
+      wideCard(true); view.innerHTML = `${top(m === 'recognize' || m === 'spell')}<div class="review enter">${body}
         ${m === 'spell' ? `<div class="row center"><button class="btn primary" id="check">确定</button><button class="btn ghost" id="giveup">不会</button></div>${foot()}`
-          : actions(`<div class="choice">${KNOW.order(choices.map((t, k) => [t, ['good', '', 'again'][k], ['know', 'fuzzy', 'forgot'][k]])).map(([t, cls, how], k) => `<button class="${cls}" data-claim="${how}">${t}${TOUCH ? '' : `<small>${['←', '↓', '→'][k]}</small>`}</button>`).join('')}</div>`)}</div>`;
+          : actions(`<div class="choice">${KNOW.order(choices.map((t, k) => [t, ['good', '', 'again'][k], ['know', 'fuzzy', 'forgot'][k]])).map(([t, cls, how], k) => `<button class="${cls}" data-claim="${how}">${t}${keyHint(k)}</button>`).join('')}</div>`)}</div>`;
       // 「认识」 moved to the right (2026-11-25): said once to those who reviewed before, so a habit does not answer wrong
       if (m !== 'spell' && first.veteran && seenOld && KNOW.side() === 'right' && tipSeen('know-side', 'flow-know-tip') === false) {
         (view.querySelector('.review .ph') || view.querySelector('.review')).insertAdjacentHTML(view.querySelector('.review .ph') ? 'afterend' : 'afterbegin', `<div class="know-tip" id="knowTip" role="note"><span class="small">「认识」换到右边了，想换回去：我的 → 使用习惯</span><button class="btn small" type="button" id="knowTipOk">知道了</button></div>`);
@@ -315,11 +365,22 @@
     // part's size stood over the answer as a dark panel (the owner's Mac, 2026-11-28, 「worthy」); the buttons stay where
     // they are on both sides (80-flat.css), so the flash stays on the one that was taken
     function flash(btn) {
-      document.querySelectorAll('.zone-flash').forEach(x => x.remove());
+      document.querySelectorAll('.zone-flash, .zone-part').forEach(x => x.remove());
       const f = document.createElement('div'), tone = btn.classList.contains('good') ? 'good' : btn.classList.contains('again') ? 'again' : 'mid', r = btn.getBoundingClientRect();
       if (!r.width || r.bottom <= 0 || r.top >= innerHeight) return;
       f.className = 'zone-flash ' + tone; f.textContent = btn.firstChild.textContent.replace(/，.*$/, ''); f.setAttribute('aria-hidden', 'true');
       Object.assign(f.style, { left: r.left + 'px', width: r.width + 'px', top: r.top + 'px', height: r.height + 'px' });
+      document.body.appendChild(f); setTimeout(() => f.remove(), REDUCED ? 250 : 520);
+    }
+    // on a tablet the part itself lights up too, softly and the whole height between the lines on top and the buttons:
+    // the side the thumb took is seen to be that answer, not only the button far below it
+    function flashPart(card, k, n, btn) {
+      const r = card.getBoundingClientRect(), hd = view.querySelector('.rhead'), ra = card.querySelector('.ractions');
+      const top = Math.max(r.top, hd ? hd.getBoundingClientRect().bottom : 0), bottom = Math.min(innerHeight, ra ? ra.getBoundingClientRect().top : r.bottom);
+      if (bottom - top < 40) return;
+      const f = document.createElement('div'), tone = btn.classList.contains('good') ? 'good' : btn.classList.contains('again') ? 'again' : 'mid';
+      f.className = 'zone-part ' + tone; f.setAttribute('aria-hidden', 'true');
+      Object.assign(f.style, { left: (r.left + r.width * k / n) + 'px', width: (r.width / n) + 'px', top: top + 'px', height: (bottom - top) + 'px' });
       document.body.appendChild(f); setTimeout(() => f.remove(), REDUCED ? 250 : 520);
     }
     let turned = 0;
@@ -327,6 +388,13 @@
       if (!btns.length) return;
       const card = view.querySelector('.review'); if (!card) return;
       card.classList.add('zoned'); turned = Date.now();  // a new card or a turned one: the next 600 ms are not an answer
+      // 平板 (the owner 12-09: 「点右边就是没错，点左边就是记错了」): the card is the whole width, so its thirds reach the
+      // screen's edges, where the thumbs are; a soft strip at each edge says what that side is (不认识 · 认识, then
+      // 记错了 · 没错; mirrored with 「认识」 on the left). Drawn under the taps (pointer-events: none): the tap is the card's.
+      if (TABLET.matches && btns.length > 1 && !card.matches('.q, .vtest')) {  // a word's card (99-zz-tablet.css widens those only)
+        const rail = (b, side) => `<div class="zrail ${side} ${b.classList.contains('good') ? 'good' : b.classList.contains('again') ? 'again' : 'mid'}" aria-hidden="true"><span>${esc(b.firstChild.textContent)}</span></div>`;
+        card.insertAdjacentHTML('beforeend', rail(btns[0], 'zl') + rail(btns[btns.length - 1], 'zr'));
+      }
       const skip = '.tapsay,#sayW,[data-exp],a,button,input,summary,details,.ractions,.know-tip,.rhead,.rvoice,.sheet';
       let down = null;
       view.onpointerdown = e => { down = [e.clientX, e.clientY]; };
@@ -334,27 +402,33 @@
         const d = down; down = null;
         if (!card.isConnected) { view.onclick = view.onpointerdown = null; return; }  // the card is gone (rated, the round over)
         if (Date.now() - turned < 600 || Date.now() - SCROLLED < 300) return;  // a double tap, or the tap that ends a scroll
-        const g = card.querySelector('.zone-guide'); if (g) { g.remove(); return; }  // the first tap puts the guide away, answers nothing
+        const g = card.querySelector('.zone-guide'); if (g) { g.remove(); card.classList.remove('guiding'); return; }  // the first tap puts the guide away, answers nothing
         if (e.target.closest(skip) || !d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 10 || Date.now() - SWIPED < 350) return;
         const r = card.getBoundingClientRect(), n = btns.length;
         const k = Math.min(n - 1, Math.max(0, Math.floor((e.clientX - r.left) / (r.width / n))));
-        flash(btns[k]); btns[k].click();
+        flash(btns[k]); if (TABLET.matches) flashPart(card, k, n, btns[k]); btns[k].click();
       };
       // the first time on each side: its parts drawn over the card, a tap puts it away (and answers nothing); once per
       // account (08-tips.js), so another phone does not draw it again
-      const tip = back ? 'review-zones-back' : 'review-zones', local = back ? 'flow-tap-guide-back' : 'flow-tap-guide';
+      // a tablet's front has its own, once on that tablet even where a phone has shown the phone's: the whole screen is
+      // the three parts there, and a keyboard may be on it
+      const tab = !back && TABLET.matches && btns.length === 3;
+      const tip = tab ? 'review-zones-tablet' : back ? 'review-zones-back' : 'review-zones', local = tab ? 'flow-tap-guide-tablet' : back ? 'flow-tap-guide-back' : 'flow-tap-guide';
       const draw = () => {
         if (!card.isConnected || card.querySelector('.know-tip, #zoneGuide')) return;
         const swipe = KNOW.side() === 'right' ? ['右滑', '左滑'] : ['左滑', '右滑'];
-        const say = !back ? `点左、中、右也能作答，和下面的按钮一样；也可以${swipe[0]}「认识」，${swipe[1]}「不认识」。点单词只是播放。点一下收起`
+        const lab = b => b.firstChild.textContent;
+        const say = tab ? `整个屏幕分左、中、右三块，和下面的按钮一样：点左边是「${lab(btns[0])}」，点右边是「${lab(btns[2])}」，中间是「${lab(btns[1])}」，翻面后也一样。也可以左右滑；接了键盘按 ← ↓ → 或空格。点单词只是播放。点一下收起`
+          : !back ? `点左、中、右也能作答，和下面的按钮一样；也可以${swipe[0]}「认识」，${swipe[1]}「不认识」。点单词只是播放。点一下收起`
           : `翻面也是这三块：${swipe[0]}或点${KNOW.side() === 'right' ? '右' : '左'}边是没错，另一边是记错了，中间是模糊。翻面前选的那个加了框${TOUCH ? '' : '，回车或空格就是它'}。点一下收起`;  // no keys on a phone
         card.insertAdjacentHTML('beforeend', `<div class="zone-guide n${btns.length}" id="zoneGuide" aria-hidden="true">${btns.map(b => `<span>${esc(b.firstChild.textContent)}</span>`).join('')}<p>${say}</p></div>`);
         const gd = document.getElementById('zoneGuide'), ra = card.querySelector('.ractions');
+        card.classList.add('guiding');  // a tablet's edge strips wait under it (99-zz-tablet.css)
         toastEl.classList.add('up');  // a toast already showing (没有放出声音) moves off the guide's text
         if (ra) gd.style.bottom = (card.getBoundingClientRect().bottom - ra.getBoundingClientRect().top) + 'px';  // the buttons stay in view below it
         // shown once: seen now. It lets taps through (pointer-events: none), so the word still plays and the buttons answer;
         // a tap on the page itself only puts it away (above)
-        TIPS.mark(tip); TIPS.mark('swipe-tip');
+        TIPS.mark(tip); TIPS.mark('swipe-tip'); if (tab) TIPS.mark('review-zones');  // the tablet's says what the phone's does
       };
       // not known on this phone yet (a new device): drawn over the card, it can come when the answer does without moving
       // anything; known: now or never
@@ -366,8 +440,9 @@
       view.querySelectorAll('#sayW, .review .tapsay').forEach(b => { b.onclick = () => CLIP.word(c); });
     }
     function answerHTML() {
-      if (!detailed()) return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}
-        ${c.meaning ? `<div class="mean-a" data-zh>${meanAiHTML(c, true)}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c)}${rootsHTML(c)}${examplesHTML({ ...c, examples: (c.examples || []).slice(0, 2) })}`;
+      // 简洁: a word without a picture or an animation gets more of its roots and a few collocations in that room
+      if (!detailed()) { const pic = picHTML(c); return `${wordHTML()}${pic || picNudgeHTML(c, wrongHere)}
+        ${c.meaning ? `<div class="mean-a" data-zh>${meanAiHTML(c, true)}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c)}${wordRootsHTML(c, !pic)}${examplesHTML({ ...c, examples: (c.examples || []).slice(0, 2) })}${pic ? '' : moreHTML(c, 2, false, true)}`; }
       // 详细 (B9's sheet, words-modes/): the meaning by part of speech, the roots, the examples as many as 简洁 shows (two)
       // and the rest one tap away, the confusable group (词汇辨析) with how to tell them apart, a grey line of how well it is held
       const senses = s => s.split(/；|;/).map(x => x.trim()).filter(Boolean);
@@ -375,10 +450,10 @@
       const pos = senses(c.meaning || '').map((x, k) => { const m = x.match(/^([a-z]+\.)\s*(.*)$/), t = k === aiN - 1 ? ' ' + aiTag() : '';
         return m ? `<b>${esc(m[1])}</b><span>${esc(m[2])}${t}</span>` : `<span class="all">${esc(x)}${t}</span>`; }).join('');  // a grid: the 词性 column as wide as its widest (B9, r36 audit)
       const g = (c.confuse || [])[0], n = (c.context ? 1 : 0) + (c.examples || []).length, open = 2;
-      return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}${pos ? `<div class="mean-a mean-pos" data-zh>${pos}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c)}${rootsHTML(c)}
+      return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}${pos ? `<div class="mean-a mean-pos" data-zh>${pos}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c)}${wordRootsHTML(c, true)}
         <div class="ex-wrap${n > open ? ' fold' : ''}">${examplesHTML(c)}${n > open ? `<button class="ex-more" type="button" id="exMore">再看 ${n - open} 句 ⌄</button>` : ''}</div>
         ${g ? `<details class="conf-wrap"><summary class="conf-line"><span>易混：${g.words.map(w => `<b>${esc(w)}</b>`).join(' / ')}</span><span class="how">怎么区分 ›</span></summary><p class="small" data-zh>${esc(g.how)}</p></details>` : ''}
-        ${extrasHTML(c)}
+        ${moreHTML(c, 3, true)}${extrasHTML(c)}
         <div class="mem-line">${esc(memLine())}</div>`;
     }
     // 简洁 / 详细 for this card (KNOW.view): words only, new words and reviews apart; the switch at the top changes it for
@@ -417,9 +492,9 @@
       const right = how === 'forgot' ? '其实认识' : '没错';
       const want = { know: 'good', fuzzy: 'hard', forgot: 'again' }[how];
       const next = KNOW.order([[right, 'good', 'good'], ['模糊', 'hard', ''], [how === 'forgot' ? '不认识' : '记错了', 'again', 'again']]);
-      view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}
-        ${actions(`<div class="choice">${next.map(([t, r, cls], k) => `<button class="${cls}${r === want ? ' def' : ''}" data-rate="${r}"${r === want ? ' aria-describedby="defNote"' : ''}>${t}${TOUCH ? '' : `<small>${['←', '↓', '→'][k]}</small>`}</button>`).join('')}</div><span class="sr-only" id="defNote">翻面前选的就是这一个，回车或空格就是它</span>`)}</div>`;
-      bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable();
+      wideCard(true); view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}
+        ${actions(`<div class="choice">${next.map(([t, r, cls], k) => `<button class="${cls}${r === want ? ' def' : ''}" data-rate="${r}"${r === want ? ' aria-describedby="defNote"' : ''}>${t}${keyHint(k)}</button>`).join('')}</div><span class="sr-only" id="defNote">翻面前选的就是这一个，回车或空格就是它</span>`)}</div>`;
+      bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable(); tabSplit();
       const em = document.getElementById('exMore'); if (em) em.onclick = () => { em.closest('.ex-wrap').classList.remove('fold'); em.remove(); };
       if (!quiet && c.mode !== 'recognize') CLIP.word(c);
       view.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => rate(b.dataset.rate, ms));
@@ -435,9 +510,9 @@
       const r = !got ? 'again' : got === want ? 'good' : (want.length > 4 && dist(got, want) === 1) ? 'hard' : 'again';
       wrongHere = r === 'again';
       const msg = r === 'good' ? '<div class="ok">✓ 拼对了</div>' : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
-      view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go">下一个</button></div>')}</div>`;
+      wideCard(true); view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go">下一个</button></div>')}</div>`;
       const ph = view.querySelector('.open-card .ph'); if (ph && msg) ph.insertAdjacentHTML('afterend', msg);  // under the word: the word keeps its place
-      bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable(); CLIP.word(c);
+      bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable(); tabSplit(); CLIP.word(c);
       const em = document.getElementById('exMore'); if (em) em.onclick = () => { em.closest('.ex-wrap').classList.remove('fold'); em.remove(); };
       document.getElementById('go').onclick = () => rate(r, ms); keys({ Enter: () => rate(r, ms), ' ': () => rate(r, ms) });
       onSwipe(...KNOW.swipe(() => rate(r, ms), null));
@@ -556,7 +631,7 @@
       const rated = tally.again + tally.hard + tally.good + tally.easy, mins = Math.max(1, Math.round((Date.now() - started) / 60000));
       const tmrN = [...missed.values()].filter(Boolean).length, soonN = missed.size - tmrN;
       const missLine = !missed.size ? '' : `忘了的 ${soonN ? `${soonN} 个过一会儿再来` : ''}${soonN && tmrN ? '，' : ''}${tmrN ? `${tmrN} 个明天再来` : ''}：忘了再想起来，正是记牢的过程。`;
-      view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">这一轮复习了 ${doneIds.size} 个</h2>
+      wideCard(false); view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">这一轮复习了 ${doneIds.size} 个</h2>
         <p class="small rsum">用时约 ${mins} 分钟${rated ? ` · 记住了 ${Math.round((tally.good + tally.easy) / rated * 100)}%` : ''}<span id="tmr"></span></p>${doneN > doneIds.size ? `<p class="muted tiny">共作答 ${doneN} 次，其中 ${doneN - doneIds.size} 次是再巩固</p>` : ''}
         <p class="muted small">记得 ${tally.good + tally.easy} · 模糊 ${tally.hard} · 忘了 ${tally.again}${tally.known ? ' · 熟知 ' + tally.known : ''}。</p>
         <p class="small cheer">${tally.good + tally.easy ? `记得的都往后推了${farthest > 1 ? `，最远的要 ${farthest} 天后才再见` : ''}。` : ''}${missLine || (!tally.again && tally.good + tally.easy ? '这一轮全都记得，很稳。' : '')}</p>

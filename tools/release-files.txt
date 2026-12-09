@@ -200,6 +200,7 @@ flow/corpus_data/v5/work.C1.5.json
 flow/corpus_data/v5/work.C1.json
 flow/corpus_data/voice-eval.json
 flow/corpus_data/word-anim.json
+flow/corpus_data/word-more.tsv
 flow/corpus_data/word-tile-roots.json
 flow/corpus_data/wordbooks-open.json
 flow/corpus_data/wordbooks.json
@@ -402,6 +403,7 @@ flow/tests/test_css_vars.py
 flow/tests/test_daily_knowledge.py
 flow/tests/test_daily_line.py
 flow/tests/test_daily_pause.py
+flow/tests/test_dialog_stream.py
 flow/tests/test_dictation.py
 flow/tests/test_evidence.py
 flow/tests/test_exam_mistakes.py
@@ -492,6 +494,8 @@ flow/tests/test_word_extras.py
 flow/tests/test_word_extras_card.py
 flow/tests/test_word_images.py
 flow/tests/test_word_lookup.py
+flow/tests/test_word_meets.py
+flow/tests/test_word_more.py
 flow/tests/test_wordbook_registry.py
 flow/tests/test_wordbooks.py
 flow/tests/test_wordbooks_open.py
@@ -522,6 +526,7 @@ tools/build_ecdict_subset.py
 tools/build_open_wordbooks.py
 tools/build_tile_roots.py
 tools/build_word_anim.py
+tools/build_word_more.py
 tools/build_wordbooks.py
 tools/corpus_validate.py
 tools/flow-pull-rollback.sh
