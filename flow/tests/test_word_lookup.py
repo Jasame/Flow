@@ -239,6 +239,18 @@ class SenseTests(AiTests):
         o = self.sense('put', s, answer={**SENSE, 'phrase': 'Put', 'note': ''})[0]
         self.assertEqual((o['sense']['phrase'], o['sense']['note']), ('', ''))  # the word alone is no phrase; an empty note passes
 
+    def test_small_slips_in_a_right_answer_are_tidied_not_thrown_away(self):
+        # B7 2026-12-09 (ai_eval sense-run-company 6 of 6, sense-injection 2 of 6 502'd): 「v」 for 「v.」, and a phrase written
+        # shorter than the sentence has it, with the meaning right
+        s = 'Her mother has run a small restaurant in Hangzhou for twenty years.'
+        o, code = self.sense('run', s, answer={'sense': '经营', 'pos': 'v', 'phrase': '', 'note': ''})
+        self.assertEqual((code, o['sense']['pos']), (200, 'v.'))
+        o, code = self.sense('run', s, answer={'sense': '经营', 'pos': 'v.', 'phrase': 'run a restaurant', 'note': ''})
+        self.assertEqual((code, o['sense']['sense'], o['sense']['phrase']), (200, '经营', ''))
+        self.assertEqual(self.sense('run', s, answer={'sense': '经营', 'pos': 'verb', 'phrase': '', 'note': ''})[1], 502)
+        self.assertEqual(self.sense('run', s, answer={'sense': '经营', 'pos': 'v.', 'phrase': 'run a hotel', 'note': ''})[1], 502)  # not the sentence's words
+        self.assertEqual(self.sense('run', s, answer={'sense': '经营', 'pos': 'v.', 'phrase': 'restaurant run', 'note': ''})[1], 502)  # not in order
+
     def test_thirty_a_day_and_the_site_line(self):
         day = wl._day(time.time())
         self.c.execute('INSERT INTO next_lookup_sense_use(user_id, day, n) VALUES(1, ?, 30)', (day,)); self.c.commit()
