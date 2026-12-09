@@ -2437,3 +2437,10 @@
   - #803 平板第 5 批：练习三列、能力左图右表、我的左边列表右边一栏（今日和计划、开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48386281921
+
+### b297 · 2026-12-10 03:42
+- main `7ed713a`，构建 `a83ee2b`
+- 新合并的 PR（自 b296 起）：
+  - #809 跟读：AI 先答完时，结果再多等本地分最多 1 秒（测试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；e2e 176/176，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48388796321
