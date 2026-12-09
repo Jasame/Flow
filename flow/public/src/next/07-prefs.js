@@ -22,10 +22,18 @@
     // 中文辅助 (PRODUCT-CHANGES 3): each sentence's Chinese under it on 听 and 读, AI 讲解 and 情景对话 in Chinese first
     zh: { get: () => { try { const v = localStorage.getItem('flow-zh-help'); return v ? (v === '1' ? 'on' : 'off') : null; } catch (e) { return null; } },
           put: v => { try { localStorage.setItem('flow-zh-help', v === 'on' ? '1' : '0'); } catch (e) { /* private mode */ } } },
+    // 单词插图 (the 内测版, B2 2026-12-09): on until switched off
+    pic: { get: () => { try { const v = localStorage.getItem('flow-word-pic'); return v ? (v === '1' ? 'on' : 'off') : null; } catch (e) { return null; } },
+           put: v => { try { localStorage.setItem('flow-word-pic', v === 'on' ? '1' : '0'); } catch (e) { /* private mode */ } } },
   };
   // 中文辅助: on when chosen (「我是零基础，从头开始」, or 我的 → 使用习惯); off until then
   const zhHelp = () => PREF_IO.zh.get() === 'on';
   function setZhHelp(on) { PREF_IO.zh.put(on ? 'on' : 'off'); prefSave('zh', on ? 'on' : 'off'); }
+  // 单词插图: where the site has them (the 内测版: session.word_img, vocab_service.images_on) and the learner has not
+  // switched them off (我的 → 使用习惯; default on, D2)
+  const picHere = () => !!(S.home && S.home.session && S.home.session.word_img);
+  const picOn = () => picHere() && PREF_IO.pic.get() !== 'off';
+  function setPic(on) { PREF_IO.pic.put(on ? 'on' : 'off'); prefSave('pic', on ? 'on' : 'off'); }
   // one choice made on this device: kept with the account too (a guest: here only, handed over after signing in)
   function prefSave(key, value) {
     if (S.user && S.home && S.home.profile) {

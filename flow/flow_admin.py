@@ -45,7 +45,7 @@ VIEWER_GET = {'/me', '/overview', '/learning', '/survey/definition', '/survey/su
               '/funnel', '/cohorts', '/content', '/books', '/ai', '/ai/samples', '/tasks', '/announcements'}
 ADMIN_GET = {'/users', '/survey/responses', '/survey/export.csv', '/errors', '/log', '/feedback', '/feedback/image',
              '/learners', '/learner', '/export/learners.csv', '/export/materials.csv', '/export/ai.csv',
-             '/classes', '/class', '/export/classes.csv', '/teacher-links', '/beta-invites', '/beta-tests', '/ai-people', '/word-extras', '/lookup-flagged'}
+             '/classes', '/class', '/export/classes.csv', '/teacher-links', '/beta-invites', '/beta-tests', '/ai-people', '/word-extras', '/lookup-flagged', '/word-images'}
 CSV_EXPORTS = {'/export/learners.csv': ('learners', '学员'), '/export/materials.csv': ('materials', '材料'), '/export/ai.csv': ('ai', 'AI 用量'),
                '/export/classes.csv': ('classes', '班级试用人次')}
 ROLE_LABEL = {'admin': '管理员', 'viewer': '只看数据', 'system': '自动'}  # system: the site itself (privacy_service.purge_paused)
@@ -125,6 +125,42 @@ def word_extras_post(c, path, data, op, who):
         return {'error': '这一条不是在后台下架的（是审稿时就藏起来的），不能在这里放回'}, 409
     log_action(c, op, 'extra-up', target)
     return {'ok': True, 'changed': True}, 200
+
+
+IMG_WHY_LABEL = {'wrong': '画的不是这个词', 'unclear': '看不出画的是什么', 'upsetting': '让人不舒服', 'other': '其他'}
+
+
+def word_images_list(c, days):
+    """GET /word-images?days=7|30|0 (管理员 only): 单词插图 learners marked 「这张图不合适」, most learners first, the reasons
+    counted, the last notes, no names (vocab_service.image_reports); taken-down ones say so and can go back."""
+    import vocab_service as vs
+    vs.schema(c)
+    days = 30 if str(days) == '30' else 0 if str(days) == '0' else 7
+    rows = vs.image_reports(c, time.time() - days * 86400 if days else None)
+    for r in rows:
+        r['why_label'] = {IMG_WHY_LABEL.get(k, k): n for k, n in r['why'].items()}
+    return {'days': days, 'items': rows}
+
+
+def word_images_post(c, path, data, op, who):
+    """POST /word-images/take-down {w, why} (hidden for everyone, the file stays) and /word-images/put-back {w}, logged."""
+    import vocab_service as vs
+    vs.schema(c)
+    norm = data.get('w')
+    if not isinstance(norm, str) or not vs.IMG_NAME.fullmatch(norm):
+        return {'error': '参数不正确'}, 400
+    if path.endswith('take-down'):
+        why = re.sub(r'\s+', ' ', str(data.get('why') or '')).strip()
+        if not why or len(why) > 120:
+            return {'error': '写一句为什么下架（120 字以内）', 'field': 'why'}, 400
+        if not vs.image_take_down(c, norm, why, who):
+            return {'error': '这张图已经下架了'}, 409
+        log_action(c, op, 'image-down', norm, why)
+        return {'ok': True}, 200
+    if not vs.image_put_back(c, norm):
+        return {'error': '这张图没有下架'}, 409
+    log_action(c, op, 'image-up', norm)
+    return {'ok': True}, 200
 
 
 def harmony_link(c, admin):
@@ -207,7 +243,7 @@ ACTION_LABEL = {'reset-link': '生成重设密码链接', 'survey-hide': '隐藏
                 'class-create': '新建班级', 'class-rename': '班级改名', 'class-teacher': '换班级老师', 'class-code': '换邀请码',
                 'class-stop': '停用班级', 'class-start': '重新启用班级',
                 'teacher-link': '生成老师注册链接', 'teacher-link-revoke': '作废老师注册链接',
-                'invite-create': '生成内测版邀请码', 'harmony-link': '改鸿蒙内测邀请码', 'ai-quota': '调整 AI 额度', 'extra-down': '下架单词搭配', 'extra-up': '放回单词搭配', 'ai-quota-clear': '恢复普通 AI 额度', 'invite-revoke': '作废内测版邀请码',
+                'invite-create': '生成内测版邀请码', 'harmony-link': '改鸿蒙内测邀请码', 'ai-quota': '调整 AI 额度', 'extra-down': '下架单词搭配', 'extra-up': '放回单词搭配', 'image-down': '下架单词插图', 'image-up': '放回单词插图', 'ai-quota-clear': '恢复普通 AI 额度', 'invite-revoke': '作废内测版邀请码',
                 'test-account': '造测试账号', 'test-reset': '重置测试数据（删掉全部测试账号）',
                 'ai-routes': '改任务用的模型', 'ai-budget': '改 AI 预算和评测', 'ai-redo': '让 AI 重写一条内容',
                 'account-purge': '删除暂停满 30 天的账号', 'account-purge-report': '暂停满 30 天的账号（只报告，没删）',
@@ -517,6 +553,8 @@ def console_get(c, path, one, op):
         return cd.ai_people(c)
     if path == '/word-extras':
         return word_extras_list(c, one('days', '7'))
+    if path == '/word-images':  # 单词插图，学员点了「这张图不合适」的 (vocab_service, B2)
+        return word_images_list(c, one('days', '7'))
     if path == '/lookup-flagged':  # 查词的 AI 解释，学员点了「这条不对」先撤下的 (word_lookup, B7 每周看)
         wl = __import__('word_lookup')
         senses = wl.flagged_senses(c)  # 「这个词在这句里」 ones, by key; + the text's title for the console
@@ -643,6 +681,8 @@ def console_post(c, path, data, op):
     # 单词搭配反馈 (word_extras, B7; B2's 「这条不对」): a row learners marked is taken down for everyone, or put back
     if path in ('/word-extras/take-down', '/word-extras/put-back'):
         return word_extras_post(c, path, data, op, who)
+    if path in ('/word-images/take-down', '/word-images/put-back'):  # 单词插图: down for everyone, or back
+        return word_images_post(c, path, data, op, who)
     if path in ('/lookup-flagged/put-back', '/lookup-flagged/delete'):  # 查词: back on, or deleted to be written again
         wl = __import__('word_lookup')
         if data.get('key'):  # 「这个词在这句里」: by its key, as /lookup-flagged lists it
@@ -778,7 +818,7 @@ class AdminHandler(BaseHTTPRequestHandler):
                     return self._send(got)
                 if path == '/ai/samples':
                     return self._send(*__import__('console_data').ai_samples(c, one('kind'), int(one('n', '5') or 5)))
-                if path in ('/funnel', '/cohorts', '/content', '/books', '/ai', '/tasks', '/announcements', '/learners', '/classes', '/teacher-links', '/beta-invites', '/beta-tests', '/ai-people', '/word-extras'):
+                if path in ('/funnel', '/cohorts', '/content', '/books', '/ai', '/tasks', '/announcements', '/learners', '/classes', '/teacher-links', '/beta-invites', '/beta-tests', '/ai-people', '/word-extras', '/lookup-flagged', '/word-images'):
                     return self._send(console_get(c, path, one, op))
                 if path in CSV_EXPORTS:
                     import console_data as cd
