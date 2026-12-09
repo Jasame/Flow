@@ -99,23 +99,41 @@
   }
   function lookupMissing(out, o) {
     const near = o.near || [];
+    // the AI's explanation first, the near spellings under it: a slip of the keys is one tap away (the owner 12-09)
+    const auto = o.ai_auto && S.user && !o.ai;
     out.innerHTML = `<section class="card lk-card stack-s"><p>词典里没有「${esc(o.q)}」。</p>
-        ${near.length ? `<p class="small">你是不是要找：</p><div class="lk-list">${near.map(lookupRow).join('')}</div>` : ''}
-        <div id="lkAi" class="stack-s"></div></section>`;
+        ${auto ? '<div id="lkAi" class="stack-s"></div>' : ''}
+        ${near.length ? `<p class="small">${auto ? '是不是拼错了？你要找的可能是：' : '你是不是要找：'}</p><div class="lk-list">${near.map(lookupRow).join('')}</div>` : ''}
+        ${auto ? '' : '<div id="lkAi" class="stack-s"></div>'}</section>`;
     const box = document.getElementById('lkAi');
     if (o.ai && o.ai.held) { box.innerHTML = '<p class="small muted">这个词的 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
     if (o.ai) { lookupAi(box, o, o.ai); return; }
     if (!o.ai_ok) return;
-    box.innerHTML = `<button class="btn" type="button" id="lkAsk">${near.length ? '都不是，' : ''}让 AI 解释</button><p class="tiny muted">只把这个词发给 AI；解释给所有人共用。</p>`;
-    document.getElementById('lkAsk').onclick = async ev => {
-      if (!S.user) return needLogin('登录后可以让 AI 解释词典里没有的词。');
-      const b = ev.currentTarget; b.disabled = true; b.innerHTML = '<span class="spin"></span> AI 正在解释…';
+    const button = note => {
+      box.innerHTML = `<button class="btn" type="button" id="lkAsk">${near.length && !auto ? '都不是，' : ''}让 AI 解释</button><p class="tiny muted">${note || '只把这个词发给 AI；解释给所有人共用。'}</p>`;
+      document.getElementById('lkAsk').onclick = ev => {
+        if (!S.user) return needLogin('登录后可以让 AI 解释词典里没有的词。');
+        const b = ev.currentTarget; b.disabled = true; b.innerHTML = '<span class="spin"></span> AI 正在解释…';
+        ask(e => { b.disabled = false; b.textContent = '让 AI 解释'; if (e.code !== 'guardian') toast(e.message); });
+      };
+    };
+    const tok = lookupView.tok;
+    async function ask(failed) {
       try {
         const r = await api('/api/next/lookup/ai', { q: o.q });
+        if (lookupView.tok !== tok || !document.body.contains(box)) return;  // another look-up since
         if (r.held) { box.innerHTML = '<p class="small muted">这个词的 AI 解释有人报错，正在复核，先不显示。</p>'; return; }
         lookupAi(box, o, r.ai);
-      } catch (e) { b.disabled = false; b.textContent = '让 AI 解释'; if (e.code !== 'guardian') toast(e.message); }
-    };
+      } catch (e) { if (lookupView.tok === tok && document.body.contains(box)) failed(e); }
+    }
+    // Asked by itself (the owner 12-09): this page opens only from 查 / Enter, a word tapped or a link, never while typing.
+    // Today's 20 used up, or anything else in the way: the button again, with why.
+    if (auto) {
+      box.innerHTML = '<p class="small muted"><span class="spin"></span> 正在请 AI 解释…</p>';
+      ask(e => button(e.code === 'lookup_day' ? '今天的 AI 解释次数用完了，明天可以再点这里。' : ''));
+      return;
+    }
+    button();
   }
   function lookupAi(box, o, ai) {
     if (!ai.known) {

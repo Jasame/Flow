@@ -224,6 +224,8 @@
     '「{x}」是 {x} 的变形。': '“{1}” is a form of {2}.', '容易和它混：': 'Easily confused: ',
     '词典里没有「{x}」。': '“{1}” is not in the dictionary.', '你是不是要找：': 'Did you mean:',
     '这个词的 AI 解释有人报错，正在复核，先不显示。': 'Someone reported the AI explanation of this word as wrong. It is hidden while we check it.',
+    '正在请 AI 解释…': 'Asking AI to explain…', '是不是拼错了？你要找的可能是：': 'A typo? You may have meant:',
+    '今天的 AI 解释次数用完了，明天可以再点这里。': "Today's AI explanations are used up. Tap here again tomorrow.",
     '让 AI 解释': 'Ask AI to explain', '都不是，让 AI 解释': 'None of these: ask AI', '只把这个词发给 AI；解释给所有人共用。': 'Only this word is sent to AI; the explanation is shared with everyone.',
     '登录后可以让 AI 解释词典里没有的词。': 'Sign in to have AI explain words the dictionary lacks.', 'AI 正在解释…': 'AI is explaining…',
     'AI 认为这可能不是英语里常用的词或词组。': 'AI thinks this may not be a word or phrase used in English.', 'AI 解释': 'AI explanation',
