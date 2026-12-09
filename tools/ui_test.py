@@ -2931,6 +2931,10 @@ def slow_check(browser):
         pg.click('#sheet #psFollow'); pg.click('#sheet #psAll')
         st = pg.evaluate("[document.querySelector('#sheet #psFollow').getAttribute('aria-pressed'), document.querySelector('#sheet #psAll').getAttribute('aria-pressed'), document.querySelector('#sheet [data-gap=\"-1\"]').getAttribute('aria-pressed')]")
         check(dev, '内测版: the 跟读 switch is 句后 「留时间跟说」, 整篇 is on', st == ['true', 'true', 'true'], st)
+        fx = pg.evaluate("[...document.querySelectorAll('#sheet .follow-more')].every(e => !e.hidden) && !!document.querySelector('#sheet #psRec') && document.querySelector('#sheet [data-fx=\"1.5\"]').getAttribute('aria-pressed')")
+        pg.click('#sheet [data-fx="2"]'); pg.wait_for_timeout(100)
+        bar = pg.evaluate("[document.querySelector('#lsFollow').getAttribute('aria-pressed'), document.querySelector('#lsFollowSay').textContent, document.querySelector('#sheet [data-fx=\"2\"]').getAttribute('aria-pressed')]")
+        check(dev, '内测版: 跟读模式 shows 停多久 (1.5 倍 first) and 录下来回放; 2 倍 is said under the text', fx == 'true' and bar[0] == 'true' and '2 倍' in bar[1] and bar[2] == 'true', (fx, bar))
         pg.click('#psDone'); pg.wait_for_timeout(300)
         pg.click('#mpNext'); pg.wait_for_timeout(500)  # 下一句: reading sentence 2
         pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psA', timeout=4000); pg.click('#sheet #psA'); pg.wait_for_timeout(300)
@@ -2942,6 +2946,15 @@ def slow_check(browser):
         pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet #psAbOff', timeout=4000); pg.click('#sheet #psAbOff'); pg.wait_for_timeout(400)
         mark = pg.evaluate("(() => { const e = document.querySelector('.mini-player .mp-top .one'); return e ? e.hidden : null; })()")
         check(dev, '内测版: 取消 takes the stretch loop away', mark is not False, mark)
+        # 跟读 (the learner's ask 2026-12-09): 读's button opens 精听 with 跟读模式 on; 练习 → 跟读 offers the text again
+        pg.evaluate("(() => { const l = JSON.parse(localStorage.getItem('flow-next-loop') || '{}'); l.gap = 0; localStorage.setItem('flow-next-loop', JSON.stringify(l)); })()")
+        pg.goto(BASE + f'/#/m/{PID}/read'); pg.wait_for_selector('#toFollow', timeout=8000); pg.click('#toFollow'); pg.wait_for_selector('#lsFollow', timeout=8000)
+        on = pg.evaluate("document.querySelector('#lsFollow').getAttribute('aria-pressed')")
+        check(dev, '内测版: 读 has 「跟读」, and it opens 精听 with 跟读模式 on', on == 'true' and pg.url.endswith('/listen/follow'), (on, pg.url))
+        pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href="#/follow"]', timeout=8000); pg.click('.pc-row[href="#/follow"]')
+        pg.wait_for_selector('#flList .mrow, #flList p', timeout=8000); pg.wait_for_timeout(1500)
+        got = pg.evaluate("[!!document.querySelector('[data-tap=\"follow-last\"][href$=\"/listen/follow\"]'), document.querySelectorAll('#flList .mrow').length]")
+        check(dev, '内测版: 练习 → 跟读 has 「接着上次」 and texts to pick', got[0] and got[1] > 0, got)
         check(dev, '内测版: no script errors', not errors, errors[:3])
         ctx.close()
 

@@ -109,3 +109,11 @@ details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow
   .mini-player .close{color:inherit}
 }
 .mini-player .ai-voice-note[hidden]{display:none}  /* the browser's own voice: not 「AI 合成」 */
+/* 跟读模式 (内测版, 2026-12-09): the chip under the text, 读's 跟读 button, the 跟读 tab's way to it, the sentence being recorded */
+.follow-row{gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.follow-row .chip{display:inline-flex;align-items:center;gap:4px}
+.follow-row .fi,.read-tools #toFollow .fi,.sh-follow .fi{width:15px;height:15px;color:currentColor}
+.read-tools #toFollow,.sh-follow{display:inline-flex;align-items:center;gap:4px}
+.sh-follow{margin:4px 0 8px}
+.lines .line.rec-now>.icon-btn{background:var(--fill);box-shadow:0 0 0 4px var(--green-line),0 0 0 8px var(--green-soft)}
+.fl-more{display:inline-block;margin:8px 0 4px}
