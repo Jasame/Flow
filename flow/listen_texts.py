@@ -118,15 +118,18 @@ def due_words(c, uid, day, n=MAX_WORDS):
     (c, uid, n, now) once it is there, else picked here the same way (read only). Single words with a meaning only."""
     vs = __import__('vocab_service')
     when = _day_end(day) - 1
-    if hasattr(vs, 'due_for_encounter'):
-        got = [x for x in vs.due_for_encounter(c, uid, n=n, now=when) or [] if isinstance(x, dict)]
-    else:
-        got = [{'card': r['id'], 'text': r['norm'], 'meaning': r['meaning'], 'kind': 'word'} for r in c.execute(
-            "SELECT id, norm, meaning FROM next_cards WHERE user_id=? AND known=0 AND state='review' AND kind='word' "
-            "AND COALESCE(source,'')<>'mistake' AND meaning<>'' AND due<? ORDER BY due, id LIMIT ?", (uid, when, n * 3))]
+    pick = getattr(vs, 'due_for_encounter', None) or pick_here
+    got = [x for x in pick(c, uid, n=n, now=when) or [] if isinstance(x, dict)]
     out = [{'card': x['card'], 'text': str(x.get('text') or '').lower().strip(), 'meaning': str(x.get('meaning') or ''), 'kind': 'word'}
            for x in got if type(x.get('card')) is int and x.get('kind', 'word') == 'word']
     return [x for x in out if re.fullmatch(r'[a-z]+', x['text']) and x['meaning']][:n]
+
+
+def pick_here(c, uid, n=MAX_WORDS, now=None):
+    """Until B2's due_for_encounter is there: word cards in review due by then, the longest due first (read only)."""
+    return [{'card': r['id'], 'text': r['norm'], 'meaning': r['meaning'], 'kind': 'word'} for r in c.execute(
+        "SELECT id, norm, meaning FROM next_cards WHERE user_id=? AND known=0 AND state='review' AND kind='word' "
+        "AND COALESCE(source,'')<>'mistake' AND meaning<>'' AND due<? ORDER BY due, id LIMIT ?", (uid, now or time.time(), n * 3))]
 
 
 def known_words(c, uid):

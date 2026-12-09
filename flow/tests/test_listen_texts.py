@@ -42,7 +42,9 @@ class Case(unittest.TestCase):
         self.env = {'FLOW_CHANNEL': 'beta', 'FLOW_COOKIE_SECURE': '0', 'FLOW_MEDIA_BASE': '', 'FLOW_KOKORO_DIR': str(root / 'kokoro'),
                     'FLOW_LISTEN_TEXTS': ''}
         self.patches = [patch.object(app, 'DB', root / 't.db'), patch.object(app, 'DATA', root / 'data'),
-                        patch.object(nx, 'AUDIO_DIR', root / 'audio'), patch.dict(os.environ, self.env)]
+                        patch.object(nx, 'AUDIO_DIR', root / 'audio'), patch.dict(os.environ, self.env),
+                        # the cards here have no review history: picked by the simple rule (B2's picker has tests of its own)
+                        patch.object(vs, 'due_for_encounter', lt.pick_here, create=True)]
         for p in self.patches:
             p.start()
         nx.phase1_use('')
@@ -114,16 +116,20 @@ class TableAndWords(Case):
         self.assertEqual(self.c.execute('PRAGMA foreign_keys').fetchone()[0], 1)  # app.db: B2's ON DELETE CASCADE works there
 
     def test_due_review_words_only_and_fewer_than_three_is_no_script(self):
-        self.card(1, 'later', '以后', due=NIGHT + 5 * 86400)
-        self.card(1, 'fresh', '新的', state='new')
-        self.card(1, 'kick off', '开始')
-        got = lt.due_words(self.c, 1, DAY)
-        self.assertEqual([x['text'] for x in got], ['coach', 'injury', 'recover'])
-        self.assertEqual(set(got[0]), {'card', 'text', 'meaning', 'kind'})
-        self.c.execute("UPDATE next_cards SET known=1 WHERE id=?", (self.cards[1, 'recover'],)); self.c.commit()
-        with patch.object(lt, 'ask', side_effect=AssertionError('no call')):
-            self.assertIsNone(lt.write(self.c, 1, DAY, NIGHT))
-        self.assertIsNone(self.c.execute('SELECT 1 FROM next_listen_texts').fetchone())
+        real = vs.__dict__.pop('due_for_encounter')  # without B2's picker: the one here
+        try:
+            self.card(1, 'later', '以后', due=NIGHT + 5 * 86400)
+            self.card(1, 'fresh', '新的', state='new')
+            self.card(1, 'kick off', '开始')
+            got = lt.due_words(self.c, 1, DAY)
+            self.assertEqual([x['text'] for x in got], ['coach', 'injury', 'recover'])
+            self.assertEqual(set(got[0]), {'card', 'text', 'meaning', 'kind'})
+            self.c.execute("UPDATE next_cards SET known=1 WHERE id=?", (self.cards[1, 'recover'],)); self.c.commit()
+            with patch.object(lt, 'ask', side_effect=AssertionError('no call')):
+                self.assertIsNone(lt.write(self.c, 1, DAY, NIGHT))
+            self.assertIsNone(self.c.execute('SELECT 1 FROM next_listen_texts').fetchone())
+        finally:
+            vs.due_for_encounter = real
 
     def test_b2s_picker_is_used_when_it_is_there(self):
         seen = []
@@ -433,8 +439,11 @@ class Playing(Case):
 
 class Deleting(Case):
     def meets(self):
-        self.c.execute('CREATE TABLE next_meets(id INTEGER PRIMARY KEY, user_id INTEGER, card INTEGER, '
-                       'lesson TEXT REFERENCES next_listen_texts(id) ON DELETE CASCADE)')
+        # B2's table (vocab_service.meets_schema), when its code has not made it already
+        self.c.execute('CREATE TABLE IF NOT EXISTS next_meets(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), '
+                       'line TEXT NOT NULL, kind TEXT NOT NULL, card INTEGER REFERENCES next_cards(id) ON DELETE CASCADE, key TEXT, '
+                       'event TEXT NOT NULL, mode TEXT, job INTEGER, lesson TEXT REFERENCES next_listen_texts(id) ON DELETE CASCADE, '
+                       'counted INTEGER NOT NULL DEFAULT 0, src TEXT, prior TEXT, at REAL NOT NULL, UNIQUE(user_id, card, event, src))')
 
     def files(self, uid=1):
         d = lt.audio_dir(uid); d.mkdir(parents=True, exist_ok=True)
@@ -448,8 +457,9 @@ class Deleting(Case):
             self.c.execute(f'PRAGMA foreign_keys={fk}')
             rid = self.script()
             self.script(uid=2)
-            self.c.execute('INSERT INTO next_meets(user_id, card, lesson) VALUES(1, 1, ?)', (rid,))
-            self.c.execute('INSERT INTO next_meets(user_id, card, lesson) VALUES(2, 1, ?)', (lt.row_id(2, DAY),))
+            for uid, lesson in ((1, rid), (2, lt.row_id(2, DAY))):
+                self.c.execute("INSERT INTO next_meets(user_id, line, kind, card, event, lesson, src, at) VALUES(?,'listening','word',?,'heard_ok',?,?,?)",
+                               (uid, self.cards[uid, 'coach'], lesson, 'lesson:' + lesson, NIGHT))
             self.c.commit()
             self.files()
             self.assertEqual(nx.post(self.c, 1, '/api/next/listen/heard/clear', {})[1], 200)
