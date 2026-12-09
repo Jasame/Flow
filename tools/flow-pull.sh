@@ -4,7 +4,7 @@
 #
 #   bash flow-pull.sh <40-char commit sha> <manifest sha256> [--dry-run]
 #
-# 1. Lists the commit's files through jsDelivr (data.jsdelivr.com, sha256 per file; after a 404, a 5xx or a timeout,
+# 1. Lists the commit's files through jsDelivr (data.jsdelivr.com, sha256 per file; after a 404, a 403, a 5xx or a timeout,
 #    by the build's tag FLOW_TREE_REF, the same tree; when that fails the same way too, from GitHub itself: the
 #    commit's tree, git's sha1 per file) and downloads every
 #    release file under flow/ (from tools/release-files.txt at that commit, tests excluded) plus the
@@ -68,7 +68,8 @@ def matches(f, data):
         return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest() == f['git']
     return base64.b64encode(hashlib.sha256(data).digest()).decode() == f['hash']
 # After a 404 for the commit's listing (jsDelivr can keep an early "not found" for hours: b34, 2026-11-25), a 5xx or a
-# timeout (503 "first byte timeout" and read timeouts for the commit: b231/b232, 2026-12-08), the same tree by its tag
+# timeout (503 "first byte timeout" and read timeouts for the commit: b231/b232, 2026-12-08) or a 403 (jsDelivr's
+# "Package size exceeded" once the repository is over 50 MB: b271, 2026-12-09), the same tree by its tag
 # (FLOW_TREE_REF=build-<sha12>, from REQUEST through flow-autodeploy.py). Files are still fetched by the commit.
 alt = os.environ.get('FLOW_TREE_REF', '')
 alt = alt if re.fullmatch(r'build-[0-9a-f]{12}', alt) else ''
@@ -76,7 +77,7 @@ alt = alt if re.fullmatch(r'build-[0-9a-f]{12}', alt) else ''
 # its size and git sha1. Same files, same manifest check; only the listed hash is git's instead of jsDelivr's sha256.
 def try_next(e):
     if isinstance(e, urllib.error.HTTPError):
-        return e.code == 404 or 500 <= e.code < 600
+        return e.code in (403, 404) or 500 <= e.code < 600
     return isinstance(e, TimeoutError) or isinstance(e, urllib.error.URLError) and isinstance(e.reason, TimeoutError)
 def github_listing():
     tree = json.loads(fetch(f'https://api.github.com/repos/{repo}/git/trees/{sha}?recursive=1'))

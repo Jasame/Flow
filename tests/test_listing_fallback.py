@@ -1,7 +1,8 @@
 """The server's three ways to list a release's files (2026-12-08).
 
 Both listings (tools/flow-autodeploy.py's, which takes the tools, and tools/flow-pull.sh's, which takes the release
-files) first ask jsDelivr (data.jsdelivr.com) for the commit's files. After a 404 (b34, 2026-11-25), a 5xx or a timeout
+files) first ask jsDelivr (data.jsdelivr.com) for the commit's files. After a 404 (b34, 2026-11-25), a 403 (a
+repository over jsDelivr's 50 MB package limit: b271, 2026-12-09), a 5xx or a timeout
 (b231: 503 "first byte timeout", b232: read timeout, 2026-12-08) they ask for the same tree by the build's tag,
 build-<sha12>; when that fails the same way too (or there is no tag), GitHub's tree of the commit (api.github.com, git's
 blob sha1 per file). Each file is then fetched from jsDelivr's mirrors or GitHub's own copy (raw.githubusercontent.com,
@@ -36,9 +37,9 @@ NEXT_ERRORS = {
     '500': lambda: http(500),
     '504': lambda: http(504),
     '404': lambda: http(404),
+    '403': lambda: http(403),  # jsDelivr: "Package size exceeded the configured limit of 50 MB" (b271, 2026-12-09)
 }
 OTHER_ERRORS = {
-    '403': lambda: http(403),
     '429': lambda: http(429),
     'connection reset': lambda: ConnectionResetError(104, 'reset'),
     'dns': lambda: urllib.error.URLError(OSError(-2, 'Name or service not known')),

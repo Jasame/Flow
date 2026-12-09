@@ -303,7 +303,10 @@ class ListingFallbackTests(unittest.TestCase):
             fetch, _ = self.cdn(by_sha=503)  # a 5xx or a timeout asks by the tag too (b231/b232, 2026-12-08)
             with patch.object(mod, 'fetch', fetch):
                 self.assertEqual(mod.listing(self.SHA, self.TAG)[1], self.TAG)
-            fetch, asked = self.cdn(by_sha=403)
+            fetch, _ = self.cdn(by_sha=403)  # a repository over jsDelivr's 50 MB package limit (b271, 2026-12-09)
+            with patch.object(mod, 'fetch', fetch):
+                self.assertEqual(mod.listing(self.SHA, self.TAG)[1], self.TAG)
+            fetch, asked = self.cdn(by_sha=429)
             with patch.object(mod, 'fetch', fetch):
                 self.assertRaises(RuntimeError, mod.listing, self.SHA, self.TAG)
             self.assertFalse([u for u in asked if self.TAG in u])  # other errors do not (tests/test_listing_fallback.py)
