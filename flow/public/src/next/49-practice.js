@@ -62,7 +62,9 @@
         // 第一周 (A0's pick, 今天这一件): three rows (轻松读, 随身听, 口语路线) and the rest folded under 「全部练习 N 项」
     if (one && S.home.path.line.stage === 'first-week') {
       const cols = view.querySelector('.pc-cols'), n = cols.querySelectorAll('.pc-row').length;
-      const three = [['#/easy', '轻松读', '', 'read'], ['#/walk', '随身听', '', 'phones'], ['#/speak', '口语路线', '', 'chat']].map(x => practiceRow(x, 0)).join('');
+      // x[4]: the row's second line on a tablet (practiceRow's state: a phone's rows stay names only)
+      const three = [['#/easy', '轻松读', '', 'read', '读比你低一级的短文，练速度、攒阅读量'], ['#/walk', '随身听', '', 'phones', '戴上耳机听一节，锁屏也接着放'],
+        ['#/speak', '口语路线', '', 'chat', '12 个生活和校园情景，和 AI 对话']].map(x => practiceRow(x, 0, '', '', x[4])).join('');
       const fold = document.createElement('details'); fold.className = 'pc-fold';
       fold.innerHTML = `<summary>${zhEn(`全部练习 ${n} 项`, `All practice (${n})`)}</summary>`; cols.parentNode.insertBefore(fold, cols); fold.appendChild(cols);
       fold.insertAdjacentHTML('beforebegin', `<section class="pc-card" aria-label="${zhEn('先从这几样开始', 'Start with these')}"><h2 class="pc-h">${zhEn('先从这几样开始', 'Start with these')}</h2>${three}</section>`);
