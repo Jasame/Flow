@@ -2230,3 +2230,11 @@
   - #759 认识语流：一分多钟动画重做（第四版，r43 内容）（测试）
 - 自检：ABORT_FETCH
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48287457800
+
+### b273 · 2026-12-09 19:19
+- main `660803a`，构建 `33cb6ba`
+- 新合并的 PR（自 b272 起）：
+  - #773 总账：正式版 r43、内测版 b227–b270（发版和构建）
+  - #775 服务器变动：补记 12-02 到 12-09（发版和构建）
+- 自检：ABORT_FETCH
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48290072033
