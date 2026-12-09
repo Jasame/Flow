@@ -34,12 +34,13 @@ def _material(c, uid, data):
     return p, level
 
 
-def _ai(c, uid, data, kind, pack, skill, spec, system, user, convert, audio=None):
+def _ai(c, uid, data, kind, pack, skill, spec, system, user, convert, audio=None, wrap=None):
+    """wrap: a function around each model call (情景对话's stream, _Turn.invoke)."""
     from lab_service import run_job
     from chat_service import request_model
     msgs = [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
-    return run_job(c, uid, str(data.get('request_id', '')), kind, pack, skill, spec,
-                   (lambda: request_model(msgs, audio=audio)) if audio else (lambda: request_model(msgs)), convert, mark_replay=True)
+    invoke = (lambda: request_model(msgs, audio=audio)) if audio else (lambda: request_model(msgs))
+    return run_job(c, uid, str(data.get('request_id', '')), kind, pack, skill, spec, wrap(invoke) if wrap else invoke, convert, mark_replay=True)
 
 
 def _clean(v, lo=0, hi=600, code='text_empty', default=None):
@@ -218,8 +219,9 @@ def dialog(c, uid, data):
     valid = set(nx.nodes_meta(c))
     task = p.get('speaking') or f"围绕「{p['title']}」这个话题聊一聊"
     # 像真人 (owner: 「不像真人」): short spoken turns that react before they ask, one question at a time, in character
+    # 口语提速 (2026-12-09): a short first sentence is said first (the voice starts on it while the rest is written)
     system = ('你在和一位中国英语学习者做情景对话练习。你扮演情景里的另一方，像真人一样说话：每次只说 1–2 句，'
-              'reply 不超过 25 个英文词；用口语（缩写，以及 Sure / Oh, got it / Hmm, let me check 这样自然的回应）；'
+              'reply 不超过 20 个英文词，第一句不超过 10 个词（先简短接一句），最后用一个追问结束（如果情景任务已经完成，就自然地收尾，不再提新问题）；用口语（缩写，以及 Sure / Oh, got it / Hmm, let me check 这样自然的回应）；'
               '先接住对方刚说的内容，再往下问；一次只问一个问题。用学习者水平能听懂的英语。不要像老师：reply 里不夸对方的英语、'
               '不纠错（纠错只放在 correction 里）。不要替学习者回答。只输出 JSON。'
               + (f'你的角色和说话方式（英文）：{p["persona"]}。' if sc and p.get('persona') else '') + ai_lang.note(level, LEVEL_NOTE.get(level, '')))
@@ -250,7 +252,8 @@ def dialog(c, uid, data):
                 '\n\n接着对话。输出 JSON：{' + ('"heard":"转写",' if audio else '') +
                 '"reply":"你的下一句英文","correction":{"original":"学习者刚说的这句里有问题的部分（照抄原话）","better":"更自然的说法","why":"' + ai_lang.word() + '原因"} 或 null'
                 '（只看学习者刚说的这一句，前面几句已经纠正过，不要再改；这句没有问题就写 null）,'
-                '"hint":"给学习者的一句' + ai_lang.word() + '提示：下一句可以怎么接"' + (',"say":"需要放慢时：学习者下一句可以直接套用的一句英文；否则空字符串"' if sc else '') + '}')
+                '"hint":"给学习者的一句' + ai_lang.word() + '提示：下一句可以怎么接"' + (',"say":"需要放慢时：学习者下一句可以直接套用的一句英文；否则空字符串"' if sc else '') + '}'
+                '\n各个键按上面的顺序写：' + ('先 heard，再 reply' if audio else '先 reply') + '，然后才是 correction、hint' + ('、say' if sc else '') + '。')
 
     def convert(raw):
         if not isinstance(raw, dict):
@@ -292,8 +295,24 @@ def dialog(c, uid, data):
 
     spec = {'pack': p['id'], 'turns': len(hist), 'text': text, 'end': end, 'audio': bool(audio), 'last': hist[-1]['text'] if hist else '',
             **({'mode': sc['mode']} if sc else {}), **({'zh': True} if zh else {})}
-    result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', spec, system, user, convert, audio)
-    if status == 200 and not hist:
+    turn = None
+    if sc and not end and __import__('ai_stream').named():
+        # 口语提速: the page reads the turn as it is written (ai_stream.DialogTransport): what was heard, each sentence of
+        # the reply, and each sentence's voice, made the moment the sentence is whole; the result last, as without it.
+        def fill(heard, reply):
+            """The answer once a sentence was said but no later try gave a whole one: the reply said, the rest as empty."""
+            if not hist:
+                return {'scene': f"你是{sc['me']}。" if not ai_lang.en() else '', 'role': SC.ROLES_EN.get(sc['ai'], sc['ai']) if ai_lang.en() else sc['ai'],
+                        'reply': reply, **rnd}
+            h = heard if audio else text
+            return {'heard': h, 'reply': reply, 'correction': None, 'hint': '', 'pace': SC.pace(h, False), 'say': ''}
+        turn = _Turn(uid, voice, bool(audio), fill)
+        convert = turn.convert(convert)
+    result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', spec, system, user, convert, audio,
+                         **({'wrap': turn.invoke} if turn else {}))  # evals patch _ai with the older signature
+    if turn:
+        turn.wait()  # the sentences' voices before the result, which is the last event
+    if status == 200 and not hist and not (turn and turn.filled):
         c.execute('INSERT OR IGNORE INTO next_dialog_openers VALUES(?,?,?,?)', (opener_key, ai_lang.key(level), json.dumps(result['result'], ensure_ascii=False), time.time()))
         c.commit()
     if status == 200 and end and not result.get('replayed'):
@@ -301,10 +320,182 @@ def dialog(c, uid, data):
         sk.log(c, uid, 'speaking', 'dialog', r['score'], nx.cefr(p), p['id'], commit=False)
         sk.mistakes_from_changes(c, uid, r['fixes'], '', 'speaking', p['id'], request_id=str(result.get('request_id') or data.get('request_id', '')), kind='dialog')
     if status == 200 and not end:
-        _say_soon(uid, result['result'].get('reply'), voice)
+        if not (turn and turn.sent):  # a streamed turn's voice is made sentence by sentence (_Turn.say)
+            _say_soon(uid, result['result'].get('reply'), voice)
         if sc:
             result = {**result, 'result': {**result['result'], 'voice': voice}}
     return result, status
+
+
+# ---------- 口语提速: a turn streamed to the page (2026-12-09) ----------
+
+_ABBR = re.compile(r'(?:\b(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|Prof|vs|etc|approx)|\b[A-Za-z]\.[A-Za-z]|\b[A-Z])$')
+
+
+def sentences(text, whole=False):
+    """The reply's sentences that are complete so far: cut after . ? ! (and a closing quote) followed by a space, not after
+    Mr. / e.g. / a.m. / an initial or an ellipsis; numbers (3.5) have no space after the point. whole: the reply is
+    written to its end, so what is left is the last sentence."""
+    out, start = [], 0
+    for m in re.finditer(r'[.?!]+["\'\u2019\u201d)\]]*(?=\s)', text):
+        mark = m.group().rstrip('"\'\u2019\u201d)]')
+        if mark == '.' and _ABBR.search(text[start:m.start()]) or set(mark) == {'.'} and len(mark) > 1:
+            continue
+        piece = text[start:m.end()].strip()
+        if re.search(r'[A-Za-z]', piece):
+            out.append(piece); start = m.end()
+    rest = text[start:].strip()
+    if whole and re.search(r'[A-Za-z0-9]', rest):
+        out.append(rest)
+    return out
+
+
+def field(raw, key):
+    """(value so far, whether it is closed) of a top-level string the model is writing, e.g. "reply"; (None, False) before."""
+    m = re.search(r'"' + key + r'"\s*:\s*"', raw)
+    if not m:
+        return None, False
+    i = start = m.end()
+    cut = None  # where the text written so far ends whole (before a half-written escape)
+    while i < len(raw):
+        if raw[i] == '\\':
+            step = 6 if raw[i + 1:i + 2] == 'u' else 2
+            if i + step > len(raw):
+                cut = i
+                break
+            if step == 6 and re.fullmatch(r'[dD][89abAB][0-9a-fA-F]{2}', raw[i + 2:i + 6]) and i + 12 > len(raw):
+                cut = i  # the first half of a pair (an emoji): wait for the second
+                break
+            i += step
+            continue
+        if raw[i] == '"':
+            return _decode(raw[start:i]), True
+        i += 1
+    return _decode(raw[start:cut if cut is not None else len(raw)]), False
+
+
+def _decode(seg):
+    """A JSON string's inside as text; a pair of \\u escapes (an emoji) is one character, a lone half is dropped."""
+    try:
+        text = json.loads('"' + seg + '"')
+    except ValueError:
+        text = re.sub(r'\\(?:u[0-9a-fA-F]{0,4}|.)?', '', seg)
+    return text.encode('utf-16', 'surrogatepass').decode('utf-16', 'ignore')
+
+
+class _Turn:
+    """One 情景对话 turn streamed to the page. raw() sees the model's answer as it grows (ai_stream.watch): the heard
+    sentence goes out once whole, each reply sentence once whole, with its voice started at once (tts_service.start,
+    the same file and address /api/next/tts gives; an audio event when made). Once a sentence was sent, the reply is
+    that one: a later try (run_job's shape retry, request_model's other service) only fills heard / correction / hint,
+    and when none does, fill() gives them empty, as an answer without them has."""
+    WAIT = 4  # seconds the result waits for the sentences' voices still being made (the page asks /api/next/tts past that)
+
+    def __init__(self, uid, voice, audio, fill):
+        import ai_stream
+        self.send = getattr(ai_stream.LOCAL, 'callback', None)  # the transport's write, kept for the voice threads
+        self.uid, self.voice, self.audio, self.fill = uid, voice, audio, fill
+        self.sent, self.threads, self.prev, self.heard = [], [], '', ''
+        self.locked = self.heard_sent = self.filled = self.broke = False
+        self.tries = 0
+
+    def emit(self, name, data):
+        if self.send:
+            self.send({'event': name, 'data': data})
+
+    def reply(self):
+        return ' '.join(self.sent)
+
+    def raw(self, raw):
+        if not isinstance(raw, str):
+            return
+        if not raw.startswith(self.prev):  # another try began (the service changed, or asked again)
+            self.locked = self.locked or bool(self.sent)
+        self.prev = raw
+        heard, closed = field(raw, 'heard')
+        if self.audio and closed and heard.strip():
+            self.heard = ' '.join(heard.split())[:500]
+            if not self.heard_sent:
+                self.heard_sent = True; self.emit('heard', {'text': self.heard})
+        if self.locked:
+            return
+        reply, closed = field(raw, 'reply')
+        if reply is None:
+            return
+        for i, s in enumerate(sentences(reply, closed)):
+            if i >= len(self.sent):
+                self.sent.append(s)
+                self.emit('sentence', {'i': i, 'text': s})
+                self.say(i, s)
+        if closed and self.sent:
+            self.locked = True  # the reply is written: nothing more to say
+
+    def say(self, i, text):
+        ts = __import__('tts_service')
+        try:
+            if not ts.enabled() or self.voice not in ts.VOICES:
+                return
+            name = ts.name_of(text, self.voice)
+            if ts.file(self.voice, name):
+                self.emit('audio', {'i': i, 'url': ts.url(self.voice, name)}); return
+            t = ts.start(self.uid, text, self.voice, done=lambda u, i=i: self.emit('audio', {'i': i, 'url': u}))
+            if t:
+                self.threads.append(t)
+        except Exception:  # the page asks /api/next/tts itself
+            pass
+
+    def _whole(self):
+        return json.dumps({'heard': self.heard, 'reply': self.reply()}, ensure_ascii=False), 'stop'
+
+    def invoke(self, inner):
+        def call():
+            import ai_stream
+            from lab_service import parse
+            self.tries += 1
+            try:
+                with ai_stream.watch(self.raw):
+                    reply, reason = inner()
+            except Exception:
+                if not self.sent:
+                    raise
+                self.locked = self.broke = True
+                return self._whole()  # the service broke after the reply began: the reply said stands, the rest filled
+            self.raw(reply)  # an answer that was not streamed: its sentences now
+            self.locked = self.locked or bool(self.sent)
+            self.prev = ''
+            if self.sent and self.tries >= 3:
+                try:
+                    parse(reply)
+                    if reason not in ('length', 'max_tokens', 'content_filter'):
+                        return reply, reason
+                except ValueError:
+                    pass
+                return self._whole()
+            return reply, reason
+        return call
+
+    def convert(self, convert):
+        from lab_service import Shape
+        def call(raw):
+            if self.broke:  # no new try for what the service did not write: the reply said, the rest as empty
+                self.filled = True
+                return self.fill(self.heard, self.reply())
+            if self.sent and isinstance(raw, dict):
+                raw = {**raw, 'reply': self.reply()}
+            try:
+                return convert(raw)
+            except ValueError as exc:
+                if self.sent and (self.tries >= 3 or not isinstance(exc, Shape)):
+                    self.filled = True
+                    return self.fill(self.heard, self.reply())
+                raise
+        return call
+
+    def wait(self):
+        __import__('ai_stream').release()  # the model is done: the learner's next AI request need not queue behind the voices
+        end = time.monotonic() + self.WAIT
+        for t in self.threads:
+            t.join(max(0, end - time.monotonic()))
 
 
 def _say_soon(uid, text, voice):
