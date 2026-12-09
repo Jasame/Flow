@@ -6,6 +6,36 @@
   // 释义核对 (2026-12-09): a word whose dictionary meaning is still being checked comes without it (meaning_held): a grey
   // line in its place, not inside a data-zh block, so the English table translates it
   function heldHTML(x, cls) { return x && x.meaning_held ? `<div class="mean-wait muted small${cls ? ' ' + cls : ''}">${zhEn('释义核对中', 'Meaning being checked')}</div>` : ''; }
+  // 释义准确率 (2026-12-09): 「这条不对」 under the dictionary's meaning (a word card, 查词). Nothing is taken down: the
+  // report waits in the console's 查词反馈 and is answered within a day; the learner may take it back
+  const MEAN_WHY = [['wrong', '意思不对'], ['missing', '缺了常用的意思'], ['order', '常用的意思没排在前面'], ['typo', '有错字'], ['other', '其他']];
+  function meanBadHTML(w) { return w ? `<button class="link tiny mean-bad" type="button" data-mbad="${esc(w)}">这条不对</button>` : ''; }
+  function bindMeanBad(root) {
+    root.querySelectorAll('[data-mbad]').forEach(b => { b.onclick = e => { e.stopPropagation(); meanBad(b.dataset.mbad, b); }; });
+  }
+  function meanBad(w, btn) {
+    if (!S.user) return needLogin('登录后可以报告释义不对。');
+    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">${zhEn(`「${esc(w)}」的释义哪里不对？`, `What's wrong with the meaning of <span lang="en">${esc(w)}</span>?`)}</h2>
+      <div class="xpicks" role="radiogroup" aria-labelledby="sheetTitle">${MEAN_WHY.map(([k, t]) => `<label class="xpick"><input type="radio" name="mwhy" value="${k}"><span>${t}</span></label>`).join('')}</div>
+      <label class="stack-s"><span class="small">具体说说（可以不写）</span><textarea id="mNote" rows="2" maxlength="100" placeholder="比如：这里应该是……（不用写你的名字）"></textarea></label>
+      <p class="tiny muted">会给语流的管理员看，不显示你的名字，一天之内处理。改好以后，所有人看到的都是新的释义。</p>
+      <button class="btn primary" id="mGo" type="button" disabled>提交</button><button class="link small" data-close type="button">取消</button></div>`, card => {
+      const go = card.querySelector('#mGo');
+      card.querySelectorAll('[name=mwhy]').forEach(r => { r.onchange = () => { go.disabled = false; }; });
+      go.onclick = async () => {
+        const pick = card.querySelector('[name=mwhy]:checked'); if (!pick) return;
+        go.disabled = true;
+        try {
+          await api('/api/next/lookup/meaning-flag', { w, why: pick.value, note: card.querySelector('#mNote').value });
+          closeSheet();
+          if (btn) { btn.disabled = true; btn.textContent = '已报告，谢谢'; }
+          undoBar(zhEn(`已报告「${w}」的释义不对`, `Reported the meaning of ${w}`), async () => {
+            try { await api('/api/next/lookup/meaning-unflag', { w }); if (btn) { btn.disabled = false; btn.textContent = '这条不对'; } toast('已撤回'); } catch (y) { toast(y.message); }
+          });
+        } catch (y) { toast(y.message); go.disabled = false; }
+      };
+    });
+  }
   function aiUpto(x) { return x && x.meaning && x.meaning_ai ? Math.min(x.meaning_ai, x.meaning.length) : 0; }
   function meanAiHTML(x, br) {
     const m = (x && x.meaning) || '', n = aiUpto(x), f = t => br ? esc(t).replace(/；|;/g, '<br>') : esc(t);
@@ -575,7 +605,7 @@
     openSheet(`<div class="stack">
       ${wordHead(c.text, c.phonetic)}${picHTML(c)}
       ${c.source === 'mistake' && (c.extra || {}).from ? `<div class="fixline"><del>${esc(c.extra.from)}</del> → <ins>${esc(c.text)}</ins></div>` : ''}
-      ${c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>` : heldHTML(c)}${wordRootsHTML(c, true)}
+      ${c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c)}${wordRootsHTML(c, true)}
       <div class="wd-meta">${[c.known ? '熟知' : c.state === 'new' ? (c.source === 'mistake' ? dueText(c.due) : '待学') : `${c.mastered ? '已掌握 · ' : ''}<span title="此刻记得的概率">记得 ${pct(c.recall)}</span>`,
         c.stability ? `记忆稳定性 ${c.stability < 1 ? '不到 1 天' : Math.round(c.stability) + ' 天'}` : '', c.state !== 'new' && !c.known ? dueText(c.due) : ''].filter(Boolean).join(' · ')}</div>
       ${curveSVG(c, d.retention)}
@@ -588,7 +618,7 @@
       card.querySelectorAll('#sayW, .tapsay').forEach(b => { b.onclick = () => CLIP.word(c); });
       const fl = card.querySelector('.from-line'); if (fl) fl.addEventListener('click', () => closeSheet());  // the record opens on the page, not under the sheet
       bindExamples(card, c);
-      bindExtras(card, c); bindPic(card, c);
+      bindExtras(card, c); bindPic(card, c); bindMeanBad(card);
       const pb = card.querySelector('#picBack'); if (pb) pb.onclick = async () => {  // 放回: the picture again, the sheet drawn again
         pb.disabled = true;
         try { await api('/api/next/vocab/image-unflag', { w: d.image_marked.w }); toast('已放回'); cardSheet(id, after); } catch (e) { toast(e.message); pb.disabled = false; }

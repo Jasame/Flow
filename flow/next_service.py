@@ -428,16 +428,30 @@ def meaning_held(word):
     return bool(word) and str(word).strip().lower() in meanings_held()
 
 
-def held_copy(word, meaning):
-    """meaning (a card's, saved from the dictionary) is the dictionary's own text for a word still being checked.
-    A meaning the learner wrote, or AI's, is theirs and stays."""
-    if not meaning or not meaning_held(word):
+def _dict_like(word, meaning):
+    """meaning starts like the dictionary's text for word (either one a start of the other, first 60 characters)."""
+    if not meaning or not word:
         return False
     e = dictionary().get(str(word).strip().lower())
     if not e or not e['meaning']:
         return False
     a, b = meaning.strip()[:60], e['meaning'].strip()[:60]
     return a == b or a.startswith(b) or b.startswith(a)
+
+
+def dict_copy(word, meaning):
+    """meaning (a card's) is exactly the dictionary's text for word as a card keeps it (save_card: its first 300
+    characters): not one the learner changed, nor AI's. 释义准确率: only then does the card offer 「这条不对」."""
+    if not meaning or not word:
+        return False
+    e = dictionary().get(str(word).strip().lower())
+    return bool(e and e['meaning']) and meaning.strip() == e['meaning'][:300].strip()
+
+
+def held_copy(word, meaning):
+    """meaning (a card's, saved from the dictionary) is the dictionary's own text for a word still being checked.
+    A meaning the learner wrote, or AI's, is theirs and stays."""
+    return meaning_held(word) and _dict_like(word, meaning)
 
 
 def above_level(word, hard_rank):
@@ -2518,6 +2532,8 @@ def get(c, uid, path, q):
                    'audio': __import__('vocab_service').word_audio(hit['lemma'])}
             if meaning_held(hit['lemma']):
                 hit.update(meaning='', meaning_held=True)
+        if hit and uid and not hit.get('meaning_held'):  # signed in: who can report it (not /about's sound demo)
+            __import__('word_lookup').count(c, 'shown-dict')
         return ({'entry': hit} if hit else {'entry': None, 'query': w}), 200
     if not uid:
         return ({'error': '请先登录'}, 401) if path.startswith('/api/next/') else None
@@ -2637,7 +2653,8 @@ def two_check(c, uid, data):
 
 
 def post(c, uid, path, data):
-    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag', '/api/next/lookup/sense', '/api/next/lookup/sense/flag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
+    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag', '/api/next/lookup/sense', '/api/next/lookup/sense/flag',
+                '/api/next/lookup/meaning-flag', '/api/next/lookup/meaning-unflag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
         return __import__('word_lookup').post(c, uid, path, data)
     if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
         return __import__('recite').post(c, uid, path, data)
