@@ -225,5 +225,7 @@
     '指南、隐私说明、反馈': 'Guide, privacy notes, feedback',
     // 81-habits.js: 我的 → 使用习惯 (B5), and its summary on 我的's row (今日列表 · 松绿 · 字号标准)
     '今日列表': 'List view', '今日卡片': 'Card view', '字号标准': 'Normal text', '字号大': 'Large text', '字号特大': 'Extra large text',
+    // 显示 (舒适度 S1, 02-shell.js LOOKS): its row on 使用习惯 and the gist on 我的's row
+    '显示': 'Display', '大字舒展': 'Large & roomy', '紧凑': 'Compact', '显示标准': 'Standard display',
     '新词卡': 'New-word card', '背单词「认识」在': '“Know it” on the', '右边': 'Right', '返回我的': 'Back to Me',
   });

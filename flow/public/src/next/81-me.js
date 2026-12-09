@@ -261,10 +261,6 @@
       document.getElementById('out').onclick = async () => { await OUTBOX.flush(); try { await api('/api/logout', {}); } catch (e) { /* ignore */ } snapClear(); S.user = null; S.csrf = ''; accountChanged(); await refreshHome(); toast('已退出'); route(); switchSheet(true); };
     }
   }
-  // 字号和行距: the reading text (a material, the listening lines, review sentences, questions, the guide, meanings)
-  // larger and with more room between lines; menus and buttons stay as they are (applyText, 02-shell.js). Set in
-  // 我的 → 使用习惯 (81-habits.js) and kept with the account (07-prefs.js).
-  const TEXT_SIZES = [['m', '标准'], ['l', '大'], ['xl', '特大']], TEXT_LH = [['n', '标准'], ['w', '宽松']];
   // iPhones and iPads: how words, examples and short sentences are played (01-audio-offline.js AUDIO / CLIP), and the
   // silence in front of a word in 标准. Kept on this phone: the app on the home screen keeps its own, and has no address
   // bar for ?audio= and ?lead= (the owner compares the two ways on an iPhone before the default is chosen).
