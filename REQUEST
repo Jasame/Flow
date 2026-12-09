@@ -1,3 +1,3 @@
-070f495719e752266f1b978921121b036de21974 3cb5fb1a7cf672ff91d524120d6263ae74276aa8e51be60cea1af71e4b10a267 e2e light ref=build-c1dd2d668f77 tag=b271 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
-# b271 main: Merge pull request #762 from Jasame/word-more = build of c1dd2d668f77
+e36503f63c70c5c20fe8a6b120650eada7526327 5f6d613cd203fa7a09bd2864124768cc82586a2c2e3a8a29230d8731341e6a8c e2e light ref=build-7ac090bd7cd0 tag=b272 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
+# b272 main: Merge pull request #759 from Jasame/about-film-v4 = build of 7ac090bd7cd0
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
