@@ -2918,7 +2918,11 @@ def slow_check(browser):
         chips = pg.evaluate("[...document.querySelectorAll('#sheet [data-rate]')].map(b => b.dataset.rate)")
         extras = pg.evaluate("['#psFollow', '#psAll', '#psA', '#psB'].map(s => !!document.querySelector('#sheet ' + s))")
         if not beta:
-            check(dev, '正式版: 语速 is 0.75 / 1 / 1.25 and there is no 跟读 switch, 整篇 or 段落', chips == ['0.75', '1', '1.25'] and not any(extras), (chips, extras))
+            check(dev, '正式版: 语速 is 0.75 / 1 / 1.25, 跟读模式 is there (2026-12-09), 整篇 and 段落 are not', chips == ['0.75', '1', '1.25'] and extras == [True, False, False, False], (chips, extras))
+            pg.click('#psDone'); pg.wait_for_timeout(200)
+            has = pg.evaluate("[!!document.querySelector('#lsFollow')]")
+            pg.goto(BASE + '/#/practice'); pg.wait_for_selector('.pc-row[href=\"#/follow\"]', timeout=8000)
+            check(dev, '正式版: 精听 has 「跟读模式」 and 练习 has the 跟读 row', has == [True], has)
             ctx.close(); continue
         check(dev, '内测版: 语速 has 0.6 / 0.75 / 0.9 / 1 / 1.25, and the 跟读 switch, 整篇 and 段落循环 are there',
               chips == ['0.6', '0.75', '0.9', '1', '1.25'] and all(extras), (chips, extras))
