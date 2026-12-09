@@ -62,11 +62,12 @@
     if (!seen) { TIPS.load(); return null; }
     return seen.has(name);
   }
-  function tipSlot(name, text) {
+  // more: a second line inside the same tip (HTML; 读's colour key, put away with the tip, P2 2026-12-09)
+  function tipSlot(name, text, more) {
     const seen = TIPS.now();
     if (!seen) { TIPS.load(); return ''; }  // not known on this phone yet: next visit, never a jump now
     if (seen.has(name)) return '';
-    return `<div class="tip-once" id="tip-${name}" role="note"><span>${esc(text)}</span><button class="link small" type="button" data-tip-ok="${name}">知道了</button></div>`;
+    return `<div class="tip-once${more ? ' has-more' : ''}" id="tip-${name}" role="note"><span>${esc(text)}</span><button class="link small" type="button" data-tip-ok="${name}">知道了</button>${more ? `<div class="tip-more">${more}</div>` : ''}</div>`;
   }
   document.addEventListener('click', e => {
     const o = e.target.closest && e.target.closest('[data-tip-seen]'); if (o) TIPS.mark(o.dataset.tipSeen);  // a one-time entry used

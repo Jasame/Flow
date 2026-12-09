@@ -68,7 +68,7 @@
       return `<div class="card stack-s bf" id="bf" aria-live="polite">
         ${q ? `<span class="tiny muted">听懂题 ${k + 1} / ${m.listen_qs.length}</span><div class="prompt">${esc(q.prompt)}</div>
           <div class="stack-s">${q.options.map((o, j) => `<button class="ans" type="button" data-bf="${j}"><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span></button>`).join('')}</div><div class="small" id="bfFb"></div>`
-        : `<span class="small">先只听，不看原文：听完答 ${m.listen_qs.length} 道题，原文就出来。</span>
+        : `<span class="small">听完一遍，点这里答题。</span>
           <div class="row"><button class="btn small" type="button" id="bfGo">听完了，答题</button><button class="link tiny" type="button" id="bfSkip">先看原文</button></div>`}</div>`;
     }
     async function listen() {
@@ -103,12 +103,17 @@
       // a recording this device cannot play (no AAC decoder): said here too, as the reason the text is read sentence by sentence
       const lead = voices.length && !NAR.aac ? (SV.on() ? '这台设备放不了录音的格式，改用 AI 朗读一句一句读。' : '这台设备放不了录音的格式，先用浏览器朗读。')
         : nm || SV.on() ? '' : '这篇还没有录音，先用浏览器朗读。';
+      // the first-use tip above the sentences; while the text is hidden for 先盲听 it is that, with 「先看原文」 (P2, 2026-12-09:
+      // it was a toast over the text), and the hint on tapping a sentence waits until the text is shown
+      const lsTip = hint => (st.bf && !st.bf.done && st.bf.k == null
+        ? `<div class="tip-once" id="tip-listen-bf" role="note"><span>先只听，听完答 ${m.listen_qs.length} 道题</span><button class="link small" type="button" id="bfTipSkip">先看原文</button></div>`
+        : st.blind ? '' : tipSlot('listen', hint));
       const hint = `点句子空白处从那句读，👁 只听不看${TOUCH ? '' : '；空格键播放 / 暂停'}。`;  // one line on SE (F1)
       pane.innerHTML = `${again ? relistenHTML() : ''}${modeTabs()}${prereadHTML()}
         <p class="tiny muted sv-prep" id="lsPrep" role="status" hidden></p>
         ${!nm && !TTS.can() ? '<p class="err">这个浏览器不支持朗读，可以直接去「读」。</p>' : ''}
         <p class="muted tiny listen-tip">${lead}</p>${zhHelpNote(ls)}
-        ${tipSlot('listen', hint)}
+        <div id="lsTipHost">${lsTip(hint)}</div>
         <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div></div>`).join('')}</div>${bfHTML()}
         ${phase1On() ? `<div class="row follow-row"><button class="chip small${LOOP.gap === -1 ? ' on' : ''}" type="button" id="lsFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>跟读模式</span></button><span class="tiny muted" id="lsFollowSay">${followSay()}</span></div>` : ''}
         <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''} ${parasSwitch(m, !m.variant || st.showOriginal)}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
@@ -254,8 +259,12 @@
       };
       // 播放设置 from 「1×」: 语速, 复读 (times, the pause after), 声音; it takes effect at once, also on what is playing
       // 盲听 (只听不看): the bar's 👁, the switch in 播放设置, and the sentences, kept in step
+      const tipPaint = () => {
+        const h = pane.querySelector('#lsTipHost'); if (!h) return;
+        h.innerHTML = lsTip(hint); const k = h.querySelector('#bfTipSkip'); if (k) k.onclick = () => bfOpen(null);
+      };
       const setBlind = on => {
-        st.blind = on; pane.querySelectorAll('.txt').forEach(t => t.classList.toggle('blind', on));
+        st.blind = on; tipPaint(); pane.querySelectorAll('.txt').forEach(t => t.classList.toggle('blind', on));
         document.querySelectorAll('#blind, #psBlind').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         toast(on ? '盲听：只听不看，再点一次显示原文' : '已显示原文');
       };
@@ -403,6 +412,7 @@
       // 先盲听: the questions by ear, then the text
       // the box sits under the sentences (the first screen stays the text's); its questions are scrolled to
       const bfShow = () => {
+        tipPaint();
         const box = pane.querySelector('#bf'); if (box) box.outerHTML = bfHTML(); bindBf();
         const now = pane.querySelector('#bf');
         if (now && st.bf && st.bf.k != null && !st.bf.done) now.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
@@ -429,7 +439,7 @@
       }
       bindBf();
       // the first screen stays the text's (B9's one-screen rule): what 先盲听 is, said once as the page opens
-      if (st.bf && !st.bf.done && !st.bfTold) { st.bfTold = true; toast(`先只听，不看原文：听完答 ${m.listen_qs.length} 道题，原文就出来。`); }
+      tipPaint();
       if (again) bindRelisten();
       bindListenHead(stopAll);
       document.onkeydown = e => {
