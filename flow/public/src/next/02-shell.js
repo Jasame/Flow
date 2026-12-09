@@ -448,12 +448,13 @@
       else if (name === 'teacher') { setNav(''); await teacherSignup(decodeURIComponent(a || '')); }
       else if (name === 'teach' || (name === '' && S.user && S.user.teacher)) { setNav('today'); await teachHome(); }
       // Only the personalised home needs the level questions first; everything else works for a new guest too.
-      else if (!hasProfile() && !['lookup', 'walk', 'me', 'vocab', 'sounds', 'library', 'graph', 'm', 'cards', 'import', 'report', 'review', 'placement', 'exam', 'series', 'mix', 'easy', 'words', 'speak', 'write', 'growth', 'radar', 'practice', 'ielts', 'guide', 'feedback', 'weekly-off', 'invite', 'class', 'updates', 'history'].includes(name)) { location.replace('#/welcome'); return; }
+      else if (!hasProfile() && !['lookup', 'walk', 'follow', 'me', 'vocab', 'sounds', 'library', 'graph', 'm', 'cards', 'import', 'report', 'review', 'placement', 'exam', 'series', 'mix', 'easy', 'words', 'speak', 'write', 'growth', 'radar', 'practice', 'ielts', 'guide', 'feedback', 'weekly-off', 'invite', 'class', 'updates', 'history'].includes(name)) { location.replace('#/welcome'); return; }
       else if (name === 'placement') { setNav('practice'); await placementView(); }
       else if (name === 'exam') { setNav('practice'); await (b ? examTypeView(a, decodeURIComponent(b)) : examView(a)); }
       else if (name === 'series') { setNav('today'); await seriesView(decodeURIComponent(a || '')); }
       else if (name === 'walk') { setNav('practice'); await walkView(a || ''); }  // 随身听 (27-walk.js)
       else if (name === 'dictation') { setNav('practice'); await dictationView(a || '', b ? decodeURIComponent(b) : ''); }  // 听写三级 (52-dictation.js)
+      else if (name === 'follow') { setNav('practice'); await followView(); }  // 跟读 (54-follow.js)
       else if (name === 'recite') { setNav('practice'); await reciteView(a || '', b || '', parts()[3] || ''); }  // 背稿 (53-recite.js)
       else if (name === 'easy') { setNav('practice'); await (a ? easyRead(decodeURIComponent(a)) : easyView()); }
       else if (name === 'words' && a === 'confuse') { setNav('cards'); await (b ? confuseRound(decodeURIComponent(b)) : confuseView()); }

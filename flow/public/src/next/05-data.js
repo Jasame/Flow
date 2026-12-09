@@ -76,7 +76,7 @@
   }
   function snapClear() {
     save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
-    try { localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-outbox'); localStorage.removeItem('flow-lookup-recent'); } catch (e) { /* private mode */ }  // 查词's last words too (D2)
+    try { localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-outbox'); localStorage.removeItem('flow-lookup-recent'); localStorage.removeItem('flow-next-follow-last'); } catch (e) { /* private mode */ }  // 查词's last words, 跟读's last text too (D2)
   }
 
   // ---- preloading

@@ -984,7 +984,7 @@
   // hidden, or another sound (a word, a recording) started meanwhile. Where it was left is kept per text and page (PROG)
   // until its end is reached: 「从第 N 句继续」. One text at a time.
   // o: {key, texts, nm (Kokoro timings, or null), pack, title, loop (sentence by sentence even with a recording),
-  //     rep() (times each sentence, 0 = until stopped), gap(i) (ms after sentence i), label(i),
+  //     rep() (times each sentence, 0 = until stopped), gap(i) (ms after sentence i), during (see after()), label(i),
   //     onState(state, i, note) ('waiting' | 'playing' | 'paused' | 'idle'), onWord(i, charOffset | null), onDone()}
   const LONG = {
     r: null, self: false,
@@ -1064,8 +1064,10 @@
     },
     // one sentence said: again (复读), or the next, after its pause. The pause is the one after the sentence just said
     // (「留时间跟说」 is as long as that sentence), so it is taken before moving on
+    // o.during(i, ms, go, alive): 跟读模式's 录下来回放 fills that pause itself (records, plays it back) and calls go()
+    // after; alive() is false once the text was paused, stopped or moved on. It returns false to leave the pause plain.
     after() {
-      const r = this.r, rep = r.rep ? r.rep() : 1, g = r.gap ? r.gap(r.i) : 0;
+      const r = this.r, rep = r.rep ? r.rep() : 1, g = r.gap ? r.gap(r.i) : 0, said = r.i;
       r.n += 1;
       if (!(rep === 0 || r.n < rep)) {
         r.n = 0; r.i += 1;
@@ -1075,8 +1077,9 @@
         else if (r.i >= r.texts.length) { this.finish(); return; }
         this.save();
       }
-      const tok = r.tok;
-      if (g) r.timer = setTimeout(() => { if (this.r === r && r.tok === tok && r.state !== 'paused') this.go(); }, g); else this.go();
+      const tok = r.tok, alive = () => this.r === r && r.tok === tok && r.state !== 'paused';
+      if (g && r.during && !r.native && r.during(said, g, () => { if (alive()) this.go(); }, alive)) return;
+      if (g) r.timer = setTimeout(() => { if (alive()) this.go(); }, g); else this.go();
     },
     toggle() { if (!this.r) return; if (this.r.state === 'paused') this.resume(); else this.pause(); },
     pause() {
@@ -1107,7 +1110,7 @@
     },
     // another sound is about to start (a word looked up, a sentence tapped, the microphone): the text waits, paused
     other() {
-      const r = this.r; if (!r || this.self || r.state === 'paused') return;
+      const r = this.r; if (!r || this.self || r.hold || r.state === 'paused') return;  // hold: 跟读模式's microphone (21-study-listen.js)
       if (r.native) { this.pause(); return; }
       if (r.cont && NAR.audio.dataset.want === '1') r.at = NAR.audio.currentTime;
       if (r.nm) r.tok++;  // the recording is taken over: 继续 plays it again from r.at
