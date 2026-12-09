@@ -3785,6 +3785,11 @@ def class_run(pw):
         pg.reload(wait_until='networkidle'); settle(pg)
         check(dev, '场景: today\'s choice kept on this phone', pg.query_selector('.vt-scene [data-scene=listen].on') is not None)
         pg.click('.vt-scene [data-scene=desk]'); pg.wait_for_timeout(300)
+        # 流程里的进度条: opened from the button, a step's page has ✕ and four segments; 「下一步」 only once the plan says it is done
+        pg.click('#view .one-go'); pg.wait_for_selector('.one-flow', timeout=8000)
+        bar = pg.evaluate("() => { const b = document.querySelector('.one-flow'); return { x: b.querySelector('.of-x').getAttribute('href'), segs: b.querySelectorAll('.of-seg i').length, t: b.querySelector('.of-t').textContent, go: !!document.getElementById('oneFlowGo') }; }")
+        check(dev, '今天这一件 流程: ✕ back to 今日, four segments, 「n / 4」, no 下一步 while the step is open', bar['x'] == '#/' and bar['segs'] == 4 and '/ 4' in bar['t'] and not bar['go'], bar)
+        pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg)
         pg.set_viewport_size({'width': 390, 'height': 844})
         ctx.close()
         ctx = browser.new_context(**phone)

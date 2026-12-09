@@ -44,3 +44,13 @@
   .one-step{min-height:78px}
   .one-start{margin-top:auto;align-self:flex-end;min-width:240px}
 }
+/* 流程里的进度条和「下一步」 (16-today-one-flow.js) */
+.one-flow{display:flex;align-items:center;gap:12px;margin:0 0 12px;min-height:44px}
+.of-x{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--muted);text-decoration:none;font-size:18px}
+.of-seg{flex:1;display:flex;gap:6px}
+.of-seg i{flex:1;height:5px;border-radius:3px;background:var(--line2)}
+.of-seg i.on{background:var(--green)}
+.of-seg i.cur{background:var(--ink)}
+.of-t{flex:none;font-size:13.5px;color:var(--muted)}
+.one-flow-go{position:sticky;bottom:calc(12px + var(--sab,0px));display:grid;place-items:center;min-height:56px;margin-top:16px;border-radius:18px;background:var(--fill);color:var(--on-fill);font:600 18px/1.2 var(--sans);text-decoration:none;z-index:5}
+.pc-fold{margin-top:14px}.pc-fold>summary{min-height:44px;display:flex;align-items:center;color:var(--green-ink);font-weight:600;cursor:pointer}

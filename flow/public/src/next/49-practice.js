@@ -53,7 +53,15 @@
     // 今天这一件 (15-today-one.js): what 今日 used to carry beside the plan (the class's pick, 今日好句, 我的材料, 今日一读 …) is the first card here
     const one = S.user && S.home && oneOn(S.home), more = one ? moreRows(S.home, planFacts(S.home), S.home.news) : [];
     if (one && more.length) { document.getElementById('pSuggest').innerHTML = `<section class="pc-card" aria-label="今天还可以练"><h2 class="pc-h">今天还可以练</h2><div class="pc-more tv-card tv-more">${more.join('')}</div></section>`; bindLine(S.home); }
-        // the dots from fresher home data (words come due during the day; a review just done elsewhere): drawn again quietly,
+        // 第一周 (A0's pick, 今天这一件): three rows (轻松读, 随身听, 口语路线) and the rest folded under 「全部练习 N 项」
+    if (one && S.home.path.line.stage === 'first-week') {
+      const cols = view.querySelector('.pc-cols'), n = cols.querySelectorAll('.pc-row').length;
+      const three = [['#/easy', '轻松读', '', 'read'], ['#/walk', '随身听', '', 'phones'], ['#/speak', '口语路线', '', 'chat']].map(x => practiceRow(x, 0)).join('');
+      const fold = document.createElement('details'); fold.className = 'pc-fold';
+      fold.innerHTML = `<summary>${zhEn(`全部练习 ${n} 项`, `All practice (${n})`)}</summary>`; cols.parentNode.insertBefore(fold, cols); fold.appendChild(cols);
+      fold.insertAdjacentHTML('beforebegin', `<section class="pc-card" aria-label="${zhEn('先从这几样开始', 'Start with these')}"><h2 class="pc-h">${zhEn('先从这几样开始', 'Start with these')}</h2>${three}</section>`);
+    }
+    // the dots from fresher home data (words come due during the day; a review just done elsewhere): drawn again quietly,
     // once (fresh: drawn from data just fetched)
     if (S.user && !fresh) { const drawnFor = location.hash; refreshHome().then(changed => { if (changed) redrawQuietly(drawnFor); }).catch(() => {}); }
     if (S.user) api('/api/next/radar').then(r => {
