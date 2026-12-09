@@ -110,8 +110,11 @@
       <textarea id="iwIn" data-draft="write-ielts-${esc(q.id)}" aria-label="你写的英文" rows="14" maxlength="4000" lang="en" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-submit="#iwGo" placeholder="Write here…"></textarea>
       <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。这个框关掉了自动纠错，拼写靠自己。</p>
       <div class="row between"><span class="small muted" id="iwDraft"></span><button class="btn primary" id="iwGo" data-tap="iw-submit">交给 AI 批改</button></div>
-      <div class="iw-side"><div class="card flat stack-s iw-rubric"><b>批改看这四项</b>${[q.task === 1 ? ['任务完成', 'Task Achievement'] : ['任务回应', 'Task Response'],
-        ['连贯与衔接', 'Coherence and Cohesion'], ['词汇', 'Lexical Resource'], ['语法', 'Grammatical Range and Accuracy']].map(([zh, en]) => `<span class="iw-rub" translate="no">${uiLang() === 'en' ? `<span lang="en">${en}</span>` : `<span>${zh}</span><span class="tiny muted" lang="en">${en}</span>`}</span>`).join('')}</div>
+      <div class="iw-side"><div class="card flat stack-s iw-rubric"><b>批改看这四项</b>${[q.task === 1 ? ['任务完成', 'Task Achievement', zhEn('图里的主要特征写到没有，有没有概述', 'The main features covered, with an overview')]
+        : ['任务回应', 'Task Response', zhEn('题目的每一问答到没有，立场清不清楚', 'Every part of the question answered, with a clear position')],
+        ['连贯与衔接', 'Coherence and Cohesion', zhEn('段落分得清不清楚，句子接得顺不顺', 'Clear paragraphs, ideas linked smoothly')], ['词汇', 'Lexical Resource', zhEn('用词准不准、够不够丰富，拼写对不对', 'Precise and varied words, spelled right')],
+        ['语法', 'Grammatical Range and Accuracy', zhEn('句式有没有变化，错得多不多', 'A range of sentence forms, few mistakes')]].map(([zh, en, what]) => `<span class="iw-rub" translate="no">${uiLang() === 'en' ? `<span lang="en">${en}</span>`
+          : `<span>${zh} <span class="tiny muted" lang="en">${en}</span></span>`}<span class="iw-rub-what">${what}</span></span>`).join('')}</div>
         <div id="iwOut"></div><div class="hist-host"></div></div>${IELTS_TM}`;
     // A tablet sideways (B8's tablet design, its batch 4; 99-zz-tablet-b4.css): the text on the left, and on the right a
     // Task 1's chart (it is looked at with every sentence), the four criteria until there is a marking, then the marking.
@@ -199,6 +202,6 @@
         : `<div class="card sunk stack-s iw-est"><b>这次样本不够，不估</b>${x.reason ? `<span class="small muted" data-ex>${esc(x.reason)}</span>` : ''}${facts ? `<span class="tiny muted">${facts}</span>` : ''}${note}</div>`}
       ${x.comment ? `<div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span></div></div>` : ''}
       ${crit ? `<div class="stack-s"><h2 class="h2">四项</h2>${crit}<span class="tiny muted">每一项写的是：为什么不是更高一档。</span></div>` : ''}
-      ${figs.length ? `<div class="card flat stack-s"><b>你写到的数字</b>${figs.map(f => `<div class="small"><span class="${f.ok ? 'ok-mark' : 'iw-off'}">${f.ok ? '✓' : '✗'}</span> <span lang="en">${esc(f.said)}</span>${f.ok || typeof f.real !== 'number' ? '' : ` <span class="muted">图里是 ${iwNum(f.real)}</span>`}</div>`).join('')}<span class="tiny muted">差得不多的算对。图里每个准确的数，在题目下面的「看数字」里。</span></div>` : ''}
+      ${figs.length ? `<div class="card flat stack-s"><b>你写到的数字</b>${figs.map(f => `<div class="small"><span class="${f.ok ? 'ok-mark' : 'iw-off'}">${f.ok ? '✓' : '✗'}</span> <span lang="en">${esc(f.said)}</span>${f.ok || typeof f.real !== 'number' ? '' : ` <span class="muted">图里是 ${iwNum(f.real)}</span>`}</div>`).join('')}<span class="tiny muted">差得不多的算对。图里每个准确的数，在图下面的「看数字」里。</span></div>` : ''}
       ${writeSentences(x)}${writeCorrected(x)}</div>`;
   }

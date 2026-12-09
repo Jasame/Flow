@@ -35,11 +35,17 @@
     font-size:var(--t-sub);color:var(--muted)}
   .xp-flag[aria-pressed=true]{color:var(--amber);font-weight:600}
   .exam-paged .xp-text,.exam-paged .exam-part>.gq>.q-ask{display:block;border-radius:20px;background:var(--paper)}
+  /* a question with no text beside it sits in the middle of its sheet, not at the top of an empty one (margins, so a
+     long one still starts at the top and scrolls) */
+  .exam-paged .exam-part>.gq>.q-ask{display:flex;flex-direction:column}
+  .exam-paged .exam-part>.gq>.q-ask>:first-child{margin-top:auto}
+  .exam-paged .exam-part>.gq>.q-ask>:last-child{margin-bottom:auto}
   .exam-paged .xp-text h3{margin:0 0 12px;font-size:calc(22px*var(--tz));line-height:1.3}
   .exam-paged .exam-passage{max-width:700px;font-size:calc(20px*var(--tz));line-height:1.78}
   .exam-paged article>.gq .prompt{font-size:calc(20px*var(--tz));line-height:1.4}
   .exam-paged .gq[data-key=grammar] .prompt{font-size:calc(24px*var(--tz));font-weight:500;line-height:1.6}
-  /* a word: the number is in the line above the options, the word alone and large, at the top as on 复习 */
+  /* a word: the number is in the line above the options, the word alone and large in the middle of its sheet */
+  .exam-paged .gq[data-key=vocab] .q-ask{text-align:center}
   .exam-paged .gq[data-key=vocab] .prompt{font-size:0;line-height:1.1}
   .exam-paged .gq[data-key=vocab] .prompt b{font-size:calc(60px*var(--tz));font-weight:700;overflow-wrap:anywhere}
   .exam-paged .gq[data-key=vocab] .q-ask>.tiny{margin-top:10px;font-size:var(--t-body)}
@@ -61,6 +67,9 @@
   .exam-paged .exam-part>.gq{grid-template-rows:repeat(6,auto) minmax(0,1fr);row-gap:10px;align-items:start}
   .exam-paged .exam-part>.gq>*{grid-column:2}
   .exam-paged .exam-part>.gq>.q-ask{grid-column:1;grid-row:1/-1;align-self:stretch;padding:44px 52px;overflow:auto}
+  .exam-paged .exam-part>.gq[data-key=grammar] .prompt{font-size:calc(28px*var(--tz))}
+  .exam-paged .exam-part>.gq>.q-ask{text-align:center}
+  .exam-paged .exam-part>.gq>.q-ask>*{width:100%;max-width:680px;margin-left:auto;margin-right:auto}
   .exam-paged .exam-part>article{grid-template-rows:minmax(0,1fr);row-gap:0}
   .exam-paged .xp-text{grid-column:1;grid-row:1;padding:28px 36px;overflow:auto;-webkit-overflow-scrolling:touch}
   .exam-paged article>.gq{grid-column:2;grid-row:1;align-content:start;gap:10px;padding-bottom:120px;overflow:auto}
@@ -71,8 +80,11 @@
   .exam-paged .exam-bar{top:var(--sat);flex-wrap:wrap;padding:8px 0}
   .exam-paged .exam-bar>b{flex:1}
   .exam-paged .xp-nav{order:9;flex:0 0 100%}
-  .exam-paged .exam-part:not([hidden]){display:block;margin-top:8px}
-  .exam-paged .exam-part>.gq>.q-ask{min-height:200px;padding:36px 32px}
+  .exam-paged .exam-part:not([hidden]){display:flex;flex-direction:column;flex:1;margin-top:8px}
+  /* a question with no text: its sheet takes what the screen has left, so the options are just over 下一题 (where the
+     thumbs are) and no bare strip is left between them */
+  .exam-paged .exam-part>.gq:not([hidden]){flex:1;grid-template-rows:auto minmax(200px,1fr)}
+  .exam-paged .exam-part>.gq>.q-ask{padding:36px 32px}
   .exam-paged .xp-text{max-height:46vh;padding:24px 28px;overflow:auto;-webkit-overflow-scrolling:touch}  /* the text scrolls in its own block: the question under it stays on screen */
   .exam-paged .exam-part>article{gap:14px}
   /* at the foot of the screen while the page is longer than it, under the question when it is shorter */
@@ -87,10 +99,19 @@
   body.wide-iw #iwIn{display:block;width:100%;padding:22px 26px;border:0;border-radius:20px;background:var(--paper);font-size:calc(19px*var(--tz));line-height:1.75}
   body.wide-iw #iwGo{min-width:240px;min-height:56px;border-radius:16px;font-size:calc(17px*var(--tz))}
   body.wide-iw .iw-side .card,body.wide-iwl .iw-row{border-radius:20px}
+  /* what the marking looks at, each with a line in plain words: there until the first marking takes its place */
+  body.wide-iw .iw-side:not(.marked) .iw-rubric{display:grid}
+  .iw-rubric>b{font-size:var(--t-sub);color:var(--muted);font-weight:600}
+  .iw-rub{display:grid;gap:2px;min-height:44px;align-content:center;font-weight:600}
+  .iw-rub .tiny,.iw-rub .iw-rub-what{font-weight:400}
+  .iw-rub .iw-rub-what{font-size:var(--t-note);line-height:1.5;color:var(--ink2)}
   body.wide-iwl .iw-row{min-height:88px;padding:18px 20px;align-content:center}
 }
 @media (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
   body.wide-iw .iw-chart svg{display:block;max-height:380px;margin:0 auto}  /* upright the chart would take the screen, and the box is under it */
+  body.wide-iw .iw-side .card{padding:18px 20px}
+  body.wide-iw .iw-side:not(.marked) .iw-rubric{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px}
+  body.wide-iw .iw-rubric>b{grid-column:1/-1}
 }
 @media (min-width:960px) and (pointer:coarse){
   /* the rows: 返回, the title, the question, the clock, the box (what is left of the screen), the line of a draft
@@ -108,10 +129,6 @@
     max-height:calc(100vh - 40px - var(--sat));margin-top:0;overflow:auto;-webkit-overflow-scrolling:touch}
   body.wide-iw .iw-side>*{margin-top:0;flex:none}
   body.wide-iw .iw-side .card{padding:18px 20px}
-  body.wide-iw .iw-side:not(.marked) .iw-rubric{display:grid}
-  .iw-rubric>b{font-size:var(--t-sub);color:var(--muted);font-weight:600}
-  .iw-rub{display:grid;gap:1px;min-height:44px;align-content:center;font-weight:600}
-  .iw-rub .tiny{font-weight:400}
   body.wide-iwl main{max-width:1040px;padding-left:28px;padding-right:28px}
   body.wide-iwl .iw-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 }
@@ -155,11 +172,21 @@
 @media (min-width:960px) and (pointer:coarse){
   body.wide-speak main{display:flex;flex-direction:column;max-width:none;min-height:calc(100vh - 1px);box-sizing:border-box;padding:calc(8px + var(--sat)) 28px 0}
   body.wide-speak .sp-page{grid-template-columns:minmax(0,1fr) 384px;grid-template-rows:auto minmax(0,1fr) repeat(4,auto);gap:0 28px;flex:1}
-  body.wide-speak .sp-page>*{grid-column:1;min-width:0;max-width:760px}
+  body.wide-speak .sp-page>*{grid-column:1;min-width:0}
   body.wide-speak .sp-page>*+*{margin-top:16px}
   body.wide-speak .sp-page>#chat{align-content:start;margin-bottom:0}
   body.wide-speak .sp-page>#chat:empty{display:none}  /* before 开始对话: the key under the brief, not at the foot of the screen */
   body.wide-speak .sp-page>.dlg-go,body.wide-speak .sp-page>#histFold{align-self:start}
+  /* before 开始对话 (46-speak-tablet.js .sp-ready): the scene and its key in the middle of the left side, not at the top of
+     an empty one */
+  body.wide-speak .sp-ready{grid-template-rows:minmax(0,1fr) auto auto minmax(0,1.6fr)}
+  body.wide-speak .sp-ready>div:first-child{grid-row:2;justify-self:center;max-width:600px;text-align:center}
+  body.wide-speak .sp-ready .h1{font-size:calc(36px*var(--tz))}
+  body.wide-speak .sp-ready .title-en{font-size:calc(19px*var(--tz))}
+  body.wide-speak .sp-ready>div:first-child>p{margin-top:14px;font-size:var(--t-body);line-height:1.7}
+  body.wide-speak .sp-ready>.dlg-go{grid-row:3;justify-self:center;width:100%;max-width:420px;margin-top:28px}
+  body.wide-speak .sp-ready>#histFold,body.wide-speak .sp-ready>#dlgOut{grid-row:4;justify-self:center;width:100%;max-width:600px}
+  body.wide-speak .sp-ready>.sp-side{grid-row:1/5}
   body.wide-speak .sp-page>.sp-side{display:flex;flex-direction:column;gap:14px;grid-column:2;grid-row:1/7;align-self:start;position:sticky;top:calc(16px + var(--sat));
     max-width:none;max-height:calc(100vh - 32px - var(--sat));margin-top:0;overflow:auto;-webkit-overflow-scrolling:touch}
   .sp-side>*{flex:none;margin:0;padding:18px 20px;border-radius:20px;background:var(--paper)}
@@ -174,4 +201,8 @@
   body.wide-speak .scene-goals{padding:0;background:none}
   body.wide-speak .scene-goals .steps-list{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none;line-height:1.4}
   body.wide-speak .scene-goals .steps-list li{padding:8px 14px;border-radius:999px;background:var(--sunk);font-size:var(--t-note)}
+  /* before 开始对话 the sayings are open in a block of their own (to listen to first), the key as wide as it */
+  body.wide-speak .sp-ready>.useful{padding:18px 20px;border-radius:20px;background:var(--paper)}
+  body.wide-speak .sp-ready>.useful .crow{padding:8px 0;min-height:56px}
+  body.wide-speak .sp-ready #dlgStart{max-width:none}
 }

@@ -9,7 +9,7 @@
     const chat = root.querySelector('#chat'), page = chat.parentNode, goals = page.querySelector('.scene-goals'), useful = page.querySelector('details.useful');
     const box = root.querySelector('#dlgIn'), hint = root.querySelector('#dlgHint'), row = box.querySelector('.chat-in'), mic = root.querySelector('#dlgMic'), text = root.querySelector('#dlgText');
     const side = document.createElement('div'); side.className = 'sp-side';
-    page.classList.add('sp-page'); page.insertBefore(side, chat);
+    page.classList.add('sp-page', 'sp-ready'); page.insertBefore(side, chat);  // sp-ready: until 开始对话 (99-zz-tablet-b4.css)
     row.insertAdjacentHTML('beforeend', '<button class="link sp-type sp-only" type="button" aria-pressed="false">打字</button>');
     box.insertAdjacentHTML('beforeend', '<span class="sp-keys sp-only" aria-hidden="true">按空格开始说，再按一下说完</span>');
     const type = row.querySelector('.sp-type');
@@ -41,12 +41,21 @@
         if (on) { try { if (TOUCH && localStorage.getItem('flow-kbd') === '1') document.documentElement.classList.add('kbd'); } catch (x) { /* private mode */ } }
         document.onkeydown = on ? key : null;
       }
-      if (w === wide) return;
-      wide = w;
-      if (wide) { side.appendChild(goals); side.appendChild(hint); if (useful) { side.appendChild(useful); opened = !useful.open; useful.open = true; } }
-      else { page.insertBefore(goals, side); if (useful) { page.insertBefore(useful, side); if (opened) useful.open = false; opened = false; } box.insertBefore(hint, box.firstChild); }
+      if (w !== wide) {
+        wide = w;
+        if (wide) { side.appendChild(goals); side.appendChild(hint); if (useful) side.appendChild(useful); }
+        else { page.insertBefore(goals, side); if (useful) page.insertBefore(useful, side); box.insertBefore(hint, box.firstChild); }
+      }
+      fold();
+    }
+    // 用得上的说法 is open where there is room for it: in the right column, and upright before the talk (the page is
+    // empty under the key then). What was opened here is shut again when the room goes; one the learner opened stays.
+    function fold() {
+      if (!useful) return;
+      const want = wide || (on && page.classList.contains('sp-ready'));
+      if (want && !useful.open) { useful.open = true; opened = true; } else if (!want && opened) { useful.open = false; opened = false; }
     }
     // the hint goes with the box it belongs to: not there before the talk, gone with the feedback (in the right column it would stay)
-    if (window.MutationObserver) new MutationObserver(() => { hint.hidden = box.hidden; }).observe(box, { attributes: true, attributeFilter: ['hidden'] });
+    if (window.MutationObserver) new MutationObserver(() => { hint.hidden = box.hidden; if (!box.hidden && page.classList.contains('sp-ready')) { page.classList.remove('sp-ready'); fold(); } }).observe(box, { attributes: true, attributeFilter: ['hidden'] });
     listen(RAIL, set); listen(TOP_TABS, set); set();
   }

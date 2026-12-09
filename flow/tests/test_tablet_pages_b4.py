@@ -68,6 +68,20 @@ class TabletBatch4Tests(unittest.TestCase):
         self.assertIn("c.indexOf('wide-') === 0", shell)
         self.assertIn('document.onkeydown = null', shell)
 
+    def test_a_paper_handed_in_or_ended_gives_the_screen_back_itself(self):
+        # the result is drawn with no route(), and 结束 may go to the address the page is already at
+        exam = (SRC / '42-exam.js').read_text(encoding='utf-8')
+        end = re.search(r'function end\(\) \{(.*?)\}\n', exam, re.S).group(1)
+        for part in ("classList.remove('exam-paged')", "classList.remove('focus', 'wide-exam')", 'document.onkeydown = null'):
+            self.assertIn(part, end)
+        self.assertIn('paged.end(); window.scrollTo(0, 0); examResult(p, r);', exam)
+        self.assertRegex(exam, r"end\(\); samePage\('#/exam/' \+ exam\)")
+        self.assertIn("if (location.hash === hash) route(); else location.hash = hash;", exam)
+        self.assertIn('examResultBack();', exam)
+
+    def test_a_scene_drawn_after_its_page_was_left_takes_no_screen(self):
+        self.assertIn("if (location.hash.indexOf('#/speak/') !== 0) return;", (SRC / '46-speak-tablet.js').read_text(encoding='utf-8'))
+
     def test_the_style_is_joined_after_the_shell_and_before_the_last_part(self):
         names = sorted(p.name for p in SRC.glob('*.css'))
         at = names.index('99-zz-tablet-b4.css')
