@@ -47,6 +47,36 @@
   body.wreview .review:not(.q):not(.vtest) .tcol.tl .mean-a{font-size:calc(var(--t-body)*1.12)}
 }
 
+/* ---------- 平板 理解 (语流 B8, 2026-12-09, the user's tablet design) ----------
+   Held sideways (a touch screen 960 and wider: STUDY_TABLET, 20-study.js) the text stays where 读 had it and the
+   question is in the column on the right (studySide 'check', 23-study-check.js): the header and the steps do not move
+   from 读 to 理解, and the answer's sentence is marked in the text. In the white column the options are grey blocks;
+   the block with the answer and 下一题 sits at the column's foot, where the right thumb is. */
+@media (min-width:960px) and (pointer:coarse){
+  .study-side.chk-side{padding:18px 16px 16px;gap:0}
+  .study-side.chk-side>.chk1{flex:1;display:flex;flex-direction:column;min-height:0}
+  .study-side.chk-side .chk1 .q{flex:1;display:flex;flex-direction:column;gap:8px}
+  .study-side.chk-side .chk1 .q .prompt{font-size:calc(19px*var(--tz))}
+  .study-side.chk-side .chk1 .ans,.study-side.chk-side .chk1 .ans.right,.study-side.chk-side .chk1 .ans.wrong{background:var(--sunk)}
+  .study-side.chk-side .chk1 .ans .k{background:var(--paper)}
+  .study-side.chk-side .chk1 .ans.right .k{background:var(--fill)}
+  .study-side.chk-side .chk-res{position:static;margin-top:auto;box-shadow:none;background:var(--sunk)}
+  .study-side.chk-side .chk-end #score{margin-top:auto}
+  .chk-nav{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-top:10px;padding-top:10px}
+  .chk-nav .chk-it{min-width:0;min-height:44px;padding:4px 10px;border-radius:12px}
+  .chk-nav .chk-it[aria-current="true"]{background:var(--sunk)}
+  .chk-nav .chk-it[aria-current="true"] .t{font-weight:600}
+  .chk-nav .chk-it .t{font-size:calc(16px*var(--tz))}
+  .chk-nav .chk-it .k{width:24px;height:24px;font-variant-numeric:tabular-nums}
+  .study-side.chk-side .chk-sum{padding:4px 2px 6px;background:none;box-shadow:none}
+  .chk-text .sent{transition:background-color .3s var(--ease)}
+  .chk-text .sent.ev{background:var(--mark);border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+}
+/* a tall screen (the 12.9-inch held sideways): each question in the list whole, up to two lines */
+@media (min-width:960px) and (pointer:coarse) and (min-height:960px){
+  .chk-nav .chk-it{min-height:52px;padding:6px 10px}
+  .chk-nav .chk-it .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.4}
+}
 /* ---------- 平板 随身听 (语流 B8, 2026-12-09, the user's tablet design) ---------- */
 /* 随身听's player (27-walk.js walkPlayerPage, body.wide-walk), the user's 「不留空」: what goes with what is said — the word's
    picture and an example, or the lines around the one being said (walkWideDraw) — in the card, and 「接下来」. Sideways: the
