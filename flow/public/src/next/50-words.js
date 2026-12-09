@@ -356,7 +356,7 @@
     // the English table finds the words alone
     const MK = { fix: '改错', question: '理解题', sound: '发音' };
     const mrow = c => `<button class="xrow" type="button" data-card="${c.id}"><span class="t"><span class="x">${esc(c.text)}</span><span class="m">${[MK[c.kind] || '错题', c.context ? esc(c.context) : ''].filter(Boolean).join(' · ')}</span></span><span class="st">${dueText(c.due)}<span aria-hidden="true"> ›</span></span></button>`;
-    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' || c.meaning_held ? '' : ' data-zh'}>${sub(c)}</span>${tab ? wordState(c) : th}</button>`; }).join('')}</div>`
+    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' || c.meaning_held ? '' : ' data-zh'}>${sub(c)}</span>${tab ? wordState(c) : ''}${th}</button>`; }).join('')}</div>`
         : `<div class="empty"><p>${none}</p>${q ? `<div class="row center">${f && FILT[f] ? '<button class="btn small" type="button" id="sfAll">在全部里找</button>' : ''}<button class="btn small" type="button" id="sfClear">清除搜索</button></div>` : ''}</div>`}
       ${pages > 1 ? `<div class="pager"><button class="btn small" id="pv" ${page <= 1 ? 'disabled' : ''}>上一页</button><span class="muted small">${page} / ${pages}</span><button class="btn small" id="nx" ${page >= pages ? 'disabled' : ''}>下一页</button></div>` : ''}`;
   }
@@ -708,18 +708,31 @@
     const fix = c.source === 'mistake' && (c.extra || {}).from ? `<div class="fixline"><del>${esc(c.extra.from)}</del> → <ins>${esc(c.text)}</ins></div>` : '';
     const mean = c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c);
     const tl = { again: '忘了', hard: '模糊', good: '记得', easy: '很熟', known: '熟知', lookup: '读文章时查过' };
-    paint(`<div class="stack${pane ? ' wd-card' : ''}">
-      ${pane ? `<div class="wd-top">${pane}</div>` : ''}
-      ${pane ? `<div class="wd-hero"><div class="wd-hl">${head}${fix}${mean}</div>${picHTML(c)}</div>` : head + picHTML(c) + fix + mean}${wordRootsHTML(c, true)}
-      <div class="wd-meta">${[c.known ? '熟知' : c.state === 'new' ? (c.source === 'mistake' ? dueText(c.due) : '待学') : `${c.mastered ? '已掌握 · ' : ''}<span title="此刻记得的概率">记得 ${pct(c.recall)}</span>`,
-        c.stability ? `记忆稳定性 ${c.stability < 1 ? '不到 1 天' : Math.round(c.stability) + ' 天'}` : '', c.state !== 'new' && !c.known ? dueText(c.due) : ''].filter(Boolean).join(' · ')}</div>
+    const metaHTML = `<div class="wd-meta">${[c.known ? '熟知' : c.state === 'new' ? (c.source === 'mistake' ? dueText(c.due) : '待学') : `${c.mastered ? '已掌握 · ' : ''}<span title="此刻记得的概率">记得 ${pct(c.recall)}</span>`,
+        c.stability ? `记忆稳定性 ${c.stability < 1 ? '不到 1 天' : Math.round(c.stability) + ' 天'}` : '', c.state !== 'new' && !c.known ? dueText(c.due) : ''].filter(Boolean).join(' · ')}</div>`;
+    const exHTML = `<div id="exSlot">${examplesHTML(c) || (c.kind === 'word' && S.user ? '<p class="muted tiny"><span class="spin"></span> 正在找例句…</p>' : '')}</div>`;
+    const markedHTML = `${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
+      ${(d.marked || []).length ? `<div class="xtra-marked tiny muted">你标为不对的：${d.marked.map(m => `<span><b>${esc(m.en)}</b> <button class="link small" type="button" data-xback="${m.id}" aria-label="放回 ${esc(m.en)}">放回</button></span>`).join('　')}</div>` : ''}`;
+    const histHTML = d.history.length ? `<div class="tiny muted">复习记录：${d.history.slice(-8).map(h => `${new Date(h.created * 1000).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ${tl[h.rating] || h.rating}`).join(' · ')}</div>` : '';
+    const actHTML = `<div class="row"><button class="btn" id="known">${c.known ? '取消熟知，继续复习' : '标为熟知，不再复习'}</button><button class="btn ghost" id="del">删除</button>${pane ? '' : '<button class="btn ghost" data-close>关闭</button>'}</div>${fromLine(c)}`;
+    // a tablet's pane (B8's 平板 design; A0 12-09: as full as the review's right column): the word and its meaning beside its
+    // picture (no picture: the list's square, large); then white blocks: 例句, 词根, 搭配和反义, 我的记录
+    const blk = (cls, title, body) => body && body.replace(/<[^>]+>|\s/g, '') ? `<section class="wd-blk ${cls}">${title ? `<div class="xtra-h">${title}</div>` : ''}${body}</section>` : '';
+    const roots = wordRootsHTML(c, true), more = moreHTML(c, 3, true) + `<div id="xtraSlot">${extrasHTML(c)}</div>`;
+    paint(pane ? `<div class="stack wd-card">
+      <div class="wd-top">${pane}</div>
+      <div class="wd-hero"><div class="wd-hl">${head}${fix}${mean}</div>${picHTML(c) || (c.kind === 'word' ? `<div class="wd-tile" aria-hidden="true">${rowTile(Object.assign({}, c, { image: null }))}</div>` : '')}</div>
+      <div class="wd-blocks">${blk('wd-ex wd-full', '例句', exHTML)}${blk('wd-roots', '词根', roots)}${blk('wd-more', '', more)}
+        ${blk('wd-mine' + ([roots, more].filter(x => x.replace(/<[^>]+>|\s/g, '')).length === 1 ? '' : ' wd-full'), '我的记录', metaHTML + curveSVG(c, d.retention) + histHTML + markedHTML)}</div>
+      ${actHTML}</div>` : `<div class="stack">
+      ${head + picHTML(c) + fix + mean}${wordRootsHTML(c, true)}
+      ${metaHTML}
       ${curveSVG(c, d.retention)}
-      <div id="exSlot">${examplesHTML(c) || (c.kind === 'word' && S.user ? '<p class="muted tiny"><span class="spin"></span> 正在找例句…</p>' : '')}</div>
+      ${exHTML}
       ${moreHTML(c, 3, true)}<div id="xtraSlot">${extrasHTML(c)}</div>
-      ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
-      ${(d.marked || []).length ? `<div class="xtra-marked tiny muted">你标为不对的：${d.marked.map(m => `<span><b>${esc(m.en)}</b> <button class="link small" type="button" data-xback="${m.id}" aria-label="放回 ${esc(m.en)}">放回</button></span>`).join('　')}</div>` : ''}
-      ${d.history.length ? `<div class="tiny muted">复习记录：${d.history.slice(-8).map(h => `${new Date(h.created * 1000).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ${tl[h.rating] || h.rating}`).join(' · ')}</div>` : ''}
-      <div class="row"><button class="btn" id="known">${c.known ? '取消熟知，继续复习' : '标为熟知，不再复习'}</button><button class="btn ghost" id="del">删除</button>${pane ? '' : '<button class="btn ghost" data-close>关闭</button>'}</div>${fromLine(c)}</div>`, card => {
+      ${markedHTML}
+      ${histHTML}
+      ${actHTML}</div>`, card => {
       card.querySelectorAll('#sayW, .tapsay').forEach(b => { b.onclick = () => CLIP.word(c); });
       const fl = card.querySelector('.from-line'); if (fl && !pane) fl.addEventListener('click', () => closeSheet());  // the record opens on the page, not under the sheet
       bindExamples(card, c);
@@ -738,7 +751,7 @@
           if (!slot || !document.contains(slot)) return;
           if (ex && ex.length) c.examples = ex;
           slot.innerHTML = examplesHTML(c) || '<p class="muted tiny">暂时没有例句。</p>'; bindExamples(slot, c);
-        }).catch(() => { const slot = card.querySelector('#exSlot'); if (slot) slot.innerHTML = examplesHTML(c); });
+        }).catch(() => { const slot = card.querySelector('#exSlot'); if (slot) slot.innerHTML = examplesHTML(c) || (pane ? '<p class="muted tiny">暂时没有例句。</p>' : ''); });
       }
       card.querySelector('#known').onclick = async () => { try { await api('/api/next/vocab/known', { id: c.id, known: !c.known }); shut(); toast(c.known ? '已恢复复习' : '已标为熟知'); refreshHome().catch(() => {}); if (after) after(); } catch (e) { toast(e.message); } };
       const delB = card.querySelector('#del'); if (delB) delB.setAttribute('aria-label', '删除 ' + c.text);
