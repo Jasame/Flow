@@ -153,6 +153,34 @@ class VocabTests(unittest.TestCase):
         self.assertTrue(first and all((d[w].get('rank') or 99999) > 5000 for w in first), first)
         self.assertEqual(vs.overview(self.c, 1)['book']['skipped'], ielts['skippable'])
 
+    def test_a_test_takes_the_easy_words_already_queued_out_but_keeps_the_studied_ones(self):
+        # a friend trying it (12-09): 「有些超简单的可以不用再出现」 — a learner who started a book before the test had its
+        # everyday words in the queue; after the test they go, as a change of book takes the old book's out
+        d = nx.dictionary()
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})
+        first = vs.queue(self.c, 1)['items']
+        self.assertTrue(first and all((d[i['text'].lower()].get('rank') or 99999) <= 5000 for i in first[:3]), [i['text'] for i in first])
+        studied = first[0]['id']
+        vs.rate(self.c, 1, {'id': studied, 'rating': 'good'})
+        items = vs.test_items(1)['items']
+        answers = {w: bool((d.get(w) or {}).get('rank') and d[w]['rank'] <= 5000) for w in items}
+        self.assertEqual(vs.score_test(self.c, 1, {'answers': answers})[0]['skip_rank'], 5000)
+        left = {r['id']: (r['rank'], r['reps']) for r in self.c.execute("SELECT id, rank, reps FROM next_cards WHERE user_id=1 AND source='book'")}
+        self.assertIn(studied, left)  # studied: stays in the reviews (太简单 takes it out on the card)
+        self.assertFalse([k for k, (rank, reps) in left.items() if k != studied and rank <= 5000 and not reps], left)
+        nxt = [i['text'] for i in vs.queue(self.c, 1)['items'] if i['id'] != studied and i.get('state') == 'new']
+        self.assertTrue(nxt and all((d[w.lower()].get('rank') or 99999) > 5000 for w in nxt), nxt)
+        # a frequency book skips nothing by the test (the test points to the right book instead): nothing taken out
+        vs.save_plan(self.c, 2, {'book': 'mid', 'daily_new': 10})
+        queued = vs.queue(self.c, 2)['items']
+        vs.score_test(self.c, 2, {'answers': {w: True for w in vs.test_items(2)['items']}})
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=2 AND source='book'").fetchone()[0], len(queued))
+        # 跳过已认识的 turned off and on again on the plan page: the same words go when it is back on
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10, 'skip_known': False})
+        self.c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,state,source,rank) VALUES(1,'people','people','n. 人','','word',0,0,'new','book',80)")
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10, 'skip_known': True})
+        self.assertIsNone(self.c.execute("SELECT 1 FROM next_cards WHERE user_id=1 AND norm='people'").fetchone())
+
     def test_skip_can_be_turned_off_and_a_later_plan_change_keeps_it(self):
         vs.score_test(self.c, 1, {'answers': {w: True for w in vs.test_items(2)['items']}})  # all known: large skip, guessing corrected
         vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'skip_known': False})

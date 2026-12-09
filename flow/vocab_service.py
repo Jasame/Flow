@@ -1450,6 +1450,24 @@ def _skip_below(book, skip_rank):
     return 0 if book in BOOKS else (skip_rank or 0)
 
 
+def drop_skipped(c, uid):
+    """Words the plan skips now (a vocabulary test, or 跳过已认识的 turned back on) that it had already put in the queue
+    but that were never studied: taken out, as a change of book takes the old book's out, so the easy ones do not still
+    come up today (a learner, 12-09: 「有些超简单的可以不用再出现」). Words already studied stay in the reviews (each can
+    go with 太简单). The number taken out."""
+    p = plan(c, uid)
+    skip = _skip_below(p['book'], p.get('skip_rank')) if p else 0
+    if not skip:
+        return 0
+    gone = [r[0] for r in c.execute("SELECT id FROM next_cards WHERE user_id=? AND source='book' AND state='new' AND reps=0 "
+                                     'AND known=0 AND rank IS NOT NULL AND rank<=?', (uid, skip))]
+    for cid in gone:
+        c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (cid, uid))
+        c.execute('DELETE FROM next_cards WHERE id=?', (cid,))
+    drop_meets(c, uid, gone)
+    return len(gone)
+
+
 def _skipped(book, skip_rank, force=False):
     """How many words a plan leaves out (see _skip_below)."""
     skip = _skip_below(book, skip_rank)
@@ -1592,6 +1610,7 @@ def save_plan(c, uid, data):
         c.execute('UPDATE next_vocab_plans SET skip_rank=0 WHERE user_id=?', (uid,))
     elif data.get('skip_known') is True:
         c.execute('UPDATE next_vocab_plans SET skip_rank=test_skip WHERE user_id=?', (uid,))
+    drop_skipped(c, uid)
     c.commit()
     return overview(c, uid), 200
 
@@ -1655,6 +1674,7 @@ def score_test(c, uid, data):
     if uid:
         c.execute('UPDATE next_vocab_plans SET estimate=?, skip_rank=?, test_skip=?, suggest=?, updated=? WHERE user_id=?',
                   (estimate, skip_rank, skip_rank, suggest, time.time(), uid))
+        drop_skipped(c, uid)
         c.commit()
         ar = __import__('ability_radar')  # the vocabulary test is the radar's vocabulary assessment
         # kept with the result: a test taken before any word book is chosen is applied when one is (save_plan)

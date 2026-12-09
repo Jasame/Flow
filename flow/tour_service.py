@@ -72,8 +72,9 @@ def record(c, uid, data):
 # swipe-tip (「右滑认识」 on the first review), know-side (「『认识』换到右边了」), beta-note / beta-hello (the 内测版's line
 # and its once-only sheet).
 TIPS = ('read', 'listen', 'guide', 'review-zones', 'review-zones-back', 'swipe-tip', 'know-side', 'beta-note', 'beta-hello',
-        'identity', 'too-easy', 'review-zones-tablet')  # identity: 你现在是…… asked once on 今日 (路径 × 场景 第一期); too-easy: new words known in a row (复习)
+        'identity', 'too-easy', 'review-zones-tablet', 'vocab-test-hint')  # identity: 你现在是…… asked once on 今日 (路径 × 场景 第一期); too-easy: new words known in a row (复习)
 # review-zones-tablet: the review's three parts on a tablet, where they are the whole screen (once on a tablet, after a phone's)
+# vocab-test-hint: 单词's 「没测过词汇量：先测 3 分钟」, put away with 不用了 (50-words.js testFirst)
 
 
 def tips(c, uid):
