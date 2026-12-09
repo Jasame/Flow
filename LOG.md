@@ -2161,3 +2161,10 @@
   - #744 查词：词典里没有的词，按查以后自动请 AI 解释（单词、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 9 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48231336984
+
+### b265 · 2026-12-09 13:10
+- main `fee1297`，构建 `ebf1cdf`
+- 新合并的 PR（自 b264 起）：
+  - #742 单词插图：关着插图答错时提示「单词记不住？试试打开单词插图」（单词、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48233863728
