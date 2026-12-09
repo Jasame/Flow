@@ -320,7 +320,7 @@
       if (all) this.place();
       if (all || box.dataset.k !== String(k)) {
         box.dataset.k = String(k);
-        box.querySelectorAll('[data-ch]').forEach(b => { const on = Number(b.dataset.ch) === k; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+        view.querySelectorAll('[data-ch]').forEach(b => { const on = Number(b.dataset.ch) === k; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
       }
       const go = box.querySelector('#wkPlay');
       if (go && go.dataset.on !== String(this.playing())) {
@@ -335,10 +335,15 @@
   WALK.sweep();  // a lesson past its date does not stay on the phone
 
   const walkTop = '<p class="wk-back"><a class="link" href="#/">← 今日</a></p><h1 class="h1">今天的随身听</h1>';
+  // 平板横放 (B8, 2026-12-09, the user's tablet design): the player's page in two columns, the chapters a list on the left and
+  // the player on the right (99-zz-tablet.css body.wide-walk); the other pages of 随身听 stay one column. route() takes it
+  // off again (clearWide).
+  function walkWide(on) { document.body.classList.toggle('wide-walk', on); }
   // The page: the lesson kept on this phone goes on where it stopped; else 10 or 20 minutes and 「开始」
   async function walkView(sub) {
     if (!phase1On()) { location.replace('#/'); return; }
     if (!S.user) {
+      walkWide(false);
       view.innerHTML = `${walkTop}<div class="card stack-s"><span>登录以后，语流把今天要复习的词和学过的课文拼成一节音频。</span><button class="btn primary" type="button" id="wkLogin">登录</button></div>`;
       view.querySelector('#wkLogin').onclick = () => openLogin('');
       WALK.gen++; WALK.drop();
@@ -362,6 +367,7 @@
   // fresh: 「换一节」, a new lesson rather than the one the server pinned for today
   function walkStart(fresh, said) {
     let minutes = load('flow-walk-minutes') === 20 ? 20 : 10;
+    walkWide(false);
     view.innerHTML = `${walkTop}
       <div id="wkToday"></div>
       <div class="card stack wk-start">
@@ -431,9 +437,10 @@
   function walkPlayerPage() {
     const s = WALK.s, d = s.data, list = WALK.chapters();
     const side = (id, label, path) => `<button class="wk-side" type="button" id="${id}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
+    walkWide(true);
     view.innerHTML = `${walkTop}
       <p class="small muted wk-sub">约 ${d.minutes || Math.round(d.duration / 60)} 分钟${s.saved ? ' · 已存到本机，没网也能听' : ''}</p>
-      <section class="card wk-card" id="walkPlayer" aria-label="播放器">
+      <div class="wk-main"><section class="card wk-card" id="walkPlayer" aria-label="播放器">
         <p class="tiny muted" id="wkHead"></p>
         <p class="wk-big" id="wkBig" data-zh></p>
         <p class="wk-small muted"><span id="wkSmall" data-zh></span> <span id="wkAi" hidden>${aiTag()}</span></p>
@@ -443,13 +450,14 @@
         <div class="wk-chs" role="group" aria-label="章节">${list.map((c, k) => `<button type="button" data-ch="${k}">${esc(c.title)}</button>`).join('')}</div>
         ${aiVoiceNote('AI 朗读', 'span')}
       </section>
-      <p class="small"><a class="link" href="#/walk/new" id="wkNew">换一节</a>${s.personal ? ' · <button class="link" type="button" id="wkFlag">这段不合适</button>' : ''}</p>`;
+      <nav class="wk-q" aria-label="章节">${list.map((c, k) => `<button type="button" data-ch="${k}"><span class="wk-qn">${k + 1}</span><span class="wk-qt"><b>${esc(c.title)}</b><span class="tiny muted">${walkClock(c.start)}</span></span></button>`).join('')}</nav>
+      <p class="small wk-new"><a class="link" href="#/walk/new" id="wkNew">换一节</a>${s.personal ? ' · <button class="link" type="button" id="wkFlag">这段不合适</button>' : ''}</p></div>`;
     const box = view.querySelector('#walkPlayer'), seek = box.querySelector('#wkSeek');
     const fl = view.querySelector('#wkFlag'); if (fl) fl.onclick = () => walkFlag(s.personal.id, fl);
     box.querySelector('#wkPlay').onclick = () => WALK.toggle();
     box.querySelector('#wkPrev').onclick = () => WALK.step(-1);
     box.querySelector('#wkNext').onclick = () => WALK.step(1);
-    box.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { WALK.seek(WALK.chapters()[Number(b.dataset.ch)].start); WALK.play(); });
+    view.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { WALK.seek(WALK.chapters()[Number(b.dataset.ch)].start); WALK.play(); });  // the card's row and a tablet's list
     seek.oninput = () => { seek.dataset.held = '1'; seek.style.setProperty('--at', `${seek.value / (d.duration || 1) * 100}%`); view.querySelector('#wkAt').textContent = walkClock(Number(seek.value)); };
     seek.onchange = () => { delete seek.dataset.held; view.querySelector('#wkAt').dataset.said = ''; WALK.seek(Number(seek.value)); };
     WALK.draw(true);
@@ -496,6 +504,7 @@
     const sentences = kind => (d.chapters || []).filter(c => c.kind === kind).flatMap(c => c.items || []).filter(i => i.pack).length;
     const lines = sentences('listen'), own = sentences('own'), words = count('card');
     const why = { no_zh: '没有中文释义', no_audio: '没有声音' };
+    walkWide(false);
     view.innerHTML = `<p class="wk-back"><a class="link" href="#/">← 今日</a></p><h1 class="h1">听完了</h1>
       <div class="card stack-s" id="wkEnd">
         <b>这一节 ${walkClock(d.duration)}${words ? ` · 单词 ${words} 个` : ''}${lines ? ` · 精听 ${lines} 句` : ''}${own ? ` · 导入的文章 ${own} 句` : ''}</b>

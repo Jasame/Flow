@@ -46,3 +46,28 @@
   body.wreview .review:not(.vtest) .tcol .wpic{width:min(100%,280px,34vh);margin-left:0}
   body.wreview .review:not(.q):not(.vtest) .tcol.tl .mean-a{font-size:calc(var(--t-body)*1.12)}
 }
+
+/* ---------- 平板 随身听 (语流 B8, 2026-12-09, the user's tablet design) ---------- */
+/* 随身听's player (27-walk.js walkPlayerPage, body.wide-walk): the chapters a list on the left, the player on the right with the
+   word larger; the card's own row of chapters is the same buttons for a phone and an upright tablet */
+.wk-q{display:none}
+@media (min-width:960px) and (pointer:coarse){
+  body.wide-walk #view{max-width:1120px}
+  body.wide-walk .wk-main{display:grid;grid-template-columns:320px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:28px;align-items:start}
+  body.wide-walk .wk-card{grid-column:2;grid-row:1/span 3;padding:32px 40px 26px;gap:12px}
+  body.wide-walk .wk-main>.wk-new{grid-column:1;grid-row:2;margin-top:14px;padding-left:4px}
+  body.wide-walk .wk-card .wk-chs{display:none}
+  body.wide-walk .wk-big{font-size:calc(46px*var(--tz));min-height:3em}
+  body.wide-walk .wk-big.line{font-size:calc(25px*var(--tz));min-height:5em}
+  body.wide-walk .wk-small{font-size:calc(19px*var(--tz))}
+  body.wide-walk .wk-keys{gap:40px;margin-top:4px}
+  body.wide-walk .wk-play{width:80px;height:80px}
+  body.wide-walk .wk-q{display:flex;flex-direction:column;gap:8px;grid-column:1;grid-row:1}
+  .wk-q button{display:flex;align-items:center;gap:14px;min-height:60px;padding:10px 16px;border:0;border-radius:var(--r);background:var(--paper);box-shadow:var(--shadow);color:inherit;font:inherit;text-align:left;cursor:pointer}
+  .wk-q .wk-qn{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--sunk);font-size:var(--t-sub);font-weight:700;font-variant-numeric:tabular-nums}
+  .wk-q .wk-qt{display:grid;gap:1px;min-width:0}
+  .wk-q .wk-qt b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wk-q button.on{background:var(--green-soft)}
+  .wk-q button.on .wk-qn{background:var(--fill);color:var(--on-fill)}
+  .wk-q button.on .wk-qt b{color:var(--green-ink);font-weight:700}
+}

@@ -2876,6 +2876,46 @@ def walk_check(browser):
     ctx.close()
 
 
+def walk_tablet_check(browser):
+    """平板第 3 批 (B8, the user's tablet design): on an iPad held sideways (1180×820, touch) 随身听's player has its chapters a
+    list on the left and the player on the right; turned upright, it is as on a phone."""
+    dev = 'tablet-walk'
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b'\0\0' * 8000 * 30)
+    word = lambda a, card, text, zh: {'start': a, 'end': a + 4, 'card': card, 'word': text, 'zh': zh}
+    lesson = {'lesson': '2026-12-09-10-uitest03', 'audio': '/audio/listen/' + 'c' * 32 + '.m4a', 'duration': 30, 'size': 480044,
+              'minutes': 10, 'words': 2, 'ai': True, 'expires': int(time.time()) + 3 * 86400, 'left_out': [],
+              'chapters': [{'kind': 'intro', 'title': '开始', 'start': 0, 'end': 2, 'items': [{'start': 0, 'end': 2}]},
+                           {'kind': 'words', 'title': '单词 第 1 组', 'start': 2, 'end': 12,
+                            'items': [word(2, 900001, 'commute', '通勤'), word(7, 900002, 'thorough', '彻底的')]},
+                           {'kind': 'listen', 'title': '精听', 'start': 12, 'end': 30, 'items': [
+                               {'start': 12, 'end': 20, 'pack': 'campus-a2', 'i': 0, 'speed': 1, 'text': 'Where does the bus to the library stop?'}]}]}
+    ctx = browser.new_context(viewport={'width': 1180, 'height': 820}, is_mobile=True, has_touch=True, locale='zh-CN', service_workers='block', bypass_csp=True)
+    ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}, PHASE1_COOKIE])
+    ctx.route('**/api/next/listen-session**', lambda route: route.fulfill(status=200, content_type='application/json', body=json.dumps(lesson)))
+    ctx.route('**/audio/listen/**', lambda route: route.fulfill(status=200, content_type='audio/wav', body=buf.getvalue()))
+    pg = ctx.new_page(); errors = []
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    box = lambda sel: pg.evaluate("s => { const e = document.querySelector(s); if (!e || !e.offsetParent) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.right), Math.round(r.bottom)]; }", sel)
+    # 随身听's player: the chapters a list on the left, the player on the right; a chapter tapped there plays from it
+    pg.goto(BASE + '/#/walk', wait_until='networkidle'); pg.wait_for_selector('#wkGo', timeout=8000)
+    pg.click('#wkGo'); pg.wait_for_selector('#walkPlayer', timeout=10000); pg.wait_for_timeout(800)
+    q, card, new = box('.wk-q'), box('#walkPlayer'), box('.wk-new')
+    check(dev, '随身听 横放: the chapters a list on the left, the player on the right, 换一节 under the list, the card\'s own row hidden',
+          bool(q and card and new) and card[0] > q[2] and abs(card[1] - q[1]) < 4 and 0 <= new[1] - q[3] < 40 and box('#walkPlayer .wk-chs') is None, (q, card, new))
+    pg.click('.wk-q [data-ch="1"]'); pg.wait_for_function("document.querySelector('#wkBig').textContent.startsWith('Where does')", timeout=6000)
+    check(dev, '随身听 横放: a chapter in the list plays from there and is marked', pg.get_attribute('.wk-q [data-ch="1"]', 'aria-current') == 'true'
+          and pg.get_attribute('#walkPlayer [data-ch="1"]', 'aria-current') == 'true', pg.get_attribute('.wk-q [data-ch="1"]', 'aria-current'))
+    pg.screenshot(path=str(OUT / 'tablet-walk-1180.png'))
+    pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(400)
+    check(dev, '随身听 竖放: the card\'s own row of chapters again, the list gone', box('#walkPlayer .wk-chs') is not None and box('.wk-q') is None, None)
+    pg.goto(BASE + '/#/practice'); pg.wait_for_timeout(500)
+    check(dev, '随身听 left: the two-column class goes with the page', pg.evaluate("!document.body.classList.contains('wide-walk')"), None)
+    check(dev, 'no script errors', not errors, errors[:3])
+    ctx.close()
+
+
 def walk_shell_check(browser):
     """随身听 inside 语流's apps (27-walk.js, docs/native-bridge.md §3 lesson): the app plays and pins the lesson, the page
     draws from the app's news. A made-up FlowApp records the commands; its news is sent from here."""
@@ -3710,6 +3750,7 @@ def listen_speak_run(pw):
         walk_shell_check(browser)
         dictation_check(browser)
         ielts_write_check(browser)
+        walk_tablet_check(browser)
     finally:
         browser.close()
 
