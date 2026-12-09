@@ -156,8 +156,10 @@ class DialogStream(unittest.TestCase):
         with patch.dict(os.environ, {'FLOW_DIALOG_STREAM': '', 'FLOW_CHANNEL': 'beta'}):
             self.assertTrue(ai_stream.dialog_on())
 
-    def test_a_materials_dialogue_and_the_end_of_a_round_stay_one_json(self):
-        self.assertFalse(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'pack': 'x', 'history': HIST}))
+    def test_a_materials_opening_and_the_end_of_a_round_stay_one_json(self):
+        self.assertFalse(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'pack': 'x', 'history': []}))  # a material's opening
+        self.assertFalse(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'pack': 'x', 'history': HIST, 'end': True}))
+        self.assertTrue(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'pack': 'x', 'history': HIST}))  # its answers stream
         self.assertFalse(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'scenario': 'cafe-order', 'history': HIST, 'end': True}))
         self.assertTrue(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'scenario': 'cafe-order', 'history': HIST}))
         self.assertTrue(ai_stream.wants('/api/chat', 'text/event-stream', {}))  # the others as before
@@ -166,6 +168,18 @@ class DialogStream(unittest.TestCase):
         with patch('chat_service.request_model', side_effect=Model(self, [summary])):
             st, hd, body = self.turn('stream-end-00001', end=True)
         self.assertIn('application/json', hd['Content-Type']); self.assertEqual(json.loads(body)['result']['summary'], '敢开口。')
+
+    def test_a_materials_dialogue_streams_its_answers_the_same_way(self):
+        pack = {'id': 'mat-1', 'title': 'A trip to the market', 'body': 'We went to the market and bought apples.', 'speaking': 'Talk about a market.'}
+        typed = {'reply': 'Sounds fun. What did you buy?', 'correction': None, 'hint': 'Say what you bought'}
+        with patch.object(out, '_material', return_value=(pack, 'B1')), patch('chat_service.request_model', side_effect=Model(self, [typed])):
+            st, hd, body = self.raw('/api/next/dialog', {'pack': 'mat-1', 'history': HIST, 'text': 'We bought apples', 'request_id': 'mat-req-000001'}, 'text/event-stream')
+        self.assertIn('text/event-stream', hd['Content-Type'], body)
+        ev = self.events(body)
+        self.assertEqual([n for n, _ in ev], ['sentence', 'audio', 'sentence', 'audio', 'result'])
+        r = ev[-1][1]['result']
+        self.assertEqual((r['heard'], r['reply']), ('We bought apples', 'Sounds fun. What did you buy?'))
+        self.assertNotIn('pace', r)  # a scene's pacing note is for scenes only
 
     def test_a_replay_is_one_result_without_asking_the_model_and_counts_once(self):
         model = Model(self, [TURN, TURN])
