@@ -37,7 +37,8 @@
   .exam-paged .xp-text,.exam-paged .exam-part>.gq>.q-ask{display:block;border-radius:20px;background:var(--paper)}
   /* a question with no text beside it sits in the middle of its sheet, not at the top of an empty one (margins, so a
      long one still starts at the top and scrolls) */
-  .exam-paged .exam-part>.gq>.q-ask{display:flex;flex-direction:column}
+  .exam-paged .exam-part>.gq>.q-ask{display:flex;flex-direction:column;text-align:center}
+  .exam-paged .exam-part>.gq>.q-ask>*{width:100%;max-width:680px;margin-left:auto;margin-right:auto}
   .exam-paged .exam-part>.gq>.q-ask>:first-child{margin-top:auto}
   .exam-paged .exam-part>.gq>.q-ask>:last-child{margin-bottom:auto}
   .exam-paged .xp-text h3{margin:0 0 12px;font-size:calc(22px*var(--tz));line-height:1.3}
@@ -45,7 +46,6 @@
   .exam-paged article>.gq .prompt{font-size:calc(20px*var(--tz));line-height:1.4}
   .exam-paged .gq[data-key=grammar] .prompt{font-size:calc(24px*var(--tz));font-weight:500;line-height:1.6}
   /* a word: the number is in the line above the options, the word alone and large in the middle of its sheet */
-  .exam-paged .gq[data-key=vocab] .q-ask{text-align:center}
   .exam-paged .gq[data-key=vocab] .prompt{font-size:0;line-height:1.1}
   .exam-paged .gq[data-key=vocab] .prompt b{font-size:calc(60px*var(--tz));font-weight:700;overflow-wrap:anywhere}
   .exam-paged .gq[data-key=vocab] .q-ask>.tiny{margin-top:10px;font-size:var(--t-body)}
@@ -68,8 +68,6 @@
   .exam-paged .exam-part>.gq>*{grid-column:2}
   .exam-paged .exam-part>.gq>.q-ask{grid-column:1;grid-row:1/-1;align-self:stretch;padding:44px 52px;overflow:auto}
   .exam-paged .exam-part>.gq[data-key=grammar] .prompt{font-size:calc(28px*var(--tz))}
-  .exam-paged .exam-part>.gq>.q-ask{text-align:center}
-  .exam-paged .exam-part>.gq>.q-ask>*{width:100%;max-width:680px;margin-left:auto;margin-right:auto}
   .exam-paged .exam-part>article{grid-template-rows:minmax(0,1fr);row-gap:0}
   .exam-paged .xp-text{grid-column:1;grid-row:1;padding:28px 36px;overflow:auto;-webkit-overflow-scrolling:touch}
   .exam-paged article>.gq{grid-column:2;grid-row:1;align-content:start;gap:10px;padding-bottom:120px;overflow:auto}
