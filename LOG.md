@@ -2213,3 +2213,12 @@
   - #765 释义：单词配图核图时因释义扣下的 117 个词（单词、内容）
 - 自检：DEPLOYED，装了 19 个文件（2 个新的）；e2e 176/176，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48279736571
+
+### b271 · 2026-12-09 18:46
+- main `c1dd2d6`，构建 `070f495`
+- 新合并的 PR（自 b270 起）：
+  - #760 认识语流：去掉口语情景标题和 Linux 提示里的「AI」字样（网站其他）
+  - #754 跟读模式上正式版（听和说、操作指南）
+  - #762 单词卡背面：词根、常用搭配和反义词（内测版）（单词、内容、操作指南）
+- 自检：ABORT_FETCH
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48284399503
