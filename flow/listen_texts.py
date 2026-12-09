@@ -23,10 +23,11 @@ in 随身听 like any lesson.
 - On first play at most VOICING scripts are voiced at once, and only one Kokoro process runs on the server at a time
   (a file lock): a play that finds it busy is answered 503 'voice' and the page asks again later.
 - cleanup runs once a day from the site's loop (ai_routes.tick); the nightly run is started by the server's schedule,
-  as the Flow service's own user (never root: the files it writes are served by the site):
+  as the Flow service's own user (never root: the files it writes are served by the site). That user cannot read
+  /etc/flow*.env, so the unit passes it with systemd EnvironmentFile= and the script skips an unreadable --env-file:
 
-    python3 listen_texts.py --env-file /etc/flow.env nightly --limit 250
-    python3 listen_texts.py --env-file /etc/flow.env cleanup     # by hand; the site does it daily
+    python3 listen_texts.py --env-file /dev/null nightly --limit 250   # EnvironmentFile=/etc/flow-beta.env
+    python3 listen_texts.py --env-file /dev/null cleanup               # by hand; the site does it daily
 """
 import contextlib, datetime, hashlib, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
@@ -240,8 +241,8 @@ def check(text, level, due, known=(), topic_words=()):
             probs.append(f'目标词 {w}（{dues[w]["meaning"]}）只出现了 {len(where)} 次，要在不同句子里用 2–3 次')
         elif len(where) > USES[1]:
             probs.append(f'目标词 {w} 出现了 {len(where)} 次，太多，减到 2–4 次')
-        elif len(set(where)) < len(where):
-            probs.append(f'目标词 {w} 有两次在同一句里，要分到不同句子')
+        elif len(set(where)) < USES[0]:  # 12-10: twice in one sentence is fine once it is also in another (A1's first beta run failed on dive)
+            probs.append(f'目标词 {w} 都挤在同一句里，要分到至少 {USES[0]} 个不同句子')
     if total < LENGTH[0]:
         probs.append(f'长度 {total} 词，还差至少 {LENGTH[0] - total} 词：在中间加一段具体情节（谁、做了什么、看到听到什么），不要靠重复目标词凑字数')
     elif total > LENGTH[1]:
@@ -867,7 +868,7 @@ def main(argv=None):
     n.add_argument('--limit', type=int, default=250)
     sub.add_parser('cleanup', help=f'删 {AUDIO_DAYS} 天前的音频和 180 天前的稿子')
     a = ap.parse_args(argv)
-    if Path(a.env_file).is_file():
+    if Path(a.env_file).is_file() and os.access(a.env_file, os.R_OK):  # the service user cannot read /etc/flow*.env: systemd EnvironmentFile
         from studio_setup import read_env
         for k, v in read_env(Path(a.env_file).read_text()).items():
             os.environ.setdefault(k, v)
