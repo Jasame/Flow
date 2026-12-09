@@ -10,7 +10,9 @@
   function oneOn(h) { return !!(phase1On() && S.user && h.path && h.path.line && h.path.line.steps && h.path.line.steps.length); }
   function oneRow(s, k, ear, first) {
     const desk = ear && s.key === 'speak', heard = s.state === 'heard', done = s.state === 'done' || heard;
-    const t = ear ? ONE_EAR[s.key][0] : s.title, sub = heard && !ear ? '读的时候听过了' : ear ? (s.key === 'review' ? `${(s.sub || '').split(' ')[0]} ${ONE_EAR.review[1]}` : ONE_EAR[s.key][1]) : s.sub;
+    // by ear the words are new ones when nothing is due (the player has both, listen_words.py): said as they are
+    const fresh = s.key === 'review' && /新词/.test(s.sub || '');
+    const t = ear ? (fresh ? '听着认新词' : ONE_EAR[s.key][0]) : s.title, sub = heard && !ear ? '读的时候听过了' : ear ? (s.key === 'review' ? `${(s.sub || '').split(' ')[0]} ${fresh ? '个新词，听了再想意思' : ONE_EAR.review[1]}` : ONE_EAR[s.key][1]) : s.sub;
     const right = done ? '做完了' : desk ? '桌前' : heard ? '听过' : s.minutes ? `约 ${s.minutes} 分钟` : '';
     return `<li><a class="one-step${done ? ' done' : ''}${first ? ' next' : ''}${desk ? ' desk' : ''}" href="${esc(ear && !desk && s.key !== 'speak' ? '#/walk' : s.href)}" data-tap="one-step-${s.key}">`
       + `<span class="n" aria-hidden="true">${done ? '✓' : k + 1}</span><span class="t"><b>${esc(t)}</b>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span>`
@@ -31,22 +33,30 @@
       const label = doneN ? `继续：${ONE_STEP_NAME[next.key]}` : '开始今天';
       foot = `<a class="one-go" href="${esc(next.href)}" data-tap="one-go">${label}</a><p class="one-line">${doneN ? `还要约 ${left} 分钟 · 做完 ${doneN} 步` : `约 ${total} 分钟 · 四步`}</p>`;
     }
-    if (!L.done) foot += routeLineHTML();  // 路径 (第一期 2d): under the button, where the learner is on their route; opens 能力
+    // 路径 (第一期 2d): where the learner is on their route, at the foot of the steps' card, said so a learner can read it
+    // (A0 12-09: 「分项突破 · 这一段 0 / 3」 told nothing); opens 能力
+    const r = phase1On() && h.route;
+    const routeRow = r ? `<a class="one-route route-line" href="#/radar" data-tap="home-route"><span>${zhEn(`本阶段：${esc(r.title)} · 小目标 ${r.done} / ${r.total}`, `This stage: ${esc(r.title)} · ${r.done} of ${r.total} goals`)}</span><span class="chev" aria-hidden="true">›</span></a>` : '';
+    // 在桌前 | 随身听 at the head of the same card, named (A0 12-09: alone under the card it said nothing); 随身听 tints the
+    // three steps the player does and says so in a line
+    const how = !first && sceneOffered(p) ? `<div class="one-how"><span class="k">${zhEn('今天怎么学', 'How today')}</span>${sceneHTML(p)}</div>` : '';
+    const earNote = ear ? `<p class="one-ear">${zhEn(`戴上耳机，前三步连着听，约 ${sceneMinutes(p)} 分钟，不用看屏幕；第 4 步回到桌前再做`, `Headphones on: steps 1–3 play one after another, about ${sceneMinutes(p)} min, no need to look; step 4 waits for the desk`)}</p>` : '';
     const stepsHTML = L.steps.map((s, k) => oneRow(s, k, ear, next && s.key === next.key)).join('');
     const hb = h.stats && h.stats.habit, recite = p.steps.find(s => s.key === 'recite');
     const week = hb ? `<button class="one-week" type="button" id="weekCard" data-tap="home-week"><span>${esc(numGlue(`这周学了 ${hb.done} 天，目标 ${hb.goal} 天`))}</span>`
       + `<span class="one-dots" aria-hidden="true">${Array.from({ length: hb.goal }, (_, i) => `<i class="${i < hb.done ? 'on' : ''}"></i>`).join('')}</span><span class="chev" aria-hidden="true">›</span></button>` : '';
     const dated = recite ? `<a class="one-dated" href="${esc(recite.href)}" data-tap="one-dated"><span>${esc(recite.title)}${recite.sub ? ' · ' + esc(recite.sub) : ''}</span><span class="chev" aria-hidden="true">›</span></a>` : '';
-    const rest = first ? '<div class="one-notes"><div id="notice"></div></div>' : `${sceneHTML(p)}${dated}<div id="recallSlot"></div><div class="one-notes">${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div></div>${trialSurveyHTML(h)}${week}`
-      + `<a class="one-more" href="#/practice" data-tap="one-more">${zhEn('更多练习', 'More practice')}<span class="chev" aria-hidden="true">›</span></a>`;
+    const rest = first ? '<div class="one-notes"><div id="notice"></div></div>' : `${dated}<div id="recallSlot"></div><div class="one-notes">${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div></div>${trialSurveyHTML(h)}`
+      + `<div class="one-links">${week}<a class="one-more" href="#/practice" data-tap="one-more">${zhEn('更多练习', 'More practice')}<span class="chev" aria-hidden="true">›</span></a></div>`;  // 这周 and 更多练习 in one block (A0 12-09)
     // 横屏 (B8's today-L): the left column the steps, the right the text for today and the button at its foot; on a phone
-    // one column, the button on top (.one-go) and the preview left out of sight (.one-main shows from 600 up)
+    // one column, the button at the foot of the screen above the tabs (.one-go in .one-foot) and the preview left out of
+    // sight (.one-main shows from 600 up)
     const pk = h.today && h.today[0], dueN = (L.steps.find(s => s.key === 'review') || {}).sub || '';
     const prev = pk && !L.done ? `<section class="one-prev"><span class="k">${zhEn('今天这篇', "Today's text")}</span><b>${esc(pk.title)}</b>${pk.preview ? `<p>${esc(pk.preview)}</p>` : ''}</section>` : '';
     const start = !L.done && next ? `<a class="one-start" href="${esc(ear && next.key !== 'speak' ? '#/walk' : next.href)}" data-tap="one-start">${ear ? '开始听' : doneN ? '继续：' + ONE_STEP_NAME[next.key] : '开始今天'}</a>` : '';
-    view.innerHTML = `<div class="one-cols"><div class="one-side"><div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span></div>`
-      + `${top}<section class="one-card" aria-label="${zhEn('今天这一件', 'Today')}"><ol class="one-steps">${stepsHTML}</ol></section>${rest}${foot ? `<div class="one-foot">${foot}</div>` : ''}</div>`
-      + `<div class="one-main">${prev}${start}</div></div>`;
+    view.innerHTML = `<div class="one-cols${foot ? ' has-foot' : ''}"><div class="one-side"><div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span></div>`
+      + `${top}<section class="one-card${ear ? ' ear' : ''}" aria-label="${zhEn('今天这一件', 'Today')}">${how}${earNote}<ol class="one-steps">${stepsHTML}</ol>${routeRow}</section>${rest}</div>`
+      + `<div class="one-main">${prev}${start}</div></div>${foot ? `<div class="one-foot">${foot}</div>` : ''}`;  // the foot outside the columns: fixed to the screen on a phone
     document.body.classList.toggle('wide-one', true);
     // from 600 up the one-time notice sits in the right column, above the button (B8's today-L); on a phone under the steps
     const noteHome = view.querySelector('.one-notes'), noteSlot = noteHome && noteHome.parentNode, mm = window.matchMedia('(min-width:600px)');
