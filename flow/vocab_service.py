@@ -840,9 +840,12 @@ def card_out(r, now=None, level=None, rich=False, c=None):
         entry = nx.dictionary().get(r['norm'])
         if entry and entry['meaning']:
             out['meaning'] = entry['meaning'][:300]
+    held = r['kind'] == 'word' and nx.held_copy(r['norm'], out['meaning'])
+    if held:  # 释义核对中 (nx.meanings_held): the dictionary's text for this word is not shown until checked
+        out['meaning'], out['meaning_held'] = '', True
     n = meaning_ai(r, out['meaning'], c)
     out['meaning_ai'] = len(out['meaning'][:n].encode('utf-16-le')) // 2  # the page marks that part AI生成 (counted as a page counts)
-    if r['kind'] == 'word':  # 单词插图 (the 内测版): the back of the card and the word list's small picture
+    if r['kind'] == 'word' and not held:  # 单词插图 (the 内测版): the back of the card and the word list's small picture
         out['image'] = word_image(c, r, out['meaning'])
         tr = tile_roots(r['norm'])
         if tr:

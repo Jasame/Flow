@@ -231,6 +231,7 @@
     '在你的单词本里 · {x}': 'In your words · {1}', '已标为太简单': 'Marked too easy', '看这张卡 ›': 'See the card ›', '加入复习': 'Add to review',
     '「{x}」是 {x} 的变形。': '“{1}” is a form of {2}.', '容易和它混：': 'Easily confused: ',
     '词典里没有「{x}」。': '“{1}” is not in the dictionary.', '你是不是要找：': 'Did you mean:',
+    '释义核对中': 'Meaning being checked',
     '这个词的 AI 解释有人报错，正在复核，先不显示。': 'Someone reported the AI explanation of this word as wrong. It is hidden while we check it.',
     '正在请 AI 解释…': 'Asking AI to explain…', '是不是拼错了？你要找的可能是：': 'A typo? You may have meant:',
     '今天的 AI 解释次数用完了，明天可以再点这里。': "Today's AI explanations are used up. Tap here again tomorrow.",

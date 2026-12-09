@@ -3,6 +3,9 @@
   // The part of a card's meaning AI wrote (meaning_ai: how many characters from its start, vocab_service.meaning_ai)
   // carries the AI mark right after it: lists, the card and review show it beside the dictionary's meanings and the
   // texts' own sentences, so the AI part is marked on its own. br: each sense on its own line.
+  // 释义核对 (2026-12-09): a word whose dictionary meaning is still being checked comes without it (meaning_held): a grey
+  // line in its place, not inside a data-zh block, so the English table translates it
+  function heldHTML(x, cls) { return x && x.meaning_held ? `<div class="mean-wait muted small${cls ? ' ' + cls : ''}">${zhEn('释义核对中', 'Meaning being checked')}</div>` : ''; }
   function aiUpto(x) { return x && x.meaning && x.meaning_ai ? Math.min(x.meaning_ai, x.meaning.length) : 0; }
   function meanAiHTML(x, br) {
     const m = (x && x.meaning) || '', n = aiUpto(x), f = t => br ? esc(t).replace(/；|;/g, '<br>') : esc(t);
@@ -301,6 +304,7 @@
       mistake: '还没有错题。理解题答错、写作和口语里被改出的错误，都会自动收进来。' }[f] || '还没有单词。选一本词书，或者学一篇材料时点词收藏。';
     const sub = c => c.source === 'mistake' ? '错题 · ' + ({ fix: '改错', question: '理解题', sound: '发音' }[c.kind] || '') + (c.context ? ' · ' + esc(c.context) : '')
       // all AI's: the mark first, as a long line is cut at its end; only the text's gloss before the dictionary's: right after it
+      : c.meaning_held && !c.meaning ? esc(zhEn('释义核对中', 'Meaning being checked'))
       : aiUpto(c) && aiUpto(c) < c.meaning.length ? meanAiHTML(c) : (aiUpto(c) ? aiTag() + ' ' : '') + esc(c.meaning || c.context || SOURCE[c.source] || '');
     // one word a row (B9's 第一批): the English left in the serif, its meaning grey on the right; how well it is held is in
     // its sheet (a tap on the row)
@@ -309,7 +313,7 @@
     // the English table finds the words alone
     const MK = { fix: '改错', question: '理解题', sound: '发音' };
     const mrow = c => `<button class="xrow" type="button" data-card="${c.id}"><span class="t"><span class="x">${esc(c.text)}</span><span class="m">${[MK[c.kind] || '错题', c.context ? esc(c.context) : ''].filter(Boolean).join(' · ')}</span></span><span class="st">${dueText(c.due)}<span aria-hidden="true"> ›</span></span></button>`;
-    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' ? '' : ' data-zh'}>${sub(c)}</span>${th}</button>`; }).join('')}</div>`
+    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' || c.meaning_held ? '' : ' data-zh'}>${sub(c)}</span>${th}</button>`; }).join('')}</div>`
         : `<div class="empty"><p>${none}</p>${q ? `<div class="row center">${f && FILT[f] ? '<button class="btn small" type="button" id="sfAll">在全部里找</button>' : ''}<button class="btn small" type="button" id="sfClear">清除搜索</button></div>` : ''}</div>`}
       ${pages > 1 ? `<div class="pager"><button class="btn small" id="pv" ${page <= 1 ? 'disabled' : ''}>上一页</button><span class="muted small">${page} / ${pages}</span><button class="btn small" id="nx" ${page >= pages ? 'disabled' : ''}>下一页</button></div>` : ''}`;
   }
@@ -571,7 +575,7 @@
     openSheet(`<div class="stack">
       ${wordHead(c.text, c.phonetic)}${picHTML(c)}
       ${c.source === 'mistake' && (c.extra || {}).from ? `<div class="fixline"><del>${esc(c.extra.from)}</del> → <ins>${esc(c.text)}</ins></div>` : ''}
-      ${c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>` : ''}${wordRootsHTML(c, true)}
+      ${c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>` : heldHTML(c)}${wordRootsHTML(c, true)}
       <div class="wd-meta">${[c.known ? '熟知' : c.state === 'new' ? (c.source === 'mistake' ? dueText(c.due) : '待学') : `${c.mastered ? '已掌握 · ' : ''}<span title="此刻记得的概率">记得 ${pct(c.recall)}</span>`,
         c.stability ? `记忆稳定性 ${c.stability < 1 ? '不到 1 天' : Math.round(c.stability) + ' 天'}` : '', c.state !== 'new' && !c.known ? dueText(c.due) : ''].filter(Boolean).join(' · ')}</div>
       ${curveSVG(c, d.retention)}

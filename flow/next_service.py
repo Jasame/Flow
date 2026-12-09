@@ -399,12 +399,55 @@ def easiest_rank(word):
     return min(d[c]['rank'] for c in cands) if cands else 99999
 
 
+# 释义核对 (2026-12-09, the owner: the meanings' accuracy comes first): every dictionary meaning is checked again (B7's
+# cross-check, meaning-recheck/); the words not checked yet are listed in corpus_data/meaning-unverified.txt and their
+# dictionary meaning is not shown anywhere a learner sees it — 「释义核对中」 on cards and in 查词, no gloss in a text, never
+# a quiz item or option. Empty or missing file: nothing held. Read again when the file changes.
+HELD_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'meaning-unverified.txt'
+_HELD = {'stamp': None, 'words': frozenset()}
+
+
+def meanings_held():
+    try:
+        st = HELD_FILE.stat()
+    except OSError:
+        return frozenset()
+    stamp = (st.st_mtime_ns, st.st_size)
+    if _HELD['stamp'] != stamp:
+        try:
+            lines = HELD_FILE.read_text(encoding='utf-8').splitlines()
+        except (OSError, UnicodeDecodeError):
+            lines = []
+        _HELD['words'] = frozenset(x.strip().lower() for x in lines if x.strip() and not x.startswith('#'))
+        _HELD['stamp'] = stamp
+    return _HELD['words']
+
+
+def meaning_held(word):
+    """The dictionary meaning of this word is still being checked: not shown."""
+    return bool(word) and str(word).strip().lower() in meanings_held()
+
+
+def held_copy(word, meaning):
+    """meaning (a card's, saved from the dictionary) is the dictionary's own text for a word still being checked.
+    A meaning the learner wrote, or AI's, is theirs and stays."""
+    if not meaning or not meaning_held(word):
+        return False
+    e = dictionary().get(str(word).strip().lower())
+    if not e or not e['meaning']:
+        return False
+    a, b = meaning.strip()[:60], e['meaning'].strip()[:60]
+    return a == b or a.startswith(b) or b.startswith(a)
+
+
 def above_level(word, hard_rank):
     """The dictionary entry of a word that may be above a reader whose words go up to hard_rank, else None. Not: a word
     the dictionary lacks (a typo, a name), numbers (forty), interjections (hi, wow) and 中考 words (toilet, goodbye),
     which a frequency list of adult text ranks low but every learner meets first."""
     hit = lookup(word)
     if not hit or easiest_rank(word) <= hard_rank or 'zk' in hit['tags'] or hit['meaning'].startswith(('num.', 'interj.', 'int.')):
+        return None
+    if meaning_held(hit['lemma']):  # no gloss while its meaning is checked (nor in 读前先认识)
         return None
     return hit
 
@@ -1870,6 +1913,8 @@ def card_index(c, uid, have=''):
     import vocab_service as vs
     def zh(r):
         m = r['meaning'] or ''
+        if r['kind'] == 'word' and held_copy(r['norm'], m):
+            return ''
         # the system's search list cannot carry the AI mark: a meaning AI wrote is left out there (the dictionary's
         # first sense in its place for a word)
         if vs.meaning_ai(r, m, c):
@@ -2469,6 +2514,8 @@ def get(c, uid, path, q):
         if hit:  # words Chinese speakers mix up with this one, and its recorded pronunciation (a copy: the cached entry stays as it is)
             hit = {**hit, 'confusable': __import__('word_links').group_of(hit['lemma']) or __import__('word_links').group_of(w),
                    'audio': __import__('vocab_service').word_audio(hit['lemma'])}
+            if meaning_held(hit['lemma']):
+                hit.update(meaning='', meaning_held=True)
         return ({'entry': hit} if hit else {'entry': None, 'query': w}), 200
     if not uid:
         return ({'error': '请先登录'}, 401) if path.startswith('/api/next/') else None

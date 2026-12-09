@@ -115,7 +115,7 @@ def _vocab(rnd, book, n):
         return []
     picked, seen = [], set()
     for w in rnd.sample(words, min(len(words), n * 6)):
-        m = vs.brief_meaning(d[w]['meaning'], 2)
+        m = '' if nx.meaning_held(w) else vs.brief_meaning(d[w]['meaning'], 2)
         if not m or m in seen:
             continue
         picked.append((w, m)); seen.add(m)
@@ -127,7 +127,7 @@ def _vocab(rnd, book, n):
         # Wrong options of the same part of speech, so "the only adjective" never gives the answer away.
         wrong, other = [], []
         for x in rnd.sample(words, 120):
-            mx = vs.brief_meaning(d[x]['meaning'], 2)
+            mx = '' if nx.meaning_held(x) else vs.brief_meaning(d[x]['meaning'], 2)
             if x == w or not mx or mx == m or mx in wrong or mx in other:
                 continue
             (wrong if pos(mx) == pos(m) else other).append(mx)
