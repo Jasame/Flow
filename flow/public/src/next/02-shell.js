@@ -566,6 +566,7 @@
       if (again) { if (turn === routeTurn) window.scrollTo(0, land.y); }
       else if (!sameMaterial && name !== 'welcome' && !quiet) enter(view);
       if (!sameMaterial && !quiet) { const h = view.querySelector('h1'); announce(h ? h.textContent : document.title); }
+      oneFlowMount();  // 今天这一件: the bar on top of a step's page, 「下一步」 at its foot (16-today-one-flow.js)
       homeBackLink();  // 主屏 App: the page's own 「← 上一级」 line gives way to the top bar's 返回 (04-home-app.js)
       if (!quiet) tourMaybe();  // 新手引导: 今日 (or 我的班级) the first time a new account opens it (08-tour.js)
     } catch (e) {
