@@ -1098,8 +1098,13 @@ def platform_run(pw):
         for r in held:
             r.continue_()
         pg.unroute('**/api/next/home*'); pg.wait_for_timeout(800)
-        go(pg, '#/library'); pg.wait_for_timeout(300); asked.clear()
-        links = pg.query_selector_all('#view a[href^="#/m/"]'); link = links[-1] if links else None
+        go(pg, '#/library'); pg.wait_for_timeout(300)
+        # a material this visit has not asked for yet: one already fetched is in memory for two minutes and needs no new
+        # request (2026-12-09: 今日一读 was the list's last link that day, and the touch rightly sent nothing)
+        seen = {a.split('id=', 1)[1].split('&', 1)[0] for a in asked if a.startswith('/api/next/material?id=')}
+        asked.clear()
+        links = [a for a in pg.query_selector_all('#view a[href^="#/m/"]') if a.get_attribute('href')[4:].split('?')[0] not in seen]
+        link = links[-1] if links else None
         if link:
             link.dispatch_event('pointerdown'); pg.wait_for_timeout(250)
         check(dev, 'preload: touching a material link starts its request before the tap ends', link is not None and any(a.startswith('/api/next/material?id=') for a in asked), asked[:5])
