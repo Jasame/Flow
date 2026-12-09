@@ -142,7 +142,15 @@
     try { r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify(body) }); }
     catch (x) { return (await request(path, body)).j; }
     const type = r.headers.get('Content-Type') || '';
-    if (!r.ok) return (await request(path, body)).j;  // the usual error handling (sign-in, 429, …)
+    if (!r.ok) {
+      // an error comes as it does for request(): the server's own words, else plain ones; a sign-in that ended, a refused
+      // guardian or storage consent go the long way (request() has the sheets for them)
+      const t = await r.text().catch(() => ''); let j = {}; try { j = t ? JSON.parse(t) : {}; } catch (x) { /* not JSON */ }
+      if (r.status === 401 || (r.status === 403 && (j.code === 'guardian' || j.code === 'storage')) || j.code === 'ai_day_full') return (await request(path, body)).j;
+      if (r.status >= 500) noteIssue('api', `服务器返回 ${r.status}`, path.split('?')[0]);
+      const e = new Error(j.error || (r.status === 413 ? '内容太大，传不上去，换小一点的再试' : r.status >= 500 || r.status === 429 ? '服务暂时有点忙，请稍后重试' : '没有成功，请稍后重试'));
+      e.status = r.status; e.code = j.code; throw e;
+    }
     if (!/text\/event-stream/.test(type) || !r.body) {
       const t = await r.text().catch(() => ''); let j = null; try { j = JSON.parse(t); } catch (x) { /* not JSON */ }
       if (j && j.result) { dataForget(); return j; }
