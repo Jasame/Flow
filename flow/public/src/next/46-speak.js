@@ -118,9 +118,13 @@
       if (live.me) live.me.after(w.el);  // typed: the line shows at once, the wait under it
       const waitSent = (sound, server) => beacon('/api/next/speakwait', { mode: blob ? 'spoken' : 'typed', voice: server ? 'server' : 'browser', ai: Math.round(live.firstAt == null ? live.resultAt : live.firstAt), sound: sound == null ? null : Math.round(sound), total: Math.round(sound == null ? (live.firstAt == null ? live.resultAt : live.firstAt) : sound) });
       const pump = () => {
-        const u = live.urls[live.next]; if (live.playing || !u) return;
-        const i = live.next++; live.playing = true; live.sounded = true;
-        SV.playUrl(u, live.texts[i] || '', () => { live.playing = false; pump(); }, { title: '语流 · 口语情景', onstart: i === 0 ? () => waitSent(performance.now() - t0, true) : null });
+        if (live.playing) return;
+        const u = live.urls[live.next], i = live.next, text = live.texts[i];
+        // a sentence the server had not made when the result came (no audio event: it waits at most 12 s) is asked for the usual way
+        if (!u && live.done && text) { live.next++; live.playing = true; live.sounded = true; SV.say(text, () => { live.playing = false; pump(); }, { voice: live.voice, title: '语流 · 口语情景', onstart: i === 0 ? () => waitSent(performance.now() - t0, true) : null }); return; }
+        if (!u) return;
+        live.next++; live.playing = true; live.sounded = true;
+        SV.playUrl(u, text || '', () => { live.playing = false; pump(); }, { title: '语流 · 口语情景', onstart: i === 0 ? () => waitSent(performance.now() - t0, true) : null });
       };
       const on = (name, d) => {
         if (name === 'heard' && blob && !live.me && d.text) { w.done(); live.me = bubble('me', d.text); w = waiting(false); live.me.after(w.el); }
@@ -152,7 +156,9 @@
       if (live.ai) setBubble(live.ai, r.reply, false); else bubble('ai', r.reply);
       hist.push({ role: 'ai', text: r.reply });
       // the voice: the sentences the stream gave are playing (or played); otherwise now, as before
-      if (!live.sounded && !live.urls.length && !speakReply(r.reply, r.voice, () => waitSent(performance.now() - t0, true))) waitSent(null, false);
+      live.done = true; live.voice = r.voice;
+      if (live.texts.some(Boolean) && SV.on() && r.voice) pump();  // sentences came by stream: the ones still without a sound follow the others
+      else if (!live.sounded && !live.urls.length && !speakReply(r.reply, r.voice, () => waitSent(performance.now() - t0, true))) waitSent(null, false);
       const hint = view.querySelector('#dlgHint');
       hint.innerHTML = (r.hint ? esc('提示：' + r.hint) + zhEn('', ' ') : '') + (r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '');
       const sb = hint.querySelector('#dlgSay'); if (sb) sb.onclick = () => TTS.say(r.say);

@@ -3564,6 +3564,7 @@ def listen_speak_run(pw):
                                   body=ev('sentence', {'i': 0, 'text': 'Sure, one tea.'}) + ev('audio', {'i': 0, 'url': '/audio/' + src[0]}) +
                                        ev('sentence', {'i': 1, 'text': 'Anything else for you?'}) + ev('result', full))
                 p3.route('**/api/next/dialog', sse)
+                tts_asked = []; seen_req = []; p3.on('request', lambda r: (tts_asked.append(r.post_data or '') if r.url.endswith('/api/next/tts') else None, seen_req.append(r.url.split('/api/')[-1][:50]) if ('tts' in r.url or 'audio' in r.url) else None))
                 n0, w0 = len(p3.query_selector_all('#chat .msg.ai')), len(waits)
                 p3.fill('#dlgText', 'I want tea'); p3.click('#dlgSend')
                 p3.wait_for_function(f"document.querySelectorAll('#chat .msg.ai').length > {n0} && document.querySelector('#chat .msg.ai:last-child .b') && document.querySelector('#chat .msg.ai:last-child .b').textContent.includes('Anything else')", timeout=8000)
@@ -3573,7 +3574,23 @@ def listen_speak_run(pw):
                       st['ai'] == 'Sure, one tea. Anything else for you?' and st['fix'] and st['n'] == n0 + 1 and not st['wait'] and 'Say what else' in st['hint'], st)
                 new = [json.loads(x) for x in waits[w0:] if x]
                 check(dev, '口语提速: its wait is recorded once, the voice began from the stream\'s address', len(new) == 1 and new[0]['voice'] == 'server' and new[0]['sound'] is not None, new)
-                p3.unroute('**/api/next/dialog', sse)
+                # a turn whose sentences came with no audio address (the server waited its few seconds): each is asked for the usual way
+                def sse2(route):
+                    rq = route.request; data = rq.post_data_json or {}
+                    if 'text/event-stream' not in (rq.headers.get('accept') or '') or not data.get('history') or data.get('end'):
+                        route.continue_(); return
+                    ev = lambda n, d: f'event: {n}\ndata: {json.dumps(d)}\n\n'
+                    full = {'result': {'heard': data.get('text') or '', 'reply': 'Fine, a second cup then.', 'voice': 'us-f', 'pace': 'same', 'correction': None, 'hint': '', 'say': ''},
+                            'remaining': 8, 'request_id': data.get('request_id')}
+                    route.fulfill(status=200, content_type='text/event-stream', body=': ping\n\n' + ev('sentence', {'i': 0, 'text': 'Fine, a second cup then.'}) + ev('result', full))
+                p3.unroute('**/api/next/dialog', sse); p3.route('**/api/next/dialog', sse2)
+                tts_asked.clear()
+                p3.fill('#dlgText', 'One more please'); p3.click('#dlgSend')
+                for _ in range(24):
+                    if tts_asked: break
+                    p3.wait_for_timeout(250)
+                check(dev, '口语提速: a sentence that came without an audio address is asked for the usual way (the server voice, per sentence)', any('second cup' in x for x in tts_asked), tts_asked)
+                p3.unroute('**/api/next/dialog', sse2)
 
             check(dev, '口语等待: each typed turn sends numbers only (mode, voice, ai, sound, total), nothing of what was said',
                   len(ww) >= 2 and all(set(x) == {'mode', 'voice', 'ai', 'sound', 'total'} and x['mode'] == 'typed' and x['total'] >= x['ai'] >= 0 for x in ww), ww)

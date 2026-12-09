@@ -116,6 +116,16 @@
     }
     return { j, t };
   }
+  // A streamed answer has no X-Flow-AI-Quota header: its result says how many are left (a number, null with no ceiling); the last
+  // one used says so, once a day, as aiQuotaSeen does
+  function aiQuotaLeft(n) {
+    if (n !== 0) return;
+    const mark = new Date().toISOString().slice(0, 10) + ':out';
+    let told = AIQ.told; try { told = localStorage.getItem('flow.aiQuotaTold') || told; } catch (e) { /* the memory copy */ }
+    if (told === mark) return;
+    AIQ.told = mark; try { localStorage.setItem('flow.aiQuotaTold', mark); } catch (e) { /* the memory copy */ }
+    setTimeout(() => toast('今天的 AI 次数用完了，北京时间早上 8 点重置；学材料、背单词和做题照常能用'), 800);
+  }
   // A POST the server may answer as a stream of events (口语提速, 2026-12-09: /api/next/dialog on a scene, FLOW_DIALOG_STREAM):
   // `event: heard|sentence|audio|result|error` + `data: {json}`, each call of on(name, data) as it arrives; resolves to the
   // result's JSON ({result, remaining, request_id}, the same as api() gives). Where the browser cannot read a stream, the server
@@ -158,7 +168,7 @@
         if (done) { if (buf.trim()) take(buf); break; }
       }
     } catch (x) { /* broken: below */ }
-    if (result) { dataForget(); return result; }
+    if (result) { dataForget(); aiQuotaLeft(result.remaining); return result; }
     if (failed) { const e = new Error(failed.error || '服务暂时有点忙，请稍后重试'); e.status = failed.status; throw e; }
     return (await request(path, body)).j;
   }
