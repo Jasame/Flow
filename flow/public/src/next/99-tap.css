@@ -42,3 +42,10 @@
   .out-write{padding-top:8px;padding-bottom:6px}
   .out-go{min-height:48px}
 }
+/* 左栏 (960 and up; an iPad sideways): the tabs line up with the logo (the bar's padding plus the brand's 8): icon and name
+   from the logo's left edge, the selected block 8 px beyond it on both sides. The touch rule above (.tabs a centred, for the
+   bottom tabs) and the home-screen app's side padding had centred them in a narrower block (the owner's iPad, 2026-12-09). */
+@media (min-width:960px){
+  .tabs{padding-left:0;padding-right:0}
+  .tabs a{justify-content:flex-start;padding-left:8px;padding-right:8px}
+}
