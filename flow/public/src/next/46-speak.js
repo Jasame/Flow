@@ -74,10 +74,28 @@
       if (!S.user) { needLogin('登录后可以和 AI 做情景对话。'); return; }
       const btn = e.currentTarget; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
       const before = document.getElementById('histFold'); if (before) before.remove();
-      const r = await turn({}); if (!r) { btn.disabled = false; btn.textContent = '开始对话'; return; }
-      btn.parentNode.remove();
-      chat.insertAdjacentHTML('beforeend', `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`);
-      bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
+      // 口语提速: a first-time opening is written to the page as it comes and its first sentence said at once (a kept one is one answer)
+      const live = { ai: null, texts: [], urls: [], next: 0, playing: false, done: false, sounded: false };
+      const pump = () => {
+        if (live.playing || !chat.isConnected) return;
+        const u = live.urls[live.next], t = live.texts[live.next];
+        if (u) { live.next++; live.playing = true; live.sounded = true; SV.playUrl(u, t || '', () => { live.playing = false; pump(); }, { title: '语流 · 口语情景' }); }
+        else if (t && live.done && live.sounded) { live.next++; live.playing = true; SV.say(t, () => { live.playing = false; pump(); }, { voice: live.voice, title: '语流 · 口语情景' }); }
+      };
+      const r = await turn({}, (name, d) => {
+        if (name === 'sentence') {
+          live.texts[d.i] = d.text; const line = live.texts.filter(Boolean).join(' ');
+          if (!live.ai) { btn.parentNode.remove(); live.ai = bubble('ai', line); } else live.ai.querySelector('.b').textContent = line;
+        } else if (name === 'audio') { live.urls[d.i] = d.url; pump(); }
+      });
+      if (!r) { if (live.ai) live.ai.remove(); if (!btn.isConnected) { chat.insertAdjacentElement('afterbegin', btn.parentNode || btn); } btn.disabled = false; btn.textContent = '开始对话'; return; }
+      live.done = true; live.voice = r.voice;
+      if (btn.isConnected) btn.parentNode.remove();
+      const note = `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`;
+      if (live.ai) { live.ai.insertAdjacentHTML('beforebegin', note); live.ai.querySelector('.b').textContent = r.reply; }
+      else { chat.insertAdjacentHTML('beforeend', note); bubble('ai', r.reply); }
+      if (live.sounded) pump(); else speakReply(r.reply, r.voice);
+      hist.push({ role: 'ai', text: r.reply });
       view.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) view.querySelector('#dlgText').focus({ preventScroll: true });
     };
     // The AI's line in its role's voice (r.voice, scenarios.voice_for), which the server began making along with the reply
