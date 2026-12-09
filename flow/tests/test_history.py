@@ -269,7 +269,7 @@ class HistoryTests(unittest.TestCase):
                        (pid, json.dumps({'transcript': 'x', 'accuracy': 70, 'issues': [], 'sounds': []}), day, day))  # from before #557
         self.c.commit()
         self.shadow(pid, 0, 'something else entirely', 'hist-sh-00000001', day + 60)
-        self.shadow(pid, 1, s1.rsplit(' ', 1)[0], 'hist-sh-00000002', day + 120, missed_note=last1)
+        self.shadow(pid, 1, s1[:s1.rindex(last1)], 'hist-sh-00000002', day + 120, missed_note=last1)  # only the last word: 12-10's ended in thumbs-up
         self.shadow(pid, 0, s0, 'hist-sh-00000003', day + 180)  # the same sentence again: the newer reading counts
         self.shadow(pid, 0, s0, 'hist-sh-00000004', day + 86400)  # the next day: another record
         body = self.items(type='speaking')
