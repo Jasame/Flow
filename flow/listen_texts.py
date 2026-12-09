@@ -18,12 +18,17 @@ in 随身听 like any lesson.
   tag in the file.
 - Kept: the row 180 days (keep_days: ai_quota.JOB_KEEP_DAYS, like 听过), the audio AUDIO_DAYS (cleanup); both go with 清空随身听记录
   (relisten_service.heard_clear → clear) and with the account (account_data: user_id; listen_mix.forget: the folder).
-- 内测版 only: FLOW_LISTEN_TEXTS (on/off) overrides; unset, on where FLOW_CHANNEL=beta.
+- 内测版 only: FLOW_LISTEN_TEXTS (on/off) overrides; unset, on where FLOW_CHANNEL=beta. Nothing runs outside the
+  内测版 even when it is set on (phase1, as the routes).
+- On first play at most VOICING scripts are voiced at once, and only one Kokoro process runs on the server at a time
+  (a file lock): a play that finds it busy is answered 503 'voice' and the page asks again later.
+- cleanup runs once a day from the site's loop (ai_routes.tick); the nightly run is started by the server's schedule,
+  as the Flow service's own user (never root: the files it writes are served by the site):
 
     python3 listen_texts.py --env-file /etc/flow.env nightly --limit 250
-    python3 listen_texts.py --env-file /etc/flow.env cleanup
+    python3 listen_texts.py --env-file /etc/flow.env cleanup     # by hand; the site does it daily
 """
-import datetime, hashlib, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time
+import contextlib, datetime, hashlib, json, os, random, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 KIND = 'listen-text'
@@ -43,6 +48,8 @@ TOPIC_DAYS = 7                       # a topic is not used again this soon
 ID = re.compile(r'pt-(\d+)-(\d{8})')
 TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 GAP_PARAGRAPH = 0.8
+MEANING_MAX = 60                     # characters of a card's meaning sent to the writer
+VOICING = 2                          # scripts voiced at once on first play (as listen_mix._WORKERS)
 KOKORO_VOICES = {'us-f': ('af_heart', 'en-us'), 'us-m': ('am_michael', 'en-us'), 'uk-f': ('bf_emma', 'en-gb'), 'uk-m': ('bm_george', 'en-gb')}  # tools/gen_audio.py
 NIGHT_ENGINES = ('kokoro',)          # at night CosyVoice is not paid for a script nobody may play
 PLAY_ENGINES = ('cosyvoice', 'kokoro')  # on the first play (b7-design §4.3: Kokoro by day would hold up 发音打分)
@@ -322,7 +329,7 @@ def system_prompt(level):
 
 
 def user_prompt(level, topic, due):
-    words = '\n'.join(f'- {d["text"]}：{d["meaning"]}' for d in due)
+    words = '\n'.join(f'- {d["text"]}：{d["meaning"][:MEANING_MAX]}' for d in due)
     return f'学员：英语水平 CEFR {level}\n今天的话题：{topic}\n目标词：\n{words}'
 
 
@@ -421,7 +428,11 @@ def kokoro_files():
 
 # run by the Kokoro venv's python: {sentences, voice, lang, speed, model, voices, dir, threads} on stdin; a WAV a sentence
 KOKORO_SCRIPT = r'''
-import json, sys
+import json, os, sys
+try:
+    os.nice(19)
+except OSError:
+    pass
 import onnxruntime as ort, soundfile as sf
 from kokoro_onnx import Kokoro
 a = json.load(sys.stdin)
@@ -463,19 +474,48 @@ def _nice():
         pass
 
 
-def speak_kokoro(sents, voice, level, threads=1):
-    """Each sentence's AAC frames, made by Kokoro in its own venv (a child process at nice 19)."""
+_KOKORO = threading.Lock()
+
+
+@contextlib.contextmanager
+def kokoro_turn(wait=False):
+    """One Kokoro process on the server at a time (~385 MB each): this process's lock and a file lock the nightly run
+    shares. wait=False: Missing('kokoro:busy') at once when another run has it (a play is not queued behind it)."""
+    if not _KOKORO.acquire(blocking=wait):
+        raise Missing('kokoro:busy')
+    fh = None
+    try:
+        try:
+            import fcntl
+            f = Path(__import__('console_ops').data_dir()) / 'kokoro.lock'
+            f.parent.mkdir(parents=True, exist_ok=True)
+            fh = open(f, 'a')
+            fcntl.flock(fh, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            raise Missing('kokoro:busy')
+        except (ImportError, OSError):
+            pass  # no file lock here: this process's lock still holds
+        yield
+    finally:
+        if fh:
+            fh.close()
+        _KOKORO.release()
+
+
+def speak_kokoro(sents, voice, level, threads=1, wait=False):
+    """Each sentence's AAC frames, made by Kokoro in its own venv (a child process; it lowers itself to nice 19)."""
     files = kokoro_files()
     if not files:
         raise Missing('kokoro')
     name, lang = KOKORO_VOICES.get(voice, KOKORO_VOICES['us-f'])
-    with tempfile.TemporaryDirectory(prefix='flow-kokoro-') as tmp:
+    with kokoro_turn(wait), tempfile.TemporaryDirectory(prefix='flow-kokoro-') as tmp:
         job = {'sentences': sents, 'voice': name, 'lang': lang, 'speed': SPEED.get(level, 1.0), 'model': str(files[1]),
                'voices': str(files[2]), 'dir': tmp, 'threads': threads}
-        env = {**os.environ, 'OMP_NUM_THREADS': str(threads)}
+        env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'HOME': str(kokoro_dir()), 'LANG': 'C.UTF-8',
+               'OMP_NUM_THREADS': str(threads)}  # nothing of the site's own environment (keys) goes to the child
         try:
             r = subprocess.run([str(files[0]), '-c', KOKORO_SCRIPT], input=json.dumps(job).encode(), capture_output=True,
-                               timeout=60 + 20 * len(sents), env=env, preexec_fn=_nice if os.name == 'posix' else None)
+                               timeout=60 + 20 * len(sents), env=env)
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Missing('kokoro:' + type(exc).__name__)
         if r.returncode:
@@ -490,21 +530,23 @@ def speak_kokoro(sents, voice, level, threads=1):
 
 
 def _cosy_one(uid, text, voice):
-    """One sentence by CosyVoice in the learner's own folder and caps (tts_service.ensure own=True); its MP3 is
-    removed once it is AAC here."""
+    """One sentence by CosyVoice in the learner's own folder and caps (tts_service.ensure own=True); an MP3 made by
+    this call is removed once it is AAC here (one that was there already, an article's sentence, stays)."""
     import tts_service, listen_mix as lm
     c = tts_service.CONNECT() if tts_service.CONNECT else None
     if c is None:
         raise Missing('connection')
     try:
         text = tts_service.norm(text)
-        tts_service.ensure(c, uid, text, voice, own=True)
         mp3 = tts_service.own_dir(uid) / voice / tts_service.name_of(text, voice)
+        had = mp3.is_file()
+        tts_service.ensure(c, uid, text, voice, own=True)
         frames = lm.adts_frames(lm.transcode(mp3.read_bytes()))
-        try:
-            mp3.unlink()
-        except OSError:
-            pass
+        if not had:
+            try:
+                mp3.unlink()
+            except OSError:
+                pass
         return frames
     except Missing:
         raise
@@ -518,8 +560,10 @@ def speak_cosyvoice(uid, sents, voice, workers=4):
     import tts_service
     from concurrent.futures import ThreadPoolExecutor
     voice = voice if voice in tts_service.VOICES else 'us-f'
+    unique = list(dict.fromkeys(tts_service.norm(s) for s in sents))  # a sentence said twice is voiced once
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        return list(pool.map(lambda s: _cosy_one(uid, s, voice), sents))
+        got = dict(zip(unique, pool.map(lambda s: _cosy_one(uid, s, voice), unique)))
+    return [got[tts_service.norm(s)] for s in sents]
 
 
 def audio_dir(uid):
@@ -530,7 +574,7 @@ def _lesson_file(uid, rid):
     return __import__('listen_mix').folder(uid) / f'lesson-{rid}.json'
 
 
-def make_audio(c, row, engines, who=None):
+def make_audio(c, row, engines, who=None, wait=False):
     """Voice a script: one MP4 in the learner's folder (the spoken notice, then each sentence) and its chapters, in
     listen_mix.build's shape. Keeps the lesson for 「听过」 and marks the row voiced. Raises Missing."""
     import listen_mix as lm, aigc_label
@@ -542,7 +586,7 @@ def make_audio(c, row, engines, who=None):
     pieces, used, why = None, None, []
     for engine in engines:
         try:
-            pieces = speak_kokoro(sents, voice, level) if engine == 'kokoro' else speak_cosyvoice(uid, sents, voice)
+            pieces = speak_kokoro(sents, voice, level, wait=wait) if engine == 'kokoro' else speak_cosyvoice(uid, sents, voice)
             used = engine
             break
         except Missing as e:
@@ -584,16 +628,24 @@ def make_audio(c, row, engines, who=None):
            'minutes': max(1, round(duration / 60)), 'words': len(json.loads(row['words'] or '[]')), 'chapters': chapters,
            'left_out': [], 'ai': True, 'expires': int(f.stat().st_mtime) + AUDIO_DAYS * 86400}
     lm._write(_lesson_file(uid, rid), json.dumps(out, ensure_ascii=False).encode())
-    c.execute("UPDATE next_listen_texts SET status='voiced', audio=? WHERE id=?",
-              (json.dumps({'engine': used, 'file': name, 'duration': duration, 'timings': timings}), rid))
+    n = c.execute("UPDATE next_listen_texts SET status='voiced', audio=? WHERE id=?",
+                  (json.dumps({'engine': used, 'file': name, 'duration': duration, 'timings': timings}), rid)).rowcount
     c.commit()
+    if not n:  # cleared (清空随身听记录, the account) while it was being voiced: what was just written goes too
+        for x in (f, _lesson_file(uid, rid)):
+            try:
+                x.unlink()
+            except OSError:
+                pass
+        raise Missing('gone')
     return out
 
 
 # ---------- the learner's routes ----------
 
 _MAKING, _GUARD = {}, threading.Lock()   # id → {'done', 'failed', 'at'}
-RETRY = 600
+_WORKERS = threading.BoundedSemaphore(VOICING)
+RETRY = 600                          # seconds a failed voicing is answered 503 before it is tried again
 
 
 def _own(c, uid, rid):
@@ -615,11 +667,15 @@ def _ready(uid, row):
 def _make(uid, rid):
     state = _MAKING[rid]
     try:
-        c = __import__('tts_service').CONNECT()
-        try:
-            make_audio(c, c.execute('SELECT * FROM next_listen_texts WHERE id=?', (rid,)).fetchone(), PLAY_ENGINES, who=uid)
-        finally:
-            c.close()
+        with _WORKERS:
+            c = __import__('tts_service').CONNECT()
+            try:
+                row = c.execute('SELECT * FROM next_listen_texts WHERE id=?', (rid,)).fetchone()
+                if not row:
+                    raise Missing('gone')
+                make_audio(c, row, PLAY_ENGINES, who=uid)
+            finally:
+                c.close()
     except Exception as exc:  # noqa: BLE001 - the page asks again; after RETRY it is tried again
         state['failed'] = True
         _log(f'{rid} not voiced: {exc}')
@@ -639,9 +695,9 @@ def session(c, uid, rid, wait=False):
     if out:
         return out, 200
     with _GUARD:
+        for k in [k for k, v in _MAKING.items() if v['done'] and (not v['failed'] or time.time() - v['at'] > RETRY)]:
+            _MAKING.pop(k, None)  # finished, or failed long enough ago: forgotten (tried again on the next play)
         state = _MAKING.get(rid)
-        if state and state['done'] and (not state['failed'] or time.time() - state['at'] > RETRY):
-            state = None
         started = state is None
         if started:
             state = _MAKING[rid] = {'done': False, 'failed': False, 'at': time.time()}
@@ -654,7 +710,7 @@ def session(c, uid, rid, wait=False):
         out = _ready(uid, row)
         if out:
             return out, 200
-    if state['done']:
+    elif state['done']:
         return {'error': '随身听的声音暂时准备不好，过一会儿再试', 'code': 'voice'}, 503
     return {'lesson': rid, 'status': 'preparing', 'ready': 0, 'total': 1, 'again': f'/api/next/listen-session?lesson={rid}'}, 202
 
@@ -711,12 +767,16 @@ def clear(c, uid):
     _meets(c, 'user_id=?', (uid,))
     ids = [r[0] for r in c.execute('SELECT id FROM next_listen_texts WHERE user_id=?', (uid,))]
     c.execute('DELETE FROM next_listen_texts WHERE user_id=?', (uid,))
-    shutil.rmtree(audio_dir(uid), ignore_errors=True)
+    if audio_dir(uid).exists():
+        try:
+            shutil.rmtree(audio_dir(uid))
+        except OSError as e:
+            _log(f'{uid}: audio not removed ({type(e).__name__}: {e})')
     for f in __import__('listen_mix').folder(uid).glob('lesson-pt-*.json'):
         try:
             f.unlink()
-        except OSError:
-            pass
+        except OSError as e:
+            _log(f'{f.name} not removed ({type(e).__name__})')
     for rid in ids:
         _MAKING.pop(rid, None)
     return len(ids)
@@ -751,7 +811,8 @@ def recent_listeners(c, now=None):
     since = now - ACTIVE_DAYS * 86400
     ids = {r[0] for r in c.execute('SELECT DISTINCT user_id FROM next_heard WHERE created>=?', (since,))}
     for d in (Path(__import__('console_ops').data_dir()) / 'listen').glob('*'):
-        if d.name.isdigit() and any(f.stat().st_mtime >= since for f in d.glob('*.json')):
+        # the nightly run's own lessons (lesson-pt-*) are not the learner opening 随身听
+        if d.name.isdigit() and any(f.stat().st_mtime >= since for f in d.glob('*.json') if not f.name.startswith('lesson-pt-')):
             ids.add(int(d.name))
     out = []
     for uid in sorted(ids):
@@ -769,7 +830,7 @@ def nightly(c, limit=250, now=None, engines=NIGHT_ENGINES):
     now = now or time.time()
     day = target_day(now)
     out = {'day': day, 'candidates': 0, 'written': 0, 'failed': 0, 'no_words': 0, 'voiced': 0, 'not_voiced': 0, 'stopped': ''}
-    if not enabled():
+    if not _on():  # the 内测版 only, whatever FLOW_LISTEN_TEXTS says
         out['stopped'] = 'off'
         return out
     users = recent_listeners(c, now)
@@ -786,7 +847,7 @@ def nightly(c, limit=250, now=None, engines=NIGHT_ENGINES):
         out[status or 'no_words'] += 1
     for row in c.execute("SELECT * FROM next_listen_texts WHERE day=? AND status='written' ORDER BY created, id LIMIT ?", (day, limit)).fetchall():
         try:
-            make_audio(c, row, engines)
+            make_audio(c, row, engines, wait=True)  # at night: waits for a play's Kokoro run to finish
             out['voiced'] += 1
         except Missing as e:
             out['not_voiced'] += 1

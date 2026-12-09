@@ -925,6 +925,10 @@ def tick(c, now=None):
         except Exception as exc:
             print('heard prune:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
+            __import__('listen_texts').cleanup(c, now)  # 为你写的听力: audio 7 days, scripts 180 days
+        except Exception as exc:  # noqa: BLE001 - never stops the site's loop
+            print('listen_texts cleanup:', type(exc).__name__, str(exc)[:120], flush=True)
+        try:
             __import__('ability_radar').focus_prune(c, now)  # 弱项位 each day's choice, 30 days
         except Exception as exc:  # noqa: BLE001 - never stops the site's loop
             print('focus prune:', type(exc).__name__, str(exc)[:120], flush=True)

@@ -225,6 +225,7 @@ class Voice(Case):
     def fake_kokoro(self, fail=False):
         def run(cmd, input=None, **kw):
             job = json.loads(input)
+            self.kw = kw
             if fail:
                 return subprocess.CompletedProcess(cmd, 1, b'', b'boom')
             files = [f"{job['dir']}/{i:03d}.wav" for i in range(len(job['sentences']))]
@@ -281,11 +282,48 @@ class Voice(Case):
             f = tts.own_dir(who) / voice / tts.name_of(text, voice)
             f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b'mp3')
             return '', True
+        had = tts.own_dir(1) / 'us-f' / tts.name_of('Three.', 'us-f')  # an article's sentence voiced before: kept
+        had.parent.mkdir(parents=True, exist_ok=True); had.write_bytes(b'mp3')
         with patch.object(tts, 'ensure', ensure), patch.object(lm, 'transcode', lambda b: b''.join(word_clip._adts(x, 2, 6, 1) for x in aac(8))):
-            got = lt.speak_cosyvoice(1, ['One.', 'Two.'], 'us-f')
-        self.assertEqual(got, [aac(8)] * 2)
-        self.assertEqual(seen, [(1, True)] * 2)
-        self.assertEqual(list((tts.own_dir(1) / 'us-f').glob('*.mp3')), [])  # the MP3 goes once it is AAC
+            got = lt.speak_cosyvoice(1, ['One.', 'Two.', 'One.', 'Three.'], 'us-f')
+        self.assertEqual(got, [aac(8)] * 4)
+        self.assertEqual(seen, [(1, True)] * 3)  # 'One.' twice in the script: voiced once
+        self.assertEqual(list((tts.own_dir(1) / 'us-f').glob('*.mp3')), [had])  # the MP3s made here go once they are AAC
+
+    def test_the_kokoro_child_gets_a_small_environment_and_lowers_itself(self):
+        self.kokoro()
+        p = self.fake_kokoro()
+        with p[0], p[1], patch.dict(os.environ, {'FLOW_AI_KEY': 'secret'}):
+            lt.speak_kokoro(['One.'], 'us-f', 'B2')
+        self.assertEqual(set(self.kw['env']), {'PATH', 'HOME', 'LANG', 'OMP_NUM_THREADS'})
+        self.assertEqual(self.kw['env']['OMP_NUM_THREADS'], '1')
+        self.assertNotIn('preexec_fn', self.kw)
+        self.assertIn('os.nice(19)', lt.KOKORO_SCRIPT)
+
+    def test_one_kokoro_at_a_time_and_a_play_is_not_queued(self):
+        self.kokoro()
+        p = self.fake_kokoro()
+        with p[0], p[1]:
+            with lt.kokoro_turn():
+                with self.assertRaises(lt.Missing) as e:
+                    lt.speak_kokoro(['One.'], 'us-f', 'B2')
+                self.assertIn('busy', str(e.exception))
+            self.assertEqual(self.jobs, [])
+            lt.speak_kokoro(['One.'], 'us-f', 'B2')  # free again
+        self.assertEqual(len(self.jobs), 1)
+
+    def test_a_script_cleared_while_voiced_leaves_no_files(self):
+        self.notice()
+        self.script()
+        def cosy(uid, text, voice):
+            other = app.db()  # 清空随身听记录 from another request meanwhile
+            other.execute('DELETE FROM next_listen_texts'); other.commit(); other.close()
+            return aac(7)
+        row = self.c.execute('SELECT * FROM next_listen_texts').fetchone()
+        with patch.object(lt, '_cosy_one', cosy), self.assertRaises(lt.Missing):
+            lt.make_audio(self.c, row, ('cosyvoice',))
+        self.assertEqual(list(lt.audio_dir(1).glob('*')), [])
+        self.assertEqual(list(lm.folder(1).glob('lesson-pt-*')), [])
 
 
 class Routes(Case):
@@ -343,6 +381,56 @@ class Routes(Case):
         self.assertEqual(nx.post(self.c, 2, '/api/next/listen/heard', {'lesson': rid, 'played': played})[1], 404)
 
 
+class Playing(Case):
+    def test_a_busy_kokoro_and_no_cosyvoice_is_503_voice(self):
+        self.kokoro(); self.notice()
+        rid = self.script()
+        def down(uid, text, voice):
+            raise lt.Missing('cosyvoice:OSError')
+        with patch.object(lt, '_cosy_one', down), lt.kokoro_turn():
+            got, code = lm.session(self.c, 1, {'lesson': [rid]}, wait=True)
+        self.assertEqual((code, got['code']), (503, 'voice'))
+        self.assertEqual(self.c.execute('SELECT status FROM next_listen_texts').fetchone()[0], 'written')
+        self.assertEqual(lm.session(self.c, 1, {'lesson': [rid]})[1], 503)  # within RETRY: not tried again at once
+
+    def test_at_most_two_voiced_at_once(self):
+        import threading
+        rids = [self.script(day=f'2026-12-1{d}') for d in range(4)]
+        live, most, go = [0], [0], threading.Event()
+        lock = threading.Lock()
+        def make(c, row, engines, who=None, wait=False):
+            with lock:
+                live[0] += 1; most[0] = max(most[0], live[0])
+            go.wait(5)
+            with lock:
+                live[0] -= 1
+            raise lt.Missing('test')
+        with patch.object(lt, 'make_audio', make):
+            for rid in rids:
+                self.assertEqual(lm.session(self.c, 1, {'lesson': [rid]})[1], 202)
+            time.sleep(0.3)
+            self.assertEqual(most[0], 2)
+            go.set()
+            for _ in range(100):
+                if all(lt._MAKING[r]['done'] for r in rids):
+                    break
+                time.sleep(0.05)
+        self.assertEqual(most[0], 2)
+
+    def test_made_but_not_found_is_202_and_old_failures_are_forgotten(self):
+        rid = self.script()
+        lt._MAKING['pt-1-20200101'] = {'done': True, 'failed': True, 'at': 0}
+        with patch.object(lt, 'make_audio', lambda *a, **k: {}), patch.object(lt, '_ready', lambda uid, row: None):
+            got, code = lm.session(self.c, 1, {'lesson': [rid]}, wait=True)
+        self.assertEqual((code, got['status']), (202, 'preparing'))
+        self.assertNotIn('pt-1-20200101', lt._MAKING)
+
+    def test_a_long_meaning_is_cut(self):
+        msg = lt.user_prompt('B1', 't', [{'text': 'coach', 'meaning': '教' * 100}])
+        self.assertIn('教' * 60, msg)
+        self.assertNotIn('教' * 61, msg)
+
+
 class Deleting(Case):
     def meets(self):
         self.c.execute('CREATE TABLE next_meets(id INTEGER PRIMARY KEY, user_id INTEGER, card INTEGER, '
@@ -371,6 +459,21 @@ class Deleting(Case):
             self.assertEqual([f.name for f in lm.folder(1).glob('lesson-*')], ['lesson-2026-12-10-10-abcdabcd.json'])
             self.c.execute('DELETE FROM next_meets'); self.c.execute('DELETE FROM next_listen_texts'); self.c.commit()
 
+    def test_a_folder_that_cannot_be_removed_is_logged(self):
+        self.script(); self.files()
+        with patch.object(lt.shutil, 'rmtree', side_effect=PermissionError('denied')), patch('sys.stderr') as err:
+            lt.clear(self.c, 1)
+        self.assertIn('audio not removed', ''.join(str(a) for call in err.write.call_args_list for a in call.args))
+
+    def test_cleanup_runs_once_a_day_from_the_sites_loop(self):
+        day = (1796000000 // 86400) * 86400
+        with patch.object(lt, 'cleanup') as clean, patch.object(ai_routes, 'check_budget'), patch.object(ai_routes, 'nightly'), \
+                patch.object(ai_routes, 'prune'):
+            ai_routes.tick(self.c, day + 300)
+            clean.assert_not_called()
+            ai_routes.tick(self.c, day)
+        clean.assert_called_once_with(self.c, day)
+
     def test_the_account_takes_them(self):
         self.script(); self.script(uid=2)
         self.files()
@@ -392,6 +495,28 @@ class Deleting(Case):
 
 
 class Nightly(Case):
+    def test_its_own_lessons_do_not_keep_a_learner_recent(self):
+        self.c.execute("INSERT INTO next_heard(user_id,day,lesson,kind,ref,count,seconds,created) VALUES(1,'2026-12-09','xxxxxxxx','words','1',1,5,?)", (NIGHT - 3600,))
+        self.c.commit()
+        lm.folder(1).mkdir(parents=True, exist_ok=True)
+        own = lm.folder(1) / 'lesson-pt-1-20261218.json'
+        own.write_text('{}')
+        later = NIGHT + 8 * 86400
+        os.utime(own, (later - 3600, later - 3600))  # voiced last night
+        with patch.object(pv, 'consented', lambda u: True):
+            self.assertEqual(lt.recent_listeners(self.c, NIGHT), [1])
+            self.assertEqual(lt.recent_listeners(self.c, later), [])
+            pin = lm.folder(1) / 'today-10.json'  # the learner opened 随身听
+            pin.write_text('{}'); os.utime(pin, (later - 60, later - 60))
+            self.assertEqual(lt.recent_listeners(self.c, later), [1])
+
+    def test_never_outside_the_beta_even_switched_on(self):
+        with patch.dict(os.environ, {'FLOW_CHANNEL': '', 'FLOW_LISTEN_TEXTS': 'on'}), patch.object(lt, 'write', side_effect=AssertionError('no')):
+            nx.phase1_use('')
+            self.assertEqual(lt.nightly(self.c, now=NIGHT)['stopped'], 'off')
+        nx.phase1_use('')
+
+
     def test_recent_listeners_written_then_voiced_within_the_limit(self):
         for uid in (1, 2):
             self.c.execute("INSERT INTO next_heard(user_id,day,lesson,kind,ref,count,seconds,created) VALUES(?,?,?,?,?,?,?,?)",
@@ -411,7 +536,9 @@ class Nightly(Case):
             again = lt.nightly(self.c, limit=5, now=NIGHT)
             self.assertEqual((again['written'], again['voiced']), (1, 1))
             with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                nx.phase1_use('')
                 self.assertEqual(lt.nightly(self.c, now=NIGHT)['stopped'], 'off')
+            nx.phase1_use('')
         self.assertEqual(len(asked), 2)
         self.assertEqual([r[0] for r in self.c.execute("SELECT status FROM next_listen_texts ORDER BY id")], ['voiced', 'voiced'])
 
