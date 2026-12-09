@@ -120,4 +120,4 @@ details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow
 .tip-once.has-more{flex-wrap:wrap}
 .tip-once .tip-more{flex:0 0 100%;order:3;padding:0 8px 6px 0}
 .tip-once .tip-more .legend{margin:0}
-#reader [data-ex]{color:var(--muted);opacity:.6;margin-left:2px}
+#reader [data-ex]{color:var(--muted);margin-left:2px}
