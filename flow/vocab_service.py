@@ -431,8 +431,12 @@ def image_index():
     except OSError:
         return {}
     if _WI['mtime'] != m:
+        try:
+            text = f.read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError):  # unreadable or caught half-copied: keep the last good one, never a 500
+            return _WI.get('index') or {}
         idx = {}
-        for line in f.read_text(encoding='utf-8').splitlines():
+        for line in text.splitlines():
             p = line.split('\t')
             if len(p) >= 2 and IMG_NAME.fullmatch(p[0]) and re.fullmatch(r'[0-9a-f]{6,16}', p[1].strip()):
                 idx[p[0]] = p[1].strip()
@@ -456,7 +460,7 @@ def word_image(c, r, meaning):
         return None
     if r['source'] not in ('book', 'import'):
         entry = nx.dictionary().get(norm)
-        if not entry or (entry['meaning'] or '').strip() != (meaning or '').strip():
+        if not entry or ' '.join((entry['meaning'] or '').split()) != ' '.join((meaning or '').split()):
             return None
     if c is not None and c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=? UNION ALL '
                                    'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
@@ -478,6 +482,8 @@ def word_image_file(size, name, c=None):
 def flag_image(c, uid, data):
     """「这张图不合适」: the picture is not shown to this learner again (放回 in the word's details); the console counts the
     marks so a picture can be taken down for everyone. A note is optional (no name shown to the admins)."""
+    if not images_on():
+        return {'error': '接口不存在'}, 404
     norm, why = data.get('w'), data.get('why')
     if not isinstance(norm, str) or not IMG_NAME.fullmatch(norm) or why not in IMG_WHY:
         return {'error': '参数不正确'}, 400
@@ -535,7 +541,7 @@ def image_take_down(c, norm, why, by):
     """下架 for everyone (the file stays; the index and the files are B7's). Returns False when already down."""
     if _img_hidden(c, norm):
         return False
-    c.execute('INSERT INTO vocab_image_hidden(norm, why, by, at) VALUES(?,?,?,?)', (norm, _flag_note(why), str(by)[:40], time.time()))
+    c.execute('INSERT INTO vocab_image_hidden(norm, why, by, at) VALUES(?,?,?,?)', (norm, str(why).strip()[:120], str(by)[:40], time.time()))
     c.commit()
     return True
 

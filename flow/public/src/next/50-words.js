@@ -430,12 +430,17 @@
         try {
           await api('/api/next/vocab/image-flag', { w: p.w, why: pick.value, note: card.querySelector('#pNote').value });
           closeSheet(); c.image = null;
-          const f = root.querySelector('.wpic'); if (f) f.remove();
-          document.querySelectorAll(`.xrow[data-card="${c.id}"]`).forEach(r => {  // the list row behind the sheet too
+          const f = root.querySelector('.wpic'), fAt = f && f.parentNode, fNext = f && f.nextSibling; if (f) f.remove();
+          const rows = () => document.querySelectorAll(`.xrow[data-card="${c.id}"]`);
+          rows().forEach(r => {  // the list row behind the sheet too
             const t = r.querySelector('.wthumb'); if (t) t.remove(); r.classList.remove('has-pic');
           });
           undoBar('这张图不再给你看了', async () => {
-            try { await api('/api/next/vocab/image-unflag', { w: p.w }); c.image = p; toast('已放回'); } catch (y) { toast(y.message); }
+            try {
+              await api('/api/next/vocab/image-unflag', { w: p.w }); c.image = p; toast('已放回');
+              if (f && fAt && fAt.isConnected) fAt.insertBefore(f, fNext && fNext.parentNode === fAt ? fNext : null);
+              rows().forEach(r => { if (!r.querySelector('.wthumb')) { r.insertAdjacentHTML('beforeend', picThumb(c)); r.classList.add('has-pic'); } });
+            } catch (y) { toast(y.message); }
           });
         } catch (y) { toast(y.message); go.disabled = false; }
       };

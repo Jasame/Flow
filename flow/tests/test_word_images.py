@@ -70,6 +70,19 @@ class OnTheCardTests(WordImageBase):
         self.assertIsNotNone(self.card(1)['image'])
         self.assertIsNone(vs.detail(self.c, 1, self.cid)[0]['image_marked'])
 
+    def test_an_unreadable_index_keeps_the_last_good_one(self):
+        self.assertIn('apple', vs.image_index())
+        f = vs.WORD_IMG_DIR / 'index.tsv'
+        f.write_bytes(b'apple\tabc1234567\n\xff\xfe broken')
+        os.utime(f, (time.time() + 5, time.time() + 5))
+        self.assertIn('apple', vs.image_index())  # half-copied: the cards keep working
+        self.assertIsNotNone(self.card()['image'])
+
+    def test_a_dictionary_meaning_with_odd_spaces_still_counts(self):
+        m = nx.dictionary()['apple']['meaning']
+        self.c.execute("UPDATE next_cards SET meaning=?, source='reading' WHERE id=?", ('  ' + m.replace(' ', '  ') + ' ', self.cid)); self.c.commit()
+        self.assertIsNotNone(self.card()['image'])
+
     def test_odd_marks_are_refused_and_a_day_has_a_cap(self):
         self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'ugly'})[1], 400)
         self.assertEqual(vs.flag_image(self.c, 1, {'w': '../apple', 'why': 'wrong'})[1], 400)
@@ -91,6 +104,8 @@ class OffTests(WordImageBase):
     on = False
 
     def test_off_nothing_shows_and_nothing_is_served(self):
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong'})[1], 404)  # nothing kept on 语流
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_image_flags').fetchone()[0], 0)
         self.assertIsNone(self.card()['image'])
         self.assertIsNone(vs.word_image_file('512', 'apple'))
         self.assertIsNone(vs.detail(self.c, 1, self.cid)[0]['image_marked'])
