@@ -127,6 +127,11 @@ def go(pg, hash_):
     settle(pg)
 
 
+def me_box(pg):
+    """Where 我的 opens the row tapped: the sheet, or on a tablet the column on the right (81-me.js PANE, 99-zz-tablet-b5.css)."""
+    return '#mePane' if pg.evaluate("() => { const p = document.getElementById('mePane'); return !!p && getComputedStyle(p).display !== 'none'; }") else '#sheetCard'
+
+
 def answer_all(pg, pick=0):
     """理解 is one question a screen (23-study-check.js): answer each (pick 0 = the first option, -1 = the last), then 下一题,
     and 看结果 after the last. Returns what each screen showed after its answer."""
@@ -622,16 +627,22 @@ def run_device(pw, dev, opts):
     check(dev, '用出来: no heading under the tabs that repeats the tab (复述、对话、用出来)', not set(k) & {'复述', '情景对话', '用出来'}, k)
 
     # ---- 练习 (B9's batch 1, 2026-11-26): the suggestion and the page's one green button, then the groups as white cards
-    # in two columns, one row per practice with its icon; 知识图谱 first in 语法
+    # in two columns, one row per practice with its icon; 知识图谱 first in 语法. A tablet (平板第 5 批, 99-zz-tablet-b5.css):
+    # every row 56 high with room for a finger, and no solid button on the page (the suggestion's button is a soft one)
     go(pg, '#/practice')
-    pr = pg.evaluate("""() => { const rows = [...document.querySelectorAll('#view .pc-row')], g = [...document.querySelectorAll('#view .pc-card')].find(c => c.querySelector('.pc-h').textContent === '语法');
+    pr = pg.evaluate("""lim => { const rows = [...document.querySelectorAll('#view .pc-row')], g = [...document.querySelectorAll('#view .pc-card')].find(c => c.querySelector('.pc-h').textContent === '语法');
       return { rows: rows.length, noicon: rows.filter(r => !r.querySelector('svg.fi') || !r.querySelector('svg.fi').children.length).length,
                wide: rows.filter(e => e.getBoundingClientRect().right > innerWidth + 1).length,
-               tall: rows.filter(r => !r.querySelector('.pc-sub') && r.getBoundingClientRect().height > 48).length,
+               tall: rows.filter(r => !r.querySelector('.pc-sub') && r.getBoundingClientRect().height > lim).length,
+               low: rows.filter(r => r.getBoundingClientRect().height < 56).length,
+               solid: (() => { const i = document.createElement('i'); i.style.background = 'var(--fill)'; document.body.appendChild(i); const fill = getComputedStyle(i).backgroundColor; i.remove();
+                 return [...document.querySelectorAll('#view a, #view button')].filter(e => e.getBoundingClientRect().height > 0 && getComputedStyle(e).backgroundColor === fill).length; })(),
                greens: document.querySelectorAll('#view .btn.primary').length, map: g ? (g.querySelector('.pc-row') || {}).getAttribute('href') : null,
-               cols: new Set([...document.querySelectorAll('#view .pc-card')].map(c => Math.round(c.getBoundingClientRect().left))).size }; }""")
+               cols: new Set([...document.querySelectorAll('#view .pc-card')].map(c => Math.round(c.getBoundingClientRect().left))).size }; }""", 56 if dev == 'tablet' else 48)
     check(dev, '练习: one row per practice, each with an icon (a note only where it says what AI does), inside the screen; one green button; 知识图谱 first in 语法',
           pr['rows'] >= 13 and pr['noicon'] == 0 and pr['wide'] == 0 and pr['tall'] == 0 and pr['greens'] == 1 and pr['map'] == '#/graph' and pr['cols'] == 2, pr)
+    if dev == 'tablet':
+        check(dev, '练习 on a tablet: every row 56 high, no solid button on the page', pr['low'] == 0 and pr['solid'] == 0, pr)
     # r20: a tap on a counted entry point sends its key only (the console compares releases with these counts)
     with pg.expect_request(lambda r: r.url.endswith('/api/next/tap'), timeout=4000) as tap:
         pg.click('#view .pc-go')
@@ -854,6 +865,16 @@ def run_device(pw, dev, opts):
     # an upright phone shows the title, the radar and the button without scrolling (a phone on its side and wider screens are not held to it)
     first = rd['goBottom'] <= rd['floor'] if dev in ('phone', 'phone-360') else True
     check(dev, 'radar: one green button, on the first screen above the tab bar, nothing wider than the screen', rd['greens'] == 1 and first and not rd['wide'], rd)
+    if dev == 'tablet':
+        # 平板第 5 批 (48-radar.js radarSide, 99-zz-tablet-b5.css): three figures by the radar, the six skills a row each (a line
+        # on the bar where the goal is, 去测 / 重测 56 high), and the one solid button is the tablet's; the phone's button and list give way
+        rt = pg.evaluate("""() => { const box = e => e.getBoundingClientRect(), shown = e => !!e && box(e).height > 0, btn = document.querySelector('.rd-btn'), radar = box(document.querySelector('.radar-card'));
+          return { stats: [...document.querySelectorAll('.rd-stat')].filter(shown).length, rows: document.querySelectorAll('.rd-six .rd-row').length, bars: [...document.querySelectorAll('.rd-bar')].filter(shown).length,
+            go: [...document.querySelectorAll('.rd-go')].map(a => [a.textContent, Math.round(box(a).height)]), btn: shown(btn) ? [btn.textContent.slice(0, 2), Math.round(box(btn).height), btn.getAttribute('href')] : null,
+            beside: [...document.querySelectorAll('.rd-stat')].every(x => box(x).left >= radar.right - 1), phone: [document.getElementById('radarGo'), document.querySelector('.radar-each')].filter(shown).length }; }""")
+        check(dev, '能力 on a tablet: three figures beside the radar, six rows each with 去测 or 重测 56 high, one solid button to a check; the phone\'s button and list are not shown',
+              rt['stats'] == 3 and rt['rows'] == 6 and rt['bars'] == 6 and len(rt['go']) == 6 and all(re.fullmatch(r'去测|重测|该测了', t) and h >= 56 for t, h in rt['go'])
+              and rt['btn'] and rt['btn'][1] >= 56 and rt['btn'][2].startswith('#/') and rt['beside'] and rt['phone'] == 0, rt)
     pg.click('.rdr-ax.k1'); pg.wait_for_timeout(500)
     check(dev, 'radar: a tap on 「阅读」 on the radar opens the reading check', pg.evaluate('location.hash') == '#/radar/test/reading', pg.evaluate('location.hash'))
     go(pg, '#/radar'); pg.wait_for_timeout(600)
@@ -874,33 +895,54 @@ def run_device(pw, dev, opts):
 
     # ---- account email, exam word lists, import topic
     # 我的 (B9's batch 1): 账号和隐私 and 帮助 are folds; on #/me both are shut, #/me/account opens its own (the guide's link)
+    # A tablet (平板第 5 批, 81-me.js PANE): the list on the left has every group open, no folds, and the row tapped opens in
+    # the column on the right, not in a sheet; 朗读声音 is open there to begin with; a 键盘快捷键 row lists the keys
     go(pg, '#/me'); pg.reload(); settle(pg); pg.wait_for_timeout(300)  # a fold opened earlier stays open while the page lives
     shut = pg.evaluate("() => [...document.querySelectorAll('#view details.me-fold')].map(d => [d.dataset.fold, d.open])")
-    check(dev, 'me: 账号和隐私 and 帮助 are two folds, shut until tapped', shut == [['account', False], ['help', False]] and not pg.is_visible('#chPw'), shut)
-    pg.click('#meFold-help summary'); pg.wait_for_timeout(300)
-    check(dev, 'me: a tap on 帮助 opens it in place', pg.is_visible('[data-tap="me-guide"]') and not pg.is_visible('#chPw'))
+    box = me_box(pg)
+    if dev == 'tablet':
+        tb = pg.evaluate("""() => { const p = document.getElementById('mePane'), l = document.querySelector('.me-main').getBoundingClientRect(), r = p.getBoundingClientRect(), on = [...document.querySelectorAll('.me-cols .me-on')];
+          return { title: (p.querySelector('h1,h2') || {}).textContent, on: on.map(e => e.id), right: r.left >= l.right && r.width > l.width, sheet: !document.getElementById('sheet').hidden,
+            x: [...p.querySelectorAll('button[data-close]')].filter(b => getComputedStyle(b).display !== 'none').length, keys: getComputedStyle(document.getElementById('meKeys')).display !== 'none',
+            low: [...document.querySelectorAll('.me-main .grow, .me-side .grow, .me-main .me-tile')].filter(e => e.getBoundingClientRect().height < 56).length, wide: document.documentElement.scrollWidth > innerWidth }; }""")
+        check(dev, 'me on a tablet: the groups all open on the left, 朗读声音 open on the right with its row lit, no sheet and no ✕, rows 56 high',
+              box == '#mePane' and shut == [['account', True], ['help', True]] and pg.is_visible('#chPw') and pg.is_visible('[data-tap="me-guide"]') and tb['title'] == '朗读声音' and tb['on'] == ['meVoice']
+              and tb['right'] and not tb['sheet'] and tb['x'] == 0 and tb['keys'] and tb['low'] == 0 and not tb['wide'], (box, shut, tb))
+        pg.click('#meKeys'); pg.wait_for_selector('#mePane dl.keys', timeout=4000)
+        keys = pg.evaluate("() => [document.querySelector('#mePane h2').textContent, document.querySelectorAll('#mePane dl.keys dt').length, [...document.querySelectorAll('.me-cols .me-on')].map(e => e.id), !document.getElementById('sheet').hidden]")
+        check(dev, 'me on a tablet: 键盘快捷键 lists the keys on the right', keys[0] == '键盘快捷键' and keys[1] >= 10 and keys[2] == ['meKeys'] and not keys[3], keys)
+    else:
+        check(dev, 'me: 账号和隐私 and 帮助 are two folds, shut until tapped', shut == [['account', False], ['help', False]] and not pg.is_visible('#chPw'), shut)
+        check(dev, 'me: no column on the right, no 键盘快捷键 row', box == '#sheetCard' and not pg.is_visible('#meKeys'), box)
+        pg.click('#meFold-help summary'); pg.wait_for_timeout(300)
+        check(dev, 'me: a tap on 帮助 opens it in place', pg.is_visible('[data-tap="me-guide"]') and not pg.is_visible('#chPw'))
     go(pg, '#/me/account'); pg.wait_for_function("() => !document.querySelector('#acctEmail .spin')", timeout=5000)
     check(dev, 'me: email row says whether one is bound', len((pg.text_content('#acctEmail') or '').strip()) > 0, pg.text_content('#acctEmail'))
     # ---- account and security: change the password (the eye shows what was typed; a mismatch is said at once)
     check(dev, 'me: account card offers change password and sign out everywhere', pg.is_visible('#chPw') and pg.is_visible('#outAll'))
-    me = pg.evaluate("""() => ({groups: [...document.querySelectorAll('#view .me-sec > .me-h')].map(h => h.textContent), tiles: [...document.querySelectorAll('#view .me-tile b')].map(b => b.textContent),
-      folds: [...document.querySelectorAll('#view details.me-fold')].map(d => [d.querySelector('.fold-n').textContent, d.querySelector('.fold-v').textContent, d.open, getComputedStyle(d.querySelector('.fold-n')).color === getComputedStyle(document.querySelector('#meVoice .t')).color]),
+    me = pg.evaluate("""tablet => ({groups: [...document.querySelectorAll('#view .me-sec > .me-h')].map(h => h.textContent), tiles: [...document.querySelectorAll('#view .me-tile b')].map(b => b.textContent),
+      folds: [...document.querySelectorAll('#view details.me-fold')].map(d => [d.querySelector('.fold-n').textContent, d.querySelector('.fold-v').textContent, d.open, getComputedStyle(d.querySelector('.fold-n')).color === getComputedStyle(document.querySelector(tablet ? '.me-sec > .me-h' : '#meVoice .t')).color]),
       account: [...document.querySelectorAll('#meFold-account .grow .t')].map(t => t.textContent), icons: [...document.querySelectorAll('.me-list > .grow')].every(r => r.querySelector('.fi-tile')),
-      ability: !!document.querySelector('#view #ability'), out: !!document.querySelector('#view #out'), classic: /经典版|classic/.test(document.getElementById('view').innerHTML)})""")
+      ability: !!document.querySelector('#view #ability'), out: !!document.querySelector('#view #out'), classic: /经典版|classic/.test(document.getElementById('view').innerHTML)})""", dev == 'tablet')  # a tablet: the folds' names are group headings (the grey of 进步 and 设置)
     check(dev, 'me: 进步 (four tiles, 练习记录 the fourth) and 设置 (an icon on every row), then the folds 账号和隐私 (open from #/me/account) and 帮助 (still open from the tap), then 退出登录; no ability card, no way to the classic site',
           me['groups'] == ['进步', '设置'] and me['tiles'] == ['我的进步', '周报', '错题本', '练习记录'] and me['icons'] and not me['ability'] and me['out'] and not me['classic']
           and me['folds'] == [['账号和隐私', '导出、注销、数据存放', True, True], ['帮助', '指南、隐私说明、反馈', True, True]], me)  # 帮助: opened above, still open
     check(dev, 'me: 账号和隐私 has its ten rows, 切换账号 first, 隐私说明 next to 用户协议 (D2)', me['account'] == ['切换账号', '邮箱', '修改密码', '退出所有设备', '年龄段', '数据存放', '用户协议', '隐私说明', '导出我的数据', '注销账号'], me['account'])
-    pg.click('#meVoice'); pg.wait_for_selector('#sheet [data-voice]', timeout=4000)
-    pg.click('#sheet [data-voice="uk-m"]'); pg.wait_for_timeout(300)
-    check(dev, 'me: the voice row opens a sheet, and the row shows the new voice', '英音 · 男' in (pg.text_content('#meVoiceV') or ''), pg.text_content('#meVoiceV'))
-    pg.click('#sheet [data-voice="us-f"]'); pg.wait_for_timeout(200); pg.evaluate("document.querySelector('#sheet [data-close]').click()"); pg.wait_for_timeout(300)
+    close = "(document.querySelector('#sheet [data-close]') || { click() {} }).click()"  # a tablet's column has nothing to close
+    pg.click('#meVoice'); pg.wait_for_selector(box + ' [data-voice]', timeout=4000)
+    pg.click(box + ' [data-voice="uk-m"]'); pg.wait_for_timeout(300)
+    check(dev, 'me: the voice row opens a sheet (a tablet: in the column on the right), and the row shows the new voice',
+          '英音 · 男' in (pg.text_content('#meVoiceV') or '') and pg.is_visible('#sheet') == (box == '#sheetCard'), pg.text_content('#meVoiceV'))
+    pg.wait_for_selector(box + ' [data-voice="us-f"]', timeout=4000)  # a tablet draws the row again once the voice is kept
+    pg.click(box + ' [data-voice="us-f"]'); pg.wait_for_timeout(200); pg.evaluate(close); pg.wait_for_timeout(300)
     pg.click('#chPw'); pg.wait_for_selector('#cp', timeout=4000)
     pg.click('#cp [data-eye] >> nth=0')
     check(dev, 'change password: the eye shows the password', pg.get_attribute('#cp [name=old]', 'type') == 'text')
     pg.fill('#cp [name=new]', 'a long new password'); pg.fill('#cp [name=again]', 'something else'); pg.click('#cp [type=submit]')
     check(dev, 'change password: a mismatch is marked on the field', pg.get_attribute('#cp [name=again]', 'aria-invalid') == 'true' and '不一样' in (pg.text_content('#cpErr') or ''))
-    pg.evaluate("document.querySelector('#sheet [data-close]').click()")
+    if dev == 'tablet':
+        check(dev, 'me on a tablet: 修改密码 is open in the column, its row lit, still no sheet', pg.evaluate("() => !!document.querySelector('#mePane #cp') && document.querySelector('.me-cols .me-on').id === 'chPw' && document.getElementById('sheet').hidden"))
+    pg.evaluate(close)
     # ---- 问题反馈: from 我的, a few words and a screenshot (shrunk on the page before it is sent), then 已收到
     go(pg, '#/me/help'); pg.click('[data-tap="me-feedback"]'); pg.wait_for_selector('#fbForm', timeout=5000)
     pg.click('#fbForm [data-k="broken"]')
@@ -5054,10 +5096,10 @@ def progress_run(pw):
                 if theme == 'light':
                     # 提醒和每周邮件 (B9's batch 1: 每天提醒 and 每周进度邮件 one row): the mail's state on the row, a tap the two
                     go(pg, '#/me'); pg.wait_for_selector('#meRemind', timeout=6000); pg.wait_for_timeout(300)
-                    row = pg.inner_text('#meRemind')
-                    pg.click('#meRemind'); pg.wait_for_selector('#sheetCard #rmMail', timeout=4000)
-                    two = pg.evaluate("[...document.querySelectorAll('#sheetCard .grow .t')].map(t => t.textContent)")
-                    pg.click('#sheetCard #rmMail'); pg.wait_for_timeout(250)
+                    row = pg.inner_text('#meRemind'); box = me_box(pg)  # a tablet: the column on the right, not the sheet
+                    pg.click('#meRemind'); pg.wait_for_selector(box + ' #rmMail', timeout=4000)
+                    two = pg.evaluate("b => [...document.querySelectorAll(b + ' .grow .t')].map(t => t.textContent)", box)
+                    pg.click(box + ' #rmMail'); pg.wait_for_timeout(250)
                     title = pg.evaluate("(document.getElementById('sheetTitle') || {}).textContent")
                     pg.keyboard.press('Escape')
                     check(dev, f'{tag}: 我的 → 提醒和每周邮件 says how the mail stands and opens 每天提醒 and 每周进度邮件, the second its switch', '提醒和每周邮件' in row and '绑定邮箱' in row and two == ['每天提醒', '每周进度邮件'] and title == '每周进度邮件', (row, two, title))
@@ -8167,8 +8209,8 @@ TODAY_COLS_JS = r"""() => { const q = s => document.querySelector(s), R = e => e
 def devices_run(pw):
     """Every size a learner uses (B8's ui-audit/devices/plan.md, the user's picks 2026-12-01 and 2026-12-09): under 600
     wide or wider than 7:4 the phone's bottom tabs; 600 to 959 wide and not wider than 7:4 (an opened fold, an iPad upright) the tabs in a row
-    in the top bar and the page in a column of 736 in the middle; from 960 the bar a column down the left and the page
-    beside it; from 2200 everything 1.15 times as large. Nothing wider than the screen anywhere."""
+    in the top bar and the page in a column of 736 in the middle (我的: a list and a column beside it, the whole width);
+    from 960 the bar a column down the left and the page beside it; from 2200 everything 1.15 times as large. Nothing wider than the screen anywhere."""
     dev = 'devices'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv)
     pages = ['#/', '#/practice', '#/cards', '#/me', '#/library', f'#/m/{PID}/read', f'#/m/{PID}/listen']
@@ -8185,7 +8227,8 @@ def devices_run(pw):
                 if m['side'] > 0: bad_side.append((p, m['side']))
                 if 600 <= w < 960 and w <= h * 1.75:  # the tabs in the top bar (B8's shell, the user 2026-12-09)
                     if not (m['inBar'] and m['tabs'] and m['tabs'][1] < 80 and abs(m['tabs'][0] + m['tabs'][2] / 2 - w / 2) <= 2): bad_nav.append((p, m['tabs'], m['inBar']))
-                    if not (m['view'][2] <= 736 and abs(m['view'][0] - (w - m['view'][0] - m['view'][2])) <= 2): bad_col.append((p, m['view']))
+                    # 我的 there is a list and the row tapped open beside it, across the whole width (平板第 5 批, 99-zz-tablet-b5.css)
+                    if not ((m['view'][2] <= 736 or p == '#/me') and abs(m['view'][0] - (w - m['view'][0] - m['view'][2])) <= 2): bad_col.append((p, m['view']))
                 elif w < 960:
                     if not (m['tabsPos'] == 'fixed' and not m['inBar'] and m['tabs'] and m['tabs'][1] + m['tabs'][3] >= h - 1): bad_nav.append((p, m['tabs'], m['tabsPos']))
                     if w >= 600 and not (m['view'][2] <= 640 and abs(m['view'][0] - (w - m['view'][0] - m['view'][2])) <= 2): bad_col.append((p, m['view']))
@@ -8236,7 +8279,13 @@ def devices_run(pw):
                 if c is None:
                     check(dev, f'{name}: {label} has {a_sel} and {b_sel}', False, None); continue
                 two = c['b'][0] >= c['a'][1] - 1
-                if w >= 1200:
+                if label == '我的' and (top or (w >= 960 and touch)):
+                    # a tablet, upright and sideways (平板第 5 批): who, progress and settings one list on the left, the row tapped open on the right
+                    pane = pg.evaluate("() => { const p = document.getElementById('mePane'), r = p.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width), !!p.firstChild, document.querySelectorAll('.me-cols .me-on').length]; }")
+                    check(dev, f'{name}: {label} a list on the left, the row tapped open in a wider column on the right',
+                          not two and c['b'][2] >= c['a'][3] - 1 and pane[0] >= c['a'][1] and pane[1] > c['a'][1] - c['a'][0] and pane[2] and pane[3] == 1, (c, pane))
+                    pg.screenshot(path=str(OUT / f'devices-{name}-{hsh.strip("#/")}.png'))
+                elif w >= 1200:
                     check(dev, f'{name}: {label} in two columns ({a_sel} on the left, {b_sel} on the right)', two, c)
                     pg.screenshot(path=str(OUT / f'devices-{name}-{hsh.strip("#/")}.png'))
                 else:
