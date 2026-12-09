@@ -125,7 +125,7 @@
       document.body.classList.remove('reviewing');
       view.innerHTML = `<div class="empty"><div class="big">✓</div><p>${other ? '现在没有要复习的错题和句型。' : '现在没有要复习的单词。'}</p><div class="row center">${other ? '<a class="btn" href="#/practice">练习</a>' : '<a class="btn" href="#/cards">单词</a>'}<a class="btn primary" href="#/">回到今日</a></div></div>`; return;
     }
-    let c, t0, claim;
+    let c, t0, claim, wrongHere = false;  // wrongHere: wrong on this card (不认识, or a spelling not right), for picNudgeHTML
     const bar = () => {
       fitWords(view);
       const rp = document.getElementById('rp'); if (rp) rp.style.width = (doneIds.size / Math.max(1, uniq.size) * 100) + '%';
@@ -258,7 +258,7 @@
     function ask(quiet) {
       if (location.hash !== HERE) return;
       if (i >= items.length) return more();
-      c = items[i]; claim = null; t0 = Date.now(); view.onclick = view.onpointerdown = null;
+      c = items[i]; claim = null; wrongHere = false; t0 = Date.now(); view.onclick = view.onpointerdown = null;
       if (['fix', 'question', 'sound'].includes(c.mode)) return mistakeAsk();
       const sent = sentenceOf(c), pattern = c.kind !== 'word' && /^句型｜例：/.test(c.meaning || '');
       // Nothing to recall from (an imported phrase with no meaning or sentence): show it and ask whether it is known.
@@ -364,7 +364,7 @@
       view.querySelectorAll('#sayW, .review .tapsay').forEach(b => { b.onclick = () => CLIP.word(c); });
     }
     function answerHTML() {
-      if (!detailed()) return `${wordHTML()}${picHTML(c)}
+      if (!detailed()) return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}
         ${c.meaning ? `<div class="mean-a" data-zh>${meanAiHTML(c, true)}</div>` : ''}${rootsHTML(c)}${examplesHTML({ ...c, examples: (c.examples || []).slice(0, 2) })}`;
       // 详细 (B9's sheet, words-modes/): the meaning by part of speech, the roots, the examples as many as 简洁 shows (two)
       // and the rest one tap away, the confusable group (词汇辨析) with how to tell them apart, a grey line of how well it is held
@@ -373,7 +373,7 @@
       const pos = senses(c.meaning || '').map((x, k) => { const m = x.match(/^([a-z]+\.)\s*(.*)$/), t = k === aiN - 1 ? ' ' + aiTag() : '';
         return m ? `<b>${esc(m[1])}</b><span>${esc(m[2])}${t}</span>` : `<span class="all">${esc(x)}${t}</span>`; }).join('');  // a grid: the 词性 column as wide as its widest (B9, r36 audit)
       const g = (c.confuse || [])[0], n = (c.context ? 1 : 0) + (c.examples || []).length, open = 2;
-      return `${wordHTML()}${picHTML(c)}${pos ? `<div class="mean-a mean-pos" data-zh>${pos}</div>` : ''}${rootsHTML(c)}
+      return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}${pos ? `<div class="mean-a mean-pos" data-zh>${pos}</div>` : ''}${rootsHTML(c)}
         <div class="ex-wrap${n > open ? ' fold' : ''}">${examplesHTML(c)}${n > open ? `<button class="ex-more" type="button" id="exMore">再看 ${n - open} 句 ⌄</button>` : ''}</div>
         ${g ? `<details class="conf-wrap"><summary class="conf-line"><span>易混：${g.words.map(w => `<b>${esc(w)}</b>`).join(' / ')}</span><span class="how">怎么区分 ›</span></summary><p class="small" data-zh>${esc(g.how)}</p></details>` : ''}
         ${extrasHTML(c)}
@@ -406,7 +406,7 @@
       return `记得的把握：${r == null ? '—' : r >= 0.9 ? '高' : r >= 0.7 ? '中' : '低'} · 复习过 ${c.reps} 次${c.lapses ? `，忘过 ${c.lapses} 次` : ''}`;
     }
     function reveal(how, quiet) {
-      claim = how; const ms = Date.now() - t0; peek = { t0 };
+      claim = how; wrongHere = how === 'forgot'; const ms = Date.now() - t0; peek = { t0 };
       if (!quiet) haptic('select');
       // The back has the front's three parts too, the same width, place and colour (the owner: 「只做了一个界面的三分点」):
       // left 记错了 (again), middle 模糊 (hard), right 没错 (good). The one the front chose is framed: ↵ and space take it, and
@@ -431,6 +431,7 @@
       const dist = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, k) => [k]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
         for (let k = 1; k <= a.length; k++) for (let j = 1; j <= b.length; j++) d[k][j] = Math.min(d[k - 1][j] + 1, d[k][j - 1] + 1, d[k - 1][j - 1] + (a[k - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
       const r = !got ? 'again' : got === want ? 'good' : (want.length > 4 && dist(got, want) === 1) ? 'hard' : 'again';
+      wrongHere = r === 'again';
       const msg = r === 'good' ? '<div class="ok">✓ 拼对了</div>' : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
       view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go">下一个</button></div>')}</div>`;
       const ph = view.querySelector('.open-card .ph'); if (ph && msg) ph.insertAdjacentHTML('afterend', msg);  // under the word: the word keeps its place

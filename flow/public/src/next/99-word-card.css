@@ -44,6 +44,7 @@ body.reviewing .bar{background:var(--bg)}
 .wpic figcaption{display:flex;justify-content:flex-end}
 .wpic .wpic-bad{color:var(--muted);min-height:32px}
 body.reviewing .review .wpic{width:min(100%,220px,30vh)}
+.pic-nudge{margin:10px auto 0;text-align:center}
 .wthumb{display:inline-flex;align-items:center;gap:6px;justify-self:end}
 .wthumb img{display:block;width:40px;height:40px;border-radius:8px;object-fit:contain;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .xlist.wp-list .xrow.has-pic{grid-template-columns:minmax(0,auto) minmax(0,1fr) auto}

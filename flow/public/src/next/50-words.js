@@ -409,7 +409,34 @@
     const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
     return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
   }
+  // A learner who turned 单词插图 off and got a pictured word wrong: one small line where the picture would be (a learner's
+  // idea, 12-09), 打开 shows it there and then; at most once a week and never after 不再提示 (this device only).
+  const PIC_NUDGE = { at: 'flow-pic-nudge-at', off: 'flow-pic-nudge-off', gap: 7 * 864e5 };
+  let picNudgeCard = null;
+  function picNudgeHTML(c, missed) {
+    if (!missed || !c || c.kind !== 'word' || !c.image || !picHere() || picOn()) return '';
+    let at = 0;
+    try {
+      if (localStorage.getItem(PIC_NUDGE.off) === '1') return '';
+      at = Number(localStorage.getItem(PIC_NUDGE.at)) || 0;
+    } catch (e) { return ''; }
+    if (picNudgeCard !== c.id) {  // drawn again for the same card (a resize): still there
+      if (Date.now() - at < PIC_NUDGE.gap) return '';
+      picNudgeCard = c.id;
+      try { localStorage.setItem(PIC_NUDGE.at, String(Date.now())); } catch (e) { /* private mode: shown this once */ }
+    }
+    return `<p class="pic-nudge xtra-marked tiny muted">单词记不住？试试打开单词插图 <button class="link small" type="button" data-pn="on">打开</button> · <button class="link small" type="button" data-pn="off">不再提示</button></p>`;
+  }
   function bindPic(root, c) {
+    const n = root.querySelector('.pic-nudge');
+    if (n) {
+      n.querySelector('[data-pn="on"]').onclick = e => {
+        e.stopPropagation(); setPic(true); n.insertAdjacentHTML('afterend', picHTML(c)); n.remove(); bindPic(root, c); toast('已打开单词插图');
+      };
+      n.querySelector('[data-pn="off"]').onclick = e => {
+        e.stopPropagation(); try { localStorage.setItem(PIC_NUDGE.off, '1'); } catch (x) { /* nothing to keep it in */ } n.remove();
+      };
+    }
     const f = root.querySelector('.wpic'); if (!f) return;
     f.querySelector('img').onerror = () => f.remove();  // offline, or the file not there yet: no picture, nothing broken
     f.querySelector('.wpic-bad').onclick = e => { e.stopPropagation(); picBad(c, root); };

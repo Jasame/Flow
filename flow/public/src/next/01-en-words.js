@@ -110,6 +110,8 @@
     '已标为不对：「{x}」不再给你看': "Marked wrong: you won't see “{1}” again",
     '已放回': 'Put back', '放回': 'Put back', '放回 {x}': 'Put back {1}',
     // 单词插图 (the 内测版, 50-words.js picHTML / picBad)
+    '单词记不住？试试打开单词插图': 'Words not sticking? Try turning on word pictures', '打开': 'Turn on', '不再提示': "Don't show again",
+    '已打开单词插图': 'Word pictures turned on',
     '这张图不合适': 'Picture not right', '这张图哪里不合适？': "What's wrong with this picture?", '画的不是这个词': "It doesn't show this word",
     '看不出画的是什么': "I can't tell what it shows", '让人不舒服': "It's upsetting", '还想说什么？（可以不写）': 'Anything else? (optional)',
     '比如：图上画的是另一样东西（不用写你的名字）': "E.g. it shows something else (don't write your name)",
