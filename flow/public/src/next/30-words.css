@@ -248,6 +248,12 @@ details.fold.wp-stats>summary .wp-r{flex:1;min-width:0;text-align:right;font-siz
 .lk-opt span,.lk-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lk-list{display:grid;background:var(--paper);border-radius:12px}
 .lk-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lk-top{display:grid;gap:calc(8px*var(--d))}  /* the word, its picture or animation under it (51-lookup.js), its meaning */
+/* 查词's card reads from its left edge: the word card's centred parts (roots, collocations and opposites) and 这条不对 too */
+.lk-card .wroots,.lk-card .xtra-wrap{margin-left:0;margin-right:0;max-width:none;text-align:left}
+.lk-card .roots{justify-content:flex-start}
+.lk-card .mean-bad{justify-self:start}
+.lk-ex p{margin:0}
 .lk-hw{font-family:var(--serif);font-size:32px;line-height:1.15;word-break:break-word}
 .lk-ipa{color:var(--muted);font-family:var(--serif)}
 .lk-senses p{margin:2px 0}

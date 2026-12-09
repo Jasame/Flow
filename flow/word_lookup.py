@@ -217,7 +217,8 @@ def lang():
 def find(c, uid, data):
     """POST /api/next/lookup/find {q}: what to show for what was typed.
     {mode: 'word', q, entry|None, examples, mine, near, ai, ai_ok, ai_auto} — entry: the dictionary's (base form, phonetic,
-    meaning, audio, words mixed up with it); ai: an explanation already written for a word the dictionary lacks.
+    meaning, audio, words mixed up with it) and what a word card's back adds (vocab_service.lookup_more: image, roots,
+    more, extras; image_marked and marked when signed in); ai: an explanation already written for a word the dictionary lacks.
     {mode: 'zh', q, words} for Chinese; {mode: 'pick', q, words} for a sentence; {mode: 'bad', q} otherwise."""
     q = data.get('q')
     if not isinstance(q, str):
@@ -246,8 +247,11 @@ def find(c, uid, data):
         lemma = entry['lemma']
         out['entry'] = {**entry, 'audio': vs.word_audio(lemma),
                         'confusable': __import__('word_links').group_of(lemma) or __import__('word_links').group_of(n)}
-        if nx.meaning_held(lemma):
+        held = nx.meaning_held(lemma)
+        if held:
             out['entry'].update(meaning='', meaning_held=True)
+        # what a word card's back shows (A0 12-09): picture or animation, roots, collocations and opposites
+        out['entry'].update(vs.lookup_more(c, uid, lemma, held))
         ex = vs.examples(lemma, vs._level(c, uid) if uid else 'B1', 2)
         out['examples'] = ex or vs.extra_examples(c, lemma)
         out['mine'] = _mine(c, uid, list(dict.fromkeys([lemma, n])))
