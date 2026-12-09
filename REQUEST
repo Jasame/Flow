@@ -1,3 +1,3 @@
-43481eb21eb323b9949f7d43e78c416163075626 f6c3880d9b189e5fa52948c80129d9e72352a0929e91438fd83881bb1f2f4376 e2e light ref=build-3b2cc5796941 tag=b264 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
-# b264 main: Merge pull request #744 from Jasame/lookup-auto-ai = build of 3b2cc5796941
+ebf1cdf9a12d89b196e88a9370a0e2abe63eff13 65baa53b8249ee6355e4c2e19827d51b460ebc88a8fcb43d73934a2385dc1767 e2e light ref=build-fee1297a9ffa tag=b265 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
+# b265 main: Merge pull request #742 from Jasame/word-images-nudge = build of fee1297a9ffa
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
