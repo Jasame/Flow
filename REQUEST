@@ -1,3 +1,3 @@
-ffd8f908037af48a5be7ce1f459541e8a56f661f b0cea275151ca0e0af5922e8707ff75731498e7fc5416085803946bc34075474 e2e light ref=build-3a12090d9894 tag=b295 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
-# b295 main: Merge pull request #805 from Jasame/today-one-sticky-wide = build of 3a12090d9894
+e879ee48aa1b98452cc06fb0e3b735b0a49867c7 aa3b22ea00b43f5c40304b81541d49c2e4bec5e3e25f820e29896eacab5af542 e2e light ref=build-0161b89e6fcc tag=b296 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
+# b296 main: Merge pull request #803 from Jasame/tablet-b5 = build of 0161b89e6fcc
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
