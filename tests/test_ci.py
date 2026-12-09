@@ -210,45 +210,70 @@ class MsiRunnerTests(unittest.TestCase):
             self.cr.PROBE_WAIT = old
 
     def test_github_machines_unless_switched_on_ours_and_answering(self):
-        hosted = self.cr.HOSTED
+        none = (0, 0, 'hosted')
         api, calls = self.fake()
-        self.assertEqual(self.decide(self.env(MSI_RUNNER=''), api)[:2], (hosted, 'hosted'))
-        self.assertEqual(self.decide(self.env(HEAD_REPO='stranger/Flow'), api)[:2], (hosted, 'hosted'))  # a fork
-        self.assertEqual(self.decide(self.env(HEAD_REPO=''), api)[:2], (hosted, 'hosted'))
-        self.assertEqual(self.decide(self.env(GITHUB_EVENT_NAME='schedule'), api)[:2], (hosted, 'hosted'))
+        self.assertEqual(self.decide(self.env(MSI_RUNNER=''), api)[:3], none)
+        self.assertEqual(self.decide(self.env(HEAD_REPO='stranger/Flow'), api)[:3], none)  # a fork
+        self.assertEqual(self.decide(self.env(HEAD_REPO=''), api)[:3], none)
+        self.assertEqual(self.decide(self.env(GITHUB_EVENT_NAME='schedule'), api)[:3], none)
         self.assertEqual(calls, [])  # none of these even asks GitHub, let alone dispatches a probe
-        self.assertEqual(self.decide(self.env(), None)[:2], (hosted, 'hosted'))
-        self.assertEqual(self.decide(self.env(), self.fake(load=6)[0])[:2], (hosted, 'hosted'))  # full
-        self.assertEqual(self.decide(self.env(), self.fake(starts=False)[0])[:2], (hosted, 'hosted'))  # off: no answer
+        self.assertEqual(self.decide(self.env(), None)[:3], none)
+        self.assertEqual(self.decide(self.env(), self.fake(load=6)[0])[:3], none)  # full (SLOTS 6)
+        self.assertEqual(self.decide(self.env(), self.fake(starts=False)[0])[:3], none)  # off: no answer
         import urllib.error
-        self.assertEqual(self.decide(self.env(), self.fake(fail=urllib.error.URLError('x'))[0])[:2], (hosted, 'hosted'))
+        self.assertEqual(self.decide(self.env(), self.fake(fail=urllib.error.URLError('x'))[0])[:3], none)
         api, calls = self.fake(load=2)
-        runner, where, reason = self.decide(self.env(), api)
-        self.assertEqual((runner, where), (['self-hosted', 'msi'], 'msi'), reason)
+        web, ui, where, reason = self.decide(self.env(), api)
+        self.assertEqual((web, ui, where), (2, 2, 'msi'), reason)  # 6 slots, 2 taken: 4 left; website shares first
         self.assertIn(('POST', 'actions/workflows/msi-probe.yml/dispatches', {'ref': 'main', 'inputs': {'nonce': '5-1'}}), calls)
-        self.assertEqual(self.decide(self.env(GITHUB_EVENT_NAME='push', HEAD_REPO=''), self.fake()[0])[1], 'msi')  # main
+        self.assertEqual(self.decide(self.env(GITHUB_EVENT_NAME='push', HEAD_REPO=''), self.fake()[0])[2], 'msi')  # main
 
-    def test_a_run_goes_to_a_busy_msi_only_if_its_shares_fit_in_what_is_left(self):
+    def test_a_run_gets_as_many_shares_on_a_busy_msi_as_it_has_free_runners(self):
+        # 2026-12-09: a run that did not fit whole went to GitHub whole, whose 40 jobs were full and queueing, while 8 of
+        # the MSI's 10 runners stood idle. Now the first shares of the run go to the MSI, the rest to GitHub.
         full_run = dict(NEED_WEB='true', NEED_UI='true')
-        self.assertEqual(self.cr.need(self.env(**full_run)), 8)
-        self.assertEqual(self.cr.need(self.env(NEED_WEB='true', NEED_UI='false')), 2)
-        self.assertEqual(self.decide(self.env(**full_run), self.fake(load=0)[0])[1], 'msi')  # the MSI to itself: 8 on 6
-        where, reason = self.decide(self.env(**full_run), self.fake(load=2)[0])[1:]
-        self.assertEqual(where, 'hosted', reason)  # 2 + 8 > 6: it would wait behind the other run
-        self.assertIn('room for 4 more jobs and this run has 8', reason)
-        self.assertEqual(self.decide(self.env(NEED_WEB='true', NEED_UI='false'), self.fake(load=2)[0])[1], 'msi')  # 2 + 2
+        self.assertEqual(self.cr.shares(self.env(**full_run)), (2, 6))
+        self.assertEqual(self.cr.shares(self.env(NEED_WEB='true', NEED_UI='false')), (2, 0))
+        self.assertEqual(self.cr.shares(self.env(NEED_WEB='false', NEED_UI='false')), (0, 0))
+        self.assertEqual(self.cr.shares(self.env()), (2, 6))  # the changes job said nothing: all of them
         old = self.cr.SLOTS
         self.cr.SLOTS = 10
         try:
-            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=2)[0])[1], 'msi')  # 2 + 8 = 10
-            self.assertEqual(self.decide(self.env(**full_run), self.fake(load=3)[0])[1], 'hosted')
+            def shares_for(load, **kw):
+                web, ui, where, reason = self.decide(self.env(**dict(full_run, **kw)), self.fake(load=load)[0])
+                self.assertEqual(where, 'msi' if web + ui else 'hosted', reason)
+                return web, ui
+            self.assertEqual(shares_for(0), (2, 6))  # the MSI to itself: everything
+            self.assertEqual(shares_for(2), (2, 6))  # 8 free: everything
+            self.assertEqual(shares_for(3), (2, 5))  # 7 free: website first, the last UI share on GitHub
+            self.assertEqual(shares_for(8), (2, 0))  # 2 free: both website shares
+            self.assertEqual(shares_for(9), (1, 0))
+            self.assertEqual(shares_for(10), (0, 0))  # full
+            self.assertEqual(shares_for(12), (0, 0))
+            self.assertEqual(shares_for(3, NEED_WEB='false'), (0, 6))  # no website shares: UI only
+            self.assertEqual(shares_for(3, NEED_UI='false'), (2, 0))
+            reason = self.decide(self.env(**full_run), self.fake(load=3)[0])[3]
+            self.assertIn('2 of 2 website and 5 of 6 UI shares go to the MSI', reason)
         finally:
             self.cr.SLOTS = old
+        # the workflow reads the two numbers: the first shares of each matrix go to the MSI, the others stay hosted
+        for out in ('msi_web', 'msi_ui'):
+            self.assertIn(f"{out}: ${{{{ steps.pick.outputs.{out} }}}}", self.jobs['changes'])
         self.assertIn('NEED_WEB: ${{ steps.paths.outputs.web }}', self.jobs['changes'])
         self.assertIn('NEED_UI: ${{ steps.paths.outputs.ui }}', self.jobs['changes'])
         bs, us = self.jobs['backend-share'], self.jobs['ui-share']
         self.assertIn(f"share: [{', '.join(str(k) for k in range(1, self.cr.WEB_SHARES + 1))}]", bs)
         self.assertIn(f"share: [{', '.join(str(k) for k in range(1, self.cr.UI_SHARES + 1))}]", us)
+        self.assertNotIn('max-parallel', us)  # no cap on a pull request's UI shares while main runs (2026-12-09)
+        self.assertNotIn('ui_parallel', self.wf)
+        # pick writes where the workflow reads it
+        out = Path(tempfile.mkdtemp()) / 'out'
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GITHUB_')}
+        env.update(GITHUB_OUTPUT=str(out), GITHUB_EVENT_NAME='push', MSI_RUNNER='')
+        r = subprocess.run([sys.executable, 'ci_runner.py', 'pick'], cwd=ROOT / 'tools', env=env, capture_output=True, text=True)
+        text = out.read_text()
+        for line in ('msi_web=0\n', 'msi_ui=0\n', 'where=hosted\n'):
+            self.assertIn(line, text, r.stdout + r.stderr)
 
     def test_main_queues_on_a_running_msi_instead_of_github_s_machines(self):
         # 2026-12-01: main went to GitHub's machines whenever the MSI looked full, waited there behind pull requests for
@@ -256,22 +281,22 @@ class MsiRunnerTests(unittest.TestCase):
         full_run = dict(NEED_WEB='true', NEED_UI='true')
         main = dict(GITHUB_EVENT_NAME='push', HEAD_REPO='', GITHUB_REF_NAME='main', **full_run)
         api, calls = self.fake(load=9)
-        runner, where, reason = self.decide(self.env(**main), api)
-        self.assertEqual((runner, where), (['self-hosted', 'msi'], 'msi'), reason)
+        web, ui, where, reason = self.decide(self.env(**main), api)
+        self.assertEqual((web, ui, where), (2, 6, 'msi'), reason)  # all its shares, whatever the load
         self.assertIn('main goes to the MSI', reason)
         self.assertFalse([c for c in calls if c[0] == 'POST'])  # no probe: a running job already shows the MSI is there
-        self.assertEqual(self.decide(self.env(**dict(main, GITHUB_EVENT_NAME='workflow_dispatch')), self.fake(load=9)[0])[1], 'msi')
-        # a pull request with the same load still goes to GitHub's machines, as before
-        self.assertEqual(self.decide(self.env(**full_run), self.fake(load=9)[0])[1], 'hosted')
+        self.assertEqual(self.decide(self.env(**dict(main, GITHUB_EVENT_NAME='workflow_dispatch')), self.fake(load=9)[0])[2], 'msi')
+        # a pull request with the same load gets the free runners only (SLOTS 6 here: none)
+        self.assertEqual(self.decide(self.env(**full_run), self.fake(load=9)[0])[2], 'hosted')
         # Run workflow on another branch is not main
-        self.assertEqual(self.decide(self.env(**dict(main, GITHUB_REF_NAME='feature')), self.fake(load=9)[0])[1], 'hosted')
+        self.assertEqual(self.decide(self.env(**dict(main, GITHUB_REF_NAME='feature')), self.fake(load=9)[0])[2], 'hosted')
         # nothing running there: main asks the probe as before (the MSI may be away)
-        self.assertEqual(self.decide(self.env(**main), self.fake(load=0, starts=False)[0])[1], 'hosted')
-        self.assertEqual(self.decide(self.env(**main), self.fake(load=0)[0])[1], 'msi')
+        self.assertEqual(self.decide(self.env(**main), self.fake(load=0, starts=False)[0])[2], 'hosted')
+        self.assertEqual(self.decide(self.env(**main), self.fake(load=0)[0])[2], 'msi')
         # jobs "running" for longer than a share can run may be left over from a lost MSI: they prove nothing, so main
         # probes as before (and goes to GitHub's machines when nothing answers)
         stale = self.fake(load=9, starts=False, started='2026-01-01T00:00:00Z')[0]
-        self.assertEqual(self.decide(self.env(**main), stale)[1], 'hosted')
+        self.assertEqual(self.decide(self.env(**main), stale)[2], 'hosted')
         # msi-watch's own job outlives main's watch, or GitHub would kill it first and turn main red (review of #613)
         limit = int(re.search(r'timeout-minutes: (\d+)', self.jobs['msi-watch']).group(1))
         self.assertGreater(limit, self.cr.MAIN_WATCH_MINUTES)
@@ -300,39 +325,6 @@ class MsiRunnerTests(unittest.TestCase):
         self.assertLess(waited[1], self.cr.MAIN_WATCH_MINUTES)
         self.assertGreaterEqual(waited[1], self.cr.WATCH_MINUTES)
 
-    def test_a_pull_request_leaves_github_s_machines_to_a_running_main(self):
-        # 2026-12-02 (the MSI off): six UI shares per pull request filled GitHub's 20 jobs and main, which the 内测版
-        # waits for, queued behind them. A pull request started while main is queued or running takes 2 at a time.
-        def api_with(main_runs, fail=None):
-            def api(method, path, body=None):
-                if fail:
-                    raise fail
-                if path.startswith('actions/workflows/tests.yml/runs?branch=main&status='):
-                    status = path.split('status=')[1].split('&')[0]
-                    return {'workflow_runs': [r for r in main_runs if r['status'] == status]}
-                raise AssertionError(path)
-            return api
-        running = [{'id': 9, 'event': 'push', 'status': 'in_progress'}]
-        self.assertEqual(self.cr.ui_parallel(self.env(), api_with(running))[0], self.cr.PR_UI_PARALLEL_WHILE_MAIN)
-        self.assertEqual(self.cr.ui_parallel(self.env(), api_with([{'id': 9, 'event': 'workflow_dispatch', 'status': 'queued'}]))[0], 2)
-        self.assertEqual(self.cr.ui_parallel(self.env(), api_with([]))[0], self.cr.UI_SHARES)  # main idle: all at once
-        # main itself, and a run that is main's own, always take all of them
-        self.assertEqual(self.cr.ui_parallel(self.env(GITHUB_EVENT_NAME='push', GITHUB_REF_NAME='main'), api_with(running))[0], self.cr.UI_SHARES)
-        self.assertEqual(self.cr.ui_parallel(self.env(GITHUB_RUN_ID='9'), api_with(running))[0], self.cr.UI_SHARES)
-        # a pull request's own run on main's branch name never counts; nor can an error slow a pull request down
-        self.assertEqual(self.cr.ui_parallel(self.env(), api_with([{'id': 9, 'event': 'pull_request', 'status': 'queued'}]))[0], 6)
-        import urllib.error
-        self.assertEqual(self.cr.ui_parallel(self.env(), api_with([], fail=urllib.error.URLError('x')))[0], self.cr.UI_SHARES)
-        self.assertEqual(self.cr.ui_parallel(self.env(), None)[0], self.cr.UI_SHARES)
-        # pick writes it where the workflow reads it
-        out = Path(tempfile.mkdtemp()) / 'out'
-        env = {k: v for k, v in os.environ.items() if not k.startswith('GITHUB_')}
-        env.update(GITHUB_OUTPUT=str(out), GITHUB_EVENT_NAME='push', MSI_RUNNER='')
-        r = subprocess.run([sys.executable, 'ci_runner.py', 'pick'], cwd=ROOT / 'tools', env=env, capture_output=True, text=True)
-        self.assertIn(f'ui_parallel={self.cr.UI_SHARES}\n', out.read_text(), r.stdout + r.stderr)
-        self.assertIn("ui_parallel: ${{ steps.pick.outputs.ui_parallel }}", self.jobs['changes'])
-        self.assertIn("max-parallel: ${{ fromJSON(needs.changes.outputs.ui_parallel || '6') }}", self.jobs['ui-share'])
-
     def test_the_watch_cancels_a_run_whose_msi_jobs_find_no_machine(self):
         calls = []
         state = {'status': 'queued'}
@@ -357,9 +349,11 @@ class MsiRunnerTests(unittest.TestCase):
     def test_only_the_shares_can_go_to_the_msi_and_nothing_secret_goes_with_them(self):
         for job in ('backend-share', 'ui-share'):
             # a fork's pull request never reaches the MSI, whatever ci_runner.py (the pull request's own copy) printed
-            self.assertIn("runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '\"ubuntu-24.04\"' || needs.changes.outputs.runner) }}", self.jobs[job], job)
+            out = 'msi_web' if job == 'backend-share' else 'msi_ui'
+            self.assertIn("runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '\"ubuntu-24.04\"' || (matrix.share <= fromJSON(needs.changes.outputs." + out + " || '0') && '[\"self-hosted\",\"msi\"]' || '\"ubuntu-24.04\"')) }}", self.jobs[job], job)
             self.assertIn('echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"', self.jobs[job], job)  # each runner its own temp
-            self.assertIn("if: needs.changes.outputs.where == 'msi'", self.jobs[job])  # the MSI's own Python 3.11
+            self.assertIn("if: runner.environment == 'self-hosted'", self.jobs[job])  # the MSI's own Python 3.11, for the shares that run there
+            self.assertIn("if: runner.environment != 'self-hosted'", self.jobs[job])  # GitHub's own setup-python, for the others
         for job in ('changes', 'msi-watch', 'backend', 'ui', 'frontend'):
             self.assertIn('runs-on: ubuntu-24.04', self.jobs[job], job)
         self.assertIn('/tmp', self.jobs['ui-share'].replace('$RUNNER_TEMP/ui-out', '').replace('runner.temp }}/ui-out', '') + '/tmp')

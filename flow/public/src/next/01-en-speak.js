@@ -2,6 +2,8 @@
      Part 1 names and the two parts of a scene come from the server in the page's language (scenarios.listing,
      ielts_speaking.listing); briefs, tasks, tips and meanings stay Chinese (data-zh); docs/english-ui.md ---------- */
   enTable({
+    // a scene on a tablet (46-speak-tablet.js)
+    '打字': 'Type', '用说的': 'Speak', '按空格开始说，再按一下说完': 'Space to start, Space again when you are done',
     // 46-speak.js, 46-ielts.js, 21-study-listen.js: above a block whose English words open 查词
     '英文单词点一下可以查词': 'Tap an English word to look it up',
     // 46-speak.js: the list

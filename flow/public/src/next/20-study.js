@@ -36,17 +36,22 @@
   }
 
   const stepInd = { place: null, ro: null };  // the step bar's underline, placed again when the bar's width changes (study() below)
+  // an iPad held sideways (B8's tablet shell: a touch screen 960 and wider): 理解 keeps the column too (23-study-check.js)
+  const STUDY_TABLET = matchMedia('(min-width:960px) and (pointer:coarse)');
   // 听 and 读 from 1200 wide (99-wide.css): a column on the right with 本篇词汇 while no word is looked up; a word or a
   // sentence looked up opens in the same place, over it (02-shell.js openSheet's side), and closing it shows the list
   // again. A word in the list opens its entry, with this text's sentence. Narrower, nothing here: the list is under the
   // text (读's 词汇). The column is in #view, so another page takes it away; route() drops body's side-aside.
-  function studySide(m, id, on, lines) {
+  function studySide(m, id, on, lines, kind) {
     let el = document.getElementById('studySide');
     document.body.classList.toggle('side-aside', on);
     if (!on) { if (el) el.hidden = true; return; }
     const items = m.vocabulary || [];
     if (!el) { el = document.createElement('aside'); el.id = 'studySide'; el.className = 'study-side'; el.setAttribute('aria-label', '本篇词汇'); view.appendChild(el); }
     el.hidden = false;
+    el.classList.toggle('chk-side', kind === 'check');
+    if (kind === 'check') { el.setAttribute('aria-label', '理解题'); el.innerHTML = ''; return; }   // check() fills it
+    el.setAttribute('aria-label', '本篇词汇');
     el.innerHTML = `<h2 class="h2">本篇词汇${items.length ? ` <span class="muted small">${items.length}</span>` : ''}</h2>
       ${items.length ? `<div class="ss-list">${items.map((v, i) => `<button class="ss-row" type="button" data-ssw="${i}"><span class="term">${esc(v.term)}</span><span class="muted small" data-zh>${esc(v.meaning)}</span></button>`).join('')}</div>` : ''}
       <p class="tiny muted">点正文里的词，解释在这里打开</p>`;
@@ -95,7 +100,8 @@
     const prev = tabs.findIndex(b => b.getAttribute('aria-selected') === 'true');
     tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.step === st.step)));
     const head = view.querySelector('.study-head'); if (head) head.dataset.at = st.step;
-    studySide(m, id, st.step === 'listen' || st.step === 'read', lines);
+    const chkSide = st.step === 'check' && STUDY_TABLET.matches && m.questions.length > 0;
+    studySide(m, id, st.step === 'listen' || st.step === 'read' || chkSide, lines, chkSide ? 'check' : '');
     bindOffChip(id);  // phones: a shorter header once past listen and read
     const active = tabs.find(b => b.dataset.step === st.step), ind = view.querySelector('.steps .ind');
     const place = () => { if (!ind.isConnected) return; ind.style.width = active.offsetWidth + 'px'; ind.style.transform = `translateX(${active.offsetLeft}px)`; };

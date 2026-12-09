@@ -116,3 +116,8 @@ details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow
 .sh-follow{margin:4px 0 8px}
 .lines .line.rec-now>.icon-btn{background:var(--fill);box-shadow:0 0 0 4px var(--green-line),0 0 0 8px var(--green-soft)}
 .fl-more{display:inline-block;margin:8px 0 4px}
+/* P2 (2026-12-09): 读's colour key lives in the first-use tip's second line; ✦ at a sentence's end is lighter and a few px off the last word */
+.tip-once.has-more{flex-wrap:wrap}
+.tip-once .tip-more{flex:0 0 100%;order:3;padding:0 8px 6px 0}
+.tip-once .tip-more .legend{margin:0}
+#reader [data-ex]{color:var(--muted);margin-left:2px}

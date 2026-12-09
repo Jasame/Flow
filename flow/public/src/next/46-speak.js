@@ -43,7 +43,8 @@
         <div class="chat-in"><textarea id="dlgText" rows="2" maxlength="480" lang="en" enterkeyhint="send" placeholder="${zhEn('用英文回答，或者点录音键说出来', 'Type or record in English')}"></textarea>${recBtn('dlgMic', '说出来')}<button class="btn primary" id="dlgSend" data-own-wait>发送</button></div>
         <div class="row between"><span class="tiny muted" id="dlgCount"></span><button class="btn small ghost" id="dlgEnd">结束并看反馈</button></div></div>
       <div class="dlg-go"><button class="btn primary block" id="dlgStart">开始对话</button></div><div id="dlgOut"></div><div id="histFold"></div></div>`;
-    historyFold(document.getElementById('histFold'), 'dialog', 'scene-' + sid);  // 之前练过 (86-history.js): under the main button, gone once the talk starts
+    const before0 = historyFold(document.getElementById('histFold'), 'dialog', 'scene-' + sid);  // 之前练过 (86-history.js): under the main button, gone once the talk starts
+    speakTablet(view, before0);  // a tablet: the whole screen, tasks and 用得上的说法 in a right column, the record key large (46-speak-tablet.js)
     view.querySelectorAll('[data-say]').forEach(b => b.onclick = () => TTS.say(b.dataset.say));
     const chat = view.querySelector('#chat');
     const bubble = (role, text, extra) => {
@@ -74,10 +75,28 @@
       if (!S.user) { needLogin('登录后可以和 AI 做情景对话。'); return; }
       const btn = e.currentTarget; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
       const before = document.getElementById('histFold'); if (before) before.remove();
-      const r = await turn({}); if (!r) { btn.disabled = false; btn.textContent = '开始对话'; return; }
-      btn.parentNode.remove();
-      chat.insertAdjacentHTML('beforeend', `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`);
-      bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
+      // 口语提速: a first-time opening is written to the page as it comes and its first sentence said at once (a kept one is one answer)
+      const live = { ai: null, texts: [], urls: [], next: 0, playing: false, done: false, sounded: false };
+      const pump = () => {
+        if (live.playing || !chat.isConnected) return;
+        const u = live.urls[live.next], t = live.texts[live.next];
+        if (u) { live.next++; live.playing = true; live.sounded = true; SV.playUrl(u, t || '', () => { live.playing = false; pump(); }, { title: '语流 · 口语情景' }); }
+        else if (t && live.done && live.sounded) { live.next++; live.playing = true; SV.say(t, () => { live.playing = false; pump(); }, { voice: live.voice, title: '语流 · 口语情景' }); }
+      };
+      const r = await turn({}, (name, d) => {
+        if (name === 'sentence') {
+          live.texts[d.i] = d.text; const line = live.texts.filter(Boolean).join(' ');
+          if (!live.ai) { btn.parentNode.remove(); live.ai = bubble('ai', line); } else live.ai.querySelector('.b').textContent = line;
+        } else if (name === 'audio') { live.urls[d.i] = d.url; pump(); }
+      });
+      if (!r) { if (live.ai) live.ai.remove(); if (!btn.isConnected) { chat.insertAdjacentElement('afterbegin', btn.parentNode || btn); } btn.disabled = false; btn.textContent = '开始对话'; return; }
+      live.done = true; live.voice = r.voice;
+      if (btn.isConnected) btn.parentNode.remove();
+      const note = `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`;
+      if (live.ai) { live.ai.insertAdjacentHTML('beforebegin', note); live.ai.querySelector('.b').textContent = r.reply; }
+      else { chat.insertAdjacentHTML('beforeend', note); bubble('ai', r.reply); }
+      if (live.sounded) pump(); else speakReply(r.reply, r.voice);
+      hist.push({ role: 'ai', text: r.reply });
       view.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) view.querySelector('#dlgText').focus({ preventScroll: true });
     };
     // The AI's line in its role's voice (r.voice, scenarios.voice_for), which the server began making along with the reply

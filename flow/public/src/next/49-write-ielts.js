@@ -37,6 +37,7 @@
       <span class="muted small">题目是语流自编的，题型参照雅思考试的公开说明。限时写完交给 AI，按四项给估计的区间。</span>
       ${tabs.length > 1 ? `<div class="seg iw-tabs section" role="tablist" aria-label="题型">${tabs.map(([k, l]) => `<button type="button" role="tab" data-k="${k}">${l}</button>`).join('')}</div>` : ''}
       <div class="iw-list" id="iwList"></div>${IELTS_TM}`;
+    document.body.classList.add('wide-iwl');  // two columns of questions on a tablet sideways (99-zz-tablet-b4.css); route() takes it off (clearWide)
     const draw = () => {
       view.querySelectorAll('.iw-tabs button').forEach(b => b.setAttribute('aria-selected', String(+b.dataset.k === cur)));
       view.querySelector('#iwList').innerHTML = bank.tasks.filter(t => t.task === cur).map(t => `<a class="card flat iw-row" href="#/write/ielts/${encodeURIComponent(t.id)}" data-tap="iw-open">
@@ -97,6 +98,42 @@
     }
     return `<div class="card flat stack-s iw-chart">${head}${svg}${keys}<details class="iw-nums"><summary class="link small">看数字</summary><div class="iw-scroll">${grid}</div></details>${foot}</div>`;
   }
+  // 「这类题怎么分段」 for a Task 2: the kind is read from the question's last sentence, and each kind has four fixed
+  // lines (开头, 第二段, 第三段, 结尾). Shown on a tablet with the four criteria (99-zz-tablet-b4.css), until a marking.
+  const IW_PLAN = [
+    ['Discuss both views', /discuss both/, [
+      zhEn('换个说法复述题目，点出两种看法，再用一句话说你站哪边。', 'Restate the topic, name both views, and say in one sentence which you hold.'),
+      zhEn('写第一种看法：为什么有人这样想，给一个例子。', 'The first view: why people hold it, with one example.'),
+      zhEn('写第二种看法，同样给理由和例子；你赞成哪边，哪边写得更足。', 'The second view the same way; give more to the side you agree with.'),
+      zhEn('两边各用半句带过，再说一次你的看法。', 'Sum up both in a line and state your opinion again.')]],
+    ['Advantages and disadvantages', /advantages?\b.*\bdisadvantages?|benefits and drawbacks|outweigh/, [
+      zhEn('复述题目；题目问哪边更多（outweigh）时，在这里就表态。', 'Restate the topic; if it asks which side outweighs, say so here.'),
+      zhEn('写好处：一到两点，每点有解释或例子。', 'The advantages: one or two, each explained or with an example.'),
+      zhEn('写坏处：同样一到两点。', 'The disadvantages, the same way.'),
+      zhEn('一句话总结两边；问了哪边更多，就再说一次。', 'Sum up both sides in a line; if asked which outweighs, say it again.')]],
+    ['Positive or negative', /positive or (a )?negative|is (it|this) a good thing/, [
+      zhEn('复述这个变化，说你认为是好事还是坏事。', 'Restate the change and say whether you think it is positive or negative.'),
+      zhEn('题目问了原因，这一段写原因；没问，就写支持你判断的第一个理由。', 'If the question asks why, the reasons go here; if not, the first reason for your judgement.'),
+      zhEn('写它带来的影响，说明为什么是好事（或坏事）。', 'What it leads to, and why that is good (or bad).'),
+      zhEn('换个说法重申你的判断，不加新观点。', 'State your judgement again in other words; no new ideas.')]],
+    ['Problems and solutions', /\bproblems?\b|\bcauses?\b|\breasons for\b|\bsolutions?\b|what can\b|what measures/, [
+      zhEn('复述这个现象，预告你会写问题（或原因）和办法。', 'Restate the situation and say you will cover the problems (or causes) and what can be done.'),
+      zhEn('写问题或原因：一到两点，各有解释。', 'The problems or causes: one or two, each explained.'),
+      zhEn('写办法：和上一段一一对应，写清楚谁来做、怎么做。', 'The solutions, matched to the paragraph above: who does what, and how.'),
+      zhEn('总结最要紧的问题和它的办法。', 'Sum up the main problem and its solution.')]],
+    ['Agree or disagree', /agree or disagree|do you think|do you agree/, [
+      zhEn('复述题目，直接说你同意、不同意，还是部分同意。', 'Restate the statement and say whether you agree, disagree or partly agree.'),
+      zhEn('写第一个理由，解释清楚，给一个例子。', 'Your first reason, explained, with an example.'),
+      zhEn('写第二个理由；部分同意的话，这一段写你不同意的那一面。', 'Your second reason; if you partly agree, the side you disagree with goes here.'),
+      zhEn('换个说法重申立场，不加新观点。', 'State your position again in other words; no new ideas.')]]];
+  function iwPlan(q) {
+    if (q.task !== 2) return '';
+    const ask = String(q.prompt).replace(/\s*(Give reasons|Support your answer)[^]*$/, '').toLowerCase(), k = IW_PLAN.filter(x => x[1].test(ask))[0];
+    if (!k) return '';
+    const at = [zhEn('开头', 'Opening'), zhEn('第二段', 'Paragraph 2'), zhEn('第三段', 'Paragraph 3'), zhEn('结尾', 'Closing')];
+    return `<div class="card flat stack-s iw-rubric iw-rub-plan"><b>${zhEn('这类题怎么分段', 'How to lay out this kind')} · <span lang="en" translate="no">${k[0]}</span></b>${k[2].map((t, i) =>
+      `<span class="iw-rub"><span>${at[i]}</span><span class="iw-rub-what">${t}</span></span>`).join('')}</div>`;
+  }
   async function ieltsWriteView(id) {
     const at = location.hash, bank = await iwBank(), q = bank && bank.tasks.filter(t => t.id === id)[0];
     if (location.hash !== at) return;
@@ -109,8 +146,27 @@
       <textarea id="iwIn" data-draft="write-ielts-${esc(q.id)}" aria-label="你写的英文" rows="14" maxlength="4000" lang="en" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-submit="#iwGo" placeholder="Write here…"></textarea>
       <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。这个框关掉了自动纠错，拼写靠自己。</p>
       <div class="row between"><span class="small muted" id="iwDraft"></span><button class="btn primary" id="iwGo" data-tap="iw-submit">交给 AI 批改</button></div>
-      <div id="iwOut"></div><div class="hist-host"></div>${IELTS_TM}`;
-    historyFold(view.querySelector('.hist-host'), 'write', 'write-' + q.type);  // 之前练过 (86-history.js)
+      <div class="iw-side"><div class="card flat stack-s iw-rubric"><b>批改看这四项</b>${[q.task === 1 ? ['任务完成', 'Task Achievement', zhEn('图里的主要特征写到没有，有没有概述', 'The main features covered, with an overview')]
+        : ['任务回应', 'Task Response', zhEn('题目的每一问答到没有，立场清不清楚', 'Every part of the question answered, with a clear position')],
+        ['连贯与衔接', 'Coherence and Cohesion', zhEn('段落分得清不清楚，句子接得顺不顺', 'Clear paragraphs, ideas linked smoothly')], ['词汇', 'Lexical Resource', zhEn('用词准不准、够不够丰富，拼写对不对', 'Precise and varied words, spelled right')],
+        ['语法', 'Grammatical Range and Accuracy', zhEn('句式有没有变化，错得多不多', 'A range of sentence forms, few mistakes')]].map(([zh, en, what]) => `<span class="iw-rub" translate="no">${uiLang() === 'en' ? `<span lang="en">${en}</span>`
+          : `<span>${zh} <span class="tiny muted" lang="en">${en}</span></span>`}<span class="iw-rub-what">${what}</span></span>`).join('')}</div>${iwPlan(q)}
+        <div id="iwOut"></div><div class="hist-host"></div></div>${IELTS_TM}`;
+    // A tablet sideways (B8's tablet design, its batch 4; 99-zz-tablet-b4.css): the text on the left, and on the right a
+    // Task 1's chart (it is looked at with every sentence), the four criteria until there is a marking, then the marking.
+    // Upright and on a phone the chart is back under the question.
+    document.body.classList.add('wide-iw');  // route() takes it off (clearWide)
+    const side = view.querySelector('.iw-side'), chart = view.querySelector('.iw-chart'), promptEl = view.querySelector('.iw-prompt');
+    if (chart) {
+      const place = () => {
+        if (!chart.isConnected) { if (RAIL.removeEventListener) RAIL.removeEventListener('change', place); else if (RAIL.removeListener) RAIL.removeListener(place); return; }
+        if (RAIL.matches) side.insertBefore(chart, side.firstChild); else promptEl.parentNode.insertBefore(chart, promptEl.nextSibling);
+      };
+      if (RAIL.addEventListener) RAIL.addEventListener('change', place); else if (RAIL.addListener) RAIL.addListener(place);
+      place();
+    }
+    // 之前练过 (86-history.js); sideways on a tablet it is open in the right column, under the criteria
+    Promise.resolve(historyFold(view.querySelector('.hist-host'), 'write', 'write-' + q.type)).then(() => { const d = side.querySelector('.hist-host details'); if (d && RAIL.matches) d.open = true; });
     const ta = view.querySelector('#iwIn'), clock = view.querySelector('#iwClock'), n = view.querySelector('#iwN'), out = view.querySelector('#iwOut');
     const words = () => (ta.value.match(/[A-Za-z0-9]+(?:['’.,-][A-Za-z0-9]+)*/g) || []).length;  // as the marking counts (ielts_writing.WORD): a number is a word
     // The clock runs from the first letter typed. A draft given back (08-drafts.js fills the box, then sends an input
@@ -156,6 +212,7 @@
         // a text marked on this page is a draft: what is handed in after it is compared with the first one
         if (!first) first = r;
         drafts += 1; used = 0; back = false;
+        side.classList.add('marked');  // the four criteria give way to the marking, which has them with their ranges
         out.innerHTML = iwResult(x) + '<div class="redo-host"></div>' + (prev ? '' : '<div><button class="btn block" type="button" id="iwSecond" data-tap="iw-second">写第二稿</button></div>');
         redoOffer(out.querySelector('.redo-host'), { rid: r }, text);  // 改完再写一遍 (86-history.js)
         writeTap(out);  // the corrected English taps to the word card (49-write.js)
@@ -182,6 +239,6 @@
         : `<div class="card sunk stack-s iw-est"><b>这次样本不够，不估</b>${x.reason ? `<span class="small muted" data-ex>${esc(x.reason)}</span>` : ''}${facts ? `<span class="tiny muted">${facts}</span>` : ''}${note}</div>`}
       ${x.comment ? `<div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span></div></div>` : ''}
       ${crit ? `<div class="stack-s"><h2 class="h2">四项</h2>${crit}<span class="tiny muted">每一项写的是：为什么不是更高一档。</span></div>` : ''}
-      ${figs.length ? `<div class="card flat stack-s"><b>你写到的数字</b>${figs.map(f => `<div class="small"><span class="${f.ok ? 'ok-mark' : 'iw-off'}">${f.ok ? '✓' : '✗'}</span> <span lang="en">${esc(f.said)}</span>${f.ok || typeof f.real !== 'number' ? '' : ` <span class="muted">图里是 ${iwNum(f.real)}</span>`}</div>`).join('')}<span class="tiny muted">差得不多的算对。图里每个准确的数，在题目下面的「看数字」里。</span></div>` : ''}
+      ${figs.length ? `<div class="card flat stack-s"><b>你写到的数字</b>${figs.map(f => `<div class="small"><span class="${f.ok ? 'ok-mark' : 'iw-off'}">${f.ok ? '✓' : '✗'}</span> <span lang="en">${esc(f.said)}</span>${f.ok || typeof f.real !== 'number' ? '' : ` <span class="muted">图里是 ${iwNum(f.real)}</span>`}</div>`).join('')}<span class="tiny muted">差得不多的算对。图里每个准确的数，在图下面的「看数字」里。</span></div>` : ''}
       ${writeSentences(x)}${writeCorrected(x)}</div>`;
   }

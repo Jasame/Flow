@@ -33,6 +33,9 @@
     '题目和解析由 AI 辅助编写': 'Questions and explanations written with AI help', '交卷': 'Hand in',
     '建议 {n} 分钟内完成；超时也可以交卷，只是会标出来。': 'Try to finish in {1} min. You can still hand in later; it will be marked.',
     '还有 {n} 题没做，再点一次交卷': '{1} not answered. Tap again to hand in',
+    // a paper on a tablet, one question at a time (examPaged); 结束, 下一题 and 第 {n} 题 are in the other tables
+    '再点一次离开，答案不保存': 'Tap again to leave. Answers are not kept', '题号': 'Questions', '上一题': 'Back',
+    '共 {n} 题': '{1} in all', '标记，交卷前再看': 'Mark to check before handing in', '按 A–D 选 · ← → 换题': 'A–D to choose · ← → to move',
     '练习结果': 'Result', '{n} 题做对 {n} 题（{n}%）': '{2} of {1} right ({3}%)', '练习结果：{n} 题做对 {n} 题': 'Result: {2} of {1} right',
     '没认出的 {n} 个词': '{1} {1|word|words} you missed', '全部加进单词本': 'Add all to my words', '这些词都已经在单词本里了': 'These words are all in your words already',
     '要补的语法点': 'Grammar to work on', '错题已经放进错题本，这些点也排进了每天的计划。': 'Your mistakes are in your mistake log, and these points are in your daily plan.',
