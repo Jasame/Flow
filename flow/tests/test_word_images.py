@@ -100,11 +100,22 @@ class OnTheCardTests(WordImageBase):
         self.assertEqual(nx.PREFS['pic'], ('on', 'off'))
 
 
+class SwitchTests(unittest.TestCase):
+    def test_on_for_both_sites_and_the_server_env_can_turn_it_off(self):  # 语流 since r43 (the owner 12-09)
+        for env, on in (({}, True), ({'FLOW_CHANNEL': 'beta'}, True), ({'FLOW_WORD_IMAGES': 'off'}, False),
+                        ({'FLOW_CHANNEL': 'beta', 'FLOW_WORD_IMAGES': '0'}, False), ({'FLOW_WORD_IMAGES': 'on'}, True)):
+            with patch.dict(os.environ, env, clear=False):
+                for k in ('FLOW_CHANNEL', 'FLOW_WORD_IMAGES'):
+                    if k not in env:
+                        os.environ.pop(k, None)
+                self.assertEqual(vs.images_on(), on, env)
+
+
 class OffTests(WordImageBase):
     on = False
 
     def test_off_nothing_shows_and_nothing_is_served(self):
-        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong'})[1], 404)  # nothing kept on 语流
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong'})[1], 404)  # nothing kept while off
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_image_flags').fetchone()[0], 0)
         self.assertIsNone(self.card()['image'])
         self.assertIsNone(vs.word_image_file('512', 'apple'))

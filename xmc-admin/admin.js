@@ -1053,7 +1053,7 @@
       });
     }).catch(fail);
   }
-  // 单词插图反馈 (管理员 only; the 内测版 for now): pictures learners marked 「这张图不合适」 (vocab_service.image_reports,
+  // 单词插图反馈 (管理员 only; both sites): pictures learners marked 「这张图不合适」 (vocab_service.image_reports,
   // B2), most learners first, the reasons counted, the last notes, no names; 下架 hides a picture for everyone with a
   // reason (the file stays), 放回 undoes it. Looked at once a week, like 单词搭配反馈.
   var WI = { days: 7 };
