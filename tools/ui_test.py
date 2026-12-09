@@ -2692,6 +2692,10 @@ def recite_check(browser):
         pg.click('#view a[href="#/recite/new"]'); pg.wait_for_selector('#rcText', timeout=8000)
     paste = pg.evaluate("() => [document.querySelectorAll('#view .btn.primary').length, document.querySelector('#rcPasteBox').textContent.includes('别贴公司的保密内容'), document.querySelectorAll('#view [data-pur]').length]")
     check(dev, '背稿: the paste screen with the D2 line, 用在哪 chips and one solid button', paste == [1, True, 8], paste)
+    pin = pg.evaluate("""() => { const g = document.getElementById('rcGo').getBoundingClientRect(), t = document.querySelector('.tabs');
+      return {inView: g.bottom <= innerHeight + 1 && g.top >= 0, aboveTabs: !t || t.offsetParent === null || g.bottom <= t.getBoundingClientRect().top + 1,
+              seg: document.querySelectorAll('#view .rc-new .seg').length, how: !!document.getElementById('rcHow'), howShut: document.getElementById('rcHowBody').hidden}; }""")
+    check(dev, '背稿: 「开始」 is on the first screen (above the tab bar), 要背到 and 每天练 are segmented, 怎么用 is folded', pin['inView'] and pin['aboveTabs'] and pin['seg'] == 2 and pin['how'] and pin['howShut'], pin)
     speech = ("Good morning, everyone. Three years ago, I could not order a coffee in English. Today, I want to tell you how I learned to stop being afraid.\n\n"
               "For a long time, I believed that I had to be perfect before I could speak. So I waited, and I said nothing.\n\n"
               f"So here is my message: do not wait to be ready. Begin with one sentence today, number {int(time.time() * 1000) % 1000000}. Thank you.")  # never a text saved before
