@@ -15,7 +15,7 @@
     return m.featured ? (o.reviewed_by_human ? '经规范检查 · 经人工审核' : '经规范检查') : '';
   }
   // 「经规范检查」 says what was checked: a tap opens that section of the guide (#/guide/ai-check)
-  function aiCheckLink(mark) { return `<a class="ai-link" href="#/guide/ai-check" data-tap="study-ai-check" aria-label="AI 生成，经规范检查：看规范检查查什么">${mark}</a>`; }
+  function aiCheckLink(mark) { return mark && `<a class="ai-link" href="#/guide/ai-check" data-tap="study-ai-check" aria-label="AI 生成，经规范检查：看规范检查查什么">${mark}</a>`; }
   function originHTML(m, extra = '') {  // extra: 存到手机 (06-offline.js), on the same line so the step below stays in view
     const o = m.origin || { kind: 'original', label: m.source, ai: '', reviewed: null, url: '', references: m.provenance || [] };
     const note = aiNote(m);
@@ -25,7 +25,7 @@
   function originSheet(m) {
     const o = m.origin, news = o.kind === 'news', topic = o.kind === 'topic';
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">这篇材料从哪来</h2>
-      ${topic ? '<p class="small">今日一读是 AI 每天写的一篇原创短文（AI 生成）：话题从固定的话题池和节日、节气里选，不联网检索，不写新闻、时政、真实人物，也不写具体日期和数字。发布前先查一遍新闻和时政的词，再让 AI 自己查一遍，有一项不过就不发。没有人逐篇读过，当作额外阅读就好。</p>'
+      ${topic ? '<p class="small">今日一读是 AI 每天写的一篇原创短文：话题从固定的话题池和节日、节气里选，不联网检索，不写新闻、时政、真实人物，也不写具体日期和数字。发布前先查一遍新闻和时政的词，再让 AI 自己查一遍，有一项不过就不发。没有人逐篇读过，当作额外阅读就好。</p>'
         : news ? '<p class="small">今日热点是 AI 联网检索新闻后改写成的学习材料，<b>没有经过人工审核</b>。下面是它检索到的来源，事实以原文为准。</p>'
         : m.featured ? `<p class="small">精选材料由 Flow 编辑部按统一的写作规范原创${o.ai ? `（${esc(o.ai)}）` : ''}：</p>
           <ul class="small origin-rules"><li>不抄、不改写已有的文章、书籍和影视台词；</li><li>只写广为人知、稳定的常识，不写具体的统计数字、年份、价格和研究结论；</li><li>不写在世的真实人物，也不写时事新闻；</li><li>引用名句只用已进入公有领域的，并写明出处；</li><li>每道理解题的答案都要在原文里找得到依据，发布前由程序逐篇检查。</li></ul>`

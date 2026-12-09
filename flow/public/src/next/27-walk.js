@@ -252,7 +252,7 @@
       const ms = navigator.mediaSession;
       if (!ms || MS.owner !== 'walk' || !window.MediaMetadata || this.shown === n.big) return;
       this.shown = n.big;
-      try { ms.metadata = new MediaMetadata({ title: zhEn(n.big), artist: zhEn('语流 · 今天的随身听 · AI 合成朗读', "Flow · Today's listening · AI-generated voice") }); } catch (e) { /* ignore */ }
+      try { ms.metadata = new MediaMetadata({ title: zhEn(n.big), artist: zhEn('语流 · 今天的随身听', "Flow · Today's listening") }); } catch (e) { /* ignore */ }
     },
     cut() { this.span = null; },
     tick() {
