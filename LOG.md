@@ -2331,3 +2331,10 @@
   - #786 内测版情景对话录音：先转写再由文字模型回答，Omni 只作备用（AI）
 - 自检：DEPLOYED，装了 12 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48320336332
+
+### b285 · 2026-12-09 23:12
+- main `1f8fe22`，构建 `699d435`
+- 新合并的 PR（自 b284 起）：
+  - #791 平板单词：列表每行加小方块，单词详情分块放满（单词、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48333163431
