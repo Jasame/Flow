@@ -2272,3 +2272,10 @@
   - #776 发版：jsDelivr 清单返回 403 时也改走 GitHub（发版和构建）
 - 自检：DEPLOYED，装了 15 个文件（1 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48300801939
+
+### b278 · 2026-12-09 20:29
+- main `c2e95a3`，构建 `7d8e3df`
+- 新合并的 PR（自 b277 起）：
+  - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
+- 自检：NOTHING_TO_DO，装了 0 个文件（0 个新的）；e2e 175/176，没过：b1: dialog transcript matches what was said: ，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48302012958
