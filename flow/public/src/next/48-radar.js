@@ -76,6 +76,32 @@
     if (d.change === 'same') return '<span class="tiny muted">和上次差不多</span>';
     return d.change ? `<span class="${d.change}">${delta > 0 ? '+' : ''}${delta}</span>` : '';
   }
+  // 能力 on a tablet (the user's tablet design, 2026-12-09; 99-zz-tablet-b5.css): sideways the radar and three figures on the
+  // left; on the right the six skills a row each (the bar, a line on it where the goal is, the level, when it was last
+  // tested, 去测 / 重测), how each moved since last time, and the page's one solid button: the check of the skill furthest
+  // from its goal. Upright the radar and the figures side by side on top, the same blocks under them. A phone and a
+  // computer show none of it (.rd-stats and .rd-right are drawn only inside the tablet queries) and keep 每一项 below.
+  const RADAR_MIN = { vocab: 3, grammar: 5, reading: 6, listening: 8, speaking: 3, writing: 10 };  // minutes a check takes
+  function radarStats(r, tested) {
+    const p = (S.home && S.home.profile) || {}, gap = r.gap && r.dims.find(d => d.id === r.gap);
+    const cell = (k, v) => `<div class="rd-stat"><span>${k}</span><b>${v}</b></div>`;
+    return `<div class="rd-stats">${cell('现在大约', p.level && !levelUntested(p) ? esc(p.level) : '还没测')}${cell('测过', `${tested} / ${r.dims.length}`)}${cell('最该补', gap ? esc(gap.label) : '—')}</div>`;
+  }
+  function radarSide(r, head, goText) {
+    const gap = r.gap && r.dims.find(d => d.id === r.gap);
+    const rows = r.dims.map(d => `<div class="rd-row"><b class="rd-n">${esc(d.label)}</b>
+        <span class="vbar rd-bar${d.score == null ? ' none' : ''}" role="img" aria-label="${esc(d.score == null ? zhEn('还没有数据') : zhEn(`${d.score} 分，目标 ${d.goal}`, `${d.score} points, goal ${d.goal}`))}"><i data-w="${d.score == null ? 0 : d.score}"></i></span>
+        <b class="rd-lv">${d.score == null ? '—' : esc(d.level)}</b>
+        <span class="rd-when">${d.assessed ? dayMonth(new Date(d.assessed * 1000)) : d.score == null ? '还没测' : '平时练习'}</span>
+        <a class="rd-go" href="${DIM_TEST[d.id]}" data-tap="radar-name">${!d.assessed ? '去测' : d.due ? zhEn('该测了', 'Retest now') : '重测'}</a></div>`).join('');
+    const moved = r.dims.some(d => d.score != null && d.prev_score != null);
+    const move = d => { const delta = d.score != null && d.prev_score != null ? d.score - d.prev_score : null;
+      return d.change === 'same' ? '<span class="tiny">差不多</span>' : 'change' in d ? radarMove(d, delta) || '—' : delta ? `<span class="${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '+' : ''}${delta}</span>` : delta === 0 ? '0' : '—'; };
+    return `<div class="rd-right"><section class="rd-card rd-six" aria-labelledby="rdSixH"><div class="rd-h"><h2 id="rdSixH">六项</h2><a class="radar-goals" href="#/radar/goals" data-tap="radar-goals">调整目标 ›</a></div>${rows}</section>
+      ${moved ? `<section class="rd-card rd-moves" aria-labelledby="rdMoveH"><h2 class="rd-k" id="rdMoveH">和上次比</h2><div class="rd-mv">${r.dims.map(d => `<div><span>${esc(d.label)}</span><b>${move(d)}</b></div>`).join('')}</div></section>` : ''}
+      <section class="rd-card rd-next"><div class="rd-next-t"><b>${gap ? `先补${esc(gap.label)}` : head}</b><span>${gap ? `离目标最远 · 约 ${RADAR_MIN[gap.id]} 分钟` : '每项 3–8 分钟，可以分几次测。'}</span></div>
+        <a class="rd-btn" href="${gap ? DIM_TEST[gap.id] : '#/radar/test'}" data-tap="radar-go">${gap ? `去测${esc(gap.label)}` : goText}</a></section></div>`;
+  }
   async function radarView() {
     if (!S.user) return needLogin('登录后可以设定目标、做能力测评，看到自己每一项离目标还差多少。');
     // the route (第一期) is asked for with the radar and drawn with it, so nothing below jumps down a moment later
@@ -89,12 +115,14 @@
     const tested = r.dims.filter(d => d.assessed).length, left = r.dims.length - tested, guessed = known.some(d => !d.assessed);
     const head = !tested ? '还没测过' : left ? `测过 ${tested} 项，还差 ${left} 项` : r.due.length ? `有 ${r.due.length} 项该重测了` : '六项都测过了';
     const goText = !tested ? '六项都测一遍' : left ? `测剩下的 ${left} 项` : '再测一次';
-    view.innerHTML = `<div class="stack radar-page"><div><h1 class="h1">能力雷达</h1><p class="muted small" id="radarHead">${head} · 点一项的名字，测这一项</p></div>
+    // .rd-left: a wrapper only a tablet lays out (display:contents everywhere else, so a phone's page is as it was)
+    view.innerHTML = `<div class="stack radar-page"><div class="rd-left"><div><h1 class="h1">能力雷达</h1><p class="muted small" id="radarHead">${head} · 点一项的名字，测这一项</p></div>
       <section class="card flat radar-card">${radarChart(r.dims, { prev })}
         <p class="tiny muted radar-key">${zhEn(`外圈是你定的目标${guessed ? '，没测的先按平时练习估计' : ''}${prev ? '，虚线是上次' : ''}`,
-          `Outer ring: your goal${guessed ? '. Untested: from practice' : ''}${prev ? '. Dashed: last time' : ''}`)}</p></section>
+          `Outer ring: your goal${guessed ? '. Untested: from practice' : ''}${prev ? '. Dashed: last time' : ''}`)}</p></section>${radarStats(r, tested)}</div>
       <a class="btn primary block radar-go" id="radarGo" href="#/radar/test" data-tap="radar-go">${goText}</a>
       <p class="tiny muted radar-note">每项 3–8 分钟，可以分几次测。</p>
+      ${radarSide(r, head, goText)}
       <div id="pathSlot">${route ? pathHTML(route) : ''}</div>
       ${r.goals_chosen ? '' : `<a class="card flat place-cta" href="#/radar/goals"><b>先定一个目标</b><span class="small muted">${phase1On() ? '每一项想到什么水平？现在先按你开局选的目标和路线阶段来算，可以随时改。' : '每一项想到什么水平？现在先按比你的水平高一级来算，可以随时改。'}</span></a>`}
       <section class="card flat radar-each"><div class="row between"><h2>每一项</h2><a class="radar-goals" href="#/radar/goals" data-tap="radar-goals">调整目标 ›</a></div>${r.dims.map((d, k) => { const delta = d.score != null && d.prev_score != null ? d.score - d.prev_score : null;
@@ -106,6 +134,7 @@
         ${r.gap ? `<p class="small muted radar-gap">${esc(r.dims.find(d => d.id === r.gap).label)}离目标最远，每天的计划会多安排这方面的练习。</p>` : ''}</section>
       <p class="muted small radar-about">${esc(r.note)}</p>
       <details class="card flat fold" id="abFold"><summary><b>按平时练习估计</b><span class="tiny muted">近 45 天 · 8 项，含翻译和发音</span></summary><div id="abSlot"><p class="muted small"><span class="spin"></span></p></div></details></div>`;
+    document.body.classList.add('wide-radar');  // a tablet's two columns (99-zz-tablet-b5.css); route() takes it off again (clearWide)
     view.querySelectorAll('.pop-in').forEach(el => el.style.setProperty('--d', Number(el.dataset.k) * 60 + 'ms'));
     if (route) pathBlock(document.getElementById('pathSlot'), route);  // 路径 (第一期, the 内测版 only): the route and this stage's milestones, under the first screen
     // What used to be the 能力画像 card on 我的: loaded when it is opened.
@@ -139,7 +168,7 @@
   async function radarTests() {
     if (!S.user) return needLogin('登录后可以做能力测评。');
     const r = await api('/api/next/radar');
-    const MIN = { vocab: 3, grammar: 5, reading: 6, listening: 8, speaking: 3, writing: 10 };
+    const MIN = RADAR_MIN;
     view.innerHTML = `<div class="stack"><div><a class="link small" href="#/radar">← 能力雷达</a></div><div><span class="kicker">能力测评</span><h1 class="h1">选一项，测 3–10 分钟</h1>
         <p class="muted small">不用一次测完。建议每 4 周测一轮，雷达图会把两次的变化画出来。</p></div>
       <div class="plist">${r.dims.map(d => `<a class="nrow ${d.due ? 'st st-untouched' : 'st st-solid'}" href="${DIM_TEST[d.id]}"><i class="dot" aria-hidden="true"></i>

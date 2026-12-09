@@ -160,6 +160,69 @@
     const words = st.word_cards;
     return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : `、${words} 个词`}`;
   }
+  // 我的 on a tablet (the user's tablet design, 2026-12-09; 99-zz-tablet-b5.css): like the iPad's own 设置, the grouped list on
+  // the left and the row tapped opened in the column on the right (#mePane), sideways and upright. What a row opens as a
+  // sheet on a phone is drawn there instead (02-shell.js openSheet asks paneHost), 使用习惯 too (81-habits.js); a row that
+  // leads to a page of its own still goes there. The row stays lit; coming back to 我的 it is open again; nothing chosen
+  // yet, 朗读声音 is. PANE.want: a tap on a row a moment ago, so a sheet anything else opens (signing in, 年龄段 asked
+  // once) stays a sheet. Phones and computers have no column: #mePane is not shown and nothing here runs.
+  const PANE = { want: 0, from: '', sel: '', stale: false, first: '#meVoice', habits: 'a[href="#/me/habits"]' };
+  const paneOn = () => RAIL.matches || TOP_TABS.matches;
+  function paneHost() {
+    const el = document.getElementById('mePane');
+    return el && paneOn() && Date.now() - PANE.want < 8000 ? el : null;
+  }
+  function paneRow(sel) { const c = document.querySelector('.me-cols'); return sel && c ? c.querySelector('.me-main ' + sel + ',.me-side ' + sel) : null; }
+  function paneMark() {
+    document.querySelectorAll('.me-cols .me-on').forEach(x => { x.classList.remove('me-on'); x.removeAttribute('aria-current'); });
+    const row = paneRow(PANE.sel); if (row) { row.classList.add('me-on'); row.setAttribute('aria-current', 'true'); }
+  }
+  function paneOpen(pane, html, onMount) {
+    PANE.want = 0; PANE.stale = false;
+    if (PANE.from) { PANE.sel = PANE.from; PANE.from = ''; }
+    pane.innerHTML = `<div class="me-pane-in" tabindex="-1" role="region" aria-labelledby="sheetTitle">${html}</div>`;
+    pane.scrollTop = 0; paneMark();
+    if (onMount) onMount(pane.firstChild);
+    if (!TOUCH && pane.dataset.byHand) pane.firstChild.focus({ preventScroll: true });  // a keyboard goes on in what it opened
+  }
+  // closeSheet() from what is open in the column (saved, done): the row is opened again, with what is true now
+  function paneDone() {
+    const el = document.getElementById('mePane');
+    if (!el || !el.firstChild || !paneOn()) return false;
+    PANE.stale = true; setTimeout(paneFresh, 60);
+    return true;
+  }
+  function paneFresh() {
+    const el = document.getElementById('mePane');
+    if (!el || !paneOn() || !PANE.stale) return;
+    PANE.stale = false;
+    const row = paneRow(PANE.sel) || paneRow(PANE.first);
+    if (row) row.click();
+  }
+  // after 我的 is drawn: kept is what the column held before the page was drawn again (a quiet redraw keeps it as it was)
+  function paneSetup(kept) {
+    const cols = view.querySelector('.me-cols'), pane = document.getElementById('mePane');
+    if (!cols || !pane) return;
+    cols.addEventListener('click', e => {
+      if (!paneOn()) return;
+      const inPane = pane.contains(e.target), row = e.target.closest(inPane ? 'button,.grow' : '.grow');
+      if (!row || row.disabled || row.id === 'out') return;
+      if (!inPane && row.matches(PANE.habits)) {  // 使用习惯: its page, drawn in the column
+        e.preventDefault(); PANE.sel = PANE.habits; PANE.stale = false; pane.innerHTML = '<div class="me-pane-in" tabindex="-1"></div>'; pane.scrollTop = 0;
+        habitsView(pane.firstChild); paneMark(); return;
+      }
+      if (row.tagName !== 'BUTTON' || !(inPane || row.id)) return;  // a link: a page of its own, a file; a switch: itself
+      PANE.want = Date.now(); PANE.from = inPane ? '' : '#' + row.id;
+      if (e.isTrusted) pane.dataset.byHand = '1'; else delete pane.dataset.byHand;
+    }, true);
+    if (!paneOn()) return;
+    if (kept && kept.length && !PANE.stale && paneRow(PANE.sel)) { kept.forEach(n => pane.appendChild(n)); paneMark(); return; }
+    PANE.stale = false;
+    const row = paneRow(PANE.sel) || paneRow(PANE.first);
+    if (row) row.click();
+  }
+  // turned, folded, the window made narrow: the column comes and goes with the layout
+  [RAIL, TOP_TABS].forEach(q => { const f = () => { if (document.getElementById('mePane') && sheetEl.hidden) route(true, true); }; if (q.addEventListener) q.addEventListener('change', f); else if (q.addListener) q.addListener(f); });
   async function meView(fold, fresh) {
     if (!S.meta) S.meta = await api('/api/next/meta');
     if (ME_FOLDS[fold]) ME_OPEN[fold] = true;  // #/me/account, #/me/help
@@ -174,6 +237,7 @@
       u ? grow('meExam', '我的考试', examLabel(p), 'meExamV', 'me-exam', 'cap') : '', u ? grow('meHabit', '每周目标', `每周 ${(st && st.habit && st.habit.goal) || 4} 天`, 'meHabitV', 'me-habit', 'calok') : '',
       grow('meVoice', '朗读声音', VOICE_LABELS[S.voice] || VOICE_LABELS['us-f'], 'meVoiceV', 'me-voice', 'voice'), WORD_CLIPS ? grow('meSound', '单词读音方式', soundLabel(), 'meSoundV', 'me-sound', 'book') : '',
       grow('#/me/habits', '使用习惯', habitsLabel(), '', 'me-habits', 'sliders'),  // 今日的样子、主题色、卡片、「认识」、字号 (81-habits.js)
+      grow('meKeys', '键盘快捷键', '', '', '', 'keys').replace('class="grow gi"', 'class="grow gi tb-only"'),  // a tablet only (99-zz-tablet-b5.css): the list the ? key shows
       u ? grow('meRemind', '提醒和每周邮件', weeklyMailLabel(), 'meMailV', 'me-remind', 'bell') : grow('meRemind', '每天提醒', '', '', 'me-remind', 'bell'),
       u && !u.teacher ? grow('meClass', '班级', '<span class="spin"></span>', 'meClassV', 'me-class', 'people') : '',
       u ? grow('meAi', 'AI 用量', '<span class="spin"></span>', 'meAiV', 'me-ai', 'gauge') : '',
@@ -197,6 +261,7 @@
     const sec = (h, body, foot) => `<section class="me-sec" aria-label="${h}"><h2 class="me-h">${h}</h2>${body}${foot ? `<p class="tiny muted gfoot">${foot}</p>` : ''}</section>`;
     // From 1200 wide two columns (99-wide.css; the user's pick 2026-12-01): who and the progress tiles on the left, the
     // settings and the rest on the right; narrower, the wrappers change nothing
+    const paneWas = document.getElementById('mePane'), kept = paneWas && view.contains(paneWas) ? [...paneWas.childNodes] : null;
     view.innerHTML = `${u ? '<div class="me-cols"><div class="me-main">' : ''}<section class="me-card me-head">${u ? `<span class="avatar" aria-hidden="true">${esc([...u.username][0].toUpperCase())}</span>` : ''}
         <div class="t"><div class="sw-nameline"><h1 class="me-name">${u ? esc(u.username) : '我的'}${BETA ? ' <span class="beta-pill" aria-label="内测版">内测</span>' : ''}</h1>
           ${u ? '<button class="link small me-switch-top" id="meSwitchTop" type="button" hidden>切换 ›</button>' : ''}</div>
@@ -214,9 +279,11 @@
         '绑定邮箱后，可以用验证码登录，忘记密码时自己找回。30 天内来过就一直保持登录；在别人的手机或电脑上用完，记得退出。') : ''}
       ${meFold('help', [grow('#/guide', '操作指南', '', '', 'me-guide'), grow('#/updates', '更新记录', '', '', 'me-updates'), grow('#/feedback', '问题反馈', '', '', 'me-feedback'), zhRow(grow('#/guide/privacy', '隐私说明', '', '', 'me-privacy')), grow('meMore', '更多', '认识语流、匿名问卷、新手引导', '', 'me-more')])}</div>
       ${appPrivacy() ? '<p class="tiny muted me-beian"><span id="meBeian" hidden></span></p>' : ''}
-      ${u ? '<div class="me-out"><button class="grow danger" id="out" type="button"><span class="t">退出登录</span></button></div></div></div>' : ''}`;
+      ${u ? '<div class="me-out"><button class="grow danger" id="out" type="button"><span class="t">退出登录</span></button></div></div><div class="me-pane" id="mePane"></div></div>' : ''}`;
     document.body.classList.toggle('wide-me', !!u);  // route() takes it off again (clearWide)
-    view.querySelectorAll('details.me-fold').forEach(d => d.addEventListener('toggle', () => { ME_OPEN[d.dataset.fold] = d.open; }));
+    // a tablet's list has every group open (no folds there); what a phone remembers as opened is not touched by it
+    const groups2 = u && paneOn();
+    view.querySelectorAll('details.me-fold').forEach(d => { if (groups2) d.open = true; d.addEventListener('toggle', () => { if (!(u && paneOn())) ME_OPEN[d.dataset.fold] = d.open; }); });
     // 累计 N 篇 and this week's days come from the home data, which may be from before the text just finished (a learner,
     // 2026-11-27: 学完一整篇，我的 still said 累计 0 篇): asked again, the page drawn again quietly if anything changed (as 练习)
     if (u && !fresh) { const drawnFor = location.hash; refreshHome().then(changed => { if (changed) redrawQuietly(drawnFor); }).catch(() => {}); }
@@ -237,6 +304,7 @@
     fillBeian();
     const ma = document.getElementById('meApp'); if (ma) ma.onclick = () => FlowApp.call('app.settings').catch(() => toast('打不开 App 的设置页，把语流 App 更新到最新版再试'));
     document.getElementById('meMore').onclick = moreSheet;
+    const mk = document.getElementById('meKeys'); if (mk) mk.onclick = shortcutHelp;  // 02-shell.js
     if (BETA) betaInfo();
     if (u) {
       fillMistakeTile();
@@ -259,6 +327,7 @@
       fillSwitchRow();  // 切换账号 (81-switch.js)
       // 退出登录: only this account; with others remembered here, they are offered (none is opened by itself)
       document.getElementById('out').onclick = async () => { await OUTBOX.flush(); try { await api('/api/logout', {}); } catch (e) { /* ignore */ } snapClear(); S.user = null; S.csrf = ''; accountChanged(); await refreshHome(); toast('已退出'); route(); switchSheet(true); };
+      paneSetup(kept);  // a tablet: the column on the right
     }
   }
   // iPhones and iPads: how words, examples and short sentences are played (01-audio-offline.js AUDIO / CLIP), and the

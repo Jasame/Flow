@@ -31,6 +31,8 @@
   // (a tablet sideways from 960 on a touch screen too: 99-wide.css's 听 / 读 page, the left column folded to icons)
   const SIDE = matchMedia('(min-width:1200px), (min-width:960px) and (pointer:coarse)');
   function openSheet(html, onMount, opts) {
+    const pane = paneHost();  // 我的 on a tablet: the row's sheet opens in the column on the right (81-me.js)
+    if (pane) { paneOpen(pane, html, onMount); return; }
     if (sheetEl.hidden) sheetReturn = document.activeElement;
     const side = !!(opts && opts.side && SIDE.matches);
     sheetEl.classList.toggle('side', side); sheetCard.setAttribute('aria-modal', String(!side));
@@ -78,6 +80,7 @@
     window.addEventListener('resize', () => { quiet = Date.now() + 500; put(); requestAnimationFrame(() => { put(); setTimeout(put, 120); }); });
   })();
   function closeSheet() {
+    if (sheetEl.hidden && paneDone()) return;  // what was opened in 我的's column on a tablet: the row drawn again (81-me.js)
     sheetGhost();
     sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open', 'side-sheet');
     sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
@@ -177,7 +180,7 @@
   // right after opening an article, the fresher 今日 came in and the reading was gone, as if read to its end).
   function redrawQuietly(drawnFor) {
     if (location.hash !== drawnFor || !sheetEl.hidden || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))) return;
-    if (LONG.r || audioBusy()) return;
+    if (LONG.r || audioBusy() || document.querySelector('#mePane form')) return;  // a form open in 我的's column on a tablet (81-me.js)
     S.homeFresh = true; route(true, true);
   }
   // Back in front after a while (the phone unlocked the next morning, a tab left open): the page still said what was
@@ -553,7 +556,7 @@
       else if (name === 'vocab') { setNav('cards'); await (a === 'plan' ? planView() : a === 'test' ? vocabTest() : vocabView()); }
       else if (name === 'review') { setNav(a === 'other' ? 'practice' : 'cards'); await reviewView(a === 'more', a === 'other' ? 'other' : 'words'); }
       else if (name === 'library') { setNav('practice'); await libraryView(); }
-      else if (name === 'practice') { setNav('practice'); await practiceView(fresh); }
+      else if (name === 'practice') { setNav('practice'); document.body.classList.add('wide-practice'); await practiceView(fresh); }  // wide-practice: a tablet's columns (99-zz-tablet-b5.css)
       else if (name === 'ielts' && ieltsOn()) { setNav('practice'); await ieltsHome(); }  // 雅思备考 (47-ielts-home.js; the 内测版 only)
       else if (name === 'guide') { setNav('practice'); await guideView(a ? decodeURIComponent(a) : ''); }
       else if (name === 'me') { setNav('me'); if (a === 'habits') habitsView(); else await meView(a, fresh); }  // #/me/account, #/me/help: that fold open; 使用习惯 (81-habits.js)

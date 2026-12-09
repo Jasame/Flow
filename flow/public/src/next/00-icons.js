@@ -31,6 +31,7 @@
     cap: '<path class="w" d="M12 5l9 4.5-9 4.5-9-4.5z"/><path d="M12 5l9 4.5-9 4.5-9-4.5z"/><path d="M7 12v4c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4M21 9.5V15"/>',  // 水平
     calok: '<rect class="w" x="4" y="5" width="16" height="15" rx="3"/><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.5 3v4M15.5 3v4M9 15l2 2 4-4"/>',  // 每天的目标
     voice: '<path class="w" d="M4 10h3.5L12 6v12l-4.5-4H4z"/><path d="M4 10h3.5L12 6v12l-4.5-4H4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10"/>',  // 朗读声音
+    keys: '<rect class="w" x="3" y="6" width="18" height="12" rx="3"/><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8.5 14h7"/>',  // 键盘快捷键
     sliders: '<path d="M5 8h8.5M18.5 8H19M5 16h.5M10.5 16H19"/><circle class="w" cx="16" cy="8" r="2.4"/><circle cx="16" cy="8" r="2.4"/><circle class="w" cx="8" cy="16" r="2.4"/><circle cx="8" cy="16" r="2.4"/>',  // 使用习惯
     bell: '<path class="w" d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14z"/><path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14z"/><path d="M10.5 20.5h3"/>',  // 提醒
     compass: '<circle class="w" cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="8"/><path d="M15.2 8.8l-1.9 4.5-4.5 1.9 1.9-4.5z"/>',  // 新手引导
