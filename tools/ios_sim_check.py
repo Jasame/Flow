@@ -817,7 +817,8 @@ def run_more(p, local):
     seen = """(() => { const F = window.fetch; window.fetch = (u, o) => { const r = F(u, o); if (String(u).includes('/api/next/exam/submit')) r.then(x => x.clone().json()).then(j => { window.__submit = j; }); return r; }; return 'seen'; })()"""
     p.reload(); awake(p); p.go('#/exam/cet4', 1.5); p.js(seen)
     p.tap('#exStart', 0.5); p.until("!!document.querySelector('.exam-bar')", 10)
-    p.tap('#exDone', 0.4); p.tap('#exDone', 0.5); p.until("!!window.__submit && !!document.querySelector('#view [data-say]')", 15)
+    done = '.exam-paged .xp-hand, :not(.exam-paged) > #exDone'  # an iPad shows one question at a time: 交卷 is at the top until the last
+    p.tap(done, 0.4); p.tap(done, 0.5); p.until("!!window.__submit && !!document.querySelector('#view [data-say]')", 15)
     word = p.js("(w => w ? w.word : null)(((window.__submit || {}).vocab || []).find(v => !v.correct && v.audio && (v.audio.us || v.audio.uk)))")
     if not word:
         skip(g, '没认出的词', 'no missed word with its own recording in this set (the beta has word audio for some words only)')

@@ -55,15 +55,19 @@
         <div><button class="btn primary" id="dlgStart">开始对话</button></div><div id="dlgOut"></div><div class="hist-host"></div>`;
       historyFold(pane.querySelector('.hist-host'), 'dialog', id);  // 之前练过 (86-history.js)
       const chat = pane.querySelector('#chat');
-      const bubble = (role, text, extra) => { chat.insertAdjacentHTML('beforeend', `<div class="msg ${role}"><div class="b">${esc(text)}</div>${extra || ''}</div>`); chat.lastElementChild.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' }); };
+      const bubble = (role, text, extra) => { chat.insertAdjacentHTML('beforeend', `<div class="msg ${role}"><div class="b">${esc(text)}</div>${extra || ''}</div>`); chat.lastElementChild.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' }); return chat.lastElementChild; };
       // 8 lines a round (output_service.DIALOG_LINES): then only 结束并总结, which the server takes whatever the length
       const FULL = 8, full = () => hist.filter(h => h.role === 'me').length >= FULL;
       const busy = on => { ['#dlgSend', '#dlgEnd', '#dlgMic', '#dlgText'].forEach(s => { const b = pane.querySelector(s); if (b) b.disabled = (on && s !== '#dlgText') || (s !== '#dlgEnd' && full()); }); };  // the box only when the round is full
       // After each reply: the newest message and the answer box are on screen together, above the keyboard and the tabs.
       const showInput = () => { const box = pane.querySelector('#dlgIn'); if (box && !box.hidden) box.scrollIntoView({ block: 'end', behavior: REDUCED ? 'auto' : 'smooth' }); };
-      async function turn(body) {
+      async function turn(body, on) {
         busy(true);
-        try { const x = (await api('/api/next/dialog', { pack: id, history: hist, request_id: rid('dg'), ...body })).result; return chat.isConnected ? x : null; }
+        try {
+          const req = { pack: id, history: hist, request_id: rid('dg'), ...body };
+          const x = (on && hist.length && !body.end ? await requestStream('/api/next/dialog', req, on) : (await api('/api/next/dialog', req)));  // 口语提速: its answers are written to the page as they come
+          return chat.isConnected ? (x.result || x) : null;
+        }
         catch (e) { toast(e.message); return null; } finally { busy(false); }
       }
       pane.querySelector('#dlgStart').onclick = async e => {
@@ -78,11 +82,33 @@
       async function send(text, blob) {
         if (full()) return;
         const body = blob ? { audio: await MIC.payload(blob) } : { text };
-        const x = await turn(body); if (!x) return;
+        // 口语提速: the learner's words show at once (typed) or when heard; the AI's sentences are written as they come and
+        // the first one is said at once (its voice address comes with it); what has no address is asked for the usual way
+        const live = { me: null, ai: null, texts: [], urls: [], next: 0, playing: false, done: false, sounded: false };
+        if (!blob) live.me = bubble('me', text);
+        const pump = () => {
+          if (live.playing || !chat.isConnected) return;
+          const i = live.next, u = live.urls[i], t = live.texts[i];
+          if (u) { live.next++; live.playing = true; live.sounded = true; SV.playUrl(u, t || '', () => { live.playing = false; pump(); }, { title: '语流 · 口语对话' }); }
+          else if (t && live.done && live.sounded) { live.next++; live.playing = true; TTS.say(t, () => { live.playing = false; pump(); }); }
+        };
+        const x = await turn(body, (name, d) => {
+          if (name === 'heard' && !live.me) live.me = bubble('me', d.text);
+          else if (name === 'sentence') {
+            live.texts[d.i] = d.text;
+            const line = live.texts.filter(Boolean).join(' ');
+            if (!live.ai) live.ai = bubble('ai', line); else live.ai.querySelector('.b').textContent = line;
+          } else if (name === 'audio') { live.urls[d.i] = d.url; pump(); }
+        });
+        if (!x) { if (live.me && !blob) live.me.remove(); if (live.ai) live.ai.remove(); return; }
+        live.done = true;
         const me = x.heard || text;
-        bubble('me', me, x.correction ? `<div class="fix tiny"><del>${esc(x.correction.original)}</del> → <b>${esc(x.correction.better)}</b> <span class="muted" data-ex>${esc(x.correction.why)}</span></div>` : '');
+        if (!live.me) live.me = bubble('me', me); else live.me.querySelector('.b').textContent = me;
+        if (x.correction) live.me.insertAdjacentHTML('beforeend', `<div class="fix tiny"><del>${esc(x.correction.original)}</del> → <b>${esc(x.correction.better)}</b> <span class="muted" data-ex>${esc(x.correction.why)}</span></div>`);
         hist.push({ role: 'me', text: me, ...(x.correction ? { fix: x.correction.original } : {}) });  // what was corrected: the summary does not praise it
-        bubble('ai', x.reply); TTS.say(x.reply); hist.push({ role: 'ai', text: x.reply });
+        if (!live.ai) bubble('ai', x.reply); else live.ai.querySelector('.b').textContent = x.reply;
+        if (live.sounded) pump(); else TTS.say(x.reply);
+        hist.push({ role: 'ai', text: x.reply });
         pane.querySelector('#dlgHint').textContent = x.hint ? '提示：' + x.hint : '';
         busy(false); showInput();
         if (full()) pane.querySelector('#dlgHint').textContent = `这一轮说满 ${FULL} 句了，点「结束并总结」`;

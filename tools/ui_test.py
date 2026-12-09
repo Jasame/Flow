@@ -132,6 +132,13 @@ def me_box(pg):
     return '#mePane' if pg.evaluate("() => { const p = document.getElementById('mePane'); return !!p && getComputedStyle(p).display !== 'none'; }") else '#sheetCard'
 
 
+def typing(pg):
+    """口语情景 on a tablet (46-speak-tablet.js): the record key is alone under the talk and the box to type in comes with
+    「打字」. A phone and a computer have the box at once, and this does nothing there."""
+    if pg.evaluate("() => { const b = document.querySelector('#dlgIn .sp-type'); return !!b && b.offsetParent !== null && b.getAttribute('aria-pressed') !== 'true'; }"):
+        pg.click('#dlgIn .sp-type'); pg.wait_for_timeout(150)
+
+
 def answer_all(pg, pick=0):
     """理解 is one question a screen (23-study-check.js): answer each (pick 0 = the first option, -1 = the last), then 下一题,
     and 看结果 after the last. Returns what each screen showed after its answer."""
@@ -358,8 +365,28 @@ def run_device(pw, dev, opts):
       grammar: [...document.querySelectorAll('.exam-part')].filter(s => s.querySelector('h2').textContent.startsWith('语法')).map(s => { const m = s.querySelector('.ai-line .ai-mark'); return m ? m.textContent + ' ' + m.title : ''; }) })""")
     check(dev, 'exam: no AI mark by the passages or on 语法 (marks are off in the test stage)',
           marks['passages'] and not any(marks['passages']) and marks['grammar'] == [''], marks)
+    # a tablet (examPaged, 99-zz-tablet-b4.css): one question at a time over the whole screen, its number in the row at the top
+    paged = pg.evaluate("() => !!document.querySelector('.exam-paged')")
+    check(dev, 'exam: one question at a time on a tablet and only there', paged == (dev == 'tablet'), paged)
+    if paged:
+        one = pg.evaluate("""() => { const vis = e => !!e && e.offsetParent !== null, q = [...document.querySelectorAll('.exam-part .gq')].filter(vis);
+          return { shown: q.length, chips: document.querySelectorAll('.xp-nav button').length, cur: (document.querySelector('.xp-nav [aria-current]') || {}).textContent,
+            focus: document.body.classList.contains('focus'), tabs: vis(document.querySelector('.bar')), next: vis(document.querySelector('.xp-next')), done: vis(document.getElementById('exDone')),
+            prev: getComputedStyle(document.querySelector('.xp-prev')).visibility, solid: [...document.querySelectorAll('#view .btn.primary')].filter(vis).length,
+            wide: document.documentElement.scrollWidth - innerWidth }; }""")
+        check(dev, 'exam on a tablet: the first question alone, a number for each, no tabs, 下一题 the one solid button, 交卷 not yet, no 上一题 on the first',
+              one['shown'] == 1 and one['chips'] == n and one['cur'] == '1' and one['focus'] and not one['tabs'] and one['next'] and not one['done']
+              and one['prev'] == 'hidden' and one['solid'] == 1 and one['wide'] <= 0, one)
     for k in range(n):
+        if paged and k:
+            pg.click('.xp-next' if k < 3 else f'.xp-nav button >> nth={k}')  # 下一题 for the first few, then by the numbers
         pg.click(f'.exam-part .gq >> nth={k} >> .ans >> nth=0')
+    if paged:
+        last = pg.evaluate("""() => { const vis = e => !!e && e.offsetParent !== null;
+          return { done: document.querySelectorAll('.xp-nav button.done').length, next: vis(document.querySelector('.xp-next')), hand: vis(document.getElementById('exDone')),
+            top: vis(document.querySelector('.xp-hand')), solid: [...document.querySelectorAll('#view .btn.primary')].filter(vis).length }; }""")
+        check(dev, 'exam on a tablet: every number answered is marked, and on the last question 交卷 takes the place of 下一题',
+              last['done'] == n and not last['next'] and last['hand'] and not last['top'] and last['solid'] == 1, last)
     # 成绩走势 on the result page, with an earlier set handed in at 00:30 in China (still the day before on UTC)
     def early(route):
         got = route.fetch(); o = got.json(); last = o['history'][-1]
@@ -368,6 +395,10 @@ def run_device(pw, dev, opts):
     pg.route('**/api/next/exam/submit', early)
     pg.click('#exDone'); pg.wait_for_timeout(900)
     pg.unroute('**/api/next/exam/submit', early)
+    if paged:
+        after = pg.evaluate("""() => ({ score: !!document.querySelector('.exam-score'), cls: document.body.className, bar: document.querySelector('.bar').getClientRects().length > 0, keys: document.onkeydown === null })""")
+        check(dev, 'exam on a tablet: handed in, the result has the tabs again and the paper\'s keys are off',
+              after['score'] and 'focus' not in after['cls'].split() and 'wide-exam' not in after['cls'].split() and after['bar'] and after['keys'], after)
     span = pg.evaluate("() => (document.querySelector('.trend > p.tiny') || {}).textContent || ''")
     check(dev, 'exam result: 成绩走势 dates a set handed in at 00:30 by China, not UTC', '从 11月5日 到 11月6日' in span, span)
     res = pg.evaluate("() => ({h: (document.querySelector('#view h1') || {}).textContent || '', parts: document.querySelectorAll('.exam-score div').length})")
@@ -397,6 +428,8 @@ def run_device(pw, dev, opts):
     # 「先看原文」 shows it (the questions themselves: tests/test_listen_first.py)
     if dev == 'phone':
         bf = pg.evaluate("() => [!!document.querySelector('#bf #bfGo'), document.querySelectorAll('#view .line .txt.blind').length, document.querySelectorAll('#view .line').length, document.getElementById('blind').getAttribute('aria-pressed')]")
+        band = pg.evaluate("() => { const b = document.querySelector('#lsTipHost #tip-listen-bf'), l = document.querySelector('#view .line'); return b ? [b.getBoundingClientRect().top < l.getBoundingClientRect().top, !!b.querySelector('#bfTipSkip'), (b.textContent || '').includes('先只听')] : null; }")
+        check(dev, 'listen: 先盲听 — the hint sits above the sentences with 「先看原文」 (P2)', band == [True, True, True], band)
         pg.click('#bfGo'); pg.wait_for_timeout(300)
         early = pg.evaluate("() => [!!document.querySelector('#bf [data-bf]'), (document.querySelector('.toast') || {}).textContent || '']")
         check(dev, 'listen: 先盲听 — a first listen starts hidden, and no questions before half of it was heard',
@@ -406,6 +439,8 @@ def run_device(pw, dev, opts):
     if dev == 'phone':
         shown = pg.evaluate("() => [document.querySelectorAll('#view .line .txt.blind').length, (document.querySelector('#bf') || {}).textContent || '']")
         check(dev, 'listen: 先盲听 — 「先看原文」 shows the text', shown[0] == 0 and '原文出来了' in shown[1], shown)
+        gone = pg.evaluate("() => !document.querySelector('#tip-listen-bf')")
+        check(dev, 'listen: 先盲听 — the hint above the text is put away once the text is shown', gone)
     pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
     bl = pg.evaluate("() => [document.querySelectorAll('#view .line .txt.blind').length, document.querySelectorAll('#view .line').length, document.getElementById('blind').getAttribute('aria-pressed')]")
     pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
@@ -595,6 +630,8 @@ def run_device(pw, dev, opts):
         [s.user.id, s.user.username].filter(Boolean).forEach(w => localStorage.setItem('flow-tips-' + w, '[]')); }"""
     pg.evaluate(tips_reset); pg.reload(wait_until='load'); settle(pg)
     shown = bool(pg.wait_for_selector('#tip-read', timeout=6000)); text = pg.text_content('#tip-read') or ''
+    leg = pg.evaluate("() => { const t = document.querySelector('#tip-read'); return t ? [!!t.querySelector('.legend'), !!document.querySelector('.read-line'), !!document.querySelector('.read-ai')] : null; }")
+    check(dev, 'read: the colour key is the tip\'s second line (P2), no separate line under the tools', leg == [True, False, False], leg)
     y0 = pg.evaluate("Math.round(document.getElementById('reader').getBoundingClientRect().top)"); pg.wait_for_timeout(1500)
     y1 = pg.evaluate("Math.round(document.getElementById('reader').getBoundingClientRect().top)")
     check(dev, 'read: the first-time tip is drawn with the page (kept on the phone), the text does not move when the server answers', y0 == y1, (y0, y1))
@@ -749,13 +786,35 @@ def run_device(pw, dev, opts):
     h = pg.text_content('#view h1') or ''
     check(dev, 'word confusables: two groups mixed into one round', n == 4 and '4 题做对' in h, (n, h))
 
+    # ---- 口语情景 on a tablet (46-speak-tablet.js): the whole screen, the record key alone, the box behind 「打字」; a phone
+    # and a computer as they were. A scene of its own, so the check below is the same on every device: 「打字」 is
+    # remembered, and the box is there when that scene opens.
+    go(pg, '#/speak/ask-way'); pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000)
+    if dev == 'tablet':  # the whole screen, the record key large and alone, the box behind 「打字」 (46-speak-tablet.js)
+        sp = pg.evaluate("""() => { const vis = e => !!e && e.offsetParent !== null, r = document.getElementById('dlgMic').getBoundingClientRect();
+          return { focus: document.body.classList.contains('focus'), tabs: document.querySelector('.bar').getClientRects().length > 0, box: vis(document.getElementById('dlgText')), send: vis(document.getElementById('dlgSend')),
+            type: vis(document.querySelector('#dlgIn .sp-type')), mic: [Math.round(r.width), Math.round(r.height)], back: vis(document.querySelector('#view a[href="#/speak"]')),
+            wide: document.documentElement.scrollWidth - innerWidth }; }""")
+        check(dev, '口语情景 on a tablet: no tabs, a way back, the record key 76 px and alone, 「打字」 beside it, no sideways scroll',
+              sp['focus'] and not sp['tabs'] and not sp['box'] and not sp['send'] and sp['type'] and sp['mic'] == [76, 76] and sp['back'] and sp['wide'] <= 0, sp)
+    else:
+        check(dev, '口语情景: the box to type in is there at once on a phone and a computer, and no 「打字」 key',
+              pg.is_visible('#dlgText') and not pg.is_visible('#dlgIn .sp-type') and not pg.evaluate("document.body.classList.contains('focus')"))
+    if dev == 'tablet':
+        typing(pg)
+        ty = pg.evaluate("""() => { const vis = e => !!e && e.offsetParent !== null, r = document.getElementById('dlgMic').getBoundingClientRect();
+          return { box: vis(document.getElementById('dlgText')), send: vis(document.getElementById('dlgSend')), key: document.querySelector('#dlgIn .sp-type').textContent.trim(), mic: Math.round(r.width),
+            kept: localStorage.getItem('flow-sp-type'), solid: [...document.querySelectorAll('#view .btn.primary')].filter(vis).length, wide: document.documentElement.scrollWidth - innerWidth }; }""")
+        check(dev, '口语情景 on a tablet: 「打字」 brings the box and 发送 (the one solid button), the record key small beside them, the key now says 「用说的」, and the choice is kept',
+              ty['box'] and ty['send'] and ty['key'] == '用说的' and ty['mic'] == 56 and ty['kept'] == '1' and ty['solid'] == 1 and ty['wide'] <= 0, ty)
+
     # ---- speaking route: twelve scenes, a scene opens a role-play
     go(pg, '#/speak')
     sc = pg.evaluate("() => ({rows: document.querySelectorAll('#view .nrow').length, next: !!document.querySelector('#view a.btn.primary')})")
     check(dev, 'speaking route: twelve scenes and the next one to do', sc['rows'] == 12 and sc['next'], sc)
     go(pg, '#/speak/cafe-order')
     pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000)
-    pg.fill('#dlgText', 'Could I have a large latte, please?'); pg.click('#dlgSend'); pg.wait_for_selector('#chat .msg.me', timeout=8000)
+    pg.fill('#dlgText', 'Could I have a large latte, please?'); pg.click('#dlgSend'); pg.wait_for_function("document.querySelectorAll('#chat .msg').length >= 3 && !document.querySelector('#chat .dlg-wait .spin')", timeout=8000)
     check(dev, 'speaking route: the AI answers in the scene', pg.evaluate("() => document.querySelectorAll('#chat .msg').length") >= 3)
 
     # ---- my progress: this month, last month, milestones
@@ -1467,7 +1526,7 @@ def app_audio_run(pw):
         rpg.goto(BASE + '/', wait_until='load'); settle(rpg)
         go(rpg, f'#/m/{PID}/listen'); rpg.click('[data-mode="shadow"]'); rpg.wait_for_selector('.line.sh.cur [data-r="0"]')
         rpg.click('[data-r="0"]'); rpg.wait_for_timeout(500); rpg.click('[data-r="0"]')
-        rpg.wait_for_selector('[data-ai="0"]:not([disabled])', timeout=5000); rpg.click('[data-ai="0"]'); rpg.wait_for_timeout(1200)
+        rpg.wait_for_selector('[data-c="0"]:not([disabled])', timeout=5000); rpg.wait_for_timeout(1500)  # the score is asked for by itself
         rc = rpg.evaluate("window.__cmds.map(c => c[0]).filter(c => c.startsWith('rec.'))")
         wav = any('"audio/wav"' in (b or '') for b in posted)
         check(dev, '跟读 in the app: recorded by the app (rec.ask, rec.start, rec.stop), no getUserMedia, sent as audio/wav',
@@ -3007,6 +3066,76 @@ def walk_check(browser):
     ctx.close()
 
 
+def walk_tablet_check(browser):
+    """平板 随身听 (B8, the user's tablet design and 「不留空」): sideways (1180×820, touch) the chapters a list on the left with
+    「接下来要听」 under them, the player on the right reaching the bottom with the word's example in it; upright (820×1180) the
+    player as on a phone with the example, 「接下来要听」 under it; a phone (390) none of that and no card asked."""
+    dev = 'tablet-walk'
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b'\0\0' * 8000 * 30)
+    word = lambda a, card, text, zh: {'start': a, 'end': a + 4, 'card': card, 'word': text, 'zh': zh}
+    line = lambda a, i, text: {'start': a, 'end': a + 4, 'pack': 'campus-a2', 'i': i, 'speed': 1, 'text': text}
+    lesson = {'lesson': '2026-12-09-10-uitest03', 'audio': '/audio/listen/' + 'c' * 32 + '.m4a', 'duration': 30, 'size': 480044,
+              'minutes': 10, 'words': 2, 'ai': True, 'expires': int(time.time()) + 3 * 86400, 'left_out': [],
+              'chapters': [{'kind': 'intro', 'title': '开始', 'start': 0, 'end': 2, 'items': [{'start': 0, 'end': 2}]},
+                           {'kind': 'words', 'title': '单词 第 1 组', 'start': 2, 'end': 12,
+                            'items': [word(2, 900001, 'commute', '通勤'), word(7, 900002, 'thorough', '彻底的')]},
+                           {'kind': 'listen', 'title': '精听', 'start': 12, 'end': 30, 'items': [
+                               line(12, 0, 'Where does the bus to the library stop?'), line(16, 1, 'It stops outside the main gate.'),
+                               line(20, 2, 'How often does it come?'), line(24, 3, 'About every ten minutes.')]}]}
+    cards = []
+    def card(route):
+        cid = int(route.request.url.split('id=')[1].split('&')[0]); cards.append(cid)
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'card': {'id': cid, 'kind': 'word', 'text': 'commute' if cid == 900001 else 'thorough',
+            'examples': [{'text': 'I commute to work by train.' if cid == 900001 else 'They did a thorough check.', 'zh': '例句的中文。'}]}}))
+    def open_player(viewport):
+        ctx = browser.new_context(viewport=viewport, is_mobile=True, has_touch=True, locale='zh-CN', service_workers='block', bypass_csp=True)
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}, PHASE1_COOKIE])
+        ctx.route('**/api/next/listen-session**', lambda route: route.fulfill(status=200, content_type='application/json', body=json.dumps(lesson)))
+        ctx.route('**/audio/listen/**', lambda route: route.fulfill(status=200, content_type='audio/wav', body=buf.getvalue()))
+        ctx.route('**/api/next/vocab/card?id=*', card)
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.goto(BASE + '/#/walk', wait_until='networkidle'); pg.wait_for_selector('#wkGo', timeout=8000)
+        pg.click('#wkGo'); pg.wait_for_selector('#walkPlayer', timeout=10000); pg.wait_for_timeout(1000)
+        return ctx, pg
+    errors = []
+    ctx, pg = open_player({'width': 1180, 'height': 820})
+    box = lambda sel: pg.evaluate("s => { const e = document.querySelector(s); if (!e || !e.offsetParent) return null; const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.right), Math.round(r.bottom)]; }", sel)
+    q, card_box, nxt, new = box('.wk-q'), box('#walkPlayer'), box('#wkUpNext'), box('.wk-new')
+    check(dev, '随身听 横放: chapters on the left with 接下来要听 under them and 换一节 at the foot, the player on the right as tall, the card\'s own row hidden',
+          bool(q and card_box and nxt and new) and card_box[0] > q[2] and abs(card_box[1] - q[1]) < 4 and nxt[1] > q[3] and new[1] >= nxt[3]
+          and abs(new[3] - card_box[3]) < 30 and card_box[3] > 760 and box('#walkPlayer .wk-chs') is None, (q, card_box, nxt, new))
+    pg.wait_for_function("!!document.querySelector('#wkExtra .wk-ex')", timeout=6000)
+    up = pg.evaluate("[...document.querySelectorAll('#wkUpNext li')].map(l => l.textContent)")
+    check(dev, '随身听 横放: the word\'s example in the player, the next word and lines in 接下来要听, none cut off',
+          'commute' in (pg.text_content('#wkExtra .wk-ex') or '') and bool(up) and 'thorough' in up[0]
+          and pg.evaluate("(() => { const n = document.querySelector('#wkUpNext'), l = n.querySelector('li:last-child').getBoundingClientRect(); return l.bottom <= n.getBoundingClientRect().bottom + 1; })()"), up)
+    pg.click('.wk-q [data-ch="1"]'); pg.wait_for_function("document.querySelector('#wkBig').textContent.startsWith('Where does')", timeout=6000)
+    check(dev, '随身听 横放: a chapter in the list plays from there and is marked', pg.get_attribute('.wk-q [data-ch="1"]', 'aria-current') == 'true'
+          and pg.get_attribute('#walkPlayer [data-ch="1"]', 'aria-current') == 'true', pg.get_attribute('.wk-q [data-ch="1"]', 'aria-current'))
+    pg.click('#wkNext'); pg.wait_for_timeout(300)
+    pg.evaluate("(() => { const e = document.querySelector('#wkSeek'); e.value = '17'; e.dispatchEvent(new Event('change')); })()"); pg.wait_for_timeout(600)
+    check(dev, '随身听 横放: in a text the line heard just before is in the player, the next ones in 接下来要听',
+          'Where does the bus' in (pg.text_content('#wkExtra .wk-ctx') or '') and 'How often' in (pg.text_content('#wkUpNext li') or ''),
+          (pg.text_content('#wkExtra'), pg.text_content('#wkUpNext')))
+    pg.screenshot(path=str(OUT / 'tablet-walk-1180.png'))
+    pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(500)
+    card_box, nxt = box('#walkPlayer'), box('#wkUpNext')
+    check(dev, '随身听 竖放: the card\'s own row of chapters again, the left list gone, 接下来要听 under the player',
+          box('#walkPlayer .wk-chs') is not None and box('.wk-q') is None and bool(card_box and nxt) and nxt[1] > card_box[3], (card_box, nxt))
+    pg.screenshot(path=str(OUT / 'tablet-walk-820.png'))
+    pg.goto(BASE + '/#/practice'); pg.wait_for_timeout(500)
+    check(dev, '随身听 left: the two-column class goes with the page', pg.evaluate("!document.body.classList.contains('wide-walk')"), None)
+    ctx.close()
+    cards.clear()
+    ctx, pg = open_player({'width': 390, 'height': 844})
+    check(dev, '随身听 on a phone: no picture, example or 接下来要听, and no card asked', pg.evaluate("['#wkExtra', '#wkUpNext', '.wk-q'].every(s => getComputedStyle(document.querySelector(s)).display === 'none')")
+          and not cards, cards)
+    ctx.close()
+    check(dev, 'no script errors', not errors, errors[:3])
+
+
 def walk_shell_check(browser):
     """随身听 inside 语流's apps (27-walk.js, docs/native-bridge.md §3 lesson): the app plays and pins the lesson, the page
     draws from the app's news. A made-up FlowApp records the commands; its news is sent from here."""
@@ -3311,11 +3440,10 @@ def listen_speak_run(pw):
                 pg.click('#micGo')
             pg.wait_for_selector('[data-r="0"].on', timeout=5000); pg.wait_for_timeout(1200)
             during = pg.evaluate('navigator.audioSession.type'); pg.click('[data-r="0"]')
-            pg.wait_for_selector('[data-ai="0"]:not([disabled])', timeout=5000)
+            pg.wait_for_selector('[data-c="0"]:not([disabled])', timeout=5000)
             check(dev, '跟读: the microphone is let go when the recording ends', pg.evaluate(mic_free), pg.evaluate('window.__mics.length'))
             after = pg.evaluate('navigator.audioSession.type')
             check(dev, '跟读: iPhone audio session is play-and-record while recording, playback after', (during, after) == ('play-and-record', 'playback'), (during, after))
-            pg.click('[data-ai="0"]')
             pg.wait_for_selector('.line[data-i="0"] .sh-res .pron', timeout=10000); pg.wait_for_timeout(400)
             r = pg.evaluate("""() => { const o = document.querySelector('.line[data-i="0"] .sh-res'), n = o.querySelector('.pron-n'), chip = document.querySelector('[data-sc="0"]');
                 const link = o.querySelector('.snd a'); return {n: n && n.textContent, est: o.textContent.includes('仅供参考') && !o.textContent.includes('由 AI 估计') && !o.textContent.includes('AI 听录音给的估计'), bars: [...o.querySelectorAll('.pron .ab .nm')].map(x => x.textContent),
@@ -3626,7 +3754,7 @@ def listen_speak_run(pw):
                     pg.press('#ieText', 'Enter')
                 else:
                     pg.click('#ieSend')
-                pg.wait_for_function(f"document.querySelectorAll('#chat .msg.me').length >= {k + 1}", timeout=8000)
+                pg.wait_for_function(f"document.querySelectorAll('#chat .msg.me').length >= {k + 1} && !document.querySelector('#chat .dlg-wait .spin')", timeout=8000)
                 if k == 0:
                     q = pg.evaluate("() => [document.querySelectorAll('#chat .msg.ai').length, !!document.querySelector('#chat .msg.me details.better'), document.querySelector('#ieQn').textContent]")
                     check(dev, 'Part 1: the examiner asks the next question; a better way to say it is folded', q[0] == 2 and q[1] and '第 2 / 4 题' in q[2], q)
@@ -3676,6 +3804,7 @@ def listen_speak_run(pw):
             c3 = browser.new_context(**opts, locale='zh-CN', bypass_csp=True)
             c3.add_cookies([{'name': 'flow_session', 'value': me3['token'], 'url': BASE}])
             p3 = c3.new_page(); p3.on('pageerror', lambda e: errors.append(str(e)))
+            waits = []; p3.on('request', lambda r: waits.append(r.post_data) if r.url.endswith('/api/next/speakwait') else None)
             p3.goto(BASE + '/#/speak', wait_until='networkidle'); settle(p3)
             row = p3.evaluate("() => { const a = document.querySelector('#view a.nrow[href=\"#/speak/cafe-order\"]'); return a ? a.textContent.replace(/\\s+/g, ' ') : ''; }")
             check(dev, '口语情景: a scene done once says so on the route', '练过 1 轮' in row, row)
@@ -3690,7 +3819,7 @@ def listen_speak_run(pw):
                 check(dev, '口语情景 round 2 at 375×553: 「开始对话」 on the first screen, above the tab bar', 0 < go_at[0] and go_at[1] <= go_at[2], go_at)
                 p3.set_viewport_size(vp)
             l3 = p3.evaluate(LAYOUT_JS, touch); check(dev, '口语情景 round 2: no sideways scroll', l3['overflow'] <= 1, f"{l3['overflow']}px {l3['wide']}")
-            p3.click('#dlgStart'); p3.wait_for_selector('#chat .msg.ai', timeout=8000)
+            p3.click('#dlgStart'); p3.wait_for_selector('#chat .msg.ai', timeout=8000); typing(p3)
             if size == 'phone':  # the AI's line is said by the server voice (an mp3 made once and stored), not the browser voice,
                 # in its role's voice: the barista is a woman, the accent is the learner's (set to uk-m for this check, then back)
                 p3.wait_for_function("performance.getEntriesByType('resource').some(e => e.name.includes('/api/next/tts'))", timeout=8000)
@@ -3706,9 +3835,54 @@ def listen_speak_run(pw):
             sl = p3.evaluate("() => [document.querySelector('#chat .msg.me .pace').dataset.pace, document.querySelector('#chat .msg.me .pace').textContent, (document.querySelector('#dlgHint .say-line b') || {}).textContent || '']")
             check(dev, '口语情景: a one-word answer slows the AI down, says so, and offers a sentence to use', sl[0] == 'easier' and '放慢' in sl[1] and len(sl[2].split()) >= 3, sl)
             p3.fill('#dlgText', 'I usually take the early train, so I want headphones that block the engine noise.'); p3.click('#dlgSend')
-            p3.wait_for_function("document.querySelectorAll('#chat .msg.me').length >= 2", timeout=8000)
+            p3.wait_for_function("document.querySelectorAll('#chat .msg.me').length >= 2 && !document.querySelector('#chat .dlg-wait .spin')", timeout=8000)
             pc = p3.evaluate("() => [...document.querySelectorAll('#chat .msg.me')].map(m => (m.querySelector('.pace') || {dataset: {}}).dataset.pace || '')")
             check(dev, '口语情景: a long, correct answer makes the AI go deeper', pc == ['easier', 'harder'], pc)
+            p3.wait_for_timeout(1500)
+            ww = [json.loads(x) for x in waits if x]
+            if size == 'phone' and src:  # 口语提速: the same turn as a stream (heard of nothing for a typed line; sentences, an audio address, the result)
+                def sse(route):
+                    rq = route.request; data = rq.post_data_json or {}
+                    if 'text/event-stream' not in (rq.headers.get('accept') or '') or not data.get('history') or data.get('end'):
+                        route.continue_(); return
+                    ev = lambda n, d: f'event: {n}\ndata: {json.dumps(d)}\n\n'
+                    full = {'result': {'heard': data.get('text') or '', 'reply': 'Sure, one tea. Anything else for you?', 'voice': 'us-f', 'pace': 'same',
+                            'correction': {'original': 'I want tea', 'better': 'I would like a tea', 'why': 'politer'}, 'hint': 'Say what else you want.', 'say': ''},
+                            'remaining': 9, 'request_id': data.get('request_id')}
+                    route.fulfill(status=200, content_type='text/event-stream', headers={'Cache-Control': 'no-cache'},
+                                  body=ev('sentence', {'i': 0, 'text': 'Sure, one tea.'}) + ev('audio', {'i': 0, 'url': '/audio/' + src[0]}) +
+                                       ev('sentence', {'i': 1, 'text': 'Anything else for you?'}) + ev('result', full))
+                p3.route('**/api/next/dialog', sse)
+                tts_asked = []; seen_req = []; p3.on('request', lambda r: (tts_asked.append(r.post_data or '') if r.url.endswith('/api/next/tts') else None, seen_req.append(r.url.split('/api/')[-1][:50]) if ('tts' in r.url or 'audio' in r.url) else None))
+                n0, w0 = len(p3.query_selector_all('#chat .msg.ai')), len(waits)
+                p3.fill('#dlgText', 'I want tea'); p3.click('#dlgSend')
+                p3.wait_for_function(f"document.querySelectorAll('#chat .msg.ai').length > {n0} && document.querySelector('#chat .msg.ai:last-child .b') && document.querySelector('#chat .msg.ai:last-child .b').textContent.includes('Anything else')", timeout=8000)
+                p3.wait_for_timeout(1200)
+                st = p3.evaluate("() => { const m = [...document.querySelectorAll('#chat .msg')]; const me = m.filter(x => x.classList.contains('me')).pop(), ai = m.filter(x => x.classList.contains('ai')).pop(); return {ai: ai.querySelector('.b').textContent, fix: !!me.querySelector('.fix'), n: document.querySelectorAll('#chat .msg.ai').length, wait: !!document.querySelector('.dlg-wait .spin'), hint: document.getElementById('dlgHint').textContent}; }")
+                check(dev, '口语提速: a streamed turn shows the sentences as one AI line with the correction, nothing left waiting, and the hint',
+                      st['ai'] == 'Sure, one tea. Anything else for you?' and st['fix'] and st['n'] == n0 + 1 and not st['wait'] and 'Say what else' in st['hint'], st)
+                new = [json.loads(x) for x in waits[w0:] if x]
+                check(dev, '口语提速: its wait is recorded once, the voice began from the stream\'s address', len(new) == 1 and new[0]['voice'] == 'server' and new[0]['sound'] is not None, new)
+                # a turn whose sentences came with no audio address (the server waited its few seconds): each is asked for the usual way
+                def sse2(route):
+                    rq = route.request; data = rq.post_data_json or {}
+                    if 'text/event-stream' not in (rq.headers.get('accept') or '') or not data.get('history') or data.get('end'):
+                        route.continue_(); return
+                    ev = lambda n, d: f'event: {n}\ndata: {json.dumps(d)}\n\n'
+                    full = {'result': {'heard': data.get('text') or '', 'reply': 'Fine, a second cup then.', 'voice': 'us-f', 'pace': 'same', 'correction': None, 'hint': '', 'say': ''},
+                            'remaining': 8, 'request_id': data.get('request_id')}
+                    route.fulfill(status=200, content_type='text/event-stream', body=': ping\n\n' + ev('sentence', {'i': 0, 'text': 'Fine, a second cup then.'}) + ev('result', full))
+                p3.unroute('**/api/next/dialog', sse); p3.route('**/api/next/dialog', sse2)
+                tts_asked.clear()
+                p3.fill('#dlgText', 'One more please'); p3.click('#dlgSend')
+                for _ in range(24):
+                    if tts_asked: break
+                    p3.wait_for_timeout(250)
+                check(dev, '口语提速: a sentence that came without an audio address is asked for the usual way (the server voice, per sentence)', any('second cup' in x for x in tts_asked), tts_asked)
+                p3.unroute('**/api/next/dialog', sse2)
+
+            check(dev, '口语等待: each typed turn sends numbers only (mode, voice, ai, sound, total), nothing of what was said',
+                  len(ww) >= 2 and all(set(x) == {'mode', 'voice', 'ai', 'sound', 'total'} and x['mode'] == 'typed' and x['total'] >= x['ai'] >= 0 for x in ww), ww)
             l3 = p3.evaluate(LAYOUT_JS, touch); check(dev, '口语情景 with pace notes: no sideways scroll', l3['overflow'] <= 1, f"{l3['overflow']}px {l3['wide']}")
             p3.screenshot(path=str(OUT / f'{dev}-scene-round2.png'), full_page=False)
             if size == 'desktop':  # 说完就显示进度: a slow reply shows what is happening and for how long; a failed one gives the answer back
@@ -3718,7 +3892,7 @@ def listen_speak_run(pw):
                 p3.fill('#dlgText', 'And a small croissant, please.'); p3.click('#dlgSend')
                 p3.wait_for_selector('#chat .dlg-wait', timeout=3000); p3.wait_for_timeout(1300)
                 wt = p3.text_content('#chat .dlg-wait') or ''
-                p3.wait_for_function("document.querySelectorAll('#chat .msg.me').length >= 3", timeout=8000)
+                p3.wait_for_function("document.querySelectorAll('#chat .msg.me').length >= 3 && !document.querySelector('#chat .dlg-wait .spin')", timeout=8000)
                 check(dev, '口语情景: while the reply is on its way, a line says so with the seconds, gone when it comes',
                       '对方正在回' in wt and '1 秒' in wt and not p3.query_selector('#chat .dlg-wait'), wt)
                 p3.evaluate('window.__slow = false')
@@ -3756,10 +3930,10 @@ def listen_speak_run(pw):
                     continue
                 p5 = c3.new_page(); p5.on('pageerror', lambda e: errors.append(str(e)))
                 p5.goto(BASE + '/' + where, wait_until='networkidle'); settle(p5)
-                p5.click('#dlgStart'); p5.wait_for_selector('#chat .msg.ai', timeout=8000)
+                p5.click('#dlgStart'); p5.wait_for_selector('#chat .msg.ai', timeout=8000); typing(p5)
                 for k in range(8):
                     p5.fill('#dlgText', f'This is my answer number {k + 1}, and I would like to say a little more.'); p5.click('#dlgSend')
-                    p5.wait_for_function(f"document.querySelectorAll('#chat .msg.me').length >= {k + 1} && !document.getElementById('dlgEnd').disabled", timeout=12000)
+                    p5.wait_for_function(f"document.querySelectorAll('#chat .msg.me').length >= {k + 1} && !document.querySelector('#chat .dlg-wait .spin') && !document.getElementById('dlgEnd').disabled", timeout=12000)
                 full = p5.evaluate(FULL_JS)
                 check(dev, f'{start}: 8 lines fill the round: the box, 发送 and the mic stop, 「{label}」 stays, a line says so',
                       full['send'] and full['box'] and full['mic'] and not full['end'] and '说满 8 句' in (full['count'] + full['hint']), full)
@@ -3795,6 +3969,7 @@ def listen_speak_run(pw):
         walk_shell_check(browser)
         dictation_check(browser)
         ielts_write_check(browser)
+        walk_tablet_check(browser)
     finally:
         browser.close()
 
@@ -6187,14 +6362,14 @@ def one_screen_run(pw):
                 go(pg, f'#/m/{PID}/listen'); pg.wait_for_selector('#playAll', timeout=8000); pg.wait_for_timeout(400)
                 LS1 = """() => { const l = document.querySelector('#view .line'), bar = document.querySelector('.mini-player');
                     return { first: Math.round(l.getBoundingClientRect().top), H: innerHeight, barTop: Math.round(bar.getBoundingClientRect().top), barH: Math.round(bar.getBoundingClientRect().height),
-                             tip: !!document.querySelector('#view .tip-once') }; }"""
+                             tip: !!document.querySelector('#view .tip-once'), band: !!document.querySelector('#tip-listen-bf') }; }"""
                 ls = pg.evaluate(LS1); tipped = None
-                if ls['tip']:
+                if ls['tip'] and not ls['band']:  # 先盲听's band has no 知道了 (P2): it stays while the text is hidden, one line, so a little more room
                     tipped = ls; pg.click('#view .tip-once .link'); pg.wait_for_timeout(300); ls = pg.evaluate(LS1)
                 pg.screenshot(path=str(OUT / f"one-screen-{size}{sfx}-{'home' if home else 'safari'}-listen.png"))
                 # 大字舒展's larger type and room take the first sentence a little lower: there it is above the bar
                 check(dev, f'{where} 精听: the first sentence at {round(ls["first"] / ls["H"] * 100)}% of the screen (58% or higher up; 大字舒展 64%), above the bar, the bar one line',
-                      ls['first'] <= ls['H'] * (0.64 if look == 'big' else 0.58) and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
+                      ls['first'] <= ls['H'] * ((0.64 if look == 'big' else 0.58) + (0.06 if ls['band'] else 0)) and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
                 if size == 'iphone-se' and not home:  # 我的 → 使用习惯 itself: one screen in every look, above the tabs
                     go(pg, '#/me/habits'); pg.wait_for_selector('[data-hb="look"]', timeout=8000); pg.wait_for_timeout(300)
                     hb = pg.evaluate("""() => ({ look: document.documentElement.dataset.look, scroll: document.scrollingElement.scrollHeight - innerHeight,
@@ -6233,6 +6408,147 @@ def one_screen_run(pw):
 PHASE1_COOKIE = {'name': 'flow_phase1', 'value': '1', 'url': BASE}
 # 雅思备考 on for one browser (next_service.ielts; the local UI server only): ctx.add_cookies([IELTS_COOKIE])
 IELTS_COOKIE = {'name': 'flow_ielts', 'value': '1', 'url': BASE}
+
+
+def tablet_pages_run(pw):
+    """考试做题、雅思写作、口语情景 on a tablet held sideways (B9, 2026-12-09; 99-zz-tablet-b4.css, examPaged, speakTablet): the
+    run of devices has a tablet upright only. Sideways the question is beside its options and the text beside its
+    questions; 结束 goes back although the paper has no address of its own; the keys choose and move; the essay is
+    beside the chart, the criteria and a draft's line; the scene has its right column, gives it up upright and is a
+    phone's page again when the window is a phone's; and in the home-screen app the scene keeps its own way back."""
+    dev = 'tablet-pages'
+    browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv, args=['--mute-audio'])
+    tok = CFG['learners']['tablet']['token']
+    errs = []
+    JS = "const vis = e => !!e && e.getClientRects().length > 0, box = e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };"
+
+    def open_(w, h, hash_, home=False):
+        ctx = browser.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True,
+                                  service_workers='block', reduced_motion='reduce')
+        if home:
+            ctx.add_init_script(HOME_INIT % json.dumps([0, 0, 0]))
+        ctx.add_cookies([{'name': 'flow_session', 'value': tok, 'url': BASE}, IELTS_COOKIE])
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto(BASE + '/' + hash_, wait_until='load'); settle(pg); pg.wait_for_timeout(400)
+        return ctx, pg
+
+    try:
+        # ---- 考试做题, sideways
+        ctx, pg = open_(1180, 820, '#/exam/cet4')
+        pg.click('#exStart'); pg.wait_for_selector('.exam-paged .xp-next', timeout=10000); pg.wait_for_timeout(300)
+        ex = pg.evaluate("""() => { %s const q = [...document.querySelectorAll('.exam-part .gq')].find(vis), list = q.querySelector('.xp-list');
+          return { ask: box(q.querySelector('.q-ask')), a: box(q.querySelector('.ans')), list: vis(list) ? box(list) : null, rows: list ? list.querySelectorAll('.xp-it').length : 0,
+            part: q.parentElement.querySelectorAll('.gq').length, cur: list ? [...list.querySelectorAll('.xp-it')].findIndex(b => b.getAttribute('aria-current')) : -1,
+            foot: box(document.querySelector('.xp-foot')), column: vis(document.querySelector('.bar')),
+            tall: document.documentElement.scrollHeight - innerHeight, wide: document.documentElement.scrollWidth - innerWidth, keys: vis(document.querySelector('.xp-keys')) }; }""" % JS)
+        check(dev, 'exam sideways, a question with no text: its options under it on the left; in a 384 column on the right the questions of its part (this one lit), over 下一题; no column of icons, nothing to scroll, no key hints before a key',
+              ex['list'] and ex['a'][1] >= ex['ask'][3] and ex['a'][2] <= ex['list'][0] and ex['list'][2] - ex['list'][0] == 384 and ex['rows'] == ex['part'] > 1 and ex['cur'] == 0
+              and ex['list'][3] <= ex['foot'][1] and ex['foot'][3] <= 820 and not ex['column'] and ex['tall'] <= 1 and ex['wide'] <= 0 and not ex['keys'], ex)
+        pg.keyboard.press('b'); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(200)
+        ks = pg.evaluate("""() => { %s const qs = [...document.querySelectorAll('.exam-part .gq')];
+          return { chosen: [...qs[0].querySelectorAll('.ans')].findIndex(b => b.classList.contains('chosen')), cur: document.querySelector('.xp-nav [aria-current]').textContent,
+            done: document.querySelectorAll('.xp-nav .done').length, shown: qs.filter(vis).length, keys: vis(document.querySelector('.xp-keys')) }; }""" % JS)
+        check(dev, 'exam sideways: B chooses the second option, → goes to question 2, the first number is marked, and the keys are named from then on',
+              ks == {'chosen': 1, 'cur': '2', 'done': 1, 'shown': 1, 'keys': True}, ks)
+        pg.click('.xp-flag'); pg.wait_for_timeout(100)
+        li = pg.evaluate("""() => { const r = [...document.querySelectorAll('.exam-paged .xp-list .xp-it')].map(b => [b.querySelector('.a').textContent, !!b.getAttribute('aria-current'), !!b.querySelector('.f')]); return r.slice(0, 3); }""")
+        pg.click('.exam-paged .xp-list .xp-it[data-n="2"]'); pg.wait_for_timeout(200)
+        li3 = pg.text_content('.xp-nav [aria-current]')
+        pg.click('.exam-paged .xp-list .xp-it[data-n="1"]'); pg.wait_for_timeout(200); pg.click('.xp-flag'); pg.wait_for_timeout(100)
+        check(dev, 'exam sideways: the list says B for the first, 未答 for the others, the star of the one marked, lights the one on screen, and a tap on a line goes to that question',
+              li == [['B', False, False], ['未答', True, True], ['未答', False, False]] and li3 == '3' and pg.text_content('.xp-nav [aria-current]') == '2', (li, li3))
+        ri = pg.evaluate("() => [...document.querySelectorAll('.exam-part .gq')].findIndex(x => !!x.closest('article'))")
+        pg.click(f'.xp-nav button >> nth={ri}'); pg.wait_for_timeout(250)
+        rd = pg.evaluate("""() => { %s const q = [...document.querySelectorAll('.exam-part .gq')].find(vis);
+          return { text: box(q.closest('article').querySelector('.xp-text')), a: box(q.querySelector('.ans')), list: !!document.querySelector('.exam-paged .xp-list'), tall: document.documentElement.scrollHeight - innerHeight }; }""" % JS)
+        check(dev, 'exam sideways, a question on a text: the text on the left, the options in a 384 column on the right, no list', ri > 0 and rd['text'][2] <= rd['a'][0] and rd['a'][2] - rd['a'][0] == 384 and not rd['list'] and rd['tall'] <= 1, rd)
+        pg.click('.xp-nav button >> nth=1'); pg.wait_for_timeout(250)
+        left = lambda: int((re.search(r'还有 (\d+) 题没做', pg.text_content('.xp-hand') or '') or [0, -1])[1])
+        pg.click('.xp-hand'); n1 = left(); pg.keyboard.press('a'); pg.wait_for_timeout(150); n2 = left()
+        check(dev, 'exam sideways: 交卷 at the top says how many are not done, and the number follows the next answer', n1 > 1 and n2 == n1 - 1 and pg.evaluate("!!document.querySelector('.exam-paged')"), (n1, n2))
+        pg.click('.xp-quit'); asked = [(pg.text_content('.xp-quit') or '').strip(), pg.evaluate("!!document.querySelector('.exam-paged')")]
+        pg.click('.xp-quit'); pg.wait_for_selector('#exStart', timeout=8000); pg.wait_for_timeout(300)
+        out = pg.evaluate("() => ({ hash: location.hash, cls: document.body.className, column: document.querySelector('.bar').getClientRects().length > 0, keys: document.onkeydown === null })")
+        check(dev, 'exam sideways: 结束 with an answer on the page asks once, then the exam\'s own page (the same address) with the column of icons and the keys given back',
+              '再点一次离开' in asked[0] and asked[1] and out['hash'] == '#/exam/cet4' and 'focus' not in out['cls'].split() and 'wide-exam' not in out['cls'].split() and out['column'] and out['keys'], (asked, out))
+        ctx.close()
+
+        # ---- 雅思写作, sideways: two columns of questions; the box beside the chart and the four criteria; a draft's line under the box
+        ctx, pg = open_(1180, 820, '#/write/ielts')
+        pg.wait_for_selector('#view .iw-row', timeout=8000)
+        pg.click('#view .iw-tabs button[data-k="1"]'); pg.wait_for_timeout(300)
+        rows = pg.evaluate("() => [...document.querySelectorAll('#view .iw-row')].slice(0, 2).map(r => Math.round(r.getBoundingClientRect().top))")
+        check(dev, '雅思写作 sideways: the questions two to a row', len(rows) == 2 and rows[0] == rows[1], rows)
+        pg.click('#view .iw-row >> nth=0'); pg.wait_for_selector('#iwIn', timeout=8000); pg.wait_for_timeout(400)
+        IW = """() => { %s const side = document.querySelector('.iw-side'), chart = document.querySelector('.iw-chart'), note = document.querySelector('.draft-note');
+          const hit = e => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!at && (at === e || e.contains(at)); };
+          return { side: box(side), ta: box(document.getElementById('iwIn')), chart: !!chart && side.contains(chart), rubric: vis(document.querySelector('.iw-rubric')), go: box(document.getElementById('iwGo')),
+            note: note && vis(note) ? box(note) : null, clear: note && vis(note) ? hit(note.querySelector('button, a') || note) : null,
+            solid: [...document.querySelectorAll('#view .btn.primary')].filter(vis).length, wide: document.documentElement.scrollWidth - innerWidth }; }""" % JS
+        iw = pg.evaluate(IW)
+        check(dev, '雅思写作 sideways: the box on the left; on the right, 384 wide, the chart and the four criteria; 交给 AI 批改 on screen and the one solid button',
+              iw['side'][0] >= iw['ta'][2] and iw['side'][2] - iw['side'][0] == 384 and iw['chart'] and iw['rubric'] and iw['go'][3] <= 820 and iw['solid'] == 1 and iw['wide'] <= 0, iw)
+        at = pg.evaluate('location.hash')
+        pg.locator('#iwIn').press_sequentially('The line graph compares three libraries over six months.', delay=5); pg.wait_for_timeout(2200)
+        go(pg, '#/write/ielts'); pg.wait_for_selector('#view .iw-row', timeout=8000)
+        go(pg, at); pg.wait_for_selector('#iwIn', timeout=8000); pg.wait_for_timeout(1500)
+        dn = pg.evaluate(IW)
+        check(dev, '雅思写作 sideways: the line of a draft brought back is under the box, not behind it, and its key can be tapped',
+              dn['note'] and dn['note'][1] >= dn['ta'][3] and dn['note'][3] <= dn['go'][1] and dn['clear'], dn)
+        pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(500)
+        up = pg.evaluate("""() => { %s const chart = document.querySelector('.iw-chart'), side = document.querySelector('.iw-side');
+          const tops = [...document.querySelectorAll('.iw-rub')].map(e => Math.round(e.getBoundingClientRect().top));
+          return { chart: chart.parentElement.id, rubric: vis(document.querySelector('.iw-rubric')), under: box(side)[1] >= box(document.getElementById('iwIn'))[3], cols: tops.filter(t => t === tops[0]).length,
+            wide: document.documentElement.scrollWidth - innerWidth }; }""" % JS)
+        check(dev, '雅思写作 upright: the chart is back under the question, the rest under the box (the four criteria two to a row)', up == {'chart': 'view', 'rubric': True, 'under': True, 'cols': 2, 'wide': up['wide']} and up['wide'] <= 0, up)
+        plan1 = pg.evaluate("!!document.querySelector('.iw-rub-plan')")
+        pg.set_viewport_size({'width': 1180, 'height': 820}); go(pg, '#/write/ielts'); pg.wait_for_selector('#view .iw-row', timeout=8000)
+        pg.click('#view .iw-tabs button[data-k="2"]'); pg.wait_for_timeout(300)
+        pg.click('#view .iw-row >> nth=0'); pg.wait_for_selector('#iwIn', timeout=8000); pg.wait_for_timeout(400)
+        t2 = pg.evaluate("""() => { %s const side = document.querySelector('.iw-side'), p = document.querySelector('.iw-rub-plan'), r = document.querySelector('.iw-rubric');
+          return { plan: vis(p) && side.contains(p), rows: p ? p.querySelectorAll('.iw-rub').length : 0, kind: p ? p.querySelector('b [lang=en]').textContent : '', under: p ? box(p)[1] >= box(r)[3] : false,
+            on: box(side)[3] <= innerHeight, wide: document.documentElement.scrollWidth - innerWidth }; }""" % JS)
+        check(dev, '雅思写作 sideways, a Task 2: under the four criteria, how this kind of question is laid out in four lines, named by its kind; a Task 1 (its chart is there) has none',
+              not plan1 and t2['plan'] and t2['rows'] == 4 and t2['kind'] and t2['under'] and t2['on'] and t2['wide'] <= 0, (plan1, t2))
+        ctx.close()
+
+        # ---- 口语情景, sideways: the right column; upright and at a phone's width it gives everything back
+        ctx, pg = open_(1180, 820, '#/speak/cafe-order')
+        SP = """() => { %s const side = document.querySelector('.sp-side'), q = s => document.querySelector(s), mic = q('#dlgMic'), start = q('#dlgStart');
+          return { side: vis(side) ? box(side) : null, goals: q('.scene-goals').parentElement.className, hint: q('#dlgHint').parentElement.id || q('#dlgHint').parentElement.className,
+            useful: [q('details.useful').parentElement.className, q('details.useful').open], start: start ? box(start) : null, mic: vis(mic) ? box(mic) : null,
+            how: vis(q('.sp-how')) ? box(q('.sp-how')) : null, past: !!q('#histFold details[open]'),
+            ai: q('.msg.ai') ? box(q('.msg.ai')) : null, focus: document.body.classList.contains('focus'), column: vis(q('.bar')), back: vis(q('#view a[href="#/speak"]')),
+            box: vis(q('#dlgText')), type: vis(q('#dlgIn .sp-type')), keys: document.onkeydown === null, wide: document.documentElement.scrollWidth - innerWidth }; }""" % JS
+        s0 = pg.evaluate(SP)
+        check(dev, '口语情景 sideways: the whole screen with a way back; on the right, 384 wide, the tasks and 用得上的说法 (open); the scene and 开始对话 in the middle of the left side',
+              s0['focus'] and not s0['column'] and s0['back'] and s0['side'] and s0['side'][2] - s0['side'][0] == 384 and s0['goals'] == 'sp-side' and s0['useful'] == ['sp-side', True]
+              and s0['start'] and s0['start'][2] <= s0['side'][0] and 250 < s0['start'][1] < 600 and s0['wide'] <= 0, s0)
+        check(dev, '口语情景 sideways, before the talk: under 开始对话, how a round goes (a first round) or the earlier rounds opened, on screen',
+              (s0['past'] and not s0['how']) or (s0['how'] and s0['how'][1] >= s0['start'][3] and s0['how'][3] <= 820 and s0['how'][2] <= s0['side'][0]), s0)
+        pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000); pg.wait_for_timeout(400)
+        s1 = pg.evaluate(SP)
+        check(dev, '口语情景 sideways, talking: the hint\'s place is the right column, the talk stays left of it, the record key 76 px and on screen',
+              s1['hint'] == 'sp-side' and s1['ai'] and s1['ai'][2] <= s1['side'][0] and s1['mic'] and s1['mic'][2] - s1['mic'][0] == 76 and s1['mic'][3] <= 820 and not s1['box'] and s1['type'] and not s1['how'] and not s1['past'], s1)
+        pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(500)
+        s2 = pg.evaluate(SP)
+        check(dev, '口语情景 turned upright: no right column, the tasks and the fold are over the talk again (the fold shut), the hint by the record key, still the whole screen',
+              s2['side'] is None and 'sp-page' in s2['goals'] and s2['useful'][1] is False and 'sp-page' in s2['useful'][0] and s2['hint'] == 'dlgIn' and s2['focus'] and s2['mic'] and s2['wide'] <= 0, s2)
+        pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(500)
+        s3 = pg.evaluate(SP)
+        check(dev, '口语情景 at a phone\'s width: a phone\'s page (the tabs, the box to type in, no 「打字」 key) and the space bar is nobody\'s',
+              not s3['focus'] and s3['box'] and not s3['type'] and s3['keys'] and s3['side'] is None and s3['wide'] <= 0, s3)
+        ctx.close()
+        # the home-screen app hides a page's own 「← 口语路线」 for the top bar's 返回; this page has no top bar on a tablet
+        for w, h in ((1180, 820), (820, 1180)):
+            ctx, pg = open_(w, h, '#/speak/cafe-order', home=True)
+            back = pg.evaluate("""() => { const a = document.querySelector('#view a[href="#/speak"]'), r = a ? a.getBoundingClientRect() : null;
+              return { shown: !!a && a.offsetParent !== null, tall: r ? Math.round(r.height) : 0, focus: document.body.classList.contains('focus'), bar: document.querySelector('.bar').getClientRects().length > 0 }; }""")
+            check(dev, f'口语情景 in the home-screen app, {w}×{h}: no bar, so the page\'s own 「← 口语路线」 stays, 44 px to tap', back['focus'] and not back['bar'] and back['shown'] and back['tall'] >= 44, back)
+            ctx.close()
+        check(dev, 'no script errors', not errs, errs[:3])
+    finally:
+        browser.close()
 
 
 def shell_run(pw):
@@ -6621,6 +6937,40 @@ def shell_run(pw):
                   got['tab'] == [True, False] and got['tab-on'] == [False, False] and got['row'] == [True, False] and got['button-row'] in (None, [True, False])
                   and got['out'] in (None, [True, False]) and got['card'] == card, got)
             ctx.close()
+        # 平板 理解 (B8, 2026-12-09, the user's tablet design): held sideways the text stays where 读 had it and the
+        # question is in the column on the right, so the header does not move from 读 to 理解; an answer marks its
+        # sentence in the text and 下一题 is at the column's foot. Turned upright the question is back in the page with
+        # the answer kept, and turned back the column has it again.
+        CHK = """() => { const a = document.querySelector('#studySide'), q = document.querySelector('#pane .q, #studySide:not([hidden]) .q'), go = document.querySelector('#studySide:not([hidden]) #chkGo');
+          const r = go && go.getBoundingClientRect(), c = a && a.getBoundingClientRect();
+          return { col: !!(a && !a.hidden && a.querySelector('.q')), page: !!document.querySelector('#pane .q'), text: !!document.querySelector('#pane .chk-text'),
+            ev: document.querySelectorAll('.chk-text .sent.ev').length, answered: !!(q && q.querySelector('.ans.right')), q: q ? q.dataset.q : null,
+            foot: !!(r && c && c.bottom - r.bottom < 40), x: Math.round(document.querySelector('.study-head').getBoundingClientRect().left),
+            wide: document.documentElement.scrollWidth > innerWidth + 1, dots: !!document.querySelector('#pane .chk-dots'), nav: !!document.querySelector('#pane .chk-nav'),
+            list: [...document.querySelectorAll('#studySide:not([hidden]) .chk-nav [data-k]')].map(b => [b.querySelector('.k').textContent, b.getAttribute('aria-current') === 'true',
+              b.getBoundingClientRect().right <= c.right + 1]), coldots: !!document.querySelector('#studySide:not([hidden]) .chk-dots') }; }"""
+        ctx = browser.new_context(viewport={'width': 1180, 'height': 820}, is_mobile=True, has_touch=True, device_scale_factor=1, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': tok, 'url': BASE}])
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto(BASE + '/#/m/v5-work-b1-to-do-list-that-works/read', wait_until='load'); settle(pg); pg.wait_for_selector('#reader', timeout=8000)
+        x_read = pg.evaluate("Math.round(document.querySelector('.study-head').getBoundingClientRect().left)")
+        pg.click('[data-step=check]'); pg.wait_for_selector('#studySide .q', timeout=8000); pg.wait_for_timeout(300)
+        t0 = pg.evaluate(CHK)
+        pg.click('#studySide .ans[data-o="0"]'); pg.wait_for_selector('#studySide #chkGo', timeout=8000); pg.wait_for_timeout(300)
+        t1 = pg.evaluate(CHK); pg.screenshot(path=str(OUT / 'tablet-check-1180.png'))
+        pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(500); t2 = pg.evaluate(CHK)
+        pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(500); t3 = pg.evaluate(CHK)
+        check(dev, '平板 理解 sideways: the text on the left, the question in the column, the header where 读 had it',
+              t0['col'] and not t0['page'] and t0['text'] and t0['x'] == x_read and not t0['wide'], [x_read, t0])
+        check(dev, '平板 理解: an answer marks its sentence in the text, 下一题 at the column\'s foot', t1['answered'] and t1['ev'] >= 1 and t1['foot'], t1)
+        check(dev, '平板 理解 turned upright: the question in the page, answered as before; turned back, in the column again',
+              t2['page'] and not t2['col'] and not t2['text'] and t2['answered'] and t3['col'] and t3['text'] and t3['answered'] and t3['q'] == t1['q'], [t2, t3])
+        pg.click('#studySide .chk-nav [data-k="2"]'); pg.wait_for_selector('#studySide .q[data-q="2"]', timeout=4000); t4 = pg.evaluate(CHK)
+        check(dev, '平板 理解: the column lists the questions in place of the dots (the answered one ticked or crossed, the one on screen marked, '
+              'inside the column); a tap goes to that question; upright the dots as on a phone',
+              len(t3['list']) >= 3 and t3['list'][0][0] in ('✓', '✕') and t3['list'][0][1] and t3['list'][1][0] == '2' and all(x[2] for x in t3['list'])
+              and not t3['coldots'] and t4['q'] == '2' and t4['list'][2][1] and not t4['answered'] and t2['dots'] and not t2['nav'], [t3['list'], t4['list'], t4['q'], t2['dots'], t2['nav']])
+        ctx.close()
         check(dev, 'no page errors', not errs, errs[:3])
     finally:
         browser.close()
@@ -7581,7 +7931,7 @@ def english_speak_walk(pw, dev):
         for n in range(1, 5):
             pg.wait_for_selector('#ieSend:not([disabled])')
             pg.fill('#ieText', 'I usually make coffee first, because it wakes me up.'); pg.click('#ieSend')
-            pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d" % n, timeout=15000)
+            pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d && !document.querySelector('.dlg-wait .spin')" % n, timeout=15000)
         pg.wait_for_selector('.ielts-fb', timeout=15000)
         pg.evaluate("document.querySelectorAll('#view details').forEach(d => { d.open = true; })"); state(pg, 'IELTS Part 1 feedback')
         go(pg, '#/speak/ielts/p2-skill'); pg.click('#p2Start'); pg.wait_for_selector('#micGo'); state(pg, 'the microphone sheet')
@@ -7626,7 +7976,7 @@ def english_speak_walk(pw, dev):
         for n in range(1, 9):
             res = turn if n % 2 else {**turn, 'correction': None, 'hint': 'Say if it is to go.', 'say': '' if n == 2 else turn['say'], 'pace': 'harder'}
             pg.route('**/api/next/dialog', answer(res))
-            pg.fill('#dlgText', 'Small one.'); pg.click('#dlgSend'); pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d" % n)
+            pg.fill('#dlgText', 'Small one.'); pg.click('#dlgSend'); pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d && !document.querySelector('.dlg-wait .spin')" % n)
             pg.unroute('**/api/next/dialog')
             if n in (1, 2, 5, 8):
                 pg.wait_for_timeout(2500 if n == 8 else 0); state(pg, f'a scene, line {n}')
@@ -8086,6 +8436,19 @@ def home_app_run(pw):
         bar_after = pg.query_selector('#updateBar') is not None
         check(dev, 'new version on 今日: reloaded once to take it; when the page is still old after that, only the line offers it (no reload loop)',
               len(loads) == 2 and bar_after, (len(loads), bar_after))
+        ctx.close()
+        # the new service worker takes over just after opening (controllerchange): reloaded once (sessionStorage), then only the line
+        ctx, pg, errs = context('iphone-15-pro')
+        pg.route('**/api/version', lambda r: r.fulfill(status=200, content_type='application/json', body='{"asset": "newer-version"}'))
+        loads = []
+        pg.on('load', lambda: loads.append(1))
+        pg.goto(BASE + '/', wait_until='load'); pg.wait_for_timeout(300)
+        pg.evaluate("navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))"); pg.wait_for_timeout(1800)
+        once = len(loads)
+        pg.evaluate("navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))"); pg.wait_for_timeout(1500)
+        bar = (pg.text_content('#updateBar .ub-go') or '') if pg.query_selector('#updateBar') else ''
+        check(dev, 'service worker took over early: the page reloads once for the new version, never again; then the line says 新版已就绪',
+              once == 2 and len(loads) == 2 and bar == '新版已就绪，点一下刷新', (once, len(loads), bar))
         ctx.close()
         ctx, pg, errs = context('iphone-15-pro')
         pg.route('**/api/version', lambda r: r.fulfill(status=200, content_type='application/json', body='{"asset": "newer-version"}'))
@@ -8789,6 +9152,11 @@ def main():
             except Exception:
                 print(traceback.format_exc())
                 check('shell', 'run finished', False, traceback.format_exc()[-600:])
+            try:  # with the shell: the pages that take its whole screen or add a right column on a tablet sideways
+                tablet_pages_run(pw)
+            except Exception:
+                print(traceback.format_exc())
+                check('tablet-pages', 'run finished', False, traceback.format_exc()[-600:])
         if not ONLY or 'one-screen' in ONLY:
             try:
                 one_screen_run(pw)

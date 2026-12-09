@@ -156,8 +156,10 @@ class DialogStream(unittest.TestCase):
         with patch.dict(os.environ, {'FLOW_DIALOG_STREAM': '', 'FLOW_CHANNEL': 'beta'}):
             self.assertTrue(ai_stream.dialog_on())
 
-    def test_a_materials_dialogue_and_the_end_of_a_round_stay_one_json(self):
-        self.assertFalse(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'pack': 'x', 'history': HIST}))
+    def test_a_materials_opening_and_the_end_of_a_round_stay_one_json(self):
+        self.assertFalse(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'pack': 'x', 'history': []}))  # a material's opening
+        self.assertFalse(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'pack': 'x', 'history': HIST, 'end': True}))
+        self.assertTrue(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'pack': 'x', 'history': HIST}))  # its answers stream
         self.assertFalse(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'scenario': 'cafe-order', 'history': HIST, 'end': True}))
         self.assertTrue(ai_stream.wants('/api/next/dialog', 'text/event-stream', {'scenario': 'cafe-order', 'history': HIST}))
         self.assertTrue(ai_stream.wants('/api/chat', 'text/event-stream', {}))  # the others as before
@@ -166,6 +168,38 @@ class DialogStream(unittest.TestCase):
         with patch('chat_service.request_model', side_effect=Model(self, [summary])):
             st, hd, body = self.turn('stream-end-00001', end=True)
         self.assertIn('application/json', hd['Content-Type']); self.assertEqual(json.loads(body)['result']['summary'], '敢开口。')
+
+    def test_a_materials_dialogue_streams_its_answers_the_same_way(self):
+        pack = {'id': 'mat-1', 'title': 'A trip to the market', 'body': 'We went to the market and bought apples.', 'speaking': 'Talk about a market.'}
+        typed = {'reply': 'Sounds fun. What did you buy?', 'correction': None, 'hint': 'Say what you bought'}
+        with patch.object(out, '_material', return_value=(pack, 'B1')), patch('chat_service.request_model', side_effect=Model(self, [typed])):
+            st, hd, body = self.raw('/api/next/dialog', {'pack': 'mat-1', 'history': HIST, 'text': 'We bought apples', 'request_id': 'mat-req-000001'}, 'text/event-stream')
+        self.assertIn('text/event-stream', hd['Content-Type'], body)
+        ev = self.events(body)
+        self.assertEqual([n for n, _ in ev], ['sentence', 'audio', 'sentence', 'audio', 'result'])
+        r = ev[-1][1]['result']
+        self.assertEqual((r['heard'], r['reply']), ('We bought apples', 'Sounds fun. What did you buy?'))
+        self.assertNotIn('pace', r)  # a scene's pacing note is for scenes only
+
+    def test_a_shadowing_turn_sends_the_local_score_before_the_ai_result(self):
+        import next_service as nx
+        pack = {'id': 'mat-1', 'title': 'Market', 'body': 'We went to the market. It was fun.', 'cefr': 'B1'}
+        row = {'content': json.dumps(pack), 'id': 'mat-1'}
+        ai = {'transcript': 'We went to the market', 'accuracy': 70, 'fluency_score': 70, 'fluency': 'ok', 'sounds': [], 'issues': [], 'tip': 'Good.'}
+        local = {'total': 65, 'words': [{'w': 'went', 'ok': False, 'phones': [{'ph': 'EH', 'ok': False, 'heard': 'ɪ'}]}]}
+        body_in = {'pack': 'mat-1', 'i': 0, 'audio': WEBM, 'request_id': 'shadow-req-00001'}
+        with patch.object(nx, '_pack_row', return_value=row), patch.object(nx, 'local_pron', return_value=lambda: local), \
+                patch('chat_service.request_model', side_effect=Model(self, [ai])):
+            st, hd, body = self.raw('/api/next/shadow', body_in, 'text/event-stream')
+        self.assertIn('text/event-stream', hd['Content-Type'], body)
+        ev = self.events(body)
+        self.assertEqual([n for n, _ in ev], ['local', 'result'])
+        self.assertEqual(ev[0][1]['total'], 65)
+        self.assertEqual(ev[1][1]['result']['score']['accuracy'], 65)  # the local accuracy is the result's, as without a stream
+        with patch.object(nx, '_pack_row', return_value=row), patch.object(nx, 'local_pron', return_value=lambda: local), \
+                patch('chat_service.request_model', side_effect=Model(self, [ai])):
+            st, hd, body = self.raw('/api/next/shadow', {**body_in, 'request_id': 'shadow-req-00002'})  # no header: one JSON
+        self.assertIn('application/json', hd['Content-Type']); self.assertEqual(json.loads(body)['result']['score']['accuracy'], 65)
 
     def test_a_replay_is_one_result_without_asking_the_model_and_counts_once(self):
         model = Model(self, [TURN, TURN])

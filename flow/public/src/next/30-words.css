@@ -189,6 +189,10 @@ main>h1.sr-only+*{margin-top:0}
 .wp-row>span{flex:1;min-width:0}
 .wp-row>b{font-weight:400;font-variant-numeric:tabular-nums}
 .wp-note{margin:6px 0 0;font-size:var(--t-sub);line-height:1.5;color:var(--muted)}
+/* 没测过词汇量 (50-words.js testFirst): a block of its own under the word book, 不用了 at its end */
+.wp-hint{display:flex;align-items:center;gap:12px}
+.wp-hint p{margin:0;flex:1 1 auto;min-width:0;font-size:var(--t-sub);line-height:1.5;color:var(--ink2)}
+.wp-hint .link{flex:none}
 .wp-lead{margin:0;font-size:var(--t-body);font-weight:600}
 .btn.primary.wp-go{display:flex;width:100%;min-height:56px;border-radius:16px;font-size:calc(17px*var(--tz));font-weight:600;margin:0 0 12px}
 .wp-book{display:flex;align-items:center;gap:14px}
@@ -248,6 +252,20 @@ details.fold.wp-stats>summary .wp-r{flex:1;min-width:0;text-align:right;font-siz
 .lk-opt span,.lk-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lk-list{display:grid;background:var(--paper);border-radius:12px}
 .lk-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lk-top{display:grid;gap:calc(8px*var(--d))}  /* the word, its picture or animation under it (51-lookup.js), its meaning */
+/* 查词's card reads from its left edge: the word card's centred parts (picture, roots, collocations and opposites) and
+   这条不对 too; the dictionary's roots one grey line as on a card's back (99-word-card.css), never the boxes of 听 */
+.lk-card .wroots,.lk-card .xtra-wrap{margin-left:0;margin-right:0;max-width:none;text-align:left}
+.lk-card .wpic{margin-left:0;margin-right:0}
+.lk-card .roots{display:block;text-align:left;color:var(--muted);font-size:var(--t-note);line-height:1.6}
+.lk-card .roots .root{display:inline;background:none;padding:0;border:0;font-size:inherit;color:inherit}
+.lk-card .roots .root+.root::before{content:' · '}
+.lk-card .roots .k{color:inherit;font-weight:400}
+.lk-card .mean-bad{justify-self:start}
+/* the phonetic and its 听 together: on a narrow column both go under the word, never the button alone on a line */
+.lk-pron{display:inline-flex;align-items:center;gap:10px;min-width:0;max-width:100%}
+.lk-pron .lk-ipa{min-width:0;overflow-wrap:anywhere}
+.lk-ex p{margin:0}
 .lk-hw{font-family:var(--serif);font-size:32px;line-height:1.15;word-break:break-word}
 .lk-ipa{color:var(--muted);font-family:var(--serif)}
 .lk-senses p{margin:2px 0}

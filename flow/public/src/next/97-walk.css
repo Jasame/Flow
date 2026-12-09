@@ -23,6 +23,7 @@
 .wk-chs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:100%}
 .wk-chs button{flex:1 1 0;min-width:76px;min-height:44px;padding:4px 8px;border:0;border-radius:12px;background:rgba(150,160,150,.14);color:inherit;font:inherit;font-size:var(--t-note);cursor:pointer}
 .wk-chs button.on{font-weight:700;background:rgba(150,160,150,.28)}
+.wk-main>.wk-new{margin-top:calc(14px*var(--d))}  /* in the player's block for a tablet's left column (99-zz-tablet.css); a phone's spacing as before */
 .wk-start .chips{justify-content:flex-start}
 .wk-more{gap:20px}
 .wk-more .link{min-height:44px}

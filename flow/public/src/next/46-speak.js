@@ -43,42 +43,70 @@
         <div class="chat-in"><textarea id="dlgText" rows="2" maxlength="480" lang="en" enterkeyhint="send" placeholder="${zhEn('用英文回答，或者点录音键说出来', 'Type or record in English')}"></textarea>${recBtn('dlgMic', '说出来')}<button class="btn primary" id="dlgSend" data-own-wait>发送</button></div>
         <div class="row between"><span class="tiny muted" id="dlgCount"></span><button class="btn small ghost" id="dlgEnd">结束并看反馈</button></div></div>
       <div class="dlg-go"><button class="btn primary block" id="dlgStart">开始对话</button></div><div id="dlgOut"></div><div id="histFold"></div></div>`;
-    historyFold(document.getElementById('histFold'), 'dialog', 'scene-' + sid);  // 之前练过 (86-history.js): under the main button, gone once the talk starts
+    const before0 = historyFold(document.getElementById('histFold'), 'dialog', 'scene-' + sid);  // 之前练过 (86-history.js): under the main button, gone once the talk starts
+    speakTablet(view, before0);  // a tablet: the whole screen, tasks and 用得上的说法 in a right column, the record key large (46-speak-tablet.js)
     view.querySelectorAll('[data-say]').forEach(b => b.onclick = () => TTS.say(b.dataset.say));
     const chat = view.querySelector('#chat');
     const bubble = (role, text, extra) => {
       chat.insertAdjacentHTML('beforeend', `<div class="msg ${role}"><div class="b" translate="no">${esc(text)}</div>${extra || ''}</div>`);
       const m = chat.lastElementChild; tapEach(m, '.b', role === 'me'); tapEach(m, '.fix', true);
       m.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
+      return m;
     };
+    // a line already on the page said again as the stream or the result has it (口语提速): the words tappable again
+    const setBubble = (m, text, mine) => { const b = m.querySelector('.b'); if (b.textContent === text) return; b.innerHTML = esc(text); tapEach(m, '.b', mine); };
     // 8 lines a round (output_service.DIALOG_LINES): then only 结束并看反馈, which the server takes whatever the length
     const FULL = 8, full = () => mine() >= FULL;
     const busy = on => { ['#dlgSend', '#dlgEnd', '#dlgMic', '#dlgText'].forEach(s => { const b = view.querySelector(s); if (b) b.disabled = (on && s !== '#dlgText') || (s !== '#dlgEnd' && full()); }); };  // the box only when the round is full
     const showInput = () => { const box = view.querySelector('#dlgIn'); if (box && !box.hidden) box.scrollIntoView({ block: 'end', behavior: REDUCED ? 'auto' : 'smooth' }); };
     const mine = () => hist.filter(h => h.role === 'me').length;
     let lastRid = '';  // the request id of the latest turn: the end's is the record's (改完再说一遍, 86-history.js)
-    async function turn(body) {
+    // on: the page takes the answer as it comes (口语提速, requestStream: heard / sentence / audio events, then the result); where the
+    // server or the browser has no stream the answer is whole and the same
+    async function turn(body, on) {
       busy(true);
-      try { return (await api('/api/next/dialog', { scenario: sid, history: hist, request_id: (lastRid = rid('sp')), ...body })).result; }
+      try {
+        const req = { scenario: sid, history: hist, request_id: (lastRid = rid('sp')), ...body };
+        return (on && !body.end ? await requestStream('/api/next/dialog', req, on) : await api('/api/next/dialog', req)).result;
+      }
       catch (e) { toast(e.message); return null; } finally { busy(false); }
     }
     view.querySelector('#dlgStart').onclick = async e => {
       if (!S.user) { needLogin('登录后可以和 AI 做情景对话。'); return; }
       const btn = e.currentTarget; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
       const before = document.getElementById('histFold'); if (before) before.remove();
-      const r = await turn({}); if (!r) { btn.disabled = false; btn.textContent = '开始对话'; return; }
-      btn.parentNode.remove();
-      chat.insertAdjacentHTML('beforeend', `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`);
-      bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
+      // 口语提速: a first-time opening is written to the page as it comes and its first sentence said at once (a kept one is one answer)
+      const live = { ai: null, texts: [], urls: [], next: 0, playing: false, done: false, sounded: false };
+      const pump = () => {
+        if (live.playing || !chat.isConnected) return;
+        const u = live.urls[live.next], t = live.texts[live.next];
+        if (u) { live.next++; live.playing = true; live.sounded = true; SV.playUrl(u, t || '', () => { live.playing = false; pump(); }, { title: '语流 · 口语情景' }); }
+        else if (t && live.done && live.sounded) { live.next++; live.playing = true; SV.say(t, () => { live.playing = false; pump(); }, { voice: live.voice, title: '语流 · 口语情景' }); }
+      };
+      const r = await turn({}, (name, d) => {
+        if (name === 'sentence') {
+          live.texts[d.i] = d.text; const line = live.texts.filter(Boolean).join(' ');
+          if (!live.ai) { btn.parentNode.remove(); live.ai = bubble('ai', line); } else live.ai.querySelector('.b').textContent = line;
+        } else if (name === 'audio') { live.urls[d.i] = d.url; pump(); }
+      });
+      if (!r) { if (live.ai) live.ai.remove(); if (!btn.isConnected) { chat.insertAdjacentElement('afterbegin', btn.parentNode || btn); } btn.disabled = false; btn.textContent = '开始对话'; return; }
+      live.done = true; live.voice = r.voice;
+      if (btn.isConnected) btn.parentNode.remove();
+      const note = `<div class="scene small">${r.scene ? `<span data-ex>${esc(r.scene)}</span>` : ''}${r.role ? zhEn(`（AI 扮演：${esc(r.role)}）`, ` (AI plays: ${esc(r.role)})`) : ''}</div>${TAP_NOTE}`;
+      if (live.ai) { live.ai.insertAdjacentHTML('beforebegin', note); live.ai.querySelector('.b').textContent = r.reply; }
+      else { chat.insertAdjacentHTML('beforeend', note); bubble('ai', r.reply); }
+      if (live.sounded) pump(); else speakReply(r.reply, r.voice);
+      hist.push({ role: 'ai', text: r.reply });
       view.querySelector('#dlgIn').hidden = false; showInput(); if (!TOUCH) view.querySelector('#dlgText').focus({ preventScroll: true });
     };
     // The AI's line in its role's voice (r.voice, scenarios.voice_for), which the server began making along with the reply
     // (声音接力), so it is usually there at once. SV.say waits for it with 「正在准备朗读…」 rather than switch to the browser
     // voice for being a few seconds late (the owner hears that as a robot); the browser voice only when the server cannot
     // give it, and one line says why. Played as SV plays (#78): Web Audio where it can, so an iPhone keeps the first word.
-    function speakReply(text, voice) {
-      if (!voice || !SV.on()) { TTS.say(text); return; }
-      SV.say(text, null, { voice, title: '语流 · 口语情景' });
+    function speakReply(text, voice, onstart) {
+      if (!voice || !SV.on()) { TTS.say(text); return false; }
+      SV.say(text, null, { voice, title: '语流 · 口语情景', onstart });
+      return true;
     }
     // 说完就显示进度: from the moment an answer is sent, a line at the end of the chat says what is happening and for how
     // long (the seconds are not read aloud); a recording that did not get through stays to be sent again, not said twice.
@@ -89,6 +117,7 @@
       const secs = el.querySelector('.secs'), timer = setInterval(() => { secs.textContent = Math.floor((Date.now() - t0) / 1000) + ' 秒'; }, 1000);
       chat.append(el); el.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' });
       return {
+        el,
         done() { clearInterval(timer); el.remove(); },
         failed(again) {
           clearInterval(timer);
@@ -99,13 +128,39 @@
     }
     async function send(text, blob) {
       if (full()) return;
-      const w = waiting(!!blob);
+      let w = waiting(!!blob);
+      const t0 = performance.now();
       let body;
       try { body = blob ? { audio: await MIC.payload(blob) } : { text }; } catch (e) { w.done(); toast(e.message); return; }
-      const r = await turn(body);
+      // 口语等待 (field_service.speak_wait): numbers only, from the answer sent to the AI's voice beginning
+      const live = { me: blob ? null : bubble('me', text), ai: null, texts: [], urls: [], next: 0, playing: false, firstAt: null, resultAt: 0, sounded: false };
+      if (live.me) live.me.after(w.el);  // typed: the line shows at once, the wait under it
+      const waitSent = (sound, server) => beacon('/api/next/speakwait', { mode: blob ? 'spoken' : 'typed', voice: server ? 'server' : 'browser', ai: Math.round(live.firstAt == null ? live.resultAt : live.firstAt), sound: sound == null ? null : Math.round(sound), total: Math.round(sound == null ? (live.firstAt == null ? live.resultAt : live.firstAt) : sound) });
+      const pump = () => {
+        if (live.playing) return;
+        const u = live.urls[live.next], i = live.next, text = live.texts[i];
+        // a sentence the server had not made when the result came (no audio event: it waits at most 12 s) is asked for the usual way
+        if (!u && live.done && text) { live.next++; live.playing = true; live.sounded = true; SV.say(text, () => { live.playing = false; pump(); }, { voice: live.voice, title: '语流 · 口语情景', onstart: i === 0 ? () => waitSent(performance.now() - t0, true) : null }); return; }
+        if (!u) return;
+        live.next++; live.playing = true; live.sounded = true;
+        SV.playUrl(u, text || '', () => { live.playing = false; pump(); }, { title: '语流 · 口语情景', onstart: i === 0 ? () => waitSent(performance.now() - t0, true) : null });
+      };
+      const on = (name, d) => {
+        if (name === 'heard' && blob && !live.me && d.text) { w.done(); live.me = bubble('me', d.text); w = waiting(false); live.me.after(w.el); }
+        else if (name === 'sentence' && typeof d.text === 'string') {
+          if (live.firstAt == null) live.firstAt = performance.now() - t0;
+          live.texts[d.i || 0] = d.text;
+          const all = live.texts.filter(Boolean).join(' ');
+          if (!live.ai) { w.done(); live.ai = bubble('ai', all); } else setBubble(live.ai, all, false);
+        } else if (name === 'audio' && typeof d.url === 'string') { live.urls[d.i || 0] = d.url; pump(); }
+      };
+      const r = await turn(body, on);
+      live.resultAt = performance.now() - t0;
       if (!r) {
-        if (blob) { w.failed(() => send('', blob)); return; }
-        w.done(); const box = view.querySelector('#dlgText'); if (box && !box.value) box.value = text;  // typed: back in the box
+        if (live.ai) live.ai.remove();
+        if (blob) { if (live.me) live.me.remove(); w.failed(() => send('', blob)); return; }
+        w.done(); if (live.me) live.me.remove();
+        const box = view.querySelector('#dlgText'); if (box && !box.value) box.value = text;  // typed: back in the box
         return;
       }
       w.done();
@@ -113,10 +168,16 @@
       // 按回答调难度 (scenarios.pace): the AI's next line follows this answer's length and mistakes; say so in one line
       const pace = r.pace === 'easier' ? '放慢了一点' : r.pace === 'harder' ? '加深了一点' : '';
       if (pace) paced[r.pace] += 1;
-      bubble('me', me, (r.correction ? `<div class="fix tiny"><del translate="no">${esc(r.correction.original)}</del> → <b translate="no">${esc(r.correction.better)}</b> <span class="muted" data-ex>${esc(r.correction.why)}</span></div>` : '')
+      const meExtra = ((r.correction ? `<div class="fix tiny"><del translate="no">${esc(r.correction.original)}</del> → <b translate="no">${esc(r.correction.better)}</b> <span class="muted" data-ex>${esc(r.correction.why)}</span></div>` : '')
         + (pace ? `<div class="pace tiny muted" data-pace="${r.pace}">↳ AI 按你的回答${pace}</div>` : ''));
+      if (live.me) { setBubble(live.me, me, true); live.me.insertAdjacentHTML('beforeend', meExtra); tapEach(live.me, '.fix', true); } else bubble('me', me, meExtra);
       hist.push({ role: 'me', text: me, ...(r.correction ? { fix: r.correction.original } : {}) });  // what was corrected: the summary does not praise it
-      bubble('ai', r.reply); speakReply(r.reply, r.voice); hist.push({ role: 'ai', text: r.reply });
+      if (live.ai) setBubble(live.ai, r.reply, false); else bubble('ai', r.reply);
+      hist.push({ role: 'ai', text: r.reply });
+      // the voice: the sentences the stream gave are playing (or played); otherwise now, as before
+      live.done = true; live.voice = r.voice;
+      if (live.texts.some(Boolean) && SV.on() && r.voice) pump();  // sentences came by stream: the ones still without a sound follow the others
+      else if (!live.sounded && !live.urls.length && !speakReply(r.reply, r.voice, () => waitSent(performance.now() - t0, true))) waitSent(null, false);
       const hint = view.querySelector('#dlgHint');
       hint.innerHTML = (r.hint ? esc('提示：' + r.hint) + zhEn('', ' ') : '') + (r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '');
       const sb = hint.querySelector('#dlgSay'); if (sb) sb.onclick = () => TTS.say(r.say);

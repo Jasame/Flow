@@ -39,6 +39,7 @@ other part's names. `20`–`24` are consecutive slices of `study()` (the four le
 | `44-easy.js` | 轻松读: easy texts a level down, reading speed, words read |
 | `45-confuse.js` | 词汇辨析: word groups Chinese speakers mix up, interleaved rounds |
 | `46-speak.js` | 口语路线: twelve role-play scenes with the AI |
+| `46-speak-tablet.js` | a scene on a tablet (`speakTablet`, called once by 46-speak.js): the whole screen, sideways a right column with the tasks, the hint and 用得上的说法, the record key large with the box behind 「打字」, space bar = record key |
 | `47-growth.js` | 我的进步: the month in one sentence, seven figures a row each, the three nearest milestones (the rest folded), the way to 周报 (`97-growth.css`) |
 | `48-radar.js` | 能力雷达: goals, the radar against them, the test hub and the reading/listening/speaking/writing checks; on a tablet three figures, the six skills a row each, since last time and the one button (`radarStats`, `radarSide`: drawn for every screen, shown by 99-zz-tablet-b5.css only) |
 | `49-guide.js` | 操作指南: the in-site guide (table of contents, search, PDF link), rendered from `public/guide/guide.md` by `user_guide.py` |
@@ -80,6 +81,7 @@ other part's names. `20`–`24` are consecutive slices of `study()` (the four le
 | `99-class.css` | 班级试用: what a teacher sees and not, the class found by its code, the teacher's summary page |
 | `99-privacy.css` | 年龄段: the three chips and the guardian's box |
 | `99-ai-mark.css` | the line under an AI score (`aiScoreNote`) and the heading rows the AI marks sat in; the marks themselves (`aiTag()`, `aiMark(note)`, `aiVoiceNote`, `aiPartner`, `aiBadge` in `00-head.js`) draw nothing in the test stage (2026-12-09) |
+| `99-zz-tablet-b4.css` | 考试做题 (one question at a time, `examPaged` in 42-exam.js), 雅思写作 (the box beside the chart, the criteria and the marking) and 口语情景 on a tablet: the shell's two widths only, nothing for phones or a mouse (tests/test_tablet_pages_b4.py); sorted before the last part |
 | `99-zz-tablet-b5.css` | 练习, 能力 and 我的 on a tablet (2026-12-09), inside the shell's two queries only (tests/test_tablet_b5.py): 练习 three tiles across and the groups in three columns sideways, two upright (`body.wide-practice`); 能力 the radar and three figures beside the six rows (`body.wide-radar`); 我的 the list on the left and the row tapped open on the right (`#mePane`). Outside the queries it only hides what is drawn for a tablet |
 | `99-zz-tablet.css` | the review on a tablet (touch, ≥ 700 × 600, 2026-12-09): the whole width is the three parts, an edge strip on each side, the part tapped flashes; sideways (≥ 960) the back is two columns (`tabSplit` in 60-review.js); key hints once a key is pressed; after every other sheet on purpose |
 | `99-tap.css` | last on purpose: `<select>` drawn by us, not the system (Safari ignored our height and colours), a 44×44 hit area for small buttons, chips, icon buttons, standalone links and fold titles (an invisible `::after`, the layout unchanged); no colours here, those are the palette's (UI audit, 2026-11-25) |

@@ -8,6 +8,7 @@
     '题型': 'Task type', '议论文': 'Essay', '图表': 'Chart or table', '折线图': 'Line graph', '柱状图': 'Bar chart', '饼图': 'Pie chart', '表格': 'Table',
     '至少 {n} 词': 'at least {1} words',
     // one question: the chart, the clock, the box
+    '批改看这四项': 'Marked on these four criteria',
     '数据为虚构，仅供练习。': 'The figures are made up, for practice only.', '看数字': 'See the numbers',
     '限时 {n} 分钟，写下第一个字开始计时': '{1} minutes; the clock starts with your first letter', '限时 {n} 分钟': '{1} minutes', '已用 {n}:{n}': 'used {1}:{2}', '超过 {n} 分钟了': 'over the {1} minutes',
     '至少 {n}': 'at least {1}',
@@ -20,5 +21,5 @@
     '第一稿 {n}–{n}': 'First draft {1}–{2}', '这一稿 {n}–{n}': 'this draft {1}–{2}',
     '第一稿指出的地方，这一稿改掉了 {n} 处': 'Of the points marked in the first draft, {1} {1|is|are} gone in this one', '四项': 'The 4 criteria', '每一项写的是：为什么不是更高一档。': 'Each says why it is not a band higher.',
     '你写到的数字': 'The figures you gave', '图里是 {n}': 'the chart has {1}',
-    '差得不多的算对。图里每个准确的数，在题目下面的「看数字」里。': 'Close is counted right. Every exact figure of the chart is under “See the numbers”, below the question.', '题目': 'Question',
+    '差得不多的算对。图里每个准确的数，在图下面的「看数字」里。': 'Close is counted right. Every exact figure of the chart is under “See the numbers”, below the chart.', '题目': 'Question',
   });

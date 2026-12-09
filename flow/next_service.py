@@ -1903,6 +1903,10 @@ def cards(c, uid, q='', page=1, per=30, f=''):
         rows = [r for r in rows if r['source'] != 'mistake']
     elif f in ('word', 'phrase'):
         rows = [r for r in rows if r['source'] != 'mistake' and (r['kind'] == 'word') == (f == 'word')]
+    elif f in ('new', 'learning', 'known'):  # 单词 on a tablet: 待学 / 在学 / 记得 (held 3 weeks, or marked 熟知: card_out's mastered)
+        import vocab_service as vs
+        held = lambda r: bool(r['known'] or (r['stability'] or 0) >= vs.MASTERED)
+        rows = [r for r in rows if r['source'] != 'mistake' and (held(r) if f == 'known' else not held(r) and (r['state'] == 'new') == (f == 'new'))]
     if q:
         ql = q.lower()
         rows = [r for r in rows if ql in r['text'].lower() or ql in r['meaning'].lower() or ql in r['context'].lower()]
@@ -2152,6 +2156,24 @@ def local_pron(raw_audio, text):
     return get
 
 
+def _local_early(get, sentence):
+    """口语提速: a page that reads the answer as events gets the local score the moment it is made ('local': the accuracy and
+    the sounds read wrong), before the AI's answer; nothing is sent when there is no local score or no event stream."""
+    import ai_stream
+    send = getattr(ai_stream.LOCAL, 'callback', None) if ai_stream.named() else None
+    if not (get and send):
+        return
+
+    def run():
+        try:
+            loc = local_summary(get())
+            if loc:
+                send({'event': 'local', 'data': {'total': loc['total'], 'bad': loc['bad'], 'sentence': sentence}})
+        except Exception:  # the AI's answer carries the score as before
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
 def local_summary(local):
     """What a result keeps of a local score (so 练习记录 shows the same later): the total and the sounds read wrong
     ({w, ph, heard}: the sentence's word, the phone, what it sounded like). None when there is no score."""
@@ -2218,6 +2240,7 @@ def shadow(c, uid, data):
     def invoke():
         if 'get' not in started:
             started['get'] = local_pron(raw_audio, sentence)
+            _local_early(started['get'], sentence)
         return request_model([{'role': 'system', 'content': system}, {'role': 'user', 'content': user}], audio=audio)
     level = (profile(c, uid) or {}).get('level') or 'B1'
     import sounds as snd

@@ -172,9 +172,26 @@ class ConsoleTests(Servers):
         self.assertEqual((g['kind_label'], g['page'], g['count'], g['platforms']), ('声音放不出来', '#/m/*/listen', 1, [['Android · 微信', 1]]))
         self.assertEqual(self.console('/errors', email='intern@example.com')[0], 403)
 
+    def test_speak_waits_are_numbers_only_and_the_console_shows_median_and_slowest_tenth(self):
+        for ai, sound in ((2000, 3000), (3000, 4000), (4000, 5000), (5000, 9000), (60000, 61000)):
+            self.assertEqual(self.post('/api/next/speakwait', {'mode': 'spoken', 'voice': 'server', 'ai': ai, 'sound': sound, 'total': sound})[0], 200)
+        self.post('/api/next/speakwait', {'mode': 'typed', 'voice': 'browser', 'ai': 900, 'sound': None, 'total': 900})
+        self.assertEqual(self.post('/api/next/speakwait', {'mode': 'shouting', 'ai': 1, 'total': 1})[0], 400)   # not a mode
+        self.assertEqual(self.post('/api/next/speakwait', {'mode': 'typed', 'ai': 'x', 'total': 1})[0], 400)    # not a number
+        with app.db() as c:
+            cols = {r[1] for r in c.execute('PRAGMA table_info(speak_waits)')}
+            self.assertFalse(cols & {'uid', 'user', 'text', 'ip'})  # numbers and the phone's family only
+        st, d = self.console('/speed', email='intern@example.com')
+        self.assertEqual(st, 200)
+        sp = d['speak']['modes']
+        self.assertEqual((sp['spoken']['turns'], sp['spoken']['ai']['p50'], sp['spoken']['total']['p90'], sp['typed']['turns'], sp['typed']['sound']['n']), (5, 4000, 61000, 1, 0))
+        self.assertTrue(d['speak']['daily'])
+
     def test_the_page_reports_and_the_console_has_the_tabs(self):
         js = (Path(app.ROOT) / 'public' / 'next.js').read_text(encoding='utf-8')
         for s in ("beacon('/api/next/issues'", "beacon('/api/next/opentime'", 'firstViewDrawn(); prefetchTabs();', "noteIssue('api'", "noteIssue('audio'", '}, true);'):
+            self.assertIn(s, js)
+        for s in ("beacon('/api/next/speakwait'",):
             self.assertIn(s, js)
         root = Path(app.ROOT).parent / 'xmc-admin'
         self.assertIn('data-tab="speed"', (root / 'index.html').read_text(encoding='utf-8'))

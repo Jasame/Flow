@@ -9,6 +9,7 @@ PATHS = {'/api/ai/help', '/api/chat', '/api/coach/chat', '/api/lab/feedback', '/
 # Accept: text/event-stream and FLOW_DIALOG_STREAM is on (unset: the 内测版 only). Its material dialogues and the
 # end-of-round summary stay one JSON answer, as does every request without the header.
 DIALOG = '/api/next/dialog'
+SHADOW = '/api/next/shadow'
 
 
 def dialog_on():
@@ -20,10 +21,13 @@ def dialog_on():
 
 def wants(path, accept, data):
     """Whether this request is answered as a stream (app.py): PATHS as before, and 情景对话 (its own branch in app.py,
-    with the other /api/next routes) when dialog_on() and the request is a scene's turn."""
+    with the other /api/next routes) when dialog_on() and the request is a scene's turn or a material dialogue's answer."""
     if accept != 'text/event-stream': return False
-    if path != DIALOG: return path in PATHS
-    return dialog_on() and isinstance(data, dict) and isinstance(data.get('scenario'), str) and not data.get('end')
+    if path not in (DIALOG, SHADOW): return path in PATHS
+    if path == SHADOW: return dialog_on() and isinstance(data, dict)  # 跟读: the local score first (next_service._local_early), then the result
+    if not (dialog_on() and isinstance(data, dict)) or data.get('end'): return False
+    # a scene's turn, and a material's dialogue from its first answer on (its opening stays whole)
+    return isinstance(data.get('scenario'), str) or (isinstance(data.get('pack'), str) and bool(data.get('history')))
 
 def events(response):
     """Bounded SSE parser, handles CRLF, multiline data, comments and Unicode."""

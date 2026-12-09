@@ -579,18 +579,57 @@ def word_image(c, r, meaning):
     if r['kind'] != 'word' or not images_on():
         return None
     norm = r['norm'] or ''
-    m = shown_media(norm)
-    if not m:
+    if not shown_media(norm):
         return None
     if r['source'] not in ('book', 'import'):
         entry = nx.dictionary().get(norm)
         if not entry or ' '.join((entry['meaning'] or '').split()) != ' '.join((meaning or '').split()):
             return None
+    return word_media(c, r['user_id'], norm)
+
+
+def word_media(c, uid, norm):
+    """{w, v, k} for a word's picture or animation as this learner sees it: on, the word in the index, not taken down in
+    the console, not marked 「这张图不合适」 by this learner (uid; none for a guest). None otherwise. A word card's back
+    (word_image, which first checks the card shows the dictionary's meaning) and 查词 (lookup_more)."""
+    if not images_on() or not isinstance(norm, str) or not norm:
+        return None
+    m = shown_media(norm)
+    if not m:
+        return None
     if c is not None and c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=? UNION ALL '
                                    'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
-                                   (norm, r['user_id'], norm)).fetchone():
+                                   (norm, uid or 0, norm)).fetchone():
         return None
     return {'w': norm, 'v': m[0], 'k': m[1]}
+
+
+def lookup_more(c, uid, lemma, held=False):
+    """What 查词 adds to a dictionary entry so it shows what a word card's back shows (A0 12-09): image (its picture or
+    animation, not while the meaning is being checked: the picture was checked against it), roots (the dictionary's),
+    more (词根 · 搭配 · 反义词, where word_more is on), extras (the checked AI 常用搭配和近义词, less this learner's
+    「这条不对」); signed in, image_marked and marked too, for 放回. Only the keys that have something."""
+    out = {}
+    img = None if held else word_media(c, uid, lemma)
+    if img:
+        out['image'] = img
+    rs = roots(lemma)
+    if rs:
+        out['roots'] = rs
+    m = word_more(lemma)
+    if m:
+        out['more'] = m
+    xs = extras(c, uid or 0, lemma)
+    if xs:
+        out['extras'] = xs
+    if uid and uid > 0:
+        im = image_marked(c, uid, lemma)
+        if im:
+            out['image_marked'] = im
+        mk = marked_extras(c, uid, lemma)
+        if mk:
+            out['marked'] = mk
+    return out
 
 
 def word_image_file(size, name, c=None):
@@ -1411,6 +1450,24 @@ def _skip_below(book, skip_rank):
     return 0 if book in BOOKS else (skip_rank or 0)
 
 
+def drop_skipped(c, uid):
+    """Words the plan skips now (a vocabulary test, or 跳过已认识的 turned back on) that it had already put in the queue
+    but that were never studied: taken out, as a change of book takes the old book's out, so the easy ones do not still
+    come up today (a learner, 12-09: 「有些超简单的可以不用再出现」). Words already studied stay in the reviews (each can
+    go with 太简单). The number taken out."""
+    p = plan(c, uid)
+    skip = _skip_below(p['book'], p.get('skip_rank')) if p else 0
+    if not skip:
+        return 0
+    gone = [r[0] for r in c.execute("SELECT id FROM next_cards WHERE user_id=? AND source='book' AND state='new' AND reps=0 "
+                                     'AND known=0 AND rank IS NOT NULL AND rank<=?', (uid, skip))]
+    for cid in gone:
+        c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (cid, uid))
+        c.execute('DELETE FROM next_cards WHERE id=?', (cid,))
+    drop_meets(c, uid, gone)
+    return len(gone)
+
+
 def _skipped(book, skip_rank, force=False):
     """How many words a plan leaves out (see _skip_below)."""
     skip = _skip_below(book, skip_rank)
@@ -1553,6 +1610,7 @@ def save_plan(c, uid, data):
         c.execute('UPDATE next_vocab_plans SET skip_rank=0 WHERE user_id=?', (uid,))
     elif data.get('skip_known') is True:
         c.execute('UPDATE next_vocab_plans SET skip_rank=test_skip WHERE user_id=?', (uid,))
+    drop_skipped(c, uid)
     c.commit()
     return overview(c, uid), 200
 
@@ -1616,6 +1674,7 @@ def score_test(c, uid, data):
     if uid:
         c.execute('UPDATE next_vocab_plans SET estimate=?, skip_rank=?, test_skip=?, suggest=?, updated=? WHERE user_id=?',
                   (estimate, skip_rank, skip_rank, suggest, time.time(), uid))
+        drop_skipped(c, uid)
         c.commit()
         ar = __import__('ability_radar')  # the vocabulary test is the radar's vocabulary assessment
         # kept with the result: a test taken before any word book is chosen is applied when one is (save_plan)

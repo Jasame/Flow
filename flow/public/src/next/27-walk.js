@@ -320,8 +320,9 @@
       if (all) this.place();
       if (all || box.dataset.k !== String(k)) {
         box.dataset.k = String(k);
-        box.querySelectorAll('[data-ch]').forEach(b => { const on = Number(b.dataset.ch) === k; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+        view.querySelectorAll('[data-ch]').forEach(b => { const on = Number(b.dataset.ch) === k; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
       }
+      walkWideDraw(!!all);
       const go = box.querySelector('#wkPlay');
       if (go && go.dataset.on !== String(this.playing())) {
         go.dataset.on = String(this.playing());
@@ -335,10 +336,61 @@
   WALK.sweep();  // a lesson past its date does not stay on the phone
 
   const walkTop = '<p class="wk-back"><a class="link" href="#/">← 今日</a></p><h1 class="h1">今天的随身听</h1>';
+  // 平板横放 (B8, 2026-12-09, the user's tablet design): the player's page in two columns, the chapters a list on the left and
+  // the player on the right (99-zz-tablet.css body.wide-walk); the other pages of 随身听 stay one column. route() takes it
+  // off again (clearWide).
+  function walkWide(on) { document.body.classList.toggle('wide-walk', on); }
+  // No empty space there (the user 12-09: 「尽量不要留空，要看着舒服协调」): the player's card reaches the bottom and holds what goes
+  // with what is said — a word's picture and one example (its card, asked once a lesson), the line before and after in a text —
+  // and 「接下来」, the next few words or lines: in the left column sideways, under the player upright (the tablet design's
+  // portrait). A phone does not ask or draw any of it. TOP_TABS and RAIL (02-shell.js) are the CSS's queries.
+  const walkRich = () => RAIL.matches || TOP_TABS.matches;
+  const WALK_CARDS = new Map();  // card id → the card, null while asked, false when there is none (offline, gone)
+  const walkLine = i => i.card ? (i.word || i.text || '') : i.own ? ((WALK.texts || {})[i.pack] || [])[i.i] || '' : i.text || i.word || '';
+  function walkSaid(t) {  // every word or line of the lesson in order, and the one being said at t (-1 before the first)
+    const all = [];
+    (WALK.s.data.chapters || []).filter(c => c.kind !== 'intro').forEach(c => (c.items || []).forEach(i => { if (!i.gap && (i.card || i.text || i.own || i.word)) all.push({ c, i }); }));
+    let at = -1; all.forEach((x, n) => { if (t >= x.i.start - 0.05) at = n; });
+    return { all, at };
+  }
+  function walkWideDraw(force) {
+    const ex = view.querySelector('#wkExtra'), nx = view.querySelector('#wkUpNext');  // (#wkNext is the card's 下一章节 key)
+    if (!ex || !nx || !walkRich() || !WALK.s) return;
+    const { all, at } = walkSaid(WALK.time()), cur = all[at], key = String(at);
+    const card = cur && cur.i.card ? WALK_CARDS.get(cur.i.card) : undefined;
+    if (!force && ex.dataset.at === key && ex.dataset.got === String(!!card)) return;
+    ex.dataset.at = key; ex.dataset.got = String(!!card);
+    const next = all.slice(at + 1).filter(x => walkLine(x.i)).slice(0, RAIL.matches ? 6 : 4);
+    nx.innerHTML = `<b class="small">接下来要听</b>${next.length ? `<ol>${next.map(x => x.i.card
+      ? `<li><b lang="en">${esc(walkLine(x.i))}</b><span class="tiny muted" data-zh>${esc(x.i.zh || '')}</span></li>`
+      : `<li><span class="wk-nl" lang="en">${esc(walkLine(x.i))}</span><span class="tiny muted">${esc(x.c.title || '')}</span></li>`).join('')}</ol>` : '<p class="small muted">这一节就快听完了。</p>'}`;
+    // sideways the list has the left column's height (99-zz-tablet.css contain:size): as many as fit, none cut in half
+    const ol = nx.querySelector('ol');
+    if (RAIL.matches) while (ol && ol.children.length > 1 && nx.scrollHeight > nx.clientHeight + 1) ol.lastElementChild.remove();
+    if (!cur) { ex.innerHTML = ''; return; }
+    if (cur.i.card) {
+      if (card === undefined) {
+        WALK_CARDS.set(cur.i.card, null);
+        api('/api/next/vocab/card?id=' + cur.i.card).then(d => { WALK_CARDS.set(cur.i.card, (d && d.card) || false); walkWideDraw(true); }, () => WALK_CARDS.set(cur.i.card, false));
+      }
+      const c = card || {}, p = c.kind === 'word' && c.image && picOn() ? c.image : null;
+      const e = c.context ? { text: c.context, form: c.text } : (c.examples || [])[0];
+      ex.innerHTML = (p ? `<img class="wk-pic" src="${picSrc(p, '512')}" width="512" height="512" alt="" decoding="async">` : '')
+        + (e && e.text ? `<p class="wk-ex" lang="en">${gapped(e.text, e.form || c.text || cur.i.word || '', true)}</p>${e.zh ? `<p class="tiny muted" data-zh>${esc(e.zh)}</p>` : ''}` : '');
+      return;
+    }
+    // a line of a text: the lines heard just before it (what comes next is in 「接下来」)
+    const lines = all.filter(x => x.c === cur.c), k = lines.indexOf(cur);
+    const back = lines.slice(Math.max(0, k - (RAIL.matches ? (innerHeight > 900 ? 3 : 2) : 1)), k).filter(x => walkLine(x.i));
+    ex.innerHTML = back.length ? `<div class="wk-ctx"><span class="tiny muted">刚才听的</span>${back.map(x => `<p lang="en">${esc(walkLine(x.i))}</p>`).join('')}</div>` : '';
+  }
+  // turned sideways or upright while it plays: drawn again for that shape
+  [RAIL, TOP_TABS].forEach(q => { const f = () => { if (parts()[0] === 'walk') WALK.draw(true); }; if (q.addEventListener) q.addEventListener('change', f); else if (q.addListener) q.addListener(f); });
   // The page: the lesson kept on this phone goes on where it stopped; else 10 or 20 minutes and 「开始」
   async function walkView(sub) {
     if (!phase1On()) { location.replace('#/'); return; }
     if (!S.user) {
+      walkWide(false);
       view.innerHTML = `${walkTop}<div class="card stack-s"><span>登录以后，语流把今天要复习的词和学过的课文拼成一节音频。</span><button class="btn primary" type="button" id="wkLogin">登录</button></div>`;
       view.querySelector('#wkLogin').onclick = () => openLogin('');
       WALK.gen++; WALK.drop();
@@ -362,6 +414,7 @@
   // fresh: 「换一节」, a new lesson rather than the one the server pinned for today
   function walkStart(fresh, said) {
     let minutes = load('flow-walk-minutes') === 20 ? 20 : 10;
+    walkWide(false);
     view.innerHTML = `${walkTop}
       <div id="wkToday"></div>
       <div class="card stack wk-start">
@@ -431,25 +484,29 @@
   function walkPlayerPage() {
     const s = WALK.s, d = s.data, list = WALK.chapters();
     const side = (id, label, path) => `<button class="wk-side" type="button" id="${id}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
+    walkWide(true);
     view.innerHTML = `${walkTop}
       <p class="small muted wk-sub">约 ${d.minutes || Math.round(d.duration / 60)} 分钟${s.saved ? ' · 已存到本机，没网也能听' : ''}</p>
-      <section class="card wk-card" id="walkPlayer" aria-label="播放器">
+      <div class="wk-main"><section class="card wk-card" id="walkPlayer" aria-label="播放器">
         <p class="tiny muted" id="wkHead"></p>
         <p class="wk-big" id="wkBig" data-zh></p>
         <p class="wk-small muted"><span id="wkSmall" data-zh></span> <span id="wkAi" hidden>${aiTag()}</span></p>
+        <div class="wk-extra" id="wkExtra"></div>
         <input class="wk-seek" id="wkSeek" type="range" min="0" max="${Math.round(d.duration)}" step="1" value="0" aria-label="播放进度">
         <div class="wk-times tiny muted"><span id="wkAt">0:00</span><span>${walkClock(d.duration)}</span></div>
         <div class="wk-keys">${side('wkPrev', '上一章节', '<path d="M7 6v12M19 6l-9 6 9 6z"/>')}<button class="wk-play" type="button" id="wkPlay"></button>${side('wkNext', '下一章节', '<path d="M17 6v12M5 6l9 6-9 6z"/>')}</div>
         <div class="wk-chs" role="group" aria-label="章节">${list.map((c, k) => `<button type="button" data-ch="${k}">${esc(c.title)}</button>`).join('')}</div>
         ${aiVoiceNote('AI 朗读', 'span')}
       </section>
-      <p class="small"><a class="link" href="#/walk/new" id="wkNew">换一节</a>${s.personal ? ' · <button class="link" type="button" id="wkFlag">这段不合适</button>' : ''}</p>`;
+      <nav class="wk-q" aria-label="章节">${list.map((c, k) => `<button type="button" data-ch="${k}"><span class="wk-qn">${k + 1}</span><span class="wk-qt"><b>${esc(c.title)}</b><span class="tiny muted">${walkClock(c.start)}</span></span></button>`).join('')}</nav>
+      <section class="wk-next" id="wkUpNext" aria-label="接下来要听"></section>
+      <p class="small wk-new"><a class="link" href="#/walk/new" id="wkNew">换一节</a>${s.personal ? ' · <button class="link" type="button" id="wkFlag">这段不合适</button>' : ''}</p></div>`;
     const box = view.querySelector('#walkPlayer'), seek = box.querySelector('#wkSeek');
     const fl = view.querySelector('#wkFlag'); if (fl) fl.onclick = () => walkFlag(s.personal.id, fl);
     box.querySelector('#wkPlay').onclick = () => WALK.toggle();
     box.querySelector('#wkPrev').onclick = () => WALK.step(-1);
     box.querySelector('#wkNext').onclick = () => WALK.step(1);
-    box.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { WALK.seek(WALK.chapters()[Number(b.dataset.ch)].start); WALK.play(); });
+    view.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => { WALK.seek(WALK.chapters()[Number(b.dataset.ch)].start); WALK.play(); });  // the card's row and a tablet's list
     seek.oninput = () => { seek.dataset.held = '1'; seek.style.setProperty('--at', `${seek.value / (d.duration || 1) * 100}%`); view.querySelector('#wkAt').textContent = walkClock(Number(seek.value)); };
     seek.onchange = () => { delete seek.dataset.held; view.querySelector('#wkAt').dataset.said = ''; WALK.seek(Number(seek.value)); };
     WALK.draw(true);
@@ -496,6 +553,7 @@
     const sentences = kind => (d.chapters || []).filter(c => c.kind === kind).flatMap(c => c.items || []).filter(i => i.pack).length;
     const lines = sentences('listen'), own = sentences('own'), words = count('card');
     const why = { no_zh: '没有中文释义', no_audio: '没有声音' };
+    walkWide(false);
     view.innerHTML = `<p class="wk-back"><a class="link" href="#/">← 今日</a></p><h1 class="h1">听完了</h1>
       <div class="card stack-s" id="wkEnd">
         <b>这一节 ${walkClock(d.duration)}${words ? ` · 单词 ${words} 个` : ''}${lines ? ` · 精听 ${lines} 句` : ''}${own ? ` · 导入的文章 ${own} 句` : ''}</b>
