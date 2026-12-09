@@ -118,6 +118,17 @@ def pic_entry(name):
     return _PIC_ENTRY['map'].get(name, name)
 
 
+def pic_entry_of(norm):
+    """The dictionary entry a card's norm is, the one its picture was drawn for: the norm itself, or the entry it spells
+    another way ('his her' is his/her, o'clock the dictionary's o''clock). None when the norm only folds onto another
+    entry's name: an imported she'll is not shell, carry on is not carry-on, so neither shows their picture."""
+    d = nx.dictionary()
+    if not norm or norm in d:
+        return norm or None
+    k = pic_entry(pic_name(norm))
+    return k if k in d and nx._norm(k.replace("''", "'")) == norm else None
+
+
 _BOOK = None
 _DATA = None
 _EX = None
@@ -606,11 +617,13 @@ def word_image(c, r, meaning):
     if r['kind'] not in PIC_KINDS or not images_on():
         return None
     norm = r['norm'] or ''
-    if not shown_media(norm):
+    key = pic_entry_of(norm)
+    if not key or not shown_media(norm):
         return None
-    if r['source'] not in ('book', 'import'):
-        entry = nx.dictionary().get(norm)
-        if not entry or ' '.join((entry['meaning'] or '').split()) != ' '.join((meaning or '').split()):
+    # a book's or an imported word card shows the dictionary's meaning (card_out puts it in); any other card only when
+    # its own meaning is the dictionary's — an imported phrase keeps the meaning it came with
+    if not (r['kind'] == 'word' and r['source'] in ('book', 'import')):
+        if ' '.join((nx.dictionary()[key]['meaning'] or '').split()) != ' '.join((meaning or '').split()):
             return None
     return word_media(c, r['user_id'], norm)
 
@@ -717,7 +730,7 @@ def unflag_image(c, uid, data):
 def image_marked(c, uid, norm):
     """{w, v} when this learner marked the word's picture 「这张图不合适」, else None: the word's details offer 放回, which
     takes the mark away, even after the picture was taken down for everyone or left the index (v is '' then)."""
-    if not images_on() or not norm:
+    if not images_on() or not pic_entry_of(norm):  # a norm that only folds onto another word's name: not its picture
         return None
     name = pic_name(norm)
     if not c.execute('SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, name)).fetchone():

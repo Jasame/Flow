@@ -73,7 +73,7 @@ class TileTests(unittest.TestCase):
         js = (SRC / '50-words.js').read_text(encoding='utf-8')
         f = js[js.index('  function rowTile(c) {'):]
         f = f[:f.index('\n  }\n') + 4]
-        prog = ('const esc = s => String(s), TILE_TONE = () => "wtx-o", picOn = () => false, picSrc = () => "";\n' + f +
+        prog = ('const esc = s => String(s), TILE_TONE = () => "wtx-o", picOn = () => false, picSrc = () => "", picOf = () => null;\n' + f +
                 f'\nconsole.log(JSON.stringify({json.dumps(cards)}.map(c => [...rowTile(c).matchAll(/<b>([^<]*)<\\/b>|wtx-one">([^<]*)</g)].map(m => m[1] || m[2]))));')
         return json.loads(subprocess.run(['node', '-e', prog], capture_output=True, text=True, check=True).stdout)
 

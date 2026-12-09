@@ -364,6 +364,41 @@ class PhraseNameTests(WordImageBase):
         self.assertIsNone(self.card(word='account for')['image'])
         self.assertIsNone(vs.word_image_file('512', 'account-for', self.c))
 
+    def test_a_card_that_only_folds_onto_another_name_shows_nothing(self):
+        # the names a card looks up come from what learners type too (review 12-09): an imported she'll is not shell,
+        # carry on is not carry-on, it's is not its — none shows that picture or offers 放回 for its mark
+        for n in ('shell', 'carry-on', 'take-out', 'well', 'its'):
+            self.add_picture(n)
+        vs.import_words(self.c, 1, {'text': "she'll\ncarry on\ntake out\nwe'll\nit's\nshell"})
+        for norm in ("she'll", 'carry on', 'take out', "we'll", "it's"):
+            self.assertIsNone(self.card(word=norm)['image'], norm)
+        self.assertEqual(self.card(word='shell')['image']['w'], 'shell')  # the word itself keeps it
+        vs.flag_image(self.c, 1, {'w': 'shell', 'why': 'wrong'})
+        cid = self.c.execute("SELECT id FROM next_cards WHERE user_id=1 AND norm=?", ("she'll",)).fetchone()[0]
+        self.assertIsNone(vs.detail(self.c, 1, cid)[0]['image_marked'])
+        self.assertIsNotNone(vs.image_marked(self.c, 1, 'shell'))
+
+    def test_an_imported_phrase_keeps_its_own_meaning_so_no_picture_until_it_is_the_dictionarys(self):
+        self.add_picture('account-for')
+        vs.import_words(self.c, 1, {'text': 'account for'})
+        r = self.c.execute("SELECT * FROM next_cards WHERE user_id=1 AND norm='account for'").fetchone()
+        self.assertEqual((r['kind'], r['source']), ('phrase', 'import'))
+        out = self.card(word='account for')
+        self.assertIsNone(out['image'], out['meaning'])  # the card does not show the dictionary's meaning
+        self.c.execute('UPDATE next_cards SET meaning=? WHERE id=?', (nx.dictionary()['account for']['meaning'], r['id'])); self.c.commit()
+        self.assertEqual(self.card(word='account for')['image']['w'], 'account-for')
+
+    def test_entries_spelled_another_way_find_their_picture(self):
+        # his/her saved is 'his her'; o'clock saved is o'clock while the dictionary has o''clock: both are that entry
+        for n in ('his-her', 'oclock'):
+            self.add_picture(n)
+        for text, key, name in (('his/her', 'his/her', 'his-her'), ("o'clock", "o''clock", 'oclock')):
+            cid = nx.save_card(self.c, 1, {'text': text})[0]['card']['id']
+            self.c.execute('UPDATE next_cards SET meaning=? WHERE id=?', (nx.dictionary()[key]['meaning'], cid)); self.c.commit()
+            norm = self.c.execute('SELECT norm FROM next_cards WHERE id=?', (cid,)).fetchone()[0]
+            self.assertEqual(vs.pic_entry_of(norm), key, text)
+            self.assertEqual(self.card(word=norm)['image']['w'], name, text)
+
     def test_a_sentence_card_never_shows_one(self):
         self.add_picture('i-like-it-very-much-indeed-today')
         nx.save_card(self.c, 1, {'text': 'I like it very much indeed today'})
