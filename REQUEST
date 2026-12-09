@@ -1,3 +1,3 @@
-e879ee48aa1b98452cc06fb0e3b735b0a49867c7 aa3b22ea00b43f5c40304b81541d49c2e4bec5e3e25f820e29896eacab5af542 e2e light ref=build-0161b89e6fcc tag=b296 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
-# b296 main: Merge pull request #803 from Jasame/tablet-b5 = build of 0161b89e6fcc
+a83ee2bafeae4dfa07aeda9bdafb4bd2c915c32e ebac1aec0aa8f1cab91ec54ea95d1fdad423d26c21d92a8701852461edaa6f5b e2e ref=build-7ed713a6d59f tag=b297 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
+# b297 main: Merge pull request #809 from Jasame/b7-shadow-local-grace = build of 7ed713a6d59f
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
