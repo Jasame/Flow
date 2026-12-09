@@ -1,3 +1,3 @@
-f6c64fc1de79be6ff8393a0977db653751261c0a fdf18706683a0eac647cb0bfe3b0193cce963f142d9d3c255a77c7195b6d1077 e2e light ref=build-66314ca6c611 tag=b267 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
-# b267 main: Merge pull request #743 from Jasame/ai-label-off = build of 66314ca6c611
+80dbccd33ff908461e8228fff36a53931ab22cbc 814460493eda28f7e72df5b3f1baa28830c1846d9ff87c2c1c995375ff18af91 e2e light ref=build-bc0886300523 tag=b268 tools=3cb6d80bdb76868a9f7041a8f5e0677e4caf9704954aaaaa82338a57dc5da4f4
+# b268 main: Merge pull request #745 from Jasame/word-images-prod = build of bc0886300523
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
