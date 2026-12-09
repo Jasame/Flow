@@ -112,6 +112,22 @@ class RoutingTests(unittest.TestCase):
         _, models, _ = self.ask({'flow-audio-omni-flash': '{"ok": 1}'}, kind='next-shadow', audio=WEBM, env=beta)
         self.assertEqual(models, ['flow-audio-omni-flash'])  # 跟读 needs the sound, on 内测版 too
 
+    def test_a_stalled_write_down_gives_up_within_seconds_and_omni_hears_it(self):
+        # B7 2026-12-09 b282: one Omni write-down stalled the full 25 s, the learner waited 29 s
+        beta = {'FLOW_CHANNEL': 'beta', 'FLOW_ASR_AI_MODEL': ''}
+        urlopen, sent = gateway({'flow-audio-omni-flash': [TimeoutError('timed out'), '{"heard": "Hi.", "reply": "Hello."}']})
+        limits = []
+        def timed(req, timeout=None):
+            limits.append(timeout)
+            return urlopen(req, timeout)
+        with patch.dict(os.environ, {**ENV, **beta}), patch('urllib.request.urlopen', timed), ai_routes.task('next-dialog'), patch('time.sleep'):
+            outp = cs.request_model([{'role': 'user', 'content': 'Reply.'}], audio=WEBM)
+        self.assertEqual([b['model'] for b in sent], ['flow-audio-omni-flash', 'flow-audio-omni-flash'])
+        self.assertEqual(sent[0]['messages'][-1]['content'][-1]['text'], 'Write down what is said.')  # the write-down that stalled
+        self.assertEqual(limits[0], 4)  # no byte for 4 s = stalled, not 25
+        self.assertEqual(limits[1], 25)   # Omni hearing it itself keeps its own limit
+        self.assertEqual(cs.write_down_limit({'data': 'A' * 160000}), 1.5 * 120000 / 4000)  # ~30 s of opus: 45 s
+
     def test_shadowing_has_no_text_backup_it_needs_the_sound(self):
         with self.assertRaises(urllib.error.HTTPError):
             self.ask({'flow-audio-omni-flash': [down(502), down(502)]}, kind='next-shadow', audio=WEBM)
