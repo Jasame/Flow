@@ -109,7 +109,7 @@
     '留言会给语流的管理员看，不显示你的名字。标了以后这条不再给你看，在这个词的详情里可以放回。': "Flow's admins see your note, without your name. Once marked, you won't see it again; you can put it back in this word's details.",
     '已标为不对：「{x}」不再给你看': "Marked wrong: you won't see “{1}” again",
     '已放回': 'Put back', '放回': 'Put back', '放回 {x}': 'Put back {1}',
-    // 单词插图 (the 内测版, 50-words.js picHTML / picBad)
+    // 单词插图 (50-words.js picHTML / picBad / picNudgeHTML)
     '单词记不住？试试打开单词插图': 'Words not sticking? Try turning on word pictures', '打开': 'Turn on', '不再提示': "Don't show again",
     '已打开单词插图': 'Word pictures turned on',
     '这张图不合适': 'Picture not right', '这张图哪里不合适？': "What's wrong with this picture?", '画的不是这个词': "It doesn't show this word",
