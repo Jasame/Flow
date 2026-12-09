@@ -366,8 +366,9 @@
       view.querySelectorAll('#sayW, .review .tapsay').forEach(b => { b.onclick = () => CLIP.word(c); });
     }
     function answerHTML() {
-      if (!detailed()) return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}
-        ${c.meaning ? `<div class="mean-a" data-zh>${meanAiHTML(c, true)}</div>` : heldHTML(c)}${rootsHTML(c)}${examplesHTML({ ...c, examples: (c.examples || []).slice(0, 2) })}`;
+      // 简洁: a word without a picture or an animation gets more of its roots and a few collocations in that room
+      if (!detailed()) { const pic = picHTML(c); return `${wordHTML()}${pic || picNudgeHTML(c, wrongHere)}
+        ${c.meaning ? `<div class="mean-a" data-zh>${meanAiHTML(c, true)}</div>` : heldHTML(c)}${wordRootsHTML(c, !pic)}${examplesHTML({ ...c, examples: (c.examples || []).slice(0, 2) })}${pic ? '' : moreHTML(c, 2, false, true)}`; }
       // 详细 (B9's sheet, words-modes/): the meaning by part of speech, the roots, the examples as many as 简洁 shows (two)
       // and the rest one tap away, the confusable group (词汇辨析) with how to tell them apart, a grey line of how well it is held
       const senses = s => s.split(/；|;/).map(x => x.trim()).filter(Boolean);
@@ -375,10 +376,10 @@
       const pos = senses(c.meaning || '').map((x, k) => { const m = x.match(/^([a-z]+\.)\s*(.*)$/), t = k === aiN - 1 ? ' ' + aiTag() : '';
         return m ? `<b>${esc(m[1])}</b><span>${esc(m[2])}${t}</span>` : `<span class="all">${esc(x)}${t}</span>`; }).join('');  // a grid: the 词性 column as wide as its widest (B9, r36 audit)
       const g = (c.confuse || [])[0], n = (c.context ? 1 : 0) + (c.examples || []).length, open = 2;
-      return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}${pos ? `<div class="mean-a mean-pos" data-zh>${pos}</div>` : heldHTML(c)}${rootsHTML(c)}
+      return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}${pos ? `<div class="mean-a mean-pos" data-zh>${pos}</div>` : heldHTML(c)}${wordRootsHTML(c, true)}
         <div class="ex-wrap${n > open ? ' fold' : ''}">${examplesHTML(c)}${n > open ? `<button class="ex-more" type="button" id="exMore">再看 ${n - open} 句 ⌄</button>` : ''}</div>
         ${g ? `<details class="conf-wrap"><summary class="conf-line"><span>易混：${g.words.map(w => `<b>${esc(w)}</b>`).join(' / ')}</span><span class="how">怎么区分 ›</span></summary><p class="small" data-zh>${esc(g.how)}</p></details>` : ''}
-        ${extrasHTML(c)}
+        ${moreHTML(c, 3, true)}${extrasHTML(c)}
         <div class="mem-line">${esc(memLine())}</div>`;
     }
     // 简洁 / 详细 for this card (KNOW.view): words only, new words and reviews apart; the switch at the top changes it for

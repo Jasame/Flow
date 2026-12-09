@@ -652,6 +652,69 @@ class ListenFieldTests(Db):
             self.assertFalse([s for s in p['steps'] if 'listen' in s])
 
 
+class MainLineTests(Db):
+    """今天这一件: the day as four steps, from what the plan already knows."""
+
+    def setUp(self):
+        super().setUp()
+        self.flag = patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}); self.flag.start()
+        nx.phase1_use('')
+
+    def tearDown(self):
+        self.flag.stop(); nx.phase1_use('')
+        super().tearDown()
+
+    def line(self, c, minutes=15):
+        return self.path(c, minutes)['line']
+
+    def test_four_steps_in_a_fixed_order_and_the_text_is_one_text(self):
+        with app.db() as c:
+            line = self.line(c)
+            self.assertEqual([s['key'] for s in line['steps']], ['review', 'read', 'listen', 'speak'])
+            self.assertEqual(line['next'], 'review' if not line['steps'][0]['state'] == 'done' else 'read')
+            read, listen, speak = (next(s for s in line['steps'] if s['key'] == k) for k in ('read', 'listen', 'speak'))
+            self.assertEqual(read['href'].split('/')[2], listen['href'].split('/')[2])  # ② and ③ are the same text
+            self.assertEqual(speak['href'], '#/two/' + read['href'].split('/')[2])
+            self.assertFalse(line['done'])
+
+    def test_each_step_is_done_by_what_the_learner_did_and_only_then(self):
+        with app.db() as c:
+            line = self.line(c)
+            pid = next(s for s in line['steps'] if s['key'] == 'read')['href'].split('/')[2]
+            for step in ('listen',):
+                c.execute('INSERT INTO next_progress VALUES(?,?,?,?)', (self.uid, pid, step, time.time()))
+            c.commit()
+            state = {s['key']: s['state'] for s in self.line(c)['steps']}
+            self.assertEqual((state['listen'], state['read']), ('done', 'todo'))
+            c.execute('INSERT INTO next_progress VALUES(?,?,?,?)', (self.uid, pid, 'check', time.time()))
+            c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,created) VALUES(?,'speaking','two',0.8,?)", (self.uid, time.time()))
+            c.commit()
+            line = self.line(c)
+            self.assertEqual({s['key']: s['state'] for s in line['steps']}['read'], 'done')
+            self.assertEqual({s['key']: s['state'] for s in line['steps']}['speak'], 'done')
+
+    def test_listening_to_the_text_in_the_player_is_heard_not_done(self):
+        import relisten_service as rl
+        with app.db() as c:
+            pid = next(s for s in self.line(c)['steps'] if s['key'] == 'listen')['href'].split('/')[2]
+            rl.heard_record(c, self.uid, {'lesson': 'lesson-line-0001', 'items': [{'kind': 'listen', 'pack': pid, 'count': 1, 'seconds': 60}]})
+            self.assertEqual(next(s for s in self.line(c)['steps'] if s['key'] == 'listen')['state'], 'heard')
+
+    def test_the_first_week_shows_only_the_main_line(self):
+        with app.db() as c:
+            self.assertEqual(self.line(c)['stage'], 'first-week')
+            c.execute('UPDATE next_profiles SET created=? WHERE user_id=?', (time.time() - 10 * 86400, self.uid))
+            for k in range(3):
+                c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,created) VALUES(?,'speaking','retell',0.8,?)", (self.uid, time.time() - (k + 1) * 86400))
+            c.commit()
+            self.assertEqual(self.line(c)['stage'], 'regular')
+
+    def test_without_the_switch_there_is_no_line_and_the_plan_is_as_before(self):
+        with app.db() as c, patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            self.assertNotIn('line', self.path(c, 15))
+
+
 class PageTests(unittest.TestCase):
     def test_the_page_shows_must_extra_this_weeks_task_and_the_over_line(self):
         for s in ('还有时间的话', '本周任务', 'tp-extra', 'tp-week', 'tp-over', '剩下的可以留到明天', 'must_minutes', 'left_minutes', 'tp-back', '欢迎回来', '之后几天慢慢补上',
