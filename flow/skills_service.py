@@ -289,6 +289,13 @@ LISTEN_LENGTHS = (10, 20)  # a 随身听 lesson, in minutes (listen_mix)
 FIRST_WEEK_DAYS = 7  # 今天这一件: only the main line while the account is younger than this many days
 
 
+def _again_today(c, uid, now, start):
+    """Words answered today that are due again within the day in their learning steps (minutes apart): 再练一遍, not new work."""
+    import vocab_service as vs
+    return c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND state IN ('learning','relearning') AND " + vs.WORDS
+                     + ' AND due<=? AND last>=?', (uid, now, start)).fetchone()[0]
+
+
 def _line(c, uid, now, steps, pick, done_steps, today_kinds, prof, counts):
     """今天这一件 (blueprint/b1-today-one.md; the 内测版 only): the day as four steps in a fixed order, 复习到期的词 → 读一篇
     → 听「今天这篇」 → 开口说两句, each read from what the plan already knows (nothing here is a new record):
@@ -318,7 +325,8 @@ def _line(c, uid, now, steps, pick, done_steps, today_kinds, prof, counts):
         if _two_ready():
             out.append({'key': 'speak', 'title': '开口说两句', 'sub': '听两句，用一句话回答', 'href': f'#/two/{pid}', 'minutes': 3, 'state': 'done' if 'two' in today_kinds else 'todo'})
     open_ = [x for x in out if x['state'] != 'done' and x['state'] != 'skipped']
-    return {'steps': out, 'next': open_[0]['key'] if open_ else None, 'done': bool(out) and not open_,
+    # again: today's words that came back in their learning steps (daily_path), offered once the day is done as 再练一遍
+    return {'steps': out, 'next': open_[0]['key'] if open_ else None, 'done': bool(out) and not open_, 'again': counts.get('again') or 0,
             'minutes_left': sum(x['minutes'] for x in open_), 'stage': 'first-week' if young else 'regular'}
 
 
@@ -373,6 +381,18 @@ def daily_path(c, uid, home, now=None):
     # words day holds two days' share (B2: the use day between), the use day the usual one, for those who want it.
     cap = tb.TABLE[5]['words'] * (1 if use_day else 2) if five else b['words']
     n = vs.counts(c, uid, now, cap=cap) if 'cap' in inspect.signature(vs.counts).parameters else vs.counts(c, uid, now)
+    # 再练一遍 (A0 2026-12-09, a learner on 语流: 「学完再点学习的时候会重复上次的」): a word answered today comes back
+    # minutes later in its learning steps (fsrs LEARNING_STEPS / RELEARNING_STEPS; vocab_service.DUE_TODAY counts it),
+    # which reopened the words step, and the day, after it was done: 继续 led to the same words again. Those words are
+    # the day's 'again' (再练一遍今天的词, the learner's choice) and never what holds the step open; the words page and
+    # its queue are unchanged.
+    again = _again_today(c, uid, now, start)
+    if again and n['due']:
+        fresh = max(0, vs._reviews_due(c, uid, now) - again)
+        if fresh < n['due']:
+            n = {**n, 'due': fresh}
+            n['minutes'] = vs.minutes_for(n['due'], n['new'], vs.answer_seconds(c, uid, now)) if n['due'] + n['new'] else 0
+    n = {**n, 'again': again}
     pick = (home.get('today') or [None])[0]
     # The material studied today stays "today's" even after it is finished (the recommendations move on).
     # Today's steps, a text studied again included (progress_service.steps_since: next_progress keeps the first time only).
@@ -445,7 +465,7 @@ def daily_path(c, uid, home, now=None):
                 or ('复习到期的词，再学新词' if n['new'] and n['due'] else '')) if todo else '今天的都完成了')
         if back and cu and todo:
             title = f"单词：先复习最容易忘的 {n['due']} 个"  # the first day's share of the backlog
-        add({'key': 'review', 'title': title, 'sub': sub, 'href': '#/review', 'done': not todo}, n['minutes'] if todo else 0, ('words',), 0,
+        add({'key': 'review', 'title': title, 'sub': sub, 'href': '#/review', 'done': not todo, 'again': n['again']}, n['minutes'] if todo else 0, ('words',), 0,
             must=None if use_day and not back else True)  # a use day: words under 还有时间的话
     if minutes >= 10:
         # 复听 (relisten_service): a text from a few days ago heard again without the words, before today's new one
