@@ -95,7 +95,10 @@ def schema(c):
     CREATE INDEX IF NOT EXISTS ai_calls_ts ON ai_calls(ts);''')
     # first_ms (口语提速, 2026-12-09): ms to the first streamed token, on the paths that stream; NULL elsewhere
     if 'first_ms' not in {r[1] for r in c.execute('PRAGMA table_info(ai_calls)')}:
-        c.execute('ALTER TABLE ai_calls ADD COLUMN first_ms INTEGER')
+        try:
+            c.execute('ALTER TABLE ai_calls ADD COLUMN first_ms INTEGER')
+        except sqlite3.OperationalError:  # another process added it first (duplicate column)
+            pass
 
 
 # ---------- which task is calling ----------

@@ -54,6 +54,10 @@ def emit(event):
 def named():
     """The page reads named events (DialogTransport): output_service.dialog sends heard / sentence / audio itself."""
     return bool(getattr(LOCAL,'named',False)) and active()
+def release():
+    """The model is done: the learner's AI queue place (ai_jobs) is given up before the stream's last waits (app.py)."""
+    done=getattr(LOCAL,'release',None);LOCAL.release=None
+    if done:done()
 
 @contextmanager
 def watch(callback):
@@ -155,9 +159,10 @@ class DialogTransport(Transport):
         self.clean=clean or (lambda s:s)
         super().__init__(handler,path)
     def frame(self,text):
+        data=text.encode('utf-8',errors='replace')  # a lone surrogate is a '?', never taken for a closed connection
         with self.lock:
             if self.closed:return
-            try:self.handler.wfile.write(text.encode());self.handler.wfile.flush()
+            try:self.handler.wfile.write(data);self.handler.wfile.flush()
             except (OSError,ValueError):self.closed=True
     def write(self,event):
         if isinstance(event,dict) and isinstance(event.get('event'),str):
@@ -168,3 +173,5 @@ class DialogTransport(Transport):
         self.stop.set()
         if status==200:self.write({'event':'result','data':obj})
         else:self.write({'event':'error','data':{**(obj if isinstance(obj,dict) else {}),'status':status}})
+        with self.lock:self.closed=True  # result or error is the last event: a voice made later is not sent
+

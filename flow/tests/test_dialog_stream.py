@@ -230,7 +230,8 @@ class DialogStream(unittest.TestCase):
         with patch('chat_service.request_model', side_effect=model):
             self.turn('prompt-req-0001'); self.turn('prompt-req-0002', text='A latte, please.')
         for (system, user), audio in zip(model.calls, (True, False)):
-            for rule in ('1–2 句', '不超过 20 个英文词', '第一句不超过 10 个词', '用一个追问结束', '先接住对方刚说的内容', '一次只问一个问题', '不纠错'):
+            for rule in ('1–2 句', '不超过 20 个英文词', '第一句不超过 10 个词', '用一个追问结束', '情景任务已经完成，就自然地收尾', '先接住对方刚说的内容',
+                         '一次只问一个问题', '不纠错'):
                 self.assertIn(rule, system['content'])
             self.assertIn('先 heard，再 reply' if audio else '先 reply', user['content'])
             self.assertIn('然后才是 correction、hint、say', user['content'])
@@ -238,6 +239,73 @@ class DialogStream(unittest.TestCase):
             if audio:
                 self.assertLess(u.index('"heard"'), u.index('"reply"'))
             self.assertLess(u.index('"reply"'), u.index('"correction"'))
+
+    # ---------- after the independent review ----------
+    def test_an_escaped_emoji_is_one_character_and_the_turn_still_ends_with_its_result(self):
+        answer = json.dumps({**TURN, 'reply': 'Nice \U0001F600. Ok?'})  # ensure_ascii: the emoji as a \\ud83d\\ude00 pair
+        model = Model(self, [answer])
+        with patch('chat_service.request_model', side_effect=model):
+            st, _, body = self.turn('emoji-req-00001')
+        ev = self.events(body)
+        self.assertEqual(st, 200); self.assertEqual(ev[-1][0], 'result')
+        self.assertEqual([d['text'] for n, d in ev if n == 'sentence'], ['Nice \U0001F600.', 'Ok?'])
+        self.assertEqual(ev[-1][1]['result']['reply'], 'Nice \U0001F600. Ok?'); self.assertEqual(len(model.calls), 1)
+        for k in range(len(answer) + 1):  # never half a pair, whatever the cut
+            v, _ = out.field(answer[:k], 'reply')
+            (v or '').encode('utf-8')
+
+    def test_a_service_failure_after_a_sentence_is_filled_without_asking_again(self):
+        def broken(msgs, audio=None):
+            __import__('ai_routes').CTX.last_service = 'audio'  # Omni answered nothing heard: a Shape if asked to convert
+            ai_stream.partial('{"reply":"Sure thing. Hot or')
+            broken.n += 1
+            raise TimeoutError('late')
+        broken.n = 0
+        with patch('chat_service.request_model', side_effect=broken):
+            _, _, body = self.turn('broke-req-00001')
+        ev = self.events(body)
+        self.assertEqual(broken.n, 1)
+        r = ev[-1][1]['result']
+        self.assertEqual((r['reply'], r['correction'], r['hint'], r['say']), ('Sure thing.', None, '', ''))
+
+    def test_the_learners_next_ai_request_does_not_wait_for_the_voices(self):
+        go, asked = threading.Event(), threading.Event()
+
+        class Slow:
+            def join(self, timeout=None):
+                asked.set(); go.wait(timeout)
+
+        def start(uid, text, voice, wait=False, done=None):
+            self.spoken.append((text, voice)); return Slow()
+        firsts = []
+        with patch('tts_service.start', side_effect=start), patch('chat_service.request_model', side_effect=Model(self, [TURN, TURN])):
+            t = threading.Thread(target=lambda: firsts.append(self.turn('wait-req-00001'))); t.start()
+            self.assertTrue(asked.wait(10))  # the first turn is waiting for its voices
+            began = time.monotonic()
+            st, hd, body = self.turn('wait-req-00002', accept=None)
+            self.assertEqual(st, 200, body); self.assertLess(time.monotonic() - began, 3)
+            self.assertTrue(t.is_alive()); go.set(); t.join(10)
+        self.assertEqual(self.events(firsts[0][2])[-1][0], 'result')
+        self.assertEqual(out._Turn.WAIT, 4)
+
+
+class Transport(unittest.TestCase):
+    def test_nothing_after_the_result_and_a_lone_surrogate_is_no_closed_socket(self):
+        class Handler:
+            wfile = io.BytesIO(); close_connection = False
+            def send_response(self, *a): pass
+            def headers_common(self, *a): pass
+            def send_header(self, *a): pass
+            def end_headers(self): pass
+        h = Handler()
+        t = ai_stream.DialogTransport(h, '/api/next/dialog')
+        t.write({'event': 'sentence', 'data': {'i': 0, 'text': 'Bad \ud83d half.'}})
+        self.assertFalse(t.closed)
+        t.finish({'result': {'reply': 'Bad half.'}}, 200)
+        t.write({'event': 'audio', 'data': {'i': 0, 'url': '/audio/tts/us-f/late.mp3'}})
+        text = h.wfile.getvalue().decode()
+        self.assertIn('event: result', text); self.assertNotIn('late.mp3', text)
+        self.assertEqual(text.rstrip().split('\n\n')[-1].split('\n')[0], 'event: result')
 
 
 class Sentences(unittest.TestCase):
@@ -286,6 +354,23 @@ class FirstToken(unittest.TestCase):
             self.assertIsNone(c.execute('SELECT first_ms FROM ai_calls ORDER BY id DESC LIMIT 1').fetchone()[0])
         with app.db() as c:  # the column is added to an existing table once
             __import__('ai_routes').schema(c); __import__('ai_routes').schema(c)
+
+        class Racing:  # another process added the column between the look and the ALTER
+            def __init__(self, c): self.c = c
+            def executescript(self, q): return self.c.executescript(q)
+            def execute(self, q, *a): return iter(()) if q.startswith('PRAGMA') else self.c.execute(q, *a)
+        with app.db() as c:
+            __import__('ai_routes').schema(Racing(c))
+
+    def test_the_written_down_fallback_records_the_text_models_first_token(self):
+        seen = {}
+        def write_down(audio):
+            chat_service.INFO.first = time.monotonic(); return 'hello there'
+        def text(msgs, model, extra=None):
+            seen['first'] = hasattr(chat_service.INFO, 'first'); return '{}', 'stop'
+        with patch('chat_service.write_down', side_effect=write_down), patch('chat_service._request_text_service', side_effect=text):
+            chat_service._request_heard_then_text([{'role': 'user', 'content': 'x'}], {}, 'm')
+        self.assertEqual(seen, {'first': False})
 
 
 if __name__ == '__main__':

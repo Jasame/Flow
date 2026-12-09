@@ -454,6 +454,7 @@ def _request_heard_then_text(messages,audio,model):
  """The audio route failed: write the recording down (transcribe), then ask the text model with what was said in
  place of the recording. The task's prompt asks for what was heard; the transcript is that."""
  heard=write_down(audio)
+ INFO.__dict__.pop('first',None)  # first_ms on this row: the text model's first token, not the transcription's
  if not heard:raise ValueError('Empty model reply')  # nothing said: the text model would only guess
  msgs=[dict(m) for m in messages]
  last=next(i for i in range(len(msgs)-1,-1,-1) if msgs[i].get('role')=='user')

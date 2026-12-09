@@ -672,7 +672,7 @@ class Handler(BaseHTTPRequestHandler):
     self.ai_transport.stop.set()
     import ai_stream
     ai_stream.LOCAL.callback=None
-    ai_stream.LOCAL.named=False
+    ai_stream.LOCAL.named=False;ai_stream.LOCAL.release=None
  def post(self):
   length=int(self.headers.get('Content-Length',0))
   # /api/feedback: up to three screenshots shrunk on the phone, sent as base64; under nginx's 3 MB (client_max_body_size 3m)
@@ -735,6 +735,10 @@ class Handler(BaseHTTPRequestHandler):
     if ai_stream.wants(path,self.headers.get('Accept'),data):  # 情景对话 as named events (heard, sentence, audio, result)
      self.ai_transport=ai_stream.DialogTransport(self,path,public_text)
      ai_stream.LOCAL.callback=self.ai_transport.write;ai_stream.LOCAL.structured=True;ai_stream.LOCAL.named=True
+     def release(handler=self):
+      import ai_jobs
+      ai_jobs.leave(getattr(handler,'ai_ticket',None));handler.ai_ticket=None  # do_POST's finally then leaves nothing
+     ai_stream.LOCAL.release=release
     result=next_service.post(c,u['id'],path,data)
     return self.send(*result) if result is not None else self.send({'error':'接口不存在'},404)
   if path==meeting.FIRST_TASK:
