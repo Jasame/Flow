@@ -1,10 +1,29 @@
 """Request-local real model deltas; previews never count as validated learning evidence."""
-import json, threading, time
+import json, os, threading, time
 from contextlib import contextmanager
 
 LOCAL = threading.local()
 PATHS = {'/api/ai/help', '/api/chat', '/api/coach/chat', '/api/lab/feedback', '/api/lab/audio',
          '/api/lab/generate', '/api/vocab/feedback', '/api/vocab/explain', '/api/vocab/generate', '/api/reference/generate', '/api/manage/generate'}
+# 口语提速 (2026-12-09): 情景对话 answers a scene's turn as named events (DialogTransport) when the page asks with
+# Accept: text/event-stream and FLOW_DIALOG_STREAM is on (unset: the 内测版 only). Its material dialogues and the
+# end-of-round summary stay one JSON answer, as does every request without the header.
+DIALOG = '/api/next/dialog'
+
+
+def dialog_on():
+    v = os.getenv('FLOW_DIALOG_STREAM', '').strip().lower()
+    if v in ('on', '1', 'true', 'yes'): return True
+    if v in ('off', '0', 'false', 'no'): return False
+    return __import__('next_service')._beta()
+
+
+def wants(path, accept, data):
+    """Whether this request is answered as a stream (app.py): PATHS as before, and 情景对话 (its own branch in app.py,
+    with the other /api/next routes) when dialog_on() and the request is a scene's turn."""
+    if accept != 'text/event-stream': return False
+    if path != DIALOG: return path in PATHS
+    return dialog_on() and isinstance(data, dict) and isinstance(data.get('scenario'), str) and not data.get('end')
 
 def events(response):
     """Bounded SSE parser, handles CRLF, multiline data, comments and Unicode."""
@@ -32,6 +51,20 @@ def active(): return bool(getattr(LOCAL,'callback',None))
 def emit(event):
     callback=getattr(LOCAL,'callback',None)
     if callback: callback(event)
+def named():
+    """The page reads named events (DialogTransport): output_service.dialog sends heard / sentence / audio itself."""
+    return bool(getattr(LOCAL,'named',False)) and active()
+
+@contextmanager
+def watch(callback):
+    """callback(raw) with the model's whole answer so far, at each delta of a streamed call (chat_service). Server side
+    only: never written to a page (output_service.dialog cuts the reply into sentences from it)."""
+    old=getattr(LOCAL,'raw',None);LOCAL.raw=callback
+    try: yield
+    finally: LOCAL.raw=old
+def partial(raw):
+    callback=getattr(LOCAL,'raw',None)
+    if callback: callback(raw)
 
 def preview(raw, structured=True):
     if not structured:return raw
@@ -112,3 +145,26 @@ class Transport:
             self.write({'type':'heartbeat','elapsed':round(time.monotonic()-self.start)})
     def finish(self,obj,status):
         self.stop.set();self.write({'type':'result','status':status,'data':obj})
+
+
+class DialogTransport(Transport):
+    """/api/next/dialog as named SSE events: heard, sentence, audio (sent by output_service.dialog through emit with
+    {'event': name, 'data': {...}}), then result (the same JSON the page gets without the header) or error. Previews and
+    status lines are not sent; a comment line keeps the connection open while the model hears the recording."""
+    def __init__(self,handler,path,clean=None):
+        self.clean=clean or (lambda s:s)
+        super().__init__(handler,path)
+    def frame(self,text):
+        with self.lock:
+            if self.closed:return
+            try:self.handler.wfile.write(text.encode());self.handler.wfile.flush()
+            except (OSError,ValueError):self.closed=True
+    def write(self,event):
+        if isinstance(event,dict) and isinstance(event.get('event'),str):
+            self.frame('event: '+event['event']+'\ndata: '+self.clean(json.dumps(event.get('data') or {},ensure_ascii=False))+'\n\n')
+    def heartbeat(self):
+        while not self.stop.wait(5):self.frame(': ping\n\n')
+    def finish(self,obj,status):
+        self.stop.set()
+        if status==200:self.write({'event':'result','data':obj})
+        else:self.write({'event':'error','data':{**(obj if isinstance(obj,dict) else {}),'status':status}})

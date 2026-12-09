@@ -262,6 +262,11 @@ def asr_model():
 
 
 INFO=__import__('threading').local()  # the last call's usage and answering model (ai_routes.record)
+
+
+def first():
+ """The first streamed token of this attempt: ai_calls.first_ms (口语提速, 2026-12-09). A time only, never text."""
+ if not hasattr(INFO,'first'):INFO.first=time.monotonic()
 MAIN_ONLY=__import__('threading').local()
 
 
@@ -331,9 +336,10 @@ def _request_audio_service(messages,audio,model):
     delta=(choice.get('delta') or {}).get('content') or ''
     if delta:
      if not isinstance(delta,str):raise ValueError('Invalid model delta')
-     reply+=delta
+     reply+=delta;first()
      if len(reply)>20000:raise ValueError('Model response too long')
      if ai_stream.active():ai_stream.emit({'type':'preview','text':ai_stream.preview(reply,getattr(ai_stream.LOCAL,'structured',True)),'characters':len(reply)})
+     ai_stream.partial(reply)
     if choice.get('finish_reason') is not None:reason=choice['finish_reason']
  if not reply.strip():raise ValueError('Empty model reply')
  if reason not in (None,'stop'):raise ValueError('Model stream not complete')
@@ -435,7 +441,7 @@ def transcribe(audio,words=None):
     if ai_routes.usage_of(chunk):INFO.usage=ai_routes.usage_of(chunk)
     for choice in chunk.get('choices') or []:
      d=(choice.get('delta') or {}).get('content') or ''
-     if isinstance(d,str):text+=d
+     if isinstance(d,str) and d:text+=d;first()
      if len(text)>4000:raise ValueError('Transcript too long')
  except Exception as exc:
   ai_routes.record('asr',model,started,SAID,None,dict(INFO.__dict__),exc)
@@ -529,9 +535,10 @@ def _openai_compatible(endpoint,key,model,messages,audio,grounding,extra=None,ti
     choice=choices[0];delta=choice.get('delta',{}).get('content','')
     if delta:
      if not isinstance(delta,str):raise ValueError('Invalid model delta')
-     reply+=delta
+     reply+=delta;first()
      if len(reply)>20000:raise ValueError('Model response too long')
      ai_stream.emit({'type':'preview','text':ai_stream.preview(reply,getattr(ai_stream.LOCAL,'structured',True)),'characters':len(reply)})
+     ai_stream.partial(reply)
     if choice.get('finish_reason') is not None:
      reason=choice['finish_reason'];break
    if not reason or reason not in ('stop','length','max_tokens','content_filter') or not reply.strip():raise ValueError('Incomplete model stream')
