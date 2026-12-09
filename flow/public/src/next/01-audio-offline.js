@@ -187,6 +187,14 @@
       if (!el) { el = document.createElement('div'); el.id = 'svWait'; el.className = 'sv-wait'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
       el.textContent = text; el.hidden = false;
     },
+    // A sentence the server has already made (口语提速: the dialog stream gives its address): played the way say() plays it
+    playUrl(u, text, onend, o) {
+      o = o || {};
+      const t = ++TTS.token; if (TTS.ok) speechSynthesis.cancel();
+      this.note(''); if (o.onstart) o.onstart();
+      CLIP.play(u, 0, 1e6, text, () => { this.active = false; if (onend) onend(); }, null, { url: u, from: 0, to: Infinity, title: o.title ? zhEn(o.title) : zhEn('语流', 'Flow'), rate: o.rate });
+      this.active = true; TTS.token = t;
+    },
     async say(text, onend, o) {
       o = o || {};
       const t = ++TTS.token; if (TTS.ok) speechSynthesis.cancel();

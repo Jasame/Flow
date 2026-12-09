@@ -3465,7 +3465,7 @@ def listen_speak_run(pw):
                     pg.press('#ieText', 'Enter')
                 else:
                     pg.click('#ieSend')
-                pg.wait_for_function(f"document.querySelectorAll('#chat .msg.me').length >= {k + 1}", timeout=8000)
+                pg.wait_for_function(f"document.querySelectorAll('#chat .msg.me').length >= {k + 1} && !document.querySelector('#chat .dlg-wait')", timeout=8000)
                 if k == 0:
                     q = pg.evaluate("() => [document.querySelectorAll('#chat .msg.ai').length, !!document.querySelector('#chat .msg.me details.better'), document.querySelector('#ieQn').textContent]")
                     check(dev, 'Part 1: the examiner asks the next question; a better way to say it is folded', q[0] == 2 and q[1] and '第 2 / 4 题' in q[2], q)
@@ -3546,11 +3546,35 @@ def listen_speak_run(pw):
             sl = p3.evaluate("() => [document.querySelector('#chat .msg.me .pace').dataset.pace, document.querySelector('#chat .msg.me .pace').textContent, (document.querySelector('#dlgHint .say-line b') || {}).textContent || '']")
             check(dev, '口语情景: a one-word answer slows the AI down, says so, and offers a sentence to use', sl[0] == 'easier' and '放慢' in sl[1] and len(sl[2].split()) >= 3, sl)
             p3.fill('#dlgText', 'I usually take the early train, so I want headphones that block the engine noise.'); p3.click('#dlgSend')
-            p3.wait_for_function("document.querySelectorAll('#chat .msg.me').length >= 2", timeout=8000)
+            p3.wait_for_function("document.querySelectorAll('#chat .msg.me').length >= 2 && !document.querySelector('#chat .dlg-wait')", timeout=8000)
             pc = p3.evaluate("() => [...document.querySelectorAll('#chat .msg.me')].map(m => (m.querySelector('.pace') || {dataset: {}}).dataset.pace || '')")
             check(dev, '口语情景: a long, correct answer makes the AI go deeper', pc == ['easier', 'harder'], pc)
             p3.wait_for_timeout(1500)
             ww = [json.loads(x) for x in waits if x]
+            if size == 'phone' and src:  # 口语提速: the same turn as a stream (heard of nothing for a typed line; sentences, an audio address, the result)
+                def sse(route):
+                    rq = route.request; data = rq.post_data_json or {}
+                    if 'text/event-stream' not in (rq.headers.get('accept') or '') or not data.get('history') or data.get('end'):
+                        route.continue_(); return
+                    ev = lambda n, d: f'event: {n}\ndata: {json.dumps(d)}\n\n'
+                    full = {'result': {'heard': data.get('text') or '', 'reply': 'Sure, one tea. Anything else for you?', 'voice': 'us-f', 'pace': 'same',
+                            'correction': {'original': 'I want tea', 'better': 'I would like a tea', 'why': 'politer'}, 'hint': 'Say what else you want.', 'say': ''},
+                            'remaining': 9, 'request_id': data.get('request_id')}
+                    route.fulfill(status=200, content_type='text/event-stream', headers={'Cache-Control': 'no-cache'},
+                                  body=ev('sentence', {'i': 0, 'text': 'Sure, one tea.'}) + ev('audio', {'i': 0, 'url': '/audio/' + src[0]}) +
+                                       ev('sentence', {'i': 1, 'text': 'Anything else for you?'}) + ev('result', full))
+                p3.route('**/api/next/dialog', sse)
+                n0, w0 = len(p3.query_selector_all('#chat .msg.ai')), len(waits)
+                p3.fill('#dlgText', 'I want tea'); p3.click('#dlgSend')
+                p3.wait_for_function(f"document.querySelectorAll('#chat .msg.ai').length > {n0} && document.querySelector('#chat .msg.ai:last-child .b') && document.querySelector('#chat .msg.ai:last-child .b').textContent.includes('Anything else')", timeout=8000)
+                p3.wait_for_timeout(1200)
+                st = p3.evaluate("() => { const m = [...document.querySelectorAll('#chat .msg')]; const me = m.filter(x => x.classList.contains('me')).pop(), ai = m.filter(x => x.classList.contains('ai')).pop(); return {ai: ai.querySelector('.b').textContent, fix: !!me.querySelector('.fix'), n: document.querySelectorAll('#chat .msg.ai').length, wait: !!document.querySelector('.dlg-wait'), hint: document.getElementById('dlgHint').textContent}; }")
+                check(dev, '口语提速: a streamed turn shows the sentences as one AI line with the correction, nothing left waiting, and the hint',
+                      st['ai'] == 'Sure, one tea. Anything else for you?' and st['fix'] and st['n'] == n0 + 1 and not st['wait'] and 'Say what else' in st['hint'], st)
+                new = [json.loads(x) for x in waits[w0:] if x]
+                check(dev, '口语提速: its wait is recorded once, the voice began from the stream\'s address', len(new) == 1 and new[0]['voice'] == 'server' and new[0]['sound'] is not None, new)
+                p3.unroute('**/api/next/dialog', sse)
+
             check(dev, '口语等待: each typed turn sends numbers only (mode, voice, ai, sound, total), nothing of what was said',
                   len(ww) >= 2 and all(set(x) == {'mode', 'voice', 'ai', 'sound', 'total'} and x['mode'] == 'typed' and x['total'] >= x['ai'] >= 0 for x in ww), ww)
             l3 = p3.evaluate(LAYOUT_JS, touch); check(dev, '口语情景 with pace notes: no sideways scroll', l3['overflow'] <= 1, f"{l3['overflow']}px {l3['wide']}")
@@ -3562,7 +3586,7 @@ def listen_speak_run(pw):
                 p3.fill('#dlgText', 'And a small croissant, please.'); p3.click('#dlgSend')
                 p3.wait_for_selector('#chat .dlg-wait', timeout=3000); p3.wait_for_timeout(1300)
                 wt = p3.text_content('#chat .dlg-wait') or ''
-                p3.wait_for_function("document.querySelectorAll('#chat .msg.me').length >= 3", timeout=8000)
+                p3.wait_for_function("document.querySelectorAll('#chat .msg.me').length >= 3 && !document.querySelector('#chat .dlg-wait')", timeout=8000)
                 check(dev, '口语情景: while the reply is on its way, a line says so with the seconds, gone when it comes',
                       '对方正在回' in wt and '1 秒' in wt and not p3.query_selector('#chat .dlg-wait'), wt)
                 p3.evaluate('window.__slow = false')
@@ -3603,7 +3627,7 @@ def listen_speak_run(pw):
                 p5.click('#dlgStart'); p5.wait_for_selector('#chat .msg.ai', timeout=8000)
                 for k in range(8):
                     p5.fill('#dlgText', f'This is my answer number {k + 1}, and I would like to say a little more.'); p5.click('#dlgSend')
-                    p5.wait_for_function(f"document.querySelectorAll('#chat .msg.me').length >= {k + 1} && !document.getElementById('dlgEnd').disabled", timeout=12000)
+                    p5.wait_for_function(f"document.querySelectorAll('#chat .msg.me').length >= {k + 1} && !document.querySelector('#chat .dlg-wait') && !document.getElementById('dlgEnd').disabled", timeout=12000)
                 full = p5.evaluate(FULL_JS)
                 check(dev, f'{start}: 8 lines fill the round: the box, 发送 and the mic stop, 「{label}」 stays, a line says so',
                       full['send'] and full['box'] and full['mic'] and not full['end'] and '说满 8 句' in (full['count'] + full['hint']), full)
@@ -7374,7 +7398,7 @@ def english_speak_walk(pw, dev):
         for n in range(1, 5):
             pg.wait_for_selector('#ieSend:not([disabled])')
             pg.fill('#ieText', 'I usually make coffee first, because it wakes me up.'); pg.click('#ieSend')
-            pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d" % n, timeout=15000)
+            pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d && !document.querySelector('.dlg-wait')" % n, timeout=15000)
         pg.wait_for_selector('.ielts-fb', timeout=15000)
         pg.evaluate("document.querySelectorAll('#view details').forEach(d => { d.open = true; })"); state(pg, 'IELTS Part 1 feedback')
         go(pg, '#/speak/ielts/p2-skill'); pg.click('#p2Start'); pg.wait_for_selector('#micGo'); state(pg, 'the microphone sheet')
@@ -7419,7 +7443,7 @@ def english_speak_walk(pw, dev):
         for n in range(1, 9):
             res = turn if n % 2 else {**turn, 'correction': None, 'hint': 'Say if it is to go.', 'say': '' if n == 2 else turn['say'], 'pace': 'harder'}
             pg.route('**/api/next/dialog', answer(res))
-            pg.fill('#dlgText', 'Small one.'); pg.click('#dlgSend'); pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d" % n)
+            pg.fill('#dlgText', 'Small one.'); pg.click('#dlgSend'); pg.wait_for_function("document.querySelectorAll('.msg.me').length >= %d && !document.querySelector('.dlg-wait')" % n)
             pg.unroute('**/api/next/dialog')
             if n in (1, 2, 5, 8):
                 pg.wait_for_timeout(2500 if n == 8 else 0); state(pg, f'a scene, line {n}')

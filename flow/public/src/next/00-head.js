@@ -116,6 +116,52 @@
     }
     return { j, t };
   }
+  // A POST the server may answer as a stream of events (口语提速, 2026-12-09: /api/next/dialog on a scene, FLOW_DIALOG_STREAM):
+  // `event: heard|sentence|audio|result|error` + `data: {json}`, each call of on(name, data) as it arrives; resolves to the
+  // result's JSON ({result, remaining, request_id}, the same as api() gives). Where the browser cannot read a stream, the server
+  // answers with plain JSON (switch off or an old server), a stream breaks before its result, or the first answer is an error:
+  // the same request goes again as an ordinary one (same request_id: the server gives a kept answer again, no second charge).
+  const CAN_STREAM = typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined' && typeof fetch === 'function';
+  async function requestStream(path, body, on) {
+    if (!CAN_STREAM) return (await request(path, body)).j;
+    await DATA.ready;
+    const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'flow', Accept: 'text/event-stream' };
+    if (uiLang() === 'en') headers['X-Flow-Lang'] = 'en';
+    if (S.csrf) headers['X-CSRF-Token'] = S.csrf;
+    let r;
+    try { r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify(body) }); }
+    catch (x) { return (await request(path, body)).j; }
+    const type = r.headers.get('Content-Type') || '';
+    if (!r.ok) return (await request(path, body)).j;  // the usual error handling (sign-in, 429, …)
+    if (!/text\/event-stream/.test(type) || !r.body) {
+      const t = await r.text().catch(() => ''); let j = null; try { j = JSON.parse(t); } catch (x) { /* not JSON */ }
+      if (j && j.result) { dataForget(); return j; }
+      return (await request(path, body)).j;
+    }
+    let result = null, failed = null;
+    try {
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      const take = chunk => {
+        let name = 'message', data = '';
+        chunk.split('\n').forEach(line => { if (line.startsWith('event:')) name = line.slice(6).trim(); else if (line.startsWith('data:')) data += line.slice(5).trim(); });
+        if (!data) return;
+        let d; try { d = JSON.parse(data); } catch (x) { return; }
+        if (name === 'result') result = d; else if (name === 'error') failed = d;
+        try { on(name, d); } catch (x) { /* the page must not stop the stream */ }
+      };
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (value) buf += dec.decode(value, { stream: !done });
+        let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) { take(buf.slice(0, k)); buf = buf.slice(k + 2); }
+        if (done) { if (buf.trim()) take(buf); break; }
+      }
+    } catch (x) { /* broken: below */ }
+    if (result) { dataForget(); return result; }
+    if (failed) { const e = new Error(failed.error || '服务暂时有点忙，请稍后重试'); e.status = failed.status; throw e; }
+    return (await request(path, body)).j;
+  }
   // Reading goes through the data layer (05-data.js: shared, kept a short while, preloaded). Sending waits until the
   // server has said who is signed in (the page may first be drawn from the copy kept on the phone), and empties the
   // data layer's memory, since what was sent may change what the pages show.
