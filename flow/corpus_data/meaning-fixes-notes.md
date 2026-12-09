@@ -146,3 +146,4 @@ python3 tools/audit_meanings.py --min-rank 0        # 连最常用的 150 个词
 - 没收的 7 条（词性写法不合规矩：non、pre、mega、thy、whichever、his/her、bring about）保留原释义，留给下一轮手改。
 - 没核出结论的 40 个词见 meaning-unverified.txt，页面上显示「释义核对中」（#779）。
 - 补核（B7，每次一个词、两个模型、分歧再复判）：没核出结论的 40 个词和词性不合规的 7 条全部有了结论，改 22 个、保留 25 个；词性只用规定的词性表（non、pre、mega、thy、whichever、bring about 已改，his/her 本来就是 pron.）。frigidity 无害义放前面。所以「释义核对中」的名单不用填了（#779 关掉）。
+- 12-09 晚（B2，A0 让查缩写和「公司」排第一的义项）：ms 已是「女士」（0f624afa，r43 起两个站都是）；常用缩写（pm、ie、etc、ad、pc、tv、ok、vs、mr、mrs、atm、cd、dvd 等）首义都对。按首义是公司、组织、品牌筛词书里的词，只有 dairy 把「牛奶公司」排在第一，改成乳制品在前。原始的 ecdict-flow.json 不改（ECDICT 原文）；读释义要用 nx.dictionary() 或 dictionary-flow.json，不要直接读 ecdict-flow.json。

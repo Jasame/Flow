@@ -565,13 +565,19 @@
   // 单词动画 (the 内测版, the owner 12-09 「放进内测版试」): k 'anim', in the picture's place and before it; the drawing
   // stops on its telling frame with the system's 减少动态效果 (asked here: inside an <img> the drawing's own rule is not
   // always told), and in the list it is always still.
+  // A picture's name (A0 12-09): lower case, a space or a slash a hyphen, an apostrophe dropped — account for →
+  // account-for, his/her → his-her, o'clock → oclock. vocab_service.pic_name is the same rule and sends p.w so already;
+  // applied again here (it changes nothing then) so a card kept from before still asks for the right file.
+  const picFile = s => String(s || '').toLowerCase().replace(/[ \/]/g, '-').replace(/['\u2019]/g, '');
+  // the cards that show one: words, and phrases (2 to 6 words: ice cream, account for; vocab_service.PIC_KINDS)
+  const picOf = c => c && (c.kind === 'word' || c.kind === 'phrase') && c.image;
   const picSrc = (p, size) => p.k === 'anim'
-    ? `/img/words-anim/${encodeURIComponent(p.w)}.svg?v=${encodeURIComponent(p.v)}${size === 'thumb' || matchMedia('(prefers-reduced-motion: reduce)').matches ? '&still=1' : ''}`
-    : `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
+    ? `/img/words-anim/${encodeURIComponent(picFile(p.w))}.svg?v=${encodeURIComponent(p.v)}${size === 'thumb' || matchMedia('(prefers-reduced-motion: reduce)').matches ? '&still=1' : ''}`
+    : `/img/words/${size}/${encodeURIComponent(picFile(p.w))}.webp?v=${encodeURIComponent(p.v)}`;
   // Small first, then big (A0 12-09 「图片和动画提速」): the list's small one (most often already here) fills the place at
   // once, scaled up, and the 512 one takes it over when it has come (bindPic) — no blank and nothing moving.
   function picHTML(c) {
-    const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
+    const p = picOf(c); if (!p || !picOn()) return '';
     // an animation has no smaller file (its still frame is the same drawing): it comes alone
     const lo = p.k === 'anim' ? '' : `<img class="wpic-lo" src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" aria-hidden="true" decoding="async">`;
     return `<figure class="wpic"><span class="wpic-box">${lo}` +
@@ -593,7 +599,7 @@
     return 'wtx-o';
   };
   function rowTile(c) {
-    const p = c && c.kind === 'word' && c.image;
+    const p = picOf(c);
     if (p && picOn()) {
       return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="44" height="44" alt="" loading="lazy" decoding="async" draggable="false">${p.k === 'anim' ? '<i class="wplay" aria-hidden="true"></i>' : ''}</span>`;
     }
@@ -619,7 +625,7 @@
   const picWarmed = new Set(), picWarmKeep = [];
   function picWarm(cards) {
     if (!picOn() || PRELOAD.frugal()) return;
-    const ps = cards.map(c => c && c.kind === 'word' && c.image).filter(Boolean);
+    const ps = cards.map(picOf).filter(Boolean);
     ['thumb', '512'].forEach(size => ps.forEach(p => {
       if (size === 'thumb' && p.k === 'anim') return;  // no smaller file (picHTML)
       const u = picSrc(p, size); if (picWarmed.has(u)) return; picWarmed.add(u);
@@ -633,7 +639,7 @@
   const PIC_NUDGE = { at: 'flow-pic-nudge-at', off: 'flow-pic-nudge-off', gap: 7 * 864e5 };
   let picNudgeCard = null;
   function picNudgeHTML(c, missed) {
-    if (!missed || !c || c.kind !== 'word' || !c.image || !picHere() || picOn()) return '';
+    if (!missed || !picOf(c) || !picHere() || picOn()) return '';
     let at = 0;
     try {
       if (localStorage.getItem(PIC_NUDGE.off) === '1') return '';
