@@ -2352,3 +2352,10 @@
   - #800 口语提速: 情景对话的开场白也边写边显示、第一句先出声（听和说）
 - 自检：DEPLOYED，装了 12 个文件（0 个新的）；e2e 176/176，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48336198637
+
+### b287 · 2026-12-09 23:42
+- main `cb01098`，构建 `e098379`
+- 新合并的 PR（自 b286 起）：
+  - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48339443344
