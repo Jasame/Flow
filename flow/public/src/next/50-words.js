@@ -595,10 +595,15 @@
       return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="44" height="44" alt="" loading="lazy" decoding="async" draggable="false">${p.k === 'anim' ? '<i class="wplay" aria-hidden="true"></i>' : ''}</span>`;
     }
     let roots = (c && Array.isArray(c.tile_roots) ? c.tile_roots : []).filter(x => typeof x === 'string' && x).slice(0, 2);
-    // never the word cut in two (volunt / eer read as a broken word, A0 12-09): a short word whole on one line, a long
-    // one its longest piece alone
+    // never the word cut in two (volunt / eer read as a broken word, A0 12-09): a word of up to 6 letters whole on one
+    // line (7 at the small size is wider than the square: command, 50 px), a longer one its longest piece when that is
+    // a root's length (up to 5: dead, count), otherwise its first two letters, as tools/build_tile_roots.py decides
+    // (volunt, nounce, stinct are the word with letters chopped off)
     const low = String((c && c.text) || '').toLowerCase();
-    if (roots.length > 1 && roots.join('').toLowerCase() === low) roots = [low.length <= 7 ? low : roots.reduce((a, b) => b.length > a.length ? b : a)];
+    if (roots.length > 1 && roots.join('').toLowerCase() === low) {
+      const long = roots.reduce((a, b) => b.length > a.length ? b : a);
+      roots = low.length <= 6 ? [low] : long.length <= 5 ? [long] : [];
+    }
     const t = String((c && c.text) || '').split('').filter(ch => ch.toLowerCase() !== ch.toUpperCase()).join('') || String((c && c.text) || '').trim();
     const two = t.charAt(0).toUpperCase() + t.charAt(1).toLowerCase();
     const small = roots.some(x => x.length > 5) ? ' wtx-s' : '';

@@ -65,7 +65,8 @@ class StyleTests(unittest.TestCase):
 
 class TileTests(unittest.TestCase):
     """The list's square of text (rowTile, the owner's 方案 A) never shows the word cut in two (A0 12-09: volunteer as
-    「volunt / eer」): a short word whole, a long one its longest piece; real roots stay as they were."""
+    「volunt / eer」): a word up to 6 letters whole, a longer one its longest piece if that is up to 5 letters, otherwise
+    its first two letters; real roots stay as they were."""
     def tiles(self, cards):
         if not shutil.which('node'):
             raise unittest.SkipTest('no node')
@@ -82,8 +83,11 @@ class TileTests(unittest.TestCase):
                           {'kind': 'word', 'text': 'Deadline', 'tile_roots': ['dead', 'line']},
                           {'kind': 'word', 'text': 'perspective', 'tile_roots': ['per', 'spect']},
                           {'kind': 'word', 'text': 'quietly', 'tile_roots': ['quiet']},
-                          {'kind': 'word', 'text': 'useful', 'tile_roots': []}])
-        self.assertEqual(got, [['volunt'], ['account'], ['dead'], ['per', 'spect'], ['quiet'], ['Us']])
+                          {'kind': 'word', 'text': 'useful', 'tile_roots': []},
+                          {'kind': 'word', 'text': 'upset', 'tile_roots': ['up', 'set']},
+                          {'kind': 'word', 'text': 'command', 'tile_roots': ['com', 'mand']},
+                          {'kind': 'word', 'text': 'announce', 'tile_roots': ['an', 'nounce']}])
+        self.assertEqual(got, [['Vo'], ['count'], ['dead'], ['per', 'spect'], ['quiet'], ['Us'], ['upset'], ['mand'], ['An']])
 
 
 if __name__ == '__main__':
