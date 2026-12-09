@@ -127,16 +127,42 @@
     const e = o.entry, word = e.lemma;
     const senses = (e.meaning || '').split(/；|;/).map(s => s.trim()).filter(Boolean);
     const ex = (o.examples || []).slice(0, 2);
+    // what a word card's back shows (A0 12-09, 50-words.js's parts): the picture or animation under the word (beside it on
+    // a tablet held sideways, 99-zy-words-tab.css), then its roots, and after the examples its collocations and opposites
+    const w = { kind: 'word', text: word, image: e.image || null, roots: e.roots || [], more: e.more, extras: e.extras || [] };
+    const pic = picHTML(w), marked = e.marked || [];
     out.innerHTML = `<section class="card lk-card stack-s">
         ${(e.tags || []).indexOf('ielts') >= 0 ? '<div><span class="pill">雅思词汇</span></div>' : ''}
-        <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b>${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
-        ${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
-        ${e.meaning_held ? heldHTML(e) : `<div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>${senses.length ? meanBadHTML(e.lemma || word) : ''}`}
+        <div class="lk-top${pic ? ' has-pic' : ''}">
+        <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b><span class="lk-pron">${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}</span>${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
+        ${pic}
+        <div class="lk-def stack-s">${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
+        ${e.meaning_held ? heldHTML(e) : `<div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>${senses.length ? meanBadHTML(e.lemma || word) : ''}`}</div></div>
+        ${wordRootsHTML(w, true)}
         ${ex.length ? `<div class="lk-ex stack-s">${ex.map(x => `<p class="small"><span lang="en">${esc(x.text)}</span>${x.ai ? ' ' + aiTag() : ''}${x.zh ? `<br><span class="muted" data-zh>${esc(x.zh)}</span>` : ''}</p>`).join('')}</div>` : ''}
+        ${moreHTML(w, 3, true)}${extrasHTML(w)}
         ${(e.confusable || []).length ? `<p class="small muted">容易和它混：<a class="link" lang="en" href="#/words/confuse/${encodeURIComponent(e.confusable[0].id)}">${esc([].concat(e.confusable[0].words).join(' / '))}</a></p>` : ''}
+        ${e.image_marked && picHere() ? '<div class="xtra-marked tiny muted">你标过这张图不合适 <button class="link small" type="button" id="picBack">放回</button></div>' : ''}
+        ${marked.length ? `<div class="xtra-marked tiny muted">你标为不对的：${marked.map(m => `<span><b>${esc(m.en)}</b> <button class="link small" type="button" data-xback="${m.id}" aria-label="放回 ${esc(m.en)}">放回</button></span>`).join('　')}</div>` : ''}
         ${lookupMine(o, word, word.indexOf(' ') >= 0 ? (e.meaning || '').slice(0, 300) : '')}</section>`;
     const say = document.getElementById('lkSay'); if (say) say.onclick = () => CLIP.word({ text: word, audio: e.audio || {} });
     bindMeanBad(out);
+    bindPic(out, w); bindExtras(out, w);
+    if (!S.user) {  // a guest: marking a picture or a collocation needs an account
+      out.querySelectorAll('.wpic-bad, .xbad-open').forEach(b => { b.onclick = ev => { ev.stopPropagation(); needLogin('登录后可以标出不对的图和搭配。'); }; });
+    }
+    // 放回: shown again, the entry drawn again (as the word's details do)
+    const tok = lookupView.tok, again = async () => {
+      try { const r = await api('/api/next/lookup/find', { q: o.q }); if (lookupView.tok === tok && document.body.contains(out) && r.entry) lookupEntry(out, r); } catch (x) { /* it stays as it is */ }
+    };
+    const pb = out.querySelector('#picBack'); if (pb) pb.onclick = async () => {
+      pb.disabled = true;
+      try { await api('/api/next/vocab/image-unflag', { w: e.image_marked.w }); toast('已放回'); again(); } catch (x) { toast(x.message); pb.disabled = false; }
+    };
+    out.querySelectorAll('[data-xback]').forEach(b => { b.onclick = async () => {
+      b.disabled = true;
+      try { await api('/api/next/vocab/extra-unflag', { id: +b.dataset.xback }); toast('已放回'); again(); } catch (x) { toast(x.message); b.disabled = false; }
+    }; });
     bindAdd();
   }
   function lookupMissing(out, o) {

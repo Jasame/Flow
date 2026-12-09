@@ -579,18 +579,57 @@ def word_image(c, r, meaning):
     if r['kind'] != 'word' or not images_on():
         return None
     norm = r['norm'] or ''
-    m = shown_media(norm)
-    if not m:
+    if not shown_media(norm):
         return None
     if r['source'] not in ('book', 'import'):
         entry = nx.dictionary().get(norm)
         if not entry or ' '.join((entry['meaning'] or '').split()) != ' '.join((meaning or '').split()):
             return None
+    return word_media(c, r['user_id'], norm)
+
+
+def word_media(c, uid, norm):
+    """{w, v, k} for a word's picture or animation as this learner sees it: on, the word in the index, not taken down in
+    the console, not marked 「这张图不合适」 by this learner (uid; none for a guest). None otherwise. A word card's back
+    (word_image, which first checks the card shows the dictionary's meaning) and 查词 (lookup_more)."""
+    if not images_on() or not isinstance(norm, str) or not norm:
+        return None
+    m = shown_media(norm)
+    if not m:
+        return None
     if c is not None and c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=? UNION ALL '
                                    'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
-                                   (norm, r['user_id'], norm)).fetchone():
+                                   (norm, uid or 0, norm)).fetchone():
         return None
     return {'w': norm, 'v': m[0], 'k': m[1]}
+
+
+def lookup_more(c, uid, lemma, held=False):
+    """What 查词 adds to a dictionary entry so it shows what a word card's back shows (A0 12-09): image (its picture or
+    animation, not while the meaning is being checked: the picture was checked against it), roots (the dictionary's),
+    more (词根 · 搭配 · 反义词, where word_more is on), extras (the checked AI 常用搭配和近义词, less this learner's
+    「这条不对」); signed in, image_marked and marked too, for 放回. Only the keys that have something."""
+    out = {}
+    img = None if held else word_media(c, uid, lemma)
+    if img:
+        out['image'] = img
+    rs = roots(lemma)
+    if rs:
+        out['roots'] = rs
+    m = word_more(lemma)
+    if m:
+        out['more'] = m
+    xs = extras(c, uid or 0, lemma)
+    if xs:
+        out['extras'] = xs
+    if uid and uid > 0:
+        im = image_marked(c, uid, lemma)
+        if im:
+            out['image_marked'] = im
+        mk = marked_extras(c, uid, lemma)
+        if mk:
+            out['marked'] = mk
+    return out
 
 
 def word_image_file(size, name, c=None):
