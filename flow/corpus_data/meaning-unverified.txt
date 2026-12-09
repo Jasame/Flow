@@ -1,2 +1,43 @@
 # 释义核对：还没核过的词，一行一个（词典里的写法）。这些词的词典释义先不给学员看，页面上显示「释义核对中」。
 # 由 B7 的全量核对（共享笔记 meaning-recheck/）生成；空文件 = 全部照常显示。
+# 2026-12-09 B7 全量核对（词表 main 9664448）：两个模型和复判都没给出结论的 40 个，等补核。
+companion
+strict
+rat
+burst
+rip
+integration
+pen
+arena
+possession
+drift
+mousse
+aerosol
+blockage
+amplifier
+pre-dawn
+anoint
+launder
+jumbo
+voluminous
+inkling
+splint
+disentangle
+maul
+solicitous
+downcast
+gratuity
+declassify
+deceitful
+gradation
+molar
+dilapidation
+emaciation
+nonporous
+sententious
+lissome
+gloaming
+frigidity
+odoriferous
+obtrude
+runic
