@@ -315,7 +315,7 @@ def audio_provider():
  return (url,key) if not vertex_enabled() and endpoint_ok(url) and key and url.endswith('/chat/completions') else None
 
 
-def _request_audio_service(messages,audio,model):
+def _request_audio_service(messages,audio,model,limit=None):
  """A recording to an audio route (Qwen-Omni on 百炼): the same system and user text, the recording as an OpenAI
  input_audio part before the user's text, streamed (Omni answers only streamed), thinking off. (reply, reason).
  Measured 2026-11-25 (voice_eval.py): browser webm/opus and iPhone mp4/AAC are taken as they are."""
@@ -335,9 +335,9 @@ def _request_audio_service(messages,audio,model):
  req=urllib.request.Request(url,data=json.dumps(payload,ensure_ascii=False).encode(),headers={'User-Agent':'jasa-flow/1.0','Authorization':'Bearer '+key,'Content-Type':'application/json'})
  import ai_routes
  reply='';reason=None;started=time.monotonic()
- with urllib.request.urlopen(req,timeout=25) as r:  # Omni answers in ~3 s (P90 ~5); give up early so Gemini still has time
+ with urllib.request.urlopen(req,timeout=min(4,limit) if limit else 25) as r:  # Omni answers in ~3 s (P90 ~5); a write-down: 4 s without a byte = stalled
   for frame in ai_stream.events(r):
-   if time.monotonic()-started>30:raise TimeoutError('Audio route deadline exceeded')
+   if time.monotonic()-started>(limit or 30):raise TimeoutError('Audio route deadline exceeded')
    if frame=='[DONE]':break
    chunk=json.loads(frame)
    if chunk.get('model'):INFO.served=str(chunk['model'])[:80]
@@ -401,6 +401,15 @@ def can_write_down():
  return bool(asr_model() or (audio_provider() and hearer_model()))
 
 
+def write_down_limit(audio):
+ """Seconds Omni gets to write a recording down: 1.5 x the recording's length, at least 4 (12-09 b282: one call stalled the
+ full 25 s and the learner waited 29 s; the others took 0.9-2.2 s). Length from the size at ~32 kbit/s (browser opus;
+ iPhone AAC is bigger, so its limit only comes out longer)."""
+ try:n=len(audio.get('data') or '')*3//4
+ except Exception:n=0  # noqa: BLE001
+ return max(4.0,1.5*n/4000)
+
+
 def write_down(audio):
  """What a recording says, or '': speech recognition (FLOW_ASR_AI_MODEL) when one is set, else Qwen-Omni told only to
  write it down (2026-11-26: the owner chose Omni over qwen3-asr, which has no filing; r35's e2e clip came back from
@@ -413,7 +422,7 @@ def write_down(audio):
  msgs=[{'role':'system','content':SPEECH_PROMPT},{'role':'user','content':'Write down what is said.'}]
  started=time.monotonic();INFO.__dict__.clear()
  try:
-  reply,_=_request_audio_service(msgs,audio,model)
+  reply,_=_request_audio_service(msgs,audio,model,write_down_limit(audio))
  except ValueError as exc:
   if str(exc)!='Empty model reply':
    ai_routes.record('audio',model,started,SAID,None,dict(INFO.__dict__),exc);raise
