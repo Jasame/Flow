@@ -13,7 +13,9 @@
       <div class="lk-sug" role="listbox" aria-label="候选词" hidden></div></form>`;
   }
   // typing: words that start with it, the most common first; Enter or 查 opens the result
-  function bindLookupBox(form) {
+  // keep (查词 on a tablet): the words offered stay in their column (a row upright) instead of a list that drops down and
+  // closes; the one opened is marked; Esc goes back to the page before (B8's 平板 design: 「esc 关掉回到原来的页」)
+  function bindLookupBox(form, keep) {
     if (!form) return;
     const inp = form.querySelector('.lk-in'), box = form.querySelector('.lk-sug');
     let t = null, asked = '';
@@ -27,23 +29,48 @@
           const r = await api('/api/next/lookup/suggest', { q: v });
           if (asked !== v || inp.value.trim() !== v) return;
           if (!r.words.length) return hide();
-          box.innerHTML = r.words.map(x => `<a class="lk-opt" role="option" href="${lookupHref(x.word)}"><b lang="en">${esc(x.word)}</b><span class="muted small" data-zh>${esc(x.brief)}</span></a>`).join('');
+          const on = keep && keep.word;
+          box.innerHTML = r.words.map(x => `<a class="lk-opt" role="option" href="${lookupHref(x.word)}"${on === x.word ? ' aria-selected="true"' : ''}><b lang="en">${esc(x.word)}</b><span class="muted small" data-zh>${esc(x.brief)}</span></a>`).join('');
+          if (keep) box.querySelectorAll('.lk-opt').forEach(a => { a.onclick = () => { lookupView.typed = inp.value.trim(); }; });
           box.hidden = false;
         } catch (e) { hide(); }
       }, 180);
     };
     const shut = () => { clearTimeout(t); asked = ''; hide(); };
-    inp.onkeydown = e => { if (e.key === 'Escape') shut(); };
-    inp.onblur = () => setTimeout(() => { if (!form.contains(document.activeElement)) shut(); }, 150);  // a tap on a word still lands
-    form.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); hide(); if (v) location.hash = lookupHref(v.slice(0, 200)); };
+    inp.onkeydown = e => {
+      if (e.key === 'Escape') { if (keep) history.back(); else shut(); return; }
+      if (!keep || box.hidden || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      // ↑ ↓ along the words offered, Enter opens the one marked (a keyboard on the tablet)
+      e.preventDefault();
+      const o = [...box.querySelectorAll('.lk-opt')], k = o.findIndex(a => a.classList.contains('kb'));
+      const to = o[Math.max(0, Math.min(o.length - 1, k + (e.key === 'ArrowDown' ? 1 : -1)))];
+      o.forEach(a => a.classList.toggle('kb', a === to)); if (to) to.scrollIntoView({ block: 'nearest' });
+    };
+    if (!keep) inp.onblur = () => setTimeout(() => { if (!form.contains(document.activeElement)) shut(); }, 150);  // a tap on a word still lands
+    if (keep && inp.value.trim()) inp.oninput();  // the words for what is in the box, at once
+    form.onsubmit = e => {
+      e.preventDefault();
+      const kb = keep && box.querySelector('.lk-opt.kb');
+      if (kb) { lookupView.typed = inp.value.trim(); location.hash = kb.getAttribute('href'); return; }
+      const v = inp.value.trim(); if (!keep) hide(); if (v) location.hash = lookupHref(v.slice(0, 200));
+    };
   }
 
   async function lookupView(q) {
     document.body.classList.remove('reviewing', 'wreview');
     q = (q || '').trim().slice(0, 200);
-    view.innerHTML = `<div class="wp-head"><a class="link small" href="#/cards">← 单词</a><h1 class="h1">查词</h1></div>${lookupBox(q)}<div id="lkOut" class="stack" aria-live="polite"></div>`;
-    bindLookupBox(document.getElementById('lkForm'));
+    // a tablet (B8's 平板 design, 第 3 批): sideways the box, the words offered and 最近查过 in a column on the left, the entry
+    // on the right; upright the words offered in a row under the box. What was typed stays in the box when one of the words
+    // offered is opened (lookupView.typed), so the next one is a tap away.
+    const tab = TABLET.matches, typed = lookupView.typed; lookupView.typed = '';
+    const boxQ = tab && typed && q && q.toLowerCase().indexOf(typed.toLowerCase()) === 0 ? typed : q;
+    view.innerHTML = tab
+      ? `<h1 class="vh">查词</h1><div class="lk-split"><div class="lk-side">${lookupBox(boxQ)}<div id="lkSideRecent"></div></div><div id="lkOut" class="stack" aria-live="polite"></div></div>`
+      : `<div class="wp-head"><a class="link small" href="#/cards">← 单词</a><h1 class="h1">查词</h1></div>${lookupBox(q)}<div id="lkOut" class="stack" aria-live="polite"></div>`;
+    document.body.classList.toggle('wide-lktab', tab);  // 99-zy-words-tab.css; route() takes it off again (clearWide)
+    bindLookupBox(document.getElementById('lkForm'), tab ? { word: q.toLowerCase() } : null);
     const out = document.getElementById('lkOut');
+    const sideRecent = document.getElementById('lkSideRecent'); if (sideRecent) lookupRecentHTML(sideRecent, true);
     if (!q) { lookupRecentHTML(out); const i = view.querySelector('.lk-in'); if (i && (!TOUCH || findKey())) i.focus(); return; }  // ⌘K on a tablet's keyboard too (02-shell.js)
     out.innerHTML = '<p class="loading"><span class="spin"></span> 正在查…</p>';
     const tok = lookupView.tok = {};
@@ -61,12 +88,18 @@
       return;
     }
     if (o.mode === 'bad') { out.innerHTML = '<p class="muted">请输入英文单词、词组或中文。</p>'; return; }
-    if (o.entry) { lookupRemember(o.entry.lemma); lookupEntry(out, o); return; }
+    if (o.entry) { lookupRemember(o.entry.lemma); if (sideRecent) lookupRecentHTML(sideRecent, true); lookupEntry(out, o); return; }
     lookupMissing(out, o);
   }
   function lookupRow(x) { return `<a class="lk-row" href="${lookupHref(x.word)}"><b lang="en">${esc(x.word)}</b><span class="muted small" data-zh>${esc(x.brief)}</span></a>`; }
-  function lookupRecentHTML(out) {
+  function lookupRecentHTML(out, rows) {
     const r = lookupRecent();
+    if (rows) {  // the tablet's left column: one word a row
+      out.innerHTML = r.length ? `<section class="lk-recent" aria-label="最近查过"><div class="row between"><b class="small muted">最近查过</b><button class="link small" type="button" id="lkClearS">清空</button></div>
+        ${r.slice(0, 12).map(w => `<a class="lk-row" lang="en" href="${lookupHref(w)}"><b>${esc(w)}</b></a>`).join('')}</section>` : '';
+      const c = document.getElementById('lkClearS'); if (c) c.onclick = () => { save(LOOKUP_RECENT, null); lookupRecentHTML(out, true); const o = document.getElementById('lkOut'); if (o && o.querySelector('#lkRecent')) lookupRecentHTML(o); toast('已清空'); };
+      return;
+    }
     out.innerHTML = r.length ? `<section class="stack-s" id="lkRecent"><div class="row between"><b class="small">最近查过</b><button class="link small" type="button" id="lkClear">清空</button></div>
         <div class="chips">${r.map(w => `<a class="chip" lang="en" href="${lookupHref(w)}">${esc(w)}</a>`).join('')}</div><p class="tiny muted">只存在这台设备上。</p></section>`
       : '<p class="muted small">输入英文单词、词组，或者中文意思。查过的词会留在这里（只存在这台设备上）。</p>';

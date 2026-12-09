@@ -178,6 +178,7 @@
       document.getElementById('lg').onclick = () => openLogin(); return;
     }
     q = q || ''; page = page || 1; f = f || '';
+    const st0 = { q, page, f };
     const [o, list] = await Promise.all([api('/api/next/vocab'), api('/api/next/cards?q=' + encodeURIComponent(q) + '&page=' + page + '&f=' + f)]);
     wordCounts(o);  // today's share, the same as 今天要背 below: the tab's dot follows it (02-shell.js)
     const n = o.due + o.new;
@@ -228,9 +229,11 @@
     const TAP = { '#/vocab/plan': 'words-plan', '#/words/confuse': 'words-confuse', '#/cards/mistake': 'words-mistake', '#/vocab/test': 'words-test', imp: 'words-import' };
     // no words yet (a new account): the block above says how to start; counts of 0, a search box and filters wait for words
     const none = !o.total;
-    view.innerHTML = `<div class="wp-head"><h1 class="h1">单词</h1>${none ? '' : `<span class="wp-sub">共 ${o.total} 个 · 已掌握 ${o.mastered}</span>`}</div>
+    const tab = TABLET.matches && !none, side = tab && TABLET_WIDE.matches;
+    const partA = `<div class="wp-head"><h1 class="h1">单词</h1>${none ? '' : `<span class="wp-sub">共 ${o.total} 个 · 已掌握 ${o.mastered}</span>`}</div>
       ${lookupBox('', 'wpLookup')}
-      ${today}
+      `;
+    const partB = `${today}
       <nav class="tools wp-tools" aria-label="单词工具">${WORD_TOOLS.map(([to, label, icon]) => `${to[0] === '#' ? `<a href="${to}" data-tap="${TAP[to]}">` : `<button type="button" id="${to}" data-tap="${TAP[to]}">`}
         ${fi(icon)}<span>${label}</span>${to[0] === '#' ? '</a>' : '</button>'}`).join('')}</nav>
       ${none ? '' : `<details class="fold wp-stats" id="vStats"${statsOpen ? ' open' : ''}><summary data-tap="words-stats">${fi('bars')}<b>统计和复习预测</b><span class="wp-r">在学 ${o.learning} · 已掌握 ${o.mastered}${est ? ` · 词汇量约 ${est.toLocaleString()}` : ''}</span></summary>
@@ -240,15 +243,21 @@
         <div class="row between"><b class="small">未来 7 天的复习量</b><span class="tiny muted">按你的记忆情况算出</span></div>
         ${o.forecast.some(Boolean) ? `<div class="forecast" aria-label="未来 7 天复习量">${o.forecast.map((v, k) => { const d = new Date(start.getTime() + k * 864e5); return `<div><span class="n">${v || ''}</span><i data-h="${v / maxF * 100}"></i><span class="tiny muted">${k === 0 ? '今天' : k === 1 ? '明天' : '周' + '日一二三四五六'[d.getDay()]}</span></div>`; }).join('')}</div>`
           : '<p class="muted tiny">开始学习后，这里会显示每天大约要复习多少个。</p>'}
-        <div class="cal" aria-label="最近 5 周每天复习次数">${o.calendar.map(d => `<i class="l${d.n ? Math.min(4, Math.ceil(d.n / maxC * 4)) : 0}" title="${d.day}：${d.n} 次"></i>`).join('')}</div></div></details>
-      <div class="wp-search"><form class="searchrow" id="sf" role="search"><input type="search" name="q" aria-label="搜索单词、意思或原句" enterkeyhint="search" placeholder="搜单词、意思${TOUCH ? '' : '（按 / 跳到这里）'}" value="${esc(q)}"></form>
-        <div class="seg wp-filt" role="group" aria-label="筛选">${[['', '全部'], ['word', '单词'], ['phrase', '表达']].map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>
-      <div id="listSlot">${listHTML(list, q, page, f)}</div>`}
-      ${o.total ? '<p class="tc"><button class="link small wp-link" type="button" id="wbExport" data-tap="words-export">导出单词本：Excel 表格或 Anki ›</button></p>' : ''}`;
+        <div class="cal" aria-label="最近 5 周每天复习次数">${o.calendar.map(d => `<i class="l${d.n ? Math.min(4, Math.ceil(d.n / maxC * 4)) : 0}" title="${d.day}：${d.n} 次"></i>`).join('')}</div></div></details>`}`;
+    const partE = o.total ? '<p class="tc"><button class="link small wp-link" type="button" id="wbExport" data-tap="words-export">导出单词本：Excel 表格或 Anki ›</button></p>' : '';
+    const partC = `      ${none ? '' : `<div class="wp-search"><form class="searchrow" id="sf" role="search"><input type="search" name="q" aria-label="搜索单词、意思或原句" enterkeyhint="search" placeholder="搜单词、意思${TOUCH ? '' : '（按 / 跳到这里）'}" value="${esc(q)}"></form>
+        <div class="seg wp-filt" role="group" aria-label="筛选">${(tab ? WD_FILT : [['', '全部'], ['word', '单词'], ['phrase', '表达']]).map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${f === k}">${l}</button>`).join('')}</div></div>
+      <div id="listSlot">${listHTML(list, q, page, f, false, tab)}</div>`}`;
+    // a tablet sideways (B8's 平板 design, 第 3 批): the list on the left, the right side 今天要背 and the tools, or the word
+    // tapped (wordPane); upright and on phones one column as before, a word tapped opens over the page (upright) or a sheet
+    view.innerHTML = side ? `<div class="wd-split"><div class="wd-l">${partA}${partC}</div><div class="wd-r">${partB}${partE}<div class="wd-pane" id="wdPane" hidden></div></div></div>`
+      : partA + partB + partC + partE + (tab ? '<div class="wd-pane" id="wdPane" hidden></div>' : '');
     bindLookupBox(document.getElementById('wpLookup'));  // 查词 (51-lookup.js)
     // from 1200 wide (99-wide.css): 今天要背 and the book on the left, staying in view; the tools, the stats and the word
     // list on the right. Only with a plan and words: otherwise the page is short enough as one column
-    document.body.classList.toggle('wide-words', !!(o.plan && !none));  // route() takes it off again (clearWide)
+    document.body.classList.toggle('wide-words', !!(o.plan && !none) && !tab);  // route() takes it off again (clearWide)
+    document.body.classList.toggle('wide-wtab', tab);  // a tablet: 99-zy-words-tab.css; route() takes it off too
+    WD.st = st0; WD.sel = 0; WD.after = null; document.body.classList.remove('wide-wopen');
     requestAnimationFrame(() => requestAnimationFrame(() => {
       view.querySelectorAll('.vbar i').forEach(i => { i.style.width = i.dataset.w + '%'; });
       view.querySelectorAll('.forecast i').forEach(i => { i.style.height = Math.max(3, i.dataset.h) + '%'; });
@@ -268,14 +277,14 @@
     };
     const br = document.getElementById('bookRest');
     if (br) br.onclick = () => { try { localStorage.setItem('flow-book-rest-' + bk.id, '1'); } catch (e) { /* private mode */ } const d = document.getElementById('bookDone'); if (d) d.remove(); };
-    const st = { q, page, f };
+    const st = st0;
     const reload = async () => {
       const slot = document.getElementById('listSlot'); slot.classList.add('busy');
-      try { const l = await api('/api/next/cards?q=' + encodeURIComponent(st.q) + '&page=' + st.page + '&f=' + st.f); slot.innerHTML = listHTML(l, st.q, st.page, st.f); bindList(); }
+      try { const l = await api('/api/next/cards?q=' + encodeURIComponent(st.q) + '&page=' + st.page + '&f=' + st.f); slot.innerHTML = listHTML(l, st.q, st.page, st.f, false, tab); bindList(); wordMark(); }
       catch (e) { toast(e.message); } finally { slot.classList.remove('busy'); }
     };
     const bindList = () => {
-      view.querySelectorAll('#listSlot [data-card]').forEach(b => b.onclick = () => cardSheet(Number(b.dataset.card), reload));
+      view.querySelectorAll('#listSlot [data-card]').forEach(b => b.onclick = () => (tab ? wordPane : cardSheet)(Number(b.dataset.card), reload));
       const pv = document.getElementById('pv'), nx = document.getElementById('nx');
       if (pv) pv.onclick = () => { st.page--; reload().then(() => bringIntoView(document.getElementById('sf'))); };
       if (nx) nx.onclick = () => { st.page++; reload().then(() => bringIntoView(document.getElementById('sf'))); };
@@ -326,10 +335,10 @@
     const sf = document.getElementById('sf'); if (sf) sf.onsubmit = e => { e.preventDefault(); st.q = e.target.q.value.trim(); st.page = 1; reload(); };
     bind();
   }
-  function listHTML(list, q, page, f, mistakes) {
+  function listHTML(list, q, page, f, mistakes, tab) {
     const pages = Math.max(1, Math.ceil(list.total / list.per));
     // nothing found: say what was searched, and a way out (清除搜索; with a filter on, the search across all of them) (语流 B9)
-    const FILT = { word: '单词', phrase: '表达', mistake: '错题' };
+    const FILT = { word: '单词', phrase: '表达', mistake: '错题', new: '待学', learning: '在学', known: '记得' };
     const none = q ? `没找到「${esc(q)}」${f && FILT[f] ? `（只在「${FILT[f]}」里找了）` : ''}。可以换个写法，或者搜中文意思。` : { word: '还没有单词。选一本词书，或者读文章时点词收藏。', phrase: '还没有收藏的表达。读文章时选中一段文字，或在「地道表达」里点 ☆。',
       mistake: '还没有错题。理解题答错、写作和口语里被改出的错误，都会自动收进来。' }[f] || '还没有单词。选一本词书，或者学一篇材料时点词收藏。';
     const sub = c => c.source === 'mistake' ? '错题 · ' + ({ fix: '改错', question: '理解题', sound: '发音' }[c.kind] || '') + (c.context ? ' · ' + esc(c.context) : '')
@@ -343,10 +352,88 @@
     // the English table finds the words alone
     const MK = { fix: '改错', question: '理解题', sound: '发音' };
     const mrow = c => `<button class="xrow" type="button" data-card="${c.id}"><span class="t"><span class="x">${esc(c.text)}</span><span class="m">${[MK[c.kind] || '错题', c.context ? esc(c.context) : ''].filter(Boolean).join(' · ')}</span></span><span class="st">${dueText(c.due)}<span aria-hidden="true"> ›</span></span></button>`;
-    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' || c.meaning_held ? '' : ' data-zh'}>${sub(c)}</span>${th}</button>`; }).join('')}</div>`
+    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' || c.meaning_held ? '' : ' data-zh'}>${sub(c)}</span>${tab ? wordState(c) : th}</button>`; }).join('')}</div>`
         : `<div class="empty"><p>${none}</p>${q ? `<div class="row center">${f && FILT[f] ? '<button class="btn small" type="button" id="sfAll">在全部里找</button>' : ''}<button class="btn small" type="button" id="sfClear">清除搜索</button></div>` : ''}</div>`}
       ${pages > 1 ? `<div class="pager"><button class="btn small" id="pv" ${page <= 1 ? 'disabled' : ''}>上一页</button><span class="muted small">${page} / ${pages}</span><button class="btn small" id="nx" ${page >= pages ? 'disabled' : ''}>下一页</button></div>` : ''}`;
   }
+
+  // ---- 单词 on a tablet (B8's 平板 design, 第 3 批: 列表 + 详情). Sideways the list stays on the left and a word tapped opens
+  // on the right in place of 今天要背 and the tools (‹ 单词概览 brings them back); upright the word takes the page (‹ 单词
+  // goes back to the list where it was; the browser's back does too), with the word before and after it at the foot and a
+  // swipe left or right for them. ↑ ↓ the word before / after, the space bar says it (a keyboard on the tablet).
+  // The filters by where a word is: 待学 (not started), 在学, 记得 (held 3 weeks, or marked 熟知); 表达 as before.
+  const WD = { st: null, sel: 0, after: null, y: 0 };
+  const WD_FILT = [['', '全部'], ['new', '待学'], ['learning', '在学'], ['known', '记得'], ['phrase', '表达']];
+  function wordState(c) {
+    if (c.source === 'mistake') return '';
+    const [k, l] = c.known || c.mastered ? ['ok', '记得'] : c.state === 'new' ? ['new', '待学'] : ['on', '在学'];
+    return `<span class="wst wst-${k}">${l}</span>`;
+  }
+  function wordRows() { return [...view.querySelectorAll('#listSlot [data-card]')]; }
+  function wordMark() { wordRows().forEach(b => { if (+b.dataset.card === WD.sel) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); }
+  async function wordPane(id, after) {
+    const pane = document.getElementById('wdPane');
+    if (!pane) return cardSheet(id, after);
+    const side = !!view.querySelector('.wd-split');
+    if (!side && !WD.sel) { WD.y = window.scrollY; if (!(history.state && history.state.wd)) history.pushState({ wd: 1 }, ''); }
+    WD.sel = id; WD.after = after || WD.after; wordMark();
+    document.body.classList.add('wide-wopen'); pane.hidden = false;
+    pane.innerHTML = '<p class="loading"><span class="spin"></span></p>';
+    if (!side) window.scrollTo(0, 0);
+    const tok = wordPane.tok = {};
+    let d; try { d = await api('/api/next/vocab/card?id=' + id); } catch (e) { if (wordPane.tok === tok) pane.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    if (wordPane.tok !== tok || !document.contains(pane)) return;  // another word, or another page, since
+    const rows = wordRows(), k = rows.findIndex(b => +b.dataset.card === id), prev = rows[k - 1], next = rows[k + 1];
+    const name = b => esc((b.querySelector('.x') || b).textContent.trim());
+    const top = `<button class="link wd-back" type="button" id="wdBack"><span aria-hidden="true">‹ </span>${side ? '单词概览' : '单词'}</button>`;
+    const foot = side ? '' : `<nav class="wd-nav" aria-label="换词">${prev ? `<button class="link" type="button" data-wgo="${prev.dataset.card}">‹ ${name(prev)}</button>` : '<span></span>'}
+      <span class="tiny muted">左右滑换词</span>${next ? `<button class="link" type="button" data-wgo="${next.dataset.card}">${name(next)} ›</button>` : '<span></span>'}</nav>`;
+    cardBody(d, WD.after, (html, bind) => {
+      pane.innerHTML = html + foot; bind(pane);
+      pane.querySelector('#wdBack').onclick = () => wordPaneShut();
+      pane.querySelectorAll('[data-wgo]').forEach(b => { b.onclick = () => wordPane(+b.dataset.wgo); });
+      if (side) pane.scrollTop = 0;
+    }, () => wordPaneShut(), () => wordPane(id), top);
+  }
+  function wordPaneShut(popped) {
+    const pane = document.getElementById('wdPane'); if (!pane || !WD.sel) return;
+    wordPane.tok = null; WD.sel = 0; wordMark();
+    document.body.classList.remove('wide-wopen'); pane.hidden = true; pane.innerHTML = '';
+    if (!view.querySelector('.wd-split')) {
+      if (!popped && history.state && history.state.wd) history.back();
+      window.scrollTo(0, WD.y);
+    }
+  }
+  function wordStep(d) {
+    const rows = wordRows(); if (!rows.length) return;
+    const k = rows.findIndex(b => +b.dataset.card === WD.sel), to = rows[Math.max(0, Math.min(rows.length - 1, k < 0 ? 0 : k + d))];
+    if (+to.dataset.card === WD.sel) return;
+    if (view.querySelector('.wd-split')) to.scrollIntoView({ block: 'nearest' });
+    wordPane(+to.dataset.card);
+  }
+  window.addEventListener('popstate', () => { if (WD.sel && document.getElementById('wdPane')) wordPaneShut(true); });
+  document.addEventListener('keydown', e => {
+    if (!document.body.classList.contains('wide-wtab') || !document.getElementById('wdPane') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable) || document.body.classList.contains('sheet-open')) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); wordStep(e.key === 'ArrowDown' ? 1 : -1); }
+    else if (e.key === 'Escape' && WD.sel) { e.preventDefault(); wordPaneShut(); }
+    else if (e.key === ' ' && WD.sel) { const b = document.querySelector('#wdPane #sayW, #wdPane .tapsay'); if (b) { e.preventDefault(); b.click(); } }
+  });
+  // upright: a swipe across the word, the word before or after it
+  let wdTouch = null;
+  document.addEventListener('touchstart', e => { const p = e.target.closest && e.target.closest('#wdPane'); wdTouch = p && WD.sel && !view.querySelector('.wd-split') && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!wdTouch || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - wdTouch.x, dy = e.changedTouches[0].clientY - wdTouch.y; wdTouch = null;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) / 2) wordStep(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  // turned between sideways and upright: the page laid out again for the other way, the same word open
+  TABLET_WIDE.addEventListener('change', () => {
+    if (!document.body.classList.contains('wide-wtab') || !WD.st || !document.getElementById('wdPane')) return;
+    const sel = WD.sel, after = WD.after, st = WD.st;
+    if (history.state && history.state.wd) history.replaceState(null, '');
+    vocabView(st.q, st.page, st.f).then(() => { if (sel) wordPane(sel, after); }).catch(() => {});
+  });
 
   // Memory curve: recall chance from the last review onwards, with today and the target retention marked.
   function curveSVG(c, retention) {
@@ -597,15 +684,22 @@
     const gone = setTimeout(() => b.remove(), 6000);
     b.querySelector('button').onclick = () => { clearTimeout(gone); b.remove(); onUndo(); };
   }
+  // One word's card: in a sheet (phones, computers), or in the pane beside the list (a tablet, 单词: wordPane). paint(html,
+  // bind) draws it where it goes; shut() leaves it (the sheet closes, the pane goes back to the list).
   async function cardSheet(id, after) {
     openSheet(`<p class="loading"><span class="spin"></span></p>`);
     let d; try { d = await api('/api/next/vocab/card?id=' + id); } catch (e) { openSheet(`<p class="err">${esc(e.message)}</p>`); return; }
+    cardBody(d, after, (html, bind) => openSheet(html, bind), closeSheet, () => cardSheet(id, after));
+  }
+  function cardBody(d, after, paint, shut, again, pane) {
     const c = d.card;
+    const head = wordHead(c.text, c.phonetic);
+    const fix = c.source === 'mistake' && (c.extra || {}).from ? `<div class="fixline"><del>${esc(c.extra.from)}</del> → <ins>${esc(c.text)}</ins></div>` : '';
+    const mean = c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c);
     const tl = { again: '忘了', hard: '模糊', good: '记得', easy: '很熟', known: '熟知', lookup: '读文章时查过' };
-    openSheet(`<div class="stack">
-      ${wordHead(c.text, c.phonetic)}${picHTML(c)}
-      ${c.source === 'mistake' && (c.extra || {}).from ? `<div class="fixline"><del>${esc(c.extra.from)}</del> → <ins>${esc(c.text)}</ins></div>` : ''}
-      ${c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c)}${wordRootsHTML(c, true)}
+    paint(`<div class="stack${pane ? ' wd-card' : ''}">
+      ${pane ? `<div class="wd-top">${pane}</div>` : ''}
+      ${pane ? `<div class="wd-hero"><div class="wd-hl">${head}${fix}${mean}</div>${picHTML(c)}</div>` : head + picHTML(c) + fix + mean}${wordRootsHTML(c, true)}
       <div class="wd-meta">${[c.known ? '熟知' : c.state === 'new' ? (c.source === 'mistake' ? dueText(c.due) : '待学') : `${c.mastered ? '已掌握 · ' : ''}<span title="此刻记得的概率">记得 ${pct(c.recall)}</span>`,
         c.stability ? `记忆稳定性 ${c.stability < 1 ? '不到 1 天' : Math.round(c.stability) + ' 天'}` : '', c.state !== 'new' && !c.known ? dueText(c.due) : ''].filter(Boolean).join(' · ')}</div>
       ${curveSVG(c, d.retention)}
@@ -614,18 +708,18 @@
       ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
       ${(d.marked || []).length ? `<div class="xtra-marked tiny muted">你标为不对的：${d.marked.map(m => `<span><b>${esc(m.en)}</b> <button class="link small" type="button" data-xback="${m.id}" aria-label="放回 ${esc(m.en)}">放回</button></span>`).join('　')}</div>` : ''}
       ${d.history.length ? `<div class="tiny muted">复习记录：${d.history.slice(-8).map(h => `${new Date(h.created * 1000).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ${tl[h.rating] || h.rating}`).join(' · ')}</div>` : ''}
-      <div class="row"><button class="btn" id="known">${c.known ? '取消熟知，继续复习' : '标为熟知，不再复习'}</button><button class="btn ghost" id="del">删除</button><button class="btn ghost" data-close>关闭</button></div>${fromLine(c)}</div>`, card => {
+      <div class="row"><button class="btn" id="known">${c.known ? '取消熟知，继续复习' : '标为熟知，不再复习'}</button><button class="btn ghost" id="del">删除</button>${pane ? '' : '<button class="btn ghost" data-close>关闭</button>'}</div>${fromLine(c)}</div>`, card => {
       card.querySelectorAll('#sayW, .tapsay').forEach(b => { b.onclick = () => CLIP.word(c); });
-      const fl = card.querySelector('.from-line'); if (fl) fl.addEventListener('click', () => closeSheet());  // the record opens on the page, not under the sheet
+      const fl = card.querySelector('.from-line'); if (fl && !pane) fl.addEventListener('click', () => closeSheet());  // the record opens on the page, not under the sheet
       bindExamples(card, c);
       bindExtras(card, c); bindPic(card, c); bindMeanBad(card);
-      const pb = card.querySelector('#picBack'); if (pb) pb.onclick = async () => {  // 放回: the picture again, the sheet drawn again
+      const pb = card.querySelector('#picBack'); if (pb) pb.onclick = async () => {  // 放回: the picture again, the card drawn again
         pb.disabled = true;
-        try { await api('/api/next/vocab/image-unflag', { w: d.image_marked.w }); toast('已放回'); cardSheet(id, after); } catch (e) { toast(e.message); pb.disabled = false; }
+        try { await api('/api/next/vocab/image-unflag', { w: d.image_marked.w }); toast('已放回'); again(); } catch (e) { toast(e.message); pb.disabled = false; }
       };
-      card.querySelectorAll('[data-xback]').forEach(b => { b.onclick = async () => {  // 放回: shown again, the sheet drawn again
+      card.querySelectorAll('[data-xback]').forEach(b => { b.onclick = async () => {  // 放回: shown again, the card drawn again
         b.disabled = true;
-        try { await api('/api/next/vocab/extra-unflag', { id: +b.dataset.xback }); toast('已放回'); cardSheet(id, after); } catch (e) { toast(e.message); b.disabled = false; }
+        try { await api('/api/next/vocab/extra-unflag', { id: +b.dataset.xback }); toast('已放回'); again(); } catch (e) { toast(e.message); b.disabled = false; }
       }; });
       if (c.kind === 'word' && S.user && !(c.examples || []).length) {
         api('/api/next/vocab/examples', { words: [c.text.toLowerCase()], request_id: rid('ve') }).then(r => {
@@ -635,9 +729,9 @@
           slot.innerHTML = examplesHTML(c) || '<p class="muted tiny">暂时没有例句。</p>'; bindExamples(slot, c);
         }).catch(() => { const slot = card.querySelector('#exSlot'); if (slot) slot.innerHTML = examplesHTML(c); });
       }
-      card.querySelector('#known').onclick = async () => { try { await api('/api/next/vocab/known', { id: c.id, known: !c.known }); closeSheet(); toast(c.known ? '已恢复复习' : '已标为熟知'); refreshHome().catch(() => {}); if (after) after(); } catch (e) { toast(e.message); } };
+      card.querySelector('#known').onclick = async () => { try { await api('/api/next/vocab/known', { id: c.id, known: !c.known }); shut(); toast(c.known ? '已恢复复习' : '已标为熟知'); refreshHome().catch(() => {}); if (after) after(); } catch (e) { toast(e.message); } };
       const delB = card.querySelector('#del'); if (delB) delB.setAttribute('aria-label', '删除 ' + c.text);
-      card.querySelector('#del').onclick = async () => { if (!confirm('删除这个词和它的复习记录？')) return; try { await api('/api/next/cards/delete', { id: c.id }); closeSheet(); if (after) after(); } catch (e) { toast(e.message); } };
+      card.querySelector('#del').onclick = async () => { if (!confirm('删除这个词和它的复习记录？')) return; try { await api('/api/next/cards/delete', { id: c.id }); shut(); if (after) after(); } catch (e) { toast(e.message); } };
     });
     CLIP.word(c);
   }

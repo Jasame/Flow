@@ -1,0 +1,92 @@
+/* ---- 单词 and 查词 on a tablet (语流 B2, B8's 平板 design 第 3 批, the user's pick 2026-12-09: 给你看/12 「单词卡」「查词」).
+   The same conditions as TABLET / TABLET_WIDE (00-head.js): a touch screen at least 700 wide and 600 high, sideways from
+   960. Phones and computers keep their pages: 50-words.js and 51-lookup.js draw the tablet's markup only on a tablet
+   (body.wide-wtab, body.wide-lktab; the router takes both off with the other wide-* classes).
+   单词 sideways: the list in a column of 380 on the left (the head, 查词, the search and its filters, one word a row with
+   where it is: 待学 / 在学 / 记得), the right side 今天要背 and the tools, or the word tapped (#wdPane: the big word and its
+   picture side by side, then the rest of its card). Upright: one column as on a phone; a word tapped takes the page, with
+   the words before and after it at the foot.
+   查词 sideways: the box, the words offered and 最近查过 on the left, the entry on the right; upright the words offered in a
+   row of three under the box. ---- */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wst{display:none}
+
+@media (pointer:coarse) and (min-width:700px) and (min-height:600px){
+  /* the rows: where each word is, on the right; the meaning under the word */
+  body.wide-wtab .xlist.wp-list .xrow{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:12px;row-gap:2px;min-height:64px;padding-top:10px;padding-bottom:10px;border-radius:16px}
+  body.wide-wtab .xlist.wp-list .xrow .x{grid-column:1;max-width:none;font-family:var(--serif);font-weight:700;font-size:calc(var(--t-body)*1.12)}
+  body.wide-wtab .xlist.wp-list .xrow .m{grid-column:1;grid-row:2;text-align:left}
+  body.wide-wtab .xlist.wp-list .xrow .wst{grid-column:2;grid-row:1/span 2;align-self:center}
+  body.wide-wtab .xlist.wp-list .xrow[aria-current=true]{background:var(--green-soft)}
+  .wst{display:block;font-size:var(--t-tag);font-weight:700;white-space:nowrap;color:var(--muted)}
+  .wst-on{color:var(--green-ink)}
+  .wst-new{color:var(--amber)}
+  body.wide-wtab .wp-filt button{min-height:44px}
+  /* the search over the filters, each a row of its own */
+  body.wide-wtab .wp-search{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  body.wide-wtab .wp-filt{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+  body.wide-wtab .wp-filt button{padding-left:4px;padding-right:4px;white-space:nowrap}
+
+  /* one word's card in the pane: the word and its meaning on the left, its picture on the right, the same height */
+  .wd-pane .wd-card{gap:20px}
+  .wd-top{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+  .wd-back{font-size:var(--t-sub);font-weight:600;color:var(--green-ink)}
+  .wd-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);column-gap:28px;align-items:start}
+  .wd-hero .wd-hl{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .wd-pane .wd-head{justify-items:start;text-align:left;margin-top:0}
+  .wd-pane .wd-meta{text-align:left}
+  .wd-pane .wroots{margin:0;max-width:none;text-align:left}
+  .wd-pane .roots{justify-content:flex-start;text-align:left}
+  .wd-pane .mean-bad{align-self:flex-start;justify-self:start}
+  .wd-pane .wd-head .word{font-family:var(--serif);font-weight:700;font-size:calc(60px*var(--tz));line-height:1.08;word-break:break-word}
+  .wd-pane .wd-head .ph{justify-content:flex-start}
+  .wd-pane .mean{font-size:calc(var(--t-body)*1.12);line-height:1.6;text-align:left}
+  .wd-hero .wpic{width:min(230px,26vw);margin:6px 0 0}
+  .wd-pane .row .btn{min-height:52px}
+  .wd-nav{position:sticky;bottom:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin:24px -8px 0;padding:12px 8px calc(12px + var(--sab));background:var(--bg)}
+  .wd-nav button{min-height:44px;font-weight:600;color:var(--green-ink);text-align:left}
+  .wd-nav button:last-child{text-align:right}
+
+  /* 查词 */
+  body.wide-lktab .lk-form{margin-bottom:10px;flex-wrap:wrap;align-items:stretch}
+  body.wide-lktab .lk-form .lk-in{flex:1 1 0;min-width:0}
+  body.wide-lktab .lk-form .lk-sug{flex:1 0 100%}
+  body.wide-lktab .lk-card .mean-bad{align-self:flex-start;justify-self:start}
+  body.wide-lktab .lk-in{min-height:56px;font-size:calc(var(--t-body)*1.06)}
+  body.wide-lktab .lk-sug{position:static;box-shadow:none;background:none;max-height:none;overflow:visible;padding:0}
+  body.wide-lktab .lk-opt{grid-template-columns:none;grid-template-rows:auto auto;gap:2px;padding:10px 14px;border-radius:14px;min-height:56px}
+  body.wide-lktab .lk-opt b{font-family:var(--serif);font-size:calc(var(--t-body)*1.06)}
+  body.wide-lktab .lk-opt[aria-selected=true],body.wide-lktab .lk-opt.kb{background:var(--green-soft)}
+  body.wide-lktab .lk-hw{font-size:calc(52px*var(--tz))}
+  body.wide-lktab .lk-senses{font-size:calc(var(--t-body)*1.08);line-height:1.6}
+  body.wide-lktab .lk-card{padding:24px}
+  body.wide-lktab #lkOut .btn.primary{min-height:52px}
+  .lk-recent{display:grid;gap:2px;margin-top:18px}
+  .lk-recent .row{padding:0 14px 6px}
+  .lk-recent .lk-row{grid-template-columns:none;font-family:var(--serif);border-radius:14px}
+}
+/* upright (700 to 959): the words offered in a row under the box, 最近查过 only while nothing is looked up */
+@media (pointer:coarse) and (min-width:700px) and (max-width:959px) and (min-height:600px){
+  body.wide-lktab .lk-sug:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr));column-gap:8px}
+  body.wide-lktab .lk-sug .lk-opt:nth-child(n+4){display:none}
+  body.wide-lktab #lkSideRecent{display:none}
+  /* the word takes the page; ‹ 单词 (or 返回) brings the list back where it was */
+  body.wide-wopen #view>:not(#wdPane){display:none}
+  body.wide-wopen #view>#wdPane{display:block}
+}
+/* sideways (960 up): two columns */
+@media (pointer:coarse) and (min-width:960px) and (min-height:600px){
+  body.wide-wtab #view,body.wide-lktab #view{max-width:min(1240px,100%)}
+  .wd-split{display:grid;grid-template-columns:380px minmax(0,1fr);column-gap:32px;align-items:start}
+  .wd-l{position:sticky;top:calc(12px + var(--sat));max-height:calc(100vh - 24px - var(--sat));overflow:auto;overscroll-behavior:contain;padding-bottom:24px;margin-left:-4px;padding-left:4px;padding-right:4px}
+  .wd-l .wp-head{margin-bottom:12px}
+  .wd-l .wp-search{margin-top:4px}
+  .wd-l .xlist.wp-list{margin-top:8px}
+  .wd-r{min-width:0;display:flex;flex-direction:column;gap:16px}
+  body.wide-wopen .wd-r>:not(#wdPane){display:none}
+  .wd-r>#wdPane{display:block}
+  .wd-r>#wdPane[hidden]{display:none}
+  .lk-split{display:grid;grid-template-columns:360px minmax(0,1fr);column-gap:32px;align-items:start;padding-top:8px}
+  .lk-side{position:sticky;top:calc(12px + var(--sat));max-height:calc(100vh - 24px - var(--sat));overflow:auto;overscroll-behavior:contain;padding:0 4px 24px}
+  body.wide-lktab #lkOut>#lkRecent{display:none}
+}
