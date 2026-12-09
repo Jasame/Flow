@@ -2168,3 +2168,10 @@
   - #742 单词插图：关着插图答错时提示「单词记不住？试试打开单词插图」（单词、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48233863728
+
+### b266 · 2026-12-09 13:41
+- main `852cca3`，构建 `a964a2a`
+- 新合并的 PR（自 b265 起）：
+  - #746 释义：单词配图核图时标出的 49 个词（单词、内容）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48237736217
