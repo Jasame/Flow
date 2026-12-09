@@ -423,6 +423,8 @@ def run_device(pw, dev, opts):
     # 「先看原文」 shows it (the questions themselves: tests/test_listen_first.py)
     if dev == 'phone':
         bf = pg.evaluate("() => [!!document.querySelector('#bf #bfGo'), document.querySelectorAll('#view .line .txt.blind').length, document.querySelectorAll('#view .line').length, document.getElementById('blind').getAttribute('aria-pressed')]")
+        band = pg.evaluate("() => { const b = document.querySelector('#lsTipHost #tip-listen-bf'), l = document.querySelector('#view .line'); return b ? [b.getBoundingClientRect().top < l.getBoundingClientRect().top, !!b.querySelector('#bfTipSkip'), (b.textContent || '').includes('先只听')] : null; }")
+        check(dev, 'listen: 先盲听 — the hint sits above the sentences with 「先看原文」 (P2)', band == [True, True, True], band)
         pg.click('#bfGo'); pg.wait_for_timeout(300)
         early = pg.evaluate("() => [!!document.querySelector('#bf [data-bf]'), (document.querySelector('.toast') || {}).textContent || '']")
         check(dev, 'listen: 先盲听 — a first listen starts hidden, and no questions before half of it was heard',
@@ -432,6 +434,8 @@ def run_device(pw, dev, opts):
     if dev == 'phone':
         shown = pg.evaluate("() => [document.querySelectorAll('#view .line .txt.blind').length, (document.querySelector('#bf') || {}).textContent || '']")
         check(dev, 'listen: 先盲听 — 「先看原文」 shows the text', shown[0] == 0 and '原文出来了' in shown[1], shown)
+        gone = pg.evaluate("() => !document.querySelector('#tip-listen-bf')")
+        check(dev, 'listen: 先盲听 — the hint above the text is put away once the text is shown', gone)
     pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
     bl = pg.evaluate("() => [document.querySelectorAll('#view .line .txt.blind').length, document.querySelectorAll('#view .line').length, document.getElementById('blind').getAttribute('aria-pressed')]")
     pg.click('.mini-player #blind'); pg.wait_for_timeout(200)
@@ -621,6 +625,8 @@ def run_device(pw, dev, opts):
         [s.user.id, s.user.username].filter(Boolean).forEach(w => localStorage.setItem('flow-tips-' + w, '[]')); }"""
     pg.evaluate(tips_reset); pg.reload(wait_until='load'); settle(pg)
     shown = bool(pg.wait_for_selector('#tip-read', timeout=6000)); text = pg.text_content('#tip-read') or ''
+    leg = pg.evaluate("() => { const t = document.querySelector('#tip-read'); return t ? [!!t.querySelector('.legend'), !!document.querySelector('.read-line'), !!document.querySelector('.read-ai')] : null; }")
+    check(dev, 'read: the colour key is the tip\'s second line (P2), no separate line under the tools', leg == [True, False, False], leg)
     y0 = pg.evaluate("Math.round(document.getElementById('reader').getBoundingClientRect().top)"); pg.wait_for_timeout(1500)
     y1 = pg.evaluate("Math.round(document.getElementById('reader').getBoundingClientRect().top)")
     check(dev, 'read: the first-time tip is drawn with the page (kept on the phone), the text does not move when the server answers', y0 == y1, (y0, y1))
@@ -6225,14 +6231,14 @@ def one_screen_run(pw):
                 go(pg, f'#/m/{PID}/listen'); pg.wait_for_selector('#playAll', timeout=8000); pg.wait_for_timeout(400)
                 LS1 = """() => { const l = document.querySelector('#view .line'), bar = document.querySelector('.mini-player');
                     return { first: Math.round(l.getBoundingClientRect().top), H: innerHeight, barTop: Math.round(bar.getBoundingClientRect().top), barH: Math.round(bar.getBoundingClientRect().height),
-                             tip: !!document.querySelector('#view .tip-once') }; }"""
+                             tip: !!document.querySelector('#view .tip-once'), band: !!document.querySelector('#tip-listen-bf') }; }"""
                 ls = pg.evaluate(LS1); tipped = None
-                if ls['tip']:
+                if ls['tip'] and not ls['band']:  # 先盲听's band has no 知道了 (P2): it stays while the text is hidden, one line, so a little more room
                     tipped = ls; pg.click('#view .tip-once .link'); pg.wait_for_timeout(300); ls = pg.evaluate(LS1)
                 pg.screenshot(path=str(OUT / f"one-screen-{size}{sfx}-{'home' if home else 'safari'}-listen.png"))
                 # 大字舒展's larger type and room take the first sentence a little lower: there it is above the bar
                 check(dev, f'{where} 精听: the first sentence at {round(ls["first"] / ls["H"] * 100)}% of the screen (58% or higher up; 大字舒展 64%), above the bar, the bar one line',
-                      ls['first'] <= ls['H'] * (0.64 if look == 'big' else 0.58) and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
+                      ls['first'] <= ls['H'] * ((0.64 if look == 'big' else 0.58) + (0.06 if ls['band'] else 0)) and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
                 if size == 'iphone-se' and not home:  # 我的 → 使用习惯 itself: one screen in every look, above the tabs
                     go(pg, '#/me/habits'); pg.wait_for_selector('[data-hb="look"]', timeout=8000); pg.wait_for_timeout(300)
                     hb = pg.evaluate("""() => ({ look: document.documentElement.dataset.look, scroll: document.scrollingElement.scrollHeight - innerHeight,
