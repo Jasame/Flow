@@ -2222,3 +2222,11 @@
   - #762 单词卡背面：词根、常用搭配和反义词（内测版）（单词、内容、操作指南）
 - 自检：ABORT_FETCH
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48284399503
+
+### b272 · 2026-12-09 19:04
+- main `7ac090b`，构建 `e36503f`
+- 新合并的 PR（自 b271 起）：
+  - #767 今天这一件（一）：计划数据里的四步主线 path.line（只在内测版）（今日和计划）
+  - #759 认识语流：一分多钟动画重做（第四版，r43 内容）（测试）
+- 自检：ABORT_FETCH
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48287457800
