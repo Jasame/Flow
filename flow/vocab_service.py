@@ -14,6 +14,7 @@ import random
 import re
 import sqlite3
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -441,6 +442,77 @@ def images_on():
     return os.getenv('FLOW_WORD_IMAGES', '').strip().lower() not in ('off', '0', 'no')
 
 
+_MORE = {}
+_MORE_LOCK = threading.Lock()
+
+
+def more_on():
+    """词根 · 搭配 · 反义词 on the back of a word card (B7's checked word-extras): the 内测版 only until the owner says (A0
+    12-09). FLOW_WORD_MORE=on / off on the server turns it on or off for a site without a release."""
+    v = os.getenv('FLOW_WORD_MORE', '').strip().lower()
+    if v in ('off', '0', 'no'):
+        return False
+    return v in ('on', '1', 'yes') or os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta'
+
+
+def word_more(norm):
+    """A word's roots (pieces, a line on how they make the word, words of the same root), collocations with an example,
+    and antonyms: {'roots': [{'part', 'zh'}], 'story', 'cognates': [{'en', 'zh'}], 'colloc': [{'en', 'zh', 'ex', 'ex_zh'}],
+    'ant': [{'en', 'zh'}]}, only the parts it has; None for a word without or when off. corpus_data/word-more.tsv
+    (tools/build_word_more.py, ~9 MB) is never loaded whole: the first call notes where each line starts, each call then
+    reads its one line."""
+    if not more_on() or not isinstance(norm, str) or not IMG_NAME.fullmatch(norm):
+        return None
+    path = Path(__file__).resolve().parent / 'corpus_data' / 'word-more.tsv'
+    try:
+        st = path.stat()
+        stamp = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+    if _MORE.get('stamp') != stamp:  # first call, or a release put a new file in its place
+        with _MORE_LOCK:
+            if _MORE.get('stamp') != stamp:
+                at = {}
+                try:
+                    with path.open('rb') as f:
+                        pos = 0
+                        for line in f:
+                            tab = line.find(b'\t')
+                            if tab > 0:
+                                at[line[:tab].decode('ascii', 'replace')] = pos
+                            pos += len(line)
+                except OSError:
+                    at = {}
+                _MORE['at'], _MORE['stamp'] = at, stamp
+    pos = _MORE['at'].get(norm)
+    if pos is None:
+        return None
+    try:
+        with path.open('rb') as f:
+            f.seek(pos)
+            w, _, js = f.readline().partition(b'\t')
+        if w != norm.encode('ascii'):  # not this word's line (the file changed under us): nothing rather than another's
+            return None
+        e = json.loads(js)
+    except (OSError, ValueError, IndexError):
+        return None
+    if not isinstance(e, dict):
+        return None
+    pair = lambda xs, a, b: [{a: x[0], b: x[1]} for x in xs or [] if isinstance(x, list) and len(x) >= 2 and x[0]]
+    out = {}
+    if e.get('r'):
+        out['roots'] = pair(e['r'], 'part', 'zh')
+        if e.get('rs'):
+            out['story'] = e['rs']
+        if e.get('rc'):
+            out['cognates'] = pair(e['rc'], 'en', 'zh')
+    if e.get('c'):
+        out['colloc'] = [dict(zip(('en', 'zh', 'ex', 'ex_zh'), x)) for x in e['c'] if isinstance(x, list) and len(x) == 4 and x[0]]
+    if e.get('a'):
+        out['ant'] = pair(e['a'], 'en', 'zh')
+    return {k: v for k, v in out.items() if v} or None
+
+
 def anim_on():
     """单词动画 (B7's SVGs, corpus_data/word-anim.json): with 单词插图 on, the 内测版 only until the owner says (the owner
     12-09 「放进内测版试」). FLOW_WORD_ANIM=on / off on the server turns it on or off for a site without a release."""
@@ -792,6 +864,9 @@ def card_out(r, now=None, level=None, rich=False, c=None):
             out['confuse'] = __import__('word_links').group_of(r['norm'])[:1]
             # 常用搭配和近义词 (第 4 步, AI 生成): B7's checked rows, less those this learner marked 「这条不对」
             out['extras'] = extras(c, r['user_id'], r['norm'])
+            more = word_more(r['norm'])  # 词根 · 搭配 · 反义词 (the 内测版): the back of the card and the word's details
+            if more:
+                out['more'] = more
         if r['source'] == 'mistake':
             out['extra'] = json.loads(r['extra'] or '{}') if 'extra' in r.keys() else {}
             fresh = new_context(r, out['extra'].pop('again', None))
