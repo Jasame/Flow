@@ -158,6 +158,8 @@ class Checks(Case):
         self.assertTrue(any('recover' in p and '1 次' in p for p in probs), probs)
         same = good_text(USE[:4] + ['He will recover and recover soon.'])
         self.assertTrue(any('同一句' in p for p in lt.check(same, 'B1', self.DUE)[0]))
+        also = good_text(USE + ['She did not recover the lost time, but she will recover.'])  # twice in one sentence, and in others too
+        self.assertFalse(any('同一句' in p for p in lt.check(also, 'B1', self.DUE)[0]))
         self.assertTrue(any('长度' in p for p in lt.check(' '.join(USE), 'B1', self.DUE)[0]))
         hard = good_text() + '\n\n' + ' '.join(['The ephemeral quixotic zeitgeist obfuscates ubiquitous paradigms.'] * 3)
         self.assertTrue(any('生词太多' in p for p in lt.check(hard, 'B1', self.DUE)[0]))
