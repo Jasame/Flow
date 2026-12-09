@@ -75,15 +75,13 @@
   .exam-paged .xp-nav{margin-left:auto;max-width:46%}
   .exam-paged .exam-part:not([hidden]){flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);gap:0;padding:8px 0 24px}
   .exam-paged .exam-part>article{display:grid;grid-template-columns:minmax(0,1fr) 384px;grid-template-rows:minmax(0,1fr);gap:0 28px;min-height:0}
-  /* no text beside it: the question and its options in the middle of the left side (margins, so a long one starts at
-     the top and scrolls), the list in the column on the right over 下一题 */
-  .exam-paged .exam-part>.gq:not([hidden]){display:flex;flex-direction:column;gap:12px;min-height:0;padding-right:412px;overflow:auto;-webkit-overflow-scrolling:touch}
+  /* no text beside it: the question and its options from the top of the left side, the list from the same height in
+     the column on the right, as tall as its lines (a long part scrolls in it, over 下一题) */
+  .exam-paged .exam-part>.gq:not([hidden]){display:flex;flex-direction:column;gap:12px;min-height:0;padding:14px 412px 0 0;overflow:auto;-webkit-overflow-scrolling:touch}
   .exam-paged .exam-part>.gq>*{flex:none}
-  .exam-paged .exam-part>.gq>:first-child{margin-top:auto}
-  .exam-paged .exam-part>.gq>:last-child{margin-bottom:auto}
   .exam-paged .exam-part>.gq[data-key=grammar] .prompt{font-size:calc(28px*var(--tz))}
-  .exam-paged .exam-part>.gq>.xp-list{position:absolute;top:68px;right:0;bottom:calc(104px + var(--sab));width:384px;box-sizing:border-box;overflow:auto;-webkit-overflow-scrolling:touch}
-  html.kbd .exam-paged .exam-part>.gq>.xp-list{bottom:calc(132px + var(--sab))}
+  .exam-paged .exam-part>.gq>.xp-list{position:absolute;top:68px;right:0;width:384px;max-height:calc(100% - 172px - var(--sab));box-sizing:border-box;overflow:auto;-webkit-overflow-scrolling:touch}
+  html.kbd .exam-paged .exam-part>.gq>.xp-list{max-height:calc(100% - 200px - var(--sab))}
   .exam-paged .xp-text{grid-column:1;grid-row:1;padding:28px 36px;overflow:auto;-webkit-overflow-scrolling:touch}
   .exam-paged article>.gq{grid-column:2;grid-row:1;align-content:start;gap:10px;padding-bottom:120px;overflow:auto}
   .exam-paged .xp-foot{position:absolute;right:0;bottom:calc(20px + var(--sab));width:384px}
