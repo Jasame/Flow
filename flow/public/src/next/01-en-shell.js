@@ -19,6 +19,7 @@
     '{x}（AI 朗读）': '{1} (AI voice)',
     'AI 还在听，可能要多等一会儿': 'The AI is still listening. This may take a little longer',
     'AI 还在想，可能要多等一会儿': 'The AI is still thinking. This may take a little longer',
+    '今天的 AI 次数用完了，北京时间早上 {n} 点重置；学材料、背单词和做题照常能用': "Today's AI requests are used up. They reset at {1} a.m. Beijing time; texts, words and exercises still work",
     '今天的 {n} 次 AI 用完了，北京时间早上 {n} 点重置；学材料、背单词和做题照常能用': "You've used today's {1} AI {1|request|requests}. They reset at {2} a.m. Beijing time; texts, words and exercises still work",
     '今天的 AI 还剩 {n} 次，北京时间早上 {n} 点重置': '{1} AI {1|request|requests} left today. They reset at {2} a.m. Beijing time',
     '网络连接失败，请检查网络': 'No connection. Check your network',
@@ -85,6 +86,10 @@
     // 02-shell.js: keyboard shortcuts
     '键盘快捷键': 'Keyboard shortcuts', '通用': 'General', '显示这张快捷键表': 'Show this list of shortcuts', '跳到搜索框': 'Jump to the search box',
     '关闭弹窗': 'Close a panel', '提交写作、复述、翻译': 'Submit writing, a retelling or a translation',
+    '关闭弹窗；顶栏有「返回」时，返回上一页': 'Close a panel; where the top bar has Back, go back', '收起或展开左边的图标栏': 'Fold or show the column of icons on the left',
+    // next.html: the tablet shell's tools (99-zz-shell.css)
+    '查词（⌘K）': 'Look up (⌘K)', '收起左栏': 'Fold the left column', '收起左栏（⌘\\）': 'Fold the left column (⌘\\)',
+    '展开左栏': 'Show the left column', '展开左栏（⌘\\）': 'Show the left column (⌘\\)',
     '空格 / K': 'Space / K', '播放、暂停或继续全文': 'Play, pause or resume the whole text',
     'Tab 进入正文，← →': 'Tab into the text, then ← →', '逐词移动': 'Move word by word', '查当前的词': 'Look up the current word',
     'AI 讲解当前这句': 'AI explains the current sentence',
@@ -145,7 +150,7 @@
     '这里（flow.jasa.hk）用来先试还没正式上线的新功能。账号和数据都和正式版分开，内测期间可能会清空。': 'This site (flow.jasa.hk) is for trying new features before they go live. Accounts and data are separate from the main site and may be cleared during the beta.',
     '去正式版 flowlang.cn': 'Go to flowlang.cn', '留在内测版': 'Stay on the beta',
     // 04-home-app.js: the way back, a new version
-    '返回上一页': 'Go back', '有新版本，点一下更新': 'New version. Tap to update', '今天先不更新': 'Not today',
+    '返回上一页': 'Go back', '有新版本，点一下更新': 'New version. Tap to update', '新版已就绪，点一下刷新': 'New version ready. Tap to refresh', '今天先不更新': 'Not today',
     '正在更新…': 'Updating…', '已更新到新版本': 'Updated to the new version',
     // 06-offline.js: a text kept on this device
     '存到本机': 'Keep offline', '✓ 已存到本机': '✓ Kept offline', '没网也能学': 'Works without internet',

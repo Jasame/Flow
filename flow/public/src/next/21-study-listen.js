@@ -115,7 +115,7 @@
         <p class="muted tiny listen-tip">${lead}</p>${zhHelpNote(ls)}
         <div id="lsTipHost">${lsTip(hint)}</div>
         <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div></div>`).join('')}</div>${bfHTML()}
-        ${phase1On() ? `<div class="row follow-row"><button class="chip small${LOOP.gap === -1 ? ' on' : ''}" type="button" id="lsFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>跟读模式</span></button><span class="tiny muted" id="lsFollowSay">${followSay()}</span></div>` : ''}
+        <div class="row follow-row"><button class="chip small${LOOP.gap === -1 ? ' on' : ''}" type="button" id="lsFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>跟读模式</span></button><span class="tiny muted" id="lsFollowSay">${followSay()}</span></div>
         <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''} ${parasSwitch(m, !m.variant || st.showOriginal)}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
       let shown = -1, held = -1;  // held: a sentence just tapped, not scrolled to if it is on screen already
       // 单句循环 on the bar: the sentence being read again and again until it is pressed again; not kept (leaving the
@@ -167,7 +167,7 @@
       // 跟读模式's 录下来回放 (内测版; not where the app's own player plays the text, NATIVE): the pause after a sentence
       // records the learner, then plays it back, then the text goes on. Nothing is kept: the recording is dropped once heard.
       const followRec = (i, ms, then, alive) => {
-        if (!(LOOP.gap === -1 && LOOP.rec && phase1On())) return false;
+        if (!(LOOP.gap === -1 && LOOP.rec)) return false;
         (async () => {
           let stream = null, cut = 0;
           const r = LONG.of(PKEY); if (r) r.hold = true;  // the microphone is not "another sound" here (in an app: LONG.other)
@@ -312,7 +312,7 @@
         <div class="row between ps-top"><button class="chip small${st.blind ? ' on' : ''}" type="button" id="psBlind" aria-pressed="${st.blind}">${ICON.eye}<span>只听不看</span></button>
           <button class="btn small" type="button" id="playRestart"${PROG.at(PKEY, ls.length) || LONG.of(PKEY) ? '' : ' hidden'}>从头开始</button></div>
         <div class="loopbar">
-          ${phase1On() ? followSetHTML() : ''}
+          ${followSetHTML()}
           <div class="lg" role="group" aria-label="语速"><span class="tiny muted">语速</span>${(phase1On() ? [0.6, 0.75, 0.9, 1, 1.25] : [0.75, 1, 1.25]).map(r => `<button class="chip small" type="button" data-rate="${r}" aria-pressed="${TTS.rate === r}">${r}×</button>`).join('')}</div>
           <div class="lg" role="group" aria-label="复读：每句几遍"><span class="tiny muted">每句</span>${[[1, '1 遍'], [3, '3 遍'], [5, '5 遍'], [0, '循环']].map(([n, l]) => `<button class="chip small" type="button" data-rep="${n}" aria-pressed="${LOOP.rep === n}">${l}</button>`).join('')}</div>
           <div class="lg" role="group" aria-label="复读：句后停顿"><span class="tiny muted">句后</span>${[[0, '不停'], [2, '停 2 秒'], [-1, '留时间跟说']].map(([n, l]) => `<button class="chip small" type="button" data-gap="${n}" aria-pressed="${LOOP.gap === n}">${l}</button>`).join('')}</div>
@@ -521,7 +521,7 @@
       // Every sentence keeps its ▶; the recording tools (the record key, 对比, AI 点评) show under the sentence being practised only,
       // so eleven rows of four buttons do not bury the text. A tap anywhere on a sentence makes it the one.
       pane.innerHTML = `${listenHead()}<p class="muted small">${nm || SV.on() ? aiVoiceNote('朗读由 AI 合成。', 'span') : ''}点一句开始练：先点 ▶ 听原声，再点录音键跟着读一遍（再点一次停止）。「对比」先放原声再放你的录音；${S.user ? '「AI 点评」给一个发音分（AI 估计），写出它听到的内容和要练的音。' : '登录后可以让 AI 点评、给发音分。'}</p>
-        ${phase1On() ? `<button class="btn small sh-follow" type="button" id="shFollow">${fi('mic')}<span>跟读模式：自动一句一句放，停下来你跟读</span></button>` : ''}${shAvgHTML()}
+        <button class="btn small sh-follow" type="button" id="shFollow">${fi('mic')}<span>跟读模式：自动一句一句放，停下来你跟读</span></button>${shAvgHTML()}
         <div class="lines">${ls.map((s, i) => `<div class="line sh${i === 0 ? ' cur' : ''}" data-i="${i}"><div class="txt">${esc(s)}</div>
           <div class="sh-ctl"><button class="icon-btn" data-o="${i}" aria-label="听原声">${ICON.play.replace('<svg', '<svg fill="currentColor"')}</button>
             <button class="icon-btn rec" data-r="${i}" aria-label="录音" aria-pressed="false">${REC_MARK}</button>
@@ -592,7 +592,7 @@
       pane.querySelector('#toRead').onclick = () => { stop(); markStep('listen'); go('read'); };
       const shf = pane.querySelector('#shFollow');  // 跟读模式 is on 精听's player: there, with it on
       if (shf) shf.onclick = () => { stop(); if (LOOP.gap !== -1) { LOOP.gap = -1; save('flow-next-loop', LOOP); } st.mode = 'listen'; save('flow-next-listen-mode', 'listen'); st.followTell = true; listen(); };
-      if (S.user && phase1On()) followLast();
+      if (S.user) followLast();
       bindListenHead(stop);
     }
 

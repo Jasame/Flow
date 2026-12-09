@@ -196,11 +196,13 @@ def request_model(messages,audio=None,grounding=False):
   if main:order=['main']
   elif backup and not audio and not grounding:order=['backup']
   elif hearing and answerer and can_write_down() and ai_routes.current() in HEARD_ONLY:order=['asr']  # r30, r35 e2e: Omni's heard empty twice
+ if order[:1]==['audio'] and heard_first() and answerer and can_write_down():
+  order=['asr','audio']  # 情景对话 on 内测版: written down, then the text model; Omni hears it only when that fails (B7 2026-12-09)
  if not order:
   from vertex_auth import AIConfigurationError
   raise AIConfigurationError('No AI service for this request')
  if len(order)==1:order.append(order[0])  # one retry on the only service
- ai_routes.CTX.route=text_model if order[0]=='text' else search[2] if order[0]=='search' else hearing if order[0]=='audio' else ''
+ ai_routes.CTX.route=text_model if order[0]=='text' else search[2] if order[0]=='search' else hearing if order[0]=='audio' else answerer if order[0]=='asr' else ''
  last=None
  for i,which in enumerate(order):
   started=time.monotonic();INFO.__dict__.clear()
@@ -218,7 +220,7 @@ def request_model(messages,audio=None,grounding=False):
   except Exception as exc:
    last=exc
    ai_routes.record('backup' if which=='asr' else which,model,started,messages,None,dict(INFO.__dict__),exc,fallback=i>0)
-   if which in ('search','audio') and i<len(order)-1 and order[i+1]!=which:continue  # the next service searches / hears it instead
+   if which in ('search','audio','asr') and i<len(order)-1 and order[i+1]!=which:continue  # the next service searches / hears it instead
    if which=='text' and order[i+1:i+2]!=['text'] and i<len(order)-1 and time.monotonic()-started<=60 and (not refused(exc) or (ai_routes.is_bailian(text_model) and getattr(exc,'code',None)!=413)):continue  # the main service takes over
    if i==len(order)-1 or not transient(exc) or time.monotonic()-started>60:raise
    if order[i+1]==which:
@@ -236,6 +238,15 @@ def request_model(messages,audio=None,grounding=False):
 # it sounded needs the sound); a search has none either. A recording task with no audio route of its own (能力测评·口语)
 # borrows 情景对话's (r35: it had none, and nothing heard it).
 HEARD_ONLY={'next-dialog','next-retell','next-ielts'}
+
+
+def heard_first():
+ """情景对话's recording written down first, then answered by the text model; Qwen-Omni only when that fails (内测版 only,
+ user 2026-12-09 「改，先上内测版」). Omni hearing the turn itself made up what the learner said when it did not fit the
+ question: b278's e2e clip, 20 tries each, r43 code 7 of 14 Omni answers and #774's 11 of 16; written down first, 0 of
+ 11 (speaking-speed/b7-heard-e2e-1209.md)."""
+ import ai_routes
+ return os.getenv('FLOW_CHANNEL','').strip().lower()=='beta' and ai_routes.current()=='next-dialog'  # app.CHANNEL
 
 
 def main_on():
@@ -262,6 +273,11 @@ def asr_model():
 
 
 INFO=__import__('threading').local()  # the last call's usage and answering model (ai_routes.record)
+
+
+def first():
+ """The first streamed token of this attempt: ai_calls.first_ms (口语提速, 2026-12-09). A time only, never text."""
+ if not hasattr(INFO,'first'):INFO.first=time.monotonic()
 MAIN_ONLY=__import__('threading').local()
 
 
@@ -299,7 +315,7 @@ def audio_provider():
  return (url,key) if not vertex_enabled() and endpoint_ok(url) and key and url.endswith('/chat/completions') else None
 
 
-def _request_audio_service(messages,audio,model):
+def _request_audio_service(messages,audio,model,limit=None):
  """A recording to an audio route (Qwen-Omni on 百炼): the same system and user text, the recording as an OpenAI
  input_audio part before the user's text, streamed (Omni answers only streamed), thinking off. (reply, reason).
  Measured 2026-11-25 (voice_eval.py): browser webm/opus and iPhone mp4/AAC are taken as they are."""
@@ -319,9 +335,9 @@ def _request_audio_service(messages,audio,model):
  req=urllib.request.Request(url,data=json.dumps(payload,ensure_ascii=False).encode(),headers={'User-Agent':'jasa-flow/1.0','Authorization':'Bearer '+key,'Content-Type':'application/json'})
  import ai_routes
  reply='';reason=None;started=time.monotonic()
- with urllib.request.urlopen(req,timeout=25) as r:  # Omni answers in ~3 s (P90 ~5); give up early so Gemini still has time
+ with urllib.request.urlopen(req,timeout=min(4,limit) if limit else 25) as r:  # Omni answers in ~3 s (P90 ~5); a write-down: 4 s without a byte = stalled
   for frame in ai_stream.events(r):
-   if time.monotonic()-started>30:raise TimeoutError('Audio route deadline exceeded')
+   if time.monotonic()-started>(limit or 30):raise TimeoutError('Audio route deadline exceeded')
    if frame=='[DONE]':break
    chunk=json.loads(frame)
    if chunk.get('model'):INFO.served=str(chunk['model'])[:80]
@@ -331,9 +347,10 @@ def _request_audio_service(messages,audio,model):
     delta=(choice.get('delta') or {}).get('content') or ''
     if delta:
      if not isinstance(delta,str):raise ValueError('Invalid model delta')
-     reply+=delta
+     reply+=delta;first()
      if len(reply)>20000:raise ValueError('Model response too long')
      if ai_stream.active():ai_stream.emit({'type':'preview','text':ai_stream.preview(reply,getattr(ai_stream.LOCAL,'structured',True)),'characters':len(reply)})
+     ai_stream.partial(reply)
     if choice.get('finish_reason') is not None:reason=choice['finish_reason']
  if not reply.strip():raise ValueError('Empty model reply')
  if reason not in (None,'stop'):raise ValueError('Model stream not complete')
@@ -384,6 +401,15 @@ def can_write_down():
  return bool(asr_model() or (audio_provider() and hearer_model()))
 
 
+def write_down_limit(audio):
+ """Seconds Omni gets to write a recording down: 1.5 x the recording's length, at least 4 (12-09 b282: one call stalled the
+ full 25 s and the learner waited 29 s; the others took 0.9-2.2 s). Length from the size at ~32 kbit/s (browser opus;
+ iPhone AAC is bigger, so its limit only comes out longer)."""
+ try:n=len(audio.get('data') or '')*3//4
+ except Exception:n=0  # noqa: BLE001
+ return max(4.0,1.5*n/4000)
+
+
 def write_down(audio):
  """What a recording says, or '': speech recognition (FLOW_ASR_AI_MODEL) when one is set, else Qwen-Omni told only to
  write it down (2026-11-26: the owner chose Omni over qwen3-asr, which has no filing; r35's e2e clip came back from
@@ -396,7 +422,7 @@ def write_down(audio):
  msgs=[{'role':'system','content':SPEECH_PROMPT},{'role':'user','content':'Write down what is said.'}]
  started=time.monotonic();INFO.__dict__.clear()
  try:
-  reply,_=_request_audio_service(msgs,audio,model)
+  reply,_=_request_audio_service(msgs,audio,model,write_down_limit(audio))
  except ValueError as exc:
   if str(exc)!='Empty model reply':
    ai_routes.record('audio',model,started,SAID,None,dict(INFO.__dict__),exc);raise
@@ -435,7 +461,7 @@ def transcribe(audio,words=None):
     if ai_routes.usage_of(chunk):INFO.usage=ai_routes.usage_of(chunk)
     for choice in chunk.get('choices') or []:
      d=(choice.get('delta') or {}).get('content') or ''
-     if isinstance(d,str):text+=d
+     if isinstance(d,str) and d:text+=d;first()
      if len(text)>4000:raise ValueError('Transcript too long')
  except Exception as exc:
   ai_routes.record('asr',model,started,SAID,None,dict(INFO.__dict__),exc)
@@ -448,6 +474,7 @@ def _request_heard_then_text(messages,audio,model):
  """The audio route failed: write the recording down (transcribe), then ask the text model with what was said in
  place of the recording. The task's prompt asks for what was heard; the transcript is that."""
  heard=write_down(audio)
+ INFO.__dict__.pop('first',None)  # first_ms on this row: the text model's first token, not the transcription's
  if not heard:raise ValueError('Empty model reply')  # nothing said: the text model would only guess
  msgs=[dict(m) for m in messages]
  last=next(i for i in range(len(msgs)-1,-1,-1) if msgs[i].get('role')=='user')
@@ -529,9 +556,10 @@ def _openai_compatible(endpoint,key,model,messages,audio,grounding,extra=None,ti
     choice=choices[0];delta=choice.get('delta',{}).get('content','')
     if delta:
      if not isinstance(delta,str):raise ValueError('Invalid model delta')
-     reply+=delta
+     reply+=delta;first()
      if len(reply)>20000:raise ValueError('Model response too long')
      ai_stream.emit({'type':'preview','text':ai_stream.preview(reply,getattr(ai_stream.LOCAL,'structured',True)),'characters':len(reply)})
+     ai_stream.partial(reply)
     if choice.get('finish_reason') is not None:
      reason=choice['finish_reason'];break
    if not reason or reason not in ('stop','length','max_tokens','content_filter') or not reply.strip():raise ValueError('Incomplete model stream')

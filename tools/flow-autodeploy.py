@@ -282,7 +282,8 @@ def listing(sha, alt=None):
 
     jsDelivr can keep an early "not found" for a commit for hours: b34's build 39d16ba got 404 for its listing while the
     same tree by its tag, and every file by the commit, came back fine (2026-11-25). It can also time out on a commit's
-    listing (b231: 503 "first byte timeout", b232: read timeout, 2026-12-08). So after a 404, a 5xx or a timeout for
+    listing (b231: 503 "first byte timeout", b232: read timeout, 2026-12-08), and it lists no tree of a repository over
+    50 MB (403, b271, 2026-12-09). So after a 404, a 403, a 5xx or a timeout for
     the commit the same tree is asked for by its tag, `alt` (REQUEST's ref=build-<sha12>). Every file is still fetched
     by the commit and checked against this list, and flow-pull.sh checks the whole manifest, so a tag on another tree
     only fails. When the tag fails the same way too (or there is no tag), the commit's tree comes from GitHub itself
@@ -307,10 +308,12 @@ GITHUB = 'github'  # the listing's last way: GitHub's tree of the commit (api.gi
 
 
 def try_next(e):
-    """Whether a failed listing is asked the next way (the commit, then the build's tag, then GitHub): a 404, a 5xx or a
-    timeout (on connecting: URLError around it; on reading: TimeoutError itself)."""
+    """Whether a failed listing is asked the next way (the commit, then the build's tag, then GitHub): a 404, a 5xx, a
+    timeout (on connecting: URLError around it; on reading: TimeoutError itself) or a 403, which is jsDelivr's answer
+    for a repository over its 50 MB package limit (b271, 2026-12-09: "Package size exceeded"; its single files still
+    come back fine)."""
     if isinstance(e, urllib.error.HTTPError):
-        return e.code == 404 or 500 <= e.code < 600
+        return e.code in (403, 404) or 500 <= e.code < 600
     return isinstance(e, TimeoutError) or isinstance(e, urllib.error.URLError) and isinstance(e.reason, TimeoutError)
 
 

@@ -97,7 +97,7 @@
     '正在拼今天这一节…': "Putting today's lesson together…", '正在准备声音 {n} / {n}': 'Preparing audio {1} / {2}', '正在下载到本机…': 'Downloading to this device…',
     '声音还没准备好，过一会儿再试': "The audio isn't ready yet. Try again in a moment", '现在没有可以听的内容：先去背几个词，或学一篇课文。': 'Nothing to listen to yet: review a few words or study a text first.',
     '这节音频没下载下来，请再试一次': "The lesson didn't download. Please try again", '点一下播放按钮开始': 'Tap play to start',
-    '播放器': 'Player', '播放进度': 'Playback position', '章节': 'Chapters', '上一章节': 'Previous part', '下一章节': 'Next part', '换一节': 'New lesson', '这一段': 'This part',
+    '播放器': 'Player', '播放进度': 'Playback position', '章节': 'Chapters', '接下来要听': 'Up next', '刚才听的': 'Just heard', '这一节就快听完了。': 'This lesson is nearly over.', '上一章节': 'Previous part', '下一章节': 'Next part', '换一节': 'New lesson', '这一段': 'This part',
     '上次停在 {x}，点播放接着听。': 'You stopped at {1}. Tap play to go on.',
     '马上开始': 'Starting', '先自己背一遍': 'Say it from memory first', '停一下，自己说一说': 'Pause and say it yourself',
     '{x} · 第 {n} 个，共 {n} 个': '{1} · {2} of {3}', '{x} · 第 {n} 句，共 {n} 句': '{1} · Sentence {2} of {3}',
@@ -116,6 +116,8 @@
     '{n}–{n} 句循环': 'Looping {1}–{2}', '段落起点：第 {n} 句，再设终点': 'Start is sentence {1}. Now set the end', '段落循环关了': 'Stretch loop is off',
     '循环第 {n}–{n} 句，在播放设置里可以取消': 'Looping sentences {1}–{2}. You can turn it off in the play settings', '这节音频放不了，请再试一次': "This lesson can't be played. Please try again", '对话': 'Dialogue', '这节音频放不了，点「换一节」重新拿一节': "This lesson can't be played. Tap “New lesson” to get another", '第 {n} 句': 'Sentence {1}', '导入的文章 {n} 句': 'Imported text: {1} {1|sentence|sentences}', '· 导入的文章 {n} 句': '· Imported text: {1} {1|sentence|sentences}', '这一节 {x}{x}{x}{x}': 'This lesson: {1}{2}{3}{4}',
     // 53-recite.js: 背稿 (the 内测版 only)
+    '贴一篇要背的英文稿子，一段一段往上背。': 'Paste an English text to memorise, one paragraph at a time.', '怎么用': 'How it works',
+    '每段一级一级往上背：听熟、跟读、首字母、关键词、提纲、脱稿。': 'Each paragraph climbs level by level: listen, shadow, first letters, key words, outline, from memory.',
     '小标题和关键词由 AI 整理，可以自己改': 'Titles and key words sorted out by AI; you can change them',
     '「过了 / 还差一点」由 AI 听了判断，仅供参考': '“Passed / not yet” is AI listening: a guide only',
     '背稿': 'Recite',
@@ -231,4 +233,11 @@
     '每一句：先点 ▶ 听，再点录音键跟着说一遍（再点一次停止）。说完语流会听一下这一句，每句用一次 AI 次数。': 'For each sentence: tap ▶ to listen, then the record key and say it (tap again to stop). Flow then listens to it, one AI turn a sentence.',
     '确定重新整理': 'Yes, make it again',
     '日期要在今天到一年以内': 'The date must be between today and a year from now',
+    // 今天这篇 (27-walk.js), 单词一根线 · 做法 1
+    '今天这篇（用你的生词写的）': 'Today\'s text (written with your words)', '听这一篇': 'Listen to this one', '正在准备…': 'Getting it ready…',
+    ' · 里面有你要复习的 {n} 个词': ' · {1} of your review {1|word|words} in it', '这一篇现在放不了，先听下面的一节。': 'This one cannot play right now. Try the lesson below.',
+    '这段不合适': 'Not suitable', '记下了，谢谢': 'Noted, thank you', '哪些词没听出来？': 'Which words did you miss?',
+    '这一篇里有你要复习的这几个词。点一下没听出来的，没有就直接点「都听出来了」。': 'These are the words from your review that this text used. Tap the ones you did not catch, or tap “Got them all”.',
+    '没听出来的词': 'Words you missed', '都听出来了': 'Got them all', '记下这 {n} 个': 'Save these {1}',
+    '记下了，这几个词会再安排复习。': 'Saved. These words will come back in your review.', '好，都听出来了。': 'Good, you caught them all.',
   });

@@ -29,7 +29,7 @@ document.documentElement.classList.add('js');
   function counters(root) {
     $$('[data-count]', root).forEach(b => {
       if (b.dataset.done) return; b.dataset.done = '1';
-      const to = Number(b.dataset.count); if (RM) { b.textContent = to; return; }
+      const to = Number(b.dataset.count); if (RM || !isFinite(to)) return;  // as written (a figure such as 200+ stays)
       const t0 = performance.now(), dur = 1300;
       const tick = now => { const k = clamp((now - t0) / dur, 0, 1); b.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(tick); };
       b.textContent = '0'; requestAnimationFrame(tick);
@@ -87,7 +87,7 @@ document.documentElement.classList.add('js');
 
   /* ---------- tap a word: the real dictionary entry (语流's own dictionary, copied for this page) ---------- */
   const TAG = { zk: '中考', gk: '高考', cet4: '四级', cet6: '六级', ky: '考研', ielts: '雅思', toefl: '托福', gre: 'GRE' };
-  const DICT = {"first":{"w":"first","p":"[fɜːst]","m":"adv. 首先, 第一, 优先；adj. 第一的；num. 第一；n. 开始, 第一","t":["zk","gk"]},"time":{"w":"time","p":"[taɪm]","m":"n. 时间, 时候, 次, 倍, 时代, 时机；v. 计时, 安排……的时间","t":["zk","gk","ielts"]},"switch":{"w":"switch","p":"[swɪtʃ]","m":"n. 开关, 转换, 转变；v. 转换, 切换, 改变, 交换","t":["gk","cet4","cet6","ky","toefl","ielts"]},"pair":{"w":"pair","p":"[peə]","m":"n. 一双, 一对, 一副；v. (使)成对","t":["zk","gk","ielts"]},"noise":{"w":"noise","p":"[nɔɪz]","m":"n. 噪音, 杂音, 响声, 喧闹；vt. 谣传；vi. 喧闹","t":["zk","gk","ielts"]},"cancelling":{"w":"cancel","p":"[ˈkæns(ə)l]","l":"cancel","m":"v. 取消, 删去, 抵消；n. 取消","t":["zk","gk","cet4","cet6","ky","toefl","ielts"]},"headphones":{"w":"headphone","p":"[ˈhedfəʊn]","l":"headphone","m":"n. 戴在头上的收话器, 耳机","t":[]},"train":{"w":"train","p":"[treɪn]","m":"n. 火车, 列车, 一连串；v. 训练, 培训","t":["zk","gk","ielts"]},"effect":{"w":"effect","p":"[ɪˈfekt]","m":"n. 结果, 影响, 效果, 印象；vt. 实行, 引起, 完成","t":["gk","cet4","cet6","ky","toefl","ielts"],"c":[{"words":["affect","effect"],"how":"affect 通常是动词“影响”；effect 通常是名词“影响、效果”（have an effect on）。"}]},"feels":{"w":"feel","p":"[fiːl]","l":"feel","m":"v. 感觉, 觉得, 摸, 认为；n. 感觉, 手感","t":["zk","gk","ielts"]},"almost":{"w":"almost","p":"[ˈɔːlməʊst]","m":"adv. 几乎, 差不多","t":["zk","gk"]},"like":{"w":"like","p":"[laɪk]","m":"prep. 像, 如同, 比如；v. 喜欢, 想要；conj. 好像；n. 爱好（likes）","t":["zk","gk"]},"magic":{"w":"magic","p":"[ˈmædʒɪk]","m":"n. 魔术, 魔法；adj. 魔术的, 有魔力的, 不可思议的","t":["zk","gk","cet4","cet6","ky","toefl","ielts"]},"low":{"w":"low","p":"[ləʊ]","m":"adj. 低的, 矮的, 少的, 低落的, 小声的；adv. 低, 向下；n. 低点, 最低水平","t":["zk","gk","gre"]},"roar":{"w":"roar","p":"[rɔː]","m":"n. 吼, 咆哮, 轰鸣；vi. 吼, 大声说出, 叫喊, 喧闹；vt. 呼喊, 使轰鸣","t":["cet4","cet6","ky","toefl","ielts"]},"engine":{"w":"engine","p":"[ˈendʒɪn]","m":"n. 引擎, 发动机, 机车；vt. 安装发动机于","t":["gk","cet4","cet6","ky","ielts"]},"simply":{"w":"simply","p":"[ˈsɪmplɪ]","m":"adv. 简单地, 只是, 简直, 简朴地, 坦白地","t":["gk"]},"drains":{"w":"drain","p":"[dreɪn]","l":"drain","m":"v. 排水, 流走, 耗尽, 喝光, 使疲惫；n. 下水道, 排水管, 消耗（brain drain 人才外流）","t":["cet4","cet6","ky","toefl","ielts","gre"]},"away":{"w":"away","p":"[əˈweɪ]","m":"adv. 离开, 在远处, 不在, 去掉","t":["zk","gk"]}};
+  const DICT = {"first":{"w":"first","p":"[fɜːst]","m":"adv. 首先, 第一, 优先；adj. 第一的；num. 第一；n. 开始, 第一","t":["zk","gk"]},"time":{"w":"time","p":"[taɪm]","m":"n. 时间, 时候, 次, 倍, 时代, 时机；v. 计时, 安排……的时间","t":["zk","gk","ielts"]},"switch":{"w":"switch","p":"[swɪtʃ]","m":"n. 开关, 转换, 转变；v. 转换, 切换, 改变, 交换","t":["gk","cet4","cet6","ky","toefl","ielts"]},"pair":{"w":"pair","p":"[peə]","m":"n. 一双, 一对, 一副；v. (使)成对","t":["zk","gk","ielts"]},"noise":{"w":"noise","p":"[nɔɪz]","m":"n. 噪音, 杂音, 响声, 喧闹；vt. 谣传；vi. 喧闹","t":["zk","gk","ielts"]},"cancelling":{"w":"cancel","p":"[ˈkæns(ə)l]","l":"cancel","m":"v. 取消, 删去, 抵消；n. 取消","t":["zk","gk","cet4","cet6","ky","toefl","ielts"]},"headphones":{"w":"headphone","p":"[ˈhedfəʊn]","l":"headphone","m":"n. 戴在头上的收话器, 耳机","t":[]},"train":{"w":"train","p":"[treɪn]","m":"n. 火车, 列车, 一连串；v. 训练, 培训","t":["zk","gk","ielts"]},"effect":{"w":"effect","p":"[ɪˈfekt]","m":"n. 结果, 影响, 效果, 印象；vt. 实行, 引起, 完成","t":["gk","cet4","cet6","ky","toefl","ielts"],"c":[{"words":["affect","effect"],"how":"affect 通常是动词“影响”；effect 通常是名词“影响、效果”（have an effect on）。"}]},"feels":{"w":"feel","p":"[fiːl]","l":"feel","m":"v. 感觉, 觉得, 摸, 认为；n. 感觉, 手感","t":["zk","gk","ielts"]},"almost":{"w":"almost","p":"[ˈɔːlməʊst]","m":"adv. 几乎, 差不多","t":["zk","gk"]},"like":{"w":"like","p":"[laɪk]","m":"prep. 像, 如同, 比如；v. 喜欢, 想要；conj. 好像；n. 爱好（likes）","t":["zk","gk"]},"magic":{"w":"magic","p":"[ˈmædʒɪk]","m":"n. 魔术, 魔法；adj. 魔术的, 有魔力的, 不可思议的","t":["zk","gk","cet4","cet6","ky","toefl","ielts"]},"low":{"w":"low","p":"[ləʊ]","m":"adj. 低的, 矮的, 少的, 低落的, 小声的；adv. 低, 向下；n. 低点, 最低水平","t":["zk","gk","gre"]},"roar":{"w":"roar","p":"[rɔː]","m":"n. 吼叫, 咆哮, 轰鸣, 大笑声；vi. 吼叫, 咆哮, 轰鸣, 大笑；vt. 大声说出, 吼叫着说","t":["cet4","cet6","ky","toefl","ielts"]},"engine":{"w":"engine","p":"[ˈendʒɪn]","m":"n. 引擎, 发动机, 机车；vt. 安装发动机于","t":["gk","cet4","cet6","ky","ielts"]},"simply":{"w":"simply","p":"[ˈsɪmplɪ]","m":"adv. 简单地, 只是, 简直, 简朴地, 坦白地","t":["gk"]},"drains":{"w":"drain","p":"[dreɪn]","l":"drain","m":"v. 排水, 流走, 耗尽, 喝光, 使疲惫；n. 下水道, 排水管, 消耗（brain drain 人才外流）","t":["cet4","cet6","ky","toefl","ielts","gre"]},"away":{"w":"away","p":"[əˈweɪ]","m":"adv. 离开, 在远处, 不在, 去掉","t":["zk","gk"]}};
   const SOUND = {};  // lemma -> {us: [sprite, start, end]} from /api/next/lookup (open to guests), for the 🔊 button
   let player = null;
   function lookup() {
@@ -360,8 +360,9 @@ document.documentElement.classList.add('js');
 
   /* ---------- 下载安装 (#download): /download/latest.json says which installer each platform gets now
      ({"android"|"windows"|"mac": {version, file, size, sha256, date, cert?}}; put on the server by hand, nginx serves
-     it, app.py answers {} where nobody has). A listed platform gets its button, version, size and SHA-256; the others
-     keep 即将开放. 下载安装 first opens a sheet with what the app is, who makes it, the permissions, the privacy notes
+     it, app.py answers {} where nobody has). A listed platform gets its button, version, size and SHA-256, and its
+     install step for people on an old build (「已经装了 1.0.1 的」, data-upgrade) shows unless the listed one is that
+     build; the others keep 即将开放 and no such step (there is nothing to download yet). 下载安装 first opens a sheet with what the app is, who makes it, the permissions, the privacy notes
      and the checksum; the file only comes with 下载 there (or 取消). ---------- */
   const mb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(apk|exe|dmg|deb|AppImage)$/, SHA256 = /^[0-9a-f]{64}$/, CERT = /^[0-9A-Fa-f:]{64,95}$/;
@@ -380,7 +381,8 @@ document.documentElement.classList.add('js');
         meta.textContent = ver; meta.hidden = !ver;
         $('.dl-hash', sum).textContent = a.sha256; sum.hidden = false;
         if (cert) { const c = $('.dl-cert', sum); $('code', c).textContent = cert; c.hidden = false; }
-        if (chip) { chip.textContent = '可以下载'; chip.className = 'app-chip ok'; }
+        if (chip) { chip.textContent = chip.dataset.chip || '可以下载'; chip.className = 'app-chip ok'; }
+        $$('[data-upgrade]', box.closest('.app-card')).forEach(li => { if (a.version && a.version !== li.dataset.upgrade) li.hidden = false; });
         if (!ask || !ask.showModal) return;  // no sheet in this browser: the button downloads at once
         btn.addEventListener('click', e => {
           e.preventDefault();
@@ -407,46 +409,35 @@ document.documentElement.classList.add('js');
      them into opacity, position, colour and length. Lines that rest on a server setting say so in `gate`: 'voice'
      (sentences read by CosyVoice, tts_service) and 'fast' (typed scene turns on a 百炼 model); the server writes the
      ones in force into <html data-film> (app.py about_film). With less motion nothing plays by itself. */
-  const FILM_SEGS = [  // id, label, length in the long cut, [start in the scene, length] in the short cut, a still frame
-    { id: 'open', label: '开场', dur: 5, short: [0, 3.4], still: 4 },
-    { id: 'speak', label: '口语情景', dur: 14.5, short: [2.4, 8.2], still: 12.5 },
-    { id: 'rounds', label: '循环复练', dur: 10.5, still: 9 },
-    { id: 'ielts', label: '雅思和跟读', dur: 8, still: 7.5 },
-    { id: 'daily', label: '每天一篇', dur: 11, short: [3.4, 7], still: 9.5 },
-    { id: 'words', label: '单词', dur: 7, short: [1, 3.9], still: 6 },
-    { id: 'exam', label: '考试和进步', dur: 8, still: 7.5 },
-    { id: 'any', label: '随时随地', dur: 6.5, short: [0.8, 3.1], still: 6.2 },
-    { id: 'class', label: '老师和班级', dur: 4, still: 3.8 },
-    { id: 'end', label: '结尾', dur: 7, short: [0, 3.2], still: 6 },
+  const FILM_SEGS = [  // id, label, length in the long cut, a still frame (the short cut was dropped with version 4)
+    { id: 'open', label: '开场', dur: 5.5, still: 4 },
+    { id: 'daily', label: '每天一篇', dur: 10.9, still: 6 },
+    { id: 'lookup', label: '查词', dur: 10, still: 8.5 },
+    { id: 'images', label: '单词插图', dur: 10, still: 8 },
+    { id: 'words', label: '复习', dur: 8, still: 7 },
+    { id: 'speak', label: '口语情景', dur: 12.5, still: 11.5 },
+    { id: 'exam', label: '词书和备考', dur: 8, still: 7.5 },
+    { id: 'end', label: '结尾', dur: 9, still: 7.5 },
   ];
-  // Captions: [scene, from, to (seconds from the scene's start in that cut), text]; a function picks the words the
-  // server's settings allow. web: false = only in the videos (the end card already says it on the page).
-  const L02B = f => f.fast && f.voice ? '打字回一句，一两秒就有回应，声音也更像真人。' : f.fast ? '打字回一句，一两秒就有回应。'
-    : f.voice ? '打字或者开口说都行，AI 的声音也更像真人。' : '打字或者开口说都行，说错了顺手帮你改。';
+  // Captions: [scene, from, to (seconds from the scene's start), text]; web: false = only in the videos (the end card
+  // already says it on the page).
   const FILM_CAPS = {
     long: [
-      ['open', 0.3, 5, '单词背了不少，一开口还是卡住？'],
-      ['speak', 0.3, 7.6, '语流的口语情景：AI 扮演店员、房东、面试官，你用英文把事情办成。'],
-      ['speak', 7.7, 14.5, L02B],
-      ['rounds', 0.2, 4.9, '说短了，它就放慢；说得好，它就加深。'],
-      ['rounds', 5, 10.5, '练过的情景，两周后再来，多一条要求，还会换角色。'],
-      ['ielts', 0.2, 8, '雅思口语 Part 1、Part 2，按四项标准给估计分；跟读一句，看发音分。'],
-      ['daily', 0.2, 6, '每天一篇短文：听、读、理解、用出来，十几分钟。'],
-      ['daily', 6.1, 11, '生词点一下就懂。'],
-      ['words', 0.2, 7, '17 本词书，从中考到 GRE；快忘的时候，正好再练一次。'],
-      ['exam', 0.2, 8, '备考有倒计时和题型专练；这周学了几天、记住了哪些词，都看得见。'],
-      ['any', 0.2, 6.5, '加到手机桌面，像 App 一样用；没网也能学。'],
-      ['class', 0.2, 4, '老师可以开班级，只看全班的数字。'],
-      ['end', 0.3, 7, '语流 Flow，每天十几分钟，把英语用起来。', false],
+      ['open', 0.3, 5.2, '单词背了不少，一开口还是卡住？'],
+      ['daily', 0.2, 7.5, '语流每天一篇短文：先听，再读，答几道题，最后用自己的话说出来。'],
+      ['daily', 7.6, 10.9, '十几分钟，学完一篇。'],
+      ['lookup', 0.2, 4.4, '读到不认识的词，点一下就懂；'],
+      ['lookup', 4.5, 10, '词典里没有的，也会自动给出解释。'],
+      ['images', 0.2, 4.3, '背单词也不枯燥：三千多个词配了图，'],
+      ['images', 4.4, 10, '翻过来一看，就记住了。'],
+      ['words', 0.2, 8, '快忘的时候才让你复习，间隔越拉越长。'],
+      ['speak', 0.3, 6.4, '想练口语？十二个情景，从咖啡店点单到面试。'],
+      ['speak', 6.5, 12.5, '打字或开口都行，你说得短，对方就放慢。'],
+      ['exam', 0.2, 8, '十七本词书，从中考到 GRE；备考有倒计时，每天练一种题型。'],
+      ['end', 0.3, 4.6, '手机、电脑都能用，打开网页就能学。'],
+      ['end', 4.7, 9, '语流 Flow，每天十几分钟，把英语用起来。', false],
     ],
-    short: [
-      ['open', 0.2, 3.4, '单词背了不少，一开口还是卡住？'],
-      ['speak', 0.1, 8.2, f => f.fast ? '语流的口语情景：AI 扮店员，你用英文把事办成，打字一两秒就有回应。' : '语流的口语情景：AI 扮店员，你用英文把事办成。'],
-      ['daily', 0.1, 7, '每天一篇短文，听、读、理解、用出来；生词点一下就懂。'],
-      ['words', 0.1, 3.9, '17 本词书，快忘的时候正好再练。'],
-      ['any', 0.1, 3.1, '加到手机桌面，没网也能学。'],
-      ['end', 0.2, 3.2, '语流 Flow，把英语用起来。', false],
-    ],
+    short: [],
   };
   const ease = k => 1 - Math.pow(1 - k, 3);
   const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -607,20 +598,40 @@ document.documentElement.classList.add('js');
     if (/Linux|X11/.test(ua)) return 'linux';
     return '';
   }
+  // inside one of 语流's own apps (FlowApp, or the shell's mark at the end of the User-Agent): nothing to download here
+  const inApp = () => !!window.FlowApp || /\bFlow(Android|iOS|Desktop|Harmony)\//.test(navigator.userAgent || '');
+  /* ---------- 选择你的设备 (#download, the owner 2026-11-28: 安装说明太长): one card at a time, this device's; the
+     buttons above switch (aria-pressed, aria-controls), the others are hidden, not removed. 网页版 when the device is
+     unknown, on iPhone and iPad (the App is not out yet; the web card says how to put the site on the home screen) and
+     inside 语流's own apps. Without the script the buttons stay hidden and every card shows. ---------- */
+  const PICK = { android: 'android', windows: 'windows', mac: 'mac', linux: 'linux', harmony: 'harmony' };
+  let pickApp = () => {};
+  function appPick() {
+    const bar = $('[data-app-pick]'), sec = $('#download'); if (!bar || !sec) return;
+    const cards = $$('[data-app]', sec), btns = $$('[data-pick]', bar);
+    pickApp = k => {
+      if (!cards.some(c => c.dataset.app === k)) k = 'web';
+      cards.forEach(c => { c.hidden = c.dataset.app !== k; });
+      btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pick === k)));
+    };
+    bar.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) pickApp(b.dataset.pick); });
+    pickApp(inApp() ? 'web' : PICK[deviceKind()] || 'web');
+    bar.hidden = false; sec.classList.add('picked');
+  }
   const DL_GO = {
     android: ['下载安卓 App', '[data-app=android]', 'android'], windows: ['下载 Windows 版', '[data-app=windows]', 'windows'],
     mac: ['下载 Mac 版', '[data-app=mac]', 'mac'], linux: ['下载 Linux 测试版', '[data-app=linux]', ''],
     ios: ['加到 iPhone 主屏幕', '[data-app=web]', ''], harmony: ['鸿蒙版内测中', '[data-app=harmony]', '']
   };
   function downloadEntry() {
-    const go = DL_GO[deviceKind()];
+    const app = inApp(), go = app ? ['在其他设备上用', '[data-app=web]', ''] : DL_GO[deviceKind()];  // in an app: not 「下载安卓 App」
     $$('[data-dl-go]').forEach(a => {
       const t = $('.hd-t', a);
       if (go && t) t.textContent = go[0];
       a.addEventListener('click', e => {
         const card = go && $(go[1]);
         if (!card) return;  // no idea which device: the plain #download jump
-        e.preventDefault();
+        e.preventDefault(); pickApp(card.dataset.app);
         card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
         const btn = go[2] && $('[data-dl="' + go[2] + '"] .dl-btn');
         if (btn && btn.getAttribute('href')) setTimeout(() => btn.click(), 450);  // the installer is listed: its sheet
@@ -661,7 +672,7 @@ document.documentElement.classList.add('js');
   }
 
   function start() {
-    taps(); hero(); reveal(); pauseOffscreen(); statusBars(); story(); lookup(); curve(); levels(); graph(); radar(); shelf(); timers(); faq(); downloads(); harmony(); downloadEntry(); ctaReveal(); scrollCue(); film(); scrolling();
+    taps(); hero(); reveal(); pauseOffscreen(); statusBars(); story(); lookup(); curve(); levels(); graph(); radar(); shelf(); timers(); faq(); appPick(); downloads(); harmony(); downloadEntry(); ctaReveal(); scrollCue(); film(); scrolling();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

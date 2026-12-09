@@ -10,6 +10,7 @@ guardian's tick does not get the AI part (privacy_service.GUARDED); the server k
 Words travel in the request body (POST), never in an address, so no access log holds them."""
 import bisect
 import datetime
+import sqlite3
 import json
 import re
 import time
@@ -46,6 +47,19 @@ def schema(c):
               'lang TEXT NOT NULL, data TEXT NOT NULL, flagged INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS next_lookup_sense_use(user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL, '
               'n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id, day))')
+    # 释义准确率 (2026-12-09): when a 「这条不对」 came in (to see how long it waits; cleared when it is put back)
+    for t in ('next_lookup_ai', 'next_lookup_sense'):
+        if 'flagged_at' not in {r[1] for r in c.execute(f'PRAGMA table_info({t})')}:
+            c.execute(f'ALTER TABLE {t} ADD COLUMN flagged_at REAL')
+    # 「这条不对」 on a dictionary meaning (a word card, 查词): one open report per learner and word, until the console
+    # marks the word 改好了 / 没问题 (handled, outcome); the learner's id only to count people and to go with the account
+    c.execute('CREATE TABLE IF NOT EXISTS next_meaning_flags(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), '
+              "word TEXT NOT NULL, why TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created REAL NOT NULL, handled REAL, outcome TEXT)")
+    c.execute('CREATE INDEX IF NOT EXISTS next_meaning_flags_word ON next_meaning_flags(word, handled)')
+    # how many times a day an AI explanation, an in-sentence meaning or a dictionary entry was shown and reported:
+    # numbers only, nobody's (the console's error rate)
+    c.execute('CREATE TABLE IF NOT EXISTS next_lookup_counts(day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, '
+              'PRIMARY KEY(day, what))')
 
 
 def norm(q):
@@ -88,6 +102,8 @@ def base_of(w):
 
 
 def brief(entry):
+    if nx.meaning_held((entry or {}).get('word')):
+        return ''
     return vs.brief_meaning((entry or {}).get('meaning', ''), 2)
 
 
@@ -147,7 +163,7 @@ def by_meaning(q, limit=ZH_HITS):
     hits = []
     for w, e in d.items():
         m = e.get('meaning') or ''
-        if q in m and w.isascii():
+        if q in m and w.isascii() and not nx.meaning_held(w):
             whole = any(s.strip(' .') == q or re.sub(r'^[a-z]+\.\s*', '', s.strip()) == q for s in re.split(r'[；;,，]', m))
             hits.append((not whole, e.get('rank') or 99999, w))
     hits.sort()
@@ -165,6 +181,22 @@ def _mine(c, uid, words):
         return None
     return {'id': r['id'], 'state': r['state'], 'due': r['due'], 'known': bool(r['known']),
             'mastered': bool(r['known'] or (r['stability'] or 0) >= vs.MASTERED)}
+
+
+COUNTS = ('shown-ai', 'shown-sense', 'shown-dict', 'shown-card', 'flag-ai', 'flag-sense', 'flag-dict')
+
+
+def count(c, what, now=None, commit=True, n=1):
+    """One more (n=-1: one fewer, never below 0) of what on that day (next_lookup_counts). Never stops a look-up."""
+    if c is None or what not in COUNTS:
+        return
+    try:
+        c.execute('INSERT INTO next_lookup_counts(day, what, n) VALUES(?,?,MAX(0,?)) ON CONFLICT(day, what) DO UPDATE SET n=MAX(0, n+?)',
+                  (_day(now or time.time()), what, n, n))
+        if commit:
+            c.commit()
+    except sqlite3.Error:
+        pass
 
 
 def cached_ai(c, q, lang):
@@ -185,7 +217,8 @@ def lang():
 def find(c, uid, data):
     """POST /api/next/lookup/find {q}: what to show for what was typed.
     {mode: 'word', q, entry|None, examples, mine, near, ai, ai_ok, ai_auto} — entry: the dictionary's (base form, phonetic,
-    meaning, audio, words mixed up with it); ai: an explanation already written for a word the dictionary lacks.
+    meaning, audio, words mixed up with it) and what a word card's back adds (vocab_service.lookup_more: image, roots,
+    more, extras; image_marked and marked when signed in); ai: an explanation already written for a word the dictionary lacks.
     {mode: 'zh', q, words} for Chinese; {mode: 'pick', q, words} for a sentence; {mode: 'bad', q} otherwise."""
     q = data.get('q')
     if not isinstance(q, str):
@@ -214,15 +247,24 @@ def find(c, uid, data):
         lemma = entry['lemma']
         out['entry'] = {**entry, 'audio': vs.word_audio(lemma),
                         'confusable': __import__('word_links').group_of(lemma) or __import__('word_links').group_of(n)}
+        held = nx.meaning_held(lemma)
+        if held:
+            out['entry'].update(meaning='', meaning_held=True)
+        # what a word card's back shows (A0 12-09): picture or animation, roots, collocations and opposites
+        out['entry'].update(vs.lookup_more(c, uid, lemma, held))
         ex = vs.examples(lemma, vs._level(c, uid) if uid else 'B1', 2)
         out['examples'] = ex or vs.extra_examples(c, lemma)
         out['mine'] = _mine(c, uid, list(dict.fromkeys([lemma, n])))
+        if uid and uid > 0 and not out['entry'].get('meaning_held'):  # signed in: who can report it
+            count(c, 'shown-dict')
         return out, 200
     out['mine'] = _mine(c, uid, [n])
     out['near'] = near(n) if ' ' not in n else []
     out['ai_ok'] = bool(AI_INPUT.fullmatch(n))
     if out['ai_ok']:
         out['ai'] = cached_ai(c, n, lang())
+        if out['ai'] and not out['ai'].get('held'):
+            count(c, 'shown-ai')
     # ai_auto: the page asks AI by itself (the owner 12-09: 「查不到…可以调用ai」) — signed in, nothing written yet, and not
     # under 14 waiting for a guardian's agreement (that one keeps the button, which explains it)
     out['ai_auto'] = bool(out['ai_ok'] and not out['ai'] and uid and uid > 0
@@ -302,6 +344,8 @@ def explain(c, uid, data, now=None):
     lg = lang()
     have = cached_ai(c, q, lg)
     if have:
+        if not have.get('held'):
+            count(c, 'shown-ai')
         return ({'held': True} if have.get('held') else {'ai': have}), 200
     if not ai_enabled():
         return {'error': 'AI 暂未开启'}, 503
@@ -335,6 +379,7 @@ def explain(c, uid, data, now=None):
         c.execute('INSERT OR IGNORE INTO next_lookup_ai(key, q, lang, data, created) VALUES(?,?,?,?,?)',
                   (key(q, lg), q, lg, json.dumps(got, ensure_ascii=False), now))
         c.commit()
+    count(c, 'shown-ai')
     return {'ai': got}, 200
 
 
@@ -349,7 +394,7 @@ def prune(c, now=None):
 
 def put_back(c, q, lg):
     """The console's 放回: an explanation taken down by 「这条不对」 shown again."""
-    n = c.execute('UPDATE next_lookup_ai SET hidden=0 WHERE key=? AND hidden=1', (key(q, lg),)).rowcount
+    n = c.execute('UPDATE next_lookup_ai SET hidden=0, flagged_at=NULL WHERE key=? AND hidden=1', (key(q, lg),)).rowcount
     c.commit()
     return n
 
@@ -365,15 +410,19 @@ def flag(c, uid, data):
     """POST /api/next/lookup/flag {q}: 「这条不对」. The explanation goes off for everyone until it is looked at (B7's
     weekly look; flagged() lists them)."""
     q = norm(data.get('q') if isinstance(data.get('q'), str) else '')
-    n = c.execute('UPDATE next_lookup_ai SET flagged=flagged+1, hidden=1 WHERE key=?', (key(q, lang()),)).rowcount
+    n = c.execute('UPDATE next_lookup_ai SET flagged=flagged+1, flagged_at=CASE WHEN hidden=1 AND flagged_at IS NOT NULL THEN flagged_at ELSE ? END, '
+                  'hidden=1 WHERE key=?', (time.time(), key(q, lang()))).rowcount
+    if n:
+        count(c, 'flag-ai', commit=False)
     c.commit()
     return ({'ok': True}, 200) if n else ({'error': '没有这条解释'}, 404)
 
 
 def flagged(c, limit=200):
     """The explanations taken down by 「这条不对」, the newest first (for the console)."""
-    return [{'q': r['q'], 'lang': r['lang'], 'flagged': r['flagged'], 'data': json.loads(r['data']), 'created': r['created']}
-            for r in c.execute('SELECT * FROM next_lookup_ai WHERE hidden=1 ORDER BY created DESC LIMIT ?', (limit,))]
+    return [{'q': r['q'], 'lang': r['lang'], 'flagged': r['flagged'], 'data': json.loads(r['data']), 'created': r['created'],
+             'flagged_at': r['flagged_at']}
+            for r in c.execute('SELECT * FROM next_lookup_ai WHERE hidden=1 ORDER BY COALESCE(flagged_at, created) LIMIT ?', (limit,))]
 
 
 # ---------- 1.1: what a word means in this sentence (AI, on request) ----------
@@ -427,19 +476,31 @@ def sense_messages(word, sentence, en):
     return [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
 
 
+def _in_order(phrase, sentence):
+    """Every word of phrase in sentence, in that order, maybe with others between."""
+    words = re.findall(r"[a-z']+", sentence.replace('\u2019', "'").lower())
+    rest = iter(words)
+    return all(w in rest for w in re.findall(r"[a-z']+", phrase.replace('\u2019', "'").lower()))
+
+
 def sense_checked(raw, word, sentence, en):
     """{sense, pos, phrase, note} if the answer passes the checks, else None (shown as a failure, never kept)."""
     if not isinstance(raw, dict):
         return None
     sense = raw.get('sense').strip() if isinstance(raw.get('sense'), str) else ''
     pos = raw.get('pos').strip() if isinstance(raw.get('pos'), str) else ''
+    if pos + '.' in SENSE_POS:  # 「v」 for 「v.」: the meaning was right and 502'd (B7 2026-12-09, eval sense-run-company 6 of 6)
+        pos += '.'
     phrase = raw.get('phrase').strip() if isinstance(raw.get('phrase'), str) else ''
     note = raw.get('note').strip() if isinstance(raw.get('note'), str) else ''
     if not sense or len(sense) > (60 if en else 20) or (not en and not HAN.search(sense)) or pos not in SENSE_POS:
         return None
     in_phrase = re.search(r'(?<![a-z])' + re.escape(word.lower()) + r'(?![a-z])', phrase.lower())
     if phrase and (phrase.lower() not in sentence.replace('\u2019', "'").lower() or not in_phrase or phrase.lower() == word.lower()):
-        phrase = '' if phrase.lower() == word.lower() else None
+        # the word alone is no phrase; one written shorter than the sentence has it (「run a restaurant」 for 「run a small
+        # restaurant」: its words there, in order) is the same expression: the meaning shown, the phrase not; a phrase that is
+        # not the sentence's (「call off」 for put off) may be another expression's meaning: none shown
+        phrase = '' if phrase.lower() == word.lower() or in_phrase and _in_order(phrase, sentence) else None
         if phrase is None:
             return None
     if len(note) > (100 if en else 40):
@@ -468,6 +529,8 @@ def sense(c, uid, data, now=None):
     if k:
         r = c.execute('SELECT data, hidden FROM next_lookup_sense WHERE key=?', (k,)).fetchone()
         if r:
+            if not r['hidden']:
+                count(c, 'shown-sense')
             return ({'held': True} if r['hidden'] else {'sense': json.loads(r['data']), 'shared': True, 'lang': lg}), 200
     if not ai_enabled():
         return {'error': 'AI 暂未开启'}, 503
@@ -503,6 +566,7 @@ def sense(c, uid, data, now=None):
         c.execute('INSERT OR IGNORE INTO next_lookup_sense(key, word, pack, sentence, lang, data, created) VALUES(?,?,?,?,?,?,?)',
                   (k, word.lower(), pack, sentence, lg, json.dumps(got, ensure_ascii=False), now))
         c.commit()
+    count(c, 'shown-sense')
     return {'sense': got, 'shared': bool(k), 'lang': lg}, 200
 
 
@@ -513,7 +577,10 @@ def flag_sense(c, uid, data):
     pack = data.get('pack') if isinstance(data.get('pack'), str) else ''
     if not word or not sentence or not pack:
         return {'error': '没有这条解释'}, 404
-    n = c.execute('UPDATE next_lookup_sense SET flagged=flagged+1, hidden=1 WHERE key=?', (sense_key(word.strip(), pack, sentence, lang()),)).rowcount
+    n = c.execute('UPDATE next_lookup_sense SET flagged=flagged+1, flagged_at=CASE WHEN hidden=1 AND flagged_at IS NOT NULL THEN flagged_at ELSE ? END, '
+                  'hidden=1 WHERE key=?', (time.time(), sense_key(word.strip(), pack, sentence, lang()))).rowcount
+    if n:
+        count(c, 'flag-sense', commit=False)
     c.commit()
     return ({'ok': True}, 200) if n else ({'error': '没有这条解释'}, 404)
 
@@ -521,12 +588,12 @@ def flag_sense(c, uid, data):
 def flagged_senses(c, limit=200):
     """The in-sentence meanings taken down by 「这条不对」, the newest first (for the console)."""
     return [{'key': r['key'], 'word': r['word'], 'pack': r['pack'], 'sentence': r['sentence'], 'lang': r['lang'], 'flagged': r['flagged'],
-             'data': json.loads(r['data']), 'created': r['created']}
-            for r in c.execute('SELECT * FROM next_lookup_sense WHERE hidden=1 ORDER BY created DESC LIMIT ?', (limit,))]
+             'data': json.loads(r['data']), 'created': r['created'], 'flagged_at': r['flagged_at']}
+            for r in c.execute('SELECT * FROM next_lookup_sense WHERE hidden=1 ORDER BY COALESCE(flagged_at, created) LIMIT ?', (limit,))]
 
 
 def sense_put_back(c, k):
-    n = c.execute('UPDATE next_lookup_sense SET hidden=0 WHERE key=? AND hidden=1', (k,)).rowcount
+    n = c.execute('UPDATE next_lookup_sense SET hidden=0, flagged_at=NULL WHERE key=? AND hidden=1', (k,)).rowcount
     c.commit()
     return n
 
@@ -553,4 +620,115 @@ def post(c, uid, path, data):
         return sense(c, uid, data)
     if path == '/api/next/lookup/sense/flag':
         return flag_sense(c, uid, data)
+    if path == '/api/next/lookup/meaning-flag':
+        return flag_meaning(c, uid, data)
+    if path == '/api/next/lookup/meaning-unflag':
+        return unflag_meaning(c, uid, data)
     return None
+
+
+# ---------- 「这条不对」 on a dictionary meaning; how long reports wait; the error rate (释义准确率, 2026-12-09) ----------
+
+MEANING_WHY = {'wrong': '意思不对', 'missing': '缺了常用的意思', 'order': '常用的意思没排在前面', 'typo': '有错字', 'other': '其他'}
+NOTE_MAX = 100
+DUE_HOURS = 24   # a report is answered within a day
+MEANING_DAY = 30  # new reports per account a day
+RATE_DAYS = 7
+
+
+def flag_meaning(c, uid, data, now=None):
+    """POST /api/next/lookup/meaning-flag {w, why, note?}: 「这条不对」 on the dictionary's meaning of a word. Nothing is
+    taken down (the meaning is the dictionary's for everyone); it waits in the console's 查词反馈 to be checked. The same
+    learner on the same word again only updates the open report."""
+    now = now or time.time()
+    w = norm(data.get('w') if isinstance(data.get('w'), str) else '')
+    why = data.get('why') if data.get('why') in MEANING_WHY else 'other'
+    note = re.sub(r'\s+', ' ', data.get('note') if isinstance(data.get('note'), str) else '').strip()[:NOTE_MAX]
+    if not w or w not in nx.dictionary():
+        return {'error': '词典里没有这个词'}, 404
+    if nx.meaning_held(w):  # 释义核对中: nobody sees this meaning now
+        return {'error': '这个词的释义正在核对'}, 409
+    r = c.execute('SELECT id FROM next_meaning_flags WHERE user_id=? AND word=? AND handled IS NULL', (uid, w)).fetchone()
+    if r:
+        c.execute('UPDATE next_meaning_flags SET why=?, note=? WHERE id=?', (why, note, r['id']))
+    else:
+        if c.execute('SELECT COUNT(*) FROM next_meaning_flags WHERE user_id=? AND created>=?', (uid, now - 86400)).fetchone()[0] >= MEANING_DAY:
+            return {'error': '今天报告得太多了，明天再来'}, 429
+        c.execute('INSERT INTO next_meaning_flags(user_id, word, why, note, created) VALUES(?,?,?,?,?)', (uid, w, why, note, now))
+        count(c, 'flag-dict', now, commit=False)
+    c.commit()
+    return {'ok': True}, 200
+
+
+def unflag_meaning(c, uid, data):
+    """POST /api/next/lookup/meaning-unflag {w}: the learner takes their open report back."""
+    w = norm(data.get('w') if isinstance(data.get('w'), str) else '')
+    r = c.execute('SELECT id, created FROM next_meaning_flags WHERE user_id=? AND word=? AND handled IS NULL', (uid, w)).fetchone()
+    if not r:
+        return {'error': '没有这条报错'}, 404
+    c.execute('DELETE FROM next_meaning_flags WHERE id=?', (r['id'],))
+    count(c, 'flag-dict', r['created'], commit=False, n=-1)  # taken back: not a report
+    c.commit()
+    return {'ok': True}, 200
+
+
+def meaning_flags(c, limit=200):
+    """Open reports on dictionary meanings by word, the longest waiting first (for the console): {word, meaning, people,
+    since, whys: {why: n}, notes}."""
+    out = {}
+    for r in c.execute('SELECT word, why, note, created FROM next_meaning_flags WHERE handled IS NULL ORDER BY created'):
+        x = out.setdefault(r['word'], {'word': r['word'], 'people': 0, 'since': r['created'], 'whys': {}, 'notes': []})
+        x['people'] += 1
+        x['whys'][r['why']] = x['whys'].get(r['why'], 0) + 1
+        if r['note']:
+            x['notes'].append(r['note'])
+    d = nx.dictionary()
+    rows = sorted(out.values(), key=lambda x: x['since'])[:limit]
+    for x in rows:
+        x['meaning'] = (d.get(x['word']) or {}).get('meaning', '')
+        x['notes'] = x['notes'][-5:]
+    return rows
+
+
+def meaning_close(c, word, outcome, now=None):
+    """The console's 改好了 (fixed: the meaning was corrected in meaning-fixes) or 没问题 (ok): the word's open reports end."""
+    if outcome not in ('fixed', 'ok'):
+        return 0
+    n = c.execute('UPDATE next_meaning_flags SET handled=?, outcome=? WHERE word=? AND handled IS NULL',
+                  (now or time.time(), outcome, norm(word))).rowcount
+    c.commit()
+    return n
+
+
+def waiting(c, now=None):
+    """Reports not handled yet, all three kinds: {count, late: over DUE_HOURS, oldest: hours}."""
+    now = now or time.time()
+    since = [r[0] or r[1] for r in c.execute('SELECT flagged_at, created FROM next_lookup_ai WHERE hidden=1')]
+    since += [r[0] or r[1] for r in c.execute('SELECT flagged_at, created FROM next_lookup_sense WHERE hidden=1')]
+    since += [r[0] for r in c.execute('SELECT MIN(created) FROM next_meaning_flags WHERE handled IS NULL GROUP BY word')]
+    hours = [(now - t) / 3600 for t in since if t]
+    return {'count': len(since), 'late': sum(h > DUE_HOURS for h in hours), 'oldest': round(max(hours), 1) if hours else 0}
+
+
+def rates(c, now=None, days=RATE_DAYS):
+    """The last days' reports per thousand shown, each kind: {kind: {shown, flags, per_k}}. A dictionary meaning is
+    also shown on the back of a word card answered whose meaning is the dictionary's (shown-card, counted by rate())."""
+    now = now or time.time()
+    lo = _day(now - (days - 1) * 86400)
+    got = dict(((r['what']), r['n']) for r in c.execute('SELECT what, SUM(n) n FROM next_lookup_counts WHERE day>=? GROUP BY what', (lo,)))
+    out = {}
+    for kind in ('ai', 'sense', 'dict'):
+        shown = got.get('shown-' + kind, 0) + (got.get('shown-card', 0) if kind == 'dict' else 0)
+        flags = got.get('flag-' + kind, 0)
+        out[kind] = {'shown': shown, 'flags': flags, 'per_k': round(flags * 1000 / shown, 2) if shown else None}
+    out['days'] = days
+    return out
+
+
+def counts_prune(c, now=None):
+    """Once a day: the counts after a year, handled reports after 180 days."""
+    now = now or time.time()
+    n = c.execute('DELETE FROM next_lookup_counts WHERE day<?', (_day(now - 366 * 86400),)).rowcount
+    n += c.execute('DELETE FROM next_meaning_flags WHERE handled IS NOT NULL AND handled<?', (now - 180 * 86400,)).rowcount
+    c.commit()
+    return n

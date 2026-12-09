@@ -23,7 +23,12 @@
 .wk-chs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;width:100%}
 .wk-chs button{flex:1 1 0;min-width:76px;min-height:44px;padding:4px 8px;border:0;border-radius:12px;background:rgba(150,160,150,.14);color:inherit;font:inherit;font-size:var(--t-note);cursor:pointer}
 .wk-chs button.on{font-weight:700;background:rgba(150,160,150,.28)}
+.wk-main>.wk-new{margin-top:calc(14px*var(--d))}  /* in the player's block for a tablet's left column (99-zz-tablet.css); a phone's spacing as before */
 .wk-start .chips{justify-content:flex-start}
 .wk-more{gap:20px}
 .wk-more .link{min-height:44px}
 @media (max-height:700px){.wk-big{font-size:calc(28px*var(--tz));min-height:2.6em}.wk-big.line{font-size:calc(18px*var(--tz));min-height:4.5em}.wk-play{width:64px;height:64px}}
+/* 今天这篇 (单词一根线 · 做法 1, 内测版): the row above the usual lesson on the start page */
+.wk-today{margin-bottom:12px}
+#wkWords .chips{margin:2px 0}
+#wkWords .row{align-items:center;gap:12px}

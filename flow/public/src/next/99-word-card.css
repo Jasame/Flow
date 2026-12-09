@@ -49,6 +49,31 @@ body.reviewing .bar{background:var(--bg)}
 .wpic .wpic-bad{color:var(--muted);min-height:32px}
 body.reviewing .review .wpic{width:min(100%,220px,30vh)}
 .pic-nudge{margin:10px auto 0;text-align:center}
-.wthumb{display:inline-flex;align-items:center;gap:6px;justify-self:end}
-.wthumb img{display:block;width:40px;height:40px;border-radius:8px;object-fit:contain;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+/* 单词总览的小方块 (50-words.js rowTile): one size on every row — a picture, an animation's still frame, or text */
+.wthumb{position:relative;flex:none;width:44px;height:44px;border-radius:11px;overflow:hidden;display:grid;place-items:center;justify-self:end}
+.wthumb img{display:block;width:100%;height:100%;object-fit:cover;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.wtx{align-content:center;gap:1px;font-family:var(--serif);line-height:1;text-align:center}
+.wtx b{display:block;font-weight:400;font-size:12px;line-height:1.1}
+.wtx-s b{font-size:10.5px}
+.wtx-one{font-size:21px}
+.wtx-n{background:var(--green-soft);color:var(--green-ink)}
+.wtx-v{background:var(--amber-soft);color:var(--amber)}
+.wtx-o{background:var(--sunk);color:var(--ink2)}
+.xrow:hover .wtx-o{background:var(--line)}
+@media (hover:none){.xrow:hover .wtx-o{background:var(--sunk)}}
+.wplay{position:absolute;right:3px;bottom:3px;width:15px;height:15px;border-radius:50%;background:rgba(20,22,20,.62);display:grid;place-items:center}
+.wplay::after{content:"";margin-left:2px;border-left:6px solid #fff;border-top:4px solid transparent;border-bottom:4px solid transparent}
 .xlist.wp-list .xrow.has-pic{grid-template-columns:minmax(0,auto) minmax(0,1fr) auto}
+.xlist.wp-list .xrow.has-pic .x{max-width:calc(62vw - 72px)}  /* the square takes its room from the word, so a long phrase still leaves its meaning */
+
+/* 词根 · 搭配 · 反义词 (50-words.js wordRootsHTML / moreHTML, the 内测版): B7's roots where the dictionary's were, as quiet;
+   the collocations and antonyms in the extras' look (.xtra-wrap) */
+.wroots{max-width:440px;width:100%;margin:0 auto;overflow-wrap:anywhere;text-align:center;color:var(--muted);font-size:var(--t-note);line-height:1.6}
+.sheet .wroots{text-align:left}
+.wr-parts b{font-family:var(--serif);font-weight:600;color:var(--green-ink)}
+.wr-story,.wr-cog{margin:2px 0 0}
+.wr-cog b{font-weight:600;color:var(--ink2)}
+.wr-k{color:var(--muted)}
+.wmore .wm-ex{display:block;font-size:var(--t-sub);line-height:1.5;color:var(--muted)}
+.wmore .wm-ant{margin:0;font-size:var(--t-body);line-height:1.6;color:var(--ink2)}
+.wmore .wm-ant b{color:var(--ink);font-weight:600}

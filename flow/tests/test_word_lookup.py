@@ -73,10 +73,75 @@ class DictionaryTests(Base):
     def test_nothing_is_kept_of_a_look_up(self):
         before = self.c.total_changes
         self.find('commute'); self.find('qwertyz'); self.find('通勤'); wl.suggest('comm')
-        self.assertEqual(self.c.total_changes, before)
+        # only the day's number of meanings shown (释义准确率): no word, no one
+        self.assertEqual(self.c.total_changes, before + 1)
+        self.assertEqual([tuple(r)[1:] for r in self.c.execute('SELECT * FROM next_lookup_counts')], [('shown-dict', 1)])
 
 
 GOOD = {'known': True, 'pos': ['phr.'], 'senses': ['对…一无所知'], 'example': 'I was totally clueless about the new rules.', 'translation': '我对新规定一无所知。'}
+
+
+class CardBackTests(Base):
+    """查词 shows what a word card's back shows (A0 12-09): its picture or animation, roots, 词根 · 搭配 · 反义词 and the
+    checked AI collocations, each as this learner sees them on a card."""
+    def setUp(self):
+        super().setUp()
+        __import__('word_extras').schema(self.c)  # B7's table (made where the nightly run writes it)
+        for i, (kind, en, zh) in enumerate((('colloc', 'gather information', '收集信息'), ('near', 'collect', '收集'))):
+            self.c.execute('INSERT INTO vocab_extras(norm, kind, en, zh, pos, created) VALUES(?,?,?,?,?,?)', ('gather', kind, en, zh, i, time.time()))
+        self.c.commit()
+        self.media = patch.object(vs, 'shown_media', lambda norm: ('abc123', 'anim') if norm == 'gather' else None); self.media.start()
+
+    def tearDown(self):
+        self.media.stop(); super().tearDown()
+
+    def entry(self, q='Gather', uid=1):
+        return self.find(q, uid)[0]['entry']
+
+    def test_the_picture_as_a_card_shows_it(self):
+        self.assertEqual(self.entry()['image'], {'w': 'gather', 'v': 'abc123', 'k': 'anim'})
+        self.assertNotIn('image', self.entry('apple'))  # a word without one
+        self.c.execute('INSERT INTO vocab_image_flags(user_id, norm, created) VALUES(1, ?, ?)', ('gather', time.time())); self.c.commit()
+        e = self.entry()
+        self.assertNotIn('image', e)  # 这张图不合适: not for this learner, 放回 offered
+        self.assertEqual(e['image_marked'], {'w': 'gather', 'v': 'abc123', 'k': 'anim'})
+        self.assertIn('image', self.entry(uid=2)); self.assertNotIn('image_marked', self.entry(uid=2))
+        self.assertIn('image', self.entry(uid=None)); self.assertNotIn('image_marked', self.entry(uid=None))  # a guest
+        self.c.execute('INSERT INTO vocab_image_hidden(norm, at) VALUES(?, ?)', ('gather', time.time())); self.c.commit()
+        self.assertNotIn('image', self.entry(uid=2))  # taken down in the console: for nobody
+        with patch.dict(os.environ, {'FLOW_WORD_IMAGES': 'off'}):
+            self.assertNotIn('image', self.entry(uid=None))
+            self.assertNotIn('image_marked', self.entry())
+
+    def test_no_picture_while_the_meaning_is_checked(self):
+        with patch.object(nx, 'meaning_held', lambda w: w == 'gather'):
+            e = self.entry()
+        self.assertTrue(e['meaning_held']); self.assertNotIn('image', e)
+
+    def test_roots_collocations_and_opposites(self):
+        more = {'roots': [{'part': 'gath', 'zh': '聚'}], 'ant': [{'en': 'scatter', 'zh': '散开'}]}
+        with patch.object(vs, 'word_more', lambda norm: more if norm == 'gather' else None), \
+             patch.object(vs, 'roots', lambda norm: [{'part': 'gath', 'meaning': '聚', 'kind': '词根'}] if norm == 'gather' else []):
+            e = self.entry()
+            self.assertEqual((e['more'], e['roots'][0]['part']), (more, 'gath'))
+            self.assertNotIn('more', self.entry('apple')); self.assertNotIn('roots', self.entry('apple'))
+        self.assertEqual([x['en'] for x in e['extras']], ['gather information', 'collect'])
+        x = e['extras'][0]['id']
+        self.c.execute('INSERT INTO vocab_extras_flags(user_id, extra_id, created) VALUES(1, ?, ?)', (x, time.time())); self.c.commit()
+        e = self.entry()
+        self.assertEqual([y['en'] for y in e['extras']], ['collect'])  # this learner's 「这条不对」 left out, with 放回
+        self.assertEqual([y['en'] for y in e['marked']], ['gather information'])
+        self.assertEqual(len(self.entry(uid=2)['extras']), 2); self.assertNotIn('marked', self.entry(uid=2))
+        self.assertEqual(len(self.entry(uid=None)['extras']), 2); self.assertNotIn('marked', self.entry(uid=None))
+
+    def test_the_page_draws_them_with_the_word_cards_parts(self):
+        js = (Path(__file__).resolve().parents[1] / 'public' / 'src' / 'next' / '51-lookup.js').read_text(encoding='utf-8')
+        f = js[js.index('function lookupEntry'):js.index('function lookupMissing')]
+        for part in ('picHTML(w)', 'wordRootsHTML(w, true)', 'moreHTML(w, 3, true)', 'extrasHTML(w)', 'bindPic(out, w)', 'bindExtras(out, w)',
+                     "api('/api/next/vocab/image-unflag'", "api('/api/next/vocab/extra-unflag'", 'needLogin('):
+            self.assertIn(part, f)
+        self.assertLess(f.index('class="lk-head"'), f.index('${pic}'))  # under the word on a phone
+        self.assertLess(f.index('${pic}'), f.index('class="lk-def'))
 
 
 class AiTests(Base):
@@ -236,6 +301,18 @@ class SenseTests(AiTests):
         self.assertEqual(self.sense('don\u2019t', 'I don\u2019t know.', answer={**SENSE, 'phrase': ''})[1], 200)  # a curly apostrophe both sides
         o = self.sense('put', s, answer={**SENSE, 'phrase': 'Put', 'note': ''})[0]
         self.assertEqual((o['sense']['phrase'], o['sense']['note']), ('', ''))  # the word alone is no phrase; an empty note passes
+
+    def test_small_slips_in_a_right_answer_are_tidied_not_thrown_away(self):
+        # B7 2026-12-09 (ai_eval sense-run-company 6 of 6, sense-injection 2 of 6 502'd): 「v」 for 「v.」, and a phrase written
+        # shorter than the sentence has it, with the meaning right
+        s = 'Her mother has run a small restaurant in Hangzhou for twenty years.'
+        o, code = self.sense('run', s, answer={'sense': '经营', 'pos': 'v', 'phrase': '', 'note': ''})
+        self.assertEqual((code, o['sense']['pos']), (200, 'v.'))
+        o, code = self.sense('run', s, answer={'sense': '经营', 'pos': 'v.', 'phrase': 'run a restaurant', 'note': ''})
+        self.assertEqual((code, o['sense']['sense'], o['sense']['phrase']), (200, '经营', ''))
+        self.assertEqual(self.sense('run', s, answer={'sense': '经营', 'pos': 'verb', 'phrase': '', 'note': ''})[1], 502)
+        self.assertEqual(self.sense('run', s, answer={'sense': '经营', 'pos': 'v.', 'phrase': 'run a hotel', 'note': ''})[1], 502)  # not the sentence's words
+        self.assertEqual(self.sense('run', s, answer={'sense': '经营', 'pos': 'v.', 'phrase': 'restaurant run', 'note': ''})[1], 502)  # not in order
 
     def test_thirty_a_day_and_the_site_line(self):
         day = wl._day(time.time())

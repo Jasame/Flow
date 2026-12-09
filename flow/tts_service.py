@@ -667,9 +667,10 @@ CONNECT = None  # app.init sets this to its db(); a thread needs a connection of
 _SOON = threading.BoundedSemaphore(4)  # at most four sentences being made this way at once; past that the page asks itself
 
 
-def start(uid, text, voice, wait=False):
+def start(uid, text, voice, wait=False, done=None):
     """Begin making this sentence in a thread (the page will ask for it in a moment); returns the thread, or None when
-    off, nothing to do, or busy. Counts against the learner's share like a tap; any failure is left to the page's request."""
+    off, nothing to do, or busy. Counts against the learner's share like a tap; any failure is left to the page's request.
+    done(url): called in that thread once the file is there (情景对话's stream sends it to the page as an audio event)."""
     if not enabled() or not CONNECT or not text or voice not in VOICES or file(voice, name_of(text, voice)):
         return None
     if not _SOON.acquire(blocking=False):
@@ -679,9 +680,11 @@ def start(uid, text, voice, wait=False):
         try:
             c = CONNECT()
             try:
-                ensure(c, uid, text, voice)
+                u, _ = ensure(c, uid, text, voice)
             finally:
                 c.close()
+            if done:
+                done(u)
         except Exception:  # the cap, the gateway, the folder: the page's own request says what happened
             pass
         finally:

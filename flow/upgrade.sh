@@ -129,6 +129,7 @@ FLOW_FILES=(
   corpus_data/ielts_writing.json
   corpus_data/irregular-flow.json
   corpus_data/meaning-fixes.json
+  corpus_data/meaning-unverified.txt
   corpus_data/pilot/audio/18593289706a0b4e622f.m4a
   corpus_data/pilot/audio/2c5c6c444fee70d0c859.m4a
   corpus_data/pilot/audio/3d2ec649a75a8b8242af.m4a
@@ -248,6 +249,8 @@ FLOW_FILES=(
   corpus_data/v5/work.C1.json
   corpus_data/voice-eval.json
   corpus_data/word-anim.json
+  corpus_data/word-more.tsv
+  corpus_data/word-tile-roots.json
   corpus_data/wordbooks-open.json
   corpus_data/wordbooks.json
   corpus_data/wordgroups.json
@@ -288,6 +291,7 @@ FLOW_FILES=(
   learning_service.py
   lexicon_service.py
   listen_mix.py
+  listen_texts.py
   listen_words.py
   loop_service.py
   mail_layout.py

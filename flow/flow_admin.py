@@ -310,7 +310,7 @@ def compare(c, at, days=14):
 
     rows = [('active', '日均学习人数', lambda a, b: active(a, b)),
             ('joined', '日均新学员', lambda a, b: per_day('SELECT COUNT(*) FROM next_profiles WHERE created>=? AND created<?', a, b)),
-            ('reviews', '日均复习次数', lambda a, b: per_day('SELECT COUNT(*) FROM next_reviews WHERE created>=? AND created<?', a, b)),
+            ('reviews', '日均复习次数', lambda a, b: per_day('SELECT COUNT(*) FROM next_reviews WHERE created>=? AND created<? AND ' + __import__('vocab_service').CARD_REVIEW, a, b)),
             ('back7', '新学员一周内回来的比例（%）', came_back)]
     rows += [(f'step-{s}', f'日均完成「{l}」', (lambda s: lambda a, b: per_day(f"SELECT COUNT(*) FROM next_progress WHERE step='{s}' AND created>=? AND created<?", a, b))(s))
              for s, l in (('listen', '听'), ('read', '读'), ('check', '理解'), ('output', '用出来'))]
@@ -484,7 +484,8 @@ def learning(c):
         cohort['week'] += any(1 <= (d - start).days <= 7 for d in ds)
     week_ago = now - 7 * 86400
     funnel = {s: q('SELECT COUNT(*) FROM next_progress WHERE step=? AND created>?', s, week_ago) for s in nx.STEPS}
-    ratings = dict(c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE created>? GROUP BY rating', (week_ago,)).fetchall())
+    ratings = dict(c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE created>? AND ' + __import__('vocab_service').CARD_REVIEW + ' GROUP BY rating',
+                             (week_ago,)).fetchall())
     mature = c.execute("SELECT COUNT(*), SUM(rating!='again') FROM next_reviews WHERE created>? AND elapsed>=1 AND rating IN ('again','hard','good','easy')",
                        (week_ago,)).fetchone()
     books = dict(c.execute('SELECT book, COUNT(*) FROM next_vocab_plans GROUP BY book').fetchall())
@@ -561,7 +562,9 @@ def console_get(c, path, one, op):
         for x in senses:
             r = c.execute("SELECT json_extract(content,'$.title') t FROM lab_packs WHERE id=?", (x['pack'],)).fetchone()
             x['title'] = (r['t'] if r else '') or ''
-        return {'items': wl.flagged(c), 'senses': senses}
+        # 释义准确率 (2026-12-09): reports on dictionary meanings, how long each kind waits (24 小时内处理) and the error rate
+        return {'items': wl.flagged(c), 'senses': senses, 'meanings': wl.meaning_flags(c), 'waiting': wl.waiting(c), 'rates': wl.rates(c),
+                'due_hours': wl.DUE_HOURS, 'why': wl.MEANING_WHY}
 
 
 ACCOUNT_POSTS = {'/learner/disable', '/learner/signout', '/learner/staff', '/learner/teacher', '/learner/level', '/learner/daily-new'}
@@ -683,6 +686,15 @@ def console_post(c, path, data, op):
         return word_extras_post(c, path, data, op, who)
     if path in ('/word-images/take-down', '/word-images/put-back'):  # 单词插图: down for everyone, or back
         return word_images_post(c, path, data, op, who)
+    if path == '/lookup-flagged/meaning':  # 词典释义的「这条不对」: 改好了 (corrected in meaning-fixes) or 没问题
+        wl = __import__('word_lookup')
+        word, outcome = str(data.get('word') or '')[:40], data.get('outcome')
+        if outcome not in ('fixed', 'ok'):
+            return {'error': '参数不正确'}, 400
+        if not wl.meaning_close(c, word, outcome):
+            return {'error': '没有找到这一条'}, 404
+        log_action(c, op, 'meaning-' + outcome, wl.norm(word))
+        return {'ok': True}, 200
     if path in ('/lookup-flagged/put-back', '/lookup-flagged/delete'):  # 查词: back on, or deleted to be written again
         wl = __import__('word_lookup')
         if data.get('key'):  # 「这个词在这句里」: by its key, as /lookup-flagged lists it

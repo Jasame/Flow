@@ -253,7 +253,8 @@ def _use_day(c, uid, prof, now, start):
     today = ps._local(now).date()
     if not nx.follows_records(prof):
         return today.toordinal() % 2 == 1
-    last = c.execute('SELECT MAX(created) FROM next_reviews WHERE user_id=? AND created<?', (uid, start)).fetchone()[0]
+    last = c.execute('SELECT MAX(created) FROM next_reviews WHERE user_id=? AND created<? AND ' + __import__('vocab_service').CARD_REVIEW,
+                     (uid, start)).fetchone()[0]
     if not last or (today - ps._local(last).date()).days >= 2:
         return False
     days = ps.study_days(c, uid, now - 30 * 86400, start)
@@ -285,6 +286,48 @@ def _weak_step(c, uid, skill, pick, today_kinds, kind_n, start):
 
 
 LISTEN_LENGTHS = (10, 20)  # a 随身听 lesson, in minutes (listen_mix)
+FIRST_WEEK_DAYS = 7  # 今天这一件: only the main line while the account is younger than this many days
+
+
+def _again_today(c, uid, now, start):
+    """Words answered today that are due again within the day in their learning steps (minutes apart): 再练一遍, not new work."""
+    import vocab_service as vs
+    return c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND state IN ('learning','relearning') AND " + vs.WORDS
+                     + ' AND due<=? AND last>=?', (uid, now, start)).fetchone()[0]
+
+
+def _line(c, uid, now, steps, pick, done_steps, today_kinds, prof, counts):
+    """今天这一件 (blueprint/b1-today-one.md; the 内测版 only): the day as four steps in a fixed order, 复习到期的词 → 读一篇
+    → 听「今天这篇」 → 开口说两句, each read from what the plan already knows (nothing here is a new record):
+    {steps: [{key, title, href, minutes, state: todo | heard | done | skipped}], next, done, minutes_left, stage}.
+    ① is the plan's 单词 step (the day's share after a break, or 选一本词书); ② is done when the text's questions are,
+    ③ when its 听 step is (the same text as ②), ④ when 听两句、答一句 has been done today. A step with nothing to do
+    (no text, 听两句 not there) is 'skipped': it never holds the line up. stage: first-week | regular, which the page
+    uses to show only the main line to a new learner."""
+    import relisten_service as rl
+    import time_budget as tb
+    words = next((x for x in steps if x['key'] == 'review'), None)
+    heard = rl.heard_today(c, uid, now)['packs']
+    pid = pick['id'] if pick else None
+    out = []
+    made = c.execute('SELECT created FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    young = bool(made and made['created'] and now - made['created'] < FIRST_WEEK_DAYS * 86400)
+    if words:
+        due, new = counts.get('due') or 0, counts.get('new') or 0
+        sub = f'{due} 个到期的词' if due else f'{new} 个新词' if new else '今天的都完成了'
+        out.append({'key': 'review', 'title': ('认 8 个新词' if not due and new and young else '复习到期的词') if words['href'] == '#/review' else words['title'], 'sub': sub if words['href'] == '#/review' else '', 'href': words['href'],
+                    'minutes': words['minutes'], 'state': 'done' if words['done'] else 'todo'})
+    if pid:
+        out.append({'key': 'read', 'title': '读一篇', 'sub': pick['title'], 'href': f'#/m/{pid}', 'minutes': tb.read_minutes(pick.get('words'), 'core'),
+                    'state': 'done' if 'check' in done_steps else 'todo'})
+        out.append({'key': 'listen', 'title': '听「今天这篇」', 'sub': '同一篇，用耳朵再过一遍', 'href': f'#/m/{pid}/listen', 'minutes': tb.read_minutes(pick.get('words'), 'glance'),
+                    'state': 'done' if 'listen' in done_steps else 'heard' if pid in heard else 'todo'})
+        if _two_ready():
+            out.append({'key': 'speak', 'title': '开口说两句', 'sub': '听两句，用一句话回答', 'href': f'#/two/{pid}', 'minutes': 3, 'state': 'done' if 'two' in today_kinds else 'todo'})
+    open_ = [x for x in out if x['state'] != 'done' and x['state'] != 'skipped']
+    # again: today's words that came back in their learning steps (daily_path), offered once the day is done as 再练一遍
+    return {'steps': out, 'next': open_[0]['key'] if open_ else None, 'done': bool(out) and not open_, 'again': counts.get('again') or 0,
+            'minutes_left': sum(x['minutes'] for x in open_), 'stage': 'first-week' if young else 'regular'}
 
 
 def _listen(c, uid, now, minutes, must, rest, pick, recite):
@@ -338,6 +381,18 @@ def daily_path(c, uid, home, now=None):
     # words day holds two days' share (B2: the use day between), the use day the usual one, for those who want it.
     cap = tb.TABLE[5]['words'] * (1 if use_day else 2) if five else b['words']
     n = vs.counts(c, uid, now, cap=cap) if 'cap' in inspect.signature(vs.counts).parameters else vs.counts(c, uid, now)
+    # 再练一遍 (A0 2026-12-09, a learner on 语流: 「学完再点学习的时候会重复上次的」): a word answered today comes back
+    # minutes later in its learning steps (fsrs LEARNING_STEPS / RELEARNING_STEPS; vocab_service.DUE_TODAY counts it),
+    # which reopened the words step, and the day, after it was done: 继续 led to the same words again. Those words are
+    # the day's 'again' (再练一遍今天的词, the learner's choice) and never what holds the step open; the words page and
+    # its queue are unchanged.
+    again = _again_today(c, uid, now, start)
+    if again and n['due']:
+        fresh = max(0, vs._reviews_due(c, uid, now) - again)
+        if fresh < n['due']:
+            n = {**n, 'due': fresh}
+            n['minutes'] = vs.minutes_for(n['due'], n['new'], vs.answer_seconds(c, uid, now)) if n['due'] + n['new'] else 0
+    n = {**n, 'again': again}
     pick = (home.get('today') or [None])[0]
     # The material studied today stays "today's" even after it is finished (the recommendations move on).
     # Today's steps, a text studied again included (progress_service.steps_since: next_progress keeps the first time only).
@@ -391,7 +446,8 @@ def daily_path(c, uid, home, now=None):
     elif back and n['due'] and 'catch_up' not in n:  # before vocab_service sizes the day's share (r28 第 3 段)
         # the day back: one round of the words most due (the ones answered today count towards it); the rest come over
         # the next days
-        answered = c.execute('SELECT COUNT(DISTINCT card) FROM next_reviews WHERE user_id=? AND created>=?', (uid, start)).fetchone()[0]
+        answered = c.execute('SELECT COUNT(DISTINCT card) FROM next_reviews WHERE user_id=? AND created>=? AND ' + __import__('vocab_service').CARD_REVIEW,
+                             (uid, start)).fetchone()[0]
         first = min(n['due'] + answered, BACK_WORDS)
         left = max(0, first - answered)
         back['left'] = max(0, n['due'] - left)
@@ -409,7 +465,7 @@ def daily_path(c, uid, home, now=None):
                 or ('复习到期的词，再学新词' if n['new'] and n['due'] else '')) if todo else '今天的都完成了')
         if back and cu and todo:
             title = f"单词：先复习最容易忘的 {n['due']} 个"  # the first day's share of the backlog
-        add({'key': 'review', 'title': title, 'sub': sub, 'href': '#/review', 'done': not todo}, n['minutes'] if todo else 0, ('words',), 0,
+        add({'key': 'review', 'title': title, 'sub': sub, 'href': '#/review', 'done': not todo, 'again': n['again']}, n['minutes'] if todo else 0, ('words',), 0,
             must=None if use_day and not back else True)  # a use day: words under 还有时间的话
     if minutes >= 10:
         # 复听 (relisten_service): a text from a few days ago heard again without the words, before today's new one
@@ -594,7 +650,8 @@ def daily_path(c, uid, home, now=None):
     studied = ps.active_minutes(c, uid, start, now + 1)
     note = '今天练表达，单词留到下次。5 分钟的日子，单词和表达轮着来。' if use_day and not back else ''
     listen = _listen(c, uid, now, minutes, must, extra + week, pick, recite) if nx.phase1() else None
-    return {**({'listen': listen} if listen else {}),
+    line = _line(c, uid, now, steps, pick, done_steps, today_kinds, prof, n) if nx.phase1() else None
+    return {**({'listen': listen} if listen else {}), **({'line': line} if line else {}),
             'minutes': minutes, 'budget': b, 'note': note, 'steps': must + extra + week, 'done': done, 'total': len(must),
             'must_minutes': sum(s['minutes'] for s in must), 'left_minutes': sum(s['minutes'] for s in must if not s['done']),
             'studied': studied, 'over': studied >= tb.over_at(minutes) and done < len(must), 'back': back}

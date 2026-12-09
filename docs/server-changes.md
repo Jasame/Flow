@@ -32,7 +32,116 @@
 | 上传用过的整包 `/root/claude-ops/flow-audio-packs.tar`（112 MB） | 还在，内容已装好 | 可以删，删以前问一下 |
 | 例句还差 89 个词；偏敏感的例句要复核 | 两次补全写进 16,308 条，抽查 41 条里 1 条偏敏感 | 语流 B2（原 11）：#114（不嘲笑、不带刻板印象的复核）合进去以后一起补，花费不到 ¥0.5 |
 
+## 2026-12-09
+
+### 18:31 · 香港：单词插图第 4 次增量（B7）
+
+- index 第 6 版，3,519 个词；两个站的单词插图都返回 200（A1 从外网复核）。用户在 B7 点头。
+- 撤销：`bash /root/claude-ops/words-img-add4/words-img-add4.sh undo`。
+
+### 18:30 · 香港 · 两个站：朗读每天的总字数上限（A1）
+
+- 用户在 A1 选了「正式 100 万，内测 20 万（推荐）」。`/etc/flow.env` 的 `FLOW_TTS_DAILY_CHARS` 从 30000 改成 1000000；
+  `/etc/flow-beta.env` 同一项从 30000 改成 200000。每人每天 2 万字不变。只改这一行，权限不变；改前备份是 `*.bak-tts-20261209-183021`。
+- 做法：拿着各自 autodeploy 的锁改完，重启 flow 和 flow-beta；一秒内 health 200，进程环境里已经是新值。正式版后台没有覆盖这一项的设置，直接生效。
+- 撤销：把这一行改回 `FLOW_TTS_DAILY_CHARS=30000`，重启对应的服务（按行改，不要整份拷回备份）。
+
+### 18:28 · 正式版 r43 发出（A1）
+
+- 用户在 A1 看了更新记录全文，选了「现在就发（推荐）」。`deploy.sh --notes=b270 18f184e5`，构建 `76889c1`（`build-18f184e58681`），18:28:23 装好；
+  49 个文件（6 个新的）；完整 e2e 175/175。b270 = main `95f794e`，18:21:52 装好，e2e 176/176，签名 ok。详见 [releases.md](releases.md) 的 r43。
+- 18:29 删掉 GitHub 仓库变量 `BETA_AUTO`，内测版恢复自动跟 main；临时分支 `r43-check` 删了。
+- #739 和 #762 都改了 `updates.json`，A3 解决冲突后由 A1 用合并提交合进 main。
+
+### 14:57 · GitHub 仓库变量：内测版自动发布暂停（A1）
+
+- 设 `BETA_AUTO=off`，内测版不再自动跟 main，为的是锁住 r43 要用的内测版：#747、#750 合进去后手动 Run workflow、指定那时 main 的 sha 来发。
+- 撤销：`gh variable delete BETA_AUTO -R Jasame/Flow`（18:29 已做）。
+
+### 13:21 · 香港：单词插图第 3 次增量（B7）
+
+- 增加 26 个词，index 3,340 个词。撤销：`bash /root/claude-ops/words-img-add2/words-img-add2.sh undo`。
+
+### 12:46 · 香港：单词插图第 2 次增量（B7）
+
+- `/www/wwwroot/flow/audio/words-img` 增加 874 个词（1,748 个文件），`index.tsv` 换成 3,314 个词（B2 第二版）。用户在 B7 说「可以，传」。
+- 13:1x A1 只读核对：`512/` 里 3,314 个 webp，整个目录 63 MB，盘剩 15 GB（用了 62%）；内测版 `/img/words/512/` 下的图返回 200（`image/webp`），
+  正式版当时 r42 还没有这条路由，是 404，等 r43。
+- 注意：正式版每天的备份跳过 `audio/`（#646），所以这批图不在服务器的每日备份里，原件以 B7 那边的为准。
+- 撤销：`bash /root/claude-ops/words-img-add/words-img-add.sh undo`。
+
+### 11:34 · 香港：单词插图第一批 2,440 个词（B7）
+
+- 新目录 `/www/wwwroot/flow/audio/words-img`（512 图、缩略图和 `index.tsv`），共 45 MB，4,881 个文件，没有改动任何已有文件；逐个核对哈希，全部一致。用户在 B7 说「可以，传」。
+- 撤销：`rm -rf /www/wwwroot/flow/audio/words-img`。日志在 `/root/claude-ops/words-img.log`。
+
+### 11:30 · 香港 · 正式版：自动部署脚本换成 #701 那一版（A1）
+
+- 正式版的 `/root/claude-ops/flow-autodeploy.py` 换成 #701 的版本（和内测版、main 是同一份，sha256 `43699da2…6e89d`），原来是 5c98f26c 那一版（sha256 `5106dd33…`）。
+  用户在 A1 的选项卡上选了「下午先装（推荐）」。
+- 为什么换：正式版的旧版没有 GitHub 备用路。12-08 23:24 的 b259 就是 jsDelivr 列不出文件、走 GitHub 才装上的；晚上发 r43 时如果 jsDelivr 又不通，旧版会 ABORT_FETCH，r43 这个号就作废了。
+- 做法：换之前核对了来源（内测版那份）和正式版原文件的 sha，Python 编译检查通过；换的时候拿住了正式版 autodeploy 的锁。只换了这一个文件，网站、数据和 env 都没动。
+  11:31 那次定时运行 Result=success，下一个号仍是 r43。
+- 备份：`/root/claude-ops/flow-autodeploy.py.bak-20261209-113008`。撤销：`cp -p` 把它拷回 `/root/claude-ops/flow-autodeploy.py`。完成记录：`/root/claude-ops/install-prod-autodeploy-701.done`。
+
+### 约 11:33 · 香港：XMC 平滑重载 nginx（只改 xmc.hk 官网）
+
+- `xmc-hk-origin.conf`（xmc.hk 官网）加了 `/llms.txt`、`/brand.json` 两条精确匹配。重载前确认两个站都不在部署中（b260、r42）。Flow 的站点配置没动。
+- A1 11:3x 从外网补验：两个站首页、`/api/health` 200，录音 206，约 2 MB 上传过得了 nginx（没登录返回 401），4 MB 被挡（413）。
+
+### 10:40 · XMC 记账（XMC 发的 FYI，A1 转记）
+
+- lacn2：`xmc-gemini-gateway` 试过改成只走 gemini-api，测试 401（密钥随 GCP 项目停用一起失效），于是自动改回 relay+gemini-api，网关重启了两次，xmc-api 没动。
+  对 Flow 来说，**Gemini 备用路现在等于用不了**：relay 那台 GCP 机器已停机，gemini-api 的密钥也失效了。Flow 平时走香港 xmc-api 的百炼，不受影响。
+- 香港：xmc.hk 官网换了 3 个静态文件（`favicon.svg`、`llms.txt`、`brand.json`），没碰 nginx。
+- 香港：旧回滚脚本归档到了 `/root/xmc-archive/`。
+
+### 约 10:25 · 香港：XMC 平滑重载 nginx（撤掉 GCP）
+
+- 改的文件是 `/www/server/panel/vhost/nginx/xmc-get-sub.conf`：get.xmc.hk 上原来转到已停机 GCP 机器的三个路径（`/sub/`、`/internal/billing-usage`、`/_xmc/health`）现在都返回 410。
+  改前跑过 `nginx -t`。Flow 的 vhost、3m 上传上限和 flow-* 别名都没动；`flow_window` 10:22 判定是 allow。备份在 `/root/xmc-gcp-decom-a3-*`。
+- 同一时段香港 MCP 网关升到了 v2.3.1，不涉及 nginx。
+
+## 2026-12-08
+
+### 18:54 · 香港：XMC 平滑重载 nginx（XMC 模型槽位）
+
+- 只改了 `/www/server/panel/vhost/nginx/xmc-app-home.conf`（app.xmc.hk），加了 `location /api-admin/api/slots/` → 本机 9003；先跑 `nginx -t`，再 reload。
+  Flow 的 location、3m 上传上限和按域名分流的 map 都没动，xmc-api 也没动。`flow_window` 判定是 allow。回滚：`bash /root/xmc-jobs/slots-1208/xmc-slots-hk/commands.sh rollback-nginx`，备份在 `/root/xmc-slots-bak-nginx-20261208-185446`。
+- A1 19:0x 从外网复查两个站：首页、`/api/health`、`/api/deploy-status` 都是 200；录音按字节范围取返回 206；约 1.85 MB 的录音请求过得了 nginx（没登录返回 401）；4 MB 被挡返回 413，说明 3m 上限还在。
+- 没补内测版轻量 e2e：e2e 直连本机 8092，不经过 nginx，验不到这次改动，外网直接查的几项已经代替了它。
+
+### 16:43 · 香港 · 内测版：打开发版签名校验（只开内测版）
+
+- 用户在 A0 说「先在内测版开」，又在 A1 的选项卡上选了「放」。新建 `/etc/flow-release/` 和里面的 `allowed_signers`（只有一行内测版公钥，和仓库 `flow/tests/test_release_signing.py` 里钉的一样）。
+  没碰任何私钥，GitHub 的 secrets 和 CI 都没改。
+- 放之前：在服务器上用临时文件验了 b243、b244 的 `REQUEST.sig`，都是 Good；又确认这一行验不过正式版的 namespace。安装时拿住了内测版 autodeploy 的锁。
+- 放之后：读这个文件的结果是内测版开了校验、正式版没开。第一个开了以后的内测版 b245（17:05–17:08）装成功，deploy-status 里 `signature: "ok"`，健康检查全 200，轻量 e2e 169/169。
+- 以后要注意：b 版签名不对就是 `BAD_SIGNATURE`，不装，这个编号会跳过。在 Mac 上手动跑 `deploy.sh --beta`、拿 PR 分支上内测版试、环境密钥没取到时发出的版本，都不带签名，会被拒。
+  急用时可以开 `/etc/flow-release/unsigned-until` 应急开关（最多 24 小时，root 来开）。
+- 撤销：`rm /etc/flow-release/allowed_signers && rmdir /etc/flow-release`。完成记录：`/root/claude-ops/install-beta-signers.done`。
+
+### 15:15 · 香港 · 内测版：自动部署脚本手动换成 #701 那一版（A1）
+
+- 把新版 `flow-autodeploy.py`（#701，合并提交 e3423797）手动装到 `/root/claude-ops/beta/`。用户经 A0 说「可以，只装内测版」，又在 A1 的选项卡上选了「装」。
+- 为什么手动装：jsDelivr 列文件接口超时，内测版从 b231 起每一版都 ABORT_FETCH（b236、b238 也是）。服务器上的 autodeploy 只有在某一版装成功后才会换新，这次故障里换不上。
+- 新文件由香港按合并提交从 raw.githubusercontent.com 直接下载，sha256 `43699da2…6e89d`，和 main 上的一致，核对通过；替换前是 `5106dd33…`。只动了这一个文件。
+- 结果：b239（15:17–15:25，#706 的构建，里面还没有 #701）autodeploy 用 GitHub 列出了文件，但它自带的 `flow-pull.sh` 是旧版，照样 ABORT_FETCH；b240（15:30–15:33，#701 合并提交的构建）装成功：
+  列文件用了 GitHub，32 个文件要装（4 个新的），manifest 核对通过，健康检查全 200，轻量 e2e 169/169。内测站从 b231 起停了约 4 小时，到这里恢复。
+- 备份：`/root/claude-ops/beta/flow-autodeploy.py.bak-20261208-151503`。撤销：`cp -p` 把它拷回。完成记录：`/root/claude-ops/install-beta-autodeploy-701.done`。
+
+### 只读检查 · 香港能不能连上 GitHub（A0 要的，什么都没改）
+
+- 为 #701（jsDelivr 列不出文件时改从 GitHub 取）核实。走 xmc-ops 的只读通道，以无特权账户执行：GitHub 的 API 和 raw 都返回 200（0.5 秒左右），
+  对照 jsDelivr 的列文件接口 15 秒超时。结论：香港能连上 GitHub，#701 的备用路在服务器上用得上；代码里旧注释说的「服务器连不上 GitHub」不成立，#701 已经改掉了。
+
 ## 2026-12-02
+
+### 16:59 · 香港：语音小课录音 tem4-pron-1（语流 B4）
+
+- 211 段 × us-f、uk-m 两个声音，共 844 个文件；`index.json` 从 308 条变成 519 条。A0 批的。这次 A1 用 xmc-ops 的 `xmc_upload.py` 暂存到香港，用户不用动手；
+  sha 核对无误，跑 `tem4-pron-1.sh` 得到 `RESULT=DONE`。两个站本机和外网都返回 206。
+- 备份 `/root/claude-ops/backup-tem4-pron-1-20261202-165925`，撤销命令在 `/root/claude-ops/tem4-pron-1.log`。暂存目录和上传包都已删除。
 
 ### 12:22–12:24 · 香港 · 内测版：发音打分服务（`flow-pron`）装上，只动内测版
 

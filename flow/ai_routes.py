@@ -49,7 +49,8 @@ EXTRA = {'fill-examples': ('例句预生成（批量）', 'next-examples'), 'dai
          'tts': ('AI 朗读（声音）', None), 'tts-prewarm': ('AI 朗读预生成（夜间）', None),
          'word-extras': ('单词搭配和近义、易混词（批量）', 'next-examples'),  # word_extras.py: AI 例句's route, batch lane
          'card-again': ('错题换语境出题（批量）', 'next-examples'),  # card_again.py: the night's new questions for mistake cards
-         'next-zh': ('讲解看中文', 'next-transsrc')}  # ai_lang.py: an English page's explanation put into Chinese on request
+         'next-zh': ('讲解看中文', 'next-transsrc'),  # ai_lang.py: an English page's explanation put into Chinese on request
+         'listen-text': ('为你写的听力稿（夜间）', 'next-examples')}  # listen_texts.py: a learner's daily script, batch lane
 LABEL.update({k: v[0] for k, v in EXTRA.items()})
 FREE_TEXT = {'chat', 'ai-check'}  # answers in prose, not JSON
 LANES = ('eval', 'batch')
@@ -93,6 +94,12 @@ def schema(c):
       completion INTEGER NOT NULL DEFAULT 0, reasoning INTEGER NOT NULL DEFAULT 0, estimated INTEGER NOT NULL DEFAULT 0,
       ms INTEGER NOT NULL DEFAULT 0, fallback INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '');
     CREATE INDEX IF NOT EXISTS ai_calls_ts ON ai_calls(ts);''')
+    # first_ms (口语提速, 2026-12-09): ms to the first streamed token, on the paths that stream; NULL elsewhere
+    if 'first_ms' not in {r[1] for r in c.execute('PRAGMA table_info(ai_calls)')}:
+        try:
+            c.execute('ALTER TABLE ai_calls ADD COLUMN first_ms INTEGER')
+        except sqlite3.OperationalError:  # another process added it first (duplicate column)
+            pass
 
 
 # ---------- which task is calling ----------
@@ -204,7 +211,7 @@ def _pick(kind, tables):
     return default_model(), 'default'
 
 
-LANE_OF = {'fill-examples': 'batch', 'word-extras': 'batch', 'card-again': 'batch'}  # batch work in the site's own process, whatever FLOW_AI_LANE says
+LANE_OF = {'fill-examples': 'batch', 'word-extras': 'batch', 'card-again': 'batch', 'listen-text': 'batch'}  # batch work in the site's own process, whatever FLOW_AI_LANE says
 
 
 def route(kind=None):
@@ -400,14 +407,16 @@ def record(service, model, started, messages, reply=None, info=None, exc=None, f
             prompt = sum(estimate(m.get('content') if isinstance(m.get('content'), str) else '') for m in messages if isinstance(m, dict))
             use, estimated = (prompt, 0, estimate(reply) if reply else 0, 0), 1
         err = '' if exc is None else (type(exc).__name__ + (f' {status}' if status else '') + ': ' + str(exc)[:120])
+        first = info.get('first')
+        first_ms = int((first - started) * 1000) if isinstance(first, (int, float)) and first >= started else None
         row = (time.time(), current(), getattr(CTX, 'route', '') or '', service, model or '', (info.get('served') or '')[:80],
-               int(exc is None), status, *use, estimated, int((time.monotonic() - started) * 1000), int(fallback), err[:200])
+               int(exc is None), status, *use, estimated, int((time.monotonic() - started) * 1000), int(fallback), err[:200], first_ms)
         c = _db()
         if c is None:
             return
         with c:
-            CTX.last_call = c.execute('INSERT INTO ai_calls(ts,kind,route,service,model,served,ok,status,prompt,cached,completion,reasoning,estimated,ms,fallback,error) '
-                                      'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', row).lastrowid
+            CTX.last_call = c.execute('INSERT INTO ai_calls(ts,kind,route,service,model,served,ok,status,prompt,cached,completion,reasoning,estimated,ms,fallback,error,first_ms) '
+                                      'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', row).lastrowid
         c.close()
     except Exception:  # noqa: BLE001
         pass
@@ -674,10 +683,10 @@ def learner_day_start(now=None):
 # Work no learner asked for: batch fills, the daily texts, deploy checks, the night's voice prewarm, and every call on
 # the eval or batch lanes (ai_eval, fill_examples). The ¥10 stop counts learners only, so a night of batch work never
 # stops a learner who is still studying (语流 B7, 2026-11-25); the ¥5 budget still counts everything.
-NOT_LEARNER = ('fill-examples', 'daily-search', 'daily-news', 'daily-topic', 'ai-check', 'ai-check-json', 'tts-prewarm', 'word-extras', 'card-again')
+NOT_LEARNER = ('fill-examples', 'daily-search', 'daily-news', 'daily-topic', 'ai-check', 'ai-check-json', 'tts-prewarm', 'word-extras', 'card-again', 'listen-text')
 # Batch work, with a ceiling of its own a night (A0 for the owner, 2026-11-25: 「批量另外设一个每晚上限，比如 ¥15，到线就停，
 # 后台看得到」): the kinds below and every call on the eval or batch lanes. The ¥5 budget still stops them too.
-BATCH = ('fill-examples', 'daily-search', 'daily-news', 'daily-topic', 'tts-prewarm', 'word-extras', 'card-again')
+BATCH = ('fill-examples', 'daily-search', 'daily-news', 'daily-topic', 'tts-prewarm', 'word-extras', 'card-again', 'listen-text')
 BATCH_DEFAULT = 15.0
 
 
@@ -917,12 +926,21 @@ def tick(c, now=None):
             print('progress prune:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
             __import__('word_lookup').prune(c, now)  # 查词: each account's AI explanation counts, 3 days
+            __import__('word_lookup').counts_prune(c, now)  # 查词的显示和报错次数一年，处理过的释义报错 180 天
         except Exception as exc:  # noqa: BLE001
             print('lookup prune:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
             __import__('relisten_service').heard_prune(c, now)  # 随身听「听过」180 天
         except Exception as exc:
             print('heard prune:', type(exc).__name__, str(exc)[:120], flush=True)
+        try:
+            __import__('vocab_service').meets_prune(c, now)  # 单词一根线「遇见」明细 180 天
+        except Exception as exc:
+            print('meets prune:', type(exc).__name__, str(exc)[:120], flush=True)
+        try:
+            __import__('listen_texts').cleanup(c, now)  # 为你写的听力: audio 7 days, scripts 180 days
+        except Exception as exc:  # noqa: BLE001 - never stops the site's loop
+            print('listen_texts cleanup:', type(exc).__name__, str(exc)[:120], flush=True)
         try:
             __import__('ability_radar').focus_prune(c, now)  # 弱项位 each day's choice, 30 days
         except Exception as exc:  # noqa: BLE001 - never stops the site's loop

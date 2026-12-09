@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER,PRIMA
   __import__('survey_service').schema(c)
   __import__('next_service').schema(c)
   __import__('relisten_service').schema(c)
+  __import__('listen_texts').schema(c)  # 每天一段为你写的听力 (the 内测版 only)
   __import__('tts_service').schema(c)
   __import__('tts_service').CONNECT=db  # 声音接力: a sentence made in a thread while the reply travels needs its own connection
   __import__('class_service').schema(c)
@@ -166,14 +167,15 @@ def shell_file(name):
   m=json.loads(body);m.update(name='语流 Flow 内测版',short_name='语流内测')
   for i in m.get('icons',[])+[x for c in m.get('shortcuts',[]) for x in c.get('icons',[])]:i['src']=i['src'].replace('.png','-beta.png')
   return json.dumps(m,ensure_ascii=False,indent=1).encode()
- if name=='about.html':return beta_icons(about_parts(body.replace(b'__ABOUT__',asset_version(ABOUT_ASSETS).encode()).replace(b'__CHANNEL__',CHANNEL.encode()).replace(b'__FILM__',about_film().encode())))
+ if name=='about.html':return beta_icons(about_parts(body.replace(b'__ABOUT__',asset_version(ABOUT_ASSETS).encode()).replace(b'__CHANNEL__',CHANNEL.encode()).replace(b'__FILM__',about_film().encode()).replace(b'__TEXTS__',about_texts().encode())))
  if name not in ('next.html','sw.js'):return body
  body=body.replace(b'__ASSET__',asset_version().encode()).replace(b'__CHANNEL__',CHANNEL.encode())
  return beta_icons(body) if name=='next.html' else body
 def about_parts(page):
  """认识语流 is one page for both sites; a part between <!--channel:beta--> and <!--/channel:beta--> goes to the 内测版 only
- and one in <!--channel:prod--> to 语流 only, the other site never gets it (not even hidden). So far the 鸿蒙 card:
- 语流 says the app is in 内测 and how to ask to join; the 内测版 has the AppTest steps and asks
+ and one in <!--channel:prod--> to 语流 only, the other site never gets it (not even hidden: no reader, screen reader or
+ search snippet of 语流's page meets the 内测版's words). So far the line under the top bar (这里是语流的内测站 … 去正式版,
+ which goes to the same page on flowlang.cn) and the 鸿蒙 card: 语流 says the app is in 内测 and how to ask to join; the 内测版 has the AppTest steps and asks
  /api/next/harmony-test for the invite code (or link), which only someone signed in to the 内测版 gets (只发同学, 2026-11-26)."""
  other=b'prod' if CHANNEL=='beta' else b'beta'
  page=__import__('re').sub(rb'<!--channel:'+other+rb'-->.*?<!--/channel:'+other+rb'-->\n?',b'',page,flags=__import__('re').S)
@@ -218,6 +220,18 @@ def about_film():
   if ar.is_bailian(ar.route('next-dialog')):got.append('fast')
  except Exception:pass  # noqa: BLE001
  _FILM.update(at=time.time(),v=' '.join(got));return _FILM['v']
+_TEXTS={'at':0.0,'v':''}
+def about_texts():
+ """How many 精选 texts the site offers (next_service.featured, serial episodes included, none an operator took off the
+ lists), for 认识语流's 「N 篇精选短文」: new ones come every week, so the page asks rather than keeping a number that goes
+ stale. Asked again after ten minutes; when it cannot be read, the last figure, or '200+' (the corpus only grows)."""
+ if time.time()-_TEXTS['at']<600 and _TEXTS['v']:return _TEXTS['v']
+ try:
+  nx=__import__('next_service')
+  with db() as c:n=sum(1 for _,p in nx._public_packs(c) if nx.featured(p))
+  v=str(n) if n else _TEXTS['v'] or '200+'
+ except Exception:v=_TEXTS['v'] or '200+'  # noqa: BLE001 - a rounder figure rather than no page
+ _TEXTS.update(at=time.time(),v=v);return v
 def asset_version(names=('next.js','next.css')):
  """The content version of next.js and next.css (10 hex digits), or of the files named; recomputed when one changes."""
  key=tuple((ROOT/'public'/n).stat().st_mtime_ns for n in names)
@@ -659,6 +673,7 @@ class Handler(BaseHTTPRequestHandler):
     self.ai_transport.stop.set()
     import ai_stream
     ai_stream.LOCAL.callback=None
+    ai_stream.LOCAL.named=False;ai_stream.LOCAL.release=None
  def post(self):
   length=int(self.headers.get('Content-Length',0))
   # /api/feedback: up to three screenshots shrunk on the phone, sent as base64; under nginx's 3 MB (client_max_body_size 3m)
@@ -692,12 +707,12 @@ class Handler(BaseHTTPRequestHandler):
    with db() as c:
     u=self.user(c);signed=bool(u) and hmac.compare_digest(self.headers.get('X-CSRF-Token',''),u['csrf'])
     return self.send(*__import__('feedback_service').submit(c,data,self.visitor_address(),u['id'] if signed else None))
-  if path in ('/api/next/issues','/api/next/opentime'):
+  if path in ('/api/next/issues','/api/next/opentime','/api/next/speakwait'):
    # What the browser reports about the site itself (field_service): no session, no address; the User-Agent only for
    # its family (iPhone · Safari, Android · 微信 …).
    with db() as c:
     f=__import__('field_service')
-    return self.send(*(f.issues if path=='/api/next/issues' else f.open_time)(c,data,self.headers.get('User-Agent','')))
+    return self.send(*(f.issues if path=='/api/next/issues' else f.speak_wait if path=='/api/next/speakwait' else f.open_time)(c,data,self.headers.get('User-Agent','')))
   if path.startswith('/api/next/'):
    import next_service
    with db() as c:
@@ -717,6 +732,14 @@ class Handler(BaseHTTPRequestHandler):
      import ai_jobs
      try:self.ai_ticket=ai_jobs.enter(u['id'])
      except TimeoutError:return self.send({'error':'排队较久，本次未调用模型，请稍后重试。'},503)
+    import ai_stream
+    if ai_stream.wants(path,self.headers.get('Accept'),data):  # 情景对话 as named events (heard, sentence, audio, result)
+     self.ai_transport=ai_stream.DialogTransport(self,path,public_text)
+     ai_stream.LOCAL.callback=self.ai_transport.write;ai_stream.LOCAL.structured=True;ai_stream.LOCAL.named=True
+     def release(handler=self):
+      import ai_jobs
+      ai_jobs.leave(getattr(handler,'ai_ticket',None));handler.ai_ticket=None  # do_POST's finally then leaves nothing
+     ai_stream.LOCAL.release=release
     result=next_service.post(c,u['id'],path,data)
     return self.send(*result) if result is not None else self.send({'error':'接口不存在'},404)
   if path==meeting.FIRST_TASK:
