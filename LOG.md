@@ -2255,3 +2255,10 @@
   - #774 情景对话：回话边写边推给页面，第一句先合成先播（听和说、AI）
 - 自检：DEPLOYED，装了 35 个文件（2 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48296047923
+
+### b276 · 2026-12-09 20:13
+- main `da6aa2e`，构建 `4624948`
+- 新合并的 PR（自 b275 起）：
+  - #777 UI 测试：复习卡停稳了再量、再点（CI 上复习页检查不稳）（测试）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48299126439
