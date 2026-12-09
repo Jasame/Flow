@@ -43,8 +43,8 @@
         <div class="chat-in"><textarea id="dlgText" rows="2" maxlength="480" lang="en" enterkeyhint="send" placeholder="${zhEn('用英文回答，或者点录音键说出来', 'Type or record in English')}"></textarea>${recBtn('dlgMic', '说出来')}<button class="btn primary" id="dlgSend" data-own-wait>发送</button></div>
         <div class="row between"><span class="tiny muted" id="dlgCount"></span><button class="btn small ghost" id="dlgEnd">结束并看反馈</button></div></div>
       <div class="dlg-go"><button class="btn primary block" id="dlgStart">开始对话</button></div><div id="dlgOut"></div><div id="histFold"></div></div>`;
-    historyFold(document.getElementById('histFold'), 'dialog', 'scene-' + sid);  // 之前练过 (86-history.js): under the main button, gone once the talk starts
-    speakTablet(view);  // a tablet: the whole screen, tasks and 用得上的说法 in a right column, the record key large (46-speak-tablet.js)
+    const before0 = historyFold(document.getElementById('histFold'), 'dialog', 'scene-' + sid);  // 之前练过 (86-history.js): under the main button, gone once the talk starts
+    speakTablet(view, before0);  // a tablet: the whole screen, tasks and 用得上的说法 in a right column, the record key large (46-speak-tablet.js)
     view.querySelectorAll('[data-say]').forEach(b => b.onclick = () => TTS.say(b.dataset.say));
     const chat = view.querySelector('#chat');
     const bubble = (role, text, extra) => {

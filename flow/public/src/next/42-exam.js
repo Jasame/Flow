@@ -49,7 +49,8 @@
     };
   }
   async function examPaper(exam) {
-    const p = await api('/api/next/exam/paper', { exam });
+    const from = location.hash, p = await api('/api/next/exam/paper', { exam });
+    if (location.hash !== from) return;  // another page was gone to while the paper was on its way: that page stays
     const ans = { vocab: [], grammar: [], reading: [] };
     const started = Date.now();
     let n = 0;
@@ -118,6 +119,21 @@
     const count = document.createElement('div'), flag = document.createElement('button');
     count.className = 'xp-count xp-only'; flag.className = 'xp-flag xp-only'; flag.type = 'button'; flag.setAttribute('aria-pressed', 'false');
     flag.innerHTML = '<span aria-hidden="true">☆</span> <span>标记，交卷前再看</span>';
+    // A question with no text beside it has the questions of its part as a list (beside it sideways, under it upright):
+    // the number, its line, the answer chosen or 未答, the mark; the one on screen is lit and a tap goes to another.
+    const list = document.createElement('nav'); list.className = 'xp-list xp-only'; list.setAttribute('aria-label', zhEn('这一部分的题', 'Questions in this part'));
+    const line = x => { const p = x.querySelector('.prompt'); return p ? p.textContent.replace(/^\s*\d+\.\s*/, '').trim() : ''; };
+    const letter = x => { const o = [].slice.call(x.querySelectorAll('.ans')).findIndex(b => b.classList.contains('chosen')); return o < 0 ? '' : 'ABCD'[o]; };
+    const drawList = () => {
+      const part = qs[at].closest('.exam-part');
+      list.innerHTML = `<b class="xp-list-h">${zhEn('这一部分的题', 'Questions in this part')}</b>` + qs.map((x, i) => { if (x.closest('.exam-part') !== part) return '';
+        const a = letter(x), f = chips[i].classList.contains('flag');
+        return `<button class="xp-it${a ? ' done' : ''}" type="button" data-n="${i}"${i === at ? ' aria-current="true"' : ''}><span class="k" aria-hidden="true">${i + 1}</span><span class="t" lang="en">${esc(line(x))}</span>${
+          f ? `<span class="f" role="img" aria-label="${zhEn('标记了', 'Marked')}">★</span>` : ''}<span class="a">${a || zhEn('未答', 'Not answered')}</span></button>`; }).join('');
+    };
+    // sideways the list scrolls in its own block (a long part): the question on screen is kept in sight there
+    const inSight = () => { const c = list.querySelector('[aria-current]');
+      if (c && list.scrollHeight > list.clientHeight + 1) list.scrollTop = c.offsetTop - (list.clientHeight - c.offsetHeight) / 2; };
     const nav = bar.querySelector('.xp-nav'), chips = [].slice.call(nav.children), foot = root.querySelector('.xp-foot'), next = foot.querySelector('.xp-next');
     const prev = foot.querySelector('.xp-prev'), hand = bar.querySelector('.xp-hand'), quit = bar.querySelector('.xp-quit');
     let at = 0, on = false, sure = false;
@@ -131,7 +147,9 @@
       if (!on) return;
       const h = part.querySelector('h2'), hint = part.querySelector('h2 + p');
       count.innerHTML = `<b>${h ? h.innerHTML : ''} · <span>第 ${at + 1} 题</span> · <span>共 ${qs.length} 题</span></b>${hint ? `<span>${hint.innerHTML}</span>` : ''}`;
-      cur.insertBefore(count, cur.firstChild); cur.appendChild(flag);
+      cur.insertBefore(count, cur.firstChild);
+      if (art) list.remove(); else { drawList(); cur.appendChild(list); inSight(); }
+      cur.appendChild(flag);
       flag.setAttribute('aria-pressed', String(chips[at].classList.contains('flag')));
       prev.disabled = at === 0; next.hidden = last; done.hidden = !last; hand.hidden = last; if (last) foot.insertBefore(done, foot.querySelector('.xp-keys'));
       if (chips[at].scrollIntoView) chips[at].scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -151,7 +169,7 @@
       on = want; root.classList.toggle('exam-paged', on); document.body.classList.toggle('focus', on); document.body.classList.toggle('wide-exam', on);  // route() takes both off
       bar.style.top = on ? '' : (topBarH() + 6) + 'px';
       if (on) { try { if (TOUCH && localStorage.getItem('flow-kbd') === '1') document.documentElement.classList.add('kbd'); } catch (x) { /* private mode */ } document.onkeydown = key; }
-      else { document.onkeydown = null; done.hidden = false; hand.hidden = false; root.insertBefore(done, note); count.remove(); flag.remove(); }
+      else { document.onkeydown = null; done.hidden = false; hand.hidden = false; root.insertBefore(done, note); count.remove(); flag.remove(); list.remove(); }
       show(at);
     };
     const listen = (q, f) => { if (q.addEventListener) q.addEventListener('change', f); else if (q.addListener) q.addListener(f); };
@@ -163,7 +181,8 @@
     function end() { off(); if (!on) return; on = false; root.classList.remove('exam-paged'); document.body.classList.remove('focus', 'wide-exam'); document.onkeydown = null; }
     nav.onclick = e => { const b = e.target.closest('button'); if (b) show(+b.dataset.n); };
     prev.onclick = () => show(at - 1); next.onclick = () => show(at + 1);
-    flag.onclick = () => { flag.setAttribute('aria-pressed', String(chips[at].classList.toggle('flag'))); };
+    flag.onclick = () => { flag.setAttribute('aria-pressed', String(chips[at].classList.toggle('flag'))); if (list.isConnected) drawList(); };
+    list.onclick = e => { const b = e.target.closest('.xp-it'); if (b && +b.dataset.n !== at) { show(+b.dataset.n); if (!RAIL.matches) window.scrollTo(0, 0); } };  // upright the list is under the question
     const same = () => { hand.textContent = done.disabled ? '交卷' : done.textContent; };  // 交卷 at the top says what the button says (还有 N 题没做…)
     hand.onclick = () => { done.click(); same(); };
     // Leaving with answers on the page is asked once more: nothing of a paper not handed in is kept. The paper was opened
@@ -171,16 +190,16 @@
     quit.onclick = e => {
       e.preventDefault();
       if (!sure && root.querySelector('.ans.chosen')) { sure = true; quit.lastElementChild.textContent = '再点一次离开，答案不保存'; return; }
-      end(); samePage('#/exam/' + exam);
+      end(); if (!samePage('#/exam/' + exam)) root.hidden = true;  // on the way to another address the old page stays up till the new one is drawn: not the paper unfolded
     };
     listen(RAIL, set); listen(TOP_TABS, set); set();
-    return { answered: box => { const i = qs.indexOf(box); if (i >= 0) chips[i].classList.add('done'); same(); }, end };
+    return { answered: box => { const i = qs.indexOf(box); if (i >= 0) chips[i].classList.add('done'); if (list.isConnected) drawList(); same(); }, end };
   }
   // to an address that may be the one the page is already at (a paper and its result are drawn without one of their own)
-  function samePage(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+  function samePage(hash) { const same = location.hash === hash; if (same) { window.scrollTo(0, 0); route(); } else location.hash = hash; return same; }
   function examResultBack() {
     const a = view.querySelector('a.btn.ghost[href^="#/exam/"]');
-    if (a) a.onclick = e => { if (location.hash === a.getAttribute('href')) { e.preventDefault(); route(); } };
+    if (a) a.onclick = e => { if (location.hash === a.getAttribute('href')) { e.preventDefault(); window.scrollTo(0, 0); route(); } };
   }
   function examResult(p, r) {
     const missed = r.vocab.filter(v => !v.correct), gmiss = r.grammar.filter(g => !g.correct);

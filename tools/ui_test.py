@@ -6229,17 +6229,33 @@ def tablet_pages_run(pw):
         # ---- 考试做题, sideways
         ctx, pg = open_(1180, 820, '#/exam/cet4')
         pg.click('#exStart'); pg.wait_for_selector('.exam-paged .xp-next', timeout=10000); pg.wait_for_timeout(300)
-        ex = pg.evaluate("""() => { %s const q = [...document.querySelectorAll('.exam-part .gq')].find(vis);
-          return { ask: box(q.querySelector('.q-ask')), a: box(q.querySelector('.ans')), foot: box(document.querySelector('.xp-foot')), column: vis(document.querySelector('.bar')),
+        ex = pg.evaluate("""() => { %s const q = [...document.querySelectorAll('.exam-part .gq')].find(vis), list = q.querySelector('.xp-list');
+          return { ask: box(q.querySelector('.q-ask')), a: box(q.querySelector('.ans')), list: vis(list) ? box(list) : null, rows: list ? list.querySelectorAll('.xp-it').length : 0,
+            part: q.parentElement.querySelectorAll('.gq').length, cur: list ? [...list.querySelectorAll('.xp-it')].findIndex(b => b.getAttribute('aria-current')) : -1,
+            foot: box(document.querySelector('.xp-foot')), column: vis(document.querySelector('.bar')),
             tall: document.documentElement.scrollHeight - innerHeight, wide: document.documentElement.scrollWidth - innerWidth, keys: vis(document.querySelector('.xp-keys')) }; }""" % JS)
-        check(dev, 'exam sideways: the question on the left, its options in a 384 column on the right, 下一题 on screen, no column of icons, nothing to scroll, no key hints before a key',
-              ex['ask'][2] <= ex['a'][0] and ex['a'][2] - ex['a'][0] == 384 and ex['foot'][3] <= 820 and not ex['column'] and ex['tall'] <= 1 and ex['wide'] <= 0 and not ex['keys'], ex)
+        check(dev, 'exam sideways, a question with no text: its options under it on the left; in a 384 column on the right the questions of its part (this one lit), over 下一题; no column of icons, nothing to scroll, no key hints before a key',
+              ex['list'] and ex['a'][1] >= ex['ask'][3] and ex['a'][2] <= ex['list'][0] and ex['list'][2] - ex['list'][0] == 384 and ex['rows'] == ex['part'] > 1 and ex['cur'] == 0
+              and ex['list'][3] <= ex['foot'][1] and ex['foot'][3] <= 820 and not ex['column'] and ex['tall'] <= 1 and ex['wide'] <= 0 and not ex['keys'], ex)
         pg.keyboard.press('b'); pg.keyboard.press('ArrowRight'); pg.wait_for_timeout(200)
         ks = pg.evaluate("""() => { %s const qs = [...document.querySelectorAll('.exam-part .gq')];
           return { chosen: [...qs[0].querySelectorAll('.ans')].findIndex(b => b.classList.contains('chosen')), cur: document.querySelector('.xp-nav [aria-current]').textContent,
             done: document.querySelectorAll('.xp-nav .done').length, shown: qs.filter(vis).length, keys: vis(document.querySelector('.xp-keys')) }; }""" % JS)
         check(dev, 'exam sideways: B chooses the second option, → goes to question 2, the first number is marked, and the keys are named from then on',
               ks == {'chosen': 1, 'cur': '2', 'done': 1, 'shown': 1, 'keys': True}, ks)
+        pg.click('.xp-flag'); pg.wait_for_timeout(100)
+        li = pg.evaluate("""() => { const r = [...document.querySelectorAll('.exam-paged .xp-list .xp-it')].map(b => [b.querySelector('.a').textContent, !!b.getAttribute('aria-current'), !!b.querySelector('.f')]); return r.slice(0, 3); }""")
+        pg.click('.exam-paged .xp-list .xp-it[data-n="2"]'); pg.wait_for_timeout(200)
+        li3 = pg.text_content('.xp-nav [aria-current]')
+        pg.click('.exam-paged .xp-list .xp-it[data-n="1"]'); pg.wait_for_timeout(200); pg.click('.xp-flag'); pg.wait_for_timeout(100)
+        check(dev, 'exam sideways: the list says B for the first, 未答 for the others, the star of the one marked, lights the one on screen, and a tap on a line goes to that question',
+              li == [['B', False, False], ['未答', True, True], ['未答', False, False]] and li3 == '3' and pg.text_content('.xp-nav [aria-current]') == '2', (li, li3))
+        ri = pg.evaluate("() => [...document.querySelectorAll('.exam-part .gq')].findIndex(x => !!x.closest('article'))")
+        pg.click(f'.xp-nav button >> nth={ri}'); pg.wait_for_timeout(250)
+        rd = pg.evaluate("""() => { %s const q = [...document.querySelectorAll('.exam-part .gq')].find(vis);
+          return { text: box(q.closest('article').querySelector('.xp-text')), a: box(q.querySelector('.ans')), list: !!document.querySelector('.exam-paged .xp-list'), tall: document.documentElement.scrollHeight - innerHeight }; }""" % JS)
+        check(dev, 'exam sideways, a question on a text: the text on the left, the options in a 384 column on the right, no list', ri > 0 and rd['text'][2] <= rd['a'][0] and rd['a'][2] - rd['a'][0] == 384 and not rd['list'] and rd['tall'] <= 1, rd)
+        pg.click('.xp-nav button >> nth=1'); pg.wait_for_timeout(250)
         left = lambda: int((re.search(r'还有 (\d+) 题没做', pg.text_content('.xp-hand') or '') or [0, -1])[1])
         pg.click('.xp-hand'); n1 = left(); pg.keyboard.press('a'); pg.wait_for_timeout(150); n2 = left()
         check(dev, 'exam sideways: 交卷 at the top says how many are not done, and the number follows the next answer', n1 > 1 and n2 == n1 - 1 and pg.evaluate("!!document.querySelector('.exam-paged')"), (n1, n2))
@@ -6278,6 +6294,15 @@ def tablet_pages_run(pw):
           return { chart: chart.parentElement.id, rubric: vis(document.querySelector('.iw-rubric')), under: box(side)[1] >= box(document.getElementById('iwIn'))[3], cols: tops.filter(t => t === tops[0]).length,
             wide: document.documentElement.scrollWidth - innerWidth }; }""" % JS)
         check(dev, '雅思写作 upright: the chart is back under the question, the rest under the box (the four criteria two to a row)', up == {'chart': 'view', 'rubric': True, 'under': True, 'cols': 2, 'wide': up['wide']} and up['wide'] <= 0, up)
+        plan1 = pg.evaluate("!!document.querySelector('.iw-rub-plan')")
+        pg.set_viewport_size({'width': 1180, 'height': 820}); go(pg, '#/write/ielts'); pg.wait_for_selector('#view .iw-row', timeout=8000)
+        pg.click('#view .iw-tabs button[data-k="2"]'); pg.wait_for_timeout(300)
+        pg.click('#view .iw-row >> nth=0'); pg.wait_for_selector('#iwIn', timeout=8000); pg.wait_for_timeout(400)
+        t2 = pg.evaluate("""() => { %s const side = document.querySelector('.iw-side'), p = document.querySelector('.iw-rub-plan'), r = document.querySelector('.iw-rubric');
+          return { plan: vis(p) && side.contains(p), rows: p ? p.querySelectorAll('.iw-rub').length : 0, kind: p ? p.querySelector('b [lang=en]').textContent : '', under: p ? box(p)[1] >= box(r)[3] : false,
+            on: box(side)[3] <= innerHeight, wide: document.documentElement.scrollWidth - innerWidth }; }""" % JS)
+        check(dev, '雅思写作 sideways, a Task 2: under the four criteria, how this kind of question is laid out in four lines, named by its kind; a Task 1 (its chart is there) has none',
+              not plan1 and t2['plan'] and t2['rows'] == 4 and t2['kind'] and t2['under'] and t2['on'] and t2['wide'] <= 0, (plan1, t2))
         ctx.close()
 
         # ---- 口语情景, sideways: the right column; upright and at a phone's width it gives everything back
@@ -6285,16 +6310,19 @@ def tablet_pages_run(pw):
         SP = """() => { %s const side = document.querySelector('.sp-side'), q = s => document.querySelector(s), mic = q('#dlgMic'), start = q('#dlgStart');
           return { side: vis(side) ? box(side) : null, goals: q('.scene-goals').parentElement.className, hint: q('#dlgHint').parentElement.id || q('#dlgHint').parentElement.className,
             useful: [q('details.useful').parentElement.className, q('details.useful').open], start: start ? box(start) : null, mic: vis(mic) ? box(mic) : null,
+            how: vis(q('.sp-how')) ? box(q('.sp-how')) : null, past: !!q('#histFold details[open]'),
             ai: q('.msg.ai') ? box(q('.msg.ai')) : null, focus: document.body.classList.contains('focus'), column: vis(q('.bar')), back: vis(q('#view a[href="#/speak"]')),
             box: vis(q('#dlgText')), type: vis(q('#dlgIn .sp-type')), keys: document.onkeydown === null, wide: document.documentElement.scrollWidth - innerWidth }; }""" % JS
         s0 = pg.evaluate(SP)
         check(dev, '口语情景 sideways: the whole screen with a way back; on the right, 384 wide, the tasks and 用得上的说法 (open); the scene and 开始对话 in the middle of the left side',
               s0['focus'] and not s0['column'] and s0['back'] and s0['side'] and s0['side'][2] - s0['side'][0] == 384 and s0['goals'] == 'sp-side' and s0['useful'] == ['sp-side', True]
               and s0['start'] and s0['start'][2] <= s0['side'][0] and 250 < s0['start'][1] < 600 and s0['wide'] <= 0, s0)
+        check(dev, '口语情景 sideways, before the talk: under 开始对话, how a round goes (a first round) or the earlier rounds opened, on screen',
+              (s0['past'] and not s0['how']) or (s0['how'] and s0['how'][1] >= s0['start'][3] and s0['how'][3] <= 820 and s0['how'][2] <= s0['side'][0]), s0)
         pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000); pg.wait_for_timeout(400)
         s1 = pg.evaluate(SP)
         check(dev, '口语情景 sideways, talking: the hint\'s place is the right column, the talk stays left of it, the record key 76 px and on screen',
-              s1['hint'] == 'sp-side' and s1['ai'] and s1['ai'][2] <= s1['side'][0] and s1['mic'] and s1['mic'][2] - s1['mic'][0] == 76 and s1['mic'][3] <= 820 and not s1['box'] and s1['type'], s1)
+              s1['hint'] == 'sp-side' and s1['ai'] and s1['ai'][2] <= s1['side'][0] and s1['mic'] and s1['mic'][2] - s1['mic'][0] == 76 and s1['mic'][3] <= 820 and not s1['box'] and s1['type'] and not s1['how'] and not s1['past'], s1)
         pg.set_viewport_size({'width': 820, 'height': 1180}); pg.wait_for_timeout(500)
         s2 = pg.evaluate(SP)
         check(dev, '口语情景 turned upright: no right column, the tasks and the fold are over the talk again (the fold shut), the hint by the record key, still the whole screen',

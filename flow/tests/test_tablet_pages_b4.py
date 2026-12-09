@@ -59,7 +59,7 @@ class TabletBatch4Tests(unittest.TestCase):
             self.assertNotIn('matchMedia(', js, f'{name}: its own query would drift from the shell and the style')
         for name in ('42-exam.js', '46-speak-tablet.js'):
             self.assertIn('TOP_TABS.matches', (SRC / name).read_text(encoding='utf-8'), name)
-        self.assertEqual((SRC / '46-speak.js').read_text(encoding='utf-8').count('speakTablet(view);'), 1)
+        self.assertEqual((SRC / '46-speak.js').read_text(encoding='utf-8').count('speakTablet(view, before0);'), 1)
 
     def test_the_whole_screen_is_given_back_by_the_router(self):
         # body.focus and body.wide-* are the page's to set and route()'s to drop: these scripts never take them off a page that stays
@@ -75,8 +75,8 @@ class TabletBatch4Tests(unittest.TestCase):
         for part in ("classList.remove('exam-paged')", "classList.remove('focus', 'wide-exam')", 'document.onkeydown = null'):
             self.assertIn(part, end)
         self.assertIn('paged.end(); window.scrollTo(0, 0); examResult(p, r);', exam)
-        self.assertRegex(exam, r"end\(\); samePage\('#/exam/' \+ exam\)")
-        self.assertIn("if (location.hash === hash) route(); else location.hash = hash;", exam)
+        self.assertRegex(exam, r"end\(\); if \(!samePage\('#/exam/' \+ exam\)\) root\.hidden = true")
+        self.assertIn("if (same) { window.scrollTo(0, 0); route(); } else location.hash = hash; return same;", exam)
         self.assertIn('examResultBack();', exam)
 
     def test_a_scene_drawn_after_its_page_was_left_takes_no_screen(self):

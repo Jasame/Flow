@@ -34,13 +34,24 @@
   .exam-paged .xp-flag{display:inline-flex;align-items:center;gap:8px;justify-self:start;min-height:44px;padding:0 6px;border:0;background:none;
     font-size:var(--t-sub);color:var(--muted)}
   .xp-flag[aria-pressed=true]{color:var(--amber);font-weight:600}
-  .exam-paged .xp-text,.exam-paged .exam-part>.gq>.q-ask{display:block;border-radius:20px;background:var(--paper)}
-  /* a question with no text beside it sits in the middle of its sheet, not at the top of an empty one (margins, so a
-     long one still starts at the top and scrolls) */
-  .exam-paged .exam-part>.gq>.q-ask{display:flex;flex-direction:column;text-align:center}
-  .exam-paged .exam-part>.gq>.q-ask>*{width:100%;max-width:680px;margin-left:auto;margin-right:auto}
-  .exam-paged .exam-part>.gq>.q-ask>:first-child{margin-top:auto}
-  .exam-paged .exam-part>.gq>.q-ask>:last-child{margin-bottom:auto}
+  .exam-paged .xp-text{display:block;border-radius:20px;background:var(--paper)}
+  /* a question with no text beside it: its line large with the options right under it, as wide as their column, and
+     the questions of its part as a list (the same list as 理解's on a tablet): beside them sideways, under them upright */
+  .exam-paged .exam-part>.gq>.q-ask{display:block;padding:6px 4px 10px}
+  .exam-paged .exam-part>.gq>.ans{min-height:64px;font-size:calc(19px*var(--tz))}
+  .exam-paged .xp-list{display:grid;gap:4px;align-content:start;padding:14px 12px;border-radius:20px;background:var(--paper)}
+  .xp-list .xp-list-h{padding:2px 8px 6px;font-size:var(--t-sub);font-weight:600;color:var(--muted)}
+  .xp-list .xp-it{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;align-items:center;gap:10px;min-width:0;min-height:56px;padding:6px 10px;border:0;border-radius:12px;
+    background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .xp-list .xp-it .k{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--sunk);font-size:var(--t-note);font-weight:650;font-variant-numeric:tabular-nums;color:var(--ink2)}
+  .xp-list .xp-it.done .k{background:var(--green-soft);color:var(--green-ink)}
+  .xp-list .xp-it .t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--serif);font-size:calc(16px*var(--tz))}
+  .xp-list .xp-it .a{min-width:2em;text-align:right;font-size:var(--t-note);color:var(--muted);white-space:nowrap}
+  .xp-list .xp-it.done .a{font-size:var(--t-sub);font-weight:700;color:var(--green-ink)}
+  .xp-list .xp-it .f{color:var(--amber)}
+  .xp-list .xp-it[aria-current=true]{background:var(--sunk)}
+  .xp-list .xp-it[aria-current=true] .t{font-weight:600}
+  .xp-list .xp-it[aria-current=true] .k{background:var(--ink);color:var(--bg)}
   .exam-paged .xp-text h3{margin:0 0 12px;font-size:calc(22px*var(--tz));line-height:1.3}
   .exam-paged .exam-passage{max-width:700px;font-size:calc(20px*var(--tz));line-height:1.78}
   .exam-paged article>.gq .prompt{font-size:calc(20px*var(--tz));line-height:1.4}
@@ -63,12 +74,16 @@
   .exam-paged .exam-bar{position:static;flex:none;min-height:60px}
   .exam-paged .xp-nav{margin-left:auto;max-width:46%}
   .exam-paged .exam-part:not([hidden]){flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);gap:0;padding:8px 0 24px}
-  .exam-paged .exam-part>.gq,.exam-paged .exam-part>article{display:grid;grid-template-columns:minmax(0,1fr) 384px;column-gap:28px;min-height:0}
-  .exam-paged .exam-part>.gq{grid-template-rows:repeat(6,auto) minmax(0,1fr);row-gap:10px;align-items:start}
-  .exam-paged .exam-part>.gq>*{grid-column:2}
-  .exam-paged .exam-part>.gq>.q-ask{grid-column:1;grid-row:1/-1;align-self:stretch;padding:44px 52px;overflow:auto}
+  .exam-paged .exam-part>article{display:grid;grid-template-columns:minmax(0,1fr) 384px;grid-template-rows:minmax(0,1fr);gap:0 28px;min-height:0}
+  /* no text beside it: the question and its options in the middle of the left side (margins, so a long one starts at
+     the top and scrolls), the list in the column on the right over 下一题 */
+  .exam-paged .exam-part>.gq:not([hidden]){display:flex;flex-direction:column;gap:12px;min-height:0;padding-right:412px;overflow:auto;-webkit-overflow-scrolling:touch}
+  .exam-paged .exam-part>.gq>*{flex:none}
+  .exam-paged .exam-part>.gq>:first-child{margin-top:auto}
+  .exam-paged .exam-part>.gq>:last-child{margin-bottom:auto}
   .exam-paged .exam-part>.gq[data-key=grammar] .prompt{font-size:calc(28px*var(--tz))}
-  .exam-paged .exam-part>article{grid-template-rows:minmax(0,1fr);row-gap:0}
+  .exam-paged .exam-part>.gq>.xp-list{position:absolute;top:68px;right:0;bottom:calc(104px + var(--sab));width:384px;box-sizing:border-box;overflow:auto;-webkit-overflow-scrolling:touch}
+  html.kbd .exam-paged .exam-part>.gq>.xp-list{bottom:calc(132px + var(--sab))}
   .exam-paged .xp-text{grid-column:1;grid-row:1;padding:28px 36px;overflow:auto;-webkit-overflow-scrolling:touch}
   .exam-paged article>.gq{grid-column:2;grid-row:1;align-content:start;gap:10px;padding-bottom:120px;overflow:auto}
   .exam-paged .xp-foot{position:absolute;right:0;bottom:calc(20px + var(--sab));width:384px}
@@ -78,11 +93,8 @@
   .exam-paged .exam-bar{top:var(--sat);flex-wrap:wrap;padding:8px 0}
   .exam-paged .exam-bar>b{flex:1}
   .exam-paged .xp-nav{order:9;flex:0 0 100%}
-  .exam-paged .exam-part:not([hidden]){display:flex;flex-direction:column;flex:1;margin-top:8px}
-  /* a question with no text: its sheet takes what the screen has left, so the options are just over 下一题 (where the
-     thumbs are) and no bare strip is left between them */
-  .exam-paged .exam-part>.gq:not([hidden]){flex:1;grid-template-rows:auto minmax(200px,1fr)}
-  .exam-paged .exam-part>.gq>.q-ask{padding:36px 32px}
+  .exam-paged .exam-part:not([hidden]){display:block;margin-top:8px}
+  .exam-paged .exam-part>.gq>.xp-list{order:2;margin-top:10px}  /* under the options and the mark */
   .exam-paged .xp-text{max-height:46vh;padding:24px 28px;overflow:auto;-webkit-overflow-scrolling:touch}  /* the text scrolls in its own block: the question under it stays on screen */
   .exam-paged .exam-part>article{gap:14px}
   /* at the foot of the screen while the page is longer than it, under the question when it is shorter */
@@ -103,6 +115,8 @@
   .iw-rub{display:grid;gap:2px;min-height:44px;align-content:center;font-weight:600}
   .iw-rub .tiny,.iw-rub .iw-rub-what{font-weight:400}
   .iw-rub .iw-rub-what{font-size:var(--t-note);line-height:1.5;color:var(--ink2)}
+  .iw-rub-plan .iw-rub{grid-template-columns:4em minmax(0,1fr);gap:10px;align-items:start;align-content:start;min-height:0;padding:3px 0}
+  body.wide-iw .iw-side .hist-fold{margin-top:0}
   body.wide-iwl .iw-row{min-height:88px;padding:18px 20px;align-content:center}
 }
 @media (min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
@@ -110,6 +124,7 @@
   body.wide-iw .iw-side .card{padding:18px 20px}
   body.wide-iw .iw-side:not(.marked) .iw-rubric{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px}
   body.wide-iw .iw-rubric>b{grid-column:1/-1}
+  body.wide-iw .iw-side>.iw-rub-plan{margin-top:calc(14px*var(--d))}
 }
 @media (min-width:960px) and (pointer:coarse){
   /* the rows: 返回, the title, the question, the clock, the box (what is left of the screen), the line of a draft
@@ -166,6 +181,12 @@
   html.kbd body.wide-speak #dlgIn:not(.typing)>.sp-keys{display:block;width:auto;font-size:var(--t-note);color:var(--muted)}
   body.wide-speak .dlg-go{position:static;padding:0;background:none;box-shadow:none}
   body.wide-speak #dlgStart{max-width:420px;min-height:56px;border-radius:16px;font-size:calc(17px*var(--tz))}
+  /* under the key before the talk: how a round goes (a first round), or the earlier rounds opened (97-history.css) */
+  body.wide-speak .sp-ready>.sp-how:not([hidden]){display:grid;gap:10px;padding:18px 20px;border-radius:20px;background:var(--paper)}
+  body.wide-speak .sp-how>b{font-size:var(--t-sub);font-weight:600;color:var(--muted)}
+  body.wide-speak .sp-how>span{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start;font-size:var(--t-sub);line-height:1.6;color:var(--ink2);text-align:left}
+  body.wide-speak .sp-how i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--sunk);font-style:normal;font-size:var(--t-note);font-weight:650;color:var(--ink2)}
+  body.wide-speak .sp-ready>#histFold .hist-fold{margin-top:0;text-align:left}
 }
 @media (min-width:960px) and (pointer:coarse){
   body.wide-speak main{display:flex;flex-direction:column;max-width:none;min-height:calc(100vh - 1px);box-sizing:border-box;padding:calc(8px + var(--sat)) 28px 0}
@@ -177,14 +198,13 @@
   body.wide-speak .sp-page>.dlg-go,body.wide-speak .sp-page>#histFold{align-self:start}
   /* before 开始对话 (46-speak-tablet.js .sp-ready): the scene and its key in the middle of the left side, not at the top of
      an empty one */
-  body.wide-speak .sp-ready{grid-template-rows:minmax(0,1fr) auto auto minmax(0,1.6fr)}
+  body.wide-speak .sp-ready{grid-template-rows:minmax(0,1fr) auto auto minmax(min-content,1.6fr)}  /* the earlier rounds, when they are many, take from the space over the title before the page scrolls */
   body.wide-speak .sp-ready>div:first-child{grid-row:2;justify-self:center;max-width:600px;text-align:center}
   body.wide-speak .sp-ready .h1{font-size:calc(36px*var(--tz))}
   body.wide-speak .sp-ready .title-en{font-size:calc(19px*var(--tz))}
   body.wide-speak .sp-ready>div:first-child>p{margin-top:14px;font-size:var(--t-body);line-height:1.7}
   body.wide-speak .sp-ready>.dlg-go{grid-row:3;justify-self:center;width:100%;max-width:420px;margin-top:28px}
-  body.wide-speak .sp-ready>#histFold,body.wide-speak .sp-ready>#dlgOut{grid-row:4;justify-self:center;width:100%;max-width:600px}
-  body.wide-speak .sp-ready>.sp-side{grid-row:1/5}
+  body.wide-speak .sp-ready>#histFold,body.wide-speak .sp-ready>#dlgOut,body.wide-speak .sp-ready>.sp-how{grid-row:4;justify-self:center;align-self:start;width:100%;max-width:600px;box-sizing:border-box}
   body.wide-speak .sp-page>.sp-side{display:flex;flex-direction:column;gap:14px;grid-column:2;grid-row:1/7;align-self:start;position:sticky;top:calc(16px + var(--sat));
     max-width:none;max-height:calc(100vh - 32px - var(--sat));margin-top:0;overflow:auto;-webkit-overflow-scrolling:touch}
   .sp-side>*{flex:none;margin:0;padding:18px 20px;border-radius:20px;background:var(--paper)}
