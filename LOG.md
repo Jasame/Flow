@@ -2137,3 +2137,11 @@
   - #735 界面测试等服务器更稳；PR 在 MSI 上排队最多等 20 分钟（测试）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48221866744
+
+### b262 · 2026-12-09 11:50
+- main `e6389a2`，构建 `dface63`
+- 新合并的 PR（自 b261 起）：
+  - #732 隐私说明：写明「删除全部记录」也删没做完的对话和回答（操作指南）
+  - #740 指南：查词上正式版，去掉「（内测版）」并写明查词次数保存 3 天（操作指南）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48223739566
