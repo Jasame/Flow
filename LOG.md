@@ -2295,3 +2295,11 @@
   - #776 发版：jsDelivr 清单返回 403 时也改走 GitHub（发版和构建）
 - 自检：DEPLOYED，装了 12 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48306916121
+
+### b281 · 2026-12-09 21:15
+- main `b7041cd`，构建 `b73b4c8`
+- 新合并的 PR（自 b280 起）：
+  - #772 释义准确率：词典释义「这条不对」、报错等了多久、错误率（单词、开局和考试、后台和班级、AI、操作指南）
+  - #781 释义全量重核：5,128 条释义按 B7 的核对结果改好（抽样独立审查）（单词、内容）
+- 自检：DEPLOYED，装了 15 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48310148263
