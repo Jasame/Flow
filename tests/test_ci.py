@@ -126,6 +126,41 @@ class ReleaseSigningTests(unittest.TestCase):
                      'rm -f "$WT/REQUEST.sig"; git -C "$WT" rm -q --cached --ignore-unmatch REQUEST.sig'):
             self.assertIn(need, sh)
 
+    def test_the_owner_s_key_signs_through_secretive_for_that_command_only(self):
+        """语流 signs with ~/.ssh/flow-release-touch.pub through Secretive's agent (FLOW_SIGN_AGENT) on the signing
+        command alone; FLOW_SIGN_KEY=~/.ssh/flow-release.pub keeps the earlier keychain key and the default agent; the
+        内测版 signs with FLOW_SIGN_KEY_FILE as before."""
+        sh = (ROOT / 'tools' / 'deploy.sh').read_text(encoding='utf-8')
+        block = sh[sh.index('NS=flow-release; [ $P = b ]'):sh.index('git -C "$WT" add REQUEST.sig; SIGNED=')]
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d); home = d / 'home'; (home / '.ssh').mkdir(parents=True); bin_ = d / 'bin'; bin_.mkdir()
+            for k in ('flow-release-touch.pub', 'flow-release.pub'):
+                (home / '.ssh' / k).write_text('key\n')
+            (d / 'ci.pub').write_text('key\n')
+            log = d / 'log'
+            for name, line in (('ssh-keygen', 'echo "keygen sock=$SSH_AUTH_SOCK $*" >> "$LOG"'), ('ssh-add', 'echo "ssh-add $*" >> "$LOG"'),
+                               ('git', ':'), ('uname', 'echo Darwin')):
+                (bin_ / name).write_text('#!/bin/sh\n' + line + '\n'); (bin_ / name).chmod(0o755)
+
+            def run(p, **env):
+                log.write_text('')
+                script = f'set -e\n{block}fi\necho "after sock=$SSH_AUTH_SOCK"\n'
+                r = subprocess.run(['bash', '-c', script], capture_output=True, text=True, env={
+                    'PATH': f'{bin_}:/usr/bin:/bin', 'HOME': str(home), 'LOG': str(log), 'P': p, 'N': '9', 'WT': str(d),
+                    'SSH_AUTH_SOCK': '/default.sock', **env})
+                self.assertEqual(r.returncode, 0, r.stderr)
+                return log.read_text().splitlines(), r.stdout
+            calls, out = run('r', FLOW_SIGN_AGENT='/secretive.sock')
+            self.assertEqual(calls, [f'keygen sock=/secretive.sock -Y sign -q -f {home}/.ssh/flow-release-touch.pub -n flow-release {d}/REQUEST'])
+            self.assertIn('Touch ID', out)
+            self.assertIn('after sock=/default.sock', out)  # the shell's own agent is untouched
+            calls, out = run('r', FLOW_SIGN_KEY=f'{home}/.ssh/flow-release.pub')
+            self.assertEqual(calls, ['ssh-add --apple-load-keychain -q',
+                                     f'keygen sock=/default.sock -Y sign -q -f {home}/.ssh/flow-release.pub -n flow-release {d}/REQUEST'])
+            calls, out = run('b', FLOW_SIGN_KEY_FILE=str(d / 'ci.pub'))
+            self.assertEqual(calls, [f'keygen sock=/default.sock -Y sign -q -f {d}/ci.pub -n flow-beta-release {d}/REQUEST'])
+            self.assertNotIn('Touch ID', out)
+
     def test_tools_lists_every_tool_the_server_takes_from_a_release(self):
         rm = load('release_manifest')
         auto = (ROOT / 'tools' / 'flow-autodeploy.py').read_text(encoding='utf-8')
