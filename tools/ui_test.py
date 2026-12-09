@@ -7956,6 +7956,19 @@ def home_app_run(pw):
         check(dev, 'new version on 今日: reloaded once to take it; when the page is still old after that, only the line offers it (no reload loop)',
               len(loads) == 2 and bar_after, (len(loads), bar_after))
         ctx.close()
+        # the new service worker takes over just after opening (controllerchange): reloaded once (sessionStorage), then only the line
+        ctx, pg, errs = context('iphone-15-pro')
+        pg.route('**/api/version', lambda r: r.fulfill(status=200, content_type='application/json', body='{"asset": "newer-version"}'))
+        loads = []
+        pg.on('load', lambda: loads.append(1))
+        pg.goto(BASE + '/', wait_until='load'); pg.wait_for_timeout(300)
+        pg.evaluate("navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))"); pg.wait_for_timeout(1800)
+        once = len(loads)
+        pg.evaluate("navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))"); pg.wait_for_timeout(1500)
+        bar = (pg.text_content('#updateBar .ub-go') or '') if pg.query_selector('#updateBar') else ''
+        check(dev, 'service worker took over early: the page reloads once for the new version, never again; then the line says 新版已就绪',
+              once == 2 and len(loads) == 2 and bar == '新版已就绪，点一下刷新', (once, len(loads), bar))
+        ctx.close()
         ctx, pg, errs = context('iphone-15-pro')
         pg.route('**/api/version', lambda r: r.fulfill(status=200, content_type='application/json', body='{"asset": "newer-version"}'))
         loads = []

@@ -198,7 +198,7 @@
     if (document.getElementById('updateBar') || load('flow-update-later') === NEW_ASSET + '|' + new Date().toDateString()) return;
     const box = document.createElement('div');
     box.className = 'update-bar'; box.id = 'updateBar'; box.setAttribute('role', 'status');
-    box.innerHTML = '<button class="ub-go" type="button" data-tap="update-bar">有新版本，点一下更新</button><button class="ub-x" type="button" aria-label="今天先不更新">×</button>';
+    box.innerHTML = `<button class="ub-go" type="button" data-tap="update-bar">${swSwitched ? '新版已就绪，点一下刷新' : '有新版本，点一下更新'}</button><button class="ub-x" type="button" aria-label="今天先不更新">×</button>`;
     document.body.appendChild(box);
     box.querySelector('.ub-go').onclick = e => { e.currentTarget.textContent = '正在更新…'; e.currentTarget.disabled = true; takeUpdate(true); };
     box.querySelector('.ub-x').onclick = () => { save('flow-update-later', NEW_ASSET + '|' + new Date().toDateString()); box.remove(); };
@@ -218,7 +218,18 @@
   // after a reload into the new version: said once
   if (MY_ASSET && load('flow-update-tried') === MY_ASSET) { save('flow-update-tried', null); setTimeout(() => toast('已更新到新版本'), 1200); }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
-  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', () => { swSwitched = true; checkVersion(true); });
+  // The new worker took over (sw.js: skipWaiting, claim) after a reload that still got the cached page (a release shows on the
+  // second opening, B1 2026-12-09): opened less than 5 s ago and nothing started, the page is reloaded once for this version
+  // (sessionStorage says so, never a loop); already studying, the bar says the new version is ready and waits for a tap.
+  function swTookOver(early) {
+    if (!NEW_ASSET) return;
+    let marked = ''; try { marked = sessionStorage.getItem('flow-sw-reload') || ''; } catch (e) { /* private mode */ }
+    if (early && marked !== NEW_ASSET && restingNow()) { try { sessionStorage.setItem('flow-sw-reload', NEW_ASSET); } catch (e) { /* no mark, no reload */ return; } location.reload(); return; }
+    updateBar();
+  }
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    swSwitched = true; const early = performance.now() < 5000; await checkVersion(true); swTookOver(early);
+  });
   addEventListener('hashchange', () => setTimeout(updateWhenSafe, 300));  // a pending version is taken on the next resting page
   setTimeout(() => checkVersion(true), 4000);  // once after opening (the page itself may have come from the cache), off the first screen's way
 

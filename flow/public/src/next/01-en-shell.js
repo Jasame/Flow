@@ -149,7 +149,7 @@
     '这里（flow.jasa.hk）用来先试还没正式上线的新功能。账号和数据都和正式版分开，内测期间可能会清空。': 'This site (flow.jasa.hk) is for trying new features before they go live. Accounts and data are separate from the main site and may be cleared during the beta.',
     '去正式版 flowlang.cn': 'Go to flowlang.cn', '留在内测版': 'Stay on the beta',
     // 04-home-app.js: the way back, a new version
-    '返回上一页': 'Go back', '有新版本，点一下更新': 'New version. Tap to update', '今天先不更新': 'Not today',
+    '返回上一页': 'Go back', '有新版本，点一下更新': 'New version. Tap to update', '新版已就绪，点一下刷新': 'New version ready. Tap to refresh', '今天先不更新': 'Not today',
     '正在更新…': 'Updating…', '已更新到新版本': 'Updated to the new version',
     // 06-offline.js: a text kept on this device
     '存到本机': 'Keep offline', '✓ 已存到本机': '✓ Kept offline', '没网也能学': 'Works without internet',
