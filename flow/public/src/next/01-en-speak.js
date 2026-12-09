@@ -233,4 +233,11 @@
     '每一句：先点 ▶ 听，再点录音键跟着说一遍（再点一次停止）。说完语流会听一下这一句，每句用一次 AI 次数。': 'For each sentence: tap ▶ to listen, then the record key and say it (tap again to stop). Flow then listens to it, one AI turn a sentence.',
     '确定重新整理': 'Yes, make it again',
     '日期要在今天到一年以内': 'The date must be between today and a year from now',
+    // 今天这篇 (27-walk.js), 单词一根线 · 做法 1
+    '今天这篇（用你的生词写的）': 'Today\'s text (written with your words)', '听这一篇': 'Listen to this one', '正在准备…': 'Getting it ready…',
+    ' · 里面有你要复习的 {n} 个词': ' · {1} of your review {1|word|words} in it', '这一篇现在放不了，先听下面的一节。': 'This one cannot play right now. Try the lesson below.',
+    '这段不合适': 'Not suitable', '记下了，谢谢': 'Noted, thank you', '哪些词没听出来？': 'Which words did you miss?',
+    '这一篇里有你要复习的这几个词。点一下没听出来的，没有就直接点「都听出来了」。': 'These are the words from your review that this text used. Tap the ones you did not catch, or tap “Got them all”.',
+    '没听出来的词': 'Words you missed', '都听出来了': 'Got them all', '记下这 {n} 个': 'Save these {1}',
+    '记下了，这几个词会再安排复习。': 'Saved. These words will come back in your review.', '好，都听出来了。': 'Good, you caught them all.',
   });
