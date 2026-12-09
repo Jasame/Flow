@@ -744,7 +744,7 @@ def run_device(pw, dev, opts):
     check(dev, 'speaking route: twelve scenes and the next one to do', sc['rows'] == 12 and sc['next'], sc)
     go(pg, '#/speak/cafe-order')
     pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000)
-    pg.fill('#dlgText', 'Could I have a large latte, please?'); pg.click('#dlgSend'); pg.wait_for_selector('#chat .msg.me', timeout=8000)
+    pg.fill('#dlgText', 'Could I have a large latte, please?'); pg.click('#dlgSend'); pg.wait_for_function("document.querySelectorAll('#chat .msg').length >= 3 && !document.querySelector('#chat .dlg-wait .spin')", timeout=8000)
     check(dev, 'speaking route: the AI answers in the scene', pg.evaluate("() => document.querySelectorAll('#chat .msg').length") >= 3)
 
     # ---- my progress: this month, last month, milestones
