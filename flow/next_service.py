@@ -2156,10 +2156,10 @@ def local_pron(raw_audio, text):
 
     def get(full=False):
         # full (the early 'local' event): as long as the client may take, a long sentence up to LONG_CAP (#804).
-        # Otherwise (the AI's result): until the usual FLOW_PRON_TIMEOUT from the start, or at most GRACE more once
-        # the AI has answered: a 10 s sentence's local score comes 0.3–0.7 s after a quick AI (A1 12-10, b294),
+        # Otherwise (the AI's result): until the usual FLOW_PRON_TIMEOUT from the start and then GRACE more (or GRACE
+        # once the AI has answered, if that is later): a 10 s sentence's local score comes 0.3–0.7 s after a quick AI (A1 12-10, b294),
         # and the result keeps the steadier local accuracy for 1 s at most, never 7–9 s (#806).
-        t.join((ps.LONG_CAP + 1.0) if full else max(LOCAL_GRACE, t0 + ps._timeout() - time.time()))
+        t.join((ps.LONG_CAP + 1.0) if full else max(0.0, t0 + ps._timeout() - time.time()) + LOCAL_GRACE)  # added, not max(): #809 never waited past 4 s (A1, b297)
         return box.get('r')
     return get
 
