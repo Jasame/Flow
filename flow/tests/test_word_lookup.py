@@ -73,7 +73,9 @@ class DictionaryTests(Base):
     def test_nothing_is_kept_of_a_look_up(self):
         before = self.c.total_changes
         self.find('commute'); self.find('qwertyz'); self.find('通勤'); wl.suggest('comm')
-        self.assertEqual(self.c.total_changes, before)
+        # only the day's number of meanings shown (释义准确率): no word, no one
+        self.assertEqual(self.c.total_changes, before + 1)
+        self.assertEqual([tuple(r)[1:] for r in self.c.execute('SELECT * FROM next_lookup_counts')], [('shown-dict', 1)])
 
 
 GOOD = {'known': True, 'pos': ['phr.'], 'senses': ['对…一无所知'], 'example': 'I was totally clueless about the new rules.', 'translation': '我对新规定一无所知。'}

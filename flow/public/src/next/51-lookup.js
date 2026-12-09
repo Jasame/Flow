@@ -44,7 +44,7 @@
     view.innerHTML = `<div class="wp-head"><a class="link small" href="#/cards">← 单词</a><h1 class="h1">查词</h1></div>${lookupBox(q)}<div id="lkOut" class="stack" aria-live="polite"></div>`;
     bindLookupBox(document.getElementById('lkForm'));
     const out = document.getElementById('lkOut');
-    if (!q) { lookupRecentHTML(out); const i = view.querySelector('.lk-in'); if (i && !TOUCH) i.focus(); return; }
+    if (!q) { lookupRecentHTML(out); const i = view.querySelector('.lk-in'); if (i && (!TOUCH || findKey())) i.focus(); return; }  // ⌘K on a tablet's keyboard too (02-shell.js)
     out.innerHTML = '<p class="loading"><span class="spin"></span> 正在查…</p>';
     const tok = lookupView.tok = {};
     let o;
@@ -90,11 +90,12 @@
         ${(e.tags || []).indexOf('ielts') >= 0 ? '<div><span class="pill">雅思词汇</span></div>' : ''}
         <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b>${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
         ${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
-        ${e.meaning_held ? heldHTML(e) : `<div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>`}
+        ${e.meaning_held ? heldHTML(e) : `<div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>${senses.length ? meanBadHTML(e.lemma || word) : ''}`}
         ${ex.length ? `<div class="lk-ex stack-s">${ex.map(x => `<p class="small"><span lang="en">${esc(x.text)}</span>${x.ai ? ' ' + aiTag() : ''}${x.zh ? `<br><span class="muted" data-zh>${esc(x.zh)}</span>` : ''}</p>`).join('')}</div>` : ''}
         ${(e.confusable || []).length ? `<p class="small muted">容易和它混：<a class="link" lang="en" href="#/words/confuse/${encodeURIComponent(e.confusable[0].id)}">${esc([].concat(e.confusable[0].words).join(' / '))}</a></p>` : ''}
         ${lookupMine(o, word, word.indexOf(' ') >= 0 ? (e.meaning || '').slice(0, 300) : '')}</section>`;
     const say = document.getElementById('lkSay'); if (say) say.onclick = () => CLIP.word({ text: word, audio: e.audio || {} });
+    bindMeanBad(out);
     bindAdd();
   }
   function lookupMissing(out, o) {

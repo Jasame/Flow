@@ -55,7 +55,7 @@
   // long while the other is short. The same parts are moved, not drawn again: turning the iPad
   // upright puts them back in one column in the phone's order, nothing reloaded (a picture, an open fold, a playing
   // animation stay as they are). A back with nothing for the right column stays one column.
-  const SPLIT_ORDER = ['.wpic,.pic-nudge', '.mean-a', '.wroots,.roots', '.ex-wrap,.exs', '.conf-wrap', '.wmore', '.xtra-wrap:not(.wmore)', '.mem-line'];
+  const SPLIT_ORDER = ['.wpic,.pic-nudge', '.mean-a,.mean-bad', '.wroots,.roots', '.ex-wrap,.exs', '.conf-wrap', '.wmore', '.xtra-wrap:not(.wmore)', '.mem-line'];
   const SPLIT_RIGHT = ['.ex-wrap,.exs,.wmore,.xtra-wrap,.pic-nudge', '.wpic,.wmore,.xtra-wrap'];  // without a picture, with one
   const splitRank = el => { for (let i = 0; i < SPLIT_ORDER.length; i++) if (el.matches(SPLIT_ORDER[i])) return i; return -1; };
   function tabSplit() {
@@ -442,7 +442,7 @@
     function answerHTML() {
       // 简洁: a word without a picture or an animation gets more of its roots and a few collocations in that room
       if (!detailed()) { const pic = picHTML(c); return `${wordHTML()}${pic || picNudgeHTML(c, wrongHere)}
-        ${c.meaning ? `<div class="mean-a" data-zh>${meanAiHTML(c, true)}</div>` : heldHTML(c)}${wordRootsHTML(c, !pic)}${examplesHTML({ ...c, examples: (c.examples || []).slice(0, 2) })}${pic ? '' : moreHTML(c, 2, false, true)}`; }
+        ${c.meaning ? `<div class="mean-a" data-zh>${meanAiHTML(c, true)}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c)}${wordRootsHTML(c, !pic)}${examplesHTML({ ...c, examples: (c.examples || []).slice(0, 2) })}${pic ? '' : moreHTML(c, 2, false, true)}`; }
       // 详细 (B9's sheet, words-modes/): the meaning by part of speech, the roots, the examples as many as 简洁 shows (two)
       // and the rest one tap away, the confusable group (词汇辨析) with how to tell them apart, a grey line of how well it is held
       const senses = s => s.split(/；|;/).map(x => x.trim()).filter(Boolean);
@@ -450,7 +450,7 @@
       const pos = senses(c.meaning || '').map((x, k) => { const m = x.match(/^([a-z]+\.)\s*(.*)$/), t = k === aiN - 1 ? ' ' + aiTag() : '';
         return m ? `<b>${esc(m[1])}</b><span>${esc(m[2])}${t}</span>` : `<span class="all">${esc(x)}${t}</span>`; }).join('');  // a grid: the 词性 column as wide as its widest (B9, r36 audit)
       const g = (c.confuse || [])[0], n = (c.context ? 1 : 0) + (c.examples || []).length, open = 2;
-      return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}${pos ? `<div class="mean-a mean-pos" data-zh>${pos}</div>` : heldHTML(c)}${wordRootsHTML(c, true)}
+      return `${wordHTML()}${picHTML(c) || picNudgeHTML(c, wrongHere)}${pos ? `<div class="mean-a mean-pos" data-zh>${pos}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c)}${wordRootsHTML(c, true)}
         <div class="ex-wrap${n > open ? ' fold' : ''}">${examplesHTML(c)}${n > open ? `<button class="ex-more" type="button" id="exMore">再看 ${n - open} 句 ⌄</button>` : ''}</div>
         ${g ? `<details class="conf-wrap"><summary class="conf-line"><span>易混：${g.words.map(w => `<b>${esc(w)}</b>`).join(' / ')}</span><span class="how">怎么区分 ›</span></summary><p class="small" data-zh>${esc(g.how)}</p></details>` : ''}
         ${moreHTML(c, 3, true)}${extrasHTML(c)}
@@ -494,7 +494,7 @@
       const next = KNOW.order([[right, 'good', 'good'], ['模糊', 'hard', ''], [how === 'forgot' ? '不认识' : '记错了', 'again', 'again']]);
       wideCard(true); view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}
         ${actions(`<div class="choice">${next.map(([t, r, cls], k) => `<button class="${cls}${r === want ? ' def' : ''}" data-rate="${r}"${r === want ? ' aria-describedby="defNote"' : ''}>${t}${keyHint(k)}</button>`).join('')}</div><span class="sr-only" id="defNote">翻面前选的就是这一个，回车或空格就是它</span>`)}</div>`;
-      bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); sayable(); tabSplit();
+      bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable(); tabSplit();
       const em = document.getElementById('exMore'); if (em) em.onclick = () => { em.closest('.ex-wrap').classList.remove('fold'); em.remove(); };
       if (!quiet && c.mode !== 'recognize') CLIP.word(c);
       view.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => rate(b.dataset.rate, ms));
@@ -512,7 +512,7 @@
       const msg = r === 'good' ? '<div class="ok">✓ 拼对了</div>' : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
       wideCard(true); view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go">下一个</button></div>')}</div>`;
       const ph = view.querySelector('.open-card .ph'); if (ph && msg) ph.insertAdjacentHTML('afterend', msg);  // under the word: the word keeps its place
-      bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); sayable(); tabSplit(); CLIP.word(c);
+      bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable(); tabSplit(); CLIP.word(c);
       const em = document.getElementById('exMore'); if (em) em.onclick = () => { em.closest('.ex-wrap').classList.remove('fold'); em.remove(); };
       document.getElementById('go').onclick = () => rate(r, ms); keys({ Enter: () => rate(r, ms), ' ': () => rate(r, ms) });
       onSwipe(...KNOW.swipe(() => rate(r, ms), null));
