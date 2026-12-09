@@ -1,4 +1,4 @@
-  /* ---------- 跟读 (练习 → 说和写, 内测版; a learner's ask, 2026-12-09: 「我想练口语…想跟读一下」) ----------
+  /* ---------- 跟读 (练习 → 说和写, 正式版 too since 2026-12-09; a learner's ask, 2026-12-09: 「我想练口语…想跟读一下」) ----------
      #/follow: the text practised last (「接着上次」, kept on this phone: 21-study-listen.js followLast) and a few to pick
      from at the learner's level (全部材料's own list). Each opens 精听 with 跟读模式 on (#/m/<id>/listen/follow): every
      sentence, then a pause to say it back; how long, how many times, 录下来回放 in 播放设置. */

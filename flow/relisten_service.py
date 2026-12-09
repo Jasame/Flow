@@ -239,6 +239,8 @@ def heard_clear(c, uid, data=None):
     """POST /api/next/listen/heard/clear: 清空随身听记录, all of this learner's (and the scripts written for them,
     listen_texts.clear). Returns how many 听过 rows went."""
     n = c.execute('DELETE FROM next_heard WHERE user_id=?', (uid,)).rowcount
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_meets'").fetchone():  # 单词一根线: the texts' notes
+        c.execute('DELETE FROM next_meets WHERE user_id=? AND lesson IS NOT NULL', (uid,))
     __import__('listen_texts').clear(c, uid)  # 为你写的听力: the scripts, their lessons and audio go too
     c.commit()
     return {'ok': True, 'removed': n}, 200

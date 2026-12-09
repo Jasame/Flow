@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """单词总览小方块的词根 (the owner 12-09, 方案 A) → flow/corpus_data/word-tile-roots.json.
 
-  python3 tools/build_tile_roots.py ~/Flow-media/word-extras-1209/extras.jsonl
+  python3 tools/build_tile_roots.py ~/Flow-media/word-extras-1209/extras.jsonl ~/Flow-media/word-extras-1209/extras-risky.jsonl
 
 From B7's word-extras: only words whose roots passed the check (roots_check ok) and were split. Only what the list's
 square shows: up to two pieces before the suffixes (per·spect, con·text), lower case, no hyphens; a word whose
@@ -31,13 +31,14 @@ def pieces(row):
     return keep
 
 
-def main(src):
+def main(srcs):
     words = {}
-    for line in Path(src).expanduser().open(encoding='utf-8'):
-        row = json.loads(line)
-        w, k = str(row.get('word', '')).lower(), pieces(row)
-        if k and WORD.fullmatch(w):
-            words[w] = k
+    for src in srcs:
+        for line in Path(src).expanduser().open(encoding='utf-8'):
+            row = json.loads(line)
+            w, k = str(row.get('word', '')).lower(), pieces(row)
+            if k and WORD.fullmatch(w):
+                words[w] = k
     OUT.write_text(json.dumps({'notice': 'Word roots for the word list\'s squares (B7 word-extras, roots checked; '
                                          'vocab_service.tile_roots). Built by tools/build_tile_roots.py.',
                                'words': dict(sorted(words.items()))}, ensure_ascii=False, separators=(',', ':')) + '\n',
@@ -46,4 +47,4 @@ def main(src):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else '~/Flow-media/word-extras-1209/extras.jsonl')
+    main(sys.argv[1:] or ['~/Flow-media/word-extras-1209/extras.jsonl', '~/Flow-media/word-extras-1209/extras-risky.jsonl'])

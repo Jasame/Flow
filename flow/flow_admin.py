@@ -310,7 +310,7 @@ def compare(c, at, days=14):
 
     rows = [('active', '日均学习人数', lambda a, b: active(a, b)),
             ('joined', '日均新学员', lambda a, b: per_day('SELECT COUNT(*) FROM next_profiles WHERE created>=? AND created<?', a, b)),
-            ('reviews', '日均复习次数', lambda a, b: per_day('SELECT COUNT(*) FROM next_reviews WHERE created>=? AND created<?', a, b)),
+            ('reviews', '日均复习次数', lambda a, b: per_day('SELECT COUNT(*) FROM next_reviews WHERE created>=? AND created<? AND ' + __import__('vocab_service').CARD_REVIEW, a, b)),
             ('back7', '新学员一周内回来的比例（%）', came_back)]
     rows += [(f'step-{s}', f'日均完成「{l}」', (lambda s: lambda a, b: per_day(f"SELECT COUNT(*) FROM next_progress WHERE step='{s}' AND created>=? AND created<?", a, b))(s))
              for s, l in (('listen', '听'), ('read', '读'), ('check', '理解'), ('output', '用出来'))]
@@ -484,7 +484,8 @@ def learning(c):
         cohort['week'] += any(1 <= (d - start).days <= 7 for d in ds)
     week_ago = now - 7 * 86400
     funnel = {s: q('SELECT COUNT(*) FROM next_progress WHERE step=? AND created>?', s, week_ago) for s in nx.STEPS}
-    ratings = dict(c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE created>? GROUP BY rating', (week_ago,)).fetchall())
+    ratings = dict(c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE created>? AND ' + __import__('vocab_service').CARD_REVIEW + ' GROUP BY rating',
+                             (week_ago,)).fetchall())
     mature = c.execute("SELECT COUNT(*), SUM(rating!='again') FROM next_reviews WHERE created>? AND elapsed>=1 AND rating IN ('again','hard','good','easy')",
                        (week_ago,)).fetchone()
     books = dict(c.execute('SELECT book, COUNT(*) FROM next_vocab_plans GROUP BY book').fetchall())

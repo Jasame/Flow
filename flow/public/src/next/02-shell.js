@@ -28,7 +28,8 @@
   // opts.side (a word looked up, a sentence explained; 30-lookup.js): from 1200 wide the sheet is a panel on the right that
   // leaves the text beside it to read and to tap (no dimming, no locked page, focus free to go back to the text; B8's
   // device plan, the user's pick 2026-12-01); narrower, the usual sheet.
-  const SIDE = matchMedia('(min-width:1200px)');
+  // (a tablet sideways from 960 on a touch screen too: 99-wide.css's 听 / 读 page, the left column folded to icons)
+  const SIDE = matchMedia('(min-width:1200px), (min-width:960px) and (pointer:coarse)');
   function openSheet(html, onMount, opts) {
     if (sheetEl.hidden) sheetReturn = document.activeElement;
     const side = !!(opts && opts.side && SIDE.matches);
@@ -51,6 +52,31 @@
     document.body.appendChild(g); if (c) c.scrollTop = sheetCard.scrollTop;
     setTimeout(() => g.remove(), 200);
   }
+  // Turned upright (or the window made narrow) with a word open in the panel: the same words as the usual sheet, at once, so
+  // nothing is lost and nothing is left half-laid-out.
+  function sideToSheet() {
+    if (sheetEl.hidden || !sheetEl.classList.contains('side') || SIDE.matches) return;
+    sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
+    document.body.classList.remove('side-sheet'); document.body.classList.add('sheet-open');
+  }
+  if (SIDE.addEventListener) SIDE.addEventListener('change', sideToSheet); else if (SIDE.addListener) SIDE.addListener(sideToSheet);
+  // Turn the tablet, or split the screen, while reading or listening: the line that was at the top of the screen stays there (the
+  // text is laid out again in another width; B8, the user's 「转屏时……读到的位置……都不能丢」 2026-12-09). The line is noted while
+  // scrolling and put back after the resize (twice: the layout and the fonts settle a frame later).
+  (function keepPlace() {
+    const SEL = '#view [data-si], #view .line[data-i]';
+    let el = null, off = 0, raf = 0, quiet = 0;
+    function note() {
+      raf = 0;
+      if (Date.now() < quiet) return;
+      el = null;
+      const all = document.querySelectorAll(SEL);
+      for (let i = 0; i < all.length; i++) { const r = all[i].getBoundingClientRect(); if (r.bottom > 80) { el = all[i]; off = r.top; return; } }
+    }
+    function put() { if (el && el.isConnected) { const d = el.getBoundingClientRect().top - off; if (Math.abs(d) > 2) window.scrollBy(0, d); } }
+    window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(note); }, { passive: true });
+    window.addEventListener('resize', () => { quiet = Date.now() + 500; put(); requestAnimationFrame(() => { put(); setTimeout(put, 120); }); });
+  })();
   function closeSheet() {
     sheetGhost();
     sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open', 'side-sheet');
@@ -418,7 +444,7 @@
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);
     }
-    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); rcLeave(); MINI.undock(); MINI.hide(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'onboarding'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
+    LONG.stop(); TTS.stop(); NAR.stop(); CLIP.stop(); MIC.stop(); rcLeave(); MINI.undock(); MINI.hide(); if (parts()[0] !== 'walk') WALK.leave(); hideSelbar(); swipeOff(); document.body.classList.remove('reviewing', 'wreview', 'onboarding'); clearWide(); bar.classList.remove('hide'); document.onselectionchange = null; document.onkeydown = null;
     const [name, a, b] = parts();
     if (name === 'about') { location.replace('/about'); return; }  // 认识语流 is its own page (the guide links here)
     const last = S.lastRoute.split('/');

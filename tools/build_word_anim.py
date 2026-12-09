@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """单词动画 (B7's SVGs, the owner 12-09 「放进内测版试」) → flow/corpus_data/word-anim.json, one file in the release.
 
-  python3 tools/build_word_anim.py ~/Flow-media/word-anim/batch-1 ~/Flow-media/word-anim/batch-2
+  python3 tools/build_word_anim.py ~/Flow-media/word-anim/batch-1 ~/Flow-media/word-anim/batch-2 ~/Flow-media/word-anim/batch-3
 
 Takes the rows of each <batch>/manifest.tsv whose status is pass (a word in two batches: the later one). Each SVG must be plain drawing and CSS keyframes: no
 script, event attributes, links, external files, <image> or SMIL, so it is safe as an <img> and can be stopped by a
@@ -42,4 +42,4 @@ def write(words):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:] or ['~/Flow-media/word-anim/batch-1', '~/Flow-media/word-anim/batch-2'])
+    main(sys.argv[1:] or ['~/Flow-media/word-anim/batch-1', '~/Flow-media/word-anim/batch-2', '~/Flow-media/word-anim/batch-3'])
