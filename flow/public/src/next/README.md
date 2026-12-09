@@ -79,6 +79,7 @@ other part's names. `20`–`24` are consecutive slices of `study()` (the four le
 | `99-class.css` | 班级试用: what a teacher sees and not, the class found by its code, the teacher's summary page |
 | `99-privacy.css` | 年龄段: the three chips and the guardian's box |
 | `99-ai-mark.css` | the line under an AI score (`aiScoreNote`) and the heading rows the AI marks sat in; the marks themselves (`aiTag()`, `aiMark(note)`, `aiVoiceNote`, `aiPartner`, `aiBadge` in `00-head.js`) draw nothing in the test stage (2026-12-09) |
+| `99-zz-tablet.css` | the review on a tablet (touch, ≥ 700 × 600, 2026-12-09): the whole width is the three parts, an edge strip on each side, the part tapped flashes; sideways (≥ 960) the back is two columns (`tabSplit` in 60-review.js); key hints once a key is pressed; after every other sheet on purpose |
 | `99-tap.css` | last on purpose: `<select>` drawn by us, not the system (Safari ignored our height and colours), a 44×44 hit area for small buttons, chips, icon buttons, standalone links and fold titles (an invisible `::after`, the layout unchanged); no colours here, those are the palette's (UI audit, 2026-11-25) |
 
 ## Page names and words (one word, one meaning)

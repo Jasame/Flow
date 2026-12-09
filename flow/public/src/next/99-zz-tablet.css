@@ -1,0 +1,48 @@
+/* ---------- 平板复习 (语流 B8, 2026-12-09): an iPad either way up, a big Android tablet ---------- */
+/* The same conditions as TABLET / TABLET_WIDE (00-head.js): a touch screen at least 700 wide and 600 high — not a phone,
+   held sideways it is under 600 high; not a computer, its pointer is fine. Last in the file order (99-zz), after
+   99-wide.css and 99-word-card.css, whose sizes for the card it takes over here.
+   The word card takes the whole width, so its left / middle / right thirds (tapZones, 60-review.js) reach the screen's
+   edges where the thumbs are; a soft strip at each edge (.zrail) names that side, the bottom buttons sit under the same
+   thirds. Sideways the back is two columns (tabSplit): what the word is on the left, how it is used on the right. */
+/* drawn for a tablet; hidden when the window gets narrower than one (Split View, Slide Over) until the next card */
+.zrail,.zone-part,.choice button small.kh{display:none}
+@media (pointer:coarse) and (min-width:700px) and (min-height:600px){
+  body.wreview main{max-width:none}
+  body.wreview .rhead{width:100%;max-width:1040px;margin-left:auto;margin-right:auto}
+  body.wreview .review:not(.q):not(.vtest){max-width:none;padding-left:60px;padding-right:60px;padding-top:4vh}
+  body.wreview .review:not(.q):not(.vtest)>.ractions{margin-left:-60px;margin-right:-60px}
+  body.wreview .review:not(.q):not(.vtest) .wordbig:not(.phrase){font-size:calc(60px*var(--tz))}
+  body.wreview .review:not(.vtest) .wpic{width:min(100%,300px,30vh)}
+  body.wreview .review:not(.q):not(.vtest) .mean-a,body.wreview .review:not(.q):not(.vtest) .wroots,body.wreview .review:not(.q):not(.vtest) .roots,body.wreview .review:not(.q):not(.vtest) .exs,body.wreview .review:not(.q):not(.vtest) .ex-wrap,body.wreview .review:not(.q):not(.vtest) .conf-wrap,body.wreview .review:not(.q):not(.vtest) .xtra-wrap{width:100%;max-width:620px;margin-left:auto;margin-right:auto}
+  body.wreview .review:not(.q):not(.vtest) .mean-pos{width:max-content}
+  /* the edge strips: drawn under the taps, their words stay in view while a long back scrolls */
+  .zrail{position:absolute;top:0;bottom:104px;width:40px;border-radius:20px;display:flex;justify-content:center;pointer-events:none;opacity:.9}
+  .review.guiding .zrail{visibility:hidden}
+  .zrail.zl{left:0}
+  .zrail.zr{right:0}
+  .zrail span{position:sticky;top:38vh;align-self:flex-start;margin-top:22vh;padding:12px 0;writing-mode:vertical-rl;letter-spacing:.3em;font-weight:700;font-size:var(--t-sub);line-height:1}
+  .zrail.good{background:var(--ok-soft);color:var(--ok-ink)}
+  .zrail.again{background:var(--red-soft);color:var(--red)}
+  .zrail.mid{background:var(--sunk);color:var(--ink2)}
+  /* the part a tap took, lit for a moment the whole height (flashPart), with the button's own flash under it */
+  .zone-part{display:block;position:fixed;z-index:39;pointer-events:none;border-radius:20px;animation:zpart .52s ease-out forwards}
+  .zone-part.good{background:var(--ok-soft)}
+  .zone-part.again{background:var(--red-soft)}
+  .zone-part.mid{background:var(--sunk)}
+  /* the keys on the buttons once a keyboard has been used on this tablet (60-review.js kbd) */
+  html.kbd .choice button small.kh{display:block}
+}
+@keyframes zpart{0%{opacity:0}18%{opacity:.8}100%{opacity:0}}
+@media (pointer:coarse) and (min-width:700px) and (min-height:600px) and (prefers-reduced-motion:reduce){.zone-part{animation:none;opacity:.6}}
+@media (pointer:coarse) and (min-width:960px) and (min-height:600px){
+  .tsplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:56px;align-items:start;width:100%;max-width:1040px;margin:2px auto 0}
+  .tcol{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .tcol{text-align:left}
+  body.wreview .review:not(.q):not(.vtest) .tcol .mean-pos{margin-left:0}
+  .tcol .wroots,.tcol .roots,.tcol .mem-line{text-align:left}
+  body.wreview .review:not(.q):not(.vtest) .tcol>*{max-width:100%}
+  body.wreview .review:not(.q):not(.vtest) .tcol .mean-pos{width:auto}
+  body.wreview .review:not(.vtest) .tcol .wpic{width:min(100%,280px,34vh);margin-left:0}
+  body.wreview .review:not(.q):not(.vtest) .tcol.tl .mean-a{font-size:calc(var(--t-body)*1.12)}
+}

@@ -227,6 +227,8 @@ def _meaning(c, r, now):
     """The right option: the card's meaning, the dictionary's in place of one AI wrote (an AI mark on one option of three
     would give the answer away); none, so no question, where the dictionary lacks the word."""
     out = vs.card_out(r, now, c=c)
+    if out.get('meaning_held'):
+        return ''
     if out['meaning_ai']:
         entry = nx.dictionary().get(r['norm'])
         return spoken_zh(entry['meaning']) if entry and entry['meaning'] else ''
@@ -243,14 +245,15 @@ _POOL = {}
 
 def _pool():
     """(rank, word, part of speech, said meaning) of the dictionary's words that have one, in frequency order."""
-    if not _POOL:
+    held = nx.meanings_held()
+    if not _POOL or _POOL.get('held') is not held:
         rows = []
         for w, e in nx.dictionary().items():
-            if w.isalpha() and e.get('rank') and ' ' not in w:
+            if w.isalpha() and e.get('rank') and ' ' not in w and w not in held:
                 zh = spoken_zh(e['meaning'])
                 if zh and len(zh) <= 8:
                     rows.append((e['rank'], w, _pos(e['meaning']), zh))
-        _POOL['rows'] = sorted(rows)
+        _POOL['rows'], _POOL['held'] = sorted(rows), held
     return _POOL['rows']
 
 
@@ -324,7 +327,8 @@ def eligible(c, uid, now=None):
         lessons.setdefault(r['lesson'], int(r['ref']))
 
     def reviewed_since(card, when):
-        return bool(c.execute("SELECT 1 FROM next_reviews WHERE user_id=? AND card=? AND created>=? LIMIT 1", (uid, card, when - 3600)).fetchone())
+        return bool(c.execute("SELECT 1 FROM next_reviews WHERE user_id=? AND card=? AND created>=? AND " + vs.CARD_REVIEW + " LIMIT 1",
+                              (uid, card, when - 3600)).fetchone())
     mine = [card for card, r in heard_cards.items() if (card, '1') not in asked and not reviewed_since(card, r['created'])]
     for card in mine[:max(0, RECALL_HEARD - used.get(('1', 'heard'), 0))]:
         out.append({'card': card, 'gap': 1, 'group': 'heard'})

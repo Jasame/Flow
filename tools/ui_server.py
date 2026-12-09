@@ -229,6 +229,7 @@ LEARNERS = {'a2': ('A2', 'daily', ['life']), 'b1': ('B1', 'work', ['work', 'scie
             'nowords': ('B1', 'work', ['work']),  # settings done, no words and no word book yet: the word page's first look (review_side_run)
             'screen': ('B1', 'work', ['work']),  # 复习 and 测词汇量 fill one phone screen (one_screen_run): as 'side'
             'zones': ('B1', 'work', ['work']),  # 点卡片作答 (review_side_run): as 'side'
+            'tablet-zones': ('B1', 'work', ['work']),  # 平板复习 (review_side_run): as 'side', on an iPad either way up
             'modes': ('B1', 'work', ['work']),  # 复习卡 简洁 / 详细 (review_side_run): borrow to review, lend new, no word book
             'split': ('B1', 'work', ['work']),  # 单词 and 其他复习 apart (review_side_run): two words, a grammar mistake and a pattern due
             'xtra': ('B1', 'work', ['work']),  # AI 搭配和近义、易混词 on the 详细 back (review_side_run): lucky and deadline due, nothing else
@@ -341,7 +342,7 @@ with app.db() as c:
             c.execute("INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,?,?,?)", (uid, 'agreement-head', PID, 'flag', 'guide|it make → it makes', now - 7200))
             sk.log(c, uid, 'speaking', 'ielts', 6.0 / 9, 'B2', 'ielts-p1-mornings')  # 雅思口语: 「上次 AI 估计 5.5–6.0」 on the list
             c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,level,pack,created) VALUES(?,'speaking','dialog',0.6,'A2','scene-cafe-order',?)", (uid, now - 20 * 86400))  # 情景第 2 轮 (the guide's scene picture)
-        if name in ('side', 'screen', 'zones', 'english-screen'):  # 20 word reviews due, shown as 不认识 / 模糊 / 认识 (stability 1: recognise)
+        if name in ('side', 'screen', 'zones', 'tablet-zones', 'english-screen'):  # 20 word reviews due, shown as 不认识 / 模糊 / 认识 (stability 1: recognise)
             c.execute("DELETE FROM next_cards WHERE user_id=? AND source='book'", (uid,))
             now, d = time.time(), nx.dictionary()
             for k, (rank, w) in enumerate(vs.book_words()['mid'][100:120]):

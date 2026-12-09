@@ -157,6 +157,11 @@
   function nodeChip(n) { const st = n.status || 'untouched'; return `<a class="node-chip st st-${esc(st)}" href="#/graph/${encodeURIComponent(n.id || n.node)}" title="${esc(ST_LABEL[st] || '')}" aria-label="${esc(n.title)}，${esc(ST_LABEL[st] || '')}">${esc(n.title)}</a>`; }
   // Input: coarse pointer = finger. Hover-only affordances and keyboard hints are adjusted for it.
   const TOUCH = matchMedia('(pointer: coarse)').matches;
+  // 平板 (an iPad either way up, a big Android tablet; not a phone held sideways, which is under 600 high, nor a computer):
+  // the review card takes the whole width, its left and right thirds answer to the screen's edges (60-review.js,
+  // 99-zz-tablet.css). TABLET_WIDE (sideways, or a 12.9" upright): the back in two columns. Asked again when they change.
+  const TABLET = matchMedia('(pointer: coarse) and (min-width: 700px) and (min-height: 600px)');
+  const TABLET_WIDE = matchMedia('(pointer: coarse) and (min-width: 960px) and (min-height: 600px)');
   const isTyping = e => !!(e && e.target && e.target.closest && e.target.closest('input:not([type=checkbox]):not([type=radio]),textarea,select,[contenteditable]'));
   const srEl = document.getElementById('sr');
   function announce(t) { if (!srEl || !t) return; srEl.textContent = ''; setTimeout(() => { srEl.textContent = t; }, 40); }
