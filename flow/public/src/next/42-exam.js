@@ -49,21 +49,22 @@
     };
   }
   async function examPaper(exam) {
-    const p = await api('/api/next/exam/paper', { exam });
+    const from = location.hash, p = await api('/api/next/exam/paper', { exam });
+    if (location.hash !== from) return;  // another page was gone to while the paper was on its way: that page stays
     const ans = { vocab: [], grammar: [], reading: [] };
     const started = Date.now();
     let n = 0;
     // a word's meanings are Chinese on purpose (data-zh); the grammar and reading options are English
     const q = (key, i, prompt, options, map, sub) => {
       const k = n++;
-      return `<div class="q gq" data-key="${key}" data-i="${i}"><div class="prompt">${k + 1}. ${prompt}</div>${sub || ''}
+      return `<div class="q gq" data-key="${key}" data-i="${i}"><div class="q-ask"><div class="prompt">${k + 1}. ${prompt}</div>${sub || ''}</div>
         ${options.map((x, j) => `<button class="ans" data-o="${map ? map[j] : j}"><span class="k">${'ABCD'[j]}</span><span${key === 'vocab' ? ' data-zh' : ''}>${esc(x)}</span></button>`).join('')}</div>`;
     };
     const part = pt => {
       if (pt.key === 'vocab') return pt.items.map((x, i) => q('vocab', i, `<b class="en">${esc(x.word)}</b>`, x.options, null, x.phonetic ? `<div class="tiny muted">${esc(x.phonetic)}</div>` : '')).join('');
       if (pt.key === 'grammar') return pt.items.map((x, i) => q('grammar', i, esc(x.prompt), x.options, x.map)).join('');
       let i = 0;
-      return pt.passages.map(ps => `<article class="stack-s"><h3 class="h3">${esc(ps.title)} ${aiTag()}</h3><div class="exam-passage">${esc(ps.body)}</div>
+      return pt.passages.map(ps => `<article class="stack-s"><div class="xp-text"><h3 class="h3">${esc(ps.title)} ${aiTag()}</h3><div class="exam-passage">${esc(ps.body)}</div></div>
         ${ps.items.map(x => q('reading', i++, esc(x.prompt), x.options)).join('')}</article>`).join('');
     };
     const total = p.parts.reduce((s, pt) => s + (pt.items ? pt.items.length : pt.passages.reduce((a, ps) => a + ps.items.length, 0)), 0);
@@ -76,13 +77,18 @@
       if (!document.body.contains(clock)) { clearInterval(tick); return; }
       const s = Math.round((Date.now() - started) / 1000); clock.textContent = mmss(s); clock.classList.toggle('late', s > p.minutes * 60);
     }, 1000);
+    const paged = examPaged(view.firstElementChild, exam);
     view.querySelectorAll('.gq').forEach(box => box.querySelectorAll('.ans').forEach(b => b.onclick = () => {
       box.querySelectorAll('.ans').forEach(x => x.classList.toggle('chosen', x === b));
       ans[box.dataset.key][+box.dataset.i] = +b.dataset.o;
+      // once the warning is up its number follows the answers (it stayed at what it was when 交卷 was first pressed)
+      if (warned) { const left = total - answered(), btn = document.getElementById('exDone'); if (btn && !btn.disabled) btn.textContent = left ? `还有 ${left} 题没做，再点一次交卷` : '交卷'; }
+      paged.answered(box);
     }));
+    const answered = () => ['vocab', 'grammar', 'reading'].reduce((s, k) => s + ans[k].filter(x => x !== undefined && x !== null).length, 0);
     let warned = false;
     document.getElementById('exDone').onclick = async () => {
-      const done = ['vocab', 'grammar', 'reading'].reduce((s, k) => s + ans[k].filter(x => x !== undefined && x !== null).length, 0);
+      const done = answered();
       const btn = document.getElementById('exDone');
       if (done < total && !warned) { warned = true; btn.textContent = `还有 ${total - done} 题没做，再点一次交卷`; return; }
       btn.disabled = true;
@@ -92,9 +98,108 @@
       try {
         const r = await api('/api/next/exam/submit', { paper: p.paper, seconds: Math.round((Date.now() - started) / 1000),
           answers: { vocab: fill(ans.vocab, lens.vocab), grammar: fill(ans.grammar, lens.grammar), reading: fill(ans.reading, lens.reading) } });
-        clearInterval(tick); window.scrollTo(0, 0); examResult(p, r);
+        clearInterval(tick); paged.end(); window.scrollTo(0, 0); examResult(p, r);
       } catch (e) { btn.disabled = false; toast(e.message); }
     };
+  }
+  // 考试做题 on a tablet (the shell's two widths, 02-shell.js RAIL and TOP_TABS; B8's tablet design, its batch 4): the whole
+  // screen (body.focus), one question at a time. What is read is on the left (the passage, the sentence, the word), its
+  // options on the right; the numbers are in the bar (answered ones green, a marked one with a dot); 上一题 and 下一题 at the
+  // bottom right, 交卷 in 下一题's place on the last one. With a keyboard A–D choose and ← → move. The questions are the
+  // long page's own elements shown one at a time, so a window made narrower than a tablet (Split View, a fold closed)
+  // is the long page again with every answer where it was. 99-zz-tablet-b4.css lays it out.
+  function examPaged(root, exam) {
+    const qs = [].slice.call(root.querySelectorAll('.gq')), bar = root.querySelector('.exam-bar'), done = root.querySelector('#exDone'), note = done.nextElementSibling;
+    const tablet = () => RAIL.matches || TOP_TABS.matches;
+    bar.insertAdjacentHTML('afterbegin', `<a class="xp-quit xp-only" href="#/exam/${esc(exam)}"><span aria-hidden="true">✕</span> <span>结束</span></a>`);
+    bar.insertAdjacentHTML('beforeend', `<nav class="xp-nav xp-only" aria-label="题号">${qs.map((x, i) => `<button type="button" data-n="${i}">${i + 1}</button>`).join('')}</nav>
+      <button class="link xp-hand xp-only" type="button">交卷</button>`);
+    root.insertAdjacentHTML('beforeend', `<div class="xp-foot xp-only"><button class="link xp-prev" type="button"><span aria-hidden="true">‹</span> 上一题</button>
+      <button class="btn primary xp-next" type="button">下一题</button><span class="xp-keys" aria-hidden="true">按 A–D 选 · ← → 换题</span></div>`);
+    const count = document.createElement('div'), flag = document.createElement('button');
+    count.className = 'xp-count xp-only'; flag.className = 'xp-flag xp-only'; flag.type = 'button'; flag.setAttribute('aria-pressed', 'false');
+    flag.innerHTML = '<span aria-hidden="true">☆</span> <span>标记，交卷前再看</span>';
+    // A question with no text beside it has the questions of its part as a list (beside it sideways, under it upright):
+    // the number, its line, the answer chosen or 未答, the mark; the one on screen is lit and a tap goes to another.
+    const list = document.createElement('nav'); list.className = 'xp-list xp-only'; list.setAttribute('aria-label', zhEn('这一部分的题', 'Questions in this part'));
+    const line = x => { const p = x.querySelector('.prompt'); return p ? p.textContent.replace(/^\s*\d+\.\s*/, '').trim() : ''; };
+    const letter = x => { const o = [].slice.call(x.querySelectorAll('.ans')).findIndex(b => b.classList.contains('chosen')); return o < 0 ? '' : 'ABCD'[o]; };
+    const drawList = () => {
+      const part = qs[at].closest('.exam-part');
+      list.innerHTML = `<b class="xp-list-h">${zhEn('这一部分的题', 'Questions in this part')}</b>` + qs.map((x, i) => { if (x.closest('.exam-part') !== part) return '';
+        const a = letter(x), f = chips[i].classList.contains('flag');
+        return `<button class="xp-it${a ? ' done' : ''}" type="button" data-n="${i}"${i === at ? ' aria-current="true"' : ''}><span class="k" aria-hidden="true">${i + 1}</span><span class="t" lang="en">${esc(line(x))}</span>${
+          f ? `<span class="f" role="img" aria-label="${zhEn('标记了', 'Marked')}">★</span>` : ''}<span class="a">${a || zhEn('未答', 'Not answered')}</span></button>`; }).join('');
+    };
+    // sideways the list scrolls in its own block (a long part): the question on screen is kept in sight there
+    const inSight = () => { const c = list.querySelector('[aria-current]');
+      if (c && list.scrollHeight > list.clientHeight + 1) list.scrollTop = c.offsetTop - (list.clientHeight - c.offsetHeight) / 2; };
+    const nav = bar.querySelector('.xp-nav'), chips = [].slice.call(nav.children), foot = root.querySelector('.xp-foot'), next = foot.querySelector('.xp-next');
+    const prev = foot.querySelector('.xp-prev'), hand = bar.querySelector('.xp-hand'), quit = bar.querySelector('.xp-quit');
+    let at = 0, on = false, sure = false;
+    const show = n => {
+      at = Math.max(0, Math.min(qs.length - 1, n));
+      const cur = qs[at], part = cur.closest('.exam-part'), art = cur.closest('article'), last = at === qs.length - 1;
+      qs.forEach(x => { x.hidden = on && x !== cur; });
+      root.querySelectorAll('.exam-part').forEach(x => { x.hidden = on && x !== part; });
+      root.querySelectorAll('.exam-part article').forEach(x => { x.hidden = on && x !== art; });
+      chips.forEach((c, i) => { if (i === at) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current'); });
+      if (!on) return;
+      const h = part.querySelector('h2'), hint = part.querySelector('h2 + p');
+      count.innerHTML = `<b>${h ? h.innerHTML : ''} · <span>第 ${at + 1} 题</span> · <span>共 ${qs.length} 题</span></b>${hint ? `<span>${hint.innerHTML}</span>` : ''}`;
+      cur.insertBefore(count, cur.firstChild);
+      if (art) list.remove(); else { drawList(); cur.appendChild(list); inSight(); }
+      cur.appendChild(flag);
+      flag.setAttribute('aria-pressed', String(chips[at].classList.contains('flag')));
+      prev.disabled = at === 0; next.hidden = last; done.hidden = !last; hand.hidden = last; if (last) foot.insertBefore(done, foot.querySelector('.xp-keys'));
+      if (chips[at].scrollIntoView) chips[at].scrollIntoView({ block: 'nearest', inline: 'center' });
+      if (TOP_TABS.matches) window.scrollTo(0, 0);
+    };
+    const key = e => {
+      if (!sheetEl.hidden || e.metaKey || e.ctrlKey || e.altKey || e.target.matches && e.target.matches('input,textarea')) return;
+      const k = e.key.length === 1 ? e.key.toUpperCase() : e.key, o = 'ABCD'.indexOf(k), b = o < 0 ? null : qs[at].querySelectorAll('.ans')[o];
+      if (b) b.click(); else if (k === 'ArrowRight' && at < qs.length - 1) show(at + 1); else if (k === 'ArrowLeft' && at > 0) show(at - 1); else return;
+      e.preventDefault();
+      // a keyboard on a touch screen shows its keys from its first one on (html.kbd, as 复习 does: 60-review.js)
+      if (TOUCH && !document.documentElement.classList.contains('kbd')) { document.documentElement.classList.add('kbd'); try { localStorage.setItem('flow-kbd', '1'); } catch (x) { /* private mode */ } }
+    };
+    const set = () => {
+      if (!root.isConnected) { off(); return; }
+      const want = tablet(); if (want === on) return;
+      on = want; root.classList.toggle('exam-paged', on); document.body.classList.toggle('focus', on); document.body.classList.toggle('wide-exam', on);  // route() takes both off
+      bar.style.top = on ? '' : (topBarH() + 6) + 'px';
+      if (on) { try { if (TOUCH && localStorage.getItem('flow-kbd') === '1') document.documentElement.classList.add('kbd'); } catch (x) { /* private mode */ } document.onkeydown = key; }
+      else { document.onkeydown = null; done.hidden = false; hand.hidden = false; root.insertBefore(done, note); count.remove(); flag.remove(); list.remove(); }
+      show(at);
+    };
+    const listen = (q, f) => { if (q.addEventListener) q.addEventListener('change', f); else if (q.addListener) q.addListener(f); };
+    const unlisten = (q, f) => { if (q.removeEventListener) q.removeEventListener('change', f); else if (q.removeListener) q.removeListener(f); };
+    function off() { unlisten(RAIL, set); unlisten(TOP_TABS, set); }
+    // The paper is over while its page is still the one on screen (handed in: the result takes its place with no route();
+    // 结束): the whole screen and the keys are given back here. off() alone is for a paper already left, whose body
+    // classes are another page's by then.
+    function end() { off(); if (!on) return; on = false; root.classList.remove('exam-paged'); document.body.classList.remove('focus', 'wide-exam'); document.onkeydown = null; }
+    nav.onclick = e => { const b = e.target.closest('button'); if (b) show(+b.dataset.n); };
+    prev.onclick = () => show(at - 1); next.onclick = () => show(at + 1);
+    flag.onclick = () => { flag.setAttribute('aria-pressed', String(chips[at].classList.toggle('flag'))); if (list.isConnected) drawList(); };
+    list.onclick = e => { const b = e.target.closest('.xp-it'); if (b && +b.dataset.n !== at) { show(+b.dataset.n); if (!RAIL.matches) window.scrollTo(0, 0); } };  // upright the list is under the question
+    const same = () => { hand.textContent = done.disabled ? '交卷' : done.textContent; };  // 交卷 at the top says what the button says (还有 N 题没做…)
+    hand.onclick = () => { done.click(); same(); };
+    // Leaving with answers on the page is asked once more: nothing of a paper not handed in is kept. The paper was opened
+    // by a button, not a link, so the exam's own page is often this very address: then it is drawn again (no hashchange).
+    quit.onclick = e => {
+      e.preventDefault();
+      if (!sure && root.querySelector('.ans.chosen')) { sure = true; quit.lastElementChild.textContent = '再点一次离开，答案不保存'; return; }
+      end(); if (!samePage('#/exam/' + exam)) root.hidden = true;  // on the way to another address the old page stays up till the new one is drawn: not the paper unfolded
+    };
+    listen(RAIL, set); listen(TOP_TABS, set); set();
+    return { answered: box => { const i = qs.indexOf(box); if (i >= 0) chips[i].classList.add('done'); if (list.isConnected) drawList(); same(); }, end };
+  }
+  // to an address that may be the one the page is already at (a paper and its result are drawn without one of their own)
+  function samePage(hash) { const same = location.hash === hash; if (same) { window.scrollTo(0, 0); route(); } else location.hash = hash; return same; }
+  function examResultBack() {
+    const a = view.querySelector('a.btn.ghost[href^="#/exam/"]');
+    if (a) a.onclick = e => { if (location.hash === a.getAttribute('href')) { e.preventDefault(); window.scrollTo(0, 0); route(); } };
   }
   function examResult(p, r) {
     const missed = r.vocab.filter(v => !v.correct), gmiss = r.grammar.filter(g => !g.correct);
@@ -118,6 +223,7 @@
           return r.reading.map((x, i) => `<div class="pit"><div class="small">${esc(items[i].prompt)}</div><div class="${x.correct ? 'good' : 'bad'} small">${x.correct ? '✓ 答对' : '✗ 答案'}：${esc(items[i].options[x.answer])}</div>${x.evidence ? `<div class="tiny muted">原文依据：${esc(x.evidence)}</div>` : ''}</div>`).join(''); })()}
       </div></details>
       <div class="row"><button class="btn primary" id="exAgain">再来一套</button><a class="btn ghost" href="#/exam/${esc(r.exam)}">回到考试练习</a></div></div>`;
+    examResultBack();  // 回到考试练习 from a paper opened on the exam's own page: the same address, so the link alone did nothing
     drawTrends();
     announce(`练习结果：${r.total} 题做对 ${r.score} 题`);
     // a word's own recording, as in the word books; the voice only for a word without one
