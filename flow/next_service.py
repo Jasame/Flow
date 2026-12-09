@@ -2140,6 +2140,9 @@ def pron_score(r):
     return {**parts, 'total': round(sum(PRON_WEIGHTS[k] * v for k, v in parts.items()))}
 
 
+LOCAL_GRACE = 1.0  # seconds the AI's result still waits for a long sentence's local score
+
+
 def local_pron(raw_audio, text):
     """发音打分，本地模型 (pron_score.py; FLOW_PRON_LOCAL=1, the 内测版 first), started alongside the AI and read with the
     returned get(): the local score, or None (off, too slow, failing: the AI's estimate alone, as before). None when off."""
@@ -2153,9 +2156,10 @@ def local_pron(raw_audio, text):
 
     def get(full=False):
         # full (the early 'local' event): as long as the client may take, a long sentence up to LONG_CAP (#804).
-        # Otherwise (the AI's result) no later than the usual FLOW_PRON_TIMEOUT from the start: a long sentence's
-        # result does not wait for its local score (A1 12-10: 7–9 s); the event has already shown it.
-        t.join((ps.LONG_CAP + 1.0) if full else max(0.0, t0 + ps._timeout() - time.time()))
+        # Otherwise (the AI's result): until the usual FLOW_PRON_TIMEOUT from the start, or at most GRACE more once
+        # the AI has answered: a 10 s sentence's local score comes 0.3–0.7 s after a quick AI (A1 12-10, b294),
+        # and the result keeps the steadier local accuracy for 1 s at most, never 7–9 s (#806).
+        t.join((ps.LONG_CAP + 1.0) if full else max(LOCAL_GRACE, t0 + ps._timeout() - time.time()))
         return box.get('r')
     return get
 
