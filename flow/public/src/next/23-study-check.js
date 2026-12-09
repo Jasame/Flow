@@ -20,25 +20,52 @@
       const all = () => Object.keys(got).length === n;
       const note = m.imported ? aiMark('这些题目由 AI 根据这篇文章出，仅供练习') : '';
       const result = k => { const g = got[k];
-        return `<p class="chk-h"><b>${g.correct ? '答对了' : '正确答案是 ' + 'ABCD'[g.answer]}</b>${g.evidence ? '<span class="tiny muted">答案在原文这里</span>' : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
+        return `<p class="chk-h"><b>${g.correct ? '答对了' : '正确答案是 ' + 'ABCD'[g.answer]}</b>${g.evidence ? `<span class="tiny muted">${aside() ? '左边原文已经标出来' : '答案在原文这里'}</span>` : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
           <button class="btn primary block chk-go" id="chkGo" type="button">${all() ? '看结果' : '下一题'}</button>`; };
       // The question goes to the top of the screen (the material's title scrolls away), so that on a short phone the two
       // options that stay and the block under them are all on screen; the first question is left where the step opened.
       // Under the step bar when that stays at the top of the screen (its own height and where it sticks), else at the top.
-      const toQ = () => { const q = pane.querySelector('.q'), st = document.querySelector('.steps'); if (!q) return;
+      // 平板横放 (B8, 2026-12-09, the user's tablet design): the text stays on the left where 读 had it, the question goes
+      // in the column on the right (20-study.js studySide, 'check'), and the sentence an answer rests on is marked in the
+      // text. The header and the steps keep their place from 读 to 理解. Turned upright (or a narrower window), the
+      // question is back in the page as on a phone; the answers given so far stay (cur, got).
+      const aside = () => STUDY_TABLET.matches && document.body.classList.contains('side-aside') && document.querySelector('#studySide.chk-side');
+      const H = () => aside() || pane;
+      let cur = 0;
+      const article = () => { const ls = lines(), ps = textParas(m);
+        pane.innerHTML = `<div class="text chk-text" lang="en" aria-label="原文">${ls.map((t, i) => `<span class="sent${i && ps.includes(i) ? ' turn para' : ''}" data-si="${i}">${esc(t)}</span> `).join('')}</div>`; };
+      // the sentence the answer is in: the evidence is one of the sentences, or a part of one, or runs over two
+      const markEvidence = ev => { const t = pane.querySelector('.chk-text'); if (!t) return;
+        t.querySelectorAll('.ev').forEach(x => x.classList.remove('ev'));
+        const flat = x => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase(), e = flat(ev); if (!e) return;
+        const hit = [...t.querySelectorAll('.sent')].filter(x => { const f = flat(x.textContent); return f && (e.includes(f) || f.includes(e)); });
+        hit.forEach(x => x.classList.add('ev'));
+        if (hit[0]) hit[0].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+      const token = {}; pane._chk = token;
+      const relayout = () => {
+        const head = view.querySelector('.study-head');
+        if (pane._chk !== token || !pane.isConnected || !head || head.dataset.at !== 'check') { if (STUDY_TABLET.removeEventListener) STUDY_TABLET.removeEventListener('change', relayout); else STUDY_TABLET.removeListener(relayout); return; }
+        studySide(m, id, STUDY_TABLET.matches, lines, 'check');
+        const col = document.getElementById('studySide'); if (!aside() && col) col.innerHTML = '';   // no second 下一题 left in the hidden column
+        if (aside()) article(); else pane.innerHTML = '';
+        if (cur === 'end') end(); else show(cur);
+      };
+      if (STUDY_TABLET.addEventListener) STUDY_TABLET.addEventListener('change', relayout); else if (STUDY_TABLET.addListener) STUDY_TABLET.addListener(relayout);
+      const toQ = () => { if (aside()) return; const q = H().querySelector('.q'), st = document.querySelector('.steps'); if (!q) return;
         const cs = st ? getComputedStyle(st) : null, under = cs && cs.position === 'sticky' ? st.getBoundingClientRect().height + (parseFloat(cs.top) || 0) : 0;
         window.scrollTo({ top: Math.max(0, window.scrollY + q.getBoundingClientRect().top - under - 8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
-      const onward = () => { const b = pane.querySelector('#chkGo'); if (!b) return;
+      const onward = () => { const b = H().querySelector('#chkGo'); if (!b) return;
         b.onclick = () => { const next = m.questions.findIndex((q, i) => !got[i]); if (next < 0) { end(); window.scrollTo(0, 0); } else { show(next); toQ(); } }; };
       const show = k => {
         const q = m.questions[k], g = got[k];
-        pane.innerHTML = `<div class="stack-s chk1">${note}<div class="q" data-q="${k}"><div class="chk-top"><span class="tiny muted">第 ${k + 1} / ${n} 题${q.type ? ` · ${esc(q.type)}` : ''}</span>
+        cur = k; if (aside()) markEvidence(g && g.evidence);
+        H().innerHTML = `<div class="stack-s chk1">${note}<div class="q" data-q="${k}"><div class="chk-top"><span class="tiny muted">第 ${k + 1} / ${n} 题${q.type ? ` · ${esc(q.type)}` : ''}</span>
           <span class="chk-dots" aria-hidden="true">${m.questions.map((x, i) => `<i${i <= k || got[i] ? ' class="on"' : ''}></i>`).join('')}</span></div>
           <div class="prompt">${esc(q.prompt)}</div>
           ${q.options.map((o, j) => `<div class="chk-o${g && j !== g.answer && j !== g.pick ? ' gone' : ''}"><button class="ans${g ? (j === g.answer ? ' right' : j === g.pick ? ' wrong' : '') : ''}" data-q="${k}" data-o="${j}"${g ? ' disabled' : ''}><span class="k">${'ABCD'[j]}</span><span class="t">${esc(o)}</span>${g && j === g.pick && !g.correct ? '<span class="me">你选的</span>' : ''}</button></div>`).join('')}
           <div class="fb card flat chk-res" aria-live="polite">${g ? result(k) : ''}</div></div></div>`;
         onward();
-        const box = pane.querySelector('.q');
+        const box = H().querySelector('.q');
         box.querySelectorAll('.ans').forEach(b => b.onclick = async () => {
           if (got[k] || box.dataset.busy) return;
           const j = Number(b.dataset.o);
@@ -61,6 +88,7 @@
               else if (o === j) { x.classList.add('wrong'); x.insertAdjacentHTML('beforeend', '<span class="me">你选的</span>'); }
               else x.parentNode.classList.add('gone'); });
             box.querySelector('.fb').innerHTML = result(k);
+            if (aside()) markEvidence(r.evidence);
             onward(); toQ();
             const go2 = box.querySelector('#chkGo'); if (go2 && !matchMedia('(pointer:coarse)').matches) go2.focus({ preventScroll: true });
           } catch (e) { toast(e.message); delete box.dataset.busy; box.querySelectorAll('.ans').forEach(x => x.disabled = false); }
@@ -68,19 +96,21 @@
       };
       const end = () => {
         const right = Object.values(got).filter(g => g.correct).length;
-        pane.innerHTML = `<div class="stack chk1 chk-end"><div class="card flat chk-sum"><p class="tiny muted">理解</p><h2 class="chk-score"><b>${right} / ${n}</b> 题答对</h2>
+        cur = 'end'; if (aside()) markEvidence('');
+        H().innerHTML = `<div class="stack chk1 chk-end"><div class="card flat chk-sum"><p class="tiny muted">理解</p><h2 class="chk-score"><b>${right} / ${n}</b> 题答对</h2>
           <div class="chk-list">${m.questions.map((q, i) => `<button class="chk-it" type="button" data-k="${i}"><span class="k${got[i].correct ? ' ok' : ''}" aria-hidden="true">${got[i].correct ? '✓' : '✕'}</span><span class="t">${esc(q.prompt)}</span><span class="sr-only">${got[i].correct ? '答对了' : '答错了'}，点一下再看这一题</span><span class="go" aria-hidden="true">›</span></button>`).join('')}</div></div>
           <div id="score"><button class="btn primary block chk-go" id="toOut" type="button">去用出来</button>
             ${(m.expressions || []).length ? '<div class="row"><button class="link small" id="shareX" type="button" data-tap="share-material">把学会的一句做成卡片，分享或保存</button></div>' : ''}</div></div>`;
-        pane.querySelectorAll('.chk-it').forEach(b => b.onclick = () => { show(Number(b.dataset.k)); toQ(); });
-        const sx = pane.querySelector('#shareX'); if (sx) sx.onclick = () => shareFromMaterial(m);
-        pane.querySelector('#toOut').onclick = () => go('output');
+        H().querySelectorAll('.chk-it').forEach(b => b.onclick = () => { show(Number(b.dataset.k)); toQ(); });
+        const sx = H().querySelector('#shareX'); if (sx) sx.onclick = () => shareFromMaterial(m);
+        H().querySelector('#toOut').onclick = () => go('output');
         // After a first article tried without any questions: offer the level questions (and an account) next.
-        if (!S.user && !hasProfile()) pane.querySelector('#score').insertAdjacentHTML('beforeend', `<div class="card stack-s enter try-next"><b>觉得有用？按你的目标每天推荐一篇</b>
+        if (!S.user && !hasProfile()) H().querySelector('#score').insertAdjacentHTML('beforeend', `<div class="card stack-s enter try-next"><b>觉得有用？按你的目标每天推荐一篇</b>
           <span class="small muted">选学习目标和想达到的水平，大约 20 秒；注册以后，进度和收藏会保存下来。</span>
           <div class="row"><a class="btn primary" href="#/welcome" data-tap="trial-level">选学习目标</a><button class="btn" id="trialReg" type="button">注册 / 登录</button></div></div>`);
-        const tr = pane.querySelector('#trialReg'); if (tr) tr.onclick = () => openLogin();
+        const tr = H().querySelector('#trialReg'); if (tr) tr.onclick = () => openLogin();
       };
+      if (aside()) article();
       show(0);
     }
 

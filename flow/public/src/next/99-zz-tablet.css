@@ -46,3 +46,23 @@
   body.wreview .review:not(.vtest) .tcol .wpic{width:min(100%,280px,34vh);margin-left:0}
   body.wreview .review:not(.q):not(.vtest) .tcol.tl .mean-a{font-size:calc(var(--t-body)*1.12)}
 }
+
+/* ---------- 平板 理解 (语流 B8, 2026-12-09, the user's tablet design) ----------
+   Held sideways (a touch screen 960 and wider: STUDY_TABLET, 20-study.js) the text stays where 读 had it and the
+   question is in the column on the right (studySide 'check', 23-study-check.js): the header and the steps do not move
+   from 读 to 理解, and the answer's sentence is marked in the text. In the white column the options are grey blocks;
+   the block with the answer and 下一题 sits at the column's foot, where the right thumb is. */
+@media (min-width:960px) and (pointer:coarse){
+  .study-side.chk-side{padding:18px 16px 16px;gap:0}
+  .study-side.chk-side>.chk1{flex:1;display:flex;flex-direction:column;min-height:0}
+  .study-side.chk-side .chk1 .q{flex:1;display:flex;flex-direction:column;gap:8px}
+  .study-side.chk-side .chk1 .q .prompt{font-size:calc(19px*var(--tz))}
+  .study-side.chk-side .chk1 .ans,.study-side.chk-side .chk1 .ans.right,.study-side.chk-side .chk1 .ans.wrong{background:var(--sunk)}
+  .study-side.chk-side .chk1 .ans .k{background:var(--paper)}
+  .study-side.chk-side .chk1 .ans.right .k{background:var(--fill)}
+  .study-side.chk-side .chk-res{position:static;margin-top:auto;box-shadow:none;background:var(--sunk)}
+  .study-side.chk-side .chk-end #score{margin-top:auto}
+  .study-side.chk-side .chk-sum{padding:4px 2px 6px;background:none;box-shadow:none}
+  .chk-text .sent{transition:background-color .3s var(--ease)}
+  .chk-text .sent.ev{background:var(--mark);border-radius:4px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+}

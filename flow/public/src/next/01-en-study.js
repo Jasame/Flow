@@ -255,7 +255,7 @@
     // after the new looks of 理解 and 用出来 (B9, 2026-11-26)
     '照这句写一句': 'Write one like this', '可以试着用上你在背的词：{x}（用对了算一次成功复习）': "Try a word you're learning: {1} (using it right counts as a review)",
     '用上了原文的表达：{x}': 'Used from the text: {1}', '提示：': 'Hint: ',
-    '答对了': 'Correct', '答错了': 'Wrong', '正确答案是 {x}': 'The answer is {1}', '答案在原文这里': 'Where the text says it',
+    '答对了': 'Correct', '答错了': 'Wrong', '正确答案是 {x}': 'The answer is {1}', '答案在原文这里': 'Where the text says it', '左边原文已经标出来': 'Marked in the text on the left',
     '看结果': 'See results', '下一题': 'Next question', '你选的': 'Your pick', '去用出来': 'Go to Use it',
     '{x}，点一下再看这一题': '{1}. Tap to see this question again',
     // 80-library.js after its new look
