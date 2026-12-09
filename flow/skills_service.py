@@ -253,7 +253,8 @@ def _use_day(c, uid, prof, now, start):
     today = ps._local(now).date()
     if not nx.follows_records(prof):
         return today.toordinal() % 2 == 1
-    last = c.execute('SELECT MAX(created) FROM next_reviews WHERE user_id=? AND created<?', (uid, start)).fetchone()[0]
+    last = c.execute('SELECT MAX(created) FROM next_reviews WHERE user_id=? AND created<? AND ' + __import__('vocab_service').CARD_REVIEW,
+                     (uid, start)).fetchone()[0]
     if not last or (today - ps._local(last).date()).days >= 2:
         return False
     days = ps.study_days(c, uid, now - 30 * 86400, start)
@@ -391,7 +392,8 @@ def daily_path(c, uid, home, now=None):
     elif back and n['due'] and 'catch_up' not in n:  # before vocab_service sizes the day's share (r28 第 3 段)
         # the day back: one round of the words most due (the ones answered today count towards it); the rest come over
         # the next days
-        answered = c.execute('SELECT COUNT(DISTINCT card) FROM next_reviews WHERE user_id=? AND created>=?', (uid, start)).fetchone()[0]
+        answered = c.execute('SELECT COUNT(DISTINCT card) FROM next_reviews WHERE user_id=? AND created>=? AND ' + __import__('vocab_service').CARD_REVIEW,
+                             (uid, start)).fetchone()[0]
         first = min(n['due'] + answered, BACK_WORDS)
         left = max(0, first - answered)
         back['left'] = max(0, n['due'] - left)

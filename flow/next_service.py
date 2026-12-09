@@ -1885,6 +1885,7 @@ def delete_card(c, uid, data):
     n = c.execute('DELETE FROM next_cards WHERE id=? AND user_id=?', (int(data['id']), uid)).rowcount
     if n:
         c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (int(data['id']), uid))
+        __import__('vocab_service').drop_meets(c, uid, [int(data['id'])])
     c.commit()
     return ({'ok': True}, 200) if n else ({'error': '记录不存在'}, 404)
 
@@ -2628,6 +2629,10 @@ def post(c, uid, path, data):
             return PHASE1_OFF
         rl = __import__('relisten_service')
         return (rl.heard_clear if path.endswith('/clear') else rl.heard_record)(c, uid, data)
+    if path == '/api/next/listen/words-check':  # 个人听力稿听完那一问 (单词一根线 做法 1; 内测版)
+        if not phase1():
+            return PHASE1_OFF
+        return __import__('vocab_service').words_check(c, uid, data)
     if path == '/api/next/recall':  # 快速回想: one answer (or a skip)
         if not phase1():
             return PHASE1_OFF
