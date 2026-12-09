@@ -501,7 +501,7 @@
       ${curveSVG(c, d.retention)}
       <div id="exSlot">${examplesHTML(c) || (c.kind === 'word' && S.user ? '<p class="muted tiny"><span class="spin"></span> 正在找例句…</p>' : '')}</div>
       <div id="xtraSlot">${extrasHTML(c)}</div>
-      ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张插图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
+      ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
       ${(d.marked || []).length ? `<div class="xtra-marked tiny muted">你标为不对的：${d.marked.map(m => `<span><b>${esc(m.en)}</b> <button class="link small" type="button" data-xback="${m.id}" aria-label="放回 ${esc(m.en)}">放回</button></span>`).join('　')}</div>` : ''}
       ${d.history.length ? `<div class="tiny muted">复习记录：${d.history.slice(-8).map(h => `${new Date(h.created * 1000).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ${tl[h.rating] || h.rating}`).join(' · ')}</div>` : ''}
       <div class="row"><button class="btn" id="known">${c.known ? '取消熟知，继续复习' : '标为熟知，不再复习'}</button><button class="btn ghost" id="del">删除</button><button class="btn ghost" data-close>关闭</button></div>${fromLine(c)}</div>`, card => {

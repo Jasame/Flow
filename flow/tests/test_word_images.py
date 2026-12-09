@@ -157,7 +157,7 @@ class AnimTests(WordImageBase):
         for w, svg in words.items():
             self.assertRegex(w, r'^[a-z][a-z-]{0,39}$')
             self.assertTrue(svg.startswith('<svg') and 'prefers-reduced-motion' in svg, w)
-            self.assertNotRegex(svg, r'(?i)<script|<foreignObject|<image|<animate|\bon[a-z]+\s*=|href|url\(|@import', w)
+            self.assertNotRegex(svg, r'(?i)<script|<foreignObject|<image|<animate|<set\b|\bon[a-z]+\s*=|href|url\(|@import', w)
         d = nx.dictionary()
         self.assertEqual([w for w in words if w not in d], [])
 
