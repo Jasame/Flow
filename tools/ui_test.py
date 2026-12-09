@@ -390,6 +390,10 @@ def run_device(pw, dev, opts):
     pg.route('**/api/next/exam/submit', early)
     pg.click('#exDone'); pg.wait_for_timeout(900)
     pg.unroute('**/api/next/exam/submit', early)
+    if paged:
+        after = pg.evaluate("""() => ({ score: !!document.querySelector('.exam-score'), cls: document.body.className, bar: document.querySelector('.bar').offsetParent !== null, keys: document.onkeydown === null })""")
+        check(dev, 'exam on a tablet: handed in, the result has the tabs again and the paper\'s keys are off',
+              after['score'] and 'focus' not in after['cls'].split() and 'wide-exam' not in after['cls'].split() and after['bar'] and after['keys'], after)
     span = pg.evaluate("() => (document.querySelector('.trend > p.tiny') || {}).textContent || ''")
     check(dev, 'exam result: 成绩走势 dates a set handed in at 00:30 by China, not UTC', '从 11月5日 到 11月6日' in span, span)
     res = pg.evaluate("() => ({h: (document.querySelector('#view h1') || {}).textContent || '', parts: document.querySelectorAll('.exam-score div').length})")
@@ -765,12 +769,10 @@ def run_device(pw, dev, opts):
     h = pg.text_content('#view h1') or ''
     check(dev, 'word confusables: two groups mixed into one round', n == 4 and '4 题做对' in h, (n, h))
 
-    # ---- speaking route: twelve scenes, a scene opens a role-play
-    go(pg, '#/speak')
-    sc = pg.evaluate("() => ({rows: document.querySelectorAll('#view .nrow').length, next: !!document.querySelector('#view a.btn.primary')})")
-    check(dev, 'speaking route: twelve scenes and the next one to do', sc['rows'] == 12 and sc['next'], sc)
-    go(pg, '#/speak/cafe-order')
-    pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000)
+    # ---- 口语情景 on a tablet (46-speak-tablet.js): the whole screen, the record key alone, the box behind 「打字」; a phone
+    # and a computer as they were. A scene of its own, so the check below is the same on every device: 「打字」 is
+    # remembered, and the box is there when that scene opens.
+    go(pg, '#/speak/ask-way'); pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000)
     if dev == 'tablet':  # the whole screen, the record key large and alone, the box behind 「打字」 (46-speak-tablet.js)
         sp = pg.evaluate("""() => { const vis = e => !!e && e.offsetParent !== null, r = document.getElementById('dlgMic').getBoundingClientRect();
           return { focus: document.body.classList.contains('focus'), tabs: vis(document.querySelector('.bar')), box: vis(document.getElementById('dlgText')), send: vis(document.getElementById('dlgSend')),
@@ -781,7 +783,20 @@ def run_device(pw, dev, opts):
     else:
         check(dev, '口语情景: the box to type in is there at once on a phone and a computer, and no 「打字」 key',
               pg.is_visible('#dlgText') and not pg.is_visible('#dlgIn .sp-type') and not pg.evaluate("document.body.classList.contains('focus')"))
-    typing(pg)
+    if dev == 'tablet':
+        typing(pg)
+        ty = pg.evaluate("""() => { const vis = e => !!e && e.offsetParent !== null, r = document.getElementById('dlgMic').getBoundingClientRect();
+          return { box: vis(document.getElementById('dlgText')), send: vis(document.getElementById('dlgSend')), key: document.querySelector('#dlgIn .sp-type').textContent.trim(), mic: Math.round(r.width),
+            kept: localStorage.getItem('flow-sp-type'), solid: [...document.querySelectorAll('#view .btn.primary')].filter(vis).length, wide: document.documentElement.scrollWidth - innerWidth }; }""")
+        check(dev, '口语情景 on a tablet: 「打字」 brings the box and 发送 (the one solid button), the record key small beside them, the key now says 「用说的」, and the choice is kept',
+              ty['box'] and ty['send'] and ty['key'] == '用说的' and ty['mic'] == 56 and ty['kept'] == '1' and ty['solid'] == 1 and ty['wide'] <= 0, ty)
+
+    # ---- speaking route: twelve scenes, a scene opens a role-play
+    go(pg, '#/speak')
+    sc = pg.evaluate("() => ({rows: document.querySelectorAll('#view .nrow').length, next: !!document.querySelector('#view a.btn.primary')})")
+    check(dev, 'speaking route: twelve scenes and the next one to do', sc['rows'] == 12 and sc['next'], sc)
+    go(pg, '#/speak/cafe-order')
+    pg.click('#dlgStart'); pg.wait_for_selector('#chat .msg.ai', timeout=8000)
     pg.fill('#dlgText', 'Could I have a large latte, please?'); pg.click('#dlgSend'); pg.wait_for_selector('#chat .msg.me', timeout=8000)
     check(dev, 'speaking route: the AI answers in the scene', pg.evaluate("() => document.querySelectorAll('#chat .msg').length") >= 3)
 

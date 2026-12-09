@@ -93,16 +93,17 @@
   body.wide-iw .iw-chart svg{display:block;max-height:380px;margin:0 auto}  /* upright the chart would take the screen, and the box is under it */
 }
 @media (min-width:960px) and (pointer:coarse){
-  /* the rows: 返回, the title, the question, the clock, the box (what is left of the screen), its note, the button, the
-     trademark line. The box is taken out of the rows' sizing (a textarea's own height is its rows attribute, and the
+  /* the rows: 返回, the title, the question, the clock, the box (what is left of the screen), the line of a draft
+     brought back (08-drafts.js, there only then), the box's note, the button, the trademark line. The box is taken out of the rows' sizing (a textarea's own height is its rows attribute, and the
      row would be that tall), so what comes after it is placed by name. */
-  body.wide-iw main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 384px;grid-template-rows:repeat(4,auto) minmax(260px,1fr) repeat(3,auto);column-gap:28px;
+  body.wide-iw main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 384px;grid-template-rows:repeat(4,auto) minmax(260px,1fr) repeat(4,auto);column-gap:28px;
     max-width:none;min-height:calc(100vh - 1px);box-sizing:border-box;padding-left:28px;padding-right:28px;padding-bottom:20px}
   body.wide-iw main>*{grid-column:1;min-width:0}
   body.wide-iw #iwIn{position:absolute;grid-row:5/6;grid-column:1/2;top:calc(14px*var(--d));left:0;right:0;bottom:0;width:auto;height:auto;min-height:0;margin:0;resize:none}
-  body.wide-iw main>.wr-note{grid-row:6}
-  body.wide-iw main>.row:not(.iw-bar){grid-row:7}
-  body.wide-iw main>.ielts-tm{grid-row:8}
+  body.wide-iw main>.draft-note{grid-row:6}
+  body.wide-iw main>.wr-note{grid-row:7}
+  body.wide-iw main>.row:not(.iw-bar){grid-row:8}
+  body.wide-iw main>.ielts-tm{grid-row:9}
   body.wide-iw main>.iw-side{grid-column:2;grid-row:1/-1;align-self:start;position:sticky;top:calc(20px + var(--sat));display:flex;flex-direction:column;gap:14px;
     max-height:calc(100vh - 40px - var(--sat));margin-top:0;overflow:auto;-webkit-overflow-scrolling:touch}
   body.wide-iw .iw-side>*{margin-top:0;flex:none}
@@ -118,6 +119,9 @@
 /* ===== 口语情景 (46-speak.js draws it; 46-speak-tablet.js sets body.focus and body.wide-speak and moves the tasks) ===== */
 @media (min-width:960px) and (pointer:coarse),(min-width:600px) and (max-width:959px) and (max-aspect-ratio:7/4){
   body.wide-speak main>div:first-child>.link{display:inline-flex;align-items:center;min-height:44px}
+  /* the home-screen app hides a page's own 「← 口语路线」 for the top bar's 返回 (98-home-app.css .pg-back); this page has no top bar */
+  body.wide-speak #view .pg-back{display:block}
+  body.wide-speak #view a.pg-back{display:inline-flex}
   body.wide-speak .sp-page .h1{font-size:calc(26px*var(--tz));line-height:1.25}
   body.wide-speak .msg{max-width:80%}
   body.wide-speak .msg .b{padding:14px 20px;border-radius:20px;font-size:calc(19px*var(--tz));line-height:1.55}

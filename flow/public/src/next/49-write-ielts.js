@@ -110,9 +110,9 @@
       <textarea id="iwIn" data-draft="write-ielts-${esc(q.id)}" aria-label="你写的英文" rows="14" maxlength="4000" lang="en" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-submit="#iwGo" placeholder="Write here…"></textarea>
       <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。这个框关掉了自动纠错，拼写靠自己。</p>
       <div class="row between"><span class="small muted" id="iwDraft"></span><button class="btn primary" id="iwGo" data-tap="iw-submit">交给 AI 批改</button></div>
-      <aside class="iw-side"><div class="card flat stack-s iw-rubric"><b>批改看这四项</b>${[q.task === 1 ? ['任务完成', 'Task Achievement'] : ['任务回应', 'Task Response'],
+      <div class="iw-side"><div class="card flat stack-s iw-rubric"><b>批改看这四项</b>${[q.task === 1 ? ['任务完成', 'Task Achievement'] : ['任务回应', 'Task Response'],
         ['连贯与衔接', 'Coherence and Cohesion'], ['词汇', 'Lexical Resource'], ['语法', 'Grammatical Range and Accuracy']].map(([zh, en]) => `<span class="iw-rub" translate="no">${uiLang() === 'en' ? `<span lang="en">${en}</span>` : `<span>${zh}</span><span class="tiny muted" lang="en">${en}</span>`}</span>`).join('')}</div>
-        <div id="iwOut"></div><div class="hist-host"></div></aside>${IELTS_TM}`;
+        <div id="iwOut"></div><div class="hist-host"></div></div>${IELTS_TM}`;
     // A tablet sideways (B8's tablet design, its batch 4; 99-zz-tablet-b4.css): the text on the left, and on the right a
     // Task 1's chart (it is looked at with every sentence), the four criteria until there is a marking, then the marking.
     // Upright and on a phone the chart is back under the question.

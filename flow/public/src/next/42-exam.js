@@ -79,11 +79,15 @@
     const paged = examPaged(view.firstElementChild, exam);
     view.querySelectorAll('.gq').forEach(box => box.querySelectorAll('.ans').forEach(b => b.onclick = () => {
       box.querySelectorAll('.ans').forEach(x => x.classList.toggle('chosen', x === b));
-      ans[box.dataset.key][+box.dataset.i] = +b.dataset.o; paged.answered(box);
+      ans[box.dataset.key][+box.dataset.i] = +b.dataset.o;
+      // once the warning is up its number follows the answers (it stayed at what it was when 交卷 was first pressed)
+      if (warned) { const left = total - answered(), btn = document.getElementById('exDone'); if (btn && !btn.disabled) btn.textContent = left ? `还有 ${left} 题没做，再点一次交卷` : '交卷'; }
+      paged.answered(box);
     }));
+    const answered = () => ['vocab', 'grammar', 'reading'].reduce((s, k) => s + ans[k].filter(x => x !== undefined && x !== null).length, 0);
     let warned = false;
     document.getElementById('exDone').onclick = async () => {
-      const done = ['vocab', 'grammar', 'reading'].reduce((s, k) => s + ans[k].filter(x => x !== undefined && x !== null).length, 0);
+      const done = answered();
       const btn = document.getElementById('exDone');
       if (done < total && !warned) { warned = true; btn.textContent = `还有 ${total - done} 题没做，再点一次交卷`; return; }
       btn.disabled = true;
@@ -93,7 +97,7 @@
       try {
         const r = await api('/api/next/exam/submit', { paper: p.paper, seconds: Math.round((Date.now() - started) / 1000),
           answers: { vocab: fill(ans.vocab, lens.vocab), grammar: fill(ans.grammar, lens.grammar), reading: fill(ans.reading, lens.reading) } });
-        clearInterval(tick); paged.off(); window.scrollTo(0, 0); examResult(p, r);
+        clearInterval(tick); paged.end(); window.scrollTo(0, 0); examResult(p, r);
       } catch (e) { btn.disabled = false; toast(e.message); }
     };
   }
@@ -153,14 +157,30 @@
     const listen = (q, f) => { if (q.addEventListener) q.addEventListener('change', f); else if (q.addListener) q.addListener(f); };
     const unlisten = (q, f) => { if (q.removeEventListener) q.removeEventListener('change', f); else if (q.removeListener) q.removeListener(f); };
     function off() { unlisten(RAIL, set); unlisten(TOP_TABS, set); }
+    // The paper is over while its page is still the one on screen (handed in: the result takes its place with no route();
+    // 结束): the whole screen and the keys are given back here. off() alone is for a paper already left, whose body
+    // classes are another page's by then.
+    function end() { off(); if (!on) return; on = false; root.classList.remove('exam-paged'); document.body.classList.remove('focus', 'wide-exam'); document.onkeydown = null; }
     nav.onclick = e => { const b = e.target.closest('button'); if (b) show(+b.dataset.n); };
     prev.onclick = () => show(at - 1); next.onclick = () => show(at + 1);
     flag.onclick = () => { flag.setAttribute('aria-pressed', String(chips[at].classList.toggle('flag'))); };
-    hand.onclick = () => { done.click(); hand.textContent = done.disabled ? '交卷' : done.textContent; };
-    // leaving with answers on the page is asked once more: nothing of a paper not handed in is kept
-    quit.onclick = e => { if (sure || !root.querySelector('.ans.chosen')) return; e.preventDefault(); sure = true; quit.lastElementChild.textContent = '再点一次离开，答案不保存'; };
+    const same = () => { hand.textContent = done.disabled ? '交卷' : done.textContent; };  // 交卷 at the top says what the button says (还有 N 题没做…)
+    hand.onclick = () => { done.click(); same(); };
+    // Leaving with answers on the page is asked once more: nothing of a paper not handed in is kept. The paper was opened
+    // by a button, not a link, so the exam's own page is often this very address: then it is drawn again (no hashchange).
+    quit.onclick = e => {
+      e.preventDefault();
+      if (!sure && root.querySelector('.ans.chosen')) { sure = true; quit.lastElementChild.textContent = '再点一次离开，答案不保存'; return; }
+      end(); samePage('#/exam/' + exam);
+    };
     listen(RAIL, set); listen(TOP_TABS, set); set();
-    return { answered: box => { const i = qs.indexOf(box); if (i >= 0) chips[i].classList.add('done'); }, off };
+    return { answered: box => { const i = qs.indexOf(box); if (i >= 0) chips[i].classList.add('done'); same(); }, end };
+  }
+  // to an address that may be the one the page is already at (a paper and its result are drawn without one of their own)
+  function samePage(hash) { if (location.hash === hash) route(); else location.hash = hash; }
+  function examResultBack() {
+    const a = view.querySelector('a.btn.ghost[href^="#/exam/"]');
+    if (a) a.onclick = e => { if (location.hash === a.getAttribute('href')) { e.preventDefault(); route(); } };
   }
   function examResult(p, r) {
     const missed = r.vocab.filter(v => !v.correct), gmiss = r.grammar.filter(g => !g.correct);
@@ -184,6 +204,7 @@
           return r.reading.map((x, i) => `<div class="pit"><div class="small">${esc(items[i].prompt)}</div><div class="${x.correct ? 'good' : 'bad'} small">${x.correct ? '✓ 答对' : '✗ 答案'}：${esc(items[i].options[x.answer])}</div>${x.evidence ? `<div class="tiny muted">原文依据：${esc(x.evidence)}</div>` : ''}</div>`).join(''); })()}
       </div></details>
       <div class="row"><button class="btn primary" id="exAgain">再来一套</button><a class="btn ghost" href="#/exam/${esc(r.exam)}">回到考试练习</a></div></div>`;
+    examResultBack();  // 回到考试练习 from a paper opened on the exam's own page: the same address, so the link alone did nothing
     drawTrends();
     announce(`练习结果：${r.total} 题做对 ${r.score} 题`);
     // a word's own recording, as in the word books; the voice only for a word without one

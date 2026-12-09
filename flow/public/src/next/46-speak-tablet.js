@@ -5,9 +5,10 @@
      and nothing it looks up by id leaves the page. The styles are in 99-zz-tablet-b4.css; on a phone the two things
      this adds are hidden and nothing is moved. ---------- */
   function speakTablet(root) {
+    if (location.hash.indexOf('#/speak/') !== 0) return;  // drawn late over a page gone to (a slow answer): that page keeps its tabs
     const chat = root.querySelector('#chat'), page = chat.parentNode, goals = page.querySelector('.scene-goals'), useful = page.querySelector('details.useful');
     const box = root.querySelector('#dlgIn'), hint = root.querySelector('#dlgHint'), row = box.querySelector('.chat-in'), mic = root.querySelector('#dlgMic'), text = root.querySelector('#dlgText');
-    const side = document.createElement('aside'); side.className = 'sp-side';
+    const side = document.createElement('div'); side.className = 'sp-side';
     page.classList.add('sp-page'); page.insertBefore(side, chat);
     row.insertAdjacentHTML('beforeend', '<button class="link sp-type sp-only" type="button" aria-pressed="false">打字</button>');
     box.insertAdjacentHTML('beforeend', '<span class="sp-keys sp-only" aria-hidden="true">按空格开始说，再按一下说完</span>');
@@ -21,14 +22,14 @@
       if (on && !text.disabled) text.focus({ preventScroll: true });
     };
     const key = e => {
-      if (e.key !== ' ' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== ' ' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !sheetEl.hidden) return;  // not behind a word card
       const t = e.target;
       if (t && t.closest && t.closest('textarea,input,select,button,a,summary,[contenteditable]')) return;  // typing, or a key of its own
       if (box.hidden || mic.disabled) return;
       e.preventDefault(); mic.click();
       if (TOUCH && !document.documentElement.classList.contains('kbd')) { document.documentElement.classList.add('kbd'); try { localStorage.setItem('flow-kbd', '1'); } catch (x) { /* private mode */ } }
     };
-    let on = false, wide = false;
+    let on = false, wide = false, opened = false;
     const listen = (m, f) => { if (m.addEventListener) m.addEventListener('change', f); else if (m.addListener) m.addListener(f); };
     const unlisten = (m, f) => { if (m.removeEventListener) m.removeEventListener('change', f); else if (m.removeListener) m.removeListener(f); };
     function off() { unlisten(RAIL, set); unlisten(TOP_TABS, set); }
@@ -42,8 +43,8 @@
       }
       if (w === wide) return;
       wide = w;
-      if (wide) { side.appendChild(goals); side.appendChild(hint); if (useful) { side.appendChild(useful); useful.open = true; } }
-      else { page.insertBefore(goals, side); if (useful) page.insertBefore(useful, side); box.insertBefore(hint, box.firstChild); }
+      if (wide) { side.appendChild(goals); side.appendChild(hint); if (useful) { side.appendChild(useful); opened = !useful.open; useful.open = true; } }
+      else { page.insertBefore(goals, side); if (useful) { page.insertBefore(useful, side); if (opened) useful.open = false; opened = false; } box.insertBefore(hint, box.firstChild); }
     }
     // the hint goes with the box it belongs to: not there before the talk, gone with the feedback (in the right column it would stay)
     if (window.MutationObserver) new MutationObserver(() => { hint.hidden = box.hidden; }).observe(box, { attributes: true, attributeFilter: ['hidden'] });
