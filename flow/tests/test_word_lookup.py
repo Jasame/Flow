@@ -154,6 +154,16 @@ class AiTests(Base):
         self.assertEqual(wl.flag(self.c, 2, {'q': 'nothing here'})[1], 404)
         self.assertEqual(len(self.calls), 1)
 
+    def test_the_page_asks_by_itself_only_when_it_should(self):  # the owner 12-09: 「查不到…可以调用ai」
+        self.assertTrue(self.find('totally clueless')[0]['ai_auto'])  # signed in, nothing written yet
+        self.assertFalse(self.find('totally clueless', uid=0)[0]['ai_auto'])  # signed out: the button (sign in first)
+        self.assertFalse(self.find('receive')[0].get('ai_auto'))  # in the dictionary
+        self.c.execute("UPDATE users SET age_band='u14', guardian_ok=0 WHERE id=2"); self.c.commit()
+        self.assertFalse(self.find('totally clueless', uid=2)[0]['ai_auto'])  # under 14 waiting on a guardian: no call
+        self.ask('totally clueless')
+        o = self.find('totally clueless')[0]
+        self.assertFalse(o['ai_auto']); self.assertTrue(o['ai'])  # written once: shown, nothing asked, nothing counted
+
     def test_under_14_without_a_guardian_is_held(self):
         import privacy_service as ps
         self.assertIn('/api/next/lookup/ai', ps.GUARDED)

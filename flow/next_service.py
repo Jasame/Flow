@@ -96,7 +96,8 @@ LANGS = ('zh', 'en')
 # 中文辅助 (zh, PRODUCT-CHANGES 3, 2026-11-27): 「我是零基础，从头开始」 turns it on; 听 and 读 show each sentence's
 # Chinese under it where one is kept (sentence_zh), and AI 讲解 and 情景对话 answer a Chinese question in Chinese first.
 PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_review': ('simple', 'detailed'), 'tap': ('on', 'off'),
-         'size': ('m', 'l', 'xl'), 'lh': ('n', 'w'), 'look': ('std', 'big', 'tight'), 'paras': ('auto', 'original'), 'zh': ('on', 'off')}  # paras: 自动分段 or 按原文显示
+         'size': ('m', 'l', 'xl'), 'lh': ('n', 'w'), 'look': ('std', 'big', 'tight'), 'paras': ('auto', 'original'), 'zh': ('on', 'off'),
+         'pic': ('on', 'off')}  # paras: 自动分段 or 按原文显示; pic: 单词插图 (vocab_service.images_on)
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
@@ -273,6 +274,7 @@ DICT_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'dictionary-flow.j
 DICT_SOURCES = ('yl-reference.json', 'ecdict-flow.json', 'meaning-fixes.json', 'irregular-flow.json')
 # Headwords ECDICT spells wrongly (reservior is tagged 四级; saut is sauté without its accent): built under the right one
 HEADWORD_FIXES = {'reservior': 'reservoir', 'saut': 'saute'}
+NOT_WORDS = ('1', '0')  # reference-list rows for true/false, not words: never in a word book (book_words needs letters)
 
 
 def _load_dictionary():
@@ -316,6 +318,8 @@ def build_dictionary():
             out[right]['tags'] = list(dict.fromkeys(list(out[right]['tags']) + list(e['tags'])))
         else:
             out[right] = {**e, 'word': right}
+    for k in NOT_WORDS:  # reference-list rows that are not words ("1" glossed 真实的, "0" glossed 伪造的)
+        out.pop(k, None)
     try:  # senses reviewed by hand for common words whose dictionary order misleads (mean: 吝啬的 before 意思是)
         fx = json.loads((base / 'meaning-fixes.json').read_text(encoding='utf-8'))
         fixes, phonetics = fx['words'], fx.get('phonetics') or {}

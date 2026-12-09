@@ -81,12 +81,21 @@ PSEUDO = ('plimsate', 'tranculate', 'fendrous', 'corvality', 'quindary', 'benest
           'chanderize', 'mispleen', 'drastonic', 'gorphical', 'stremble', 'pellucate', 'ambrosk', 'wendle')
 WORD_AUDIO_DIR = Path(os.getenv('FLOW_AUDIO_DIR') or Path(__file__).resolve().parent / 'audio') / 'words'
 ACCENTS = ('us', 'uk')
+# 单词插图 (内测版 first, B2 2026-12-09): a picture per word, drawn before by AI and checked, kept out of git and beside
+# the word audio (<FLOW_AUDIO_DIR>/words-img: index.tsv, 512/<word>.webp, thumb/<word>.webp; copied to the server by
+# hand like the word sprites, the 内测版 reading 语流's folder). Only words in index.tsv show one (B2's checked list).
+WORD_IMG_DIR = WORD_AUDIO_DIR.parent / 'words-img'
+IMG_SIZES = ('512', 'thumb')
+IMG_NAME = re.compile(r'[a-z][a-z-]{0,39}')
+IMG_WHY = ('wrong', 'unclear', 'upsetting', 'other')  # 「这张图不合适」: 画的不是这个词 / 看不出画的是什么 / 让人不舒服 / 其他
+IMG_FLAG_DAY = 30  # marks a learner can make in 24 hours
 
 _BOOK = None
 _DATA = None
 _EX = None
 _ROOTS = None
 _WA = {'mtime': None, 'index': {}}
+_WI = {'mtime': None, 'index': {}}
 ROOT_CLASS = {'root': '词根', 'prefix': '前缀', 'noun-forming suffix': '名词后缀', 'adjective-forming suffix': '形容词后缀',
               'verb-forming suffix': '动词后缀', 'adverb-forming suffix': '副词后缀', 'adjective- and noun-forming suffix': '后缀'}
 _ROOT_ZH = None
@@ -120,7 +129,10 @@ CREATE TABLE IF NOT EXISTS next_word_examples(norm TEXT PRIMARY KEY, sentence TE
 CREATE TABLE IF NOT EXISTS next_reminders(user_id INTEGER PRIMARY KEY REFERENCES users(id), enabled INTEGER NOT NULL DEFAULT 0,
  hour INTEGER NOT NULL DEFAULT 20, last_sent TEXT, updated REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS vocab_extras_flags(user_id INTEGER NOT NULL REFERENCES users(id), extra_id INTEGER NOT NULL,
- created REAL NOT NULL, note TEXT NOT NULL DEFAULT '', PRIMARY KEY(user_id, extra_id));''')
+ created REAL NOT NULL, note TEXT NOT NULL DEFAULT '', PRIMARY KEY(user_id, extra_id));
+CREATE TABLE IF NOT EXISTS vocab_image_flags(user_id INTEGER NOT NULL REFERENCES users(id), norm TEXT NOT NULL,
+ created REAL NOT NULL, why TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', PRIMARY KEY(user_id, norm));
+CREATE TABLE IF NOT EXISTS vocab_image_hidden(norm TEXT PRIMARY KEY, why TEXT NOT NULL DEFAULT '', by TEXT NOT NULL DEFAULT '', at REAL NOT NULL);''')
     if 'sense' not in {r[1] for r in c.execute('PRAGMA table_info(next_word_examples)')}:  # the meaning an AI example uses
         c.execute("ALTER TABLE next_word_examples ADD COLUMN sense TEXT NOT NULL DEFAULT ''")
     pcols = {r[1] for r in c.execute('PRAGMA table_info(next_vocab_plans)')}
@@ -405,6 +417,142 @@ def word_audio_file(accent, sprite):
     return __import__('media').path(f'words/{accent}/{sprite}.m4a', WORD_AUDIO_DIR / accent / f'{sprite}.m4a')
 
 
+def images_on():
+    """单词插图 is on the 内测版 only for now (语流 later, with the user's 「发」)."""
+    return os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta'
+
+
+def image_index():
+    """{word: version} from words-img/index.tsv (word<TAB>a short hash of the 512 file; the hash goes in the URL, so a
+    redrawn picture is fetched again). Read again when the file changes."""
+    f = WORD_IMG_DIR / 'index.tsv'
+    try:
+        m = f.stat().st_mtime
+    except OSError:
+        return {}
+    if _WI['mtime'] != m:
+        try:
+            text = f.read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError):  # unreadable or caught half-copied: keep the last good one, never a 500
+            return _WI.get('index') or {}
+        idx = {}
+        for line in text.splitlines():
+            p = line.split('\t')
+            if len(p) >= 2 and IMG_NAME.fullmatch(p[0]) and re.fullmatch(r'[0-9a-f]{6,16}', p[1].strip()):
+                idx[p[0]] = p[1].strip()
+        _WI['index'], _WI['mtime'] = idx, m
+    return _WI['index']
+
+
+def _img_hidden(c, norm):
+    return c is not None and bool(c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=?', (norm,)).fetchone())
+
+
+def word_image(c, r, meaning):
+    """{w, v} when this word card shows a picture: on, the word in the index, the card showing the dictionary's meaning
+    (the picture was checked against it: a card saved with a meaning of its own may mean another sense), not taken down
+    in the console, not marked 「这张图不合适」 by this learner. None otherwise."""
+    if r['kind'] != 'word' or not images_on():
+        return None
+    norm = r['norm'] or ''
+    v = image_index().get(norm)
+    if not v:
+        return None
+    if r['source'] not in ('book', 'import'):
+        entry = nx.dictionary().get(norm)
+        if not entry or ' '.join((entry['meaning'] or '').split()) != ' '.join((meaning or '').split()):
+            return None
+    if c is not None and c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=? UNION ALL '
+                                   'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
+                                   (norm, r['user_id'], norm)).fetchone():
+        return None
+    return {'w': norm, 'v': v}
+
+
+def word_image_file(size, name, c=None):
+    """The file for /img/words/<size>/<word>.webp: on, a listed word, not taken down (c given); None otherwise."""
+    if not images_on() or size not in IMG_SIZES or not isinstance(name, str) or not IMG_NAME.fullmatch(name):
+        return None
+    if name not in image_index() or _img_hidden(c, name):
+        return None
+    f = WORD_IMG_DIR / size / f'{name}.webp'
+    return f if f.is_file() else None
+
+
+def flag_image(c, uid, data):
+    """「这张图不合适」: the picture is not shown to this learner again (放回 in the word's details); the console counts the
+    marks so a picture can be taken down for everyone. A note is optional (no name shown to the admins)."""
+    if not images_on():
+        return {'error': '接口不存在'}, 404
+    norm, why = data.get('w'), data.get('why')
+    if not isinstance(norm, str) or not IMG_NAME.fullmatch(norm) or why not in IMG_WHY:
+        return {'error': '参数不正确'}, 400
+    if norm not in image_index():
+        return {'error': '这张图已经没有了'}, 404
+    now = time.time()
+    if c.execute('SELECT COUNT(*) FROM vocab_image_flags WHERE user_id=? AND created>=? AND norm<>?',
+                 (uid, now - 86400, norm)).fetchone()[0] >= IMG_FLAG_DAY:
+        return {'error': '今天标得太多了，明天再来吧'}, 429
+    c.execute('INSERT INTO vocab_image_flags(user_id, norm, created, why, note) VALUES(?,?,?,?,?) '
+              'ON CONFLICT(user_id, norm) DO UPDATE SET created=excluded.created, why=excluded.why, note=excluded.note',
+              (uid, norm, now, why, _flag_note(data.get('note'))))
+    c.commit()
+    return {'ok': True}, 200
+
+
+def unflag_image(c, uid, data):
+    """放回: the learner's mark taken back (the row goes, note and all)."""
+    norm = data.get('w')
+    if not isinstance(norm, str) or not IMG_NAME.fullmatch(norm):
+        return {'error': '参数不正确'}, 400
+    c.execute('DELETE FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, norm))
+    c.commit()
+    return {'ok': True}, 200
+
+
+def image_marked(c, uid, norm):
+    """{w, v} when this learner marked the word's picture 「这张图不合适」, else None: the word's details offer 放回, which
+    takes the mark away, even after the picture was taken down for everyone or left the index (v is '' then)."""
+    if not images_on() or not norm:
+        return None
+    if not c.execute('SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, norm)).fetchone():
+        return None
+    return {'w': norm, 'v': image_index().get(norm, '')}
+
+
+def image_reports(c, since=None, limit=200):
+    """The console's list (管理员): pictures learners marked, most learners first, with the reasons counted and the last 5
+    notes (no names); taken-down ones included, so they can go back."""
+    since = float(since or 0)
+    rows = c.execute('SELECT norm, COUNT(DISTINCT user_id), MAX(created) FROM vocab_image_flags WHERE created>=? GROUP BY norm '
+                     'ORDER BY COUNT(DISTINCT user_id) DESC, MAX(created) DESC LIMIT ?', (since, int(limit))).fetchall()
+    hidden = {r[0]: r[1:] for r in c.execute('SELECT norm, why, by, at FROM vocab_image_hidden')}
+    idx, out = image_index(), []
+    for norm, users, last in rows:
+        why = dict(c.execute('SELECT why, COUNT(*) FROM vocab_image_flags WHERE norm=? AND created>=? GROUP BY why', (norm, since)).fetchall())
+        notes = [r[0] for r in c.execute("SELECT note FROM vocab_image_flags WHERE norm=? AND created>=? AND TRIM(note)<>'' "
+                                         'ORDER BY created DESC LIMIT 5', (norm, since))]
+        h = hidden.get(norm)
+        out.append({'norm': norm, 'v': idx.get(norm, ''), 'users': users, 'last': last, 'why': why, 'notes': notes,
+                    'hidden': bool(h), 'hidden_why': h[0] if h else '', 'meaning': (nx.dictionary().get(norm) or {}).get('meaning', '')[:80]})
+    return out
+
+
+def image_take_down(c, norm, why, by):
+    """下架 for everyone (the file stays; the index and the files are B7's). Returns False when already down."""
+    if _img_hidden(c, norm):
+        return False
+    c.execute('INSERT INTO vocab_image_hidden(norm, why, by, at) VALUES(?,?,?,?)', (norm, str(why).strip()[:120], str(by)[:40], time.time()))
+    c.commit()
+    return True
+
+
+def image_put_back(c, norm):
+    n = c.execute('DELETE FROM vocab_image_hidden WHERE norm=?', (norm,)).rowcount
+    c.commit()
+    return bool(n)
+
+
 # ---------- helpers ----------
 
 def _day_start(now=None):
@@ -557,6 +705,8 @@ def card_out(r, now=None, level=None, rich=False, c=None):
             out['meaning'] = entry['meaning'][:300]
     n = meaning_ai(r, out['meaning'], c)
     out['meaning_ai'] = len(out['meaning'][:n].encode('utf-16-le')) // 2  # the page marks that part AI生成 (counted as a page counts)
+    if r['kind'] == 'word':  # 单词插图 (the 内测版): the back of the card and the word list's small picture
+        out['image'] = word_image(c, r, out['meaning'])
     if rich:
         entry = nx.dictionary().get(r['norm']) if r['kind'] == 'word' else None
         out['phonetic'] = entry['phonetic'] if entry else ''
@@ -1402,7 +1552,8 @@ def detail(c, uid, cid):
         return {'error': '记录不存在'}, 404
     hist = [dict(h) for h in c.execute('SELECT rating, created, mode FROM next_reviews WHERE card=? AND user_id=? ORDER BY created', (cid, uid))]
     return {'card': card_out(r, level=_level(c, uid), rich=True, c=c), 'history': hist, 'retention': _retention(c, uid),
-            'marked': marked_extras(c, uid, r['norm']) if r['kind'] == 'word' else []}, 200
+            'marked': marked_extras(c, uid, r['norm']) if r['kind'] == 'word' else [],
+            'image_marked': image_marked(c, uid, r['norm']) if r['kind'] == 'word' else None}, 200
 
 
 # ---------- reading: words before and after ----------
@@ -1866,6 +2017,10 @@ def post(c, uid, path, data):
         return flag_extra(c, uid, data)
     if path == '/api/next/vocab/extra-unflag':
         return unflag_extra(c, uid, data)
+    if path == '/api/next/vocab/image-flag':
+        return flag_image(c, uid, data)
+    if path == '/api/next/vocab/image-unflag':
+        return unflag_image(c, uid, data)
     if path == '/api/next/vocab/more':
         return more_new(c, uid, data)
     if path == '/api/next/review':

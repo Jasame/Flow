@@ -80,6 +80,9 @@ def answer(obj):
 # The server's error messages in English (American spelling, sentence case, short; the terms in docs/english-ui.md).
 # Key: the Chinese exactly as the code writes it, numbers as {n}. More come area by area (全英文界面 第 1 段).
 ERRORS = {
+    # vocab_service.py: 单词插图「这张图不合适」
+    '今天标得太多了，明天再来吧': 'You have marked a lot today. Please come back tomorrow',
+    '这张图已经没有了': 'This picture is no longer here',
     # account_switch.py: 切换账号
     '这台设备最多记住 3 个账号，先移除一个': 'This device remembers up to 3 accounts. Remove one first',
     '员工账号请每次用密码登录，不能加进切换账号': 'Staff accounts sign in with the password each time and cannot be kept for switching',

@@ -184,7 +184,7 @@ def lang():
 
 def find(c, uid, data):
     """POST /api/next/lookup/find {q}: what to show for what was typed.
-    {mode: 'word', q, entry|None, examples, mine, near, ai, ai_ok} — entry: the dictionary's (base form, phonetic,
+    {mode: 'word', q, entry|None, examples, mine, near, ai, ai_ok, ai_auto} — entry: the dictionary's (base form, phonetic,
     meaning, audio, words mixed up with it); ai: an explanation already written for a word the dictionary lacks.
     {mode: 'zh', q, words} for Chinese; {mode: 'pick', q, words} for a sentence; {mode: 'bad', q} otherwise."""
     q = data.get('q')
@@ -223,6 +223,10 @@ def find(c, uid, data):
     out['ai_ok'] = bool(AI_INPUT.fullmatch(n))
     if out['ai_ok']:
         out['ai'] = cached_ai(c, n, lang())
+    # ai_auto: the page asks AI by itself (the owner 12-09: 「查不到…可以调用ai」) — signed in, nothing written yet, and not
+    # under 14 waiting for a guardian's agreement (that one keeps the button, which explains it)
+    out['ai_auto'] = bool(out['ai_ok'] and not out['ai'] and uid and uid > 0
+                          and not __import__('privacy_service').guardian_missing(c, uid))
     return out, 200
 
 

@@ -1,0 +1,211 @@
+"""单词插图 (the 内测版, B2 2026-12-09): a checked picture per word, kept beside the word audio (words-img: index.tsv,
+512/, thumb/), shown on the back of a word card and in the word list only on the 内测版, only for listed words, only
+when the card shows the dictionary's meaning; 「这张图不合适」 hides it for that learner (放回 undoes it) with a cleaned
+note and a daily cap; the console lists the marks without names and takes a picture down for everyone; the files are
+served with the AIGC header and nothing outside the index is served."""
+import json, os, shutil, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import app, flow_admin, next_service as nx, vocab_service as vs  # noqa: E402
+
+WEBP = b'RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00/\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xfe\x07\x00'
+BOSS, PEEK = 'boss@example.com', 'peek@example.com'
+
+
+class WordImageBase(unittest.TestCase):
+    on = True
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        img = Path(self.tmp.name) / 'words-img'
+        for size in vs.IMG_SIZES:
+            (img / size).mkdir(parents=True)
+            for w in ('apple', 'river', 'ghost'):  # ghost: a file on disk but not in the index
+                (img / size / f'{w}.webp').write_bytes(WEBP)
+        (img / 'index.tsv').write_text('# word\tversion\napple\tabc1234567\nriver\t0123abcdef\nBAD\tabc123\nx/y\tabc123\n', encoding='utf-8')
+        for p in (patch.object(vs, 'WORD_IMG_DIR', img), patch.object(vs, 'images_on', lambda: self.on),
+                  patch.object(app, 'DB', Path(self.tmp.name) / 'a.db'), patch.object(app, 'DATA', Path(self.tmp.name)),
+                  patch.dict(os.environ, {'FLOW_ADMIN_EMAILS': BOSS, 'FLOW_DATA_DIR': self.tmp.name})):
+            p.start(); self.addCleanup(p.stop)
+        vs._WI.update(mtime=None); self.addCleanup(lambda: vs._WI.update(mtime=None, index={}))
+        app.init()
+        self.c = app.db(); self.addCleanup(self.c.close)
+        for n in ('learner', 'other'):
+            self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', (n, 'h'))
+        self.c.commit()
+        self.cid = nx.save_card(self.c, 1, {'text': 'apple'})[0]['card']['id']
+        nx.save_card(self.c, 2, {'text': 'apple'})
+
+    def card(self, uid=1, word='apple'):
+        r = self.c.execute('SELECT * FROM next_cards WHERE user_id=? AND norm=?', (uid, word)).fetchone()
+        return vs.card_out(r, rich=True, c=self.c)
+
+
+class OnTheCardTests(WordImageBase):
+    def test_a_listed_word_carries_its_picture_and_the_index_skips_bad_rows(self):
+        self.assertEqual(self.card()['image'], {'w': 'apple', 'v': 'abc1234567'})
+        self.assertEqual(set(vs.image_index()), {'apple', 'river'})  # BAD and x/y are not names
+        r = self.c.execute('SELECT * FROM next_cards WHERE id=?', (self.cid,)).fetchone()
+        self.assertEqual(vs.card_out(r, c=self.c)['image'], {'w': 'apple', 'v': 'abc1234567'})  # the list's rows too
+
+    def test_a_word_not_in_the_index_or_a_card_with_a_meaning_of_its_own_has_none(self):
+        nx.save_card(self.c, 1, {'text': 'banana'})
+        self.assertIsNone(self.card(word='banana')['image'])
+        self.c.execute("UPDATE next_cards SET meaning='（这篇里）苹果公司', source='reading' WHERE id=?", (self.cid,)); self.c.commit()
+        self.assertIsNone(self.card()['image'])  # another sense: the picture was checked against the dictionary's
+        self.c.execute("UPDATE next_cards SET source='book' WHERE id=?", (self.cid,)); self.c.commit()
+        self.assertIsNotNone(self.card()['image'])  # a book card shows the dictionary's meaning whatever it saved
+
+    def test_this_picture_is_not_right_hides_it_for_that_learner_and_put_back_shows_it(self):
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong', 'note': '  像梨\x00‮  '})[1], 200)
+        self.assertIsNone(self.card(1)['image'])
+        self.assertIsNotNone(self.card(2)['image'])  # the other learner still sees it
+        self.assertEqual(vs.detail(self.c, 1, self.cid)[0]['image_marked'], {'w': 'apple', 'v': 'abc1234567'})
+        self.assertEqual(self.c.execute('SELECT why, note FROM vocab_image_flags WHERE user_id=1').fetchone()[:], ('wrong', '像梨'))
+        self.assertEqual(vs.unflag_image(self.c, 1, {'w': 'apple'})[1], 200)
+        self.assertIsNotNone(self.card(1)['image'])
+        self.assertIsNone(vs.detail(self.c, 1, self.cid)[0]['image_marked'])
+
+    def test_an_unreadable_index_keeps_the_last_good_one(self):
+        self.assertIn('apple', vs.image_index())
+        f = vs.WORD_IMG_DIR / 'index.tsv'
+        f.write_bytes(b'apple\tabc1234567\n\xff\xfe broken')
+        os.utime(f, (time.time() + 5, time.time() + 5))
+        self.assertIn('apple', vs.image_index())  # half-copied: the cards keep working
+        self.assertIsNotNone(self.card()['image'])
+
+    def test_a_dictionary_meaning_with_odd_spaces_still_counts(self):
+        m = nx.dictionary()['apple']['meaning']
+        self.c.execute("UPDATE next_cards SET meaning=?, source='reading' WHERE id=?", ('  ' + m.replace(' ', '  ') + ' ', self.cid)); self.c.commit()
+        self.assertIsNotNone(self.card()['image'])
+
+    def test_odd_marks_are_refused_and_a_day_has_a_cap(self):
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'ugly'})[1], 400)
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': '../apple', 'why': 'wrong'})[1], 400)
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'banana', 'why': 'wrong'})[1], 404)
+        now = time.time()
+        self.c.executemany('INSERT INTO vocab_image_flags(user_id, norm, created) VALUES(1,?,?)', [(f'w{i}', now) for i in range(vs.IMG_FLAG_DAY)])
+        self.c.commit()
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'other'})[1], 429)
+        self.assertEqual(vs.flag_image(self.c, 2, {'w': 'apple', 'why': 'other'})[1], 200)  # another learner's own count
+
+    def test_the_routes_and_the_setting(self):
+        self.assertEqual(vs.post(self.c, 1, '/api/next/vocab/image-flag', {'w': 'apple', 'why': 'unclear'})[1], 200)
+        self.assertEqual(vs.post(self.c, 1, '/api/next/vocab/image-unflag', {'w': 'apple'})[1], 200)
+        self.assertIn('pic', nx.PREFS)
+        self.assertEqual(nx.PREFS['pic'], ('on', 'off'))
+
+
+class OffTests(WordImageBase):
+    on = False
+
+    def test_off_nothing_shows_and_nothing_is_served(self):
+        self.assertEqual(vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong'})[1], 404)  # nothing kept on 语流
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_image_flags').fetchone()[0], 0)
+        self.assertIsNone(self.card()['image'])
+        self.assertIsNone(vs.word_image_file('512', 'apple'))
+        self.assertIsNone(vs.detail(self.c, 1, self.cid)[0]['image_marked'])
+
+
+class ServedTests(WordImageBase):
+    def setUp(self):
+        super().setUp()
+        app.SECURE = False
+        self.srv = ThreadingHTTPServer(('127.0.0.1', 0), app.Handler)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (self.srv.shutdown(), self.srv.server_close()))
+
+    def get(self, path):
+        try:
+            with urllib.request.urlopen(f'http://127.0.0.1:{self.srv.server_address[1]}{path}', timeout=10) as r:
+                return r.status, dict(r.headers), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), e.read()
+
+    def test_a_listed_picture_is_served_with_its_label_and_kept_while_its_version_holds(self):
+        st, h, body = self.get('/img/words/512/apple.webp?v=abc1234567')
+        self.assertEqual((st, h['Content-Type'], body), (200, 'image/webp', WEBP))
+        self.assertIn('immutable', h['Cache-Control'])
+        aigc = json.loads(h['AIGC'])
+        self.assertEqual((aigc['Label'], aigc['ProduceID']), ('1', 'flow-wordimg-apple'))
+        self.assertEqual(self.get('/img/words/thumb/river.webp')[0], 200)
+        self.assertNotIn('immutable', self.get('/img/words/thumb/river.webp')[1]['Cache-Control'])
+
+    def test_nothing_else_is_served(self):
+        for path in ('/img/words/512/ghost.webp', '/img/words/1024/apple.webp', '/img/words/512/Apple.webp',
+                     '/img/words/512/..%2Fapple.webp', '/img/words/512/apple.png', '/img/words/512/apple', '/img/words/x/512/apple.webp'):
+            self.assertEqual(self.get(path)[0], 404, path)
+
+    def test_taken_down_is_not_shown_or_served_any_more(self):
+        self.assertTrue(vs.image_take_down(self.c, 'apple', '画得不像', 'boss'))
+        self.assertIsNone(self.card()['image'])
+        self.assertEqual(self.get('/img/words/512/apple.webp')[0], 404)
+        self.assertTrue(vs.image_put_back(self.c, 'apple'))
+        self.assertEqual(self.get('/img/words/512/apple.webp')[0], 200)
+
+    def test_a_mark_can_be_taken_back_after_the_picture_was_taken_down(self):
+        vs.flag_image(self.c, 1, {'w': 'apple', 'why': 'wrong'})
+        vs.image_take_down(self.c, 'apple', '画得不像', 'boss')
+        self.assertEqual(vs.detail(self.c, 1, self.cid)[0]['image_marked']['w'], 'apple')  # 放回 still offered
+        vs.unflag_image(self.c, 1, {'w': 'apple'})
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM vocab_image_flags WHERE user_id=1').fetchone()[0], 0)
+
+
+class ConsoleTests(WordImageBase):
+    def setUp(self):
+        super().setUp()
+        self.c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('third', 'h')); self.c.commit()
+        for uid, w, why, note in ((1, 'apple', 'wrong', '像梨'), (2, 'apple', 'unclear', ''), (3, 'river', 'upsetting', '')):
+            vs.flag_image(self.c, uid, {'w': w, 'why': why, 'note': note})
+        self.admin = ThreadingHTTPServer(('127.0.0.1', 0), flow_admin.AdminHandler)
+        threading.Thread(target=self.admin.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: (self.admin.shutdown(), self.admin.server_close()))
+
+    def call(self, path, data=None, who=BOSS):
+        h = {'Content-Type': 'application/json', 'Cf-Access-Authenticated-User-Email': who}
+        if data is not None:
+            h['X-Requested-With'] = 'xmc'
+        req = urllib.request.Request(f'http://127.0.0.1:{self.admin.server_address[1]}/flow/api{path}',
+                                     data=json.dumps(data).encode() if data is not None else None, headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read() or b'{}')
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b'{}')
+
+    def test_the_marks_most_learners_first_without_names_and_viewers_see_none(self):
+        st, d = self.call('/word-images')
+        self.assertEqual(st, 200, d)
+        first = d['items'][0]
+        self.assertEqual((first['norm'], first['users'], first['notes']), ('apple', 2, ['像梨']))
+        self.assertEqual(first['why_label'], {'画的不是这个词': 1, '看不出画的是什么': 1})
+        text = json.dumps(d, ensure_ascii=False)
+        for leak in ('user_id', 'username', 'learner', 'other', 'third'):
+            self.assertNotIn(leak, text)
+        self.assertEqual(self.call('/word-images', who=PEEK)[0], 403)
+        self.assertEqual(self.call('/word-images/take-down', {'w': 'apple', 'why': 'x'}, who=PEEK)[0], 403)
+
+    def test_take_down_for_everyone_and_put_back_both_logged(self):
+        nx.save_card(self.c, 3, {'text': 'apple'})  # learner 3 never marked apple
+        self.assertIsNotNone(self.card(3)['image'])
+        self.assertEqual(self.call('/word-images/take-down', {'w': 'apple', 'why': ''})[0], 400)  # a reason is needed
+        self.assertEqual(self.call('/word-images/take-down', {'w': 'apple', 'why': '画成了梨'})[0], 200)
+        self.assertEqual(self.call('/word-images/take-down', {'w': 'apple', 'why': '再来'})[0], 409)
+        self.assertIsNone(self.card(3)['image'])
+        self.assertTrue(self.call('/word-images')[1]['items'][0]['hidden'])
+        self.assertEqual(self.call('/word-images/put-back', {'w': 'apple'})[0], 200)
+        self.assertEqual(self.call('/word-images/put-back', {'w': 'apple'})[0], 409)
+        self.assertIsNotNone(self.card(3)['image'])
+        acts = [r[0] for r in self.c.execute("SELECT action FROM flow_admin_log WHERE action LIKE 'image-%' ORDER BY id")]
+        self.assertEqual(acts, ['image-down', 'image-up'])
+
+    def test_the_lookup_reports_page_opens_over_http(self):  # it was missing from the handler's list (#687's page)
+        self.assertEqual(self.call('/lookup-flagged')[0], 200)
+
+
+if __name__ == '__main__':
+    unittest.main()

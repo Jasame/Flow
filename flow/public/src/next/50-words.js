@@ -309,7 +309,7 @@
     // the English table finds the words alone
     const MK = { fix: '改错', question: '理解题', sound: '发音' };
     const mrow = c => `<button class="xrow" type="button" data-card="${c.id}"><span class="t"><span class="x">${esc(c.text)}</span><span class="m">${[MK[c.kind] || '错题', c.context ? esc(c.context) : ''].filter(Boolean).join(' · ')}</span></span><span class="st">${dueText(c.due)}<span aria-hidden="true"> ›</span></span></button>`;
-    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => mistakes ? mrow(c) : `<button class="xrow" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' ? '' : ' data-zh'}>${sub(c)}</span></button>`).join('')}</div>`
+    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : picThumb(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' ? '' : ' data-zh'}>${sub(c)}</span>${th}</button>`; }).join('')}</div>`
         : `<div class="empty"><p>${none}</p>${q ? `<div class="row center">${f && FILT[f] ? '<button class="btn small" type="button" id="sfAll">在全部里找</button>' : ''}<button class="btn small" type="button" id="sfClear">清除搜索</button></div>` : ''}</div>`}
       ${pages > 1 ? `<div class="pager"><button class="btn small" id="pv" ${page <= 1 ? 'disabled' : ''}>上一页</button><span class="muted small">${page} / ${pages}</span><button class="btn small" id="nx" ${page >= pages ? 'disabled' : ''}>下一页</button></div>` : ''}`;
   }
@@ -395,6 +395,57 @@
     if (!ul.children.length) { const h = root.querySelector(`.xtra-h[data-xk="${ul.dataset.xk}"]`); if (h) h.remove(); ul.remove(); }
     if (!(c.extras || []).length) { const w = root.querySelector('.xtra-wrap'); if (w) w.remove(); }
   }
+  // 单词插图 (the 内测版, B2 2026-12-09; D2's wording): drawn before by AI, checked, shown on the back of a word card and in
+  // the word's details, under the word; a small one in the list. No AI mark on or beside them for now (the owner 12-09:
+  // the 内测版 is a trial, the look comes first). 「这张图不合适」: hidden for this
+  // learner from then on, a note to 语流's admins with no name, an undo; 放回 in the word's details.
+  const picSrc = (p, size) => `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
+  function picHTML(c) {
+    const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
+    return `<figure class="wpic"><img src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}">
+      <figcaption><button class="link tiny wpic-bad" type="button">这张图不合适</button></figcaption></figure>`;
+  }
+  function picThumb(c) {
+    const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
+    return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
+  }
+  function bindPic(root, c) {
+    const f = root.querySelector('.wpic'); if (!f) return;
+    f.querySelector('img').onerror = () => f.remove();  // offline, or the file not there yet: no picture, nothing broken
+    f.querySelector('.wpic-bad').onclick = e => { e.stopPropagation(); picBad(c, root); };
+  }
+  function picBad(c, root) {
+    const p = c.image; if (!p) return;
+    const WHY = [['wrong', '画的不是这个词'], ['unclear', '看不出画的是什么'], ['upsetting', '让人不舒服'], ['other', '其他']];
+    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">这张图哪里不合适？</h2>
+      <div class="xpicks" role="radiogroup" aria-labelledby="sheetTitle">${WHY.map(([v, t]) => `<label class="xpick"><input type="radio" name="ppick" value="${v}"><span>${t}</span></label>`).join('')}</div>
+      <label class="stack-s"><span class="small">还想说什么？（可以不写）</span><textarea id="pNote" rows="2" maxlength="100" placeholder="比如：图上画的是另一样东西（不用写你的名字）"></textarea></label>
+      <p class="tiny muted">留言会给语流的管理员看，不显示你的名字。标了以后这张图不再给你看，在这个词的详情里可以放回。</p>
+      <button class="btn primary xgo" id="pGo" type="button" disabled>提交</button><button class="link small xcancel" data-close type="button">取消</button></div>`, card => {
+      const go = card.querySelector('#pGo');
+      card.querySelectorAll('[name=ppick]').forEach(r => { r.onchange = () => { go.disabled = false; }; });
+      go.onclick = async () => {
+        const pick = card.querySelector('[name=ppick]:checked'); if (!pick) return;
+        go.disabled = true;
+        try {
+          await api('/api/next/vocab/image-flag', { w: p.w, why: pick.value, note: card.querySelector('#pNote').value });
+          closeSheet(); c.image = null;
+          const f = root.querySelector('.wpic'), fAt = f && f.parentNode, fNext = f && f.nextSibling; if (f) f.remove();
+          const rows = () => document.querySelectorAll(`.xrow[data-card="${c.id}"]`);
+          rows().forEach(r => {  // the list row behind the sheet too
+            const t = r.querySelector('.wthumb'); if (t) t.remove(); r.classList.remove('has-pic');
+          });
+          undoBar('这张图不再给你看了', async () => {
+            try {
+              await api('/api/next/vocab/image-unflag', { w: p.w }); c.image = p; toast('已放回');
+              if (f && fAt && fAt.isConnected) fAt.insertBefore(f, fNext && fNext.parentNode === fAt ? fNext : null);
+              rows().forEach(r => { if (!r.querySelector('.wthumb')) { r.insertAdjacentHTML('beforeend', picThumb(c)); r.classList.add('has-pic'); } });
+            } catch (y) { toast(y.message); }
+          });
+        } catch (y) { toast(y.message); go.disabled = false; }
+      };
+    });
+  }
   // a line at the bottom for six seconds with 撤销 (like 「已标为太简单」 on the review page)
   function undoBar(text, onUndo) {
     document.querySelectorAll('.easy-bar').forEach(b => b.remove());
@@ -410,7 +461,7 @@
     const c = d.card;
     const tl = { again: '忘了', hard: '模糊', good: '记得', easy: '很熟', known: '熟知', lookup: '读文章时查过' };
     openSheet(`<div class="stack">
-      ${wordHead(c.text, c.phonetic)}
+      ${wordHead(c.text, c.phonetic)}${picHTML(c)}
       ${c.source === 'mistake' && (c.extra || {}).from ? `<div class="fixline"><del>${esc(c.extra.from)}</del> → <ins>${esc(c.text)}</ins></div>` : ''}
       ${c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>` : ''}${rootsHTML(c)}
       <div class="wd-meta">${[c.known ? '熟知' : c.state === 'new' ? (c.source === 'mistake' ? dueText(c.due) : '待学') : `${c.mastered ? '已掌握 · ' : ''}<span title="此刻记得的概率">记得 ${pct(c.recall)}</span>`,
@@ -418,13 +469,18 @@
       ${curveSVG(c, d.retention)}
       <div id="exSlot">${examplesHTML(c) || (c.kind === 'word' && S.user ? '<p class="muted tiny"><span class="spin"></span> 正在找例句…</p>' : '')}</div>
       <div id="xtraSlot">${extrasHTML(c)}</div>
+      ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张插图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
       ${(d.marked || []).length ? `<div class="xtra-marked tiny muted">你标为不对的：${d.marked.map(m => `<span><b>${esc(m.en)}</b> <button class="link small" type="button" data-xback="${m.id}" aria-label="放回 ${esc(m.en)}">放回</button></span>`).join('　')}</div>` : ''}
       ${d.history.length ? `<div class="tiny muted">复习记录：${d.history.slice(-8).map(h => `${new Date(h.created * 1000).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ${tl[h.rating] || h.rating}`).join(' · ')}</div>` : ''}
       <div class="row"><button class="btn" id="known">${c.known ? '取消熟知，继续复习' : '标为熟知，不再复习'}</button><button class="btn ghost" id="del">删除</button><button class="btn ghost" data-close>关闭</button></div>${fromLine(c)}</div>`, card => {
       card.querySelectorAll('#sayW, .tapsay').forEach(b => { b.onclick = () => CLIP.word(c); });
       const fl = card.querySelector('.from-line'); if (fl) fl.addEventListener('click', () => closeSheet());  // the record opens on the page, not under the sheet
       bindExamples(card, c);
-      bindExtras(card, c);
+      bindExtras(card, c); bindPic(card, c);
+      const pb = card.querySelector('#picBack'); if (pb) pb.onclick = async () => {  // 放回: the picture again, the sheet drawn again
+        pb.disabled = true;
+        try { await api('/api/next/vocab/image-unflag', { w: d.image_marked.w }); toast('已放回'); cardSheet(id, after); } catch (e) { toast(e.message); pb.disabled = false; }
+      };
       card.querySelectorAll('[data-xback]').forEach(b => { b.onclick = async () => {  // 放回: shown again, the sheet drawn again
         b.disabled = true;
         try { await api('/api/next/vocab/extra-unflag', { id: +b.dataset.xback }); toast('已放回'); cardSheet(id, after); } catch (e) { toast(e.message); b.disabled = false; }

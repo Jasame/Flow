@@ -239,7 +239,8 @@ def session_info(u):
  # teacher: a 老师账号 (teacher_service): its home is the teacher page, it makes classes and never joins one.
  # paths: 路径 × 场景 第一期 on (the 内测版 only; next_service.phase1); the page reads it as phase1On().
  # ielts: 雅思备考 on (the 内测版 only; next_service.ielts); the page reads it as ieltsOn().
- return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
+ # word_img: 单词插图 on (the 内测版 only; vocab_service.images_on); the page reads it as picOn() with the learner's switch.
+ return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'word_img':__import__('vocab_service').images_on(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
 def verify(p,stored): return hmac.compare_digest(password(p,stored.split(':')[0]),stored)
 def topics(c):
  out=[]
@@ -365,6 +366,21 @@ class Handler(BaseHTTPRequestHandler):
   if aigc:
    try:self.send_header('AIGC',__import__('aigc_label').value('-'.join(aigc)).decode())
    except ValueError:pass
+  self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+ def send_word_image(self,path):
+  # /img/words/<512|thumb>/<word>.webp?v=<hash>: 单词插图 (vocab_service; the 内测版). The 「AI生成」 mark is drawn on each
+  # picture and its file carries the AIGC XMP; the header says it too, as for the word audio. The hash changes with the
+  # picture, so a URL with it is kept for a year.
+  parts=path.split('/');f=None
+  if len(parts)==5 and parts[4].endswith('.webp'):
+   c=db()
+   try:f=__import__('vocab_service').word_image_file(parts[3],parts[4][:-5],c)
+   finally:c.close()
+  if not f:return self.send({'error':'图片不存在'},404)
+  body=f.read_bytes();self.send_response(200);self.headers_common('image/webp')
+  self.send_header('Cache-Control','public, max-age='+('31536000, immutable' if 'v=' in urlsplit(self.path).query else '86400'))
+  try:self.send_header('AIGC',__import__('aigc_label').value('flow-wordimg-'+parts[4][:-5]).decode())
+  except ValueError:pass
   self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
  def phase1(self):
   # 路径 × 场景 第一期 on or off for this request (next_service.phase1: the 内测版; a UI test's cookie on its local server)
@@ -590,6 +606,8 @@ class Handler(BaseHTTPRequestHandler):
    self.send_response(301);self.send_header('Location','/about');self.send_header('Content-Length','0');self.end_headers();return
   if path.startswith('/audio/'):
    return self.send_audio(path)
+  if path.startswith('/img/words/'):
+   return self.send_word_image(path)
   if path=='/':
    # The learning site is the only site: any query string (old /?classic=1, /?account=1#login, trial links) opens it too.
    # The page opens from the browser's own copy at once and is fetched again in the background for next time
