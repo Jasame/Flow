@@ -29,7 +29,7 @@ document.documentElement.classList.add('js');
   function counters(root) {
     $$('[data-count]', root).forEach(b => {
       if (b.dataset.done) return; b.dataset.done = '1';
-      const to = Number(b.dataset.count); if (RM) { b.textContent = to; return; }
+      const to = Number(b.dataset.count); if (RM || !isFinite(to)) return;  // as written (a figure such as 200+ stays)
       const t0 = performance.now(), dur = 1300;
       const tick = now => { const k = clamp((now - t0) / dur, 0, 1); b.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(tick); };
       b.textContent = '0'; requestAnimationFrame(tick);
@@ -360,8 +360,9 @@ document.documentElement.classList.add('js');
 
   /* ---------- 下载安装 (#download): /download/latest.json says which installer each platform gets now
      ({"android"|"windows"|"mac": {version, file, size, sha256, date, cert?}}; put on the server by hand, nginx serves
-     it, app.py answers {} where nobody has). A listed platform gets its button, version, size and SHA-256; the others
-     keep 即将开放. 下载安装 first opens a sheet with what the app is, who makes it, the permissions, the privacy notes
+     it, app.py answers {} where nobody has). A listed platform gets its button, version, size and SHA-256, and its
+     install step for people on an old build (「已经装了 1.0.1 的」, data-upgrade) shows unless the listed one is that
+     build; the others keep 即将开放 and no such step (there is nothing to download yet). 下载安装 first opens a sheet with what the app is, who makes it, the permissions, the privacy notes
      and the checksum; the file only comes with 下载 there (or 取消). ---------- */
   const mb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.(apk|exe|dmg|deb|AppImage)$/, SHA256 = /^[0-9a-f]{64}$/, CERT = /^[0-9A-Fa-f:]{64,95}$/;
@@ -380,7 +381,8 @@ document.documentElement.classList.add('js');
         meta.textContent = ver; meta.hidden = !ver;
         $('.dl-hash', sum).textContent = a.sha256; sum.hidden = false;
         if (cert) { const c = $('.dl-cert', sum); $('code', c).textContent = cert; c.hidden = false; }
-        if (chip) { chip.textContent = '可以下载'; chip.className = 'app-chip ok'; }
+        if (chip) { chip.textContent = chip.dataset.chip || '可以下载'; chip.className = 'app-chip ok'; }
+        $$('[data-upgrade]', box.closest('.app-card')).forEach(li => { if (a.version && a.version !== li.dataset.upgrade) li.hidden = false; });
         if (!ask || !ask.showModal) return;  // no sheet in this browser: the button downloads at once
         btn.addEventListener('click', e => {
           e.preventDefault();
@@ -607,20 +609,40 @@ document.documentElement.classList.add('js');
     if (/Linux|X11/.test(ua)) return 'linux';
     return '';
   }
+  // inside one of 语流's own apps (FlowApp, or the shell's mark at the end of the User-Agent): nothing to download here
+  const inApp = () => !!window.FlowApp || /\bFlow(Android|iOS|Desktop|Harmony)\//.test(navigator.userAgent || '');
+  /* ---------- 选择你的设备 (#download, the owner 2026-11-28: 安装说明太长): one card at a time, this device's; the
+     buttons above switch (aria-pressed, aria-controls), the others are hidden, not removed. 网页版 when the device is
+     unknown, on iPhone and iPad (the App is not out yet; the web card says how to put the site on the home screen) and
+     inside 语流's own apps. Without the script the buttons stay hidden and every card shows. ---------- */
+  const PICK = { android: 'android', windows: 'windows', mac: 'mac', linux: 'linux', harmony: 'harmony' };
+  let pickApp = () => {};
+  function appPick() {
+    const bar = $('[data-app-pick]'), sec = $('#download'); if (!bar || !sec) return;
+    const cards = $$('[data-app]', sec), btns = $$('[data-pick]', bar);
+    pickApp = k => {
+      if (!cards.some(c => c.dataset.app === k)) k = 'web';
+      cards.forEach(c => { c.hidden = c.dataset.app !== k; });
+      btns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pick === k)));
+    };
+    bar.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) pickApp(b.dataset.pick); });
+    pickApp(inApp() ? 'web' : PICK[deviceKind()] || 'web');
+    bar.hidden = false; sec.classList.add('picked');
+  }
   const DL_GO = {
     android: ['下载安卓 App', '[data-app=android]', 'android'], windows: ['下载 Windows 版', '[data-app=windows]', 'windows'],
     mac: ['下载 Mac 版', '[data-app=mac]', 'mac'], linux: ['下载 Linux 测试版', '[data-app=linux]', ''],
     ios: ['加到 iPhone 主屏幕', '[data-app=web]', ''], harmony: ['鸿蒙版内测中', '[data-app=harmony]', '']
   };
   function downloadEntry() {
-    const go = DL_GO[deviceKind()];
+    const app = inApp(), go = app ? ['在其他设备上用', '[data-app=web]', ''] : DL_GO[deviceKind()];  // in an app: not 「下载安卓 App」
     $$('[data-dl-go]').forEach(a => {
       const t = $('.hd-t', a);
       if (go && t) t.textContent = go[0];
       a.addEventListener('click', e => {
         const card = go && $(go[1]);
         if (!card) return;  // no idea which device: the plain #download jump
-        e.preventDefault();
+        e.preventDefault(); pickApp(card.dataset.app);
         card.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
         const btn = go[2] && $('[data-dl="' + go[2] + '"] .dl-btn');
         if (btn && btn.getAttribute('href')) setTimeout(() => btn.click(), 450);  // the installer is listed: its sheet
@@ -661,7 +683,7 @@ document.documentElement.classList.add('js');
   }
 
   function start() {
-    taps(); hero(); reveal(); pauseOffscreen(); statusBars(); story(); lookup(); curve(); levels(); graph(); radar(); shelf(); timers(); faq(); downloads(); harmony(); downloadEntry(); ctaReveal(); scrollCue(); film(); scrolling();
+    taps(); hero(); reveal(); pauseOffscreen(); statusBars(); story(); lookup(); curve(); levels(); graph(); radar(); shelf(); timers(); faq(); appPick(); downloads(); harmony(); downloadEntry(); ctaReveal(); scrollCue(); film(); scrolling();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

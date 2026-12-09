@@ -309,7 +309,7 @@
     // the English table finds the words alone
     const MK = { fix: '改错', question: '理解题', sound: '发音' };
     const mrow = c => `<button class="xrow" type="button" data-card="${c.id}"><span class="t"><span class="x">${esc(c.text)}</span><span class="m">${[MK[c.kind] || '错题', c.context ? esc(c.context) : ''].filter(Boolean).join(' · ')}</span></span><span class="st">${dueText(c.due)}<span aria-hidden="true"> ›</span></span></button>`;
-    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : picThumb(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' ? '' : ' data-zh'}>${sub(c)}</span>${th}</button>`; }).join('')}</div>`
+    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' ? '' : ' data-zh'}>${sub(c)}</span>${th}</button>`; }).join('')}</div>`
         : `<div class="empty"><p>${none}</p>${q ? `<div class="row center">${f && FILT[f] ? '<button class="btn small" type="button" id="sfAll">在全部里找</button>' : ''}<button class="btn small" type="button" id="sfClear">清除搜索</button></div>` : ''}</div>`}
       ${pages > 1 ? `<div class="pager"><button class="btn small" id="pv" ${page <= 1 ? 'disabled' : ''}>上一页</button><span class="muted small">${page} / ${pages}</span><button class="btn small" id="nx" ${page >= pages ? 'disabled' : ''}>下一页</button></div>` : ''}`;
   }
@@ -395,19 +395,66 @@
     if (!ul.children.length) { const h = root.querySelector(`.xtra-h[data-xk="${ul.dataset.xk}"]`); if (h) h.remove(); ul.remove(); }
     if (!(c.extras || []).length) { const w = root.querySelector('.xtra-wrap'); if (w) w.remove(); }
   }
-  // 单词插图 (the 内测版, B2 2026-12-09; D2's wording): drawn before by AI, checked, shown on the back of a word card and in
+  // 单词插图 (both sites since r43, B2 2026-12-09; D2's wording): drawn before by AI, checked, shown on the back of a word card and in
   // the word's details, under the word; a small one in the list. No AI mark on or beside them for now (the owner 12-09:
-  // the 内测版 is a trial, the look comes first). 「这张图不合适」: hidden for this
+  // a trial, the look comes first). 「这张图不合适」: hidden for this
   // learner from then on, a note to 语流's admins with no name, an undo; 放回 in the word's details.
-  const picSrc = (p, size) => `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
+  // 单词动画 (the 内测版, the owner 12-09 「放进内测版试」): k 'anim', in the picture's place and before it; the drawing
+  // stops on its telling frame with the system's 减少动态效果 (asked here: inside an <img> the drawing's own rule is not
+  // always told), and in the list it is always still.
+  const picSrc = (p, size) => p.k === 'anim'
+    ? `/img/words-anim/${encodeURIComponent(p.w)}.svg?v=${encodeURIComponent(p.v)}${size === 'thumb' || matchMedia('(prefers-reduced-motion: reduce)').matches ? '&still=1' : ''}`
+    : `/img/words/${size}/${encodeURIComponent(p.w)}.webp?v=${encodeURIComponent(p.v)}`;
+  // Small first, then big (A0 12-09 「图片和动画提速」): the list's small one (most often already here) fills the place at
+  // once, scaled up, and the 512 one takes it over when it has come (bindPic) — no blank and nothing moving.
   function picHTML(c) {
     const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
-    return `<figure class="wpic"><img src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}">
+    // an animation has no smaller file (its still frame is the same drawing): it comes alone
+    const lo = p.k === 'anim' ? '' : `<img class="wpic-lo" src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" aria-hidden="true" decoding="async">`;
+    return `<figure class="wpic"><span class="wpic-box">${lo}` +
+      `<img class="wpic-hi" src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(p.k === 'anim' ? zhEn(`${c.text} 的动画`, `Animation of ${c.text}`) : zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}"></span>
       <figcaption><button class="link tiny wpic-bad" type="button">这张图不合适</button></figcaption></figure>`;
   }
-  function picThumb(c) {
-    const p = c && c.kind === 'word' && c.image; if (!p || !picOn()) return '';
-    return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
+  // 单词总览的小方块 (the owner 12-09 「可以」 to A0's 方案 A): every row of the list ends in the same square — the word's
+  // picture, an animation's still frame with a small play mark, or else a pale square of text in the colour of its part
+  // of speech (名词 green, 动词 amber, the rest grey): its roots when the card carries them (c.tile_roots, e.g. ['per',
+  // 'spect']: vocab_service.tile_roots, B7's checked word-extras), else its first two letters; a long piece a size
+  // smaller. Pictures switched off: text squares only.
+  // the first part of the meaning that names one (a word saved while reading starts with the article's own gloss: 「预算；n. 预算」)
+  const TILE_TONE = m => {
+    const parts = String(m || '').split('；');
+    for (let i = 0; i < parts.length; i++) {
+      const p = /^\s*([a-z]+)\./.exec(parts[i]);
+      if (p) return p[1] === 'n' ? 'wtx-n' : /^v[ti]?$/.test(p[1]) ? 'wtx-v' : 'wtx-o';
+    }
+    return 'wtx-o';
+  };
+  function rowTile(c) {
+    const p = c && c.kind === 'word' && c.image;
+    if (p && picOn()) {
+      return `<span class="wthumb"><img src="${picSrc(p, 'thumb')}" width="44" height="44" alt="" loading="lazy" decoding="async" draggable="false">${p.k === 'anim' ? '<i class="wplay" aria-hidden="true"></i>' : ''}</span>`;
+    }
+    const roots = (c && Array.isArray(c.tile_roots) ? c.tile_roots : []).filter(x => typeof x === 'string' && x).slice(0, 2);
+    const t = String((c && c.text) || '').split('').filter(ch => ch.toLowerCase() !== ch.toUpperCase()).join('') || String((c && c.text) || '').trim();
+    const two = t.charAt(0).toUpperCase() + t.charAt(1).toLowerCase();
+    const small = roots.some(x => x.length > 5) ? ' wtx-s' : '';
+    return `<span class="wthumb wtx ${TILE_TONE(c && c.meaning)}${small}" aria-hidden="true">${roots.length ? roots.map(x => `<b>${esc(x)}</b>`).join('') : `<span class="wtx-one">${esc(two)}</span>`}</span>`;
+  }
+  // Fetched ahead (A0 12-09 「图片和动画提速」): the next few cards' pictures (and animations) while this one is on the
+  // screen, so the back shows them at once; the small ones first, they are tiny. Not with 省流量 on, on a 2G line, nor
+  // while 语流's iOS app saves power (PRELOAD.frugal, as for the lessons fetched ahead).
+  // The browser keeps them for a year (the URL carries the version); the home-screen app keeps them too (sw.js).
+  const picWarmed = new Set(), picWarmKeep = [];
+  function picWarm(cards) {
+    if (!picOn() || PRELOAD.frugal()) return;
+    const ps = cards.map(c => c && c.kind === 'word' && c.image).filter(Boolean);
+    ['thumb', '512'].forEach(size => ps.forEach(p => {
+      if (size === 'thumb' && p.k === 'anim') return;  // no smaller file (picHTML)
+      const u = picSrc(p, size); if (picWarmed.has(u)) return; picWarmed.add(u);
+      const im = new Image(); im.decoding = 'async'; im.onerror = () => picWarmed.delete(u); im.src = u;  // a failed one is asked again
+      if (size === '512' && im.decode) im.decode().catch(() => {});
+      picWarmKeep.push(im); if (picWarmKeep.length > 24) picWarmKeep.shift();  // held until it has come
+    }));
   }
   // A learner who turned 单词插图 off and got a pictured word wrong: one small line where the picture would be (a learner's
   // idea, 12-09), 打开 shows it there and then; at most once a week and never after 不再提示 (this device only).
@@ -438,7 +485,11 @@
       };
     }
     const f = root.querySelector('.wpic'); if (!f) return;
-    f.querySelector('img').onerror = () => f.remove();  // offline, or the file not there yet: no picture, nothing broken
+    const hi = f.querySelector('.wpic-hi'), lo = f.querySelector('.wpic-lo');
+    hi.onerror = () => f.remove();  // offline, or the file not there yet: no picture, nothing broken
+    if (lo) lo.onerror = () => lo.remove();
+    if (hi.complete && hi.naturalWidth) { if (lo) lo.remove(); }  // already here (fetched ahead, picWarm): the big one at once
+    else { hi.classList.add('wait'); hi.onload = () => { hi.classList.remove('wait'); if (lo) setTimeout(() => lo.remove(), 200); }; }
     f.querySelector('.wpic-bad').onclick = e => { e.stopPropagation(); picBad(c, root); };
   }
   function picBad(c, root) {
@@ -460,13 +511,13 @@
           const f = root.querySelector('.wpic'), fAt = f && f.parentNode, fNext = f && f.nextSibling; if (f) f.remove();
           const rows = () => document.querySelectorAll(`.xrow[data-card="${c.id}"]`);
           rows().forEach(r => {  // the list row behind the sheet too
-            const t = r.querySelector('.wthumb'); if (t) t.remove(); r.classList.remove('has-pic');
+            const t = r.querySelector('.wthumb'); if (t) t.outerHTML = rowTile(c);  // its square of text now
           });
           undoBar('这张图不再给你看了', async () => {
             try {
               await api('/api/next/vocab/image-unflag', { w: p.w }); c.image = p; toast('已放回');
               if (f && fAt && fAt.isConnected) fAt.insertBefore(f, fNext && fNext.parentNode === fAt ? fNext : null);
-              rows().forEach(r => { if (!r.querySelector('.wthumb')) { r.insertAdjacentHTML('beforeend', picThumb(c)); r.classList.add('has-pic'); } });
+              rows().forEach(r => { const t = r.querySelector('.wthumb'); if (t) t.outerHTML = rowTile(c); });
             } catch (y) { toast(y.message); }
           });
         } catch (y) { toast(y.message); go.disabled = false; }
@@ -496,7 +547,7 @@
       ${curveSVG(c, d.retention)}
       <div id="exSlot">${examplesHTML(c) || (c.kind === 'word' && S.user ? '<p class="muted tiny"><span class="spin"></span> 正在找例句…</p>' : '')}</div>
       <div id="xtraSlot">${extrasHTML(c)}</div>
-      ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张插图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
+      ${d.image_marked && picHere() ? `<div class="xtra-marked tiny muted">你标过这张图不合适 <button class="link small" type="button" id="picBack">放回</button></div>` : ''}
       ${(d.marked || []).length ? `<div class="xtra-marked tiny muted">你标为不对的：${d.marked.map(m => `<span><b>${esc(m.en)}</b> <button class="link small" type="button" data-xback="${m.id}" aria-label="放回 ${esc(m.en)}">放回</button></span>`).join('　')}</div>` : ''}
       ${d.history.length ? `<div class="tiny muted">复习记录：${d.history.slice(-8).map(h => `${new Date(h.created * 1000).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })} ${tl[h.rating] || h.rating}`).join(' · ')}</div>` : ''}
       <div class="row"><button class="btn" id="known">${c.known ? '取消熟知，继续复习' : '标为熟知，不再复习'}</button><button class="btn ghost" id="del">删除</button><button class="btn ghost" data-close>关闭</button></div>${fromLine(c)}</div>`, card => {

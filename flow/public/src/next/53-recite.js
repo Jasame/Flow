@@ -122,9 +122,11 @@
     const pm = S.home && S.home.profile && S.home.profile.minutes;
     const st = { purpose: 'speech', strict: 'word', due: '', minutes: [25, 15, 10].find(x => x <= (pm || 0)) || 10, pack: '', mine: false };
     const radio = (attr, v, on, label) => `<button class="chip" type="button" role="radio" data-${attr}="${esc(v)}" aria-checked="${on}">${label}</button>`;
+    const segBtn = (attr, v, on, label) => `<button type="button" role="radio" data-${attr}="${esc(v)}" aria-checked="${on}">${label}</button>`;
     const dates = rcDates();
     view.innerHTML = `${first ? '<div><a class="link small" href="#/practice">← 练习</a></div>' : '<div><a class="link small" href="#/recite">← 背稿</a></div>'}
-      <div><h1 class="h1">${first ? '背稿' : '新稿子'}</h1><p class="muted small">贴一篇要背的英文稿子，每段一级一级往上背：听熟、跟读、首字母、关键词、提纲、脱稿。</p></div>
+      <div><h1 class="h1">${first ? '背稿' : '新稿子'}</h1><p class="muted small rc-lede">贴一篇要背的英文稿子，一段一段往上背。 <button class="link small" type="button" id="rcHow" aria-expanded="false" aria-controls="rcHowBody">怎么用<span aria-hidden="true"> ⌄</span></button></p>
+        <p class="muted small" id="rcHowBody" hidden>每段一级一级往上背：听熟、跟读、首字母、关键词、提纲、脱稿。</p></div>
       <section class="card stack-s rc-new">
         <div class="stack-s" id="rcPasteBox"><textarea id="rcText" data-draft="recite" rows="8" lang="en" aria-label="要背的稿子" placeholder="把要背的英文稿子贴在这里（60–8000 个字符）"></textarea>
           <p class="tiny muted">稿子会交给 AI 朗读和批改。别贴公司的保密内容、客户名单、没公开的数字，可以用『某公司』『X%』代替。</p></div>
@@ -135,16 +137,18 @@
         <h2 class="h3" id="rcPurH">用在哪</h2>
         <div class="chips" role="radiogroup" aria-labelledby="rcPurH">${RC_PURPOSE.map(([v, l]) => radio('pur', v, v === st.purpose, l)).join('')}</div>
         <h2 class="h3" id="rcStrH">要背到</h2>
-        <div class="chips" role="radiogroup" aria-labelledby="rcStrH">${RC_STRICT.map(([v, l]) => radio('str', v, v === st.strict, l)).join('')}</div>
+        <div class="seg" role="radiogroup" aria-labelledby="rcStrH">${RC_STRICT.map(([v, l]) => segBtn('str', v, v === st.strict, l)).join('')}</div>
         <p class="tiny muted" id="rcStrLine">${RC_STRICT_LINE[st.strict]}</p>
         <h2 class="h3"><label for="rcDue">哪天要用</label></h2>
         <input id="rcDue" type="date" min="${dates[0]}" max="${dates[1]}">
         <p class="tiny muted">不填就是没有固定日子。</p>
         <h2 class="h3" id="rcMinH">每天练</h2>
-        <div class="chips" role="radiogroup" aria-labelledby="rcMinH">${[10, 15, 25].map(v => radio('min', v, v === st.minutes, `${v} 分钟`)).join('')}</div>
+        <div class="seg" role="radiogroup" aria-labelledby="rcMinH">${[10, 15, 25].map(v => segBtn('min', v, v === st.minutes, `${v} 分钟`)).join('')}</div>
       </section>
       <p class="small muted" id="rcErr" aria-live="polite" hidden></p>
-      <button class="btn primary block" type="button" id="rcGo" data-tap="recite-start">开始</button>`;
+      <div class="rc-go"><button class="btn primary block" type="button" id="rcGo" data-tap="recite-start">开始</button></div>`;
+    const how = view.querySelector('#rcHow');
+    how.onclick = () => { const box = view.querySelector('#rcHowBody'), open = box.hidden; box.hidden = !open; how.setAttribute('aria-expanded', String(open)); };
     const pick = (attr, v) => view.querySelectorAll(`[data-${attr}]`).forEach(x => x.setAttribute('aria-checked', String(x.dataset[attr] === String(v))));
     view.querySelectorAll('[data-pur]').forEach(x => x.onclick = () => {
       st.purpose = x.dataset.pur; st.strict = RC_STRICT_OF[st.purpose] || 'bone';

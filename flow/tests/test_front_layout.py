@@ -112,6 +112,17 @@ class FrontLayoutTests(unittest.TestCase):
         stray = [r for r in rules if 'side-aside' not in r and '.ss-row' not in r]
         self.assertEqual(stray, [], 'every rule of the folded column must be under body.side-aside')
 
+    def test_the_left_column_tabs_line_up_with_the_logo(self):
+        """From 960 the tabs are a column under the logo: left-aligned with it, not centred by the touch rule (70-input-devices.css
+        centres .tabs a for the bottom tabs) or narrowed by the home-screen app's side padding (98-home-app.css). Measured by
+        tools/ui_test.py's tablet checks; here: the later rule in 99-tap.css is there."""
+        css = (NEXT / 'src' / 'next' / '99-tap.css').read_text(encoding='utf-8')
+        m = re.search(r'@media \(min-width:960px\)\{\s*\.tabs\{([^}]*)\}\s*\.tabs a\{([^}]*)\}', css)
+        self.assertTrue(m, 'the left column rule is missing from 99-tap.css')
+        self.assertIn('padding-left:0', m.group(1)); self.assertIn('padding-right:0', m.group(1))
+        self.assertIn('justify-content:flex-start', m.group(2))
+        self.assertTrue(PARTS.index(NEXT / 'src' / 'next' / '99-tap.css') > PARTS.index(NEXT / 'src' / 'next' / '70-input-devices.css'))
+
     def test_the_result_lists_have_their_own_names(self):
         js = (NEXT / 'next.js').read_text(encoding='utf-8')
         self.assertIn('class="vt-bands"', js); self.assertIn('class="pl-bands"', js)

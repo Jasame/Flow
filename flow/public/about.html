@@ -37,7 +37,9 @@
     </nav>
     <a class="btn small primary top-cta" href="/" data-tap="about-start">开始学</a>
   </div>
+<!--channel:beta-->
   <p class="beta-note" role="note"><b>内测版</b> 这里是语流的内测站，账号和数据与正式版分开。<a href="https://flowlang.cn/about">去正式版 flowlang.cn</a></p>
+<!--/channel:beta-->
 </header>
 
 <main id="main">
@@ -280,10 +282,10 @@
 <!-- ============ numbers ============ -->
 <section class="numbers" id="numbers" aria-label="语流里有什么">
   <div class="wrap num-grid">
-    <div class="num rv"><b data-count="252">252</b><span>篇精选短文</span><small>入门 A2 到高级 C1</small></div>
+    <div class="num rv"><b data-count="__TEXTS__">__TEXTS__</b><span>篇精选短文</span><small>入门 A2 到高级 C1</small></div>
     <div class="num rv" data-d="1"><b data-count="17">17</b><span>本词书</span><small>从中考背到 GRE</small></div>
     <div class="num rv" data-d="2"><b data-count="44">44</b><span>个语法点</span><small>连成一张知识图谱</small></div>
-    <div class="num rv" data-d="3"><b data-count="12">12</b><span>个口语情景</span><small>AI 陪你练</small></div>
+    <div class="num rv" data-d="3"><b data-count="12">12</b><span>个口语情景</span><small>从点咖啡到职场沟通</small></div>
     <div class="num rv" data-d="4"><b>8–15</b><span>分钟学完一篇</span><small>可以分两天学</small></div>
   </div>
 </section>
@@ -301,8 +303,8 @@
         <li class="step" data-step="0">
           <span class="step-no">01</span>
           <h3>听 <small lang="en">Listen</small></h3>
-          <p>先听一遍。精选材料用 AI 朗读（自然人声），正在读的词会亮起来。语速可以调慢；想练耳朵就「盲听」，只听不看原文。</p>
-          <ul class="ticks"><li>逐句复读、句后留时间跟说</li><li>跟读录音，和原声对比</li><li>听写：听到什么写什么</li></ul>
+          <p>先听一遍。精选材料有自然人声朗读，正在读的词会亮起来。语速可以调慢；想练耳朵就「盲听」，只听不看原文。</p>
+          <ul class="ticks"><li>逐句复读、句后留时间跟说</li><li>语速、每句几遍、句后停顿都能调</li><li>盲听：先听，不看原文</li></ul>
           <figure class="phone inline-phone"><div class="screen"><picture><source srcset="/about/listen-d.jpg" media="(prefers-color-scheme: dark)"><img src="/about/listen.jpg" alt="「听」这一步：播放全文、语速、复读设置和逐句原文" width="390" height="844" loading="lazy" decoding="async"></picture></div></figure>
         </li>
         <li class="step" data-step="1">
@@ -420,6 +422,10 @@
       <div class="mem-card rv" data-d="1"><h3>查过的词，自动提前</h3><p>在复习里的词，读文章时你又查了它，说明还不熟，语流会把它的复习提前。</p></div>
       <div class="mem-card rv" data-d="2"><h3>不会陷入复习死循环</h3><p>同一张卡一天错两次就留到明天；语法题错了下次换一道同类新题，连续答对两次就过关。</p></div>
     </div>
+    <div class="mem-cards two">
+      <div class="mem-card rv"><span class="mem-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10.5" r="1.6"/><path d="m4.5 17 4.5-4.2 3.5 3 3-2.6 4 3.8"/></svg></span><h3>每个词配一张图</h3><p>3,300 多个常用词配了插图，翻面后和单词详情里能看到，看一眼就记住。不想看，在「我的 → 使用习惯」里关掉；觉得哪张不合适，点图下面的「这张图不合适」告诉我们。</p></div>
+      <div class="mem-card rv" data-d="1"><span class="mem-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg></span><h3>单词页就能查词</h3><p>「单词」页最上面是查词框：打字出候选词，变形认回原形，拼错了给你近似的词，中文也能按意思找。词典里没有的词，点一下就请 AI 解释。</p></div>
+    </div>
   </div>
 </section>
 
@@ -429,7 +435,7 @@
     <header class="sec-head center rv">
       <p class="kicker">AI 陪练</p>
       <h2 id="aiTitle" class="title">敢开口、敢下笔，<br>说错了顺手帮你改。</h2>
-      <p class="sub">AI 参与的地方都标出来。下面的句子是演示用的示例。</p>
+      <p class="sub">下面的句子是演示用的示例。</p>
     </header>
     <div class="ai-grid">
       <article class="ai-card wide rv" id="aiFix">
@@ -594,102 +600,124 @@
       <h2 id="appsTitle" class="title">在哪儿都能学：<br>网页、安卓、电脑。</h2>
       <p class="sub">同一个账号，进度在每台设备上都一样。不想装，打开网页就能学；装了 App，桌面上一点就开，复习提醒交给系统通知。</p>
     </header>
-    <article class="app-card wide rv" data-app="web">
+    <!-- about.js appPick(): shows this device's card (网页版 when it cannot tell, or inside a 语流 App) and these buttons
+         switch to another; without the script the buttons stay hidden and every card is shown -->
+    <div class="app-pick rv" role="group" aria-label="选择你的设备" data-app-pick hidden>
+      <button type="button" class="app-tab" data-pick="web" aria-controls="app-web" aria-pressed="true">网页版</button><button type="button" class="app-tab" data-pick="android" aria-controls="app-android" aria-pressed="false">安卓</button><button type="button" class="app-tab" data-pick="windows" aria-controls="app-windows" aria-pressed="false">Windows</button><button type="button" class="app-tab" data-pick="mac" aria-controls="app-mac" aria-pressed="false">Mac</button><button type="button" class="app-tab" data-pick="linux" aria-controls="app-linux" aria-pressed="false">Linux</button><button type="button" class="app-tab" data-pick="harmony" aria-controls="app-harmony" aria-pressed="false">鸿蒙</button><button type="button" class="app-tab" data-pick="ios" aria-controls="app-ios" aria-pressed="false">iPhone、iPad</button>
+    </div>
+    <div class="app-list rv">
+    <article class="app-card wide" data-app="web" id="app-web">
       <figure class="app-shot"><div class="laptop"><div class="lid"><div class="screen"><picture><source srcset="/about/desk-d.jpg" media="(prefers-color-scheme: dark)"><img src="/about/desk.jpg" alt="电脑浏览器里的语流网页版" width="1280" height="800" loading="lazy" decoding="async"></picture></div></div><div class="base"></div></div></figure>
       <div class="app-body">
         <div class="app-head"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg></span><h3>网页版</h3><span class="app-chip ok">现在就能用</span></div>
         <p class="app-lead">手机、平板、电脑的浏览器打开 <b>flowlang.cn</b> 就能学，什么都不用装。iPhone 推荐 Safari，安卓和电脑推荐 Chrome 或 Edge。</p>
+        <div class="dl"><a class="btn primary" href="/" data-tap="about-start">打开网页版<span class="arr" aria-hidden="true">→</span></a></div>
         <h4>加到手机主屏幕，像 App 一样打开</h4>
         <ul class="app-steps">
-          <li><b>iPhone、iPad</b>：用 Safari 打开，点分享按钮，选「添加到主屏幕」，再点「添加」。</li>
-          <li><b>安卓</b>：出现「安装到桌面」就点它；没有的话点浏览器的 ⋮，选「添加到主屏幕」或「安装应用」。</li>
+          <li><b>iPhone、iPad</b>：Safari 里点分享按钮，选「添加到主屏幕」。</li>
+          <li><b>安卓</b>：点「安装到桌面」；没有的话点浏览器的 ⋮，选「添加到主屏幕」或「安装应用」。</li>
           <li><b>微信里</b>：先点右上角「···」，选「在浏览器打开」，再按上面做。</li>
         </ul>
-        <div class="dl"><a class="btn primary" href="/" data-tap="about-start">打开网页版<span class="arr" aria-hidden="true">→</span></a></div>
       </div>
     </article>
     <div class="app-grid">
-      <article class="app-card rv" data-app="android">
+      <article class="app-card" data-app="android" id="app-android">
         <figure class="app-shot"><div class="dev-frame tall"><img src="/about/app-android.jpg" alt="安卓 App：锁屏上的朗读控制，可以暂停、切上一句下一句" width="720" height="1600" loading="lazy" decoding="async"></div><figcaption>锁屏上的朗读控制</figcaption></figure>
         <div class="app-body">
           <div class="app-head"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10.5 18.5h3"/></svg></span><h3>安卓</h3><span class="app-chip soon" data-chip>即将开放</span></div>
-          <p class="app-lead">语流正式版网站的 App 外壳：打开的就是 flowlang.cn，用网站的账号。</p>
-          <ul class="app-perks"><li>放全文时可以锁屏，锁屏和通知栏上能暂停、切上一句下一句</li><li>复习提醒可以用 App 通知（第一次会问你允不允许通知）</li><li>有新版本时打开就会提示，点「下载」再点「更新」就换好</li></ul>
-          <h4>安装要点</h4>
-          <ol class="app-steps"><li>下载完点开安装包。在微信里打开这一页的话，先点右上角「···」，选「在浏览器打开」再下载。</li><li>第一次装会提示不允许安装此来源的应用：点「设置」，打开「允许从此来源安装应用」（有的手机叫「允许来自此来源的应用」或「安装未知应用」），返回点「安装」。</li><li>各品牌手机可能还会弹一次安全提示，按提示继续安装。鸿蒙 5 及以上（HarmonyOS NEXT）装不了安卓安装包。</li><li>第一次打开会先弹出「欢迎使用语流」：点书名能看《用户协议》和《隐私和数据》全文，点「同意」就能正常用；点「不同意」也能进基本模式先看看，不登录，进度只存在这台手机上。</li><li>已经装了 1.0.1 的：请在这里下载新版，手动装一次（会直接覆盖，登录和进度都还在）；以后有新版本，App 里会提示。</li></ol>
-          <p class="app-warn">手机可能提示「未知来源」或风险应用，因为语流还没上应用商店。只从 flowlang.cn 下载，下载后核对 SHA-256。</p>
-          <p class="app-perm"><b>要用的权限：</b>麦克风（跟读和口语录音）、通知（复习提醒），第一次用到时才会问；安装未知应用，只在你选择在 App 里装新版本时才要；装好就有、不会弹窗的：网络和网络状态、精确闹钟和开机后排回提醒（让提醒准点）、前台播放和保持唤醒（锁屏以后整篇朗读接着放）。</p>
+          <p class="app-lead">语流正式版网站的 App 外壳：打开的就是 flowlang.cn，用网站的账号。多了锁屏朗读控制和 App 通知的复习提醒。</p>
           <div class="dl" data-dl="android" data-name="安卓" data-plus="锁屏朗读和锁屏控制、App 通知的复习提醒" data-perm="麦克风（跟读和口语录音）、通知（复习提醒），第一次用到时才会问；安装未知应用，只在你选择在 App 里装新版本时才要；装好就有、不会弹窗的：网络和网络状态、精确闹钟和开机后排回提醒（让提醒准点）、前台播放和保持唤醒（锁屏以后整篇朗读接着放）。" data-risk="手机可能提示「未知来源」或风险应用，因为语流还没上应用商店。只从 flowlang.cn 下载，下载后核对 SHA-256。" data-extra="包名 cn.flowlang.app"><a class="btn primary dl-btn" data-tap="about-dl-android" aria-disabled="true">即将开放</a><p class="dl-needs">需要安卓 8.0 或更新</p><p class="dl-meta" hidden></p><details class="dl-sum" hidden><summary>核对安装包（SHA-256）</summary><code class="dl-hash"></code><p class="dl-cert" hidden>签名证书 SHA-256：<code></code></p></details></div>
+          <ol class="app-steps"><li>下载完点开安装包（在微信里先点「···」，选「在浏览器打开」再下载）。</li><li>提示不允许安装此来源的应用时，点「设置」，打开「允许从此来源安装应用」，返回点「安装」。</li></ol>
+          <details class="app-more"><summary>更多：安装提示、权限和安全</summary>
+            <ul class="app-perks"><li>放全文时可以锁屏，锁屏和通知栏上能暂停、切上一句下一句</li><li>复习提醒可以用 App 通知（第一次会问你允不允许通知）</li><li>有新版本时打开就会提示，点「下载」再点「更新」就换好</li></ul>
+            <ol class="app-steps"><li>「允许从此来源安装应用」有的手机叫「允许来自此来源的应用」或「安装未知应用」。各品牌手机可能还会弹一次安全提示，按提示继续安装。鸿蒙 5 及以上（HarmonyOS NEXT）装不了安卓安装包。</li><li>第一次打开会先弹出「欢迎使用语流」：点书名能看《用户协议》和《隐私和数据》全文，点「同意」就能正常用；点「不同意」也能进基本模式先看看，不登录，进度只存在这台手机上。</li><li data-upgrade="1.0.1" hidden>已经装了 1.0.1 的：请在这里下载新版，手动装一次（会直接覆盖，登录和进度都还在）；以后有新版本，App 里会提示。</li></ol>
+            <p class="app-warn">手机可能提示「未知来源」或风险应用，因为语流还没上应用商店。只从 flowlang.cn 下载，下载后核对 SHA-256。</p>
+            <p class="app-perm"><b>要用的权限：</b>麦克风（跟读和口语录音）、通知（复习提醒），第一次用到时才会问；安装未知应用，只在你选择在 App 里装新版本时才要；装好就有、不会弹窗的：网络和网络状态、精确闹钟和开机后排回提醒（让提醒准点）、前台播放和保持唤醒（锁屏以后整篇朗读接着放）。</p>
+          </details>
         </div>
       </article>
-      <article class="app-card rv" data-d="1" data-app="windows">
+      <article class="app-card" data-app="windows" id="app-windows">
         <figure class="app-shot"><div class="dev-frame wide"><img src="/about/app-windows.jpg" alt="Windows 上的语流 App：第一次打开的页面" width="1012" height="688" loading="lazy" decoding="async"></div></figure>
         <div class="app-body">
           <div class="app-head"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><h3>Windows</h3><span class="app-chip soon" data-chip>即将开放</span></div>
-          <p class="app-lead">语流正式版网站的 App 外壳：打开的就是 flowlang.cn，用网站的账号。</p>
-          <ul class="app-perks"><li>一个独立的窗口，账号和网页版是同一个</li><li>复习提醒用系统通知</li><li>从 0.1.1 起会自动更新</li></ul>
-          <h4>安装要点</h4>
-          <ol class="app-steps"><li>下载完打开安装程序。电脑上没有 WebView2 的话，安装时会自动从微软下载（要联网）。</li><li>如果出现「Windows 已保护你的电脑」，点「更多信息」，再点「仍要运行」。</li><li>已经装了 0.1.0 的：请在这里再下载安装一次新版，以后就会自动更新。</li></ol>
-          <p class="app-warn">这个安装包没有代码签名，Windows 可能提示「Windows 已保护你的电脑」，打开方法见安装要点。只从 flowlang.cn 下载，下载后核对 SHA-256。</p>
-          <p class="app-perm"><b>要用的权限：</b>通知（复习提醒，在「设置 → 系统 → 通知」里管）；跟读和口语录音时用麦克风，要在「设置 → 隐私和安全性 → 麦克风」里允许桌面应用访问。</p>
-          <div class="dl" data-dl="windows" data-name="Windows" data-plus="系统通知的复习提醒和自动更新" data-perm="通知（复习提醒，在「设置 → 系统 → 通知」里管）；跟读和口语录音时用麦克风，要在「设置 → 隐私和安全性 → 麦克风」里允许桌面应用访问。" data-risk="这个安装包没有代码签名，Windows 可能提示「Windows 已保护你的电脑」，打开方法见安装要点。只从 flowlang.cn 下载，下载后核对 SHA-256。"><a class="btn primary dl-btn" data-tap="about-dl-windows" aria-disabled="true">即将开放</a><p class="dl-needs">需要 Windows 10 或 11（64 位）</p><p class="dl-meta" hidden></p><details class="dl-sum" hidden><summary>核对安装包（SHA-256）</summary><code class="dl-hash"></code><p class="dl-cert" hidden>签名证书 SHA-256：<code></code></p></details></div>
+          <p class="app-lead">语流正式版网站的 App 外壳：打开的就是 flowlang.cn，用网站的账号。多了独立窗口、系统通知的复习提醒和自动更新。</p>
+          <div class="dl" data-dl="windows" data-name="Windows" data-plus="系统通知的复习提醒和自动更新" data-perm="通知（复习提醒，在「设置 → 系统 → 通知」里管）；跟读和口语录音时用麦克风，要在「设置 → 隐私和安全性 → 麦克风」里允许桌面应用访问。" data-risk="这个安装包没有代码签名，Windows 可能提示「Windows 已保护你的电脑」：点「更多信息」，再点「仍要运行」。只从 flowlang.cn 下载，下载后核对 SHA-256。"><a class="btn primary dl-btn" data-tap="about-dl-windows" aria-disabled="true">即将开放</a><p class="dl-needs">需要 Windows 10 或 11（64 位）</p><p class="dl-meta" hidden></p><details class="dl-sum" hidden><summary>核对安装包（SHA-256）</summary><code class="dl-hash"></code><p class="dl-cert" hidden>签名证书 SHA-256：<code></code></p></details></div>
+          <ol class="app-steps"><li>下载完打开安装程序（没有 WebView2 的话会自动从微软下载，要联网）。</li><li>出现「Windows 已保护你的电脑」时，点「更多信息」，再点「仍要运行」。</li></ol>
+          <details class="app-more"><summary>更多：安装提示、权限和安全</summary>
+            <ul class="app-perks"><li>一个独立的窗口，账号和网页版是同一个</li><li>复习提醒用系统通知</li><li>从 0.1.1 起会自动更新</li></ul>
+            <ol class="app-steps"><li data-upgrade="0.1.0" hidden>已经装了 0.1.0 的：请在这里再下载安装一次新版，以后就会自动更新。</li></ol>
+            <p class="app-warn">这个安装包没有代码签名，Windows 可能提示「Windows 已保护你的电脑」，打开方法见上面第 2 步。只从 flowlang.cn 下载，下载后核对 SHA-256。</p>
+            <p class="app-perm"><b>要用的权限：</b>通知（复习提醒，在「设置 → 系统 → 通知」里管）；跟读和口语录音时用麦克风，要在「设置 → 隐私和安全性 → 麦克风」里允许桌面应用访问。</p>
+          </details>
         </div>
       </article>
-      <article class="app-card rv" data-app="mac">
+      <article class="app-card" data-app="mac" id="app-mac">
         <figure class="app-shot"><div class="dev-frame wide"><img src="/about/app-mac.jpg" alt="Mac 上的语流 App：放全文时一句一句亮起" width="1180" height="820" loading="lazy" decoding="async"></div></figure>
         <div class="app-body">
           <div class="app-head"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="11" rx="2"/><path d="M2 19h20l-1.5-4h-17z"/></svg></span><h3>Mac</h3><span class="app-chip soon" data-chip>即将开放</span></div>
-          <p class="app-lead">语流正式版网站的 App 外壳：打开的就是 flowlang.cn，用网站的账号。</p>
-          <ul class="app-perks"><li>能用键盘媒体键控制朗读</li><li>复习提醒用系统通知，App 关着也会提醒</li><li>从 0.1.1 起会自动更新：在后台下载新版本，关掉语流时装上，下次打开就是新版</li></ul>
-          <h4>安装要点</h4>
-          <ol class="app-steps"><li>打开下载的文件，把「语流」拖进「应用程序」，以后从「应用程序」里打开。直接在下载的文件里打开的话，自动更新装不上。</li><li>双击打开会被拦下，提示「未打开“语流”」时点「完成」。到「系统设置 → 隐私与安全性」，在「安全性」里找到「已阻止“语流”以保护 Mac。」，点旁边的「仍要打开」，再确认一次，输入 Mac 的密码或按指纹。macOS 14 及更早，也可以按住 Control 点按「语流」，选「打开」。</li><li>已经装了 0.1.0 的：请在这里再下载安装一次新版，以后就会自动更新。</li></ol>
-          <p class="app-warn">这个安装包没有 Apple 签名，第一次打开会被 Mac 拦下（提示「未打开“语流”」，较早的系统写「无法验证开发者」），打开方法见安装要点。只从 flowlang.cn 下载，下载后核对 SHA-256。</p>
-          <p class="app-perm"><b>要用的权限：</b>通知（复习提醒，第一次打开提醒时系统问一次）；跟读和口语录音时会请求麦克风权限。</p>
-          <div class="dl" data-dl="mac" data-name="Mac" data-plus="键盘媒体键控制朗读、系统通知的复习提醒和自动更新" data-perm="通知（复习提醒，第一次打开提醒时系统问一次）；跟读和口语录音时会请求麦克风权限。" data-risk="这个安装包没有 Apple 签名，第一次打开会被 Mac 拦下（提示「未打开“语流”」，较早的系统写「无法验证开发者」），打开方法见安装要点。只从 flowlang.cn 下载，下载后核对 SHA-256。"><a class="btn primary dl-btn" data-tap="about-dl-mac" aria-disabled="true">即将开放</a><p class="dl-needs">需要 macOS 11 或更新，Apple 芯片和 Intel 芯片的 Mac 都可以安装</p><p class="dl-meta" hidden></p><details class="dl-sum" hidden><summary>核对安装包（SHA-256）</summary><code class="dl-hash"></code><p class="dl-cert" hidden>签名证书 SHA-256：<code></code></p></details></div>
+          <p class="app-lead">语流正式版网站的 App 外壳：打开的就是 flowlang.cn，用网站的账号。多了键盘媒体键控制朗读、系统通知的复习提醒和自动更新。</p>
+          <div class="dl" data-dl="mac" data-name="Mac" data-plus="键盘媒体键控制朗读、系统通知的复习提醒和自动更新" data-perm="通知（复习提醒，第一次打开提醒时系统问一次）；跟读和口语录音时会请求麦克风权限。" data-risk="这个安装包没有 Apple 签名，第一次打开会被 Mac 拦下（提示「未打开“语流”」，较早的系统写「无法验证开发者」）：到「系统设置 → 隐私与安全性」点「仍要打开」。只从 flowlang.cn 下载，下载后核对 SHA-256。"><a class="btn primary dl-btn" data-tap="about-dl-mac" aria-disabled="true">即将开放</a><p class="dl-needs">需要 macOS 11 或更新，Apple 芯片和 Intel 芯片的 Mac 都可以安装</p><p class="dl-meta" hidden></p><details class="dl-sum" hidden><summary>核对安装包（SHA-256）</summary><code class="dl-hash"></code><p class="dl-cert" hidden>签名证书 SHA-256：<code></code></p></details></div>
+          <ol class="app-steps"><li>打开下载的文件，把「语流」拖进「应用程序」，以后从「应用程序」里打开（自动更新才装得上）。</li><li>第一次打开被拦下时，到「系统设置 → 隐私与安全性」点「仍要打开」。</li></ol>
+          <details class="app-more"><summary>更多：安装提示、权限和安全</summary>
+            <ul class="app-perks"><li>能用键盘媒体键控制朗读</li><li>复习提醒用系统通知，App 关着也会提醒</li><li>从 0.1.1 起会自动更新：在后台下载新版本，关掉语流时装上，下次打开就是新版</li></ul>
+            <ol class="app-steps"><li>双击打开会被拦下，提示「未打开“语流”」时点「完成」。到「系统设置 → 隐私与安全性」，在「安全性」里找到「已阻止“语流”以保护 Mac。」，点旁边的「仍要打开」，再确认一次，输入 Mac 的密码或按指纹。macOS 14 及更早，也可以按住 Control 点按「语流」，选「打开」。</li><li data-upgrade="0.1.0" hidden>已经装了 0.1.0 的：请在这里再下载安装一次新版，以后就会自动更新。</li></ol>
+            <p class="app-warn">这个安装包没有 Apple 签名，第一次打开会被 Mac 拦下（提示「未打开“语流”」，较早的系统写「无法验证开发者」），打开方法见上面。只从 flowlang.cn 下载，下载后核对 SHA-256。</p>
+            <p class="app-perm"><b>要用的权限：</b>通知（复习提醒，第一次打开提醒时系统问一次）；跟读和口语录音时会请求麦克风权限。</p>
+          </details>
         </div>
       </article>
-      <article class="app-card rv" data-d="1" data-app="linux">
+      <article class="app-card" data-app="linux" id="app-linux">
         <figure class="app-shot"><div class="dev-frame wide"><img src="/about/app-linux.jpg" alt="Linux 上的语流 App：第一次打开的页面" width="1128" height="800" loading="lazy" decoding="async"></div></figure>
         <div class="app-body">
-          <div class="app-head"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 2.5L7 14M12 14h5"/></svg></span><h3>Linux</h3><span class="app-chip dev">测试版</span></div>
-          <p class="app-lead">Linux 电脑版，还在测试，欢迎试用和反馈。打开的就是 flowlang.cn，用网站的账号。</p>
-          <ul class="app-perks"><li>一个独立的窗口，账号和网页版是同一个</li><li>复习提醒用桌面的通知，只在语流开着时弹（关掉窗口后默认留在托盘里）</li><li>测试版：AppImage 会自动更新；deb 有新版本要自己来下载</li></ul>
-          <h4>安装要点</h4>
-          <ol class="app-steps"><li><b>AppImage</b>（各种发行版都能用）：在终端运行 <code lang="en">chmod +x</code> 加文件名，再运行它。Ubuntu 22.04 及以后提示缺 FUSE 时，先运行 <code lang="en">sudo apt install libfuse2</code>。</li><li><b>deb</b>（Ubuntu 22.04+、Debian 12+、Linux Mint 21+、深度、统信 UOS、麒麟）：在终端运行 <code lang="en">sudo apt install ./</code> 加文件名，装好后在应用菜单里找「语流」。</li><li>只有 64 位（x86_64），没有 ARM 版和 rpm 包；Fedora、openSUSE、Arch 等请用 AppImage。遇到问题见指南「下载安装 App」的 Linux 一节。</li></ol>
-          <p class="app-warn">这是测试版，还没有签名；真机上的录音、托盘和通知还在请同学试。缺解码器时有录音的文章改用 AI 朗读，装 gstreamer1.0-libav 就能放录音（AppImage 自带解码器）。只从 flowlang.cn 下载，下载后核对 SHA-256。</p>
-          <p class="app-perm"><b>要用的权限：</b>通知：在语流里点「到点用 App 通知提醒」就开了，由桌面的通知服务弹出；麦克风只给语流自己的网站用，各桌面会不会再弹窗问不一样。</p>
+          <div class="app-head"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 2.5L7 14M12 14h5"/></svg></span><h3>Linux</h3><span class="app-chip soon" data-chip="测试版 · 可以下载">测试版 · 即将开放</span></div>
+          <p class="app-lead">Linux 电脑版，还在测试，欢迎试用和反馈。打开的就是 flowlang.cn，用网站的账号；只有 64 位（x86_64）。</p>
           <div class="dl" data-dl="linux-appimage" data-name="Linux · AppImage" data-plus="桌面通知的复习提醒" data-perm="通知：在语流里点「到点用 App 通知提醒」就开了，由桌面的通知服务弹出；麦克风只给语流自己的网站用，各桌面会不会再弹窗问不一样。" data-risk="这是测试版，还没有签名；真机上的录音、托盘和通知还在请同学试。缺解码器时有录音的文章改用 AI 朗读，装 gstreamer1.0-libav 就能放录音（AppImage 自带解码器）。只从 flowlang.cn 下载，下载后核对 SHA-256。" data-label="下载 AppImage"><a class="btn primary dl-btn" data-tap="about-dl-linux-appimage" aria-disabled="true">AppImage（即将开放）</a><p class="dl-needs" hidden>需要 64 位（x86_64）的 Linux 桌面</p><p class="dl-meta" hidden></p><details class="dl-sum" hidden><summary>核对安装包（SHA-256）</summary><code class="dl-hash"></code><p class="dl-cert" hidden>签名证书 SHA-256：<code></code></p></details></div>          <div class="dl" data-dl="linux-deb" data-name="Linux · deb" data-plus="桌面通知的复习提醒" data-perm="通知：在语流里点「到点用 App 通知提醒」就开了，由桌面的通知服务弹出；麦克风只给语流自己的网站用，各桌面会不会再弹窗问不一样。" data-risk="这是测试版，还没有签名；真机上的录音、托盘和通知还在请同学试。缺解码器时有录音的文章改用 AI 朗读，装 gstreamer1.0-libav 就能放录音（AppImage 自带解码器）。只从 flowlang.cn 下载，下载后核对 SHA-256。" data-label="下载 deb"><a class="btn primary dl-btn" data-tap="about-dl-linux-deb" aria-disabled="true">deb（即将开放）</a><p class="dl-needs">需要 64 位（x86_64）的 Linux 桌面</p><p class="dl-meta" hidden></p><details class="dl-sum" hidden><summary>核对安装包（SHA-256）</summary><code class="dl-hash"></code><p class="dl-cert" hidden>签名证书 SHA-256：<code></code></p></details></div>
+          <ol class="app-steps"><li><b>AppImage</b>（各种发行版）：终端里运行 <code lang="en">chmod +x</code> 加文件名，再运行它。</li><li><b>deb</b>（Ubuntu、Debian、Mint、深度、统信、麒麟）：终端里运行 <code lang="en">sudo apt install ./</code> 加文件名。</li></ol>
+          <details class="app-more"><summary>更多：安装提示、权限和安全</summary>
+            <ul class="app-perks"><li>一个独立的窗口，账号和网页版是同一个</li><li>复习提醒用桌面的通知，只在语流开着时弹（关掉窗口后默认留在托盘里）</li><li>测试版：AppImage 会自动更新；deb 有新版本要自己来下载</li></ul>
+            <ol class="app-steps"><li><b>AppImage</b>：Ubuntu 22.04 及以后提示缺 FUSE 时，先运行 <code lang="en">sudo apt install libfuse2</code>。</li><li><b>deb</b>：要 Ubuntu 22.04+、Debian 12+、Linux Mint 21+、深度、统信 UOS 或麒麟；装好后在应用菜单里找「语流」。</li><li>没有 ARM 版和 rpm 包；Fedora、openSUSE、Arch 等请用 AppImage。遇到问题见指南「下载安装 App」的 Linux 一节。</li></ol>
+            <p class="app-warn">这是测试版，还没有签名；真机上的录音、托盘和通知还在请同学试。缺解码器时有录音的文章改用 AI 朗读，装 gstreamer1.0-libav 就能放录音（AppImage 自带解码器）。只从 flowlang.cn 下载，下载后核对 SHA-256。</p>
+            <p class="app-perm"><b>要用的权限：</b>通知：在语流里点「到点用 App 通知提醒」就开了，由桌面的通知服务弹出；麦克风只给语流自己的网站用，各桌面会不会再弹窗问不一样。</p>
+          </details>
         </div>
       </article>
-      <article class="app-card wide harmony rv" data-app="harmony">
+      <article class="app-card wide harmony" data-app="harmony" id="app-harmony">
         <figure class="app-shot"><div class="dev-frame tall"><img src="/about/app-harmony.jpg" alt="鸿蒙版语流：锁屏上显示正在朗读的文章和第几句，可以暂停、切句" width="720" height="1217" loading="lazy" decoding="async"></div><figcaption>锁屏上看得到读到第几句，可以暂停</figcaption></figure>
         <div class="app-body">
           <div class="app-head"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><circle cx="12" cy="18" r="1.2"/></svg></span><h3>鸿蒙</h3><span class="app-chip dev">内测中</span></div>
-          <p class="app-lead">鸿蒙版 App（HarmonyOS 5.0 及以上）还在内测。打开的就是 flowlang.cn，用网站的账号。</p>
-          <ul class="app-perks"><li>锁屏上看得到读到第几句，可以暂停、继续、切上一句下一句</li><li>复习提醒发到邮箱，也可以加到手机日历</li><li>跟网页版 flowlang.cn 同一个账号，进度是同一份</li></ul>
+          <p class="app-lead">鸿蒙版 App（HarmonyOS 5.0 及以上）还在内测。打开的就是 flowlang.cn，用网站的账号，进度和网页版是同一份；锁屏上看得到读到第几句，可以暂停、切句。</p>
 <!--channel:prod-->
           <h4>现在就能用</h4>
           <ol class="app-steps"><li>用鸿蒙手机的浏览器打开 <b>flowlang.cn</b> 就能学，什么都不用装。</li><li>华为浏览器点底部的 ≡，选「添加到桌面」，以后从桌面一点就开。</li></ol>
           <h4>想参加内测</h4>
           <ol class="app-steps"><li>登录后在「我的 → 帮助 → 问题反馈」里选「其他」，写上「申请鸿蒙内测」和手机型号，我们会联系你。</li></ol>
           <div class="dl"><a class="btn primary" href="/#/feedback" data-tap="about-harmony-apply">去问题反馈</a></div>
+          <details class="app-more"><summary>更多：App 多了什么</summary>
+            <ul class="app-perks"><li>锁屏上看得到读到第几句，可以暂停、继续、切上一句下一句</li><li>复习提醒发到邮箱，也可以加到手机日历</li><li>跟网页版 flowlang.cn 同一个账号，进度是同一份</li></ul>
+          </details>
 <!--/channel:prod-->
 <!--channel:beta-->
-          <h4>怎么装（两步）</h4>
-          <ol class="app-steps"><li>用 HarmonyOS 5.0 及以上的华为手机，在华为应用市场搜「AppTest」（华为的测试版应用平台）装好，用华为账号登录。</li><li>在 AppTest 里输入下面的邀请码，下载语流；以后有新版本，也在 AppTest 里更新，开了自动更新会自己更新。</li></ol>
-          <p class="app-warn">装好的鸿蒙 App 是正式版语流：请用 flowlang.cn 的账号登录（和内测版账号不通），没有的话在 App 里注册一个。这是测试版：每个测试版装好后最多能用 90 天，到期前会有新版本，在 AppTest 里更新就行。邀请码每月更新，过期了回这一页看新的。AppTest 不能在未成年模式下使用。</p>
-          <p class="app-perm"><b>要用的权限：</b>麦克风，只在跟读和口语练习时用，第一次录音会问你。第一次打开会先问你同不同意《用户协议》和《隐私和数据》，不同意也能用基本模式。</p>
           <div class="dl" data-harmony><p class="hm-code" hidden><span>邀请码</span><code></code><button type="button" class="btn ghost hm-copy" data-tap="about-harmony-copy">复制</button></p><a class="btn primary dl-btn" data-tap="about-harmony-join" aria-disabled="true">即将开放</a><p class="dl-needs">需要 HarmonyOS 5.0 及以上</p></div>
+          <h4>怎么装（两步）</h4>
+          <ol class="app-steps"><li>用 HarmonyOS 5.0 及以上的华为手机，在华为应用市场搜「AppTest」（华为的测试版应用平台）装好，用华为账号登录。</li><li>在 AppTest 里输入上面的邀请码，下载语流；以后有新版本，也在 AppTest 里更新，开了自动更新会自己更新。</li></ol>
+          <details class="app-more"><summary>更多：账号、有效期和权限</summary>
+            <ul class="app-perks"><li>锁屏上看得到读到第几句，可以暂停、继续、切上一句下一句</li><li>复习提醒发到邮箱，也可以加到手机日历</li><li>跟网页版 flowlang.cn 同一个账号，进度是同一份</li></ul>
+            <p class="app-warn">装好的鸿蒙 App 是正式版语流：请用 flowlang.cn 的账号登录（和内测版账号不通），没有的话在 App 里注册一个。这是测试版：每个测试版装好后最多能用 90 天，到期前会有新版本，在 AppTest 里更新就行。邀请码每月更新，过期了回这一页看新的。AppTest 不能在未成年模式下使用。</p>
+            <p class="app-perm"><b>要用的权限：</b>麦克风，只在跟读和口语练习时用，第一次录音会问你。第一次打开会先问你同不同意《用户协议》和《隐私和数据》，不同意也能用基本模式。</p>
+          </details>
 <!--/channel:beta-->
         </div>
       </article>
-      <article class="app-card wide ios rv" data-app="ios">
+      <article class="app-card wide ios" data-app="ios" id="app-ios">
         <div class="app-body">
           <div class="app-head"><span class="ti" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3.5"/><path d="M10 5h4"/></svg></span><h3>iPhone、iPad</h3><span class="app-chip dev">开发中</span></div>
-          <p class="app-lead">App 正在开发，还不能下载：要先有付费的 Apple 开发者账号，才能装到别人的手机上。下面是开发中的样子（模拟器截图，数字是示例）。现在请用 Safari 打开 flowlang.cn，点分享按钮，选「添加到主屏幕」：从桌面一点就开，全屏显示，听过的音频会存下来。</p>
-        </div>
+          <p class="app-lead">App 正在开发，还不能下载：要先有付费的 Apple 开发者账号，才能装到别人的手机上。现在请用 Safari 打开 flowlang.cn，点分享按钮，选「添加到主屏幕」：从桌面一点就开，全屏显示，听过的音频会存下来。</p>
+          <details class="app-more"><summary>看看开发中的样子（模拟器截图，数字是示例）</summary>
         <div class="ios-shots"><figure class="ios-shot"><div class="dev-frame tall"><img src="/about/ios-island.jpg" alt="iPhone App 开发中：复习单词时，灵动岛上看得到进度（在设置里打开，默认关）" width="600" height="1305" loading="lazy" decoding="async"></div><figcaption>复习单词时，灵动岛上看得到进度（在设置里打开，默认关）</figcaption></figure><figure class="ios-shot"><div class="dev-frame tall"><img src="/about/ios-widget.jpg" alt="iPhone App 开发中：主屏小组件：今天要复习几个词，还有今日好句" width="600" height="1305" loading="lazy" decoding="async"></div><figcaption>主屏小组件：今天要复习几个词，还有今日好句</figcaption></figure><figure class="ios-shot"><div class="dev-frame tall"><img src="/about/ios-control.jpg" alt="iPhone App 开发中：控制中心里的两个按钮：开始复习、今天的学习" width="600" height="1305" loading="lazy" decoding="async"></div><figcaption>控制中心里的两个按钮：开始复习、今天的学习</figcaption></figure><figure class="ios-shot"><div class="dev-frame tall"><img src="/about/ios-features.jpg" alt="iPhone App 开发中：「iOS 专属功能」设置：锁屏听读、手感和省电、不打开 App 也能学" width="600" height="1305" loading="lazy" decoding="async"></div><figcaption>「iOS 专属功能」设置：锁屏听读、手感和省电、不打开 App 也能学</figcaption></figure></div>
+          </details>
+        </div>
       </article>
+    </div>
     </div>
     <p class="apps-note rv">开发运营者：语流 Flow 开发者。有问题请在「我的 → 帮助 → 问题反馈」里告诉我们，或写信到 i@jasa.hk。App 和网页版用同一个账号，个人信息的处理见<a href="/#/guide/privacy">隐私说明</a>，收集了哪些、交给了谁，见<a href="/#/guide/info-list">个人信息收集清单</a>和<a href="/#/guide/sharing-list">第三方信息共享清单</a>。安装包只从 flowlang.cn 下载；不想用了直接卸载，学习记录还在账号里，要连账号一起删掉，见<a href="/#/guide/delete-account">怎么注销账号</a>。</p>
   </div>
@@ -722,7 +750,7 @@
       <article class="who-card rv"><span class="who-k">中学生</span><h3>备中考、高考</h3><p>中考、高考词汇和限时练习；从入门（A2）的短文读起，语法一个点一个点点亮。</p></article>
       <article class="who-card rv" data-d="1"><span class="who-k">大学生</span><h3>四六级、考研</h3><p>四级、六级、考研词汇和限时练习；不占整块时间，课间就能学一篇。</p></article>
       <article class="who-card rv" data-d="2"><span class="who-k">英语专业</span><h3>专四、专八</h3><p>按大纲词汇量自编的专四、专八词书和限时练习；高级（C1）的文章和写作批改。</p></article>
-      <article class="who-card rv" data-d="3"><span class="who-k">准备出国</span><h3>雅思、托福、GRE</h3><p>出国考试词汇；口语情景从租房、看医生到求职面试。</p></article>
+      <article class="who-card rv" data-d="3"><span class="who-k">准备出国</span><h3>雅思、托福、GRE</h3><p>出国考试词汇；雅思口语练习有 20 个话题、30 张题卡；口语情景从租房、看医生到求职面试。</p></article>
       <article class="who-card rv" data-d="4"><span class="who-k">上班族</span><h3>把英语捡起来</h3><p>商务英语词汇和职场沟通话题；地铁上用手机学，没网也行。</p></article>
     </div>
     <p class="honest rv"><b>也说清楚语流做不到的：</b>这里没有真人老师上课，也不是刷真题的题库。它帮你的是每天读一点、听一点、用一点，把英语慢慢变成自己的。</p>
@@ -734,11 +762,11 @@
   <div class="wrap trust-grid">
     <header class="sec-head rv">
       <p class="kicker">内容从哪来</p>
-      <h2 id="trustTitle" class="title">每一篇写着出处，<br>AI 参与的地方都标出来。</h2>
+      <h2 id="trustTitle" class="title">每一篇写着出处，<br>你的数据归你自己。</h2>
     </header>
     <dl class="trust-list">
-      <div class="rv"><dt>精选材料</dt><dd>Flow 编辑部按写作规范原创，AI 辅助编写：只写广为人知的常识，不写具体的统计数字、年份和在世的真人；每道理解题的答案都能在原文里找到依据，发布前由程序逐篇检查。</dd></div>
-      <div class="rv" data-d="1"><dt>今日一读</dt><dd>AI 写的英语原创短文（AI 生成），每天一篇；话题是科普、生活、文化、学习方法和节日；不联网检索，不写新闻、时政和真实人物，发布前先查一遍、再让 AI 自查一遍。原来的今日热点（AI 改写新闻）从 2026 年 11 月 25 日起停了。</dd></div>
+      <div class="rv"><dt>精选材料</dt><dd>Flow 编辑部按写作规范原创：只写广为人知的常识，不写具体的统计数字、年份和在世的真人；每道理解题的答案都能在原文里找到依据，发布前由程序逐篇检查。</dd></div>
+      <div class="rv" data-d="1"><dt>今日一读</dt><dd>每天一篇英语原创短文；话题是科普、生活、文化、学习方法和节日；不联网检索，不写新闻、时政和真实人物，发布前先检查过。</dd></div>
       <div class="rv" data-d="2"><dt>词书</dt><dd>专四、专八词书按考试大纲的词汇量要求自编，不是官方词表；取自公开词表的词书写明了来源和许可，每本都能点开看「这份词书怎么来的」。</dd></div>
       <div class="rv" data-d="3"><dt>你的数据</dt><dd>导入的文章只有你自己看得到；学习记录随时可以导出，也可以注销账号、全部删除。</dd></div>
     </dl>
@@ -761,7 +789,7 @@
       <details class="qa rv"><summary>在微信里能用吗？</summary><div class="qa-a"><p>能直接打开学，全文朗读、单词发音和例句都能听。一部分声音用的是浏览器自带的朗读（比如 AI 的回复和口语情景），安卓手机的微信里没有这个功能；在微信里也不能放到桌面。按页面提示点右上角「···」，选「在浏览器打开」就都有了。</p></div></details>
       <details class="qa rv"><summary>换了手机或电脑，进度还在吗？</summary><div class="qa-a"><p>在。进度保存在你的账号里，用同一个账号登录就行。</p></div></details>
       <details class="qa rv"><summary>能把单词导到 Excel 或 Anki 吗？</summary><div class="qa-a"><p>能。到「我的」→「导出我的数据」，选「单词本 · Excel 表格」或「单词本 · 导入 Anki」。</p></div></details>
-      <details class="qa rv"><summary>材料的内容准确吗？</summary><div class="qa-a"><p>每篇材料标题下都写着来源和 AI 标签。精选材料由 Flow 编辑部按写作规范原创、AI 辅助编写，只写常识；今日一读是 AI 写的原创短文，不写新闻，没有人逐篇读过。原来的今日热点（AI 改写新闻）从 2026 年 11 月 25 日起停了。</p></div></details>
+      <details class="qa rv"><summary>材料的内容准确吗？</summary><div class="qa-a"><p>每篇材料标题下都写着来源。精选材料由 Flow 编辑部按写作规范原创，只写常识，每道理解题的答案都能在原文里找到；今日一读是原创短文，不写新闻和真实人物，没有人逐篇读过。</p></div></details>
     </div>
     <p class="faq-more rv">还有问题？<a href="/#/guide">操作指南</a>把每个页面都讲到了，也可以<a href="/guide.pdf">下载 PDF</a>。</p>
   </div>
@@ -792,7 +820,7 @@
     <nav class="foot-nav" aria-label="更多">
       <a href="/">开始学</a><a href="/#/guide">操作指南</a><a href="/guide.pdf">PDF 版指南</a><a href="/survey">匿名问卷</a><a href="/#/feedback">问题反馈</a><a href="/#/guide/privacy">隐私说明</a>
     </nav>
-    <p class="foot-note">文章由 Flow 编辑部原创，AI 辅助编写。专四、专八词书按大纲词汇量自编，不是官方词表；考试练习为原创练习题，不是真题。</p>
+    <p class="foot-note">文章由 Flow 编辑部原创。专四、专八词书按大纲词汇量自编，不是官方词表；考试练习为原创练习题，不是真题。</p>
   </div>
 </footer>
 </body>

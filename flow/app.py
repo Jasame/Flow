@@ -166,14 +166,15 @@ def shell_file(name):
   m=json.loads(body);m.update(name='语流 Flow 内测版',short_name='语流内测')
   for i in m.get('icons',[])+[x for c in m.get('shortcuts',[]) for x in c.get('icons',[])]:i['src']=i['src'].replace('.png','-beta.png')
   return json.dumps(m,ensure_ascii=False,indent=1).encode()
- if name=='about.html':return beta_icons(about_parts(body.replace(b'__ABOUT__',asset_version(ABOUT_ASSETS).encode()).replace(b'__CHANNEL__',CHANNEL.encode()).replace(b'__FILM__',about_film().encode())))
+ if name=='about.html':return beta_icons(about_parts(body.replace(b'__ABOUT__',asset_version(ABOUT_ASSETS).encode()).replace(b'__CHANNEL__',CHANNEL.encode()).replace(b'__FILM__',about_film().encode()).replace(b'__TEXTS__',about_texts().encode())))
  if name not in ('next.html','sw.js'):return body
  body=body.replace(b'__ASSET__',asset_version().encode()).replace(b'__CHANNEL__',CHANNEL.encode())
  return beta_icons(body) if name=='next.html' else body
 def about_parts(page):
  """认识语流 is one page for both sites; a part between <!--channel:beta--> and <!--/channel:beta--> goes to the 内测版 only
- and one in <!--channel:prod--> to 语流 only, the other site never gets it (not even hidden). So far the 鸿蒙 card:
- 语流 says the app is in 内测 and how to ask to join; the 内测版 has the AppTest steps and asks
+ and one in <!--channel:prod--> to 语流 only, the other site never gets it (not even hidden: no reader, screen reader or
+ search snippet of 语流's page meets the 内测版's words). So far the line under the top bar (这里是语流的内测站 … 去正式版,
+ which goes to the same page on flowlang.cn) and the 鸿蒙 card: 语流 says the app is in 内测 and how to ask to join; the 内测版 has the AppTest steps and asks
  /api/next/harmony-test for the invite code (or link), which only someone signed in to the 内测版 gets (只发同学, 2026-11-26)."""
  other=b'prod' if CHANNEL=='beta' else b'beta'
  page=__import__('re').sub(rb'<!--channel:'+other+rb'-->.*?<!--/channel:'+other+rb'-->\n?',b'',page,flags=__import__('re').S)
@@ -218,6 +219,18 @@ def about_film():
   if ar.is_bailian(ar.route('next-dialog')):got.append('fast')
  except Exception:pass  # noqa: BLE001
  _FILM.update(at=time.time(),v=' '.join(got));return _FILM['v']
+_TEXTS={'at':0.0,'v':''}
+def about_texts():
+ """How many 精选 texts the site offers (next_service.featured, serial episodes included, none an operator took off the
+ lists), for 认识语流's 「N 篇精选短文」: new ones come every week, so the page asks rather than keeping a number that goes
+ stale. Asked again after ten minutes; when it cannot be read, the last figure, or '200+' (the corpus only grows)."""
+ if time.time()-_TEXTS['at']<600 and _TEXTS['v']:return _TEXTS['v']
+ try:
+  nx=__import__('next_service')
+  with db() as c:n=sum(1 for _,p in nx._public_packs(c) if nx.featured(p))
+  v=str(n) if n else _TEXTS['v'] or '200+'
+ except Exception:v=_TEXTS['v'] or '200+'  # noqa: BLE001 - a rounder figure rather than no page
+ _TEXTS.update(at=time.time(),v=v);return v
 def asset_version(names=('next.js','next.css')):
  """The content version of next.js and next.css (10 hex digits), or of the files named; recomputed when one changes."""
  key=tuple((ROOT/'public'/n).stat().st_mtime_ns for n in names)
@@ -239,8 +252,9 @@ def session_info(u):
  # teacher: a 老师账号 (teacher_service): its home is the teacher page, it makes classes and never joins one.
  # paths: 路径 × 场景 第一期 on (the 内测版 only; next_service.phase1); the page reads it as phase1On().
  # ielts: 雅思备考 on (the 内测版 only; next_service.ielts); the page reads it as ieltsOn().
- # word_img: 单词插图 on (the 内测版 only; vocab_service.images_on); the page reads it as picOn() with the learner's switch.
- return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'word_img':__import__('vocab_service').images_on(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
+ # word_img: 单词插图 on (both sites; vocab_service.images_on); the page reads it as picOn() with the learner's switch.
+ # word_anim: 单词动画 too (the 内测版; vocab_service.anim_on): the switch reads 单词插图和动画.
+ return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'word_img':__import__('vocab_service').images_on(),'word_anim':__import__('vocab_service').anim_on(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
 def verify(p,stored): return hmac.compare_digest(password(p,stored.split(':')[0]),stored)
 def topics(c):
  out=[]
@@ -368,7 +382,7 @@ class Handler(BaseHTTPRequestHandler):
    except ValueError:pass
   self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
  def send_word_image(self,path):
-  # /img/words/<512|thumb>/<word>.webp?v=<hash>: 单词插图 (vocab_service; the 内测版). The picture carries no visible
+  # /img/words/<512|thumb>/<word>.webp?v=<hash>: 单词插图 (vocab_service; both sites). The picture carries no visible
   # mark; its file carries the AIGC XMP; the header says it too, as for the word audio. The hash changes with the
   # picture, so a URL with it is kept for a year.
   parts=path.split('/');f=None
@@ -380,6 +394,23 @@ class Handler(BaseHTTPRequestHandler):
   body=f.read_bytes();self.send_response(200);self.headers_common('image/webp')
   self.send_header('Cache-Control','public, max-age='+('31536000, immutable' if 'v=' in urlsplit(self.path).query else '86400'))
   try:self.send_header('AIGC',__import__('aigc_label').value('flow-wordimg-'+parts[4][:-5]).decode())
+  except ValueError:pass
+  self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+ def send_word_anim(self,path):
+  # /img/words-anim/<word>.svg?v=<hash>[&still=1]: 单词动画 (vocab_service.word_anim_svg; the 内测版). Drawing and CSS
+  # keyframes only (tools/build_word_anim.py checks), shown as an <img>; its own policy lets nothing but its <style> run.
+  name=path.split('/')[-1];svg=None
+  if path.count('/')==3 and name.endswith('.svg'):
+   q=urlsplit(self.path).query;c=db()
+   try:svg=__import__('vocab_service').word_anim_svg(name[:-4],c,still='still=1' in q.split('&'))
+   finally:c.close()
+  if not svg:return self.send({'error':'图片不存在'},404)
+  body=svg.encode();self.send_response(200)
+  self.send_header('Content-Type','image/svg+xml; charset=utf-8');self.send_header('X-Content-Type-Options','nosniff')
+  self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'")
+  if CHANNEL=='beta':self.send_header('X-Robots-Tag','noindex, nofollow')
+  self.send_header('Cache-Control','public, max-age='+('31536000, immutable' if 'v=' in urlsplit(self.path).query else '86400'))
+  try:self.send_header('AIGC',__import__('aigc_label').value('flow-wordanim-'+name[:-4]).decode())
   except ValueError:pass
   self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
  def phase1(self):
@@ -608,6 +639,8 @@ class Handler(BaseHTTPRequestHandler):
    return self.send_audio(path)
   if path.startswith('/img/words/'):
    return self.send_word_image(path)
+  if path.startswith('/img/words-anim/'):
+   return self.send_word_anim(path)
   if path=='/':
    # The learning site is the only site: any query string (old /?classic=1, /?account=1#login, trial links) opens it too.
    # The page opens from the browser's own copy at once and is fetched again in the background for next time

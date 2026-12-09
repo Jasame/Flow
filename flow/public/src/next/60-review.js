@@ -260,6 +260,7 @@
       if (location.hash !== HERE) return;
       if (i >= items.length) return more();
       c = items[i]; claim = null; wrongHere = false; t0 = Date.now(); view.onclick = view.onpointerdown = null;
+      picWarm(items.slice(i, i + 6));  // this card's picture and the next five's, before their backs are shown
       if (['fix', 'question', 'sound'].includes(c.mode)) return mistakeAsk();
       const sent = sentenceOf(c), pattern = c.kind !== 'word' && /^句型｜例：/.test(c.meaning || '');
       // Nothing to recall from (an imported phrase with no meaning or sentence): show it and ask whether it is known.

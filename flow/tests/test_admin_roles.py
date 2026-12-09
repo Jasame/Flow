@@ -77,6 +77,7 @@ class ClassicArchivedTests(Servers):
         self.assertEqual(st, 200); self.assertTrue(h['Content-Type'].startswith('text/html'))
         self.assertIn(f'/about.js?v={v}'.encode(), body); self.assertIn(f'/about.css?v={v}'.encode(), body)
         self.assertIn(b'data-channel="prod"', body); self.assertIn("script-src 'self'", h['Content-Security-Policy'])
+        self.assertNotIn('内测'.encode(), body[:body.index(b'<main')])  # 语流's page has no 内测版 line, not even hidden
         self.assertNotIn(b'<script>', body); self.assertNotIn(b' style="', body)  # nothing inline: the CSP would refuse it
         for name in app.ABOUT_ASSETS:
             st, _, h = self.call(self.site, f'/{name}?v={v}', raw=True)
@@ -94,6 +95,8 @@ class ClassicArchivedTests(Servers):
         with patch.object(app, 'CHANNEL', 'beta'):  # the 内测版 says so on this page too and stays out of search results
             st, body, h = self.call(self.site, '/about', raw=True)
             self.assertIn(b'data-channel="beta"', body); self.assertEqual(h.get('X-Robots-Tag'), 'noindex, nofollow')
+            note = body[body.index(b'class="beta-note"'):body.index(b'</header>')].decode()
+            self.assertIn('这里是语流的内测站', note); self.assertIn('href="https://flowlang.cn/about">去正式版', note)
         # the one-minute film talks about the server voice and quick typed replies only where the server has them on
         with patch.object(app, '_FILM', {'at': 0.0, 'v': ''}), patch.dict(os.environ, {'FLOW_TTS_MODEL': '', 'FLOW_TEXT_AI_MODEL': 'flow-text'}):
             body = self.call(self.site, '/about', raw=True)[1]
@@ -114,6 +117,32 @@ class ClassicArchivedTests(Servers):
                          ['android', 'windows', 'mac', 'linux-appimage', 'linux-deb'])
         self.assertEqual(re.findall(r'aria-disabled="true">([^<]*)</a>', sec),
                          ['即将开放'] * 3 + ['AppImage（即将开放）', 'deb（即将开放）'])
+        self.assertEqual(re.findall(r'data-chip[^>]*>([^<]*)<', sec), ['即将开放'] * 3 + ['测试版 · 即将开放'])
+        # 「已经装了 1.0.1 的：请在这里下载新版」 only once there is a download here (about.js downloads() shows it)
+        steps = re.findall(r'<li([^>]*)>已经装了', sec)
+        self.assertEqual(steps, [' data-upgrade="1.0.1" hidden', ' data-upgrade="0.1.0" hidden', ' data-upgrade="0.1.0" hidden'])
+        js = (Path(app.ROOT) / 'public' / 'about.js').read_text(encoding='utf-8')
+        self.assertIn("a.version !== li.dataset.upgrade) li.hidden = false", js)
+        # 选择你的设备 (the owner, 2026-11-28: 安装说明太长): one button per card, hidden until about.js shows this device's
+        # card (网页版 when unknown or inside a 语流 App); without the script every card shows
+        bar = sec[sec.index('data-app-pick'):sec.index('class="app-list')]
+        self.assertIn('data-app-pick hidden>', bar)
+        self.assertEqual(re.findall(r'data-pick="([\w-]+)" aria-controls="app-\1"', bar), re.findall(r'data-app="([\w-]+)"', sec))
+        for k in re.findall(r'data-app="([\w-]+)" id="app-\1"', sec):
+            self.assertIn(f'<button type="button" class="app-tab" data-pick="{k}"', bar)
+        self.assertEqual(len(re.findall(r'data-app="([\w-]+)" id="app-\1"', sec)), 7)
+        self.assertNotRegex(sec, r'class="app-card[^"]*\brv\b')  # a hidden card never comes in: the list does
+        self.assertIn("pickApp(inApp() ? 'web' : PICK[deviceKind()] || 'web');", js)
+        self.assertIn("inApp(), go = app ? ['在其他设备上用'", js)  # in 语流's own app the first screen does not offer it
+        # the long parts sit in 更多, closed: warnings, permissions and the notes for older builds
+        for cls in ('app-warn', 'app-perm', 'app-perks'):
+            for m in re.finditer(f'class="{cls}"', sec):
+                self.assertGreater(sec.rfind('<details class="app-more">', 0, m.start()), sec.rfind('</details>', 0, m.start()), cls)
+        for m in re.finditer('data-upgrade=', sec):
+            self.assertGreater(sec.rfind('<details class="app-more">', 0, m.start()), sec.rfind('</details>', 0, m.start()))
+        self.assertLessEqual(max(len(re.findall('<li', ol)) for ol in re.findall(r'</div>\s*<ol class="app-steps">(.*?)</ol>\s*<details', sec, re.S)), 2)
+        # nothing empty for a screen reader to land on
+        self.assertIsNone(re.search(r'<h[1-6][^>]*>\s*</h[1-6]>', body)); self.assertNotIn('src=""', body)
         with tempfile.TemporaryDirectory() as d, patch.object(app, 'DOWNLOADS', Path(d)):
             self.assertEqual(self.call(self.site, '/download/latest.json')[:2], (200, {}))  # nothing yet: 即将开放
             apk = Path(d) / 'flow-android-1.2.3.apk'; apk.write_bytes(b'PK\x03\x04 an installer')
@@ -195,6 +224,21 @@ class ClassicArchivedTests(Servers):
         shown = {title: int(n) for title, n in re.findall(r"\['([^']+)', (\d+), '", src)}
         real = {b['title']: b['count'] for b in vocab_service.registry()}
         self.assertEqual(shown, real, 'update SHELF in flow/public/about.js')
+        # the figures the page states: books, grammar points and speaking scenes from the code; the 精选 count is filled in
+        # by the server (app.about_texts), as new texts come every week
+        import content_subskills, scenarios
+        page = (Path(app.ROOT) / 'public' / 'about.html').read_text(encoding='utf-8')
+        self.assertEqual(set(re.findall(r'(\d+) 本词书', page + src)), {str(len(real))})
+        self.assertEqual(set(re.findall(r'(\d+)(?:</b><span>| )个语法点', page)), {str(len(content_subskills.PAGES))})
+        scenes = [v[1] for v in scenarios.SCENES.values()]
+        self.assertEqual(set(re.findall(r'(\d+)(?:</b><span>| )个(?:口语)?情景', page)), {str(len(scenes))}, 'the number of speaking scenes')
+        track = page[page.index('class="mq-track"'):page.index('</div></div>', page.index('class="mq-track"'))]
+        self.assertEqual(re.findall(r'<span>([^<]+)</span>', track), scenes, 'the scenes running across 认识语流')
+        self.assertIn('data-count="__TEXTS__">__TEXTS__</b><span>篇精选短文', page)
+        body = self.call(self.site, '/about', raw=True)[1].decode()
+        with app.db() as c:
+            n = sum(1 for _, p in nx._public_packs(c) if nx.featured(p))
+        self.assertGreater(n, 200); self.assertIn(f'data-count="{n}">{n}</b><span>篇精选短文', body); self.assertNotIn('__TEXTS__', body)
         words = json.loads(re.search(r'const DICT = (\{.*?\});\n', src).group(1))
         self.assertGreaterEqual(len(words), 15)
         for k, e in words.items():
