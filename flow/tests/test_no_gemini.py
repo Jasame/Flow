@@ -96,6 +96,22 @@ class RoutingTests(unittest.TestCase):
         self.assertNotIn('input_audio', json.dumps(sent[-1]))  # the text model gets words, not the recording
         self.assertEqual(sent[1]['asr_options']['language'], 'en')
 
+    def test_on_beta_a_dialogue_recording_is_written_down_first_and_omni_only_backs_it_up(self):
+        # B7 2026-12-09 (user 「改，先上内测版」): Omni hearing a turn itself made up a learner line fitting the question
+        beta = {'FLOW_CHANNEL': 'beta'}
+        outp, models, sent = self.ask({'flow-audio-asr-flash': 'I want headphones for the train.',
+                                       'flow-text-ds-flash': '{"heard": "I want headphones for the train.", "reply": "Sure."}'},
+                                      kind='next-dialog', audio=WEBM, env=beta)
+        self.assertEqual(models, ['flow-audio-asr-flash', 'flow-text-ds-flash'])  # Omni not asked
+        self.assertIn('学习者说：I want headphones for the train.', sent[-1]['messages'][-1]['content'])
+        _, models, _ = self.ask({'flow-audio-asr-flash': down(502), 'flow-audio-omni-flash': '{"heard": "Hi.", "reply": "Hello."}'},
+                                kind='next-dialog', audio=WEBM, env=beta)
+        self.assertEqual(models, ['flow-audio-asr-flash', 'flow-audio-omni-flash'])  # recognition down: Omni hears it
+        _, models, _ = self.ask({'flow-audio-omni-flash': '{"heard": "Hi.", "reply": "Hello."}'}, kind='next-dialog', audio=WEBM)
+        self.assertEqual(models, ['flow-audio-omni-flash'])  # 正式版 unchanged
+        _, models, _ = self.ask({'flow-audio-omni-flash': '{"ok": 1}'}, kind='next-shadow', audio=WEBM, env=beta)
+        self.assertEqual(models, ['flow-audio-omni-flash'])  # 跟读 needs the sound, on 内测版 too
+
     def test_shadowing_has_no_text_backup_it_needs_the_sound(self):
         with self.assertRaises(urllib.error.HTTPError):
             self.ask({'flow-audio-omni-flash': [down(502), down(502)]}, kind='next-shadow', audio=WEBM)

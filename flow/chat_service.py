@@ -196,11 +196,13 @@ def request_model(messages,audio=None,grounding=False):
   if main:order=['main']
   elif backup and not audio and not grounding:order=['backup']
   elif hearing and answerer and can_write_down() and ai_routes.current() in HEARD_ONLY:order=['asr']  # r30, r35 e2e: Omni's heard empty twice
+ if order[:1]==['audio'] and heard_first() and answerer and can_write_down():
+  order=['asr','audio']  # 情景对话 on 内测版: written down, then the text model; Omni hears it only when that fails (B7 2026-12-09)
  if not order:
   from vertex_auth import AIConfigurationError
   raise AIConfigurationError('No AI service for this request')
  if len(order)==1:order.append(order[0])  # one retry on the only service
- ai_routes.CTX.route=text_model if order[0]=='text' else search[2] if order[0]=='search' else hearing if order[0]=='audio' else ''
+ ai_routes.CTX.route=text_model if order[0]=='text' else search[2] if order[0]=='search' else hearing if order[0]=='audio' else answerer if order[0]=='asr' else ''
  last=None
  for i,which in enumerate(order):
   started=time.monotonic();INFO.__dict__.clear()
@@ -218,7 +220,7 @@ def request_model(messages,audio=None,grounding=False):
   except Exception as exc:
    last=exc
    ai_routes.record('backup' if which=='asr' else which,model,started,messages,None,dict(INFO.__dict__),exc,fallback=i>0)
-   if which in ('search','audio') and i<len(order)-1 and order[i+1]!=which:continue  # the next service searches / hears it instead
+   if which in ('search','audio','asr') and i<len(order)-1 and order[i+1]!=which:continue  # the next service searches / hears it instead
    if which=='text' and order[i+1:i+2]!=['text'] and i<len(order)-1 and time.monotonic()-started<=60 and (not refused(exc) or (ai_routes.is_bailian(text_model) and getattr(exc,'code',None)!=413)):continue  # the main service takes over
    if i==len(order)-1 or not transient(exc) or time.monotonic()-started>60:raise
    if order[i+1]==which:
@@ -236,6 +238,15 @@ def request_model(messages,audio=None,grounding=False):
 # it sounded needs the sound); a search has none either. A recording task with no audio route of its own (能力测评·口语)
 # borrows 情景对话's (r35: it had none, and nothing heard it).
 HEARD_ONLY={'next-dialog','next-retell','next-ielts'}
+
+
+def heard_first():
+ """情景对话's recording written down first, then answered by the text model; Qwen-Omni only when that fails (内测版 only,
+ user 2026-12-09 「改，先上内测版」). Omni hearing the turn itself made up what the learner said when it did not fit the
+ question: b278's e2e clip, 20 tries each, r43 code 7 of 14 Omni answers and #774's 11 of 16; written down first, 0 of
+ 11 (speaking-speed/b7-heard-e2e-1209.md)."""
+ import ai_routes
+ return os.getenv('FLOW_CHANNEL','').strip().lower()=='beta' and ai_routes.current()=='next-dialog'  # app.CHANNEL
 
 
 def main_on():
