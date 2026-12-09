@@ -38,11 +38,17 @@
     const dated = recite ? `<a class="one-dated" href="${esc(recite.href)}" data-tap="one-dated"><span>${esc(recite.title)}${recite.sub ? ' · ' + esc(recite.sub) : ''}</span><span class="chev" aria-hidden="true">›</span></a>` : '';
     const rest = first ? '' : `${sceneHTML(p)}${dated}<div id="recallSlot"></div>${announceHTML(h) || updateCardHTML(h)}<div id="notice"></div>${trialSurveyHTML(h)}${week}`
       + `<a class="one-more" href="#/practice" data-tap="one-more">${zhEn('更多练习', 'More practice')}<span class="chev" aria-hidden="true">›</span></a>`;
-    view.innerHTML = `<div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span></div>`
-      + `${top}<section class="one-card" aria-label="${zhEn('今天这一件', 'Today')}"><ol class="one-steps">${stepsHTML}</ol></section>${rest}`;
-    document.body.classList.remove('wide-today');
+    // 横屏 (B8's today-L): the left column the steps, the right the text for today and the button at its foot; on a phone
+    // one column, the button on top (.one-go) and the preview left out of sight (.one-main shows from 600 up)
+    const pk = h.today && h.today[0], dueN = (L.steps.find(s => s.key === 'review') || {}).sub || '';
+    const prev = pk && !L.done ? `<section class="one-prev"><span class="k">${zhEn('今天这篇', "Today's text")}</span><b>${esc(pk.title)}</b>${pk.preview ? `<p>${esc(pk.preview)}</p>` : ''}</section>` : '';
+    const start = !L.done && next ? `<a class="one-start" href="${esc(ear && next.key !== 'speak' ? '#/walk' : next.href)}" data-tap="one-start">${ear ? '开始听' : doneN ? '继续：' + ONE_STEP_NAME[next.key] : '开始今天'}</a>` : '';
+    view.innerHTML = `<div class="one-cols"><div class="one-side"><div class="greet-row"><span class="kicker greet">${greeting()}${name ? `，<span class="nm">${esc(name)}</span>` : ''}</span></div>`
+      + `${top}<section class="one-card" aria-label="${zhEn('今天这一件', 'Today')}"><ol class="one-steps">${stepsHTML}</ol></section>${rest}</div>`
+      + `<div class="one-main">${prev}${start}</div></div>`;
+    document.body.classList.toggle('wide-one', true);
     if (!first) { fillNotice(h); recallFill(); bindAnnounce(h); bindUpdateCard(h); bindTrialSurvey(); bindScene(); }
-    const go = view.querySelector('.one-go'); if (go) go.addEventListener('click', () => save('flow-line', { day: sceneDay(), from: next ? next.key : '' }));
+    view.querySelectorAll('.one-go,.one-start').forEach(go => go.addEventListener('click', () => save('flow-line', { day: sceneDay(), from: next ? next.key : '' })));
     const wk = document.getElementById('weekCard'); if (wk) wk.onclick = weekSheet;
     EGG.bindGreeting(view.querySelector('.greet-row .greet'));
     const readStep = L.steps.find(s => s.key === 'read'); if (readStep && readStep.state !== 'done') setTimeout(() => preloadMaterial(decodeURIComponent(readStep.href.split('/')[2] || '')), 600);

@@ -3770,6 +3770,14 @@ def class_run(pw):
             check(dev, f'今天这一件 随身听 ({width}): the button starts the player, 说两句 waits for the desk, the button whole above the tabs',
                   ear['on'] == ['在桌前', '随身听*'] and ear['btn'] == '开始听' and ear['href'] == '#/walk' and ear['steps'][-1] == '开口说两句' and ear['onScreen'] and ear['wide'] <= 0, ear)
             pg.screenshot(path=str(OUT / f'one-{width}.png'))
+        pg.set_viewport_size({'width': 1180, 'height': 820}); pg.wait_for_timeout(300); settle(pg)
+        oneL = pg.evaluate("""() => { const R = s => { const e = document.querySelector(s); return e && e.getBoundingClientRect(); }, side = R('.one-side'), st = R('.one-start'), go = R('.one-go');
+          return { cols: side ? Math.round(side.width) : 0, start: st ? [Math.round(st.right), Math.round(st.bottom)] : null, goHidden: !go || go.width === 0, prev: !!document.querySelector('.one-prev'),
+            wide: document.scrollingElement.scrollWidth - innerWidth, h: document.scrollingElement.scrollHeight - innerHeight }; }""")
+        pg.screenshot(path=str(OUT / 'one-1180.png'))
+        check(dev, '今天这一件 横屏 1180: steps in a 440 column, the text for today and the button at the right, nothing sideways',
+              oneL['cols'] == 440 and oneL['start'] and oneL['start'][0] > 700 and oneL['goHidden'] and oneL['prev'] and oneL['wide'] <= 0, oneL)
+        pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(200)
         pg.reload(wait_until='networkidle'); settle(pg)
         check(dev, '场景: today\'s choice kept on this phone', pg.query_selector('.vt-scene [data-scene=listen].on') is not None)
         pg.click('.vt-scene [data-scene=desk]'); pg.wait_for_timeout(300)
