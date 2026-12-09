@@ -2399,3 +2399,10 @@
   - #801 平板复习卡：两边不画色条，手指按下时那一块才亮（单词、操作指南）
 - 自检：DEPLOYED，装了 12 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48344715972
+
+### b292 · 2026-12-10 02:51
+- main `4b3bb31`，构建 `7f5721a`
+- 新合并的 PR（自 b291 起）：
+  - #808 测试：跟读记录这条只去掉最后一个词（按日期选的句子以 thumbs-up 结尾）（测试）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48378692789
