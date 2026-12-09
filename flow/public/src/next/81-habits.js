@@ -22,6 +22,7 @@
     blocks.push(['card_review', '复习卡', two(['simple', '简洁'], ['detailed', '详细']), KNOW.view('review')]);
     blocks.push(['know', '背单词「认识」在', two(['left', '左边'], ['right', '右边']), KNOW.side()]);
     blocks.push(['tap', '点卡片作答', two(['on', '开'], ['off', '关']), KNOW.tap() ? 'on' : 'off']);  // until chosen: this device's own (a finger on, a mouse off)
+    if (picHere()) blocks.push(['pic', '单词插图', two(['on', '开'], ['off', '关']), picOn() ? 'on' : 'off']);  // the 内测版 (07-prefs.js)
     // 中文辅助 (07-prefs.js): drawn in the 显示 card, how the text is shown (a card of its own is a fourth row)
     const zhRow = ['zh', '中文辅助（每句下面有中文）', two(['on', '开'], ['off', '关']), zhHelp() ? 'on' : 'off'];
     // 界面语言 on the title row's right (语流 E1, 07-lang.js): 中文 | English
@@ -42,6 +43,7 @@
       else if (key === 'know') { KNOW.set(v); TIPS.mark('know-side'); }  // chosen here: 「『认识』换到右边了」 is not needed (08-tips.js)
       else if (key === 'tap') KNOW.setTap(v === 'on');
       else if (key === 'zh') setZhHelp(v === 'on');
+      else if (key === 'pic') setPic(v === 'on');
       else if (key === 'look') setLook(v);
     });
     // 显示 chosen elsewhere while this page is open (读和听's 「Aa」): the switch follows

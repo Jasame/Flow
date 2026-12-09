@@ -96,7 +96,8 @@ LANGS = ('zh', 'en')
 # 中文辅助 (zh, PRODUCT-CHANGES 3, 2026-11-27): 「我是零基础，从头开始」 turns it on; 听 and 读 show each sentence's
 # Chinese under it where one is kept (sentence_zh), and AI 讲解 and 情景对话 answer a Chinese question in Chinese first.
 PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_review': ('simple', 'detailed'), 'tap': ('on', 'off'),
-         'size': ('m', 'l', 'xl'), 'lh': ('n', 'w'), 'look': ('std', 'big', 'tight'), 'paras': ('auto', 'original'), 'zh': ('on', 'off')}  # paras: 自动分段 or 按原文显示
+         'size': ('m', 'l', 'xl'), 'lh': ('n', 'w'), 'look': ('std', 'big', 'tight'), 'paras': ('auto', 'original'), 'zh': ('on', 'off'),
+         'pic': ('on', 'off')}  # paras: 自动分段 or 按原文显示; pic: 单词插图 (vocab_service.images_on)
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
