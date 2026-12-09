@@ -1903,6 +1903,10 @@ def cards(c, uid, q='', page=1, per=30, f=''):
         rows = [r for r in rows if r['source'] != 'mistake']
     elif f in ('word', 'phrase'):
         rows = [r for r in rows if r['source'] != 'mistake' and (r['kind'] == 'word') == (f == 'word')]
+    elif f in ('new', 'learning', 'known'):  # 单词 on a tablet: 待学 / 在学 / 记得 (held 3 weeks, or marked 熟知: card_out's mastered)
+        import vocab_service as vs
+        held = lambda r: bool(r['known'] or (r['stability'] or 0) >= vs.MASTERED)
+        rows = [r for r in rows if r['source'] != 'mistake' and (held(r) if f == 'known' else not held(r) and (r['state'] == 'new') == (f == 'new'))]
     if q:
         ql = q.lower()
         rows = [r for r in rows if ql in r['text'].lower() or ql in r['meaning'].lower() or ql in r['context'].lower()]
