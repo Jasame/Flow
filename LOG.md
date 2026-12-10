@@ -2458,3 +2458,10 @@
   - #810 跟读：本地分的宽限加在 4 秒之后（修 #809）（测试）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；e2e 176/176，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48442852641
+
+### b300 · 2026-12-10 09:06
+- main `ba3e295`，构建 `529407b`
+- 新合并的 PR（自 b299 起）：
+  - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
+- 自检：NOTHING_TO_DO，装了 0 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48445396695
