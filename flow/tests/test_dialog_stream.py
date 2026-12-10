@@ -326,19 +326,21 @@ class DialogStream(unittest.TestCase):
 class LocalWait(unittest.TestCase):
     def test_the_result_waits_for_the_local_score_only_up_to_the_usual_time_but_the_early_event_longer(self):  # A1 12-10
         import next_service as nx, pron_score as ps
+        took = {}
         def slow(raw, text):
-            time.sleep(0.6)
+            time.sleep(took['s'])
             return {'total': 80}
         with patch.object(ps, 'enabled', return_value=True), patch.object(ps, 'score', side_effect=slow), \
                 patch.object(nx, 'LOCAL_GRACE', 0.2), patch.dict(os.environ, {'FLOW_PRON_TIMEOUT': '0.5'}):  # _timeout() floors at 0.5 s
+            took['s'] = 0.65  # the local score comes just after the usual time (a 10 s sentence: 4.2–4.7 s)
             get = nx.local_pron(b'x', 'hello')
-            time.sleep(0.15)  # the AI answers a little before the usual time
+            time.sleep(0.35)  # the AI answers before the usual time (b297: ~3 s in)
+            self.assertEqual(get(), {'total': 80})  # usual time + grace: the result keeps it
+            took['s'] = 1.2  # far too slow
+            get = nx.local_pron(b'x', 'hello')
             t = time.time()
-            self.assertIsNone(get())  # the AI's result: the usual time from the start, or the grace, not longer
-            self.assertLess(time.time() - t, 0.4)
-            get = nx.local_pron(b'x', 'hello')
-            time.sleep(0.45)  # the AI answers just before the local score is made
-            self.assertEqual(get(), {'total': 80})  # within the grace: the result keeps it
+            self.assertIsNone(get())  # the AI's result: no later than the usual time + the grace
+            self.assertLess(time.time() - t, 0.85)
             self.assertEqual(get(full=True), {'total': 80})  # the early event: until the score is made
             self.assertEqual(get(), {'total': 80})  # once made, the result has it at once
 
