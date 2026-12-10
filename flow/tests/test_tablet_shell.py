@@ -113,8 +113,12 @@ class TabletShellTests(unittest.TestCase):
             lists.append(m.group(1))
         self.assertEqual(lists[0], lists[1], 'the same list sideways and upright')
         own = [x.strip() for x in lists[0].split(',')]
-        for want in ('.wd-l', '.wd-r', '.lk-side', '#lkOut', '.iw-side', '.sp-side', '.me-pane', '.exam-paged .gq', '.exam-paged .xp-text', '.exam-paged .xp-list'):
+        for want in ('.wd-l', '.wd-r', '.lk-side', '#lkOut', '.iw-side', '.sp-side', '.exam-paged .gq', '.exam-paged .xp-text', '.exam-paged .xp-list'):
             self.assertIn(want, own)
+        # 我的's column says so in its own sheet (tests/test_tablet_b5.py: no other sheet styles a part of that batch)
+        self.assertNotIn('.me-pane', own)
+        for q in (RAIL, TOP_TABS):
+            self.assertRegex(block((SRC / '99-zz-tablet-b5.css').read_text(encoding='utf-8'), q), r'body\.wide-me \.me-cols>\.me-pane\{[^}]*overflow-y:auto;overscroll-behavior:contain', q)
         missing = []
         for f in sorted(SRC.glob('99-z*.css')) + [SRC / '97-today-views.css']:
             css = re.sub(r'/\*.*?\*/', '', f.read_text(encoding='utf-8'), flags=re.S)
