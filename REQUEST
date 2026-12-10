@@ -1,3 +1,3 @@
-424e6eddaa9cf9050968791b3fd3e4f602ea4641 e7e85c9e614aab43e410c54091dad6e7727df98fd4bebd2bb563e06549144a87 e2e light ref=build-24c08c89c343 tag=b298 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
-# b298 main: Merge pull request #811 from Jasame/fix-main-me-pane = build of 24c08c89c343
+529407b5172095baa581d845b5ef27e62d236455 4ae30acd815b7892010f5615aef5f5f56507b340a9f89956d6e4d796cec77500 e2e ref=build-ba3e29598ee0 tag=b299 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
+# b299 main: Merge pull request #810 from Jasame/b7-shadow-grace-add = build of ba3e29598ee0
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
