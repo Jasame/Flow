@@ -2472,3 +2472,10 @@
   - #783 更新记录：r44（只改 updates.json）（内容）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48453538205
+
+### b302 · 2026-12-10 10:23
+- main `096c947`，构建 `ea4999e`
+- 新合并的 PR（自 b301 起）：
+  - #812 总账：正式版 r44、内测版 b271–b300（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48455925745
