@@ -2451,3 +2451,10 @@
   - #811 修主线：「我的」右栏的滚动规则留在自己的样式表里（测试）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48440087366
+
+### b299 · 2026-12-10 08:48
+- main `ba3e295`，构建 `529407b`
+- 新合并的 PR（自 b298 起）：
+  - #810 跟读：本地分的宽限加在 4 秒之后（修 #809）（测试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；e2e 176/176，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48442852641
