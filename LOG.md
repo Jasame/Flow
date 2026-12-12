@@ -2595,3 +2595,10 @@
   - #830 正式版更新记录：朗读余额、离线补下载和练习记录（内容）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48978448434
+
+### b319 · 2026-12-12 21:32
+- main `05bb05c`，构建 `3c20d2e`
+- 新合并的 PR（自 b318 起）：
+  - #832 更新发布总账 r46 与 b308–b317（发版和构建）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48980179273
