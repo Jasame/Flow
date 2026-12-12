@@ -2632,3 +2632,10 @@
   - #838 学习播放条可收起到顶部，优化横屏跟读、录音提示与键盘操作（听和说、开局和考试、操作指南）
 - 自检：DEPLOYED，装了 5 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49002653871
+
+### b324 · 2026-12-13 01:47
+- main `0a72d8e`，构建 `c8f9a79`
+- 新合并的 PR（自 b323 起）：
+  - #837 跨页撤销与周报日期、离线音频恢复和窄屏试听卡（单词、听和说、今日和计划、开局和考试）
+- 自检：DEPLOYED，装了 7 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49005828677
