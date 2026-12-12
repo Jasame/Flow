@@ -24,7 +24,7 @@ function fixture() {
     part('00-head', 'async function api(', 'const ICON ='),
     part('01-audio-offline', 'const OUTBOX =', '// sent when the phone'),
     part('05-data', 'const DATA =', '// ---- preloading'),
-    part('81-me', 'async function logoutHere', 'function signOutEverywhere'),
+    part('81-me', 'function forgetAccountHere', 'function signOutEverywhere'),
     'DATA.ok(); this.q = OUTBOX;',
   ].join('\n'), e);
   return e;
@@ -238,4 +238,60 @@ test('full storage during migration cannot reassign an old queue on next launch'
   e.q.migrate(snapshot(2));
   assert.equal(e.q.list().length, 0);
   assert.equal(e.q.list('u1').length, 1);
+});
+
+function fullLegacyStore() {
+  const e = fixture(), snap = { v: 1, owner: 'u1', home: { session: { user: { id: 1 } } } };
+  e.save('flow-snap', snap); e.save('flow-next-outbox', [entry()]);
+  e.restore = e.localStorage.setItem;
+  e.localStorage.setItem = () => { throw Error('quota'); };
+  e.q.migrate(e.snapGet());
+  return e;
+}
+
+test('all local writes fail: logout clears private snapshots and a new page recovers the original owner', async () => {
+  const e = fullLegacyStore();
+  let marker;
+  const fallback = async value => { if (value !== undefined) marker = value; return marker; };
+  e.q.fallbackOwner = fallback;
+  await e.logoutHere({}, true, false);
+  assert.equal(e.S.user, null);
+  assert.equal(e.snapGet(), null);
+  assert.equal(marker, 'u1');
+  assert.equal(e.load('flow-next-outbox').length, 1);
+  const next = fixture();
+  next.localStorage = e.localStorage; next.localStorage.setItem = e.restore;
+  next.S.user = { id: 2 }; next.q.fallbackOwner = fallback;
+  await next.q.recover(next.snapGet());
+  assert.equal(next.snapGet(), null);
+  assert.equal(next.q.list().length, 0); assert.equal(next.q.list('u1').length, 1);
+  assert.equal(next.load('flow-next-outbox'), null);
+  assert.equal(marker, null);
+});
+
+test('both stores unavailable: retry before changing accounts, never adopt the next login', async () => {
+  const e = fullLegacyStore(), calls = [];
+  e.request = async path => { calls.push(path); return { j: { ok: true } }; };
+  await e.logoutHere({}, true, false);
+  assert.equal(calls.length, 0);
+  assert.match(e.notices.at(-1), /重试/);
+  assert.equal(e.load('flow-next-outbox').length, 1);
+  e.S.user = { id: 2 }; e.localStorage.setItem = e.restore;
+  e.q.migrate({ v: 1, owner: 'u2', home: { session: { user: { id: 2 } } } });
+  assert.equal(e.q.list('u1').length, 1); assert.equal(e.q.list().length, 0);
+  assert.equal(e.q.unpinned, false);
+});
+
+test('deleting an account clears its unpinned legacy queue, never another account’s', async () => {
+  for (const id of [1, 2]) {
+    const e = fullLegacyStore();
+    e.S.user = { id };
+    e.forgetAccountHere();
+    assert.equal(e.snapGet(), null);
+    assert.equal(e.load('flow-next-outbox') === null, id === 1);
+    e.localStorage.setItem = e.restore;
+    e.q.migrate(null);
+    assert.equal(e.q.list('u1').length, id === 1 ? 0 : 1);
+    assert.equal(e.q.list('u2').length, 0);
+  }
 });

@@ -83,7 +83,7 @@
     for (const id of Object.keys(MAT)) delete MAT[id];
     try {
       localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-review-other');
-      if (!load('flow-next-outbox-owner')) localStorage.removeItem('flow-next-outbox');
+      if (!OUTBOX.unpinned && !load('flow-next-outbox-owner')) localStorage.removeItem('flow-next-outbox');
       localStorage.removeItem('flow-lookup-recent'); localStorage.removeItem('flow-next-follow-last');
       Object.keys(localStorage).filter(k => k.startsWith('flow-next-steps-')).forEach(k => localStorage.removeItem(k));
     } catch (e) { /* private mode */ }

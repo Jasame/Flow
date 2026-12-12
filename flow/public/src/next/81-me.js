@@ -727,7 +727,9 @@
   // The phone's own choices (voice, text size, 复读) stay.
   function forgetAccountHere() {
     save(OUTBOX.key(snapOwner()), null);
-    if (load('flow-next-outbox-owner') === snapOwner()) {
+    if ((load('flow-next-outbox-owner') || OUTBOX.pendingOwner) === snapOwner()) {
+      OUTBOX.pendingOwner = null; OUTBOX.unpinned = false;
+      OUTBOX.fallbackOwner(null).catch(() => {});
       save('flow-next-outbox', null); save('flow-next-outbox-owner', null);
     }
     snapClear();
@@ -743,6 +745,7 @@
     const owner = snapOwner();
     try {
       await OUTBOX.flush();
+      await OUTBOX.beforeAccountChange();
       if (owner !== snapOwner()) return;
       const reply = await api('/api/logout', all ? { all: true } : {});
       if (!reply || reply.ok !== true) throw new Error(zhEn('退出未确认，请重试', 'Sign-out was not confirmed. Try again.'));

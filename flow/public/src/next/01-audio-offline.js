@@ -1175,20 +1175,61 @@
   const OUTBOX = {
     owners: new WeakMap(),
     key(owner) { return 'flow-next-outbox:' + owner; },
-    // Freeze the old queue's owner before a fresh home response replaces the last snapshot.
+    // If localStorage refuses even a tiny owner marker, keep only that marker in a separate store.
+    // Resolve on transaction completion, not request success (quota errors may arrive at commit).
+    fallbackOwner(value) {
+      return new Promise((resolve, reject) => {
+        const open = indexedDB.open('flow-outbox-owner', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('legacy');
+        open.onerror = open.onblocked = reject;
+        open.onsuccess = () => {
+          const db = open.result;
+          try {
+            const tx = db.transaction('legacy', value === undefined ? 'readonly' : 'readwrite');
+            const store = tx.objectStore('legacy');
+            const req = value === undefined ? store.get('owner') : value === null ? store.delete('owner') : store.put(value, 'owner');
+            tx.oncomplete = () => resolve(req.result);
+            tx.onabort = reject;
+          } catch (err) { reject(err); }
+          finally { db.close(); }
+        };
+      });
+    },
+    async recover(snap) {
+      if (!snap && !load('flow-next-outbox-owner') && Array.isArray(load('flow-next-outbox'))) {
+        try { this.pendingOwner = await this.fallbackOwner(); }
+        catch (err) { this.unpinned = true; return; }  // no replacement snapshot until we know the owner
+      }
+      this.migrate(snap);
+    },
+    async beforeAccountChange() {
+      if (!this.unpinned) return;
+      const retry = () => new Error(zhEn('待同步记录还没保存好，请释放本机空间后重试', 'Could not save pending records. Free up device storage and retry.'));
+      if (!this.pendingOwner) await this.recover(null);
+      if (!this.unpinned) return;
+      if (!this.pendingOwner) throw retry();
+      this.migrate(null);
+      if (this.unpinned) {
+        try { await this.fallbackOwner(this.pendingOwner); }
+        catch (err) { throw retry(); }
+      }
+    },
+    // Never let a later sign-in adopt an earlier account's unmarked queue.
     migrate(snap) {
       const old = load('flow-next-outbox'), user = snap && snap.home && snap.home.session && snap.home.session.user;
-      if (!Array.isArray(old)) return;
-      // An unowned legacy queue must never be adopted by a later sign-in.
+      if (!Array.isArray(old)) { this.unpinned = false; this.pendingOwner = null; return; }
       const marker = 'flow-next-outbox-owner';
-      const owner = load(marker) || (user && user.id && snap.owner === 'u' + user.id ? snap.owner : 'unknown');
+      const owner = load(marker) || this.pendingOwner || (user && user.id && snap.owner === 'u' + user.id ? snap.owner : 'unknown');
       if (owner === 'unknown' || !this.write(owner, old.concat(this.list(owner)))) {
-        // A later account's home may replace the old snapshot before storage space is available again.
         save(marker, owner);
-        if (load(marker) !== owner) this.unpinned = true;  // do not replace the only ownership evidence
+        this.unpinned = load(marker) !== owner;
+        if (!this.unpinned && this.pendingOwner) this.fallbackOwner(null).catch(() => {});
+        this.pendingOwner = this.unpinned ? owner : null;
         return;
       }
       save('flow-next-outbox', null); save(marker, null);
+      if (this.pendingOwner) this.fallbackOwner(null).catch(() => {});
+      this.pendingOwner = null; this.unpinned = false;
     },
     list(owner = snapOwner()) {
       const l = load(this.key(owner));

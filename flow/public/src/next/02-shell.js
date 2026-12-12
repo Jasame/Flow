@@ -354,6 +354,7 @@
         if (tab === 'reg' && !form.consent.checked) return fieldError(form, err, { message: '请先勾选同意：数据存放在香港，以及《用户协议》和《隐私和数据》', field: 'consent' });
         const btn = form.querySelector('[type=submit]'); btn.disabled = true;
         try {
+          await OUTBOX.beforeAccountChange();
           let r;
           if (tab === 'pw') r = await api('/api/login', { username: v('username').trim(), password: v('password'), ...more });
           else if (tab === 'code') r = await api('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });

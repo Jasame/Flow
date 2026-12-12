@@ -58,6 +58,7 @@
     b.disabled = true;
     try {
       if (S.user) await OUTBOX.flush();  // what the account in use still had to send goes to it first
+      await OUTBOX.beforeAccountChange();
       await api('/api/account/switch', { id: x.id });
     } catch (e) { b.disabled = false; toast(e.message); if (e.code === 'switch_gone') switchSheet(!S.user); return; }
     await afterSwitch(x.username);
