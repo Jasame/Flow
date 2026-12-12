@@ -115,17 +115,13 @@
    * here with the page's own login: when the app opens, when it comes back to the front (at most every 30 minutes),
    * and whenever the page calls sync(r) — the page's r says something changed; the server has the details. */
   let account = 0;
-  let writing = null;
-  let resetRequired = false;
+  let resetting = null;
   const cancelled = () => ({ ok: false, planned: 0, why: 'cancelled' });
-  // Only native mutations wait for each other. A slow network response must
-  // never hold up clearing the previous account.
-  const write = (owner, cmd, args) => {
-    const send = () => owner === account ? invoke(cmd, args) : cancelled();
-    const result = writing ? writing.then(send, send) : Promise.resolve(send());
-    const tail = result.finally(() => { if (writing === tail) writing = null; });
-    writing = tail;
-    return tail;
+  // The native mutex owns the write queue, even if the page navigates.
+  const write = (owner, cmd, args) => owner === account ? invoke(cmd, args) : cancelled();
+  const resetAccount = async () => {
+    try { return await invoke('notify_account'); }
+    catch (e) { return { ok: false, planned: 0, why: 'account reset failed' }; }
   };
   let planning = null;
   let forceQueued = false;
@@ -145,16 +141,17 @@
   };
   const fetchPlan = async (owner, force, retry) => {
     try {
-      if (resetRequired) {
-        // A failed account clear must not be hidden by a successful new plan.
-        // Retry once now. Later refreshes retry the reset before any network I/O.
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const reset = await write(owner, 'notify_account').catch(() =>
-            ({ ok: false, planned: 0, why: 'account reset failed' }));
+      if (resetting) {
+        // Keep a failed clear as a barrier. Retry before any new account I/O.
+        let reset = await resetting;
+        if (owner !== account) return cancelled();
+        if (!reset.ok) {
+          resetting = resetAccount();
+          reset = await resetting;
           if (owner !== account) return cancelled();
-          if (reset.ok) { resetRequired = false; break; }
-          if (attempt === 1) return reset;
+          if (!reset.ok) return reset;
         }
+        resetting = null;
       }
       if (!force && !(await invoke('notify_due'))) return { ok: true, planned: 0, why: 'off' };
       if (owner !== account) return cancelled();
@@ -194,7 +191,7 @@
     ++account;
     planning = null;
     forceQueued = false;
-    resetRequired = true;
+    resetting = resetAccount();
     return replan(true);
   };
   const quietly = () => { if (document.visibilityState === 'visible') replan(false); };
@@ -227,7 +224,7 @@
       permission: () => invoke('notify_permission'),
       ask: () => invoke('notify_ask'),
       // null or {app: false}: the learner turned the app's reminders off; anything else: plan again
-      sync: r => (!r || r.app === false) ? write(account, 'notify_off') : replan(true),
+      sync: r => (!r || r.app === false) ? invoke('notify_off') : replan(true),
       pending: () => invoke('notify_pending'),
     }),
     // the app → the page

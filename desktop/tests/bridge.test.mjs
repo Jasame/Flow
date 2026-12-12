@@ -22,7 +22,7 @@ function bridge(due, vocab, accepted = true, onWrite = () => {}) {
     addEventListener(){},setTimeout(f,ms){timers.push({f,ms});},setInterval(f){periodic=f;},
     fetch:async path=>path.endsWith('vocab') ? {ok:true,json:vocab} : {ok:false},
   });
-  return {periodic,plans,timers,change:()=>window.FlowApp.call('account.changed'),sync:()=>window.FlowApp.notify.sync({hour:19})};
+  return {periodic,plans,timers,off:()=>window.FlowApp.notify.sync(null),change:()=>window.FlowApp.call('account.changed'),sync:()=>window.FlowApp.notify.sync({hour:19})};
 }
 
 test('an explicit sync survives a simultaneous skipped background check', async()=>{
@@ -90,22 +90,33 @@ test('account change drops both an old fetch and its queued forced refresh', asy
   assert.equal(count,2);
 });
 
-test('account reset follows an already dispatched native write and precedes the next one',async()=>{
-  const entered = Promise.withResolvers(), done = Promise.withResolvers();
-  const writes = [];
-  let count = 0;
-  const {sync,change} = bridge(true,async()=>({hour:++count === 1 ? 8 : 19}),true,async(name,args)=>{
-    if (args.v?.hour === 8) { entered.resolve(); await done.promise; }
-    writes.push(args.v?.hour ?? name);
+for (const disable of [false,true]) {
+  test('forward reset immediately during a pending write, device off=' + disable,async()=>{
+    const entered = Promise.withResolvers(), done = Promise.withResolvers();
+    const sent = [], completed = [];
+    let count = 0;
+    let nativeTail = Promise.resolve();
+    const {sync,change,off} = bridge(true,async()=>({hour:++count === 1 ? 8 : 19}),true,(name,args)=>{
+      sent.push(name);
+      // Rust owns the serial queue, which must survive webview teardown.
+      nativeTail = nativeTail.then(async()=>{
+        if (args.v?.hour === 8) { entered.resolve(); await done.promise; }
+        completed.push(args.v?.hour ?? name);
+      });
+      return nativeTail;
+    });
+    const old = sync();
+    await entered.promise;
+    const disabled = disable ? off() : null;
+    const next = change();
+    // No JS continuation can be assumed to run after the page navigates.
+    const device = disable ? ['notify_off'] : [];
+    assert.deepEqual(sent,['notify_plan',...device,'notify_account']);
+    done.resolve();
+    await Promise.all([old,next,disabled]);
+    assert.deepEqual(completed,[8,...device,'notify_account',19]);
   });
-  const old = sync();
-  await entered.promise;
-  const next = change();
-  await Promise.resolve();
-  done.resolve();
-  await Promise.all([old,next]);
-  assert.deepEqual(writes,[8,'notify_account',19]);
-});
+}
 
 test('a failed account clear retries and gates new plans until it succeeds',async()=>{
   for (const mode of ['error','rejection']) {
