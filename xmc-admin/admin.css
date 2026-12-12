@@ -230,3 +230,21 @@ html[data-env="beta"] .adm-brand svg rect{fill:#d97706}
 #invNew .input{width:100%}
 .tk-kinds{display:flex;flex-wrap:wrap;gap:8px}
 
+/* AI quotas: keep names in view when the figures scroll inside the table. */
+table.quota-list th,table.quota-list td:not(:first-child){white-space:nowrap}
+table.quota-list td .sub{white-space:normal;min-width:13em}
+table.quota-list tr>:first-child{position:sticky;left:0;background:var(--card);box-shadow:1px 0 var(--line)}
+.quota-list a{display:flex;align-items:center;min-width:4em;max-width:10em;overflow-wrap:anywhere;color:var(--accent);font-weight:600}
+#ttsF .row>label,#voiceQuota .row>label{flex:1 1 210px;min-width:0}
+#ttsF .input,#voiceQuota .input{width:100%;min-width:0}
+@media (hover:none),(pointer:coarse){
+  .chip[data-aqf],.quota-list a{min-height:44px}
+}
+@media (max-width:560px){
+  .quota-list a{max-width:6em}
+  table.quota-list th,table.quota-list td{padding:8px 6px}
+}
+/* Wrapped console controls can otherwise fill the entire short viewport. */
+@media (max-height:560px),(max-width:560px){
+  .adm-top{position:relative}
+}

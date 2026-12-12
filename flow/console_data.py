@@ -269,16 +269,34 @@ def ai_people(c):
     """「AI 额度」 (管理员 only; 只看数据 sees the site's totals on the AI page): one row a person, most used in 30 days
     first, every account with its own quota listed too."""
     import ai_quota
-    rows = ai_quota.report(c, limit=200)
+    import console_ops, tts_service
+    day = tts_service._day()
+    limits = console_ops.tts_limits()
+    custom = {uid: (daily, imports) for uid, daily, imports in c.execute('SELECT user_id, daily, imports FROM tts_quota')}
+    readers = [r[0] for r in c.execute('SELECT who FROM tts_usage WHERE day=? AND who>0 AND chars>0 ORDER BY chars DESC, who LIMIT 200', (day,))]
+    rows = ai_quota.report(c, limit=200, extra_ids=[*readers, *custom])
+    usage = {}
     ids = [r['user_id'] for r in rows]
     names = {}
     for chunk in (ids[i:i + 400] for i in range(0, len(ids), 400)):
-        for u in c.execute('SELECT id, username, admin, role FROM users WHERE id IN (%s)' % ','.join('?' * len(chunk)), chunk):
+        marks = ','.join('?' * len(chunk))
+        for u in c.execute('SELECT id, username, admin, role FROM users WHERE id IN (%s)' % marks, chunk):
             names[u[0]] = u
-    items = [{**r, 'username': names[r['user_id']][1], 'staff': bool(names[r['user_id']][2]), 'teacher': names[r['user_id']][3] == 'teacher'}
+        for uid, used, imported in c.execute(
+                'SELECT t.who,t.chars,COALESCE(i.chars,0) FROM tts_usage t LEFT JOIN tts_import i ON t.day=i.day AND t.who=i.who '
+                'WHERE t.day=? AND t.who IN (%s)' % marks, (day, *chunk)):
+            usage[uid] = (used, imported)
+
+    def voice(uid):
+        daily, imports = custom.get(uid, (None, None))
+        used, imported = usage.get(uid, (0, 0))
+        return {'adjusted': uid in custom, **tts_service.balances(used, imported,
+                limits['tts_user_chars'] if daily is None else daily, limits['tts_import_chars'] if imports is None else imports)}
+
+    items = [{**r, 'voice': voice(r['user_id']), 'username': names[r['user_id']][1], 'staff': bool(names[r['user_id']][2]), 'teacher': names[r['user_id']][3] == 'teacher'}
              for r in rows if r['user_id'] in names]
-    import console_ops
-    return {'items': items, 'tts': console_ops.tts_limits(), 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
+    status = tts_service.site_status(c, day, {env: limits[key] for env, key in console_ops.TTS_KEYS.items()})
+    return {'items': items, 'tts': limits, 'voice_status': status, 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
             'factor': [ai_quota.FACTOR_MIN, ai_quota.FACTOR_MAX], 'reason_max': ai_quota.REASON_MAX,
             'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按 UTC 日算（北京时间早上 8 点换日）。'}
 
@@ -466,7 +484,7 @@ def ai(c, days=14, people=False):
         'by_day': [{'day': (utc_today - datetime.timedelta(days=i)).isoformat(), 'count': by_day.get((utc_today - datetime.timedelta(days=i)).isoformat(), 0)}
                    for i in range(days - 1, -1, -1)],
         'kinds': sorted(kinds.values(), key=lambda k: -(k['complete'] + k['failed'] + k['other'])),
-        'limits': lim, 'users_at_limit': _q(c, 'SELECT COUNT(*) FROM ai_usage a JOIN users u ON u.id=a.user_id WHERE a.day=? AND u.admin=0 AND a.count>=?', day, lim['user_limit']) if lim['user_limit'] else 0,
+        'limits': lim, 'users_at_limit': __import__('ai_quota').users_at_limit(c, day, now),
         'models': {'main': os.getenv('FLOW_AI_MODEL', ''), 'text': os.getenv('FLOW_TEXT_AI_MODEL', '')},
         'note': '次数按 UTC 日计（北京时间早上 8 点换日），和额度重置一致；按功能的统计来自学习页面的 AI 请求。',
     }

@@ -452,6 +452,19 @@ def _personal_caps(c, uid, caps):
     return effective
 
 
+def balances(used, imported, limit, sublimit):
+    left = max(0, limit - used)
+    return {'used': used, 'limit': limit, 'remaining': left, 'import_used': imported, 'import_limit': sublimit,
+            'import_remaining': min(left, max(0, sublimit - imported))}
+
+
+def site_status(c, day, caps):
+    site = _used(c, 0, day)
+    full = site >= caps['FLOW_TTS_DAILY_CHARS']
+    busy = site >= caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] // 100
+    return {'site_full': full, 'imports_busy': busy, 'enabled': bool(enabled())}
+
+
 def allowance(c, uid, now):
     """Personal balances. Never expose traffic or spending of other learners."""
     tz = __import__('next_service').TZ
@@ -462,14 +475,9 @@ def allowance(c, uid, now):
     imported = _used_import(c, uid, day)
     limit = caps['FLOW_TTS_USER_CHARS']
     sublimit = caps['FLOW_TTS_IMPORT_CHARS']
-    left = max(0, limit - used)
-    site = _used(c, 0, day)
-    full = site >= caps['FLOW_TTS_DAILY_CHARS']
-    busy = site >= caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] // 100
     tomorrow = datetime.datetime.combine(today + datetime.timedelta(days=1), datetime.time(), tz)
-    return {'used': used, 'limit': limit, 'remaining': left, 'reset_at': int(tomorrow.timestamp()),
-            'import_used': imported, 'import_limit': sublimit, 'import_remaining': min(left, max(0, sublimit - imported)),
-            'site_full': full, 'imports_busy': busy, 'enabled': bool(enabled())}
+    return {**balances(used, imported, limit, sublimit), 'reset_at': int(tomorrow.timestamp()),
+            **site_status(c, day, caps)}
 
 
 def _over(c, who, n, own, cap_left, caps):
