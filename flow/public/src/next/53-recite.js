@@ -117,8 +117,10 @@
   }
   // 新稿子: one screen (plan 2.1). first: #/recite with nothing yet (no way back to a list)
   async function reciteNew(first, at) {
+    const owner = snapOwner(), turn = routeTurn;
+    const current = () => owner === snapOwner() && location.hash === at && turn === routeTurn;
     const mine = await api('/api/next/import').catch(() => ({ items: [] }));
-    if (location.hash !== at) return;
+    if (!current()) return;
     const pm = S.home && S.home.profile && S.home.profile.minutes;
     const st = { purpose: 'speech', strict: 'word', due: '', minutes: [25, 15, 10].find(x => x <= (pm || 0)) || 10, pack: '', mine: false };
     const radio = (attr, v, on, label) => `<button class="chip" type="button" role="radio" data-${attr}="${esc(v)}" aria-checked="${on}">${label}</button>`;
@@ -166,19 +168,28 @@
     };
     view.querySelectorAll('[data-pack]').forEach(x => x.onclick = () => { st.pack = x.dataset.pack; pick('pack', st.pack); });
     const go = view.querySelector('#rcGo'), err = view.querySelector('#rcErr');
+    const input = view.querySelector('#rcText');
     go.onclick = async () => {
-      const text = view.querySelector('#rcText').value, due = view.querySelector('#rcDue').value || '';
+      if (go.disabled || !current() || !go.isConnected) return;
+      const text = input.value, due = view.querySelector('#rcDue').value || '';
       const say = m => { err.textContent = m; err.hidden = false; };
       if (st.mine && !st.pack) { say(zhEn('先选一篇文章', 'Pick a text first')); return; }
       if (!st.mine && text.trim().length < 60) { say(zhEn('先贴进稿子（至少 60 个字符）', 'Paste your text first (at least 60 characters)')); return; }
       const body = { purpose: st.purpose, strict: st.strict, minutes: st.minutes, due };
+      const imported = st.mine, pack = st.pack, clearSent = imported ? null : submittedDraft(input);
       go.disabled = true; err.hidden = true;
       try {
-        const res = st.mine ? await api('/api/next/recite/new', Object.assign({ pack: st.pack }, body))
+        const res = imported ? await api('/api/next/recite/new', Object.assign({ pack }, body))
           : await api('/api/next/recite/paste', Object.assign({ text }, body));
-        if (!st.mine) draftDone('recite');
-        if (location.hash === at) location.hash = '#/recite/' + res.id;
-      } catch (e) { say(e.message); go.disabled = false; }
+        if (!current() || !go.isConnected) return;
+        if (clearSent) clearSent();
+        if (imported !== st.mine || pack !== st.pack || text !== input.value) {
+          toast(zhEn('上一份已加入背稿，当前内容还未提交。', 'The previous text was added. Your current selection hasn’t been submitted.'));
+          return;
+        }
+        location.hash = '#/recite/' + res.id;
+      } catch (e) { if (current() && go.isConnected) say(e.message); }
+      finally { if (current() && go.isConnected) go.disabled = false; }
     };
   }
   // one text: today first, then the paragraphs, the outline, the settings, 删掉

@@ -36,6 +36,7 @@
   }
 
   async function feedbackView() {
+    const owner = snapOwner(), at = location.hash, turn = routeTurn;
     const from = S.prevRoute && !/^feedback/.test(S.prevRoute) ? '#/' + S.prevRoute : '';
     let kind = 'display';
     const shots = [];
@@ -58,7 +59,9 @@
       </form></div>`;
     const form = document.getElementById('fbForm'), ta = document.getElementById('fbText'), box = document.getElementById('fbShots');
     const file = document.getElementById('fbFile'), add = document.getElementById('fbAdd'), send = document.getElementById('fbSend');
-    const say = m => { document.getElementById('fbErr').textContent = m || ''; };
+    const active = () => form.isConnected && turn === routeTurn && location.hash === at && owner === snapOwner();
+    const err = document.getElementById('fbErr');
+    const say = m => { err.textContent = m || ''; };
     form.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
       kind = b.dataset.k; form.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-checked', String(x === b)));
     });
@@ -76,8 +79,10 @@
     };
     form.onsubmit = async e => {
       e.preventDefault();
-      const text = ta.value.trim();
+      if (send.disabled || !active()) return;
+      const raw = ta.value, text = raw.trim();
       if (text.length < 4) { say('请写几句发生了什么（至少 4 个字）'); ta.focus(); return; }
+      const clearSent = submittedDraft(ta);
       send.disabled = true; send.textContent = '正在提交…';
       const c = document.getElementById('fbContact');
       try {
@@ -85,12 +90,18 @@
         await api('/api/feedback', { kind, text, contact: c ? c.value.trim() : '', page: from, images: shots, website: document.getElementById('fbHp').value, ai_ok: !!(ai && ai.checked),
           device: { ua: navigator.userAgent, w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, lang: navigator.language || '', asset: ASSET,
             theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', standalone: STANDALONE(), wechat: IN_WECHAT, errors: ERRS.slice() } });
-        draftDone('feedback');
+        if (!active()) return;
+        clearSent();
+        if (ta.value !== raw) {
+          toast(zhEn('已收到上一条反馈，新修改还未提交。', 'Feedback received. Your latest edits haven’t been sent.'));
+          return;
+        }
         view.innerHTML = `<div class="card done-card enter stack fb-done"><div class="big" aria-hidden="true">✓</div><h1 class="h1">已收到，谢谢！</h1>
           <p class="muted">${zhEn(`${shots.length ? `连同 ${shots.length} 张截图一起收到了。` : ''}我们会尽快看，修好后会在新版本里更新。`,  // i18n: keep
             `${shots.length ? `We got it, with ${qty(shots.length, '张', 'screenshot')}. ` : ''}We'll read it soon; fixes arrive in a new version.`)}</p>
           <div class="row center"><a class="btn primary" href="${esc(from || '#/me')}">${from ? '回到刚才的页面' : '返回「我的」'}</a><button class="btn ghost" id="fbMore" type="button">再提一个</button></div></div>`;
         document.getElementById('fbMore').onclick = () => feedbackView();
-      } catch (x) { say(x.message); send.disabled = false; send.textContent = '提交'; }
+      } catch (x) { if (active()) say(x.message); }
+      finally { if (active()) { send.disabled = false; send.textContent = '提交'; } }
     };
   }

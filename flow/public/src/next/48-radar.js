@@ -245,41 +245,54 @@
   }
   async function assessJudged(kind) {
     if (!S.user) return needLogin('登录后可以做能力测评。');
+    const owner = snapOwner(), at = location.hash, turn = routeTurn;
+    const current = () => owner === snapOwner() && at === location.hash && turn === routeTurn;
     const t = await api('/api/next/assess/task?kind=' + kind), name = kind === 'speaking' ? '口语' : '写作';
+    if (!current()) return;
     view.innerHTML = `<div class="stack"><div><a class="link small" href="#/radar/test">← 能力测评</a></div>
       <div><span class="kicker">${name}测评 · ${esc(t.level)}</span><h1 class="h1">${esc(t.question)}</h1><p class="small">${esc(t.task)}</p><p class="tiny muted">${zhEn(`${esc(t.limit)}。AI 按 CEFR 描述从四个方面评分，不看话题难易${kind === 'speaking' ? '，口音不扣分' : ''}。`,
         `${esc(t.limit)}. AI scores 4 areas using the CEFR descriptions. Topic difficulty does not count${kind === 'speaking' ? ', and your accent loses no points' : ''}.`)}</p></div>
       ${kind === 'speaking' ? `<div class="row center">${recBtn('aMic', '开始回答', true)}<span class="small" id="aState">点录音键开始说，说完再点一下结束</span></div>` :
         `<textarea id="aText" data-draft="assess-${kind}-${draftHash(t.question)}" aria-label="你的英文回答" rows="9" lang="en" placeholder="用英文写……" autocapitalize="sentences" spellcheck="false"></textarea><div class="row between"><span class="tiny muted" id="aCount">0 词</span><button class="btn primary" id="aGo">提交</button></div>`}
       <div id="aOut"></div></div>`;
+    const out = document.getElementById('aOut'), ta = document.getElementById('aText');
+    const button = document.getElementById(kind === 'speaking' ? 'aMic' : 'aGo');
+    const active = () => current() && out.isConnected;
     const send = async body => {
-      const out = document.getElementById('aOut'); out.innerHTML = '<p class="loading"><span class="spin"></span> AI 正在评估…</p>';
+      if (!active() || button.disabled) return;
+      const clearSent = ta && submittedDraft(ta);
+      button.disabled = true;
+      out.innerHTML = '<p class="loading"><span class="spin"></span> AI 正在评估…</p>';
       try {
         const x = (await api('/api/next/assess/' + kind, { question: t.question, request_id: rid('as'), ...body })).result;
-        if (body.text) draftDone(`assess-${kind}-${draftHash(t.question)}`);
+        if (!active()) return;
+        const edited = ta && ta.value !== body.text;
+        if (clearSent) clearSent();
         const DIMN = kind === 'speaking' ? { fluency: '流利度', accuracy: '准确度', range: '词汇句式', pronunciation: '发音清晰度' } : { content: '内容切题', organization: '结构衔接', accuracy: '语言准确', range: '词汇句式' };
         assessResult(name, x.recorded, `${aiScoreNote('评分和建议由 AI 估计，仅供参考')}${x.transcript ? `<div class="small"><span class="muted">AI 听到的：</span><span translate="no">${esc(x.transcript)}</span></div>` : ''}
           <div class="ab-list">${Object.entries(x.scores).map(([k2, v]) => `<div class="ab"><span class="nm">${DIMN[k2] || k2}</span><span class="vbar"><i data-w="${v * 20}"></i></span><span class="lv">${v} / 5</span></div>`).join('')}</div>
           <div class="stack-s" data-ex-block>${x.strength ? `<div class="small"><span class="ok">做得好：</span><span data-ex>${esc(x.strength)}</span></div>` : ''}${(x.next || []).map(s => `<div class="small">· <span data-ex>${esc(s)}</span></div>`).join('')}</div>
-          ${(x.fixes || []).length ? `<div class="stack-s"><div class="small muted">改过的地方</div>${x.fixes.map(f => `<div class="small"><span lang="en">${f.from && f.from !== '—' ? `<del>${esc(f.from)}</del> → ` : ''}<b>${esc(f.to)}</b></span>${f.why && f.why !== '—' ? ` <span class="muted">${esc(f.why)}</span>` : ''}</div>`).join('')}</div>` : ''}`);
-      } catch (e) { out.innerHTML = ''; toast(e.message); }
+          ${(x.fixes || []).length ? `<div class="stack-s"><div class="small muted">改过的地方</div>${x.fixes.map(f => `<div class="small"><span lang="en">${f.from && f.from !== '—' ? `<del>${esc(f.from)}</del> → ` : ''}<b>${esc(f.to)}</b></span>${f.why && f.why !== '—' ? ` <span class="muted">${esc(f.why)}</span>` : ''}</div>`).join('')}</div>` : ''}`, null, edited ? out : view);
+        if (edited) toast(zhEn('下方是上一稿的测评结果，新修改还未提交。', 'The result below is for the previous draft. Your edits haven’t been submitted.'));
+      } catch (e) { if (active()) { out.innerHTML = ''; toast(e.message); } }
+      finally { if (active()) button.disabled = false; }
     };
     if (kind === 'speaking') {
       const mic = document.getElementById('aMic'), st = document.getElementById('aState');
       mic.onclick = () => { st.textContent = MIC.busy() ? '' : '正在录音，说完再点一下'; MIC.toggle(mic, 75, async blob => {
         st.textContent = ''; let audio;
-        try { audio = await MIC.payload(blob); } catch (e) { toast(e.message); return; }  // too long: said, not lost silently
+        try { audio = await MIC.payload(blob); } catch (e) { if (active()) toast(e.message); return; }  // too long: said, not lost silently
         send({ audio });
       }); };
     } else {
-      const ta = document.getElementById('aText'), cnt = document.getElementById('aCount');
+      const cnt = document.getElementById('aCount');
       ta.oninput = () => { cnt.textContent = (ta.value.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || []).length + ' 词'; };
-      document.getElementById('aGo').onclick = () => send({ text: ta.value });
+      button.onclick = () => send({ text: ta.value });
     }
   }
   // use: {level, now} when the check is a band or more from the level the texts are picked at (第一期, loop.md P1 ①)
-  function assessResult(name, rec, detail, use) {
-    view.innerHTML = `<div class="stack"><div class="done-burst" aria-hidden="true">${doneRing}</div>
+  function assessResult(name, rec, detail, use, target = view) {
+    target.innerHTML = `<div class="stack"><div class="done-burst" aria-hidden="true">${doneRing}</div>
       <div class="tc"><span class="kicker">${esc(name)}测评结果</span><h1 class="h1">${rec ? zhEn(`约 ${esc(rec.level)} · ${rec.score} 分`, `About ${esc(rec.level)} · ${rec.score} points`) : '已完成'}</h1>
         ${rec ? `<p class="small muted">${zhEn(`目标 ${esc(rec.goal)} = 100 分。这是一次测评的估计，和平时练习结合起来看更准。`, `Goal ${esc(rec.goal)} = 100 points. One test gives an estimate; together with your practice it is more accurate.`)}</p>` : ''}</div>
       ${detail}${use ? `<div class="card sunk stack-s" id="useLv"><p class="small">现在学的材料按 ${esc(use.now)} 挑。换了以后，文章、听力和每天的计划都按新的水平来。</p>
