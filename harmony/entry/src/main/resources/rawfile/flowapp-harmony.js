@@ -10,6 +10,8 @@
   const nat = window.flowNative;
   if (!nat || typeof nat.post !== 'function' || window.FlowApp) return;
   const cfg = __FLOW_CONFIG__;
+  // Request numbers restart on navigation, even when the ArkWeb controller survives.
+  const page = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
   let seq = 0, app = null;
   const pending = new Map(), early = [];
 
@@ -18,6 +20,7 @@
     if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
     if (!m) return;
     if (m.ev) { if (app) app._emit(m.ev, m.detail); else early.push(m); return; }
+    if (m.page !== page) return;
     const p = pending.get(m.id);
     if (!p) return;
     pending.delete(m.id);
@@ -31,7 +34,7 @@
       return new Promise((ok, no) => {
         const id = ++seq;
         pending.set(id, [ok, no]);
-        try { nat.post(JSON.stringify({ id, cmd, args })); } catch (e) { pending.delete(id); no(e); }
+        try { nat.post(JSON.stringify({ page, id, cmd, args })); } catch (e) { pending.delete(id); no(e); }
       });
     },
     // the back gesture (swipe in from the edge): a listener may take it (preventDefault); an open sheet is closed;
