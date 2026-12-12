@@ -407,6 +407,41 @@ class OwnTests(RouteTests):
         self.assertEqual(tts.post(self.c, 1, {'text': 'Something else entirely.', 'pack': self.pid})[1], 400)
         self.assertEqual(self.gw.seen, [])
 
+    def test_delete_during_synthesis_stops_batch_and_refunds_private_audio(self):
+        import import_service as im
+        started, resume = threading.Event(), threading.Event()
+        def speak(text, voice):
+            started.set()
+            resume.wait(10)
+            return MP3
+        with patch.object(tts, 'CONNECT', app.db), patch.object(tts, '_speak', side_effect=speak) as gateway:
+            worker = tts.start_pack(1, self.pid, 'us-f', pause=0)
+            try:
+                self.assertTrue(started.wait(5))
+                self.assertEqual(im.delete(self.c, 1, {'id': self.pid})[1], 200)
+            finally:
+                resume.set()
+                worker.join(5)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(tts.post(self.c, 1, {'pack': self.pid, 'text': self.first})[1], 404)
+            self.assertEqual(tts.have(self.c, 1, {'pack': self.pid, 'texts': [self.first]})[1], 404)
+            gateway.assert_called_once_with(self.first, 'us-f')
+        self.assertEqual(list(tts.own_dir(1).rglob('*.mp3')), [])
+        self.assertEqual((tts._used(self.c, 1), tts._used(self.c, 0), tts._used_import(self.c, 1)), (0, 0, 0))
+
+    def test_reimport_during_foreground_synthesis_invalidates_old_request(self):
+        import import_service as im
+        def replace(text, voice):
+            im.delete(self.c, 1, {'id': self.pid})
+            with patch.object(tts, 'start_pack'):
+                result, _ = im.save(self.c, 1, {'title': 'Again', 'text': self.TEXT})
+            self.assertEqual(result['id'], self.pid)
+            return MP3
+        with patch.object(tts, '_speak', replace):
+            self.assertEqual(tts.post(self.c, 1, {'pack': self.pid, 'text': self.first})[1], 404)
+        self.assertEqual(tts._used_import(self.c, 1), 0)
+        self.assertEqual(list(tts.own_dir(1).rglob('*.mp3')), [])
+
     def test_the_import_share_and_the_sites_day(self):
         with patch.dict(os.environ, {'FLOW_TTS_IMPORT_CHARS': str(len(self.first))}):
             self.assertEqual(tts.post(self.c, 1, {'text': self.first, 'pack': self.pid})[1], 200)

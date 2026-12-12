@@ -446,7 +446,8 @@ class OwnArticleTests(Case):
 
     def test_made_with_the_import_rules_in_the_learners_own_folder(self):
         import tts_service
-        def ensure(c, who, text, voice, own=False):
+        def ensure(c, who, text, voice, own=False, *, version):
+            self.assertEqual(version[0], 'imp-1')
             self.assertTrue(own)
             f = tts_service.own_dir(who) / voice / tts_service.name_of(text, voice)
             f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b'ID3')
@@ -458,6 +459,20 @@ class OwnArticleTests(Case):
         self.assertTrue(f.is_file())
         self.assertIn('tts-own', str(f))
         self.assertNotIn(str(tts.directory()), str(f))  # never in the shared folder
+
+    def test_deleted_while_transcoding_does_not_publish_aac(self):
+        text = self.sents[0]
+        mp3 = tts.own_dir(1) / 'us-f' / tts.name_of(text, 'us-f')
+        mp3.parent.mkdir(parents=True, exist_ok=True)
+        mp3.write_bytes(b'ID3')
+        def transcode(data):
+            self.c.execute("DELETE FROM lab_packs WHERE id='imp-1'")
+            self.c.commit()
+            return b'aac'
+        with patch.object(tts, 'ensure', return_value=('cached', False)), patch.object(lm, 'transcode', transcode):
+            with self.assertRaises(lm.Missing):
+                lm.make_own(self.c, 1, text, 'us-f', 'imp-1')
+        self.assertFalse(lm.own_file(1, text, 'us-f').exists())
 
     def test_a_deleted_article_is_never_sent_again(self):
         with patch.object(tts, 'ensure') as ensure:
