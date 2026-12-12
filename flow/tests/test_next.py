@@ -93,7 +93,8 @@ class NextServiceTests(unittest.TestCase):
         self.assertNotIn(a[0], [x['id'] for x in nx.home(self.c, 1, 'B1')['today']])
 
     def test_material_hides_answers_and_marks_words_above_level(self):
-        pid = self.pid('B2')
+        # A daily pick can have no words between the A2 and C1 thresholds.
+        pid = 'v5-science-b2-noise-cancelling'
         m, s = nx.material(self.c, None, pid, 'A2')
         self.assertEqual(s, 200); self.assertGreaterEqual(len(m['sentences']), 2)
         self.assertNotIn('answer', json.dumps(m['questions']))
@@ -177,6 +178,10 @@ class NextServiceTests(unittest.TestCase):
             self.assertEqual((s2, out2['cached']), (200, True)); self.assertEqual(model.call_count, 1)
         nx.save_profile(self.c, 2, {'level': 'A2'})
         m = nx.material(self.c, 2, pid)[0]
+        for field in ('sentences', 'breaks', 'paras', 'auto_paras'):
+            self.assertEqual(out[field], out2[field])
+            self.assertEqual(out[field], m['variant'][field])
+        self.assertEqual(m['original'], nx.sentences(body))
         self.assertEqual(m['variant']['level'], 'A2'); self.assertEqual(' '.join(m['sentences']), simple)
         with patch('chat_service.request_model', return_value=(json.dumps({'body': 'Too short.'}), 'stop')):
             self.assertEqual(nx.variant(self.c, 1, {'pack': pid, 'level': 'C1', 'request_id': 'next-var-0003'})[1], 502)

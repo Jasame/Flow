@@ -57,6 +57,16 @@
       <p class="tiny muted">点正文里的词，解释在这里打开</p>`;
     el.querySelectorAll('[data-ssw]').forEach(b => b.onclick = () => { const v = items[Number(b.dataset.ssw)]; lookupSheet(v.term, findContext(v.term, lines()), id); });
   }
+  // A refresh started before a rewrite may finish after it. Never let the older response
+  // replace the new version in memory, recent materials, or the learner's offline copy.
+  function refreshStudyCopy(id, path, owner, kept, fresh) {
+    if (snapOwner() !== owner || MAT[id] !== kept) return;
+    if (!fresh.answers && kept.answers) fresh.answers = kept.answers;
+    if (kept._showOriginal && fresh.original) fresh._showOriginal = true;
+    MAT[id] = fresh;
+    snapMaterial(path, fresh);
+    if (OFF.has(id)) OFF.put(id, fresh);
+  }
   async function study(id, step, same) {
     let m = (same || (MAT[id] && Date.now() - (MAT[id]._preloaded || 0) < 6e5)) && MAT[id];
     if (m) delete m._preloaded;
@@ -68,12 +78,15 @@
       const path = materialPath(id), off = OFF.get(id), kept = off || snapMaterialGet(path);
       if (kept) {
         m = kept; MAT[id] = m;
-        api(path).then(f => { if (!f.answers && kept.answers) f.answers = kept.answers; if (MAT[id] === kept) MAT[id] = f; snapMaterial(path, f); if (off) OFF.put(id, f); }).catch(() => {});
+        const owner = snapOwner();
+        api(path).then(f => refreshStudyCopy(id, path, owner, kept, f)).catch(() => {});
       }
       else { m = await api(path); MAT[id] = m; snapMaterial(path, m); }
     }
     const done = new Set(m.steps.concat(load('flow-next-steps-' + id) || []));
-    const st = { step: STEPS.includes(step) ? step : 'listen', showOriginal: !!m._showOriginal, blind: false };
+    const st = { step: STEPS.includes(step) ? step : 'listen', showOriginal: !!(m.original && m._showOriginal), blind: false };
+    // Only the local playback cursor changes. Requests, history and links still use the pack id.
+    const versionKey = () => m.variant && !st.showOriginal ? id + ':variant:' + m.variant.level : id;
     const lines = () => st.showOriginal && m.original ? m.original : m.sentences;
 
     function markStep(s) {
@@ -87,7 +100,7 @@
 
     if (!same) {
       // 存到手机 sits at the right of the kicker line, so the source line under the title stays one line on a phone
-      view.innerHTML = `<div class="study-head"><div class="sh-top"><span class="kicker">${m.series ? `<a class="link" href="#/series/${encodeURIComponent(m.series.id)}">连载《${esc(m.series.title)}》第 ${m.series.part} / ${m.series.of} 集</a> · ${m.level}` : `${esc(m.theme_label)} · ${m.level}${m.variant ? ' → ' + m.variant.level : ''}${m.featured ? ' · 精选' : ''}`}</span>${offChip(id)}</div>
+      view.innerHTML = `<div class="study-head"><div class="sh-top"><span class="kicker">${m.series ? `<a class="link" href="#/series/${encodeURIComponent(m.series.id)}">连载《${esc(m.series.title)}》第 ${m.series.part} / ${m.series.of} 集</a> · ${m.level}` : `${esc(m.theme_label)} · ${m.level}<span id="studyVersion"></span>${m.featured ? ' · 精选' : ''}`}</span>${offChip(id)}</div>
         <h1 class="h1">${esc(m.title)}</h1>${m.title_en ? `<div class="title-en">${esc(m.title_en)}</div>` : ''}
         ${originHTML(m)}</div>
         <div class="steps" role="tablist"><span class="ind" aria-hidden="true"></span>${STEPS.map(s => `<button role="tab" data-step="${s}" aria-selected="false">${STEP[s]}${done.has(s) ? '<span class="ok">✓</span>' : ''}</button>`).join('')}</div>
@@ -100,6 +113,11 @@
     const prev = tabs.findIndex(b => b.getAttribute('aria-selected') === 'true');
     tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.step === st.step)));
     const head = view.querySelector('.study-head'); if (head) head.dataset.at = st.step;
+    function paintVersion() {
+      const v = view.querySelector('#studyVersion');
+      if (v) v.textContent = m.variant && !st.showOriginal ? ' → ' + m.variant.level : '';
+    }
+    paintVersion();
     const chkSide = st.step === 'check' && STUDY_TABLET.matches && m.questions.length > 0;
     studySide(m, id, st.step === 'listen' || st.step === 'read' || chkSide, lines, chkSide ? 'check' : '');
     bindOffChip(id);  // phones: a shorter header once past listen and read

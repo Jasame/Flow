@@ -85,24 +85,25 @@
     // (m.paras, and 自动分段's m.auto_paras: textParas, 29-paras.js) has a paragraph's space above it. Sentences stay
     // inline spans, so read-along, ✦ and word taps are as they were.
     function sentenceHTML(s, i, ls) {
-      const orig = !m.variant || st.showOriginal, [shown, own] = emailLines(s, i, ls), brk = orig && textBreaks(m).includes(i);
+      const orig = !m.variant || st.showOriginal, [shown, own] = emailLines(s, i, ls), brk = textBreaks(orig ? m : m.variant).includes(i);
       let html = wordSpans(shown, wordClass, ` data-s="${i}"`);
       const at = html.lastIndexOf('<span class="');
       const btn = `<button class="link tiny" data-ex="${i}" aria-label="AI 讲解第 ${i + 1} 句">✦</button>`;
       html = at < 0 ? html + btn : html.slice(0, at) + '<span class="nobr">' + html.slice(at) + btn + '</span>';
-      const turn = i > 0 && (own || brk || /^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s/.test(s)) ? (orig && textParas(m).includes(i) ? ' turn para' : ' turn') : '';
+      const turn = i > 0 && (own || brk || /^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s/.test(s)) ? (textParas(orig ? m : m.variant).includes(i) ? ' turn para' : ' turn') : '';
       return `<span class="sent${turn}" data-si="${i}">${html}</span>${sentZh(s, 'sent-zh')} `;
     }
     function read() {
+      paintVersion();
       const ls = lines();
       // One row of tools (中文导读, 改写成我的难度, 伴读), all one kind of button, and one line of colour key and hints, so
       // the text starts on the first screen of a phone; the summary opens under the row. 「AI 朗读」 has its own line
       // right under the row, beside 伴读 and always there with it (B7 and B8, 2026-11-25: one mark per group of voices).
-      const variantBar = m.variant ? `<div class="seg" role="tablist"><button data-ver="v" aria-selected="${!st.showOriginal}">适合我的版本（${m.variant.level} · AI 改写）</button><button data-ver="o" aria-selected="${st.showOriginal}">原文（${m.original_level}）</button><span></span></div>${st.showOriginal ? '' : aiMark('这一版由 AI 按你的难度改写，原文没有改动')}` : '';
+      const variantBar = m.variant ? `<div class="seg read-versions" role="tablist"><button role="tab" data-ver="v" aria-selected="${!st.showOriginal}">适合我的版本（${m.variant.level} · AI 改写）</button><button role="tab" data-ver="o" aria-selected="${st.showOriginal}">原文（${m.original_level}）</button></div>${st.showOriginal ? '' : aiMark('这一版由 AI 按你的难度改写，原文没有改动')}` : '';
       pane.innerHTML = `<div class="read-tools">${m.summary_zh ? `<button class="btn small" id="zhGuide" type="button" aria-expanded="${zhHelp()}" aria-controls="zhText">中文导读</button>` : ''}
           ${m.can_variant ? `<button class="btn small" id="mkVar" type="button" title="这篇原文是 ${m.original_level}，你选的是 ${m.user_level}">改写成 ${m.user_level} 难度</button>` : ''}
           ${aiVoiceNote('朗读由 AI 合成', 'span', 'read-ai')}<button class="btn small" id="readAlong" title="边听边看文字，读到哪句亮哪句">${playIcon(false, 14)}<span>伴读</span></button><button class="btn small" id="toFollow" type="button" title="一句一句放，每句后停下来你跟着读">${fi('mic')}<span>跟读</span></button>
-          <button class="link tiny" id="alongRestart" type="button" hidden>从头开始</button>${parasSwitch(m, !m.variant || st.showOriginal)}</div>
+          <button class="link tiny" id="alongRestart" type="button" hidden>从头开始</button>${parasSwitch(st.showOriginal ? m : m.variant || m, true)}</div>
         <p class="tiny muted sv-prep" id="svPrep" role="status" hidden></p>
         ${m.summary_zh ? `<p class="guide-zh small" id="zhText" data-zh${zhHelp() ? '' : ' hidden'}>${esc(m.summary_zh)}</p>` : ''}${variantBar}${zhHelpNote(ls)}
         ${tipSlot('read', `点词查词 · 句尾 ✦ 讲整句 · ${TOUCH ? '长按拖选' : '选中'}收藏${TOUCH ? '' : '；键盘：Tab 进入正文后 ← → 逐词，↵ 查词，E 讲解'}`, `<div class="legend"><span>本篇词汇</span><span class="h">可能超出你的水平</span>${(m.mine || []).length ? '<span class="m">你在背的词</span>' : ''}</div>`)}
@@ -113,7 +114,20 @@
       // The narration's timings are fetched now, so a tap on 伴读 can start the sound inside the tap (in-app browsers
       // such as WeChat's refuse sound that starts after a download).
       let nmNow = null; narration(ls).then(x => { nmNow = x; }).catch(() => {});
-      pane.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => { st.showOriginal = b.dataset.ver === 'o'; m._showOriginal = st.showOriginal; read(); });
+      pane.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => {
+        const original = b.dataset.ver === 'o';
+        if (st.showOriginal === original) return;
+        stopAlong();
+        st.showOriginal = m._showOriginal = original;
+        const latest = MAT[id];
+        if (latest && latest.original) {
+          latest._showOriginal = original;
+          snapMaterial(materialPath(id), latest);
+          if (OFF.has(id)) OFF.put(id, latest);
+        }
+        read();
+        pane.querySelector('[data-ver][aria-selected="true"]').focus({ preventScroll: true });
+      });
       bindParasSwitch(pane, read);
       const zg = pane.querySelector('#zhGuide');
       if (zg) zg.onclick = () => { const t = pane.querySelector('#zhText'), open = t.hidden; t.hidden = !open; zg.setAttribute('aria-expanded', String(open)); };
@@ -121,7 +135,16 @@
       if (mk) mk.onclick = async () => {
         if (!S.user) return needLogin('登录后可以让 AI 把这篇改写成适合你的难度（每天的 AI 次数有上限）。');
         mk.disabled = true; mk.innerHTML = '<span class="spin"></span> 正在改写…';
-        try { const r = await api('/api/next/variant', { pack: id, level: m.user_level, request_id: rid('nv') }); m.variant = { level: r.level, body: r.body, notes: r.notes }; m.original = m.sentences; m.sentences = splitSentences(r.body); m.can_variant = false; read(); toast(r.cached ? '已打开改写版' : '改写好了'); }
+        const owner = snapOwner();
+        try {
+          const r = await api('/api/next/variant', { pack: id, level: m.user_level, request_id: rid('nv') });
+          if (!mk.isConnected || owner !== snapOwner()) return;
+          stopAlong();
+          m = { ...m, variant: r, original: m.sentences, sentences: r.sentences || splitSentences(r.body), _showOriginal: false, can_variant: false };
+          MAT[id] = m; st.showOriginal = false;
+          snapMaterial(materialPath(id), m);
+          if (OFF.has(id)) OFF.put(id, m);
+          read(); toast(r.cached ? '已打开改写版' : '改写好了'); }
         catch (e) { toast(e.message); mk.disabled = false; mk.textContent = `改写成 ${m.user_level} 难度`; }
       };
       reader.onclick = e => {
@@ -135,7 +158,7 @@
       // browser voice only for a sentence the server cannot give, with the reason. 暂停 / 继续, and where it was left is
       // kept on this phone (「从第 N 句继续」) until the end is reached.
       const ra = pane.querySelector('#readAlong'), restart = pane.querySelector('#alongRestart'), prep = pane.querySelector('#svPrep');
-      const RKEY = 'read:' + id, sentEl = i => reader.querySelector(`.sent[data-si="${i}"]`);
+      const RKEY = 'read:' + versionKey(), sentEl = i => reader.querySelector(`.sent[data-si="${i}"]`);
       let alongShown = -1;
       const setRa = () => {
         const r = LONG.of(RKEY), at = r ? r.i : PROG.at(RKEY, ls.length);
@@ -157,9 +180,9 @@
       ra.onclick = async () => {
         if (LONG.of(RKEY)) { LONG.toggle(); return; }
         if (!nmNow) { ra.disabled = true; nmNow = await narration(ls); ra.disabled = false; }  // fetched when the page opened, as a rule
-        readAlong(PROG.at(RKEY, ls.length));
+        if (ra.isConnected) readAlong(PROG.at(RKEY, ls.length));
       };
-      restart.onclick = async () => { LONG.stop(); PROG.clear(RKEY); if (!nmNow) nmNow = await narration(ls); readAlong(0); };
+      restart.onclick = async () => { LONG.stop(); PROG.clear(RKEY); if (!nmNow) nmNow = await narration(ls); if (restart.isConnected) readAlong(0); };
       setRa();
       NATIVE.follow(RKEY, setRa);  // in the app: the button says where the app got to (it may have played on, or still plays)
       // An expression is read by the server voice (the browser voice where it is off); with neither (WeChat on Android,
