@@ -40,13 +40,14 @@
     if (!S.meta) S.meta = await api('/api/next/meta');
     if (!active()) return;
     view.innerHTML = `<h1 class="h1">我的文章</h1><span class="muted small">论文、新闻、小说章节都可以：贴进来，就能点词查义、AI 讲解句子、听写跟读、把生词加入复习。只有你自己看得到。</span>
-      <form class="card flat section stack" id="impF"><input name="title" type="text" maxlength="80" placeholder="标题（可不填）" aria-label="标题">
-        <textarea name="text" data-draft="import" rows="8" lang="en" aria-label="英文正文" placeholder="粘贴英文正文（200–8000 个字符）"></textarea>
-        <select name="theme" aria-label="话题"><option value="">话题：按内容自动判断</option>${S.meta.themes.map(t => `<option value="${t.id}">话题：${esc(t.label)}</option>`).join('')}</select>
+      <form class="card flat section stack" id="impF">
         <div class="imp-usage small">
           <div id="impBalance" role="status" aria-atomic="true">${zhEn('正在查询朗读余额…', 'Checking voice balance…')}</div>
           <button type="button" id="impUsage" class="link" aria-haspopup="dialog" aria-describedby="impBalance">${zhEn('查看用量', 'View usage')}</button>
         </div>
+        <input name="title" type="text" maxlength="80" placeholder="标题（可不填）" aria-label="标题">
+        <textarea name="text" data-draft="import" rows="8" lang="en" aria-label="英文正文" placeholder="粘贴英文正文（200–8000 个字符）"></textarea>
+        <select name="theme" aria-label="话题"><option value="">话题：按内容自动判断</option>${S.meta.themes.map(t => `<option value="${t.id}">话题：${esc(t.label)}</option>`).join('')}</select>
         <div class="row between"><span class="muted tiny" id="impN">0 字符</span><button type="submit" class="btn primary">保存并开始学</button></div></form>
       <div class="section stack-s"><div class="row between"><h2 class="h2">已保存</h2><span class="muted tiny">${d.items.length} / ${d.max}</span></div>
       ${d.items.length ? `<div class="grid-list">${d.items.map(a => `<div class="card flat stack-s imp"><div class="row between"><b translate="no">${esc(a.title)}</b><span class="pill">${esc(a.level)}</span></div>
