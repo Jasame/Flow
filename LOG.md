@@ -2507,3 +2507,10 @@
   - #815 背词与查词支持英文释义和中英对照，修复小屏跟读遮挡（单词、听和说、开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 8 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48918889787
+
+### b307 · 2026-12-12 10:50
+- main `9587a5f`，构建 `a19d9c5`
+- 新合并的 PR（自 b306 起）：
+  - #816 图文词卡横屏分栏、折叠切换和大字双语排版（单词）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48921398357
