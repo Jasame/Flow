@@ -99,10 +99,11 @@ class AudioRouteTests(unittest.TestCase):
         self.assertEqual(sent[0][1]['flow_audio'], WEBM)
         self.assertEqual(reply, REPLY)
 
+    # Retelling still sends audio directly. Dialogue now transcribes first (test_no_gemini).
     def test_a_task_on_the_omni_route_sends_the_recording_with_the_same_prompt(self):
         env = {'FLOW_AUDIO_ROUTES': 'next-dialog=flow-audio-omni-flash,next-retell=flow-audio-omni-flash'}
         for audio, fmt in ((WEBM, 'webm'), (MP4, 'mp4')):
-            (reply, reason), sent = self.ask([Stream(REPLY)], audio=audio, env=env)
+            (reply, reason), sent = self.ask([Stream(REPLY)], kind='next-retell', audio=audio, env=env)
             url, body, timeout = sent[0]
             self.assertEqual(url, 'https://gw.test/v1/chat/completions')
             self.assertEqual(body['model'], 'flow-audio-omni-flash')
@@ -119,13 +120,13 @@ class AudioRouteTests(unittest.TestCase):
             self.assertLessEqual(timeout, 25)
         row = self.rows()[-1]
         self.assertEqual((row['kind'], row['route'], row['service'], row['model'], row['served'], row['ok'], row['prompt'], row['completion']),
-                         ('next-dialog', 'flow-audio-omni-flash', 'audio', 'flow-audio-omni-flash', 'qwen3.8-omni-flash', 1, 812, 64))
+                         ('next-retell', 'flow-audio-omni-flash', 'audio', 'flow-audio-omni-flash', 'qwen3.8-omni-flash', 1, 812, 64))
 
     def test_any_failure_hands_the_recording_to_gemini(self):
         env = {'FLOW_AUDIO_ROUTES': '*=flow-audio-omni-flash'}
         for failure in (urllib.error.HTTPError('https://gw.test', 400, 'bad', None, None), urllib.error.HTTPError('https://gw.test', 502, 'down', None, None),
                         TimeoutError('slow'), Stream('   '), Stream(REPLY[:20], finish='length')):
-            (reply, reason), sent = self.ask([failure, gemini()], env=env)
+            (reply, reason), sent = self.ask([failure, gemini()], kind='next-retell', env=env)
             self.assertEqual([b['model'] for _, b, _ in sent], ['flow-audio-omni-flash', 'gemini-3.8-flash'])
             self.assertEqual(sent[1][1]['flow_audio'], WEBM)
             self.assertEqual(reply, REPLY)

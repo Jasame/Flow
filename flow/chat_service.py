@@ -241,12 +241,12 @@ HEARD_ONLY={'next-dialog','next-retell','next-ielts'}
 
 
 def heard_first():
- """情景对话's recording written down first, then answered by the text model; Qwen-Omni only when that fails (内测版 only,
- user 2026-12-09 「改，先上内测版」). Omni hearing the turn itself made up what the learner said when it did not fit the
- question: b278's e2e clip, 20 tries each, r43 code 7 of 14 Omni answers and #774's 11 of 16; written down first, 0 of
- 11 (speaking-speed/b7-heard-e2e-1209.md)."""
+ """情景对话's recording written down first, then answered by the text model; Qwen-Omni only when that fails (内测版 first,
+ user 2026-12-09 「改，先上内测版」; 正式版 too since the user's 「r44 发完马上补」, 2026-12-10). Omni hearing the turn itself
+ made up what the learner said when it did not fit the question: b278's e2e clip, 20 tries each, r43 code 7 of 14 Omni
+ answers and #774's 11 of 16; written down first, 0 of 11 (speaking-speed/b7-heard-e2e-1209.md)."""
  import ai_routes
- return os.getenv('FLOW_CHANNEL','').strip().lower()=='beta' and ai_routes.current()=='next-dialog'  # app.CHANNEL
+ return ai_routes.current()=='next-dialog'
 
 
 def main_on():

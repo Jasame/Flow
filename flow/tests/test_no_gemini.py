@@ -88,7 +88,8 @@ class RoutingTests(unittest.TestCase):
         outp, models, _ = self.ask({'flow-text-ds-flash': down(), 'gemini-3.8-flash': 'from gemini'}, env={'FLOW_MAIN_AI': 'on'})
         self.assertEqual(models, ['flow-text-ds-flash', 'gemini-3.8-flash'])
 
-    def test_a_dialogue_recording_whose_omni_fails_is_written_down_then_answered_by_text(self):
+    @patch('chat_service.heard_first', return_value=False)  # Omni hearing it: the path when writing down is off (12-10)
+    def test_a_dialogue_recording_whose_omni_fails_is_written_down_then_answered_by_text(self, _first):
         outp, models, sent = self.ask({'flow-audio-omni-flash': down(502), 'flow-audio-asr-flash': 'I would like a coffee.',
                                        'flow-text-ds-flash': '{"heard": "I would like a coffee.", "reply": "Sure."}'}, kind='next-dialog', audio=WEBM)
         self.assertEqual(models, ['flow-audio-omni-flash', 'flow-audio-asr-flash', 'flow-text-ds-flash'])  # the quick text model answers
@@ -96,7 +97,7 @@ class RoutingTests(unittest.TestCase):
         self.assertNotIn('input_audio', json.dumps(sent[-1]))  # the text model gets words, not the recording
         self.assertEqual(sent[1]['asr_options']['language'], 'en')
 
-    def test_on_beta_a_dialogue_recording_is_written_down_first_and_omni_only_backs_it_up(self):
+    def test_a_dialogue_recording_is_written_down_first_and_omni_only_backs_it_up(self):
         # B7 2026-12-09 (user 「改，先上内测版」): Omni hearing a turn itself made up a learner line fitting the question
         beta = {'FLOW_CHANNEL': 'beta'}
         outp, models, sent = self.ask({'flow-audio-asr-flash': 'I want headphones for the train.',
@@ -107,8 +108,9 @@ class RoutingTests(unittest.TestCase):
         _, models, _ = self.ask({'flow-audio-asr-flash': down(502), 'flow-audio-omni-flash': '{"heard": "Hi.", "reply": "Hello."}'},
                                 kind='next-dialog', audio=WEBM, env=beta)
         self.assertEqual(models, ['flow-audio-asr-flash', 'flow-audio-omni-flash'])  # recognition down: Omni hears it
-        _, models, _ = self.ask({'flow-audio-omni-flash': '{"heard": "Hi.", "reply": "Hello."}'}, kind='next-dialog', audio=WEBM)
-        self.assertEqual(models, ['flow-audio-omni-flash'])  # 正式版 unchanged
+        _, models, _ = self.ask({'flow-audio-asr-flash': 'Hi.', 'flow-text-ds-flash': '{"heard": "Hi.", "reply": "Hello."}'},
+                                kind='next-dialog', audio=WEBM, env={'FLOW_CHANNEL': 'prod'})
+        self.assertEqual(models, ['flow-audio-asr-flash', 'flow-text-ds-flash'])  # 正式版 the same (user 12-10 「r44 发完马上补」)
         _, models, _ = self.ask({'flow-audio-omni-flash': '{"ok": 1}'}, kind='next-shadow', audio=WEBM, env=beta)
         self.assertEqual(models, ['flow-audio-omni-flash'])  # 跟读 needs the sound, on 内测版 too
 
@@ -195,7 +197,8 @@ class NoMainModelNameTests(unittest.TestCase):
         with patch.dict(os.environ, {'FLOW_AI_ROUTES': '', 'FLOW_TEXT_AI_MODEL': ''}):
             self.assertFalse(cs.ai_configured())  # nothing left to answer
 
-    def test_text_and_recordings_still_answer_and_nothing_asks_for_gemini(self):
+    @patch('chat_service.heard_first', return_value=False)  # Omni hearing it: the path when writing down is off (12-10)
+    def test_text_and_recordings_still_answer_and_nothing_asks_for_gemini(self, _first):
         for kind, audio, model in (('next-rewrite', None, 'flow-text-ds-flash'), ('next-dialog', WEBM, 'flow-audio-omni-flash')):
             urlopen, sent = gateway({model: '{"ok": 1}'})
             with patch('urllib.request.urlopen', urlopen), ai_routes.task(kind), patch('time.sleep'):
@@ -227,7 +230,8 @@ class DialogTests(unittest.TestCase):
             result, status = out.dialog(self.c, 1, {'scenario': 'cafe-order', 'history': hist, 'audio': WEBM, 'request_id': rid})
         return result, status, [b['model'] for b in sent]
 
-    def test_nothing_heard_twice_then_recognition_and_text_answer(self):
+    @patch('chat_service.heard_first', return_value=False)  # Omni hearing it: the path when writing down is off (12-10)
+    def test_nothing_heard_twice_then_recognition_and_text_answer(self, _first):
         empty = json.dumps({'heard': '', 'reply': 'Sure.', 'correction': None, 'hint': '', 'say': ''})
         good = json.dumps({'heard': 'A latte, please.', 'reply': 'Sure, one latte.', 'correction': None, 'hint': '', 'say': ''})
         result, status, models = self.turn({'flow-audio-omni-flash': [empty, empty], 'flow-audio-asr-flash': 'A latte, please.',
@@ -236,7 +240,8 @@ class DialogTests(unittest.TestCase):
         self.assertEqual(result['result']['heard'], 'A latte, please.')
         self.assertEqual(models, ['flow-audio-omni-flash', 'flow-audio-omni-flash', 'flow-audio-asr-flash', 'flow-text-ds-flash'])
 
-    def test_nothing_heard_twice_without_speech_recognition(self):  # r35's e2e on 正式版 (no ASR there)
+    @patch('chat_service.heard_first', return_value=False)  # Omni hearing it: the path when writing down is off (12-10)
+    def test_nothing_heard_twice_without_speech_recognition(self, _first):  # r35's e2e on 正式版 (no ASR there)
         empty = json.dumps({'heard': '', 'reply': 'Sure.', 'correction': None, 'hint': '', 'say': ''})
         good = json.dumps({'heard': 'A latte, please.', 'reply': 'Sure, one latte.', 'correction': None, 'hint': '', 'say': ''})
         with patch.dict(os.environ, {'FLOW_ASR_AI_MODEL': ''}):
