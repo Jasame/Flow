@@ -125,7 +125,18 @@
       Object.entries(r.examples || {}).forEach(([w, ex]) => items.forEach(x => { if (x.text.toLowerCase() === w && !(x.examples || []).length) x.examples = ex; }));
     }).catch(() => {});
     const items = first.items.slice(), seen = new Set(items.map(x => x.id));
-    let i = 0, doneN = 0, left = first, farthest = 0; const tally = { again: 0, hard: 0, good: 0, easy: 0, known: 0 };
+    let i = 0, doneN = 0, left = first; const tally = { again: 0, hard: 0, good: 0, easy: 0, known: 0 };
+    // End-of-round counts only. Each retry has its own mode; a spelling miss may return as recognition.
+    const selfRated = { total: 0, recalled: 0 }, spelling = { total: 0, correct: 0 };
+    function countAnswer(mode, rating, delta) {
+      if (mode === 'spell') {
+        spelling.total += delta;
+        if (rating === 'good') spelling.correct += delta;
+      } else if (['recognize', 'recall', 'cloze'].includes(mode)) {
+        selfRated.total += delta;
+        if (rating === 'good' || rating === 'easy') selfRated.recalled += delta;
+      }
+    }
     const OUTCOME = { passed: '过关！这张错题卡完成了，不会再出现', reread: '这题先放下：回原文把那一段再读一遍更有用', later: '后天带着原文再做一次',
       tomorrow: '今天先到这儿，明天再见它', 'once-more': '答对了，下次再换一道题确认一次' };
     // Progress counts cards, not answers: a card shown again to consolidate it does not grow the total.
@@ -569,6 +580,7 @@
           res.card.step = (c.step || 0) + 1;
         }
         if (owner !== snapOwner()) return;
+        countAnswer(body.mode, r, 1);
         tally[r]++; doneN++; left = res; i++; doneIds.add(c.id); badge(res); spent += Math.min(ms, 60000); undo = before;
         // new words answered right one after another: once per account, where 「太简单」 and the vocabulary test are
         if (!other && c.kind === 'word' && c.state === 'new' && !c.repeat) {
@@ -580,7 +592,6 @@
         const n = res.card;
         if (r === 'again') missed.set(c.id, res.outcome === 'tomorrow' || !before.offline && n.due >= tmr0()); else missed.delete(c.id);
         if (res.outcome && OUTCOME[res.outcome]) toast(OUTCOME[res.outcome]);
-        if ((r === 'good' || r === 'easy') && n.due) farthest = Math.max(farthest, Math.round((n.due * 1000 - Date.now()) / 86400000));
         // Only what is due again within minutes (a miss, or a fuzzy new card) comes back in this session, a few cards later;
         // a card answered right waits for its next step (10 minutes, then days) and is picked up by "继续" or the next session.
         const soon = n.due ? n.due * 1000 - Date.now() < 5 * 60000 : r === 'again';
@@ -617,6 +628,7 @@
           OUTBOX.unpush({ path: '/api/next/review', body: u.body }, u.owner);
         } else res = await api('/api/next/review/undo', { id: u.c.id, operation_id: u.body.operation_id });
         if (u.owner !== snapOwner()) return;
+        if (u.body.mode) countAnswer(u.body.mode, u.r, -1);
         tally[u.r]--; doneN--; if (!u.had) doneIds.delete(u.c.id);
         if (u.miss == null) missed.delete(u.c.id); else missed.set(u.c.id, u.miss);
         if (u.inserted >= 0) items.splice(u.inserted, 1);
@@ -677,11 +689,17 @@
       undo = null;
       const rated = tally.again + tally.hard + tally.good + tally.easy, mins = Math.max(1, Math.round((Date.now() - started) / 60000));
       const tmrN = [...missed.values()].filter(Boolean).length, soonN = missed.size - tmrN;
-      const missLine = !missed.size ? '' : `忘了的 ${soonN ? `${soonN} 个过一会儿再来` : ''}${soonN && tmrN ? '，' : ''}${tmrN ? `${tmrN} 个明天再来` : ''}：忘了再想起来，正是记牢的过程。`;
-      wideCard(false); view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">这一轮复习了 ${doneIds.size} 个</h2>
-        <p class="small rsum">用时约 ${mins} 分钟${rated ? ` · 记住了 ${Math.round((tally.good + tally.easy) / rated * 100)}%` : ''}<span id="tmr"></span></p>${doneN > doneIds.size ? `<p class="muted tiny">共作答 ${doneN} 次，其中 ${doneN - doneIds.size} 次是再巩固</p>` : ''}
-        <p class="muted small">记得 ${tally.good + tally.easy} · 模糊 ${tally.hard} · 忘了 ${tally.again}${tally.known ? ' · 熟知 ' + tally.known : ''}。</p>
-        <p class="small cheer">${tally.good + tally.easy ? `记得的都往后推了${farthest > 1 ? `，最远的要 ${farthest} 天后才再见` : ''}。` : ''}${missLine || (!tally.again && tally.good + tally.easy ? '这一轮全都记得，很稳。' : '')}</p>
+      const missLine = [soonN && `${soonN} 个过一会儿再来`, tmrN && `${tmrN} 个明天再来`].filter(Boolean).join(' · ');
+      const scores = [selfRated.total && `自评记得 ${selfRated.recalled}/${selfRated.total}`,
+        spelling.total && `拼对 ${spelling.correct}/${spelling.total}`].filter(Boolean).join(' · ');
+      const title = tally.known ? `本轮看过 ${doneIds.size} 张卡片` : `这一轮复习了 ${doneIds.size} 个`;
+      wideCard(false); view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">${title}</h2>
+        <p class="small rsum">用时约 ${mins} 分钟<span id="tmr"></span></p>
+        ${rated ? `<p class="small">本轮答题 ${rated} 次（含重答）</p>` : ''}
+        ${scores ? `<p class="small">${scores}</p>` : ''}
+        ${tally.known ? `<p class="muted small">手动标为熟知 ${tally.known} 次</p>` : ''}
+        ${missLine ? `<p class="muted small">${missLine}</p>` : ''}
+        ${scores ? '<p class="small cheer">隔天再试，看看还记不记得。</p>' : ''}
         ${left && !(left.due + left.new) && left.later ? `<p class="small stop-ok" id="capDone"><b>今天的单词做完了。</b>还有 ${left.later} 个复习留到之后几天，最容易忘的排在前面。想多背可以继续。</p>` : ''}
         ${left && (left.due + left.new) ? (uniq.size >= batchN
           ? `<p class="small stop-ok" id="stopOk"><b>今天做到这里也行。</b>最要紧的 ${uniq.size} 个已经复习过了，还有 ${left.due + left.new} 个，之后几天接着来，最容易忘的排在前面。</p>`
