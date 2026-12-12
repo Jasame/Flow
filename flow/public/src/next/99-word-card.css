@@ -147,3 +147,18 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
 @media (min-width:960px) and (max-height:360px){
   body.wreview .review:not(.vtest) .review-term .wordbig:not(.phrase){font-size:32px}
 }
+
+/* In a short, narrow window the word and pronunciation can take two lines.
+   Keep the first sense beside the picture without changing the text-only card. */
+@media (max-width:479px) and (max-height:440px){
+  body.wreview .review.open-card:not(.q):not(.vtest){
+    display:grid;grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:max-content 1fr;grid-auto-rows:max-content;align-items:start
+  }
+  .review.open-card>*{grid-column:1/-1}
+  body.wreview .review.open-card:not(.q)>.review-term:first-child+.wpic{
+    grid-area:2/2;flex-direction:column;width:clamp(84px,26vw,112px);margin-left:10px;gap:0
+  }
+  body.wreview .review.open-card>.wpic figcaption{width:100%}
+  body.wreview .review.open-card>.review-term:first-child+.wpic+.mean-a{grid-area:2/1;margin:0;min-width:0}
+}
