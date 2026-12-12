@@ -136,3 +136,10 @@ main{padding-left:max(var(--gut),var(--sal));padding-right:max(var(--gut),var(--
   .nw{min-height:40px}
 }
 @media (pointer:coarse){a.link.small,button.link.small,.row>.link,.row>a.link,.rtop .link{min-width:44px;justify-content:center}}
+
+/* Keep the active destination named without making the sideways tab bar taller. */
+@media (min-width:480px) and (max-width:959px) and (max-height:500px) and (orientation:landscape){
+  .tabs a[aria-current=page]{flex-direction:row;justify-content:center;gap:4px;padding-inline:4px}
+  .tabs a[aria-current=page] span{display:block;white-space:nowrap}
+  .tabs a[aria-current=page] .badge{left:auto;right:4px}
+}
