@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const script = readFileSync(new URL('../src-tauri/src/bridge.js', import.meta.url),'utf8')
+  .replace('__FLOW_ORIGIN__','"site"').replace(/__FLOW_\w+__/g,'false');
+
+function bridge(due, vocab) {
+  const plans = [];
+  let periodic;
+  const window = {__TAURI_INTERNALS__:{invoke:async (name,args)=>{
+    if (name === 'notify_due') return due;
+    if (name === 'notify_plan') plans.push(args.v.hour);
+    return {ok:true,planned:plans.length};
+  }}};
+  vm.runInNewContext(script,{
+    window,location:{origin:'site'},document:{addEventListener(){}},navigator:{},HTMLMediaElement:class{},
+    addEventListener(){},setInterval(f){periodic=f;},
+    fetch:async path=>path.endsWith('vocab') ? {ok:true,json:vocab} : {ok:false},
+  });
+  return {periodic,plans,sync:()=>window.FlowApp.notify.sync({hour:19})};
+}
+
+test('an explicit sync survives a simultaneous skipped background check', async()=>{
+  const check = Promise.withResolvers();
+  const {periodic,plans,sync} = bridge(check.promise, async()=>({hour:19}));
+  const background = periodic();
+  await Promise.resolve();
+  const a = sync(), b = sync();
+  check.resolve(false);
+  assert.equal((await background).why,'off');
+  assert.equal((await a).planned,1);
+  assert.equal((await b).planned,1);
+  assert.deepEqual(plans,[19]);
+});
+
+test('changing the hour while fetching triggers a second fresh fetch',async()=>{
+  const first = Promise.withResolvers(),entered = Promise.withResolvers();
+  let count = 0;
+  const {plans,sync} = bridge(true,async()=>{
+    if (++count === 1) { entered.resolve(); return first.promise; }
+    return {hour:19};
+  });
+  const before = sync();
+  await entered.promise;
+  const after = sync();
+  first.resolve({hour:8});
+  await before;
+  assert.equal((await after).planned,2);
+  assert.deepEqual(plans,[8,19]);
+});

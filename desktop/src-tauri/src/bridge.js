@@ -115,7 +115,20 @@
    * here with the page's own login: when the app opens, when it comes back to the front (at most every 30 minutes),
    * and whenever the page calls sync(r) — the page's r says something changed; the server has the details. */
   let planning = null;
-  const replan = force => planning || (planning = (async () => {
+  let forceQueued = false;
+  // A change made after a fetch started needs fresh counts. Coalesce callers
+  // waiting for the same follow-up, including when notify_due is still pending.
+  const replan = force => {
+    if (planning && (!force || forceQueued)) return planning;
+    if (planning) forceQueued = true;
+    const next = (planning || Promise.resolve()).then(() => {
+      if (force) forceQueued = false;
+      return fetchPlan(force);
+    }).finally(() => { if (planning === next) planning = null; });
+    planning = next;
+    return next;
+  };
+  const fetchPlan = async force => {
     try {
       if (!force && !(await invoke('notify_due'))) return { ok: true, planned: 0, why: 'off' };
       const r = await fetch('/api/next/vocab', { credentials: 'same-origin' });
@@ -138,8 +151,8 @@
       return await invoke('notify_plan', { v });
     } catch (e) {
       return { ok: false, planned: 0, why: 'offline' };  // the ones already planned stay
-    } finally { planning = null; }
-  })());
+    }
+  };
   // account.changed (docs/native-bridge.md §5): the app forgets what it kept for the last account (its planned and
   // shown reminders, the once it saw), then plans from the account now in use. notify_account goes out at once, so
   // it holds even if the page goes away before the answer (the next look then plans without the 30 minutes' wait).
