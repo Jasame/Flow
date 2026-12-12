@@ -67,13 +67,45 @@ class Journey(unittest.TestCase):
     def open(self, name):
         self.page.goto('https://flow.invalid/#/' + name)
 
-    def cold(self, account):
+    def cached_account(self):
         self.bundle = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')))
         self.page.add_init_script("""if (!localStorage.getItem('flow-snap')) {
           const user = {id:7, storage:'ok', terms:'ok'};
           localStorage.setItem('flow-snap', JSON.stringify({v:1, owner:'u7', home:{session:{user}}, mats:{}}));
           localStorage.setItem('flow-next-draft-box-import', JSON.stringify({who:'u7', at:Date.now(), v:'private text'}));
         }""")
+
+    def stale_home(self, home_first):
+        self.cached_account()
+        sessions = []
+        self.page.route('**/api/session', lambda r: sessions.append(r))
+        self.open('')
+        for _ in range(60):
+            if sessions and self.pending:
+                break
+            self.page.wait_for_timeout(50)
+        home, session = self.pending.pop(), sessions.pop()
+        current = dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))
+        old = dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))
+        self.page.evaluate("location.hash = '#/import'")
+        field = self.page.locator('#impF textarea')
+        deliveries = [lambda: home.fulfill(json=dict(session=old)), lambda: session.fulfill(json=current)]
+        for release in deliveries if home_first else reversed(deliveries):
+            release()
+            self.page.wait_for_timeout(160)
+            self.assertEqual(field.count(), 0)
+        self.pending.pop().fulfill(json=dict(session=current))
+        expect(field).to_have_value('')
+        self.assertEqual(self.errors, [])
+
+    def test_old_home_first(self):
+        self.stale_home(True)
+
+    def test_changed_session_first(self):
+        self.stale_home(False)
+
+    def cold(self, account):
+        self.cached_account()
         self.open('import')
         field = self.page.locator('#impF textarea')
         self.page.wait_for_timeout(300)

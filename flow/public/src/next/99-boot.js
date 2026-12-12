@@ -47,13 +47,22 @@
             TIPS.load(); route().then(drawn); OUTBOX.flush();
           }, 250);
           const home = (await request('/api/next/home' + guestQuery(true, true))).j;
+          // If the probe is already in flight, neither response alone establishes
+          // ownership. Stop previewing, compare both answers, and discard a split pair.
+          clearTimeout(timer); timer = null;
+          const session = check && await check;
           if (preview) {
             if (S.user !== preview) return;
             if (!home.session || !matches(home.session.user)) { location.reload(); return; }
             if (applyHome(home)) redrawQuietly(hash);
             return;
           }
-          applyHome(home);
+          const id = s => s && s.user ? s.user.id : null;
+          if (session && id(session) !== id(home.session)) {
+            // Fresh request after both responses. Do not re-use either cached owner.
+            check = null;
+            await refreshHome();
+          } else applyHome(home);
         } else await refreshHome();
         S.homeFresh = true;
       } catch (e) {
