@@ -395,7 +395,7 @@
         const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = no; fr.readAsDataURL(blob); });
         if (page !== RC.page) return;
         const mime = /wav/.test(blob.type) ? 'audio/wav' : /mp4|m4a|aac/.test(blob.type) ? 'audio/mp4' : /ogg/.test(blob.type) ? 'audio/ogg' : 'audio/webm';
-        const x = (await api('/api/next/shadow', { pack: r.pack, i: sents[j].i, audio: { mime_type: mime, data }, request_id: rid('rs') })).result;
+        const x = (await api('/api/next/shadow', { pack: r.pack, i: sents[j].i, shadow_version: r.shadow_version, audio: { mime_type: mime, data }, request_id: rid('rs') })).result;
         if (page !== RC.page) return;
         const ws = x.words || [], miss = ws.filter(w => !w.ok).map(w => w.w);
         ratios[j] = ws.length ? ws.filter(w => w.ok).length / ws.length : 0;

@@ -11,7 +11,12 @@
   //   brings in today's new words, so it is fetched only on a touch of 复习). Not with Save-Data or on 2G, except on
   //   a touch: that page was asked for.
   const DATA = { mem: new Map(), ok: null, ready: null, fromSnap: false };
-  DATA.ready = new Promise(ok => { DATA.ok = ok; });
+  DATA.ready = new Promise(ok => {
+    DATA.ok = () => {
+      ok();
+      if (typeof NATIVE !== 'undefined') NATIVE.session();
+    };
+  });
   const KEEP_MS = [[/^\/api\/next\/meta$/, 864e5], [/./, 12e4]];
   const parseJSON = t => { try { return t ? JSON.parse(t) : {}; } catch (e) { return {}; } };
   function dataGet(path, quiet) {
@@ -77,6 +82,7 @@
     });
   }
   function snapClear() {
+    if (typeof NATIVE !== 'undefined') NATIVE.reset();
     save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
     // Pending actions survive a failed flush in their owner's partition. Account deletion removes it too.
     save('flow-next-review-cache', null); save('flow-next-review-other', null);

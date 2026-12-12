@@ -614,7 +614,16 @@ RD = """(() => { const b = document.querySelector('#readAlong'), s = document.qu
   return { btn: b ? b.textContent.trim() : null, now: s ? Number(s.dataset.si) : -1, speech: (window.__au || []).filter(e => e.k === 'speech').length }; })()"""
 SILENT = "(window.__els || []).every(a => window.__muted(a))"  # every element the page played was muted underneath
 SOUNDS = "(window.__au || []).filter(e => (e.k === 'element-playing' && e.src && !e.src.startsWith('data:')) || e.k === 'webaudio-start').length"
-PROGRESS = "(k => (JSON.parse(localStorage.getItem('flow-progress') || '{{}}')[k] || {{}}).i)({key})"
+PROGRESS_STORE = "('flow-progress:' + JSON.parse(localStorage.getItem('flow-snap')).owner)"
+PROGRESS = "(k => JSON.parse(localStorage.getItem(" + PROGRESS_STORE + ") || '{{}}')[k]?.i)({key})"
+
+
+def clear_progress(p, *keys):
+    p.js(f"""((store, keys) => {{
+        const o = JSON.parse(localStorage.getItem(store) || '{{}}');
+        for (const key of keys) delete o[key];
+        localStorage.setItem(store, JSON.stringify(o));
+    }})({PROGRESS_STORE}, {json.dumps(keys)})""")
 
 
 def awake(p):
@@ -628,7 +637,7 @@ def fresh_listen(p, aid, clear=True):
     awake(p)
     p.js("document.querySelector('.mini-player:not([hidden]) .close')?.click()")
     if clear:
-        p.js(f"(o => {{ delete o['listen:{aid}']; delete o['read:{aid}']; localStorage.setItem('flow-progress', JSON.stringify(o)); }})(JSON.parse(localStorage.getItem('flow-progress') || '{{}}'))")
+        clear_progress(p, f'listen:{aid}', f'read:{aid}')
     p.go('#/', 0.6); p.go(f'#/m/{aid}/listen', 1.5)
     # a server just started (or a text just imported) can take longer than the pause above: wait for the page itself
     p.until("!!document.querySelector('#view .listen-tip, [data-mode=\"listen\"]')", 15, 0.5)
@@ -717,10 +726,10 @@ def run_unify(p, aid, recorded, extra=None):
     st = p.js(LS)
     check(g, f'{kind}: a sentence\'s speaker and 每句 3 遍 — the natural voice every time', one >= 1 and three >= 3 and st['speech'] == 0, {'speaker': one, '3 遍': three, 'speech': st['speech']})
     # 1③ 伴读 first, then 听 → 播放全文: the sentences 伴读 made sound at once (one address book)
-    p.js("(o => { delete o['read:" + aid + "']; localStorage.setItem('flow-progress', JSON.stringify(o)); })(JSON.parse(localStorage.getItem('flow-progress') || '{}'))")
+    clear_progress(p, f'read:{aid}')
     p.go(f'#/m/{aid}/read', 1.5); p.js(HOOK); p.js('window.__au.length = 0')
     p.tap('#readAlong', 0.3); p.until(RD + '.now >= 2', 45, 0.3); r1 = p.js(RD); p.tap('.mini-player .close', 0.5)
-    p.js(f"(o => {{ delete o['listen:{aid}']; localStorage.setItem('flow-progress', JSON.stringify(o)); }})(JSON.parse(localStorage.getItem('flow-progress') || '{{}}'))")
+    clear_progress(p, f'listen:{aid}')
     fresh_listen(p, aid, clear=False)
     t = p.js('performance.now()'); p.tap('#playAll', 0); hit = p.until(f"(window.__au.find(e => (e.k === 'element-playing' && !String(e.src).startsWith('data:')) || e.k === 'webaudio-start') || {{}}).t", 15, 0.1)
     wait = round(hit - t) if hit else None; st = p.js(LS); p.until(LS + '.now >= 1', 30, 0.3); p.tap('.mini-player .close', 0.5)

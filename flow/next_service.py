@@ -1758,6 +1758,11 @@ def _check_version(questions):
     return hashlib.sha256(json.dumps(questions, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def _shadow_version(body, level=None):
+    # Sentence indices only make sense within one revision, even at the same CEFR level.
+    return (level or 'original') + '-' + hashlib.sha256(body.encode()).hexdigest()
+
+
 def material(c, uid, pid, level=None, offline=False):
     """offline: also the answers and their evidence, for a copy kept on the phone (the page grades there without a
     connection and sends the answers later, so the mistake book and progress are recorded as usual)."""
@@ -1807,6 +1812,7 @@ def material(c, uid, pid, level=None, offline=False):
     return {'id': p['id'], 'title': title, 'sentence_zh': sentence_zh(c, p['id'], level, sentences(text) + (sentences(body) if variant else [])), 'title_en': title_en, 'summary_zh': p.get('summary_zh', ''),
             'level': cefr(p), 'theme': p['theme'], 'theme_label': THEMES.get(p['theme'], ''), 'genre': p.get('genre', ''),
             'source': p.get('source', ''), 'daily_day': p.get('daily_day'), 'featured': featured(p),
+            'shadow_version': _shadow_version(body),
             'sentences': variant['sentences'] if variant else sentences(text), 'original_level': cefr(p), 'original': sentences(body) if variant else None,
             'breaks': line_starts(body), 'paras': paragraph_starts(body),  # of the original text (the AI's rewrite is one paragraph)
             'auto_paras': auto_paragraph_starts(body) if p.get('imported') else [],  # 自动分段: an imported block of text only
@@ -2313,6 +2319,8 @@ def shadow(c, uid, data):
     if not audio_enabled():
         return {'error': 'AI 听录音暂未开启，可以先用「对比回放」自己听'}, 503
     quote = __import__('daily_line').sentence_of(data)  # 今日好句 (r27): a public-domain line, by its id
+    version = data.get('shadow_version')
+    variant = data.get('variant_level')
     if quote:
         sentence, pid, i, lvl = quote, None, str(data.get('quote')), None
     else:
@@ -2320,12 +2328,27 @@ def shadow(c, uid, data):
         if not row:
             return {'error': '材料不存在'}, 404
         p = json.loads(row['content'])
-        sents = sentences(p['body'])
+        pid, lvl, body = p['id'], cefr(p), p['body']
+        stale = {'error': '跟读版本已变化，请先回放录音，再刷新材料。', 'code': 'shadow_version'}
+        if 'variant_level' in data:
+            if not isinstance(variant, str) or variant not in LEVELS or variant == lvl or variant != (profile(c, uid) or {}).get('level'):
+                return stale, 409
+            saved = c.execute('SELECT body FROM next_variants WHERE pack=? AND level=?', (pid, variant)).fetchone()
+            if not saved:
+                return stale, 409
+            body, lvl = saved['body'], variant
+        elif 'shadow_version' not in data:
+            # Legacy clients cannot tell us which text is displayed when a rewrite exists.
+            level = (profile(c, uid) or {}).get('level') or 'B1'
+            if level != lvl and c.execute('SELECT 1 FROM next_variants WHERE pack=? AND level=?', (pid, level)).fetchone():
+                return stale, 409
+        if ('shadow_version' in data or variant) and version != _shadow_version(body, variant):
+            return stale, 409
+        sents = sentences(body)
         i = data.get('i')
-        if not isinstance(i, int) or not 0 <= i < len(sents):
+        if type(i) is not int or not 0 <= i < len(sents):
             return {'error': '句子不存在'}, 400
-        sentence = re.sub(r'^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+', '', sents[i])  # dialogue labels and Q:/A: are not read aloud
-        pid, lvl = p['id'], cefr(p)
+        sentence = re.sub(r'^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+', '', sents[i])
     audio = data.get('audio')
     raw_audio = validate_audio(audio)
     started = {}  # the local score (the 内测版): started with the AI's call, after run_job's checks (quota, replays), once
@@ -2383,10 +2406,16 @@ def shadow(c, uid, data):
             mine = local_sounds(loc, missed_words, titles)
             if mine:
                 out['sounds'] = mine
+        if pid and version:
+            out['shadow_version'] = version
+            if variant:
+                out['variant_level'] = variant
         out['sentence'], out['i'] = sentence, i  # kept with the result: 练习记录 shows which sentence (material text, not the learner's)
         return out
 
     spec = {'pack': pid or 'daily-line', 'i': i, 'audio_sha256': hashlib.sha256(raw_audio).hexdigest()}
+    if pid and version:
+        spec['shadow_version'] = version
 
     def decorate(r):
         r['words'] = compare_words(sentence, r['transcript'])
@@ -2479,7 +2508,8 @@ def explain(c, uid, data):
 
 def _reading_variant(level, body, notes):
     # Rewrite sentence numbers are independent of the source, including in cached versions.
-    return {'level': level, 'body': body, 'notes': notes, 'sentences': sentences(body),
+    return {'level': level, 'body': body, 'notes': notes, 'shadow_version': _shadow_version(body, level),
+            'sentences': sentences(body),
             'breaks': line_starts(body), 'paras': paragraph_starts(body),
             'auto_paras': auto_paragraph_starts(body)}
 

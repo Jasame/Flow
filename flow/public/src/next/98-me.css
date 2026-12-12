@@ -14,7 +14,7 @@
 .me-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .me-tile{display:grid;gap:4px;align-content:start;min-width:0;padding:12px;border-radius:20px;background:var(--paper);color:var(--ink);text-decoration:none;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
 .me-tile .fi-tile{margin-bottom:6px}
-.me-tile b{font-size:var(--t-body);font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-tile b{font-size:var(--t-body);font-weight:600;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
 .me-tv{min-height:20px;font-size:var(--t-note);line-height:1.5;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .me-tile:active{transform:scale(.98)}
 /* 设置: an icon in front of each row */
@@ -23,7 +23,19 @@
 .me-pfoot{margin:0 10px 8px 56px}
 .me-pfoot #mePersInfo{margin-left:4px}
 /* 账号和隐私, 帮助: a fold, opened in place */
-.me-folds{display:grid;gap:12px;margin-top:20px}
+.me-folds{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:20px}
+.me-folds .me-fold{min-width:0}
+@media (max-width:420px){
+  .me-folds .fold-n,.me-folds .grow .t{min-width:0;white-space:normal;overflow-wrap:anywhere}
+  .me-folds .fold-r{display:grid;grid-template-columns:20px minmax(0,1fr) 18px;row-gap:2px}
+  .me-folds .fold-v{grid-column:2;white-space:normal;text-align:left;overflow-wrap:anywhere}
+  .me-folds .fold-a{grid-column:3;grid-row:1/3}
+  .me-folds [open] .fold-v{display:none}
+  .me-folds .grow:not(.danger):not(.gswitch){grid-template-columns:minmax(0,1fr) 14px;row-gap:2px}
+  .me-folds .grow:not(.danger):not(.gswitch) .v{grid-column:1;justify-self:start;text-align:left}
+  .me-folds .grow:not(.danger):not(.gswitch) .v:empty{display:none}
+  .me-folds .grow:not(.danger):not(.gswitch) .go{grid-column:2;grid-row:1/3}
+}
 .me-fold{border-radius:20px;background:var(--sunk)}
 .me-fold[open]{background:var(--paper)}
 .fold-s{display:block;border-radius:20px;cursor:pointer;list-style:none;color:var(--ink)}

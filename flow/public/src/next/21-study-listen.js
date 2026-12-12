@@ -43,23 +43,30 @@
           <span class="small">点「播放全文」。听完选一下听懂了多少，原文就会出来，再看没听懂的句子。</span>
           <div class="chips" role="group" aria-label="听懂了多少">${RELISTEN.map(([k, l]) => `<button class="chip" type="button" data-und="${k}">${l}</button>`).join('')}</div></div>`;
     }
+    let pendingRelisten;
     function bindRelisten() {
+      if (pendingRelisten) { pane.querySelector('#relisten').replaceWith(pendingRelisten); return; }
       const showText = () => {
         st.blind = false; pane.querySelectorAll('.line .txt').forEach(t => t.classList.remove('blind'));
         document.querySelectorAll('#blind, #psBlind').forEach(bl => { bl.classList.remove('on'); bl.setAttribute('aria-pressed', 'false'); });  // 👁 is in the bar
         const box = pane.querySelector('#relisten'); if (box) box.outerHTML = relistenHTML();
       };
       pane.querySelectorAll('[data-und]').forEach(b => b.onclick = async () => {
-        const body = { pack: id, understood: Number(b.dataset.und) }, label = b.textContent;
-        pane.querySelectorAll('[data-und]').forEach(x => { x.disabled = true; });
+        if (pendingRelisten || studyOwner !== snapOwner()) return;
+        const body = { pack: id, understood: Number(b.dataset.und), operation_id: rid('relisten') }, label = b.textContent;
+        pendingRelisten = b.closest('#relisten');
+        b.setAttribute('aria-pressed', 'true');
+        pendingRelisten.querySelectorAll('[data-und]').forEach(x => { x.disabled = true; });
         try {
-          const r = await api('/api/next/relisten', body);
-          st.relistened = `记下了：听懂了${r.label}。` + (r.known ? '这篇已经听熟了，以后不再安排复听。' : `${r.next_days} 天后再听一次。`);
+          const saved = await saveLearningAction(studyOwner, '/api/next/relisten', body, pendingRelisten);
+          if (!saved || studyOwner !== snapOwner()) return;
+          const r = saved.reply;
+          st.relistened = saved.local ? `记下了：听懂了${label}，联网后同步。`
+            : `记下了：听懂了${r.label}。` + (r.known ? '这篇已经听熟了，以后不再安排复听。' : `${r.next_days} 天后再听一次。`);
         } catch (e) {
-          if (!e.network) { toast(e.message); pane.querySelectorAll('[data-und]').forEach(x => { x.disabled = false; }); return; }
-          OUTBOX.push({ path: '/api/next/relisten', body });  // without a connection: sent when the phone is back online
-          st.relistened = `记下了：听懂了${label}，联网后同步。`;
-        }
+          toast(e.message); b.removeAttribute('aria-pressed');
+          pendingRelisten.querySelectorAll('[data-und]').forEach(x => { x.disabled = false; }); return;
+        } finally { pendingRelisten = null; }
         showText();
       });
     }
@@ -555,8 +562,7 @@
 
     // 发音分 of 跟读: accuracy and fluency are the AI's estimate from the recording, completeness is counted from what it
     // heard (next_service.pron_score). Each sentence's latest score stays on its row while the material is open.
-    const shScores = m._shScores || (m._shScores = {});
-    function shAvgHTML() {
+    function shAvgHTML(shScores) {
       const v = Object.values(shScores);
       return `<p class="tiny muted" id="shAvg"${v.length ? '' : ' hidden'}>${v.length ? `这篇已经点评 ${v.length} 句，发音分平均 ${Math.round(v.reduce((a, b) => a + b, 0) / v.length)}（AI 估计）` : ''}</p>`;
     }
@@ -572,19 +578,37 @@
           <span><b>${esc(s.word)}</b>：<span data-ex>${esc(s.note)}</span>${s.set ? ` <a class="link" href="#/sounds/${encodeURIComponent(s.set)}" data-tap="shadow-sound">去练 ${esc(s.set_title)} →</a>` : ''}</span></div>`).join('')}</div>` : '';
     }
     async function shadowMode() {
+      const wanted = parts()[3] === 'shadow' && parts()[4];
+      if (wanted) {
+        if (wanted === 'original' || wanted === m.shadow_version) st.showOriginal = !!m.original;
+        else if (m.variant && wanted === m.variant.shadow_version) st.showOriginal = false;
+        else {
+          pane.innerHTML = `<p role="status">${zhEn('这次练习的版本已过期，请重新选择材料版本。', 'This version has expired. Choose a version again.')}</p>
+            <a class="btn" href="#/m/${encodeURIComponent(id)}/read">${zhEn('去阅读', 'Open reading')}</a>`;
+          return;
+        }
+        m._showOriginal = st.showOriginal;
+        paintVersion();
+      }
+      const variant = m.variant && !st.showOriginal ? m.variant : null;
+      const version = (variant || m).shadow_version;
+      const edition = variant ? zhEn('改写版', 'Rewrite') + ' · ' + variant.level : zhEn('原文', 'Original');
+      const scores = m._shScores || (m._shScores = {});
+      const shScores = scores[version] || (scores[version] = {});
       const ls = lines(), nm = await narration(ls);
       // Every sentence keeps its ▶; the recording tools (the record key, 对比, AI 点评) show under the sentence being practised only,
       // so eleven rows of four buttons do not bury the text. A tap anywhere on a sentence makes it the one.
-      pane.innerHTML = `${listenHead()}<p class="muted small">${nm || SV.on() ? aiVoiceNote('朗读由 AI 合成。', 'span') : ''}点一句开始练：先点 ▶ 听原声，再点录音键跟着读一遍（再点一次停止）。「对比」先放原声再放你的录音；${S.user ? '「AI 点评」给一个发音分（AI 估计），写出它听到的内容和要练的音。' : '登录后可以让 AI 点评、给发音分。'}</p>
-        <button class="btn small sh-follow" type="button" id="shFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>${LOOP.gap === -1 ? '关闭跟读模式' : '跟读模式：自动一句一句放，停下来你跟读'}</span></button>${shAvgHTML()}
+      pane.innerHTML = `${listenHead()}${m.variant ? `<p class="small"><b>${zhEn('跟读版本', 'Practice text')} · ${esc(edition)}</b></p>` : ''}
+        <p class="muted small">${nm || SV.on() ? aiVoiceNote('朗读由 AI 合成。', 'span') : ''}点一句开始练：先点 ▶ 听原声，再点录音键跟着读一遍（再点一次停止）。「对比」先放原声再放你的录音；${S.user ? '「AI 点评」给一个发音分（AI 估计），写出它听到的内容和要练的音。' : '登录后可以让 AI 点评、给发音分。'}</p>
+        <button class="btn small sh-follow" type="button" id="shFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>${LOOP.gap === -1 ? '关闭跟读模式' : '跟读模式：自动一句一句放，停下来你跟读'}</span></button>${shAvgHTML(shScores)}
         <div class="lines">${ls.map((s, i) => `<div class="line sh${i === 0 ? ' cur' : ''}" data-i="${i}"><div class="txt">${esc(s)}</div>
           <div class="sh-ctl"><button class="icon-btn" data-o="${i}" aria-label="听原声">${ICON.play.replace('<svg', '<svg fill="currentColor"')}</button>
             <button class="icon-btn rec" data-r="${i}" aria-label="录音" aria-pressed="false">${REC_MARK}</button>
             <button class="btn small" data-c="${i}" disabled>对比</button><button class="btn small" data-ai="${i}" disabled>✦ AI 点评</button>${shScores[i] != null ? `<span class="pron-chip" data-sc="${i}" title="这一句的发音分（AI 估计）">${shScores[i]}</span>` : `<span class="pron-chip" data-sc="${i}" hidden></span>`}</div>
           <div class="sh-out"></div></div>`).join('')}</div>
         <div class="section row between"><span></span><button class="btn" id="toRead">去读 →</button></div><div class="hist-host"></div>`;
-      historyFold(pane.querySelector('.hist-host'), 'shadow', id);  // 之前练过 (86-history.js): the days this text was read aloud
-      const REC = { mr: null, blobs: {}, url: {}, attempt: 0 };
+      if (version) historyFold(pane.querySelector('.hist-host'), 'shadow', id, version);  // 之前练过 (86-history.js): the days this text was read aloud
+      const REC = { mr: null, blobs: {}, url: {}, requests: {}, attempt: 0 };
       const row = i => pane.querySelector(`.line[data-i="${i}"]`);
       pane.querySelectorAll('.line.sh').forEach(l => l.addEventListener('click', () => {
         if (l.classList.contains('cur')) return;
@@ -614,6 +638,7 @@
           if (REC.mr !== mr) return;
           REC.mr = null; btn.classList.remove('on'); btn.setAttribute('aria-label', '录音'); btn.setAttribute('aria-pressed', 'false');
           if (!current() || !chunks.length) return;
+          REC.requests[i] = rid('sh');
           REC.blobs[i] = new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' });
           if (REC.url[i]) URL.revokeObjectURL(REC.url[i]);
           REC.url[i] = URL.createObjectURL(REC.blobs[i]);
@@ -629,6 +654,12 @@
       async function aiCheck(i, btn) {
         if (!S.user) return needLogin('登录后，AI 会听你的跟读，指出漏读、读错和需要连读的地方。');
         const blob = REC.blobs[i]; if (!blob) return;
+        const stale = () => {
+          const out = row(i).querySelector('.sh-out');
+          out.setAttribute('role', 'status');
+          out.textContent = zhEn('跟读版本已变化，请先回放录音，再刷新材料。', 'This text has changed. Play back your recording before refreshing.');
+        };
+        if (!version) return stale();
         if (blob.size > 1400000) { toast('录音太长了，读这一句就好'); return; }
         btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
         try {
@@ -638,7 +669,11 @@
           const out = row(i).querySelector('.sh-out');
           // 口语提速: the local accuracy (and the sounds it heard wrong) shows the moment it is made; the AI's words, fluency and tip follow
           const quick = d => { out.innerHTML = `<div class="card flat sh-res stack-s enter" data-ex-block><div class="small">发音准确度 <b>${d.total}</b>${d.bad && d.bad.length ? ' · 读得不准：' + [...new Set(d.bad.map(b => b.w))].slice(0, 4).map(w => `<b>${esc(w)}</b>`).join('、') : ''}</div><div class="tiny muted"><span class="spin"></span> 正在写建议…</div></div>`; };
-          const x = (await requestStream('/api/next/shadow', { pack: id, i, audio: { mime_type: mime, data }, request_id: rid('sh') }, (name, d) => { if (name === 'local' && d && typeof d.total === 'number' && !out.querySelector('.sh-heard')) quick(d); })).result;
+          const body = { pack: id, i, shadow_version: version, audio: { mime_type: mime, data }, request_id: REC.requests[i] };
+          if (variant) body.variant_level = variant.level;
+          const x = (await requestStream('/api/next/shadow', body, (name, d) => {
+            if (btn.isConnected && REC.blobs[i] === blob && name === 'local' && d && typeof d.total === 'number' && !out.querySelector('.sh-heard')) quick(d);
+          })).result;
           if (!btn.isConnected || REC.blobs[i] !== blob) return;
           const flu = { smooth: '流畅', ok: '基本流畅', choppy: '有点断断续续' }[x.fluency];
           out.innerHTML = `<div class="card flat sh-res stack-s enter" data-ex-block>${aiScoreNote('发音分和点评由 AI 估计，仅供参考')}${pronHTML(x)}${soundsHTML(x.sounds)}
@@ -650,9 +685,13 @@
           if (x.score) {
             shScores[i] = x.score.total;
             const chip = row(i).querySelector('[data-sc]'); chip.textContent = x.score.total; chip.hidden = false;
-            const avg = pane.querySelector('#shAvg'); if (avg) avg.outerHTML = shAvgHTML();
+            const avg = pane.querySelector('#shAvg'); if (avg) avg.outerHTML = shAvgHTML(shScores);
           }
-        } catch (e) { toast(e.message); }
+        } catch (e) {
+          if (!btn.isConnected || REC.blobs[i] !== blob) return;
+          if (e.code === 'shadow_version' || e.message === '跟读版本已变化，请先回放录音，再刷新材料。') stale();
+          else toast(e.message);
+        }
         btn.disabled = false; btn.textContent = '✦ AI 点评';
       }
       pane.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { stop(); orig(Number(b.dataset.o)); });

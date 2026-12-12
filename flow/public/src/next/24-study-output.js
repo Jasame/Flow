@@ -21,24 +21,43 @@
       mic.onclick = () => MIC.toggle(mic, 120, b => { blob = b; state.textContent = '已录好一段，可以提交了（会先转写）'; });
       pane.querySelector('#rtGo').onclick = async e => {
         if (needAI('登录后 AI 会看你的复述讲到了哪些要点。')) return;
-        const text = pane.querySelector('#rtText').value.trim();
+        if (MIC.capture && MIC.capture.btn === mic) { toast(zhEn('请先停止录音', 'Stop recording first')); return; }
+        const input = pane.querySelector('#rtText'), text = input.value.trim(), recording = blob;
         if (!blob && (text.match(/[A-Za-z]+/g) || []).length < 8) { toast('先说一段或写几句英文'); return; }
         const btn = e.currentTarget, out = pane.querySelector('#rtOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在看…';
         try {
           const body = { pack: id, request_id: rid('rt') };
-          if (blob) body.audio = await MIC.payload(blob); else body.text = text;
+          if (recording) body.audio = await MIC.payload(recording); else body.text = text;
+          if (!out.isConnected) return;
           const x = (await api('/api/next/retell', body)).result;
           if (!out.isConnected) return;
           out.innerHTML = `<div class="result enter stack" data-ex-block>${aiMark('点评和示范复述由 AI 生成，仅供参考')}
-            ${blob ? `<div class="card sunk small"><span class="muted">AI 听到：</span>${esc(x.transcript)}</div>` : ''}
+            ${recording ? `<div class="card sunk small"><span class="muted">AI 听到：</span>${esc(x.transcript)}</div>` : ''}
             <div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span><div class="tiny muted">讲到 ${x.points.filter(p => p.covered).length} / ${x.points.length} 个要点</div></div></div>
             <div class="card flat stack-s"><b>原文要点</b>${x.points.map(p => `<div class="small"><span class="${p.covered ? 'ok-mark' : 'bad-mark'}">${p.covered ? '✓' : '✗'}</span> <span data-ex>${esc(p.point)}</span></div>`).join('')}</div>
             ${x.used.length ? `<div class="small">用上了原文的表达：${x.used.map(u => `<span class="pill green">${esc(u)}</span>`).join(' ')}</div>` : ''}
             ${fixesHTML(x.fixes)}
-            ${x.model ? `<div class="card flat stack-s"><div class="row between"><b>示范复述</b><span class="say-pair">${aiVoiceNote('AI 合成', 'span')}<button class="icon-btn" id="rtSay" type="button" aria-label="朗读示范复述（AI 朗读）">${ICON.speak}</button></span></div><div class="text small">${esc(x.model)}</div></div>` : ''}</div>`;
+            <div class="row between">
+              <span class="small muted">${x.points.some(p => !p.covered) ? zhEn('挑一个遗漏的要点，用自己的话补一句。', 'Add one missing point in your own words.') : zhEn('试着用一句话概括全文。', 'Try summing it up in one sentence.')}</span>
+              <button class="chip hit44" type="button" id="rtRetry">${zhEn('再试一次', 'Try again')}</button>
+            </div>
+            ${x.model ? `<details class="card flat"><summary class="hit44">示范复述</summary>
+              <div class="row">${aiVoiceNote('AI 合成', 'span')}<button class="icon-btn hit44" id="rtSay" type="button" aria-label="朗读示范复述（AI 朗读）">${ICON.speak}</button></div>
+              <div class="text small" lang="en">${esc(x.model)}</div></details>` : ''}</div>`;
+          out.querySelector('#rtRetry').onclick = () => {
+            TTS.stop();
+            const sample = out.querySelector('details');
+            if (sample) sample.open = false;
+            const target = recording ? mic : input;
+            target.focus({ preventScroll: true });
+            bringIntoView(target);
+          };
           const say = pane.querySelector('#rtSay'); if (say) say.onclick = () => TTS.say(x.model);
           bringIntoView(pane.querySelector('#rtOut'));
-          markStep('output'); showFinish(pane, m, id); blob = null; state.textContent = '打字或录音都行'; if (body.text) draftDone('retell-' + id);  // a recording sent: the typed draft stays
+          markStep('output'); showFinish(pane, m, id);
+          // Feedback may arrive after a new take or an edit.
+          if (recording && blob === recording) { blob = null; state.textContent = zhEn('打字或录音都行'); }
+          if (body.text && input.value.trim() === text) draftDone('retell-' + id);
         } catch (x) { toast(x.message); }
         btn.disabled = false; btn.textContent = 'AI 看看我的复述';
       };

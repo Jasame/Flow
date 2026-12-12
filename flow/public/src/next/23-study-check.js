@@ -62,6 +62,7 @@
         v.outerHTML = nav(k); H().querySelectorAll('.chk-nav [data-k]').forEach(b => b.onclick = () => { if (Number(b.dataset.k) !== cur) show(Number(b.dataset.k)); }); };
       const onward = () => { const b = H().querySelector('#chkGo'); if (!b) return;
         b.onclick = () => { const next = m.questions.findIndex((q, i) => !got[i]); if (next < 0) { end(); window.scrollTo(0, 0); } else { show(next); toQ(); } }; };
+      const pending = new Map();
       const show = k => {
         const q = m.questions[k], g = got[k];
         cur = k; if (aside()) markEvidence(g && g.evidence);
@@ -72,23 +73,24 @@
           ${aside() ? '<nav class="chk-nav"></nav>' : ''}<div class="fb card flat chk-res" aria-live="polite">${g ? result(k) : ''}</div></div></div>`;
         onward(); navOn(k);
         const box = H().querySelector('.q');
+        // A tablet rotation or question change must not create a second attempt.
+        if (pending.has(k)) {
+          const held = pending.get(k), oldNav = held.querySelector('.chk-nav'), newNav = box.querySelector('.chk-nav');
+          if (oldNav) oldNav.remove();
+          if (newNav) held.querySelector('.fb').before(newNav);
+          box.replaceWith(held); return;
+        }
         box.querySelectorAll('.ans').forEach(b => b.onclick = async () => {
-          if (got[k] || box.dataset.busy) return;
+          if (got[k] || box.dataset.busy || studyOwner !== snapOwner()) return;
+          pending.set(k, box); b.setAttribute('aria-pressed', 'true');
           const j = Number(b.dataset.o);
           box.dataset.busy = '1'; box.querySelectorAll('.ans').forEach(x => x.disabled = true);
           try {
-            let r;
-            const owner = snapOwner();
             const body = { pack: id, index: k, choice: j, round_id: roundId, check_version: m.check_version };
-            try { r = await api('/api/next/check', body); }
-            catch (e) {
-              // Without a connection, a material kept on the phone is graded there with its own answers; the answer is
-              // sent when the phone is back online (mistake book, progress).
-              const a = e.network && m.answers && m.answers[k]; if (!a) throw e;
-              r = { correct: j === a.answer, answer: a.answer, evidence: a.evidence };
-              if (owner !== 'guest') OUTBOX.push({ path: '/api/next/check', body }, owner);
-            }
-            if (owner !== snapOwner()) return;
+            const a = m.answers && m.answers[k];
+            const saved = await saveLearningAction(studyOwner, '/api/next/check', body, box.querySelector('.fb'), !!a);
+            if (!saved || studyOwner !== snapOwner()) return;
+            const r = saved.local ? { correct: j === a.answer, answer: a.answer, evidence: a.evidence } : saved.reply;
             got[k] = { pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence };
             if (all()) markStep('check');
             if (!box.isConnected) return;   // the learner went to another step while it was being checked
@@ -100,7 +102,8 @@
             if (aside()) markEvidence(r.evidence);
             onward(); navOn(k); toQ();
             const go2 = box.querySelector('#chkGo'); if (go2 && !matchMedia('(pointer:coarse)').matches) go2.focus({ preventScroll: true });
-          } catch (e) { toast(e.message); delete box.dataset.busy; box.querySelectorAll('.ans').forEach(x => x.disabled = false); }
+          } catch (e) { toast(e.message); b.removeAttribute('aria-pressed'); delete box.dataset.busy; box.querySelectorAll('.ans').forEach(x => x.disabled = false); }
+          finally { pending.delete(k); }
         });
       };
       const end = () => {
