@@ -3259,15 +3259,33 @@ def slow_check(browser):
         route.fulfill(response=r, json=body)
     opts = LS_SIZES['phone'][1]
     token = CFG['learners'][LS_SIZES['phone'][0]]['token']
-    for beta in (True, False):
+    for beta, native in ((True, True), (True, False), (False, False)):
+        asked.clear()
         ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
         ctx.add_cookies([{'name': 'flow_session', 'value': token, 'url': BASE}] + ([PHASE1_COOKIE] if beta else []))
+        if native:
+            ctx.add_init_script(APP_AUDIO_FAKE)
+            ctx.add_init_script("localStorage.setItem('flow-next-rate', '0.75')")
         pg = ctx.new_page(); errors = []
         pg.on('pageerror', lambda e: errors.append(str(e)))
         pg.route('**/api/next/material?id=' + PID + '*', material)
         pg.route('**/audio/**/' + PID + '.*', narration)
         pg.route('**/audio/' + PID + '.*', narration)
         pg.goto(BASE + f'/#/m/{PID}/listen', wait_until='networkidle'); pg.wait_for_selector('#playAll', timeout=8000)
+        if native:
+            # The app applies the selected rate itself, including changes from the lock screen.
+            pg.click('#playAll')
+            pg.wait_for_function("window.__cmds.some(([cmd]) => cmd === 'audio.play')", timeout=4000)
+            play = pg.evaluate("window.__cmds.find(([cmd]) => cmd === 'audio.play')[1]")
+            check(dev, 'App 0.75× starts with normal audio and its timings',
+                  play.get('rate') == 0.75 and '/audio/us-f/' + PID + '.mp4' in play.get('src', '')
+                  and len(play.get('sentences', [])) == len(timing['sentences']), (play.get('src'), play.get('rate')))
+            pg.click('.mini-player .speed-set')
+            pg.click('#sheet [data-rate="0.6"]')
+            pg.wait_for_function("window.__cmds.some(([cmd, o]) => cmd === 'audio.set' && o.rate === 0.6)", timeout=4000)
+            check(dev, 'App 0.6× retunes without a second slowdown', not any('/audio/s0' in a for a in asked), asked)
+            check(dev, 'App speed changes have no script errors', not errors, errors[:3])
+            ctx.close(); continue
         pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rate]', timeout=4000)
         chips = pg.evaluate("[...document.querySelectorAll('#sheet [data-rate]')].map(b => b.dataset.rate)")
         extras = pg.evaluate("['#psFollow', '#psAll', '#psA', '#psB'].map(s => !!document.querySelector('#sheet ' + s))")
