@@ -51,9 +51,13 @@
       const word = c.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       en = en.replace(new RegExp('\\b' + word + '\\b', 'gi'), '_____');
     }
-    const english = '<span class="def-en' + (grid ? ' all' : '') + '" lang="en" translate="no">' +
-      en.split('\n').map(esc).join('<br>') + (c.meaning_en_ai ? aiTag() : '') + '</span>';
-    return lang === 'both' && chinese ? (grid ? chinese : '<span data-zh>' + chinese + '</span>') + english : english;
+    const both = lang === 'both' && chinese;
+    const lines = en.split('\n').map(line => {
+      const m = /^([a-z]+\.)\s+(.+)$/i.exec(line);
+      return m ? `<span class="def-pos">${esc(m[1])}</span> <span>${esc(m[2])}</span>` : `<span class="def-whole">${esc(line)}</span>`;
+    }).join(' ');
+    const english = `<span class="def-en${grid ? ' all' : ''}${both ? ' def-both' : ''}" lang="en" translate="no">${lines}${c.meaning_en_ai ? aiTag() : ''}</span>`;
+    return both ? (grid ? chinese : '<span class="def-zh" data-zh>' + chinese + '</span>') + english : english;
   }
   function highlight(ctx, text) {
     if (!ctx) return '';
