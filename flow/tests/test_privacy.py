@@ -150,6 +150,29 @@ class StorageTests(Privacy):
         self.call('/api/account/storage', {'agree': False}, h)
         self.assertEqual(self.call('/api/password', {'old_password': PW, 'new_password': 'another long one'}, h)[0], 200)  # paused, still allowed
 
+    def test_purge_rechecks_the_original_pause_after_the_batch_was_selected(self):
+        since = time.time() - 50 * 86400
+        with app.db() as c, patch.object(pv, 'purge_on', return_value=True):
+            for name in ('resumed', 'staff', 'newpause', 'deleted'):
+                c.execute("INSERT INTO users(username,password,storage_no) VALUES(?, 'unused', ?)", (name, since))
+            c.commit()
+
+            def before_delete(now):
+                with app.db() as other:
+                    uid = other.execute("SELECT id FROM users WHERE username='resumed'").fetchone()[0]
+                    pv.set_storage(other, uid, {'agree': True})
+                    other.execute("UPDATE users SET admin=1 WHERE username='staff'")
+                    # Even a different pause already due must wait for its own batch.
+                    other.execute("UPDATE users SET storage_no=storage_no+1 WHERE username='newpause'")
+                    other.execute("DELETE FROM users WHERE username='deleted'")
+                return True
+
+            with patch.object(pv, 'backup_fresh', side_effect=before_delete):
+                self.assertEqual(pv.purge_paused(c), 0)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM users WHERE storage_no IS NOT NULL OR storage_ok IS NOT NULL').fetchone()[0], 3)
+            self.assertFalse(c.in_transaction)
+            self.assertIsNone(c.execute("SELECT 1 FROM flow_admin_log WHERE action='account-purge'").fetchone())
+
     def test_a_paused_account_goes_once_the_day_the_page_names_is_over(self):
         """隐私和数据: 30 天后还没有重新同意，语流会删除这个账号和数据 (purge_paused, from the reminder loop). Not before the
         day the page names (「……以前」) is over; one agreed again stays; a staff account is never deleted here. A0's

@@ -379,19 +379,29 @@ def erase(c, u, data, verify, data_dir=None):
     return {'ok': True, 'rows': forget(c, uid, data_dir)}, 200
 
 
-def forget(c, uid, data_dir=None):
+def forget(c, uid, data_dir=None, *, pause=None):
     """Delete the account uid and everything it has (its rows in every table, its own articles' voice, its feedback
     pictures): 注销账号 once the password is right (erase), and a paused account PAUSE_DAYS on (privacy_service.purge_paused).
     Returns how many rows went. The caller has checked who may; a staff account is never passed here."""
     key = 'u:%d' % uid
-    stored = c.execute('SELECT email FROM users WHERE id=?', (uid,)).fetchone()
-    if not stored:
-        return 0
-    shots = [r[0] for r in c.execute("SELECT id FROM feedback WHERE user_id=? AND images!='[]'", (uid,)).fetchall()] if 'feedback' in _tables(c) else []
     refs = _references(c)
     c.commit()
     c.execute('BEGIN IMMEDIATE')
     try:
+        # The purge list is a snapshot. Recheck the exact pause under the deletion lock.
+        if pause is not None:
+            since, now = pause
+            stored = c.execute('SELECT email FROM users WHERE id=? AND storage_no=? AND storage_ok IS NULL '
+                               'AND COALESCE(admin,0)=0', (uid, since)).fetchone()
+            if not stored or __import__('privacy_service').gone_at(since) > now:
+                c.rollback()
+                return 0
+        else:
+            stored = c.execute('SELECT email FROM users WHERE id=?', (uid,)).fetchone()
+            if not stored:
+                c.rollback()
+                return 0
+        shots = [r[0] for r in c.execute('SELECT id FROM feedback WHERE user_id=?', (uid,))] if 'feedback' in _tables(c) else []
         c.execute('PRAGMA defer_foreign_keys=ON')  # the order of the deletes does not matter: checked at the commit
         n = 0
         for t in _tables(c):
