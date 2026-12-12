@@ -147,6 +147,46 @@ class PageTests(unittest.TestCase):
         self.assertIn("OUTBOX.push({ path: '/api/next/review', body }, owner)", rate)
         self.assertIn("operation_id: u.body.operation_id", rate)
 
+    def test_offline_undo_when_a_second_tab_already_sent_or_is_sending_the_rating(self):
+        import shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        fn = JS[JS.index('async function takeBack()'):JS.index('async function known()')]
+        js = fn + """
+          const assert = require('node:assert/strict');
+          const body = {id: 7, operation_id: 'review-7', rating: 'good', at: 100};
+          const calls = [], notices = [], missed = new Map(), doneIds = new Set(), tally = {good: 1};
+          const badge = () => {}, haptic = () => {}, ask = () => {}, snapOwner = () => 'u1';
+          const toast = x => notices.push(x), zhEn = s => s;
+          let busy = false, peek = null, undo, left, knownRun, i, doneN, offline = false, writable = true;
+          const api = async (path, b) => {
+            calls.push(['post', path, b]);
+            if (offline) throw {network: true};
+            return {card: {id: 7}, done_today: 0};
+          };
+          const OUTBOX = {
+            push(item, owner) { calls.push(['push', item, owner]); return writable; },
+            unpush(item, owner) { calls.push(['remove', item, owner]); return false; }
+          };
+          function reset() {
+            calls.length = notices.length = 0; doneN = 1;
+            undo = {body, owner: 'u1', offline: true, c: {id: 7}, r: 'good', i: 0, inserted: -1, left: {}};
+          }
+          (async () => {
+            reset(); await takeBack();
+            const path = '/api/next/review/undo', cancel = {...body, cancel_pending: true};
+            assert.deepEqual(calls[0], ['post', path, cancel]);
+            assert.equal(left.done_today, 0); assert.equal(doneN, 0);
+            offline = true; reset(); await takeBack();
+            assert.deepEqual(calls[1], ['push', {path, body: cancel}, 'u1']);
+            assert.deepEqual(calls[2], ['remove', {path: '/api/next/review', body}, 'u1']);
+            assert.match(notices[0], /联网后同步/);
+            writable = false; reset(); await takeBack();
+            assert.equal(calls.length, 2); assert.equal(doneN, 1); assert.ok(undo);
+          })().catch(e => { console.error(e); process.exitCode = 1; });
+        """
+        subprocess.run(['node', '-e', js], check=True)
+
     def test_instant_pages_and_preloading(self):
         for s in ("const SNAP = 'flow-snap'", 'delete h.session.user.csrf', 'await DATA.ready', 'dataForget()', "addEventListener('pointerdown'",
                   'function prefetchTabs', 'requestIdleCallback', 'snapClear();', 'function redrawQuietly', 'snapMaterialGet(path)',

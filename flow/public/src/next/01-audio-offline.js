@@ -155,7 +155,7 @@
     },
     // what is made already, in one request (an article's sentences; an import is made in the background after importing)
     async have(texts, o) {
-      if (!this.on() || !texts.length) return 0;
+      if (!this.on() || !texts.length || navigator.onLine === false) return 0;
       try {
         await DATA.ready;
         const r = await request('/api/next/tts/have', { voice: S.voice, texts, ...(o && o.pack ? { pack: o.pack } : {}) }, true);
@@ -240,7 +240,7 @@
     const m = S.home && S.home.session && S.home.session.media;
     // server-voice files, a learner's own articles' voice (private: never asked of another host) and word clips (.aac, cut
     // by this server from a sprite) are not in R2
-    if (!m || !m.base || !/^\/audio\//.test(url || '') || /^\/audio\/(tts|own)\//.test(url) || /\.aac(\?|$)/.test(url)) return '';
+    if (navigator.onLine === false || !m || !m.base || !/^\/audio\//.test(url || '') || /^\/audio\/(tts|own)\//.test(url) || /\.aac(\?|$)/.test(url)) return '';
     return `${m.base}/${url.split('?')[0].slice(7).replace(/\.mp4$/, '.m4a')}?v=${encodeURIComponent(m.version)}`;
   }
   const mainDown = () => Date.now() - (S.mediaMainDown || 0) < 120000;  // after a failure, the other line for 2 minutes
@@ -303,19 +303,36 @@
     // and played at 1×; 1 (the default): the normal recording
     eff() { return this.speed !== 1 ? 1 : TTS.rate; },  // the rate the player applies
     async load(id, voice, version, speed) {
-      const sp = speed === 0.75 || speed === 0.6 ? speed : 1, pre = sp === 1 ? '' : sp === 0.75 ? '/s075' : '/s060';
-      if (!AAC) { noAac(); return false; }  // as a text without a recording: sentence by sentence
+      if (!AAC) { noAac(); return false; }
+      const load = this.loading = {};
+      let sp = speed === 0.75 || speed === 0.6 ? speed : 1;
+      const base = `/${voice}/${encodeURIComponent(id)}`;
+      const files = rate => {
+        const pre = rate === 0.75 ? '/s075' : rate === 0.6 ? '/s060' : '';
+        return ['json', 'mp4'].map(ext => `/audio${pre}${base}.${ext}?v=${version}`);
+      };
+      // A slow timing file can outlive its recording. Offline, use the complete normal
+      // pair at the requested playback rate instead of mixing timings or asking for speech.
+      if (sp !== 1 && navigator.onLine === false && navigator.serviceWorker && navigator.serviceWorker.controller) {
+        try {
+          const slow = files(sp);
+          const missing = await offMissing(slow);
+          if (missing.some(u => !PRELOAD.done.has(u)) && !(await offMissing(files(1))).length) sp = 1;
+        } catch (e) { /* unavailable Cache Storage: let the player try its usual source */ }
+        if (this.loading !== load) return false;
+      }
       const key = voice + '/' + id + '@' + version + (sp === 1 ? '' : '@' + sp);
       if (this.key === key && this.meta) return true;
-      const was = { meta: this.meta, key: this.key, speed: this.speed };
-      this.stop(); this.meta = null; this.key = '';
+      const [timing, net] = files(sp);
+      this.stop();
       try {
-        this.meta = await mediaJSON(`/audio${pre}/${voice}/${encodeURIComponent(id)}.json?v=${version}`); this.key = key; this.speed = sp;
-        const net = this.net = `/audio${pre}/${voice}/${encodeURIComponent(id)}.mp4?v=${version}`;
+        const meta = await mediaJSON(timing);
+        if (this.loading !== load) return false;  // a later voice, rate or material owns the player
+        this.meta = meta; this.key = key; this.speed = sp; this.net = net;
         mediaSrc(this.audio, net);  // the copy in memory, when it was preloaded
         PRELOAD.warm(net).then(b => { if (b && this.net === net && this.audio.paused && this.audio.getAttribute('src') === net) this.audio.src = b; });
         return true;
-      } catch (e) { this.meta = was.meta; this.key = was.key; this.speed = was.speed; return false; }  // the recording before stays, with its timing
+      } catch (e) { return false; }  // a failed timing request leaves the prior pair intact
     },
     play(from, to, onTick, onEnd) {
       if (!AAC) { this.onEnd = onEnd; this.noFormat(); return; }  // found out before (the file would not decode): no try

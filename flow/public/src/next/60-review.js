@@ -114,7 +114,7 @@
     catch (e) {
       const cached = load(CACHE);
       if (!e.network || !cached || Date.now() - cached.at > 2 * 86400000) throw e;
-      const done = new Set(OUTBOX.list().map(x => x.body.id)); offline = true;
+      const done = new Set(OUTBOX.list().filter(x => x.path === '/api/next/review').map(x => x.body.id)); offline = true;
       first = { ...cached.q, items: cached.q.items.filter(x => !done.has(x.id)) };
     }
     if (offline) toast('现在没有网络：先用缓存的复习，联网后自动同步');
@@ -555,7 +555,7 @@
       try {
         const owner = snapOwner();
         const body = { operation_id: rid('review'), id: c.id, rating: r, mode: c.mode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
-        const before = { c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id), run: knownRun };
+        const before = { owner, c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id), run: knownRun };
         let res;
         try { res = await api('/api/next/review', body); }
         catch (e) {
@@ -601,14 +601,27 @@
       const u = undo; if (!u || busy) return; busy = true;
       try {
         if (u.known) return await unknown(u);  // the latest was 太简单: taken back as by the bar's own 撤销
-        let res = u.left;
-        if (u.offline) OUTBOX.unpush({ path: '/api/next/review', body: u.body });
-        else res = await api('/api/next/review/undo', { id: u.c.id, operation_id: u.body.operation_id });
+        if (u.owner !== snapOwner()) return;
+        let res = u.left, pending = false;
+        if (u.offline) {
+          // The rating may have reached the server before the connection dropped, or via another tab.
+          const path = '/api/next/review/undo', body = { ...u.body, cancel_pending: true };
+          try {
+            const reply = await api(path, body);
+            if (reply.card) res = reply;
+          } catch (e) {
+            if (!e.network) throw e;
+            if (!OUTBOX.push({ path, body }, u.owner)) return;
+            pending = true;
+          }
+          OUTBOX.unpush({ path: '/api/next/review', body: u.body }, u.owner);
+        } else res = await api('/api/next/review/undo', { id: u.c.id, operation_id: u.body.operation_id });
+        if (u.owner !== snapOwner()) return;
         tally[u.r]--; doneN--; if (!u.had) doneIds.delete(u.c.id);
         if (u.miss == null) missed.delete(u.c.id); else missed.set(u.c.id, u.miss);
         if (u.inserted >= 0) items.splice(u.inserted, 1);
         i = u.i; left = res; undo = null; badge(res); knownRun = u.run;  // 撤销: the run of known new words as before that answer
-        toast('已撤销，再答一次这一张'); haptic('tap'); ask();
+        toast(pending ? zhEn('已在本机撤销，联网后同步', 'Undone here. Will sync when online.') : '已撤销，再答一次这一张'); haptic('tap'); ask();
       } catch (e) {
         toast(e.message);
         if (!(u.known && undo === u)) { undo = null; const b = document.getElementById('undo'); if (b) b.remove(); }  // 太简单 not taken back: try again

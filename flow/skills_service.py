@@ -670,17 +670,18 @@ def report(c, uid, now=None):
     q = lambda sql, *a: c.execute(sql, a).fetchone()[0]
     import progress_service as ps
     # Same activity sources as 每周目标 and 我的进步, over the seven dates printed on this report.
-    days = ps.study_days(c, uid, week, week + 7 * 86400)
+    end = week + 7 * 86400
+    days = ps.study_days(c, uid, week, end)
     evts = _events(c, uid, prev)
     def avg(sk, lo, hi):
         s = [e['score'] for e in evts if e['skill'] == sk and lo < e['created'] <= hi]
         return round(sum(s) / len(s), 2) if s else None
     skills = [{'id': sk, 'label': SKILLS[sk], 'now': avg(sk, week, now), 'before': avg(sk, prev, week),
                'count': sum(1 for e in evts if e['skill'] == sk and e['created'] > week)} for sk in EVENT_SKILLS]
-    reviews = q("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND rating IN ('again','hard','good','easy')", uid, week)
+    reviews = q("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=? AND created<? AND rating IN ('again','hard','good','easy')", uid, week, end)
     learned = ps.new_words(c, uid, week, now + 1)  # first answered this week, not just put into the queue
-    mastered = q("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND kind='word' AND stability>=21 AND last>?", uid, week)
-    fixed = q("SELECT COUNT(DISTINCT r.card) FROM next_reviews r JOIN next_cards k ON k.id=r.card WHERE r.user_id=? AND r.created>? AND k.source='mistake' AND r.rating IN ('good','easy')", uid, week)
+    mastered = q("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND kind='word' AND stability>=21 AND last>=? AND last<?", uid, week, end)
+    fixed = q("SELECT COUNT(DISTINCT r.card) FROM next_reviews r JOIN next_cards k ON k.id=r.card WHERE r.user_id=? AND r.created>=? AND r.created<? AND k.source='mistake' AND r.rating IN ('good','easy')", uid, week, end)
     new_mistakes = q("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND source='mistake' AND created>?", uid, week)
     materials = len(ps._finished(c, uid, week, now + 1))  # a text studied again this week counts too
     outputs = q("SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND created>? AND kind IN ('rewrite','retell','dialog','essay','translate','write','ielts-writing')", uid, week)  # ielts-writing: ielts_writing
