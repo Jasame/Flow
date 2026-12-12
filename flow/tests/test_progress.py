@@ -110,6 +110,56 @@ class WeekTests(Db):
             self.answer(c, 1, at(2026, 11, 25), source='next-node')
             self.assertEqual(sk.report(c, self.uid, NOW)['days'], 3)
 
+    def test_two_tabs_sync_and_cancel_one_answer_without_changing_the_plan_twice(self):
+        with app.db() as c, app.db() as tab, patch('time.time', return_value=NOW):
+            c.execute("INSERT INTO next_vocab_plans(user_id,book,daily_new,created,updated) VALUES(?, 'core',0,?,?)",
+                      (self.uid, NOW - 86400, NOW))
+            cid = self.word(c, 'first', NOW - 2 * 86400)
+            c.commit()
+
+            def totals():
+                path = sk.daily_path(c, self.uid, {}, NOW)
+                step = next(s for s in path['steps'] if s['key'] == 'review')
+                week = sk.report(c, self.uid, NOW)
+                return step['done'], week['reviews'], week['days'], week['learned']
+
+            empty = (False, 0, 0, 0)
+            self.assertEqual(totals(), empty)
+            a = dict(id=cid, rating='easy', operation_id='two-tabs', at=NOW - 90)
+            self.assertEqual(vs.rate(tab, self.uid, a)[1], 200)
+            self.assertTrue(vs.rate(c, self.uid, a)[0]['replayed'])
+            self.assertEqual(totals(), (True, 1, 1, 1))
+            cancel = dict(a, cancel_pending=True)
+            self.assertEqual(vs.undo(c, self.uid, dict(cancel, rating='again'))[1], 422)
+            self.assertEqual(vs.undo(c, self.uid, cancel)[1], 200)
+            self.assertEqual(vs.undo(tab, self.uid, cancel)[1], 200)
+            self.assertTrue(vs.rate(tab, self.uid, a)[0]['replayed'])
+            self.assertEqual(totals(), empty)
+            # The other ordering: one tab already read the outbox, but undo reaches the server first.
+            b = dict(a, operation_id='undo-first')
+            self.assertEqual(vs.undo(c, self.uid, dict(b, cancel_pending=True))[1], 200)
+            self.assertTrue(vs.rate(tab, self.uid, b)[0]['replayed'])
+            self.assertEqual(totals(), empty)
+            # Yesterday's answer belongs to yesterday, including on its first delivery after midnight.
+            late = dict(a, operation_id='late', at=at(2026, 11, 24, 23, 59))
+            for conn in (tab, c):
+                self.assertEqual(vs.rate(conn, self.uid, late)[0]['done_today'], 0)
+            self.assertEqual(totals(), (True, 1, 1, 1))
+            self.assertEqual(vs.undo(c, self.uid, cancel)[1], 200)
+            self.assertEqual(totals(), (True, 1, 1, 1))
+
+    def test_weekly_reviews_include_first_beijing_midnight_only_once(self):
+        with app.db() as c:
+            start = at(2026, 11, 19)
+            cid = self.word(c, 'ledger', start - 86400)
+            body = dict(id=cid, rating='easy', operation_id='midnight', at=start)
+            with patch('time.time', return_value=start + 3600):
+                for _ in range(2):
+                    self.assertEqual(vs.rate(c, self.uid, body)[1], 200)
+            r = sk.report(c, self.uid, NOW)
+            self.assertEqual((r['reviews'], r['days'], r['learned']), (1, 1, 1))
+            self.assertEqual(sk.report(c, self.uid, NOW + 86400)['reviews'], 0)
+
     def test_a_new_learner_has_zeros_not_made_up_numbers(self):
         with app.db() as c:
             st = nx.stats(c, self.uid)
