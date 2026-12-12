@@ -93,7 +93,8 @@ class NextServiceTests(unittest.TestCase):
         self.assertNotIn(a[0], [x['id'] for x in nx.home(self.c, 1, 'B1')['today']])
 
     def test_material_hides_answers_and_marks_words_above_level(self):
-        pid = self.pid('B2')
+        # A daily pick can have no words between the A2 and C1 thresholds.
+        pid = 'v5-science-b2-noise-cancelling'
         m, s = nx.material(self.c, None, pid, 'A2')
         self.assertEqual(s, 200); self.assertGreaterEqual(len(m['sentences']), 2)
         self.assertNotIn('answer', json.dumps(m['questions']))
