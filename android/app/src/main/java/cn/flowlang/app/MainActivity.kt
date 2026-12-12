@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
         val yes = try { consentUi.withdrawChosen() } finally { asking = false }
         if (!yes) return false
         FlowAudio.stop()
-        if (Recorder.busy) Recorder.cancel()
+        Recorder.cancel()  // also discard a pending permission or an unclaimed result
         Consent.withdraw(this)
         privacy = Consent.State.ASK
         opened = false
@@ -238,8 +238,8 @@ class MainActivity : ComponentActivity() {
      * → {ok, scheduled}
      */
     suspend fun accountChanged(): org.json.JSONObject {
+        Recorder.cancel()  // also discard a pending permission or an unclaimed result
         FlowAudio.forget()
-        if (Recorder.busy) Recorder.cancel()
         CookieManager.getInstance().flush()
         Reminders.accountChanged(this, fetch = privacy == Consent.State.AGREED)
         return org.json.JSONObject().put("ok", true).put("scheduled", Reminders.scheduled(this).size)

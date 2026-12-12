@@ -829,6 +829,19 @@ final class WordSearchTests: XCTestCase {
 
 /// 「切换账号」 (account.changed, docs/native-bridge.md §5): nothing of the last account stays on the phone.
 final class AccountChangeTests: XCTestCase {
+    @MainActor func testOldMicPermissionDoesNotSurviveCancellationAndAnotherStart() async {
+        let recorder = Recorder()
+        let stale = await recorder.start([:]) {
+            recorder.cancel()
+            let next = await recorder.start([:]) { false }
+            XCTAssertEqual(next["why"] as? String, "denied")
+            return false
+        }
+        XCTAssertEqual(stale["why"] as? String, "cancelled")
+        let stopped = await recorder.stop()
+        XCTAssertEqual(stopped["why"] as? String, "none")
+    }
+
     @MainActor func testPlacesKeptGo() {
         let s = ProgressStore()
         s.set("acct-test", i: 3, t: 12)

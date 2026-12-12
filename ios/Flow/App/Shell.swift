@@ -100,12 +100,13 @@ final class Shell {
     /// the words in the phone's search first, then the review's Live Activity, the widgets' card, the reading and the
     /// places kept, the reminders. The new account's then come in the background, as when the app comes to the front.
     func accountChanged() async -> [String: Any] {
-        await WordSearch.clear()
-        await ReviewActivities.endAll()
-        WidgetsFeed.forget()
+        recorder.cancel()  // include permission in flight and a cut recording not collected yet
         player.forgetAccount()
         Lessons.shared.clear()  // the day's lesson lists the last account's words
         site.forgetSession()
+        WidgetsFeed.forget()
+        await WordSearch.clear()
+        await ReviewActivities.endAll()
         await reminders.forgetAccount()
         Task { [reminders, site] in
             let outcome = await reminders.refresh(force: true)

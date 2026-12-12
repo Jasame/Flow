@@ -14,8 +14,7 @@ final class Recorder: NSObject, AVAudioRecorderDelegate {
     private var startedAt: Date?
     private var lengthMs: Int?
     private var cut = false
-    private var starting = false       // start() is waiting for iOS's answer
-    private var dropStart = false      // stop() or cancel() came meanwhile: the recording does not begin
+    private var request = 0  // an earlier permission reply cannot revive a cancelled recording
     var emit: ((String, [String: Any]) -> Void)?
     var willRecord: (() -> Void)?
     /// true while a whole text is still there to go on with: the audio session stays ours after the recording
@@ -63,16 +62,15 @@ final class Recorder: NSObject, AVAudioRecorderDelegate {
         }
     }
 
-    func start(_ a: [String: Any]) async -> [String: Any] {
+    func start(_ a: [String: Any], permission: (() async -> Bool)? = nil) async -> [String: Any] {
         if busy { return ["ok": false, "why": "busy", "message": "正在录音"] }
         let maxSecs = min(300, max(1, Bridge.double(a["max"]) ?? 30))
         // WAV is 32 KB a second: past 40 s it would be over the page's 1.4 MB (MIC.payload) — AAC then
         let fmt = Format(rawValue: (a["format"] as? String) ?? "") ?? (maxSecs > Self.wavSeconds ? .m4a : .wav)
-        starting = true
-        dropStart = false
-        let granted = await ask()
-        starting = false
-        if dropStart { return ["ok": false, "why": "cancelled", "message": "录音已取消"] }
+        request += 1
+        let mine = request
+        let granted = await (permission ?? self.ask)()
+        if mine != request { return ["ok": false, "why": "cancelled", "message": "录音已取消"] }
         guard granted else {
             return ["ok": false, "why": "denied", "message": "麦克风没有打开：到 iPhone 的「设置 → \(Bundle.main.displayName) → 麦克风」打开，再点一次录音。"]
         }
@@ -110,7 +108,7 @@ final class Recorder: NSObject, AVAudioRecorderDelegate {
 
     /// The recording: {ok, mime_type, data (base64), ms, bytes}. Stops it first if it still runs.
     func stop() async -> [String: Any] {
-        if starting { dropStart = true }
+        request += 1
         if let r = rec, r.isRecording {
             lengthMs = Int(r.currentTime * 1000)
             r.stop()
@@ -127,7 +125,7 @@ final class Recorder: NSObject, AVAudioRecorderDelegate {
     }
 
     func cancel() {
-        if starting { dropStart = true }
+        request += 1
         rec?.stop()
         AudioSessionManager.shared.endRecording(stillPlaying: keepSession?() ?? false)
         discard()
