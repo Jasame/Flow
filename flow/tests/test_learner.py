@@ -346,9 +346,10 @@ class QARoundTests(LearnerModelTests):
             r, st = out.retell(self.c, 1, {'pack': PID, 'text': 'The headphones make an opposite sound wave to cancel the noise.', 'request_id': self.rid()})
         self.assertEqual(st, 504); self.assertNotIn('Gemini', r['error'])
         self.assertEqual(self.c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE user_id=1').fetchone()[0], 0)
-        with ai({'nonsense': True}):  # the model answered (and cost a call), only the format was wrong: it counts
-            out.retell(self.c, 1, {'pack': PID, 'text': 'The headphones make an opposite sound wave to cancel the noise.', 'request_id': self.rid()})
-        self.assertEqual(self.c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE user_id=1').fetchone()[0], 1)
+        with ai({'nonsense': True}):  # Unusable output refunds the learner, independent of provider costs.
+            r, st = out.retell(self.c, 1, {'pack': PID, 'text': 'The headphones make an opposite sound wave to cancel the noise.', 'request_id': self.rid()})
+        self.assertEqual(st, 502)
+        self.assertEqual(self.c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE user_id=1').fetchone()[0], 0)
 
     def test_deleted_card_history_is_unlinked(self):
         cid = nx.save_card(self.c, 1, {'text': 'devise'})[0]['card']['id']

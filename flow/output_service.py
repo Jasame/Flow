@@ -38,12 +38,8 @@ def _ai(c, uid, data, kind, pack, skill, spec, system, user, convert, audio=None
     """wrap: a function around each model call (情景对话's stream, _Turn.invoke)."""
     from lab_service import run_job
     from chat_service import request_model
-    # Older audio-only flags cannot prove a match. Keep those records readable in history,
-    # but let run_job reject their reuse just like any other fingerprint mismatch.
-    if audio is not None and 'audio_sha256' not in spec:
-        import hashlib
-        from audio_validation import validate_audio
-        spec = {**spec, 'audio_sha256': hashlib.sha256(validate_audio(audio)).hexdigest()}
+    if audio is not None and not spec.get('audio_sha256'):
+        raise ValueError('missing recording fingerprint')
     msgs = [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
     invoke = (lambda: request_model(msgs, audio=audio)) if audio else (lambda: request_model(msgs))
     return run_job(c, uid, str(data.get('request_id', '')), kind, pack, skill, spec, wrap(invoke) if wrap else invoke, convert, mark_replay=True, on_complete=on_complete)
@@ -74,6 +70,16 @@ def retell_score(r):
 def essay_score(r):
     """An essay's score: the four 1–5 scores out of 20 (added after the result is kept, like retell_score)."""
     return round(sum(r['scores'].values()) / 20, 2)
+
+
+def _recording_spec(spec, audio):
+    # Older audio-only flags cannot prove a match. Keep those records readable in history,
+    # but let run_job reject their reuse just like any other fingerprint mismatch.
+    if audio is not None and 'audio_sha256' not in spec:
+        import hashlib
+        from audio_validation import validate_audio
+        spec = {**spec, 'audio_sha256': hashlib.sha256(validate_audio(audio)).hexdigest()}
+    return spec
 
 
 def _audio_or_text(data, min_words=3, max_chars=2500):
@@ -135,7 +141,7 @@ def retell(c, uid, data):
         sk.mistakes_from_changes(c, uid, r['fixes'], r['transcript'], 'speaking' if audio else 'writing', p['id'],
                                  request_id=rid, kind='retell', assisted=data.get('assisted'), commit=False)
 
-    result, status = _ai(c, uid, data, 'next-retell', p['id'], 'speaking' if audio else 'writing', spec, system, user, convert, audio, on_complete=save_records)
+    result, status = _ai(c, uid, data, 'next-retell', p['id'], 'speaking' if audio else 'writing', _recording_spec(spec, audio), system, user, convert, audio, on_complete=save_records)
     if status == 200:
         r = result['result']
         r['score'] = retell_score(r)
@@ -322,7 +328,7 @@ def dialog(c, uid, data):
     options = {'wrap': turn.invoke} if turn else {}
     if end:
         options['on_complete'] = save_dialog
-    result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', spec, system, user, convert, audio, **options)
+    result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', _recording_spec(spec, audio), system, user, convert, audio, **options)
     if turn:
         turn.wait()  # the sentences' voices before the result, which is the last event
     if status == 200 and not hist and not (turn and turn.filled):
