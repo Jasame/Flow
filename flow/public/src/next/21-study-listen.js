@@ -43,23 +43,30 @@
           <span class="small">点「播放全文」。听完选一下听懂了多少，原文就会出来，再看没听懂的句子。</span>
           <div class="chips" role="group" aria-label="听懂了多少">${RELISTEN.map(([k, l]) => `<button class="chip" type="button" data-und="${k}">${l}</button>`).join('')}</div></div>`;
     }
+    let pendingRelisten;
     function bindRelisten() {
+      if (pendingRelisten) { pane.querySelector('#relisten').replaceWith(pendingRelisten); return; }
       const showText = () => {
         st.blind = false; pane.querySelectorAll('.line .txt').forEach(t => t.classList.remove('blind'));
         document.querySelectorAll('#blind, #psBlind').forEach(bl => { bl.classList.remove('on'); bl.setAttribute('aria-pressed', 'false'); });  // 👁 is in the bar
         const box = pane.querySelector('#relisten'); if (box) box.outerHTML = relistenHTML();
       };
       pane.querySelectorAll('[data-und]').forEach(b => b.onclick = async () => {
-        const body = { pack: id, understood: Number(b.dataset.und) }, label = b.textContent;
-        pane.querySelectorAll('[data-und]').forEach(x => { x.disabled = true; });
+        if (pendingRelisten || studyOwner !== snapOwner()) return;
+        const body = { pack: id, understood: Number(b.dataset.und), operation_id: rid('relisten') }, label = b.textContent;
+        pendingRelisten = b.closest('#relisten');
+        b.setAttribute('aria-pressed', 'true');
+        pendingRelisten.querySelectorAll('[data-und]').forEach(x => { x.disabled = true; });
         try {
-          const r = await api('/api/next/relisten', body);
-          st.relistened = `记下了：听懂了${r.label}。` + (r.known ? '这篇已经听熟了，以后不再安排复听。' : `${r.next_days} 天后再听一次。`);
+          const saved = await saveLearningAction(studyOwner, '/api/next/relisten', body, pendingRelisten);
+          if (!saved || studyOwner !== snapOwner()) return;
+          const r = saved.reply;
+          st.relistened = saved.local ? `记下了：听懂了${label}，联网后同步。`
+            : `记下了：听懂了${r.label}。` + (r.known ? '这篇已经听熟了，以后不再安排复听。' : `${r.next_days} 天后再听一次。`);
         } catch (e) {
-          if (!e.network) { toast(e.message); pane.querySelectorAll('[data-und]').forEach(x => { x.disabled = false; }); return; }
-          OUTBOX.push({ path: '/api/next/relisten', body });  // without a connection: sent when the phone is back online
-          st.relistened = `记下了：听懂了${label}，联网后同步。`;
-        }
+          toast(e.message); b.removeAttribute('aria-pressed');
+          pendingRelisten.querySelectorAll('[data-und]').forEach(x => { x.disabled = false; }); return;
+        } finally { pendingRelisten = null; }
         showText();
       });
     }

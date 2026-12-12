@@ -100,6 +100,38 @@
     let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => fitWords(view), 120); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitWords(view)).catch(() => {});
   }
+  // Keep the original action and its caller's busy guard alive until saved or the account changes.
+  async function saveLearningAction(owner, path, body, host, canGrade = true) {
+    let retry;
+    try {
+      while (owner === snapOwner()) {
+        try {
+          const reply = await api(path, body);
+          return owner === snapOwner() ? { reply } : null;
+        } catch (e) {
+          if (owner !== snapOwner()) return null;
+          if (e.network && canGrade) {
+            if (owner === 'guest' && path === '/api/next/check') return { local: true };
+            if (OUTBOX.push({ path, body }, owner)) return { local: true };
+          } else if (!retry || !(e.status >= 500)) throw e;
+          if (!retry) {
+            retry = document.createElement('div');
+            retry.className = 'stack-s';
+            retry.innerHTML = `<span role="alert" class="small">${zhEn('尚未保存。请检查网络或本机存储空间，离开后选择会丢失。', 'Not saved. Check your connection or device storage. Leaving will discard your choice.')}</span>
+              <button type="button" class="btn primary block" data-save-retry>${zhEn('重试保存', 'Retry saving')}</button>`;
+            host.append(retry);
+          }
+          const button = retry.querySelector('button');
+          button.disabled = false;
+          if (button.isConnected) button.focus();
+          await new Promise(resolve => {
+            button.onclick = () => { button.disabled = true; button.onclick = null; resolve(); };
+          });
+        }
+      }
+      return null;
+    } finally { if (retry) retry.remove(); }
+  }
   async function reviewView(goOn, part) {
     if (!S.user) return needLogin('登录后才能复习。');
     document.body.classList.add('reviewing');
@@ -572,28 +604,28 @@
       document.getElementById('go').onclick = () => rate(r, ms); keys({ Enter: () => rate(r, ms), ' ': () => rate(r, ms) });
       onSwipe(...KNOW.swipe(() => rate(r, ms), null));
     }
+    const reviewOwner = snapOwner();
     let busy = false, knownRun = 0, easyTold = false;
     const EASY_RUN = 5;  // new words in a row known: then the tip
     tipSeen('too-easy');  // asks for what this account has put away, so it is known by the fifth card
     async function rate(r, ms) {
-      if (busy) return; busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
+      const card = view.querySelector('.review');
+      if (busy || !card || card.classList.contains('out') || reviewOwner !== snapOwner()) return;
+      busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
         const owner = snapOwner();
         const body = { operation_id: rid('review'), id: c.id, rating: r, mode: shownMode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
         const before = { owner, c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id), run: knownRun };
-        let res;
-        try { res = await api('/api/next/review', body); }
-        catch (e) {
-          if (!e.network) throw e;
-          OUTBOX.push({ path: '/api/next/review', body }, owner);
-          if (owner !== snapOwner()) return;
+        const saved = await saveLearningAction(owner, '/api/next/review', body, card.querySelector('.ractions') || card);
+        if (!saved || owner !== snapOwner()) return;
+        let res = saved.reply;
+        if (saved.local) {
           before.offline = true;  // offline: keep going, sync later
           const learning = c.state !== 'review' || r === 'again';
           res = { card: { ...c, state: learning && r !== 'easy' ? (c.state === 'review' ? 'relearning' : 'learning') : 'review' }, due: left ? left.due : 0, new: left ? left.new : 0 };
           if (r === 'good' && c.state === 'learning' && (c.step || 0) >= 1) res.card.state = 'review';
           res.card.step = (c.step || 0) + 1;
         }
-        if (owner !== snapOwner()) return;
         countAnswer(body.mode, r, 1);
         tally[r]++; doneN++; left = res; i++; doneIds.add(c.id); badge(res); spent += Math.min(ms, 60000); undo = before;
         // new words answered right one after another: once per account, where 「太简单」 and the vocabulary test are
@@ -615,7 +647,7 @@
           const again = { ...c, ...n, mode: c.kind === 'word' ? 'recognize' : c.mode, repeat: true, tries: (c.tries || 0) + 1 };
           before.inserted = Math.min(items.length, i + 4); items.splice(before.inserted, 0, again);
         }
-        const el = view.querySelector('.review'); if (el) el.classList.add('out');
+        card.classList.add('out');
         setTimeout(ask, REDUCED ? 0 : 180);
       } catch (e) { toast(e.message); keys({}); }
       finally { busy = false; }

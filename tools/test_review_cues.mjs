@@ -12,10 +12,10 @@ function part(src, start, end) {
 }
 // Run the real front rendering and rating through the network/offline fork, stopping before statistics.
 async function card(data, offline = false, lang = 'both') {
-  const empty = () => '', view = {}, calls = [], queue = [];
+  const empty = () => '', view = { querySelector: () => ({ classList: { contains: () => false }, querySelector: empty }) }, calls = [], queue = [];
   const item = { id: 1, kind: 'word', mode: 'recall', ...data };
   const ctx = {
-    items: [item], i: 0, view, HERE: '#review', location: { hash: '#review' }, document: {},
+    reviewOwner: 1, items: [item], i: 0, view, HERE: '#review', location: { hash: '#review' }, document: {},
     esc: s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
     zhEn: (zh, en) => lang === "en" ? en : zh, definitionLang: () => lang, aiTag: () => '[AI]', KNOW: { order: x => x }, actions: x => x,
     wideCard: empty, top: empty, foot: empty, detailed: () => false, wordHTML: () => item.text,
@@ -28,6 +28,7 @@ async function card(data, offline = false, lang = 'both') {
   };
   await vm.runInNewContext([
     part(words, 'function aiUpto', 'const pct ='),
+    part(review, 'async function saveLearningAction', 'async function reviewView'),
     part(review, 'const selfRated =', 'const OUTCOME ='),
     part(review, 'let c, t0', '// wrongHere:'),
     part(review, 'const frameCloze', '// Mistakes come'),
