@@ -74,12 +74,20 @@ self.addEventListener('fetch', e => {
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'prefetch' && Array.isArray(e.data.urls)) {
     e.waitUntil((async () => {
-      const cache = await caches.open(AUDIO);
+      let cache = await caches.open(AUDIO);
       for (const u of e.data.urls.slice(0, 40)) {
         const url = new URL(u, self.location.origin);
         if (url.origin !== self.location.origin || !url.pathname.startsWith('/audio/')) continue;
+        if (isNarration(url)) {
+          const full = await narrationFile(url);
+          if (full.status === 504) break;
+          continue;
+        }
         if (await cache.match(url.href)) continue;
-        try { const r = await fetch(url.href); if (r.ok && r.status === 200) await cache.put(url.href, r); } catch (err) { break; }
+        try {
+          const r = await fetch(url.href);
+          if (r.status === 200) cache = await storeAudio(url.href, r);
+        } catch (err) { break; }
       }
       await trim(cache);
       if (e.data.notifyOffline && e.source) e.source.postMessage({ type: 'offline-prefetched' });
@@ -87,7 +95,30 @@ self.addEventListener('message', e => {
   }
 });
 
-async function audio(req, url) {
+// A player Range, a full preload and an offline retry can all miss at once. Share only
+// public narration files, including their exact version. Each reader gets its own body.
+const narrationLoads = new Map();
+function isNarration(url) {
+  return /^\/audio\/(?:s0(?:60|75)\/)?(?:us|uk)-[fm]\/[^/]+\.(?:json|mp4)$/.test(url.pathname);
+}
+async function narrationFile(url) {
+  const key = url.href, current = narrationLoads.get(key);
+  // A page stops waiting after 30 seconds. A later manual retry must be able to start afresh.
+  if (current && Date.now() - current.started < 30000) return (await current.response).clone();
+  const job = { started: Date.now(), response: fullAudio(url) };
+  narrationLoads.set(key, job);
+  try { return await job.response; }
+  finally { if (narrationLoads.get(key) === job) narrationLoads.delete(key); }
+}
+
+// A handle opened before the download can point to an evicted cache. Resolve the name at write time.
+async function storeAudio(href, response) {
+  const cache = await caches.open(AUDIO);
+  await cache.put(href, response);
+  return cache;
+}
+
+async function fullAudio(url) {
   let cache, full;
   try {
     cache = await caches.open(AUDIO);
@@ -99,19 +130,26 @@ async function audio(req, url) {
     if (full.status !== 200) return full;
     if (cache) {
       try {
-        await cache.put(url.href, full.clone());
+        cache = await storeAudio(url.href, full.clone());
         trim(cache).catch(() => {});
       } catch (err) { /* full storage should not break online playback */ }
     }
   }
+  return full;
+}
+
+async function audio(req, url) {
+  const full = await (isNarration(url) ? narrationFile(url) : fullAudio(url));
+  if (full.status !== 200) return full;
   const range = req.headers.get('Range');
-  if (!range) return full;
+  // Only one byte range is supported. Ignore other ranges and return the original 200 intact.
+  const m = range && /^bytes=(\d*)-(\d*)$/i.exec(range);
+  if (!m || (!m[1] && !m[2])) return full;
   const buf = await full.arrayBuffer();
-  const m = /bytes=(\d*)-(\d*)/.exec(range);
   const size = buf.byteLength;
-  let start = m && m[1] ? Number(m[1]) : 0;
-  let end = m && m[2] ? Number(m[2]) : size - 1;
-  if (m && !m[1] && m[2]) { start = Math.max(0, size - Number(m[2])); end = size - 1; }
+  let start = m[1] ? Number(m[1]) : 0;
+  let end = m[2] ? Number(m[2]) : size - 1;
+  if (!m[1]) { start = Math.max(0, size - Number(m[2])); end = size - 1; }
   end = Math.min(end, size - 1);
   if (start > end || start >= size) return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
   return new Response(buf.slice(start, end + 1), {
