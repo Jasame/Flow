@@ -6101,13 +6101,13 @@ def review_side_run(pw):
           localStorage.setItem('flow-next-text', JSON.stringify({look:'big'}))""")
         pg = ctx.new_page()
         pg.route('**/api/next/prefs', lambda r: r.fulfill(json={'prefs': {'def_lang':'both','look':'big'}}))
-        picture_version = 'test'
+        picture = {'w':'worm','v':'test'}
         def illustrated(r):
             res = r.fetch()
             row = res.json()
             row['items'][0].update(text='worm', phonetic='[wɜːm]', meaning='n. 蠕虫；v. 蠕动',
                 meaning_en='n. a small animal with a long soft body and no legs\nv. to move by twisting the body',
-                image={'w':'worm','v':picture_version}, kind='word', mode='recognize', extras=[], more={}, roots=[])
+                image=picture, kind='word', mode='recognize', extras=[], more={}, roots=[])
             r.fulfill(response=res, json=row)
         pg.route('**/api/next/review', illustrated)
         pg.route('**/img/words/**', lambda r: r.fulfill(content_type='image/svg+xml',
@@ -6137,10 +6137,38 @@ def review_side_run(pw):
             pg.wait_for_timeout(250)
             end = pg.evaluate("document.querySelector('.def-en').getBoundingClientRect().bottom <= document.querySelector('.ractions .choice').getBoundingClientRect().top + 1")
             check(dev, f'图文词卡 {w}×{h}: image retained, bilingual text reachable, controls clear', all(fit) and end, [fit, end])
+        # A broken animation can use only its own indexed still, with a separate cache version.
+        pg.route('**/img/words-anim/**', lambda r: r.abort())
+        for version in ('with-still', 'anim-only'):
+            picture = {'w':'worm', 'k':'anim', 'v':version}
+            if version == 'with-still':
+                picture['img_v'] = 'still'
+            pg.reload()
+            pg.wait_for_selector('.wordbig')
+            if pg.query_selector('#zoneGuide'):
+                pg.eval_on_selector('#zoneGuide', 'e=>e.click()')
+            pg.click('[data-claim=know]')
+            pg.wait_for_selector('.open-card .def-en')
+            if version == 'with-still':
+                pg.wait_for_selector('.wpic-hi[src$="/512/worm.webp?v=still"]')
+                pg.evaluate("window.testPic = document.querySelector('.wpic-hi')")
+            else:
+                pg.wait_for_selector('.wpic', state='detached')
+            pg.set_viewport_size({'width':720, 'height':740})
+            pg.wait_for_timeout(400)
+            if version == 'with-still':
+                check(dev, '图文词卡: failed animation keeps labelled still across rotation',
+                      pg.evaluate("""testPic === document.querySelector('.picture-pair .wpic-hi') &&
+                        testPic.naturalWidth > 0 && testPic.alt.includes('插图')"""))
+            else:
+                check(dev, '图文词卡: animation without still leaves no empty column after rotation',
+                      not pg.query_selector('.picture-pair') and pg.is_visible('.open-card .def-en'))
+            pg.set_viewport_size({'width':390, 'height':844})
         # The cached thumb is all an intermittent connection may leave us. A different
         # version each time avoids reusing a decoded image from the previous answer.
         pg.route('**/img/words/512/**', lambda r: r.abort())
         for picture_version in ('thumb-only', 'neither'):
+            picture = {'w':'worm','v':picture_version}
             if picture_version == 'neither':
                 pg.route('**/img/words/thumb/**', lambda r: r.abort())
             pg.reload()

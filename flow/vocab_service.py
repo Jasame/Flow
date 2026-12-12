@@ -642,7 +642,12 @@ def word_media(c, uid, norm):
                                    'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
                                    (name, uid or 0, name)).fetchone():
         return None
-    return {'w': name, 'v': m[0], 'k': m[1]}
+    media = {'w': name, 'v': m[0], 'k': m[1]}
+    if m[1] == 'anim':
+        version = image_index().get(name)
+        if version:
+            media['img_v'] = version
+    return media
 
 
 def lookup_more(c, uid, lemma, held=False):

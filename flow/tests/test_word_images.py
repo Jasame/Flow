@@ -133,9 +133,10 @@ class AnimTests(WordImageBase):
         self.assertFalse(vs.anim_on())  # 单词插图 off: the animations too
 
     def test_an_animation_comes_before_the_picture_and_is_marked_like_one(self):
-        self.assertEqual(self.card()['image'], {'w': 'apple', 'v': 'a1b2c3d4e5', 'k': 'anim'})
+        self.assertEqual(self.card()['image'], {'w': 'apple', 'v': 'a1b2c3d4e5', 'k': 'anim', 'img_v': 'abc1234567'})
         nx.save_card(self.c, 1, {'text': 'leap'})
         self.assertEqual(self.card(word='leap')['image']['k'], 'anim')
+        self.assertNotIn('img_v', self.card(word='leap')['image'])
         self.assertEqual(vs.flag_image(self.c, 1, {'w': 'leap', 'why': 'unclear'})[1], 200)
         self.assertIsNone(self.card(word='leap')['image'])
         with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):  # 语流: the picture as before, no animation served
