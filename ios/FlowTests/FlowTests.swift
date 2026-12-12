@@ -693,6 +693,30 @@ final class GlanceTests: XCTestCase {
         XCTAssertNil(SharedStore.path(from: SharedStore.link("#/" + String(repeating: "a", count: 300), scheme: "yuliu"), scheme: "yuliu"), "too long")
     }
 
+    @MainActor func testLateWidgetResponsesCannotRestoreThePreviousAccount() async {
+        WidgetsFeed.forget()
+        defer { WidgetsFeed.forget() }
+        var old = ReminderPlan.Input(), current = ReminderPlan.Input()
+        old.due = 17
+        current.due = 2
+        await WidgetsFeed.refresh(counts: {
+            WidgetsFeed.forget()
+            return (old, .fresh)
+        }, fetchHome: { XCTFail("stale counts must not request a home"); return [:] })
+        XCTAssertNil(SharedStore.load())
+        await WidgetsFeed.refresh(counts: { (old, .fresh) }, fetchHome: {
+            WidgetsFeed.forget()
+            await WidgetsFeed.refresh(counts: { (current, .fresh) },
+                                      fetchHome: { ["line": ["en": "Current"]] })
+            return ["line": ["en": "Old"]]
+        })
+        XCTAssertEqual(SharedStore.load()?.due, 2)
+        XCTAssertEqual(SharedStore.load()?.line?.en, "Current")
+        await WidgetsFeed.refresh(counts: { (current, .fresh) },
+                                  fetchHome: { XCTFail("current home should be cached"); return [:] })
+        XCTAssertEqual(SharedStore.load()?.line?.en, "Current")
+    }
+
     @MainActor func testTheCardKeepsAndOnlyShowsWhatIsTheLearners() throws {
         var x = ReminderPlan.Input()
         x.due = 12
