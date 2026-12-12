@@ -135,3 +135,6 @@ body.mp-collapsed.docked #lsFollow{scroll-margin-bottom:calc(var(--mp-base) + va
 @media (min-width:960px),(min-width:600px) and (max-aspect-ratio:7/4){
   body.playing{--mp-base:24px;--mp-foot:16px}
 }
+
+/* A retained transform makes the fixed recording notice scroll with the article. */
+body.docked #pane.pane-enter{animation-fill-mode:backwards}

@@ -403,7 +403,14 @@
       };
       if (lf) lf.onclick = () => {
         const on = LOOP.gap !== -1; setFollow(on);
-        if (!on) { toast('跟读模式关了'); return; }
+        if (!on) {
+          // On short screens the inactive switch moves to the end of the article.
+          if (document.activeElement === lf && lf.getBoundingClientRect().bottom > innerHeight) {
+            const play = document.querySelector('body.mp-collapsed .mp-compact-toggle, body:not(.mp-collapsed) #playAll');
+            if (play) play.focus({ preventScroll: true });
+          }
+          toast('跟读模式关了'); return;
+        }
         toast('跟读模式：每句放完停一下，你跟着读；停多久、录音回放在播放设置里调');
         const r = LONG.of(PKEY); if (!r || r.state === 'paused') playAll();
       };
