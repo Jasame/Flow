@@ -1,12 +1,12 @@
 /* ---------- 精听's bar in two rows (the user's pick, 2026-12-01): where it is, 「AI 合成」, ✕ / the progress line / 1×, 上一句,
    play, 下一句, 单句循环, 👁. Only its inside: where it sits is the shell's (97-listen-speak.css, B8) ---------- */
-.mini-player.docked.two{flex-direction:column;align-items:stretch;gap:0;border-radius:22px;padding:6px 8px}
-.mp-top{display:flex;align-items:center;gap:8px;min-height:28px;padding:0 6px;font-size:var(--t-note)}
+.mini-player.docked.two{flex-direction:column;align-items:stretch;gap:0;border-radius:22px;padding:3px 8px}
+.mp-top{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 2px;font-size:var(--t-note)}
 .mp-top .pos{flex:1 1 auto;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .mp-top .one{white-space:nowrap;font-weight:600;color:var(--green)}
 .mp-top .one[hidden]{display:none}
-.mini-player.two .mp-top .close{min-width:44px;min-height:32px;margin:-2px -4px -2px 0;padding:0;display:inline-flex;align-items:center}
-.mp-seek{-webkit-appearance:none;appearance:none;width:100%;height:28px;margin:0;padding:0 6px;background:transparent;--at:0%;cursor:pointer;touch-action:none}
+.mini-player.two .mp-top .close{min-width:44px;min-height:44px;margin:0;padding:0;display:inline-flex;align-items:center}
+.mp-seek{-webkit-appearance:none;appearance:none;width:100%;height:20px;margin:0;padding:0 6px;background:transparent;--at:0%;cursor:pointer;touch-action:none}
 .mp-seek::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,var(--fill) var(--at),rgba(150,160,150,.4) var(--at))}
 .mp-seek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;border:0;background:currentColor}
 .mp-seek::-moz-range-track{height:4px;border-radius:4px;background:rgba(150,160,150,.4)}
@@ -16,23 +16,124 @@
 .mini-player .step{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;border:0;border-radius:99px;background:transparent;color:inherit}
 .mini-player .step svg,.mp-top .close svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .mini-player .step.on{background:var(--fill);color:var(--on-fill)}
-.mini-player.docked.two .toggle{justify-content:center;min-width:64px;min-height:52px;padding:0}
+.mini-player.docked.two .toggle{justify-content:center;min-width:64px;min-height:48px;padding:0}
 .mini-player.two .toggle svg{width:24px;height:24px}
 /* the big button's words are read out, its icon is what is seen */
 .mini-player.two .toggle span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mini-player.two .toggle{position:relative}
-body.docked #view{padding-bottom:156px}
-body.docked .toast{bottom:calc(222px + var(--sab))}
-body.docked .selbar{bottom:calc(218px + var(--sab))}
-body.docked #lsPrep:not([hidden]){bottom:calc(218px + var(--sab))}
-@media (min-width:960px){body.docked .toast{bottom:172px}body.docked .selbar{bottom:168px}body.docked #lsPrep:not([hidden]){bottom:168px}}
-/* a phone held sideways: the line on top, then where it is beside the buttons (about 70 px of a 390 px screen) */
-@media (max-height:500px){body.docked #view{padding-bottom:100px}}
-@media (max-height:500px) and (min-width:640px){
-  .mini-player.docked.two{flex-direction:row;flex-wrap:wrap;align-items:center;padding:4px 10px}
-  .mp-seek{height:18px;flex:0 0 100%}
-  .mp-top{order:1;flex:0 0 auto;max-width:45%;min-height:44px}
-  .mp-top .close{order:-1;margin:0 0 0 -6px}
-  .mp-row{order:2;flex:1 1 0;min-width:0}
-  .mini-player.docked.two .toggle{min-height:44px}
+
+/* The bottom controls are still wired in compact mode. Only the study toolbar
+   participates in layout and keyboard navigation until the player is expanded. */
+body.mp-collapsed .mini-player{display:none}
+.mini-player .mp-collapse,.mp-toolbar button{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;
+  min-width:44px;min-height:44px;padding:0;border:0;border-radius:99px;
+  background:transparent;color:inherit;font-size:var(--t-sub);font-weight:600;line-height:1.25;white-space:nowrap
 }
+.mini-player .mp-collapse svg,.mp-expand svg{width:22px;height:22px}
+.mini-player .mp-collapse:focus-visible,.mp-toolbar button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+.mp-toolbar{
+  position:sticky;top:var(--mp-top,calc(var(--bar-h) + 44px));z-index:9;
+  display:flex;align-items:center;gap:10px;min-width:0;margin:-10px 0 8px;padding:4px 0;
+  background:var(--bg);box-shadow:0 1px 0 var(--line)
+}
+.mp-toolbar .mp-compact-toggle{background:var(--fill);color:var(--on-fill);padding:0 14px}
+.mp-toolbar .mp-expand{color:var(--green-ink);padding:0 8px}
+.mp-compact-label{flex:1;min-width:0;font-size:var(--t-sub);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-toolbar .ai-voice-note,.mini-player .ai-voice-note{font-size:var(--t-note);line-height:1.25;overflow-wrap:anywhere;min-width:0}
+.mp-toolbar .ai-voice-note{color:var(--muted)}
+@media (hover:hover){
+  .mini-player .mp-collapse:hover{background:rgba(128,128,128,.25)}
+  .mp-toolbar .mp-expand:hover{background:var(--green-soft)}
+}
+
+/* Reading uses the floating single row. Leave the label flexible and keep
+   the actions accessible even with large text and a narrow content column. */
+.mini-player:not(.two) button{min-width:44px;min-height:44px;justify-content:center}
+.mini-player:not(.two) .close{padding:0}
+@media (max-width:439px){
+  .mp-toolbar{gap:6px}
+  .mp-toolbar .mp-expand{padding:0}
+  .mp-toolbar .mp-compact-toggle{max-width:55%;padding:0 10px}
+  .mp-toolbar .mp-compact-toggle span{overflow:hidden;text-overflow:ellipsis}
+  .mp-toolbar .mp-compact-toggle svg{flex:none}
+  .mini-player:not(.two){gap:4px;padding:6px 4px 6px 12px}
+  .mini-player:not(.two) button{padding:0 8px}
+  .mp-toolbar .mp-expand span,.mini-player:not(.two) button span{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap
+  }
+  .mp-top{gap:4px}
+}
+@media (max-width:359px){
+  .mini-player.docked.two{padding-inline:4px}
+  .mini-player.docked.two .mp-row{gap:0}
+  .mini-player.docked.two .toggle{min-width:48px}
+  .mini-player.docked.two .speed-set{padding:0 2px;font-size:var(--t-note)}
+}
+
+/* Only reserve space for a visible bottom player. Tablet tabs live above the
+   text, like the side rail on desktop. Keep the same offsets in both cases. */
+body.docked{--mp-height:120px}
+body.docked:not(.mp-collapsed) #view{padding-bottom:calc(var(--mp-height) + 24px)}
+body.playing{--mp-base:80px;--mp-foot:60px}
+body.playing.docked{--mp-gap:calc(var(--mp-base) + var(--mp-height) + 12px + var(--sab))}
+body.playing.docked .toast,body.playing.docked .selbar,body.playing.docked #lsPrep:not([hidden]),body.playing.docked .one-foot{bottom:var(--mp-gap)}
+body.mp-collapsed.playing .toast,body.mp-collapsed.playing .selbar,body.mp-collapsed.playing #lsPrep:not([hidden]),body.mp-collapsed.playing .sv-wait{bottom:calc(var(--mp-base) + var(--sab))}
+body.mp-collapsed.playing .one-foot{bottom:calc(var(--mp-foot) + var(--sab))}
+body.mp-collapsed.docked #view{padding-bottom:calc(40px*var(--d))}
+body.mp-collapsed.docked #lsFollow{scroll-margin-bottom:calc(var(--mp-base) + var(--sab))}
+
+@media (max-height:500px){
+  body.playing{--mp-base:60px}
+  body.docked #view{padding-top:0}
+  .study-head[data-at=listen],.study-head[data-at=read]{gap:0;margin-bottom:0}
+  .study-head[data-at=listen] .h1,.study-head[data-at=read] .h1{font-size:calc(17px*var(--tz));line-height:1.25;margin:0;overflow-wrap:anywhere}
+  .mp-toolbar{padding:2px 0;margin-bottom:3px}
+  body.docked .seg.modes{margin-bottom:2px;padding:2px}
+  body.docked .seg.modes button{min-height:44px;padding:2px}
+  body.docked .listen-tip:empty{display:none}
+  body.docked .listen-body .line{padding-block:4px}
+  body.docked #lsTipHost .tip-once{margin-bottom:2px;padding-block:0}
+}
+@media (max-height:500px) and (min-width:440px){
+  /* Keep the title in full. The download action shares the header's two
+     lines; an unusually long title or download status can still wrap. */
+  .study-head[data-at=listen],.study-head[data-at=read]{grid-template-columns:minmax(0,1fr) fit-content(27%) fit-content(30%);column-gap:8px}
+  .study-head[data-at=listen] .sh-top,.study-head[data-at=read] .sh-top{display:contents}
+  .study-head:is([data-at=listen],[data-at=read]) .sh-top .offk{grid-area:1/3/3/4;align-self:center;justify-self:end}
+  .study-head:is([data-at=listen],[data-at=read]) .sh-top .kicker{line-height:1.3;align-self:end}
+  .study-head[data-at=listen] .head-note,.study-head[data-at=read] .head-note{grid-area:1/2/3/3;align-self:center;min-width:0;overflow-wrap:anywhere}
+  .study-head:is([data-at=listen],[data-at=read]) .head-note .origin{display:flex}
+  .study-head:is([data-at=listen],[data-at=read]) .origin .origin-summary{display:none}
+  body.docked #pane{display:flex;flex-wrap:wrap;column-gap:8px;align-items:start;margin-top:0}
+  body.docked #pane>*{flex:0 0 100%;min-width:0}
+  body.docked #pane>.seg.modes{flex:1 1 54%;margin-bottom:0}
+  body.docked #pane>.seg.modes button{font-size:var(--t-sub);padding-inline:0;overflow-wrap:anywhere}
+  body.docked #pane>.preread:not([open]){flex:0 1 40%;margin:0}
+  body.docked .preread:not([open])>summary{min-height:44px;align-items:center;line-height:1.25}
+  body.docked .preread:not([open])>summary>.tiny{display:none}
+  body.docked .preread:not([open])>summary::after{top:calc(50% - 7px)}
+  body.docked #lsTipHost{display:contents}
+  body.docked #tip-listen{order:1}
+}
+@media (max-height:500px) and (min-width:480px){
+  body.docked{--mp-height:76px}
+  .mini-player.docked.two{flex-direction:row;flex-wrap:wrap;align-items:center;padding:4px 8px}
+  .mp-seek{flex:0 0 100%}
+  /* The position and loop status share the space beside the two actions. */
+  .mp-top{order:1;flex:1 1 90px;min-width:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:2px;row-gap:0;line-height:1.2}
+  .mp-top .pos{grid-row:1}
+  .mp-top .pos,.mp-top .one,.mp-top .ai-voice-note{grid-column:1}
+  .mp-top .one{overflow:hidden;text-overflow:ellipsis}
+  .mp-top .mp-collapse{grid-area:1/2/3/3}
+  .mp-top .close{grid-area:1/3/3/4}
+  .mp-row{order:2;flex:0 0 auto;width:58%;min-width:280px}
+  .mini-player.docked.two .toggle{min-height:44px;min-width:48px}
+  .mini-player.docked.two .speed-set{padding:0 2px;font-size:var(--t-note)}
+}
+@media (min-width:960px),(min-width:600px) and (max-aspect-ratio:7/4){
+  body.playing{--mp-base:24px;--mp-foot:16px}
+}
+
+/* A retained transform makes the fixed recording notice scroll with the article. */
+body.docked #pane.pane-enter{animation-fill-mode:backwards}

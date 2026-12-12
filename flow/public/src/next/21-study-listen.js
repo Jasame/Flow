@@ -161,10 +161,11 @@
         if (loop) { loop.setAttribute('aria-pressed', String(on)); loop.classList.toggle('on', on); }
         const mark = el && el.querySelector('.mp-top .one'); if (mark) { mark.hidden = !(on || ab); mark.textContent = ab ? zhEn(`${ab.lo + 1}–${ab.hi + 1} 句循环`) : zhEn('单句循环'); }
         if (seek && !seek.dataset.drag) { seek.value = String(i); seek.style.setProperty('--at', (ls.length > 1 ? i / (ls.length - 1) * 100 : 0) + '%'); }
-        if (!b || MINI.h) return;
+        if (!b || MINI.h) { if (MINI.collapsed()) MINI.syncCompact(); return; }
         const pos = el.querySelector('.mp-top .pos'); if (pos) pos.textContent = at ? `从第 ${at + 1} 句继续` : `共 ${ls.length} 句`;
         b.innerHTML = `${playIcon(false, 15)}<span>${at ? `从第 ${at + 1} 句继续` : '播放全文'}</span>`;
         b.setAttribute('aria-pressed', 'false');
+        MINI.syncCompact();
       };
       const prepLine = note => { const p = pane.querySelector('#lsPrep'); if (p) { p.textContent = note || ''; p.hidden = !note; } };
       const stopAll = () => { loopTok++; clearTimeout(loopTimer); LONG.stop(); TTS.stop(); NAR.stop(); shown = -1; setNow(-1); MINI.hide(); setBtn(); };
@@ -236,7 +237,7 @@
           if (state === 'idle') { shown = -1; setNow(-1); return; }
           if (i !== shown) {
             since = Date.now(); shown = i; setNow(i); const el = lineEl(i), stay = i === held && onScreen(el); held = -1;
-            if (el && state !== 'paused' && !stay) el.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
+            if (el && state !== 'paused' && !stay) centerStudyLine(el);
           }
         },
         onWord: (i, c) => light(lineEl(i), c),
@@ -245,7 +246,7 @@
           if (LOOP.all && phase1On() && !(st.bf && !st.bf.done)) { PROG.clear(PKEY); readAll(0); }  // 整篇循环: once more from the top
         },
       }, from));
-      const onScreen = el => { if (!el) return false; const r = el.getBoundingClientRect(), bar = MINI.el && !MINI.el.hidden ? MINI.el.getBoundingClientRect().top : innerHeight; return r.top >= 0 && r.bottom <= bar; };
+      const onScreen = el => { if (!el) return false; const r = el.getBoundingClientRect(), { top, bottom } = studyBounds(); return r.top >= top && r.bottom <= bottom; };
       // a tap on a sentence's blank: the whole text goes on from that sentence, playing, paused or stopped
       const jumpTo = i => { if (swapping || (!nm && !TTS.can())) return; stopAll(); held = i; readAll(i); };
       const cur = () => { const r = LONG.of(PKEY); return r ? r.i : PROG.at(PKEY, ls.length); };
@@ -402,7 +403,14 @@
       };
       if (lf) lf.onclick = () => {
         const on = LOOP.gap !== -1; setFollow(on);
-        if (!on) { toast('跟读模式关了'); return; }
+        if (!on) {
+          // On short screens the inactive switch moves to the end of the article.
+          if (document.activeElement === lf && lf.getBoundingClientRect().bottom > innerHeight) {
+            const play = document.querySelector('body.mp-collapsed .mp-compact-toggle, body:not(.mp-collapsed) #playAll');
+            if (play) play.focus({ preventScroll: true });
+          }
+          toast('跟读模式关了'); return;
+        }
         toast('跟读模式：每句放完停一下，你跟着读；停多久、录音回放在播放设置里调');
         const r = LONG.of(PKEY); if (!r || r.state === 'paused') playAll();
       };
@@ -414,9 +422,9 @@
         else toast(hintText);
         requestAnimationFrame(() => {
           if (!lf.isConnected || LOOP.gap !== -1) return;
-          const first = lineEl(0), player = document.querySelector('.mini-player');
-          if (!first || !player || !player.offsetHeight) return;
-          const room = player.getBoundingClientRect().top - first.getBoundingClientRect().top;
+          const first = lineEl(0);
+          if (!first) return;
+          const room = studyBounds().bottom - first.getBoundingClientRect().top;
           const top = lf.getBoundingClientRect().top;
           window.scrollBy(0, top - followTop(lf, room < 100 ? top - (160 - room) : top));
           rememberFollow(lf);
@@ -489,6 +497,8 @@
       bindListenHead(stopAll);
       document.onkeydown = e => {
         if (isTyping(e) || !sheetEl.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+        // Native buttons, including loop and blind listening, handle Space on keyup.
+        if (e.key === ' ' && e.target instanceof Element && e.target.closest('button, summary, [role="button"], input, select')) return;
         const b = document.getElementById('playAll'); if (b && (e.key === ' ' || e.key === 'k')) { e.preventDefault(); b.click(); }
       };
     }

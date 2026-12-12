@@ -524,7 +524,7 @@
     coachEnd();
     const at = sels.map(q => document.querySelector(q)).find(x => x && x.getBoundingClientRect().width > 0);
     if (!at) return false;
-    const fixed = getComputedStyle(at).position === 'fixed' || at.closest('.mini-player, .tabs');
+    const fixed = getComputedStyle(at).position === 'fixed' || at.closest('.mini-player, .mp-toolbar, .tabs');
     if (!fixed) at.scrollIntoView({ block: 'center', behavior: 'auto' });
     const el = COACH.el = document.createElement('div');
     el.className = 'coach';
@@ -568,7 +568,7 @@
     const want = COACH.then;
     if (want === 'step' && /^#\/m\/[^/]+(\/listen)?$/.test(location.hash)) {
       COACH.then = '';
-      setTimeout(() => coach(['.mini-player #playAll', '#playAll'], '先听一遍', '点「播放全文」，跟着亮起来的句子听。听完点页面最下面的「听完了，去读」。'), REDUCED ? 0 : 450);
+      setTimeout(() => coach(['.mp-compact-toggle', '.mini-player #playAll', '#playAll'], '先听一遍', '点「播放全文」，跟着亮起来的句子听。听完点页面最下面的「听完了，去读」。'), REDUCED ? 0 : 450);
     } else if (want === 'step' && location.hash !== '#/') COACH.then = '';
   }
   // the steps over: on 今日, the plan's own button

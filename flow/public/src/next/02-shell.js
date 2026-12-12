@@ -60,12 +60,66 @@
     document.body.classList.remove('side-sheet'); document.body.classList.add('sheet-open');
   }
   if (SIDE.addEventListener) SIDE.addEventListener('change', sideToSheet); else if (SIDE.addListener) SIDE.addListener(sideToSheet);
-  // Keep the follow switch between the sticky steps and the docked player.
+  // The steps move as the navigation slides away. Follow their sticky inset, not
+  // their initial document position below the article heading.
+  function watchPlayerToolbar(toolbar) {
+    const steps = view.querySelector('.steps');
+    if (!steps) return;
+    let frame = 0;
+    const place = () => {
+      const y = (parseFloat(getComputedStyle(steps).top) || 0) + steps.offsetHeight;
+      toolbar.style.setProperty('--mp-top', y + 'px');
+    };
+    const track = e => {
+      if (e.target !== steps || e.propertyName !== 'top') return;
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      place();
+      if (e.type === 'transitionrun') {
+        const tick = () => { place(); frame = requestAnimationFrame(tick); };
+        frame = requestAnimationFrame(tick);
+      }
+    };
+    const events = ['transitionrun', 'transitionend', 'transitioncancel'];
+    events.forEach(name => steps.addEventListener(name, track));
+    const resize = typeof ResizeObserver !== 'undefined' && new ResizeObserver(place);
+    if (resize) { resize.observe(steps); resize.observe(bar); }
+    window.addEventListener('resize', place);
+    const removal = new MutationObserver(() => {
+      if (toolbar.isConnected && steps.isConnected) return;
+      if (frame) cancelAnimationFrame(frame);
+      if (resize) resize.disconnect();
+      removal.disconnect();
+      events.forEach(name => steps.removeEventListener(name, track));
+      window.removeEventListener('resize', place);
+    });
+    removal.observe(view, { childList: true });
+    place();
+  }
+
+  function studyBounds() {
+    const steps = view.querySelector('.steps'), tools = view.querySelector('.mp-toolbar');
+    const top = (steps ? (parseFloat(getComputedStyle(steps).top) || 0) + steps.offsetHeight : topBarH()) + (tools ? tools.offsetHeight : 0);
+    let bottom = innerHeight;
+    for (const el of [MINI.el, document.querySelector('.tabs')]) {
+      if (!el || !el.offsetHeight) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top > 0 && r.width > innerWidth / 2) bottom = Math.min(bottom, r.top);
+    }
+    return { top, bottom };
+  }
+
+  function centerStudyLine(el) {
+    const behavior = REDUCED ? 'auto' : 'smooth';
+    if (!MINI.collapsed()) { el.scrollIntoView({ block: 'center', behavior }); return; }
+    const { top, bottom } = studyBounds(), r = el.getBoundingClientRect();
+    const target = Math.max(top + 6, (top + bottom - r.height) / 2);
+    window.scrollBy({ top: r.top - target, behavior });
+  }
+
   function followTop(button, desired) {
-    const steps = view.querySelector('.steps'), player = document.querySelector('.mini-player');
-    const min = topBarH() + (steps ? steps.offsetHeight : 0) + 8;
-    const bottom = player && player.offsetHeight ? player.getBoundingClientRect().top : innerHeight;
-    return Math.max(min, Math.min(desired, bottom - button.offsetHeight - 8));
+    const { top, bottom } = studyBounds();
+    return Math.max(top + 8, Math.min(desired, bottom - button.offsetHeight - 8));
   }
   // Turn the tablet, or split the screen, while reading or listening: the line that was at the top of the screen stays there (the
   // text is laid out again in another width; B8, the user's 「转屏时……读到的位置……都不能丢」 2026-12-09). The line is noted while
@@ -86,7 +140,8 @@
         }
       }
       const all = document.querySelectorAll(SEL);
-      for (let i = 0; i < all.length; i++) { const r = all[i].getBoundingClientRect(); if (r.bottom > 80) { el = all[i]; off = r.top; return; } }
+      const edge = all.length && MINI.collapsed() ? studyBounds().top : 80;
+      for (let i = 0; i < all.length; i++) { const r = all[i].getBoundingClientRect(); if (r.bottom > edge) { el = all[i]; off = r.top; return; } }
     }
     function put() {
       if (!el || !el.isConnected) return;

@@ -189,7 +189,7 @@
           }
           if (state === 'idle') { alongShown = -1; reader.querySelectorAll('.now,.cur').forEach(x => x.classList.remove('now', 'cur')); return; }
           const s = sentEl(i);
-          if (i !== alongShown && s) { alongShown = i; reader.querySelectorAll('.sent.now').forEach(x => x.classList.remove('now')); s.classList.add('now'); if (state !== 'paused') s.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' }); }
+          if (i !== alongShown && s) { alongShown = i; reader.querySelectorAll('.sent.now').forEach(x => x.classList.remove('now')); s.classList.add('now'); if (state !== 'paused') centerStudyLine(s); }
         },
         onWord: (i, c) => { const s = sentEl(i); if (!s) return; if (c == null) s.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); else lightWord(s, c); },
         onDone: () => markStep('read'),

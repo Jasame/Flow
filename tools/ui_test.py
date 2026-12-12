@@ -228,6 +228,109 @@ COVER_JS = """() => {
 }"""
 
 
+def expand_listen_bar(pg):
+    """Use the visible control on short screens before testing the full player's buttons."""
+    pg.wait_for_selector('#playAll', state='attached', timeout=8000)
+    if pg.is_visible('.mp-toolbar .mp-expand'):
+        pg.click('.mp-toolbar .mp-expand', timeout=4000)
+    pg.wait_for_selector('#playAll', timeout=5000)
+
+
+def compact_listen_check(browser):
+    """Exercise real media on the local test server. No speech service or microphone is needed."""
+    dev = 'phone'
+    ctx = browser.new_context(**DEVICES[dev], locale='zh-CN', service_workers='block', bypass_csp=True)
+    ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][dev]['token'], 'url': BASE}])
+    pg = ctx.new_page()
+    errors = []
+    pg.on('pageerror', lambda e: errors.append(page_error(pg, e)))
+    pg.set_default_timeout(6000)
+    timing = (Path(__file__).with_name('ui-fixtures') / 'audio' / 'us-f' / f'{PID}.json').read_bytes()
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b'\0\0' * 8000 * 90)
+
+    def material(route):
+        response = route.fetch()
+        body = response.json()
+        body['audio'] = {'voices': ['us-f'], 'version': 1}
+        route.fulfill(response=response, json=body)
+
+    def narration(route):
+        meta = route.request.url.split('?')[0].endswith('.json')
+        route.fulfill(content_type='application/json' if meta else 'audio/wav', body=timing if meta else buf.getvalue())
+
+    def compact(label):
+        pg.wait_for_selector(f'body.mp-collapsed .steps + .mp-toolbar .mp-compact-toggle[aria-label="{label}"]')
+        return pg.evaluate("""() => {
+          const bar = document.querySelector('.mini-player'), toolbar = document.querySelector('.mp-toolbar');
+          const fits = el => { const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1; };
+          return getComputedStyle(bar).display === 'none' && document.querySelectorAll('.mp-toolbar').length === 1
+            && ['.mp-compact-toggle', '.mp-compact-label', '.mp-expand'].every(s => fits(toolbar.querySelector(s)))
+            && toolbar.querySelector('.mp-compact-label').textContent.trim().length > 0;
+        }""")
+
+    try:
+        pg.route('**/api/next/material?id=' + PID + '*', material)
+        pg.route('**/audio/**/' + PID + '.*', narration)
+        pg.goto(BASE + f'/#/m/{PID}/listen', wait_until='networkidle')
+        settle(pg, '#playAll')
+        full = '.mini-player .mp-collapse'
+        toggle = '.mp-toolbar .mp-compact-toggle'
+        for w, h, folded in [(844, 390, True), (844, 500, True), (844, 501, False),
+                             (360, 600, True), (360, 601, False), (390, 844, False)]:
+            pg.set_viewport_size({'width': w, 'height': h})
+            if folded:
+                ok = compact('播放全文')
+            else:
+                pg.wait_for_selector(full)
+                ok = not pg.is_visible('.mp-toolbar') and not pg.is_visible('body.mp-collapsed')
+            check(dev, f'listen {w}×{h}: default readiness and one visible player', ok)
+        pg.click(full)
+        check(dev, 'listen: fold while idle, controls move below the steps', compact('播放全文'))
+        pg.click(toggle)
+        pg.wait_for_function("""() => {
+            const a = [...document.querySelectorAll('audio')].find(a => a.duration === 90 && !a.paused && a.currentTime > 0);
+            if (a) window.__listenTrack = a;
+            return !!a;
+        }""")
+        check(dev, 'listen: compact play starts the recording', compact('暂停'))
+        pg.click(toggle)
+        pg.wait_for_function('window.__listenTrack.paused')
+        check(dev, 'listen: compact pause offers resume', compact('继续'))
+        paused_at = pg.evaluate('window.__listenTrack.currentTime')
+        expand_listen_bar(pg)
+        check(dev, 'listen: expanding keeps the recording paused at the same position',
+              pg.is_visible('.mini-player.paused #playAll') and not pg.is_visible('.mp-toolbar')
+              and pg.evaluate('t => __listenTrack.paused && __listenTrack.currentTime === t', paused_at))
+        pg.click(full)
+        pg.click(toggle)
+        pg.wait_for_function('t => !__listenTrack.paused && __listenTrack.currentTime > t', arg=paused_at)
+        expand_listen_bar(pg)
+        check(dev, 'listen: expanding during playback keeps the same recording running',
+              '暂停' in pg.inner_text('#playAll') and pg.evaluate('!__listenTrack.paused'))
+        pg.click(full)
+        check(dev, 'listen: folding during playback keeps pause available', compact('暂停') and pg.evaluate('!__listenTrack.paused'))
+        expand_listen_bar(pg)
+        pg.click('.mini-player .close')
+        pg.wait_for_selector('.mini-player.idle #playAll')
+        pg.press('#mpLoop', 'Space')
+        pg.click(full)
+        check(dev, 'listen: Space operates the focused loop button and its state survives folding',
+              compact('播放全文') and '单句循环' in pg.inner_text('.mp-compact-label'))
+        expand_listen_bar(pg)
+        pg.press('#mpLoop', 'Space')
+        check(dev, 'listen: Space turns the loop off without starting playback',
+              pg.get_attribute('#mpLoop', 'aria-pressed') == 'false' and pg.is_visible('.mini-player.idle'))
+        pg.click(full)
+        go(pg, '#/library')
+        check(dev, 'leaving study removes the compact player and its layout state',
+              not pg.is_visible('.mp-toolbar') and not pg.is_visible('body.mp-collapsed') and not errors, errors)
+    finally:
+        ctx.close()
+
+
 def run_device(pw, dev, opts):
     ctx = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv).new_context(**opts, locale='zh-CN', bypass_csp=True)
     ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners'][dev]['token'], 'url': BASE}])
@@ -419,6 +522,7 @@ def run_device(pw, dev, opts):
     # ---- listen (精听): 播放全文, 「AI 合成」, the speed and 👁 in the bar above the tabs (the user's pick of B9's design,
     # 2026-11-25; 👁 moved in by B9's r36 audit F1, no row above the sentences); 播放设置 opens from 「1×」, 从头开始 in it
     go(pg, f'#/m/{PID}/listen')
+    expand_listen_bar(pg)
     lp = pg.evaluate("""() => { const b = document.getElementById('playAll'), bar = document.querySelector('.mini-player'), l = document.querySelector('#view .line[data-i="0"]'), w = document.querySelector('#view .preread');
       const r = b ? b.getBoundingClientRect() : null, q = s => (bar && bar.querySelector(s)) || {};
       return { inBar: !!(b && bar && bar.contains(b)), docked: !!(bar && !bar.hidden && bar.classList.contains('docked') && bar.classList.contains('idle')),
@@ -457,7 +561,7 @@ def run_device(pw, dev, opts):
     check(dev, 'listen: 「1×」 opens 播放设置 (语速, 每句, 句后) and the bar follows the speed', s125 == '1.25×' and (pg.text_content('.mini-player .speed-set') or '') == '1×', s125)
     if dev == 'phone-land':
         bh = pg.evaluate("() => { const b = document.querySelector('.mini-player').getBoundingClientRect(); return [Math.round(b.height), innerHeight, [...document.querySelectorAll('.mini-player button, .mini-player .mp-seek')].every(e => { const r = e.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right + 1 && r.bottom <= b.bottom + 1; })]; }")
-        check(dev, 'listen: sideways the bar is short (80 px or less) with everything inside it', bh[0] <= 80 and bh[2], bh)
+        check(dev, 'listen: sideways the bar is short (80 px or less) with everything inside it', 0 < bh[0] <= 80 and bh[2], bh)
         pa = pg.evaluate("() => { const r = document.getElementById('playAll').getBoundingClientRect(); return [Math.round(r.bottom), innerHeight]; }")
         check(dev, 'listen: a phone held sideways shows 播放全文 on the first screen (a short study header)', pa[0] <= pa[1], pa)
     pg.click('#view [data-mode="shadow"]'); pg.wait_for_selector('#view .line.sh', timeout=5000)
@@ -467,7 +571,7 @@ def run_device(pw, dev, opts):
     pg.click('#view .line.sh[data-i="2"] .txt'); t2 = shadow_tools()
     check(dev, '跟读: ● 对比 AI 点评 under the sentence being practised only, ▶ on every one; a tap picks another',
           [x[1] for x in t0].count(True) == 1 and t0[0][1] and all(x[2] for x in t0) and t2[2][0] and t2[2][1] and [x[1] for x in t2].count(True) == 1, (t0[:3], t2[:3]))
-    pg.click('#view [data-mode="listen"]'); pg.wait_for_selector('#playAll', timeout=5000)
+    pg.click('#view [data-mode="listen"]'); expand_listen_bar(pg)
     pg.click('#playAll')
     pg.wait_for_timeout(250)
     mini = pg.evaluate("() => { const m = document.querySelector('.mini-player'); if (!m || m.hidden) return null; const r = m.getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; }")
@@ -495,6 +599,7 @@ def run_device(pw, dev, opts):
             route.fulfill(status=200, content_type='audio/mp4', headers=cors, body=b'not really audio')
     pg.route('http://127.0.0.1:9/**', media_origin)
     go(pg, '#/m/v5-culture-c1-lighthouse-ledger-3/listen')
+    expand_listen_bar(pg)
     pg.click('#playAll'); pg.wait_for_timeout(2500)
     check(dev, 'audio: timings and sound come from the media domain when this server cannot send them',
           any('/audio/' in h and '.json?v=uitest000001' in h for h in hits) and any('/audio/' in h and '.m4a?v=uitest000001' in h for h in hits), hits[:4])
@@ -512,7 +617,7 @@ def run_device(pw, dev, opts):
     mp, held, alt = mctx.new_page(), [], []
     mp.route(BASE + '/audio/**', lambda r: r.fulfill(status=200, content_type='application/json', body=timing) if '.json' in r.request.url else held.append(r))
     mp.route('http://127.0.0.1:9/**', lambda r: (alt.append(r.request.url), r.fulfill(status=200, content_type='audio/mp4', headers={'Access-Control-Allow-Origin': '*'}, body=sound)))
-    mp.goto(BASE + '/#/m/v5-culture-c1-lighthouse-ledger-3/listen', wait_until='domcontentloaded'); settle(mp, '#playAll')
+    mp.goto(BASE + '/#/m/v5-culture-c1-lighthouse-ledger-3/listen', wait_until='domcontentloaded'); settle(mp, '#view .line'); expand_listen_bar(mp)
     mp.click('#playAll'); mp.wait_for_timeout(150)
     for r in held:
         r.fulfill(status=404, body='')
@@ -910,6 +1015,9 @@ def run_device(pw, dev, opts):
         pg.wait_for_timeout(1500)
         got = pg.evaluate("() => ({ speaks: window.__rspeaks.slice(), btn: document.getElementById('aPlay').textContent, status: document.getElementById('aNote').getAttribute('role') })")
         pg.remove_listener('request', on_req)
+        check(dev, 'radar: assessment player stays expanded without study controls',
+              pg.is_visible('.mini-player .close') and not pg.is_visible('.mini-player .mp-collapse')
+              and not pg.is_visible('.mp-toolbar') and not pg.is_visible('body.mp-collapsed'))
         check(dev, 'radar: no 「录音由 AI 合成」 line above the player (marks off)', pg.evaluate("!document.querySelector('#view .ai-voice-note')"))
         check(dev, 'radar: listening without a recording is the server voice sentence by sentence, not the browser voice, a status line for the wait',
               len(asked) >= 2 and all(t and len(t) < 300 and not re.search(r'[.!?]\s+[A-Z]', t[:-1]) for t in asked) and not got['speaks'] and got['status'] == 'status', (asked[:3], got))
@@ -1253,6 +1361,8 @@ def run_device(pw, dev, opts):
     check(dev, 'library keeps its filter after going back', kept == 'B2', kept)
 
     check(dev, 'no script errors', not [e for e in errors if 'Failed to load resource' not in e], errors[:5])
+    if dev == 'phone':
+        compact_listen_check(ctx.browser)
     ctx.browser.close()
 
 
