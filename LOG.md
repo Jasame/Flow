@@ -2493,3 +2493,10 @@
   - #136 ui_test：没有录音的今日好句只用服务端声音、等的时候有提示（测试）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48914171086
+
+### b305 · 2026-12-12 10:02
+- main `6b2d204`，构建 `764b391`
+- 新合并的 PR（自 b304 起）：
+  - #814 修复改写版分段和跟读退出，适配折叠屏与手机横屏（听和说、开局和考试、操作指南）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48916544470
