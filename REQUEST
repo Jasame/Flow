@@ -1,3 +1,3 @@
-3379a34acba5761fc539af4d903b9e44e570a68f 5913c10706af844864d5dc98717f5e4bbd99701338c97300941e8579fc58dbc8 e2e light ref=build-35f010de4128 tag=b311 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
-# b311 main: Merge pull request #822 from Jasame/codex/atomic-output = build of 35f010de4128
+c8b892355f0bf4e9e696323a58a57002b12bf7a5 ebeeb7ff12219a17e0b6870d95b50164052ec5e068b2eac3227bab892236ffc9 e2e light ref=build-6b02f92b328c tag=b312 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
+# b312 main: Merge pull request #823 from Jasame/codex/atomic-practice = build of 6b02f92b328c
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
