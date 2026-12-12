@@ -71,6 +71,7 @@ self.addEventListener('message', e => {
         try { const r = await fetch(url.href); if (r.ok && r.status === 200) await cache.put(url.href, r); } catch (err) { break; }
       }
       await trim(cache);
+      if (e.data.notifyOffline && e.source) e.source.postMessage({ type: 'offline-prefetched' });
     })());
   }
 });
