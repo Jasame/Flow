@@ -203,6 +203,14 @@ done
 # Never reuse an earlier backup or touch the live tree before all copies are verified.
 mkdir -m 700 "$BK" && mkdir "$BK/files" || abort_backup
 if [ "$reload" = 1 ]; then touch "$BK/reload-units" || abort_backup; fi
+# Manual rollback may run long after the new commit was marked deployed. Record initial absence too.
+marker=$OPS/$SVC-deployed-commit
+if [ -e "$marker" ]; then
+  cp -p "$marker" "$BK/deployed-commit.before" && cmp -s "$marker" "$BK/deployed-commit.before" || abort_backup
+else
+  touch "$BK/deployed-commit.absent" || abort_backup
+fi
+printf '%s\n' "$SVC" > "$BK/service" || abort_backup
 for x in "${CHANGED[@]}"; do
   dest=${x#*|}
   if [ -e "$dest" ]; then
@@ -218,8 +226,13 @@ fi
 "$PY" -I - "$F/data/flow.sqlite3" "$BK/flow-before.sqlite3" <<'PYEOF' || abort_backup
 import sqlite3, sys
 from pathlib import Path
-with sqlite3.connect(Path(sys.argv[1]).as_uri() + '?mode=ro', uri=True) as a, sqlite3.connect(sys.argv[2]) as b:
+source = Path(sys.argv[1])
+if not source.is_file() or not source.stat().st_size:
+    sys.exit('missing or empty database')
+with sqlite3.connect(source.as_uri() + '?mode=ro', uri=True) as a, sqlite3.connect(sys.argv[2]) as b:
     a.backup(b)
+    if not b.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").fetchone():
+        sys.exit('database backup contains no application tables')
     if b.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
         sys.exit('invalid database backup')
 print('db backup ok')
@@ -242,9 +255,16 @@ install -d -o www -g www -m 755 "$AUD/tts" || rollback
 if [ "$reload" = 1 ]; then systemctl daemon-reload || rollback; fi
 systemctl restart "$SVC" || rollback
 sleep 7
-c(){ curl -s -m 20 -o /dev/null -w "%{http_code}" "$@"; }
-total=$(curl -s -m 20 "$U/api/next/library?featured=1" | "$PY" -c "import json,sys;print(json.load(sys.stdin).get('total',0))" 2>/dev/null)
-mid=$(curl -s -m 20 "$U/api/next/library?featured=1" | "$PY" -c "import json,sys;print(json.load(sys.stdin)['items'][0]['id'])" 2>/dev/null)
+# A timeout may still print HTTP 200. Expose transfer failures as a non-HTTP result in the checks loop.
+c(){
+  local code
+  code=$(curl -s -m 20 -o /dev/null -w "%{http_code}" "$@") || { printf 'curl-error-%s' "$?"; return 1; }
+  printf '%s' "$code"
+}
+library=$(curl -fsS -m 20 "$U/api/next/library?featured=1") || rollback
+total=$("$PY" -c "import json,sys;print(json.load(sys.stdin).get('total',0))" <<< "$library" 2>/dev/null) || rollback
+mid=$("$PY" -c "import json,sys;print(json.load(sys.stdin)['items'][0]['id'])" <<< "$library" 2>/dev/null) || rollback
+[ -n "$mid" ] || rollback
 checks="health=$(c $U/api/health) root=$(c $U/) oldlink=$(c "$U/?classic=1") home=$(c "$U/api/next/home?level=B1") graph=$(c $U/api/next/graph) material=$(c "$U/api/next/material?id=$mid") vocabtest=$(c $U/api/next/vocab/test) survey=$(c $U/survey) sw=$(c $U/sw.js)"
 # The console's Access check (#258): with FLOW_ACCESS_AUD and FLOW_ACCESS_TEAM in the env file, the console answers only
 # requests that carry the token Cloudflare Access signs, and nothing on this server has one. Then this check turns
@@ -263,8 +283,9 @@ if [ -n "$AU" ]; then
   if access_on "/etc/$SVC.env"; then checks="$checks admin_needs_token=$(c -H 'Cf-Access-Authenticated-User-Email: flow-pull@localhost' $AU/flow/api/overview)"
   else checks="$checks admin=$(c $AU/flow/api/overview) learning=$(c $AU/flow/api/learning)"; fi
 fi
-echo "flow: active=$(systemctl is-active "$SVC") featured=$total $checks"
-[ "$(systemctl is-active "$SVC")" = active ] || rollback
+active=$(systemctl is-active "$SVC") || rollback
+echo "flow: active=$active featured=$total $checks"
+[ "$active" = active ] || rollback
 for kv in $checks; do want=200; [ "${kv%%=*}" = admin_needs_token ] && want=403; [ "${kv#*=}" = "$want" ] || rollback; done
 [ "${total:-0}" -gt 0 ] 2>/dev/null || rollback
 echo "$SHA" > "$OPS/$SVC-deployed-commit.tmp" &&
