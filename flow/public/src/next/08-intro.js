@@ -152,6 +152,8 @@
       audio.pause(); audio.removeAttribute('src'); audio.load();
       play.onclick = null;
       play.textContent = zhEn('播放全文', 'Play all');
+      const step = box.closest('.intro-hello');
+      if (step) step.classList.remove('sample-open');
       panel.hidden = true; b.hidden = false;
       if (focus) b.focus();
     };
@@ -159,6 +161,7 @@
     INTRO.closeSample = close;
     addEventListener('pagehide', leave);
     addEventListener('hashchange', leave);
+    box.closest('.intro-hello').classList.add('sample-open');
     b.hidden = true; panel.hidden = false; play.focus();
     const failed = () => {
       if (INTRO.closeSample !== close) return;
@@ -225,6 +228,7 @@
     page.className = 'intro-step' + (s.ask ? ' ask' : '') + (s.id === 'aim' || s.id === 'pace' ? ' low' : '') + (introTour(s) ? ' intro-place' : '') + (s.id === 'hello' || s.end ? ' intro-hello' : '');
     page.dataset.k = String(i);
     page.innerHTML = introStepHTML(s);
+    if (page.querySelector('.intro-sample')) page.classList.add('with-sample');
     if (uiLang() === 'en') enTree(page);  // its title and sentence are read right away (introSettle's announce)
     introArtPrep(page);
     return page;

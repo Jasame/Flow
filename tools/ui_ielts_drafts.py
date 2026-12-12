@@ -1,5 +1,6 @@
 """Run with python3 tools/ui_ielts_drafts.py. Local seeded data and intercepted marking responses only."""
-from ui_test import BASE, CFG, IELTS_COOKIE, IW_BANK, go, silent, sync_playwright
+from ui_test import BASE, CFG, IELTS_COOKIE, IW_BANK, go, sync_playwright
+from quiet import silent
 
 SPEAK = '#/speak/ielts/p2-place'
 WRITE = '#/write/ielts/t2-uniforms'
