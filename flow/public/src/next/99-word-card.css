@@ -97,7 +97,7 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
   .review-term .say-btn{flex:none}
 }
 /* Let the phonetics wrap beside the word without shrinking it again after fitWords. */
-@media (orientation:landscape) and (min-width:480px) and (max-width:519px) and (max-height:460px){
+@media (orientation:landscape) and (min-width:480px) and (max-width:639px) and (max-height:460px){
   .review .review-term{gap:6px}
   .review-term .wordbig{flex:none;max-width:72%}
   .review-term .ph{font-size:min(1em,16px);line-height:1.2;word-break:break-all}

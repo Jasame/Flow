@@ -6124,12 +6124,17 @@ def review_side_run(pw):
         pg = ctx.new_page()
         pg.route('**/api/next/prefs', lambda r: r.fulfill(json={'prefs': {'def_lang':'both','look':'big'}}))
         picture = {'w':'worm','v':'test'}
+        long_card = False
         def illustrated(r):
             res = r.fetch()
             row = res.json()
             row['items'][0].update(text='worm', phonetic='[wɜːm]', meaning='n. 蠕虫；v. 蠕动',
                 meaning_en='n. a small animal with a long soft body and no legs\nv. to move by twisting the body',
                 image=picture, kind='word', mode='recognize', extras=[], more={}, roots=[])
+            if long_card:
+                row['items'][0].update(text='internationalization', phonetic='/ˌɪntənæʃənəlaɪˈzeɪʃən/',
+                    meaning='n. 国际化；使产品、服务或软件适应不同语言、文字和地区习惯的过程',
+                    meaning_en='n. Designing a product so it can be adapted to different languages and cultures without changing its core design.')
             r.fulfill(response=res, json=row)
         pg.route('**/api/next/review', illustrated)
         pg.route('**/img/words/**', lambda r: r.fulfill(content_type='image/svg+xml',
@@ -6159,6 +6164,58 @@ def review_side_run(pw):
             pg.wait_for_timeout(250)
             end = pg.evaluate("document.querySelector('.def-en').getBoundingClientRect().bottom <= document.querySelector('.ractions .choice').getBoundingClientRect().top + 1")
             check(dev, f'图文词卡 {w}×{h}: image retained, bilingual text reachable, controls clear', all(fit) and end, [fit, end])
+        # A long headword and its pronunciation compete for the same row. The gradient starts
+        # above the buttons, so measuring against .choice alone misses part of the illustration.
+        long_card = True
+        pg.evaluate("localStorage.setItem('flow-card-view-review','detailed')")
+        for illustrated_card in (True, False):
+            picture = {'w':'internationalization','v':'test'} if illustrated_card else None
+            pg.set_viewport_size({'width':480, 'height':320})
+            pg.reload()
+            pg.wait_for_selector('.wordbig')
+            if pg.query_selector('#zoneGuide'):
+                pg.eval_on_selector('#zoneGuide', 'e=>e.click()')
+            pg.tap('[data-claim=know]')
+            pg.wait_for_selector('.mean-pos .def-en')
+            if illustrated_card:
+                pg.wait_for_function("() => document.querySelector('.wpic-hi')?.naturalWidth > 0")
+            pg.evaluate("document.fonts.ready")
+            for w in (480, 519, 520, 568, 520, 480):
+                pg.set_viewport_size({'width':w, 'height':320})
+                pg.evaluate('scrollTo(0,0)')
+                pg.wait_for_timeout(300)  # fitWords debounces resize by 120 ms
+                if pg.query_selector('#zoneGuide'):
+                    pg.eval_on_selector('#zoneGuide', 'e=>e.click()')
+                fit = pg.evaluate("""pictured => {
+                  const el = s => document.querySelector(s), box = s => el(s).getBoundingClientRect();
+                  const top = box('.rhead').bottom, limit = box('.ractions').top;
+                  const word = el('.wordbig'), img = el('.wpic-hi'), range = document.createRange();
+                  range.selectNodeContents(el('.mean-pos > span:not(.def-en)'));
+                  const hit = b => {
+                    const r = b.getBoundingClientRect();
+                    return r.width >= 44 && r.height >= 44 && r.bottom <= innerHeight &&
+                      b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+                  };
+                  const keys = [...document.querySelectorAll('.ractions [data-rate]')];
+                  return {
+                    word: word.scrollWidth <= word.clientWidth + 1 && box('.wordbig').top >= top - 1,
+                    page: document.documentElement.scrollWidth <= innerWidth,
+                    meaning: [...range.getClientRects()].some(r => r.width && r.top >= top && r.bottom <= limit),
+                    picture: pictured ? !!(img && img.naturalWidth && img.offsetWidth && box('.wpic-box').top >= top &&
+                      box('.wpic-box').bottom <= limit) : !el('.wpic,.picture-pair'),
+                    controls: keys.length === 3 && keys.every(hit) && hit(el('#sayW'))
+                  };
+                }""", illustrated_card)
+                pg.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
+                pg.wait_for_timeout(100)
+                fit['end'] = pg.evaluate("""() => {
+                  const r = document.querySelector('.def-en').getBoundingClientRect();
+                  return r.bottom > document.querySelector('.rhead').getBoundingClientRect().bottom &&
+                    r.bottom <= document.querySelector('.ractions').getBoundingClientRect().top + 1;
+                }""")
+                check(dev, f'长词音标 {w}×320 picture={illustrated_card}: first sense and last line clear', all(fit.values()), fit)
+        long_card = False
+        pg.set_viewport_size({'width':390, 'height':844})
         # A broken animation can use only its own indexed still, with a separate cache version.
         pg.route('**/img/words-anim/**', lambda r: r.abort())
         for version in ('with-still', 'anim-only'):
