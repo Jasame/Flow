@@ -128,3 +128,34 @@
   body.wreview .review.open-card:not(.vtest) .wpic{width:min(100%,240px,25vh);width:min(100%,240px,25dvh)}
   body.wreview .review:not(.q):not(.vtest) .wordbig:not(.phrase){font-size:clamp(40px,6.5vh,56px)}
 }
+
+/* Same content nodes survive rotation and folding. Fit the illustration to the remaining height. */
+.review.open-card .picture-pair{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,38%);align-items:start;
+  gap:clamp(16px,4vw,48px);width:100%;max-width:960px;margin:0 auto;text-align:left
+}
+.picture-pair .tcol{display:flex;flex-direction:column;min-width:0;gap:14px}
+body.wreview .review.open-card .picture-pair .tcol .wpic{
+  width:min(100%,280px,32vh);width:min(100%,280px,32dvh);margin:0 auto
+}
+body.wreview .review.open-card:not(.q):not(.vtest) .picture-pair .tcol .mean-a{max-width:100%;margin:0}
+.picture-pair .mean-bad{align-self:start}
+@media (max-width:519px){
+  body.wreview .review.open-card .wpic{width:min(100%,220px,26vh);width:min(100%,220px,26dvh)}
+}
+@media (max-height:460px){
+  body.wreview .review.open-card .picture-pair .tcol .wpic{
+    width:min(100%,clamp(84px,calc(100vh - 238px),180px));width:min(100%,clamp(84px,calc(100dvh - 238px),180px))
+  }
+  .picture-pair .tcol{gap:8px}
+}
+@media (max-width:519px) and (max-height:700px){
+  body.wreview .review:not(.q):not(.vtest){gap:8px;padding-top:6px}
+  body.wreview .review.open-card .wpic{width:min(100%,22vh);width:min(100%,22dvh);margin-top:0}
+}
+/* The 60px tablet gutters can leave less than 620px in a narrow split. */
+body.wreview .review:not(.q):not(.vtest)>.mean-pos{max-width:min(100%,620px)}
+.review .mean-pos .def-en.all{width:auto;min-width:0;max-width:100%;margin-inline:0;justify-self:stretch}
+@media (pointer:fine) and (min-width:960px){
+  body.wreview .review:not(.q):not(.vtest){max-width:780px}
+}

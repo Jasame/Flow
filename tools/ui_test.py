@@ -6005,6 +6005,50 @@ def review_side_run(pw):
         check(dev, 'iPad: 测词汇量 keeps its own width (only the word review takes the whole screen)', mw <= 800, mw)
         check(dev, 'no script errors (平板复习)', not errs, errs[:3])
         ctx.close()
+        # A real image element (served locally) on one card throughout folding and rotation.
+        ctx = browser.new_context(viewport={'width': 375, 'height': 667}, is_mobile=True, has_touch=True,
+                                  locale='zh-CN', service_workers='block', bypass_csp=True, reduced_motion='reduce')
+        ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['screen']['token'], 'url': BASE}])
+        ctx.add_init_script("""localStorage.setItem('flow-def-lang', JSON.stringify('both'));
+          localStorage.setItem('flow-next-text', JSON.stringify({look:'big'}))""")
+        pg = ctx.new_page()
+        pg.route('**/api/next/prefs', lambda r: r.fulfill(json={'prefs': {'def_lang':'both','look':'big'}}))
+        def illustrated(r):
+            res = r.fetch()
+            row = res.json()
+            row['items'][0].update(text='worm', phonetic='[wɜːm]', meaning='n. 蠕虫；v. 蠕动',
+                meaning_en='n. a small animal with a long soft body and no legs\nv. to move by twisting the body',
+                image={'w':'worm','v':'test'}, kind='word', mode='recognize')
+            r.fulfill(response=res, json=row)
+        pg.route('**/api/next/review', illustrated)
+        pg.route('**/img/words/**', lambda r: r.fulfill(content_type='image/svg+xml',
+            body='<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><circle cx="256" cy="256" r="120"/></svg>'))
+        pg.goto(BASE + '/#/review')
+        pg.wait_for_selector('.wordbig')
+        if pg.query_selector('#zoneGuide'):
+            pg.eval_on_selector('#zoneGuide', 'e=>e.click()')
+        pg.click('[data-claim=know]')
+        pg.wait_for_selector('.wpic-hi')
+        pg.wait_for_timeout(700)
+        if pg.query_selector('#zoneGuide'):
+            pg.eval_on_selector('#zoneGuide', 'e=>e.click()')
+        pg.evaluate("window.testPic = document.querySelector('.wpic-hi')")
+        for w, h in [(320,568), (568,320), (720,740), (1180,820), (390,844)]:
+            pg.set_viewport_size({'width': w, 'height': h})
+            pg.evaluate('scrollTo(0,0)')
+            pg.wait_for_timeout(400)
+            fit = pg.evaluate("""() => {
+              const box = s => document.querySelector(s).getBoundingClientRect();
+              const d = box('.def-en'), i = box('.wpic-box'), a = box('.ractions .choice');
+              return [testPic === document.querySelector('.wpic-hi') && testPic.naturalWidth > 0,
+                d.left >= 0 && d.right <= innerWidth + 1, i.bottom <= a.top + 1, a.bottom <= innerHeight + 1,
+                innerWidth >= 520 ? d.right <= i.left : d.top >= i.bottom,
+                document.documentElement.scrollWidth <= innerWidth]; }""")
+            pg.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
+            pg.wait_for_timeout(250)
+            end = pg.evaluate("document.querySelector('.def-en').getBoundingClientRect().bottom <= document.querySelector('.ractions .choice').getBoundingClientRect().top + 1")
+            check(dev, f'图文词卡 {w}×{h}: image retained, bilingual text reachable, controls clear', all(fit) and end, [fit, end])
+        ctx.close()
         # 复习卡 简洁 / 详细 (words-modes-plan.md; the owner, 2026-11-25): new words detailed, reviews simple by default; the
         # front asks the same (detailed adds a grey line of tags and history, no meaning); the back adds the meaning by part
         # of speech, examples beyond the first one tap away, the 词汇辨析 group and how well it is held; 简 / 详 at the top

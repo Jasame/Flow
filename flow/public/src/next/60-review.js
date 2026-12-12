@@ -58,18 +58,22 @@
   const SPLIT_ORDER = ['.wpic,.pic-nudge', '.mean-a,.mean-bad', '.wroots,.roots', '.ex-wrap,.exs', '.conf-wrap', '.wmore', '.xtra-wrap:not(.wmore)', '.mem-line'];
   const SPLIT_RIGHT = ['.ex-wrap,.exs,.wmore,.xtra-wrap,.pic-nudge', '.wpic,.wmore,.xtra-wrap'];  // without a picture, with one
   const splitRank = el => { for (let i = 0; i < SPLIT_ORDER.length; i++) if (el.matches(SPLIT_ORDER[i])) return i; return -1; };
+  // A real picture can share the row with the meaning on an unfolded phone or a short landscape screen.
+  const picturePair = matchMedia('(min-width:520px) and (max-height:900px), (min-width:960px)');
   function tabSplit() {
     const card = view.querySelector('.review.open-card'); if (!card) return;
     const sp = card.querySelector(':scope > .tsplit');
-    if (TABLET_WIDE.matches && !sp) {
+    const pair = picturePair.matches && !!card.querySelector('.wpic');
+    const split = TABLET_WIDE.matches || pair;
+    if (split && !sp) {
       const parts = [...card.children].filter(x => splitRank(x) >= 0);
       const right = SPLIT_RIGHT[parts.some(x => x.matches('.wpic')) ? 1 : 0];
       if (!parts.some(x => x.matches(right) && (x.matches('.wpic, .pic-nudge') || x.textContent.trim()))) return;  // 详细 draws .ex-wrap even empty
-      const s = document.createElement('div'); s.className = 'tsplit';
+      const s = document.createElement('div'); s.className = pair ? 'tsplit picture-pair' : 'tsplit';
       s.innerHTML = '<div class="tcol tl"></div><div class="tcol tr"></div>';
       card.insertBefore(s, parts[0]);
       parts.forEach(x => s.children[x.matches(right) ? 1 : 0].appendChild(x));
-    } else if (!TABLET_WIDE.matches && sp) tabUnsplit(card);
+    } else if (!split && sp) tabUnsplit(card);
   }
   function tabUnsplit(card) {  // the phone's order (answerHTML), a part drawn since in its own place
     const sp = card.querySelector(':scope > .tsplit'); if (!sp) return;
@@ -88,6 +92,7 @@
   function wideCard(on) { document.body.classList.toggle('wreview', on); }
   if (!tabSplit.on) {
     tabSplit.on = true;
+    if (picturePair.addEventListener) picturePair.addEventListener('change', tabSplit); else picturePair.addListener(tabSplit);
     if (TABLET_WIDE.addEventListener) TABLET_WIDE.addEventListener('change', tabSplit); else if (TABLET_WIDE.addListener) TABLET_WIDE.addListener(tabSplit);
   }
   if (!fitWords.on) {
@@ -142,7 +147,7 @@
     // the word itself plays too (like the speaker beside its phonetics); a tap on it answers nothing
     const sayBtn = (label, big) => `<button class="icon-btn ${big ? 'big' : 'say-btn'}" id="sayW" type="button" aria-label="${label}（AI 朗读）">${ICON.speak}</button>`;
     // the word's own letters play it (not the whole row: a tap beside it is a tap on the card, 「点哪儿都行」)
-    const wordHTML = (cls) => `<div class="wordbig${cls || ''}"><span class="tapsay">${esc(c.text)}</span></div><div class="ph">${esc(c.phonetic || '')}${sayBtn('播放读音')}</div>`;
+    const wordHTML = (cls) => `<div class="review-term"><div class="wordbig${cls || ''}"><span class="tapsay">${esc(c.text)}</span></div><div class="ph">${esc(c.phonetic || '')}${sayBtn('播放读音')}</div></div>`;
     let undo = null;  // the latest rating, while it can be taken back (撤销)
     // the answer shown and not yet rated: 撤销 turns the card back (a slip on the front, a tap or a button, sent nothing)
     let peek = null;
@@ -336,7 +341,7 @@
           : actions(`<div class="choice">${KNOW.order(choices.map((t, k) => [t, ['good', '', 'again'][k], ['know', 'fuzzy', 'forgot'][k]])).map(([t, cls, how], k) => `<button class="${cls}" data-claim="${how}">${t}${keyHint(k)}</button>`).join('')}</div>`)}</div>`;
       // 「认识」 moved to the right (2026-11-25): said once to those who reviewed before, so a habit does not answer wrong
       if (m !== 'spell' && first.veteran && seenOld && KNOW.side() === 'right' && tipSeen('know-side', 'flow-know-tip') === false) {
-        (view.querySelector('.review .ph') || view.querySelector('.review')).insertAdjacentHTML(view.querySelector('.review .ph') ? 'afterend' : 'afterbegin', `<div class="know-tip" id="knowTip" role="note"><span class="small">「认识」换到右边了，想换回去：我的 → 使用习惯</span><button class="btn small" type="button" id="knowTipOk">知道了</button></div>`);
+        (view.querySelector('.review .review-term') || view.querySelector('.review')).insertAdjacentHTML(view.querySelector('.review .review-term') ? 'afterend' : 'afterbegin', `<div class="know-tip" id="knowTip" role="note"><span class="small">「认识」换到右边了，想换回去：我的 → 使用习惯</span><button class="btn small" type="button" id="knowTipOk">知道了</button></div>`);
         document.getElementById('knowTipOk').onclick = () => { TIPS.mark('know-side'); const t = document.getElementById('knowTip'); if (t) t.remove(); };
       }
       bar(); swipe = null;
@@ -536,7 +541,7 @@
       wrongHere = r === 'again';
       const msg = r === 'good' ? '<div class="ok">✓ 拼对了</div>' : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
       wideCard(true); view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go">下一个</button></div>')}</div>`;
-      const ph = view.querySelector('.open-card .ph'); if (ph && msg) ph.insertAdjacentHTML('afterend', msg);  // under the word: the word keeps its place
+      const ph = view.querySelector('.open-card .review-term'); if (ph && msg) ph.insertAdjacentHTML('afterend', msg);  // under the word: the word keeps its place
       bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable(); tabSplit(); CLIP.word(c);
       const em = document.getElementById('exMore'); if (em) em.onclick = () => { em.closest('.ex-wrap').classList.remove('fold'); em.remove(); };
       document.getElementById('go').onclick = () => rate(r, ms); keys({ Enter: () => rate(r, ms), ' ': () => rate(r, ms) });
