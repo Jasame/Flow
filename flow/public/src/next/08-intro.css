@@ -51,7 +51,7 @@
 .intro-brief{display:none}
 .intro-sample{flex:none;margin-top:14px}
 .intro-hello.sample-open .intro-sample{flex:0 1 auto;min-height:52px;display:flex;flex-direction:column}
-.intro-listen:not([hidden]){display:grid;grid-template-columns:1fr auto;grid-template-rows:minmax(0,1fr) auto;min-height:0;gap:8px}
+.intro-listen:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;min-height:0;gap:8px}
 .intro-listen p{grid-column:1/-1;overflow-y:auto;margin:0;overflow-wrap:anywhere}
 .intro-listen .btn{padding-inline:10px}
 .intro-hello.sample-open .intro-mark{display:none}

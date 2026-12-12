@@ -45,7 +45,8 @@
       const keep = v => {
         if (promptOwner !== snapOwner()) return;
         save(promptSlot, v ? { v, who: promptOwner } : null);
-        if (load('flow-next-draft-write-zh')?.who === promptOwner && (!v || load(promptSlot)?.v === v)) save('flow-next-draft-write-zh', null);
+        const old = load('flow-next-draft-write-zh'), saved = load(promptSlot);
+        if (old && old.who === promptOwner && (!v || (saved && saved.v === v))) save('flow-next-draft-write-zh', null);
       };
       let k = Math.max(0, WRITE_ZH.indexOf(kept));
       task.value = kept || WRITE_ZH[k];
