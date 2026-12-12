@@ -1,3 +1,3 @@
-6b254e54ecf03fc0bc3ec6ebd2c726a138f1893d f08a627b17ec382c410a1f79be87546aae5ec5be12fbd57aadd2ab38cd1620b6 e2e light ref=build-ec494587e992 tag=b313 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
-# b313 main: Merge pull request #824 from Jasame/codex/tablet-choices = build of ec494587e992
+7be6b1c9eb763e1d76af35a9202a1e5326a9cf3b 2d1d3a043e91541e0be3069730ff6a33b8224d870adc75fa1e3704d9903dc9c5 e2e light ref=build-aeeb3210c033 tag=b314 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
+# b314 main: Merge pull request #827 from Jasame/codex/usage-recovery = build of aeeb3210c033
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
