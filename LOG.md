@@ -2618,3 +2618,10 @@
   - #836 严格核验部署与回滚结果，修复恢复停写和测试漏报（AI、内容、发版和构建）
 - 自检：DEPLOYED，装了 12 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48998815852
+
+### b322 · 2026-12-13 00:58
+- main `3d9b997`，构建 `0389ab6`
+- 新合并的 PR（自 b321 起）：
+  - #833 保护账号清理和学习记录，修复录音退出及朗读重放计量（单词、听和说、开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 20 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49000722987
