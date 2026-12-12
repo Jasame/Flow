@@ -462,7 +462,7 @@ class ToolTests(unittest.TestCase):
             os.unlink(f.name)
             self.assertEqual(got, want, text)
         for s in ('F=${FLOW_DIR:-/www/wwwroot/flow}', 'XMC=${FLOW_XMC-/www/wwwroot/xmc.hk/flow}', 'SVC=${FLOW_SERVICE:-flow}', 'U=${FLOW_URL:-http://127.0.0.1:8090}',
-                  'echo "$SHA" > "$OPS/$SVC-deployed-commit"', 'bash "$HERE/flow-pull-rollback.sh" "$BK"',
+                  'mv -f "$OPS/$SVC-deployed-commit.tmp" "$OPS/$SVC-deployed-commit" || rollback', 'bash "$HERE/flow-pull-rollback.sh" "$BK"',
                   "names += [f'xmc-admin/{n}'", 'xmc-admin/*) [ -n "$XMC" ] || continue;'):
             self.assertIn(s, pull)
         import importlib.util

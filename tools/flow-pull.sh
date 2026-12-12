@@ -31,7 +31,7 @@ export FLOW_SERVICE=$SVC FLOW_URL=$U  # for the rollback script
 date; echo "pull $REPO@$SHA"
 STAGE=$OPS/pull${SVC#flow}-${SHA:0:12}; BK=$OPS/backup-pull${SVC#flow}-$(date +%Y%m%d-%H%M%S)
 PY=$(readlink /proc/$(systemctl show -p MainPID --value "$SVC")/exe 2>/dev/null); [ -x "$PY" ] || PY=/opt/uv-python/cpython-3.11.18-linux-x86_64-gnu/bin/python3.11
-rm -rf "$STAGE"; mkdir -p "$STAGE"
+rm -rf "$STAGE" && mkdir -p "$STAGE" || { echo RESULT=ABORT_STAGE; exit 1; }
 
 "$PY" -I - "$STAGE" "$REPO" "$SHA" "$WANT" "$F" "$XMC" <<'PYEOF' || { echo ABORT_FETCH; exit 1; }
 import base64, hashlib, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
@@ -146,7 +146,7 @@ PYEOF
 
 # What would change
 CHANGED=(); NEWF=()
-cd "$STAGE/files"
+cd "$STAGE/files" && find . -type f -print0 > "$STAGE/list" || { echo RESULT=ABORT_STAGE; exit 1; }
 while IFS= read -r -d '' f; do
   rel=${f#./}
   case $rel in flow/*) dest=$F/${rel#flow/} ;; xmc-admin/*) [ -n "$XMC" ] || continue; dest=$XMC/${rel#xmc-admin/} ;; *) continue ;; esac
@@ -155,23 +155,48 @@ while IFS= read -r -d '' f; do
     case $rel in flow/*/*.py|flow/tools/*) continue ;; flow/*.py|flow/public/*|flow/corpus_data/*|xmc-admin/*) ;; *) continue ;; esac
     NEWF+=("$dest"); CHANGED+=("$rel|$dest")
   elif ! cmp -s "$rel" "$dest"; then CHANGED+=("$rel|$dest"); fi
-done < <(find . -type f -print0)
+done < "$STAGE/list"
 echo "${#CHANGED[@]} files to install (${#NEWF[@]} new)"
 for x in "${CHANGED[@]}"; do echo "  ${x%%|*}"; done
 [ "$DRY" = --dry-run ] && { echo RESULT=DRY_RUN; exit 0; }
 [ ${#CHANGED[@]} -eq 0 ] && { echo RESULT=NOTHING_TO_DO; exit 0; }
 
 # Backup and install
-mkdir -p "$BK"
-for x in "${CHANGED[@]}"; do dest=${x#*|}; [ -e "$dest" ] && { mkdir -p "$BK/files$(dirname "$dest")"; cp -p "$dest" "$BK/files$dest"; }; done
-printf '%s\n' "${NEWF[@]}" > "$BK/new-files.txt"
-"$PY" - "$F/data/flow.sqlite3" "$BK/flow-before.sqlite3" <<'PYEOF'
+abort_backup() { echo RESULT=ABORT_BACKUP; exit 1; }
+rollback() {
+  echo "FAIL -> ROLLBACK"; journalctl -u "$SVC" -n 30 --no-pager
+  if bash "$HERE/flow-pull-rollback.sh" "$BK"; then
+    echo RESULT=ROLLED_BACK
+  else
+    echo RESULT=ROLLBACK_FAILED
+  fi
+  exit 1
+}
+# Never reuse an earlier backup or touch the live tree before all copies are verified.
+mkdir -m 700 "$BK" && mkdir "$BK/files" || abort_backup
+for x in "${CHANGED[@]}"; do
+  dest=${x#*|}
+  if [ -e "$dest" ]; then
+    mkdir -p "$BK/files$(dirname "$dest")" &&
+      cp -p "$dest" "$BK/files$dest" && cmp -s "$dest" "$BK/files$dest" || abort_backup
+  fi
+done
+printf '%s\n' ${NEWF[@]+"${NEWF[@]}"} > "$BK/new-files.txt" || abort_backup
+"$PY" -I - "$F/data/flow.sqlite3" "$BK/flow-before.sqlite3" <<'PYEOF' || abort_backup
 import sqlite3, sys
-with sqlite3.connect(sys.argv[1]) as a, sqlite3.connect(sys.argv[2]) as b: a.backup(b)
+from pathlib import Path
+with sqlite3.connect(Path(sys.argv[1]).as_uri() + '?mode=ro', uri=True) as a, sqlite3.connect(sys.argv[2]) as b:
+    a.backup(b)
+    if b.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
+        sys.exit('invalid database backup')
 print('db backup ok')
 PYEOF
-chmod 600 "$BK/flow-before.sqlite3"
-for x in "${CHANGED[@]}"; do src=${x%%|*}; dest=${x#*|}; mkdir -p "$(dirname "$dest")"; install -m 644 -o root -g root "$STAGE/files/$src" "$dest"; done
+chmod 600 "$BK/flow-before.sqlite3" || abort_backup
+for x in "${CHANGED[@]}"; do
+  src=$STAGE/files/${x%%|*}; dest=${x#*|}
+  mkdir -p "$(dirname "$dest")" && install -m 644 -o root -g root "$src" "$dest" &&
+    cmp -s "$src" "$dest" || rollback
+done
 echo "installed; backup in $BK"
 # 隐私说明: a deleted account is gone from every backup within 14 days. This site's own database copies older than that
 # go (flow/ops.py prune-deploy; the daily backup does the same for 语流); the code files stay, for a rollback. Each site
@@ -180,16 +205,17 @@ echo "installed; backup in $BK"
 case "$SVC" in flow) CH=prod;; flow-beta) CH=beta;; *) CH=;; esac
 if [ -n "$CH" ] && [ -f "$F/ops.py" ]; then "$PY" "$F/ops.py" prune-deploy --channel "$CH" 2>&1 || true; fi
 
-rollback() {
-  echo "FAIL -> ROLLBACK"; journalctl -u "$SVC" -n 30 --no-pager
-  bash "$HERE/flow-pull-rollback.sh" "$BK"
-  echo RESULT=ROLLED_BACK; exit 1
-}
 # Flow serves each request on its own thread; glibc's per-thread malloc arenas fragment, so the process kept memory
 # after load spikes (145 -> 233 MB in 8 h). Two arenas keep it compact. A drop-in, so the unit file stays untouched.
+install_dropin() {
+  if ! cmp -s "$1" "$2"; then
+    mkdir -p "$(dirname "$2")" && install -m 644 "$1" "$2" &&
+      cmp -s "$1" "$2" && systemctl daemon-reload || rollback
+  fi
+}
 DROPIN=/etc/systemd/system/$SVC.service.d/60-flow-malloc.conf
-printf '[Service]\nEnvironment=MALLOC_ARENA_MAX=2\n' > "$STAGE/malloc.conf"
-if ! cmp -s "$STAGE/malloc.conf" "$DROPIN"; then mkdir -p "$(dirname "$DROPIN")"; install -m 644 "$STAGE/malloc.conf" "$DROPIN"; systemctl daemon-reload; echo "memory setting installed: $DROPIN"; fi
+printf '[Service]\nEnvironment=MALLOC_ARENA_MAX=2\n' > "$STAGE/malloc.conf" || rollback
+install_dropin "$STAGE/malloc.conf" "$DROPIN"
 # Server voice (tts_service.py) keeps each sentence it makes in <audio>/tts, shared by both sites (the 内测版 reads 语流's
 # audio folder). ProtectSystem=strict leaves that folder read-only unless the unit names it; the leading '-' keeps the
 # unit starting even if the folder is missing. Without this every new sentence was paid for and lost (2026-11-24).
@@ -201,11 +227,12 @@ audio_dir() {
   case "$v" in /*) printf '%s\n' "$v" ;; *) printf '%s\n' /www/wwwroot/flow/audio ;; esac
 }
 AUD=$(audio_dir "/etc/$SVC.env")
-install -d -o www -g www -m 755 "$AUD/tts"
+install -d -o www -g www -m 755 "$AUD/tts" || rollback
 TTSDROP=/etc/systemd/system/$SVC.service.d/61-flow-tts.conf
-printf '[Service]\nReadWritePaths=-%s/tts\n' "$AUD" > "$STAGE/tts.conf"
-if ! cmp -s "$STAGE/tts.conf" "$TTSDROP"; then mkdir -p "$(dirname "$TTSDROP")"; install -m 644 "$STAGE/tts.conf" "$TTSDROP"; systemctl daemon-reload; echo "voice folder writable: $TTSDROP"; fi
-systemctl restart "$SVC"; sleep 7
+printf '[Service]\nReadWritePaths=-%s/tts\n' "$AUD" > "$STAGE/tts.conf" || rollback
+install_dropin "$STAGE/tts.conf" "$TTSDROP"
+systemctl restart "$SVC" || rollback
+sleep 7
 c(){ curl -s -m 20 -o /dev/null -w "%{http_code}" "$@"; }
 total=$(curl -s -m 20 "$U/api/next/library?featured=1" | "$PY" -c "import json,sys;print(json.load(sys.stdin).get('total',0))" 2>/dev/null)
 mid=$(curl -s -m 20 "$U/api/next/library?featured=1" | "$PY" -c "import json,sys;print(json.load(sys.stdin)['items'][0]['id'])" 2>/dev/null)
@@ -231,7 +258,8 @@ echo "flow: active=$(systemctl is-active "$SVC") featured=$total $checks"
 [ "$(systemctl is-active "$SVC")" = active ] || rollback
 for kv in $checks; do want=200; [ "${kv%%=*}" = admin_needs_token ] && want=403; [ "${kv#*=}" = "$want" ] || rollback; done
 [ "${total:-0}" -gt 0 ] 2>/dev/null || rollback
-echo "$SHA" > "$OPS/$SVC-deployed-commit"
+echo "$SHA" > "$OPS/$SVC-deployed-commit.tmp" &&
+  mv -f "$OPS/$SVC-deployed-commit.tmp" "$OPS/$SVC-deployed-commit" || rollback
 # Each deploy stages the release in $OPS/pull<site>-<sha12>; a rollback needs only $BK, so of this site's staging folders
 # just the two newest stay (2026-12-02: 214 of the 内测版's were left behind, 5.8 GB).
 case "$SVC" in flow) SP='pull-[0-9a-f]{12}';; flow-beta) SP='pull-beta-[0-9a-f]{12}';; *) SP=;; esac

@@ -4,10 +4,22 @@
 # is in <backup dir>/flow-before.sqlite3 if it is ever needed.
 # usage: flow-pull-rollback.sh <backup dir printed by flow-pull.sh>
 # The 内测版: FLOW_SERVICE=flow-beta FLOW_URL=http://127.0.0.1:8092 (flow-pull.sh passes them on).
-set -u
+set -euo pipefail
 BK=$1; SVC=${FLOW_SERVICE:-flow}; U=${FLOW_URL:-http://127.0.0.1:8090}
 [ -d "$BK/files" ] && [ -f "$BK/new-files.txt" ] || { echo "not a flow-pull backup: $BK"; exit 1; }
-(cd "$BK/files" && find . -type f | while read -r f; do cp -p "$f" "/${f#./}"; done)
-while read -r n; do [ -n "$n" ] && rm -f "$n"; done < "$BK/new-files.txt"
-systemctl restart "$SVC"; sleep 5
-echo "rolled back: $(systemctl is-active "$SVC") health=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$U/api/health")"
+# A failed restore must never be reported to the caller as a healthy rollback.
+(cd "$BK/files" && find . -type f -print0) |
+  while IFS= read -r -d '' f; do
+    dest=/${f#./}
+    cp -p "$BK/files/$f" "$dest"
+    cmp -s "$BK/files/$f" "$dest"
+  done
+while IFS= read -r n; do
+  if [ -n "$n" ]; then rm -f -- "$n"; fi
+done < "$BK/new-files.txt"
+systemctl restart "$SVC"
+sleep 5
+systemctl is-active --quiet "$SVC"
+health=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$U/api/health")
+[ "$health" = 200 ] || { echo "rollback health=$health"; exit 1; }
+echo "rolled back: active health=$health"
