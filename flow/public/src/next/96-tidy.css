@@ -2,9 +2,15 @@
    content, one line where three rows of controls were, long lists folded. */
 
 /* study header: 存到手机 at the right of the kicker line; on a phone 听 drops the English title (读 keeps it) */
-.sh-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-.sh-top .kicker{min-width:0}
-.sh-top .offk{flex:none;white-space:nowrap;padding:0;margin:0}
+.sh-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.sh-top .kicker{min-width:0;overflow-wrap:anywhere}
+.sh-top .offk{max-width:100%;padding:0;margin:0;min-height:44px}
+.sh-top .offk.on{flex-wrap:wrap;gap:4px 10px;min-height:24px;line-height:1.45;white-space:normal}
+.sh-top .off-status{min-width:0;overflow-wrap:anywhere}
+.sh-top .off-retry{min-height:44px;max-width:100%;padding:6px 12px;border-radius:12px;color:var(--green-ink);background:var(--green-soft);white-space:normal}
+.sh-top .off-retry[hidden]{display:none}
+.sh-top .off-retry[aria-disabled=true]{color:var(--muted);background:transparent;cursor:default}
+.sh-top .offk :focus-visible{outline:2px solid var(--green-ink);outline-offset:2px}
 @media (max-width:959px){
   .study-head{gap:4px}
   .study-head[data-at=listen] .title-en{display:none}

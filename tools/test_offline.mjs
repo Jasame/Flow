@@ -49,7 +49,7 @@ test('audio status requires controller and both current voice files, even for ex
   const cached = new Set(e.messages[0].urls);
   e.caches = { match: async u => cached.has(u) ? { status: 200 } : undefined };
   await e.offAudioStatus('a', b);
-  assert.match(b.textContent, /正文和音频已存/);
+  assert.match(b.textContent, /正文和音频已存（原文常速）/);
   cached.delete('/audio/v/a.json?v=3');
   await e.offAudioStatus('a', b);
   assert.match(b.textContent, /音频未齐/);
@@ -65,4 +65,81 @@ test('broken worker does not undo text, invalid response cannot replace it', asy
   e.m = {};
   assert.equal(await e.keepOffline('a'), false);
   assert.equal(e.store.get('a').sentences[0], 'Hello');
+});
+
+function retryFixture() {
+  const e = fixture(), chip = { isConnected: true }, cache = new Set(), requests = [];
+  e.store.put('a', e.m);
+  e.AbortController = AbortController;
+  e.document = { getElementById: () => chip };
+  chip.refreshOffline = key => e.offAudioStatus('a', chip, key);
+  e.caches = { match: async u => cache.has(u) ? { status: 200 } : undefined };
+  e.fetch = async url => { requests.push(url); cache.add(url); };
+  return { e, chip, cache, requests };
+}
+
+test('retries only missing original files, deduplicates and waits for cache confirmation', async () => {
+  const { e, chip, cache, requests } = retryFixture();
+  const urls = [...e.offAudioUrls('a', e.m)];
+  cache.add(urls[0]);
+  await chip.refreshOffline();
+  const fetch = e.fetch;
+  e.fetch = async u => { requests.push(u); return { status: 200 }; };
+  await Promise.all([e.retryOffAudio('a', chip), e.retryOffAudio('a', chip)]);
+  await chip.refreshOffline();
+  assert.deepEqual(requests, [urls[1]]);
+  assert.match(chip.textContent, /下载失败/);
+  e.fetch = fetch;
+  await e.retryOffAudio('a', chip);
+  await chip.refreshOffline();
+  assert.deepEqual(requests, [urls[1], urls[1]]);
+  assert.match(chip.textContent, /已存（原文常速）/);
+  assert.deepEqual(e.store.get('a').answers, []);
+});
+
+test('offline, unavailable storage and stale versions never start a download', async () => {
+  const { e, chip, requests } = retryFixture();
+  e.navigator.onLine = false;
+  await chip.refreshOffline();
+  await e.retryOffAudio('a', chip);
+  assert.match(chip.textContent, /联网后重试/);
+  e.navigator.onLine = true;
+  const job = e.retryOffAudio('a', chip);
+  e.m.audio.version++;
+  e.store.put('a', e.m);
+  await job;
+  await chip.refreshOffline();
+  assert.match(chip.textContent, /音频未齐/);
+  e.caches.match = async () => { throw Error('denied'); };
+  await chip.refreshOffline();
+  assert.match(chip.textContent, /未确认/);
+  assert.deepEqual(requests, []);
+});
+
+test('a delayed miss from an earlier voice cannot replace the current result', async () => {
+  const { e, chip } = retryFixture();
+  e.m.audio.voices.push('alt');
+  e.store.put('a', e.m);
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  e.caches.match = u => u.includes('/alt/') ? { status: 200 } : pending;
+  const earlier = chip.refreshOffline();
+  e.S.voice = 'alt';
+  await chip.refreshOffline();
+  finish();
+  await earlier;
+  assert.match(chip.textContent, /已存（原文常速）/);
+});
+
+test('switching steps during a retry continues on the replacement header for this article', async () => {
+  const { e, chip, requests } = retryFixture();
+  await chip.refreshOffline();
+  const job = e.retryOffAudio('a', chip);
+  chip.isConnected = false;
+  const next = { isConnected: true, refreshOffline: key => e.offAudioStatus('a', next, key) };
+  e.document.getElementById = () => next;
+  await next.refreshOffline();
+  await job;
+  assert.deepEqual(requests.sort(), [...e.offAudioUrls('a', e.m)].sort());
+  assert.match(next.textContent, /已存（原文常速）/);
 });
