@@ -88,17 +88,20 @@ self.addEventListener('message', e => {
 });
 
 async function audio(req, url) {
-  const cache = await caches.open(AUDIO);
-  let full = await cache.match(url.href);
+  let cache, full;
+  try {
+    cache = await caches.open(AUDIO);
+    full = await cache.match(url.href);
+  } catch (err) { /* storage unavailable: still try the network */ }
   if (!full) {
-    try {
-      const r = await fetch(url.href);  // the whole file, without Range: files are small (0.1–1 MB)
-      if (!r.ok || r.status !== 200) return r;
-      await cache.put(url.href, r.clone());
-      trim(cache);
-      full = r;
-    } catch (err) {
-      return new Response('', { status: 504, statusText: 'offline' });
+    try { full = await fetch(url.href); }  // download the whole file so Range also works on a cache miss
+    catch (err) { return new Response('', { status: 504, statusText: 'offline' }); }
+    if (full.status !== 200) return full;
+    if (cache) {
+      try {
+        await cache.put(url.href, full.clone());
+        trim(cache).catch(() => {});
+      } catch (err) { /* full storage should not break online playback */ }
     }
   }
   const range = req.headers.get('Range');

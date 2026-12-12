@@ -155,3 +155,57 @@ test('cancel drops late audio without touching a new capture, explicit stop stil
   await e.tap(); e.timer(); e.owner = 'u2'; e.recorders[2].finish();
   assert.equal(e.delivered, 1); assert.equal(e.closed, 3);
 });
+
+test('a late import error cannot replace or focus a newer route', async () => {
+  const gate = Promise.withResolvers(), noop = () => {};
+  const player = { stop: noop, undock: noop, hide: noop, leave: noop };
+  const e = {
+    LONG: player, TTS: player, NAR: player, CLIP: player, MIC: player, MINI: player, WALK: player,
+    rcLeave: noop, hideSelbar: noop, swipeOff: noop, clearWide: noop, hasProfile: () => true, setNav: noop,
+    S: { lastRoute: '', home: {} }, bar: { classList: { remove: noop } }, document: { body: { classList: { remove: noop } } },
+    view: { removeAttribute: noop, focus: () => assert.fail('stale focus') }, location: { hash: '#/import' },
+    parts: () => ['import'], importView: () => gate.promise, skeleton: () => 'loading', landing: null, routeTurn: 0,
+  };
+  vm.runInNewContext(part('02-shell', 'async function route(', '// How the page changed'), e);
+  const pending = e.route();
+  e.location.hash = '#/me'; e.view.innerHTML = 'me';
+  gate.reject(Error('stale')); await pending;
+  assert.equal(e.view.innerHTML, 'me');
+});
+
+test('changed question choices cannot inherit the old answer index', async () => {
+  const gate = Promise.withResolvers(), writes = [];
+  const kept = { questions: [{ options: ['a', 'b'] }], answers: [{ answer: 0 }] };
+  const fresh = { questions: [{ options: ['b', 'a'] }] };
+  const e = {
+    MAT: { a: kept }, snapOwner: () => 'u1', snapMaterial() {}, dataGet: () => gate.promise,
+    OFF: { has: () => true, put: (_, m) => writes.push(m) },
+  };
+  vm.runInNewContext(part('20-study', 'function refreshStudyCopy(', 'async function study('), e);
+  e.refreshStudyCopy('a', 'url', 'u1', kept, fresh);
+  assert.equal(fresh.answers, undefined); assert.equal(writes.length, 0);
+  gate.resolve({ id: 'a', questions: fresh.questions, answers: [{ answer: 1 }] });
+  await new Promise(setImmediate);
+  assert.equal(writes[0].answers[0].answer, 1);
+});
+
+test('audio plays whole or ranged when cache open, lookup or write fails', async () => {
+  const source = readFileSync(new URL('../flow/public/sw.js', import.meta.url), 'utf8');
+  const url = new URL('https://example.invalid/audio/v/a.mp4');
+  for (const failure of ['open', 'match', 'put']) {
+    const fail = async () => { throw Error('storage'); };
+    const cache = { match: async () => undefined, put: fail };
+    cache[failure] = fail;
+    const e = {
+      caches: { open: failure === 'open' ? fail : async () => cache },
+      self: { addEventListener() {} }, Response, fetch: async () => new Response('abcdefgh'),
+    };
+    vm.runInNewContext(source, e);
+    const full = await e.audio(new Request(url), url);
+    assert.equal(full.status, 200); assert.equal(await full.text(), 'abcdefgh');
+    const range = await e.audio(new Request(url, { headers: { Range: 'bytes=2-4' } }), url);
+    assert.equal(range.status, 206); assert.equal(await range.text(), 'cde');
+    e.fetch = fail;
+    assert.equal((await e.audio(new Request(url), url)).status, 504);
+  }
+});

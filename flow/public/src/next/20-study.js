@@ -61,11 +61,23 @@
   // replace the new version in memory, recent materials, or the learner's offline copy.
   function refreshStudyCopy(id, path, owner, kept, fresh) {
     if (snapOwner() !== owner || MAT[id] !== kept) return;
-    if (!fresh.answers && kept.answers) fresh.answers = kept.answers;
+    if (!fresh.answers && kept.answers) {
+      if (JSON.stringify(fresh.questions) === JSON.stringify(kept.questions)) fresh.answers = kept.answers;
+      else if (OFF.has(id)) {
+        // Keep the last coherent offline copy while asking for the updated questions and answers together.
+        dataGet(path + '&offline=1', true).then(pack => {
+          if (snapOwner() === owner && MAT[id] === fresh && OFF.has(id) && pack.id === id &&
+              Array.isArray(pack.answers) && JSON.stringify(pack.questions) === JSON.stringify(fresh.questions)) {
+            fresh.answers = pack.answers;
+            OFF.put(id, fresh);
+          }
+        }).catch(() => {});
+      }
+    }
     if (kept._showOriginal && fresh.original) fresh._showOriginal = true;
     MAT[id] = fresh;
     snapMaterial(path, fresh);
-    if (OFF.has(id)) OFF.put(id, fresh);
+    if (OFF.has(id) && fresh.answers) OFF.put(id, fresh);
   }
   async function study(id, step, same) {
     let m = (same || (MAT[id] && Date.now() - (MAT[id]._preloaded || 0) < 6e5)) && MAT[id];
