@@ -6757,8 +6757,21 @@ def tablet_pages_run(pw):
         return ctx, pg
 
     try:
+        ctx, pg = open_(1180, 820, '#/speak')
+        scenes = pg.locator('.speak-path > .section > .plist').first
+        count_columns = "el => getComputedStyle(el).gridTemplateColumns.split(' ').length"
+        check(dev, 'speaking choices use two columns on a wide touch screen', scenes.evaluate(count_columns) == 2)
+        pg.set_viewport_size({'width': 820, 'height': 1180})
+        settle(pg)
+        check(dev, 'speaking choices return to one column upright', scenes.evaluate(count_columns) == 1)
+        ctx.close()
+
         # ---- 考试做题, sideways
         ctx, pg = open_(1180, 820, '#/exam/cet4')
+        check(dev, 'exam picker has two columns with details across both beneath the choice',
+              pg.locator('.ex-page > .ex-list').evaluate(count_columns) == 2 and
+              pg.locator('#examCur').evaluate("""el => el.clientWidth >= el.parentElement.clientWidth - 32 &&
+                el.getBoundingClientRect().top >= el.previousElementSibling.getBoundingClientRect().bottom"""))
         pg.click('#exStart'); pg.wait_for_selector('.exam-paged .xp-next', timeout=10000); pg.wait_for_timeout(300)
         ex = pg.evaluate("""() => { %s const q = [...document.querySelectorAll('.exam-part .gq')].find(vis), list = q.querySelector('.xp-list');
           return { ask: box(q.querySelector('.q-ask')), a: box(q.querySelector('.ans')), list: vis(list) ? box(list) : null, rows: list ? list.querySelectorAll('.xp-it').length : 0,
