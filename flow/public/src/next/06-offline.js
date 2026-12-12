@@ -18,7 +18,13 @@
       try {
         const raw = JSON.stringify(s);
         localStorage.setItem(this.key, raw);
-        return !!s.mats[id] && localStorage.getItem(this.key) === raw;
+        if (!s.mats[id] || localStorage.getItem(this.key) !== raw) return false;
+        // Background study refreshes can replace the recording version without rebuilding the header.
+        if (typeof document !== 'undefined') {
+          const chip = document.getElementById('keepOff');
+          if (chip && chip.offId === id && chip.tagName !== 'BUTTON') chip.refreshOffline();
+        }
+        return true;
       } catch (e) { return false; }
     },
     clear() { save(this.key, null); },
@@ -29,19 +35,83 @@
     const base = `/audio/${vs.includes(S.voice) ? S.voice : vs[0]}/${encodeURIComponent(id)}`;
     return ['json', 'mp4'].map(ext => `${base}.${ext}?v=${m.audio.version}`);
   }
-  async function offAudioStatus(id, b) {
-    const owner = snapOwner(), urls = offAudioUrls(id, OFF.get(id));
-    b.textContent = urls.length ? '✓ 正文已存，音频未确认' : '✓ 正文已存';
-    b.title = '正文已存到本机';
-    if (!urls.length || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+  const offDownloads = new Map(); // shared across step changes and reopening the same article
+  function offController() { return navigator.serviceWorker && navigator.serviceWorker.controller; }
+  async function offBounded(work, ms) {
+    let timer;
     try {
-      // The worker evicts old recordings independently of the texts. Check both files on every visit.
-      const hits = await Promise.all(urls.map(u => caches.match(u, { cacheName: 'flow-audio-v1' })));
-      if (!b.isConnected || owner !== snapOwner() || urls[0] !== offAudioUrls(id, OFF.get(id))[0]) return;
-      const ready = hits.every(r => r && r.status === 200);
-      b.textContent = ready ? '✓ 正文和音频已存' : '✓ 正文已存，音频未齐';
-      b.title = ready ? '正文和当前朗读都能离线使用' : '当前朗读尚未缓存完整';
-    } catch (e) { /* Cache Storage unavailable: confirm only the text */ }
+      return await Promise.race([work, new Promise((_, reject) => {
+        if (typeof setTimeout === 'function') timer = setTimeout(() => reject(Error('timeout')), ms);
+      })]);
+    } finally { if (timer != null) clearTimeout(timer); }
+  }
+  async function offMissing(urls) {
+    const hits = await offBounded(Promise.all(urls.map(u => caches.match(u, { cacheName: 'flow-audio-v1' }))), 5000);
+    return urls.filter((_, i) => !hits[i] || hits[i].status !== 200);
+  }
+  function offState(b, state) {
+    const labels = {
+      text: '✓ 正文已存',
+      unknown: '✓ 正文已存，原文常速音频未确认',
+      missing: '✓ 正文已存，原文常速音频未齐',
+      offline: '✓ 正文已存，原文常速音频未齐，联网后重试',
+      busy: '✓ 正文已存，原文常速音频下载中…',
+      failed: '✓ 正文已存，原文常速音频下载失败',
+      ready: '✓ 正文和音频已存（原文常速）',
+    };
+    const status = b.querySelector ? b.querySelector('.off-status') : b;
+    const retry = b.querySelector && b.querySelector('.off-retry');
+    if (status.textContent !== labels[state]) status.textContent = labels[state];
+    if (!retry) return;
+    const hide = ['text', 'unknown', 'ready'].includes(state);
+    if (hide && document.activeElement === retry) status.focus();
+    retry.hidden = hide;
+    retry.setAttribute('aria-disabled', String(hide || state === 'offline' || state === 'busy'));
+  }
+  async function offAudioStatus(id, b, failedKey) {
+    const owner = snapOwner(), urls = offAudioUrls(id, OFF.get(id)), sw = offController();
+    const key = JSON.stringify([owner, urls[0]]);
+    const check = b.offCheck = {};
+    if (key !== b.offKey) {
+      b.offFailed = false;
+      if (urls.length) offState(b, 'unknown');
+    }
+    b.offKey = key;
+    if (failedKey === key) b.offFailed = true;
+    if (!urls.length) return offState(b, 'text');
+    if (!sw) return offState(b, 'unknown');
+    if (offDownloads.has(key)) return offState(b, 'busy');
+    let missing;
+    try { missing = await offMissing(urls); } catch (e) { /* unavailable storage */ }
+    if (!b.isConnected || check !== b.offCheck || owner !== snapOwner()) return;
+    if (sw !== offController() || urls[0] !== offAudioUrls(id, OFF.get(id))[0]) return offAudioStatus(id, b);
+    if (!missing) return offState(b, 'unknown');
+    if (!missing.length) { b.offFailed = false; return offState(b, 'ready'); }
+    offState(b, navigator.onLine === false ? 'offline' : b.offFailed ? 'failed' : 'missing');
+  }
+  async function retryOffAudio(id, b) {
+    const owner = snapOwner(), urls = offAudioUrls(id, OFF.get(id)), sw = offController();
+    const key = JSON.stringify([owner, urls[0]]);
+    if (!urls.length || !sw || key !== b.offKey || navigator.onLine === false) return offAudioStatus(id, b);
+    if (offDownloads.has(key)) return;
+    const abort = new AbortController();
+    offDownloads.set(key, abort);
+    b.offCheck = null;
+    offState(b, 'busy');
+    try {
+      // Recheck on activation: playback or an earlier prefetch may already have filled a gap.
+      const missing = await offMissing(urls);
+      if (abort.signal.aborted || !b.isConnected || owner !== snapOwner() || sw !== offController() ||
+          navigator.onLine === false || urls[0] !== offAudioUrls(id, OFF.get(id))[0]) return;
+      // Even older workers store full GETs before replying. Never infer readiness from the response.
+      await offBounded(Promise.allSettled(missing.map(url => fetch(url, { signal: abort.signal }))), 30000);
+    } catch (e) { /* timeout or storage failure: recheck below */ }
+    finally {
+      const abortReasonOffline = abort.signal.aborted;
+      abort.abort();
+      offDownloads.delete(key);
+      await refreshOffChip(abortReasonOffline ? undefined : key);
+    }
   }
   async function keepOffline(id, quiet) {
     const owner = snapOwner();
@@ -77,17 +147,26 @@
   function offChip(id) {
     // a phone with a down arrow in front, at the right of the kicker line (the full meaning is in the title and the toast)
     const icon = '<svg class="offi" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v7m-3-3 3 3 3-3"/></svg>';
-    return OFF.has(id) ? '<span class="offk on" id="keepOff" title="正文已存到本机">✓ 正文已存</span>' : `<button class="link small offk" id="keepOff" type="button" data-tap="study-keep" title="存到本机，没网也能学">${icon}<span>存到本机</span></button>`;
+    return OFF.has(id) ? '<span class="offk on" id="keepOff"><span id="offStatus" class="off-status" role="status" aria-atomic="true" tabindex="-1">✓ 正文已存</span><button class="off-retry link small" type="button" hidden aria-disabled="true" aria-describedby="offStatus" data-tap="study-retry-audio">重试下载音频</button></span>' : `<button class="link small offk" id="keepOff" type="button" data-tap="study-keep" title="存到本机，没网也能学">${icon}<span>存到本机</span></button>`;
   }
   function bindOffChip(id) {
     const b = document.getElementById('keepOff'), owner = snapOwner();
     if (!b) return;
-    b.refreshOffline = () => {
+    b.offId = id;
+    b.refreshOffline = failedKey => {
       if (!b.isConnected || owner !== snapOwner()) return;
       if (b.tagName === 'BUTTON' && OFF.has(id)) { b.outerHTML = offChip(id); bindOffChip(id); }
-      else if (b.tagName !== 'BUTTON') offAudioStatus(id, b);
+      else if (b.tagName !== 'BUTTON') return offAudioStatus(id, b, failedKey);
     };
-    if (b.tagName !== 'BUTTON') { b.refreshOffline(); return; }
+    if (b.tagName !== 'BUTTON') {
+      const retry = b.querySelector('.off-retry');
+      retry.onclick = () => {
+        if (!b.isConnected || owner !== snapOwner() || retry.hidden || retry.getAttribute('aria-disabled') === 'true') return;
+        return retryOffAudio(id, b);
+      };
+      b.refreshOffline();
+      return;
+    }
     b.onclick = async () => {
       b.disabled = true; b.textContent = '正在存…';
       await keepOffline(id);
@@ -95,11 +174,24 @@
       b.outerHTML = offChip(id); bindOffChip(id);
     };
   }
-  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => {
-    if (!e.data || e.data.type !== 'offline-prefetched') return;
+  function refreshOffChip(failedKey) {
     const b = document.getElementById('keepOff');
-    if (b && b.refreshOffline) b.refreshOffline();
+    if (b && b.refreshOffline) return b.refreshOffline(failedKey);
+  }
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (e.data && e.data.type === 'offline-prefetched') refreshOffChip();
+    });
+    navigator.serviceWorker.addEventListener('controllerchange', () => refreshOffChip());
+  }
+  // The voice sheet changes S.voice synchronously but does not rebind the study header.
+  addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('[data-voice]')) setTimeout(() => refreshOffChip(), 0);
+  }, true);
+  addEventListener('offline', () => {
+    for (const job of offDownloads.values()) job.abort();
+    refreshOffChip();
+    const n = OFF.count();
+    toast(n ? `现在没网：已存到本机的 ${n} 篇还能学` : '现在没网：复习单词还能做，联网后自动同步');
   });
-  // Losing and finding the connection: said once each way; what waited is sent.
-  addEventListener('offline', () => { const n = OFF.count(); toast(n ? `现在没网：已存到本机的 ${n} 篇还能学` : '现在没网：复习单词还能做，联网后自动同步'); });
-  addEventListener('online', () => { OUTBOX.flush(); });  // it says how much was synced
+  addEventListener('online', () => { refreshOffChip(); OUTBOX.flush(); });
