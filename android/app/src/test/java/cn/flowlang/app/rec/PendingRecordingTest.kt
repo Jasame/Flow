@@ -17,6 +17,18 @@ class PendingRecordingTest {
         assertFalse(pending.stillWanted(current))
     }
 
+    @Test fun backgroundInvalidatesPermissionButKeepsCutResult() {
+        val pending = PendingRecording()
+        val token = pending.begin()
+        val clip = JSONObject().put("data", "cut")
+        pending.result = clip
+        pending.invalidateStart()
+        assertFalse(pending.stillWanted(token))
+        assertSame(clip, pending.take())
+        assertNull(pending.take())
+        assertTrue(pending.stillWanted(pending.begin()))
+    }
+
     @Test fun normalStopKeepsTheResultExactlyOnce() {
         val pending = PendingRecording()
         val data = JSONObject().put("data", "current")

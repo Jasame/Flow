@@ -38,6 +38,7 @@ final class Recorder: NSObject, AVAudioRecorderDelegate {
     /// The recording ends here with what was said so far ('cut'): a call came, or the app left the screen — the
     /// microphone is open only while the learner is in front of it (the usage text promises that).
     func cutNow() {
+        request += 1  // backgrounding also invalidates a permission reply before rec exists
         guard let r = rec, lengthMs == nil else { return }
         cut = true
         lengthMs = r.isRecording ? Int(r.currentTime * 1000) : Int(Date().timeIntervalSince(startedAt ?? Date()) * 1000)

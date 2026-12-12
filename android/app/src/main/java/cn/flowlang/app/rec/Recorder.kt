@@ -154,7 +154,10 @@ object Recorder {
     }
 
     /** The app left the screen (Android lets only apps in front use the microphone). */
-    fun cut() = end("cut")
+    fun cut() {
+        pending.invalidateStart()
+        end("cut")
+    }
 
     private fun finishNow(): JSONObject {
         main.removeCallbacks(limit)
@@ -223,8 +226,11 @@ internal class PendingRecording {
     fun begin(): Int = ++request
     fun stillWanted(token: Int) = token == request
 
+    // Backgrounding preserves the clip for stop(), unlike account changes and explicit cancellation.
+    fun invalidateStart() { request++ }
+
     fun cancel() {
-        request++
+        invalidateStart()
         result = null
     }
 

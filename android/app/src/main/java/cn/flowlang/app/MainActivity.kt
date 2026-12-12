@@ -370,7 +370,10 @@ class MainActivity : ComponentActivity() {
         override fun onPermissionRequest(request: PermissionRequest) {
             if (!Site.isOwn(request.origin) || !request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { request.deny(); return }
             lifecycleScope.launch {
-                if (consented(R.string.consent_why_mic) && askMic()) request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request.deny()
+                val token = Recorder.begin()
+                if (consented(R.string.consent_why_mic) && askMic() && Recorder.stillWanted(token)) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                } else request.deny()
             }
         }
 
@@ -409,7 +412,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         FlowAudio.visible = false
         if (privacy == Consent.State.AGREED) Reminders.refreshLater(this)  // going to the background too: a day done is taken off
-        if (Recorder.busy) Recorder.cut()  // only an app in front may use the microphone
+        Recorder.cut()  // invalidate a permission request even before the microphone opens
         CookieManager.getInstance().flush()
         web.onPause()
         super.onStop()
@@ -509,6 +512,7 @@ class MainActivity : ComponentActivity() {
 
     /** The microphone: once refused, the reason is said before the system asks again. */
     suspend fun askMic(): Boolean {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
         val p = Manifest.permission.RECORD_AUDIO
         if (granted(p)) return true
         if (shouldShowRequestPermissionRationale(p) && !explain(R.string.mic_why_title, R.string.mic_why)) return false
