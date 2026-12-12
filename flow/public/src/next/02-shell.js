@@ -111,9 +111,16 @@
 
   function centerStudyLine(el) {
     const behavior = REDUCED ? 'auto' : 'smooth';
-    if (!MINI.collapsed()) { el.scrollIntoView({ block: 'center', behavior }); return; }
+    // Only the first sentence shares the viewport with the active follow switch.
+    // Keep subsequent sentences independent so a long text can scroll normally.
+    const follow = el.matches('.line[data-i="0"]') && view.querySelector('#lsFollow[aria-pressed=true]');
+    if (!follow && !MINI.collapsed()) { el.scrollIntoView({ block: 'center', behavior }); return; }
     const { top, bottom } = studyBounds(), r = el.getBoundingClientRect();
-    const target = Math.max(top + 6, (top + bottom - r.height) / 2);
+    let target = Math.max(top + 6, (top + bottom - r.height) / 2);
+    if (follow) {
+      const first = top + 8 + r.top - follow.getBoundingClientRect().top;
+      if (bottom - first >= Math.min(44, r.height)) target = Math.max(target, first);
+    }
     window.scrollBy({ top: r.top - target, behavior });
   }
 
