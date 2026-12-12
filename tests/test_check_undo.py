@@ -9,7 +9,9 @@ TOOL = ROOT / 'tools' / 'check_undo.py'
 
 class CheckUndoTests(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp(prefix='check-undo-')
+        workspace = tempfile.TemporaryDirectory(prefix='check-undo-')
+        self.addCleanup(workspace.cleanup)
+        self.dir = workspace.name
         env = {**os.environ, 'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@example.com', 'GIT_COMMITTER_NAME': 't',
                'GIT_COMMITTER_EMAIL': 't@example.com'}
         self.git = lambda *a: subprocess.run(['git', *a], cwd=self.dir, check=True, capture_output=True, text=True, env=env).stdout

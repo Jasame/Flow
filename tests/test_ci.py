@@ -267,7 +267,9 @@ class MsiRunnerTests(unittest.TestCase):
         self.assertNotIn('max-parallel', us)  # no cap on a pull request's UI shares while main runs (2026-12-09)
         self.assertNotIn('ui_parallel', self.wf)
         # pick writes where the workflow reads it
-        out = Path(tempfile.mkdtemp()) / 'out'
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        out = Path(workspace.name) / 'out'
         env = {k: v for k, v in os.environ.items() if not k.startswith('GITHUB_')}
         env.update(GITHUB_OUTPUT=str(out), GITHUB_EVENT_NAME='push', MSI_RUNNER='')
         r = subprocess.run([sys.executable, 'ci_runner.py', 'pick'], cwd=ROOT / 'tools', env=env, capture_output=True, text=True)
