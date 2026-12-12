@@ -584,6 +584,7 @@
   // page starts without it
   function clearWide() { [...document.body.classList].filter(c => c.indexOf('wide-') === 0).forEach(c => document.body.classList.remove(c)); }
   async function route(keepScroll, quiet) {
+    if (DATA.opening) return;  // boot draws the latest hash after checking the session
     if (/^#reset=/.test(location.hash)) {  // an older password-reset email
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);

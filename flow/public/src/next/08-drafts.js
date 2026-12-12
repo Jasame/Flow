@@ -34,14 +34,17 @@
   function draftClearAll() {
     try { Object.keys(localStorage).filter(k => k.startsWith('flow-next-draft-') || k.startsWith('flow-next-essay-')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
   }
+  const draftOwners = new WeakMap();
   document.addEventListener('input', e => {
     const t = e.target;
     if (!t || !t.dataset || !t.dataset.draft) return;
+    if (draftOwners.has(t) && draftOwners.get(t) !== snapOwner()) return;
     save(draftSlot(t.dataset.draft), t.value.trim() ? { v: t.value, at: Date.now(), who: snapOwner() } : null);
   });
   // Fill a new box from its draft, unless its page has already put text in it. An input event follows, so the
   // page's own counter ("0 / 1000", "12 词") and checks see the text as if it had been typed.
   function draftFill(t) {
+    if (!draftOwners.has(t)) draftOwners.set(t, snapOwner());
     if (t.value || t.dataset.draftFilled) return;
     t.dataset.draftFilled = '1';
     const k = t.dataset.draft, d = load(draftSlot(k));

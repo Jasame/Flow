@@ -46,7 +46,7 @@ class Journey(unittest.TestCase):
         if u.path == '/':
             return route.fulfill(content_type='text/html', body=HTML)
         if u.path == '/next.js':
-            return route.fulfill(content_type='application/javascript', body=JS)
+            return route.fulfill(content_type='application/javascript', body=getattr(self, 'bundle', JS))
         if u.path == '/next.css':
             return route.fulfill(content_type='text/css', body=CSS)
         if req.method == 'POST' and u.path in ('/api/next/import', '/api/next/vocab/import', '/api/next/vocab/known'):
@@ -57,12 +57,58 @@ class Journey(unittest.TestCase):
                 self.pending.append(route)
                 return
             return route.fulfill(json=dict(card=CARDS[1], history=[]))
+        if u.path == '/api/next/home' and hasattr(self, 'bundle'):
+            self.pending.append(route)
+            return
         if u.path in DATA:
             return route.fulfill(json=DATA[u.path])
         return route.abort()
 
     def open(self, name):
         self.page.goto('https://flow.invalid/#/' + name)
+
+    def cold(self, account):
+        self.bundle = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')))
+        self.page.add_init_script("""if (!localStorage.getItem('flow-snap')) {
+          const user = {id:7, storage:'ok', terms:'ok'};
+          localStorage.setItem('flow-snap', JSON.stringify({v:1, owner:'u7', home:{session:{user}}, mats:{}}));
+          localStorage.setItem('flow-next-draft-box-import', JSON.stringify({who:'u7', at:Date.now(), v:'private text'}));
+        }""")
+        self.open('import')
+        field = self.page.locator('#impF textarea')
+        self.page.wait_for_timeout(300)
+        self.assertEqual(field.count(), 0, 'No editable cached form before the session check')
+        req = self.pending.pop()
+        if account is None:
+            req.abort()
+        else:
+            req.fulfill(json=dict(session=dict(user=dict(id=account, csrf='fixture', storage='ok', terms='ok'))))
+        expect(field).to_have_value('' if account == 8 else 'private text', timeout=3000)
+        self.assertEqual(self.errors, [])
+        return field
+
+    def test_cold_switch(self):
+        field = self.cold(8)
+        field.fill('own text')
+        self.page.reload()
+        self.page.wait_for_timeout(300)
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+        expect(field).to_have_value('own text', timeout=3000)
+
+    def test_cold_same(self):
+        self.cold(7)
+
+    def test_cold_network_failure(self):
+        self.cold(None)
+
+    def test_old_field_cannot_write_as_new_user(self):
+        self.open('import')
+        field = self.page.locator('#impF textarea')
+        field.fill('original')
+        self.page.evaluate('changeOwner()')
+        field.fill('original plus edit')
+        self.key = 'flow-next-draft-box-import'
+        self.assertEqual(self.draft(), 'original')
 
     def send(self, words):
         self.open('cards' if words else 'import')
@@ -182,9 +228,19 @@ class Journey(unittest.TestCase):
         self.finish()
         self.assertEqual(self.draft(), 'More words. ' * 22)
 
+    def new_owner_form(self):
+        # Leave the old request and its original textarea untouched. The next account
+        # writes into a newly mounted form with the same draft key.
+        self.page.evaluate('changeOwner()')
+        self.field.evaluate('''old => {
+            const fresh = old.cloneNode(false);
+            fresh.value = '';
+            old.replaceWith(fresh);
+        }''')
+
     def test_account(self):
         self.send(True)
-        self.page.evaluate('changeOwner()')
+        self.new_owner_form()
         self.field.fill('second account')
         self.finish()
         self.assertEqual(self.draft(), 'second account')
@@ -263,7 +319,7 @@ class Journey(unittest.TestCase):
 
     def test_other_account_article(self):
         self.send(False)
-        self.page.evaluate('changeOwner()')
+        self.new_owner_form()
         self.field.fill('other user')
         self.finish()
         self.assertEqual(self.draft(), 'other user')
