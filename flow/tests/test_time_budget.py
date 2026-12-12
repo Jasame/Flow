@@ -383,7 +383,13 @@ class FiveMinuteTests(Db):
         import types
         fake = types.ModuleType('two_lines')
         fake.ask = lambda c, uid, data: ({'result': {'question': 'What would you say?', 'zh': '你会怎么说？', 'hint': 'Sorry, I…'}}, 200)
-        fake.check = lambda c, uid, data: ({'result': {'met': 'met', 'note': '意思到了', 'better': "It [[doesn't work for me]].", 'save': "doesn't work for me", 'assisted': data.get('assisted')}}, 200)
+        def check(c, uid, data, on_complete):
+            result = dict(fake.result, assisted=data.get('assisted'))
+            on_complete(result, 'two-test-request')
+            return {'result': result}, 200
+
+        fake.check = check
+        fake.result = {'met': 'met', 'note': '意思到了', 'better': "It [[doesn't work for me]].", 'save': "doesn't work for me"}
         now = time.time()
         with app.db() as c:
             self.path(c, 5)
@@ -397,7 +403,7 @@ class FiveMinuteTests(Db):
             self.assertTrue(next(s for s in self.plan(c, time.time())['steps'] if s['key'] == 'two')['done'])
             ev = c.execute("SELECT skill, kind, score FROM next_skill_events WHERE user_id=? AND kind='two'", (self.uid,)).fetchone()
             self.assertEqual(tuple(ev), ('writing', 'two', 1.0))
-            fake.check = lambda c, uid, data: ({'result': {'met': 'not_yet', 'note': '没听清', 'better': '', 'save': '', 'heard_nothing': True}}, 200)
+            fake.result = {'met': 'not_yet', 'note': '没听清', 'better': '', 'save': '', 'heard_nothing': True}
             with patch.dict(sys.modules, {'two_lines': fake}):  # nothing heard is no answer: no second event
                 self.assertEqual(nx.post(c, self.uid, '/api/next/two/check', {'pack': pid, 'i': 0, 'text': 'Sorry, I cannot.'})[1], 200)
             self.assertEqual(c.execute("SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND kind='two'", (self.uid,)).fetchone()[0], 1)

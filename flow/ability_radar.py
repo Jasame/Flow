@@ -163,7 +163,7 @@ def _snapshot(c, uid, scores, source, now):
     c.execute('INSERT INTO next_radar(user_id,scores,source,created) VALUES(?,?,?,?)', (uid, json.dumps(scores), source, now))
 
 
-def record(c, uid, skill, idx, detail=None, now=None):
+def record(c, uid, skill, idx, detail=None, now=None, commit=True):
     """One assessment result; the radar is snapshotted right after it."""
     if not uid or skill not in LABEL or idx is None:
         return None
@@ -173,7 +173,8 @@ def record(c, uid, skill, idx, detail=None, now=None):
               (uid, skill, idx, level_of(idx), json.dumps(detail or {}, ensure_ascii=False), now))
     g, _ = goals(c, uid)
     _snapshot(c, uid, {k: v['index'] for k, v in current(c, uid, now).items()}, 'assessment:' + skill, now)
-    c.commit()
+    if commit:
+        c.commit()
     return {'skill': skill, 'index': idx, 'level': level_of(idx), 'score': _score(idx, g[skill]), 'goal': g[skill]}
 
 
@@ -568,18 +569,17 @@ def judged(c, uid, kind, data):
 
     import hashlib
     spec = {'question': question, 'text': text, 'audio_sha256': hashlib.sha256(json.dumps(audio, sort_keys=True).encode()).hexdigest() if audio else ''}
-    result, status = out._ai(c, uid, data, 'next-assess-' + kind, 'assess', kind, spec, system, user, convert, audio)
-    if status == 200 and not result.get('replayed'):
-        r = result['result']
+
+    def save_records(r, rid):
         idx = START[r['level']] + 20 * r['position']
-        result['result']['index'] = round(idx, 1)
-        rid = str(result.get('request_id') or data.get('request_id', ''))
+        r['index'] = round(idx, 1)
         # rid: this feedback in lab_jobs, for 练习记录 (history_service.one)
-        result['result']['recorded'] = record(c, uid, kind, idx, {'question': question, 'scores': r['scores'], 'level': r['level'], 'rid': rid})
+        r['recorded'] = record(c, uid, kind, idx, {'question': question, 'scores': r['scores'], 'level': r['level'], 'rid': rid}, commit=False)
         # what the AI found wrong goes to 错题本, as an essay's or a role-play's corrections do (the page promises it)
         if ASSESS_FIXES_TO_MISTAKES:
-            __import__('skills_service').mistakes_from_changes(c, uid, r.get('fixes'), text or r['transcript'], kind, limit=4, request_id=rid, kind='assess')
-    return result, status
+            __import__('skills_service').mistakes_from_changes(c, uid, r.get('fixes'), text or r['transcript'], kind, limit=4, request_id=rid, kind='assess', commit=False)
+
+    return out._ai(c, uid, data, 'next-assess-' + kind, 'assess', kind, spec, system, user, convert, audio, on_complete=save_records)
 
 
 # ---------------------------------------------------------------- 路径 (路径 × 场景 第一期 2d; the user, 2026-12-01)

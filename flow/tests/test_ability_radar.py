@@ -197,6 +197,25 @@ class RadarTests(unittest.TestCase):
         dims = {d['id']: d for d in AR.radar(self.c, 1)['dims']}
         self.assertEqual((dims['writing']['level'], dims['speaking']['level']), ('B1', 'A2'))
 
+    def test_assessment_rollback_includes_radar_and_daily_usage(self):
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3},
+                 'strength': '例子具体。', 'next': ['多用连接词'], 'fixes': [{'from': 'I very like', 'to': 'I really like', 'why': 'very 不修饰动词'}]}
+        data = {'question': AR.task(self.c, 1, 'writing', seed=1)[0]['question'], 'request_id': 'assess-atomic-001',
+                'text': 'I very like cooking because I live alone now and it is cheap. ' * 5}
+        with patch.object(AR, 'ASSESS_FIXES_TO_MISTAKES', True), patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')) as model:
+            with patch('skills_service.mistakes_from_changes', side_effect=RuntimeError('write interrupted')):
+                self.assertEqual(AR.judged(self.c, 1, 'writing', data)[1], 502)
+            self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_assess').fetchone()[0], 0)
+            self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_radar WHERE source='assessment:writing'").fetchone()[0], 0)
+            saved, status = AR.judged(self.c, 1, 'writing', data)
+            self.assertEqual(status, 200, saved)
+            self.assertEqual(saved['result']['recorded']['skill'], 'writing')
+            self.assertTrue(AR.judged(self.c, 1, 'writing', data)[0]['replayed'])
+            self.assertEqual(model.call_count, 2)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_assess').fetchone()[0], 1)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_radar WHERE source='assessment:writing'").fetchone()[0], 1)
+        self.assertEqual(self.c.execute("SELECT SUM(count) FROM ai_usage WHERE user_id=1").fetchone()[0], 1)
+
     def test_what_the_writing_test_corrects_goes_to_the_mistake_book(self):
         # 错题本 says errors found in writing are collected; a 写作测评 that found some left it at 共 0 道 (2026-11-27)
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3}, 'strength': '例子具体。', 'next': ['多用连接词'],

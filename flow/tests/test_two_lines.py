@@ -98,6 +98,18 @@ class TwoLinesTests(unittest.TestCase):
             self.assertIn(part, k)
 
     # ---- the answer ----
+    def test_mark_and_skill_event_survive_together_on_retry(self):
+        data = {'pack': PID, 'i': 1, 'lines': self.lines, 'question': QUESTION['question'] + '?',
+                'request_id': self.rid(), 'text': 'I need quiet when I do homework.'}
+        with model(GOOD) as m:
+            with patch('skills_service.log', side_effect=RuntimeError('write interrupted')):
+                self.assertEqual(nx.two_check(self.c, 1, data)[1], 502)
+            self.assertEqual(nx.two_check(self.c, 1, data)[1], 200)
+            self.assertTrue(nx.two_check(self.c, 1, data)[0]['replayed'])
+            self.assertEqual(m.call_count, 2)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='two'").fetchone()[0], 1)
+        self.assertEqual(self.c.execute("SELECT SUM(count) FROM ai_usage WHERE user_id=1").fetchone()[0], 1)
+
     def test_a_typed_answer_is_judged_and_assisted_goes_back_as_it_came(self):
         with model(GOOD):
             r, s = self.check(text='I need quiet when I do homework.', assisted=True)

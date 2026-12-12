@@ -1954,7 +1954,7 @@ def ai_examples(c, uid, data):
     return {'examples': made, 'remaining': result.get('remaining')}, 200
 
 
-def record_use(c, uid, uses, now=None):
+def record_use(c, uid, uses, now=None, commit=True):
     """A studied word used in writing: used correctly counts as a successful review, misused brings it back today."""
     now = now or time.time()
     for u in uses:
@@ -1971,7 +1971,8 @@ def record_use(c, uid, uses, now=None):
             if r['due'] > now:
                 c.execute('UPDATE next_cards SET due=? WHERE id=?', (now, r['id']))
             c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode) VALUES(?,?,?,?,?)', (uid, r['id'], 'misused', now, 'writing'))
-    c.commit()
+    if commit:
+        c.commit()
 
 
 # ---------- 遇见 (单词一根线; word-thread/b2-design.md 第一节和第七节) ----------
