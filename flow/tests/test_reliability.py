@@ -1,9 +1,67 @@
 import unittest,tempfile,sys,json,time,threading,os,base64,io
+import subprocess,sqlite3
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import app,ai_jobs,ai_stream,ai_help_service as help_service,lab_service as lab,coach_service as coach,learning_insights as insights,chat_service
 from test_ai_stream import Reply
+
+class ServiceLockTests(unittest.TestCase):
+ def test_second_server_cannot_recover_live_job_and_restart_releases_lock(self):
+  # Real startup and loopback bind, without background jobs or external services.
+  script="""
+import runpy,threading,http.server,sys,os
+from pathlib import Path
+threading.Thread.start=lambda self:None
+def wait_for_exit(server):
+ Path(os.environ['FLOW_DATA_DIR'],'port').write_text(str(server.server_port))
+ sys.stdin.read()
+http.server.ThreadingHTTPServer.serve_forever=wait_for_exit
+runpy.run_path('app.py',run_name='__main__')
+"""
+  with tempfile.TemporaryDirectory() as tmp:
+   env=dict(os.environ,FLOW_DATA_DIR=tmp,FLOW_HOST='127.0.0.1',FLOW_PORT='0',FLOW_ADMIN_PORT='0',PYTHONIOENCODING='utf-8')
+   cmd=[sys.executable,'-B','-c',script]
+   def launch(*args):
+    return subprocess.run(cmd+list(args),cwd=app.ROOT,env=env,input='',capture_output=True,encoding='utf-8',timeout=20)
+   log=Path(tmp)/'startup.log'
+   with log.open('wb') as output,subprocess.Popen(cmd,cwd=app.ROOT,env=env,stdin=subprocess.PIPE,stdout=output,stderr=output) as first:
+    try:
+     deadline=time.monotonic()+20
+     port=Path(tmp)/'port'
+     while not port.exists() or not port.stat().st_size:
+      if first.poll() is not None or time.monotonic()>deadline:self.fail(log.read_text(encoding='utf-8'))
+      time.sleep(.05)
+     database=Path(tmp)/'flow.sqlite3'
+     c=sqlite3.connect(database)
+     try:
+      c.execute("INSERT INTO users(username,password) VALUES('probe','hash')")
+      c.execute("INSERT INTO lab_jobs(user_id,request_id,status,updated,lease,charged_day) VALUES(1,'live-request-01','pending',?,'live','2026-01-01')",(time.time(),))
+      c.execute("INSERT INTO ai_usage(user_id,day,count) VALUES(1,'2026-01-01',1)")
+      c.commit()
+      env['FLOW_DATA_DIR']=os.path.join(tmp,'alias','..')
+      bound=int(port.read_text())
+      for candidate in (bound,bound+1 if bound<65535 else bound-1):
+       env['FLOW_PORT']=str(candidate)
+       second=launch()
+       self.assertNotEqual(second.returncode,0)
+       self.assertIn('无法获取 Flow 服务锁',second.stderr)
+      env['FLOW_PORT']='0'
+      self.assertIn('没有找到这个账号',launch('--reset-link','missing').stderr)
+      self.assertEqual(c.execute('SELECT count FROM ai_usage WHERE user_id=1').fetchone(),(1,))
+      self.assertEqual(c.execute('SELECT status,lease,charged_day FROM lab_jobs').fetchone(),('pending','live','2026-01-01'))
+     finally:c.close()
+    finally:
+     first.communicate(timeout=20)
+   self.assertEqual(first.returncode,0)
+   restart=launch()
+   self.assertEqual(restart.returncode,0,restart.stderr)
+   c=sqlite3.connect(database)
+   try:
+    self.assertEqual(c.execute('SELECT count FROM ai_usage WHERE user_id=1').fetchone(),(0,))
+    status,lease,day=c.execute('SELECT status,lease,charged_day FROM lab_jobs').fetchone()
+    self.assertEqual((status,day),('failed',None));self.assertNotEqual(lease,'live')
+   finally:c.close()
 
 class ReliabilityTests(unittest.TestCase):
  def setUp(self):

@@ -48,6 +48,27 @@ def ai_model_label():
  return ' '.join(p if any(ch.isdigit() for ch in p) else p.capitalize() for p in raw.split('-') if p)
 def db():
  c=sqlite3.connect(DB,timeout=15); c.row_factory=sqlite3.Row; c.execute('PRAGMA foreign_keys=ON'); return c
+def acquire_service_lock(database):
+ # Keep the same lock file across restarts. Unlinking it can split contenders across inodes.
+ try:
+  resolved=database.resolve()
+  path=resolved.with_name(resolved.name+'.lock')
+  handle=path.open('a+b')
+ except (OSError,RuntimeError) as exc:
+  raise SystemExit(f'无法打开 Flow 服务锁（数据库 {database}）：{exc}') from exc
+ try:
+  if os.name=='nt':
+   import msvcrt
+   handle.seek(0)
+   msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
+  else:
+   import fcntl
+   fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ except OSError as exc:
+  handle.close()
+  raise SystemExit(f'无法获取 Flow 服务锁 {path}，请检查是否已有服务使用同一数据库及锁文件权限：{exc}') from exc
+ return handle
+
 def init():
  with db() as c:
   c.executescript('''PRAGMA journal_mode=WAL;
@@ -938,9 +959,12 @@ class Handler(BaseHTTPRequestHandler):
     out,status=tutor_chat(c,u['id'],data);return self.send(out,status)
   self.send({'error':'接口不存在'},404)
 if __name__=='__main__':
- init();parser=argparse.ArgumentParser();parser.add_argument('--create-admin',action='store_true')
+ parser=argparse.ArgumentParser();parser.add_argument('--create-admin',action='store_true')
  parser.add_argument('--reset-link',metavar='用户名或邮箱',help='给忘了密码、又没绑定邮箱的账号生成一次性重设链接（24 小时内有效）')
  args=parser.parse_args()
+ # Hold the descriptor for the lifetime of the server, before any schema or recovery writes.
+ if not (args.reset_link or args.create_admin):service_lock=acquire_service_lock(DB)
+ init()
  if args.reset_link:
   with db() as c:body,status=account.admin_link(c,args.reset_link)
   if status!=200:raise SystemExit(body['error'])
