@@ -108,10 +108,11 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
 @media (min-height:461px) and (max-width:599px){
   body.wreview .review-term .wordbig:not(.phrase){font-size:clamp(40px,11vw,48px)}
 }
-/* Short landscape phones: keep the header in one row and room for the first sense. */
-@media (orientation:landscape) and (min-width:480px) and (max-height:460px){
+/* Single-column split windows can be as short as a landscape phone. */
+@media (max-height:460px),(max-width:519px) and (max-height:540px){
+  body.wreview .rhead+.review{margin-top:0}
   body.wreview .review:not(.q):not(.vtest){gap:6px;padding-top:6px}
-  body.wreview .review:not(.q):not(.vtest) .choice button{min-height:48px}
+  body.wreview .review:not(.q):not(.vtest) .choice button{min-height:48px;padding-block:3px;line-height:1.15}
   body.wreview .review:not(.q)>.ractions{gap:5px;padding-top:11px}
   body.wreview .review.open-card>.ractions{background:linear-gradient(transparent,var(--bg) 11px)}
   .review .review-term{display:flex;align-items:center;justify-content:center;gap:16px;min-width:0}
@@ -124,4 +125,25 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
   .review .review-term{gap:6px}
   .review-term .wordbig{flex:none;max-width:72%}
   .review-term .ph{font-size:min(1em,16px);line-height:1.2;word-break:break-all}
+}
+
+/* Below the paired layout, put feedback next to the picture. No empty slot
+   on cards without an image. Let a long pronunciation use a separate line. */
+@media (max-width:479px) and (max-height:540px),(max-width:519px) and (min-height:461px) and (max-height:540px){
+  .review .review-term{flex-wrap:wrap;gap:0 8px}
+  .review-term .wordbig{max-width:100%}
+  body.wreview .review.open-card:not(.q)>.wpic{
+    flex-direction:row;align-items:center;gap:10px;width:max-content;max-width:100%
+  }
+  body.wreview .review.open-card>.wpic .wpic-box{
+    flex:none;width:clamp(52px,calc(100vh - 270px),24vh);width:clamp(52px,calc(100dvh - 270px),24dvh)
+  }
+  body.wreview .review.open-card>.wpic figcaption{width:112px;justify-content:center}
+}
+@media (max-width:479px) and (max-height:360px){
+  body.wreview main{padding-top:calc(6px + var(--sat))}
+  body.wreview .review-term .wordbig:not(.phrase){font-size:30px}
+}
+@media (min-width:960px) and (max-height:360px){
+  body.wreview .review:not(.vtest) .review-term .wordbig:not(.phrase){font-size:32px}
 }
