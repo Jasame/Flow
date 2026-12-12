@@ -12,8 +12,8 @@ SRC = PUBLIC / 'src/next'
 HTML = (PUBLIC / 'next.html').read_text()
 CSS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.css')))
 JS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')) if f.name != '99-boot.js') + """
-S.user={id:7,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user}};
-window.captureDraft = submittedDraft;
+S.user={id:window.fixtureId || 7,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user}};
+window.captureDraft = submittedDraft; window.logoutDrafts = draftClearAll;
 window.changeOwner = () => {S.user={...S.user,id:8}};
 DATA.ok(); SPLASH.done(); route();
 })();"""
@@ -125,20 +125,108 @@ class Journey(unittest.TestCase):
     def test_cold_network_failure(self):
         self.cold(None)
 
+    def second_account(self):
+        tab = self.context.new_page()
+        tab.add_init_script('window.fixtureId=8')
+        tab.goto('https://flow.invalid/#/import')
+        return tab
+
+    def test_separate_tabs(self):
+        self.open('import')
+        first = self.page.locator('#impF textarea')
+        first.fill('first')
+        tab = self.second_account()
+        second = tab.locator('#impF textarea')
+        expect(second).to_have_value('')
+        second.fill('second')
+        first.fill('first edited')
+        tab.reload()
+        expect(second).to_have_value('second', timeout=1000)
+        self.page.reload()
+        expect(first).to_have_value('first edited')
+
+    def test_upgrade_by_owner_and_expiry(self):
+        self.page.add_init_script("""if (!sessionStorage.seeded) {
+          sessionStorage.seeded = '1';
+          const put = (k, who, v, age=0) => localStorage.setItem('flow-next-draft-box-' + k,
+            JSON.stringify({who, v, at:Date.now()-age*86400000}, null, 2));
+          put('import', 'u8', 'other');
+          put('words-import', 'u7', 'old', 2);
+          put('u7:words-import', 'u7', 'new');
+          put('stale', 'u7', 'expired', 15);
+          put('u8:stale', 'u8', 'expired', 15);
+          localStorage.setItem('flow-next-draft-box-iw-clock-test', JSON.stringify({who:'u7',at:Date.now(),s:33}));
+        }""")
+        self.open('import')
+        first = self.page.locator('#impF textarea')
+        expect(first).to_have_value('')
+        first.fill('mine')
+        records = self.page.evaluate("""() => Object.fromEntries(Object.keys(localStorage)
+          .filter(k=>k.startsWith('flow-next-draft-box-')).map(k=>{
+            const d=JSON.parse(localStorage[k]); return [k.split('box-')[1], d.v || d.s];
+          }))""")
+        self.assertEqual(records, {'u7:import':'mine', 'u8:import':'other',
+                                   'u7:words-import':'new', 'u7:iw-clock-test':33})
+        expect(self.second_account().locator('#impF textarea')).to_have_value('other')
+        self.page.evaluate('logoutDrafts()')
+        self.assertFalse(self.page.evaluate("Object.keys(localStorage).some(k=>k.startsWith('flow-next-draft-'))"))
+
+    def test_guest_goes_to_first_signin_even_on_other_page(self):
+        self.page.add_init_script("""if (!sessionStorage.seeded) {
+          sessionStorage.seeded = '1';
+          for (const k of ['import','guest:words-import'])
+            localStorage.setItem('flow-next-draft-box-' + k, JSON.stringify({who:'guest',at:Date.now(),v:'guest work'}));
+        }""")
+        self.open('cards')
+        self.page.wait_for_selector('#imp')
+        expect(self.second_account().locator('#impF textarea')).to_have_value('')
+        self.key = 'flow-next-draft-box-u7:words-import'
+        self.assertEqual(self.draft(), 'guest work')
+        self.open('import')
+        expect(self.page.locator('#impF textarea')).to_have_value('guest work')
+
+    def test_interrupted_guest_move_stays_with_first_signin(self):
+        self.page.add_init_script("""if (!sessionStorage.seeded) {
+          sessionStorage.seeded = '1';
+          localStorage.setItem('flow-next-draft-box-guest:import', JSON.stringify({who:'guest',at:Date.now(),v:'recover'}));
+          const write = Storage.prototype.setItem;
+          Storage.prototype.setItem = function(k, v) {
+            if (k === 'flow-next-draft-box-u7:import') throw Error('full');
+            return write.call(this, k, v);
+          };
+        }""")
+        self.open('cards')
+        self.page.wait_for_selector('#imp')
+        expect(self.second_account().locator('#impF textarea')).to_have_value('')
+        self.open('import')
+        expect(self.page.locator('#impF textarea')).to_have_value('recover')
+
+    def test_failed_upgrade_keeps_original(self):
+        self.page.add_init_script("""if (!sessionStorage.seeded) {
+          sessionStorage.seeded = '1';
+          localStorage.setItem('flow-next-draft-box-import', JSON.stringify({who:'u7',at:Date.now(),v:'recover'}));
+          Storage.prototype.setItem = () => { throw Error('full') };
+        }""")
+        self.open('import')
+        self.key = 'flow-next-draft-box-import'
+        self.assertEqual(self.draft(), 'recover')
+        self.page.reload()
+        expect(self.page.locator('#impF textarea')).to_have_value('recover')
+
     def test_old_field_cannot_write_as_new_user(self):
         self.open('import')
         field = self.page.locator('#impF textarea')
         field.fill('original')
         self.page.evaluate('changeOwner()')
         field.fill('original plus edit')
-        self.key = 'flow-next-draft-box-import'
+        self.key = 'flow-next-draft-box-u7:import'
         self.assertEqual(self.draft(), 'original')
 
     def send(self, words):
         self.open('cards' if words else 'import')
         if words:
             self.page.click('#imp')
-        self.key = 'flow-next-draft-box-' + ('words-import' if words else 'import')
+        self.key = 'flow-next-draft-box-u7:' + ('words-import' if words else 'import')
         self.field = self.page.locator('#impText' if words else '#impF textarea')
         self.go = self.page.locator('#impGo' if words else '#impF [type=submit]')
         self.field.fill('book' if words else 'A sample article. ' * 20)
@@ -174,7 +262,7 @@ class Journey(unittest.TestCase):
         field = self.page.locator('#impF textarea')
         field.fill('timer')
         result = field.evaluate("""t => {
-          const key = 'flow-next-draft-box-import', clear = captureDraft(t);
+          const key = 'flow-next-draft-box-u7:import', clear = captureDraft(t);
           const saved = localStorage.getItem(key), remove = Storage.prototype.removeItem, read = Storage.prototype.getItem;
           const results = [];
           Storage.prototype.removeItem = () => {};
@@ -256,6 +344,7 @@ class Journey(unittest.TestCase):
         # Leave the old request and its original textarea untouched. The next account
         # writes into a newly mounted form with the same draft key.
         self.page.evaluate('changeOwner()')
+        self.key = self.key.replace('u7:', 'u8:')
         self.field.evaluate('''old => {
             const fresh = old.cloneNode(false);
             fresh.value = '';

@@ -5,10 +5,11 @@
   // A draft belongs to the account that wrote it and is only given back to it (one written before signing in goes to
   // whoever signs in: write first, then 「登录后 AI 会…」);
   // signing out clears every draft on the device (snapClear, 05-data.js), so the next person on a shared computer
-  // finds none. A draft not touched for 14 days is dropped. The essay and the model sentence (24-study-output.js) keep
-  // their own drafts as before; signing out clears those too.
+  // finds none. A draft not touched for 14 days is dropped.
   const DRAFT_PRE = 'flow-next-draft-box-', DRAFT_DAYS = 14;
-  const draftSlot = k => DRAFT_PRE + k;
+  // Keep the owner in both the key and the record. Another tab may still be editing as the previous user.
+  const draftSlot = (k, owner = snapOwner()) => DRAFT_PRE + owner + ':' + k;
+  const draftExpired = d => !d || !Number.isFinite(d.at) || Date.now() - d.at > DRAFT_DAYS * 864e5;
   const draftHash = s => { let h = 5381; for (const ch of String(s)) h = (h * 33 + ch.charCodeAt(0)) >>> 0; return h.toString(36); };  // a key for a long question
   const draftNotes = k => document.querySelectorAll(`.draft-note[data-for="${CSS.escape(k)}"]`);
   function draftDone(k) { save(draftSlot(k), null); draftNotes(k).forEach(n => n.remove()); }
@@ -49,8 +50,8 @@
     t.dataset.draftFilled = '1';
     const k = t.dataset.draft, d = load(draftSlot(k));
     if (!d || !d.v) return;
-    // written by someone else on this device: never shown (written before signing in: given to the account signed in now)
-    if ((d.who !== snapOwner() && d.who !== 'guest') || Date.now() - (d.at || 0) > DRAFT_DAYS * 864e5) { save(draftSlot(k), null); return; }
+    if (d.who !== snapOwner()) return;
+    if (draftExpired(d)) { save(draftSlot(k), null); return; }
     t.value = d.v;
     t.dispatchEvent(new Event('input', { bubbles: true }));
     const note = document.createElement('p');
@@ -68,20 +69,58 @@
     restored();
     t.insertAdjacentElement('afterend', note);
   }
+  // Upgrade unscoped records by their saved owner, including the IELTS clock (no text field).
+  // On sign-in, move all guest records together even when the first page has no editors.
+  function draftSweep(claim) {
+    try {
+      for (const slot of Object.keys(localStorage)) {
+        if (!slot.startsWith(DRAFT_PRE)) continue;
+        const name = slot.slice(DRAFT_PRE.length), scope = name.match(/^(guest|u[0-9]+):/);
+        if (claim && scope && scope[1] !== 'guest') continue;
+        let raw = localStorage.getItem(slot), d;
+        try { d = JSON.parse(raw); } catch (e) { /* malformed draft */ }
+        // Older material drafts used flow-next-draft-<id> and stored a plain string.
+        if (!scope && typeof d === 'string') continue;
+        if (draftExpired(d)) {
+          if (localStorage.getItem(slot) === raw) localStorage.removeItem(slot);
+          continue;
+        }
+        if (!/^(guest|u[0-9]+)$/.test(d.who)) continue;
+        const key = scope ? name.slice(scope[0].length) : name;
+        if (scope && scope[1] !== 'guest') continue;
+        if (claim && d.who === 'guest') {
+          // Bind before copying. If storage fills up, a later login must not inherit this draft.
+          if (localStorage.getItem(slot) !== raw) continue;
+          d.who = claim;
+          save(slot, d);
+          raw = JSON.stringify(d);
+        }
+        const dest = draftSlot(key, d.who);
+        if (dest === slot) continue;
+        if (localStorage.getItem(slot) !== raw) continue;
+        const current = load(dest);
+        if (draftExpired(current) || current.who !== d.who || current.at < d.at) {
+          save(dest, d);
+          if (localStorage.getItem(dest) !== JSON.stringify(d)) continue;
+        }
+        if (localStorage.getItem(slot) === raw) localStorage.removeItem(slot);
+      }
+    } catch (e) { /* private mode */ }
+  }
+  draftSweep();
+  let draftSession;
+  function claimGuestDrafts() {
+    const owner = S.csrf && S.user ? snapOwner() : null;
+    if (draftSession === owner) return;
+    draftSession = owner;
+    if (owner) draftSweep(owner);
+  }
+  DATA.ready.then(claimGuestDrafts);
   new MutationObserver(ms => {
+    claimGuestDrafts();
     for (const m of ms) for (const n of m.addedNodes) {
       if (n.nodeType !== 1) continue;
       if (n.matches('textarea[data-draft]')) draftFill(n);
       else if (n.firstElementChild) n.querySelectorAll('textarea[data-draft]').forEach(draftFill);
     }
   }).observe(document.body, { childList: true, subtree: true });
-  (function draftSweep() {  // old drafts, once per start
-    try {
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const k = localStorage.key(i);
-        if (!k || !k.startsWith(DRAFT_PRE)) continue;
-        const d = load(k);
-        if (!d || Date.now() - (d.at || 0) > DRAFT_DAYS * 864e5) localStorage.removeItem(k);
-      }
-    } catch (e) { /* private mode */ }
-  })();
