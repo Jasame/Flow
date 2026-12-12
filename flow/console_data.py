@@ -296,7 +296,7 @@ def ai_people(c):
     items = [{**r, 'voice': voice(r['user_id']), 'username': names[r['user_id']][1], 'staff': bool(names[r['user_id']][2]), 'teacher': names[r['user_id']][3] == 'teacher'}
              for r in rows if r['user_id'] in names]
     status = tts_service.site_status(c, day, {env: limits[key] for env, key in console_ops.TTS_KEYS.items()})
-    return {'items': items, 'tts': limits, 'voice_status': status, 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
+    return {'items': items, 'lookup': console_ops.lookup_limits(), 'tts': limits, 'voice_status': status, 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
             'factor': [ai_quota.FACTOR_MIN, ai_quota.FACTOR_MAX], 'reason_max': ai_quota.REASON_MAX,
             'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按 UTC 日算（北京时间早上 8 点换日）。'}
 

@@ -184,6 +184,7 @@ def limits():
         out[key + '_source'] = 'console' if limit_override(env) is not None else 'server'
         out[key + '_server'] = server_limit(env)
     out['tts'] = tts_limits()
+    out['lookup'] = lookup_limits()
     return out
 
 
@@ -201,6 +202,23 @@ def tts_limits():
     return out
 
 
+LOOKUP_KEYS = {'FLOW_LOOKUP_USER_DAY': 'lookup_user', 'FLOW_LOOKUP_SITE_DAY': 'lookup_site',
+               'FLOW_SENSE_USER_DAY': 'sense_user', 'FLOW_SENSE_SITE_DAY': 'sense_site'}
+
+
+def lookup_limits():
+    """The four independent AI dictionary ceilings. Zero stops new calls, cached answers remain available."""
+    import word_lookup as wl
+    defaults = {'lookup_user': wl.USER_DAY, 'lookup_site': wl.SITE_DAY,
+                'sense_user': wl.SENSE_USER_DAY, 'sense_site': wl.SENSE_SITE_DAY}
+    out = {}
+    for name, key in LOOKUP_KEYS.items():
+        v = limit_override(name)
+        out[key] = v if v is not None else defaults[key]
+        out[key + '_source'] = 'console' if v is not None else 'server'
+    return out
+
+
 def set_limits(data, by):
     new = {k: v for k, v in settings().items()}
     for env, key in TTS_KEYS.items():
@@ -213,7 +231,7 @@ def set_limits(data, by):
             new[env] = v
         else:
             return {'error': f'AI 朗读额度请填 0–{top} 的整数（留空表示用服务器配置）'}, 400
-    for env, key in LIMIT_KEYS.items():
+    for env, key in {**LIMIT_KEYS, **LOOKUP_KEYS}.items():
         if key not in data:
             continue
         v = data[key]
@@ -221,9 +239,12 @@ def set_limits(data, by):
             new.pop(env, None)
         elif type(v) is int and 0 <= v <= 1_000_000:
             new[env] = v
+        elif env in LOOKUP_KEYS:
+            return {'error': '查词额度请填 0–1000000 的整数（0 停止新生成，留空恢复默认）'}, 400
         else:
             return {'error': '额度请填 0–1000000 的整数（0 表示不限，留空表示用服务器配置）'}, 400
-    save_settings({k: new.get(k) for k in (*LIMIT_KEYS, *TTS_KEYS)}, by, drop_none=True)
+    keys = {**LIMIT_KEYS, **TTS_KEYS, **LOOKUP_KEYS}
+    save_settings({env: new.get(env) for env, key in keys.items() if key in data}, by, drop_none=True)
     return {'ok': True, **limits()}, 200
 
 
@@ -411,7 +432,10 @@ def limits_text(lim):
     t = lim.get('tts') or {}
     voice = (f" · AI 朗读每账号 {t['tts_user_chars']} 字符、全站 {t['tts_site_chars']}、导入每账号 {t['tts_import_chars']}、"
              f"导入最多用到全站 {t['tts_import_percent']}%、提前生成 {t['tts_prewarm_chars']} 字符") if t else ''
-    return f"每账号 {show(lim['user_limit'])} · 全站 {show(lim['site_limit'])}" + voice
+    q = lim.get('lookup') or {}
+    lookup = (f" · AI 查词每账号 {q['lookup_user']} 次、全站 {q['lookup_site']} 次"
+              f" · 语境释义每账号 {q['sense_user']} 次、全站 {q['sense_site']} 次") if q else ''
+    return f"每账号 {show(lim['user_limit'])} · 全站 {show(lim['site_limit'])}" + voice + lookup
 
 
 # ---------- 例句预生成 (fill_examples.py) ----------

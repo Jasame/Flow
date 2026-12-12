@@ -15,6 +15,7 @@ import json
 import re
 import time
 
+import console_ops
 import next_service as nx
 import vocab_service as vs
 
@@ -354,7 +355,8 @@ def explain(c, uid, data, now=None):
     c.execute('DELETE FROM next_lookup_ai_use WHERE day<?', (_day(now - 3 * 86400),))
     mine = (c.execute('SELECT n FROM next_lookup_ai_use WHERE user_id=? AND day=?', (uid, day)).fetchone() or [0])[0]
     site = c.execute('SELECT COALESCE(SUM(n), 0) FROM next_lookup_ai_use WHERE day=?', (day,)).fetchone()[0]
-    if mine >= USER_DAY or site >= SITE_DAY:
+    caps = console_ops.lookup_limits()
+    if mine >= caps['lookup_user'] or site >= caps['lookup_site']:
         c.rollback()
         return {'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}, 429
     problem, charged_day = reserve_with_day(c, uid, TASK)
@@ -368,13 +370,15 @@ def explain(c, uid, data, now=None):
         with __import__('ai_routes').task(TASK):
             reply, _ = request_model(messages(q, en))
         got = checked(parse(reply), q, en)
-    except Exception:  # noqa: BLE001 - no answer: nothing charged
+    except Exception:
+        got, error = None, 'AI 这会儿解释不了，稍后再试'
+    else:
+        error = 'AI 这次的解释没通过检查，没有显示'
+    if not got:  # No answer displayed: refund both clocks, including the task breakdown.
         __import__('ai_quota').give_back(c, uid, TASK, charged_day)
         c.execute('UPDATE next_lookup_ai_use SET n=MAX(0, n-1) WHERE user_id=? AND day=?', (uid, day))
         c.commit()
-        return {'error': 'AI 这会儿解释不了，稍后再试'}, 502
-    if not got:
-        return {'error': 'AI 这次的解释没通过检查，没有显示'}, 502
+        return {'error': error}, 502
     if got['known']:
         c.execute('INSERT OR IGNORE INTO next_lookup_ai(key, q, lang, data, created) VALUES(?,?,?,?,?)',
                   (key(q, lg), q, lg, json.dumps(got, ensure_ascii=False), now))
@@ -538,7 +542,8 @@ def sense(c, uid, data, now=None):
     c.execute('BEGIN IMMEDIATE')
     mine = (c.execute('SELECT n FROM next_lookup_sense_use WHERE user_id=? AND day=?', (uid, day)).fetchone() or [0])[0]
     site = c.execute('SELECT COALESCE(SUM(n), 0) FROM next_lookup_sense_use WHERE day=?', (day,)).fetchone()[0]
-    if mine >= SENSE_USER_DAY or site >= SENSE_SITE_DAY:
+    caps = console_ops.lookup_limits()
+    if mine >= caps['sense_user'] or site >= caps['sense_site']:
         c.rollback()
         return {'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}, 429
     problem, charged_day = reserve_with_day(c, uid, SENSE_TASK)
