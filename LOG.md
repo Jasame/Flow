@@ -2486,3 +2486,10 @@
   - #813 情景对话录音：正式版也先转写再由文字模型回答，Omni 只作备用（AI）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48912173057
+
+### b304 · 2026-12-12 09:39
+- main `8a9b84e`，构建 `e088997`
+- 新合并的 PR（自 b303 起）：
+  - #136 ui_test：没有录音的今日好句只用服务端声音、等的时候有提示（测试）
+- 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48914171086
