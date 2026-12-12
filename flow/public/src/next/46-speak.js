@@ -67,7 +67,9 @@
       busy(true);
       try {
         const req = { scenario: sid, history: hist, request_id: (lastRid = rid('sp')), ...body };
-        return (on && !body.end ? await requestStream('/api/next/dialog', req, on) : await api('/api/next/dialog', req)).result;
+        const response = on && !body.end ? await requestStream('/api/next/dialog', req, on) : await api('/api/next/dialog', req);
+        if (on && response.replayed) on('replay', response.replay_audio || []);
+        return response.result;
       }
       catch (e) { toast(e.message); return null; } finally { busy(false); }
     }
@@ -140,13 +142,17 @@
         if (live.playing) return;
         const u = live.urls[live.next], i = live.next, text = live.texts[i];
         // a sentence the server had not made when the result came (no audio event: it waits at most 12 s) is asked for the usual way
-        if (!u && live.done && text) { live.next++; live.playing = true; live.sounded = true; SV.say(text, () => { live.playing = false; pump(); }, { voice: live.voice, title: '语流 · 口语情景', onstart: i === 0 ? () => waitSent(performance.now() - t0, true) : null }); return; }
+        if (!u && live.done && !live.replayed && text) { live.next++; live.playing = true; live.sounded = true; SV.say(text, () => { live.playing = false; pump(); }, { voice: live.voice, title: '语流 · 口语情景', onstart: i === 0 ? () => waitSent(performance.now() - t0, true) : null }); return; }
         if (!u) return;
         live.next++; live.playing = true; live.sounded = true;
         SV.playUrl(u, text || '', () => { live.playing = false; pump(); }, { title: '语流 · 口语情景', onstart: i === 0 ? () => waitSent(performance.now() - t0, true) : null });
       };
       const on = (name, d) => {
-        if (name === 'heard' && blob && !live.me && d.text) { w.done(); live.me = bubble('me', d.text); w = waiting(false); live.me.after(w.el); }
+        if (name === 'replay') {
+          live.replayed = true;
+          // A broken stream may already have played some clips. Keep the cursor.
+          d.forEach((clip, i) => { live.texts[i] = clip.text; live.urls[i] = clip.url; });
+        } else if (name === 'heard' && blob && !live.me && d.text) { w.done(); live.me = bubble('me', d.text); w = waiting(false); live.me.after(w.el); }
         else if (name === 'sentence' && typeof d.text === 'string') {
           if (live.firstAt == null) live.firstAt = performance.now() - t0;
           live.texts[d.i || 0] = d.text;
@@ -177,7 +183,8 @@
       // the voice: the sentences the stream gave are playing (or played); otherwise now, as before
       live.done = true; live.voice = r.voice;
       if (live.texts.some(Boolean) && SV.on() && r.voice) pump();  // sentences came by stream: the ones still without a sound follow the others
-      else if (!live.sounded && !live.urls.length && !speakReply(r.reply, r.voice, () => waitSent(performance.now() - t0, true))) waitSent(null, false);
+      else if (live.replayed && !live.sounded) waitSent(null, false);
+      else if (!live.replayed && !live.sounded && !live.urls.length && !speakReply(r.reply, r.voice, () => waitSent(performance.now() - t0, true))) waitSent(null, false);
       const hint = view.querySelector('#dlgHint');
       hint.innerHTML = (r.hint ? esc('提示：' + r.hint) + zhEn('', ' ') : '') + (r.say ? `<span class="say-line">${r.hint ? '可以说' : '提示：可以说'} <b lang="en" translate="no">${esc(r.say)}</b>${sayIcon('id="dlgSay"', '朗读这句')}</span>` : '');
       const sb = hint.querySelector('#dlgSay'); if (sb) sb.onclick = () => TTS.say(r.say);

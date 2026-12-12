@@ -261,6 +261,9 @@ class DialogStream(unittest.TestCase):
             check_usage()
             plain = json.loads(self.turn(rid, accept=None)[2])
             self.assertTrue(plain['replayed'])
+            self.assertEqual([clip['url'] for clip in plain['replay_audio']], [urls[0], urls[1]])
+            with patch.object(ts, 'file', return_value=None):
+                self.assertEqual(json.loads(self.turn(rid, accept=None)[2])['replay_audio'], [])
             self.assertEqual(plain['result'], first[-1][1]['result'])
             check_usage()
             replay = self.events(self.turn(rid)[2])

@@ -332,8 +332,14 @@ def dialog(c, uid, data):
         reply = result['result'].get('reply')
         if result.get('replayed'):
             # A whole reply has a different cache key from its streamed sentences. Never bill a replay for it.
-            if turn and reply:
-                turn.replay_audio(reply)
+            if reply:
+                clips = _Turn.cached_audio(reply, voice)
+                if turn:
+                    for i, clip in enumerate(clips):
+                        turn.emit('sentence', {'i': i, 'text': clip['text']})
+                        turn.emit('audio', {'i': i, 'url': clip['url']})
+                else:
+                    result = {**result, 'replay_audio': clips}
         elif not (turn and turn.sent):
             _say_soon(uid, reply, voice)
         if sc:
@@ -444,21 +450,20 @@ class _Turn:
         if closed and self.sent:
             self.locked = True  # the reply is written: nothing more to say
 
-    def replay_audio(self, reply):
-        """Reuse a complete set of sentence URLs so the page need not request the whole line again."""
+    @staticmethod
+    def cached_audio(reply, voice):
+        """Return a complete set of cached clips, never start synthesis on replay."""
         ts = __import__('tts_service')
-        if not ts.enabled() or self.voice not in ts.VOICES:
-            return
+        if not ts.enabled() or voice not in ts.VOICES:
+            return []
         pieces = sentences(reply, whole=True)
-        names = [ts.name_of(text, self.voice) for text in pieces]
+        names = [ts.name_of(text, voice) for text in pieces]
         try:
-            if not all(ts.file(self.voice, name) for name in names):
-                return  # keep the normal result-only playback fallback
+            if not all(ts.file(voice, name) for name in names):
+                return []
         except OSError:
-            return  # unavailable audio must not hide a completed answer
-        for i, (text, name) in enumerate(zip(pieces, names)):
-            self.emit('sentence', {'i': i, 'text': text})
-            self.emit('audio', {'i': i, 'url': ts.url(self.voice, name)})
+            return []
+        return [{'text': text, 'url': ts.url(voice, name)} for text, name in zip(pieces, names)]
 
     def say(self, i, text):
         ts = __import__('tts_service')
