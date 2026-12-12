@@ -1,3 +1,20 @@
+# Flow 学习主线
+
+当前功能与目录见 [NEXT.md](NEXT.md)。从 r20 起，经典版前端和专用测试已[归档](../archive/classic/README.md)。下方的旧版说明保留供历史版本查阅，当前检查按本节执行。
+
+在仓库根目录运行以下命令，先生成主站脚本和样式，再运行学习网站测试。
+
+```bash
+python3 tools/build_front.py
+python3 tools/build_front.py --check
+python3 tools/check_compat.py
+(cd flow && python3 -m unittest discover -s tests -v)
+```
+
+主站入口为 `flow/public/next.html`。修改 `flow/public/src/next/` 的分片后重新构建，生成的 `next.js` 和 `next.css` 不提交。安装 Node.js 后，构建脚本还会对生成的脚本做语法检查。归档路由回归见 `flow/tests/test_api_gate.py` 和 `flow/tests/test_admin_roles.py`。
+
+---
+
 # Flow 3.0 · 有依据的个性化学习
 
 修改方案、实现范围与后续验收见 [LEARNING-REDESIGN.md](LEARNING-REDESIGN.md)，部署见 [UPGRADE.md](UPGRADE.md)。
@@ -165,16 +182,7 @@ PY
 
 - `app.py`：HTTP 接口、认证、判题、推荐和可选 AI。
 - `seed.py`：首次启动的教学内容和题目；已有数据库不会因修改此文件而自动更新。
-- `public/`：无需构建的界面源码。
-- `tests/test_flow.py`：隔离临时数据库中的接口测试。
+- 经典版界面与专用测试已移至 `archive/classic/`，当前主站的源码和检查步骤见本文开头。
 - `flow.service`、`flow.env.example`、`nginx-location.conf`：部署配置。
 
 本版采用最近最多 10 次作答的正确率作为知识点掌握度，结合教学前置关系推荐学习内容。重复题会影响该指标，它不代表经统计验证的真实能力。v0.7 提供四项主导航、36 篇分级语料、收藏检索、笔记与反馈恢复，以及听说读写主题训练、可选录音提交 Gemini 分析、原稿复练、语境词汇本，并保留此前综合训练、可选 AI 写作反馈、本机口语回听、经验证的邮箱找回与题库审核，详见 UPGRADE.md。尚不包含 DKT、语音评分、教学知识点正文在线编辑及大规模并发支持。适用受控小规模试用，扩大公开运营前需增加更完善的账号滥用防护、可观测性、内容审核流程并进行负载测试。
-
-运行检查：
-
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-如机器有 Node.js，可附加执行 `node --check public/app.js`；运行网站本身不需要 Node.js。
