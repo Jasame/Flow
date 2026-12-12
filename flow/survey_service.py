@@ -233,7 +233,7 @@ def _rows(c, include_hidden=False, sid=None):
             for r in c.execute(sql + ' ORDER BY id DESC', (pick(sid),))]
 
 
-def summary(c, filters=None, sid=None):
+def summary(c, filters=None, sid=None, *, include_samples=False):
     sid = pick(sid)
     filters = {k: v for k, v in (filters or {}).items() if v}
     rows = [r for r in _rows(c, sid=sid) if all(r['answers'].get(k) == v for k, v in filters.items())]
@@ -255,8 +255,10 @@ def summary(c, filters=None, sid=None):
                 scores = [a[row] for a in answered if row in a]
                 dist = [scores.count(s) for s in range(1, q['scale'] + 1)]
                 item['rows'].append({'label': row, 'average': round(sum(scores) / len(scores), 2) if scores else None, 'distribution': dist})
-        else:
+        elif include_samples:
             item['samples'] = [{'id': r['id'], 'day': r['day'], 'text': r['answers'][q['id']]} for r in rows if q['id'] in r['answers']][:50]
+        else:
+            item['samples'] = []  # older dashboards expect this field even when restricted
         out.append(item)
     days = {}
     for r in rows:

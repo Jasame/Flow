@@ -835,7 +835,7 @@ class AdminHandler(BaseHTTPRequestHandler):
                     return self._send(__import__('feedback_service').listing(c, one('status', 'new'), int(one('page', '1') or 1)))
                 if path == '/feedback/image':
                     # a screenshot learners sent with a report: administrators only, never cached
-                    got = __import__('feedback_service').image(one('id'), one('n'))
+                    got = __import__('feedback_service').image(c, one('id'), one('n'))
                     if not got:
                         return self._send({'error': '没有这张截图'}, 404)
                     return self._send(None, body=got[0], mime=got[1])
@@ -867,7 +867,7 @@ class AdminHandler(BaseHTTPRequestHandler):
                     return self._send(survey.definition(sid))
                 if path == '/survey/summary':
                     filters = {k: one(k) for k in ('role', 'level', 'flow')} if sid == survey.SURVEY_ID else {}
-                    return self._send(survey.summary(c, filters, sid))
+                    return self._send(survey.summary(c, filters, sid, include_samples=op['role'] == 'admin'))
                 if path == '/survey/responses':
                     return self._send(survey.responses(c, int(one('page', '1') or 1), 20, one('q')[:100], sid))
                 if path == '/survey/export.csv':

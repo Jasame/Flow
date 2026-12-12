@@ -43,7 +43,7 @@ class LearnerModelTests(unittest.TestCase):
         self.assertEqual((card['kind'], card['skill']), ('question', 'reading'))
         item = vs.queue(self.c, 1, part='other')['items'][0]  # a mistake: 其他复习 (练习 → 复习), not the word queue
         self.assertEqual(item['mode'], 'question'); self.assertEqual(item['extra']['answer'], q['answer'])
-        nx.check(self.c, 1, {'pack': PID, 'index': 0, 'choice': wrong})  # the same mistake again: still one card
+        nx.check(self.c, 1, {'pack': PID, 'round_id': 'retry', 'index': 0, 'choice': wrong})  # the same mistake again: still one card
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake'").fetchone()[0], 1)
         self.assertEqual(sk.ability(self.c, 1)['skills'][3]['count'], 2)
 
@@ -81,6 +81,51 @@ class LearnerModelTests(unittest.TestCase):
         item = next(i for i in vs.queue(self.c, 1, part='other')['items'] if i['id'] == card['id'])
         self.assertEqual(item['mode'], 'fix'); self.assertEqual(item['extra']['from'], 'would catch'); self.assertEqual(item['node']['id'], 'subjunctive-past')
         self.assertEqual(self.c.execute("SELECT skill, kind FROM next_skill_events").fetchone()[:], ('writing', 'rewrite'))
+
+    def test_recording_replay_requires_same_audio(self):
+        import ai_quota
+        other = {**AUDIO, 'data': base64.b64encode(base64.b64decode(AUDIO['data'])[:-1] + b'x').decode()}
+        cases = [('retell', {'pack': PID}),
+                 ('dialog', {'pack': PID, 'history': [{'role': 'ai', 'text': 'What do you like?'}]}),
+                 ('ielts', {'step': 'answer', 'topic': 'mornings', 'q': 0}),
+                 ('ielts', {'step': 'part2', 'card': 'skill', 'seconds': 95})]
+        reply = {'heard': 'I like music.', 'reply': 'Me too.', 'transcript': 'I like music.',
+                 'points': [{'point': 'music', 'covered': True}], 'bands': dict.fromkeys(('fc', 'lr', 'gra', 'p'), 6)}
+        for route, fields in cases:
+            with self.subTest(route=route, step=fields.get('step')), ai(reply) as model, patch.object(out, '_say_soon'):
+                path = '/api/next/' + route
+                data = dict(fields, request_id=self.rid(), audio=AUDIO)
+                before = ai_quota.used(self.c, 1)
+                first, status = nx.post(self.c, 1, path, data)
+                self.assertEqual(status, 200, first)
+                replay, status = nx.post(self.c, 1, path, data)
+                self.assertEqual(status, 200)
+                self.assertTrue(replay['replayed'])
+                self.assertEqual(replay['result'], first['result'])
+                conflict, status = nx.post(self.c, 1, path, dict(data, audio=other))
+                self.assertEqual(status, 409)
+                self.assertNotIn('result', conflict)
+                self.assertEqual(model.call_count, 1)
+                self.assertEqual(ai_quota.used(self.c, 1), before + 1)
+                self.assertEqual(nx.post(self.c, 1, path, dict(data, audio=other, request_id=self.rid()))[1], 200)
+                self.assertEqual(model.call_count, 2)
+
+    def test_legacy_audio_history_readable_but_not_replayed(self):
+        import ai_quota, history_service as hs, lab_service as lab
+        data = {'pack': PID, 'request_id': self.rid(), 'audio': AUDIO}
+        with ai({'transcript': 'Old recording.', 'points': [{'point': 'music', 'covered': True}]}) as model:
+            self.assertEqual(out.retell(self.c, 1, data)[1], 200)
+            legacy = lab.fingerprint({'pack': PID, 'text': '', 'audio': True})
+            self.c.execute('UPDATE lab_jobs SET fingerprint=? WHERE request_id=?', (legacy, data['request_id']))
+            self.c.commit()
+            before = ai_quota.used(self.c, 1)
+            conflict, status = out.retell(self.c, 1, data)
+            self.assertEqual(status, 409)
+            self.assertNotIn('result', conflict)
+            self.assertEqual(model.call_count, 1)
+            self.assertEqual(ai_quota.used(self.c, 1), before)
+            record = hs.record_id(self.c, 1, request_id=data['request_id'])
+            self.assertEqual(hs.one(self.c, 1, record)[0]['result']['transcript'], 'Old recording.')
 
     def test_retell_dialogue_essay_translation(self):
         with ai({'points': [{'point': '降噪靠反相声波', 'covered': True}, {'point': '对低频最有效', 'covered': False}], 'used': ['fight fire with fire'],
@@ -301,9 +346,10 @@ class QARoundTests(LearnerModelTests):
             r, st = out.retell(self.c, 1, {'pack': PID, 'text': 'The headphones make an opposite sound wave to cancel the noise.', 'request_id': self.rid()})
         self.assertEqual(st, 504); self.assertNotIn('Gemini', r['error'])
         self.assertEqual(self.c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE user_id=1').fetchone()[0], 0)
-        with ai({'nonsense': True}):  # the model answered (and cost a call), only the format was wrong: it counts
-            out.retell(self.c, 1, {'pack': PID, 'text': 'The headphones make an opposite sound wave to cancel the noise.', 'request_id': self.rid()})
-        self.assertEqual(self.c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE user_id=1').fetchone()[0], 1)
+        with ai({'nonsense': True}):  # Unusable output refunds the learner, independent of provider costs.
+            r, st = out.retell(self.c, 1, {'pack': PID, 'text': 'The headphones make an opposite sound wave to cancel the noise.', 'request_id': self.rid()})
+        self.assertEqual(st, 502)
+        self.assertEqual(self.c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE user_id=1').fetchone()[0], 0)
 
     def test_deleted_card_history_is_unlinked(self):
         cid = nx.save_card(self.c, 1, {'text': 'devise'})[0]['card']['id']

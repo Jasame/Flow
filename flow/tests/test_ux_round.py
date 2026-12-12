@@ -1,11 +1,12 @@
 """The experience round: 撤销 of the latest review rating, and the page parts of instant pages and preloading, 复读,
 字号和行距 and the first visit (their behaviour in a browser is checked by tools/ui_test.py)."""
-import json, os, sys, tempfile, time, unittest
+import json, os, sqlite3, sys, tempfile, threading, time, unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app, vocab_service as vs  # noqa: E402
+import app, next_service as nx, vocab_service as vs  # noqa: E402
 
 JS = (Path(app.ROOT) / 'public' / 'next.js').read_text(encoding='utf-8')
 CSS = (Path(app.ROOT) / 'public' / 'next.css').read_text(encoding='utf-8')
@@ -64,8 +65,88 @@ class UndoTests(unittest.TestCase):
             vs.rate(c, self.uid, {'id': self.cards[0], 'rating': 'again'})
             self.assertEqual(vs.undo(c, other, {'id': self.cards[0]})[1], 409)
 
+    def test_replayed_rating_same_second_new_answer_and_late_retry_after_undo(self):
+        cid = self.cards[0]
+        a = dict(id=cid, operation_id='review-a', at=int(time.time()), rating='again', mode='recognize', ms=2300)
+        b = dict(a, operation_id='review-b')
+        with app.db() as c:
+            first, st = vs.rate(c, self.uid, a)
+            self.assertEqual((st, first['card']['reps'], first['outcome']), (200, 1, None))
+            once = self.card(c, cid)
+            self.assertTrue(vs.rate(c, self.uid, a)[0]['replayed'])
+            self.assertEqual(self.card(c, cid), once)
+            self.assertEqual(vs.rate(c, self.uid, dict(a, rating='good'))[1], 409)
+            self.assertEqual(vs.rate(c, self.uid, dict(a, id=self.cards[1]))[1], 409)
+            self.assertEqual(vs.rate(c, self.uid, b)[0]['outcome'], 'tomorrow')
+            self.assertEqual(vs.undo(c, self.uid, a)[1], 409)
+            self.assertEqual(vs.undo(c, self.uid, b)[1], 200)
+            self.assertTrue(vs.rate(c, self.uid, b)[0]['replayed'])
+            self.assertEqual(self.card(c, cid), once)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM next_reviews WHERE card=?', (cid,)).fetchone()[0], 1)
+            self.assertEqual(vs.undo(c, self.uid, b)[1], 409)
+
+    def test_two_flushes_commit_once_and_a_failed_receipt_rolls_back_the_rating(self):
+        cid = self.cards[0]
+        a = dict(id=cid, operation_id='review-concurrent', rating='good')
+        with app.db() as c:
+            before = self.card(c, cid)
+            c.execute("CREATE TEMP TRIGGER fail BEFORE INSERT ON next_review_operations BEGIN SELECT RAISE(ABORT,'test'); END")
+            with self.assertRaises(sqlite3.IntegrityError):
+                vs.rate(c, self.uid, a)
+            self.assertEqual(self.card(c, cid), before)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM next_reviews WHERE card=?', (cid,)).fetchone()[0], 0)
+            c.execute('DROP TRIGGER fail')
+        start = threading.Barrier(2)
+
+        def send(_):
+            with app.db() as c:
+                start.wait(timeout=10)
+                return vs.rate(c, self.uid, a)[0]['replayed']
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(send, range(2))), [False, True])
+        with app.db() as c:
+            self.assertEqual(self.card(c, cid)['reps'], 1)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM next_reviews WHERE card=?', (cid,)).fetchone()[0], 1)
+
+    def test_deleted_card_undo_does_not_touch_reused_id_or_unlinked_history(self):
+        cid = self.cards[-1]
+        a = dict(id=cid, operation_id='review-old', rating='again')
+        with app.db() as c:
+            vs.rate(c, self.uid, a)
+            nx.delete_card(c, self.uid, {'id': cid})
+            self.assertIsNone(c.execute('SELECT 1 FROM next_undo WHERE user_id=?', (self.uid,)).fetchone())
+            self.assertEqual(vs.undo(c, self.uid, a)[1], 409)
+            now = time.time()
+            new = c.execute("INSERT INTO next_cards(user_id,text,norm,kind,created,due) VALUES(?,'new','new','word',?,?)",
+                            (self.uid, now, now)).lastrowid
+            self.assertEqual(new, cid)
+            before = self.card(c, new)
+            self.assertEqual(vs.undo(c, self.uid, a)[1], 409)
+            self.assertTrue(vs.rate(c, self.uid, a)[0]['replayed'])
+            self.assertEqual(self.card(c, new), before)
+            self.assertEqual(c.execute('SELECT card FROM next_reviews WHERE user_id=?', (self.uid,)).fetchone()[0], -cid)
+
+    def test_undo_checks_review_link_and_post_rating_state(self):
+        with app.db() as c:
+            for cid, sql in zip(self.cards, ('UPDATE next_cards SET known=1 WHERE id=?',
+                                            'UPDATE next_reviews SET card=-card WHERE card=?')):
+                vs.rate(c, self.uid, {'id': cid, 'rating': 'good'})
+                c.execute(sql, (cid,)); c.commit()
+                before = self.card(c, cid)
+                self.assertEqual(vs.undo(c, self.uid, {'id': cid})[1], 409)
+                self.assertEqual(self.card(c, cid), before)
+
 
 class PageTests(unittest.TestCase):
+    def test_rating_keeps_its_identity_and_original_owner_on_retry(self):
+        rate = JS.split('async function rate(r, ms)', 1)[1].split('async function known()', 1)[0]
+        send = rate.index("await api('/api/next/review', body)")
+        self.assertLess(rate.index('const owner = snapOwner()'), send)
+        self.assertLess(rate.index("operation_id: rid('review')"), send)
+        self.assertIn("OUTBOX.push({ path: '/api/next/review', body }, owner)", rate)
+        self.assertIn("operation_id: u.body.operation_id", rate)
+
     def test_instant_pages_and_preloading(self):
         for s in ("const SNAP = 'flow-snap'", 'delete h.session.user.csrf', 'await DATA.ready', 'dataForget()', "addEventListener('pointerdown'",
                   'function prefetchTabs', 'requestIdleCallback', 'snapClear();', 'function redrawQuietly', 'snapMaterialGet(path)',

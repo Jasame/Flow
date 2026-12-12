@@ -17,7 +17,7 @@
     python3 account_data.py orphans            # how many rows in each table name an account that no longer exists
     python3 account_data.py orphans --apply    # delete them (the 正式版's database: A1, with the owner's OK)
 """
-import csv, datetime, html, io, json, shutil, sqlite3, time
+import csv, datetime, html, io, json, sqlite3, time
 from urllib.parse import quote
 
 CN = datetime.timezone(datetime.timedelta(hours=8))
@@ -379,19 +379,31 @@ def erase(c, u, data, verify, data_dir=None):
     return {'ok': True, 'rows': forget(c, uid, data_dir)}, 200
 
 
-def forget(c, uid, data_dir=None):
+def forget(c, uid, data_dir=None, *, pause=None):
     """Delete the account uid and everything it has (its rows in every table, its own articles' voice, its feedback
     pictures): 注销账号 once the password is right (erase), and a paused account PAUSE_DAYS on (privacy_service.purge_paused).
     Returns how many rows went. The caller has checked who may; a staff account is never passed here."""
     key = 'u:%d' % uid
-    stored = c.execute('SELECT email FROM users WHERE id=?', (uid,)).fetchone()
-    if not stored:
-        return 0
-    shots = [r[0] for r in c.execute("SELECT id FROM feedback WHERE user_id=? AND images!='[]'", (uid,)).fetchall()] if 'feedback' in _tables(c) else []
     refs = _references(c)
     c.commit()
     c.execute('BEGIN IMMEDIATE')
     try:
+        # The purge list is a snapshot. Recheck the exact pause under the deletion lock.
+        if pause is not None:
+            since, now = pause
+            stored = c.execute('SELECT email FROM users WHERE id=? AND storage_no=? AND storage_ok IS NULL '
+                               'AND COALESCE(admin,0)=0', (uid, since)).fetchone()
+            if not stored or __import__('privacy_service').gone_at(since) > now:
+                c.rollback()
+                return 0
+        else:
+            stored = c.execute('SELECT email FROM users WHERE id=?', (uid,)).fetchone()
+            if not stored:
+                c.rollback()
+                return 0
+        shots = [r[0] for r in c.execute('SELECT id FROM feedback WHERE user_id=?', (uid,))] if 'feedback' in _tables(c) else []
+        if shots:
+            c.executemany('INSERT INTO feedback_cleanup(id) VALUES(?)', [(rid,) for rid in shots])
         c.execute('PRAGMA defer_foreign_keys=ON')  # the order of the deletes does not matter: checked at the commit
         n = 0
         for t in _tables(c):
@@ -418,10 +430,7 @@ def forget(c, uid, data_dir=None):
     __import__('tts_service').forget(uid)  # the voice of the learner's own articles (data/tts-own/<id>)
     __import__('listen_mix').forget(uid)  # 随身听 lessons made for the learner (data/listen/<id>)
     if shots:
-        import feedback_service
-        base = feedback_service.folder() if data_dir is None else data_dir / 'feedback'
-        for rid in shots:
-            shutil.rmtree(base / str(rid), ignore_errors=True)
+        __import__('feedback_service').cleanup(c, data_dir, shots)
     return n
 
 

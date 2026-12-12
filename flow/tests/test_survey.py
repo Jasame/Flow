@@ -78,6 +78,8 @@ class SurveyTests(unittest.TestCase):
         self.send(a, address='198.51.100.9')
         s = survey.summary(self.c)
         self.assertEqual(s['total'], 2)
+        self.assertTrue(all(q['samples'] == [] for q in s['questions'] if q['type'] == 'text'))
+        self.assertNotIn(a['ideal'], json.dumps(s, ensure_ascii=False))
         role = next(q for q in s['questions'] if q['id'] == 'role')
         self.assertEqual({o['label']: o['count'] for o in role['options']}['在职'], 1)
         feat = next(q for q in s['questions'] if q['id'] == 'features')

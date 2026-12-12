@@ -353,17 +353,16 @@ def make_own(c, uid, text, voice, pack=None):
     text = tts_service.norm(text)
     if voice not in tts_service.VOICES:
         raise Missing('voice')
-    body = _own_body(c, uid, pack)
-    if body is None or text not in (tts_service.norm(x) for x in nx.sentences(body)):
+    article = _own_article(c, uid, pack)
+    if not article or text not in (tts_service.norm(x) for x in nx.sentences(article[0])):
         raise Missing('gone')
     f = own_file(uid, text, voice)
     if f.is_file():
         return False
     try:
-        _, made = tts_service.ensure(c, uid, text, voice, own=True)
+        _, made = tts_service.ensure(c, uid, text, voice, own=True, version=article[1])
         data = transcode((tts_service.own_dir(uid) / voice / tts_service.name_of(text, voice)).read_bytes())
-        f.parent.mkdir(parents=True, exist_ok=True)
-        tts_service._store(f, data)
+        tts_service.store_for_pack(c, uid, article[1], f, data)
     except Missing:
         raise
     except Exception as e:  # noqa: BLE001  (caps, gateway, folder, ffmpeg): this sentence is left out for now
@@ -372,10 +371,15 @@ def make_own(c, uid, text, voice, pack=None):
 
 
 def _own_body(c, uid, pack):
+    article = _own_article(c, uid, pack)
+    return article[0] if article else None
+
+
+def _own_article(c, uid, pack):
     """The words of the learner's own article (an import of theirs), or None."""
-    row = c.execute("SELECT content FROM lab_packs WHERE id=? AND owner=? AND origin='import'", (str(pack or ''), uid)).fetchone()
+    row = c.execute("SELECT content, created FROM lab_packs WHERE id=? AND owner=? AND origin='import'", (str(pack or ''), uid)).fetchone()
     try:
-        return str(json.loads(row[0]).get('body') or '') if row else None
+        return (str(json.loads(row[0]).get('body') or ''), (pack, row[1])) if row else None
     except ValueError:
         return None
 

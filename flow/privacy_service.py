@@ -247,6 +247,7 @@ def purge_paused(c, now=None, data_dir=None):
       their copy within their 14 days. One log line each (account-purge), with the account's number only.
     Returns how many were deleted."""
     now = time.time() if now is None else now
+    __import__('feedback_service').cleanup(c, data_dir)
     due = paused_due(c, now)
     if not due:
         return 0
@@ -258,11 +259,14 @@ def purge_paused(c, now=None, data_dir=None):
         _log_once_today(c, 'account-purge-held', f'{len(due)} 个账号暂停满 30 天，但最近一次数据库备份不在或失败，今天没有删', now)
         return 0
     import account_data, flow_admin
-    for uid, _ in due:
-        account_data.forget(c, uid, data_dir)
+    deleted = 0
+    for uid, since in due:
+        if not account_data.forget(c, uid, data_dir, pause=(since, now)):
+            continue
+        deleted += 1
         flow_admin.log_action(c, {'email': '语流（自动）', 'role': 'system'}, 'account-purge', f'账号 #{uid}',
                               '不同意或撤回「数据存放在香港」满 30 天，没有重新同意')
-    return len(due)
+    return deleted
 
 
 def storage_held(u, path):

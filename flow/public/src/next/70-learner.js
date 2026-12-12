@@ -100,39 +100,64 @@
 
   /* ---------- microphone: one spoken answer, sent to the AI as {mime_type, data} ---------- */
   const MIC = {
-    mr: null, timer: 0,
+    capture: null,
     MAX: 1400000, FULL: 1340000,  // bytes a recording may be (base64 1.87 MB, under the server's 2.2 MB: app.py AUDIO_PATHS); a long one stops at FULL
-    busy() { return !!(this.mr && this.mr.state === 'recording'); },
-    stop() { if (this.busy()) this.mr.stop(); },
+    busy() { return !!this.capture; },
+    // Leaving the page or dismissing a panel cancels. Only a second tap and the time/size limits finish an answer.
+    stop() {
+      const c = this.capture;
+      if (!c) return;
+      this.capture = null;
+      clearTimeout(c.timer);
+      if (c.mr && c.mr.state === 'recording') c.mr.stop();
+    },
     async toggle(btn, maxSecs, onDone) {
-      if (this.busy()) { this.mr.stop(); return; }
-      if (!micReady(() => this.toggle(btn, maxSecs, onDone))) return;
-      LONG.other(); TTS.stop(); NAR.stop(); CLIP.stop();  // a whole text being read waits, paused where it was
+      const last = this.capture;
+      if (last) {
+        if (last.btn === btn && last.mr && last.mr.state === 'recording') last.mr.stop();
+        return;
+      }
+      if (!btn.isConnected || !micReady(() => this.toggle(btn, maxSecs, onDone))) return;
+      const c = this.capture = { btn, owner: snapOwner() };
+      const current = () => this.capture === c && c.owner === snapOwner() && btn.isConnected;
+      const release = () => { if (this.capture === c) this.capture = null; };
+      LONG.other(); TTS.stop(); NAR.stop(); CLIP.stop();
       let stream;
-      try { stream = await micOpen(); } catch (e) { toast(e.message); return; }
-      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+      try { stream = await micOpen(); } catch (e) { if (current()) toast(e.message); release(); return; }
+      if (!current()) { micClose(stream); release(); return; }
+      const type = stream.app ? '' : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
       // A long answer (the ability test's 75 s, a retell's 2 minutes) at a speech bitrate: by default an iPhone records
       // AAC at about 185 kb/s (1.7 MB in 75 s) and Chrome Opus at 128 kb/s (1.9 MB in 2 minutes), over the 1.4 MB a
       // recording may be; at 48 kb/s two minutes are about 0.7 MB. If a browser keeps its own rate, the recording stops
       // by itself just under the limit and what was said is sent, never lost. Short ones (words, a sentence) keep the default.
       const long = maxSecs > 30, opts = Object.assign(type ? { mimeType: type } : {}, long ? { audioBitsPerSecond: 48000 } : {});
       // In 语流's iOS app the app records (WAV, AAC past 40 s: always under the limit; recorderFor), the rest as before.
-      let mr; try { mr = recorderFor(stream, opts, maxSecs); } catch (e) { mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined); }
+      let mr;
+      try { mr = recorderFor(stream, opts, maxSecs); }
+      catch (err) {
+        try { mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined); }
+        catch (e) { micClose(stream); release(); toast(zhEn('录音没能开始', 'Could not start recording')); return; }
+      }
       const chunks = []; let size = 0, full = false;
-      this.mr = mr;
+      c.mr = mr;
       mr.ondataavailable = e => {
         if (!e.data || !e.data.size) return;
         chunks.push(e.data); size += e.data.size;
         if (long && size > this.FULL && mr.state === 'recording') { full = true; mr.stop(); }
       };
       mr.onstop = () => {
-        micClose(stream); clearTimeout(this.timer); btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false');
+        micClose(stream); clearTimeout(c.timer);
+        const deliver = current();
+        release();
+        if (!this.capture || this.capture.btn !== btn) { btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false'); }
+        if (!deliver) return;
         if (full) toast('录音到了长度上限，已经停下，先交这一段');
         if (chunks.length) onDone(new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' }));
       };
-      if (long) mr.start(1000); else mr.start();
+      try { if (long) mr.start(1000); else mr.start(); }
+      catch (e) { micClose(stream); release(); toast(zhEn('录音没能开始', 'Could not start recording')); return; }
       btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
-      this.timer = setTimeout(() => this.stop(), maxSecs * 1000);
+      c.timer = setTimeout(() => { if (this.capture === c && mr.state === 'recording') mr.stop(); }, maxSecs * 1000);
     },
     async payload(blob) {
       if (blob.size > this.MAX) throw new Error('录音太长了，请在 1 分钟内说完再交');
@@ -140,6 +165,7 @@
       return { mime_type: /wav/.test(blob.type) ? 'audio/wav' : /mp4|m4a|aac/.test(blob.type) ? 'audio/mp4' : /ogg/.test(blob.type) ? 'audio/ogg' : 'audio/webm', data };
     },
   };
+  addEventListener('pagehide', () => MIC.stop());
   // The record key is 语流's own mark: the rounded square with four sound waves (B9, 2026-11-26; the user: 我们这个语流
   // 的logo是很像一个录音键的……点的时候……波动动画，而不是这种默认的这种录音按钮). Small beside a field or a sentence (a soft patch
   // of the theme colour), large where speaking is the whole task (the mark itself); while it records (.on, set by

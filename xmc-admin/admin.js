@@ -192,6 +192,7 @@
               '<div class="dist">' + r.distribution.map(function (c, i) { return '<i style="width:' + (100 * c / tot) + '%;background:' + DIST[i] + '" title="' + (i + 1) + ' 分：' + c + ' 人"></i>'; }).join('') + '</div></div>';
           }).join('') + '</div><div class="legend">' + DIST.map(function (c, i) { return '<span style="--c:' + c + '">' + (i + 1) + ' 分</span>'; }).join('') + '</div></section>';
         }
+        if (!isAdmin()) return '<section class="card">' + head + '<p class="muted">仅管理员可查看文字回答。</p></section>';
         return '<section class="card" style="grid-column:1/-1">' + head + (q.samples.length ? '<div class="quotes">' + q.samples.map(function (x) {
           return '<div class="quote">' + esc(x.text) + '<small>#' + x.id + ' · ' + esc(x.day) + '</small></div>'; }).join('') + '</div>' : '<p class="muted">暂无</p>') +
           (q.answered > q.samples.length ? '<p class="muted" style="margin-top:8px;font-size:12px">只显示最近 ' + q.samples.length + ' 条，完整内容见「逐条回答」或导出 CSV。</p>' : '') + '</section>';
@@ -1509,9 +1510,11 @@
                 '<td class="opt small">' + (r.failed.length ? r.failed.map(function (f) { return esc(f.id) + '：' + esc((f.why || []).join('；')); }).join('<br>') : '—') + '</td><td class="num opt">' + yuan(r.cost) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">还没有跑过。</p>') + '</section>' +
         '</div>' +
         '<div class="grid2">' +
-          '<section class="card"><h2>批改结果（只看数字）</h2><p class="muted small">学员写的内容不在后台显示，这里只有统计：判对、改动、平均分的走向突然变了，多半是模型变了。</p>' +
+          '<section class="card"><h2>批改结果（只看数字）</h2><p class="muted small">学员写的内容不在后台显示，这里只有统计：判对、改动、平均分的走向突然变化时，请核对模型和样本构成。每项指标有至少 5 条有效结果才显示。</p>' +
             ((d.quality || []).length ? '<table class="cmp"><thead><tr><th>任务</th><th class="num">次数</th><th class="num opt">失败</th><th>情况</th></tr></thead><tbody>' + d.quality.map(function (q) {
-              return '<tr><td>' + esc(q.label) + '</td><td class="num">' + n(q.done) + '</td><td class="num opt">' + (q.failed ? n(q.failed) + (q.unusable ? '<span class="sub">回答不完整 ' + n(q.unusable) + '</span>' : '') : '0') + '</td><td class="small">' + (q.notes.map(esc).join('<br>') || '—') + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">这段时间没有批改。</p>') + '</section>' +
+              var counts = q.valid == null || q.kind === 'next-ielts' ? '' : q.kind === 'next-rewrite'
+                ? '有效判定 ' + n(q.verdict_count) + ' · 有效改动记录 ' + n(q.valid) : '有效结果 ' + n(q.valid);
+              return '<tr><td>' + esc(q.label) + '</td><td class="num">' + n(q.done) + '</td><td class="num opt">' + (q.failed ? n(q.failed) + (q.unusable ? '<span class="sub">回答不完整 ' + n(q.unusable) + '</span>' : '') : '0') + '</td><td class="small">' + (q.notes.map(esc).join('<br>') || '—') + (counts ? '<span class="sub">' + counts + '</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">这段时间没有批改。</p>') + '</section>' +
           '<section class="card"><h2>抽样看内容</h2><p class="muted small">讲解、例句、难度改写这些是全站共用的（第一个人用时 AI 写，之后大家看同一份）。随机抽几条看看' + (isAdmin() ? '；写得不好的点「让 AI 重写」，下一个用到的人会拿到新写的' : '') + '。</p>' +
             '<div class="chips" style="margin:8px 0">' + (d.sample_kinds || []).map(function (k) { return '<button class="chip" data-sample="' + esc(k.kind) + '" aria-pressed="' + (AIV.sample === k.kind) + '">' + esc(k.label) + '</button>'; }).join('') + '</div><div id="samples"></div></section>' +
         '</div>' +

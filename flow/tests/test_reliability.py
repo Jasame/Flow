@@ -175,6 +175,10 @@ class ReliabilityTests(unittest.TestCase):
   self.assertEqual(out,('{"reply":"Hello"}','stop'));self.assertNotIn('SECRET',str(events))
  def test_restart_then_retry_fences_late_failure_and_refunds_once(self):
   import ai_quota
+  import chat_service
+  for _ in range(2):
+   self.assertIsNone(chat_service.reserve(self.c,1,'test'))
+  self.c.commit()
   rid='recover-once-001'
   saved=[]
   def run(c,invoke):
@@ -184,15 +188,15 @@ class ReliabilityTests(unittest.TestCase):
     self.assertEqual(run(second,lambda:None)[1],409)
     ai_jobs.recover_interrupted(second)
     ai_jobs.recover_interrupted(second)
-    self.assertEqual(ai_quota.used(second,1),0)
+    self.assertEqual(ai_quota.used(second,1),2)
     self.assertEqual(run(second,lambda:('{"reply":"new"}','stop'))[1],200)
    raise TimeoutError()
   with patch.object(lab,'ai_enabled',return_value=True):
    run(self.c,late)
    self.assertTrue(run(self.c,lambda:None)[0]['replayed'])
   self.assertEqual(saved,[rid])
-  self.assertEqual(ai_quota.used(self.c,1),1)
-  self.assertEqual(self.c.execute("SELECT count FROM ai_usage_kind WHERE user_id=1 AND kind='test'").fetchone()[0],1)
+  self.assertEqual(ai_quota.used(self.c,1),3)
+  self.assertEqual(self.c.execute("SELECT count FROM ai_usage_kind WHERE user_id=1 AND kind='test'").fetchone()[0],3)
 
  def test_expired_lease_can_be_replaced_at_the_personal_limit(self):
   import ai_quota

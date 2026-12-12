@@ -354,6 +354,7 @@
         if (tab === 'reg' && !form.consent.checked) return fieldError(form, err, { message: '请先勾选同意：数据存放在香港，以及《用户协议》和《隐私和数据》', field: 'consent' });
         const btn = form.querySelector('[type=submit]'); btn.disabled = true;
         try {
+          await OUTBOX.beforeAccountChange();
           let r;
           if (tab === 'pw') r = await api('/api/login', { username: v('username').trim(), password: v('password'), ...more });
           else if (tab === 'code') r = await api('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });
@@ -409,6 +410,7 @@
   function countdown(btn) { let n = 60; btn.textContent = `${n} 秒后可重发`; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } else btn.textContent = `${n} 秒后可重发`; }, 1000); }
   async function afterLogin(added) {
     await refreshHome();
+    OUTBOX.flush();
     if (added) return;  // 添加账号: what was done without signing in belongs to nobody new (the guest's level and test stay as they are)
     if (!S.home.profile && S.guest && S.guest.level) { try { await api('/api/next/profile', S.guest); await refreshHome(); } catch (e) { /* keep guest */ } }
     const gt = load('flow-next-guest-test');  // a vocabulary test taken before signing in
@@ -534,12 +536,14 @@
     const land = landing; landing = null;
     const again = !!land && land.again && !sameMaterial && !quiet;
     if (!quiet) { routeTurn++; view.removeAttribute('data-busy'); }
-    const turn = routeTurn;
+    const turn = routeTurn, hash = location.hash;
+    const activeRoute = () => turn === routeTurn && hash === location.hash;
     if (again) { view.classList.remove('enter'); view.setAttribute('data-busy', 'again'); }  // 'enter' off: else what is drawn into it would rise
     else if (!sameMaterial && !quiet) view.innerHTML = skeleton();
     let fresh = S.homeFresh; S.homeFresh = false;  // home data fetched just before this page: today() need not ask again
     try {
       if (!S.home) { await refreshHome(); fresh = true; }
+      if (!activeRoute()) return;
       // 认识语流's 「注册账号」 (/#/join): the first page with the sign-up sheet open over it; signed in, just the first page.
       // /#/join/<码>: the 内测版's invite link (console 内测邀请码): the same, with the code filled in (beta_invites).
       if (name === 'join') { if (a) S.betaInvite = decodeURIComponent(a).slice(0, 12); location.replace('#/'); if (!S.user) setTimeout(() => openLogin('', 'reg'), 0); return; }
@@ -599,14 +603,16 @@
       else if (name === 'updates') { setNav('me'); await updatesView(); }  // 更新记录 (83-updates.js)
       else if (name === 'history') { setNav('me'); await (a ? historyRecord(decodeURIComponent(a)) : historyView()); }  // 练习记录 (86-history.js)
       else { setNav('today'); await today(fresh); }
-      if (again) { if (turn === routeTurn) window.scrollTo(0, land.y); }
+      if (!activeRoute()) return;
+      if (again) window.scrollTo(0, land.y);
       else if (!sameMaterial && name !== 'welcome' && !quiet) enter(view);
       if (!sameMaterial && !quiet) { const h = view.querySelector('h1'); announce(h ? h.textContent : document.title); }
       oneFlowMount();  // 今天这一件: the bar on top of a step's page, 「下一步」 at its foot (16-today-one-flow.js)
       homeBackLink();  // 主屏 App: the page's own 「← 上一级」 line gives way to the top bar's 返回 (04-home-app.js)
       if (!quiet) tourMaybe();  // 新手引导: 今日 (or 我的班级) the first time a new account opens it (08-tour.js)
     } catch (e) {
-      if (again && turn === routeTurn) window.scrollTo(0, 0);
+      if (!activeRoute()) return;
+      if (again) window.scrollTo(0, 0);
       const kept = e.network ? OFF.list() : [];  // offline: what can still be studied
       view.innerHTML = `<div class="empty"><div class="big">⚠︎</div><p>${esc(e.message)}</p><button class="btn" id="retry">重试</button>
         ${kept.length ? `<p class="small">没网时，这些已存到本机的材料还能学：</p><div class="mlist">${kept.map(k => mrow(k, null, '', '')).join('')}</div>` : ''}
@@ -614,7 +620,7 @@
       // an older front end than the server's may be what failed: a new version first (04-home-app.js), then the page again
       document.getElementById('retry').onclick = async ev => { ev.currentTarget.disabled = true; if (!(await retryOrUpdate())) route(); };
       errorPageUpdate();
-    } finally { if (again && turn === routeTurn) view.removeAttribute('data-busy'); if (!keepScroll && !sameMaterial && !quiet && !(view.contains(document.activeElement) && isTyping({ target: document.activeElement }))) view.focus({ preventScroll: true }); }  // a box the page put the cursor in keeps it (查词 by ⌘K)
+    } finally { if (again && activeRoute()) view.removeAttribute('data-busy'); if (activeRoute() && !keepScroll && !sameMaterial && !quiet && !(view.contains(document.activeElement) && isTyping({ target: document.activeElement }))) view.focus({ preventScroll: true }); }  // a box the page put the cursor in keeps it (查词 by ⌘K)
   }
   // How the page changed (the Navigation API where there is one; else a longer history means a link, and a back or a
   // redirect cannot be told apart, so neither closes a sheet)

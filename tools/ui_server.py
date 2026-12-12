@@ -407,6 +407,9 @@ with app.db() as c:
                           "VALUES(?,?,?,?,'','word',?,?,'review','book',?,1,5,?,1)", (uid, d[w]['word'], w, d[w]['meaning'][:300], now - 20 * 86400, now - 3600 - k, rank, now - 2 * 86400))
         c.commit()
         out[name] = {'token': token, 'csrf': csrf, 'id': uid, **({'password': secret} if secret else {})}
+    # The review-side assertion can run after midnight, long after the split learner was seeded.
+    out['split']['essay_created'] = c.execute("SELECT created FROM lab_jobs WHERE user_id=? AND request_id='ui-split-essay'",
+                                               (out['split']['id'],)).fetchone()[0]
     # 年龄段 (privacy_service): every learner has one, so the one-time question does not cover the pages under test;
     # ui-ageless has none (it is asked), ui-young is 不满 14 岁 with no guardian's agreement yet (AI waits for it)
     c.execute("UPDATE users SET age_band='18+', age_set=? WHERE username NOT IN ('ui-ageless', 'ui-young')", (time.time(),))

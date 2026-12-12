@@ -166,19 +166,41 @@ def _used_import(c, who, day=None):
 
 
 def _own_pack(c, uid, pack):
-    """An article that belongs to a learner: its text when it is this learner's, False when it is someone else's (or a guest
+    """Return (body, version) for a private article, False when it is gone or belongs to someone else (or a guest
     asks), None when the material is shared (or not given)."""
     if not isinstance(pack, str) or not pack:
         return None
-    row = c.execute('SELECT owner, content FROM lab_packs WHERE id=?', (pack,)).fetchone()
+    row = c.execute('SELECT owner, content, created FROM lab_packs WHERE id=?', (pack,)).fetchone()
+    if not row and pack.startswith('imp-'):
+        return False  # A stale reader must not turn deleted private text into shared audio.
     if not row or row[0] is None:
         return None
     if not uid or row[0] != uid:
         return False
     try:
-        return str(json.loads(row[1]).get('body') or '')
+        return str(json.loads(row[1]).get('body') or ''), (pack, row[2])
     except ValueError:
-        return ''
+        return False
+
+
+class PackGone(LookupError):
+    pass
+
+
+def _check_pack(c, uid, version):
+    # Import IDs are content hashes. Deleting and reimporting starts a different job.
+    pack, created = version
+    if not c.execute('SELECT 1 FROM lab_packs WHERE id=? AND owner=? AND created=?',
+                     (pack, uid, created)).fetchone():
+        raise PackGone(pack)
+
+
+def store_for_pack(c, uid, version, path, data):
+    # Serialize just the final publish with DELETE. Never hold the database lock during synthesis or transcoding.
+    with c:
+        c.execute('BEGIN IMMEDIATE')
+        _check_pack(c, uid, version)
+        _store(path, data)
 
 
 def have(c, uid, data):
@@ -217,15 +239,18 @@ def start_pack(uid, pack, voice=None, wait=False, pause=0.2, tries=3):
             c = CONNECT()
             try:
                 import next_service as nx
-                body = _own_pack(c, uid, pack)
-                if not body:
+                article = _own_pack(c, uid, pack)
+                if not article:
                     return
+                body, version = article
                 v = voice if voice in VOICES else ((nx.profile(c, uid) or {}).get('voice') or 'us-f')
                 for s in nx.sentences(body):
                     for k in range(tries):
                         try:
-                            ensure(c, uid, s, v, own=True)
+                            ensure(c, uid, s, v, own=True, version=version)
                             break
+                        except PackGone:
+                            return
                         except PermissionError:
                             return  # a share is used up, or under 14 with no guardian's agreement: the page says so when the article is opened
                         except (ValueError, LookupError, StoreError):
@@ -365,7 +390,7 @@ def _store(f, data):
         raise
 
 
-def ensure(c, who, text, voice, cap_left=None, own=False):
+def ensure(c, who, text, voice, cap_left=None, own=False, *, version=None):
     """(url, made) for this sentence in this voice; makes it when it is not stored yet and `who` may.
     who: a learner's id, None for a guest (stored files only), -1 for overnight prewarm (cap_left = that night's budget left).
     own: a sentence of the learner's own article: kept in their own folder, served to them only, with the import caps.
@@ -385,6 +410,8 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
     # (the button, the import's background job) comes through here.
     if own and __import__('privacy_service').guardian_missing(c, who):
         raise PermissionError('guardian')
+    if version is not None:
+        _check_pack(c, who, version)
     stored = own_file(who, voice, name) if own else file(voice, name)
     where = own_url if own else url
     if stored:
@@ -410,6 +437,8 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
     made = False
     try:
         with _lock(str(folder) + name):
+            if version is not None:
+                _check_pack(c, who, version)
             if (folder / name).is_file():  # made by another request while this one waited
                 return where(voice, name), False
             try:
@@ -417,7 +446,11 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
             except (urllib.error.URLError, OSError, ValueError) as e:
                 raise OSError(str(e)[:120])
             try:
-                _store(folder / name, labelled(data, name))
+                audio = labelled(data, name)
+                if version is None:
+                    _store(folder / name, audio)
+                else:
+                    store_for_pack(c, who, version, folder / name, audio)
             except OSError as e:
                 _warn(folder, e)
                 raise StoreError('store')
@@ -480,19 +513,21 @@ def allowance(c, uid, now):
             **site_status(c, day, caps)}
 
 
-def _over(c, who, n, own, cap_left, caps):
+def _over(c, who, n, own, cap_left, caps, day=None):
     """Which cap n more characters for who would pass ('cap', 'site_cap', 'import_cap', 'busy'), or None."""
     caps = _personal_caps(c, who, caps)
-    if who != -1 and _used(c, who) + n > caps['FLOW_TTS_USER_CHARS']:
+    if who != -1 and _used(c, who, day) + n > caps['FLOW_TTS_USER_CHARS']:
         return 'cap'
-    if who != -1 and _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS']:
+    if who != -1 and _used(c, 0, day) + n > caps['FLOW_TTS_DAILY_CHARS']:
         return 'site_cap'
-    if own and _used_import(c, who) + n > caps['FLOW_TTS_IMPORT_CHARS']:
+    if own and _used_import(c, who, day) + n > caps['FLOW_TTS_IMPORT_CHARS']:
         return 'import_cap'
-    if own and _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] / 100:
+    if own and _used(c, 0, day) + n > caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] / 100:
         return 'busy'  # the rest of the day is kept for AI replies and speaking
-    if who == -1 and cap_left is not None and n > cap_left:
-        return 'cap'
+    if who == -1:
+        # Daily and overnight jobs may hold different locks and both have the same stale cap_left.
+        if (cap_left is not None and n > cap_left) or _used(c, -1, day) + n > cap('FLOW_TTS_PREWARM_CHARS'):
+            return 'cap'
     return None
 
 
@@ -515,10 +550,10 @@ def _reserve(c, who, n, own, cap_left, caps):
         c.commit()
     c.execute('BEGIN IMMEDIATE')
     try:
-        over = _over(c, who, n, own, cap_left, caps)
+        day = _day()
+        over = _over(c, who, n, own, cap_left, caps, day)
         if over:
             raise PermissionError(over)
-        day = _day()
         _count(c, who, n, 1, own, day)
         c.commit()
     except BaseException:
@@ -535,10 +570,13 @@ def post(c, uid, data):
     own = _own_pack(c, uid, data.get('pack'))
     if own is False:
         return {'error': '文章不存在'}, 404
-    if own is not None and norm(data.get('text')) not in norm(own):
+    if own is not None and norm(data.get('text')) not in norm(own[0]):
         return {'error': '这段文字不在这篇文章里'}, 400
     try:
-        u, made = ensure(c, uid, data.get('text'), data.get('voice') if data.get('voice') in VOICES else 'us-f', own=own is not None)
+        u, made = ensure(c, uid, data.get('text'), data.get('voice') if data.get('voice') in VOICES else 'us-f', own=own is not None,
+                         version=own[1] if own else None)
+    except PackGone:
+        return {'error': '文章不存在'}, 404
     except ValueError:
         return {'error': '这段文字不能朗读'}, 400
     except LookupError:
@@ -704,7 +742,9 @@ def _daily_make(db, pid, missing):
                         left -= billed(norm(t)) if made else 0
                     except StoreError:
                         return
-                    except (OSError, PermissionError, ValueError):
+                    except PermissionError:
+                        return  # retry after the shared prewarm budget resets
+                    except (OSError, ValueError):
                         continue
             _DAILY['done'] = pid
     except OSError as e:
@@ -787,12 +827,17 @@ def _prewarm(c, left, made, stored, failed):
             if billed(t) > left:
                 return {'status': 'budget', 'made': made, 'stored': stored, 'failed': failed}
             try:
-                ensure(c, -1, t, voice, cap_left=left)
-                made += 1
-                left -= billed(t)
+                _, created = ensure(c, -1, t, voice, cap_left=left)
+                if created:
+                    made += 1
+                    left -= billed(t)
+                else:
+                    stored += 1
+            except PermissionError:
+                return {'status': 'budget', 'made': made, 'stored': stored, 'failed': failed}
             except StoreError:
                 return {'status': 'store', 'made': made, 'stored': stored, 'failed': failed}
-            except (OSError, PermissionError, ValueError):
+            except (OSError, ValueError):
                 failed += 1
                 if failed >= 5:
                     return {'status': 'gateway', 'made': made, 'stored': stored, 'failed': failed}

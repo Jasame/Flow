@@ -58,6 +58,7 @@
     b.disabled = true;
     try {
       if (S.user) await OUTBOX.flush();  // what the account in use still had to send goes to it first
+      await OUTBOX.beforeAccountChange();
       await api('/api/account/switch', { id: x.id });
     } catch (e) { b.disabled = false; toast(e.message); if (e.code === 'switch_gone') switchSheet(!S.user); return; }
     await afterSwitch(x.username);
@@ -65,7 +66,7 @@
   async function afterSwitch(name) {
     snapClear(); S.user = null; S.csrf = ''; S.home = null;  // the last account's copies, drafts and queue go (as 退出登录)
     closeSheet(); accountChanged();
-    await refreshHome();
+    await refreshHome(); OUTBOX.flush();
     if (location.hash && location.hash !== '#/') location.hash = '#/'; else route();
     switchedBar(name);
   }

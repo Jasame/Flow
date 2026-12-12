@@ -61,11 +61,23 @@
   // replace the new version in memory, recent materials, or the learner's offline copy.
   function refreshStudyCopy(id, path, owner, kept, fresh) {
     if (snapOwner() !== owner || MAT[id] !== kept) return;
-    if (!fresh.answers && kept.answers) fresh.answers = kept.answers;
+    if (!fresh.answers && kept.answers) {
+      if (JSON.stringify(fresh.questions) === JSON.stringify(kept.questions)) fresh.answers = kept.answers;
+      else if (OFF.has(id)) {
+        // Keep the last coherent offline copy while asking for the updated questions and answers together.
+        dataGet(path + '&offline=1', true).then(pack => {
+          if (snapOwner() === owner && MAT[id] === fresh && OFF.has(id) && pack.id === id &&
+              Array.isArray(pack.answers) && JSON.stringify(pack.questions) === JSON.stringify(fresh.questions)) {
+            fresh.answers = pack.answers;
+            OFF.put(id, fresh);
+          }
+        }).catch(() => {});
+      }
+    }
     if (kept._showOriginal && fresh.original) fresh._showOriginal = true;
     MAT[id] = fresh;
     snapMaterial(path, fresh);
-    if (OFF.has(id)) OFF.put(id, fresh);
+    if (OFF.has(id) && fresh.answers) OFF.put(id, fresh);
   }
   async function study(id, step, same) {
     let m = (same || (MAT[id] && Date.now() - (MAT[id]._preloaded || 0) < 6e5)) && MAT[id];
@@ -83,17 +95,18 @@
       }
       else { m = await api(path); MAT[id] = m; snapMaterial(path, m); }
     }
-    const done = new Set(m.steps.concat(load('flow-next-steps-' + id) || []));
+    const studyOwner = snapOwner(), stepKey = 'flow-next-steps-' + studyOwner + ':' + id;
+    const done = new Set(m.steps.concat(load(stepKey) || []));
     const st = { step: STEPS.includes(step) ? step : 'listen', showOriginal: !!(m.original && m._showOriginal), blind: false };
     // Only the local playback cursor changes. Requests, history and links still use the pack id.
     const versionKey = () => m.variant && !st.showOriginal ? id + ':variant:' + m.variant.level : id;
     const lines = () => st.showOriginal && m.original ? m.original : m.sentences;
 
     function markStep(s) {
-      if (done.has(s)) return;
-      done.add(s); save('flow-next-steps-' + id, Array.from(done));
+      if (studyOwner !== snapOwner() || done.has(s)) return;
+      done.add(s); save(stepKey, Array.from(done));
       // without a connection the step waits in the outbox and is sent when the phone is back online
-      if (S.user) api('/api/next/progress', { pack: id, step: s }).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/progress', body: { pack: id, step: s } }); });
+      if (S.user) api('/api/next/progress', { pack: id, step: s }).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/progress', body: { pack: id, step: s } }, studyOwner); });
       const tab = view.querySelector(`[data-step="${s}"]`); if (tab && !tab.querySelector('.ok')) tab.insertAdjacentHTML('beforeend', '<span class="ok">✓</span>');
     }
     function go(s) { location.hash = `#/m/${encodeURIComponent(id)}/${s}`; }

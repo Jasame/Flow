@@ -137,6 +137,25 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(q.used(self.c, 1), 0)
         self.assertEqual(q.today(self.c, 1)['by_kind'], [])
 
+    def test_unusable_results_refund_once_and_retry_charges_only_success(self):
+        rid, kind = 'quota-test-shape', 'next-rewrite'
+        self.use(1, 1, kind)
+        def run(reply, convert=dict):
+            return lab.run_job(self.c, 1, rid, kind, PID, 'writing', {}, lambda: (reply, 'stop'), convert)
+        def reject(raw):
+            raise ValueError('content')
+        with patch.object(ai_routes, 'mark_shape') as mark:
+            self.assertEqual(run('not json')[1], 502)
+            self.assertEqual(mark.call_count, 3)
+            self.assertEqual(run('{}', reject)[1], 502)
+            self.assertEqual(mark.call_count, 4)
+        self.assertEqual(q.used(self.c, 1), 1)
+        self.assertEqual(q.today(self.c, 1)['by_kind'][0]['count'], 1)
+        self.assertEqual(run('{}')[1], 200)
+        self.assertEqual(run('{}')[1], 200)
+        self.assertEqual(q.used(self.c, 1), 2)
+        self.assertEqual(q.today(self.c, 1)['by_kind'][0]['count'], 2)
+
     def test_late_refunds_restore_only_the_charged_utc_day(self):
         import word_lookup as wl
         before, after = '2026-12-31', '2027-01-01'

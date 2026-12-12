@@ -245,7 +245,7 @@ FEEDBACK_JSON = ('"bands":{"fc":分数,"lr":分数,"gra":分数,"p":分数或 nu
 
 def answer(c, uid, data):
     """Part 1, one answer: what was heard, a better way to say it (or null), and a note for the final feedback."""
-    from output_service import _audio_or_text, _ai
+    from output_service import _audio_or_text, _ai, _recording_spec
     topic = data.get('topic')
     q = data.get('q')
     if topic not in PART1 or not isinstance(q, int) or not 0 <= q < len(PART1[topic][2]):
@@ -271,7 +271,7 @@ def answer(c, uid, data):
 
     spec = {'part': 1, 'topic': topic, 'q': q, 'text': text, 'audio': bool(audio)}
     system, user = _ask(system, user)
-    return _ai(c, uid, data, 'next-ielts', pack_id(1, topic), 'speaking', spec, system, user, convert, audio)
+    return _ai(c, uid, data, 'next-ielts', pack_id(1, topic), 'speaking', _recording_spec(spec, audio), system, user, convert, audio)
 
 
 def part1_feedback(c, uid, data):
@@ -312,7 +312,7 @@ def part1_feedback(c, uid, data):
 
 
 def part2_talk(c, uid, data):
-    from output_service import _audio_or_text, _ai
+    from output_service import _audio_or_text, _ai, _recording_spec
     card = data.get('card')
     if card not in PART2:
         return {'error': '没有这张话题卡'}, 404
@@ -347,7 +347,7 @@ def part2_talk(c, uid, data):
     spec = {'part': 2, 'card': card, 'text': text, 'audio': spoken, 'seconds': secs}
     system, user = _ask(system, user)
     pack = pack_id(2, card)
-    return _ai(c, uid, data, 'next-ielts', pack, 'speaking', spec, system, user, convert, audio,
+    return _ai(c, uid, data, 'next-ielts', pack, 'speaking', _recording_spec(spec, audio), system, user, convert, audio,
                on_complete=lambda r, rid: _record(c, uid, r, rid, pack))
 
 

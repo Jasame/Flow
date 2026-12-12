@@ -592,33 +592,42 @@ def ai_quality(c, days=14):
         if not isinstance(r, dict) or not r:
             continue
         if kind == 'next-rewrite':
-            a['v'][r.get('verdict') or '?'] = a['v'].get(r.get('verdict') or '?', 0) + 1
-            a['n'].append(len(r.get('changes') or []))
-        elif kind == 'next-essay' and isinstance(r.get('scores'), dict):
-            a['n'].append(sum(r['scores'].values()))
-        elif kind == 'next-translate' and isinstance(r.get('score'), (int, float)):
-            a['n'].append(r['score'])
-        elif kind == 'next-retell' and r.get('points'):
-            a['n'].append(sum(1 for x in r['points'] if x.get('covered')) / len(r['points']))
-        elif kind == 'next-dialog' and isinstance(r.get('score'), (int, float)):
-            a['n'].append(r['score'])
+            verdict = r.get('verdict')
+            if verdict in ('natural', 'minor', 'rewrite'):
+                a['v'][verdict] = a['v'].get(verdict, 0) + 1
+            changes = r.get('changes')
+            if isinstance(changes, list) and all(isinstance(x, dict) for x in changes):
+                a['n'].append(len(changes))
+        elif kind == 'next-essay':
+            scores = r.get('scores')
+            if (isinstance(scores, dict) and set(scores) == {'content', 'organization', 'accuracy', 'range'}
+                    and all(type(v) is int and 1 <= v <= 5 for v in scores.values())):
+                a['n'].append(sum(scores.values()))
+        elif kind in ('next-translate', 'next-dialog'):
+            score = r.get('score')
+            if type(score) in (int, float) and 0 <= score <= 1:
+                a['n'].append(score)
+        elif kind == 'next-retell':
+            points = r.get('points')
+            if (isinstance(points, list) and points
+                    and all(isinstance(x, dict) and isinstance(x.get('covered'), bool) for x in points)):
+                a['n'].append(sum(x['covered'] for x in points) / len(points))
     out = []
     for kind, a in acc.items():
         tot = a['done'] + a['failed']
         notes = []
         vt = sum(a['v'].values())
-        if a['done'] < QUALITY_MIN:
-            pass
-        elif kind == 'next-rewrite' and vt:
+        # A result can supply one metric but not another. Gate each on its own denominator.
+        valid = len(a['n'])
+        if kind == 'next-rewrite' and vt >= QUALITY_MIN:
             notes.append('判「没问题」{}%，小改 {}%，要重写 {}%'.format(*(round(100 * a['v'].get(k, 0) / vt) for k in ('natural', 'minor', 'rewrite'))))
-            if a['n']:
-                notes.append(f"平均改 {sum(a['n']) / len(a['n']):.1f} 处")
-        elif a['n']:
-            avg = sum(a['n']) / len(a['n'])
-            notes.append({'next-essay': f'平均 {avg:.1f} / 20 分', 'next-translate': f'平均 {avg:.2f} 分（0–1）',
+        if valid >= QUALITY_MIN:
+            avg = sum(a['n']) / valid
+            notes.append({'next-rewrite': f'平均改 {avg:.1f} 处', 'next-essay': f'平均 {avg:.1f} / 20 分', 'next-translate': f'平均 {avg:.2f} 分（0–1）',
                           'next-retell': f'平均讲到 {round(100 * avg)}% 的要点', 'next-dialog': f'对话总结平均 {avg:.2f} 分（0–1）'}.get(kind, ''))
         out.append({'kind': kind, 'label': a['label'], 'done': a['done'], 'failed': a['failed'], 'unusable': a['unusable'],
-                    'fail_pct': round(100 * a['failed'] / tot) if tot else None, 'notes': [x for x in notes if x]})
+                    'valid': valid, 'verdict_count': vt,
+                    'fail_pct': round(100 * a['failed'] / tot) if tot >= QUALITY_MIN else None, 'notes': [x for x in notes if x]})
     return sorted(out, key=lambda x: -(x['done'] + x['failed']))
 
 
