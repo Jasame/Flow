@@ -727,6 +727,9 @@
   // The phone's own choices (voice, text size, 复读) stay.
   function forgetAccountHere() {
     save(OUTBOX.key(snapOwner()), null);
+    if (load('flow-next-outbox-owner') === snapOwner()) {
+      save('flow-next-outbox', null); save('flow-next-outbox-owner', null);
+    }
     snapClear();
     try {
       ['flow-habit-lastweek', 'flow-habit-cheered', 'flow-next-mail-nudge', 'flow-next-suggest-skip', 'flow-words-stats'].forEach(k => localStorage.removeItem(k));

@@ -47,6 +47,7 @@
   const snapOwner = () => (S.user ? 'u' + S.user.id : 'guest');
   function snapGet() { const s = load(SNAP); return s && s.v === 1 ? s : null; }
   function snapPut(fn) {
+    if (OUTBOX.unpinned) return;
     try {
       const old = snapGet(), s = old && old.owner === snapOwner() ? old : { v: 1, owner: snapOwner(), mats: {} };
       fn(s); save(SNAP, s);
@@ -82,7 +83,7 @@
     for (const id of Object.keys(MAT)) delete MAT[id];
     try {
       localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-review-other');
-      localStorage.removeItem('flow-next-outbox');
+      if (!load('flow-next-outbox-owner')) localStorage.removeItem('flow-next-outbox');
       localStorage.removeItem('flow-lookup-recent'); localStorage.removeItem('flow-next-follow-last');
       Object.keys(localStorage).filter(k => k.startsWith('flow-next-steps-')).forEach(k => localStorage.removeItem(k));
     } catch (e) { /* private mode */ }

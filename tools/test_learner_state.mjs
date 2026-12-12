@@ -12,7 +12,7 @@ function part(file, start, stop) {
 }
 function fixture() {
   const e = {
-    S: { user: { id: 1 } }, navigator: { onLine: true }, notices: [], zhEn: s => s, MAT: {},
+    S: { user: { id: 1 }, csrf: 'fixture' }, navigator: { onLine: true }, notices: [], zhEn: s => s, MAT: {},
     toast: s => e.notices.push(s), refreshHome: async () => {}, request: async () => ({ j: { ok: true } }),
     OFF: { clear() {} }, draftClearAll() {}, walkForget() {}, closeSheet() {}, accountChanged() {}, route() {},
     localStorage: {
@@ -83,6 +83,8 @@ test('only a matching snapshot can migrate an old queue, and review data cannot 
   const snap = { owner: 'u1', home: { session: { user: { id: 1 } } } };
   e.q.migrate(snap);
   assert.equal(e.q.list().length, 0);
+  assert.equal(e.load('flow-next-outbox-owner'), 'unknown');
+  e.save('flow-next-outbox-owner', null);
   e.save('flow-next-outbox', [entry()]);
   e.q.migrate(snap); e.q.migrate(snap);
   assert.equal(e.q.list().length, 1);
@@ -208,4 +210,32 @@ test('audio plays whole or ranged when cache open, lookup or write fails', async
     e.fetch = fail;
     assert.equal((await e.audio(new Request(url), url)).status, 504);
   }
+});
+
+test('public grading cannot acknowledge a replay under a guest or different account', async () => {
+  const e = fixture(), action = { path: '/api/next/check', body: { choice: 0, operation_id: 'keep' } };
+  e.q.push(action);
+  let posted = 0;
+  for (const id of [null, 2, 1]) {
+    e.request = async (path, body) => {
+      if (path === '/api/session') return { j: { user: id && { id, csrf: 'fixture', storage: 'ok', terms: 'ok' } } };
+      posted++;
+      assert.deepEqual(structuredClone(body), action.body);
+      return { j: { correct: false } };
+    };
+    assert.equal(await e.q.flush(), id === 1 ? 1 : 0);
+  }
+  assert.equal(posted, 1);
+});
+
+test('full storage during migration cannot reassign an old queue on next launch', () => {
+  const e = fixture(), snapshot = id => ({ owner: 'u' + id, home: { session: { user: { id } } } });
+  e.save('flow-next-outbox', [entry()]);
+  const write = e.localStorage.setItem;
+  e.localStorage.setItem = function (k, v) { if (k.includes(':u')) throw Error('quota'); write.call(this, k, v); };
+  e.q.migrate(snapshot(1)); e.snapClear(); e.S.user = { id: 2 };
+  e.localStorage.setItem = write;
+  e.q.migrate(snapshot(2));
+  assert.equal(e.q.list().length, 0);
+  assert.equal(e.q.list('u1').length, 1);
 });

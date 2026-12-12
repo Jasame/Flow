@@ -1180,10 +1180,15 @@
       const old = load('flow-next-outbox'), user = snap && snap.home && snap.home.session && snap.home.session.user;
       if (!Array.isArray(old)) return;
       // An unowned legacy queue must never be adopted by a later sign-in.
-      if (user && user.id && snap.owner === 'u' + user.id) {
-        if (!this.write(snap.owner, old.concat(this.list(snap.owner)))) return;
+      const marker = 'flow-next-outbox-owner';
+      const owner = load(marker) || (user && user.id && snap.owner === 'u' + user.id ? snap.owner : 'unknown');
+      if (owner === 'unknown' || !this.write(owner, old.concat(this.list(owner)))) {
+        // A later account's home may replace the old snapshot before storage space is available again.
+        save(marker, owner);
+        if (load(marker) !== owner) this.unpinned = true;  // do not replace the only ownership evidence
+        return;
       }
-      save('flow-next-outbox', null);
+      save('flow-next-outbox', null); save(marker, null);
     },
     list(owner = snapOwner()) {
       const l = load(this.key(owner));
@@ -1218,6 +1223,17 @@
     },
     async send(owner) {
       await DATA.ready;
+      const pending = this.list(owner);
+      if (owner !== snapOwner() || !pending.length) return 0;
+      // A cold offline launch has no live session yet. The public check endpoint can grade as a guest
+      // without saving anything, so confirm this account before replaying a check, even with a cached login.
+      if (!S.csrf || pending.some(it => it.path === '/api/next/check')) {
+        let user;
+        try { user = (await request('/api/session', undefined, true)).j.user; } catch (e) { return 0; }
+        if (!user || !user.csrf || 'u' + user.id !== owner || owner !== snapOwner() ||
+            user.storage !== 'ok' || user.terms !== 'ok') return 0;
+        S.csrf = user.csrf;
+      }
       let sent = 0, rejected = 0;
       while (owner === snapOwner() && navigator.onLine !== false) {
         const it = this.list(owner)[0];
