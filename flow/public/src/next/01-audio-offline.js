@@ -761,6 +761,90 @@
   };
   const MINI = {
     el: null, h: null, label: '', resumeFn: null, dk: null,
+    // One presentation choice per visit to a material, shared by listening and reading.
+    // The bottom controls stay wired: compact mode never pauses, seeks or closes the player.
+    material: '', compactChoice: null, toolbar: null, voiceAI: false,
+    collapsed() { return document.body.classList.contains('mp-collapsed'); },
+    studyKey() {
+      const [page, encoded, step = 'listen'] = parts();
+      let id = '';
+      if (page === 'm' && encoded) {
+        try { id = decodeURIComponent(encoded); } catch (e) { /* invalid route */ }
+      }
+      if (this.material !== id) { this.material = id; this.compactChoice = null; }
+      if (!id || (step !== 'listen' && step !== 'read')) return false;
+      const key = this.h && !this.h.repeat ? this.h.key : this.dk && this.dk.key;
+      const base = step + ':' + id;
+      return key === base || !!(key && key.startsWith(base + ':variant:'));
+    },
+    compactDefault() {
+      const vv = window.visualViewport;
+      const w = vv && vv.width || innerWidth, h = vv && vv.height || innerHeight;
+      return h <= 500 || (w <= 360 && h <= 600);
+    },
+    compactButton(cls, title, icon, text) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = cls;
+      if (title) { b.title = title; b.setAttribute('aria-label', title); }
+      if (icon) b.innerHTML = stepIcon(`<path d="${icon}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`);
+      if (text) { const span = document.createElement('span'); span.textContent = text; b.appendChild(span); }
+      // Space activates this button, not 精听's page-wide playback shortcut.
+      b.onkeydown = e => { if (e.key === ' ') e.stopPropagation(); };
+      return b;
+    },
+    makeToolbar(steps) {
+      const toolbar = this.toolbar = document.createElement('div');
+      toolbar.className = 'mp-toolbar'; toolbar.setAttribute('role', 'group');
+      toolbar.setAttribute('aria-label', zhEn('播放控制', 'Playback controls'));
+      const toggle = this.compactButton('mp-compact-toggle');
+      toggle.onclick = () => {
+        if (!this.collapsed() || this.toolbar !== toolbar) return;
+        const action = this.el.querySelector('.toggle') || this.el.querySelector('.stop');
+        if (action) action.click();
+      };
+      const label = document.createElement('span');
+      label.className = 'mp-compact-label'; label.setAttribute('role', 'status'); label.setAttribute('aria-atomic', 'true');
+      const expand = this.compactButton('mp-expand', zhEn('显示底部播放栏', 'Show bottom player'), 'M6 15l6-6 6 6', zhEn('显示播放栏', 'Show player'));
+      expand.onclick = () => { this.compactChoice = false; this.syncCompact(true); };
+      toolbar.append(toggle, label);
+      toolbar.insertAdjacentHTML('beforeend', aiVoiceNote('AI 合成', 'span'));
+      toolbar.appendChild(expand);
+      steps.after(toolbar);
+      if (typeof watchPlayerToolbar === 'function') watchPlayerToolbar(toolbar);
+      return toolbar;
+    },
+    syncCompact(moveFocus = false) {
+      const el = this.el, steps = this.studyKey() && el && !el.hidden && view.querySelector('.steps');
+      let collapse = el && el.querySelector('.mp-collapse');
+      if (steps && !collapse) {
+        collapse = this.compactButton('mp-collapse', zhEn('隐藏底部播放栏', 'Hide bottom player'), 'M6 9l6 6 6-6');
+        collapse.onclick = () => { this.compactChoice = true; this.syncCompact(true); };
+        const top = el.querySelector('.mp-top') || el;
+        top.insertBefore(collapse, top.querySelector('.stop'));
+      }
+      const compact = !!steps && (this.compactChoice === null ? this.compactDefault() : this.compactChoice);
+      const focus = moveFocus || (compact ? el.contains(document.activeElement) : this.toolbar && this.toolbar.contains(document.activeElement));
+      document.body.classList.toggle('mp-collapsed', compact);
+      if (!compact) {
+        if (this.toolbar) { this.toolbar.remove(); this.toolbar = null; }
+        if (collapse && !steps) collapse.remove();
+        else if (collapse && focus) collapse.focus({ preventScroll: true });
+        return;
+      }
+      if (this.toolbar && this.toolbar.previousElementSibling !== steps) { this.toolbar.remove(); this.toolbar = null; }
+      const toolbar = this.toolbar || this.makeToolbar(steps), toggle = toolbar.querySelector('.mp-compact-toggle');
+      const paused = el.classList.contains('paused'), stop = this.h && (this.h.repeat || !this.h.toggle);
+      const action = !this.h ? zhEn('播放全文', 'Play all') : stop ? zhEn('停止', 'Stop') : paused ? zhEn('继续', 'Resume') : zhEn('暂停', 'Pause');
+      if (toggle.getAttribute('aria-label') !== action) {
+        toggle.setAttribute('aria-label', action);
+        toggle.innerHTML = (!this.h || stop || paused ? playIcon(!!stop, 16) : pauseIcon(16)) + `<span>${action}</span>`;
+      }
+      const label = toolbar.querySelector('.mp-compact-label'), position = el.querySelector('.pos, .lbl');
+      const text = position ? zhEn(position.textContent) : '';
+      if (label.textContent !== text) label.textContent = text;
+      const note = toolbar.querySelector('.ai-voice-note'); if (note) note.hidden = !this.voiceAI;
+      if (focus) toggle.focus({ preventScroll: true });
+    },
     box() {
       if (!this.el) { this.el = document.createElement('div'); this.el.className = 'mini-player'; this.el.setAttribute('role', 'region'); this.el.setAttribute('aria-label', '播放控制'); document.body.appendChild(this.el); }
       this.el.classList.toggle('docked', !!this.dk); this.el.classList.toggle('two', !!this.dk); document.body.classList.toggle('docked', !!this.dk);
@@ -800,7 +884,7 @@
       this.wire(el);
       el.classList.remove('paused'); el.classList.add('idle'); el.hidden = false; document.body.classList.add('playing');
       this.ai(typeof dk.ai === 'function' ? dk.ai() : !!dk.ai);
-      dk.paint();
+      dk.paint(); this.syncCompact();
     },
     show(label, h) {
       if (typeof h === 'function') h = { stop: h };
@@ -823,7 +907,7 @@
     paint() {
       if (!this.el || this.el.hidden || !this.h) return;
       const on = this.el.classList.contains('paused'), t = this.el.querySelector('.toggle'), lbl = this.el.querySelector('.lbl'), text = on ? '已暂停' : this.label;
-      lbl.textContent = text;
+      lbl.textContent = text; this.syncCompact();
       if (t && this.h.repeat) { t.innerHTML = `${playIcon(true, 15)}<span>停止</span>`; t.classList.remove('resume'); t.setAttribute('aria-label', '停止'); return; }
       if (t) { t.innerHTML = on ? `${playIcon(false, 15)}<span>继续</span>` : `${pauseIcon(15)}<span>暂停</span>`; t.classList.toggle('resume', on); t.setAttribute('aria-label', on ? '继续' : '暂停'); }
       let b = this.el.querySelector('.resume:not(.toggle)');
@@ -832,7 +916,12 @@
     },
     update(label) { this.label = label; this.paint(); },
     // 「AI 合成」 follows the voice really heard: 语流's own (a recording, AI 朗读) or, fallen back, the browser's (B9, 2026-11-25)
-    ai(on) { const n = this.el && this.el.querySelector('.ai-voice-note'); if (n) n.hidden = !on; },
+    ai(on) {
+      this.voiceAI = !!on;
+      for (const root of [this.el, this.toolbar]) {
+        const n = root && root.querySelector('.ai-voice-note'); if (n) n.hidden = !on;
+      }
+    },
     paused(on) { if (this.el && !this.el.hidden && this.h) { this.el.classList.toggle('paused', !!on); this.paint(); } },
     // a recording paused from outside, with no whole text around it: 已暂停, and 继续 calls resume
     pause(on, resume) { if (!this.el || this.el.hidden || !this.h) return; this.resumeFn = resume || null; this.paused(on); },
@@ -841,9 +930,14 @@
       this.h = null;
       if (this.dk) { this.idle(); return; }
       if (this.el) { this.el.hidden = true; this.el.classList.remove('paused', 'idle'); } document.body.classList.remove('playing');
+      this.syncCompact();
     },
     end() { const b = this.el && !this.el.hidden && this.el.querySelector('.stop'); if (b) b.click(); },
   };
+
+  addEventListener('hashchange', () => MINI.syncCompact());
+  addEventListener('resize', () => MINI.syncCompact());
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => MINI.syncCompact());
 
   /* ---------- where a whole text was left: per text and per page (听 / 读), on this phone for 30 days ---------- */
   const PROG = {
