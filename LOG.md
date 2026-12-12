@@ -2514,3 +2514,10 @@
   - #816 图文词卡横屏分栏、折叠切换和大字双语排版（单词）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48921398357
+
+### b308 · 2026-12-12 12:32
+- main `6a75013`，构建 `49f5801`
+- 新合并的 PR（自 b307 起）：
+  - #817 12 月 12 日更新记录 · r45 取自 b306（内容）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48931176265
