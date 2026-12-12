@@ -957,6 +957,42 @@ final class WalkShellTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path), "and it goes")
     }
 
+    @MainActor func testLateLessonCannotReplaceTheNewAccountsLesson() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let lessons = Lessons(dir: tmp.appendingPathComponent("cache"), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        defer { lessons.clear() }
+        let site = SiteClient(base: AppConfig.site)
+        let a = AppConfig.site.appendingPathComponent("audio/listen/a.mp4")
+        let b = AppConfig.site.appendingPathComponent("audio/listen/b.mp4")
+        let until = Date().addingTimeInterval(600)
+        func response(_ url: URL) throws -> (URL, URLResponse) {
+            let file = tmp.appendingPathComponent(url.lastPathComponent)
+            try Data([1]).write(to: file)
+            return (file, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        for switchAccount in [true, false] {
+            lessons.clear()
+            let old = await lessons.keep(a, until: until, site: site) { _ in
+                if switchAccount { lessons.clear() }
+                let kept = await lessons.keep(b, until: until, site: site) { _ in try response(b) }
+                XCTAssertTrue(kept)
+                return try response(a)
+            }
+            XCTAssertFalse(old)
+            XCTAssertNil(lessons.local(for: a))
+            XCTAssertNotNil(lessons.local(for: b))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: tmp.appendingPathComponent("a.mp4").path))
+        }
+        let afterLogout = await lessons.keep(a, until: until, site: site) { _ in
+            lessons.clear()
+            return try response(a)
+        }
+        XCTAssertFalse(afterLogout)
+        XCTAssertNil(lessons.local(for: a))
+    }
+
     @MainActor func testAnotherAccountTakesTheLesson() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lessons-test-" + UUID().uuidString)
         let d = UserDefaults(suiteName: "lessons-test-" + UUID().uuidString)!
