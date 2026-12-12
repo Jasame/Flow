@@ -1,0 +1,103 @@
+"""Guest welcome on a short screen. Tap the actual center, never scroll a locator into view."""
+import io
+import json
+import unittest
+import wave
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright
+from quiet import silent
+
+
+PUBLIC = Path(__file__).resolve().parents[1] / 'flow/public'
+SRC = PUBLIC / 'src/next'
+CSS = '\n'.join(p.read_text() for p in sorted(SRC.glob('*.css')))
+JS = '\n'.join(p.read_text() for p in sorted(SRC.glob('*.js')) if p.name != '99-boot.js') + """
+S.user=null; S.meta={goals:[{id:'work',label:'Work'}]}; S.home={today:[{id:'demo',title:'降噪耳机为什么能消音',title_en:'How noise-cancelling headphones work',ai:true}],
+ guest_sample:{id:'demo',voice:'us-f',version:'fixture'}};
+DATA.ok(); SPLASH.done(); introStart({setup:true},()=>{});
+})();"""
+
+
+class GuestFit(unittest.TestCase):
+    def respond(self, route):
+        path = urlsplit(route.request.url).path
+        if path == '/':
+            return route.fulfill(content_type='text/html', body=(PUBLIC / 'next.html').read_text())
+        if path == '/next.js':
+            return route.fulfill(content_type='application/javascript', body=JS)
+        if path == '/next.css':
+            return route.fulfill(content_type='text/css', body=CSS)
+        if path.startswith('/audio/'):
+            self.audio.append(path)
+            return route.fulfill(content_type='audio/wav', body=self.clip)
+        return route.abort()
+
+    def point(self, action):
+        center = self.page.locator(f'[data-intro="{action}"]').evaluate("""button => {
+          const b = button.getBoundingClientRect(), x = b.x + b.width/2, y = b.y + b.height/2;
+          const hit = document.elementFromPoint(x,y), go = document.querySelector('.intro-go').getBoundingClientRect();
+          return [x, y, button.contains(hit), hit?.dataset.intro, b.top, b.bottom, go.top, b.width, b.height];
+        }""")
+        x, y, hit, _, top, bottom, start, width, height = center
+        self.assertTrue(hit and top >= 0 and min(width,height) >= 44, (action, center))
+        if action != 'next':
+            self.assertLessEqual(bottom, start, (action, center))
+        return x, y
+
+    def check_fit(self, lang, look, width, height):
+        with self.browser.new_context(viewport=dict(width=width, height=height), is_mobile=True,
+                                      has_touch=True, service_workers='block', reduced_motion='reduce') as ctx:
+            self.audio = []
+            ctx.route('**/*', self.respond)
+            ctx.add_init_script(f"""localStorage.setItem('flow-lang', JSON.stringify({json.dumps(lang)}));
+              localStorage.setItem('flow-next-text', JSON.stringify({{look:{json.dumps(look)}}}));""")
+            p = self.page = ctx.new_page()
+            p.set_default_timeout(3000)
+            p.goto('http://127.0.0.1/#/')
+            p.wait_for_selector('.intro.in [data-intro=sample]')
+            self.assertEqual(p.locator('[data-intro=sample]').inner_text(), '先听一篇' if lang == 'zh' else 'Try listening')
+            self.assertEqual(p.locator('html').get_attribute('data-look') or 'std', look)
+            if (width, height) == (568, 320):
+                p.evaluate("document.documentElement.style.setProperty('--sab','20px')")
+            self.assertTrue(p.locator('.intro-hello .intro-d').evaluate('e => e.scrollHeight <= e.clientHeight + 1'))
+            self.point('next')
+            p.touchscreen.tap(*self.point('sample'))
+            self.assertFalse(self.audio)
+            if (width, height) == (375, 480):
+                p.set_viewport_size(dict(width=320, height=320))
+            self.assertEqual(p.locator('.intro-hello').evaluate('e => e.scrollTop'), 0)
+            self.assertTrue(p.locator('.intro-listen p').evaluate('e => e.scrollHeight <= e.clientHeight + 1'))
+            self.point('close-sample')
+            self.point('next')
+            p.touchscreen.tap(*self.point('play'))
+            paused_label = '暂停' if lang == 'zh' else 'Pause'
+            p.wait_for_selector(f'.intro-listen [data-intro=play]:text-is("{paused_label}")')
+            self.assertEqual(self.audio, ['/audio/us-f/demo.mp4'])
+            p.touchscreen.tap(*self.point('close-sample'))
+            self.point('sample')
+            p.touchscreen.tap(*self.point('next'))
+            p.wait_for_selector('.intro-step.cur [data-ig=work]')
+
+    def test_positions(self):
+        audio = io.BytesIO()
+        with wave.open(audio, 'wb') as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(8000)
+            f.writeframes(bytes(80000))
+        self.clip = audio.getvalue()
+        for lang in ('zh', 'en'):
+            for look in ('big', 'std'):
+                for w, h in ((480, 320), (568, 320), (320, 320), (375, 480), (320, 568), (844, 390),
+                             (960, 540), (320, 441), (390, 844), (720, 740), (320, 360), (360, 640)):
+                    with self.subTest(lang=lang, look=look, size=(w,h)):
+                        self.check_fit(lang, look, w, h)
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        silent(pw)
+        GuestFit.browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
+        unittest.main()

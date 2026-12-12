@@ -155,14 +155,14 @@
       const step = box.closest('.intro-hello');
       if (step) step.classList.remove('sample-open');
       panel.hidden = true; b.hidden = false;
-      if (focus) b.focus();
+      if (focus) b.focus({ preventScroll: true });
     };
     const leave = () => close(false);
     INTRO.closeSample = close;
     addEventListener('pagehide', leave);
     addEventListener('hashchange', leave);
     box.closest('.intro-hello').classList.add('sample-open');
-    b.hidden = true; panel.hidden = false; play.focus();
+    b.hidden = true; panel.hidden = false; play.focus({ preventScroll: true });
     const failed = () => {
       if (INTRO.closeSample !== close) return;
       close(false); b.hidden = true;
@@ -268,7 +268,7 @@
     // the focus: on the dialog when it opens (a screen reader hears its name; no ring drawn on a button), then on the
     // button, so 下一步 is one Enter away
     if (first) el.focus({ preventScroll: true }); else b.focus({ preventScroll: true });
-    const tt = t ? t.textContent : '', dd = d ? d.textContent : '';
+    const tt = t ? t.textContent : '', dd = d ? (page.classList.contains('with-sample') ? d.innerText : d.textContent) : '';
     if (!first || INTRO.i) announce(zhEn(`第 ${INTRO.i + 1} 步，共 ${n} 步：${tt}。${dd}`, `Step ${INTRO.i + 1} of ${n}: ${tt}${/[.?!]$/.test(tt) ? '' : '.'} ${dd}`));  // i18n: keep
     introDemo(page);
   }
@@ -427,7 +427,7 @@
     if (s.id === 'hello') {
       return `<div class="intro-body"><div class="intro-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <h2 class="intro-t intro-big">欢迎来到语流</h2>
-        <p class="intro-d">每天十来分钟，听、读、说、背单词，跟着计划一点点往前走。先用半分钟定个目标。</p>
+        <p class="intro-d"><span>每天十来分钟，听、读、说、背单词，跟着计划一点点往前走。先用半分钟定个目标。</span><span class="intro-brief">${zhEn('定个目标，每天练十来分钟。', 'Set a goal and practise daily.')}</span></p>
         ${introSample()}
 </div>`;
     }
