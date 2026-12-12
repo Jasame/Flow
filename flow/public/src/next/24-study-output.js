@@ -142,7 +142,25 @@
       const variant = m.variant && !st.showOriginal ? { variant_level: m.variant.level } : {};
       const at = variant.variant_level ? -1 : m.dictation_index;
       let k = Math.max(0, good.findIndex(([, i]) => i === at)), dir = load('flow-next-trans-dir') || 'zh2en';
-      async function render() {
+      async function loadSource(src, submit, i) {
+        // Retry only the source. Replacing the pane would discard focus and edits in the draft box.
+        submit.disabled = true;
+        src.innerHTML = '<span class="spin"></span>';
+        try {
+          const reply = await api('/api/next/translate/source', { pack: id, i, ...variant, request_id: rid('ts') });
+          if (!src.isConnected) return;
+          if (!reply || typeof reply.zh !== 'string' || !reply.zh.trim()) throw new Error();
+          src.textContent = reply.zh;
+          submit.disabled = false;
+        } catch (err) {
+          if (!src.isConnected) return;
+          const message = zhEn(err.message || '中文原句加载失败', enLookup(err.message || '') || 'Could not load the Chinese sentence.');
+          src.innerHTML = `<div class="row between"><span class="small muted" role="alert">${esc(message)}</span>
+            <button class="btn small" type="button" id="trRetry">${zhEn('重试', 'Retry')}</button></div>`;
+          src.querySelector('#trRetry').onclick = () => loadSource(src, submit, i);
+        }
+      }
+      function render() {
         const [en, i] = good[k] || [ls[0], 0], draft = `trans-${versionKey()}-${dir}-${i}`;
         pane.innerHTML = `${outTabs('translate')}<div class="seg two" role="tablist"><button data-dir="zh2en" aria-selected="${dir === 'zh2en'}">汉译英</button><button data-dir="en2zh" aria-selected="${dir === 'en2zh'}">英译汉</button></div>
           <div class="card flat stack-s"><div class="row between"><span class="kicker">第 ${k + 1} / ${good.length} 句</span><button class="link small" id="trNext">换一句</button></div>
@@ -152,16 +170,14 @@
         historyFold(pane.querySelector('.hist-host'), 'translate', id);  // 之前练过 (86-history.js)
         pane.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => { dir = b.dataset.dir; save('flow-next-trans-dir', dir); render(); });
         pane.querySelector('#trNext').onclick = () => { k = (k + 1) % good.length; render(); };
+        const submit = pane.querySelector('#trGo');
         if (dir === 'zh2en') {
-          if (!S.user) { pane.querySelector('#trSrc').innerHTML = '<span class="muted small">登录后可以做汉译英（中文原句由 AI 翻出，全站共享）。</span>'; }
-          else {
-            const src = pane.querySelector('#trSrc');
-            const zh = await api('/api/next/translate/source', { pack: id, i, ...variant, request_id: rid('ts') }).then(r => r.zh, e => e.message);
-            if (!src.isConnected) return;  // a newer render() owns the pane (and its #trGo)
-            src.textContent = zh;
-          }
+          const src = pane.querySelector('#trSrc');
+          if (!S.user) src.innerHTML = '<span class="muted small">登录后可以做汉译英（中文原句由 AI 翻出，全站共享）。</span>';
+          else loadSource(src, submit, i);
         }
-        pane.querySelector('#trGo').onclick = async e => {
+        submit.onclick = async e => {
+          if (submit.disabled || !submit.isConnected) return;
           if (needAI('登录后 AI 会批改你的译文。')) return;
           const text = pane.querySelector('#trIn').value.trim(); if (text.length < 2) { toast('先写下你的译文'); return; }
           const btn = e.currentTarget, out = pane.querySelector('#trOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
@@ -173,7 +189,7 @@
               ${dir === 'zh2en' && x.reference && x.reference !== x.original ? `<div class="tiny muted">另一种自然说法：${esc(x.reference)}</div>` : ''}</div></div>`;
             out.querySelector('.result').insertAdjacentHTML('beforeend', '<div class="redo-host"></div>'); redoOffer(out.querySelector('.redo-host'), { rid: q }, text);  // 改完再写一遍 (86-history.js)
             markStep('output'); showFinish(pane, m, id); bringIntoView(pane.querySelector('#trOut')); draftDone(draft);
-          } catch (x) { toast(x.message); }
+          } catch (x) { if (out.isConnected) toast(x.message); }
           btn.disabled = false; btn.textContent = '提交';
         };
       }
