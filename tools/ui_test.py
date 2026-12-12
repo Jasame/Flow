@@ -236,6 +236,41 @@ def expand_listen_bar(pg):
     pg.wait_for_selector('#playAll', timeout=5000)
 
 
+def retell_retry_check(browser):
+    """A local stub keeps the learner's newer draft in place while feedback is pending."""
+    ctx = browser.new_context(**DEVICES['phone'], locale='zh-CN', service_workers='block')
+    ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+    pg = ctx.new_page()
+    held = []
+    try:
+        pg.set_default_timeout(5000)
+        pg.route('**/api/next/retell', lambda route: held.append(route))
+        pg.goto(BASE + f'/#/m/{PID}/output/retell', wait_until='networkidle')
+        settle(pg, '#rtText')
+        first = 'The headphones make a second sound to cancel noise.'
+        second = first + ' They work well on planes.'
+        pg.fill('#rtText', first)
+        pg.click('#rtGo')
+        for _ in range(50):
+            if held:
+                break
+            pg.wait_for_timeout(50)
+        pg.fill('#rtText', second)
+        held[0].fulfill(json={'result': {'points': [{'covered': False, 'point': 'Noise'}],
+                                        'comment': 'Try again', 'used': [], 'fixes': [], 'model': first}})
+        pg.wait_for_selector('#rtOut .result')
+        saved = pg.evaluate("""() => JSON.parse(localStorage.getItem('flow-next-draft-box-' + document.querySelector('#rtText').dataset.draft))?.v""")
+        check('phone', 'retell: later edits survive feedback', saved == second)
+        hidden = not pg.is_visible('#rtSay')
+        pg.click('#rtOut summary')
+        shown = pg.is_visible('#rtSay')
+        pg.click('#rtRetry')
+        check('phone', 'retell: sample optional, retry keeps draft without submitting', hidden and shown
+              and pg.evaluate("document.activeElement.id") == 'rtText' and pg.input_value('#rtText') == second and len(held) == 1)
+    finally:
+        ctx.close()
+
+
 def compact_listen_check(browser):
     """Exercise real media on the local test server. No speech service or microphone is needed."""
     dev = 'phone'
@@ -1363,6 +1398,7 @@ def run_device(pw, dev, opts):
     check(dev, 'no script errors', not [e for e in errors if 'Failed to load resource' not in e], errors[:5])
     if dev == 'phone':
         compact_listen_check(ctx.browser)
+        retell_retry_check(ctx.browser)
     ctx.browser.close()
 
 
