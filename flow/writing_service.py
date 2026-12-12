@@ -211,18 +211,18 @@ def write(c, uid, data):
         return r
 
     skill = 'translation' if typ == 'zh2en' else 'writing'
-    result, status = out._ai(c, uid, data, KIND, 'write-' + typ, skill, {'type': typ, 'task': task, 'text': text}, system, user, convert)
-    if status == 200 and scored:
-        result['result']['score'] = out.essay_score(result['result'])  # out of 1, as an essay's (added after it is kept)
-    if status == 200 and not result.get('replayed'):
-        r = result['result']
-        rid = str(result.get('request_id') or data.get('request_id', ''))
+
+    def save_records(r, rid):
         if scored:
-            sk.log(c, uid, 'writing', 'write', r['score'], r['level'] or level, None, commit=False)
+            sk.log(c, uid, 'writing', 'write', out.essay_score(r), r['level'] or level, None, commit=False)
         __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'write', rid, data.get('assisted'))
         # what the AI corrected goes to 错题本, as an essay's and a writing test's do (the page says so)
         sk.mistakes_from_changes(c, uid, r['fixes'], text, skill, None, limit=MISTAKES_MAX, request_id=rid,
-                                 kind='translate' if typ == 'zh2en' else 'write', assisted=data.get('assisted'))
+                                 kind='translate' if typ == 'zh2en' else 'write', assisted=data.get('assisted'), commit=False)
+
+    result, status = out._ai(c, uid, data, KIND, 'write-' + typ, skill, {'type': typ, 'task': task, 'text': text}, system, user, convert, on_complete=save_records)
+    if status == 200 and scored:
+        result['result']['score'] = out.essay_score(result['result'])  # out of 1, as an essay's (added after it is kept)
     return result, status
 
 

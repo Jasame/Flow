@@ -602,11 +602,14 @@
   // once, scaled up, and the 512 one takes it over when it has come (bindPic) — no blank and nothing moving.
   function picHTML(c) {
     const p = picOf(c); if (!p || !picOn()) return '';
+    return `<figure class="wpic">${picBox(c, p)}
+      <figcaption><button class="link tiny wpic-bad" type="button">这张图不合适</button></figcaption></figure>`;
+  }
+  function picBox(c, p) {
     // an animation has no smaller file (its still frame is the same drawing): it comes alone
     const lo = p.k === 'anim' ? '' : `<img class="wpic-lo" src="${picSrc(p, 'thumb')}" width="40" height="40" alt="" aria-hidden="true" decoding="async">`;
-    return `<figure class="wpic"><span class="wpic-box">${lo}` +
-      `<img class="wpic-hi" src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(p.k === 'anim' ? zhEn(`${c.text} 的动画`, `Animation of ${c.text}`) : zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}"></span>
-      <figcaption><button class="link tiny wpic-bad" type="button">这张图不合适</button></figcaption></figure>`;
+    return `<span class="wpic-box">${lo}` +
+      `<img class="wpic-hi" src="${picSrc(p, '512')}" width="512" height="512" decoding="async" alt="${esc(p.k === 'anim' ? zhEn(`${c.text} 的动画`, `Animation of ${c.text}`) : zhEn(`${c.text} 的插图`, `Illustration of ${c.text}`))}"></span>`;
   }
   // 单词总览的小方块 (the owner 12-09 「可以」 to A0's 方案 A): every row of the list ends in the same square — the word's
   // picture, an animation's still frame with a small play mark, or else a pale square of text in the colour of its part
@@ -687,10 +690,21 @@
       };
     }
     const f = root.querySelector('.wpic'); if (!f) return;
+    f.querySelector('.wpic-bad').onclick = e => { e.stopPropagation(); picBad(c, root); };
+    bindPicImages(f, c, picOf(c));
+  }
+  function bindPicImages(f, c, p) {
     const hi = f.querySelector('.wpic-hi'), lo = f.querySelector('.wpic-lo');
     // A cached thumb can still work offline. Keep it even when the larger request fails first.
     function failed(img) {
       img.onerror = null;
+      // Keep the figure and its report handler in place across rotation. Only try an indexed drawing once.
+      if (p && p.k === 'anim' && p.img_v) {
+        const still = { w: p.w, k: 'img', v: p.img_v };
+        f.querySelector('.wpic-box').outerHTML = picBox(c, still);
+        bindPicImages(f, c, still);
+        return;
+      }
       img.remove();
       if (img === hi && lo && f.contains(lo)) {
         lo.alt = hi.alt;
@@ -709,7 +723,6 @@
     }
     if (hi.complete && hi.naturalWidth) { if (lo) lo.remove(); }  // already here (fetched ahead, picWarm): the big one at once
     else { hi.classList.add('wait'); hi.onload = () => { hi.classList.remove('wait'); if (lo) setTimeout(() => lo.remove(), 200); }; }
-    f.querySelector('.wpic-bad').onclick = e => { e.stopPropagation(); picBad(c, root); };
   }
   function picBad(c, root) {
     const p = c.image; if (!p) return;

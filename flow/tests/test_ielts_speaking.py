@@ -138,6 +138,18 @@ class IeltsTests(unittest.TestCase):
         self.assertTrue(user.endswith(ai_lang.LAST)); self.assertNotIn('中文"', user)
         self.assertEqual((s, out['result']['lang'], len(out['result']['summary']) > 400), (200, 'en', True))
 
+    def test_feedback_failure_leaves_no_partial_speaking_event(self):
+        answers = [{'q': 0, 'text': 'I prefer morning because I am more fresh. I can think clearly and I usually finish my homework before my classmates wake up.', 'note': 'th 读成 s', 'spoken': True},
+                   {'q': 1, 'text': 'I drink water first, and then I open the window and listen to the birds for a few minutes.', 'note': '', 'spoken': False}]
+        data = {'step': 'part1', 'topic': 'mornings', 'answers': answers, 'request_id': 'ielts-fault-speaking'}
+        with self.ai(FEEDBACK):
+            with patch.object(ie.sk, 'mistakes_from_changes', side_effect=RuntimeError('interrupted')):
+                self.assertEqual(ie.post(self.c, 1, data)[1], 502)
+            self.assertEqual(self.c.execute("SELECT count(*) FROM next_skill_events WHERE kind='ielts'").fetchone()[0], 0)
+            self.assertEqual(ie.post(self.c, 1, data)[1], 200)
+            self.assertTrue(ie.post(self.c, 1, data)[0]['replayed'])
+            self.assertEqual(self.c.execute("SELECT count(*) FROM next_skill_events WHERE kind='ielts'").fetchone()[0], 1)
+
     def test_part1_feedback_scores_logs_and_honest_label(self):
         answers = [{'q': 0, 'text': 'I prefer morning because I am more fresh. I can think clearly and I usually finish my homework before my classmates wake up.', 'note': 'th 读成 s', 'spoken': True},
                    {'q': 1, 'text': 'I drink water first, and then I open the window and listen to the birds for a few minutes.', 'note': '', 'spoken': False}]

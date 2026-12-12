@@ -306,8 +306,9 @@ def part1_feedback(c, uid, data):
 
     spec = {'part': 1, 'topic': topic, 'answers': [[a['q'], a['text'], bool(a.get('spoken'))] for a in ans]}
     system, user = _ask(system, user)
-    result, status = _ai(c, uid, data, 'next-ielts', pack_id(1, topic), 'speaking', spec, system, user, convert)
-    return _record(c, uid, result, status, pack_id(1, topic))
+    pack = pack_id(1, topic)
+    return _ai(c, uid, data, 'next-ielts', pack, 'speaking', spec, system, user, convert,
+               on_complete=lambda r, rid: _record(c, uid, r, rid, pack))
 
 
 def part2_talk(c, uid, data):
@@ -345,21 +346,16 @@ def part2_talk(c, uid, data):
 
     spec = {'part': 2, 'card': card, 'text': text, 'audio': spoken, 'seconds': secs}
     system, user = _ask(system, user)
-    result, status = _ai(c, uid, data, 'next-ielts', pack_id(2, card), 'speaking', spec, system, user, convert, audio)
-    return _record(c, uid, result, status, pack_id(2, card))
+    pack = pack_id(2, card)
+    return _ai(c, uid, data, 'next-ielts', pack, 'speaking', spec, system, user, convert, audio,
+               on_complete=lambda r, rid: _record(c, uid, r, rid, pack))
 
 
-def _record(c, uid, result, status, pack):
-    """A finished practice: one speaking event (the overall band / 9, at the CEFR level it corresponds to) and the
-    corrections into the mistake book. Replays record nothing again."""
-    if status != 200 or result.get('replayed'):
-        return result, status
-    r = result['result']
+def _record(c, uid, r, rid, pack):
+    """Write feedback in the winning job transaction, never on replay."""
     if r.get('overall') is not None and not r.get('thin'):  # too little to estimate: no level recorded
         sk.log(c, uid, 'speaking', SPEAKING_KIND, r['overall'] / 9, cefr(r['overall']), pack, commit=False)
-    sk.mistakes_from_changes(c, uid, r['fixes'], r.get('transcript') or '', 'speaking', pack, request_id=str(result.get('request_id') or ''), kind='ielts')
-    c.commit()
-    return result, status
+    sk.mistakes_from_changes(c, uid, r['fixes'], r.get('transcript') or '', 'speaking', pack, request_id=rid, kind='ielts', commit=False)
 
 
 def post(c, uid, data):
