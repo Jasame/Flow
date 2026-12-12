@@ -13,6 +13,7 @@ import { FlowAudio } from '../audio/FlowAudio';
 /** {id, cmd, args} from the page (flowapp-harmony.js). */
 interface Msg {
   id?: number;
+  page?: string;
   cmd?: string;
   args?: Object;
 }
@@ -50,6 +51,7 @@ export class Bridge {
   private web: webview.WebviewController;
   /** The receiver's name on the page (flowapp-harmony.js); new for every start of the app. */
   private recv: string = '__flowRecv_' + util.generateRandomUUID(false).replace(new RegExp('-', 'g'), '');
+  private generation: number = 0;
   private connected: boolean = false;
 
   constructor(web: webview.WebviewController) {
@@ -85,14 +87,26 @@ export class Bridge {
       return;
     }
     const id = m.id ?? 0;
+    const page = m.page ?? '';
+    const generation = this.generation;
     const cmd = m.cmd ?? '';
+    const take = Recorder.currentGeneration();
     const args: Record<string, Object> = (m.args !== undefined && m.args !== null && typeof m.args === 'object')
       ? m.args as Record<string, Object> : {};
     this.handle(cmd, args, m.args).then((result: Object | null) => {
-      this.reply({ 'id': id, 'ok': true, 'result': result });
+      if (generation !== this.generation) {
+        return;
+      }
+      // The account can change after stop resolved but before this same page receives it.
+      const cancelled: Record<string, Object> = { 'ok': false, 'why': 'cancelled' };
+      const stale = cmd === 'rec.stop' && take !== Recorder.currentGeneration();
+      this.reply({ 'page': page, 'id': id, 'ok': true, 'result': stale ? cancelled : result });
     }).catch((e: Error) => {
       AppState.warn(cmd + ' failed: ' + (e && e.message ? e.message : String(e)));
-      this.reply({ 'id': id, 'ok': false, 'error': e && e.message ? e.message : 'error' });
+      if (generation !== this.generation) {
+        return;
+      }
+      this.reply({ 'page': page, 'id': id, 'ok': false, 'error': e && e.message ? e.message : 'error' });
     });
   }
 
@@ -177,7 +191,7 @@ export class Bridge {
         }
         const max = typeof o['max'] === 'number' ? o['max'] as number : 60;
         const format = typeof o['format'] === 'string' ? o['format'] as string : '';
-        return Recorder.start(max, format);
+        return Recorder.start(max, format, token);
       }
       case 'rec.stop':
         return Recorder.stop();
@@ -228,7 +242,11 @@ export class Bridge {
    * keeps no name, and 「加到手机日历」 leaves nothing in it (the system's own 新建日程 page saves the event).
    */
   private static async accountChanged(): Promise<boolean> {
+    const cancel = Recorder.cancel();
+    const reset = Reminders.forget(true);
     await FlowAudio.forget();
+    await cancel;
+    await reset;
     if (ConsentGate.current() === Consent.AGREED) {
       await Reminders.refresh(true);
     }
@@ -286,6 +304,7 @@ export class Bridge {
 
   /** A new page is loading: it says hello again before it gets events. */
   pageStarted(): void {
+    this.generation++;
     this.connected = false;
   }
 }

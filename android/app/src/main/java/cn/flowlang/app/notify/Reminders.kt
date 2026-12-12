@@ -21,6 +21,7 @@ import cn.flowlang.app.Accent
 import cn.flowlang.app.BuildConfig
 import cn.flowlang.app.R
 import cn.flowlang.app.net.Http
+import cn.flowlang.app.privacy.Consent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,7 +44,8 @@ object Reminders {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var lastFetch = 0L
     @Volatile private var pausedCode: String? = null  // the last 403's code: what 「App 通知」 says (Planner.pausedLine)
-    private var generation = 0
+    private val requests = ReminderRequests()
+    private fun agreed(c: Context) = Consent.state(c) == Consent.State.AGREED
 
     private fun prefs(c: Context) = c.getSharedPreferences("flow-remind", Context.MODE_PRIVATE)
 
@@ -80,6 +82,7 @@ object Reminders {
 
     /** The app's reminders on or off (ask() after the phone's permission; notify.off()). */
     fun setApp(c: Context, on: Boolean) {
+        if (on && !agreed(c)) return
         val x = input(c); x.app = on; save(c, x)
         schedule(c)
     }
@@ -108,13 +111,14 @@ object Reminders {
     /** Ask the site for the counts and the reminder (when it is on), then put the next two weeks on the phone. */
     suspend fun refresh(c: Context, force: Boolean = false): Outcome {
         val app = c.applicationContext
+        if (!agreed(app)) return Outcome.PAUSED
         if (!input(app).app) { schedule(app); return Outcome.FRESH }
         if (!force && System.currentTimeMillis() - lastFetch < 10 * 60_000L) { schedule(app); return Outcome.FRESH }
-        val mine = ++generation
+        val mine = requests.begin()
         var outcome = Outcome.FRESH
         try {
             val r = Http.get("/api/next/vocab")
-            if (mine != generation) return Outcome.FRESH  // a newer refresh is under way: its answer counts
+            if (!requests.current(mine, agreed(app))) return Outcome.FRESH  // a newer refresh is under way: its answer counts
             lastFetch = System.currentTimeMillis()
             when {
                 r.code == 401 -> { save(app, Planner.signedOut(input(app))); outcome = Outcome.SIGNED_OUT }  // the plan stays
@@ -133,7 +137,7 @@ object Reminders {
         } catch (e: Exception) {
             outcome = Outcome.OFFLINE  // what was known last time
         }
-        schedule(app)
+        if (requests.current(mine, agreed(app))) schedule(app)
         return outcome
     }
 
@@ -142,7 +146,7 @@ object Reminders {
         if (BuildConfig.FLAVOR != "beta") return
         try {
             val r = Http.get("/api/next/remind")
-            if (mine != generation) return  // another account since: this answer is not theirs
+            if (!requests.current(mine, agreed(app))) return  // another account since: this answer is not theirs
             when {
                 r.ok -> save(app, Planner.walk(r.json(), input(app)))
                 r.code == 404 || r.code == 401 || r.code == 403 -> save(app, input(app).copy(walk = null))
@@ -157,6 +161,7 @@ object Reminders {
 
     /** Put the planned reminders on the phone (taking off the old ones first). */
     fun schedule(c: Context): List<Planner.Slot> {
+        if (!agreed(c)) return emptyList()
         cancelAll(c)
         var x = input(c)
         boot(c, x.app && allowed(c))
@@ -201,7 +206,7 @@ object Reminders {
      */
     suspend fun accountChanged(c: Context, fetch: Boolean): Outcome {
         val app = c.applicationContext
-        generation++  // an answer still on its way was asked with the last account's login: it no longer counts
+        requests.invalidate()  // an answer still on its way was asked with the last account's login: it no longer counts
         lastFetch = 0L
         pausedCode = null
         save(app, Planner.signedOut(input(app)))
@@ -218,6 +223,7 @@ object Reminders {
 
     /** 不同意 or 撤回同意 (MainActivity.forgetHere): nothing on the phone, the hours and counts forgotten, no start at boot. */
     fun forget(c: Context) {
+        requests.invalidate()
         cancelAll(c)
         prefs(c).edit().clear().apply()
         boot(c, false)
@@ -312,7 +318,7 @@ object Reminders {
 
     /** The notification itself; a tap opens [path] (#/review, #/), the app running or not. */
     fun show(c: Context, id: String, title: String, body: String, path: String) {
-        if (!allowed(c)) return
+        if (!agreed(c) || !allowed(c)) return
         channel(c)
         val open = PendingIntent.getActivity(c, id.hashCode(), Intent(c, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
             .putExtra(MainActivity.EXTRA_PATH, "/" + path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -339,6 +345,7 @@ object Reminders {
 /** A reminder is due: show it, then put the rest back from what is kept (no network needed). */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
+        if (Consent.state(c) != Consent.State.AGREED) return
         if ((intent.getStringExtra("id") ?: "").startsWith("walk")) Reminders.walkShown(c)
         Reminders.show(c, intent.getStringExtra("id") ?: "review", intent.getStringExtra("title") ?: "该复习单词了",
             intent.getStringExtra("body") ?: "花几分钟，把今天到期的单词复习一下", intent.getStringExtra("path") ?: "#/review")
@@ -364,4 +371,12 @@ class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Reminders.schedule(c)
     }
+}
+
+/** All reminder state is changed on the main thread. Re-agreeing must not revive older requests. */
+internal class ReminderRequests {
+    private var generation = 0
+    fun begin(): Int = ++generation
+    fun invalidate() { generation++ }
+    fun current(token: Int, agreed: Boolean) = agreed && token == generation
 }

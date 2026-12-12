@@ -60,8 +60,7 @@ final class Shell {
             bridge.resendState()
             openLookupWaiting()
             Task { [reminders, site] in
-                let outcome = await reminders.refresh()
-                await WidgetsFeed.publish(reminders.input, outcome: outcome, site: site)  // the widgets' numbers too
+                await WidgetsFeed.refresh(reminders, site: site)  // the widgets' numbers too
             }
             Task { await Packs.shared.refresh() }  // 离线朗读包: today's, over Wi-Fi (at most every 3 hours)
             Task { [site] in await WordSearch.refresh(site: site) }  // 在系统搜索里找生词: only when the list changed
@@ -100,16 +99,16 @@ final class Shell {
     /// the words in the phone's search first, then the review's Live Activity, the widgets' card, the reading and the
     /// places kept, the reminders. The new account's then come in the background, as when the app comes to the front.
     func accountChanged() async -> [String: Any] {
-        await WordSearch.clear()
-        await ReviewActivities.endAll()
-        WidgetsFeed.forget()
+        recorder.cancel()  // include permission in flight and a cut recording not collected yet
         player.forgetAccount()
         Lessons.shared.clear()  // the day's lesson lists the last account's words
         site.forgetSession()
-        await reminders.forgetAccount()
+        WidgetsFeed.forget()
+        await reminders.forgetAccount()  // resets input synchronously before the first suspension
+        await WordSearch.clear()
+        await ReviewActivities.endAll()
         Task { [reminders, site] in
-            let outcome = await reminders.refresh(force: true)
-            await WidgetsFeed.publish(reminders.input, outcome: outcome, site: site)
+            await WidgetsFeed.refresh(reminders, site: site, force: true)
             await WordSearch.refresh(site: site)
             await Packs.shared.refresh(force: true)  // today's texts are the new account's (Wi-Fi, switched on)
         }
@@ -123,8 +122,7 @@ final class Shell {
             MainActor.assumeIsolated {
                 var done = false
                 let job = Task {
-                    let outcome = await Shell.shared.reminders.refresh(force: true)
-                    await WidgetsFeed.publish(Shell.shared.reminders.input, outcome: outcome, site: Shell.shared.site)
+                    await WidgetsFeed.refresh(Shell.shared.reminders, site: Shell.shared.site, force: true)
                     if !done { done = true; task.setTaskCompleted(success: true) }
                 }
                 task.expirationHandler = {  // out of time: say so now (the cookie calls do not stop on cancel)

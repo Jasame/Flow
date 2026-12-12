@@ -93,13 +93,19 @@ pub fn delivered() -> Vec<String> {
         .collect()
 }
 
+fn remove_pending(n: &ToastNotifier) -> Result<(), String> {
+    let list = n
+        .GetScheduledToastNotifications()
+        .map_err(|e| e.message().to_string())?;
+    super::remove_all(list, |s| {
+        n.RemoveFromSchedule(&s)
+            .map_err(|e| e.message().to_string())
+    })
+}
+
 pub fn clear() {
-    if let Ok(n) = notifier() {
-        if let Ok(list) = n.GetScheduledToastNotifications() {
-            for s in list {
-                let _ = n.RemoveFromSchedule(&s);
-            }
-        }
+    if let Err(e) = notifier().and_then(|n| remove_pending(&n)) {
+        log::warn!("reminders not cleared: {e}");
     }
 }
 
@@ -113,7 +119,7 @@ pub fn clear_shown() {
 /// A click opens <scheme>://review (word reminders) or <scheme>://open (the day's plan), which starts 语流 there.
 pub fn schedule(items: &[Planned], scheme: &str) -> Result<usize, String> {
     let n = notifier()?;
-    clear();
+    remove_pending(&n)?;
     let mut done = 0;
     for p in items {
         let launch = format!(
@@ -129,7 +135,8 @@ pub fn schedule(items: &[Planned], scheme: &str) -> Result<usize, String> {
             when(p.at),
         )
         .map_err(|e| e.message().to_string())?;
-        let _ = st.SetTag(&HSTRING::from(tag_of(&p.id)));
+        st.SetTag(&HSTRING::from(tag_of(&p.id)))
+            .map_err(|e| e.message().to_string())?;
         let _ = st.SetGroup(&HSTRING::from("review"));
         n.AddToSchedule(&st).map_err(|e| e.message().to_string())?;
         done += 1;
