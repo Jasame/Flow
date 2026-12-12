@@ -182,10 +182,12 @@ def restore(folder,apply):
  # Stage the selected snapshot before retention rotates the oldest backup.
  with tempfile.TemporaryDirectory(prefix='flow-restore-') as tmp:
   staged=Path(tmp)/'selected.sqlite3';shutil.copy2(source,staged);check(staged)
+  timer_active=False
   subprocess.run(['systemctl','stop',SERVICE],check=True)
-  timer_active=bool(DAILY) and subprocess.run(['systemctl','is-active','--quiet',DAILY+'.timer'],capture_output=True).returncode==0
-  if DAILY:subprocess.run(['systemctl','stop',DAILY+'.timer',DAILY+'.service'],check=False,capture_output=True)
   try:
+   if DAILY:
+    timer_active=subprocess.run(['systemctl','is-active','--quiet',DAILY+'.timer'],capture_output=True).returncode==0
+    subprocess.run(['systemctl','stop',DAILY+'.timer',DAILY+'.service'],check=False,capture_output=True)
    safety=backup(env_required=False);target=ROOT/'data/flow.sqlite3';temporary=target.with_suffix('.restore');shutil.copy2(staged,temporary);check(temporary)
    import pwd
    www=pwd.getpwnam('www');os.chown(temporary,www.pw_uid,www.pw_gid);temporary.chmod(0o600)
@@ -196,8 +198,11 @@ def restore(folder,apply):
    print('数据库已恢复；恢复前副本：'+str(safety))
    print('程序及 '+str(ENV_FILE)+' 未更换；若需回滚代码，请使用对应 source.tar.gz 并核对配置。');env_note(folder)
   finally:
-   if timer_active:subprocess.run(['systemctl','start',DAILY+'.timer'],check=True)
-   subprocess.run(['systemctl','start',SERVICE],check=True)
+   try:
+    if timer_active:subprocess.run(['systemctl','start',DAILY+'.timer'],check=True)
+   finally:
+    # A timer failure must not strand the application offline. Keep both errors chained.
+    subprocess.run(['systemctl','start',SERVICE],check=True)
 if __name__=='__main__':
  parser=argparse.ArgumentParser();parser.add_argument('action',choices=['backup','restore','prune-deploy']);parser.add_argument('folder',nargs='?');parser.add_argument('--apply',action='store_true')
  parser.add_argument('--channel',choices=['prod','beta']);parser.add_argument('--dry-run',action='store_true');args=parser.parse_args()

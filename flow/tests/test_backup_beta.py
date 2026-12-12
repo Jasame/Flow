@@ -51,6 +51,33 @@ class BetaBackup(unittest.TestCase):
             self.assertEqual(folder.parent, Path(tmp) / 'backups')
             self.assertEqual(pruned, ['beta'])  # only the 内测版's own deploy copies
 
+    def test_prod_restore_always_attempts_service_restart(self):
+        prod = load('prod')
+        for failure, active in [('is-active', True), ('backup', False), ('backup', True), ('timer', True), ('both', True)]:
+            with self.subTest(failure=failure, active=active), tempfile.TemporaryDirectory() as tmp:
+                snap = Path(tmp)
+                (snap / 'flow.sqlite3').touch()
+                calls = []
+
+                def run(args, **kwargs):
+                    calls.append(args[1:])
+                    if args[1] == 'is-active' and failure == 'is-active':
+                        raise OSError('is-active')
+                    if args[1:] == ['start', 'flow-daily.timer'] and failure in ('timer', 'both'):
+                        raise OSError('timer')
+                    if args[1:] == ['start', 'flow'] and failure == 'both':
+                        raise OSError('both')
+                    return type('Status', (), {'returncode': 0 if active else 3})()
+
+                with patch.object(prod, 'check'), patch.object(prod.subprocess, 'run', run), \
+                        patch.object(prod, 'backup', side_effect=OSError('backup')):
+                    with self.assertRaisesRegex(OSError, failure) as error:
+                        prod.restore(snap, True)
+                self.assertEqual(calls[-1], ['start', 'flow'])
+                self.assertEqual(calls.count(['start', 'flow-daily.timer']), int(active and failure != 'is-active'))
+                if failure == 'both':
+                    self.assertEqual(str(error.exception.__context__), 'timer')
+
     def test_a_beta_restore_stops_and_starts_flow_beta_only(self):
         beta = load('beta')
         calls = []
