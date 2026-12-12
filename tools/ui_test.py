@@ -1107,6 +1107,24 @@ def run_device(pw, dev, opts):
     if dev == 'tablet':  # B8, 2026-12-09: a card a voice with 试听 on it, the one in use marked (upright two by two)
         check(dev, 'me on a tablet: 朗读声音 is four cards two by two, each with 试听 (56 to tap), the one in use marked 正在用',
               vc['cards'] == 4 and vc['voices'] == 4 and vc['tries'] == vc['keys'] and vc['low'] == 0 and vc['on'] == ['us-f'] and vc['now'] == 1 and vc['row'] == 2, vc)
+        # Exercise the same narrow tracks as four landscape cards without triggering a viewport rerender.
+        layout = pg.evaluate("""box => {
+          const sample = document.querySelector(box + ' .mv-cards').cloneNode(true);
+          sample.style.cssText = 'position:fixed;left:0;top:0;width:492px;grid-template-columns:repeat(4,minmax(0,1fr));visibility:hidden;--t-body:17.5px;--t-note:14.5px';
+          document.querySelector(box).append(sample);
+          try {
+            const card = sample.querySelector('.mv-card.on'), voice = card.querySelector('[data-voice]'), now = card.querySelector('.mv-now');
+            return [['美音 · 女', '正在用'], ['American · female', 'In use']].map(([label, status]) => {
+              voice.textContent = label; now.textContent = status;
+              const range = document.createRange(); range.selectNodeContents(voice);
+              const n = now.getBoundingClientRect();
+              return n.height > 0 && card.scrollWidth <= card.clientWidth &&
+                [...range.getClientRects()].every(t => t.bottom <= n.top || t.top >= n.bottom || t.right <= n.left || t.left >= n.right) &&
+                [...card.querySelectorAll('button')].every(b => b.offsetWidth >= 56 && b.offsetHeight >= 56);
+            });
+          } finally { sample.remove(); }
+        }""", box)
+        check(dev, 'me: large Chinese and English voice labels clear the active marker in four narrow columns', all(layout), layout)
         if vc['keys']:
             pg.click(box + ' [data-try="uk-f"]'); pg.wait_for_timeout(300)
             check(dev, 'me on a tablet: 试听 does not choose the voice', pg.evaluate("box => [...document.querySelectorAll(box + ' .mv-card.on [data-voice]')].map(b => b.dataset.voice)", box) == ['us-f'] and '美音 · 女' in (pg.text_content('#meVoiceV') or ''))
