@@ -62,6 +62,8 @@ class DialogStream(unittest.TestCase):
         threading.Thread(target=self.site.serve_forever, daemon=True).start()
         self.addCleanup(lambda: (self.site.shutdown(), self.site.server_close()))
         self.jar = {}
+        import tts_service
+        self.real_file, self.real_start = tts_service.file, tts_service.start
         self.spoken = []  # (text, voice) the voice was asked to make, in order
 
         def start(uid, text, voice, wait=False, done=None):
@@ -140,6 +142,11 @@ class DialogStream(unittest.TestCase):
         model = Model(self, [TURN, TURN, TURN])
         with patch('chat_service.request_model', side_effect=model), patch('tts_service.start') as soon:
             plain = [self.turn('plain-req-00001', accept=None)]
+            soon.assert_called_once_with(self.uid, TURN['reply'], SC.voice_for('cafe-order', 'first', 'us-f'))
+            repeated = json.loads(self.turn('plain-req-00001', accept=None)[2])
+            self.assertTrue(repeated['replayed'])
+            self.assertEqual(repeated['result'], json.loads(plain[0][2])['result'])
+            self.assertEqual(soon.call_count, 1)
             with patch.dict(os.environ, {'FLOW_DIALOG_STREAM': 'off'}):
                 plain.append(self.turn('plain-req-00002'))
             with patch.dict(os.environ, {'FLOW_DIALOG_STREAM': '', 'FLOW_CHANNEL': ''}):  # unset: the 内测版 only
@@ -219,11 +226,52 @@ class DialogStream(unittest.TestCase):
             self.assertEqual([name for name, _ in events], ['error'])
             self.assertEqual(events[0][1]['status'], 409)
             self.assertEqual(len(model.calls), 1)
+            self.assertEqual([text for text, _ in self.spoken], ['Sure thing.', 'Hot or iced?'])
             _, _, other = self.turn('replay-req-0002')
         self.assertEqual(self.events(other)[-1][1]['remaining'], r1['remaining'] - 1)
         self.assertEqual(r1['remaining'], 19)  # one turn, one call off the day's 20
         with app.db() as c:
             self.assertEqual(c.execute('SELECT count FROM ai_usage WHERE user_id=?', (self.uid,)).fetchone()[0], 2)
+
+    def test_stream_replay_reuses_audio_without_billing_the_whole_reply(self):
+        import tts_service as ts
+        model = Model(self, [TURN])
+        rid = 'voice-replay-001'
+        folder = Path(self.tmp.name) / 'audio'
+        mp3 = (bytes.fromhex('fffb9064') + bytes(413)) * 16  # silent MPEG-1 Layer III frames, 44.1 kHz
+
+        def start(*args, **kwargs):
+            return self.real_start(*args, **kwargs, wait=True)  # settle billing before each snapshot
+
+        def check_usage():
+            with app.db() as c:
+                rows = c.execute('SELECT who,chars,files FROM tts_usage ORDER BY who').fetchall()
+                self.assertEqual([tuple(row) for row in rows], [(0, 23, 2), (self.uid, 23, 2)])
+                self.assertEqual(c.execute('SELECT count FROM ai_usage WHERE user_id=?', (self.uid,)).fetchone()[0], 1)
+            self.assertEqual(len(list(folder.rglob('*.mp3'))), 2)
+            self.assertEqual(speak.call_count, 2)
+            self.assertEqual(len(model.calls), 1)
+
+        with patch('chat_service.request_model', side_effect=model), patch.object(ts, 'directory', return_value=folder), \
+                patch.object(ts, 'file', self.real_file), patch.object(ts, 'start', start), \
+                patch.object(ts, '_speak', return_value=mp3) as speak:
+            first = self.events(self.turn(rid)[2])
+            urls = {d['i']: d['url'] for name, d in first if name == 'audio'}
+            self.assertEqual(set(urls), {0, 1})
+            check_usage()
+            plain = json.loads(self.turn(rid, accept=None)[2])
+            self.assertTrue(plain['replayed'])
+            self.assertEqual(plain['result'], first[-1][1]['result'])
+            check_usage()
+            replay = self.events(self.turn(rid)[2])
+            self.assertEqual([name for name, _ in replay], ['sentence', 'audio', 'sentence', 'audio', 'result'])
+            self.assertEqual({d['i']: d['url'] for name, d in replay if name == 'audio'}, urls)
+            self.assertEqual(replay[-1][1]['result'], plain['result'])
+            for url in urls.values():
+                with urllib.request.urlopen(f'http://127.0.0.1:{self.site.server_port}{url}', timeout=10) as response:
+                    self.assertEqual(response.headers.get_content_type(), 'audio/mpeg')
+                    self.assertIn(mp3, response.read())
+            check_usage()
 
     def test_a_retry_after_a_sentence_keeps_the_reply_and_fills_the_rest(self):
         broken = json.dumps(TURN, ensure_ascii=False)[:-30]  # cut off in the hint: the JSON does not parse

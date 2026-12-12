@@ -329,8 +329,13 @@ def dialog(c, uid, data):
         c.execute('INSERT OR IGNORE INTO next_dialog_openers VALUES(?,?,?,?)', (opener_key, ai_lang.key(level), json.dumps(result['result'], ensure_ascii=False), time.time()))
         c.commit()
     if status == 200 and not end:
-        if not (turn and turn.sent):  # a streamed turn's voice is made sentence by sentence (_Turn.say)
-            _say_soon(uid, result['result'].get('reply'), voice)
+        reply = result['result'].get('reply')
+        if result.get('replayed'):
+            # A whole reply has a different cache key from its streamed sentences. Never bill a replay for it.
+            if turn and reply:
+                turn.replay_audio(reply)
+        elif not (turn and turn.sent):
+            _say_soon(uid, reply, voice)
         if sc:
             result = {**result, 'result': {**result['result'], 'voice': voice}}
     return result, status
@@ -438,6 +443,22 @@ class _Turn:
                 self.say(i, s)
         if closed and self.sent:
             self.locked = True  # the reply is written: nothing more to say
+
+    def replay_audio(self, reply):
+        """Reuse a complete set of sentence URLs so the page need not request the whole line again."""
+        ts = __import__('tts_service')
+        if not ts.enabled() or self.voice not in ts.VOICES:
+            return
+        pieces = sentences(reply, whole=True)
+        names = [ts.name_of(text, self.voice) for text in pieces]
+        try:
+            if not all(ts.file(self.voice, name) for name in names):
+                return  # keep the normal result-only playback fallback
+        except OSError:
+            return  # unavailable audio must not hide a completed answer
+        for i, (text, name) in enumerate(zip(pieces, names)):
+            self.emit('sentence', {'i': i, 'text': text})
+            self.emit('audio', {'i': i, 'url': ts.url(self.voice, name)})
 
     def say(self, i, text):
         ts = __import__('tts_service')
