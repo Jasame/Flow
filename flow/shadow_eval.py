@@ -63,7 +63,7 @@ def say_prompt(c, word, audio):
     import output_service as out
     got = {}
 
-    def capture(c_, uid, data, kind, pack, skill, spec, system, user, convert, audio=None):
+    def capture(c_, uid, data, kind, pack, skill, spec, system, user, convert, audio=None, on_complete=None):
         got.update(messages=[{'role': 'system', 'content': system}, {'role': 'user', 'content': user}], convert=convert)
         return {'error': 'built'}, 599
     with patch.object(out, '_ai', capture), patch.dict(os.environ, {'FLOW_AI_AUDIO': '1'}):
