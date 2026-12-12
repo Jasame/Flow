@@ -16,7 +16,7 @@ class ReviewSummary(unittest.TestCase):
         script = i18n[:i18n.index('  function enTextNode')] + '\n'.join(p.read_text() for p in sorted(SRC.glob('01-en-*.js')))
         script += """
         async function run(actions) {
-          const first = {items: []}, view = {querySelector: () => null}, HERE = '/review', location = {hash: HERE};
+          const first = {items: []}, view = {querySelector: s => s === '.review' ? {querySelector: () => null, classList: {contains: () => false, add() {}}} : null}, HERE = '/review', location = {hash: HERE};
           const document = {body: {classList: {remove() {}}}, getElementById: () => null};
           const other = false, NAME = '', doneRing = '', REDUCED = true;
           const noop = () => {}, ask = noop, badge = noop, wideCard = noop, swipeOff = noop, activity = noop,
@@ -25,13 +25,15 @@ class ReviewSummary(unittest.TestCase):
             if (!['已撤销，再答一次这一张'].includes(msg)) throw Error(msg);
           };
           const R = '/test', api = async () => ({items: [], card: {state: 'review'}, due: 0, new: 0});
-          let c, undo = null, peek = null;
+          let c, shownMode, undo = null, peek = null;
         """
+        script += review[review.index('  async function saveLearningAction'):review.index('  async function reviewView')]
         script += review[review.index('    const items = first.items.slice()'):review.index('    const pos =')]
-        script += review[review.index('    let busy = false, knownRun'):review.index('    function easyBar(')]
+        script += review[review.index('    const reviewOwner = snapOwner()'):review.index('    function easyBar(')]
         script += review[review.index('    async function more()'):review.index('    ask();\n  }', review.index('    async function more()'))]
         script += """
           for (const [id, mode, rating] of actions) {
+            shownMode = mode;
             c = {id, mode, kind: 'word', state: 'review'};
             if (rating === 'undo') await takeBack();
             else if (rating === 'known') await known();
