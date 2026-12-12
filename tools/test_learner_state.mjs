@@ -115,3 +115,43 @@ test('logout requires server confirmation before reporting success', async () =>
     assert.equal(e.notices.at(-1), all ? '已在所有设备上退出' : '已退出');
   }
 });
+
+function microphone() {
+  const btn = { isConnected: true, classList: { add() {}, remove() {} }, setAttribute() {} };
+  const noop = { stop() {}, other() {} }, recorders = [];
+  const e = {
+    MIC: null, btn, recorders, Blob, owner: 'u1', snapOwner: () => e.owner, micReady: () => true, closed: 0, delivered: 0,
+    LONG: noop, TTS: noop, NAR: noop, CLIP: noop, micOpen: async () => ({ app: true }), micClose: () => e.closed++,
+    setTimeout: cb => { e.timer = cb; }, clearTimeout() {}, toast() {}, zhEn: s => s,
+    recorderFor: () => {
+      const mr = {
+        start() { this.state = 'recording'; },
+        stop() { this.state = 'inactive'; },
+        finish() { this.ondataavailable({ data: new Blob(['sample']) }); this.onstop(); },
+      };
+      recorders.push(mr); return mr;
+    },
+  };
+  vm.runInNewContext(part('70-learner', 'const MIC =', "addEventListener('pagehide'") + 'this.m = MIC;', e);
+  e.tap = () => e.m.toggle(btn, 30, () => e.delivered++);
+  return e;
+}
+
+test('navigation during permission prompt releases stream and never starts recording', async () => {
+  const e = microphone(), gate = Promise.withResolvers();
+  e.micOpen = () => gate.promise;
+  const pending = e.tap(); await e.tap(); e.m.stop(); gate.resolve({});
+  await pending;
+  assert.equal(e.closed, 1); assert.equal(e.recorders.length, 0); assert.equal(e.m.busy(), false);
+});
+
+test('cancel drops late audio without touching a new capture, explicit stop still delivers', async () => {
+  const e = microphone();
+  await e.tap(); const oldTimer = e.timer;
+  e.m.stop(); await e.tap(); oldTimer(); e.recorders[0].finish();
+  assert.equal(e.delivered, 0); assert.equal(e.recorders[1].state, 'recording');
+  await e.tap(); e.recorders[1].finish();
+  assert.equal(e.delivered, 1); assert.equal(e.closed, 2);
+  await e.tap(); e.timer(); e.owner = 'u2'; e.recorders[2].finish();
+  assert.equal(e.delivered, 1); assert.equal(e.closed, 3);
+});
