@@ -357,6 +357,7 @@ flow/state_service.py
 flow/studio_setup.py
 flow/survey_service.py
 flow/teacher_service.py
+flow/tests/test_a2_consistency.py
 flow/tests/test_ability_radar.py
 flow/tests/test_access_check.py
 flow/tests/test_account_data.py
