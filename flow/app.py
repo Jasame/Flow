@@ -170,6 +170,9 @@ def shell_file(name):
  if name=='about.html':return beta_icons(about_parts(body.replace(b'__ABOUT__',asset_version(ABOUT_ASSETS).encode()).replace(b'__CHANNEL__',CHANNEL.encode()).replace(b'__FILM__',about_film().encode()).replace(b'__TEXTS__',about_texts().encode())))
  if name not in ('next.html','sw.js'):return body
  body=body.replace(b'__ASSET__',asset_version().encode()).replace(b'__CHANNEL__',CHANNEL.encode())
+ # A site may offer English without also opting into the beta's learning paths and account rules.
+ english=os.getenv('FLOW_ENGLISH_UI','').strip().lower()
+ body=body.replace(b'__ENGLISH_UI__',english.encode() if english in ('on','off') else b'auto')
  return beta_icons(body) if name=='next.html' else body
 def about_parts(page):
  """认识语流 is one page for both sites; a part between <!--channel:beta--> and <!--/channel:beta--> goes to the 内测版 only
