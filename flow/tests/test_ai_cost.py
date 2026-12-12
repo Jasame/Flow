@@ -68,7 +68,7 @@ class Site(unittest.TestCase):
         for k in ('FLOW_AI_ROUTES', 'FLOW_TEXT_AI_URL', 'FLOW_TEXT_AI_KEY', 'FLOW_CHANNEL', 'FLOW_MAIL_OUTBOX'):
             os.environ.pop(k, None)
         os.environ['FLOW_AI_CHOICES'] = 'flow-text-qwen-plus,flow-text-qwen-flash,flow-text-ds-flash'  # what the gateway would offer
-        ai_routes._CHOICES.update(at=time.time(), names=[])  # never ask a real gateway
+        ai_routes._CHOICES.update(scope=ai_routes._gateway_scope(cs.text_provider()), until=time.monotonic() + 600, names=[])  # never ask a real gateway
         app.init()
 
     def tearDown(self):
@@ -152,8 +152,50 @@ class RouteTests(Site):
                 self.assertIn('看不懂', ai_routes.summary(c)['server_routes_problem'])
         self.assertIn('FLOW_AI_ROUTES 看不懂', err.getvalue())  # logged once
 
+    def test_gateway_failure_drops_old_models_then_retries(self):
+        models = ai_routes.gateway_models
+        ai_routes._CHOICES.update(until=0)
+        reply = Reply({'data': [{'id': 'flow-text-old'}]})
+        with patch('time.monotonic', return_value=100) as clock, patch('urllib.request.urlopen', side_effect=[
+                reply, TimeoutError(), Reply({'data': [{'id': 'flow-text-new'}]}), Reply({'data': []})]) as fetch:
+            self.assertEqual(models(), ['flow-text-old'])
+            clock.return_value = 700
+            self.assertEqual(models(), [])
+            clock.return_value = 729
+            self.assertEqual(models(), [])
+            self.assertEqual(fetch.call_count, 2)
+            clock.return_value = 730
+            self.assertEqual(models(), ['flow-text-new'])
+            clock.return_value = 1330
+            self.assertEqual(models(), [])
+
+    def test_gateway_cache_is_scoped_to_key_and_url(self):
+        ai_routes._CHOICES.update(until=0)
+        with patch('urllib.request.urlopen', side_effect=[
+                Reply({'data': [{'id': 'flow-text-old'}]}), http(403), Reply({'data': [{'id': 'flow-text-new'}]})]) as fetch:
+            self.assertEqual(ai_routes.gateway_models(), ['flow-text-old'])
+            os.environ['FLOW_AI_KEY'] = 'different'
+            self.assertEqual(ai_routes.gateway_models(), [])
+            os.environ['FLOW_AI_URL'] = 'https://other.test/v1/chat/completions'
+            self.assertEqual(ai_routes.gateway_models(), ['flow-text-new'])
+            self.assertEqual(fetch.call_count, 3)
+
+    def test_concurrent_gateway_refresh(self):
+        from concurrent.futures import ThreadPoolExecutor
+        ai_routes._CHOICES.update(until=0)
+        barrier = threading.Barrier(5, timeout=5)
+
+        def read(_):
+            barrier.wait()
+            return ai_routes.gateway_models()
+
+        with patch('urllib.request.urlopen', return_value=Reply({'data': [{'id': 'flow-batch'}]})) as fetch:
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                self.assertEqual(list(pool.map(read, range(5))), [['flow-batch']] * 5)
+            fetch.assert_called_once()
+
     def test_the_console_offers_the_gateways_flow_names(self):
-        ai_routes._CHOICES.update(at=0)
+        ai_routes._CHOICES.update(until=0)
         sent = []
 
         def urlopen(req, timeout=None):
@@ -168,7 +210,7 @@ class RouteTests(Site):
         self.assertEqual(ai_routes.set_routes({'routes': {'next-rewrite': 'flow-eval-qwen37-plus'}}, 'boss')[1], 400)
 
     def test_development_and_batch_calls_take_their_own_gateway_names(self):
-        ai_routes._CHOICES.update(at=time.time(), names=['flow-text-qwen37-plus', 'flow-eval-qwen37-plus', 'flow-batch-qwen37-flash', 'flow-text-qwen37-flash'])
+        ai_routes._CHOICES.update(scope=ai_routes._gateway_scope(cs.text_provider()), until=time.monotonic() + 600, names=['flow-text-qwen37-plus', 'flow-eval-qwen37-plus', 'flow-batch-qwen37-flash', 'flow-text-qwen37-flash'])
         self.route('next-rewrite', 'flow-text-qwen37-plus')
         self.route('next-examples', 'flow-text-qwen37-flash')
         self.assertEqual(ai_routes.route('next-rewrite'), 'flow-text-qwen37-plus')  # learners: the enterprise account
