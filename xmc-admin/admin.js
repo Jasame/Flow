@@ -192,6 +192,7 @@
               '<div class="dist">' + r.distribution.map(function (c, i) { return '<i style="width:' + (100 * c / tot) + '%;background:' + DIST[i] + '" title="' + (i + 1) + ' 分：' + c + ' 人"></i>'; }).join('') + '</div></div>';
           }).join('') + '</div><div class="legend">' + DIST.map(function (c, i) { return '<span style="--c:' + c + '">' + (i + 1) + ' 分</span>'; }).join('') + '</div></section>';
         }
+        if (!isAdmin()) return '<section class="card">' + head + '<p class="muted">仅管理员可查看文字回答。</p></section>';
         return '<section class="card" style="grid-column:1/-1">' + head + (q.samples.length ? '<div class="quotes">' + q.samples.map(function (x) {
           return '<div class="quote">' + esc(x.text) + '<small>#' + x.id + ' · ' + esc(x.day) + '</small></div>'; }).join('') + '</div>' : '<p class="muted">暂无</p>') +
           (q.answered > q.samples.length ? '<p class="muted" style="margin-top:8px;font-size:12px">只显示最近 ' + q.samples.length + ' 条，完整内容见「逐条回答」或导出 CSV。</p>' : '') + '</section>';

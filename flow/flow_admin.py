@@ -867,7 +867,7 @@ class AdminHandler(BaseHTTPRequestHandler):
                     return self._send(survey.definition(sid))
                 if path == '/survey/summary':
                     filters = {k: one(k) for k in ('role', 'level', 'flow')} if sid == survey.SURVEY_ID else {}
-                    return self._send(survey.summary(c, filters, sid))
+                    return self._send(survey.summary(c, filters, sid, include_samples=op['role'] == 'admin'))
                 if path == '/survey/responses':
                     return self._send(survey.responses(c, int(one('page', '1') or 1), 20, one('q')[:100], sid))
                 if path == '/survey/export.csv':

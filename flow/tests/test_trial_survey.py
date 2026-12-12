@@ -125,6 +125,11 @@ class ConsoleTests(TrialSurvey):
         st, d = self.console('/survey/summary?s=trial', INTERN)  # numbers: 只看数据 too
         self.assertEqual((st, d['survey']['id'], d['total']), (200, sv.TRIAL_ID, 1))
         self.assertEqual([x['id'] for x in d['surveys']], [sv.SURVEY_ID, sv.TRIAL_ID])
+        say = next(q for q in d['questions'] if q['id'] == 'say')
+        self.assertEqual((say['answered'], say['samples']), (1, []))
+        self.assertNotIn(TRIAL_ANSWERS['say'], json.dumps(d, ensure_ascii=False))
+        admin = self.console('/survey/summary?s=trial')[1]
+        self.assertEqual(next(q for q in admin['questions'] if q['id'] == 'say')['samples'][0]['text'], TRIAL_ANSWERS['say'])
         self.assertEqual(self.console('/survey/summary', INTERN)[1]['total'], 0)
         self.assertEqual(self.console('/survey/responses?s=trial', INTERN)[0], 403)
         st, csv = self.console('/survey/export.csv?s=trial')
