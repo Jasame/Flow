@@ -800,6 +800,7 @@ def one(c, uid, q):
     first = not any(s['started'] for s in st)
     plan = today(st, days_left(row['due']), row['minutes'], (last or {}).get('findings'), row['strict'], first)
     return {**_summary(c, row), 'paragraphs': paras, 'states': [{k: s[k] for k in ('level', 'streak', 'due')} for s in st],
+            'shadow_version': nx._shadow_version(p['body']),
             'today': plan, 'last': last, 'seconds': seconds_needed(paras),
             'history': [{'at': t['created'], 'para': t['para'], 'method': t['method'], 'ok': bool(t['ok']),
                          'heat': [x['heat'] for x in json.loads(t['result'])['sentences']] if t['result'] else None} for t in tries]}, 200

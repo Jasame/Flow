@@ -138,6 +138,7 @@ def _text_line(c, uid, level, day, skip=()):
             return {'kind': 'text', 'id': f"m:{p['id']}:{k}", 'label': '语流文章', 'en': sents[k], 'say': sents[k],
                     'zh': f"「{t}」：{x['meaning']}", 'note': x.get('note') or '', 'expression': t, 'meaning': x['meaning'],
                     'source': f"出自《{p['title']}》 · {nx.cefr(p)}", 'pack': p['id'], 'i': k, 'title': p['title'], 'level': nx.cefr(p),
+                    'shadow_version': nx._shadow_version(p['body']),
                     'audio': audio[1] if p['id'] in audio[0] else 0, 'href': f"#/m/{p['id']}/read"}
     return None
 

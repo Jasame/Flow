@@ -90,6 +90,7 @@ class ReciteApiTests(unittest.TestCase):
         rid = self.new(due=due, minutes=15)
         res, status = self.get('/api/next/recite/one', {'id': [str(rid)]})
         self.assertEqual(status, 200)
+        self.assertEqual(res['shadow_version'], nx.material(self.c, 1, res['pack'])[0]['shadow_version'])
         self.assertEqual(len(res['paragraphs']), 3)
         self.assertEqual(res['days_left'], 10)
         self.assertEqual(res['today']['tasks'][0]['method'], 'listen')  # the first time: listen
