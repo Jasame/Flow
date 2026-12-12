@@ -111,13 +111,13 @@ main{padding-left:max(var(--gut),var(--sal));padding-right:max(var(--gut),var(--
   .h1{font-size:calc(28px*var(--tz))}
   .text{font-size:calc(20px*var(--tz))}
 }
-/* phones held sideways: little height, so compact chrome and icon-only tabs */
+/* phones held sideways: little height, so compact chrome and icons for inactive bottom tabs */
 @media (max-height:500px) and (orientation:landscape){
   .bar{padding-top:6px;padding-bottom:6px}
   .steps{top:46px}
   .review{min-height:auto;gap:10px}
   .wordbig{font-size:30px}
-  .tabs a span{display:none}
+  body>.tabs a span{display:none}  /* The top tabs have no icons, so keep their labels. */
   .tabs{padding-top:4px;padding-bottom:calc(4px + var(--sab))}
   body{padding-bottom:calc(54px + var(--sab))}
   .mini-player{bottom:calc(60px + var(--sab))}
@@ -138,8 +138,13 @@ main{padding-left:max(var(--gut),var(--sal));padding-right:max(var(--gut),var(--
 @media (pointer:coarse){a.link.small,button.link.small,.row>.link,.row>a.link,.rtop .link{min-width:44px;justify-content:center}}
 
 /* Keep the active destination named without making the sideways tab bar taller. */
-@media (min-width:480px) and (max-width:959px) and (max-height:500px) and (orientation:landscape){
-  .tabs a[aria-current=page]{flex-direction:row;justify-content:center;gap:4px;padding-inline:4px}
-  .tabs a[aria-current=page] span{display:block;white-space:nowrap}
-  .tabs a[aria-current=page] .badge{left:auto;right:4px}
+@media (max-width:959px) and (max-height:500px) and (orientation:landscape){
+  body>.tabs a[aria-current=page]{flex-direction:row;justify-content:center;gap:4px;padding-inline:4px}
+  body>.tabs a[aria-current=page] span{display:block;white-space:nowrap}
+  body>.tabs a[aria-current=page] .badge{left:auto;right:4px}
+}
+
+/* Split views can be shorter than the navigation rail. */
+@media (min-width:960px) and (max-height:600px){
+  .bar{overflow-y:auto;overscroll-behavior-y:contain}
 }
