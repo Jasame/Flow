@@ -2469,9 +2469,9 @@ def learner_run(pw):
             if shown:
                 pg.click('#pane .q .ans'); pg.wait_for_timeout(400)
             graded = pg.query_selector('#pane .q .ans.right') is not None
-            waiting = pg.evaluate("JSON.parse(localStorage.getItem('flow-next-outbox') || '[]').filter(x => x.path === '/api/next/check').length")
+            waiting = pg.evaluate("JSON.parse(localStorage.getItem('flow-next-outbox:' + JSON.parse(localStorage.getItem('flow-snap')).owner) || '[]').filter(x => x.path === '/api/next/check').length")
             ctx.set_offline(False); pg.wait_for_timeout(1500)
-            sent = pg.evaluate("JSON.parse(localStorage.getItem('flow-next-outbox') || '[]').length")
+            sent = pg.evaluate("JSON.parse(localStorage.getItem('flow-next-outbox:' + JSON.parse(localStorage.getItem('flow-snap')).owner) || '[]').length")
             check(dev, '存到手机: a kept material opens and is graded offline, and the answer is sent once back online',
                   shown and graded and waiting >= 1 and sent == 0, (shown, graded, waiting, sent))
         else:
@@ -5701,7 +5701,7 @@ def review_side_run(pw):
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
         st = lambda: pg.evaluate(SIDE_STATE)
         pg.goto(BASE + '/#/cards', wait_until='load'); settle(pg)
-        pg.evaluate("localStorage.setItem('flow-next-review-cache', JSON.stringify({at: Date.now(), q: {items: []}}))")  # this device reviewed before
+        pg.evaluate("localStorage.setItem('flow-next-review-cache:' + JSON.parse(localStorage.getItem('flow-snap')).owner, JSON.stringify({at: Date.now(), q: {items: []}}))")  # this device reviewed before
         go(pg, '#/review'); pg.wait_for_selector('[data-claim]', timeout=8000); pg.wait_for_timeout(200)
         s = st()
         check(dev, 'by default 不认识 / 模糊 / 认识 from left to right, keys ← ↓ → by place (1 2 3 too)',
@@ -5858,7 +5858,7 @@ def review_side_run(pw):
             ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['side']['token'], 'url': BASE}])
             pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
             pg.goto(BASE + '/#/cards', wait_until='load'); settle(pg)
-            pg.evaluate("localStorage.setItem('flow-next-review-cache', JSON.stringify({at: Date.now(), q: {items: []}})); localStorage.removeItem('flow-know-tip')")
+            pg.evaluate("localStorage.setItem('flow-next-review-cache:' + JSON.parse(localStorage.getItem('flow-snap')).owner, JSON.stringify({at: Date.now(), q: {items: []}})); localStorage.removeItem('flow-know-tip')")
             pg.evaluate(TIP_BACK, 'know-side')  # put away above, and kept on the account since 2026-11-26 (08-tips.js)
             pg.reload(wait_until='load'); settle(pg)  # the page's own copy of the list is read once
             go(pg, '#/review'); pg.wait_for_selector('#knowTipOk', timeout=8000)
@@ -6617,7 +6617,7 @@ def one_screen_run(pw):
                 pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
                 pg.goto(BASE + '/#/cards', wait_until='load'); settle(pg)
                 # this device reviewed before, so the one-time 「认识」换到右边了 tip shows too: the tallest the card gets
-                pg.evaluate("localStorage.setItem('flow-next-review-cache', JSON.stringify({at: Date.now(), q: {items: []}}))")
+                pg.evaluate("localStorage.setItem('flow-next-review-cache:' + JSON.parse(localStorage.getItem('flow-snap')).owner, JSON.stringify({at: Date.now(), q: {items: []}}))")
                 for page, wait in (('#/review', '[data-claim]'), ('#/vocab/test', '.vtest [data-a]')):
                     go(pg, page); pg.wait_for_selector(wait, timeout=8000); pg.wait_for_timeout(400)
                     s = pg.evaluate(ONE_SCREEN_JS)

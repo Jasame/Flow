@@ -15,12 +15,16 @@
   const KEEP_MS = [[/^\/api\/next\/meta$/, 864e5], [/./, 12e4]];
   const parseJSON = t => { try { return t ? JSON.parse(t) : {}; } catch (e) { return {}; } };
   function dataGet(path, quiet) {
-    const now = Date.now(), e = DATA.mem.get(path);
-    if (e && now - e.at < KEEP_MS.find(([re]) => re.test(path))[1]) return e.p.then(parseJSON);
+    const now = Date.now(), e = DATA.mem.get(path), owner = snapOwner();
+    const read = t => {
+      if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
+      return parseJSON(t);
+    };
+    if (e && e.owner === owner && now - e.at < KEEP_MS.find(([re]) => re.test(path))[1]) return e.p.then(read);
     const p = request(path, undefined, quiet).then(x => x.t);
-    DATA.mem.set(path, { at: now, p });
+    DATA.mem.set(path, { at: now, p, owner });
     p.catch(() => { const x = DATA.mem.get(path); if (x && x.p === p) DATA.mem.delete(path); });
-    return p.then(parseJSON);
+    return p.then(read);
   }
   function dataForget() { for (const k of [...DATA.mem.keys()]) if (!/^\/api\/next\/meta$/.test(k)) DATA.mem.delete(k); }
   function prefetch(path) { if (path) dataGet(path, true).catch(() => {}); }
@@ -61,9 +65,6 @@
     });
   }
   function snapMaterialGet(path) { const s = snapGet(); return s && s.owner === snapOwner() && s.mats[path] ? s.mats[path].m : null; }
-  // Signing out (and 注销账号): the account's copies on this phone go, with the review queue kept for offline review and
-  // anything still waiting to be sent (the sign-out sends it first while there is a connection: OUTBOX.flush), so the
-  // next person on a shared phone sees none of it and none of it is sent into their account.
   // Copying out: navigator.clipboard where it works, else a hint to long-press. ai: the text was written by AI (kept for
   // the callers; nothing is added to the copied text while AI marks are off, 00-head.js). Every copy button uses this.
   function copyOut(text, ai, done) {
@@ -76,7 +77,15 @@
   }
   function snapClear() {
     save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
-    try { localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-outbox'); localStorage.removeItem('flow-lookup-recent'); localStorage.removeItem('flow-next-follow-last'); } catch (e) { /* private mode */ }  // 查词's last words, 跟读's last text too (D2)
+    // Pending actions survive a failed flush in their owner's partition. Account deletion removes it too.
+    save('flow-next-review-cache', null); save('flow-next-review-other', null);
+    for (const id of Object.keys(MAT)) delete MAT[id];
+    try {
+      localStorage.removeItem('flow-next-review-cache'); localStorage.removeItem('flow-next-review-other');
+      localStorage.removeItem('flow-next-outbox');
+      localStorage.removeItem('flow-lookup-recent'); localStorage.removeItem('flow-next-follow-last');
+      Object.keys(localStorage).filter(k => k.startsWith('flow-next-steps-')).forEach(k => localStorage.removeItem(k));
+    } catch (e) { /* private mode */ }
   }
 
   // ---- preloading

@@ -512,7 +512,7 @@
       document.getElementById('meSwitch').onclick = () => switchSheet(); const swt = document.getElementById('meSwitchTop'); if (swt) swt.onclick = () => switchSheet();
       fillSwitchRow();  // 切换账号 (81-switch.js)
       // 退出登录: only this account; with others remembered here, they are offered (none is opened by itself)
-      document.getElementById('out').onclick = async () => { await OUTBOX.flush(); try { await api('/api/logout', {}); } catch (e) { /* ignore */ } snapClear(); S.user = null; S.csrf = ''; accountChanged(); await refreshHome(); toast('已退出'); route(); switchSheet(true); };
+      document.getElementById('out').onclick = e => logoutHere(e.currentTarget, false, true);
       paneSetup(kept);  // a tablet: the column on the right
     }
   }
@@ -708,6 +708,7 @@
   // What this phone kept for the account: the copies (snapClear) and the small notes of where the learner was.
   // The phone's own choices (voice, text size, 复读) stay.
   function forgetAccountHere() {
+    save(OUTBOX.key(snapOwner()), null);
     snapClear();
     try {
       ['flow-habit-lastweek', 'flow-habit-cheered', 'flow-next-mail-nudge', 'flow-next-suggest-skip', 'flow-words-stats'].forEach(k => localStorage.removeItem(k));
@@ -715,15 +716,29 @@
     } catch (e) { /* private mode */ }
   }
   // A lost phone, a shared computer: end the account's sessions everywhere, this one included.
+  async function logoutHere(button, all, offerSwitch) {
+    if (button.disabled) return;
+    button.disabled = true;
+    const owner = snapOwner();
+    try {
+      await OUTBOX.flush();
+      if (owner !== snapOwner()) return;
+      const reply = await api('/api/logout', all ? { all: true } : {});
+      if (!reply || reply.ok !== true) throw new Error(zhEn('退出未确认，请重试', 'Sign-out was not confirmed. Try again.'));
+      if (owner !== snapOwner()) return;
+    } catch (err) {
+      toast(err.message); return;
+    } finally { button.disabled = false; }
+    snapClear(); S.user = null; S.csrf = ''; S.home = null; closeSheet(); accountChanged();
+    toast(all ? '已在所有设备上退出' : '已退出');
+    await route();
+    if (offerSwitch && !S.user) switchSheet(true);
+  }
   function signOutEverywhere() {
     meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">退出所有设备？</h2>
       <p class="small">所有手机、平板和电脑上的语流都会退出登录，包括这一台。学习记录不会丢，重新登录就回来了。</p>
       <button class="btn primary" id="soAll" type="button">退出所有设备</button><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
-      card.querySelector('#soAll').onclick = async e => {
-        e.currentTarget.disabled = true;
-        await OUTBOX.flush(); try { await api('/api/logout', { all: true }); } catch (x) { /* signed out already */ } snapClear(); accountChanged();
-        S.user = null; S.csrf = ''; closeSheet(); await refreshHome(); toast('已在所有设备上退出'); route();
-      };
+      card.querySelector('#soAll').onclick = e => logoutHere(e.currentTarget, true, false);
     });
   }
 

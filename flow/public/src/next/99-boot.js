@@ -18,6 +18,7 @@
     // The copy of the last 今日 kept on the phone (05-data.js): the page is drawn from it at once, then from the
     // server's answer, quietly, if anything changed. Offline, the copy stays on screen. The first visit waits.
     const snap = snapGet(), drawn = () => { SPLASH.done(); firstViewDrawn(); prefetchTabs(); keepTodayOffline(); };
+    OUTBOX.migrate(snap);
     if (snap && snap.home && snap.home.session) {
       S.home = snap.home; S.user = snap.home.session.user || null; S.csrf = ''; DATA.fromSnap = true; S.homeFresh = true; setDueBadge();
       const drawnFor = location.hash;

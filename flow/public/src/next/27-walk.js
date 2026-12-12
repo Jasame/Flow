@@ -291,10 +291,10 @@
       this.sent = mark;
       const body = { lesson, at, played }, entry = { path, body };
       const rest = OUTBOX.list().filter(x => !(x.path === path && x.body.lesson === lesson && day(x.body.at) === day(at)));
-      save(OUTBOX.key, rest.concat(entry).slice(-500));
+      OUTBOX.write(snapOwner(), rest.concat(entry));
       if (!navigator.onLine) return;
       api(path, body).then(() => OUTBOX.unpush(entry)).catch(e => {
-        if (!e.network && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429) OUTBOX.unpush(entry);  // refused for good
+        if ([400, 404, 410, 413, 422].includes(e.status)) OUTBOX.unpush(entry);  // refused for good
         else if (this.sent === mark) this.sent = '';
       });
     },

@@ -65,7 +65,7 @@
   async function afterSwitch(name) {
     snapClear(); S.user = null; S.csrf = ''; S.home = null;  // the last account's copies, drafts and queue go (as 退出登录)
     closeSheet(); accountChanged();
-    await refreshHome();
+    await refreshHome(); OUTBOX.flush();
     if (location.hash && location.hash !== '#/') location.hash = '#/'; else route();
     switchedBar(name);
   }

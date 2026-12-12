@@ -1173,23 +1173,69 @@
   };
   /* ---------- offline: reviews done without a connection are queued and synced with the time they happened ---------- */
   const OUTBOX = {
-    key: 'flow-next-outbox',
-    list() { return load(this.key) || []; },
-    push(item) { const l = this.list(); l.push(item); save(this.key, l.slice(-500)); },
-    // 撤销 of a rating made offline: it has not been sent, so it is simply taken out again
-    unpush(item) { const l = this.list(), k = l.map(x => JSON.stringify(x)).lastIndexOf(JSON.stringify(item)); if (k >= 0) { l.splice(k, 1); save(this.key, l); return true; } return false; },
-    async flush() {
-      if (this.busy || !S.user || !navigator.onLine) return 0;
-      this.busy = true; let sent = 0;
-      try {
-        let l = this.list();
-        while (l.length) {
-          const it = l[0];
-          try { await api(it.path, it.body); } catch (e) { if (e.network) break; /* rejected (e.g. card deleted): drop it */ }
-          this.unpush(it); l = this.list(); sent++;  // that very item: the queue may have changed while it was sent
+    owners: new WeakMap(),
+    key(owner) { return 'flow-next-outbox:' + owner; },
+    // Freeze the old queue's owner before a fresh home response replaces the last snapshot.
+    migrate(snap) {
+      const old = load('flow-next-outbox'), user = snap && snap.home && snap.home.session && snap.home.session.user;
+      if (!Array.isArray(old)) return;
+      // An unowned legacy queue must never be adopted by a later sign-in.
+      if (user && user.id && snap.owner === 'u' + user.id) {
+        if (!this.write(snap.owner, old.concat(this.list(snap.owner)))) return;
+      }
+      save('flow-next-outbox', null);
+    },
+    list(owner = snapOwner()) {
+      const l = load(this.key(owner));
+      return Array.isArray(l) ? l : [];
+    },
+    write(owner, l) {
+      const key = this.key(owner);
+      save(key, l.length ? l : null);
+      const ok = JSON.stringify(this.list(owner)) === JSON.stringify(l);
+      if (!ok) toast(zhEn('未能保存同步记录，请检查本机存储空间', 'Could not save sync records. Check device storage.'));
+      return ok;
+    },
+    push(item, owner = this.owners.get(item.body) || snapOwner()) {
+      if (owner === 'guest') return false;
+      return this.write(owner, this.list(owner).concat(item));
+    },
+    // Undo only the last matching action, even if a send is already in progress.
+    unpush(item, owner = this.owners.get(item.body) || snapOwner()) {
+      const l = this.list(owner), k = l.map(x => JSON.stringify(x)).lastIndexOf(JSON.stringify(item));
+      if (k < 0) return false;
+      l.splice(k, 1);
+      return this.write(owner, l);
+    },
+    jobs: new Map(),
+    flush() {
+      const owner = snapOwner();
+      if (this.jobs.has(owner)) return this.jobs.get(owner);
+      if (!S.user || navigator.onLine === false) return Promise.resolve(0);
+      const job = this.send(owner).finally(() => this.jobs.delete(owner));
+      this.jobs.set(owner, job);
+      return job;
+    },
+    async send(owner) {
+      await DATA.ready;
+      let sent = 0, rejected = 0;
+      while (owner === snapOwner() && navigator.onLine !== false) {
+        const it = this.list(owner)[0];
+        if (!it) break;
+        try {
+          await api(it.path, it.body);
+          sent++;
+        } catch (e) {
+          // Only discard a definitively invalid/deleted record. A session, rate or server failure can recover.
+          if (![400, 404, 410, 413, 422].includes(e.status)) break;
+          rejected++;
         }
-      } finally { this.busy = false; }
-      if (sent) { toast(`没网时做的 ${sent} 项已同步`); refreshHome().catch(() => {}); }  // said once, here (also after the 'online' event)
+        if (!this.unpush(it, owner)) break;  // storage full, or undone while in flight
+      }
+      if (owner === snapOwner()) {
+        if (sent) { toast(`没网时做的 ${sent} 项已同步`); refreshHome().catch(() => {}); }
+        if (rejected) toast(zhEn('有记录已失效，未能同步', 'Some records are no longer valid and could not sync.'));
+      }
       return sent;
     },
   };

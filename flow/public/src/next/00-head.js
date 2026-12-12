@@ -32,8 +32,12 @@
   // a score AI gave (发音分、评分): what the score is, without who made it — 「发音分和点评由 AI 估计，仅供参考」 shows as 「发音分和点评仅供参考」
   function aiScoreNote(note) { return `<div class="ai-line ai-score"><span>${esc(String(note || '').replace(/由 ?AI ?(?:生成|估计)，?/, ''))}</span></div>`; }
   function aiPartner() { return ''; }
-  function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
-  function save(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+  // Review caches share the same readers in the old and new review screens.
+  function localKey(k) {
+    return k === 'flow-next-review-cache' || k === 'flow-next-review-other' ? k + ':' + snapOwner() : k;
+  }
+  function load(k) { k = localKey(k); try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function save(k, v) { k = localKey(k); try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
   function rid(prefix) { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
   // .up: the review card's first-time guide is on screen; its text is where a toast would be, so the toast goes to the top
   function toast(msg) { toastEl.textContent = msg; toastEl.classList.toggle('up', !!document.getElementById('zoneGuide')); toastEl.classList.add('show'); toast.at = Date.now(); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('show'), 2400); }
@@ -185,8 +189,18 @@
   // data layer's memory, since what was sent may change what the pages show.
   async function api(path, body) {
     if (body === undefined) return dataGet(path);
+    const owner = snapOwner();
+    if (body && typeof body === 'object') OUTBOX.owners.set(body, owner);
     await DATA.ready;
-    const { j } = await request(path, body);
+    if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
+    let reply;
+    try { reply = await request(path, body); }
+    catch (e) {
+      // A caller may create a fresh body for offline replay. Never attribute a late failure to the next account.
+      if (e.network && owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
+      throw e;
+    }
+    const { j } = reply;
     dataForget();
     return j;
   }

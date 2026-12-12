@@ -83,17 +83,18 @@
       }
       else { m = await api(path); MAT[id] = m; snapMaterial(path, m); }
     }
-    const done = new Set(m.steps.concat(load('flow-next-steps-' + id) || []));
+    const studyOwner = snapOwner(), stepKey = 'flow-next-steps-' + studyOwner + ':' + id;
+    const done = new Set(m.steps.concat(load(stepKey) || []));
     const st = { step: STEPS.includes(step) ? step : 'listen', showOriginal: !!(m.original && m._showOriginal), blind: false };
     // Only the local playback cursor changes. Requests, history and links still use the pack id.
     const versionKey = () => m.variant && !st.showOriginal ? id + ':variant:' + m.variant.level : id;
     const lines = () => st.showOriginal && m.original ? m.original : m.sentences;
 
     function markStep(s) {
-      if (done.has(s)) return;
-      done.add(s); save('flow-next-steps-' + id, Array.from(done));
+      if (studyOwner !== snapOwner() || done.has(s)) return;
+      done.add(s); save(stepKey, Array.from(done));
       // without a connection the step waits in the outbox and is sent when the phone is back online
-      if (S.user) api('/api/next/progress', { pack: id, step: s }).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/progress', body: { pack: id, step: s } }); });
+      if (S.user) api('/api/next/progress', { pack: id, step: s }).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/progress', body: { pack: id, step: s } }, studyOwner); });
       const tab = view.querySelector(`[data-step="${s}"]`); if (tab && !tab.querySelector('.ok')) tab.insertAdjacentHTML('beforeend', '<span class="ok">✓</span>');
     }
     function go(s) { location.hash = `#/m/${encodeURIComponent(id)}/${s}`; }

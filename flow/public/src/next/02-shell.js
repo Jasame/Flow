@@ -381,6 +381,7 @@
   function countdown(btn) { let n = 60; btn.textContent = `${n} 秒后可重发`; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } else btn.textContent = `${n} 秒后可重发`; }, 1000); }
   async function afterLogin(added) {
     await refreshHome();
+    OUTBOX.flush();
     if (added) return;  // 添加账号: what was done without signing in belongs to nobody new (the guest's level and test stay as they are)
     if (!S.home.profile && S.guest && S.guest.level) { try { await api('/api/next/profile', S.guest); await refreshHome(); } catch (e) { /* keep guest */ } }
     const gt = load('flow-next-guest-test');  // a vocabulary test taken before signing in
