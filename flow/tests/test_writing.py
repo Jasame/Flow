@@ -122,6 +122,21 @@ class MarkingTests(Base):
 
 
 class SideEffectTests(Base):
+    def test_failed_mistake_write_rolls_back_score_and_charge(self):
+        data = {'type': 'email', 'text': EMAIL, 'request_id': 'email-write-failure-01'}
+        self.c.execute("CREATE TEMP TRIGGER fail_card AFTER INSERT ON next_cards WHEN NEW.source='mistake' BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        try:
+            self.assertEqual(self.mark(data)[1], 502)
+        finally:
+            self.c.execute('DROP TRIGGER fail_card')
+        self.assertEqual(self.c.execute('SELECT status FROM lab_jobs').fetchone()[0], 'failed')
+        self.assertEqual(self.c.execute("SELECT count(*) FROM next_skill_events WHERE kind='write'").fetchone()[0], 0)
+        self.assertEqual(self.mark(data)[1], 200)
+        self.assertTrue(self.mark(data)[0]['replayed'])
+        self.assertEqual(self.c.execute("SELECT count(*) FROM next_skill_events WHERE kind='write'").fetchone()[0], 1)
+        self.assertEqual(len(nx.cards(self.c, 1, f='mistake')['items']), 3)
+        self.assertEqual(self.c.execute('SELECT sum(count) FROM ai_usage WHERE user_id=1').fetchone()[0], 1)
+
     def test_a_fix_across_two_sentences_or_too_long_is_left_out(self):
         # 逐句改错 shows each fix under its sentence: one across a full stop would be shown nowhere, yet go into 错题本;
         # one longer than a card takes would be counted but never kept (review 12-01)

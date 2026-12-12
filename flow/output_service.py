@@ -120,19 +120,19 @@ def retell(c, uid, data):
                 'fixes': _fixes(raw.get('fixes'), valid), 'comment': _clean(raw.get('comment') or '', 0, 400), 'model': _clean(raw.get('model') or '', 0, 1500)}
 
     spec = {'pack': p['id'], 'text': text, 'audio': bool(audio)}
-    result, status = _ai(c, uid, data, 'next-retell', p['id'], 'speaking' if audio else 'writing', spec, system, user, convert, audio)
-    if status == 200:
-        r = result['result']
-        r['score'] = retell_score(r)
-    if status == 200 and not result.get('replayed'):
-        r = result['result']
-        sk.log(c, uid, 'speaking' if audio else 'writing', 'retell', r['score'], nx.cefr(p), p['id'], commit=False)
-        rid = str(result.get('request_id') or data.get('request_id', ''))
+
+    def save_records(r, rid):
+        sk.log(c, uid, 'speaking' if audio else 'writing', 'retell', retell_score(r), nx.cefr(p), p['id'], commit=False)
         if not audio:  # 周报的「这周」: written sentences only (spoken words are never kept)
             __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'retell', rid, data.get('assisted'), source=p.get('body', ''))
             __import__('history_service').keep_answer(c, uid, rid, text)  # 练习记录 「你写的」: typed only (a recording has its transcript)
         sk.mistakes_from_changes(c, uid, r['fixes'], r['transcript'], 'speaking' if audio else 'writing', p['id'],
-                                 request_id=rid, kind='retell', assisted=data.get('assisted'))
+                                 request_id=rid, kind='retell', assisted=data.get('assisted'), commit=False)
+
+    result, status = _ai(c, uid, data, 'next-retell', p['id'], 'speaking' if audio else 'writing', spec, system, user, convert, audio, on_complete=save_records)
+    if status == 200:
+        r = result['result']
+        r['score'] = retell_score(r)
     return result, status
 
 
@@ -308,17 +308,20 @@ def dialog(c, uid, data):
             return {'heard': h, 'reply': reply, 'correction': None, 'hint': '', **({'pace': SC.pace(h, False), 'say': ''} if sc else {})}
         turn = _Turn(uid, voice, bool(audio), fill)
         convert = turn.convert(convert)
-    result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', spec, system, user, convert, audio,
-                         **({'wrap': turn.invoke} if turn else {}))  # evals patch _ai with the older signature
+
+    def save_dialog(r, rid):
+        sk.log(c, uid, 'speaking', 'dialog', r['score'], nx.cefr(p), p['id'], commit=False)
+        sk.mistakes_from_changes(c, uid, r['fixes'], '', 'speaking', p['id'], request_id=rid, kind='dialog', commit=False)
+
+    options = {'wrap': turn.invoke} if turn else {}
+    if end:
+        options['on_complete'] = save_dialog
+    result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', spec, system, user, convert, audio, **options)
     if turn:
         turn.wait()  # the sentences' voices before the result, which is the last event
     if status == 200 and not hist and not (turn and turn.filled):
         c.execute('INSERT OR IGNORE INTO next_dialog_openers VALUES(?,?,?,?)', (opener_key, ai_lang.key(level), json.dumps(result['result'], ensure_ascii=False), time.time()))
         c.commit()
-    if status == 200 and end and not result.get('replayed'):
-        r = result['result']
-        sk.log(c, uid, 'speaking', 'dialog', r['score'], nx.cefr(p), p['id'], commit=False)
-        sk.mistakes_from_changes(c, uid, r['fixes'], '', 'speaking', p['id'], request_id=str(result.get('request_id') or data.get('request_id', '')), kind='dialog')
     if status == 200 and not end:
         if not (turn and turn.sent):  # a streamed turn's voice is made sentence by sentence (_Turn.say)
             _say_soon(uid, result['result'].get('reply'), voice)
@@ -539,17 +542,17 @@ def essay(c, uid, data):
                                if isinstance(x, dict) and x.get('note')],
                 'fixes': _fixes(raw.get('fixes'), valid), 'better': _fixes(raw.get('better'), valid)[:2], 'model': _clean(raw.get('model') or '', 0, 1200)}
 
-    result, status = _ai(c, uid, data, 'next-essay', p['id'], 'writing', {'pack': p['id'], 'text': text}, system, user, convert)
+
+    def save_records(r, rid):
+        sk.log(c, uid, 'writing', 'essay', essay_score(r), r['level'] or nx.cefr(p), p['id'], commit=False)
+        __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'essay', rid, data.get('assisted'), source=p.get('body', ''))
+        __import__('history_service').keep_answer(c, uid, rid, text)  # 练习记录 「你写的」
+        sk.mistakes_from_changes(c, uid, r['fixes'], text[:600], 'writing', p['id'], limit=4, request_id=rid, kind='essay', assisted=data.get('assisted'), commit=False)
+
+    result, status = _ai(c, uid, data, 'next-essay', p['id'], 'writing', {'pack': p['id'], 'text': text}, system, user, convert, on_complete=save_records)
     if status == 200:
         r = result['result']
         r['score'] = essay_score(r)
-    if status == 200 and not result.get('replayed'):
-        r = result['result']
-        sk.log(c, uid, 'writing', 'essay', r['score'], r['level'] or nx.cefr(p), p['id'], commit=False)
-        rid = str(result.get('request_id') or data.get('request_id', ''))
-        __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'essay', rid, data.get('assisted'), source=p.get('body', ''))
-        __import__('history_service').keep_answer(c, uid, rid, text)  # 练习记录 「你写的」
-        sk.mistakes_from_changes(c, uid, r['fixes'], text[:600], 'writing', p['id'], limit=4, request_id=rid, kind='essay', assisted=data.get('assisted'))
     return result, status
 
 
@@ -633,15 +636,15 @@ def translate(c, uid, data):
                 'fluency': _clean(raw.get('fluency') or '', 0, 400), 'fixes': _fixes(raw.get('fixes'), valid) if direction == 'zh2en' else [],
                 'reference': _clean(raw.get('reference') or '', 0, 800), 'original': en}
 
-    result, status = _ai(c, uid, data, 'next-translate', p['id'], 'translation', {'pack': p['id'], 'sentence': en, 'direction': direction, 'text': text},
-                         system, user, convert)
-    if status == 200 and not result.get('replayed'):
-        r = result['result']
+
+    def save_records(r, rid):
         sk.log(c, uid, 'translation', 'translate', r['score'], nx.cefr(p), p['id'], commit=False)
-        rid = str(result.get('request_id') or data.get('request_id', ''))
         __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'translate', rid, data.get('assisted'), source=p.get('body', ''))
         __import__('history_service').keep_answer(c, uid, rid, text)  # 练习记录 「你写的」: the learner's translation
-        sk.mistakes_from_changes(c, uid, r['fixes'], text, 'translation', p['id'], limit=2, request_id=rid, kind='translate', assisted=data.get('assisted'))
+        sk.mistakes_from_changes(c, uid, r['fixes'], text, 'translation', p['id'], limit=2, request_id=rid, kind='translate', assisted=data.get('assisted'), commit=False)
+
+    result, status = _ai(c, uid, data, 'next-translate', p['id'], 'translation', {'pack': p['id'], 'sentence': en, 'direction': direction, 'text': text},
+                         system, user, convert, on_complete=save_records)
     return result, status
 
 

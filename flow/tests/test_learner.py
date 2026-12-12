@@ -117,6 +117,23 @@ class LearnerModelTests(unittest.TestCase):
         self.assertEqual(skills, {'writing', 'speaking', 'translation'})
         self.assertGreaterEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake' AND kind='fix'").fetchone()[0], 2)
 
+    def test_failed_translation_save_retries_with_one_answer_and_one_score(self):
+        data = {'pack': PID, 'i': 0, 'direction': 'zh2en', 'text': 'When you wear them it feel like magic.', 'request_id': self.rid()}
+        with ai({'zh': '第一次戴上它们时感觉很神奇。'}):
+            self.assertEqual(out.translate_source(self.c, 1, dict(data, request_id=self.rid()))[1], 200)
+        reply = {'score': 0.8, 'accuracy': '基本准确', 'fluency': '自然', 'reference': 'It feels like magic.',
+                 'fixes': [{'from': 'it feel', 'to': 'it feels', 'why': '三单'}]}
+        with ai(reply) as model:
+            with patch('skills_service.mistakes_from_changes', side_effect=RuntimeError('write interrupted')):
+                self.assertEqual(out.translate(self.c, 1, data)[1], 502)
+            self.assertEqual(tuple(self.c.execute("SELECT status,answer FROM lab_jobs WHERE kind='next-translate'").fetchone()), ('failed', None))
+            self.assertEqual(out.translate(self.c, 1, data)[1], 200)
+            self.assertTrue(out.translate(self.c, 1, data)[0]['replayed'])
+            self.assertEqual(model.call_count, 2)
+        self.assertEqual(self.c.execute("SELECT answer FROM lab_jobs WHERE kind='next-translate'").fetchone()[0], data['text'])
+        self.assertEqual(self.c.execute("SELECT count(*) FROM next_skill_events WHERE kind='translate'").fetchone()[0], 1)
+        self.assertEqual(self.c.execute("SELECT count(*) FROM next_cards WHERE source='mistake'").fetchone()[0], 1)
+
     def test_translation_uses_the_version_on_screen_for_source_and_grading(self):
         pid = 'v5-campus-b1-a-new-term-1'
         en = 'The new semester starts next week at our local university.'
