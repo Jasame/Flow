@@ -166,7 +166,9 @@ class LearnerModelTests(unittest.TestCase):
             out.say(self.c, 1, {'text': 'think', 'audio': AUDIO, 'request_id': self.rid()})
         with ai(miss):
             self.assertFalse(out.say(self.c, 1, {'text': 'think', 'audio': AUDIO, 'request_id': self.rid()})[0]['result']['confirmed'])  # after a success
-            r = out.say(self.c, 1, {'text': 'think', 'audio': AUDIO, 'request_id': self.rid()})[0]['result']
+            attempt = {'text': 'think', 'audio': AUDIO, 'request_id': self.rid()}
+            r = out.say(self.c, 1, attempt)[0]['result']
+            self.assertTrue(out.say(self.c, 1, attempt)[0]['result']['confirmed'])
         self.assertTrue(r['confirmed'])  # two misses in a row: now it is a pronunciation card
         card = self.c.execute("SELECT kind, text FROM next_cards WHERE source='mistake'").fetchone()
         self.assertEqual(tuple(card), ('sound', 'think'))

@@ -589,33 +589,36 @@ def chat(c,uid,data):
  row=c.execute('SELECT * FROM chat_turns WHERE user_id=? AND request_id=?',(uid,rid)).fetchone()
  if row:
   if row['topic']!=topic_id or row['message']!=question:c.rollback();return {'error':'请求标识已被使用，请重新提问。'},409
-  if row['status']=='complete':c.rollback();return result(row,remaining(c,uid)),200
+  if row['status']=='complete':c.rollback();return result(row,ai_jobs.balance(remaining,c,uid)),200
   if row['status']=='pending' and row['updated']>time.time()-PENDING_TTL:c.rollback();return {'error':'导师还在回答，请稍候。'},409
  if c.execute("SELECT 1 FROM lab_jobs WHERE user_id=? AND status='pending' AND updated>?",(uid,time.time()-PENDING_TTL)).fetchone():
   c.rollback();return {'error':'已有训练请求正在处理，请稍候。'},409
  if c.execute("SELECT 1 FROM chat_turns WHERE user_id=? AND status='pending' AND updated>? AND request_id!=?",(uid,time.time()-PENDING_TTL,rid)).fetchone():
   c.rollback();return {'error':'已有提问正在处理，请稍候再试。'},409
- enabled=ai_enabled()
+ if row and row['status']=='pending':ai_jobs.refund_pending(c,'chat_turns',uid,rid)
+ enabled=ai_enabled();charged_day=None
  if enabled:
-  problem=reserve(c,uid,'chat')
+  problem,charged_day=reserve_with_day(c,uid,'chat')
   if problem:c.rollback();return refusal(problem,c,uid),429
  now=time.time()
  if row:c.execute("UPDATE chat_turns SET status='pending',error='',updated=? WHERE id=?",(now,row['id']))
  else:c.execute("INSERT INTO chat_turns(user_id,topic,request_id,message,status,created,updated) VALUES(?,?,?,?,'pending',?,?)",(uid,topic_id,rid,question,now,now))
- lease=ai_jobs.reserve(c,'chat_turns',uid,rid);c.commit()
+ lease=ai_jobs.reserve(c,'chat_turns',uid,rid,charged_day);c.commit()
  try:
   if enabled:
    with ai_jobs.renewing(c,'chat_turns',uid,rid,lease),__import__('ai_routes').task('chat'):reply,reason=request_model(context(c,uid,topic,question))
   else:reply='当前未接入 AI。以下是本知识点的固定学习提示：\n\n'+topic['lesson']+'\n\n**例句**\n'+topic['example']+'\n\n'+topic['explanation'];reason='lesson'
-  changed=c.execute("UPDATE chat_turns SET reply=?,finish_reason=?,status='complete',error='',updated=? WHERE user_id=? AND request_id=? AND lease=?",(reply,reason,time.time(),uid,rid,lease)).rowcount;c.commit()
+  changed=c.execute("UPDATE chat_turns SET reply=?,finish_reason=?,status='complete',charged_day=NULL,error='',updated=? WHERE user_id=? AND request_id=? AND lease=? AND status='pending'",(reply,reason,time.time(),uid,rid,lease)).rowcount;c.commit()
   if not changed:return {'error':'旧请求已被新请求接替，请刷新记录。'},409
   row=c.execute('SELECT * FROM chat_turns WHERE user_id=? AND request_id=?',(uid,rid)).fetchone()
-  return result(row,remaining(c,uid)),200
+  return result(row,ai_jobs.balance(remaining,c,uid)),200
  except Exception as exc:
   error='AI 暂时无法回答，请稍后重试。';status=502
   if isinstance(exc,__import__('vertex_auth').AIConfigurationError):status=503;error='AI 配置不完整或网关不支持实时输出，请管理员检查，草稿仍保留。'
   elif isinstance(exc,urllib.error.HTTPError):
    error={401:'网关认证失败，请管理员检查连接配置。',403:'访问权限受限，请管理员检查网关白名单。',429:'模型或网关配额不足，请稍后再试。',504:'模型回答超时，请重试。'}.get(exc.code,error)
   elif isinstance(exc,(TimeoutError,socket.timeout)):error='导师回答超时，你的问题已保留，可以重试。';status=504
-  c.execute("UPDATE chat_turns SET status='failed',error=?,updated=? WHERE user_id=? AND request_id=? AND lease=?",(error,time.time(),uid,rid,lease));c.commit()
-  return {'error':error,'request_id':rid,'remaining':remaining(c,uid)},status
+  changed=c.execute("UPDATE chat_turns SET status='failed',charged_day=NULL,error=?,updated=? WHERE user_id=? AND request_id=? AND lease=? AND status='pending'",(error,time.time(),uid,rid,lease)).rowcount
+  if changed and charged_day:__import__('ai_quota').give_back(c,uid,'chat',charged_day)
+  c.commit()
+  return {'error':error,'request_id':rid,'remaining':ai_jobs.balance(remaining,c,uid)},status

@@ -1,5 +1,5 @@
 """r17: the ability radar — goals, assessments, practice evidence, history, and the plan weighted by the gap."""
-import unittest, tempfile, sys, json, time, os
+import unittest, tempfile, sys, json, time, os, sqlite3
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -196,6 +196,37 @@ class RadarTests(unittest.TestCase):
         self.assertEqual(code, 200, r); self.assertEqual(r['result']['index'], 38)
         dims = {d['id']: d for d in AR.radar(self.c, 1)['dims']}
         self.assertEqual((dims['writing']['level'], dims['speaking']['level']), ('B1', 'A2'))
+
+    def _check_assessment_replay(self, fail_balance=False):
+        reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3},
+                 'strength': '例子具体。', 'next': ['多用连接词'], 'fixes': []}
+        data = {'question': AR.task(self.c, 1, 'writing', seed=1)[0]['question'], 'request_id': 'assess-replay-001',
+                'text': 'I like cooking because I live alone now and it is cheap. ' * 5}
+        with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')) as model:
+            if fail_balance:
+                # Only the response balance read fails. The initial reservation must run normally.
+                with patch('lab_service.remaining', side_effect=[sqlite3.OperationalError('busy'), None]) as balance:
+                    saved, status = AR.judged(self.c, 1, 'writing', data)
+                self.assertTrue(balance.called)
+            else:
+                saved, status = AR.judged(self.c, 1, 'writing', data)
+            replay, replay_status = AR.judged(self.c, 1, 'writing', data)
+        self.assertEqual((status, replay_status), (200, 200))
+        self.assertTrue(replay['replayed'])
+        self.assertEqual(saved['result']['recorded']['skill'], 'writing')
+        for field in ('index', 'recorded'):
+            self.assertEqual(replay['result'].get(field), saved['result'][field], field)
+        self.assertEqual(model.call_count, 1)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_assess').fetchone()[0], 1)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_radar WHERE source='assessment:writing'").fetchone()[0], 1)
+        self.assertEqual(self.c.execute('SELECT SUM(count) FROM ai_usage WHERE user_id=1').fetchone()[0], 1)
+        self.assertEqual(self.c.execute("SELECT SUM(count) FROM ai_usage_kind WHERE user_id=1 AND kind='next-assess-writing'").fetchone()[0], 1)
+
+    def test_assessment_replay_preserves_score_and_record(self):
+        self._check_assessment_replay()
+
+    def test_assessment_balance_read_failure_does_not_reopen_a_completed_job(self):
+        self._check_assessment_replay(fail_balance=True)
 
     def test_assessment_rollback_includes_radar_and_daily_usage(self):
         reply = {'level': 'B1', 'position': 0.5, 'scores': {'content': 4, 'organization': 3, 'accuracy': 3, 'range': 3},

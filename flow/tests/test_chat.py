@@ -22,6 +22,7 @@ class ChatTests(unittest.TestCase):
   self.assertEqual(chat.history(self.c,1,'clause')[0]['items'],[])
  def test_failure_retry_and_pending_protection(self):
   with patch.object(chat,'request_model',side_effect=TimeoutError()):r,status=chat.chat(self.c,1,self.data())
+  self.assertEqual(__import__('ai_quota').used(self.c,1),0)
   self.assertEqual(status,504);self.assertEqual(chat.history(self.c,1,'tense')[0]['items'][0]['status'],'failed')
   with patch.object(chat,'request_model',return_value=('重试成功','stop')):r,status=chat.chat(self.c,1,self.data())
   self.assertEqual(status,200);self.assertEqual(len(chat.history(self.c,1,'tense')[0]['items']),1)

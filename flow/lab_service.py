@@ -155,15 +155,16 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False,on_c
  if old:
   if old['fingerprint']!=fp or old['kind']!=kind:c.rollback();return {'error':'请求标识已用于其他内容'},409
   # A retry of a finished request returns the stored result; callers skip their side effects for it (replayed).
-  if old['status']=='complete':c.rollback();return {'result':json.loads(old['result']),'request_id':rid,'remaining':remaining(c,uid),**({'replayed':True} if mark_replay else {})},200
+  if old['status']=='complete':c.rollback();return {'result':json.loads(old['result']),'request_id':rid,'remaining':ai_jobs.balance(remaining,c,uid),**({'replayed':True} if mark_replay else {})},200
   if old['status']=='pending' and old['updated']>now-TTL:c.rollback();return {'error':'正在处理，请稍候再刷新记录'},409
  if not ai_enabled():c.rollback();return {'error':'AI 暂未开启，请先使用内置材料训练'},503
  if c.execute("SELECT 1 FROM lab_jobs WHERE user_id=? AND status='pending' AND updated>? AND request_id!=?",(uid,now-TTL,rid)).fetchone() or c.execute("SELECT 1 FROM chat_turns WHERE user_id=? AND status='pending' AND updated>?",(uid,now-TTL)).fetchone():c.rollback();return {'error':'已有 AI 请求正在处理，请稍候'},409
+ if old and old['status']=='pending':ai_jobs.refund_pending(c,'lab_jobs',uid,rid)
  problem,charged_day=reserve_with_day(c,uid,kind)
  if problem:c.rollback();return refusal(problem,c,uid),429
  if old:c.execute("UPDATE lab_jobs SET status='pending',error='',updated=? WHERE id=?",(now,old['id']))
  else:c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,created,updated) VALUES(?,?,?,?,?,?,'pending',?,?)",(uid,rid,kind,pack,skill,fp,now,now))
- lease=ai_jobs.reserve(c,'lab_jobs',uid,rid);c.commit()
+ lease=ai_jobs.reserve(c,'lab_jobs',uid,rid,charged_day);c.commit()
  try:
   ai_routes=__import__('ai_routes')
   with ai_jobs.renewing(c,'lab_jobs',uid,rid,lease),ai_routes.task(kind):
@@ -182,12 +183,16 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False,on_c
   encoded=json.dumps(result,ensure_ascii=False)
   # Only the winning lease may file learning records. Roll back all of them before the failure/refund path.
   with c:
-   changed=c.execute("UPDATE lab_jobs SET status='complete',result=?,updated=? WHERE user_id=? AND request_id=? AND lease=?",(encoded,time.time(),uid,rid,lease)).rowcount
+   changed=c.execute("UPDATE lab_jobs SET status='complete',charged_day=NULL,result=?,updated=? WHERE user_id=? AND request_id=? AND lease=? AND status='pending'",(encoded,time.time(),uid,rid,lease)).rowcount
    if changed and on_complete:
-    try:on_complete(result,rid)
+    try:
+     on_complete(result,rid)
+     # Preserve the assessment or pronunciation snapshot on replay without persisting presentation-only fields of other jobs.
+     if kind in ('next-assess-speaking','next-assess-writing','next-say'):
+      c.execute('UPDATE lab_jobs SET result=? WHERE user_id=? AND request_id=? AND lease=?',(json.dumps(result,ensure_ascii=False),uid,rid,lease))
     except Exception as exc:raise RuntimeError('learning records could not be saved') from exc
   if not changed:return {'error':'旧请求已被新的处理接替，请刷新记录。','request_id':rid},409
-  return {'result':result,'request_id':rid,'remaining':remaining(c,uid)},200
+  return {'result':result,'request_id':rid,'remaining':ai_jobs.balance(remaining,c,uid)},200
  except Exception as exc:
   status=502
   error='AI 暂时无法完成这次任务，草稿还在，稍后再试一次。';refund=True
@@ -200,10 +205,10 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False,on_c
    elif exc.code in (401,403):error=learner;print('run_job: %s refused by the gateway (HTTP %d)' % (kind,exc.code),file=__import__('sys').stderr,flush=True)
    elif exc.code==429:status=429;error='AI 服务这会儿太忙，请稍后再试；草稿还在。'
    elif exc.code==503:status=503;error='AI 服务暂时繁忙，请稍后重试或先练习内置材料。'
-  c.execute("UPDATE lab_jobs SET status='failed',error=?,updated=? WHERE user_id=? AND request_id=? AND lease=?",(error,time.time(),uid,rid,lease))
-  if refund:__import__('ai_quota').give_back(c,uid,kind,charged_day)  # no answer, no charge (the total and the task's part)
+  changed=c.execute("UPDATE lab_jobs SET status='failed',charged_day=NULL,error=?,updated=? WHERE user_id=? AND request_id=? AND lease=? AND status='pending'",(error,time.time(),uid,rid,lease)).rowcount
+  if changed and refund:__import__('ai_quota').give_back(c,uid,kind,charged_day)  # no answer, no charge (the total and the task's part)
   c.commit()
-  return {'error':error,'request_id':rid,'remaining':remaining(c,uid)},status
+  return {'error':error,'request_id':rid,'remaining':ai_jobs.balance(remaining,c,uid)},status
 
 def coach_assignment(c,uid,data,pack,skill):
  mid=data.get('coach_mission')

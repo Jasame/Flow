@@ -42,17 +42,37 @@ def schema(c,table):
     if 'lease' not in {r[1] for r in c.execute('PRAGMA table_info('+table+')')}:
         c.execute('ALTER TABLE '+table+" ADD COLUMN lease TEXT NOT NULL DEFAULT ''")
 
-def reserve(c,table,uid,rid):
+    if 'charged_day' not in {r[1] for r in c.execute('PRAGMA table_info('+table+')')}:
+        c.execute('ALTER TABLE '+table+' ADD COLUMN charged_day TEXT')
+
+def reserve(c,table,uid,rid,charged_day=None):
     lease=secrets.token_hex(16)
-    c.execute('UPDATE '+table+' SET lease=? WHERE user_id=? AND request_id=?',(lease,uid,rid))
+    c.execute('UPDATE '+table+' SET lease=?,charged_day=? WHERE user_id=? AND request_id=?',(lease,charged_day,uid,rid))
     return lease
+
+def refund_pending(c,table,uid,rid):
+    """Inside a write transaction, release an abandoned reservation once. Legacy rows have no known charge."""
+    if table not in ('lab_jobs','chat_turns'):raise ValueError('Unknown job table')
+    kind='kind' if table=='lab_jobs' else "'chat'"
+    row=c.execute(f"SELECT charged_day,{kind} FROM {table} WHERE user_id=? AND request_id=? AND status='pending' AND charged_day IS NOT NULL",(uid,rid)).fetchone()
+    if row:
+        __import__('ai_quota').give_back(c,uid,row[1],row[0])
+        c.execute(f"UPDATE {table} SET charged_day=NULL WHERE user_id=? AND request_id=?",(uid,rid))
 
 def recover_interrupted(c):
     """Called once before the single application server accepts requests."""
-    for table in ('lab_jobs','chat_turns'):
-        c.execute('UPDATE '+table+" SET status='failed',lease=?,error=?,updated=? WHERE status='pending'",(secrets.token_hex(16),'服务重启中断了本次处理，草稿仍保留，请重试同一次请求。',time.time()))
-    c.execute("UPDATE coach_turns SET status='failed' WHERE status='pending'")
-    c.commit()
+    with c:
+        if not c.in_transaction:c.execute('BEGIN IMMEDIATE')
+        for table in ('lab_jobs','chat_turns'):
+            for uid,rid in c.execute(f"SELECT user_id,request_id FROM {table} WHERE status='pending' AND charged_day IS NOT NULL").fetchall():
+                refund_pending(c,table,uid,rid)
+            c.execute('UPDATE '+table+" SET status='failed',lease=?,error=?,updated=? WHERE status='pending'",(secrets.token_hex(16),'服务重启中断了本次处理，草稿仍保留，请重试同一次请求。',time.time()))
+        c.execute("UPDATE coach_turns SET status='failed' WHERE status='pending'")
+
+def balance(read,c,uid):
+    """A failed balance read must never turn a committed result back into a failed attempt."""
+    try:return read(c,uid)
+    except sqlite3.OperationalError:return None
 
 @contextmanager
 def renewing(c,table,uid,rid,lease,interval=5):
