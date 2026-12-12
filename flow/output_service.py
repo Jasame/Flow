@@ -542,7 +542,6 @@ def essay(c, uid, data):
                                if isinstance(x, dict) and x.get('note')],
                 'fixes': _fixes(raw.get('fixes'), valid), 'better': _fixes(raw.get('better'), valid)[:2], 'model': _clean(raw.get('model') or '', 0, 1200)}
 
-
     def save_records(r, rid):
         sk.log(c, uid, 'writing', 'essay', essay_score(r), r['level'] or nx.cefr(p), p['id'], commit=False)
         __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'essay', rid, data.get('assisted'), source=p.get('body', ''))
@@ -635,7 +634,6 @@ def translate(c, uid, data):
         return {'score': mnum(raw.get('score'), 0.0, 1.0, 'score_nan'), 'accuracy': _clean(raw.get('accuracy') or '', 0, 400),
                 'fluency': _clean(raw.get('fluency') or '', 0, 400), 'fixes': _fixes(raw.get('fixes'), valid) if direction == 'zh2en' else [],
                 'reference': _clean(raw.get('reference') or '', 0, 800), 'original': en}
-
 
     def save_records(r, rid):
         sk.log(c, uid, 'translation', 'translate', r['score'], nx.cefr(p), p['id'], commit=False)
@@ -843,23 +841,8 @@ def say(c, uid, data):
     ai_routes.CTX.last_service = None
     spec = {'text': target, 'audio_sha256': hashlib.sha256(raw_audio).hexdigest()}
     judge = say_judge()
-    if judge:
-        import chat_service
-        from lab_service import run_job
 
-        def invoke():
-            if 'get' not in started:
-                started['get'] = nx.local_pron(raw_audio, target)
-            if judge == 'asr':
-                heard = chat_service.transcribe(data.get('audio'), [target, partner])
-            else:
-                heard = chat_service.hear_word(data.get('audio'))
-            return json.dumps(say_verdict(target, partner, heard), ensure_ascii=False), 'stop'
-        result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-say', 'sounds', 'speaking', spec, invoke, convert, mark_replay=True)
-    else:
-        result, status = _ai(c, uid, data, 'next-say', 'sounds', 'speaking', spec, system, user, convert, data.get('audio'))
-    if status == 200 and not result.get('replayed'):
-        r = result['result']
+    def save_verdict(r, rid):
         key = 'say:' + target.lower()[:60]
         # Judging one short word from a phone recording is not reliable enough to file a mistake on one verdict:
         # a miss asks for another try; a second miss in a row on the same word (within a week) makes the card.
@@ -874,7 +857,22 @@ def say(c, uid, data):
                            extra={'focus': focus, **({} if judge else {'ai_note': 1})}, commit=False)
         if judge and r.get('reason'):
             log_say(c, target, partner, judge, r['reason'], r['ok'], r.get('ai_sure', not r.get('tentative')))
-        c.commit()
+
+    if judge:
+        import chat_service
+        from lab_service import run_job
+
+        def invoke():
+            if 'get' not in started:
+                started['get'] = nx.local_pron(raw_audio, target)
+            if judge == 'asr':
+                heard = chat_service.transcribe(data.get('audio'), [target, partner])
+            else:
+                heard = chat_service.hear_word(data.get('audio'))
+            return json.dumps(say_verdict(target, partner, heard), ensure_ascii=False), 'stop'
+        result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-say', 'sounds', 'speaking', spec, invoke, convert, mark_replay=True, on_complete=save_verdict)
+    else:
+        result, status = _ai(c, uid, data, 'next-say', 'sounds', 'speaking', spec, system, user, convert, data.get('audio'), on_complete=save_verdict)
     return result, status
 
 
