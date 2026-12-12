@@ -400,18 +400,36 @@ def e2e_summary(work):
                 # which requests got a 5xx (or no answer): method, route (no query) and status, nothing else (b38, 2026-11-25)
                 'server_error_routes': [f"{x.get('method', '?')} {x.get('path', '?')} {x.get('status', '?')}" for x in r['server_errors']][:10],
                 'cleanup_ok': not any(f['who'] == 'cleanup' for f in r['failed'])}
-    except (OSError, ValueError, KeyError) as e:
-        return {'error': 'no report: ' + str(e)[:200]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {'error': 'missing or invalid E2E report'}
 
 
 def run_e2e(work, log, light=False):
-    with log.open('w') as out:
-        try:
-            subprocess.run([sys.executable, '-I', str(work / 'qa_e2e.py')], cwd=work, env={**ENV, **({'QA_LIGHT': '1'} if light else {})},
+    # qa_e2e writes beside its script. Give each invocation a fresh namespace, even
+    # when daily() reuses the same directory or a previous process was interrupted.
+    env = ENV.copy()
+    env.setdefault('QA_AUDIO', str(work / 'qa-audio'))
+    if light:
+        env['QA_LIGHT'] = '1'
+    else:
+        env.pop('QA_LIGHT', None)
+    try:
+        with tempfile.TemporaryDirectory(dir=work) as tmp, log.open('w') as out:
+            run = Path(tmp)
+            script = run / 'qa_e2e.py'
+            shutil.copyfile(work / script.name, script)
+            subprocess.run([sys.executable, '-I', str(script)], cwd=work, env=env, check=True,
                            stdout=out, stderr=subprocess.STDOUT, timeout=1500)
-        except subprocess.TimeoutExpired:
-            pass
-    return e2e_summary(work)
+            summary = e2e_summary(run)
+            if 'error' not in summary:
+                (run / 'report.json').replace(work / 'report.json')
+            return summary
+    except subprocess.CalledProcessError as exc:
+        return {'error': f'E2E process exited {exc.returncode}'}
+    except subprocess.TimeoutExpired:
+        return {'error': 'E2E timed out'}
+    except OSError:
+        return {'error': 'E2E setup or report I/O failed'}
 
 
 def daily():

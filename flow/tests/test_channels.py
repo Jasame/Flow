@@ -215,10 +215,17 @@ class LightEndToEndTests(unittest.TestCase):
                       {'who': 'a2', 'name': 'persona finished without crashing', 'detail': 'Traceback (most recent call last):\n  File "x"\nKeyError: \'reply\''},
                       {'who': 'guard', 'name': '60 concurrent reads all 200 (0.8s)', 'detail': str(['/api/next/report HTTP 500', '/api/next/graph HTTP 0'])}]
             server_errors = [{'who': 'guard', 'method': 'GET', 'path': '/api/next/report', 'q': '?id=7', 'status': 500, 'ms': 3, 'error': '服务暂时异常'}]
-            (work / 'report.json').write_text(json.dumps({'checks': {'total': 3, 'failed': 1}, 'failed': failed, 'server_errors': server_errors,
-                                                          'ai_calls_used': 1, 'seconds': 1, 'light': True}))
+            (work / 'qa_e2e.py').touch()
             seen = []
-            with patch.object(mod.subprocess, 'run', lambda *a, **k: seen.append(k['env'])):
+
+            def fake_run(cmd, **kwargs):
+                seen.append(kwargs['env'])
+                report = {'checks': {'total': 3, 'failed': 1}, 'failed': failed, 'server_errors': server_errors,
+                          'ai_calls_used': 1, 'seconds': 1, 'light': kwargs['env'].get('QA_LIGHT') == '1'}
+                Path(cmd[-1]).with_name('report.json').write_text(json.dumps(report))
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with patch.object(mod.subprocess, 'run', fake_run):
                 summary = mod.run_e2e(work, work / 'e2e.log', True)
                 self.assertTrue(summary['light'])
                 mod.run_e2e(work, work / 'e2e.log')
