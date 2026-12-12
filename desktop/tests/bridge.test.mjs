@@ -13,7 +13,8 @@ function bridge(due, vocab, accepted = true, onWrite = () => {}) {
   const window = {__TAURI_INTERNALS__:{invoke:async (name,args)=>{
     if (name === 'notify_due') return due;
     if (name === 'notify_plan') plans.push(args.v.hour);
-    await onWrite(name, args);
+    const result = await onWrite(name, args);
+    if (result && typeof result === "object") return result;
     return {ok:accepted,planned:plans.length};
   }}};
   vm.runInNewContext(script,{
@@ -104,4 +105,24 @@ test('account reset follows an already dispatched native write and precedes the 
   done.resolve();
   await Promise.all([old,next]);
   assert.deepEqual(writes,[8,'notify_account',19]);
+});
+
+test('a failed account clear retries and gates new plans until it succeeds',async()=>{
+  for (const mode of ['error','rejection']) {
+    const calls = [];
+    let failures = 2;
+    const {change,plans,sync} = bridge(true,async()=>({hour:19}),true,name=>{
+      calls.push(name);
+      if (name === 'notify_account' && failures-- > 0) {
+        if (mode === 'rejection') throw Error('transport failed');
+        return {ok:false,why:'cleanup failed'};
+      }
+    });
+    assert.equal((await change()).ok,false);
+    assert.deepEqual(calls,['notify_account','notify_account']);
+    assert.deepEqual(plans,[]);
+    assert.equal((await sync()).ok,true);
+    assert.deepEqual(calls,['notify_account','notify_account','notify_account','notify_plan']);
+    assert.deepEqual(plans,[19]);
+  }
 });

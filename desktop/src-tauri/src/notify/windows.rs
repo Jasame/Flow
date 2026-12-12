@@ -97,11 +97,10 @@ fn remove_pending(n: &ToastNotifier) -> Result<(), String> {
     let list = n
         .GetScheduledToastNotifications()
         .map_err(|e| e.message().to_string())?;
-    for s in list {
+    super::remove_all(list, |s| {
         n.RemoveFromSchedule(&s)
-            .map_err(|e| e.message().to_string())?;
-    }
-    Ok(())
+            .map_err(|e| e.message().to_string())
+    })
 }
 
 pub fn clear() {

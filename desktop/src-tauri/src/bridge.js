@@ -116,6 +116,7 @@
    * and whenever the page calls sync(r) — the page's r says something changed; the server has the details. */
   let account = 0;
   let writing = null;
+  let resetRequired = false;
   const cancelled = () => ({ ok: false, planned: 0, why: 'cancelled' });
   // Only native mutations wait for each other. A slow network response must
   // never hold up clearing the previous account.
@@ -144,6 +145,17 @@
   };
   const fetchPlan = async (owner, force, retry) => {
     try {
+      if (resetRequired) {
+        // A failed account clear must not be hidden by a successful new plan.
+        // Retry once now. Later refreshes retry the reset before any network I/O.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const reset = await write(owner, 'notify_account').catch(() =>
+            ({ ok: false, planned: 0, why: 'account reset failed' }));
+          if (owner !== account) return cancelled();
+          if (reset.ok) { resetRequired = false; break; }
+          if (attempt === 1) return reset;
+        }
+      }
       if (!force && !(await invoke('notify_due'))) return { ok: true, planned: 0, why: 'off' };
       if (owner !== account) return cancelled();
       const r = await fetch('/api/next/vocab', { credentials: 'same-origin' });
@@ -178,13 +190,11 @@
   // account.changed (docs/native-bridge.md §5): the app forgets what it kept for the last account (its planned and
   // shown reminders, the once it saw), then plans from the account now in use. notify_account goes out at once, so
   // it holds even if the page goes away before the answer (the next look then plans without the 30 minutes' wait).
-  const accountChanged = async () => {
-    const owner = ++account;
+  const accountChanged = () => {
+    ++account;
     planning = null;
     forceQueued = false;
-    const reset = await write(owner, 'notify_account');
-    if (owner !== account) return cancelled();
-    if (!reset.ok) return reset;
+    resetRequired = true;
     return replan(true);
   };
   const quietly = () => { if (document.visibilityState === 'visible') replan(false); };

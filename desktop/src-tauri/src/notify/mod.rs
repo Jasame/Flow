@@ -33,6 +33,29 @@ pub fn split_due(items: Vec<Planned>, now: i64) -> (Vec<Planned>, Vec<Planned>) 
     )
 }
 
+/// A stale entry can fail to delete even though later entries can still be cleared.
+#[cfg(any(target_os = "windows", test))]
+fn remove_all<T>(
+    entries: impl IntoIterator<Item = T>,
+    mut remove: impl FnMut(T) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for entry in entries {
+        if let Err(error) = remove(entry) {
+            errors.push(error);
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} reminders not removed: {}",
+            errors.len(),
+            errors.join(", ")
+        ))
+    }
+}
+
 /// Notifications without their sound (FLOW_MUTE=1, smoke tests).
 static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn set_silent(on: bool) {
@@ -178,6 +201,25 @@ pub use none::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removal_attempts_all_entries_and_reports_each_failure() {
+        let mut visited = vec![];
+        let result = remove_all(1..=4, |id| {
+            visited.push(id);
+            if id % 2 == 1 {
+                Err(format!("failed-{id}"))
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(visited, vec![1, 2, 3, 4]);
+        assert_eq!(
+            result.unwrap_err(),
+            "2 reminders not removed: failed-1, failed-3"
+        );
+        assert!(remove_all(1..=4, |_| Ok(())).is_ok());
+    }
 
     #[test]
     fn toast_text_is_escaped() {
