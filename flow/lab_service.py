@@ -146,8 +146,9 @@ def validate_feedback(raw,audio=False):
  if audio:out['transcript']=mtext(raw.get('transcript'),1,4000,'transcript_empty')
  return out
 
-def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False):
+def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False,on_complete=None):
  """Reserve a shared daily call before releasing the write lock for the network.
+ on_complete(result, rid) writes derived records inside the job's transaction. No commits or network calls.
  mark_replay: a retry of a finished request says so ('replayed'), so the caller can skip its side effects."""
  identifier(rid);fp=fingerprint(__import__('ai_lang').spec(spec));now=time.time();c.execute('BEGIN IMMEDIATE')  # an English page's request is another request (ai_lang)
  old=c.execute('SELECT * FROM lab_jobs WHERE user_id=? AND request_id=?',(uid,rid)).fetchone()
@@ -179,7 +180,12 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False):
      ai_routes.mark_shape(exc.code if shape else 'content')
      if n==2 or not shape:raise
   encoded=json.dumps(result,ensure_ascii=False)
-  changed=c.execute("UPDATE lab_jobs SET status='complete',result=?,updated=? WHERE user_id=? AND request_id=? AND lease=?",(encoded,time.time(),uid,rid,lease)).rowcount;c.commit()
+  # Only the winning lease may file learning records. Roll back all of them before the failure/refund path.
+  with c:
+   changed=c.execute("UPDATE lab_jobs SET status='complete',result=?,updated=? WHERE user_id=? AND request_id=? AND lease=?",(encoded,time.time(),uid,rid,lease)).rowcount
+   if changed and on_complete:
+    try:on_complete(result,rid)
+    except Exception as exc:raise RuntimeError('learning records could not be saved') from exc
   if not changed:return {'error':'旧请求已被新的处理接替，请刷新记录。','request_id':rid},409
   return {'result':result,'request_id':rid,'remaining':remaining(c,uid)},200
  except Exception as exc:

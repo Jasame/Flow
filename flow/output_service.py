@@ -34,13 +34,13 @@ def _material(c, uid, data):
     return p, level
 
 
-def _ai(c, uid, data, kind, pack, skill, spec, system, user, convert, audio=None, wrap=None):
+def _ai(c, uid, data, kind, pack, skill, spec, system, user, convert, audio=None, wrap=None, on_complete=None):
     """wrap: a function around each model call (情景对话's stream, _Turn.invoke)."""
     from lab_service import run_job
     from chat_service import request_model
     msgs = [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
     invoke = (lambda: request_model(msgs, audio=audio)) if audio else (lambda: request_model(msgs))
-    return run_job(c, uid, str(data.get('request_id', '')), kind, pack, skill, spec, wrap(invoke) if wrap else invoke, convert, mark_replay=True)
+    return run_job(c, uid, str(data.get('request_id', '')), kind, pack, skill, spec, wrap(invoke) if wrap else invoke, convert, mark_replay=True, on_complete=on_complete)
 
 
 def _clean(v, lo=0, hi=600, code='text_empty', default=None):
