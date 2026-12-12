@@ -74,9 +74,9 @@ def _today():
     return datetime.datetime.now(TZ).date().isoformat()
 
 
-def _run(c, uid, data, kind, pid, skill, spec, invoke, convert):
+def _run(c, uid, data, kind, pid, skill, spec, invoke, convert, on_complete=None):
     from lab_service import run_job
-    return run_job(c, uid, str(data.get('request_id', '')), kind, pid, skill, spec, invoke, convert, mark_replay=True)
+    return run_job(c, uid, str(data.get('request_id', '')), kind, pid, skill, spec, invoke, convert, mark_replay=True, on_complete=on_complete)
 
 
 # ---------- the question ----------
@@ -206,7 +206,7 @@ def _asked(c, pid, lines, question):
     return {}
 
 
-def check(c, uid, data):
+def check(c, uid, data, on_complete=None):
     """POST /api/next/two/check {pack, i, lines, question, text | audio, assisted, request_id}
     -> ({result: {met, note, better, save, assisted[, question, zh]}, request_id, remaining}, status)."""
     p, level, lines = _lines(c, uid, data)
@@ -238,4 +238,5 @@ def check(c, uid, data):
         return cs.request_model(check_messages(lines, question, said, level, spoken))
     spec = {'pack': p['id'], 'lines': _sha(lines), 'question': _sha(question), 'answer': answer_sha, 'spoken': spoken,
             'assisted': assisted, 'prompt': PROMPT}
-    return _run(c, uid, data, CHECK, p['id'], 'speaking' if spoken else 'writing', spec, invoke, lambda raw: {**convert_check(raw, assisted), **asked})
+    return _run(c, uid, data, CHECK, p['id'], 'speaking' if spoken else 'writing', spec, invoke,
+                lambda raw: {**convert_check(raw, assisted), **asked}, on_complete=on_complete)

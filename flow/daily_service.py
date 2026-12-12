@@ -213,7 +213,8 @@ def reserve_call(c):
  day=datetime.datetime.now(datetime.timezone.utc).date().isoformat()
  c.execute('BEGIN IMMEDIATE')
  total=c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE day=?',(day,)).fetchone()[0]
- if int(os.getenv('FLOW_AI_DAILY_LIMIT','0'))>0 and total>=int(os.getenv('FLOW_AI_DAILY_LIMIT','0')):c.rollback();raise ValueError('Daily site quota exhausted')
+ ceiling=__import__('chat_service').site_limit(c)
+ if ceiling and total>=ceiling:c.rollback();raise ValueError('Daily site quota exhausted')
  c.execute('INSERT OR IGNORE INTO ai_usage VALUES(0,?,0)',(day,));c.execute('UPDATE ai_usage SET count=count+1 WHERE user_id=0 AND day=?',(day,));c.commit()
 
 _QUOTES=str.maketrans({'\u2018':"'",'\u2019':"'",'\u201c':'"','\u201d':'"','\u2013':'-','\u2014':'-'})

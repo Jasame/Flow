@@ -2123,32 +2123,33 @@ def rewrite(c, uid, data):
             '这次的 corrected 不是学习者原句的最小改动，而是另一句话：「' + fixed[:200] + '」。请重新输出完整的 JSON：corrected 只改学习者原句里的错误，'
             '保留原意和话题（没有错误就原样返回，verdict 写 natural）；更好的说法只放进 versions，也用学习者自己的意思。'}])
 
-    result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-rewrite', p['id'], 'writing', spec, invoke, convert, mark_replay=True)
+    def save_records(r, rid):
+        now = time.time()
+        for ch in r['changes']:
+            if ch['node']:
+                c.execute('INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,?,?,?)',
+                          (uid, ch['node'], p['id'], 'flag', rid + '|' + ch['from'] + ' → ' + ch['to'], now))
+        flagged = {ch['node'] for ch in r['changes'] if ch['node']}
+        for n in r['used_well']:
+            if n not in flagged:
+                c.execute('INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,?,?,?)',
+                          (uid, n, p['id'], 'clean', rid + '|', now))
+        __import__('vocab_service').record_use(c, uid, r.get('word_use') or [], now, commit=False)
+        import skills_service as sk
+        sk.log(c, uid, 'writing', 'rewrite', {'natural': 1.0, 'minor': 0.7, 'rewrite': 0.35}[r['verdict']], level, p['id'], commit=False)
+        __import__('progress_service').note_evidence(c, uid, answer, r['changes'], 'rewrite', rid, data.get('assisted'), now, source=p.get('body', ''))
+        __import__('history_service').keep_answer(c, uid, rid, answer)  # 练习记录 「你写的」: the learner's sentence
+        sk.mistakes_from_changes(c, uid, r['changes'], answer, 'writing', p['id'], request_id=rid, kind='rewrite', assisted=data.get('assisted'), commit=False)
+        mark(c, uid, p['id'], 'output', commit=False)
+
+    result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-rewrite', p['id'], 'writing', spec, invoke, convert,
+                             mark_replay=True, on_complete=save_records)
     if status == 200:
         r = result['result']
-        rid = str(data.get('request_id', ''))
         meta = nodes_meta(c)
-        if not result.get('replayed') and not c.execute('SELECT 1 FROM next_node_notes WHERE user_id=? AND detail LIKE ?', (uid, rid + '%')).fetchone():
-            now = time.time()
-            for ch in r['changes']:
-                if ch['node']:
-                    c.execute('INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,?,?,?)',
-                              (uid, ch['node'], p['id'], 'flag', rid + '|' + ch['from'] + ' → ' + ch['to'], now))
-            flagged = {ch['node'] for ch in r['changes'] if ch['node']}
-            for n in r['used_well']:
-                if n not in flagged:
-                    c.execute('INSERT INTO next_node_notes(user_id,node,pack,kind,detail,created) VALUES(?,?,?,?,?,?)',
-                              (uid, n, p['id'], 'clean', rid + '|', now))
-            __import__('vocab_service').record_use(c, uid, r.get('word_use') or [], now)
-            import skills_service as sk
-            sk.log(c, uid, 'writing', 'rewrite', {'natural': 1.0, 'minor': 0.7, 'rewrite': 0.35}[r['verdict']], level, p['id'], commit=False)
-            __import__('progress_service').note_evidence(c, uid, answer, r['changes'], 'rewrite', rid, data.get('assisted'), now, source=p.get('body', ''))
-            __import__('history_service').keep_answer(c, uid, rid, answer)  # 练习记录 「你写的」: the learner's sentence
-            sk.mistakes_from_changes(c, uid, r['changes'], answer, 'writing', p['id'], request_id=rid, kind='rewrite', assisted=data.get('assisted'))
         for ch in r['changes']:
             ch['node_title'] = meta.get(ch['node'], {}).get('title') if ch['node'] else None
         r['used_well'] = [n if isinstance(n, dict) else {'id': n, 'title': meta.get(n, {}).get('title', n)} for n in r['used_well']]
-        mark(c, uid, p['id'], 'output')
     return result, status
 
 
@@ -2354,16 +2355,15 @@ def shadow(c, uid, data):
         return out
 
     spec = {'pack': pid or 'daily-line', 'i': i, 'audio_sha256': hashlib.sha256(raw_audio).hexdigest()}
-    result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-shadow', pid or 'daily-line', 'speaking', spec,
-                             invoke, convert, mark_replay=True)
-    if status == 200:
-        r = result['result']
+
+    def decorate(r):
         r['words'] = compare_words(sentence, r['transcript'])
         r['matched'] = sum(1 for w in r['words'] if w['ok'])
         r['sentence'] = sentence
         r['score'] = pron_score(r)
-        if result.get('replayed'):
-            return result, status
+
+    def save_records(r, rid):
+        decorate(r)
         import skills_service as sk
         sk.log(c, uid, 'speaking', 'shadow', r['matched'] / max(1, len(r['words'])), lvl, pid, commit=False)
         if r['score']:
@@ -2379,7 +2379,11 @@ def shadow(c, uid, data):
                 cards.append({'word': it['word'] if len(_words(it['word'])) == 1 else hit[0], 'note': it['note']})
         for it in cards[:2]:
             sk.add_mistake(c, uid, 'sound', it['word'], 'sound:' + _norm(it['word']), it['note'], sentence, 'pronunciation', pack=pid, commit=False)
-        c.commit()
+
+    result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-shadow', pid or 'daily-line', 'speaking', spec,
+                             invoke, convert, mark_replay=True, on_complete=save_records)
+    if status == 200 and result.get('replayed'):
+        decorate(result['result'])
     return result, status
 
 
@@ -2735,13 +2739,16 @@ def two_check(c, uid, data):
     _, _, err = __import__('output_service')._audio_or_text(data, 3, 300)  # the recording checked here, as on every route
     if err:
         return err
-    out, status = tl.check(c, uid, data)
-    r, pid = out.get('result') or {}, str(data.get('pack', ''))
-    if status == 200 and not out.get('replayed') and not r.get('heard_nothing'):
+
+    def save_records(r, rid):
+        if r.get('heard_nothing'):
+            return
+        pid = str(data.get('pack', ''))
         row = _pack_row(c, uid, pid)
         __import__('skills_service').log(c, uid, 'speaking' if data.get('audio') else 'writing', 'two', 1.0 if r.get('met') == 'met' else 0.4,
-                                         cefr(json.loads(row['content'])) if row else None, pid)
-    return out, status
+                                         cefr(json.loads(row['content'])) if row else None, pid, commit=False)
+
+    return tl.check(c, uid, data, on_complete=save_records)
 
 
 def post(c, uid, path, data):

@@ -266,6 +266,8 @@ def forget_pack(uid, body):
 
 
 def schema(c):
+    c.execute('CREATE TABLE IF NOT EXISTS tts_quota(user_id INTEGER PRIMARY KEY REFERENCES users(id), daily INTEGER, '
+              'imports INTEGER, reason TEXT NOT NULL, updated REAL NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS tts_usage(day TEXT NOT NULL, who INTEGER NOT NULL, chars INTEGER NOT NULL DEFAULT 0, '
               'files INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, who))')  # who: a learner's id, 0 = the site, -1 = overnight
     c.execute('CREATE TABLE IF NOT EXISTS tts_import(day TEXT NOT NULL, who INTEGER NOT NULL, chars INTEGER NOT NULL DEFAULT 0, '
@@ -434,12 +436,28 @@ def _caps():
     return {k: cap(k) for k in ('FLOW_TTS_USER_CHARS', 'FLOW_TTS_DAILY_CHARS', 'FLOW_TTS_IMPORT_CHARS', 'FLOW_TTS_IMPORT_PERCENT')}
 
 
+def personal_limits(c, uid):
+    row = c.execute('SELECT daily, imports, reason FROM tts_quota WHERE user_id=?', (uid,)).fetchone()
+    return dict(zip(('daily', 'imports', 'reason'), row)) if row else {}
+
+
+def _personal_caps(c, uid, caps):
+    if uid <= 0:
+        return caps
+    override = personal_limits(c, uid)
+    effective = caps.copy()
+    for field, key in [('daily', 'FLOW_TTS_USER_CHARS'), ('imports', 'FLOW_TTS_IMPORT_CHARS')]:
+        if override.get(field) is not None:
+            effective[key] = override[field]
+    return effective
+
+
 def allowance(c, uid, now):
     """Personal balances. Never expose traffic or spending of other learners."""
     tz = __import__('next_service').TZ
     today = datetime.datetime.fromtimestamp(now, tz).date()
     day = today.isoformat()
-    caps = _caps()
+    caps = _personal_caps(c, uid, _caps())
     used = _used(c, uid, day)
     imported = _used_import(c, uid, day)
     limit = caps['FLOW_TTS_USER_CHARS']
@@ -456,6 +474,7 @@ def allowance(c, uid, now):
 
 def _over(c, who, n, own, cap_left, caps):
     """Which cap n more characters for who would pass ('cap', 'site_cap', 'import_cap', 'busy'), or None."""
+    caps = _personal_caps(c, who, caps)
     if who != -1 and _used(c, who) + n > caps['FLOW_TTS_USER_CHARS']:
         return 'cap'
     if who != -1 and _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS']:

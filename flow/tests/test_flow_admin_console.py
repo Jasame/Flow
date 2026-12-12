@@ -305,11 +305,13 @@ class AiLimitTests(Console):
 
     def test_the_ai_voice_caps_are_set_in_the_console_too(self):
         import tts_service
-        st, body = self.console('/settings/ai-limits', {'tts_import_chars': 8000, 'tts_import_percent': 50})
+        st, body = self.console('/settings/ai-limits', {'tts_import_chars': 8000, 'tts_import_percent': 50, 'tts_prewarm_chars': 0})
         self.assertEqual((st, body['tts']['tts_import_chars'], body['tts']['tts_import_chars_source'], body['tts']['tts_import_percent']), (200, 8000, 'console', 50))
         self.assertEqual((tts_service.cap('FLOW_TTS_IMPORT_CHARS'), tts_service.cap('FLOW_TTS_IMPORT_PERCENT')), (8000, 50))
         self.assertEqual(self.console('/settings/ai-limits', {'tts_import_percent': 120})[0], 400)
         self.assertIn('导入每账号 8000', self.log()[-1]['detail'])
+        self.assertIn('提前生成 0 字符', self.log()[-1]['detail'])
+        self.assertEqual(tts_service.cap('FLOW_TTS_PREWARM_CHARS'), 0)
         body = self.console('/settings/ai-limits', {'tts_import_chars': None, 'tts_import_percent': ''})[1]
         self.assertEqual((body['tts']['tts_import_chars'], body['tts']['tts_import_chars_source']), (10000, 'server'))
 

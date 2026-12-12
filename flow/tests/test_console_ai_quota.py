@@ -45,6 +45,37 @@ class ConsoleAiQuota(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b'{}')
 
+    def test_voice_override_is_independent_and_cannot_bypass_site_or_erase_usage(self):
+        import tts_service as voice
+        path = '/learner/tts-quota'
+        change = {'id': self.lin, 'daily': 100, 'imports': 40, 'reason': '测试朗读'}
+        self.assertEqual(self.call(path, change, who=PEEK)[0], 403)
+        for bad in ({'imports': True}, {'daily': -1}, {'daily': 0.5}, {'reason': '  '}, {'imports': 10000001}):
+            self.assertEqual(self.call(path, {**change, **bad})[0], 400)
+        self.assertEqual(self.call(path, change)[0], 200)
+        self.assertEqual(self.call('/log')[1]['items'][0]['action'], 'tts-quota')
+        with app.db() as c:
+            caps = voice._caps()
+            voice._reserve(c, self.lin, 40, True, None, caps)
+            self.assertEqual(voice._over(c, self.lin, 1, True, None, caps), 'import_cap')
+            self.assertIsNone(voice._over(c, self.lin, 60, False, None, caps))
+            self.assertEqual(voice._over(c, self.lin, 61, False, None, caps), 'cap')
+            self.assertEqual(voice._over(c, self.lin, 1, False, None, {**caps, 'FLOW_TTS_DAILY_CHARS': 40}), 'site_cap')
+            self.assertEqual(voice.personal_limits(c, self.ma), {})
+            self.assertNotIn('override', voice.allowance(c, self.lin, time.time()))
+        drawer = self.call(f'/learner?id={self.lin}')[1]['ai']['quota']
+        self.assertEqual((drawer['limit'], drawer['voice']['remaining'], drawer['voice']['import_remaining']), (10, 60, 0))
+        self.assertEqual(self.call(path, {**change, 'daily': 0, 'imports': None})[1]['quota']['voice']['remaining'], 0)
+        reset = self.call(path, {**change, 'daily': None, 'imports': None})[1]['quota']['voice']
+        self.assertEqual((reset['used'], reset['limit'], reset['override']), (40, caps['FLOW_TTS_USER_CHARS'], {}))
+
+    def test_site_limit_also_applies_to_daily_generation(self):
+        import daily_service
+        with app.db() as c, patch.object(cs, 'site_limit', return_value=9):
+            with self.assertRaisesRegex(ValueError, 'quota exhausted'):
+                daily_service.reserve_call(c)
+            self.assertFalse(c.in_transaction)
+
     def test_an_account_gets_its_own_calls_a_day_then_the_usual_again(self):
         st, body = self.call('/learner/ai-quota', {'id': self.lin, 'mode': 'daily', 'value': 30, 'days': 7, 'reason': '期末前多练'})
         self.assertEqual(st, 200, body)

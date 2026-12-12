@@ -220,6 +220,42 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(hs.one(self.c, 1, rt['id'])[0]['again'], '#/m/%s/output/retell' % pid)
         self.assertEqual(self.items(type='speaking')['total'], 0)  # a typed retelling is writing
 
+    def test_rewrite_rolls_back_before_retry_and_replay(self):
+        pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
+        data = {'pack': pid, 'text': 'If I left earlier I would catch the bus.', 'request_id': 'hist-rewrite-atomic1'}
+        with patch('chat_service.request_model', return_value=(json.dumps(REWRITE), 'stop')) as model:
+            with patch.object(nx, 'mark', side_effect=RuntimeError('write interrupted')):
+                self.assertEqual(nx.rewrite(self.c, 1, data)[1], 502)
+            self.assertEqual(tuple(self.c.execute("SELECT status, answer FROM lab_jobs WHERE request_id=?", (data['request_id'],)).fetchone()), ('failed', None))
+            self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='rewrite'").fetchone()[0], 0)
+            self.assertEqual(self.c.execute("SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE user_id=1").fetchone()[0], 0)
+            saved, status = nx.rewrite(self.c, 1, data)
+            self.assertEqual(status, 200, saved)
+            with patch.object(nx, 'mark', side_effect=AssertionError('a replay is not new practice')):
+                replay, status = nx.rewrite(self.c, 1, data)
+            self.assertEqual((status, replay['replayed'], replay['result'], model.call_count), (200, True, saved['result'], 2))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='rewrite'").fetchone()[0], 1)
+        self.assertEqual(self.c.execute("SELECT SUM(count) FROM ai_usage WHERE user_id=1").fetchone()[0], 1)
+
+    def test_shadow_rolls_back_the_score_if_a_mistake_cannot_be_saved(self):
+        pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
+        sentence = nx.sentences(json.loads(nx._pack_row(self.c, 1, pid)['content'])['body'])[0]
+        missed = nx._words(sentence)[-1]
+        reply = {'transcript': 'xyzzy', 'tip': '再慢一点', 'fluency': 'ok', 'accuracy': 80, 'fluency_score': 76, 'sounds': [],
+                 'issues': [{'word': missed, 'note': '没读出来'}]}
+        data = {'pack': pid, 'i': 0, 'audio': {'mime_type': 'audio/webm', 'data': 'eA=='}, 'request_id': 'hist-shadow-atomic1'}
+        with patch('lab_service.audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x' * 2000), \
+                patch.dict(os.environ, {'FLOW_AI_AUDIO': '1'}), patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')) as model:
+            with patch.object(sk, 'add_mistake', side_effect=RuntimeError('write interrupted')):
+                self.assertEqual(nx.shadow(self.c, 1, data)[1], 502)
+            self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind LIKE 'shadow%'").fetchone()[0], 0)
+            saved, status = nx.shadow(self.c, 1, data)
+            self.assertEqual(status, 200, saved)
+            replay, status = nx.shadow(self.c, 1, data)
+            self.assertEqual((status, replay['replayed'], replay['result'], model.call_count), (200, True, saved['result'], 2))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='shadow'").fetchone()[0], 1)
+        self.assertEqual(self.c.execute("SELECT SUM(count) FROM ai_usage WHERE user_id=1").fetchone()[0], 1)
+
     def test_what_the_learner_typed_is_kept_with_the_result_and_goes_with_it(self):  # 二期, the owner 2026-12-01
         pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
         retold = 'The man goes home and he goed to sleep early that night.'
