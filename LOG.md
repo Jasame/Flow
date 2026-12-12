@@ -2602,3 +2602,10 @@
   - #832 更新发布总账 r46 与 b308–b317（发版和构建）
 - 自检：DEPLOYED，装了 2 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48980179273
+
+### b320 · 2026-12-12 21:50
+- main `2f9e6c8`，构建 `afb7e5b`
+- 新合并的 PR（自 b319 起）：
+  - #831 导入和阅读页直达朗读用量，横屏跟读开关避让播放器（听和说、开局和考试、后台和班级）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48981850205
