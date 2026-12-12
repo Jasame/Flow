@@ -4986,6 +4986,74 @@ def tour_run(pw):
         pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
         check(dev, 'Escape closes it', pg.query_selector('.intro') is None)
         ctx.close()
+        # Guest preview: a public recording only. No study player, synthesis or saved goal.
+        for lang in ('zh', 'en'):
+            ctx = browser.new_context(**small, service_workers='block')
+            if lang == 'en':
+                ctx.add_init_script(EN_ONCE)
+            pg = ctx.new_page()
+            pg.on('pageerror', lambda e: errs.append(str(e)))
+            calls = []
+
+            def sample_home(route):
+                data = route.fetch().json()
+                data['guest_sample'] = {'id': data['today'][0]['id'], 'voice': 'us-f', 'version': 'sample'}
+                route.fulfill(json=data)
+
+            pg.route('**/api/next/home*', sample_home)
+            pg.route('**/api/next/tts*', lambda r: (calls.append('tts'), r.abort()))
+            def sample_audio(route):
+                calls.append('recording')
+                if lang == 'en':
+                    return route.abort()
+                buf = io.BytesIO()
+                with wave.open(buf, 'wb') as w:
+                    w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(bytes(160000))
+                route.fulfill(body=buf.getvalue(), content_type='audio/wav')
+
+            pg.route('**/audio/us-f/*.mp4?v=sample', sample_audio)
+            pg.set_default_timeout(6000)
+            pg.add_init_script("const A = window.Audio; window.Audio = class extends A { constructor() { super(); window.sampleAudio = this; } };")
+            pg.goto(BASE + '/#/')
+            shown(pg, 8000)
+            preview = pg.locator('[data-intro="sample"]')
+            play = pg.locator('[data-intro="play"]')
+            check(dev, lang + ' guest preview offered', preview.inner_text() == ('先听一篇' if lang == 'zh' else 'Try listening'))
+            preview.click()
+            pg.screenshot(path=str(OUT / f'intro-preview-{lang}.png'))
+            check(dev, lang + ' preview waits for Play', not calls and play.inner_text() == ('播放全文' if lang == 'zh' else 'Play all'))
+            pg.click('[data-intro="close-sample"]')
+            check(dev, lang + ' back to the same setup without starting', preview.is_visible() and not calls)
+            preview.click()
+            play.click()
+            if lang == 'zh':
+                for _ in range(40):
+                    if pg.evaluate('window.sampleAudio.currentTime > 0'):
+                        break
+                    pg.wait_for_timeout(100)
+                check(dev, 'second click plays recorded audio', pg.evaluate('window.sampleAudio.currentTime > 0'))
+                pg.keyboard.press('Escape')
+                check(dev, 'Escape stops playback and restores focus', pg.evaluate("sampleAudio.paused && document.activeElement.dataset.intro === 'sample'"))
+            play.wait_for(state='hidden', timeout=4000)
+            if lang == 'en':
+                check(dev, 'audio error is visible inside the welcome dialog', 'Audio unavailable' in pg.inner_text('.intro-sample'))
+            check(dev, lang + ' recording or playback failure leaves setup available without synthesis',
+                  calls == ['recording'] and pg.is_enabled(INTRO_NEXT) and not pg.evaluate("localStorage.getItem('flow-next-guest')"), calls)
+            nxt(pg)
+            check(dev, lang + ' goal choices still available', pg.is_visible('.intro-step.cur [data-ig="work"]'))
+            ctx.close()
+
+        ctx = browser.new_context(**small)
+        ctx.add_cookies([PHASE1_COOKIE, {'name': 'flow_session', 'value': CFG['learners']['tour']['token'], 'url': BASE}])
+        pg = ctx.new_page()
+        pg.route('**/api/next/tour', lambda r: r.fulfill(json={'learner': True, 'teacher': False}))
+        pg.goto(BASE + '/#/')
+        shown(pg, 8000)
+        nxt(pg)
+        pg.wait_for_timeout(800)
+        check(dev, 'beta first task has a coach ring', pg.is_visible('#view a.one-go:visible, #view a.one-start:visible') and pg.is_visible('.coach-ring'))
+        ctx.close()
+
         # a guest's first opening: 欢迎, then the choices one at a time; they are saved as the one-page form saves them
         ctx, pg = open_(None, small)
         hello = shown(pg, 8000)

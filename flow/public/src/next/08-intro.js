@@ -125,10 +125,64 @@
     introSettle(page, true);
     requestAnimationFrame(() => requestAnimationFrame(() => { if (INTRO.el === el) el.classList.add('in'); }));
   }
+  // Keep the preview inside 欢迎. It never enters the study player (which can fall back to synthesis).
+  function introSample() {
+    const sample = !S.user && AAC && S.home && S.home.guest_sample;
+    const pick = sample && S.home.today.find(p => p.id === sample.id && p.ai && !p.daily);
+    if (!pick) return '';
+    const title = zhEn(pick.title, pick.title_en || pick.title);
+    return `<div class="intro-sample">
+      <button type="button" class="btn ghost" data-intro="sample">${zhEn('先听一篇', 'Try listening')}</button>
+      <div hidden class="intro-listen">
+        <p class="small" role="status">${esc(title)} · ${zhEn('AI 合成', 'AI narration')}</p>
+        <button type="button" class="btn" data-intro="play">${zhEn('播放全文', 'Play all')}</button>
+        <button type="button" class="btn ghost" data-intro="close-sample">${zhEn('返回设置', 'Back to setup')}</button>
+      </div></div>`;
+  }
+  function introSampleOpen(b) {
+    const box = b.parentElement, panel = box.querySelector('.intro-listen'), play = panel.querySelector('[data-intro="play"]');
+    const sample = !S.user && S.home && S.home.guest_sample;
+    if (!sample || INTRO.closeSample) return;
+    const audio = new Audio();
+    const close = focus => {
+      INTRO.closeSample = null;
+      removeEventListener('pagehide', leave);
+      removeEventListener('hashchange', leave);
+      audio.onerror = audio.onpause = audio.onended = audio.onplay = null;
+      audio.pause(); audio.removeAttribute('src'); audio.load();
+      play.onclick = null;
+      play.textContent = zhEn('播放全文', 'Play all');
+      panel.hidden = true; b.hidden = false;
+      if (focus) b.focus();
+    };
+    const leave = () => close(false);
+    INTRO.closeSample = close;
+    addEventListener('pagehide', leave);
+    addEventListener('hashchange', leave);
+    b.hidden = true; panel.hidden = false; play.focus();
+    const failed = () => {
+      if (INTRO.closeSample !== close) return;
+      close(false); b.hidden = true;
+      box.setAttribute('role', 'status');
+      box.textContent = zhEn('这篇暂时无法播放，请先设置学习目标。', 'Audio unavailable. Set your goal to continue.');
+      INTRO.el.querySelector('.intro-next').focus();
+    };
+    audio.onerror = failed;
+    audio.onplay = () => { play.textContent = zhEn('暂停', 'Pause'); };
+    audio.onpause = audio.onended = () => { play.textContent = zhEn('播放全文', 'Play all'); };
+    play.onclick = () => {
+      if (S.user || INTRO.closeSample !== close) return;
+      if (!audio.paused) { audio.pause(); return; }
+      if (!audio.src) audio.src = `/audio/${encodeURIComponent(sample.voice)}/${encodeURIComponent(sample.id)}.mp4?v=${encodeURIComponent(sample.version)}`;
+      audio.play().catch(e => { if (e.name !== 'AbortError') failed(); });
+    };
+  }
   function introClick(e) {
     const b = e.target.closest('[data-intro]'); if (!b || b.disabled) return;
     const a = b.dataset.intro;
-    if (a === 'skip') introEnd('skip');
+    if (a === 'sample') introSampleOpen(b);
+    else if (a === 'close-sample' && INTRO.closeSample) INTRO.closeSample(true);
+    else if (a === 'skip') introEnd('skip');
     else if (a === 'back') introBack();
     else if (a === 'next') introNext();
     else if (a === 'places') introPlaces();
@@ -136,7 +190,7 @@
   }
   function introKey(e) {
     const el = INTRO.el; if (!el) return;
-    if (e.key === 'Escape') { e.preventDefault(); introEnd('skip'); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (INTRO.closeSample) INTRO.closeSample(true); else introEnd('skip'); return; }
     const ask = INTRO.steps[INTRO.i].ask;
     if (!ask && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); if (e.key === 'ArrowRight') introNext(); else introBack(); return; }
     if (e.key !== 'Tab') return;  // the focus stays in it while it is open
@@ -290,6 +344,7 @@
   }
   function introGo(j, from) {
     if (!INTRO.el || INTRO.busy || j < 0 || j >= INTRO.steps.length || j === INTRO.i) return;
+    if (INTRO.closeSample) INTRO.closeSample(false);
     introCut();
     const stage = INTRO.el.querySelector('.intro-stage'), cur = stage.querySelector('.intro-step.cur'), dir = j > INTRO.i ? 1 : -1, W = stage.clientWidth;
     let nb = from && from.nb;
@@ -369,6 +424,7 @@
       return `<div class="intro-body"><div class="intro-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
         <h2 class="intro-t intro-big">欢迎来到语流</h2>
         <p class="intro-d">每天十来分钟，听、读、说、背单词，跟着计划一点点往前走。先用半分钟定个目标。</p>
+        ${introSample()}
 </div>`;
     }
     const M = S.meta || {}, st = INTRO.st;
@@ -508,6 +564,7 @@
   function introEnd(result) {
     const el = INTRO.el; if (!el) return;
     const s = INTRO.steps[INTRO.i], step = INTRO.i + 1;
+    if (INTRO.closeSample) INTRO.closeSample(false);
     INTRO.el = null; el.classList.remove('in'); document.body.classList.remove('introing');
     clearInterval(INTRO.demo); INTRO.demo = 0; INTRO.busy = false; removeEventListener('resize', introLayout);
     setTimeout(() => el.remove(), REDUCED ? 0 : 300);
@@ -575,6 +632,6 @@
   function introThen(result) {
     if (result !== 'done') return;
     COACH.then = 'step';
-    const ring = () => { if (!coach(['#view .today-plan .go-next', '#view .go-next'], '从这里开始', '点它开始今天的第一项，做完会自动打勾。')) COACH.then = ''; };
+    const ring = () => { if (!coach(['#view .today-plan .go-next', '#view a.one-go', '#view a.one-start', '#view .go-next'], '从这里开始', '点它开始今天的第一项，做完会自动打勾。')) COACH.then = ''; };
     if (location.hash !== '#/') { location.hash = '#/'; setTimeout(ring, REDUCED ? 300 : 700); } else setTimeout(ring, REDUCED ? 0 : 380);
   }

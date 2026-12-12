@@ -39,6 +39,16 @@ class NextServiceTests(unittest.TestCase):
         self.assertEqual(h['profile']['themes'], ['work']); self.assertTrue(all(x['theme'] == 'work' for x in h['today']))
         self.assertEqual(nx.save_profile(self.c, 1, {'level': 'Z9'})[1], 400)
 
+    def test_guest_sample_requires_a_recommended_recording(self):
+        picks = nx.home(self.c, None, 'A2')['today']
+        pid = picks[1]['id']
+        with patch.object(nx, 'audio_index', return_value=({pid: ['us-f']}, 'test')):
+            self.assertEqual(nx.home(self.c, None, 'A2')['guest_sample'],
+                             {'id': pid, 'voice': 'us-f', 'version': 'test'})
+            self.assertNotIn('guest_sample', nx.home(self.c, 1, 'A2'))
+        with patch.object(nx, 'audio_index', return_value=({pid: [], 'work-other': ['us-f']}, 'test')):
+            self.assertNotIn('guest_sample', nx.home(self.c, None, 'A2'))
+
     def test_minutes_and_exam_date_chosen_in_the_steps_are_kept(self):
         """新手引导缩短 (PRODUCT-CHANGES 2): the steps send 每天大概多久 and the exam's date only when chosen; 我的 says 还没设
         until then (minutes_set), and a page that sends the profile back as it had it does not make it chosen."""
