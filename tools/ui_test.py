@@ -2421,6 +2421,28 @@ def learner_run(pw):
         go(pg, '#/import'); pg.fill('#impF textarea[name=text]', draft); go(pg, '#/practice'); go(pg, '#/import')
         kept, count = pg.input_value('#impF textarea[name=text]'), (pg.text_content('#impN') or '').strip()
         note = (pg.text_content('#impF .draft-note') or '').strip() if pg.locator('#impF .draft-note').count() else ''
+        # 查看用量 shares the import form with Save. Opening it must not submit the restored draft.
+        pg.fill('#impF [name=title]', 'My draft')
+        topic = pg.select_option('#impF select', index=1)[0]
+        pg.wait_for_selector('#impBalance b', timeout=6000)
+        posts = []
+
+        def watch_import(req):
+            if req.method == 'POST' and req.url.split('?')[0].endswith('/api/next/import'):
+                posts.append(req.method)
+
+        pg.on('request', watch_import)
+        try:
+            pg.click('#impUsage[type=button]', timeout=6000)
+            pg.wait_for_selector('#sheetCard [data-voice-usage]', timeout=6000)
+            pg.click('#sheetCard button[data-close]')
+            pg.wait_for_selector('#sheet', state='hidden')
+        finally:
+            pg.remove_listener('request', watch_import)
+        check(dev, '导入朗读: 查看用量 opens voice details without submitting or losing the draft',
+              not posts and pg.url.endswith('#/import') and pg.input_value('#impF [name=title]') == 'My draft'
+              and pg.input_value('#impF textarea') == draft and pg.input_value('#impF select') == topic
+              and pg.is_enabled('#impF button[type=submit]') and '00:00' in pg.inner_text('#impBalance'), posts)
         go(pg, '#/feedback'); pg.fill('#fbText', 'The word page shows the wrong count.'); go(pg, '#/practice'); go(pg, '#/feedback')
         fb = pg.input_value('#fbText'); pg.click('#fbSend'); pg.wait_for_selector('.fb-done', timeout=6000)
         go(pg, '#/practice'); go(pg, '#/feedback'); after = pg.input_value('#fbText')
