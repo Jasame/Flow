@@ -1,3 +1,3 @@
-67d273ff787f0af4a7b28b3ce0ad47f2c4ae985b 35f0757572b8fa674f98e08336e66fb1556d40fc90b2b771761670ab58a671cd e2e ref=build-0b7d842dbf4a tag=r45 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
-# r45 codex/release-notes-r45: 更新记录：英文释义、跟读退出和词卡字号修复 = build of 0b7d842dbf4a
+ae807eb2b363ab7846feecfea405ea80360ccc6b ea992208d218b8ceba1c71b4484c9df3e2c7e1302ff2830b247196ad7d23d755 e2e ref=build-20b41c16f545 tag=r46 tools=b581f7b447cb5637e02a3ad9b5248b8abf38706d5c1793e331ec6a59bb97b4f1
+# r46 codex/r46-notes: Document learner-facing voice, offline and progress changes for r46 = build of 20b41c16f545
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
