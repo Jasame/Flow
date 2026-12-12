@@ -82,6 +82,51 @@ class LearnerModelTests(unittest.TestCase):
         self.assertEqual(item['mode'], 'fix'); self.assertEqual(item['extra']['from'], 'would catch'); self.assertEqual(item['node']['id'], 'subjunctive-past')
         self.assertEqual(self.c.execute("SELECT skill, kind FROM next_skill_events").fetchone()[:], ('writing', 'rewrite'))
 
+    def test_recording_replay_requires_same_audio(self):
+        import ai_quota
+        other = {**AUDIO, 'data': base64.b64encode(base64.b64decode(AUDIO['data'])[:-1] + b'x').decode()}
+        cases = [('retell', {'pack': PID}),
+                 ('dialog', {'pack': PID, 'history': [{'role': 'ai', 'text': 'What do you like?'}]}),
+                 ('ielts', {'step': 'answer', 'topic': 'mornings', 'q': 0}),
+                 ('ielts', {'step': 'part2', 'card': 'skill', 'seconds': 95})]
+        reply = {'heard': 'I like music.', 'reply': 'Me too.', 'transcript': 'I like music.',
+                 'points': [{'point': 'music', 'covered': True}], 'bands': dict.fromkeys(('fc', 'lr', 'gra', 'p'), 6)}
+        for route, fields in cases:
+            with self.subTest(route=route, step=fields.get('step')), ai(reply) as model, patch.object(out, '_say_soon'):
+                path = '/api/next/' + route
+                data = dict(fields, request_id=self.rid(), audio=AUDIO)
+                before = ai_quota.used(self.c, 1)
+                first, status = nx.post(self.c, 1, path, data)
+                self.assertEqual(status, 200, first)
+                replay, status = nx.post(self.c, 1, path, data)
+                self.assertEqual(status, 200)
+                self.assertTrue(replay['replayed'])
+                self.assertEqual(replay['result'], first['result'])
+                conflict, status = nx.post(self.c, 1, path, dict(data, audio=other))
+                self.assertEqual(status, 409)
+                self.assertNotIn('result', conflict)
+                self.assertEqual(model.call_count, 1)
+                self.assertEqual(ai_quota.used(self.c, 1), before + 1)
+                self.assertEqual(nx.post(self.c, 1, path, dict(data, audio=other, request_id=self.rid()))[1], 200)
+                self.assertEqual(model.call_count, 2)
+
+    def test_legacy_audio_history_readable_but_not_replayed(self):
+        import ai_quota, history_service as hs, lab_service as lab
+        data = {'pack': PID, 'request_id': self.rid(), 'audio': AUDIO}
+        with ai({'transcript': 'Old recording.', 'points': [{'point': 'music', 'covered': True}]}) as model:
+            self.assertEqual(out.retell(self.c, 1, data)[1], 200)
+            legacy = lab.fingerprint({'pack': PID, 'text': '', 'audio': True})
+            self.c.execute('UPDATE lab_jobs SET fingerprint=? WHERE request_id=?', (legacy, data['request_id']))
+            self.c.commit()
+            before = ai_quota.used(self.c, 1)
+            conflict, status = out.retell(self.c, 1, data)
+            self.assertEqual(status, 409)
+            self.assertNotIn('result', conflict)
+            self.assertEqual(model.call_count, 1)
+            self.assertEqual(ai_quota.used(self.c, 1), before)
+            record = hs.record_id(self.c, 1, request_id=data['request_id'])
+            self.assertEqual(hs.one(self.c, 1, record)[0]['result']['transcript'], 'Old recording.')
+
     def test_retell_dialogue_essay_translation(self):
         with ai({'points': [{'point': '降噪靠反相声波', 'covered': True}, {'point': '对低频最有效', 'covered': False}], 'used': ['fight fire with fire'],
                  'fixes': [{'from': 'it make', 'to': 'it makes', 'why': '三单', 'node': 'agreement-head'}], 'comment': '要点清楚', 'model': 'Noise-cancelling headphones...'}):

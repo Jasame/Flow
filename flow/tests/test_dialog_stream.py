@@ -213,6 +213,12 @@ class DialogStream(unittest.TestCase):
             st, hd, plain = self.turn('replay-req-0001', accept=None)  # the stream broke: the page asks again without it
             self.assertEqual(json.loads(plain)['result'], r1['result']); self.assertEqual(len(model.calls), 1)
             self.assertEqual(ev[0][1]['remaining'], r1['remaining'])
+            changed = {**WEBM, 'data': base64.b64encode(base64.b64decode(WEBM['data'])[:-1] + b'x').decode()}
+            _, _, conflict = self.turn('replay-req-0001', audio=changed)
+            events = self.events(conflict)
+            self.assertEqual([name for name, _ in events], ['error'])
+            self.assertEqual(events[0][1]['status'], 409)
+            self.assertEqual(len(model.calls), 1)
             _, _, other = self.turn('replay-req-0002')
         self.assertEqual(self.events(other)[-1][1]['remaining'], r1['remaining'] - 1)
         self.assertEqual(r1['remaining'], 19)  # one turn, one call off the day's 20
