@@ -5447,7 +5447,7 @@ def progress_run(pw):
                     check(dev, f'{tag}: 我的 → 提醒和每周邮件 says how the mail stands and opens 每天提醒 and 每周进度邮件, the second its switch', '提醒和每周邮件' in row and '绑定邮箱' in row and two == ['每天提醒', '每周进度邮件'] and title == '每周进度邮件', (row, two, title))
                 check(dev, f'{tag}: no page errors', not errors, errors[:3])
                 ctx.close()
-        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True)
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, service_workers='block')
         ctx.add_init_script(FAKE_TTS)
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['guide']['token'], 'url': BASE}])
         pg = ctx.new_page(); pg.goto(BASE + '/#/', wait_until='networkidle'); settle(pg); pg.wait_for_selector('#lineCard', state='attached', timeout=8000)
@@ -5483,6 +5483,27 @@ def progress_run(pw):
         shown = pg.evaluate("() => { const c = document.getElementById('lineCard'); return [c.querySelector('.lc-en b').textContent, c.querySelector('.lc-src a').getAttribute('href'), c.querySelector('.lc-src').textContent.includes('语流文章')]; }")
         check(dev, '好句 from a 语流 text: its expression marked, a link to the text, labelled as 语流文章', shown == [ex['text'], f'#/m/{PID}/read', True], shown)
         pg.screenshot(path=str(OUT / 'progress-line-text.png'))
+        # No recorded narration: hold only this sentence's server voice until the wait notice appears.
+        held = []
+        def hold_line(route):
+            if route.request.post_data_json.get('text') == fake['say']:
+                held.append(route)
+            else:
+                route.continue_()
+        pg.route('**/api/next/tts*', hold_line)
+        pg.evaluate("window.__said = []")
+        pg.click('#lcSay')
+        try:
+            pg.wait_for_selector('#svWait', state='visible', timeout=5000)
+            check(dev, '好句: a recording-free line requests its own server voice and shows a wait notice',
+                  bool(held) and '正在准备朗读' in pg.inner_text('#svWait'))
+        finally:
+            for route in held:
+                route.continue_()
+        pg.wait_for_selector('#svWait', state='hidden', timeout=5000)
+        # The first tap can unlock the browser voice with a blank utterance.
+        spoken = pg.evaluate("window.__said.filter(t => t && t.trim())")
+        check(dev, '好句: after the server voice arrives the browser voice has stayed silent', not spoken, spoken)
         ctx.close()
         # the link in the mail opens without signing in, asks before it turns anything off, and says when a link is wrong
         ctx = browser.new_context(viewport={'width': 360, 'height': 780}, is_mobile=True, has_touch=True, locale='zh-CN', bypass_csp=True)
