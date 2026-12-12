@@ -651,6 +651,8 @@ def lookup_more(c, uid, lemma, held=False):
     more (词根 · 搭配 · 反义词, where word_more is on), extras (the checked AI 常用搭配和近义词, less this learner's
     「这条不对」); signed in, image_marked and marked too, for 放回. Only the keys that have something."""
     out = {}
+    if not held:
+        nx.add_english(out, lemma)
     img = None if held else word_media(c, uid, lemma)
     if img:
         out['image'] = img
@@ -930,6 +932,7 @@ def card_out(r, now=None, level=None, rich=False, c=None):
     out['meaning_ai'] = len(out['meaning'][:n].encode('utf-16-le')) // 2  # the page marks that part AI生成 (counted as a page counts)
     if r['kind'] == 'word' and not n and nx.dict_copy(r['norm'], out['meaning']):
         out['meaning_dict'] = True  # the dictionary's meaning: the card offers 「这条不对」 on it (释义准确率)
+        nx.add_english(out, r['norm'])  # never substitute a dictionary gloss for a learner's note or AI explanation
     if r['kind'] in PIC_KINDS and not held:  # 单词插图: the back of the card and the word list's small picture (a phrase's too)
         out['image'] = word_image(c, r, out['meaning'])
         tr = tile_roots(r['norm'])

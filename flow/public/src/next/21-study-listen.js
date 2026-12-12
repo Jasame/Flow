@@ -398,7 +398,21 @@
         toast('跟读模式：每句放完停一下，你跟着读；停多久、录音回放在播放设置里调');
         const r = LONG.of(PKEY); if (!r || r.state === 'paused') playAll();
       };
-      if (st.followTell) { st.followTell = false; toast('跟读模式开了：点「播放全文」开始，每句放完停下来跟着读'); }
+      if (st.followTell) {
+        st.followTell = false;
+        // The player and a floating hint can cover both the first line and Stop on short phones.
+        const hintText = '跟读模式开了：点「播放全文」开始，每句放完停下来跟着读';
+        if (innerHeight <= 760) pane.querySelector('#lsFollowSay').textContent = hintText;
+        else toast(hintText);
+        requestAnimationFrame(() => {
+          if (!lf.isConnected || LOOP.gap !== -1) return;
+          const first = lineEl(0), player = document.querySelector('.mini-player');
+          if (!first || !player || !player.offsetHeight) return;
+          const room = player.getBoundingClientRect().top - first.getBoundingClientRect().top;
+          const above = lf.getBoundingClientRect().top - topBarH() - 8;
+          if (room < 100 && above > 0) window.scrollBy(0, Math.min(above, 160 - room));
+        });
+      }
       // attach: the app plays this text (语流's iOS app, loaded again): the bar becomes its player (NATIVE.adopt)
       MINI.dock({ key: PKEY, ai: () => !!nm || SV.on(), paint: setBtn, play: playAll, rate: openPlayset, attach: () => readAll(PROG.at(PKEY, ls.length), true),
         steps: { n: ls.length, prev, next, drag, seek: i => jumpTo(i), loop: toggleOne },

@@ -137,7 +137,7 @@
         <div class="lk-head"><b class="lk-hw" lang="en">${esc(word)}</b><span class="lk-pron">${e.phonetic ? `<span class="lk-ipa">${esc(e.phonetic)}</span>` : ''}${sayIcon('id="lkSay"', '听 ' + word)}</span>${aiVoiceNote('读音由 AI 合成', 'span', 'lk-voice')}</div>
         ${pic}
         <div class="lk-def stack-s">${e.query && e.query.toLowerCase() !== word ? `<p class="small muted">「${esc(e.query)}」是 ${esc(word)} 的变形。</p>` : ''}
-        ${e.meaning_held ? heldHTML(e) : `<div class="lk-senses" data-zh>${senses.map(s => `<p>${esc(s)}</p>`).join('')}</div>${senses.length ? meanBadHTML(e.lemma || word) : ''}`}</div></div>
+        ${e.meaning_held ? heldHTML(e) : `<div class="lk-senses" data-zh>${definitionHTML(e, senses.map(s => `<p>${esc(s)}</p>`).join(''))}</div>${senses.length ? meanBadHTML(e.lemma || word) : ''}`}</div></div>
         ${wordRootsHTML(w, true)}
         ${ex.length ? `<div class="lk-ex stack-s">${ex.map(x => `<p class="small"><span lang="en">${esc(x.text)}</span>${x.ai ? ' ' + aiTag() : ''}${x.zh ? `<br><span class="muted" data-zh>${esc(x.zh)}</span>` : ''}</p>`).join('')}</div>` : ''}
         ${moreHTML(w, 3, true)}${extrasHTML(w)}

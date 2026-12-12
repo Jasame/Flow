@@ -97,7 +97,7 @@ LANGS = ('zh', 'en')
 # Chinese under it where one is kept (sentence_zh), and AI 讲解 and 情景对话 answer a Chinese question in Chinese first.
 PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_review': ('simple', 'detailed'), 'tap': ('on', 'off'),
          'size': ('m', 'l', 'xl'), 'lh': ('n', 'w'), 'look': ('std', 'big', 'tight'), 'paras': ('auto', 'original'), 'zh': ('on', 'off'),
-         'pic': ('on', 'off')}  # paras: 自动分段 or 按原文显示; pic: 单词插图 (vocab_service.images_on)
+         'pic': ('on', 'off'), 'def_lang': ('auto', 'zh', 'en', 'both')}  # paras: 自动分段 or 按原文显示; pic: 单词插图 (vocab_service.images_on)
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
@@ -277,11 +277,20 @@ HEADWORD_FIXES = {'reservior': 'reservoir', 'saut': 'saute'}
 NOT_WORDS = ('1', '0')  # reference-list rows for true/false, not words: never in a word book (book_words needs letters)
 
 
+_ENGLISH = {}
+_ENGLISH_AI = frozenset()
+
+
 def _load_dictionary():
     """The prebuilt dictionary (tools/build_dictionary.py): a few MB of rows instead of parsing ~38 MB of source JSON,
     whose freed memory the process rarely gives back."""
     try:
-        rows = json.loads(DICT_FILE.read_text(encoding='utf-8'))['words']
+        global _ENGLISH, _ENGLISH_AI
+        doc = json.loads(DICT_FILE.read_text(encoding='utf-8'))
+        rows = doc['words']
+        english = doc.get('english', {}).get('words', {})
+        _ENGLISH_AI = frozenset(doc.get('english', {}).get('ai', ()))
+        _ENGLISH = english if isinstance(english, dict) else {}
     except (OSError, ValueError, KeyError):
         return None
     return {k: {f: (bool(v) if f == 'ref' else v) for f, v in zip(DICT_FIELDS, row)} for k, row in rows.items()}
@@ -426,6 +435,22 @@ def meanings_held():
 def meaning_held(word):
     """The dictionary meaning of this word is still being checked: not shown."""
     return bool(word) and str(word).strip().lower() in meanings_held()
+
+
+def _english_meanings():
+    """Loaded alongside the Chinese dictionary. Older builds still work without this index."""
+    dictionary()
+    return _ENGLISH
+
+
+def add_english(out, lemma):
+    """Only enrich the response. Held entries remain hidden even after the index is cached."""
+    if lemma and not meaning_held(lemma):
+        text = _english_meanings().get(lemma)
+        if text:
+            out['meaning_en'] = text
+            if lemma in _ENGLISH_AI:
+                out['meaning_en_ai'] = True
 
 
 def _dict_like(word, meaning):
@@ -2570,6 +2595,8 @@ def get(c, uid, path, q):
                    'audio': __import__('vocab_service').word_audio(hit['lemma'])}
             if meaning_held(hit['lemma']):
                 hit.update(meaning='', meaning_held=True)
+            else:
+                add_english(hit, hit['lemma'])
         if hit and uid and not hit.get('meaning_held'):  # signed in: who can report it (not /about's sound demo)
             __import__('word_lookup').count(c, 'shown-dict')
         return ({'entry': hit} if hit else {'entry': None, 'query': w}), 200

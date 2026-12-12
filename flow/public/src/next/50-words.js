@@ -41,6 +41,20 @@
     const m = (x && x.meaning) || '', n = aiUpto(x), f = t => br ? esc(t).replace(/；|;/g, '<br>') : esc(t);
     return n ? f(m.slice(0, n)) + ' ' + aiTag() + f(m.slice(n)) : f(m);
   }
+  // Keep the original gloss and AI attribution intact. Old offline cards, imports and
+  // words under review may have no verified English entry, so never leave a blank card.
+  function definitionHTML(c, chinese, grid = false, cue = false) {
+    const lang = definitionLang();
+    if (lang === 'zh' || !c.meaning_en || c.meaning_held) return chinese;
+    let en = c.meaning_en;
+    if (cue && c.text) {
+      const word = c.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      en = en.replace(new RegExp('\\b' + word + '\\b', 'gi'), '_____');
+    }
+    const english = '<span class="def-en' + (grid ? ' all' : '') + '" lang="en" translate="no">' +
+      en.split('\n').map(esc).join('<br>') + (c.meaning_en_ai ? aiTag() : '') + '</span>';
+    return lang === 'both' && chinese ? (grid ? chinese : '<span data-zh>' + chinese + '</span>') + english : english;
+  }
   function highlight(ctx, text) {
     if (!ctx) return '';
     const i = ctx.toLowerCase().indexOf(text.toLowerCase());
@@ -352,6 +366,12 @@
       // all AI's: the mark first, as a long line is cut at its end; only the text's gloss before the dictionary's: right after it
       : c.meaning_held && !c.meaning ? esc(zhEn('释义核对中', 'Meaning being checked'))
       : aiUpto(c) && aiUpto(c) < c.meaning.length ? meanAiHTML(c) : (aiUpto(c) ? aiTag() + ' ' : '') + esc(c.meaning || c.context || SOURCE[c.source] || '');
+    const lang = definitionLang();
+    function preview(c) {
+      if (lang === 'zh' || !c.meaning_en || c.meaning_held) return sub(c);
+      const en = (c.meaning_en_ai ? aiTag() : '') + '<span lang="en" translate="no">' + esc(c.meaning_en.split('\n')[0]) + '</span>';
+      return lang === 'en' ? en : sub(c).split('；')[0] + ' · ' + en;
+    }
     // one word a row (B9's 第一批): the English left in the serif, its meaning grey on the right; how well it is held is in
     // its sheet (a tap on the row)
     // 错题本 (mistakes): two lines — the question (serif), its kind and where it came from — and on the right when it is
@@ -359,7 +379,7 @@
     // the English table finds the words alone
     const MK = { fix: '改错', question: '理解题', sound: '发音' };
     const mrow = c => `<button class="xrow" type="button" data-card="${c.id}"><span class="t"><span class="x">${esc(c.text)}</span><span class="m">${[MK[c.kind] || '错题', c.context ? esc(c.context) : ''].filter(Boolean).join(' · ')}</span></span><span class="st">${dueText(c.due)}<span aria-hidden="true"> ›</span></span></button>`;
-    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' || c.meaning_held ? '' : ' data-zh'}>${sub(c)}</span>${tab ? wordState(c) : ''}${th}</button>`; }).join('')}</div>`
+    return `${list.items.length ? `<div class="xlist wp-list${mistakes ? ' wp-mlist' : ''}" id="clist">${list.items.map(c => { const th = mistakes ? '' : rowTile(c); return mistakes ? mrow(c) : `<button class="xrow${th ? ' has-pic' : ''}" type="button" data-card="${c.id}"><span class="x">${esc(c.text)}</span><span class="m"${c.source === 'mistake' || c.meaning_held ? '' : ' data-zh'}>${preview(c)}</span>${tab ? wordState(c) : ''}${th}</button>`; }).join('')}</div>`
         : `<div class="empty"><p>${none}</p>${q ? `<div class="row center">${f && FILT[f] ? '<button class="btn small" type="button" id="sfAll">在全部里找</button>' : ''}<button class="btn small" type="button" id="sfClear">清除搜索</button></div>` : ''}</div>`}
       ${pages > 1 ? `<div class="pager"><button class="btn small" id="pv" ${page <= 1 ? 'disabled' : ''}>上一页</button><span class="muted small">${page} / ${pages}</span><button class="btn small" id="nx" ${page >= pages ? 'disabled' : ''}>下一页</button></div>` : ''}`;
   }
@@ -724,7 +744,7 @@
     const c = d.card;
     const head = wordHead(c.text, c.phonetic);
     const fix = c.source === 'mistake' && (c.extra || {}).from ? `<div class="fixline"><del>${esc(c.extra.from)}</del> → <ins>${esc(c.text)}</ins></div>` : '';
-    const mean = c.meaning ? `<div class="mean" data-zh>${meanAiHTML(c, true)}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c);
+    const mean = c.meaning ? `<div class="mean" data-zh>${definitionHTML(c, meanAiHTML(c, true))}</div>${c.meaning_dict ? meanBadHTML(c.text) : ''}` : heldHTML(c);
     const tl = { again: '忘了', hard: '模糊', good: '记得', easy: '很熟', known: '熟知', lookup: '读文章时查过' };
     const metaHTML = `<div class="wd-meta">${[c.known ? '熟知' : c.state === 'new' ? (c.source === 'mistake' ? dueText(c.due) : '待学') : `${c.mastered ? '已掌握 · ' : ''}<span title="此刻记得的概率">记得 ${pct(c.recall)}</span>`,
         c.stability ? `记忆稳定性 ${c.stability < 1 ? '不到 1 天' : Math.round(c.stability) + ' 天'}` : '', c.state !== 'new' && !c.known ? dueText(c.due) : ''].filter(Boolean).join(' · ')}</div>`;
