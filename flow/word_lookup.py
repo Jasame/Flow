@@ -332,7 +332,7 @@ def _day(now):
 def explain(c, uid, data, now=None):
     """POST /api/next/lookup/ai {q}: an AI explanation of a word or phrase the dictionary lacks, written once for
     everyone. {ai: {...}} or {ai: {known: False, spellings}}; {held: True} for one taken down after 「这条不对」."""
-    from chat_service import refusal, request_model, reserve
+    from chat_service import refusal, request_model, reserve_with_day
     from lab_service import ai_enabled, parse
     now = now or time.time()
     q = norm(data.get('q') if isinstance(data.get('q'), str) else '')
@@ -357,7 +357,7 @@ def explain(c, uid, data, now=None):
     if mine >= USER_DAY or site >= SITE_DAY:
         c.rollback()
         return {'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}, 429
-    problem = reserve(c, uid, TASK)
+    problem, charged_day = reserve_with_day(c, uid, TASK)
     if problem:
         c.rollback()
         return refusal(problem, c, uid), 429
@@ -369,7 +369,7 @@ def explain(c, uid, data, now=None):
             reply, _ = request_model(messages(q, en))
         got = checked(parse(reply), q, en)
     except Exception:  # noqa: BLE001 - no answer: nothing charged
-        __import__('ai_quota').give_back(c, uid, TASK)
+        __import__('ai_quota').give_back(c, uid, TASK, charged_day)
         c.execute('UPDATE next_lookup_ai_use SET n=MAX(0, n-1) WHERE user_id=? AND day=?', (uid, day))
         c.commit()
         return {'error': 'AI 这会儿解释不了，稍后再试'}, 502
@@ -512,7 +512,7 @@ def sense(c, uid, data, now=None):
     """POST /api/next/lookup/sense {word, sentence, pack?}: what the word means in this sentence, written by AI on request.
     A sentence of one of Flow's own texts is kept for everyone (shared: True); any other sentence (the learner's own, an
     import) is used and dropped. {sense: {...}, shared}."""
-    from chat_service import refusal, request_model, reserve
+    from chat_service import refusal, request_model, reserve_with_day
     from lab_service import ai_enabled, parse
     now = now or time.time()
     word = data.get('word') if isinstance(data.get('word'), str) else ''
@@ -541,7 +541,7 @@ def sense(c, uid, data, now=None):
     if mine >= SENSE_USER_DAY or site >= SENSE_SITE_DAY:
         c.rollback()
         return {'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}, 429
-    problem = reserve(c, uid, SENSE_TASK)
+    problem, charged_day = reserve_with_day(c, uid, SENSE_TASK)
     if problem:
         c.rollback()
         return refusal(problem, c, uid), 429
@@ -553,12 +553,12 @@ def sense(c, uid, data, now=None):
             reply, _ = request_model(sense_messages(word, sentence, en))
         got = sense_checked(parse(reply), word, sentence, en)
     except Exception:  # noqa: BLE001 - no answer: nothing charged
-        __import__('ai_quota').give_back(c, uid, SENSE_TASK)
+        __import__('ai_quota').give_back(c, uid, SENSE_TASK, charged_day)
         c.execute('UPDATE next_lookup_sense_use SET n=MAX(0, n-1) WHERE user_id=? AND day=?', (uid, day))
         c.commit()
         return {'error': 'AI 这会儿解释不了，稍后再试'}, 502
     if not got:  # nothing to show: the learner's try and the day's call come back (the site still paid the model)
-        __import__('ai_quota').give_back(c, uid, SENSE_TASK)
+        __import__('ai_quota').give_back(c, uid, SENSE_TASK, charged_day)
         c.execute('UPDATE next_lookup_sense_use SET n=MAX(0, n-1) WHERE user_id=? AND day=?', (uid, day))
         c.commit()
         return {'error': 'AI 这次的解释没通过检查，没有显示'}, 502
