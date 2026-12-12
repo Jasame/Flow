@@ -631,30 +631,25 @@
         else this.play(`${base}.mp4?v=${ex.audio}`, s.s, e, ex.text, onend, null, { rate: 1 });
       } catch (e) { TTS.word(ex.text, onend); }
     },
-    // the learner's own recording (a blob: URL), after or beside the original: it does not stop what plays
+    // Comparisons play after the original. Both replay modes share the cancellable Web Audio slot.
     mine(url, onend, exclusive = false) {
-      // An automatic replay belongs to the current sentence. Cancelling it must also stop the
-      // HTML audio fallback and discard the one-use URL, without advancing to another sentence.
+      // Only automatic replay owns its URL. Manual comparisons can reuse the recording.
       let audio = null, done = false;
       const finish = () => {
         if (done) return;
         done = true;
-        if (exclusive) {
-          this.cancelReplay = null;
-          AUDIO.bufs.delete(url); URL.revokeObjectURL(url);
-        }
+        this.cancelReplay = null;
+        if (exclusive) { AUDIO.bufs.delete(url); URL.revokeObjectURL(url); }
         if (onend) onend();
       };
-      if (exclusive) {
-        if (this.cancelReplay) this.cancelReplay();
-        this.cancelReplay = () => { if (audio) audio.pause(); onend = null; finish(); };
-      }
+      if (this.cancelReplay) this.cancelReplay();
+      this.cancelReplay = () => { if (audio) audio.pause(); onend = null; finish(); };
       const fallback = () => {
         if (done) return;
         audio = new Audio(url); audio.onended = audio.onerror = finish;
         audio.play().catch(finish);
       };
-      if (!AUDIO.play(url, 0, Infinity, 1, finish, fallback, zhEn('语流 · 我的录音', 'Flow · My recording'), !exclusive)) fallback();
+      if (!AUDIO.play(url, 0, Infinity, 1, finish, fallback, zhEn('语流 · 我的录音', 'Flow · My recording'), false)) fallback();
     },
   };
   // paused by something other than the page (a call) while a whole text's sentence plays: it waits there (LONG)
