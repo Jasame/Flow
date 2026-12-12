@@ -115,6 +115,41 @@ class ReliabilityTests(unittest.TestCase):
   with patch.dict(os.environ,{'FLOW_AI_PROVIDER':'vertex','FLOW_AI_MODEL':'google/test-model','GOOGLE_CLOUD_PROJECT':'test-project','FLOW_AI_AUDIO':'1'}),patch.object(chat_service,'vertex_connection',return_value=('https://not-used.invalid','private-token')),patch('vertex_native.urllib.request.urlopen',return_value=Stream(b'')),ai_stream.observe(events.append):
    out=chat_service.request_model([{'role':'user','content':'Transcribe'}],audio=audio);self.assertTrue(lab.audio_enabled())
   self.assertEqual(out,('{"reply":"Hello"}','stop'));self.assertNotIn('SECRET',str(events))
+ def test_restart_then_retry_fences_late_failure_and_refunds_once(self):
+  import ai_quota
+  rid='recover-once-001'
+  saved=[]
+  def run(c,invoke):
+   return lab.run_job(c,1,rid,'test','','',{},invoke,dict,mark_replay=True,on_complete=lambda r,k:saved.append(k))
+  def late():
+   with app.db() as second:
+    self.assertEqual(run(second,lambda:None)[1],409)
+    ai_jobs.recover_interrupted(second)
+    ai_jobs.recover_interrupted(second)
+    self.assertEqual(ai_quota.used(second,1),0)
+    self.assertEqual(run(second,lambda:('{"reply":"new"}','stop'))[1],200)
+   raise TimeoutError()
+  with patch.object(lab,'ai_enabled',return_value=True):
+   run(self.c,late)
+   self.assertTrue(run(self.c,lambda:None)[0]['replayed'])
+  self.assertEqual(saved,[rid])
+  self.assertEqual(ai_quota.used(self.c,1),1)
+  self.assertEqual(self.c.execute("SELECT count FROM ai_usage_kind WHERE user_id=1 AND kind='test'").fetchone()[0],1)
+
+ def test_expired_lease_can_be_replaced_at_the_personal_limit(self):
+  import ai_quota
+  def run(invoke):
+   return lab.run_job(self.c,1,'expire-retry-0001','test','','',{},invoke,dict)
+  def old():
+   self.c.execute("UPDATE lab_jobs SET updated=0 WHERE user_id=1")
+   self.c.commit()
+   self.assertEqual(run(lambda:('{"reply":"new"}','stop'))[1],200)
+   return '{"reply":"old"}','stop'
+  with patch.object(lab,'ai_enabled',return_value=True),patch.object(ai_quota,'usual_limit',return_value=1):
+   self.assertEqual(run(old)[1],409)
+   self.assertEqual(run(lambda:None)[0]['result']['reply'],'new')
+   self.assertEqual(ai_quota.used(self.c,1),1)
+
  def test_restart_clears_orphan_pending_and_fences_previous_attempt(self):
   self.c.execute("INSERT INTO lab_jobs(user_id,request_id,status,lease) VALUES(1,'restart-request-01','pending','old')")
   self.c.commit();ai_jobs.recover_interrupted(self.c)
