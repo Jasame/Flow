@@ -513,19 +513,21 @@ def allowance(c, uid, now):
             **site_status(c, day, caps)}
 
 
-def _over(c, who, n, own, cap_left, caps):
+def _over(c, who, n, own, cap_left, caps, day=None):
     """Which cap n more characters for who would pass ('cap', 'site_cap', 'import_cap', 'busy'), or None."""
     caps = _personal_caps(c, who, caps)
-    if who != -1 and _used(c, who) + n > caps['FLOW_TTS_USER_CHARS']:
+    if who != -1 and _used(c, who, day) + n > caps['FLOW_TTS_USER_CHARS']:
         return 'cap'
-    if who != -1 and _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS']:
+    if who != -1 and _used(c, 0, day) + n > caps['FLOW_TTS_DAILY_CHARS']:
         return 'site_cap'
-    if own and _used_import(c, who) + n > caps['FLOW_TTS_IMPORT_CHARS']:
+    if own and _used_import(c, who, day) + n > caps['FLOW_TTS_IMPORT_CHARS']:
         return 'import_cap'
-    if own and _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] / 100:
+    if own and _used(c, 0, day) + n > caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] / 100:
         return 'busy'  # the rest of the day is kept for AI replies and speaking
-    if who == -1 and cap_left is not None and n > cap_left:
-        return 'cap'
+    if who == -1:
+        # Daily and overnight jobs may hold different locks and both have the same stale cap_left.
+        if (cap_left is not None and n > cap_left) or _used(c, -1, day) + n > cap('FLOW_TTS_PREWARM_CHARS'):
+            return 'cap'
     return None
 
 
@@ -548,10 +550,10 @@ def _reserve(c, who, n, own, cap_left, caps):
         c.commit()
     c.execute('BEGIN IMMEDIATE')
     try:
-        over = _over(c, who, n, own, cap_left, caps)
+        day = _day()
+        over = _over(c, who, n, own, cap_left, caps, day)
         if over:
             raise PermissionError(over)
-        day = _day()
         _count(c, who, n, 1, own, day)
         c.commit()
     except BaseException:
@@ -740,7 +742,9 @@ def _daily_make(db, pid, missing):
                         left -= billed(norm(t)) if made else 0
                     except StoreError:
                         return
-                    except (OSError, PermissionError, ValueError):
+                    except PermissionError:
+                        return  # retry after the shared prewarm budget resets
+                    except (OSError, ValueError):
                         continue
             _DAILY['done'] = pid
     except OSError as e:
@@ -823,12 +827,17 @@ def _prewarm(c, left, made, stored, failed):
             if billed(t) > left:
                 return {'status': 'budget', 'made': made, 'stored': stored, 'failed': failed}
             try:
-                ensure(c, -1, t, voice, cap_left=left)
-                made += 1
-                left -= billed(t)
+                _, created = ensure(c, -1, t, voice, cap_left=left)
+                if created:
+                    made += 1
+                    left -= billed(t)
+                else:
+                    stored += 1
+            except PermissionError:
+                return {'status': 'budget', 'made': made, 'stored': stored, 'failed': failed}
             except StoreError:
                 return {'status': 'store', 'made': made, 'stored': stored, 'failed': failed}
-            except (OSError, PermissionError, ValueError):
+            except (OSError, ValueError):
                 failed += 1
                 if failed >= 5:
                     return {'status': 'gateway', 'made': made, 'stored': stored, 'failed': failed}
