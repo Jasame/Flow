@@ -109,7 +109,7 @@ class RoutingTests(unittest.TestCase):
                                 kind='next-dialog', audio=WEBM, env=beta)
         self.assertEqual(models, ['flow-audio-asr-flash', 'flow-audio-omni-flash'])  # recognition down: Omni hears it
         _, models, _ = self.ask({'flow-audio-asr-flash': 'Hi.', 'flow-text-ds-flash': '{"heard": "Hi.", "reply": "Hello."}'},
-                                kind='next-dialog', audio=WEBM)
+                                kind='next-dialog', audio=WEBM, env={'FLOW_CHANNEL': 'prod'})
         self.assertEqual(models, ['flow-audio-asr-flash', 'flow-text-ds-flash'])  # 正式版 the same (user 12-10 「r44 发完马上补」)
         _, models, _ = self.ask({'flow-audio-omni-flash': '{"ok": 1}'}, kind='next-shadow', audio=WEBM, env=beta)
         self.assertEqual(models, ['flow-audio-omni-flash'])  # 跟读 needs the sound, on 内测版 too
