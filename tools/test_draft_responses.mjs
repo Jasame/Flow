@@ -36,7 +36,7 @@ async function open(page) {
   if (page === 'recite') await e.reciteNew(false, e.location.hash);
   const input = el(id), key = view.innerHTML.match(/data-draft="([^"]+)"/)[1];
   input.dataset.draft = key;
-  const slot = 'flow-next-draft-box-' + key;
+  const slot = 'flow-next-draft-box-u1:' + key;
   let at = 0;
   const edit = v => { input.value = v; store.set(slot, { v, who: e.snapOwner(), at: ++at }); };
   const submit = () => page === 'feedback' ? el('fbForm').onsubmit({ preventDefault() {} }) : el(btn).onclick();

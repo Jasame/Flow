@@ -5,9 +5,9 @@ from quiet import silent
 SPEAK = '#/speak/ielts/p2-place'
 WRITE = '#/write/ielts/t2-uniforms'
 ANSWER = '  I remember the park where I used to play as a child with all of my friends from school every weekend.  '
-P2 = 'flow-next-draft-box-ielts-p2-place'
-ESSAY = 'flow-next-draft-box-write-ielts-t2-uniforms'
-CLOCK = 'flow-next-draft-box-iw-clock-t2-uniforms'
+P2 = 'ielts-p2-place'
+ESSAY = 'write-ielts-t2-uniforms'
+CLOCK = 'iw-clock-t2-uniforms'
 
 
 def run(browser):
@@ -44,7 +44,10 @@ def run(browser):
     p = page()
 
     def stored(*keys):
-        return p.evaluate('keys => keys.map(k => localStorage.getItem(k))', list(keys))
+        return p.evaluate("""keys => {
+            const prefix = 'flow-next-draft-box-' + JSON.parse(localStorage.getItem('flow-snap')).owner + ':';
+            return keys.map(k => localStorage.getItem(prefix + k));
+        }""", list(keys))
 
     def release(success=True):
         with p.expect_request_finished(lambda r: r.method == 'POST' and r.url.endswith(('/ielts', '/writing'))):

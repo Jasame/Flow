@@ -259,7 +259,7 @@ def retell_retry_check(browser):
         held[0].fulfill(json={'result': {'points': [{'covered': False, 'point': 'Noise'}],
                                         'comment': 'Try again', 'used': [], 'fixes': [], 'model': first}})
         pg.wait_for_selector('#rtOut .result')
-        saved = pg.evaluate("""() => JSON.parse(localStorage.getItem('flow-next-draft-box-' + document.querySelector('#rtText').dataset.draft))?.v""")
+        saved = pg.evaluate("""() => JSON.parse(localStorage.getItem('flow-next-draft-box-' + JSON.parse(localStorage.getItem('flow-snap')).owner + ':' + document.querySelector('#rtText').dataset.draft))?.v""")
         check('phone', 'retell: later edits survive feedback', saved == second)
         hidden = not pg.is_visible('#rtSay')
         pg.click('#rtOut summary')
