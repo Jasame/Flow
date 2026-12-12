@@ -55,18 +55,21 @@
       if (zh2en ? !task.value.trim() : words() < 10) { toast(zh2en ? '先写下要翻译的中文' : '至少写 10 个英文词'); return; }
       if (zh2en && words() < 2) { toast('先写下你的英文译文'); return; }
       const btn = e.currentTarget, out = view.querySelector('#wrOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在批改…';
+      const owner = snapOwner(), prompt = task.value, clearSent = submittedDraft(ta);
+      // 换一句 reuses the textarea and the result container for the next prompt.
+      const current = () => out.isConnected && owner === snapOwner() && task.value === prompt;
       try {
-        const q = rid('wr'), mine = ta.value, x = (await api('/api/next/writing', { type: cur, text: mine, task: task.value, request_id: q })).result;
-        if (!out.isConnected) return;  // the learner moved on: nothing written into the newer page
+        const q = rid('wr'), mine = ta.value, x = (await api('/api/next/writing', { type: cur, text: mine, task: prompt, request_id: q })).result;
+        if (!current()) return;
         out.innerHTML = writeResult(x) + '<div class="redo-host"></div>';
         redoOffer(out.querySelector('.redo-host'), { rid: q }, mine);  // 改完再写一遍 (86-history.js): the corrected places, written again
         out.querySelectorAll('.wr-bars i').forEach(i => { i.style.width = i.dataset.w + '%'; });
         writeTap(out);
         const cp = out.querySelector('#wrCopy');
         if (cp) cp.onclick = () => copyOut(x.corrected, true, '已复制改好的全文');  // AI's correction: with its mark
-        draftDone('write-' + cur); bringIntoView(out);
-      } catch (x) { toast(x.message); }
-      btn.disabled = false; btn.textContent = '再批改一次';
+        clearSent(); bringIntoView(out);
+      } catch (x) { if (current()) toast(x.message); }
+      finally { btn.disabled = false; btn.textContent = current() ? '再批改一次' : 'AI 批改'; }
     };
   }
   // 逐句改错 and 改好的全文: the two blocks every marking has (雅思写作练习 shows them too, 49-write-ielts.js)

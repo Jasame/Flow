@@ -25,12 +25,14 @@
         const input = pane.querySelector('#rtText'), text = input.value.trim(), recording = blob;
         if (!blob && (text.match(/[A-Za-z]+/g) || []).length < 8) { toast('先说一段或写几句英文'); return; }
         const btn = e.currentTarget, out = pane.querySelector('#rtOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 正在看…';
+        const owner = snapOwner(), clearSent = recording ? null : submittedDraft(input);
+        const current = () => out.isConnected && owner === snapOwner();
         try {
           const body = { pack: id, request_id: rid('rt') };
           if (recording) body.audio = await MIC.payload(recording); else body.text = text;
-          if (!out.isConnected) return;
+          if (!current()) return;
           const x = (await api('/api/next/retell', body)).result;
-          if (!out.isConnected) return;
+          if (!current()) return;
           out.innerHTML = `<div class="result enter stack" data-ex-block>${aiMark('点评和示范复述由 AI 生成，仅供参考')}
             ${recording ? `<div class="card sunk small"><span class="muted">AI 听到：</span>${esc(x.transcript)}</div>` : ''}
             <div class="card verdict"><span class="dot"></span><div><span data-ex>${esc(x.comment)}</span><div class="tiny muted">讲到 ${x.points.filter(p => p.covered).length} / ${x.points.length} 个要点</div></div></div>
@@ -57,9 +59,9 @@
           markStep('output'); showFinish(pane, m, id);
           // Feedback may arrive after a new take or an edit.
           if (recording && blob === recording) { blob = null; state.textContent = zhEn('打字或录音都行'); }
-          if (body.text && input.value.trim() === text) draftDone('retell-' + id);
-        } catch (x) { toast(x.message); }
-        btn.disabled = false; btn.textContent = 'AI 看看我的复述';
+          if (clearSent) clearSent();
+        } catch (x) { if (current()) toast(x.message); }
+        finally { btn.disabled = false; btn.textContent = 'AI 看看我的复述'; }
       };
     }
 
@@ -198,18 +200,20 @@
         submit.onclick = async e => {
           if (submit.disabled || !submit.isConnected) return;
           if (needAI('登录后 AI 会批改你的译文。')) return;
-          const text = pane.querySelector('#trIn').value.trim(); if (text.length < 2) { toast('先写下你的译文'); return; }
+          const input = pane.querySelector('#trIn'), text = input.value.trim(); if (text.length < 2) { toast('先写下你的译文'); return; }
           const btn = e.currentTarget, out = pane.querySelector('#trOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
+          const owner = snapOwner(), clearSent = submittedDraft(input);
+          const current = () => out.isConnected && owner === snapOwner();
           try {
             const q = rid('tr'), x = (await api('/api/next/translate', { pack: id, i, ...variant, direction: dir, text, request_id: q })).result;
-            if (!out.isConnected) return;
+            if (!current()) return;
             out.innerHTML = `<div class="result enter stack" data-ex-block>${aiScoreNote('评分和讲解由 AI 生成，仅供参考')}<div class="card verdict"><span class="dot"></span><div>得分 ${Math.round(x.score * 100)}<div class="small" data-ex>${esc(x.accuracy)}</div><div class="small muted" data-ex>${esc(x.fluency)}</div></div></div>
               ${fixesHTML(x.fixes)}<div class="card flat stack-s"><b>${dir === 'zh2en' ? '原文' : '参考译文'}</b><div class="text small" data-zh>${esc(dir === 'zh2en' ? x.original : x.reference)}</div>
               ${dir === 'zh2en' && x.reference && x.reference !== x.original ? `<div class="tiny muted">另一种自然说法：${esc(x.reference)}</div>` : ''}</div></div>`;
             out.querySelector('.result').insertAdjacentHTML('beforeend', '<div class="redo-host"></div>'); redoOffer(out.querySelector('.redo-host'), { rid: q }, text);  // 改完再写一遍 (86-history.js)
-            markStep('output'); showFinish(pane, m, id); bringIntoView(pane.querySelector('#trOut')); draftDone(draft);
-          } catch (x) { if (out.isConnected) toast(x.message); }
-          btn.disabled = false; btn.textContent = '提交';
+            markStep('output'); showFinish(pane, m, id); bringIntoView(out); clearSent();
+          } catch (x) { if (current()) toast(x.message); }
+          finally { btn.disabled = false; btn.textContent = '提交'; }
         };
       }
       render();
