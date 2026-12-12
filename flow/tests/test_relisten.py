@@ -273,7 +273,7 @@ class HeardTests(Db):
 
 class PageTests(unittest.TestCase):
     def test_the_listen_page_hides_the_text_and_asks(self):
-        for s in ("parts()[3] === 'again'", 'st.blind = true', "api('/api/next/relisten'", 'data-und="${k}"', "OUTBOX.push({ path: '/api/next/relisten'",
+        for s in ("parts()[3] === 'again'", 'st.blind = true', "saveLearningAction(studyOwner, '/api/next/relisten', body, pendingRelisten)", 'data-und="${k}"', "if (OUTBOX.push({ path, body }, owner))",
                   '平均听懂'):
             self.assertIn(s, JS)
 

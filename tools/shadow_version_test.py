@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from quiet import silent
 
 
 def main():
@@ -11,6 +12,7 @@ def main():
     history = (src / '86-history.js').read_text()
     again = history[history.index('    const again = r.kind'):history.index('    const head =', history.index('    const again = r.kind'))]
     with sync_playwright() as pw:
+        silent(pw)
         browser = pw.chromium.launch(channel='chrome')
         page = browser.new_page()
         page.set_default_timeout(4000)
