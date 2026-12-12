@@ -40,8 +40,13 @@
     if (zh2en) {
       // the sentence stays the one the draft below was written for (this device; signing out clears it with the drafts),
       // and only for the account that wrote it, as the drafts are (切换账号 does not sign out)
-      const kz = load('flow-next-draft-write-zh'), kept = kz && typeof kz === 'object' && kz.who === snapOwner() ? kz.v : '';
-      const keep = v => save('flow-next-draft-write-zh', v ? { v, who: snapOwner() } : null);
+      const promptOwner = snapOwner(), promptSlot = 'flow-next-draft-write-zh:' + promptOwner;
+      const kz = load(promptSlot) || load('flow-next-draft-write-zh'), kept = kz && typeof kz === 'object' && kz.who === snapOwner() ? kz.v : '';
+      const keep = v => {
+        if (promptOwner !== snapOwner()) return;
+        save(promptSlot, v ? { v, who: promptOwner } : null);
+        if (load('flow-next-draft-write-zh')?.who === promptOwner && (!v || load(promptSlot)?.v === v)) save('flow-next-draft-write-zh', null);
+      };
       let k = Math.max(0, WRITE_ZH.indexOf(kept));
       task.value = kept || WRITE_ZH[k];
       task.oninput = () => keep(task.value.trim() ? task.value : null);

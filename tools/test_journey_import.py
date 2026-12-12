@@ -80,7 +80,25 @@ class Journey(unittest.TestCase):
         self.assertEqual(field.count(), 0, 'No editable cached form before the session check')
         req = self.pending.pop()
         if account is None:
+            self.page.route('**/api/session', lambda r: r.fulfill(json=dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))))
             req.abort()
+        elif account == 'offline':
+            req.abort()
+            expect(self.page.locator('#retry')).to_be_visible()
+            self.assertEqual(field.count(), 0)
+            self.page.evaluate("window.dispatchEvent(new Event('online'))")
+            self.page.wait_for_timeout(450)
+            self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+            expect(field).to_have_value('')
+            return
+        elif account == 'mismatch':
+            self.page.route('**/api/session', lambda r: r.fulfill(json=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+            req.abort()
+            self.page.wait_for_timeout(350)
+            self.assertEqual(field.count(), 0)
+            self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+            expect(field).to_have_value('')
+            return
         else:
             req.fulfill(json=dict(session=dict(user=dict(id=account, csrf='fixture', storage='ok', terms='ok'))))
         expect(field).to_have_value('' if account == 8 else 'private text', timeout=3000)
@@ -94,6 +112,12 @@ class Journey(unittest.TestCase):
         self.page.wait_for_timeout(300)
         self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
         expect(field).to_have_value('own text', timeout=3000)
+
+    def test_cold_unverified_reconnect(self):
+        self.cold('offline')
+
+    def test_cold_failed_home_changed_session(self):
+        self.cold('mismatch')
 
     def test_cold_same(self):
         self.cold(7)

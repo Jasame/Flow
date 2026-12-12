@@ -16,7 +16,7 @@
     wechatBar();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     // A cookie can change in another tab. Never mount a previous account's forms while
-    // checking the session. Only a network failure can fall back to that device copy.
+    // checking the session. A cached owner is not proof of the current identity.
     const snap = snapGet(), drawn = () => { SPLASH.done(); firstViewDrawn(); prefetchTabs(); keepTodayOffline(); };
     DATA.opening = true;
     await OUTBOX.recover(snap);
@@ -31,8 +31,22 @@
     } else {
       try { await refreshHome(); S.homeFresh = true; }
       catch (e) {
-        if (e.network && cached && snap.owner === 'u' + cached.user.id) {
-          S.home = snap.home; S.user = cached.user; S.csrf = ''; DATA.fromSnap = true; S.homeFresh = true; setDueBadge();
+        if (cached && e.network) {
+          let user;
+          try { user = (await request('/api/session', undefined, true)).j.user; } catch (_) { /* unverified */ }
+          if (user && user.id === cached.user.id && snap.owner === 'u' + user.id) {
+            S.home = snap.home; S.home.session.user = user; S.user = user; S.csrf = user.csrf || '';
+            DATA.fromSnap = true; S.homeFresh = true; setDueBadge();
+          } else if (user === undefined) {
+            // Do not show private drafts from an unverified session, even for one frame.
+            // A tab already open can keep working offline. Retry cold starts on reconnect.
+            view.innerHTML = `<div class="empty" role="status"><p>${zhEn('暂时无法确认账号，草稿仍保存在本机。联网后会自动重试。', 'Cannot verify your account. Drafts are still on this device. We’ll retry when you reconnect.')}</p><button class="btn" id="retry">${zhEn('重试', 'Retry')}</button></div>`;
+            SPLASH.done();
+            const retry = () => location.reload();
+            view.querySelector('#retry').onclick = retry;
+            addEventListener('online', retry, { once: true });
+            return;
+          }
         }
         DATA.ok();
       }

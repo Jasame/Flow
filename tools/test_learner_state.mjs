@@ -162,7 +162,7 @@ test('a late import error cannot replace or focus a newer route', async () => {
   const gate = Promise.withResolvers(), noop = () => {};
   const player = { stop: noop, undock: noop, hide: noop, leave: noop };
   const e = {
-    LONG: player, TTS: player, NAR: player, CLIP: player, MIC: player, MINI: player, WALK: player,
+    DATA: { opening: false }, LONG: player, TTS: player, NAR: player, CLIP: player, MIC: player, MINI: player, WALK: player,
     rcLeave: noop, hideSelbar: noop, swipeOff: noop, clearWide: noop, hasProfile: () => true, setNav: noop,
     S: { lastRoute: '', home: {} }, bar: { classList: { remove: noop } }, document: { body: { classList: { remove: noop } } },
     view: { removeAttribute: noop, focus: () => assert.fail('stale focus') }, location: { hash: '#/import' },
