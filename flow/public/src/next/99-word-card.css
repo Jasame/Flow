@@ -82,15 +82,38 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
 .wmore .wm-ant b{color:var(--ink);font-weight:600}
 
 .review-term{display:contents}
+@media (max-width:959px),(pointer:coarse),(max-height:460px){
+  /* Keep the pronunciation with its headword, on both sides of the card.
+     The sticky rating row owns its fade, so the last line can clear it. */
+  .review-term{display:block;min-width:0}
+  body.wreview .review.open-card:not(.q){gap:8px}
+  body.wreview .review.open-card>.ractions{padding-top:12px;background:linear-gradient(transparent,var(--bg) 12px)}
+  body.wreview .open-card :is(.mean-bad,.wpic-bad){
+    color:var(--muted);font-weight:500;min-height:44px;min-width:44px;line-height:1.35;overflow-wrap:anywhere
+  }
+  body.wreview .open-card .mean-bad{margin-block:-4px}
+  body.wreview .open-card .tcol .mean-bad{align-self:start}
+  body.wreview .open-card .mean-a,body.wreview .open-card .ex .text{overflow-wrap:anywhere}
+  body.wreview .open-card .def-en.def-both{margin-top:6px;padding-top:6px}
+  body.wreview .review.open-card .exs{margin-top:0}
+}
+@media (min-width:480px) and (max-width:959px),(min-width:480px) and (pointer:coarse),(min-width:480px) and (max-height:460px){
+  body.wreview .rhead{display:flex;align-items:center;gap:16px}
+  body.wreview .rhead .rtop{flex:1;min-width:0}
+  body.wreview .rhead .rsub{margin:0;gap:0}
+  body.wreview .rhead .rvoice{margin-right:8px}
+  body.wreview .rhead .easy-btn{margin:0}
+  body.wreview .rhead .easy-btn::after{top:-6px}
+}
+@media (min-height:461px) and (max-width:599px){
+  body.wreview .review-term .wordbig:not(.phrase){font-size:clamp(40px,11vw,48px)}
+}
 /* Short landscape phones: keep the header in one row and room for the first sense. */
 @media (orientation:landscape) and (min-width:480px) and (max-height:460px){
-  body.wreview .rhead{display:flex;align-items:center;gap:18px}
-  body.wreview .rhead .rtop{flex:1;min-width:0}
-  body.wreview .rhead .rsub{margin:0}
   body.wreview .review:not(.q):not(.vtest){gap:6px;padding-top:6px}
   body.wreview .review:not(.q):not(.vtest) .choice button{min-height:48px}
-  body.wreview .review:not(.q)>.ractions{gap:5px;padding-top:10px}
-  body.wreview .review.open-card>.ractions{background:linear-gradient(transparent,var(--bg) 10px)}
+  body.wreview .review:not(.q)>.ractions{gap:5px;padding-top:11px}
+  body.wreview .review.open-card>.ractions{background:linear-gradient(transparent,var(--bg) 11px)}
   .review .review-term{display:flex;align-items:center;justify-content:center;gap:16px;min-width:0}
   .review-term .wordbig{min-width:0;max-width:62%}
   .review-term .ph{min-width:0;overflow-wrap:anywhere}
