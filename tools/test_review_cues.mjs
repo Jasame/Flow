@@ -28,6 +28,7 @@ async function card(data, offline = false, lang = 'both') {
   };
   await vm.runInNewContext([
     part(words, 'function aiUpto', 'const pct ='),
+    part(review, 'const selfRated =', 'const OUTCOME ='),
     part(review, 'let c, t0', '// wrongHere:'),
     part(review, 'const frameCloze', '// Mistakes come'),
     part(review, 'function ask(quiet)', 'if (m !== \'spell\' && first.veteran'), '}',
