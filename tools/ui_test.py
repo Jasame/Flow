@@ -236,6 +236,41 @@ def expand_listen_bar(pg):
     pg.wait_for_selector('#playAll', timeout=5000)
 
 
+def retell_retry_check(browser):
+    """A local stub keeps the learner's newer draft in place while feedback is pending."""
+    ctx = browser.new_context(**DEVICES['phone'], locale='zh-CN', service_workers='block')
+    ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['phone']['token'], 'url': BASE}])
+    pg = ctx.new_page()
+    held = []
+    try:
+        pg.set_default_timeout(5000)
+        pg.route('**/api/next/retell', lambda route: held.append(route))
+        pg.goto(BASE + f'/#/m/{PID}/output/retell', wait_until='networkidle')
+        settle(pg, '#rtText')
+        first = 'The headphones make a second sound to cancel noise.'
+        second = first + ' They work well on planes.'
+        pg.fill('#rtText', first)
+        pg.click('#rtGo')
+        for _ in range(50):
+            if held:
+                break
+            pg.wait_for_timeout(50)
+        pg.fill('#rtText', second)
+        held[0].fulfill(json={'result': {'points': [{'covered': False, 'point': 'Noise'}],
+                                        'comment': 'Try again', 'used': [], 'fixes': [], 'model': first}})
+        pg.wait_for_selector('#rtOut .result')
+        saved = pg.evaluate("""() => JSON.parse(localStorage.getItem('flow-next-draft-box-' + document.querySelector('#rtText').dataset.draft))?.v""")
+        check('phone', 'retell: later edits survive feedback', saved == second)
+        hidden = not pg.is_visible('#rtSay')
+        pg.click('#rtOut summary')
+        shown = pg.is_visible('#rtSay')
+        pg.click('#rtRetry')
+        check('phone', 'retell: sample optional, retry keeps draft without submitting', hidden and shown
+              and pg.evaluate("document.activeElement.id") == 'rtText' and pg.input_value('#rtText') == second and len(held) == 1)
+    finally:
+        ctx.close()
+
+
 def compact_listen_check(browser):
     """Exercise real media on the local test server. No speech service or microphone is needed."""
     dev = 'phone'
@@ -1363,6 +1398,7 @@ def run_device(pw, dev, opts):
     check(dev, 'no script errors', not [e for e in errors if 'Failed to load resource' not in e], errors[:5])
     if dev == 'phone':
         compact_listen_check(ctx.browser)
+        retell_retry_check(ctx.browser)
     ctx.browser.close()
 
 
@@ -1583,6 +1619,13 @@ APP_AUDIO_FAKE = """(() => {
 """ + (Path(__file__).resolve().parents[1] / 'native' / 'flowapp.js').read_text()
 
 
+PROGRESS_STORE = "('flow-progress:' + JSON.parse(localStorage.getItem('flow-snap')).owner)"
+
+
+def clear_progress(pg):
+    pg.evaluate(f"localStorage.removeItem({PROGRESS_STORE})")
+
+
 def app_audio_run(pw):
     """In 语流's iOS / Android app (window.FlowApp has 'audio'), 听's 播放全文 and 读's 伴读 are played by the app: the page
     sends play / pause / set and follows the app's news: the button, the mini player, the lit sentence and where it got
@@ -1597,11 +1640,14 @@ def app_audio_run(pw):
         pg = ctx.new_page(); errs = []; tts = []
         pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
         pg.on('request', lambda r: tts.append(r.url) if '/api/next/tts' in r.url else None)
-        key = f'listen:{PID}'
+        owner = 'u' + str(CFG['learners'][dev]['id'])
+        local_key = f'listen:{PID}'
+        key = f'v2:{owner}:{local_key}'
+        store = 'flow-progress:' + owner
         cmds = lambda: pg.evaluate('window.__cmds.map(c => c[0])')
         last = lambda name: pg.evaluate("n => { const c = window.__cmds.filter(x => x[0] === n); return c.length ? c[c.length - 1][1] : null; }", name)
         emit = lambda typ, d: pg.evaluate('([t, d]) => FlowApp._emit(t, d)', [typ, d])
-        prog = lambda k=key: pg.evaluate("k => { const p = JSON.parse(localStorage.getItem('flow-progress') || '{}')[k]; return p ? p.i : null; }", k)
+        prog = lambda: pg.evaluate("([store, k]) => JSON.parse(localStorage.getItem(store) || '{}')[k]?.i", [store, local_key])
         btn = lambda sel='#playAll': (pg.text_content(sel) or '').strip()
         mini = lambda: pg.evaluate("(() => { const m = document.querySelector('.mini-player'), l = m && !m.hidden && m.querySelector('.lbl'); return l ? l.textContent : null; })()")  # 精听's idle bar has no label
         lit = lambda: pg.evaluate("(() => { const l = document.querySelector('.line.now'); return l ? l.dataset.i : null; })()")
@@ -1677,9 +1723,9 @@ def app_audio_run(pw):
 
         # the app played on while this page slept: its newer place counts; its 读完 clears this phone's
         k = max(1, n - 2)
-        pg.evaluate("([key, k]) => { window.__fakeApp.put({ playing: null, progress: { [key]: { i: k, t: 30, at: Date.now() } } });"
-                    " const o = JSON.parse(localStorage.getItem('flow-progress') || '{}'); o[key] = { i: 1, at: Date.now() - 60000 };"
-                    " localStorage.setItem('flow-progress', JSON.stringify(o)); }", [key, k])
+        pg.evaluate("([key, k, store, localKey]) => { window.__fakeApp.put({ playing: null, progress: { [key]: { i: k, t: 30, at: Date.now() } } });"
+                    " const o = JSON.parse(localStorage.getItem(store) || '{}'); o[localKey] = { i: 1, at: Date.now() - 60000 };"
+                    " localStorage.setItem(store, JSON.stringify(o)); }", [key, k, store, local_key])
         pg.reload(wait_until='load'); settle(pg); pg.wait_for_selector('#playAll'); pg.wait_for_timeout(500)
         check(dev, f"the app's newer place counts: 从第 {k + 1} 句继续", btn().endswith(f'从第 {k + 1} 句继续') and prog() == k, (btn(), prog()))
         pg.evaluate("key => window.__fakeApp.put({ progress: { [key]: { i: 0, ended: true, at: Date.now() } } })", key)
@@ -1708,7 +1754,7 @@ def app_audio_run(pw):
         go(pg, f'#/m/{PID}/read'); pg.wait_for_selector('#readAlong'); pg.wait_for_timeout(300)
         pg.click('#readAlong'); pg.wait_for_timeout(600)
         p = last('audio.play')
-        check(dev, '伴读: the app plays it too', bool(p) and p.get('key') == f'read:{PID}' and btn('#readAlong').endswith('暂停'), (p and p.get('key'), btn('#readAlong')))
+        check(dev, '伴读: the app plays it too', bool(p) and p.get('key') == f'v2:{owner}:read:{PID}' and btn('#readAlong').endswith('暂停'), (p and p.get('key'), btn('#readAlong')))
         check(dev, 'no server voice asked, no browser voice, no script errors', not tts and not pg.evaluate('window.__said.length') and not errs, (tts[:3], errs[:3]))
         ctx.close()
     finally:
@@ -1869,7 +1915,7 @@ def ios_audio_run(pw):
         check(dev, '语速 0.75×, AI 朗读: each sentence on its <audio> at 0.75× with the pitch kept, nothing through Web Audio',
               len({x[0] for x in got}) >= 2 and all(x[1] == 0.75 and x[2] for x in got) and all(w['rate'] == 1 for w in wa), (got[:4], wa))
         check(dev, 'no script errors (语速 0.75×)', not errs, errs[:3])
-        pg.evaluate("localStorage.removeItem('flow-next-rate'); localStorage.removeItem('flow-progress')")
+        pg.evaluate("localStorage.removeItem('flow-next-rate')"); clear_progress(pg)
         ctx.close()
         # a whole text: <audio> (the lock screen controls it), named, and a pause from outside shows on the page
         ctx, pg, errs, asked = page(narration=True)
@@ -2262,7 +2308,7 @@ def ux_run(pw):
             p3.route('**/api/next/tts', lambda r: r.fulfill(status=503, json={'error': '服务器朗读没有开启', 'code': 'off'}))
             p3.route('**/api/next/tts/have', lambda r: r.fulfill(status=503, json={'error': '服务器朗读没有开启', 'code': 'off'}))
             p3.goto(BASE + f'/#/m/{PID}/listen', wait_until='networkidle'); settle(p3, '#playAll')
-            p3.evaluate("localStorage.removeItem('flow-progress')")
+            clear_progress(p3)
             p3.click('#playAll'); p3.wait_for_timeout({'never': 3400, 'never-voices': 3400, 'stuck': 4200, 'all-words': 5200}.get(kind, 1500))
             seen[kind] = p3.evaluate("""() => ({ said: window.__said.slice(), n: document.querySelectorAll('#view .line').length, toasts: (window.__toasts || []).join(' | '),
                 ai: !!document.querySelector('.mini-player:not([hidden]) .ai-voice-note:not([hidden])'),
@@ -2379,7 +2425,7 @@ def ux_run(pw):
         p7 = c7.new_page(); asked7 = []
         p7.on('request', lambda q: asked7.append(q.url) if q.url.endswith('/api/next/tts') else None)
         p7.goto(BASE + f'/#/m/{PID}/listen', wait_until='networkidle'); settle(p7, '#playAll')
-        p7.evaluate("localStorage.removeItem('flow-progress'); localStorage.removeItem('flow-sv-urls')")
+        clear_progress(p7); p7.evaluate("localStorage.removeItem('flow-sv-urls')")
         c7.set_offline(True); p7.route('**/api/next/tts**', lambda r: r.abort('internetdisconnected'))
         go(p7, '#/'); go(p7, f'#/m/{PID}/listen'); p7.wait_for_selector('#playAll', timeout=8000)  # opened with no connection (the text kept from before)
         p7.evaluate("window.__t0 = performance.now(); new MutationObserver(() => { const p = document.getElementById('lsPrep'); if (p && !p.hidden && p.textContent) window.__preps.push(p.textContent); }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })")
@@ -3738,7 +3784,7 @@ def listen_speak_run(pw):
                   heard: (document.querySelector('#view details.hist-fold summary') || {textContent: ''}).textContent, sideways: document.documentElement.scrollWidth > innerWidth })""")
                 check(dev, '跟读 → 练习记录: 之前练过 under the 跟读 tab; the record shows the sentence read, its score and words read right; what AI heard is folded; 再练一次 goes to the 跟读 tab',
                       '之前练过' in fold and '1 次' in fold and rec['blocks'] == ['这次的结果', '读过的句子'] and rec['read'] >= 1 and '读对' in rec['m'] and 'AI 听到的' in rec['heard']
-                      and rec['again'].endswith('/listen/shadow') and not rec['sideways'], (fold, rec))
+                      and re.fullmatch(rf'#/m/{re.escape(PID)}/listen/shadow/original-[0-9a-f]{{64}}', rec['again']) and not rec['sideways'], (fold, rec))
                 pg.click('#view .hist-main'); pg.wait_for_selector('.line.sh', timeout=8000)
                 check(dev, '跟读 → 练习记录: 再练一次 opens the 跟读 tab', bool(pg.query_selector('[data-mode="shadow"][aria-selected="true"], .line.sh')), pg.evaluate('location.hash'))
 
@@ -3749,7 +3795,7 @@ def listen_speak_run(pw):
                 ji = pg.evaluate("([t, csrf]) => fetch('/api/next/import', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf}, "
                                  "body: JSON.stringify({title: '早市', text: t})}).then(r => r.json())", [jt, CFG['learners'][learner]['csrf']])
                 go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('[data-mode="listen"]'); pg.click('[data-mode="listen"]'); pg.wait_for_selector('#view .line.jump')
-                pg.evaluate("localStorage.removeItem('flow-progress')"); pg.wait_for_timeout(200)
+                clear_progress(pg); pg.wait_for_timeout(200)
                 NOW = "(() => { const l = document.querySelector('#view .line.now'); return l ? Number(l.dataset.i) : -1; })()"
                 def point(i, what):  # a spot on screen in line i: its blank (the padding beside the text) or its first word
                     pg.evaluate(f"document.querySelector('#view .line[data-i=\"{i}\"]').scrollIntoView({{block: 'center', behavior: 'instant'}})"); pg.wait_for_timeout(250)
@@ -3810,10 +3856,10 @@ def listen_speak_run(pw):
                 pg.click('.mini-player .close'); pg.wait_for_timeout(250)
                 idle = pg.evaluate("[document.querySelector('.mp-top .pos').textContent, !!document.querySelector('.mini-player.idle #mpPrev'), document.querySelector('.mp-seek').value]")
                 check(dev, '精听 bar: closed, the same buttons, 「从第 N 句继续」 and the line at that place', idle[0].startswith('从第 ') and idle[1] and idle[2] == '5', idle)
-                pg.evaluate("localStorage.removeItem('flow-progress')")
+                clear_progress(pg)
                 lay('精听 点空白处')
                 # 语速 while the AI voice reads: the sentence being read takes it at once; 听写's 慢速 is slow there too
-                pg.evaluate("localStorage.removeItem('flow-progress')")
+                clear_progress(pg)
                 pg.evaluate("(() => { window.__rates = []; const p = HTMLMediaElement.prototype.play; if (p.__spy) return; const f = function () { const a = this; setTimeout(() => { if (a.duration > 0.5) window.__rates.push(a.playbackRate); }, 150); return p.apply(this, arguments); }; f.__spy = 1; HTMLMediaElement.prototype.play = f; })()")
                 pg.click('#playAll'); reading(0); pg.wait_for_timeout(500)
                 pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rate="0.75"]', timeout=4000); pg.evaluate('window.__rates = []'); pg.click('#sheet [data-rate="0.75"]'); pg.wait_for_timeout(900)
@@ -3823,24 +3869,24 @@ def listen_speak_run(pw):
                 pg.click('[data-mode="dictate"]'); pg.wait_for_selector('#dSlow', timeout=4000); pg.evaluate('window.__rates = []'); pg.click('#dSlow'); pg.wait_for_timeout(1500)
                 r2 = pg.evaluate('window.__rates')
                 check(dev, '听写 慢速 without a recording plays at 0.75×', r2 and set(r2) == {0.75}, r2)
-                pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll', timeout=4000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                pg.click('[data-mode="listen"]'); pg.wait_for_selector('#playAll', timeout=4000); clear_progress(pg)
                 # 单句循环 on a recording: the lock screen's 上一句 / 下一句 stay, and move the text
-                go(pg, f'#/m/{PID}/listen'); pg.wait_for_selector('#mpLoop', timeout=5000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                go(pg, f'#/m/{PID}/listen'); pg.wait_for_selector('#mpLoop', timeout=5000); clear_progress(pg)
                 pg.evaluate("(() => { window.__ms = {}; const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession); navigator.mediaSession.setActionHandler = (k, f) => { window.__ms[k] = f; try { set(k, f); } catch (e) {} }; })()")
                 if pg.evaluate(f"fetch('/audio/us-f/{PID}.json').then(r => r.ok)"):
                     pg.click('#mpLoop'); pg.click('#playAll'); pg.wait_for_timeout(1500)
                     has = pg.evaluate("[!!window.__ms.previoustrack, !!window.__ms.nexttrack]")
                     pg.evaluate("() => window.__ms.nexttrack && window.__ms.nexttrack()"); pg.wait_for_timeout(800); at = pg.evaluate(NOW)
                     check(dev, '单句循环: the lock screen keeps 上一句 / 下一句, and 下一句 moves on', has == [True, True] and at == 1, (has, at))
-                    pg.click('.mini-player .close'); pg.click('#mpLoop'); pg.evaluate("localStorage.removeItem('flow-progress')")
+                    pg.click('.mini-player .close'); pg.click('#mpLoop'); clear_progress(pg)
                 # 继续 right after a word was looked up: the word stops, one sound at a time, and the bar says it is reading
-                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('#playAll', timeout=5000); pg.evaluate("localStorage.removeItem('flow-progress')")
+                go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('#playAll', timeout=5000); clear_progress(pg)
                 pg.evaluate("(() => { window.__au2 = []; const p = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { if (!window.__au2.includes(this)) window.__au2.push(this); return p.apply(this, arguments); }; })()")
                 pg.click('#playAll'); reading(0); pg.wait_for_timeout(600); pg.click('#view .line[data-i="2"] [data-w]'); pg.wait_for_timeout(700)
                 pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('sheet').hidden", timeout=4000); pg.click('#playAll'); pg.wait_for_timeout(900)
                 one = pg.evaluate("({ playing: window.__au2.filter(a => !a.paused && a.duration > 0.5).length, btn: document.getElementById('playAll').textContent })")
                 check(dev, '继续 after a look-up: one sound only, the button says 暂停', one['playing'] <= 1 and '暂停' in one['btn'], one)
-                pg.click('.mini-player .close'); pg.evaluate("localStorage.removeItem('flow-progress')")
+                pg.click('.mini-player .close'); clear_progress(pg)
                 # a sentence's speaker with 每句 3 遍: the two rows stay, the big button stops
                 go(pg, f"#/m/{ji['id']}/listen"); pg.wait_for_selector('#mpLoop', timeout=5000)
                 pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rep="3"]', timeout=4000); pg.click('#sheet [data-rep="3"]'); pg.click('#psDone'); pg.wait_for_timeout(300)
@@ -3935,7 +3981,7 @@ def listen_speak_run(pw):
                 pg.click('.mini-player .toggle'); pg.wait_for_timeout(200)  # the mini player's 暂停 too
                 k = pg.evaluate(now)
                 go(pg, '#/')
-                kept = pg.evaluate("(JSON.parse(localStorage.getItem('flow-progress') || '{}')['listen:" + imp['id'] + "'] || {}).i")
+                kept = pg.evaluate(f"k => JSON.parse(localStorage.getItem({PROGRESS_STORE}) || '{{}}')[k]?.i", 'listen:' + imp['id'])
                 check(dev, 'leaving the page keeps where 听 was, on this phone, under 听 (读 keeps its own)', kept == k, (k, kept))
                 go(pg, f"#/m/{imp['id']}/listen"); pg.wait_for_selector('#playAll')
                 back = pg.evaluate("({ btn: document.querySelector('#playAll').textContent, mini: !!document.querySelector('.mini-player:not([hidden]):not(.idle)') })")
@@ -3983,7 +4029,7 @@ def listen_speak_run(pw):
                 p4.unroute('**/api/next/tts'); p4.unroute('**/api/next/tts/have')
                 p4.route('**/api/next/tts', lambda r: r.fulfill(status=502, json={'error': 'AI 朗读暂时没有生成出来', 'code': 'gateway'}))
                 p4.route('**/api/next/tts/have', lambda r: r.fulfill(json={'urls': [None] * 6}))
-                p4.evaluate("localStorage.removeItem('flow-sv-urls'); localStorage.removeItem('flow-progress')"); p4.reload(wait_until='networkidle'); settle(p4)
+                p4.evaluate("localStorage.removeItem('flow-sv-urls')"); clear_progress(p4); p4.reload(wait_until='networkidle'); settle(p4)
                 p4.click('[data-mode="listen"]'); p4.wait_for_selector('#playAll'); p4.evaluate("window.__speaks = []")
                 p4.click('#playAll'); p4.wait_for_function("window.__speaks.length > 0", timeout=25000)
                 fail = p4.evaluate("({ speaks: window.__speaks.slice(0, 1), prep: document.querySelector('#lsPrep').textContent, toast: document.getElementById('toast').textContent })")

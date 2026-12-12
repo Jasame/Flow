@@ -100,6 +100,38 @@
     let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => fitWords(view), 120); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitWords(view)).catch(() => {});
   }
+  // Keep the original action and its caller's busy guard alive until saved or the account changes.
+  async function saveLearningAction(owner, path, body, host, canGrade = true) {
+    let retry;
+    try {
+      while (owner === snapOwner()) {
+        try {
+          const reply = await api(path, body);
+          return owner === snapOwner() ? { reply } : null;
+        } catch (e) {
+          if (owner !== snapOwner()) return null;
+          if (e.network && canGrade) {
+            if (owner === 'guest' && path === '/api/next/check') return { local: true };
+            if (OUTBOX.push({ path, body }, owner)) return { local: true };
+          } else if (!retry || !(e.status >= 500)) throw e;
+          if (!retry) {
+            retry = document.createElement('div');
+            retry.className = 'stack-s';
+            retry.innerHTML = `<span role="alert" class="small">${zhEn('尚未保存。请检查网络或本机存储空间，离开后选择会丢失。', 'Not saved. Check your connection or device storage. Leaving will discard your choice.')}</span>
+              <button type="button" class="btn primary block" data-save-retry>${zhEn('重试保存', 'Retry saving')}</button>`;
+            host.append(retry);
+          }
+          const button = retry.querySelector('button');
+          button.disabled = false;
+          if (button.isConnected) button.focus();
+          await new Promise(resolve => {
+            button.onclick = () => { button.disabled = true; button.onclick = null; resolve(); };
+          });
+        }
+      }
+      return null;
+    } finally { if (retry) retry.remove(); }
+  }
   async function reviewView(goOn, part) {
     if (!S.user) return needLogin('登录后才能复习。');
     document.body.classList.add('reviewing');
@@ -125,7 +157,18 @@
       Object.entries(r.examples || {}).forEach(([w, ex]) => items.forEach(x => { if (x.text.toLowerCase() === w && !(x.examples || []).length) x.examples = ex; }));
     }).catch(() => {});
     const items = first.items.slice(), seen = new Set(items.map(x => x.id));
-    let i = 0, doneN = 0, left = first, farthest = 0; const tally = { again: 0, hard: 0, good: 0, easy: 0, known: 0 };
+    let i = 0, doneN = 0, left = first; const tally = { again: 0, hard: 0, good: 0, easy: 0, known: 0 };
+    // End-of-round counts only. Each retry has its own mode; a spelling miss may return as recognition.
+    const selfRated = { total: 0, recalled: 0 }, spelling = { total: 0, correct: 0 };
+    function countAnswer(mode, rating, delta) {
+      if (mode === 'spell') {
+        spelling.total += delta;
+        if (rating === 'good') spelling.correct += delta;
+      } else if (['recognize', 'recall', 'cloze'].includes(mode)) {
+        selfRated.total += delta;
+        if (rating === 'good' || rating === 'easy') selfRated.recalled += delta;
+      }
+    }
     const OUTCOME = { passed: '过关！这张错题卡完成了，不会再出现', reread: '这题先放下：回原文把那一段再读一遍更有用', later: '后天带着原文再做一次',
       tomorrow: '今天先到这儿，明天再见它', 'once-more': '答对了，下次再换一道题确认一次' };
     // Progress counts cards, not answers: a card shown again to consolidate it does not grow the total.
@@ -174,7 +217,7 @@
       document.body.classList.remove('reviewing');
       wideCard(false); view.innerHTML = `<div class="empty"><div class="big">✓</div><p>${other ? '现在没有要复习的错题和句型。' : '现在没有要复习的单词。'}</p><div class="row center">${other ? '<a class="btn" href="#/practice">练习</a>' : '<a class="btn" href="#/cards">单词</a>'}<a class="btn primary" href="#/">回到今日</a></div></div>`; return;
     }
-    let c, t0, claim, wrongHere = false;  // wrongHere: wrong on this card (不认识, or a spelling not right), for picNudgeHTML
+    let c, t0, claim, shownMode, wrongHere = false;  // wrongHere: wrong on this card (不认识, or a spelling not right), for picNudgeHTML
     const bar = () => {
       fitWords(view);
       const rp = document.getElementById('rp'); if (rp) rp.style.width = (doneIds.size / Math.max(1, uniq.size) * 100) + '%';
@@ -197,11 +240,17 @@
     // A saved sentence pattern: the frame's fixed words become gaps in its example, so the front does not give it away.
     const frameCloze = (example, frame) => {
       const fixed = (frame.match(/[A-Za-z']+/g) || []).filter(w => !/^(A|B|C|sb|sth|do|doing|done|adj|n|v|X|Y)$/.test(w)).map(w => w.toLowerCase());
-      let k = 0; const want = fixed.slice();
-      return esc(example).replace(/[A-Za-z']+/g, w => (k < want.length && w.toLowerCase() === want[k]) ? (k++, `<span class="gap">${' '.repeat(Math.max(3, w.length))}</span>`) : w);
+      const words = /[A-Za-z']+/g;
+      let k = 0, complete = false, end = 0, html = '', match;
+      while ((match = words.exec(example))) {
+        if (match[0].toLowerCase() !== fixed[k]) continue;
+        html += esc(example.slice(end, match.index)) + cueGap(match[0]);
+        end = words.lastIndex;
+        if (++k === fixed.length) { complete = true; k = 0; }
+      }
+      return complete ? html + esc(example.slice(end)) : '';
     };
-    const sentenceOf = x => x.context && x.context.toLowerCase().includes(x.text.toLowerCase()) ? { text: x.context, form: x.text } : (x.examples && x.examples[0]) || null;
-    const meaningHTML = x => x.meaning ? `<div class="mean-q" data-zh>${definitionHTML(x, meanAiHTML(x, true), false, true)}</div>` : '';
+    const meaningHTML = x => x.meaning ? `<div class="mean-q" data-zh>${definitionHTML(x, meanAiHTML(x, true))}</div>` : '';
 
     // Mistakes come back on the forgetting curve too: answer the question again, fix the phrase, say the sound.
     function mistakeAsk() {
@@ -316,24 +365,32 @@
       if (i >= items.length) return more();
       c = items[i]; claim = null; wrongHere = false; t0 = Date.now(); view.onclick = view.onpointerdown = null;
       picWarm(items.slice(i, i + 6));  // this card's picture and the next five's, before their backs are shown
+      shownMode = c.mode;
       if (['fix', 'question', 'sound'].includes(c.mode)) return mistakeAsk();
-      const sent = sentenceOf(c), pattern = c.kind !== 'word' && /^句型｜例：/.test(c.meaning || '');
-      // Nothing to recall from (an imported phrase with no meaning or sentence): show it and ask whether it is known.
-      const m = (c.mode === 'recall' || c.mode === 'cloze') && !c.meaning && !sent ? 'recognize' : c.mode;
+      const pattern = c.kind !== 'word' && /^句型｜例：/.test(c.meaning || '');
+      const re = c.mode === 'recognize' || pattern ? null : cuePattern(c);
+      const sent = pattern ? frameCloze(c.meaning.replace(/^句型｜例：/, ''), c.text) : cueSentence(c, re);
+      const cue = cueGloss(c, re);
+      if (!sent && (c.mode === 'recall' || c.mode === 'cloze')) {
+        const lang = definitionLang(), en = !cue.meaning_held && cue.meaning_en;
+        const gloss = !en || lang === 'zh' ? cue.meaning : lang === 'both' ? cue.meaning + en : en;
+        shownMode = !pattern && cue.meaning && /[^_\s]/.test(gloss) ? 'recall' : 'recognize';
+      }
+      const m = shownMode;
       let body = '', choices = '';
       if (m === 'recognize') {
         body = wordHTML(c.kind === 'word' ? '' : ' phrase') + (detailed() ? `<div class="detail-line">${esc(metaLine())}</div>` : '');
         choices = ['认识', '模糊', '不认识'];
       } else if (m === 'spell') {
-        body = `<div class="muted small">听发音，拼出这个词</div><div class="row center">${sayBtn('再听一次', true)}</div>${meaningHTML(c)}
-          ${sent ? `<div class="cloze">${gapped(sent.text, sent.form, false)}</div>` : ''}
+        body = `<div class="muted small">听发音，拼出这个词</div><div class="row center">${sayBtn('再听一次', true)}</div>${meaningHTML(cue)}
+          ${sent ? `<div class="cloze">${sent}</div>` : ''}
           <input id="spellIn" class="spell" lang="en" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="拼写" placeholder="输入单词">`;
       } else if (pattern) {
-        body = `<div class="hint">回忆这个句型${aiUpto(c) ? ' ' + aiTag() : ''}</div><div class="cloze">${frameCloze(c.meaning.replace(/^句型｜例：/, ''), c.text)}</div>`;
+        body = `<div class="hint">回忆这个句型${aiUpto(c) ? ' ' + aiTag() : ''}</div><div class="cloze">${sent}</div>`;
         choices = ['想起来了', '有点模糊', '想不起来'];
       } else {
-        body = `${meaningHTML(c) || '<div class="hint">回忆这个表达</div>'}${sent ? `<div class="cloze">${gapped(sent.text, sent.form, false)}</div>` : `<div class="cloze"><span class="gap">？</span></div>`}
-          ${c.kind === 'word' ? `<div class="muted tiny">首字母 ${esc(c.text[0])} · ${c.text.length} 个字母</div>` : ''}`;
+        body = `${meaningHTML(cue) || '<div class="hint">回忆这个表达</div>'}${sent ? `<div class="cloze">${sent}</div>` : `<div class="cloze"><span class="gap">？</span></div>`}
+          ${c.kind === 'word' && c.text.length > 1 ? `<div class="muted tiny">首字母 ${esc(c.text[0])} · ${c.text.length} 个字母</div>` : ''}`;
         choices = ['想起来了', '有点模糊', '想不起来'];
       }
       wideCard(true); view.innerHTML = `${top(m === 'recognize' || m === 'spell')}<div class="review enter">${body}
@@ -526,7 +583,7 @@
         ${actions(`<div class="choice">${next.map(([t, r, cls], k) => `<button class="${cls}${r === want ? ' def' : ''}" data-rate="${r}"${r === want ? ' aria-describedby="defNote"' : ''}>${t}${keyHint(k)}</button>`).join('')}</div><span class="sr-only" id="defNote">翻面前选的就是这一个，回车或空格就是它</span>`)}</div>`;
       bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable(); tabSplit();
       const em = document.getElementById('exMore'); if (em) em.onclick = () => { em.closest('.ex-wrap').classList.remove('fold'); em.remove(); };
-      if (!quiet && c.mode !== 'recognize') CLIP.word(c);
+      if (!quiet && shownMode !== 'recognize') CLIP.word(c);
       view.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => rate(b.dataset.rate, ms));
       const acts = next.map(([, r]) => () => rate(r, ms));
       keys({ ...KNOW.keys(acts), ArrowDown: acts[1], Enter: () => rate(want, ms), ' ': () => rate(want, ms), x: () => rate('again', ms), e: () => known() });
@@ -547,28 +604,29 @@
       document.getElementById('go').onclick = () => rate(r, ms); keys({ Enter: () => rate(r, ms), ' ': () => rate(r, ms) });
       onSwipe(...KNOW.swipe(() => rate(r, ms), null));
     }
+    const reviewOwner = snapOwner();
     let busy = false, knownRun = 0, easyTold = false;
     const EASY_RUN = 5;  // new words in a row known: then the tip
     tipSeen('too-easy');  // asks for what this account has put away, so it is known by the fifth card
     async function rate(r, ms) {
-      if (busy) return; busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
+      const card = view.querySelector('.review');
+      if (busy || !card || card.classList.contains('out') || reviewOwner !== snapOwner()) return;
+      busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
         const owner = snapOwner();
-        const body = { operation_id: rid('review'), id: c.id, rating: r, mode: c.mode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
+        const body = { operation_id: rid('review'), id: c.id, rating: r, mode: shownMode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
         const before = { owner, c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id), run: knownRun };
-        let res;
-        try { res = await api('/api/next/review', body); }
-        catch (e) {
-          if (!e.network) throw e;
-          OUTBOX.push({ path: '/api/next/review', body }, owner);
-          if (owner !== snapOwner()) return;
+        const saved = await saveLearningAction(owner, '/api/next/review', body, card.querySelector('.ractions') || card);
+        if (!saved || owner !== snapOwner()) return;
+        let res = saved.reply;
+        if (saved.local) {
           before.offline = true;  // offline: keep going, sync later
           const learning = c.state !== 'review' || r === 'again';
           res = { card: { ...c, state: learning && r !== 'easy' ? (c.state === 'review' ? 'relearning' : 'learning') : 'review' }, due: left ? left.due : 0, new: left ? left.new : 0 };
           if (r === 'good' && c.state === 'learning' && (c.step || 0) >= 1) res.card.state = 'review';
           res.card.step = (c.step || 0) + 1;
         }
-        if (owner !== snapOwner()) return;
+        countAnswer(body.mode, r, 1);
         tally[r]++; doneN++; left = res; i++; doneIds.add(c.id); badge(res); spent += Math.min(ms, 60000); undo = before;
         // new words answered right one after another: once per account, where 「太简单」 and the vocabulary test are
         if (!other && c.kind === 'word' && c.state === 'new' && !c.repeat) {
@@ -580,7 +638,6 @@
         const n = res.card;
         if (r === 'again') missed.set(c.id, res.outcome === 'tomorrow' || !before.offline && n.due >= tmr0()); else missed.delete(c.id);
         if (res.outcome && OUTCOME[res.outcome]) toast(OUTCOME[res.outcome]);
-        if ((r === 'good' || r === 'easy') && n.due) farthest = Math.max(farthest, Math.round((n.due * 1000 - Date.now()) / 86400000));
         // Only what is due again within minutes (a miss, or a fuzzy new card) comes back in this session, a few cards later;
         // a card answered right waits for its next step (10 minutes, then days) and is picked up by "继续" or the next session.
         const soon = n.due ? n.due * 1000 - Date.now() < 5 * 60000 : r === 'again';
@@ -590,7 +647,7 @@
           const again = { ...c, ...n, mode: c.kind === 'word' ? 'recognize' : c.mode, repeat: true, tries: (c.tries || 0) + 1 };
           before.inserted = Math.min(items.length, i + 4); items.splice(before.inserted, 0, again);
         }
-        const el = view.querySelector('.review'); if (el) el.classList.add('out');
+        card.classList.add('out');
         setTimeout(ask, REDUCED ? 0 : 180);
       } catch (e) { toast(e.message); keys({}); }
       finally { busy = false; }
@@ -617,6 +674,7 @@
           OUTBOX.unpush({ path: '/api/next/review', body: u.body }, u.owner);
         } else res = await api('/api/next/review/undo', { id: u.c.id, operation_id: u.body.operation_id });
         if (u.owner !== snapOwner()) return;
+        if (u.body.mode) countAnswer(u.body.mode, u.r, -1);
         tally[u.r]--; doneN--; if (!u.had) doneIds.delete(u.c.id);
         if (u.miss == null) missed.delete(u.c.id); else missed.set(u.c.id, u.miss);
         if (u.inserted >= 0) items.splice(u.inserted, 1);
@@ -677,11 +735,17 @@
       undo = null;
       const rated = tally.again + tally.hard + tally.good + tally.easy, mins = Math.max(1, Math.round((Date.now() - started) / 60000));
       const tmrN = [...missed.values()].filter(Boolean).length, soonN = missed.size - tmrN;
-      const missLine = !missed.size ? '' : `忘了的 ${soonN ? `${soonN} 个过一会儿再来` : ''}${soonN && tmrN ? '，' : ''}${tmrN ? `${tmrN} 个明天再来` : ''}：忘了再想起来，正是记牢的过程。`;
-      wideCard(false); view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">这一轮复习了 ${doneIds.size} 个</h2>
-        <p class="small rsum">用时约 ${mins} 分钟${rated ? ` · 记住了 ${Math.round((tally.good + tally.easy) / rated * 100)}%` : ''}<span id="tmr"></span></p>${doneN > doneIds.size ? `<p class="muted tiny">共作答 ${doneN} 次，其中 ${doneN - doneIds.size} 次是再巩固</p>` : ''}
-        <p class="muted small">记得 ${tally.good + tally.easy} · 模糊 ${tally.hard} · 忘了 ${tally.again}${tally.known ? ' · 熟知 ' + tally.known : ''}。</p>
-        <p class="small cheer">${tally.good + tally.easy ? `记得的都往后推了${farthest > 1 ? `，最远的要 ${farthest} 天后才再见` : ''}。` : ''}${missLine || (!tally.again && tally.good + tally.easy ? '这一轮全都记得，很稳。' : '')}</p>
+      const missLine = [soonN && `${soonN} 个过一会儿再来`, tmrN && `${tmrN} 个明天再来`].filter(Boolean).join(' · ');
+      const scores = [selfRated.total && `自评记得 ${selfRated.recalled}/${selfRated.total}`,
+        spelling.total && `拼对 ${spelling.correct}/${spelling.total}`].filter(Boolean).join(' · ');
+      const title = tally.known ? `本轮看过 ${doneIds.size} 张卡片` : `这一轮复习了 ${doneIds.size} 个`;
+      wideCard(false); view.innerHTML = `<h1 class="sr-only">${NAME}</h1><div class="card done-card enter">${doneRing}<h2 class="h2">${title}</h2>
+        <p class="small rsum">用时约 ${mins} 分钟<span id="tmr"></span></p>
+        ${rated ? `<p class="small">本轮答题 ${rated} 次（含重答）</p>` : ''}
+        ${scores ? `<p class="small">${scores}</p>` : ''}
+        ${tally.known ? `<p class="muted small">手动标为熟知 ${tally.known} 次</p>` : ''}
+        ${missLine ? `<p class="muted small">${missLine}</p>` : ''}
+        ${scores ? '<p class="small cheer">隔天再试，看看还记不记得。</p>' : ''}
         ${left && !(left.due + left.new) && left.later ? `<p class="small stop-ok" id="capDone"><b>今天的单词做完了。</b>还有 ${left.later} 个复习留到之后几天，最容易忘的排在前面。想多背可以继续。</p>` : ''}
         ${left && (left.due + left.new) ? (uniq.size >= batchN
           ? `<p class="small stop-ok" id="stopOk"><b>今天做到这里也行。</b>最要紧的 ${uniq.size} 个已经复习过了，还有 ${left.due + left.new} 个，之后几天接着来，最容易忘的排在前面。</p>`

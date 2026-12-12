@@ -41,16 +41,43 @@
     const m = (x && x.meaning) || '', n = aiUpto(x), f = t => br ? esc(t).replace(/；|;/g, '<br>') : esc(t);
     return n ? f(m.slice(0, n)) + ' ' + aiTag() + f(m.slice(n)) : f(m);
   }
+  // Match raw text before escaping. Include the inflections supplied with this card.
+  function cuePattern(c) {
+    const forms = [c.text, ...(c.examples || []).map(e => e && e.form)]
+      .filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().toLowerCase());
+    const terms = [...new Set(forms)].sort((a, b) => b.length - a.length)
+      .map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+    return terms.length ? new RegExp('(^|[^A-Za-z])(' + terms.join('|') + ')(?![A-Za-z])', 'gi') : null;
+  }
+  function cueGap(word) { return `<span class="gap" role="img" aria-label="${zhEn('空格', 'Blank')}">${' '.repeat(Math.max(4, word.length))}</span>`; }
+  function cueSentence(c, re) {
+    if (!re) return '';
+    let fallback = '';
+    for (const line of [c.context, ...(c.examples || []).map(e => e && e.text)]) {
+      if (!line) continue;
+      let html = '', end = 0, count = 0, match;
+      while ((match = re.exec(line))) {
+        html += esc(line.slice(end, match.index + match[1].length))
+          + cueGap(match[2]);
+        end = re.lastIndex;
+        count++;
+      }
+      if (count === 1) return html + esc(line.slice(end));
+      if (count && !fallback) fallback = html + esc(line.slice(end));
+    }
+    return fallback;
+  }
+  function cueGloss(c, re) {
+    // Keep offsets stable for the AI attribution in meanAiHTML.
+    const mask = s => s && re ? s.replace(re, (_, prefix, word) => prefix + '_'.repeat(word.length)) : s;
+    return { ...c, meaning: mask(c.meaning), meaning_en: mask(c.meaning_en) };
+  }
   // Keep the original gloss and AI attribution intact. Old offline cards, imports and
   // words under review may have no verified English entry, so never leave a blank card.
-  function definitionHTML(c, chinese, grid = false, cue = false) {
+  function definitionHTML(c, chinese, grid = false) {
     const lang = definitionLang();
     if (lang === 'zh' || !c.meaning_en || c.meaning_held) return chinese;
-    let en = c.meaning_en;
-    if (cue && c.text) {
-      const word = c.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      en = en.replace(new RegExp('\\b' + word + '\\b', 'gi'), '_____');
-    }
+    const en = c.meaning_en;
     const both = lang === 'both' && chinese;
     const lines = en.split('\n').map(line => {
       const m = /^([a-z]+\.)\s+(.+)$/i.exec(line);

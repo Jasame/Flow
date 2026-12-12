@@ -293,6 +293,58 @@ class HistoryTests(unittest.TestCase):
         self.at(rid, t)
         return r['result']
 
+    def test_shadow_revisions_replay_history_and_expiry(self):
+        import ai_quota
+        c = self.c
+        pid = nx.home(c, 1, 'B1')['today'][0]['id']
+        pack = json.loads(nx._pack_row(c, 1, pid)['content'])
+        pack.update(cefr='B2', body='I live in Paris. We leave tomorrow.')
+        c.execute('UPDATE lab_packs SET content=? WHERE id=?', (json.dumps(pack), pid))
+        c.execute("INSERT INTO next_variants VALUES(?, 'B1', ?, '[]', ?)",
+                  (pid, 'I live in France. We take the train. We leave on Friday.', time.time()))
+        c.commit()
+        m = nx.material(c, 1, pid)[0]
+        original = dict(pack=pid, i=1, audio={'mime_type': 'audio/webm', 'data': 'eA=='},
+                        request_id='shadow-original-01', shadow_version=m['shadow_version'])
+        rewrite = dict(original, variant_level='B1', shadow_version=m['variant']['shadow_version'], request_id='shadow-rewrite-01')
+        third = dict(rewrite, i=2, request_id='shadow-rewrite-02')
+        before = ai_quota.used(c, 1)
+        with patch('lab_service.audio_enabled', return_value=True), patch('audio_validation.validate_audio', return_value=b'x'*2000), \
+                patch('next_service.local_pron', return_value=None) as local, \
+                patch('chat_service.request_model', return_value=(json.dumps({'transcript': 'We take the train.'}), 'stop')) as model:
+            for data, sentence in [(rewrite, 'We take the train.'), (original, 'We leave tomorrow.'), (third, 'We leave on Friday.')]:
+                out, code = nx.shadow(c, 1, data)
+                self.assertEqual(code, 200, out)
+                self.assertEqual(out['result']['sentence'], sentence)
+                self.assertEqual(local.call_args.args[1], sentence)
+                self.assertIn(sentence, str(model.call_args))
+            for data in (original, rewrite, third):
+                self.assertTrue(nx.shadow(c, 1, data)[0]['replayed'])
+            self.assertEqual(nx.shadow(c, 1, dict(original, request_id=rewrite['request_id']))[1], 409)
+            self.assertEqual(nx.shadow(c, 1, dict(original, i=2))[1], 400)
+            for bad in (dict(rewrite, variant_level='A1'), dict(rewrite, shadow_version=m['shadow_version']),
+                        {k: v for k, v in original.items() if k != 'shadow_version'}):
+                self.assertEqual(nx.shadow(c, 1, bad)[1], 409)
+            c.execute('UPDATE lab_packs SET owner=2 WHERE id=?', (pid,))
+            self.assertEqual(nx.shadow(c, 1, rewrite)[1], 404)
+            c.execute('UPDATE lab_packs SET owner=NULL WHERE id=?', (pid,))
+            c.execute("UPDATE next_variants SET body='New sentence.' WHERE pack=?", (pid,))
+            stale, status = nx.shadow(c, 1, dict(rewrite, request_id='shadow-expired-01'))
+            self.assertEqual((status, stale['code']), (409, 'shadow_version'))
+            c.execute('DELETE FROM next_variants WHERE pack=?', (pid,))
+            self.assertEqual(nx.shadow(c, 1, rewrite)[1], 409)
+            self.assertEqual((local.call_count, model.call_count, ai_quota.used(c, 1) - before), (3, 3, 3))
+        self.assertEqual(self.items(kind='shadow', pack=pid)['total'], 2)
+        for data, sentences in [(rewrite, ['We take the train.', 'We leave on Friday.']), (original, ['We leave tomorrow.'])]:
+            group = self.items(kind='shadow', pack=pid, shadow_version=data['shadow_version'])
+            self.assertEqual(group['total'], 1)
+            rid = hs.record_id(c, 1, request_id=data['request_id'])
+            self.assertEqual(group['items'][0]['id'], rid)
+            self.assertEqual([x['sentence'] for x in hs.one(c, 1, rid)[0]['items']], sentences)
+        self.assertEqual(hs.delete(c, 1, {'id': rid, 'mistakes': False})[1], 200)
+        self.assertEqual(self.items(kind='shadow', pack=pid)['total'], 1)
+        self.assertEqual(len(hs.one(c, 1, hs.record_id(c, 1, request_id=third['request_id']))[0]['items']), 2)
+
     def test_shadowing_is_one_record_per_text_and_day(self):  # step 4 (B9's step4.md)
         pid = nx.home(self.c, 1, 'B1')['today'][0]['id']
         import re

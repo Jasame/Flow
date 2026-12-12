@@ -141,10 +141,14 @@ class UndoTests(unittest.TestCase):
 class PageTests(unittest.TestCase):
     def test_rating_keeps_its_identity_and_original_owner_on_retry(self):
         rate = JS.split('async function rate(r, ms)', 1)[1].split('async function known()', 1)[0]
-        send = rate.index("await api('/api/next/review', body)")
+        send = rate.index("await saveLearningAction(owner, '/api/next/review', body,")
         self.assertLess(rate.index('const owner = snapOwner()'), send)
         self.assertLess(rate.index("operation_id: rid('review')"), send)
-        self.assertIn("OUTBOX.push({ path: '/api/next/review', body }, owner)", rate)
+        helper = JS.split('async function saveLearningAction(', 1)[1].split('async function reviewView', 1)[0]
+        self.assertIn('while (owner === snapOwner())', helper)
+        self.assertIn('await api(path, body)', helper)
+        self.assertIn('if (OUTBOX.push({ path, body }, owner))', helper)
+        self.assertLess(rate.index('if (!saved || owner !== snapOwner()) return'), rate.index('tally[r]++'))
         self.assertIn("operation_id: u.body.operation_id", rate)
 
     def test_offline_undo_when_a_second_tab_already_sent_or_is_sending_the_rating(self):

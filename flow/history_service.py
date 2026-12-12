@@ -42,6 +42,17 @@ def _daily(col, kind, rows=False):
     return has(DAILY[kind]) + ' IS NOT NULL' + (' AND ' + has('heard_nothing') + ' IS NULL' if kind == 'next-two-check' and not rows else '')
 
 
+def _shadow_key(col):
+    # Unversioned legacy readings stay together, separate from every known revision.
+    return "COALESCE(CASE WHEN json_valid(%s) THEN json_extract(%s,'$.shadow_version') END,'')" % (col, col)
+
+
+def _revision(row):
+    if row['kind'] != 'next-shadow':
+        return '', ()
+    return ' AND ' + _shadow_key('result') + '=?', (_load(row['result']).get('shadow_version') or '',)
+
+
 # The row that is the record: a dialog's end has a summary, IELTS's feedback the four criteria; every row of the others.
 # CASE first, so a row that is not JSON is never read as JSON.
 _JSON = "CASE WHEN json_valid(result) THEN json_type(result,'$.%s') END IS NOT NULL"
@@ -49,9 +60,11 @@ RECORD = ("(kind IN ('next-retell','next-essay','next-translate','next-rewrite',
           " OR (kind='next-dialog' AND " + _JSON % 'summary' + ")"
           " OR (kind='next-ielts' AND " + _JSON % 'criteria' + ")"
           + ''.join(" OR (kind='%s' AND %s AND id=(SELECT MAX(g.id) FROM lab_jobs g WHERE g.user_id=lab_jobs.user_id"
-                    " AND g.kind='%s' AND g.pack=lab_jobs.pack AND g.status='complete' AND %s"
+                    " AND g.kind='%s' AND g.pack=lab_jobs.pack AND g.status='complete' AND %s%s"
                     " AND date(g.created+28800,'unixepoch')=date(lab_jobs.created+28800,'unixepoch')))"
-                    % (k, _daily('result', k), k, _daily('g.result', k)) for k in DAILY)
+                    % (k, _daily('result', k), k, _daily('g.result', k),
+                       ' AND ' + _shadow_key('g.result') + '=' + _shadow_key('lab_jobs.result') if k == 'next-shadow' else '')
+                    for k in DAILY)
           + ")")
 DAY_SQL = "date(created+28800,'unixepoch')"  # the Beijing day of a row
 TYPE_SQL = {'speaking': "(kind IN ('next-dialog','next-ielts','next-shadow','next-say') OR (kind IN ('next-retell','next-two-check') AND skill='speaking'))",
@@ -370,10 +383,11 @@ def _rounds(c, uid, row):
     most the lines a round can have; an opening is where a dialog starts. Nothing else ties them together (no shared id)."""
     kind, pack = row['kind'], row['pack'] or ''
     if kind in DAILY:  # 跟读, 单词读音: the day's other rows of this text (with what was practised kept)
+        revision, args = _revision(row)
         return [(x, _load(x['result'])) for x in c.execute(
             "SELECT id, request_id, result, created FROM lab_jobs WHERE user_id=? AND kind=? AND pack=? AND status='complete' "
-            "AND id!=? AND " + DAY_SQL + "=date(?+28800,'unixepoch') AND " + _daily('result', kind, rows=True) + " ORDER BY created, id",
-            (uid, kind, pack, row['id'], row['created']))]
+            "AND id!=? AND " + DAY_SQL + "=date(?+28800,'unixepoch') AND " + _daily('result', kind, rows=True) + revision + " ORDER BY created, id",
+            (uid, kind, pack, row['id'], row['created'], *args))]
     if kind == 'next-dialog':
         most = __import__('output_service').DIALOG_LINES
     elif kind == 'next-ielts' and pack.startswith('ielts-p1-'):
@@ -436,13 +450,16 @@ def _job_item(c, uid, row, cache, r=None, rounds=None):
                 'note': '', 'round': None, 'open': '', 'items': items}
     if kind == 'shadow':
         items = _shadow_items(rounds + [(row, r)])
+        label = _label(kind, row['pack'])
+        if r.get('variant_level'):
+            label += ' · ' + ui_lang.L('改写 ', 'Rewrite ') + r['variant_level']
         scored = [it['score'] for it in items if it['score'] is not None]
         missed = {w for it in items for w in it['missed']}
         note = ui_lang.L('读了 %d 句' % len(items), '%d sentence%s' % (len(items), '' if len(items) == 1 else 's')) + ' · ' + (
             ui_lang.L('%d 个词没读准' % len(missed), '%d word%s to work on' % (len(missed), '' if len(missed) == 1 else 's')) if missed
             else ui_lang.L('都读准了', 'All clear'))
         return {'id': 'j%d' % row['id'], 'kind': kind, 'type': 'speaking', 'title': _title(c, uid, row['pack'] or '', cache),
-                'label': _label(kind, row['pack']), 'at': int(row['created']), 'day': _day(row['created']),
+                'label': label, 'at': int(row['created']), 'day': _day(row['created']),
                 'score': ui_lang.L('平均 %d 分' % round(sum(scored) / len(scored)), 'avg %d' % round(sum(scored) / len(scored))) if scored else '',
                 'note': note, 'round': None, 'open': '', 'items': items}
     typ = 'speaking' if kind in ('dialog', 'ielts') or (kind == 'retell' and row['skill'] == 'speaking') else \
@@ -502,11 +519,13 @@ def _sources(typ, kind):
     return ('job', 'assess', 'exam')
 
 
-def _where(src, uid, typ, kind, pack, before):
+def _where(src, uid, typ, kind, pack, before, version):
     if src == 'job':
         w, a = ["user_id=?", "status='complete'", RECORD], [uid]
         if kind:
             w.append('kind=?'); a.append(JOB_OF[kind])
+        if kind == 'shadow' and version:
+            w.append(_shadow_key('result') + '=?'); a.append(version)
         if typ:
             w.append(TYPE_SQL[typ])
         col = 'pack'
@@ -540,10 +559,10 @@ def listing(c, uid, q):
     for src in _sources(typ, kind):
         if not _table(c, TABLE[src]):
             continue
-        w, a = _where(src, uid, typ, kind, pack, before)
+        w, a = _where(src, uid, typ, kind, pack, before, one('shadow_version'))
         rows += [(r['created'], src, r) for r in c.execute('SELECT %s FROM %s WHERE %s ORDER BY created DESC, id DESC LIMIT ?'
                                                            % (COLS[src], TABLE[src], w), (*a, limit + 1))]
-        w, a = _where(src, uid, typ, kind, pack, None)
+        w, a = _where(src, uid, typ, kind, pack, None, one('shadow_version'))
         n = c.execute('SELECT COUNT(*) n, MAX(created) m FROM %s WHERE %s' % (TABLE[src], w), a).fetchone()
         total += n['n']
         last = n['m'] if n['m'] is not None and (last is None or n['m'] > last) else last
@@ -844,15 +863,16 @@ def record_id(c, uid, rid='', request_id=''):
         return str(rid)
     if not request_id:
         return ''
-    row = c.execute("SELECT id, kind, pack, created FROM lab_jobs WHERE user_id=? AND request_id=? AND status='complete'",
+    row = c.execute("SELECT id, kind, pack, created, result FROM lab_jobs WHERE user_id=? AND request_id=? AND status='complete'",
                     (uid, str(request_id)[:120])).fetchone()
     if not row:
         return ''
     if _job(c, uid, 'j%d' % row['id']):
         return 'j%d' % row['id']
     if row['kind'] in DAILY:
+        revision, args = _revision(row)
         rec = c.execute("SELECT id FROM lab_jobs WHERE user_id=? AND kind=? AND pack IS ? AND status='complete' AND " + DAY_SQL +
-                        "=date(?+28800,'unixepoch') AND " + RECORD, (uid, row['kind'], row['pack'], row['created'])).fetchone()
+                        "=date(?+28800,'unixepoch') AND " + RECORD + revision, (uid, row['kind'], row['pack'], row['created'], *args)).fetchone()
         return 'j%d' % rec['id'] if rec else ''
     return ''
 

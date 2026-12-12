@@ -25,6 +25,8 @@ likes and later from the offline queue: the larger figure stands, so a report se
 (heard_prune), cleared by the learner at any time (heard_clear), in 导出我的数据 and gone with the account (account_data covers every table with user_id).
 """
 import datetime
+import hashlib
+import json
 import re
 import time
 
@@ -102,22 +104,44 @@ def today(c, uid, start):
 
 
 def record(c, uid, data, now=None):
-    """POST /api/next/relisten {pack, understood 0–3}: one listen, and when the text comes back."""
+    """POST /api/next/relisten {pack, understood 0–3, operation_id?}: one listen, and when the text comes back."""
     import next_service as nx
     now = now or time.time()
     pack, understood = str(data.get('pack', ''))[:120], data.get('understood')
     if type(understood) is not int or not 0 <= understood <= 3:
         return {'error': '听懂了多少？选一项就好'}, 400
+    op = data.get('operation_id')
+    if 'operation_id' in data:
+        from vocab_service import _valid_review_id
+        if not _valid_review_id(op):
+            return {'error': '保存标识不正确'}, 400
+        # A slash cannot occur in a card operation ID. Keep neither the client ID nor the pack in the receipt.
+        key = 'relisten/' + hashlib.sha256(f'{uid}:{op}'.encode()).hexdigest()
+        fingerprint = hashlib.sha256(json.dumps([uid, op, pack, understood]).encode()).hexdigest()
     if not nx._pack_row(c, uid, pack):
         return {'error': '材料不存在'}, 404
-    again = c.execute('SELECT id FROM next_relisten WHERE user_id=? AND pack=? AND created>? ORDER BY created DESC LIMIT 1', (uid, pack, now - SAME_VISIT)).fetchone()
-    if again:  # changed their mind on the same visit: the latest answer stands
-        c.execute('UPDATE next_relisten SET understood=? WHERE id=?', (understood, again[0]))
-    else:
-        c.execute('INSERT INTO next_relisten(user_id, pack, understood, created) VALUES(?,?,?,?)', (uid, pack, understood, now))
-    c.commit()
+    with c:
+        if not c.in_transaction:
+            c.execute('BEGIN IMMEDIATE')
+        replay = c.execute('SELECT fingerprint FROM next_review_operations WHERE user_id=? AND operation_id=?',
+                           (uid, key)).fetchone() if op else None
+        if replay and replay[0] != fingerprint:
+            return {'error': '保存标识已用于其他内容'}, 409
+        if not replay:
+            again = c.execute('SELECT id FROM next_relisten WHERE user_id=? AND pack=? AND created>? ORDER BY created DESC LIMIT 1',
+                              (uid, pack, now - SAME_VISIT)).fetchone()
+            if again:  # a new choice on the same visit replaces the previous one
+                c.execute('UPDATE next_relisten SET understood=? WHERE id=?', (understood, again[0]))
+            else:
+                c.execute('INSERT INTO next_relisten(user_id, pack, understood, created) VALUES(?,?,?,?)', (uid, pack, understood, now))
+            if op:
+                c.execute('INSERT INTO next_review_operations(user_id,operation_id,fingerprint) VALUES(?,?,?)',
+                          (uid, key, fingerprint))
     first = _studied(c, uid).get(pack, now)
-    when, good = next_time(first, _listens(c, uid, pack).get(pack, []))
+    listens = _listens(c, uid, pack).get(pack, [])
+    when, good = next_time(first, listens)
+    if replay and listens:  # a later correction may already have superseded this answer
+        understood = listens[-1][0]
     return {'ok': True, 'label': LABELS[understood], 'known': when is None, 'good': good,
             'next_days': None if when is None else max(1, round((when - now) / 86400))}, 200
 

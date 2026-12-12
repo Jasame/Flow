@@ -60,6 +60,7 @@ class LineTests(Db):
             t = dl.today(c, None, 'B1', ODD)
             self.assertEqual((t['kind'], t['label'], t['level']), ('text', '语流文章', 'B1'))
             p = json.loads(c.execute('SELECT content FROM lab_packs WHERE id=?', (t['pack'],)).fetchone()[0])
+            self.assertEqual(t['shadow_version'], nx._shadow_version(p['body']))
             self.assertTrue(nx.featured(p) and not p.get('series'))
             self.assertEqual(nx.sentences(p['body'])[t['i']], t['en'])  # the text's own sentence, word for word
             self.assertIn(t['expression'].lower(), t['en'].lower())

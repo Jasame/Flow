@@ -1,0 +1,142 @@
+"""Isolated Chrome regression for learning actions. Run with Python + Playwright + Chrome."""
+from pathlib import Path
+from contextlib import contextmanager
+from quiet import silent
+import unittest
+from playwright.sync_api import sync_playwright
+
+SRC = Path(__file__).resolve().parents[1] / 'flow/public/src/next'
+
+
+def section(name, start, end):
+    text = (SRC / (name + '.js')).read_text()
+    pos = text.index(start)
+    return text[pos:text.index(end, pos)]
+
+
+review = '60-review'
+helper = 'async function saveLearningAction'
+script = """
+const view = document.body, pane = document.querySelector('#pane'), st = {blind:true};
+let owner = 'a', studyOwner = owner, marked = 0, online = false, denied = true, seq = 0;
+const snapOwner = () => owner, rid = s => s + ++seq, id = 'pack', esc = String;
+const zhEn = (zh,en) => en, toast = () => {}, markStep = () => marked++;
+const m = {questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:1};
+const STUDY_TABLET = {addEventListener(_,f){window.layout=f}}, lines=()=>[], studySide=()=>{};
+const calls = [], store = new Map(), load = k => JSON.parse(store.get(k)||'null');
+const save = (k,v) => {if (!denied) store.set(k,JSON.stringify(v))};
+async function api(path,body) {
+  calls.push(structuredClone({owner,path,body}));
+  if (window.pause) await new Promise(resolve => window.resume = resolve);
+  if (!online) throw {network:true};
+  return {card:{state:'review'},correct:true,answer:1,label:'ok',known:true};
+}
+const shownMode='recognize';
+let peek, left, undo, i=0, spent=0, doneN=0;
+const c={id:1,mode:'recognize',state:'review'}, other=true, doneIds=new Set(), missed=new Map();
+const tally={good:0}, tipSeen=()=>{}, keys=()=>{}, badge=()=>{}, haptic=()=>{}, ask=()=>{}, REDUCED=true;
+""" + section('01-audio-offline','const OUTBOX =','\n  };') + '\n};\n' + (
+    section(review,'const selfRated =','const OUTCOME =') + section(review,helper,'async function reviewView') if helper in (SRC/'60-review.js').read_text() else ''
+) + section('21-study-listen','const RELISTEN =','// 先盲听') + (SRC/'23-study-check.js').read_text() + section(
+    review,'const reviewOwner = snapOwner()','// 撤销: the latest') + """
+window.start = kind => {
+  if(kind==='check') check();
+  if(kind==='relisten'){pane.innerHTML=relistenHTML();bindRelisten()}
+  if(kind==='review') pane.innerHTML='<div class="review"><div class="ractions"><button onclick="rate(\\'good\\',100)">rate</button></div></div>';
+};
+window.state = () => [Number(!!st.relistened)+marked+doneN, calls, OUTBOX.list('a'), OUTBOX.list('b')];
+"""
+selectors = {'check':'[data-o="1"]','relisten':'[data-und="2"]','review':'.ractions button'}
+
+
+@contextmanager
+def browser_session():
+    with sync_playwright() as pw:
+        silent(pw)
+        browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
+        try:
+            yield browser
+        finally:
+            browser.close()
+
+
+class LearningQueue(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.browser = cls.enterClassContext(browser_session())
+
+    def scenario(self, kind, mode):
+        page = self.browser.new_page(viewport={'width':340,'height':540}, has_touch=True)
+        self.addCleanup(page.close)
+        page.route('**/*', lambda route: route.abort())
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.set_content('<div class="study-head" data-at="check"></div><div id="pane"></div>')
+        page.add_style_tag(content='\n'.join(css.read_text() for css in sorted(SRC.glob('*.css'))))
+        page.add_script_tag(content=script)
+        run = page.evaluate
+        run('start', kind)
+        if mode == 'during':
+            run('window.pause=true')
+        if mode == 'stale':
+            run("owner='b';denied=false")
+        if mode == 'guest':
+            run("owner=studyOwner='guest'")
+        if mode == 'no-key':
+            run('delete m.answers')
+        page.locator(selectors[kind]).tap()
+        if mode in ('guest','no-key','stale'):
+            self.assertFalse(errors, errors)
+            self.assertEqual(run('state().map(x=>x.length??x)'), [int(mode=='guest'),int(mode!='stale'),0,0])
+            return
+        if mode == 'during':
+            run("owner='b';denied=false;resume()")
+            self.assertEqual(run('state().map(x=>x.length??x)'), [0,1,0,0])
+            return
+        self.assertFalse(errors, errors)
+        self.assertEqual(run('state()[0]'), 0)
+        retry = page.locator('[data-save-retry]')
+        self.assertTrue(retry.is_visible())
+        self.assertGreaterEqual(retry.bounding_box()['height'], 44)
+        self.assertEqual(retry.inner_text().lower(), 'retry saving')
+        self.assertTrue(run("document.activeElement.matches('[data-save-retry]')"))
+        if kind == 'check':
+            run('layout()')
+        if kind == 'relisten':
+            run('pane.innerHTML=relistenHTML();bindRelisten()')
+        if mode == 'switch':
+            run("owner='b';denied=false")
+            retry.tap()
+            self.assertEqual(run('state().map(x=>x.length??x)'), [0,1,0,0])
+            return
+        retry.press('Enter')
+        self.assertEqual(run('state()[0]'), 0)
+        run("window.pause=true;denied=false;online="+str(mode=='online').lower())
+        retry.tap()
+        retry.evaluate('b=>b.click()')
+        run('resume()')
+        if kind == 'review':
+            run("document.querySelector('.ractions button').click()")
+        done, calls, queue, foreign = run('state()')
+        self.assertFalse(errors, errors)
+        self.assertEqual(done, 1)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls, [calls[0]]*3)
+        body = calls[0]['body']
+        self.assertTrue(body.get('operation_id') or body.get('round_id'))
+        self.assertEqual(queue, [] if mode=='online' else [{'path':'/api/next/'+kind,'body':body}])
+        self.assertFalse(foreign)
+        self.assertEqual(retry.count(), 0)
+
+    def test_actions(self):
+        for kind in selectors:
+            modes = ['queue','online','switch','during','stale']
+            if kind == 'check':
+                modes.extend(['guest','no-key'])
+            for mode in modes:
+                with self.subTest(kind=kind, mode=mode):
+                    self.scenario(kind, mode)
+
+
+if __name__ == '__main__':
+    unittest.main()

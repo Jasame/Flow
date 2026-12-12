@@ -31,10 +31,10 @@
     return by.map(g => `<p class="hist-day">${histDate(g.day)}</p><div class="hist-list">${g.items.map(x => histRow(x, true)).join('')}</div>`).join('');
   };
   // 「之前练过」 under a practice page's main button: nothing until the learner has practised this before (能点的才有内容)
-  async function historyFold(host, kind, pack) {
+  async function historyFold(host, kind, pack, version) {
     if (!S.user || !host) return;
     let r;
-    try { r = await api(`/api/next/history?kind=${encodeURIComponent(kind)}&pack=${encodeURIComponent(pack)}&limit=3`); } catch (e) { return; }
+    try { r = await api(`/api/next/history?kind=${encodeURIComponent(kind)}&pack=${encodeURIComponent(pack)}&limit=3${version ? `&shadow_version=${encodeURIComponent(version)}` : ''}`); } catch (e) { return; }
     if (!r || !r.total || !r.items.length || !host.isConnected) return;
     host.innerHTML = `<details class="hist-fold"><summary data-tap="history-fold"><span>之前练过</span><span class="r">${r.total} 次 · 最近 ${histDate(r.items[0].day)}</span>${HIST_DOWN}</summary>
       <div class="hist-list">${r.items.map(x => histRow(x)).join('')}${r.total > r.items.length ? `<a class="hist-more" href="#/history">全部 ${r.total} 次 ${HIST_GO}</a>` : ''}</div></details>`;
@@ -287,7 +287,7 @@
     const missed = r.fixes ? r.fixes.total : 0;
     if (read.length) said.splice(0, said.length, ...read.map(it => it.heard).filter(Boolean));
     const iw = r.kind === 'write' && /^ielts[12]$/.test(x.type || '');  // 雅思写作练习 (49-write-ielts.js): its own result, and back to its own question
-    const again = r.kind === 'shadow' && /\/listen$/.test(r.again || '') ? r.again + '/shadow'  // straight to the 跟读 tab (21-study-listen.js)
+    const again = r.kind === 'shadow' && /\/listen$/.test(r.again || '') ? r.again + '/shadow/' + encodeURIComponent(x.shadow_version || 'original')  // straight to the 跟读 tab (21-study-listen.js)
       : iw && x.prompt && r.again ? '#/write/ielts/' + encodeURIComponent(x.prompt) : r.again;
     const head = `<div><a class="link small hit44" href="#/history">← 练习记录</a></div>
       <div class="hist-head"><span class="kicker"><span>${esc(r.label)}${r.title ? ' · ' + esc(r.title) : ''}</span>${r.round ? ` <span>· 第 ${r.round} 次</span>` : ''}</span><h1 class="h1">${histDate(r.day)}的练习</h1>${aiMark('这是当时的反馈，仅供参考')}</div>`;
