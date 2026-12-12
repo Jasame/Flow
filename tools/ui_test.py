@@ -2340,12 +2340,50 @@ QR_READ = """async sel => { if (!('BarcodeDetector' in window)) return null;
   const f = await new BarcodeDetector({ formats: ['qr_code'] }).detect(document.querySelector(sel)); return f.map(x => x.rawValue); }"""
 
 
+def translation_versions(browser):
+    ctx = browser.new_context(**DEVICES['phone'], locale='zh-CN', service_workers='block')
+    ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['exam']['token'], 'url': BASE}])
+    pg = ctx.new_page()
+    old = ['Many families spend their holidays travelling to the mountains together.', 'The old town is close enough to reach by bus.']
+    new = ['They all went for a long walk in the mountains.', 'A small town stands on the other side of the hill.']
+
+    def material(route):
+        response = route.fetch()
+        body = response.json()
+        body.update(original=old, sentences=new, variant={'level': 'B1', 'notes': [], 'sentences': new}, dictation_index=1)
+        route.fulfill(response=response, json=body)
+
+    pg.route('**/api/next/material?id=' + PID + '*', material)
+    pg.add_init_script("""localStorage.setItem('flow-next-trans-dir', JSON.stringify('en2zh'))""")
+    page = f'#/m/{PID}/output/translate'
+    pg.goto(BASE + '/' + page, wait_until='networkidle')
+    pg.wait_for_selector('#trSrc')
+    check('learner', 'Translation starts on the first suitable rewrite sentence', pg.text_content('#trSrc') == new[0])
+    pg.click('#trNext')
+    pg.fill('#trIn', '改写版草稿')
+    go(pg, f'#/m/{PID}/read')
+    pg.click('[data-ver="o"]')
+    go(pg, page)
+    pg.wait_for_selector('#trSrc')
+    check('learner', 'The original uses its own index and draft', pg.text_content('#trSrc') == old[1] and not pg.input_value('#trIn'))
+    go(pg, f'#/m/{PID}/read')
+    pg.click('[data-ver="v"]')
+    go(pg, page)
+    pg.route('**/api/next/translate/source', lambda route: route.fulfill(json={'zh': '他们在山里散了很久的步。'}))
+    with pg.expect_request('**/api/next/translate/source') as request:
+        pg.click('[data-dir="zh2en"]')
+    data = request.value.post_data_json
+    check('learner', 'Translation requests the rewrite by level and sentence', data.get('variant_level') == 'B1' and data['i'] == 0)
+    ctx.close()
+
+
 def learner_run(pw):
     dev = 'learner'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv)
     phone = dict(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, accept_downloads=True)
     closing = "document.querySelector('#sheet [data-close]').click()"
     try:
+        translation_versions(browser)
         ctx = browser.new_context(**phone)
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['exam']['token'], 'url': BASE}])
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))

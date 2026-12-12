@@ -555,16 +555,29 @@ def essay(c, uid, data):
 
 # ---------- translation ----------
 
+def _translation_material(c, uid, data):
+    """Read the same version that supplied the sentence index, never a client-supplied sentence."""
+    p, level = _material(c, uid, data)
+    if not p or 'variant_level' not in data:
+        return p, level
+    if data['variant_level'] != level or level == nx.cefr(p):
+        return None, None
+    row = c.execute('SELECT body FROM next_variants WHERE pack=? AND level=?', (p['id'], level)).fetchone()
+    if not row:
+        return None, None
+    return {**p, 'body': row['body'], 'cefr': level}, level
+
+
 def _sentence(p, i):
     sents = nx.sentences(p['body'])
-    if not isinstance(i, int) or not 0 <= i < len(sents):
+    if type(i) is not int or not 0 <= i < len(sents):
         return None
-    return re.sub(r'^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s+', '', sents[i])
+    return re.sub(r'^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+', '', sents[i])
 
 
 def translate_source(c, uid, data):
     """The Chinese of one sentence, for Chinese → English practice. One AI call per sentence, cached for everyone."""
-    p, level = _material(c, uid, data)
+    p, level = _translation_material(c, uid, data)
     if not p:
         return {'error': '材料不存在'}, 404
     refused = __import__('privacy_service').own_text_refused(c, uid, nx._pack_row(c, uid, p['id']))  # their own article
@@ -588,7 +601,7 @@ def translate_source(c, uid, data):
 
 
 def translate(c, uid, data):
-    p, level = _material(c, uid, data)
+    p, level = _translation_material(c, uid, data)
     if not p:
         return {'error': '材料不存在'}, 404
     en = _sentence(p, data.get('i'))

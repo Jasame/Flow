@@ -117,6 +117,24 @@ class LearnerModelTests(unittest.TestCase):
         self.assertEqual(skills, {'writing', 'speaking', 'translation'})
         self.assertGreaterEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake' AND kind='fix'").fetchone()[0], 2)
 
+    def test_translation_uses_the_version_on_screen_for_source_and_grading(self):
+        pid = 'v5-campus-b1-a-new-term-1'
+        en = 'The new semester starts next week at our local university.'
+        req = {'pack': pid, 'i': 0, 'variant_level': 'B2'}
+        self.assertEqual(out.translate_source(self.c, 1, req)[1], 404)
+        self.c.execute("INSERT INTO next_variants VALUES(?, ?, ?, '[]', ?)", (pid, 'B2', 'A: ' + en, time.time()))
+        self.c.commit()
+        self.assertEqual(out.translate_source(self.c, 1, dict(req, variant_level='C1'))[1], 404)
+        with ai({'zh': '新学期下周开始。'}):
+            self.assertEqual(out.translate_source(self.c, 1, dict(req, request_id=self.rid()))[1], 200)
+        self.assertEqual(self.c.execute('SELECT sentence FROM next_translations WHERE pack=?', (pid,)).fetchone()[0], en)
+        with ai({'score': 0.8, 'accuracy': '基本准确', 'fluency': '自然', 'fixes': [], 'reference': en}):
+            result, status = out.translate(self.c, 1, dict(req, direction='zh2en', text=en, request_id=self.rid()))
+        self.assertEqual(status, 200)
+        self.assertEqual(result['result']['original'], en)
+        original = {'pack': pid, 'i': 0, 'direction': 'zh2en', 'text': en, 'request_id': self.rid()}
+        self.assertEqual(out.translate(self.c, 1, original)[1], 400)  # no translation cached for the original
+
     def test_pronunciation_sets_and_say(self):
         self.assertGreaterEqual(len(sounds.listing()['sets']), 10)
         self.assertIn('/θ/', sounds.focus_of('think'))
