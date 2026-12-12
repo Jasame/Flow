@@ -295,3 +295,34 @@ test('deleting an account clears its unpinned legacy queue, never another accoun
     assert.equal(e.q.list('u2').length, 0);
   }
 });
+
+test('weekly report and shared image qualify the stability count in both languages', async () => {
+  const src = readFileSync(new URL('../flow/public/src/next/73-report.js', import.meta.url), 'utf8');
+  for (const en of [false, true]) for (const mastered of [0, 1, 123456]) {
+    const r = { mastered, days: 1, minutes: 10, materials: 2, learned: 3, outputs: 4, skills: [], watch: [] };
+    const lines = [], view = {}, empty = () => '';
+    const g = { fillRect() {}, fillText: (s, x, y, max) => lines.push({ s, x, y, max }) };
+    const ctx = {
+      S: { user: {} }, view, api: async () => r, uiLang: () => en ? 'en' : 'zh',
+      zhEn: (zh, english) => en ? english : zh, qty: (n, zh, unit) => n + ' ' + unit,
+      dayMonth: empty, esc: empty, requestAnimationFrame: empty, historyWeekRow: empty, fiTile: empty,
+      brandFoot: empty, habitNote: empty, document: { getElementById: () => ({}),
+        createElement: () => ({ getContext: () => g, toDataURL: empty }) },
+    };
+    vm.runInNewContext(src, ctx);
+    await ctx.reportView();
+    ctx.shareImage(r);
+    const hero = view.innerHTML.split('</section>')[0];
+    for (const text of [hero, lines.map(l => l.s).join(' ')]) {
+      assert.doesNotMatch(text, /长期记忆|记牢|long-term memory|mastered/i);
+      assert.match(text, en ? /≥21 days/ : /≥21 天/);
+      assert.match(text, en ? /estimated memory stability/i : /算法估计/);
+      assert.match(text, en ? /older words/ : /旧词/);
+    }
+    assert.ok(hero.includes(String(mastered)));
+    const cell = lines.filter(l => l.x === 430 && l.y >= 540 && l.y < 730);
+    assert.equal(cell[0].s, String(mastered));
+    assert.ok(cell.length === 2 && cell.every(l => l.max <= 240));
+    assert.equal(lines.filter(l => l.y > 730 && l.y < 830 && l.max <= 920).length, 2);
+  }
+});
