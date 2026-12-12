@@ -1,5 +1,5 @@
 //! macOS: UNUserNotificationCenter. Works only from the bundled 语流.app (not `cargo run`): outside a bundle
-//! there is no notification center, and every call here quietly does nothing.
+//! there is no notification center, and scheduling reports an error.
 
 use super::{route_of, silent, Permission};
 use crate::schedule::Planned;
@@ -217,19 +217,37 @@ pub fn clear_shown() {
 }
 
 pub fn schedule(items: &[Planned], _scheme: &str) -> Result<usize, String> {
-    let Some(c) = center() else { return Ok(0) };
+    let c = center().ok_or("notification center unavailable")?;
     c.removeAllPendingNotificationRequests();
+    let (tx, rx) = mpsc::channel();
     for p in items {
         let id = p.id.clone();
+        let tx = tx.clone();
         let done = RcBlock::new(move |e: *mut NSError| {
-            if let Some(e) = unsafe { e.as_ref() } {
-                log::warn!("{id} not scheduled: {}", e.localizedDescription());
-            }
+            let error = unsafe { e.as_ref() }
+                .map(|e| format!("{id} not scheduled: {}", e.localizedDescription()));
+            let _ = tx.send(error);
         });
         c.addNotificationRequest_withCompletionHandler(
             &request(&p.id, &p.title, &p.body, Some(p.at)),
             Some(&done),
         );
+    }
+    // Wait on the blocking worker with one deadline for the entire batch.
+    drop(tx);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut failure = None;
+    for _ in items {
+        let timeout = deadline.saturating_duration_since(std::time::Instant::now());
+        if let Some(error) = rx
+            .recv_timeout(timeout)
+            .map_err(|_| "notification confirmation timeout")?
+        {
+            failure = Some(error);
+        }
+    }
+    if let Some(error) = failure {
+        return Err(error);
     }
     Ok(items.len())
 }

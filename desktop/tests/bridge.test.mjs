@@ -6,20 +6,21 @@ import vm from 'node:vm';
 const script = readFileSync(new URL('../src-tauri/src/bridge.js', import.meta.url),'utf8')
   .replace('__FLOW_ORIGIN__','"site"').replace(/__FLOW_\w+__/g,'false');
 
-function bridge(due, vocab) {
+function bridge(due, vocab, accepted = true) {
   const plans = [];
   let periodic;
+  const timers = [];
   const window = {__TAURI_INTERNALS__:{invoke:async (name,args)=>{
     if (name === 'notify_due') return due;
     if (name === 'notify_plan') plans.push(args.v.hour);
-    return {ok:true,planned:plans.length};
+    return {ok:accepted,planned:plans.length};
   }}};
   vm.runInNewContext(script,{
     window,location:{origin:'site'},document:{addEventListener(){}},navigator:{},HTMLMediaElement:class{},
-    addEventListener(){},setInterval(f){periodic=f;},
+    addEventListener(){},setTimeout(f,ms){timers.push({f,ms});},setInterval(f){periodic=f;},
     fetch:async path=>path.endsWith('vocab') ? {ok:true,json:vocab} : {ok:false},
   });
-  return {periodic,plans,sync:()=>window.FlowApp.notify.sync({hour:19})};
+  return {periodic,plans,timers,sync:()=>window.FlowApp.notify.sync({hour:19})};
 }
 
 test('an explicit sync survives a simultaneous skipped background check', async()=>{
@@ -49,4 +50,15 @@ test('changing the hour while fetching triggers a second fresh fetch',async()=>{
   await before;
   assert.equal((await after).planned,2);
   assert.deepEqual(plans,[8,19]);
+});
+
+test('a rejected schedule retries once and checks whether it is still due',async()=>{
+  for (const due of [false,true]) {
+    const {timers,sync,plans} = bridge(due,async()=>({hour:19}),false);
+    assert.equal((await sync()).ok,false);
+    assert.equal(timers[0].ms,60000);
+    await timers[0].f();
+    assert.equal(timers.length,1);
+    assert.equal(plans.length,due ? 2 : 1);
+  }
 });

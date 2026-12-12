@@ -118,17 +118,17 @@
   let forceQueued = false;
   // A change made after a fetch started needs fresh counts. Coalesce callers
   // waiting for the same follow-up, including when notify_due is still pending.
-  const replan = force => {
+  const replan = (force, retry = true) => {
     if (planning && (!force || forceQueued)) return planning;
     if (planning) forceQueued = true;
     const next = (planning || Promise.resolve()).then(() => {
       if (force) forceQueued = false;
-      return fetchPlan(force);
+      return fetchPlan(force, retry);
     }).finally(() => { if (planning === next) planning = null; });
     planning = next;
     return next;
   };
-  const fetchPlan = async force => {
+  const fetchPlan = async (force, retry) => {
     try {
       if (!force && !(await invoke('notify_due'))) return { ok: true, planned: 0, why: 'off' };
       const r = await fetch('/api/next/vocab', { credentials: 'same-origin' });
@@ -148,7 +148,11 @@
         const m = await fetch('/api/next/remind', { credentials: 'same-origin' });
         if (m.ok) v.remind = await m.json();
       } catch (e) { /* offline: no today reminder */ }
-      return await invoke('notify_plan', { v });
+      const result = await invoke('notify_plan', { v });
+      // Retry a rejected or partial write once. Rechecking notify_due means a
+      // successful intervening sync or a disabled switch cancels this retry.
+      if (!result.ok && retry) setTimeout(() => replan(false, false), 60000);
+      return result;
     } catch (e) {
       return { ok: false, planned: 0, why: 'offline' };  // the ones already planned stay
     }
