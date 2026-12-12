@@ -652,6 +652,7 @@
       main.innerHTML =
         '<div class="head-row"><div><h1>AI 额度</h1><p class="muted">列出近 30 天 AI 次数和今日朗读字符数各前 200 名，以及单独设置过额度的账号。点账号调整额度，其他账号可到<a href="#learners">学员列表</a>搜索。AI 次数默认上限：' + (d.usual ? '每人每天 ' + n(d.usual) + ' 次' : '不限') +
           '。只看数据的账号只能在「AI 用量、费用和质量」里看全站的汇总。</p></div></div>' +
+        lookupLimitsCard(d.lookup) +
         (d.tts ? ttsCard(d.tts) : '') +
         (notice ? '<p class="pill warn">' + notice + '，下表显示个人余额。</p>' : '') +
         '<div class="card toolbar"><div class="chips">' + Object.keys(F).map(function (k) {
@@ -670,6 +671,7 @@
           }).join('') + '</tbody></table></div>' : '<p class="muted">没有。</p>') +
         '<p class="muted small">' + esc(d.note) + '</p></section>';
       wireTtsLimits(aiQuotaView);
+      wireLookupLimits(aiQuotaView);
       main.querySelectorAll('[data-aqf]').forEach(function (b) { b.onclick = function () { AQ.filter = b.dataset.aqf; aiQuotaView(); }; });
     }).catch(fail);
   }
@@ -1393,6 +1395,48 @@
     };
   }
 
+  // 查词和句中词义各有独立的日上限，两个管理页共用同一份设置。
+  var LOOKUP_FIELDS = [
+    ['lookup_user', '查词解释 · 每账号'], ['lookup_site', '查词解释 · 全站'],
+    ['sense_user', '句中词义 · 每账号'], ['sense_site', '句中词义 · 全站']
+  ];
+  function lookupLimitsCard(limits) {
+    if (!limits || !isAdmin()) return '';
+    function field(pair) {
+      var key = pair[0], custom = limits[key + '_source'] === 'console';
+      return '<label style="flex:1 1 210px;min-width:0"><b>' + pair[1] + '</b>' +
+        '<span>当前 ' + n(limits[key]) + ' 次 · ' + (custom ? '后台设置' : '服务器配置') + '</span>' +
+        '<input class="input" style="width:100%;min-width:0;min-height:44px" name="' + key +
+        '" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="跟随服务器" value="' +
+        (custom ? esc(limits[key]) : '') + '"></label>';
+    }
+    return '<section class="card"><h2>AI 查词额度（每天，按次）</h2>' +
+      '<form class="form" id="lookupF"><div class="row">' + LOOKUP_FIELDS.slice(0, 2).map(field).join('') +
+      '</div><div class="row">' + LOOKUP_FIELDS.slice(2).map(field).join('') + '</div>' +
+      '<p class="muted small" style="margin:0">北京时间 00:00 重置。每项可填 0 到 1,000,000 的整数。留空恢复服务器配置，填 0 停止对应的新生成。词典和已有解释仍可查。新生成也受通用 AI 额度限制。</p>' +
+      '<div class="row"><button type="submit" class="btn primary" style="min-height:44px">保存查词额度</button></div></form></section>';
+  }
+  function wireLookupLimits(refresh) {
+    var form = document.getElementById('lookupF');
+    if (!form || !isAdmin()) return;
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      var body = {}, summary = [];
+      for (var i = 0; i < LOOKUP_FIELDS.length; i++) {
+        var pair = LOOKUP_FIELDS[i], input = form.elements.namedItem(pair[0]);
+        var value = input.value === '' ? null : input.valueAsNumber;
+        if (!input.reportValidity()) return;
+        body[pair[0]] = value;
+        summary.push(pair[1] + '：' + (value == null ? '跟随服务器' : value === 0 ? '停止新生成' : n(value) + ' 次'));
+      }
+      if (!ask('保存查词额度？立即生效，今天已用次数保持不变。\\n\\n' + summary.join('\\n'))) return;
+      busy(form.querySelector('button'), postJSON('/settings/ai-limits', body)).then(function () {
+        if (form.isConnected) refresh();
+        alert('查词额度已保存。');
+      }, function () { /* busy already showed the error; keep the draft */ });
+    };
+  }
+
   function aiView() {
     getJSON('/ai?days=' + AIV.days).then(function (d) {
       var lim = d.limits, cs = d.costs || { kinds: [], models: [], by_day: [], total: {}, budget: {}, prices: {}, platforms: {}, choices: [] }, tot = cs.total || {}, bud = cs.budget || {};
@@ -1484,6 +1528,7 @@
               '<label><span>全站每天（次）</span><input class="input" id="limS" type="number" min="0" max="1000000" placeholder="服务器配置" value="' + (lim.site_limit_source === 'console' ? lim.site_limit : '') + '"></label></div>' +
               '<p class="muted small" style="margin:0">马上生效，不用重启。0 表示不限；留空表示用服务器 /etc/flow.env 里的值。员工账号不受每账号上限限制。每天北京时间 08:00 重置。</p>' +
               '<div class="row"><button class="btn primary">保存</button></div></form>' : '') + '</section>' +
+          lookupLimitsCard(lim.lookup) +
           (lim.tts ? ttsCard(lim.tts) : '') +
           (d.top ? '<section class="card"><h2>用得最多的账号</h2>' + (d.top.length ? '<table class="cmp"><tbody>' + d.top.map(function (u) {
             return '<tr class="click" data-uid="' + u.id + '"><td>' + esc(u.username) + (u.staff ? ' <span class="pill blue">员工</span>' : '') + '</td><td class="num">' + n(u.count) + ' 次</td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">没有。</p>') + '</section>' : '') +
@@ -1533,6 +1578,7 @@
         busy(f.querySelector('button'), postJSON('/settings/ai-limits', body)).then(aiView);
       };
       wireTtsLimits(aiView);
+      wireLookupLimits(aiView);
       main.querySelectorAll('[data-sample]').forEach(function (b) { b.onclick = function () { AIV.sample = b.dataset.sample; main.querySelectorAll('[data-sample]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); aiSamples(); }; });
       if (AIV.sample) aiSamples();
     }).catch(fail);

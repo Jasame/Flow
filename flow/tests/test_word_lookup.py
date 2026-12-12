@@ -3,7 +3,7 @@ import json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app, next_service as nx, vocab_service as vs, word_lookup as wl
+import app, console_ops as co, next_service as nx, vocab_service as vs, word_lookup as wl
 
 
 class Base(unittest.TestCase):
@@ -188,6 +188,23 @@ class AiTests(Base):
             self.assertEqual(self.ask('totally clueless', bad)[1], 502, bad)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_lookup_ai').fetchone()[0], 0)
 
+    def test_rejected_answer_refunds_all_three_counts_then_retry_charges_once(self):
+        def counts():
+            return (self.c.execute('SELECT count FROM ai_usage WHERE user_id=1 AND day=?', (charged,)).fetchone()[0],
+                    self.c.execute('SELECT count FROM ai_usage_kind WHERE user_id=1 AND day=? AND kind=?', (charged, wl.TASK)).fetchone()[0],
+                    self.c.execute('SELECT n FROM next_lookup_ai_use WHERE user_id=1 AND day=?', (local,)).fetchone()[0])
+
+        # AI and lookup quotas reset on different clocks. A late refund belongs to the reserved days.
+        charged, local = '2026-12-11', '2026-12-12'
+        with patch('chat_service._today', return_value=charged), patch('ai_quota._today', return_value=local), \
+                patch('word_lookup._day', return_value=local), patch.object(wl, 'USER_DAY', 1):
+            body, status = self.ask('totally clueless', {**GOOD, 'senses': []})
+            self.assertEqual((status, body['error']), (502, 'AI 这次的解释没通过检查，没有显示'))
+            self.assertEqual(counts(), (0, 0, 0))
+            self.assertEqual(self.ask('totally clueless')[1], 200)
+            self.assertEqual(self.ask('totally clueless')[1], 200)  # cached
+            self.assertEqual((counts(), len(self.calls)), ((1, 1, 1), 2))
+
     def test_twenty_a_day_and_a_failure_costs_nothing(self):
         def broken(*a, **k):
             raise TimeoutError()
@@ -313,6 +330,51 @@ class SenseTests(AiTests):
         self.assertEqual(self.sense('run', s, answer={'sense': '经营', 'pos': 'verb', 'phrase': '', 'note': ''})[1], 502)
         self.assertEqual(self.sense('run', s, answer={'sense': '经营', 'pos': 'v.', 'phrase': 'run a hotel', 'note': ''})[1], 502)  # not the sentence's words
         self.assertEqual(self.sense('run', s, answer={'sense': '经营', 'pos': 'v.', 'phrase': 'restaurant run', 'note': ''})[1], 502)  # not in order
+
+    def test_console_lookup_limits_validate_reset_and_preserve_other_settings(self):
+        with patch.object(app, 'DATA', Path(self.tmp.name)):
+            keys = ('lookup_user', 'lookup_site', 'sense_user', 'sense_site')
+            values = dict(zip(keys, (0, 1000000, 3, 9)))
+            body, status = co.set_limits({**values, 'tts_import_chars': 23, 'site_limit': 100}, 'operator')
+            self.assertEqual(status, 200)
+            self.assertEqual({k: body['lookup'][k] for k in keys}, values)
+            self.assertTrue(all(body['lookup'][k + '_source'] == 'console' for k in keys))
+            self.assertIn('AI 查词每账号 0 次、全站 1000000 次', co.limits_text(body))
+            self.assertIn('语境释义每账号 3 次、全站 9 次', co.limits_text(body))
+            for bad in (-1, True, '3', 2.5, 1000001):
+                self.assertEqual(co.set_limits({'lookup_site': 2, 'sense_user': bad}, 'operator')[1], 400)
+                self.assertEqual(co.lookup_limits(), body['lookup'])
+            co.set_limits({'user_limit': 15}, 'operator')
+            self.assertEqual(co.lookup_limits(), body['lookup'])
+            with patch.object(wl, 'USER_DAY', 11), patch.object(wl, 'SENSE_SITE_DAY', 70):
+                reset, status = co.set_limits(dict.fromkeys(keys), 'operator')
+                self.assertEqual(status, 200)
+                self.assertEqual([reset['lookup'][k] for k in keys], [11, wl.SITE_DAY, wl.SENSE_USER_DAY, 70])
+                self.assertTrue(all(reset['lookup'][k + '_source'] == 'server' for k in keys))
+                self.assertEqual((reset['user_limit'], reset['site_limit'], reset['tts']['tts_import_chars']), (15, 100, 23))
+
+    def test_lookup_and_sense_limits_apply_only_to_new_answers(self):
+        sentence = 'We had to put off the trip because of the rain.'
+        pid = self.text()
+        with patch.object(app, 'DATA', Path(self.tmp.name)):
+            co.set_limits({'lookup_user': 1, 'lookup_site': 3, 'sense_user': 1, 'sense_site': 3}, 'operator')
+            self.assertEqual(self.ask('totally clueless')[1], 200)
+            self.assertEqual(self.sense('put', sentence, pid)[1], 200)
+            self.assertEqual(self.ask('another word')[1], 429)
+            self.assertEqual(self.sense('put', sentence)[1], 429)
+            for caps in ({'lookup_user': 0, 'sense_user': 0},
+                         {'lookup_user': None, 'sense_user': None, 'lookup_site': 0, 'sense_site': 0},
+                         {'lookup_site': 1, 'sense_site': 1}):
+                co.set_limits(caps, 'operator')
+                self.assertEqual(self.ask('totally clueless', uid=2)[1], 200)
+                self.assertEqual(self.sense('put', sentence, pid, uid=2)[1], 200)
+                self.assertEqual(self.ask('another word', uid=2)[0]['code'], 'lookup_day')
+                self.assertEqual(self.sense('put', sentence, uid=2)[0]['code'], 'lookup_day')
+            self.assertEqual(len(self.calls), 2)
+            co.set_limits({'lookup_site': None, 'sense_site': None}, 'operator')
+            self.assertEqual(self.ask('another word', {'known': False}, uid=2)[1], 200)
+            self.assertEqual(self.sense('put', sentence, uid=2)[1], 200)
+            self.assertEqual(len(self.calls), 4)
 
     def test_thirty_a_day_and_the_site_line(self):
         day = wl._day(time.time())
