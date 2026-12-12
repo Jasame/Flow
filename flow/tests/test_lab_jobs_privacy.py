@@ -15,6 +15,42 @@ BOSS = 'boss@example.com'
 MARK = 'ZQX-HEARD-7731'  # what a learner said, as the AI wrote it down: must never reach the console
 
 
+class QualityThresholds(unittest.TestCase):
+    def test_each_metric_uses_its_own_valid_results(self):
+        import sqlite3, console_data
+        c = sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.execute('CREATE TABLE lab_jobs(kind, status, result, error, created)')
+
+        def add(kind, *results):
+            c.executemany("INSERT INTO lab_jobs VALUES(?, 'complete', ?, '', ?)",
+                          [(kind, json.dumps(r), time.time()) for r in results])
+
+        def quality(kind):
+            return next(r for r in console_data.ai_quality(c) if r['kind'] == kind)
+
+        point = {'points': [{'covered': True}]}
+        add('next-retell', point, {}, {'points': [{}]}, {'points': [None]}, {'points': 'invalid'})
+        q = quality('next-retell')
+        self.assertEqual((q['done'], q['valid'], q['notes']), (5, 1, []))
+        add('next-retell', *[point] * 4)
+        self.assertEqual(quality('next-retell')['notes'], ['平均讲到 100% 的要点'])
+        add('next-rewrite', *[{'verdict': 'natural'}] * 5, {'changes': []})
+        q = quality('next-rewrite')
+        self.assertEqual((q['verdict_count'], q['valid'], len(q['notes'])), (5, 1, 1))
+        self.assertIn('判', q['notes'][0])
+        add('next-rewrite', *[{'changes': []}] * 4)
+        self.assertIn('平均改 0.0 处', quality('next-rewrite')['notes'])
+        for kind in ('next-translate', 'next-dialog'):
+            add(kind, *[{'score': x} for x in (False, None, 2, -1, 0)])
+            self.assertEqual(quality(kind)['valid'], 1)
+            self.assertEqual(quality(kind)['notes'], [])
+        add('next-essay', *[{'scores': {'content': 5}}] * 5)
+        self.assertEqual(quality('next-essay')['valid'], 0)
+        add('next-essay', *[{'scores': dict(content=5, organization=4, accuracy=3, range=2)}] * 5)
+        self.assertEqual(quality('next-essay')['notes'], ['平均 14.0 / 20 分'])
+
+
 class LabJobsPrivacy(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
