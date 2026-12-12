@@ -59,7 +59,7 @@
   const SPLIT_RIGHT = ['.ex-wrap,.exs,.wmore,.xtra-wrap,.pic-nudge', '.wpic,.wmore,.xtra-wrap'];  // without a picture, with one
   const splitRank = el => { for (let i = 0; i < SPLIT_ORDER.length; i++) if (el.matches(SPLIT_ORDER[i])) return i; return -1; };
   // A real picture can share the row with the meaning on an unfolded phone or a short landscape screen.
-  const picturePair = matchMedia('(min-width:520px) and (max-height:900px), (min-width:960px)');
+  const picturePair = matchMedia('(orientation:landscape) and (min-width:480px) and (max-height:460px), (min-width:520px) and (max-height:900px), (min-width:960px)');
   function tabSplit() {
     const card = view.querySelector('.review.open-card'); if (!card) return;
     const sp = card.querySelector(':scope > .tsplit');
