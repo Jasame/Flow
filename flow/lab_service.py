@@ -195,10 +195,10 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False,on_c
   return {'result':result,'request_id':rid,'remaining':ai_jobs.balance(remaining,c,uid)},200
  except Exception as exc:
   status=502
-  error='AI 暂时无法完成这次任务，草稿还在，稍后再试一次。';refund=True
+  error='AI 暂时无法完成这次任务，草稿还在，稍后再试一次。'
   learner='这项 AI 功能这会儿用不了，草稿还在，稍后再试一次。'  # what a learner reads when a service is refused or missing; the cause goes to the log
   if isinstance(exc,__import__('vertex_auth').AIConfigurationError):status=503;error=learner;print('run_job: %s no AI service configured' % kind,file=__import__('sys').stderr,flush=True)
-  elif isinstance(exc,ValueError):error='AI 这次的回答不完整，没有保存。请再试一次。';refund=False  # the model ran: it counts
+  elif isinstance(exc,ValueError):error='AI 这次的回答不完整，没有保存。请再试一次。'
   elif isinstance(exc,(TimeoutError,socket.timeout)):status=504;error='AI 响应超时，草稿还在，稍后再试一次。'
   elif isinstance(exc,urllib.error.HTTPError):
    if exc.code in (400,413):error='模型或网关不支持此请求，请检查模型配置与音频大小。'
@@ -206,7 +206,7 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False,on_c
    elif exc.code==429:status=429;error='AI 服务这会儿太忙，请稍后再试；草稿还在。'
    elif exc.code==503:status=503;error='AI 服务暂时繁忙，请稍后重试或先练习内置材料。'
   changed=c.execute("UPDATE lab_jobs SET status='failed',charged_day=NULL,error=?,updated=? WHERE user_id=? AND request_id=? AND lease=? AND status='pending'",(error,time.time(),uid,rid,lease)).rowcount
-  if changed and refund:__import__('ai_quota').give_back(c,uid,kind,charged_day)  # no answer, no charge (the total and the task's part)
+  if changed and charged_day:__import__('ai_quota').give_back(c,uid,kind,charged_day)  # Only the winning lease refunds. Provider attempts stay in ai_calls.
   c.commit()
   return {'error':error,'request_id':rid,'remaining':ai_jobs.balance(remaining,c,uid)},status
 
