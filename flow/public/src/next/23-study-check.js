@@ -16,7 +16,7 @@
       // options fold away, the learner's pick and the right one stay, and the block under them says which was right,
       // shows the sentence in the text, and holds the one button (下一题, 看结果 after the last). The result page lists
       // the questions (a tap opens one again, as it was answered) and leads on to 用出来.
-      const n = m.questions.length, got = {};   // got[i] = { pick, answer, correct, evidence }
+      const n = m.questions.length, got = {}, roundId = rid('check');   // got[i] = { pick, answer, correct, evidence }
       const all = () => Object.keys(got).length === n;
       const note = m.imported ? aiMark('这些题目由 AI 根据这篇文章出，仅供练习') : '';
       const result = k => { const g = got[k];
@@ -78,14 +78,17 @@
           box.dataset.busy = '1'; box.querySelectorAll('.ans').forEach(x => x.disabled = true);
           try {
             let r;
-            try { r = await api('/api/next/check', { pack: id, index: k, choice: j }); }
+            const owner = snapOwner();
+            const body = { pack: id, index: k, choice: j, round_id: roundId, check_version: m.check_version };
+            try { r = await api('/api/next/check', body); }
             catch (e) {
               // Without a connection, a material kept on the phone is graded there with its own answers; the answer is
               // sent when the phone is back online (mistake book, progress).
               const a = e.network && m.answers && m.answers[k]; if (!a) throw e;
               r = { correct: j === a.answer, answer: a.answer, evidence: a.evidence };
-              if (S.user) OUTBOX.push({ path: '/api/next/check', body: { pack: id, index: k, choice: j } });
+              if (owner !== 'guest') OUTBOX.push({ path: '/api/next/check', body }, owner);
             }
+            if (owner !== snapOwner()) return;
             got[k] = { pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence };
             if (all()) markStep('check');
             if (!box.isConnected) return;   // the learner went to another step while it was being checked

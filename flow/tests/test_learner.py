@@ -43,7 +43,7 @@ class LearnerModelTests(unittest.TestCase):
         self.assertEqual((card['kind'], card['skill']), ('question', 'reading'))
         item = vs.queue(self.c, 1, part='other')['items'][0]  # a mistake: 其他复习 (练习 → 复习), not the word queue
         self.assertEqual(item['mode'], 'question'); self.assertEqual(item['extra']['answer'], q['answer'])
-        nx.check(self.c, 1, {'pack': PID, 'index': 0, 'choice': wrong})  # the same mistake again: still one card
+        nx.check(self.c, 1, {'pack': PID, 'round_id': 'retry', 'index': 0, 'choice': wrong})  # the same mistake again: still one card
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake'").fetchone()[0], 1)
         self.assertEqual(sk.ability(self.c, 1)['skills'][3]['count'], 2)
 

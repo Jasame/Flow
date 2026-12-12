@@ -140,6 +140,10 @@ CREATE TABLE IF NOT EXISTS next_profiles(user_id INTEGER PRIMARY KEY REFERENCES 
 CREATE TABLE IF NOT EXISTS next_progress(user_id INTEGER NOT NULL REFERENCES users(id), pack TEXT NOT NULL, step TEXT NOT NULL,
  created REAL NOT NULL, PRIMARY KEY(user_id, pack, step));
 CREATE INDEX IF NOT EXISTS next_progress_time ON next_progress(user_id, created);
+CREATE TABLE IF NOT EXISTS next_check_answers(
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, pack TEXT NOT NULL,
+ version TEXT NOT NULL, round_id TEXT NOT NULL, idx INTEGER NOT NULL, choice INTEGER NOT NULL,
+ PRIMARY KEY(user_id, pack, version, round_id, idx));
 CREATE TABLE IF NOT EXISTS next_cards(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), text TEXT NOT NULL,
  norm TEXT NOT NULL, meaning TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '', pack TEXT, kind TEXT NOT NULL DEFAULT 'phrase',
  created REAL NOT NULL, due REAL NOT NULL, interval REAL NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5,
@@ -1750,6 +1754,10 @@ def _task(pack, level):
     return {'prompt': '挑一个这篇里你喜欢的表达，用它写一两句和你自己有关的话。', 'model': '', 'hint': ''}
 
 
+def _check_version(questions):
+    return hashlib.sha256(json.dumps(questions, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
 def material(c, uid, pid, level=None, offline=False):
     """offline: also the answers and their evidence, for a copy kept on the phone (the page grades there without a
     connection and sends the answers later, so the mistake book and progress are recorded as usual)."""
@@ -1803,6 +1811,7 @@ def material(c, uid, pid, level=None, offline=False):
             'breaks': line_starts(body), 'paras': paragraph_starts(body),  # of the original text (the AI's rewrite is one paragraph)
             'auto_paras': auto_paragraph_starts(body) if p.get('imported') else [],  # 自动分段: an imported block of text only
             'variant': variant, 'vocabulary': list(vocab.values()), 'expressions': p.get('expressions', []), 'hard': hard, 'questions': qs,
+            'check_version': _check_version(p.get('questions', [])),
             'notes': notes, 'task': _task(p, level), 'steps': sorted(done, key=STEPS.index), 'dictation_index': dictation_index(body, p.get('dictation_index')),  # among sentences(body)
             'provenance': [{'title': s['title'], 'url': s['url']} for s in (p.get('provenance') or {}).get('sources', [])][:5],
             'origin': origin(p),
@@ -1872,20 +1881,43 @@ def check(c, uid, data):
     qs = p.get('questions', [])
     if type(i) is not int or not 0 <= i < len(qs) or type(choice) is not int or not 0 <= choice < len(qs[i]['options']):
         return {'error': '题目或选项不正确'}, 400
+    version = _check_version(qs)
+    if data.get('check_version', version) != version:
+        return {'error': '材料题目已更新，请刷新后重试'}, 409
+    # Older offline queues have no round id. Treat them as one round per question set.
+    round_id = data.get('round_id', '')
+    if not isinstance(round_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{0,80}', round_id):
+        return {'error': '练习编号不正确'}, 400
     q = qs[i]
     correct = choice == q['answer']
-    if uid:
-        import skills_service as sk
+    result = {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}
+    if not uid:
+        return result, 200
+    import skills_service as sk
+    key = (uid, p['id'], version, round_id)
+    # The unique insert serializes concurrent submissions. Receipt, score, mistake and progress commit together.
+    with c:
+        inserted = c.execute('INSERT INTO next_check_answers VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING',
+                             (*key, i, choice)).rowcount
+        where = 'user_id=? AND pack=? AND version=? AND round_id=?'
+        if not inserted:
+            prior = c.execute('SELECT choice FROM next_check_answers WHERE ' + where + ' AND idx=?', (*key, i)).fetchone()[0]
+            if prior != choice and round_id:
+                return {'error': '本轮已提交过这道题，请重新开始练习'}, 409
+            return result, 200  # old clients may still ask for feedback on a different choice
         __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],
                                            int(correct), 0, 'rule', {'choice': choice})
-        sk.log(c, uid, 'reading', 'question', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False)
-        if not correct:
+        # A pre-upgrade retry may already have first-answer evidence but no receipt.
+        # A named new round counts again, without converting it to fresh independent evidence.
+        score = bool(round_id) or c.execute('SELECT changes()').fetchone()[0]
+        if score:
+            sk.log(c, uid, 'reading', 'question', 1.0 if correct else 0.0, cefr(p), p['id'], commit=False)
+        if score and not correct:
             sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{p['id']}:{i}", q.get('evidence', ''), '', 'reading', pack=p['id'],
                            extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', '')}, commit=False)
-        if i == len(qs) - 1:
+        if c.execute('SELECT COUNT(*) FROM next_check_answers WHERE ' + where, key).fetchone()[0] == len(qs):
             mark(c, uid, p['id'], 'check', commit=False)
-        c.commit()
-    return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
+    return result, 200
 
 
 def mark(c, uid, pid, step, commit=True):
@@ -2830,8 +2862,12 @@ def post(c, uid, path, data):
     if path == '/api/next/path':  # 路径: the learner's own pick of a stage
         return __import__('ability_radar').set_path(c, uid, data) if phase1() else PHASE1_OFF
     if path == '/api/next/progress':
-        if not _pack_row(c, uid, str(data.get('pack', ''))):
+        row = _pack_row(c, uid, str(data.get('pack', '')))
+        if not row:
             return {'error': '材料不存在'}, 404
+        if data.get('step') == 'check' and json.loads(row['content']).get('questions'):
+            # A queued progress notification may arrive before the answers. Only check() can complete a quiz.
+            return {'ok': True}, 200
         mark(c, uid, data['pack'], data.get('step'))
         return {'ok': True}, 200
     if path == '/api/next/cards':

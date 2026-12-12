@@ -77,7 +77,7 @@ class SystemTests(unittest.TestCase):
         self.assertEqual(r['outcome'], 'reread'); self.assertEqual(self.card(f'q:{pid}:0')['known'], 1)
         self.assertNotIn(cid, [x['id'] for x in vs.queue(self.c, 1, part='other')['items']])
         # Getting it wrong again in the material brings it back; answering it right then passes it.
-        nx.check(self.c, 1, {'pack': pid, 'index': 0, 'choice': (q['answer'] + 1) % 4})
+        nx.check(self.c, 1, {'pack': pid, 'round_id': 'retry', 'index': 0, 'choice': (q['answer'] + 1) % 4})
         self.assertEqual(self.card(f'q:{pid}:0')['known'], 0)
         r, _ = vs.rate(self.c, 1, {'id': cid, 'rating': 'good'})
         self.assertEqual(r['outcome'], 'passed'); self.assertEqual(self.card(f'q:{pid}:0')['known'], 1)

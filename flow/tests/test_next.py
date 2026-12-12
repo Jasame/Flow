@@ -135,8 +135,55 @@ class NextServiceTests(unittest.TestCase):
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM learning_events').fetchone()[0], 0)
         nx.check(self.c, 1, {'pack': pid, 'index': last, 'choice': 0})
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM learning_events WHERE user_id=1 AND kind='next-check'").fetchone()[0], 1)
+        self.assertGreater(last, 0)
+        nx.check(self.c, 1, {'pack': pid, 'index': last, 'choice': 0})  # legacy queued duplicate
+        self.assertEqual(self.c.execute('SELECT count(*) FROM next_skill_events').fetchone()[0], 1)
+        self.c.execute('DELETE FROM next_check_answers')  # simulate an answer written before the upgrade
+        self.c.commit()
+        nx.check(self.c, 1, {'pack': pid, 'index': last, 'choice': 0})
+        self.assertEqual(self.c.execute('SELECT count(*) FROM next_skill_events').fetchone()[0], 1)
+        nx.post(self.c, 1, '/api/next/progress', {'pack': pid, 'step': 'check'})
+        self.assertNotIn('check', nx.material(self.c, 1, pid)[0]['steps'])
+        for i in range(last):
+            nx.check(self.c, 1, {'pack': pid, 'index': i, 'choice': 0})
         self.assertIn('check', nx.material(self.c, 1, pid)[0]['steps'])
         self.assertEqual(nx.check(self.c, 1, {'pack': pid, 'index': 99, 'choice': 0})[1], 400)
+
+    def test_check_round_out_of_order_replay_and_retake(self):
+        pid = self.pid()
+        m = nx.material(self.c, 1, pid, offline=True)[0]
+        last = len(m['questions']) - 1
+        data = dict(pack=pid, index=last, choice=0, round_id='round-a', check_version=m['check_version'])
+        def submit(**kw):
+            return nx.post_public(self.c, 1, '/api/next/check', dict(data, **kw))
+        def scores():
+            return self.c.execute("SELECT count(*) FROM next_skill_events WHERE user_id=1 AND kind='question'").fetchone()[0]
+        self.assertGreater(last, 0)
+        self.assertEqual(submit(), submit())
+        self.assertEqual(scores(), 1)
+        self.assertEqual(submit(choice=1)[1], 409)
+        self.assertEqual(submit(check_version='outdated')[1], 409)
+        self.assertEqual(submit(round_id=[])[1], 400)
+        self.assertEqual(scores(), 1)
+        nx.check(self.c, 2, data)
+        self.assertEqual(self.c.execute('SELECT count(*) FROM next_skill_events WHERE user_id=2').fetchone()[0], 1)
+        for i in range(last):
+            submit(index=i, round_id='round-b')
+        self.assertNotIn('check', nx._done(self.c, 1).get(pid, set()))
+        self.assertEqual(submit(round_id='round-b')[1], 200)
+        self.assertIn('check', nx._done(self.c, 1)[pid])
+        self.assertEqual(scores(), last + 2)
+        submit(round_id='round-b')
+        self.assertEqual(scores(), last + 2)
+
+    def test_check_rolls_back_receipt_on_failure(self):
+        data = dict(pack=self.pid(), index=0, choice=0, round_id='round-a')
+        with patch('skills_service.log', side_effect=RuntimeError('interrupted')):
+            with self.assertRaises(RuntimeError):
+                nx.check(self.c, 1, data)
+        self.assertEqual(self.c.execute('SELECT count(*) FROM next_check_answers').fetchone()[0], 0)
+        self.assertEqual(nx.check(self.c, 1, data)[1], 200)
+        self.assertEqual(self.c.execute('SELECT count(*) FROM next_skill_events').fetchone()[0], 1)
 
     def test_a_word_saved_today_is_first_reviewed_tomorrow(self):
         # the owner, 2026-11-26 (语流 B1): from tomorrow 00:00 Beijing time; saving it again keeps the card's schedule
