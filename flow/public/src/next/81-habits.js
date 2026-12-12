@@ -28,15 +28,22 @@
     // things are shown (a card of their own would be a fourth row of switches, past one screen on an iPhone SE)
     const rows = [['zh', '中文辅助（每句下面有中文）', two(['on', '开'], ['off', '关']), zhHelp() ? 'on' : 'off']];
     if (picHere()) rows.unshift(['pic', picName(), two(['on', '开'], ['off', '关']), picOn() ? 'on' : 'off']);
+    const defs = [['auto', '跟随界面'], ['zh', '中文释义'], ['en', '英文释义'], ['both', '中英对照']];
+    const chosen = PREF_IO.def_lang.get() || 'auto';
     // 界面语言 on the title row's right (语流 E1, 07-lang.js): 中文 | English
     // in the column it is the heading of a part of 我的 (one h1 on a page), and the column is named by it
     box.innerHTML = `<div class="hb-top">${into ? '<h2 class="h1 hb-h" id="paneTitle">使用习惯</h2>' : '<h1 class="h1 hb-h"><a class="hb-back" href="#/me" aria-label="返回我的">‹</a>使用习惯</h1>'}${typeof langSwitchHTML === 'function' ? langSwitchHTML() : ''}</div>
       <div class="hb-grid">${blocks.map(([key, name, opts, cur]) => `<div class="hb-card"><span class="hb-name" id="hb-${key}">${esc(name)}</span>
         <div class="hb-seg" role="radiogroup" aria-labelledby="hb-${key}">${opts.map(([v, l]) => `<button type="button" role="radio" data-hb="${key}" data-v="${v}" aria-checked="${v === cur}">${key === 'accent' ? `<i class="hb-dot" data-c="${v}" aria-hidden="true"></i>` : ''}${esc(l)}</button>`).join('')}</div></div>`).join('')}</div>
       <div class="hb-card hb-size">${rows.map(([key, name, opts, cur]) => `<div class="hb-row hb-zh"><span class="hb-name" id="hb-${key}">${esc(name)}</span><span class="hb-seg" role="radiogroup" aria-labelledby="hb-${key}">${opts.map(([v, l]) => `<button type="button" role="radio" data-hb="${key}" data-v="${v}" aria-checked="${v === cur}">${l}</button>`).join('')}</span></div>`).join('')}
+        <label class="hb-row hb-def"><span class="hb-name">单词释义</span><select id="hb-def-lang">${defs.map(([v, l]) => `<option value="${v}"${chosen === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
         <div class="hb-row hb-look"><span class="hb-name" id="hb-look">显示</span><span class="hb-seg" role="radiogroup" aria-labelledby="hb-look">${LOOKS.map(([v, l]) => `<button type="button" role="radio" data-hb="look" data-v="${v}" aria-checked="${v === lookNow()}">${esc(l)}</button>`).join('')}</span></div>
         <p class="text hb-sample" lang="en">The first time you switch on a pair of noise-cancelling headphones, the world goes quiet.</p></div>`;
     if (typeof langSwitchWire === 'function') langSwitchWire(box);
+    box.querySelector('#hb-def-lang').onchange = e => {
+      const v = e.target.value;
+      PREF_IO.def_lang.put(v); prefSave('def_lang', v);
+    };
     box.querySelectorAll('[data-hb]').forEach(b => b.onclick = async () => {
       if (b.getAttribute('aria-checked') === 'true') return;
       const key = b.dataset.hb, v = b.dataset.v, seg = b.parentNode;

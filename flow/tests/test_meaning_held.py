@@ -71,6 +71,41 @@ class ServeTests(Held):
         other = vs.card_out(self.card('ability', 'book', ''), c=self.c)
         self.assertTrue(other['meaning']); self.assertNotIn('meaning_held', other)
 
+    def test_english_glosses_on_dictionary_cards_lists_and_lookups(self):
+        word = 'worm'
+        row = self.card(word, 'book', '')
+        def responses():
+            return [vs.card_out(row, rich=True, c=self.c), vs.detail(self.c, 1, row['id'])[0]['card'],
+                    nx.cards(self.c, 1)['items'][0], wl.find(self.c, 1, {'q': word})[0]['entry'],
+                    nx.get(self.c, 1, '/api/next/lookup', {'w': [word]})[0]['entry']]
+        for item in responses():
+            self.assertIn('animal', item['meaning_en'])
+            self.assertEqual(item['meaning'], nx.dictionary()[word]['meaning'])
+        self.assertNotIn('meaning_en', nx.dictionary()[word])
+        self.hold(word)  # the cached index must still honour a hold
+        for item in responses():
+            self.assertNotIn('meaning_en', item)
+            self.assertTrue(item['meaning_held'])
+        self.hold()
+        self.assertNotIn('meaning_en', vs.card_out(self.card(word, 'saved', '自己的笔记'), c=self.c))
+
+    def test_english_index_is_optional_and_limited_to_known_words(self):
+        meanings = nx._english_meanings()
+        self.assertEqual(meanings.keys(), nx.dictionary().keys())
+        self.assertFalse(any(not m.strip() or '<' in m or '>' in m for m in meanings.values()))
+        item = {}
+        nx.add_english(item, 'intercut')
+        self.assertTrue(item['meaning_en_ai'])
+        self.assertIn('film', item['meaning_en'])
+        for word in ('commentary', 'zero', 'million', 'run'):
+            self.assertIn(word, meanings)
+        self.assertFalse(any(len(m.splitlines()) > 2 or any(len(s) > 190 for s in m.splitlines())
+                             for m in meanings.values()))
+        with patch.object(nx, '_english_meanings', return_value={}):
+            result = vs.card_out(self.card('worm', 'book', ''), c=self.c)
+            self.assertNotIn('meaning_en', result)
+            self.assertTrue(result['meaning'])
+
     def test_lookup_routes(self):
         out, code = nx.get(self.c, 1, '/api/next/lookup', {'w': [WORD]}) if hasattr(nx, 'get') else (None, None)
         if out is not None:

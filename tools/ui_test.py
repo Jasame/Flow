@@ -6242,6 +6242,14 @@ def review_side_run(pw):
         pg.click('#lkClear'); pg.wait_for_timeout(200)
         check(dev, '查词: Chinese finds words by meaning; the last words looked up are listed (this device only) and 清空 clears them',
               'commute' in zh and recent[:2] == ['recieve', 'city'] and not pg.query_selector('#lkRecent') and pg.evaluate("localStorage.getItem('flow-lookup-recent')") is None, [zh[:5], recent])
+        for mode in ('en', 'both', 'zh', 'auto'):
+            go(pg, '#/me/habits')
+            pg.select_option('#hb-def-lang', mode)
+            go(pg, '#/lookup/worm')
+            pg.wait_for_selector('.lk-senses')
+            defs = pg.inner_text('.lk-senses')
+            check(dev, '单词释义: ' + mode, ('animal' in defs) == (mode in ('en', 'both')) and
+                  ('虫' in defs) == (mode != 'en') and pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), defs)
         # a new guest (no level questions answered) opening #/lookup/<词> from another app gets the word, not the welcome pages (C2)
         g = browser.new_context(viewport={'width': 390, 'height': 844}, locale='zh-CN', bypass_csp=True, reduced_motion='reduce')
         gp = g.new_page(); gp.goto(BASE + '/#/lookup/commute', wait_until='load'); gp.wait_for_selector('.lk-hw, .welcome, #view h1', timeout=8000); gp.wait_for_timeout(400)
@@ -6489,6 +6497,16 @@ def one_screen_run(pw):
                 # 大字舒展's larger type and room take the first sentence a little lower: there it is above the bar
                 check(dev, f'{where} 精听: the first sentence at {round(ls["first"] / ls["H"] * 100)}% of the screen (58% or higher up; 大字舒展 64%), above the bar, the bar one line',
                       ls['first'] <= ls['H'] * ((0.64 if look == 'big' else 0.58) + (0.06 if ls['band'] else 0)) and ls['first'] < ls['barTop'] and ls['barH'] < 150 and (tipped is None or tipped['first'] < tipped['barTop']), [tipped, ls])
+                if size == 'iphone-se' and home:
+                    go(pg, f'#/m/{PID}/listen/follow')
+                    pg.wait_for_selector('#lsFollow[aria-pressed="true"]')
+                    pg.wait_for_timeout(400)
+                    follow = pg.evaluate(LS1)
+                    stop = pg.locator('#lsFollow').bounding_box()
+                    check(dev, where + ' 跟读: Stop and the first line clear the player',
+                          stop and stop['y'] >= 0 and stop['y'] + stop['height'] <= follow['barTop']
+                          and follow['first'] + 40 < follow['barTop'], [stop, follow])
+                    pg.click('#lsFollow')
                 if size == 'iphone-se' and not home:  # 我的 → 使用习惯 itself: one screen in every look, above the tabs
                     go(pg, '#/me/habits'); pg.wait_for_selector('[data-hb="look"]', timeout=8000); pg.wait_for_timeout(300)
                     hb = pg.evaluate("""() => ({ look: document.documentElement.dataset.look, scroll: document.scrollingElement.scrollHeight - innerHeight,

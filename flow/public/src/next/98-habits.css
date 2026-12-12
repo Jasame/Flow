@@ -24,9 +24,11 @@
 /* 单词插图 and 中文辅助 at the top of the same card: two rows on the 内测版 and 语流, kept low so the page stays one screen
    on an iPhone SE in every look */
 .hb-zh{margin-bottom:4px;min-height:32px}
-.hb-zh .hb-name{min-width:0}
+.hb-zh .hb-name{min-width:0;white-space:normal}
 .hb-zh .hb-seg{flex:none;width:118px;height:32px}
 .hb-zh .hb-seg button{font-size:var(--t-sub)}
+.hb-def{margin-bottom:4px}
+.hb-def select{width:auto;max-width:66%;min-width:118px;min-height:36px;padding:4px 8px}
 .hb-sample{margin:10px 2px 0;font-family:var(--serif);font-size:calc(17px*var(--tz));line-height:1.4;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* dark: the chosen side lighter than its slot */
 @media (prefers-color-scheme:dark){
@@ -35,3 +37,20 @@
   .hb-dot[data-c=indigo]{background:#8eaefc}
 }
 @media (prefers-reduced-motion:reduce){.hb-seg button{transition:none}}
+/* Keep the choices and display preview above the tabs on short phones. */
+@media (max-height:720px) and (max-width:599px){
+  .hb-top{margin-bottom:8px}
+  .hb-card{padding-top:8px;padding-bottom:8px}
+  .hb-grid .hb-name{margin-bottom:4px}
+  .hb-sample{margin-top:6px}
+}
+/* Narrow cover screens: allow the setting to scroll rather than overlapping its choices. */
+@media (max-width:359px){
+  .hb-grid{grid-template-columns:minmax(0,1fr)}
+  .hb-grid .hb-card{display:flex;align-items:center;gap:6px;padding:6px 8px}
+  .hb-grid .hb-name{flex:1;margin:0;white-space:normal}
+  .hb-grid .hb-seg{flex:0 0 60%}
+  .hb-look{align-items:stretch;flex-direction:column}
+  .hb-look .hb-seg{flex:none;max-width:none}
+  .hb-def{flex-wrap:wrap}
+}

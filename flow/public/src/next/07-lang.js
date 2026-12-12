@@ -5,7 +5,7 @@
   // Switching reloads the page once, on the same page, with this device's copies of 今日 and the texts cleared (they
   // hold the server's words). The two halves of the switch are each written in their own language, and what is said
   // around it in both, so a learner who opened English by mistake can always find the way back; for 10 s after the
-  // switch a line offers to undo it. Going to English first says what changes (word meanings stay in Chinese) and, at
+  // switch a line offers to undo it. Going to English first says what changes (the default for word definitions) and, at
   // 入门 or before the level is known, that B1 is a better time for it. Chinese is never chosen for the learner.
   const LANG_UNDO_MS = 10000;
   function langSwitchHTML() {
@@ -26,8 +26,8 @@
     const lv = S.home && S.home.profile ? S.home.profile.level : (S.guest && S.guest.level) || '';
     const early = !lv || lv === 'A2';
     openSheet(/* i18n: keep (both languages) */ `<div class="stack" translate="no"><h2 class="h2" id="sheetTitle"><span lang="zh-CN">换成英文界面</span>&nbsp;·&nbsp;<span lang="en">Switch to English</span></h2>
-      <p lang="zh-CN">按钮、标题和说明都会换成英文，AI 也用英文讲解（每段讲解下面能看中文）。单词的中文意思还在。随时可以在「我的 → 使用习惯」换回中文。</p>
-      <p class="small muted" lang="en">Buttons, titles and instructions will be in English, and the AI will explain in English (with Chinese one tap away). Chinese word meanings stay. Switch back any time in Me → Preferences.</p>
+      <p lang="zh-CN">按钮、标题和说明都会换成英文，AI 也用英文讲解（每段讲解下面能看中文）。默认显示英文释义。在「我的 → 使用习惯」可以单独选释义语言，也可以换回中文界面。</p>
+      <p class="small muted" lang="en">Buttons, titles and instructions will be in English, and the AI will explain in English (with Chinese one tap away). Word definitions default to English. In Me → Preferences, you can choose a different definition language or switch the interface back to Chinese.</p>
       ${early ? /* i18n: keep */ `<p class="small" lang="zh-CN">你现在是入门水平，建议到中级（B1）再换。</p><p class="small muted" lang="en">At this level, Chinese may still be easier. B1 (intermediate) is a good time to switch.</p>` : ''}
       <button class="btn primary" type="button" id="langGo"><span lang="zh-CN">换成英文</span>&nbsp;·&nbsp;<span lang="en">Switch</span></button>
       <button class="btn ghost" type="button" data-close><span lang="zh-CN">取消</span>&nbsp;·&nbsp;<span lang="en">Cancel</span></button></div>`, card => {

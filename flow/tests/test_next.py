@@ -58,6 +58,15 @@ class NextServiceTests(unittest.TestCase):
         self.assertTrue(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 10})[0]['profile']['minutes_set'])  # 10 chosen by hand
         self.assertEqual(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 7})[0]['profile']['minutes'], 10)  # not one of MINUTES
 
+    def test_definition_language_is_independent_of_chinese_help(self):
+        nx.save_profile(self.c, 1, {'goals': ['daily'], 'target': 'B2', 'level': 'B1'})
+        nx.set_prefs(self.c, 1, {'zh': 'on'})
+        for value in ('auto', 'en', 'both', 'zh'):
+            self.assertEqual(nx.set_prefs(self.c, 1, {'def_lang': value})[1], 200)
+            self.assertEqual(nx.profile(self.c, 1)['prefs'], {'zh': 'on', 'def_lang': value})
+        self.assertEqual(nx.set_prefs(self.c, 1, {'def_lang': 'other'})[1], 400)
+        self.assertEqual(nx.profile(self.c, 1)['prefs']['def_lang'], 'zh')
+
     def test_zero_start_chinese_help_and_an_untested_level(self):
         """「我是零基础，从头开始」 (PRODUCT-CHANGES 3): A2, 中文辅助 kept with the account (使用习惯 zh), the sentences' Chinese
         that is kept already in the material (no AI asked), 还没测 until a test, the levels in plain words."""

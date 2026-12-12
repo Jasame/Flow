@@ -22,10 +22,17 @@
     // 中文辅助 (PRODUCT-CHANGES 3): each sentence's Chinese under it on 听 and 读, AI 讲解 and 情景对话 in Chinese first
     zh: { get: () => { try { const v = localStorage.getItem('flow-zh-help'); return v ? (v === '1' ? 'on' : 'off') : null; } catch (e) { return null; } },
           put: v => { try { localStorage.setItem('flow-zh-help', v === 'on' ? '1' : '0'); } catch (e) { /* private mode */ } } },
+    // Keep 'auto' distinct from a language choice: it follows future interface switches.
+    def_lang: { get: () => { const v = load('flow-def-lang'); return ['auto', 'zh', 'en', 'both'].includes(v) ? v : null; },
+                put: v => save('flow-def-lang', v) },
     // 单词插图 (both sites since r43, B2 2026-12-09): on until switched off
     pic: { get: () => { try { const v = localStorage.getItem('flow-word-pic'); return v ? (v === '1' ? 'on' : 'off') : null; } catch (e) { return null; } },
            put: v => { try { localStorage.setItem('flow-word-pic', v === 'on' ? '1' : '0'); } catch (e) { /* private mode */ } } },
   };
+  function definitionLang() {
+    const v = PREF_IO.def_lang.get();
+    return !v || v === 'auto' ? uiLang() : v;
+  }
   // 中文辅助: on when chosen (「我是零基础，从头开始」, or 我的 → 使用习惯); off until then
   const zhHelp = () => PREF_IO.zh.get() === 'on';
   function setZhHelp(on) { PREF_IO.zh.put(on ? 'on' : 'off'); prefSave('zh', on ? 'on' : 'off'); }
