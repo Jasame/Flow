@@ -2,7 +2,7 @@
 an email may type a day, sign-up codes the site sends an hour, answers that tell an address whether an email or a
 username is taken, the account's own password typed again, JSON-only sign-in routes, the address a guest is counted
 by, and the page's CSP. Mail goes to FLOW_MAIL_OUTBOX (files), never to a real address."""
-import json, os, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+import http.client, json, os, select, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -144,10 +144,38 @@ class AuthLimitTests(unittest.TestCase):
 
     # ---- JSON only on the sign-in routes
     def test_sign_in_routes_take_json_only(self):
-        for path in ('/api/login', '/api/register', '/api/auth/code', '/api/auth/reset', '/api/recovery/request', '/api/teacher/check'):
-            st, _, _ = self.call(path, raw=b'{"username":"learner","password":"x"}', headers={'Content-Type': 'text/plain'})
+        for path in ('/api/login', '/api/register', '/api/auth/code', '/api/auth/reset', '/api/recovery/request', '/api/recovery/reset', '/api/teacher/check'):
+            st, error, _ = self.call(path, raw=b'{"username":"learner","password":"x"}', headers={'Content-Type': 'text/plain'})
             self.assertEqual(st, 415, path)
+            self.assertTrue(error.get('error'), path)
         self.assertEqual(self.call('/api/login', {'username': 'learner', 'password': PW}, headers={'Content-Type': 'application/json; charset=utf-8'})[0], 200)
+
+    def test_json_only_reply_discards_arrived_bytes_without_waiting_for_the_rest(self):
+        # Separate the headers from the first body byte so it is queued on the socket,
+        # not read ahead with the headers. Leave the rest unsent until the server closes.
+        headers_read, finished = threading.Event(), threading.Event()
+        pending = []
+
+        class Probe(app.Handler):
+            def post(self):
+                headers_read.set()
+                if not select.select([self.connection], [], [], 5)[0]:
+                    return
+                super().post()
+                pending.extend(select.select([self.connection], [], [], 0)[0])
+                finished.set()
+
+        self.srv.RequestHandlerClass = Probe
+        conn = http.client.HTTPConnection(*self.srv.server_address, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request('POST', '/api/login', headers={'Content-Type': 'text/plain', 'Content-Length': '20000'})
+        self.assertTrue(headers_read.wait(5))
+        conn.send(b'{')
+        self.assertTrue(finished.wait(5), '415 must not wait for the declared length')
+        self.assertFalse(pending, 'unread data at close can reset the response')
+        with conn.getresponse() as response:
+            self.assertEqual(response.status, 415)
+            self.assertTrue(json.loads(response.read())['error'])
 
     # ---- the address a guest is counted by
     def test_a_guest_cannot_pick_a_new_address_with_a_header(self):

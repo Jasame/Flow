@@ -710,7 +710,15 @@ class Handler(BaseHTTPRequestHandler):
   # site's form can send text/plain, not application/json (that needs a CORS preflight, which this server never grants);
   # Sec-Fetch-Site above already stops it in browsers that send that header.
   if self.path.split('?')[0] in SIGN_IN_ROUTES and self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/json':
-   return self.send({'error':'请求格式不正确，请刷新页面再试'},415)
+   self.close_connection=True
+   self.send({'error':'请求格式不正确，请刷新页面再试'},415)
+   # Closing with unread input can reset the connection before the client reads the 415 body.
+   # Discard only already available bytes, bounded by the checked length. Never wait for more.
+   try:
+    self.connection.setblocking(False)
+    self.rfile.read(length)
+   except OSError:pass  # the peer may already have closed
+   return
   if self.path=='/api/lab/audio':
    with db() as c:
     owner=self.user(c)
