@@ -62,3 +62,8 @@
 .sto-why summary{cursor:pointer;display:inline-block;list-style:none;text-decoration:underline;text-underline-offset:3px}
 .sto-why summary::-webkit-details-marker{display:none}
 .sto-why[open] summary{margin-bottom:6px}
+
+.voice-usage{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:16px}
+.voice-usage p,.voice-usage h3{margin:0}
+.voice-balance{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
+.voice-balance b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

@@ -24,6 +24,25 @@ class QuotaTests(unittest.TestCase):
             self.c.execute('INSERT INTO users(username,password,admin) VALUES(?,?,?)', (n, 'h', admin))
         self.c.commit()
 
+    def test_daily_voice_is_separate_from_unlimited_calls_and_resets_at_beijing_midnight(self):
+        import tts_service as tts
+        with patch.dict(os.environ, {'FLOW_TTS_USER_CHARS': '100', 'FLOW_TTS_IMPORT_CHARS': '80',
+                                    'FLOW_TTS_DAILY_CHARS': '200', 'FLOW_TTS_IMPORT_PERCENT': '60'}):
+            tts._count(self.c, 3, 30, 1, True, '2026-01-01')
+            tts._count(self.c, 3, 50, 1, False, '2026-01-01')
+            tts._count(self.c, 2, 40, 1, False, '2026-01-01')
+            midnight = 1767283200  # Jan 2 00:00 UTC+8
+            a = q.today(self.c, 3, midnight - 1)
+            self.assertIsNone(a['limit'])
+            v = a['voice']
+            self.assertEqual((v['used'], v['remaining'], v['import_used'], v['import_remaining']), (80, 20, 30, 20))
+            self.assertTrue(v['imports_busy'])
+            self.assertFalse(v['site_full'])
+            self.assertEqual(v['reset_at'], midnight)
+            self.assertEqual(q.today(self.c, 3, midnight)['voice']['remaining'], 100)
+            with patch.dict(os.environ, {'FLOW_TTS_USER_CHARS': '0'}):
+                self.assertEqual(q.today(self.c, 3, midnight)['voice']['import_remaining'], 0)
+
     def use(self, uid, n, kind='next-rewrite'):
         out = []
         for _ in range(n):

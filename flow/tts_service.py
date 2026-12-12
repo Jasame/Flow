@@ -434,10 +434,32 @@ def _caps():
     return {k: cap(k) for k in ('FLOW_TTS_USER_CHARS', 'FLOW_TTS_DAILY_CHARS', 'FLOW_TTS_IMPORT_CHARS', 'FLOW_TTS_IMPORT_PERCENT')}
 
 
+def allowance(c, uid, now):
+    """Personal balances. Never expose traffic or spending of other learners."""
+    tz = __import__('next_service').TZ
+    today = datetime.datetime.fromtimestamp(now, tz).date()
+    day = today.isoformat()
+    caps = _caps()
+    used = _used(c, uid, day)
+    imported = _used_import(c, uid, day)
+    limit = caps['FLOW_TTS_USER_CHARS']
+    sublimit = caps['FLOW_TTS_IMPORT_CHARS']
+    left = max(0, limit - used)
+    site = _used(c, 0, day)
+    full = site >= caps['FLOW_TTS_DAILY_CHARS']
+    busy = site >= caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] // 100
+    tomorrow = datetime.datetime.combine(today + datetime.timedelta(days=1), datetime.time(), tz)
+    return {'used': used, 'limit': limit, 'remaining': left, 'reset_at': int(tomorrow.timestamp()),
+            'import_used': imported, 'import_limit': sublimit, 'import_remaining': min(left, max(0, sublimit - imported)),
+            'site_full': full, 'imports_busy': busy, 'enabled': bool(enabled())}
+
+
 def _over(c, who, n, own, cap_left, caps):
-    """Which cap n more characters for who would pass ('cap', 'import_cap', 'busy'), or None."""
-    if who != -1 and (_used(c, who) + n > caps['FLOW_TTS_USER_CHARS'] or _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS']):
+    """Which cap n more characters for who would pass ('cap', 'site_cap', 'import_cap', 'busy'), or None."""
+    if who != -1 and _used(c, who) + n > caps['FLOW_TTS_USER_CHARS']:
         return 'cap'
+    if who != -1 and _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS']:
+        return 'site_cap'
     if own and _used_import(c, who) + n > caps['FLOW_TTS_IMPORT_CHARS']:
         return 'import_cap'
     if own and _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] / 100:
@@ -505,7 +527,9 @@ def post(c, uid, data):
             return {'error': '你的 AI 功能暂停中，先用浏览器的声音', 'code': 'ai_paused'}, 429
         if e.args and e.args[0] == 'busy':
             return {'error': '今天用 AI 朗读的人多，导入的文章先用浏览器的声音', 'code': 'busy'}, 429
-        return {'error': '今天的 AI 朗读用完了，先用浏览器的声音', 'code': 'cap'}, 429
+        if e.args and e.args[0] == 'site_cap':
+            return {'error': '全站今天的 AI 朗读额度不足，先用浏览器的声音', 'code': 'site_cap'}, 429
+        return {'error': '你今天的 AI 朗读额度不够读这句，先用浏览器的声音', 'code': 'cap'}, 429
     except StoreError:
         return {'error': 'AI 朗读暂时不能用，先用浏览器的声音', 'code': 'store'}, 503
     except OSError:

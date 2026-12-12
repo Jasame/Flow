@@ -2076,6 +2076,20 @@ def ux_run(pw):
         got = p2.evaluate("({ plays: window.__plays.filter(s => s.includes('ux-short')).length, said: window.__said.length, mini: !!document.querySelector('.mini-player:not([hidden]):not(.idle)') })")
         check(dev, '复读 in the server voice: the sentence is played three times (each time it ends, the next), not the browser voice, a stop button meanwhile',
               got['plays'] == 3 and got['said'] == 0 and mini2 and not got['mini'], {**got, 'mini_while': mini2})
+        # A refused sentence uses local speech without disabling a previous recording on this page.
+        p2.route('**/api/next/tts', lambda r: r.fulfill(status=429, json={'code': 'cap', 'error': '个人朗读额度不足'}))
+        p2.evaluate("window.__plays = []; window.__said = []")
+        p2.click('[data-say="1"]')
+        p2.wait_for_function("window.__said.some(x => x.trim())", timeout=5000)
+        p2.wait_for_timeout(700)
+        p2.click('[data-say="0"]')
+        p2.wait_for_function("window.__plays.some(s => s.includes('ux-short'))", timeout=5000)
+        check(dev, '朗读额度不足时改用本机声音，仍能听已生成的句子', True)
+        p2.goto(BASE + '/#/me', wait_until='networkidle')
+        p2.click('#meAi')
+        p2.wait_for_selector('[data-voice-usage]')
+        check(dev, 'AI 用量分别显示朗读总量和导入余额',
+              p2.locator('.voice-balance').count() == 2 and '00:00' in p2.inner_text('[data-voice-usage]'))
         c2.close()
         # the browser voice as iOS sometimes treats it (语流 07, iPhone 17e and iPad simulators): an utterance spoken right
         # after cancel() ends at once without starting, or never starts. 播放全文 with the server voice off: dropped once,
