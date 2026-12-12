@@ -866,6 +866,45 @@ final class AccountChangeTests: XCTestCase {
         XCTAssertEqual(stopped["why"] as? String, "none")
     }
 
+    @MainActor func testSecondReminderResponseAfterLogoutIsIgnored() async {
+        let key = "flow.reminders"
+        let saved = UserDefaults.standard.data(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        var logout: (() async -> Void)?
+        let reminders = Reminders(fetch: { path in
+            if path == "/api/next/vocab" { return ["due": 17] }
+            XCTAssertEqual(path, "/api/next/remind")
+            await logout?()
+            return ["hour": 20, "slot": "evening"]
+        })
+        logout = { [weak reminders] in await reminders?.forgetAccount() }
+        await reminders.refresh(force: true)
+        XCTAssertNil(reminders.remind)
+        XCTAssertEqual(reminders.input.due, 0)
+    }
+
+    @MainActor func testReplacementDrainsAnInFlightAddAndSkipsTheRest() async {
+        let queue = ReminderQueue()
+        var events: [String] = []
+        let old = ReminderPlan.Slot(id: "old", date: Date(), title: "", body: "", path: "")
+        let new = ReminderPlan.Slot(id: "new", date: Date(), title: "", body: "", path: "")
+        var replacement: Task<Void, Never>?
+        await queue.replace(allowed: { true }, plan: { _ in [old, old] }, clear: {}, add: { item in
+            if replacement == nil {
+                replacement = Task { @MainActor in
+                    await queue.replace(allowed: { true }, plan: { _ in [new] },
+                                        clear: { events.append("clear") }, add: { events.append($0.id) })
+                }
+                let deadline = ContinuousClock.now + .seconds(3)
+                while !Task.isCancelled && ContinuousClock.now < deadline { await Task.yield() }
+                XCTAssertTrue(Task.isCancelled)
+            }
+            events.append(item.id)
+        })
+        await replacement?.value
+        XCTAssertEqual(events, ["old", "clear", "new"])
+    }
+
     @MainActor func testPlacesKeptGo() {
         let s = ProgressStore()
         s.set("acct-test", i: 3, t: 12)
