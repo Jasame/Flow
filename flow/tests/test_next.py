@@ -178,6 +178,10 @@ class NextServiceTests(unittest.TestCase):
             self.assertEqual((s2, out2['cached']), (200, True)); self.assertEqual(model.call_count, 1)
         nx.save_profile(self.c, 2, {'level': 'A2'})
         m = nx.material(self.c, 2, pid)[0]
+        for field in ('sentences', 'breaks', 'paras', 'auto_paras'):
+            self.assertEqual(out[field], out2[field])
+            self.assertEqual(out[field], m['variant'][field])
+        self.assertEqual(m['original'], nx.sentences(body))
         self.assertEqual(m['variant']['level'], 'A2'); self.assertEqual(' '.join(m['sentences']), simple)
         with patch('chat_service.request_model', return_value=(json.dumps({'body': 'Too short.'}), 'stop')):
             self.assertEqual(nx.variant(self.c, 1, {'pack': pid, 'level': 'C1', 'request_id': 'next-var-0003'})[1], 502)

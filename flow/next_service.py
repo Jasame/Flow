@@ -1713,7 +1713,7 @@ def material(c, uid, pid, level=None, offline=False):
     if level != cefr(p):
         v = c.execute('SELECT body, notes FROM next_variants WHERE pack=? AND level=?', (pid, level)).fetchone()
         if v:
-            variant = {'level': level, 'body': v['body'], 'notes': json.loads(v['notes'])}
+            variant = _reading_variant(level, v['body'], json.loads(v['notes']))
     text = variant['body'] if variant else body
     vocab = {v['term'].lower(): v for v in p.get('vocabulary', [])}
     hard = {}
@@ -1747,7 +1747,7 @@ def material(c, uid, pid, level=None, offline=False):
     return {'id': p['id'], 'title': title, 'sentence_zh': sentence_zh(c, p['id'], level, sentences(text) + (sentences(body) if variant else [])), 'title_en': title_en, 'summary_zh': p.get('summary_zh', ''),
             'level': cefr(p), 'theme': p['theme'], 'theme_label': THEMES.get(p['theme'], ''), 'genre': p.get('genre', ''),
             'source': p.get('source', ''), 'daily_day': p.get('daily_day'), 'featured': featured(p),
-            'sentences': sentences(text), 'original_level': cefr(p), 'original': sentences(body) if variant else None,
+            'sentences': variant['sentences'] if variant else sentences(text), 'original_level': cefr(p), 'original': sentences(body) if variant else None,
             'breaks': line_starts(body), 'paras': paragraph_starts(body),  # of the original text (the AI's rewrite is one paragraph)
             'auto_paras': auto_paragraph_starts(body) if p.get('imported') else [],  # 自动分段: an imported block of text only
             'variant': variant, 'vocabulary': list(vocab.values()), 'expressions': p.get('expressions', []), 'hard': hard, 'questions': qs,
@@ -2389,6 +2389,13 @@ def explain(c, uid, data):
     return {'result': result['result'], 'cached': False, 'remaining': result.get('remaining')}, 200
 
 
+def _reading_variant(level, body, notes):
+    # Rewrite sentence numbers are independent of the source, including in cached versions.
+    return {'level': level, 'body': body, 'notes': notes, 'sentences': sentences(body),
+            'breaks': line_starts(body), 'paras': paragraph_starts(body),
+            'auto_paras': auto_paragraph_starts(body)}
+
+
 def variant(c, uid, data):
     from lab_service import run_job
     from chat_service import request_model
@@ -2402,7 +2409,7 @@ def variant(c, uid, data):
     p = json.loads(row['content'])
     cached = c.execute('SELECT body, notes FROM next_variants WHERE pack=? AND level=?', (p['id'], level)).fetchone()
     if cached:
-        return {'level': level, 'body': cached['body'], 'notes': json.loads(cached['notes']), 'cached': True}, 200
+        return {**_reading_variant(level, cached['body'], json.loads(cached['notes'])), 'cached': True}, 200
     n = len(p['body'].split())
     lo, hi = {'A2': (max(40, n * 0.6), n * 1.0), 'B1': (n * 0.8, n * 1.2), 'B2': (n * 0.9, n * 1.4), 'C1': (n * 1.0, n * 1.6)}[level]
     lo, hi = int(max(35, lo)), int(min(420, max(hi, lo + 30)))
@@ -2431,7 +2438,7 @@ def variant(c, uid, data):
     v = result['result']
     c.execute('INSERT OR IGNORE INTO next_variants VALUES(?,?,?,?,?)', (p['id'], level, v['body'], json.dumps(v['notes'], ensure_ascii=False), time.time()))
     c.commit()
-    return {'level': level, 'body': v['body'], 'notes': v['notes'], 'cached': False, 'remaining': result.get('remaining')}, 200
+    return {**_reading_variant(level, v['body'], v['notes']), 'cached': False, 'remaining': result.get('remaining')}, 200
 
 
 # ---------- routing ----------

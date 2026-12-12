@@ -241,10 +241,10 @@
       week: () => w && `<p class="tv-lb">这周</p><h2 class="tv-big">${esc(numGlue(w.title))}</h2>${w.sub ? `<p class="tv-sub">${esc(numGlue(w.sub))}</p>` : ''}
         <div class="tv-wk7 tv-mid" aria-hidden="true">${w.days.map((d, k) => `<span><i class="${d.active ? 'on' : ''}${d.today ? ' today' : ''}"></i>${WK[k]}</span>`).join('')}</div>
         <button class="tv-act" type="button" id="tvWeek" data-tap="home-week">看明细</button>`,
-      plan: () => `<div class="tv-scroll">${backHTML(f.p, f.next)}<h1 class="tv-lb" id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><p class="tv-big">${esc(f.left)}</p>
+      plan: () => `<div class="tv-scroll"><div class="tv-summary">${backHTML(f.p, f.next)}<h1 class="tv-lb" id="tpTitle">${f.next ? '今天的计划' : '今天的计划完成了'}</h1><p class="tv-big">${esc(f.left)}</p>
         <p class="tv-sub"><span class="tp-count" role="img" aria-label="今天的计划，已完成 ${f.p.done} 步，共 ${f.p.total} 步"><span aria-hidden="true">${f.p.total} 步，${f.next ? `做完 ${f.p.done} 步了` : '都做完了'}</span></span></p>
-        ${sceneHTML(f.p)}${sprintLine(h)}<div class="tv-st">${stepsHTML(f)}</div>${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}${overLineHTML(f.p, f.next)}
-        ${f.next ? '' : `<a class="link small hit44 tv-also" href="#/mix/more" data-tap="home-more-grammar">做 4 道语法题</a>`}</div>${goHTML(f)}`,  // a short card: the words scroll, the button stays
+        ${sceneHTML(f.p)}${sprintLine(h)}</div><div class="tv-items"><div class="tv-st">${stepsHTML(f)}</div>${f.p.note ? `<p class="tiny muted tp-note">${esc(f.p.note)}</p>` : ''}${overLineHTML(f.p, f.next)}
+        ${f.next ? '' : `<a class="link small hit44 tv-also" href="#/mix/more" data-tap="home-more-grammar">做 4 道语法题</a>`}</div></div>${goHTML(f)}`,  // a short card: the words scroll, the button stays
       line: () => l && `<p class="tv-lb">今日好句</p><p class="tv-quote lc-en${l.say.length > 100 ? ' long' : ''}" lang="en">${lineEnHTML(l)}</p><p class="tv-p lc-zh" data-zh>${esc(l.zh)}</p>
         <p class="tv-sub lc-src">${esc(l.source)}${l.label ? ' · ' + esc(l.label) : ''}${l.href ? ` · <a class="link" href="${esc(l.href)}" data-tap="line-read">读原文</a>` : ''}</p>
         <div class="tv-foot"><div id="lcPanel" hidden></div>${aiVoiceNote('朗读由 AI 合成', 'p', 'tv-ai')}<div class="tv-three"><button class="tv-act" type="button" id="lcSay" data-tap="line-say">听一遍</button>`
@@ -281,7 +281,7 @@
     const fit = () => {
       const tabs = document.querySelector('.tabs'), tb = tabs && getComputedStyle(tabs).position === 'fixed' ? tabs.getBoundingClientRect().top : innerHeight;
       const room = tb - (dk.getBoundingClientRect().top + scrollY) - 60;  // from the page's top (今日 opens there); the dots and 编辑 under it
-      dk.style.setProperty('--dk-h', Math.max(180, Math.min(560, Math.round(room))) + 'px');  // a phone held sideways: short, its button still on the screen
+      dk.style.setProperty('--dk-h', Math.max(innerHeight <= 500 && innerWidth >= 560 && innerWidth < 960 ? 136 : 180, Math.min(560, Math.round(room))) + 'px');  // a phone held sideways: short, its button still on the screen
     };
     // where card k sits: in the middle on a phone (one card a screen); first from the left when two or three fit side
     // by side (a computer, an iPad), where the first card could never be in the middle
@@ -295,7 +295,11 @@
       frame = 0;
       const k = at();
       dots.forEach((x, i) => x.classList.toggle('on', i === k));
-      if (calm || side()) return;  // side by side on a wide screen: all in full view, none smaller
+      if (calm || side()) {
+        // Folding out or rotating can expose neighbours painted as narrow-screen previews.
+        cards.forEach(c => { c.style.transform = ''; c.style.opacity = ''; });
+        return;
+      }
       const s = step(), mid = dk.scrollLeft + dk.clientWidth / 2;
       cards.forEach((c, i) => { const d = Math.min(1, Math.abs(pad() + i * s + c.offsetWidth / 2 - mid) / s); c.style.transform = d > 0.01 ? `scale(${1 - 0.04 * d})` : ''; c.style.opacity = d > 0.01 ? String(1 - 0.5 * d) : ''; });
     };

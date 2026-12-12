@@ -161,17 +161,17 @@ class PageTests(unittest.TestCase):
         js = ('const wordSpans = (s, c, a) => `<span class="w"${a}>${s}</span>`, wordClass = null, sentZh = () => "", PREF_IO = {paras: {get: () => null}};'
               f'let m = {{breaks: [1, 3, 4], paras: [1, 4], variant: null}}, st = {{}};' + fns
               + f'const ls = {json.dumps(ls)}; const a = ls.map((s, i) => sentenceHTML(s, i, ls));'
-              'm.variant = {level: "B1"}; const b = ls.map((s, i) => sentenceHTML(s, i, ls)); console.log(JSON.stringify([a, b]));')
+              'm.variant = {level: "B1", auto_paras: [2]}; const b = ls.map((s, i) => sentenceHTML(s, i, ls)); console.log(JSON.stringify([a, b]));')
         orig, variant = node(js)
         cls = lambda h: re.match(r'<span class="([^"]*)"', h).group(1)
         self.assertEqual([cls(h) for h in orig], ['sent', 'sent turn para', 'sent', 'sent turn', 'sent turn para'])
         self.assertEqual([h.count('data-ex=') for h in orig], [1] * 5)  # ✦ on every sentence still
-        self.assertNotIn('para', ' '.join(cls(h) for h in variant))  # the AI's rewrite is one paragraph
+        self.assertEqual([i for i,h in enumerate(variant) if 'para' in cls(h)], [2])
 
     def test_listen_and_easy_reading_and_styles(self):
         listen = (SRC / '21-study-listen.js').read_text(encoding='utf-8')
-        self.assertIn("i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''", listen)  # m.paras and 自动分段 (29-paras.js)
-        self.assertIn("k && !m.variant && textParas(m).includes(k) ? ' para' : ''", (SRC / '44-easy.js').read_text(encoding='utf-8'))
+        self.assertIn("i && textParas(st.showOriginal ? m : m.variant || m).includes(i) ? ' para' : ''", listen)  # m.paras and 自动分段 (29-paras.js)
+        self.assertIn("k && textParas(m.variant || m).includes(k) ? ' para' : ''", (SRC / '44-easy.js').read_text(encoding='utf-8'))
         css = (SRC / '70-input-devices.css').read_text(encoding='utf-8')
         for rule in ('.sent.para::before{', '.lines .line.para{', '.easy-reader .s.para::before{'):
             self.assertIn(rule, css)

@@ -157,6 +157,13 @@ class ImportTests(unittest.TestCase):
         stored = json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['body']
         self.assertEqual(stored, body)  # the text as pasted: 「按原文显示」 is that text
 
+    def test_rewrite_follows_its_own_sentences(self):
+        key = 'a news story copied from a web page (no markers: by length)'
+        v = nx._reading_variant('C1', SAMPLES[key], [])
+        self.assertEqual(v['sentences'], nx.sentences(SAMPLES[key]))
+        self.assertEqual(v['auto_paras'], STARTS[key])
+        self.assertTrue(v['auto_paras'])
+
     def test_built_in_texts_get_none(self):
         pid = self.c.execute("SELECT id FROM lab_packs WHERE id LIKE 'v5-%' LIMIT 1").fetchone()[0]
         self.assertEqual(nx.material(self.c, 1, pid)[0]['auto_paras'], [])
@@ -169,6 +176,35 @@ class ImportTests(unittest.TestCase):
 
 
 class PageTests(unittest.TestCase):
+    def test_refresh_preserves_selection_and_ignores_stale_results(self):
+        src = (SRC / '20-study.js').read_text(encoding='utf-8')
+        refresh = src[src.index('  function refreshStudyCopy('):src.index('  async function study(')]
+        js = refresh + """
+          const saves = [], snapOwner = () => 'u1', snapMaterial = (key, m) => saves.push(m.title);
+          const OFF = {has: () => true, put: (id, m) => saves.push(m.title)};
+          const kept = {answers: [1], _showOriginal: true}, MAT = {p: kept};
+          const fresh = {title: 'updated', original: ['One.']};
+          refreshStudyCopy('p', 'url', 'u1', kept, fresh);
+          MAT.p = {title: 'rewritten'};
+          refreshStudyCopy('p', 'url', 'u1', kept, {title: 'late'});
+          refreshStudyCopy('p', 'url', 'u2', MAT.p, {title: 'wrong account'});
+          console.log(JSON.stringify([fresh._showOriginal, fresh.answers, MAT.p.title, saves]));
+        """
+        self.assertEqual(node(js), [True, [1], 'rewritten', ['updated', 'updated']])
+
+    def test_playback_cursor_does_not_cross_versions(self):
+        src = (SRC / '20-study.js').read_text(encoding='utf-8')
+        keys = src[src.index('    const versionKey ='):src.index('    function markStep(')]
+        js = keys + """
+          const id = 'p', st = {showOriginal: false};
+          const m = {original: ['original'], sentences: ['rewrite'], variant: {level: 'C1'}};
+          const out = [versionKey(), lines()];
+          st.showOriginal = true; out.push(versionKey(), lines());
+          st.showOriginal = false; m.variant.level = 'B2'; out.push(versionKey());
+          console.log(JSON.stringify(out));
+        """
+        self.assertEqual(node(js), ['p:variant:C1', ['rewrite'], 'p', ['original'], 'p:variant:B2'])
+
     def test_switch_and_what_is_shown(self):
         js = ('let kept = null; const PREF_IO = {paras: {get: () => kept, put: v => { kept = v === "original" ? v : null; }}};'
               'const prefSave = () => {}, toast = () => {};'
@@ -185,7 +221,7 @@ class PageTests(unittest.TestCase):
 
     def test_pages_use_it(self):
         read = (SRC / '22-study-read.js').read_text(encoding='utf-8')
-        self.assertIn('textBreaks(m).includes(i)', read); self.assertIn('textParas(m).includes(i)', read)
+        self.assertIn('textBreaks(orig ? m : m.variant).includes(i)', read); self.assertIn('textParas(orig ? m : m.variant).includes(i)', read)
         self.assertIn('bindParasSwitch(pane, read)', read)
         self.assertIn('bindParasSwitch(pane, paraSwitch)', (SRC / '21-study-listen.js').read_text(encoding='utf-8'))
         self.assertIn("paras: { get:", (SRC / '07-prefs.js').read_text(encoding='utf-8'))

@@ -8,7 +8,7 @@
   // the sentences that begin a paragraph, and those that begin a line (a paragraph too), in what the page shows
   function textParas(m) { return (m.paras || []).concat(autoParas(m)); }
   function textBreaks(m) { return (m.breaks || []).concat(autoParas(m)); }
-  // the switch, only on a text 自动分段 has split (and its original shown, not the AI's rewrite)
+  // Use the selected text’s own paragraph indices, including its rewrite when available.
   function parasSwitch(m, orig) {
     if (!orig || !(m.auto_paras || []).length) return '';
     return parasAsPasted() ? '<button class="link tiny" type="button" data-paras>自动分段</button>'

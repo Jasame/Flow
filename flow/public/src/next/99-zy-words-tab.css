@@ -114,3 +114,14 @@
   body.wide-lktab .lk-top.has-pic>.lk-def{grid-column:1;grid-row:2;align-self:start}
   body.wide-lktab .lk-top.has-pic>.wpic{grid-column:2;grid-row:1/span 2;width:min(230px,24vw);margin:0}
 }
+
+/* The list stays open on unfolded screens. Size the entry by the pane it actually gets. */
+@media (pointer:coarse) and (min-width:700px) and (min-height:600px){
+  .wd-pane .wd-card{container-type:inline-size}
+  .wd-pane .wd-hero .wd-head .word{font-size:clamp(32px,4vw,60px);font-size:clamp(32px,8cqi,60px);overflow-wrap:anywhere}
+  .wd-pane .wd-hero .wpic{width:clamp(108px,16vw,230px);width:clamp(108px,34cqi,230px)}
+}
+@media (pointer:coarse) and (min-width:960px) and (max-width:1150px) and (min-height:600px){
+  .wd-hero{column-gap:14px}
+  .wd-blocks{grid-template-columns:minmax(0,1fr)}
+}
