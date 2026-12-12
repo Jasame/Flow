@@ -959,7 +959,8 @@
 
   /* ---------- where a whole text was left: per text and per page (听 / 读), on this phone for 30 days ---------- */
   const PROG = {
-    KEY: 'flow-progress', DAYS: 30, MAX: 100,
+    // No owner can be established for the old shared flow-progress map. Never import it.
+    get KEY() { return 'flow-progress:' + snapOwner(); }, DAYS: 30, MAX: 100,
     all() { const o = load(this.KEY) || {}, cut = Date.now() - this.DAYS * 864e5; for (const k of Object.keys(o)) if (!o[k] || !(o[k].at > cut)) delete o[k]; return o; },
     get(k) { return (k && this.all()[k]) || null; },
     // the sentence to go on from, when it is not the first and the text still has it
@@ -980,6 +981,37 @@
   const NATIVE = {
     tick: null, raf: 0, sent: '', lone: null, last: null, watcher: null,
     on() { return !!(window.FlowApp && FlowApp.has && FlowApp.has('audio')); },
+    owner: null, generation: 0,
+    // The native store echoes opaque keys. Keep page keys unchanged and namespace only at the bridge.
+    wire(key) { return key ? 'v2:' + snapOwner() + ':' + key : ''; },
+    receive(method, d) {
+      if (!d || typeof d.key !== 'string' || this.owner !== snapOwner()) return;
+      if (!d.key) {  // a listening assessment has no saved position
+        if (LONG.of('')) this[method](d);
+        return;
+      }
+      const prefix = 'v2:' + this.owner + ':';
+      if (d.key.startsWith(prefix)) this[method]({ ...d, key: d.key.slice(prefix.length) });
+    },
+    reset() {
+      this.generation++; this.owner = null;
+      const orphan = this.lone;
+      this.watcher = this.last = this.tick = this.lone = null;
+      this.sent = ''; cancelAnimationFrame(this.raf);
+      if (LONG.r) LONG.stop();
+      else if (orphan) { MINI.hide(); FlowApp.audio.stop().catch(() => {}); }
+    },
+    session() {
+      const owner = snapOwner();
+      if (owner === this.owner) return;
+      if (this.owner !== null || (LONG.r && LONG.r.owner !== owner) || (this.watcher && this.watcher.owner !== owner)) this.reset();
+      this.owner = owner;
+      if (!this.on() || LONG.r) return;
+      const generation = this.generation;
+      FlowApp.audio.state().then(d => {
+        if (generation === this.generation && !LONG.r && d && d.state !== 'idle') this.receive('news', d);
+      }, () => {});
+    },
     // 复读 (times, the pause after each sentence) and 语速, as the page has them now (docs/native-bridge.md §3 set)
     knobs(r) { return { rep: r.rep ? r.rep() : 1, gap: r.texts.map((_, k) => (r.gap ? r.gap(k) : 0)), rate: TTS.rate || 1 }; },
     // changed while the app plays (a 复读 or 语速 chip, or meanwhile): the app gets them at once
@@ -1000,6 +1032,7 @@
       return true;
     },
     start(r) {
+      if (r.owner !== snapOwner()) return;
       const d = this.last;
       if (this.lone === r.key && d && d.key === r.key && d.state !== 'idle') {
         // this page loaded again while the app went on with this very text: take it back where the app is, no new start
@@ -1009,7 +1042,7 @@
         if (d.state === 'paused' && !keep) FlowApp.audio.resume().catch(() => {});
         MINI.paused(keep); if (!this.takeKnobs(d, r)) this.retune(true); LONG.save(); LONG.emit(); this.loop(); return;  // the app's knobs, else the page's
       }
-      const o = { key: r.key, title: r.title || '', from: r.i, ...this.knobs(r) };
+      const o = { key: this.wire(r.key), title: r.title || '', from: r.i, ...this.knobs(r) };
       if (S.csrf) o.csrf = S.csrf;
       if (r.nm) { o.src = NAR.net; o.sentences = r.nm.sentences.map(x => [x.s, x.e]); o.loop = !!r.loop; const alt = mediaAlt(NAR.net); if (alt) o.alt = alt; }
       else {  // no recording: each sentence with the address this phone already has for it (SV address book), else null (§3 items)
@@ -1021,7 +1054,7 @@
       FlowApp.audio.play(o).then(x => { if (!(x && x.ok) && LONG.r === r) this.fail(r, x && x.message); }, () => { if (LONG.r === r) this.fail(r); });
     },
     // the app could not (a call going on): this page reads it, as in Safari
-    fail(r, why) { r.native = false; if (why) toast(why); LONG.go(); },
+    fail(r, why) { if (r.owner !== snapOwner()) return; r.native = false; if (why) toast(why); LONG.go(); },
     news(d) {
       const r = LONG.r;
       if (!r || !r.native || d.key !== r.key) { this.orphan(d); return; }
@@ -1058,15 +1091,17 @@
     // the page with this text's 播放全文 / 伴读 button: in the app the button says where the app got to, its stored place
     // when the page opens and its news while it plays this text without this page (loaded again meanwhile)
     follow(key, paint) {
-      this.watcher = { key, paint };
-      this.reconcile(key).then(() => { if (!LONG.of(key)) paint(); });
+      this.session();  // a signed-in offline snapshot may be drawn before the home request settles
+      const w = this.watcher = { key, paint, owner: snapOwner() };
+      this.reconcile(key).then(() => { if (this.watcher === w && w.owner === snapOwner() && !LONG.of(key)) paint(); });
     },
     // where the app got to in a text against this phone's PROG, the newer one counts (§3: the app played on while this
     // page slept, or read it to the end): true when PROG changed, so the page can say 「从第 N 句继续」 again
     reconcile(key) {
       if (!this.on() || !key) return Promise.resolve(false);
-      return Promise.resolve(FlowApp.audio.progress(key)).then(p => {
-        if (!p || !(p.at > 0)) return false;
+      const owner = snapOwner(), generation = this.generation;
+      return Promise.resolve(FlowApp.audio.progress(this.wire(key))).then(p => {
+        if (generation !== this.generation || owner !== snapOwner() || !p || !(p.at > 0)) return false;
         const mine = PROG.get(key);
         if (mine && mine.at >= p.at) return false;
         if (p.ended || !(p.i > 0)) { if (!mine) return false; PROG.clear(key); return true; }
@@ -1085,10 +1120,11 @@
       this.raf = requestAnimationFrame(f);
     },
     // the app's text, which this page did not start, after the router hid MINI for a new page: on screen again
-    reshow() { const d = this.last; if (!LONG.r && this.lone && d && d.key === this.lone && d.state !== 'idle') this.orphan(d); },
+    reshow() { const d = this.last; if (this.owner === snapOwner() && !LONG.r && this.lone && d && d.key === this.lone && d.state !== 'idle') this.orphan(d); },
     // the app plays the very text whose 精听 page is open (loaded again, or come back to): the page takes it back by
     // itself, so its one bar is that text's player, the sentence lit; true when it did
     adopt() {
+      if (this.owner !== snapOwner()) return false;
       const d = this.last, dk = MINI.dk;
       if (!dk || !dk.attach || LONG.r || !d || this.lone !== d.key || d.key !== dk.key || d.state === 'idle') return false;
       dk.attach(); return true;
@@ -1108,12 +1144,10 @@
     },
   };
   if (NATIVE.on()) {
-    // 随身听's lesson (key 'walk:…', 27-walk.js) is not a text: its news is that page's
-    const lesson = d => !!d && typeof d.key === 'string' && d.key.indexOf('walk:') === 0;
-    FlowApp.on('audio', d => { if (!lesson(d)) NATIVE.news(d); });
-    FlowApp.on('audio-tick', d => { if (!lesson(d)) NATIVE.ticked(d); });
-    FlowApp.on('audio-made', d => { if (!lesson(d)) NATIVE.made(d); });
-    FlowApp.audio.state().then(d => { if (d && d.state !== 'idle' && !lesson(d)) NATIVE.news(d); }, () => {});
+    // Unscoped legacy events and walk: lessons are not this player's events.
+    FlowApp.on('audio', d => NATIVE.receive('news', d));
+    FlowApp.on('audio-tick', d => NATIVE.receive('ticked', d));
+    FlowApp.on('audio-made', d => NATIVE.receive('made', d));
   }
 
   /* ---------- a whole text read aloud: 听's 播放全文 and 读's 伴读 (owner, 2026-11-25) ---------- */
@@ -1129,11 +1163,12 @@
   //     onState(state, i, note) ('waiting' | 'playing' | 'paused' | 'idle'), onWord(i, charOffset | null), onDone()}
   const LONG = {
     r: null, self: false,
-    of(key) { return this.r && this.r.key === key ? this.r : null; },
+    of(key) { return this.r && this.r.owner === snapOwner() && this.r.key === key ? this.r : null; },
     nar() { return !!(this.r && this.r.nm && NAR.audio.dataset.want === '1'); },
     start(o, from) {
+      if (NATIVE.on()) NATIVE.session();
       this.stop();
-      const n = o.texts.length, r = this.r = { ...o, i: Math.max(0, Math.min(from || 0, n - 1)), n: 0, tok: 0, state: o.nm ? 'playing' : 'waiting', note: '', at: null };
+      const n = o.texts.length, r = this.r = { ...o, owner: snapOwner(), i: Math.max(0, Math.min(from || 0, n - 1)), n: 0, tok: 0, state: o.nm ? 'playing' : 'waiting', note: '', at: null };
       r.cont = !!o.nm && !o.loop;
       r.native = NATIVE.on();
       MINI.show(this.label(), { key: r.key, ai: !!(o.nm || SV.on()), toggle: () => this.toggle(), stop: () => this.stop() });  // ai: 语流's own voices, not the browser's
@@ -1242,7 +1277,7 @@
       const r = this.r; if (!r || r.state !== 'paused') return;
       if (r.native) {  // the app may have let it go meanwhile (closed by iOS): then it starts again where it was
         r.state = 'playing'; MINI.paused(false); this.emit();
-        FlowApp.audio.resume().then(x => { if (this.r === r && (!x || x.key !== r.key || x.state === 'idle')) NATIVE.start(r); }, () => {});
+        FlowApp.audio.resume().then(x => { if (this.r === r && r.owner === snapOwner() && (!x || x.key !== NATIVE.wire(r.key) || x.state === 'idle')) NATIVE.start(r); }, () => {});
         return;
       }
       this.own(() => { TTS.stop(); CLIP.stop(); });  // a word looked up may still be sounding
@@ -1264,9 +1299,10 @@
       r.tok++; clearTimeout(r.timer); this.own(() => { TTS.stop(); CLIP.stop(); NAR.stop(); });
       r.i = Math.max(0, Math.min(r.texts.length - 1, r.i + d)); r.n = 0; r.at = null; r.state = 'playing'; MINI.paused(false); this.go();
     },
-    save() { const r = this.r; if (r && r.key) PROG.set(r.key, r.i); },
+    save() { const r = this.r; if (r && r.owner === snapOwner() && r.key) PROG.set(r.key, r.i); },
     finish() {
       const r = this.r; if (!r) return;
+      if (r.owner !== snapOwner()) { this.stop(); return; }
       this.r = null; r.tok++; PROG.clear(r.key); MINI.hide(); MS.release('long'); cancelAnimationFrame(NATIVE.raf);
       if (r.onState) r.onState('idle', -1, '');
       if (r.onDone) r.onDone();

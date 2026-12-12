@@ -733,6 +733,7 @@
       save('flow-next-outbox', null); save('flow-next-outbox-owner', null);
     }
     snapClear();
+    save('flow-progress:' + snapOwner(), null);  // after stopping playback, which saves its last position
     try {
       ['flow-habit-lastweek', 'flow-habit-cheered', 'flow-next-mail-nudge', 'flow-next-suggest-skip', 'flow-words-stats'].forEach(k => localStorage.removeItem(k));
       Object.keys(localStorage).filter(k => k.startsWith('flow-next-steps-')).forEach(k => localStorage.removeItem(k));
