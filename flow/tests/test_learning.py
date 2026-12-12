@@ -51,12 +51,14 @@ class LearningTests(unittest.TestCase):
  def test_backup_restore_drill(self):
   root=Path(self.tmp.name);(root/'data').mkdir();self.c.commit();self.c.close();self.c=app.db()
   with app.db() as src,sqlite3.connect(root/'data/flow.sqlite3') as dst:src.backup(dst)
-  with patch.object(ops,'ROOT',root),patch.object(ops,'BACKUPS',root/'backups'):
+  with patch.object(ops,'ROOT',root),patch.object(ops,'BACKUPS',root/'backups'),patch.object(ops,'ENV_FILE',root/'missing.env'),patch.object(ops,'prune_deploy_copies'):
    folder=ops.backup();self.assertTrue((folder/'manifest.json').exists());ops.restore(folder,False)
    self.assertTrue(json.loads((root/'data/backup-status.json').read_text())['ok'])
    with sqlite3.connect(root/'data/flow.sqlite3') as live:live.execute("UPDATE users SET username='changed' WHERE id=1")
    with patch('pwd.getpwnam',return_value=SimpleNamespace(pw_uid=os.getuid(),pw_gid=os.getgid())),patch.object(ops.subprocess,'run') as service:
+    service.return_value=SimpleNamespace(returncode=0,stdout='inactive')
     ops.restore(folder,True)
+    self.assertEqual([call.args[0][-1] for call in service.call_args_list if call.args[0][1]=='show'],['flow.service','flow-daily.timer','flow-daily.service']*2)
     self.assertEqual(service.call_args_list[0].args[0],['systemctl','stop','flow'])
     self.assertEqual(service.call_args_list[-1].args[0],['systemctl','start','flow'])
    with sqlite3.connect(root/'data/flow.sqlite3') as restored:self.assertEqual(restored.execute('SELECT username FROM users WHERE id=1').fetchone()[0],'owner')

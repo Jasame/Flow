@@ -175,6 +175,13 @@ def prune_deploy_copies(ops=Path('/root/claude-ops'),days=14,now=None,channel='p
  say('prune %s [%s]: %d 个超过 %d 天%s的旧数据库副本，共 %.1f MB'%(channel,label,len(found),days,'或不在最近 %d 份里'%keep if by_count else '',sum(x[1] for x in found)/1048576))
  return found
 
+def require_stopped(units):
+ # is-active also returns nonzero for transitioning or unknown units. Require explicit inactivity.
+ for unit in units:
+  state=subprocess.run(['systemctl','show','--property=ActiveState','--value',unit],capture_output=True,text=True)
+  if state.returncode or (state.stdout or '').strip()!='inactive':
+   raise RuntimeError(f'未确认 {unit} 已停止，取消数据库恢复')
+
 def restore(folder,apply):
  folder=Path(folder).resolve();source=folder/'flow.sqlite3';check(source)
  if not apply:
@@ -185,16 +192,26 @@ def restore(folder,apply):
   timer_active=False
   subprocess.run(['systemctl','stop',SERVICE],check=True)
   try:
+   units=[SERVICE+'.service']
    if DAILY:
-    timer_active=subprocess.run(['systemctl','is-active','--quiet',DAILY+'.timer'],capture_output=True).returncode==0
-    subprocess.run(['systemctl','stop',DAILY+'.timer',DAILY+'.service'],check=False,capture_output=True)
-   safety=backup(env_required=False);target=ROOT/'data/flow.sqlite3';temporary=target.with_suffix('.restore');shutil.copy2(staged,temporary);check(temporary)
-   import pwd
-   www=pwd.getpwnam('www');os.chown(temporary,www.pw_uid,www.pw_gid);temporary.chmod(0o600)
-   for suffix in ('-wal','-shm'):
-    extra=Path(str(target)+suffix)
-    if extra.exists():extra.unlink()
-   temporary.replace(target)
+    timer_status=subprocess.run(['systemctl','is-active','--quiet',DAILY+'.timer'],capture_output=True).returncode
+    if timer_status not in (0,3):raise RuntimeError('无法确认定时器原状态，取消数据库恢复')
+    timer_active=timer_status==0
+    daily_units=[DAILY+'.timer',DAILY+'.service']
+    stopped=subprocess.run(['systemctl','stop',*daily_units])
+    if stopped.returncode:raise RuntimeError(f'停止 {DAILY} 定时任务失败，取消数据库恢复')
+    units.extend(daily_units)
+   require_stopped(units)
+   safety=backup(env_required=False);target=ROOT/'data/flow.sqlite3'
+   with tempfile.TemporaryDirectory(dir=target.parent,prefix='flow-restore-') as work:
+    temporary=Path(work)/'flow.sqlite3';shutil.copy2(staged,temporary);check(temporary)
+    import pwd
+    www=pwd.getpwnam('www');os.chown(temporary,www.pw_uid,www.pw_gid);temporary.chmod(0o600)
+    require_stopped(units)  # the safety backup can take time; check again before touching the live files
+    for suffix in ('-wal','-shm'):
+     extra=Path(str(target)+suffix)
+     if extra.exists():extra.unlink()
+    temporary.replace(target)
    print('数据库已恢复；恢复前副本：'+str(safety))
    print('程序及 '+str(ENV_FILE)+' 未更换；若需回滚代码，请使用对应 source.tar.gz 并核对配置。');env_note(folder)
   finally:
