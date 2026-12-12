@@ -6323,7 +6323,7 @@ def review_side_run(pw):
         pg.click('#clist .xrow'); pg.wait_for_selector('#sheetCard .from-line', timeout=5000)
         fl = pg.evaluate(FROM_JS)
         pg.screenshot(path=str(OUT / 'mistake-sheet-from.png'))
-        d2 = __import__('datetime').date.fromtimestamp(time.time() - 2 * 86400)
+        d2 = __import__('datetime').date.fromtimestamp(CFG['learners']['split']['essay_created'])
         check(dev, '错题本 → a mistake: the last line says where it came from (来自 <day> · 作文批改：<title> ›), 44 px high, 14.5 px',
               fl and fl['text'].startswith(f'来自 {d2.month}月{d2.day}日 · 作文批改：') and fl['text'].endswith(' ›') and fl['href'].startswith('#/history/j') and fl['h'] >= 44 and fl['size'] == '14.5px' and fl['last'], fl)
         pg.click('#sheetCard .from-line'); pg.wait_for_timeout(400)
