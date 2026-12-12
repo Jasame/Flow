@@ -135,14 +135,19 @@
 
     function translateMode() {
       const ls = lines().map(s => s.replace(/^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+/, ''));
-      const good = ls.map((s, i) => [s, i]).filter(([s]) => (s.match(/[A-Za-z]+/g) || []).length >= 8);
-      let k = Math.max(0, good.findIndex(([, i]) => i === m.dictation_index)), dir = load('flow-next-trans-dir') || 'zh2en';
+      const candidates = ls.map((s, i) => [s, i]);
+      const long = candidates.filter(([s]) => (s.match(/[A-Za-z]+/g) || []).length >= 8);
+      const good = long.length ? long : candidates;
+      // The stored index belongs to the original. A rewrite can split or reorder sentences.
+      const variant = m.variant && !st.showOriginal ? { variant_level: m.variant.level } : {};
+      const at = variant.variant_level ? -1 : m.dictation_index;
+      let k = Math.max(0, good.findIndex(([, i]) => i === at)), dir = load('flow-next-trans-dir') || 'zh2en';
       async function render() {
-        const [en, i] = good[k] || [ls[0], 0];
+        const [en, i] = good[k] || [ls[0], 0], draft = `trans-${versionKey()}-${dir}-${i}`;
         pane.innerHTML = `${outTabs('translate')}<div class="seg two" role="tablist"><button data-dir="zh2en" aria-selected="${dir === 'zh2en'}">汉译英</button><button data-dir="en2zh" aria-selected="${dir === 'en2zh'}">英译汉</button></div>
           <div class="card flat stack-s"><div class="row between"><span class="kicker">第 ${k + 1} / ${good.length} 句</span><button class="link small" id="trNext">换一句</button></div>
             <div class="text" id="trSrc" data-zh>${dir === 'en2zh' ? esc(en) : '<span class="spin"></span>'}</div></div>
-          <textarea id="trIn" data-draft="trans-${esc(id)}-${dir}-${i}" aria-label="你的译文" rows="3" maxlength="800" lang="${dir === 'zh2en' ? 'en' : 'zh'}" data-submit="#trGo" placeholder="${dir === 'zh2en' ? '译成英文…' : '译成中文…'}"></textarea>
+          <textarea id="trIn" data-draft="${esc(draft)}" aria-label="你的译文" rows="3" maxlength="800" lang="${dir === 'zh2en' ? 'en' : 'zh'}" data-submit="#trGo" placeholder="${dir === 'zh2en' ? '译成英文…' : '译成中文…'}"></textarea>
           <div class="row between"><span class="muted tiny">${dir === 'zh2en' ? '译完对照原文，看哪里不一样。' : '意思准确、读起来像中文就是好译文。'}</span><button class="btn primary" id="trGo">提交</button></div><div id="trOut"></div><div class="hist-host"></div>`;
         historyFold(pane.querySelector('.hist-host'), 'translate', id);  // 之前练过 (86-history.js)
         pane.querySelectorAll('[data-dir]').forEach(b => b.onclick = () => { dir = b.dataset.dir; save('flow-next-trans-dir', dir); render(); });
@@ -151,7 +156,7 @@
           if (!S.user) { pane.querySelector('#trSrc').innerHTML = '<span class="muted small">登录后可以做汉译英（中文原句由 AI 翻出，全站共享）。</span>'; }
           else {
             const src = pane.querySelector('#trSrc');
-            const zh = await api('/api/next/translate/source', { pack: id, i, request_id: rid('ts') }).then(r => r.zh, e => e.message);
+            const zh = await api('/api/next/translate/source', { pack: id, i, ...variant, request_id: rid('ts') }).then(r => r.zh, e => e.message);
             if (!src.isConnected) return;  // a newer render() owns the pane (and its #trGo)
             src.textContent = zh;
           }
@@ -161,13 +166,13 @@
           const text = pane.querySelector('#trIn').value.trim(); if (text.length < 2) { toast('先写下你的译文'); return; }
           const btn = e.currentTarget, out = pane.querySelector('#trOut'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
           try {
-            const q = rid('tr'), x = (await api('/api/next/translate', { pack: id, i, direction: dir, text, request_id: q })).result;
+            const q = rid('tr'), x = (await api('/api/next/translate', { pack: id, i, ...variant, direction: dir, text, request_id: q })).result;
             if (!out.isConnected) return;
             out.innerHTML = `<div class="result enter stack" data-ex-block>${aiScoreNote('评分和讲解由 AI 生成，仅供参考')}<div class="card verdict"><span class="dot"></span><div>得分 ${Math.round(x.score * 100)}<div class="small" data-ex>${esc(x.accuracy)}</div><div class="small muted" data-ex>${esc(x.fluency)}</div></div></div>
               ${fixesHTML(x.fixes)}<div class="card flat stack-s"><b>${dir === 'zh2en' ? '原文' : '参考译文'}</b><div class="text small" data-zh>${esc(dir === 'zh2en' ? x.original : x.reference)}</div>
               ${dir === 'zh2en' && x.reference && x.reference !== x.original ? `<div class="tiny muted">另一种自然说法：${esc(x.reference)}</div>` : ''}</div></div>`;
             out.querySelector('.result').insertAdjacentHTML('beforeend', '<div class="redo-host"></div>'); redoOffer(out.querySelector('.redo-host'), { rid: q }, text);  // 改完再写一遍 (86-history.js)
-            markStep('output'); showFinish(pane, m, id); bringIntoView(pane.querySelector('#trOut')); draftDone(`trans-${id}-${dir}-${i}`);
+            markStep('output'); showFinish(pane, m, id); bringIntoView(pane.querySelector('#trOut')); draftDone(draft);
           } catch (x) { toast(x.message); }
           btn.disabled = false; btn.textContent = '提交';
         };

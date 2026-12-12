@@ -43,9 +43,39 @@
   // read fresh each time (not the data layer's copy: an AI answer a moment ago changed it).
   const aiRowLabel = a => a.stopped === 'paused' ? '暂停中' : a.stopped === 'day_full' || a.stopped === 'site' ? '今天已满'
     : a.limit == null ? '不限次数' : a.remaining > 0 ? `还能用 ${a.remaining} 次` : '今天已用完';
+  function usageSummary(a) {
+    const base = aiRowLabel(a);
+    if (!a.voice) return base;
+    const t = a.voice;
+    const voice = !t.enabled ? zhEn('朗读未开启', 'Voice off') : t.site_full || a.paused || a.stopped === 'day_full'
+      ? zhEn('朗读暂不可用', 'Voice unavailable')
+      : zhEn('朗读剩 ' + t.remaining + ' 字符', t.remaining + ' voice characters left');
+    return base + ' · ' + voice;
+  }
+  function voiceUsageHTML(a) {
+    const t = a.voice;
+    if (!t) return '';
+    const status = !t.enabled ? zhEn('AI 朗读暂未开启', 'AI voice is off')
+      : a.paused ? zhEn('账号已暂停使用 AI', 'AI is paused on this account')
+      : a.stopped === 'day_full' ? zhEn('全站 AI 用量已满，早上 8 点恢复', 'Site AI budget reached until 08:00 Beijing time')
+      : t.site_full ? zhEn('全站朗读额度已用完', 'Site voice allowance used up')
+      : !t.remaining ? zhEn('个人朗读额度已用完', 'Personal voice allowance used up')
+      : t.imports_busy ? zhEn('全站今天暂停生成导入文章的朗读', 'New audio for imports is on hold across the site today')
+      : !t.import_remaining ? zhEn('导入朗读额度已用完', 'Import allowance used up') : '';
+    const row = (name, left, limit) => `<div class="voice-balance"><span>${name}</span><b>${left} / ${limit}</b></div>`;
+    return `<section class="voice-usage" data-voice-usage>
+      <h3 class="h3">${zhEn('AI 朗读', 'AI voice')}</h3>
+      <p class="tiny muted">${zhEn('剩余 / 每日额度（字符） · 北京时间 00:00 重置', 'Left / daily allowance in characters · Resets at midnight Beijing time')}</p>
+      ${row(zhEn('个人总量', 'Personal total'), t.remaining, t.limit)}
+      ${row(zhEn('其中可用于导入', 'Available for imports'), t.import_remaining, Math.min(t.limit, t.import_limit))}
+      ${status ? `<p class="small"><b>${status}</b></p>` : ''}
+      <p class="tiny muted">${zhEn('导入文章会自动生成朗读，计入总量。汉字算 2 个字符，其他算 1 个。已有录音可继续听。', 'Imports generate audio automatically and count toward the total. Chinese characters count as two, others as one. Existing recordings still play.')}</p>
+      <p class="tiny muted">${window.FlowApp ? zhEn('额度不足时，设备支持的话会改用系统朗读。', 'When the allowance runs out, system speech is used if available.') : zhEn('额度不足时，新句子改用浏览器本地朗读。', 'When the allowance runs out, your browser reads new sentences aloud.')}</p>
+    </section>`;
+  }
   function fillAiRow() {
     const put = t => { const v = document.getElementById('meAiV'); if (v) v.textContent = t; };
-    request('/api/account/ai', undefined, true).then(r => put(aiRowLabel(r.j))).catch(() => put(''));
+    request('/api/account/ai', undefined, true).then(r => put(usageSummary(r.j))).catch(() => put(zhEn('点按重试', 'Tap to retry')));
   }
   async function aiUsageSheet() {
     const open = meSheetLater();
@@ -58,8 +88,9 @@
       <p class="small">${esc(a.note)}${until ? `预计 ${until.getMonth() + 1} 月 ${until.getDate()} 日恢复。` : ''}${a.stopped === 'paused' ? ' <a class="link" href="#/feedback" data-close>去问题反馈</a>' : ''}</p>
       ${a.by_kind && a.by_kind.length ? `<ul class="aiq-kinds">${a.by_kind.map(k => `<li><span>${esc(k.label)}</span><span class="muted">${k.count} 次</span></li>`).join('')}</ul>` : ''}
       <p class="tiny muted">用到 AI 的批改、讲解、出题和对话，每次算一次；大家共用的讲解和例句、没有成功的那次不算。AI 朗读另有字数上限，不算在这里。${a.adjusted ? '你的额度由管理员调整过。' : ''}</p>
+      ${voiceUsageHTML(a)}
       <button class="btn ghost" data-close type="button">完成</button></div>`);
-    const v = document.getElementById('meAiV'); if (v) v.textContent = aiRowLabel(a);
+    const v = document.getElementById('meAiV'); if (v) v.textContent = usageSummary(a);
   }
   // 我的 (B9's batch 1, the user 2026-11-26 15:3x; ui-refine/batch1/me-*.png and spec.md): a white card with who you are
   // and one line on this week; 进步 as three tiles; 设置 one white card, an icon in front of each row and its value on

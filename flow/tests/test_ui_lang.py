@@ -36,6 +36,24 @@ class RequestLanguageTests(unittest.TestCase):
         ui_lang.use('zh')
         self.assertEqual(ui_lang.answer({'error': '材料不存在'}), {'error': '材料不存在'})
 
+    def test_lookup_errors_in_both_languages(self):
+        rows = [r for r in check_i18n.server_errors() if r['file'] == 'word_lookup.py']
+        self.assertTrue(rows)
+        self.assertEqual([r['text'] for r in rows if not r['en']], [])
+        error = {'error': '今天的 AI 解释次数用完了，明天再试', 'code': 'lookup_day'}
+        ui_lang.use('en')
+        self.assertEqual(ui_lang.answer(error), {
+            'error': 'The daily limit for AI explanations has been reached. Try again tomorrow',
+            'code': 'lookup_day'})
+        ui_lang.use('zh')
+        self.assertEqual(ui_lang.answer(error)['error'], '今天的 AI 解释次数用完了，明天再试')
+
+    def test_sign_in_errors_after_joining_the_message(self):
+        ui_lang.use('en')
+        for msg in ('邮件服务暂未开启。请先用密码登录。', '邮件服务暂未开启。请稍后再注册。',
+                    '这个邮箱今天已经收到 3 封验证码了。为了这个邮箱的安全，请明天再试，或者先用密码登录。'):
+            self.assertNotRegex(ui_lang.answer({'error': msg})['error'], HAN)
+
     def test_numbers_and_plurals(self):
         table = {'最多 {n} 个词': 'Up to {1} {1|word|words}', '还剩 {n} 次，{n} 点重置': '{1} left, resets at {2}'}
         self.assertEqual(ui_lang.english('最多 1 个词', table), 'Up to 1 word')

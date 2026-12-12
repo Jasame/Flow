@@ -1332,7 +1332,7 @@
             '<label><span>全站（字符）</span>' + inp('ttsS', 'tts_site_chars', 10000000) + '</label></div><div class="row">' +
             '<label><span>导入文章每账号（字符）</span>' + inp('ttsI', 'tts_import_chars', 10000000) + '</label>' +
             '<label><span>导入文章最多用到全站的（%）</span>' + inp('ttsP', 'tts_import_percent', 100) + '</label></div>' +
-            '<p class="muted small" style="margin:0">马上生效。约 1 万字符 1 元（CosyVoice 标价）。留空表示用服务器配置。超过额度的句子用浏览器的声音读。</p>' +
+            '<p class="muted small" style="margin:0">每账号每日基础额度适用于所有用户，包括 AI 次数不限的账号。导入文章自动合成，同时计入个人总量。汉字计 2 字符，其他计 1。北京时间 00:00 重置。填 0 停止对应的新合成，留空恢复服务器配置。保存立即生效。已有录音可继续听，超额时网页改用浏览器朗读。约 1 万字符 1 元（CosyVoice 标价）。</p>' +
             '<div class="row"><button class="btn primary">保存</button></div></form>' : '') + '</section>';
       };
       var CH = cs.choices || [], label = function (name) { var c = CH.filter(function (x) { return x.name === name; })[0]; return c ? c.label : name; };

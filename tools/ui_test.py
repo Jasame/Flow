@@ -2076,6 +2076,20 @@ def ux_run(pw):
         got = p2.evaluate("({ plays: window.__plays.filter(s => s.includes('ux-short')).length, said: window.__said.length, mini: !!document.querySelector('.mini-player:not([hidden]):not(.idle)') })")
         check(dev, '复读 in the server voice: the sentence is played three times (each time it ends, the next), not the browser voice, a stop button meanwhile',
               got['plays'] == 3 and got['said'] == 0 and mini2 and not got['mini'], {**got, 'mini_while': mini2})
+        # A refused sentence uses local speech without disabling a previous recording on this page.
+        p2.route('**/api/next/tts', lambda r: r.fulfill(status=429, json={'code': 'cap', 'error': '个人朗读额度不足'}))
+        p2.evaluate("window.__plays = []; window.__said = []")
+        p2.click('[data-say="1"]')
+        p2.wait_for_function("window.__said.some(x => x.trim())", timeout=5000)
+        p2.wait_for_timeout(700)
+        p2.click('[data-say="0"]')
+        p2.wait_for_function("window.__plays.some(s => s.includes('ux-short'))", timeout=5000)
+        check(dev, '朗读额度不足时改用本机声音，仍能听已生成的句子', True)
+        p2.goto(BASE + '/#/me', wait_until='networkidle')
+        p2.click('#meAi')
+        p2.wait_for_selector('[data-voice-usage]')
+        check(dev, 'AI 用量分别显示朗读总量和导入余额',
+              p2.locator('.voice-balance').count() == 2 and '00:00' in p2.inner_text('[data-voice-usage]'))
         c2.close()
         # the browser voice as iOS sometimes treats it (语流 07, iPhone 17e and iPad simulators): an utterance spoken right
         # after cancel() ends at once without starting, or never starts. 播放全文 with the server voice off: dropped once,
@@ -2326,12 +2340,50 @@ QR_READ = """async sel => { if (!('BarcodeDetector' in window)) return null;
   const f = await new BarcodeDetector({ formats: ['qr_code'] }).detect(document.querySelector(sel)); return f.map(x => x.rawValue); }"""
 
 
+def translation_versions(browser):
+    ctx = browser.new_context(**DEVICES['phone'], locale='zh-CN', service_workers='block')
+    ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['exam']['token'], 'url': BASE}])
+    pg = ctx.new_page()
+    old = ['Many families spend their holidays travelling to the mountains together.', 'The old town is close enough to reach by bus.']
+    new = ['They all went for a long walk in the mountains.', 'A small town stands on the other side of the hill.']
+
+    def material(route):
+        response = route.fetch()
+        body = response.json()
+        body.update(original=old, sentences=new, variant={'level': 'B1', 'notes': [], 'sentences': new}, dictation_index=1)
+        route.fulfill(response=response, json=body)
+
+    pg.route('**/api/next/material?id=' + PID + '*', material)
+    pg.add_init_script("""localStorage.setItem('flow-next-trans-dir', JSON.stringify('en2zh'))""")
+    page = f'#/m/{PID}/output/translate'
+    pg.goto(BASE + '/' + page, wait_until='networkidle')
+    pg.wait_for_selector('#trSrc')
+    check('learner', 'Translation starts on the first suitable rewrite sentence', pg.text_content('#trSrc') == new[0])
+    pg.click('#trNext')
+    pg.fill('#trIn', '改写版草稿')
+    go(pg, f'#/m/{PID}/read')
+    pg.click('[data-ver="o"]')
+    go(pg, page)
+    pg.wait_for_selector('#trSrc')
+    check('learner', 'The original uses its own index and draft', pg.text_content('#trSrc') == old[1] and not pg.input_value('#trIn'))
+    go(pg, f'#/m/{PID}/read')
+    pg.click('[data-ver="v"]')
+    go(pg, page)
+    pg.route('**/api/next/translate/source', lambda route: route.fulfill(json={'zh': '他们在山里散了很久的步。'}))
+    with pg.expect_request('**/api/next/translate/source') as request:
+        pg.click('[data-dir="zh2en"]')
+    data = request.value.post_data_json
+    check('learner', 'Translation requests the rewrite by level and sentence', data.get('variant_level') == 'B1' and data['i'] == 0)
+    ctx.close()
+
+
 def learner_run(pw):
     dev = 'learner'
     browser = pw.chromium.launch(channel='chrome', headless='--headed' not in sys.argv)
     phone = dict(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, device_scale_factor=2, locale='zh-CN', bypass_csp=True, accept_downloads=True)
     closing = "document.querySelector('#sheet [data-close]').click()"
     try:
+        translation_versions(browser)
         ctx = browser.new_context(**phone)
         ctx.add_cookies([{'name': 'flow_session', 'value': CFG['learners']['exam']['token'], 'url': BASE}])
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(page_error(pg, e)))
@@ -3259,15 +3311,33 @@ def slow_check(browser):
         route.fulfill(response=r, json=body)
     opts = LS_SIZES['phone'][1]
     token = CFG['learners'][LS_SIZES['phone'][0]]['token']
-    for beta in (True, False):
+    for beta, native in ((True, True), (True, False), (False, False)):
+        asked.clear()
         ctx = browser.new_context(**opts, locale='zh-CN', service_workers='block', bypass_csp=True)
         ctx.add_cookies([{'name': 'flow_session', 'value': token, 'url': BASE}] + ([PHASE1_COOKIE] if beta else []))
+        if native:
+            ctx.add_init_script(APP_AUDIO_FAKE)
+            ctx.add_init_script("localStorage.setItem('flow-next-rate', '0.75')")
         pg = ctx.new_page(); errors = []
         pg.on('pageerror', lambda e: errors.append(str(e)))
         pg.route('**/api/next/material?id=' + PID + '*', material)
         pg.route('**/audio/**/' + PID + '.*', narration)
         pg.route('**/audio/' + PID + '.*', narration)
         pg.goto(BASE + f'/#/m/{PID}/listen', wait_until='networkidle'); pg.wait_for_selector('#playAll', timeout=8000)
+        if native:
+            # The app applies the selected rate itself, including changes from the lock screen.
+            pg.click('#playAll')
+            pg.wait_for_function("window.__cmds.some(([cmd]) => cmd === 'audio.play')", timeout=4000)
+            play = pg.evaluate("window.__cmds.find(([cmd]) => cmd === 'audio.play')[1]")
+            check(dev, 'App 0.75× starts with normal audio and its timings',
+                  play.get('rate') == 0.75 and '/audio/us-f/' + PID + '.mp4' in play.get('src', '')
+                  and len(play.get('sentences', [])) == len(timing['sentences']), (play.get('src'), play.get('rate')))
+            pg.click('.mini-player .speed-set')
+            pg.click('#sheet [data-rate="0.6"]')
+            pg.wait_for_function("window.__cmds.some(([cmd, o]) => cmd === 'audio.set' && o.rate === 0.6)", timeout=4000)
+            check(dev, 'App 0.6× retunes without a second slowdown', not any('/audio/s0' in a for a in asked), asked)
+            check(dev, 'App speed changes have no script errors', not errors, errors[:3])
+            ctx.close(); continue
         pg.click('.mini-player .speed-set'); pg.wait_for_selector('#sheet [data-rate]', timeout=4000)
         chips = pg.evaluate("[...document.querySelectorAll('#sheet [data-rate]')].map(b => b.dataset.rate)")
         extras = pg.evaluate("['#psFollow', '#psAll', '#psA', '#psB'].map(s => !!document.querySelector('#sheet ' + s))")
@@ -6013,12 +6083,13 @@ def review_side_run(pw):
           localStorage.setItem('flow-next-text', JSON.stringify({look:'big'}))""")
         pg = ctx.new_page()
         pg.route('**/api/next/prefs', lambda r: r.fulfill(json={'prefs': {'def_lang':'both','look':'big'}}))
+        picture_version = 'test'
         def illustrated(r):
             res = r.fetch()
             row = res.json()
             row['items'][0].update(text='worm', phonetic='[wɜːm]', meaning='n. 蠕虫；v. 蠕动',
                 meaning_en='n. a small animal with a long soft body and no legs\nv. to move by twisting the body',
-                image={'w':'worm','v':'test'}, kind='word', mode='recognize')
+                image={'w':'worm','v':picture_version}, kind='word', mode='recognize', extras=[], more={}, roots=[])
             r.fulfill(response=res, json=row)
         pg.route('**/api/next/review', illustrated)
         pg.route('**/img/words/**', lambda r: r.fulfill(content_type='image/svg+xml',
@@ -6048,6 +6119,32 @@ def review_side_run(pw):
             pg.wait_for_timeout(250)
             end = pg.evaluate("document.querySelector('.def-en').getBoundingClientRect().bottom <= document.querySelector('.ractions .choice').getBoundingClientRect().top + 1")
             check(dev, f'图文词卡 {w}×{h}: image retained, bilingual text reachable, controls clear', all(fit) and end, [fit, end])
+        # The cached thumb is all an intermittent connection may leave us. A different
+        # version each time avoids reusing a decoded image from the previous answer.
+        pg.route('**/img/words/512/**', lambda r: r.abort())
+        for picture_version in ('thumb-only', 'neither'):
+            if picture_version == 'neither':
+                pg.route('**/img/words/thumb/**', lambda r: r.abort())
+            pg.reload()
+            pg.wait_for_selector('.wordbig')
+            if pg.query_selector('#zoneGuide'):
+                pg.eval_on_selector('#zoneGuide', 'e=>e.click()')
+            pg.click('[data-claim=know]')
+            pg.wait_for_selector('.open-card .def-en')
+            pg.wait_for_selector('.wpic-hi', state='detached')
+            if picture_version == 'thumb-only':
+                pg.set_viewport_size({'width':720, 'height':740})
+                pg.wait_for_function("() => !document.querySelector('.wpic-lo') || document.querySelector('.wpic-lo').complete")
+                pg.wait_for_timeout(300)
+                ok = pg.evaluate("""() => {
+                  const i = document.querySelector('.picture-pair .wpic-lo');
+                  return !!(i && i.naturalWidth && i.alt && !i.hasAttribute('aria-hidden') && i.offsetWidth);
+                }""")
+                check(dev, '图文词卡: thumb still visible and labelled after full image fails and phone unfolds', ok)
+            else:
+                pg.wait_for_selector('.wpic', state='detached')
+                check(dev, '图文词卡: no empty picture column when both sizes fail',
+                      not pg.query_selector('.picture-pair') and pg.is_visible('.open-card .def-en'))
         ctx.close()
         # 复习卡 简洁 / 详细 (words-modes-plan.md; the owner, 2026-11-25): new words detailed, reviews simple by default; the
         # front asks the same (detailed adds a grey line of tags and history, no meaning); the back adds the meaning by part

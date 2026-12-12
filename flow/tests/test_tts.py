@@ -130,6 +130,14 @@ class ServerVoiceTests(TtsCase):
             self.assertEqual(tts.post(self.c, 1, {'text': 'Stored before the stop.'})[1], 200)
         self.assertEqual(len(self.gw.seen), 1)
 
+    def test_site_cap_still_plays_stored_sentences(self):
+        line = {'text': 'Ready before the site limit.'}
+        self.assertEqual(tts.post(self.c, 1, line)[1], 200)
+        with patch.dict(os.environ, {'FLOW_TTS_DAILY_CHARS': '0'}):
+            body, status = tts.post(self.c, 1, {'text': 'A new line.'})
+            self.assertEqual((status, body['code']), (429, 'site_cap'))
+            self.assertEqual(tts.post(self.c, 1, line)[1], 200)
+
     def test_caps_per_learner_and_per_day(self):
         line = 'This sentence is a little longer than the others, on purpose. ' * 3  # ~190 characters
         self.assertEqual(tts.post(self.c, 1, {'text': line})[1], 200)

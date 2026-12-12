@@ -525,6 +525,33 @@ def sentences(body):
     return [s for s, _ in _sentence_parts(body)]
 
 
+def _sentence_spans(body, sents):
+    """(start, end) of each sentence in body, in order."""
+    at = 0
+    for x in sents:
+        i = body.index(x, at)
+        at = i + len(x)
+        yield i, at
+
+
+def dictation_index(body, di):
+    """A material's dictation_index counts the old split's sentences (lab_service.dictation_sentences: a break after
+    every . ! ? and a space; corpus_validate checked it that way); the index of that sentence among these sentences: the
+    one that holds it, or, where this split cuts it at a quotation's end, its longest piece. None when there is none."""
+    if type(di) is not int or di < 0 or not body:
+        return None
+    old = __import__('lab_service').dictation_sentences(body)
+    if di >= len(old):
+        return None
+    current = sentences(body)
+    if current == old:
+        return di
+    x, y = list(_sentence_spans(body, old))[di]
+    over = [min(b, y) - max(a, x) for a, b in _sentence_spans(body, current)]
+    best = max(range(len(over)), key=lambda k: over[k], default=None)
+    return best if best is not None and over[best] > 0 else None
+
+
 def line_starts(body):
     """Indices of the sentences that begin a new line of the text (a new paragraph too)."""
     return [i for i, (_, nl) in enumerate(_sentence_parts(body)) if nl]
@@ -1776,7 +1803,7 @@ def material(c, uid, pid, level=None, offline=False):
             'breaks': line_starts(body), 'paras': paragraph_starts(body),  # of the original text (the AI's rewrite is one paragraph)
             'auto_paras': auto_paragraph_starts(body) if p.get('imported') else [],  # 自动分段: an imported block of text only
             'variant': variant, 'vocabulary': list(vocab.values()), 'expressions': p.get('expressions', []), 'hard': hard, 'questions': qs,
-            'notes': notes, 'task': _task(p, level), 'steps': sorted(done, key=STEPS.index), 'dictation_index': p.get('dictation_index'),
+            'notes': notes, 'task': _task(p, level), 'steps': sorted(done, key=STEPS.index), 'dictation_index': dictation_index(body, p.get('dictation_index')),  # among sentences(body)
             'provenance': [{'title': s['title'], 'url': s['url']} for s in (p.get('provenance') or {}).get('sources', [])][:5],
             'origin': origin(p),
             'mine': __import__('vocab_service').mine_in_text(c, uid, text),

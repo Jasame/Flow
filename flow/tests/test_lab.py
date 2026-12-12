@@ -112,6 +112,33 @@ class SplitTests(unittest.TestCase):
   self.assertTrue(changed,'no built-in material changes its split: the old splitter can go')
   self.assertTrue(all(n!=o for o,n in changed.values()))
   self.assertTrue(set(moved)<=set(changed))
+ def test_the_next_sites_dictation_index_is_the_same_sentence_in_its_split(self):
+  # the translate tab picks its first sentence by dictation_index among the page's sentences (next_service's split);
+  # the index counts the old split's, so next_service.material maps it: the sentence that holds the old one, or where
+  # the new split cuts it at a quotation's end, its longest piece
+  import next_service as nx
+  from content_v50 import all_materials
+  moved=0
+  for p in all_materials():
+   di=p.get('dictation_index')
+   if not isinstance(di,int):continue
+   old,new=self.OLD(p['body'])[di],nx.sentences(p['body'])
+   k=nx.dictation_index(p['body'],di);self.assertIsNotNone(k,p['id'])
+   if old in new[k]:continue  # holds it (the same sentence, or one the old split broke after Mr.)
+   pieces=[x for x in new if x in old]
+   self.assertIn(new[k],pieces,p['id']);self.assertEqual(len(new[k]),max(map(len,pieces)),p['id'])
+   moved+=1
+  self.assertTrue(moved)  # some are cut by the new split (quotations' ends)
+  self.assertEqual(nx.dictation_index('He said, "Stop." Then he left the room. Bye.',1),2)
+  self.assertEqual(nx.dictation_index('Hi Mr. Chen. See you.',2),1)
+  self.assertIsNone(nx.dictation_index('One. Two.',5));self.assertIsNone(nx.dictation_index('One. Two.',None))
+  with tempfile.TemporaryDirectory() as d,patch.object(app,'DB',Path(d)/'split.db'):
+   app.init();c=app.db()
+   p=next(x for x in all_materials() if x['id']=='v5-campus-b1-a-new-term-1')
+   m,code=nx.material(c,None,p['id']);c.close();self.assertEqual(code,200)
+   self.assertIn(self.OLD(p['body'])[p['dictation_index']].split(' Priya')[0],m['sentences'][m['dictation_index']])
+  self.assertEqual(nx.dictation_index('Hi Mr. Chen. Hello there. Hello there.',3),2)
+  for invalid in (False,True,-1,1.0,'0'):self.assertIsNone(nx.dictation_index('One. Two.',invalid))
  def test_mr_no_longer_breaks_a_sentence_in_the_other_splitters(self):
   import daily_service as ds
   body='Hi Mr. Chen, thanks for the notes. See you on Monday.'

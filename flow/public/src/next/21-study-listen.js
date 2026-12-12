@@ -8,9 +8,11 @@
       ? `<p class="tiny muted zh-help-note">${ls.some(s => (m.sentence_zh || {})[s]) ? '有的句子还没有中文' : '这篇的句子还没有中文'}：在「读」里点句尾 ✦，AI 讲解里有整句的中文，以后就显示在句子下面。</p>` : '';
     /* listen: sentence list, word-by-word highlight while it plays */
     // Narration is usable when this material has the chosen voice and the shown text is the original.
-    // slow: 精听 reads at 0.75× or 0.6× from the voice's own slower recording when this text has one (内测版 only); every
+    // slow: web 精听 reads at 0.75× or 0.6× from the voice's own slower recording when this text has one (内测版 only); every
     // other use (读, 听写, 跟读) plays the normal recording
     const slowSpeed = () => {
+      // Native players apply the selected rate, including lock-screen changes. Keep their source and timings at 1×.
+      if (NATIVE.on()) return 1;
       const voices = (m.audio && m.audio.voices) || [], voice = voices.includes(S.voice) ? S.voice : voices[0], sl = (m.audio && m.audio.slow) || {};
       const key = TTS.rate === 0.75 ? 's075' : TTS.rate === 0.6 ? 's060' : '';
       return phase1On() && key && (sl[key] || []).includes(voice) ? TTS.rate : 1;

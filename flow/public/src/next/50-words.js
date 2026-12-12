@@ -688,8 +688,25 @@
     }
     const f = root.querySelector('.wpic'); if (!f) return;
     const hi = f.querySelector('.wpic-hi'), lo = f.querySelector('.wpic-lo');
-    hi.onerror = () => { f.remove(); tabRe(); };  // offline, or the file not there yet: no picture, nothing broken (a tablet's columns again)
-    if (lo) lo.onerror = () => lo.remove();
+    // A cached thumb can still work offline. Keep it even when the larger request fails first.
+    function failed(img) {
+      img.onerror = null;
+      img.remove();
+      if (img === hi && lo && f.contains(lo)) {
+        lo.alt = hi.alt;
+        lo.removeAttribute('aria-hidden');
+      }
+      if (!f.querySelector('img') && f.isConnected) {
+        const review = f.closest('.review.open-card');
+        f.remove();
+        if (review) tabRe();
+      }
+    }
+    for (const img of [hi, lo]) {
+      if (!img) continue;
+      img.onerror = () => failed(img);
+      if (img.complete && !img.naturalWidth) failed(img);
+    }
     if (hi.complete && hi.naturalWidth) { if (lo) lo.remove(); }  // already here (fetched ahead, picWarm): the big one at once
     else { hi.classList.add('wait'); hi.onload = () => { hi.classList.remove('wait'); if (lo) setTimeout(() => lo.remove(), 200); }; }
     f.querySelector('.wpic-bad').onclick = e => { e.stopPropagation(); picBad(c, root); };

@@ -297,7 +297,8 @@ def today(c, uid, now=None):
     reset = (int(now // 86400) + 1) * 86400
     return {'used': n, 'limit': limit, 'remaining': left, 'level': _level(left, limit, stopped), 'adjusted': source == 'override', 'paused': is_paused,
             'paused_until': o['until'] if is_paused else None, 'reset_at': reset, 'reset_text': ui_lang.L(RESET_TEXT, RESET_TEXT_EN),
-            'by_kind': _by_kind(c, uid, [day], n), 'stopped': stopped, 'note': line}
+            'by_kind': _by_kind(c, uid, [day], n), 'stopped': stopped, 'note': line,
+            'voice': __import__('tts_service').allowance(c, uid, now)}
 
 
 def _unit_costs(c):

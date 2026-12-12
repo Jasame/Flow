@@ -145,8 +145,8 @@
           if (e.network && old) return old[0];
           const err = new Error(e.message); err.server = e.message;
           err.code = e.network ? (navigator.onLine === false ? 'offline' : 'net') : (e.code || (e.status >= 500 ? 'gateway' : 'other'));
-          // the day's AI stop (ai_day_full) is not switched off here: sentences made already still come from the server
-          if (err.code === 'off' || err.code === 'cap') this.off = err.code;  // today's share used (or switched off): the browser voice from now on
+          // Quotas stop new synthesis only. A rejected prefetch must not disable stored audio or tomorrow's requests.
+          if (err.code === 'off') this.off = err.code;
           throw err;
         }
       })();
@@ -169,7 +169,13 @@
       const code = (e && e.code) || 'other';
       this.lines = this.lines || {};
       const v = SYS_VOICE();
-      const line = this.lines[code] || { offline: `离线中，这句还没存到本机，先用${v}`, net: `网络不好，这句先用${v}`, slow: `自然人声这次生成得太慢，先用${v}`,
+      const fallback = window.FlowApp ? zhEn('设备支持时改用系统朗读', 'Using system speech if available') : zhEn('改用浏览器本地朗读', 'Using browser speech');
+      const line = this.lines[code] || {
+        cap: zhEn('个人朗读余额不够读这句', 'Not enough personal voice credit for this sentence') + ' · ' + fallback,
+        site_cap: zhEn('全站朗读余额不够读这句', 'Not enough site voice credit for this sentence') + ' · ' + fallback,
+        import_cap: zhEn('导入朗读余额不够读这句', 'Not enough import voice credit for this sentence') + ' · ' + fallback,
+        busy: zhEn('全站导入朗读已达今日上限', 'Site import limit reached today') + ' · ' + fallback,
+        offline: `离线中，这句还没存到本机，先用${v}`, net: `网络不好，这句先用${v}`, slow: `自然人声这次生成得太慢，先用${v}`,
         guest: `登录后能听 AI 朗读（自然人声），现在先用${v}`, off: `AI 朗读（自然人声）暂时没开，先用${v}`,
         ai_day_full: `今天的 AI 用量已满，北京时间早上 8 点恢复；新的句子先用${v}，已经生成过的照常放`,
         ai_paused: `你的 AI 功能暂停中，新的句子先用${v}，已经生成过的照常放`,
