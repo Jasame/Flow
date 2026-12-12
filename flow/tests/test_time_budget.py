@@ -673,6 +673,42 @@ class MainLineTests(Db):
     def line(self, c, minutes=15):
         return self.path(c, minutes)['line']
 
+    def test_five_minutes_ends_after_words_and_one_listen(self):
+        self.check_short_day(5, 'listen')
+
+    def test_return_day_ends_without_extra_listening_or_speaking(self):
+        self.check_short_day(15, 'check', returning=True)
+
+    def check_short_day(self, minutes, step, returning=False):
+        with app.db() as c:
+            if returning:
+                c.execute("INSERT INTO next_progress VALUES(?,?,'read',?)",
+                          (self.uid, BackTests.PID, time.time() - 4 * 86400))
+            before = self.path(c, minutes)
+            if returning:
+                self.assertEqual(before['back']['days'], 3)
+            must = [s for s in before['steps'] if s['group'] == 'must']
+            self.assertEqual([s['key'] for s in must], ['review', 'read'])
+            pid = must[1]['href'].split('/')[2]
+            for _ in range(6):
+                cards = vs.queue(c, self.uid)['items']
+                if not cards:
+                    break
+                for card in cards:
+                    vs.rate(c, self.uid, {'id': card['id'], 'rating': 'good'})
+            c.execute('INSERT INTO next_progress VALUES(?,?,?,?)', (self.uid, pid, step, time.time()))
+            c.commit()
+            after = nx.home(c, self.uid)['path']
+            self.assertEqual((after['done'], after['total']), (2, 2))
+            self.assertIsNone(after.get('line', {}).get('next'))
+            self.assertNotIn('line', after)
+            self.assertNotIn('line', before)
+            self.assertIn('listen', after)
+
+    def test_beta_guest_has_no_personal_plan(self):
+        with app.db() as c:
+            self.assertNotIn('path', nx.home(c, None))
+
     def test_four_steps_in_a_fixed_order_and_the_text_is_one_text(self):
         with app.db() as c:
             line = self.line(c)
