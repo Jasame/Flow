@@ -22,6 +22,8 @@ class Job {
   src: string = '';
   spans: Span[] = [];
   texts: string[] = [];
+  // Keep supplied and generated links only as long as this text is active.
+  urls: Map<string, string> = new Map<string, string>();
   voice: string = 'us-f';
   pack: string = '';
   loop: boolean = false;
@@ -94,9 +96,8 @@ export class FlowAudio {
   private static tickN: number = 0;
   private static gapTimer: number = -1;
   private static waitTimer: number = -1;
-  private static urls: Map<string, string> = new Map<string, string>();
+  private static accountGeneration: number = 0;
   private static serverOff: string = '';
-  private static loadedUrl: string = '';
   private static pendingSeekMs: number = -1;
   private static media: Record<string, Object> | null = null;
   /** The page is on screen: ticks are sent only then. */
@@ -116,6 +117,7 @@ export class FlowAudio {
   // ------------------------------------------------------------------ the page's commands
 
   static async play(o: Record<string, Object>): Promise<Object> {
+    const generation = FlowAudio.accountGeneration;
     const j = new Job();
     j.key = FlowAudio.str(o['key']);
     j.title = FlowAudio.str(o['title']) || '朗读';
@@ -188,6 +190,9 @@ export class FlowAudio {
     j.alt = FlowAudio.str(o['alt']);
 
     await FlowAudio.halt();  // another text: where it was is kept
+    if (generation !== FlowAudio.accountGeneration) {
+      return FlowAudio.snapshot(false);
+    }
     FlowAudio.job = j;
     FlowAudio.tok++;
     FlowAudio.said = 0;
@@ -198,7 +203,7 @@ export class FlowAudio {
     FlowAudio.serverOff = '';
     knownUrls.forEach((u: string, k: number) => {
       if (u) {
-        FlowAudio.urls.set(FlowAudio.urlKey(j, k), u);
+        j.urls.set(FlowAudio.urlKey(j, k), u);
       }
     });
     FlowAudio.i = Math.min(Math.max(0, j.n() - 1), Math.max(0, FlowAudio.num(o['from'], 0)));
@@ -216,6 +221,9 @@ export class FlowAudio {
       LessonStore.pin(j.src, (pin as Record<string, Object>)['until'] as number).catch(() => {});  // the next play is from the file
     }
     await FlowAudio.startSession();
+    if (FlowAudio.job !== j) {
+      return FlowAudio.snapshot(false);
+    }
     FlowAudio.state = j.mode === Mode.REC ? 'playing' : 'waiting';
     if (j.mode === Mode.REC) {
       await FlowAudio.playRecording(at >= 0 ? at : j.spans[FlowAudio.i].s);
@@ -306,6 +314,9 @@ export class FlowAudio {
    * each text was left is forgotten.
    */
   static async forget(): Promise<void> {
+    FlowAudio.accountGeneration++;
+    FlowAudio.lastKey = '';
+    FlowAudio.serverOff = '';
     if (FlowAudio.job) {
       await FlowAudio.halt();
       FlowAudio.changed('user');
@@ -465,7 +476,6 @@ export class FlowAudio {
     if (p.state !== 'idle') {
       await p.reset();
     }
-    FlowAudio.loadedUrl = u;
     FlowAudio.pendingSeekMs = fromMs > 0 ? fromMs : -1;
     const headers: Record<string, string> = { 'User-Agent': Site.userAgent };
     // the login cookie goes with this site's own files only (/audio/own/ needs it), never to the media domain
@@ -627,7 +637,7 @@ export class FlowAudio {
   }
 
   private static async ttsUrl(j: Job, k: number): Promise<string> {
-    const known = FlowAudio.urls.get(FlowAudio.urlKey(j, k));
+    const known = j.urls.get(FlowAudio.urlKey(j, k));
     if (known) {
       return known;
     }
@@ -642,6 +652,10 @@ export class FlowAudio {
       .catch(async (): Promise<never> => {
         throw new Failure(await FlowAudio.offline() ? 'offline' : 'net', '');
       });
+    // A prefetch may return after sign-out, withdrawal or a new playback.
+    if (FlowAudio.job !== j) {
+      throw new Failure('cancelled', '');
+    }
     const r = a.json();
     const u = typeof r['url'] === 'string' ? r['url'] as string : '';
     if (!a.ok() || !u) {
@@ -651,7 +665,7 @@ export class FlowAudio {
       }
       throw new Failure(code, typeof r['error'] === 'string' ? r['error'] as string : '');
     }
-    FlowAudio.urls.set(FlowAudio.urlKey(j, k), u);
+    j.urls.set(FlowAudio.urlKey(j, k), u);
     AppState.emit('audio-made', { 'key': j.key, 'i': k, 'url': u } as Record<string, Object>);  // into the page's SV
     return u;
   }
@@ -680,7 +694,7 @@ export class FlowAudio {
     const t = FlowAudio.tok;
     FlowAudio.prefetch(j, k + 1);
     FlowAudio.prefetch(j, k + 2);
-    if (!FlowAudio.urls.get(FlowAudio.urlKey(j, k))) {
+    if (!j.urls.get(FlowAudio.urlKey(j, k))) {
       FlowAudio.waitTimer = setTimeout(() => {
         if (t === FlowAudio.tok && FlowAudio.i === k && FlowAudio.state === 'playing') {
           FlowAudio.state = 'waiting';  // 「正在准备朗读第 N 句」 on the page
@@ -820,6 +834,9 @@ export class FlowAudio {
     FlowAudio.clearTimers();
     const p = FlowAudio.player;
     FlowAudio.player = undefined;
+    if (FlowAudio.job) {
+      FlowAudio.job.urls.clear();
+    }
     FlowAudio.job = null;
     FlowAudio.state = 'idle';
     FlowAudio.resumeOnGain = false;

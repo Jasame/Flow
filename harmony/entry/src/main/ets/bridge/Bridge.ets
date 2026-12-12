@@ -238,7 +238,11 @@ export class Bridge {
    * keeps no name, and 「加到手机日历」 leaves nothing in it (the system's own 新建日程 page saves the event).
    */
   private static async accountChanged(): Promise<boolean> {
+    const reset = Reminders.forget(true);
+    const cancel = Recorder.cancel();
     await FlowAudio.forget();
+    await cancel;
+    await reset;
     if (ConsentGate.current() === Consent.AGREED) {
       await Reminders.refresh(true);
     }

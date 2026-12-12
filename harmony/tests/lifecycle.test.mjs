@@ -8,7 +8,8 @@ import { webcrypto } from 'node:crypto';
 const read = file => readFileSync(new URL('../entry/src/main/' + file, import.meta.url), 'utf8');
 function load(files, env, names) {
   const src = files.map(f => read('ets/' + f + '.ets').replace(/^import .*$/gm, '').replace(/^export /gm, '')).join('\n');
-  return vm.runInNewContext(stripTypeScriptTypes(src) + '\n;({' + names + '})', env);
+  return vm.runInNewContext(stripTypeScriptTypes(src.replace(/^enum (\w+) \{ ([\w, ]+) \}/gm,
+    (_, name, items) => 'const ' + name + ' = {' + items.split(', ').map((item,i) => item + ':' + i).join(',') + '};')) + '\n;({' + names + '})', env);
 }
 
 test('a reply from the previous document cannot complete a request in this document', async () => {
@@ -66,3 +67,61 @@ for (const format of ['wav','m4a']) {
     if (format === 'm4a') assert.equal(closed.length,2);
   });
 }
+
+test('TTS response after account reset cannot seed the next playback or emit audio-made', async () => {
+  const pending = Promise.withResolvers(), events = [];
+  let count = 0;
+  const AppState = {emit:type=>events.push(type),request:async()=>{count++;return pending.promise;}};
+  const {FlowAudio, Job} = load(['audio/FlowAudio'],
+    {AppState,LessonStore:{clear(){}},http:{RequestMethod:{}},clearTimeout,clearInterval},'FlowAudio,Job');
+  const old = FlowAudio.job = new Job();
+  old.texts = ['hello'];
+  old.urls.set('old','old');
+  const response = FlowAudio.ttsUrl(old,0);
+  await FlowAudio.forget();
+  assert.equal(old.urls.size,0);
+  const fresh = FlowAudio.job = new Job();
+  fresh.texts = ['hello'];
+  pending.resolve({ok:()=>true,json:()=>({url:'/mock'})});
+  await assert.rejects(response,/cancelled/);
+  assert.equal(events.includes('audio-made'),false);
+  await FlowAudio.ttsUrl(fresh,0);
+  assert.equal(count,2);
+});
+
+test('account reset waits out an old publication before clearing even when offline', async () => {
+  const db = new Map(), scheduled = [], entered = Promise.withResolvers(), publishing = Promise.withResolvers();
+  const prefs = {putSync:(k,v)=>db.set(k,v), getSync:(k,d)=>db.get(k)??d, flush(){},clearSync:()=>db.clear()};
+  const env = {
+    AppState:{context:{},request:async()=>{throw Error('offline');},warn(){}},
+    preferences:{getPreferencesSync:()=>prefs},Permissions:{notifyAllowed:()=>true},
+    notificationManager:{SlotType:{}},bundleManager:{getBundleInfoForSelfSync:()=>({}),BundleFlag:{}},
+    reminderAgentManager:{ReminderType:{},cancelAllReminders:async()=>{scheduled.length=0;},
+      publishReminder:async r=>{entered.resolve();await publishing.promise;scheduled.push(r);}},
+  };
+  const {Reminders} = load(['notify/Planner','notify/Reminders'],env,'Reminders');
+  db.set('input',JSON.stringify({app:true,planHour:9,due:8,onceSeen:1234}));
+  const old = Reminders.schedule();
+  await entered.promise;
+  const reset = Reminders.forget(true);
+  publishing.resolve();
+  await Promise.all([old,reset]);
+  await Reminders.refresh(true);
+  assert.equal(scheduled.length,0);
+  assert.equal(Reminders.scheduled().length,0);
+  assert.equal(Reminders.input().app,true);
+  assert.equal(Reminders.input().onceSeen,null);
+  assert.equal(Reminders.input().due,0);
+});
+
+test('concurrent lesson saves retain the three latest expiries',async()=>{
+  const files = new Map();
+  const fs = {OpenMode:{},accessSync:p=>files.has(p),mkdirSync(){},listFileSync:d=>[...files.keys()].map(p=>p.slice(d.length+1)),
+    unlinkSync:p=>files.delete(p),statSync:p=>({size:files.get(p).byteLength}),readTextSync:p=>files.get(p),
+    openSync:p=>({fd:p}),closeSync(){},writeSync:(p,v)=>files.set(p,v),renameSync:(p,q)=>{files.set(q,files.get(p));files.delete(p);}};
+  const http = {RequestMethod:{},HttpDataType:{},createHttp:()=>({request:async()=>({responseCode:200,result:new ArrayBuffer(32)}),destroy(){}})};
+  const {LessonStore} = load(['audio/LessonRules','audio/LessonStore'],
+    {fs,http,ArrayBuffer,Site:{abs:s=>s,isOwn:()=>true},AppState:{context:{filesDir:'/mock'},warn(){}},webview:{}},'LessonStore');
+  await Promise.all(['1','2','3','4'].map(s=>LessonStore.pin(s,Math.floor(Date.now()/1000)+Number(s)*3600)));
+  assert.deepEqual(['1','2','3','4'].map(s=>!!LessonStore.file(s)),[false,true,true,true]);
+});
