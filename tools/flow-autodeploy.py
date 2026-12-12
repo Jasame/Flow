@@ -462,11 +462,15 @@ def write_status(d):
 
 def main():
     AD.mkdir(parents=True, exist_ok=True)
-    lock = open(AD / 'lock', 'w')
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return
+    with (AD / 'lock').open('w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        process_next()
+
+
+def process_next():
     n = int((AD / 'next').read_text().strip()) if (AD / 'next').exists() else 1
     tag = f"{SITE['prefix']}{n}"
     signed = signing_on()
@@ -538,13 +542,24 @@ def main():
     log = work / 'deploy.log'
     with log.open('w') as out:
         try:
-            subprocess.run(['bash', str(work / 'flow-pull.sh'), sha, manifest], env={**ENV, **({'FLOW_TREE_REF': alt} if alt else {})},
-                           stdout=out, stderr=subprocess.STDOUT, timeout=1800)
+            pull = subprocess.run(['bash', str(work / 'flow-pull.sh'), sha, manifest],
+                                  env={**ENV, **({'FLOW_TREE_REF': alt} if alt else {})},
+                                  stdout=out, stderr=subprocess.STDOUT, timeout=1800)
         except subprocess.TimeoutExpired:
-            pass
+            st['result'] = 'PULL_TIMEOUT'
+        except OSError:
+            st['result'] = 'PULL_FAILED'
+        else:
+            st['pull_exit'] = pull.returncode
     text = log.read_text(errors='replace')
-    results = re.findall(r'^RESULT=(\w+)', text, re.M)
-    st['result'] = results[-1] if results else ('ABORT_FETCH' if 'ABORT' in text else 'UNKNOWN')
+    results = re.findall(r'^RESULT=(\w+)$', text, re.M)
+    if 'pull_exit' in st:
+        result = results[-1] if results else ('ABORT_FETCH' if 'ABORT' in text else 'UNKNOWN')
+        # Preserve explicit rollback/abort diagnoses. A success marker alone never
+        # authorizes promotion if the process subsequently failed.
+        if st['pull_exit'] != 0 and result in ('DEPLOYED', 'NOTHING_TO_DO', 'UNKNOWN'):
+            result = 'PULL_FAILED'
+        st['result'] = result
     st['checks'] = next((l.strip() for l in text.splitlines() if l.startswith('flow: active=')), '')
     st['files'] = next((l.strip() for l in text.splitlines() if 'files to install' in l), '')
     st['manifest_ok'] = 'manifest mismatch' not in text

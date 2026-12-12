@@ -334,6 +334,7 @@ class ListingFallbackTests(unittest.TestCase):
         def run(cmd, **kw):
             seen.append(kw.get('env') or {})
             kw['stdout'].write('installed\nflow: active=active health=200\nRESULT=DEPLOYED\n')
+            return subprocess.CompletedProcess(cmd, 0)
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             with patch.object(mod, 'AD', tmp / 'ad'), patch.object(mod, 'STATUS', tmp / 'status.json'), \
