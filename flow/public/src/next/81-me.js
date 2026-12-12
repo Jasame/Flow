@@ -52,16 +52,20 @@
       : zhEn('朗读剩 ' + t.remaining + ' 字符', t.remaining + ' voice characters left');
     return base + ' · ' + voice;
   }
-  function voiceUsageHTML(a) {
+  function voiceUsageStatus(a) {
     const t = a.voice;
-    if (!t) return '';
-    const status = !t.enabled ? zhEn('AI 朗读暂未开启', 'AI voice is off')
+    return !t.enabled ? zhEn('AI 朗读暂未开启', 'AI voice is off')
       : a.paused ? zhEn('账号已暂停使用 AI', 'AI is paused on this account')
-      : a.stopped === 'day_full' ? zhEn('全站 AI 用量已满，早上 8 点恢复', 'Site AI budget reached until 08:00 Beijing time')
+      : a.stopped === 'day_full' ? zhEn('全站 AI 用量已满，北京时间 08:00 恢复', 'Site AI budget reached until 08:00 Beijing time')
       : t.site_full ? zhEn('全站朗读额度已用完', 'Site voice allowance used up')
       : !t.remaining ? zhEn('个人朗读额度已用完', 'Personal voice allowance used up')
       : t.imports_busy ? zhEn('全站今天暂停生成导入文章的朗读', 'New audio for imports is on hold across the site today')
       : !t.import_remaining ? zhEn('导入朗读额度已用完', 'Import allowance used up') : '';
+  }
+  function voiceUsageHTML(a) {
+    const t = a.voice;
+    if (!t) return '';
+    const status = voiceUsageStatus(a);
     const row = (name, left, limit) => `<div class="voice-balance"><span>${name}</span><b>${left} / ${limit}</b></div>`;
     return `<section class="voice-usage" data-voice-usage>
       <h3 class="h3">${zhEn('AI 朗读', 'AI voice')}</h3>
@@ -73,14 +77,28 @@
       <p class="tiny muted">${window.FlowApp ? zhEn('额度不足时，设备支持的话会改用系统朗读。', 'When the allowance runs out, system speech is used if available.') : zhEn('额度不足时，新句子改用浏览器本地朗读。', 'When the allowance runs out, your browser reads new sentences aloud.')}</p>
     </section>`;
   }
+  let usageTurn = 0;
   function fillAiRow() {
-    const put = t => { const v = document.getElementById('meAiV'); if (v) v.textContent = t; };
+    const v = document.getElementById('meAiV'), owner = snapOwner(), turn = ++usageTurn;
+    const put = t => { if (v && v.isConnected && owner === snapOwner() && turn === usageTurn) v.textContent = t; };
     request('/api/account/ai', undefined, true).then(r => put(usageSummary(r.j))).catch(() => put(zhEn('点按重试', 'Tap to retry')));
   }
-  async function aiUsageSheet() {
-    const open = meSheetLater();
+  async function aiUsageSheet({ current, update } = {}) {
+    const open = meSheetLater('#meAi');
+    const owner = snapOwner(), page = routeTurn, hash = location.hash, turn = ++usageTurn;
+    const active = () => owner === snapOwner() && page === routeTurn && hash === location.hash && turn === usageTurn && (!current || current());
     let a;
-    try { a = (await request('/api/account/ai')).j; } catch (e) { toast(e.message); return; }
+    try { a = (await request('/api/account/ai')).j; }
+    catch (e) {
+      if (active()) {
+        if (update) update(null);
+        else { const v = document.getElementById('meAiV'); if (v) v.textContent = zhEn('点按重试', 'Tap to retry'); }
+        toast(e.message);
+      }
+      return;
+    }
+    if (!active()) return;
+    if (update) update(a);
     const until = a.paused_until ? new Date(a.paused_until * 1000) : null;
     open(`<div class="stack"><h2 class="h2" id="sheetTitle">AI 用量</h2>
       <div class="aiq-num"><b>${a.used}</b><span class="muted">${a.limit != null ? ` / ${a.limit} 次` : ' 次'}</span><span class="small muted">今天</span></div>
@@ -482,7 +500,7 @@
     const me = document.getElementById('meExam'); if (me) me.onclick = () => examGoalSheet(() => { if (/^#\/me(\/|$)/.test(location.hash)) meView(); });  // saved, and the learner has not gone to another page meanwhile
     document.getElementById('meRemind').onclick = () => (u ? (phase1On() ? remindAllSheet : remindMailSheet) : remindSheet)(p.minutes || 10);
     if (u) fillMailRow();  // 11-progress.js
-    const mai = document.getElementById('meAi'); if (mai) { mai.onclick = aiUsageSheet; fillAiRow(); }
+    const mai = document.getElementById('meAi'); if (mai) { mai.onclick = () => aiUsageSheet(); fillAiRow(); }
     personalizeWire();  // the switch and 「了解更多」 (81-privacy.js)
     const mi = document.getElementById('meInstall'); if (mi) mi.onclick = installSheet;
     const mw = document.getElementById('meWithdraw'); if (mw) mw.onclick = withdrawInApp;  // 81-privacy.js

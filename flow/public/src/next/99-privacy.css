@@ -67,3 +67,7 @@
 .voice-usage p,.voice-usage h3{margin:0}
 .voice-balance{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
 .voice-balance b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+.imp-usage{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;border-top:1px solid var(--line);padding-top:12px}
+#impBalance{display:grid;flex:1 1 15em;gap:4px;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#impUsage{min-height:44px;text-align:start}

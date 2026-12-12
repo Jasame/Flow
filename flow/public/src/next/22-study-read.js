@@ -104,7 +104,10 @@
           ${m.can_variant ? `<button class="btn small" id="mkVar" type="button" title="这篇原文是 ${m.original_level}，你选的是 ${m.user_level}">改写成 ${m.user_level} 难度</button>` : ''}
           ${aiVoiceNote('朗读由 AI 合成', 'span', 'read-ai')}<button class="btn small" id="readAlong" title="边听边看文字，读到哪句亮哪句">${playIcon(false, 14)}<span>伴读</span></button><button class="btn small" id="toFollow" type="button" title="一句一句放，每句后停下来你跟着读">${fi('mic')}<span>跟读</span></button>
           <button class="link tiny" id="alongRestart" type="button" hidden>从头开始</button>${parasSwitch(st.showOriginal ? m : m.variant || m, true)}</div>
-        <p class="tiny muted sv-prep" id="svPrep" role="status" hidden></p>
+        <div class="sv-prep read-fallback" hidden>
+          <span class="tiny muted" id="svPrep" role="status"></span>
+          <button type="button" class="link small" id="readUsage" aria-haspopup="dialog" aria-describedby="svPrep" hidden>${zhEn('查看用量', 'View usage')}</button>
+        </div>
         ${m.summary_zh ? `<p class="guide-zh small" id="zhText" data-zh${zhHelp() ? '' : ' hidden'}>${esc(m.summary_zh)}</p>` : ''}${variantBar}${zhHelpNote(ls)}
         ${tipSlot('read', `点词查词 · 句尾 ✦ 讲整句 · ${TOUCH ? '长按拖选' : '选中'}收藏${TOUCH ? '' : '；键盘：Tab 进入正文后 ← → 逐词，↵ 查词，E 讲解'}`, `<div class="legend"><span>本篇词汇</span><span class="h">可能超出你的水平</span>${(m.mine || []).length ? '<span class="m">你在背的词</span>' : ''}</div>`)}
         <div class="text${zhHelp() ? ' zh-help' : ''}" id="reader" tabindex="0" aria-label="正文：左右方向键逐词移动，回车查词">${ls.map((s, i) => sentenceHTML(s, i, ls)).join('')}</div>
@@ -159,6 +162,14 @@
       // kept on this phone (「从第 N 句继续」) until the end is reached.
       const ra = pane.querySelector('#readAlong'), restart = pane.querySelector('#alongRestart'), prep = pane.querySelector('#svPrep');
       const RKEY = 'read:' + versionKey(), sentEl = i => reader.querySelector(`.sent[data-si="${i}"]`);
+      const usage = pane.querySelector('#readUsage');
+      usage.onclick = async () => {
+        if (usage.getAttribute('aria-disabled') === 'true' || !S.user) return;
+        if (navigator.onLine === false) return toast(zhEn('联网后可查看用量', 'Connect to view usage'));
+        if (LONG.of(RKEY)) LONG.pause();
+        usage.setAttribute('aria-disabled', 'true');
+        try { await aiUsageSheet(); } finally { usage.removeAttribute('aria-disabled'); }
+      };
       let alongShown = -1;
       const setRa = () => {
         const r = LONG.of(RKEY), at = r ? r.i : PROG.at(RKEY, ls.length);
@@ -169,7 +180,13 @@
       const readAlong = from => LONG.start({
         key: RKEY, texts: ls, nm: nmNow, pack: id, title: m.title, label: i => `第 ${i + 1} / ${ls.length} 句`,  // the 「AI 朗读」 mark and the lit sentence say what plays
         onState: (state, i, note) => {
-          setRa(); prep.textContent = note || ''; prep.hidden = !note;
+          setRa();
+          // LONG clears its note on pause. Keep the same sentence's reason and focus target for the sheet.
+          if (!(state === 'paused' && i === alongShown && !note && !usage.hidden)) {
+            prep.textContent = note || '';
+            prep.parentElement.hidden = !note;
+            usage.hidden = !S.user || !note || !Object.values(SV.lines || {}).includes(note);
+          }
           if (state === 'idle') { alongShown = -1; reader.querySelectorAll('.now,.cur').forEach(x => x.classList.remove('now', 'cur')); return; }
           const s = sentEl(i);
           if (i !== alongShown && s) { alongShown = i; reader.querySelectorAll('.sent.now').forEach(x => x.classList.remove('now')); s.classList.add('now'); if (state !== 'paused') s.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' }); }
