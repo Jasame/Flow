@@ -4,6 +4,7 @@ from pathlib import Path
 from threading import Thread, Event
 import json
 from playwright.sync_api import sync_playwright
+from quiet import silent
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / 'flow/public'
@@ -177,11 +178,13 @@ def check(browser, server, lang):
 
 
 if __name__ == '__main__':
-    with ThreadingHTTPServer(('127.0.0.1', 0), Mock) as server, sync_playwright() as p:
-        Thread(target=server.serve_forever, daemon=True).start()
-        browser = p.chromium.launch(channel='chrome', args=['--mute-audio', '--autoplay-policy=no-user-gesture-required'])
-        try:
-            assert all([check(browser, server, lang) for lang in ('zh', 'en')])
-        finally:
-            browser.close()
-            server.shutdown()
+    with ThreadingHTTPServer(('127.0.0.1', 0), Mock) as server:
+        with sync_playwright() as p:
+            silent(p)
+            Thread(target=server.serve_forever, daemon=True).start()
+            browser = p.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
+            try:
+                assert all([check(browser, server, lang) for lang in ('zh', 'en')])
+            finally:
+                browser.close()
+                server.shutdown()

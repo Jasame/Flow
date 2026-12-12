@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
+from quiet import silent
 
 PUBLIC = Path(__file__).resolve().parents[1] / 'flow' / 'public'
 ORIGIN = 'http://localhost'
@@ -125,6 +126,7 @@ def run(browser, lang, theme):
 
 if __name__ == '__main__':
     with sync_playwright() as pw:
+        silent(pw)
         browser = pw.chromium.launch(channel='chrome')
         failures = [failure for lang in ('en', 'zh') for theme in ('light', 'dark')
                     for failure in run(browser, lang, theme)]
