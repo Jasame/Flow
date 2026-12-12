@@ -70,7 +70,7 @@
   // Turn the tablet, or split the screen, while reading or listening: the line that was at the top of the screen stays there (the
   // text is laid out again in another width; B8, the user's 「转屏时……读到的位置……都不能丢」 2026-12-09). The line is noted while
   // scrolling and put back after the resize (twice: the layout and the fonts settle a frame later).
-  (function keepPlace() {
+  const rememberFollow = (function keepPlace() {
     const SEL = '#view [data-si], #view .line[data-i]';
     let el = null, off = 0, raf = 0, quiet = 0;
     function note() {
@@ -97,6 +97,13 @@
     }
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(note); }, { passive: true });
     window.addEventListener('resize', () => { quiet = Date.now() + 500; put(); requestAnimationFrame(() => { put(); setTimeout(put, 120); }); });
+    // Entering follow mode can fall inside the previous viewport's resize quiet
+    // period. Record the new position even if scrolling fires no further event.
+    return button => {
+      quiet = 0;
+      el = button;
+      off = button.getBoundingClientRect().top;
+    };
   })();
   function closeSheet() {
     if (sheetEl.hidden && paneDone()) return;  // what was opened in 我的's column on a tablet: the row drawn again (81-me.js)

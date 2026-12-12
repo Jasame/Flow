@@ -419,6 +419,7 @@
           const room = player.getBoundingClientRect().top - first.getBoundingClientRect().top;
           const top = lf.getBoundingClientRect().top;
           window.scrollBy(0, top - followTop(lf, room < 100 ? top - (160 - room) : top));
+          rememberFollow(lf);
         });
       }
       // attach: the app plays this text (语流's iOS app, loaded again): the bar becomes its player (NATIVE.adopt)
