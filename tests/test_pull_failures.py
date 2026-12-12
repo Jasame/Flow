@@ -36,6 +36,9 @@ class PullFailures(unittest.TestCase):
                 if [ "$1" = restart ]; then
                   echo restart >> "$OPS/restarts"
                   [ "$FAULT" != restart ] || [ "$(wc -l < "$OPS/restarts")" -gt 1 ]
+                elif [ "$1" = daemon-reload ]; then
+                  echo reload >> "$OPS/reloads"
+                  [ "$FAULT" != reload ]
                 elif [ "$1" = is-active ]; then
                   [ "$FAULT" != inactive ] || exit 3
                   echo active
@@ -109,6 +112,19 @@ U=$FLOW_URL; AU=; XMC=; DRY=; SHA=new
         (self.stage / 'new.py').write_text('addition')
         self.pull('restart', 'ROLLED_BACK')
         self.assertFalse((self.live.parent / 'new.py').exists())
+
+    def test_restore_old_override_and_remove_new_one(self):
+        overrides = self.root / 'etc/systemd/system/fixture.service.d'
+        overrides.mkdir(parents=True)
+        old = overrides / '60-flow-malloc.conf'
+        old.write_text('old override')
+        self.pull('restart', 'ROLLED_BACK')
+        self.assertEqual(old.read_text(), 'old override')
+        self.assertFalse((overrides / '61-flow-tts.conf').exists())
+        self.assertEqual((self.root / 'reloads').read_text().splitlines(), ['reload', 'reload'])
+
+    def test_reload_failure_during_rollback(self):
+        self.pull('reload', 'ROLLBACK_FAILED')
 
     def test_unhealthy_after_rollback(self):
         self.pull('health', 'ROLLBACK_FAILED')

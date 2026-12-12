@@ -172,8 +172,37 @@ rollback() {
   fi
   exit 1
 }
+# Flow serves each request on its own thread; glibc's per-thread malloc arenas fragment, so the process kept memory
+# after load spikes (145 -> 233 MB in 8 h). Two arenas keep it compact. A drop-in, so the unit file stays untouched.
+DROPIN=/etc/systemd/system/$SVC.service.d/60-flow-malloc.conf
+printf '[Service]\nEnvironment=MALLOC_ARENA_MAX=2\n' > "$STAGE/files/malloc.conf" || abort_backup
+# Server voice (tts_service.py) keeps each sentence it makes in <audio>/tts, shared by both sites (the 内测版 reads 语流's
+# audio folder). ProtectSystem=strict leaves that folder read-only unless the unit names it; the leading '-' keeps the
+# unit starting even if the folder is missing. Without this every new sentence was paid for and lost (2026-11-24).
+# FLOW_AUDIO_DIR as systemd reads the env file: quotes around the value, a trailing / and a CR dropped; anything but an
+# absolute path means 语流's folder (语流 2, 2026-11-25: some values on 香港 are double-quoted).
+audio_dir() {
+  local v; v=$(sed -n 's/^FLOW_AUDIO_DIR=//p' "$1" 2>/dev/null | tail -1 | tr -d '\r')
+  v=${v%\"}; v=${v#\"}; v=${v%\'}; v=${v#\'}; v=${v%/}
+  case "$v" in /*) printf '%s\n' "$v" ;; *) printf '%s\n' /www/wwwroot/flow/audio ;; esac
+}
+AUD=$(audio_dir "/etc/$SVC.env")
+TTSDROP=/etc/systemd/system/$SVC.service.d/61-flow-tts.conf
+printf '[Service]\nReadWritePaths=-%s/tts\n' "$AUD" > "$STAGE/files/tts.conf" || abort_backup
+
+# Plan changed unit overrides alongside application files so they can be restored too.
+reload=0
+for x in "malloc.conf|$DROPIN" "tts.conf|$TTSDROP"; do
+  dest=${x#*|}
+  if ! cmp -s "$STAGE/files/${x%%|*}" "$dest"; then
+    [ -e "$dest" ] || NEWF+=("$dest")
+    CHANGED+=("$x")
+    reload=1
+  fi
+done
 # Never reuse an earlier backup or touch the live tree before all copies are verified.
 mkdir -m 700 "$BK" && mkdir "$BK/files" || abort_backup
+if [ "$reload" = 1 ]; then touch "$BK/reload-units" || abort_backup; fi
 for x in "${CHANGED[@]}"; do
   dest=${x#*|}
   if [ -e "$dest" ]; then
@@ -181,7 +210,11 @@ for x in "${CHANGED[@]}"; do
       cp -p "$dest" "$BK/files$dest" && cmp -s "$dest" "$BK/files$dest" || abort_backup
   fi
 done
-printf '%s\n' ${NEWF[@]+"${NEWF[@]}"} > "$BK/new-files.txt" || abort_backup
+if [ "${#NEWF[@]}" -gt 0 ]; then
+  printf '%s\n' "${NEWF[@]}" > "$BK/new-files.txt" || abort_backup
+else
+  : > "$BK/new-files.txt" || abort_backup
+fi
 "$PY" -I - "$F/data/flow.sqlite3" "$BK/flow-before.sqlite3" <<'PYEOF' || abort_backup
 import sqlite3, sys
 from pathlib import Path
@@ -205,32 +238,8 @@ echo "installed; backup in $BK"
 case "$SVC" in flow) CH=prod;; flow-beta) CH=beta;; *) CH=;; esac
 if [ -n "$CH" ] && [ -f "$F/ops.py" ]; then "$PY" "$F/ops.py" prune-deploy --channel "$CH" 2>&1 || true; fi
 
-# Flow serves each request on its own thread; glibc's per-thread malloc arenas fragment, so the process kept memory
-# after load spikes (145 -> 233 MB in 8 h). Two arenas keep it compact. A drop-in, so the unit file stays untouched.
-install_dropin() {
-  if ! cmp -s "$1" "$2"; then
-    mkdir -p "$(dirname "$2")" && install -m 644 "$1" "$2" &&
-      cmp -s "$1" "$2" && systemctl daemon-reload || rollback
-  fi
-}
-DROPIN=/etc/systemd/system/$SVC.service.d/60-flow-malloc.conf
-printf '[Service]\nEnvironment=MALLOC_ARENA_MAX=2\n' > "$STAGE/malloc.conf" || rollback
-install_dropin "$STAGE/malloc.conf" "$DROPIN"
-# Server voice (tts_service.py) keeps each sentence it makes in <audio>/tts, shared by both sites (the 内测版 reads 语流's
-# audio folder). ProtectSystem=strict leaves that folder read-only unless the unit names it; the leading '-' keeps the
-# unit starting even if the folder is missing. Without this every new sentence was paid for and lost (2026-11-24).
-# FLOW_AUDIO_DIR as systemd reads the env file: quotes around the value, a trailing / and a CR dropped; anything but an
-# absolute path means 语流's folder (语流 2, 2026-11-25: some values on 香港 are double-quoted).
-audio_dir() {
-  local v; v=$(sed -n 's/^FLOW_AUDIO_DIR=//p' "$1" 2>/dev/null | tail -1 | tr -d '\r')
-  v=${v%\"}; v=${v#\"}; v=${v%\'}; v=${v#\'}; v=${v%/}
-  case "$v" in /*) printf '%s\n' "$v" ;; *) printf '%s\n' /www/wwwroot/flow/audio ;; esac
-}
-AUD=$(audio_dir "/etc/$SVC.env")
 install -d -o www -g www -m 755 "$AUD/tts" || rollback
-TTSDROP=/etc/systemd/system/$SVC.service.d/61-flow-tts.conf
-printf '[Service]\nReadWritePaths=-%s/tts\n' "$AUD" > "$STAGE/tts.conf" || rollback
-install_dropin "$STAGE/tts.conf" "$TTSDROP"
+if [ "$reload" = 1 ]; then systemctl daemon-reload || rollback; fi
 systemctl restart "$SVC" || rollback
 sleep 7
 c(){ curl -s -m 20 -o /dev/null -w "%{http_code}" "$@"; }

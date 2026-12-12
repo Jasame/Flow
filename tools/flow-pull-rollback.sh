@@ -17,6 +17,7 @@ BK=$1; SVC=${FLOW_SERVICE:-flow}; U=${FLOW_URL:-http://127.0.0.1:8090}
 while IFS= read -r n; do
   if [ -n "$n" ]; then rm -f -- "$n"; fi
 done < "$BK/new-files.txt"
+if [ -f "$BK/reload-units" ]; then systemctl daemon-reload; fi
 systemctl restart "$SVC"
 sleep 5
 systemctl is-active --quiet "$SVC"
