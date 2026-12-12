@@ -38,7 +38,8 @@ function recorder() {
   const media = {createAVRecorder:create,AudioSourceType:{},CodecMimeType:{},ContainerFormatType:{}};
   const fileIo = {OpenMode:{},openSync:()=>({fd:closed.length+1}),statSync:()=>({size:50}),
     readSync(){throw Error('read');},closeSync:fd=>closed.push(fd),unlinkSync(){}};
-  const {Recorder} = load(['rec/Wav','rec/Recorder'],{AppState,audio,media,fileIo,FlowAudio:{pause(){}},setTimeout,clearTimeout},'Recorder');
+  const util = {Base64Helper:class { encodeToStringSync(bytes) { return Buffer.from(bytes).toString('base64'); } }};
+  const {Recorder} = load(['rec/Wav','rec/Recorder'],{AppState,audio,media,fileIo,util,FlowAudio:{pause(){}},setTimeout,clearTimeout},'Recorder');
   Recorder.init();
   const device = {
     on(){},prepare(){},stop(){},start(){events.push('start');},release(){events.push('release');},
@@ -125,3 +126,52 @@ test('concurrent lesson saves retain the three latest expiries',async()=>{
   await Promise.all(['1','2','3','4'].map(s=>LessonStore.pin(s,Math.floor(Date.now()/1000)+Number(s)*3600)));
   assert.deepEqual(['1','2','3','4'].map(s=>!!LessonStore.file(s)),[false,true,true,true]);
 });
+
+for (const phase of ['stop','release','before-reply','no-switch']) {
+  test('same document rec.stop and account change at ' + phase, async () => {
+    const {Recorder,created,events,device} = recorder();
+    const held = Promise.withResolvers(), entered = Promise.withResolvers();
+    let push;
+    device.on = (event, fn) => { if (event === 'readData') push = fn; };
+    if (phase === 'stop' || phase === 'release') {
+      device[phase] = () => { entered.resolve(); return held.promise; };
+    }
+    const {Bridge} = load(['bridge/Bridge'],{
+      Recorder, Site:{isOwn:()=>true}, util:{generateRandomUUID:()=> 'mock'},
+      AppState:{saveCookies(){},warn(){}},Reminders:{forget(){}},FlowAudio:{forget(){}},
+      ConsentGate:{current:()=> 'basic'},Consent:{AGREED:'agreed'},
+    },'Bridge');
+    const bridge = new Bridge({getUrl:()=> 'mock'});
+    const stop = Promise.withResolvers(), changed = Promise.withResolvers();
+    bridge.reply = msg => (msg.id === 1 ? stop : changed).resolve(msg.result);
+    const post = (id, cmd) => bridge.onPost(JSON.stringify({id,cmd,page:'same'}));
+    created.resolve(device);
+    await Recorder.start(10,'wav',Recorder.begin());
+    push(new ArrayBuffer(3200)); // 100 ms mono PCM
+    if (phase === 'before-reply') {
+      const original = Recorder.stop.bind(Recorder);
+      Recorder.stop = async () => {
+        const result = await original();
+        entered.resolve();
+        await held.promise;
+        return result;
+      };
+    }
+    post(1,'rec.stop');
+    if (phase === 'no-switch') {
+      const result = await stop.promise;
+      assert.equal(result.ms,100);
+      assert.equal(Buffer.from(result.data,'base64').length,3244);
+      return;
+    }
+    await entered.promise;
+    post(2,'account.changed');
+    held.resolve();
+    const result = await stop.promise;
+    assert.equal(result.ok,false);
+    assert.equal(result.why,'cancelled');
+    assert.equal('data' in result,false);
+    assert.equal(await changed.promise,true);
+    if (phase === 'stop') assert.equal(events.includes('done'),false);
+  });
+}

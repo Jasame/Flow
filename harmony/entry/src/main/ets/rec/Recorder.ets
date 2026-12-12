@@ -14,6 +14,13 @@ import { Wav } from './Wav';
  */
 export class Recorder {
   private static token: number = 0;
+  // Invalidate in-flight results synchronously, independently of the device queue.
+  private static generation: number = 0;
+
+  static currentGeneration(): number {
+    return Recorder.generation;
+  }
+
   private static wanted: number = 0;
   private static capturer: audio.AudioCapturer | undefined = undefined;
   private static avr: media.AVRecorder | undefined = undefined;
@@ -184,6 +191,7 @@ export class Recorder {
   }
 
   private static async finishNow(cut: boolean): Promise<void> {
+    const generation = Recorder.generation;
     Recorder.state = 'done';
     Recorder.cut = cut;
     Recorder.ended = Date.now();
@@ -199,23 +207,34 @@ export class Recorder {
       AppState.warn('rec stop: ' + JSON.stringify(e));
     }
     Recorder.capturing = false;
+    if (generation !== Recorder.generation) {
+      return;
+    }
     AppState.emit('rec', { 'state': cut ? 'cut' : 'done', 'ms': Recorder.takeMs() } as Record<string, Object>);
   }
 
   /** → {ok, mime_type, data (base64), ms, bytes, cut}; the upload takes only mime_type and data. */
   static stop(): Promise<Object> {
     Recorder.wanted = 0;
-    const result = Recorder.queue.then(() => Recorder.stopNow());
+    const generation = Recorder.generation;
+    const result = Recorder.queue.then(() => Recorder.stopNow(generation));
     Recorder.queue = result.then(() => {}, () => {});
     return result;
   }
 
-  private static async stopNow(): Promise<Object> {
+  private static async stopNow(generation: number): Promise<Object> {
+    const cancelled: Record<string, Object> = { 'ok': false, 'why': 'cancelled' };
+    if (generation !== Recorder.generation) {
+      return cancelled;
+    }
     if (Recorder.state === 'idle') {
       const none: Record<string, Object> = { 'ok': false, 'why': 'none' };
       return none;
     }
     await Recorder.finish(false);  // also waits for one the time limit or a call began
+    if (generation !== Recorder.generation) {
+      return cancelled;  // cancelNow is queued to release the old take
+    }
     let bytes: Uint8Array;
     let mime: string;
     if (Recorder.format === 'wav') {
@@ -228,6 +247,9 @@ export class Recorder {
     const ms = Recorder.takeMs();
     const cut = Recorder.cut;
     await Recorder.release();
+    if (generation !== Recorder.generation) {
+      return cancelled;
+    }
     if (bytes.length <= (mime === 'audio/wav' ? 44 : 0) || ms <= 0) {
       const empty: Record<string, Object> = { 'ok': false, 'why': 'empty', 'message': '没有录到声音，请重新录音' };
       return empty;
@@ -250,6 +272,7 @@ export class Recorder {
   }
 
   static cancel(): Promise<void> {
+    Recorder.generation++;
     Recorder.wanted = 0;
     const result = Recorder.queue.then(() => Recorder.cancelNow());
     Recorder.queue = result.catch(() => {});
