@@ -115,12 +115,14 @@
         : st.blind ? '' : tipSlot('listen', hint));
       const hint = `点句子空白处从那句读，👁 只听不看${TOUCH ? '' : '；空格键播放 / 暂停'}。`;  // one line on SE (F1)
       pane.innerHTML = `${again ? relistenHTML() : ''}${modeTabs()}${prereadHTML()}
-        <div class="row follow-row"><button class="chip small${LOOP.gap === -1 ? ' on' : ''}" type="button" id="lsFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>${LOOP.gap === -1 ? '关闭跟读模式' : '跟读模式'}</span></button><span class="tiny muted" id="lsFollowSay">${followSay()}</span></div>
+        <div class="listen-body">
+        <div class="row follow-row${LOOP.gap === -1 ? ' active-follow' : ''}"><button class="chip small${LOOP.gap === -1 ? ' on' : ''}" type="button" id="lsFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>${LOOP.gap === -1 ? '关闭跟读模式' : '跟读模式'}</span></button><span class="tiny muted" id="lsFollowSay">${followSay()}</span></div>
         <p class="tiny muted sv-prep" id="lsPrep" role="status" hidden></p>
         ${!nm && !TTS.can() ? '<p class="err">这个浏览器不支持朗读，可以直接去「读」。</p>' : ''}
         <p class="muted tiny listen-tip">${lead}</p>${zhHelpNote(ls)}
         <div id="lsTipHost">${lsTip(hint)}</div>
         <div class="lines">${ls.map((s, i) => `<div class="line jump${i && textParas(st.showOriginal ? m : m.variant || m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div></div>`).join('')}</div>${bfHTML()}
+        </div>
         <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''} ${parasSwitch(st.showOriginal ? m : m.variant || m, true)}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
       let shown = -1, held = -1;  // held: a sentence just tapped, not scrolled to if it is on screen already
       // 单句循环 on the bar: the sentence being read again and again until it is pressed again; not kept (leaving the
@@ -290,7 +292,10 @@
       }
       function followBar() {  // the chip under the text and its line
         const b = pane.querySelector('#lsFollow'), on = LOOP.gap === -1;
-        if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? '关闭跟读模式' : '跟读模式'; }
+        if (b) {
+          b.parentElement.classList.toggle('active-follow', on);
+          b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? '关闭跟读模式' : '跟读模式';
+        }
         const t = pane.querySelector('#lsFollowSay'); if (t) t.textContent = followSay();
       }
       function followPaint(card) {

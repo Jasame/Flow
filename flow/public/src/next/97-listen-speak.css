@@ -128,3 +128,9 @@ details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow
 #lsFollowSay{flex:1 1 150px}
 .sh-follow{max-width:100%;height:auto}
 .sh-follow .fi{flex:none}
+
+/* Leave the first sentence above the player on short screens. Keep Stop at the top. */
+@media (max-height:760px){
+  .listen-body{display:flex;flex-direction:column}
+  .listen-body>.follow-row:not(.active-follow){order:1;margin:12px 0 0}
+}
