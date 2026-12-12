@@ -1,5 +1,6 @@
 """Run with python3 tools/ui_study_drafts.py. Test local study drafts with intercepted grading."""
-from ui_test import BASE, CFG, PID, silent, sync_playwright
+from quiet import silent
+from ui_test import BASE, CFG, PID, sync_playwright
 
 CASES = (
     ('essay', '/essay', '#esIn', '#esGo', '#esOut .result', 'flow-next-essay-',
