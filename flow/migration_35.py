@@ -32,4 +32,12 @@ def run(c):
 def rollback_labels(c):
  """Reverse only the relabels this migration made (used by the rollback notes)."""
  for prompt,old,new in RELABEL:
-  c.execute('UPDATE questions SET node=? WHERE prompt=? AND node=?',(old,prompt,new))
+  action='relabel:'+old+'->'+new
+  rows=c.execute('''SELECT a.question_id FROM content_audit a
+    WHERE a.actor IS NULL AND a.action=? AND NOT EXISTS (
+      SELECT 1 FROM content_audit later WHERE later.question_id=a.question_id AND later.id>a.id
+      AND (later.action LIKE 'relabel:%' OR later.action LIKE 'rollback:relabel:%'))''',(action,)).fetchall()
+  for (qid,) in rows:
+   changed=c.execute('UPDATE questions SET node=? WHERE id=? AND prompt=? AND node=?',(old,qid,prompt,new))
+   if changed.rowcount:
+    c.execute('INSERT INTO content_audit(actor,action,question_id,created) VALUES(NULL,?,?,?)',('rollback:'+action,qid,time.time()))
