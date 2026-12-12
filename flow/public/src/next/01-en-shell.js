@@ -153,6 +153,13 @@
     '返回上一页': 'Go back', '有新版本，点一下更新': 'New version. Tap to update', '新版已就绪，点一下刷新': 'New version ready. Tap to refresh', '今天先不更新': 'Not today',
     '正在更新…': 'Updating…', '已更新到新版本': 'Updated to the new version',
     // 06-offline.js: a text kept on this device
+    '材料不完整，请重新保存': 'Incomplete text. Try saving again',
+    '✓ 正文已存，音频未确认': '✓ Text saved, audio unverified', '✓ 正文已存，音频未齐': '✓ Text saved, audio incomplete',
+    '✓ 正文已存': '✓ Text saved', '✓ 正文和音频已存': '✓ Text + audio saved',
+    '正文已存到本机': 'Text saved on this device', '当前朗读尚未缓存完整': 'The selected narration is not fully cached yet',
+    '正文和当前朗读都能离线使用': 'Text and selected narration available offline',
+    '保存失败，请检查本机存储空间和权限': 'Could not save. Check storage space and permissions',
+    '正文已存，音频以缓存状态为准': 'Text saved. Check the audio status before going offline',
     '存到本机': 'Keep offline', '✓ 已存到本机': '✓ Kept offline', '没网也能学': 'Works without internet',
     '存到本机，没网也能学': 'Keep on this device to study offline', '已存到本机，没网也能学': 'Kept on this device. You can study it offline',
     '现在没网，存不了': "You're offline, so it can't be kept", '正在存…': 'Saving…',

@@ -2,7 +2,10 @@
 
 语流 E1 · since 2026-11-26. A learner can switch the whole interface to English in 我的 → 使用习惯 (the title row,
 「中文 | English」). Chinese is the default and stays the default; English is never picked from the browser's language.
-While the English pages are being done it is open only on the 内测版 (and on a local test server).
+By default the switch is available on the 内测版 and localhost. Set FLOW_ENGLISH_UI to on or off to override
+this per site. Unset or invalid values keep the channel default. Restart the site after an environment change.
+The service worker refreshes its shell on a policy change. Reopen after it updates. Turning the switch off
+leaves the saved preference intact. It does not change registration, study paths, IELTS, or word definitions.
 
 ## How it works
 

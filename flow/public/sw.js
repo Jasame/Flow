@@ -9,7 +9,7 @@
      fetched, the latest 400: a picture seen before opens from the phone (the URL changes when the drawing does).
    - API calls always go to the network; the page keeps its own small offline queue for reviews. */
 'use strict';
-const SHELL = 'flow-shell-__ASSET__';  // filled in by the server: changes whenever next.js or next.css does
+const SHELL = 'flow-shell-__ASSET__-__ENGLISH_UI__';  // filled in by the server: changes whenever next.js or next.css does
 const AUDIO = 'flow-audio-v1';
 const LESSON = 'flow-lesson-v1';  // 随身听's lesson, kept by the page itself (27-walk.js)
 const SHELL_FILES = ['/', '/next.css?v=__ASSET__', '/next.js?v=__ASSET__', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'];
@@ -71,6 +71,7 @@ self.addEventListener('message', e => {
         try { const r = await fetch(url.href); if (r.ok && r.status === 200) await cache.put(url.href, r); } catch (err) { break; }
       }
       await trim(cache);
+      if (e.data.notifyOffline && e.source) e.source.postMessage({ type: 'offline-prefetched' });
     })());
   }
 });

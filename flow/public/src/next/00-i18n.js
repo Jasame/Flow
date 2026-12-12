@@ -1,7 +1,7 @@
   /* ---------- 界面语言 (全英文界面, 语流 E1, 2026-11-26; docs/english-ui.md) ---------- */
   // Chinese is the default and stays so: English only when the learner chose it (我的 → 使用习惯, 07-lang.js), never
-  // from the browser's language. The choice is read once, before anything is drawn; switching reloads the page. Until
-  // the English pages are done it opens only on the 内测版 and on a test server (localhost).
+  // from the browser's language. The choice is read once, before anything is drawn; switching reloads the page. By default
+  // the switch opens only on the 内测版 and localhost. FLOW_ENGLISH_UI can override it per site.
   //
   // Two ways a page gets its English:
   //  - zhEn('中文', 'English') where the text is made, for words that never reach the page as text (a title, a confirm(),
@@ -15,6 +15,8 @@
   // check for missing English (tools/ui_test.py english) does not count it. translate="no" also leaves a part alone.
   // These are written the old way on purpose (iPhones on iOS 12–14: no Intl.PluralRules, no ?. or ??).
   function uiLangOpen() {
+    const gate = document.querySelector('meta[name="flow-english-ui"]');
+    if (gate && (gate.content === 'on' || gate.content === 'off')) return gate.content === 'on';
     return document.documentElement.dataset.channel === 'beta' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   }
   function uiLang() {

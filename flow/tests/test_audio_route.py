@@ -56,7 +56,7 @@ class AudioRouteTests(unittest.TestCase):
             x.start()
         os.environ.pop('FLOW_AUDIO_ROUTES', None)
         os.environ.pop('FLOW_AI_LANE', None)
-        ai_routes._CHOICES.update(at=9e18, names=['flow-audio-omni-flash', 'flow-eval-omni-flash'])
+        ai_routes._CHOICES.update(scope=ai_routes._gateway_scope(cs.text_provider()), until=9e18, names=['flow-audio-omni-flash', 'flow-eval-omni-flash'])
         app.init()
 
     def tearDown(self):

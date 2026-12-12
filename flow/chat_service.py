@@ -45,12 +45,12 @@ def _exempt(c,uid):
  row=c.execute('SELECT admin FROM users WHERE id=?',(uid,)).fetchone()
  return bool(row and row[0])
 
-def remaining(c,uid):
+def remaining(c,uid,day=None):
  """Calls left today for this learner, or None when no per-account ceiling applies (ai_quota.limit_for: an account's
  own quota set in a console over FLOW_AI_USER_DAILY_LIMIT; admins none)."""
  limit,_=__import__('ai_quota').limit_for(c,uid)
  if not limit:return None
- row=c.execute('SELECT count FROM ai_usage WHERE user_id=? AND day=?',(uid,_today())).fetchone()
+ row=c.execute('SELECT count FROM ai_usage WHERE user_id=? AND day=?',(uid,day or _today())).fetchone()
  return max(0,limit-(row[0] if row else 0))
 
 DAY_FULL='今天的 AI 用量已满，北京时间早上 8 点恢复。'  # ai_routes.day_full: the ¥10 stop (code ai_day_full)
@@ -62,25 +62,29 @@ def refusal(problem,c,uid):
  return {'error':problem,'remaining':remaining(c,uid),**({'code':code} if code else {})}
 
 def reserve(c,uid,kind=None):
+ return reserve_with_day(c,uid,kind)[0]
+
+def reserve_with_day(c,uid,kind=None):
  """Count one model call inside the caller's write transaction (kind: the task, counted beside the total, ai_quota).
 
- Returns an error message (and counts nothing) when, in this order: the day's ¥10 stop is reached; the site-wide
+ Returns (None, charged UTC day) so a late refund uses the same day, or (error message, None)
+ without counting when, in this order: the day's ¥10 stop is reached; the site-wide
  ceiling (site_limit: FLOW_AI_DAILY_LIMIT grown with the learners); the account is paused (ai_quota, set in a console);
  its own ceiling (ai_quota.limit_for: its override over FLOW_AI_USER_DAILY_LIMIT). Ceilings reset at 00:00 UTC; 0
  disables one; admins have no ceiling of their own but can be paused.
  """
  import ai_quota
- if __import__('ai_routes').day_full(c):return DAY_FULL
+ if __import__('ai_routes').day_full(c):return DAY_FULL,None
  day=_today();c.execute('INSERT OR IGNORE INTO ai_usage VALUES(?,?,0)',(uid,day))
  site=site_limit(c)
  if site and c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE day=?',(day,)).fetchone()[0]>=site:
-  return ai_quota.SITE_FULL
- if ai_quota.paused(c,uid):return ai_quota.PAUSED
- if remaining(c,uid)==0:
-  return f"你今天的 {ai_quota.limit_for(c,uid)[0]} 次 AI 调用已用完，北京时间早上 8 点重置。"
+  return ai_quota.SITE_FULL,None
+ if ai_quota.paused(c,uid):return ai_quota.PAUSED,None
+ if remaining(c,uid,day)==0:
+  return f"你今天的 {ai_quota.limit_for(c,uid)[0]} 次 AI 调用已用完，北京时间早上 8 点重置。",None
  c.execute('UPDATE ai_usage SET count=count+1 WHERE user_id=? AND day=?',(uid,day))
  ai_quota.note(c,uid,day,kind)
- return None
+ return None,day
 
 def history(c,uid,topic):
  if not c.execute('SELECT 1 FROM topics WHERE id=?',(topic,)).fetchone():return {'error':'知识点不存在'},404

@@ -137,6 +137,37 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(q.used(self.c, 1), 0)
         self.assertEqual(q.today(self.c, 1)['by_kind'], [])
 
+    def test_late_refunds_restore_only_the_charged_utc_day(self):
+        import word_lookup as wl
+        before, after = '2026-12-31', '2027-01-01'
+        sentence = {'word': 'put', 'sentence': 'We had to put off the trip because of the rain.'}
+        with patch.object(cs, '_today', return_value=before) as clock, patch.object(q, '_today', return_value=after):
+            for kind, invalid in [('next-rewrite', False), (wl.TASK, False), (wl.SENSE_TASK, False), (wl.SENSE_TASK, True)]:
+                with self.subTest(kind=kind, invalid=invalid):
+                    clock.return_value = before
+                    def invoke(*args, **kwargs):
+                        # Another call of the same kind has already been charged after reset.
+                        clock.return_value = after
+                        cs.reserve(self.c, 1, kind)
+                        self.c.commit()
+                        if invalid:
+                            return '{}', 'stop'
+                        raise OSError('gateway down')
+                    with patch.object(cs, 'request_model', invoke):
+                        if kind == wl.TASK:
+                            _, status = wl.explain(self.c, 1, {'q': 'abcdefg'})
+                        elif kind == wl.SENSE_TASK:
+                            _, status = wl.sense(self.c, 1, sentence)
+                        else:
+                            _, status = lab.run_job(self.c, 1, 'quota-test-000002', kind, PID, 'writing', {}, invoke, dict)
+                    self.assertEqual(status, 502)
+                    self.assertEqual([q.used(self.c, 1, day) for day in (before, after)], [0, 1])
+                    rows = self.c.execute('SELECT day, count FROM ai_usage_kind WHERE user_id=1 AND kind=?', (kind,))
+                    self.assertEqual(dict(rows), {before: 0, after: 1})
+                    self.c.execute('DELETE FROM ai_usage_kind')
+                    self.c.execute('DELETE FROM ai_usage')
+                    self.c.commit()
+
     def test_one_level_for_the_page_and_a_cheap_header(self):  # B6: the page reads level, both sides one threshold
         q.set(self.c, 1, 'admin@flow', '多练', limit=10); self.c.commit()
         self.assertEqual((q.today(self.c, 1)['level'], q.header(self.c, 1)), ('ok', '10/10/ok'))

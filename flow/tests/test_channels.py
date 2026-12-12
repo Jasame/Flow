@@ -40,6 +40,15 @@ class Site(unittest.TestCase):
 
 
 class MainSiteTests(Site):
+    def test_english_gate_is_independent_of_channel_and_refreshes_the_shell(self):
+        for channel in ('prod', 'beta'):
+            for setting, expected in [('on', 'on'), ('off', 'off'), ('', 'auto'), ('invalid', 'auto')]:
+                with patch.object(app, 'CHANNEL', channel), patch.dict(os.environ, {'FLOW_ENGLISH_UI': setting}):
+                    page = app.shell_file('next.html').decode()
+                    self.assertIn(f'data-channel="{channel}"', page)
+                    self.assertIn(f'name="flow-english-ui" content="{expected}"', page)
+                    self.assertIn(f"flow-shell-{app.asset_version()}-{expected}", app.shell_file('sw.js').decode())
+
     def test_flowlang_is_the_site_and_may_be_found(self):
         page, h = self.get('/')
         self.assertIn(b'<html lang="zh-CN" data-channel="prod">', page)

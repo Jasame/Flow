@@ -26,7 +26,7 @@ worked out when read, from PRICES (list prices; the console may override them) t
 0.65, the rate the owner agreed), by the time of each call: DeepSeek on 百炼 at half price 22:00–08:00, Gemini's price
 after 2026-12-31.
 """
-import contextlib, datetime, json, math, os, re, sqlite3, sys, threading, time, urllib.request
+import contextlib, datetime, hashlib, json, math, os, re, sqlite3, sys, threading, time, urllib.request
 
 DAY = 86400
 TASKS = [  # kind, label, group (grading: marks what a learner wrote or said; content: shared material; chat: free answers)
@@ -249,27 +249,42 @@ def model_name(r):
     return r or default_model()
 
 
-_CHOICES = {'at': 0.0, 'names': []}
+_CHOICES = {'scope': None, 'until': 0.0, 'names': []}
+_CHOICES_LOCK = threading.Lock()
+
+
+def _gateway_scope(provider):
+    # Process-local fingerprint only. Never retain the credential or log the fingerprint.
+    return hashlib.sha256(json.dumps(provider).encode()).digest() if provider else None
 
 
 def gateway_models():
-    """The flow-* model names the gateway offers this site's key (GET /v1/models), cached for 10 minutes; [] if the
-    gateway cannot be asked (Vertex direct, no key, down)."""
-    if time.time() - _CHOICES['at'] < 600:
-        return _CHOICES['names']
-    names = []
-    try:
-        import chat_service
-        tp = chat_service.text_provider()
-        if tp and tp[0].endswith('/chat/completions'):
+    """Share one refresh per process. Never extend a stale model list on a failed refresh."""
+    import chat_service
+    with _CHOICES_LOCK:
+        try:
+            tp = chat_service.text_provider()
+            scope = _gateway_scope(tp)
+        except Exception:
+            tp = scope = None
+        if not tp or not tp[0].endswith('/chat/completions'):
+            _CHOICES.update(scope=None, until=0, names=[])
+            return []
+        if scope == _CHOICES['scope'] and time.monotonic() < _CHOICES['until']:
+            return list(_CHOICES['names'])
+        try:
             req = urllib.request.Request(tp[0][:-len('/chat/completions')] + '/models',
                                          headers={'Authorization': 'Bearer ' + tp[1], 'User-Agent': 'jasa-flow/1.0'})
             with urllib.request.urlopen(req, timeout=4) as r:
-                names = sorted(m['id'] for m in json.load(r).get('data', []) if isinstance(m, dict) and str(m.get('id', '')).startswith('flow-'))  # all lanes
-    except Exception:  # noqa: BLE001 - the console then offers what is configured and in use
-        names = []
-    _CHOICES.update(at=time.time(), names=names)
-    return names
+                data = json.load(r)['data']
+            if not isinstance(data, list):
+                raise ValueError('invalid gateway model list')
+            names = sorted(m['id'] for m in data if isinstance(m, dict) and isinstance(m.get('id'), str) and m['id'].startswith('flow-'))
+            ttl = 600
+        except Exception:  # Offline, denied or malformed: no stale permissions, retry on demand.
+            names, ttl = [], 30
+        _CHOICES.update(scope=scope, until=time.monotonic() + ttl, names=names)
+        return list(names)
 
 
 def choices():
