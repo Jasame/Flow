@@ -394,6 +394,12 @@
         card.querySelectorAll('[data-voice]').forEach(b => b.onclick = async () => { if (b.disabled) return; closeSheet(); stopAll(); await setVoice(b.dataset.voice); listen(); toast('已切换为' + VOICE_LABELS[b.dataset.voice]); });
       });
       const lf = pane.querySelector('#lsFollow');
+      if (lf) lf.onfocus = () => {
+        const r = lf.getBoundingClientRect();
+        // A hit at the centre can still leave either edge under the player or step bar.
+        const delta = r.top - followTop(lf, r.top);
+        if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+      };
       if (lf) lf.onclick = () => {
         const on = LOOP.gap !== -1; setFollow(on);
         if (!on) { toast('跟读模式关了'); return; }
@@ -411,8 +417,9 @@
           const first = lineEl(0), player = document.querySelector('.mini-player');
           if (!first || !player || !player.offsetHeight) return;
           const room = player.getBoundingClientRect().top - first.getBoundingClientRect().top;
-          const above = lf.getBoundingClientRect().top - topBarH() - 8;
-          if (room < 100 && above > 0) window.scrollBy(0, Math.min(above, 160 - room));
+          const top = lf.getBoundingClientRect().top;
+          window.scrollBy(0, top - followTop(lf, room < 100 ? top - (160 - room) : top));
+          rememberFollow(lf);
         });
       }
       // attach: the app plays this text (语流's iOS app, loaded again): the bar becomes its player (NATIVE.adopt)

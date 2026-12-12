@@ -125,6 +125,11 @@ details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow
 .seg.read-versions{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .seg.read-versions button,.follow-row .chip,.sh-follow{min-height:44px;white-space:normal;line-height:1.4;overflow-wrap:anywhere}
 .follow-row{margin:4px 0 12px}
+/* A short phone below the compact player breakpoint: bias centred scrolling
+   away from the two-row player and bottom tabs, leaving room for the sticky steps. */
+@media (orientation:landscape) and (max-height:500px) and (max-width:639px){
+  body.docked #lsFollow{scroll-margin-bottom:calc(124px + var(--sab))}
+}
 #lsFollowSay{flex:1 1 150px}
 .sh-follow{max-width:100%;height:auto}
 .sh-follow .fi{flex:none}

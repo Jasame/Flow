@@ -7,3 +7,7 @@
 :root[data-look=big] :is(.text,.line .txt,.review .cloze,.prompt-q,.passage-q .ptext,.exam-passage,.easy-reader,.guide-body,.mean-q,.mean-a,.sheet .mean,.wdiff,.tsample){line-height:1.75}
 :root[data-look=tight] :is(.text,.line .txt,.review .cloze,.prompt-q,.passage-q .ptext,.exam-passage,.easy-reader,.guide-body,.mean-q,.mean-a,.sheet .mean,.wdiff,.tsample){line-height:1.5}
 .tsample{margin:0;padding:12px 14px;border-radius:12px;background:var(--sunk)}
+
+.read-fallback{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px}
+.read-fallback [role=status]{min-width:0;overflow-wrap:anywhere}
+.read-fallback button.link.small{min-height:44px;text-decoration:underline;text-underline-offset:3px}
