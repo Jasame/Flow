@@ -78,7 +78,7 @@ def add_mistake(c, uid, kind, text, norm, meaning='', context='', skill=None, no
     return cid
 
 
-def mistakes_from_changes(c, uid, changes, sentence, skill, pack=None, limit=3, request_id='', kind='', assisted=None):
+def mistakes_from_changes(c, uid, changes, sentence, skill, pack=None, limit=3, request_id='', kind='', assisted=None, commit=True):
     """Corrections from AI feedback ({from, to, why, node}) become fix cards. Each one on a grammar point is also noted
     once per output (request_id; one made up when there is none) in next_corrections, for 反复出现 (progress_service.
     recurring): a card keeps one row per mistake, so it cannot tell whether the same point came back in other outputs."""
@@ -103,7 +103,8 @@ def mistakes_from_changes(c, uid, changes, sentence, skill, pack=None, limit=3, 
         if ch.get('node') and uid:
             c.execute('INSERT OR IGNORE INTO next_corrections(user_id,node,source,kind,skill,pack,assisted,created) VALUES(?,?,?,?,?,?,?,?)',
                       (uid, ch['node'], source, kind or '', skill or '', pack, None if assisted is None else int(bool(assisted)), time.time()))
-    c.commit()
+    if commit:
+        c.commit()
 
 
 # ---------- the profile ----------

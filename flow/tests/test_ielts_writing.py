@@ -223,6 +223,26 @@ class MarkingTests(Base):
         self.assertTrue(b.get('replayed')); self.assertEqual(a['result'], b['result'])
         self.assertEqual(len(nx.cards(self.c, 1, f='mistake')['items']), 3)
 
+    def test_failed_learning_write_cannot_leave_a_completed_job_or_partial_score(self):
+        import sqlite3
+        data = {'request_id': 'ielts-write-fault-001', 'type': 'ielts2', 'prompt': 't2-cities', 'text': ESSAY}
+        def submit():
+            return nx.post(self.c, 1, '/api/next/writing', data)
+        def scores():
+            return self.c.execute('SELECT count(*) FROM next_skill_events WHERE kind=?', (ie.WRITING_KIND,)).fetchone()[0]
+        with patch('chat_service.request_model', return_value=(json.dumps(REPLY2), 'stop')) as model:
+            with patch('progress_service.note_evidence', side_effect=sqlite3.OperationalError('write interrupted')):
+                self.assertEqual(submit()[1], 502)
+            self.assertEqual(self.c.execute('SELECT status FROM lab_jobs WHERE request_id=?', (data['request_id'],)).fetchone()[0], 'failed')
+            self.assertEqual(scores(), 0)
+            self.assertEqual(self.c.execute('SELECT COALESCE(sum(count),0) FROM ai_usage WHERE user_id=1').fetchone()[0], 0)
+            self.assertEqual(submit()[1], 200)
+            self.assertTrue(submit()[0]['replayed'])
+            self.assertEqual(model.call_count, 2)
+            self.assertEqual(scores(), 1)
+            self.assertEqual(len(nx.cards(self.c, 1, f='mistake')['items']), 3)
+            self.assertEqual(self.c.execute('SELECT sum(count) FROM ai_usage WHERE user_id=1').fetchone()[0], 1)
+
     def test_bands_missing_is_asked_again_and_then_not_kept(self):
         body, st = self.mark({'type': 'ielts2', 'prompt': 't2-cities', 'text': ESSAY}, {**REPLY2, 'bands': {'task': 6}})
         self.assertNotEqual(st, 200)

@@ -312,17 +312,16 @@ def write(c, uid, data):
         return r
 
     spec = {'type': typ, 'prompt': item.get('id'), 'text': text, 'prev': prev}
-    result, status = out._ai(c, uid, data, KIND, 'write-' + typ, 'writing', spec, system, user, convert)
-    if status == 200 and result['result'].get('range'):
-        # the mean of the four bands / 9, as 雅思口语 logs its band (each criterion's range tops out at its band)
-        result['result']['score'] = round(statistics.mean(x['range'][1] for x in result['result']['criteria']) / 9, 2)
-    if status == 200 and not result.get('replayed'):
-        r = result['result']
-        rid = str(result.get('request_id') or data.get('request_id', ''))
+    def save_records(r, rid):
         if r.get('range'):
             # unrounded (ielts_speaking.recent_range takes it back to a band, × 9)
             sk.log(c, uid, 'writing', ie.WRITING_KIND, statistics.mean(x['range'][1] for x in r['criteria']) / 9, r['level'] or level, item.get('id'), commit=False)
         __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'write', rid, data.get('assisted'))
         sk.mistakes_from_changes(c, uid, r['fixes'], text, 'writing', None, limit=ws.MISTAKES_MAX, request_id=rid,
-                                 kind='write', assisted=data.get('assisted'))
+                                 kind='write', assisted=data.get('assisted'), commit=False)
+
+    result, status = out._ai(c, uid, data, KIND, 'write-' + typ, 'writing', spec, system, user, convert, on_complete=save_records)
+    if status == 200 and result['result'].get('range'):
+        # the mean of the four bands / 9, as 雅思口语 logs its band (each criterion's range tops out at its band)
+        result['result']['score'] = round(statistics.mean(x['range'][1] for x in result['result']['criteria']) / 9, 2)
     return result, status
