@@ -553,18 +553,22 @@
     async function rate(r, ms) {
       if (busy) return; busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
-        const body = { id: c.id, rating: r, mode: c.mode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
+        const owner = snapOwner();
+        const body = { operation_id: rid('review'), id: c.id, rating: r, mode: c.mode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
         const before = { c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id), run: knownRun };
         let res;
         try { res = await api('/api/next/review', body); }
         catch (e) {
           if (!e.network) throw e;
-          OUTBOX.push({ path: '/api/next/review', body }); before.offline = true;  // offline: keep going, sync later
+          OUTBOX.push({ path: '/api/next/review', body }, owner);
+          if (owner !== snapOwner()) return;
+          before.offline = true;  // offline: keep going, sync later
           const learning = c.state !== 'review' || r === 'again';
           res = { card: { ...c, state: learning && r !== 'easy' ? (c.state === 'review' ? 'relearning' : 'learning') : 'review' }, due: left ? left.due : 0, new: left ? left.new : 0 };
           if (r === 'good' && c.state === 'learning' && (c.step || 0) >= 1) res.card.state = 'review';
           res.card.step = (c.step || 0) + 1;
         }
+        if (owner !== snapOwner()) return;
         tally[r]++; doneN++; left = res; i++; doneIds.add(c.id); badge(res); spent += Math.min(ms, 60000); undo = before;
         // new words answered right one after another: once per account, where 「太简单」 and the vocabulary test are
         if (!other && c.kind === 'word' && c.state === 'new' && !c.repeat) {
@@ -599,7 +603,7 @@
         if (u.known) return await unknown(u);  // the latest was 太简单: taken back as by the bar's own 撤销
         let res = u.left;
         if (u.offline) OUTBOX.unpush({ path: '/api/next/review', body: u.body });
-        else res = await api('/api/next/review/undo', { id: u.c.id });
+        else res = await api('/api/next/review/undo', { id: u.c.id, operation_id: u.body.operation_id });
         tally[u.r]--; doneN--; if (!u.had) doneIds.delete(u.c.id);
         if (u.miss == null) missed.delete(u.c.id); else missed.set(u.c.id, u.miss);
         if (u.inserted >= 0) items.splice(u.inserted, 1);

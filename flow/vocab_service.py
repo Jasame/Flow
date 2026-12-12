@@ -161,6 +161,14 @@ def schema(c):
     # 撤销: the latest rating of each learner can be taken back for ten minutes (the card as it was, and that review)
     c.execute('CREATE TABLE IF NOT EXISTS next_undo(user_id INTEGER PRIMARY KEY, card INTEGER NOT NULL, review INTEGER NOT NULL, prior TEXT NOT NULL, created REAL NOT NULL)')
     c.executescript('''
+-- Keep receipts even when a review is undone: a late offline retry must not reapply it.
+CREATE TABLE IF NOT EXISTS next_review_operations(
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, operation_id TEXT NOT NULL,
+ fingerprint TEXT NOT NULL, outcome TEXT, PRIMARY KEY(user_id, operation_id)) WITHOUT ROWID;
+-- Includes bulk deletes (history, changed word plans). SQLite may reuse a deleted card's id.
+CREATE TRIGGER IF NOT EXISTS next_card_clear_undo AFTER DELETE ON next_cards BEGIN
+ DELETE FROM next_undo WHERE user_id=OLD.user_id AND card=OLD.id;
+END;
 CREATE TABLE IF NOT EXISTS next_vocab_plans(user_id INTEGER PRIMARY KEY REFERENCES users(id), book TEXT NOT NULL,
  daily_new INTEGER NOT NULL DEFAULT 10, retention REAL NOT NULL DEFAULT 0.9, estimate INTEGER, created REAL NOT NULL, updated REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS next_cards_source ON next_cards(user_id, source, created);
@@ -1323,11 +1331,46 @@ def next_book(c, uid, book):
 
 def rate(c, uid, data):
     rating = data.get('rating')
-    if rating not in fsrs.GRADES:
+    if not isinstance(rating, str) or rating not in fsrs.GRADES:
         return {'error': '评分不正确'}, 400
-    r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (int(data['id']), uid)).fetchone()
-    if not r:
+    op = data.get('operation_id')
+    if 'operation_id' in data and (not isinstance(op, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', op)):
+        return {'error': '评分标识不正确'}, 400
+    try:
+        card = int(data.get('id'))
+    except (TypeError, ValueError, OverflowError):
         return {'error': '记录不存在'}, 404
+    if not 0 < card < 2 ** 63:
+        return {'error': '记录不存在'}, 404
+    if op:
+        payload = [card, rating, data.get('at'), data.get('mode'), data.get('ms')]
+        fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    # Lock before reading the schedule or looking for a receipt. Two tabs may flush the same answer.
+    with c:
+        if not c.in_transaction:
+            c.execute('BEGIN IMMEDIATE')
+        replay = c.execute('SELECT fingerprint, outcome FROM next_review_operations WHERE user_id=? AND operation_id=?',
+                           (uid, op)).fetchone() if op else None
+        if replay and replay['fingerprint'] != fingerprint:
+            return {'error': '评分标识已用于其他作答'}, 409
+        r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+        if not r:
+            return ({'ok': True, 'replayed': True}, 200) if replay else ({'error': '记录不存在'}, 404)
+        if replay:
+            r2, now, outcome = r, time.time(), replay['outcome']
+        else:
+            r2, now, outcome = _apply_rating(c, uid, data, r)
+            if op:
+                c.execute('INSERT INTO next_review_operations(user_id,operation_id,fingerprint,outcome) VALUES(?,?,?,?)',
+                          (uid, op, fingerprint, outcome))
+    out = card_out(r2, now, c=c)
+    if not replay and out.get('meaning_dict'):
+        __import__('word_lookup').count(c, 'shown-card')
+    return {'card': out, 'outcome': outcome, 'replayed': bool(replay), **counts_for(c, uid, r2, now)}, 200
+
+
+def _apply_rating(c, uid, data, r):
+    rating = data['rating']
     now = time.time()
     # 单词一根线 7.1 第 6、7 条: an answer on the cards is the stronger evidence — a scoring from a listening text or a
     # dialogue today is taken back first (an offline answer synced late included), then this answer is applied
@@ -1349,13 +1392,12 @@ def rate(c, uid, data):
               (n['state'], n['step'], n['stability'], n['difficulty'], n['last'], n['due'], n['lapses'], n['interval'], known, r['id']))
     rid = c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,ms,elapsed,stability) VALUES(?,?,?,?,?,?,?,?)',
                     (uid, r['id'], rating, now, m, ms, elapsed, n['stability'])).lastrowid
-    c.execute('INSERT OR REPLACE INTO next_undo VALUES(?,?,?,?,?)', (uid, r['id'], rid, json.dumps({k: r[k] for k in UNDO_FIELDS}), time.time()))
-    c.commit()
-    r2 = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
-    out = card_out(r2, now, c=c)
-    if out.get('meaning_dict'):  # 释义准确率: the dictionary's meaning was on the back of this card
-        __import__('word_lookup').count(c, 'shown-card')
-    return {'card': out, 'outcome': outcome, **counts_for(c, uid, r2, now)}, 200
+    after = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (r['id'], uid)).fetchone()
+    prior = {k: r[k] for k in UNDO_FIELDS}
+    prior['operation_id'] = data.get('operation_id')
+    prior['after'] = {k: after[k] for k in UNDO_FIELDS}
+    c.execute('INSERT OR REPLACE INTO next_undo VALUES(?,?,?,?,?)', (uid, r['id'], rid, json.dumps(prior), time.time()))
+    return after, now, outcome
 
 
 UNDO_FIELDS = ('state', 'step', 'stability', 'difficulty', 'last', 'due', 'lapses', 'interval', 'reps', 'known')
@@ -1365,21 +1407,30 @@ UNDO_SECONDS = 600
 def undo(c, uid, data):
     """Take back the learner's latest rating (a slip of the finger): the card as it was, that review gone. Only the
     latest, only within ten minutes, only for the card named."""
-    u = c.execute('SELECT * FROM next_undo WHERE user_id=?', (uid,)).fetchone()
+    stale = {'error': '这一张已经不能撤销了'}, 409
     try:
         card = int(data.get('id') or 0)
-    except (TypeError, ValueError):
-        card = 0
-    if not u or u['card'] != card or time.time() - u['created'] > UNDO_SECONDS:
-        return {'error': '这一张已经不能撤销了'}, 409
-    prior = json.loads(u['prior'])
-    c.execute('UPDATE next_cards SET ' + ', '.join(f'{k}=?' for k in UNDO_FIELDS) + ' WHERE id=? AND user_id=?',
-              (*[prior[k] for k in UNDO_FIELDS], card, uid))
-    c.execute('DELETE FROM next_reviews WHERE id=? AND user_id=?', (u['review'], uid))
-    c.execute('DELETE FROM next_undo WHERE user_id=?', (uid,))
-    c.commit()
-    now = time.time()
-    r3 = c.execute('SELECT * FROM next_cards WHERE id=?', (card,)).fetchone()
+    except (TypeError, ValueError, OverflowError):
+        return stale
+    with c:
+        if not c.in_transaction:
+            c.execute('BEGIN IMMEDIATE')
+        u = c.execute('SELECT * FROM next_undo WHERE user_id=?', (uid,)).fetchone()
+        now = time.time()
+        if not u or u['card'] != card or now - u['created'] > UNDO_SECONDS:
+            return stale
+        prior = json.loads(u['prior'])
+        # Pre-upgrade snapshots lack the post-rating state. Fail closed rather than restore over another review.
+        current = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+        if (not current or prior.get('operation_id') != data.get('operation_id')
+                or prior.get('after') != {k: current[k] for k in UNDO_FIELDS}):
+            return stale
+        if not c.execute('DELETE FROM next_reviews WHERE id=? AND user_id=? AND card=?', (u['review'], uid, card)).rowcount:
+            return stale
+        c.execute('UPDATE next_cards SET ' + ', '.join(f'{k}=?' for k in UNDO_FIELDS) + ' WHERE id=? AND user_id=?',
+                  (*[prior[k] for k in UNDO_FIELDS], card, uid))
+        c.execute('DELETE FROM next_undo WHERE user_id=?', (uid,))
+        r3 = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
     out = card_out(r3, now, c=c)
     if out.get('meaning_dict'):  # the rating taken back: its showing too
         __import__('word_lookup').count(c, 'shown-card', n=-1)
