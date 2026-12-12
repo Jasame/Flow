@@ -128,27 +128,41 @@ class PushTests(unittest.TestCase):
 
     def test_verify_checks_bytes_and_cors_through_the_public_domain(self):
         files = pm.collect(self.src); manifest = pm.build_manifest(self.src, pm.describe(files))
-        for cors in (True, False):
+        damaged = 'us-f/v5-a.m4a'
+        timings = {rel for rel in files if rel.endswith('.json')}
+        self.assertEqual(timings, {'us-f/v5-a.json', 'uk-m/v5-a.json', 'words/index.json'})
+        for cors, corrupt in (('*', False), (None, False), ('https://flow.jasa.hk', False),
+                              ('https://other.invalid', False), ('*', True)):
+            seen = []
             class Public(BaseHTTPRequestHandler):
                 def log_message(self, *a):
                     pass
 
                 def do_GET(self):
                     rel = self.path.split('?')[0][len('/audio/'):]
+                    seen.append((rel, self.headers.get('Origin')))
                     body = files[rel].read_bytes()
+                    if corrupt and rel == damaged:
+                        body = bytes([body[0] ^ 1]) + body[1:]  # same size, different digest
                     self.send_response(200); self.send_header('Content-Length', str(len(body)))
                     if cors:
-                        self.send_header('Access-Control-Allow-Origin', '*')
+                        self.send_header('Access-Control-Allow-Origin', cors)
                     self.end_headers(); self.wfile.write(body)
             srv = ThreadingHTTPServer(('127.0.0.1', 0), Public); threading.Thread(target=srv.serve_forever, daemon=True).start()
             try:
-                problems = pm.verify(f'http://127.0.0.1:{srv.server_address[1]}', manifest, sample=7)
+                problems = pm.verify(f'http://127.0.0.1:{srv.server_address[1]}', manifest, sample=len(files))
             finally:
                 srv.shutdown(); srv.server_close()
-            if cors:
-                self.assertEqual(problems, [])
-            else:
-                self.assertTrue(problems) and self.assertTrue(all('CORS' in p for p in problems))
+            with self.subTest(cors=cors, corrupt=corrupt):
+                self.assertCountEqual(seen, [(rel, 'https://flow.jasa.hk') for rel in files])
+                if corrupt:
+                    self.assertEqual(problems, [f'{damaged}: different bytes'])
+                elif cors in ('*', 'https://flow.jasa.hk'):
+                    self.assertEqual(problems, [])
+                else:
+                    self.assertCountEqual(problems, [
+                        f'{rel}: no CORS for https://flow.jasa.hk (set the bucket CORS policy)' for rel in timings
+                    ])
 
 
 if __name__ == '__main__':
