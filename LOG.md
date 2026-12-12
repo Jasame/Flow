@@ -2537,3 +2537,10 @@
   - #821 雅思写作的成绩、学习证据与错题跟任务一起提交（今日和计划）
 - 自检：DEPLOYED，装了 20 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48934947001
+
+### b311 · 2026-12-12 14:18
+- main `35f010d`，构建 `3379a34`
+- 新合并的 PR（自 b310 起）：
+  - #822 修复练习中断漏记、词卡动画失败缺图与平板声音卡重叠（单词、听和说）
+- 自检：DEPLOYED，装了 9 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48940782299
