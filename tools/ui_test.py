@@ -6045,12 +6045,13 @@ def review_side_run(pw):
           localStorage.setItem('flow-next-text', JSON.stringify({look:'big'}))""")
         pg = ctx.new_page()
         pg.route('**/api/next/prefs', lambda r: r.fulfill(json={'prefs': {'def_lang':'both','look':'big'}}))
+        picture_version = 'test'
         def illustrated(r):
             res = r.fetch()
             row = res.json()
             row['items'][0].update(text='worm', phonetic='[wɜːm]', meaning='n. 蠕虫；v. 蠕动',
                 meaning_en='n. a small animal with a long soft body and no legs\nv. to move by twisting the body',
-                image={'w':'worm','v':'test'}, kind='word', mode='recognize')
+                image={'w':'worm','v':picture_version}, kind='word', mode='recognize', extras=[], more={}, roots=[])
             r.fulfill(response=res, json=row)
         pg.route('**/api/next/review', illustrated)
         pg.route('**/img/words/**', lambda r: r.fulfill(content_type='image/svg+xml',
@@ -6080,6 +6081,32 @@ def review_side_run(pw):
             pg.wait_for_timeout(250)
             end = pg.evaluate("document.querySelector('.def-en').getBoundingClientRect().bottom <= document.querySelector('.ractions .choice').getBoundingClientRect().top + 1")
             check(dev, f'图文词卡 {w}×{h}: image retained, bilingual text reachable, controls clear', all(fit) and end, [fit, end])
+        # The cached thumb is all an intermittent connection may leave us. A different
+        # version each time avoids reusing a decoded image from the previous answer.
+        pg.route('**/img/words/512/**', lambda r: r.abort())
+        for picture_version in ('thumb-only', 'neither'):
+            if picture_version == 'neither':
+                pg.route('**/img/words/thumb/**', lambda r: r.abort())
+            pg.reload()
+            pg.wait_for_selector('.wordbig')
+            if pg.query_selector('#zoneGuide'):
+                pg.eval_on_selector('#zoneGuide', 'e=>e.click()')
+            pg.click('[data-claim=know]')
+            pg.wait_for_selector('.open-card .def-en')
+            pg.wait_for_selector('.wpic-hi', state='detached')
+            if picture_version == 'thumb-only':
+                pg.set_viewport_size({'width':720, 'height':740})
+                pg.wait_for_function("() => !document.querySelector('.wpic-lo') || document.querySelector('.wpic-lo').complete")
+                pg.wait_for_timeout(300)
+                ok = pg.evaluate("""() => {
+                  const i = document.querySelector('.picture-pair .wpic-lo');
+                  return !!(i && i.naturalWidth && i.alt && !i.hasAttribute('aria-hidden') && i.offsetWidth);
+                }""")
+                check(dev, '图文词卡: thumb still visible and labelled after full image fails and phone unfolds', ok)
+            else:
+                pg.wait_for_selector('.wpic', state='detached')
+                check(dev, '图文词卡: no empty picture column when both sizes fail',
+                      not pg.query_selector('.picture-pair') and pg.is_visible('.open-card .def-en'))
         ctx.close()
         # 复习卡 简洁 / 详细 (words-modes-plan.md; the owner, 2026-11-25): new words detailed, reviews simple by default; the
         # front asks the same (detailed adds a grey line of tags and history, no meaning); the back adds the meaning by part
