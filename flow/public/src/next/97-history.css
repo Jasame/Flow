@@ -1,0 +1,100 @@
+/* 练习记录 (86-history.js; B9, 2026-11-27): 之前练过 under a practice page, #/history, #/history/<id>.
+   White blocks with their title inside, one-line rows, no hairlines; the score is the learner's own number (accent, small);
+   what was written before the correction is grey, never red; one solid accent button a page (再练一次). */
+.hist-head{margin:6px 4px 14px}.hist-head .h1{margin:0}.hist-head>p{margin:6px 0 0;font-size:var(--t-sub);color:var(--muted)}
+.hist-chips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 4px;padding:0 16px 4px;scrollbar-width:none}
+/* more to the right: the row fades out at the screen's edge instead of cutting a card or a chip in half (B8's comfort audit 11, 12) */
+@media (max-width:959px){.hist-chips{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}}
+.hist-chips::-webkit-scrollbar{display:none}
+.hist-chip{flex:none;height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--sunk);color:var(--ink2);font:inherit;font-size:var(--t-sub);cursor:pointer}
+.hist-chip[aria-checked=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.hist-day{margin:16px 4px 0;font-size:var(--t-sub);color:var(--muted)}
+.hist-list{background:var(--paper);border-radius:20px;padding:4px 16px 4px 18px;margin-top:8px}
+.hist-row{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0;color:var(--ink);text-decoration:none}
+.hist-row .t{flex:1;min-width:0;display:grid;gap:2px}
+.hist-row .t b{font-size:var(--t-body);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist-row .t span{font-size:var(--t-sub);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist-row .v{flex:none;font-size:var(--t-body);font-weight:600;color:var(--green-ink);font-variant-numeric:tabular-nums}
+.hist-go{flex:none;color:var(--muted)}
+.hist-fold{margin-top:16px}
+.hist-fold>summary{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 16px 0 18px;background:var(--sunk);border-radius:16px;list-style:none;font-size:var(--t-body);color:var(--ink);cursor:pointer}
+.hist-fold>summary::-webkit-details-marker{display:none}
+.hist-fold>summary .r{margin-left:auto;font-size:var(--t-sub);color:var(--muted)}
+.hist-down{flex:none;color:var(--ink2);transition:transform .22s var(--ease)}
+.hist-fold[open]>summary .hist-down{transform:rotate(180deg)}
+.hist-more{display:flex;justify-content:center;align-items:center;gap:6px;width:100%;min-height:44px;border:0;background:none;font:inherit;font-size:var(--t-sub);font-weight:600;color:var(--green-ink);text-decoration:none;cursor:pointer}
+#histMore{margin-top:8px}
+.hist-blk{background:var(--paper);border-radius:20px;padding:16px 18px;margin-top:12px}
+.hist-blk-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.hist-blk-h h2{margin:0;font-size:calc(17px*var(--tz));font-weight:600}.hist-blk-h span{font-size:var(--t-sub);color:var(--muted);text-align:right}
+.hist-big{margin:10px 0 0;font-size:calc(28px*var(--tz));font-weight:600;font-variant-numeric:tabular-nums;color:var(--green-ink)}
+.hist-note{margin:6px 0 0;font-size:var(--t-sub);color:var(--muted);line-height:1.6}
+.hist-p{margin:10px 0 0;font-size:var(--t-body);line-height:1.7;color:var(--ink);overflow-wrap:anywhere}
+.hist-list>.hist-p{margin:10px 0}
+.hist-own{white-space:pre-wrap;font-family:var(--serif)}
+.hist-own.clip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.hist-pt{display:flex;gap:10px;margin:10px 0 0;font-size:var(--t-body);line-height:1.6;color:var(--muted)}
+.hist-pt.ok{color:var(--ink)}.hist-pt i{flex:none;width:16px;font-style:normal;text-align:center}.hist-pt.ok i{color:var(--green-ink)}
+.hist-fix{padding:12px 0 2px}
+.hist-fix .a{font-size:var(--t-body);color:var(--muted);font-family:var(--serif)}
+.hist-fix .b{margin-top:2px;font-size:var(--t-body);color:var(--ink);font-family:var(--serif);font-weight:600}
+.hist-fix .w{margin-top:4px;font-size:var(--t-sub);color:var(--muted);line-height:1.6}
+.hist-add{display:inline-flex;align-items:center;min-height:44px;margin:2px 0 -6px;padding:0;border:0;background:none;font:inherit;font-size:var(--t-sub);font-weight:600;color:var(--green-ink);cursor:pointer}
+.hist-added{display:inline-flex;align-items:center;min-height:44px;margin:2px 0 -6px;font-size:var(--t-sub);color:var(--muted)}
+.hist-blk>.hist-more{margin:6px 0 -8px}
+.hist-say{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0}
+.hist-say .t{flex:1;min-width:0;display:grid;gap:2px}
+.hist-say .t b{font-size:var(--t-body);font-weight:600;font-family:var(--serif);color:var(--ink);overflow-wrap:anywhere}
+.hist-say .t span{font-size:var(--t-sub);color:var(--muted)}
+.hist-keep{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 4px;border:0;background:none;font:inherit;font-size:var(--t-sub);font-weight:600;color:var(--green-ink);cursor:pointer}
+.hist-keep.on{color:var(--muted);font-weight:400}.hist-keep.on svg{fill:currentColor}
+.hist-main{margin-top:16px}
+.hist-foot{margin:14px 4px 0;font-size:var(--t-sub);color:var(--muted);line-height:1.6;text-align:center}
+.hist-link{min-height:44px;padding:0 8px;border:0;background:none;font:inherit;font-size:var(--t-sub);font-weight:600;color:var(--green-ink);cursor:pointer}
+.hist-del p{margin:0;font-size:var(--t-body);line-height:1.6;color:var(--ink2)}
+.hist-del p.q{color:var(--ink);font-weight:600}
+.hist-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hist-two .btn{min-height:56px}
+/* 我的 → 进步: four tiles, two a row (练习记录 is the fourth) */
+.me-tiles.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* 跟读 in a record: each sentence as it was last read; the words not read right are grey, not red */
+.hist-read{padding:12px 0 2px}
+.hist-read .s{margin:0;font-size:var(--t-body);line-height:1.7;font-family:var(--serif);color:var(--ink);overflow-wrap:anywhere}
+.hist-read .s .miss{color:var(--muted);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+.hist-read .m{display:flex;flex-wrap:wrap;gap:2px 10px;margin:4px 0 0;font-size:var(--t-sub);color:var(--muted);font-variant-numeric:tabular-nums}.hist-read .m b{font-weight:600;color:var(--green-ink)}
+.hist-read .n{margin:4px 0 0;font-size:var(--t-sub);color:var(--ink2);line-height:1.6}.hist-read .n b{font-weight:600;font-family:var(--serif)}
+/* 单词读音 in a record: each word as it was last read; 读准了 is the learner's own good news (accent), a miss is grey */
+.hist-word{padding:12px 0 2px}
+.hist-word .w{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0}
+.hist-word .w b{font-size:calc(17px*var(--tz));font-weight:600;font-family:var(--serif);color:var(--ink);overflow-wrap:anywhere}
+.hist-word .st{flex:none;font-size:var(--t-sub);color:var(--muted)}.hist-word .st.ok{color:var(--green-ink);font-weight:600}
+.hist-word .n{margin:4px 0 0;font-size:var(--t-sub);color:var(--ink2);line-height:1.6}.hist-word .n b{font-weight:600;font-family:var(--serif)}
+.hist-word .m{margin:4px 0 0;font-size:var(--t-sub);color:var(--muted)}
+/* 听两句、答一句 in a record: the question, whether the meaning came across, what AI said and a better way */
+.hist-q{padding:12px 0 2px}
+.hist-q .q{margin:0;font-size:var(--t-body);line-height:1.6;font-family:var(--serif);font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.hist-q .z{margin:2px 0 0;font-size:var(--t-sub);color:var(--muted);line-height:1.6}
+.hist-q .m{display:flex;flex-wrap:wrap;gap:2px 10px;margin:6px 0 0;font-size:var(--t-sub);color:var(--muted)}.hist-q .st.ok{color:var(--green-ink);font-weight:600}
+.hist-q .n{margin:4px 0 0;font-size:var(--t-sub);color:var(--ink2);line-height:1.6}
+.hist-q .l{margin:8px 0 0;font-size:var(--t-sub);color:var(--muted)}
+.hist-q .b{margin:2px 0 0;font-size:var(--t-body);line-height:1.7;font-family:var(--serif);color:var(--ink);overflow-wrap:anywhere}.hist-q .b b{font-weight:600}
+.hist-q .hist-say{min-height:52px;padding:4px 0 0}
+/* 改完再写一遍 (86-history.js redoOffer / redoSheet): the offer is a plain button under the marking; the sheet shows the
+   learner's sentence with a gap, one place at a time */
+.redo-host:empty{display:none}
+.redo-offer{display:grid;gap:4px;margin-top:12px}
+.redo-offer .btn{min-height:48px}
+.redo-done{margin:0;text-align:center}
+.redo-s{margin:0;font-size:calc(17px*var(--tz));line-height:1.8;font-family:var(--serif);color:var(--ink);overflow-wrap:anywhere}
+.redo-s .gap{display:inline-block;width:5.5em;height:1.1em;margin:0 4px;vertical-align:-0.2em;border-radius:6px;background:var(--sunk)}
+.redo-in{width:100%;min-height:52px;padding:0 14px;border:0;border-radius:14px;background:var(--sunk);font:inherit;font-size:calc(17px*var(--tz));color:var(--ink)}
+.redo-in:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.redo-res{min-height:1.6em;margin:0;font-size:var(--t-body);line-height:1.6;color:var(--ink2)}
+.redo-res.ok{color:var(--green-ink);font-weight:600}
+.redo-res b{font-family:var(--serif);font-weight:600;color:var(--ink)}
+/* 改完再说一遍 (resaySheet): the sentence, then 听示范 · the record key · 听我说的 in one row; missed words grey, not red */
+.resay-keys{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px}
+.resay-keys .btn{min-height:44px;justify-self:stretch;white-space:nowrap}
+.resay .redo-res .miss{color:var(--muted);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+.resay .hist-link{justify-self:center}
+

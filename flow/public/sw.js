@@ -5,12 +5,17 @@
      file), so a phone runs it from the next time the app is opened.
    - Audio (/audio/…) is fetched whole once and kept, then any byte range is served from the cache, so
      word pronunciations and example sentences play instantly on a weak connection and work offline.
+   - Word pictures and animations (/img/words/…, /img/words-anim/… with ?v=, the drawing's version) are kept once
+     fetched, the latest 400: a picture seen before opens from the phone (the URL changes when the drawing does).
    - API calls always go to the network; the page keeps its own small offline queue for reviews. */
 'use strict';
 const SHELL = 'flow-shell-__ASSET__';  // filled in by the server: changes whenever next.js or next.css does
 const AUDIO = 'flow-audio-v1';
+const LESSON = 'flow-lesson-v1';  // 随身听's lesson, kept by the page itself (27-walk.js)
 const SHELL_FILES = ['/', '/next.css?v=__ASSET__', '/next.js?v=__ASSET__', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'];
 const AUDIO_MAX = 160;
+const WORDIMG = 'flow-wordimg-v1';
+const WORDIMG_MAX = 400;
 
 self.addEventListener('install', e => {
   // The page is asked of the server itself ('no-cache'): the browser may keep a copy of it to open at once
@@ -22,7 +27,10 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== AUDIO).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== AUDIO && k !== LESSON && k !== WORDIMG).map(k => caches.delete(k))))
+    .then(() => caches.open(AUDIO))
+    // a lesson an earlier worker put with the shared audio
+    .then(c => c.keys().then(list => Promise.all(list.filter(r => new URL(r.url).pathname.startsWith('/audio/listen/')).map(r => c.delete(r)))))
     .then(() => self.clients.claim()));
 });
 
@@ -30,7 +38,9 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/audio/listen/')) return;  // a learner's own lesson: not kept with the shared audio
   if (url.pathname.startsWith('/audio/')) { e.respondWith(audio(req, url)); return; }
+  if (/^\/img\/words(-anim)?\//.test(url.pathname) && url.searchParams.get('v')) { e.respondWith(wordImg(req)); return; }
   if (req.mode === 'navigate') {
     if (url.pathname !== '/' || url.search) return;  // old links with a query string and other pages stay network-only
     let saved;
@@ -96,7 +106,17 @@ async function audio(req, url) {
   });
 }
 
-async function trim(cache) {
+async function trim(cache, max) {
   const keys = await cache.keys();
-  for (let k = 0; k < keys.length - AUDIO_MAX; k++) await cache.delete(keys[k]);
+  for (let k = 0; k < keys.length - (max || AUDIO_MAX); k++) await cache.delete(keys[k]);
+}
+
+// a word's picture or animation: from the phone when kept, else fetched and kept (only a whole, good answer)
+async function wordImg(req) {
+  const cache = await caches.open(WORDIMG);
+  const hit = await cache.match(req.url);
+  if (hit) return hit;
+  const r = await fetch(req);
+  if (r.ok && r.status === 200) { const copy = r.clone(); cache.put(req.url, copy).then(() => trim(cache, WORDIMG_MAX)).catch(() => {}); }
+  return r;
 }

@@ -6,12 +6,15 @@ Example sentences come from Flow's own narrated materials, so a word is reviewed
 real sentence and can be heard in it.
 """
 import datetime
+import hashlib
 import json
 import math
 import os
 import random
 import re
+import sqlite3
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -59,6 +62,7 @@ MASTERED = 21  # days of stability from which an item counts as mastered
 ANSWERS_PER_REVIEW, ANSWERS_PER_NEW, ANSWER_SECONDS = 1.2, 3, 9.5
 MONTH_REVIEWS_PER_NEW = {0.8: 4, 0.85: 4.5, 0.9: 6, 0.95: 8}
 PAUSE_OVER = 3  # new words wait for a day while more reviews are due than this many times the daily new words
+TEXT_REACH = 500  # how far ahead in the word book a word of today's texts is taken early
 BATCH = 40  # one review session: the most urgent 40; the review page offers a place to stop after them
 # r28 (section 3, the owner chose the recommended plan 2026-11-25): a day of words has a cap in minutes, the 单词 part of
 # the day's plan (time_budget.budget(minutes)['words'], 语流 08: 5 → 3, 15 → 5, 30 → 9 …), or the plan's own 单词每天,
@@ -79,12 +83,59 @@ PSEUDO = ('plimsate', 'tranculate', 'fendrous', 'corvality', 'quindary', 'benest
           'chanderize', 'mispleen', 'drastonic', 'gorphical', 'stremble', 'pellucate', 'ambrosk', 'wendle')
 WORD_AUDIO_DIR = Path(os.getenv('FLOW_AUDIO_DIR') or Path(__file__).resolve().parent / 'audio') / 'words'
 ACCENTS = ('us', 'uk')
+# 单词插图 (内测版 first, B2 2026-12-09): a picture per word, drawn before by AI and checked, kept out of git and beside
+# the word audio (<FLOW_AUDIO_DIR>/words-img: index.tsv, 512/<word>.webp, thumb/<word>.webp; copied to the server by
+# hand like the word sprites, the 内测版 reading 语流's folder). Only words in index.tsv show one (B2's checked list).
+WORD_IMG_DIR = WORD_AUDIO_DIR.parent / 'words-img'
+IMG_SIZES = ('512', 'thumb')
+IMG_NAME = re.compile(r'[a-z][a-z-]{0,39}')
+PIC_KINDS = ('word', 'phrase')  # cards that show a picture: words, and phrases of 2 to 6 words (ice cream, account for)
+IMG_WHY = ('wrong', 'unclear', 'upsetting', 'other')  # 「这张图不合适」: 画的不是这个词 / 看不出画的是什么 / 让人不舒服 / 其他
+IMG_FLAG_DAY = 30  # marks a learner can make in 24 hours
+
+
+def pic_name(text):
+    """The name a word's or a phrase's picture and animation go by: the file (512/<name>.webp), index.tsv, the URL, a
+    learner's 「这张图不合适」 and the console's takedown. Lower case, a space or a slash a hyphen, an apostrophe dropped
+    (A0 12-09; B7's pictures from the 11th set are named so): account for → account-for, his/her → his-her, o'clock →
+    oclock, per capita → per-capita. A word's name is the word itself. 50-words.js picFile is the same rule
+    (tests/test_word_images.py checks they agree, and that no two of the dictionary's entries get one name but ice
+    cream and ice-cream, the same thing)."""
+    return re.sub(r"['\u2019]", '', re.sub(r'[ /]', '-', str(text or '').lower()))
+
+
+_PIC_ENTRY = {}
+
+
+def pic_entry(name):
+    """The dictionary entry a picture's name stands for (account-for → account for), for the console's line; the name
+    itself when it is one."""
+    d = nx.dictionary()
+    if name in d:
+        return name
+    if _PIC_ENTRY.get('n') != len(d):
+        _PIC_ENTRY.update(n=len(d), map={pic_name(k): k for k in d if pic_name(k) != k})
+    return _PIC_ENTRY['map'].get(name, name)
+
+
+def pic_entry_of(norm):
+    """The dictionary entry a card's norm is, the one its picture was drawn for: the norm itself, or the entry it spells
+    another way ('his her' is his/her, o'clock the dictionary's o''clock). None when the norm only folds onto another
+    entry's name: an imported she'll is not shell, carry on is not carry-on, so neither shows their picture."""
+    d = nx.dictionary()
+    if not norm or norm in d:
+        return norm or None
+    k = pic_entry(pic_name(norm))
+    return k if k in d and nx._norm(k.replace("''", "'")) == norm else None
+
 
 _BOOK = None
 _DATA = None
 _EX = None
 _ROOTS = None
 _WA = {'mtime': None, 'index': {}}
+_WI = {'mtime': None, 'index': {}}
+_WAN = {}  # 单词动画 (word_anim_index): loaded once, it ships with the release
 ROOT_CLASS = {'root': '词根', 'prefix': '前缀', 'noun-forming suffix': '名词后缀', 'adjective-forming suffix': '形容词后缀',
               'verb-forming suffix': '动词后缀', 'adverb-forming suffix': '副词后缀', 'adjective- and noun-forming suffix': '后缀'}
 _ROOT_ZH = None
@@ -116,7 +167,12 @@ CREATE INDEX IF NOT EXISTS next_cards_source ON next_cards(user_id, source, crea
 CREATE INDEX IF NOT EXISTS next_reviews_card ON next_reviews(card, created);
 CREATE TABLE IF NOT EXISTS next_word_examples(norm TEXT PRIMARY KEY, sentence TEXT NOT NULL, translation TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS next_reminders(user_id INTEGER PRIMARY KEY REFERENCES users(id), enabled INTEGER NOT NULL DEFAULT 0,
- hour INTEGER NOT NULL DEFAULT 20, last_sent TEXT, updated REAL NOT NULL);''')
+ hour INTEGER NOT NULL DEFAULT 20, last_sent TEXT, updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS vocab_extras_flags(user_id INTEGER NOT NULL REFERENCES users(id), extra_id INTEGER NOT NULL,
+ created REAL NOT NULL, note TEXT NOT NULL DEFAULT '', PRIMARY KEY(user_id, extra_id));
+CREATE TABLE IF NOT EXISTS vocab_image_flags(user_id INTEGER NOT NULL REFERENCES users(id), norm TEXT NOT NULL,
+ created REAL NOT NULL, why TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', PRIMARY KEY(user_id, norm));
+CREATE TABLE IF NOT EXISTS vocab_image_hidden(norm TEXT PRIMARY KEY, why TEXT NOT NULL DEFAULT '', by TEXT NOT NULL DEFAULT '', at REAL NOT NULL);''')
     if 'sense' not in {r[1] for r in c.execute('PRAGMA table_info(next_word_examples)')}:  # the meaning an AI example uses
         c.execute("ALTER TABLE next_word_examples ADD COLUMN sense TEXT NOT NULL DEFAULT ''")
     pcols = {r[1] for r in c.execute('PRAGMA table_info(next_vocab_plans)')}
@@ -128,11 +184,20 @@ CREATE TABLE IF NOT EXISTS next_reminders(user_id INTEGER PRIMARY KEY REFERENCES
         c.execute('ALTER TABLE next_vocab_plans ADD COLUMN paused_on TEXT')
     if 'word_minutes' not in pcols:  # 单词每天: the learner's own cap in minutes (0: the day's plan decides)
         c.execute('ALTER TABLE next_vocab_plans ADD COLUMN word_minutes INTEGER NOT NULL DEFAULT 0')
+    rmcols = {r[1] for r in c.execute('PRAGMA table_info(next_reminders)')}
+    if 'once_at' not in rmcols:  # 这次什么时候复习: the next reminder only, at a time the learner chose (then back to the hour)
+        c.execute('ALTER TABLE next_reminders ADD COLUMN once_at REAL')
+    if 'slot' not in rmcols:  # 提醒统一 (第一期 1e): 一般什么时候学 (SLOTS, or 'off') and 这个时候在哪 ('walk' / 'desk')
+        c.execute('ALTER TABLE next_reminders ADD COLUMN slot TEXT')
+        c.execute('ALTER TABLE next_reminders ADD COLUMN place TEXT')
+    if 'last_mailed' not in rmcols:  # the day a reminder mail last went (last_sent is the day the hour was handled, mail or not)
+        c.execute('ALTER TABLE next_reminders ADD COLUMN last_mailed TEXT')
     if 'catch_up' not in pcols:  # after a break: {"day": the first day, "total": reviews due then} until caught up
         c.execute('ALTER TABLE next_vocab_plans ADD COLUMN catch_up TEXT')
     if 'test_skip' not in pcols:  # what the test said may be skipped, kept so "skip known words" can be turned back on
         c.execute('ALTER TABLE next_vocab_plans ADD COLUMN test_skip INTEGER NOT NULL DEFAULT 0')
         c.execute('UPDATE next_vocab_plans SET test_skip=skip_rank')
+    meets_schema(c)
     # review rows of deleted cards: unlink them (a new card may get the same id), keep them for statistics
     c.execute('UPDATE next_reviews SET card=-card WHERE card>0 AND NOT EXISTS (SELECT 1 FROM next_cards k WHERE k.id=next_reviews.card AND k.user_id=next_reviews.user_id)')
     c.commit()
@@ -313,6 +378,22 @@ def roots(norm):
     return [{'part': clean(r), 'meaning': _ROOT_ZH.get(m, m), 'kind': ROOT_CLASS.get(k, '后缀' if 'suffix' in k else '词缀')} for r, m, k in _ROOTS.get(norm, [])]
 
 
+_TILE = {}
+
+
+def tile_roots(norm):
+    """The roots on a word's square in the word list (50-words.js rowTile), e.g. ['per', 'spect']: B7's word-extras,
+    checked roots only (corpus_data/word-tile-roots.json, tools/build_tile_roots.py; the owner 12-09, 方案 A). [] for a
+    word without: its square shows its first two letters."""
+    if 'words' not in _TILE:
+        try:
+            _TILE['words'] = json.loads((Path(__file__).resolve().parent / 'corpus_data' / 'word-tile-roots.json')
+                                        .read_text(encoding='utf-8')).get('words') or {}
+        except (OSError, ValueError, AttributeError):
+            _TILE['words'] = {}
+    return list(_TILE['words'].get(norm) or [])
+
+
 def brief_meaning(meaning, k=3):
     """The first part of speech and its first few senses ("n. 音高, 程度, 坡度"): enough to recognise a word while reading."""
     first = (meaning or '').split('；')[0]
@@ -393,6 +474,305 @@ def word_audio_file(accent, sprite):
     return __import__('media').path(f'words/{accent}/{sprite}.m4a', WORD_AUDIO_DIR / accent / f'{sprite}.m4a')
 
 
+def images_on():
+    """单词插图 is on for both sites (语流 since r43, the owner 12-09 「今晚一起上」). FLOW_WORD_IMAGES=off turns the
+    pictures, the list thumbnails and 「这张图不合适」 off on a site without a release (the server env)."""
+    return os.getenv('FLOW_WORD_IMAGES', '').strip().lower() not in ('off', '0', 'no')
+
+
+_MORE = {}
+_MORE_LOCK = threading.Lock()
+
+
+def more_on():
+    """词根 · 搭配 · 反义词 on the back of a word card (B7's checked word-extras): the 内测版 only until the owner says (A0
+    12-09). FLOW_WORD_MORE=on / off on the server turns it on or off for a site without a release."""
+    v = os.getenv('FLOW_WORD_MORE', '').strip().lower()
+    if v in ('off', '0', 'no'):
+        return False
+    return v in ('on', '1', 'yes') or os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta'
+
+
+def word_more(norm):
+    """A word's roots (pieces, a line on how they make the word, words of the same root), collocations with an example,
+    and antonyms: {'roots': [{'part', 'zh'}], 'story', 'cognates': [{'en', 'zh'}], 'colloc': [{'en', 'zh', 'ex', 'ex_zh'}],
+    'ant': [{'en', 'zh'}]}, only the parts it has; None for a word without or when off. corpus_data/word-more.tsv
+    (tools/build_word_more.py, ~9 MB) is never loaded whole: the first call notes where each line starts, each call then
+    reads its one line."""
+    if not more_on() or not isinstance(norm, str) or not IMG_NAME.fullmatch(norm):
+        return None
+    path = Path(__file__).resolve().parent / 'corpus_data' / 'word-more.tsv'
+    try:
+        st = path.stat()
+        stamp = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+    if _MORE.get('stamp') != stamp:  # first call, or a release put a new file in its place
+        with _MORE_LOCK:
+            if _MORE.get('stamp') != stamp:
+                at = {}
+                try:
+                    with path.open('rb') as f:
+                        pos = 0
+                        for line in f:
+                            tab = line.find(b'\t')
+                            if tab > 0:
+                                at[line[:tab].decode('ascii', 'replace')] = pos
+                            pos += len(line)
+                except OSError:
+                    at = {}
+                _MORE['at'], _MORE['stamp'] = at, stamp
+    pos = _MORE['at'].get(norm)
+    if pos is None:
+        return None
+    try:
+        with path.open('rb') as f:
+            f.seek(pos)
+            w, _, js = f.readline().partition(b'\t')
+        if w != norm.encode('ascii'):  # not this word's line (the file changed under us): nothing rather than another's
+            return None
+        e = json.loads(js)
+    except (OSError, ValueError, IndexError):
+        return None
+    if not isinstance(e, dict):
+        return None
+    pair = lambda xs, a, b: [{a: x[0], b: x[1]} for x in xs or [] if isinstance(x, list) and len(x) >= 2 and x[0]]
+    out = {}
+    if e.get('r'):
+        out['roots'] = pair(e['r'], 'part', 'zh')
+        if e.get('rs'):
+            out['story'] = e['rs']
+        if e.get('rc'):
+            out['cognates'] = pair(e['rc'], 'en', 'zh')
+    if e.get('c'):
+        out['colloc'] = [dict(zip(('en', 'zh', 'ex', 'ex_zh'), x)) for x in e['c'] if isinstance(x, list) and len(x) == 4 and x[0]]
+    if e.get('a'):
+        out['ant'] = pair(e['a'], 'en', 'zh')
+    return {k: v for k, v in out.items() if v} or None
+
+
+def anim_on():
+    """单词动画 (B7's SVGs, corpus_data/word-anim.json): with 单词插图 on, the 内测版 only until the owner says (the owner
+    12-09 「放进内测版试」). FLOW_WORD_ANIM=on / off on the server turns it on or off for a site without a release."""
+    v = os.getenv('FLOW_WORD_ANIM', '').strip().lower()
+    if v in ('off', '0', 'no') or not images_on():
+        return False
+    return v in ('on', '1', 'yes') or os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta'
+
+
+def word_anim_index():
+    """{word: (version, svg)} from corpus_data/word-anim.json (tools/build_word_anim.py); the version (a short hash of
+    the drawing) goes in the URL, so a changed one is fetched again."""
+    if 'index' not in _WAN:
+        try:
+            words = json.loads((Path(__file__).resolve().parent / 'corpus_data' / 'word-anim.json').read_text(encoding='utf-8')).get('words') or {}
+        except (OSError, ValueError, AttributeError):
+            words = {}
+        _WAN['index'] = {w: (hashlib.sha256(svg.encode()).hexdigest()[:10], svg) for w, svg in words.items()
+                         if IMG_NAME.fullmatch(w) and isinstance(svg, str) and svg.startswith('<svg')}
+    return _WAN['index']
+
+
+def shown_media(norm):
+    """(version, kind) of what a word card shows on its back: 'anim' when the word has an animation (it comes first),
+    else 'img' for its picture; None when neither."""
+    name = pic_name(norm)
+    a = word_anim_index().get(name) if anim_on() else None
+    if a:
+        return a[0], 'anim'
+    v = image_index().get(name) if images_on() else None
+    return (v, 'img') if v else None
+
+
+def image_index():
+    """{word: version} from words-img/index.tsv (word<TAB>a short hash of the 512 file; the hash goes in the URL, so a
+    redrawn picture is fetched again). Read again when the file changes."""
+    f = WORD_IMG_DIR / 'index.tsv'
+    try:
+        m = f.stat().st_mtime
+    except OSError:
+        return {}
+    if _WI['mtime'] != m:
+        try:
+            text = f.read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError):  # unreadable or caught half-copied: keep the last good one, never a 500
+            return _WI.get('index') or {}
+        idx = {}
+        for line in text.splitlines():
+            p = line.split('\t')
+            if len(p) >= 2 and IMG_NAME.fullmatch(p[0]) and re.fullmatch(r'[0-9a-f]{6,16}', p[1].strip()):
+                idx[p[0]] = p[1].strip()
+        _WI['index'], _WI['mtime'] = idx, m
+    return _WI['index']
+
+
+def _img_hidden(c, norm):
+    return c is not None and bool(c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=?', (norm,)).fetchone())
+
+
+def word_image(c, r, meaning):
+    """{w, v, k} when this word card shows a picture (k 'img') or an animation (k 'anim', it comes first): on, the word in the index, the card showing the dictionary's meaning
+    (the picture was checked against it: a card saved with a meaning of its own may mean another sense), not taken down
+    in the console, not marked 「这张图不合适」 by this learner. None otherwise."""
+    if r['kind'] not in PIC_KINDS or not images_on():
+        return None
+    norm = r['norm'] or ''
+    key = pic_entry_of(norm)
+    if not key or not shown_media(norm):
+        return None
+    # a book's or an imported word card shows the dictionary's meaning (card_out puts it in); any other card only when
+    # its own meaning is the dictionary's — an imported phrase keeps the meaning it came with
+    if not (r['kind'] == 'word' and r['source'] in ('book', 'import')):
+        if ' '.join((nx.dictionary()[key]['meaning'] or '').split()) != ' '.join((meaning or '').split()):
+            return None
+    return word_media(c, r['user_id'], norm)
+
+
+def word_media(c, uid, norm):
+    """{w, v, k} for a word's picture or animation as this learner sees it: on, the word in the index, not taken down in
+    the console, not marked 「这张图不合适」 by this learner (uid; none for a guest). None otherwise. A word card's back
+    (word_image, which first checks the card shows the dictionary's meaning) and 查词 (lookup_more)."""
+    if not images_on() or not isinstance(norm, str) or not norm:
+        return None
+    m = shown_media(norm)
+    if not m:
+        return None
+    name = pic_name(norm)  # hidden and marked by its picture's name (account-for), as the page sends it back
+    if c is not None and c.execute('SELECT 1 FROM vocab_image_hidden WHERE norm=? UNION ALL '
+                                   'SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=? LIMIT 1',
+                                   (name, uid or 0, name)).fetchone():
+        return None
+    return {'w': name, 'v': m[0], 'k': m[1]}
+
+
+def lookup_more(c, uid, lemma, held=False):
+    """What 查词 adds to a dictionary entry so it shows what a word card's back shows (A0 12-09): image (its picture or
+    animation, not while the meaning is being checked: the picture was checked against it), roots (the dictionary's),
+    more (词根 · 搭配 · 反义词, where word_more is on), extras (the checked AI 常用搭配和近义词, less this learner's
+    「这条不对」); signed in, image_marked and marked too, for 放回. Only the keys that have something."""
+    out = {}
+    img = None if held else word_media(c, uid, lemma)
+    if img:
+        out['image'] = img
+    rs = roots(lemma)
+    if rs:
+        out['roots'] = rs
+    m = word_more(lemma)
+    if m:
+        out['more'] = m
+    xs = extras(c, uid or 0, lemma)
+    if xs:
+        out['extras'] = xs
+    if uid and uid > 0:
+        im = image_marked(c, uid, lemma)
+        if im:
+            out['image_marked'] = im
+        mk = marked_extras(c, uid, lemma)
+        if mk:
+            out['marked'] = mk
+    return out
+
+
+def word_image_file(size, name, c=None):
+    """The file for /img/words/<size>/<word>.webp: on, a listed word, not taken down (c given); None otherwise."""
+    if not images_on() or size not in IMG_SIZES or not isinstance(name, str) or not IMG_NAME.fullmatch(name):
+        return None
+    if name not in image_index() or _img_hidden(c, name):
+        return None
+    f = WORD_IMG_DIR / size / f'{name}.webp'
+    return f if f.is_file() else None
+
+
+def word_anim_svg(name, c=None, still=False):
+    """The drawing for /img/words-anim/<word>.svg: on, a listed word, not taken down (c given); None otherwise. still:
+    stopped on the drawing as it stands, the frame that tells the word (the list's small one)."""
+    if not anim_on() or not isinstance(name, str) or not IMG_NAME.fullmatch(name) or _img_hidden(c, name):
+        return None
+    a = word_anim_index().get(name)
+    if not a:
+        return None
+    return a[1].replace('</style>', '*{animation:none !important}</style>', 1) if still else a[1]
+
+
+def flag_image(c, uid, data):
+    """「这张图不合适」: the picture is not shown to this learner again (放回 in the word's details); the console counts the
+    marks so a picture can be taken down for everyone. A note is optional (no name shown to the admins)."""
+    if not images_on():
+        return {'error': '接口不存在'}, 404
+    norm, why = data.get('w'), data.get('why')
+    norm = pic_name(norm) if isinstance(norm, str) else None  # the picture's name; a phrase as typed gives the same
+    if not norm or not IMG_NAME.fullmatch(norm) or why not in IMG_WHY:
+        return {'error': '参数不正确'}, 400
+    if not shown_media(norm):
+        return {'error': '这张图已经没有了'}, 404
+    now = time.time()
+    if c.execute('SELECT COUNT(*) FROM vocab_image_flags WHERE user_id=? AND created>=? AND norm<>?',
+                 (uid, now - 86400, norm)).fetchone()[0] >= IMG_FLAG_DAY:
+        return {'error': '今天标得太多了，明天再来吧'}, 429
+    c.execute('INSERT INTO vocab_image_flags(user_id, norm, created, why, note) VALUES(?,?,?,?,?) '
+              'ON CONFLICT(user_id, norm) DO UPDATE SET created=excluded.created, why=excluded.why, note=excluded.note',
+              (uid, norm, now, why, _flag_note(data.get('note'))))
+    c.commit()
+    return {'ok': True}, 200
+
+
+def unflag_image(c, uid, data):
+    """放回: the learner's mark taken back (the row goes, note and all)."""
+    norm = data.get('w')
+    norm = pic_name(norm) if isinstance(norm, str) else None
+    if not norm or not IMG_NAME.fullmatch(norm):
+        return {'error': '参数不正确'}, 400
+    c.execute('DELETE FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, norm))
+    c.commit()
+    return {'ok': True}, 200
+
+
+def image_marked(c, uid, norm):
+    """{w, v} when this learner marked the word's picture 「这张图不合适」, else None: the word's details offer 放回, which
+    takes the mark away, even after the picture was taken down for everyone or left the index (v is '' then)."""
+    if not images_on() or not pic_entry_of(norm):  # a norm that only folds onto another word's name: not its picture
+        return None
+    name = pic_name(norm)
+    if not c.execute('SELECT 1 FROM vocab_image_flags WHERE user_id=? AND norm=?', (uid, name)).fetchone():
+        return None
+    m = shown_media(name)
+    return {'w': name, 'v': m[0] if m else '', 'k': m[1] if m else 'img'}
+
+
+def image_reports(c, since=None, limit=200):
+    """The console's list (管理员): pictures learners marked, most learners first, with the reasons counted and the last 5
+    notes (no names); taken-down ones included, so they can go back."""
+    since = float(since or 0)
+    rows = c.execute('SELECT norm, COUNT(DISTINCT user_id), MAX(created) FROM vocab_image_flags WHERE created>=? GROUP BY norm '
+                     'ORDER BY COUNT(DISTINCT user_id) DESC, MAX(created) DESC LIMIT ?', (since, int(limit))).fetchall()
+    hidden = {r[0]: r[1:] for r in c.execute('SELECT norm, why, by, at FROM vocab_image_hidden')}
+    out = []
+    for norm, users, last in rows:
+        why = dict(c.execute('SELECT why, COUNT(*) FROM vocab_image_flags WHERE norm=? AND created>=? GROUP BY why', (norm, since)).fetchall())
+        notes = [r[0] for r in c.execute("SELECT note FROM vocab_image_flags WHERE norm=? AND created>=? AND TRIM(note)<>'' "
+                                         'ORDER BY created DESC LIMIT 5', (norm, since))]
+        h = hidden.get(norm)
+        m = shown_media(norm)
+        out.append({'norm': norm, 'v': m[0] if m else '', 'kind': m[1] if m else '', 'users': users, 'last': last, 'why': why, 'notes': notes,
+                    'hidden': bool(h), 'hidden_why': h[0] if h else '', 'meaning': (nx.dictionary().get(pic_entry(norm)) or {}).get('meaning', '')[:80]})
+    return out
+
+
+def image_take_down(c, norm, why, by):
+    """下架 for everyone (the file stays; the index and the files are B7's). Returns False when already down."""
+    if _img_hidden(c, norm):
+        return False
+    c.execute('INSERT INTO vocab_image_hidden(norm, why, by, at) VALUES(?,?,?,?)', (norm, str(why).strip()[:120], str(by)[:40], time.time()))
+    c.commit()
+    return True
+
+
+def image_put_back(c, norm):
+    n = c.execute('DELETE FROM vocab_image_hidden WHERE norm=?', (norm,)).rowcount
+    c.commit()
+    return bool(n)
+
+
 # ---------- helpers ----------
 
 def _day_start(now=None):
@@ -429,6 +809,110 @@ def mode(r):
     return 'spell' if s >= SPELL_FROM else 'recall'
 
 
+def card_from(c, r, cache=None):
+    """练习记录 (practice-history/api.md 第 4 节): the practice a mistake card came from, {id, label, title, at}, for the
+    line 「来自 11月6日 · 口语情景：在咖啡店点单 ›」 on its back and in 错题本; None when it cannot be found or was deleted.
+    B7's history_service.source_of finds the record (the rid in extra; an older card by pack, kind and the corrections
+    of a record made just before it). Until that module is here, and if it fails, no line: a review never stops for it.
+    cache: one dict for a page of cards (the pack titles looked up once)."""
+    if c is None or r['source'] != 'mistake':
+        return None
+    try:
+        hist = __import__('history_service')
+    except ImportError:
+        return None
+    try:
+        src = hist.source_of(c, r['user_id'], r, cache)
+    except Exception:  # noqa: BLE001 - the card is shown without the line
+        return None
+    return {k: src[k] for k in ('id', 'label', 'title', 'at')} if src and src.get('id') else None
+
+
+def new_context(r, again):
+    """错题换语境再考 (内测版): from its second review on, a correction is asked with a new sentence on the same rule
+    (extra.again, written at night): {kind: 'zh' (say it in English) | 'cloze' (fill the ___), prompt, answer}. None for
+    the first review, with the switch off, or when what is stored cannot be asked: then the old sentence, as before."""
+    if r['kind'] != 'fix' or not r['reps'] or not nx.phase1() or not isinstance(again, dict):
+        return None
+    kind, prompt, answer = again.get('kind'), again.get('prompt'), again.get('answer')
+    if kind not in ('zh', 'cloze') or not all(isinstance(x, str) and x.strip() and len(x) <= 300 for x in (prompt, answer)):
+        return None
+    if kind == 'cloze' and len(re.findall(r'_{3,}', prompt)) != 1:  # one gap: there is one box to fill it
+        return None
+    return {'kind': kind, 'prompt': prompt.strip(), 'answer': answer.strip()}
+
+
+_GLOSSES = {}  # pack: (when read, its own glosses by word: 本篇词汇, expressions, notes); kept GLOSS_KEEP seconds
+GLOSS_KEEP = 600
+
+
+def pack_glosses(c, pack):
+    """{word or phrase, lower case: [its meanings]} from one text's own glosses, all written by AI (in an import too)."""
+    if not pack or c is None:
+        return {}
+    now = time.time()
+    hit = _GLOSSES.get(pack)
+    g = hit[1] if hit and now - hit[0] < GLOSS_KEEP else None
+    if g is None:
+        g = {}
+        row = c.execute('SELECT content FROM lab_packs WHERE id=?', (pack,)).fetchone()
+        try:
+            m = json.loads(row[0]) if row else {}
+            for x in (m.get('vocabulary') or []) + (m.get('expressions') or []) + ((m.get('variant') or {}).get('notes') or []):
+                t, mean = (x.get('term') or x.get('text') or '').strip().lower(), (x.get('meaning') or '').strip()
+                if t and mean:
+                    for k in {t, _base(t)}:  # the gloss may be on a form of the word (cancels → cancel)
+                        g.setdefault(k, []).append(mean)
+        except (ValueError, AttributeError, TypeError):
+            g = {}
+        if len(_GLOSSES) >= 512:
+            _GLOSSES.clear()
+        _GLOSSES[pack] = (now, g)
+    return g
+
+
+def meaning_ai(r, shown, c=None):
+    """How much of the meaning shown for this card AI wrote, counted from its start: 0 none, else a number of characters
+    (all of it, or just the text's gloss that a word saved from reading puts before the dictionary's senses).
+    The dictionary's meaning (swapped in for a book word) is not AI's. AI's: a meaning saved marked so (查词's
+    「让 AI 解释」, a text's gloss, AI feedback), a pattern kept from AI 讲解, a correction's reason, a pronunciation
+    note the model wrote (the fixed sound tips are not), and, on a card saved before the mark was kept, a meaning that
+    still starts with its text's own gloss for that word (one the learner changed since does not)."""
+    meaning = (r['meaning'] or '').strip()
+    if not meaning or shown != r['meaning']:
+        return 0
+    try:
+        extra = json.loads(r['extra'] or '{}') if 'extra' in r.keys() else {}
+        extra = extra if isinstance(extra, dict) else {}
+    except (ValueError, TypeError):
+        extra = {}
+    whole = len(r['meaning'])
+    if r['source'] == 'mistake':
+        return whole if r['kind'] == 'fix' or (r['kind'] == 'sound' and (bool(r['context']) or bool(extra.get('ai_note')))) else 0
+    flagged = bool(extra.get('ai_meaning'))
+    if r['kind'] != 'word' and meaning.startswith('句型｜例：'):  # a pattern kept from AI 讲解, its example AI's
+        return whole
+    # a meaning that starts with its text's own gloss: that gloss is AI's; what follows a 「；」 is the dictionary's
+    # (a word saved from reading), a note after 「｜」 the text's own
+    g = pack_glosses(c, r['pack'])
+    for name in {(r['text'] or '').strip().lower(), r['norm'] or ''} if g else ():
+        for m in g.get(name, []):
+            if meaning.startswith(m):
+                rest = meaning[len(m):]
+                return len(m) if rest.startswith(('；', ';')) and rest.strip('；; ') else whole
+    return whole if flagged else 0
+
+
+def _base(t):
+    if ' ' in t:
+        return t
+    try:
+        e = __import__('word_lookup').base_of(t)
+    except Exception:  # noqa: BLE001 — a look-up failure only means no match
+        return t
+    return (e or {}).get('lemma') or t
+
+
 def card_out(r, now=None, level=None, rich=False, c=None):
     out = {k: r[k] for k in ('id', 'text', 'meaning', 'context', 'pack', 'kind', 'created', 'due', 'reps', 'lapses', 'state',
                              'stability', 'difficulty', 'last', 'source', 'known')}
@@ -439,20 +923,52 @@ def card_out(r, now=None, level=None, rich=False, c=None):
         entry = nx.dictionary().get(r['norm'])
         if entry and entry['meaning']:
             out['meaning'] = entry['meaning'][:300]
+    held = r['kind'] == 'word' and nx.held_copy(r['norm'], out['meaning'])
+    if held:  # 释义核对中 (nx.meanings_held): the dictionary's text for this word is not shown until checked
+        out['meaning'], out['meaning_held'] = '', True
+    n = meaning_ai(r, out['meaning'], c)
+    out['meaning_ai'] = len(out['meaning'][:n].encode('utf-16-le')) // 2  # the page marks that part AI生成 (counted as a page counts)
+    if r['kind'] == 'word' and not n and nx.dict_copy(r['norm'], out['meaning']):
+        out['meaning_dict'] = True  # the dictionary's meaning: the card offers 「这条不对」 on it (释义准确率)
+    if r['kind'] in PIC_KINDS and not held:  # 单词插图: the back of the card and the word list's small picture (a phrase's too)
+        out['image'] = word_image(c, r, out['meaning'])
+        tr = tile_roots(r['norm'])
+        if tr:
+            out['tile_roots'] = tr  # the list's square of text (rowTile); left out while empty
     if rich:
         entry = nx.dictionary().get(r['norm']) if r['kind'] == 'word' else None
         out['phonetic'] = entry['phonetic'] if entry else ''
         out['mode'] = mode(r)
-        out['examples'] = examples(r['norm'], level or 'B1', 2, r['context']) if r['kind'] == 'word' else []
+        # three: 简洁 shows the first two, 详细 all three (words-modes-plan.md)
+        out['examples'] = examples(r['norm'], level or 'B1', 3, r['context']) if r['kind'] == 'word' else []
         if r['kind'] == 'word' and not out['examples']:
             out['examples'] = extra_examples(c, r['norm'])
         out['audio'] = word_audio(r['norm']) if r['kind'] == 'word' else {}
         out['roots'] = roots(r['norm']) if r['kind'] == 'word' else []
+        # 详细 (words-modes-plan.md): what the back can add from data at hand, nothing of it on the front but tags and rank
+        if r['kind'] == 'word':
+            out['tags'] = list(entry['tags']) if entry else []
+            out['collins'] = entry['collins'] if entry else 0
+            out['rank'] = entry['rank'] if entry else 0
+            out['confuse'] = __import__('word_links').group_of(r['norm'])[:1]
+            # 常用搭配和近义词 (第 4 步, AI 生成): B7's checked rows, less those this learner marked 「这条不对」
+            out['extras'] = extras(c, r['user_id'], r['norm'])
+            more = word_more(r['norm'])  # 词根 · 搭配 · 反义词 (the 内测版): the back of the card and the word's details
+            if more:
+                out['more'] = more
         if r['source'] == 'mistake':
             out['extra'] = json.loads(r['extra'] or '{}') if 'extra' in r.keys() else {}
+            fresh = new_context(r, out['extra'].pop('again', None))
+            if fresh:
+                out['again'] = fresh
+            src = card_from(c, r)
+            if src:
+                out['from'] = src
             norm = r['norm'] or ''
             if r['kind'] == 'question' and norm.startswith('q:') and c is not None:
                 out['passage'] = nx.excerpt(c, r['pack'], out['extra'].get('evidence') or r['meaning'] or '')
+            elif r['kind'] == 'question' and norm.startswith('xq:') and out['extra'].get('passage'):
+                out['passage'] = out['extra']['passage']  # 题型专练 (exam_sprint._mistake): its part of the text, kept on the card
             elif r['kind'] == 'question' and norm.startswith('wq:'):
                 # starting with the question after the one that was missed, so review never repeats the miss first
                 out['variant'] = __import__('word_links').variant(norm[3:], out['extra'].get('item', -1) + 1 + (r['reps'] or 0))
@@ -471,6 +987,44 @@ def _level(c, uid):
 
 
 # ---------- daily queue ----------
+
+def _coming(book, have, skip):
+    """The book's words the learner does not have yet, in the book's order."""
+    return [(rank, w) for rank, w in book_words()[book] if w not in have and not (skip and rank <= skip)]
+
+
+def _verb_form(w, d):
+    """A headword that looks like a verb's -ing or -ed form (saying, competing): in a text it is usually the verb, with
+    another meaning than the card's, so it is not taken early."""
+    for end in ('ing', 'ed'):
+        stem = w[:-len(end)]
+        if w.endswith(end) and len(stem) > 1:
+            if stem in d or stem + 'e' in d or (len(stem) > 2 and stem[-1] == stem[-2] and stem[:-1] in d):
+                return True
+    return False
+
+
+def _read_today_first(c, uid, ahead, need):
+    """The coming words with those in today's recommended texts first (today's text, then the next two), so a new word
+    is met in reading the same day; the rest keep the book's order. Only the next TEXT_REACH words are looked at, so
+    the book's order still holds on the whole."""
+    try:
+        texts = nx.home(c, uid, picks_only=True)
+        idx = examples_index()[0]
+    except Exception:  # noqa: BLE001 - the day's words never depend on the recommendations working
+        return ahead
+    place = {pid: k for k, pid in enumerate(texts)}
+    d = nx.dictionary()
+
+    def first_text(item):
+        w = item[1]
+        if _verb_form(w, d):
+            return len(place)
+        # only where the text writes it small: "Mrs Carter" is not the word cart, "Lena Brooks" not brook
+        return min((place[pid] for pid, _, form in idx.get(w, ()) if pid in place and form[:1].islower()), default=len(place))
+    reach = max(TEXT_REACH, need)
+    return sorted(ahead[:reach], key=first_text) + ahead[reach:]  # a stable sort: book order within each text
+
 
 def introduce(c, uid, now=None):
     """Top up today's new words from the learner's word book, without piling up unstudied ones."""
@@ -500,26 +1054,35 @@ def introduce(c, uid, now=None):
     have = {r[0] for r in c.execute('SELECT norm FROM next_cards WHERE user_id=?', (uid,))}
     d = nx.dictionary()
     skip = _skip_below(p['book'], p.get('skip_rank'))
-    added = 0
-    for rank, w in book_words()[p['book']]:
-        if w in have or (skip and rank <= skip):
-            continue
+    # Two requests at once (今日 open twice, the app and the page): both read `have` before either wrote. OR IGNORE
+    # lets the second pass over a word the first just added (b38, 2026-11-25: a 500 on UNIQUE(user_id, norm)), and such
+    # a word still counts toward today's, so the second does not go on to add a second day's worth.
+    added = tried = 0
+    for rank, w in _read_today_first(c, uid, _coming(p['book'], have, skip), need):
         e = d[w]
-        c.execute('INSERT INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-                  (uid, e['word'], w, e['meaning'][:300], '', None, 'word', now, now, 'new', 'book', rank))
-        added += 1
-        if added >= need:
+        added += c.execute('INSERT OR IGNORE INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                           (uid, e['word'], w, e['meaning'][:300], '', None, 'word', now, now, 'new', 'book', rank)).rowcount
+        tried += 1
+        if tried >= need:
             break
     c.commit()
     return added
 
 
-def queue(c, uid, limit=BATCH, more=False):
+def queue(c, uid, limit=BATCH, more=False, part='words'):
     """Today's session: items most at risk of being forgotten first, then ones still in learning steps, then new words.
-    Under a cap (word_cap), only today's share; more=True (继续复习, 再学 10 个): everything due, as before r28."""
+    Under a cap (word_cap), only today's share; more=True (继续复习, 再学 10 个): everything due, as before r28.
+    part='other': 其他复习 (练习 → 复习): mistakes, sentences and patterns, everything due, no cap and no new words."""
     now = time.time()
+    if part == 'other':
+        rows = c.execute('SELECT * FROM next_cards WHERE user_id=? AND known=0 AND ' + OTHER + ' AND ' + DUE_TODAY, (uid, _day_start(now) + fsrs.DAY, now)).fetchall()
+        reviews = sorted((r for r in rows if r['state'] == 'review'), key=lambda r: recall_now(r, now) or 0)
+        rest = sorted((r for r in rows if r['state'] != 'review'), key=lambda r: r['due'])
+        level = _level(c, uid)
+        return {'items': [card_out(r, now, level, rich=True, c=c) for r in (reviews + rest)[:limit]], **other_view(c, uid, now), 'more': bool(more),
+                'veteran': _veteran(c, uid), 'part': 'other'}
     introduce(c, uid, now)
-    rows = c.execute('SELECT * FROM next_cards WHERE user_id=? AND known=0 AND ' + DUE_TODAY, (uid, _day_start(now) + fsrs.DAY, now)).fetchall()
+    rows = c.execute('SELECT * FROM next_cards WHERE user_id=? AND known=0 AND ' + WORDS + ' AND ' + DUE_TODAY, (uid, _day_start(now) + fsrs.DAY, now)).fetchall()
     reviews = sorted((r for r in rows if r['state'] == 'review'), key=lambda r: recall_now(r, now) or 0)
     steps = sorted((r for r in rows if r['state'] in ('learning', 'relearning')), key=lambda r: r['due'])
     new = sorted((r for r in rows if r['state'] == 'new'), key=lambda r: (r['source'] == 'book', r['rank'] or 0, r['created']))
@@ -527,29 +1090,87 @@ def queue(c, uid, limit=BATCH, more=False):
     cap = None if more else word_cap(c, uid, now)
     if cap is None:
         picked = (reviews + steps + new)[:limit]
-        return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **counts(c, uid, now), 'more': bool(more)}
+        return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **counts(c, uid, now), 'more': bool(more), 'veteran': _veteran(c, uid)}
     n = counts(c, uid, now, cap)
     picked = ((reviews + steps)[:n['due']] + new[:n['new']])[:limit]
-    return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **n, 'more': False}
+    return {'items': [card_out(r, now, level, rich=True, c=c) for r in picked], **n, 'more': False, 'veteran': _veteran(c, uid)}
+
+
+KNOW_MOVED = datetime.datetime(2026, 11, 26, tzinfo=nx.TZ).timestamp()  # 「认识」 moved to the right (60-review.js)
+
+
+def _veteran(c, uid):
+    """Reviewed before 「认识」 moved to the right: the review page says so once."""
+    return bool(c.execute('SELECT 1 FROM next_reviews WHERE user_id=? AND created<? LIMIT 1', (uid, KNOW_MOVED)).fetchone())
 
 
 # Due today: a review card from midnight on (a card reviewed last night is not due again only this evening, so a plan
 # done in the morning stays done); a card in its learning steps (minutes apart) and a new word from the moment they are.
 DUE_TODAY = "((state='review' AND due<?) OR (state!='review' AND due<=?))"
 
+# 单词 and 其他复习 (the owner, 2026-11-25: 「单词复习不要和其他的东西混在一起」; review-split-plan.md): a word or a
+# phrase, from a word book, a list or saved while reading, is 单词; a mistake (理解、语法、辨析、改错、发音), a saved
+# sentence or a sentence pattern is 其他复习, reviewed from 练习 → 复习. One table, one forgetting curve, two queues.
+OTHER = "(COALESCE(source,'')='mistake' OR kind NOT IN ('word','phrase') OR meaning LIKE '句型｜例：%')"
+WORDS = 'NOT ' + OTHER
+OTHER_SECONDS = 25  # a mistake or a pattern takes longer than a word, until this learner's own pace is known
 
-def _reviews_due(c, uid, now):
-    return c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND state!='new' AND " + DUE_TODAY,
+
+def part_sql(part):
+    return OTHER if part == 'other' else WORDS
+
+
+def is_other(r):
+    return (r['source'] or '') == 'mistake' or r['kind'] not in ('word', 'phrase') or (r['meaning'] or '').startswith('句型｜例：')
+
+
+def _reviews_due(c, uid, now, part='words'):
+    return c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND state!='new' AND " + part_sql(part) + ' AND ' + DUE_TODAY,
                      (uid, _day_start(now) + fsrs.DAY, now)).fetchone()[0]
 
 
-def answer_seconds(c, uid, now=None):
-    """This learner's own seconds per answer: the mean of their last 300 answers in 30 days (an answer over a minute
-    is someone who looked away, and is left out); ANSWER_SECONDS until there are 30."""
+def answer_seconds(c, uid, now=None, part='words'):
+    """This learner's own seconds per answer, words or 其他复习 apart: the mean of their last 300 answers in 30 days
+    (an answer over a minute is someone who looked away, and is left out); ANSWER_SECONDS (OTHER_SECONDS) until 30."""
     now = now or time.time()
-    ms = [r[0] for r in c.execute('SELECT ms FROM next_reviews WHERE user_id=? AND created>? AND ms BETWEEN 1000 AND 60000 '
-                                  'ORDER BY created DESC LIMIT 300', (uid, now - 30 * fsrs.DAY))]
-    return round(sum(ms) / len(ms) / 1000, 1) if len(ms) >= 30 else ANSWER_SECONDS
+    ms = [r[0] for r in c.execute('SELECT ms FROM next_reviews WHERE user_id=? AND created>? AND ms BETWEEN 1000 AND 60000 AND ' + CARD_REVIEW + ' '
+                                  'AND card ' + _card_in(part) + ' '
+                                  'ORDER BY created DESC LIMIT 300', (uid, now - 30 * fsrs.DAY, uid))]
+    return round(sum(ms) / len(ms) / 1000, 1) if len(ms) >= 30 else (OTHER_SECONDS if part == 'other' else ANSWER_SECONDS)
+
+
+def _card_in(part):
+    """next_reviews.card of a part: 其他复习's cards, or anything else (a word, or a card since deleted: card=-id)."""
+    return ('IN' if part == 'other' else 'NOT IN') + ' (SELECT id FROM next_cards WHERE user_id=? AND ' + OTHER + ')'
+
+
+def _answers_today(c, uid, now, part='words'):
+    return c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=? AND ' + CARD_REVIEW + ' AND card ' + _card_in(part),
+                     (uid, _day_start(now), uid)).fetchone()[0]
+
+
+def other_view(c, uid, now=None):
+    """其他复习's counts in the shape the review page reads for words (due, new …), new always 0."""
+    o = other_counts(c, uid, now)
+    return {'due': o['due'], 'new': 0, 'done_today': o['done_today'], 'minutes': o['minutes'], 'new_paused': False, 'batch': BATCH,
+            'later': 0, 'catch_up': None, 'cap': None}
+
+
+def counts_for(c, uid, r, now=None):
+    """After answering (or taking back) card r: the counts of its own queue."""
+    return other_view(c, uid, now) if is_other(r) else counts(c, uid, now)
+
+
+def other_counts(c, uid, now=None):
+    """其他复习 today (练习 → 复习, 今日's 「还有时间的话」): mistakes, sentences and patterns due, new ones (a mistake
+    is due the moment it is made) included; minutes at this learner's pace for them."""
+    now = now or time.time()
+    due = c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND ' + OTHER + ' AND ' + DUE_TODAY,
+                    (uid, _day_start(now) + fsrs.DAY, now)).fetchone()[0]
+    mistakes = c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND COALESCE(source,'')='mistake' AND " + DUE_TODAY,
+                         (uid, _day_start(now) + fsrs.DAY, now)).fetchone()[0]  # 错题本's own count (the patterns are 其他 too)
+    return {'due': due, 'mistakes': mistakes, 'minutes': max(1, round(due * answer_seconds(c, uid, now, 'other') / 60)) if due else 0,
+            'done_today': _answers_today(c, uid, now, 'other')}
 
 
 def minutes_for(reviews, new, seconds):
@@ -564,7 +1185,7 @@ def counts(c, uid, now=None, cap=None):
     plan's own 单词每天 when the learner set one, and at least what an exam date needs (word_cap)."""
     now = now or time.time()
     p = plan(c, uid)
-    done = c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=?', (uid, _day_start(now))).fetchone()[0]
+    done = _answers_today(c, uid, now)
     paused = bool(p and p.get('paused_on') == nx._day(now))
     if cap is not None:
         cap = word_cap(c, uid, now, p, default=cap)
@@ -573,7 +1194,7 @@ def counts(c, uid, now=None, cap=None):
         return {'due': s['due'], 'new': s['new'], 'done_today': done, 'minutes': s['minutes'], 'new_paused': paused, 'batch': BATCH,
                 'later': s['later'], 'catch_up': s['catch_up'], 'cap': cap}
     due = _reviews_due(c, uid, now)
-    new = c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND state='new' AND due<=?", (uid, now)).fetchone()[0]
+    new = c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND state='new' AND " + WORDS + " AND due<=?", (uid, now)).fetchone()[0]
     return {'due': due, 'new': new, 'done_today': done, 'minutes': minutes_for(due, new, answer_seconds(c, uid, now)),
             'new_paused': paused, 'batch': BATCH, 'later': 0, 'catch_up': None, 'cap': None}
 
@@ -606,14 +1227,18 @@ def word_cap(c, uid, now=None, p=None, default=None):
 
 
 def exam_minutes(c, uid, p, now=None):
-    """Minutes a day the words need to finish the exam's book in time (考试冲刺: need new words a day), or 0."""
+    """Minutes a day the words need to finish the exam's book in time (考试冲刺: need new words a day), or 0. A need
+    past what a day can hold (more than EASY_MAX new words: the sprint page says so and suggests EASY_MAX) counts as
+    EASY_MAX: a few weeks before the exam with most of the book left asked for hundreds of minutes a day (单词每天 475
+    分钟, B9's audit 2026-11-26)."""
     try:
-        cd = __import__('exam_sprint').countdown(c, uid, now)
+        es = __import__('exam_sprint')
+        cd = es.countdown(c, uid, now)
     except Exception:  # noqa: BLE001 - no exam, no date: no floor
         return 0
     if not cd or not cd.get('need') or cd.get('plan_book') != cd.get('book'):
         return 0
-    return math.ceil(cd['need'] * _per_new(p['retention']) * answer_seconds(c, uid, now) / 60)
+    return math.ceil(min(cd['need'], es.EASY_MAX) * _per_new(p['retention']) * answer_seconds(c, uid, now) / 60)
 
 
 def fit_new(cap, retention, seconds):
@@ -629,9 +1254,9 @@ def share(c, uid, now, cap, p=None):
     (introduce); catch_up: {left, days} while catching up after a break, else None}."""
     p = p if p is not None else plan(c, uid)
     sec = answer_seconds(c, uid, now)
-    answers = c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=?', (uid, _day_start(now))).fetchone()[0]
+    answers = _answers_today(c, uid, now)
     due = _reviews_due(c, uid, now)
-    waiting = c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND state='new' AND due<=?", (uid, now)).fetchone()[0]
+    waiting = c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND known=0 AND state='new' AND " + WORDS + " AND due<=?", (uid, now)).fetchone()[0]
     budget = cap * 60 / sec
     back = _catch_up(c, uid, p, now, due, budget)
     if back:
@@ -661,7 +1286,7 @@ def _catch_up(c, uid, p, now, due, budget):
         st = None
     holds = int(budget // ANSWERS_PER_REVIEW + 1e-9)
     if not st:
-        last = c.execute('SELECT MAX(created) FROM next_reviews WHERE user_id=? AND created<?', (uid, _day_start(now))).fetchone()[0]
+        last = c.execute('SELECT MAX(created) FROM next_reviews WHERE user_id=? AND created<? AND ' + CARD_REVIEW, (uid, _day_start(now))).fetchone()[0]
         # BACK_DAYS whole days without a review in between: the last one 4 days before today or earlier, as 今日's
         # 回来那天 (r28 section 2, 语流 08) counts the days without study (a day is 23-25 hours around a clock change)
         if not last or due <= holds or (_day_start(now) - _day_start(last)) / fsrs.DAY < BACK_DAYS + 0.5:
@@ -696,6 +1321,12 @@ def rate(c, uid, data):
     if not r:
         return {'error': '记录不存在'}, 404
     now = time.time()
+    # 单词一根线 7.1 第 6、7 条: an answer on the cards is the stronger evidence — a scoring from a listening text or a
+    # dialogue today is taken back first (an offline answer synced late included), then this answer is applied
+    if _has_table(c, 'next_meets') and c.execute('SELECT 1 FROM next_meets WHERE user_id=? AND card=? AND counted=1 AND at>=? LIMIT 1',
+                                                  (uid, r['id'], _day_start(now))).fetchone():
+        _take_back(c, uid, r['id'], _day_start(now))
+        r = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
     at = data.get('at')  # reviews done offline are synced later with the time they happened
     if isinstance(at, (int, float)) and not isinstance(at, bool) and now - 3 * 86400 <= at <= now + 60 and at >= (r['last'] or 0):
         now = float(min(at, now))
@@ -713,7 +1344,10 @@ def rate(c, uid, data):
     c.execute('INSERT OR REPLACE INTO next_undo VALUES(?,?,?,?,?)', (uid, r['id'], rid, json.dumps({k: r[k] for k in UNDO_FIELDS}), time.time()))
     c.commit()
     r2 = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
-    return {'card': card_out(r2, now), 'outcome': outcome, **counts(c, uid, now)}, 200
+    out = card_out(r2, now, c=c)
+    if out.get('meaning_dict'):  # 释义准确率: the dictionary's meaning was on the back of this card
+        __import__('word_lookup').count(c, 'shown-card')
+    return {'card': out, 'outcome': outcome, **counts_for(c, uid, r2, now)}, 200
 
 
 UNDO_FIELDS = ('state', 'step', 'stability', 'difficulty', 'last', 'due', 'lapses', 'interval', 'reps', 'known')
@@ -737,7 +1371,11 @@ def undo(c, uid, data):
     c.execute('DELETE FROM next_undo WHERE user_id=?', (uid,))
     c.commit()
     now = time.time()
-    return {'card': card_out(c.execute('SELECT * FROM next_cards WHERE id=?', (card,)).fetchone(), now), **counts(c, uid, now)}, 200
+    r3 = c.execute('SELECT * FROM next_cards WHERE id=?', (card,)).fetchone()
+    out = card_out(r3, now, c=c)
+    if out.get('meaning_dict'):  # the rating taken back: its showing too
+        __import__('word_lookup').count(c, 'shown-card', n=-1)
+    return {'card': out, **counts_for(c, uid, r3, now)}, 200
 
 
 MISSES_A_DAY = 2  # a card missed this many times today waits for tomorrow: a review session always ends
@@ -755,7 +1393,7 @@ def _lifecycle(c, uid, r, rating, n, now):
     norm = r['norm'] or ''
     misses = c.execute("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND card=? AND rating='again' AND created>=?",
                        (uid, r['id'], _day_start(now))).fetchone()[0] + (rating == 'again')
-    if r['source'] == 'mistake' and r['kind'] == 'question' and norm.startswith('q:'):
+    if r['source'] == 'mistake' and r['kind'] == 'question' and norm.startswith(('q:', 'xq:')):  # xq: 题型专练's items
         if rating != 'again':
             return 'passed'
         if c.execute("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND card=? AND rating='again'", (uid, r['id'])).fetchone()[0]:
@@ -786,15 +1424,14 @@ def more_new(c, uid, data):
     have = {r[0] for r in c.execute('SELECT norm FROM next_cards WHERE user_id=?', (uid,))}
     d = nx.dictionary()
     skip = _skip_below(p['book'], p.get('skip_rank'))
-    added = 0
-    for rank, w in book_words()[p['book']]:
-        if w in have or (skip and rank <= skip):
-            continue
+    added = tried = 0
+    for rank, w in _read_today_first(c, uid, _coming(p['book'], have, skip), n):
         e = d[w]
-        c.execute('INSERT INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-                  (uid, e['word'], w, e['meaning'][:300], '', None, 'word', now, now, 'new', 'book', rank))
-        added += 1
-        if added >= n:
+        # as in introduce: another request may have just added this word (a double tap); it is not added twice
+        added += c.execute('INSERT OR IGNORE INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                           (uid, e['word'], w, e['meaning'][:300], '', None, 'word', now, now, 'new', 'book', rank)).rowcount
+        tried += 1
+        if tried >= n:
             break
     c.commit()
     return {'added': added, **counts(c, uid, now)}, 200
@@ -805,6 +1442,9 @@ def set_known(c, uid, data):
     n = c.execute('UPDATE next_cards SET known=? WHERE id=? AND user_id=?', (known, int(data['id']), uid)).rowcount
     if known:
         c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode) VALUES(?,?,?,?,?)', (uid, int(data['id']), 'known', time.time(), 'known'))
+    else:  # 太简单 taken back (撤销, within seconds): its 'known' row goes too, so the day's count is as before
+        c.execute("DELETE FROM next_reviews WHERE id=(SELECT id FROM next_reviews WHERE user_id=? AND card=? AND rating='known' AND created>? ORDER BY id DESC LIMIT 1)",
+                  (uid, int(data['id']), time.time() - 3600))
     c.commit()
     return ({'ok': True, **counts(c, uid)}, 200) if n else ({'error': '记录不存在'}, 404)
 
@@ -854,16 +1494,50 @@ def _skip_below(book, skip_rank):
     return 0 if book in BOOKS else (skip_rank or 0)
 
 
+def drop_skipped(c, uid):
+    """Words the plan skips now (a vocabulary test, or 跳过已认识的 turned back on) that it had already put in the queue
+    but that were never studied: taken out, as a change of book takes the old book's out, so the easy ones do not still
+    come up today (a learner, 12-09: 「有些超简单的可以不用再出现」). Words already studied stay in the reviews (each can
+    go with 太简单). The number taken out."""
+    p = plan(c, uid)
+    skip = _skip_below(p['book'], p.get('skip_rank')) if p else 0
+    if not skip:
+        return 0
+    gone = [r[0] for r in c.execute("SELECT id FROM next_cards WHERE user_id=? AND source='book' AND state='new' AND reps=0 "
+                                     'AND known=0 AND rank IS NOT NULL AND rank<=?', (uid, skip))]
+    for cid in gone:
+        c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (cid, uid))
+        c.execute('DELETE FROM next_cards WHERE id=?', (cid,))
+    drop_meets(c, uid, gone)
+    return len(gone)
+
+
 def _skipped(book, skip_rank, force=False):
     """How many words a plan leaves out (see _skip_below)."""
     skip = _skip_below(book, skip_rank)
     return sum(1 for r, _ in book_words().get(book, ()) if r <= skip) if skip else 0
 
 
+def book_progress(c, uid, book, p=None, rows=None):
+    """{started, size, skipped} of a word book for this learner, as 单词 shows it (已学 started / size − skipped);
+    None for a book that is not there. 已学: reviewed at least once, or marked known. skipped: the everyday words the
+    plan leaves out, only for the book the plan is on. p, rows: the plan and the word cards, when already read."""
+    if book not in book_words():
+        return None
+    p = plan(c, uid) if p is None else p
+    if rows is None:
+        rows = c.execute('SELECT state, known, norm FROM next_cards WHERE user_id=? AND ' + WORDS, (uid,)).fetchall()
+    words = book_words()[book]
+    studied = {r['norm'] for r in rows if r['state'] != 'new' or r['known']}
+    skip = (p.get('skip_rank') or 0) if p and p['book'] == book else 0
+    return {'started': sum(1 for _, w in words if w in studied), 'size': len(words),
+            'skipped': _skipped(book, skip)}
+
+
 def overview(c, uid):
     now = time.time()
     p = plan(c, uid)
-    rows = c.execute('SELECT state, stability, due, known, source, kind, last, norm FROM next_cards WHERE user_id=?', (uid,)).fetchall()
+    rows = c.execute('SELECT state, stability, due, known, source, kind, last, norm FROM next_cards WHERE user_id=? AND ' + WORDS, (uid,)).fetchall()  # words only
     mastered = sum(1 for r in rows if r['known'] or (r['stability'] or 0) >= MASTERED)
     learning = sum(1 for r in rows if not r['known'] and r['state'] != 'new' and (r['stability'] or 0) < MASTERED)
     start = _day_start(now)
@@ -875,7 +1549,7 @@ def overview(c, uid):
         if k < 7:
             forecast[k] += 1
     days = {}
-    for (t,) in c.execute('SELECT created FROM next_reviews WHERE user_id=? AND created>?', (uid, start - 34 * fsrs.DAY)):
+    for (t,) in c.execute('SELECT created FROM next_reviews WHERE user_id=? AND created>? AND ' + CARD_REVIEW, (uid, start - 34 * fsrs.DAY)):
         d = nx._day(t)
         days[d] = days.get(d, 0) + 1
     calendar = [{'day': nx._day(start - i * fsrs.DAY + 3600), 'n': days.get(nx._day(start - i * fsrs.DAY + 3600), 0)} for i in range(34, -1, -1)]
@@ -883,9 +1557,8 @@ def overview(c, uid):
     skip_rank = (p.get('skip_rank') or 0) if p else 0
     if p and p['book'] in book_words():
         words = book_words()[p['book']]
-        studied = {r['norm'] for r in rows if r['state'] != 'new' or r['known']}  # 已学: reviewed at least once, or marked known
-        started = sum(1 for _, w in words if w in studied)
-        skipped = _skipped(p['book'], skip_rank)
+        got = book_progress(c, uid, p['book'], p, rows)
+        started, skipped = got['started'], got['skipped']
         left = max(0, len(words) - started - skipped)
         cap = word_cap(c, uid, now, p)
         pace = min(p['daily_new'], fit_new(cap, p['retention'], answer_seconds(c, uid, now))) if cap else p['daily_new']
@@ -905,22 +1578,48 @@ def overview(c, uid):
                 cd = None
             # an exam still ahead on this book: review until the exam first, the next book after it
             book['exam_first'] = bool(cd and cd.get('book') == p['book'] and (cd.get('days') or 0) > 0)
+    test = None if p else last_test(c, uid)  # no plan yet: a test taken already, for the plan page's skip box
     books = registry()
     for b in books:  # how many words a plan would skip in each book, for the estimate on the plan page
-        b['skippable'] = _skipped(b['id'], ((p.get('test_skip') or skip_rank) if p else 0) or 0, force=True)
+        b['skippable'] = _skipped(b['id'], ((p.get('test_skip') or skip_rank) if p else (test or {}).get('skip_rank')) or 0, force=True)
     ids = {b['id'] for b in books}
-    return {'plan': p, 'book': book, 'books': books, 'groups': book_groups(books), 'daily_new_options': list(DAILY_NEW), 'retention_options': list(RETENTION),
+    return {'today': nx._day(now),  # today in China, where exam days are counted (the device may be a day off)
+            'plan': p, 'test': test, 'book': book, 'books': books, 'groups': book_groups(books), 'daily_new_options': list(DAILY_NEW), 'retention_options': list(RETENTION),
             'exam_goals': [{'title': t, 'book': b, 'exam': b in __import__('exam_service').EXAMS} for t, b in EXAM_GOALS if b in ids],
             # no plan yet: the book of the learner's exam (考试冲刺) comes first, then the one the vocabulary test suggested, then the level's
             'suggested_book': (None if p else ((nx.profile(c, uid) or {}).get('exam') if (nx.profile(c, uid) or {}).get('exam') in book_words() else None))
                               or (p.get('suggest') if p and p.get('suggest') in book_words() else None) or LEVEL_BOOK.get(_level(c, uid), 'mid'), 'mastered': mastered, 'learning': learning, 'total': len(rows),
-            'forecast': forecast, 'calendar': calendar, 'reminder': reminder(c, uid),
+            'forecast': forecast, 'calendar': calendar, 'reminder': reminder(c, uid), 'other': other_counts(c, uid, now),  # 其他复习, 练习 → 复习
             # the plan page's 「一个月后每天大约要复习…」 uses the same numbers as the day's estimate
             'load': {'answer_seconds': answer_seconds(c, uid, now), 'per_review': ANSWERS_PER_REVIEW, 'per_new': ANSWERS_PER_NEW,
                      'month_reviews_per_new': {str(k): v for k, v in MONTH_REVIEWS_PER_NEW.items()}},
             # 单词每天 (r28): the choices, and the cap the day's plan gives when the learner sets none
             'word_minutes_options': list(WORD_MINUTES), 'word_auto': word_cap(c, uid, now, {**p, 'word_minutes': 0}) if p else None,
+            # and the floor an exam date puts under any choice (word_cap): the plan page's 「按单词每天 N 分钟」 and its days use it
+            'word_floor': exam_minutes(c, uid, p, now) if p else 0,
             **counts(c, uid, now, cap=word_cap(c, uid, now, p))}
+
+
+TEST_DAYS = 90  # an older vocabulary test is not applied to a new plan
+
+
+def last_test(c, uid):
+    """The learner's latest vocabulary test of the last TEST_DAYS, {estimate, skip_rank, suggest}, or None. The radar keeps
+    every test (ability_radar.record), so it is there before any plan is. A test from before what it skips was kept with
+    it counts as none: 先测 3 分钟 is offered again rather than a plan that skips nothing and says it is tested."""
+    try:
+        r = c.execute("SELECT detail FROM next_assess WHERE user_id=? AND skill='vocab' AND created>=? ORDER BY created DESC, id DESC LIMIT 1",
+                      (uid, time.time() - TEST_DAYS * 86400)).fetchone()
+        d = json.loads(r[0] or '{}') if r else None
+    except (sqlite3.Error, ValueError):  # the radar's table not there yet
+        return None
+    if not isinstance(d, dict) or type(d.get('estimate')) is not int:
+        return None
+    skip = d.get('skip_rank')
+    if type(skip) is not int or skip < 0:
+        return None
+    return {'estimate': d['estimate'], 'skip_rank': skip,
+            'suggest': d.get('suggest') if d.get('suggest') in book_words() else None}
 
 
 def save_plan(c, uid, data):
@@ -942,14 +1641,20 @@ def save_plan(c, uid, data):
         for cid in gone:
             c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (cid, uid))
             c.execute('DELETE FROM next_cards WHERE id=?', (cid,))
+        drop_meets(c, uid, gone)
     c.execute('''INSERT INTO next_vocab_plans(user_id,book,daily_new,retention,created,updated) VALUES(?,?,?,?,?,?)
                  ON CONFLICT(user_id) DO UPDATE SET book=excluded.book, daily_new=excluded.daily_new, retention=excluded.retention, updated=excluded.updated''',
               (uid, book, daily, retention, now, now))
     c.execute('UPDATE next_vocab_plans SET word_minutes=? WHERE user_id=?', (minutes, uid))
+    t = None if old else last_test(c, uid)
+    if t:  # the first plan, after a test: its result, and the words it showed as known skipped unless asked not to
+        c.execute('UPDATE next_vocab_plans SET estimate=?, test_skip=?, skip_rank=?, suggest=COALESCE(suggest, ?) WHERE user_id=?',
+                  (t['estimate'], t['skip_rank'], t['skip_rank'], t['suggest'], uid))
     if data.get('skip_known') is False:
         c.execute('UPDATE next_vocab_plans SET skip_rank=0 WHERE user_id=?', (uid,))
     elif data.get('skip_known') is True:
         c.execute('UPDATE next_vocab_plans SET skip_rank=test_skip WHERE user_id=?', (uid,))
+    drop_skipped(c, uid)
     c.commit()
     return overview(c, uid), 200
 
@@ -1013,9 +1718,11 @@ def score_test(c, uid, data):
     if uid:
         c.execute('UPDATE next_vocab_plans SET estimate=?, skip_rank=?, test_skip=?, suggest=?, updated=? WHERE user_id=?',
                   (estimate, skip_rank, skip_rank, suggest, time.time(), uid))
+        drop_skipped(c, uid)
         c.commit()
         ar = __import__('ability_radar')  # the vocabulary test is the radar's vocabulary assessment
-        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate})
+        # kept with the result: a test taken before any word book is chosen is applied when one is (save_plan)
+        ar.record(c, uid, 'vocab', ar.vocab_index(estimate), {'estimate': estimate, 'skip_rank': skip_rank, 'suggest': suggest})
     return {'estimate': estimate, 'suggest': suggest, 'bands': {k: round(v, 2) for k, v in known.items()}, 'ceiling': ceiling,
             'titles': {**{b['id']: b['title'] for b in registry()}, 'beyond': '超纲难词'},
             'guessing': fa > 0.2, 'skip_rank': skip_rank}, 200
@@ -1039,12 +1746,68 @@ def import_words(c, uid, data):
         words = len(nx.WORD.findall(x))
         hit = nx.lookup(x) if words == 1 else None
         text = hit['word'] if hit and hit['lemma'] == norm else x
-        c.execute('INSERT INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-                  (uid, text, norm, hit['meaning'][:300] if hit else '', '', None, 'word' if words == 1 else 'phrase', now, now, 'new', 'import',
-                   hit['rank'] if hit else None))
-        added += 1
+        n = c.execute('INSERT OR IGNORE INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                      (uid, text, norm, hit['meaning'][:300] if hit else '', '', None, 'word' if words == 1 else 'phrase', now, now, 'new', 'import',
+                       hit['rank'] if hit else None)).rowcount  # added meanwhile by another request: skipped, not a 500
+        added += n; skipped += 1 - n
     c.commit()
     return {'added': added, 'skipped': skipped}, 200
+
+
+def _has_extras(c):
+    return c is not None and bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vocab_extras'").fetchone())
+
+
+def extras(c, uid, norm):
+    """A word's AI 常用搭配和近义词 (word_extras.shown: checked, not taken down), less the ones this learner marked
+    「这条不对」: [{id, kind ('colloc' | 'near'), en, zh, diff}]."""
+    if not _has_extras(c):
+        return []
+    mine = {r[0] for r in c.execute('SELECT extra_id FROM vocab_extras_flags WHERE user_id=?', (uid,))}
+    return [x for x in __import__('word_extras').shown(c, norm) if x['id'] not in mine]
+
+
+def marked_extras(c, uid, norm):
+    """The items of this word the learner marked 「这条不对」 (the word's detail lists them, each with 放回)."""
+    if not _has_extras(c):
+        return []
+    return [dict(zip(('id', 'kind', 'en', 'zh', 'note'), r)) for r in c.execute(
+        'SELECT e.id, e.kind, e.en, e.zh, f.note FROM vocab_extras_flags f JOIN vocab_extras e ON e.id=f.extra_id '
+        'WHERE f.user_id=? AND e.norm=? ORDER BY f.created', (uid, norm))]
+
+
+def _flag_note(v):
+    """A learner's note on 「这条不对」: text only, no control characters, trimmed, 100 at most (B6, 2026-11-26)."""
+    if not isinstance(v, str):
+        return ''
+    return re.sub(r'[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]', '', v).strip()[:100]
+
+
+def flag_extra(c, uid, data):
+    """「这条不对」: hidden for this learner from now on; B6's console counts it (word_extras.reported) for B7's weekly look.
+    Marking it again keeps one row with the latest time and note."""
+    try:
+        xid = int(data.get('id'))
+    except (TypeError, ValueError):
+        return {'error': '参数不正确'}, 400
+    if not _has_extras(c) or not c.execute('SELECT 1 FROM vocab_extras WHERE id=?', (xid,)).fetchone():
+        return {'error': '这一条已经没有了'}, 404
+    c.execute('INSERT INTO vocab_extras_flags(user_id, extra_id, created, note) VALUES(?,?,?,?) '
+              'ON CONFLICT(user_id, extra_id) DO UPDATE SET created=excluded.created, note=excluded.note',
+              (uid, xid, time.time(), _flag_note(data.get('note'))))
+    c.commit()
+    return {'ok': True}, 200
+
+
+def unflag_extra(c, uid, data):
+    """放回: the learner's mark taken back (the row goes, note and all)."""
+    try:
+        xid = int(data.get('id'))
+    except (TypeError, ValueError):
+        return {'error': '参数不正确'}, 400
+    c.execute('DELETE FROM vocab_extras_flags WHERE user_id=? AND extra_id=?', (uid, xid))
+    c.commit()
+    return {'ok': True}, 200
 
 
 def detail(c, uid, cid):
@@ -1052,7 +1815,9 @@ def detail(c, uid, cid):
     if not r:
         return {'error': '记录不存在'}, 404
     hist = [dict(h) for h in c.execute('SELECT rating, created, mode FROM next_reviews WHERE card=? AND user_id=? ORDER BY created', (cid, uid))]
-    return {'card': card_out(r, level=_level(c, uid), rich=True, c=c), 'history': hist, 'retention': _retention(c, uid)}, 200
+    return {'card': card_out(r, level=_level(c, uid), rich=True, c=c), 'history': hist, 'retention': _retention(c, uid),
+            'marked': marked_extras(c, uid, r['norm']) if r['kind'] == 'word' else [],
+            'image_marked': image_marked(c, uid, r['norm']) if r['kind'] in PIC_KINDS else None}, 200
 
 
 # ---------- reading: words before and after ----------
@@ -1103,9 +1868,9 @@ def add_many(c, uid, data):
         if min_rank and (e.get('rank') or 99999) < min_rank:
             skipped += 1
             continue
-        c.execute('INSERT INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-                  (uid, e.get('word', norm), norm, (e.get('meaning') or '')[:300], sentence, pack, 'word', now, now, 'new', 'saved', e.get('rank')))
-        added += 1
+        n = c.execute('INSERT OR IGNORE INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due,state,source,rank) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                      (uid, e.get('word', norm), norm, (e.get('meaning') or '')[:300], sentence, pack, 'word', now, now, 'new', 'saved', e.get('rank'))).rowcount
+        added += n; skipped += 1 - n  # added meanwhile by another request (a double tap): skipped, not a 500
     c.commit()
     return {'added': added, 'skipped': skipped, **counts(c, uid, now)}, 200
 
@@ -1206,13 +1971,259 @@ def record_use(c, uid, uses, now=None):
     c.commit()
 
 
+# ---------- 遇见 (单词一根线; word-thread/b2-design.md 第一节和第七节) ----------
+# A word met outside the cards — heard in 随身听's personal listening text (B7), said in a dialogue (B3) — is noted in
+# next_meets every time; it moves the word's schedule only when it is real evidence that it was recalled, only for a
+# card due today and on time, at most once a day, and never twice running from listening:
+#   heard_ok  the learner ticked 「听懂了」 after hearing it (played at least twice): like 'hard', its difficulty kept
+#   used      said and used right in a dialogue (B3): like 'good', as writing's record_use
+#   misheard  ticked 「没听懂」: due now, nothing else changes (as met_in_reading); a scoring of today is taken back
+#   heard_seen / misused / met: noted only
+# next_reviews gets a row only when the schedule moved (rating 'heard' / 'used', mode listening / speaking /
+# dialog-typed); those rows are not card reviews (CARD_REVIEW): no part of the day's minutes, catch-up or counts.
+
+CARD_REVIEW = "COALESCE(mode,'') NOT IN ('listening','speaking','dialog-typed','mine')"
+MEET_EVENTS = ('heard_ok', 'heard_seen', 'misheard', 'used', 'misused', 'met')
+MEET_LINES = ('words', 'expression', 'listening', 'task')
+MEET_MODES = ('listening', 'speaking', 'dialog-typed', 'writing', 'reading', 'review', 'fast')
+ON_TIME = 1.2  # a card heard more than 1.2 × its interval after its last review is too late for 'hard' to be right
+USED_GAP = 12 * 3600  # as record_use
+HEARD_TIMES = 2  # a target word is in a text 2-3 times: heard at least twice (each played to 60%, listen_mix.heard)
+
+
+def meets_schema(c):
+    # 个人听力稿 (B7's table, word-thread/b7-design.md 4.5; created here because next_meets refers to it and SQLite
+    # will not write a row that refers to a table not there; B7 adds columns with ALTER)
+    c.executescript('''
+CREATE TABLE IF NOT EXISTS next_listen_texts(id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL,
+ level TEXT, topic TEXT, title TEXT, text TEXT, words TEXT NOT NULL DEFAULT '[]', model TEXT, tries INTEGER, checks TEXT,
+ voice TEXT, audio TEXT, status TEXT NOT NULL DEFAULT 'written', created REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS next_listen_texts_user ON next_listen_texts(user_id, day);
+CREATE TABLE IF NOT EXISTS next_meets(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+ line TEXT NOT NULL, kind TEXT NOT NULL, card INTEGER REFERENCES next_cards(id) ON DELETE CASCADE, key TEXT,
+ event TEXT NOT NULL, mode TEXT, job INTEGER REFERENCES lab_jobs(id) ON DELETE CASCADE,
+ lesson TEXT REFERENCES next_listen_texts(id) ON DELETE CASCADE, counted INTEGER NOT NULL DEFAULT 0, src TEXT,
+ prior TEXT, at REAL NOT NULL, UNIQUE(user_id, card, event, src));
+CREATE INDEX IF NOT EXISTS next_meets_user ON next_meets(user_id, at);
+CREATE INDEX IF NOT EXISTS next_meets_card ON next_meets(card);''')
+
+
+def listen_scoring():
+    """'hard': 听懂了 moves the schedule; 'log': noted only. FLOW_ENCOUNTER_LISTEN on the server; the 内测版 only by
+    default (b2-design.md 1.5: the console's check may turn it to log)."""
+    v = os.getenv('FLOW_ENCOUNTER_LISTEN', '').strip().lower()
+    if v in ('hard', 'log'):
+        return v
+    return 'hard' if os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta' else 'log'
+
+
+def _due_today(r, now):
+    return r['state'] == 'review' and (r['due'] or 0) < _day_start(now) + fsrs.DAY
+
+
+def _on_time(r, now):
+    return bool(r['last'] and r['interval']) and (now - r['last']) / fsrs.DAY <= ON_TIME * r['interval']
+
+
+def _moved_today(r, now):
+    return bool(r['last']) and r['last'] >= _day_start(now)
+
+
+def _last_from_listening(c, uid, r):
+    """The card's last move came from listening: its latest next_reviews row (kept as long as the account; next_meets
+    goes at 180 days) is a 'heard' one."""
+    m = c.execute('SELECT rating FROM next_reviews WHERE user_id=? AND card=? ORDER BY created DESC, id DESC LIMIT 1', (uid, r['id'])).fetchone()
+    return bool(m) and m['rating'] == 'heard'
+
+
+def _share_ids(c, uid, now):
+    """The cards a listening text or a dialogue may score today: None (any) without a cap; else the reviews today's cap
+    holds (share()'s due, most at risk first, as the review page takes them) and none while catching up after a break:
+    the rest wait for the cards, not for a listening text."""
+    p = plan(c, uid)
+    cap = word_cap(c, uid, now, p) if p else None
+    if cap is None:
+        return None
+    s = share(c, uid, now, cap, p)
+    if s['catch_up']:
+        return set()
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND known=0 AND state!='new' AND " + WORDS + ' AND ' + DUE_TODAY,
+                     (uid, _day_start(now) + fsrs.DAY, now)).fetchall()
+    rows.sort(key=lambda x: (recall_now(x, now) or 0.0, x['id']))
+    return {x['id'] for x in rows[:s['due']]}
+
+
+def _in_share(c, uid, r, now):
+    ids = _share_ids(c, uid, now)
+    return ids is None or r['id'] in ids
+
+
+def due_for_encounter(c, uid, n=8, now=None):
+    """Words for a personal listening text (B7) or a dialogue (B3): [{card, text, meaning, kind}], at most n, the
+    least likely to be recalled first — word cards in review, due today and on time, not moved today, within today's
+    share. Only these can be scored when met (encounter); the text records them by card id, never by spelling."""
+    now = now or time.time()
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND known=0 AND kind='word' AND state='review' AND due<? AND " + WORDS,
+                     (uid, _day_start(now) + fsrs.DAY)).fetchall()
+    rows = [r for r in rows if _on_time(r, now) and not _moved_today(r, now)]
+    rows.sort(key=lambda x: (recall_now(x, now) or 0.0, x['id']))
+    ids = _share_ids(c, uid, now) if rows else None
+    rows = [r for r in rows if ids is None or r['id'] in ids][:max(0, int(n))]
+    return [{'card': r['id'], 'text': r['text'], 'meaning': brief_meaning(r['meaning']), 'kind': r['kind']} for r in rows]
+
+
+def _take_back(c, uid, card, since):
+    """A scoring from listening or a dialogue today, then evidence against it (没听懂, a card answered 'again'): the
+    card as it was, its next_reviews row gone, the note kept as not counted (b2-design.md 7.1 第 6 条)."""
+    for m in c.execute('SELECT * FROM next_meets WHERE user_id=? AND card=? AND counted=1 AND at>=? ORDER BY at DESC, id DESC',
+                       (uid, card, since)).fetchall():
+        try:
+            prior = json.loads(m['prior'] or 'null')
+        except ValueError:
+            prior = None
+        now_last = c.execute('SELECT last FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+        moved = not now_last or abs((now_last[0] or 0) - (m['at'] or 0)) > 1e-6  # answered on the cards since: that stands
+        if not moved and isinstance(prior, dict) and all(k in prior for k in UNDO_FIELDS):
+            c.execute('UPDATE next_cards SET ' + ', '.join(f'{k}=?' for k in UNDO_FIELDS) + ' WHERE id=? AND user_id=?',
+                      (*[prior[k] for k in UNDO_FIELDS], card, uid))
+        c.execute("DELETE FROM next_reviews WHERE user_id=? AND card=? AND created=? AND mode IN ('listening','speaking','dialog-typed')",
+                  (uid, card, m['at']))
+        c.execute('UPDATE next_meets SET counted=0, prior=NULL WHERE id=?', (m['id'],))
+
+
+def encounter(c, uid, card, event, now=None, src=None, mode=None, line=None, job=None, lesson=None, commit=True):
+    """Note one meeting of a word card (next_meets) and move its schedule when it counts (see above). The same
+    (card, event, src) again is noted once and counted once. {event, changed} — changed: the schedule moved; None
+    when there is no such card of this learner's or the event is not one of MEET_EVENTS."""
+    now = now or time.time()
+    if event not in MEET_EVENTS:
+        return None
+    r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+    if not r:
+        return None
+    mode = mode if mode in MEET_MODES else ('listening' if event in ('heard_ok', 'heard_seen', 'misheard') else 'speaking')
+    line = line if line in MEET_LINES else ('listening' if mode == 'listening' else 'words')
+    ins = c.execute('INSERT OR IGNORE INTO next_meets(user_id,line,kind,card,event,mode,job,lesson,counted,src,at) VALUES(?,?,?,?,?,?,?,?,0,?,?)',
+                    (uid, line, r['kind'], r['id'], event, mode, job, lesson, src, now))
+    if ins.rowcount != 1:
+        return {'event': event, 'changed': False}
+    mid, changed = ins.lastrowid, False
+    if event == 'misheard':
+        _take_back(c, uid, r['id'], _day_start(now))
+        r = c.execute('SELECT * FROM next_cards WHERE id=?', (r['id'],)).fetchone()
+        if r['state'] != 'new' and not r['known'] and (r['due'] or 0) > now:
+            c.execute('UPDATE next_cards SET due=? WHERE id=?', (now, r['id']))
+    elif event in ('heard_ok', 'used') and r['kind'] == 'word' and not r['known'] and _due_today(r, now) and not _moved_today(r, now):
+        if event == 'heard_ok':
+            ok = listen_scoring() == 'hard' and _on_time(r, now) and not _last_from_listening(c, uid, r) and _in_share(c, uid, r, now)
+            grade, rating = 'hard', 'heard'
+        else:
+            ok = now - (r['last'] or 0) > USED_GAP
+            grade, rating = 'good', 'used'
+        if ok:
+            n = fsrs.review(dict(r), grade, now, _retention(c, uid))
+            if grade == 'hard':
+                n['difficulty'] = r['difficulty']  # 7.1 第 2 条: a weak sign; harder cards would make every later gap shorter
+            c.execute('UPDATE next_cards SET state=?, step=?, stability=?, difficulty=?, last=?, due=?, lapses=?, interval=?, reps=reps+1 WHERE id=?',
+                      (n['state'], n['step'], n['stability'], n['difficulty'], n['last'], n['due'], n['lapses'], n['interval'], r['id']))
+            c.execute('INSERT INTO next_reviews(user_id,card,rating,created,mode,elapsed,stability) VALUES(?,?,?,?,?,?,?)',
+                      (uid, r['id'], rating, now, mode, (now - r['last']) / fsrs.DAY if r['last'] else None, n['stability']))
+            c.execute('UPDATE next_meets SET counted=1, prior=? WHERE id=?', (json.dumps({k: r[k] for k in UNDO_FIELDS}), mid))
+            changed = True
+    if commit:
+        c.commit()
+    return {'event': event, 'changed': changed}
+
+
+def drop_meets(c, uid, cards):
+    """The notes of cards being deleted (not left to the connection's foreign keys: the codebase's rule)."""
+    ids = [int(x) for x in cards]
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        c.execute('DELETE FROM next_meets WHERE user_id=? AND card IN (%s)' % ','.join('?' * len(part)), (uid, *part))
+
+
+def meets_prune(c, now=None):
+    """Once a day (ai_routes.tick): notes older than ai_quota.JOB_KEEP_DAYS go (D2); the levels they built stay."""
+    days = getattr(__import__('ai_quota'), 'JOB_KEEP_DAYS', 180)
+    n = c.execute('DELETE FROM next_meets WHERE at<?', ((now or time.time()) - days * 86400,)).rowcount
+    c.commit()
+    return n
+
+
+def words_check(c, uid, data, now=None):
+    """POST /api/next/listen/words-check {lesson, ok: [card], missed: [card]} after a personal listening text: ok the
+    words ticked 「听懂了」, missed 「没听懂」, the rest neither. Only the text's own words (B7's next_listen_texts.words),
+    each card once; 听懂了 on a word played fewer than HEARD_TIMES times (next_heard) is noted as heard_seen.
+    {words: [{card, event, changed}]}; 404 when the text is not this learner's. No AI."""
+    now = now or time.time()
+    lesson, ok, missed = data.get('lesson'), data.get('ok', []), data.get('missed', [])
+    if not isinstance(lesson, str) or not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', lesson):
+        return {'error': '记录格式不正确'}, 400
+    if not all(isinstance(x, list) and len(x) <= 50 and all(type(i) is int and 0 < i < 2 ** 62 for i in x) for x in (ok, missed)):
+        return {'error': '记录格式不正确'}, 400
+    t = c.execute('SELECT words, day FROM next_listen_texts WHERE id=? AND user_id=?', (lesson, uid)).fetchone()
+    if not t:
+        return {'error': '没有这篇听力'}, 404
+    today = nx._day(now)
+    if t['day'] not in (today, nx._day(now - fsrs.DAY)):  # yesterday's too: heard late at night, ticked after midnight
+        return {'error': '这篇听力已经过期了'}, 409
+    try:
+        words = json.loads(t['words'] or '[]')
+    except ValueError:
+        words = []
+    cards = [w.get('card') for w in words if isinstance(w, dict) and type(w.get('card')) is int]
+    plays = {int(r[0]): r[1] for r in c.execute("SELECT ref, SUM(count) FROM next_heard WHERE user_id=? AND lesson=? AND kind='words' AND day=? GROUP BY ref",
+                                                (uid, lesson, today)) if str(r[0]).isdigit()} if _has_table(c, 'next_heard') else {}
+    out, src = [], 'lesson:' + lesson
+    for card in dict.fromkeys(cards):
+        if card in missed:
+            event = 'misheard'
+        elif card in ok and plays.get(card, 0) >= HEARD_TIMES:
+            event = 'heard_ok'
+        else:
+            event = 'heard_seen'
+        res = encounter(c, uid, card, event, now, src=src, mode='listening', line='listening', lesson=lesson, commit=False)
+        if res:
+            out.append({'card': card, **res})
+    c.commit()
+    return {'words': out}, 200
+
+
+def _has_table(c, name):
+    return bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
+
+
 # ---------- reminders ----------
 
-def reminder(c, uid):
-    r = c.execute('SELECT enabled, hour, last_sent FROM next_reminders WHERE user_id=?', (uid,)).fetchone()
+def reminder(c, uid, now=None):
+    """The reminder: every day at hour (enabled: by mail), and once (这次什么时候复习): the next one only, at a time
+    the learner chose for today or tomorrow, a timestamp, or None."""
+    now = now or time.time()
+    r = c.execute('SELECT enabled, hour, last_sent, once_at FROM next_reminders WHERE user_id=?', (uid,)).fetchone()
     cols = {x[1] for x in c.execute('PRAGMA table_info(users)')}
     email = c.execute('SELECT email FROM users WHERE id=?', (uid,)).fetchone() if 'email' in cols else None
-    return {'enabled': bool(r and r['enabled']), 'hour': r['hour'] if r else 20, 'has_email': bool(email and email[0])}
+    once = r['once_at'] if r and r['once_at'] and r['once_at'] > now else None
+    return {'enabled': bool(r and r['enabled']), 'hour': r['hour'] if r else 20, 'has_email': bool(email and email[0]), 'once': once}
+
+
+ONCE_AHEAD = (5 * 60, 2 * fsrs.DAY)  # 这次什么时候复习: from 5 minutes to 2 days ahead (today or tomorrow)
+
+
+def set_once(c, uid, data, now=None):
+    """这次什么时候复习 (a trial student, 2026-11-25: not everyone is free at the same hour every day): the next reminder
+    at a time the learner chose (at: seconds; None clears it). It replaces the daily one until then; the mail goes at
+    that time if there are words to review and none went that day; then the reminder is back to every day at its hour."""
+    now = now or time.time()
+    at = data.get('at')
+    if at is not None:
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or not now + ONCE_AHEAD[0] - 60 <= at <= now + ONCE_AHEAD[1]:
+            return {'error': '请选今天或明天的一个时间'}, 400
+        at = float(int(at // 60 * 60))  # to the minute
+    c.execute('INSERT INTO next_reminders(user_id,enabled,hour,updated,once_at) VALUES(?,0,20,?,?) '
+              'ON CONFLICT(user_id) DO UPDATE SET once_at=excluded.once_at, updated=excluded.updated', (uid, now, at))
+    c.commit()
+    return reminder(c, uid, now), 200
 
 
 def set_reminder(c, uid, data):
@@ -1241,14 +2252,43 @@ def send_reminders(c, now=None, send=None):
         from account_service import mail as send
     if 'email' not in {x[1] for x in c.execute('PRAGMA table_info(users)')}:
         return 0
+    # 这次什么时候复习: a time the learner chose comes instead of the daily hour until then; at that time the mail goes
+    # (if there are words, and none went that day), and the time is cleared; long past (the server was down): cleared only
+    paused = ' AND u.storage_no IS NULL' if 'storage_no' in {x[1] for x in c.execute('PRAGMA table_info(users)')} else ''  # no mail to a paused account (privacy_service)
+    once = c.execute("SELECT r.user_id, u.email, u.username, r.last_sent, r.once_at FROM next_reminders r JOIN users u ON u.id=r.user_id "
+                     "WHERE r.once_at IS NOT NULL AND r.once_at<=?" + paused, (now,)).fetchall()
+    for r in once:
+        c.execute('UPDATE next_reminders SET once_at=NULL WHERE user_id=?', (r['user_id'],))
+    c.commit()
+    once = [r for r in once if r['email'] and now - r['once_at'] < 2 * 3600 and (r['last_sent'] or '') < today]
     rows = c.execute("SELECT r.user_id, u.email, u.username FROM next_reminders r JOIN users u ON u.id=r.user_id "
-                     "WHERE r.enabled=1 AND r.hour=? AND (r.last_sent IS NULL OR r.last_sent<?) AND u.email IS NOT NULL AND u.email!=''",
+                     "WHERE r.enabled=1 AND r.hour=? AND (r.last_sent IS NULL OR r.last_sent<?) AND r.once_at IS NULL AND u.email IS NOT NULL AND u.email!=''" + paused,
                      (local.hour, today)).fetchall()
     sent = 0
     weekly = __import__('progress_service').mailed_today
-    for r in rows:
+    chosen = {r['user_id'] for r in once}
+    for r in once + [x for x in rows if x['user_id'] not in chosen]:
+        if nx.phase1() and r['user_id'] not in chosen:  # 提醒统一 (第一期 1e): the day's reminder says today's plan
+            c.execute('UPDATE next_reminders SET last_sent=? WHERE user_id=?', (today, r['user_id'])); c.commit()
+            try:
+                got = plan_mail(c, r['user_id'], now)
+            except Exception as exc:  # one learner's plan must not stop the others' mail
+                print('plan reminder failed:', type(exc).__name__, flush=True); continue
+            if not got or weekly(c, r['user_id'], now):
+                continue
+            subject, lines, url = got
+            text, page = mail_layout.message([f"{r['username']}，你好：", *lines], button=('打开今天的计划', f'{origin}/?from=remind&k=plan{url}'),
+                                             foot=[('什么时候提醒、要不要邮件，在「我的 → 提醒和每周邮件」里改', f'{origin}/#/me')])
+            try:
+                send(r['email'], subject, text, html=page); sent += 1
+                c.execute('UPDATE next_reminders SET last_mailed=? WHERE user_id=?', (today, r['user_id'])); c.commit()
+            except Exception:
+                pass
+            continue
         introduce(c, r['user_id'], now)
         n = counts(c, r['user_id'], now)
+        if r['user_id'] in chosen and not n['due'] and not n['new']:
+            continue  # nothing to review at the chosen time: the day's own hour may still find some
         c.execute('UPDATE next_reminders SET last_sent=? WHERE user_id=?', (today, r['user_id']))
         c.commit()
         if not n['due'] and not n['new'] or weekly(c, r['user_id'], now):  # Sunday evening: the weekly mail said it already
@@ -1261,25 +2301,137 @@ def send_reminders(c, now=None, send=None):
             say = (f"今天有 {n['due']} 个单词该复习了" + (f"，还有 {n['new']} 个新词" if n['new'] else '') +
                    f"，大约 {n['minutes']} 分钟。记忆曲线到点了，现在复习效果最好。")
             subject = f"语流 · 今天有 {n['due'] + n['new']} 个单词等你"
+        # 其他复习 (练习 → 复习) is counted apart; a line in the same mail when some are due, never a mail of its own
+        od = other_counts(c, r['user_id'], now)['due']
+        if od:
+            say += f"另有 {od} 道错题和句型到期，在「练习 → 复习」里。"
         # the one look of every mail 语流 sends (mail_layout, 「A 简洁卡片」): plain text and HTML with the same words
-        text, page = mail_layout.message([f"{r['username']}，你好：", say], button=('去复习', f'{origin}/#/review'),
+        # ?from=remind&k=…: the visits a reminder brought back are counted per day and kind, no one's name (语流 B1 / B6)
+        k = 'once' if r['user_id'] in chosen else 'review'
+        text, page = mail_layout.message([f"{r['username']}，你好：", say], button=('去复习', f'{origin}/?from=remind&k={k}#/review'),
                                          foot=[('不想再收到提醒，可以在「单词 → 调整计划」里关掉', f'{origin}/#/vocab/plan')])
         try:
             send(r['email'], subject, text, html=page)
             sent += 1
+            # one date, overwritten: whether a reminder went that day, for the day's counts of who came back (语流 B1)
+            c.execute('UPDATE next_reminders SET last_mailed=? WHERE user_id=?', (today, r['user_id'])); c.commit()
         except Exception:
             pass  # a mail outage must not stop the loop; tomorrow is another try
     return sent
 
 
-def ics(hour, kind='vocab', minutes=10):
+# ---------- 提醒统一 (路径 × 场景 第一期 1e, the 内测版 only: nx.phase1; shared notes scenes/b5-reminders.md) ----------
+# One place for the reminder: when the learner usually studies (a part of the day, Beijing time: [from, to) and the hour
+# it starts at), where they are then, the mail, the calendar and the app's own notification. What it says is today's
+# plan, not only the words; in the part of the day of a learner who is out then, 今日 opens on 随身听 (scene_default).
+SLOTS = {'morning': (6, 10, 7), 'noon': (11, 14, 12), 'evening': (17, 21, 19), 'night': (21, 24, 22)}
+PLACES = ('walk', 'desk')
+QUIET_DAYS = 3  # this many days without study: once a week only (the weekday last studied), and no pressing words
+
+
+def _remind_row(c, uid):
+    return c.execute('SELECT slot, place, hour, enabled, updated FROM next_reminders WHERE user_id=?', (uid,)).fetchone()
+
+
+def scene_default(c, uid, now=None):
+    """'listen' in the learner's own part of the day when they said they are out then; None otherwise (B1's 2c)."""
+    r = _remind_row(c, uid)
+    if not r or r['place'] != 'walk' or r['slot'] not in SLOTS:
+        return None
+    a, b, _ = SLOTS[r['slot']]
+    return 'listen' if a <= datetime.datetime.fromtimestamp(now or time.time(), nx.TZ).hour < b else None
+
+
+def remind_today(c, uid, now=None, home=None):
+    """What a reminder would say now: {title, body, url} from today's plan, None when its 必做 are all done."""
+    home = home or nx.home(c, uid)
+    plan = home.get('path') or {}
+    left = [s for s in plan.get('steps') or [] if s.get('group') == 'must' and not s.get('done')]
+    if not left:
+        return None
+    r = _remind_row(c, uid)
+    walk = bool(r and r['place'] == 'walk')
+    mins = plan.get('left_minutes') or sum(s.get('minutes') or 0 for s in left)
+    names = [s['title'].split(' · ')[0] for s in left]
+    ear = [s for s in left if s.get('listen') is not None]
+    if walk and ear:  # the minutes of what can be heard only
+        return {'title': f"语流 · 路上听一听，约 {sum(s.get('minutes') or 0 for s in ear) or mins} 分钟",
+                'body': '今天能听的：' + '、'.join(s['title'].split(' · ')[0] for s in ear[:3]) + '。', 'url': '#/walk'}
+    return {'title': f'语流 · 今天的计划，约 {mins} 分钟', 'body': f'还有 {len(left)} 项：' + '、'.join(names[:3]) + ('等' if len(names) > 3 else '') + '。', 'url': '#/'}
+
+
+def remind(c, uid, now=None):
+    """我的 → 提醒 (one screen) and the apps' notification: the settings and what a reminder says now."""
+    if not nx.phase1():
+        return nx.PHASE1_OFF
+    base, r = reminder(c, uid, now), _remind_row(c, uid)
+    return {'slot': r['slot'] if r else None, 'place': r['place'] if r else None, 'hour': base['hour'], 'mail': base['enabled'],
+            'has_email': base['has_email'], 'once': base['once'], 'slots': {k: list(v) for k, v in SLOTS.items()},
+            'today': remind_today(c, uid, now)}, 200
+
+
+def set_remind(c, uid, data, now=None):
+    """{slot, hour, place, mail}: each only when sent. A part of the day sets the hour to its own (SLOTS) unless an hour in
+    it is sent too; 不用提醒 ('off') turns the mail off."""
+    if not nx.phase1():
+        return nx.PHASE1_OFF
+    now = now or time.time()
+    r = _remind_row(c, uid)
+    slot = data['slot'] if 'slot' in data else (r['slot'] if r else None)
+    place = data['place'] if 'place' in data else (r['place'] if r else None)
+    if slot is not None and not isinstance(slot, str) or place is not None and not isinstance(place, str):
+        return {'error': '提醒的时段或地点不正确'}, 400
+    hour = data['hour'] if 'hour' in data else (r['hour'] if r else 20)
+    if 'hour' not in data and slot in SLOTS and ('slot' in data or not SLOTS[slot][0] <= hour < SLOTS[slot][1]):
+        hour = SLOTS[slot][2]  # a new part of the day, or an hour set elsewhere (单词 → 调整计划) outside it: the part's own
+    mail = bool(data['mail']) if 'mail' in data else bool(r and r['enabled'])
+    if slot is not None and slot != 'off' and slot not in SLOTS or place is not None and place not in PLACES:
+        return {'error': '提醒的时段或地点不正确'}, 400
+    if isinstance(hour, bool) or hour not in REMIND_HOURS or slot in SLOTS and not SLOTS[slot][0] <= hour < SLOTS[slot][1]:
+        return {'error': '提醒时间不正确'}, 400
+    if slot == 'off':
+        mail = False
+    if mail and not reminder(c, uid)['has_email']:
+        return {'error': '先在账号设置里绑定邮箱，才能收到提醒邮件；也可以用「加到手机日历」'}, 400
+    c.execute('INSERT INTO next_reminders(user_id,enabled,hour,updated,slot,place) VALUES(?,?,?,?,?,?) '
+              'ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled, hour=excluded.hour, updated=excluded.updated, '
+              'slot=excluded.slot, place=excluded.place', (uid, int(mail), hour, now, slot, place))
+    c.commit()
+    return remind(c, uid, now)
+
+
+def plan_mail(c, uid, now):
+    """The 内测版's daily mail: today's plan (remind_today), or None: nothing left today, 不用提醒, or a quiet spell
+    (QUIET_DAYS without study) on a day other than the weekday last studied. Returns (subject, lines, url)."""
+    r = _remind_row(c, uid)
+    if r and r['slot'] == 'off':
+        return None
+    today = datetime.datetime.fromtimestamp(now, nx.TZ).date()
+    days = __import__('progress_service').study_days(c, uid)
+    # the last day studied; never yet: the day the reminder was set (a quiet spell counts from there too)
+    last = max(days) if days else (datetime.datetime.fromtimestamp(r['updated'], nx.TZ).date() if r else today)
+    quiet = (today - last).days >= QUIET_DAYS
+    if quiet and today.weekday() != last.weekday():
+        return None
+    t = remind_today(c, uid, now)
+    if not t:
+        return None
+    if quiet:  # no pressing: what is there, when they like
+        return '语流 · 想回来的时候，从这里开始', ['好久不见。今天的计划已经排好了，不用补以前的，从第一项开始就行。', t['body']], t['url']
+    return t['title'], [t['body'] + ('路上听完，回到桌前再做剩下的。' if t['url'] == '#/walk' else '做完一项打一个勾，今天就算学过。')], t['url']
+
+
+def ics(hour, kind='vocab', minutes=10, at=None):
     """A daily calendar event as a reminder that works on any phone, with no app or email needed.
-    kind 'vocab' is the word review alone; 'plan' is the whole daily plan (words, today's material, grammar re-checks)."""
+    kind 'vocab' is the word review alone; 'plan' is the whole daily plan (words, today's material, grammar re-checks).
+    at (seconds, 这次什么时候复习): one event at that time instead, the daily one unchanged."""
     import os
     hour = hour if hour in REMIND_HOURS else 20
-    minutes = minutes if minutes in (5, 10, 15, 20, 30) else 10
+    minutes = minutes if minutes in nx.MINUTES else 10  # every 每天学习时长 of 我的 (语流 20: 45 and 60 came out as 10)
     origin = os.getenv('FLOW_PUBLIC_URL', 'https://flowlang.cn').rstrip('/')
     start = datetime.datetime.now(nx.TZ).replace(hour=hour, minute=0, second=0, microsecond=0)
+    if at:
+        start = datetime.datetime.fromtimestamp(at, nx.TZ)
     utc = start.astimezone(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     if kind == 'plan':
@@ -1288,8 +2440,10 @@ def ics(hour, kind='vocab', minutes=10):
     else:
         uid, length, summary, url = f'flow-vocab-{hour}', 10, '语流：背单词（约 10 分钟）', f'{origin}/#/review'
         desc, alarm = f'按遗忘曲线复习今天到期的单词：{url}', '语流：该复习单词了'
+    if at:  # one event: its own UID, no repeat
+        uid, summary = f'flow-vocab-once-{int(at)}', '语流：复习单词（约 10 分钟）'
     lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Flow//daily reminder//ZH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
-             f'UID:{uid}@flow', f'DTSTAMP:{stamp}', f'DTSTART:{utc}', f'DURATION:PT{length}M', 'RRULE:FREQ=DAILY',
+             f'UID:{uid}@flow', f'DTSTAMP:{stamp}', f'DTSTART:{utc}', f'DURATION:PT{length}M', *([] if at else ['RRULE:FREQ=DAILY']),
              f'SUMMARY:{summary}', f'URL:{url}', f'DESCRIPTION:{desc}',
              'BEGIN:VALARM', 'ACTION:DISPLAY', f'DESCRIPTION:{alarm}', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR']
     return '\r\n'.join(_fold(x) for x in lines) + '\r\n'
@@ -1319,7 +2473,7 @@ def get(c, uid, path, q):
     if path == '/api/next/vocab/card':
         return detail(c, uid, int(one('id', '0') or 0))
     if path == '/api/next/review':
-        return queue(c, uid, more=one('more') == '1'), 200
+        return queue(c, uid, more=one('more') == '1', part='other' if one('part') == 'other' else 'words'), 200
     return None
 
 
@@ -1338,10 +2492,22 @@ def post(c, uid, path, data):
         return ai_examples(c, uid, data)
     if path == '/api/next/vocab/reminder':
         return set_reminder(c, uid, data)
+    if path == '/api/next/vocab/reminder/once':
+        return set_once(c, uid, data)
+    if path == '/api/next/remind':  # 提醒统一 (第一期 1e, the 内测版 only)
+        return set_remind(c, uid, data)
     if path == '/api/next/vocab/import':
         return import_words(c, uid, data)
     if path == '/api/next/vocab/known':
         return set_known(c, uid, data)
+    if path == '/api/next/vocab/extra-flag':
+        return flag_extra(c, uid, data)
+    if path == '/api/next/vocab/extra-unflag':
+        return unflag_extra(c, uid, data)
+    if path == '/api/next/vocab/image-flag':
+        return flag_image(c, uid, data)
+    if path == '/api/next/vocab/image-unflag':
+        return unflag_image(c, uid, data)
     if path == '/api/next/vocab/more':
         return more_new(c, uid, data)
     if path == '/api/next/review':

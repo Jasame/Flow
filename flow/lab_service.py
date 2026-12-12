@@ -6,7 +6,7 @@ from content_v09 import THEMES
 from content_v50 import all_materials
 import corpus_service as corpus
 from audio_validation import validate_audio
-from chat_service import request_model,remaining,reserve
+from chat_service import request_model,remaining,reserve,refusal
 from vertex_auth import ai_enabled
 SKILLS=('listening','speaking','reading','writing')
 LEVELS=('A2','B1','B2');TTL=120
@@ -23,6 +23,9 @@ def schema(c):
  for pack in all_materials():
   c.execute('INSERT OR IGNORE INTO lab_packs VALUES(?,NULL,?,?,?)',(pack['id'],'original',json.dumps(pack,ensure_ascii=False),time.time()))
  if 'request_hash' not in {r[1] for r in c.execute('PRAGMA table_info(lab_work)')}:c.execute('ALTER TABLE lab_work ADD COLUMN request_hash TEXT')
+ # 练习记录 二期: what the learner typed (essay, typed retelling, translation, rewrite; history_service.keep_answer).
+ # It lives and goes with the result: 180 days (ai_quota.prune), deleting the record, deleting the account, the export.
+ if 'answer' not in {r[1] for r in c.execute('PRAGMA table_info(lab_jobs)')}:c.execute('ALTER TABLE lab_jobs ADD COLUMN answer TEXT')
  c.execute("INSERT OR IGNORE INTO migrations VALUES('0.6')")
  corpus.schema(c)
  c.execute('CREATE TABLE IF NOT EXISTS draft_versions(user_id INTEGER,pack TEXT,skill TEXT,revision INTEGER,PRIMARY KEY(user_id,pack,skill))')
@@ -102,7 +105,15 @@ def pack_for(c,uid,id):
 def public_pack(pack):
  out=dict(pack);out['questions']=[{'prompt':q['prompt'],'options':q['options']} for q in pack['questions']];out['sentences']=sentences(pack['body']);return out
 
-def sentences(body):return [s.strip() for s in re.split(r'(?<=[.!?])\s+',body) if s.strip()]
+def sentences(body):
+ """The text's sentences as every page shows them and the narration is recorded (next_service.sentences: no break
+ after Mr. or e.g., a break after a quotation's closing mark)."""
+ return __import__('next_service').sentences(body)
+def dictation_sentences(body):
+ """The split a pack's dictation_index was written and checked against (a break after every . ! ? and a space):
+ kept for that index only, so a built-in pack's dictation line stays the line it was (test_lab.SplitTests)."""
+ return [s.strip() for s in re.split(r'(?<=[.!?])\s+',body) if s.strip()]
+def dictation_line(pack):return dictation_sentences(pack['body'])[pack['dictation_index']]
 def fingerprint(obj):return hashlib.sha256(json.dumps(obj,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 def validate_pack(raw):
@@ -112,7 +123,7 @@ def validate_pack(raw):
  qs=raw.get('questions');words=raw.get('vocabulary');parts=sentences(raw['body'])
  if not 3<=len(parts)<=30 or not isinstance(qs,list) or not 2<=len(qs)<=4 or not isinstance(words,list) or not 1<=len(words)<=5:raise ValueError('材料结构不完整')
  di=raw.get('dictation_index')
- if type(di)!=int or not 0<=di<len(parts):raise ValueError('听写句子序号无效')
+ if type(di)!=int or not 0<=di<len(dictation_sentences(raw['body'])):raise ValueError('听写句子序号无效')
  for q in qs:
   if not isinstance(q,dict):raise ValueError('阅读题格式不正确')
   q['prompt']=text(q.get('prompt'),maximum=300);q['evidence']=text(q.get('evidence'),maximum=800)
@@ -138,7 +149,7 @@ def validate_feedback(raw,audio=False):
 def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False):
  """Reserve a shared daily call before releasing the write lock for the network.
  mark_replay: a retry of a finished request says so ('replayed'), so the caller can skip its side effects."""
- identifier(rid);fp=fingerprint(spec);now=time.time();c.execute('BEGIN IMMEDIATE')
+ identifier(rid);fp=fingerprint(__import__('ai_lang').spec(spec));now=time.time();c.execute('BEGIN IMMEDIATE')  # an English page's request is another request (ai_lang)
  old=c.execute('SELECT * FROM lab_jobs WHERE user_id=? AND request_id=?',(uid,rid)).fetchone()
  if old:
   if old['fingerprint']!=fp or old['kind']!=kind:c.rollback();return {'error':'请求标识已用于其他内容'},409
@@ -147,8 +158,8 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False):
   if old['status']=='pending' and old['updated']>now-TTL:c.rollback();return {'error':'正在处理，请稍候再刷新记录'},409
  if not ai_enabled():c.rollback();return {'error':'AI 暂未开启，请先使用内置材料训练'},503
  if c.execute("SELECT 1 FROM lab_jobs WHERE user_id=? AND status='pending' AND updated>? AND request_id!=?",(uid,now-TTL,rid)).fetchone() or c.execute("SELECT 1 FROM chat_turns WHERE user_id=? AND status='pending' AND updated>?",(uid,now-TTL)).fetchone():c.rollback();return {'error':'已有 AI 请求正在处理，请稍候'},409
- problem=reserve(c,uid)
- if problem:c.rollback();return {'error':problem,'remaining':remaining(c,uid)},429
+ problem=reserve(c,uid,kind)
+ if problem:c.rollback();return refusal(problem,c,uid),429
  if old:c.execute("UPDATE lab_jobs SET status='pending',error='',updated=? WHERE id=?",(now,old['id']))
  else:c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,created,updated) VALUES(?,?,?,?,?,?,'pending',?,?)",(uid,rid,kind,pack,skill,fp,now,now))
  lease=ai_jobs.reserve(c,'lab_jobs',uid,rid);c.commit()
@@ -162,7 +173,7 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False):
     with (__import__('chat_service').main_only() if n==2 else contextlib.nullcontext()):reply,reason=invoke()
     try:
      if reason in ('length','max_tokens','content_filter'):raise Shape('truncated')
-     result=convert(parse(reply));break
+     result=__import__('ai_lang').mark(convert(parse(reply)));break  # an English page's result says 'lang': 'en' (「看中文」)
     except ValueError as exc:  # only a shape is asked for again; a converter's own content check (仿写: another sentence) stands
      shape=isinstance(exc,Shape)
      ai_routes.mark_shape(exc.code if shape else 'content')
@@ -174,16 +185,17 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False):
  except Exception as exc:
   status=502
   error='AI 暂时无法完成这次任务，草稿还在，稍后再试一次。';refund=True
-  if isinstance(exc,__import__('vertex_auth').AIConfigurationError):status=503;error='AI 配置或依赖不完整，请管理员检查模型、接口地址与凭据；反复重试无法修复配置。'
+  learner='这项 AI 功能这会儿用不了，草稿还在，稍后再试一次。'  # what a learner reads when a service is refused or missing; the cause goes to the log
+  if isinstance(exc,__import__('vertex_auth').AIConfigurationError):status=503;error=learner;print('run_job: %s no AI service configured' % kind,file=__import__('sys').stderr,flush=True)
   elif isinstance(exc,ValueError):error='AI 这次的回答不完整，没有保存。请再试一次。';refund=False  # the model ran: it counts
   elif isinstance(exc,(TimeoutError,socket.timeout)):status=504;error='AI 响应超时，草稿还在，稍后再试一次。'
   elif isinstance(exc,urllib.error.HTTPError):
    if exc.code in (400,413):error='模型或网关不支持此请求，请检查模型配置与音频大小。'
-   elif exc.code in (401,403):error='AI 服务认证或访问权限异常，请联系管理员检查网关密钥、Google 权限和访问限制。'
+   elif exc.code in (401,403):error=learner;print('run_job: %s refused by the gateway (HTTP %d)' % (kind,exc.code),file=__import__('sys').stderr,flush=True)
    elif exc.code==429:status=429;error='AI 服务这会儿太忙，请稍后再试；草稿还在。'
    elif exc.code==503:status=503;error='AI 服务暂时繁忙，请稍后重试或先练习内置材料。'
   c.execute("UPDATE lab_jobs SET status='failed',error=?,updated=? WHERE user_id=? AND request_id=? AND lease=?",(error,time.time(),uid,rid,lease))
-  if refund:c.execute('UPDATE ai_usage SET count=MAX(0,count-1) WHERE user_id=? AND day=?',(uid,time.strftime('%Y-%m-%d',time.gmtime())))  # no answer, no charge
+  if refund:__import__('ai_quota').give_back(c,uid,kind)  # no answer, no charge (the total and the task's part)
   c.commit()
   return {'error':error,'request_id':rid,'remaining':remaining(c,uid)},status
 
@@ -293,6 +305,9 @@ def post(c,uid,path,data):
   c.execute('INSERT OR REPLACE INTO material_difficulty VALUES(?,?,?,?)',(uid,pack['id'],rating,time.time()));c.commit()
   return {'ok':True,'message':'已记录；仅调整材料排序，不改变你的能力等级或正在进行的任务。'},200
  if path=='/api/lab/feedback/dispute':
+  # 对 AI 批改提异议: no page or app calls it any more (the classic site's), so nothing new is taken (D2 2026-11-27);
+  # the rows already there go with their results after 180 days (ai_quota.prune) and with the account
+  return {'error':'这个功能已经停用','code':'gone'},410
   correction=text(data.get('correction'),maximum=600)
   job=c.execute("SELECT id,result FROM lab_jobs WHERE user_id=? AND request_id=? AND status='complete' AND kind IN ('feedback','audio','vocab-feedback')",(uid,data.get('request_id'))).fetchone()
   if not job:raise ValueError('反馈不存在或无权纠正')
@@ -353,7 +368,7 @@ def post(c,uid,path,data):
    answer=json.dumps(choices);details={'kind':'comprehension','results':[{'correct':a==q['answer'],'answer':q['answer'],'selected':a,'evidence':q['evidence'],'prompt':q['prompt']} for a,q in zip(choices,pack['questions'])]}
   elif path.endswith('/dictation'):
    if skill!='listening':raise ValueError('此训练不是听写')
-   answer=text(answer,maximum=4000);target=sentences(pack['body'])[pack['dictation_index']]
+   answer=text(answer,maximum=4000);target=dictation_line(pack)
    tokens=lambda s:re.findall(r"[a-z]+(?:'[a-z]+)?",s.lower().replace('’',"'"))
    expected=tokens(target);actual=tokens(answer);matcher=difflib.SequenceMatcher(a=expected,b=actual,autojunk=False)
    details={'kind':'dictation','target':target,'diff':dictation_diff(matcher,expected,actual),'matches':sum(b.size for b in matcher.get_matching_blocks()),'target_words':len(expected),'written_words':len(actual),'accuracy':round(100*matcher.ratio()),'note':'按词序对齐的文本相似度；忽略大小写和标点，不代表听力能力评分。'}

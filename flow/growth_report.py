@@ -5,8 +5,12 @@ No ranking and no streaks to lose: days studied are counted in total, never as a
 import datetime, json, time
 
 import next_service as nx
+from ui_lang import L
 
 MASTERED = 21  # days of memory stability from which a word counts as known well (the same line as vocab_service)
+
+
+MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
 
 def _month(ym=None, now=None):
@@ -22,7 +26,8 @@ def _month(ym=None, now=None):
         first = today.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     nxt = (first + datetime.timedelta(days=32)).replace(day=1)
     prev = (first - datetime.timedelta(days=1)).replace(day=1)
-    return first.timestamp(), nxt.timestamp(), f'{first.year} 年 {first.month} 月', prev.strftime('%Y-%m'), first.strftime('%Y-%m')
+    label = L(f'{first.year} 年 {first.month} 月', f'{MONTHS[first.month - 1]} {first.year}')
+    return first.timestamp(), nxt.timestamp(), label, prev.strftime('%Y-%m'), first.strftime('%Y-%m')
 
 
 def _words_read(c, uid, lo, hi):
@@ -49,7 +54,7 @@ def _figures(c, uid, lo, hi):
         'words_read': _words_read(c, uid, lo, hi),
         'materials': len(__import__('progress_service')._finished(c, uid, lo, hi, ('check', 'output'))),
         'wpm': round(sum(speeds) / len(speeds)) if speeds else None,
-        'reviews': q('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=? AND created<?', uid, lo, hi),
+        'reviews': q('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>=? AND created<? AND ' + __import__('vocab_service').CARD_REVIEW, uid, lo, hi),
         'new_words': __import__('progress_service').new_words(c, uid, lo, hi),  # first answered, not just queued
         'grammar_checks': q("SELECT COUNT(*) FROM learning_events WHERE user_id=? AND correct IS NOT NULL AND evaluator='rule' AND created>=? AND created<?", uid, lo, hi),
         'speaking': q("SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND skill IN ('speaking','pronunciation') AND created>=? AND created<?", uid, lo, hi),
@@ -71,19 +76,19 @@ def _milestones(c, uid):
 
     def add(key, title, have, need, unit):
         out.append({'key': key, 'title': title, 'have': min(have, need), 'need': need, 'done': have >= need, 'unit': unit})
-    for n, t in ((10000, '读满 1 万词'), (50000, '读满 5 万词'), (200000, '读满 20 万词')):
-        add(f'read-{n}', t, words_read, n, '词')
+    for n, t, en in ((10000, '读满 1 万词', '10,000'), (50000, '读满 5 万词', '50,000'), (200000, '读满 20 万词', '200,000')):
+        add(f'read-{n}', L(t, f'Read {en} words'), words_read, n, L('词', 'words'))
     for n in (100, 500, 1000):
-        add(f'words-{n}', f'记牢 {n} 个单词', known, n, '个')
+        add(f'words-{n}', L(f'记牢 {n} 个单词', f'Master {n:,} words'), known, n, L('个', 'words'))
     for lv in ('A2', 'B1', 'B2'):
         total = len(lit(lv))
         if total:
-            add(f'grammar-{lv}', f'{lv} 语法点全部验证', solid(lv), total, '个点')
-    for s in series:
-        add(f'series-{s["id"]}', f'读完连载《{s["title"]}》', s['done'], s['of'], '集')
-    add('scenes-5', '完成 5 个情景对话', scenes, 5, '个')
+            add(f'grammar-{lv}', L(f'{lv} 语法点全部验证', f'Prove all {lv} grammar points'), solid(lv), total, L('个点', 'points'))
+    for s in series:  # s['title'] is the English one on an English page (next_service._titles)
+        add(f'series-{s["id"]}', L(f'读完连载《{s["title"]}》', f'Finish “{s["title"]}”'), s['done'], s['of'], L('集', 'parts'))
+    add('scenes-5', L('完成 5 个情景对话', 'Finish 5 role-plays'), scenes, 5, L('个', 'scenes'))
     for n in (30, 100):
-        add(f'days-{n}', f'累计学习 {n} 天', days, n, '天')
+        add(f'days-{n}', L(f'累计学习 {n} 天', f'Study on {n} days'), days, n, L('天', 'days'))
     return out
 
 
@@ -92,7 +97,13 @@ def month(c, uid, ym=None, now=None):
     plo, phi, *_ = _month(prev_ym, now)
     cur, before = _figures(c, uid, lo, hi), _figures(c, uid, plo, phi)
     ms = _milestones(c, uid)
-    return {'month': cur_ym, 'label': label, 'prev': prev_ym, 'now': cur, 'before': before,
+    # 随身听，记住了多少 (第一期 2f, the 内测版 only): the quick recall's figures (listen_words.recall_stats, read-only); the key
+    # is not there with the switch off, and None until the learner has listened or been asked
+    nx = __import__('next_service')
+    listen = {'listen': __import__('listen_words').recall_stats(c, uid, now)} if nx.phase1() else {}
+    return {**listen, 'month': cur_ym, 'label': label, 'prev': prev_ym, 'now': cur, 'before': before,
+            'current': _month(now=now)[4],  # this month where the months are counted: the device's clock may be in another
             'milestones': sorted(ms, key=lambda m: (m['done'], -m['have'] / max(1, m['need']))),
             'reached': sum(1 for m in ms if m['done']), 'total': len(ms),
-            'note': '只和你自己的上个月比。不排名，也不算连续打卡：学习天数只累计，不会因为哪天没学就清零。'}, 200
+            'note': L('只和你自己的上个月比。不排名，也不算连续打卡：学习天数只累计，不会因为哪天没学就清零。',
+                      'Compared only with your own last month. No ranking and no streaks: study days only add up, and a missed day never resets them.')}, 200

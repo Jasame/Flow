@@ -1,0 +1,133 @@
+/* 各种尺寸 (the user, 2026-12-01: 「对所有设备都需要进行完善适配 … 如电脑 折叠屏幕等」; picks in B8's shared notes
+   ui-audit/devices/plan.md). Four widths instead of one line at 760:
+   - under 600, a phone: as before;
+   - 600 to 959, a big phone (a fold opened near square, a tablet upright, a narrow desktop window): the page in a column
+     of 640 in the middle instead of stretched; not wider than 7:4 the tabs moved to the top bar and the page to 736 (B8's shell,
+     the user 2026-12-09: 99-zz-shell.css), so the rules below are for a phone sideways now;
+   - 960 and up, a computer or a tablet sideways: the bar is a column down the left (00-base.css), the page beside it;
+   - 2200 and up (a 2560 screen at 100 %): everything 1.15 times as large, the same layout.
+   The other parts' (min-width:960px) / (max-width:959px) are the same line; 02-shell.js WIDE moves the tabs into the bar. */
+
+/* ---- a big phone ---- */
+@media (min-width:600px) and (max-width:959px){
+  :root{--max:640px}
+  .tabs{justify-content:center}
+  .tabs a{flex:0 1 112px}
+  .mini-player.docked{left:50%;right:auto;width:min(616px,calc(100% - 24px));transform:translateX(-50%)}
+}
+
+/* ---- the left column ---- */
+@media (min-width:960px){
+  /* the column never slides away (98-home-app.css hides the top bar on the way down) and nothing sticks under it any more */
+  .bar.hide{top:0}
+  .steps,.bar.hide~main .steps{top:var(--sat)}
+  /* what floats at the bottom stays over the page, not over the middle of the whole window */
+  .selbar,.toast,.easy-bar,.mini-player,.mini-player.docked,.sv-wait,body.docked #lsPrep:not([hidden]),.update-bar{left:calc(50% + var(--side) / 2)}
+}
+
+/* ---- 复习 and 测词汇量 from 960 ----
+   A touch screen (a tablet sideways): as on a phone (80-flat.css), the buttons at the bottom; the left column steps
+   aside like the phone's tabs, so the card has the page to itself.
+   A mouse: the column, the line on top and the buttons at the bottom as everywhere (80-flat.css); the word keeps one place
+   at the top on both sides and from card to card (the owner, 2026-11-26: at the top, never centred; 30-words.css), with a
+   fixed room above it on a tall screen, so it does not sit in the top corner of an empty screen. A single word larger
+   (fitWords in 60-review.js still shrinks a long one to the width); phrases keep theirs. */
+@media (min-width:960px) and (pointer:coarse){
+  body.reviewing{padding-left:0}
+  body.reviewing .bar{display:none}
+}
+/* a home-screen app from 960 (an iPad sideways): no top bar, so the page itself clears the status bar */
+@media (min-width:960px){html.home-app main{padding-top:calc(20px + var(--sat))}html.home-app body.reviewing .rhead{top:var(--sat)}}
+@media (min-width:960px) and (pointer:fine){
+  body.reviewing .review:not(.vtest) .wordbig:not(.phrase){font-size:56px}
+}
+@media (min-width:960px) and (pointer:fine) and (min-height:760px){
+  body.reviewing .review:not(.q):not(.vtest){padding-top:8vh}
+}
+
+/* ---- 听 and 读 from 1200: a column on the right (20-study.js studySide, 02-shell.js openSheet's side, 30-lookup.js).
+   本篇词汇 there while no word is looked up; a word looked up, a sentence explained, opens in the same place over it and
+   leaves the text beside it to read and tap (no dimming). The player and what floats at the bottom stay over the text,
+   clear of the column. Narrower, the usual sheet and no column. ---- */
+.study-side{display:none}
+@media (min-width:1200px),(min-width:960px) and (pointer:coarse){
+  :root{--panel:384px}
+  #sheet.side{left:auto;width:var(--panel);display:block;pointer-events:none}
+  #sheet.side .sheet-scrim{display:none}
+  #sheet.side .sheet-card,.study-side{position:absolute;top:24px;right:24px;bottom:24px;width:auto;left:0;max-width:none;max-height:none;margin:0;
+    border-radius:20px;box-shadow:0 8px 32px rgba(0,0,0,.10)}
+  #sheet.side .sheet-card{pointer-events:auto}
+  .study-side{position:fixed;left:auto;width:calc(var(--panel) - 24px);z-index:25;display:flex;flex-direction:column;gap:10px;padding:18px 12px 14px;
+    background:var(--paper);box-shadow:var(--shadow);overflow-y:auto;overscroll-behavior:contain}
+  .study-side .h2{padding:0 8px}
+  .study-side>p{margin:auto 8px 0}
+  .ss-list{display:grid;gap:2px}
+  .ss-row{display:grid;gap:1px;justify-items:start;text-align:left;min-height:44px;padding:7px 8px;border:0;border-radius:10px;background:none}
+  .ss-row:hover{background:var(--sunk)}
+  .ss-row .term{font-family:var(--serif);font-size:calc(16.5px*var(--tz));font-weight:600}
+  body.side-sheet,body.side-aside{padding-right:var(--panel)}
+  body.side-sheet .selbar,body.side-sheet .toast,body.side-sheet .easy-bar,body.side-sheet .mini-player,body.side-sheet .mini-player.docked,
+  body.side-sheet .sv-wait,body.side-sheet.docked #lsPrep:not([hidden]),
+  body.side-aside .selbar,body.side-aside .toast,body.side-aside .easy-bar,body.side-aside .mini-player,body.side-aside .mini-player.docked,
+  body.side-aside .sv-wait,body.side-aside.docked #lsPrep:not([hidden]){left:calc(50% + (var(--side) - var(--panel)) / 2)}
+  body.side-sheet .mini-player.docked,body.side-aside .mini-player.docked{width:min(720px,calc(100% - var(--side) - var(--panel) - 24px))}
+}
+
+/* ---- 听 and 读 on a tablet (960 up, a touch screen): the column on the right a little narrower under 1200 (an iPad 11"
+   sideways is 1194), beside the left column of icons (88 px on every page of a tablet since B8's tablet shell, 99-zz-shell.css). ---- */
+@media (min-width:960px) and (max-width:1199px) and (pointer:coarse){:root{--panel:340px}}
+
+/* ---- 今日 (列表 with a plan; 10-welcome-today.js): one column up to 1199, as before; from 1200 two (the user's pick
+   2026-12-01, B1's terms): 这周 and 今天的计划 with its button on the left, 通知 and 也可以读 on the right; the greeting,
+   the 列表 | 卡片 switch and the reminders above, across both. The wrappers keep a phone's spacing (main>*+* and
+   main>.section in 20-motion-graph.css). ---- */
+.today-cols>*+*,.today-main>*+*,.today-side>*+*{margin-top:14px}
+/* 这周's numbers are glued to their words (13-today-views.js numGlue); keep-all keeps the Chinese words whole too, so a
+   narrow phone breaks the line only at 「，」 and 「 · 」, never inside 目标 or 正确率 (B1, 2026-12-01). English text breaks
+   as before. */
+.tv-week .tv-hd b,.tv-week .tv-sub,.tv-week .tv-big{word-break:keep-all}
+.today-side>*+.section{margin-top:28px}
+@media (min-width:1200px),(min-width:960px) and (pointer:coarse){
+  body.wide-today #view{max-width:1120px}
+  .today-cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:32px;align-items:start}
+  .today-cols>.today-side{margin-top:0}
+  /* the column's top in line with the left one's: whatever starts it (a notice card, the mail line, or with no notice
+     也可以读) has no margin above it */
+  .today-side>#notice>:first-child,.today-side>#notice:empty+.section{margin-top:0}
+}
+
+/* ---- 我的 (81-me.js, signed in) and 单词 (50-words.js, with a plan and words) from 1200: two columns (the user's pick
+   2026-12-01). 我的: who and the progress tiles on the left, the settings and the rest on the right. 单词: 今天要背, its
+   button and the book on the left, staying in view while the list scrolls; the tools, the stats, the search and the list
+   on the right. Narrower, one column as on a phone (#meTeach keeps main>*+*'s 14 inside its wrapper). ---- */
+.me-main>#meTeach{margin-top:14px}
+@media (min-width:1200px){
+  body.wide-me #view,body.wide-words #view{max-width:1120px}
+  .me-cols{display:grid;grid-template-columns:400px minmax(0,1fr);column-gap:32px;align-items:start}
+  .me-main{position:sticky;top:20px}
+  .me-side>:first-child{margin-top:4px}
+  body.wide-words #view{display:grid;grid-template-columns:400px minmax(0,1fr);column-gap:32px;align-items:start}
+  body.wide-words #view>*{grid-column:2;margin-top:0}
+  body.wide-words #view>.wp-head{grid-column:1/-1}
+  body.wide-words #view>.vtoday{grid-column:1;grid-row:2/span 5;position:sticky;top:20px}
+}
+
+/* ---- 听 and 读 on a laptop (960 and up, under 860 high): a shorter header, so the text starts higher on the first
+   screen (B8's audit, item 5: the text began half way down a 1280 × 720 screen) ---- */
+@media (min-width:960px) and (max-height:860px){
+  .study-head{gap:2px;margin-bottom:8px}
+  .read-tools{margin-bottom:2px}
+  .read-line{margin:0 0 6px}
+}
+
+/* ---- the first-visit pages (08-intro.js) on a wide screen: a card in the middle, its progress line and 跳过 in it, not
+   in two far corners; the room around it the page ground (a spread shadow, so the steps inside keep their own box) ---- */
+@media (min-width:760px) and (min-height:640px){
+  .intro{top:max(24px,calc(50% - 420px));bottom:max(24px,calc(50% - 420px));left:calc(50% - 300px);right:calc(50% - 300px);
+    border-radius:24px;background:var(--paper);box-shadow:0 0 0 100vmax var(--bg),0 12px 40px rgba(0,0,0,.08)}
+}
+
+/* ---- a very large screen at 100 %: the same layout, larger ---- */
+@media (min-width:2200px){
+  body{zoom:1.15}
+}

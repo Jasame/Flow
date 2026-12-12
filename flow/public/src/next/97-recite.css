@@ -1,0 +1,38 @@
+/* ---------- 背稿 (#/recite, 53-recite.js; the 内测版 only): white blocks, no lines between rows, the level as six short
+   steps (the learner's own data: the accent), one solid button a page. A later pass polishes it. ---------- */
+.rc-new input[type=date],.rc-set input[type=date]{width:100%;min-height:46px;padding:10px 12px;border-radius:12px;border:0;background:var(--sunk);font-size:var(--t-body)}
+.rc-new textarea{font-family:inherit;font-size:var(--t-body)}
+.rc-mine{align-items:flex-start}
+.rc-pick{text-align:left;max-width:100%;overflow-wrap:anywhere}
+.rc-item,.rc-para,.rc-task{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px;border-radius:12px;text-decoration:none;color:var(--ink)}
+a.rc-item:hover,a.rc-item:active,.rc-para:hover,.rc-para:active,.rc-task:hover,.rc-task:active{background:var(--sunk)}
+.rc-task{flex-direction:column;align-items:flex-start;gap:2px;background:var(--sunk)}
+.rc-item,.rc-para,.rc-task,.rc-sh,.rc-edit,.rc-pick{min-width:0}  /* grid items (.stack-s): long English lines must not widen the block */
+.rc-item-t,.rc-para-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.rc-head{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-lv{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.rc-bar{display:inline-flex;gap:3px;flex:none;vertical-align:middle}
+.rc-bar i{display:block;width:12px;height:6px;border-radius:3px;background:var(--sunk)}
+.rc-bar i.on{background:var(--green)}
+.rc-now{gap:8px;align-items:center;margin:4px 0 0}
+.rc-text p,.rc-cue p{margin:0;line-height:1.6;overflow-wrap:anywhere}
+.rc-text{font-family:var(--serif);font-size:calc(18px*var(--tz))}
+.rc-cue{font-size:calc(18px*var(--tz));letter-spacing:.02em}
+.rc-sh{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--sunk)}
+.rc-sh p{margin:0;font-family:var(--serif);font-size:calc(17px*var(--tz));line-height:1.55;overflow-wrap:anywhere}
+.rc-marks{gap:10px}
+.rc-verdict{font-size:calc(20px*var(--tz))}
+.rc-edit{padding:8px;border-radius:12px;background:var(--sunk)}
+.rc-edit input{background:var(--paper)}  /* on the sunk block: a field must show */
+.rc-kw span{overflow-wrap:anywhere}
+.rc-kw{display:flex;flex-direction:column;gap:4px}
+.rc-del{align-self:flex-start}
+
+/* 新稿子 (界面舒适度 P3): the small headings at 17 px, 要背到 and 每天练 as segmented controls, 「开始」 pinned above the
+   tab bar with a fade over what scrolls under it (wide screens have the tabs in the side bar: it sits at the bottom) */
+.rc-new h2{font-size:calc(17px*var(--tz));margin:0}
+.rc-new .seg{margin-bottom:0}
+.rc-new .seg button[aria-checked=true]{background:var(--paper);color:var(--ink);box-shadow:var(--shadow)}
+.rc-lede .link{white-space:nowrap}
+.rc-go{position:sticky;bottom:calc(72px + var(--sab));z-index:5;padding-top:22px;background:linear-gradient(to bottom,transparent,var(--bg) 70%)}
+@media (min-width:960px){.rc-go{bottom:0;padding-bottom:12px}}

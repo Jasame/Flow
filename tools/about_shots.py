@@ -10,6 +10,7 @@ share.jpg, the picture a shared link shows. Nothing here touches production.
 import base64, json, socket, subprocess, sys, tempfile, time, atexit
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from quiet import silent  # every browser it starts makes no sound (tools/quiet.py)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'flow' / 'public' / 'about'
@@ -25,7 +26,8 @@ def today(pg):
 def listen(pg):
     # The local server has no narration files; on the site this material is read by four real voices, so its tip
     # does not carry the "no recording yet" line.
-    pg.evaluate("() => { const t = document.querySelector('.listen-tip'); if (t) t.firstChild.nodeValue = t.firstChild.nodeValue.replace('这篇还没有录音，先用浏览器朗读。', ''); }")
+    # (the tip is empty when the AI voice reads it, 21-study-listen.js: then there is nothing to take out)
+    pg.evaluate("() => { const t = document.querySelector('.listen-tip'); if (t && t.firstChild) t.firstChild.nodeValue = t.firstChild.nodeValue.replace('这篇还没有录音，先用浏览器朗读。', ''); }")
 
 
 def check(pg):
@@ -40,6 +42,9 @@ def output(pg):
 
 def review(pg):
     pg.wait_for_selector('#view .review', timeout=6000)
+    # the first-visit guide drawn over the card (60-review.js #zoneGuide, put away by the first tap) is not the card
+    pg.wait_for_timeout(800)
+    pg.evaluate("() => { const g = document.getElementById('zoneGuide'); if (g) g.remove(); }")
 
 
 # name -> (page, extra step or None, viewport)
@@ -96,6 +101,7 @@ def main(only):
     cfg = json.loads((state / 'sessions.json').read_text())
     base, token = cfg['base'], cfg['learners']['guide']['token']
     with sync_playwright() as p:
+        silent(p)
         browser = p.chromium.launch(channel='chrome')  # the installed Chrome, as tools/ui_test.py does
         for name in [n for n in names if n in SHOTS]:
             route, step, size = SHOTS[name]
@@ -108,12 +114,13 @@ def main(only):
                 # a fixed time of day, so the greeting on 今日 reads 下午好 whenever the shots are taken (today's date, 15:30)
                 pg.clock.set_system_time(time.strftime('%Y-%m-%dT15:30:00'))
                 pg.goto(base + '/' + route)
-                pg.wait_for_function("() => !document.querySelector('#view .skeleton') && !document.querySelector('#view .loading')", timeout=15000)
+                pg.wait_for_function("() => !document.querySelector('#view .skeleton, #view[data-busy]') && !document.querySelector('#view .loading')", timeout=15000)
                 pg.wait_for_selector('#view h1, #view .review, #view .empty', timeout=10000)
                 pg.wait_for_timeout(700)
                 if step:
                     step(pg)
-                pg.evaluate("() => { const t = document.getElementById('toast'); if (t) t.style.display = 'none'; window.scrollTo(0, 0); }")
+                # the toast and the one-time tips (08-tips.js .tip-once, 「知道了」) belong to a first visit, not to the page shown
+                pg.evaluate("() => { const t = document.getElementById('toast'); if (t) t.style.display = 'none'; document.querySelectorAll('#view .tip-once').forEach(e => e.remove()); window.scrollTo(0, 0); }")
                 pg.wait_for_timeout(300)
                 out = OUT / f'{name}{suffix}.jpg'
                 pg.screenshot(path=str(out), type='jpeg', quality=70 if phone else 74)

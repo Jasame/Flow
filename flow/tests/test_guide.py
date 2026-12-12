@@ -25,7 +25,8 @@ def built():
         raise AssertionError('the guide PDF was not built: python3 tools/build_release.py --here')
     return False
 # pages that need an id and are reached from pages the guide explains (a material from 今日 / 全部材料, a 连载 story)
-DYNAMIC = {'m', 'series', 'class'}  # class: one page per class, for its teacher (我的 → 我的班级)
+DYNAMIC = {'m', 'series', 'class', 'two'}  # class: one page per class, for its teacher (我的 → 我的班级); two: one per text,
+# opened from 今天的计划 on a 5-minute 表达日 (the guide explains it there)
 
 
 def routes():
@@ -64,7 +65,7 @@ class GuideContentTests(unittest.TestCase):
         for href, title in re.findall(r"\['(#/[^']*)', '([^']+)'", hub):
             self.assertIn(href, self.links + ['#/'], f'练习 tile {title} ({href}) is not linked from the guide')
         tabs = re.findall(r'data-nav="[a-z]+">.*?<span>([^<]+)</span>', (ROOT / 'public' / 'next.html').read_text(encoding='utf-8'))
-        self.assertEqual(tabs, ['今日', '练习', '单词', '我的'])  # r20: the grammar map moved into 练习
+        self.assertEqual(tabs, ['今日', '练习', '能力', '单词', '我的'])  # r20: the grammar map moved into 练习; 2026-11-26: 能力 (the radar)
         tab_chapter = next(ch for ch in self.g['chapters'] if ch['id'] == 'tabs')
         for t in tabs:
             self.assertIn(t, tab_chapter['text'], f'tab {t} is missing from the 底部标签 chapter')

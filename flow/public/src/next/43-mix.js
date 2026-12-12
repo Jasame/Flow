@@ -11,13 +11,16 @@
       : m.kind === 'exam' ? '这个考试常考的语法点混在一起出题，要你标出来的和到期该复习的排在前面。' : '这一类里的每个点各出一题。';
     const items = m.items, before = Object.fromEntries(m.nodes.map(n => [n.id, n.status])), after = {}, per = {};
     let i = 0, right = 0, streak = 0;
-    view.innerHTML = `<div class="stack mix"><div><span class="kicker">${esc(TITLE[m.kind])}</span><h1 class="h1">${m.kind === 'pair' ? esc(m.nodes.map(n => n.title).join(' vs ')) : `${items.length} 道题，${m.nodes.length} 个点`}</h1>
-        <p class="muted small">${esc(intro)}</p></div>
-      ${m.note ? `<div class="howto"><b>怎么区分</b><span class="small">${esc(m.note)}</span></div>` : ''}
+    view.innerHTML = `<div class="stack mix"><div><span class="kicker">${esc(TITLE[m.kind])}</span><h1 class="h1">${m.kind === 'pair' ? esc(m.nodes.map(n => zhEn(n.title, enText(n.title))).join(zhEn(' vs ', ' vs. '))) : `${items.length} 道题，${m.nodes.length} 个点`}</h1>
+        <p class="muted small">${esc(intro)}</p>${aiMark('题目和讲解由 AI 辅助编写')}</div>
+      ${m.note ? `<div class="howto"><b>怎么区分</b><span class="small" data-zh>${esc(m.note)}</span></div>` : ''}
       <div class="mix-dots" aria-hidden="true">${items.map(() => '<i></i>').join('')}</div>
       <div id="mixQ"></div></div>`;
     const dots = [...view.querySelectorAll('.mix-dots i')];
     function ask() {
+      // answering, on a phone: no tabs, like review (80-flat.css body.reviewing), so the question and its four answers fit
+      // one screen on the smallest iPhone (UI audit 2026-11-25: 17–133 px past it); route() takes the class off again
+      document.body.classList.add('reviewing');
       const it = items[i], box = document.getElementById('mixQ');
       dots.forEach((d, k) => d.classList.toggle('now', k === i));
       box.innerHTML = `<div class="q gq enter"><div class="tiny muted">第 ${i + 1} / ${items.length} 题</div><div class="prompt">${esc(it.prompt)}</div>
@@ -40,7 +43,7 @@
       if (r.status) after[it.node] = { status: r.status, label: r.label };
       dots[i].classList.add(r.correct ? 'ok' : 'no');
       box.querySelector('.fb').innerHTML = `<div class="${r.correct ? 'ok' : 'bad'}">${r.correct ? '✓ 对了' : '✗ 这题选错了'}${streak >= 3 ? ` · 连对 ${streak} 题` : ''}</div>
-        <div class="small">${esc(r.explanation || '')}</div><div class="tiny muted">考的是：<a class="link" href="#/graph/${encodeURIComponent(it.node)}">${esc(it.node_title)}</a></div>
+        <div class="small" data-zh>${esc(r.explanation || '')}</div><div class="tiny muted">${zhEn('考的是：', 'Tests: ')}<a class="link" href="#/graph/${encodeURIComponent(it.node)}">${esc(it.node_title)}</a></div>
         <button class="btn primary block" id="mixNext">${i + 1 < items.length ? '下一题' : '看结果'}</button>`;
       announce(r.correct ? '答对了' : '答错了');
       const nx = document.getElementById('mixNext');
@@ -50,14 +53,14 @@
       nx.focus({ preventScroll: true });
     }
     function done() {
-      document.onkeydown = null;
+      document.onkeydown = null; document.body.classList.remove('reviewing');
       const all = right === items.length, rows = m.nodes.filter(n => per[n.id]);
       const lit = rows.filter(n => before[n.id] !== 'solid' && (after[n.id] || {}).status === 'solid');
       const msg = all ? `全对！${S.user ? '这几个点都往后推了，到时间再抽查。' : ''}`
         : `${items.length - right} 题没做对。${S.user ? '它们明天会换一道题再来——错题是最值钱的题，弄懂一个就少一个。' : ''}`;
       view.innerHTML = `<div class="stack mix-done">${right * 2 >= items.length ? `<div class="done-burst${all ? ' all' : ''}" aria-hidden="true">${doneRing}</div>` : ''}
         <div class="tc"><span class="kicker">${esc(TITLE[m.kind])}</span><h1 class="h1">${items.length} 题做对 ${right} 题</h1><p class="small">${esc(msg)}</p>
-        ${lit.length ? `<p class="small cheer">新点亮了 ${lit.length} 个点：${esc(lit.map(n => n.title).join('、'))}</p>` : ''}</div>
+        ${lit.length ? `<p class="small cheer">${zhEn(`新点亮了 ${lit.length} 个点：${esc(lit.map(n => n.title).join('、'))}`, `Newly lit: ${esc(lit.map(n => enText(n.title)).join('; '))}`)}</p>` : ''}</div>
         <div class="plist">${rows.map((n, k) => { const a = after[n.id] || n, pr = per[n.id];
           return `<a class="nrow st st-${a.status} pop-in" data-k="${k}" href="#/graph/${encodeURIComponent(n.id)}"><i class="dot" aria-hidden="true"></i><span class="t"><b>${esc(n.title)}</b><span class="tiny muted">${esc(a.label || '')}</span></span><span class="lv">${pr.right}/${pr.of}</span><span class="go" aria-hidden="true">›</span></a>`; }).join('')}</div>
         ${S.user ? '' : '<p class="muted small">登录后，做对的点会点亮在你的语法地图里，错的会按遗忘曲线回来。</p>'}

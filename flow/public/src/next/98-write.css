@@ -1,0 +1,4 @@
+/* 写作批改 (#/write, 49-write.js): four types in one row; what was written keeps its line breaks */
+.seg.wr-types{grid-template-columns:repeat(4,minmax(0,1fr))}
+.wr-text,.wr-sent .yours,.wr-sent .fixed{white-space:pre-line;overflow-wrap:anywhere}
+.wr-sent .fixed{font-size:calc(17px*var(--tz))}

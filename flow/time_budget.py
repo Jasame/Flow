@@ -45,15 +45,34 @@ def tier(minutes):
     return max([t for t in TIERS if t <= m] or [TIERS[0]])
 
 
-def budget(minutes, exam=False):
+# 5 分钟的日子轮着来 (r29, the user's pick 2026-11-26): a words day is TABLE[5]; a use day gives the words' minutes to
+# 听两句、答一句 (output) and keeps today's text heard once.
+USE_DAY = {'read': 2, 'output': 3}
+
+
+WEAK_EXAM = 2  # the weak spot's minutes, taken from 考试小练 on an exam learner's day
+
+
+def budget(minutes, exam=False, use_day=False, weak=False):
     """Minutes for each part of a day (0: not in 必做 today), the text's mode and the tier.
-    exam: the learner is preparing for an exam and 考试小练 is there to fill its part."""
+    exam: the learner is preparing for an exam and 考试小练 is there to fill its part.
+    use_day: at 5 minutes, the day of 听两句、答一句 rather than words (skills_service decides which)."""
     t = tier(minutes)
-    row = EXAM[t] if exam and t in EXAM else TABLE[t]
+    row = USE_DAY if use_day and t == 5 else EXAM[t] if exam and t in EXAM else TABLE[t]
     out = {p: row.get(p, 0) for p in PARTS}
     out['tier'] = t
     out['read_mode'] = 'glance' if t == 5 else 'listen-read' if out['exam'] and t == 10 else 'core'
     out['texts'] = 2 if t >= 60 else 1
+    out['use_day'] = bool(use_day and t == 5)
+    # 弱项位 (第一期, the user's pick 2026-12-01): from 10 minutes a day 必做 holds one exercise of the weakest skill. At 10
+    # today's text is then listened to and read, its questions left for time to spare; with 考试小练, the drill gives up
+    # WEAK_EXAM minutes (at 10 too few are left for any drill: it leaves 必做). Longer days: the exercise takes the output step's place (skills_service.daily_path).
+    out['weak'] = bool(weak and t >= 10)
+    if out['weak']:
+        if t == 10:
+            out['read_mode'] = 'listen-read'
+        if out['exam']:
+            out['exam'] = max(1, out['exam'] - WEAK_EXAM)
     return out
 
 

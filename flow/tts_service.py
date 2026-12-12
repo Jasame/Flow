@@ -17,13 +17,31 @@ needs ReadWritePaths=<audio>/tts (a drop-in); without it every new sentence was 
 2026-11-24 23:40). Now the folder is checked before the gateway is called: not writable → StoreError, 503 code 'store'
 (the page switches to the browser voice), one log line, no charge.
 """
+import sys
+import aigc_label
 import datetime, hashlib, json, os, re, shutil, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 
 VOICES = {'us-f': 'loongabby_v3', 'us-m': 'loongandy_v3', 'uk-f': 'loongemily_v3', 'uk-m': 'loongeric_v3'}
+# Chinese voices (随身听's meanings and its 「以下语音由 AI 合成」, listen_mix; 2026-12-01): server code only, never a learner's
+# choice, and not offered by POST /api/next/tts. 龙小淳 on the 内测版 first; the user picks after hearing both.
+# Their files are never pruned (prune looks in the English voices' folders only): a meaning is said again every day.
+ZH_VOICES = {'zh-xc': 'longxiaochun_v3', 'zh-wan': 'longwan_v3'}
+
+
+def upstream(voice):
+    """The gateway's name for one of Flow's voices (English or Chinese), else None."""
+    return VOICES.get(voice) or ZH_VOICES.get(voice)
 MAX_CHARS = 1500
 NAME = re.compile(r'[0-9a-f]{32}\.mp3')
 LETTERS = re.compile(r'[A-Za-z]{2}')
+HAN = re.compile(r'[\u3007\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003134f]')  # 汉字 (and 〇); punctuation counts 1
+
+
+def billed(text):
+    """Characters as 百炼 bills them: a Chinese character counts 2 (measured on 2,337 calls, B7 2026-12-01). The
+    caps, the usage table and ai_calls all count this way, so Flow's own limits match the bill."""
+    return len(text) + len(HAN.findall(text))
 _LOCKS, _GUARD = {}, threading.Lock()
 _WARNED = set()
 
@@ -94,7 +112,7 @@ def name_of(text, voice):
     2026-11-24). The gateway alias hides the upstream model: pointing flow-tts at another model means a new alias name
     (flow-tts-2) and FLOW_TTS_MODEL set to it, which starts a fresh set of files."""
     rate = sample_rate()
-    key = '\n'.join((model(), VOICES.get(voice, voice), 'mp3' + (f'@{rate}' if rate else ''), norm(text)))
+    key = '\n'.join((model(), upstream(voice) or voice, 'mp3' + (f'@{rate}' if rate else ''), norm(text)))
     return hashlib.sha256(key.encode()).hexdigest()[:32] + '.mp3'
 
 
@@ -105,7 +123,7 @@ def directory():
 
 def file(voice, name):
     """The stored file for /audio/tts/<voice>/<name>, or None."""
-    if voice not in VOICES or not NAME.fullmatch(name or ''):
+    if not upstream(voice) or not NAME.fullmatch(name or ''):
         return None
     f = directory() / voice / name
     return f if f.is_file() else None
@@ -209,7 +227,7 @@ def start_pack(uid, pack, voice=None, wait=False, pause=0.2, tries=3):
                             ensure(c, uid, s, v, own=True)
                             break
                         except PermissionError:
-                            return  # a share is used up: the page says so when the article is opened
+                            return  # a share is used up, or under 14 with no guardian's agreement: the page says so when the article is opened
                         except (ValueError, LookupError, StoreError):
                             break
                         except OSError:
@@ -300,7 +318,7 @@ def _speak(text, voice):
     import ai_routes
     started, err = time.monotonic(), None
     try:
-        req_body = {'model': model(), 'input': text, 'voice': VOICES[voice], 'response_format': 'mp3'}
+        req_body = {'model': model(), 'input': text, 'voice': upstream(voice), 'response_format': 'mp3'}
         if sample_rate():
             req_body['sample_rate'] = sample_rate()
         body = json.dumps(req_body).encode()
@@ -315,8 +333,18 @@ def _speak(text, voice):
         err = e
         raise
     finally:
-        with ai_routes.task('tts'):
-            ai_routes.record('tts', model(), started, [], info={'usage': (len(text), 0, 0, 0), 'served': 'cosyvoice-v3-flash'}, exc=err)
+        with ai_routes.task('tts-prewarm' if ai_routes.current() == 'tts-prewarm' else 'tts'):  # the night's prewarm keeps its name
+            ai_routes.record('tts', model(), started, [], info={'usage': (billed(text), 0, 0, 0), 'served': 'cosyvoice-v3-flash'}, exc=err)
+
+
+def labelled(data, name):
+    """The MP3 with its implicit AI label (隐式标识, an ID3 AIGC frame: 《标识办法》第五条). A label that cannot be written
+    never costs the reading: the file is kept as it came, and only the exception type is logged."""
+    try:
+        return aigc_label.mp3(data, 'flow-tts-' + name[:-4])
+    except Exception as exc:  # noqa: BLE001
+        print('tts: AIGC label not written (%s)' % type(exc).__name__, file=sys.stderr, flush=True)
+        return data
 
 
 def _store(f, data):
@@ -342,50 +370,112 @@ def ensure(c, who, text, voice, cap_left=None, own=False):
     Raises LookupError (guest, nothing stored), PermissionError (a cap reached), ValueError (bad text), OSError (gateway),
     StoreError (the folder cannot be written: checked before the gateway is paid)."""
     text = norm(text)
-    if voice not in VOICES:
+    if not upstream(voice) or (own and voice not in VOICES):
         voice = 'us-f'
-    if not text or len(text) > MAX_CHARS or not LETTERS.search(text):
+    # an English voice says text with English in it; a Chinese voice (server code only) text with Chinese in it
+    if not text or len(text) > MAX_CHARS or not (HAN if voice in ZH_VOICES else LETTERS).search(text):
         raise ValueError('text')
     name = name_of(text, voice)
     if own and not who:
         raise LookupError('not stored')
+    # the learner's own text (an import, a 背稿 pasted in) goes to the voice service only as the other features that hand
+    # their words to AI do: under 14, once a guardian's agreement is on record (privacy_service.GUARDED). Every way in
+    # (the button, the import's background job) comes through here.
+    if own and __import__('privacy_service').guardian_missing(c, who):
+        raise PermissionError('guardian')
     stored = own_file(who, voice, name) if own else file(voice, name)
     where = own_url if own else url
     if stored:
         return where(voice, name), False
     if who is None:
         raise LookupError('not stored')
-    n = len(text)
-    if who != -1 and (_used(c, who) + n > cap('FLOW_TTS_USER_CHARS') or _used(c, 0) + n > cap('FLOW_TTS_DAILY_CHARS')):
-        raise PermissionError('cap')
-    if own and _used_import(c, who) + n > cap('FLOW_TTS_IMPORT_CHARS'):
-        raise PermissionError('import_cap')
-    if own and _used(c, 0) + n > cap('FLOW_TTS_DAILY_CHARS') * cap('FLOW_TTS_IMPORT_PERCENT') / 100:
-        raise PermissionError('busy')  # the rest of the day is kept for AI replies and speaking
-    if who == -1 and cap_left is not None and n > cap_left:
-        raise PermissionError('cap')
+    n = billed(text)
+    if who != -1 and __import__('ai_routes').day_full(c):
+        raise PermissionError('day_full')  # the ¥10 stop counts AI voice too; stored audio still plays
+    if who and who > 0 and __import__('ai_quota').paused(c, who):
+        raise PermissionError('paused')  # an account paused in a console: no AI voice either; stored audio still plays
+    caps = _caps()
+    over = _over(c, who, n, own, cap_left, caps)
+    if over:
+        raise PermissionError(over)
     folder = own_dir(who) / voice if own else directory() / voice
     if not (_own_writable(folder) if own else writable(voice)):
         raise StoreError('folder')
-    with _lock(str(folder) + name):
-        if (folder / name).is_file():  # made by another request while this one waited
-            return where(voice, name), False
-        try:
-            data = _speak(text, voice)
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            raise OSError(str(e)[:120])
-        try:
-            _store(folder / name, data)
-        except OSError as e:
-            _warn(folder, e)
-            raise StoreError('store')
-    _add(c, who, n, 1)
-    if who != -1:
-        _add(c, 0, n, 1)
-    if own:
-        c.execute('INSERT INTO tts_import(day, who, chars) VALUES(?,?,?) ON CONFLICT(day, who) DO UPDATE SET chars=chars+excluded.chars', (_day(), who, n))
-    c.commit()
+    # The characters are counted before the gateway is called, in one write transaction with the check above made again,
+    # and given back when nothing was made: requests sent at the same moment cannot all pass the caps
+    # (2026-11-27: 200 at once each passed a check that only counted after the gateway answered).
+    day = _reserve(c, who, n, own, cap_left, caps)  # the day it was counted on: a refund after midnight goes back there
+    made = False
+    try:
+        with _lock(str(folder) + name):
+            if (folder / name).is_file():  # made by another request while this one waited
+                return where(voice, name), False
+            try:
+                data = _speak(text, voice)
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                raise OSError(str(e)[:120])
+            try:
+                _store(folder / name, labelled(data, name))
+            except OSError as e:
+                _warn(folder, e)
+                raise StoreError('store')
+            made = True
+    finally:
+        if not made:
+            try:
+                _count(c, who, -n, -1, own, day)
+                c.commit()
+            except Exception:  # the refund failing (a locked database) leaves it counted, and the first error stands
+                c.rollback()
     return where(voice, name), True
+
+
+def _caps():
+    return {k: cap(k) for k in ('FLOW_TTS_USER_CHARS', 'FLOW_TTS_DAILY_CHARS', 'FLOW_TTS_IMPORT_CHARS', 'FLOW_TTS_IMPORT_PERCENT')}
+
+
+def _over(c, who, n, own, cap_left, caps):
+    """Which cap n more characters for who would pass ('cap', 'import_cap', 'busy'), or None."""
+    if who != -1 and (_used(c, who) + n > caps['FLOW_TTS_USER_CHARS'] or _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS']):
+        return 'cap'
+    if own and _used_import(c, who) + n > caps['FLOW_TTS_IMPORT_CHARS']:
+        return 'import_cap'
+    if own and _used(c, 0) + n > caps['FLOW_TTS_DAILY_CHARS'] * caps['FLOW_TTS_IMPORT_PERCENT'] / 100:
+        return 'busy'  # the rest of the day is kept for AI replies and speaking
+    if who == -1 and cap_left is not None and n > cap_left:
+        return 'cap'
+    return None
+
+
+def _count(c, who, chars, files, own, day=None):
+    day = day or _day()
+    _add(c, who, chars, files, day)
+    if who != -1:
+        _add(c, 0, chars, files, day)
+    if own:
+        c.execute('INSERT INTO tts_import(day, who, chars) VALUES(?,?,?) ON CONFLICT(day, who) DO UPDATE SET chars=chars+excluded.chars', (day, who, chars))
+    if chars < 0:  # given back: a day's row that is back to nothing goes, as if nothing had been asked for
+        c.execute('DELETE FROM tts_usage WHERE day=? AND who IN (?, 0) AND chars<=0 AND files<=0', (day, who))
+        c.execute('DELETE FROM tts_import WHERE day=? AND who=? AND chars<=0', (day, who))
+
+
+def _reserve(c, who, n, own, cap_left, caps):
+    """Check the caps again and count n characters (one file) for who, as one write transaction; raises PermissionError.
+    Returns the day they were counted on."""
+    if c.in_transaction:
+        c.commit()
+    c.execute('BEGIN IMMEDIATE')
+    try:
+        over = _over(c, who, n, own, cap_left, caps)
+        if over:
+            raise PermissionError(over)
+        day = _day()
+        _count(c, who, n, 1, own, day)
+        c.commit()
+    except BaseException:
+        c.rollback()
+        raise
+    return day
 
 
 def post(c, uid, data):
@@ -405,8 +495,14 @@ def post(c, uid, data):
     except LookupError:
         return {'error': '登录后可以用 AI 朗读', 'code': 'guest'}, 404
     except PermissionError as e:
+        if e.args and e.args[0] == 'guardian':
+            return {'error': __import__('privacy_service').GUARDIAN_MSG, 'code': 'guardian'}, 403
         if e.args and e.args[0] == 'import_cap':
             return {'error': '今天导入文章的 AI 朗读用完了，明天再试；先用浏览器的声音', 'code': 'import_cap'}, 429
+        if e.args and e.args[0] == 'day_full':
+            return {'error': '今天的 AI 用量已满，北京时间早上 8 点恢复；先用浏览器的声音', 'code': 'ai_day_full'}, 429
+        if e.args and e.args[0] == 'paused':
+            return {'error': '你的 AI 功能暂停中，先用浏览器的声音', 'code': 'ai_paused'}, 429
         if e.args and e.args[0] == 'busy':
             return {'error': '今天用 AI 朗读的人多，导入的文章先用浏览器的声音', 'code': 'busy'}, 429
         return {'error': '今天的 AI 朗读用完了，先用浏览器的声音', 'code': 'cap'}, 429
@@ -480,7 +576,8 @@ def prune(days=30, now=None):
             except OSError:
                 kept += 1
     own_cut = (now or time.time()) - 60 * 86400  # a learner's own articles: two months, then made again when opened
-    for f in (Path(__import__('console_ops').data_dir()) / 'tts-own').glob('*/*/*.mp3'):
+    own = Path(__import__('console_ops').data_dir()) / 'tts-own'
+    for f in list(own.glob('*/*/*.mp3')) + list(own.glob('*/aac/*/*.aac')):  # and 随身听's AAC copies (listen_mix)
         try:
             if f.stat().st_mtime < own_cut:
                 f.unlink()
@@ -501,8 +598,8 @@ def daily_texts(c):
     """(id, sentences) of the newest 今日热点 written in the last 36 hours and not narrated; (None, []) otherwise."""
     import next_service as nx
     row = c.execute("SELECT id, content, created FROM lab_packs WHERE origin='daily' ORDER BY created DESC LIMIT 1").fetchone()
-    if not row or row[2] < time.time() - 36 * 3600:
-        return None, []
+    if not row or row[2] < time.time() - 36 * 3600 or __import__('daily_service').retired(json.loads(row[1])):
+        return None, []  # none new, or 今日热点 news (paused 2026-11-25)
     try:
         if nx.audio_index()[0].get(row[0]):
             return row[0], []  # it has a recording: nothing to make
@@ -549,11 +646,11 @@ def _daily_make(db, pid, missing):
                     return
                 left = cap('FLOW_TTS_PREWARM_CHARS') - _used(c, -1)
                 for t, v in missing:
-                    if len(t) > left:
+                    if billed(norm(t)) > left:
                         return
                     try:
                         _, made = ensure(c, -1, t, v, cap_left=left)
-                        left -= len(t) if made else 0
+                        left -= billed(norm(t)) if made else 0
                     except StoreError:
                         return
                     except (OSError, PermissionError, ValueError):
@@ -570,9 +667,10 @@ CONNECT = None  # app.init sets this to its db(); a thread needs a connection of
 _SOON = threading.BoundedSemaphore(4)  # at most four sentences being made this way at once; past that the page asks itself
 
 
-def start(uid, text, voice, wait=False):
+def start(uid, text, voice, wait=False, done=None):
     """Begin making this sentence in a thread (the page will ask for it in a moment); returns the thread, or None when
-    off, nothing to do, or busy. Counts against the learner's share like a tap; any failure is left to the page's request."""
+    off, nothing to do, or busy. Counts against the learner's share like a tap; any failure is left to the page's request.
+    done(url): called in that thread once the file is there (情景对话's stream sends it to the page as an audio event)."""
     if not enabled() or not CONNECT or not text or voice not in VOICES or file(voice, name_of(text, voice)):
         return None
     if not _SOON.acquire(blocking=False):
@@ -582,9 +680,11 @@ def start(uid, text, voice, wait=False):
         try:
             c = CONNECT()
             try:
-                ensure(c, uid, text, voice)
+                u, _ = ensure(c, uid, text, voice)
             finally:
                 c.close()
+            if done:
+                done(u)
         except Exception:  # the cap, the gateway, the folder: the page's own request says what happened
             pass
         finally:
@@ -618,22 +718,27 @@ def prewarm(c, budget=None):
     if not enabled():
         return {'status': 'off'}
     import ai_routes
-    if ai_routes.over_budget(c):  # the console's daily AI budget is spent: batch work waits for tomorrow (as 例句预生成 does)
+    if ai_routes.batch_stop(c):  # the day's AI budget or tonight's batch ceiling is spent: batch work waits (as 例句预生成 does)
         return {'status': 'over-budget'}
     budget = cap('FLOW_TTS_PREWARM_CHARS') if budget is None else budget
     left = budget - _used(c, -1)
     made = stored = failed = 0
+    with ai_routes.task('tts-prewarm'):  # in the costs under its own name; never counted for the learners' ¥10 stop
+        return _prewarm(c, left, made, stored, failed)
+
+
+def _prewarm(c, left, made, stored, failed):
     for voice in voices_in_use(c):
         for t in fixed_texts():
             if file(voice, name_of(t, voice)):
                 stored += 1
                 continue
-            if len(t) > left:
+            if billed(t) > left:
                 return {'status': 'budget', 'made': made, 'stored': stored, 'failed': failed}
             try:
                 ensure(c, -1, t, voice, cap_left=left)
                 made += 1
-                left -= len(t)
+                left -= billed(t)
             except StoreError:
                 return {'status': 'store', 'made': made, 'stored': stored, 'failed': failed}
             except (OSError, PermissionError, ValueError):

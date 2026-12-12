@@ -77,10 +77,29 @@ class MainFirstTests(unittest.TestCase):
         self.assertIn('if [ "${{ needs.changes.outputs.ui }}" = false ]; then', gate)  # only an explicit false skips
         self.assertIn('else test "${{ needs.ui-share.result }}" = success; fi', gate)
         ch = self.jobs['changes']
-        self.assertIn('if [ "${{ github.event_name }}" != pull_request ]; then echo ui=true', ch)  # main: always
+        self.assertIn('if [ "${{ github.event_name }}" != pull_request ]; then printf \'ui=true\\nweb=true\\n\'', ch)  # main: always
         self.assertIn('git diff --name-only HEAD^1 HEAD', ch); self.assertIn('fetch-depth: 2', ch)
-        for job in ('backend-share', 'frontend'):  # the website tests always run (they only ask changes where to)
-            self.assertNotIn('outputs.ui', self.jobs[job]); self.assertNotIn('\n    if:', self.jobs[job])
+        self.assertNotIn('\n    if:', self.jobs['frontend'])  # always
+        self.assertNotIn('outputs.ui', self.jobs['backend-share'])  # the website tests do not depend on the UI decision
+        self.assertIn("if: needs.changes.outputs.web == 'true'", self.jobs['backend-share'])  # only a native-apps-only PR skips them
+
+    def test_a_pull_request_that_touches_only_the_native_apps_skips_the_website_tests(self):
+        for paths in ([], [''], ['ios/Flow/App.swift', 'flow/app.py'], ['tools/run_tests.py'], ['README.md'], ['iosx/a'],
+                      ['.github/workflows/tests.yml'], ['desktop2/x'], ['nativex/a'], ['native/flowapp.js', 'docs/native-bridge.md']):
+            self.assertTrue(rt.web_needed(paths), paths)
+        for paths in (['ios/Flow/App.swift'], ['ios/a', '.github/workflows/ios.yml'], ['desktop/src/main.rs', '.github/workflows/desktop.yml'],
+                      ['android/app/build.gradle'], ['native/flowapp.js'], ['native/flowapp.js', 'ios/Flow/Bridge/Bridge.swift']):
+            self.assertFalse(rt.web_needed(paths), paths)
+            self.assertFalse(rt.ui_needed(paths), paths)
+        r = subprocess.run([sys.executable, str(ROOT / 'tools' / 'run_tests.py'), '--needs'], input='ios/Flow/App.swift\n',
+                           capture_output=True, text=True)
+        self.assertEqual(r.stdout.split(), ['ui=false', 'web=false'])
+        gate = self.jobs['backend']
+        self.assertIn('needs: [changes, backend-share]', gate)
+        self.assertIn('test "${{ needs.changes.result }}" = success', gate)
+        self.assertIn('if [ "${{ needs.changes.outputs.web }}" = false ]; then', gate)  # only an explicit false skips
+        self.assertIn('else test "${{ needs.backend-share.result }}" = success; fi', gate)
+        self.assertIn("printf 'ui=true\\nweb=true\\n'", self.jobs['changes'])  # main and Run workflow: everything
 
     def test_what_counts_as_a_ui_change(self):
         for paths in ([], [''], ['flow/app.py'], ['flow/public/guide/guide.md'], ['docs/x.md', 'flow/corpus_data/v5/a.json'],
@@ -95,6 +114,45 @@ class MainFirstTests(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), 'ui=false')
 
 
+class ReleaseSigningTests(unittest.TestCase):
+    """tools/deploy.sh signs each release request: REQUEST names its tag and the sha256 of TOOLS (what the server runs
+    before installing), and REQUEST.sig is `ssh-keygen -Y sign` over REQUEST, namespace flow-release (语流, the owner's
+    key in the Mac's ssh-agent) or flow-beta-release (the 内测版, beta.yml's key)."""
+
+    def test_deploy_writes_tag_tools_and_the_signature(self):
+        sh = (ROOT / 'tools' / 'deploy.sh').read_text(encoding='utf-8')
+        for need in ('tag=%s%s tools=%s', 'release_manifest.py --tools "$BUILD" > "$WT/TOOLS"', 'NS=flow-release; [ $P = b ] && NS=flow-beta-release',
+                     'ssh-keygen -Y sign -q -f "$KEY" -n "$NS" "$WT/REQUEST"', 'git -C "$WT" add REQUEST TOOLS',
+                     'rm -f "$WT/REQUEST.sig"; git -C "$WT" rm -q --cached --ignore-unmatch REQUEST.sig'):
+            self.assertIn(need, sh)
+
+    def test_tools_lists_every_tool_the_server_takes_from_a_release(self):
+        rm = load('release_manifest')
+        auto = (ROOT / 'tools' / 'flow-autodeploy.py').read_text(encoding='utf-8')
+        tools = re.findall(r"'(tools/[^']+)'", re.search(r'^TOOLS = \[(.*?)\]', auto, re.M)[1])
+        self.assertTrue(tools)
+        self.assertLessEqual(set(tools), set(rm.TOOL_FILES))
+        self.assertIn(re.search(r"^AUDIO = '([^']+)'", auto, re.M)[1], rm.TOOL_DIRS)
+
+    def test_a_signature_checks_out_only_with_its_own_key_and_namespace(self):
+        import shutil
+        if not shutil.which('ssh-keygen'):
+            self.skipTest('no ssh-keygen')
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            run = lambda *a, **kw: subprocess.run(list(a), cwd=d, capture_output=True, **kw)
+            run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'test', '-f', 'k', check=True)
+            (d / 'REQUEST').write_text('0' * 40 + ' ' + '1' * 64 + ' e2e tag=b9 tools=' + '2' * 64 + '\n# b9 main: test\n')
+            run('ssh-keygen', '-Y', 'sign', '-q', '-f', 'k', '-n', 'flow-beta-release', 'REQUEST', check=True)
+            (d / 'allowed').write_text('flow-beta-release namespaces="flow-beta-release" ' + (d / 'k.pub').read_text())
+            verify = lambda ns, body: run('ssh-keygen', '-Y', 'verify', '-f', 'allowed', '-I', ns, '-n', ns, '-s', 'REQUEST.sig',
+                                          input=body).returncode
+            body = (d / 'REQUEST').read_bytes()
+            self.assertEqual(verify('flow-beta-release', body), 0)
+            self.assertNotEqual(verify('flow-release', body), 0)  # the other namespace: refused
+            self.assertNotEqual(verify('flow-beta-release', body.replace(b'tag=b9', b'tag=b8')), 0)  # changed: refused
+
+
 class MsiRunnerTests(unittest.TestCase):
     """The owner's MSI takes the heavy shares only when switched on, never for a fork, and only when it answers; the
     gates, frontend and releases stay on GitHub's machines; nothing secret goes there (tools/ci_runner.py)."""
@@ -104,8 +162,20 @@ class MsiRunnerTests(unittest.TestCase):
         self.wf = (ROOT / '.github' / 'workflows' / 'tests.yml').read_text(encoding='utf-8')
         self.jobs = dict(re.findall(r'^  ([a-z-]+):\n(.*?)(?=^  [a-z-]+:\n|\Z)', self.wf.split('\njobs:\n', 1)[1], re.S | re.M))
 
-    def fake(self, load=0, starts=True, fail=None):
+    def test_the_msi_s_slots_come_from_the_repository_variable_and_default_to_6(self):
+        self.assertIn('MSI_SLOTS: ${{ vars.MSI_SLOTS }}', self.jobs['changes'])
+        for value, slots in (('', 6), ('7', 7), (None, 6)):
+            env = {k: v for k, v in os.environ.items() if k != 'MSI_SLOTS'}
+            if value is not None:
+                env['MSI_SLOTS'] = value
+            r = subprocess.run([sys.executable, '-c', 'import ci_runner; print(ci_runner.SLOTS)'], cwd=ROOT / 'tools',
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.stdout.strip(), str(slots), (value, r.stderr))
+
+    def fake(self, load=0, starts=True, fail=None, started=None):
         calls = []
+        import datetime
+        started = started or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
         def api(method, path, body=None):
             calls.append((method, path, body))
@@ -116,7 +186,7 @@ class MsiRunnerTests(unittest.TestCase):
             if path.startswith('actions/runs?status='):
                 return {'workflow_runs': []}
             if path.startswith('actions/runs/7/jobs'):
-                return {'jobs': [{'name': f'ui {k}/5', 'labels': ['self-hosted', 'msi'], 'status': 'in_progress'} for k in range(load)]
+                return {'jobs': [{'name': f'ui {k}/5', 'labels': ['self-hosted', 'msi'], 'status': 'in_progress', 'started_at': started} for k in range(load)]
                         + [{'name': 'backend', 'labels': ['ubuntu-24.04'], 'status': 'queued'}]}
             if path.endswith('/dispatches'):
                 return {}
@@ -140,23 +210,120 @@ class MsiRunnerTests(unittest.TestCase):
             self.cr.PROBE_WAIT = old
 
     def test_github_machines_unless_switched_on_ours_and_answering(self):
-        hosted = self.cr.HOSTED
+        none = (0, 0, 'hosted')
         api, calls = self.fake()
-        self.assertEqual(self.decide(self.env(MSI_RUNNER=''), api)[:2], (hosted, 'hosted'))
-        self.assertEqual(self.decide(self.env(HEAD_REPO='stranger/Flow'), api)[:2], (hosted, 'hosted'))  # a fork
-        self.assertEqual(self.decide(self.env(HEAD_REPO=''), api)[:2], (hosted, 'hosted'))
-        self.assertEqual(self.decide(self.env(GITHUB_EVENT_NAME='schedule'), api)[:2], (hosted, 'hosted'))
+        self.assertEqual(self.decide(self.env(MSI_RUNNER=''), api)[:3], none)
+        self.assertEqual(self.decide(self.env(HEAD_REPO='stranger/Flow'), api)[:3], none)  # a fork
+        self.assertEqual(self.decide(self.env(HEAD_REPO=''), api)[:3], none)
+        self.assertEqual(self.decide(self.env(GITHUB_EVENT_NAME='schedule'), api)[:3], none)
         self.assertEqual(calls, [])  # none of these even asks GitHub, let alone dispatches a probe
-        self.assertEqual(self.decide(self.env(), None)[:2], (hosted, 'hosted'))
-        self.assertEqual(self.decide(self.env(), self.fake(load=6)[0])[:2], (hosted, 'hosted'))  # full
-        self.assertEqual(self.decide(self.env(), self.fake(starts=False)[0])[:2], (hosted, 'hosted'))  # off: no answer
+        self.assertEqual(self.decide(self.env(), None)[:3], none)
+        self.assertEqual(self.decide(self.env(), self.fake(load=6)[0])[:3], none)  # full (SLOTS 6)
+        self.assertEqual(self.decide(self.env(), self.fake(starts=False)[0])[:3], none)  # off: no answer
         import urllib.error
-        self.assertEqual(self.decide(self.env(), self.fake(fail=urllib.error.URLError('x'))[0])[:2], (hosted, 'hosted'))
+        self.assertEqual(self.decide(self.env(), self.fake(fail=urllib.error.URLError('x'))[0])[:3], none)
         api, calls = self.fake(load=2)
-        runner, where, reason = self.decide(self.env(), api)
-        self.assertEqual((runner, where), (['self-hosted', 'msi'], 'msi'), reason)
+        web, ui, where, reason = self.decide(self.env(), api)
+        self.assertEqual((web, ui, where), (2, 2, 'msi'), reason)  # 6 slots, 2 taken: 4 left; website shares first
         self.assertIn(('POST', 'actions/workflows/msi-probe.yml/dispatches', {'ref': 'main', 'inputs': {'nonce': '5-1'}}), calls)
-        self.assertEqual(self.decide(self.env(GITHUB_EVENT_NAME='push', HEAD_REPO=''), self.fake()[0])[1], 'msi')  # main
+        self.assertEqual(self.decide(self.env(GITHUB_EVENT_NAME='push', HEAD_REPO=''), self.fake()[0])[2], 'msi')  # main
+
+    def test_a_run_gets_as_many_shares_on_a_busy_msi_as_it_has_free_runners(self):
+        # 2026-12-09: a run that did not fit whole went to GitHub whole, whose 40 jobs were full and queueing, while 8 of
+        # the MSI's 10 runners stood idle. Now the first shares of the run go to the MSI, the rest to GitHub.
+        full_run = dict(NEED_WEB='true', NEED_UI='true')
+        self.assertEqual(self.cr.shares(self.env(**full_run)), (2, 6))
+        self.assertEqual(self.cr.shares(self.env(NEED_WEB='true', NEED_UI='false')), (2, 0))
+        self.assertEqual(self.cr.shares(self.env(NEED_WEB='false', NEED_UI='false')), (0, 0))
+        self.assertEqual(self.cr.shares(self.env()), (2, 6))  # the changes job said nothing: all of them
+        old = self.cr.SLOTS
+        self.cr.SLOTS = 10
+        try:
+            def shares_for(load, **kw):
+                web, ui, where, reason = self.decide(self.env(**dict(full_run, **kw)), self.fake(load=load)[0])
+                self.assertEqual(where, 'msi' if web + ui else 'hosted', reason)
+                return web, ui
+            self.assertEqual(shares_for(0), (2, 6))  # the MSI to itself: everything
+            self.assertEqual(shares_for(2), (2, 6))  # 8 free: everything
+            self.assertEqual(shares_for(3), (2, 5))  # 7 free: website first, the last UI share on GitHub
+            self.assertEqual(shares_for(8), (2, 0))  # 2 free: both website shares
+            self.assertEqual(shares_for(9), (1, 0))
+            self.assertEqual(shares_for(10), (0, 0))  # full
+            self.assertEqual(shares_for(12), (0, 0))
+            self.assertEqual(shares_for(3, NEED_WEB='false'), (0, 6))  # no website shares: UI only
+            self.assertEqual(shares_for(3, NEED_UI='false'), (2, 0))
+            reason = self.decide(self.env(**full_run), self.fake(load=3)[0])[3]
+            self.assertIn('2 of 2 website and 5 of 6 UI shares go to the MSI', reason)
+        finally:
+            self.cr.SLOTS = old
+        # the workflow reads the two numbers: the first shares of each matrix go to the MSI, the others stay hosted
+        for out in ('msi_web', 'msi_ui'):
+            self.assertIn(f"{out}: ${{{{ steps.pick.outputs.{out} }}}}", self.jobs['changes'])
+        self.assertIn('NEED_WEB: ${{ steps.paths.outputs.web }}', self.jobs['changes'])
+        self.assertIn('NEED_UI: ${{ steps.paths.outputs.ui }}', self.jobs['changes'])
+        bs, us = self.jobs['backend-share'], self.jobs['ui-share']
+        self.assertIn(f"share: [{', '.join(str(k) for k in range(1, self.cr.WEB_SHARES + 1))}]", bs)
+        self.assertIn(f"share: [{', '.join(str(k) for k in range(1, self.cr.UI_SHARES + 1))}]", us)
+        self.assertNotIn('max-parallel', us)  # no cap on a pull request's UI shares while main runs (2026-12-09)
+        self.assertNotIn('ui_parallel', self.wf)
+        # pick writes where the workflow reads it
+        out = Path(tempfile.mkdtemp()) / 'out'
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GITHUB_')}
+        env.update(GITHUB_OUTPUT=str(out), GITHUB_EVENT_NAME='push', MSI_RUNNER='')
+        r = subprocess.run([sys.executable, 'ci_runner.py', 'pick'], cwd=ROOT / 'tools', env=env, capture_output=True, text=True)
+        text = out.read_text()
+        for line in ('msi_web=0\n', 'msi_ui=0\n', 'where=hosted\n'):
+            self.assertIn(line, text, r.stdout + r.stderr)
+
+    def test_main_queues_on_a_running_msi_instead_of_github_s_machines(self):
+        # 2026-12-01: main went to GitHub's machines whenever the MSI looked full, waited there behind pull requests for
+        # 30-50 min, and no 内测版 went out for an hour. Main now queues on the MSI when jobs are running there.
+        full_run = dict(NEED_WEB='true', NEED_UI='true')
+        main = dict(GITHUB_EVENT_NAME='push', HEAD_REPO='', GITHUB_REF_NAME='main', **full_run)
+        api, calls = self.fake(load=9)
+        web, ui, where, reason = self.decide(self.env(**main), api)
+        self.assertEqual((web, ui, where), (2, 6, 'msi'), reason)  # all its shares, whatever the load
+        self.assertIn('main goes to the MSI', reason)
+        self.assertFalse([c for c in calls if c[0] == 'POST'])  # no probe: a running job already shows the MSI is there
+        self.assertEqual(self.decide(self.env(**dict(main, GITHUB_EVENT_NAME='workflow_dispatch')), self.fake(load=9)[0])[2], 'msi')
+        # a pull request with the same load gets the free runners only (SLOTS 6 here: none)
+        self.assertEqual(self.decide(self.env(**full_run), self.fake(load=9)[0])[2], 'hosted')
+        # Run workflow on another branch is not main
+        self.assertEqual(self.decide(self.env(**dict(main, GITHUB_REF_NAME='feature')), self.fake(load=9)[0])[2], 'hosted')
+        # nothing running there: main asks the probe as before (the MSI may be away)
+        self.assertEqual(self.decide(self.env(**main), self.fake(load=0, starts=False)[0])[2], 'hosted')
+        self.assertEqual(self.decide(self.env(**main), self.fake(load=0)[0])[2], 'msi')
+        # jobs "running" for longer than a share can run may be left over from a lost MSI: they prove nothing, so main
+        # probes as before (and goes to GitHub's machines when nothing answers)
+        stale = self.fake(load=9, starts=False, started='2026-01-01T00:00:00Z')[0]
+        self.assertEqual(self.decide(self.env(**main), stale)[2], 'hosted')
+        # msi-watch's own job outlives main's watch, or GitHub would kill it first and turn main red (review of #613)
+        limit = int(re.search(r'timeout-minutes: (\d+)', self.jobs['msi-watch']).group(1))
+        self.assertGreater(limit, self.cr.MAIN_WATCH_MINUTES)
+
+    def test_main_s_watch_waits_longer_than_a_pull_request_s(self):
+        waited = []
+        clock = [0.0]
+
+        def api(method, path, body=None):
+            if path.startswith('actions/runs/5/jobs'):
+                return {'jobs': [{'name': 'ui 1/6', 'labels': ['self-hosted', 'msi'], 'status': 'queued'}]}
+            return {}
+
+        def sleep(s):
+            clock[0] += s
+        old = self.cr.time.monotonic
+        self.cr.time.monotonic = lambda: clock[0]
+        try:
+            for env in (self.env(GITHUB_EVENT_NAME='push', GITHUB_REF_NAME='main'), self.env()):
+                clock[0] = 0.0
+                self.cr.watch(env, api, sleep=sleep)
+                waited.append(clock[0] / 60)
+        finally:
+            self.cr.time.monotonic = old
+        self.assertGreaterEqual(waited[0], self.cr.MAIN_WATCH_MINUTES)
+        self.assertLess(waited[1], self.cr.MAIN_WATCH_MINUTES)
+        self.assertGreaterEqual(waited[1], self.cr.WATCH_MINUTES)
 
     def test_the_watch_cancels_a_run_whose_msi_jobs_find_no_machine(self):
         calls = []
@@ -181,9 +348,12 @@ class MsiRunnerTests(unittest.TestCase):
 
     def test_only_the_shares_can_go_to_the_msi_and_nothing_secret_goes_with_them(self):
         for job in ('backend-share', 'ui-share'):
-            self.assertIn('runs-on: ${{ fromJSON(needs.changes.outputs.runner) }}', self.jobs[job], job)
+            # a fork's pull request never reaches the MSI, whatever ci_runner.py (the pull request's own copy) printed
+            out = 'msi_web' if job == 'backend-share' else 'msi_ui'
+            self.assertIn("runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '\"ubuntu-24.04\"' || (matrix.share <= fromJSON(needs.changes.outputs." + out + " || '0') && '[\"self-hosted\",\"msi\"]' || '\"ubuntu-24.04\"')) }}", self.jobs[job], job)
             self.assertIn('echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"', self.jobs[job], job)  # each runner its own temp
-            self.assertIn("if: needs.changes.outputs.where == 'msi'", self.jobs[job])  # the MSI's own Python 3.11
+            self.assertIn("if: runner.environment == 'self-hosted'", self.jobs[job])  # the MSI's own Python 3.11, for the shares that run there
+            self.assertIn("if: runner.environment != 'self-hosted'", self.jobs[job])  # GitHub's own setup-python, for the others
         for job in ('changes', 'msi-watch', 'backend', 'ui', 'frontend'):
             self.assertIn('runs-on: ubuntu-24.04', self.jobs[job], job)
         self.assertIn('/tmp', self.jobs['ui-share'].replace('$RUNNER_TEMP/ui-out', '').replace('runner.temp }}/ui-out', '') + '/tmp')
@@ -217,9 +387,91 @@ class MsiRunnerTests(unittest.TestCase):
         self.assertIn('psudo add-apt-repository', sh); self.assertNotIn('\n  sudo add-apt-repository', sh)
         self.assertIn("NO_PROXY_LIST=localhost,127.0.0.1,::1,100.64.0.0/10", sh)
         self.assertIn("grep -vE '^(https?_proxy|HTTPS?_PROXY|no_proxy|NO_PROXY)=' \"$d/.env\"", sh)
-        self.assertIn('curl -sSI -m 20 -o /dev/null https://github.com', sh); self.assertIn('先开 v2rayN 的系统代理', sh)
+        self.assertIn('curl -sSI -m 20 -o /dev/null https://github.com', sh); self.assertIn('先开 Windows 上的代理客户端（FlClash，v2rayN 备用）', sh)
         self.assertNotRegex(sh, r'(vmess|vless|trojan|ss)://')  # no node link, ever
 
+
+class MsiGuardTests(unittest.TestCase):
+    """The MSI's job-started hook (tools/msi-setup.sh, 2026-11-27): a fork's pull request runs its own tests.yml and
+    ci_runner.py, so the runner itself refuses any job but this repository's own before the job's first step."""
+
+    def guard(self, event, payload=None, repo='Jasame/Flow'):
+        """tools/msi-job-started.sh, as the runner runs it: sh, its env only (none of the job's)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = Path(tmp) / 'event.json'
+            if payload is not None:
+                ev.write_text(payload)
+            env = {'PATH': '/usr/bin:/bin', 'GITHUB_EVENT_NAME': event, 'GITHUB_EVENT_PATH': str(ev) if payload is not None else '/nope',
+                   **({'GITHUB_REPOSITORY': repo} if repo else {})}
+            hook = str(ROOT / 'tools' / 'msi-job-started.sh')
+            # as its #!/bin/sh says, and as the runner may start a .sh hook (bash -e -o pipefail): the same answer both ways
+            codes = {subprocess.run(cmd + [hook], env=env, capture_output=True, text=True).returncode
+                     for cmd in (['sh'], ['bash', '-e', '-o', 'pipefail'])}
+            self.assertEqual(len(codes), 1, (event, payload, codes))
+            return 0 if codes == {0} else 1
+
+    def test_the_runner_takes_only_this_repositorys_own_jobs(self):
+        own = '{"pull_request": {"head": {"repo": {"full_name": "Jasame/Flow"}}}}'
+        fork = '{"pull_request": {"head": {"repo": {"full_name": "someone/Flow"}}}}'
+        gone = '{"pull_request": {"head": {"repo": null}}}'
+        self.assertEqual(self.guard('push', '{}'), 0)
+        self.assertEqual(self.guard('workflow_dispatch', '{}'), 0)
+        self.assertEqual(self.guard('pull_request', own), 0)
+        self.assertEqual(self.guard('pull_request', fork), 1)
+        self.assertEqual(self.guard('pull_request', gone), 1)
+        self.assertEqual(self.guard('pull_request', 'not json'), 1)
+        self.assertEqual(self.guard('pull_request'), 1)  # no event file
+        self.assertEqual(self.guard('pull_request_review', fork), 1)
+        self.assertEqual(self.guard('pull_request_target', own), 1)
+        self.assertEqual(self.guard('workflow_run', '{}'), 1)
+        self.assertEqual(self.guard('push', '{}', repo='someone/Flow'), 1)  # another repository's job
+        self.assertEqual(self.guard('push', '{}', repo=None), 1)
+
+    def test_every_runner_gets_roots_guard(self):
+        # the guard is root's, outside the runner folders (A2, 2026-11-25), so no job on the MSI can change it
+        sh = (ROOT / 'tools' / 'msi-setup.sh').read_text()
+        self.assertIn('GUARD=/usr/local/lib/flow-ci/job-started.sh', sh)
+        guard_at = sh.index('if ! cmp -s "$REPO/tools/msi-job-started.sh" "$GUARD"; then')
+        guard = sh[guard_at:]
+        guard = guard[:guard.index('\n  fi\n')]
+        self.assertIn('exit 1', guard); self.assertNotIn('sudo', guard)  # checked, never written: missing or changed stops the setup
+        self.assertIn("case \"$(stat -c '%U %a' \"$f\" 2>/dev/null)\" in", sh); self.assertIn("'root '?[0145][0145]) ;;", sh)  # root's, writable by root only (the file and its folder)
+        self.assertLess(sh.index('if [ "$RUNNERS" -gt 0 ]; then'), guard_at)  # only where runners are set up
+        wf = (ROOT / '.github' / 'workflows' / 'msi-setup-check.yml').read_text()
+        self.assertIn('the setup went on without the guard', wf)  # stops without it, on a fresh machine
+        self.assertIn('grep -q "job-started guard missing" /tmp/first.err', wf)  # and for that reason, not another failure
+        self.assertIn('ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/flow-ci/job-started.sh', wf)
+        self.assertIn('echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"', sh)
+        self.assertIn('pgrep -f "$d/bin/Runner.Worker"', sh)  # a runner with a job on it is not restarted under it
+        self.assertNotIn("cat > \"$GUARD", sh)  # never written by the runner's own user
+
+
+class MsiRunTests(unittest.TestCase):
+    """tools/msi-run.sh: the pre-push tests on the MSI from the Mac, without touching the checkout or blocking."""
+
+    def test_it_never_waits_touches_the_checkout_or_keeps_a_slot(self):
+        sh = (ROOT / 'tools' / 'msi-run.sh').read_text()
+        self.assertEqual(subprocess.run(['bash', '-n', str(ROOT / 'tools' / 'msi-run.sh')]).returncode, 0)
+        self.assertIn('BatchMode=yes', sh)  # no password or host-key question can hang a session
+        self.assertNotRegex(sh, r'(^|[\s;(&|])ssh "\$HOST"')  # every ssh goes through the batch-mode options
+        self.assertIn('exit 3', sh)  # the MSI unreachable, told apart from failing tests
+        self.assertIn('GIT_INDEX_FILE=', sh)  # the snapshot is made in a throwaway index
+        self.assertIn('nice -n 10', sh)  # CI's runners keep priority
+        self.assertIn('</dev/null 9>&-', sh)  # the script on stdin is not eaten, the lock is not inherited
+        self.assertIn('-mtime +0', sh); self.assertIn('committerdate:unix', sh)  # leftovers of stopped runs go after a day
+        for word in ('git stash', 'git checkout', 'git reset', 'sudo', 'secrets.'):
+            self.assertNotIn(word, sh)
+
+
+    def test_before_pushing_it_adds_the_browser_free_checks_and_points_the_ui_to_ci(self):
+        sh = (ROOT / 'tools' / 'msi-run.sh').read_text(encoding='utf-8')
+        self.assertIn('args+=(--checks)', sh)
+        self.assertIn('界面测试和全套交给 CI', sh)
+        rt = load('run_tests')
+        wf = (ROOT / '.github' / 'workflows' / 'tests.yml').read_text(encoding='utf-8')
+        served = re.search(r'for js in ([^;]+); do\n\s+node --check', wf)[1].split()
+        self.assertEqual(rt.SERVED_JS, served)  # the checks parse what CI's frontend job parses
+        self.assertIn('tools/build_dictionary.py --check', wf)
 
 class BetaReleaseTests(unittest.TestCase):
     """.github/workflows/beta.yml releases each main commit that passed Tests to the 内测版, unless BETA_AUTO is off."""
@@ -250,7 +502,13 @@ class BetaReleaseTests(unittest.TestCase):
         self.assertIn('permissions:\n      contents: write', self.jobs['release'])
         self.assertNotIn('contents: write', self.jobs['dry-run'])
         self.assertIn('group: beta-release\n      cancel-in-progress: false', self.jobs['release'])
-        self.assertNotIn('secrets.', self.wf)  # nothing but the workflow's own token
+        # one secret, the key that signs the 内测版's requests: in the release job only, which only main may run (its
+        # environment), handed to deploy.sh as a file and gone from the environment of what deploy.sh starts
+        self.assertEqual(set(re.findall(r'secrets\.(\w+)', self.wf)), {'FLOW_BETA_SIGN_KEY'})
+        self.assertNotIn('secrets.', self.jobs['dry-run'])
+        self.assertIn('environment: beta-release-signing', self.jobs['release'])
+        self.assertIn('unset FLOW_BETA_SIGN_KEY\n          bash tools/deploy.sh', self.jobs['release'])
+        self.assertIn("trap 'rm -f \"$key\"' EXIT", self.jobs['release'])
 
     def test_the_guide_pdf_is_printed_with_a_chinese_font(self):
         for job in ('release', 'dry-run'):
@@ -267,6 +525,62 @@ class BetaReleaseTests(unittest.TestCase):
             self.assertTrue(any(c.lower() in n.lower() for n in br.pdf_fonts(f) for c in br.CHINESE_FONTS))
             f.write_bytes(pdf(b'DejaVuSans'))
             self.assertFalse(any(c.lower() in n.lower() for n in br.pdf_fonts(f) for c in br.CHINESE_FONTS))
+
+
+class QuietBrowserTests(unittest.TestCase):
+    """The owner's rule (2026-11-25): what runs in the background makes no sound. Every tool that starts a browser calls
+    quiet.silent(pw) once: Chrome gets --mute-audio, and every context and page gets MUTE_JS (media and Web Audio at volume
+    0, the browser voice at volume 0, which on a Mac is the system's speech and beyond --mute-audio)."""
+
+    def test_every_tool_that_starts_a_browser_makes_it_silent(self):
+        for path in sorted((ROOT / 'tools').glob('*.py')):
+            text = path.read_text(encoding='utf-8')
+            if path.name == 'quiet.py' or not re.search(r'\b(chromium|webkit|firefox)\.launch\(', text):
+                continue
+            self.assertIn('from quiet import silent', text, path.name)
+            self.assertRegex(text, r'with sync_playwright\(\) as (\w+):\n\s+silent\(\1\)', path.name)
+
+    def test_silent_mutes_chrome_and_every_context_and_page(self):
+        quiet = load('quiet')
+        js = quiet.MUTE_JS
+        for part in ("addEventListener('play'", 'volume = 0', 'AudioDestinationNode', 'g.gain.value = 0', 'speechSynthesis.speak = u =>'):
+            self.assertIn(part, js)
+        self.assertNotIn('.muted', js)  # the app sets muted itself
+
+        class Target:
+            def __init__(self):
+                self.scripts = []
+
+            def add_init_script(self, script):
+                self.scripts.append(script)
+
+        class Browser:
+            def new_context(self, **kw):
+                return Target()
+
+            def new_page(self, **kw):
+                return Target()
+
+        class BrowserType:
+            def __init__(self):
+                self.calls = []
+
+            def launch(self, **kw):
+                self.calls.append(kw)
+                return Browser()
+
+        class PW:
+            chromium, webkit = BrowserType(), BrowserType()
+        pw = PW()
+        quiet.silent(pw); quiet.silent(pw)  # twice: wrapped once
+        b = pw.chromium.launch(channel='chrome', args=['--use-fake-ui-for-media-stream', '--mute-audio'])
+        self.assertEqual(pw.chromium.calls[-1]['args'], ['--mute-audio', '--use-fake-ui-for-media-stream'])
+        pw.chromium.launch(channel='chrome')
+        self.assertEqual(pw.chromium.calls[-1]['args'], ['--mute-audio'])
+        self.assertEqual(b.new_context(locale='zh-CN').scripts, [js]); self.assertEqual(b.new_page().scripts, [js])
+        w = pw.webkit.launch()
+        self.assertNotIn('args', pw.webkit.calls[-1])  # WebKit has no --mute-audio: the script does it
+        self.assertEqual(w.new_context().scripts, [js])
 
 
 class MergeFriendlyListTests(unittest.TestCase):

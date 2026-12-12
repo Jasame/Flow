@@ -1,80 +1,101 @@
   /* ---------- 练习: every kind of practice in one place, grouped by skill, with one suggestion on top ---------- */
-  // Each tile: [href, title, one line on what it is for, extra]. The guide (#/guide) explains each one step by step.
-  // extra 'due' adds the review count; 'map' makes the tile the grammar map's wide card (the map has no tab of its own).
+  // B9's batch 1 (the user, 2026-11-26 15:3x; ui-refine/batch1/practice-*.png): the suggestion is a white card with the
+  // page's one green button under it; each group a white card, two columns, one row per practice (44 high, an icon in
+  // front, 99-icons.css); something due shows a small ink dot, the number said to a screen reader. A row shows its name
+  // only; the line on what it is for stays where it says what AI does. What has an entry of its own elsewhere is not
+  // repeated here (今天的材料 is 今日; 周报 and 我的进步 are in 我的; 能力雷达 is its own tab).
+  // Each practice: [href, title, one line on what it is for, icon (00-icons.js), 'due' for the word review's count].
   const PRACTICE = [
-    ['语法', [  // first: the map used to be a tab of its own, so it is on the first screen
-      ['#/graph', '知识图谱', '44 个语法点按顺序连成路线，点亮一个学一个', 'map'],
-      ['#/mix', '混合练习', '几个语法点打乱一起练，记得更牢'],
-      ['#/placement', '语法起点小测', '16 题定出你的语法起点']]],
-    ['听和读', [
-      ['#/', '今天的材料', '听一遍、读一遍、答几题、用出来，每天 10–20 分钟'],
-      ['#/easy', '轻松读', '读比你低一级的短文，练速度、攒阅读量'],
-      ['#/library', '全部材料', '按话题和级别挑一篇来学'],
-      ['#/import', '我的文章', '贴一段任何英文，变成可以学的材料']]],
-    ['说和写', [
-      ['#/speak', '口语路线', '12 个生活和校园情景，和 AI 对话'],
-      ['#/sounds', '发音入门', '中国学习者容易混的音，听辨再跟读']]],
-    ['单词', [
-      ['#/review', '复习单词', '到期的词和错过的题，一张张过', 'due'],
-      ['#/words/confuse', '词汇辨析', '最容易混的词放在一起练'],
-      ['#/cards/mistake', '错题本', '做错过的词和题都在这里'],
-      ['#/vocab/plan', '词书和每天新词', '换词书、改每天学多少'],
-      ['#/vocab/test', '词汇量测试', '5 分钟估一估你认识多少词']]],
-    ['考试和测评', [
-      ['#/exam', '考试练习', '中考高考、四六级、考研、专四专八、雅思，限时做'],
-      ['#/radar', '能力雷达', '六项能力对照你的目标，定期测一测']]],
-    ['看进步', [
-      ['#/report', '这周的报告', '这周学了什么、哪里进步了'],
-      ['#/growth', '我的进步', '这个月和上个月比，里程碑']]]];
-
-  const PICON = {
-    '#/mix': '<path d="M4 7h3l10 10h3"/><path d="M4 17h3l2.5-2.5"/><path d="M14.5 9.5 17 7h3"/><path d="m18 5 2 2-2 2"/><path d="m18 15 2 2-2 2"/>',
-    '#/placement': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
-    '#/': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4m6-4v4"/>',
-    '#/easy': '<path d="M5 19c8 0 14-6 14-14-8 0-14 6-14 14z"/><path d="m5 19 8-8"/>',
-    '#/library': '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
-    '#/import': '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6m-3-3h6"/>',
-    '#/speak': '<path d="M4 5h16v11H9l-5 4z"/>',
-    '#/sounds': '<path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3z"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3"/>',
-    '#/review': '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
-    '#/words/confuse': '<circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/>',
-    '#/cards/mistake': '<path d="M6 3h12v18H6z"/><path d="m9.5 9.5 5 5m0-5-5 5"/>',
-    '#/vocab/plan': '<path d="M5 5a2 2 0 0 1 2-2h11v15H7a2 2 0 0 0-2 2z"/><path d="M5 20a2 2 0 0 0 2 1h11v-3"/>',
-    '#/vocab/test': '<path d="M4 17a8 8 0 0 1 16 0"/><path d="m12 17 4-5"/>',
-    '#/exam': '<circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M10 3h4"/>',
-    '#/radar': '<path d="M12 3 20 8v8l-8 5-8-5V8z"/><path d="m12 8 4 3-1.5 5h-5L8 11z"/>',
-    '#/report': '<path d="M5 20V10m5 10V5m5 15v-7m5 7V8"/>',
-    '#/growth': '<path d="m4 17 6-6 4 4 6-7"/><path d="M15 8h5v5"/>'};
-  // One row per practice (icon, title, one line on what it is for): a phone shows a whole group at a glance.
-  const practiceRow = ([href, title, line, badge], due) => `<a class="px-row" href="${href}"><span class="pico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${PICON[href] || ''}</svg></span>
-    <span class="t"><b>${title}${badge === 'due' && due ? ` <i class="pbadge">${due > 99 ? '99+' : due}</i>` : ''}</b><span class="tiny muted">${line}</span></span><span class="go" aria-hidden="true">›</span></a>`;
-
-  async function practiceView() {
-    const st = S.home && S.home.stats, due = st ? (st.due || 0) + (st.new || 0) : 0;
+    ['语法', 'right', [
+      ['#/graph', '知识图谱', '44 个语法点，按顺序一个个点亮', 'graph'],
+      ['#/mix', '混合练习', '几个语法点打乱一起练，记得更牢', 'shuffle']]],
+    ['听和读', 'left', [
+      ['#/easy', '轻松读', '读比你低一级的短文，练速度、攒阅读量', 'read'],
+      ['#/library', '全部材料', '按话题和级别挑一篇来学', 'layers'],
+      ['#/import', '我的文章', '贴一段任何英文，变成可以学的材料', 'docpen']]],
+    ['说和写', 'right', [
+      ['#/speak', '口语路线', '12 个生活和校园情景，和 AI 对话', 'chat'],
+      ['#/sounds', '发音入门', '中国学习者容易混的音，听辨再跟读', 'mic'],
+      ['#/write', '写作批改', '作文、邮件、中译英，AI 逐句批改', 'docpen']]],  // 49-write.js
+    ['单词', 'left', [
+      ['#/review', '复习单词', '到期的单词和短语，一张张过', 'stack', 'due'],
+      ['#/words/confuse', '词汇辨析', '最容易混的词放在一起练', 'venn'],
+      ['#/vocab/plan', '背词计划', '换词书、改每天学多少', 'cal'],
+      ['#/vocab/test', '测词汇量', '5 分钟估一估你认识多少词', 'gauge']]],
+    ['考试和测评', 'right', [
+      ['#/exam', '考试练习', '中高考、四六级、考研、雅思等，限时做', 'exam'],
+      ['#/placement', '语法起点小测', '16 题定出你的语法起点', 'flag']]]];
+  // A row: the icon, the name, a dot when something is due (its number in the row's name for a screen reader)
+  // said: what a screen reader hears instead of 「有 N 项到期」 (复习单词: its new words are not due, B9's audit 第 1 条)
+  // On a tablet every row has its second line (99-zz-tablet-b5.css shows .tb-only there; B8, 2026-12-09: the columns
+  // were short and a new learner sees what each one is): `state` when the page has a number to say (3 道该复习了), else
+  // the line on what it is for. A phone's row is as it was: the name, and the line only where it says what AI does.
+  function practiceRow([href, title, line, icon], n, tap, said, state) {
+    const ai = /AI/.test(line), sub = ai ? line : state || line;
+    return `<a class="pc-row" href="${href}"${tap ? ` data-tap="${tap}"` : ''}${n ? ` aria-label="${said || `${title}，有 ${n} 项到期`}"` : ''}>${fi(icon)}
+      <span class="pc-name">${title}${sub ? `<span class="pc-sub${ai ? '' : ' tb-only'}">${sub}</span>` : ''}</span>${n ? '<i class="pc-dot" aria-hidden="true"></i>' : ''}</a>`;
+  }
+  const practiceGroup = (name, rows) => `<section class="pc-card" aria-label="${name}"><h2 class="pc-h">${name}</h2>${rows}</section>`;
+  // 复习 (the user, 2026-11-25: 「单词复习不要和其他的东西混在一起，其他东西复习单独开个板块」): the mistakes, sentence
+  // patterns and whole sentences due again (#/review/other, B2's review-split), with 错题本 beside it; the 「练习」 tab
+  // carries their dot (02-shell.js setDueBadge). Nothing due: the row stays, so the way in is always there.
+  function reviewGroup(st) {
+    if (!S.user) return '';
+    const n = st ? st.other_due || 0 : 0;
+    return practiceGroup('复习', practiceRow(['#/review/other', '错题和句型', '做错的题和学过的句型，隔几天再练一遍', 'retry'], n, 'practice-review-other', '', n ? `${n} 道该复习了` : '')
+      + practiceRow(['#/cards/mistake', '错题本', '做错过的题都收在这里', 'bookx'], 0));
+  }
+  async function practiceView(fresh) {
+    // today's words as the review gives them (today's share, the same as the 单词 tab's dot): reviews due and new words
+    const st = S.home && S.home.stats, words = { due: st ? st.due || 0 : 0, new: st ? st.new || 0 : 0 }, due = words.due + words.new;
+    const wordsNow = words.due ? `${words.due} 个该复习` + (words.new ? `，${words.new} 个新词` : '') : words.new ? `今天还有 ${words.new} 个新词` : '';
+    const said = words.due && words.new ? `复习单词，${words.due} 个到期，${words.new} 个新词` : words.due ? '' : `复习单词，今天还有 ${words.new} 个新词`;
+    const col = side => (side === 'left' ? reviewGroup(st) + walkGroup() : ieltsGroup()) + PRACTICE.filter(g => g[1] === side)
+      .map(([name, , items]) => practiceGroup(name, items.map(x => x[4] === 'due' ? practiceRow(x, due, '', said, wordsNow) : practiceRow(x, 0)).join('') + (name === '说和写' ? reciteRow() + followRow() : ''))).join('');
     view.innerHTML = `<h1 class="h1">练习</h1>
-      <p class="muted small">想练哪一项，就从这里进。不知道先练什么，看最上面的建议。</p>
-      <div id="pSuggest">${practiceTip(null, due)}</div>
-      ${PRACTICE.map(([group, items]) => `<section class="pgroup stack-s"><h2 class="h2 pgroup-h">${group}</h2>
-        ${items.filter(x => x[3] === 'map').map(([href, title, line]) => mapTile(href, title, line)).join('')}
-        <div class="px-list">${items.filter(x => x[3] !== 'map').map(x => practiceRow(x, due)).join('')}</div></section>`).join('')}
-      <a class="card flat place-cta guide-cta" href="#/guide"><b>第一次用？看操作指南</b><span class="small muted">每个页面怎么用、按哪里、学完去哪，一步一步讲清楚；也可以下载 PDF。</span></a>`;
-    requestAnimationFrame(() => requestAnimationFrame(() => view.querySelectorAll('.gbar i').forEach(i => { i.style.width = i.dataset.w + '%'; })));
+      <div id="pSuggest">${practiceTip(null, words)}</div>
+      <div class="pc-cols"><div class="pc-col">${col('left')}</div><div class="pc-col">${col('right')}</div></div>
+      ${tipSeen('guide') === false ? '<a class="guide-cta link" href="#/guide" data-tip-seen="guide">第一次用？看操作指南 ›</a>' : ''}`;  // 一次性 (08-tips.js)
+    // 今天这一件 (15-today-one.js): what 今日 used to carry beside the plan (the class's pick, 今日好句, 我的材料, 今日一读 …) is the first card here
+    const one = S.user && S.home && oneOn(S.home), more = one ? moreRows(S.home, planFacts(S.home), S.home.news) : [];
+    if (one && more.length) { document.getElementById('pSuggest').innerHTML = `<section class="pc-card" aria-label="今天还可以练"><h2 class="pc-h">今天还可以练</h2><div class="pc-more tv-card tv-more">${more.join('')}</div></section>`; bindLine(S.home); }
+        // 第一周 (A0's pick, 今天这一件): three rows (轻松读, 随身听, 口语路线) and the rest folded under 「全部练习 N 项」
+    if (one && S.home.path.line.stage === 'first-week') {
+      const cols = view.querySelector('.pc-cols'), n = cols.querySelectorAll('.pc-row').length;
+      // x[4]: the row's second line on a tablet (practiceRow's state: a phone's rows stay names only)
+      const three = [['#/easy', '轻松读', '', 'read', '读比你低一级的短文，练速度、攒阅读量'], ['#/walk', '随身听', '', 'phones', '戴上耳机听一节，锁屏也接着放'],
+        ['#/speak', '口语路线', '', 'chat', '12 个生活和校园情景，和 AI 对话']].map(x => practiceRow(x, 0, '', '', x[4])).join('');
+      const fold = document.createElement('details'); fold.className = 'pc-fold';
+      fold.innerHTML = `<summary>${zhEn(`全部练习 ${n} 项`, `All practice (${n})`)}</summary>`; cols.parentNode.insertBefore(fold, cols); fold.appendChild(cols);
+      fold.insertAdjacentHTML('beforebegin', `<section class="pc-card" aria-label="${zhEn('先从这几样开始', 'Start with these')}"><h2 class="pc-h">${zhEn('先从这几样开始', 'Start with these')}</h2>${three}</section>`);
+    }
+    // the dots from fresher home data (words come due during the day; a review just done elsewhere): drawn again quietly,
+    // once (fresh: drawn from data just fetched)
+    if (S.user && !fresh) { const drawnFor = location.hash; refreshHome().then(changed => { if (changed) redrawQuietly(drawnFor); }).catch(() => {}); }
     if (S.user) api('/api/next/radar').then(r => {
-      const el = document.getElementById('pSuggest'); if (el && r && r.gap) el.innerHTML = practiceTip(r, due);
+      const el = document.getElementById('pSuggest'); if (el && r && r.gap && !(S.home && oneOn(S.home))) el.innerHTML = practiceTip(r, words);
     }).catch(() => { /* the plain suggestion stays */ });
   }
-  // The grammar map, as wide as the row: how much of it is lit, and what needs a look first.
-  function mapTile(href, title, line) {
-    const g = S.home && S.home.graph, total = g ? g.total : 44, lit = g ? total - g.untouched : 0;
-    const look = g && g.watch.length ? '需要留意：' + g.watch.map(w => esc(w.title)).join('、') : g && g.due && g.due.length ? '该复习：' + g.due.map(w => esc(w.title)).join('、') : line;
-    return `<a class="ptile pmap card flat" href="${href}" data-tap="practice-map"><span class="row between"><b>${title}</b>${g ? `<span class="pill green">已点亮 ${lit} / ${total}</span>` : ''}</span>
-      <span class="small muted">${look}</span>
-      ${g ? `<span class="gbar" aria-hidden="true">${['solid', 'used', 'met', 'watch'].map(k => `<i class="st st-${k}" data-w="${g[k] / total * 100}"></i>`).join('')}</span>` : ''}</a>`;
+  // 雅思备考 (47-ielts-home.js; the 内测版 only: ieltsOn): one row to its page, on top of the right column
+  function ieltsGroup() { return ieltsOn() ? practiceGroup('雅思', practiceRow(['#/ielts', '雅思备考', '目标、各项的估计和这周的安排', 'target'], 0, 'practice-ielts')) : ''; }
+  // 换个地方练 (按场景学 第一期: the 内测版 only): 随身听 (27-walk.js)
+  // 听写三级 (52-dictation.js): 单词、句子、段落, the same 内测版 switch
+  function walkGroup() { return S.user && phase1On() ? practiceGroup('换个地方练', practiceRow(['#/walk', '随身听', '戴上耳机听一节，锁屏也接着放', 'phones'], 0, 'practice-walk') + practiceRow(['#/dictation', '听写', '单词、句子、段落，听了写下来', 'docpen'], 0, 'practice-dictation')) : ''; }
+  // 跟读 (54-follow.js, the learner's ask 2026-12-09): a row of 说和写, on 正式版 too since 2026-12-09 (the user)
+  const followRow = () => practiceRow(['#/follow', '跟读', '听一句，停一下，跟着说一句', 'mic'], 0, 'practice-follow');
+  // 背稿 (53-recite.js): a row of 说和写, the same 内测版 switch
+  const reciteRow = () => (S.user && phase1On() ? practiceRow(['#/recite', '背稿', '把要说的稿子一段一段背下来', 'voice'], 0, 'practice-recite') : '');
+  // 今天建议: the skill furthest from the learner's goal (能力雷达), else the words due, else today's plan. A white card
+  // (its icon the one accent tile on the page) and the page's one green button under it.
+  const TIP_ICON = { '#/library': 'layers', '#/easy': 'read', '#/vocab/plan': 'cal', '#/mix': 'shuffle', '#/speak': 'chat', '#/write': 'docpen', '#/': 'docpen', '#/review': 'stack' };
+  // words: {due, new} of today's share; only the due ones are 「等你复习」, new words are said as new (B9's audit 第 1 条)
+  function practiceTip(radar, words) {
+    const d = radar && radar.dims.find(x => x.id === radar.gap), w = words || { due: 0, new: 0 };
+    const [href, head, sub, go, icon] = d ? [d.href, d.tip, `${d.label}离你的目标最远，先练它`, `去练${d.label}`, TIP_ICON[d.href] || 'target']
+      : w.due ? ['#/review', `有 ${w.due} 个词等你复习`, w.new ? `复习完还有 ${w.new} 个新词。` : '先复习再学新的，记得最牢。', '开始复习', 'stack']
+      : w.new ? ['#/review', `今天还有 ${w.new} 个新词`, '背完今天的新词，再去练别的。', '开始背新词', 'stack']
+      : ['#/', '先做今天的计划', '今日页已经按你的水平排好了顺序。', '打开今日', 'target'];
+    return `<section class="pc-tip" aria-labelledby="pcTipH"><div class="pc-tip-t"><h2 class="pc-tip-h" id="pcTipH">今天建议</h2><b class="pc-tip-b">${esc(head)}</b><span class="pc-tip-s">${esc(sub)}</span></div>
+      <span class="pc-tip-i" aria-hidden="true">${fi(icon)}</span></section>
+      <a class="btn primary block pc-go" href="${esc(href)}" data-tap="practice-tip">${esc(go)}</a>`;
   }
-  function practiceTip(radar, due) {
-    const d = radar && radar.dims.find(x => x.id === radar.gap);
-    if (d) return `<a class="card psuggest" data-tap="practice-tip" href="${esc(d.href)}"><span class="tiny">今天建议</span><b>${esc(d.label)}离目标最远（${d.score} 分）</b><span class="small">${esc(d.tip)}</span><span class="btn small primary">去练 ${esc(d.label)}</span></a>`;
-    if (due) return `<a class="card psuggest" data-tap="practice-tip" href="#/review"><span class="tiny">今天建议</span><b>有 ${due} 个词等你复习</b><span class="small">先复习再学新的，记得最牢。</span><span class="btn small primary">开始复习</span></a>`;
-    return `<a class="card psuggest" data-tap="practice-tip" href="#/"><span class="tiny">今天建议</span><b>先做今天的计划</b><span class="small">今日页已经按你的水平排好了顺序。</span><span class="btn small primary">打开今日</span></a>`;
-  }
-

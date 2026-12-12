@@ -41,7 +41,7 @@ class LearnerModelTests(unittest.TestCase):
         self.assertFalse(nx.check(self.c, 1, {'pack': PID, 'index': 0, 'choice': wrong})[0]['correct'])
         card = self.c.execute("SELECT * FROM next_cards WHERE user_id=1 AND source='mistake'").fetchone()
         self.assertEqual((card['kind'], card['skill']), ('question', 'reading'))
-        item = vs.queue(self.c, 1)['items'][0]
+        item = vs.queue(self.c, 1, part='other')['items'][0]  # a mistake: 其他复习 (练习 → 复习), not the word queue
         self.assertEqual(item['mode'], 'question'); self.assertEqual(item['extra']['answer'], q['answer'])
         nx.check(self.c, 1, {'pack': PID, 'index': 0, 'choice': wrong})  # the same mistake again: still one card
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE source='mistake'").fetchone()[0], 1)
@@ -78,7 +78,7 @@ class LearnerModelTests(unittest.TestCase):
             self.assertEqual(nx.rewrite(self.c, 1, {'pack': PID, 'text': 'If I left earlier I would catch the bus.', 'request_id': self.rid()})[1], 200)
         card = self.c.execute("SELECT * FROM next_cards WHERE source='mistake'").fetchone()
         self.assertEqual((card['kind'], card['text'], card['node']), ('fix', 'would have caught', 'subjunctive-past'))
-        item = next(i for i in vs.queue(self.c, 1)['items'] if i['id'] == card['id'])
+        item = next(i for i in vs.queue(self.c, 1, part='other')['items'] if i['id'] == card['id'])
         self.assertEqual(item['mode'], 'fix'); self.assertEqual(item['extra']['from'], 'would catch'); self.assertEqual(item['node']['id'], 'subjunctive-past')
         self.assertEqual(self.c.execute("SELECT skill, kind FROM next_skill_events").fetchone()[:], ('writing', 'rewrite'))
 
@@ -124,6 +124,8 @@ class LearnerModelTests(unittest.TestCase):
         with ai(miss):
             r = out.say(self.c, 1, {'text': 'think', 'audio': AUDIO, 'request_id': self.rid()})[0]['result']
         self.assertFalse(r['ok']); self.assertFalse(r['confirmed'])  # one verdict on one short word: just try again
+        kept = json.loads(self.c.execute("SELECT result FROM lab_jobs WHERE kind='next-say' ORDER BY id DESC").fetchone()[0])
+        self.assertEqual(kept['text'], 'think')  # 练习记录: the kept result says which word was practised
         self.assertIsNone(self.c.execute("SELECT 1 FROM next_cards WHERE source='mistake'").fetchone())
         with ai({**miss, 'ok': True}):
             out.say(self.c, 1, {'text': 'think', 'audio': AUDIO, 'request_id': self.rid()})
@@ -180,6 +182,21 @@ class LearnerModelTests(unittest.TestCase):
         self.assertEqual(imp.delete(self.c, 2, {'id': pid})[1], 404)
         self.assertEqual(imp.delete(self.c, 1, {'id': pid})[1], 200)
 
+    def test_import_keeps_line_breaks(self):
+        email = ('Hi Mr. Chen,\n\nI hope you are well. I am writing about the handover for the client workshop next week.\n'
+                 'The room is booked and the invitations have gone out. Tom still has to send his slides, so please remind him on Wednesday.\n'
+                 'Thanks so much for covering for me while I am away.\n\nBest wishes,\nElif')
+        pid = imp.save(self.c, 1, {'title': 'Handover', 'text': email})[0]['id']
+        m = nx.material(self.c, 1, pid)[0]
+        # its paragraphs (the blank lines: the greeting is one, no cut at Mr.) and its lines (自然分段: test_paragraphs)
+        self.assertEqual(m['sentences'][:2], ['Hi Mr. Chen,', 'I hope you are well.'])
+        self.assertEqual(m['sentences'][-1], 'Best wishes,\nElif')  # the sign-off's name a line under it
+        self.assertEqual([m['sentences'][i][:8] for i in m['paras']], ['I hope y', 'Best wis'])
+        self.assertEqual([m['sentences'][i][:8] for i in m['breaks']], ['I hope y', 'The room', 'Thanks s', 'Best wis'])
+        self.assertIn('Hi Mr. Chen,\n\nI hope you are well.', json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['body'])
+        own = nx.material(self.c, 1, PID)[0]
+        self.assertEqual((own['breaks'], own['paras']), ([], []))  # Flow's own texts are one paragraph
+
     def test_weekly_report_and_email(self):
         nx.mark(self.c, 1, PID, 'check')
         sk.log(self.c, 1, 'listening', 'dictation', 0.9, 'B2')
@@ -196,6 +213,21 @@ class LearnerModelTests(unittest.TestCase):
         self.assertEqual(sk.send_weekly(self.c, sunday, lambda *a: sent.append(a)), 1)
         self.assertIn('这周', sent[0][1]); self.assertEqual(sk.send_weekly(self.c, sunday + 60, lambda *a: sent.append(a)), 0)
         self.assertEqual(sk.send_weekly(self.c, sunday - 86400, lambda *a: sent.append(a)), 0)  # Saturday
+
+    def test_weekly_report_days_stay_within_its_dates(self):
+        # Every day for 8 days, at 21:00; the report is opened at 09:00, so the 8th day back (21:00) is within 7×24 hours
+        # but before the first date the page shows: the report is the last 7 calendar days, so 7 days, never 8.
+        now = datetime.datetime.now(nx.TZ).replace(hour=9, minute=0, second=0, microsecond=0)
+        for k in range(8):
+            sk.log(self.c, 1, 'listening', 'dictation', 0.8, 'B1')
+            at = (now - datetime.timedelta(days=k)).replace(hour=21) if k else now - datetime.timedelta(minutes=5)
+            self.c.execute('UPDATE next_skill_events SET created=? WHERE id=(SELECT MAX(id) FROM next_skill_events)', (at.timestamp(),))
+        self.c.commit()
+        rp = sk.report(self.c, 1, now.timestamp())
+        self.assertEqual(rp['from'], (now - datetime.timedelta(days=6)).date().isoformat())
+        self.assertEqual(rp['days'], 7)
+        # the other counts cover the same dates: the 8th day's practice is not in this report's numbers
+        self.assertEqual(sum(s['count'] for s in rp['skills']), 7)
 
     def test_client_scored_practice(self):
         self.assertEqual(sk.post_skill(self.c, 1, {'kind': 'dictation', 'score': 0.8, 'pack': PID})[1], 200)
@@ -316,7 +348,24 @@ class QARound2Tests(LearnerModelTests):
         pid = imp.save(self.c, 1, {'title': 'Birds', 'text': ARTICLE, 'theme': 'culture'})[0]['id']
         self.assertEqual(json.loads(self.c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])['theme'], 'culture')
 
+    def test_greetings_inflections_and_typos_are_not_above_level(self):
+        text = ('Hi Anna, hello again. I felt reluctant to use the toilet on the train because it was so inconvinient. '
+                'We said goodbye at the station and I thought about it all the way home. Bye for now, see you on Monday.')
+        pid = imp.save(self.c, 1, {'title': 'Train', 'text': text})[0]['id']
+        nx.save_profile(self.c, 1, {'level': 'A2', 'goal': 'exam', 'themes': ['science'], 'minutes': 15})
+        hard = nx.material(self.c, 1, pid)[0]['hard']
+        for w in ('hi', 'hello', 'felt', 'toilet', 'goodbye', 'bye', 'thought', 'inconvinient'):
+            self.assertNotIn(w, hard)
+        self.assertIn('reluctant', hard)  # a word that is above A2 still is
+        self.assertEqual(nx.easiest_rank('felt'), nx.easiest_rank('feel'))
+
     def test_beginner_hard_words_and_stable_picks(self):
         self.assertNotIn('forty', nx.material(self.c, None, PID, 'A2')[0]['hard'])
         guest = nx.home(self.c, None, 'B2', ['science'])['today'][0]['id']
-        self.assertEqual(nx.home(self.c, 1)['today'][0]['id'], guest)  # same level and topics: signing in keeps today's pick
+        # same level and topics: signing in keeps today's pick, unless the learner's 学习目的 put another text first (learner 1
+        # prepares for an exam in 15 minutes a day: some days a text of an exam's kind goes first, with that reason). Which day
+        # it is decides that, so the test says what may differ and not which text comes first.
+        mine = nx.home(self.c, 1)['today']
+        if mine[0]['id'] != guest:
+            self.assertEqual(mine[0]['reasons'][:1], [nx.GOAL_REASON['exam']])
+            self.assertIn(guest, [x['id'] for x in mine])

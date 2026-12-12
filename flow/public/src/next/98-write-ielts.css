@@ -1,0 +1,47 @@
+/* 雅思写作练习 (#/write/ielts, 49-write-ielts.js): the way in on 写作批改, the question list, one question with its
+   clock and chart, and the estimate with its four criteria */
+.iw-entry,.iw-row{display:grid;gap:4px;text-decoration:none;color:inherit}
+.iw-entry{grid-template-columns:minmax(0,1fr) auto;align-items:center;margin-top:14px}
+.iw-entry>span:first-child{display:grid;gap:2px}
+.seg.iw-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.iw-list{display:grid;gap:10px}
+.iw-q{font-size:var(--t-body);line-height:1.45;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.iw-prompt{white-space:pre-line;overflow-wrap:anywhere;font-size:var(--t-body);line-height:1.55}
+.iw-bar{margin:14px 0 6px;gap:12px;align-items:baseline}
+.iw-bar .counter{flex:none}
+/* a Task 1's chart: six series colours, checked for colour-blind separation on both surfaces; a line has its own dash
+   too, and 「看数字」 has every value as text */
+.iw-chart{margin-top:10px;--c0:#257de0;--c1:#f47230;--c2:#00b894;--c3:#f2a600;--c4:#ee7fac;--c5:#008a17}
+@media (prefers-color-scheme:dark){.iw-chart{--c0:#338ced;--c1:#e76624;--c2:#00a888;--c3:#d28e05;--c4:#e24d8b;--c5:#0aac23}}
+.iw-cap{display:grid;gap:2px}
+.iw-svg{display:block;width:100%;max-width:480px;height:auto;margin:0 auto}
+.iw-svg.pie{max-width:220px}
+.iw-svg .iw-grid{stroke:var(--line);stroke-width:1}
+.iw-svg .iw-tick{font-size:10px;fill:var(--muted)}
+.iw-svg rect,.iw-svg path,.iw-svg circle{stroke:var(--paper);stroke-width:2}
+.iw-svg .iw-ln,.iw-key .iw-ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.iw-c0{fill:var(--c0)}.iw-c1{fill:var(--c1)}.iw-c2{fill:var(--c2)}.iw-c3{fill:var(--c3)}.iw-c4{fill:var(--c4)}.iw-c5{fill:var(--c5)}
+.iw-ln.iw-c0{stroke:var(--c0)}.iw-ln.iw-c1{stroke:var(--c1);stroke-dasharray:7 4}.iw-ln.iw-c2{stroke:var(--c2);stroke-dasharray:2 4}
+.iw-ln.iw-c3{stroke:var(--c3);stroke-dasharray:10 3 2 3}.iw-ln.iw-c4{stroke:var(--c4);stroke-dasharray:4 3}.iw-ln.iw-c5{stroke:var(--c5);stroke-dasharray:12 4}
+.iw-keys{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--t-note);color:var(--ink2)}
+.iw-keys span{display:inline-flex;align-items:center;gap:6px}
+.iw-key{width:12px;height:12px;border-radius:3px;flex:none}
+.iw-key.iw-c0{background:var(--c0)}.iw-key.iw-c1{background:var(--c1)}.iw-key.iw-c2{background:var(--c2)}.iw-key.iw-c3{background:var(--c3)}.iw-key.iw-c4{background:var(--c4)}.iw-key.iw-c5{background:var(--c5)}
+.iw-key.ln{width:26px;height:6px;border-radius:0;overflow:visible}
+.iw-key.ln .iw-ln{stroke-width:2.5}
+.iw-chart>*{min-width:0;max-width:100%}
+.iw-cats{margin:0;padding-left:22px;list-style:decimal;font-size:var(--t-note);color:var(--ink2);columns:2;column-gap:18px}
+.iw-cats li{break-inside:avoid;padding:1px 0;overflow-wrap:anywhere}
+.iw-nums summary{cursor:pointer;list-style:none;display:inline-block;padding:6px 0}
+.iw-nums summary::-webkit-details-marker{display:none}
+.iw-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.iw-table{border-collapse:collapse;font-size:var(--t-sub);min-width:100%}
+.iw-table th,.iw-table td{padding:6px 8px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.iw-table thead th{color:var(--muted);font-weight:600;white-space:normal;vertical-align:bottom}
+.iw-table tbody th{text-align:left;font-weight:600;white-space:normal}
+.iw-table tbody tr:nth-child(odd){background:var(--sunk)}
+/* the estimate: the range is the big thing, its caveat right under it */
+.iw-big{font-size:calc(24px*var(--tz));line-height:1.2}
+.iw-off{color:var(--muted);font-weight:800}
+.iw-r{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.iw-crit .row{gap:12px;align-items:baseline}

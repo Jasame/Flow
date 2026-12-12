@@ -1,9 +1,14 @@
-import unittest, tempfile, sys, os, sqlite3, time, json, base64, datetime
+import unittest, tempfile, sys, os, re, sqlite3, time, json, base64, datetime
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app, fsrs, next_service as nx, vocab_service as vs
 
+
+
+def saved_earlier(c, cid):
+    """A card saved some time ago: due now (a word saved today waits for tomorrow, next_service.save_card)."""
+    c.execute('UPDATE next_cards SET due=created WHERE id=?', (cid,)); c.commit()
 
 class FsrsTests(unittest.TestCase):
     def test_new_item_goes_through_steps_then_grows(self):
@@ -46,7 +51,7 @@ class VocabTests(unittest.TestCase):
         self.c.execute('UPDATE next_cards SET due=?, last=? WHERE id=?', (time.time() - 1, time.time() - days * 86400, cid)); self.c.commit()
 
     def test_saved_expression_review_cycle(self):
-        cid = nx.save_card(self.c, 1, {'text': 'make the bus'})[0]['card']['id']
+        cid = nx.save_card(self.c, 1, {'text': 'make the bus'})[0]['card']['id']; saved_earlier(self.c, cid)
         q = vs.queue(self.c, 1); self.assertEqual((q['due'], q['new'], q['items'][0]['mode']), (0, 1, 'recall'))
         r = vs.rate(self.c, 1, {'id': cid, 'rating': 'good', 'mode': 'recall', 'ms': 2300})[0]
         self.assertEqual(r['card']['state'], 'learning'); self.assertEqual(vs.queue(self.c, 1)['items'], [])
@@ -62,6 +67,140 @@ class VocabTests(unittest.TestCase):
         self.assertEqual(nx.stats(self.c, 1)['reviews_week'], 4)
         logged = self.c.execute('SELECT mode, ms FROM next_reviews ORDER BY id LIMIT 1').fetchone()
         self.assertEqual((logged['mode'], logged['ms']), ('recall', 2300))
+
+    def test_new_words_of_todays_texts_come_first(self):
+        self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5})[1], 200)
+        self.c.execute('DELETE FROM next_cards'); self.c.commit()
+        skip = vs._skip_below('core', vs.plan(self.c, 1).get('skip_rank'))
+        ahead = [w for _, w in vs._coming('core', set(), skip)][:vs.TEXT_REACH]
+        idx = vs.examples_index()[0]
+        # a real text as today's (which texts are recommended changes with the day): one with a few of the words ahead
+        texts = {}
+        for w in ahead:
+            for pid, _, form in idx.get(w, ()):
+                if form[:1].islower() and not vs._verb_form(w, nx.dictionary()) and w not in texts.setdefault(pid, []):
+                    texts[pid].append(w)
+        pid, here = max(sorted(texts.items()), key=lambda x: len(x[1]))
+        with patch.object(nx, 'home', return_value=[pid]):
+            self.assertEqual(vs.introduce(self.c, 1), 5)
+        got = [r['norm'] for r in self.c.execute('SELECT norm FROM next_cards ORDER BY id')]
+        self.assertEqual(got[:min(5, len(here))], here[:5])
+        self.assertEqual(len(nx.home(self.c, 1, picks_only=True)), 3)
+
+    def test_names_and_verb_forms_are_not_taken_early(self):
+        idx = {'cart': [('t', 0, 'Carter')], 'saying': [('t', 1, 'saying')], 'running': [('t', 1, 'running')], 'oven': [('t', 2, 'oven')]}
+        ahead = [(1, 'apple'), (2, 'cart'), (3, 'saying'), (4, 'running'), (5, 'oven')]
+        with patch.object(nx, 'home', return_value=['t']), patch.object(vs, 'examples_index', return_value=(idx, {})):
+            self.assertEqual([w for _, w in vs._read_today_first(self.c, 1, ahead, 5)], ['oven', 'apple', 'cart', 'saying', 'running'])
+
+    def test_adding_the_words_does_not_change_todays_texts(self):
+        for book, level in (('gre', 'C1'), ('high', 'C1'), ('cet6', 'B2')):
+            self.c.execute('DELETE FROM next_cards'); self.c.execute('DELETE FROM next_vocab_plans'); self.c.commit()
+            nx.save_profile(self.c, 1, {'level': level, 'goal': 'exam'})
+            self.assertEqual(vs.save_plan(self.c, 1, {'book': book, 'daily_new': 20})[1], 200)
+            self.c.execute('DELETE FROM next_cards'); self.c.commit()
+            before = nx.home(self.c, 1, picks_only=True)
+            self.assertGreater(vs.introduce(self.c, 1), 3, book)  # as many as the day's minutes hold
+            self.assertEqual(nx.home(self.c, 1, picks_only=True), before, book)
+
+    def test_new_words_keep_the_book_order_without_recommendations(self):
+        ahead = [(1, 'a'), (2, 'b')]
+        with patch.object(nx, 'home', side_effect=RuntimeError('no')):
+            self.assertEqual(vs._read_today_first(self.c, 1, ahead, 5), ahead)
+
+    def test_a_correction_is_asked_in_a_new_sentence_from_the_second_review(self):
+        sk = __import__('skills_service')
+        again = {'kind': 'zh', 'prompt': '他每天骑车上班。', 'answer': 'He rides a bike to work every day.', 'focus': 'rides'}
+        cid = sk.add_mistake(self.c, 1, 'fix', 'He goes', 'fix:he go > he goes', '第三人称单数', 'He go to school.', 'writing', None, None, {'from': 'He go', 'again': again})
+        card = lambda: vs.card_out(self.c.execute('SELECT * FROM next_cards WHERE id=?', (cid,)).fetchone(), rich=True, c=self.c)
+        try:
+            with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+                nx.phase1_use('')
+                self.assertNotIn('again', card())  # the first review: the learner's own sentence
+                vs.rate(self.c, 1, {'id': cid, 'rating': 'good'})
+                got = card()
+                self.assertEqual(got['again'], {'kind': 'zh', 'prompt': again['prompt'], 'answer': again['answer']})
+                self.assertNotIn('again', got['extra'])
+                for bad in (None, 'text', {}, {'kind': 'mc', 'prompt': 'p', 'answer': 'a'}, {'kind': 'zh', 'prompt': ' ', 'answer': 'a'},
+                            {'kind': 'zh', 'prompt': 'p', 'answer': 3}, {'kind': 'cloze', 'prompt': 'no gap', 'answer': 'goes'},
+                            {'kind': 'cloze', 'prompt': 'He ___ home and ___.', 'answer': 'went'},
+                            {'kind': 'zh', 'prompt': 'p' * 301, 'answer': 'a'}):
+                    self.c.execute('UPDATE next_cards SET extra=? WHERE id=?', (json.dumps({'from': 'He go', 'again': bad}), cid))
+                    got = card(); self.assertNotIn('again', got, bad); self.assertNotIn('again', got['extra'])
+                self.c.execute('UPDATE next_cards SET extra=? WHERE id=?', (json.dumps({'from': 'He go', 'again': {'kind': 'cloze', 'prompt': 'She ___ (go) home.', 'answer': 'goes'}}), cid))
+                self.assertEqual(card()['again']['kind'], 'cloze')
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):  # 正式版: the old sentence, and nothing of the new one is sent
+                nx.phase1_use('')
+                got = card(); self.assertNotIn('again', got); self.assertNotIn('again', got['extra'])
+        finally:
+            nx.phase1_use('')
+
+    def test_a_test_taken_before_any_plan_is_kept_and_skips_in_the_first_book(self):
+        d = nx.dictionary()
+        items = vs.test_items(1)['items']
+        answers = {w: bool((d.get(w) or {}).get('rank') and d[w]['rank'] <= 5000) for w in items}
+        r = vs.score_test(self.c, 1, {'answers': answers})[0]
+        self.assertEqual((r['skip_rank'], vs.plan(self.c, 1)), (5000, None))  # no plan to put it on yet
+        o = vs.overview(self.c, 1)
+        self.assertEqual(o['test'], {'estimate': r['estimate'], 'skip_rank': 5000, 'suggest': r['suggest']})
+        ielts = next(b for b in o['books'] if b['id'] == 'ielts')
+        self.assertGreater(ielts['skippable'], 2000)  # the plan page counts it before the book is chosen
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})
+        p = vs.plan(self.c, 1)
+        self.assertEqual((p['estimate'], p['skip_rank'], p['test_skip']), (r['estimate'], 5000, 5000))
+        self.assertIsNone(vs.overview(self.c, 1)['test'])
+        first = [i['text'] for i in vs.queue(self.c, 1)['items']]
+        self.assertTrue(first and all((d[w].get('rank') or 99999) > 5000 for w in first), first)
+        self.assertEqual(vs.overview(self.c, 1)['book']['skipped'], ielts['skippable'])
+
+    def test_a_test_takes_the_easy_words_already_queued_out_but_keeps_the_studied_ones(self):
+        # a friend trying it (12-09): 「有些超简单的可以不用再出现」 — a learner who started a book before the test had its
+        # everyday words in the queue; after the test they go, as a change of book takes the old book's out
+        d = nx.dictionary()
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})
+        first = vs.queue(self.c, 1)['items']
+        self.assertTrue(first and all((d[i['text'].lower()].get('rank') or 99999) <= 5000 for i in first[:3]), [i['text'] for i in first])
+        studied = first[0]['id']
+        vs.rate(self.c, 1, {'id': studied, 'rating': 'good'})
+        items = vs.test_items(1)['items']
+        answers = {w: bool((d.get(w) or {}).get('rank') and d[w]['rank'] <= 5000) for w in items}
+        self.assertEqual(vs.score_test(self.c, 1, {'answers': answers})[0]['skip_rank'], 5000)
+        left = {r['id']: (r['rank'], r['reps']) for r in self.c.execute("SELECT id, rank, reps FROM next_cards WHERE user_id=1 AND source='book'")}
+        self.assertIn(studied, left)  # studied: stays in the reviews (太简单 takes it out on the card)
+        self.assertFalse([k for k, (rank, reps) in left.items() if k != studied and rank <= 5000 and not reps], left)
+        nxt = [i['text'] for i in vs.queue(self.c, 1)['items'] if i['id'] != studied and i.get('state') == 'new']
+        self.assertTrue(nxt and all((d[w.lower()].get('rank') or 99999) > 5000 for w in nxt), nxt)
+        # a frequency book skips nothing by the test (the test points to the right book instead): nothing taken out
+        vs.save_plan(self.c, 2, {'book': 'mid', 'daily_new': 10})
+        queued = vs.queue(self.c, 2)['items']
+        vs.score_test(self.c, 2, {'answers': {w: True for w in vs.test_items(2)['items']}})
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=2 AND source='book'").fetchone()[0], len(queued))
+        # 跳过已认识的 turned off and on again on the plan page: the same words go when it is back on
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10, 'skip_known': False})
+        self.c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,state,source,rank) VALUES(1,'people','people','n. 人','','word',0,0,'new','book',80)")
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10, 'skip_known': True})
+        self.assertIsNone(self.c.execute("SELECT 1 FROM next_cards WHERE user_id=1 AND norm='people'").fetchone())
+
+    def test_skip_can_be_turned_off_and_a_later_plan_change_keeps_it(self):
+        vs.score_test(self.c, 1, {'answers': {w: True for w in vs.test_items(2)['items']}})  # all known: large skip, guessing corrected
+        vs.save_plan(self.c, 1, {'book': 'cet6', 'daily_new': 10, 'skip_known': False})
+        self.assertEqual(vs.plan(self.c, 1)['skip_rank'], 0)
+        self.assertGreater(vs.plan(self.c, 1)['test_skip'], -1)
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})  # not the first plan: what the learner chose stays
+        self.assertEqual(vs.plan(self.c, 1)['skip_rank'], 0)
+
+    def test_an_old_test_without_its_skip_and_no_test_at_all(self):
+        self.assertIsNone(vs.last_test(self.c, 1))
+        vs.save_plan(self.c, 2, {'book': 'ielts', 'daily_new': 10})
+        self.assertEqual((vs.plan(self.c, 2)['estimate'], vs.plan(self.c, 2)['skip_rank']), (None, 0))
+        add = lambda detail, ago: (self.c.execute("INSERT INTO next_assess(user_id,skill,idx,level,detail,created) VALUES(1,'vocab',40,'B1',?,?)",
+                                                  (detail, time.time() - ago)), self.c.commit())
+        add('{"estimate": 3500}', 0)  # before skip_rank was kept with it: as if untested, so 先测 is offered again
+        self.assertIsNone(vs.last_test(self.c, 1))
+        add('{"estimate": 4000, "skip_rank": 5000}', 100 * 86400)  # too old
+        self.assertIsNone(vs.last_test(self.c, 1))
+        vs.save_plan(self.c, 1, {'book': 'ielts', 'daily_new': 10})
+        self.assertEqual((vs.plan(self.c, 1)['estimate'], vs.plan(self.c, 1)['skip_rank']), (None, 0))
 
     def test_word_book_plan_daily_new_and_known(self):
         self.assertEqual(vs.save_plan(self.c, 1, {'book': 'nope'})[1], 400)
@@ -89,7 +228,7 @@ class VocabTests(unittest.TestCase):
         ex = vs.examples('decision', 'B1')
         self.assertTrue(ex); self.assertTrue(all('decision' in e['text'].lower() for e in ex))
         self.assertEqual(len({e['pack'] for e in ex}), len(ex))
-        cid = nx.save_card(self.c, 1, {'text': 'decision', 'context': 'It was a hard decision.'})[0]['card']['id']
+        cid = nx.save_card(self.c, 1, {'text': 'decision', 'context': 'It was a hard decision.'})[0]['card']['id']; saved_earlier(self.c, cid)
         item = vs.queue(self.c, 1)['items'][0]
         self.assertEqual(item['id'], cid); self.assertEqual(item['mode'], 'recognize')
         self.assertTrue(all(e['text'] != 'It was a hard decision.' for e in item['examples']))
@@ -123,6 +262,18 @@ class VocabTests(unittest.TestCase):
         r = vs.score_test(self.c, None, {'answers': {w: True for w in items}})[0]
         self.assertTrue(r['guessing']); self.assertEqual(r['estimate'], 0)
         self.assertEqual(vs.score_test(self.c, None, {'answers': {}})[1], 400)
+
+    def test_book_progress_is_what_the_word_page_shows(self):
+        self.assertIsNone(vs.book_progress(self.c, 1, 'nope'))
+        self.assertEqual(vs.book_progress(self.c, 1, 'cet4'), {'started': 0, 'size': len(vs.book_words()['cet4']), 'skipped': 0})
+        self.assertEqual(vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5})[1], 200)
+        ids = [i['id'] for i in vs.queue(self.c, 1)['items']]
+        vs.rate(self.c, 1, {'id': ids[0], 'rating': 'good'}); vs.set_known(self.c, 1, {'id': ids[1]})
+        got, shown = vs.book_progress(self.c, 1, 'core'), vs.overview(self.c, 1)['book']
+        self.assertEqual(got, {k: shown[k] for k in ('started', 'size', 'skipped')})
+        self.assertEqual(got['started'], 2); self.assertGreater(got['skipped'], 100)
+        self.assertEqual(vs.book_progress(self.c, 1, 'cet4')['skipped'], 0)  # skipping belongs to the plan's book
+        self.assertEqual(vs.book_progress(self.c, 2, 'core')['started'], 0)
 
     def test_import_words_and_phrases(self):
         r = vs.import_words(self.c, 1, {'text': 'serendipity\nmake ends meet, 中文\nDecisions'})[0]
@@ -242,8 +393,8 @@ class BacklogTests(unittest.TestCase):
         self.assertNotIn('120', sub + text)
         self.assertIn(f"约 {vs.minutes_for(40, 0, vs.ANSWER_SECONDS)} 分钟", sub)
         # the card layout (mail_layout): the same words as text and HTML, a button to the review, the way to turn it off
-        self.assertIn('去复习：', text); self.assertIn('/#/review', text); self.assertIn('调整计划', text.split('——')[-1])
-        self.assertIn('class="fl-btn"', html); self.assertIn('/#/review', html); self.assertIn('/#/vocab/plan', html)
+        self.assertIn('去复习：', text); self.assertIn('/?from=remind&k=review#/review', text); self.assertIn('调整计划', text.split('——')[-1])
+        self.assertIn('class="fl-btn"', html); self.assertIn('from=remind', html); self.assertIn('#/review', html); self.assertIn('/#/vocab/plan', html)
 
 
     def test_a_reminder_goes_as_text_and_the_card_layout(self):
@@ -258,6 +409,123 @@ class BacklogTests(unittest.TestCase):
         self.assertIn('今天有 3 个单词该复习了', txt); self.assertIn('今天有 3 个单词该复习了', html)
         self.assertIn('去复习：', txt); self.assertIn('class="fl-card"', html)
         self.assertIn('learner，你好：', txt)
+
+
+class Stale:
+    """A connection for a request that read before another one wrote (b38, 2026-11-25: 今日 opened at once twice):
+    it sees no book words added today and no cards; everything else as it is."""
+    def __init__(self, c): self.c = c
+    def execute(self, sql, params=()):
+        if sql.startswith("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND source='book'"):
+            return self.c.execute('SELECT 0')
+        if sql.startswith('SELECT norm FROM next_cards WHERE user_id=?') or sql.startswith('SELECT 1 FROM next_cards WHERE user_id=? AND norm=?'):
+            return self.c.execute('SELECT 1 WHERE 0')
+        return self.c.execute(sql, params)
+    def __getattr__(self, k): return getattr(self.c, k)
+
+
+class ConcurrentWriteTests(unittest.TestCase):
+    """Two requests of one learner at once: the second one's insert of a word the first just added is passed over, not a
+    500 on UNIQUE(user_id, norm), and today's new words are added once, not twice."""
+    setUp, tearDown = BacklogTests.setUp, BacklogTests.tearDown
+
+    def book_cards(self):
+        return self.c.execute("SELECT COUNT(*) FROM next_cards WHERE user_id=1 AND source='book'").fetchone()[0]
+
+    def test_todays_new_words_are_added_once_when_two_requests_read_at_the_same_time(self):
+        vs.save_plan(self.c, 1, {'book': 'core', 'daily_new': 5, 'retention': 0.9})
+        self.c.execute('DELETE FROM next_cards'); self.c.commit()
+        self.assertEqual(vs.introduce(self.c, 1, self.now), 5)
+        self.assertEqual(vs.introduce(Stale(self.c), 1, self.now), 0)  # it read before the first wrote: nothing new, no error
+        self.assertEqual(self.book_cards(), 5)
+        self.assertEqual(vs.more_new(Stale(self.c), 1, {'n': 5})[0]['added'], 0)  # 再学 10 个 tapped twice: the same, once
+        self.assertEqual(self.book_cards(), 5)
+
+    def test_a_word_list_imported_twice_at_once_skips_what_the_other_added(self):
+        self.c.execute('DELETE FROM next_cards'); self.c.commit()
+        self.assertEqual(vs.import_words(self.c, 1, {'text': 'deadline\ncommute'})[0]['added'], 2)
+        r, st = vs.import_words(Stale(self.c), 1, {'text': 'deadline\ncommute\nnegotiate'})
+        self.assertEqual((st, r['added'], r['skipped']), (200, 1, 2))
+
+
+class OnceReminderTests(unittest.TestCase):
+    """这次什么时候复习 (a trial student, 2026-11-25): a time today or tomorrow for the next reminder only; the mail goes
+    then if there are words and none went that day, and the reminder is back to every day at its hour."""
+    setUp, tearDown, card = BacklogTests.setUp, BacklogTests.tearDown, BacklogTests.card
+
+    def mails(self, at):
+        sent = []
+        n = vs.send_reminders(self.c, at, lambda to, sub, text, html=None: sent.append((to, sub, text)))
+        self.assertEqual(n, len(sent))
+        self.links = [re.search(r'from=remind&k=(\w+)', t[2]).group(1) for t in sent]  # which reminder brought the visit back
+        return n
+
+    def test_a_time_tonight_takes_the_place_of_the_hour_and_then_the_hour_is_back(self):
+        vs.set_reminder(self.c, 1, {'enabled': True, 'hour': 20})
+        self.card('w1', 'review', self.now - 3600)
+        r, st = vs.set_once(self.c, 1, {'at': self.day + 21 * 3600 + 17}, now=self.now)
+        self.assertEqual((st, r['once']), (200, self.day + 21 * 3600))  # to the minute
+        self.assertEqual(self.mails(self.day + 20 * 3600 + 300), 0)  # 20:05: not the daily one while a time is chosen
+        self.assertEqual(self.mails(self.day + 21 * 3600 + 60), 1)  # 21:01: the chosen time
+        self.assertEqual(self.links, ['once'])  # its button says so (?from=remind&k=once)
+        self.assertIsNone(vs.reminder(self.c, 1, self.day + 21 * 3600 + 60)['once'])
+        self.assertEqual(self.mails(self.day + 21 * 3600 + 600), 0)  # once a day
+        self.assertEqual(self.mails(self.day + 86400 + 20 * 3600 + 300), 1)  # tomorrow: every day at 20:00 again
+        self.assertEqual(self.links, ['review'])
+        mailed = lambda: self.c.execute('SELECT last_sent, last_mailed FROM next_reminders WHERE user_id=1').fetchone()
+        tomorrow = datetime.datetime.fromtimestamp(self.day + 86400, nx.TZ).date().isoformat()
+        self.assertEqual(tuple(mailed()), (tomorrow, tomorrow))  # a mail went: both say so
+        self.c.execute("DELETE FROM next_cards WHERE user_id=1"); self.c.commit()
+        self.assertEqual(self.mails(self.day + 2 * 86400 + 20 * 3600 + 300), 0)  # nothing to review: the hour is handled, no mail
+        self.assertEqual(tuple(mailed()), (datetime.datetime.fromtimestamp(self.day + 2 * 86400, nx.TZ).date().isoformat(), tomorrow))
+
+    def test_tomorrow_morning_comes_instead_of_tonight_and_that_day_has_no_second_mail(self):
+        vs.set_reminder(self.c, 1, {'enabled': True, 'hour': 20})
+        self.card('w1', 'review', self.now - 3600)
+        vs.set_once(self.c, 1, {'at': self.day + 86400 + 8 * 3600}, now=self.now)
+        self.assertEqual(self.mails(self.day + 20 * 3600 + 300), 0)
+        self.assertEqual(self.mails(self.day + 86400 + 8 * 3600 + 60), 1)
+        self.assertEqual(self.mails(self.day + 86400 + 20 * 3600 + 300), 0)
+
+    def test_nothing_to_review_at_the_chosen_time_sends_nothing_and_the_hour_still_may(self):
+        vs.set_reminder(self.c, 1, {'enabled': True, 'hour': 20})
+        vs.set_once(self.c, 1, {'at': self.day + 12 * 3600}, now=self.now)
+        self.assertEqual(self.mails(self.day + 12 * 3600 + 60), 0)
+        self.assertIsNone(vs.reminder(self.c, 1, self.day + 12 * 3600 + 60)['once'])  # used up all the same
+        self.card('w1', 'review', self.day + 13 * 3600)
+        self.assertEqual(self.mails(self.day + 20 * 3600 + 300), 1)
+
+    def test_a_chosen_time_mails_even_without_the_daily_mail_and_a_long_past_one_is_only_cleared(self):
+        self.card('w1', 'review', self.now - 3600)
+        vs.set_once(self.c, 1, {'at': self.day + 9 * 3600}, now=self.now)
+        self.assertFalse(vs.reminder(self.c, 1, self.now)['enabled'])
+        self.assertEqual(self.mails(self.day + 9 * 3600 + 60), 1)  # asked for just now: it goes
+        vs.set_once(self.c, 1, {'at': self.day + 86400 + 9 * 3600}, now=self.now)
+        self.assertEqual(self.mails(self.day + 86400 + 15 * 3600), 0)  # six hours late (the server was down): not now
+        self.assertIsNone(vs.reminder(self.c, 1, self.day + 86400 + 15 * 3600)['once'])
+
+    def test_only_today_or_tomorrow_and_none_clears_it(self):
+        for at in (self.now + 60, self.now + 3 * 86400, True, 'tonight', [1]):
+            self.assertEqual(vs.set_once(self.c, 1, {'at': at}, now=self.now)[1], 400, at)
+        vs.set_once(self.c, 1, {'at': self.now + 3600}, now=self.now)
+        r, st = vs.set_once(self.c, 1, {'at': None}, now=self.now)
+        self.assertEqual((st, r['once'], r['hour']), (200, None, 20))
+        r, st = vs.post(self.c, 1, '/api/next/vocab/reminder/once', {'at': time.time() + 7200})  # the route the sheet posts to
+        self.assertEqual((st, r['once']), (200, float(int((time.time() + 7200) // 60 * 60))))
+
+    def test_the_calendar_gets_one_event_at_that_time(self):
+        at = int(self.day + 86400 + 8 * 3600)
+        cal = vs.ics(20, at=at)
+        self.assertNotIn('RRULE', cal); self.assertIn(f'UID:flow-vocab-once-{at}@flow', cal)
+        start = datetime.datetime.fromtimestamp(at, datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+        self.assertIn(f'DTSTART:{start}', cal)
+        self.assertIn('RRULE:FREQ=DAILY', vs.ics(20))  # the daily one unchanged
+
+    def test_the_daily_plan_event_lasts_as_long_as_the_learners_daily_time(self):
+        for m in nx.MINUTES:  # 45 and 60 too (语流 20: they came out as 10)
+            cal = vs.ics(20, 'plan', m)
+            self.assertIn(f'约 {m} 分钟', cal); self.assertIn(f'DURATION:PT{m}M', cal)
+        self.assertIn('约 10 分钟', vs.ics(20, 'plan', 7))  # not a choice of 我的: the usual 10
 
 class WordCapTests(unittest.TestCase):
     """r28 section 3 (the owner chose the recommended plan, 2026-11-25): a day of words capped in minutes, reviews most
@@ -308,6 +576,32 @@ class WordCapTests(unittest.TestCase):
         n = vs.counts(self.c, 1, self.now, cap=5)
         self.assertEqual((n['due'], n['new'], n['minutes'], n['later']), (0, 0, 0, 20))
 
+    def test_home_counts_todays_share_as_the_review_does(self):
+        # 「复习单词」 and the 「单词」 tab's dot come from nx.stats: the share the review gives, not every word due (the
+        # owner, 2026-11-26: the review said nothing was due and the dot stayed)
+        self.plan(5)
+        for k in range(30):
+            self.review(f'w{k}', 5)
+        self.c.commit()
+        with patch.object(vs.time, 'time', lambda: self.now), patch.object(nx.time, 'time', lambda: self.now):
+            st, q = nx.stats(self.c, 1), vs.queue(self.c, 1)
+            self.assertEqual((st['due'], st['new']), (q['due'], q['new'])); self.assertLess(st['due'], 30)
+            self.answered(60)  # today's share done: 今天的单词做完了, the rest later
+            st, q = nx.stats(self.c, 1), vs.queue(self.c, 1)
+            self.assertEqual((st['due'] + st['new'], q['due'] + q['new'], q['later']), (0, 0, 30))
+
+    def test_home_word_count_is_the_word_pages(self):
+        # 我的's 「N 个词」 (B9's audit 第 7 条): words and phrases only, as the 单词 page's 「共 N 个」; cards counts all
+        self.plan(5)
+        for k in range(3):
+            self.review(f'w{k}', 5)
+        self.c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,state,source) "
+                       "VALUES(1,'He go home.','he go home.','','','fix',?,?,'new','mistake')", (self.now - 60, self.now - 60))
+        self.c.commit()
+        with patch.object(vs.time, 'time', lambda: self.now), patch.object(nx.time, 'time', lambda: self.now):
+            st, o = nx.stats(self.c, 1), vs.overview(self.c, 1)
+        self.assertEqual((st['word_cards'], st['cards']), (o['total'], o['total'] + 1)); self.assertGreaterEqual(o['total'], 3)  # + today's book words
+
     def test_new_words_come_in_the_time_the_reviews_leave(self):
         self.plan(5, daily=10)
         self.assertEqual(vs.introduce(self.c, 1, self.now), 10)  # nothing due: 5 minutes hold 10 new words (3 answers each)
@@ -334,6 +628,13 @@ class WordCapTests(unittest.TestCase):
             with patch('exam_sprint.countdown', return_value={'need': 20, 'book': 'core', 'plan_book': 'core'}):
                 per = vs.ANSWERS_PER_NEW + vs.MONTH_REVIEWS_PER_NEW[0.9] * vs.ANSWERS_PER_REVIEW
                 self.assertEqual(vs.word_cap(self.c, 1, self.now), -(-20 * per * vs.ANSWER_SECONDS // 60))  # 20 new a day to make the exam
+            # 19 days before the exam with most of the book left: ~300 new a day would be needed. The sprint page says
+            # that is too many and suggests EASY_MAX; the words get the minutes of that pace, not of the impossible one
+            import exam_sprint
+            with patch('exam_sprint.countdown', return_value={'need': 294, 'book': 'core', 'plan_book': 'core', 'too_many': True, 'suggest': exam_sprint.EASY_MAX}):
+                cap = vs.word_cap(self.c, 1, self.now)
+                self.assertEqual(cap, -(-exam_sprint.EASY_MAX * per * vs.ANSWER_SECONDS // 60))
+                self.assertLess(cap, 90)  # (it said 单词每天 475 分钟)
 
     def test_after_a_break_the_most_urgent_40_then_the_rest_over_5_days_without_new_words(self):
         self.plan(5, daily=10)
@@ -390,6 +691,21 @@ class WordCapTests(unittest.TestCase):
             self.assertEqual(vs.next_book(self.c, 1, 'cet6'), 'ielts')  # going abroad: 雅思 after 六级
             self.assertIsNone(vs.next_book(self.c, 1, 'gre'))
 
+    def test_the_plan_page_counts_the_exam_floor_under_the_chosen_minutes(self):
+        # 单词每天 30 分钟 and 40 new words a day with an exam to make (a learner, 2026-11-27): the 单词 page said 单词每天
+        # 65 分钟 (the exam's floor) while the plan page worked from 30: 「每天大约能学 18 个新词」, 学完 in 298 days, not 134
+        import exam_sprint
+        self.plan(30, daily=40)
+        with patch('exam_sprint.countdown', return_value={'need': 294, 'book': 'core', 'plan_book': 'core', 'too_many': True, 'suggest': exam_sprint.EASY_MAX}), \
+                patch.object(vs.time, 'time', lambda: self.now):
+            o = vs.overview(self.c, 1)
+        self.assertEqual(o['word_floor'], -(-exam_sprint.EASY_MAX * vs._per_new(0.9) * vs.ANSWER_SECONDS // 60))
+        self.assertEqual(o['cap'], o['word_floor']); self.assertGreater(o['word_floor'], 30)
+        self.assertEqual(o['book']['pace'], 40)  # the server's own estimate: the floor holds 40 new words a day
+        self.assertEqual(vs.fit_new(o['word_floor'], 0.9, vs.ANSWER_SECONDS), 40)
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '50-words.js').read_text(encoding='utf-8')
+        self.assertIn('const cap = wm ? Math.max(wm, floor) : o.word_auto', js)  # the plan page: the same cap, so the same days
+
     def test_the_plan_keeps_its_word_minutes(self):
         self.plan(8)
         self.assertEqual(vs.plan(self.c, 1)['word_minutes'], 8)
@@ -399,6 +715,31 @@ class WordCapTests(unittest.TestCase):
         o = vs.overview(self.c, 1)
         self.assertEqual(o['word_minutes_options'], list(vs.WORD_MINUTES)); self.assertEqual(o['cap'], 8)
         self.assertEqual(vs.get(self.c, 1, '/api/next/review', {'more': ['1']})[0]['more'], True)
+
+
+class ReviewEndTests(unittest.TestCase):
+    """The end of a round of words: 「忘了的 N 个明天再来」 and 「明天大约复习 N 个」 (forecast[1]) say the same (two learners
+    saw 「明天大约复习 0 个」 over 「忘了的 2 个明天再来」, 2026-11-27)."""
+    setUp, tearDown = BacklogTests.setUp, BacklogTests.tearDown
+    card = BacklogTests.card
+
+    def test_a_word_forgotten_once_comes_back_today_twice_tomorrow(self):
+        self.card('harbour', 'review', self.now - 60)
+        cid = self.c.execute("SELECT id FROM next_cards WHERE norm='harbour'").fetchone()[0]
+        with patch.object(vs.time, 'time', lambda: self.now):
+            r, _ = vs.rate(self.c, 1, {'id': cid, 'rating': 'again'})
+            f = vs.overview(self.c, 1)['forecast']
+        self.assertLess(r['card']['due'], self.day + fsrs.DAY)  # relearning: ten minutes, not tomorrow
+        self.assertEqual((f[0], f[1]), (1, 0))
+        with patch.object(vs.time, 'time', lambda: self.now + 700):
+            r, _ = vs.rate(self.c, 1, {'id': cid, 'rating': 'again'})
+            f = vs.overview(self.c, 1)['forecast']
+        self.assertEqual(r['outcome'], 'tomorrow'); self.assertEqual((f[0], f[1]), (0, 1))
+        # the page counts a word by its latest answer and when it comes back, not every 忘了 as 「明天再来」
+        js = (Path(app.ROOT) / 'public' / 'src' / 'next' / '60-review.js').read_text(encoding='utf-8')
+        self.assertNotIn('忘了的 ${tally.again} 个明天再来', js)
+        for s in ("missed.set(c.id, res.outcome === 'tomorrow' || !before.offline && n.due >= tmr0())", '个过一会儿再来', '${tmrN} 个明天再来'):
+            self.assertIn(s, js)
 
 
 class ReadingLinkedTests(unittest.TestCase):
@@ -468,10 +809,8 @@ class ReadingLinkedTests(unittest.TestCase):
         self.assertTrue(vs.set_reminder(self.c, 1, {'enabled': True, 'hour': 20})[0]['enabled'])
         nx.save_card(self.c, 1, {'text': 'make ends meet'})
         sent = []
-        at8 = datetime.datetime.now(nx.TZ).replace(hour=20, minute=5, second=0)
-        if at8.timestamp() < time.time():  # the next 20:05, so the card saved just now is already due then
-            at8 += datetime.timedelta(days=1)
-        at8 = at8.timestamp()
+        # tomorrow 20:05: a word saved today is due from tomorrow (next_service.save_card)
+        at8 = (datetime.datetime.now(nx.TZ) + datetime.timedelta(days=1)).replace(hour=20, minute=5, second=0).timestamp()
         self.assertEqual(vs.send_reminders(self.c, at8, lambda to, sub, text, html=None: sent.append((to, sub))), 1)
         self.assertEqual(sent[0][0], 'learner@example.test'); self.assertIn('单词', sent[0][1])
         self.assertEqual(vs.send_reminders(self.c, at8 + 60, lambda *a, **kw: sent.append(a)), 0)  # once a day
@@ -479,6 +818,54 @@ class ReadingLinkedTests(unittest.TestCase):
         cal = vs.ics(21)
         self.assertIn('RRULE:FREQ=DAILY', cal); self.assertIn('DTSTART:', cal); self.assertTrue(cal.endswith('\r\n'))
         self.assertTrue(vs.overview(self.c, 1)['reminder']['has_email'])
+
+    def test_on_the_beta_one_reminder_says_todays_plan(self):
+        """提醒统一 (第一期 1e): a part of the day and where the learner is then; the mail says today's plan (随身听 for one
+        out then); nothing when the plan is done or 不用提醒; after a quiet spell once a week; off (语流): 404."""
+        self.addCleanup(nx.phase1_use, '')
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('')
+            self.assertEqual(vs.remind(self.c, 1)[1], 404)
+            self.assertEqual(vs.set_remind(self.c, 1, {'slot': 'evening'})[1], 404)
+            self.assertNotIn('scene_default', nx.home(self.c, 1))
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use('')
+            r, code = vs.remind(self.c, 1)
+            self.assertEqual((code, r['slot'], r['place'], r['hour']), (200, None, None, 20))
+            self.assertTrue(r['today']['title'].startswith('语流 · 今天的计划'))
+            r, _ = vs.set_remind(self.c, 1, {'slot': 'evening', 'place': 'walk'})
+            self.assertEqual((r['slot'], r['place'], r['hour'], r['today']['url']), ('evening', 'walk', 19, '#/walk'))
+            for bad in ({'slot': 'dawn'}, {'place': 'bus'}, {'hour': 9}, {'hour': True}, {'mail': True}):  # 9 is outside 晚上; no email yet
+                self.assertEqual(vs.set_remind(self.c, 1, bad)[1], 400, bad)
+            self.assertEqual(vs.set_remind(self.c, 1, {'slot': ['evening']})[1], 400)
+            self.assertEqual(vs.set_remind(self.c, 1, {'hour': 20})[0]['hour'], 20)
+            # an hour set on the word plan page (the old reminder) outside 晚上 does not lock the rest: back to the part's own
+            self.c.execute('UPDATE next_reminders SET hour=9 WHERE user_id=1'); self.c.commit()
+            r, code = vs.set_remind(self.c, 1, {'place': 'walk'})
+            self.assertEqual((code, r['hour']), (200, 19))
+            vs.set_remind(self.c, 1, {'hour': 20})
+            at = lambda d, h: (datetime.datetime.now(nx.TZ) + datetime.timedelta(days=d)).replace(hour=h, minute=5, second=0).timestamp()
+            self.assertEqual(vs.scene_default(self.c, 1, at(0, 18)), 'listen')
+            self.assertIsNone(vs.scene_default(self.c, 1, at(0, 8)))
+            self.c.execute("UPDATE users SET email='learner@example.test' WHERE id=1"); self.c.commit()
+            self.assertTrue(vs.set_remind(self.c, 1, {'mail': True})[0]['mail'])
+            sent = []
+            send = lambda to, sub, text, html=None: sent.append((sub, text))
+            self.assertEqual(vs.send_reminders(self.c, at(0, 20), send), 1)
+            self.assertIn('路上听一听', sent[0][0]); self.assertIn('#/walk', sent[0][1])
+            self.assertEqual(vs.send_reminders(self.c, at(0, 20) + 60, send), 0)  # once a day
+            # a quiet spell: studied 5 days ago, so only on that weekday, and not pressing
+            self.c.execute("INSERT INTO next_skill_events(user_id,skill,kind,score,created) VALUES(1,'reading','gist',1,?)", (time.time() - 5 * 86400,)); self.c.commit()
+            ago = datetime.datetime.fromtimestamp(time.time() - 5 * 86400, nx.TZ).date()
+            days = {d: vs.plan_mail(self.c, 1, at(d, 20)) for d in range(1, 8)}
+            sends = [d for d, m in days.items() if m]
+            self.assertEqual(len(sends), 1, days)
+            self.assertEqual(datetime.datetime.fromtimestamp(at(sends[0], 20), nx.TZ).weekday(), ago.weekday())
+            self.assertIn('想回来的时候', days[sends[0]][0])
+            # 不用提醒: no mail, the mail switch off
+            r, _ = vs.set_remind(self.c, 1, {'slot': 'off'})
+            self.assertEqual((r['slot'], r['mail']), ('off', False))
+            self.assertIsNone(vs.plan_mail(self.c, 1, at(0, 20)))
 
     def test_writing_with_a_studied_word_counts_as_a_review(self):
         cid = nx.save_card(self.c, 1, {'text': 'devise'})[0]['card']['id']
@@ -520,8 +907,9 @@ class ReadingLinkedTests(unittest.TestCase):
                   'issues': [{'word': 'pair of noise-cancelling headphones on a train', 'note': '连读'}], 'tip': '', 'fluency': 'ok', 'accuracy': 90, 'fluency_score': 85}
         cards = lambda: [r[0] for r in self.c.execute("SELECT text FROM next_cards WHERE user_id=1 AND kind='sound' ORDER BY id")]
         with patch('chat_service.request_model', return_value=(json.dumps({**listed, 'transcript': sentence}, ensure_ascii=False), 'stop')):
-            nx.shadow(self.c, 1, {'pack': pid, 'i': 0, 'audio': audio, 'request_id': 'next-sh-right-01'})
-        self.assertEqual(cards(), [])  # read right: what the model listed is shown, nothing filed
+            said, _ = nx.shadow(self.c, 1, {'pack': pid, 'i': 0, 'audio': audio, 'request_id': 'next-sh-right-01'})
+        self.assertEqual(said['result']['sounds'], [])  # read right: no 要练的音, whatever the model listed (the owner, 2026-12-01)
+        self.assertEqual(cards(), [])
         with patch('chat_service.request_model', return_value=(json.dumps({**listed, 'transcript': sentence.replace('train', 'rain')}, ensure_ascii=False), 'stop')):
             nx.shadow(self.c, 1, {'pack': pid, 'i': 0, 'audio': audio, 'request_id': 'next-sh-wrong-01'})
         self.assertEqual(cards(), ['train'])  # the phrase files its misread word, not the whole phrase
@@ -529,7 +917,7 @@ class ReadingLinkedTests(unittest.TestCase):
     def test_shadowing_pronunciation_score(self):
         pid = 'v5-science-b2-noise-cancelling'
         audio = {'mime_type': 'audio/webm', 'data': base64.b64encode(b'\x1aE\xdf\xa3' + b'\0' * 80).decode()}
-        reply = {'transcript': 'The first time you switch a pair of headphones', 'accuracy': 81.4, 'fluency_score': 70, 'fluency': 'ok',
+        reply = {'transcript': 'The thirst time you swish a pair of headphones', 'accuracy': 81.4, 'fluency_score': 70, 'fluency': 'ok',
                  'sounds': [{'sound': '/θ/', 'word': 'think', 'note': '不在原句里，不该出现', 'set': 'th-s'},
                             {'sound': '/ɪ/', 'word': 'switch', 'note': '读成了 /iː/：短一点、放松', 'set': 'i-long-short'},
                             {'sound': '/f/', 'word': 'first', 'note': 'f 要上齿碰下唇', 'set': 'no-such-set'}],
@@ -551,9 +939,9 @@ class ReadingLinkedTests(unittest.TestCase):
         self.assertEqual([(e['skill'], e['score']) for e in ev], [('pronunciation', sc['total'] / 100)])
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE user_id=1 AND kind='shadow'").fetchone()[0], 1)
         mk = self.c.execute("SELECT text, meaning FROM next_cards WHERE user_id=1 AND kind='sound' ORDER BY id").fetchall()
-        # only what the transcript shows went wrong is filed: "on" was not heard; "switch" and "first" were, so they are
-        # shown under 要练的音 but not filed (语流 12, 2026-11-25: models list sounds on right readings too)
-        self.assertEqual([m['text'] for m in mk], ['on']); self.assertEqual(mk[0]['meaning'], '漏读了 on')
+        # only what the transcript shows went wrong is filed (语流 12, 2026-11-25: models list sounds on right readings too):
+        # "switch" and "first" were misread, "on" not heard; the first two make the day's cards
+        self.assertEqual(sorted(m['text'] for m in mk), ['first', 'switch'])
         # the same request again is a replay: same score, nothing logged twice
         with patch('chat_service.request_model', return_value=(json.dumps(reply, ensure_ascii=False), 'stop')):
             again, _ = nx.shadow(self.c, 1, {'pack': pid, 'i': 0, 'audio': audio, 'request_id': 'next-sh-score-1'})
@@ -575,3 +963,118 @@ class ReadingLinkedTests(unittest.TestCase):
         self.assertEqual(d['active_today'], 1); self.assertEqual(d['funnel_7d']['read'], 1)
         self.assertEqual(d['ratings_7d'], {'good': 1}); self.assertEqual(len(d['active_days']), 14)
         self.assertGreaterEqual(d['materials'], 192)
+
+
+class SaveCardTwiceTests(unittest.TestCase):
+    """A word saved twice at once (a double tap, the page open twice): both saves answer 200 and there is one card; a
+    save of a card already there still takes the meaning and the sentence it brings (语流 02, 2026-11-25: a 500 on
+    UNIQUE(user_id, norm) when the check and the insert were two steps)."""
+    setUp, tearDown = BacklogTests.setUp, BacklogTests.tearDown
+
+    def test_two_saves_at_once_both_answer_and_leave_one_card(self):
+        import threading
+        words = [f'serendipity{k}' for k in range(30)]
+        gate, out = threading.Barrier(2), []
+
+        def saver():
+            c = app.db()
+            try:
+                for w in words:
+                    gate.wait(timeout=10)
+                    out.append(nx.save_card(c, 1, {'text': w, 'context': f'It was pure {w}.'})[1])
+            finally:
+                c.close()
+        ts = [threading.Thread(target=saver) for _ in range(2)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        self.assertEqual(out, [200] * 60)
+        rows = dict(self.c.execute("SELECT norm, COUNT(*) FROM next_cards WHERE user_id=1 AND norm LIKE 'serendipity%' GROUP BY norm").fetchall())
+        self.assertEqual(rows, {w: 1 for w in words})
+
+    def test_saving_again_takes_the_new_meaning_and_keeps_the_card(self):
+        first, st = nx.save_card(self.c, 1, {'text': 'decisions', 'context': 'We need to explain our decisions.'})
+        self.assertEqual((st, first['existing']), (200, False))
+        again, st = nx.save_card(self.c, 1, {'text': 'Decisions!', 'meaning': '决策'})
+        self.assertEqual((st, again['existing'], again['card']['id']), (200, True, first['card']['id']))
+        self.assertEqual(again['card']['meaning'], '决策'); self.assertEqual(again['card']['context'], 'We need to explain our decisions.')  # an empty one keeps it
+
+
+
+class ReviewSplitTests(unittest.TestCase):
+    """单词 and 其他复习 apart (the owner, 2026-11-25; review-split-plan.md): the word queue, its counts and the word page
+    hold words and phrases only; mistakes, saved sentences and patterns are 其他复习 (练习 → 复习), with their own queue
+    and counts, the same forgetting curve and records."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = patch.object(app, 'DB', Path(self.tmp.name) / 'v.db'); self.p.start()
+        app.init(); self.c = app.db()
+        self.c.execute('INSERT INTO users(username,password,email) VALUES(?,?,?)', ('learner', 'h', 'learner@example.test'))
+        self.c.commit()
+        self.now = datetime.datetime.now(nx.TZ).replace(hour=8, minute=0, second=0, microsecond=0).timestamp()
+
+    def tearDown(self):
+        self.c.close(); self.p.stop(); self.tmp.cleanup()
+
+    def card(self, text, kind='word', source='saved', meaning='', norm=None, state='review'):
+        self.c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,state,source,stability,difficulty,last) "
+                       "VALUES(1,?,?,?,' ',?,?,?,?,?,3,5,?)", (text, norm or text, meaning, kind, self.now - 9 * 86400, self.now - 3600, state, source, self.now - 3 * 86400))
+        self.c.commit()
+        return self.c.execute('SELECT id FROM next_cards WHERE norm=?', (norm or text,)).fetchone()[0]
+
+    def fill(self):
+        self.card('borrow'); self.card('make a decision', kind='phrase')
+        self.card('Which is right?', kind='question', source='mistake', norm='gq:1')
+        self.card('they went', kind='fix', source='mistake', norm='fix:they go > they went')
+        self.card('as soon as', kind='phrase', meaning='句型｜例：Call me as soon as you land.')
+        self.card('I would rather stay at home than go out tonight.', kind='sentence')
+
+    def test_the_word_queue_and_counts_hold_words_and_phrases_only(self):
+        self.fill()
+        with patch.object(vs.time, 'time', lambda: self.now):
+            words = sorted(i['text'] for i in vs.queue(self.c, 1)['items'])
+            other = sorted(i['text'] for i in vs.queue(self.c, 1, part='other')['items'])
+        self.assertEqual(words, ['borrow', 'make a decision'])
+        self.assertEqual(other, sorted(['Which is right?', 'they went', 'as soon as', 'I would rather stay at home than go out tonight.']))
+        self.assertEqual(vs.counts(self.c, 1, self.now)['due'], 2)
+        o = vs.other_counts(self.c, 1, self.now)
+        self.assertEqual((o['due'], o['mistakes']), (4, 2))  # 错题本 counts its two mistakes; the pattern and sentence are 其他 too
+        self.assertEqual(o['minutes'], max(1, round(4 * vs.OTHER_SECONDS / 60)))
+
+    def test_a_new_mistake_counts_in_its_own_queue_not_as_a_new_word(self):
+        self.card('borrow')
+        self.card('Which is right?', kind='question', source='mistake', norm='gq:2', state='new')
+        self.assertEqual(vs.counts(self.c, 1, self.now)['new'], 0)
+        self.assertEqual(vs.other_counts(self.c, 1, self.now)['due'], 1)
+
+    def test_answering_returns_the_counts_of_its_own_queue_and_undo_restores_it(self):
+        self.fill()
+        gq = self.c.execute("SELECT id FROM next_cards WHERE norm='gq:1'").fetchone()[0]
+        with patch.object(vs.time, 'time', lambda: self.now):
+            res, code = vs.rate(self.c, 1, {'id': gq, 'rating': 'good', 'mode': 'question', 'ms': 8000})
+        self.assertEqual(code, 200)
+        self.assertEqual((res['due'], res['new']), (3, 0))                      # 其他复习 left, not the words
+        self.assertEqual(vs.counts(self.c, 1, self.now)['done_today'], 0)        # a mistake answered is no word answered
+        with patch.object(vs.time, 'time', lambda: self.now):
+            back, code = vs.undo(self.c, 1, {'id': gq})
+        self.assertEqual(back['due'], 4)
+
+    def test_the_word_list_leaves_mistakes_to_the_mistake_book(self):
+        self.fill()
+        texts = {i['text'] for i in nx.cards(self.c, 1)['items']}
+        self.assertNotIn('Which is right?', texts); self.assertNotIn('they went', texts)
+        self.assertIn('as soon as', texts)                                       # a saved pattern is still in the list, reviewed apart
+        self.assertEqual({i['text'] for i in nx.cards(self.c, 1, f='mistake')['items']}, {'Which is right?', 'they went'})
+
+    def test_home_stats_and_the_api_carry_the_other_count(self):
+        self.fill()
+        with patch.object(vs.time, 'time', lambda: self.now), patch.object(nx.time, 'time', lambda: self.now):
+            st = nx.stats(self.c, 1)
+            self.assertEqual((st['due'], st['other_due']), (2, 4))
+            out, code = vs.get(self.c, 1, '/api/next/review', {'part': ['other']})
+            words, _ = vs.get(self.c, 1, '/api/next/review', {})
+            ov, _ = vs.get(self.c, 1, '/api/next/vocab', {})
+        self.assertEqual((code, len(out['items']), out['part']), (200, 4, 'other'))
+        self.assertEqual(len(words['items']), 2)
+        self.assertEqual(ov['other']['due'], 4)

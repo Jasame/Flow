@@ -12,12 +12,13 @@ import datetime, json, math, random, re, time
 
 import next_service as nx
 import exam_service as ES
+from ui_lang import L, lang
 
 SPRINT_DAYS = 28
 REVIEW_DAYS = 7
 EASY_MAX = 40
 TREND_N = 12
-TYPES_NOTE = '题型专练的题目全部是语流原创的，按这个考试的题型和难度编写，不是真题，也不取自任何真题或教辅。'
+TYPES_NOTE = '题型专练的题目是原创题，由 AI 辅助编写，按这个考试的题型和难度出，不是真题，也不取自任何真题或教辅。'
 
 
 def schema(c):
@@ -29,6 +30,23 @@ def schema(c):
 def short(exam):
     import vocab_service as vs
     return {b: t for t, b in vs.EXAM_GOALS}.get(exam) or ES.EXAMS[exam]['title']
+
+
+# 全英文界面: the English names of the question types (here, not in the page's tables: 改错 means something else there),
+# and the exam names 今日's 考试小练 line is written with ("CET-4 drill": a row there is one line on a small phone, so
+# the question type goes in the line under it)
+SHORT_EN = {'zk': 'Zhongkao', 'gk': 'Gaokao', 'cet4': 'CET-4', 'cet6': 'CET-6', 'ky': 'Kaoyan', 'tem4': 'TEM-4', 'tem8': 'TEM-8', 'ielts': 'IELTS'}
+TITLE_EN = {'完形填空': 'Cloze', '补全对话': 'Dialogue gaps', '七选五': 'Missing sentences', '选词填空': 'Word bank', '段落匹配': 'Paragraph matching',
+            '新题型（七选五）': 'Missing sentences', '语法与词汇': 'Grammar and words', '语言知识': 'Language knowledge', '改错': 'Error correction',
+            '段落标题匹配': 'Matching headings', '阅读一篇': 'One reading',
+            '选择题': 'Multiple choice', '信息配对': 'Matching information', '摘要填空': 'Summary completion', '句子、表格和笔记填空': 'Sentence, table and note completion'}
+
+
+UNNAMED = ('第一组', '第二组')  # sets with no title of their own: "Set 1 of 2" on the English page says it
+
+
+def _title(zh):
+    return L(zh, TITLE_EN.get(zh, zh))
 
 
 def available():
@@ -45,10 +63,74 @@ def _today(now=None):
 def goal(c, uid):
     if not uid:
         return None
-    r = c.execute('SELECT exam, exam_date FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    r = c.execute('SELECT * FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
     if not r or r['exam'] not in ES.EXAMS:
         return None
-    return {'exam': r['exam'], 'date': r['exam_date'] or None, 'title': ES.EXAMS[r['exam']]['title'], 'short': short(r['exam'])}
+    return {'exam': r['exam'], 'date': r['exam_date'] or None, 'title': ES.EXAMS[r['exam']]['title'], 'short': short(r['exam']),
+            **({'target': target_of(r)} if r['exam'] == 'ielts' and nx.ielts() else {})}
+
+
+# ---------- 雅思目标分 (雅思备考 1a, the 内测版 only: nx.ielts; shared notes ielts/split.md) ----------
+# The overall band the learner aims at, 5.5–8 in half bands, and each of the four skills if they like (else the
+# overall). Kept with the exam goal (next_profiles.exam_target); only for IELTS; cleared with another exam.
+IELTS_BANDS = tuple(x / 2 for x in range(11, 17))
+IELTS_SKILLS = ('speaking', 'writing', 'listening', 'reading')
+
+
+def parse_target(t):
+    """(target, None) or (None, error); None / {} / '' clears it."""
+    if not t:
+        return None, None
+    def num(v):
+        try:
+            return float(v) if not isinstance(v, bool) and isinstance(v, (int, float)) else None
+        except OverflowError:
+            return None
+    if not isinstance(t, dict) or num(t.get('overall')) not in IELTS_BANDS:
+        return None, '目标分要在 5.5 到 8 之间，半分一档'
+    sk = t.get('skills') or {}
+    if not isinstance(sk, dict) or any(k not in IELTS_SKILLS or (v is not None and num(v) not in IELTS_BANDS) for k, v in sk.items()):
+        return None, '目标分要在 5.5 到 8 之间，半分一档'
+    overall = num(t['overall'])
+    return {'overall': overall, 'skills': {k: num(sk[k]) if sk.get(k) is not None else overall for k in IELTS_SKILLS}}, None
+
+
+def target_changed(sent, kept):
+    """Whether a profile save changes the target: the same overall band without skills (the pages send only the overall)
+    keeps the four skills as they were; the same target sent back writes nothing."""
+    t = parse_target(sent)[0] if sent else None
+    if not sent:
+        return bool(kept)
+    if t is None:
+        return True  # not a target: set_target says why
+    if kept and t['overall'] == kept['overall'] and not (isinstance(sent, dict) and sent.get('skills')):
+        return False
+    return t != kept
+
+
+def target_of(r):
+    """The stored target of a next_profiles row, or None."""
+    raw = r['exam_target'] if 'exam_target' in r.keys() else None
+    try:
+        return parse_target(json.loads(raw))[0] if raw else None
+    except (TypeError, ValueError):
+        return None
+
+
+def set_target(c, uid, t):
+    """The target alone (我的考试, 开局): only with IELTS as the exam."""
+    if not nx.ielts():
+        return nx.IELTS_OFF
+    t, err = parse_target(t)
+    if err:
+        return {'error': err}, 400
+    g = goal(c, uid)
+    if t and (not g or g['exam'] != 'ielts'):
+        return {'error': '目标分只给雅思用'}, 400
+    if not c.execute('UPDATE next_profiles SET exam_target=? WHERE user_id=?', (json.dumps(t) if t else None, uid)).rowcount:
+        return {'error': '请先回答几个问题，设好学习目标和水平'}, 400
+    c.commit()
+    return {'goal': goal(c, uid), 'countdown': countdown(c, uid)}, 200
 
 
 def set_goal(c, uid, data, now=None):
@@ -67,8 +149,17 @@ def set_goal(c, uid, data, now=None):
         date = d.isoformat()
     else:
         date = ''
+    target, keep = None, True
+    if nx.ielts() and 'target' in data:
+        target, err = parse_target(data.get('target'))
+        if err:
+            return {'error': err}, 400
+        target = target if exam == 'ielts' else None  # another exam with an old target (a guest's saved choices): dropped, not refused
+        keep = False
     if not c.execute('UPDATE next_profiles SET exam=?, exam_date=?, updated=? WHERE user_id=?', (exam or None, date or None, time.time(), uid)).rowcount:
         return {'error': '请先回答几个问题，设好学习目标和水平'}, 400
+    if exam != 'ielts' or not keep:  # another exam: no IELTS target left behind
+        c.execute('UPDATE next_profiles SET exam_target=? WHERE user_id=?', (json.dumps(target) if target else None, uid))
     c.commit()
     return {'goal': goal(c, uid), 'countdown': countdown(c, uid, now)}, 200
 
@@ -154,9 +245,15 @@ def trend(c, uid, exam, limit=TREND_N):
 
 # ---------- 题型专练 ----------
 
+IELTS_NEW_TYPES = ('choice', 'match', 'summary', 'gap')  # 雅思备考 1i: on the 内测版 only (nx.ielts)
+
+
 def _types(exam):
     import exam_types
-    return exam_types.TYPES.get(exam, [])
+    ts = exam_types.TYPES.get(exam, [])
+    if exam == 'ielts' and not nx.ielts():
+        ts = [t for t in ts if t['id'] not in IELTS_NEW_TYPES]
+    return ts
 
 
 def _type(exam, tid):
@@ -173,7 +270,7 @@ def type_list(c, uid, exam):
     out = []
     for t in _types(exam):
         l = last.get(t['id'])
-        out.append({'id': t['id'], 'title': t['title'], 'how': t['how'], 'sets': len(t['sets']), 'items': sum(len(s['items']) for s in t['sets']),
+        out.append({'id': t['id'], 'title': _title(t['title']), 'how': t['how'], 'sets': len(t['sets']), 'items': sum(len(s['items']) for s in t['sets']),
                     'last': {'right': l['right'], 'of': l['total']} if l else None, 'done': len(l['done']) if l else 0})
     return out
 
@@ -181,11 +278,16 @@ def type_list(c, uid, exam):
 def _public_set(t, s):
     """A set as the learner sees it: no answers, no explanations."""
     k = t['kind']
-    out = {'id': s['id'], 'title': s.get('title', ''), 'kind': k}
-    if k in ('cloze', 'bank'):
+    title = s.get('title', '')
+    out = {'id': s['id'], 'title': '' if title in UNNAMED and lang() == 'en' else title, 'kind': k}
+    if k in ('cloze', 'bank') or (k == 'choice' and s.get('text')):  # 雅思选择题 have a passage
         out['text'] = s['text']
     if k in ('tfng',):
         out['text'] = s['text']
+    if k == 'bank' and s.get('source'):  # 雅思摘要填空
+        out['source'] = s['source']
+    if k == 'gap':  # 雅思填空: typed, from the passage
+        out.update(source=s['source'], limit=s['limit'], form=s['form'], **({'table': s['table']} if s.get('table') else {'text': s['text']}))
     if k in ('match', 'headings'):
         out['paras'] = s['paras']
     if k == 'proof':
@@ -223,12 +325,84 @@ def type_set(c, uid, exam, tid, want=None):
             for (sid,) in c.execute('SELECT set_id FROM next_exam_type_results WHERE user_id=? AND exam=? AND type=?', (uid, exam, tid)):
                 done[sid] = done.get(sid, 0) + 1
         s = min(sets, key=lambda x: (done.get(x['id'], 0), sets.index(x)))
-    return {'exam': exam, 'exam_title': ES.EXAMS[exam]['title'], 'type': tid, 'title': t['title'], 'how': t['how'], 'note': TYPES_NOTE,
+    return {'exam': exam, 'exam_title': ES.EXAMS[exam]['title'], 'type': tid, 'title': _title(t['title']), 'how': t['how'], 'note': TYPES_NOTE,
             'set': _public_set(t, s), 'index': sets.index(s) + 1, 'of': len(sets)}, 200
 
 
 def _norm(w):
     return ''.join(ch for ch in str(w).lower() if ch.isalpha() or ch in "'-")
+
+
+def _gap(text, n):
+    """The sentence of a gap-fill text that holds gap n (as ____, the other gaps as …); a gap that is a whole sentence
+    (七选五, 补全对话) with the sentence either side."""
+    parts = [x.strip() for x in re.split(r'(?<=[.!?"”])\s+|\n+', text) if x.strip()]
+    k = next((j for j, x in enumerate(parts) if '{%d}' % n in x), None)
+    if k is None:
+        return ''
+    alone = not re.search(r'[A-Za-z]{2}', re.sub(r'\{\d+\}', '', parts[k]))
+    out = ' '.join(parts[max(0, k - 1):k + 2] if alone else parts[k:k + 1])
+    return re.sub(r'\{(\d+)\}', lambda m: '____' if m.group(1) == str(n) else '…', out)
+
+
+def _four(n, answer, seed):
+    """Four of n options for a review card, the right one among them: (option indexes, the right one's place)."""
+    if n <= 4:
+        return list(range(n)), answer
+    rnd = random.Random(seed)
+    idx = [answer] + rnd.sample([j for j in range(n) if j != answer], 3)
+    rnd.shuffle(idx)
+    return idx, idx.index(answer)
+
+
+def _mistake(c, uid, exam, t, s, i, it):
+    """A wrong answer in 题型专练 as a question card for 错题本 (as a missed comprehension question is, nx.check): the
+    item with its sentence of the text, four options, and the explanation or the sentence it rests on."""
+    k, seed, passage = t['kind'], f'{exam}:{s["id"]}:{i}:review', None
+    if k == 'proof':
+        line = s['lines'][it['line']]
+        words = list(dict.fromkeys(w for w in re.findall(r"[A-Za-z'-]+", line) if _norm(w) != _norm(it['wrong'])))
+        rnd = random.Random(seed)
+        opts = [it['wrong']] + rnd.sample(words, min(3, len(words)))
+        rnd.shuffle(opts)
+        prompt, ans = line, opts.index(it['wrong'])
+        ev = it['why'] + (f"（改成 {it['fix']}）" if it['fix'] else '（删去这个词）')
+    else:
+        if k in ('cloze', 'bank'):
+            prompt = _gap(s['text'], i + 1)
+        elif k == 'headings':
+            prompt = ' '.join(nx.sentences(s['paras'][i])[:2])  # the paragraph's start says what it is about
+        else:
+            prompt = it.get('prompt', '')
+        opts = (s['bank'] if k in ('bank', 'headings') else [f"{'ABCDEFGHIJ'[j]}. " + ' '.join(p.split()[:10]) + ' …' for j, p in enumerate(s['paras'])]
+                if k == 'match' else ['TRUE', 'FALSE', 'NOT GIVEN'] if k == 'tfng' else it['options'])
+        idx, ans = _four(len(opts), it['answer'], seed)
+        opts, ev = [opts[j] for j in idx], (k != 'match' and it.get('evidence')) or it['why']  # 段落匹配's why names the paragraph
+        if k == 'tfng' and it.get('evidence'):
+            sents = nx.sentences(s['text'])
+            hit = next((j for j, x in enumerate(sents) if it['evidence'][:60] in x), None)
+            if hit is not None:
+                lo, hi = max(0, hit - 1), min(len(sents), hit + 2)
+                passage = {'text': ' '.join(sents[lo:hi]), 'evidence': it['evidence'], 'title': s.get('title', ''), 'start': lo > 0, 'end': hi < len(sents)}
+    if not prompt:
+        return
+    __import__('skills_service').add_mistake(c, uid, 'question', prompt, f"xq:{exam}:{s['id']}:{i}", ev, '', 'reading',
+                                             extra={'options': opts, 'answer': ans, 'evidence': ev, 'exam': exam, 'type': t['id'],
+                                                    **({'passage': passage} if passage else {})}, commit=False)
+
+
+# 考试练习也算阅读 (product-audit loop.md P9①, the owner's OK 2026-12-01): a reading question answered in 考试整套, 阅读一篇 or a
+# reading type of 题型专练 (判断、段落匹配、小标题) is one next_skill_events row (skill reading, at the exam's reading level),
+# as 读's 理解题 are: the radar's everyday estimate and 建议换水平 see the reading done here. A blank answer is not one.
+READING_KINDS = ('tfng', 'match', 'headings', 'gap')  # (雅思's choice and summary are read like the others: see type_submit)
+
+
+def reading_evidence(c, uid, exam, results, pack=None):
+    """results: [(answered, correct), …] of one exam's reading questions."""
+    sk, level = __import__('skills_service'), ES.EXAMS[exam]['reading']
+    for answered, ok in results:
+        if answered:
+            sk.log(c, uid, 'reading', 'exam', 1.0 if ok else 0.0, level, pack, commit=False)
 
 
 def type_submit(c, uid, data):
@@ -244,6 +418,11 @@ def type_submit(c, uid, data):
     k, items = t['kind'], []
     for i, it in enumerate(s['items']):
         a = get(i)
+        if k == 'gap':  # typed: one of the accepted answers, case and spaces aside, within the word limit
+            typed = ' '.join(a.split())[:80] if isinstance(a, str) and a.strip() else None
+            ok = bool(typed) and len(typed.split()) <= s['limit'] and typed.lower() in {x.lower() for x in it['answers']}
+            items.append({'correct': ok, 'choice': typed, 'answer': it['answer'], 'why': it['why']})
+            continue
         if k == 'proof':
             ok = isinstance(a, str) and _norm(a) == _norm(it['wrong'])
             items.append({'correct': ok, 'choice': a if isinstance(a, str) else None, 'wrong': it['wrong'], 'fix': it['fix'], 'why': it['why']})
@@ -255,6 +434,11 @@ def type_submit(c, uid, data):
     if uid:
         c.execute('INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(?,?,?,?,?,?,?)',
                   (uid, exam, tid, sid, right, len(items), time.time()))
+        for i, (x, it) in enumerate(zip(items, s['items'])):
+            if not x['correct'] and x['choice'] is not None and k != 'gap':  # a blank is no evidence either way (exam_service.submit); a typed gap has no options to review with
+                _mistake(c, uid, exam, t, s, i, it)
+        if k in READING_KINDS or (exam == 'ielts' and k in ('choice', 'bank')):  # 雅思's choice and summary are reading too
+            reading_evidence(c, uid, exam, [(x['choice'] is not None, x['correct']) for x in items])
         c.commit()
     nxt = t['sets'][(t['sets'].index(s) + 1) % len(t['sets'])]['id']
     return {'right': right, 'of': len(items), 'items': items, 'saved': bool(uid), 'next': nxt}, 200
@@ -265,7 +449,7 @@ def type_submit(c, uid, data):
 # types, whichever fits the minutes: the weakest part of the last full set first when that was reading, else the three
 # in turn, day by day. Time: the text once at 130 words a minute, then each item (21–36 s by kind).
 WPM = 130
-ITEM_SECS = {'cloze': 21, 'bank': 24, 'choice': 24, 'tfng': 30, 'match': 30, 'headings': 36, 'proof': 36, 'reading': 30}
+ITEM_SECS = {'cloze': 21, 'bank': 24, 'choice': 24, 'tfng': 30, 'match': 30, 'headings': 36, 'proof': 36, 'reading': 30, 'gap': 36}
 READING = 'reading'  # 阅读一篇; 'reading-2' asks only the first two questions (a short budget)
 
 
@@ -278,7 +462,7 @@ def est_minutes(kind, words, items):
 
 
 def _set_words(s):
-    text = s.get('text') or ' '.join(s.get('paras') or []) or ' '.join(s.get('lines') or []) or ' '.join(it.get('prompt', '') for it in s['items'])
+    text = (s.get('source') or '') + ' ' + (s.get('text') or ' '.join(s.get('paras') or []) or ' '.join(s.get('lines') or []) or ' '.join(it.get('prompt', '') for it in s['items']))  # 雅思: the passage read too
     return len(re.sub(r'\{\d+\}', ' ', text).split())
 
 
@@ -317,7 +501,8 @@ def reading_set(c, uid, exam, tid, want=None):
     qs = p['questions'][:2 if tid.endswith('-2') else 4]
     level = ES.EXAMS[exam]['reading']
     return {'exam': exam, 'exam_title': ES.EXAMS[exam]['title'], 'type': tid, 'title': '阅读一篇',
-            'how': f'读一篇 {level} 难度的原创短文，回答 {len(qs)} 道题。每题的依据都在文章里。', 'note': TYPES_NOTE,
+            'how': L(f'读一篇 {level} 难度的原创短文，回答 {len(qs)} 道题。每题的依据都在文章里。',
+                     f'Read a short original {level} text and answer {len(qs)} questions. Every answer is in the text.'), 'note': TYPES_NOTE,
             'set': {'id': p['id'], 'title': p.get('title_en') or p['title'], 'kind': READING, 'text': p['body'],
                     'items': [{'prompt': q['prompt'], 'options': q['options']} for q in qs]},
             'index': 1, 'of': 1}, 200
@@ -339,6 +524,12 @@ def reading_submit(c, uid, data):
     if uid:
         c.execute('INSERT INTO next_exam_type_results(user_id,exam,type,set_id,right,total,created) VALUES(?,?,?,?,?,?,?)',
                   (uid, exam, READING, p['id'], right, len(items), time.time()))
+        sk = __import__('skills_service')
+        for i, (x, q) in enumerate(zip(items, qs)):
+            if not x['correct'] and x['choice'] is not None:  # the same card as a miss in 学一篇's questions (nx.check)
+                sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{p['id']}:{i}", q.get('evidence', ''), '', 'reading', pack=p['id'],
+                               extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'exam': exam}, commit=False)
+        reading_evidence(c, uid, exam, [(x['choice'] is not None, x['correct']) for x in items], p['id'])
         c.commit()
     nxt = _reading_pack(c, uid, exam)
     return {'right': right, 'of': len(items), 'items': items, 'saved': bool(uid), 'next': nxt['id'] if nxt and nxt['id'] != p['id'] else None}, 200
@@ -371,6 +562,98 @@ def drill_pick(c, uid, exam, minutes, now=None):
     return out[_today(now).toordinal() % len(out)]
 
 
+# ---------- 雅思每周计划和首页的数 (雅思备考 1a; ielts/split.md 二 3) ----------
+# A week (Monday to Sunday, Beijing) of IELTS practice: speaking, writing and reading, a few times each, more for a skill
+# the AI estimate puts a band or more under its target. Listening comes in the second phase (no content yet), and a
+# skill without content is never offered (WRITING_OPEN: the writing page and its marking, B9 and B7).
+WEEK = {'speaking': 3, 'writing': 2, 'reading': 3}
+WEEK_MORE = {'speaking': 4, 'writing': 3, 'reading': 4}
+WRITING_OPEN = True  # on since the IELTS writing page (49-write-ielts.js) and its marking (ielts_writing.py); each marked essay saves a next_skill_events row of kind ielts_speaking.WRITING_KIND (one not estimated does not count)
+OPEN = {'speaking': '#/speak/ielts', 'writing': '#/write/ielts', 'reading': '#/exam/ielts'}
+CONVERT_AT = 20  # listening and reading: answers before a band range is given (the second phase); a rate until then
+
+
+def _week_start(now=None):
+    d = _today(now)
+    return datetime.datetime.combine(d - datetime.timedelta(days=d.weekday()), datetime.time(), nx.TZ).timestamp()
+
+
+def _ielts_done(c, uid, key, since):
+    if key == 'reading':
+        return c.execute("SELECT COUNT(*) FROM next_exam_type_results WHERE user_id=? AND exam='ielts' AND created>=?", (uid, since)).fetchone()[0]
+    kind = 'ielts' if key == 'speaking' else getattr(__import__('ielts_speaking'), 'WRITING_KIND', 'ielts-writing')  # B7's constant
+    return c.execute('SELECT COUNT(*) FROM next_skill_events WHERE user_id=? AND kind=? AND created>=?', (uid, kind, since)).fetchone()[0]
+
+
+def _ranges(c, uid):
+    rr = getattr(__import__('ielts_speaking'), 'recent_range', None)  # B3's (1b); until then no range is shown
+    return {k: (rr(c, uid, k) if rr else None) for k in ('speaking', 'writing')}
+
+
+def week_plan(c, uid, now=None, g=None, ranges=None):
+    """{'done', 'total', 'items': [{'key', 'n', 'done', 'open'}]} for this week, or None (no IELTS, switch off)."""
+    g = g or goal(c, uid)
+    if not nx.ielts() or not g or g['exam'] != 'ielts':
+        return None
+    target = (g.get('target') or {}).get('skills') or {}
+    ranges = ranges if ranges is not None else _ranges(c, uid)
+    since, items = _week_start(now), []
+    for key, n in WEEK.items():
+        if key == 'writing' and not WRITING_OPEN:
+            continue
+        r = ranges.get(key)
+        if target.get(key) and r and target[key] - r[1] >= 1:  # a band or more under the target: once more a week
+            n = WEEK_MORE[key]
+        items.append({'key': key, 'n': n, 'done': min(n, _ielts_done(c, uid, key, since)), 'open': OPEN[key]})
+    return {'done': sum(i['done'] for i in items), 'total': sum(i['n'] for i in items), 'items': items}
+
+
+def _today_item(c, uid, week, minutes, now=None, skip=()):
+    """Today's IELTS piece from the week: the skill furthest behind its count (in turn by day on a tie), or None."""
+    left = [i for i in (week or {}).get('items', []) if i['done'] < i['n'] and i['key'] not in skip]
+    turn = _today(now).toordinal()
+    for i in sorted(left, key=lambda i: (i['done'] / i['n'], (turn + list(WEEK).index(i['key'])) % len(WEEK))):
+        got = _ielts_piece(c, uid, i['key'], minutes, now)
+        if got:  # a skill with nothing to give today (no reading set): the next one
+            return got
+    return None
+
+
+def _ielts_piece(c, uid, key, minutes, now=None):
+    i = {'key': key}
+    if i['key'] == 'writing':
+        t2 = (minutes or 0) >= 30  # Task 2 takes 40 minutes; a shorter day gets Task 1
+        return {'key': 'writing', 'title': L('写一篇 Task 2' if t2 else '写一篇 Task 1', 'Write a Task 2' if t2 else 'Write a Task 1'),
+                'minutes': 40 if t2 else 20, 'open': OPEN['writing'] + ('/2' if t2 else '/1')}
+    if i['key'] == 'speaking':
+        return {'key': 'speaking', 'title': L('练一个 Part 1 话题', 'One Part 1 topic'), 'minutes': 8, 'open': OPEN['speaking']}
+    pick = drill_pick(c, uid, 'ielts', max(8, minutes or 10), now)
+    if not pick:
+        return None
+    return {'key': 'reading', 'title': L(f"阅读：{pick['title']}", _title(pick['title'])), 'minutes': pick['minutes'], 'open': f"#/exam/ielts/{pick['tid']}"}
+
+
+def ielts_home(c, uid, now=None):
+    """GET /api/next/ielts/home: the target, the date, each skill's estimate, the week and today's piece."""
+    if not nx.ielts():
+        return nx.IELTS_OFF
+    if not uid:
+        return {'error': '请先登录'}, 401
+    g = goal(c, uid)
+    g = g if g and g['exam'] == 'ielts' else None
+    ranges = _ranges(c, uid)
+    skills = [{'key': 'speaking', 'range': ranges['speaking'], 'kind': 'ai', **({} if ranges['speaking'] else {'need': L('还没练过', 'Not practised yet')})}]
+    if WRITING_OPEN:
+        skills.append({'key': 'writing', 'range': ranges['writing'], 'kind': 'ai', **({} if ranges['writing'] else {'need': L('还没写过', 'Not written yet')})})
+    right, total = c.execute("SELECT COALESCE(SUM(right),0), COALESCE(SUM(total),0) FROM next_exam_type_results WHERE user_id=? AND exam='ielts'", (uid,)).fetchone()
+    skills.append({'key': 'reading', 'range': None, 'kind': 'practice', 'rate': round(right / total, 2) if total else None, 'need': max(0, CONVERT_AT - total)})
+    week = week_plan(c, uid, now, g, ranges) if g else None
+    minutes = ((nx.profile(c, uid) or {}).get('minutes') or 10)
+    days = (datetime.date.fromisoformat(g['date']) - _today(now)).days if g and g['date'] else None
+    return {'exam': bool(g), 'target': g.get('target') if g else None, 'date': g['date'] if g else None, 'days': days,
+            'skills': skills, 'week': week, 'today': _today_item(c, uid, week, minutes, now)}, 200
+
+
 def drill_step(c, uid, minutes, now=None):
     if not uid or not minutes or minutes <= 0:
         return None
@@ -378,7 +661,7 @@ def drill_step(c, uid, minutes, now=None):
     exam = g and g.get('exam')
     if not exam or exam not in available():
         return None
-    short_ = short(exam)
+    short_ = L(short(exam), SHORT_EN.get(exam) or short(exam))
     # done today: any 题型专练 set or passage of this exam, or a full set
     last = c.execute('SELECT type, right, total FROM next_exam_type_results WHERE user_id=? AND exam=? AND created>=? ORDER BY created DESC LIMIT 1',
                      (uid, exam, _day_start(now))).fetchone()
@@ -387,13 +670,25 @@ def drill_step(c, uid, minutes, now=None):
     if last or full:
         r = last or full
         title = '阅读一篇' if last and last['type'] == READING else (_type(exam, last['type']) or {}).get('title', '一套练习') if last else '一套练习'
-        return {'key': 'exam-drill', 'title': f'考试小练：{short_}{title}', 'sub': f"今天做过了：{r['total']} 题对 {r['right' if last else 'score']} 题",
+        got = r['right' if last else 'score']
+        return {'key': 'exam-drill', 'title': L(f'考试小练：{short_}{title}', f'{short_} drill'),
+                'sub': L(f"今天做过了：{r['total']} 题对 {got} 题", f"Done today: {got} of {r['total']} correct"),
                 'href': f'#/exam/{exam}', 'done': True, 'minutes': 0}
+    if exam == 'ielts' and nx.ielts():  # 雅思备考: today's piece of the week (speaking is the plan's 用出来 step already)
+        it = _today_item(c, uid, week_plan(c, uid, now, g), minutes, now, skip=('speaking',))
+        if it and it['key'] == 'writing':
+            return {'key': 'exam-drill', 'title': L(f"考试小练：{short_}{it['title']}", f'{short_} drill'),
+                    'sub': L('按你的每周计划，原创题', 'From your weekly plan: an original task'),  # the AI label is the writing page's (aiScoreNote)
+                    'href': it['open'], 'done': False, 'minutes': it['minutes']}
     pick = drill_pick(c, uid, exam, minutes, now)
     if not pick:
         return None
-    what = f"{ES.EXAMS[exam]['reading']} 难度的原创短文，{pick['items']} 题" if pick['tid'].startswith(READING) else f"一组 {pick['items']} 题，原创，不是真题"
-    return {'key': 'exam-drill', 'title': f"考试小练：{short_}{pick['title']}", 'sub': f"{what} · 约 {pick['minutes']} 分钟",
+    level, n = ES.EXAMS[exam]['reading'], pick['items']
+    what = L(f'{level} 难度的原创短文，{n} 题', f'Reading: {level} text, {n} questions') if pick['tid'].startswith(READING) \
+        else L(f'一组 {n} 题，原创，不是真题', f"{_title(pick['title'])}: {n} original questions")
+    # the minutes are said by 今日's plan row from 'minutes' (10-welcome-today.js planRowHTML), as for every step: not
+    # here too (B8, 2026-11-25: 「约 4 分钟 · 约 4 分钟」)
+    return {'key': 'exam-drill', 'title': L(f"考试小练：{short_}{pick['title']}", f'{short_} drill'), 'sub': what,
             'href': f"#/exam/{exam}/{pick['tid']}", 'done': False, 'minutes': pick['minutes']}
 
 
@@ -410,7 +705,7 @@ def grammar_nodes(c, uid, exam, now=None):
     states = nx.graph_states(c, uid) if uid else {}
     due = set(nx.GB.due(c, uid, now)) if uid else set()
     st = lambda n: states.get(n, {}).get('status', 'untouched')
-    order = {'watch': 0, 'met': 2, 'used': 2, 'untouched': 3, 'solid': 5}
+    order = {'watch': 0, 'met': 2, 'used': 2, 'untouched': 3, 'tried': 4, 'solid': 5}
     rnd = random.Random(f'{uid}|{nx._day(now)}|{exam}')  # the same round all day, a different one tomorrow
     keyed = [((1 if n in due and st(n) != 'watch' else order.get(st(n), 3)), rnd.random(), n) for n in nodes]
     return [n for _, _, n in sorted(keyed)]
@@ -429,10 +724,12 @@ def get(c, uid, path, q):
     one = lambda k: (q.get(k) or [''])[0]
     if path == '/api/next/exam/type':
         return type_set(c, uid, one('exam'), one('type'), one('set') or None)
+    if path == '/api/next/ielts/home':  # 雅思备考 (the 内测版 only)
+        return ielts_home(c, uid)
     if path == '/api/next/exam/goal':
         if not uid:
             return {'error': '请先登录'}, 401
-        return {'goal': goal(c, uid), 'countdown': countdown(c, uid), 'exams': [{'id': k, 'title': ES.EXAMS[k]['title'], 'short': short(k)} for k in available()]}, 200
+        return {'today': _today().isoformat(), 'goal': goal(c, uid), 'countdown': countdown(c, uid), 'exams': [{'id': k, 'title': ES.EXAMS[k]['title'], 'short': short(k)} for k in available()]}, 200
     return None
 
 

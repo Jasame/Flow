@@ -79,19 +79,27 @@ FLOW_FILES=(
   WORDBOOKS-OPEN.md
   WORDBOOKS.md
   ability_radar.py
+  access_check.py
   account_data.py
   account_service.py
+  account_switch.py
   adaptive_service.py
   ai_check.py
   ai_eval.py
   ai_help_service.py
   ai_jobs.py
+  ai_lang.py
+  ai_quota.py
   ai_routes.py
   ai_stream.py
+  aigc_label.py
   app.py
   attempt_service.py
   audio_validation.py
   auth_service.py
+  beta_invites.py
+  beta_tools.py
+  card_again.py
   chat_service.py
   class_service.py
   coach_service.py
@@ -107,14 +115,21 @@ FLOW_FILES=(
   content_v30.py
   content_v50.py
   core_words.py
+  corpus_data/CMUDICT-LICENSE.txt
   corpus_data/ECDICT-LICENSE.txt
   corpus_data/NGSL-LICENSE.txt
+  corpus_data/PRON-MODEL-LICENSE-Apache-2.0.txt
+  corpus_data/PRON-NOTICE.txt
   corpus_data/ai-eval.json
+  corpus_data/cmudict.dict
   corpus_data/dictionary-flow.json
   corpus_data/ecdict-flow.json
   corpus_data/graded-packs.json
+  corpus_data/ielts_speaking.json
+  corpus_data/ielts_writing.json
   corpus_data/irregular-flow.json
   corpus_data/meaning-fixes.json
+  corpus_data/meaning-unverified.txt
   corpus_data/pilot/audio/18593289706a0b4e622f.m4a
   corpus_data/pilot/audio/2c5c6c444fee70d0c859.m4a
   corpus_data/pilot/audio/3d2ec649a75a8b8242af.m4a
@@ -129,8 +144,12 @@ FLOW_FILES=(
   corpus_data/pilot/audio/cbe83da54b5578a2889b.m4a
   corpus_data/pilot/flow-pack-001.json
   corpus_data/pilot/pilot-001-audio.json
+  corpus_data/pron-scorer.json
+  corpus_data/pron-vocab.json
   corpus_data/revised-packs.json
   corpus_data/shadow-eval.json
+  corpus_data/tem4.json
+  corpus_data/updates.json
   corpus_data/v5/SPEC.md
   corpus_data/v5/campus.A2.2.json
   corpus_data/v5/campus.A2.3.json
@@ -229,8 +248,12 @@ FLOW_FILES=(
   corpus_data/v5/work.C1.5.json
   corpus_data/v5/work.C1.json
   corpus_data/voice-eval.json
+  corpus_data/word-anim.json
+  corpus_data/word-more.tsv
+  corpus_data/word-tile-roots.json
   corpus_data/wordbooks-open.json
   corpus_data/wordbooks.json
+  corpus_data/wordgroups.json
   corpus_data/wordroots-flow.json
   corpus_data/wordroots-zh.json
   corpus_data/yl-reference.json
@@ -243,6 +266,7 @@ FLOW_FILES=(
   exam_service.py
   exam_sprint.py
   exam_types.py
+  feedback_digest.py
   feedback_service.py
   field_service.py
   fill_examples.py
@@ -259,12 +283,16 @@ FLOW_FILES=(
   growth_service.py
   guest_first.py
   ielts_speaking.py
+  ielts_writing.py
   import_service.py
   knowledge_service.py
   lab_service.py
   learning_insights.py
   learning_service.py
   lexicon_service.py
+  listen_mix.py
+  listen_texts.py
+  listen_words.py
   loop_service.py
   mail_layout.py
   media.py
@@ -282,7 +310,9 @@ FLOW_FILES=(
   practice_service.py
   privacy_service.py
   progress_service.py
+  pron_score.py
   quality_service.py
+  recite.py
   reference_service.py
   relisten_service.py
   requirements-vertex.txt
@@ -299,14 +329,22 @@ FLOW_FILES=(
   survey_service.py
   teacher_service.py
   time_budget.py
+  topic_guard.py
+  tour_service.py
   tts_service.py
+  two_lines.py
+  ui_lang.py
+  updates_service.py
   user_guide.py
   vertex_auth.py
   vertex_native.py
   vocab_service.py
   voice_eval.py
   word_clip.py
+  word_extras.py
   word_links.py
+  word_lookup.py
+  writing_service.py
 )
 for name in "${FLOW_FILES[@]}"; do
   install -m 644 "$FLOW_SOURCE_DIR/$name" "$FLOW_TARGET_DIR/$name"

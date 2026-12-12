@@ -1,6 +1,6 @@
 /* 年龄段 (81-privacy.js): three chips (radio buttons) and, under 14, the guardian's agreement */
 .agefs{border:0;margin:0;padding:0;display:grid;gap:8px;min-width:0}
-.agefs legend{padding:0;margin-bottom:6px;font-weight:600;font-size:14.5px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.agefs legend{padding:0;margin-bottom:6px;font-weight:600;font-size:var(--t-sub);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .agefs legend .hint{font-weight:400}
 .agechip{display:inline-flex;align-items:center;cursor:pointer;min-height:40px}
 .agechip input{position:absolute;opacity:0;width:1px;height:1px}
@@ -8,3 +8,57 @@
 .agefs .guard{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--amber-soft)}
 .agefs .guard[hidden]{display:none}
 .agechip[data-on=true]{background:var(--green-soft);color:var(--green-ink);font-weight:600;box-shadow:inset 0 0 0 1.5px var(--green)}
+/* 数据存放在香港 (81-privacy.js): the separate tick, in the sign-up form and on the page that asks */
+.storagefs{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--green-soft)}
+.storage-page .row.wrap{flex-wrap:wrap}
+/* the tick's box: a 44×44 tap around an 18px box, the layout unchanged (negative margins); a tap on it is a tap on its label */
+.tickbox{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;margin:-13px -13px -13px -13px;cursor:pointer}
+.tickbox input{margin:0}
+/* a document's name in a tick's words (and the quiet links under the re-tick form): looks like a link, no wider tap area */
+.doc-link{color:var(--green);text-decoration:underline;text-underline-offset:2px;background:none;border:0;padding:0;font:inherit;cursor:pointer}
+.sto-quiet{text-align:center;margin:4px 0 0}
+/* 《用户协议》《隐私和数据》 over the page (81-privacy.js docOver): above the sign-up sheet, under the toast */
+.doc-over{position:fixed;inset:0;z-index:70;background:var(--bg);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 16px calc(16px + var(--sab))}
+.doc-bar{position:sticky;top:0;display:flex;gap:10px;align-items:center;padding:calc(10px + var(--sat)) 0 10px;background:var(--bg);border-bottom:1px solid var(--line);z-index:1}
+.doc-bar b{font-size:var(--t-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-body{max-width:720px;margin:12px auto 0}
+.doc-foot{max-width:720px;margin:20px auto 0}
+.doc-body [id]{scroll-margin-top:72px}
+/* a tick focused after 「请先勾选」 stays clear of the sticky top bar and the bottom tabs */
+.storagefs input{scroll-margin:96px 0 120px}
+.pers-text p{margin:0}.pers-text p+p{margin-top:12px}  /* 按我的学习记录推荐: the two paragraphs read as one block (B9: no 40 px hole between them) */
+/* 按我的学习记录推荐: a switch on the right of the row (the user's pick, 2026-11-26). The checkbox stays in the page for
+   screen readers and the keyboard; the track and the knob are drawn next to it. Off: an outlined track with a grey knob
+   (clear against the card, as Android draws it); on: green with a white knob. */
+.grow.gswitch{grid-template-columns:minmax(0,1fr) auto;cursor:pointer}
+.sw-in{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.sw{position:relative;display:block;width:48px;height:28px;border-radius:14px;background:var(--paper);box-shadow:inset 0 0 0 2px var(--muted);transition:background .18s}
+.sw::after{content:"";position:absolute;top:7px;left:7px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .18s,width .18s,height .18s,top .18s,background .18s}
+.sw-in:checked+.sw{background:var(--green);box-shadow:none}
+.sw-in:checked+.sw::after{top:4px;width:20px;height:20px;background:#fff;transform:translateX(17px)}
+.sw-in:disabled+.sw{opacity:.6}
+.sw-in:focus-visible+.sw{outline:2px solid var(--green);outline-offset:2px}
+.gfoot #mePersInfo{margin-left:4px}
+@media (prefers-reduced-motion:reduce){.sw,.sw::after{transition:none}}
+/* the consent tick: the words in normal weight, only the separate 香港 consent bold (D2 plan B: it leads, in bold) */
+.storagefs .checkline{font-weight:400}
+.storagefs .checkline b{font-weight:700}
+
+/* 我的 → 设置 → AI 用量 (81-me.js aiUsageSheet): the day's number, a thin bar, then the calls by task */
+.aiq-num{display:flex;align-items:baseline;gap:6px}
+.aiq-num b{font-size:32px;font-weight:700;line-height:1.1}
+.aiq-num .small{margin-left:auto}
+.aiq-bar{-webkit-appearance:none;appearance:none;width:100%;height:6px;border:0;border-radius:3px;background:var(--sunk);overflow:hidden}
+.aiq-bar::-webkit-progress-bar{background:var(--sunk);border-radius:3px}
+.aiq-bar::-webkit-progress-value{background:var(--brand);border-radius:3px}
+.aiq-bar::-moz-progress-bar{background:var(--brand);border-radius:3px}
+.aiq-bar.low::-webkit-progress-value{background:var(--amber)}
+.aiq-bar.low::-moz-progress-bar{background:var(--amber)}
+.aiq-kinds{list-style:none;margin:0;padding:0}
+.aiq-kinds li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:var(--t-body)}
+
+/* 数据存放 page (81-privacy.js storageView): the long note on the storage folds under one quiet line */
+.sto-why{margin-top:2px}
+.sto-why summary{cursor:pointer;display:inline-block;list-style:none;text-decoration:underline;text-underline-offset:3px}
+.sto-why summary::-webkit-details-marker{display:none}
+.sto-why[open] summary{margin-bottom:6px}

@@ -1,0 +1,2652 @@
+{
+ "notice": "备考专四的练习内容（语流自编，AI 生成，不是考试原题）。dictation：听写段落，chunks 是意群；录音每段两种：常速一遍，按意群慢读一遍（每个意群后留书写时间），页面按「常速 → 意群慢读 → 常速」播放。pron_lessons：语音小课 20 节，每节一条规律、6 条示范（text 是要读的内容，mark 标出连读、重音、语调等，note 是说明）、3 句跟读、3 道听辨题（audio 是要播放的内容）。pron_clips.ids：小课里每段要读的内容对应的录音 id，录音在 /audio/<声音>/<id>.m4a，声音见 pron_clips.voices。录音由 AI 合成（Kokoro），不进仓库。",
+ "dictation": [
+  {
+   "id": "tem4-dict-01",
+   "level": "B1",
+   "title": "学校图书馆",
+   "title_en": "The School Library",
+   "chunks": [
+    "Our school library",
+    "opens at eight in the morning",
+    "and closes at nine at night.",
+    "Students can borrow",
+    "up to five books at a time",
+    "for two weeks.",
+    "If you need a book for longer,",
+    "you can renew it online",
+    "or at the front desk.",
+    "The quiet reading room",
+    "is on the second floor,",
+    "and group study rooms",
+    "can be booked",
+    "a day in advance.",
+    "Please remember",
+    "to keep your phone on silent."
+   ],
+   "text": "Our school library opens at eight in the morning and closes at nine at night. Students can borrow up to five books at a time for two weeks. If you need a book for longer, you can renew it online or at the front desk. The quiet reading room is on the second floor, and group study rooms can be booked a day in advance. Please remember to keep your phone on silent.",
+   "ai": "AI 辅助编写",
+   "words": 73
+  },
+  {
+   "id": "tem4-dict-02",
+   "level": "B1",
+   "title": "早上走一走",
+   "title_en": "A Morning Walk",
+   "chunks": [
+    "Many students find it hard",
+    "to get up early,",
+    "but a short walk in the morning",
+    "can make a real difference.",
+    "Fresh air",
+    "helps you wake up,",
+    "and gentle exercise",
+    "gets your blood moving.",
+    "You do not need",
+    "to run for an hour.",
+    "Ten or fifteen minutes",
+    "around the campus",
+    "is enough to start with.",
+    "After a few weeks,",
+    "most people say",
+    "they feel more awake in class",
+    "and sleep better at night."
+   ],
+   "text": "Many students find it hard to get up early, but a short walk in the morning can make a real difference. Fresh air helps you wake up, and gentle exercise gets your blood moving. You do not need to run for an hour. Ten or fifteen minutes around the campus is enough to start with. After a few weeks, most people say they feel more awake in class and sleep better at night.",
+   "ai": "AI 辅助编写",
+   "words": 73
+  },
+  {
+   "id": "tem4-dict-03",
+   "level": "B1",
+   "title": "记新单词",
+   "title_en": "Learning New Words",
+   "chunks": [
+    "Learning new words",
+    "is easier",
+    "when you meet them",
+    "more than once.",
+    "Instead of writing a long list",
+    "and reading it again and again,",
+    "try to use each new word",
+    "in a sentence of your own.",
+    "You can also",
+    "review the words",
+    "after one day,",
+    "then after three days,",
+    "and again after a week.",
+    "Each time you remember a word,",
+    "it stays in your memory",
+    "a little longer."
+   ],
+   "text": "Learning new words is easier when you meet them more than once. Instead of writing a long list and reading it again and again, try to use each new word in a sentence of your own. You can also review the words after one day, then after three days, and again after a week. Each time you remember a word, it stays in your memory a little longer.",
+   "ai": "AI 辅助编写",
+   "words": 68
+  },
+  {
+   "id": "tem4-dict-04",
+   "level": "B1",
+   "title": "下雨的周末",
+   "title_en": "A Rainy Weekend",
+   "chunks": [
+    "When it rains at the weekend,",
+    "many people",
+    "simply stay at home",
+    "and watch television.",
+    "But a rainy day",
+    "can be a good chance",
+    "to do something different.",
+    "You could visit a museum,",
+    "try a new recipe,",
+    "or finally tidy your room.",
+    "Some people",
+    "like to call an old friend",
+    "they have not talked to",
+    "for a long time.",
+    "A grey sky",
+    "does not have to mean",
+    "a boring day."
+   ],
+   "text": "When it rains at the weekend, many people simply stay at home and watch television. But a rainy day can be a good chance to do something different. You could visit a museum, try a new recipe, or finally tidy your room. Some people like to call an old friend they have not talked to for a long time. A grey sky does not have to mean a boring day.",
+   "ai": "AI 辅助编写",
+   "words": 70
+  },
+  {
+   "id": "tem4-dict-05",
+   "level": "B1",
+   "title": "课堂笔记",
+   "title_en": "Taking Notes in Class",
+   "chunks": [
+    "Good notes",
+    "do not have to be long.",
+    "In class,",
+    "listen for the main points",
+    "and write them down",
+    "in your own words.",
+    "Use short phrases",
+    "instead of full sentences,",
+    "and leave some space",
+    "on each page.",
+    "After class,",
+    "spend five minutes",
+    "reading your notes again",
+    "and filling in the gaps.",
+    "This small habit",
+    "makes reviewing for exams",
+    "much easier."
+   ],
+   "text": "Good notes do not have to be long. In class, listen for the main points and write them down in your own words. Use short phrases instead of full sentences, and leave some space on each page. After class, spend five minutes reading your notes again and filling in the gaps. This small habit makes reviewing for exams much easier.",
+   "ai": "AI 辅助编写",
+   "words": 60
+  },
+  {
+   "id": "tem4-dict-06",
+   "level": "B1",
+   "title": "校园里的自行车",
+   "title_en": "Bicycles on Campus",
+   "chunks": [
+    "Bicycles are",
+    "one of the most popular ways",
+    "to get around",
+    "on many university campuses.",
+    "They are cheap,",
+    "quiet",
+    "and good for your health.",
+    "However,",
+    "cyclists need to follow",
+    "a few simple rules.",
+    "Ride on the right side of the road,",
+    "use a light at night,",
+    "and always lock your bike",
+    "when you leave it.",
+    "A good lock",
+    "costs much less",
+    "than a new bicycle."
+   ],
+   "text": "Bicycles are one of the most popular ways to get around on many university campuses. They are cheap, quiet and good for your health. However, cyclists need to follow a few simple rules. Ride on the right side of the road, use a light at night, and always lock your bike when you leave it. A good lock costs much less than a new bicycle.",
+   "ai": "AI 辅助编写",
+   "words": 65
+  },
+  {
+   "id": "tem4-dict-07",
+   "level": "B1",
+   "title": "周六的志愿者",
+   "title_en": "Saturday Volunteers",
+   "chunks": [
+    "Every Saturday morning,",
+    "a group of students",
+    "from our university",
+    "visits a home for older people",
+    "near the campus.",
+    "They read stories aloud,",
+    "play chess,",
+    "and help with simple tasks",
+    "like writing letters.",
+    "The students say",
+    "they learn a lot",
+    "from the stories they hear,",
+    "and the older people",
+    "look forward to",
+    "their visits",
+    "all week.",
+    "Some of the students",
+    "have kept coming",
+    "for three years."
+   ],
+   "text": "Every Saturday morning, a group of students from our university visits a home for older people near the campus. They read stories aloud, play chess, and help with simple tasks like writing letters. The students say they learn a lot from the stories they hear, and the older people look forward to their visits all week. Some of the students have kept coming for three years.",
+   "ai": "AI 辅助编写",
+   "words": 66
+  },
+  {
+   "id": "tem4-dict-08",
+   "level": "B1",
+   "title": "管好自己的钱",
+   "title_en": "Managing Your Money",
+   "chunks": [
+    "Many students",
+    "find it difficult",
+    "to manage their money",
+    "for the first time.",
+    "One simple method",
+    "is to write down",
+    "everything you spend",
+    "for a month.",
+    "At the end of the month,",
+    "look at the list",
+    "and decide",
+    "what was really necessary.",
+    "You may be surprised",
+    "by how much you spend",
+    "on snacks and drinks.",
+    "Small changes",
+    "can add up",
+    "to a large amount",
+    "over a year."
+   ],
+   "text": "Many students find it difficult to manage their money for the first time. One simple method is to write down everything you spend for a month. At the end of the month, look at the list and decide what was really necessary. You may be surprised by how much you spend on snacks and drinks. Small changes can add up to a large amount over a year.",
+   "ai": "AI 辅助编写",
+   "words": 67
+  },
+  {
+   "id": "tem4-dict-09",
+   "level": "B1",
+   "title": "在大学交朋友",
+   "title_en": "Making Friends at University",
+   "chunks": [
+    "Starting university",
+    "can feel lonely",
+    "at first,",
+    "especially if you are far from home.",
+    "The good news is",
+    "that almost everyone",
+    "feels the same way",
+    "in the first few weeks.",
+    "Joining a club",
+    "is an easy way",
+    "to meet people",
+    "who share your interests.",
+    "You can also",
+    "simply say hello",
+    "to the person",
+    "sitting next to you in class.",
+    "Many lifelong friendships",
+    "begin with a single conversation."
+   ],
+   "text": "Starting university can feel lonely at first, especially if you are far from home. The good news is that almost everyone feels the same way in the first few weeks. Joining a club is an easy way to meet people who share your interests. You can also simply say hello to the person sitting next to you in class. Many lifelong friendships begin with a single conversation.",
+   "ai": "AI 辅助编写",
+   "words": 67
+  },
+  {
+   "id": "tem4-dict-10",
+   "level": "B1",
+   "title": "一杯茶",
+   "title_en": "A Cup of Tea",
+   "chunks": [
+    "Tea is drunk",
+    "in almost every country",
+    "in the world.",
+    "People in China",
+    "have grown and enjoyed it",
+    "for thousands of years,",
+    "and it later spread",
+    "along trade routes",
+    "to many other places.",
+    "Today",
+    "people enjoy it",
+    "in very different ways.",
+    "Some add milk and sugar,",
+    "some prefer it",
+    "with lemon,",
+    "and others drink it plain",
+    "so that they can taste",
+    "the leaves themselves."
+   ],
+   "text": "Tea is drunk in almost every country in the world. People in China have grown and enjoyed it for thousands of years, and it later spread along trade routes to many other places. Today people enjoy it in very different ways. Some add milk and sugar, some prefer it with lemon, and others drink it plain so that they can taste the leaves themselves.",
+   "ai": "AI 辅助编写",
+   "words": 64
+  },
+  {
+   "id": "tem4-dict-11",
+   "level": "B1",
+   "title": "大声朗读",
+   "title_en": "Reading Aloud",
+   "chunks": [
+    "Reading aloud",
+    "is an old way",
+    "of learning a language,",
+    "but it still works well.",
+    "When you read aloud,",
+    "you use your eyes,",
+    "your mouth",
+    "and your ears",
+    "at the same time.",
+    "This helps you",
+    "remember words",
+    "and notice",
+    "how sentences are built.",
+    "Start with a short text",
+    "that you already understand,",
+    "and read it slowly",
+    "and clearly",
+    "several times."
+   ],
+   "text": "Reading aloud is an old way of learning a language, but it still works well. When you read aloud, you use your eyes, your mouth and your ears at the same time. This helps you remember words and notice how sentences are built. Start with a short text that you already understand, and read it slowly and clearly several times.",
+   "ai": "AI 辅助编写",
+   "words": 60
+  },
+  {
+   "id": "tem4-dict-12",
+   "level": "B1",
+   "title": "失物招领处",
+   "title_en": "The Lost and Found Office",
+   "chunks": [
+    "Every week,",
+    "the lost and found office",
+    "on our campus",
+    "receives dozens of items.",
+    "Umbrellas, water bottles",
+    "and student cards",
+    "are the most common.",
+    "If you lose something,",
+    "check the office",
+    "as soon as possible.",
+    "Items are kept",
+    "for one month.",
+    "After that,",
+    "anything",
+    "that has not been collected",
+    "is given to charity.",
+    "To make things easier,",
+    "write your name",
+    "on anything",
+    "you carry every day."
+   ],
+   "text": "Every week, the lost and found office on our campus receives dozens of items. Umbrellas, water bottles and student cards are the most common. If you lose something, check the office as soon as possible. Items are kept for one month. After that, anything that has not been collected is given to charity. To make things easier, write your name on anything you carry every day.",
+   "ai": "AI 辅助编写",
+   "words": 66
+  },
+  {
+   "id": "tem4-dict-13",
+   "level": "B1",
+   "title": "学做饭",
+   "title_en": "Learning to Cook",
+   "chunks": [
+    "Learning to cook",
+    "is a useful skill",
+    "for anyone",
+    "who lives away from home.",
+    "You do not need",
+    "expensive equipment",
+    "to begin.",
+    "A pot,",
+    "a pan",
+    "and a sharp knife",
+    "are enough",
+    "for most simple meals.",
+    "Start with dishes",
+    "you enjoy eating,",
+    "and follow a recipe",
+    "carefully the first time.",
+    "After a while,",
+    "you will feel confident enough",
+    "to make your own changes."
+   ],
+   "text": "Learning to cook is a useful skill for anyone who lives away from home. You do not need expensive equipment to begin. A pot, a pan and a sharp knife are enough for most simple meals. Start with dishes you enjoy eating, and follow a recipe carefully the first time. After a while, you will feel confident enough to make your own changes.",
+   "ai": "AI 辅助编写",
+   "words": 63
+  },
+  {
+   "id": "tem4-dict-14",
+   "level": "B1",
+   "title": "城市里的树",
+   "title_en": "Trees in the City",
+   "chunks": [
+    "Trees make a city",
+    "a better place to live.",
+    "They give shade",
+    "on hot summer days,",
+    "and their leaves",
+    "help to clean the air.",
+    "Birds and insects",
+    "find food and shelter",
+    "in their branches.",
+    "Trees also",
+    "make streets quieter",
+    "by reducing traffic noise.",
+    "Many people also say",
+    "that walking under trees",
+    "makes them feel calmer.",
+    "For these reasons,",
+    "many cities",
+    "are planting more trees",
+    "along their streets."
+   ],
+   "text": "Trees make a city a better place to live. They give shade on hot summer days, and their leaves help to clean the air. Birds and insects find food and shelter in their branches. Trees also make streets quieter by reducing traffic noise. Many people also say that walking under trees makes them feel calmer. For these reasons, many cities are planting more trees along their streets.",
+   "ai": "AI 辅助编写",
+   "words": 67
+  },
+  {
+   "id": "tem4-dict-15",
+   "level": "B1",
+   "title": "英语课的第一天",
+   "title_en": "The First Day of My English Course",
+   "chunks": [
+    "On the first day",
+    "of my English course,",
+    "the teacher asked us",
+    "to sit in a circle",
+    "and introduce ourselves.",
+    "I was nervous",
+    "because my spoken English",
+    "was not very good.",
+    "But everyone",
+    "made mistakes,",
+    "and nobody laughed.",
+    "By the end of the lesson,",
+    "I knew",
+    "the names of all my classmates,",
+    "and I was looking forward",
+    "to the next class."
+   ],
+   "text": "On the first day of my English course, the teacher asked us to sit in a circle and introduce ourselves. I was nervous because my spoken English was not very good. But everyone made mistakes, and nobody laughed. By the end of the lesson, I knew the names of all my classmates, and I was looking forward to the next class.",
+   "ai": "AI 辅助编写",
+   "words": 61
+  },
+  {
+   "id": "tem4-dict-16",
+   "level": "B2",
+   "title": "我们为什么会忘记",
+   "title_en": "Why We Forget",
+   "chunks": [
+    "Much of what we learn",
+    "is forgotten",
+    "within a few days",
+    "unless we return to it.",
+    "This is not a sign",
+    "of a poor memory;",
+    "it is simply",
+    "how the brain works.",
+    "Information that is used",
+    "again and again",
+    "is strengthened,",
+    "while information",
+    "that is never used",
+    "slowly fades.",
+    "The practical lesson",
+    "is clear:",
+    "reviewing new material",
+    "several times,",
+    "with gaps in between,",
+    "is far more effective",
+    "than reading it once",
+    "for a long time."
+   ],
+   "text": "Much of what we learn is forgotten within a few days unless we return to it. This is not a sign of a poor memory; it is simply how the brain works. Information that is used again and again is strengthened, while information that is never used slowly fades. The practical lesson is clear: reviewing new material several times, with gaps in between, is far more effective than reading it once for a long time.",
+   "ai": "AI 辅助编写",
+   "words": 75
+  },
+  {
+   "id": "tem4-dict-17",
+   "level": "B2",
+   "title": "当众讲话",
+   "title_en": "Speaking in Public",
+   "chunks": [
+    "For many people,",
+    "speaking in front of an audience",
+    "is more frightening",
+    "than almost anything else.",
+    "Their hearts beat faster,",
+    "their hands shake,",
+    "and their minds go blank.",
+    "Yet these reactions",
+    "are completely normal,",
+    "and they can be managed.",
+    "Careful preparation",
+    "is the most reliable cure.",
+    "Speakers who know",
+    "their opening sentences",
+    "by heart",
+    "usually find",
+    "that their nerves",
+    "settle down",
+    "after the first minute."
+   ],
+   "text": "For many people, speaking in front of an audience is more frightening than almost anything else. Their hearts beat faster, their hands shake, and their minds go blank. Yet these reactions are completely normal, and they can be managed. Careful preparation is the most reliable cure. Speakers who know their opening sentences by heart usually find that their nerves settle down after the first minute.",
+   "ai": "AI 辅助编写",
+   "words": 65
+  },
+  {
+   "id": "tem4-dict-18",
+   "level": "B2",
+   "title": "废纸再生",
+   "title_en": "Recycling Paper",
+   "chunks": [
+    "Paper is one of the easiest materials",
+    "to recycle.",
+    "Used paper",
+    "is mixed with water",
+    "and broken down",
+    "into a soft pulp,",
+    "which is then cleaned,",
+    "pressed",
+    "and dried",
+    "into new sheets.",
+    "However,",
+    "paper fibres",
+    "become shorter",
+    "each time",
+    "they are recycled,",
+    "so the process",
+    "cannot be repeated",
+    "for ever.",
+    "This is why",
+    "using less paper",
+    "in the first place",
+    "matters",
+    "just as much",
+    "as recycling it."
+   ],
+   "text": "Paper is one of the easiest materials to recycle. Used paper is mixed with water and broken down into a soft pulp, which is then cleaned, pressed and dried into new sheets. However, paper fibres become shorter each time they are recycled, so the process cannot be repeated for ever. This is why using less paper in the first place matters just as much as recycling it.",
+   "ai": "AI 辅助编写",
+   "words": 67
+  },
+  {
+   "id": "tem4-dict-19",
+   "level": "B2",
+   "title": "研讨课上怎么讨论",
+   "title_en": "Taking Part in a Seminar",
+   "chunks": [
+    "In a seminar,",
+    "the quality of a discussion",
+    "depends less on",
+    "how much each person says",
+    "than on how well",
+    "people listen to one another.",
+    "A good participant",
+    "builds on",
+    "what others have said,",
+    "asks questions",
+    "when something is unclear,",
+    "and is willing",
+    "to change their mind.",
+    "Simply waiting for your turn",
+    "to speak",
+    "and repeating your own opinion",
+    "rarely moves the conversation forward."
+   ],
+   "text": "In a seminar, the quality of a discussion depends less on how much each person says than on how well people listen to one another. A good participant builds on what others have said, asks questions when something is unclear, and is willing to change their mind. Simply waiting for your turn to speak and repeating your own opinion rarely moves the conversation forward.",
+   "ai": "AI 辅助编写",
+   "words": 64
+  },
+  {
+   "id": "tem4-dict-20",
+   "level": "B2",
+   "title": "蜜蜂",
+   "title_en": "Bees and the Food We Eat",
+   "chunks": [
+    "Bees play",
+    "a vital role",
+    "in the natural world.",
+    "As they move from flower to flower",
+    "collecting nectar,",
+    "they carry pollen",
+    "with them,",
+    "which allows many plants",
+    "to produce fruit and seeds.",
+    "Many of the crops we eat",
+    "depend on this process.",
+    "When bee numbers fall,",
+    "farmers may see",
+    "smaller harvests,",
+    "which is why",
+    "protecting the places",
+    "where bees live",
+    "has become",
+    "an important concern."
+   ],
+   "text": "Bees play a vital role in the natural world. As they move from flower to flower collecting nectar, they carry pollen with them, which allows many plants to produce fruit and seeds. Many of the crops we eat depend on this process. When bee numbers fall, farmers may see smaller harvests, which is why protecting the places where bees live has become an important concern.",
+   "ai": "AI 辅助编写",
+   "words": 65
+  },
+  {
+   "id": "tem4-dict-21",
+   "level": "B2",
+   "title": "手写还有用吗",
+   "title_en": "The Value of Handwriting",
+   "chunks": [
+    "Although most of our writing",
+    "is now done",
+    "on keyboards and screens,",
+    "handwriting",
+    "has not lost its value.",
+    "Writing by hand",
+    "is slower,",
+    "and this slowness",
+    "can be an advantage.",
+    "Because we cannot",
+    "copy every word",
+    "a teacher says,",
+    "we are forced",
+    "to choose",
+    "what matters most",
+    "and put it",
+    "in our own words.",
+    "Many students find",
+    "that notes written by hand",
+    "are easier to remember",
+    "later."
+   ],
+   "text": "Although most of our writing is now done on keyboards and screens, handwriting has not lost its value. Writing by hand is slower, and this slowness can be an advantage. Because we cannot copy every word a teacher says, we are forced to choose what matters most and put it in our own words. Many students find that notes written by hand are easier to remember later.",
+   "ai": "AI 辅助编写",
+   "words": 67
+  },
+  {
+   "id": "tem4-dict-22",
+   "level": "B2",
+   "title": "好的博物馆",
+   "title_en": "What Makes a Good Museum",
+   "chunks": [
+    "A good museum",
+    "does more than",
+    "display old objects",
+    "behind glass.",
+    "It tells stories",
+    "about the people",
+    "who made and used them,",
+    "and it helps visitors",
+    "imagine",
+    "how life was lived",
+    "in another time",
+    "or place.",
+    "Modern museums",
+    "often include",
+    "short films,",
+    "hands-on activities",
+    "and quiet spaces",
+    "for reflection,",
+    "so that a visit",
+    "feels less like a lesson",
+    "and more like",
+    "a journey."
+   ],
+   "text": "A good museum does more than display old objects behind glass. It tells stories about the people who made and used them, and it helps visitors imagine how life was lived in another time or place. Modern museums often include short films, hands-on activities and quiet spaces for reflection, so that a visit feels less like a lesson and more like a journey.",
+   "ai": "AI 辅助编写",
+   "words": 63
+  },
+  {
+   "id": "tem4-dict-23",
+   "level": "B2",
+   "title": "水的循环",
+   "title_en": "The Water Cycle",
+   "chunks": [
+    "Water on Earth",
+    "is constantly moving",
+    "in a cycle",
+    "that has no real beginning",
+    "or end.",
+    "Heat from the sun",
+    "turns water",
+    "from oceans, lakes",
+    "and rivers",
+    "into vapour,",
+    "which rises",
+    "into the air.",
+    "As the vapour cools,",
+    "it forms clouds,",
+    "and eventually",
+    "it falls again",
+    "as rain or snow.",
+    "Some of this water",
+    "flows back",
+    "into the sea,",
+    "while some",
+    "soaks into the ground",
+    "and is stored there",
+    "for many years."
+   ],
+   "text": "Water on Earth is constantly moving in a cycle that has no real beginning or end. Heat from the sun turns water from oceans, lakes and rivers into vapour, which rises into the air. As the vapour cools, it forms clouds, and eventually it falls again as rain or snow. Some of this water flows back into the sea, while some soaks into the ground and is stored there for many years.",
+   "ai": "AI 辅助编写",
+   "words": 72
+  },
+  {
+   "id": "tem4-dict-24",
+   "level": "B2",
+   "title": "从错误里学",
+   "title_en": "Learning from Mistakes",
+   "chunks": [
+    "Making mistakes",
+    "is an unavoidable part",
+    "of learning",
+    "anything new,",
+    "whether it is a language,",
+    "a musical instrument",
+    "or a sport.",
+    "The important thing",
+    "is not to avoid errors",
+    "altogether,",
+    "but to notice them",
+    "and understand",
+    "why they happened.",
+    "Learners",
+    "who keep a simple record",
+    "of their common mistakes",
+    "tend to make",
+    "steady progress,",
+    "because they know exactly",
+    "what they need to practise next."
+   ],
+   "text": "Making mistakes is an unavoidable part of learning anything new, whether it is a language, a musical instrument or a sport. The important thing is not to avoid errors altogether, but to notice them and understand why they happened. Learners who keep a simple record of their common mistakes tend to make steady progress, because they know exactly what they need to practise next.",
+   "ai": "AI 辅助编写",
+   "words": 64
+  },
+  {
+   "id": "tem4-dict-25",
+   "level": "B2",
+   "title": "考前要不要熬夜",
+   "title_en": "Sleep Before an Exam",
+   "chunks": [
+    "Students preparing for exams",
+    "often give up sleep",
+    "in order to study",
+    "for longer hours.",
+    "This is usually",
+    "a poor trade-off.",
+    "While we sleep,",
+    "the brain organises",
+    "what we have learned",
+    "during the day,",
+    "helping us",
+    "to remember it later.",
+    "A tired student",
+    "also reads more slowly",
+    "and makes more careless mistakes.",
+    "In most cases,",
+    "a good night's sleep",
+    "before an exam",
+    "is worth more",
+    "than a few extra hours",
+    "of revision."
+   ],
+   "text": "Students preparing for exams often give up sleep in order to study for longer hours. This is usually a poor trade-off. While we sleep, the brain organises what we have learned during the day, helping us to remember it later. A tired student also reads more slowly and makes more careless mistakes. In most cases, a good night's sleep before an exam is worth more than a few extra hours of revision.",
+   "ai": "AI 辅助编写",
+   "words": 72
+  },
+  {
+   "id": "tem4-dict-26",
+   "level": "B2",
+   "title": "印刷出现以前",
+   "title_en": "Before Printing",
+   "chunks": [
+    "Before printing",
+    "was developed,",
+    "every book",
+    "had to be copied",
+    "by hand,",
+    "a slow and expensive process",
+    "that could take",
+    "many months.",
+    "As a result,",
+    "books were rare,",
+    "and only a small number of people",
+    "could read them.",
+    "Printing",
+    "made it possible",
+    "to produce",
+    "many identical copies",
+    "quickly",
+    "and cheaply.",
+    "Over time,",
+    "this helped",
+    "to spread knowledge",
+    "far more widely",
+    "and encouraged",
+    "more people",
+    "to learn to read."
+   ],
+   "text": "Before printing was developed, every book had to be copied by hand, a slow and expensive process that could take many months. As a result, books were rare, and only a small number of people could read them. Printing made it possible to produce many identical copies quickly and cheaply. Over time, this helped to spread knowledge far more widely and encouraged more people to learn to read.",
+   "ai": "AI 辅助编写",
+   "words": 68
+  },
+  {
+   "id": "tem4-dict-27",
+   "level": "B2",
+   "title": "团队运动靠什么赢",
+   "title_en": "What Wins Team Games",
+   "chunks": [
+    "In team sports,",
+    "talent alone",
+    "is rarely enough",
+    "to win.",
+    "A group of skilled players",
+    "who do not trust each other",
+    "will often lose",
+    "to a weaker team",
+    "that works well together.",
+    "Successful teams",
+    "communicate constantly,",
+    "support one another",
+    "after mistakes,",
+    "and understand",
+    "their own roles",
+    "clearly.",
+    "Coaches therefore",
+    "spend a great deal of time",
+    "on building",
+    "these relationships,",
+    "not just on improving",
+    "individual skills."
+   ],
+   "text": "In team sports, talent alone is rarely enough to win. A group of skilled players who do not trust each other will often lose to a weaker team that works well together. Successful teams communicate constantly, support one another after mistakes, and understand their own roles clearly. Coaches therefore spend a great deal of time on building these relationships, not just on improving individual skills.",
+   "ai": "AI 辅助编写",
+   "words": 65
+  },
+  {
+   "id": "tem4-dict-28",
+   "level": "B2",
+   "title": "读什么",
+   "title_en": "Choosing What to Read",
+   "chunks": [
+    "With so many books",
+    "and articles available,",
+    "deciding what to read",
+    "can be surprisingly difficult.",
+    "One useful approach",
+    "is to mix",
+    "easy reading",
+    "with more challenging material.",
+    "Easy texts",
+    "build speed",
+    "and confidence,",
+    "while harder ones",
+    "introduce new vocabulary",
+    "and ideas.",
+    "Reading only one kind",
+    "tends to slow down",
+    "a learner's progress,",
+    "so a balanced reading list",
+    "is usually",
+    "the most effective choice."
+   ],
+   "text": "With so many books and articles available, deciding what to read can be surprisingly difficult. One useful approach is to mix easy reading with more challenging material. Easy texts build speed and confidence, while harder ones introduce new vocabulary and ideas. Reading only one kind tends to slow down a learner's progress, so a balanced reading list is usually the most effective choice.",
+   "ai": "AI 辅助编写",
+   "words": 63
+  },
+  {
+   "id": "tem4-dict-29",
+   "level": "B2",
+   "title": "桥是怎么站住的",
+   "title_en": "How Bridges Carry a Load",
+   "chunks": [
+    "Bridges",
+    "come in many shapes,",
+    "but they all solve",
+    "the same basic problem:",
+    "how to carry a load",
+    "safely",
+    "across an open space.",
+    "Some,",
+    "such as arch bridges,",
+    "push the weight",
+    "outwards",
+    "into the ground",
+    "at each end.",
+    "Others",
+    "hang the road",
+    "from strong cables",
+    "that run between",
+    "tall towers.",
+    "Engineers choose",
+    "a design",
+    "according to the distance",
+    "to be crossed,",
+    "the ground conditions",
+    "and the cost."
+   ],
+   "text": "Bridges come in many shapes, but they all solve the same basic problem: how to carry a load safely across an open space. Some, such as arch bridges, push the weight outwards into the ground at each end. Others hang the road from strong cables that run between tall towers. Engineers choose a design according to the distance to be crossed, the ground conditions and the cost.",
+   "ai": "AI 辅助编写",
+   "words": 67
+  },
+  {
+   "id": "tem4-dict-30",
+   "level": "B2",
+   "title": "网课怎么坚持",
+   "title_en": "Staying with an Online Course",
+   "chunks": [
+    "Online courses",
+    "have made it possible",
+    "for people",
+    "in almost any place",
+    "to study subjects",
+    "that were once",
+    "hard to reach.",
+    "However,",
+    "learning alone",
+    "in front of a screen",
+    "requires",
+    "a great deal of self-discipline.",
+    "Without a teacher",
+    "or classmates",
+    "to keep them on track,",
+    "many learners",
+    "stop halfway.",
+    "Those who succeed",
+    "usually set",
+    "a fixed time",
+    "for study",
+    "each week",
+    "and find",
+    "at least one other person",
+    "to share their progress with."
+   ],
+   "text": "Online courses have made it possible for people in almost any place to study subjects that were once hard to reach. However, learning alone in front of a screen requires a great deal of self-discipline. Without a teacher or classmates to keep them on track, many learners stop halfway. Those who succeed usually set a fixed time for study each week and find at least one other person to share their progress with.",
+   "ai": "AI 辅助编写",
+   "words": 73
+  }
+ ],
+ "pron_lessons": [
+  {
+   "id": "pron-ipa-1",
+   "group": "音标",
+   "title": "单元音：长和短不只是时间",
+   "rule": "英语有 12 个单元音：5 个长元音 /iː ɑː ɔː uː ɜː/，7 个短元音 /ɪ e æ ʌ ɒ ʊ ə/。长短元音不只是读得长一点或短一点，口型也不一样：/iː/ 嘴角向两边拉开，/ɪ/ 更放松。",
+   "tip": "先听成对的词，比较口型再跟读。美音里 shot 的元音更接近 /ɑː/，不用强求英式读法。",
+   "demos": [
+    {
+     "text": "sheep, ship",
+     "mark": "/ʃiːp/ — /ʃɪp/",
+     "note": "长 /iː/ 对短 /ɪ/"
+    },
+    {
+     "text": "pool, pull",
+     "mark": "/puːl/ — /pʊl/",
+     "note": "长 /uː/ 对短 /ʊ/"
+    },
+    {
+     "text": "cart, cut",
+     "mark": "/kɑːt/ — /kʌt/",
+     "note": "长 /ɑː/ 对短 /ʌ/"
+    },
+    {
+     "text": "short, shot",
+     "mark": "/ʃɔːt/ — /ʃɒt/",
+     "note": "长 /ɔː/ 对短 /ɒ/"
+    },
+    {
+     "text": "bird, bed",
+     "mark": "/bɜːd/ — /bed/",
+     "note": "/ɜː/ 舌头放平居中，别读成 /e/"
+    },
+    {
+     "text": "about, a cup",
+     "mark": "/əˈbaʊt/ — /ə kʌp/",
+     "note": "开头的 a 都是最轻的 /ə/"
+    }
+   ],
+   "shadow": [
+    "Please sit in this seat.",
+    "Look at the moon in the pool.",
+    "The bird heard every word."
+   ],
+   "quiz": [
+    {
+     "audio": "ship",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "ship",
+      "sheep"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "full",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "fool",
+      "full"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "heart",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "hut",
+      "heart"
+     ],
+     "answer": 1
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-ipa-2",
+   "group": "音标",
+   "title": "双元音：要滑到位",
+   "rule": "双元音由一个元音滑向另一个元音，前重后轻：/eɪ aɪ ɔɪ aʊ əʊ ɪə eə ʊə/。中国学生常见的问题是滑得不够，把 /eɪ/ 读成 /e/，把 /əʊ/ 读成 /ɔː/。",
+   "tip": "慢读时把滑动的过程拉长一点，再回到正常速度。美音里 go 读 /oʊ/，near、hair 带 r 音。",
+   "demos": [
+    {
+     "text": "day",
+     "mark": "/deɪ/",
+     "note": "从 /e/ 滑向 /ɪ/"
+    },
+    {
+     "text": "my",
+     "mark": "/maɪ/",
+     "note": "从 /a/ 滑向 /ɪ/"
+    },
+    {
+     "text": "boy",
+     "mark": "/bɔɪ/",
+     "note": "从 /ɔ/ 滑向 /ɪ/"
+    },
+    {
+     "text": "now",
+     "mark": "/naʊ/",
+     "note": "从 /a/ 滑向 /ʊ/"
+    },
+    {
+     "text": "go",
+     "mark": "/ɡəʊ/（美 /ɡoʊ/）",
+     "note": "从 /ə/ 滑向 /ʊ/"
+    },
+    {
+     "text": "near, hair",
+     "mark": "/nɪə/ — /heə/",
+     "note": "美音读 /nɪr/、/her/"
+    }
+   ],
+   "shadow": [
+    "My boy goes home late.",
+    "How are you now?",
+    "Take a train to the coast."
+   ],
+   "quiz": [
+    {
+     "audio": "late",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "let",
+      "late"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "coat",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "coat",
+      "caught"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "toy",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "tie",
+      "toy"
+     ],
+     "answer": 1
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-ipa-3",
+   "group": "音标",
+   "title": "清辅音和浊辅音",
+   "rule": "很多辅音成对出现，发音部位一样：清辅音 /p t k f s θ ʃ tʃ/ 声带不振动，浊辅音 /b d ɡ v z ð ʒ dʒ/ 声带振动。把手放在喉咙上，读浊辅音时能感到振动。",
+   "tip": "/θ/ 和 /ð/ 要把舌尖轻轻放在上下牙之间，别读成 /s/、/z/ 或 /d/。",
+   "demos": [
+    {
+     "text": "pen, Ben",
+     "mark": "/p/ — /b/",
+     "note": "读 /p/ 有一股气，读 /b/ 声带振动"
+    },
+    {
+     "text": "two, do",
+     "mark": "/t/ — /d/",
+     "note": ""
+    },
+    {
+     "text": "coat, goat",
+     "mark": "/k/ — /ɡ/",
+     "note": ""
+    },
+    {
+     "text": "fan, van",
+     "mark": "/f/ — /v/",
+     "note": "上齿轻咬下唇"
+    },
+    {
+     "text": "sue, zoo",
+     "mark": "/s/ — /z/",
+     "note": ""
+    },
+    {
+     "text": "think, this",
+     "mark": "/θ/ — /ð/",
+     "note": "舌尖放在上下牙之间"
+    }
+   ],
+   "shadow": [
+    "I think this is the right thing.",
+    "Ben bought a pen and a pad.",
+    "Do you have two tickets?"
+   ],
+   "quiz": [
+    {
+     "audio": "van",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "van",
+      "fan"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "think",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "sink",
+      "think"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "goat",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "goat",
+      "coat"
+     ],
+     "answer": 0
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-ipa-4",
+   "group": "音标",
+   "title": "鼻音、/l/、/r/ 和半元音",
+   "rule": "/m n ŋ/ 都从鼻子出气。/ŋ/ 是舌根抬起的鼻音，像汉语「昂」的尾音，后面不要多加 /ɡ/。/l/ 舌尖顶住上齿龈，在词尾时（feel、ball）声音更暗；/r/ 舌尖不碰上颚。/w/ 双唇收圆，/j/ 像汉语「衣」的开头。",
+   "tip": "n 和 l、l 和 r 分不清的，先放慢，看清舌尖的位置。",
+   "demos": [
+    {
+     "text": "sin, sing",
+     "mark": "/sɪn/ — /sɪŋ/",
+     "note": "/n/ 舌尖抵上齿龈，/ŋ/ 舌根抬起"
+    },
+    {
+     "text": "thin, thing",
+     "mark": "/θɪn/ — /θɪŋ/",
+     "note": ""
+    },
+    {
+     "text": "light, right",
+     "mark": "/laɪt/ — /raɪt/",
+     "note": "/l/ 舌尖碰上齿龈，/r/ 不碰"
+    },
+    {
+     "text": "feel, ball",
+     "mark": "/fiːl/ — /bɔːl/",
+     "note": "词尾的 /l/ 更暗、更靠后"
+    },
+    {
+     "text": "wet, yet",
+     "mark": "/wet/ — /jet/",
+     "note": "/w/ 圆唇，/j/ 嘴角拉开"
+    },
+    {
+     "text": "hat, at",
+     "mark": "/hæt/ — /æt/",
+     "note": "/h/ 只是一口气，别丢掉"
+    }
+   ],
+   "shadow": [
+    "I sing a long song.",
+    "The light on the right is red.",
+    "We will wait here."
+   ],
+   "quiz": [
+    {
+     "audio": "sing",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "sin",
+      "sing"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "right",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "right",
+      "light"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "yet",
+     "prompt": "听录音，选出你听到的词。",
+     "options": [
+      "wet",
+      "yet"
+     ],
+     "answer": 1
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-stress-1",
+   "group": "单词重音",
+   "title": "双音节词：名词前重，动词后重",
+   "rule": "双音节词里，大多数名词和形容词重音在第一个音节，大多数动词重音在第二个音节。同一个词作名词和作动词时，重音常常不同，如 present、record、increase。",
+   "tip": "记新词时连重音一起记。hotel 这类名词重音在后，是少数例外。",
+   "demos": [
+    {
+     "text": "This is a present for you.",
+     "mark": "ˈpresent（名词：礼物）",
+     "note": "重音在前"
+    },
+    {
+     "text": "Let me present my idea.",
+     "mark": "preˈsent（动词：展示）",
+     "note": "重音在后"
+    },
+    {
+     "text": "She broke the record.",
+     "mark": "ˈrecord（名词：纪录）",
+     "note": "重音在前"
+    },
+    {
+     "text": "Please record the class.",
+     "mark": "reˈcord（动词：录下）",
+     "note": "重音在后"
+    },
+    {
+     "text": "teacher, hotel",
+     "mark": "ˈteacher — hoˈtel",
+     "note": "名词大多前重，hotel 是例外"
+    },
+    {
+     "text": "begin, forget",
+     "mark": "beˈgin — forˈget",
+     "note": "动词大多后重"
+    }
+   ],
+   "shadow": [
+    "There is an increase in sales.",
+    "They will increase the price.",
+    "Happy birthday! Here is your present."
+   ],
+   "quiz": [
+    {
+     "audio": "This is a present for you.",
+     "prompt": "听录音，present 的重音在哪个音节？",
+     "options": [
+      "第一个：PRE-sent",
+      "第二个：pre-SENT"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "Please record the class.",
+     "prompt": "听录音，record 的重音在哪个音节？",
+     "options": [
+      "第一个：RE-cord",
+      "第二个：re-CORD"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "The hotel is near the station.",
+     "prompt": "听录音，hotel 的重音在哪个音节？",
+     "options": [
+      "第二个：ho-TEL",
+      "第一个：HO-tel"
+     ],
+     "answer": 0
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-stress-2",
+   "group": "单词重音",
+   "title": "长单词：后缀会移动重音",
+   "rule": "很多后缀会把重音「拉」到固定的位置：-tion、-sion、-ic 结尾的词，紧挨在后缀前面的那个音节重读（eduˈcation、ecoˈnomic）；-ity 结尾的词也是紧挨在后缀前面的那个音节重读（aˈbility）。同一个词根加上不同后缀，重音会移动：ˈphotograph、phoˈtographer、photoˈgraphic。",
+   "tip": "遇到长单词，先看后缀，往往就能猜到重音。",
+   "demos": [
+    {
+     "text": "photograph",
+     "mark": "ˈphotograph",
+     "note": "重音在第一个音节"
+    },
+    {
+     "text": "photographer",
+     "mark": "phoˈtographer",
+     "note": "加 -er，重音移到第二个音节"
+    },
+    {
+     "text": "photographic",
+     "mark": "photoˈgraphic",
+     "note": "加 -ic，重音移到 -ic 前面"
+    },
+    {
+     "text": "education",
+     "mark": "eduˈcation",
+     "note": "-tion 前面的音节重读"
+    },
+    {
+     "text": "economic",
+     "mark": "ecoˈnomic",
+     "note": "-ic 前面的音节重读"
+    },
+    {
+     "text": "ability",
+     "mark": "aˈbility",
+     "note": "-ity 前面的音节重读"
+    }
+   ],
+   "shadow": [
+    "The photographer took a photograph of the station.",
+    "Education is a public responsibility.",
+    "This is an economic question."
+   ],
+   "quiz": [
+    {
+     "audio": "photographer",
+     "prompt": "听录音，重音在哪个音节？",
+     "options": [
+      "PHO-to-gra-pher",
+      "pho-TO-gra-pher",
+      "pho-to-GRA-pher"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "economic",
+     "prompt": "听录音，重音在哪个音节？",
+     "options": [
+      "e-co-NO-mic",
+      "E-co-no-mic"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "ability",
+     "prompt": "听录音，重音在哪个音节？",
+     "options": [
+      "A-bi-li-ty",
+      "a-BI-li-ty"
+     ],
+     "answer": 1
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-stress-3",
+   "group": "单词重音",
+   "title": "复合词和词组：重音一换，意思就变",
+   "rule": "复合名词的重音一般在第一部分：ˈblackboard（黑板）、ˈgreenhouse（温室）。形容词加名词组成的词组，重音一般在名词上：a black ˈboard（一块黑色的板子）、a green ˈhouse（一栋绿色的房子）。",
+   "tip": "听到重音在前，多半是一样东西的名称；重音在后，多半是在描述颜色、大小等特点。",
+   "demos": [
+    {
+     "text": "blackboard",
+     "mark": "ˈblackboard",
+     "note": "黑板"
+    },
+    {
+     "text": "a black board",
+     "mark": "a black ˈboard",
+     "note": "一块黑色的板子"
+    },
+    {
+     "text": "greenhouse",
+     "mark": "ˈgreenhouse",
+     "note": "温室"
+    },
+    {
+     "text": "a green house",
+     "mark": "a green ˈhouse",
+     "note": "一栋绿色的房子"
+    },
+    {
+     "text": "bedroom",
+     "mark": "ˈbedroom",
+     "note": "卧室"
+    },
+    {
+     "text": "a new room",
+     "mark": "a new ˈroom",
+     "note": "一个新房间"
+    }
+   ],
+   "shadow": [
+    "Write it on the blackboard.",
+    "We grow tomatoes in the greenhouse.",
+    "My bedroom is next to the bathroom."
+   ],
+   "quiz": [
+    {
+     "audio": "a green house",
+     "prompt": "听录音，说的是哪一个？",
+     "options": [
+      "温室（greenhouse）",
+      "一栋绿色的房子（a green house）"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "blackboard",
+     "prompt": "听录音，说的是哪一个？",
+     "options": [
+      "黑板（blackboard）",
+      "一块黑色的板子（a black board）"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "a black board",
+     "prompt": "听录音，说的是哪一个？",
+     "options": [
+      "黑板（blackboard）",
+      "一块黑色的板子（a black board）"
+     ],
+     "answer": 1
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-rhythm-1",
+   "group": "句子重音和节奏",
+   "title": "实词重读，虚词轻读",
+   "rule": "句子里的名词、实义动词、形容词、副词和疑问词一般重读；冠词、介词、连词、助动词和代词一般轻读。重读的词读得清楚、稍长，轻读的词一带而过。",
+   "tip": "下面用大写标出重读的词。跟读时先只读大写的词，再把小词轻轻带进去。",
+   "demos": [
+    {
+     "text": "I want to buy a new bike.",
+     "mark": "I WANT to BUY a NEW BIKE.",
+     "note": ""
+    },
+    {
+     "text": "She is reading a book in the garden.",
+     "mark": "She is READing a BOOK in the GARden.",
+     "note": ""
+    },
+    {
+     "text": "Where did you put my keys?",
+     "mark": "WHERE did you PUT my KEYS?",
+     "note": "疑问词重读"
+    },
+    {
+     "text": "The bus was late again.",
+     "mark": "The BUS was LATE aGAIN.",
+     "note": ""
+    },
+    {
+     "text": "Can you help me with this?",
+     "mark": "Can you HELP me with THIS?",
+     "note": "句末的 this 是在指具体的东西，这里要重读"
+    },
+    {
+     "text": "It's a beautiful day.",
+     "mark": "It's a BEAUtiful DAY.",
+     "note": ""
+    }
+   ],
+   "shadow": [
+    "We had a great time at the beach.",
+    "Could you open the window, please?",
+    "He works in a small office near the station."
+   ],
+   "quiz": [
+    {
+     "audio": "I want to buy a new bike.",
+     "prompt": "听录音，哪一组是重读的词？",
+     "options": [
+      "want, buy, new, bike",
+      "I, to, a",
+      "want, to, a, bike"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "The bus was late again.",
+     "prompt": "听录音，哪一组是重读的词？",
+     "options": [
+      "the, was",
+      "bus, late, again",
+      "bus, was, again"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "Where did you put my keys?",
+     "prompt": "听录音，哪一组是重读的词？",
+     "options": [
+      "did, you, my",
+      "where, did, my",
+      "where, put, keys"
+     ],
+     "answer": 2
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-rhythm-2",
+   "group": "句子重音和节奏",
+   "title": "英语的节奏：重音像打拍子",
+   "rule": "英语的重读音节之间，时间大致相等，像打拍子。两个重音之间的轻读音节越多，就读得越快、越轻。所以句子多了几个小词，读起来不一定长很多。",
+   "tip": "用手轻轻打拍子，每个重音落在一拍上，小词挤在拍子之间。",
+   "demos": [
+    {
+     "text": "Cats chase mice.",
+     "mark": "CATS CHASE MICE.",
+     "note": "三拍"
+    },
+    {
+     "text": "The cats chase the mice.",
+     "mark": "The CATS CHASE the MICE.",
+     "note": "还是三拍"
+    },
+    {
+     "text": "The cats will chase the mice.",
+     "mark": "The CATS will CHASE the MICE.",
+     "note": "还是三拍，小词读得更快"
+    },
+    {
+     "text": "The cats have been chasing the mice.",
+     "mark": "The CATS have been CHASing the MICE.",
+     "note": "还是三拍"
+    },
+    {
+     "text": "One, two, three, four.",
+     "mark": "ONE, TWO, THREE, FOUR.",
+     "note": "四拍"
+    },
+    {
+     "text": "One and a two and a three and a four.",
+     "mark": "ONE and a TWO and a THREE and a FOUR.",
+     "note": "还是四拍"
+    }
+   ],
+   "shadow": [
+    "Tell him to call me in the morning.",
+    "It's the best place in the town to eat.",
+    "What do you want to do at the weekend?"
+   ],
+   "quiz": [
+    {
+     "audio": "The cats will chase the mice.",
+     "prompt": "听录音，这句话有几个重音？",
+     "options": [
+      "2 个",
+      "3 个",
+      "5 个"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "Tell him to call me.",
+     "prompt": "听录音，这句话有几个重音？",
+     "options": [
+      "2 个",
+      "3 个",
+      "4 个"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "The boy kicked the ball.",
+     "prompt": "听录音，这句话有几个重音？",
+     "options": [
+      "2 个",
+      "5 个",
+      "3 个"
+     ],
+     "answer": 2
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-rhythm-3",
+   "group": "句子重音和节奏",
+   "title": "意群和停顿",
+   "rule": "长句子要按意群来读：意思上连在一起的几个词是一个意群，意群之间可以稍停，意群内部不要断开。逗号处一般停顿；不要在冠词、介词和它后面的词之间停。",
+   "tip": "下面用 / 标出可以停的地方。听写时也按意群记，比一个词一个词地记快得多。",
+   "demos": [
+    {
+     "text": "When I got home, my parents were already asleep.",
+     "mark": "When I got home, / my parents were already asleep.",
+     "note": ""
+    },
+    {
+     "text": "The book on the table is mine.",
+     "mark": "The book on the table / is mine.",
+     "note": "主语比较长时，主语后可以停"
+    },
+    {
+     "text": "If you have any questions, please ask me after class.",
+     "mark": "If you have any questions, / please ask me / after class.",
+     "note": ""
+    },
+    {
+     "text": "My brother, who lives in London, is a doctor.",
+     "mark": "My brother, / who lives in London, / is a doctor.",
+     "note": ""
+    },
+    {
+     "text": "I think that we should leave now.",
+     "mark": "I think / that we should leave now.",
+     "note": ""
+    },
+    {
+     "text": "Last summer we spent two weeks by the sea.",
+     "mark": "Last summer / we spent two weeks / by the sea.",
+     "note": ""
+    }
+   ],
+   "shadow": [
+    "After dinner, we went for a walk along the river.",
+    "The students who sit at the back can't hear the teacher.",
+    "As soon as the rain stopped, the children ran outside."
+   ],
+   "quiz": [
+    {
+     "audio": "My brother, who lives in London, is a doctor.",
+     "prompt": "听录音，这句话分成几个意群？",
+     "options": [
+      "2 个",
+      "3 个",
+      "4 个"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "When I got home, my parents were already asleep.",
+     "prompt": "听录音，这句话分成几个意群？",
+     "options": [
+      "2 个",
+      "1 个",
+      "3 个"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "Yesterday, after school, I met an old friend.",
+     "prompt": "听录音，这句话分成几个意群？",
+     "options": [
+      "2 个",
+      "4 个",
+      "3 个"
+     ],
+     "answer": 2
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-link-1",
+   "group": "连读",
+   "title": "连读：辅音碰上元音",
+   "rule": "前一个词以辅音结尾、后一个词以元音开头时，辅音会「搭」到后一个词上，两个词连成一串读，中间不停顿。",
+   "tip": "看到 turn it off，不要一个词一个词地读成 turn / it / off，而是 tur-ni-toff。h 不发音的词（如 hour）也算元音开头。",
+   "demos": [
+    {
+     "text": "turn it off",
+     "mark": "turn‿it‿off",
+     "note": "听起来像 tur-ni-toff"
+    },
+    {
+     "text": "pick it up",
+     "mark": "pick‿it‿up",
+     "note": "听起来像 pi-ki-tup"
+    },
+    {
+     "text": "stand up",
+     "mark": "stand‿up",
+     "note": "d 搭到 up 上：stan-dup"
+    },
+    {
+     "text": "an hour",
+     "mark": "an‿hour",
+     "note": "hour 的 h 不发音，n 直接连上去"
+    },
+    {
+     "text": "Come in and sit down.",
+     "mark": "Come‿in‿and sit down.",
+     "note": "前三个词连成一串"
+    },
+    {
+     "text": "Is it all right?",
+     "mark": "Is‿it‿all right?",
+     "note": "前三个词连成一串"
+    }
+   ],
+   "shadow": [
+    "Can I have a look at it?",
+    "Hold on a minute.",
+    "Turn it off and put it away."
+   ],
+   "quiz": [
+    {
+     "audio": "Pick it up.",
+     "prompt": "听录音，选出你听到的句子。",
+     "options": [
+      "Pick it up.",
+      "Picked up.",
+      "Pick up it."
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "Look at all of them.",
+     "prompt": "听录音，选出你听到的句子。",
+     "options": [
+      "Look at them all.",
+      "Look at all of them.",
+      "Looked at all of them."
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "I'll be back in an hour.",
+     "prompt": "听录音，选出你听到的句子。",
+     "options": [
+      "I'll be back in an hour.",
+      "I'll be back in one hour.",
+      "I'll be back at an hour."
+     ],
+     "answer": 0
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-link-2",
+   "group": "连读",
+   "title": "连读：元音碰上元音",
+   "rule": "前一个词以元音结尾、后一个词以元音开头时，中间常常带出一个轻轻的 /j/ 或 /w/。前一个元音是 /iː ɪ eɪ aɪ ɔɪ/ 时带 /j/（I agree 听起来像 I-yagree），是 /uː ʊ əʊ aʊ/ 时带 /w/（go out 听起来像 go-wout）。",
+   "tip": "元音前的 the 读 /ðiː/ 或 /ðɪ/，后面同样会带出 /j/：the end 听起来像 thee-yend。",
+   "demos": [
+    {
+     "text": "I agree.",
+     "mark": "I‿/j/‿agree",
+     "note": "带出 /j/"
+    },
+    {
+     "text": "go out",
+     "mark": "go‿/w/‿out",
+     "note": "带出 /w/"
+    },
+    {
+     "text": "the end",
+     "mark": "the /ðiː/‿/j/‿end",
+     "note": "the 读 /ðiː/"
+    },
+    {
+     "text": "two eggs",
+     "mark": "two‿/w/‿eggs",
+     "note": "带出 /w/"
+    },
+    {
+     "text": "very easy",
+     "mark": "very‿/j/‿easy",
+     "note": "带出 /j/"
+    },
+    {
+     "text": "how often",
+     "mark": "how‿/w/‿often",
+     "note": "带出 /w/"
+    }
+   ],
+   "shadow": [
+    "Do it again.",
+    "I'll see you at the end of the day.",
+    "Who is it?"
+   ],
+   "quiz": [
+    {
+     "audio": "two eggs",
+     "prompt": "听录音，选出你听到的短语。",
+     "options": [
+      "two eggs",
+      "two legs",
+      "to beg"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "go out",
+     "prompt": "听录音，选出你听到的短语。",
+     "options": [
+      "go wet",
+      "go out",
+      "go on"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "the end",
+     "prompt": "听录音，选出你听到的短语。",
+     "options": [
+      "the hand",
+      "them end",
+      "the end"
+     ],
+     "answer": 2
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-link-3",
+   "group": "连读",
+   "title": "辅音碰上辅音：省音和同化",
+   "rule": "相邻的辅音会互相影响。/t/ 或 /d/ 夹在两个辅音之间时常常省掉（next door 读成 nex door）；/t/、/d/ 后面跟 you 时，常常合成 /tʃ/、/dʒ/（don't you 像 /dəʊntʃuː/，did you 像 /dɪdʒuː/）。",
+   "tip": "这些变化在快速口语里很常见，听写时要按意思补回省掉的音。",
+   "demos": [
+    {
+     "text": "next door",
+     "mark": "nex(t) door",
+     "note": "t 被省掉"
+    },
+    {
+     "text": "last night",
+     "mark": "las(t) night",
+     "note": "t 被省掉"
+    },
+    {
+     "text": "Did you see it?",
+     "mark": "Did‿you → /dɪdʒuː/",
+     "note": "d + y 变成 /dʒ/"
+    },
+    {
+     "text": "Would you like some tea?",
+     "mark": "Would‿you → /wʊdʒuː/",
+     "note": "d + y 变成 /dʒ/"
+    },
+    {
+     "text": "Nice to meet you.",
+     "mark": "meet‿you → /miːtʃuː/",
+     "note": "t + y 变成 /tʃ/"
+    },
+    {
+     "text": "Don't you know?",
+     "mark": "don't‿you → /dəʊntʃuː/",
+     "note": "t + y 变成 /tʃ/"
+    }
+   ],
+   "shadow": [
+    "What did you do last night?",
+    "I just don't know.",
+    "Could you help me with my bags?"
+   ],
+   "quiz": [
+    {
+     "audio": "Did you eat?",
+     "prompt": "听录音，选出你听到的句子。",
+     "options": [
+      "Did you eat?",
+      "Did he eat?",
+      "Do you eat?"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "We met last night.",
+     "prompt": "听录音，选出你听到的句子。",
+     "options": [
+      "We meet last night.",
+      "We met last night.",
+      "We met the last night."
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "Nice to meet you.",
+     "prompt": "听录音，选出你听到的句子。",
+     "options": [
+      "Nice to meet her.",
+      "Nice to need you.",
+      "Nice to meet you."
+     ],
+     "answer": 2
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-weak-1",
+   "group": "弱读",
+   "title": "弱读：小词读轻读短",
+   "rule": "and、of、to、for、can、a、the 这类小词在句子中间通常不重读，元音弱化成 /ə/：and 读 /ən/，of 读 /əv/，to 读 /tə/，can 读 /kən/。在句末或需要强调时，才读完整的形式。",
+   "tip": "听力里「漏掉」的词，多半就是这些弱读的小词。跟读时把力气留给实词（名词、动词、形容词），小词一带而过。弱读听起来像「吞字」，这是正常的口语读法，不是读错。",
+   "demos": [
+    {
+     "text": "fish and chips",
+     "mark": "fish /ən/ chips",
+     "note": "and 只剩一个轻轻的 /ən/"
+    },
+    {
+     "text": "a cup of tea",
+     "mark": "a cup /əv/ tea",
+     "note": "of 读得很轻"
+    },
+    {
+     "text": "I want to go.",
+     "mark": "I want /tə/ go.",
+     "note": "to 读 /tə/，不读 /tuː/"
+    },
+    {
+     "text": "This is for you.",
+     "mark": "This is /fə/ you.",
+     "note": "for 读得又轻又短"
+    },
+    {
+     "text": "I can swim.",
+     "mark": "I /kən/ swim.",
+     "note": "can 在句中弱读，重音在 swim"
+    },
+    {
+     "text": "Yes, I can.",
+     "mark": "Yes, I /kæn/.",
+     "note": "can 在句末，读完整的 /kæn/"
+    }
+   ],
+   "shadow": [
+    "I'd like a cup of tea and a piece of cake.",
+    "We have to go to the station.",
+    "She can speak French, and so can I."
+   ],
+   "quiz": [
+    {
+     "audio": "fish and chips",
+     "prompt": "听录音，你听到了几个词？",
+     "options": [
+      "2 个",
+      "3 个",
+      "4 个"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "a cup of tea",
+     "prompt": "听录音，你听到了几个词？",
+     "options": [
+      "4 个",
+      "3 个",
+      "5 个"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "I want to go home.",
+     "prompt": "听录音，你听到了几个词？",
+     "options": [
+      "6 个",
+      "4 个",
+      "5 个"
+     ],
+     "answer": 2
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-weak-2",
+   "group": "弱读",
+   "title": "弱读：代词和助动词",
+   "rule": "him、her、them、us 和 have、has、was、were、does 在句中不重读时会弱化：him 常读 /ɪm/（h 不发音），her 读 /ə/，them 读 /ðəm/ 或 /əm/，us 读 /əs/，have 读 /əv/，has 读 /əz/，was 读 /wəz/，were 读 /wə/，does 读 /dəz/。",
+   "tip": "弱读听起来像「吞字」，这是正常的口语读法，不是读错。听的时候靠上下文把它们补回来。",
+   "demos": [
+    {
+     "text": "Tell him I called.",
+     "mark": "Tell /ɪm/ I called.",
+     "note": "him 的 h 不发音"
+    },
+    {
+     "text": "Give her the book.",
+     "mark": "Give /ə/ the book.",
+     "note": "her 只剩 /ə/"
+    },
+    {
+     "text": "I saw them yesterday.",
+     "mark": "I saw /ðəm/ yesterday.",
+     "note": ""
+    },
+    {
+     "text": "It was late.",
+     "mark": "It /wəz/ late.",
+     "note": ""
+    },
+    {
+     "text": "What have you done?",
+     "mark": "What /əv/ you done?",
+     "note": ""
+    },
+    {
+     "text": "Where does she live?",
+     "mark": "Where /dəz/ she live?",
+     "note": ""
+    }
+   ],
+   "shadow": [
+    "Ask them to wait for us.",
+    "Where were you last night?",
+    "Has he finished his homework?"
+   ],
+   "quiz": [
+    {
+     "audio": "Tell him I called.",
+     "prompt": "听录音，你听到了几个词？",
+     "options": [
+      "3 个",
+      "4 个",
+      "5 个"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "Give her the book.",
+     "prompt": "听录音，你听到了几个词？",
+     "options": [
+      "4 个",
+      "3 个",
+      "5 个"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "I saw them yesterday.",
+     "prompt": "听录音，你听到了几个词？",
+     "options": [
+      "3 个",
+      "5 个",
+      "4 个"
+     ],
+     "answer": 2
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-weak-3",
+   "group": "弱读",
+   "title": "缩约形式和 can / can't",
+   "rule": "口语里，代词和助动词常常连成缩约形式：I am → I'm，you are → you're，I will → I'll，I would → I'd，do not → don't。要特别听清 can 和 can't：can 在句中弱读成 /kən/，can't 读完整的音，英音 /kɑːnt/、美音 /kænt/，结尾的 t 常常很轻。",
+   "tip": "分辨 can 和 can't，主要听元音：短而轻的是 can，长而清楚的是 can't。",
+   "demos": [
+    {
+     "text": "I'm tired.",
+     "mark": "I'm = I am",
+     "note": ""
+    },
+    {
+     "text": "You're right.",
+     "mark": "You're = You are",
+     "note": ""
+    },
+    {
+     "text": "I'll call you later.",
+     "mark": "I'll = I will",
+     "note": ""
+    },
+    {
+     "text": "I'd like a coffee.",
+     "mark": "I'd = I would",
+     "note": ""
+    },
+    {
+     "text": "I can come.",
+     "mark": "I /kən/ come.",
+     "note": "can 弱读"
+    },
+    {
+     "text": "I can't come.",
+     "mark": "I /kɑːnt/ come.（美 /kænt/）",
+     "note": "can't 读完整"
+    }
+   ],
+   "shadow": [
+    "We're late, so we'll take a taxi.",
+    "She's not here, but she'll be back soon.",
+    "I can't hear you."
+   ],
+   "quiz": [
+    {
+     "audio": "I can't come.",
+     "prompt": "听录音，选出你听到的句子。",
+     "options": [
+      "I can come.",
+      "I can't come."
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "We'll go.",
+     "prompt": "听录音，选出你听到的句子。",
+     "options": [
+      "We go.",
+      "We'll go."
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "He's left.",
+     "prompt": "听录音，选出你听到的句子。",
+     "options": [
+      "He's left.",
+      "He left."
+     ],
+     "answer": 0
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-tone-1",
+   "group": "语调",
+   "title": "语调：问句什么时候升、什么时候降",
+   "rule": "用 yes 或 no 回答的一般疑问句，句末通常用升调 ↗；用 what、where、how 等开头的特殊疑问句，句末通常用降调 ↘；陈述句用降调。陈述句读成升调，往往表示惊讶或想确认。",
+   "tip": "听句末最后一个重读的词：声音往上扬是升调，往下落是降调。",
+   "demos": [
+    {
+     "text": "Are you ready?",
+     "mark": "Are you ready? ↗",
+     "note": "一般疑问句，升调"
+    },
+    {
+     "text": "Do you like tea?",
+     "mark": "Do you like tea? ↗",
+     "note": "一般疑问句，升调"
+    },
+    {
+     "text": "Where are you going?",
+     "mark": "Where are you going? ↘",
+     "note": "特殊疑问句，降调"
+    },
+    {
+     "text": "What time is it?",
+     "mark": "What time is it? ↘",
+     "note": "特殊疑问句，降调"
+    },
+    {
+     "text": "It's raining.",
+     "mark": "It's raining. ↘",
+     "note": "陈述句，降调"
+    },
+    {
+     "text": "It's raining?",
+     "mark": "It's raining? ↗",
+     "note": "陈述句读成升调：有点吃惊，想确认"
+    }
+   ],
+   "shadow": [
+    "Is this seat free?",
+    "How long have you been here?",
+    "You've finished already?"
+   ],
+   "quiz": [
+    {
+     "audio": "Is this your bag?",
+     "prompt": "听录音，句末是升调还是降调？",
+     "options": [
+      "升调 ↗",
+      "降调 ↘"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "How did you get here?",
+     "prompt": "听录音，句末是升调还是降调？",
+     "options": [
+      "升调 ↗",
+      "降调 ↘"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "You're leaving already?",
+     "prompt": "听录音，句末是升调还是降调？",
+     "options": [
+      "升调 ↗",
+      "降调 ↘"
+     ],
+     "answer": 0
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-tone-2",
+   "group": "语调",
+   "title": "语调：列举和选择疑问句",
+   "rule": "列举几样东西时，前面几项常用升调 ↗，最后一项用降调 ↘，表示说完了。选择疑问句（A or B?）前一项升调、后一项降调。",
+   "tip": "听到最后一项降下来，就知道列举结束了。",
+   "demos": [
+    {
+     "text": "apples, oranges and bananas",
+     "mark": "apples ↗, oranges ↗ and bananas ↘",
+     "note": ""
+    },
+    {
+     "text": "red, green and blue",
+     "mark": "red ↗, green ↗ and blue ↘",
+     "note": ""
+    },
+    {
+     "text": "Monday, Tuesday and Wednesday",
+     "mark": "Monday ↗, Tuesday ↗ and Wednesday ↘",
+     "note": ""
+    },
+    {
+     "text": "Tea or coffee?",
+     "mark": "Tea ↗ or coffee ↘?",
+     "note": "选择疑问句"
+    },
+    {
+     "text": "Do you want to walk or take the bus?",
+     "mark": "Do you want to walk ↗ or take the bus ↘?",
+     "note": ""
+    },
+    {
+     "text": "Is it black or white?",
+     "mark": "Is it black ↗ or white ↘?",
+     "note": ""
+    }
+   ],
+   "shadow": [
+    "We need milk, bread and eggs.",
+    "Would you like rice or noodles?",
+    "I visited Paris, Rome and London."
+   ],
+   "quiz": [
+    {
+     "audio": "Which would you like, tea or coffee?",
+     "prompt": "听录音，coffee 的语调是？",
+     "options": [
+      "升调 ↗",
+      "降调 ↘"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "I visited Paris, Rome and London.",
+     "prompt": "听录音，London 的语调是？",
+     "options": [
+      "降调 ↘",
+      "升调 ↗"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "red, green and blue",
+     "prompt": "听录音，blue 的语调是？",
+     "options": [
+      "升调 ↗",
+      "降调 ↘"
+     ],
+     "answer": 1
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-tone-3",
+   "group": "语调",
+   "title": "语调：感叹、祈使和礼貌请求",
+   "rule": "感叹句和祈使句一般用降调 ↘。用 Could you…? 或 Would you…? 提出礼貌的请求时，句末常用升调 ↗，听起来更客气。",
+   "tip": "同样是请别人做事，祈使句降调更直接，Could you…? 升调更客气。",
+   "demos": [
+    {
+     "text": "What a beautiful day!",
+     "mark": "What a beautiful day! ↘",
+     "note": "感叹句，降调"
+    },
+    {
+     "text": "How kind of you!",
+     "mark": "How kind of you! ↘",
+     "note": ""
+    },
+    {
+     "text": "Close the door, please.",
+     "mark": "Close the door, please. ↘",
+     "note": "祈使句，降调"
+    },
+    {
+     "text": "Sit down, please.",
+     "mark": "Sit down, please. ↘",
+     "note": ""
+    },
+    {
+     "text": "Could you open the window?",
+     "mark": "Could you open the window? ↗",
+     "note": "礼貌请求，升调"
+    },
+    {
+     "text": "Would you like some help?",
+     "mark": "Would you like some help? ↗",
+     "note": "主动提出帮忙，也常用升调，听起来更客气"
+    }
+   ],
+   "shadow": [
+    "What a lovely surprise!",
+    "Please turn off the lights.",
+    "Could you say that again?"
+   ],
+   "quiz": [
+    {
+     "audio": "What a nice house!",
+     "prompt": "听录音，句末是升调还是降调？",
+     "options": [
+      "升调 ↗",
+      "降调 ↘"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "Could you help me?",
+     "prompt": "听录音，句末是升调还是降调？",
+     "options": [
+      "升调 ↗",
+      "降调 ↘"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "Turn left here.",
+     "prompt": "听录音，句末是升调还是降调？",
+     "options": [
+      "升调 ↗",
+      "降调 ↘"
+     ],
+     "answer": 1
+    }
+   ],
+   "ai": "AI 辅助编写"
+  },
+  {
+   "id": "pron-tone-4",
+   "group": "语调",
+   "title": "语调：说完了还是没说完",
+   "rule": "一句话说完了，用降调 ↘。话还没说完，比如前面是 when、if 引导的从句，后面还有内容，常用升调或平调，告诉听的人「后面还有」。",
+   "tip": "听力里听到从句末尾往上扬，就要等后半句，主要信息常常在后面。",
+   "demos": [
+    {
+     "text": "I'm going home.",
+     "mark": "I'm going home. ↘",
+     "note": "说完了"
+    },
+    {
+     "text": "When I get home, I'll call you.",
+     "mark": "When I get home, ↗ I'll call you. ↘",
+     "note": ""
+    },
+    {
+     "text": "If it rains, we'll stay inside.",
+     "mark": "If it rains, ↗ we'll stay inside. ↘",
+     "note": ""
+    },
+    {
+     "text": "I like it.",
+     "mark": "I like it. ↘",
+     "note": ""
+    },
+    {
+     "text": "I like it, but it's too expensive.",
+     "mark": "I like it, ↗ but it's too expensive. ↘",
+     "note": ""
+    },
+    {
+     "text": "After lunch, we went to the park.",
+     "mark": "After lunch, ↗ we went to the park. ↘",
+     "note": ""
+    }
+   ],
+   "shadow": [
+    "When you finish, let me know.",
+    "If you're free, come and join us.",
+    "Before I left, I locked the door."
+   ],
+   "quiz": [
+    {
+     "audio": "When I get home, I'll call you.",
+     "prompt": "听录音，home 后面的语调是？",
+     "options": [
+      "降调 ↘，话说完了",
+      "升调或平调，后面还有话"
+     ],
+     "answer": 1
+    },
+    {
+     "audio": "I'm going home.",
+     "prompt": "听录音，句末的语调是？",
+     "options": [
+      "降调 ↘",
+      "升调 ↗"
+     ],
+     "answer": 0
+    },
+    {
+     "audio": "If it rains, we'll stay inside.",
+     "prompt": "听录音，rains 后面的语调是？",
+     "options": [
+      "降调 ↘，话说完了",
+      "升调或平调，后面还有话"
+     ],
+     "answer": 1
+    }
+   ],
+   "ai": "AI 辅助编写"
+  }
+ ],
+ "pron_clips": {
+  "voices": [
+   "us-f",
+   "uk-m"
+  ],
+  "ids": {
+   "sheep, ship": "tem4-pron-2ed92718",
+   "pool, pull": "tem4-pron-46c1e38b",
+   "cart, cut": "tem4-pron-84ec559b",
+   "short, shot": "tem4-pron-e05fc9f1",
+   "bird, bed": "tem4-pron-d7e2e6df",
+   "about, a cup": "tem4-pron-f58ca69c",
+   "Please sit in this seat.": "tem4-pron-218841f2",
+   "Look at the moon in the pool.": "tem4-pron-49e6ca4e",
+   "The bird heard every word.": "tem4-pron-a6be1d47",
+   "ship": "tem4-pron-2a3f1166",
+   "full": "tem4-pron-e9dc924f",
+   "heart": "tem4-pron-31899347",
+   "day": "tem4-pron-628b7db0",
+   "my": "tem4-pron-6864f389",
+   "boy": "tem4-pron-1a699ad5",
+   "now": "tem4-pron-97bc592b",
+   "go": "tem4-pron-34d1f91f",
+   "near, hair": "tem4-pron-ed1034a1",
+   "My boy goes home late.": "tem4-pron-06ad4623",
+   "How are you now?": "tem4-pron-ccb9f7c1",
+   "Take a train to the coast.": "tem4-pron-4075b5db",
+   "late": "tem4-pron-f2c67381",
+   "coat": "tem4-pron-77eaa26c",
+   "toy": "tem4-pron-10016b6e",
+   "pen, Ben": "tem4-pron-14293532",
+   "two, do": "tem4-pron-1530f54c",
+   "coat, goat": "tem4-pron-6848a3c8",
+   "fan, van": "tem4-pron-205f7379",
+   "sue, zoo": "tem4-pron-7f09de39",
+   "think, this": "tem4-pron-d07e890d",
+   "I think this is the right thing.": "tem4-pron-bf540b1d",
+   "Ben bought a pen and a pad.": "tem4-pron-bd84ac0b",
+   "Do you have two tickets?": "tem4-pron-536b2498",
+   "van": "tem4-pron-957d2fa5",
+   "think": "tem4-pron-54c84b40",
+   "goat": "tem4-pron-a94aa000",
+   "sin, sing": "tem4-pron-bc7c741f",
+   "thin, thing": "tem4-pron-5eb11d16",
+   "light, right": "tem4-pron-71b722ea",
+   "feel, ball": "tem4-pron-1c3eed49",
+   "wet, yet": "tem4-pron-64f1902b",
+   "hat, at": "tem4-pron-474dbf57",
+   "I sing a long song.": "tem4-pron-e5bffb4f",
+   "The light on the right is red.": "tem4-pron-c686494f",
+   "We will wait here.": "tem4-pron-cb1f395e",
+   "sing": "tem4-pron-db853ec3",
+   "right": "tem4-pron-7c4f2940",
+   "yet": "tem4-pron-b8284650",
+   "This is a present for you.": "tem4-pron-09d879d3",
+   "Let me present my idea.": "tem4-pron-1c656b69",
+   "She broke the record.": "tem4-pron-2c1cb1bd",
+   "Please record the class.": "tem4-pron-4bd7e321",
+   "teacher, hotel": "tem4-pron-fca8e12e",
+   "begin, forget": "tem4-pron-96bdc2a7",
+   "There is an increase in sales.": "tem4-pron-25a92236",
+   "They will increase the price.": "tem4-pron-beb8141a",
+   "Happy birthday! Here is your present.": "tem4-pron-6af0fdb8",
+   "The hotel is near the station.": "tem4-pron-dde5c4c2",
+   "photograph": "tem4-pron-0611f760",
+   "photographer": "tem4-pron-ab5b0381",
+   "photographic": "tem4-pron-c7607bd3",
+   "education": "tem4-pron-d0bb80aa",
+   "economic": "tem4-pron-d5cc7a8d",
+   "ability": "tem4-pron-424dbe53",
+   "The photographer took a photograph of the station.": "tem4-pron-c3ce515f",
+   "Education is a public responsibility.": "tem4-pron-d48d5af3",
+   "This is an economic question.": "tem4-pron-1e9d6a2b",
+   "blackboard": "tem4-pron-3f780112",
+   "a black board": "tem4-pron-68131ee8",
+   "greenhouse": "tem4-pron-7e7a1e8c",
+   "a green house": "tem4-pron-44024760",
+   "bedroom": "tem4-pron-cff8b1fe",
+   "a new room": "tem4-pron-c7365ce9",
+   "Write it on the blackboard.": "tem4-pron-bdb38f68",
+   "We grow tomatoes in the greenhouse.": "tem4-pron-618385a6",
+   "My bedroom is next to the bathroom.": "tem4-pron-385b020b",
+   "I want to buy a new bike.": "tem4-pron-86617adb",
+   "She is reading a book in the garden.": "tem4-pron-6f3063de",
+   "Where did you put my keys?": "tem4-pron-59f19c6c",
+   "The bus was late again.": "tem4-pron-14c53eed",
+   "Can you help me with this?": "tem4-pron-61bed3a7",
+   "It's a beautiful day.": "tem4-pron-b9cbb810",
+   "We had a great time at the beach.": "tem4-pron-75c61050",
+   "Could you open the window, please?": "tem4-pron-7ec3bd82",
+   "He works in a small office near the station.": "tem4-pron-55b29acf",
+   "Cats chase mice.": "tem4-pron-6e415f8d",
+   "The cats chase the mice.": "tem4-pron-721677ed",
+   "The cats will chase the mice.": "tem4-pron-f6c096c0",
+   "The cats have been chasing the mice.": "tem4-pron-e8b657dd",
+   "One, two, three, four.": "tem4-pron-82f10b11",
+   "One and a two and a three and a four.": "tem4-pron-48c5d7b2",
+   "Tell him to call me in the morning.": "tem4-pron-3414c7ca",
+   "It's the best place in the town to eat.": "tem4-pron-aa68216b",
+   "What do you want to do at the weekend?": "tem4-pron-56e57b94",
+   "Tell him to call me.": "tem4-pron-9d342890",
+   "The boy kicked the ball.": "tem4-pron-775ad481",
+   "When I got home, my parents were already asleep.": "tem4-pron-c69c67b8",
+   "The book on the table is mine.": "tem4-pron-e4f7ce6c",
+   "If you have any questions, please ask me after class.": "tem4-pron-008e337d",
+   "My brother, who lives in London, is a doctor.": "tem4-pron-b4c89465",
+   "I think that we should leave now.": "tem4-pron-4ab525dd",
+   "Last summer we spent two weeks by the sea.": "tem4-pron-ce3dc801",
+   "After dinner, we went for a walk along the river.": "tem4-pron-bc2f1e3a",
+   "The students who sit at the back can't hear the teacher.": "tem4-pron-bf8bcbca",
+   "As soon as the rain stopped, the children ran outside.": "tem4-pron-a4f41d9f",
+   "Yesterday, after school, I met an old friend.": "tem4-pron-aba9fca6",
+   "turn it off": "tem4-pron-5d77ce94",
+   "pick it up": "tem4-pron-ab978e8a",
+   "stand up": "tem4-pron-c83334b1",
+   "an hour": "tem4-pron-e369fa67",
+   "Come in and sit down.": "tem4-pron-8d4e2046",
+   "Is it all right?": "tem4-pron-3ac83243",
+   "Can I have a look at it?": "tem4-pron-67599893",
+   "Hold on a minute.": "tem4-pron-5c0b6aed",
+   "Turn it off and put it away.": "tem4-pron-2dd09377",
+   "Pick it up.": "tem4-pron-9f5cdfdf",
+   "Look at all of them.": "tem4-pron-607cd55f",
+   "I'll be back in an hour.": "tem4-pron-da57c0ee",
+   "I agree.": "tem4-pron-a215d685",
+   "go out": "tem4-pron-f0ebc176",
+   "the end": "tem4-pron-406e28ff",
+   "two eggs": "tem4-pron-831fe2a3",
+   "very easy": "tem4-pron-704ba7aa",
+   "how often": "tem4-pron-6878e44e",
+   "Do it again.": "tem4-pron-1e52b62f",
+   "I'll see you at the end of the day.": "tem4-pron-d6318bf7",
+   "Who is it?": "tem4-pron-4fbce14b",
+   "next door": "tem4-pron-40c2ae39",
+   "last night": "tem4-pron-28c47c66",
+   "Did you see it?": "tem4-pron-ed641f20",
+   "Would you like some tea?": "tem4-pron-a3a36e55",
+   "Nice to meet you.": "tem4-pron-67bd7ea9",
+   "Don't you know?": "tem4-pron-ff96c634",
+   "What did you do last night?": "tem4-pron-2efcf386",
+   "I just don't know.": "tem4-pron-9ea2f782",
+   "Could you help me with my bags?": "tem4-pron-7431d202",
+   "Did you eat?": "tem4-pron-dee15087",
+   "We met last night.": "tem4-pron-e9ca8567",
+   "fish and chips": "tem4-pron-389c420e",
+   "a cup of tea": "tem4-pron-ac06dd0d",
+   "I want to go.": "tem4-pron-ce15db6b",
+   "This is for you.": "tem4-pron-a0895a42",
+   "I can swim.": "tem4-pron-e8092651",
+   "Yes, I can.": "tem4-pron-3b925184",
+   "I'd like a cup of tea and a piece of cake.": "tem4-pron-922cf0cc",
+   "We have to go to the station.": "tem4-pron-852d5408",
+   "She can speak French, and so can I.": "tem4-pron-cf1d9f09",
+   "I want to go home.": "tem4-pron-fdf2c46e",
+   "Tell him I called.": "tem4-pron-20c9e135",
+   "Give her the book.": "tem4-pron-b943669e",
+   "I saw them yesterday.": "tem4-pron-6e6ef963",
+   "It was late.": "tem4-pron-b877c74c",
+   "What have you done?": "tem4-pron-78f8dc5c",
+   "Where does she live?": "tem4-pron-47bf04bb",
+   "Ask them to wait for us.": "tem4-pron-14f67d8c",
+   "Where were you last night?": "tem4-pron-67cc2740",
+   "Has he finished his homework?": "tem4-pron-41d9399a",
+   "I'm tired.": "tem4-pron-be691426",
+   "You're right.": "tem4-pron-9456b3bb",
+   "I'll call you later.": "tem4-pron-ce067d0e",
+   "I'd like a coffee.": "tem4-pron-5b9957ca",
+   "I can come.": "tem4-pron-fbbe5f37",
+   "I can't come.": "tem4-pron-e47092a4",
+   "We're late, so we'll take a taxi.": "tem4-pron-506e1287",
+   "She's not here, but she'll be back soon.": "tem4-pron-ec3750b2",
+   "I can't hear you.": "tem4-pron-b298531e",
+   "We'll go.": "tem4-pron-68c9d673",
+   "He's left.": "tem4-pron-0673fcab",
+   "Are you ready?": "tem4-pron-4ea32bef",
+   "Do you like tea?": "tem4-pron-36035a06",
+   "Where are you going?": "tem4-pron-89fde3af",
+   "What time is it?": "tem4-pron-67e07d17",
+   "It's raining.": "tem4-pron-08e74278",
+   "It's raining?": "tem4-pron-ad5ce849",
+   "Is this seat free?": "tem4-pron-8ea13fb3",
+   "How long have you been here?": "tem4-pron-52dd8ca7",
+   "You've finished already?": "tem4-pron-4f6e5644",
+   "Is this your bag?": "tem4-pron-00b4434b",
+   "How did you get here?": "tem4-pron-5f24a280",
+   "You're leaving already?": "tem4-pron-14ade53e",
+   "apples, oranges and bananas": "tem4-pron-5f9ad481",
+   "red, green and blue": "tem4-pron-c292ea8e",
+   "Monday, Tuesday and Wednesday": "tem4-pron-f4b65308",
+   "Tea or coffee?": "tem4-pron-aba59a57",
+   "Do you want to walk or take the bus?": "tem4-pron-0280cb03",
+   "Is it black or white?": "tem4-pron-4574b8ec",
+   "We need milk, bread and eggs.": "tem4-pron-5e12ed00",
+   "Would you like rice or noodles?": "tem4-pron-89c553da",
+   "I visited Paris, Rome and London.": "tem4-pron-8d3c625e",
+   "Which would you like, tea or coffee?": "tem4-pron-bb35fde7",
+   "What a beautiful day!": "tem4-pron-94463c5a",
+   "How kind of you!": "tem4-pron-e47de174",
+   "Close the door, please.": "tem4-pron-47702dd0",
+   "Sit down, please.": "tem4-pron-73ff4f51",
+   "Could you open the window?": "tem4-pron-00e5c8b8",
+   "Would you like some help?": "tem4-pron-67fa1dab",
+   "What a lovely surprise!": "tem4-pron-f9aad6ab",
+   "Please turn off the lights.": "tem4-pron-46a9c6d9",
+   "Could you say that again?": "tem4-pron-4f75966e",
+   "What a nice house!": "tem4-pron-d3a1153e",
+   "Could you help me?": "tem4-pron-f5e2bf59",
+   "Turn left here.": "tem4-pron-56b00756",
+   "I'm going home.": "tem4-pron-de2a91b6",
+   "When I get home, I'll call you.": "tem4-pron-f1f01756",
+   "If it rains, we'll stay inside.": "tem4-pron-4449ee5b",
+   "I like it.": "tem4-pron-7399a2f0",
+   "I like it, but it's too expensive.": "tem4-pron-befdfe97",
+   "After lunch, we went to the park.": "tem4-pron-14d5dd09",
+   "When you finish, let me know.": "tem4-pron-99cb5f3b",
+   "If you're free, come and join us.": "tem4-pron-37c59040",
+   "Before I left, I locked the door.": "tem4-pron-db4f8d54"
+  }
+ }
+}

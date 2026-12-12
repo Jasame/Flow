@@ -24,31 +24,62 @@ def daily_limit(name):
 
 def _today():return time.strftime('%Y-%m-%d',time.gmtime())
 
+SITE_PER_LEARNER=40;SITE_MAX=15000
+
+def regulars(c):
+ """Learners who used AI on at least 2 of the last 7 days (UTC days, as ai_usage counts them). An account opened today
+ has one day at most, so a batch of new accounts cannot raise the site's ceiling."""
+ since=time.strftime('%Y-%m-%d',time.gmtime(time.time()-6*86400))
+ return c.execute('SELECT COUNT(*) FROM (SELECT user_id FROM ai_usage WHERE day>=? AND count>0 GROUP BY user_id HAVING COUNT(DISTINCT day)>=2)',(since,)).fetchone()[0]
+
+def site_limit(c):
+ """Today's site-wide ceiling (2026-11-25, the owner: 「按照人数动态设置」, then 「两层都做」; the gateway's own daily
+ cap on the flow key is the last gate): regulars × SITE_PER_LEARNER calls, no lower than FLOW_AI_DAILY_LIMIT (the
+ floor, 2000 on both sites) and no higher than SITE_MAX. A value set in the console wins as it is; 0 = no ceiling."""
+ if __import__('console_ops').limit_override('FLOW_AI_DAILY_LIMIT') is not None:return daily_limit('FLOW_AI_DAILY_LIMIT')
+ floor=daily_limit('FLOW_AI_DAILY_LIMIT')
+ if not floor:return 0
+ return min(max(floor,SITE_PER_LEARNER*regulars(c)),max(floor,SITE_MAX))
+
 def _exempt(c,uid):
  row=c.execute('SELECT admin FROM users WHERE id=?',(uid,)).fetchone()
  return bool(row and row[0])
 
 def remaining(c,uid):
- """Calls left today for this learner, or None when no per-account ceiling applies."""
- limit=daily_limit('FLOW_AI_USER_DAILY_LIMIT')
- if not limit or _exempt(c,uid):return None
+ """Calls left today for this learner, or None when no per-account ceiling applies (ai_quota.limit_for: an account's
+ own quota set in a console over FLOW_AI_USER_DAILY_LIMIT; admins none)."""
+ limit,_=__import__('ai_quota').limit_for(c,uid)
+ if not limit:return None
  row=c.execute('SELECT count FROM ai_usage WHERE user_id=? AND day=?',(uid,_today())).fetchone()
  return max(0,limit-(row[0] if row else 0))
 
-def reserve(c,uid):
- """Count one model call inside the caller's write transaction.
+DAY_FULL='今天的 AI 用量已满，北京时间早上 8 点恢复。'  # ai_routes.day_full: the ¥10 stop (code ai_day_full)
 
- Returns an error message (and counts nothing) when the site-wide
- FLOW_AI_DAILY_LIMIT or the per-account FLOW_AI_USER_DAILY_LIMIT is reached.
- Both reset at 00:00 UTC; 0 disables a ceiling; admins skip the per-account one.
+def refusal(problem,c,uid):
+ """The 429 body for a refused call: the stop of the day carries code ai_day_full, a paused account ai_paused; the page
+ words them (语流 B6)."""
+ code='ai_day_full' if problem==DAY_FULL else 'ai_paused' if problem==__import__('ai_quota').PAUSED else ''
+ return {'error':problem,'remaining':remaining(c,uid),**({'code':code} if code else {})}
+
+def reserve(c,uid,kind=None):
+ """Count one model call inside the caller's write transaction (kind: the task, counted beside the total, ai_quota).
+
+ Returns an error message (and counts nothing) when, in this order: the day's ¥10 stop is reached; the site-wide
+ ceiling (site_limit: FLOW_AI_DAILY_LIMIT grown with the learners); the account is paused (ai_quota, set in a console);
+ its own ceiling (ai_quota.limit_for: its override over FLOW_AI_USER_DAILY_LIMIT). Ceilings reset at 00:00 UTC; 0
+ disables one; admins have no ceiling of their own but can be paused.
  """
+ import ai_quota
+ if __import__('ai_routes').day_full(c):return DAY_FULL
  day=_today();c.execute('INSERT OR IGNORE INTO ai_usage VALUES(?,?,0)',(uid,day))
- site=daily_limit('FLOW_AI_DAILY_LIMIT')
+ site=site_limit(c)
  if site and c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE day=?',(day,)).fetchone()[0]>=site:
-  return '本站今日 AI 调用额度已用完，请明天再来。'
+  return ai_quota.SITE_FULL
+ if ai_quota.paused(c,uid):return ai_quota.PAUSED
  if remaining(c,uid)==0:
-  return f"你今天的 {daily_limit('FLOW_AI_USER_DAILY_LIMIT')} 次 AI 调用已用完，北京时间早上 8 点重置。"
+  return f"你今天的 {ai_quota.limit_for(c,uid)[0]} 次 AI 调用已用完，北京时间早上 8 点重置。"
  c.execute('UPDATE ai_usage SET count=count+1 WHERE user_id=? AND day=?',(uid,day))
+ ai_quota.note(c,uid,day,kind)
  return None
 
 def history(c,uid,topic):
@@ -144,34 +175,53 @@ def request_model(messages,audio=None,grounding=False):
  any reason, Gemini searches instead (the main service), so a bad day at one vendor costs no news.
  A recording goes first to the task's audio route when FLOW_AUDIO_ROUTES names one (ai_routes.audio_route: Qwen-Omni on
  百炼 through the gateway, _request_audio_service); if that fails for any reason, Gemini hears it, as before."""
+ messages=__import__('ai_lang').last(messages)  # an English page: the explanations asked in English, last (ai_lang.LAST)
  import ai_routes
  text_model=ai_routes.route()
  search=search_provider() if grounding and not audio else None
  hearing=ai_routes.audio_route() if audio and not grounding and audio_provider() else ''
+ main=main_on();backup=backup_model()
+ if audio and not grounding and not hearing and not main and audio_provider():
+  hearing=ai_routes.audio_route('next-dialog')  # 2026-11-26: 能力测评·口语 had no route of its own and, with Gemini off, nothing heard it
+ answerer=text_model if text_provider(text_model) else backup  # who answers from a transcript: the task's own text model, quick
  order=[]
  if search:order.append('search')
  elif hearing:order.append('audio')
  elif not audio and not grounding and text_provider(text_model):order.append('text')
- order.append('main')
- if getattr(MAIN_ONLY,'on',False):order=['main']  # run_job's last try after answers it could not take: Gemini only, no route
- if len(order)==1:order.append('main')  # one retry on the only service
- ai_routes.CTX.route=text_model if order[0]=='text' else search[2] if order[0]=='search' else hearing if order[0]=='audio' else ''
+ if main:order.append('main')
+ elif order[:1]==['text'] and backup and backup!=text_model:order.append('backup')  # 百炼's other model, not Gemini
+ elif order[:1]==['audio'] and answerer and can_write_down() and ai_routes.current() in HEARD_ONLY:order.append('asr')
+ elif not order and backup and not audio and not grounding:order.append('backup')
+ if getattr(MAIN_ONLY,'on',False):  # run_job's last try after answers it could not take (e.g. Omni twice with nothing heard): another model
+  if main:order=['main']
+  elif backup and not audio and not grounding:order=['backup']
+  elif hearing and answerer and can_write_down() and ai_routes.current() in HEARD_ONLY:order=['asr']  # r30, r35 e2e: Omni's heard empty twice
+ if order[:1]==['audio'] and heard_first() and answerer and can_write_down():
+  order=['asr','audio']  # 情景对话 on 内测版: written down, then the text model; Omni hears it only when that fails (B7 2026-12-09)
+ if not order:
+  from vertex_auth import AIConfigurationError
+  raise AIConfigurationError('No AI service for this request')
+ if len(order)==1:order.append(order[0])  # one retry on the only service
+ ai_routes.CTX.route=text_model if order[0]=='text' else search[2] if order[0]=='search' else hearing if order[0]=='audio' else answerer if order[0]=='asr' else ''
  last=None
  for i,which in enumerate(order):
   started=time.monotonic();INFO.__dict__.clear()
-  model=text_model if which=='text' else search[2] if which=='search' else hearing if which=='audio' else os.getenv('FLOW_AI_MODEL','')
+  model=(text_model if which=='text' else search[2] if which=='search' else hearing if which=='audio' else backup if which=='backup' else answerer if which=='asr'
+         else os.getenv('FLOW_AI_MODEL',''))
   try:
    out=(_request_text_service(messages,text_model,ai_routes.extra_body(text_model)) if which=='text' else
         _request_search_service(messages) if which=='search' else _request_audio_service(messages,audio,hearing) if which=='audio' else
+        _request_text_service(messages,backup,ai_routes.extra_body(backup)) if which=='backup' else
+        _request_heard_then_text(messages,audio,answerer) if which=='asr' else
         _request_main(messages,audio,grounding))
    LAST['provider']=which
-   ai_routes.record(which,model,started,messages,out[0],dict(INFO.__dict__),fallback=i>0)
+   ai_routes.record('backup' if which=='asr' else which,model,started,messages,out[0],dict(INFO.__dict__),fallback=i>0)
    return out
   except Exception as exc:
    last=exc
-   ai_routes.record(which,model,started,messages,None,dict(INFO.__dict__),exc,fallback=i>0)
-   if which in ('search','audio'):continue  # Gemini searches / hears it instead
-   if which=='text' and time.monotonic()-started<=60 and (not refused(exc) or (ai_routes.is_bailian(text_model) and getattr(exc,'code',None)!=413)):continue  # the main service takes over
+   ai_routes.record('backup' if which=='asr' else which,model,started,messages,None,dict(INFO.__dict__),exc,fallback=i>0)
+   if which in ('search','audio','asr') and i<len(order)-1 and order[i+1]!=which:continue  # the next service searches / hears it instead
+   if which=='text' and order[i+1:i+2]!=['text'] and i<len(order)-1 and time.monotonic()-started<=60 and (not refused(exc) or (ai_routes.is_bailian(text_model) and getattr(exc,'code',None)!=413)):continue  # the main service takes over
    if i==len(order)-1 or not transient(exc) or time.monotonic()-started>60:raise
    if order[i+1]==which:
     if isinstance(exc,urllib.error.HTTPError) and exc.code==429:raise  # rate-limited: asking the same service again at once will not help
@@ -179,7 +229,55 @@ def request_model(messages,audio=None,grounding=False):
  raise last
 
 
+# 2026-11-25 (user: 「换成国内已备案模型」; Gemini has no filing in China and a recording sent to it leaves the country):
+# FLOW_MAIN_AI=off keeps the main model (Gemini) out of every learner request. Then a text task that fails on its route
+# goes to FLOW_BACKUP_AI_MODEL (another 百炼 model, e.g. flow-text-qwen-plus), a recording whose audio route fails is
+# written down (write_down: FLOW_ASR_AI_MODEL when set, else Qwen-Omni told only to write it down, 2026-11-26) and
+# answered by the task's own text model, the backup when it has none (only tasks in HEARD_ONLY: what was said matters,
+# not how it sounded), and run_job's last try asks the backup model. 跟读 and 发音 have no text backup (a score of how
+# it sounded needs the sound); a search has none either. A recording task with no audio route of its own (能力测评·口语)
+# borrows 情景对话's (r35: it had none, and nothing heard it).
+HEARD_ONLY={'next-dialog','next-retell','next-ielts'}
+
+
+def heard_first():
+ """情景对话's recording written down first, then answered by the text model; Qwen-Omni only when that fails (内测版 only,
+ user 2026-12-09 「改，先上内测版」). Omni hearing the turn itself made up what the learner said when it did not fit the
+ question: b278's e2e clip, 20 tries each, r43 code 7 of 14 Omni answers and #774's 11 of 16; written down first, 0 of
+ 11 (speaking-speed/b7-heard-e2e-1209.md)."""
+ import ai_routes
+ return os.getenv('FLOW_CHANNEL','').strip().lower()=='beta' and ai_routes.current()=='next-dialog'  # app.CHANNEL
+
+
+def main_on():
+ return os.getenv('FLOW_MAIN_AI','on').strip().lower()!='off'
+
+
+def ai_configured():
+ """Whether learners' AI can answer (/api/ai/status). With the main model off (FLOW_MAIN_AI=off), the text model on the
+ gateway is what answers, so the main model's name need not be set at all (2026-11-26, the owner: Gemini's name taken
+ off the servers too); with it on, the main service as before."""
+ if not main_on():return bool(text_provider())
+ if vertex_enabled():return bool(os.getenv('FLOW_AI_MODEL')) and bool(os.getenv('GOOGLE_CLOUD_PROJECT'))
+ return bool(os.getenv('FLOW_AI_MODEL')) and bool(os.getenv('FLOW_AI_KEY')) and endpoint_ok(os.getenv('FLOW_AI_URL',''))
+
+
+def backup_model():
+ m=os.getenv('FLOW_BACKUP_AI_MODEL','').strip()
+ return m if m and text_provider(m) else ''
+
+
+def asr_model():
+ m=os.getenv('FLOW_ASR_AI_MODEL','').strip()
+ return m if m and audio_provider() else ''
+
+
 INFO=__import__('threading').local()  # the last call's usage and answering model (ai_routes.record)
+
+
+def first():
+ """The first streamed token of this attempt: ai_calls.first_ms (口语提速, 2026-12-09). A time only, never text."""
+ if not hasattr(INFO,'first'):INFO.first=time.monotonic()
 MAIN_ONLY=__import__('threading').local()
 
 
@@ -217,7 +315,7 @@ def audio_provider():
  return (url,key) if not vertex_enabled() and endpoint_ok(url) and key and url.endswith('/chat/completions') else None
 
 
-def _request_audio_service(messages,audio,model):
+def _request_audio_service(messages,audio,model,limit=None):
  """A recording to an audio route (Qwen-Omni on 百炼): the same system and user text, the recording as an OpenAI
  input_audio part before the user's text, streamed (Omni answers only streamed), thinking off. (reply, reason).
  Measured 2026-11-25 (voice_eval.py): browser webm/opus and iPhone mp4/AAC are taken as they are."""
@@ -237,9 +335,9 @@ def _request_audio_service(messages,audio,model):
  req=urllib.request.Request(url,data=json.dumps(payload,ensure_ascii=False).encode(),headers={'User-Agent':'jasa-flow/1.0','Authorization':'Bearer '+key,'Content-Type':'application/json'})
  import ai_routes
  reply='';reason=None;started=time.monotonic()
- with urllib.request.urlopen(req,timeout=25) as r:  # Omni answers in ~3 s (P90 ~5); give up early so Gemini still has time
+ with urllib.request.urlopen(req,timeout=min(4,limit) if limit else 25) as r:  # Omni answers in ~3 s (P90 ~5); a write-down: 4 s without a byte = stalled
   for frame in ai_stream.events(r):
-   if time.monotonic()-started>30:raise TimeoutError('Audio route deadline exceeded')
+   if time.monotonic()-started>(limit or 30):raise TimeoutError('Audio route deadline exceeded')
    if frame=='[DONE]':break
    chunk=json.loads(frame)
    if chunk.get('model'):INFO.served=str(chunk['model'])[:80]
@@ -249,13 +347,140 @@ def _request_audio_service(messages,audio,model):
     delta=(choice.get('delta') or {}).get('content') or ''
     if delta:
      if not isinstance(delta,str):raise ValueError('Invalid model delta')
-     reply+=delta
+     reply+=delta;first()
      if len(reply)>20000:raise ValueError('Model response too long')
      if ai_stream.active():ai_stream.emit({'type':'preview','text':ai_stream.preview(reply,getattr(ai_stream.LOCAL,'structured',True)),'characters':len(reply)})
+     ai_stream.partial(reply)
     if choice.get('finish_reason') is not None:reason=choice['finish_reason']
  if not reply.strip():raise ValueError('Empty model reply')
  if reason not in (None,'stop'):raise ValueError('Model stream not complete')
  return reply,'stop'
+
+
+SPEECH_PROMPT='You write down English speech. Output only the words the speaker says, as you hear them. If nobody speaks, output nothing.'
+SAID=[{'role':'user','content':'[recording]'}]  # what ai_calls counts for a transcription (the audio is not text)
+WORD_PROMPT='You write down English speech. The recording is one English word. Output only that word, as you hear it.'
+
+
+def word_model():
+ """The audio route that writes down one read word: 发音's own (next-say) or, without one, 情景对话's (both Qwen-Omni)."""
+ import ai_routes
+ return ai_routes.audio_route('next-say') or ai_routes.audio_route('next-dialog')
+
+
+def hear_word(audio):
+ """One read word written down by Qwen-Omni (filed under 通义千问), told nothing of the word expected; '' = nothing.
+ 2026-11-25 omni_word_eval (24 pairs of 发音入门, synthetic voices, 192 judgements): a correct reading heard as the pair
+ word 1 in 48 (English voice) and 3 in 48 (Chinese voice), a wrong one caught 36 and 35 of 48, 0.9 s; told the two
+ words it did worse (5 and 10 in 48), and qwen3-asr told them (1 and 6) has no filing (Aliyun ticket, 13:58)."""
+ import ai_routes
+ from vertex_auth import AIConfigurationError
+ model=word_model()
+ if not model:raise AIConfigurationError('No audio route to write down a word')
+ msgs=[{'role':'system','content':WORD_PROMPT},{'role':'user','content':'Write down the word.'}]
+ started=time.monotonic();INFO.__dict__.clear()
+ try:
+  reply,_=_request_audio_service(msgs,audio,model)
+ except ValueError as exc:
+  if str(exc)!='Empty model reply':
+   ai_routes.record('word',model,started,SAID,None,dict(INFO.__dict__),exc);raise
+  reply=''
+ except Exception as exc:
+  ai_routes.record('word',model,started,SAID,None,dict(INFO.__dict__),exc);raise
+ ai_routes.record('word',model,started,SAID,reply,dict(INFO.__dict__))
+ return reply.strip()[:200]
+
+
+def hearer_model():
+ """Qwen-Omni writes a recording down when no speech recognition is set: the task's own audio route, else 情景对话's."""
+ import ai_routes
+ return ai_routes.audio_route() or ai_routes.audio_route('next-dialog')
+
+
+def can_write_down():
+ return bool(asr_model() or (audio_provider() and hearer_model()))
+
+
+def write_down_limit(audio):
+ """Seconds Omni gets to write a recording down: 1.5 x the recording's length, at least 4 (12-09 b282: one call stalled the
+ full 25 s and the learner waited 29 s; the others took 0.9-2.2 s). Length from the size at ~32 kbit/s (browser opus;
+ iPhone AAC is bigger, so its limit only comes out longer)."""
+ try:n=len(audio.get('data') or '')*3//4
+ except Exception:n=0  # noqa: BLE001
+ return max(4.0,1.5*n/4000)
+
+
+def write_down(audio):
+ """What a recording says, or '': speech recognition (FLOW_ASR_AI_MODEL) when one is set, else Qwen-Omni told only to
+ write it down (2026-11-26: the owner chose Omni over qwen3-asr, which has no filing; r35's e2e clip came back from
+ Omni's dialogue prompt with nothing heard three times, and with Gemini off nobody else heard it)."""
+ if asr_model():return transcribe(audio)
+ import ai_routes
+ from vertex_auth import AIConfigurationError
+ model=hearer_model()
+ if not model:raise AIConfigurationError('No audio route to write down a recording')
+ msgs=[{'role':'system','content':SPEECH_PROMPT},{'role':'user','content':'Write down what is said.'}]
+ started=time.monotonic();INFO.__dict__.clear()
+ try:
+  reply,_=_request_audio_service(msgs,audio,model,write_down_limit(audio))
+ except ValueError as exc:
+  if str(exc)!='Empty model reply':
+   ai_routes.record('audio',model,started,SAID,None,dict(INFO.__dict__),exc);raise
+  reply=''
+ except Exception as exc:
+  ai_routes.record('audio',model,started,SAID,None,dict(INFO.__dict__),exc);raise
+ ai_routes.record('audio',model,started,SAID,reply,dict(INFO.__dict__))
+ return reply.strip()[:2000]
+
+
+def transcribe(audio,words=None):
+ """A recording written down by 百炼's speech recognition (FLOW_ASR_AI_MODEL) through the gateway: the text, or ''.
+ words: what the speaker is expected to say (a word and its pair word), given as context so the recogniser hears the
+ likely word (2026-11-25 say_pairs_eval: 1 of 48 correct English-voice readings heard as the other word, 0.6 s)."""
+ from audio_validation import validate_audio
+ from vertex_auth import AIConfigurationError
+ found,model=audio_provider(),asr_model()
+ if not found or not model:raise AIConfigurationError('Speech recognition configuration incomplete')
+ validate_audio(audio)
+ url,key=found
+ msgs=[{'role':'user','content':[{'type':'input_audio','input_audio':{'data':f"data:{audio['mime_type']};base64,{audio['data']}"}}]}]
+ if words:
+  ws=[w for w in words if w]
+  msgs.insert(0,{'role':'system','content':[{'text':'English pronunciation practice. The speaker reads one word: '+' or '.join('"'+w+'"' for w in ws)+'.'}]})
+ payload={'model':model,'messages':msgs,'stream':True,'stream_options':{'include_usage':True},'asr_options':{'language':'en','enable_itn':False}}
+ req=urllib.request.Request(url,data=json.dumps(payload,ensure_ascii=False).encode(),headers={'User-Agent':'jasa-flow/1.0','Authorization':'Bearer '+key,'Content-Type':'application/json'})
+ import ai_routes
+ text='';started=time.monotonic();INFO.__dict__.clear()
+ try:
+  with urllib.request.urlopen(req,timeout=20) as r:
+   for frame in ai_stream.events(r):
+    if time.monotonic()-started>25:raise TimeoutError('Speech recognition deadline exceeded')
+    if frame=='[DONE]':break
+    chunk=json.loads(frame)
+    if chunk.get('model'):INFO.served=str(chunk['model'])[:80]
+    if ai_routes.usage_of(chunk):INFO.usage=ai_routes.usage_of(chunk)
+    for choice in chunk.get('choices') or []:
+     d=(choice.get('delta') or {}).get('content') or ''
+     if isinstance(d,str) and d:text+=d;first()
+     if len(text)>4000:raise ValueError('Transcript too long')
+ except Exception as exc:
+  ai_routes.record('asr',model,started,SAID,None,dict(INFO.__dict__),exc)
+  raise
+ ai_routes.record('asr',model,started,SAID,text,dict(INFO.__dict__))
+ return text.strip()
+
+
+def _request_heard_then_text(messages,audio,model):
+ """The audio route failed: write the recording down (transcribe), then ask the text model with what was said in
+ place of the recording. The task's prompt asks for what was heard; the transcript is that."""
+ heard=write_down(audio)
+ INFO.__dict__.pop('first',None)  # first_ms on this row: the text model's first token, not the transcription's
+ if not heard:raise ValueError('Empty model reply')  # nothing said: the text model would only guess
+ msgs=[dict(m) for m in messages]
+ last=next(i for i in range(len(msgs)-1,-1,-1) if msgs[i].get('role')=='user')
+ msgs[last]['content']=str(msgs[last]['content'])+'\n\n（录音已由语音识别转成文字，下面就是学习者说的话；把它当作你听到的内容，照原样转写，不要猜测发音。）\n学习者说：'+(heard or '[听不清]')
+ import ai_routes
+ return _request_text_service(msgs,model,ai_routes.extra_body(model))
 
 
 def _request_search_service(messages):
@@ -331,9 +556,10 @@ def _openai_compatible(endpoint,key,model,messages,audio,grounding,extra=None,ti
     choice=choices[0];delta=choice.get('delta',{}).get('content','')
     if delta:
      if not isinstance(delta,str):raise ValueError('Invalid model delta')
-     reply+=delta
+     reply+=delta;first()
      if len(reply)>20000:raise ValueError('Model response too long')
      ai_stream.emit({'type':'preview','text':ai_stream.preview(reply,getattr(ai_stream.LOCAL,'structured',True)),'characters':len(reply)})
+     ai_stream.partial(reply)
     if choice.get('finish_reason') is not None:
      reason=choice['finish_reason'];break
    if not reason or reason not in ('stop','length','max_tokens','content_filter') or not reply.strip():raise ValueError('Incomplete model stream')
@@ -367,8 +593,8 @@ def chat(c,uid,data):
   c.rollback();return {'error':'已有提问正在处理，请稍候再试。'},409
  enabled=ai_enabled()
  if enabled:
-  problem=reserve(c,uid)
-  if problem:c.rollback();return {'error':problem,'remaining':remaining(c,uid)},429
+  problem=reserve(c,uid,'chat')
+  if problem:c.rollback();return refusal(problem,c,uid),429
  now=time.time()
  if row:c.execute("UPDATE chat_turns SET status='pending',error='',updated=? WHERE id=?",(now,row['id']))
  else:c.execute("INSERT INTO chat_turns(user_id,topic,request_id,message,status,created,updated) VALUES(?,?,?,?,'pending',?,?)",(uid,topic_id,rid,question,now,now))

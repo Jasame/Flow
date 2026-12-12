@@ -27,14 +27,22 @@
     <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" class="brand-bg"/><path d="M7 20v-6m6 10V8m6 14V11m6 7v-4" class="brand-fg"/></svg>
     <span>语流 Flow</span>
   </a>
+  <div class="bar-tools">
+    <a class="bar-find" href="#/lookup" aria-label="查词" title="查词（⌘K）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg><span>查词</span></a>
+    <button class="bar-fold" id="railFold" type="button" aria-label="收起左栏" title="收起左栏（⌘\）"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M10 5v14"/></svg><span>收起</span></button>
+  </div>
 </header>
+<button class="rail-show" id="railShow" type="button" aria-label="展开左栏" title="展开左栏（⌘\）"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M10 5v14"/></svg></button>
 <nav class="tabs" aria-label="主导航">
   <a href="#/" data-nav="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>今日</span></a>
-  <a href="#/practice" data-nav="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>练习</span></a>
-  <a href="#/cards" data-nav="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h9l3 3v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 7h6M9 15h6"/></svg><span>单词</span><b class="badge" id="dueBadge" hidden></b></a>
+  <a href="#/practice" data-nav="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>练习</span><b class="badge" id="otherBadge" aria-hidden="true" hidden></b></a>
+  <a href="#/radar" data-nav="radar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19.8 7.5v9L12 21l-7.8-4.5v-9z"/><path class="t" d="M12 12V3M12 12l7.8 4.5M12 12l-7.8 4.5"/><path class="f" d="M12 7.5l3.4 6.4-6.9-.2z"/></svg><span>能力</span><b class="badge" id="radarBadge" aria-hidden="true" hidden></b></a>
+  <a href="#/cards" data-nav="cards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h9l3 3v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm3 7h6M9 15h6"/></svg><span>单词</span><b class="badge" id="dueBadge" aria-hidden="true" hidden></b></a>
   <a href="#/me" data-nav="me"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9a7 7 0 0 1 14 0"/></svg><span>我的</span></a>
 </nav>
-<main id="view" tabindex="-1"><p class="loading">正在打开…</p></main>
+<main id="view" tabindex="-1"><p class="loading">正在打开…</p>
+<!-- shown by CSS after 12 s if no page has been drawn over it (a browser too old for next.js, a very slow network) -->
+<div class="boot-help"><p><b>还没打开？</b></p><p>iPhone、iPad 请把系统更新到 iOS 15 或更新的版本，或者换 Chrome、Edge 这类浏览器打开。</p><p>网络慢的话再等一会儿，或者<a href="/">重新打开</a>。</p></div></main>
 <div class="sheet" id="sheet" hidden><div class="sheet-scrim" data-close></div><div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" id="sheetCard" tabindex="-1"></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="sr-only" id="sr" aria-live="polite"></div>

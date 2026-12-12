@@ -4,6 +4,10 @@
 (function () {
   const view = document.getElementById('view');
   const bar = document.getElementById('bar');
+  // What the top bar takes of the screen's top, for scrolling something to just under it: nothing from 960 up, where the
+  // bar is the column down the left (00-base.css, 99-wide.css; B8 2026-12-01), nor when it is not shown (phones in the app).
+  const sideBar = () => { const w = bar.getBoundingClientRect().width; return w > 0 && w < innerWidth / 2; };
+  const topBarH = () => (sideBar() ? 0 : bar.offsetHeight);
   const sheetEl = document.getElementById('sheet');
   const sheetCard = document.getElementById('sheetCard');
   const toastEl = document.getElementById('toast');
@@ -15,10 +19,24 @@
 
   /* ---------- utilities ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  // AI 标识（测试阶段先不显示）：aiTag / aiMark / aiVoiceNote / aiPartner / aiBadge 现在什么都不画，调用的地方都留着，
+  // 以后要恢复只改这里（和 99-ai-mark.css）。aiScoreNote 只留告诉学员分数是什么意思的那句（「……仅供参考」）。
+  // 页面上不显示，读屏的按钮名字（sayIcon 的「（AI 朗读）」）、音频和图片文件里的标记照旧。
+  function aiTag(tip) { return ''; }
+  function aiPill() { return ''; }
+  function aiVoiceNote(text, tag, cls) { return ''; }
+  function aiBadge() { return ''; }
+  // a speaker in a list of many (单词表、对比的句子、用得上的说法、改写的几种说法): 「（AI 朗读）」 in its name for screen readers
+  function sayIcon(attrs, label) { return `<button class="icon-btn has-ai" type="button" ${attrs} aria-label="${esc(label)}（AI 朗读）">${ICON.speak}${aiBadge()}</button>`; }
+  function aiMark(note) { return ''; }
+  // a score AI gave (发音分、评分): what the score is, without who made it — 「发音分和点评由 AI 估计，仅供参考」 shows as 「发音分和点评仅供参考」
+  function aiScoreNote(note) { return `<div class="ai-line ai-score"><span>${esc(String(note || '').replace(/由 ?AI ?(?:生成|估计)，?/, ''))}</span></div>`; }
+  function aiPartner() { return ''; }
   function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
   function rid(prefix) { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
-  function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('show'), 2400); }
+  // .up: the review card's first-time guide is on screen; its text is where a toast would be, so the toast goes to the top
+  function toast(msg) { toastEl.textContent = msg; toastEl.classList.toggle('up', !!document.getElementById('zoneGuide')); toastEl.classList.add('show'); toast.at = Date.now(); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('show'), 2400); }
   // An AI request still running after 15 s (the AI busy, a queue at the gateway): a line under the button just pressed,
   // 「AI 还在听…」 for a recording, 「AI 还在想…」 otherwise, gone when the answer comes. Background fills (example
   // sentences while reviewing) have no button and show nothing. Buttons pressed by click, tap or keyboard alike.
@@ -43,20 +61,40 @@
     }, AI_WAIT_MS);
     return () => { clearTimeout(t); if (line) line.remove(); };
   }
+  // Each account's AI calls of the day (ai_quota.header, 语流 B7 #405): an AI answer says "<remaining>/<limit>/<level>".
+  // Once a day, when under a fifth is left (low) or the last one was just used (out), one line says so; 「我的 → 设置 →
+  // AI 用量」 has the rest. A refused call says its own words (the error), so nothing more then.
+  const AIQ = { told: '' };
+  function aiQuotaSeen(h, ok) {
+    const m = /^(\d*)\/(\d*)\/(ok|low|out)$/.exec(h || '');
+    if (!m || !ok || !m[2] || m[3] === 'ok') return;
+    const mark = new Date().toISOString().slice(0, 10) + ':' + m[3];  // the count's day starts at 00:00 UTC (08:00 Beijing)
+    let told = AIQ.told; try { told = localStorage.getItem('flow.aiQuotaTold') || told; } catch (e) { /* the memory copy */ }
+    if (told === mark) return;
+    AIQ.told = mark; try { localStorage.setItem('flow.aiQuotaTold', mark); } catch (e) { /* the memory copy */ }
+    setTimeout(() => toast(m[3] === 'out' ? `今天的 ${m[2]} 次 AI 用完了，北京时间早上 8 点重置；学材料、背单词和做题照常能用`
+      : `今天的 AI 还剩 ${m[1]} 次，北京时间早上 8 点重置`), 800);  // after the answer is on the page
+  }
   // One request to the server: an error becomes a message the page can show, and a session that ended asks to sign in
   // again (not for a preload: quiet). Returns the answer parsed (j) and as text (t, for the data layer to share).
   async function request(path, body, quiet) {
     const opt = { credentials: 'same-origin', headers: {} };
-    if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; if (S.csrf) opt.headers['X-CSRF-Token'] = S.csrf; opt.body = JSON.stringify(body); }
+    if (uiLang() === 'en') opt.headers['X-Flow-Lang'] = 'en';  // the server answers in English too (ui_lang.py)
+    // X-Requested-With: our own header (切换账号 needs it signed out too: another site's form cannot send it, account_switch.py)
+    if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.headers['X-Requested-With'] = 'flow'; if (S.csrf) opt.headers['X-CSRF-Token'] = S.csrf; opt.body = JSON.stringify(body); }
     let r;
     const waiting = aiWait(path, body);
     try { r = await fetch(path, opt); } catch (x) { waiting(); noteIssue('api', '网络连接失败', path.split('?')[0]); const e = new Error('网络连接失败，请检查网络'); e.network = true; throw e; }
     const t = await r.text().catch(() => '');
     waiting();
+    aiQuotaSeen(r.headers.get('X-Flow-AI-Quota'), r.ok);
     let j = {}; try { j = t ? JSON.parse(t) : {}; } catch (x) { /* not JSON: an error page */ }
     if (!r.ok) {
       if (r.status >= 500) noteIssue('api', `服务器返回 ${r.status}`, path.split('?')[0]);  // 4xx are answers (a wrong password …), not faults
-      const e = new Error(j.error || ('请求失败（' + r.status + '）')); e.status = r.status; e.field = j.field; e.code = j.code;
+      // No message of ours (an nginx page while the server restarts, a gateway timeout, an upload too large): plain words,
+      // no status code (UI audit 2026-11-25: 「请求失败（502）」 on every page during a release). The server's own messages stay.
+      const plain = r.status === 413 ? '内容太大，传不上去，换小一点的再试' : r.status >= 500 || r.status === 429 ? '服务暂时有点忙，请稍后重试' : '没有成功，请稍后重试';
+      const e = new Error(j.error || plain); e.status = r.status; e.field = j.field; e.code = j.code;
       // Signed out on the server (30 days away, a password change, 退出所有设备): say so and offer to sign in again.
       if (r.status === 401 && S.user && !quiet && !/^\/api\/(login|register|auth\/)/.test(path)) {
         S.user = null; S.csrf = ''; e.message = '登录已过期，请重新登录';
@@ -64,9 +102,83 @@
       }
       // under 14 without a guardian's agreement: the AI on the learner's own words waits for it (81-privacy.js)
       if (r.status === 403 && j.code === 'guardian' && !quiet) setTimeout(() => guardianSheet(), 0);
+      // 数据存放在香港 or 用户协议 not agreed on the server while this page thought they were (drawn from the copy kept on
+      // the phone, or withdrawn on another device; feedback #1, 2026-11-25: 单词 stuck on 「重试」): read the account again
+      // and let the router show the consent page (one line, 「同意，继续学习」, then 导出 / 注销 / 退出), once in a while
+      if (r.status === 403 && j.code === 'storage' && S.user && !quiet && Date.now() - (request.held || 0) > 3000) {
+        request.held = Date.now();
+        setTimeout(() => { dataForget(); S.home = null; route(); }, 0);
+      }
+      // the day's AI stop (ai_routes.day_full: 429 code ai_day_full, back at 08:00 Beijing): also what still works.
+      // AI voice says its own line (01-audio-offline.js).
+      if (j.code === 'ai_day_full' && !path.startsWith('/api/next/tts')) e.message = (j.error || '今天的 AI 用量已满，北京时间早上 8 点恢复。') + zhEn('学材料、背单词、复习和做题照常能用。', ' Texts, words, review and exercises still work.');
       throw e;
     }
     return { j, t };
+  }
+  // A streamed answer has no X-Flow-AI-Quota header: its result says how many are left (a number, null with no ceiling); the last
+  // one used says so, once a day, as aiQuotaSeen does
+  function aiQuotaLeft(n) {
+    if (n !== 0) return;
+    const mark = new Date().toISOString().slice(0, 10) + ':out';
+    let told = AIQ.told; try { told = localStorage.getItem('flow.aiQuotaTold') || told; } catch (e) { /* the memory copy */ }
+    if (told === mark) return;
+    AIQ.told = mark; try { localStorage.setItem('flow.aiQuotaTold', mark); } catch (e) { /* the memory copy */ }
+    setTimeout(() => toast('今天的 AI 次数用完了，北京时间早上 8 点重置；学材料、背单词和做题照常能用'), 800);
+  }
+  // A POST the server may answer as a stream of events (口语提速, 2026-12-09: /api/next/dialog on a scene, FLOW_DIALOG_STREAM):
+  // `event: heard|sentence|audio|result|error` + `data: {json}`, each call of on(name, data) as it arrives; resolves to the
+  // result's JSON ({result, remaining, request_id}, the same as api() gives). Where the browser cannot read a stream, the server
+  // answers with plain JSON (switch off or an old server), a stream breaks before its result, or the first answer is an error:
+  // the same request goes again as an ordinary one (same request_id: the server gives a kept answer again, no second charge).
+  const CAN_STREAM = typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined' && typeof fetch === 'function';
+  async function requestStream(path, body, on) {
+    if (!CAN_STREAM) return (await request(path, body)).j;
+    await DATA.ready;
+    const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'flow', Accept: 'text/event-stream' };
+    if (uiLang() === 'en') headers['X-Flow-Lang'] = 'en';
+    if (S.csrf) headers['X-CSRF-Token'] = S.csrf;
+    let r;
+    try { r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify(body) }); }
+    catch (x) { return (await request(path, body)).j; }
+    const type = r.headers.get('Content-Type') || '';
+    if (!r.ok) {
+      // an error comes as it does for request(): the server's own words, else plain ones; a sign-in that ended, a refused
+      // guardian or storage consent go the long way (request() has the sheets for them)
+      const t = await r.text().catch(() => ''); let j = {}; try { j = t ? JSON.parse(t) : {}; } catch (x) { /* not JSON */ }
+      if (r.status === 401 || (r.status === 403 && (j.code === 'guardian' || j.code === 'storage')) || j.code === 'ai_day_full') return (await request(path, body)).j;
+      if (r.status >= 500) noteIssue('api', `服务器返回 ${r.status}`, path.split('?')[0]);
+      const e = new Error(j.error || (r.status === 413 ? '内容太大，传不上去，换小一点的再试' : r.status >= 500 || r.status === 429 ? '服务暂时有点忙，请稍后重试' : '没有成功，请稍后重试'));
+      e.status = r.status; e.code = j.code; throw e;
+    }
+    if (!/text\/event-stream/.test(type) || !r.body) {
+      const t = await r.text().catch(() => ''); let j = null; try { j = JSON.parse(t); } catch (x) { /* not JSON */ }
+      if (j && j.result) { dataForget(); return j; }
+      return (await request(path, body)).j;
+    }
+    let result = null, failed = null;
+    try {
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      const take = chunk => {
+        let name = 'message', data = '';
+        chunk.split('\n').forEach(line => { if (line.startsWith('event:')) name = line.slice(6).trim(); else if (line.startsWith('data:')) data += line.slice(5).trim(); });
+        if (!data) return;
+        let d; try { d = JSON.parse(data); } catch (x) { return; }
+        if (name === 'result') result = d; else if (name === 'error') failed = d;
+        try { on(name, d); } catch (x) { /* the page must not stop the stream */ }
+      };
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (value) buf += dec.decode(value, { stream: !done });
+        let k;
+        while ((k = buf.indexOf('\n\n')) >= 0) { take(buf.slice(0, k)); buf = buf.slice(k + 2); }
+        if (done) { if (buf.trim()) take(buf); break; }
+      }
+    } catch (x) { /* broken: below */ }
+    if (result) { dataForget(); aiQuotaLeft(result.remaining); return result; }
+    if (failed) { const e = new Error(failed.error || '服务暂时有点忙，请稍后重试'); e.status = failed.status; throw e; }
+    return (await request(path, body)).j;
   }
   // Reading goes through the data layer (05-data.js: shared, kept a short while, preloaded). Sending waits until the
   // server has said who is signed in (the page may first be drawn from the copy kept on the phone), and empties the
@@ -90,17 +202,30 @@
   const skeleton = () => '<div class="skeleton" aria-hidden="true"><i class="t"></i><i class="s"></i><i class="b"></i><i></i><i></i><i class="s"></i></div>';
   const doneRing = '<svg class="done-ring" viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30"/><path d="M24 37l8 8 16-17"/></svg>';
   function level() { return (S.home && S.home.level) || (S.guest && S.guest.level) || 'B1'; }
+  // 路径 × 场景 第一期 (2026-12-01): on the 内测版 only (next_service.phase1, carried by the session); every part asks
+  // this, and off, every page is as before
+  function phase1On() { return !!(S.home && S.home.session && S.home.session.paths); }
+  // 雅思备考 (2026-12-08, ielts/split.md): its own switch, the same way (next_service.ielts); the IELTS speaking practice there
+  // already does not ask it
+  function ieltsOn() { return !!(S.home && S.home.session && S.home.session.ielts); }
   function hasProfile() { return S.user ? !!(S.home && S.home.profile) || !!(S.guest && S.guest.level) : !!(S.guest && S.guest.level); }
-  function guestQuery(first) {
+  // goal: 今日 also ranks a guest's texts by the main 学习目的 kept on the device (the server only ranks by it, stores nothing)
+  function guestQuery(first, goal) {
     if (S.user) return '';
     const g = S.guest || {};
-    return (first ? '?' : '&') + 'level=' + encodeURIComponent(g.level || 'B1') + (g.themes && g.themes.length ? '&themes=' + encodeURIComponent(g.themes.join(',')) : '');
+    return (first ? '?' : '&') + 'level=' + encodeURIComponent(g.level || 'B1') + (g.themes && g.themes.length ? '&themes=' + encodeURIComponent(g.themes.join(',')) : '')
+      + (goal && g.goal ? '&goal=' + encodeURIComponent(g.goal) : '');
   }
   function enter(el) { if (!el) return; el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
-  const ST_LABEL = { untouched: '还没接触', met: '读到过', used: '用出来过', watch: '需要留意', solid: '做题已验证' };  // next_service.STATUS_LABEL
+  const ST_LABEL = { untouched: '还没接触', met: '读到过', used: '用出来过', watch: '需要留意', tried: '做对过', solid: '做题已验证' };  // next_service.STATUS_LABEL
   function nodeChip(n) { const st = n.status || 'untouched'; return `<a class="node-chip st st-${esc(st)}" href="#/graph/${encodeURIComponent(n.id || n.node)}" title="${esc(ST_LABEL[st] || '')}" aria-label="${esc(n.title)}，${esc(ST_LABEL[st] || '')}">${esc(n.title)}</a>`; }
   // Input: coarse pointer = finger. Hover-only affordances and keyboard hints are adjusted for it.
   const TOUCH = matchMedia('(pointer: coarse)').matches;
+  // 平板 (an iPad either way up, a big Android tablet; not a phone held sideways, which is under 600 high, nor a computer):
+  // the review card takes the whole width, its left and right thirds answer to the screen's edges (60-review.js,
+  // 99-zz-tablet.css). TABLET_WIDE (sideways, or a 12.9" upright): the back in two columns. Asked again when they change.
+  const TABLET = matchMedia('(pointer: coarse) and (min-width: 700px) and (min-height: 600px)');
+  const TABLET_WIDE = matchMedia('(pointer: coarse) and (min-width: 960px) and (min-height: 600px)');
   const isTyping = e => !!(e && e.target && e.target.closest && e.target.closest('input:not([type=checkbox]):not([type=radio]),textarea,select,[contenteditable]'));
   const srEl = document.getElementById('sr');
   function announce(t) { if (!srEl || !t) return; srEl.textContent = ''; setTimeout(() => { srEl.textContent = t; }, 40); }
@@ -108,7 +233,7 @@
   function bringIntoView(el, smooth) {
     if (!el) return;
     const steps = view.querySelector('.steps');
-    const off = bar.offsetHeight + (steps && !steps.contains(el) ? steps.offsetHeight : 0) + 10;
+    const off = topBarH() + (steps && !steps.contains(el) ? steps.offsetHeight : 0) + 10;
     scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + scrollY - off), behavior: smooth === false || REDUCED ? 'auto' : 'smooth' });
   }
 

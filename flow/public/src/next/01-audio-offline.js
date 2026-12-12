@@ -2,6 +2,8 @@
   // WeChat's built-in browser (and some other in-app browsers) cannot use the browser voice, and plays sound only when it
   // starts inside a tap; the way out it offers is 「在浏览器打开」.
   const WECHAT = /MicroMessenger/i.test(navigator.userAgent);
+  // the voice a page falls back to: in a browser its own, in 语流's apps the system's (iOS, Android, desktop: B3, 2026-11-25)
+  const SYS_VOICE = () => (window.FlowApp ? '系统自带的声音' : '浏览器的声音');
   function noSound(what) { noteIssue('audio', what + (WECHAT ? '（微信）' : '')); toast(WECHAT ? `微信里${what}：点右上角「···」，选「在浏览器打开」就能听` : `这个浏览器${what}，换 Safari 或 Chrome 试试`); }
   const TTS = {
     ok: 'speechSynthesis' in window, rate: Number(load('flow-next-rate')) || 1, voice: null, token: 0,
@@ -20,22 +22,73 @@
     // by sentence rather than read by it. onword counts only where the browser voice reads. o: {pack, voice, title}.
     say(text, onend, onword, o) {
       if (SV.on() && text && text.length <= SV.MAX) { SV.say(text, onend, { ...(o || {}), onword }); return; }
-      this.browser(text, onend, onword);
+      this.browser(text, onend, onword, null, null, o && o.rate);
     },
-    browser(text, onend, onword) {
+    // A word on its own (and a card's example) is said at 1x: 语速 is for the whole text and 伴读 only (the owner,
+    // 2026-11-26: at 1.5x a tapped word came out fast too). o.rate does the same for the server voice and CLIP below.
+    word(text, onend) { this.say(text, onend, null, { rate: 1 }); },
+    // onfail: the sentence was not said (no voice, or iOS dropped it twice); without it, onend is called then, so whoever
+    // waits on the sentence goes on (a whole text pauses instead: LONG). onstart: the voice has begun this sentence.
+    browser(text, onend, onword, onfail, onstart, rate) {
       LONG.other();
-      if (!this.ok) { noSound('不能用电脑朗读的声音'); return; }
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text), uk = (S.voice || '').startsWith('uk');
-      u.lang = uk ? 'en-GB' : 'en-US'; u.rate = this.rate; const v = this.voice && this.accent === (uk ? 'uk' : 'us') ? this.voice : this.pick(); if (v) u.voice = v;
-      const t = ++this.token;
-      if (onword) u.onboundary = e => { if (t === this.token && e.name !== 'sentence') onword(e.charIndex); };
-      u.onend = () => { if (t === this.token && onend) onend(); };
-      // A browser with speechSynthesis but no voice to speak with (WeChat on Android) neither starts nor fails: after
-      // 2.5 s without a start, say so (and stop counting on it when it has no voices at all) instead of waiting in silence.
-      const watch = setTimeout(() => { if (t !== this.token) return; speechSynthesis.cancel(); if (!speechSynthesis.getVoices().length) this.ok = false; noSound('不能用电脑朗读的声音'); }, 2500);
-      u.onstart = () => clearTimeout(watch); u.onerror = () => clearTimeout(watch);
-      speechSynthesis.speak(u);
+      if (!this.ok) { noSound('不能用电脑朗读的声音'); if (onfail) onfail(); return; }
+      const t = ++this.token, busy = speechSynthesis.speaking || speechSynthesis.pending;
+      if (busy) speechSynthesis.cancel();
+      // iOS sometimes drops an utterance spoken right after cancel() (语流 07 on the iPhone 17e and iPad simulators,
+      // 2026-11-25): it ends at once without starting, or it never starts. So: cancel only what is speaking, speak a beat
+      // later when something was cancelled, and take an end without a start as a dropped sentence: try it once more,
+      // then give up (onfail) rather than count it as said (a whole text would race to its end and be marked heard).
+      let tries = 0;
+      const say = () => {
+        if (t !== this.token) return;
+        const u = new SpeechSynthesisUtterance(text), uk = (S.voice || '').startsWith('uk');
+        u.lang = uk ? 'en-GB' : 'en-US'; u.rate = rate || this.rate; const v = this.voice && this.accent === (uk ? 'uk' : 'us') ? this.voice : this.pick(); if (v) u.voice = v;
+        let started = false, ended = false, poll = 0, heard = 0, reach = -1;
+        const give = () => { ended = true; clearTimeout(watch); clearInterval(poll); if (t !== this.token) return; if (onfail) onfail(); else if (onend) onend(); };  // final: an end the cancel brings later is not counted
+        const again = () => { clearTimeout(watch); clearInterval(poll); if (t !== this.token) return; if (++tries < 2) setTimeout(say, 250); else give(); };
+        const done = () => { if (ended) return; ended = true; clearInterval(poll); if (t === this.token && onend) onend(); };
+        // Word boundaries say how far the voice really got (each word as it is said): kept whether or not words are lit
+        const words = [...text.matchAll(/\S+/g)], lastWord = words.length ? words[words.length - 1].index : 0;
+        u.onboundary = e => {
+          if (e.name === 'sentence') return;
+          heard = Date.now(); reach = Math.max(reach, e.charIndex);
+          if (onword && t === this.token) onword(e.charIndex);
+        };
+        u.onstart = () => {
+          started = true; clearTimeout(watch); if (t === this.token && onstart) onstart();
+          // Started, then never said it ended. Two kinds (语流 B5's runs, 2026-11-25), told apart by the word boundaries:
+          // - the voice went quiet without an end (speaking false): after half a second the sentence counts as said;
+          // - the voice says "speaking" on and on: with the words reported up to the last one and then nothing for a
+          //   moment, it was said (end not reported); stuck part-way (an iPad offline: two words, then nothing, the next
+          //   sentence pending for ever) it was not: stop it and let the text wait at that sentence, saying why.
+          //   A voice that reports no words at all is let go after the longest the sentence could take.
+          let quiet = 0;
+          const rate = this.rate || 1, t0 = Date.now(), lull = Math.max(2500, 2000 / rate);
+          const cap = t0 + Math.max(8000, words.length * 700 / rate + 3000);
+          poll = setInterval(() => {
+            if (t !== this.token || ended) { clearInterval(poll); return; }
+            if (!speechSynthesis.speaking && !speechSynthesis.pending) { if (++quiet >= 2) done(); return; }
+            quiet = 0;
+            const now = Date.now();
+            if (heard && reach >= lastWord && now - heard > 1500 / rate) { clearInterval(poll); speechSynthesis.cancel(); done(); return; }  // all said
+            if ((heard && reach < lastWord && now - heard > lull) || now > cap) { clearInterval(poll); speechSynthesis.cancel(); give(); }  // stuck
+          }, 250);
+        };
+        u.onend = () => { clearTimeout(watch); if (t !== this.token || ended) return; if (started) done(); else again(); };
+        u.onerror = e => { if (e && /interrupted|canceled/.test(e.error || '')) { clearTimeout(watch); clearInterval(poll); return; } if (!ended) again(); };  // ours: stopped, or a new sentence
+        // A browser with speechSynthesis but no voice to speak with (WeChat on Android) neither starts nor fails: after
+        // 2.5 s without a start, say so (and stop counting on it) instead of waiting in silence. One that has voices but
+        // did not start this time (an iPad offline, 语流 B5's run 2026-11-25) is no reason to send anyone to another
+        // browser: a whole text says why at its sentence (onfail), a single sentence asks for one more tap.
+        const watch = setTimeout(() => {
+          if (t !== this.token || started) return;
+          speechSynthesis.cancel();
+          if (!speechSynthesis.getVoices().length) { this.ok = false; noSound('不能用电脑朗读的声音'); } else if (!onfail) toast(`${SYS_VOICE()}这次没读出来，再点一次试试`);
+          give();
+        }, 2500);
+        try { speechSynthesis.speak(u); } catch (e) { again(); }  // refused outright: as a dropped sentence
+      };
+      if (busy) setTimeout(say, 60); else say();
     },
     stop() { this.token++; if (this.ok) speechSynthesis.cancel(); SV.note(''); if (SV.active) { SV.active = false; CLIP.stop(); } },
     can() { return this.ok || SV.on(); },  // some voice can say a sentence here
@@ -75,6 +128,13 @@
     url(text, o) {
       const k = this.key(text, o);
       if (this.urls.has(k)) return this.urls.get(k);
+      // No connection at all: the address kept on this device at once, or 'offline' at once, rather than a request that
+      // cannot go out (each sentence of a whole text waited 1–2 s under 「正在准备朗读第 N 句…」, B3's offline run 2026-11-26)
+      if (navigator.onLine === false) {
+        const old = this.kept()[this.hash(k)];
+        if (old) return Promise.resolve(old[0]);
+        return Promise.reject(Object.assign(new Error('离线中'), { code: 'offline' }));
+      }
       const p = (async () => {
         await DATA.ready;
         try {
@@ -85,6 +145,7 @@
           if (e.network && old) return old[0];
           const err = new Error(e.message); err.server = e.message;
           err.code = e.network ? (navigator.onLine === false ? 'offline' : 'net') : (e.code || (e.status >= 500 ? 'gateway' : 'other'));
+          // the day's AI stop (ai_day_full) is not switched off here: sentences made already still come from the server
           if (err.code === 'off' || err.code === 'cap') this.off = err.code;  // today's share used (or switched off): the browser voice from now on
           throw err;
         }
@@ -107,11 +168,15 @@
     why(e) {
       const code = (e && e.code) || 'other';
       this.lines = this.lines || {};
-      const line = this.lines[code] || { offline: '离线中，这句还没存到手机，先用浏览器的声音', net: '网络不好，这句先用浏览器的声音', slow: '自然人声这次生成得太慢，先用浏览器的声音',
-        guest: '登录后能听 AI 朗读（自然人声），现在先用浏览器的声音', off: 'AI 朗读（自然人声）暂时没开，先用浏览器的声音' }[code]
-        || (e && e.server) || 'AI 朗读（自然人声）这次没生成出来，先用浏览器的声音';
+      const v = SYS_VOICE();
+      const line = this.lines[code] || { offline: `离线中，这句还没存到本机，先用${v}`, net: `网络不好，这句先用${v}`, slow: `自然人声这次生成得太慢，先用${v}`,
+        guest: `登录后能听 AI 朗读（自然人声），现在先用${v}`, off: `AI 朗读（自然人声）暂时没开，先用${v}`,
+        ai_day_full: `今天的 AI 用量已满，北京时间早上 8 点恢复；新的句子先用${v}，已经生成过的照常放`,
+        ai_paused: `你的 AI 功能暂停中，新的句子先用${v}，已经生成过的照常放`,
+        guardian: `不满 14 岁：家长（或监护人）同意以后，你导入的文章才能用 AI 朗读，现在先用${v}` }[code]
+        || (e && e.server) || `AI 朗读（自然人声）这次没生成出来，先用${v}`;
       this.lines[code] = line;
-      if (!this.told.has(code)) { this.told.add(code); toast(line); noteIssue('audio', '服务器朗读退回浏览器声音', code); }
+      if (!this.told.has(code)) { this.told.add(code); toast(line); if (code !== 'guardian') noteIssue('audio', '服务器朗读退回浏览器声音', code); }  // waiting for a guardian's agreement is not a fault
       return line;
     },
     slow(p) { return Promise.race([p, new Promise((ok, no) => setTimeout(() => no(Object.assign(new Error('slow'), { code: 'slow' })), this.SLOW))]); },
@@ -121,6 +186,14 @@
       if (!text) { if (el) el.hidden = true; return; }
       if (!el) { el = document.createElement('div'); el.id = 'svWait'; el.className = 'sv-wait'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
       el.textContent = text; el.hidden = false;
+    },
+    // A sentence the server has already made (口语提速: the dialog stream gives its address): played the way say() plays it
+    playUrl(u, text, onend, o) {
+      o = o || {};
+      const t = ++TTS.token; if (TTS.ok) speechSynthesis.cancel();
+      this.note(''); if (o.onstart) o.onstart();
+      CLIP.play(u, 0, 1e6, text, () => { this.active = false; if (onend) onend(); }, null, { url: u, from: 0, to: Infinity, title: o.title ? zhEn(o.title) : zhEn('语流', 'Flow'), rate: o.rate });
+      this.active = true; TTS.token = t;
     },
     async say(text, onend, o) {
       o = o || {};
@@ -132,8 +205,9 @@
       clearTimeout(late);
       if (t !== TTS.token) return;  // stopped, or something else spoke, while the sentence was being made
       this.note('');
-      if (!u) { this.why(err); TTS.browser(text, onend, o.onword); return; }
-      CLIP.play(u, 0, 1e6, text, () => { this.active = false; if (onend) onend(); }, null, { url: u, from: 0, to: Infinity, title: o.title || '语流' });
+      if (!u) { this.why(err); TTS.browser(text, onend, o.onword, null, null, o.rate); return; }
+      if (o.onstart) o.onstart();  // 口语等待 (46-speak.js): the moment the voice begins
+      CLIP.play(u, 0, 1e6, text, () => { this.active = false; if (onend) onend(); }, null, { url: u, from: 0, to: Infinity, title: o.title ? zhEn(o.title) : zhEn('语流', 'Flow'), rate: o.rate });  // the lock screen: in the page's language
       this.active = true; TTS.token = t;  // CLIP.play stops the browser voice (a new token); keep this one current
     },
   };
@@ -141,7 +215,7 @@
   function wordSpans(sentence, cls, extra) {
     let html = '', off = 0;
     sentence.split(/([A-Za-z]+(?:'[A-Za-z]+)?)/).forEach((part, k) => {
-      if (k % 2 === 0) html += esc(part);
+      if (k % 2 === 0) html += esc(part).replace(/\n/g, '<br>');  // a line break the text keeps (an email's 「Hi …,」 line)
       else html += `<span class="${cls(part)}" data-c="${off}" data-w="${esc(part)}"${extra || ''}>${esc(part)}</span>`;
       off += part.length;
     });
@@ -200,32 +274,61 @@
   }
   // Both lines failed (or there is only one): nothing more to try for this file.
   const mediaGaveUp = a => !a.dataset.alt || a.dataset.line === 'alt';
+  // Recordings and word sounds are AAC (.mp4, .m4a, .aac). A device that cannot decode it (a Linux desktop without its
+  // codec, 语流 C3, 2026-11-25) has them read sentence by sentence in AI 朗读 instead, and is told why once, rather than
+  // 「音频暂时没加载出来，稍后再点一次」 for a file that can never play there.
+  // Only the question with the codec tells: a browser answers 「audio/mp4」 from the container alone (WebKitGTK says
+  // 'maybe' with just GStreamer's mp4 demuxer and no AAC decoder, C3), so that one says nothing.
+  let AAC = (() => {
+    try { return document.createElement('audio').canPlayType('audio/mp4; codecs="mp4a.40.2"') !== ''; }
+    catch (e) { return true; }
+  })();
+  let aacTold = false;
+  function noAac() {
+    if (aacTold) return; aacTold = true;
+    noteIssue('audio', '这台设备放不了 AAC 录音', '');
+    toast(SV.on() ? '这台设备放不了录音的格式，改用 AI 朗读一句一句读' : '这台设备放不了录音的格式，先用浏览器的声音读');
+  }
 
   /* ---------- narration: pre-generated Kokoro audio + timings (sentence exact, words estimated) ---------- */
   const NAR = {
-    audio: new Audio(), meta: null, key: '', raf: 0, stopAt: null, onTick: null, onEnd: null,
-    async load(id, voice, version) {
-      const key = voice + '/' + id + '@' + version;
+    audio: new Audio(), meta: null, key: '', raf: 0, stopAt: null, onTick: null, onEnd: null, aac: AAC, speed: 1,
+    // speed 0.75 or 0.6: the slower reading of the same text, in the voice's own recording (内测版: /audio/s075/…, s060/…)
+    // and played at 1×; 1 (the default): the normal recording
+    eff() { return this.speed !== 1 ? 1 : TTS.rate; },  // the rate the player applies
+    async load(id, voice, version, speed) {
+      const sp = speed === 0.75 || speed === 0.6 ? speed : 1, pre = sp === 1 ? '' : sp === 0.75 ? '/s075' : '/s060';
+      if (!AAC) { noAac(); return false; }  // as a text without a recording: sentence by sentence
+      const key = voice + '/' + id + '@' + version + (sp === 1 ? '' : '@' + sp);
       if (this.key === key && this.meta) return true;
+      const was = { meta: this.meta, key: this.key, speed: this.speed };
       this.stop(); this.meta = null; this.key = '';
       try {
-        this.meta = await mediaJSON(`/audio/${voice}/${encodeURIComponent(id)}.json?v=${version}`); this.key = key;
-        const net = this.net = `/audio/${voice}/${encodeURIComponent(id)}.mp4?v=${version}`;
+        this.meta = await mediaJSON(`/audio${pre}/${voice}/${encodeURIComponent(id)}.json?v=${version}`); this.key = key; this.speed = sp;
+        const net = this.net = `/audio${pre}/${voice}/${encodeURIComponent(id)}.mp4?v=${version}`;
         mediaSrc(this.audio, net);  // the copy in memory, when it was preloaded
         PRELOAD.warm(net).then(b => { if (b && this.net === net && this.audio.paused && this.audio.getAttribute('src') === net) this.audio.src = b; });
         return true;
-      } catch (e) { return false; }
+      } catch (e) { this.meta = was.meta; this.key = was.key; this.speed = was.speed; return false; }  // the recording before stays, with its timing
     },
     play(from, to, onTick, onEnd) {
+      if (!AAC) { this.onEnd = onEnd; this.noFormat(); return; }  // found out before (the file would not decode): no try
       LONG.other();
       this.stopLoop(); this.stopAt = to; this.onTick = onTick; this.onEnd = onEnd; this.paused = false;
       const a = this.audio, asked = a.src;
       this.name();
-      claim(a); a.playbackRate = TTS.rate; a.preservesPitch = true; a.dataset.want = '1'; a._from = from;
+      claim(a); keepPitch(a, this.eff()); a.dataset.want = '1'; a._from = from;
       try { a.currentTime = from; } catch (e) { /* not seekable yet */ }
       // Refused (WeChat: not inside a tap): say how to hear it. A file that fails is tried on the other line first
       // (mediaSwap changes the source, and that play() is the one that counts); only when none is left, give up.
-      a.play().catch(e => { if (e && e.name === 'NotAllowedError') { noSound('没有放出声音'); this.finish(); } else if (a.src === asked && mediaGaveUp(a)) this.gaveUp(); });
+      // A source that cannot be played (NotSupportedError) is left to the 'error' listener: it tells a missing file from
+      // one this device cannot decode (noFormat) before saying anything.
+      a.play().catch(e => {
+        if (e && e.name === 'NotAllowedError') { noSound('没有放出声音'); this.finish(); return; }
+        if (a.src !== asked || !mediaGaveUp(a)) return;
+        if (e && e.name === 'NotSupportedError' && !a.error) return;  // the 'error' listener comes next and decides
+        this.failed();
+      });
       const loop = () => {
         const t = this.audio.currentTime;
         if (this.onTick) this.onTick(t);
@@ -239,9 +342,13 @@
     name() {
       const id = (this.key.split('/')[1] || '').split('@')[0]; let m = null;
       try { m = MAT[id]; } catch (e) { /* the study page's cache (20-study.js) */ }
-      MS.claim('nar', '语流 · ' + ((m && m.title) || '朗读'), {
+      // 上一句 / 下一句 on the lock screen and a headset: a recording read straight through moves itself; read sentence by
+      // sentence (单句循环, 每句 N 遍, a pause after each) the whole text moves
+      const through = this.stopAt == null, bySentence = !through && LONG.self && LONG.r && LONG.r.nm;
+      MS.claim('nar', zhEn('语流 · ' + ((m && m.title) || '朗读')), {
         play: () => this.resume(), pause: () => this.audio.pause(), stop: () => { this.stop(); MINI.end(); },
-        previoustrack: this.stopAt == null ? () => this.step(-1) : null, nexttrack: this.stopAt == null ? () => this.step(1) : null });
+        previoustrack: through ? () => this.step(-1) : bySentence ? () => LONG.step(this.audio.currentTime - this.audio._from > 1.5 ? 0 : -1) : null,
+        nexttrack: through ? () => this.step(1) : bySentence ? () => LONG.step(1) : null });
     },
     resume() { if (this.audio.dataset.want === '1') this.audio.play().catch(() => {}); },
     // previous / next sentence of a whole text (the page follows: onTick lights the sentence playing)
@@ -254,6 +361,21 @@
       try { this.audio.currentTime = ss[j].s; } catch (e) { /* not seekable yet */ }
     },
     gaveUp() { if (!this.raf && !this.onEnd) return; noteIssue('audio', '全文录音没加载出来', this.net ? this.net.split('?')[0] : ''); toast('音频暂时没加载出来，稍后再点一次'); this.finish(); },
+    // Both lines failed: a file this device cannot decode (「not supported」 with the file there: noFormat), or one that
+    // did not come (gaveUp). 「not supported」 is also what a missing file says, so the server is asked first.
+    failed() {
+      const e = this.audio.error, net = this.net;
+      if (e && e.code === 4 && net && AAC) { fetch(net, { method: 'HEAD', credentials: 'same-origin' }).then(r => (r.ok ? this.noFormat() : this.gaveUp()), () => this.gaveUp()); return; }
+      this.gaveUp();
+    },
+    // The file came (the server has it) and still would not play: this device cannot decode it, whatever canPlayType
+    // said. From now on as with no AAC (NAR.load says no recording), and a whole text playing goes on sentence by sentence.
+    noFormat() {
+      AAC = false; this.aac = false; noAac();
+      const r = LONG.r;
+      if (r && r.nm && this.onEnd) { this.stopLoop(); this.audio.dataset.want = ''; this.onEnd = null; this.onTick = null; r.nm = null; r.cont = false; r.at = null; LONG.go(); return; }
+      this.finish();
+    },
     stopLoop() { cancelAnimationFrame(this.raf); this.raf = 0; },
     stop() { this.stopLoop(); this.audio.dataset.want = ''; this.paused = false; MS.release('nar'); this.onEnd = null; this.onTick = null; try { this.audio.pause(); } catch (e) { /* ignore */ } },
     // -> [sentence index, char offset of the current word] at time t
@@ -265,7 +387,7 @@
       return [si, wc];
     },
   };
-  NAR.audio.addEventListener('error', () => { if (mediaGaveUp(NAR.audio)) NAR.gaveUp(); });
+  NAR.audio.addEventListener('error', () => { if (mediaGaveUp(NAR.audio)) NAR.failed(); });
   // Paused by something other than the page (a call, the lock screen, another app's sound): the page says so (MINI:
   // 已暂停 and 继续) instead of showing it still playing; playing again (继续, the lock screen) takes it back.
   NAR.audio.addEventListener('pause', () => {
@@ -290,6 +412,8 @@
     owner: null, ACTIONS: ['play', 'pause', 'stop', 'previoustrack', 'nexttrack'],
     claim(owner, title, handlers) {
       this.owner = owner; const ms = navigator.mediaSession; if (!ms) return;
+      // 「AI 朗读」 on the lock screen, the notification shade and a desktop's media controls too (they draw from this, not
+      // the page; 《标识办法》): every voice 语流 plays is synthesized (Kokoro, CosyVoice). The same as the desktop app's #199
       try { ms.metadata = window.MediaMetadata ? new MediaMetadata({ title, artist: '语流 Flow' }) : null; } catch (e) { /* ignore */ }
       this.ACTIONS.forEach(k => { try { ms.setActionHandler(k, (handlers && handlers[k]) || null); } catch (e) { /* not supported */ } });
       this.state('playing');
@@ -386,14 +510,16 @@
     // cannot (the caller then plays it the old way). False at once when this player is not to be used here.
     // own: a second slot that does not stop the first (the learner's recording after the original).
     play(url, from, to, rate, onend, onfail, title, own, cut) {
-      if (!this.usable()) return false;
+      // 语速 other than 1×: not here. A buffer source's playbackRate moves the pitch with the speed (a slowed voice came
+      // out low and muffled, the user 2026-12-01); the <audio> path keeps the pitch
+      if (!this.usable() || (rate && rate !== 1)) return false;
       if (this.session('playback') !== 'playback') { this.off = true; return false; }  // refused: the ringer switch would mute it
       const c = this.context(); if (!c) return false;
       if (!own) this.stop();
       const t = own ? 0 : ++this.token;
       clearTimeout(this.idle);
       if (c.state !== 'running') c.resume().catch(() => {});
-      MS.claim('short', title || '语流', { pause: () => this.halt(), stop: () => this.halt() });
+      MS.claim('short', zhEn(title || '语流'), { pause: () => this.halt(), stop: () => this.halt() });
       this.buffer(url).then(buf => {
         if (!own && t !== this.token) return;
         const s = c.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate || 1; s.connect(c.destination);
@@ -436,26 +562,27 @@
     // later, when the file has loaded. A new file plays muted until it has jumped to the clip.
     // text: said by the browser voice if neither line can play the clip.
     // to: Infinity plays a file to its end (a word clip). fallback: [src, from, to] played instead if src fails.
-    // wa: {url, from, to, title}: what AUDIO plays instead, where it is used.
+    // wa: {url, from, to, title}: what AUDIO plays instead, where it is used (no url: the <audio> only).
+    // wa.rate: 1 for a word or an example (TTS.word); left out, a sentence of the whole text follows 语速
     // wa.cut: called instead of onend when a call (or the page hidden) cuts the sound off: a whole text pauses there
     play(src, from, to, text, onend, fallback, wa) {
       LONG.other();
       NAR.stop(); TTS.stop(); this.stop();
-      const want = this.want = { from, to, text, onend, fallback, title: wa && wa.title, cut: wa && wa.cut };
-      if (wa && AUDIO.play(wa.url, wa.from, wa.to, TTS.rate, () => { if (this.want === want) { this.want = null; if (onend) onend(); } },
+      const want = this.want = { from, to, text, onend, fallback, title: wa && wa.title, cut: wa && wa.cut, rate: (wa && wa.rate) || TTS.rate };
+      if (wa && wa.url && AUDIO.play(wa.url, wa.from, wa.to, want.rate, () => { if (this.want === want) { this.want = null; if (onend) onend(); } },
         () => { if (this.want === want) this.element(src, from, to, text, onend, fallback, want); }, wa.title, false,
         wa.cut && (() => { if (this.want === want) { this.want = null; wa.cut(); } }))) { want.wa = true; return; }
       this.element(src, from, to, text, onend, fallback, want);
     },
     element(src, from, to, text, onend, fallback, want) {
-      const a = this.audio;
+      const a = this.audio; want.src = src;  // what was asked for: the error below says why a word was not heard
       const loop = () => {
         if (this.want !== want) return;
         if (a.currentTime >= to || a.ended) { a.pause(); this.want = null; if (to === Infinity && WORD_CLIPS) { this.letGo(); MS.release('short'); } if (onend) onend(); return; }
         this.raf = requestAnimationFrame(loop);
       };
       const refused = e => { if (this.want === want && e && e.name === 'NotAllowedError') noSound('没有放出声音'); };
-      claim(a); a.playbackRate = TTS.rate; a.dataset.want = '1'; a._from = from;
+      claim(a); keepPitch(a, want.rate || TTS.rate); a.dataset.want = '1'; a._from = from;
       // a word longer than 0.95 s still shows in the Dynamic Island: named, not an address (metadata changes nothing else)
       if (WORD_CLIPS && want.title) MS.claim('short', want.title, { pause: () => this.stop(), stop: () => this.stop() });
       if (a.dataset.src === src && a.readyState >= 1) {
@@ -463,7 +590,7 @@
         a.muted = false; a.play().catch(refused); this.raf = requestAnimationFrame(loop); return;
       }
       mediaSrc(a, src);
-      if (!from && to === Infinity) { a.muted = false; a.play().catch(refused); this.raf = requestAnimationFrame(loop); return; }  // from its start: no jump to wait for
+      if (!from && to >= 1e6) { a.muted = false; a.play().catch(refused); this.raf = requestAnimationFrame(loop); return; }  // from its start: no jump to wait for
       a.muted = true;
       a.addEventListener('loadedmetadata', () => { if (this.want === want) { try { a.currentTime = from; } catch (e) { /* ignore */ } } }, { once: true });
       a.addEventListener('seeked', () => { if (this.want !== want) return; a.muted = false; this.raf = requestAnimationFrame(loop); }, { once: true });
@@ -473,10 +600,10 @@
     // c: {text, audio: {us: [sprite, start, end], uk: [...]}}; falls back to the browser voice
     word(c) {
       const au = c.audio || {}, ac = au[this.accent()] ? this.accent() : au.us ? 'us' : au.uk ? 'uk' : null;
-      if (!ac) { TTS.say(c.text); return; }
+      if (!ac || !AAC) { if (ac) noAac(); TTS.word(c.text); return; }  // no recording, or none this device can play
       const w = au[ac], sprite = `/audio/words/${ac}/${w[0]}.mp4`, clip = this.wordSrc(c);
-      if (WORD_CLIPS) this.play(clip, 0, Infinity, c.text, null, [sprite, w[1], w[2]], { url: clip, from: clipLead() - 0.02, to: clipLead() + w[2] - w[1] + 0.04, title: '语流 · 单词' });
-      else this.play(sprite, w[1], w[2], c.text);
+      if (WORD_CLIPS) this.play(clip, 0, Infinity, c.text, null, [sprite, w[1], w[2]], { url: clip, from: clipLead() - 0.02, to: clipLead() + w[2] - w[1] + 0.04, title: zhEn('语流 · 单词', 'Flow · Words'), rate: 1 });
+      else this.play(sprite, w[1], w[2], c.text, null, null, { rate: 1 });
     },
     // the file word(c) plays: the word's own clip on an iPhone or iPad, its sprite elsewhere (prefetched by the review)
     wordSrc(c) {
@@ -487,20 +614,20 @@
     },
     // ex: {pack, i, text, audio: narration version or 0}; onend when it has been said (对比回放 plays the recording then)
     async sentence(ex, onend) {
-      if (!ex.audio) { TTS.say(ex.text, onend); return; }
+      if (!ex.audio || !AAC) { if (ex.audio) noAac(); TTS.word(ex.text, onend); return; }
       const key = S.voice + '/' + ex.pack;
       try {
         if (!this.metas[key]) this.metas[key] = await mediaJSON(`/audio/${S.voice}/${encodeURIComponent(ex.pack)}.json?v=${ex.audio}`);
         const s = this.metas[key].sentences[ex.i]; if (!s) throw new Error('no sentence');
         const base = `/audio/${S.voice}/${encodeURIComponent(ex.pack)}`, e = s.e + 0.05, cut = `${base}.aac?v=${ex.audio}&s=${s.s}&e=${e}&l=${clipLead()}`;
-        const wa = { url: cut, from: clipLead() - 0.02, to: clipLead() + e - s.s + 0.02, title: '语流 · 例句' };
+        const wa = { url: cut, from: clipLead() - 0.02, to: clipLead() + e - s.s + 0.02, title: zhEn('语流 · 例句', 'Flow · Example'), rate: 1 };
         if (WORD_CLIPS) this.play(cut, 0, Infinity, ex.text, onend, [`${base}.mp4?v=${ex.audio}`, s.s, e], wa);
-        else this.play(`${base}.mp4?v=${ex.audio}`, s.s, e, ex.text, onend);
-      } catch (e) { TTS.say(ex.text, onend); }
+        else this.play(`${base}.mp4?v=${ex.audio}`, s.s, e, ex.text, onend, null, { rate: 1 });
+      } catch (e) { TTS.word(ex.text, onend); }
     },
     // the learner's own recording (a blob: URL), after or beside the original: it does not stop what plays
     mine(url, onend) {
-      if (AUDIO.play(url, 0, Infinity, 1, onend, () => this.mineElement(url, onend), '语流 · 我的录音', true)) return;
+      if (AUDIO.play(url, 0, Infinity, 1, onend, () => this.mineElement(url, onend), zhEn('语流 · 我的录音', 'Flow · My recording'), true)) return;
       this.mineElement(url, onend);
     },
     mineElement(url, onend) { const a = new Audio(url); if (onend) a.onended = () => onend(); a.play().catch(() => { if (onend) onend(); }); },
@@ -513,7 +640,16 @@
   CLIP.audio.addEventListener('error', () => {
     const w = CLIP.want; if (!w || !mediaGaveUp(CLIP.audio)) return;
     if (w.fallback) { const n = CLIP.want = { ...w, fallback: null }; CLIP.element(w.fallback[0], w.fallback[1], w.fallback[2], w.text, w.onend, null, n); return; }  // no clip from the server: the sprite, as before (once)
-    CLIP.stop(); if (w.text) TTS.browser(w.text, w.onend);  // not TTS.say: that may be this player again (the server voice); onend still runs (对比回放 plays the recording then)
+    CLIP.stop();
+    if (!w.text) return;
+    // the clip and the sprite both failed: say why before the browser's voice (audio-inventory.md, 语流 9: never a
+    // silent switch to a machine voice); a word has its own two lines, apart from a sentence's (SV.why: once per reason).
+    // No browser voice either (WeChat): TTS.browser says how to hear it instead, and nothing is said about a voice.
+    const off = navigator.onLine === false;
+    if (TTS.ok) SV.why(/\/audio\/words\//.test(w.src || '')
+      ? { code: off ? 'word_offline' : 'word_net', server: off ? `离线中，这个词的读音还没存到本机，先用${SYS_VOICE()}` : `网络不好，这个词的读音没加载出来，先用${SYS_VOICE()}` }
+      : { code: off ? 'offline' : 'net' });
+    TTS.browser(w.text, w.onend);  // not TTS.say: that may be this player again (the server voice); onend still runs (对比回放 plays the recording then)
   });
   /* ---------- preloading: the recording likely to be played next is fetched while the page is open ---------- */
   // iPhones and WeChat's browser download a recording only when it is played: on a phone network that is a second or
@@ -521,8 +657,10 @@
   // in memory as a blob: URL, so a tap plays at once. Not with Save-Data or on 2G; at most 8 recordings are kept.
   // (Word sounds are not preloaded: a word's file holds about 100 words, and the player fetches only that word's bytes.)
   const PRELOAD = {
-    done: new Map(), going: new Map(),
-    frugal() { const c = navigator.connection; return !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))); },
+    done: new Map(), going: new Map(), app: false,
+    // Save-Data, 2G, or 语流's iOS app saving power (低电量模式, iOS 27 asking apps to do less: FlowApp 'frugal', C1):
+    // nothing fetched ahead (today's texts kept offline, the next material, its recording, the next sentences)
+    frugal() { const c = navigator.connection; return this.app || !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))); },
     url(u) { return this.done.get(u) || u; },
     warm(u) {
       if (!u) return Promise.resolve(null);
@@ -541,6 +679,11 @@
       this.going.set(u, p); return p;
     },
   };
+  if (window.FlowApp && FlowApp.has && FlowApp.has('frugal')) {
+    const take = d => { PRELOAD.app = !!(d && d.on); };
+    Promise.resolve(FlowApp.call('app.frugal')).then(take, () => {});
+    if (FlowApp.on) FlowApp.on('frugal', take);
+  }
   // From 今日: the material most likely opened next, and its recording, so the study page opens and plays without a wait.
   async function preloadMaterial(id) {
     if (!id || MAT[id] || PRELOAD.frugal()) return;
@@ -563,6 +706,9 @@
       return URL.createObjectURL(new Blob([u], { type: 'audio/wav' })); } catch (e) { return ''; }
   })();
   function claim(a) { a._uses = (a._uses || 0) + 1; a.muted = false; }
+  // an <audio> at the speed asked, its pitch kept (older iPhones: the prefixed name). defaultPlaybackRate too: loading a
+  // new file puts playbackRate back to it
+  function keepPitch(a, rate) { a.preservesPitch = true; a.webkitPreservesPitch = true; a.defaultPlaybackRate = rate; a.playbackRate = rate; }
   function unlockAudio() {
     ['touchend', 'click', 'keydown'].forEach(t => window.removeEventListener(t, unlockAudio, true));
     AUDIO.wake();
@@ -588,35 +734,94 @@
   // A whole text (LONG): 暂停 / 继续, and ✕ to close it (where it was is kept). A sentence repeating: 停止. Paused from
   // outside the page (a call, the lock screen): 已暂停, and the button says 继续.
   const pauseIcon = size => `<svg width="${size || 18}" height="${size || 18}" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.2"/></svg>`;
+  const stepIcon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const STEP_ICON = {
+    prev: stepIcon('<path d="M6 5v14M19 5l-10 7 10 7z"/>'), next: stepIcon('<path d="M18 5v14M5 5l10 7-10 7z"/>'),
+    loop: stepIcon('<path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/>'), x: stepIcon('<path d="M6 6l12 12M18 6L6 18"/>'),
+  };
   const MINI = {
-    el: null, h: null, label: '', resumeFn: null,
+    el: null, h: null, label: '', resumeFn: null, dk: null,
+    box() {
+      if (!this.el) { this.el = document.createElement('div'); this.el.className = 'mini-player'; this.el.setAttribute('role', 'region'); this.el.setAttribute('aria-label', '播放控制'); document.body.appendChild(this.el); }
+      this.el.classList.toggle('docked', !!this.dk); this.el.classList.toggle('two', !!this.dk); document.body.classList.toggle('docked', !!this.dk);
+      return this.el;
+    },
+    // 精听 (the user's pick of 语流 B9's design, 2026-11-25): with nothing playing the bar stays above the tabs with the
+    // page's start button (#playAll, 「播放全文」 or 「从第 N 句继续」), 「AI 合成」 and the speed; playing, it is the usual
+    // player, its 暂停 / 继续 still #playAll for that text. dk: {key, ai, paint(), play(), rate()}. Other pages: only while playing.
+    dock(dk) { this.dk = dk; if (!this.h) this.idle(); else this.box(); NATIVE.adopt(); },  // the app playing this text: taken back
+    undock() { this.dk = null; document.body.classList.remove('docked'); if (this.el) this.el.classList.remove('docked', 'two'); if (!this.h) this.hide(); },
+    // 👁 (盲听) by the speed while nothing plays (B9's r36 audit F1: it had a row of its own above the sentences)
+    eye() { const on = !!(this.dk && this.dk.blind && this.dk.blind.on()); return `<button type="button" class="eye${on ? ' on' : ''}" id="blind" aria-pressed="${on}" title="盲听：先只听不看" aria-label="盲听">${ICON.eye}</button>`; },
+    // 精听's bar, two rows, the same places playing or not (the user's pick, 2026-12-01): where it is, 「AI 合成」 and ✕ /
+    // a line to drag, sentence by sentence / 1×, 上一句, the big play button, 下一句, 单句循环, 👁. dk.steps: {n, prev(),
+    // next(), seek(i), drag(i), loop()}
+    frame(playing) {
+      const dk = this.dk, b = (cls, id, label, inner) => `<button type="button" class="${cls}"${id ? ` id="${id}"` : ''} aria-label="${label}" title="${label}">${inner}</button>`;
+      return `<div class="mp-top"><span class="pos${playing ? ' lbl' : ''}"></span><span class="one" hidden>单句循环</span>${aiVoiceNote('AI 合成', 'span')}`
+        + (playing ? b('stop close', '', '关闭播放（记住读到哪里）', STEP_ICON.x) : '') + '</div>'
+        + `<input type="range" class="mp-seek" min="0" max="${Math.max(0, dk.steps.n - 1)}" step="1" value="0" aria-label="播放进度（按句）">`
+        + '<div class="mp-row"><button type="button" class="speed-set" aria-label="播放设置：语速、每句几遍、句后停顿"></button>'
+        + b('step', 'mpPrev', '上一句', STEP_ICON.prev) + '<button type="button" class="toggle" id="playAll"></button>' + b('step', 'mpNext', '下一句', STEP_ICON.next)
+        + b('step one-loop', 'mpLoop', '单句循环', STEP_ICON.loop) + (dk.blind ? this.eye() : '') + '</div>';
+    },
+    wire(el) {
+      const dk = this.dk, st = dk.steps, q = s => el.querySelector(s), r = q('.mp-seek');
+      q('.speed-set').onclick = () => dk.rate();
+      q('#mpPrev').onclick = () => st.prev(); q('#mpNext').onclick = () => st.next(); q('#mpLoop').onclick = () => st.loop();
+      r.oninput = () => { r.dataset.drag = '1'; st.drag(Number(r.value)); };
+      r.onchange = () => { delete r.dataset.drag; st.seek(Number(r.value)); };
+      if (dk.blind) q('#blind').onclick = () => dk.blind.toggle();
+    },
+    idle() {
+      const dk = this.dk, el = this.box();
+      el.innerHTML = this.frame(false);
+      el.querySelector('#playAll').onclick = () => dk.play();
+      this.wire(el);
+      el.classList.remove('paused'); el.classList.add('idle'); el.hidden = false; document.body.classList.add('playing');
+      this.ai(typeof dk.ai === 'function' ? dk.ai() : !!dk.ai);
+      dk.paint();
+    },
     show(label, h) {
       if (typeof h === 'function') h = { stop: h };
       this.h = h; this.label = label; this.resumeFn = null;
-      if (!this.el) { this.el = document.createElement('div'); this.el.className = 'mini-player'; this.el.setAttribute('role', 'region'); this.el.setAttribute('aria-label', '播放控制'); document.body.appendChild(this.el); }
-      this.el.innerHTML = `<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl"></span>`
+      const el = this.box(), mine = !!(this.dk && h.key && h.key === this.dk.key), again = !!(this.dk && h.repeat);  // again: 精听's one sentence repeating
+      el.classList.toggle('two', !!this.dk && (mine || again));
+      el.innerHTML = (mine && h.toggle) || again ? this.frame(true) : `<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="lbl"></span>${aiVoiceNote('AI 合成', 'span')}`
         + (h.toggle ? `<button type="button" class="toggle"></button><button type="button" class="stop close" aria-label="关闭播放（记住读到哪里）">✕</button>`
           : `<button type="button" class="stop">${playIcon(true, 15)}<span>停止</span></button>`);
-      this.el.querySelector('.lbl').textContent = label;
-      this.el.querySelector('.stop').onclick = () => { const st = this.h && this.h.stop; this.hide(); if (st) st(); };
-      if (h.toggle) this.el.querySelector('.toggle').onclick = () => this.h.toggle();
-      this.el.classList.remove('paused'); this.el.hidden = false; document.body.classList.add('playing');
+      el.querySelector('.lbl').textContent = label;
+      el.querySelector('.stop').onclick = () => { const st = this.h && this.h.stop; this.hide(); if (st) st(); };
+      if (h.toggle) el.querySelector('.toggle').onclick = () => this.h.toggle();
+      if (again) el.querySelector('#playAll').onclick = () => el.querySelector('.stop').click();
+      if ((mine && h.toggle) || again) this.wire(el);
+      el.classList.remove('paused', 'idle'); el.hidden = false; document.body.classList.add('playing');
+      this.ai(h.ai !== false);
       this.paint();
+      if (mine || again) this.dk.paint();
     },
     paint() {
-      if (!this.el || this.el.hidden) return;
-      const on = this.el.classList.contains('paused'), t = this.el.querySelector('.toggle');
-      this.el.querySelector('.lbl').textContent = on ? '已暂停' : this.label;
+      if (!this.el || this.el.hidden || !this.h) return;
+      const on = this.el.classList.contains('paused'), t = this.el.querySelector('.toggle'), lbl = this.el.querySelector('.lbl'), text = on ? '已暂停' : this.label;
+      lbl.textContent = text;
+      if (t && this.h.repeat) { t.innerHTML = `${playIcon(true, 15)}<span>停止</span>`; t.classList.remove('resume'); t.setAttribute('aria-label', '停止'); return; }
       if (t) { t.innerHTML = on ? `${playIcon(false, 15)}<span>继续</span>` : `${pauseIcon(15)}<span>暂停</span>`; t.classList.toggle('resume', on); t.setAttribute('aria-label', on ? '继续' : '暂停'); }
       let b = this.el.querySelector('.resume:not(.toggle)');
       if (!t && on && !b) { b = document.createElement('button'); b.type = 'button'; b.className = 'resume'; b.innerHTML = `${playIcon(false, 15)}<span>继续</span>`; this.el.insertBefore(b, this.el.querySelector('.stop')); }
       if (b) { if (!t && on) b.onclick = () => { if (this.resumeFn) this.resumeFn(); }; else b.remove(); }
     },
     update(label) { this.label = label; this.paint(); },
-    paused(on) { if (this.el && !this.el.hidden) { this.el.classList.toggle('paused', !!on); this.paint(); } },
+    // 「AI 合成」 follows the voice really heard: 语流's own (a recording, AI 朗读) or, fallen back, the browser's (B9, 2026-11-25)
+    ai(on) { const n = this.el && this.el.querySelector('.ai-voice-note'); if (n) n.hidden = !on; },
+    paused(on) { if (this.el && !this.el.hidden && this.h) { this.el.classList.toggle('paused', !!on); this.paint(); } },
     // a recording paused from outside, with no whole text around it: 已暂停, and 继续 calls resume
-    pause(on, resume) { if (!this.el || this.el.hidden) return; this.resumeFn = resume || null; this.paused(on); },
-    hide() { if (this.el) { this.el.hidden = true; this.el.classList.remove('paused'); } this.h = null; document.body.classList.remove('playing'); },
+    pause(on, resume) { if (!this.el || this.el.hidden || !this.h) return; this.resumeFn = resume || null; this.paused(on); },
+    // stopped: 精听's bar goes back to its start button; anywhere else the bar goes
+    hide() {
+      this.h = null;
+      if (this.dk) { this.idle(); return; }
+      if (this.el) { this.el.hidden = true; this.el.classList.remove('paused', 'idle'); } document.body.classList.remove('playing');
+    },
     end() { const b = this.el && !this.el.hidden && this.el.querySelector('.stop'); if (b) b.click(); },
   };
 
@@ -635,6 +840,150 @@
     clear(k) { if (k) { const o = this.all(); delete o[k]; save(this.KEY, o); } },
   };
 
+  /* ---------- in 语流's iOS app the app plays a whole text (ios/README.md, 「网页和 App 之间的桥」) ---------- */
+  // window.FlowApp is there only inside the app (Safari, the home-screen app and WeChat do as before). LONG keeps its own
+  // state (where it is, MINI, PROG, onState / onWord) and the app plays: on with the screen locked and while this page
+  // sleeps, the lock screen's buttons, on again after a call. Its news ('audio') moves LONG along; 'audio-tick' (four a
+  // second, the page in front) lights the word of a recording, smoothed between ticks.
+  const NATIVE = {
+    tick: null, raf: 0, sent: '', lone: null, last: null, watcher: null,
+    on() { return !!(window.FlowApp && FlowApp.has && FlowApp.has('audio')); },
+    // 复读 (times, the pause after each sentence) and 语速, as the page has them now (docs/native-bridge.md §3 set)
+    knobs(r) { return { rep: r.rep ? r.rep() : 1, gap: r.texts.map((_, k) => (r.gap ? r.gap(k) : 0)), rate: TTS.rate || 1 }; },
+    // changed while the app plays (a 复读 or 语速 chip, or meanwhile): the app gets them at once
+    retune(force) {
+      const r = LONG.r; if (!r || !r.native) return;
+      const k = JSON.stringify(this.knobs(r));
+      if (force || k !== this.sent) { this.sent = k; FlowApp.audio.set(this.knobs(r)).catch(() => {}); }
+    },
+    // The app's own 语速 and 单句循环, changed on the lock screen (iOS 27, 语流 C1's #335: rate, rep and loop in 'audio' and
+    // state(), why 'remote'): the page takes them, its chips follow, and nothing is pushed back (a forced set put 1× back).
+    // 单句循环 there is rep 0 with loop; turned off, the app sends the page's own back. An older app sends none: false.
+    takeKnobs(d, r) {
+      if (!d || typeof d.rate !== 'number' || !(d.rate > 0)) return false;
+      if (d.rate !== TTS.rate) { TTS.rate = d.rate; save('flow-next-rate', TTS.rate); NAR.audio.playbackRate = NAR.eff(); }
+      if (typeof d.rep === 'number' && d.rep >= 0 && r.setRep) r.setRep(d.rep);
+      this.sent = JSON.stringify(this.knobs(r));
+      if (r.onKnobs) r.onKnobs();
+      return true;
+    },
+    start(r) {
+      const d = this.last;
+      if (this.lone === r.key && d && d.key === r.key && d.state !== 'idle') {
+        // this page loaded again while the app went on with this very text: take it back where the app is, no new start
+        // (r.auto: 精听 took it back by itself, MINI.dock / adopt: a paused text stays paused; a tap on 继续 resumes it)
+        const keep = !!r.auto && d.state === 'paused';
+        this.lone = null; if (typeof d.i === 'number') r.i = d.i; r.state = d.state === 'paused' && !keep ? 'playing' : d.state; r.note = '';
+        if (d.state === 'paused' && !keep) FlowApp.audio.resume().catch(() => {});
+        MINI.paused(keep); if (!this.takeKnobs(d, r)) this.retune(true); LONG.save(); LONG.emit(); this.loop(); return;  // the app's knobs, else the page's
+      }
+      const o = { key: r.key, title: r.title || '', from: r.i, ...this.knobs(r) };
+      if (S.csrf) o.csrf = S.csrf;
+      if (r.nm) { o.src = NAR.net; o.sentences = r.nm.sentences.map(x => [x.s, x.e]); o.loop = !!r.loop; const alt = mediaAlt(NAR.net); if (alt) o.alt = alt; }
+      else {  // no recording: each sentence with the address this phone already has for it (SV address book), else null (§3 items)
+        const voice = r.voice || S.voice, pack = r.pack;
+        o.items = r.texts.map(text => ({ text, url: (SV.kept()[SV.hash(SV.key(text, { voice, pack }))] || [])[0] || null }));
+        o.voice = voice; if (pack) o.pack = pack;
+      }
+      this.sent = JSON.stringify(this.knobs(r));
+      FlowApp.audio.play(o).then(x => { if (!(x && x.ok) && LONG.r === r) this.fail(r, x && x.message); }, () => { if (LONG.r === r) this.fail(r); });
+    },
+    // the app could not (a call going on): this page reads it, as in Safari
+    fail(r, why) { r.native = false; if (why) toast(why); LONG.go(); },
+    news(d) {
+      const r = LONG.r;
+      if (!r || !r.native || d.key !== r.key) { this.orphan(d); return; }
+      if (d.state === 'idle') { if (d.why === 'ended') LONG.finish(); else if (d.why !== 'user') LONG.stop(); return; }
+      if (typeof d.i === 'number' && d.i !== r.i) { r.i = d.i; r.n = 0; LONG.save(); }
+      // the app fell back to the phone's own voice: why, said by the page as everywhere on the site (SV.why: once a reason)
+      r.state = d.state; r.note = d.fail ? SV.why(d.fail) : (d.note || ''); MINI.ai(!!r.nm || !d.fail);
+      MINI.paused(d.state === 'paused');
+      if (d.why === 'remote') this.takeKnobs(d, r);  // 语速 or 单句循环 changed on the lock screen
+      this.retune();  // 复读 or 语速 changed on the page meanwhile
+      LONG.emit(); this.loop();
+    },
+    // the app made a sentence this phone had no address for: kept in the SV address book (§3 audio-made), so it is
+    // not made twice and the page finds it too (offline, in Safari)
+    made(d) {
+      const r = LONG.r;
+      if (!d || !d.url || !r || !r.native || d.key !== r.key || !(d.i >= 0) || d.i >= r.texts.length) return;
+      SV.keep(SV.key(r.texts[d.i], { voice: r.voice || S.voice, pack: r.pack }), d.url);
+    },
+    // the sentence moved on between two 'audio' news (they come with each new sentence, §3; a tick says it as well)
+    ticked(d) {
+      this.tick = d;
+      const r = LONG.r;
+      if (r && r.native && d && d.key === r.key && typeof d.i === 'number' && d.i !== r.i) { r.i = d.i; r.n = 0; LONG.save(); LONG.emit(); }
+    },
+    // the app's news kept on this phone too (PROG), so 「从第 N 句继续」 is where the app got to, also after this page
+    // loaded again; read to the end clears it, any other stop keeps it (§3 进度)
+    keep(d) {
+      if (!d || !d.key) return;
+      this.last = d;
+      if (d.state === 'idle' && d.why === 'ended') PROG.clear(d.key); else if (typeof d.i === 'number') PROG.set(d.key, d.i);
+      const w = this.watcher; if (w && w.key === d.key && !LONG.of(d.key)) w.paint();
+    },
+    // the page with this text's 播放全文 / 伴读 button: in the app the button says where the app got to, its stored place
+    // when the page opens and its news while it plays this text without this page (loaded again meanwhile)
+    follow(key, paint) {
+      this.watcher = { key, paint };
+      this.reconcile(key).then(() => { if (!LONG.of(key)) paint(); });
+    },
+    // where the app got to in a text against this phone's PROG, the newer one counts (§3: the app played on while this
+    // page slept, or read it to the end): true when PROG changed, so the page can say 「从第 N 句继续」 again
+    reconcile(key) {
+      if (!this.on() || !key) return Promise.resolve(false);
+      return Promise.resolve(FlowApp.audio.progress(key)).then(p => {
+        if (!p || !(p.at > 0)) return false;
+        const mine = PROG.get(key);
+        if (mine && mine.at >= p.at) return false;
+        if (p.ended || !(p.i > 0)) { if (!mine) return false; PROG.clear(key); return true; }
+        if (mine && mine.i === p.i) return false;
+        PROG.set(key, p.i); return true;
+      }, () => false);
+    },
+    loop() {
+      cancelAnimationFrame(this.raf);
+      const r = LONG.r; if (!r || !r.native || !r.nm || r.state !== 'playing' || !r.onWord) return;
+      const f = () => {
+        const k = this.tick; if (LONG.r !== r || r.state !== 'playing') return;
+        if (k && k.key === r.key && NAR.meta === r.nm) { const [si, wc] = NAR.locate(k.t + Math.max(0, Date.now() - k.at) / 1000 * (k.rate || 1)); if (si >= 0 && si === r.i) r.onWord(si, wc); }  // only the app's sentence: an older tick never lights the one before
+        this.raf = requestAnimationFrame(f);
+      };
+      this.raf = requestAnimationFrame(f);
+    },
+    // the app's text, which this page did not start, after the router hid MINI for a new page: on screen again
+    reshow() { const d = this.last; if (!LONG.r && this.lone && d && d.key === this.lone && d.state !== 'idle') this.orphan(d); },
+    // the app plays the very text whose 精听 page is open (loaded again, or come back to): the page takes it back by
+    // itself, so its one bar is that text's player, the sentence lit; true when it did
+    adopt() {
+      const d = this.last, dk = MINI.dk;
+      if (!dk || !dk.attach || LONG.r || !d || this.lone !== d.key || d.key !== dk.key || d.state === 'idle') return false;
+      dk.attach(); return true;
+    },
+    // this page loaded again (a new version, iOS ended it in the background) while the app goes on: its control is back
+    orphan(d) {
+      this.keep(d);
+      if (LONG.r) return;
+      if (d.state === 'idle') { if (this.lone) { this.lone = null; MINI.hide(); } return; }
+      if (MINI.dk && MINI.dk.key === d.key) { this.lone = d.key; if (this.adopt()) return; }
+      const label = (d.title || '朗读') + (d.n ? ` · 第 ${d.i + 1} / ${d.n} 句` : '');
+      if (this.lone !== d.key || !MINI.el || MINI.el.hidden || !MINI.h) {  // !MINI.h: 精听's idle bar is there, not the app's player
+        this.lone = d.key;
+        MINI.show(label, { toggle: () => (MINI.el.classList.contains('paused') ? FlowApp.audio.resume() : FlowApp.audio.pause()), stop: () => { this.lone = null; FlowApp.audio.stop(); } });
+      } else MINI.update(label);
+      MINI.paused(d.state === 'paused');
+    },
+  };
+  if (NATIVE.on()) {
+    // 随身听's lesson (key 'walk:…', 27-walk.js) is not a text: its news is that page's
+    const lesson = d => !!d && typeof d.key === 'string' && d.key.indexOf('walk:') === 0;
+    FlowApp.on('audio', d => { if (!lesson(d)) NATIVE.news(d); });
+    FlowApp.on('audio-tick', d => { if (!lesson(d)) NATIVE.ticked(d); });
+    FlowApp.on('audio-made', d => { if (!lesson(d)) NATIVE.made(d); });
+    FlowApp.audio.state().then(d => { if (d && d.state !== 'idle' && !lesson(d)) NATIVE.news(d); }, () => {});
+  }
+
   /* ---------- a whole text read aloud: 听's 播放全文 and 读's 伴读 (owner, 2026-11-25) ---------- */
   // The recording (Kokoro) when there is one, straight through (or sentence by sentence when 复读 is set); otherwise the
   // server voice sentence by sentence, the next two asked for while one plays, a line while one is being made (never the
@@ -644,7 +993,7 @@
   // hidden, or another sound (a word, a recording) started meanwhile. Where it was left is kept per text and page (PROG)
   // until its end is reached: 「从第 N 句继续」. One text at a time.
   // o: {key, texts, nm (Kokoro timings, or null), pack, title, loop (sentence by sentence even with a recording),
-  //     rep() (times each sentence, 0 = until stopped), gap(i) (ms after sentence i), label(i),
+  //     rep() (times each sentence, 0 = until stopped), gap(i) (ms after sentence i), during (see after()), label(i),
   //     onState(state, i, note) ('waiting' | 'playing' | 'paused' | 'idle'), onWord(i, charOffset | null), onDone()}
   const LONG = {
     r: null, self: false,
@@ -654,16 +1003,18 @@
       this.stop();
       const n = o.texts.length, r = this.r = { ...o, i: Math.max(0, Math.min(from || 0, n - 1)), n: 0, tok: 0, state: o.nm ? 'playing' : 'waiting', note: '', at: null };
       r.cont = !!o.nm && !o.loop;
-      MINI.show(this.label(), { toggle: () => this.toggle(), stop: () => this.stop() });
+      r.native = NATIVE.on();
+      MINI.show(this.label(), { key: r.key, ai: !!(o.nm || SV.on()), toggle: () => this.toggle(), stop: () => this.stop() });  // ai: 语流's own voices, not the browser's
+      if (r.native) { this.emit(); NATIVE.start(r); return; }  // 语流's iOS app plays it (NATIVE)
       if (o.nm) { this.emit(); this.go(); return; }  // inside the tap: WeChat plays a recording only when it starts there
       this.emit();
       const tok = r.tok;
       SV.have(o.texts, o).then(() => { if (this.r === r && r.tok === tok && r.state !== 'paused') this.go(); });
     },
-    label() { const r = this.r; return r.state === 'waiting' ? `第 ${r.i + 1} 句准备中…` : (r.label ? r.label(r.i) : `第 ${r.i + 1} / ${r.texts.length} 句`); },
+    label() { const r = this.r; return r.state === 'waiting' ? `准备第 ${r.i + 1} 句…` : (r.label ? r.label(r.i) : `第 ${r.i + 1} / ${r.texts.length} 句`); },
     emit() { const r = this.r; if (!r) return; MINI.update(this.label()); if (r.onState) r.onState(r.state, r.i, r.note); },
     claim() {  // the lock screen for a sentence-by-sentence reading (a recording names itself: NAR.name)
-      const r = this.r; if (!r || r.nm) return;
+      const r = this.r; if (!r || r.nm || r.native) return;
       MS.claim('long', '语流 · ' + (r.title || '朗读'), { play: () => this.resume(), pause: () => this.pause(), stop: () => { this.stop(); MINI.hide(); },
         previoustrack: () => this.step(-1), nexttrack: () => this.step(1) });
       if (r.state === 'paused') MS.state('paused');
@@ -679,7 +1030,7 @@
         return;
       }
       if (r.nm) {
-        r.state = 'playing'; this.emit();
+        r.state = 'playing'; MINI.ai(true); this.emit();
         this.own(() => NAR.play(s.s, s.e, t => { const [si, wc] = NAR.locate(t); if (si === r.i && r.onWord) r.onWord(si, wc); }, () => { if (this.r === r && r.tok === tok) this.after(); }));
         return;
       }
@@ -706,27 +1057,43 @@
         clearTimeout(late);
         if (this.r !== r || r.tok !== tok) return;  // paused, stopped or moved on while it was being made
       }
-      r.state = 'playing'; r.note = u ? '' : err ? SV.why(err) : SV.off ? SV.why({ code: SV.off }) : ''; this.emit();
+      r.state = 'playing'; r.note = u ? '' : err ? SV.why(err) : SV.off ? SV.why({ code: SV.off }) : ''; MINI.ai(!!u); this.emit();
       const next = () => { if (this.r === r && r.tok === tok) this.after(); };
       if (u) {
         this.own(() => CLIP.play(u, 0, 1e6, text, next, null, { url: u, from: 0, to: Infinity, title: '语流 · ' + (r.title || '朗读'), cut: () => { if (this.r === r && r.tok === tok) this.held(); } }));
         this.claim();
-      } else this.own(() => TTS.browser(text, next, c => { if (this.r === r && r.onWord) r.onWord(i, c); }));
+      } else {
+        // the browser voice could not say it (none here, or iOS dropped it twice): the text waits there, paused, with why
+        const failed = () => { clearTimeout(stall); if (this.r !== r || r.tok !== tok) return; this.held(); r.note = `${SYS_VOICE()}没有读出这一句，点「继续」再试一次`; this.emit(); };
+        // and if nothing at all comes back from it (never asked: something else spoke or stopped it in between; or no
+        // event of any kind, which an iPad did once offline: 语流 07, 2026-11-25), it is not left "playing" there either
+        const stall = setTimeout(failed, 4000);
+        this.own(() => TTS.browser(text, () => { clearTimeout(stall); next(); }, c => { if (this.r === r && r.onWord) r.onWord(i, c); }, failed, () => clearTimeout(stall)));
+      }
     },
-    after() {  // one sentence said: again (复读), or the next, after its pause
-      const r = this.r, rep = r.rep ? r.rep() : 1;
+    // one sentence said: again (复读), or the next, after its pause. The pause is the one after the sentence just said
+    // (「留时间跟说」 is as long as that sentence), so it is taken before moving on
+    // o.during(i, ms, go, alive): 跟读模式's 录下来回放 fills that pause itself (records, plays it back) and calls go()
+    // after; alive() is false once the text was paused, stopped or moved on. It returns false to leave the pause plain.
+    after() {
+      const r = this.r, rep = r.rep ? r.rep() : 1, g = r.gap ? r.gap(r.i) : 0, said = r.i;
       r.n += 1;
       if (!(rep === 0 || r.n < rep)) {
         r.n = 0; r.i += 1;
-        if (r.i >= r.texts.length) { this.finish(); return; }
+        // 段落循环 (o.range → {lo, hi}): past its last sentence, back to its first; else the end of the text
+        const ab = r.range ? r.range() : null;
+        if (ab && r.i > ab.hi) r.i = ab.lo;
+        else if (r.i >= r.texts.length) { this.finish(); return; }
         this.save();
       }
-      const g = r.gap ? r.gap(r.i) : 0, tok = r.tok;
-      if (g) r.timer = setTimeout(() => { if (this.r === r && r.tok === tok && r.state !== 'paused') this.go(); }, g); else this.go();
+      const tok = r.tok, alive = () => this.r === r && r.tok === tok && r.state !== 'paused';
+      if (g && r.during && !r.native && r.during(said, g, () => { if (alive()) this.go(); }, alive)) return;
+      if (g) r.timer = setTimeout(() => { if (alive()) this.go(); }, g); else this.go();
     },
     toggle() { if (!this.r) return; if (this.r.state === 'paused') this.resume(); else this.pause(); },
     pause() {
       const r = this.r; if (!r || r.state === 'paused') return;
+      if (r.native) { FlowApp.audio.pause().catch(() => {}); r.state = 'paused'; r.note = ''; MINI.paused(true); this.save(); this.emit(); return; }
       if (r.cont && NAR.audio.dataset.want === '1') { r.at = NAR.audio.currentTime; NAR.audio.pause(); this.held(); return; }  // the listener calls held() too
       if (r.nm && NAR.audio.dataset.want === '1') { NAR.audio.pause(); this.held(); return; }  // 复读 on a recording: that sentence waits at its second
       r.tok++; clearTimeout(r.timer); this.own(() => { TTS.stop(); CLIP.stop(); });
@@ -741,18 +1108,26 @@
     going() { const r = this.r; if (!r || r.state !== 'paused') return; r.state = 'playing'; r.at = null; MINI.paused(false); MS.state('playing'); this.emit(); },
     resume() {
       const r = this.r; if (!r || r.state !== 'paused') return;
+      if (r.native) {  // the app may have let it go meanwhile (closed by iOS): then it starts again where it was
+        r.state = 'playing'; MINI.paused(false); this.emit();
+        FlowApp.audio.resume().then(x => { if (this.r === r && (!x || x.key !== r.key || x.state === 'idle')) NATIVE.start(r); }, () => {});
+        return;
+      }
+      this.own(() => { TTS.stop(); CLIP.stop(); });  // a word looked up may still be sounding
       if (r.nm && NAR.audio.dataset.want === '1') { this.going(); NAR.resume(); return; }  // still there, paused: on from that second
       r.state = 'playing'; MINI.paused(false); this.go();
     },
     // another sound is about to start (a word looked up, a sentence tapped, the microphone): the text waits, paused
     other() {
-      const r = this.r; if (!r || this.self || r.state === 'paused') return;
+      const r = this.r; if (!r || this.self || r.hold || r.state === 'paused') return;  // hold: 跟读模式's microphone (21-study-listen.js)
+      if (r.native) { this.pause(); return; }
       if (r.cont && NAR.audio.dataset.want === '1') r.at = NAR.audio.currentTime;
       if (r.nm) r.tok++;  // the recording is taken over: 继续 plays it again from r.at
       this.held();
     },
     step(d) {  // previous / next sentence (the lock screen)
       const r = this.r; if (!r) return;
+      if (r.native) { FlowApp.audio.step(d).catch(() => {}); return; }
       if (r.cont) { NAR.step(d); return; }
       r.tok++; clearTimeout(r.timer); this.own(() => { TTS.stop(); CLIP.stop(); NAR.stop(); });
       r.i = Math.max(0, Math.min(r.texts.length - 1, r.i + d)); r.n = 0; r.at = null; r.state = 'playing'; MINI.paused(false); this.go();
@@ -760,15 +1135,17 @@
     save() { const r = this.r; if (r && r.key) PROG.set(r.key, r.i); },
     finish() {
       const r = this.r; if (!r) return;
-      this.r = null; r.tok++; PROG.clear(r.key); MINI.hide(); MS.release('long');
+      this.r = null; r.tok++; PROG.clear(r.key); MINI.hide(); MS.release('long'); cancelAnimationFrame(NATIVE.raf);
       if (r.onState) r.onState('idle', -1, '');
       if (r.onDone) r.onDone();
     },
     // stop reading (✕, leaving the page, another text): where it was is kept
     stop() {
-      const r = this.r; if (!r) return;
+      const r = this.r;
+      if (!r) { if (NATIVE.lone) setTimeout(() => NATIVE.reshow(), 0); return; }  // a new page (the router hides MINI): the app's text keeps its control
       if (r.cont && NAR.audio.dataset.want === '1') { const [si] = NAR.locate(NAR.audio.currentTime); if (si >= 0) r.i = si; }
       this.save(); this.r = null; r.tok++; clearTimeout(r.timer);
+      if (r.native) { cancelAnimationFrame(NATIVE.raf); FlowApp.audio.stop().catch(() => {}); }
       this.own(() => { TTS.stop(); CLIP.stop(); NAR.stop(); });
       MINI.hide(); MS.release('long');
       if (r.onState) r.onState('idle', -1, '');
@@ -789,7 +1166,7 @@
         while (l.length) {
           const it = l[0];
           try { await api(it.path, it.body); } catch (e) { if (e.network) break; /* rejected (e.g. card deleted): drop it */ }
-          l = this.list().slice(1); save(this.key, l); sent++;
+          this.unpush(it); l = this.list(); sent++;  // that very item: the queue may have changed while it was sent
         }
       } finally { this.busy = false; }
       if (sent) { toast(`没网时做的 ${sent} 项已同步`); refreshHome().catch(() => {}); }  // said once, here (also after the 'online' event)

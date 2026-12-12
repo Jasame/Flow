@@ -158,5 +158,160 @@
    "观点表达"
   ],
   "source": "Flow 编辑部原创"
+ },
+ {
+  "id": "v5-campus-b1-gap-year",
+  "title": "上大学前先停一年，好不好",
+  "title_en": "Is a Gap Year a Good Idea?",
+  "summary_zh": "在一些国家，高中毕业后先停一年再上大学很常见：打工、旅行、做志愿者，或者只是休息。作者认为这可以是好事，但前提是有计划。读完你能用 not whether…, but how… 把一个争论换个问法。",
+  "level": "B1",
+  "cefr": "B1",
+  "theme": "campus",
+  "genre": "opinion",
+  "purposes": [
+   "argumentative",
+   "campus-life"
+  ],
+  "spec": "5.1",
+  "ai": "AI 辅助编写",
+  "body": "In some countries, it is common for young people to take a gap year: a temporary break between school and university. They might work, travel, volunteer or simply rest before starting their degree. Is it a good idea? I believe it can be, but only with a plan. After many years of exams, some students arrive at university tired and unsure why they are there. A year of real work or volunteering can help them discover what they actually want to study. They also learn practical skills, such as managing money and solving problems without a teacher's help. Many return more confident and more motivated than before. On the other hand, a gap year without any structure can easily turn into a year on the sofa. It can also be a big expense if it involves long trips abroad. So the question is not whether to take a year off, but how to use it. A student with clear goals, such as saving money or improving a language, will probably gain a lot. A student who just wants to escape decisions may find that the decisions are still waiting a year later.",
+  "questions": [
+   {
+    "type": "main",
+    "prompt": "What is the writer's main opinion?",
+    "options": [
+     "Every student should take a gap year",
+     "A gap year can be good if the student has a plan",
+     "Gap years are always too expensive",
+     "Students should start university as early as possible"
+    ],
+    "answer": 1,
+    "evidence": "I believe it can be, but only with a plan."
+   },
+   {
+    "type": "inference",
+    "prompt": "What does the writer mean by 'the decisions are still waiting a year later'?",
+    "options": [
+     "Taking a year off does not make difficult choices go away",
+     "Universities take a year to reply",
+     "Students forget their decisions",
+     "Parents decide for them"
+    ],
+    "answer": 0,
+    "evidence": "may find that the decisions are still waiting a year later"
+   },
+   {
+    "type": "vocab",
+    "prompt": "What does \"structure\" mean in \"a gap year without any structure\"?",
+    "options": [
+     "a building",
+     "a clear plan or organisation",
+     "a group of friends",
+     "a long holiday"
+    ],
+    "answer": 1,
+    "evidence": "a gap year without any structure"
+   },
+   {
+    "type": "detail",
+    "prompt": "Which practical skills can students learn in a gap year, according to the writer?",
+    "options": [
+     "Driving and cooking",
+     "Managing money and solving problems without a teacher's help",
+     "Writing essays and passing exams",
+     "Speaking in public"
+    ],
+    "answer": 1,
+    "evidence": "managing money and solving problems without a teacher's help"
+   }
+  ],
+  "dictation_index": 5,
+  "vocabulary": [
+   {
+    "term": "temporary",
+    "meaning": "临时的；暂时的",
+    "example": "She found a temporary job for the summer."
+   },
+   {
+    "term": "volunteering",
+    "meaning": "做志愿者",
+    "example": "Volunteering at the library taught me a lot."
+   },
+   {
+    "term": "motivated",
+    "meaning": "有干劲的；积极的",
+    "example": "He felt more motivated after the holiday."
+   },
+   {
+    "term": "expense",
+    "meaning": "开销；花费",
+    "example": "A car is a big expense for a student."
+   }
+  ],
+  "expressions": [
+   {
+    "text": "a year off",
+    "meaning": "休息一年",
+    "note": "take a year/day off 休假：I am taking a day off tomorrow."
+   },
+   {
+    "text": "On the other hand",
+    "meaning": "另一方面",
+    "note": "引出相反的一面，常和前面的好处对比。"
+   },
+   {
+    "text": "turn into",
+    "meaning": "变成",
+    "note": "A short rest can turn into a lazy week."
+   },
+   {
+    "text": "not whether to take a year off, but how to use it",
+    "meaning": "不是要不要休，而是怎么用",
+    "note": "not whether…, but how… 把问题从“要不要”换成“怎么做”。"
+   },
+   {
+    "text": "such as",
+    "meaning": "比如",
+    "note": "后面跟名词或 -ing：skills such as cooking。"
+   },
+   {
+    "text": "gain a lot",
+    "meaning": "收获很大",
+    "note": "You will gain a lot from this course."
+   }
+  ],
+  "grammar": [
+   "nonfinite-infinitive",
+   "clause-relative",
+   "clause-noun"
+  ],
+  "knowledge": [
+   {
+    "node": "nonfinite-infinitive",
+    "quote": "it is common for young people to take a gap year",
+    "explanation": "it 是形式主语，真正的主语是不定式 to take a gap year；for young people 说明是谁做。"
+   },
+   {
+    "node": "clause-relative",
+    "quote": "A student who just wants to escape decisions may find",
+    "explanation": "who 引导定语从句，修饰 A student。"
+   },
+   {
+    "node": "clause-noun",
+    "quote": "may find that the decisions are still waiting a year later",
+    "explanation": "that 引导宾语从句，做 find 的宾语。"
+   }
+  ],
+  "speaking": "用 1 分钟说说：如果有机会，你会在上大学前或毕业后先停一年吗？打算做什么？用上 On the other hand 和 turn into。",
+  "writing": "用 80–100 词写一段话，谈谈 gap year 好不好：给一个好处、一个风险，最后说出你的条件。用一个 not whether…, but how… 句子。",
+  "task": {
+   "prompt": "仿照这句，用 The question is not whether …, but how … 写一句话，把一个争论换个问法。",
+   "model": "So the question is not whether to take a year off, but how to use it"
+  },
+  "tags": [
+   "校园生活",
+   "观点表达"
+  ],
+  "source": "Flow 编辑部原创"
  }
 ]

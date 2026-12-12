@@ -75,6 +75,50 @@ class KnownBadMeaningTests(unittest.TestCase):
                            'online': '[计]', 'leader': '前导字符', 'handle': '句柄', 'form': '表单', 'stale': '尿', 'mute': '排泄'}.items():
             self.assertNotIn(junk, self.meaning(word), word)
 
+    def test_greetings_and_business_words_show_their_main_sense(self):
+        for word, start in {'hi': 'int. 你好',             # was interj. 喂
+                            'toilet': 'n. 厕所',            # was n. 厕所, 梳妆；vi. 梳妆
+                            'equity': 'n. 股本, 股权',      # was n. 公平, 公正 (商务英语 shows it)
+                            'dividend': 'n. 股息, 红利',    # was n. 被除数, 股利
+                            'portfolio': 'n. 投资组合, 作品集',  # was n. 皮包
+                            'sponsorship': 'n. 赞助'}.items():  # was n. 发起, …, 教父的地位
+            self.assertTrue(self.meaning(word).startswith(start), (word, self.meaning(word)))
+        self.assertNotIn('梳妆', self.meaning('toilet')); self.assertNotIn('教父', self.meaning('sponsorship'))
+
+    def test_picture_words_lead_with_the_everyday_sense(self):
+        for word, start in {'kettle': 'n. 水壶',      # was n. 茶壶, 罐 (a kettle boils water; a teapot is teapot)
+                            'puddle': 'n. 水坑',      # was n. 小池
+                            'faucet': 'n. 水龙头',    # was n. 龙头 (dragon head / leader)
+                            'wallet': 'n. 钱包',      # was n. 皮夹
+                            'elephant': 'n. 大象',    # was n. 象
+                            'ladder': 'n. 梯子',      # was n. 梯
+                            'curly': 'adj. 卷曲的',   # was adj. 拳曲的
+                            'tow': 'v. 拖',           # was n. 拖, 拖绳 first
+                            'yawn': 'v. 打哈欠'}.items():  # was n. 哈欠 first
+            self.assertTrue(self.meaning(word).startswith(start), (word, self.meaning(word)))
+        self.assertNotIn('茶壶', self.meaning('kettle')); self.assertNotIn('小池', self.meaning('puddle'))
+
+    def test_flagged_common_words_lead_with_the_main_sense(self):
+        for word, start in {'a': 'art. 一个',          # was 第一个字母 A + computing abbreviations
+                            'actor': 'n. 演员',        # was n. 男演员
+                            'teen': 'n. 青少年',       # was n. 愤怒, 悲哀
+                            'counter': 'n. 柜台',      # was n. 计算器 first
+                            'scary': 'adj. 可怕的',    # was adj. 容易受惊的
+                            'monitor': 'n. 显示器',    # 显示器 was missing
+                            'mall': 'n. 购物中心',     # was n. 林荫路
+                            'pm': 'abbr. 下午',        # was 出纳员, 军需官
+                            'ms': 'abbr. 女士',        # was 美国微软公司
+                            'medication': 'n. 药物',   # 药物 was missing
+                            'running': 'n. 跑步'}.items():  # 跑步 was missing
+            self.assertTrue(self.meaning(word).startswith(start), (word, self.meaning(word)))
+        self.assertNotIn('累加器', self.meaning('a'))
+
+    def test_true_false_rows_are_not_words(self):
+        d = nx.dictionary()
+        self.assertNotIn('1', d)
+        self.assertNotIn('0', d)
+        self.assertTrue(all(k[:1].isalpha() for k in d), [k for k in d if not k[:1].isalpha()][:5])
+
     def test_inflection_notes_read_as_notes(self):
         self.assertIn('（lose 的过去式和过去分词）', self.meaning('lost'))
         self.assertIn('（drink 的过去分词）', self.meaning('drunk'))  # ECDICT: drink的过去式

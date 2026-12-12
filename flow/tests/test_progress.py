@@ -146,6 +146,54 @@ class WeeksTests(Db):
             c.commit()
             self.assertEqual(gr._days(c, self.uid, at(2026, 11, 1), at(2026, 12, 1)), 2)
 
+    def test_my_progress_says_which_month_is_this_one(self):
+        # 2026-12-01 07:43 in China is still November by a clock on UTC: the page must not work this out itself
+        import growth_report as gr
+        with app.db() as c:
+            for ym in (None, '2026-11'):
+                self.assertEqual(gr.month(c, self.uid, ym, now=at(2026, 12, 1, 7, 43))[0]['current'], '2026-12')
+        self.assertIn('const cur = d.current;', JS)
+
+    def test_my_progress_carries_the_quick_recall_figures_on_the_beta_only(self):
+        """随身听，记住了多少 (第一期 2f): GET /api/next/growth has `listen` on the 内测版 only: None until the learner has
+        listened or been asked, then the quick recall's figures (listen_words.recall_stats) as the page reads them."""
+        import growth_report as gr
+        self.addCleanup(nx.phase1_use, '')
+        with app.db() as c:
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                nx.phase1_use(''); self.assertNotIn('listen', gr.month(c, self.uid)[0])
+            with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+                nx.phase1_use(''); self.assertIsNone(gr.month(c, self.uid)[0]['listen'])
+                now = datetime.datetime.now().timestamp()
+                ins = 'INSERT INTO next_heard(user_id, day, lesson, kind, ref, word, count, seconds, created) VALUES(?,?,?,?,?,?,?,?,?)'
+                c.execute(ins, (self.uid, '2026-12-01', 'l1', 'words', 'w1', 'reluctant', 3, 600, now - 86400))
+                for n, (lesson, count) in enumerate([('recall:1:heard', 1), ('recall:1:heard', 0), ('recall:1:control', 1), ('recall:7:heard', 1), ('recall:1:heard', -1)]):
+                    c.execute(ins, (self.uid, '2026-12-02', lesson, 'recall', 'q%d' % n, 'w', count, 0, now))
+                c.commit()
+                got = gr.month(c, self.uid)[0]['listen']
+                self.assertEqual((got['heard'], got['probes'], got['need'], got['enough']), ({'days': 1, 'minutes': 10}, 4, 30, False))  # a skipped one is not a check
+                self.assertEqual(([(f['key'], f['n'], f['right']) for f in got['forms']], got['control']), ([('recall', 2, 1)], {'n': 1, 'right': 1}))  # the next day's only
+        self.assertIn('${growListen(d.listen)}', JS)
+
+    def test_one_rule_for_a_study_day_wherever_the_week_is_shown(self):
+        # 今日's 这周 and 我的 (habit), the home numbers' last 7 days (stats.week), 我的进步 and the class all ask
+        # progress_service.study_days. Signing in or saving a word is not studying; a scored practice or an answered
+        # question is, even with today's plan not started.
+        import growth_report as gr
+        day = lambda t: datetime.datetime.fromtimestamp(t, CN).date().isoformat()
+        with patch('time.time', return_value=NOW), app.db() as c:
+            nx.save_card(c, self.uid, {'text': 'commute', 'pack': PID}); c.commit()
+            st = nx.stats(c, self.uid)
+            self.assertEqual((st['habit']['done'], [d['day'] for d in st['week'] if d['active']]), (0, []))
+            sk.log(c, self.uid, 'reading', 'question', 0.8)    # today, 10:00: a scored practice
+            self.answer(c, 1, at(2026, 11, 24, 21)); c.commit()  # yesterday evening: an answered question
+            st = nx.stats(c, self.uid)
+            on = [d['day'] for d in st['week'] if d['active']]
+            self.assertEqual(on, [day(at(2026, 11, 24, 21)), day(NOW)])
+            self.assertEqual([d['day'] for d in st['habit']['days'] if d['active']], on)
+            self.assertEqual(st['habit']['done'], 2)
+            self.assertEqual(gr._days(c, self.uid, at(2026, 11, 23), NOW + 1), 2)
+
 
 class SummaryTests(Db):
     def test_the_three_lines_after_a_text(self):
@@ -183,6 +231,19 @@ class MailTests(Db):
     def mails(self):
         return [f.read_text(encoding='utf-8') for f in sorted(self.outbox.glob('*.txt'))] if self.outbox.exists() else []
 
+    def test_a_mail_that_did_not_go_is_not_marked_mailed(self):
+        """next_weekly.mailed is the day a mail really went (the day's reminder skips after it, and the count of who came
+        back unreminded reads it): a send that fails leaves it empty, and the learner is not tried again that Sunday."""
+        def down(*a):
+            raise OSError('mail service down')
+        with app.db() as c:
+            self.studied(c, at(2026, 11, 23, 9), at(2026, 11, 24, 9)); c.commit()
+            self.assertEqual(ps.send_weekly(c, SUNDAY, send=down), 0)
+            row = c.execute('SELECT last_sent, mailed FROM next_weekly WHERE user_id=?', (self.uid,)).fetchone()
+            self.assertEqual((row['last_sent'], row['mailed']), ('2026-11-29', None))
+            self.assertFalse(ps.mailed_today(c, self.uid, SUNDAY + 60))
+            self.assertEqual(ps.send_weekly(c, SUNDAY + 600, send=lambda *a: None), 0)  # once a Sunday, even so
+
     def test_sunday_evening_with_the_week_and_a_link_to_stop_it(self):
         with app.db() as c:
             self.studied(c, at(2026, 11, 23, 9), at(2026, 11, 24, 9))
@@ -201,6 +262,8 @@ class MailTests(Db):
         self.assertIn('class="fl-card"', page)
         self.assertIn('记住了 1 个新词', page)
         self.assertIn('/#/weekly-off/', page)
+        self.assertIn('/?from=remind&amp;k=weekly#/report', page)  # the links say they come from the reminder (counted per day, never who)
+        self.assertRegex(m, r'打开语流接着学：https?://[^/\s]+/\?from=remind&k=weekly#/\n')
         token = re.search(r'https://flow\.test/#/weekly-off/([\w-]+)', m).group(1)
         self.assertIn(f'List-Unsubscribe: <https://flow.test/api/next/weekly-mail/off?t={token}>', m)
         self.assertIn('List-Unsubscribe-Post: List-Unsubscribe=One-Click', m)
@@ -290,15 +353,15 @@ class FinishTests(Db):
             self.assertEqual(c.execute('SELECT COUNT(*) FROM next_step_log WHERE user_id=? AND step=?', (self.uid, 'check')).fetchone()[0], 1)
 
     def test_new_words_are_words_answered_for_the_first_time(self):
-        import time as _t, skills_service as sk, growth_report as gr
-        now = _t.time()
+        import skills_service as sk, growth_report as gr
+        now = NOW  # pinned mid-month: just after midnight on the 1st, half an hour ago is in last month
         with app.db() as c:
             queued = self.word(c, 'queued', now - 3600)                    # brought in by 今日, never answered
             fresh = self.word(c, 'fresh', now - 3600); self.review(c, fresh, 'again', now - 1800)
             old = self.word(c, 'older', now - 40 * 86400); self.review(c, old, 'good', now - 40 * 86400); self.review(c, old, 'good', now - 600)
             known = self.word(c, 'known', now - 3600, known=1); self.review(c, known, 'known', now - 1200)
             c.commit()
-            self.assertEqual(sk.report(c, self.uid)['learned'], 1)          # fresh only
+            self.assertEqual(sk.report(c, self.uid, now)['learned'], 1)     # fresh only
             self.assertEqual(ps.new_words(c, self.uid, now - 86400, now + 1), 1)
             lo, hi = gr._month(None, now)[:2]
             self.assertEqual(gr._figures(c, self.uid, lo, hi)['new_words'], 1)
@@ -315,7 +378,7 @@ class FinishTests(Db):
 
     def test_study_again_offers_the_next_recommendation(self):
         self.assertIn("const more1 = h.today.find(m => m && m.id !== readId", JS)
-        self.assertIn("href=\"${more1 ? '#/m/' + encodeURIComponent(more1.id) : '#/library'}\"", JS)
+        self.assertIn("href=\"${f.more1 ? '#/m/' + encodeURIComponent(f.more1.id) : '#/library'}\"", JS)
 
 
 class WeekDaysTests(Db):
@@ -365,6 +428,44 @@ class WeekDaysTests(Db):
             self.assertTrue(s in JS, s)
         guide = (Path(app.ROOT) / 'public' / 'guide' / 'guide.md').read_text(encoding='utf-8')
         self.assertTrue('考试 5 天，其他 4 天' in guide and '目标太高时会建议你调' in guide)
+
+
+class ReturnTests(Db):
+    """没人提醒自己回来 (r29 第 1 项的量法): counts a day for the console, nothing about who (D2)."""
+    def learner(self, c, name, made):
+        c.execute('INSERT INTO users(username,password) VALUES(?,?)', (name, 'x'))
+        uid = c.execute('SELECT id FROM users WHERE username=?', (name,)).fetchone()[0]
+        nx.save_profile(c, uid, {'level': 'B1', 'goal': 'daily', 'themes': [], 'minutes': 15})
+        c.execute('UPDATE next_profiles SET created=? WHERE user_id=?', (made, uid))
+        return uid
+
+    def test_yesterday_counted_early_next_morning_who_came_back_and_who_was_reminded(self):
+        early = at(2026, 11, 25, 3, 0)
+        with app.db() as c:
+            long_ago = at(2026, 10, 1)
+            a, b, k = self.learner(c, 'a', long_ago), self.learner(c, 'b', long_ago), self.learner(c, 'k', long_ago)
+            new = self.learner(c, 'new', at(2026, 11, 24, 9))
+            for uid, t in ((a, at(2026, 11, 24, 20)), (b, at(2026, 11, 24, 21)), (k, at(2026, 11, 23, 20)), (k, at(2026, 11, 24, 20)), (new, at(2026, 11, 24, 10))):
+                c.execute("INSERT INTO next_progress(user_id,pack,step,created) VALUES(?,?,'read',?)", (uid, f'p{t}', t))
+            c.execute('INSERT INTO next_reminders(user_id,enabled,hour,updated,last_mailed) VALUES(?,1,20,?,?)', (a, early, '2026-11-24'))
+            c.commit()
+            self.assertIsNone(ps.count_returns(c, at(2026, 11, 25, 8, 0)))  # too late: today's mails may have changed the dates
+            row = ps.count_returns(c, early)
+            self.assertEqual(row, {'day': '2026-11-24', 'active': 4, 'returned': 2, 'reminded': 1})  # k studied the day before; new is new
+            self.assertIsNone(ps.count_returns(c, early + 600))  # once a day
+            self.assertEqual(ps.return_stats(c), [{'day': '2026-11-24', 'active': None, 'returned': None, 'reminded': None, 'unprompted': None}])  # under 5: not shown
+            c.execute("INSERT INTO daily_returns VALUES('2026-11-25', 40, 12, 5)"); c.commit()
+            self.assertEqual(ps.return_stats(c)[0], {'day': '2026-11-25', 'active': 40, 'returned': 12, 'reminded': 5, 'unprompted': 7})
+            self.assertEqual({r[1] for r in c.execute('PRAGMA table_info(daily_returns)')}, {'day', 'active', 'returned', 'reminded'})  # no account
+
+    def test_the_link_is_counted_without_an_account_and_taken_off_the_address(self):
+        for s in ('function remindOpen()', "q.get('from') !== 'remind'", "'remind-review'", "'remind-other'", 'history.replaceState(null', 'remindOpen();'):
+            self.assertTrue(s in JS, s)
+        import flow_admin
+        for k in ('remind-review', 'remind-once', 'remind-weekly', 'remind-other'):
+            self.assertIn(k, flow_admin.TAP_LABEL)
+        loop = (Path(app.ROOT) / 'app.py').read_text(encoding='utf-8')
+        self.assertLess(loop.index("count_returns(c)"), loop.index("send_weekly(c)"))  # before the day's mails
 
 
 class PageTests(unittest.TestCase):

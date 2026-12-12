@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """Where a Tests run's heavy jobs (the website and UI shares) run: on the owner's MSI, or on GitHub's machines.
 
-    python3 tools/ci_runner.py pick    # the 'changes' job: writes runner=, where=, reason= to $GITHUB_OUTPUT
+    python3 tools/ci_runner.py pick    # the 'changes' job: writes msi_web=, msi_ui=, where=, reason= to $GITHUB_OUTPUT
     python3 tools/ci_runner.py watch   # the 'msi-watch' job: cancels the run if its MSI jobs never get a machine
 
-GitHub never moves a queued job to another machine, so the choice is made before the jobs are queued. The MSI
-(self-hosted runners labelled msi, in WSL2 on the owner's PC; tools/msi-setup.sh) takes them only when
+GitHub never moves a queued job to another machine, so the choice is made before the jobs are queued, share by
+share: the first msi_web of the 2 website shares and the first msi_ui of the 6 UI shares go to the MSI, the rest to
+GitHub's machines (tests.yml reads the two numbers). Before 2026-12-09 a run went to one side whole, and any run that
+would not fit in what the MSI had left went to GitHub whole: with GitHub's 40 or so jobs full and queueing, 8 of the
+MSI's 10 runners stood idle. The MSI takes shares only when
 1. the switch is on: the repository variable MSI_RUNNER is "on" (unset or anything else: GitHub's machines);
 2. the run is main's (push, Run workflow) or a pull request from this repository, never one from a fork, whose code
    would then run on the owner's machine;
-3. the MSI is not full: fewer than MSI_SLOTS of its jobs are queued or running now;
+3. the MSI has room: of its MSI_SLOTS, the jobs of other runs queued or running there now are taken off, and the
+   run's shares fill what is left, website shares first. A run that has the MSI to itself takes all its shares even
+   when they are more than the runners: the last one starts when the first ends. Shares that do not fit go to
+   GitHub's machines, so no share waits behind another run's long enough for `watch` to cancel the run;
 4. the MSI is there: a probe (.github/workflows/msi-probe.yml) dispatched now starts within MSI_PROBE_WAIT seconds.
-Anything that cannot be asked (an API error, no probe workflow on main yet) means GitHub's machines.
+Anything that cannot be asked (an API error, no probe workflow on main yet) means GitHub's machines for every share.
 
 If the MSI goes away in the seconds between the probe and the jobs, they would wait for it for up to a day, and on
 main (whose runs are never cancelled by the next merge) every later run would wait behind them. `watch` stops that: when
@@ -21,15 +27,21 @@ run on main, which finds the MSI gone and uses GitHub's machines.
 Only the run's own token is used (actions: read and write, in jobs on GitHub's machines). No secret is involved, and
 nothing reaches the MSI but the code under test.
 """
-import json, os, sys, time, urllib.error, urllib.request
+import datetime, json, os, sys, time, urllib.error, urllib.request
 
 HOSTED = 'ubuntu-24.04'
-MSI = ['self-hosted', 'msi']
-SLOTS = int(os.getenv('MSI_SLOTS', '6'))
+MSI = ['self-hosted', 'msi']  # tests.yml's runs-on for the shares that go there
+# how many jobs the MSI runs at once: its runner count, the repository variable MSI_SLOTS (empty or unset: 6;
+# tools/msi-setup.sh RUNNERS, which also says how many fit its processors)
+SLOTS = int(os.getenv('MSI_SLOTS') or 6)
 PROBE_WAIT = int(os.getenv('MSI_PROBE_WAIT', '45'))
-WATCH_MINUTES = int(os.getenv('MSI_WATCH', '10'))
+WATCH_MINUTES = int(os.getenv('MSI_WATCH', '20'))  # 10 until 2026-12-09: two runs that picked the MSI within the same minute (neither saw the other's shares yet) left the second one's last shares waiting past 10 min, and it was cancelled; a share takes 9-15 min there
+# main waits in the MSI's queue behind running shares (each at most ~12 min) instead of going to GitHub's machines,
+# whose 20 jobs pull requests fill up (2026-12-01: main runs took 30–50 min there and the 内测版 stood still for an
+# hour); so main's watch only gives up after this long
+MAIN_WATCH_MINUTES = int(os.getenv('MSI_MAIN_WATCH', '25'))
+WEB_SHARES, UI_SHARES = 2, 6  # tests.yml's backend-share and ui-share matrices (tests/test_ci.py checks)
 PROBE = 'msi-probe.yml'
-
 
 def api_for(env):
     base, repo, token = env.get('GITHUB_API_URL', 'https://api.github.com'), env['GITHUB_REPOSITORY'], env['GITHUB_TOKEN']
@@ -49,16 +61,41 @@ def on_msi(job):
     return 'msi' in (job.get('labels') or []) and job.get('name') != 'probe'
 
 
-def msi_load(api, own_run=None):
-    """Jobs of other runs that are queued or running on the MSI now."""
-    n = 0
+FRESH_MINUTES = 15  # a share's own limit is 15-20 min: a job "running" longer than this may be left over from a lost MSI
+
+
+def fresh(job, now=None):
+    """Whether a running job started within FRESH_MINUTES: proof the MSI is there now, not a stale entry."""
+    try:
+        started = datetime.datetime.fromisoformat((job.get('started_at') or '').replace('Z', '+00:00'))
+    except ValueError:
+        return False
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    return (now - started).total_seconds() < FRESH_MINUTES * 60
+
+
+def msi_jobs(api, own_run=None):
+    """(queued or running, running and started within FRESH_MINUTES): jobs of other runs on the MSI now."""
+    n = running = 0
     for status in ('in_progress', 'queued'):
         for run in api('GET', f'actions/runs?status={status}&per_page=30').get('workflow_runs', []):
             if str(run['id']) == str(own_run):
                 continue
             jobs = api('GET', f"actions/runs/{run['id']}/jobs?per_page=100").get('jobs', [])
             n += sum(1 for j in jobs if on_msi(j) and j.get('status') in ('queued', 'in_progress'))
-    return n
+            running += sum(1 for j in jobs if on_msi(j) and j.get('status') == 'in_progress' and fresh(j))
+    return n, running
+
+
+def msi_load(api, own_run=None):
+    """Jobs of other runs that are queued or running on the MSI now."""
+    return msi_jobs(api, own_run)[0]
+
+
+def is_main(env):
+    """A run of main itself (a merge, or Run workflow on main): the one the 内测版 waits for."""
+    return (env.get('GITHUB_EVENT_NAME') in ('push', 'workflow_dispatch')
+            and (env.get('GITHUB_REF_NAME') or 'main') == (env.get('DEFAULT_BRANCH') or 'main'))
 
 
 def probe(api, nonce, ref, wait=None, sleep=time.sleep):
@@ -76,34 +113,61 @@ def probe(api, nonce, ref, wait=None, sleep=time.sleep):
     return False
 
 
+def shares(env):
+    """(website shares, UI shares) this run has, from what the changes job found; neither said: all of them."""
+    web, ui = env.get('NEED_WEB'), env.get('NEED_UI')
+    if web is None and ui is None:
+        return WEB_SHARES, UI_SHARES
+    return WEB_SHARES * (web == 'true'), UI_SHARES * (ui == 'true')
+
+
 def decide(env, api, sleep=time.sleep):
-    """(runner labels, 'msi' or 'hosted', reason)."""
+    """(website shares on the MSI, UI shares on the MSI, 'msi' if any share goes there else 'hosted', reason)."""
+    def hosted(why):
+        return 0, 0, 'hosted', why
     if env.get('MSI_RUNNER') != 'on':
-        return HOSTED, 'hosted', 'the switch MSI_RUNNER is not on'
+        return hosted('the switch MSI_RUNNER is not on')
     event = env.get('GITHUB_EVENT_NAME')
     if event == 'pull_request':
         if not env.get('HEAD_REPO') or env.get('HEAD_REPO') != env.get('GITHUB_REPOSITORY'):
-            return HOSTED, 'hosted', 'a pull request from a fork runs on GitHub\'s machines only'
+            return hosted('a pull request from a fork runs on GitHub\'s machines only')
     elif event not in ('push', 'workflow_dispatch'):
-        return HOSTED, 'hosted', f'a {event} run'
+        return hosted(f'a {event} run')
     if api is None:
-        return HOSTED, 'hosted', 'no token to ask GitHub with'
+        return hosted('no token to ask GitHub with')
+    web, ui = shares(env)
+    if not web + ui:
+        return hosted('this run has no shares')
     try:
-        busy = msi_load(api, env.get('GITHUB_RUN_ID'))
-        if busy >= SLOTS:
-            return HOSTED, 'hosted', f'the MSI is full ({busy} jobs queued or running there)'
+        busy, running = msi_jobs(api, env.get('GITHUB_RUN_ID'))
+        if is_main(env) and running:
+            # main goes first: the MSI is plainly there (jobs of other runs are running on it), so main queues there
+            # instead of waiting for GitHub's machines that pull requests fill; no probe (it would find no free runner)
+            return web, ui, 'msi', f'main goes to the MSI ({busy} jobs of other runs on it, {running} running): it queues there'
+        if busy == 0:
+            take_web, take_ui, room = web, ui, 'to itself'
+        else:
+            free = SLOTS - busy
+            if free <= 0:
+                return hosted(f'the MSI is full ({busy} jobs queued or running there)')
+            take_web = min(web, free)
+            take_ui = min(ui, free - take_web)
+            room = f'room for {free} more jobs'
         nonce = f"{env.get('GITHUB_RUN_ID', '0')}-{env.get('GITHUB_RUN_ATTEMPT', '1')}"
         if not probe(api, nonce, env.get('DEFAULT_BRANCH') or 'main', sleep=sleep):
-            return HOSTED, 'hosted', f'the MSI did not answer within {PROBE_WAIT} s (off, or all its runners busy)'
+            return hosted(f'the MSI did not answer within {PROBE_WAIT} s (off, or all its runners busy)')
     except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
-        return HOSTED, 'hosted', f'could not ask GitHub ({str(e)[:120]})'
-    return MSI, 'msi', f'the MSI answered ({busy} jobs of other runs on it)'
+        return hosted(f'could not ask GitHub ({str(e)[:120]})')
+    return take_web, take_ui, 'msi', (f'{take_web} of {web} website and {take_ui} of {ui} UI shares go to the MSI '
+                                      f'({busy} jobs of other runs on it, {room}); the rest to GitHub\'s machines')
 
 
 def watch(env, api, sleep=time.sleep, minutes=WATCH_MINUTES):
     """Wait until every job of this run sent to the MSI has started; past `minutes`, cancel the run (and for main, ask
     for a new Tests run there). Returns what it did."""
     run = env['GITHUB_RUN_ID']
+    if is_main(env) and minutes == WATCH_MINUTES:
+        minutes = MAIN_WATCH_MINUTES  # main may wait in the MSI's queue (decide): give it longer before calling the MSI gone
     start = time.monotonic()
     deadline = start + minutes * 60
     while True:
@@ -128,10 +192,11 @@ def watch(env, api, sleep=time.sleep, minutes=WATCH_MINUTES):
 def main(argv):
     env = dict(os.environ)
     if argv[:1] == ['pick']:
-        runner, where, reason = decide(env, api_for(env) if env.get('GITHUB_TOKEN') else None)
+        api = api_for(env) if env.get('GITHUB_TOKEN') else None
+        msi_web, msi_ui, where, reason = decide(env, api)
         print(f'{where}: {reason}')
         out = env.get('GITHUB_OUTPUT')
-        lines = f'runner={json.dumps(runner)}\nwhere={where}\nreason={reason}\n'
+        lines = f'msi_web={msi_web}\nmsi_ui={msi_ui}\nwhere={where}\nreason={reason}\n'
         if out:
             with open(out, 'a') as f:
                 f.write(lines)

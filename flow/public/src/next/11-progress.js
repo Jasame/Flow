@@ -5,7 +5,7 @@
   // A part of its own: any page puts weekCardSlot() where it wants the card and calls mountWeekCards(root). The card
   // draws from the home data when that is here (今日 needs no second request), else it asks for its own
   // (GET /api/next/week?brief=1). It makes no assumption about what is above or below it (今日 today; 能力 later).
-  const WEEKDAYS = '一二三四五六日';
+  const WEEKDAYS = uiLang() === 'en' ? 'MTWTFSS' : '一二三四五六日';  // i18n: keep (a day's first letter, Monday first)
   function accText(a) {
     const n = a.now, b = a.before;
     const value = n.rate != null ? n.rate + '%' : n.total ? `${n.right}/${n.total}` : '—';
@@ -47,18 +47,28 @@
       draw(d);
     } catch (e) { if (!slots.some(s => s.firstChild)) slots.forEach(s => s.remove()); }
   }
-  function refreshWeekCard() { mountWeekCards(document, true); }
+  // After the weekly goal changed: the card where a page has one, else 今日's 这周 line (13-today-views.js) drawn again
+  async function refreshWeekCard() {
+    if (document.querySelector('[data-week-card]')) return mountWeekCards(document, true);
+    if (!document.getElementById('weekCard') && !document.querySelector('.tv-dc.tv-week')) return;
+    try {
+      const d = await api('/api/next/week?brief=1'), st = S.home && S.home.stats;
+      if (st) { st.progress = { remembered: d.remembered, finished: d.finished, accuracy: d.accuracy, mail: d.mail, monday: d.monday, from: d.from, to: d.to }; st.habit = d.habit; }
+      redrawToday();
+    } catch (e) { /* the line stays as it was */ }
+  }
   async function weekSheet() {
     openSheet('<div class="stack"><h2 class="h2" id="sheetTitle">这周进步</h2><div class="loading"><span class="spin"></span></div></div>');
     let w;
     try { w = await api('/api/next/week'); } catch (e) { closeSheet(); return toast(e.message); }
     if (sheetEl.hidden) return;
     const hb = w.habit, r = w.remembered, f = w.finished, a = accText(w.accuracy), an = w.accuracy.now, ab = w.accuracy.before;
-    const day = s => { const [, m, d] = s.split('-').map(Number); return `${m} 月 ${d} 日`; };
+    const day = s => { const [, m, d] = s.split('-').map(Number); return zhEn(`${m} 月 ${d} 日`, dayMonth(s)); };
     openSheet(`<div class="stack wk-sheet"><div><h2 class="h2" id="sheetTitle">这周进步</h2><span class="small muted">${day(w.from)} – ${day(w.to)} · 数字都来自你自己的学习记录</span></div>
       <section class="wk-sec" aria-label="每周目标"><div class="row between"><b>每周目标</b><span class="small ${hb.met ? 'met' : 'muted'}">本周 ${hb.done} / ${hb.goal} 天${hb.met ? ' · 达成 ✓' : ''}</span></div>
         <div class="wk-days">${hb.days.map((d, k) => `<span class="${d.active ? 'on' : ''}${d.today ? ' today' : ''}"><i aria-hidden="true"></i><span class="tiny">${WEEKDAYS[k]}</span><span class="sr-only">${d.active ? '学了' : '没学'}</span></span>`).join('')}</div>
-        <p class="small">${hb.weeks ? `已经有 <b>${hb.weeks}</b> 周达成了目标。` : '还没有达成目标的周。'}一周学够 ${hb.goal} 天就算达成一周；哪天、哪周没学都不会清零，只会越攒越多。</p>
+        <p class="small">${hb.weeks ? zhEn(`已经有 <b>${hb.weeks}</b> 周达成了目标。`, `You've reached your goal in <b>${hb.weeks}</b> ${hb.weeks === 1 ? 'week' : 'weeks'}. `) : zhEn('还没有达成目标的周。', 'No week has reached your goal yet. ')}${zhEn(`一周学够 ${hb.goal} 天就算达成一周；哪天、哪周没学都不会清零，只会越攒越多。`,
+          `A week counts once you study ${qty(hb.goal, '天', 'day')} in it. A missed day or week never resets the count; it only grows.`)}</p>
         <p class="tiny muted">学一步材料、复习几个词、做一组练习或读一篇轻松读，都算学了这一天。</p>
         <div><button class="btn small" id="wkGoal" type="button">改每周目标</button></div></section>
       <section class="wk-sec" aria-label="记住的新词"><div class="row between"><b>记住的新词</b><span class="wk-num">${r.now}</span></div>
@@ -66,12 +76,13 @@
         ${r.words.length ? `<div class="wk-words">${r.words.map(x => `<span class="pill" lang="en">${esc(x)}</span>`).join('')}</div>` : '<p class="small">这周还没有。今天学的新词，明天复习还记得就会出现在这里。</p>'}</section>
       <section class="wk-sec" aria-label="学完的文章"><div class="row between"><b>学完的文章</b><span class="wk-num">${f.now}</span></div>
         <p class="small muted">做完一篇的理解题就算学完。上周 ${f.before} 篇。</p>
-        ${f.titles.length ? `<div class="wk-list">${f.titles.map(t => `<a class="link small" href="#/m/${encodeURIComponent(t.id)}" data-close>《${esc(t.title)}》</a>`).join('')}</div>` : ''}
+        ${f.titles.length ? `<div class="wk-list">${f.titles.map(t => `<a class="link small" href="#/m/${encodeURIComponent(t.id)}" data-close${uiLang() === 'en' && ZH_CHAR.test(t.title) ? ' data-zh' : ''}>${zhEn(`《${esc(t.title)}》`, esc(t.title))}</a>`).join('')}</div>` : ''}
         ${w.easy && w.easy[0] ? `<p class="small">另外轻松读了 ${w.easy[0]} 篇，共 ${Number(w.easy[1]).toLocaleString()} 个词。</p>` : ''}</section>
       <section class="wk-sec" aria-label="做题正确率"><div class="row between"><b>做题正确率</b><span class="wk-num">${a.value}</span></div>
-        <p class="small">${an.total ? `这周做了 ${an.total} 题，对了 ${an.right} 题` : '这周还没做题'}${an.total && an.rate == null ? `，满 ${w.accuracy.min} 题才算正确率` : ''}。${ab.total ? `上周 ${ab.total} 题对 ${ab.right} 题${ab.rate != null ? `（${ab.rate}%）` : ''}。` : '上周没做题。'}</p>
+        <p class="small">${zhEn(`${an.total ? `这周做了 ${an.total} 题，对了 ${an.right} 题` : '这周还没做题'}${an.total && an.rate == null ? `，满 ${w.accuracy.min} 题才算正确率` : ''}。${ab.total ? `上周 ${ab.total} 题对 ${ab.right} 题${ab.rate != null ? `（${ab.rate}%）` : ''}。` : '上周没做题。'}`,  // i18n: keep
+          `${an.total ? `This week: ${an.right} of ${qty(an.total, '题', 'question')} right` : 'No questions yet this week'}${an.total && an.rate == null ? ` (accuracy shows from ${w.accuracy.min} questions)` : ''}. ${ab.total ? `Last week: ${ab.right} of ${ab.total} right${ab.rate != null ? ` (${ab.rate}%)` : ''}.` : 'No questions last week.'}`)}</p>
         <p class="tiny muted">算的是不看提示做的理解题、语法题、辨析和考试练习；语法起点小测不算（它会一直加难，错一半是正常的）。</p></section>
-      <div class="row"><a class="btn primary" href="#/report" data-close>这周的报告</a><a class="btn" href="#/growth" data-close>我的进步</a><button class="btn ghost" data-close type="button">关闭</button></div></div>`, card => {
+      <div class="row"><a class="btn primary" href="#/report" data-close>周报</a><a class="btn" href="#/growth" data-close>我的进步</a><button class="btn ghost" data-close type="button">关闭</button></div></div>`, card => {
       card.querySelector('#wkGoal').onclick = habitSheet;
     });
   }
@@ -80,7 +91,7 @@
   const mailState = () => (S.home && S.home.stats && S.home.stats.progress && S.home.stats.progress.mail) || MAILSTATE.m;
   function weeklyMailLabel() {
     const m = mailState();
-    return !m ? '' : !m.email ? '绑定邮箱后可以收' : m.on ? '每周日晚上 8 点' : '已关闭';
+    return !m ? '' : !m.email ? zhEn('绑定邮箱后可以收', 'Add email') : m.on ? '每周日晚上 8 点' : '已关闭';
   }
   // 我的: the row's value, asked for when the home data does not have it
   function fillMailRow() {
@@ -89,7 +100,7 @@
   }
   function weeklyMailSheet() {
     const p = S.home && S.home.stats && S.home.stats.progress, m = mailState() || { on: true, email: false };
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">每周进度邮件</h2>
+    meSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">每周进度邮件</h2>
       <p class="small">每周日晚上 8 点，把这周的进步发到你绑定的邮箱：记住的新词、学完的文章、做题正确率和每周目标。这周没学的话，会提醒你一下；连着几周没学就不再发。</p>
       ${m.email ? `<div class="chips" role="radiogroup" aria-label="收不收每周进度邮件">${[[true, '每周收'], [false, '不收']].map(([v, l]) => `<button class="chip" type="button" role="radio" data-mail="${v}" aria-checked="${m.on === v}">${l}</button>`).join('')}</div>
         <p class="tiny muted">每封邮件最下面也有退订链接。</p>`

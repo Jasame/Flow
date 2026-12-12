@@ -1,0 +1,37 @@
+/* 我的 → 使用习惯 (81-habits.js; B9's spec, today-regroup/final): one screen on an iPhone SE, no lines between things,
+   no green but the dot of 松绿 itself; ink and grey for what is chosen. */
+.hb-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 14px}
+.hb-h{display:flex;align-items:center;gap:2px;margin:0;font-size:calc(20px*var(--tz));font-weight:600;line-height:1.3}
+.hb-top .lang-seg{flex:none}
+.hb-back{display:inline-flex;align-items:center;justify-content:center;min-width:32px;min-height:44px;margin-left:-8px;color:var(--ink);text-decoration:none;font-size:calc(26px*var(--tz));font-weight:400}
+.hb-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.hb-card{background:var(--paper);border-radius:16px;padding:12px 12px 13px;min-width:0}
+.hb-name{display:block;margin:0 0 8px 2px;font-size:var(--t-sub);line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* a two-part switch: tap a side and that is it (the same look as 背单词's 简 | 详) */
+.hb-seg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);box-sizing:border-box;height:34px;padding:3px;border-radius:10px;background:var(--sunk)}
+.hb-seg button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:0;border:0;border-radius:8px;background:none;
+  font:inherit;font-size:var(--t-sub);color:var(--muted);cursor:pointer;transition:background-color .2s var(--ease),color .2s var(--ease)}
+.hb-seg button[aria-checked=true]{background:var(--paper);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(30,30,20,.12)}
+.hb-dot{display:block;flex:none;width:9px;height:9px;border-radius:50%}
+.hb-dot[data-c=green]{background:#1f9d55}
+.hb-dot[data-c=indigo]{background:#3461d1}
+/* 显示 (舒适度 S1): 中文辅助 then 显示's three looks, a sample that follows */
+.hb-size{margin:8px 0 12px}
+.hb-row{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:34px}
+.hb-row .hb-name{margin-bottom:0}
+.hb-look .hb-seg{flex:1;max-width:252px;height:32px;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) minmax(0,.8fr)}
+.hb-look .hb-seg button{font-size:var(--t-sub);white-space:nowrap}
+/* 单词插图 and 中文辅助 at the top of the same card: two rows on the 内测版 and 语流, kept low so the page stays one screen
+   on an iPhone SE in every look */
+.hb-zh{margin-bottom:4px;min-height:32px}
+.hb-zh .hb-name{min-width:0}
+.hb-zh .hb-seg{flex:none;width:118px;height:32px}
+.hb-zh .hb-seg button{font-size:var(--t-sub)}
+.hb-sample{margin:10px 2px 0;font-family:var(--serif);font-size:calc(17px*var(--tz));line-height:1.4;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* dark: the chosen side lighter than its slot */
+@media (prefers-color-scheme:dark){
+  .hb-seg button[aria-checked=true]{background:var(--line2);box-shadow:none}
+  .hb-dot[data-c=green]{background:#3ccf7c}
+  .hb-dot[data-c=indigo]{background:#8eaefc}
+}
+@media (prefers-reduced-motion:reduce){.hb-seg button{transition:none}}

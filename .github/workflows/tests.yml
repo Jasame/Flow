@@ -3,20 +3,24 @@ name: Tests
 # branch push as well ran each PR twice: with five PRs being tested that took all 20 jobs a free account runs at
 # once, so the next push had to wait (2026-11-24).
 #
-# The suites run in shares at the same time (tools/run_tests.py splits them): 2 website shares and 5 UI shares, about
+# The suites run in shares at the same time (tools/run_tests.py splits them): 2 website shares and 6 UI shares, about
 # 6 minutes each, instead of one 25-minute job each. main's protection rule asks for the checks "backend", "ui" and
-# "frontend": the "backend" and "ui" jobs below pass only when every one of their shares passed. One run takes 8
+# "frontend": the "backend" and "ui" jobs below pass only when every one of their shares passed. One run takes 9
 # runners at once (of the 20 a free account has), so two pull requests can be tested side by side.
 #
 # main's runs are never cancelled by the next merge (they were, and with merges in a row no run on main finished, so
 # no 内测版 went out: 2026-11-25, b12 stayed for hours); of the runs waiting, GitHub keeps the newest. A pull request's
 # older run is cancelled by its newer push. A pull request that touches nothing the UI tests depend on (tools/run_tests.py
-# UI_INPUTS: not the website, not the UI tools) skips the 5 UI shares, so it takes 3 runners, not 8.
+# UI_INPUTS: not the website, not the UI tools) skips the 6 UI shares, so it takes 3 runners, not 9. One that touches
+# only the native apps (NATIVE_APPS: ios/, android/, desktop/ and their workflows, which test them) skips the 2 website
+# shares too; the checks backend, ui and frontend still report, as main's protection rule asks.
 #
-# The heavy jobs (2 website shares, 5 UI shares) can run on the owner's MSI instead (self-hosted runners labelled msi,
-# tools/msi-setup.sh), off the 20-job limit. tools/ci_runner.py picks the machine in the 'changes' job, before they are
-# queued: the MSI only when the repository variable MSI_RUNNER is "on", the run is main's or a pull request from this
-# repository (never a fork's), and the MSI answers a probe within seconds; otherwise GitHub's machines, as before.
+# The heavy jobs (2 website shares, 6 UI shares) can run on the owner's MSI instead (self-hosted runners labelled msi,
+# tools/msi-setup.sh), off the 20-job limit. tools/ci_runner.py picks the machines in the 'changes' job, before they are
+# queued, share by share: as many of the run's shares as the MSI has runners free (website shares first) go there, the
+# rest to GitHub's machines. The MSI is used only when the repository variable MSI_RUNNER is "on", the run is main's or a
+# pull request from this repository (never a fork's), and the MSI answers a probe within seconds; otherwise all of the
+# shares run on GitHub's machines, as before.
 # The gates, frontend and every release stay on GitHub's machines. On the MSI a job keeps its temporary files in its
 # runner's own folder (TMPDIR), which the runner clears after the job; no secret ever goes there.
 on:
@@ -32,15 +36,19 @@ concurrency:
 jobs:
   changes:
     # whether the UI shares run (always on main; on a pull request, when it touches anything the UI depends on), and
-    # where the shares run (tools/ci_runner.py pick: the MSI or GitHub's machines)
+    # where each share runs (tools/ci_runner.py pick: how many of the website and of the UI shares go to the MSI, the
+    # first ones; the rest run on GitHub's machines)
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5  # 3, plus the history the undo check reads
     permissions:
       contents: read
       actions: write  # to dispatch the MSI probe; a fork's pull request gets a read-only token and never asks
+      pull-requests: read  # tools/main_guard.py check reads the label fix-main live
     outputs:
       ui: ${{ steps.paths.outputs.ui }}
-      runner: ${{ steps.pick.outputs.runner }}
+      web: ${{ steps.paths.outputs.web }}
+      msi_web: ${{ steps.pick.outputs.msi_web }}
+      msi_ui: ${{ steps.pick.outputs.msi_ui }}
       where: ${{ steps.pick.outputs.where }}
     steps:
       - uses: actions/checkout@v4
@@ -48,23 +56,48 @@ jobs:
           fetch-depth: 2  # a pull request's merge commit and main before it
       - id: paths
         run: |
-          if [ "${{ github.event_name }}" != pull_request ]; then echo ui=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          git diff --name-only HEAD^1 HEAD | tee /dev/stderr | python3 tools/run_tests.py --ui-needed >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" != pull_request ]; then printf 'ui=true\nweb=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
+          git diff --name-only HEAD^1 HEAD | tee /dev/stderr | python3 tools/run_tests.py --needs >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
+      - name: main is green (tools/main_guard.py check)
+        # 2026-11-26: #528 and #531 each passed on their own and turned main red together; every pull request merged in
+        # the next 50 minutes landed on a red main. While main's latest finished Tests run failed, a pull request's run
+        # stops here, takes no machine, and auto-merge waits; main-guard.yml re-runs it when main is green again. The
+        # pull request that fixes main gets the label fix-main (then a push, or re-run: the label is also read live).
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'fix-main')
+        env:
+          PR: ${{ github.event.number }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/main_guard.py check
+      - name: The pull request takes back nothing merged in the last 48 hours (tools/check_undo.py)
+        # 2026-11-26: #456, squashed onto an origin/main that had moved, took #450 back out of main. A pull request that
+        # removes most of what another merged in the last 48 hours added and puts back what that one had replaced
+        # fails here. On purpose: the label allow-undo, then a new push (the label is read from the pull request event).
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'allow-undo')
+        env:
+          PR: ${{ github.event.number }}
+        run: |
+          since=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          git fetch -q --no-tags --shallow-since="$since" origin "+refs/heads/main:refs/remotes/origin/main" "+refs/pull/$PR/head:refs/remotes/pr/head"
+          python3 tools/check_undo.py --head refs/remotes/pr/head --base origin/main --hours 48
       - id: pick
         env:
           MSI_RUNNER: ${{ vars.MSI_RUNNER }}
+          MSI_SLOTS: ${{ vars.MSI_SLOTS }}
+          NEED_WEB: ${{ steps.paths.outputs.web }}
+          NEED_UI: ${{ steps.paths.outputs.ui }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci_runner.py pick
   msi-watch:
     # if the MSI went away in the seconds after it answered, its jobs would wait a day (and on main block every later
-    # run): past 10 minutes without a machine, this cancels the run, and for main asks for a new one
+    # run): past 10 minutes without a machine (main: 25, it may queue there behind other runs' shares), this cancels
+    # the run, and for main asks for a new one
     needs: changes
     if: needs.changes.outputs.where == 'msi'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 27  # ci_runner.MAIN_WATCH_MINUTES (25) for main, plus a little; a pull request's watch gives up at 10
     permissions:
       contents: read
       actions: write
@@ -77,8 +110,14 @@ jobs:
   backend-share:
     name: backend ${{ matrix.share }}/2
     needs: changes
-    runs-on: ${{ fromJSON(needs.changes.outputs.runner) }}
-    timeout-minutes: 15  # a share took about 4 minutes (2026-11-24); the whole suite in one job took 18–25
+    if: needs.changes.outputs.web == 'true'
+    # a fork's pull request runs on GitHub's machines whatever ci_runner.py printed; the MSI's job-started hook
+    # (tools/msi-setup.sh) refuses one too, since a fork can also edit this file
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '"ubuntu-24.04"' || (matrix.share <= fromJSON(needs.changes.outputs.msi_web || '0') && '["self-hosted","msi"]' || '"ubuntu-24.04"')) }}
+    # on the MSI a share takes 8–12 minutes; msi-watch (above) is what ends a share that waits for a runner there. On
+    # GitHub's machines (a share the MSI had no room for) a share is slower: backend 1/2 passed 15 on 2026-12-01
+    # (main's a04516f4, cancelled at the limit) and was cancelled at 20 twice for #747 on 2026-12-09 with its tests passing
+    timeout-minutes: ${{ matrix.share <= fromJSON(needs.changes.outputs.msi_web || '0') && 20 || 35 }}
     strategy:
       fail-fast: false
       matrix:
@@ -88,11 +127,11 @@ jobs:
       - name: Temporary files in this runner's own folder (cleared after the job; the MSI runs several jobs at once)
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
-        if: needs.changes.outputs.where != 'msi'
+        if: runner.environment != 'self-hosted'
         with:
           python-version: '3.11'
       - name: Python 3.11 on the MSI (tools/msi-setup.sh installs it), in a venv of this job's own
-        if: needs.changes.outputs.where == 'msi'
+        if: runner.environment == 'self-hosted'
         run: python3.11 -m venv "$RUNNER_TEMP/venv" && echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       - name: Playwright (prints the 操作指南 PDF with the installed Chrome)
         run: python -m pip install --quiet playwright==1.49.1
@@ -111,44 +150,51 @@ jobs:
         working-directory: flow-gateway
         run: python -m unittest discover -s tests -v
   backend:
-    # the check main's protection rule asks for; runs when a share failed too (a skipped check would count as passed)
-    needs: backend-share
+    # the check main's protection rule asks for; runs when a share failed too (a skipped check would count as passed).
+    # Passes when every website share passed, or when the pull request touches only the native apps (shares skipped).
+    needs: [changes, backend-share]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - name: Every website share passed
-        run: test "${{ needs.backend-share.result }}" = success
+      - name: Every website share passed (or none was needed)
+        run: |
+          test "${{ needs.changes.result }}" = success
+          if [ "${{ needs.changes.outputs.web }}" = false ]; then echo "this pull request touches only the native apps: website shares skipped"
+          else test "${{ needs.backend-share.result }}" = success; fi
   ui-share:
     # tools/ui_test.py: every page on a phone, a phone held sideways, a tablet and a desktop, with touch, keyboard
     # and mouse; uses the runner's Google Chrome through Playwright and a local server with a simulated AI. Each share
     # runs some of its groups (tools/run_tests.py UI_SHARDS) against a server of its own.
-    name: ui ${{ matrix.share }}/5
+    name: ui ${{ matrix.share }}/6
     needs: changes
     if: needs.changes.outputs.ui == 'true'
-    runs-on: ${{ fromJSON(needs.changes.outputs.runner) }}
-    timeout-minutes: 15  # a share took about 6 minutes (2026-11-24); all groups in one job took 21–24
+    # a fork's pull request runs on GitHub's machines whatever ci_runner.py printed; the MSI's job-started hook
+    # (tools/msi-setup.sh) refuses one too, since a fork can also edit this file
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && '"ubuntu-24.04"' || (matrix.share <= fromJSON(needs.changes.outputs.msi_ui || '0') && '["self-hosted","msi"]' || '"ubuntu-24.04"')) }}
+    timeout-minutes: 20  # a share took about 6 minutes (2026-11-24); by 2026-12-01 five shares took up to 14 on GitHub's
+                         # machines, so six shares (about 10 there) and 20 minutes leave room for the groups still coming
     strategy:
       fail-fast: false
       matrix:
-        share: [1, 2, 3, 4, 5]
+        share: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - name: Temporary files in this runner's own folder (cleared after the job; the MSI runs several jobs at once)
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
-        if: needs.changes.outputs.where != 'msi'
+        if: runner.environment != 'self-hosted'
         with:
           python-version: '3.11'
       - name: Python 3.11 on the MSI (tools/msi-setup.sh installs it), in a venv of this job's own
-        if: needs.changes.outputs.where == 'msi'
+        if: runner.environment == 'self-hosted'
         run: python3.11 -m venv "$RUNNER_TEMP/venv" && echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       - name: Playwright (driving the installed Chrome)
         run: python -m pip install --quiet playwright==1.49.1
       - name: Front end built from its parts
         run: python tools/build_front.py
       - name: Multi-device UI tests (this share's groups)
-        run: python tools/run_tests.py --ui --shard ${{ matrix.share }}/5 --out "$RUNNER_TEMP/ui-out"
+        run: python tools/run_tests.py --ui --shard ${{ matrix.share }}/6 --out "$RUNNER_TEMP/ui-out"
       - name: Screenshots when something failed
         if: failure()
         uses: actions/upload-artifact@v4
@@ -186,6 +232,7 @@ jobs:
         run: |
           python tools/build_front.py
           python tools/build_dictionary.py --check
+          python tools/check_compat.py  # every served script still runs in Safari 15.0 (iOS 15)
           for js in flow/public/next.js flow/public/sw.js flow/public/survey.js flow/public/about.js xmc-admin/admin.js; do
             node --check "$js"
           done

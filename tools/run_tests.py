@@ -4,11 +4,13 @@
     python3 tools/run_tests.py                        # every website test (flow/tests), several files at once (~3 min on a laptop)
     python3 tools/run_tests.py test_vocab test_next   # these test files only (names as in flow/tests)
     python3 tools/run_tests.py --changed              # the test files for what this branch changed (against origin/main)
+    python3 tools/run_tests.py --changed --checks     # before pushing: that, and CI's checks that need no browser (~15 s)
     python3 tools/run_tests.py --shard 1/2            # CI: one share of the website tests, balanced by measured time
     python3 tools/run_tests.py --ui [groups…]         # tools/ui_test.py, its groups in parallel (needs Playwright)
-    python3 tools/run_tests.py --ui --shard 3/5       # CI: one share of the UI groups
+    python3 tools/run_tests.py --ui --shard 3/6       # CI: one share of the UI groups
     python3 tools/run_tests.py --list [--ui] [--shard K/N]   # print what would run, run nothing
     git diff --name-only … | python3 tools/run_tests.py --ui-needed   # CI: ui=true unless no path can change the UI
+    git diff --name-only … | python3 tools/run_tests.py --needs       # CI: ui= and web= (web=false: only the native apps)
     options: --jobs N (processes at once; default: the number of CPUs, at most 8)
              --out DIR (UI screenshots and ui-report.json, one folder per process; default /tmp/flow-ui-out)
 
@@ -20,7 +22,7 @@ The UI groups are the switches of tools/ui_test.py (phone, about, sprint …); U
 tests/test_ci.py fails when a group of ui_test.py is in none of them. Each UI process starts its own local server.
 Everything CI runs is still run by CI on every pull request; this only makes the same runs shorter.
 """
-import os, re, subprocess, sys, time
+import os, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -44,16 +46,25 @@ SECONDS = {
     'test_welcome': 18, 'test_wordbook_registry': 19,
 }
 DEFAULT_SECONDS = 30
-# The groups of tools/ui_test.py, one list per CI job (4.4–5.9 minutes each on a hosted runner, PR #60, 2026-11-24).
-# Every group ui_test.py has must be in one (tests/test_ci.py checks): a new group goes into the shortest share.
-# A name ui_test.py does not have yet is allowed: 'privacy' and 'trial-survey' arrive with PRs #58 and #59.
+# The groups of tools/ui_test.py, one list per CI job. Seconds each group took alone on the MSI, 5 at a time
+# (2026-11-25, tools/msi-run.sh): about 412, layout 269, home-app 168, phone 144, listen-speak 137, desktop 135,
+# tablet 133, phone-land 131, sprint 118, a11y 114, start 72, progress 59, ux 53, ios-audio 48, wechat 34, backlog 33,
+# platforms 32, swipe 28, wait 26, review-side 25, class 21, learner 20, privacy 20, updates 18, trial-survey 13.
+# (2026-11-25: each of 5 shares came to about 450 s; 'about' alone is 412, the floor of a share.) Every group
+# ui_test.py has must be in one (tests/test_ci.py checks): a new group goes into the shortest share.
 UI_SHARDS = [
-    ['about', 'wait', 'home-app', 'ios-audio'],
-    ['phone', 'phone-land', 'privacy', 'trial-survey'],
-    ['tablet', 'desktop', 'platforms', 'wechat', 'ux'],
-    ['learner', 'progress', 'swipe', 'listen-speak', 'start', 'sprint', 'backlog', 'class'],
-    ['a11y', 'layout'],
+    ['about', 'review-side', 'trial-survey'],                                       # ~585 s ('about' alone ~535)
+    ['layout', 'sprint', 'platforms', 'class', 'devices', 'recite'],                # ~570 s + devices (B8, ~70 s) + recite (背稿, ~40 s)
+    ['home-app', 'phone-land', 'progress', 'backlog', 'tour', 'privacy'],           # ~575 s
+    ['english', 'tablet', 'ux', 'ios-audio', 'wait', 'updates'],                    # ~580 s
+    ['one-screen', 'desktop', 'start', 'wechat', 'shell', 'learner'],               # ~570 s
+    ['phone', 'listen-speak', 'a11y', 'swipe', 'app-audio'],                        # ~575 s
 ]
+# Six shares since 2026-12-01 (the user's OK; tests.yml's ui-share matrix and ci_runner.UI_SHARES follow). The times are
+# estimates on the MSI from main run 46609279738 (five shares: 609, 821, 787, 628, 590 s), each group's share of its total
+# taken from the times above scaled by 1.3 (english ~217 s, one-screen ~195 s). On GitHub's machines a share takes about
+# 1.4 times as long: about 10 minutes, under the job's 20. #576's own run on GitHub's machines (before devices): 539, 313,
+# 639, 695, 403, 521 s; devices went into the lightest, share 2.
 
 
 # What the UI tests depend on: the website (flow/, its pages, guide.md, corpus) and the tools that serve and drive it.
@@ -61,6 +72,18 @@ UI_SHARDS = [
 # (no list of paths, a path under flow/) runs them.
 UI_INPUTS = ('flow/', 'tools/ui_test.py', 'tools/ui_server.py', 'tools/ui-fixtures/', 'tools/build_front.py',
              'tools/run_tests.py', '.github/workflows/tests.yml')
+
+
+# The native apps' folders and their own workflows (iOS 语流 20, desktop 语流 22, Android 语流 21), and native/, the
+# FlowApp wrapper the apps share (docs/native-bridge.md §2; the site never loads it): nothing of the website is in them,
+# so a pull request that changes only these needs neither the website nor the UI tests; the apps' workflows test them.
+NATIVE_APPS = ('ios/', 'android/', 'desktop/', 'native/', '.github/workflows/ios.yml', '.github/workflows/android.yml',
+               '.github/workflows/desktop.yml')
+
+
+def web_needed(paths):
+    paths = [p.strip() for p in paths if p.strip()]
+    return not paths or any(not p.startswith(NATIVE_APPS) for p in paths)
 
 
 def ui_needed(paths):
@@ -92,7 +115,9 @@ def shard_arg(argv):
     return int(m.group(1)), int(m.group(2))
 
 
-def changed_files(base='origin/main'):
+def changed_files(base=None):
+    # FLOW_CHANGED_BASE: what to compare with instead of origin/main (tools/msi-run.sh: the Mac's origin/main, as a ref of the run's own)
+    base = base or os.getenv('FLOW_CHANGED_BASE') or 'origin/main'
     def git(*a):
         return subprocess.run(['git', *a], cwd=ROOT, capture_output=True, text=True).stdout.split('\n')
     merge_base = (git('merge-base', base, 'HEAD') or [''])[0].strip()
@@ -122,6 +147,46 @@ def tests_for(paths):
         elif p.startswith(('tools/release-files.txt', 'flow/upgrade.sh')):
             pick |= {'test_package', 'test_guide', 'test_wordbooks_open'} & set(files)
     return sorted(pick)
+
+
+# CI's checks that need no browser and take seconds (tests.yml: the frontend job, and the policy tests of backend 1/2):
+# the repository's own tests (tests/: every shipped file in tools/release-files.txt, the CI setup, the ledger), the
+# front end built from its parts, the dictionary matching its sources, every script the site serves parsing (when node
+# is there), and the guide's test (test_guide, added to the test files). Before pushing they catch what used to fail a
+# whole CI round (PR #240: a file missing from release-files.txt).
+SERVED_JS = ['flow/public/next.js', 'flow/public/sw.js', 'flow/public/survey.js', 'flow/public/about.js', 'xmc-admin/admin.js']
+
+
+# tests/ as CI runs them, less the classes that need the files a release builds (the guide PDF: tools/release.py
+# check's part, after build_release.py --here); tools/release-files.txt's own checks (ReleaseListTests) stay
+NEEDS_BUILT = {'ReleaseTests'}
+POLICY_TESTS = f"""import sys, unittest
+def flat(s):
+    for t in s:
+        yield from (flat(t) if isinstance(t, unittest.TestSuite) else [t])
+tests = [t for t in flat(unittest.defaultTestLoader.discover('tests', top_level_dir='tests')) if type(t).__name__ not in {NEEDS_BUILT!r}]
+sys.exit(not unittest.TextTestRunner(verbosity=0).run(unittest.TestSuite(tests)).wasSuccessful())
+"""
+
+
+def run_checks():
+    steps = [('policy tests (tests/)', [sys.executable, '-c', POLICY_TESTS]),
+             ('front end built from its parts', [sys.executable, 'tools/build_front.py']),
+             ('dictionary matches its sources', [sys.executable, 'tools/build_dictionary.py', '--check']),
+             ('scripts and styles run in Safari 15.0', [sys.executable, 'tools/check_compat.py'])]
+    node = shutil.which('node')
+    steps += [(f'{js} parses', [node, '--check', js]) for js in SERVED_JS] if node else []
+    bad = []
+    for label, cmd in steps:
+        t0 = time.time()
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        print(f"{'ok  ' if r.returncode == 0 else 'FAIL'} check  {label:<34} {time.time() - t0:5.1f}s", flush=True)
+        if r.returncode:
+            bad.append(label)
+            print('\n'.join((r.stdout + r.stderr).strip().splitlines()[-25:]))
+    if not node:
+        print('     check  (no node here: the served scripts are not parsed; CI does that)')
+    return bad
 
 
 def jobs(argv):
@@ -183,6 +248,10 @@ def run_ui(out, groups_per_process, workers):
 
 
 def main(argv):
+    if '--needs' in argv:
+        paths = sys.stdin.read().splitlines()
+        print(f"ui={'true' if ui_needed(paths) else 'false'}\nweb={'true' if web_needed(paths) else 'false'}")
+        return 0
     if '--ui-needed' in argv:
         print('ui=' + ('true' if ui_needed(sys.stdin.read().splitlines()) else 'false'))
         return 0
@@ -200,6 +269,7 @@ def main(argv):
         # built once here, so the servers the processes start (tools/ui_server.py builds too) find it current
         subprocess.run([sys.executable, str(ROOT / 'tools' / 'build_front.py')], check=True, stdout=subprocess.DEVNULL)
         return run_ui(out, plan, workers)
+    bad = run_checks() if '--checks' in argv else []
     if '--changed' in argv:
         paths = changed_files()
         names = tests_for(paths)
@@ -211,14 +281,19 @@ def main(argv):
             sys.exit(f'no such test file in flow/tests: {unknown}')
     else:
         names = test_files()
+    if '--checks' in argv and 'test_guide' not in names:
+        names = [*names, 'test_guide']
     if shard:
         names = shares(names, shard[1])[shard[0] - 1]
     if listing:
         print('\n'.join(names)); return 0
-    if not names:
-        return 0
-    subprocess.run([sys.executable, str(ROOT / 'tools' / 'build_front.py')], check=True, stdout=subprocess.DEVNULL)
-    return run_files(names, jobs(argv))
+    rc = 0
+    if names:
+        subprocess.run([sys.executable, str(ROOT / 'tools' / 'build_front.py')], check=True, stdout=subprocess.DEVNULL)
+        rc = run_files(names, jobs(argv))
+    if bad:
+        print(f'checks FAILED: {"; ".join(bad)}')
+    return rc or (1 if bad else 0)
 
 
 if __name__ == '__main__':

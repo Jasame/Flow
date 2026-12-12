@@ -11,13 +11,14 @@
 # 1. packages: Python 3.11 (deadsnakes), Google Chrome (Google's signed apt repository), Chinese and emoji fonts (the
 #    guide PDF and the pages), git
 # 2. a Python 3.11 venv with Playwright for the self-check (a CI job makes its own venv each time)
-# 3. RUNNERS (default 6) runner folders ~/actions-runner/msi-1 … msi-N: GitHub's runner (pinned version, sha256-checked) and a hook that
-#    empties a job's workspace after every job
+# 3. RUNNERS (default 6) runner folders ~/actions-runner/msi-1 … msi-N: GitHub's runner (pinned version, sha256-checked), a hook that
+#    refuses a job before its first step unless it is this repository's own (job-started.sh: never a fork's pull
+#    request), and a hook that empties a job's workspace after every job
 # 4. the self-check: the front end builds, the 操作指南 PDF prints with a Chinese font, two website test files and one UI
 #    share pass (about 5 minutes; SKIP_CHECK=1 skips it)
 #
-# A proxy (the MSI is in mainland China): when this shell has https_proxy (v2rayN's system proxy on Windows reaches WSL
-# with .wslconfig networkingMode=mirrored and autoProxy=true, e.g. http://127.0.0.1:10808), the script first checks it
+# A proxy (the MSI is in mainland China): when this shell has https_proxy (the proxy client on Windows, FlClash with
+# v2rayN as the spare, reached from WSL through a relay at e.g. http://winhost:10818), the script first checks it
 # can reach github.com through it, then hands it to what does not read the shell's: apt (/etc/apt/apt.conf.d/95flow-proxy),
 # the commands run with sudo, and every runner (its .env: a systemd service has no shell). Without one, none of this is
 # touched. The proxy is only ever a local address; no node link is in this script or the repository.
@@ -35,6 +36,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 STATE=$HOME/.local/share/flow-ci
 VENV=$STATE/venv
 HOOK=$STATE/job-completed.sh
+GUARD=/usr/local/lib/flow-ci/job-started.sh  # root's, out of any job's reach (tools/msi-job-started.sh)
 say() { printf '\n== %s\n' "$*"; }
 PROXY=${https_proxy:-${HTTPS_PROXY:-}}
 HTTP_PROXY_URL=${http_proxy:-${HTTP_PROXY:-$PROXY}}
@@ -53,7 +55,7 @@ if [ -n "$PROXY" ]; then
   export no_proxy=$NO_PROXY_LIST NO_PROXY=$NO_PROXY_LIST
 fi
 if ! curl -sSI -m 20 -o /dev/null https://github.com; then
-  echo "连不上 https://github.com：先开 v2rayN 的系统代理（.wslconfig 里 networkingMode=mirrored、autoProxy=true），"
+  echo "连不上 https://github.com：先开 Windows 上的代理客户端（FlClash，v2rayN 备用），确认 WSL 里 https_proxy 指向它，"
   echo "再开一个新的 Ubuntu 终端（让它带上 https_proxy），重新运行这个脚本。现在的 https_proxy：${PROXY:-（没有）}"
   exit 1
 fi
@@ -104,7 +106,25 @@ esac
 exit 0
 EOF
 chmod 755 "$HOOK"
+# Before every job (ACTIONS_RUNNER_HOOK_JOB_STARTED): tools/msi-job-started.sh refuses a pull request whose code comes
+# from another repository (a fork), pull_request_target and workflow_run, and any job of another repository. A fork's
+# pull request runs its own copy of tests.yml and ci_runner.py, so a check there can be edited away; this one is on
+# the MSI, owned by root outside the runner folders, so no job can change it (A2 installed it so on 2026-11-25; it is
+# the one in use since).
 if [ "$RUNNERS" -gt 0 ]; then
+  # Only checked here, never written: it is root's (needs sudo, done by hand once), and this script runs as the runner's user.
+  if ! cmp -s "$REPO/tools/msi-job-started.sh" "$GUARD"; then
+    echo "job-started guard missing or not this repository's copy: $GUARD" >&2
+    echo "  as root: install -d -o root -g root -m 755 $(dirname "$GUARD") && install -o root -g root -m 755 $REPO/tools/msi-job-started.sh $GUARD" >&2
+    exit 1
+  fi
+  # root's, and neither it nor its folder writable by anyone else (a job could put another one there)
+  for f in "$GUARD" "$(dirname "$GUARD")"; do
+    case "$(stat -c '%U %a' "$f" 2>/dev/null)" in
+      'root '?[0145][0145]) ;;
+      *) echo "job-started guard: $f must be root's and writable by root only (now: $(stat -c '%U %a' "$f" 2>/dev/null))" >&2; exit 1 ;;
+    esac
+  done
   ver=$RUNNER_VERSION; sha=$RUNNER_SHA256
   tgz=$HOME/.cache/flow-ci/actions-runner-linux-x64-$ver.tar.gz
   [ -f "$tgz" ] || curl -fsSL -o "$tgz" "https://github.com/actions/runner/releases/download/v$ver/actions-runner-linux-x64-$ver.tar.gz"
@@ -117,6 +137,16 @@ if [ "$RUNNERS" -gt 0 ]; then
     else tar -xzf "$tgz" -C "$d"; state="unpacked (runner $ver), not registered yet"; fi
     touch "$d/.env"
     grep -q '^ACTIONS_RUNNER_HOOK_JOB_COMPLETED=' "$d/.env" || echo "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=$HOOK" >> "$d/.env"
+    if ! grep -qFx "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD" "$d/.env"; then
+      { grep -v '^ACTIONS_RUNNER_HOOK_JOB_STARTED=' "$d/.env" || true; echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$GUARD"; } > "$d/.env.new"
+      mv "$d/.env.new" "$d/.env"
+      # restarted only when no job is running there (a restart kills it: a red run on main); else on its next start
+      if [ -f "$d/.service" ]; then
+        if pgrep -f "$d/bin/Runner.Worker" >/dev/null 2>&1; then state="$state, guard set; a job is running: restart it later (sudo systemctl restart $(cat "$d/.service"))"
+        elif sudo systemctl restart "$(cat "$d/.service")"; then state="$state, restarted with the job guard"
+        else state="$state, guard set but the restart FAILED: restart it by hand"; fi
+      fi
+    fi
     if [ -n "$PROXY" ]; then  # a runner is a systemd service: it gets the proxy from its .env, not from a shell
       before=$(cat "$d/.env")
       { grep -vE '^(https?_proxy|HTTPS?_PROXY|no_proxy|NO_PROXY)=' "$d/.env" || true
@@ -147,7 +177,8 @@ if not any(c.lower() in f.lower() for f in fonts for c in b.CHINESE_FONTS):
     sys.exit('the guide PDF has no Chinese font: is fonts-noto-cjk installed?')
 EOF
   "$VENV/bin/python" tools/run_tests.py test_guide test_channels --jobs 4
-  "$VENV/bin/python" tools/run_tests.py --ui --shard 2/5 --out "$check_tmp/ui-out"
+  # one UI share, whatever their number is now (run_tests.py UI_SHARDS: 5 until 2026-12-01, then 6)
+  "$VENV/bin/python" tools/run_tests.py --ui --shard "2/$("$VENV/bin/python" -c 'import sys; sys.path.insert(0, "tools"); import run_tests; print(len(run_tests.UI_SHARDS))')" --out "$check_tmp/ui-out"
   rm -rf "$check_tmp"
   echo "self-check passed"
 fi

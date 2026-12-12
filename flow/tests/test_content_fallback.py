@@ -20,6 +20,14 @@ class ContentFallbackTests(unittest.TestCase):
     def learner(self, level):
         nx.save_profile(self.c, 1, {'level': level, 'goal': 'daily', 'themes': [], 'minutes': 15})
 
+    def at_noon(self):
+        """The clock moved to noon in Beijing today, still running: days are calendar days there (nx.TZ), and texts
+        learned seconds apart must not fall on two of them when the test runs around midnight."""
+        real = time.time
+        day = datetime.datetime.fromtimestamp(real(), nx.TZ).date()
+        shift = datetime.datetime.combine(day, datetime.time(12), nx.TZ).timestamp() - real()
+        clock = patch.object(time, 'time', lambda: real() + shift); clock.start(); self.addCleanup(clock.stop)
+
     def featured(self, level, series=True):
         return [p['id'] for _, p in nx._public_packs(self.c, level) if nx.featured(p) and (series or not p.get('series'))]
 
@@ -43,6 +51,7 @@ class ContentFallbackTests(unittest.TestCase):
         self.assertFalse(any(m['brief'] for m in h['today']))  # older texts wait while featured ones remain
 
     def test_c1_goes_to_close_reading_the_longest_ago_first(self):
+        self.at_noon()
         self.learner('C1')
         c1 = self.featured('C1')
         self.learn(c1, ago=86400)

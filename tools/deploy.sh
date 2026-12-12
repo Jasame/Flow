@@ -9,6 +9,9 @@
 #   tools/deploy.sh --skip-beta <commit>  语流 without the 内测版 first: only when the owner says so (an urgent fix)
 #   tools/deploy.sh --beta --light <commit>  the 内测版 with a light end-to-end test: no recordings sent to the AI (the
 #                                      Gemini relay's two places are shared with 语流's learners); what beta.yml asks for
+#   tools/deploy.sh --notes=b<K> <commit>  语流 gets the build the 内测版 ran as b<K> plus <commit>, which changes only
+#                                      the learner update log on top of b<K>'s main commit (更新记录发布: main is not
+#                                      frozen; tools/build_release.py --notes copies b<K>'s generated files as they are)
 #
 # Pushes HEAD. The files git does not keep (next.js, next.css, the guide PDF) are built for the commit by
 # tools/build_release.py: --beta builds and checks them and pushes the build (the commit plus those files) as tag
@@ -19,8 +22,10 @@
 # that site (tools/flow-autodeploy.py [--beta]) picks the tag up through jsDelivr within a few minutes, deploys
 # with flow-pull.sh and reports at that site's /api/deploy-status.
 set -euo pipefail
-E2E=" e2e"; LIGHT=""; WANT=""; P=r; BRANCH=release; SITE=https://flowlang.cn; SKIPBETA=""
-for a in "$@"; do case $a in --no-e2e) E2E="" ;; --light) LIGHT=" light" ;; --beta) P=b; BRANCH=release-beta; SITE=https://flow.jasa.hk ;; --skip-beta) SKIPBETA=1 ;; *) WANT=$a ;; esac; done
+E2E=" e2e"; LIGHT=""; WANT=""; P=r; BRANCH=release; SITE=https://flowlang.cn; SKIPBETA=""; NOTES=""
+for a in "$@"; do case $a in --no-e2e) E2E="" ;; --light) LIGHT=" light" ;; --beta) P=b; BRANCH=release-beta; SITE=https://flow.jasa.hk ;; --skip-beta) SKIPBETA=1 ;; --notes=*) NOTES=${a#--notes=} ;; *) WANT=$a ;; esac; done
+if [ -n "$NOTES" ] && { [ $P = b ] || [ -n "$SKIPBETA" ] || [ -z "$WANT" ]; }; then
+  echo "--notes=b<K> <commit> is for 语流 only, with the update log commit (not --beta, not --skip-beta)"; exit 1; fi
 STATUS_URL=${FLOW_STATUS_URL:-$SITE/api/deploy-status}
 # "e2e light": tools/qa_e2e.py with QA_LIGHT=1 (tools/flow-autodeploy.py); 语流 always gets the full test
 if [ -n "$LIGHT" ] && [ $P = r ]; then echo "--light is for the 内测版 only: 语流's release runs the full end-to-end test"; exit 1; fi
@@ -42,10 +47,17 @@ fi
 if [ $P = b ] && ! git show "$SHA:tools/flow-pull.sh" | grep -qF 'F=${FLOW_DIR:-'; then
   echo "$SHA has the old flow-pull.sh (it would install into 语流): merge main (PR #25, the two sites) into it first"; exit 1
 fi
+# 更新记录发布: the build the 内测版 ran as b<K> (checked: a tag on release-beta whose REQUEST was requested there), and the
+# build of <commit> made from it, which differs from it only in the update log (checked by build_release.py --notes)
+if [ -n "$NOTES" ]; then
+  TRIED=$(python3 tools/build_release.py --beta-build "$NOTES") || exit 1
+  NOTESBUILD=$(python3 tools/build_release.py --notes "$TRIED" "$SHA") || exit 1
+fi
 # The build to install: made and checked now for the 内测版, the same one again for 语流 (both sites get the same bytes)
 if [ $P = b ] || [ -n "$SKIPBETA" ]; then BUILD=$(python3 tools/build_release.py "$SHA") || exit 1
 else BUILD=$(python3 tools/build_release.py --reuse "$SHA") || exit 1; fi
-if [ $P = r ] && [ -z "$SKIPBETA" ]; then
+if [ -n "$NOTES" ] && [ "$BUILD" != "$NOTESBUILD" ]; then echo "build-${SHA:0:12} moved after it was checked against $NOTES"; exit 1; fi
+if [ $P = r ] && [ -z "$SKIPBETA" ] && [ -z "$NOTES" ]; then
   git fetch -q origin release-beta
   # grep reads all of it (-q would stop at the first match, and pipefail would count git log's broken pipe as a failure)
   git log -p --format= origin/release-beta -- REQUEST | grep "^+$BUILD " >/dev/null || {
@@ -55,23 +67,54 @@ MAN=$(python3 tools/release_manifest.py "$BUILD" 2>/dev/null)
 [[ $MAN =~ ^[0-9a-f]{64}$ ]] || { echo "manifest failed"; exit 1; }
 LAST=$(git ls-remote --tags origin "refs/tags/$P*" | sed -n "s#.*refs/tags/$P\([0-9][0-9]*\)\$#\1#p" | sort -n | tail -1)
 N=$(( ${LAST:-0} + 1 ))
+# 语流's update log only grows: the build has every entry the last r<N> installed (a build cut from main before the
+# update log commit reached main would drop it); a --notes release also brings a newer one, numbered at most r<N>
+# (compared with the build of the newest r request, failed or not; the same build again is a retry and needs no new one)
+if [ $P = r ] && [ -n "${LAST:-}" ]; then
+  python3 tools/build_release.py --log-check "r$LAST" "$BUILD" "r$N" ${NOTES:+--notes} || exit 1
+fi
 WT=$(mktemp -d)
 trap 'git worktree remove --force "$WT" >/dev/null 2>&1 || rm -rf "$WT"' EXIT
 # the request branch holds only REQUEST; the 内测版's starts from the release branch the first time
 git fetch -q origin "$BRANCH" 2>/dev/null || git fetch -q origin "release:refs/remotes/origin/$BRANCH"
 git worktree add -q --detach "$WT" "origin/$BRANCH"
 FROM=""; [ "$BUILD" = "$SHA" ] || FROM=" = build of ${SHA:0:12}"
-# ref=: the build's tag, which the server lists the tree by when jsDelivr answers 404 for the commit (b34, 2026-11-25)
+# ref=: the build's tag, which the server lists the tree by when jsDelivr answers 404, a 5xx or a timeout for the commit
+# (b34, 2026-11-25; b231/b232, 2026-12-08)
 REF=""; [ "$BUILD" = "$SHA" ] || REF=" ref=build-${SHA:0:12}"
-printf '%s %s%s%s\n# %s%s %s: %s%s\n# Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>]. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.\n' \
-  "$BUILD" "$MAN" "$E2E" "$REF" "$P" "$N" "$BR" "$(git log -1 --format=%s "$SHA")" "$FROM" > "$WT/REQUEST"
-git -C "$WT" add REQUEST
+# TOOLS: what the server runs from this release before installing it (flow-pull.sh, autodeploy, the end-to-end test and
+# its recordings), as "<base64 sha256>  <path>" lines; REQUEST names its sha256 (tools=) and the tag (tag=), and
+# REQUEST.sig signs REQUEST, so the server can check the request, its tag and every tool against one signature.
+python3 tools/release_manifest.py --tools "$BUILD" > "$WT/TOOLS" 2>/dev/null || { echo "could not list the tools of ${BUILD:0:12}"; exit 1; }
+TH=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$WT/TOOLS")
+printf '%s %s%s%s tag=%s%s tools=%s\n# %s%s %s: %s%s\n# Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.\n' \
+  "$BUILD" "$MAN" "$E2E" "$REF" "$P" "$N" "$TH" "$P" "$N" "$BR" "$(git log -1 --format=%s "$SHA")" "$FROM" > "$WT/REQUEST"
+# The signature (ssh-keygen -Y sign; the namespaces keep the two keys' signatures apart). 语流: the owner's key, whose
+# private half stays in the Mac's keychain (ssh-agent); the 内测版: the key .github/workflows/beta.yml hands over in
+# FLOW_SIGN_KEY_FILE (a GitHub environment for main only). No key: the request goes out unsigned, and a server that
+# requires signatures refuses it.
+NS=flow-release; [ $P = b ] && NS=flow-beta-release
+KEY=${FLOW_SIGN_KEY_FILE:-}
+if [ -z "$KEY" ] && [ $P = r ]; then
+  KEY=${FLOW_SIGN_KEY:-$HOME/.ssh/flow-release.pub}
+  if [ "$(uname)" = Darwin ]; then ssh-add --apple-load-keychain -q 2>/dev/null || true; fi
+fi
+rm -f "$WT/REQUEST.sig"; git -C "$WT" rm -q --cached --ignore-unmatch REQUEST.sig
+SIGNED=""
+if [ -n "$KEY" ] && [ -f "$KEY" ]; then
+  ssh-keygen -Y sign -q -f "$KEY" -n "$NS" "$WT/REQUEST" \
+    || { echo "could not sign REQUEST with $KEY ($NS): for 语流 the key must be in ssh-agent: ssh-add --apple-use-keychain ~/.ssh/flow-release"; exit 1; }
+  git -C "$WT" add REQUEST.sig; SIGNED=", signed ($NS)"
+else
+  echo "note: $P$N goes out unsigned (no signing key${KEY:+ at $KEY}); a server that requires signatures refuses it"
+fi
+git -C "$WT" add REQUEST TOOLS
 git -C "$WT" commit -qm "release $P$N: ${BUILD:0:12}$FROM ($BR)"
 git -C "$WT" push -q origin "HEAD:refs/heads/$BRANCH"
 git -C "$WT" tag "$P$N"
 git -C "$WT" push -q origin "$P$N"
 curl -s -m 20 -o /dev/null "https://purge.jsdelivr.net/gh/Jasame/Flow@$P$N/REQUEST" || true
-echo "requested $P$N for ${BUILD:0:12}$FROM (manifest ${MAN:0:12}…) on $SITE${E2E:+, with end-to-end test}"
+echo "requested $P$N for ${BUILD:0:12}$FROM (manifest ${MAN:0:12}…) on $SITE${E2E:+, with end-to-end test}$SIGNED"
 # Wait for the server (deploy ~1–3 min after the tag is visible; the test adds ~2 min)
 deadline=$(( $(date +%s) + 2400 )); last=""
 while [ "$(date +%s)" -lt "$deadline" ]; do

@@ -86,7 +86,8 @@ class ReliabilityTests(unittest.TestCase):
  def test_config_error_is_actionable_not_output_format_failure(self):
   from vertex_auth import AIConfigurationError
   with patch.object(lab,'ai_enabled',return_value=True):out,status=lab.run_job(self.c,1,'configuration-error-01','test','','',{},lambda:(_ for _ in ()).throw(AIConfigurationError()),lambda x:x)
-  self.assertEqual(status,503);self.assertIn('配置',out['error']);self.assertNotIn('输出不完整',out['error'])
+  # 2026-11-25: the learner reads a plain sentence (the cause, a missing service, goes to the log for whoever runs the site)
+  self.assertEqual(status,503);self.assertIn('用不了',out['error']);self.assertNotIn('管理员',out['error']);self.assertNotIn('输出不完整',out['error'])
  def test_task_review_rejects_invented_quote_and_disputes_are_owner_scoped(self):
   raw={'strength':'Clear','priorities':[],'revision':'I like books.','next_question':'Why?','links':[],'task_check':{'on_task':True,'evidence':'invented quotation','reason':'判断'}}
   data={'pack':'campus-a2','skill':'writing','answer':'I like books.','request_id':'quoted-review-0001'}
@@ -97,9 +98,10 @@ class ReliabilityTests(unittest.TestCase):
   with patch.object(lab,'ai_enabled',return_value=True),patch.object(lab,'request_model',return_value=(json.dumps(raw),'stop')):
    out,status=lab.feedback(self.c,1,data)
   self.assertEqual(status,200)
-  with self.assertRaises(ValueError):lab.post(self.c,2,'/api/lab/feedback/dispute',{'request_id':data['request_id'],'correction':'我不是这个意思'})
-  self.assertEqual(lab.post(self.c,1,'/api/lab/feedback/dispute',{'request_id':data['request_id'],'correction':'我不是这个意思'})[1],200)
-  self.assertEqual(self.c.execute("SELECT kind FROM teaching_corrections WHERE user_id=1").fetchone()[0],'feedback')
+  # 对 AI 批改提异议 is closed (no page or app calls it; D2 2026-11-27): nothing new is kept
+  self.assertEqual(lab.post(self.c,1,'/api/lab/feedback/dispute',{'request_id':data['request_id'],'correction':'我不是这个意思'})[1],410)
+  self.assertIsNone(self.c.execute('SELECT 1 FROM feedback_disputes').fetchone())
+  self.assertIsNone(self.c.execute("SELECT 1 FROM teaching_corrections WHERE kind='feedback'").fetchone())
  def test_cancelled_queued_request_never_gets_a_model_turn(self):
   with self.assertRaises(ConnectionAbortedError):ai_jobs.enter(8004,cancelled=lambda:True)
   self.assertNotIn(8004,ai_jobs.QUEUES)

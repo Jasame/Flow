@@ -3,9 +3,12 @@
 .fb-shots:empty{display:none}
 .fb-shot{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:var(--sunk)}
 .fb-shot img{display:block;width:100%;height:100%;object-fit:cover}
-.fb-shot button{position:absolute;top:4px;right:4px;width:36px;height:36px;border:0;border-radius:50%;font-size:20px;line-height:36px;
-  background:color-mix(in srgb,var(--ink) 72%,transparent);color:var(--bg)}
+.fb-shot button{position:absolute;top:4px;right:4px;width:36px;height:36px;border:0;border-radius:50%;font-size:calc(20px*var(--tz));line-height:36px;
+  background:var(--ink);background:color-mix(in srgb,var(--ink) 72%,transparent);color:var(--bg)}
 #fbAdd{cursor:pointer}
 #fbAdd.busy{opacity:.6;pointer-events:none}
 .fb .err:empty{display:none}
 .fb-done .big{font-size:40px;color:var(--green)}
+/* 内测版: 「同意交给 AI 助手整理」 (feedback_digest.py), unticked, small type */
+.fb-ai{display:flex;gap:10px;align-items:flex-start;font-size:var(--t-note);line-height:1.6;color:var(--muted)}
+.fb-ai input{flex:none;width:18px;height:18px;margin-top:2px}

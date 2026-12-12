@@ -17,13 +17,25 @@
 - At most QA_AI_SLOTS (default 1) AI requests of this test are in flight at once, so the test never takes all of a
   model's places from learners while it runs (2026-11-24: three release tests in half an hour slowed 语流 down).
 """
-import base64, concurrent.futures as cf, contextlib, datetime, json, os, re, secrets, sqlite3, statistics, sys, threading, time, traceback
+import base64, concurrent.futures as cf, contextlib, datetime, hashlib, json, os, re, secrets, sqlite3, statistics, sys, threading, time, traceback
 import urllib.error, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DB = os.getenv('QA_DB', '/www/wwwroot/flow/data/flow.sqlite3')
 BASE = os.getenv('QA_BASE', 'http://127.0.0.1:8090')
+
+
+def consent_version():
+    """The 用户协议 and 隐私和数据 version the site asks for now (/api/health), for the test accounts."""
+    try:
+        with urllib.request.urlopen(BASE + '/api/health', timeout=20) as r:
+            return json.loads(r.read()).get('consent')
+    except Exception:
+        return None
+
+
+CONSENT = consent_version()
 AUD = Path(os.getenv('QA_AUDIO', HERE / 'qa-audio'))
 PID = 'v5-science-b2-noise-cancelling'
 IDS = {'a2': 990001, 'b1': 990002, 'exam': 990003, 'guard': 990004}
@@ -32,6 +44,11 @@ LIGHT = os.getenv('QA_LIGHT') == '1'
 AI_SLOT_COUNT = max(1, int(os.getenv('QA_AI_SLOTS', '1')))
 AI_SLOTS = threading.BoundedSemaphore(AI_SLOT_COUNT)
 CALLS, CHECKS, NOTES = [], [], []
+# The ¥10 stop of the day (ai_routes.day_full, 2026-11-25): an AI answer of code ai_day_full is the site doing its job,
+# not a fault. A check that fails right after it, on the same thread, is recorded as skipped, so a full day never
+# blocks a release or a fix (语流 A5). DAY_FULL: it happened in this run.
+LAST_AI = threading.local()
+DAY_FULL = threading.Event()
 T0 = time.time()
 
 
@@ -55,9 +72,12 @@ def spoken(who, what):
     return not LIGHT
 
 def check(who, name, ok, detail=''):
+    skipped = not ok and getattr(LAST_AI, 'full', False)
+    if skipped:
+        detail = '跳过（今天额度已满，ai_day_full）'
     with LOCK:
-        CHECKS.append({'who': who, 'name': name, 'ok': bool(ok), 'detail': str(detail)[:600]})
-    print(f'[{time.time() - T0:7.1f}] {who}: {"PASS" if ok else "FAIL"} {name} {"" if ok else str(detail)[:300]}', flush=True)
+        CHECKS.append({'who': who, 'name': name, 'ok': bool(ok) or skipped, 'skipped': skipped, 'detail': str(detail)[:600]})
+    print(f'[{time.time() - T0:7.1f}] {who}: {"SKIP" if skipped else "PASS" if ok else "FAIL"} {name} {"" if ok else str(detail)[:300]}', flush=True)
     return ok
 
 
@@ -121,6 +141,10 @@ class Client:
         data = dict(data, request_id=rid(tag))
         with AI_SLOTS if slot else contextlib.nullcontext():
             s, j = self.post(path, data)
+        LAST_AI.full = s == 429 and isinstance(j, dict) and j.get('code') == 'ai_day_full'
+        if LAST_AI.full and not DAY_FULL.is_set():
+            DAY_FULL.set()
+            note(self.who, "the day's AI stop is reached (ai_day_full): AI checks after it are skipped, not failed")
         res = j.get('result') if isinstance(j, dict) else None
         if s != 200:
             note(self.who, f'AI {path} -> {s} {j.get("error") if isinstance(j, dict) else j!r}'[:300])
@@ -139,9 +163,12 @@ def setup():
     c.execute("DELETE FROM sessions WHERE user_id IN (%s)" % ','.join('?' * len(IDS)), list(IDS.values()))
     out = {}
     for name, uid in IDS.items():
-        c.execute('INSERT INTO users(id,username,password,admin) VALUES(?,?,?,0)', (uid, f'qa-e2e-{name}', 'qa-e2e-no-login:' + secrets.token_hex(16)))
+        # storage_ok and terms_version: agreed to 数据存放在香港 and to the current 用户协议 and 隐私和数据 (privacy_service),
+        # as every sign-up does; without them the account is held. The version is what the site says it asks for now.
+        c.execute('INSERT INTO users(id,username,password,admin,storage_ok,terms_ok,terms_version) VALUES(?,?,?,0,?,?,?)',
+                  (uid, f'qa-e2e-{name}', 'qa-e2e-no-login:' + secrets.token_hex(16), time.time(), time.time(), CONSENT))
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
-        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (token, uid, csrf, time.time() + 3 * 3600))
+        c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (hashlib.sha256(token.encode()).hexdigest(), uid, csrf, time.time() + 3 * 3600))  # the table keeps the hash (auth_service.sid)
         out[name] = Client(name, token, csrf)
     c.commit()
     c.close()
@@ -180,8 +207,29 @@ def persona_a2(cl):
     check(who, 'version of the page files', s == 200 and isinstance(ver.get('asset'), str) and len(ver['asset']) >= 6, ver)
     goal = meta['goals'][0]['id']
     themes = [t['id'] for t in meta['themes'][:2]]
-    s, j = cl.post('/api/next/profile', {'level': 'A2', 'goal': goal, 'themes': themes, 'minutes': 10})
+    second = 'interest' if goal != 'interest' else 'daily'  # 学英语为了什么, more than one (2026-11-26): the first is the main one
+    s, j = cl.post('/api/next/profile', {'level': 'A2', 'goal': goal, 'goals': [goal, second], 'themes': themes, 'minutes': 10})
     check(who, 'save profile A2', s == 200 and j['profile']['level'] == 'A2', j)
+    check(who, 'goals saved, the main one first', j['profile'].get('goals') == [goal, second] and j['profile']['goal'] == goal, j['profile'].get('goals'))
+    check(who, '主题色 in the profile (green by default)', j['profile'].get('accent') == 'green', j['profile'])
+    check(who, '界面语言 in the profile (Chinese by default)', j['profile'].get('lang') == 'zh', j['profile'])
+    s, j = cl.post('/api/next/accent', {'accent': 'indigo'})
+    check(who, '主题色 saved with the account', s == 200 and j.get('accent') == 'indigo', j)
+    s, j = cl.post('/api/next/accent', {'accent': 'green'})
+    check(who, '主题色 back to green', s == 200 and j.get('accent') == 'green', j)
+    # 界面语言 (全英文界面, docs/english-ui.md): Chinese by default, kept with the account; an English page's errors in English
+    s, j = cl.post('/api/next/lang', {'lang': 'en'})
+    check(who, '界面语言 saved with the account', s == 200 and j.get('lang') == 'en' and j.get('kept') is True, j)
+    s, j = cl.post('/api/next/lang', {'lang': 'zh'})
+    check(who, '界面语言 back to Chinese', s == 200 and j.get('lang') == 'zh', j)
+    s, j = cl.get('/api/no-such-route', headers={'X-Flow-Lang': 'en'}, expect=404)
+    check(who, 'an English page gets its errors in English', s == 404 and j.get('error') == 'Not found', j)
+    s, j = cl.get('/api/no-such-route', expect=404)
+    check(who, 'and a Chinese page in Chinese', s == 404 and j.get('error') == '接口不存在', j)
+    s, j = cl.post('/api/next/prefs', {'know': 'left', 'size': 'l'})
+    check(who, '使用习惯 kept with the account (认识 on the left, text 大)', s == 200 and j.get('prefs', {}).get('know') == 'left' and j['prefs'].get('size') == 'l', j)
+    s, j = cl.post('/api/next/prefs', {'know': 'right', 'size': 'm'})
+    check(who, '使用习惯 back to the defaults', s == 200 and j.get('prefs', {}).get('know') == 'right' and j['prefs'].get('size') == 'm', j)
     s, h = cl.get('/api/next/home')
     check(who, 'home has a daily path', s == 200 and isinstance(h.get('path'), dict) and h['path'].get('steps'), list(h)[:20] if isinstance(h, dict) else h)
     s, lib = cl.get('/api/next/library?level=A2')
@@ -221,6 +269,11 @@ def persona_a2(cl):
     check(who, 'plan core book', s == 200, pl)
     s, q = cl.get('/api/next/review')
     check(who, 'review queue has items', s == 200 and len(q.get('items', [])) >= 5, (q.get('due'), q.get('new'), len(q.get('items', []))) if isinstance(q, dict) else q)
+    # #344: the word review holds words and phrases only; mistakes, saved sentences and patterns have their own (?part=other)
+    s2, qo = cl.get('/api/next/review?part=other')
+    mixed = [x.get('mode') for x in q.get('items', []) if x.get('mode') in ('fix', 'question', 'sound')] if isinstance(q, dict) else []
+    check(who, 'the word review has no mistakes; 错题和句型 is its own queue', s2 == 200 and isinstance(qo, dict) and isinstance(qo.get('items'), list) and not mixed,
+          (s2, mixed, len(qo.get('items', [])) if isinstance(qo, dict) else qo))
     grades = ['good', 'again', 'hard', 'easy', 'good', 'good', 'again']
     modes = ['recognize', 'recall', 'spell', 'cloze', 'recognize', 'recall', 'spell']
     rated = 0
@@ -417,11 +470,34 @@ def persona_exam(cl):
     s, rg = cl.post('/api/next/radar/goals', {'goals': {'reading': 'B2', 'speaking': 'B1'}})
     check(who, 'radar: goals saved', s == 200 and rg.get('goals', {}).get('speaking') == 'B1', s)
     s, at = cl.get('/api/next/assess/test?kind=reading')
-    check(who, 'radar: a reading check of 2–3 texts around the level', s == 200 and 2 <= len(at.get('passages', [])) <= 3, s)
+    if s == 200 and at.get('adaptive'):  # 内测版 (第一期): one text of four questions, the next from /api/next/assess/next
+        check(who, 'radar: an adaptive reading check starts with one text of four questions',
+              len(at.get('passages', [])) == 1 and len(at['passages'][0]['questions']) == 4, at.get('passages'))
+        ans = [{'pack': at['passages'][0]['pack'], 'i': q['i'], 'choice': 0} for q in at['passages'][0]['questions']]
+        s2, nx_ = cl.post('/api/next/assess/next', {'kind': 'reading', 'answers': ans})
+        # (done at once is right too when the first text was at the edge: A2 not managed, or C1 managed)
+        check(who, 'radar: the adaptive check gives a second text, or ends at the edge of the levels',
+              s2 == 200 and (nx_.get('done') is True or len(nx_['passage']['questions']) == 4), s2)
+        if s2 == 200 and not nx_.get('done'):
+            at = {'passages': at['passages'] + [nx_['passage']]}
+    else:
+        check(who, 'radar: a reading check of 2–3 texts around the level', s == 200 and 2 <= len(at.get('passages', [])) <= 3, s)
     if s == 200:
         ans = [{'pack': p['pack'], 'i': q['i'], 'choice': 0} for p in at['passages'] for q in p['questions']]
         s, sc = cl.post('/api/next/assess/comprehension', {'kind': 'reading', 'answers': ans})
         check(who, 'radar: the check is scored and recorded', s == 200 and sc.get('recorded', {}).get('skill') == 'reading', s)
+    # 2026-11-25: the speaking check refused every real recording (「请求大小不正确」, the route had the 20 KB limit). A body
+    # the size of a minute on an iPhone (AAC at its default 185 kb/s, the most the page sends) goes through nginx and the
+    # size check; its bytes are not audio, so the audio check refuses it before any AI is called (nothing spent)
+    s, tk = cl.get('/api/next/assess/task?kind=speaking')
+    if s == 200 and isinstance(tk, dict) and tk.get('question'):
+        big = {'mime_type': 'audio/mp4', 'data': base64.b64encode(b'\x1aE\xdf\xa3' + b'\0' * 1_390_000).decode()}
+        s, j = cl.post('/api/next/assess/speaking', {'question': tk['question'], 'audio': big, 'request_id': rid('as')})
+        err = (j or {}).get('error') if isinstance(j, dict) else ''
+        check(who, 'radar: a minute-long recording reaches the speaking check (not refused for its size)',
+              s in (400, 503) and err not in ('请求大小不正确', '录音太长了，请在 1 分钟内说完再交'), (s, err))
+    else:
+        check(who, 'radar: the speaking task', False, s)
     s, rr = cl.get('/api/next/radar')
     check(who, 'radar: reading measured against its goal', s == 200 and next(d for d in rr['dims'] if d['id'] == 'reading')['source'] == 'assessment', s)
     s, m = cl.get('/api/next/material?id=' + PID)
@@ -469,17 +545,20 @@ def persona_exam(cl):
     check(who, 'calendar reminder file', s == 200 and b'BEGIN:VCALENDAR' in (ics if isinstance(ics, bytes) else b''), ics[:80] if isinstance(ics, bytes) else ics)
     s, j = cl.post('/api/next/vocab/reminder', {'enabled': False, 'hour': hr})
     check(who, 'turn reminder off', s == 200, j)
-    # mistakes from writing come back in review as "fix" cards
+    # mistakes from writing come back in review as "fix" cards; since #344 they are in the 错题和句型 review
+    # (?part=other), and the word review holds words and phrases only
     s, mc = cl.get('/api/next/cards?f=mistake')
     kinds = [x.get('kind') for x in mc.get('items', [])] if isinstance(mc, dict) else []
     check(who, 'writing mistakes became fix cards', 'fix' in kinds, kinds)
-    s, q = cl.get('/api/next/review')
-    fixes = [x for x in q.get('items', []) if x.get('mode') == 'fix']
-    check(who, 'fix cards are in today\'s review', bool(fixes) or 'fix' not in kinds, [x.get('mode') for x in q.get('items', [])][:12])
+    s, qo = cl.get('/api/next/review?part=other')
+    other = qo.get('items', []) if isinstance(qo, dict) else []
+    fixes = [x for x in other if x.get('mode') == 'fix']
+    check(who, 'fix cards are in today\'s 错题和句型 review', bool(fixes) or 'fix' not in kinds, [x.get('mode') for x in other][:12] if isinstance(qo, dict) else (s, qo))
     for it in fixes[:3]:
         s, _ = cl.post('/api/next/review', {'id': it['id'], 'rating': 'good', 'ms': 6000})
         check(who, 'review a fix card', s == 200, s)
-    words = [x for x in q.get('items', []) if x.get('mode') not in ('fix', 'question', 'sound')]
+    s, q = cl.get('/api/next/review')
+    words = [x for x in q.get('items', []) if x.get('mode') not in ('fix', 'question', 'sound')] if isinstance(q, dict) else []
     if words:
         s, j = cl.post('/api/next/vocab/known', {'id': words[0]['id'], 'known': True})
         check(who, 'mark a word as already known', s == 200, j)
@@ -617,7 +696,8 @@ def persona_guard(cl, others):
         rs = list(ex.map(lambda a: (a[1], a[0].get(a[1]), ), jobs))
     took = time.time() - t
     sts = [r[1][0] for r in rs]
-    check(who, f'60 concurrent reads all 200 ({took:.1f}s)', all(x == 200 for x in sts), [p for p, (s, _) in rs if s != 200][:10])
+    check(who, f'60 concurrent reads all 200 ({took:.1f}s)', all(x == 200 for x in sts),
+          [f"{p.split('?')[0]} HTTP {s}" for p, (s, _) in rs if s != 200][:10])  # route and status: readable in the deploy status
     # static files and audio through the app (the CDN layer is checked separately from outside)
     raw = Client('guard')
     for p, want in (('/', 200), ('/sw.js', 200), ('/manifest.webmanifest', 200), ('/next.js?v=11', 200), ('/icon-192.png', 200)):
@@ -644,6 +724,29 @@ def persona_guard(cl, others):
             check(who, 'narration audio byte range', False, e.code)
     else:
         note(who, f'material audio field: {json.dumps(au)[:200]}')
+    retick(cl)
+
+
+def retick(cl, who='guard'):
+    """(last in the guard persona) 用户协议 (privacy_service): an account that agreed to an earlier version is held until it ticks again, and can still
+    read what it is asked to agree to — the guide, and each of the two chapters the re-tick page's names open (it once
+    got 403 there, and the page said 重试). The account is held for these few calls."""
+    with contextlib.closing(db()) as c:
+        c.execute('UPDATE users SET terms_version=? WHERE id=?', ('2000-01-01/2000-01-01', IDS[who])); c.commit()
+    s, j = cl.get('/api/next/class')
+    check(who, '用户协议: an earlier version is held (403, need terms)', s == 403 and isinstance(j, dict) and j.get('need') == 'terms', (s, j))
+    s, g = cl.get('/api/next/guide')
+    ids = [ch.get('id') for ch in g.get('chapters', [])] if isinstance(g, dict) else []
+    check(who, '用户协议: held, the guide opens with both chapters', s == 200 and 'terms' in ids and 'privacy' in ids, (s, ids[:5]))
+    for ch in ('terms', 'privacy'):
+        s, d = cl.get('/api/next/guide?chapter=' + ch)
+        check(who, f'用户协议: held, chapter {ch} opens alone', s == 200 and isinstance(d, dict) and (d.get('chapter') or {}).get('id') == ch, s)
+    s, h = cl.get('/api/next/home')
+    check(who, '用户协议: held, home is a guest\'s with the session to ask', s == 200 and isinstance(h, dict) and ((h.get('session') or {}).get('user') or {}).get('terms') is None, s)
+    s, j = cl.post('/api/account/terms', {'agree': True})
+    check(who, '用户协议: ticking again is ok', s == 200 and isinstance(j, dict) and j.get('terms') == 'ok', (s, j))
+    s, j = cl.get('/api/next/class')
+    check(who, '用户协议: after ticking, the account is back', s == 200, (s, j))
 
 
 # ---------- invariants + cleanup ----------
@@ -747,7 +850,7 @@ def main():
               'light': LIGHT, 'ai_slots': AI_SLOT_COUNT,
               'limits': lim, 'usage_before': u0, 'usage_after': u1,
               'ai_calls_used': sum(u1['test_accounts'].values()),
-              'checks': {'total': len(CHECKS), 'failed': sum(not x['ok'] for x in CHECKS)},
+              'checks': {'total': len(CHECKS), 'failed': sum(not x['ok'] for x in CHECKS), 'skipped': sum(bool(x.get('skipped')) for x in CHECKS)},
               'failed': [x for x in CHECKS if not x['ok']], 'crashes': errors,
               'server_errors': [r for r in CALLS if r['status'] >= 500 or r['status'] == 0],
               'latency_ms': lat, 'removed': removed, 'user_columns_scanned': ncols,

@@ -1,0 +1,82 @@
+/* 单词卡（复习、背新词、单词详情、查词）, 2026-11-25, the user: 「不应该是音标居中吗？播放按钮设计得也很不自然」 — the way
+   the common word apps lay it out: the word big and centred, the phonetics centred under it, a plain grey speaker beside
+   them (no box, 44 px to tap); the word itself plays too. Its roots a grey line, not pills. 「读音由 AI 合成」 one grey line
+   (aiVoiceNote, 99-ai-mark.css), not a label by every speaker. */
+.review .ph,.wd-head .ph{display:flex;align-items:center;justify-content:center;gap:2px;min-height:44px}
+.say-btn{width:44px;height:44px;border:0;background:none;color:var(--muted);border-radius:50%}
+.say-btn svg{width:22px;height:22px}
+.exs .icon-btn{width:44px;height:44px;border:0;background:none;color:var(--muted);border-radius:50%}
+.exs .icon-btn svg{width:18px;height:18px}
+@media (hover:hover){.say-btn:hover,.exs .icon-btn:hover{color:var(--ink2);background:var(--sunk)}}
+/* the word can be tapped: a pointer and a faint underline under the mouse */
+.tapsay{cursor:pointer}
+@media (hover:hover){.tapsay:hover{text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--line2);text-underline-offset:.16em}}
+.review .roots,.sheet .roots{display:block;text-align:center;color:var(--muted);font-size:var(--t-note);line-height:1.6}
+.review .roots .root,.sheet .roots .root{display:inline;background:none;padding:0;border:0;font-size:inherit;color:inherit}
+.review .roots .root+.root::before,.sheet .roots .root+.root::before{content:' · '}
+.review .roots .k,.sheet .roots .k{color:inherit;font-weight:400}
+/* 复习: the line above the card, and the buttons at the bottom (80-flat.css keeps them in one place on a phone) */
+.rtop+.rvoice{margin:2px 0 0;pointer-events:none}  /* a line to read, not to tap: 结束's 44-px tap area runs under it */
+.rtop+.rsub{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 0;min-height:18px;pointer-events:none;position:relative;z-index:1}
+/* z 1: above the card (.review.zoned is positioned and comes later), so 「太简单」's 44 px reaching onto the card's top edge stay its own (B9, 2026-11-26) */
+.rsub .rvoice{margin:0;text-align:left}
+/* 「太简单」 at the line's right end: a grey pill a learner sees at once (A0 12-09, a friend trying it: 「有些超简单的可以不用再出现」;
+   it was a grey word before). The button 32 px high (the review's touch-target floor), set low so the line stays 18 px;
+   the pill drawn 28 px inside it (::before), clear of 简|详 above and the card below; 99-tap.css's 44 px hang down onto the card's top edge */
+.rsub button.easy-btn{pointer-events:auto;flex:none;position:relative;isolation:isolate;min-height:32px;min-width:32px;margin:0 0 -14px;padding:0 12px;align-items:center;font-size:var(--t-note);line-height:32px;font-weight:600;color:var(--ink)}
+.rsub button.easy-btn::before{content:"";position:absolute;left:0;right:0;top:2px;bottom:2px;border-radius:999px;background:var(--sunk);z-index:-1}
+.rsub button.easy-btn::after{top:2px;bottom:auto;height:44px;transform:translateX(-50%)}  /* its 44 px from the pill's top down (not up into 简|详, which keep theirs), 16 px onto the card's top edge */
+.rtop .undo:disabled{color:var(--muted);opacity:.5;cursor:default}
+.ractions{display:grid;gap:10px}
+.ractions>.too-easy{justify-self:center;color:var(--muted);font-weight:500}
+.choice.one{grid-template-columns:minmax(0,1fr)}
+.choice button.primary:not(.good){background:var(--fill);color:var(--on-fill)}
+/* 单词详情 and 查词: the same head, centred, and what the card says of itself one grey line */
+.wd-head{display:grid;justify-items:center;gap:0;text-align:center;margin-top:4px}
+.wd-head .word{font-size:34px;line-height:1.15}
+.wd-head .ph{font-family:var(--serif);color:var(--muted)}
+.wd-meta{color:var(--muted);font-size:var(--t-note);text-align:center}
+.say-pair{display:inline-flex;align-items:center;gap:2px}  /* 查词's AI 讲解: the speaker and 「AI 合成」 */
+/* the top bar is see-through (80-flat.css); in review a long answer scrolls under it, so there it has the page's colour (B2) */
+body.reviewing .bar{background:var(--bg)}
+/* 单词插图 (the 内测版, B2 2026-12-09; 50-words.js picHTML): under the word on the back of the card and in the word's
+   details, a square that keeps its place while it loads; the picture carries no visible mark; the whole picture shows
+   (contain, never cropped). The list's small one (40 px) with its aiTag on the row's right. */
+.wpic{margin:4px auto 0;width:min(100%,240px);display:flex;flex-direction:column;align-items:stretch}
+.wpic-box{display:grid;width:100%;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:var(--sunk)}
+.wpic-box img{grid-area:1/1;display:block;width:100%;height:100%;object-fit:contain}
+.wpic-hi{transition:opacity .15s}
+.wpic-hi.wait{opacity:0}
+@media (prefers-reduced-motion: reduce){.wpic-hi{transition:none}}
+.wpic figcaption{display:flex;justify-content:flex-end}
+.wpic .wpic-bad{color:var(--muted);min-height:32px}
+body.reviewing .review .wpic{width:min(100%,220px,30vh)}
+.pic-nudge{margin:10px auto 0;text-align:center}
+/* 单词总览的小方块 (50-words.js rowTile): one size on every row — a picture, an animation's still frame, or text */
+.wthumb{position:relative;flex:none;width:44px;height:44px;border-radius:11px;overflow:hidden;display:grid;place-items:center;justify-self:end}
+.wthumb img{display:block;width:100%;height:100%;object-fit:cover;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.wtx{align-content:center;gap:1px;font-family:var(--serif);line-height:1;text-align:center}
+.wtx b{display:block;font-weight:400;font-size:12px;line-height:1.1}
+.wtx-s b{font-size:10.5px}
+.wtx-one{font-size:21px}
+.wtx-n{background:var(--green-soft);color:var(--green-ink)}
+.wtx-v{background:var(--amber-soft);color:var(--amber)}
+.wtx-o{background:var(--sunk);color:var(--ink2)}
+.xrow:hover .wtx-o{background:var(--line)}
+@media (hover:none){.xrow:hover .wtx-o{background:var(--sunk)}}
+.wplay{position:absolute;right:3px;bottom:3px;width:15px;height:15px;border-radius:50%;background:rgba(20,22,20,.62);display:grid;place-items:center}
+.wplay::after{content:"";margin-left:2px;border-left:6px solid #fff;border-top:4px solid transparent;border-bottom:4px solid transparent}
+.xlist.wp-list .xrow.has-pic{grid-template-columns:minmax(0,auto) minmax(0,1fr) auto}
+.xlist.wp-list .xrow.has-pic .x{max-width:calc(62vw - 72px)}  /* the square takes its room from the word, so a long phrase still leaves its meaning */
+
+/* 词根 · 搭配 · 反义词 (50-words.js wordRootsHTML / moreHTML, the 内测版): B7's roots where the dictionary's were, as quiet;
+   the collocations and antonyms in the extras' look (.xtra-wrap) */
+.wroots{max-width:440px;width:100%;margin:0 auto;overflow-wrap:anywhere;text-align:center;color:var(--muted);font-size:var(--t-note);line-height:1.6}
+.sheet .wroots{text-align:left}
+.wr-parts b{font-family:var(--serif);font-weight:600;color:var(--green-ink)}
+.wr-story,.wr-cog{margin:2px 0 0}
+.wr-cog b{font-weight:600;color:var(--ink2)}
+.wr-k{color:var(--muted)}
+.wmore .wm-ex{display:block;font-size:var(--t-sub);line-height:1.5;color:var(--muted)}
+.wmore .wm-ant{margin:0;font-size:var(--t-body);line-height:1.6;color:var(--ink2)}
+.wmore .wm-ant b{color:var(--ink);font-weight:600}

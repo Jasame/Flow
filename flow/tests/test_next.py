@@ -1,4 +1,4 @@
-import unittest, tempfile, sys, json, os, threading, time, urllib.request, urllib.error
+import datetime, unittest, tempfile, sys, json, os, threading, time, urllib.request, urllib.error
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -38,6 +38,53 @@ class NextServiceTests(unittest.TestCase):
         self.assertEqual(h['level'], 'C1'); self.assertTrue(all(x['level'] in ('C1', 'B2') for x in h['today']))
         self.assertEqual(h['profile']['themes'], ['work']); self.assertTrue(all(x['theme'] == 'work' for x in h['today']))
         self.assertEqual(nx.save_profile(self.c, 1, {'level': 'Z9'})[1], 400)
+
+    def test_minutes_and_exam_date_chosen_in_the_steps_are_kept(self):
+        """新手引导缩短 (PRODUCT-CHANGES 2): the steps send 每天大概多久 and the exam's date only when chosen; 我的 says 还没设
+        until then (minutes_set), and a page that sends the profile back as it had it does not make it chosen."""
+        p = nx.save_profile(self.c, 1, {'goals': ['daily'], 'target': 'B1'})[0]['profile']
+        self.assertEqual((p['minutes'], p['minutes_set']), (10, False))  # 10 for the plan meanwhile, not chosen
+        exam = __import__('exam_sprint').available()[0]
+        day = (datetime.date.today() + datetime.timedelta(days=60)).isoformat()
+        out, st = nx.save_profile(self.c, 1, {'goals': ['exam'], 'target': 'B2', 'level': 'B1', 'level_source': 'guess', 'exam': exam, 'exam_date': day, 'minutes': 20})
+        self.assertEqual(st, 200, out)
+        p = out['profile']
+        self.assertEqual((p['minutes'], p['minutes_set'], p['exam'], p['exam_date']), (20, True, exam, day))
+        self.assertEqual(nx.save_profile(self.c, 1, {**p, 'level': 'A2'})[0]['profile']['minutes'], 20)  # 用 A2 开始学: kept
+        self.assertTrue(nx.profile(self.c, 1)['minutes_set'])
+        q = nx.save_profile(self.c, 2, {'goals': ['work'], 'target': 'B2'})[0]['profile']
+        q = nx.save_profile(self.c, 2, {**q, 'level': 'B2'})[0]['profile']  # 换到 B2 (posts the profile back)
+        self.assertFalse(q['minutes_set'])
+        self.assertTrue(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 10})[0]['profile']['minutes_set'])  # 10 chosen by hand
+        self.assertEqual(nx.save_profile(self.c, 2, {'level': 'B2', 'minutes': 7})[0]['profile']['minutes'], 10)  # not one of MINUTES
+
+    def test_zero_start_chinese_help_and_an_untested_level(self):
+        """「我是零基础，从头开始」 (PRODUCT-CHANGES 3): A2, 中文辅助 kept with the account (使用习惯 zh), the sentences' Chinese
+        that is kept already in the material (no AI asked), 还没测 until a test, the levels in plain words."""
+        p = nx.save_profile(self.c, 1, {'goals': ['daily'], 'target': 'A2', 'level': 'A2', 'level_source': 'guess'})[0]['profile']
+        self.assertEqual((p['level'], p['target'], p['level_source']), ('A2', 'A2', 'guess'))
+        self.assertFalse(nx.zh_help(p))
+        self.assertEqual(nx.set_prefs(self.c, 1, {'zh': 'on'}), ({'prefs': {'zh': 'on'}}, 200))
+        self.assertTrue(nx.zh_help(nx.profile(self.c, 1)))
+        self.assertEqual(nx.set_prefs(self.c, 1, {'zh': 'maybe'})[1], 400)
+        self.assertTrue(nx.home(self.c, 1, 'B1')['level_guess'])  # 还没测: 今日 offers 测词汇量
+        pid = nx.home(self.c, 1, 'A2')['today'][0]['id']
+        ss = nx.material(self.c, 1, pid)[0]['sentences']
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, ss[0], 'B1', json.dumps({'translation': '别的档的译文'}), 0))
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, ss[0], 'A2', json.dumps({'translation': '第一句的中文'}), 0))
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, ss[1], 'B2@en', json.dumps({'translation': '第二句的中文'}), 0))
+        self.c.execute('INSERT INTO next_explains VALUES(?,?,?,?,?)', (pid, 'Not in this text.', 'A2', json.dumps({'translation': '无关'}), 0))
+        self.c.commit()
+        with patch('chat_service.request_model', side_effect=AssertionError('no AI when the page opens')):
+            m, st = nx.material(self.c, 1, pid)
+        self.assertEqual(st, 200)
+        self.assertEqual(m['sentence_zh'], {ss[0]: '第一句的中文', ss[1]: '第二句的中文'})  # this level's first; only this text's
+        __import__('ability_radar').record(self.c, 1, 'vocab', 30, {'estimate': 1500})  # 测词汇量 taken
+        self.assertFalse(nx.home(self.c, 1, 'B1')['level_guess'])
+        meta = nx.meta()
+        self.assertEqual({t['id']: t['label'] for t in meta['targets']},
+                         {'A2': '能看懂简单句子', 'B1': '能读日常短文', 'B2': '能读一般文章、开会交流', 'C1': '能读专业和长文章'})
+        self.assertEqual(next(l for l in meta['levels'] if l['id'] == 'A2')['plain'], '能看懂简单句子')
 
     def test_daily_picks_are_stable_within_a_day_and_skip_finished_material(self):
         a = [x['id'] for x in nx.home(self.c, 1, 'B1')['today']]
@@ -80,6 +127,18 @@ class NextServiceTests(unittest.TestCase):
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM learning_events WHERE user_id=1 AND kind='next-check'").fetchone()[0], 1)
         self.assertIn('check', nx.material(self.c, 1, pid)[0]['steps'])
         self.assertEqual(nx.check(self.c, 1, {'pack': pid, 'index': 99, 'choice': 0})[1], 400)
+
+    def test_a_word_saved_today_is_first_reviewed_tomorrow(self):
+        # the owner, 2026-11-26 (语流 B1): from tomorrow 00:00 Beijing time; saving it again keeps the card's schedule
+        at = datetime.datetime(2026, 11, 26, 23, 30, tzinfo=nx.TZ).timestamp()
+        with patch('next_service.time.time', return_value=at):
+            card = nx.save_card(self.c, 1, {'text': 'ponder'})[0]['card']
+        due = self.c.execute('SELECT due FROM next_cards WHERE id=?', (card['id'],)).fetchone()[0]
+        self.assertEqual(due, datetime.datetime(2026, 11, 27, tzinfo=nx.TZ).timestamp())
+        self.c.execute('UPDATE next_cards SET due=? WHERE id=?', (at - 60, card['id'])); self.c.commit()  # due again later on
+        with patch('next_service.time.time', return_value=at + 3600):
+            nx.save_card(self.c, 1, {'text': 'Ponder', 'meaning': '沉思'})
+        self.assertEqual(self.c.execute('SELECT due FROM next_cards WHERE id=?', (card['id'],)).fetchone()[0], at - 60)
 
     def test_cards_save_dedupe_scope_and_delete(self):
         out, s = nx.save_card(self.c, 1, {'text': 'decisions', 'context': 'We need to explain our decisions.', 'pack': 'x'})
@@ -131,7 +190,7 @@ class NextHttpTests(unittest.TestCase):
         app.SECURE = False
         app.init()
         with app.db() as c:
-            c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('learner', app.password('correct horse battery')))
+            c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('learner', app.password('correct horse battery'), __import__('privacy_service').CONSENT_VERSION))  # agreed to 数据存放在香港
         self.srv = ThreadingHTTPServer(('127.0.0.1', 0), app.Handler); threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.cookie = ''
 
@@ -163,9 +222,33 @@ class NextHttpTests(unittest.TestCase):
         self.assertEqual(self.call('/api/next/cards', {'text': 'hello there'})[0], 403)
         self.assertEqual(self.call('/api/next/profile', {'level': 'B2', 'themes': ['science']}, csrf)[0], 200)
         self.assertEqual(self.call('/api/next/cards', {'text': 'hello there'}, csrf)[0], 200)
-        q = json.loads(self.call('/api/next/review')[1]); self.assertEqual((q['due'], q['new'], len(q['items'])), (0, 1, 1))
+        q = json.loads(self.call('/api/next/review')[1]); self.assertEqual((q['due'], q['new'], len(q['items'])), (0, 0, 0))  # saved today, reviewed from tomorrow
         self.assertEqual(json.loads(self.call('/api/next/home')[1])['level'], 'B2')
         self.assertEqual(self.call('/api/next/nothing')[0], 404)
+
+    def test_the_word_index_for_the_phones_search_is_the_learners_own_words_in_one_go(self):
+        # 语流 C1 (iOS 专属 7): the whole list at once, versioned; not the mistakes, saved sentences or sentence patterns
+        self.assertEqual(self.call('/api/next/cards/index')[0], 401)
+        self.assertEqual(self.call('/api/login', {'username': 'learner', 'password': 'correct horse battery'})[0], 200)
+        csrf = json.loads(self.call('/api/session')[1])['user']['csrf']
+        self.assertEqual(self.call('/api/next/profile', {'level': 'B2', 'themes': ['science']}, csrf)[0], 200)
+        long = '确认' * 30
+        with app.db() as c:
+            uid = c.execute("SELECT id FROM users WHERE username='learner'").fetchone()[0]
+            for k, (text, kind, meaning, source) in enumerate([('confirm', 'word', 'v. 确认, 证实；批准', 'book'), ('make up for', 'phrase', '弥补', ''),
+                                                               ('lengthy', 'word', long, 'book'), ('q:1', 'word', '阅读理解错题', 'mistake'),
+                                                               ('I wish I could go.', 'sentence', '我希望我能去。', ''), ('so … that', 'phrase', '句型｜例：so tired that…', '')]):
+                c.execute('INSERT INTO next_cards(user_id,text,norm,meaning,kind,source,created,due) VALUES(?,?,?,?,?,?,?,?)',
+                          (uid, text, text.lower(), meaning, kind, source, 1000 + k, 0))
+            c.commit()
+        st, body = self.call('/api/next/cards/index'); got = json.loads(body)
+        self.assertEqual(st, 200)
+        self.assertEqual([(w['text'], w['zh']) for w in got['words']], [('lengthy', '确认' * 19 + '确…'), ('make up for', '弥补'), ('confirm', 'v. 确认, 证实')])
+        self.assertTrue(all(isinstance(w['id'], int) for w in got['words']))
+        self.assertEqual(json.loads(self.call('/api/next/cards/index?v=' + got['v'])[1]), {'v': got['v'], 'same': True})  # unchanged: no list
+        self.assertEqual(self.call('/api/next/cards', {'text': 'ponder'}, csrf)[0], 200)
+        again = json.loads(self.call('/api/next/cards/index?v=' + got['v'])[1])
+        self.assertNotEqual(again['v'], got['v']); self.assertEqual(again['words'][0]['text'], 'ponder')
 
     def test_home_carries_the_session_so_the_page_starts_with_one_request(self):
         guest = json.loads(self.call('/api/next/home?level=A2')[1])
@@ -271,7 +354,8 @@ class NextGraphTests(unittest.TestCase):
         card = self.c.execute("SELECT kind, node, source FROM next_cards WHERE user_id=1 AND norm=?", (f"gq:{qs[0]['id']}",)).fetchone()
         self.assertEqual((card['kind'], card['node'], card['source']), ('question', 'voice-basic', 'mistake'))
         r, _ = nx.node_answer(self.c, 1, {'question': qs[1]['id'], 'choice': right[qs[1]['id']]})
-        self.assertTrue(r['correct']); self.assertEqual(r['status'], 'solid')
+        self.assertTrue(r['correct']); self.assertEqual(r['status'], 'tried')  # right after a wrong one: 做对过 (已验证: test_grammar_proof)
+        self.assertEqual(r['proof'], {'right': 1, 'need': 2, 'later_day': False})
         self.assertEqual(nx.node_answer(self.c, 1, {'question': 999999, 'choice': 0})[1], 404)
         self.assertEqual(nx.node_answer(self.c, 1, {'question': qs[1]['id'], 'choice': 9})[1], 400)
 
@@ -365,7 +449,7 @@ class NextAudioTests(unittest.TestCase):
         nx._AUDIO.update(mtime=None, index={})
         app.init()
         with app.db() as c:
-            c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('learner', app.password('correct horse battery')))
+            c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('learner', app.password('correct horse battery'), __import__('privacy_service').CONSENT_VERSION))  # agreed to 数据存放在香港
         self.pid = 'v5-science-b2-noise-cancelling'
         (self.audio / 'uk-m').mkdir(parents=True)
         (self.audio / 'uk-m' / (self.pid + '.m4a')).write_bytes(bytes(range(256)) * 4)
@@ -411,6 +495,181 @@ class NextAudioTests(unittest.TestCase):
             self.assertEqual(nx.profile(c, 1)['voice'], 'uk-f')
             nx.save_profile(c, 1, {'level': 'B2'})
             self.assertEqual(nx.profile(c, 1)['voice'], 'uk-f')
+
+    def test_the_look_of_today_is_kept_with_the_account(self):
+        with app.db() as c:
+            self.assertEqual(nx.set_today_view(c, 1, {'view': 'cards'})[1], 400)  # no profile yet: nothing to keep it on
+            nx.save_profile(c, 1, {'level': 'B1'})
+            self.assertEqual(nx.profile(c, 1)['today_view'], 'list')  # 列表 by default (the user, 2026-11-26)
+            self.assertEqual(nx.set_today_view(c, 1, {'view': 'grid'})[1], 400)
+            st = nx.post(c, 1, '/api/next/today-view', {'view': 'cards'})
+            self.assertEqual((st[1], st[0]['today_view']), (200, 'cards'))
+            nx.save_profile(c, 1, {'level': 'B2'})  # other settings saved later keep it
+            self.assertEqual(nx.profile(c, 1)['today_view'], 'cards')
+            # 调整顺序: 今天的计划 first by default; the learner's order kept, every block once
+            self.assertEqual(nx.profile(c, 1)['today_order'], ['plan', 'week', 'line', 'mine', 'news', 'extra'])
+            order = ['week', 'line', 'plan', 'mine', 'extra', 'news']
+            self.assertEqual(nx.set_today_view(c, 1, {'order': order})[0]['today_order'], order)
+            self.assertEqual(nx.profile(c, 1)['today_view'], 'cards')  # the look stays
+            for bad in (['plan', 'plan', 'line', 'mine', 'news', 'extra'], ['plan', 'week'], 'plan', ['plan', 'week', 'line', 'mine', 'news', 'radar']):
+                self.assertEqual(nx.set_today_view(c, 1, {'order': bad})[1], 400, bad)
+            self.assertEqual(nx.profile(c, 1)['today_order'], order)
+            # a block added later (here 我的材料, saved before it was there): it goes in where the default has it
+            self.assertEqual(nx._today_order('["week", "plan", "line", "news", "extra"]'), ['week', 'plan', 'line', 'mine', 'news', 'extra'])
+            self.assertEqual(nx._today_order('not json'), list(nx.TODAY_KEYS))
+
+    def test_more_than_one_goal_the_first_the_main_one(self):
+        """学英语为了什么 (2026-11-26): up to three goals; goal is the first, as every reader of the profile expects."""
+        with app.db() as c:
+            nx.save_profile(c, 1, {'goal': 'work', 'target': 'B2'})
+            c.execute('UPDATE next_profiles SET goals=NULL WHERE user_id=1')  # an account from before: one goal
+            self.assertEqual(nx.profile(c, 1)['goals'], ['work'])
+            nx.save_profile(c, 1, {'goals': ['exam', 'daily', 'exam', 'nope', 'work', 'media'], 'target': 'B2'})
+            p = nx.profile(c, 1)
+            self.assertEqual((p['goal'], p['goals']), ('exam', ['exam', 'daily', 'work']))  # known ones, once each, three at most
+            nx.save_profile(c, 1, {'goal': 'daily', 'target': 'B2'})  # an older page sends goal alone: the others stay behind it
+            p = nx.profile(c, 1)
+            self.assertEqual((p['goal'], p['goals']), ('daily', ['daily', 'exam', 'work']))
+            nx.save_profile(c, 1, {'level': 'B1'})  # nothing about goals: kept
+            self.assertEqual(nx.profile(c, 1)['goals'], ['daily', 'exam', 'work'])
+
+    def test_stats_say_how_many_skills_are_due_to_be_measured(self):
+        """底栏「能力」 (2026-11-26): its dot counts the skills measured before and due again (B9: not the ones never
+        measured, which the radar says 去测 by; nothing before the radar's goals are set)."""
+        ar, now = __import__('ability_radar'), time.time()
+        with app.db() as c:
+            nx.save_profile(c, 1, {'level': 'B1'})
+            self.assertEqual(nx.stats(c, 1)['radar_due'], 0)
+            ar.set_goals(c, 1, {'goals': {k: 'B2' for k, _ in ar.DIMS}})
+            self.assertEqual(nx.stats(c, 1)['radar_due'], 0)  # nothing measured yet: no dot
+            ar.record(c, 1, 'reading', 50, now=now - 30 * 86400); ar.record(c, 1, 'listening', 60, now=now - 3 * 86400); c.commit()
+            self.assertEqual(nx.stats(c, 1)['radar_due'], 1)  # reading a month ago: due again; listening this week: not
+
+    def test_accent_is_kept_with_the_account(self):
+        with app.db() as c:
+            nx.save_profile(c, 1, {'level': 'B1'})
+            self.assertEqual(nx.profile(c, 1)['accent'], 'green')  # 配色 A by default
+            self.assertEqual(nx.set_accent(c, 1, {'accent': 'purple'})[1], 400)
+            self.assertEqual(nx.set_accent(c, 1, {'accent': 'indigo'}), ({'accent': 'indigo'}, 200))
+            self.assertEqual(nx.profile(c, 1)['accent'], 'indigo')
+            nx.save_profile(c, 1, {'level': 'B2'})  # other settings saved later keep it
+            self.assertEqual(nx.profile(c, 1)['accent'], 'indigo')
+            self.assertEqual(nx.post(c, 1, '/api/next/accent', {'accent': 'green'}), ({'accent': 'green'}, 200))  # the route
+
+    def test_prefs_are_kept_with_the_account(self):
+        """使用习惯 (2026-11-26): 「认识」 side, the card views, tapping the card, text size and line height, with the account."""
+        with app.db() as c:
+            self.assertEqual(nx.set_prefs(c, 1, {'know': 'left'}), ({'prefs': {}}, 200))  # no profile yet: nothing kept
+            nx.save_profile(c, 1, {'level': 'B1'})
+            self.assertEqual(nx.profile(c, 1)['prefs'], {})  # nothing chosen: the pages' defaults
+            self.assertEqual(nx.set_prefs(c, 1, {'know': 'middle'})[1], 400)
+            self.assertEqual(nx.set_prefs(c, 1, {'colour': 'red'})[1], 400)
+            self.assertEqual(nx.set_prefs(c, 1, {})[1], 400)
+            self.assertEqual(nx.set_prefs(c, 1, {'know': 'left', 'size': 'xl'}), ({'prefs': {'know': 'left', 'size': 'xl'}}, 200))
+            self.assertEqual(nx.set_prefs(c, 1, {'size': 'l'})[0]['prefs'], {'know': 'left', 'size': 'l'})  # one changed, the rest kept
+            self.assertEqual(nx.set_prefs(c, 1, {'look': 'big'})[0]['prefs'], {'know': 'left', 'size': 'l', 'look': 'big'})  # 显示 (舒适度 S1)
+            self.assertEqual(nx.set_prefs(c, 1, {'look': 'huge'})[1], 400)
+            nx.set_prefs(c, 1, {'look': 'tight'}); c.execute("UPDATE next_profiles SET prefs=json_remove(prefs, '$.look') WHERE user_id=1")
+            nx.save_profile(c, 1, {'level': 'B2'})  # other settings saved later keep them
+            self.assertEqual(nx.profile(c, 1)['prefs'], {'know': 'left', 'size': 'l'})
+            c.execute("UPDATE next_profiles SET prefs='{\"know\": \"up\", \"lh\": \"w\"}' WHERE user_id=1")
+            self.assertEqual(nx.profile(c, 1)['prefs'], {'lh': 'w'})  # an unknown value is not passed on
+            self.assertEqual(nx.post(c, 1, '/api/next/prefs', {'card_new': 'simple'})[0]['prefs'], {'lh': 'w', 'card_new': 'simple'})  # the route
+
+    def test_the_first_phase_is_on_on_the_beta_only(self):
+        """路径 × 场景 第一期: on where FLOW_CHANNEL=beta, off elsewhere; a cookie turns it on only where the UI tests'
+        server set PHASE1_TEST_COOKIE; each request sets its own."""
+        from unittest.mock import patch
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use('1'); self.assertFalse(nx.phase1())  # no test cookie configured: the cookie means nothing
+            with patch.object(nx, 'PHASE1_TEST_COOKIE', 'flow_phase1'):
+                nx.phase1_use('1'); self.assertTrue(nx.phase1())
+                nx.phase1_use(''); self.assertFalse(nx.phase1())
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.phase1_use(''); self.assertTrue(nx.phase1())
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.phase1_use(''); self.assertFalse(nx.phase1())
+
+    def test_ielts_has_its_own_switch_on_the_beta_only(self):
+        """雅思备考: on where FLOW_CHANNEL=beta, off elsewhere; its own test cookie, apart from 第一期's."""
+        from unittest.mock import patch
+        self.addCleanup(nx.ielts_use, ''); self.addCleanup(nx.phase1_use, '')
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.ielts_use('1'); self.assertFalse(nx.ielts())  # no test cookie configured: the cookie means nothing
+            with patch.object(nx, 'IELTS_TEST_COOKIE', 'flow_ielts'):
+                nx.ielts_use('1'); nx.phase1_use('1')
+                self.assertEqual((nx.ielts(), nx.phase1()), (True, False))  # one switch does not turn on the other
+                nx.ielts_use(''); self.assertFalse(nx.ielts())
+        with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+            nx.ielts_use(''); self.assertTrue(nx.ielts())
+        with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+            nx.ielts_use(''); self.assertFalse(nx.ielts())
+
+    def test_who_the_learner_is_on_the_beta_only(self):
+        """你现在是…… (第一期 1a): kept with the account on the 内测版 only, optional (null = 不想说), the 年级段 with the day
+        it was chosen, so it moves up in September (no year of entry, D2); a year past 大四 it is not known any more;
+        中学生 with an adult age band asks to check it; off: a 404, no fields."""
+        from unittest.mock import patch
+        sep = datetime.datetime(2026, 9, 2, 10, tzinfo=nx.TZ).timestamp()
+        with app.db() as c:
+            nx.save_profile(c, 1, {'level': 'B1'})
+            with patch.dict(os.environ, {'FLOW_CHANNEL': ''}):
+                nx.phase1_use('')
+                self.assertEqual(nx.post(c, 1, '/api/next/identity', {'identity': 'tem', 'grade': 2})[1], 404)
+                self.assertNotIn('identity', nx.profile(c, 1))
+                nx.save_profile(c, 1, {'level': 'B1', 'identity': 'school'})  # off: the field is not kept either
+                self.assertIsNone(c.execute('SELECT identity FROM next_profiles WHERE user_id=1').fetchone()[0])
+            with patch.dict(os.environ, {'FLOW_CHANNEL': 'beta'}):
+                nx.phase1_use('')
+                self.assertEqual(nx.profile(c, 1)['identity'], None)
+                self.assertEqual(nx.set_identity(c, 1, {'identity': 'tem', 'grade': 2}, now=sep), ({'identity': 'tem', 'grade': 2, 'check_age': False}, 200))
+                self.assertEqual(tuple(c.execute('SELECT grade, grade_set FROM next_profiles WHERE user_id=1').fetchone()), (2, '2026-09-02'))
+                row = c.execute('SELECT * FROM next_profiles WHERE user_id=1').fetchone()
+                at = lambda y, m: datetime.datetime(y, m, 2, 10, tzinfo=nx.TZ).timestamp()
+                self.assertEqual(nx._identity(row, at(2027, 8))['grade'], 2)  # the same school year
+                self.assertEqual(nx._identity(row, at(2027, 9))['grade'], 3)  # September: up one
+                self.assertEqual(nx._identity(row, at(2029, 9)), {'identity': None, 'grade': None})  # past 大四: not known
+                self.assertEqual(nx.set_identity(c, 1, {'identity': 'work', 'grade': 2})[0]['grade'], None)  # no grade at work
+                self.assertEqual(nx.set_identity(c, 1, {'identity': None})[0]['identity'], None)  # 不想说: nothing kept
+                self.assertEqual(tuple(c.execute('SELECT identity, grade, grade_set FROM next_profiles WHERE user_id=1').fetchone()), (None, None, None))
+                self.assertEqual(nx.set_identity(c, 1, {'identity': 'pilot'})[1], 400)
+                self.assertEqual(nx.set_identity(c, 2, {'identity': 'work'})[1], 400)  # no profile yet
+                cols = [r[1] for r in c.execute('PRAGMA table_info(users)')]
+                if 'age_band' in cols:
+                    c.execute("UPDATE users SET age_band='18+' WHERE id=1"); c.commit()
+                    self.assertTrue(nx.set_identity(c, 1, {'identity': 'school'})[0]['check_age'])
+                # with the other settings (选方向和目标, a guest's choices at sign-in)
+                nx.save_profile(c, 1, {'target': 'B2', 'goals': ['exam'], 'identity': 'college', 'grade': 3})
+                self.assertEqual({k: nx.profile(c, 1)[k] for k in ('identity', 'grade')}, {'identity': 'college', 'grade': 3})
+            nx.phase1_use('')
+
+    def test_two_prefs_a_moment_apart_are_both_kept(self):
+        """Two choices a moment apart (复习卡 详细, then 字号 大) are two requests; on a busy server both read the kept
+        prefs before either wrote, and the second write dropped the first (the nightly check, 2026-11-27). Here both
+        requests read, then wait for each other before writing: the account must end up with both."""
+        from unittest.mock import patch
+        with app.db() as c:
+            nx.save_profile(c, 1, {'level': 'B1'})
+        real, gate = nx._prefs, threading.Barrier(2, timeout=1)
+
+        def read_then_wait(raw):
+            out = real(raw)
+            try:
+                gate.wait()
+            except threading.BrokenBarrierError:
+                pass
+            return out
+        results = {}
+
+        def choose(key, value):
+            with app.db() as c2:
+                results[key] = nx.set_prefs(c2, 1, {key: value})
+        with patch.object(nx, '_prefs', read_then_wait):
+            ts = [threading.Thread(target=choose, args=kv) for kv in (('card_review', 'detailed'), ('size', 'l'))]
+            [t.start() for t in ts]; [t.join(10) for t in ts]
+        self.assertEqual({k: v[1] for k, v in results.items()}, {'card_review': 200, 'size': 200})
+        with app.db() as c:
+            self.assertEqual(nx.profile(c, 1)['prefs'], {'card_review': 'detailed', 'size': 'l'})
 
 
 if __name__ == '__main__':
@@ -484,3 +743,187 @@ class ServerErrorTests(NextAudioTests):
         st, body, _ = self.get('/api/deploy-status')
         live = json.loads(body)['live']
         self.assertEqual(live['errors_24h'], 2); self.assertIn('uptime_min', live)
+
+
+class SentenceSplitTests(unittest.TestCase):
+    """A full stop after Mr., Dr., e.g. … is not a sentence's end, in next_service.sentences and in the page's splitSentences."""
+    CASES = {'Hi Mr. Chen, I hope you are well. See you soon.': ['Hi Mr. Chen, I hope you are well.', 'See you soon.'],
+             'Dr. Smith met Mrs. Jones at 9 a.m. on Monday. They talked.': ['Dr. Smith met Mrs. Jones at 9 a.m. on Monday.', 'They talked.'],
+             'We start at 9 a.m. Please be on time.': ['We start at 9 a.m.', 'Please be on time.'],
+             'Use a tool, e.g. a hammer, etc. and some nails. Done!': ['Use a tool, e.g. a hammer, etc. and some nails.', 'Done!'],
+             'He said "Stop." Then he left.': ['He said "Stop."', 'Then he left.']}
+
+    def test_python(self):
+        for text, want in self.CASES.items():
+            self.assertEqual(nx.sentences(text), want)
+
+    def test_page(self):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = (Path(app.ROOT) / 'public' / 'src' / 'next' / '30-lookup.js').read_text(encoding='utf-8')
+        fn = _re.search(r'  const SENT_NO_END.*?\n  function splitSentences.*?\n  }\n', src, _re.S).group(0)
+        js = fn + f'console.log(JSON.stringify(Object.keys({json.dumps(self.CASES)}).map(splitSentences)));'
+        out = subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), list(self.CASES.values()))
+
+
+class GoalFrontTests(unittest.TestCase):
+    """PRODUCT-CHANGES 1: 全部材料's 话题 starts at the main 学习目的's theme until the learner picks one (05-data.js
+    libDefault, 80-library.js), and a guest's goal goes with the home request (00-head.js guestQuery, 02-shell.js)."""
+
+    def run_js(self, body):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = Path(app.ROOT) / 'public' / 'src' / 'next'
+        data, head = (src / '05-data.js').read_text(encoding='utf-8'), (src / '00-head.js').read_text(encoding='utf-8')
+        fns = (_re.search(r'  const GOAL_THEME = .*?;\n', data).group(0) + _re.search(r'  function libDefault\(.*?\n  }\n', data, _re.S).group(0)
+               + _re.search(r'  function libraryPath\(.*?\n  }\n', data, _re.S).group(0) + _re.search(r'  function guestQuery\(.*?\n  }\n', head, _re.S).group(0))
+        js = ('let S = {}, stored = {}; const load = k => k in stored ? JSON.parse(stored[k]) : null; const sessionStorage = {getItem: () => null};'
+              'const hasProfile = () => true, level = () => "B1";' + fns + body)
+        return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+    def test_library_topic_follows_the_goal_until_picked(self):
+        out = self.run_js('const r = []; for (const g of ["work", "exam", "daily", "media", ""]) { S = {guest: {level: "B1", goal: g}}; r.push(libDefault().theme); }'
+                          'S = {user: {id: 1}, home: {profile: {goal: "work"}}}; r.push(libraryPath());'
+                          'stored["flow-next-lib-theme"] = JSON.stringify(""); r.push(libDefault().theme);'  # picked 全部话题: kept
+                          'stored["flow-next-lib-theme"] = JSON.stringify("travel"); r.push(libDefault().theme);'
+                          'console.log(JSON.stringify(r));')
+        self.assertEqual(out, ['work', 'campus', 'life', '', '', '/api/next/library?level=B1&theme=work&page=1&featured=1', '', 'travel'])
+        for k in ('work', 'campus', 'life'):
+            self.assertIn(k, nx.THEMES)
+        lib = (Path(app.ROOT) / 'public' / 'src' / 'next' / '80-library.js').read_text(encoding='utf-8')
+        self.assertIn('f = f || saved || libDefault();', lib)  # the page and the preload ask the same address
+        self.assertIn("save('flow-next-lib-theme', e.target.value)", lib)  # the learner's pick is kept
+
+    def test_guest_goal_goes_with_the_home_request(self):
+        out = self.run_js('S = {guest: {level: "A2", goal: "work"}}; const a = [guestQuery(true, true), guestQuery(true), guestQuery(false)];'
+                          'S = {user: {id: 1}, guest: {goal: "work"}}; a.push(guestQuery(true, true)); console.log(JSON.stringify(a));')
+        self.assertEqual(out, ['?level=A2&goal=work', '?level=A2', '&level=A2', ''])
+        shell = (Path(app.ROOT) / 'public' / 'src' / 'next' / '02-shell.js').read_text(encoding='utf-8')
+        self.assertIn("api('/api/next/home' + guestQuery(true, true))", shell)
+        self.assertIn("'level','themes','goal'", (Path(app.ROOT) / 'app.py').read_text(encoding='utf-8'))  # signed in, the profile decides
+
+
+class EmailLinesTests(unittest.TestCase):
+    """读 shows an email's greeting and sign-off on their own lines (22-study-read.js emailLines, wordSpans' <br>)."""
+
+    def test_built_in_email_greeting_and_sign_off(self):
+        import re as _re, shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        src = Path(app.ROOT) / 'public' / 'src' / 'next'
+        fn = _re.search(r'    function emailLines\(.*?\n    }\n', (src / '22-study-read.js').read_text(encoding='utf-8'), _re.S).group(0)
+        spans = _re.search(r'  function wordSpans\(.*?\n  }\n', (src / '01-audio-offline.js').read_text(encoding='utf-8'), _re.S).group(0)
+        packs = json.loads((Path(app.ROOT) / 'corpus_data' / 'v5' / 'work.B1.json').read_text(encoding='utf-8'))
+        ls = nx.sentences(next(x for x in packs if x['id'] == 'v5-work-b1-holiday-handover')['body'])  # the 交接邮件
+        js = ('const esc = s => s; let m = {genre: "email"};' + fn + spans +
+              f'const ls = {json.dumps(ls)}; const out = ls.map((s, i) => emailLines(s, i, ls));'
+              'm = {genre: "article"}; const art = emailLines(ls[0], 0, ls);'
+              'console.log(JSON.stringify([out[0], out[1], out[ls.length - 1], art, wordSpans(out[0][0], () => "w")]));')
+        first, middle, last, article, html = json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+        self.assertTrue(first[0].startswith('Hi Daniel,\nAs you know')); self.assertFalse(first[1])
+        self.assertEqual(middle, [ls[1], False])
+        self.assertEqual(last, ['Best wishes,\nElif', True])  # its own line, the name under it
+        self.assertEqual(article, [ls[0], False])  # only emails
+        self.assertIn('Daniel</span>,<br><span', html)
+        self.assertEqual(len(first[0]), len(ls[0]))  # word offsets unchanged
+
+
+class IntroStepsTests(unittest.TestCase):
+    """新手引导缩短 (PRODUCT-CHANGES 2, 08-intro.js): the setting steps end on 都设好了, the places only when asked for;
+    the profile they save carries the minutes and exam date chosen; 我的 says 还没设 for minutes never chosen."""
+    SRC = Path(app.ROOT) / 'public' / 'src' / 'next'
+
+    def node(self, js):
+        import shutil, subprocess
+        if not shutil.which('node'):
+            self.skipTest('no node')
+        return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+    def test_which_steps_are_played(self):
+        import re as _re
+        src = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        fn = _re.search(r'  function introSteps\(.*?\n  }\n', src, _re.S).group(0)
+        tour = _re.search(r'  const introTour = .*?\n', src).group(0)
+        js = ('const INTRO_ART = new Proxy({}, { get: () => () => "" }); const KNOW = { side: () => "right" }; const zhEn = zh => zh; const phase1On = () => false;' + tour + fn +
+              'const ids = a => a.map(s => s.id); console.log(JSON.stringify([ids(introSteps(true)), ids(introSteps(false)), ids(introSteps(false, true)), ids(introSteps(false, false, "exam"))]));')
+        setup, first, again, half = self.node(js)
+        self.assertEqual(setup, ['hello', 'goals', 'aim', 'pace', 'ready'])  # a new learner: the choices, then 都设好了
+        self.assertEqual(first, ['ready'])  # an account with its goals already
+        self.assertEqual(len(again), 10); self.assertNotIn('ready', again)  # 我的 → 帮助: the places
+        self.assertEqual(half, ['ready'] + again)  # left on a place half way: the places after 都设好了 again
+        self.assertIn('data-intro="places"', src); self.assertIn('看看各个地方（1 分钟）', src)
+
+    def test_the_steps_save_what_was_chosen(self):
+        src = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        self.assertNotIn('minutes: 10', src); self.assertNotIn("exam_date: ''", src)
+        self.assertIn("exam_date: exam ? st.date : ''", src)
+        self.assertIn('...(st.minutes ? { minutes: st.minutes } : {})', src)
+        self.assertIn('data-im="${m}"', src)  # 每天大概多久: 5 / 10 / 20 / 30
+        self.assertIn('const INTRO_MINUTES = [5, 10, 20, 30];', src)
+
+    def test_me_says_minutes_not_set_and_the_exam(self):
+        import re as _re
+        start = (self.SRC / '09-start.js').read_text(encoding='utf-8')
+        fn = _re.search(r'  const minutesSet = .*?\n', start).group(0)
+        got = self.node(fn + 'console.log(JSON.stringify([minutesSet({minutes: 10, minutes_set: false}), minutesSet({minutes: 20, minutes_set: true}), minutesSet({minutes: 20}), minutesSet({}), minutesSet(null)]));')
+        self.assertEqual(got, [False, True, True, False, False])
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn("minutesSet(p) ? `每天 ${p.minutes} 分钟` : '每天多久还没设'", me)
+        self.assertIn('p.exam && examShort(p.exam)', me)
+        self.assertNotIn('每天 ${p.minutes || 10} 分钟', me)
+        self.assertIn("'每天多久还没设': 'Daily time not set'", (self.SRC / '01-en-me.js').read_text(encoding='utf-8'))
+
+
+class ZhHelpPageTests(IntroStepsTests):
+    """中文辅助 on the pages (PRODUCT-CHANGES 3): kept like the other 使用习惯 (07-prefs.js), the zero start turning it on,
+    each sentence's Chinese under it on 听 and 读 when on (and nothing when off), 还没测 and 测词汇量 for a level never measured."""
+
+    def test_sentence_chinese_only_when_on(self):
+        import re as _re
+        src = (self.SRC / '21-study-listen.js').read_text(encoding='utf-8')
+        fns = _re.search(r'    const sentZh = .*?\n    const zhHelpNote = .*?\n.*?\n', src, _re.S).group(0)
+        js = ('const esc = s => s; let on = false; const zhHelp = () => on; const m = {sentence_zh: {"A b.": "甲乙。"}};' + fns +
+              'const off = [sentZh("A b.", "line-zh"), zhHelpNote(["A b.", "C d."])]; on = true;'
+              'console.log(JSON.stringify([off, sentZh("A b.", "line-zh"), sentZh("C d.", "sent-zh"), zhHelpNote(["A b.", "C d."]), zhHelpNote(["A b."])]));')
+        off, one, none, note, full = self.node(js)
+        self.assertEqual(off, ['', ''])
+        self.assertEqual(one, '<span class="line-zh" data-zh lang="zh-CN">甲乙。</span>')
+        self.assertEqual(none, '')
+        self.assertIn('有的句子还没有中文', note); self.assertEqual(full, '')
+        self.assertIn("${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div>", src)  # 听: in the line (blurred in 只听不看)
+        read = (self.SRC / '22-study-read.js').read_text(encoding='utf-8')
+        self.assertIn("${sentZh(s, 'sent-zh')}", read); self.assertIn("zhHelp() ? ' zh-help' : ''", read)
+        # 只听不看 blurs the line: its Chinese too, whose own colour came after the blur's and kept it readable
+        css = (self.SRC / '10-pages.css').read_text(encoding='utf-8')
+        self.assertGreater(css.index('.line .txt.blind .line-zh{color:transparent}'), css.index('.line-zh,.sent-zh{'))
+        self.assertIn('.line-zh,.sent-zh{-webkit-user-select:none;user-select:none;', css)  # a selection to save never takes the Chinese line
+
+    def test_kept_like_the_other_habits_and_turned_on_by_the_zero_start(self):
+        prefs = (self.SRC / '07-prefs.js').read_text(encoding='utf-8')
+        self.assertIn("localStorage.getItem('flow-zh-help')", prefs)
+        self.assertIn("function setZhHelp(on) { PREF_IO.zh.put(on ? 'on' : 'off'); prefSave('zh', on ? 'on' : 'off'); }", prefs)
+        self.assertIn("['zh', '中文辅助（每句下面有中文）'", (self.SRC / '81-habits.js').read_text(encoding='utf-8'))
+        intro = (self.SRC / '08-intro.js').read_text(encoding='utf-8')
+        self.assertIn("if (st.zero) { st.target = 'A2'; st.picked = true; }", intro)
+        self.assertIn('if (st.zero) setZhHelp(true);', intro)
+        self.assertIn("'我是零基础，从头开始'", intro)
+        self.assertIn('if (zero) setZhHelp(true);', (self.SRC / '09-start.js').read_text(encoding='utf-8'))
+
+    def test_a_level_never_measured_says_so(self):
+        import re as _re
+        start = (self.SRC / '09-start.js').read_text(encoding='utf-8')
+        un = _re.search(r'  const levelUntested = .*?\n', start).group(0)
+        guess = _re.search(r'  function levelGuessHTML\(h\) \{.*?\n  }\n', start, _re.S).group(0)
+        js = ('const esc = s => s; const load = () => 0; let S = {user: null};' + un + guess +
+              'const g = [levelUntested({level_source: "guess"}), levelUntested({level_source: "self"})];'
+              'S = {user: {id: 1}, home: {level_guess: true}}; g.push(levelUntested({level_source: "placed"})); S.home.level_guess = false; g.push(levelUntested({level_source: "guess"}));'
+              'console.log(JSON.stringify([g, levelGuessHTML({level_guess: true, level: "A2"}), levelGuessHTML({level_guess: false, level: "A2"})]));')
+        un_, notice, none = self.node(js)
+        self.assertEqual(un_, [True, False, True, False])
+        self.assertIn('现在的水平还没测，文章先按 A2 挑', notice); self.assertIn('href="#/vocab/test"', notice); self.assertIn('测词汇量（约 3 分钟）', notice)
+        self.assertEqual(none, '')
+        me = (self.SRC / '81-me.js').read_text(encoding='utf-8')
+        self.assertIn("untested ? '水平还没测'", me); self.assertIn("(untested ? '还没测' : lv.id)", me)

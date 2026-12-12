@@ -1,13 +1,13 @@
 /* 班级试用 (82-class.js): what the teacher sees and not, the class found by its code, the teacher's summary page */
-.cls-terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:14px}
+.cls-terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:var(--t-sub)}
 .cls-terms ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px}
 .cls-terms li{padding-left:20px;position:relative;line-height:1.45}
 .cls-terms li::before{position:absolute;left:0;top:0;font-weight:700}
-.cls-terms li.yes::before{content:'✓';color:var(--green)}
+.cls-terms li.yes::before{content:'✓';color:var(--ok)}
 .cls-terms li.no::before{content:'✗';color:var(--red)}
 @media (max-width:420px){.cls-terms{grid-template-columns:minmax(0,1fr)}}
 .cls-found{display:flex;flex-direction:column;gap:2px;padding:12px 14px}
-.cls-found b{font-size:17px}
+.cls-found b{font-size:calc(17px*var(--tz))}
 .cls-big{display:flex;align-items:baseline;gap:6px}
 .cls-big b{font-size:40px;line-height:1;font-variant-numeric:tabular-nums;color:var(--green-ink)}
 .cls-big span{color:var(--muted)}
@@ -16,13 +16,13 @@
 .cls-weeks .col{height:72px;display:flex;align-items:flex-end}
 .cls-weeks i{display:block;width:100%;background:var(--green-line);border-radius:6px 6px 2px 2px}
 .cls-weeks .w.now i{background:var(--green)}
-.cls-weeks b{font-size:14px;font-variant-numeric:tabular-nums}
+.cls-weeks b{font-size:var(--t-sub);font-variant-numeric:tabular-nums}
 .cls-weeks span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cls-points{list-style:none;margin:0;padding:0;counter-reset:p}
 .cls-points li{counter-increment:p;border-top:1px solid var(--line)}
 .cls-points li:first-child{border-top:0}
 .cls-points a{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:11px 0;color:inherit;text-decoration:none;min-height:44px}
-.cls-points a::before{content:counter(p);width:22px;height:22px;border-radius:50%;background:var(--sunk);display:grid;place-items:center;font-size:12px;font-weight:700}
+.cls-points a::before{content:counter(p);width:22px;height:22px;border-radius:50%;background:var(--sunk);display:grid;place-items:center;font-size:var(--t-tag);font-weight:700}
 .cls-points .t{font-weight:600}
 .cls-points .go{color:var(--green-ink)}
 .cls-code{font-size:30px;font-weight:700;letter-spacing:.18em;font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -32,3 +32,17 @@
 .cls-row{display:flex;align-items:center;justify-content:space-between;gap:12px;text-decoration:none;color:inherit}
 .cls-row:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .cls-list{margin:0;padding-left:1.2em;display:grid;gap:4px}
+/* 班级本周练 (第一期, the 内测版): the pick as one tappable block, the picker's rows, 「设为本周练」 beside a grammar point */
+.cls-week-pick{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:14px;background:var(--sunk);color:inherit;text-decoration:none}
+.cls-week-pick .ok{color:var(--green-ink);font-weight:600}
+.cls-week-item{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;min-height:48px;cursor:pointer}
+.cls-points.pick li{display:flex;align-items:center;gap:8px}
+.cls-points.pick li a{flex:1;min-width:0}
+.cls-points.pick li button{white-space:nowrap}
+/* 让老师看到我练没练 (第一期): the question's two buttons, and the teacher's list */
+.cls-show [data-show][aria-pressed="true"]{background:var(--green-ink);color:#fff;border-color:var(--green-ink)}
+.cls-tbl{width:100%;border-collapse:collapse;font-size:var(--t-sub)}
+.cls-tbl th{text-align:left;font-weight:600;color:var(--muted);padding:6px 4px}
+.cls-tbl td{padding:8px 4px}
+.cls-tbl td:not(:first-child),.cls-tbl th:not(:first-child){text-align:center}
+.cls-tbl .ok{color:var(--green-ink);font-weight:700}

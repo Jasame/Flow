@@ -26,6 +26,32 @@ class LoopTests(unittest.TestCase):
 
     # ---------------- question bank ----------------
 
+    def test_grammar_proof(self):
+        """做题已验证 (the owner, 2026-12-01: one right answer to a four-option question was enough): two different
+        questions right without help, and a right answer on a later day. Short of that a point is 做对过 (tried)."""
+        right, T = self.answers('voice-basic'), 1_800_000_000
+        qs = sorted(right)
+        def answer(q, day, ok=True):
+            with patch('time.time', return_value=T + day * DAY + 3600):
+                return nx.node_answer(self.c, 1, {'question': q, 'choice': right[q] if ok else (right[q] + 1) % 4})[0]
+        r = answer(qs[0], 0)
+        self.assertEqual((r['status'], r['label'], r['proof']), ('tried', '做对过', {'right': 1, 'need': 2, 'later_day': False}))
+        self.assertEqual(answer(qs[0], 1)['status'], 'tried')  # the same question again a day later: still one question
+        r = answer(qs[1], 1)
+        self.assertEqual((r['status'], r['proof']), ('solid', {'right': 2, 'need': 2, 'later_day': True}))  # two questions, one a day later
+        self.assertEqual(answer(qs[2], 2, ok=False)['status'], 'watch')  # the last answer wrong: 需要留意 again
+        # two different questions on the same day are not enough
+        right = self.answers('tense-past'); qs = sorted(right)
+        for q in qs[:4]:
+            with patch('time.time', return_value=T + 3600):
+                r = nx.node_answer(self.c, 1, {'question': q, 'choice': right[q]})[0]
+        self.assertEqual((r['status'], r['proof']), ('tried', {'right': 4, 'need': 2, 'later_day': False}))
+        with patch('time.time', return_value=T + 3600):
+            g = nx.graph(self.c, 1)
+        self.assertEqual((g['summary']['tried'], g['summary']['solid']), (1, 0))
+        self.assertEqual(g['labels']['tried'], '做对过')
+
+
     def test_every_point_has_ten_questions_and_a_round_is_four_in_random_order_with_shuffled_options(self):
         counts = dict(self.c.execute("SELECT node, COUNT(*) FROM questions WHERE status='published' AND node IS NOT NULL GROUP BY node").fetchall())
         self.assertEqual(len(counts), 44); self.assertEqual(set(counts.values()), {10})
@@ -112,7 +138,7 @@ class LoopTests(unittest.TestCase):
         self.assertEqual([s['right'] for s in r['scores']], [4, 2])
         self.assertEqual(sorted(g['id'] for g in r['gaps']), sorted(i['node'] for i in items[6:8]))
         states = nx.graph_states(self.c, 1)
-        self.assertTrue(all(states[i['node']]['status'] == 'solid' for i in items[:6]))
+        self.assertTrue(all(states[i['node']]['status'] == 'tried' for i in items[:6]))  # one question right: 做对过, not 已验证 (2026-12-01)
         self.assertTrue(all(states[i['node']]['status'] == 'watch' for i in items[6:8]))
         firsts = sorted(GB.review_of(self.c, 1, i['node'])['in_days'] for i in items[:6])
         self.assertGreater(len(set(firsts)), 1)  # first re-checks are spread out, not all tomorrow
@@ -231,7 +257,7 @@ class LoopHttpTests(unittest.TestCase):
         app.SECURE = False
         app.init()
         with app.db() as c:
-            c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('learner', app.password('correct horse battery')))
+            c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('learner', app.password('correct horse battery'), __import__('privacy_service').CONSENT_VERSION))  # agreed to 数据存放在香港
         self.srv = ThreadingHTTPServer(('127.0.0.1', 0), app.Handler); threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.cookie = ''
 
@@ -258,7 +284,7 @@ class LoopHttpTests(unittest.TestCase):
         with app.db() as c:
             self.assertEqual(c.execute('SELECT COUNT(*) FROM learning_events').fetchone()[0], 0)
         s, body, _ = self.call('/api/next/node/answer', {'question': q['id'], 'choice': q['answer']}, csrf)
-        self.assertEqual(json.loads(body)['status'], 'solid')
+        self.assertEqual(json.loads(body)['status'], 'tried')  # one answer right: 做对过 (已验证 needs two questions and a later day)
         # The pages and routes of this release answer.
         self.assertEqual(len(json.loads(self.call('/api/next/placement')[1])['items']), 16)
         self.assertEqual(self.call('/api/next/exam')[0], 200)

@@ -32,6 +32,7 @@ ALT = {('us', 'f'): ('af_bella', 'en-us'), ('us', 'm'): ('am_adam', 'en-us'), ('
 FEMALE = set('Nadia Sara Amara Ella Chloe Sofia Lena Hannah Amira Yuqi Ruby Mei Tara Leila Xiaowen Mira Maya Priya Ines Giulia Mum Zoe Anna Mia Rosa Nina Lind Ana Farah Elif Mariana Ruth Bea Hana Esther Claire Marta'.split())
 MALE = set('Tom Jun Ravi Daniel Arjun Kenji Dev Ben Ollie Hao Luca Dad Jake Leo Diego Kwame Josh Marco Leon Tomasz Rohan Yusuf Femi'.split()) | {'Mr Patel'}
 LABEL = re.compile(r'([A-Z][a-z]+(?: [A-Z][a-z]+)?):\s+')
+TAG = re.compile(r'[A-Z]:\s+')  # interview tags (Q:, A:): shown on the page, not read, and no change of voice
 WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 GAP = 0.3
 
@@ -96,6 +97,11 @@ def phonemes(word, lang):
     return _phon[k]
 
 
+def produce_id(pid, slow=''):
+    """The ProduceID in a narration file's AIGC label: flow-pack-<id>, or flow-pack-<s075|s060>-<id> for a slow one."""
+    return f'flow-pack-{slow}-{pid}' if slow else f'flow-pack-{pid}'
+
+
 def render(job):
     import numpy as np, soundfile as sf
     pid, key, sentences = job
@@ -115,6 +121,8 @@ def render(job):
         if m and m.group(1) in speakers:
             current = speakers[m.group(1)]
             start_char = m.end()
+        elif TAG.match(s):  # Q: … : the question in the same voice, without the letter (2026-11-26: 15 interviews said "Q")
+            start_char = TAG.match(s).end()
         spoken = s[start_char:].strip()
         if not WORD.search(spoken):
             timeline.append({'s': round(clock, 3), 'e': round(clock, 3), 'w': []})
@@ -143,6 +151,8 @@ def render(job):
     sf.write(wav, audio, sr, subtype='PCM_16')
     subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', str(wav), str(m4a)], check=True, capture_output=True)
     wav.unlink()
+    import aigc_label  # 隐式标识 (GB 45438 附录 E): the file says it was made by AI; tools/label_narration_audio.py labels older ones
+    m4a.write_bytes(aigc_label.mp4(m4a.read_bytes(), produce_id(pid)))
     meta.write_text(json.dumps({'v': 1, 'voice': key, 'duration': round(len(audio) / sr, 3), 'sentences': timeline,
                                 'speakers': {k: v[0] for k, v in speakers.items()}}, ensure_ascii=False, separators=(',', ':')))
     return pid, key, 'ok', time.time() - t0

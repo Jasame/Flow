@@ -48,6 +48,10 @@ class MainSiteTests(Site):
         robots = self.get('/robots.txt')[0].decode()
         self.assertIn('Allow: /', robots); self.assertIn('Disallow: /api/', robots)
         self.assertEqual(json.loads(self.get('/manifest.webmanifest')[0])['name'], '语流 Flow')
+        # 语流's icons are green and stay so (the 内测版's are orange: BetaSiteTests)
+        m = json.loads(self.get('/manifest.webmanifest')[0])
+        self.assertFalse([i['src'] for i in m['icons'] if '-beta' in i['src']])
+        self.assertIn(b'href="/apple-touch-icon.png"', page); self.assertIn(b"fill='%231f9d55'", page)
 
 
 class BetaSiteTests(Site):
@@ -61,6 +65,19 @@ class BetaSiteTests(Site):
         self.assertEqual(json.loads(self.get('/api/health')[0])['channel'], 'beta')
         m = json.loads(self.get('/manifest.webmanifest')[0])
         self.assertEqual((m['name'], m['short_name']), ('语流 Flow 内测版', '语流内测'))  # its home-screen app is told apart
+
+    def test_the_beta_has_its_own_orange_icons(self):
+        # the owner's pick A (2026-11-25): the same logo on orange, so 语流 and 语流内测 sit apart on a home screen
+        m = json.loads(self.get('/manifest.webmanifest')[0])
+        srcs = [i['src'] for i in m['icons']] + [i['src'] for c in m['shortcuts'] for i in c['icons']]
+        self.assertTrue(srcs and all(x.endswith('-beta.png') for x in srcs), srcs)
+        for src in set(srcs) | {'/apple-touch-icon-beta.png'}:
+            body, h = self.get(src)
+            self.assertEqual(h['Content-Type'], 'image/png'); self.assertTrue(body.startswith(b'\x89PNG'), src)
+        for path in ('/', '/about'):
+            page = self.get(path)[0]
+            self.assertIn(b'href="/apple-touch-icon-beta.png"', page, path)
+            self.assertIn(b"fill='%23e8590c'", page, path); self.assertNotIn(b"fill='%231f9d55'", page, path)
 
 
 class MailTests(unittest.TestCase):
@@ -186,8 +203,10 @@ class LightEndToEndTests(unittest.TestCase):
                       {'who': 'db', 'name': 'no AI job failed', 'detail': str([{'kind': 'next-dialog', 'error': 'AI 这次的回答不完整，没有保存。'}])},
                       {'who': 'exam', 'name': 'AI scores an essay', 'detail': str({'summary': 'what the learner wrote, never shown', 'score': 0.4})},
                       {'who': 'guard', 'name': 'oversized essay body refused', 'detail': '502'},
-                      {'who': 'a2', 'name': 'persona finished without crashing', 'detail': 'Traceback (most recent call last):\n  File "x"\nKeyError: \'reply\''}]
-            (work / 'report.json').write_text(json.dumps({'checks': {'total': 3, 'failed': 1}, 'failed': failed, 'server_errors': [],
+                      {'who': 'a2', 'name': 'persona finished without crashing', 'detail': 'Traceback (most recent call last):\n  File "x"\nKeyError: \'reply\''},
+                      {'who': 'guard', 'name': '60 concurrent reads all 200 (0.8s)', 'detail': str(['/api/next/report HTTP 500', '/api/next/graph HTTP 0'])}]
+            server_errors = [{'who': 'guard', 'method': 'GET', 'path': '/api/next/report', 'q': '?id=7', 'status': 500, 'ms': 3, 'error': '服务暂时异常'}]
+            (work / 'report.json').write_text(json.dumps({'checks': {'total': 3, 'failed': 1}, 'failed': failed, 'server_errors': server_errors,
                                                           'ai_calls_used': 1, 'seconds': 1, 'light': True}))
             seen = []
             with patch.object(mod.subprocess, 'run', lambda *a, **k: seen.append(k['env'])):
@@ -200,8 +219,10 @@ class LightEndToEndTests(unittest.TestCase):
             'db: no AI job failed: next-dialog: AI 这次的回答不完整，没有保存。',
             'exam: AI scores an essay: ',
             'guard: oversized essay body refused: HTTP 502',
-            'a2: persona finished without crashing: KeyError'])
+            'a2: persona finished without crashing: KeyError',
+            'guard: 60 concurrent reads all 200 (0.8s): /api/next/report HTTP 500; /api/next/graph HTTP 0'])
         self.assertNotIn('learner wrote', json.dumps(summary, ensure_ascii=False))
+        self.assertEqual(summary['server_error_routes'], ['GET /api/next/report 500'])  # method, route, status: no query, no text
         self.assertEqual(seen[0].get('QA_LIGHT'), '1')
         self.assertNotIn('QA_LIGHT', seen[1])
         self.assertEqual(seen[0].get('FLOW_SERVICE'), 'flow-beta')  # the 内测版's settings are kept
@@ -225,7 +246,9 @@ class LightEndToEndTests(unittest.TestCase):
 class ListingFallbackTests(unittest.TestCase):
     """jsDelivr answered 404 for b34's build commit listing for hours while the same tree by its tag answered (2026-11-25):
     the server then lists it by the build's tag (REQUEST ref=build-<sha12>), still fetching every file by the commit and
-    checking it; both 404 still aborts. tools/flow-autodeploy.py and the fetch in tools/flow-pull.sh do the same."""
+    checking it; both failing still aborts. Since 2026-12-08 a 5xx or a timeout asks by the tag too, and when the tag
+    fails as well, GitHub's tree of the commit (tests/test_listing_fallback.py has every case).
+    tools/flow-autodeploy.py and the fetch in tools/flow-pull.sh do the same."""
     SHA = 'a' * 40
     TAG = 'build-' + 'b' * 12
     TOOLS_FILES = {'tools/flow-pull.sh': b'#!/bin/bash\nF=${FLOW_DIR:-/www/wwwroot/flow}\n', 'tools/flow-pull-rollback.sh': b'#\n',
@@ -238,11 +261,13 @@ class ListingFallbackTests(unittest.TestCase):
             mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
         return mod
 
-    def cdn(self, by_sha=404, by_tag=200, files=None):
+    def cdn(self, by_sha=404, by_tag=200, files=None, github=404):
         import base64, hashlib, urllib.error
         files = self.TOOLS_FILES if files is None else files
         listing = {'files': [{'name': '/' + p, 'hash': base64.b64encode(hashlib.sha256(b).digest()).decode(), 'size': len(b)}
                              for p, b in files.items()]}
+        tree = {'tree': [{'path': p, 'type': 'blob', 'size': len(b), 'sha': hashlib.sha1(b'blob %d\0' % len(b) + b).hexdigest()}
+                         for p, b in files.items()], 'truncated': False}
         asked = []
 
         def fetch(url, timeout=40):
@@ -252,6 +277,12 @@ class ListingFallbackTests(unittest.TestCase):
                 if code != 200:
                     raise urllib.error.HTTPError(url, code, 'no', {}, None)
                 return json.dumps(listing).encode()
+            if url.startswith('https://api.github.com/'):
+                if github != 200:
+                    raise urllib.error.HTTPError(url, github, 'no', {}, None)
+                return json.dumps(tree).encode()
+            if url.startswith('https://raw.githubusercontent.com/'):
+                return files[url.split(f'/{self.SHA}/', 1)[1]]
             return files[url.split(f'@{self.SHA}/', 1)[1]]  # a file: always by the commit
         return fetch, asked
 
@@ -269,10 +300,16 @@ class ListingFallbackTests(unittest.TestCase):
             with patch.object(mod, 'fetch', fetch):
                 self.assertRaises(RuntimeError, mod.listing, self.SHA, self.TAG)
                 self.assertRaises(RuntimeError, mod.listing, self.SHA)
-            fetch, asked = self.cdn(by_sha=503)
+            fetch, _ = self.cdn(by_sha=503)  # a 5xx or a timeout asks by the tag too (b231/b232, 2026-12-08)
+            with patch.object(mod, 'fetch', fetch):
+                self.assertEqual(mod.listing(self.SHA, self.TAG)[1], self.TAG)
+            fetch, _ = self.cdn(by_sha=403)  # a repository over jsDelivr's 50 MB package limit (b271, 2026-12-09)
+            with patch.object(mod, 'fetch', fetch):
+                self.assertEqual(mod.listing(self.SHA, self.TAG)[1], self.TAG)
+            fetch, asked = self.cdn(by_sha=429)
             with patch.object(mod, 'fetch', fetch):
                 self.assertRaises(RuntimeError, mod.listing, self.SHA, self.TAG)
-            self.assertFalse([u for u in asked if self.TAG in u])  # only a 404 asks by the tag
+            self.assertFalse([u for u in asked if self.TAG in u])  # other errors do not (tests/test_listing_fallback.py)
 
     def run_main(self, request, fetch):
         mod = self.autodeploy()
@@ -299,20 +336,25 @@ class ListingFallbackTests(unittest.TestCase):
         self.assertEqual(st['result'], 'ABORT_FETCH'); self.assertIn('listing', st['error']); self.assertEqual(seen, [])
         st, _ = self.run_main(f'{self.SHA} {"c" * 64}\n', self.cdn()[0])  # no ref= (a commit from before builds): as before
         self.assertEqual(st['result'], 'ABORT_FETCH')
+        st, seen = self.run_main(req, self.cdn(by_tag=503, github=200)[0])  # all of jsDelivr down: GitHub's tree
+        self.assertEqual((st['result'], st.get('listed_by')), ('DEPLOYED', 'github'), st)
+        st, seen = self.run_main(req, self.cdn(by_sha=503, by_tag=503, github=503)[0])  # all three: as before
+        self.assertEqual((st['result'], seen), ('ABORT_FETCH', []), st)
         st, seen = self.run_main(f'{self.SHA} {"c" * 64} ref=build-NOT-A-TAG\n', self.cdn()[0])
         self.assertEqual(st['result'], 'ABORT_FETCH')  # only a build-<12 hex> tag is asked for
 
     def test_flow_pull_lists_by_the_tag_too(self):
         import types, urllib.error
         src = (TOOLS / 'flow-pull.sh').read_text()
-        code = src[src.index("alt = os.environ.get('FLOW_TREE_REF', '')"):src.index('flat = {f[')]  # its real listing code
+        code = src[src.index("alt = os.environ.get('FLOW_TREE_REF', '')"):src.index('files, listed_by = listing()')]  # its real listing code
         fetch, asked = self.cdn()
         for env, want in (({'FLOW_TREE_REF': self.TAG}, 'ok'), ({}, 'error'), ({'FLOW_TREE_REF': 'master'}, 'error')):
             ns = {'os': types.SimpleNamespace(environ=env), 're': __import__('re'), 'json': json, 'urllib': urllib,
-                  'time': types.SimpleNamespace(sleep=lambda s: None), 'fetch': fetch, 'repo': 'Jasame/Flow', 'sha': self.SHA}
+                  'time': types.SimpleNamespace(sleep=lambda s: None), 'fetch': fetch, 'repo': 'Jasame/Flow', 'sha': self.SHA,
+                  'GITHUB': 'github'}
             exec(code, ns)
             try:
-                got = 'ok' if len(ns['listing']()) == len(self.TOOLS_FILES) else 'short'
+                got = 'ok' if len(ns['listing']()[0]) == len(self.TOOLS_FILES) else 'short'
             except RuntimeError:
                 got = 'error'
             self.assertEqual(got, want, env)
@@ -322,6 +364,37 @@ class ListingFallbackTests(unittest.TestCase):
 
 
 class ToolTests(unittest.TestCase):
+    def test_the_deploy_check_follows_the_consoles_access_check(self):
+        """With the console's Access check on (#258), nothing on the server has the token Access signs: the check after
+        installing expects 403 for a bare header instead of 200, or every release after the switch would roll back."""
+        import re as _re, tempfile as _tf
+        pull = (TOOLS / 'flow-pull.sh').read_text()
+        fn = _re.search(r'^access_on\(\) \{.*?^\}', pull, _re.S | _re.M).group(0)
+        on = 'FLOW_ACCESS_TEAM=t.cloudflareaccess.com\nFLOW_ACCESS_AUD=abc123\n'
+        cases = {on: 0, 'A=1\n' + on + 'B=2\n': 0, 'FLOW_ACCESS_TEAM="t.cloudflareaccess.com"\r\nFLOW_ACCESS_AUD=\'abc\'\r\n': 0,
+                 '': 1, 'FLOW_SMTP_HOST=x\n': 1, 'FLOW_ACCESS_AUD=abc\n': 1, 'FLOW_ACCESS_TEAM=t.cloudflareaccess.com\n': 1,
+                 'FLOW_ACCESS_TEAM=t\nFLOW_ACCESS_AUD=\n': 1, 'FLOW_ACCESS_TEAM=t\nFLOW_ACCESS_AUD=""\n': 1,
+                 'FLOW_ACCESS_TEAM=t\nFLOW_ACCESS_AUD=  \n': 1, '#FLOW_ACCESS_TEAM=t\n#FLOW_ACCESS_AUD=a\n': 1,
+                 'FLOW_ACCESS_TEAM=t\nFLOW_ACCESS_AUD=a\nFLOW_ACCESS_AUD=\n': 1}  # systemd takes the last line
+        for text, want in cases.items():
+            with _tf.NamedTemporaryFile('w', suffix='.env', delete=False) as f:
+                f.write(text)
+            got = subprocess.run(['bash', '-c', 'set -u\n' + fn + '\naccess_on "$1"', '_', f.name]).returncode
+            os.unlink(f.name)
+            self.assertEqual(got, want, repr(text))
+        self.assertEqual(subprocess.run(['bash', '-c', fn + '\naccess_on /nonexistent/flow.env']).returncode, 1)
+        # on: only the bare-header request, which must be refused; off: the console's pages answer 200, as before
+        self.assertIn('if access_on "/etc/$SVC.env"; then', pull)
+        self.assertIn("admin_needs_token=$(c -H 'Cf-Access-Authenticated-User-Email: flow-pull@localhost' $AU/flow/api/overview)", pull)
+        self.assertIn('else checks="$checks admin=$(c $AU/flow/api/overview) learning=$(c $AU/flow/api/learning)"; fi', pull)
+        loop = _re.search(r'^for kv in \$checks; do .*$', pull, _re.M).group(0)
+        for checks, ok in (('health=200 admin=200 learning=200', True), ('health=200 admin_needs_token=403', True),
+                           ('health=200 admin_needs_token=200', False), ('health=200 admin_needs_token=000', False),
+                           ('health=200 admin=403', False), ('health=502', False)):
+            r = subprocess.run(['bash', '-c', f'set -u\nrollback() {{ echo ROLLBACK; exit 3; }}\nchecks="{checks}"\n{loop}\necho KEPT'],
+                               capture_output=True, text=True)
+            self.assertEqual(r.stdout.strip(), 'KEPT' if ok else 'ROLLBACK', checks)
+
     def test_releases_for_each_site_go_their_own_way(self):
         for f in ('deploy.sh', 'flow-pull.sh', 'flow-pull-rollback.sh'):
             r = subprocess.run(['bash', '-n', str(TOOLS / f)], capture_output=True, text=True)
@@ -336,6 +409,20 @@ class ToolTests(unittest.TestCase):
         # grep without -q: under pipefail, grep -q stopping early would make git log's broken pipe count as "not found"
         self.assertIn('git log -p --format= origin/release-beta -- REQUEST | grep "^+$BUILD " >/dev/null', deploy)
         self.assertNotIn('| grep -q "^+$BUILD "', deploy)
+        # 更新记录发布 (2026-12-01): --notes=b<K> skips that check only because build_release.py --beta-build checks b<K>
+        # was requested on the 内测版, and --notes checks the commit changes nothing but the update log on top of it
+        self.assertIn('--notes=*) NOTES=${a#--notes=} ;;', deploy)
+        self.assertIn('TRIED=$(python3 tools/build_release.py --beta-build "$NOTES") || exit 1', deploy)
+        self.assertIn('NOTESBUILD=$(python3 tools/build_release.py --notes "$TRIED" "$SHA") || exit 1', deploy)
+        self.assertIn('if [ -n "$NOTES" ] && [ "$BUILD" != "$NOTESBUILD" ]; then', deploy)  # the build checked is the one sent
+        self.assertIn('if [ $P = r ] && [ -z "$SKIPBETA" ] && [ -z "$NOTES" ]; then', deploy)
+        self.assertLess(deploy.index('--beta-build "$NOTES"'), deploy.index('BUILD=$(python3 tools/build_release.py --reuse "$SHA")'))
+        # every 语流 release keeps the update log entries learners have read (a --notes one also brings a new one)
+        self.assertIn('python3 tools/build_release.py --log-check "r$LAST" "$BUILD" "r$N" ${NOTES:+--notes} || exit 1', deploy)
+        for args in (['--notes=b5'], ['--beta', '--notes=b5', 'abc'], ['--skip-beta', '--notes=b5', 'abc']):
+            r = subprocess.run(['bash', str(TOOLS / 'deploy.sh'), *args], capture_output=True, text=True, cwd=str(TOOLS))
+            self.assertEqual(r.returncode, 1, args)  # refused before it touches git or the network
+            self.assertIn('--notes=b<K> <commit> is for 语流 only', r.stdout, args)
         # the automatic 内测版 releases ask for the light end-to-end test (no recordings to the AI); 语流 never does
         self.assertIn('--light) LIGHT=" light" ;;', deploy)
         self.assertIn('if [ -n "$LIGHT" ] && [ $P = r ]; then echo', deploy)

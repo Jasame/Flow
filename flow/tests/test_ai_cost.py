@@ -288,6 +288,16 @@ class CostTests(Site):
 
 
 class BudgetTests(Site):
+    def setUp(self):
+        super().setUp()
+        # spend() counts tokens at Gemini's 2026 price (it doubles on 2027-01-01), so these run from a noon in 2026;
+        # the clock keeps running, and no test crosses a Beijing midnight between a call and the day's total
+        real = time.time
+        shift = at(2026, 11, 23, 12) - real()
+        clock = patch('time.time', lambda: real() + shift)
+        clock.start()
+        self.addCleanup(clock.stop)
+
     def spend(self, yuan):
         with app.db() as c:  # gemini-priced output: 26.63 yuan a million
             c.execute("INSERT INTO ai_calls(ts,kind,service,model,served,ok,completion) VALUES(?,?,?,?,?,1,?)",
@@ -407,7 +417,36 @@ class ConsoleTests(Site):
         self.assertEqual((st, body['daily'], body['nightly']), (200, 20.0, False))
         self.assertEqual(self.console('/settings/ai-budget', {'daily': 'lots'})[0], 400)
         with app.db() as c:
-            self.assertEqual(c.execute("SELECT detail FROM flow_admin_log WHERE action='ai-budget'").fetchone()[0], '每日预算 ¥20，每晚小评测关，百炼折扣 0.65')
+            self.assertEqual(c.execute("SELECT detail FROM flow_admin_log WHERE action='ai-budget'").fetchone()[0], '每日预算 ¥20，硬停 ¥10，批量每晚 ¥15，每晚小评测关，百炼折扣 0.65')
+
+    def test_the_learners_hard_stop_from_the_console(self):
+        st, d = self.console('/ai?days=14')
+        self.assertEqual(st, 200)
+        self.assertEqual((d['stop']['line'], d['stop']['source'], d['stop']['full']), (10.0, 'default', False))
+        with app.db() as c:
+            self.assertEqual(d['site_today'], __import__('chat_service').site_limit(c))
+        for value, line in ((4, 4.0), (0, 0.0), (None, 10.0), ('', 10.0)):
+            st, body = self.console('/settings/ai-budget', {'stop': value})
+            self.assertEqual((st, body['stop'], ai_routes.stop_line()), (200, line, line), value)
+        for bad in (-1, 'lots', True, 100001):
+            self.assertEqual(self.console('/settings/ai-budget', {'stop': bad})[0], 400, bad)
+        # tonight's batch ceiling (ai_routes.batch_line, #330): the same rules, its own key and default ¥15
+        batch = self.console('/ai?days=14')[1]['batch']
+        self.assertEqual((batch['line'], batch['source'], batch['full']), (15.0, 'default', False))
+        for value, line in ((8, 8.0), (0, 0.0), (None, 15.0), ('', 15.0)):
+            st, body = self.console('/settings/ai-budget', {'batch': value})
+            self.assertEqual((st, body['batch'], ai_routes.batch_line()), (200, line, line), value)
+        for bad in (-1, 'lots', True, 100001):
+            self.assertEqual(self.console('/settings/ai-budget', {'batch': bad})[0], 400, bad)
+        self.console('/settings/ai-budget', {'batch': 8})
+        self.assertEqual(self.console('/ai?days=14')[1]['batch']['source'], 'console')
+        with app.db() as c:
+            self.assertIn('，批量每晚 ¥8，', c.execute("SELECT detail FROM flow_admin_log WHERE action='ai-budget' ORDER BY rowid DESC").fetchone()[0])
+        self.console('/settings/ai-budget', {'stop': 0})
+        stop = self.console('/ai?days=14')[1]['stop']
+        self.assertEqual((stop['line'], stop['source'], stop['full']), (0.0, 'console', False))
+        with app.db() as c:
+            self.assertIn('，不硬停，', c.execute("SELECT detail FROM flow_admin_log WHERE action='ai-budget' ORDER BY rowid DESC").fetchone()[0])
 
     def test_samples_show_shared_content_never_a_learners_own_text_and_a_bad_one_can_go(self):
         with app.db() as c:

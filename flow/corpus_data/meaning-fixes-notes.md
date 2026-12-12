@@ -79,6 +79,71 @@ python3 tools/audit_meanings.py --min-rank 0        # 连最常用的 150 个词
 - 32 个 -ing 词的音标原来只是原形的读音（changing [tʃendʒ]、buying [bai]），另有 umm、thirds、web-based 等 9 个明显错的，
   在 `phonetics` 里逐个写对，现在共 117 条。
 
+## 2026-11-27 学习者反馈
+
+- hi 只有「喂」（打电话的说法），改成「你好, 嗨」；toilet 去掉古义「梳妆」。
+- 商务英语（BSL）词书里的词，ECDICT 只留了日常义或把经济义标成 `[经]`（被 `_ec_meaning()` 去掉）：equity「公平」、
+  dividend「被除数」、portfolio「皮包」、sponsorship「教父的地位」。释义是全站共用的，所以把今天最常用的商务义放前面，
+  原来的常用义留在后面：equity 股本、股权，dividend 股息、红利，portfolio 投资组合、作品集，sponsorship 赞助。
+- 卡片上的「雅思 · GRE」是 ECDICT 的考试标签（这个词在哪些考试词表里），和正在背哪本词书无关，没有改。
+
+## 2026-12-08 单词配图样词
+
+- 给单词配图逐个核对样词时，发现卡片上的第一个释义不对或不常用：kettle「茶壶」（烧水的是水壶，茶壶是 teapot）、
+  puddle「小池」、faucet「龙头」（单看像「龙的头」或「领导」）。改成水壶、水坑、水龙头。
+- 同一批词里顺手修了不常用的说法：wallet「皮夹」→ 钱包、elephant「象」→ 大象、ladder「梯」→ 梯子、curly「拳曲的」→ 卷曲的；
+  tow、yawn 原来名词在前，改成动词在前（这两个词通常作动词用）。
+
+## 2026-12-09 单词配图标出的释义（第一批）
+
+- 给单词配图打标签时标出了 1,282 个释义可疑的词。按词频看了前 100 个，逐条复核，其中 73 个要改，这里改了 69 个：
+  - 首义错或主要意思缺了：actor 只有「男演员」、teen「愤怒, 悲哀」、counter「计算器」在前、scary「容易受惊的」、
+    monitor 缺「显示器」、gay 首义「欢快的」、mall「林荫路」、pm「出纳员」、ms「美国微软公司」、a「第一个字母 A」加一串计算机缩写，等等；
+  - 意思都在、只是第一个不常用：protect、cap、quit、scholarship、jeans、slope、icon，常用义提到前面；
+    medication、frustration、running 原来缺「药物」「沮丧」「跑步」，补上并放在前面。
+- 原来的常用义大多留在后面（mall 留「林荫路」，hip 去掉「忧郁」「喝彩声」这类古义）。hispanic 用「西班牙语裔的」，不写「拉丁裔」（那是 Latino）。
+- lay、bear 早已在这里改过，这次不动。
+- 词典里的 1 和 0 两个词条不是单词（参考词表把 true/false 记成了 1/0，释义是「真实的」「伪造的」），
+  由 `next_service.NOT_WORDS` 在建词典时去掉。它们从没进过任何词书（词书只收字母词，至少两个字母）；
+  学员卡片自己存释义，查词也只匹配字母，所以不碰学员数据。
+
+## 2026-12-09 单词配图核图时标出的释义（第二批）
+
+- 给第二批和第三批单词插图核图时，有些图本身画对了，卡片上却没有那个意思，或者第一个意思不常用、和图对不上。这里改了 49 个：
+  - 卡片上没有图上的常用义：comforter 缺「被子」、lifesaver 缺「救生圈」、pylon 缺「高压线铁塔」、roundabout 缺「环岛」、
+    topping 缺「配料, 浇头」、marshmallow 只有「药用蜀葵」、copier 只有「誊写者」、pothole 只有「壶穴」、pallet 缺「托盘」、
+    paprika「红灯笼辣椒」（应是红辣椒粉）、patty 缺「肉饼」；
+  - 第一个意思不常用：lifeguard「卫兵, 禁卫军」、queue「辫子」、harrow「哈罗公学」、cornet「圆锥形纸袋」、cutlery「刀剑制造业」、
+    sectional「部分的」、conservatory「保存性的」、lint「绷带用麻布」、dispenser「分配者」、loon「懒人」、peddler「(毒品)小贩」、
+    itchy「渴望的」、feeder「饲养者」、windbreaker「防风林」、hump「驼背」、stylus「铁笔」，常用义提到前面；
+  - 错字和怪说法：grapefruit「葡萄轴」、bandanna「一各印花大手帕」、garret「层顶层……头」、gadfly「形似苍蝇」、lacy「丝带的」、
+    clover「红花草」、eraser「擦子」、dandelion「药蒲公英」、candlestick「蜡杆」、carafe「卡拉夫瓶」、mri 的「Magnatic」；
+  - cyclone 原来是「龙卷风」，改成「气旋」（龙卷风是 tornado）；paddy 去掉对爱尔兰人的蔑称和「警察」。
+- pop-up 补了「弹出窗口, 快闪店」，同时保留「自动弹起的」（插图画的是弹出吐司的烤面包机）。
+
+## 2026-12-09 单词配图核图时标出的释义（第三批）
+
+- 核图时有 120 个词因为「卡片释义和图对不上」把图扣下了。建议的释义又过了一轮反驳评审：63 条照用，57 条修改，主要是合并重复的词性，以及补回考试常用的意思（bolster「加强」、crow「自鸣得意」、parallel「同时发生的」、mousse「摩丝」等）。改好的 117 条写进来，这些词的图随后放出。
+- 改法和第二批一样：
+  - 补上图里画的常用义：adapter「转接头」、aerosol「喷雾罐」、puzzle「拼图」、janitor「清洁工」、microwave「微波炉」、marker「记号笔」；
+  - 不常用的第一个意思往后放：adorable、barren、cart、reel、shuffle、whisk；
+  - 改正错误的意思：mascara 原来是「染眉毛油」，clarinet 去掉「竖笛」，minivan 原来写成货车。
+- skip、spoke、tissue 三个词不改：卡片上的第一个意思（跳过；speak 的过去式；纸巾）就是学习者最常用的，图画的是不常用的那个意思，所以图继续不放。
+
 ## 还没做的
 
+- 1,282 个可疑词里还剩约 1,140 个，按词频每批 200 个左右继续。
+
 - 目前没有已知的机械问题；审计还剩 ie、etc、mm、ohp 四个按缩写使用的词。
+
+## 2026-12-09 全量重核（B7 两个模型 + 复判，B2 抽样审查）
+
+- 用户把释义准确率定为头号指标，全部释义重核一遍。B7 用两个模型各核全部 21,063 个词，两边都说有问题、改法一致的直接采用，有分歧的交给复判；Sonnet 抽查 10%（错误率 1.2% 和 1.7%，抽到的错已改）。结果在共享笔记 meaning-recheck/。
+- 要改的 5,143 条，B2 先做机器检查：对得上现在的释义、没有重复、都是词典里的词；格式按本文件的规矩统一（没有词性的半句并到前一个词性里，全角逗号改成「, 」，英文括号改中文括号，pl. 改 n.）。
+- 独立审查（8 个审查员）：随机抽 360 条（两边一致 120、复判 240），更好 336、差不多 4、两边都有毛病 19（用审查员给的写法）、更差 1（niggard，保留原样）。和以前手改重合的 49 个词单独审：明显更好的 32 个采用，9 个合并两边的长处，8 个保留手改（lay、pussy、clover、sleet、seminate、guy、topping；retard 只把「延迟」改成「延缓」）。
+- 冒犯、粗俗的义项：有无害常用义的词，无害义放前面（dick、fagot），retard 不加辱称义；粗俗、冒犯义都带标注。
+- 一个词里既有现代义又有标「古」「旧」的整段词性的，去掉古旧那一段（30 个，如 habit、witch、plight、relive）；本身就是古词的（thee、hie 等）保留标注。
+- 没收的 7 条（词性写法不合规矩：non、pre、mega、thy、whichever、his/her、bring about）保留原释义，留给下一轮手改。
+- 没核出结论的 40 个词见 meaning-unverified.txt，页面上显示「释义核对中」（#779）。
+- 补核（B7，每次一个词、两个模型、分歧再复判）：没核出结论的 40 个词和词性不合规的 7 条全部有了结论，改 22 个、保留 25 个；词性只用规定的词性表（non、pre、mega、thy、whichever、bring about 已改，his/her 本来就是 pron.）。frigidity 无害义放前面。所以「释义核对中」的名单不用填了（#779 关掉）。
+- 12-09 晚（B2，A0 让查缩写和「公司」排第一的义项）：ms 已是「女士」（0f624afa，r43 起两个站都是）；常用缩写（pm、ie、etc、ad、pc、tv、ok、vs、mr、mrs、atm、cd、dvd 等）首义都对。按首义是公司、组织、品牌筛词书里的词，只有 dairy 把「牛奶公司」排在第一，改成乳制品在前。原始的 ecdict-flow.json 不改（ECDICT 原文）；读释义要用 nx.dictionary() 或 dictionary-flow.json，不要直接读 ecdict-flow.json。

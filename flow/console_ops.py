@@ -10,7 +10,7 @@ on the server, with the X-Requested-With header, and written to the operator log
 - 例句预生成 (fill_examples.py) started, followed and stopped from the console;
 - 公告: one line learners see at the top of 今日 until it ends or an operator ends it.
 """
-import json, os, re, signal, sqlite3, subprocess, sys, time
+import json, os, re, signal, sqlite3, subprocess, sys, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -244,10 +244,75 @@ def save_settings(update, by, drop_none=False):
     _CACHE.update(path=None)  # read again at once (two writes within one mtime tick)
 
 
+# 鸿蒙内测 (the owner, 2026-11-26): how invited people join the 鸿蒙 内测 in Huawei's AppTest. Huawei's new console gives
+# an invite code (a short string, valid 30 days, renewed about monthly; C4, 2026-11-26), not a link; a link (a whole
+# https address) is still taken should one appear. Set in the 内测版's console only (语流's console never shows it);
+# 认识语流 on the 内测版 gives it only to someone signed in there (app: /api/next/harmony-test), at once, no release.
+# The code itself is never written anywhere public (notes, PRs, screenshots, pages without sign-in).
+HARMONY_TEST_KEY = 'harmony_test_url'  # named when it was a link; holds a link or an invite code
+
+
+def harmony_test_ok(u):
+    """A whole https link we would show as 「加入内测」."""
+    if not isinstance(u, str) or not u or len(u) > 500 or any(c in u for c in ' \t\r\n"\'<>\\`'):
+        return False
+    from urllib.parse import urlsplit
+    parts = urlsplit(u)
+    return parts.scheme == 'https' and bool(parts.hostname) and '.' in parts.hostname
+
+
+def harmony_test_kind(v):
+    """'url' for a link, 'code' for an invite code (4–32 letters or digits, shown as is), '' for anything else."""
+    if harmony_test_ok(v):
+        return 'url'
+    return 'code' if isinstance(v, str) and re.fullmatch(r'[A-Za-z0-9]{4,32}', v) else ''
+
+
+def harmony_test_value():
+    """The saved link or invite code, or '' (none, or not one we accept)."""
+    v = settings().get(HARMONY_TEST_KEY)
+    return v if harmony_test_kind(v) else ''
+
+
+def harmony_test_url():
+    """The saved 鸿蒙 内测 link, or '' (none, or an invite code is saved instead)."""
+    v = harmony_test_value()
+    return v if harmony_test_kind(v) == 'url' else ''
+
+
+def harmony_test_code():
+    """The saved 鸿蒙 内测 invite code, or '' (none, or a link is saved instead)."""
+    v = harmony_test_value()
+    return v if harmony_test_kind(v) == 'code' else ''
+
+
+def harmony_test_host(u=None):
+    """The domain of the saved (or given) 鸿蒙 内测 link, for the console to show next to it ('' if none or a code)."""
+    from urllib.parse import urlsplit
+    u = harmony_test_url() if u is None else u
+    return (urlsplit(u).hostname or '') if harmony_test_ok(u) else ''
+
+
+def set_harmony_test_url(u, by):
+    """Save the 鸿蒙 内测 invite code or link (empty: remove it, the card goes back to 即将开放). Raises ValueError for
+    anything else, so the console can say so."""
+    u = (u or '').strip()
+    if u and not harmony_test_kind(u):
+        raise ValueError('请粘贴华为 AppTest 的邀请码（字母和数字），或 https 开头的完整链接')
+    save_settings({HARMONY_TEST_KEY: u or None}, by, drop_none=True)
+
+
+set_harmony_test = set_harmony_test_url  # the name for an invite code or a link
+
+
 def set_ai_budget(data, by):
     """The daily AI budget in yuan (0 or empty: none), the nightly marking check on or off, platform discounts
     ({'bailian': 0.65}: the share of the list price actually paid) and prices set by hand ({model: {in, cached, out,
-    platform}} yuan per million tokens at list price; a new model name adds a row; null: back to the built-in table)."""
+    platform}} yuan per million tokens at list price; a new model name adds a row; null: back to the built-in table).
+    stop: the yuan a learners' day may cost before their AI stops until 08:00 Beijing (ai_routes.stop_line; 0 = no stop,
+    empty = the default ¥10). batch: the yuan a night's batch work (今日一读, examples and AI voice made ahead, the
+    nightly check) may cost (ai_routes.batch_line, #330; 0 = no batch ceiling, the day's budget still stops it; empty =
+    the default ¥15)."""
     import ai_routes
     update = {}
     if 'daily' in data:
@@ -258,6 +323,22 @@ def set_ai_budget(data, by):
             update['ai_budget'] = round(float(v), 2)
         else:
             return {'error': '每日预算请填 0–100000 元（0 或留空表示不设）'}, 400
+    if 'stop' in data:
+        v = data['stop']
+        if v in (None, ''):
+            update['ai_stop'] = None
+        elif isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 100000:
+            update['ai_stop'] = round(float(v), 2)
+        else:
+            return {'error': '硬停线请填 0–100000 元（0 表示不硬停，留空用默认 ¥10）'}, 400
+    if 'batch' in data:
+        v = data['batch']
+        if v in (None, ''):
+            update['ai_batch'] = None
+        elif isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 100000:
+            update['ai_batch'] = round(float(v), 2)
+        else:
+            return {'error': '批量任务每晚上限请填 0–100000 元（0 表示不设，留空用默认 ¥15）'}, 400
     if 'nightly' in data:
         if type(data['nightly']) is not bool:
             return {'error': '参数不正确'}, 400
@@ -296,11 +377,14 @@ def set_ai_budget(data, by):
     if not update:
         return {'error': '没有要改的'}, 400
     save_settings(update, by, drop_none=True)
-    return {'ok': True, 'daily': ai_routes.budget(), 'nightly': ai_routes.nightly_on(), 'discounts': ai_routes.discounts(), 'prices': ai_routes.prices()}, 200
+    return {'ok': True, 'daily': ai_routes.budget(), 'stop': ai_routes.stop_line(), 'batch': ai_routes.batch_line(), 'nightly': ai_routes.nightly_on(),
+            'discounts': ai_routes.discounts(), 'prices': ai_routes.prices()}, 200
 
 
 def ai_budget_text(body):
-    return ((f"每日预算 ¥{body['daily']:g}" if body['daily'] else '不设每日预算') + ('，每晚小评测开' if body['nightly'] else '，每晚小评测关')
+    return ((f"每日预算 ¥{body['daily']:g}" if body['daily'] else '不设每日预算') + (f"，硬停 ¥{body['stop']:g}" if body.get('stop') else '，不硬停')
+            + (f"，批量每晚 ¥{body['batch']:g}" if body.get('batch') else '，批量不设上限')
+            + ('，每晚小评测开' if body['nightly'] else '，每晚小评测关')
             + '，百炼折扣 ' + f"{body['discounts'].get('bailian', 1):g}")
 
 
@@ -346,6 +430,20 @@ def _read(p):
         return v if isinstance(v, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def spawn(cmd, **kw):
+    """A background job of the site (例句预生成, 单词搭配 at night, the console's quick marking check): started, and waited
+    for on a thread of its own, so the site's process collects it when it ends. Left unwaited, each finished job stayed
+    a zombie (Z) until the next restart (A1, 香港 2026-12-02)."""
+    proc = subprocess.Popen(cmd, **kw)
+    try:
+        wait, pid = proc.wait, proc.pid
+    except Exception:  # noqa: BLE001 - tests stand a fake in for Popen
+        return proc
+    if callable(wait):
+        threading.Thread(target=wait, name='reap-%s' % pid, daemon=True).start()
+    return proc
 
 
 def _running(task):
@@ -416,7 +514,7 @@ def start_examples(data, by):
             pass
     env = {**os.environ, 'FLOW_DATA_DIR': str(data_dir()), 'PYTHONUNBUFFERED': '1'}
     with open(log_p, 'w', encoding='utf-8') as log:
-        proc = subprocess.Popen(cmd, cwd=str(HERE), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
+        proc = spawn(cmd, cwd=str(HERE), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
     _PROC['p'] = proc
     task = {'pid': proc.pid, 'started': time.time(), 'by': by, 'books': books, 'max_calls': max_calls, 'offpeak': offpeak}
     task_p.write_text(json.dumps(task, ensure_ascii=False), encoding='utf-8')

@@ -3,7 +3,7 @@ practice, AI use; and what a 管理员 can change — stop / restore an account,
 员工账号, a material off the lists, the AI limits, 例句预生成, 公告, today's news again. Every change is 管理员 only on
 the server, needs the X-Requested-With header and lands in the operator log; 只看数据 sees numbers, never people;
 no password, session or link is ever in an answer."""
-import json, os, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
+import datetime, json, os, sys, tempfile, threading, time, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -56,7 +56,7 @@ class Console(unittest.TestCase):
         return st, body
 
     def register(self, name, password='correct horse 1'):
-        st, body, h = self.call(self.site, '/api/register', {'username': name, 'password': password})
+        st, body, h = self.call(self.site, '/api/register', {'username': name, 'password': password, 'storage': True, 'terms': True})
         self.assertEqual(st, 200, body)
         return h['Set-Cookie'].split(';')[0]
 
@@ -73,6 +73,14 @@ class Console(unittest.TestCase):
     def log(self):
         with app.db() as c:
             return [dict(r) for r in c.execute('SELECT email, role, action, target, detail FROM flow_admin_log ORDER BY id')]
+
+    def at_noon(self):
+        """The clock moved to noon in Beijing today, still running: study days are calendar days there (nx.TZ), and
+        steps seconds apart must not fall on two of them when the test runs around midnight."""
+        real = time.time
+        day = datetime.datetime.fromtimestamp(real(), nx.TZ).date()
+        shift = datetime.datetime.combine(day, datetime.time(12), nx.TZ).timestamp() - real()
+        clock = patch.object(time, 'time', lambda: real() + shift); clock.start(); self.addCleanup(clock.stop)
 
     def study(self, uid, pack, steps, when):
         with app.db() as c:
@@ -130,6 +138,7 @@ class RoleTests(Console):
 
 class LearnerTests(Console):
     def test_the_list_and_one_learner(self):
+        self.at_noon()
         self.register('xiaolin')
         self.register('newbie')
         uid = self.uid('xiaolin')
@@ -163,6 +172,19 @@ class LearnerTests(Console):
         self.assertEqual(self.console('/learner?id=9999')[0], 404)
         self.assertEqual(self.console('/overview')[1]['active_7d'], 1)  # a material step counts as active
         self.assertEqual(self.console('/overview')[1]['never_started'], 1)
+        # what the learner wrote never shows (隐私和数据: 看不到作文内容): a 改错卡 holds a corrected piece of their essay,
+        # and an article they imported is theirs, its title too
+        with app.db() as c:
+            c.execute("INSERT INTO next_cards(user_id,text,norm,meaning,context,kind,created,due,lapses,source) VALUES(?,?,?,?,?,'fix',?,?,5,'mistake')",
+                      (uid, 'my grandmother has gone', 'fix:x', '时态', 'Last summer my grandmother went to Beijing.', now, now))
+            c.execute("INSERT INTO lab_packs(id,owner,origin,content,created) VALUES('own-1',?,'import',?,?)",
+                      (uid, json.dumps({'title': '我的日记：和外婆去北京'}, ensure_ascii=False), now))
+            c.execute("INSERT INTO next_progress VALUES(?,?,?,?)", (uid, 'own-1', 'read', now))
+            c.commit()
+        one = self.console(f'/learner?id={uid}')[1]
+        self.assertEqual([m['text'] for m in one['mistakes']], ['ubiquitous'])
+        self.assertIn('自己导入的文章', [m['title'] for m in one['materials']])
+        self.assertNotIn('外婆', json.dumps(one, ensure_ascii=False)); self.assertNotIn('grandmother', json.dumps(one, ensure_ascii=False))
 
     def test_stopping_an_account_signs_it_out_and_keeps_it_out_until_restored(self):
         cookie = self.register('xiaolin')
@@ -353,7 +375,7 @@ class TaskTests(Console):
         with app.db() as c:
             day = __import__('daily_service').today()
             c.execute("INSERT INTO daily_runs(day,status,attempts,updated,error) VALUES(?,'failed',2,?,'x')", (day, time.time())); c.commit()
-        with patch('daily_service.run') as run:
+        with patch('daily_service.run') as run, patch('daily_service.PAUSED', False):
             self.assertEqual(self.console('/daily/run', {'again': True})[0], 202)
             time.sleep(0.2)
         self.assertTrue(run.called)
@@ -374,6 +396,38 @@ class ExportTests(Console):
         self.assertIn('xiaolin', self.console('/export/learners.csv')[1].decode('utf-8'))
 
 
+class SiteTests(Console):
+    """One console for both sites (2026-11-26): xmc.hk/flow/ for 语流, xmc.hk/flow-beta/ for the 内测版, each nginx
+    location reaching its own site's admin port. The API answers under either prefix; /me says which site it is from
+    FLOW_CHANNEL, never from the path, so the page can mark the 内测版 and ask before a change on 语流."""
+
+    def test_me_says_which_site_and_both_prefixes_answer(self):
+        h = {'Cf-Access-Authenticated-User-Email': BOSS}
+        st, me, _ = self.call(self.admin, '/flow/api/me', None, h)
+        self.assertEqual((st, me['env'], me['role']), (200, 'prod', 'admin'))
+        self.assertTrue(me['site'])
+        with patch.object(app, 'CHANNEL', 'beta'), patch.dict(os.environ, {'FLOW_PUBLIC_URL': 'https://flow.jasa.hk'}):
+            st, me, _ = self.call(self.admin, '/flow-beta/api/me', None, h)
+            self.assertEqual((st, me['env'], me['site']), (200, 'beta', 'flow.jasa.hk'))
+            self.assertEqual(self.call(self.admin, '/flow-beta/api/overview', None, h)[0], 200)
+        self.assertEqual(self.call(self.admin, '/other/api/me', None, h)[0], 404)
+
+    def test_the_page_marks_the_site_and_asks_before_a_change_on_prod(self):
+        root = Path(app.ROOT).parent / 'xmc-admin'
+        html = (root / 'index.html').read_text(encoding='utf-8')
+        js = (root / 'admin.js').read_text(encoding='utf-8')
+        self.assertIn('id="envBar"', html); self.assertIn('id="envTag"', html); self.assertIn('id="favicon"', html)
+        # 正式版 | 内测版 (the user, 2026-11-26): one two-way switch, the other console's same page; never a link inside the brand link
+        self.assertIn('<a href="../flow/" data-env="prod">正式版</a><a href="../flow-beta/" data-env="beta">内测版</a>', html)
+        self.assertNotIn('id="envTag"', html.split('class="adm-brand"')[1].split('</a>')[0])
+        self.assertIn("var BETA_ONLY = ['invites', 'tests'];", js); self.assertIn('otherHash(a.dataset.env)', js)
+        self.assertNotIn('"/flow/admin', html)  # relative: the same files serve /flow/ and /flow-beta/
+        self.assertIn("var API = BASE + '/api';", js)
+        self.assertIn('这是正式版（', js)
+        for path in ('/learner/disable', '/settings/ai-budget', '/announcements/create', '/learner/level', '/learner/staff'):
+            self.assertIn("'" + path + "'", js.split('var PROD_ASK')[1].split('};')[0], path)
+
+
 class PageTests(unittest.TestCase):
     def test_the_console_has_groups_tabs_and_views(self):
         root = Path(app.ROOT).parent / 'xmc-admin'
@@ -386,8 +440,9 @@ class PageTests(unittest.TestCase):
             self.assertIn(f'data-tab="{tab}"', html)
             self.assertIn(f'function {fn}', js)
         self.assertIn('data-tab="learners" data-admin', html)
-        v = html.split('admin.js?v=')[1].split('"')[0]
-        self.assertEqual(v, html.split('admin.css?v=')[1].split('"')[0])
+        # each file is asked for by its own content (?v=<sha256[:10]>, tests/test_release.py), so a changed one is fetched at once
+        for name in ('admin.js', 'admin.css'):
+            self.assertRegex(html.split(name + '?v=')[1].split('"')[0], r'^[0-9a-f]{10}$')
         self.assertNotIn('data-tab="accounts"', html)  # 账号 is part of 学员 now; #accounts still opens it
         self.assertIn("if (tab === 'accounts') tab = 'learners'", js)
 

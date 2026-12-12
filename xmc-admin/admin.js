@@ -1,9 +1,15 @@
-/* xmc.hk/flow · 语流 Flow 运营后台。数据来自 /flow/api/（只在 xmc.hk 的 Cloudflare Access 后面可达）。 */
+/* xmc.hk/flow（语流）和 xmc.hk/flow-beta（内测版）· 语流 Flow 运营后台。同一个页面，数据来自各自旁边的 api/（只在 xmc.hk 的 Cloudflare Access 后面可达）。 */
 (function () {
   'use strict';
-  var API = '/flow/api';
+  // the page's own folder: /flow/ is 语流's console, /flow-beta/ the 内测版's; each one's API is next to it
+  var BASE = location.pathname.replace(/\/[^\/]*$/, '') || '/flow';
+  var API = BASE + '/api';
   var main = document.getElementById('main');
   var ST = { tab: 'overview', filters: { role: '', level: '', flow: '' }, page: 1, q: '', def: null, me: null };
+  // Which site (/me): 'beta' only when the server says so; anything else is treated as 语流's, which asks before a change
+  function isBeta() { return !!(ST.me && ST.me.env === 'beta'); }
+  function siteName() { return (ST.me && ST.me.site) || (isBeta() ? 'flow.jasa.hk' : 'flowlang.cn'); }
+  function siteUrl(path) { return 'https://' + siteName() + (path || '/'); }
   // 管理员 sees everything and may change things; 只看数据 sees the numbers only (the server enforces it, the page just
   // leaves out what would answer 403).
   function isAdmin() { return !ST.me || ST.me.role === 'admin'; }
@@ -18,21 +24,44 @@
   function n(v) { return Number(v || 0).toLocaleString('zh-CN'); }
   function pct(a, b) { return b ? Math.round(100 * a / b) : 0; }
   function getJSON(path) {
-    return fetch(API + path, { credentials: 'same-origin' }).then(function (r) {
+    return fetch(API + path, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {  // a hash change reads afresh (A1: a stale 邀请码 switch)
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
         return j;
       });
     });
   }
+  // 正式版: a change that reaches learners asks first, naming the site (the 内测版's console looks alike; the band at the
+  // top and this question keep a change meant for the 内测版 off 语流). Survey and feedback housekeeping does not ask.
+  var PROD_ASK = { '/learner/disable': '停用或恢复这个账号', '/learner/signout': '让这个账号在所有设备上退出登录',
+    '/learner/level': '改这个学员的水平', '/learner/daily-new': '改这个学员每天的新词数', '/learner/staff': '改员工账号',
+    '/learner/teacher': '改老师账号', '/learner/ai-quota': '改这个学员的 AI 额度', '/word-extras/take-down': '下架这一条单词搭配', '/lookup-flagged/put-back': '放回这条查词解释', '/lookup-flagged/delete': '删掉这条查词解释', '/word-extras/put-back': '放回这一条单词搭配', '/word-images/take-down': '下架这张单词插图', '/word-images/put-back': '放回这张单词插图', '/learner/ai-quota/clear': '恢复这个学员的普通 AI 额度', '/users/reset-link': '生成重设密码链接', '/material/hide': '下架或恢复这篇材料',
+    '/settings/ai-limits': '改 AI 额度', '/settings/ai-budget': '改 AI 预算和上限', '/settings/ai-routes': '改各项任务用的 AI 模型',
+    '/daily/run': '生成今日一读', '/tasks/examples/start': '开始例句预生成', '/tasks/examples/stop': '停止例句预生成',
+    '/announcements/create': '发布公告（学员马上在「今日」看到）', '/announcements/end': '结束公告', '/class/create': '新建班级',
+    '/class/rename': '改班级名', '/class/teacher': '换班级的老师', '/class/code': '换班级邀请码', '/class/active': '停用或启用班级',
+    '/teacher-link/create': '生成老师注册链接', '/teacher-link/revoke': '作废老师注册链接', '/ai/samples/redo': '让 AI 重写这条内容' };
+  function cancelled() { var e = new Error('已取消，没有改动'); e.cancelled = true; return e; }
+  // The page's own questions (「停用这个账号？」…): on 正式版 they open with the site's name, and the change they lead to
+  // does not ask a second time.
+  var askedAt = 0;
+  function ask(msg) {
+    var ok = window.confirm((isBeta() ? '' : '这是正式版（' + siteName() + '），会马上影响真实学员。\n\n') + msg);
+    askedAt = ok ? Date.now() : 0;
+    return ok;
+  }
   function postJSON(path, body) {
+    var what = isBeta() ? '' : (PROD_ASK[path] || (/^\/(feedback|survey)\//.test(path) ? '' : '这次修改'));
+    if (what && Date.now() - askedAt < 5000) what = '';  // just asked, with the site named
+    askedAt = 0;
+    if (what && !window.confirm('这是正式版（' + siteName() + '）。\n' + what + '：会马上影响真实学员。\n\n确定要改吗？')) return Promise.reject(cancelled());
     return fetch(API + path, {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'xmc' },
       body: JSON.stringify(body)
     }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status)); return j; }); });
   }
-  function fail(e) { main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p><p class="muted">Flow 服务没有启动管理端口，或 nginx 的 /flow/api/ 转发没有配置。</p></div>'; }
+  function fail(e) { main.innerHTML = '<div class="card"><p class="err">' + esc(e.message) + '</p><p class="muted">Flow 服务没有启动管理端口，或 nginx 的 ' + esc(API) + '/ 转发没有配置。</p></div>'; }
 
   function bars(options, total, opts) {
     opts = opts || {};
@@ -60,7 +89,7 @@
     return new Date(t * 1000).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' });
   }
   function relDay(iso) { return iso ? rel(new Date(iso + 'T12:00:00+08:00').getTime() / 1000).replace(/\d+ (分钟|小时)前|刚刚/, '今天') : '—'; }
-  function busy(b, p) { b.disabled = true; return p.then(function (r) { b.disabled = false; return r; }, function (e) { b.disabled = false; alert(e.message); throw e; }); }
+  function busy(b, p) { b.disabled = true; return p.then(function (r) { b.disabled = false; return r; }, function (e) { b.disabled = false; if (!e.cancelled) alert(e.message); throw e; }); }
   var LEVEL = { A2: 'A2 入门', B1: 'B1 中级', B2: 'B2 中高级', C1: 'C1 高级' };
 
   /* ---------- 概览：几个最重要的数字，和要处理的事 ---------- */
@@ -73,6 +102,7 @@
       if (d.daily.status === 'failed' || d.daily.status === 'interrupted') todo.push(['#tasks', '今日热点没有生成成功', '去重新生成']);
       if (d.task === 'running') todo.push(['#tasks', '例句预生成正在运行', '看进度']);
       if (d.backup && !d.backup.ok) todo.push(['#tasks', '最近一次备份失败', when(d.backup.created)]);
+      if (isAdmin() && d.paused && d.paused.due) todo.push(['#tasks', d.paused.on ? '暂停满 30 天的账号还没删（备份不在）' : '暂停满 30 天、等待删除的账号', n(d.paused.due) + ' 个']);
       if (ai.users_at_limit) todo.push(['#ai', '今天有账号用满了 AI 次数', n(ai.users_at_limit) + ' 个']);
       var info = [];
       if (d.announce) info.push(['#announce', '学员正在看到公告', esc(d.announce.text.slice(0, 24)) + (d.announce.text.length > 24 ? '…' : '')]);
@@ -81,7 +111,7 @@
       if (d.classes && d.classes.count) info.push([isAdmin() ? '#classes' : '#overview', '班级试用', n(d.classes.count) + ' 个班 · 试用 ' + n(d.classes.trial_people) + ' 人、' + n(d.classes.trial_days) + ' 人次']);
       var li = function (x) { return '<li><a href="' + x[0] + '"><b>' + x[1] + '</b><span class="muted">' + x[2] + ' →</span></a></li>'; };
       main.innerHTML =
-        '<div class="head-row"><div><h1>语流 Flow 概览</h1><p class="muted">flowlang.cn · ' + (d.server ? '数据来自' + esc(d.server) + ' · ' : '') + '更新于 ' + new Date(d.generated_at * 1000).toLocaleString('zh-CN') + '</p></div>' +
+        '<div class="head-row"><div><h1>语流 Flow 概览</h1><p class="muted">' + esc(siteName()) + ' · ' + (d.server ? '数据来自' + esc(d.server) + ' · ' : '') + '更新于 ' + new Date(d.generated_at * 1000).toLocaleString('zh-CN') + '</p></div>' +
         '<div class="toolbar"><button class="btn" id="reload">刷新</button></div></div>' +
         '<div class="kpi-grid k5">' +
           kpi('注册用户', n(d.users), '填了学习档案 ' + n(d.profiles) + ' 人 · 还没开始学 ' + n(d.never_started) + ' 人') +
@@ -96,7 +126,7 @@
           '<section class="card"><h2>近 7 天 AI 调用</h2>' +
             '<div class="spark">' + ai.week.map(function (x) { return '<div title="' + esc(x.day + '：' + x.count) + '" style="height:' + Math.max(3, pct(x.count, max)) + '%"></div>'; }).join('') + '</div>' +
             '<div class="spark-days">' + ai.week.map(function (x) { return '<span>' + esc(x.day.slice(5)) + '</span>'; }).join('') + '</div>' +
-            '<dl class="kv" style="margin-top:14px"><dt>模型</dt><dd>' + esc(ai.model || '未配置') + '</dd>' +
+            '<dl class="kv" style="margin-top:14px"><dt>模型</dt><dd>' + esc(ai.model || '没有设置（见「AI 用量、费用和质量」）') + '</dd>' +
             '<dt>每账号每日上限</dt><dd>' + (ai.user_limit ? n(ai.user_limit) + ' 次（员工账号不受限）' : '不限') + (lim.user_limit_source === 'console' ? ' <span class="pill">后台设置</span>' : '') + '</dd>' +
             '<dt>全站每日上限</dt><dd>' + (ai.site_limit ? n(ai.site_limit) + ' 次' : '不限') + (lim.site_limit_source === 'console' ? ' <span class="pill">后台设置</span>' : '') + '</dd>' +
             '<dt>重置时间</dt><dd>每天北京时间 08:00（UTC 0 点）</dd></dl>' +
@@ -133,7 +163,7 @@
   }
   function surveyStats() {
     var qs = ST.sid ? '' : Object.keys(ST.filters).filter(function (k) { return ST.filters[k]; }).map(function (k) { return k + '=' + encodeURIComponent(ST.filters[k]); }).join('&');
-    var link = 'https://flowlang.cn/survey' + svParam('?');
+    var link = siteUrl('/survey') + svParam('?');
     Promise.all([svDef(), getJSON('/survey/summary' + (qs ? '?' + qs + svParam('&') : svParam('?')))]).then(function (res) {
       var def = res[0], s = res[1];
       var byId = {}; def.sections.forEach(function (sec) { sec.questions.forEach(function (q) { byId[q.id] = q; }); });
@@ -145,7 +175,7 @@
         '<div class="card toolbar">' + svSwitch() + (ST.sid ? '<span class="muted small">加入班级满 3 周的学员会在「今日」看到一次提示，可以关掉；回答不带账号，只看汇总。</span>'
           : filterSelect('role', byId.role) + filterSelect('level', byId.level) + filterSelect('flow', byId.flow) + (qs ? '<button class="btn" id="clearF">清除筛选</button>' : '')) + '</div>';
       if (!s.total) {
-        main.innerHTML = html + '<div class="card empty">' + (qs ? '这个筛选条件下还没有回答。' : ST.sid ? '还没有人填写。加入班级满 3 周的学员会在「今日」看到提示。' : '还没有人填写。把问卷链接 https://flowlang.cn/survey 发出去吧。') + '</div>';
+        main.innerHTML = html + '<div class="card empty">' + (qs ? '这个筛选条件下还没有回答。' : ST.sid ? '还没有人填写。加入班级满 3 周的学员会在「今日」看到提示。' : '还没有人填写。把问卷链接 ' + esc(siteUrl('/survey')) + ' 发出去吧。') + '</div>';
         bindStats(); return;
       }
       if (s.by_day.length > 1) {
@@ -275,6 +305,21 @@
 
   // 打开速度: how long learners waited for the first page (field_service.speed), and where the time went.
   var SP = { days: 7 };
+  // 口语等待: how long a scene turn made the learner wait (numbers only), the median and the slowest tenth
+  function speakCard(sp) {
+    if (!sp) return '';
+    var sec = function (v) { return v == null ? '—' : (v / 1000).toFixed(1) + ' 秒'; };
+    var NAME = { spoken: '说话', typed: '打字' }, row = function (label, m) {
+      return '<tr><td>' + label + '</td><td class="num">' + n(m.turns) + '</td><td class="num">' + sec(m.ai.p50) + '</td><td class="num">' + sec(m.ai.p90) +
+        '</td><td class="num">' + sec(m.sound.p50) + '</td><td class="num">' + sec(m.sound.p90) + '</td><td class="num">' + sec(m.total.p50) + '</td><td class="num">' + sec(m.total.p90) + '</td></tr>';
+    };
+    var head = '<thead><tr><th></th><th class="num">轮数</th><th class="num">回话到 中位数</th><th class="num">最慢一成</th><th class="num">开始出声 中位数</th><th class="num">最慢一成</th><th class="num">从说完到出声 中位数</th><th class="num">最慢一成</th></tr></thead>';
+    var rows = Object.keys(NAME).map(function (k) { return row(NAME[k], sp.modes[k]); }).join('');
+    var days = sp.daily.map(function (x) { return row(esc(x.day) + ' ' + NAME[x.mode], x); }).join('');
+    return '<section class="card"><h2>口语对话的等待（情景对话每一轮）</h2><p class="muted small">从学员说完（或发出）到 AI 的回话到，再到声音开始。只记数字，不记内容和账号。「最慢一成」是十轮里最慢的那一轮的时间。声音没用服务器声音的轮次只记回话到。</p>' +
+      '<table class="cmp">' + head + '<tbody>' + rows + '</tbody></table><details><summary>按天</summary><table class="cmp">' + head + '<tbody>' + days + '</tbody></table></details></section>';
+  }
+
   function speedView() {
     getJSON('/speed?days=' + SP.days).then(function (d) {
       var o = d.overall, sec = function (v) { return v == null ? '—' : (v / 1000).toFixed(1) + ' 秒'; };
@@ -295,7 +340,7 @@
       main.innerHTML = '<div class="head-row"><div><h1>打开速度</h1><p class="muted">学员打开网站后，多久看到第一个页面（每次打开记一次，不记账号和地址）。「75%」表示四分之三的人在这个时间内看到了页面。</p></div>' +
         '<div class="toolbar"><select id="spDays"><option value="7"' + (SP.days === 7 ? ' selected' : '') + '>近 7 天</option><option value="30"' + (SP.days === 30 ? ' selected' : '') + '>近 30 天</option></select></div></div>' +
         '<div class="kpi-grid">' + kpi('打开次数', n(o.visits), '近 ' + d.days + ' 天') + kpi('中位数', sec(o.p50), '一半的人在这个时间内看到页面') + kpi('90% 的人', sec(o.p90), '慢的那一成要等这么久') + kpi('没等到就离开', o.left_pct + '%', n(o.left) + ' 次，页面还没出来就关了') + '</div>' +
-        (o.visits ? '<section class="card"><h2>时间花在哪（各段的中位数）</h2>' + bar(d.phases) +
+        speakCard(d.speak) + (o.visits ? '<section class="card"><h2>时间花在哪（各段的中位数）</h2>' + bar(d.phases) +
           (d.slow_visits ? '<h2>最慢的四分之一（' + n(d.slow_visits) + ' 次）时间花在哪</h2>' + bar(d.phases_slow || {}) : '') + '<p class="muted small">「打开前」慢，多半是手机或微信自己（检查链接、从后台唤醒、启动后台脚本）；「运行脚本」慢，是手机性能不够；「查域名」「建立连接」「加密握手」慢，多半是网络线路的问题；「服务器响应」「取首页数据」慢，是服务器的问题；「等脚本下载完」慢，是网页太大或网络带宽不够。' + (d.hidden_visits ? '另有 ' + n(d.hidden_visits) + ' 次是在后台打开的（比如微信预先加载了链接），没有人在等，不算进这一页的任何数字。' : '') + '</p></section>' +
           table('按访问的网址', d.by.domain) + table('按手机', d.by.platform) + table('按浏览器（微信、Safari…）', d.by.browser) +
           table('先显示上次的内容 / 等服务器的回答', d.by.snap || []) + table('先打开的页面', d.by.page || []) + table('第一次打开 / 再次打开', d.by.repeat) + table('从桌面打开 / 在浏览器里', d.by.standalone) + table('按网络（安卓浏览器会告诉）', d.by.net) +
@@ -341,6 +386,7 @@
             return '<tr class="click' + (r.disabled ? ' dim' : '') + '" data-uid="' + r.id + '" tabindex="0"><td><b>' + esc(r.username) + '</b> ' +
               (r.staff ? '<span class="pill blue">员工</span> ' : '') + (r.teacher ? '<span class="pill">老师</span> ' : '') + (r.disabled ? '<span class="pill danger">已停用</span>' : '') +
               (r.age === 'u14' || r.age === '14-17' ? '<span class="pill warn">' + esc(r.age_label) + '</span> ' : '') +
+              (r.storage === 'no' ? '<span class="pill danger">暂停：没同意数据存放</span> ' : '') +
               '<span class="sub">#' + r.id + ' · ' + (r.has_email ? esc(r.email) : '没有绑定邮箱') + '</span></td>' +
               '<td>' + (r.level ? esc(r.level) : '<span class="muted">未填</span>') + (r.goal ? '<span class="sub">' + esc(r.goal) + '</span>' : '') + '</td>' +
               '<td>' + esc(rel(r.last_seen)) + (r.last_study ? '<span class="sub">学习 ' + esc(relDay(r.last_study)) + '</span>' : '') + '</td>' +
@@ -411,6 +457,8 @@
           '<dt>注册</dt><dd>' + (a.joined ? esc(when(a.joined)) + (a.joined_known ? '' : '（没有注册时间，按开始学习算）') : '早于记录') + '</dd>' +
           '<dt>年龄段</dt><dd>' + esc(a.age_label || '没填') + (a.age === 'u14' ? (a.guardian ? '<div class="muted small">监护人同意：' + esc(when(a.guardian)) + ' 勾选</div>'
             : '<div class="muted small">还没有监护人同意：交给 AI 的批改和录音先停着，其他照常</div>') : !a.age ? '<div class="muted small">下次打开语流时会问</div>' : '') + '</dd>' +
+          '<dt>用户协议和隐私说明</dt><dd>' + (a.terms === 'ok' ? '已同意（版本 ' + esc(a.terms_version) + '，' + esc(when(a.terms_at)) + '）' : a.terms_version ? '同意过旧版本 ' + esc(a.terms_version) + '：下次打开语流时会请他看新版本' : '还没同意：下次打开语流时会问') + '</dd>' +
+          '<dt>数据存放同意</dt><dd>' + (a.storage === 'ok' ? '已同意存放在香港（' + esc(when(a.storage_at)) + '）' : a.storage === 'no' ? '<b>不同意或撤回了</b>（' + esc(when(a.storage_at)) + '）：账号暂停，只能重新同意、导出或注销；不收邮件，不算进班级数字' : '还没问：下次打开语流时会问') + '</dd>' +
           '<dt>最近打开</dt><dd>' + esc(rel(a.last_open)) + ' · 登录着的设备 ' + n(a.sessions) + ' 台</dd>' +
           (p ? '<dt>学习目标</dt><dd>' + esc(p.goal) + ' · 每天 ' + n(p.minutes) + ' 分钟 · 每周 ' + n(p.weekly_goal) + ' 天' + (p.themes.length ? ' · ' + p.themes.map(esc).join('、') : '') + '</dd>' : '') +
           (d.classes && (d.classes.member || d.classes.teaching.length) ? '<dt>班级</dt><dd>' + (d.classes.member ? '<a href="#classes/' + d.classes.member.id + '">' + esc(d.classes.member.name) + '</a>（' + esc(d.classes.member.joined) + ' 加入）' : '') +
@@ -449,6 +497,7 @@
           '<p class="muted small">近 14 天每天的次数（UTC 日）· ' + (ai.remaining == null ? '今天不限次数' : '今天还剩 ' + n(ai.remaining) + ' 次') + '</p>' +
           (ai.kinds.length ? '<table class="cmp"><thead><tr><th>近 30 天</th><th class="num">成功</th><th class="num">失败</th></tr></thead><tbody>' + ai.kinds.map(function (k) {
             return '<tr><td>' + esc(k.label) + '</td><td class="num">' + n(k.complete) + '</td><td class="num">' + (k.failed ? '<span class="err">' + n(k.failed) + '</span>' : 0) + '</td></tr>'; }).join('') + '</tbody></table>' : '') + '</section>' +
+        (ai.quota ? quotaCard(ai.quota) : '') +
         (d.feedback.length ? '<section class="card"><h3>提过的反馈</h3><ul class="todo">' + d.feedback.map(function (f) {
           return '<li><a href="#feedback"><span>' + esc(f.kind) + ' · ' + esc(f.text) + '</span><span class="muted">' + (f.status === 'new' ? '待处理' : '已处理') + ' · ' + esc(rel(f.created)) + '</span></a></li>'; }).join('') + '</ul></section>' : '') +
         (d.log.length ? '<section class="card"><h3>管理员对这个账号做过的事</h3><table class="cmp"><tbody>' + d.log.map(function (r) {
@@ -459,7 +508,7 @@
     var act = function (name, fn) { var b = drawer.querySelector('[data-act="' + name + '"]'); if (b) b.onclick = function () { fn(b); }; };
     var after = function (r) { openLearner(a.id); if (LR.shown && ST.tab === 'learners') learnersView(); return r; };
     act('reset', function (b) {
-      if (!confirm('给「' + a.username + '」生成重设密码的链接？\n\n先确认对方是本人。链接 24 小时内有效、只能用一次；生成新链接后，旧链接作废。')) return;
+      if (!ask('给「' + a.username + '」生成重设密码的链接？\n\n先确认对方是本人。链接 24 小时内有效、只能用一次；生成新链接后，旧链接作废。')) return;
       busy(b, postJSON('/users/reset-link', { user: a.username })).then(function (r) {
         var out = document.getElementById('drOut'); out.hidden = false;
         out.innerHTML = '<p><input class="input acc-link" id="accLink" readonly value="' + esc(r.link) + '"> <button class="btn" id="accCopy" type="button">复制</button></p>' +
@@ -471,25 +520,25 @@
       });
     });
     act('signout', function (b) {
-      if (!confirm('让「' + a.username + '」在所有设备上退出登录？\n\n手机丢了、账号借给了别人时用。对方用密码或邮箱验证码可以再登录。')) return;
+      if (!ask('让「' + a.username + '」在所有设备上退出登录？\n\n手机丢了、账号借给了别人时用。对方用密码或邮箱验证码可以再登录。')) return;
       busy(b, postJSON('/learner/signout', { id: a.id })).then(function (r) { alert('已退出 ' + r.sessions_ended + ' 台设备。'); after(); });
     });
     act('staff', function (b) {
-      if (!confirm(a.staff ? '取消「' + a.username + '」的员工账号？之后 AI 次数按普通学员的每日上限算。' : '把「' + a.username + '」设为员工账号？\n\n员工账号用 AI 不受每日次数限制，也不算进学员统计（漏斗、留存）。只给自己人。')) return;
+      if (!ask(a.staff ? '取消「' + a.username + '」的员工账号？之后 AI 次数按普通学员的每日上限算。' : '把「' + a.username + '」设为员工账号？\n\n员工账号用 AI 不受每日次数限制，也不算进学员统计（漏斗、留存）。只给自己人。')) return;
       busy(b, postJSON('/learner/staff', { id: a.id, staff: !a.staff })).then(after);
     });
     act('teacher', function (b) {
-      if (!confirm(a.teacher ? '取消「' + a.username + '」的老师账号？\n\n之后它是普通学生账号：不能再自己建班，也会算进学员统计；它已经在带的班不受影响。'
+      if (!ask(a.teacher ? '取消「' + a.username + '」的老师账号？\n\n之后它是普通学生账号：不能再自己建班，也会算进学员统计；它已经在带的班不受影响。'
         : '把「' + a.username + '」设为老师账号？\n\n之后打开语流先到「我的班级」，可以自己建班、看全班汇总；不能加入班级，也不算进学员统计（漏斗、留存）。随时可以取消。在班里的账号要先退出班级。')) return;
       busy(b, postJSON('/learner/teacher', { id: a.id, teacher: !a.teacher })).then(after);
     });
     act('disable', function (b) {
-      if (!a.disabled && !confirm('停用「' + a.username + '」？\n\n马上在所有设备上退出，之后不能再登录（会提示账号已停用）。学习记录都保留，随时可以恢复。')) return;
+      if (!a.disabled && !ask('停用「' + a.username + '」？\n\n马上在所有设备上退出，之后不能再登录（会提示账号已停用）。学习记录都保留，随时可以恢复。')) return;
       busy(b, postJSON('/learner/disable', { id: a.id, disabled: !a.disabled })).then(after);
     });
     act('level', function (b) {
       var lv = document.getElementById('drLevel').value; if (lv === p.level) return;
-      if (!confirm('把「' + a.username + '」的水平改成 ' + LEVEL[lv] + '？今日推荐和练习会按新水平挑。')) return;
+      if (!ask('把「' + a.username + '」的水平改成 ' + LEVEL[lv] + '？今日推荐和练习会按新水平挑。')) return;
       busy(b, postJSON('/learner/level', { id: a.id, level: lv })).then(after);
     });
     act('daily', function (b) {
@@ -497,10 +546,94 @@
       if (!(k >= 1 && k <= 200) || k === v.plan.daily_new) return;
       busy(b, postJSON('/learner/daily-new', { id: a.id, daily_new: k })).then(after);
     });
+    wireQuota(a, ai.quota, after);
+  }
+
+  /* ---------- AI 额度：一个账号自己的每天次数、倍数或暂停（ai_quota，B7 #405；管理员才看得到按人的数字） ---------- */
+  var QSRC = { admin: '员工账号，不限次数', override: '单独调整过', usual: '普通上限', none: '没有每人上限' };
+  function quotaWhat(o) {
+    return (o.paused ? '暂停 AI' : o.daily ? '每天 ' + n(o.daily) + ' 次' : '普通上限的 ' + o.factor + ' 倍') +
+      (o.until ? '，到 ' + when(o.until) : '，一直有效（直到改回）');
+  }
+  function quotaCard(q) {
+    var o = q.override, h = q.history || [], k30 = q.by_kind ? q.by_kind.d30 : q.by_kind_30 || [];
+    var html = '<section class="card" id="drQuota"><h3>AI 额度</h3><dl class="kv">' +
+      '<dt>今天</dt><dd>' + n(q.today) + (q.limit != null ? ' / ' + n(q.limit) + ' 次' : ' 次') + ' · ' + esc(QSRC[q.source] || q.source) +
+        (q.source === 'usual' && q.usual ? '（每人每天 ' + n(q.usual) + ' 次）' : '') + (q.paused ? ' · <span class="pill danger">暂停中</span>' : '') + '</dd>' +
+      '<dt>近 7 天 / 30 天</dt><dd>' + n(q.d7) + ' / ' + n(q.d30) + ' 次 · 估算费用（30 天）' + yuan(q.cost_est_30) + '</dd>' +
+      (q.near_streak ? '<dt>留意</dt><dd><span class="pill warn">连续 ' + q.near_streak + ' 天用到上限的八成以上</span>' + (q.full_days_30 ? ' · 近 30 天用满 ' + q.full_days_30 + ' 天' : '') + '</dd>' : '') +
+      (o ? '<dt>单独调整</dt><dd>' + esc(quotaWhat(o)) + (o.active ? '' : ' <span class="pill off">已到期</span>') +
+        '<div class="muted small">原因：' + esc(o.reason) + ' · ' + esc(o.by) + ' · ' + esc(when(o.updated)) + '</div></dd>' : '') + '</dl>' +
+      (k30.length ? '<table class="cmp"><thead><tr><th>近 30 天，按功能</th><th class="num">次数</th></tr></thead><tbody>' + k30.map(function (k) {
+        return '<tr><td>' + esc(k.label) + '</td><td class="num">' + n(k.count) + '</td></tr>'; }).join('') + '</tbody></table>' : '');
+    if (isAdmin()) html +=
+      '<form class="form" id="qtF" style="margin-top:12px"><div class="row">' +
+        '<label><span>怎么调</span><select id="qtMode"><option value="daily">每天固定次数</option><option value="factor">普通上限的几倍</option><option value="pause">暂停 AI</option></select></label>' +
+        '<label id="qtValL"><span id="qtValT">每天几次（1–1000）</span><input class="input" id="qtVal" type="number" min="1" max="1000" step="1" value="' + (q.limit || q.usual || 20) + '"></label>' +
+        '<label><span>多久</span><select id="qtDays"><option value="7">7 天</option><option value="30">30 天</option><option value="90">90 天</option><option value="1">1 天</option><option value="0">一直，直到改回</option></select></label></div>' +
+        '<label><span>原因（必填，120 字以内）</span><input class="input" id="qtWhy" maxlength="120" placeholder="例如：一天内调用 300 次，疑似脚本"></label>' +
+        '<p class="muted small" style="margin:0">只写事实，不写对人的评价，也不写别的个人信息。学员导出自己的数据时能看到这条原因；学员的页面上不显示。暂停时学材料、背单词和做题照常，AI 朗读改用设备的声音。</p>' +
+        '<div class="row"><button class="btn primary">保存</button>' + (o ? '<button class="btn" type="button" id="qtClear">恢复普通额度</button>' : '') + '</div></form>';
+    if (h.length) html += '<details style="margin-top:10px"><summary class="muted small">调整记录（' + h.length + '）</summary><table class="cmp"><tbody>' + h.map(function (x) {
+      var c = x.change || {};
+      return '<tr><td class="small">' + esc(when(x.at)) + '<span class="sub">' + esc(x.by) + '</span></td><td class="small">' +
+        (c.cleared ? '恢复普通额度' : esc(quotaWhat(c)) + (c.reason ? '<span class="sub">原因：' + esc(c.reason) + '</span>' : '')) + '</td></tr>'; }).join('') + '</tbody></table></details>';
+    return html + '</section>';
+  }
+  function wireQuota(a, q, after) {
+    var f = document.getElementById('qtF'); if (!f || !q) return;
+    var mode = document.getElementById('qtMode'), val = document.getElementById('qtVal'), lab = document.getElementById('qtValL'), txt = document.getElementById('qtValT');
+    mode.onchange = function () {
+      lab.hidden = mode.value === 'pause';
+      if (mode.value === 'factor') { txt.textContent = '普通上限的几倍（0.1–10）'; val.min = '0.1'; val.max = '10'; val.step = '0.1'; val.value = '2'; }
+      else if (mode.value === 'daily') { txt.textContent = '每天几次（1–1000）'; val.min = '1'; val.max = '1000'; val.step = '1'; val.value = String(q.limit || q.usual || 20); }
+    };
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var why = document.getElementById('qtWhy').value.trim(), days = Number(document.getElementById('qtDays').value);
+      if (!why) { document.getElementById('qtWhy').focus(); return; }
+      var what = mode.value === 'pause' ? '暂停 AI' : mode.value === 'daily' ? '每天 ' + val.value + ' 次' : '普通上限的 ' + val.value + ' 倍';
+      if (!ask('把「' + a.username + '」的 AI 额度改成：' + what + '，' + (days ? days + ' 天' : '一直有效（直到改回）') + '？\n\n原因：' + why)) return;
+      busy(f.querySelector('button'), postJSON('/learner/ai-quota', { id: a.id, mode: mode.value, value: mode.value === 'pause' ? null : Number(val.value), days: days, reason: why })).then(after, function () { /* shown */ });
+    };
+    var cl = document.getElementById('qtClear');
+    if (cl) cl.onclick = function () {
+      if (!ask('恢复「' + a.username + '」的普通 AI 额度？单独调整（包括暂停）马上取消。')) return;
+      busy(cl, postJSON('/learner/ai-quota/clear', { id: a.id })).then(after, function () { /* shown */ });
+    };
+  }
+  // 学员 → AI 额度: one row a person (管理员 only), most used in 30 days first; a row opens the account
+  var AQ = { filter: 'all' };
+  function aiQuotaView() {
+    return getJSON('/ai-people').then(function (d) {
+      var F = { all: ['全部', function () { return true; }], adjusted: ['单独调整过', function (r) { return !!r.override; }],
+        paused: ['暂停中', function (r) { return r.paused; }], near: ['连续用到八成', function (r) { return r.near_streak >= 2; }] };
+      var rows = d.items.filter(F[AQ.filter][1]);
+      main.innerHTML =
+        '<div class="head-row"><div><h1>AI 额度</h1><p class="muted">每个人用了多少次 AI；点账号看详情、调整额度或暂停。普通上限：' + (d.usual ? '每人每天 ' + n(d.usual) + ' 次' : '不限') +
+          '。只看数据的账号只能在「AI 用量、费用和质量」里看全站的汇总。</p></div></div>' +
+        '<div class="card toolbar"><div class="chips">' + Object.keys(F).map(function (k) {
+          var c = d.items.filter(F[k][1]).length;
+          return '<button class="chip" type="button" data-aqf="' + k + '" aria-pressed="' + (AQ.filter === k) + '">' + F[k][0] + '<b>' + n(c) + '</b></button>'; }).join('') + '</div></div>' +
+        '<section class="card">' + (rows.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>账号</th><th class="num">今天</th><th class="num">近 7 天</th><th class="num">近 30 天</th><th>上限</th><th class="num">估算费用（30 天）</th><th>状态</th></tr></thead><tbody>' +
+          rows.map(function (r) {
+            var st = (r.paused ? '<span class="pill danger">暂停中</span> ' : '') + (r.override && !r.paused ? '<span class="pill">单独调整</span> ' : '') +
+              (r.near_streak >= 2 ? '<span class="pill warn">连续 ' + r.near_streak + ' 天八成</span> ' : '') + (r.staff ? '<span class="pill blue">员工</span> ' : '') + (r.teacher ? '<span class="pill">老师</span>' : '');
+            return '<tr><td><a href="#learners/' + r.user_id + '">' + esc(r.username) + '</a></td><td class="num">' + n(r.today) + '</td><td class="num">' + n(r.d7) + '</td><td class="num">' + n(r.d30) + '</td>' +
+              '<td class="small">' + (r.limit != null ? n(r.limit) + ' 次' : '不限') + '</td><td class="num">' + yuan(r.cost_est_30) + '</td><td>' + st + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted">没有。</p>') +
+        '<p class="muted small">' + esc(d.note) + '</p></section>';
+      main.querySelectorAll('[data-aqf]').forEach(function (b) { b.onclick = function () { AQ.filter = b.dataset.aqf; aiQuotaView(); }; });
+    }).catch(fail);
   }
 
   /* ---------- 班级试用：建班级、邀请码、老师；每个班的人数、近 7 天在学和试用人次（class_service.py） ---------- */
-  var JOIN = 'https://flowlang.cn/#/invite/';
+  function joinLink(code) { return siteUrl('/#/invite/') + code; }
+  function betaJoinLink(code) { return siteUrl('/#/join/') + encodeURIComponent(code); }  // 内测邀请码: straight to sign-up, the code filled in
+  // 「复制链接」 on a list row: the link only (a row's own click opens it, so the button keeps its click to itself)
+  function copyRow(b, text) {
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { b.textContent = '已复制'; }, function () { prompt('复制这个链接', text); });
+  }
   var CL = { shown: false };
   function classesView() {
     return getJSON('/classes').then(function (d) {
@@ -516,16 +649,22 @@
         '<section class="card"><h2>老师注册链接</h2><p class="muted small">一条链接只能注册一个老师账号，用过就失效；有效期 1–' + TL.max + ' 天。普通注册永远是学生账号。链接只在生成时显示一次（语流只存它的指纹），请马上复制发给老师。</p>' +
           '<form class="toolbar" id="tlF"><input class="input" name="note" maxlength="40" placeholder="备注，如 某中学 王老师" style="width:220px"><label class="muted small">有效 <input class="input" name="days" type="number" min="1" max="30" value="7" style="width:64px"> 天</label><button class="btn primary">生成链接</button></form>' +
           '<p class="err" id="tlErr" hidden></p><div id="tlNew"></div><div id="tlList"><p class="muted">正在加载…</p></div></section>' +
-        '<section class="card">' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>班级</th><th>老师</th><th class="num">人数</th><th class="num">近 7 天在学</th><th class="num">试用人数</th><th class="num">试用人次</th><th class="opt">邀请码</th><th class="opt">创建</th></tr></thead><tbody>' +
+        '<section class="card">' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>班级</th><th>老师</th><th class="num">人数</th><th class="num">近 7 天在学</th><th class="num">试用人数</th><th class="num">试用人次</th><th class="num opt" title="近 24 小时从这个班的邀请链接注册的账号 / 上限（80，或加入满 1 天、在班里学过的人数 × 2，取大的）">24 小时经邀请注册</th><th class="opt">邀请码</th><th class="opt">创建</th></tr></thead><tbody>' +
           d.items.map(function (x) {
             return '<tr class="click' + (x.active ? '' : ' dim') + '" data-cid="' + x.id + '" tabindex="0"><td><b>' + esc(x.name) + '</b> ' + (x.active ? '' : '<span class="pill off">已停用</span>') +
               (x.active && !x.ready ? '<span class="pill warn">不满 ' + d.min + ' 人</span>' : '') + '</td>' +
               '<td>' + (x.teacher ? esc(x.teacher.username) + '<span class="sub">#' + x.teacher.id + '</span>' : '<span class="muted">没有老师</span>') + '</td>' +
               '<td class="num">' + n(x.members) + '</td><td class="num">' + n(x.active_7d) + '</td><td class="num"><b>' + n(x.trial_people) + '</b></td><td class="num"><b>' + n(x.trial_days) + '</b></td>' +
-              '<td class="opt"><code>' + esc(x.code) + '</code></td><td class="opt">' + esc(x.created) + '</td></tr>';
+              // a class code passed round shows as many sign-ups from its invite (auth_service.class_signups; at the cap 管理员 get a mail)
+              '<td class="num opt">' + (x.invited_24h ? (x.invited_24h >= x.invite_cap ? '<span class="pill danger">' : x.invited_24h * 2 >= x.invite_cap ? '<span class="pill warn">' : '<span>') + n(x.invited_24h) + ' / ' + n(x.invite_cap) + '</span>' : '<span class="muted">0</span>') + '</td>' +
+              '<td class="opt"><code>' + esc(x.code) + '</code>' + (x.active ? ' <button class="btn" type="button" data-ccopy="' + esc(x.code) + '" title="' + esc(joinLink(x.code)) + '">复制链接</button>' : '') + '</td><td class="opt">' + esc(x.created) + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="muted">还没有班级。</p>') +
           '<p class="muted small">' + esc(d.rule_people) + '</p><p class="muted small">' + esc(d.rule_days) + '</p><p class="muted small" style="margin:0">' + esc(d.study_rule) + '</p></section>';
       CL.shown = true;
+      main.querySelectorAll('[data-ccopy]').forEach(function (b) {
+        b.onclick = function (e) { e.stopPropagation(); copyRow(b, joinLink(b.dataset.ccopy)); };
+        b.onkeydown = function (e) { e.stopPropagation(); };
+      });
       var f = document.getElementById('clF'), err = document.getElementById('clErr');
       f.onsubmit = function (e) {
         e.preventDefault(); err.hidden = true;
@@ -568,11 +707,95 @@
         '<p class="muted small" style="margin:0">现在一共有 ' + n(d.teachers) + ' 个老师账号。</p>';
       box.querySelectorAll('[data-revoke]').forEach(function (b) {
         b.onclick = function () {
-          if (!confirm('作废这个老师注册链接？\n\n作废后马上不能再用来注册；已经注册的老师账号不受影响。')) return;
+          if (!ask('作废这个老师注册链接？\n\n作废后马上不能再用来注册；已经注册的老师账号不受影响。')) return;
           busy(b, postJSON('/teacher-link/revoke', { id: +b.dataset.revoke })).then(teacherLinks);
         };
       });
     }).catch(function (e) { box.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+  }
+  /* ---------- 内测邀请码（beta_invites.py）：内测版凭邀请码注册。发码、作废、看谁用了哪个码；开码以前的账号可以逐个停用 ---------- */
+  function invitesView() {
+    if (!isBeta()) { main.innerHTML = '<div class="card"><p>邀请码只在内测版的后台（xmc.hk/flow-beta）里发。正式版注册不用邀请码。</p></div>'; return Promise.resolve(); }
+    return getJSON('/beta-invites').then(function (d) {
+      main.innerHTML =
+        '<div class="head-row"><div><h1>内测邀请码</h1><p class="muted">' + esc(siteName()) + ' · ' +
+          (d.on ? '注册要邀请码（已打开）' : '<span class="err">注册还不要邀请码：服务器上的开关没打开</span>') + '</p></div></div>' +
+        '<div class="grid2">' +
+        '<section class="card"><h2>发一个邀请码</h2><form id="invNew" class="stack-s">' +
+          '<label class="field">能用几次<input class="input" name="uses" type="number" min="1" max="' + d.max_uses + '" value="' + d.uses + '"></label>' +
+          '<label class="field">有效几天<input class="input" name="days" type="number" min="1" max="' + d.max_days + '" value="' + d.days + '"></label>' +
+          '<label class="field">备注（发给谁，自己看）<input class="input" name="note" maxlength="40" placeholder="比如 第二批内测、周三口语课（不写真名）"></label>' +
+          '<div class="row"><button class="btn primary">生成</button></div></form><div id="invOut"></div></section>' +
+        '<section class="card"><h2>开邀请码以前注册的账号</h2><p><b>' + n(d.before) + '</b> 个，照常能用。</p>' +
+          '<p class="muted small">想停用哪一个：到「学员」里筛「没用邀请码注册的」，点开账号，用「停用账号」。停用以后马上退出登录，也登不进来；随时可以恢复。</p>' +
+          '<p><a class="btn" href="#learners">去「学员」</a></p></section></div>' +
+        '<section class="card"><h2>发过的邀请码</h2>' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>邀请码</th><th>状态</th><th class="num">用了</th><th>谁用了</th><th class="opt">生成</th><th class="opt">有效到</th><th></th></tr></thead><tbody>' +
+          d.items.map(function (x) {
+            return '<tr' + (x.status === 'open' ? '' : ' class="dim"') + '><td><code>' + esc(x.code) + '</code>' + (x.note ? '<span class="sub">' + esc(x.note) + '</span>' : '') + '</td>' +
+              '<td><span class="pill' + (x.status === 'open' ? '' : ' off') + '">' + esc(x.status_label) + '</span></td>' +
+              '<td class="num">' + n(x.used) + ' / ' + n(x.uses) + '</td>' +
+              '<td>' + (x.people.length ? x.people.map(function (p) { return '<a href="#learners/' + p.id + '">' + esc(p.username) + '</a><span class="sub">' + esc(p.at) + '</span>'; }).join('') : '<span class="muted">还没人用</span>') + '</td>' +
+              '<td class="opt">' + esc(x.created) + (x.by ? '<span class="sub">' + esc(x.by) + '</span>' : '') + '</td><td class="opt">' + esc(x.expires) + '</td>' +
+              '<td>' + (x.status === 'open' ? '<button class="btn" type="button" data-icopy="' + esc(x.code) + '" title="' + esc(betaJoinLink(x.code)) + '">复制链接</button> <button class="btn" type="button" data-irevoke="' + x.id + '">作废</button>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted">还没有发过邀请码。</p>') + '</section>';
+      var f = document.getElementById('invNew');
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var b = f.querySelector('button');
+        busy(b, postJSON('/beta-invite/create', { uses: +f.uses.value, days: +f.days.value, note: f.note.value })).then(function (r) {
+          var msg = '语流内测版邀请码：' + r.code + '（能用 ' + r.uses + ' 次，' + r.expires + ' 以前有效）。点这个链接直接注册，邀请码已经填好：' + siteUrl('/#/join/') + encodeURIComponent(r.code);
+          invitesView().then(function () {
+            var out = document.getElementById('invOut');
+            out.innerHTML = '<p class="inv-code"><code>' + esc(r.code) + '</code></p><p><input class="input acc-link" id="invMsg" readonly value="' + esc(msg) + '"> <button class="btn" type="button" id="invCopy">复制这段话</button></p>' +
+              '<p class="muted small">发给要内测的人。码在下面的列表里一直看得到，用完、过期或作废以后就不能再注册。</p>';
+            document.getElementById('invCopy').onclick = function () {
+              var i = document.getElementById('invMsg'); i.select();
+              (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(function () { document.getElementById('invCopy').textContent = '已复制'; }, function () { document.execCommand('copy'); });
+            };
+          });
+        }, function () { /* shown */ });
+      };
+      main.querySelectorAll('[data-icopy]').forEach(function (b) { b.onclick = function () { copyRow(b, betaJoinLink(b.dataset.icopy)); }; });
+      main.querySelectorAll('[data-irevoke]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('作废这个邀请码？\n\n作废后马上不能再用来注册；已经用它注册的账号照常能用。')) return;
+          busy(b, postJSON('/beta-invite/revoke', { id: +b.dataset.irevoke })).then(invitesView, function () { /* shown */ });
+        };
+      });
+    }).catch(fail);
+  }
+  /* ---------- 测试账号（beta_tools.py，只在内测版）：一键造各种状态的账号；重置只删这些，真正内测的人一个都不动 ---------- */
+  function testsView() {
+    if (!isBeta()) { main.innerHTML = '<div class="card"><p>测试账号只在内测版的后台（xmc.hk/flow-beta）里造和删。</p></div>'; return Promise.resolve(); }
+    return getJSON('/beta-tests').then(function (d) {
+      main.innerHTML =
+        '<div class="head-row"><div><h1>测试账号</h1><p class="muted">' + esc(siteName()) + ' · 一键造各种状态的账号，用完一起删掉。真正内测的人的账号不会被动到。</p></div></div>' +
+        '<section class="card"><h2>造一个</h2><div class="tk-kinds">' + d.kinds.map(function (k) {
+          return '<button class="btn" type="button" data-tkind="' + esc(k.key) + '">' + esc(k.label) + '</button>';
+        }).join('') + '</div><div id="tkOut"></div></section>' +
+        '<section class="card"><h2>现在的测试账号（' + n(d.items.length) + ' 个）</h2>' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>用户名</th><th>种类</th><th class="opt">造于</th></tr></thead><tbody>' +
+          d.items.map(function (x) {
+            return '<tr><td><a href="#learners/' + x.id + '">' + esc(x.username) + '</a></td><td>' + esc(x.label) + '</td><td class="opt">' + esc(when(x.created)) + (x.by ? '<span class="sub">' + esc(x.by) + '</span>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          '<p><button class="btn danger" type="button" id="tkReset">重置测试数据：删掉这 ' + n(d.items.length) + ' 个测试账号</button></p>' +
+          '<p class="muted small">和「注销账号」一样，账号和它的学习记录全部删掉，不能恢复。只删这张表里的账号。</p>'
+          : '<p class="muted">现在没有测试账号。</p>') + '</section>';
+      main.querySelectorAll('[data-tkind]').forEach(function (b) {
+        b.onclick = function () {
+          busy(b, postJSON('/beta-test/create', { kind: b.dataset.tkind })).then(function (r) {
+            testsView().then(function () {
+              document.getElementById('tkOut').innerHTML = '<p><b>' + esc(r.label) + '</b> 造好了：</p><dl class="kv"><dt>用户名</dt><dd><code>' + esc(r.username) + '</code></dd>' +
+                '<dt>密码</dt><dd><code>' + esc(r.password) + '</code></dd></dl><p class="muted small">密码只显示这一次。在 ' + esc(siteUrl('/')) + ' 用这个用户名和密码登录就行。</p>';
+            });
+          }, function () { /* shown */ });
+        };
+      });
+      var rs = document.getElementById('tkReset');
+      if (rs) rs.onclick = function () {
+        if (!ask('删掉全部 ' + d.items.length + ' 个测试账号？\n\n账号和它们的学习记录都删掉，不能恢复。真正内测的人的账号不受影响。')) return;
+        busy(rs, postJSON('/beta-test/reset', { count: d.items.length })).then(function (r) { alert('删掉了 ' + r.deleted + ' 个测试账号。'); testsView(); }, function () { testsView(); });
+      };
+    }).catch(fail);
   }
   function openClass(id) {
     drawer.hidden = drawerBg.hidden = false;
@@ -587,7 +810,7 @@
     });
   }
   function drawClass(d) {
-    var link = JOIN + d.code, top = Math.max.apply(null, d.weeks.map(function (w) { return w.studied; }).concat([1]));
+    var link = joinLink(d.code), top = Math.max.apply(null, d.weeks.map(function (w) { return w.studied; }).concat([1]));
     drawer.innerHTML =
       '<div class="dr-head"><div><h2 id="drawerTitle">' + esc(d.name) + '</h2><div class="dr-pills"><span class="pill off">#c' + d.id + '</span>' +
         (d.active ? '<span class="pill">使用中</span>' : '<span class="pill danger">已停用</span>') +
@@ -626,15 +849,15 @@
     });
     act('teacher', function (b) {
       var v = document.getElementById('clTeacher').value.trim(); if (!v) return;
-      if (!confirm('把「' + d.name + '」的老师换成「' + v + '」？\n\n原来的老师马上看不到这个班的汇总。')) return;
+      if (!ask('把「' + d.name + '」的老师换成「' + v + '」？\n\n原来的老师马上看不到这个班的汇总。')) return;
       busy(b, postJSON('/class/teacher', { id: d.id, teacher: v })).then(after);
     });
     act('code', function (b) {
-      if (!confirm('给「' + d.name + '」换一个邀请码？\n\n旧邀请码和旧链接马上作废；已经在班里的人不受影响。')) return;
+      if (!ask('给「' + d.name + '」换一个邀请码？\n\n旧邀请码和旧链接马上作废；已经在班里的人不受影响。')) return;
       busy(b, postJSON('/class/code', { id: d.id })).then(after);
     });
     act('active', function (b) {
-      if (d.active && !confirm('停用「' + d.name + '」？\n\n之后不能再加入，老师也看不到汇总；班里的人照常学习，可以随时退出。可以重新启用。')) return;
+      if (d.active && !ask('停用「' + d.name + '」？\n\n之后不能再加入，老师也看不到汇总；班里的人照常学习，可以随时退出。可以重新启用。')) return;
       busy(b, postJSON('/class/active', { id: d.id, active: !d.active })).then(after);
     });
   }
@@ -672,7 +895,7 @@
   }
 
   /* ---------- 操作记录：管理员改了什么、导出了什么 ---------- */
-  /* ---------- 问题反馈（只有管理员）：学员在「我的 → 问题反馈」提交的说明和截图 ---------- */
+  /* ---------- 问题反馈（只有管理员）：学员在「我的 → 帮助 → 问题反馈」提交的说明和截图 ---------- */
   var FB = { status: 'new', page: 1 };
   function fbBadge(k) {
     var b = document.getElementById('fbBadge');
@@ -693,7 +916,7 @@
         return bits.join(' · ');
       };
       var filters = [['new', '待处理', d.counts.new], ['done', '已处理', d.counts.done], ['all', '全部', d.counts.new + d.counts.done]];
-      main.innerHTML = '<div class="head-row"><div><h1>问题反馈</h1><p class="muted">学员在「我的 → 问题反馈」提交的说明和截图。处理完点「标记已处理」，会记进操作记录。</p></div>' +
+      main.innerHTML = '<div class="head-row"><div><h1>问题反馈</h1><p class="muted">学员在「我的 → 帮助 → 问题反馈」提交的说明和截图。处理完点「标记已处理」，会记进操作记录。</p></div>' +
         '<div class="toolbar">' + filters.map(function (f) {
           return '<button type="button" class="btn' + (FB.status === f[0] ? ' primary' : '') + '" data-fs="' + f[0] + '">' + f[1] + ' ' + n(f[2]) + '</button>';
         }).join('') + '</div></div>' +
@@ -706,7 +929,7 @@
               var u = API + '/feedback/image?id=' + x.id + '&n=' + encodeURIComponent(nm);
               return '<a href="' + u + '" target="_blank" rel="noopener" title="看原图"><img src="' + u + '" alt="截图" loading="lazy"></a>';
             }).join('') + '</div>' : '') +
-            '<dl class="fb-meta"><dt>页面</dt><dd>' + (x.page ? '<a href="https://flowlang.cn/' + esc(x.page) + '" target="_blank" rel="noopener">' + esc(x.page) + '</a>' : '—') + '</dd>' +
+            '<dl class="fb-meta"><dt>页面</dt><dd>' + (x.page ? '<a href="' + esc(siteUrl('/')) + esc(x.page) + '" target="_blank" rel="noopener">' + esc(x.page) + '</a>' : '—') + '</dd>' +
             '<dt>设备</dt><dd>' + esc(dev(v)) + '<div class="muted small fb-ua">' + esc(v.ua || '') + '</div></dd>' +
             (x.contact ? '<dt>联系方式</dt><dd>' + esc(x.contact) + '</dd>' : '') +
             (v.errors && v.errors.length ? '<dt>页面报错</dt><dd><code class="fb-err">' + v.errors.map(esc).join('<br>') + '</code></dd>' : '') +
@@ -799,7 +1022,7 @@
         b.onclick = function () {
           var hide = b.dataset.v === '1', reason = '';
           if (hide) { reason = prompt('下架这篇材料？学员的书库、今日推荐、练习里都不再出现；正在学或学过的人还能从历史打开，学习记录都保留。\n\n下架原因（可以不填）：', ''); if (reason === null) return; }
-          else if (!confirm('恢复这篇材料？学员的列表里会重新出现。')) return;
+          else if (!ask('恢复这篇材料？学员的列表里会重新出现。')) return;
           busy(b, postJSON('/material/hide', { pack: b.dataset.hide, hidden: hide, reason: reason })).then(contentView);
         };
       });
@@ -807,6 +1030,197 @@
   }
 
   /* ---------- 词书和考试 ---------- */
+  // 单词搭配反馈 (管理员 only): the AI 常用搭配和近义、易混词 learners marked 「这条不对」 (word_extras.reported, B7; B2's
+  // marks), most learners first, no names; 下架 hides a row for everyone with a reason, 放回 undoes it (rows the AI review
+  // hid stay hidden). Looked at once a week.
+  var WX = { days: 7 };
+  function extrasView() {
+    return getJSON('/word-extras?days=' + WX.days).then(function (d) {
+      main.innerHTML =
+        '<div class="head-row"><div><h1>单词搭配反馈</h1><p class="muted">学员在单词卡上标「这条不对」的 AI 常用搭配和近义、易混词，按标的人数排。每周看一次：确实不对的点「下架」，所有学员都看不到；下架错了可以「放回」。这里看不到是谁标的。</p></div></div>' +
+        '<div class="card toolbar"><div class="chips">' + [[7, '近 7 天'], [30, '近 30 天'], [0, '全部']].map(function (x) {
+          return '<button class="chip" type="button" data-wxd="' + x[0] + '" aria-pressed="' + (WX.days === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+        '<section class="card">' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>单词</th><th>内容</th><th class="num">几个人标</th><th>留言（最近几条）</th><th>状态</th></tr></thead><tbody>' +
+          d.items.map(function (r) {
+            var st = !r.hidden ? '<button class="btn" type="button" data-wxdown="' + r.extra_id + '">下架</button>'
+              : r.by_admin ? '<span class="pill off">已下架</span> <button class="btn" type="button" data-wxup="' + r.extra_id + '">放回</button>'
+              : '<span class="pill off">审稿时已藏起</span>';
+            return '<tr' + (r.hidden ? ' class="dim"' : '') + '><td><b>' + esc(r.norm) + '</b><span class="sub">' + esc(r.kind_label) + '</span></td>' +
+              '<td>' + esc(r.en) + (r.zh ? ' <span class="muted">' + esc(r.zh) + '</span>' : '') + (r.diff ? '<span class="sub">' + esc(r.diff) + '</span>' : '') + '</td>' +
+              '<td class="num">' + n(r.users) + '<span class="sub">' + esc(rel(r.last)) + '</span></td>' +
+              '<td class="small">' + (r.notes.length ? r.notes.map(function (x) { return '<div>「' + esc(x) + '」</div>'; }).join('') : '<span class="muted">没写</span>') + '</td>' +
+              '<td>' + (isAdmin() ? st : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted">' + (WX.days ? '这段时间' : '') + '还没有学员标过「这条不对」。</p>') + '</section>';
+      main.querySelectorAll('[data-wxd]').forEach(function (b) { b.onclick = function () { WX.days = Number(b.dataset.wxd); extrasView(); }; });
+      main.querySelectorAll('[data-wxdown]').forEach(function (b) {
+        b.onclick = function () {
+          var why = window.prompt('为什么下架这一条？（必填，120 字以内，写进操作记录）\n\n下架以后所有学员都看不到它；以后可以放回。', '');
+          if (why == null) return;
+          if (!why.trim()) { alert('请写一句为什么下架。'); return; }
+          busy(b, postJSON('/word-extras/take-down', { id: Number(b.dataset.wxdown), why: why.trim() })).then(extrasView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-wxup]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('放回这一条？所有学员又会在单词卡上看到它（自己标过「这条不对」的人照旧看不到）。')) return;
+          busy(b, postJSON('/word-extras/put-back', { id: Number(b.dataset.wxup) })).then(extrasView, function () { /* shown */ });
+        };
+      });
+    }).catch(fail);
+  }
+  // 单词插图反馈 (管理员 only; both sites; 单词动画 marked 动画, the same take-down): pictures learners marked 「这张图不合适」 (vocab_service.image_reports,
+  // B2), most learners first, the reasons counted, the last notes, no names; 下架 hides a picture for everyone with a
+  // reason (the file stays), 放回 undoes it. Looked at once a week, like 单词搭配反馈.
+  var WI = { days: 7 };
+  function imagesView() {
+    return getJSON('/word-images?days=' + WI.days).then(function (d) {
+      main.innerHTML =
+        '<div class="head-row"><div><h1>单词插图反馈</h1><p class="muted">学员在单词卡上点「这张图不合适」的插图，按标的人数排。每周看一次：确实不合适的点「下架」，所有学员都看不到（图片文件不删）；下架错了可以「放回」。这里看不到是谁标的。</p></div></div>' +
+        '<div class="card toolbar"><div class="chips">' + [[7, '近 7 天'], [30, '近 30 天'], [0, '全部']].map(function (x) {
+          return '<button class="chip" type="button" data-wid="' + x[0] + '" aria-pressed="' + (WI.days === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+        '<section class="card">' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>单词</th><th>原因</th><th class="num">几个人标</th><th>留言（最近几条）</th><th>状态</th></tr></thead><tbody>' +
+          d.items.map(function (r) {
+            var st = !r.hidden ? '<button class="btn" type="button" data-widown="' + esc(r.norm) + '">下架</button>'
+              : '<span class="pill off">已下架</span> <button class="btn" type="button" data-wiup="' + esc(r.norm) + '">放回</button>';
+            return '<tr' + (r.hidden ? ' class="dim"' : '') + '><td><b>' + esc(r.norm) + '</b>' + (r.kind === 'anim' ? ' <span class="pill">动画</span>' : '') + '<span class="sub">' + esc(r.meaning) + '</span></td>' +
+              '<td class="small">' + Object.keys(r.why_label).map(function (k) { return esc(k) + ' ' + n(r.why_label[k]); }).join('<br>') + '</td>' +
+              '<td class="num">' + n(r.users) + '<span class="sub">' + esc(rel(r.last)) + '</span></td>' +
+              '<td class="small">' + (r.notes.length ? r.notes.map(function (x) { return '<div>「' + esc(x) + '」</div>'; }).join('') : '<span class="muted">没写</span>') + '</td>' +
+              '<td>' + (isAdmin() ? st : '') + (r.hidden && r.hidden_why ? '<span class="sub">' + esc(r.hidden_why) + '</span>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted">' + (WI.days ? '这段时间' : '') + '还没有学员标过「这张图不合适」。</p>') + '</section>';
+      main.querySelectorAll('[data-wid]').forEach(function (b) { b.onclick = function () { WI.days = Number(b.dataset.wid); imagesView(); }; });
+      main.querySelectorAll('[data-widown]').forEach(function (b) {
+        b.onclick = function () {
+          var why = window.prompt('为什么下架这张图？（必填，120 字以内，写进操作记录）\n\n下架以后所有学员都看不到它；以后可以放回。', '');
+          if (why == null) return;
+          if (!why.trim()) { alert('请写一句为什么下架。'); return; }
+          busy(b, postJSON('/word-images/take-down', { w: b.dataset.widown, why: why.trim() })).then(imagesView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-wiup]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('放回这张图？所有学员又会在单词卡上看到它（自己标过「这张图不合适」的人照旧看不到）。')) return;
+          busy(b, postJSON('/word-images/put-back', { w: b.dataset.wiup })).then(imagesView, function () { /* shown */ });
+        };
+      });
+    }).catch(fail);
+  }
+  // 查词反馈 (管理员 only): the AI explanations of 查词 (word_lookup, B2 #687) a learner marked 「这条不对」: taken off at
+  // once, waiting here. 放回 shows it to everyone again; 删除 drops it, and the next learner who asks gets a new one written.
+  // No names: a mark only adds to the count (nothing kept about who). Both go into the operator log.
+  // 释义准确率 (2026-12-09): every report is answered within a day — how long each has waited (red past due_hours),
+  // the count waiting on the nav, and the last week's reports per thousand shown
+  function lkBadge(w) {
+    var k = (w && w.count) || 0;
+    ['lkBadge', 'lkBadgeG'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) { b.textContent = k > 99 ? '99+' : String(k); b.hidden = !k; }
+    });
+  }
+  function waited(t, due) {
+    if (!t) return '—';
+    var h = (Date.now() / 1000 - t) / 3600, txt = h < 1 ? '不到 1 小时' : h < 48 ? Math.floor(h) + ' 小时' : Math.floor(h / 24) + ' 天';
+    return '<span class="' + (h > (due || 24) ? 'err' : '') + '">' + esc(txt) + '</span>';
+  }
+  function lookupRates(d) {
+    var w = d.waiting || {}, r = d.rates || {}, label = { dict: '词典释义（查词 + 单词卡背面）', ai: '查词的 AI 解释', sense: '词在句子里的解释' };
+    var row = function (k) { var x = r[k] || {}; return '<tr><td>' + label[k] + '</td><td class="num">' + n(x.shown || 0) + '</td><td class="num">' + n(x.flags || 0) + '</td><td class="num">' + (x.per_k == null ? '—' : esc(String(x.per_k)) + '‰') + '</td></tr>'; };
+    return '<section class="card"><h2>处理情况和错误率</h2><p>' + (w.count ? '等着处理 <b>' + n(w.count) + '</b> 条' + (w.late ? '，其中 <b class="err">' + n(w.late) + ' 条超过 ' + n(d.due_hours || 24) + ' 小时</b>' : '') + '，最久的等了 ' + esc(String(w.oldest)) + ' 小时。' : '现在没有等着处理的报错。') + '每条报错要在 ' + n(d.due_hours || 24) + ' 小时内处理。</p>' +
+      '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>最近 ' + n(r.days || 7) + ' 天</th><th class="num">显示次数</th><th class="num">报错</th><th class="num">每千次报错</th></tr></thead><tbody>' +
+      row('dict') + row('ai') + row('sense') + '</tbody></table></div><p class="muted small">只记每天的次数，不记是谁看的。</p></section>';
+  }
+  function lookupMeanings(list, why, due) {
+    return '<section class="card"><h2>词典释义</h2><p class="muted">学员在单词卡或查词里，对词典释义点了「这条不对」的。词典释义不会因此撤下。确实要改：在 meaning-fixes 里改好以后点「改好了」；看过觉得没问题就点「没问题」。</p>' +
+      (list.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>现在的释义</th><th>学员说</th><th class="num">几个人</th><th class="opt">等了多久</th><th></th></tr></thead><tbody>' +
+        list.map(function (r) {
+          var whys = Object.keys(r.whys || {}).map(function (k) { return esc((why || {})[k] || k) + (r.whys[k] > 1 ? ' ×' + n(r.whys[k]) : ''); }).join('、');
+          return '<tr><td><b>' + esc(r.word) + '</b></td><td class="small">' + esc(r.meaning).replace(/；/g, '<br>') + '</td>' +
+            '<td class="small">' + whys + (r.notes || []).map(function (x) { return '<div class="muted">「' + esc(x) + '」</div>'; }).join('') + '</td>' +
+            '<td class="num">' + n(r.people) + '</td><td class="opt">' + waited(r.since, due) + '</td>' +
+            '<td>' + (isAdmin() ? '<button class="btn" type="button" data-mfix="' + esc(r.word) + '">改好了</button> <button class="btn" type="button" data-mok="' + esc(r.word) + '">没问题</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的词典释义报错。</p>') + '</section>';
+  }
+  function lookupsView() {
+    return getJSON('/lookup-flagged').then(function (d) {
+      lkBadge(d.waiting);
+      var sense = function (x) { return esc(typeof x === 'string' ? x : (x && (x.zh || x.meaning || x.def || x.text)) || ''); };
+      main.innerHTML =
+        '<div class="head-row"><div><h1>查词反馈</h1><p class="muted">学员点了「这条不对」的，都在这一页等你看，24 小时内处理。词典释义的报错只是记下来；AI 解释和词在句子里的解释，被报错后会先对所有人撤下：没问题就「放回」，确实不对就「删除」，下一个查这个词的学员会重新写一条。页面上不显示是谁点的。</p></div></div>' +
+        lookupRates(d) + lookupMeanings(d.meanings || [], d.why, d.due_hours) +
+        '<section class="card"><h2>查词的 AI 解释</h2>' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>解释</th><th class="num">点了几次</th><th class="opt">等了多久</th><th></th></tr></thead><tbody>' +
+          d.items.map(function (r) {
+            var a = r.data || {}, senses = (a.senses || []).slice(0, 3);
+            return '<tr><td><b>' + esc(r.q) + '</b><span class="sub">' + (r.lang === 'en' ? '英文页面' : '中文页面') + '</span></td>' +
+              '<td class="small">' + (a.pos && a.pos.length ? '<span class="muted">' + esc([].concat(a.pos).join(' / ')) + '</span> ' : '') +
+                senses.map(function (x, i) { return '<div>' + (i + 1) + '. ' + sense(x) + '</div>'; }).join('') +
+                (a.example ? '<div class="muted">' + esc(a.example) + (a.translation ? ' — ' + esc(a.translation) : '') + '</div>' : '') +
+                (a.known === false ? '<div class="muted">AI 说不认识这个词</div>' : '') + '</td>' +
+              '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + waited(r.flagged_at || r.created, d.due_hours) + '</td>' +
+              '<td>' + (isAdmin() ? '<button class="btn" type="button" data-lkback="' + esc(r.q) + '" data-lang="' + esc(r.lang) + '">放回</button> <button class="btn danger" type="button" data-lkdel="' + esc(r.q) + '" data-lang="' + esc(r.lang) + '">删除</button>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的查词解释。</p>') + '</section>' +
+        lookupSenses(d.senses || [], d.due_hours);
+      main.querySelectorAll('[data-mfix], [data-mok]').forEach(function (b) {
+        b.onclick = function () {
+          var w = b.dataset.mfix || b.dataset.mok, fixed = !!b.dataset.mfix;
+          if (!ask(fixed ? '「' + w + '」的释义已经在 meaning-fixes 里改好了？这个词的报错都标为已处理。' : '看过了，「' + w + '」的释义没问题？这个词的报错都标为已处理。')) return;
+          busy(b, postJSON('/lookup-flagged/meaning', { word: w, outcome: fixed ? 'fixed' : 'ok' })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-lsback]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('放回「' + b.dataset.word + '」在这句里的解释？所有学员又能看到它。')) return;
+          busy(b, postJSON('/lookup-flagged/put-back', { key: b.dataset.lsback })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-lsdel]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('删掉「' + b.dataset.word + '」在这句里的解释？\n\n删掉以后不能恢复；下一个在这句里问这个词的学员会让 AI 重新写一条。')) return;
+          busy(b, postJSON('/lookup-flagged/delete', { key: b.dataset.lsdel })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-lkback]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('放回「' + b.dataset.lkback + '」的这条解释？所有学员又能看到它。')) return;
+          busy(b, postJSON('/lookup-flagged/put-back', { q: b.dataset.lkback, lang: b.dataset.lang })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+      main.querySelectorAll('[data-lkdel]').forEach(function (b) {
+        b.onclick = function () {
+          if (!ask('删掉「' + b.dataset.lkdel + '」的这条解释？\n\n删掉以后不能恢复；下一个查这个词的学员会让 AI 重新写一条。')) return;
+          busy(b, postJSON('/lookup-flagged/delete', { q: b.dataset.lkdel, lang: b.dataset.lang })).then(lookupsView, function () { /* shown */ });
+        };
+      });
+    }).catch(fail);
+  }
+  // 「这个词在这句里」 (B2 #700): only sentences of the site's own texts are kept and can be marked, so no learner text here.
+  // The word is marked in its sentence (first whole-word match, else the phrase); 放回/删除 go by its key.
+  function lookupSenses(list, due) {
+    var mark = function (sentence, word, phrase) {
+      var s = String(sentence || ''), lw = s.toLowerCase(), hit = -1, len = 0;
+      [phrase, word].forEach(function (w) {
+        if (hit >= 0 || !w) return;
+        var lw2 = String(w).toLowerCase(), i = lw.indexOf(lw2);
+        while (i >= 0) {
+          var a = i ? lw.charAt(i - 1) : ' ', z = lw.charAt(i + lw2.length) || ' ';
+          if (!/[a-z0-9]/.test(a) && !/[a-z0-9]/.test(z)) { hit = i; len = lw2.length; return; }
+          i = lw.indexOf(lw2, i + 1);
+        }
+      });
+      return hit < 0 ? esc(s) : esc(s.slice(0, hit)) + '<mark>' + esc(s.slice(hit, hit + len)) + '</mark>' + esc(s.slice(hit + len));
+    };
+    return '<section class="card"><h2>词在句子里的解释</h2><p class="muted">学员读文章时问「这个词在这句里是什么意思」，对 AI 的回答点了「这条不对」的。只有站里文章的句子会被保存，学员自己导入的句子不在这里。</p>' +
+      (list.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>词</th><th>原句</th><th>AI 的解释</th><th class="num">点了几次</th><th class="opt">等了多久</th><th></th></tr></thead><tbody>' +
+        list.map(function (r) {
+          var a = r.data || {};
+          return '<tr><td><b>' + esc(r.word) + '</b><span class="sub">' + (r.lang === 'en' ? '英文页面' : '中文页面') + '</span></td>' +
+            '<td class="small">' + mark(r.sentence, r.word, a.phrase) + '<span class="sub">' + esc(r.title || r.pack) + '</span></td>' +
+            '<td class="small">' + (a.pos ? '<span class="muted">' + esc([].concat(a.pos).join(' / ')) + '</span> ' : '') + esc(a.sense || '') +
+              (a.phrase ? '<div class="muted">词组：' + esc(a.phrase) + '</div>' : '') +
+              (a.note ? '<div class="muted">' + esc(a.note) + '</div>' : '') + '</td>' +
+            '<td class="num">' + n(r.flagged) + '</td><td class="opt">' + waited(r.flagged_at || r.created, due) + '</td>' +
+            '<td>' + (isAdmin() ? '<button class="btn" type="button" data-lsback="' + esc(r.key) + '" data-word="' + esc(r.word) + '">放回</button> <button class="btn danger" type="button" data-lsdel="' + esc(r.key) + '" data-word="' + esc(r.word) + '">删除</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted">现在没有等着看的这类解释。</p>') + '</section>';
+  }
   function booksView() {
     getJSON('/books').then(function (d) {
       var b = d.books, ex = d.exams;
@@ -844,20 +1258,52 @@
         '<section class="card"><h2>发过的公告</h2>' + (d.items.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>内容</th><th>时间</th><th>状态</th><th class="opt">谁发的</th></tr></thead><tbody>' + d.items.map(function (x) {
           var state = x.active ? '<span class="pill">显示中</span>' : x.ended ? '<span class="pill off">已结束</span>' : x.ends < Date.now() / 1000 ? '<span class="pill off">到期</span>' : '<span class="pill off">被新公告替换</span>';
           return '<tr><td>' + esc(x.text) + (x.link ? '<span class="sub">→ ' + esc(linkName(x.link)) + '</span>' : '') + '</td><td class="small">' + esc(when(x.starts)) + '<br>到 ' + esc(when(x.ended || x.ends)) + '</td><td>' + state + '</td><td class="opt small">' + esc(x.by) + '</td></tr>';
-        }).join('') + '</tbody></table></div>' : '<p class="muted">还没有发过。</p>') + '</section>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted">还没有发过。</p>') + '</section>' + (d.harmony ? harmonyCard(d.harmony) : '');
       var end = main.querySelector('[data-end]');
-      if (end) end.onclick = function () { if (confirm('现在结束这条公告？学员就看不到了。')) busy(end, postJSON('/announcements/end', { id: Number(end.dataset.end) })).then(announceView); };
+      if (end) end.onclick = function () { if (ask('现在结束这条公告？学员就看不到了。')) busy(end, postJSON('/announcements/end', { id: Number(end.dataset.end) })).then(announceView); };
       var f = document.getElementById('anF');
       if (f) {
         var t = document.getElementById('anText');
         t.oninput = function () { document.getElementById('anCount').textContent = t.value.trim().length + ' / 120'; };
         f.onsubmit = function (e) {
           e.preventDefault();
-          if (!confirm('发布这条公告？所有学员打开「今日」都会看到' + (cur ? '；现在这条会结束' : '') + '。')) return;
+          if (!ask('发布这条公告？所有学员打开「今日」都会看到' + (cur ? '；现在这条会结束' : '') + '。')) return;
           busy(f.querySelector('button'), postJSON('/announcements/create', { text: t.value, link: document.getElementById('anLink').value, days: Number(document.getElementById('anDays').value) })).then(announceView);
         };
       }
+      var hf = document.getElementById('hmF');
+      if (hf) {
+        var hu = document.getElementById('hmUrl'), hh = document.getElementById('hmHost');
+        hu.oninput = function () { hh.textContent = harmonyKind(hu.value); };
+        hf.onsubmit = function (e) { e.preventDefault(); busy(hf.querySelector('button'), postJSON('/settings/harmony-link', { url: hu.value })).then(announceView, function () { /* shown */ }); };
+        var hc = document.getElementById('hmClear');
+        if (hc) hc.onclick = function () { if (ask('清空鸿蒙内测邀请码？内测版下载页的鸿蒙卡片回到「即将开放」。')) busy(hc, postJSON('/settings/harmony-link', { url: '' })).then(announceView, function () { /* shown */ }); };
+      }
     }).catch(fail);
+  }
+  // 内测版后台 only (GET /announcements carries it there): 鸿蒙内测邀请码 (the owner, 2026-11-26 evening: Huawei gives an
+  // invite code, 30 days, a new one each month; 「登录后显示」). One field takes the code or, should Huawei give one, a
+  // whole https link (console_ops). With either, the 内测版's download page shows it to signed-in learners on the 鸿蒙
+  // card; without, 「即将开放」 (D3). 只看数据 sees that a code is there, not the code.
+  function harmonyKind(v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    if (/^[A-Za-z0-9]{4,32}$/.test(v)) return '邀请码（' + v.length + ' 位）';
+    var h = ''; try { h = new URL(v).protocol === 'https:' ? new URL(v).hostname : ''; } catch (x) { h = ''; }
+    return h ? '链接，域名：' + h : '格式不对：邀请码是 4–32 个字母或数字，链接要 https 开头';
+  }
+  function harmonyCard(h) {
+    var saved = h.saved ? '上次保存：' + esc(when(h.saved.at)) + (h.saved.by ? ' · ' + esc(h.saved.by) : '') : '还没有填过';
+    var now = h.code ? h.code : h.url;
+    var shown = h.code_len && !h.code ? '已填邀请码（' + h.code_len + ' 位，只有管理员看得到）'
+      : h.url ? esc(h.url) + (h.host ? ' <span class="muted small">（' + esc(h.host) + '）</span>' : '') : '';
+    return '<section class="card"><h2>下载页 · 鸿蒙内测邀请码</h2>' +
+      (isAdmin() ? '<form class="form" id="hmF"><label><span>华为 AppTest 给的邀请码（以后给了链接，也填在这里）</span><input class="input" id="hmUrl" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="邀请码，或 https://…" value="' + esc(now) + '"></label>' +
+        '<p class="muted small" id="hmHost">' + esc(harmonyKind(now)) + '</p>' +
+        '<div class="row"><button class="btn primary">保存</button>' + (now ? '<button class="btn" type="button" id="hmClear">清空</button>' : '') + '</div></form>'
+        : '<p>' + (shown || '<span class="muted">没有填</span>') + '</p>') +
+      '<p class="muted small">填了，内测版下载页的鸿蒙卡片对登录的学员显示它；没登录的人和语流（正式版）都看不到。空着显示「即将开放」。华为的邀请码 30 天有效、每月换一个，到时在这里换新的。</p>' +
+      '<p class="muted small">' + saved + '</p></section>';
   }
 
   /* ---------- AI 用量、费用、模型和质量 ---------- */
@@ -900,13 +1346,19 @@
       var PF = cs.platforms || {}, bl = PF.bailian || {};
       var envBad = cs.server_routes_problem ? '<p class="err small">服务器设置有问题，任务都没按它走：' + esc(cs.server_routes_problem) + '</p>' : '';
       var budPill = bud.level === 'over' ? '<span class="pill danger">超过预算</span>' : bud.level === 'warn' ? '<span class="pill warn">已到 80%</span>' : '';
+      // the learners' hard stop (ai_routes.stop_line, default ¥10): their AI and new AI voice wait for 08:00 Beijing
+      var stop = d.stop || {}, stopPill = stop.full ? ' <span class="pill danger">学员 AI 已暂停</span>' : '';
+      // tonight's batch ceiling (ai_routes.batch_line, B7's #330, default ¥15): 今日一读, examples and AI voice made ahead,
+      // the nightly check; they stop at the day's budget or at this, whichever comes first
+      var batch = d.batch || null, batchPill = batch && batch.full ? ' <span class="pill warn">批量任务已停</span>' : '';
+      var stopLine = stop.line ? '学员硬停 ' + yuan(stop.line) + (stop.full ? '（已到，北京时间早上 8 点恢复）' : '（从早上 8 点起已花 ' + yuan(stop.spent) + '，还差 ' + yuan(Math.max(0, stop.line - stop.spent)) + '）') : '不硬停';
       var ev = d.evals || [], ev0 = ev[0];
       main.innerHTML =
         '<div class="head-row"><div><h1>AI 用量、费用和质量</h1><p class="muted">' + esc(d.note) + ' 费用、token 按北京时间算。</p></div>' +
         '<div class="toolbar"><select id="aiDays"><option value="14"' + (d.days === 14 ? ' selected' : '') + '>近 14 天</option><option value="30"' + (d.days === 30 ? ' selected' : '') + '>近 30 天</option></select>' +
         (isAdmin() ? '<a class="btn" href="' + API + '/export/ai.csv">导出 CSV</a>' : '') + '</div></div>' +
         '<div class="kpi-grid">' +
-          kpi('今天的费用（估算）', yuan(cs.today) + ' ' + budPill, bud.daily ? '每日预算 ' + yuan(bud.daily) + ' · 已用 ' + bud.pct + '%' : '没有设每日预算') +
+          kpi('今天的费用（估算）', yuan(cs.today) + ' ' + budPill + stopPill, (bud.daily ? '每日预算 ' + yuan(bud.daily) + ' · 已用 ' + bud.pct + '%' : '没有设每日预算') + ' · ' + stopLine) +
           kpi('近 ' + cs.days + ' 天费用', yuan(tot.cost), n(tot.ok) + ' 次成功 · 失败 ' + n(tot.failed) + ' 次') +
           kpi('输入命中缓存', tot.cache_pct == null ? '—' : tot.cache_pct + '%', '百炼：命中的部分按输入价的 20% 算；提示词要 1024 token 以上才会命中') +
           kpi('备用线路答的', n((tot.backup || 0) + (tot.fallback || 0)) + ' 次', '网关换线 ' + n(tot.backup || 0) + ' · Flow 换到主模型 ' + n(tot.fallback || 0)) + '</div>' +
@@ -930,9 +1382,15 @@
         '<div class="grid2">' +
           '<section class="card"><h2>每日预算和单价</h2><dl class="kv"><dt>每日预算</dt><dd>' + (bud.daily ? yuan(bud.daily) : '不设') + '</dd>' +
             '<dt>到预算时</dt><dd>80% 和 100% 各给管理员发一封邮件；超过后暂停例句预生成和每晚小评测，第二天恢复。学员的请求不受影响。</dd>' +
+            '<dt>学员硬停线</dt><dd>' + (stop.line ? yuan(stop.line) + ' · ' + (stop.source === 'console' ? '后台设置' : '默认') : '不硬停 · 后台设置') + stopPill +
+              '<div class="muted small">从北京时间早上 8 点算起，学员自己的 AI 调用花到这条线，学员的 AI 和新的 AI 朗读就暂停到第二天早上 8 点；页面上写「今天的 AI 用量已满」，不用 AI 的练习照常。批量任务不算在这里。' + (stop.line ? '现在已花 ' + yuan(stop.spent) + '。' : '') + '</div></dd>' +
+            (batch ? '<dt>批量任务每晚上限</dt><dd>' + (batch.line ? yuan(batch.line) + ' · ' + (batch.source === 'console' ? '后台设置' : '默认') : '不设 · 后台设置') + batchPill +
+              '<div class="muted small">今日一读、例句预生成、AI 朗读预生成和每晚小评测算批量任务，从北京时间早上 8 点算到第二天 8 点。它们有两道闸：今天的每日预算和这条线，到了哪个都停。' + (batch.line ? '这一段已花 ' + yuan(batch.spent) + '。' : '') + '</div></dd>' : '') +
             Object.keys(PF).map(function (k) { return '<dt>' + esc(PF[k].label) + '折扣</dt><dd>' + (PF[k].discount === 1 ? '按标价' : '标价 × ' + PF[k].discount) + '</dd>'; }).join('') +
             Object.keys(cs.prices || {}).map(function (f) { var p = cs.prices[f]; return '<dt>' + esc(p.label) + '</dt><dd><code>' + esc(f) + '</code> 标价：输入 ' + p['in'] + ' · 命中缓存 ' + p.cached + ' · 输出 ' + p.out + ' 元 / 百万 token' + (p.custom ? ' <span class="pill blue">手动设置</span>' : '') + (p.note ? '<div class="muted small">' + esc(p.note) + '</div>' : '') + '</dd>'; }).join('') + '</dl>' +
             (isAdmin() ? '<form class="form" id="budF" style="margin-top:12px"><div class="row"><label><span>每日预算（元，0 = 不设）</span><input class="input" id="budD" type="number" min="0" max="100000" step="0.5" value="' + (bud.daily || 0) + '"></label>' +
+              '<label><span>学员硬停线（元，0 = 不硬停，留空 = 默认 ¥10）</span><input class="input" id="budS" type="number" min="0" max="100000" step="0.5" placeholder="10" value="' + (stop.source === 'console' ? stop.line : '') + '"></label>' +
+              (batch ? '<label><span>批量任务每晚上限（元，0 = 不设，留空 = 默认 ¥15）</span><input class="input" id="budT" type="number" min="0" max="100000" step="0.5" placeholder="15" value="' + (batch.source === 'console' ? batch.line : '') + '"></label>' : '') +
               '<label><span>百炼折扣（标价的几成，0.65 = 六五折）</span><input class="input" id="budB" type="number" min="0.05" max="1" step="0.01" value="' + (bl.discount || 1) + '"></label>' +
               '<label class="chk"><input type="checkbox" id="budN"' + (d.nightly ? ' checked' : '') + '> 每晚小评测（约 17 次调用）</label></div>' +
               '<div class="row"><button class="btn primary">保存</button></div></form>' : '') + '</section>' +
@@ -954,9 +1412,9 @@
             return '<tr><td>' + esc(k.label) + '</td><td class="num">' + n(k.complete) + '</td><td class="num">' + n(k.failed) + '</td><td class="num">' + (k.fail_pct == null ? '—' : '<span class="' + (k.fail_pct >= 10 ? 'down' : '') + '">' + k.fail_pct + '%</span>') + '</td><td class="num opt">' + (k.seconds == null ? '—' : k.seconds + ' 秒') + '</td></tr>';
           }).join('') + '</tbody></table>' : '<p class="muted">这段时间没有 AI 请求。</p>') + '</section>' +
           '<section class="card"><h2>每日次数额度</h2><div class="spark" style="height:44px">' + d.by_day.map(function (x) { return '<div title="' + esc(x.day + '：' + x.count + ' 次') + '" style="height:' + Math.max(3, pct(x.count, max)) + '%"></div>'; }).join('') + '</div>' +
-            '<dl class="kv"><dt>今天</dt><dd>' + n(d.today) + ' 次' + (lim.site_limit ? '（全站上限 ' + n(lim.site_limit) + '，已用 ' + pct(d.today, lim.site_limit) + '%）' : '') + ' · 用满的账号 ' + n(d.users_at_limit) + ' 个</dd>' +
+            '<dl class="kv"><dt>今天</dt><dd>' + n(d.today) + ' 次' + (d.site_today ? '（今天的全站上限 ' + n(d.site_today) + '，已用 ' + pct(d.today, d.site_today) + '%，还剩 ' + n(Math.max(0, d.site_today - d.today)) + ' 次）' : '') + ' · 用满每账号上限的 ' + n(d.users_at_limit) + ' 个</dd>' +
             '<dt>每账号每天</dt><dd>' + (lim.user_limit ? n(lim.user_limit) + ' 次' : '不限') + ' · ' + src('user_limit') + '</dd>' +
-            '<dt>全站每天</dt><dd>' + (lim.site_limit ? n(lim.site_limit) + ' 次' : '不限') + ' · ' + src('site_limit') + '</dd>' +
+            '<dt>全站每天</dt><dd>' + (lim.site_limit ? n(lim.site_limit) + ' 次' + (lim.site_limit_source === 'console' ? '' : '起，近 7 天里至少 2 天用过 AI 的学员越多，当天的上限越高') : '不限') + ' · ' + src('site_limit') + '</dd>' +
             (lim.updated ? '<dt>上次修改</dt><dd>' + esc(when(lim.updated)) + ' · ' + esc(lim.by || '') + '</dd>' : '') + '</dl>' +
             (isAdmin() ? '<form class="form" id="limF" style="margin-top:14px"><div class="row"><label><span>每账号每天（次）</span><input class="input" id="limU" type="number" min="0" max="1000000" placeholder="服务器配置" value="' + (lim.user_limit_source === 'console' ? lim.user_limit : '') + '"></label>' +
               '<label><span>全站每天（次）</span><input class="input" id="limS" type="number" min="0" max="1000000" placeholder="服务器配置" value="' + (lim.site_limit_source === 'console' ? lim.site_limit : '') + '"></label></div>' +
@@ -974,7 +1432,7 @@
         sel.onchange = function () {
           var k = sel.dataset.route, task = (cs.kinds.filter(function (x) { return x.kind === k; })[0] || {}).label || k, body = { routes: {} };
           body.routes[k] = sel.value;
-          if (!confirm('「' + task + '」改用 ' + label(sel.value) + '？马上生效。')) { aiView(); return; }
+          if (!ask('「' + task + '」改用 ' + label(sel.value) + '？马上生效。')) { aiView(); return; }
           sel.disabled = true;
           postJSON('/settings/ai-routes', body).then(aiView, function (e) { alert(e.message); aiView(); });
         };
@@ -982,16 +1440,24 @@
       var allGo = document.getElementById('allGo');
       if (allGo) allGo.onclick = function () {
         var v = document.getElementById('allRoute').value;
-        if (!confirm('所有文字任务都改用 ' + label(v) + '？马上生效，每个任务单独的设置会清掉。')) return;
+        if (!ask('所有文字任务都改用 ' + label(v) + '？马上生效，每个任务单独的设置会清掉。')) return;
         busy(allGo, postJSON('/settings/ai-routes', { routes: { '*': v } })).then(aiView);
       };
       var bf = document.getElementById('budF');
       if (bf) bf.onsubmit = function (e) {
         e.preventDefault();
         var v = Number(document.getElementById('budD').value || 0), night = document.getElementById('budN').checked, disc = Number(document.getElementById('budB').value || 1);
+        var sv = document.getElementById('budS').value.trim(), sl = sv === '' ? null : Number(sv);
+        var tb = document.getElementById('budT'), tv = tb ? tb.value.trim() : '', tl = tv === '' ? null : Number(tv);
         if (!(v >= 0)) { alert('预算请填 0 或正数。'); return; }
+        if (sl !== null && !(sl >= 0)) { alert('硬停线请填 0 或正数，留空用默认 ¥10。'); return; }
+        if (sl === 0 && !ask('设成 0 就不硬停了：AI 花多少都不会自动暂停。确定吗？')) return;
+        if (tl !== null && !(tl >= 0)) { alert('批量任务每晚上限请填 0 或正数，留空用默认 ¥15。'); return; }
+        if (tb && tl === 0 && !ask('设成 0 就不设批量上限了：批量任务只在花到每日预算时停。确定吗？')) return;
         if (!(disc > 0 && disc <= 1)) { alert('折扣请填 0–1 之间的小数，比如 0.65。'); return; }
-        busy(bf.querySelector('button'), postJSON('/settings/ai-budget', { daily: v, nightly: night, discounts: { bailian: disc } })).then(aiView);
+        var body = { daily: v, stop: sl, nightly: night, discounts: { bailian: disc } };
+        if (tb) body.batch = tl;  // only once the server reports the batch ceiling (#330)
+        busy(bf.querySelector('button'), postJSON('/settings/ai-budget', body)).then(aiView);
       };
       var f = document.getElementById('limF');
       if (f) f.onsubmit = function (e) {
@@ -999,7 +1465,7 @@
         var val = function (id) { var v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); };
         var body = { user_limit: val('limU'), site_limit: val('limS') };
         if ([body.user_limit, body.site_limit].some(function (v) { return v != null && !(Number.isInteger(v) && v >= 0); })) { alert('请填 0 或正整数；留空表示用服务器配置。'); return; }
-        if (!confirm('把 AI 每日额度改成：每账号 ' + (body.user_limit == null ? '服务器配置' : body.user_limit || '不限') + '，全站 ' + (body.site_limit == null ? '服务器配置' : body.site_limit || '不限') + '？马上生效。')) return;
+        if (!ask('把 AI 每日额度改成：每账号 ' + (body.user_limit == null ? '服务器配置' : body.user_limit || '不限') + '，全站 ' + (body.site_limit == null ? '服务器配置' : body.site_limit || '不限') + '？马上生效。')) return;
         busy(f.querySelector('button'), postJSON('/settings/ai-limits', body)).then(aiView);
       };
       var tf = document.getElementById('ttsF');
@@ -1008,7 +1474,7 @@
         var val = function (id) { var v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); };
         var body = { tts_user_chars: val('ttsU'), tts_site_chars: val('ttsS'), tts_import_chars: val('ttsI'), tts_import_percent: val('ttsP') };
         if (Object.keys(body).some(function (k) { var v = body[k]; return v != null && !(Number.isInteger(v) && v >= 0 && (k !== 'tts_import_percent' || v <= 100)); })) { alert('请填 0 或正整数（百分比 0–100）；留空表示用服务器配置。'); return; }
-        if (!confirm('保存 AI 朗读额度？马上生效。')) return;
+        if (!ask('保存 AI 朗读额度？马上生效。')) return;
         busy(tf.querySelector('button'), postJSON('/settings/ai-limits', body)).then(aiView);
       };
       main.querySelectorAll('[data-sample]').forEach(function (b) { b.onclick = function () { AIV.sample = b.dataset.sample; main.querySelectorAll('[data-sample]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); aiSamples(); }; });
@@ -1040,7 +1506,7 @@
       box.querySelectorAll('[data-redo]').forEach(function (b) {
         b.onclick = function () {
           var x = d.items[Number(b.dataset.redo)];
-          if (!confirm('把这条「' + d.label + '」删掉，让 AI 在下次有人用到时重写？会用 1 次 AI。')) return;
+          if (!ask('把这条「' + d.label + '」删掉，让 AI 在下次有人用到时重写？会用 1 次 AI。')) return;
           busy(b, postJSON('/ai/samples/redo', { kind: d.kind, key: x.key })).then(function () { b.textContent = '已删掉，下次重写'; b.disabled = true; });
         };
       });
@@ -1050,6 +1516,18 @@
   /* ---------- 后台任务：例句预生成、每日热点、备份 ---------- */
   var TK = { timer: null };
   var TASK_STATE = { idle: ['还没运行过', 'off'], running: ['正在运行', ''], waiting: ['等半价时段', 'off'], done: ['做完了', ''], left: ['停在中途（到了请求上限或连续失败）', 'warn'], budget: ['今天的 AI 预算用完了，明天再跑', 'warn'], stopped: ['已停止', 'off'], 'no-model': ['服务器没有配置 AI 模型', 'danger'], failed: ['出错了', 'danger'], ended: ['已结束', 'off'] };
+  // 数据存放在香港: accounts paused by 不同意 or 撤回; 30 days on they are deleted (privacy_service.purge_paused), but only
+  // once the switch is on (FLOW_PURGE_PAUSED, set by A1 after the user has seen these numbers) and the backup is fresh.
+  function pausedCard(p) {
+    if (!p) return '';
+    return '<section class="card"><h2>暂停的账号</h2><dl class="kv">' +
+      '<dt>暂停中</dt><dd>' + n(p.paused) + ' 个</dd>' +
+      '<dt>满 30 天、等待删除</dt><dd>' + n(p.due) + ' 个' + (p.due_days && p.due_days.length ? '<div class="muted small">暂停日期：' + esc(p.due_days.join('、')) + '</div>' : '') + '</dd>' +
+      '<dt>自动删除</dt><dd>' + (p.on ? '已打开：到期的账号每天自动删除（备份不新鲜时先不删）' : '没有打开（只出报告，不删）') + '</dd>' +
+      '<dt>备份</dt><dd>' + (p.backup_ok ? '最近一次在 36 小时内，成功' : '<span class="err">不在或失败：到期的账号先不删</span>') + '</dd></dl>' +
+      '<p class="muted small">不同意或撤回「数据存放在香港」的账号先暂停；页面上写的那一天过完还没有重新同意，就照「注销账号」的方式删除，每删一个记进操作日志（只记账号编号）。这里不显示名字。</p></section>';
+  }
+
   function tasksView() {
     clearTimeout(TK.timer);
     getJSON('/tasks').then(function (d) {
@@ -1080,16 +1558,16 @@
               '<button class="btn" id="dailyRun"' + (dl.status === 'complete' || dl.status === 'running' ? ' disabled' : '') + '>现在生成</button>') + '</p>' : '') + '</section>' +
           '<section class="card"><h2>数据库备份</h2>' + (d.backup ? '<dl class="kv"><dt>最近一次</dt><dd>' + (d.backup.ok ? '成功' : '<span class="err">失败</span>') + ' · ' + esc(when(d.backup.created)) + '</dd>' +
             (d.backup.size ? '<dt>大小</dt><dd>' + n(Math.round(d.backup.size / 1048576)) + ' MB</dd>' : '') + (d.backup.error ? '<dt>原因</dt><dd>' + esc(d.backup.error) + '</dd>' : '') + '</dl>' : '<p class="muted">还没有备份记录。</p>') +
-            '<p class="muted small">每天自动备份（flow-backup.timer）。</p></section>' +
-        '</div>';
+            '<p class="muted small">每天自动备份（' + (isBeta() ? 'flow-backup-beta.timer，北京时间 03:35' : 'flow-backup.timer，北京时间 03:15') + '），保留最近 14 份。</p></section>' +
+        '</div>' + pausedCard(d.paused);
       document.getElementById('reload').onclick = tasksView;
       var stop = document.getElementById('exStop');
-      if (stop) stop.onclick = function () { if (confirm('停止例句预生成？已经写好的都保留，下次从没写的词接着做。')) busy(stop, postJSON('/tasks/examples/stop', {})).then(tasksView); };
+      if (stop) stop.onclick = function () { if (ask('停止例句预生成？已经写好的都保留，下次从没写的词接着做。')) busy(stop, postJSON('/tasks/examples/stop', {})).then(tasksView); };
       var f = document.getElementById('exF');
       if (f) f.onsubmit = function (e) {
         e.preventDefault();
         var book = document.getElementById('exBook').value, max = Number(document.getElementById('exMax').value || 0);
-        if (!confirm('开始例句预生成（' + (book ? '词书 ' + book : '全部词书') + (max ? '，最多 ' + max + ' 次请求' : '，不限次数') + '）？会用网站的 AI 额度。')) return;
+        if (!ask('开始例句预生成（' + (book ? '词书 ' + book : '全部词书') + (max ? '，最多 ' + max + ' 次请求' : '，不限次数') + '）？会用网站的 AI 额度。')) return;
         busy(f.querySelector('button'), postJSON('/tasks/examples/start', { books: book ? [book] : [], max_calls: max, offpeak: document.getElementById('exOff').checked })).then(tasksView);
       };
       var again = document.getElementById('dailyAgain'), run = document.getElementById('dailyRun');
@@ -1114,8 +1592,8 @@
 
   /* ---------- 路由：#tab 或 #tab/参数（#learners/12 打开 12 号学员；#learners/f=disabled 先筛选） ---------- */
   var VIEWS = { overview: overview, learning: learningView, funnel: funnelView, compare: compareView, speed: speedView, survey: surveyStats, responses: responses,
-    learners: learnersView, classes: classesView, feedback: feedbackView, content: contentView, books: booksView, announce: announceView, ai: aiView, tasks: tasksView, errors: errorsView, log: logView };
-  var ADMIN_TABS = ['responses', 'learners', 'classes', 'feedback', 'errors', 'log'];
+    learners: learnersView, classes: classesView, aiquota: aiQuotaView, invites: invitesView, feedback: feedbackView, content: contentView, books: booksView, extras: extrasView, images: imagesView, lookups: lookupsView, announce: announceView, ai: aiView, tasks: tasksView, tests: testsView, errors: errorsView, log: logView };
+  var ADMIN_TABS = ['responses', 'learners', 'classes', 'invites', 'feedback', 'errors', 'log', 'tests'];
   var GROUP_HOME = { data: 'overview', people: 'learners', content: 'content', ops: 'ai' };
   function route() {
     var h = (location.hash || '#overview').slice(1), cut = h.indexOf('/');
@@ -1155,17 +1633,48 @@
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem('xmc-theme', next); } catch (e) { /* ignore */ }
   };
+  // The site, on every tab and in the browser tab (mainstream test-mode marks): the 内测版 gets an amber band at the top,
+  // 「【内测】」 in the title and an amber icon; 语流's keeps its look with a small 「正式版」 label, its title and the green icon.
+  function envMarks() {
+    var beta = isBeta(), bar = document.getElementById('envBar'), tag = document.getElementById('envTag');
+    document.documentElement.dataset.env = beta ? 'beta' : 'prod';
+    document.title = (beta ? '【内测】语流后台 · ' : '语流后台 · 正式版 · ') + siteName();
+    if (bar) { bar.hidden = !beta; bar.innerHTML = beta ? '<b>内测版后台</b> · ' + esc(siteName()) + ' · 数据和正式版分开，这里的改动不影响正式版学员' : ''; }
+    if (tag) {  // the switch: this site lit, the other one opens the same page there
+      tag.querySelectorAll('a[data-env]').forEach(function (a) {
+        var here = (a.dataset.env === 'beta') === beta;
+        if (here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        a.title = here ? '现在在' + a.textContent + '后台' : '去' + a.textContent + '后台的同一页';
+        a.onclick = function (e) { e.preventDefault(); if (!here) location.href = a.getAttribute('href') + otherHash(a.dataset.env); };
+      });
+      tag.hidden = false;
+    }
+    var icon = document.getElementById('favicon');
+    if (icon) icon.href = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="' + (beta ? '#d97706' : '#1f9d55') + '"/><path d="M7 20v-6m6 10V8m6 14V11m6 7v-4" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>');
+    var sv = document.getElementById('surveyLink'); if (sv) sv.href = siteUrl('/survey');
+  }
+  // The same page on the other console (正式版 xmc.hk/flow, 内测版 xmc.hk/flow-beta): a learner or a class by number is
+  // the other site's own, so its list; the 内测版's own tabs (邀请码, 测试账号) have no page on 语流's: the overview.
+  var BETA_ONLY = ['invites', 'tests'];
+  function otherHash(env) {
+    var tab = (location.hash || '#overview').slice(1).split('/')[0] || 'overview';
+    if (tab === 'accounts') tab = 'learners';
+    if (!VIEWS[tab] || (env === 'prod' && BETA_ONLY.indexOf(tab) >= 0)) tab = 'overview';
+    return '#' + tab;
+  }
   // Who is signed in (Cloudflare Access) and with which role; which server the data comes from (香港 or 杭州), on
   // every tab: the two panels look alike, the data must not.
   function whoAmI() {
     return getJSON('/me').then(function (me) {
       ST.me = me;
+      envMarks();
       var w = document.getElementById('who');
       if (w) { w.textContent = (me.email || '未识别的账号') + ' · ' + me.label; w.hidden = false; }
       var el = document.getElementById('srv');
       if (el && me.server) { el.textContent = '数据来自' + me.server; el.hidden = false; }
-      document.querySelectorAll('.adm-tabs [data-admin], .adm-groups [data-admin]').forEach(function (a) { a.hidden = !isAdmin(); });
+      document.querySelectorAll('.adm-tabs [data-admin], .adm-groups [data-admin]').forEach(function (a) { a.hidden = !isAdmin() || (a.hasAttribute('data-beta') && !isBeta()); });
       if (isAdmin()) getJSON('/feedback?status=new&page=1').then(function (d) { fbBadge(d.counts.new); }).catch(function () { /* an older Flow */ });
+      if (isAdmin()) getJSON('/lookup-flagged').then(function (d) { lkBadge(d.waiting); }).catch(function () { /* an older Flow */ });
     }).catch(function () { /* an older Flow without /me: everything as before */ });
   }
   window.addEventListener('hashchange', route);

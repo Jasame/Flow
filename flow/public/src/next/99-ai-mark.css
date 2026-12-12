@@ -1,0 +1,10 @@
+/* AI 标识测试阶段先不显示（00-head.js 的 aiTag / aiMark / aiVoiceNote / aiPartner / aiBadge 什么都不画），角标和点按气泡的样式
+   一并去掉了。留下的：分数下面那句「……仅供参考」（aiScoreNote），文章头和列表标题的排版。 */
+.ai-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--t-note);line-height:1.5;color:var(--muted)}
+.result>.ai-line:first-child,.card>.ai-line:first-child{margin-bottom:2px}
+/* 文章头: 「来源：……」 under the title (20-study.js originHTML), wrapping on a narrow phone */
+.head-note{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}
+.head-note>.origin{margin-top:0}
+/* a list heading (也可以读, 单篇, 今天可以读) and 口语路线's heading, with what follows it on its line */
+.head-ai{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
+.head-ai>h2,.head-ai>.lib-cap{white-space:nowrap}

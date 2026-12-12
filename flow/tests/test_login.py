@@ -23,7 +23,7 @@ class LoginTests(unittest.TestCase):
         app.RATE.clear()  # the per-address ceiling on sign-in attempts (30 a minute) is shared by every test here
         app.init()
         with app.db() as c:
-            c.execute('INSERT INTO users(username,password,email) VALUES(?,?,?)', ('learner', app.password(PW), 'learner@example.com'))
+            c.execute('INSERT INTO users(username,password,email,storage_ok,terms_version) VALUES(?,?,?,1,?)', ('learner', app.password(PW), 'learner@example.com', __import__('privacy_service').CONSENT_VERSION))  # agreed to 数据存放在香港
         self.srv = ThreadingHTTPServer(('127.0.0.1', 0), app.Handler); threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.cookie = ''; self.csrf = ''
 
@@ -48,17 +48,47 @@ class LoginTests(unittest.TestCase):
         return st, body, h
 
     def code(self, purpose_word):
-        """The latest code mailed for this purpose (the outbox file's subject is 'Flow <purpose>验证码 123456')."""
+        """The latest code mailed for this purpose: the subject is 「语流验证码：123456」 for every purpose, the purpose
+        is said in the mail (「这是你登录语流 Flow 的验证码」)."""
         mails = sorted(self.outbox.glob('*.txt'))
-        subject = [l for l in mails[-1].read_text(encoding='utf-8').splitlines() if l.startswith('Subject:')][0]
-        self.assertIn(purpose_word, subject)
+        raw = mails[-1].read_text(encoding='utf-8')
+        subject = [l for l in raw.splitlines() if l.startswith('Subject:')][0]
+        self.assertRegex(subject, r'^Subject: 语流验证码：\d{6}$')
+        self.assertIn({'注册': '注册语流', '登录': '登录语流', '重设密码': '重设语流 Flow 密码', '绑定邮箱': '绑定这个邮箱'}[purpose_word], raw)
         return re.search(r'(\d{6})', subject).group(1)
 
     def session_expires(self):
         with app.db() as c:
-            return c.execute('SELECT expires FROM sessions WHERE token=?', (self.cookie.split('=', 1)[1],)).fetchone()[0]
+            return c.execute('SELECT expires FROM sessions WHERE token=?', (__import__('auth_service').sid(self.cookie.split('=', 1)[1]),)).fetchone()[0]
 
     # ---- sessions
+    def test_the_database_keeps_only_a_hash_of_the_sign_in(self):
+        import auth_service
+        self.sign_in()
+        raw = self.cookie.split('=', 1)[1]
+        with app.db() as c:
+            kept = [r[0] for r in c.execute('SELECT token FROM sessions')]
+        self.assertEqual(kept, [auth_service.sid(raw)])  # not the token: a copy of the database opens no account
+        self.assertEqual(self.call('/api/next/home', cookie='flow_session=' + kept[0])[1]['session']['user'], None)
+        self.assertEqual(self.call('/api/next/home')[1]['session']['user']['username'], 'learner')
+        # a sign-in kept from before the change (the token itself in the table) is hashed in place: nobody is signed out
+        with app.db() as c:
+            uid = c.execute("SELECT id FROM users WHERE username='learner'").fetchone()[0]
+            c.execute("INSERT INTO sessions VALUES('old-token-from-before-the-change-1234567890',?,'csrf',?)", (uid, time.time() + DAY))
+            c.commit()
+            auth_service.hash_sessions(c)  # the first days: kept as it is, so a rollback to an older build still finds it
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions WHERE token=?', ('old-token-from-before-the-change-1234567890',)).fetchone()[0], 1)
+        old = 'flow_session=old-token-from-before-the-change-1234567890'
+        self.assertEqual(self.call('/api/next/home', cookie=old)[1]['session']['user']['username'], 'learner')
+        with app.db() as c:  # once the build has run HASH_AFTER: hashed in place, and it still opens
+            self.assertEqual(auth_service.hash_sessions(c, now=time.time() + auth_service.HASH_AFTER + 60), 1)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions WHERE token=?', ('old-token-from-before-the-change-1234567890',)).fetchone()[0], 0)
+            self.assertEqual(auth_service.hash_sessions(c, now=time.time() + auth_service.HASH_AFTER + 120), 0)  # once
+        self.assertEqual(self.call('/api/next/home', cookie=old)[1]['session']['user']['username'], 'learner')
+        self.call('/api/logout', {})  # signing out takes this session away by its hash
+        with app.db() as c:
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM sessions WHERE token=?', (auth_service.sid(raw),)).fetchone()[0], 0)
+
     def test_a_session_lasts_30_days_and_slides_while_the_learner_keeps_coming_back(self):
         st, body, h = self.sign_in()
         self.assertEqual(st, 200); self.assertEqual(body['username'], 'learner')
@@ -67,7 +97,7 @@ class LoginTests(unittest.TestCase):
         # a fresh session is not rewritten on every request
         self.assertNotIn('Set-Cookie', self.call('/api/next/home')[2])
         with app.db() as c:
-            c.execute('UPDATE sessions SET expires=? WHERE token=?', (time.time() + 3 * DAY, self.cookie.split('=', 1)[1]))
+            c.execute('UPDATE sessions SET expires=? WHERE token=?', (time.time() + 3 * DAY, __import__('auth_service').sid(self.cookie.split('=', 1)[1])))
         st, _, h = self.call('/api/next/home')
         self.assertEqual(st, 200); self.assertIn('Max-Age=%d' % (30 * DAY), h.get('Set-Cookie', ''))
         self.assertAlmostEqual(self.session_expires(), time.time() + 30 * DAY, delta=60)
@@ -148,7 +178,7 @@ class LoginTests(unittest.TestCase):
     # ---- binding an email
     def test_an_email_is_bound_with_a_code_after_the_password(self):
         with app.db() as c:
-            c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('nomail', app.password(PW)))
+            c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('nomail', app.password(PW), __import__('privacy_service').CONSENT_VERSION))
         self.sign_in('nomail')
         st, body, _ = self.call('/api/account/email/request', {'email': 'new@example.com', 'password': 'wrong', 'mode': 'code'})
         self.assertEqual((st, body.get('field')), (400, 'password'))
@@ -168,9 +198,9 @@ class LoginTests(unittest.TestCase):
     def test_usernames_may_be_two_chinese_characters_but_never_look_like_an_email(self):
         def register(name, email):
             self.call('/api/auth/code', {'email': email, 'purpose': 'register'}, cookie='')
-            return self.call('/api/register', {'username': name, 'password': 'long enough pw', 'email': email, 'code': self.code('注册')}, cookie='')
+            return self.call('/api/register', {'username': name, 'password': 'long enough pw', 'email': email, 'code': self.code('注册'), 'storage': True, 'terms': True}, cookie='')
         for bad in ('a@b.com', 'two words', 'x', '<b>bold</b>'):
-            st, body, _ = self.call('/api/register', {'username': bad, 'password': 'long enough pw', 'email': 'z@example.com', 'code': '123456'}, cookie='')
+            st, body, _ = self.call('/api/register', {'username': bad, 'password': 'long enough pw', 'email': 'z@example.com', 'code': '123456', 'storage': True, 'terms': True}, cookie='')
             self.assertEqual((st, body.get('field')), (400, 'username'), bad)
         st, body, _ = register('小林', 'lin@example.com')
         self.assertEqual(st, 200); self.assertEqual(body['username'], '小林')
@@ -187,7 +217,7 @@ class LoginTests(unittest.TestCase):
     def test_an_operator_link_resets_an_account_without_email_once(self):
         import account_service as account
         with app.db() as c:
-            c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('nomail', app.password(PW)))
+            c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('nomail', app.password(PW), __import__('privacy_service').CONSENT_VERSION))
             self.assertEqual(account.admin_link(c, 'nobody')[1], 404)
             first = account.admin_link(c, 'nomail')[0]['link']
             body, st = account.admin_link(c, 'nomail')  # a new link voids the old one
@@ -210,7 +240,7 @@ class LoginTests(unittest.TestCase):
     def test_the_operator_api_lists_accounts_with_masked_emails_and_makes_links_only_with_its_marker(self):
         import flow_admin
         with app.db() as c:
-            c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('nomail', app.password(PW)))
+            c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('nomail', app.password(PW), __import__('privacy_service').CONSENT_VERSION))
         srv = ThreadingHTTPServer(('127.0.0.1', 0), flow_admin.AdminHandler); threading.Thread(target=srv.serve_forever, daemon=True).start()
         base = f'http://127.0.0.1:{srv.server_address[1]}/flow/api'
         try:
@@ -237,7 +267,7 @@ class LoginTests(unittest.TestCase):
         flow = Path(__file__).resolve().parents[1]
         subprocess.run([sys.executable, '-c', 'import app; app.init()'], cwd=flow, env=env, check=True, capture_output=True)
         with sqlite3.connect(data / 'flow.sqlite3') as c:
-            c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('nomail', 'x'))
+            c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('nomail', 'x', __import__('privacy_service').CONSENT_VERSION))
         out = subprocess.run([sys.executable, 'app.py', '--reset-link', 'nomail'], cwd=flow, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr); self.assertIn('#reset=', out.stdout); self.assertIn('24 小时', out.stdout)
         bad = subprocess.run([sys.executable, 'app.py', '--reset-link', 'nobody'], cwd=flow, env=env, capture_output=True, text=True, timeout=60)
@@ -272,7 +302,7 @@ class LoginTests(unittest.TestCase):
         s = self.call('/api/next/home')[1]['session']
         self.assertTrue(s['mail']); self.assertTrue(s['user']['email_bound'])
         with app.db() as c:
-            c.execute('INSERT INTO users(username,password) VALUES(?,?)', ('nomail', app.password(PW)))
+            c.execute('INSERT INTO users(username,password,storage_ok,terms_version) VALUES(?,?,1,?)', ('nomail', app.password(PW), __import__('privacy_service').CONSENT_VERSION))
         self.sign_in('nomail')
         self.assertFalse(self.call('/api/next/home')[1]['session']['user']['email_bound'])
 

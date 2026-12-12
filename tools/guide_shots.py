@@ -9,6 +9,7 @@ flow/public/guide/<name>.jpg at phone size. Commit the pictures; the PDF is prin
 import json, socket, subprocess, sys, tempfile, time, atexit
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from quiet import silent  # every browser it starts makes no sound (tools/quiet.py)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'flow'))
@@ -152,6 +153,7 @@ def main(only):
     cfg = json.loads((state / 'sessions.json').read_text())
     base = cfg['base']
     with sync_playwright() as p:
+        silent(p)
         browser = p.chromium.launch(channel='chrome', args=['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])  # the installed Chrome, as tools/ui_test.py does
         for name in names:
             route, step, signed, *who = SHOTS[name]
@@ -163,7 +165,7 @@ def main(only):
             ctx.grant_permissions(['microphone'], origin=base)
             pg = ctx.new_page()
             pg.goto(base + '/' + route)
-            pg.wait_for_function("() => !document.querySelector('#view .skeleton') && !document.querySelector('#view .loading')", timeout=15000)
+            pg.wait_for_function("() => !document.querySelector('#view .skeleton, #view[data-busy]') && !document.querySelector('#view .loading')", timeout=15000)
             pg.wait_for_selector('#view h1, #view .review, #view .empty', timeout=10000)
             pg.wait_for_timeout(700)
             keep = step(pg) == 'keep' if step else False

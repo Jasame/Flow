@@ -10,6 +10,7 @@ rounds bring back the challenge. Once every scene has been done, 「下一个」
 practised at least REPEAT_DAYS ago, the one that went least well first, so speaking never drops out of the plan.
 A round is a day on which the scene was finished.
 """
+import ui_lang
 
 # id -> level, title, English title, AI's part, learner's part, brief (Chinese), scene for the AI (English), goals, useful expressions
 SCENES = {
@@ -89,6 +90,12 @@ SCENES = {
 ORDER = ('A2', 'B1', 'B2', 'C1')
 REPEAT_DAYS = 14
 
+# 全英文界面: the two parts as an English page names them (listing); the AI is given the Chinese either way (pack)
+ROLES_EN = {'咖啡店店员': 'Barista', '顾客': 'Customer', '路人': 'Local', '问路的游客': 'Visitor', '前台接待': 'Receptionist',
+            '住客': 'Guest', '医生': 'Doctor', '病人': 'Patient', '房东': 'Landlord', '想租房的人': 'Renter', '店员': 'Shop clerk',
+            '组员': 'Teammate', '餐厅接待': 'Host', '订位的人': 'Caller', '面试官': 'Interviewer', '求职者': 'Applicant',
+            '同事': 'Coworker', '租客': 'Tenant', '听众（部门主管）': 'Department head', '汇报人': 'Presenter'}
+
 # round 2 (and later even rounds): one more thing to do, in Chinese, as the learner sees it
 CHALLENGE = {
     'cafe-order': '问店员一个关于菜单的问题，比如有没有不含奶的饮品',
@@ -166,15 +173,17 @@ def pack(sid, mode='first'):
         persona = f'an ordinary person in this part ({ai}): relaxed and natural, not an expert'
     body = (f'Scene: {scene}\nThe AI plays: {ai}. The learner plays: {me}.\nThe learner\'s goals: ' + '；'.join(goals) +
             ('' if mode == 'swap' else '\nUseful expressions: ' + '; '.join(u[0] for u in useful)))
-    task = f'情景对话：{title}。你扮演{me}，AI 扮演{ai}。目标：' + '；'.join(goals)
+    # written to the AI (its prompt calls the AI 你): 「你扮演{me}」 here had the AI take the learner's part (语流, 2026-11-27)
+    # the goals and the extra requirement are written to the learner: in them 「你」 is the learner, never the AI
+    task = f'情景对话：{title}。学习者扮演{me}，你扮演{ai}。学习者的目标（写给学习者的，里面的「你」指学习者）：' + '；'.join(goals)
     if mode == 'swap':
         body += '\nThis round the roles are swapped: the learner plays the part the AI usually plays. Ask and answer as that character would.'
     if mode == 'challenge':
         body += '\nThis round the learner has one extra requirement (in Chinese): ' + CHALLENGE[sid]
-        task += '。这一轮多一条要求：' + CHALLENGE[sid]
+        task += '。学习者这一轮多一条要求（写给学习者的，「你」指学习者，不是你）：' + CHALLENGE[sid]
     return {'id': 'scene-' + sid, 'title': title, 'title_en': title_en, 'body': body, 'cefr': level, 'level': level,
             'speaking': task, 'mode': mode if mode in ('challenge', 'swap') else 'first', 'challenge': CHALLENGE[sid] if mode == 'challenge' else '',
-            'persona': persona, 'sid': sid}
+            'persona': persona, 'sid': sid, 'ai': ai, 'me': me}
 
 
 def _history(c, uid):
@@ -211,10 +220,12 @@ def listing(c, uid, level=None, now=None):
     now = now or time.time()
     hist = _history(c, uid)
     items = []
+    en = ui_lang.lang() == 'en'  # an English page: the scene's English name alone, the parts in English
+    part = lambda r: ROLES_EN.get(r, r) if en else r
     for k, s in sorted(SCENES.items(), key=lambda kv: ORDER.index(kv[1][0])):
         h = hist.get(k, {'rounds': 0, 'last': 0, 'score': None})
         mode = mode_of(h['rounds'] + 1)
-        items.append({'id': k, 'level': s[0], 'title': s[1], 'title_en': s[2], 'ai': s[3], 'me': s[4], 'brief': s[5], 'goals': s[7],
+        items.append({'id': k, 'level': s[0], 'title': s[2] if en else s[1], 'title_en': '' if en else s[2], 'ai': part(s[3]), 'me': part(s[4]), 'brief': s[5], 'goals': s[7],
                       'useful': [{'text': u[0], 'meaning': u[1]} for u in s[8]], 'done': h['rounds'] > 0, 'rounds': h['rounds'],
                       'round': h['rounds'] + 1, 'mode': mode, 'challenge': CHALLENGE[k] if mode == 'challenge' else '',
                       'swap_goals': SWAP[k] if mode == 'swap' else []})

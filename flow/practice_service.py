@@ -11,7 +11,7 @@ def schema(c):
 
 def family(p):return 'family:'+p['family'] if p.get('family') else p['id']
 def metadata(p):
- parts=[s for s in re.split(r'(?<=[.!?])\s+',p['body']) if s.strip()];words=re.findall(r"[A-Za-z]+(?:'[a-z]+)?",p['body'])
+ parts=__import__('next_service').sentences(p['body']);words=re.findall(r"[A-Za-z]+(?:'[a-z]+)?",p['body'])
  return {'band':p['level'],'family':p.get('family',p['id']),'words':len(words),'sentences':len(parts),'mean_sentence_words':round(len(words)/max(1,len(parts)),1),'max_sentence_words':max((len(re.findall(r"[A-Za-z]+(?:'[a-z]+)?",s)) for s in parts),default=0),'targets':len(p.get('vocabulary',[])),'grammar':p.get('grammar',[]),'rationale':p.get('grading_basis',{}).get('rationale','沿用教学编排的练习难度，结合实际表现继续校准。'),'label':'教学建议分级 · 非认证','source':'authored' if p.get('grading_basis') else 'existing-label','minutes':max(4,3+math.ceil(len(words)/65))}
 
 def starting_source(c,uid):
@@ -83,6 +83,7 @@ def rank(c,uid,rows,node=None,skill=None,mode=None):
  for row in rows:
   if not quality.recommendable(c,row) or row['origin']=='daily' and not hot:continue
   p=json.loads(row['content'])
+  if row['origin']=='daily' and __import__('daily_service').retired(p):continue  # 今日热点 news: paused 2026-11-25
   if p['level'] not in LEVELS:continue
   m=metadata(p);gap=abs(LEVELS.index(p['level'])-LEVELS.index(target));linked=bool(set(m['grammar'])&weak);seen=used[family(p)];fits=m['minutes']<=budget
   prior=ratings.get(p['id']);calibration=observed_materials.get(p['id'],{});friction=2 if prior=='hard' else 1 if calibration.get('calibrated') and calibration['pass_rate']<.35 else 0

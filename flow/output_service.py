@@ -5,9 +5,11 @@ Each call is one AI job (shared daily quota). Results feed the learner model: a 
 ability profile, and corrections into the mistake book.
 """
 import json
+import os
 import re
 import time
 
+import ai_lang  # 全英文界面: an English page's feedback in English (ai_lang.py)
 import next_service as nx
 import skills_service as sk
 from lab_service import Shape, mbool, mheard, mnum  # lenient readers of what a model wrote (DeepSeek words JSON unlike Gemini)
@@ -18,7 +20,9 @@ SUMMARY_FILLER = '这一轮练完了，下面是具体的反馈。'
 
 LEVEL_NOTE = {'A2': '学习者是入门水平，反馈用简单中文，示范用最常见的词和短句。', 'B1': '学习者是中级水平，反馈用中文，示范句清楚自然。',
               'B2': '学习者是中高级水平，关注搭配、语气和衔接。', 'C1': '学习者是高级水平，关注措辞精确、语域和行文层次。'}
-FIX = '{"from":"学习者原文片段","to":"改后片段","why":"简短中文原因","node":"相关语法节点 id 或 null"}'
+def fix():
+    """One correction as a format string asks for it (why: 中文, or 英文 on an English page)."""
+    return '{"from":"学习者原文片段","to":"改后片段","why":"简短' + ai_lang.word() + '原因","node":"相关语法节点 id 或 null"}'
 
 
 def _material(c, uid, data):
@@ -30,12 +34,13 @@ def _material(c, uid, data):
     return p, level
 
 
-def _ai(c, uid, data, kind, pack, skill, spec, system, user, convert, audio=None):
+def _ai(c, uid, data, kind, pack, skill, spec, system, user, convert, audio=None, wrap=None):
+    """wrap: a function around each model call (情景对话's stream, _Turn.invoke)."""
     from lab_service import run_job
     from chat_service import request_model
     msgs = [{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]
-    return run_job(c, uid, str(data.get('request_id', '')), kind, pack, skill, spec,
-                   (lambda: request_model(msgs, audio=audio)) if audio else (lambda: request_model(msgs)), convert, mark_replay=True)
+    invoke = (lambda: request_model(msgs, audio=audio)) if audio else (lambda: request_model(msgs))
+    return run_job(c, uid, str(data.get('request_id', '')), kind, pack, skill, spec, wrap(invoke) if wrap else invoke, convert, mark_replay=True)
 
 
 def _clean(v, lo=0, hi=600, code='text_empty', default=None):
@@ -46,11 +51,23 @@ def _clean(v, lo=0, hi=600, code='text_empty', default=None):
 
 def _fixes(raw, valid):
     out = []
-    for ch in (raw or [])[:6]:
+    raw = [raw] if isinstance(raw, dict) else raw if isinstance(raw, list) else []  # one fix written as an object, not a list
+    for ch in raw[:6]:
         if isinstance(ch, dict) and isinstance(ch.get('to'), str) and ch['to'].strip():
             out.append({'from': _clean(ch.get('from') or '—', 1, 200), 'to': _clean(ch['to'], 1, 200), 'why': _clean(ch.get('why') or '—', 1, 300),
                         'node': ch.get('node') if ch.get('node') in valid else None})
     return out
+
+
+def retell_score(r):
+    """A retelling's score, added to the result after it is kept (lab_jobs has it without): the points covered, less
+    a little for each correction. 练习记录 (history_service) works it out again the same way."""
+    return round(sum(x['covered'] for x in r['points']) / len(r['points']) * (1 - 0.06 * min(4, len(r['fixes']))), 2)
+
+
+def essay_score(r):
+    """An essay's score: the four 1–5 scores out of 20 (added after the result is kept, like retell_score)."""
+    return round(sum(r['scores'].values()) / 20, 2)
 
 
 def _audio_or_text(data, min_words=3, max_chars=2500):
@@ -86,9 +103,9 @@ def retell(c, uid, data):
               '最后给一段同等水平、80–120 词的示范复述。不要编造原文没有的内容。只输出 JSON。'
               '\n可用语法节点：' + nx._node_list(c) +
               '\n\n输出 JSON：{' + ('"transcript":"转写",' if audio else '') +
-              '"points":[{"point":"中文要点","covered":true}],"used":["学习者用上的原文表达"],"fixes":[' + FIX + '],'
-              '"comment":"一两句中文总评，先说优点","model":"示范复述（英文）"}'
-              '\n\n' + LEVEL_NOTE.get(level, ''))
+              '"points":[{"point":"' + ai_lang.word() + '要点","covered":true}],"used":["学习者用上的原文表达"],"fixes":[' + fix() + '],'
+              '"comment":"一两句' + ai_lang.word() + '总评，先说优点","model":"示范复述（英文）"}'
+              '\n\n' + ai_lang.note(level, LEVEL_NOTE.get(level, '')) + ai_lang.tail())
     user = ('原文：\n' + p['body'] + '\n\n原文里的地道表达：' + ('、'.join(exprs) or '无') +
             ('\n\n学习者的复述（录音，请先忠实转写，听不清写 [听不清]）。' if audio else '\n\n学习者的复述：\n' + text))
 
@@ -106,15 +123,51 @@ def retell(c, uid, data):
     result, status = _ai(c, uid, data, 'next-retell', p['id'], 'speaking' if audio else 'writing', spec, system, user, convert, audio)
     if status == 200:
         r = result['result']
-        r['score'] = round(sum(x['covered'] for x in r['points']) / len(r['points']) * (1 - 0.06 * min(4, len(r['fixes']))), 2)
+        r['score'] = retell_score(r)
     if status == 200 and not result.get('replayed'):
         r = result['result']
         sk.log(c, uid, 'speaking' if audio else 'writing', 'retell', r['score'], nx.cefr(p), p['id'], commit=False)
-        sk.mistakes_from_changes(c, uid, r['fixes'], r['transcript'], 'speaking' if audio else 'writing', p['id'])
+        rid = str(result.get('request_id') or data.get('request_id', ''))
+        if not audio:  # 周报的「这周」: written sentences only (spoken words are never kept)
+            __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'retell', rid, data.get('assisted'), source=p.get('body', ''))
+            __import__('history_service').keep_answer(c, uid, rid, text)  # 练习记录 「你写的」: typed only (a recording has its transcript)
+        sk.mistakes_from_changes(c, uid, r['fixes'], r['transcript'], 'speaking' if audio else 'writing', p['id'],
+                                 request_id=rid, kind='retell', assisted=data.get('assisted'))
     return result, status
 
 
 # ---------- role-play dialogue ----------
+
+# A round is the AI's opening and 8 of the learner's lines, each with the AI's answer: a turn is taken while the history
+# has at most 16 entries, so the 8th line is the last. 「结束并看反馈」 is taken whatever the round's length (the owner,
+# 2026-11-26: after 8 lines 「对话太长了」 came up and 结束并看反馈 was refused by the same limit, so the round never ended).
+DIALOG_LINES = 8
+DIALOG_MAX, DIALOG_END_MAX = 2 * DIALOG_LINES, 40
+
+
+def _words(s):
+    return [w.lower() for w in nx.WORD.findall(str(s or '').replace('\u2019', "'"))]
+
+
+def quotes(part, whole):
+    """Whether a fragment a model quoted is in what the learner said: its words in that order (pieces cut at … may
+    leave words out between them), case and punctuation aside. An empty fragment is in nothing."""
+    ws, i = _words(whole), 0
+    pieces = [x for x in (_words(y) for y in re.split(r'…|\.\.\.', str(part or ''))) if x]
+    for pc in pieces:
+        i = next((k + len(pc) for k in range(i, len(ws) - len(pc) + 1) if ws[k:k + len(pc)] == pc), None)
+        if i is None:
+            return False
+    return bool(pieces)
+
+
+def _setup_line(scene, role):
+    """A scene line that is the setup written for the AI, not for the learner: 「学习者的角色是…」「AI 扮演…」, or the
+    learner told they are the AI's own part (「你是 Mia 的朋友 Jo」 with the AI playing Jo)."""
+    if re.search(r'学习者|AI\s*扮演|\bthe learner\b|\bAI plays\b', scene, re.I):
+        return True
+    return bool(role) and bool(re.search(r'(?:你|you)\s*(?:是|来?扮演|演|are|play)[^，。；,.;]*?' + re.escape(role), scene, re.I))
+
 
 def dialog(c, uid, data):
     """Role-play around the material's speaking task, or a scene of the speaking route (data['scenario']).
@@ -131,26 +184,33 @@ def dialog(c, uid, data):
         return {'error': '材料不存在'}, 404
     # the voice the AI's lines are said in: a scene's role has its own (scenarios.voice_for), a material's partner the learner's
     voice = SC.voice_for(sc['sid'], sc['mode'], prof.get('voice')) if sc else (prof.get('voice') or 'us-f')
-    opener_key = p['id'] + ('@persona' if sc else '')
+    # a swapped round's opening is the other part's (the first round's had the AI play the learner's part, 2026-11-27);
+    # @2: kept before the opening was written to the learner (「你是 Mia 的朋友 Jo（AI 扮演：Jo）」), not used
+    opener_key = p['id'] + (('@persona2' + ('@swap' if sc['mode'] == 'swap' else '')) if sc else '@2')
+    rnd = {'mode': sc['mode'], 'challenge': sc['challenge']} if sc else {}
     hist = data.get('history') or []
-    if not isinstance(hist, list) or len(hist) > 16:
+    end = bool(data.get('end'))
+    if not isinstance(hist, list) or len(hist) > (DIALOG_END_MAX if end else DIALOG_MAX):
         return {'error': '对话太长了，先结束这一轮吧'}, 400
     if not hist:
         # The opening (scene, role, first line) is the same for everyone on this text at this level: asked once, kept.
         # Scenes' openings are kept under a new key since the roles got their personas (像真人, 2026-11-25).
-        row = c.execute('SELECT result FROM next_dialog_openers WHERE pack=? AND level=?', (opener_key, level)).fetchone()
+        row = c.execute('SELECT result FROM next_dialog_openers WHERE pack=? AND level=?', (opener_key, ai_lang.key(level))).fetchone()
         if row:
             from chat_service import remaining
             r = json.loads(row['result'])
             _say_soon(uid, r.get('reply'), voice)
-            return {'result': {**r, **({'voice': voice} if sc else {})}, 'request_id': str(data.get('request_id', '')),
+            return {'result': {**r, **rnd, **({'voice': voice} if sc else {})}, 'request_id': str(data.get('request_id', '')),
                     'remaining': remaining(c, uid), 'cached': True}, 200
-    turns = []
+    turns, said, fixed, fixed_lines = [], [], [], []
     for h in hist:
         if not isinstance(h, dict) or h.get('role') not in ('ai', 'me') or not isinstance(h.get('text'), str) or len(h['text']) > 500:
             return {'error': '对话记录格式不正确'}, 400
         turns.append(f"{'AI' if h['role'] == 'ai' else '学习者'}：{h['text']}")
-    end = bool(data.get('end'))
+        if h['role'] == 'me':
+            said.append(h['text'])
+            if isinstance(h.get('fix'), str) and h['fix'].strip():  # the part of this line corrected in its turn (the page keeps it)
+                fixed.append(h['fix'][:300]); fixed_lines.append(h['text'])
     text, audio = '', None
     if hist and not end:
         text, audio, err = _audio_or_text(data, 1, 500)
@@ -159,42 +219,63 @@ def dialog(c, uid, data):
     valid = set(nx.nodes_meta(c))
     task = p.get('speaking') or f"围绕「{p['title']}」这个话题聊一聊"
     # 像真人 (owner: 「不像真人」): short spoken turns that react before they ask, one question at a time, in character
+    # 口语提速 (2026-12-09): a short first sentence is said first (the voice starts on it while the rest is written)
     system = ('你在和一位中国英语学习者做情景对话练习。你扮演情景里的另一方，像真人一样说话：每次只说 1–2 句，'
-              'reply 不超过 25 个英文词；用口语（缩写，以及 Sure / Oh, got it / Hmm, let me check 这样自然的回应）；'
+              'reply 不超过 20 个英文词，第一句不超过 10 个词（先简短接一句），最后用一个追问结束（如果情景任务已经完成，就自然地收尾，不再提新问题）；用口语（缩写，以及 Sure / Oh, got it / Hmm, let me check 这样自然的回应）；'
               '先接住对方刚说的内容，再往下问；一次只问一个问题。用学习者水平能听懂的英语。不要像老师：reply 里不夸对方的英语、'
               '不纠错（纠错只放在 correction 里）。不要替学习者回答。只输出 JSON。'
-              + (f'你的角色和说话方式（英文）：{p["persona"]}。' if sc and p.get('persona') else '') + LEVEL_NOTE.get(level, ''))
+              + (f'你的角色和说话方式（英文）：{p["persona"]}。' if sc and p.get('persona') else '') + ai_lang.note(level, LEVEL_NOTE.get(level, '')))
     if sc:  # 按回答调难度: the next line follows the learner's last answer (scenarios.pace has the same rule)
         system += (f'按学习者刚才这句调整你下一句的难度：如果这句很短（不到 {SC.PACE_SHORT} 个词），或者不到 {SC.PACE_MID} 个词而且有明显错误，'
                    '你的下一句要更短、用更常见的词，并在 say 里给一句学习者可以直接套用的英文；如果这句有 '
                    f'{SC.PACE_LONG} 个词以上而且基本没错，你的下一句可以更地道，并追问一个需要展开说的问题；其他情况保持原来的难度。')
+    system += ai_lang.tail()  # last, after the level and the pace (an English page's: the explanations in English)
+    # 中文辅助: once the learner has said something (the opening is kept for everyone and asks nothing of them)
+    zh = bool(hist) and nx.zh_help(prof) and not ai_lang.en()
+    system += ai_lang.zh_help(zh)
+    # a material's task is written to the learner (「角色扮演：你是登机口工作人员…」): its 你 is the learner, not the AI
     scene = (f"情景：{p['title']}（{p['title_en']}）\n{p['body']}\n口语任务：{task}" if sc else
-             f"材料：{p['title']}\n材料内容：{p['body'][:1500]}\n口语任务：{task}")
+             f"材料：{p['title']}\n材料内容：{p['body'][:1500]}\n口语任务（写给学习者的，里面的「你」指学习者，不是你）：{task}")
     if not hist:
-        user = scene + '\n\n开始对话：先用一句中文说明情景和你扮演的角色，再用英文说第一句。输出 JSON：{"scene":"中文情景说明","role":"你扮演的角色（中文）","reply":"你的第一句英文"}'
+        user = (scene + '\n\n开始对话：先用一句' + ai_lang.word() + '给学习者说明情景：用「你」称呼学习者，说清学习者在情景里是谁、要做什么；'
+                '你自己扮演谁只写在 role 里，scene 里不要出现「AI」「学习者」「扮演」这样的说明。再用英文说第一句。'
+                '输出 JSON：{"scene":"写给学习者的' + ai_lang.word() + '情景说明","role":"你扮演的角色（' + ai_lang.word() + '），只写角色名","reply":"你的第一句英文"}')
     elif end:
         user = (scene + '\n\n对话记录：\n' + '\n'.join(turns) + '\n\n对话结束。请总结学习者这轮的表现。' +
                 (f'这一轮学习者有一条额外要求：「{sc["challenge"]}」，summary 里要说一句做到了没有。' if sc and sc.get('challenge') else '') + '输出 JSON：'
-                '{"summary":"两三句中文总评，先说优点","good":["学习者说得好的英文句子"],"fixes":[' + FIX + '],'
+                '{"summary":"两三句' + ai_lang.word() + '总评，先说优点","good":["学习者说得好、没有错误的英文句子（fixes 里改过的句子不要放进来）"],"fixes":[' + fix() + '],'
                 '"expressions":[{"text":"值得学的英文表达","meaning":"中文"}],"score":0.0到1.0之间的数字' +
                 (',"challenge_met":true或false' if sc and sc.get('challenge') else '') + '}')
     else:
         user = (scene + '\n\n对话记录：\n' + '\n'.join(turns) +
                 ('\n学习者刚才说了一句话（录音，先忠实转写）。' if audio else '\n学习者刚说：' + text) +
                 '\n\n接着对话。输出 JSON：{' + ('"heard":"转写",' if audio else '') +
-                '"reply":"你的下一句英文","correction":{"original":"学习者原话里有问题的部分","better":"更自然的说法","why":"中文原因"} 或 null,'
-                '"hint":"给学习者的一句中文提示：下一句可以怎么接"' + (',"say":"需要放慢时：学习者下一句可以直接套用的一句英文；否则空字符串"' if sc else '') + '}')
+                '"reply":"你的下一句英文","correction":{"original":"学习者刚说的这句里有问题的部分（照抄原话）","better":"更自然的说法","why":"' + ai_lang.word() + '原因"} 或 null'
+                '（只看学习者刚说的这一句，前面几句已经纠正过，不要再改；这句没有问题就写 null）,'
+                '"hint":"给学习者的一句' + ai_lang.word() + '提示：下一句可以怎么接"' + (',"say":"需要放慢时：学习者下一句可以直接套用的一句英文；否则空字符串"' if sc else '') + '}'
+                '\n各个键按上面的顺序写：' + ('先 heard，再 reply' if audio else '先 reply') + '，然后才是 correction、hint' + ('、say' if sc else '') + '。')
 
     def convert(raw):
         if not isinstance(raw, dict):
             raise Shape('json_shape')
-        rnd = {'mode': sc['mode'], 'challenge': sc['challenge']} if sc else {}
         if not hist:
-            return {'scene': _clean(raw.get('scene'), 1, 300, 'scene_empty'), 'role': _clean(raw.get('role') or '', 0, 60), 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), **rnd}
+            # a scene's role is the scene's (the model's own word for it had the roles swapped); a line written for the AI
+            # is not shown: a scene's page has the roles above the chat, a material's its task
+            role = (SC.ROLES_EN.get(sc['ai'], sc['ai']) if ai_lang.en() else sc['ai']) if sc else _clean(raw.get('role') or '', 0, 120)
+            line = _clean(raw.get('scene'), 1, 300, 'scene_empty')
+            if _setup_line(line, role):
+                line = f"你是{sc['me']}。" if sc and not ai_lang.en() else ''
+            return {'scene': line, 'role': role, 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), **rnd}
         if end:
             met = raw.get('challenge_met')
-            return {'summary': _clean(raw.get('summary'), 1, 500, default=SUMMARY_FILLER), 'good': [_clean(g, 1, 300) for g in (raw.get('good') or [])[:3] if isinstance(g, str) and g],
-                    'fixes': _fixes(raw.get('fixes'), valid),
+            fixes = _fixes(raw.get('fixes'), valid)
+            # 说得好的句子 is never one corrected, in its turn or in this summary (the same sentence came up in both lists)
+            # a one-word fix (in → on, a → an) is not looked for in the others: it would take out every sentence with that word
+            wrong = [w for w in fixed + [f['from'] for f in fixes] if len(_words(w)) >= 2]
+            good = [_clean(g, 1, 300) for g in (raw.get('good') or []) if isinstance(g, str) and g.strip()]
+            bad = lambda g: any(quotes(w, g) for w in wrong) or any(_words(g) == _words(t) or quotes(g, t) for t in fixed_lines)
+            return {'summary': _clean(raw.get('summary'), 1, 500, default=SUMMARY_FILLER), 'good': [g for g in good if not bad(g)][:3],
+                    'fixes': fixes,
                     'expressions': [{'text': _clean(e.get('text'), 1, 120), 'meaning': _clean(e.get('meaning') or '', 0, 120)}
                                     for e in (raw.get('expressions') or [])[:4] if isinstance(e, dict) and e.get('text')],
                     'score': mnum(raw.get('score'), 0.0, 1.0, 'score_nan'), **rnd,
@@ -203,6 +284,8 @@ def dialog(c, uid, data):
         corr = {'original': _clean(corr.get('original') or '', 0, 300), 'better': _clean(corr.get('better'), 1, 300), 'why': _clean(corr.get('why') or '', 0, 300)} \
             if isinstance(corr, dict) and corr.get('better') else None
         heard = mheard(raw.get('heard'), 500) if audio else text
+        if corr and not quotes(corr['original'], heard) and any(quotes(corr['original'], t) for t in said):
+            corr = None  # a line said earlier corrected again, instead of the one just said (the round's turns are its own)
         out = {'heard': heard, 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), 'correction': corr, 'hint': _clean(raw.get('hint') or '', 0, 200)}
         if sc:
             out['pace'] = SC.pace(heard, bool(corr))
@@ -211,20 +294,208 @@ def dialog(c, uid, data):
         return out
 
     spec = {'pack': p['id'], 'turns': len(hist), 'text': text, 'end': end, 'audio': bool(audio), 'last': hist[-1]['text'] if hist else '',
-            **({'mode': sc['mode']} if sc else {})}
-    result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', spec, system, user, convert, audio)
-    if status == 200 and not hist:
-        c.execute('INSERT OR IGNORE INTO next_dialog_openers VALUES(?,?,?,?)', (opener_key, level, json.dumps(result['result'], ensure_ascii=False), time.time()))
+            **({'mode': sc['mode']} if sc else {}), **({'zh': True} if zh else {})}
+    turn = None
+    if (sc or hist) and not end and __import__('ai_stream').named():  # a material's dialogue streams too, from its first answer on (the opening stays whole)
+        # 口语提速: the page reads the turn as it is written (ai_stream.DialogTransport): what was heard, each sentence of
+        # the reply, and each sentence's voice, made the moment the sentence is whole; the result last, as without it.
+        def fill(heard, reply):
+            """The answer once a sentence was said but no later try gave a whole one: the reply said, the rest as empty."""
+            if not hist:
+                return {'scene': f"你是{sc['me']}。" if not ai_lang.en() else '', 'role': SC.ROLES_EN.get(sc['ai'], sc['ai']) if ai_lang.en() else sc['ai'],
+                        'reply': reply, **rnd}
+            h = heard if audio else text
+            return {'heard': h, 'reply': reply, 'correction': None, 'hint': '', **({'pace': SC.pace(h, False), 'say': ''} if sc else {})}
+        turn = _Turn(uid, voice, bool(audio), fill)
+        convert = turn.convert(convert)
+    result, status = _ai(c, uid, data, 'next-dialog', p['id'], 'speaking', spec, system, user, convert, audio,
+                         **({'wrap': turn.invoke} if turn else {}))  # evals patch _ai with the older signature
+    if turn:
+        turn.wait()  # the sentences' voices before the result, which is the last event
+    if status == 200 and not hist and not (turn and turn.filled):
+        c.execute('INSERT OR IGNORE INTO next_dialog_openers VALUES(?,?,?,?)', (opener_key, ai_lang.key(level), json.dumps(result['result'], ensure_ascii=False), time.time()))
         c.commit()
     if status == 200 and end and not result.get('replayed'):
         r = result['result']
         sk.log(c, uid, 'speaking', 'dialog', r['score'], nx.cefr(p), p['id'], commit=False)
-        sk.mistakes_from_changes(c, uid, r['fixes'], '', 'speaking', p['id'])
+        sk.mistakes_from_changes(c, uid, r['fixes'], '', 'speaking', p['id'], request_id=str(result.get('request_id') or data.get('request_id', '')), kind='dialog')
     if status == 200 and not end:
-        _say_soon(uid, result['result'].get('reply'), voice)
+        if not (turn and turn.sent):  # a streamed turn's voice is made sentence by sentence (_Turn.say)
+            _say_soon(uid, result['result'].get('reply'), voice)
         if sc:
             result = {**result, 'result': {**result['result'], 'voice': voice}}
     return result, status
+
+
+# ---------- 口语提速: a turn streamed to the page (2026-12-09) ----------
+
+_ABBR = re.compile(r'(?:\b(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|Prof|vs|etc|approx)|\b[A-Za-z]\.[A-Za-z]|\b[A-Z])$')
+
+
+def sentences(text, whole=False):
+    """The reply's sentences that are complete so far: cut after . ? ! (and a closing quote) followed by a space, not after
+    Mr. / e.g. / a.m. / an initial or an ellipsis; numbers (3.5) have no space after the point. whole: the reply is
+    written to its end, so what is left is the last sentence."""
+    out, start = [], 0
+    for m in re.finditer(r'[.?!]+["\'\u2019\u201d)\]]*(?=\s)', text):
+        mark = m.group().rstrip('"\'\u2019\u201d)]')
+        if mark == '.' and _ABBR.search(text[start:m.start()]) or set(mark) == {'.'} and len(mark) > 1:
+            continue
+        piece = text[start:m.end()].strip()
+        if re.search(r'[A-Za-z]', piece):
+            out.append(piece); start = m.end()
+    rest = text[start:].strip()
+    if whole and re.search(r'[A-Za-z0-9]', rest):
+        out.append(rest)
+    return out
+
+
+def field(raw, key):
+    """(value so far, whether it is closed) of a top-level string the model is writing, e.g. "reply"; (None, False) before."""
+    m = re.search(r'"' + key + r'"\s*:\s*"', raw)
+    if not m:
+        return None, False
+    i = start = m.end()
+    cut = None  # where the text written so far ends whole (before a half-written escape)
+    while i < len(raw):
+        if raw[i] == '\\':
+            step = 6 if raw[i + 1:i + 2] == 'u' else 2
+            if i + step > len(raw):
+                cut = i
+                break
+            if step == 6 and re.fullmatch(r'[dD][89abAB][0-9a-fA-F]{2}', raw[i + 2:i + 6]) and i + 12 > len(raw):
+                cut = i  # the first half of a pair (an emoji): wait for the second
+                break
+            i += step
+            continue
+        if raw[i] == '"':
+            return _decode(raw[start:i]), True
+        i += 1
+    return _decode(raw[start:cut if cut is not None else len(raw)]), False
+
+
+def _decode(seg):
+    """A JSON string's inside as text; a pair of \\u escapes (an emoji) is one character, a lone half is dropped."""
+    try:
+        text = json.loads('"' + seg + '"')
+    except ValueError:
+        text = re.sub(r'\\(?:u[0-9a-fA-F]{0,4}|.)?', '', seg)
+    return text.encode('utf-16', 'surrogatepass').decode('utf-16', 'ignore')
+
+
+class _Turn:
+    """One 情景对话 turn streamed to the page. raw() sees the model's answer as it grows (ai_stream.watch): the heard
+    sentence goes out once whole, each reply sentence once whole, with its voice started at once (tts_service.start,
+    the same file and address /api/next/tts gives; an audio event when made). Once a sentence was sent, the reply is
+    that one: a later try (run_job's shape retry, request_model's other service) only fills heard / correction / hint,
+    and when none does, fill() gives them empty, as an answer without them has."""
+    WAIT = 4  # seconds the result waits for the sentences' voices still being made (the page asks /api/next/tts past that)
+
+    def __init__(self, uid, voice, audio, fill):
+        import ai_stream
+        self.send = getattr(ai_stream.LOCAL, 'callback', None)  # the transport's write, kept for the voice threads
+        self.uid, self.voice, self.audio, self.fill = uid, voice, audio, fill
+        self.sent, self.threads, self.prev, self.heard = [], [], '', ''
+        self.locked = self.heard_sent = self.filled = self.broke = False
+        self.tries = 0
+
+    def emit(self, name, data):
+        if self.send:
+            self.send({'event': name, 'data': data})
+
+    def reply(self):
+        return ' '.join(self.sent)
+
+    def raw(self, raw):
+        if not isinstance(raw, str):
+            return
+        if not raw.startswith(self.prev):  # another try began (the service changed, or asked again)
+            self.locked = self.locked or bool(self.sent)
+        self.prev = raw
+        heard, closed = field(raw, 'heard')
+        if self.audio and closed and heard.strip():
+            self.heard = ' '.join(heard.split())[:500]
+            if not self.heard_sent:
+                self.heard_sent = True; self.emit('heard', {'text': self.heard})
+        if self.locked:
+            return
+        reply, closed = field(raw, 'reply')
+        if reply is None:
+            return
+        for i, s in enumerate(sentences(reply, closed)):
+            if i >= len(self.sent):
+                self.sent.append(s)
+                self.emit('sentence', {'i': i, 'text': s})
+                self.say(i, s)
+        if closed and self.sent:
+            self.locked = True  # the reply is written: nothing more to say
+
+    def say(self, i, text):
+        ts = __import__('tts_service')
+        try:
+            if not ts.enabled() or self.voice not in ts.VOICES:
+                return
+            name = ts.name_of(text, self.voice)
+            if ts.file(self.voice, name):
+                self.emit('audio', {'i': i, 'url': ts.url(self.voice, name)}); return
+            t = ts.start(self.uid, text, self.voice, done=lambda u, i=i: self.emit('audio', {'i': i, 'url': u}))
+            if t:
+                self.threads.append(t)
+        except Exception:  # the page asks /api/next/tts itself
+            pass
+
+    def _whole(self):
+        return json.dumps({'heard': self.heard, 'reply': self.reply()}, ensure_ascii=False), 'stop'
+
+    def invoke(self, inner):
+        def call():
+            import ai_stream
+            from lab_service import parse
+            self.tries += 1
+            try:
+                with ai_stream.watch(self.raw):
+                    reply, reason = inner()
+            except Exception:
+                if not self.sent:
+                    raise
+                self.locked = self.broke = True
+                return self._whole()  # the service broke after the reply began: the reply said stands, the rest filled
+            self.raw(reply)  # an answer that was not streamed: its sentences now
+            self.locked = self.locked or bool(self.sent)
+            self.prev = ''
+            if self.sent and self.tries >= 3:
+                try:
+                    parse(reply)
+                    if reason not in ('length', 'max_tokens', 'content_filter'):
+                        return reply, reason
+                except ValueError:
+                    pass
+                return self._whole()
+            return reply, reason
+        return call
+
+    def convert(self, convert):
+        from lab_service import Shape
+        def call(raw):
+            if self.broke:  # no new try for what the service did not write: the reply said, the rest as empty
+                self.filled = True
+                return self.fill(self.heard, self.reply())
+            if self.sent and isinstance(raw, dict):
+                raw = {**raw, 'reply': self.reply()}
+            try:
+                return convert(raw)
+            except ValueError as exc:
+                if self.sent and (self.tries >= 3 or not isinstance(exc, Shape)):
+                    self.filled = True
+                    return self.fill(self.heard, self.reply())
+                raise
+        return call
+
+    def wait(self):
+        __import__('ai_stream').release()  # the model is done: the learner's next AI request need not queue behind the voices
+        end = time.monotonic() + self.WAIT
+        for t in self.threads:
+            t.join(max(0, end - time.monotonic()))
 
 
 def _say_soon(uid, text, voice):
@@ -252,10 +523,10 @@ def essay(c, uid, data):
               '指出最重要的修改（最多 6 条），把两句改得更好，再写一段同主题的示范段落（不超过 120 词）。不要编造学习者没写的内容。只输出 JSON。'
               '\n可用语法节点：' + nx._node_list(c) +
               '\n\n输出 JSON：{"scores":{"content":1-5,"organization":1-5,"accuracy":1-5,"range":1-5},"level":"A2|B1|B2|C1（这篇体现的水平）",'
-              '"comment":"两三句中文总评，先说优点","paragraphs":[{"para":1,"note":"这一段的中文点评"}],"fixes":[' + FIX + '],'
-              '"better":[{"from":"原句","to":"更好的写法","why":"中文"}],"model":"示范段落（英文）"}'
-              '\n\n' + LEVEL_NOTE.get(level, '') +
-              ('学习者在备考，评语可以联系考试写作的评分要求，但不要给出任何官方分数。' if goal == 'exam' else ''))
+              '"comment":"两三句' + ai_lang.word() + '总评，先说优点","paragraphs":[{"para":1,"note":"这一段的' + ai_lang.word() + '点评"}],"fixes":[' + fix() + '],'
+              '"better":[{"from":"原句","to":"更好的写法","why":"' + ai_lang.word() + '"}],"model":"示范段落（英文）"}'
+              '\n\n' + ai_lang.note(level, LEVEL_NOTE.get(level, '')) +
+              ('学习者在备考，评语可以联系考试写作的评分要求，但不要给出任何官方分数。' if goal == 'exam' else '') + ai_lang.tail())
     user = '写作任务：' + task + '\n\n学习者的短文：\n' + text
 
     def convert(raw):
@@ -271,11 +542,14 @@ def essay(c, uid, data):
     result, status = _ai(c, uid, data, 'next-essay', p['id'], 'writing', {'pack': p['id'], 'text': text}, system, user, convert)
     if status == 200:
         r = result['result']
-        r['score'] = round(sum(r['scores'].values()) / 20, 2)
+        r['score'] = essay_score(r)
     if status == 200 and not result.get('replayed'):
         r = result['result']
         sk.log(c, uid, 'writing', 'essay', r['score'], r['level'] or nx.cefr(p), p['id'], commit=False)
-        sk.mistakes_from_changes(c, uid, r['fixes'], text[:600], 'writing', p['id'], limit=4)
+        rid = str(result.get('request_id') or data.get('request_id', ''))
+        __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'essay', rid, data.get('assisted'), source=p.get('body', ''))
+        __import__('history_service').keep_answer(c, uid, rid, text)  # 练习记录 「你写的」
+        sk.mistakes_from_changes(c, uid, r['fixes'], text[:600], 'writing', p['id'], limit=4, request_id=rid, kind='essay', assisted=data.get('assisted'))
     return result, status
 
 
@@ -293,6 +567,9 @@ def translate_source(c, uid, data):
     p, level = _material(c, uid, data)
     if not p:
         return {'error': '材料不存在'}, 404
+    refused = __import__('privacy_service').own_text_refused(c, uid, nx._pack_row(c, uid, p['id']))  # their own article
+    if refused:
+        return refused
     en = _sentence(p, data.get('i'))
     if not en or len(nx.WORD.findall(en)) < 5:
         return {'error': '这一句太短，换一句吧'}, 400
@@ -331,9 +608,9 @@ def translate(c, uid, data):
     system = ('你是翻译老师。评价学习者的译文：意思是否准确完整、表达是否自然。参考译文只是一种说法，'
               '意思对、表达自然的不同译法也算对。只输出 JSON。'
               '\n可用语法节点：' + nx._node_list(c) +
-              '\n\n输出 JSON：{"score":0.0到1.0,"accuracy":"中文：意思准确吗，漏译或误译了什么",'
-              '"fluency":"中文：表达是否自然","fixes":[' + FIX + '],"reference":"一个自然的译法（和学习者的译文同一种语言）"}'
-              '\n\n' + LEVEL_NOTE.get(level, ''))
+              '\n\n输出 JSON：{"score":0.0到1.0,"accuracy":"' + ai_lang.word() + '：意思准确吗，漏译或误译了什么",'
+              '"fluency":"' + ai_lang.word() + '：表达是否自然","fixes":[' + fix() + '],"reference":"一个自然的译法（和学习者的译文同一种语言）"}'
+              '\n\n' + ai_lang.note(level, LEVEL_NOTE.get(level, '')) + ai_lang.tail())
     user = task + ('\n\nreference 写一个自然的英文译法。' if direction == 'zh2en' else '\n\nreference 写一个自然的中文译法。')
 
     def convert(raw):
@@ -348,7 +625,10 @@ def translate(c, uid, data):
     if status == 200 and not result.get('replayed'):
         r = result['result']
         sk.log(c, uid, 'translation', 'translate', r['score'], nx.cefr(p), p['id'], commit=False)
-        sk.mistakes_from_changes(c, uid, r['fixes'], text, 'translation', p['id'], limit=2)
+        rid = str(result.get('request_id') or data.get('request_id', ''))
+        __import__('progress_service').note_evidence(c, uid, text, r['fixes'], 'translate', rid, data.get('assisted'), source=p.get('body', ''))
+        __import__('history_service').keep_answer(c, uid, rid, text)  # 练习记录 「你写的」: the learner's translation
+        sk.mistakes_from_changes(c, uid, r['fixes'], text, 'translation', p['id'], limit=2, request_id=rid, kind='translate', assisted=data.get('assisted'))
     return result, status
 
 
@@ -357,7 +637,155 @@ def translate(c, uid, data):
 # Who may judge one word well enough to file a mistake: Gemini (the main service) for now; a dedicated pronunciation
 # scorer joins when 语流 12 connects one. A verdict from another model (Qwen-Omni, since the owner moved 跟读 and 发音 off
 # Gemini on 2026-11-25: 「延迟太高了」) is a reference only: counted as practice, never a mistake, said to be maybe wrong.
-SAY_TRUSTED = ('main',)
+SAY_TRUSTED = ('main', 'asr')
+
+
+def say_counts():
+    """FLOW_SAY_COUNTS=on: Qwen-Omni's written-down word (service 'word') counts like a trusted verdict, two misses in a row
+    make the card. Off by default (2026-11-25, the owner: 「先只作参考」): shown, never a mistake, while a week of anonymous
+    verdicts (say_judgements) is spot-checked with the team's own recordings."""
+    return os.getenv('FLOW_SAY_COUNTS', '').strip().lower() in ('on', '1', 'yes', 'true')
+
+
+def say_trusted():
+    return SAY_TRUSTED + (('word',) if say_counts() else ())
+
+
+def say_judge():
+    """How 发音 hears one word, before say_verdict decides: 'omni' = Qwen-Omni writes down the word it hears, told nothing
+    (chat_service.hear_word; the default once the main model is off, 2026-11-25 the owner: 「不用 qwen3-asr，先用 Omni」);
+    'asr' = FLOW_SAY_JUDGE=asr, 百炼's speech recognition told the word and its pair word (qwen3-asr: no filing, not for
+    learners); '' = the old prompt, its verdict on Omni a reference only (FLOW_SAY_JUDGE=model, or the main model on)."""
+    import chat_service
+    v = os.getenv('FLOW_SAY_JUDGE', '').strip().lower()
+    if v == 'asr':
+        return 'asr' if chat_service.asr_model() else ''
+    if v == 'model':
+        return ''
+    if v == 'omni' or not chat_service.main_on():
+        return 'omni' if chat_service.word_model() else ''
+    return ''
+
+
+def say_by_asr():
+    return say_judge() == 'asr'
+
+
+FULL_VOWELS = set('aeiouyæɑɒɔɛɪʊʌɜɚɝ')  # every vowel but the weak ə
+
+
+def sounds_of(word):
+    """How the dictionary says exactly this word (no base form: "rights" is not looked up as "right"), ready to compare:
+    stress marks, notes like "(for v.)", optional sounds like "(ə)" and spaces dropped, ɛ written e. Length marks stay:
+    the dictionary writes a few short vowels the old way ([bin] for bin, [nil] for nil), and without the marks bean and
+    bin, kneel and nil would sound alike. Weak forms ([ðə] for there) and fragments ([en-]) are left out when the word
+    also has a full form."""
+    ph = (nx.dictionary().get(word) or {}).get('phonetic') or ''
+    ph = re.sub(r'\([^)]*\)|\b(?:strong|weak) form\b', '', ph)
+    forms = set()
+    for v in re.split(r'[;；,，/]', ph):
+        v = re.sub(r"[ˈˌ'\s\[\]]", '', v.replace('ɛ', 'e').replace('ɡ', 'g'))
+        if v and '-' not in v:
+            forms.add(v)
+    return {v for v in forms if set(v) & FULL_VOWELS} or forms
+
+
+def same_sound(a, b):
+    """Two different words the dictionary says alike (their / there, right / write, too / two)."""
+    return a != b and bool(sounds_of(a) & sounds_of(b))
+
+
+def say_verdict(target, partner, heard):
+    """What the recogniser wrote down -> the answer say() reads. The target counts only as a whole word (hat is not
+    in "that"). Wrong when it heard the pair word and not the target, or, for a word without a pair, another real word
+    (it heard as "sit"); nothing heard is a reference. A third word next to a pair (语流 B3, 2026-11-25) is right only
+    when it sounds nearer the target (thing for think); nearer the pair word, or unclear, it is wrong but a reference.
+    One word alone is often written as another that sounds the same (their as there, 语流 09): a word the dictionary
+    says like the target is right, one it says like the pair word is the pair word."""
+    import difflib, sounds
+    t, p = target.lower().strip(), (partner or '').lower().strip()
+    words = re.findall(r"[a-z']+", (heard or '').lower())
+    said = ' '.join(words)
+    one = words[0] if len(words) == 1 else ''
+    tip = sounds.tip_of(t)
+    if not words:
+        return {'heard': '', 'ok': True, 'note': '这次没听清读的是什么，可以再读一遍', 'tip': '', 'unclear': True, 'reason': 'unclear'}
+    hit = re.search(r"(?<![a-z'])" + re.escape(t) + r"(?![a-z'])", said)
+    if p and p in words and not hit:
+        return {'heard': said, 'ok': False, 'note': f'听起来像 {p}，不像 {t}', 'tip': tip, 'reason': 'pair'}
+    if hit:
+        return {'heard': said, 'ok': True, 'note': f'听起来是 {t}', 'tip': '', 'reason': 'target'}
+    if one and same_sound(t, one):
+        return {'heard': said, 'ok': True, 'note': f'听起来是 {t}（和 {one} 同音）', 'tip': '', 'reason': 'same'}
+    if p and one and same_sound(p, one):  # the pair word, written as one that sounds like it (right as write)
+        return {'heard': said, 'ok': False, 'note': f'听起来像 {p}（和 {one} 同音），不像 {t}', 'tip': tip, 'reason': 'pair_same'}
+    if p:  # neither the target nor its pair (语流 B3, 2026-11-25: zinc heard for think must not read as right)
+        w, side, how = _third(words, t, p)
+        if side == 'target' and how != 'tie' and _spelling(w, t) >= 0.6:
+            return {'heard': said, 'ok': True, 'note': f'听起来像 {said}，接近 {t}', 'tip': '', 'reason': 'third_ok'}
+        if side == 'pair' and _near(w, p):  # a reference only: never one of the two misses
+            note = f'听起来像 {said}，更接近 {p}，不像 {t}' if how == 'sound' else f'听起来像 {said}，不像 {t}'
+            return {'heard': said, 'ok': False, 'note': note, 'tip': tip, 'reason': 'third_near_pair', 'reference': True}
+        return {'heard': said, 'ok': False, 'note': f'没听出 {t}，听着像 {said}，可以再读一遍', 'tip': '', 'reason': 'third_unclear', 'reference': True}
+    other = len(words) == 1 and words[0] != t and nx.lookup(words[0])
+    if not other and difflib.SequenceMatcher(None, t, words[0]).ratio() >= 0.6:  # a spelling slip of the recogniser
+        return {'heard': said, 'ok': True, 'note': f'听起来接近 {t}', 'tip': '', 'reason': 'near'}
+    return {'heard': said, 'ok': False, 'note': f'听起来像 {said}', 'tip': tip, 'reason': 'other'}
+
+
+def _spelling(a, b):
+    import difflib
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
+def _edits(a, b):
+    """Levenshtein distance between two pronunciations as the dictionary writes them (one sound mark, one step)."""
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (x != y))
+    return row[-1]
+
+
+SOUND = re.compile(r'tʃ|dʒ|eɪ|aɪ|ɔɪ|aʊ|əʊ|oʊ|ɪə|eə|ʊə|[^ː]ː?')  # one sound each: affricates, diphthongs, long vowels
+
+
+def _sounds(form):
+    return SOUND.findall(form)
+
+
+def _sound_edits(a, b):
+    """Fewest sound changes between two words' dictionary pronunciations, sound by sound (ʃeɪp is three sounds, one
+    from ʃɪp and one from ʃiːp), or None when either has none."""
+    sa, sb = sounds_of(a), sounds_of(b)
+    return min(_edits(_sounds(x), _sounds(y)) for x in sa for y in sb) if sa and sb else None
+
+
+def _closer(w, t, p):
+    """Which of target t and pair word p a third word w is closer to: ('target' | 'pair' | '', how it was told:
+    'sound' or 'spelling'). The pronunciations first; the spelling only when they tie or the dictionary has none."""
+    dt, dp = _sound_edits(w, t), _sound_edits(w, p)
+    if dt is not None and dp is not None and dt != dp:
+        return ('target' if dt < dp else 'pair'), 'sound'
+    a, b = _spelling(w, t), _spelling(w, p)
+    return ('' if a == b else 'target' if a > b else 'pair'), ('tie' if dt is not None and dp is not None else 'spelling')
+
+
+def _near(w, x):
+    """w is near x: one sound apart (two for a long word), or spelt much alike; banana is near neither think nor sink."""
+    d = _sound_edits(w, x)
+    if d is not None and d <= max(1, min(len(_sounds(f)) for f in sounds_of(x)) // 3):
+        return True
+    return _spelling(w, x) >= 0.6
+
+
+def _third(words, t, p):
+    """The heard word nearest either of the two (one word, or the likeliest of several), the side it leans to and how
+    that was told (a tie in the pronunciations never makes it right: shape is one sound from both ship and sheep)."""
+    w = max(words, key=lambda x: max(_spelling(x, t), _spelling(x, p)))
+    side, how = _closer(w, t, p)
+    return w, side, how
 
 
 def say(c, uid, data):
@@ -372,23 +800,48 @@ def say(c, uid, data):
     if not focus and not (nx.WORD.fullmatch(target) and nx.lookup(target)):
         return {'error': '只能练发音入门里的词，或词典里的单词'}, 400
     raw_audio = validate_audio(data.get('audio'))
+    started = {}  # the local score (the 内测版): started with the judge's call, after run_job's checks, once
     system = ('你是英语语音老师，正在听中国学习者读一个英文词。先写出你实际听到的发音像哪个词；再判断目标音发得对不对。'
               '标准是"母语者能不能听成目标词"，不是完美口音：口音、音色、录音质量都不算错；'
-              '只有目标音明显读成了别的音（比如读成了对比词）才判为 false，拿不准时判 true。不要打分。只输出 JSON。')
+              '只有目标音明显读成了别的音（比如读成了对比词）才判为 false，拿不准时判 true。不要打分。只输出 JSON。' + ai_lang.tail())
     user = (f'目标词：{target}' + (f'\n要练的音：{focus}' if focus else '') + (f'\n最容易读成：{partner}（要分清的对比词）' if partner else '') +
-            '\n\n输出 JSON：{"heard":"听起来像哪个英文词","ok":true或false,"note":"中文：哪里对、哪里不对","tip":"中文：舌位、口型或气流怎么调整"}')
+            '\n\n输出 JSON：{"heard":"听起来像哪个英文词","ok":true或false,"note":"' + ai_lang.word() + '：哪里对、哪里不对","tip":"' + ai_lang.word() + '：舌位、口型或气流怎么调整"}')
 
     def convert(raw):
         if not isinstance(raw, dict):
             raise Shape('json_shape')
         by = getattr(ai_routes.CTX, 'last_service', None)  # the call whose answer this is (same thread, just recorded)
-        return {'heard': _clean(raw.get('heard') or '', 0, 80), 'ok': mbool(raw.get('ok'), 'ok_missing'), 'note': _clean(raw.get('note') or '', 0, 300),
-                'tip': _clean(raw.get('tip') or '', 0, 300), 'tentative': by is not None and by not in SAY_TRUSTED}
+        out = {'heard': _clean(raw.get('heard') or '', 0, 80), 'ok': mbool(raw.get('ok'), 'ok_missing'), 'note': _clean(raw.get('note') or '', 0, 300),
+               'tip': _clean(raw.get('tip') or '', 0, 300), 'tentative': (by is not None and by not in say_trusted()) or raw.get('unclear') is True or raw.get('reference') is True,
+               'reason': raw.get('reason') if raw.get('reason') in SAY_REASONS else '',
+               'text': target}  # kept with the result: 练习记录 shows which word (the word practised, not the learner's)
+        loc = nx.local_summary(started['get']()) if started.get('get') else None
+        if loc:  # the local model's view of the word, kept; when it and the AI disagree the verdict is not a sure one
+            out['local'] = loc
+            out['ai_sure'] = not out['tentative']  # for say_judgements: the AI judge's own certainty, not ours
+            if out['ok'] != (not loc['bad']):
+                out['tentative'] = True
+        return out
 
     import hashlib, ai_routes
     ai_routes.CTX.last_service = None
-    result, status = _ai(c, uid, data, 'next-say', 'sounds', 'speaking', {'text': target, 'audio_sha256': hashlib.sha256(raw_audio).hexdigest()},
-                         system, user, convert, data.get('audio'))
+    spec = {'text': target, 'audio_sha256': hashlib.sha256(raw_audio).hexdigest()}
+    judge = say_judge()
+    if judge:
+        import chat_service
+        from lab_service import run_job
+
+        def invoke():
+            if 'get' not in started:
+                started['get'] = nx.local_pron(raw_audio, target)
+            if judge == 'asr':
+                heard = chat_service.transcribe(data.get('audio'), [target, partner])
+            else:
+                heard = chat_service.hear_word(data.get('audio'))
+            return json.dumps(say_verdict(target, partner, heard), ensure_ascii=False), 'stop'
+        result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-say', 'sounds', 'speaking', spec, invoke, convert, mark_replay=True)
+    else:
+        result, status = _ai(c, uid, data, 'next-say', 'sounds', 'speaking', spec, system, user, convert, data.get('audio'))
     if status == 200 and not result.get('replayed'):
         r = result['result']
         key = 'say:' + target.lower()[:60]
@@ -400,7 +853,11 @@ def say(c, uid, data):
         sk.log(c, uid, 'pronunciation', 'say', 0.5 if r.get('tentative') else 1.0 if r['ok'] else 0.0, pack=key, commit=False)
         r['confirmed'] = not r.get('tentative') and not r['ok'] and last is not None and last['score'] == 0
         if r['confirmed']:
-            sk.add_mistake(c, uid, 'sound', target, 'sound:' + target.lower(), r['tip'] or r['note'], '', 'pronunciation', extra={'focus': focus}, commit=False)
+            # ai_note: the model wrote the tip (the local judge's comes from the fixed sound tips)
+            sk.add_mistake(c, uid, 'sound', target, 'sound:' + target.lower(), r['tip'] or r['note'], '', 'pronunciation',
+                           extra={'focus': focus, **({} if judge else {'ai_note': 1})}, commit=False)
+        if judge and r.get('reason'):
+            log_say(c, target, partner, judge, r['reason'], r['ok'], r.get('ai_sure', not r.get('tentative')))
         c.commit()
     return result, status
 
@@ -410,7 +867,53 @@ def say(c, uid, data):
 AI_PATHS = ('/api/next/retell', '/api/next/dialog', '/api/next/essay', '/api/next/translate/source', '/api/next/translate', '/api/next/say')
 
 
+SAY_REASONS = ('unclear', 'target', 'pair', 'same', 'pair_same', 'third_ok', 'third_near_pair', 'third_unclear', 'near', 'other')  # say_verdict's ways to decide
+SAY_KEEP_DAYS = 14
+
+
+def log_say(c, word, partner, judge, reason, ok, counted):
+    """One 发音 verdict for the spot-check (2026-11-25, the owner: 「先只作参考」, a week of verdicts before deciding whether
+    they count): the practice word and its pair word, the judge, say_verdict's reason code, the verdict, whether it
+    counted. No account, no recording, nothing the learner said, and only the day (Beijing time), not the moment: a
+    moment and a word could be matched to a learner's own practice record. Older than SAY_KEEP_DAYS days: deleted on
+    every write and read here, and once a day by prune_say (ai_routes.tick), so they go even when nobody practises."""
+    c.execute('INSERT INTO say_judgements(day, word, partner, judge, reason, ok, counted) VALUES(?,?,?,?,?,?,?)',
+              (_say_day(), word.lower()[:60], (partner or '').lower()[:60], judge, reason, int(bool(ok)), int(bool(counted))))
+    prune_say(c, commit=False)
+
+
+def _say_day(days_ago=0, now=None):
+    import datetime
+    t = datetime.datetime.fromtimestamp((now or time.time()) - days_ago * 86400, datetime.timezone(datetime.timedelta(hours=8)))
+    return t.strftime('%Y-%m-%d')
+
+
+def prune_say(c, now=None, commit=True):
+    """Verdict rows older than SAY_KEEP_DAYS days go (the privacy chapter: 保留 14 天)."""
+    try:
+        c.execute('DELETE FROM say_judgements WHERE day<?', (_say_day(SAY_KEEP_DAYS, now),))
+        if commit:
+            c.commit()
+    except Exception:  # noqa: BLE001 - a database without the table yet
+        pass
+
+
+def say_summary(c, days=7):
+    """The spot-check's starting point: verdicts per judge and reason code, and the words most often judged wrong (to
+    read again with the team's own recordings, never the learners')."""
+    prune_say(c)
+    since = _say_day(days - 1)
+    by = [dict(judge=j, reason=r, ok=bool(o), n=n) for j, r, o, n in c.execute(
+        'SELECT judge, reason, ok, COUNT(*) FROM say_judgements WHERE day>=? GROUP BY judge, reason, ok ORDER BY 4 DESC', (since,))]
+    wrong = [dict(word=w, partner=p, n=n) for w, p, n in c.execute(
+        'SELECT word, partner, COUNT(*) FROM say_judgements WHERE day>=? AND ok=0 GROUP BY word, partner ORDER BY 3 DESC LIMIT 30', (since,))]
+    return {'days': days, 'by_reason': by, 'wrong_words': wrong}
+
+
 def schema(c):
+    c.execute('CREATE TABLE IF NOT EXISTS say_judgements(id INTEGER PRIMARY KEY, day TEXT NOT NULL, word TEXT NOT NULL, '
+              "partner TEXT NOT NULL DEFAULT '', judge TEXT NOT NULL, reason TEXT NOT NULL, ok INTEGER NOT NULL, counted INTEGER NOT NULL)")
+    c.execute('CREATE INDEX IF NOT EXISTS say_judgements_day ON say_judgements(day)')
     c.execute('CREATE TABLE IF NOT EXISTS next_translations(pack TEXT NOT NULL, sentence TEXT NOT NULL, zh TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(pack, sentence))')
     c.execute('CREATE TABLE IF NOT EXISTS next_dialog_openers(pack TEXT NOT NULL, level TEXT NOT NULL, result TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(pack, level))')
     c.commit()

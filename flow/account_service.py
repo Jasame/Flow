@@ -35,6 +35,8 @@ def schema(c):
  if 'disabled' not in cols:c.execute('ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0')
  __import__('privacy_service').schema(c)  # 年龄段, a guardian's agreement under 14
  __import__('teacher_service').schema(c)  # 老师账号 (users.role) and the one-use 老师注册链接
+ __import__('beta_invites').schema(c)  # 内测版邀请码 (FLOW_SIGNUP_INVITE_ONLY)
+ __import__('beta_tools').schema(c)  # 内测版的测试账号
  c.executescript('''CREATE UNIQUE INDEX IF NOT EXISTS verified_email ON users(email) WHERE email IS NOT NULL;
  CREATE TABLE IF NOT EXISTS recovery_tokens(digest TEXT PRIMARY KEY,user_id INTEGER REFERENCES users(id),email TEXT,purpose TEXT,expires REAL,used INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS mail_limits(key TEXT PRIMARY KEY,last REAL);
@@ -105,8 +107,8 @@ def issue(c,uid,email,purpose):
  url=origin+'/#reset='+token if purpose=='reset' else None
  # The text stays as it was (the link or the token on the line after the first); the HTML is the shared layout.
  text=(('请在 30 分钟内打开此链接设置新密码：\n'+url) if url else '请在 Flow 账号设置中输入以下验证令牌（30 分钟内有效）：\n'+token)+'\n\n如非本人操作，请忽略。'
- page=__import__('mail_layout').message(['请在 30 分钟内打开下面的链接设置新密码。','如果不是你本人操作，忽略这封邮件即可。'],button=('设置新密码',url))[1] if url else \
-  __import__('mail_layout').message(['请在语流的账号设置里输入下面这串验证令牌，30 分钟内有效。',token,'如果不是你本人操作，忽略这封邮件即可。'])[1]
+ page=__import__('mail_layout').message(['请在三十分钟内打开下面的链接设置新密码。','如果不是你本人操作，忽略这封邮件即可。'],title='设置新密码',button=('设置新密码',url))[1] if url else \
+  __import__('mail_layout').message(['请在语流的账号设置里输入下面这串验证令牌，三十分钟内有效。',token,'如果不是你本人操作，忽略这封邮件即可。'],title='邮箱验证')[1]
  channel=None
  try:channel=mail(email,'Flow 密码找回' if purpose=='reset' else 'Flow 邮箱验证',text,html=page,prefer='fallback' if again else None);state='sent'
  except Exception:
@@ -190,8 +192,8 @@ def private(c,u,path,data,verify):
   if not configured():return {'error':'管理员尚未配置邮件服务'},503
   email=str(data.get('email','')).strip().lower()
   if len(email)>254 or not re.fullmatch(r'[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+',email):return {'error':'邮箱格式不正确'},400
-  stored=c.execute('SELECT password FROM users WHERE id=?',(u['id'],)).fetchone()[0]
-  if not verify(str(data.get('password','')),stored):return {'error':'当前密码不正确','field':'password'},400
+  wrong=__import__('auth_service').own_password(c,u['id'],data.get('password'),verify,'当前密码不正确')  # 5 wrong: a pause
+  if wrong:return {'error':wrong,'field':'password'},400
   if c.execute('SELECT 1 FROM users WHERE email=? AND id!=?',(email,u['id'])).fetchone():return {'error':'该邮箱无法绑定'},400
   if data.get('mode')=='code':
    # r19: a 6-digit code, as at sign-up, instead of a long token to copy out of the mail.

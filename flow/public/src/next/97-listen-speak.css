@@ -1,26 +1,26 @@
 /* ---------- 雅思口语练习 (46-ielts.js): entry on the speaking route, Part 1 chat, Part 2 cue card and clock, feedback ---------- */
 .card.ielts-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:14px 16px;text-decoration:none;color:inherit;border-left:3px solid var(--green)}
-.ielts-entry .go{color:var(--muted);font-size:20px}
-.ielts-note{color:var(--amber-fill);margin:0}  /* the darker amber: 5:1 on the page, as small text needs */
+.ielts-entry .go{color:var(--muted);font-size:calc(20px*var(--tz))}
+.ielts-note{color:var(--muted);margin:0}  /* 「AI 估计，练习用，不是官方成绩」: the same words, grey (B7, 2026-11-25), 4.5:1 and more */
 .msg .who{padding:0 6px}
 .msg .better{padding:0 6px}
 .msg .better summary{cursor:pointer;color:var(--green-ink);list-style:none;padding:4px 0;min-height:24px}
 .msg .better summary::-webkit-details-marker{display:none}
 .msg .better summary::before{content:'▸ '}
 .msg .better[open] summary::before{content:'▾ '}
-.msg .better .text{font-family:var(--serif);font-size:15.5px;line-height:1.5;background:var(--paper);border:1px solid var(--green-line);border-radius:10px;padding:8px 12px;margin:4px 0}
-.cue{border:1.5px solid var(--line2);border-radius:var(--r);padding:14px 16px;background:var(--paper);font-family:var(--serif);font-size:16.5px;line-height:1.55;display:grid;gap:4px;overflow-wrap:anywhere}
+.msg .better .text{font-family:var(--serif);font-size:var(--t-body);line-height:1.5;background:var(--paper);border:1px solid var(--green-line);border-radius:10px;padding:8px 12px;margin:4px 0}
+.cue{border:1.5px solid var(--line2);border-radius:var(--r);padding:14px 16px;background:var(--paper);font-family:var(--serif);font-size:calc(16.5px*var(--tz));line-height:1.55;display:grid;gap:4px;overflow-wrap:anywhere}
 .cue{scroll-margin-top:84px}
 .cue ul{margin:0;padding-left:1.2em}
 .cue .small{font-family:var(--sans);color:var(--ink2)}
 .p2-clock{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:10px;align-items:center;padding:12px 14px;border-radius:12px;background:var(--sunk)}
-.p2-clock .lbl{font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.p2-clock b{font-size:24px;font-variant-numeric:tabular-nums;min-width:3.2ch}
+.p2-clock .lbl{font-size:var(--t-sub);font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.p2-clock b{font-size:calc(24px*var(--tz));font-variant-numeric:tabular-nums;min-width:3.2ch}
 .p2-clock .vbar i{transition:width 1s linear}
 .p2-clock.talk{background:var(--red-soft)}
 .p2-clock.talk .vbar i{background:var(--red)}
 .rec-dot{width:10px;height:10px;border-radius:50%;background:var(--red);display:inline-block;animation:pulse 1s ease-in-out infinite}
-#p2Notes,#p2Txt{font-size:16px}
+#p2Notes,#p2Txt{font-size:var(--t-body)}
 .p2-kept{white-space:pre-wrap;overflow-wrap:anywhere}
 .ielts-top{display:grid;gap:8px}
 .ielts-overall{display:flex;align-items:baseline;gap:10px}
@@ -29,15 +29,22 @@
 .ielts-crit .crit{display:grid;gap:3px}
 .ielts-crit .ab{grid-template-columns:5.5em minmax(0,1fr) 3em}
 .ielts-crit .ab .nm{white-space:nowrap}
-.ielts-crit .up{color:var(--green-ink);font-weight:700}
-.ielts-model{font-size:16px;line-height:1.6;margin:0}
+html[lang=en] .ielts-crit .ab{grid-template-columns:7.5em minmax(0,1fr) 3em}  /* 「Pronunciation」 */
+.ielts-crit .up{color:var(--ok-ink);font-weight:700}
+.ielts-model{font-size:var(--t-body);line-height:1.6;margin:0}
 /* a phone held sideways: while speaking, the card stays at the top and the clock at the foot of the screen */
 @media (max-height:500px) and (orientation:landscape){
-  .cue{font-size:15px;line-height:1.4;padding:10px 14px}
+  .cue{font-size:var(--t-body);line-height:1.4;padding:10px 14px}
   .p2-clock.talk{position:sticky;bottom:8px;z-index:2;box-shadow:var(--shadow)}
 }
-/* 口语情景 rounds and pace (46-speak.js): the round's extra requirement, the pace note under an answer, a sentence to use */
-.round-extra{margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--paper);border:1px dashed var(--green-line)}
+/* 口语情景 rounds and pace (46-speak.js): the round's extra requirement (the last task, marked), the pace note under an
+   answer, a sentence to use. On a phone 「开始对话」 stays on screen above the tab bar, however long the brief (B8's audit:
+   on a 375 phone it sat under the tab bar). */
+div.round-extra{margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--paper);border:1px dashed var(--green-line)}  /* in the feedback: met or not */
+.steps-list .round-extra b{color:var(--green-ink)}
+@media (max-width:959px){
+  .dlg-go{position:sticky;bottom:calc(72px + var(--sab));z-index:5;background:var(--bg);padding:10px 0;box-shadow:0 -1px 0 var(--line)}
+}
 .msg .pace{padding:0 6px}
 .say-line{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .say-line b{font-family:var(--serif);font-weight:600;color:var(--ink)}
@@ -49,9 +56,68 @@
 .sv-prep{margin:6px 0 0}
 /* 朗读 (01-audio-offline.js SV, LONG): 「正在准备朗读…」 over the page while a sentence is made; 暂停 / 继续 and ✕ in the
    mini player (✕ keeps where it was); 从头开始 beside 播放全文 and 伴读 once there is a place to go on from */
-.sv-wait{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(136px + var(--sab));z-index:46;background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 14px;font-size:14px;box-shadow:var(--shadow);max-width:calc(100% - 32px);pointer-events:none}
+.sv-wait{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(136px + var(--sab));z-index:46;background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 14px;font-size:var(--t-sub);box-shadow:var(--shadow);max-width:calc(100% - 32px);pointer-events:none}
 .sv-wait[hidden]{display:none}
 .mini-player .toggle{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:99px;background:var(--fill);color:var(--on-fill);font-weight:700;padding:8px 14px;min-height:40px}
 .mini-player .close{background:transparent;color:var(--bg);padding:8px 12px;min-width:40px;justify-content:center;font-weight:600}
 #playRestart,#alongRestart{min-height:40px;padding:0 6px}
-@media (min-width:760px){.sv-wait{bottom:80px}}
+@media (min-width:960px){.sv-wait{bottom:80px}}
+/* the mini player as wide as its content needs (width:max-content, in 70-input-devices.css with the rest of it; up to
+   the screen less the margins): at left:50% its shrink-to-fit width was capped at half the screen, so on a 390-px iPhone the label was cut to 「第 4 / 1…」 and 「暂停」 broke into one character
+   per line (语流 20's screenshot, 2026-11-25). The label gives way (ellipsis), the buttons never wrap */
+.mini-player .lbl{flex:1 1 auto;min-width:0}
+.mini-player .toggle,.mini-player .stop,.mini-player .resume{flex-shrink:0;white-space:nowrap}
+/* 「AI 合成」 in the mini player (aiVoiceNote, 《标识办法》); on a phone narrower than 420 px the sound bars give it their
+   room (暂停 / 继续 says the state already), so 「第 12 / 30 句」 stays whole at 360 px */
+@media (max-width:419px){.mini-player .eq{display:none}}
+/* 精听's bar (MINI docked, the user's pick of 语流 B9's design, 2026-11-25): the same dark pill, 12 px from each side so it
+   keeps its width playing or not, in the same place above the tabs. Idle: ▶ 播放全文 · AI 合成 · 1×; playing: the usual
+   player, with 1× where there is room. The page leaves room under its last sentence */
+.mini-player.docked{left:12px;right:12px;width:auto;max-width:none;transform:none;gap:8px;padding:6px 6px 6px 8px}
+.mini-player.docked:not(.idle){padding-left:14px}
+.mini-player.docked .sp{flex:1 1 auto}
+.mini-player.docked .toggle{min-height:44px;padding:0 16px}
+.mini-player.docked .close{min-height:44px;min-width:44px}
+.mini-player .speed-set{flex-shrink:0;min-width:44px;min-height:44px;padding:0 6px;border:0;border-radius:99px;background:transparent;color:inherit;font:inherit;font-weight:700;font-variant-numeric:tabular-nums}
+.mini-player .speed-set:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
+@media (min-width:960px){.mini-player.docked{left:50%;right:auto;width:min(720px,calc(100% - 24px));transform:translateX(-50%)}}
+body.docked #view{padding-bottom:76px}
+/* 「正在准备朗读第 N 句…」 just above the bar */
+body.docked #lsPrep:not([hidden]){position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + var(--sab));z-index:46;margin:0;max-width:calc(100% - 32px);
+  background:var(--ink);color:var(--bg);border-radius:99px;padding:6px 14px;box-shadow:var(--shadow);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:960px){body.docked #lsPrep:not([hidden]){bottom:84px}}
+/* above the sentences, only when the browser's own voice reads (「AI 合成」 is in the bar, once) */
+.listen-tip:empty{display:none}
+/* 👁 in the bar while nothing plays, by the speed (B9's r36 audit F1); 1× stays while playing (F3), with 「12/30」 under
+   370 px and tighter gaps under 400 so 「AI 合成」, 暂停, 1× and ✕ keep one line */
+.mini-player .eye{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0;border:0;border-radius:99px;background:transparent;color:inherit}
+.mini-player .eye svg,.ps-top .chip svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mini-player .eye.on{color:var(--green)}
+@media (max-width:399px){.mini-player.docked{gap:4px}.mini-player.docked .toggle{padding:0 12px}}
+/* 播放设置's top row: 只听不看 and 从头开始, playing or not */
+.ps-top{gap:8px;flex-wrap:wrap}
+.ps-top .chip{display:inline-flex;align-items:center;gap:6px;min-height:40px}
+.ps-top .chip svg{width:16px;height:16px}
+.ps-top .chip.on{background:var(--green-soft);border-color:var(--green);color:var(--green-ink);font-weight:600}
+/* 读前先认识: no card under it (F1) */
+details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow:none}
+/* dark: the bar one step lighter than the page with a thin line, not a near-white strip (B9 F2, the user's G5: large light
+   areas dimmed in dark); the green play / pause unchanged; 「AI 合成」 in --muted (6.7:1 on --sunk) */
+@media (prefers-color-scheme:dark){
+  .mini-player{background:var(--sunk);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.4)}
+  :root .mini-player .ai-voice-note{color:var(--muted);opacity:1}  /* over 99-ai-mark.css's inherit + .78 */
+  .mini-player .close{color:inherit}
+}
+/* 跟读模式 (内测版, 2026-12-09): the chip under the text, 读's 跟读 button, the 跟读 tab's way to it, the sentence being recorded */
+.follow-row{gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.follow-row .chip{display:inline-flex;align-items:center;gap:4px}
+.follow-row .fi,.read-tools #toFollow .fi,.sh-follow .fi{width:15px;height:15px;color:currentColor}
+.read-tools #toFollow,.sh-follow{display:inline-flex;align-items:center;gap:4px}
+.sh-follow{margin:4px 0 8px}
+.lines .line.rec-now>.icon-btn{background:var(--fill);box-shadow:0 0 0 4px var(--green-line),0 0 0 8px var(--green-soft)}
+.fl-more{display:inline-block;margin:8px 0 4px}
+/* P2 (2026-12-09): 读's colour key lives in the first-use tip's second line; ✦ at a sentence's end is lighter and a few px off the last word */
+.tip-once.has-more{flex-wrap:wrap}
+.tip-once .tip-more{flex:0 0 100%;order:3;padding:0 8px 6px 0}
+.tip-once .tip-more .legend{margin:0}
+#reader [data-ex]{color:var(--muted);margin-left:2px}

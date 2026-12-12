@@ -24,6 +24,7 @@ PHASES = ('startup', 'dns', 'connect', 'tls', 'ttfb', 'html', 'scripts', 'boot',
 PAGES = {'today': '今日', 'material': '从链接打开的材料页', 'other': '其他页面', '': 'r26 以前（没有记录）'}
 MAX_ISSUE_ROWS, MAX_ISSUE_COUNT, MAX_BATCH = 1000, 100000, 20
 MAX_OPENS = 5000
+MAX_WAITS = 5000
 KEEP_DAYS = 30
 
 
@@ -44,6 +45,10 @@ def schema(c):
         except sqlite3.OperationalError:
             pass
     c.execute('CREATE INDEX IF NOT EXISTS open_times_day ON open_times(day)')
+    # 口语等待: one row a spoken or typed turn of a scene, numbers only (no account, no words, no address)
+    c.execute('CREATE TABLE IF NOT EXISTS speak_waits(id INTEGER PRIMARY KEY, created REAL NOT NULL, day TEXT NOT NULL, mode TEXT NOT NULL, '
+              'platform TEXT NOT NULL, voice TEXT NOT NULL, ai_ms INTEGER, sound_ms INTEGER, total_ms INTEGER, review_ms INTEGER)')
+    c.execute('CREATE INDEX IF NOT EXISTS speak_waits_day ON speak_waits(day)')
 
 
 def _today():
@@ -89,6 +94,7 @@ def _old(c):
     cut = (datetime.now(__import__('next_service').TZ).date() - timedelta(days=KEEP_DAYS)).isoformat()
     c.execute('DELETE FROM client_issues WHERE day<?', (cut,))
     c.execute('DELETE FROM open_times WHERE day<?', (cut,))
+    c.execute('DELETE FROM speak_waits WHERE day<?', (cut,))
 
 
 def issues(c, data, ua):
@@ -143,6 +149,24 @@ def open_time(c, data, ua):
     return {'ok': True}, 200
 
 
+def speak_wait(c, data, ua):
+    """POST /api/next/speakwait {mode: spoken|typed, voice: server|browser, ai, sound, total, review?}: how long a scene turn made the
+    learner wait (ms): ai = until the reply arrived, sound = until the AI's voice began, total = until both. Numbers only."""
+    day = _today()
+    if c.execute('SELECT COUNT(*) FROM speak_waits WHERE day=?', (day,)).fetchone()[0] >= MAX_WAITS:
+        return {'ok': True}, 200
+    mode = data.get('mode') if data.get('mode') in ('spoken', 'typed') else ''
+    ai, total = _ms(data.get('ai'), 300000), _ms(data.get('total'), 300000)
+    if not mode or ai is None or total is None:
+        return {'error': '记录不完整'}, 400
+    system, browser = platform(ua)
+    c.execute('INSERT INTO speak_waits(created, day, mode, platform, voice, ai_ms, sound_ms, total_ms, review_ms) VALUES(?,?,?,?,?,?,?,?,?)',
+              (time.time(), day, mode, system, 'server' if data.get('voice') == 'server' else 'browser', ai, _ms(data.get('sound'), 300000), total,
+               _ms(data.get('review'), 300000)))
+    c.commit()
+    return {'ok': True}, 200
+
+
 # ---------- console ----------
 def recent_issues(c, days=7):
     since = (datetime.now(__import__('next_service').TZ).date() - timedelta(days=days - 1)).isoformat()
@@ -177,6 +201,24 @@ def _summary(rows):
             'left': left, 'left_pct': round(100 * left / len(rows), 1) if rows else 0}
 
 
+def speak_summary(c, days=7):
+    """口语等待 for the console: per mode (spoken, typed), the turns, and the median and the slowest tenth of the AI's reply, of the time
+    until its voice began, and of the whole wait; and by day."""
+    since = (datetime.now(__import__('next_service').TZ).date() - timedelta(days=days - 1)).isoformat()
+    rows = [dict(r) for r in c.execute('SELECT * FROM speak_waits WHERE day>=?', (since,)).fetchall()]
+    def stats(v):
+        out = {'turns': len(v)}
+        for k in ('ai_ms', 'sound_ms', 'total_ms', 'review_ms'):
+            xs = [r[k] for r in v if r[k] is not None]
+            out[k[:-3]] = {'n': len(xs), 'p50': _pct(xs, 50), 'p90': _pct(xs, 90)}
+        return out
+    modes = {m: stats([r for r in rows if r['mode'] == m]) for m in ('spoken', 'typed')}
+    daily = {}
+    for r in rows:
+        daily.setdefault((r['day'], r['mode']), []).append(r)
+    return {'modes': modes, 'daily': [{'day': d, 'mode': m, **stats(v)} for (d, m), v in sorted(daily.items())]}
+
+
 def speed(c, days=7):
     """Opening times for the console: overall, where the time goes (medians), and by domain, platform, browser,
     network, first or repeat visit, the page opened on, and day. Pages opened out of sight are left out of every figure
@@ -207,5 +249,5 @@ def speed(c, days=7):
     return {'days': days, 'overall': _summary(rows),
             'phases': {k: _pct([r[k] for r in rows if r[k] is not None], 50) for k in PHASES},
             'phases_slow': {k: _pct([r[k] for r in slow if r[k] is not None], 50) for k in PHASES}, 'slow_visits': len(slow),
-            'hidden_visits': hidden,
+            'hidden_visits': hidden, 'speak': speak_summary(c, days),
             'by': by, 'daily': [{'day': d, **_summary(v)} for d, v in sorted(daily.items())]}

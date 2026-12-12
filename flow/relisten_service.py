@@ -16,8 +16,19 @@ this rule leaves 4 waiting, offers texts studied 3 days before, and re-hears 88%
 The listen page (#/m/<id>/listen/again) starts with the text hidden, asks how much was understood, then shows the
 text for the sentences that were missed.
 A listen counts as a study day for 每周目标 (next_service.habit) and in the weekly report (skills_service.report).
+
+听过 (路径 × 场景, 第一期 1d), further down: what 随身听 played to a learner, one row for one word or one text in one
+lesson on one day (how many times, how many seconds). It is kept apart from learning: nothing there makes a study day
+(progress_service.DAY_TABLES), moves a review or ticks a step of today's plan; a text counts once the learner says how
+much of it was understood (above), 单词 count at the desk. The page sends a lesson's running totals, as often as it
+likes and later from the offline queue: the larger figure stands, so a report sent twice adds nothing. Kept HEARD_DAYS
+(heard_prune), cleared by the learner at any time (heard_clear), in 导出我的数据 and gone with the account (account_data covers every table with user_id).
 """
+import datetime
+import re
 import time
+
+from ai_quota import JOB_KEEP_DAYS
 
 STEPS = (3,)        # days to the next listen after 0 good listens; one good listen and the text is known
 AGAIN = 3           # days to the next listen after one where half or less was understood
@@ -32,6 +43,11 @@ def schema(c):
     c.execute('CREATE TABLE IF NOT EXISTS next_relisten(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), '
               'pack TEXT NOT NULL, understood INTEGER NOT NULL, created REAL NOT NULL)')
     c.execute('CREATE INDEX IF NOT EXISTS next_relisten_user ON next_relisten(user_id, pack, created)')
+    c.execute('CREATE TABLE IF NOT EXISTS next_heard(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), '
+              'day TEXT NOT NULL, lesson TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, word TEXT, '
+              'count INTEGER NOT NULL, seconds INTEGER NOT NULL, created REAL NOT NULL)')
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS next_heard_once ON next_heard(user_id, day, lesson, kind, ref)')
+    c.execute('CREATE INDEX IF NOT EXISTS next_heard_when ON next_heard(created)')
 
 
 def next_time(first, listens):
@@ -111,3 +127,127 @@ def week(c, uid, since):
     rows = [r[0] for r in c.execute('SELECT understood FROM next_relisten WHERE user_id=? AND created>?', (uid, since))]
     avg = sum(rows) / len(rows) if rows else None
     return {'count': len(rows), 'avg': None if avg is None else round(avg, 2), 'label': None if avg is None else LABELS[min(3, round(avg))]}
+
+
+# ---------- 听过 ----------
+
+HEARD_DAYS = JOB_KEEP_DAYS  # as long as 练习记录
+LATE_DAYS = 7       # a report from the offline queue may be this old; older or in the future: counted as now
+AHEAD = 300         # seconds a phone's clock may run ahead
+ITEMS_MAX = 100     # words and texts in one report (20 分钟 holds 24 words and a few texts)
+PLAYED_MAX = 500    # stretches in one report (a page merges them as it goes; skipping about makes a few dozen)
+COUNT_MAX = 100
+SECONDS_MAX = 3600
+LESSON = re.compile(r'[A-Za-z0-9_-]{8,64}\Z')
+CN = datetime.timezone(datetime.timedelta(hours=8))
+
+
+def _cn_day(t):
+    return datetime.datetime.fromtimestamp(t, CN).date().isoformat()
+
+
+def _midnight(now):
+    return datetime.datetime.fromtimestamp(now, CN).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def _whole(v, top):
+    return min(v, top) if type(v) is int and v >= 0 else None
+
+
+def heard_record(c, uid, data, now=None):
+    """POST /api/next/listen/heard {lesson, at?, played: [[start, end], ...]}: the stretches of the lesson's file played
+    since it began, which listen_mix.heard turns into the items below (404: no such lesson of this learner's, kept
+    listen_mix.LESSON_DAYS). Or {lesson, at?, items: [{kind: 'words', card, count, seconds} | {kind: 'listen', pack,
+    count, seconds} | {kind: 'own', count, seconds}]}. at is when it was played (epoch seconds), for a report sent
+    late. A card or a text that is gone by now (deleted, or not this learner's) is left out; the rest are kept. 'own':
+    an article the learner imported; only how long, never which one, so nothing of it stays once it is deleted."""
+    import next_service as nx
+    now = now or time.time()
+    lesson, items, at = data.get('lesson'), data.get('items'), data.get('at')
+    played = data.get('played')
+    if not isinstance(lesson, str) or not LESSON.match(lesson):
+        return {'error': '记录格式不正确'}, 400
+    if 'played' in data:
+        if not isinstance(played, list) or not 0 < len(played) <= PLAYED_MAX:
+            return {'error': '记录格式不正确'}, 400
+        items = __import__('listen_mix').heard(c, uid, lesson, played)
+        if items is None:
+            return {'error': '没有这节课'}, 404
+    elif not isinstance(items, list) or not items:
+        return {'error': '记录格式不正确'}, 400
+    if len(items) > ITEMS_MAX:
+        return {'error': '记录格式不正确'}, 400
+    when = at if type(at) in (int, float) and now - LATE_DAYS * 86400 <= at <= now + AHEAD else now
+    when = min(when, now)
+    day, rows, theirs = _cn_day(when), [], [0, 0]
+    for it in items:
+        if not isinstance(it, dict):
+            return {'error': '记录格式不正确'}, 400
+        kind, count, seconds = it.get('kind'), _whole(it.get('count'), COUNT_MAX), _whole(it.get('seconds'), SECONDS_MAX)
+        if kind not in ('words', 'listen', 'own') or count is None or seconds is None:
+            return {'error': '记录格式不正确'}, 400
+        if not count and not seconds:
+            continue
+        if kind == 'own':
+            theirs = [min(theirs[0] + count, COUNT_MAX), min(theirs[1] + seconds, SECONDS_MAX)]
+        elif kind == 'words':
+            card = it.get('card')
+            if type(card) is not int or not 0 < card < 2 ** 62:
+                return {'error': '记录格式不正确'}, 400
+            own = c.execute('SELECT text FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
+            if own:
+                rows.append((kind, str(card), own[0], count, seconds))
+        else:
+            pack = it.get('pack')
+            if not isinstance(pack, str) or not 0 < len(pack) <= 120:
+                return {'error': '记录格式不正确'}, 400
+            if nx._pack_row(c, uid, pack):
+                rows.append((kind, pack, None, count, seconds))
+    if any(theirs):
+        rows.append(('own', 'own', None, *theirs))
+    for kind, ref, word, count, seconds in rows:
+        c.execute('INSERT INTO next_heard(user_id, day, lesson, kind, ref, word, count, seconds, created) VALUES(?,?,?,?,?,?,?,?,?) '
+                  'ON CONFLICT(user_id, day, lesson, kind, ref) DO UPDATE SET count=MAX(count, excluded.count), '
+                  'seconds=MAX(seconds, excluded.seconds), created=MAX(created, excluded.created)',
+                  (uid, day, lesson, kind, ref, word, count, seconds, when))
+    c.commit()
+    return {'ok': True, 'kept': len(rows), 'today': heard_today(c, uid, now)}, 200
+
+
+def heard_today(c, uid, now=None):
+    """Today's listening (China time): {'seconds', 'cards': [card ids], 'packs': [text ids]}, each in the order first
+    heard."""
+    start = _midnight(now or time.time())
+    out = {'seconds': 0, 'cards': [], 'packs': []}
+    for kind, ref, seconds in c.execute('SELECT kind, ref, seconds FROM next_heard WHERE user_id=? AND day=? ORDER BY id', (uid, _cn_day(start))):
+        out['seconds'] += seconds
+        if kind not in ('words', 'listen'):  # 'own': their own article, the time counts and nothing names it; 'recall': an answer, not listening
+            continue
+        key, value = ('cards', int(ref)) if kind == 'words' else ('packs', ref)
+        if value not in out[key]:
+            out[key].append(value)
+    return out
+
+
+def heard_cards(c, uid, since):
+    """{card id: when it was last heard} since then, for the lesson's rotation (a word heard lately and not reviewed
+    since goes behind the others)."""
+    return {int(r[0]): r[1] for r in c.execute("SELECT ref, MAX(created) FROM next_heard WHERE user_id=? AND kind='words' AND created>=? GROUP BY ref", (uid, since))}
+
+
+def heard_clear(c, uid, data=None):
+    """POST /api/next/listen/heard/clear: 清空随身听记录, all of this learner's (and the scripts written for them,
+    listen_texts.clear). Returns how many 听过 rows went."""
+    n = c.execute('DELETE FROM next_heard WHERE user_id=?', (uid,)).rowcount
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='next_meets'").fetchone():  # 单词一根线: the texts' notes
+        c.execute('DELETE FROM next_meets WHERE user_id=? AND lesson IS NOT NULL', (uid,))
+    __import__('listen_texts').clear(c, uid)  # 为你写的听力: the scripts, their lessons and audio go too
+    c.commit()
+    return {'ok': True, 'removed': n}, 200
+
+
+def heard_prune(c, now=None):
+    """Once a day (ai_routes.tick): rows older than HEARD_DAYS go. Returns how many."""
+    n = c.execute('DELETE FROM next_heard WHERE created<?', ((now or time.time()) - HEARD_DAYS * 86400,)).rowcount
+    c.commit()
+    return n

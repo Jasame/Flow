@@ -77,6 +77,7 @@ class ClassicArchivedTests(Servers):
         self.assertEqual(st, 200); self.assertTrue(h['Content-Type'].startswith('text/html'))
         self.assertIn(f'/about.js?v={v}'.encode(), body); self.assertIn(f'/about.css?v={v}'.encode(), body)
         self.assertIn(b'data-channel="prod"', body); self.assertIn("script-src 'self'", h['Content-Security-Policy'])
+        self.assertNotIn('内测'.encode(), body[:body.index(b'<main')])  # 语流's page has no 内测版 line, not even hidden
         self.assertNotIn(b'<script>', body); self.assertNotIn(b' style="', body)  # nothing inline: the CSP would refuse it
         for name in app.ABOUT_ASSETS:
             st, _, h = self.call(self.site, f'/{name}?v={v}', raw=True)
@@ -94,6 +95,8 @@ class ClassicArchivedTests(Servers):
         with patch.object(app, 'CHANNEL', 'beta'):  # the 内测版 says so on this page too and stays out of search results
             st, body, h = self.call(self.site, '/about', raw=True)
             self.assertIn(b'data-channel="beta"', body); self.assertEqual(h.get('X-Robots-Tag'), 'noindex, nofollow')
+            note = body[body.index(b'class="beta-note"'):body.index(b'</header>')].decode()
+            self.assertIn('这里是语流的内测站', note); self.assertIn('href="https://flowlang.cn/about">去正式版', note)
         # the one-minute film talks about the server voice and quick typed replies only where the server has them on
         with patch.object(app, '_FILM', {'at': 0.0, 'v': ''}), patch.dict(os.environ, {'FLOW_TTS_MODEL': '', 'FLOW_TEXT_AI_MODEL': 'flow-text'}):
             body = self.call(self.site, '/about', raw=True)[1]
@@ -101,6 +104,116 @@ class ClassicArchivedTests(Servers):
         with patch.object(app, '_FILM', {'at': 0.0, 'v': ''}), patch('tts_service.enabled', return_value=True), \
                 patch('ai_routes.route', return_value='flow-text-deepseek'), patch.dict(os.environ, {'FLOW_TEXT_AI_MODEL': 'flow-text'}):
             self.assertIn(b'data-film="voice fast"', self.call(self.site, '/about', raw=True)[1])
+
+    def test_the_installers_come_from_their_own_folder_and_the_page_waits_for_them(self):
+        """下载安装 (/about#download): /download/ serves plain files of a few types from DOWNLOADS (outside the release),
+        installers as attachments and the list afresh; with no list it answers an empty one (no failed request on the page)
+        and the page keeps 即将开放 on its buttons (Linux: one per package, named)."""
+        import hashlib, re
+        body = self.call(self.site, '/about', raw=True)[1].decode()
+        sec = body[body.index('id="download"'):body.index('<!-- ============ who')]
+        self.assertEqual(re.findall(r'data-app="([\w-]+)"', sec), ['web', 'android', 'windows', 'mac', 'linux', 'harmony', 'ios'])
+        self.assertEqual(re.findall(r'data-dl="([\w-]+)"', sec),  # iPhone and iPad: 开发中, no button
+                         ['android', 'windows', 'mac', 'linux-appimage', 'linux-deb'])
+        self.assertEqual(re.findall(r'aria-disabled="true">([^<]*)</a>', sec),
+                         ['即将开放'] * 3 + ['AppImage（即将开放）', 'deb（即将开放）'])
+        self.assertEqual(re.findall(r'data-chip[^>]*>([^<]*)<', sec), ['即将开放'] * 3 + ['测试版 · 即将开放'])
+        # 「已经装了 1.0.1 的：请在这里下载新版」 only once there is a download here (about.js downloads() shows it)
+        steps = re.findall(r'<li([^>]*)>已经装了', sec)
+        self.assertEqual(steps, [' data-upgrade="1.0.1" hidden', ' data-upgrade="0.1.0" hidden', ' data-upgrade="0.1.0" hidden'])
+        js = (Path(app.ROOT) / 'public' / 'about.js').read_text(encoding='utf-8')
+        self.assertIn("a.version !== li.dataset.upgrade) li.hidden = false", js)
+        # 选择你的设备 (the owner, 2026-11-28: 安装说明太长): one button per card, hidden until about.js shows this device's
+        # card (网页版 when unknown or inside a 语流 App); without the script every card shows
+        bar = sec[sec.index('data-app-pick'):sec.index('class="app-list')]
+        self.assertIn('data-app-pick hidden>', bar)
+        self.assertEqual(re.findall(r'data-pick="([\w-]+)" aria-controls="app-\1"', bar), re.findall(r'data-app="([\w-]+)"', sec))
+        for k in re.findall(r'data-app="([\w-]+)" id="app-\1"', sec):
+            self.assertIn(f'<button type="button" class="app-tab" data-pick="{k}"', bar)
+        self.assertEqual(len(re.findall(r'data-app="([\w-]+)" id="app-\1"', sec)), 7)
+        self.assertNotRegex(sec, r'class="app-card[^"]*\brv\b')  # a hidden card never comes in: the list does
+        self.assertIn("pickApp(inApp() ? 'web' : PICK[deviceKind()] || 'web');", js)
+        self.assertIn("inApp(), go = app ? ['在其他设备上用'", js)  # in 语流's own app the first screen does not offer it
+        # the long parts sit in 更多, closed: warnings, permissions and the notes for older builds
+        for cls in ('app-warn', 'app-perm', 'app-perks'):
+            for m in re.finditer(f'class="{cls}"', sec):
+                self.assertGreater(sec.rfind('<details class="app-more">', 0, m.start()), sec.rfind('</details>', 0, m.start()), cls)
+        for m in re.finditer('data-upgrade=', sec):
+            self.assertGreater(sec.rfind('<details class="app-more">', 0, m.start()), sec.rfind('</details>', 0, m.start()))
+        self.assertLessEqual(max(len(re.findall('<li', ol)) for ol in re.findall(r'</div>\s*<ol class="app-steps">(.*?)</ol>\s*<details', sec, re.S)), 2)
+        # nothing empty for a screen reader to land on
+        self.assertIsNone(re.search(r'<h[1-6][^>]*>\s*</h[1-6]>', body)); self.assertNotIn('src=""', body)
+        with tempfile.TemporaryDirectory() as d, patch.object(app, 'DOWNLOADS', Path(d)):
+            self.assertEqual(self.call(self.site, '/download/latest.json')[:2], (200, {}))  # nothing yet: 即将开放
+            apk = Path(d) / 'flow-android-1.2.3.apk'; apk.write_bytes(b'PK\x03\x04 an installer')
+            (Path(d) / 'latest.json').write_text(json.dumps({'android': {
+                'file': apk.name, 'version': '1.2.3', 'size': apk.stat().st_size, 'sha256': hashlib.sha256(apk.read_bytes()).hexdigest()}}))
+            (Path(d) / 'notes.txt').write_text('not served'); (Path(d) / '.flow.apk').write_bytes(b'hidden')
+            st, got, h = self.call(self.site, '/download/latest.json', raw=True)
+            self.assertEqual((st, h['Content-Type'], h['Cache-Control']), (200, 'application/json; charset=utf-8', 'no-cache'))
+            self.assertEqual(json.loads(got)['android']['file'], apk.name)
+            st, got, h = self.call(self.site, '/download/' + apk.name, raw=True)
+            self.assertEqual((st, got, h['Content-Type']), (200, apk.read_bytes(), 'application/vnd.android.package-archive'))
+            self.assertEqual(h['Content-Disposition'], f'attachment; filename="{apk.name}"')
+            deb = Path(d) / 'flow-linux-1.2.3-amd64.deb'; deb.write_bytes(b'!<arch> a package')
+            img = Path(d) / 'flow-linux-1.2.3-x86_64.AppImage'; img.write_bytes(b'ELF an image')
+            self.assertEqual(self.call(self.site, '/download/' + deb.name, raw=True)[2]['Content-Type'], 'application/vnd.debian.binary-package')
+            self.assertEqual(self.call(self.site, '/download/' + img.name, raw=True)[2]['Content-Type'], 'application/octet-stream')
+            for path in ('/download/', '/download/notes.txt', '/download/.flow.apk', '/download/..%2fapp.py',
+                         '/download/sub/flow.apk', '/download/flow-9.apk', '/download/' + 'a' * 101 + '.apk'):
+                self.assertEqual(self.call(self.site, path, raw=True)[0], 404, path)
+
+    def test_the_harmony_card_shows_each_site_its_own_part(self):
+        """鸿蒙 (/about#download), the owner 2026-11-26: 语流 says the app is in 内测 and how to ask to join (问题反馈), with
+        nothing about AppTest; the 内测版 has the install steps, and its box asks /api/next/harmony-test for the invite code
+        (or a link) saved in its console. The page itself never carries either, and the endpoint gives them only to
+        someone signed in to the 内测版 (只发同学); 语流 has no such endpoint."""
+        import console_ops, time
+        code, link = 'TEST1234', 'https://appgallery.huawei.com/link/invite-test-wap?taskId=1&invitationCode=ab'  # made up
+        with tempfile.TemporaryDirectory() as d, patch.object(console_ops, 'data_dir', return_value=Path(d)):
+            def card(channel):
+                with patch.object(app, 'CHANNEL', channel):
+                    body = self.call(self.site, '/about', raw=True)[1].decode()
+                self.assertNotIn('<!--channel', body); self.assertNotIn('__HARMONY_TEST__', body)
+                return body[body.index('data-app="harmony"'):body.index('data-app="ios"')]
+            def ask(channel, signed_in):
+                h = {'Cookie': 'flow_session=tok-harmony'} if signed_in else {}
+                with patch.object(app, 'CHANNEL', channel):
+                    return self.call(self.site, '/api/next/harmony-test', headers=h)[:2]
+            with app.db() as c:
+                uid = c.execute("INSERT INTO users(username,password,admin,created) VALUES('hm-learner','x',0,?)", (time.time(),)).lastrowid
+                c.execute("INSERT INTO sessions VALUES(?,?,'csrf',?)", (__import__('auth_service').sid('tok-harmony'), uid, time.time() + 3600)); c.commit()
+            beta = card('beta')
+            self.assertIn('AppTest', beta); self.assertIn('邀请码每月更新', beta); self.assertIn('未成年模式', beta)
+            self.assertIn('没有的话在 App 里注册一个', beta)
+            self.assertNotIn('申请鸿蒙内测', beta)
+            self.assertIn('<div class="dl" data-harmony><p class="hm-code" hidden>', beta)
+            self.assertIn('data-tap="about-harmony-join" aria-disabled="true">即将开放</a>', beta)
+            self.assertEqual(ask('beta', True), (200, {'url': '', 'code': ''}))  # signed in, nothing saved: 即将开放 stays
+            console_ops.set_harmony_test(' ' + code + ' ', 'op')  # an invite code, what Huawei's console gives now
+            self.assertEqual((console_ops.harmony_test_value(), console_ops.harmony_test_code(), console_ops.harmony_test_url()), (code, code, ''))
+            self.assertEqual(console_ops.harmony_test_host(), '')
+            self.assertNotIn(code, card('beta'))  # never in the page, even with it saved
+            self.assertEqual(ask('beta', True), (200, {'url': '', 'code': code}))
+            self.assertEqual(ask('beta', False)[0], 401)  # whoever opens /about without signing in gets 「登录内测版后显示」
+            self.assertEqual(ask('prod', True)[0], 404)  # 语流: no such endpoint, whatever is saved
+            prod = card('prod')
+            self.assertIn('申请鸿蒙内测', prod); self.assertIn('href="/#/feedback"', prod)
+            for word in ('AppTest', 'data-harmony', 'hm-code', code, '加入内测', '邀请码'):
+                self.assertNotIn(word, prod)
+            console_ops.set_harmony_test_url(link, 'op')  # a link still works, should one appear
+            self.assertEqual(console_ops.harmony_test_host(), 'appgallery.huawei.com')
+            self.assertNotIn('huawei.com', card('beta'))
+            self.assertEqual(ask('beta', True), (200, {'url': link, 'code': ''}))
+            for bad in ('ab', 'AB 12', 'AB12"<', '-AB12', 'AB-12', 'AB_12', 'A' * 33, 'http://appgallery.huawei.com/x', 'javascript:alert(1)',
+                        'https://appgallery.huawei.com/x"><script>', 'https:///x'):
+                with self.assertRaises(ValueError):
+                    console_ops.set_harmony_test(bad, 'op')
+            self.assertEqual(console_ops.harmony_test_value(), link)  # a refused one leaves the saved one as it was
+            console_ops.save_settings({'harmony_test_url': 'javascript:alert(1)'}, 'op')  # even if the file is edited by hand
+            self.assertEqual(ask('beta', True), (200, {'url': '', 'code': ''}))
+            console_ops.set_harmony_test('', 'op')  # emptied: back to 即将开放
+            self.assertNotIn('harmony_test_url', console_ops.settings()); self.assertEqual(ask('beta', True), (200, {'url': '', 'code': ''}))
 
     def test_the_introduction_page_says_what_the_data_says(self):
         """认识语流 shows the word books with their sizes and a tap-a-word demo with dictionary entries, copied into
@@ -111,6 +224,21 @@ class ClassicArchivedTests(Servers):
         shown = {title: int(n) for title, n in re.findall(r"\['([^']+)', (\d+), '", src)}
         real = {b['title']: b['count'] for b in vocab_service.registry()}
         self.assertEqual(shown, real, 'update SHELF in flow/public/about.js')
+        # the figures the page states: books, grammar points and speaking scenes from the code; the 精选 count is filled in
+        # by the server (app.about_texts), as new texts come every week
+        import content_subskills, scenarios
+        page = (Path(app.ROOT) / 'public' / 'about.html').read_text(encoding='utf-8')
+        self.assertEqual(set(re.findall(r'(\d+) 本词书', page + src)), {str(len(real))})
+        self.assertEqual(set(re.findall(r'(\d+)(?:</b><span>| )个语法点', page)), {str(len(content_subskills.PAGES))})
+        scenes = [v[1] for v in scenarios.SCENES.values()]
+        self.assertEqual(set(re.findall(r'(\d+)(?:</b><span>| )个(?:口语)?情景', page)), {str(len(scenes))}, 'the number of speaking scenes')
+        track = page[page.index('class="mq-track"'):page.index('</div></div>', page.index('class="mq-track"'))]
+        self.assertEqual(re.findall(r'<span>([^<]+)</span>', track), scenes, 'the scenes running across 认识语流')
+        self.assertIn('data-count="__TEXTS__">__TEXTS__</b><span>篇精选短文', page)
+        body = self.call(self.site, '/about', raw=True)[1].decode()
+        with app.db() as c:
+            n = sum(1 for _, p in nx._public_packs(c) if nx.featured(p))
+        self.assertGreater(n, 200); self.assertIn(f'data-count="{n}">{n}</b><span>篇精选短文', body); self.assertNotIn('__TEXTS__', body)
         words = json.loads(re.search(r'const DICT = (\{.*?\});\n', src).group(1))
         self.assertGreaterEqual(len(words), 15)
         for k, e in words.items():
@@ -170,6 +298,8 @@ class ConsoleRoleTests(Servers):
             st, body, _ = self.console('/users/reset-link', 'boss@example.com', {'user': 'nomail'})
             self.assertEqual(st, 200); token = body['link'].split('#reset=')[1]
             self.assertEqual(self.console('/users/reset-link', 'boss@example.com', {'user': 'nobody-here'})[0], 404)
+            with patch('daily_service.PAUSED', True):  # switched off: the console says so instead of starting it
+                self.assertEqual(self.console('/daily/run', 'boss@example.com', {})[0], 409)
             with patch('daily_service.run', lambda c: None):
                 self.assertEqual(self.console('/daily/run', 'boss@example.com', {})[0], 202)
             st, csv, h = self.console('/survey/export.csv', 'boss@example.com')
@@ -181,7 +311,7 @@ class ConsoleRoleTests(Servers):
         self.assertEqual((rows[3]['target'], rows[3]['detail']), ('nomail', '已生成'))
         self.assertEqual(rows[2]['target'], 'nobody-here'); self.assertNotEqual(rows[2]['detail'], '已生成')
         self.assertNotIn(token, json.dumps(rows))
-        self.assertEqual(rows[1]['action_label'], '生成今日热点')
+        self.assertEqual(rows[1]['action_label'], '生成今日一读')
 
     def test_the_overview_shows_the_last_backup_and_todays_news_material(self):
         (Path(self.tmp.name) / 'backup-status.json').write_text(json.dumps({'ok': True, 'at': '2026-11-23T03:00:00+08:00'}))
@@ -219,7 +349,7 @@ class ReleaseCompareTests(Servers):
                 for r in range(2):
                     c.execute("INSERT INTO next_reviews(user_id,card,rating,created) VALUES(3,1,'good',?)", (at + d * DAY + 120 + r,))
             c.execute('INSERT INTO next_profiles(user_id,level,goal,themes,minutes,created) VALUES(3,"B1","work","[]",15,?)', (at + 30,))
-            for key, t, n in (('home-more', at - 2 * DAY, 3), ('home-more', at + DAY, 9), ('practice-map', at + DAY, 5), ('words-plan', at, 4)):
+            for key, t, n in (('home-more', at - 2 * DAY, 3), ('home-more', at + DAY, 9), ('practice-tip', at + DAY, 5), ('words-plan', at, 4)):
                 c.execute('INSERT INTO ui_taps(day,key,n) VALUES(?,?,?)', (day(t), key, n))
         st, cmp, _ = self.console(f'/compare?at={at}&days=7', 'anyone@example.com')
         self.assertEqual(st, 200)
@@ -230,7 +360,7 @@ class ReleaseCompareTests(Servers):
         self.assertEqual(m['back7']['after'], 100)  # the learner who started after the release came back the next days
         self.assertEqual(cmp['after_days'], 4.0)
         taps = {t['key']: t for t in cmp['taps']}
-        self.assertEqual((taps['home-more']['before'], taps['home-more']['after'], taps['practice-map']['after']), (3, 9, 5))
+        self.assertEqual((taps['home-more']['before'], taps['home-more']['after'], taps['practice-tip']['after']), (3, 9, 5))
         self.assertEqual(taps['home-more']['label'], '今日 · 更多材料')
         self.assertEqual((taps['words-plan']['before'], taps['words-plan']['after']), (0, 0))  # the release day is on neither side
 
@@ -238,12 +368,12 @@ class ReleaseCompareTests(Servers):
 class TapTests(Servers):
     def test_a_tap_is_counted_per_day_and_key_only(self):
         for _ in range(3):
-            self.assertEqual(self.call(self.site, '/api/next/tap', {'k': 'practice-map'})[0], 200)
+            self.assertEqual(self.call(self.site, '/api/next/tap', {'k': 'practice-tip'})[0], 200)
         self.assertEqual(self.call(self.site, '/api/next/tap', {'k': 'anything-else'})[0], 400)
         with app.db() as c:
             rows = [tuple(r) for r in c.execute('SELECT key, n FROM ui_taps')]
             cols = [r[1] for r in c.execute('PRAGMA table_info(ui_taps)')]
-        self.assertEqual(rows, [('practice-map', 3)])
+        self.assertEqual(rows, [('practice-tip', 3)])
         self.assertEqual(cols, ['day', 'key', 'n'])  # nothing about who
 
     def test_every_counted_entry_point_is_on_the_page_and_known_to_the_console(self):

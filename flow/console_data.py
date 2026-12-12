@@ -10,7 +10,7 @@ DAY = 86400
 KIND_LABEL = {'next-rewrite': '仿写改写', 'next-explain': '句子讲解', 'next-variant': '难度改写', 'next-shadow': '跟读点评',
               'next-examples': 'AI 例句', 'next-retell': '复述', 'next-dialog': '情景对话', 'next-essay': '短文批改',
               'next-translate': '翻译批改', 'next-transsrc': '翻译原句', 'next-say': '发音检查', 'next-enrich': '导入文章出题',
-              'next-ielts': '雅思口语', 'context-help': '随堂提示'}
+              'next-ielts': '雅思口语', 'next-writing': '写作和邮件批改', 'context-help': '随堂提示'}
 RATE_LABEL = {'again': '忘了', 'hard': '模糊', 'good': '记得', 'easy': '很熟', 'known': '标为熟知', 'used': '写作用对',
               'misused': '写作用错', 'lookup': '阅读时查词'}
 SOURCE_LABEL = {'book': '词书每日新词', 'saved': '读文章时收藏', 'import': '自己导入', 'mistake': '错题加入'}
@@ -90,7 +90,8 @@ def learners(c):
     prof = {r['user_id']: r for r in c.execute('SELECT user_id, level, goal, created FROM next_profiles')}
     plans = {r['user_id']: r for r in c.execute('SELECT user_id, book, daily_new FROM next_vocab_plans')}
     cards = {u: (n, b) for u, n, b in c.execute("SELECT user_id, COUNT(*), SUM(source='book') FROM next_cards GROUP BY user_id")}
-    rev7 = dict(c.execute('SELECT user_id, COUNT(*) FROM next_reviews WHERE created>? GROUP BY user_id', (now - 7 * DAY,)).fetchall())
+    rev7 = dict(c.execute('SELECT user_id, COUNT(*) FROM next_reviews WHERE created>? AND ' + __import__('vocab_service').CARD_REVIEW + ' GROUP BY user_id',
+                          (now - 7 * DAY,)).fetchall())
     mats = dict(c.execute('SELECT user_id, COUNT(DISTINCT pack) FROM next_progress GROUP BY user_id').fetchall())
     done = dict(c.execute("SELECT user_id, COUNT(DISTINCT pack) FROM next_progress WHERE step='output' GROUP BY user_id").fetchall())
     since = (td - datetime.timedelta(days=6)).isoformat()
@@ -102,7 +103,9 @@ def learners(c):
     import vocab_service as vs
     out = []
     import privacy_service as pv
-    for u in c.execute('SELECT id, username, email, admin, disabled, created, age_band, guardian_ok, role FROM users ORDER BY id DESC'):
+    # 内测版邀请码 (beta_invites): which accounts signed up with a code
+    invited = {r[0] for r in c.execute('SELECT user_id FROM beta_invite_uses')} if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='beta_invite_uses'").fetchone() else set()
+    for u in c.execute('SELECT id, username, email, admin, disabled, created, age_band, guardian_ok, role, storage_ok, storage_no, terms_ok, terms_version FROM users ORDER BY id DESC'):
         uid = u['id']
         days = act.get(uid, {})
         first = min(days) if days else None
@@ -114,7 +117,7 @@ def learners(c):
         plan = plans.get(uid)
         out.append({
             'id': uid, 'username': u['username'], 'email': auth_service.mask(u['email']) if u['email'] else '', 'has_email': bool(u['email']),
-            'staff': bool(u['admin']), 'teacher': u['role'] == 'teacher', 'disabled': bool(u['disabled']), 'joined': joined, 'joined_known': bool(u['created']),
+            'staff': bool(u['admin']), 'teacher': u['role'] == 'teacher', 'storage': __import__('privacy_service').storage(u), 'storage_at': u['storage_ok'] or u['storage_no'], 'terms': __import__('privacy_service').terms(u), 'terms_version': u['terms_version'], 'terms_at': u['terms_ok'], 'disabled': bool(u['disabled']), 'joined': joined, 'joined_known': bool(u['created']),
             'age': u['age_band'], 'age_label': pv.label(u['age_band']), 'guardian': bool(u['guardian_ok']),
             'level': p['level'] if p else None, 'goal': GOAL_LABEL.get(p['goal'], p['goal']) if p else None,
             'last_study': last_study.isoformat() if last_study else None, 'last_seen': last_seen,
@@ -123,6 +126,7 @@ def learners(c):
             'book': vs.book_title(plan['book']) if plan else None, 'daily_new': plan['daily_new'] if plan else None,
             'cards': (cards.get(uid) or (0, 0))[0], 'book_words': (cards.get(uid) or (0, 0))[1] or 0,
             'reviews_7d': rev7.get(uid, 0), 'ai_7d': ai7.get(uid, 0), 'exams': exams.get(uid, 0), 'feedback': fb.get(uid, 0),
+            'invited': uid in invited,
         })
     return out
 
@@ -136,8 +140,12 @@ FILTERS = {
     'teacher': ('老师账号', lambda r, td: r['teacher']),
     'disabled': ('已停用', lambda r, td: r['disabled']),
     'minor': ('未成年', lambda r, td: r['age'] in ('u14', '14-17')),
+    'paused': ('没同意数据存放（暂停）', lambda r, td: r['storage'] == 'no'),
     'no_age': ('没填年龄段', lambda r, td: not r['age']),
+    # 内测版 only (learner_list): the accounts made before invite codes, to keep or stop one by one
+    'no_invite': ('没用邀请码注册的', lambda r, td: not r['invited'] and not r['staff'] and not r['teacher']),
 }
+BETA_FILTERS = {'no_invite'}
 SORTS = {
     'recent': lambda r: (r['last_seen'] or 0, r['id']),
     'days': lambda r: (r['days_total'], r['last_seen'] or 0),
@@ -149,16 +157,18 @@ SORTS = {
 def learner_list(c, q='', flt='all', sort='recent', page=1, per=50):
     rows = learners(c)
     td = today()
-    counts = {k: sum(1 for r in rows if f(r, td)) for k, (_, f) in FILTERS.items()}
+    import app
+    shown = {k: v for k, v in FILTERS.items() if app.CHANNEL == 'beta' or k not in BETA_FILTERS}
+    counts = {k: sum(1 for r in rows if f(r, td)) for k, (_, f) in shown.items()}
     q = str(q or '').strip().lower()[:60]
     if q:
         rows = [r for r in rows if q in r['username'].lower() or (q.isdigit() and int(q) == r['id'])]
-    flt = flt if flt in FILTERS else 'all'
-    rows = [r for r in rows if FILTERS[flt][1](r, td)]
+    flt = flt if flt in shown else 'all'
+    rows = [r for r in rows if shown[flt][1](r, td)]
     rows.sort(key=SORTS.get(sort, SORTS['recent']), reverse=True)
     page = max(1, int(page or 1))
     return {'items': rows[(page - 1) * per: page * per], 'total': len(rows), 'page': page, 'per_page': per,
-            'filters': [{'key': k, 'label': v[0], 'count': counts[k]} for k, v in FILTERS.items()]}
+            'filters': [{'key': k, 'label': v[0], 'count': counts[k]} for k, v in shown.items()]}
 
 
 def learner(c, uid):
@@ -167,7 +177,7 @@ def learner(c, uid):
     learner wrote."""
     import auth_service, vocab_service as vs, exam_service as ex, chat_service, feedback_service
     uid = int(uid)
-    u = c.execute('SELECT id, username, email, admin, disabled, created, age_band, guardian_ok, role FROM users WHERE id=?', (uid,)).fetchone()
+    u = c.execute('SELECT id, username, email, admin, disabled, created, age_band, guardian_ok, role, storage_ok, storage_no, terms_ok, terms_version FROM users WHERE id=?', (uid,)).fetchone()
     if not u:
         return None
     now, td = time.time(), today()
@@ -183,7 +193,10 @@ def learner(c, uid):
     mats = []
     for pid, steps, last in c.execute('SELECT pack, GROUP_CONCAT(step), MAX(created) FROM next_progress WHERE user_id=? GROUP BY pack ORDER BY MAX(created) DESC LIMIT 20', (uid,)):
         t = titles.get(pid)
-        mats.append({'id': pid, 'title': _title(c, titles, pid), 'level': t[1] if t else '', 'steps': (steps or '').split(','), 'last': last})
+        own = not t and c.execute('SELECT 1 FROM lab_packs WHERE id=? AND owner IS NOT NULL', (pid,)).fetchone()
+        # an article the learner imported is theirs: its title is not shown either
+        mats.append({'id': '' if own else pid, 'title': '自己导入的文章' if own else _title(c, titles, pid), 'level': t[1] if t else '',
+                     'steps': (steps or '').split(','), 'last': last})
     vo = None
     if c.execute('SELECT 1 FROM next_vocab_plans WHERE user_id=?', (uid,)).fetchone() or c.execute('SELECT 1 FROM next_cards WHERE user_id=?', (uid,)).fetchone():
         o = vs.overview(c, uid)
@@ -193,8 +206,12 @@ def learner(c, uid):
         if vo['plan']:
             vo['plan']['title'] = vs.book_title(vo['plan']['book'])
     sources = {SOURCE_LABEL.get(k, k): n for k, n in c.execute('SELECT source, COUNT(*) FROM next_cards WHERE user_id=? GROUP BY source', (uid,))}
-    mistakes = [dict(r) for r in c.execute('SELECT text, meaning, lapses, reps FROM next_cards WHERE user_id=? AND lapses>0 ORDER BY lapses DESC, last DESC LIMIT 12', (uid,))]
-    ratings = {RATE_LABEL.get(k, k): n for k, n in c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE user_id=? AND created>? GROUP BY rating', (uid, now - 30 * DAY))}
+    # words and phrases only: a 改错卡 holds a piece of what the learner wrote (corrected) and a question card a question;
+    # the console never shows what a learner wrote (隐私和数据: 看不到作文内容)
+    mistakes = [dict(r) for r in c.execute("SELECT text, meaning, lapses, reps FROM next_cards WHERE user_id=? AND lapses>0 AND kind IN ('word','phrase') "
+                                           "AND COALESCE(source,'')!='mistake' ORDER BY lapses DESC, last DESC LIMIT 12", (uid,))]
+    ratings = {RATE_LABEL.get(k, k): n for k, n in c.execute('SELECT rating, COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND '
+                                                                 + __import__('vocab_service').CARD_REVIEW + ' GROUP BY rating', (uid, now - 30 * DAY))}
     mature = c.execute("SELECT COUNT(*), SUM(rating!='again') FROM next_reviews WHERE user_id=? AND created>? AND elapsed>=1 AND rating IN ('again','hard','good','easy')",
                        (uid, now - 30 * DAY)).fetchone()
     exams = [{'exam': r['exam'], 'title': ex.EXAMS.get(r['exam'], {}).get('title', r['exam']), 'score': r['score'], 'total': r['total'],
@@ -217,7 +234,7 @@ def learner(c, uid):
     seen = _session_seen(c).get(uid)
     return {
         'account': {'id': uid, 'username': u['username'], 'email': auth_service.mask(u['email']) if u['email'] else '', 'has_email': bool(u['email']),
-                    'staff': bool(u['admin']), 'teacher': u['role'] == 'teacher', 'disabled': bool(u['disabled']), 'joined': _joined(u, p['created'] if p else None, first),
+                    'staff': bool(u['admin']), 'teacher': u['role'] == 'teacher', 'storage': __import__('privacy_service').storage(u), 'storage_at': u['storage_ok'] or u['storage_no'], 'terms': __import__('privacy_service').terms(u), 'terms_version': u['terms_version'], 'terms_at': u['terms_ok'], 'disabled': bool(u['disabled']), 'joined': _joined(u, p['created'] if p else None, first),
                     'age': u['age_band'], 'age_label': __import__('privacy_service').label(u['age_band']), 'guardian': u['guardian_ok'],
                     'joined_known': bool(u['created']), 'sessions': sessions, 'last_open': seen,
                     'locked_until': lock['until'] if lock and lock['until'] > now else None},
@@ -231,9 +248,35 @@ def learner(c, uid):
         'materials': mats, 'exams': exams, 'classes': __import__('class_service').membership(c, uid),
         'ai': {'kinds': sorted(ai.values(), key=lambda k: -(k['complete'] + k['failed'])),
                'days': [{'day': (td - datetime.timedelta(days=i)).isoformat(), 'count': ai_days.get((td - datetime.timedelta(days=i)).isoformat(), 0)} for i in range(13, -1, -1)],
-               'remaining': chat_service.remaining(c, uid)},
+               'remaining': chat_service.remaining(c, uid), 'quota': ai_quota_view(c, uid)},
         'feedback': fb, 'log': log,
     }
+
+
+def ai_quota_view(c, uid):
+    """An account's AI quota for the learner drawer (管理员 only): today, 7 and 30 days, by task, the ceiling and where it
+    comes from, the override, an estimated cost and the last changes (ai_quota.report, B7 #405)."""
+    import ai_quota
+    rows = ai_quota.report(c, uid)
+    r = rows[0] if rows else {}
+    return {**r, 'usual': ai_quota.usual_limit(), 'history': ai_quota.history(c, uid, 10)}
+
+
+def ai_people(c):
+    """「AI 额度」 (管理员 only; 只看数据 sees the site's totals on the AI page): one row a person, most used in 30 days
+    first, every account with its own quota listed too."""
+    import ai_quota
+    rows = ai_quota.report(c, limit=200)
+    ids = [r['user_id'] for r in rows]
+    names = {}
+    for chunk in (ids[i:i + 400] for i in range(0, len(ids), 400)):
+        for u in c.execute('SELECT id, username, admin, role FROM users WHERE id IN (%s)' % ','.join('?' * len(chunk)), chunk):
+            names[u[0]] = u
+    items = [{**r, 'username': names[r['user_id']][1], 'staff': bool(names[r['user_id']][2]), 'teacher': names[r['user_id']][3] == 'teacher'}
+             for r in rows if r['user_id'] in names]
+    return {'items': items, 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
+            'factor': [ai_quota.FACTOR_MIN, ai_quota.FACTOR_MAX], 'reason_max': ai_quota.REASON_MAX,
+            'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按 UTC 日算（北京时间早上 8 点换日）。'}
 
 
 # ---------- onboarding funnel and weekly cohorts ----------
@@ -338,7 +381,7 @@ def content(c, days=0):
         n = learners.get(pid, 0)
         s = per.get(pid, {})
         items.append({'id': pid, 'title': p.get('title') or pid, 'level': nx.cefr(p), 'theme': nx.THEMES.get(p.get('theme'), p.get('theme') or ''),
-                      'origin': '热点' if row['origin'] == 'daily' else '系列' if p.get('series') else '精选' if nx.featured(p) else '材料',
+                      'origin': ('今日一读' if p.get('kind') == 'topic' else '今日热点（已停）') if row['origin'] == 'daily' else '系列' if p.get('series') else '精选' if nx.featured(p) else '材料',
                       'learners': n, 'steps': {k: s.get(k, 0) for k in nx.STEPS}, 'completion': round(100 * s.get('output', 0) / n) if n else None,
                       'easy_read': easy.get(pid, {}), 'last': last.get(pid), 'hidden': pid in hidden, 'hidden_info': hidden.get(pid)})
     items.sort(key=lambda m: (-m['learners'], -(m['last'] or 0), m['title']))
@@ -429,7 +472,16 @@ def ai(c, days=14, people=False):
             ((utc_today - datetime.timedelta(days=days - 1)).isoformat(),))]
         out['failures'] = [{'kind': KIND_LABEL.get(r[0], r[0]), 'error': (r[1] or '')[:160], 'created': r[2]} for r in c.execute(
             "SELECT kind, error, created FROM lab_jobs WHERE status='failed' AND created>? ORDER BY id DESC LIMIT 8", (now - days * DAY,))]
-    import ai_routes
+    import ai_routes, chat_service
+    # today's site ceiling as grown with the learners (chat_service.site_limit; lim['site_limit'] is its floor), and the
+    # learners' hard stop (ai_routes.stop_line / day_full: the learners' day from 08:00 Beijing, every paid call)
+    out['site_today'] = chat_service.site_limit(c)
+    line = ai_routes.stop_line()
+    out['stop'] = {'line': line, 'source': 'console' if console_ops.settings().get('ai_stop') is not None else 'default',
+                   'spent': round(ai_routes.spent_since(c, ai_routes.learner_day_start()), 4), 'full': bool(line) and ai_routes.day_full(c)}
+    bline = ai_routes.batch_line()  # tonight's batch ceiling (ai_routes.batch_line / batch_full, console key ai_batch, default ¥15)
+    out['batch'] = {'line': bline, 'source': 'console' if console_ops.settings().get('ai_batch') is not None else 'default',
+                    'spent': round(ai_routes.batch_spent_since(c, ai_routes.learner_day_start()), 4), 'full': bool(bline) and ai_routes.batch_full(c)}
     out['costs'] = ai_routes.summary(c, days)
     out['evals'] = ai_routes.eval_reports()
     out['nightly'] = ai_routes.nightly_on()
@@ -447,7 +499,7 @@ SAMPLES = {'next-explain': ('句子讲解', 'SELECT e.pack, e.sentence, e.level,
            'next-examples': ('AI 例句', "SELECT norm, sentence, translation, created, COALESCE(sense, '') FROM next_word_examples"),
            'next-transsrc': ('翻译原句', 'SELECT t.pack, t.sentence, t.zh, t.created FROM next_translations t JOIN lab_packs l ON l.id=t.pack AND l.owner IS NULL'),
            'next-dialog': ('对话开场', 'SELECT pack, level, result, created FROM next_dialog_openers'),
-           'daily-news': ('今日热点', "SELECT id, content, created FROM lab_packs WHERE origin='daily' AND owner IS NULL")}
+           'daily-news': ('今日一读（含已停的今日热点）', "SELECT id, content, created FROM lab_packs WHERE origin='daily' AND owner IS NULL")}
 
 
 def _public_title(c, pack, cache):
@@ -491,8 +543,12 @@ def ai_samples(c, kind, n=5):
     return {'kind': kind, 'label': label, 'items': items, 'redo': kind not in ('daily-news',)}, 200
 
 
+QUALITY_MIN = 5
+
+
 def ai_quality(c, days=14):
-    """How the marking came out, in numbers only (never what was written): per task, how many, and its averages."""
+    """How the marking came out, in numbers only (never what was written): per task, how many, and its averages; an
+    average or a ratio only from QUALITY_MIN results or more (D2 2026-11-27: few results could point at one learner)."""
     since = time.time() - days * DAY
     rows = c.execute("SELECT kind, status, result, error FROM lab_jobs WHERE created>? AND kind IN "
                      "('next-rewrite','next-essay','next-translate','next-retell','next-dialog','next-ielts')",
@@ -529,7 +585,9 @@ def ai_quality(c, days=14):
         tot = a['done'] + a['failed']
         notes = []
         vt = sum(a['v'].values())
-        if kind == 'next-rewrite' and vt:
+        if a['done'] < QUALITY_MIN:
+            pass
+        elif kind == 'next-rewrite' and vt:
             notes.append('判「没问题」{}%，小改 {}%，要重写 {}%'.format(*(round(100 * a['v'].get(k, 0) / vt) for k in ('natural', 'minor', 'rewrite'))))
             if a['n']:
                 notes.append(f"平均改 {sum(a['n']) / len(a['n']):.1f} 处")

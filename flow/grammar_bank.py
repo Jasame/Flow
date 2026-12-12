@@ -8,6 +8,8 @@ first rung. Every question here is original.
 """
 import hashlib, json, random, time
 
+import ui_lang
+
 DAY = 86400
 LADDER = (1, 3, 7, 21, 60)  # days until the next check, per rung
 
@@ -453,13 +455,17 @@ def _interleave(items, rnd):
 
 
 def mix_nodes(c, uid, now=None):
-    """The points today's mixed review is made of: flagged ones first, then those whose re-check has come."""
+    """The points today's mixed review is made of: those that keep coming back in what the learner writes and says
+    (progress_service.recurring, 周报's 还要接着练: 明天的语法复习先练它; only when the records may pick, 按我的学习记录推荐),
+    then flagged ones, then those whose re-check has come."""
     import next_service as nx
     if not uid:
         return []
     states = nx.graph_states(c, uid)
-    watch = [n for n, s in states.items() if s['status'] == 'watch']
-    return watch + [n for n in due(c, uid, now) if n not in watch]
+    first = [x['node'] for x in __import__('progress_service').recurring(c, uid, now) if x['node'] in states] \
+        if nx.follows_records(nx.profile(c, uid)) else []
+    watch = [n for n, s in states.items() if s['status'] == 'watch' and n not in first]
+    return first + watch + [n for n in due(c, uid, now) if n not in watch and n not in first]
 
 
 def mix(c, uid, pair=None, topic=None, level=None, seed=None, exam=None, most=None):
@@ -592,7 +598,8 @@ def placement_items(c, seed=None):
             for q in draw(c, n, want[n], rnd.random()):
                 out.append({**q, 'band': band, 'node': n})
     return {'bands': list(BANDS), 'per_band': PER_BAND, 'items': out,
-            'note': '这是语法起点小测，帮你选一个合适的起点，不是正式的等级考试。'}
+            'note': ui_lang.L('这是语法起点小测，帮你选一个合适的起点，不是正式的等级考试。',
+                              'This check helps you pick a starting point. It is not an official level test.')}
 
 
 def place(scores):

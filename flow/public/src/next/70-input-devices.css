@@ -15,7 +15,6 @@ button,a,.w,.chip,.opt,.ans,.qopt,select,label{touch-action:manipulation;-webkit
   #reader [data-ex]{padding:10px 7px;margin:-10px -3px;min-width:36px}
   .ex .link{display:inline-block;padding:8px 0;margin:-4px 0}
   .link.tiny{padding:6px 2px}
-  .steps button{min-height:42px}
   .seg button,.seg a{min-height:40px;display:grid;place-items:center}
   .tabs a{min-height:48px;justify-content:center}
 }
@@ -32,37 +31,42 @@ button,a,.w,.chip,.opt,.ans,.qopt,select,label{touch-action:manipulation;-webkit
 :focus:not(:focus-visible){outline:none}
 .w.kfocus{outline:2px solid var(--green);outline-offset:1px;background:var(--green-soft)}
 #reader:focus-visible{outline:2px dashed var(--green-line);outline-offset:6px;border-radius:8px}
-kbd{font:600 12px/1 var(--sans);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:3px 6px;background:var(--paper);color:var(--ink)}
+kbd{font:600 var(--t-tag)/1 var(--sans);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:3px 6px;background:var(--paper);color:var(--ink)}
 dl.keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin:0;align-items:center}
-dl.keys dt{margin:0;white-space:nowrap}dl.keys dd{margin:0;font-size:14px}
+dl.keys dt{margin:0;white-space:nowrap}dl.keys dd{margin:0;font-size:var(--t-sub)}
 /* sheets: grab handle, follows the finger when dragged down */
 .sheet-card{outline:none;transition:transform .18s var(--ease)}
 .sheet-card .grab{width:40px;height:5px;border-radius:3px;background:var(--line2);margin:-8px auto 10px}
-@media (min-width:760px){.sheet-card .grab{display:none}}
+@media (min-width:960px){.sheet-card .grab{display:none}}
 body.sheet-open{overflow:hidden}
 /* typing on a phone: the tabs step aside so the keyboard never covers the field or its button */
-@media (max-width:759px){body.typing .tabs,body.typing .mini-player{display:none}body.typing{padding-bottom:12px}}
+@media (max-width:959px){body.typing .tabs,body.typing .mini-player{display:none}body.typing{padding-bottom:12px}}
 /* mini player: stop is always on screen while a whole text plays */
-.mini-player{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + var(--sab));z-index:45;display:flex;align-items:center;gap:10px;background:var(--ink);color:var(--bg);border-radius:99px;padding:6px 6px 6px 14px;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
-.mini-player .lbl{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-player{position:fixed;left:50%;width:max-content;transform:translateX(-50%);bottom:calc(80px + var(--sab));z-index:45;display:flex;align-items:center;gap:10px;background:var(--ink);color:var(--bg);border-radius:99px;padding:6px 6px 6px 14px;box-shadow:var(--shadow);max-width:calc(100% - 32px);font-size:var(--t-body)}
+.mini-player .lbl{font-size:var(--t-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini-player .stop,.mini-player .resume{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:99px;background:var(--fill);color:var(--on-fill);font-weight:700;padding:8px 14px;min-height:40px}
 .mini-player.paused .eq i{animation:none;opacity:.5}
 .mini-player .eq{display:inline-flex;gap:2px;align-items:flex-end;height:14px}
 .mini-player .eq i{width:3px;height:6px;background:var(--green);border-radius:2px;animation:eq 1s ease-in-out infinite}
 .mini-player .eq i:nth-child(2){animation-delay:.2s}.mini-player .eq i:nth-child(3){animation-delay:.4s}
 @keyframes eq{0%,100%{height:4px}50%{height:14px}}
-@media (min-width:760px){.mini-player{bottom:24px}}
+@media (min-width:960px){.mini-player{bottom:24px}}
 body.playing .selbar{bottom:calc(138px + var(--sab))}
 body.playing .toast{bottom:calc(142px + var(--sab))}
-@media (min-width:760px){body.playing .selbar{bottom:84px}body.playing .toast{bottom:88px}}
+@media (min-width:960px){body.playing .selbar{bottom:84px}body.playing .toast{bottom:88px}}
 /* reading */
 .nobr{white-space:nowrap}
 .sent.turn::before{content:'';display:block;height:.35em}
-.here{font-size:16px;line-height:1.6}
-.mean.dict{font-size:14px;color:var(--muted)}
-.fixline{font-family:var(--serif);font-size:17px}.fixline del{color:var(--red)}.fixline ins{color:var(--green-ink);text-decoration:none;font-weight:700}
+/* a new paragraph of the text (m.paras: an imported article's blank lines): a paragraph's space, not a line's */
+.sent.para::before{height:1em}
+.lines .line.para{margin-top:10px}
+.easy-reader .s.para::before{content:'';display:block;height:1em}
+.here{font-size:var(--t-body);line-height:1.6}
+.mean.dict{font-size:var(--t-sub);color:var(--muted)}
+.fixline{font-family:var(--serif);font-size:calc(17px*var(--tz))}.fixline del{color:var(--red)}.fixline ins{color:var(--green-ink);text-decoration:none;font-weight:700}
 /* review */
-.rtop{display:flex;align-items:center;gap:12px}.rtop .bar-progress{flex:1}
+.rtop{display:flex;align-items:center;gap:12px;position:relative;z-index:2}  /* above the line under it (99-word-card.css .rsub, z 1): 简|详's 44 px win over 「太简单」's */
+.rtop .bar-progress{flex:1}
 .review .pill,.review .rtag,#tooEasy{justify-self:center}
 .cloze mark,.xcard .ctx mark,.ex mark{background:none;color:inherit;text-decoration:underline wavy var(--red) 1.5px;text-underline-offset:5px;padding:0}
 .review .cloze{max-width:34em;margin:0 auto}
@@ -77,19 +81,19 @@ body.playing .toast{bottom:calc(142px + var(--sab))}
 @media (min-width:600px){.choice.opts.four{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 /* the next button of onboarding stays on screen on any device (short phones held sideways included) */
 .wnav{position:sticky;bottom:calc(72px + var(--sab));background:var(--bg);padding:10px 0;z-index:5}
-@media (min-width:760px){.wnav{bottom:0}}
+@media (min-width:960px){.wnav{bottom:0}}
 /* score rows: labels never break mid-word */
 .ab{grid-template-columns:minmax(0,max-content) minmax(0,1fr) 52px}
 .ab .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* pronunciation pairs */
-.pw .wd{display:grid;min-width:4.6em}.pw .wd .ph{font-family:var(--serif);font-size:12.5px;color:var(--muted)}
+.pw .wd{display:grid;min-width:4.6em}.pw .wd .ph{font-family:var(--serif);font-size:var(--t-note);color:var(--muted)}
 /* quicker page transitions (the stagger used to add up to ~0.7 s) */
 .enter>*{animation-duration:.22s}
 .enter>*:nth-child(2){animation-delay:.02s}.enter>*:nth-child(3){animation-delay:.04s}.enter>*:nth-child(4){animation-delay:.06s}
 .enter>*:nth-child(5){animation-delay:.08s}.enter>*:nth-child(6){animation-delay:.1s}.enter>*:nth-child(n+7){animation-delay:.12s}
 .pane-enter{animation-duration:.2s}
 #dlgIn{scroll-margin-bottom:calc(88px + var(--sab))}
-@media (min-width:760px){#dlgIn{scroll-margin-bottom:24px}}
+@media (min-width:960px){#dlgIn{scroll-margin-bottom:24px}}
 
 /* ---------- multi-device layout ---------- */
 /* notched phones held sideways: keep text off the rounded corners */
@@ -104,8 +108,8 @@ main{padding-left:max(var(--gut),var(--sal));padding-right:max(var(--gut),var(--
 /* large screens: a little more room and a larger reading size */
 @media (min-width:1024px){
   :root{--max:780px}
-  .h1{font-size:28px}
-  .text{font-size:20px}
+  .h1{font-size:calc(28px*var(--tz))}
+  .text{font-size:calc(20px*var(--tz))}
 }
 /* phones held sideways: little height, so compact chrome and icon-only tabs */
 @media (max-height:500px) and (orientation:landscape){

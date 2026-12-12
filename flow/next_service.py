@@ -5,8 +5,10 @@ comparison) -> review only what you saved. The knowledge graph (44 grammar point
 saved expressions) drives what is recommended next, and AI feedback is mapped onto it.
 Guests may read, listen and check answers; saving, AI and progress need an account.
 """
-import datetime, hashlib, json, os, re, time
+import datetime, hashlib, json, os, re, threading, time
 from pathlib import Path
+
+import ai_lang  # 全英文界面: an English page's AI explanations in English (ai_lang.py)
 
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 STEPS = ('listen', 'read', 'check', 'output')
@@ -21,6 +23,53 @@ LEVELS = {
     'C1': {'label': '高级', 'pack': 'B2', 'hard_rank': 9000, 'sample': 'The findings, while hardly conclusive, cast considerable doubt on the assumptions underpinning the policy.',
            'desc': '接近流利，想打磨措辞、语气和风格'},
 }
+# ---------- 路径 × 场景 第一期: the 内测版 switch (the user, 2026-12-01) ----------
+# One large version on the 内测版 first, used and changed there; 语流 (production) later, with a switch of its own then.
+# On where FLOW_CHANNEL=beta (the 内测版 already has it: nothing new on the server), off everywhere else. Every part of
+# 第一期 asks phase1() on the server (off: its routes answer PHASE1_OFF, a 404) and phase1On() in the page (00-head.js,
+# from session.paths); off, every page is as before. app.py sets it at the start of each request (phase1_use).
+# The UI tests' local server sets PHASE1_TEST_COOKIE, and a browser holding that cookie with 1 gets it on, so both states
+# are tested (tools/ui_test.py PHASE1_COOKIE). A real server never sets it.
+PHASE1_TEST_COOKIE = None
+PHASE1_OFF = ({'error': '接口不存在'}, 404)
+_PHASE1 = threading.local()
+
+
+def _beta():
+    return os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta'
+
+
+def phase1_use(cookie_value=''):
+    """This request's switch (app.py, before each GET and POST)."""
+    _PHASE1.on = _beta() or bool(PHASE1_TEST_COOKIE and cookie_value == '1')
+
+
+def phase1():
+    """路径 × 场景 第一期 on for this request: the 内测版 (or a UI test that turned it on)."""
+    on = getattr(_PHASE1, 'on', None)
+    return _beta() if on is None else on
+
+
+# 雅思备考 (2026-12-08, shared notes ielts/split.md): a switch of its own, read the same way: ielts() on the server
+# (off: IELTS_OFF, a 404), ieltsOn() in the page (session.ielts), IELTS_TEST_COOKIE for the UI tests' local server
+# (tools/ui_test.py IELTS_COOKIE). It covers the new IELTS work only; the IELTS speaking practice there already is not under it.
+IELTS_TEST_COOKIE = None
+IELTS_OFF = ({'error': '接口不存在'}, 404)
+_IELTS = threading.local()
+
+
+def ielts_use(cookie_value=''):
+    """This request's 雅思备考 switch (app.py, before each GET and POST)."""
+    _IELTS.on = _beta() or bool(IELTS_TEST_COOKIE and cookie_value == '1')
+
+
+def ielts():
+    """雅思备考 on for this request: the 内测版 (or a UI test that turned it on)."""
+    on = getattr(_IELTS, 'on', None)
+    return _beta() if on is None else on
+
+
+MAX_GOALS = 3  # 学英语为了什么: up to three, the first the main one
 GOALS = {'daily': '日常交流', 'work': '工作沟通', 'exam': '考试', 'abroad': '留学和海外生活', 'media': '看懂影视、新闻', 'interest': '兴趣'}
 THEMES = {'campus': '校园学习', 'travel': '旅行生活', 'life': '日常生活', 'work': '职场沟通', 'culture': '文化交流', 'science': '科学素养'}
 # What each 学习目的 reads first (r28 第 5 段, audit 7.1): the SPEC v5.1 purposes tags that suit it (the same map as
@@ -31,17 +80,40 @@ GOAL_REASON = {'daily': '日常交流用得上', 'work': '工作沟通用得上'
                'media': '适合「看懂影视、新闻」', 'interest': '有故事，读着轻松'}
 MINUTES = (5, 10, 15, 20, 30, 45, 60)
 # Pre-generated Kokoro narration (see tools/gen_audio.py): audio/<voice>/<material>.m4a + .json timings.
+# 主题色 (我的 → 外观): the accent the pages are drawn in; green is 配色 A, indigo the optional blue (99-accent.css)
+ACCENTS = ('green', 'indigo')
+# 今日的样子 (r39, the user's pick 2026-11-26: the learner chooses, the list by default): 列表 (the plan, its button,
+# 还有时间的话 folded under it) or 卡片 (one screen, six cards side by side). Kept with the account, like 主题色.
+TODAY_VIEWS = ('list', 'cards')
+# 今日's blocks in the learner's order (one order for both looks; 调整顺序 on 今日 changes it): 今天的计划 first by default
+TODAY_KEYS = ('plan', 'week', 'line', 'mine', 'news', 'extra')
+# 界面语言 (全英文界面, 语流 E1): 'zh', the default, or 'en'; kept with the account like 主题色 (07-lang.js, ui_lang.py)
+LANGS = ('zh', 'en')
+# 使用习惯 (我的 → 使用习惯, the user and B9, 2026-11-26): the learner's own ways, kept with the account so another phone
+# or computer has them too; the page keeps a copy on the device for drawing at once. 主题色 has its own column above and
+# 今日的样子 its own (today_view); these are the rest: 「认识」 on the left or right, the new-word and review cards simple or
+# detailed, tapping the review card's parts on or off, the reading text's size and line height.
+# 中文辅助 (zh, PRODUCT-CHANGES 3, 2026-11-27): 「我是零基础，从头开始」 turns it on; 听 and 读 show each sentence's
+# Chinese under it where one is kept (sentence_zh), and AI 讲解 and 情景对话 answer a Chinese question in Chinese first.
+PREFS = {'know': ('left', 'right'), 'card_new': ('simple', 'detailed'), 'card_review': ('simple', 'detailed'), 'tap': ('on', 'off'),
+         'size': ('m', 'l', 'xl'), 'lh': ('n', 'w'), 'look': ('std', 'big', 'tight'), 'paras': ('auto', 'original'), 'zh': ('on', 'off'),
+         'pic': ('on', 'off')}  # paras: 自动分段 or 按原文显示; pic: 单词插图 (vocab_service.images_on)
 VOICES = {'us-f': '美音 · 女声', 'us-m': '美音 · 男声', 'uk-f': '英音 · 女声', 'uk-m': '英音 · 男声'}
 # Which ids can have narration files: the v5 corpus and, since the r27 content line, the older materials too (简版:
 # graded-*, graph-* and the first theme-level texts), so WeChat on Android, which has no browser voice, can play them.
-NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*')
+NARRATION_ID = re.compile(r'(?:v5|graded|graph|campus|travel|life|work|culture|science)-[a-z0-9]+(?:-[a-z0-9]+)*|tem4-dict-\d{2}(?:-slow)?|tem4-pron-[0-9a-f]{8}')  # tem4-dict: 听写三级's passages (skills_service); tem4-pron: 语音小课 clips (corpus_data/tem4.json pron_clips)
 AUDIO_DIR = Path(os.getenv('FLOW_AUDIO_DIR') or Path(__file__).resolve().parent / 'audio')
 _AUDIO = {'mtime': None, 'index': {}}
+# 慢速朗读 (按场景学 第一期 播放条第二批, the 内测版 only): the same narrations read slower by the voice itself (Kokoro), in
+# audio/s075/<voice>/<id>.m4a|json and audio/s060/…, listed in audio/index-slow.json {id: {s075: [voices], s060: [voices]}}
+SLOW = ('s075', 's060')
+_SLOW = {'mtime': None, 'index': {}}
 WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
 
 # Knowledge graph: 44 grammar points in 13 topics (the first 18 from content_v05, 26 more from grammar_more).
 # Which points a level should be building now.
 import grammar_more as GM
+import ui_lang
 import grammar_bank as GB
 TOPICS = GM.TOPIC_ORDER
 LEVEL_NODES = {
@@ -52,7 +124,11 @@ LEVEL_NODES = {
     'C1': GM.LEVEL_BASE['C1'] + GM.LEVEL_MORE['C1'],
 }
 _GRAMMAR_FOUND = {}  # pack id -> (body length, {point: [sentences]}) for the points grammar_more finds in the text
-STATUS_LABEL = {'untouched': '还没接触', 'met': '读到过', 'used': '用出来过', 'watch': '需要留意', 'solid': '做题已验证'}
+STATUS_LABEL = {'untouched': '还没接触', 'met': '读到过', 'used': '用出来过', 'watch': '需要留意', 'tried': '做对过', 'solid': '做题已验证'}
+# 做题已验证 (the owner, 2026-12-01: one right answer to a four-option question was enough): two different questions
+# answered right without help, and a right answer on a later day than the first (event_service: delayed / transfer).
+# Right answers short of that are 做对过 (tried), not lit up as 已验证.
+SOLID_DISTINCT = 2
 
 _DICT = None
 
@@ -90,6 +166,41 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
         # 'guess' (one band below the target, until a test says more), 'placed' (语法起点小测), 'self' (chosen; older rows: NULL)
         c.execute('ALTER TABLE next_profiles ADD COLUMN target TEXT')
         c.execute('ALTER TABLE next_profiles ADD COLUMN level_source TEXT')
+    if 'accent' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 主题色, kept with the account
+        c.execute("ALTER TABLE next_profiles ADD COLUMN accent TEXT NOT NULL DEFAULT 'green'")
+    if 'today_view' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 今日的样子, kept with the account
+        c.execute("ALTER TABLE next_profiles ADD COLUMN today_view TEXT NOT NULL DEFAULT 'list'")
+    if 'today_order' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 今日's order, a JSON list of TODAY_KEYS
+        c.execute('ALTER TABLE next_profiles ADD COLUMN today_order TEXT')
+    if 'goals' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        # 学英语为了什么, more than one (the user, 2026-11-26): a JSON list, the first the main goal (always = goal, which every
+        # reader of the profile keeps using); NULL for an account from before, read as [goal]
+        c.execute('ALTER TABLE next_profiles ADD COLUMN goals TEXT')
+    if 'lang' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 界面语言, kept with the account
+        c.execute("ALTER TABLE next_profiles ADD COLUMN lang TEXT NOT NULL DEFAULT 'zh'")
+    if 'identity' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        # 你现在是…… (路径 × 场景 第一期): IDENTITIES or NULL (not said); for the two kinds of university student the
+        # 年级段 chosen (grade, GRADES) and the day it was chosen (grade_set, Beijing date), so it moves up each
+        # September; no year of entry is kept (D2, 2026-12-01). All optional.
+        c.execute('ALTER TABLE next_profiles ADD COLUMN identity TEXT')
+        c.execute('ALTER TABLE next_profiles ADD COLUMN grade INTEGER')
+        c.execute('ALTER TABLE next_profiles ADD COLUMN grade_set TEXT')
+    if 'exam_target' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        # 雅思备考 (ielts/split.md 1a): the target band, {"overall": 7.0, "skills": {...}} (exam_sprint.parse_target), for
+        # IELTS only; nothing else is asked (no country, school or visa)
+        c.execute('ALTER TABLE next_profiles ADD COLUMN exam_target TEXT')
+    if 'prefs' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:  # 使用习惯 (PREFS), a JSON object
+        c.execute("ALTER TABLE next_profiles ADD COLUMN prefs TEXT NOT NULL DEFAULT '{}'")
+    if 'personalize' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        # 按我的学习记录推荐 (我的 → 设置; 个保法第二十四条, 算法推荐规定第十七条): 1 = on (the default), 0 = off
+        c.execute('ALTER TABLE next_profiles ADD COLUMN personalize INTEGER NOT NULL DEFAULT 1')
+    if 'minutes_set' not in {r[1] for r in c.execute('PRAGMA table_info(next_profiles)')}:
+        # 每天大概多久 chosen by the learner (新手引导 or 我的 → 学习目标和水平), not the default 10 the steps used to send
+        # (PRODUCT-CHANGES 2, 2026-11-27): 我的 says 还没设 until then. A row from before with another number chose it.
+        c.execute('ALTER TABLE next_profiles ADD COLUMN minutes_set INTEGER NOT NULL DEFAULT 0')
+        c.execute('UPDATE next_profiles SET minutes_set=1 WHERE minutes<>10')
+        c.commit()  # with the column, at once: a stop before the next commit would leave it and never set these again
+    __import__('ability_radar').path_schema(c)  # 路径: the stage a learner picked (next_profiles.path_stage)
     import vocab_service  # word books, daily plan and FSRS state live on top of next_cards
     vocab_service.schema(c)
     __import__('skills_service').schema(c)  # ability profile, mistake book, weekly report
@@ -102,6 +213,7 @@ CREATE TABLE IF NOT EXISTS next_explains(pack TEXT NOT NULL, sentence TEXT NOT N
     __import__('word_links').schema(c)  # practice on words Chinese speakers mix up
     __import__('ability_radar').schema(c)  # goals, assessments and radar snapshots
     __import__('exam_service').schema(c)  # exam practice papers and results
+    __import__('tour_service').schema(c)  # 新手引导: seen per account, counts without accounts
     __import__('exam_sprint').schema(c)  # question-type practice results
     __import__('progress_service').schema(c)  # 这周进步: weekly goals by week, the Sunday mail's switch and link
     __import__('content_v50').sync(c)  # additive edits of published materials (more questions, tags) reach the database
@@ -162,6 +274,7 @@ DICT_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'dictionary-flow.j
 DICT_SOURCES = ('yl-reference.json', 'ecdict-flow.json', 'meaning-fixes.json', 'irregular-flow.json')
 # Headwords ECDICT spells wrongly (reservior is tagged 四级; saut is sauté without its accent): built under the right one
 HEADWORD_FIXES = {'reservior': 'reservoir', 'saut': 'saute'}
+NOT_WORDS = ('1', '0')  # reference-list rows for true/false, not words: never in a word book (book_words needs letters)
 
 
 def _load_dictionary():
@@ -205,6 +318,8 @@ def build_dictionary():
             out[right]['tags'] = list(dict.fromkeys(list(out[right]['tags']) + list(e['tags'])))
         else:
             out[right] = {**e, 'word': right}
+    for k in NOT_WORDS:  # reference-list rows that are not words ("1" glossed 真实的, "0" glossed 伪造的)
+        out.pop(k, None)
     try:  # senses reviewed by hand for common words whose dictionary order misleads (mean: 吝啬的 before 意思是)
         fx = json.loads((base / 'meaning-fixes.json').read_text(encoding='utf-8'))
         fixes, phonetics = fx['words'], fx.get('phonetics') or {}
@@ -271,15 +386,203 @@ def lookup(word):
     return {'query': word, 'lemma': best, **d[best]}
 
 
+# An irregular form with an entry of its own names its base word in its senses (felt: 「feel 的过去式和过去分词」)
+FORM_OF = re.compile(r'([a-z][a-z-]*)\s*的(?:过去式|过去分词|现在分词|复数|比较级|最高级|第三人称单数)')
+
+
 def easiest_rank(word):
-    """Frequency rank of the most common of the word and its base forms ("blocking" is as easy as "block")."""
+    """Frequency rank of the most common of the word and its base forms ("blocking" is as easy as "block", "felt" as
+    "feel": irregular forms that are words themselves are not in irregular-flow.json, their senses name the base)."""
     d = dictionary()
-    ranks = [d[c]['rank'] for c in lemma_candidates(word) if c in d]
-    return min(ranks) if ranks else 99999
+    cands = [c for c in lemma_candidates(word) if c in d]
+    cands += [b for c in cands for b in FORM_OF.findall(d[c]['meaning']) if b in d]
+    return min(d[c]['rank'] for c in cands) if cands else 99999
+
+
+# 释义核对 (2026-12-09, the owner: the meanings' accuracy comes first): every dictionary meaning is checked again (B7's
+# cross-check, meaning-recheck/); the words not checked yet are listed in corpus_data/meaning-unverified.txt and their
+# dictionary meaning is not shown anywhere a learner sees it — 「释义核对中」 on cards and in 查词, no gloss in a text, never
+# a quiz item or option. Empty or missing file: nothing held. Read again when the file changes.
+HELD_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'meaning-unverified.txt'
+_HELD = {'stamp': None, 'words': frozenset()}
+
+
+def meanings_held():
+    try:
+        st = HELD_FILE.stat()
+    except OSError:
+        return frozenset()
+    stamp = (st.st_mtime_ns, st.st_size)
+    if _HELD['stamp'] != stamp:
+        try:
+            lines = HELD_FILE.read_text(encoding='utf-8').splitlines()
+        except (OSError, UnicodeDecodeError):
+            lines = []
+        _HELD['words'] = frozenset(x.strip().lower() for x in lines if x.strip() and not x.startswith('#'))
+        _HELD['stamp'] = stamp
+    return _HELD['words']
+
+
+def meaning_held(word):
+    """The dictionary meaning of this word is still being checked: not shown."""
+    return bool(word) and str(word).strip().lower() in meanings_held()
+
+
+def _dict_like(word, meaning):
+    """meaning starts like the dictionary's text for word (either one a start of the other, first 60 characters)."""
+    if not meaning or not word:
+        return False
+    e = dictionary().get(str(word).strip().lower())
+    if not e or not e['meaning']:
+        return False
+    a, b = meaning.strip()[:60], e['meaning'].strip()[:60]
+    return a == b or a.startswith(b) or b.startswith(a)
+
+
+def dict_copy(word, meaning):
+    """meaning (a card's) is exactly the dictionary's text for word as a card keeps it (save_card: its first 300
+    characters): not one the learner changed, nor AI's. 释义准确率: only then does the card offer 「这条不对」."""
+    if not meaning or not word:
+        return False
+    e = dictionary().get(str(word).strip().lower())
+    return bool(e and e['meaning']) and meaning.strip() == e['meaning'][:300].strip()
+
+
+def held_copy(word, meaning):
+    """meaning (a card's, saved from the dictionary) is the dictionary's own text for a word still being checked.
+    A meaning the learner wrote, or AI's, is theirs and stays."""
+    return meaning_held(word) and _dict_like(word, meaning)
+
+
+def above_level(word, hard_rank):
+    """The dictionary entry of a word that may be above a reader whose words go up to hard_rank, else None. Not: a word
+    the dictionary lacks (a typo, a name), numbers (forty), interjections (hi, wow) and 中考 words (toilet, goodbye),
+    which a frequency list of adult text ranks low but every learner meets first."""
+    hit = lookup(word)
+    if not hit or easiest_rank(word) <= hard_rank or 'zk' in hit['tags'] or hit['meaning'].startswith(('num.', 'interj.', 'int.')):
+        return None
+    if meaning_held(hit['lemma']):  # no gloss while its meaning is checked (nor in 读前先认识)
+        return None
+    return hit
+
+
+# Never a sentence's end: a title before a name ("Hi Mr. Chen"), e.g., i.e., vs.; an end only before a capital:
+# "at 9 a.m. Please …" ends there, "9 a.m. on Monday" and "pens, paper, etc. and ink" go on.
+NO_END = re.compile(r'\b(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|Mt|e\.g|i\.e|vs|cf)\.$')
+END_BEFORE_CAPITAL = re.compile(r'\b(?:etc|a\.m|p\.m|U\.S|U\.K|No|approx)\.$')
+
+
+# A text's paragraphs (a blank line) and its list items (a line that starts with -, •, 1., a) …) begin new sentences, even
+# where the line before has no full stop (a heading, 「Tips:」, an item without one); a list's 「1.」 never ends one.
+BLOCK = re.compile(r'(\n[ \t]*\n\s*|\n(?=[ \t]*(?:[-•*·–]|\d{1,2}[.)]|[a-zA-Z]\))[ \t]))')
+LIST_NUMBER = re.compile(r'(?:\d{1,2}|[a-zA-Z])\.')
+
+
+def _sentence_parts(body):
+    """[sentence, how it starts: 0 in the line before, 1 a new line, 2 a new paragraph]: an imported article keeps its
+    line breaks and paragraphs (an email's 「Hi …,」 line on its own is inside its first sentence, as a \\n the page
+    shows as a line break). Flow's own texts have neither (corpus SPEC: one paragraph), so their split is as it was."""
+    out, blocks = [], BLOCK.split(body.strip())
+    for b in range(0, len(blocks), 2):
+        first, brk = len(out), 0 if b == 0 else 2 if blocks[b - 1].count('\n') > 1 else 1
+        parts = re.split(r'((?:(?<=[.!?])|(?<=[.!?]["”’]))\s+)', blocks[b].strip())
+        for k in range(0, len(parts), 2):
+            s = parts[k]
+            if len(out) > first and (NO_END.search(out[-1][0]) or (END_BEFORE_CAPITAL.search(out[-1][0]) and not s[:1].isupper())
+                                     or (len(out) == first + 1 and LIST_NUMBER.fullmatch(out[-1][0]))):
+                out[-1][0] += parts[k - 1] + s
+            else:
+                out.append([s, brk if k == 0 else int('\n' in parts[k - 1])])
+    return [(s.strip(), nl) for s, nl in out if s.strip()]
 
 
 def sentences(body):
-    return [s.strip() for s in re.split(r'(?:(?<=[.!?])|(?<=[.!?]["”’]))\s+', body.strip()) if s.strip()]
+    return [s for s, _ in _sentence_parts(body)]
+
+
+def line_starts(body):
+    """Indices of the sentences that begin a new line of the text (a new paragraph too)."""
+    return [i for i, (_, nl) in enumerate(_sentence_parts(body)) if nl]
+
+
+def paragraph_starts(body):
+    """Indices of the sentences that begin a new paragraph (after a blank line)."""
+    return [i for i, (_, nl) in enumerate(_sentence_parts(body)) if nl == 2]
+
+
+# 自动分段 (the owner, 2026-12-01: 「没有格式的文本也建议按规则分段」, 「自动分，可以改回」): an imported text pasted
+# as one block of sentences is shown in paragraphs the rules below find. Only where a paragraph begins is worked out
+# (sentence indices): the text, its sentences and their numbers stay as they were, and 「按原文显示」 puts it back
+# in one block (prefs 'paras'). Runs of AUTO_MIN sentences or more with no line break of their own are split.
+AUTO_MIN, AUTO_MAX, AUTO_HARD, AUTO_WORDS = 6, 5, 8, 120
+# a turn in the text (a new point, the next step, the conclusion, a shift in time): a paragraph may begin here
+AUTO_TURN = re.compile(
+    r"(?:However|In addition|Additionally|Moreover|Furthermore|What is more|What's more|On the other hand|On the one hand|"
+    r"In contrast|By contrast|Meanwhile|Nevertheless|Nonetheless|That said|Even so|First(?:ly)?|First of all|Second(?:ly)?|"
+    r"Third(?:ly)?|Next|Finally|Lastly|Last but not least|In conclusion|To conclude|To sum up|In summary|In short|"
+    r"Overall|All in all|In the end|Today|Nowadays|These days|Years later|The next day|The following day|One day)\b")
+# the end of a text: such a sentence may be a paragraph on its own
+AUTO_LAST = re.compile(r'(?:Finally|Lastly|In conclusion|To conclude|To sum up|In summary|In short|Overall|All in all|In the end)\b')
+# goes on with what the sentence before said: no paragraph begins here (an example, an explanation, a joined sentence)
+AUTO_GOES_ON = re.compile(r'(?:For example|For instance|In other words|That is|This means|That means|And|But|Or|So|Also|Because|Instead)\b|[^A-Z“"‘\'(\d]')
+AUTO_QUOTE = re.compile(r'[“"]')
+# a quotation's own speaker (「"I think so," Mia said.」): another turn in a dialogue
+AUTO_SAID = re.compile(r'[”"]\s*,?\s*(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|he|she|they|I|we)\s+(?:said|asked|replied|answered|added|shouted|'
+                       r'whispered|cried|called|explained|told|laughed|smiled)\b|[”"]\s*,?\s*(?:said|asked|replied|answered|added|'
+                       r'shouted|whispered|cried|called|explained)\s+[A-Z]')
+
+
+def _quote_open(s, state):
+    """(curly depth, straight quote open) after the sentence s."""
+    depth, straight = state
+    return depth + s.count('“') - s.count('”'), straight ^ (s.count('"') % 2 == 1)
+
+
+def auto_paragraph_starts(body):
+    """Indices of the sentences where 自动分段 begins a paragraph (empty for a text with few sentences or its own
+    paragraphs throughout). In each run of sentences on one line, a new paragraph begins:
+    - at a turn (AUTO_TURN: However, In addition, First, Finally …) once the paragraph has two sentences;
+    - at a quotation that opens a sentence and names its speaker (「"I think so," Mia said.」: another turn) once the
+      paragraph has a quotation already (a dialogue's last line may be one), and at any quotation after three sentences of narration (「Anna looked up.
+      "Is that you?" she asked.」 stays together, and so does a speaker's next sentence or one after their action);
+    - when the paragraph has AUTO_MAX sentences or AUTO_WORDS words (and three sentences at least), at the next sentence
+      that does not go on from the one before (AUTO_GOES_ON: For example, This means, And …), and at AUTO_HARD anyway;
+    never inside a quotation, and never so that the last paragraph is one sentence (unless that is a conclusion)."""
+    parts, out, run = _sentence_parts(body), [], []
+
+    def split(run):
+        if len(run) < AUTO_MIN:
+            return
+        texts = [parts[i][0] for i in run]
+        size, words, quoted = 1, len(WORD.findall(texts[0])), bool(AUTO_QUOTE.match(texts[0]))
+        state = _quote_open(texts[0], (0, False))
+        for j in range(1, len(texts)):
+            s, w, left = texts[j], len(WORD.findall(texts[j])), len(texts) - j
+            opens = bool(AUTO_QUOTE.match(s))
+            new = False
+            if not (state[0] > 0 or state[1]) and (left >= 2 or AUTO_LAST.match(s) or opens):
+                if AUTO_TURN.match(s):
+                    new = size >= 2 or quoted
+                elif opens:
+                    # its speaker named in it, or in the words after its closing mark (「"Hello?" / he called.」)
+                    named = bool(AUTO_SAID.search(s)) or (left >= 2 and texts[j + 1][:1].islower())
+                    new = (quoted and named) or (not quoted and size >= 3)
+                if not new and left >= 2:
+                    new = (size >= AUTO_MAX or (size >= 3 and words + w > AUTO_WORDS)) and not AUTO_GOES_ON.match(s) or size >= AUTO_HARD
+            if new:
+                out.append(run[j])
+                size, words, quoted = 1, w, opens
+            else:
+                size, words, quoted = size + 1, words + w, quoted or opens
+            state = _quote_open(s, state)
+
+    for i, (_, nl) in enumerate(parts):
+        if nl and run:
+            split(run)
+            run = []
+        run.append(i)
+    split(run)
+    return out
 
 
 def cefr(p):
@@ -301,6 +604,9 @@ def origin(p):
     def links(items, n):
         return [{'title': str(r.get('title') or r.get('url'))[:120], 'url': r['url']} for r in items or []
                 if isinstance(r, dict) and str(r.get('url', '')).startswith('https://')][:n]
+    if p.get('kind') == 'topic':  # 今日一读 (since 2026-11-25): an original text on a lasting topic, AI-written, no news
+        name = __import__('daily_service').DAILY_NAME
+        return {'kind': 'topic', 'label': f'{name}（Flow 原创）', 'ai': 'AI 生成', 'reviewed': None, 'url': '', 'references': []}
     if p.get('daily_day'):
         return {'kind': 'news', 'label': '今日热点（联网检索）', 'ai': 'AI 改写', 'reviewed': False, 'url': '',
                 'references': links((p.get('provenance') or {}).get('sources'), 5)}
@@ -309,6 +615,8 @@ def origin(p):
                 'url': p['source_url'] if str(p.get('source_url', '')).startswith('https://') else '', 'references': []}
     return {'kind': 'original', 'label': p.get('source') or 'Flow 编辑部原创', 'ai': p.get('ai', V5_AI if featured(p) else ''),
             'reviewed': p.get('reviewed'), 'url': p['source_url'] if str(p.get('source_url', '')).startswith('https://') else '',
+            # 经人工审核: only a text the user has read themselves (SPEC v5.1 reviewed_by_human, with the day), never by default
+            'reviewed_by_human': p.get('reviewed_by_human') is True,
             'references': links(p.get('references'), 8),
             'quotes': [{k: qt[k] for k in ('text', 'author', 'work', 'year')} for qt in p.get('quotes') or []
                        if isinstance(qt, dict) and all(qt.get(k) for k in ('text', 'author', 'work', 'year'))][:3]}
@@ -320,6 +628,8 @@ def _pack_row(c, uid, pid):
         return None
     if __import__('quality_service').info(c, row)['status'] == 'disabled':
         return None
+    if row['origin'] == 'daily' and __import__('daily_service').retired(json.loads(row['content'])):
+        return None  # 今日热点 news, paused 2026-11-25: kept in the database, not shown
     return row
 
 
@@ -340,7 +650,8 @@ def _public_packs(c, level=None, with_hidden=False):
                 rows.append(({'id': row['id'], 'origin': row['origin'], 'created': row['created']}, p))
         _PACKS.update(key=key, at=time.time(), rows=rows)
     hidden = () if with_hidden else __import__('console_ops').hidden_packs(c)
-    return [rp for rp in _PACKS['rows'] if (not level or cefr(rp[1]) == level) and rp[0]['id'] not in hidden]
+    retired = (lambda p: False) if with_hidden else __import__('daily_service').retired  # 今日热点 news: paused, kept, not shown
+    return [rp for rp in _PACKS['rows'] if (not level or cefr(rp[1]) == level) and rp[0]['id'] not in hidden and not retired(rp[1])]
 
 
 _TOKENS = {}
@@ -360,15 +671,129 @@ def profile(c, uid):
     r = c.execute('SELECT * FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
     if not r:
         return None
-    return {'level': r['level'], 'goal': r['goal'], 'themes': json.loads(r['themes']), 'minutes': r['minutes'],
+    return {'level': r['level'], 'goal': r['goal'], 'goals': _goals(r['goals'] if 'goals' in r.keys() else None, r['goal']),
+            'themes': json.loads(r['themes']), 'minutes': r['minutes'], 'minutes_set': bool(r['minutes_set']) if 'minutes_set' in r.keys() else True,
             'voice': r['voice'] if r['voice'] in VOICES else 'us-f', 'weekly_goal': r['weekly_goal'] if 'weekly_goal' in r.keys() else 4,
             'exam': r['exam'] if 'exam' in r.keys() else None, 'exam_date': r['exam_date'] if 'exam_date' in r.keys() else None,
-            'target': r['target'] if 'target' in r.keys() else None, 'level_source': (r['level_source'] if 'level_source' in r.keys() else None) or 'self'}
+            'target': r['target'] if 'target' in r.keys() else None, 'level_source': (r['level_source'] if 'level_source' in r.keys() else None) or 'self',
+            'accent': r['accent'] if 'accent' in r.keys() and r['accent'] in ACCENTS else 'green',
+            'today_view': r['today_view'] if 'today_view' in r.keys() and r['today_view'] in TODAY_VIEWS else 'list',
+            'today_order': _today_order(r['today_order'] if 'today_order' in r.keys() else None),
+            'lang': r['lang'] if 'lang' in r.keys() and r['lang'] in LANGS else 'zh',
+            'prefs': _prefs(r['prefs'] if 'prefs' in r.keys() else None),
+            'personalize': bool(r['personalize']) if 'personalize' in r.keys() else True,
+            **(_identity(r) if phase1() else {}),
+            **({'exam_target': __import__('exam_sprint').target_of(r)} if ielts() else {})}
+
+
+# ---------- 你现在是…… (路径 × 场景 第一期 1a; the user, 2026-12-01; D2's notes) ----------
+# Who the learner is, to give them a path that fits: optional, 「不想说」 keeps nothing. For a university student the
+# 年级段 chosen and the day it was chosen (D2: no year of entry): 大一–大四 move up one each 1 September, 研究生 stays;
+# a year past 大四 it is no longer known (identity and grade read as not said, and the learner may choose again).
+# Nothing finer is asked (no school, class or city; nothing more for 中学生), and none of it goes to teachers, the
+# console, or anything but the paths.
+IDENTITIES = {'tem': '英语专业大学生', 'college': '其他专业大学生', 'work': '已工作', 'school': '中学生'}
+GRADES = {1: '大一', 2: '大二', 3: '大三', 4: '大四', 5: '研究生'}
+
+
+def school_year(now=None):
+    """The school year now (Beijing time): it begins in September."""
+    d = datetime.datetime.fromtimestamp(now or time.time(), TZ).date()
+    return d.year if d.month >= 9 else d.year - 1
+
+
+def _identity(r, now=None):
+    """{identity, grade} now: the 年级段 moved up one for each September since it was chosen (大一–大四)."""
+    keys = r.keys()
+    ident = r['identity'] if 'identity' in keys and r['identity'] in IDENTITIES else None
+    grade = r['grade'] if 'grade' in keys and ident in ('tem', 'college') and r['grade'] in GRADES else None
+    if grade and grade <= 4 and r['grade_set']:
+        try:
+            d = datetime.date.fromisoformat(r['grade_set'])
+            grade += school_year(now) - (d.year if d.month >= 9 else d.year - 1)
+        except ValueError:
+            pass
+        if grade > 4:  # past 大四: not known any more
+            return {'identity': None, 'grade': None}
+    return {'identity': ident, 'grade': grade}
+
+
+def put_identity(c, uid, ident, grade, now=None):
+    """Keep 你现在是…… (ident in IDENTITIES or None, grade 1–5 for the two kinds of university student, with today's
+    date); no commit."""
+    ident = ident if ident in IDENTITIES else None
+    grade = grade if ident in ('tem', 'college') and type(grade) is int and grade in GRADES else None
+    day = datetime.datetime.fromtimestamp(now or time.time(), TZ).date().isoformat() if grade else None
+    was = c.execute('SELECT identity FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+    c.execute('UPDATE next_profiles SET identity=?, grade=?, grade_set=?, updated=? WHERE user_id=?', (ident, grade, day, time.time(), uid))
+    if was and was[0] != ident:  # another identity is another route: the stage picked on the old one goes (ability_radar path)
+        c.execute('UPDATE next_profiles SET path_stage=NULL WHERE user_id=?', (uid,))
+
+
+def set_identity(c, uid, data, now=None):
+    """POST /api/next/identity {identity: IDENTITIES or null (不想说), grade: 1–5}: on the 内测版 only (phase1). check_age:
+    中学生 chosen with an age band of 18 or over, so the page asks to check it (D2)."""
+    if not phase1():
+        return PHASE1_OFF
+    ident = data.get('identity')
+    if ident is not None and ident not in IDENTITIES:
+        return {'error': '没有这个选项'}, 400
+    if not c.execute('SELECT 1 FROM next_profiles WHERE user_id=?', (uid,)).fetchone():
+        return {'error': '请先设置学习目标和水平'}, 400
+    put_identity(c, uid, ident, data.get('grade'), now)
+    c.commit()
+    out = _identity(c.execute('SELECT * FROM next_profiles WHERE user_id=?', (uid,)).fetchone(), now)
+    age = c.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
+    out['check_age'] = out['identity'] == 'school' and bool(age) and 'age_band' in age.keys() and age['age_band'] == '18+'
+    return out, 200
+
+
+def _goals(raw, goal):
+    """The learner's goals, the main one (goal) first; an account from before more than one could be chosen: [goal]."""
+    try:
+        kept = json.loads(raw) if raw else []
+    except ValueError:
+        kept = []
+    rest = [g for g in kept if isinstance(g, str) and g in GOALS and g != goal] if isinstance(kept, list) else []
+    return ([goal] if goal in GOALS else []) + list(dict.fromkeys(rest))[:MAX_GOALS - 1]
+
+
+def _prefs(raw):
+    """The 使用习惯 kept for this account: only known keys with known values (nothing set: an empty object)."""
+    try:
+        d = json.loads(raw or '{}')
+    except ValueError:
+        return {}
+    return {k: v for k, v in d.items() if k in PREFS and v in PREFS[k]} if isinstance(d, dict) else {}
+
+
+def zh_help(prof):
+    """中文辅助 on for this learner (我的 → 使用习惯, or chosen with 「我是零基础，从头开始」)."""
+    return ((prof or {}).get('prefs') or {}).get('zh') == 'on'
+
+
+def follows_records(prof):
+    """Whether what is recommended may follow the learner's records (按我的学习记录推荐): yes unless the learner switched
+    it off in 我的 → 设置. Off: texts by the level the learner chose, featured first, the newest first; nothing picked
+    from their records (个保法第二十四条: an option not aimed at the person). A guest has no records to follow anyway."""
+    return not (prof and prof.get('personalize') is False)
+
+
+def set_personalize(c, uid, data):
+    """POST /api/next/personalize {on: bool}."""
+    on = data.get('on')
+    if type(on) is not bool:
+        return {'error': '参数不正确'}, 400
+    if not c.execute('UPDATE next_profiles SET personalize=?, updated=? WHERE user_id=?', (int(on), time.time(), uid)).rowcount:
+        return {'error': '请先设置学习目标和水平'}, 400
+    c.commit()
+    return {'personalize': on}, 200
 
 
 BANDS = ('A2', 'B1', 'B2', 'C1')
 # 想达到什么水平: what each target means, and the one suggested for an exam or a goal (the page marks it 推荐)
-TARGETS = {'A2': '简单日常', 'B1': '读懂一般文章', 'B2': '自如讨论', 'C1': '接近母语'}
+# in plain words (PRODUCT-CHANGES 3, 2026-11-27: a learner new to English could not read the codes)
+TARGETS = {'A2': '能看懂简单句子', 'B1': '能读日常短文', 'B2': '能读一般文章、开会交流', 'C1': '能读专业和长文章'}
 TARGET_FOR = {'zk': 'A2', 'gk': 'B1', 'cet4': 'B1', 'cet6': 'B2', 'ky': 'B2', 'tem4': 'B2', 'tem8': 'C1', 'ielts': 'B2',
               'daily': 'B1', 'work': 'B2', 'abroad': 'B2', 'media': 'B2', 'interest': 'B1', 'exam': 'B1'}
 GOAL_HINT = {'exam': '中考到考研、专四专八、雅思', 'daily': '出门、聊天、看懂身边的英文', 'work': '邮件、会议、写报告',
@@ -392,29 +817,47 @@ def save_profile(c, uid, data):
         level, source = below(target), 'guess'
     else:
         return {'error': '请选择水平'}, 400
-    goal = data.get('goal') if data.get('goal') in GOALS else old.get('goal') or 'daily'
+    # 学英语为了什么: up to MAX_GOALS, the first the main one. Sent as goals (选方向和目标 since 2026-11-26) or, by an older
+    # page, as goal alone: then the others chosen before stay behind it.
+    picked = [g for g in data.get('goals') or [] if g in GOALS] if isinstance(data.get('goals'), list) else []
+    picked = list(dict.fromkeys(picked))[:MAX_GOALS]
+    goal = picked[0] if picked else data.get('goal') if data.get('goal') in GOALS else old.get('goal') or 'daily'
+    goals = picked or [goal] + [g for g in old.get('goals') or [] if g != goal][:MAX_GOALS - 1]
     themes = [t for t in (data.get('themes') or []) if t in THEMES][:6] if 'themes' in data else old.get('themes') or []
     minutes = data.get('minutes') if data.get('minutes') in MINUTES else old.get('minutes') or 10
+    # 每天大概多久 counts as chosen when it is sent, unless the page sends the profile back as it had it (minutes_set false:
+    # 用 A2 开始学, 换到 B2 post {...profile}); left out, what was there stays (a new profile: not chosen, 10 meanwhile)
+    minutes_set = (data.get('minutes') in MINUTES and data.get('minutes_set') is not False) or bool(old.get('minutes_set'))
     voice = data.get('voice') if data.get('voice') in VOICES else old.get('voice', 'us-f')
     sp = __import__('exam_sprint')
     if 'exam' in data and data.get('exam') and data.get('exam') not in sp.available():
         return {'error': '没有这个考试'}, 400
     now = time.time()
-    c.execute('''INSERT INTO next_profiles(user_id, level, goal, themes, minutes, created, updated, voice, target, level_source) VALUES(?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT(user_id) DO UPDATE SET level=excluded.level, goal=excluded.goal, themes=excluded.themes,
-      minutes=excluded.minutes, updated=excluded.updated, voice=excluded.voice, target=excluded.target, level_source=excluded.level_source''',
-              (uid, level, goal, json.dumps(themes), minutes, now, now, voice, target, source))
+    c.execute('''INSERT INTO next_profiles(user_id, level, goal, goals, themes, minutes, created, updated, voice, target, level_source, minutes_set) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(user_id) DO UPDATE SET level=excluded.level, goal=excluded.goal, goals=excluded.goals, themes=excluded.themes,
+      minutes=excluded.minutes, updated=excluded.updated, voice=excluded.voice, target=excluded.target, level_source=excluded.level_source,
+      minutes_set=excluded.minutes_set''',
+              (uid, level, goal, json.dumps(goals), json.dumps(themes), minutes, now, now, voice, target, source, int(minutes_set)))
     # 每周目标 (r28 第 6 段): 选方向和目标 asks how many days a week (2–7); a new learner who leaves it gets 5 days when
     # preparing for an exam, 4 otherwise. A change keeps the weeks before at the goal they had (progress_service).
     wg = data.get('weekly_goal')
-    wg = wg if type(wg) is int and 2 <= wg <= 7 else None if old else 5 if goal == 'exam' else 4
+    wg = wg if type(wg) is int and 2 <= wg <= 7 else None if old else 5 if 'exam' in goals else 4
     if wg and wg != (old.get('weekly_goal') or 4):
         if old:
             __import__('progress_service').goal_changed(c, uid, old.get('weekly_goal') or 4, wg)
         c.execute('UPDATE next_profiles SET weekly_goal=? WHERE user_id=?', (wg, uid))
+    # 你现在是…… in the same call (选方向和目标 and its steps; a guest's choices at sign-in), on the 内测版 only
+    if phase1() and 'identity' in data:
+        put_identity(c, uid, data.get('identity'), data.get('grade'))
     # the exam goal (考试冲刺) in the same call, when it changed (an exam whose date has passed does not block other settings)
     if 'exam' in data and ((data.get('exam') or None), (data.get('exam_date') or None)) != (old.get('exam'), old.get('exam_date')):
-        out, code = sp.set_goal(c, uid, {'exam': data.get('exam') or '', 'date': data.get('exam_date') or ''})
+        out, code = sp.set_goal(c, uid, {'exam': data.get('exam') or '', 'date': data.get('exam_date') or '',
+                                         **({'target': data['exam_target']} if 'exam_target' in data else {})})
+        if code != 200:
+            c.commit()
+            return out, code
+    elif ielts() and 'exam_target' in data and sp.target_changed(data['exam_target'], old.get('exam_target')):  # 雅思目标分 alone
+        out, code = sp.set_target(c, uid, data['exam_target'])
         if code != 200:
             c.commit()
             return out, code
@@ -436,6 +879,82 @@ def set_voice(c, uid, data):
     if c.execute('UPDATE next_profiles SET voice=?, updated=? WHERE user_id=?', (voice, time.time(), uid)).rowcount:
         c.commit()
     return {'voice': voice}, 200
+
+
+def _today_order(raw):
+    """The learner's order of 今日's blocks: every key once; a key added later goes where the default has it."""
+    try:
+        got = [k for k in json.loads(raw) if k in TODAY_KEYS] if raw else []
+    except (TypeError, ValueError):
+        got = []
+    got = list(dict.fromkeys(got))
+    for k in TODAY_KEYS:
+        if k not in got:
+            got.insert(min(TODAY_KEYS.index(k), len(got)), k)
+    return got
+
+
+def set_today_view(c, uid, data):
+    """POST /api/next/today-view {view: 'list' | 'cards', order: [TODAY_KEYS…]}: 今日的样子 (the switch on 今日, or 我的 →
+    使用习惯) and its order (调整顺序 on 今日), either or both. The order must name every block once."""
+    v, order = data.get('view'), data.get('order')
+    if v is None and order is None:
+        return {'error': '参数不正确'}, 400
+    if v is not None and v not in TODAY_VIEWS:
+        return {'error': '没有这种样子'}, 400
+    if order is not None and (not isinstance(order, list) or sorted(order) != sorted(TODAY_KEYS)):
+        return {'error': '顺序不正确'}, 400
+    if not c.execute('SELECT 1 FROM next_profiles WHERE user_id=?', (uid,)).fetchone():
+        return {'error': '请先设置学习目标和水平'}, 400
+    if v is not None:
+        c.execute('UPDATE next_profiles SET today_view=?, updated=? WHERE user_id=?', (v, time.time(), uid))
+    if order is not None:
+        c.execute('UPDATE next_profiles SET today_order=?, updated=? WHERE user_id=?', (json.dumps(order), time.time(), uid))
+    c.commit()
+    p = profile(c, uid)
+    return {'today_view': p['today_view'], 'today_order': p['today_order']}, 200
+def set_lang(c, uid, data):
+    """界面语言: kept with the account, so another phone or computer opens in it too. Before there is a 学习目标 there is
+    no profile to keep it in: kept is False and the page hands it over later (07-lang.js)."""
+    lang = data.get('lang')
+    if lang not in LANGS:
+        return {'error': '没有这个语言'}, 400
+    kept = c.execute('UPDATE next_profiles SET lang=?, updated=? WHERE user_id=?', (lang, time.time(), uid)).rowcount > 0
+    if kept:
+        c.commit()
+    return {'lang': lang, 'kept': kept}, 200
+
+
+def set_prefs(c, uid, data):
+    """{key: value, …} for 使用习惯 (PREFS): each one checked, the rest of what is kept stays. More than one at a time
+    when a phone first hands the account what it had chosen before (07-prefs.js)."""
+    if not isinstance(data, dict) or not data or any(k not in PREFS or data[k] not in PREFS[k] for k in data):
+        return {'error': '没有这个设置'}, 400
+    # read, merge and write as one: two choices a moment apart (复习卡 详细, then 字号 大) are two requests, and on a busy
+    # server both read the same old prefs, so the second write dropped the first (the nightly check, 2026-11-27)
+    c.commit()  # (nothing of this request left open)
+    c.execute('BEGIN IMMEDIATE')
+    try:
+        r = c.execute('SELECT prefs FROM next_profiles WHERE user_id=?', (uid,)).fetchone()
+        if not r:
+            c.rollback()
+            return {'prefs': {}}, 200  # no 学习目标 yet: the device keeps them until there is a profile
+        kept = {**_prefs(r['prefs']), **data}
+        c.execute('UPDATE next_profiles SET prefs=?, updated=? WHERE user_id=?', (json.dumps(kept, sort_keys=True), time.time(), uid))
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    return {'prefs': kept}, 200
+
+
+def set_accent(c, uid, data):
+    accent = data.get('accent')
+    if accent not in ACCENTS:
+        return {'error': '没有这个主题色'}, 400
+    if c.execute('UPDATE next_profiles SET accent=?, updated=? WHERE user_id=?', (accent, time.time(), uid)).rowcount:
+        c.commit()
+    return {'accent': accent}, 200
 
 
 def audio_index():
@@ -465,10 +984,36 @@ def audio_index():
     return _AUDIO['index'], int(max(mtimes))
 
 
-def audio_file(voice, pid, ext):
-    """Path of a narration file, or None. Names are validated so nothing outside AUDIO_DIR can be served."""
+def slow_index():
+    """{material id: {'s075': [voices], 's060': [voices]}}, from audio/index-slow.json (reloaded when it changes)."""
+    f = AUDIO_DIR / 'index-slow.json'
+    try:
+        mtime = f.stat().st_mtime
+    except OSError:
+        return {}
+    if _SLOW['mtime'] != mtime:
+        index = {}
+        try:
+            for k, v in json.loads(f.read_text()).items():
+                if NARRATION_ID.fullmatch(k) and isinstance(v, dict):
+                    got = {s: [x for x in v.get(s, []) if x in VOICES] for s in SLOW}
+                    index[k] = {s: vs for s, vs in got.items() if vs}
+        except (OSError, ValueError, AttributeError):
+            index = {}
+        _SLOW['index'], _SLOW['mtime'] = index, mtime
+    return _SLOW['index']
+
+
+def audio_file(voice, pid, ext, slow=None):
+    """Path of a narration file, or None. Names are validated so nothing outside AUDIO_DIR can be served. slow: 's075' or
+    's060', the slower reading of it (the 内测版 only, and only files here: not from R2)."""
     if voice not in VOICES or ext not in ('m4a', 'mp4', 'json') or not NARRATION_ID.fullmatch(pid or ''):
         return None
+    if slow:
+        if slow not in SLOW or not phase1():
+            return None
+        f = AUDIO_DIR / slow / voice / (pid + '.' + ('m4a' if ext == 'mp4' else ext))
+        return f if f.is_file() else None
     name = pid + '.' + ('m4a' if ext == 'mp4' else ext)  # .mp4 is the same file, for edge caching
     return __import__('media').path(f'{voice}/{name}', AUDIO_DIR / voice / name)  # fetched from R2 when missing here
 
@@ -481,13 +1026,23 @@ def _done(c, uid):
     return out
 
 
+def _titles(pack):
+    """(title, title_en) as the page shows them: 全英文界面 (ui_lang) puts the English title first and leaves no second line."""
+    en = pack.get('title_en', '')
+    return (en, '') if ui_lang.lang() == 'en' and en else (pack['title'], en)
+
+
 def _card(pack, done=None, extra=None):
     words = len(pack['body'].split())
-    return {'id': pack['id'], 'title': pack['title'], 'title_en': pack.get('title_en', ''), 'level': cefr(pack), 'theme': pack['theme'],
+    title, title_en = _titles(pack)
+    first = sentences(pack['body'])[0]
+    return {'id': pack['id'], 'title': title, 'title_en': title_en, 'level': cefr(pack), 'theme': pack['theme'],
             'theme_label': THEMES.get(pack['theme'], ''), 'genre': pack.get('genre', ''), 'words': words, 'minutes': max(3, round(words / 30) + 4),
-            'preview': pack.get('summary_zh') or sentences(pack['body'])[0][:140], 'preview_en': sentences(pack['body'])[0][:160],
+            # the preview: the Chinese summary, or in English mode the text's first sentence
+            'preview': ui_lang.L(pack.get('summary_zh') or first[:140], first[:160]), 'preview_en': first[:160],
             'daily': bool(pack.get('daily_day')), 'featured': featured(pack), 'grammar': pack.get('grammar', []),
             'brief': not featured(pack) and not pack.get('daily_day') and not pack.get('imported'),  # 简版: the older, shorter texts
+            'ai': not pack.get('imported'),  # 「AI 生成」 on the card: everything Flow wrote is (featured, 简版, 热点); an imported article is the learner's
             'steps': sorted(done or [], key=STEPS.index), **(extra or {})}
 
 
@@ -516,7 +1071,7 @@ def nodes_meta(c):
 def graph_states(c, uid):
     """Per grammar node: exposure (read), use (wrote), AI flags, and classic evidence state."""
     meta = nodes_meta(c)
-    out = {n: {'node': n, 'met': 0, 'used': 0, 'flags': 0, 'clean': 0, 'evidence': None} for n in meta}
+    out = {n: {'node': n, 'met': 0, 'used': 0, 'flags': 0, 'clean': 0, 'evidence': None, 'proof': None} for n in meta}
     if not uid:
         for v in out.values():
             v['status'] = 'untouched'
@@ -541,13 +1096,20 @@ def graph_states(c, uid):
     for n in out:
         rows = [dict(r) for r in c.execute('SELECT * FROM learning_events WHERE user_id=? AND node=? ORDER BY created,id', (uid, n))]
         if rows:
-            out[n]['evidence'] = ev.summarize(n, rows)['state']
+            sm = ev.summarize(n, rows)
+            out[n]['evidence'] = sm['state']
+            # how far it is from 已验证: different questions right, and right again on a later day
+            out[n]['proof'] = {'right': sm['distinct'], 'need': SOLID_DISTINCT, 'later_day': bool(sm['delayed'] or sm['transfer'])}
     for v in out.values():
-        stable = v['evidence'] in ('独立完成一次', '独立完成', '延迟记得', '迁移已有证据')
+        pr = v['proof']
+        right = bool(pr) and pr['right'] > 0
+        stable = right and pr['right'] >= SOLID_DISTINCT and pr['later_day']
         if v['flags'] > v['clean'] or v['evidence'] == '需要巩固':
             v['status'] = 'watch'
         elif stable:
             v['status'] = 'solid'
+        elif right:
+            v['status'] = 'tried'
         elif v['used']:
             v['status'] = 'used'
         elif v['met'] or v['evidence']:
@@ -655,7 +1217,7 @@ def node_answer(c, uid, data):
         review = GB.schedule(c, uid, q['node'], correct)
         c.commit()
         st = graph_states(c, uid)[q['node']]
-        out.update(status=st['status'], label=STATUS_LABEL[st['status']], review=review)
+        out.update(status=st['status'], label=STATUS_LABEL[st['status']], proof=st['proof'], review=review)
     return out, 200
 
 
@@ -696,7 +1258,7 @@ def node(c, uid, nid, level=None):
             'level': node_level(nid), 'focus': nid in set(LEVEL_NODES.get(level, ())), 'page': __import__('content_subskills').page(nid),
             'practice': practice(c, nid), 'review': GB.review_of(c, uid, nid),
             'status': st['status'], 'label': STATUS_LABEL[st['status']], 'met': st['met'], 'used': st['used'], 'flags': st['flags'],
-            'evidence': st['evidence'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
+            'evidence': st['evidence'], 'proof': st['proof'], 'prereq': {'id': prereq['id'], 'title': prereq['title'], 'status': states_all[prereq['id']]['status']} if prereq else None,
             'unlocks': unlocks, 'related': related,
             'l1': {'why': l1[0], 'zh': l1[1], 'wrong': l1[2], 'right': l1[3]} if l1 else None,
             'examples': examples[:6], 'materials': [_card(p, done.get(p['id'])) for p in mats[:6]],
@@ -706,11 +1268,14 @@ def node(c, uid, nid, level=None):
 # ---------- home & library ----------
 
 def _card_norms(c, uid):
-    """(shown text, norm, source) of the learner's saved and studied items; very common book words are left out."""
+    """(shown text, norm, source) of the learner's saved and studied items; very common book words are left out, and
+    so are the book words added today: they were chosen from today's texts, which must not change for having them."""
     if not uid:
         return []
+    today = datetime.datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     return [(r['text'], r['norm'], r['source']) for r in c.execute(
-        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND (source='saved' OR COALESCE(rank, 99999)>3000)", (uid,))]
+        "SELECT text, norm, source FROM next_cards WHERE user_id=? AND known=0 AND (source='saved' OR COALESCE(rank, 99999)>3000)"
+        " AND NOT (COALESCE(source,'')='book' AND created>=?)", (uid, today))]
 
 
 def suits_goal(p, goal):
@@ -726,6 +1291,34 @@ def read_fits(words, minutes, exam=False):
     return tb.read_minutes(words, b['read_mode']) <= b['read'] / b['texts'] + 1
 
 
+def mine(c, uid, prof=None):
+    """练我自己的材料 on 今日 (r29, the user's pick 2026-11-26): the learner's own article (我的文章) to go on with:
+    the one studied most recently and not finished (no 用出来 yet), else the newest not studied yet; with 按我的学习记录推荐
+    off, simply the newest. {count, item: {id, title, level, words, steps, started} or None}: None when there is none
+    to go on with (none imported, or all finished), and 今日 asks for one."""
+    rows = c.execute("SELECT content, created FROM lab_packs WHERE owner=? AND origin='import' ORDER BY created DESC", (uid,)).fetchall()
+    packs = [json.loads(r['content']) for r in rows]
+    if not packs:
+        return {'count': 0, 'item': None}
+    done = _done(c, uid)
+    if follows_records(prof):
+        touched = {r['pack']: r['t'] for r in c.execute(
+            'SELECT pack, MAX(created) t FROM (SELECT pack, created FROM next_progress WHERE user_id=? '
+            'UNION ALL SELECT pack, created FROM next_step_log WHERE user_id=?) GROUP BY pack', (uid, uid))}
+        unfinished = [p for p in packs if 'output' not in done.get(p['id'], set())]
+        started = sorted((p for p in unfinished if p['id'] in touched), key=lambda p: -touched[p['id']])
+        pick = (started or unfinished or [None])[0]
+    else:
+        pick = packs[0] if 'output' not in done.get(packs[0]['id'], set()) else None
+    if not pick:
+        return {'count': len(packs), 'item': None}
+    steps = sorted(done.get(pick['id'], set()), key=lambda s: STEPS.index(s) if s in STEPS else len(STEPS))
+    body = re.sub(r'\s+', ' ', pick.get('body') or '').strip()
+    return {'count': len(packs), 'item': {'id': pick['id'], 'title': pick['title'], 'level': pick.get('cefr') or pick.get('level'),
+                                          'words': len(WORD.findall(body)), 'steps': steps, 'started': bool(steps),
+                                          'opening': body[:240]}}  # 我的材料's card on 今日 (卡片): its first lines
+
+
 def featured_left(c, uid, level, done=None):
     """How many of a level's featured texts the learner has not learned yet (every episode of a serial counts).
     今日 says so from seven down (r27 content line); other parts of 今日 can use it too (今日好句 avoids the last few)."""
@@ -733,14 +1326,21 @@ def featured_left(c, uid, level, done=None):
     return sum(1 for r, p in _public_packs(c, level) if r['origin'] != 'daily' and featured(p) and 'check' not in done.get(p['id'], set()))
 
 
-def home(c, uid, level=None, themes=None):
+def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
+    """今日. A guest's level, themes and goal come from the query (kept on the device); goal only ranks today's texts and
+    is never written anywhere. Signed in, the profile decides (app.py drops the query). picks_only: just the
+    recommended texts' ids, today's first, and nothing that counts or adds words (vocab_service.introduce asks for them,
+    and the rest of this function calls it)."""
     prof = profile(c, uid)
     level = (prof or {}).get('level') or (level if level in LEVELS else 'B1')
     themes = (prof or {}).get('themes') or [t for t in (themes or []) if t in THEMES]
     done = _done(c, uid)
     day = _day()
+    # 按我的学习记录推荐 switched off (我的 → 设置; D2: off means the ranking reads no records at all, not that it hides
+    # the reasons): the level the learner chose, featured first, the newest first. Only an account that switched it off.
+    plain = bool(uid) and not follows_records(prof)
     # A serial is recommended one episode at a time: only its next unread episode, never one from the middle.
-    serial_next = {s['next'] for s in series_list(c, uid)}
+    serial_next = set() if plain else {s['next'] for s in series_list(c, uid)}
     pool = [(r, p) for r, p in _public_packs(c, level) if r['origin'] != 'daily' and (not p.get('series') or p['id'] in serial_next)]
     learned = lambda p: 'check' in done.get(p['id'], set())
     # What 今日 recommends, tier by tier, until there are three (r27 content line, audit 3.2; the user's choices):
@@ -754,7 +1354,7 @@ def home(c, uid, level=None, themes=None):
         tiers.append(('up', [rp for rp in _public_packs(c, up) if rp[0]['origin'] != 'daily' and featured(rp[1]) and not rp[1].get('series')
                              and not learned(rp[1])]))
     last = {}
-    if uid:
+    if uid and not plain:
         # The latest time each text was learned: the first time (next_progress) or again (next_step_log, since #51)
         last = {r['pack']: r['t'] for r in c.execute(
             "SELECT pack, MAX(created) t FROM (SELECT pack, created FROM next_progress WHERE user_id=? AND step='check' "
@@ -766,7 +1366,7 @@ def home(c, uid, level=None, themes=None):
     states = graph_states(c, uid) if uid else {}
     focus = set(LEVEL_NODES.get(level, ())) or None
     meta_titles = {k: v['title'] for k, v in nodes_meta(c).items()}
-    saved = _card_norms(c, uid)
+    saved = [] if plain else _card_norms(c, uid)
     # Ties are broken per day and level, not per account, so signing in does not swap the article a guest was shown.
     seed = lambda p: hashlib.sha256(f"{day}|{level}|{p['id']}".encode()).hexdigest()
     # New grammar counts only once the learner has some (a new account ranks like the guest it was a minute ago).
@@ -804,13 +1404,21 @@ def home(c, uid, level=None, themes=None):
         return s, reasons[:2]
 
     # The first text (计划里的「今天这篇」) suits the learner's 学习目的 when this tier has one (r28 第 5 段); on a short
-    # day (15 minutes or less) one that fits the time comes first among those. The other two are ranked as before, so
-    # the day stays varied; no tier is skipped for a goal, and 精读重学 keeps its order (the longest ago first).
-    goal = (prof or {}).get('goal') if (prof or {}).get('goal') in GOAL_PURPOSES else None
+    # day (15 minutes or less) one that fits the time comes first among those. Two of the three suit the goal when the
+    # tier has that many (PRODUCT-CHANGES 1: 工作沟通 at B2 was shown no workplace text); the third is ranked as before,
+    # so the day stays varied; no tier is skipped for a goal, and 精读重学 keeps its order (the longest ago first).
+    goal = (prof or {}).get('goal') if prof else goal
+    goal = goal if goal in GOAL_PURPOSES else None
     minutes = (prof or {}).get('minutes') or 10
     short = bool(prof) and minutes <= 15  # a guest has no day's time: ranked as before
     exam_day = goal == 'exam' and bool(getattr(__import__('exam_service'), 'drill_step', None))  # 考试小练 (r28 第 4 段)
-    picks, taken = [], set()
+    picks, taken, suited = [], set(), 0
+    # switched off: nothing from the records — no grammar to make up, no saved words, no texts left out for being learned
+    if plain:
+        rows = [rp for rp in _public_packs(c, level) if rp[0]['origin'] != 'daily' and not rp[1].get('series')]
+        rows.sort(key=lambda rp: (0 if featured(rp[1]) else 1, -(rp[0]['created'] or 0), rp[1]['id']))
+        picks = [_card(p, done.get(p['id']), {'reasons': []}) for _, p in rows[:3]]
+        tiers = []
     for kind, rows in tiers:
         if len(picks) >= 3:
             break
@@ -819,16 +1427,24 @@ def home(c, uid, level=None, themes=None):
         else:
             ranked = sorted(((p,) + score(p) for _, p in rows), key=lambda x: (-x[1], seed(x[0])))
             ranked = [(p, reasons) for p, _, reasons in ranked]
+            head = []
             if not picks and ranked and (goal or short):
                 first = min(range(len(ranked)), key=lambda i: (not (goal and suits_goal(ranked[i][0], goal)),
                                                                short and not read_fits(len(ranked[i][0]['body'].split()), minutes, exam_day), i))
-                ranked.insert(0, ranked.pop(first))
+                head = [ranked.pop(first)]
+            if goal:  # then the best ranked of this tier that suit the goal, until two of the day's texts do
+                need = 2 - suited - sum(suits_goal(p, goal) for p, _ in head)
+                lead = [x for x in ranked if suits_goal(x[0], goal) and x[0]['id'] not in taken][:max(0, need)]
+                ids = {x[0]['id'] for x in lead}
+                ranked = lead + [x for x in ranked if x[0]['id'] not in ids]
+            ranked = head + ranked
         for p, reasons in ranked:
             if len(picks) >= 3:
                 break
             if p['id'] in taken:
                 continue
             taken.add(p['id'])
+            suited += bool(goal and suits_goal(p, goal))
             if not picks and goal and kind != 'redo' and suits_goal(p, goal):
                 reasons = [GOAL_REASON[goal]] + reasons[:1]
             extra = {'reasons': reasons}
@@ -840,6 +1456,8 @@ def home(c, uid, level=None, themes=None):
                 when = '今天学过' if days <= 0 else '昨天学过' if days == 1 else f'{days} 天前学过'
                 extra = {'reasons': [f'精读重学：{when}' if p['id'] in last else '精读重学'], 'redo': True}
             picks.append(_card(p, done.get(p['id']), extra))
+    if picks_only:
+        return [p['id'] for p in picks]
     # 今日热点 at the learner's level (r28 第 5 段, audit 7.2): one is written a day and its level goes round A2 → C1
     # (daily_service.plan), so the newest at this level is at most 4 days old; one level below when that day's failed.
     news = None
@@ -849,7 +1467,7 @@ def home(c, uid, level=None, themes=None):
     hot = next((p for p in dailies if cefr(p) == level), None) or next((p for p in dailies if below and cefr(p) == below), None)
     if hot:
         extra = {'source': hot.get('source', ''), 'day': hot.get('daily_day')}
-        if goal and suits_goal(hot, goal):
+        if goal and suits_goal(hot, goal) and not plain:
             extra['reasons'] = ['和你的目标相关']
         news = _card(hot, done.get(hot['id']), extra)
     resume = None
@@ -868,18 +1486,30 @@ def home(c, uid, level=None, themes=None):
         g['watch'] = [{'id': n, 'title': meta_titles.get(n, n)} for n in watch[:3]]
         g['due'] = [{'id': n, 'title': meta_titles.get(n, n)} for n in GB.due(c, uid) if n not in watch][:3]
     # 今日好句 (r27, daily_line.py): a public-domain line or a sentence from a featured text, not today's own article
-    line = __import__('daily_line').today(c, uid, level, skip={p['id'] for p in picks[:1]})
+    line = __import__('daily_line').today(c, None if plain else uid, level, skip={p['id'] for p in picks[:1]})
     out = {'profile': prof, 'level': level, 'level_label': LEVELS[level]['label'], 'today': picks, 'news': news, 'resume': resume, 'line': line,
            'featured_left': left if uid else None, 'level_up': up,
            'stats': stats(c, uid) if uid else None, 'graph': g,
            'announce': __import__('console_ops').current_announcement(c),
-           'trial_survey': bool(uid) and __import__('class_service').survey_due(c, uid)}  # 公告 from the xmc.hk console, at the top of 今日
+           'trial_survey': bool(uid) and __import__('class_service').survey_due(c, uid),  # 公告 from the xmc.hk console, at the top of 今日
+           'update': __import__('updates_service').latest(),  # 「语流更新了」 on 今日: the newest release's highlights (updates_service.py)
+           'personalized': bool(uid) and not plain,  # 按我的学习记录推荐: whether today's picks followed the records (B8: 今日 shows nothing for it; 我的 → 设置 says it)
+           'mine': mine(c, uid, prof) if uid else None}  # 练我自己的材料 (r29): 今日's third row
     if uid and prof:
         import skills_service as sk
         out['sprint'] = __import__('exam_sprint').brief(c, uid)  # 考试冲刺: the exam and its days left, in the plan's header line
         # 选方向和目标: a level guessed from the target, with no test taken yet: 今日 suggests one (ability_radar)
-        out['level_guess'] = prof.get('level_source') == 'guess' and not c.execute('SELECT 1 FROM next_assess WHERE user_id=? LIMIT 1', (uid,)).fetchone()
+        # (also 「我是零基础，从头开始」: A2 to start with, not measured; 我的 says 还没测, 今日 offers 测词汇量)
+        # (第一期, loop.md P1 ②: on the 内测版 it stays while the level is a guess, whatever else was tested; 以后再说 hides it a week)
+        out['level_guess'] = prof.get('level_source') == 'guess' and (phase1() or not c.execute('SELECT 1 FROM next_assess WHERE user_id=? LIMIT 1', (uid,)).fetchone())
         out['path'] = sk.daily_path(c, uid, out)
+        if phase1():  # 今日 opens on 随身听 in the learner's own part of the day when they are out then (B1's 2c, B5's 1e)
+            sd = __import__('vocab_service').scene_default(c, uid)
+            if sd:
+                out['scene_default'] = sd
+        if phase1():  # 路径 (第一期 2d): the stage and how far along, for the line under 今日's button; home.path is the day's plan
+            out['route'] = __import__('ability_radar').route_brief(c, uid, states)
+            out['class_week'] = __import__('class_service').week_item(c, uid)  # 班级本周练: the teacher's pick, not part of the plan
         out['suggest'] = sk.suggest_level(c, uid)
     return out
 
@@ -887,22 +1517,28 @@ def home(c, uid, level=None, themes=None):
 def stats(c, uid):
     now = time.time()
     week_start = now - 7 * 86400
-    days = set()
-    for (t,) in c.execute('SELECT created FROM next_progress WHERE user_id=? AND created>?', (uid, week_start)):
-        days.add(_day(t))
-    for (t,) in c.execute('SELECT created FROM next_reviews WHERE user_id=? AND created>?', (uid, week_start)):
-        days.add(_day(t))
-    for (t,) in c.execute('SELECT created FROM next_relisten WHERE user_id=? AND created>?', (uid, week_start)):
-        days.add(_day(t))
     week = [_day(now - i * 86400) for i in range(6, -1, -1)]
+    # the last 7 days, each studied or not by the one rule 今日's 这周, 我的, 我的进步 and 班级 all count by
+    # (progress_service.study_days: anything learned; signing in or saving a word is not studying)
+    days = {d.isoformat() for d in __import__('progress_service').study_days(c, uid, now - 8 * 86400)}
     import vocab_service
     vocab_service.introduce(c, uid, now)  # today's new words from the learner's word book, so home shows the real task
-    vc = vocab_service.counts(c, uid, now)
+    # words only (单词 and its badge); 其他复习 apart (练习's badge, review-split-plan.md). Today's share under the word
+    # cap, as the review and the 单词 page count it: with the share done, no dot (the owner, 2026-11-26: the review said
+    # nothing was due while 「复习单词」 and the 「单词」 tab still had their dot, counted from every word due today)
+    vc = vocab_service.counts(c, uid, now, cap=vocab_service.word_cap(c, uid, now))
+    oc = vocab_service.other_counts(c, uid, now)
     return {
         'due': vc['due'], 'new': vc['new'], 'minutes': vc['minutes'], 'vocab_plan': bool(vocab_service.plan(c, uid)),
-        'cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=?', (uid,)).fetchone()[0],
+        'other_due': oc['due'], 'other_minutes': oc['minutes'],
+        # 底栏「能力」's dot (2026-11-26): the skills measured before and due again (ability_radar.retest_due)
+        'radar_due': __import__('ability_radar').retest_due(c, uid, now),
+        'cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=?', (uid,)).fetchone()[0],  # every card, mistakes and patterns too
+        # words and phrases only: the 单词 page's 「共 N 个」 (B9's audit 第 7 条: 我的 said all cards beside it)
+        'word_cards': c.execute('SELECT COUNT(*) FROM next_cards WHERE user_id=? AND ' + vocab_service.WORDS, (uid,)).fetchone()[0],
         'materials_done': c.execute("SELECT COUNT(DISTINCT pack) FROM next_progress WHERE user_id=? AND step='check'", (uid,)).fetchone()[0],
-        'reviews_week': c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>?', (uid, week_start)).fetchone()[0],
+        'reviews_week': c.execute('SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND ' + __import__('vocab_service').CARD_REVIEW,
+                                  (uid, week_start)).fetchone()[0],
         'week': [{'day': d, 'active': d in days} for d in week],
         'habit': habit(c, uid, ((profile(c, uid) or {}).get('weekly_goal')) or 4, now),
         'progress': __import__('progress_service').week(c, uid, now),  # 这周进步 at the top of 今日 (r27)
@@ -984,7 +1620,8 @@ def excerpt(c, pid, evidence, around=1):
     if hit is None:
         return None
     lo, hi = max(0, hit - around), min(len(sents), hit + around + 1)
-    return {'text': ' '.join(sents[lo:hi]), 'evidence': ev, 'pack': pid, 'title': p.get('title', ''), 'start': lo > 0, 'end': hi < len(sents)}
+    title = _titles(p)[0] if p.get('title') else ''  # 全英文界面: the English title where the text has one
+    return {'text': ' '.join(sents[lo:hi]), 'evidence': ev, 'pack': pid, 'title': title, 'start': lo > 0, 'end': hi < len(sents)}
 
 
 # ---------- serial stories ----------
@@ -1011,7 +1648,8 @@ def series_list(c, uid):
     for sid, eps in _series_packs(c).items():
         s = eps[0]['series']
         nxt = next((p for p in eps if not _read(done.get(p['id'], set()))), None)
-        out.append({'id': sid, 'title': s['title'], 'title_en': s.get('title_en', ''), 'blurb': s.get('blurb', ''), 'level': cefr(eps[0]), 'of': len(eps),
+        title, title_en = _titles(s)
+        out.append({'id': sid, 'title': title, 'title_en': title_en, 'blurb': s.get('blurb', ''), 'level': cefr(eps[0]), 'of': len(eps),
                     'done': sum(1 for p in eps if _read(done.get(p['id'], set()))), 'next': nxt['id'] if nxt else None,
                     'next_part': nxt['series'].get('part') if nxt else None})
     return out
@@ -1025,7 +1663,8 @@ def series(c, uid, sid):
     s = eps[0]['series']
     cards = [_card(p, done.get(p['id']), {'part': p['series'].get('part'), 'read': _read(done.get(p['id'], set()))}) for p in eps]
     nxt = next((x for x in cards if not x['read']), None)
-    return {'id': sid, 'title': s['title'], 'title_en': s.get('title_en', ''), 'blurb': s.get('blurb', ''), 'level': cefr(eps[0]), 'of': len(eps),
+    title, title_en = _titles(s)
+    return {'id': sid, 'title': title, 'title_en': title_en, 'blurb': s.get('blurb', ''), 'level': cefr(eps[0]), 'of': len(eps),
             'episodes': cards, 'next': nxt['id'] if nxt else None, 'done': sum(1 for x in cards if x['read'])}, 200
 
 
@@ -1082,12 +1721,13 @@ def material(c, uid, pid, level=None, offline=False):
         key = w.lower()
         if key in hard or key in vocab:
             continue
-        hit = lookup(w)
-        if hit and easiest_rank(w) > hard_rank and not hit['meaning'].startswith('num.'):  # forty, eighty: numbers are not "hard"
+        hit = above_level(w, hard_rank)
+        if hit:
             hard[key] = {'meaning': hit['meaning'][:80], 'rank': hit['rank']}
     qtypes = __import__('content_v50').QUESTION_TYPES
     qs = [{'prompt': q['prompt'], 'options': q['options'], **({'type': qtypes[q['type']]} if q.get('type') in qtypes else {})}
           for q in p.get('questions', [])]
+    listen_qs = listen_questions(p)
     done = _done(c, uid).get(pid, set())
     states = graph_states(c, uid)
     meta = nodes_meta(c)
@@ -1103,10 +1743,13 @@ def material(c, uid, pid, level=None, offline=False):
     for n in found[:2]:
         st = states.get(n, {}).get('status', 'untouched')
         notes.append({'node': n, 'title': meta[n]['title'], 'quote': _found(p)[n][0], 'explanation': GM.BY_ID[n]['note'], 'status': st, 'label': STATUS_LABEL[st]})
-    return {'id': p['id'], 'title': p['title'], 'title_en': p.get('title_en', ''), 'summary_zh': p.get('summary_zh', ''),
+    title, title_en = _titles(p)
+    return {'id': p['id'], 'title': title, 'sentence_zh': sentence_zh(c, p['id'], level, sentences(text) + (sentences(body) if variant else [])), 'title_en': title_en, 'summary_zh': p.get('summary_zh', ''),
             'level': cefr(p), 'theme': p['theme'], 'theme_label': THEMES.get(p['theme'], ''), 'genre': p.get('genre', ''),
             'source': p.get('source', ''), 'daily_day': p.get('daily_day'), 'featured': featured(p),
             'sentences': sentences(text), 'original_level': cefr(p), 'original': sentences(body) if variant else None,
+            'breaks': line_starts(body), 'paras': paragraph_starts(body),  # of the original text (the AI's rewrite is one paragraph)
+            'auto_paras': auto_paragraph_starts(body) if p.get('imported') else [],  # 自动分段: an imported block of text only
             'variant': variant, 'vocabulary': list(vocab.values()), 'expressions': p.get('expressions', []), 'hard': hard, 'questions': qs,
             'notes': notes, 'task': _task(p, level), 'steps': sorted(done, key=STEPS.index), 'dictation_index': p.get('dictation_index'),
             'provenance': [{'title': s['title'], 'url': s['url']} for s in (p.get('provenance') or {}).get('sources', [])][:5],
@@ -1114,9 +1757,58 @@ def material(c, uid, pid, level=None, offline=False):
             'mine': __import__('vocab_service').mine_in_text(c, uid, text),
             'preread': __import__('vocab_service').preread(c, uid, hard),
             'speaking_task': p.get('speaking', ''), 'writing_task': p.get('writing', ''), 'imported': bool(p.get('imported')),
+            'listen_qs': listen_qs,  # 先盲听: the questions answered by listening, before the text is shown
             'user_level': level, 'can_variant': level != cefr(p) and not variant,
-            'audio': {'voices': audio_index()[0].get(p['id'], []), 'version': audio_index()[1]}, 'series': _series_nav(c, p),
+            'audio': {'voices': audio_index()[0].get(p['id'], []), 'version': audio_index()[1],
+                      **({'slow': slow_index().get(p['id'], {})} if phase1() else {})}, 'series': _series_nav(c, p),
             **({'answers': [{'answer': q['answer'], 'evidence': q.get('evidence', '')} for q in p.get('questions', [])]} if offline else {})}, 200
+
+
+# 先盲听 (product-audit input.md 4a, the owner's OK 2026-12-01): from B1 up, 听 first plays the text hidden, and one or two of
+# its questions (the gist, then a detail) are answered by listening before the text is shown. They are graded here, as
+# listening (next_skill_events: the radar's estimate and 建议换水平); nothing goes to the mistake book (读 asks them again).
+LISTEN_FIRST = ('B1', 'B2', 'C1')
+
+
+def listen_questions(p):
+    """Indices of the (at most two) questions 先盲听 asks: the main-idea one, then a detail; else the first two."""
+    qs = p.get('questions') or []
+    pick = [next((i for i, q in enumerate(qs) if q.get('type') == t), None) for t in ('main', 'detail')]
+    pick = [i for i in pick if i is not None] or list(range(min(2, len(qs))))
+    return pick[:2]
+
+
+def listen_check(c, uid, data):
+    row = _pack_row(c, uid, str(data.get('pack', '')))
+    if not row:
+        return {'error': '材料不存在'}, 404
+    p = json.loads(row['content'])
+    i, choice = data.get('index'), data.get('choice')
+    qs = p.get('questions') or []
+    if type(i) is not int or i not in listen_questions(p) or type(choice) is not int or not 0 <= choice < len(qs[i]['options']):
+        return {'error': '题目或选项不正确'}, 400
+    q = qs[i]
+    correct = choice == q['answer']
+    if uid:
+        __import__('skills_service').log(c, uid, 'listening', 'gist', 1.0 if correct else 0.0, cefr(p), p['id'])
+    return {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}, 200
+
+
+def sentence_zh(c, pid, level, ss):
+    """{sentence: Chinese} for the sentences of this text that have a Chinese translation kept already: the one written
+    with a sentence's AI 讲解 (next_explains, kept for everyone), this level's first. Nothing is asked of the AI here; a
+    sentence with none has no line under it (中文辅助)."""
+    want, out = set(ss), {}
+    rows = c.execute('SELECT sentence, level, result FROM next_explains WHERE pack=?', (pid,)).fetchall()
+    for r in sorted(rows, key=lambda r: r['level'].split('@')[0].split('+')[0] != level):
+        if r['sentence'] in want and r['sentence'] not in out:
+            try:
+                zh = json.loads(r['result']).get('translation')
+            except (ValueError, AttributeError):
+                zh = None
+            if isinstance(zh, str) and zh.strip():
+                out[r['sentence']] = zh.strip()
+    return out
 
 
 def check(c, uid, data):
@@ -1173,43 +1865,91 @@ def save_card(c, uid, data):
         meaning = hit['meaning'][:300] if hit else ''
     norm = _norm(text)
     now = time.time()
-    existing = c.execute('SELECT id FROM next_cards WHERE user_id=? AND norm=?', (uid, norm)).fetchone()
-    if existing:
-        c.execute('UPDATE next_cards SET meaning=CASE WHEN ?!="" THEN ? ELSE meaning END, context=CASE WHEN ?!="" THEN ? ELSE context END WHERE id=?',
-                  (meaning, meaning, context, context, existing['id']))
-        c.commit()
-        return {'card': card(c, uid, existing['id']), 'existing': True}, 200
-    cur = c.execute('INSERT INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due) VALUES(?,?,?,?,?,?,?,?,?)',
-                    (uid, text, norm, meaning, context, pack, kind, now, now))
+    # A word saved today is first reviewed tomorrow (the owner, 2026-11-26, via 语流 B1): it was just looked up, a day
+    # apart sticks better, and today's word step, once done, stays done however many words are saved after it.
+    # A save of a word already there keeps that card's schedule.
+    today = datetime.datetime.fromtimestamp(now, TZ).date()
+    tomorrow = datetime.datetime.combine(today + datetime.timedelta(days=1), datetime.time(), TZ).timestamp()
+    # One statement for a new card and for one already there (its meaning and sentence taken from this save when it
+    # brings them), so two saves of one word at once (a double tap, two pages) both answer, with one card: two
+    # separate steps let both see no card and the second insert hit UNIQUE(user_id, norm), a 500 (语流 02, 2026-11-25).
+    c.execute('INSERT INTO next_cards(user_id,text,norm,meaning,context,pack,kind,created,due) VALUES(?,?,?,?,?,?,?,?,?) '
+              "ON CONFLICT(user_id, norm) DO UPDATE SET meaning=CASE WHEN excluded.meaning!='' THEN excluded.meaning ELSE meaning END, "
+              "context=CASE WHEN excluded.context!='' THEN excluded.context ELSE context END, "
+              "pack=CASE WHEN excluded.context!='' THEN excluded.pack ELSE pack END",  # the text a new sentence came from
+              (uid, text, norm, meaning, context, pack, kind, now, tomorrow))
+    # the meaning written by AI (查词's 「让 AI 解释」): kept on the card, so an export can say so; a meaning saved later
+    # from elsewhere (the dictionary, the text's own gloss) takes the mark away
+    if meaning:
+        flag = "json_set(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning', 1)" if data.get('ai') is True else \
+            "json_remove(COALESCE(NULLIF(extra, ''), '{}'), '$.ai_meaning')"
+        c.execute(f"UPDATE next_cards SET extra={flag} WHERE user_id=? AND norm=? AND COALESCE(source, '')!='mistake'", (uid, norm))
     c.commit()
-    return {'card': card(c, uid, cur.lastrowid), 'existing': False}, 200
+    row = c.execute('SELECT id, created FROM next_cards WHERE user_id=? AND norm=?', (uid, norm)).fetchone()
+    return {'card': card(c, uid, row['id']), 'existing': row['created'] != now}, 200  # this save made it, or it was there
 
 
 def card(c, uid, cid):
     import vocab_service
     r = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (cid, uid)).fetchone()
-    return vocab_service.card_out(r) if r else None
+    return vocab_service.card_out(r, c=c) if r else None
 
 
 def cards(c, uid, q='', page=1, per=30, f=''):
     rows = c.execute('SELECT * FROM next_cards WHERE user_id=? ORDER BY created DESC', (uid,)).fetchall()
-    if f == 'mistake':
+    if f == 'mistake':  # 错题本 (练习 → 复习)
         rows = [r for r in rows if r['source'] == 'mistake']
+    elif not f:  # the word page's list: what was saved and learned; mistakes have 错题本 (review-split-plan.md)
+        rows = [r for r in rows if r['source'] != 'mistake']
     elif f in ('word', 'phrase'):
         rows = [r for r in rows if r['source'] != 'mistake' and (r['kind'] == 'word') == (f == 'word')]
+    elif f in ('new', 'learning', 'known'):  # 单词 on a tablet: 待学 / 在学 / 记得 (held 3 weeks, or marked 熟知: card_out's mastered)
+        import vocab_service as vs
+        held = lambda r: bool(r['known'] or (r['stability'] or 0) >= vs.MASTERED)
+        rows = [r for r in rows if r['source'] != 'mistake' and (held(r) if f == 'known' else not held(r) and (r['state'] == 'new') == (f == 'new'))]
     if q:
         ql = q.lower()
         rows = [r for r in rows if ql in r['text'].lower() or ql in r['meaning'].lower() or ql in r['context'].lower()]
     page = max(1, page)
     import vocab_service
     now = time.time()
-    return {'total': len(rows), 'page': page, 'per': per, 'items': [vocab_service.card_out(r, now) for r in rows[(page - 1) * per: page * per]]}
+    items, cache = [], {}
+    for r in rows[(page - 1) * per: page * per]:
+        out = vocab_service.card_out(r, now, c=c)
+        src = vocab_service.card_from(c, r, cache) if f == 'mistake' else None  # 错题本: where each mistake came from (练习记录)
+        items.append({**out, 'from': src} if src else out)
+    return {'total': len(rows), 'page': page, 'per': per, 'items': items}
+
+
+def card_index(c, uid, have=''):
+    """The learner's own words and expressions in one go, for the iPhone's system search (语流 C1, iOS 专属 7, off by default):
+    the app keeps the index on the phone only. Not the mistakes, saved sentences or sentence patterns (练习 → 复习 has those).
+    zh is the meaning's first part. v changes whenever the list does: an app that sends the v it holds gets {v, same: true}
+    and keeps its index."""
+    rows = c.execute("SELECT * FROM next_cards WHERE user_id=? AND kind IN ('word','phrase') AND COALESCE(source,'')!='mistake'"
+                     " AND meaning NOT LIKE '句型｜例：%' ORDER BY created DESC LIMIT 5000", (uid,)).fetchall()
+    import vocab_service as vs
+    def zh(r):
+        m = r['meaning'] or ''
+        if r['kind'] == 'word' and held_copy(r['norm'], m):
+            return ''
+        # the system's search list cannot carry the AI mark: a meaning AI wrote is left out there (the dictionary's
+        # first sense in its place for a word)
+        if vs.meaning_ai(r, m, c):
+            hit = dictionary().get(r['norm']) if r['kind'] == 'word' else None
+            m = hit['meaning'] if hit and hit['meaning'] else ''
+        z = re.split(r'[；;\n]', m, maxsplit=1)[0].strip()
+        return z if len(z) <= 40 else z[:39] + '…'
+    words = [{'id': r['id'], 'text': r['text'], 'zh': zh(r)} for r in rows]
+    v = hashlib.sha1(json.dumps(words, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+    return {'v': v, 'same': True} if have and have == v else {'v': v, 'words': words}
 
 
 def delete_card(c, uid, data):
     n = c.execute('DELETE FROM next_cards WHERE id=? AND user_id=?', (int(data['id']), uid)).rowcount
     if n:
         c.execute('UPDATE next_reviews SET card=-card WHERE card=? AND user_id=?', (int(data['id']), uid))
+        __import__('vocab_service').drop_meets(c, uid, [int(data['id'])])
     c.commit()
     return ({'ok': True}, 200) if n else ({'error': '记录不存在'}, 404)
 
@@ -1270,20 +2010,20 @@ def rewrite(c, uid, data):
               '最重要的一条：corrected 只能是学习者自己这句话的最小改动，只改语法、用词、拼写和标点上的错误，保留原来的意思、结构和话题；'
               '绝不能换成另一句话，也不要为了套用本课的句型或话题去改写。没有错误时 verdict 写 natural，corrected 原样返回，changes 为空数组。'
               'versions 是同一个意思的更好说法：用学习者自己的意思和话题来写，不要换成课文的话题；本课的目标表达能自然用上时，可以在其中一个版本里用。'
-              '学习者没有用上本课的目标表达时，在 summary 里用中文提一句可以怎么用，不要替他改写原句。只输出 JSON。'
+              '学习者没有用上本课的目标表达时，在 summary 里用' + ai_lang.word() + '提一句可以怎么用，不要替他改写原句。只输出 JSON。'
               '\n全部语法节点（id=名称）：' + _node_list(c) +
-              '\n\n输出 JSON，结构：{"verdict":"natural|minor|rewrite","summary":"一句话总评（中文，先说优点）",'
+              '\n\n输出 JSON，结构：{"verdict":"natural|minor|rewrite","summary":"一句话总评（' + ai_lang.word() + '，先说优点）",'
               '"corrected":"学习者原句的最小改动：只改错误，保留原意和话题，不写新句子（若已正确则原样返回）",'
-              '"changes":[{"from":"原文片段","to":"改后片段","why":"为什么（简短）","node":"相关语法节点 id，没有就写 null"}],'
-              '"versions":[{"label":"更自然","text":"同一个意思的更自然说法","why":"和原句的差别"},{"label":"更正式","text":"...","why":"..."},{"label":"更简洁","text":"...","why":"..."}],'
+              '"changes":[{"from":"原文片段","to":"改后片段","why":"' + ai_lang.pick('为什么（简短）', '为什么（简短，英文）') + '","node":"相关语法节点 id，没有就写 null"}],'
+              '"versions":[{"label":"更自然","text":"同一个意思的更自然说法","why":"' + ai_lang.pick('和原句的差别', '和原句的差别（英文）') + '"},{"label":"更正式","text":"...","why":"..."},{"label":"更简洁","text":"...","why":"..."}],'
               '"used_well":["学习者用对了的语法节点 id"],'
               '"keep":{"text":"最值得收藏的一个英文表达（短语）","meaning":"中文意思"}}。changes 最多 5 条，没有错误就给空数组。'
-              '\n\n学习者的水平是 ' + level + '（' + LEVELS[level]['label'] + '）。' + _level_voice(level))
+              '\n\n学习者的水平是 ' + level + '（' + LEVELS[level]['label'] + '）。' + ai_lang.voice(level, _level_voice(level)) + ai_lang.tail())
     user = ('学习任务（供参考，用来看学习者有没有用上目标表达；不要据此改写学习者的句子）：' + task['prompt'] + ('\n参考句：' + task['model'] if task['model'] else '') +
             '\n材料主题：' + p['title'] + '\n本篇练习的语法节点：' + (', '.join(targets) or '无') +
             '\n学习者写的英文：\n' + answer +
             ('\n\n学习者正在背这些单词，并在上面的句子里用到了：' + '、'.join(studied) + '。请在 JSON 里再加一个字段 '
-             '"word_use":[{"word":"单词原形","ok":true,"note":"一句中文：用法对在哪里，或错在哪里、应该怎么用"}]，逐个判断词义和搭配是否用对。' if studied else ''))
+             '"word_use":[{"word":"单词原形","ok":true,"note":"一句' + ai_lang.word() + '：用法对在哪里，或错在哪里、应该怎么用"}]，逐个判断词义和搭配是否用对。' if studied else ''))
 
     def convert(raw):
         if not isinstance(raw, dict):
@@ -1350,7 +2090,9 @@ def rewrite(c, uid, data):
             __import__('vocab_service').record_use(c, uid, r.get('word_use') or [], now)
             import skills_service as sk
             sk.log(c, uid, 'writing', 'rewrite', {'natural': 1.0, 'minor': 0.7, 'rewrite': 0.35}[r['verdict']], level, p['id'], commit=False)
-            sk.mistakes_from_changes(c, uid, r['changes'], answer, 'writing', p['id'])
+            __import__('progress_service').note_evidence(c, uid, answer, r['changes'], 'rewrite', rid, data.get('assisted'), now, source=p.get('body', ''))
+            __import__('history_service').keep_answer(c, uid, rid, answer)  # 练习记录 「你写的」: the learner's sentence
+            sk.mistakes_from_changes(c, uid, r['changes'], answer, 'writing', p['id'], request_id=rid, kind='rewrite', assisted=data.get('assisted'))
         for ch in r['changes']:
             ch['node_title'] = meta.get(ch['node'], {}).get('title') if ch['node'] else None
         r['used_well'] = [n if isinstance(n, dict) else {'id': n, 'title': meta.get(n, {}).get('title', n)} for n in r['used_well']]
@@ -1386,13 +2128,96 @@ PRON_WEIGHTS = {'accuracy': 0.5, 'fluency': 0.25, 'complete': 0.25}
 
 def pron_score(r):
     """跟读 score of one sentence, 0–100: accuracy and fluency are the AI's estimate from the recording; completeness is
-    counted here (the words of the sentence found in what it heard). None when the AI gave no estimate or heard none of
-    the sentence (then there is nothing to score)."""
-    if r.get('accuracy') is None or not r.get('words') or not r.get('matched'):
+    counted here (the words of the sentence found in what it heard). With a local score kept (r['local'], the 内测版:
+    pron_score.py) the accuracy is the local model's, steadier than the AI's estimate. None when there is no accuracy
+    or the AI heard none of the sentence (then there is nothing to score)."""
+    local = r.get('local') if isinstance(r.get('local'), dict) and isinstance(r['local'].get('total'), int) else None
+    accuracy = local['total'] if local else r.get('accuracy')
+    if accuracy is None or not r.get('words') or not r.get('matched'):
         return None
     complete = round(100 * r['matched'] / len(r['words']))
-    parts = {'accuracy': r['accuracy'], 'fluency': r.get('fluency_score') if r.get('fluency_score') is not None else 72, 'complete': complete}
+    parts = {'accuracy': accuracy, 'fluency': r.get('fluency_score') if r.get('fluency_score') is not None else 72, 'complete': complete}
     return {**parts, 'total': round(sum(PRON_WEIGHTS[k] * v for k, v in parts.items()))}
+
+
+LOCAL_GRACE = 1.0  # seconds the AI's result still waits for a long sentence's local score
+
+
+def local_pron(raw_audio, text):
+    """发音打分，本地模型 (pron_score.py; FLOW_PRON_LOCAL=1, the 内测版 first), started alongside the AI and read with the
+    returned get(): the local score, or None (off, too slow, failing: the AI's estimate alone, as before). None when off."""
+    import pron_score as ps
+    if not ps.enabled():
+        return None
+    box = {}
+    t = threading.Thread(target=lambda: box.update(r=ps.score(raw_audio, text)), daemon=True)
+    t0 = time.time()
+    t.start()
+
+    def get(full=False):
+        # full (the early 'local' event): as long as the client may take, a long sentence up to LONG_CAP (#804).
+        # Otherwise (the AI's result): until the usual FLOW_PRON_TIMEOUT from the start and then GRACE more (or GRACE
+        # once the AI has answered, if that is later): a 10 s sentence's local score comes 0.3–0.7 s after a quick AI (A1 12-10, b294),
+        # and the result keeps the steadier local accuracy for 1 s at most, never 7–9 s (#806).
+        t.join((ps.LONG_CAP + 1.0) if full else max(0.0, t0 + ps._timeout() - time.time()) + LOCAL_GRACE)  # added, not max(): #809 never waited past 4 s (A1, b297)
+        return box.get('r')
+    return get
+
+
+def _local_early(get, sentence):
+    """口语提速: a page that reads the answer as events gets the local score the moment it is made ('local': the accuracy and
+    the sounds read wrong), before the AI's answer; nothing is sent when there is no local score or no event stream."""
+    import ai_stream
+    send = getattr(ai_stream.LOCAL, 'callback', None) if ai_stream.named() else None
+    if not (get and send):
+        return
+
+    def run():
+        try:
+            loc = local_summary(get(full=True))
+            if loc:
+                send({'event': 'local', 'data': {'total': loc['total'], 'bad': loc['bad'], 'sentence': sentence}})
+        except Exception:  # the AI's answer carries the score as before
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
+def local_summary(local):
+    """What a result keeps of a local score (so 练习记录 shows the same later): the total and the sounds read wrong
+    ({w, ph, heard}: the sentence's word, the phone, what it sounded like). None when there is no score."""
+    if not isinstance(local, dict) or not isinstance(local.get('total'), int):
+        return None
+    import pron_score as ps
+    english = {x for v in ps.IPA.values() for x in v}  # the model's vocabulary has other languages' tokens (i5, tɕh, <unk>)
+    bad = [{'w': str(w.get('w', '')).lower(), 'ph': p.get('ph', ''), 'heard': p.get('heard') if p.get('heard') in english else ''}
+           for w in local.get('words') or [] for p in w.get('phones') or [] if not p.get('ok')]
+    return {'total': max(0, min(100, local['total'])), 'bad': bad[:8]}
+
+
+SHOWN_AS = {'ɹ': 'r', 'ɛ': 'e'}  # how the site writes these sounds (发音入门: /r/, /e/)
+NO_LOCAL_NOTE = ('AH', 'ER')  # stress is dropped before scoring: /ʌ/ or /ə/, /ɜː/ or /ɚ/ cannot be told apart, so not named
+
+
+def local_sounds(loc, words, titles):
+    """要练的音 from a local score, for these words only (the owner's rule, 2026-12-01: a word the transcript shows went
+    wrong), at most 3, each linked to its 发音入门 set when there is one. The note names the sound that was off or
+    missing; it does not say what it sounded like (the word may not have been said at all)."""
+    import pron_score as ps, sounds as snd
+    out, seen = [], set()
+    for b in loc['bad']:
+        if b['w'] not in words or b['ph'] in seen or b['ph'] in NO_LOCAL_NOTE:
+            continue
+        ipa = (ps.IPA.get(b['ph']) or [''])[0]
+        if not ipa:
+            continue
+        seen.add(b['ph'])
+        ipa = SHOWN_AS.get(ipa, ipa)
+        sid = next((x['id'] for x in snd.SETS if ipa in x.get('sounds', ())), '')
+        note = f'/{ipa}/ in “{b["w"]}” was off or missing' if ai_lang.en() else f'{b["w"]} 里的 /{ipa}/ 没读准，或者没读出来'
+        out.append({'sound': f'/{ipa}/', 'word': b['w'], 'note': note, 'set': sid if sid in titles else '', 'set_title': titles.get(sid, ''), 'local': True})
+        if len(out) == 3:
+            break
+    return out
 
 
 def shadow(c, uid, data):
@@ -1414,10 +2239,17 @@ def shadow(c, uid, data):
         i = data.get('i')
         if not isinstance(i, int) or not 0 <= i < len(sents):
             return {'error': '句子不存在'}, 400
-        sentence = re.sub(r'^[A-Z][a-z]+(?: [A-Z][a-z]+)?:\s+', '', sents[i])  # dialogue labels are not read aloud
+        sentence = re.sub(r'^(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|[A-Z]):\s+', '', sents[i])  # dialogue labels and Q:/A: are not read aloud
         pid, lvl = p['id'], cefr(p)
     audio = data.get('audio')
     raw_audio = validate_audio(audio)
+    started = {}  # the local score (the 内测版): started with the AI's call, after run_job's checks (quota, replays), once
+
+    def invoke():
+        if 'get' not in started:
+            started['get'] = local_pron(raw_audio, sentence)
+            _local_early(started['get'], sentence)
+        return request_model([{'role': 'system', 'content': system}, {'role': 'user', 'content': user}], audio=audio)
     level = (profile(c, uid) or {}).get('level') or 'B1'
     import sounds as snd
     sets = '；'.join(f"{x['id']}（{x['title']}）" for x in snd.SETS)
@@ -1425,11 +2257,11 @@ def shadow(c, uid, data):
               '不要按原句补全。然后只根据录音本身估计发音：accuracy 是发音准确度（0–100：90 以上几乎每个音都准；75–89 个别音不准、不影响听懂；'
               '60–74 有几处明显错音、要仔细听；40–59 很多词读错或含糊；40 以下大部分听不清），fluency_score 是流利度（0–100：语速自然、'
               '停顿在意群之间为高；一词一顿、反复重来为低）。口音本身不扣分，只看别人能不能听清。漏读的词不算进准确度（完整度另算）。'
-              '再找出最需要练的音（最多 3 个，只在有把握时写）和其他要注意的地方（漏读、重音、连读、停顿）。只输出 JSON。')
+              '再找出最需要练的音（最多 3 个，只在有把握时写）和其他要注意的地方（漏读、重音、连读、停顿）。只输出 JSON。' + ai_lang.tail())
     user = ('原句：' + sentence + '\n\n发音入门里能练的音（set 填其中一个 id，都不合适就填空字符串）：' + sets +
             '\n\n输出 JSON：{"transcript":"你听到的英文","accuracy":0-100,"fluency_score":0-100,"fluency":"smooth|ok|choppy",'
-            '"sounds":[{"sound":"音标，如 /v/","word":"原句中读错这个音的词","note":"中文：读成了什么、怎么改","set":"发音入门的 id 或空字符串"}],'
-            '"issues":[{"word":"原句中的词或短语","note":"中文：问题和改法"}],"tip":"一句最重要的中文建议"}。'
+            '"sounds":[{"sound":"音标，如 /v/","word":"原句中读错这个音的词","note":"' + ai_lang.word() + '：读成了什么、怎么改","set":"发音入门的 id 或空字符串"}],'
+            '"issues":[{"word":"原句中的词或短语","note":"' + ai_lang.word() + '：问题和改法"}],"tip":"一句最重要的' + ai_lang.word() + '建议"}。'
             'sounds 最多 3 条，issues 最多 3 条，读得好就给空数组。拼写、连字符、大小写和标点的差别听不出来，不算问题'
             '（noise cancelling 和 noise-cancelling 是一样的）；只写听起来不对的地方。')  # Omni flagged a hyphen on a right reading (2026-11-25)
 
@@ -1449,19 +2281,29 @@ def shadow(c, uid, data):
             out['fluency_score'] = {'smooth': 88, 'ok': 72, 'choppy': 50}[flu]
         said = set(_words(sentence))
         titles = {x['id']: x['title'] for x in snd.SETS}
+        # 要练的音 only for a word the transcript shows missed or misread (the owner, 2026-12-01): the model lists sounds
+        # on right readings too (on 16 of 16 native ones), and a learner who read it right was told to practise
+        missed_words = {w['w'] for w in compare_words(sentence, out['transcript']) if not w['ok']}
         for it in (raw.get('sounds') or [])[:3]:
-            if isinstance(it, dict) and it.get('sound') and it.get('note') and _words(str(it.get('word') or ''))[:1] and set(_words(str(it['word']))) <= said:
+            if isinstance(it, dict) and it.get('sound') and it.get('note') and _words(str(it.get('word') or ''))[:1] and set(_words(str(it['word']))) <= said and set(_words(str(it['word']))) & missed_words:
                 sid = it.get('set') if it.get('set') in titles else ''
                 out['sounds'].append({'sound': clean_text(it['sound'], 1, 16), 'word': clean_text(it['word'], 1, 40), 'note': clean_text(it['note'], 1, 200),
                                       'set': sid, 'set_title': titles.get(sid, '')})
         for it in (raw.get('issues') or [])[:3]:
             if isinstance(it, dict) and it.get('word') and it.get('note'):
                 out['issues'].append({'word': clean_text(it['word'], 1, 80), 'note': clean_text(it['note'], 1, 300)})
+        loc = local_summary(started['get']()) if started.get('get') else None
+        if loc:  # kept with the result: the accuracy (pron_score) and, for the words that went wrong, which sound
+            out['local'] = loc
+            mine = local_sounds(loc, missed_words, titles)
+            if mine:
+                out['sounds'] = mine
+        out['sentence'], out['i'] = sentence, i  # kept with the result: 练习记录 shows which sentence (material text, not the learner's)
         return out
 
     spec = {'pack': pid or 'daily-line', 'i': i, 'audio_sha256': hashlib.sha256(raw_audio).hexdigest()}
     result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-shadow', pid or 'daily-line', 'speaking', spec,
-                             lambda: request_model([{'role': 'system', 'content': system}, {'role': 'user', 'content': user}], audio=audio), convert, mark_replay=True)
+                             invoke, convert, mark_replay=True)
     if status == 200:
         r = result['result']
         r['words'] = compare_words(sentence, r['transcript'])
@@ -1490,29 +2332,36 @@ def shadow(c, uid, data):
 
 
 def explain(c, uid, data):
-    """AI explanation of one sentence, grounded in the material's knowledge nodes. Cached site-wide per level."""
+    """AI explanation of one sentence, grounded in the material's knowledge nodes. Cached site-wide per level and language
+    (an English page's under 'B1@en', ai_lang.key)."""
     from lab_service import run_job, text as clean_text
     from chat_service import request_model
     row = _pack_row(c, uid, str(data.get('pack', '')))
     if not row:
         return {'error': '材料不存在'}, 404
+    refused = __import__('privacy_service').own_text_refused(c, uid, row)  # the learner's own article: as their words
+    if refused:
+        return refused
     p = json.loads(row['content'])
-    level = (profile(c, uid) or {}).get('level') or 'B1'
+    prof = profile(c, uid) or {}
+    level, zh = prof.get('level') or 'B1', zh_help(prof)
     sentence = _text(data.get('sentence', ''), 600, 2)
     variant = c.execute('SELECT body FROM next_variants WHERE pack=? AND level=?', (p['id'], level)).fetchone()
     if sentence not in p['body'] and not (variant and sentence in variant['body']):
         return {'error': '只能讲解材料里的句子'}, 400
     meta = nodes_meta(c)
-    cached = c.execute('SELECT result FROM next_explains WHERE pack=? AND sentence=? AND level=?', (p['id'], sentence, level)).fetchone()
+    zh = zh and not ai_lang.en()  # (an English page keeps its English explanations)
+    key = ai_lang.key(level) + ('+zh' if zh else '')  # 中文辅助's own, kept for those learners
+    cached = c.execute('SELECT result FROM next_explains WHERE pack=? AND sentence=? AND level=?', (p['id'], sentence, key)).fetchone()
     if cached:
         return {'result': json.loads(cached['result']), 'cached': True}, 200
     hints = [f"{k['node']}（{meta.get(k['node'], {}).get('title', '')}）：{k['quote']}" for k in p.get('knowledge', []) if k.get('quote') and k['quote'] in sentence]
     system = ('你是英语老师。讲解要短、准、能模仿。只输出 JSON。'
               '\n可用语法节点（id=名称）：' + _node_list(c) +
-              '\n\n输出 JSON：{"translation":"自然的中文翻译","structure":"一句话拆解句子主干和修饰成分",'
-              '"points":[{"text":"句中原样片段","note":"讲解（为什么这样用、语气、搭配）","node":"相关语法节点 id 或 null"}],'
+              '\n\n输出 JSON：{"translation":"自然的中文翻译","structure":"' + ai_lang.pick('一句话拆解句子主干和修饰成分', '一句英文拆解句子主干和修饰成分') + '",'
+              '"points":[{"text":"句中原样片段","note":"' + ai_lang.pick('讲解（为什么这样用、语气、搭配）', '英文讲解（为什么这样用、语气、搭配）') + '","node":"相关语法节点 id 或 null"}],'
               '"pattern":{"frame":"可替换的句型框架，如 not A so much as B","example":"用这个框架造的一个新句子"}}。points 2–4 条。'
-              '\n\n学习者水平 ' + level + '（' + LEVELS[level]['label'] + '）。' + _level_voice(level))
+              '\n\n学习者水平 ' + level + '（' + LEVELS[level]['label'] + '）。' + ai_lang.voice(level, _level_voice(level)) + ai_lang.tail() + ai_lang.zh_help(zh))
     user = ('材料：' + p['title'] + '\n要讲解的句子：' + sentence + ('\n这句关联的语法节点：' + '；'.join(hints) if hints else ''))
 
     def convert(raw):
@@ -1531,11 +2380,11 @@ def explain(c, uid, data):
             out['pattern'] = {'frame': clean_text(pt['frame'], 1, 160), 'example': clean_text(pt.get('example') or '', 0, 300)}
         return out
 
-    result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-explain', p['id'], 'reading', {'pack': p['id'], 'sentence': sentence, 'level': level},
+    result, status = run_job(c, uid, str(data.get('request_id', '')), 'next-explain', p['id'], 'reading', {'pack': p['id'], 'sentence': sentence, 'level': level, **({'zh': True} if zh else {})},
                              lambda: request_model([{'role': 'system', 'content': system}, {'role': 'user', 'content': user}]), convert)
     if status != 200:
         return result, status
-    c.execute('INSERT OR IGNORE INTO next_explains VALUES(?,?,?,?,?)', (p['id'], sentence, level, json.dumps(result['result'], ensure_ascii=False), time.time()))
+    c.execute('INSERT OR IGNORE INTO next_explains VALUES(?,?,?,?,?)', (p['id'], sentence, key, json.dumps(result['result'], ensure_ascii=False), time.time()))
     c.commit()
     return {'result': result['result'], 'cached': False, 'remaining': result.get('remaining')}, 200
 
@@ -1547,6 +2396,9 @@ def variant(c, uid, data):
     level = data.get('level')
     if not row or level not in LEVELS:
         return {'error': '材料或难度不正确'}, 400
+    refused = __import__('privacy_service').own_text_refused(c, uid, row)  # the learner's own article: as their words
+    if refused:
+        return refused
     p = json.loads(row['content'])
     cached = c.execute('SELECT body, notes FROM next_variants WHERE pack=? AND level=?', (p['id'], level)).fetchone()
     if cached:
@@ -1585,7 +2437,7 @@ def variant(c, uid, data):
 # ---------- routing ----------
 
 def meta():
-    return {'levels': [{'id': k, 'label': v['label'], 'desc': v['desc'], 'sample': v['sample']} for k, v in LEVELS.items()],
+    return {'levels': [{'id': k, 'label': v['label'], 'plain': TARGETS.get(k, ''), 'desc': v['desc'], 'sample': v['sample']} for k, v in LEVELS.items()],
             'goals': [{'id': k, 'label': v} for k, v in GOALS.items()], 'themes': [{'id': k, 'label': v} for k, v in THEMES.items()],
             'minutes': list(MINUTES), 'voices': [{'id': k, 'label': v} for k, v in VOICES.items()],
             'goal_hints': GOAL_HINT, 'targets': [{'id': k, 'label': v} for k, v in TARGETS.items()], 'target_for': TARGET_FOR,
@@ -1595,12 +2447,35 @@ def meta():
 
 def get(c, uid, path, q):
     one = lambda k, d='': (q.get(k) or [d])[0]
+    if path.startswith('/api/next/recite'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').get(c, uid, path, q)
+    if path == '/api/next/tour':  # 新手引导 this account has not seen yet (a guest: none)
+        return __import__('tour_service').due(c, uid), 200
+    if path == '/api/next/tips':  # 使用提示 this account has put away (tour_service.TIPS)
+        return __import__('tour_service').tips(c, uid), 200
+    if path == '/api/next/remind':  # 提醒统一 (第一期 1e, the 内测版 only): settings and what a reminder says now
+        return __import__('vocab_service').remind(c, uid) if uid else ({'error': '请先登录'}, 401)
     if path.startswith('/api/next/vocab') or path == '/api/next/review':
         if not uid and path != '/api/next/vocab/test':
             return {'error': '请先登录'}, 401
         return __import__('vocab_service').get(c, uid, path, q)
     if path == '/api/next/sounds':
         return __import__('sounds').listing(), 200
+    if path.startswith('/api/next/dictation'):  # 听写三级 (skills_service; the 内测版 only)
+        return __import__('skills_service').dictation_get(c, uid, path, q)
+    if path == '/api/next/listen/today':  # 每天一段为你写的听力 (listen_texts; the 内测版 only)
+        return __import__('listen_texts').today_api(c, uid)
+    if path == '/api/next/listen-session':  # 随身听: one lesson as one audio file with its chapters (listen_mix; 内测版 only)
+        return __import__('listen_mix').session(c, uid, q)
+    if path == '/api/next/history' or path.startswith('/api/next/history/'):  # 练习记录: the learner's own (history_service)
+        if not uid:
+            return {'error': '请先登录'}, 401
+        hs = __import__('history_service')
+        if path == '/api/next/history/types':  # 改错的类型（冠词、时态…）: names in the page's language
+            return hs.types()
+        if path == '/api/next/history/redo':  # 改完再写、再说: what can be done again, and the tries so far
+            return hs.redo_get(c, uid, q)
+        return hs.listing(c, uid, q) if path == '/api/next/history' else hs.one(c, uid, path[len('/api/next/history/'):])
     if path in ('/api/next/ability', '/api/next/report', '/api/next/import'):
         if not uid:
             return {'error': '请先登录'}, 401
@@ -1611,12 +2486,33 @@ def get(c, uid, path, q):
             return {'error': '请先登录'}, 401
         cs = __import__('class_service')
         return cs.mine(c, uid) if path == '/api/next/class' else cs.teach(c, uid, one('id'))
+    if path == '/api/next/recall':  # 快速回想 (第一期 2e, listen_words.py): yesterday's words, a three-way choice of meaning
+        if not phase1():
+            return PHASE1_OFF
+        if not uid:
+            return {'error': '请先登录'}, 401
+        return __import__('listen_words').recall(c, uid)
+    if path == '/api/next/class/picks':  # 班级本周练 (第一期): what a teacher can pick
+        if not phase1():
+            return PHASE1_OFF
+        if not uid:
+            return {'error': '请先登录'}, 401
+        return __import__('class_service').picks(c, uid, one('id'), one('q'))
     if path == '/api/next/guide':
-        return __import__('user_guide').api(), 200
+        g = __import__('user_guide').api()
+        if one('chapter'):  # one chapter (a tick's 《用户协议》《隐私和数据》, 81-privacy.js): a few KB, not the whole guide
+            cid = one('chapter')  # a chapter's id, or a section's (## … {#id}): then its chapter, and where in it
+            ch = next((x for x in g['chapters'] if x['id'] == cid), None) or next((x for x in g['chapters'] if f'id="g-{cid}"' in x['html']), None)
+            if not ch:
+                return {'error': '没有这一章'}, 404
+            return {'updated': g['updated'], 'chapter': {'id': ch['id'], 'title': ch['title'], 'html': ch['html'], 'anchor': cid if cid != ch['id'] else None}}, 200
+        return g, 200
+    if path == '/api/next/updates':
+        return __import__('updates_service').listing(), 200  # 更新记录 (#/updates)
     if path == '/api/next/meta':
         return meta(), 200
     if path == '/api/next/home':
-        return home(c, uid, one('level'), one('themes').split(',') if one('themes') else None), 200
+        return home(c, uid, one('level'), one('themes').split(',') if one('themes') else None, one('goal') or None), 200
     if path == '/api/next/library':
         return library(c, uid, one('level') or None, one('theme') or None, int(one('page', '1') or 1), featured_only=one('featured') == '1'), 200
     if path == '/api/next/material':
@@ -1645,6 +2541,10 @@ def get(c, uid, path, q):
         return __import__('scenarios').listing(c, uid, (profile(c, uid) or {}).get('level') or one('level') or None), 200
     if path == '/api/next/ielts':
         return __import__('ielts_speaking').listing(c, uid), 200
+    if path == '/api/next/ielts/writing':
+        # 雅思写作练习的题目 (雅思备考: the 内测版 only). Read without an account, as the speaking questions above are: 雅思备考
+        # offers 写作 to a guest too, who reads the question and writes, and is asked to sign in when handing it in
+        return __import__('writing_service').ielts_list(c, uid) if ielts() else IELTS_OFF
     if path == '/api/next/mix':
         n = one('n')
         return GB.mix(c, uid, pair=one('pair') or None, topic=one('topic') or None, level=one('level') or None, exam=one('exam') or None,
@@ -1661,9 +2561,15 @@ def get(c, uid, path, q):
         if hit:  # words Chinese speakers mix up with this one, and its recorded pronunciation (a copy: the cached entry stays as it is)
             hit = {**hit, 'confusable': __import__('word_links').group_of(hit['lemma']) or __import__('word_links').group_of(w),
                    'audio': __import__('vocab_service').word_audio(hit['lemma'])}
+            if meaning_held(hit['lemma']):
+                hit.update(meaning='', meaning_held=True)
+        if hit and uid and not hit.get('meaning_held'):  # signed in: who can report it (not /about's sound demo)
+            __import__('word_lookup').count(c, 'shown-dict')
         return ({'entry': hit} if hit else {'entry': None, 'query': w}), 200
     if not uid:
         return ({'error': '请先登录'}, 401) if path.startswith('/api/next/') else None
+    if path == '/api/next/cards/index':
+        return card_index(c, uid, one('v')[:40]), 200
     if path == '/api/next/cards':
         return cards(c, uid, one('q')[:80], int(one('page', '1') or 1), f=one('f')), 200
     if path == '/api/next/stats':
@@ -1674,11 +2580,13 @@ def get(c, uid, path, q):
         return __import__('growth_report').month(c, uid, one('month') or None)
     if path == '/api/next/radar':
         return __import__('ability_radar').radar(c, uid), 200
+    if path == '/api/next/path':  # 路径 (路径 × 场景 第一期: the 内测版 only)
+        return (__import__('ability_radar').path(c, uid), 200) if phase1() else PHASE1_OFF
     if path == '/api/next/assess/test':
         return __import__('ability_radar').comprehension_test(c, uid, one('kind'))
     if path == '/api/next/assess/task':
         return __import__('ability_radar').task(c, uid, one('kind'))
-    if path == '/api/next/exam/goal':
+    if path in ('/api/next/exam/goal', '/api/next/ielts/home'):
         return __import__('exam_sprint').get(c, uid, path, q)
     return None
 
@@ -1704,8 +2612,12 @@ def post_public(c, uid, path, data):
         return tap(c, data)
     if path == '/api/next/check':
         return check(c, uid, data)
+    if path == '/api/next/listen-check':  # 先盲听
+        return listen_check(c, uid, data)
     if path == '/api/next/vocab/test':
         return __import__('vocab_service').score_test(c, uid, data)
+    if path in ('/api/next/lookup/find', '/api/next/lookup/suggest'):  # 查词 (word_lookup.py): the dictionary, guests too
+        return __import__('word_lookup').post(c, uid, path, data)
     if path == '/api/next/node/answer':
         return node_answer(c, uid, data)
     if path == '/api/next/placement':
@@ -1714,6 +2626,10 @@ def post_public(c, uid, path, data):
         return __import__('easy_reading').done(c, uid, data)
     if path == '/api/next/words/confuse/answer':
         return __import__('word_links').answer(c, uid, data)
+    if path == '/api/next/tour':  # 新手引导 ended (finished or skipped, and where)
+        return __import__('tour_service').record(c, uid, data)
+    if path == '/api/next/tips':  # 使用提示: one put away ({tip}), or all back ({reset: true})
+        return __import__('tour_service').tip(c, uid, data)
     if path == '/api/next/exam/paper':
         return __import__('exam_service').paper(c, uid, data.get('exam'))
     if path == '/api/next/exam/submit':
@@ -1727,34 +2643,124 @@ def post_public(c, uid, path, data):
 
 AI_PATHS = ('/api/next/assess/speaking', '/api/next/assess/writing', '/api/next/rewrite', '/api/next/variant', '/api/next/explain', '/api/next/shadow', '/api/next/vocab/examples', '/api/next/import/enrich',
             '/api/next/retell', '/api/next/dialog', '/api/next/essay', '/api/next/translate/source', '/api/next/translate', '/api/next/say',
-            '/api/next/ielts')
+            '/api/next/ielts', '/api/next/two/ask', '/api/next/two/check', '/api/next/zh', '/api/next/recite/prep', '/api/next/recite/check', '/api/next/history/resay', '/api/next/writing', '/api/next/lookup/ai', '/api/next/lookup/sense')
+
+
+def _two_lines():
+    """B7's two_lines (the question and the marking of 听两句、答一句), None until it is on main."""
+    try:
+        import two_lines
+        return two_lines
+    except ImportError:
+        return None
+
+
+TWO_OFF = ({'error': '这一项马上就开，先学今天这篇吧'}, 503)
+
+
+def two_ask(c, uid, data):
+    """听两句、答一句 (r29, 5 分钟的表达日): the question on two sentences of today's text (two_lines.ask)."""
+    tl = _two_lines()
+    return tl.ask(c, uid, data) if tl else TWO_OFF
+
+
+def two_check(c, uid, data):
+    """The one sentence back, said or typed, marked by two_lines.check. A marked answer is that day's 用出来: one skill
+    event, kind 'two', speaking when recorded, writing when typed; met 1.0, not yet 0.4. A recording with nothing heard
+    (heard_nothing) is no answer: no event, the page asks again. The words heard are never kept."""
+    tl = _two_lines()
+    if not tl:
+        return TWO_OFF
+    _, _, err = __import__('output_service')._audio_or_text(data, 3, 300)  # the recording checked here, as on every route
+    if err:
+        return err
+    out, status = tl.check(c, uid, data)
+    r, pid = out.get('result') or {}, str(data.get('pack', ''))
+    if status == 200 and not out.get('replayed') and not r.get('heard_nothing'):
+        row = _pack_row(c, uid, pid)
+        __import__('skills_service').log(c, uid, 'speaking' if data.get('audio') else 'writing', 'two', 1.0 if r.get('met') == 'met' else 0.4,
+                                         cefr(json.loads(row['content'])) if row else None, pid)
+    return out, status
 
 
 def post(c, uid, path, data):
+    if path in ('/api/next/lookup/ai', '/api/next/lookup/flag', '/api/next/lookup/sense', '/api/next/lookup/sense/flag',
+                '/api/next/lookup/meaning-flag', '/api/next/lookup/meaning-unflag'):  # 查词: AI for a word the dictionary lacks, 「这条不对」
+        return __import__('word_lookup').post(c, uid, path, data)
+    if path.startswith('/api/next/recite/'):  # 背稿 (recite.py; the 内测版 only)
+        return __import__('recite').post(c, uid, path, data)
+    if path == '/api/next/two/ask':
+        return two_ask(c, uid, data)
+    if path == '/api/next/two/check':
+        return two_check(c, uid, data)
     if path in ('/api/next/class/create', '/api/next/class/rename'):
         ts = __import__('teacher_service')  # 老师账号: its own classes (teacher_service.py)
         return (ts.create_class if path.endswith('/create') else ts.rename_class)(c, uid, data)
+    if path == '/api/next/class/show':  # 让老师看到我练没练 (第一期): the learner's own switch, and the name the teacher sees
+        return __import__('class_service').set_show(c, uid, data) if phase1() else PHASE1_OFF
+    if path == '/api/next/class/week':  # 班级本周练 (第一期): the teacher picks this week's, or takes it away
+        return __import__('class_service').set_week(c, uid, data) if phase1() else PHASE1_OFF
     if path in ('/api/next/class/find', '/api/next/class/join', '/api/next/class/leave'):
         cs = __import__('class_service')  # 班级试用: join of one's own accord with an invite code, leave at any time
         return cs.leave(c, uid) if path.endswith('/leave') else (cs.find if path.endswith('/find') else cs.join)(c, uid, data)
+    if path == '/api/next/history/redo':  # 改完再写、再说: a try, written or said again (history_service)
+        return __import__('history_service').redo(c, uid, data)
+    if path == '/api/next/history/resay':  # 改完再说: the try heard by AI (a recording: app.AUDIO_PATHS)
+        return __import__('history_service').resay(c, uid, data)
+    if path == '/api/next/history/keep':  # 练习记录: a correction that did not become a card is added to 错题本
+        return __import__('history_service').keep(c, uid, data)
+    if path in ('/api/next/history/delete', '/api/next/history/delete-all'):  # 练习记录: one, or all of them (history_service)
+        hs = __import__('history_service')
+        return (hs.delete if path.endswith('/delete') else hs.delete_all)(c, uid, data)
     if path == '/api/next/profile':
         return save_profile(c, uid, data)
     if path == '/api/next/habit':
         return set_weekly_goal(c, uid, data)
+    if path == '/api/next/personalize':
+        return set_personalize(c, uid, data)
     if path == '/api/next/exam/goal':
         return __import__('exam_sprint').set_goal(c, uid, data)
     if path == '/api/next/weekly-mail':
         return __import__('progress_service').post(c, uid, path, data)
+    if path == '/api/next/listen/today/flag':  # 为你写的听力: 「这段有问题」 (listen_texts; the 内测版 only)
+        return __import__('listen_texts').flag(c, uid, data)
+    if path in ('/api/next/listen/heard', '/api/next/listen/heard/clear'):  # 听过: what 随身听 played (relisten_service)
+        if not phase1():
+            return PHASE1_OFF
+        rl = __import__('relisten_service')
+        return (rl.heard_clear if path.endswith('/clear') else rl.heard_record)(c, uid, data)
+    if path == '/api/next/listen/words-check':  # 个人听力稿听完那一问 (单词一根线 做法 1; 内测版)
+        if not phase1():
+            return PHASE1_OFF
+        return __import__('vocab_service').words_check(c, uid, data)
+    if path == '/api/next/recall':  # 快速回想: one answer (or a skip)
+        if not phase1():
+            return PHASE1_OFF
+        return __import__('listen_words').recall_answer(c, uid, data)
     if path == '/api/next/relisten':
         return __import__('relisten_service').record(c, uid, data)
     if path == '/api/next/radar/goals':
         return __import__('ability_radar').set_goals(c, uid, data)
+    if path == '/api/next/assess/next':  # 测评自适应 (第一期, the 内测版 only): the next text from the answers so far
+        return __import__('ability_radar').comprehension_next(c, uid, data)
     if path == '/api/next/assess/comprehension':
         return __import__('ability_radar').comprehension_score(c, uid, data)
     if path in ('/api/next/assess/speaking', '/api/next/assess/writing'):
         return __import__('ability_radar').judged(c, uid, path.rsplit('/', 1)[1], data)
     if path == '/api/next/voice':
         return set_voice(c, uid, data)
+    if path == '/api/next/accent':
+        return set_accent(c, uid, data)
+    if path == '/api/next/today-view':
+        return set_today_view(c, uid, data)
+    if path == '/api/next/lang':  # 界面语言 (LANGS)
+        return set_lang(c, uid, data)
+    if path == '/api/next/prefs':  # 使用习惯 (PREFS)
+        return set_prefs(c, uid, data)
+    if path == '/api/next/identity':  # 你现在是…… (路径 × 场景 第一期: the 内测版 only)
+        return set_identity(c, uid, data)
+    if path == '/api/next/path':  # 路径: the learner's own pick of a stage
+        return __import__('ability_radar').set_path(c, uid, data) if phase1() else PHASE1_OFF
     if path == '/api/next/progress':
         if not _pack_row(c, uid, str(data.get('pack', ''))):
             return {'error': '材料不存在'}, 404
@@ -1764,7 +2770,7 @@ def post(c, uid, path, data):
         return save_card(c, uid, data)
     if path == '/api/next/cards/delete':
         return delete_card(c, uid, data)
-    if path.startswith('/api/next/vocab/') or path in ('/api/next/review', '/api/next/review/undo'):
+    if path.startswith('/api/next/vocab/') or path in ('/api/next/review', '/api/next/review/undo', '/api/next/remind'):
         import vocab_service
         if path == '/api/next/vocab/met':
             hit = vocab_service.met_in_reading(c, uid, str(data.get('word', ''))[:40])
@@ -1776,11 +2782,15 @@ def post(c, uid, path, data):
         return variant(c, uid, data)
     if path == '/api/next/explain':
         return explain(c, uid, data)
+    if path == '/api/next/zh':  # 「看中文」 under an English page's AI explanation (ai_lang.py)
+        return __import__('ai_lang').to_zh(c, uid, data)
     if path == '/api/next/shadow':
         return shadow(c, uid, data)
     if path == '/api/next/ielts':
         return __import__('ielts_speaking').post(c, uid, data)
-    if path == '/api/next/skill':
+    if path == '/api/next/writing':  # 写作批改: an essay or email of the learner's own (writing_service)
+        return __import__('writing_service').write(c, uid, data)
+    if path == '/api/next/skill' or path == '/api/next/dictation/check':
         return __import__('skills_service').post(c, uid, path, data)
     if path.startswith('/api/next/import'):
         return __import__('import_service').post(c, uid, path, data)

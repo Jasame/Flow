@@ -37,7 +37,7 @@ READING_Q = 2
 BASE_MINUTES = 7  # 词汇 10 题 and 语法 8 题; the rest of an exam's suggested minutes is two passages' worth
 SKIP_COMMON = 300  # the most frequent words of every list ("about", "use"): knowing them says nothing about the exam
 PAPER_TTL = 2 * 86400
-NOTE = '按考试难度出的练习题，全部是原创内容，不是真题；分数只用来看自己的变化，不能换算成考试分数。'
+NOTE = '按考试难度出的练习题：原创题，由 AI 辅助编写，不是真题；分数只用来看自己的变化，不能换算成考试分数。'
 
 
 def schema(c):
@@ -87,7 +87,8 @@ def history(c, uid, exam, limit=8):
     rows = c.execute('SELECT score, total, parts, seconds, created FROM next_exam_results WHERE user_id=? AND exam=? ORDER BY created DESC LIMIT ?',
                      (uid, exam, limit)).fetchall()
     return [{'score': r['score'], 'total': r['total'], 'pct': round(100 * r['score'] / r['total']) if r['total'] else 0,
-             'parts': json.loads(r['parts']), 'seconds': r['seconds'], 'created': r['created']} for r in rows][::-1]
+             'parts': json.loads(r['parts']), 'seconds': r['seconds'], 'created': r['created'],
+             'day': nx._day(r['created'])} for r in rows][::-1]  # the day in China, as 成绩走势 on 考试练习 says it
 
 
 def overview(c, uid):
@@ -114,7 +115,7 @@ def _vocab(rnd, book, n):
         return []
     picked, seen = [], set()
     for w in rnd.sample(words, min(len(words), n * 6)):
-        m = vs.brief_meaning(d[w]['meaning'], 2)
+        m = '' if nx.meaning_held(w) else vs.brief_meaning(d[w]['meaning'], 2)
         if not m or m in seen:
             continue
         picked.append((w, m)); seen.add(m)
@@ -126,7 +127,7 @@ def _vocab(rnd, book, n):
         # Wrong options of the same part of speech, so "the only adjective" never gives the answer away.
         wrong, other = [], []
         for x in rnd.sample(words, 120):
-            mx = vs.brief_meaning(d[x]['meaning'], 2)
+            mx = '' if nx.meaning_held(x) else vs.brief_meaning(d[x]['meaning'], 2)
             if x == w or not mx or mx == m or mx in wrong or mx in other:
                 continue
             (wrong if pos(mx) == pos(m) else other).append(mx)
@@ -210,7 +211,12 @@ def submit(c, uid, data):
     def get(key, i):
         xs = answers.get(key)
         return xs[i] if isinstance(xs, list) and i < len(xs) else None
-    vocab = [{'word': v['word'], 'correct': _choice(get('vocab', i), 4) == v['answer'], 'answer': v['options'][v['answer']]} for i, v in enumerate(content['vocab'])]
+    import vocab_service as vs
+    # a missed word carries its own recording (as in the word books), so 没认出的词 plays it, not a voice
+    vocab = []
+    for i, v in enumerate(content['vocab']):
+        ok = _choice(get('vocab', i), 4) == v['answer']
+        vocab.append({'word': v['word'], 'correct': ok, 'answer': v['options'][v['answer']], **({} if ok else {'audio': vs.word_audio(v['word'].lower())})})
     grammar = []
     for i, g in enumerate(content['grammar']):
         q = c.execute('SELECT id, node, prompt, options, answer, explanation FROM questions WHERE id=?', (g['id'],)).fetchone()
@@ -222,6 +228,7 @@ def submit(c, uid, data):
                         'answer': q['answer'], 'explanation': q['explanation'] or ''})
     reading = [{'correct': _choice(get('reading', i), 4) == r['answer'], 'answer': r['answer'], 'evidence': r['evidence'], 'pack': r['pack']}
                for i, r in enumerate(content.get('reading') or [])]
+    picked = [_choice(get('reading', i), 4) for i in range(len(reading))]
     parts = [{'key': k, 'title': t, 'right': sum(x['correct'] for x in xs), 'of': len(xs)}
              for k, t, xs in (('vocab', '词汇', vocab), ('grammar', '语法', grammar), ('reading', '阅读', reading)) if xs]
     score, total = sum(p['right'] for p in parts), sum(p['of'] for p in parts)
@@ -240,6 +247,22 @@ def submit(c, uid, data):
             if not g['correct']:
                 sk.add_mistake(c, uid, 'question', g['prompt'], f"gq:{g['id']}", '', '', 'grammar', node=g['node'],
                                extra={'options': g['options'], 'answer': g['answer'], 'evidence': g['explanation']}, commit=False)
+        seen = {}
+        for r, pick in zip(reading, picked):
+            k = seen[r['pack']] = seen.get(r['pack'], -1) + 1  # the passage's questions in order, its first READING_Q
+            row = nx._pack_row(c, uid, r['pack']) if not r['correct'] and pick is not None else None
+            qs = json.loads(row['content']).get('questions') or [] if row else []
+            if k < len(qs):  # the card of a missed question in 学一篇 (nx.check), its passage with it
+                q = qs[k]
+                sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{r['pack']}:{k}", q.get('evidence', ''), '', 'reading', pack=r['pack'],
+                               extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'exam': exam}, commit=False)
+        # the reading counts as reading (radar, 建议换水平), and a missed word comes back: its meaning picked again
+        __import__('exam_sprint').reading_evidence(c, uid, exam, [(pick is not None, r['correct']) for r, pick in zip(reading, picked)])
+        for i, v in enumerate(content['vocab']):
+            pick = _choice(get('vocab', i), 4)
+            if pick is not None and pick != v['answer']:
+                sk.add_mistake(c, uid, 'question', v['word'], f"xq:{exam}:word:{v['word'].lower()}", v['options'][v['answer']], '', 'vocabulary',
+                               extra={'options': v['options'], 'answer': v['answer'], 'evidence': '', 'exam': exam}, commit=False)
     c.commit()
     titles = {k: v['title'] for k, v in nx.nodes_meta(c).items()}
     return {'exam': exam, 'title': EXAMS[exam]['title'], 'score': score, 'total': total, 'pct': round(100 * score / total) if total else 0,

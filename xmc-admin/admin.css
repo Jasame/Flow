@@ -210,3 +210,23 @@ table.cmp th.c{text-align:center}
 .row.between{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .card code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg2);padding:1px 5px;border-radius:4px}
 table.cmp select{max-width:120px}
+/* Which site (2026-11-26): the 内测版's console has an amber band above the top bar, always there; 语流's keeps its look,
+   with a small 「正式版」 label next to the name. Both say it in the browser tab too (admin.js envMarks). */
+.adm-env{background:#d97706;color:#fff;font-size:13px;line-height:1.5;padding:6px var(--w-pad);text-align:center}
+.adm-env b{font-weight:700}
+.adm-env[hidden]{display:none}
+/* 正式版 | 内测版: the site's own mark and the way to the other console in one two-way switch (the user, 2026-11-26) */
+.adm-brand-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.adm-env-switch{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line2);border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.adm-env-switch a{padding:2px 10px;border-radius:999px;color:var(--muted);text-decoration:none}
+.adm-env-switch a:hover{color:var(--ink)}
+.adm-env-switch a[aria-current="page"]{color:#fff;background:#1a7f47;cursor:default}
+html[data-env="beta"] .adm-env-switch a[aria-current="page"]{background:#d97706}
+.adm-env-switch[hidden]{display:none}
+html[data-env="beta"] .adm-brand svg rect{fill:#d97706}
+.inv-code code{font-size:28px;font-weight:700;letter-spacing:2px}
+
+#invNew .field{display:grid;gap:4px;max-width:340px}
+#invNew .input{width:100%}
+.tk-kinds{display:flex;flex-wrap:wrap;gap:8px}
+

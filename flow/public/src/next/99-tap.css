@@ -1,0 +1,51 @@
+/* 点得中（界面巡检 B8，2026-11-25，ui-audit.md）。放在最后，盖过前面各页写的同类规则。颜色归配色方案（00-base.css），这里不定新颜色：
+   下拉框的箭头是 SVG，用不了变量，照抄 --muted 的浅色和深色值，配色改 --muted 时这里跟着改。 */
+
+/* 下拉框：Safari（Mac 和 iPhone）按系统样式画 <select>，前面写的高度、圆角、底色都不生效：只有 22px 高、灰色渐变，
+   深色模式下也是浅灰。这里去掉系统样式，自己画箭头。:focus 也要写，因为 80-flat.css 聚焦时用 background 简写换底色，
+   会把箭头一起清掉。 */
+#view select,#sheet select{-webkit-appearance:none;appearance:none;min-height:44px;padding-right:34px}
+#view select,#view select:focus,#sheet select,#sheet select:focus{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%235b5f56' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center;background-size:12px 8px}
+@media (prefers-color-scheme:dark){
+  #view select,#view select:focus,#sheet select,#sheet select:focus{
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a4ada4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+}
+
+/* 去绑定 and ✕ apart, so a thumb does not catch the other one (B8's comfort audit 10); the link's own tap area at least 44 high */
+.mail-line .mn-x{margin-left:10px}
+.mail-line .link{min-height:44px;display:inline-flex;align-items:center}
+
+/* 点按区至少 44×44：小按钮、胶囊、图标按钮、分段按钮（听 / 读 / 理解 / 用出来这类）、单独一行的小字链接（「← 口语路线」只有 16px 高）、折叠标题。
+   和 .hit44（70-input-devices.css）同一个办法：一层看不见的 ::after 把可点范围撑大，排版一点不动，一屏的页面不会因此变高。
+   position 用 :where() 写成最低优先级，本来就定了位置的控件（绝对定位的眼睛按钮等）不受影响。每条选择器都写全（#view …），
+   这里只是加点按区，不算这些组件的又一份布局（tests/test_front_layout.py 一个类名一个组件）。
+   ::after 那条也用 :where()：不认 :where() 的旧浏览器两条一起不生效，免得扩展区没了 position 去盖住整张卡片。
+   折叠标题那条单独写，它用 :has()，不认 :has() 的浏览器只丢这一条。
+   不包括正文里的链接（p、li 里的），也不包括折叠标题和 label 里面的东西：label 自己就是点按区（比如勾选「我已阅读并同意」），
+   里面的链接再撑大，会占掉打勾的地方（B6 的用户协议勾选，2026-11-25）。
+   折叠标题用 ::before：好几种折叠标题的 ::after 是右边的小箭头；.better 的 ::before 是「▸」，所以不算它。
+   折叠标题里有按钮或链接时也不加，免得把里面的按钮盖住。 */
+:where(#view .btn.small,#view .chip,#view .icon-btn,#view .node-chip,#view .seg>button,#view .seg>a,#view .steps button,#view .wk.habit,#view a.ai-link,#view button.link,#view a.link:not(p *,li *,summary *,label *),#sheet .btn.small,#sheet .chip,#sheet .icon-btn,#sheet .node-chip,#sheet .seg>button,#sheet .seg>a,#sheet .steps button,#sheet .wk.habit,#sheet a.ai-link,#sheet button.link,#sheet a.link:not(p *,li *,summary *,label *),#view details:not(.better)>summary,#sheet details:not(.better)>summary){position:relative}
+:where(#view) .btn.small::after,:where(#view) .chip::after,:where(#view) .icon-btn::after,:where(#view) .node-chip::after,:where(#view) .seg>button::after,:where(#view) .seg>a::after,:where(#view) .steps button::after,:where(#view) .wk.habit::after,:where(#view) a.ai-link::after,:where(#view) button.link::after,:where(#view) a.link:not(p *,li *,summary *,label *)::after,
+:where(#sheet) .btn.small::after,:where(#sheet) .chip::after,:where(#sheet) .icon-btn::after,:where(#sheet) .node-chip::after,:where(#sheet) .seg>button::after,:where(#sheet) .seg>a::after,:where(#sheet) .steps button::after,:where(#sheet) .wk.habit::after,:where(#sheet) a.ai-link::after,:where(#sheet) button.link::after,:where(#sheet) a.link:not(p *,li *,summary *,label *)::after
+{content:"";position:absolute;left:50%;top:50%;width:100%;height:100%;min-width:44px;min-height:44px;transform:translate(-50%,-50%)}
+:where(#view) details:not(.better)>summary:not(:has(a,button,input,select))::before,:where(#sheet) details:not(.better)>summary:not(:has(a,button,input,select))::before
+{/* compat-ok: before iOS 15.4 fold titles keep their own tap size */content:"";position:absolute;left:50%;top:50%;width:100%;height:100%;min-width:44px;min-height:44px;transform:translate(-50%,-50%)}
+
+/* an iPhone SE (667 high): the one button whole above the tabs on the first screen, not half under the see-through bar
+   (B8's comfort audit 5): a little less room around the two blocks; the button still 48 high */
+@media (max-height:700px){
+  .out1{gap:6px}
+  .card.flat.task.out-card{padding-bottom:8px;gap:4px}
+  .out-write{padding-top:8px;padding-bottom:6px}
+  .out-go{min-height:48px}
+}
+/* 左栏 (960 and up; an iPad sideways): the tabs line up with the logo (the bar's padding plus the brand's 8): icon and name
+   from the logo's left edge, the selected block 8 px beyond it on both sides. The touch rule above (.tabs a centred, for the
+   bottom tabs) and the home-screen app's side padding had centred them in a narrower block (the owner's iPad, 2026-12-09). */
+@media (min-width:960px){
+  .tabs{padding-left:0;padding-right:0}
+  .tabs a{justify-content:flex-start;padding-left:8px;padding-right:8px}
+}

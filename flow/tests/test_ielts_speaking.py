@@ -29,11 +29,22 @@ class IeltsTests(unittest.TestCase):
         return patch('chat_service.request_model', return_value=(json.dumps(reply, ensure_ascii=False), 'stop'))
 
     def test_content_is_original_and_complete(self):
-        self.assertEqual(len(ie.PART1), 8); self.assertEqual(len(ie.PART2), 8)
+        # the bank (corpus_data/ielts_speaking.json) grows; the first 8 + 8 keep their ids (practice records use them)
+        self.assertTrue({'study-work', 'hometown', 'mornings', 'phones', 'food', 'weather', 'music', 'getting-around'} <= set(ie.PART1))
+        self.assertTrue({'skill', 'place', 'helped', 'object', 'teacher', 'journey', 'advice', 'routine'} <= set(ie.PART2))
+        raw = json.loads(ie.BANK_FILE.read_text(encoding='utf-8'))
+        for part in ('part1', 'part2'):
+            ids = [x['id'] for x in raw[part]]
+            self.assertEqual(len(ids), len(set(ids)), part)
+            self.assertTrue(all(ie.ID.fullmatch(i) for i in ids), part)
+        banned = ('官方', '授权', '合作', '剑桥雅思', '真题', '机经', '题库', '前考官', '雅思考官', '提分', '保分', '预测分', '和考试一致')  # D2's list
         for k, (zh, en, qs) in ie.PART1.items():
-            self.assertEqual(len(qs), 4, k); self.assertTrue(all(q.endswith('?') for q in qs), k)
+            self.assertTrue(zh and en, k); self.assertIn(len(qs), (4, 5), k); self.assertTrue(all(q.endswith('?') for q in qs), k)
         for k, (zh, task, points, last) in ie.PART2.items():
-            self.assertTrue(task.startswith('Describe '), k); self.assertEqual(len(points), 3, k); self.assertTrue(last.startswith('and explain'), k)
+            self.assertTrue(zh, k); self.assertTrue(task.startswith('Describe '), k); self.assertEqual(len(points), 3, k); self.assertTrue(last.startswith('and explain'), k)
+            self.assertLessEqual(len(ie.PART3[k]), 6, k); self.assertTrue(all(q.endswith('?') for q in ie.PART3[k]), k)
+        text = ie.BANK_FILE.read_text(encoding='utf-8')
+        self.assertFalse([w for w in banned if w in text])
         self.assertIn('不是官方成绩', ie.NOTICE); self.assertIn('不是真题', ie.NOTICE)
         self.assertEqual((ie.PREP_SECONDS, ie.TALK_SECONDS), (60, 120))
 
@@ -47,6 +58,25 @@ class IeltsTests(unittest.TestCase):
         self.assertEqual(ie.overall({'fc': 6, 'lr': 6, 'gra': 5, 'p': None}), 5.5)   # typed: three criteria
         self.assertEqual([ie.cefr(b) for b in (3.5, 4, 5, 5.5, 6.5, 7, 8.5)], ['A2', 'B1', 'B1', 'B2', 'B2', 'C1', 'C1'])
 
+    def test_ranges_are_half_a_band_on_the_cautious_side(self):
+        self.assertEqual([ie.band_range(v) for v in (6.5, 6.6, 6.0, 6.25, 9, 1, 0, None, 'x', float('nan'))],
+                         [[6.0, 6.5], [6.5, 7.0], [5.5, 6.0], [6.0, 6.5], [8.5, 9.0], [1.0, 1.5], [1.0, 1.5], None, None, None])
+        with patch.object(ie, 'BAND_WIDTH', 1.0):
+            self.assertEqual(ie.band_range(6.5), [5.5, 6.5])
+        self.assertEqual([ie.p_level(b) for b in (5, 5.5, 6.5, 7, None)], ['偏弱', '一般', '一般', '清楚', None])
+        self.assertEqual(ie.thin('I like it.'), 'short')
+        self.assertEqual(ie.thin(' '.join(['word'] * 40)), '')
+        self.assertEqual(ie.thin('[听不清] I [听不清] go [听不清] there and then'), 'unclear')
+
+    def test_recent_range_is_the_middle_of_the_last_three(self):
+        import skills_service as sk
+        self.assertIsNone(ie.recent_range(self.c, 1, 'speaking'))
+        for i, b in enumerate((5.0, 7.0, 6.0, 6.5)):  # the first is older than the last three
+            sk.log(self.c, 1, 'speaking', 'ielts', b / 9, 'B2', 'ielts-p1-food')
+            self.c.execute('UPDATE next_skill_events SET created=? WHERE id=(SELECT MAX(id) FROM next_skill_events)', (1000 + i,))
+        self.assertEqual(ie.recent_range(self.c, 1, 'speaking'), [6.0, 6.5])  # 7.0, 6.0, 6.5 -> 6.5
+        self.assertIsNone(ie.recent_range(self.c, 1, 'writing'))
+
     def test_listing_for_a_guest_and_after_practice(self):
         d = ie.listing(self.c, None)
         self.assertEqual([x['id'] for x in d['part1']][:2], ['study-work', 'hometown'])
@@ -54,7 +84,23 @@ class IeltsTests(unittest.TestCase):
         self.assertEqual([c['title'] for c in d['criteria']], ['流利与连贯', '词汇', '语法', '发音'])
         self.assertEqual(d['notice'], ie.NOTICE)
         out, s = nx.get(self.c, None, '/api/next/ielts', {})
-        self.assertEqual((s, len(out['part1'])), (200, 8))
+        self.assertEqual((s, len(out['part1'])), (200, len(ie.PART1)))
+
+    def test_an_english_page_names_every_cue_card_in_english(self):
+        self.assertEqual(ie.card_title_en('skill'), 'A skill you learned outside school or work')
+        with patch('ui_lang.lang', return_value='en'):
+            cards = ie.listing(self.c, None)['part2']
+        han = [x['title'] for x in cards if any('\u4e00' <= ch <= '\u9fff' for ch in x['title'])]
+        self.assertEqual(han, [])
+        self.assertEqual(ie.listing(self.c, None)['part2'][0]['title'], ie.PART2[ie.listing(self.c, None)['part2'][0]['id']][0])  # a Chinese page as before
+
+    def test_the_ones_not_done_come_first(self):
+        import skills_service as sk
+        sk.log(self.c, 1, 'speaking', 'ielts', 6 / 9, 'B2', ie.pack_id(1, 'study-work'))
+        sk.log(self.c, 1, 'speaking', 'ielts', 6.5 / 9, 'B2', ie.pack_id(2, 'skill'))
+        d = ie.listing(self.c, 1)
+        self.assertEqual(d['part1'][0]['id'], 'hometown'); self.assertEqual(d['part1'][-1]['id'], 'study-work')
+        self.assertEqual(d['part2'][0]['id'], 'place'); self.assertEqual((d['part2'][-1]['id'], d['part2'][-1]['last']), ('skill', 6.5))
 
     def test_part1_answer_spoken_and_typed(self):
         reply = {'heard': 'I prefer morning because I am more fresh', 'better': {'text': 'Definitely a morning person: I feel much fresher then.', 'why': '比较级用 fresher'},
@@ -74,9 +120,27 @@ class IeltsTests(unittest.TestCase):
         self.assertEqual(ie.post(self.c, 1, {'step': 'what'})[1], 400)
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='ielts'").fetchone()[0], 0)  # answers log nothing
 
+    def test_an_english_page_is_marked_in_english_and_a_chinese_one_asks_as_before(self):
+        import ai_lang, ui_lang
+        answers = [{'q': 0, 'text': 'I prefer morning because I am more fresh.', 'note': '', 'spoken': False}]
+        data = {'step': 'part1', 'topic': 'mornings', 'answers': answers}
+        with self.ai(FEEDBACK) as model:
+            out, s = ie.post(self.c, 1, {**data, 'request_id': 'ielts-lang-zh01'})
+        system, user = (m['content'] for m in model.call_args[0][0])
+        self.assertTrue(system.startswith(ie.SYSTEM_FEEDBACK)); self.assertIn(ie.FEEDBACK_JSON, user)
+        self.assertNotIn(ai_lang.TAIL, system); self.assertNotIn(ai_lang.LAST, user); self.assertNotIn('lang', out['result'])
+        ui_lang.use('en'); self.addCleanup(ui_lang.use, None)
+        long = dict(FEEDBACK, summary='You kept going. ' * 40)
+        with self.ai(long) as model:
+            out, s = ie.post(self.c, 1, {**data, 'request_id': 'ielts-lang-en01'})
+        system, user = (m['content'] for m in model.call_args[0][0])
+        self.assertIn('都用英文', system); self.assertNotIn('都用中文', system); self.assertTrue(system.endswith(ai_lang.TAIL))
+        self.assertTrue(user.endswith(ai_lang.LAST)); self.assertNotIn('中文"', user)
+        self.assertEqual((s, out['result']['lang'], len(out['result']['summary']) > 400), (200, 'en', True))
+
     def test_part1_feedback_scores_logs_and_honest_label(self):
-        answers = [{'q': 0, 'text': 'I prefer morning because I am more fresh.', 'note': 'th 读成 s', 'spoken': True},
-                   {'q': 1, 'text': 'I drink water.', 'note': '', 'spoken': False}]
+        answers = [{'q': 0, 'text': 'I prefer morning because I am more fresh. I can think clearly and I usually finish my homework before my classmates wake up.', 'note': 'th 读成 s', 'spoken': True},
+                   {'q': 1, 'text': 'I drink water first, and then I open the window and listen to the birds for a few minutes.', 'note': '', 'spoken': False}]
         with self.ai(FEEDBACK) as model:
             out, s = ie.post(self.c, 1, {'step': 'part1', 'topic': 'mornings', 'answers': answers, 'request_id': 'ielts-p1-fb-001'})
         self.assertEqual(s, 200)
@@ -85,14 +149,25 @@ class IeltsTests(unittest.TestCase):
         self.assertIn('不要说这是官方成绩', model.call_args[0][0][0]['content'])
         r = out['result']
         self.assertEqual([c['band'] for c in r['criteria']], [6.0, 6.5, 5.5, 6.0]); self.assertEqual(r['overall'], 6.0)
+        self.assertEqual([c['range'] for c in r['criteria']], [[5.5, 6.0], [6.0, 6.5], [5.0, 5.5], None])  # 发音: a word, not a band
+        self.assertEqual((r['criteria'][3]['level'], r['range'], r['thin']), ('一般', [5.5, 6.0], ''))
         self.assertEqual((r['model_q'], r['answered'], r['spoken'], r['notice']), (ie.PART1['mornings'][2][0], 2, True, ie.NOTICE))
         ev = self.c.execute("SELECT skill, score, level, pack FROM next_skill_events WHERE kind='ielts'").fetchall()
         self.assertEqual([tuple(e) for e in ev], [('speaking', 6.0 / 9, 'B2', 'ielts-p1-mornings')])
         self.assertEqual(self.c.execute("SELECT text FROM next_cards WHERE source='mistake'").fetchone()[0], 'I feel fresher')
-        self.assertEqual(ie.listing(self.c, 1)['part1'][2]['last'], 6.0)
+        self.assertEqual(next(x for x in ie.listing(self.c, 1)['part1'] if x['id'] == 'mornings')['last'], 6.0)
         with self.ai(FEEDBACK):  # the same request again: replayed, logged once
             ie.post(self.c, 1, {'step': 'part1', 'topic': 'mornings', 'answers': answers, 'request_id': 'ielts-p1-fb-001'})
         self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='ielts'").fetchone()[0], 1)
+
+    def test_too_little_said_is_not_estimated_and_not_recorded(self):
+        answers = [{'q': 0, 'text': 'Morning.', 'note': '', 'spoken': True}]
+        with self.ai(FEEDBACK):
+            out, s = ie.post(self.c, 1, {'step': 'part1', 'topic': 'mornings', 'answers': answers, 'request_id': 'ielts-p1-thin-01'})
+        r = out['result']
+        self.assertEqual((s, r['range'], r['thin'], r['thin_text']), (200, None, 'short', '回答太短'))
+        self.assertTrue(all(c['range'] is None for c in r['criteria']))
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM next_skill_events WHERE kind='ielts'").fetchone()[0], 0)
 
     def test_typed_only_has_no_pronunciation_band(self):
         answers = [{'q': 0, 'text': 'I am a student of chemistry.', 'note': '', 'spoken': False}]
@@ -112,7 +187,7 @@ class IeltsTests(unittest.TestCase):
         self.assertEqual(s, 502); self.assertIn('error', out)
 
     def test_part2_talk_spoken(self):
-        reply = {**FEEDBACK, 'transcript': 'I want to talk about cooking, which I learned from my grandmother.', 'covered': [True, True, False, True]}
+        reply = {**FEEDBACK, 'transcript': 'I want to talk about cooking, which I learned from my grandmother when I was about twelve. She showed me how to make noodles by hand, and now I cook for my roommates every weekend.', 'covered': [True, True, False, True]}
         with self.ai(reply) as model:
             out, s = ie.post(self.c, 1, {'step': 'part2', 'card': 'skill', 'audio': AUDIO, 'seconds': 95, 'request_id': 'ielts-p2-00001'})
         self.assertEqual(s, 200); self.assertEqual(model.call_args.kwargs['audio'], AUDIO)

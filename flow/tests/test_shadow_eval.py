@@ -97,7 +97,7 @@ class ShadowEvalTests(unittest.TestCase):
         self.assertEqual(sh['omni']['ok'], [4, 4])
         self.assertEqual(sh['omni']['caught'], [2, 2])
         self.assertEqual(sh['gemini']['caught'], [0, 2])
-        self.assertEqual(sh['gemini']['false_cards'], [2, 2, 2])
+        self.assertEqual(sh['gemini']['false_cards'], [0, 0, 2])  # read right: the site lists no 要练的音, whatever the model said
         self.assertEqual(sh['omni']['false_cards'], [0, 0, 2])
         # totals the site's way: 0.5 accuracy + 0.25 fluency + 0.25 completeness (Omni's planted transcript misses 2 of 9 words)
         self.assertEqual(sh['omni']['total_right'], round(0.5 * 90 + 0.25 * 80 + 25))

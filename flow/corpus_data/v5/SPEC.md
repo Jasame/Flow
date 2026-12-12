@@ -66,6 +66,7 @@ python3 tools/corpus_validate.py flow/corpus_data/v5/science.B2.json
 |---|---|
 | `spec` | 新材料写 `"5.1"` |
 | `ai` | 只能是 `"AI 辅助编写"`。**不要**写 `reviewed`，也不要在任何地方写「人工审校」：没有人工逐篇审校的记录 |
+| `reviewed_by_human`（可选） | 默认没有（等于 `false`）。只有**用户本人读完了这一篇**，才写 `true`，同时写 `reviewed_on: "YYYY-MM-DD"`。文章页的「AI 生成」后面会多一句「经人工审核」。抽查清单里看过的篇目，用户确认以后才能这样标 |
 | `body` | 至少 **13 句** |
 | `questions` | **3–4 道**，每道标 `type`：`main` 主旨、`inference` 推断、`vocab` 语境词义、`detail` 细节；主旨、推断、词义至少各一道。学习者看到「第 1 题 · 主旨」 |
 | `purposes` | 1–3 个，取自下表；r28「按学习目的推荐」用它 |
@@ -98,7 +99,7 @@ python3 tools/corpus_validate.py flow/corpus_data/v5/science.B2.json
 | `cefr` | A2 / B1 / B2 / C1，必须与文件名一致 |
 | `theme` | campus / travel / life / work / culture / science 之一，与文件名一致 |
 | `genre` | article / story / dialogue / explainer / opinion / interview / email / guide 之一 |
-| `body` | 一段（不分段），3–30 句，≤ 2600 字符。词数：A2 90–140 · B1 140–210 · B2 210–300 · C1 280–380 |
+| `body` | 一段，或按内容分成几个自然段（段与段之间空一行 `\n\n`，不用单个换行；页面按段显示），3–30 句，≤ 2600 字符。词数：A2 90–140 · B1 140–210 · B2 210–300 · C1 280–380 |
 | `questions` | v5 首批 2 道（2026-11 已全部补到 4 道并标题型），v5.1 起 **3–4 道**（见上）；各 4 个不重复选项；`evidence` 必须是正文的原样子串。一道考主旨或推断，一道考细节或语境词义；干扰项要合理，不能一眼排除 |
 | `dictation_index` | 正文第几句（从 0 数）适合听写：长度适中、有可学的结构 |
 | `vocabulary` | 3–5 个，`term` 以相同词形出现在正文，`example` 是新造的句子且包含 `term` |
