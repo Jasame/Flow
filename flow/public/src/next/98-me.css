@@ -27,7 +27,10 @@
 .me-folds .me-fold{min-width:0}
 @media (max-width:420px){
   .me-folds .fold-n,.me-folds .grow .t{min-width:0;white-space:normal;overflow-wrap:anywhere}
-  .me-folds .fold-n{flex:0 1 auto}
+  .me-folds .fold-r{display:grid;grid-template-columns:20px minmax(0,1fr) 18px;row-gap:2px}
+  .me-folds .fold-v{grid-column:2;white-space:normal;text-align:left;overflow-wrap:anywhere}
+  .me-folds .fold-a{grid-column:3;grid-row:1/3}
+  .me-folds [open] .fold-v{display:none}
   .me-folds .grow:not(.danger):not(.gswitch){grid-template-columns:minmax(0,1fr) 14px;row-gap:2px}
   .me-folds .grow:not(.danger):not(.gswitch) .v{grid-column:1;justify-self:start;text-align:left}
   .me-folds .grow:not(.danger):not(.gswitch) .v:empty{display:none}
