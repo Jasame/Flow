@@ -2544,3 +2544,10 @@
   - #822 修复练习中断漏记、词卡动画失败缺图与平板声音卡重叠（单词、听和说）
 - 自检：DEPLOYED，装了 9 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48940782299
+
+### b312 · 2026-12-12 14:48
+- main `6b02f92`，构建 `c8b8923`
+- 新合并的 PR（自 b311 起）：
+  - #823 后台可调个人与全站朗读额度，统一每日上限并补齐练习事务保存（单词、听和说、今日和计划、开局和考试、后台和班级、AI）
+- 自检：DEPLOYED，装了 14 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48943412829
