@@ -94,40 +94,55 @@ pub struct PlanResult {
     why: Option<String>,
 }
 
-/// Hand a plan to the system (replacing what was there) and remember it for pending().
-async fn put(app: &AppHandle, items: Vec<Planned>) -> PlanResult {
+/// On a partial write, match both identity and time. A previous plan may have
+/// used the same daily tag for a different hour.
+fn confirmed(
+    mut items: Vec<Planned>,
+    result: Result<usize, String>,
+    pending: impl FnOnce() -> Vec<(String, Option<i64>)>,
+) -> (Vec<Planned>, Option<String>) {
+    let reason = match result {
+        Ok(n) if n == items.len() => return (items, None),
+        Ok(_) => "incomplete schedule".to_string(),
+        Err(e) => e,
+    };
+    let queued = pending();
+    items.retain(|p| {
+        queued
+            .iter()
+            .any(|(id, at)| (p.id == *id || notify::tag_of(&p.id) == *id) && *at == Some(p.at))
+    });
+    (items, Some(reason))
+}
+
+/// Only confirmed reminders count. A failed replacement stays eligible for retry.
+async fn put(app: &AppHandle, items: Vec<Planned>, input: Option<&Input>) -> PlanResult {
     let st = app.state::<AppState>();
-    st.last_sync
-        .store(chrono::Utc::now().timestamp(), Ordering::Relaxed);
     let scheme = st.channel.scheme().to_string();
-    let n = items.len();
-    *st.last_plan.lock().unwrap() = items.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || {
-        if items.is_empty() {
-            notify::clear();
-            Ok(0)
-        } else {
-            notify::schedule(&items, &scheme)
-        }
+    let (accepted, why) = tauri::async_runtime::spawn_blocking(move || {
+        let result = notify::schedule(&items, &scheme);
+        confirmed(items, result, notify::pending)
     })
-    .await;
-    match r {
-        Ok(Ok(_)) => PlanResult {
-            ok: true,
-            planned: n,
-            why: None,
-        },
-        Ok(Err(e)) => PlanResult {
-            ok: false,
-            planned: 0,
-            why: Some(e),
-        },
-        Err(e) => PlanResult {
-            ok: false,
-            planned: 0,
-            why: Some(e.to_string()),
-        },
+    .await
+    .unwrap_or_else(|e| (vec![], Some(e.to_string())));
+    if let Some(x) = input {
+        let seen = schedule::remember(x, &accepted).once_seen;
+        if seen != st.settings().once_seen {
+            st.update_settings(|s| s.once_seen = seen);
+        }
     }
+    let planned = accepted.len();
+    *st.last_plan.lock().unwrap() = accepted;
+    let ok = why.is_none();
+    st.last_sync.store(
+        if ok {
+            chrono::Utc::now().timestamp()
+        } else {
+            0
+        },
+        Ordering::Relaxed,
+    );
+    PlanResult { ok, planned, why }
 }
 
 fn input_now(st: &AppState) -> Input {
@@ -144,29 +159,28 @@ fn input_now(st: &AppState) -> Input {
 #[tauri::command]
 pub async fn notify_plan(app: AppHandle, v: serde_json::Value) -> PlanResult {
     let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
     let x = schedule::input_from(&v, &input_now(&st));
     let items = schedule::slots(&x, chrono::Utc::now());
-    // a once that went to the system is remembered (its day gets no daily one after it)
-    let seen = schedule::remember(&x, &items).once_seen;
-    if seen != st.settings().once_seen {
-        st.update_settings(|s| s.once_seen = seen);
-    }
-    put(&app, items).await
+    put(&app, items, Some(&x)).await
 }
 
 /// Signed out (/api/next/vocab said 401): no word reminders for an account that is not here.
 #[tauri::command]
 pub async fn notify_signed_out(app: AppHandle) -> PlanResult {
     let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
     let x = schedule::signed_out(&input_now(&st));
-    put(&app, schedule::slots(&x, chrono::Utc::now())).await
+    put(&app, schedule::slots(&x, chrono::Utc::now()), None).await
 }
 
 /// 「数据存放在香港」 not agreed to yet (/api/next/vocab said 403 'storage'): no reminders at all, the switch stays
 /// on, and the next plan after the learner agrees puts them back.
 #[tauri::command]
 pub async fn notify_hold(app: AppHandle) -> PlanResult {
-    put(&app, vec![]).await
+    let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
+    put(&app, vec![], None).await
 }
 
 /// FlowApp.call('account.changed') (切换账号, 添加账号, 退出登录; docs/native-bridge.md §5): what this computer kept
@@ -181,11 +195,12 @@ pub async fn notify_account(app: AppHandle) -> PlanResult {
 /// What account.changed does here (also the smoke test's check that the shown reminders go too).
 pub(crate) async fn forget_account(app: &AppHandle) -> PlanResult {
     let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
     if st.settings().once_seen.is_some() {
         st.update_settings(|s| s.once_seen = None);
     }
     let _ = tauri::async_runtime::spawn_blocking(notify::clear_shown).await;
-    let r = put(app, vec![]).await;
+    let r = put(app, vec![], None).await;
     st.last_sync.store(0, Ordering::Relaxed);
     r
 }
@@ -193,10 +208,11 @@ pub(crate) async fn forget_account(app: &AppHandle) -> PlanResult {
 /// FlowApp.notify.sync(null) or sync({app: false}): the learner turned the app's reminders off.
 #[tauri::command]
 pub async fn notify_off(app: AppHandle) -> PlanResult {
-    app.state::<AppState>()
-        .update_settings(|s| s.notify = false);
+    let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
+    st.update_settings(|s| s.notify = false);
     crate::menu::refresh(&app);
-    put(&app, vec![]).await
+    put(&app, vec![], None).await
 }
 
 #[derive(Serialize)]
@@ -210,10 +226,12 @@ pub struct Pending {
 /// FlowApp.notify.pending(): what the system has queued, with the texts of the last plan.
 #[tauri::command]
 pub async fn notify_pending(app: AppHandle) -> Vec<Pending> {
+    let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
     let queued = tauri::async_runtime::spawn_blocking(notify::pending)
         .await
         .unwrap_or_default();
-    let plan = app.state::<AppState>().last_plan.lock().unwrap().clone();
+    let plan = st.last_plan.lock().unwrap().clone();
     queued
         .into_iter()
         .map(|(key, at)| {
@@ -233,6 +251,47 @@ pub async fn notify_pending(app: AppHandle) -> Vec<Pending> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn item(id: &str, at: i64) -> Planned {
+        Planned {
+            id: id.into(),
+            at,
+            title: String::new(),
+            body: String::new(),
+            route: "/review",
+        }
+    }
+
+    #[test]
+    fn zero_or_failed_confirmation_does_not_remember_once() {
+        let x = Input {
+            once: Some(100.0),
+            ..Input::default()
+        };
+        for outcome in [Ok(0), Err("timeout".into())] {
+            let (accepted, error) = confirmed(vec![item("review-once", 100)], outcome, Vec::new);
+            assert!(error.is_some() && accepted.is_empty());
+            assert_eq!(schedule::remember(&x, &accepted).once_seen, None);
+        }
+    }
+
+    #[test]
+    fn partial_schedule_only_keeps_matching_times_and_tags() {
+        let x = Input {
+            once: Some(100.0),
+            ..Input::default()
+        };
+        let items = vec![item("review-once", 100), item("review-2026-12-12", 200)];
+        let (accepted, error) = confirmed(items.clone(), Err("rejected".into()), || {
+            vec![("once".into(), Some(100)), ("r20261212".into(), Some(180))]
+        });
+        assert_eq!(error.as_deref(), Some("rejected"));
+        assert_eq!(accepted, items[..1]);
+        assert_eq!(schedule::remember(&x, &accepted).once_seen, x.once);
+        let (all, error) = confirmed(items.clone(), Ok(2), || panic!("unnecessary query"));
+        assert_eq!(all, items);
+        assert!(error.is_none());
+    }
 
     fn vars(origin: &str, mute: bool) -> ScriptVars<'_> {
         ScriptVars {

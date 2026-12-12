@@ -29,7 +29,8 @@ final class Reminders {
     nonisolated static let planKind = "plan"
     nonisolated static func kind(of id: String) -> String { id.hasPrefix("plan") ? planKind : reviewKind }
 
-    private let site: SiteClient
+    private let fetch: (String) async throws -> [String: Any]
+    private let queue = ReminderQueue()
     private let center = UNUserNotificationCenter.current()
     private let key = "flow.reminders"
     private var lastFetch: Date?
@@ -42,8 +43,12 @@ final class Reminders {
     private var generation = 0  // refreshes overlap (opening, the page's sync, the background): the newest one wins
     private(set) var input: ReminderPlan.Input
 
-    init(site: SiteClient) {
-        self.site = site
+    convenience init(site: SiteClient) {
+        self.init(fetch: { try await site.json($0) })
+    }
+
+    init(fetch: @escaping (String) async throws -> [String: Any]) {
+        self.fetch = fetch
         if let d = UserDefaults.standard.data(forKey: key), let x = try? JSONDecoder().decode(ReminderPlan.Input.self, from: d) {
             input = x
         } else {
@@ -158,12 +163,14 @@ final class Reminders {
         let mine = generation
         var outcome = Outcome.fresh
         do {
-            let j = try await site.json("/api/next/vocab")
+            let j = try await fetch("/api/next/vocab")
             guard mine == generation else { return .fresh }  // a newer refresh is under way: its answer counts
+            let answer = await askRemind(keeping: remind)
+            guard mine == generation else { return known }
             lastFetch = Date()
             known = .fresh
             input = ReminderPlan.input(from: j, keeping: input)
-            remind = await askRemind(keeping: remind)
+            remind = answer
         } catch SiteError.signedOut {
             guard mine == generation else { return .signedOut }
             lastFetch = Date()
@@ -181,6 +188,7 @@ final class Reminders {
         } catch {
             outcome = .offline  // what was known last time
         }
+        guard mine == generation else { return known }  // also discard errors from an older request
         save()
         await schedule()
         return outcome
@@ -189,7 +197,7 @@ final class Reminders {
     /// GET /api/next/remind (the 内测版 with 提醒统一 on): 404 and signed out mean there is none; a bad line keeps what was.
     private func askRemind(keeping old: RemindAnswer?) async -> RemindAnswer? {
         do {
-            return RemindAnswer(json: try await site.json("/api/next/remind"))
+            return RemindAnswer(json: try await fetch("/api/next/remind"))
         } catch SiteError.status(404, _, _), SiteError.signedOut, SiteError.status(403, _, _) {
             return nil
         } catch {
@@ -198,8 +206,13 @@ final class Reminders {
     }
 
     func schedule() async {
+        await queue.replace(allowed: { await self.allowed() }, plan: { self.plannedSlots(authorized: $0) },
+                            clear: { await self.clear() }, add: { await self.add($0) })
+    }
+
+    private func plannedSlots(authorized: Bool) -> [ReminderPlan.Slot] {
         var slots: [ReminderPlan.Slot] = []
-        if await allowed() {
+        if authorized {
             if let r = remind, r.replacesOldOnes, input.app, !input.paused {
                 slots = RemindUnified.slot(r, now: Date()).map { [$0] } ?? []  // one a day, in place of the word and plan ones
             } else {
@@ -208,8 +221,7 @@ final class Reminders {
         }
         input = ReminderPlan.remember(input, scheduled: slots)
         save()
-        await clear()
-        for s in slots { await add(s) }
+        return slots
     }
 
     private func add(_ s: ReminderPlan.Slot) async {
@@ -271,5 +283,35 @@ final class Reminders {
         g.dateFormat = "M月d日"
         let day = cal.isDateInToday(d) ? "今天" : cal.isDateInTomorrow(d) ? "明天" : g.string(from: d)
         return day + " " + f.string(from: d)
+    }
+}
+
+/// A system add already in flight cannot be recalled. Drain it before the next clear, and
+/// invalidate the remaining work immediately, even while permission or pending IDs are read.
+@MainActor
+final class ReminderQueue {
+    private var tail: Task<Void, Never>?
+
+    func replace(allowed: @escaping @MainActor () async -> Bool,
+                 plan: @escaping @MainActor (Bool) -> [ReminderPlan.Slot],
+                 clear: @escaping @MainActor () async -> Void,
+                 add: @escaping @MainActor (ReminderPlan.Slot) async -> Void) async {
+        let previous = tail
+        previous?.cancel()
+        let job = Task { @MainActor in
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            let authorized = await allowed()
+            guard !Task.isCancelled else { return }
+            let slots = plan(authorized)
+            await clear()
+            for slot in slots {
+                guard !Task.isCancelled else { return }
+                await add(slot)
+            }
+        }
+        tail = job
+        await job.value
+        if tail == job { tail = nil }
     }
 }

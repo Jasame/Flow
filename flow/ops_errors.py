@@ -58,4 +58,5 @@ def recent(c, days=7):
         paths = [p for (p,) in c.execute('SELECT DISTINCT method || " " || path FROM server_errors WHERE sig=? AND created>? LIMIT 5', (r['sig'], since))]
         groups.append({'sig': r['sig'], 'count': r['n'], 'first': r['first'], 'last': r['last'], 'kind': last['kind'],
                        'message': last['message'], 'paths': paths, 'trace': last['trace']})
-    return {'days': days, 'total': sum(g['count'] for g in groups), 'last_24h': count_since(c, 86400), 'groups': groups}
+    total = c.execute('SELECT COUNT(*) FROM server_errors WHERE created>?', (since,)).fetchone()[0]
+    return {'days': days, 'total': total, 'last_24h': count_since(c, 86400), 'groups': groups}

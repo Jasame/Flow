@@ -14,6 +14,13 @@ import { Wav } from './Wav';
  */
 export class Recorder {
   private static token: number = 0;
+  // Invalidate in-flight results synchronously, independently of the device queue.
+  private static generation: number = 0;
+
+  static currentGeneration(): number {
+    return Recorder.generation;
+  }
+
   private static wanted: number = 0;
   private static capturer: audio.AudioCapturer | undefined = undefined;
   private static avr: media.AVRecorder | undefined = undefined;
@@ -24,15 +31,25 @@ export class Recorder {
   private static started: number = 0;
   private static ended: number = 0;
   private static cut: boolean = false;
-  private static state: string = 'idle';   // idle | recording | done
+  private static state: string = 'idle';   // idle | starting | recording | done
   private static timer: number = -1;
   /** The capturer still hands over sound: until its stop() is done (the last buffers come after the stop was asked). */
   private static capturing: boolean = false;
   private static finishing: Promise<void> | null = null;
   private static asked: number = 0;
 
+  // Invalidate pending starts immediately. Queue device operations so a late release
+  // can never touch the handles belonging to the next take.
+  private static queue: Promise<void> = Promise.resolve();
+  private static foreground: boolean = true;
+
   static init(): void {
+    AppState.onForeground.push(() => {
+      Recorder.foreground = true;
+    });
     AppState.onBackground.push(() => {
+      Recorder.foreground = false;
+      Recorder.wanted = 0;
       if (Recorder.state === 'recording') {
         Recorder.finish(true);
       }
@@ -46,29 +63,50 @@ export class Recorder {
   }
 
   static stillWanted(t: number): boolean {
-    return Recorder.wanted === t;
+    return Recorder.foreground && Recorder.wanted === t;
   }
 
-  static async start(max: number, format: string): Promise<Object> {
-    if (Recorder.state === 'recording') {
+  static start(max: number, format: string, token: number): Promise<Object> {
+    const result = Recorder.queue.then(() => Recorder.startNow(max, format, token));
+    Recorder.queue = result.then(() => {}, () => {});
+    return result;
+  }
+
+  private static checkStart(token: number): void {
+    if (!Recorder.stillWanted(token)) {
+      throw new Error('cancelled');
+    }
+  }
+
+  private static async startNow(max: number, format: string, token: number): Promise<Object> {
+    const cancelled: Record<string, Object> = { 'ok': false, 'why': 'cancelled' };
+    if (!Recorder.stillWanted(token)) {
+      return cancelled;
+    }
+    if (Recorder.state !== 'idle') {
       const busy: Record<string, Object> = { 'ok': false, 'why': 'busy', 'message': '正在录音' };
       return busy;
     }
     const secs = Math.max(1, Math.min(600, Math.floor(max)));
     const fmt = format === 'm4a' || format === 'wav' ? format : (secs > 40 ? 'm4a' : 'wav');
+    Recorder.state = 'starting';
     FlowAudio.pause('other');
     Recorder.chunks = [];
     Recorder.cut = false;
     Recorder.format = fmt;
     try {
       if (fmt === 'wav') {
-        await Recorder.startWav();
+        await Recorder.startWav(token);
       } else {
-        await Recorder.startM4a();
+        await Recorder.startM4a(token);
       }
+      Recorder.checkStart(token);
     } catch (e) {
-      AppState.warn('rec start: ' + JSON.stringify(e));
       await Recorder.release();
+      if (!Recorder.stillWanted(token)) {
+        return cancelled;
+      }
+      AppState.warn('rec start: ' + JSON.stringify(e));
       const err: Record<string, Object> = { 'ok': false, 'why': 'error', 'message': '录音没能开始' };
       return err;
     }
@@ -85,7 +123,7 @@ export class Recorder {
     return ok;
   }
 
-  private static async startWav(): Promise<void> {
+  private static async startWav(token: number): Promise<void> {
     Recorder.asked = Date.now();
     const options: audio.AudioCapturerOptions = {
       streamInfo: {
@@ -98,8 +136,9 @@ export class Recorder {
     };
     const c = await audio.createAudioCapturer(options);
     Recorder.capturer = c;
+    Recorder.checkStart(token);
     c.on('readData', (buf: ArrayBuffer) => {
-      if (Recorder.capturing) {
+      if (Recorder.capturer === c && Recorder.capturing) {
         if (Recorder.chunks.length === 0) {
           AppState.log('rec: first sound ' + (Date.now() - Recorder.asked) + ' ms after the start');  // no sound itself
         }
@@ -107,7 +146,7 @@ export class Recorder {
       }
     });
     c.on('audioInterrupt', (ev: audio.InterruptEvent) => {
-      if (ev.forceType === audio.InterruptForceType.INTERRUPT_FORCE && Recorder.state === 'recording') {
+      if (Recorder.capturer === c && ev.forceType === audio.InterruptForceType.INTERRUPT_FORCE && Recorder.state === 'recording') {
         Recorder.finish(true);  // a call: cut, keep what there is
       }
     });
@@ -115,7 +154,7 @@ export class Recorder {
     await c.start();
   }
 
-  private static async startM4a(): Promise<void> {
+  private static async startM4a(token: number): Promise<void> {
     const ctx = AppState.context;
     if (!ctx) {
       throw new Error('no context');
@@ -125,6 +164,7 @@ export class Recorder {
     Recorder.fd = f.fd;
     const r = await media.createAVRecorder();
     Recorder.avr = r;
+    Recorder.checkStart(token);
     const config: media.AVRecorderConfig = {
       audioSourceType: media.AudioSourceType.AUDIO_SOURCE_TYPE_MIC,
       profile: {
@@ -137,6 +177,7 @@ export class Recorder {
       url: 'fd://' + Recorder.fd,
     };
     await r.prepare(config);
+    Recorder.checkStart(token);
     await r.start();
   }
 
@@ -150,6 +191,7 @@ export class Recorder {
   }
 
   private static async finishNow(cut: boolean): Promise<void> {
+    const generation = Recorder.generation;
     Recorder.state = 'done';
     Recorder.cut = cut;
     Recorder.ended = Date.now();
@@ -165,17 +207,34 @@ export class Recorder {
       AppState.warn('rec stop: ' + JSON.stringify(e));
     }
     Recorder.capturing = false;
+    if (generation !== Recorder.generation) {
+      return;
+    }
     AppState.emit('rec', { 'state': cut ? 'cut' : 'done', 'ms': Recorder.takeMs() } as Record<string, Object>);
   }
 
   /** → {ok, mime_type, data (base64), ms, bytes, cut}; the upload takes only mime_type and data. */
-  static async stop(): Promise<Object> {
+  static stop(): Promise<Object> {
     Recorder.wanted = 0;
+    const generation = Recorder.generation;
+    const result = Recorder.queue.then(() => Recorder.stopNow(generation));
+    Recorder.queue = result.then(() => {}, () => {});
+    return result;
+  }
+
+  private static async stopNow(generation: number): Promise<Object> {
+    const cancelled: Record<string, Object> = { 'ok': false, 'why': 'cancelled' };
+    if (generation !== Recorder.generation) {
+      return cancelled;
+    }
     if (Recorder.state === 'idle') {
       const none: Record<string, Object> = { 'ok': false, 'why': 'none' };
       return none;
     }
     await Recorder.finish(false);  // also waits for one the time limit or a call began
+    if (generation !== Recorder.generation) {
+      return cancelled;  // cancelNow is queued to release the old take
+    }
     let bytes: Uint8Array;
     let mime: string;
     if (Recorder.format === 'wav') {
@@ -188,6 +247,13 @@ export class Recorder {
     const ms = Recorder.takeMs();
     const cut = Recorder.cut;
     await Recorder.release();
+    if (generation !== Recorder.generation) {
+      return cancelled;
+    }
+    if (bytes.length <= (mime === 'audio/wav' ? 44 : 0) || ms <= 0) {
+      const empty: Record<string, Object> = { 'ok': false, 'why': 'empty', 'message': '没有录到声音，请重新录音' };
+      return empty;
+    }
     const data = new util.Base64Helper().encodeToStringSync(bytes);
     const out: Record<string, Object> = { 'ok': true, 'mime_type': mime, 'data': data, 'ms': ms, 'bytes': bytes.length, 'cut': cut };
     return out;
@@ -205,8 +271,18 @@ export class Recorder {
     return (Recorder.ended || Date.now()) - Recorder.started;
   }
 
-  static async cancel(): Promise<void> {
+  static cancel(): Promise<void> {
+    Recorder.generation++;
     Recorder.wanted = 0;
+    const result = Recorder.queue.then(() => Recorder.cancelNow());
+    Recorder.queue = result.catch(() => {});
+    return result;
+  }
+
+  private static async cancelNow(): Promise<void> {
+    if (Recorder.finishing) {
+      await Recorder.finishing;
+    }
     if (Recorder.state === 'recording') {
       Recorder.state = 'done';
       clearTimeout(Recorder.timer);
@@ -228,10 +304,12 @@ export class Recorder {
     try {
       const st = fileIo.statSync(Recorder.file);
       const f = fileIo.openSync(Recorder.file, fileIo.OpenMode.READ_ONLY);
-      const buf = new ArrayBuffer(st.size);
-      fileIo.readSync(f.fd, buf);
-      fileIo.closeSync(f);
-      return new Uint8Array(buf);
+      try {
+        const buf = new ArrayBuffer(st.size);
+        return fileIo.readSync(f.fd, buf) === st.size ? new Uint8Array(buf) : new Uint8Array(0);
+      } finally {
+        fileIo.closeSync(f);
+      }
     } catch (e) {
       return new Uint8Array(0);
     }

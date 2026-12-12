@@ -668,11 +668,9 @@ def report(c, uid, now=None):
     week = (datetime.datetime.fromtimestamp(now, nx.TZ).replace(hour=0, minute=0, second=0, microsecond=0) - datetime.timedelta(days=6)).timestamp()
     prev = week - 7 * 86400
     q = lambda sql, *a: c.execute(sql, a).fetchone()[0]
-    days = set()
-    for (t,) in c.execute('SELECT created FROM next_progress WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_reviews WHERE user_id=? AND created>? '
-                          'UNION ALL SELECT created FROM next_skill_events WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_relisten WHERE user_id=? AND created>? UNION ALL SELECT created FROM next_recite_tries WHERE user_id=? AND created>?',
-                          (uid, week, uid, week, uid, week, uid, week, uid, week)):
-        days.add(nx._day(t))
+    import progress_service as ps
+    # Same activity sources as 每周目标 and 我的进步, over the seven dates printed on this report.
+    days = ps.study_days(c, uid, week, week + 7 * 86400)
     evts = _events(c, uid, prev)
     def avg(sk, lo, hi):
         s = [e['score'] for e in evts if e['skill'] == sk and lo < e['created'] <= hi]
@@ -680,7 +678,6 @@ def report(c, uid, now=None):
     skills = [{'id': sk, 'label': SKILLS[sk], 'now': avg(sk, week, now), 'before': avg(sk, prev, week),
                'count': sum(1 for e in evts if e['skill'] == sk and e['created'] > week)} for sk in EVENT_SKILLS]
     reviews = q("SELECT COUNT(*) FROM next_reviews WHERE user_id=? AND created>? AND rating IN ('again','hard','good','easy')", uid, week)
-    import progress_service as ps
     learned = ps.new_words(c, uid, week, now + 1)  # first answered this week, not just put into the queue
     mastered = q("SELECT COUNT(*) FROM next_cards WHERE user_id=? AND kind='word' AND stability>=21 AND last>?", uid, week)
     fixed = q("SELECT COUNT(DISTINCT r.card) FROM next_reviews r JOIN next_cards k ON k.id=r.card WHERE r.user_id=? AND r.created>? AND k.source='mistake' AND r.rating IN ('good','easy')", uid, week)
@@ -715,8 +712,8 @@ def report(c, uid, now=None):
 def _week_more(c, uid, now, week, prev):
     """The rest of the week: easy reading (texts, words, speed), speaking scenes, and how the ability radar moved."""
     import ability_radar as ar, scenarios
-    n, words, wpm = c.execute('SELECT COUNT(*), COALESCE(SUM(words),0), AVG(wpm) FROM next_easy_reads WHERE user_id=? AND created>?', (uid, week)).fetchone()
-    wpm0 = c.execute('SELECT AVG(wpm) FROM next_easy_reads WHERE user_id=? AND created>? AND created<=?', (uid, prev, week)).fetchone()[0]
+    n, words, wpm = c.execute('SELECT COUNT(*), COALESCE(SUM(words),0), AVG(wpm) FROM next_easy_reads WHERE user_id=? AND created>=? AND created<?', (uid, week, week + 7 * 86400)).fetchone()
+    wpm0 = c.execute('SELECT AVG(wpm) FROM next_easy_reads WHERE user_id=? AND created>=? AND created<?', (uid, prev, week)).fetchone()[0]
     scene = lambda since: {r[0][6:] for r in c.execute("SELECT DISTINCT pack FROM next_skill_events WHERE user_id=? AND kind='dialog' AND pack LIKE 'scene-%' AND created>?", (uid, since))} & set(scenarios.SCENES)
     g, chosen = ar.goals(c, uid)
     snaps = [(r[0], json.loads(r[1]), r[2]) for r in c.execute('SELECT created, scores, source FROM next_radar WHERE user_id=? ORDER BY created', (uid,))]

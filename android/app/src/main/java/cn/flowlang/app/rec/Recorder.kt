@@ -42,12 +42,10 @@ object Recorder {
     private var pcm = ByteArrayOutputStream()
     private var startedAt = 0L
     private var format = "wav"
-    private var result: JSONObject? = null
+    private val pending = PendingRecording()
     private var cutShort = false
-    /** A start waiting for the permission dialog is called off by a stop() or cancel() meanwhile (§4). */
-    private var request = 0
-    fun begin(): Int = ++request
-    fun stillWanted(token: Int) = token == request
+    fun begin(): Int = pending.begin()
+    fun stillWanted(token: Int) = pending.stillWanted(token)
     private var focus: AudioFocusRequest? = null
     private lateinit var app: Context
 
@@ -66,7 +64,7 @@ object Recorder {
         if (running) return JSONObject().put("ok", false).put("why", "busy").put("message", "正在录音")
         val seconds = max.coerceIn(1, 300)
         format = when (fmt) { "wav", "m4a" -> fmt; else -> if (seconds > 40) "m4a" else "wav" }
-        result = null
+        pending.result = null
         cutShort = false
         FlowAudio.other()
         takeFocus()
@@ -138,26 +136,28 @@ object Recorder {
     private fun end(how: String) {
         if (!running) return
         cutShort = how == "cut"
-        result = finishNow()
-        emit(how, result?.optLong("ms") ?: 0)
+        pending.result = finishNow()
+        emit(how, pending.result?.optLong("ms") ?: 0)
     }
 
     /** → {mime_type, data, ms}; after an end by itself, what was recorded then. */
     fun stop(): JSONObject {
-        if (running) result = finishNow() else request++  // a start still waiting for the permission does not begin
-        val r = result
-        result = null  // given once, as on iOS (the recording is let go)
+        if (running) pending.result = finishNow()
+        val r = pending.take()
         if (r == null || r.optInt("bytes") <= 64) return JSONObject().put("ok", false).put("why", "none").put("message", "没有录到声音，再试一次")
         return JSONObject(r.toString()).put("ok", true).put("cut", cutShort)
     }
 
     fun cancel() {
-        if (running) finishNow() else request++
-        result = null
+        pending.cancel()
+        if (running) finishNow()
     }
 
     /** The app left the screen (Android lets only apps in front use the microphone). */
-    fun cut() = end("cut")
+    fun cut() {
+        pending.invalidateStart()
+        end("cut")
+    }
 
     private fun finishNow(): JSONObject {
         main.removeCallbacks(limit)
@@ -188,6 +188,7 @@ object Recorder {
         try { record?.release() } catch (e: Exception) { /* gone */ }
         record = null
         thread = null
+        pcm = ByteArrayOutputStream()
         stopping = false
         try { media?.release() } catch (e: Exception) { /* gone */ }
         media = null
@@ -215,4 +216,23 @@ object Recorder {
         focus = null
         (app.getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(f)
     }
+}
+
+/** Permission requests and unclaimed results belong to the current account, even when the mic is idle. */
+internal class PendingRecording {
+    private var request = 0
+    var result: JSONObject? = null
+
+    fun begin(): Int = ++request
+    fun stillWanted(token: Int) = token == request
+
+    // Backgrounding preserves the clip for stop(), unlike account changes and explicit cancellation.
+    fun invalidateStart() { request++ }
+
+    fun cancel() {
+        invalidateStart()
+        result = null
+    }
+
+    fun take(): JSONObject? = result.also { cancel() }
 }

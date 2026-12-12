@@ -93,6 +93,23 @@ class WeekTests(Db):
         self.assertEqual(w['accuracy']['now'], {'right': 4, 'total': 5, 'rate': 80})
         self.assertEqual(w['accuracy']['before'], {'right': 1, 'total': 3, 'rate': None})
 
+    def test_report_counts_easy_reading_repeated_steps_and_answers_on_beijing_dates(self):
+        start = at(2026, 11, 19)  # NOW is 25 Nov at 10:00 in Beijing
+        with app.db() as c:
+            for t in (start - 1, start, at(2026, 11, 26)):
+                c.execute("INSERT INTO next_easy_reads(user_id,pack,words,seconds,wpm,rating,created) VALUES(?,?,300,120,150,'ok',?)",
+                          (self.uid, PID, t))
+            r = sk.report(c, self.uid, NOW)
+            self.assertEqual((r['from'], r['to'], r['days']), ('2026-11-19', '2026-11-25', 1))
+            self.assertEqual((r['easy']['texts'], r['easy']['words']), (1, 300))
+            self.assertNotIn('还没学', r['focus'] or '')
+            ps.log_step(c, self.uid, PID, 'check', at(2026, 11, 24, 23, 59))
+            ps.log_step(c, self.uid, PID, 'read', at(2026, 11, 24, 19))
+            r = sk.report(c, self.uid, NOW)
+            self.assertEqual((r['days'], r['materials']), (2, 1))
+            self.answer(c, 1, at(2026, 11, 25), source='next-node')
+            self.assertEqual(sk.report(c, self.uid, NOW)['days'], 3)
+
     def test_a_new_learner_has_zeros_not_made_up_numbers(self):
         with app.db() as c:
             st = nx.stats(c, self.uid)

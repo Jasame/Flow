@@ -524,7 +524,7 @@ class BackupTests(unittest.TestCase):
                 self.assertFalse(any((ops_dir / n).exists() for n in gone), svc)
                 self.assertTrue(all((ops_dir / n).exists() for n in kept), svc)
             self.assertTrue((ops_dir / 'pull-notes').exists() and (ops_dir / 'pull-beta-x').exists())  # not a staging name: left alone
-            self.assertTrue(re.search(r'deployed-commit"\n# Each deploy stages', script))  # only after a deploy that held
+            self.assertTrue(re.search(r'deployed-commit" \|\| rollback\n# Each deploy stages', script))  # only after a deploy that held
 
     def test_the_deploy_script_prunes_only_its_own_site(self):
         script = (HERE.parent / 'tools' / 'flow-pull.sh').read_text()

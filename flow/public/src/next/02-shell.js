@@ -499,6 +499,13 @@
 
   /* ---------- router ---------- */
   function setNav(name) { document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); homeBack(name); }
+  // The skip link targets the current main region. Changing the hash would start a new route.
+  const skipMain = document.querySelector('a.skip[href="#view"]');
+  if (skipMain) skipMain.addEventListener('click', e => {
+    e.preventDefault();
+    view.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  });
   function parts() { return location.hash.replace(/^#\/?/, '').split('/'); }
   // Coming to a page already seen: 返回 (the page's own line, the browser's, the phone's), a tab tapped again (the
   // user, 2026-11-26: 从一个页面返回到另外一个页面的时候，整个页面就会稍微抖动一下……可以知道是刷新了，但是没必要抖动).

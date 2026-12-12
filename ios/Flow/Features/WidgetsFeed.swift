@@ -9,26 +9,46 @@ enum WidgetsFeed {
     private static var homeAt: Date?
     private static var home: (line: TodayCard.Line?, read: TodayCard.Read?)
 
-    static func publish(_ input: ReminderPlan.Input, outcome: Reminders.Outcome, site: SiteClient) async {
+    private static var generation = 0
+
+    @discardableResult
+    static func refresh(_ reminders: Reminders, site: SiteClient, force: Bool = false) async -> Reminders.Outcome {
+        await refresh(counts: {
+            let outcome = await reminders.refresh(force: force)
+            return (reminders.input, outcome)
+        }, fetchHome: { try await site.json("/api/next/home") })
+    }
+
+    // Take the account snapshot before either request. A late response must not even warm the home cache.
+    @discardableResult
+    static func refresh(counts: () async -> (ReminderPlan.Input, Reminders.Outcome),
+                        fetchHome: () async throws -> [String: Any]) async -> Reminders.Outcome {
+        let mine = generation
+        let (input, outcome) = await counts()
+        guard mine == generation, !Task.isCancelled else { return .offline }
         #if BETA
-        if UserDefaults.standard.bool(forKey: "FlowWidgetSample") { return }  // screenshots: the example card stays
+        if UserDefaults.standard.bool(forKey: "FlowWidgetSample") { return outcome }  // screenshots: the example card stays
         #endif
-        if outcome == .offline { return }  // nothing new: the card keeps what it had
+        if outcome == .offline { return outcome }  // nothing new: the card keeps what it had
         if homeAt.map({ Date().timeIntervalSince($0) > 1800 }) ?? true, outcome != .paused {
-            if let j = try? await site.json("/api/next/home") {
+            let response = try? await fetchHome()
+            guard mine == generation, !Task.isCancelled else { return .offline }
+            if let j = response {
                 home = (Self.line(j), Self.read(j))
                 homeAt = Date()
             }
         }
         let state: TodayCard.State = outcome == .signedOut ? .signedOut : outcome == .paused ? .paused : .ok
         let card = Self.card(input, state: state, line: home.line, read: home.read, accent: Accent.saved ?? "green")
-        guard card != SharedStore.load() else { return }
+        guard card != SharedStore.load() else { return outcome }
         SharedStore.save(card)
         WidgetCenter.shared.reloadAllTimelines()
+        return outcome
     }
 
     /// Another account: the widgets show nothing of the last one (the card goes, 今日好句 and 今天这篇 are asked again).
     static func forget() {
+        generation += 1
         homeAt = nil
         home = (nil, nil)
         SharedStore.defaults?.removeObject(forKey: SharedStore.key)

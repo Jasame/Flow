@@ -391,6 +391,21 @@ def reason(detail):
 def e2e_summary(work):
     try:
         r = json.loads((work / 'report.json').read_text())
+        counts, checks = r['checks'], r['all_checks']
+        if (not isinstance(checks, list) or not checks or not isinstance(r['server_errors'], list)
+                or type(r['light']) is not bool or not isinstance(r['crashes'], dict)
+                or any(type(counts[k]) is not int for k in ('total', 'failed', 'skipped'))
+                or any(type(c['ok']) is not bool or type(c['skipped']) is not bool for c in checks)):
+            return {'error': 'invalid E2E report fields'}
+        failed = [c for c in checks if not c['ok']]
+        if (counts['total'] != len(checks) or counts['failed'] != len(failed) or failed != r['failed']
+                or counts['skipped'] != sum(c['skipped'] for c in checks)
+                or (r['crashes'] and not failed)):
+            return {'error': 'inconsistent E2E results'}
+        cleanup = [c for c in checks if c['who'] == 'cleanup']
+        if (len(cleanup) != 1 or cleanup[0]['name'] != 'no row of the test accounts is left'
+                or cleanup[0]['skipped']):
+            return {'error': 'missing or invalid E2E cleanup check'}
         return {'checks': r['checks']['total'], 'failed': r['checks']['failed'], 'failed_names': [f['who'] + ': ' + f['name'] for f in r['failed']][:40],
                 # why each failed (the app's error text, a status, an exception type; never what was written): readable in
                 # /api/deploy-status and the release's Actions log without a look at the server (b12 needed one, 2026-11-25)
@@ -399,19 +414,37 @@ def e2e_summary(work):
                 'server_errors': len(r['server_errors']), 'ai_calls': r['ai_calls_used'], 'seconds': r['seconds'],
                 # which requests got a 5xx (or no answer): method, route (no query) and status, nothing else (b38, 2026-11-25)
                 'server_error_routes': [f"{x.get('method', '?')} {x.get('path', '?')} {x.get('status', '?')}" for x in r['server_errors']][:10],
-                'cleanup_ok': not any(f['who'] == 'cleanup' for f in r['failed'])}
-    except (OSError, ValueError, KeyError) as e:
-        return {'error': 'no report: ' + str(e)[:200]}
+                'cleanup_ok': cleanup[0]['ok']}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {'error': 'missing or invalid E2E report'}
 
 
 def run_e2e(work, log, light=False):
-    with log.open('w') as out:
-        try:
-            subprocess.run([sys.executable, '-I', str(work / 'qa_e2e.py')], cwd=work, env={**ENV, **({'QA_LIGHT': '1'} if light else {})},
+    # qa_e2e writes beside its script. Give each invocation a fresh namespace, even
+    # when daily() reuses the same directory or a previous process was interrupted.
+    env = ENV.copy()
+    env.setdefault('QA_AUDIO', str(work / 'qa-audio'))
+    if light:
+        env['QA_LIGHT'] = '1'
+    else:
+        env.pop('QA_LIGHT', None)
+    try:
+        with tempfile.TemporaryDirectory(dir=work) as tmp, log.open('w') as out:
+            run = Path(tmp)
+            script = run / 'qa_e2e.py'
+            shutil.copyfile(work / script.name, script)
+            subprocess.run([sys.executable, '-I', str(script)], cwd=work, env=env, check=True,
                            stdout=out, stderr=subprocess.STDOUT, timeout=1500)
-        except subprocess.TimeoutExpired:
-            pass
-    return e2e_summary(work)
+            summary = e2e_summary(run)
+            if 'error' not in summary:
+                (run / 'report.json').replace(work / 'report.json')
+            return summary
+    except subprocess.CalledProcessError as exc:
+        return {'error': f'E2E process exited {exc.returncode}'}
+    except subprocess.TimeoutExpired:
+        return {'error': 'E2E timed out'}
+    except OSError:
+        return {'error': 'E2E setup or report I/O failed'}
 
 
 def daily():
@@ -444,11 +477,15 @@ def write_status(d):
 
 def main():
     AD.mkdir(parents=True, exist_ok=True)
-    lock = open(AD / 'lock', 'w')
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return
+    with (AD / 'lock').open('w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        process_next()
+
+
+def process_next():
     n = int((AD / 'next').read_text().strip()) if (AD / 'next').exists() else 1
     tag = f"{SITE['prefix']}{n}"
     signed = signing_on()
@@ -520,13 +557,24 @@ def main():
     log = work / 'deploy.log'
     with log.open('w') as out:
         try:
-            subprocess.run(['bash', str(work / 'flow-pull.sh'), sha, manifest], env={**ENV, **({'FLOW_TREE_REF': alt} if alt else {})},
-                           stdout=out, stderr=subprocess.STDOUT, timeout=1800)
+            pull = subprocess.run(['bash', str(work / 'flow-pull.sh'), sha, manifest],
+                                  env={**ENV, **({'FLOW_TREE_REF': alt} if alt else {})},
+                                  stdout=out, stderr=subprocess.STDOUT, timeout=1800)
         except subprocess.TimeoutExpired:
-            pass
+            st['result'] = 'PULL_TIMEOUT'
+        except OSError:
+            st['result'] = 'PULL_FAILED'
+        else:
+            st['pull_exit'] = pull.returncode
     text = log.read_text(errors='replace')
-    results = re.findall(r'^RESULT=(\w+)', text, re.M)
-    st['result'] = results[-1] if results else ('ABORT_FETCH' if 'ABORT' in text else 'UNKNOWN')
+    results = re.findall(r'^RESULT=(\w+)$', text, re.M)
+    if 'pull_exit' in st:
+        result = results[-1] if results else ('ABORT_FETCH' if 'ABORT' in text else 'UNKNOWN')
+        # Preserve explicit rollback/abort diagnoses. A success marker alone never
+        # authorizes promotion if the process subsequently failed.
+        if st['pull_exit'] != 0 and result in ('DEPLOYED', 'NOTHING_TO_DO', 'UNKNOWN'):
+            result = 'PULL_FAILED'
+        st['result'] = result
     st['checks'] = next((l.strip() for l in text.splitlines() if l.startswith('flow: active=')), '')
     st['files'] = next((l.strip() for l in text.splitlines() if 'files to install' in l), '')
     st['manifest_ok'] = 'manifest mismatch' not in text

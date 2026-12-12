@@ -129,23 +129,36 @@ def read_env(path):
     return out
 
 
+MEDIA_ORIGINS = ('https://flowlang.cn', 'https://flow.jasa.hk')
+
+
 def verify(base, manifest, sample=6):
-    """Fetch a few files through the public domain: same bytes as listed, and CORS for the site's own origins."""
+    """Check sampled bytes and make sure both sites can read the timing JSON."""
     problems = []
-    rels = random.Random(1).sample(sorted(manifest['files']), min(sample, len(manifest['files'])))
+    files = manifest['files']
+    rels = random.Random(1).sample(sorted(files), min(sample, len(files)))
+    # A random selection of only audio would leave CORS entirely untested.
+    if rels and not any(rel.endswith('.json') for rel in rels):
+        timing = min((rel for rel in files if rel.endswith('.json')), default=None)
+        if timing:
+            rels[-1] = timing
     for rel in rels:
-        sha, size = manifest['files'][rel]
+        sha, size = files[rel]
         url = f'{base.rstrip("/")}/audio/{rel}?v={sha[:12]}'
-        try:
-            req = urllib.request.Request(url, headers={'Origin': 'https://flow.jasa.hk', 'User-Agent': 'flow-media/1.0'})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                data, allow = r.read(), r.headers.get('Access-Control-Allow-Origin', '')
-        except Exception as e:
-            problems.append(f'{rel}: {type(e).__name__} {getattr(e, "code", "")}'); continue
-        if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
-            problems.append(f'{rel}: different bytes')
-        if rel.endswith('.json') and allow not in ('*', 'https://flow.jasa.hk'):
-            problems.append(f'{rel}: no CORS for https://flow.jasa.hk (set the bucket CORS policy)')
+        # An audio element can play a cross-origin file directly. JSON is read via fetch.
+        json_file = rel.endswith('.json')
+        for origin in MEDIA_ORIGINS if json_file else MEDIA_ORIGINS[:1]:
+            try:
+                req = urllib.request.Request(url, headers={'Origin': origin, 'User-Agent': 'flow-media/1.0'})
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    data, allow = r.read(), r.headers.get('Access-Control-Allow-Origin', '')
+            except Exception as e:
+                problems.append(f'{rel} ({origin}): {type(e).__name__} {getattr(e, "code", "")}')
+                continue
+            if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
+                problems.append(f'{rel} ({origin}): different bytes')
+            if json_file and allow not in ('*', origin):
+                problems.append(f'{rel}: no CORS for {origin} (set the bucket CORS policy)')
     return problems
 
 

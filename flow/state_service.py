@@ -26,7 +26,11 @@ def project(node,rows):
  # Skipped starting-check questions are kept as records but never make a node look practised.
  rows=[r for r in rows if not events.skipped(r)]
  s=events.summarize(node,rows);checks=events.checks(rows);latest=checks[-1] if checks else None
- best='迁移已有证据' if s['transfer'] else '延迟记得' if s['delayed'] else '独立完成' if s['independent'] else None
+ best=None
+ if s['transfer']:best='迁移已有证据'
+ elif s['delayed']:best='延迟记得'
+ elif s['distinct']>=2:best='独立完成'
+ elif s['independent']:best='独立完成一次'
  if not rows:purpose='start'
  elif not checks:purpose='diagnostic'
  elif not latest['correct']:purpose='repair'

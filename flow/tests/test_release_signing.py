@@ -7,7 +7,7 @@ before it runs or replaces the server's copy. A site without its line installs a
 /etc/flow-release/unsigned-until lets a missing or bad signature through for at most 24 hours, and says so.
 
 The keys are made for the test (ssh-keygen); without ssh-keygen the cases that sign are skipped."""
-import base64, hashlib, importlib.util, json, os, shutil, subprocess, sys, tempfile, time, unittest, urllib.error, warnings
+import base64, hashlib, importlib.util, json, os, shutil, subprocess, sys, tempfile, time, unittest, urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -186,6 +186,7 @@ class Signing(unittest.TestCase):
             if cmd[0] == 'bash':
                 ran.append(Path(cmd[1]).read_bytes())
                 kw['stdout'].write('2 files to install (0 new)\nflow: active=active health=200\nRESULT=DEPLOYED\n')
+                return subprocess.CompletedProcess(cmd, 0)
             else:
                 kw['stdout'].write('the end-to-end test\n')
         with patch.object(mod, 'AD', ad), patch.object(mod, 'STATUS', self.tmp / 'status.json'), patch.object(mod, 'DAILY', self.tmp / 'daily'), \
@@ -193,9 +194,7 @@ class Signing(unittest.TestCase):
                 patch.object(mod, 'UNSIGNED_UNTIL', self.until), patch.object(mod, 'fetch', cdn.fetch), \
                 patch.object(mod.time, 'sleep', lambda s: None), patch.object(mod.subprocess, 'run', run), \
                 patch.object(mod, 'journal', self.said.append), \
-                patch.object(mod, 'mail_admins', lambda subject, text: self.mails.append((subject, text)) or 1), \
-                warnings.catch_warnings():
-            warnings.simplefilter('ignore', ResourceWarning)  # main() holds its lock file until the process ends
+                patch.object(mod, 'mail_admins', lambda subject, text: self.mails.append((subject, text)) or 1):
             mod.main()
         self.home, self.ad = home, ad
         self.replaced = sorted(k for k, v in snap().items() if before.get(k) != v)  # the server's copies of the tools

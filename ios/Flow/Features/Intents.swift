@@ -45,8 +45,7 @@ nonisolated struct DueCountIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard Features.on(.siri) else { throw SiriOff() }
         let shell = Shell.shared
-        let outcome = await shell.reminders.refresh()
-        await WidgetsFeed.publish(shell.reminders.input, outcome: outcome, site: shell.site)
+        let outcome = await WidgetsFeed.refresh(shell.reminders, site: shell.site)
         // offline: a phone that was signed out (or not agreed) last time still is, as far as we know
         let said = outcome == .offline && shell.reminders.known != .fresh ? shell.reminders.known : outcome
         return .result(dialog: "\(AskLines.due(shell.reminders.input, outcome: said))")

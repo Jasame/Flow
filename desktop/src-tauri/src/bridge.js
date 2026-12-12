@@ -114,41 +114,84 @@
    * The app plans them from the whole /api/next/vocab answer (due, later, forecast, the book's new words …), fetched
    * here with the page's own login: when the app opens, when it comes back to the front (at most every 30 minutes),
    * and whenever the page calls sync(r) — the page's r says something changed; the server has the details. */
+  let account = 0;
+  let resetting = null;
+  const cancelled = () => ({ ok: false, planned: 0, why: 'cancelled' });
+  // The native mutex owns the write queue, even if the page navigates.
+  const write = (owner, cmd, args) => owner === account ? invoke(cmd, args) : cancelled();
+  const resetAccount = async () => {
+    try { return await invoke('notify_account'); }
+    catch (e) { return { ok: false, planned: 0, why: 'account reset failed' }; }
+  };
   let planning = null;
-  const replan = force => planning || (planning = (async () => {
+  let forceQueued = false;
+  // A change made after a fetch started needs fresh counts. Coalesce callers
+  // waiting for the same follow-up, including when notify_due is still pending.
+  const replan = (force, retry = true) => {
+    if (planning && (!force || forceQueued)) return planning;
+    if (planning) forceQueued = true;
+    const owner = account;
+    const next = (planning || Promise.resolve()).then(() => {
+      if (owner !== account) return cancelled();
+      if (force) forceQueued = false;
+      return fetchPlan(owner, force, retry);
+    }).finally(() => { if (planning === next) planning = null; });
+    planning = next;
+    return next;
+  };
+  const fetchPlan = async (owner, force, retry) => {
     try {
+      if (resetting) {
+        // Keep a failed clear as a barrier. Retry before any new account I/O.
+        let reset = await resetting;
+        if (owner !== account) return cancelled();
+        if (!reset.ok) {
+          resetting = resetAccount();
+          reset = await resetting;
+          if (owner !== account) return cancelled();
+          if (!reset.ok) return reset;
+        }
+        resetting = null;
+      }
       if (!force && !(await invoke('notify_due'))) return { ok: true, planned: 0, why: 'off' };
+      if (owner !== account) return cancelled();
       const r = await fetch('/api/next/vocab', { credentials: 'same-origin' });
-      if (r.status === 401) return await invoke('notify_signed_out');  // signed out: no word reminders
+      if (owner !== account) return cancelled();
+      if (r.status === 401) return await write(owner, 'notify_signed_out');  // signed out: no word reminders
       if (r.status === 403) {
         // not agreed yet to 「数据存放在香港」 or to the current 用户协议 (the server says code 'storage' for both, with
         // need: 'storage' | 'terms'; 'terms' as a code is accepted too): no reminders at all (the hour
         // stays); they come back by themselves on the first plan after the learner agrees. This runs from the bridge,
         // whatever page is showing.
         const j = await r.json().catch(() => ({}));
-        if (j && (j.code === 'storage' || j.code === 'terms')) return await invoke('notify_hold');
+        if (j && (j.code === 'storage' || j.code === 'terms')) return await write(owner, 'notify_hold');
       }
       if (!r.ok) return { ok: false, planned: 0, why: 'http ' + r.status };
       const v = await r.json();
+      if (owner !== account) return cancelled();
       // 提醒统一 (内测版 only; 404 on 正式版): what a reminder says today. Any failure plans the word reminders as before.
       try {
         const m = await fetch('/api/next/remind', { credentials: 'same-origin' });
         if (m.ok) v.remind = await m.json();
       } catch (e) { /* offline: no today reminder */ }
-      return await invoke('notify_plan', { v });
+      const result = await write(owner, 'notify_plan', { v });
+      // Retry a rejected or partial write once. Rechecking notify_due means a
+      // successful intervening sync or a disabled switch cancels this retry.
+      if (owner !== account) return cancelled();
+      if (!result.ok && retry) setTimeout(() => owner === account && replan(false, false), 60000);
+      return result;
     } catch (e) {
       return { ok: false, planned: 0, why: 'offline' };  // the ones already planned stay
-    } finally { planning = null; }
-  })());
+    }
+  };
   // account.changed (docs/native-bridge.md §5): the app forgets what it kept for the last account (its planned and
   // shown reminders, the once it saw), then plans from the account now in use. notify_account goes out at once, so
   // it holds even if the page goes away before the answer (the next look then plans without the 30 minutes' wait).
-  // A plan already on its way was asked with the last account's login: wait for it, forget what it put back, then plan.
-  const accountChanged = async () => {
-    const forget = () => invoke('notify_account').catch(() => {});
-    const late = planning;
-    await forget();
-    if (late) { await late; await forget(); }
+  const accountChanged = () => {
+    ++account;
+    planning = null;
+    forceQueued = false;
+    resetting = resetAccount();
     return replan(true);
   };
   const quietly = () => { if (document.visibilityState === 'visible') replan(false); };

@@ -14,6 +14,7 @@ final class Lessons {
     private let defaults: UserDefaults
     private let indexKey = "flow.lessons"
     private let session: URLSession
+    private var generation = 0  // only the most recent pin can replace the one kept lesson
 
     struct Entry: Codable, Equatable {
         var file: String
@@ -62,8 +63,11 @@ final class Lessons {
     }
 
     /// Put the lesson on the phone until `until`. true: it is there now (already, or fetched).
-    func keep(_ url: URL, until: Date, site: SiteClient) async -> Bool {
+    func keep(_ url: URL, until: Date, site: SiteClient,
+              download: ((URLRequest) async throws -> (URL, URLResponse))? = nil) async -> Bool {
         guard let key = Self.key(url), until > Date(), AppConfig.isOwn(url) else { return false }
+        generation += 1
+        let mine = generation
         if local(for: url) != nil {
             var all = entries
             if let old = all[key] { all[key] = Entry(file: old.file, expires: max(old.expires, until.timeIntervalSince1970)) }  // a later date
@@ -73,11 +77,12 @@ final class Lessons {
         do {
             var req = URLRequest(url: url)
             for (k, v) in HTTPCookie.requestHeaderFields(with: await site.cookies(for: url)) { req.setValue(v, forHTTPHeaderField: k) }
-            let (tmp, resp) = try await session.download(for: req)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-                try? FileManager.default.removeItem(at: tmp)
-                return false
-            }
+            guard mine == generation, !Task.isCancelled else { return false }
+            let (tmp, resp) = try await (download ?? { try await self.session.download(for: $0) })(req)
+            defer { try? FileManager.default.removeItem(at: tmp) }
+            // No suspension between this check and the move, index update and sweep.
+            guard mine == generation, !Task.isCancelled, until > Date(),
+                  (resp as? HTTPURLResponse)?.statusCode == 200 else { return false }
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let name = Self.fileName(key)
             var dest = dir.appendingPathComponent(name)
@@ -114,6 +119,7 @@ final class Lessons {
 
     /// Another account, signed out: nothing of the last account's lesson stays.
     func clear() {
+        generation += 1
         entries = [:]
         try? FileManager.default.removeItem(at: dir)
     }

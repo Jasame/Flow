@@ -153,7 +153,9 @@ export class LessonStore {
       }
       LessonStore.write(meta, String(untilSec));  // before the file shows: a lesson without its date is never played
       fs.renameSync(part, f);
-      return true;
+      // Concurrent downloads can all have passed the pre-download limit.
+      LessonStore.purge();
+      return LessonStore.file(src) !== '';
     } catch (e) {
       AppState.warn('lesson pin: ' + JSON.stringify(e));
       return false;

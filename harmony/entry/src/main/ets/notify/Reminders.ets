@@ -20,6 +20,9 @@ enum Outcome { FRESH, SIGNED_OUT, PAUSED, OFFLINE }
 export class Reminders {
   private static lastFetch: number = 0;
   private static generation: number = 0;
+  // Serialise native writes with account resets. A publish already in flight must
+  // finish before the system queue is cleared for the next account.
+  private static writes: Promise<void> = Promise.resolve();
   private static pausedCode: string | null = null;
 
   private static store(): preferences.Preferences | undefined {
@@ -41,19 +44,31 @@ export class Reminders {
   }
 
   /** 不同意 or 撤回同意 (common/ConsentGate.ets): no reminders left on this phone, and nothing of what they were. */
-  static async forget(): Promise<void> {
+  static forget(keepSwitch: boolean = false): Promise<void> {
+    const enabled = keepSwitch && Reminders.input().app;
     Reminders.generation++;
+    Reminders.lastFetch = 0;
+    Reminders.pausedCode = null;
+    const s = Reminders.store();
+    if (s) {
+      s.clearSync();
+      if (enabled) {
+        const fresh = new PlanInput();
+        fresh.app = true;
+        s.putSync('input', fresh.toJson());
+      }
+      s.flush();
+    }
+    Reminders.writes = Reminders.writes.then(() => Reminders.clearSystem());
+    return Reminders.writes;
+  }
+
+  private static async clearSystem(): Promise<void> {
     try {
       await reminderAgentManager.cancelAllReminders();
     } catch (e) {
       AppState.warn('cancel reminders: ' + JSON.stringify(e));
     }
-    const s = Reminders.store();
-    if (s) {
-      s.clearSync();
-      s.flush();
-    }
-    Reminders.lastFetch = 0;
   }
 
   /** Opened and back on screen: what the site says now (at most every 10 minutes); to the background: the same. */
@@ -170,11 +185,20 @@ export class Reminders {
   }
 
   /** Put the planned reminders on the phone, taking off the old ones first. */
-  static async schedule(): Promise<Slot[]> {
-    try {
-      await reminderAgentManager.cancelAllReminders();
-    } catch (e) {
-      AppState.warn('cancel reminders: ' + JSON.stringify(e));
+  static schedule(): Promise<Slot[]> {
+    const mine = Reminders.generation;
+    const result = Reminders.writes.then(() => Reminders.scheduleNow(mine));
+    Reminders.writes = result.then(() => {}, () => {});
+    return result;
+  }
+
+  private static async scheduleNow(mine: number): Promise<Slot[]> {
+    if (mine !== Reminders.generation) {
+      return [];
+    }
+    await Reminders.clearSystem();
+    if (mine !== Reminders.generation) {
+      return [];
     }
     let x = Reminders.input();
     if (!x.app || !Permissions.notifyAllowed()) {
@@ -206,11 +230,17 @@ export class Reminders {
       };
       try {
         await reminderAgentManager.publishReminder(req);
+        if (mine !== Reminders.generation) {
+          return [];
+        }
         put.push(s);
       } catch (e) {
         AppState.warn('publish reminder: ' + JSON.stringify(e));  // over the system's limit, or not allowed after all
         break;
       }
+    }
+    if (mine !== Reminders.generation) {
+      return [];
     }
     Reminders.keep(put);
     return put;

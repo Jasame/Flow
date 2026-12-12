@@ -215,10 +215,20 @@ class LightEndToEndTests(unittest.TestCase):
                       {'who': 'a2', 'name': 'persona finished without crashing', 'detail': 'Traceback (most recent call last):\n  File "x"\nKeyError: \'reply\''},
                       {'who': 'guard', 'name': '60 concurrent reads all 200 (0.8s)', 'detail': str(['/api/next/report HTTP 500', '/api/next/graph HTTP 0'])}]
             server_errors = [{'who': 'guard', 'method': 'GET', 'path': '/api/next/report', 'q': '?id=7', 'status': 500, 'ms': 3, 'error': '服务暂时异常'}]
-            (work / 'report.json').write_text(json.dumps({'checks': {'total': 3, 'failed': 1}, 'failed': failed, 'server_errors': server_errors,
-                                                          'ai_calls_used': 1, 'seconds': 1, 'light': True}))
+            (work / 'qa_e2e.py').touch()
             seen = []
-            with patch.object(mod.subprocess, 'run', lambda *a, **k: seen.append(k['env'])):
+
+            def fake_run(cmd, **kwargs):
+                seen.append(kwargs['env'])
+                failures = [dict(f, ok=False, skipped=False) for f in failed]
+                cleanup = dict(who='cleanup', name='no row of the test accounts is left', ok=True, skipped=False)
+                report = {'checks': {'total': len(failures) + 1, 'failed': len(failures), 'skipped': 0},
+                          'all_checks': failures + [cleanup], 'failed': failures, 'crashes': {}, 'server_errors': server_errors,
+                          'ai_calls_used': 1, 'seconds': 1, 'light': kwargs['env'].get('QA_LIGHT') == '1'}
+                Path(cmd[-1]).with_name('report.json').write_text(json.dumps(report))
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with patch.object(mod.subprocess, 'run', fake_run):
                 summary = mod.run_e2e(work, work / 'e2e.log', True)
                 self.assertTrue(summary['light'])
                 mod.run_e2e(work, work / 'e2e.log')
@@ -327,6 +337,7 @@ class ListingFallbackTests(unittest.TestCase):
         def run(cmd, **kw):
             seen.append(kw.get('env') or {})
             kw['stdout'].write('installed\nflow: active=active health=200\nRESULT=DEPLOYED\n')
+            return subprocess.CompletedProcess(cmd, 0)
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             with patch.object(mod, 'AD', tmp / 'ad'), patch.object(mod, 'STATUS', tmp / 'status.json'), \
@@ -462,7 +473,7 @@ class ToolTests(unittest.TestCase):
             os.unlink(f.name)
             self.assertEqual(got, want, text)
         for s in ('F=${FLOW_DIR:-/www/wwwroot/flow}', 'XMC=${FLOW_XMC-/www/wwwroot/xmc.hk/flow}', 'SVC=${FLOW_SERVICE:-flow}', 'U=${FLOW_URL:-http://127.0.0.1:8090}',
-                  'echo "$SHA" > "$OPS/$SVC-deployed-commit"', 'bash "$HERE/flow-pull-rollback.sh" "$BK"',
+                  'mv -f "$OPS/$SVC-deployed-commit.tmp" "$OPS/$SVC-deployed-commit" || rollback', 'bash "$HERE/flow-pull-rollback.sh" "$BK"',
                   "names += [f'xmc-admin/{n}'", 'xmc-admin/*) [ -n "$XMC" ] || continue;'):
             self.assertIn(s, pull)
         import importlib.util

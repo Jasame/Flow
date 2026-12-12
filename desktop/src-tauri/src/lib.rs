@@ -52,6 +52,8 @@ pub struct AppState {
     settings: Mutex<Settings>,
     /// when the reminders were last planned (epoch seconds; 0 = not yet this run)
     pub last_sync: AtomicI64,
+    /// Keep menu toggles, account resets and reminder updates in one native queue.
+    pub reminder_writes: tauri::async_runtime::Mutex<()>,
     zoom: Mutex<f64>,
     /// --smoke-test=<file> (smoke.rs)
     pub smoke: Option<PathBuf>,
@@ -180,6 +182,7 @@ fn toggle_notify(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let st = app.state::<AppState>();
+        let _write = st.reminder_writes.blocking_lock();
         if st.settings().notify {
             st.update_settings(|s| s.notify = false);
             st.last_plan.lock().unwrap().clear();
@@ -385,6 +388,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         settings: Mutex::new(settings::load(&settings_path)),
         settings_path,
         last_sync: AtomicI64::new(0),
+        reminder_writes: Default::default(),
         zoom: Mutex::new(1.0),
         smoke: smoke::path_from_args(std::env::args()),
         media_ok: Default::default(),

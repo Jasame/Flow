@@ -51,6 +51,78 @@ class BetaBackup(unittest.TestCase):
             self.assertEqual(folder.parent, Path(tmp) / 'backups')
             self.assertEqual(pruned, ['beta'])  # only the 内测版's own deploy copies
 
+    def test_prod_restore_always_attempts_service_restart(self):
+        prod = load('prod')
+        for failure, active in [('is-active', True), ('backup', False), ('backup', True), ('timer', True), ('both', True)]:
+            with self.subTest(failure=failure, active=active), tempfile.TemporaryDirectory() as tmp:
+                snap = Path(tmp)
+                (snap / 'flow.sqlite3').touch()
+                calls = []
+
+                def run(args, **kwargs):
+                    calls.append(args[1:])
+                    if args[1] == 'is-active' and failure == 'is-active':
+                        raise OSError('is-active')
+                    if args[1:] == ['start', 'flow-daily.timer'] and failure in ('timer', 'both'):
+                        raise OSError('timer')
+                    if args[1:] == ['start', 'flow'] and failure == 'both':
+                        raise OSError('both')
+                    return prod.subprocess.CompletedProcess(args, 3 if args[1] == 'is-active' and not active else 0, stdout='inactive')
+
+                with patch.object(prod, 'check'), patch.object(prod.subprocess, 'run', run), \
+                        patch.object(prod, 'backup', side_effect=OSError('backup')):
+                    with self.assertRaisesRegex(OSError, failure) as error:
+                        prod.restore(snap, True)
+                self.assertEqual(calls[-1], ['start', 'flow'])
+                self.assertEqual(calls.count(['start', 'flow-daily.timer']), int(active and failure != 'is-active'))
+                if failure == 'both':
+                    self.assertEqual(str(error.exception.__context__), 'timer')
+
+    def test_prod_restore_aborts_before_writing_if_daily_stop_fails_or_state_is_uncertain(self):
+        prod = load('prod')
+        for failure in ('stop', 'query', 'flow.service', 'flow-daily.timer', 'flow-daily.service', 'unknown', 'reactivated'):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / 'data').mkdir()
+                live = root / 'data' / 'flow.sqlite3'
+                for db, value in ((live, 'live'), (root / 'flow.sqlite3', 'snapshot')):
+                    with contextlib.closing(sqlite3.connect(db)) as c, c:
+                        c.execute('CREATE TABLE migrations(version TEXT)')
+                        c.executemany('INSERT INTO migrations VALUES(?)', [('2.1',), (value,)])
+                files = [live, Path(str(live) + '-wal'), Path(str(live) + '-shm')]
+                for sidecar in files[1:]:
+                    sidecar.write_bytes(b'untouched')
+                before = [f.read_bytes() for f in files]
+                calls = []
+
+                def run(args, **kwargs):
+                    calls.append(args[1:])
+                    rc, state = 0, 'inactive'
+                    if args[1:] == ['stop', 'flow-daily.timer', 'flow-daily.service'] and failure == 'stop':
+                        rc = 1
+                    if args[1] == 'show':
+                        if failure == 'query':
+                            rc = 1
+                        if failure == args[-1]:
+                            state = 'deactivating'
+                        if failure == 'unknown':
+                            state = ''
+                        if failure == 'reactivated' and args[-1] == 'flow-daily.service' and calls.count(args[1:]) == 2:
+                            state = 'active'
+                    return prod.subprocess.CompletedProcess(args, rc, stdout=state)
+
+                user = type('User', (), {'pw_uid': 1, 'pw_gid': 1})
+                fake_pwd = type('P', (), {'getpwnam': staticmethod(lambda n: user)})
+                with patch.object(prod, 'ROOT', root), patch.object(prod.subprocess, 'run', run), \
+                        patch.object(prod, 'backup') as backup, patch.object(prod, 'env_note'), \
+                        patch.dict(sys.modules, {'pwd': fake_pwd}), patch.object(prod.os, 'chown'):
+                    with self.assertRaises(RuntimeError):
+                        prod.restore(root, True)
+                self.assertEqual(backup.call_count, int(failure == 'reactivated'))
+                self.assertEqual([f.read_bytes() for f in files], before)
+                self.assertEqual(set(live.parent.iterdir()), set(files))
+                self.assertEqual(calls[-2:], [['start', 'flow-daily.timer'], ['start', 'flow']])
+
     def test_a_beta_restore_stops_and_starts_flow_beta_only(self):
         beta = load('beta')
         calls = []
@@ -61,7 +133,7 @@ class BetaBackup(unittest.TestCase):
             for target in (root / 'data' / 'flow.sqlite3', snap / 'flow.sqlite3'):
                 with sqlite3.connect(target) as c:
                     c.execute('CREATE TABLE migrations(version TEXT)'); c.execute("INSERT INTO migrations VALUES('2.1')")
-            run = lambda args, **k: calls.append(args) or type('R', (), {'returncode': 0})()
+            run = lambda args, **k: calls.append(args) or beta.subprocess.CompletedProcess(args, 0, stdout='inactive')
             fake_pwd = type('P', (), {'getpwnam': staticmethod(lambda n: type('U', (), {'pw_uid': os.getuid(), 'pw_gid': os.getgid()})())})
             with patch.object(beta, 'ROOT', root), patch.object(beta, 'BACKUPS', Path(tmp) / 'backups'), patch.object(beta, 'ENV_FILE', Path(tmp) / 'none.env'), \
                     patch.object(beta, 'prune_deploy_copies', lambda **k: []), patch.object(beta.subprocess, 'run', run), \

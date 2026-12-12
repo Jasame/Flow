@@ -116,22 +116,41 @@ git -C "$WT" push -q origin "$P$N"
 curl -s -m 20 -o /dev/null "https://purge.jsdelivr.net/gh/Jasame/Flow@$P$N/REQUEST" || true
 echo "requested $P$N for ${BUILD:0:12}$FROM (manifest ${MAN:0:12}…) on $SITE${E2E:+, with end-to-end test}$SIGNED"
 # Wait for the server (deploy ~1–3 min after the tag is visible; the test adds ~2 min)
-deadline=$(( $(date +%s) + 2400 )); last=""
+deadline=$(( $(date +%s) + 2400 )); last=""; complete=0
 while [ "$(date +%s)" -lt "$deadline" ]; do
-  s=$(curl -s -m 20 "$STATUS_URL" || true)
+  s=$(curl -fsS -m 20 "$STATUS_URL") || s=""
   line=$(printf '%s' "$s" | python3 -c '
 import json, sys
 try: d = json.load(sys.stdin)
 except Exception: print("waiting"); sys.exit()
-if d.get("tag") != sys.argv[1]: print("waiting"); sys.exit()
+if not isinstance(d, dict) or d.get("tag") != sys.argv[1]: print("waiting"); sys.exit()
 print(d.get("state"), d.get("result", ""), d.get("checks", "")[:120])' "$P$N")
   [ "$line" != "$last" ] && { echo "$(date +%T) $line"; last=$line; }
-  case $line in done*) break ;; esac
+  case $line in "done "*) complete=1; break ;; esac
   sleep 15
 done
+if [ "$complete" != 1 ] || [ "$(date +%s)" -ge "$deadline" ]; then
+  echo "timed out waiting for $P$N build $BUILD" >&2
+  exit 1
+fi
 printf '%s' "$s" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 print(json.dumps(d, ensure_ascii=False, indent=1))
-ok = d.get("result") in ("DEPLOYED", "NOTHING_TO_DO") and (not d.get("e2e_requested") or (d.get("e2e", {}).get("failed") == 0 and d.get("e2e", {}).get("cleanup_ok")))
-sys.exit(0 if ok else 1)'
+tag, build, mode = sys.argv[1:]
+requested = bool(mode)
+light = "light" in mode.split()
+ok = (d.get("tag") == tag and d.get("commit") == build and d.get("state") == "done"
+      and d.get("result") in ("DEPLOYED", "NOTHING_TO_DO")
+      and d.get("e2e_requested") is requested and d.get("e2e_light", False) is light)
+if requested:
+    report = d.get("e2e")
+    ok = (ok and isinstance(report, dict) and not report.get("error")
+          and report.get("light") is light
+          and all(type(report.get(k)) is int for k in ("checks", "failed", "server_errors"))
+          and report["checks"] > 0 and report["failed"] == 0 and report["server_errors"] == 0
+          and report.get("cleanup_ok") is True)
+if not ok:
+    expected = mode.strip() or "no E2E"
+    sys.exit(f"release status does not confirm {tag} build {build} ({expected})")
+' "$P$N" "$BUILD" "$E2E"

@@ -128,27 +128,49 @@ class PushTests(unittest.TestCase):
 
     def test_verify_checks_bytes_and_cors_through_the_public_domain(self):
         files = pm.collect(self.src); manifest = pm.build_manifest(self.src, pm.describe(files))
-        for cors in (True, False):
-            class Public(BaseHTTPRequestHandler):
-                def log_message(self, *a):
-                    pass
+        damaged = 'us-f/v5-a.m4a'
+        timings = {rel for rel in files if rel.endswith('.json')}
+        self.assertEqual(timings, {'us-f/v5-a.json', 'uk-m/v5-a.json', 'words/index.json'})
+        prod, beta = 'https://flowlang.cn', 'https://flow.jasa.hk'
+        for cors, corrupt in (('*', False), ('echo', False), (None, False), (beta, False),
+                              (prod, False), ('https://other.invalid', False), ('*', True)):
+            seen = []
 
-                def do_GET(self):
-                    rel = self.path.split('?')[0][len('/audio/'):]
-                    body = files[rel].read_bytes()
-                    self.send_response(200); self.send_header('Content-Length', str(len(body)))
-                    if cors:
-                        self.send_header('Access-Control-Allow-Origin', '*')
-                    self.end_headers(); self.wfile.write(body)
-            srv = ThreadingHTTPServer(('127.0.0.1', 0), Public); threading.Thread(target=srv.serve_forever, daemon=True).start()
-            try:
-                problems = pm.verify(f'http://127.0.0.1:{srv.server_address[1]}', manifest, sample=7)
-            finally:
-                srv.shutdown(); srv.server_close()
-            if cors:
-                self.assertEqual(problems, [])
-            else:
-                self.assertTrue(problems) and self.assertTrue(all('CORS' in p for p in problems))
+            def public(req, timeout):
+                rel = req.selector.split('?')[0][len('/audio/'):]
+                origin = req.get_header('Origin')
+                seen.append((rel, origin))
+                body = files[rel].read_bytes()
+                if corrupt and rel == damaged:
+                    body = bytes([body[0] ^ 1]) + body[1:]  # same size, different digest
+                response = io.BytesIO(body)
+                allow = origin if cors == 'echo' else cors
+                response.headers = {'Access-Control-Allow-Origin': allow} if allow else {}
+                return response
+
+            with self.subTest(cors=cors, corrupt=corrupt), patch.object(pm.urllib.request, 'urlopen', public):
+                problems = pm.verify('https://media.invalid', manifest, sample=len(files))
+                self.assertCountEqual(seen, [(rel, prod) for rel in files] + [(rel, beta) for rel in timings])
+                if corrupt:
+                    self.assertEqual(problems, [f'{damaged} ({prod}): different bytes'])
+                elif cors in ('*', 'echo'):
+                    self.assertEqual(problems, [])
+                else:
+                    self.assertCountEqual(problems, [
+                        f'{rel}: no CORS for {origin} (set the bucket CORS policy)'
+                        for rel in timings for origin in (prod, beta) if origin != cors
+                    ])
+
+    def test_audio_only_sample_still_probes_a_listed_timing_file(self):
+        files = pm.collect(self.src)
+        manifest = pm.build_manifest(self.src, pm.describe(files))
+        # Force the sampler to miss every JSON even though the manifest has several.
+        with patch.object(pm.random.Random, 'sample', return_value=['us-f/v5-a.m4a']), \
+                patch.object(pm.urllib.request, 'urlopen', side_effect=TimeoutError) as fetch:
+            problems = pm.verify('https://media.invalid', manifest, sample=1)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(all('.json' in error and 'TimeoutError' in error for error in problems))
 
 
 if __name__ == '__main__':

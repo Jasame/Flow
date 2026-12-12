@@ -693,6 +693,30 @@ final class GlanceTests: XCTestCase {
         XCTAssertNil(SharedStore.path(from: SharedStore.link("#/" + String(repeating: "a", count: 300), scheme: "yuliu"), scheme: "yuliu"), "too long")
     }
 
+    @MainActor func testLateWidgetResponsesCannotRestoreThePreviousAccount() async {
+        WidgetsFeed.forget()
+        defer { WidgetsFeed.forget() }
+        var old = ReminderPlan.Input(), current = ReminderPlan.Input()
+        old.due = 17
+        current.due = 2
+        await WidgetsFeed.refresh(counts: {
+            WidgetsFeed.forget()
+            return (old, .fresh)
+        }, fetchHome: { XCTFail("stale counts must not request a home"); return [:] })
+        XCTAssertNil(SharedStore.load())
+        await WidgetsFeed.refresh(counts: { (old, .fresh) }, fetchHome: {
+            WidgetsFeed.forget()
+            await WidgetsFeed.refresh(counts: { (current, .fresh) },
+                                      fetchHome: { ["line": ["en": "Current"]] })
+            return ["line": ["en": "Old"]]
+        })
+        XCTAssertEqual(SharedStore.load()?.due, 2)
+        XCTAssertEqual(SharedStore.load()?.line?.en, "Current")
+        await WidgetsFeed.refresh(counts: { (current, .fresh) },
+                                  fetchHome: { XCTFail("current home should be cached"); return [:] })
+        XCTAssertEqual(SharedStore.load()?.line?.en, "Current")
+    }
+
     @MainActor func testTheCardKeepsAndOnlyShowsWhatIsTheLearners() throws {
         var x = ReminderPlan.Input()
         x.due = 12
@@ -829,6 +853,70 @@ final class WordSearchTests: XCTestCase {
 
 /// 「切换账号」 (account.changed, docs/native-bridge.md §5): nothing of the last account stays on the phone.
 final class AccountChangeTests: XCTestCase {
+    @MainActor func testMicPermissionDoesNotSurviveBackgrounding() async {
+        let recorder = Recorder()
+        let stale = await recorder.start([:]) {
+            recorder.cutNow()
+            return false
+        }
+        XCTAssertEqual(stale["why"] as? String, "cancelled")
+        XCTAssertFalse(recorder.busy)
+        let next = await recorder.start([:]) { false }
+        XCTAssertEqual(next["why"] as? String, "denied")
+    }
+
+    @MainActor func testOldMicPermissionDoesNotSurviveCancellationAndAnotherStart() async {
+        let recorder = Recorder()
+        let stale = await recorder.start([:]) {
+            recorder.cancel()
+            let next = await recorder.start([:]) { false }
+            XCTAssertEqual(next["why"] as? String, "denied")
+            return false
+        }
+        XCTAssertEqual(stale["why"] as? String, "cancelled")
+        let stopped = await recorder.stop()
+        XCTAssertEqual(stopped["why"] as? String, "none")
+    }
+
+    @MainActor func testSecondReminderResponseAfterLogoutIsIgnored() async {
+        let key = "flow.reminders"
+        let saved = UserDefaults.standard.data(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        var logout: (() async -> Void)?
+        let reminders = Reminders(fetch: { path in
+            if path == "/api/next/vocab" { return ["due": 17] }
+            XCTAssertEqual(path, "/api/next/remind")
+            await logout?()
+            return ["hour": 20, "slot": "evening"]
+        })
+        logout = { [weak reminders] in await reminders?.forgetAccount() }
+        await reminders.refresh(force: true)
+        XCTAssertNil(reminders.remind)
+        XCTAssertEqual(reminders.input.due, 0)
+    }
+
+    @MainActor func testReplacementDrainsAnInFlightAddAndSkipsTheRest() async {
+        let queue = ReminderQueue()
+        var events: [String] = []
+        let old = ReminderPlan.Slot(id: "old", date: Date(), title: "", body: "", path: "")
+        let new = ReminderPlan.Slot(id: "new", date: Date(), title: "", body: "", path: "")
+        var replacement: Task<Void, Never>?
+        await queue.replace(allowed: { true }, plan: { _ in [old, old] }, clear: {}, add: { item in
+            if replacement == nil {
+                replacement = Task { @MainActor in
+                    await queue.replace(allowed: { true }, plan: { _ in [new] },
+                                        clear: { events.append("clear") }, add: { events.append($0.id) })
+                }
+                let deadline = ContinuousClock.now + .seconds(3)
+                while !Task.isCancelled && ContinuousClock.now < deadline { await Task.yield() }
+                XCTAssertTrue(Task.isCancelled)
+            }
+            events.append(item.id)
+        })
+        await replacement?.value
+        XCTAssertEqual(events, ["old", "clear", "new"])
+    }
+
     @MainActor func testPlacesKeptGo() {
         let s = ProgressStore()
         s.set("acct-test", i: 3, t: 12)
@@ -955,6 +1043,42 @@ final class WalkShellTests: XCTestCase {
         XCTAssertNil(lessons.local(for: url, now: Date().addingTimeInterval(7200)), "past the site's date it is not played from the phone")
         lessons.sweep(now: Date().addingTimeInterval(7200))
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path), "and it goes")
+    }
+
+    @MainActor func testLateLessonCannotReplaceTheNewAccountsLesson() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let lessons = Lessons(dir: tmp.appendingPathComponent("cache"), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        defer { lessons.clear() }
+        let site = SiteClient(base: AppConfig.site)
+        let a = AppConfig.site.appendingPathComponent("audio/listen/a.mp4")
+        let b = AppConfig.site.appendingPathComponent("audio/listen/b.mp4")
+        let until = Date().addingTimeInterval(600)
+        func response(_ url: URL) throws -> (URL, URLResponse) {
+            let file = tmp.appendingPathComponent(url.lastPathComponent)
+            try Data([1]).write(to: file)
+            return (file, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        for switchAccount in [true, false] {
+            lessons.clear()
+            let old = await lessons.keep(a, until: until, site: site) { _ in
+                if switchAccount { lessons.clear() }
+                let kept = await lessons.keep(b, until: until, site: site) { _ in try response(b) }
+                XCTAssertTrue(kept)
+                return try response(a)
+            }
+            XCTAssertFalse(old)
+            XCTAssertNil(lessons.local(for: a))
+            XCTAssertNotNil(lessons.local(for: b))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: tmp.appendingPathComponent("a.mp4").path))
+        }
+        let afterLogout = await lessons.keep(a, until: until, site: site) { _ in
+            lessons.clear()
+            return try response(a)
+        }
+        XCTAssertFalse(afterLogout)
+        XCTAssertNil(lessons.local(for: a))
     }
 
     @MainActor func testAnotherAccountTakesTheLesson() throws {
