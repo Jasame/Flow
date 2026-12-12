@@ -79,6 +79,7 @@
 .tv-dc{flex:0 0 100%;box-sizing:border-box;height:var(--dk-h,428px);display:flex;flex-direction:column;padding:20px 20px 18px;border-radius:22px;background:var(--paper);overflow:hidden;scroll-snap-align:center;scroll-snap-stop:always;transform-origin:center}
 .tv-dc.today-plan{display:flex;gap:0}
 .tv-scroll{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow-y:auto}  /* 计划卡: everything above its button, which never leaves the card */
+.tv-scroll>.tv-summary,.tv-scroll>.tv-items{flex:none}
 .tv-scroll .tv-st{flex:none;overflow:visible}
 .tv-lb{margin:0;font:400 var(--t-sub)/1.4 var(--sans);color:var(--muted)}
 .tv-big{margin:6px 0 0;font:600 calc(24px*var(--tz))/1.3 var(--sans);color:var(--ink)}
@@ -109,9 +110,12 @@
 .tv-ai{margin:0;text-align:center}
 .tv-three{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);gap:8px}  /* 听一遍 the widest; 跟读 and 收藏 as online */
 .tv-three .tv-act{margin:0}
-.tv-dc.tv-line{overflow-y:auto}  /* 跟读 opens its recorder inside the card: the card scrolls, nothing is cut off */
+/* A short deck must still let the learner reach every action and the recording panel.
+   The plan keeps its own scroll areas so the primary action stays in place. */
+.tv-dc:not(.tv-plan){overflow-y:auto;overscroll-behavior-y:contain;overflow-wrap:anywhere}
+.tv-dc.tv-week{margin-bottom:0}
 .tv-foot .lc-sh{margin-bottom:4px}
-.tv-rows{margin-top:10px;min-height:0;overflow:auto}
+.tv-rows{margin-top:10px;min-height:52px;overflow:auto}
 .tv-en{margin:14px 0 0;font-family:var(--serif);font-size:calc(17px*var(--tz));line-height:1.6;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 /* a long press opens 调整顺序: not the link menu, not a text selection (the finger is still down when it opens) */
 .tv-dc,.tv-grid,.tv-edit-head,.tv-edit-hint{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -163,3 +167,22 @@
 /* 小彩蛋 (14-today-egg.js): drawn over everything, never in the way of a tap; the greeting is held, never selected */
 .egg-layer{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:9999;pointer-events:none}
 .greet-row .greet{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+
+/* Keep the time visible next to imported titles, even on the narrow side of a split view. */
+.tv-plan .tv-step .t{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.4;overflow-wrap:anywhere}
+.tv-plan .tv-step{padding-block:4px}
+@media (min-width:560px) and (max-width:959px) and (max-height:500px){
+  /* On a sideways phone, give the steps the entire height beside the plan summary. */
+  .tv-dc.tv-plan{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:minmax(0,1fr) auto;column-gap:16px;padding:10px 14px}
+  .tv-plan .tv-scroll{display:contents}
+  .tv-plan .tv-summary{grid-area:1/1;overflow:auto;min-height:0;overscroll-behavior-y:contain}
+  .tv-plan .tv-items{grid-area:1/2/3/3;overflow:auto;min-height:0;overscroll-behavior-y:contain}
+  .tv-plan .tv-items .tv-st,.tv-plan .tv-steps{margin:0}
+  .tv-dc.tv-plan .tv-btn{grid-area:2/1;min-width:0;min-height:44px;margin-top:6px;white-space:normal}
+  .tv-plan .tv-step{gap:6px}
+}
+@media (min-width:560px) and (max-width:959px) and (max-height:350px){
+  .tv-plan .tv-summary .tv-big{font-size:var(--t-body);margin:0}
+  .tv-plan .tv-summary .tv-sub{margin:0}
+  .tv-dc.tv-plan{padding-block:6px}
+}

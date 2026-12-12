@@ -323,7 +323,7 @@
   body.wide-me .me-head .avatar{float:left;margin:0 12px 8px 0}
   body.wide-me .me-head .t{display:block}
   body.wide-me .me-head .sw-nameline{min-height:48px;align-items:center}
-  body.wide-me .me-head .me-line{display:block;clear:left}
+  body.wide-me .me-head .me-line{display:block;clear:left;text-wrap:balance;overflow-wrap:anywhere}
   body.wide-me .me-cols>.me-pane{top:calc(var(--bar-h,68px) + 12px);max-height:calc(100vh - var(--bar-h,68px) - 28px - var(--sab));max-height:calc(100dvh - var(--bar-h,68px) - 28px - var(--sab))}
   /* 练习: every row has its second line (a number the page has, or what the row is for) */
   body.wide-practice .pc-sub.tb-only{display:block}
