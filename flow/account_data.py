@@ -17,7 +17,7 @@
     python3 account_data.py orphans            # how many rows in each table name an account that no longer exists
     python3 account_data.py orphans --apply    # delete them (the 正式版's database: A1, with the owner's OK)
 """
-import csv, datetime, html, io, json, shutil, sqlite3, time
+import csv, datetime, html, io, json, sqlite3, time
 from urllib.parse import quote
 
 CN = datetime.timezone(datetime.timedelta(hours=8))
@@ -402,6 +402,8 @@ def forget(c, uid, data_dir=None, *, pause=None):
                 c.rollback()
                 return 0
         shots = [r[0] for r in c.execute('SELECT id FROM feedback WHERE user_id=?', (uid,))] if 'feedback' in _tables(c) else []
+        if shots:
+            c.executemany('INSERT INTO feedback_cleanup(id) VALUES(?)', [(rid,) for rid in shots])
         c.execute('PRAGMA defer_foreign_keys=ON')  # the order of the deletes does not matter: checked at the commit
         n = 0
         for t in _tables(c):
@@ -428,10 +430,7 @@ def forget(c, uid, data_dir=None, *, pause=None):
     __import__('tts_service').forget(uid)  # the voice of the learner's own articles (data/tts-own/<id>)
     __import__('listen_mix').forget(uid)  # 随身听 lessons made for the learner (data/listen/<id>)
     if shots:
-        import feedback_service
-        base = feedback_service.folder() if data_dir is None else data_dir / 'feedback'
-        for rid in shots:
-            shutil.rmtree(base / str(rid), ignore_errors=True)
+        __import__('feedback_service').cleanup(c, data_dir, shots)
     return n
 
 

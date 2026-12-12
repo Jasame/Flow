@@ -247,6 +247,7 @@ def purge_paused(c, now=None, data_dir=None):
       their copy within their 14 days. One log line each (account-purge), with the account's number only.
     Returns how many were deleted."""
     now = time.time() if now is None else now
+    __import__('feedback_service').cleanup(c, data_dir)
     due = paused_due(c, now)
     if not due:
         return 0

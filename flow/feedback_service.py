@@ -12,7 +12,7 @@ Anyone may send one, signed in or not (a teacher trying the site inside WeChat o
 Reports are read and marked handled in the operator console (flow_admin, administrators only). It is one-way: the
 learner sees 「已收到」 and nothing is sent back.
 """
-import base64, binascii, json, os, re, time
+import base64, binascii, json, os, re, shutil, time
 from pathlib import Path
 
 KINDS = {'display': '页面显示不对', 'broken': '功能用不了', 'content': '内容有错', 'idea': '建议', 'other': '其他'}
@@ -48,6 +48,29 @@ def schema(c):
     if 'ai_ok' not in [r[1] for r in c.execute('PRAGMA table_info(feedback)')]:
         c.execute('ALTER TABLE feedback ADD COLUMN ai_ok REAL')
     c.execute('CREATE TABLE IF NOT EXISTS feedback_limits(key TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(key, day))')
+    # A pending directory must not be reused if SQLite recycles the last report id.
+    c.execute('CREATE TABLE IF NOT EXISTS feedback_cleanup(id INTEGER PRIMARY KEY)')
+
+
+def cleanup(c, data_dir=None, ids=None):
+    """Retry committed deletions, including after a restart. Serialize with uploads."""
+    if ids is None:
+        ids = [r[0] for r in c.execute('SELECT id FROM feedback_cleanup')]
+    if not ids:
+        return
+    base = folder() if data_dir is None else data_dir / 'feedback'
+    for rid in ids:
+        with c:
+            c.execute('BEGIN IMMEDIATE')
+            if not c.execute('SELECT 1 FROM feedback_cleanup WHERE id=?', (rid,)).fetchone():
+                continue
+            try:
+                shutil.rmtree(base / str(rid))
+            except FileNotFoundError:
+                pass
+            except OSError:
+                continue  # retain the queued id for the next maintenance pass
+            c.execute('DELETE FROM feedback_cleanup WHERE id=?', (rid,))
 
 
 def _day(now):
@@ -128,6 +151,7 @@ def submit(c, data, address, user_id=None, now=None):
     if page and not page.startswith(('#/', '/')):
         page = ''
     day = _day(now)
+    base = folder() if images else None
     c.execute('BEGIN IMMEDIATE')
     c.execute('DELETE FROM feedback_limits WHERE day<?', (_day(now - 2 * 86400),))
     if c.execute('SELECT COUNT(*) FROM feedback WHERE day=?', (day,)).fetchone()[0] >= DAILY_TOTAL:
@@ -149,22 +173,36 @@ def submit(c, data, address, user_id=None, now=None):
     band = c.execute('SELECT age_band FROM users WHERE id=?', (user_id,)).fetchone() if user_id else None
     ai_ok = now if (data.get('ai_ok') is True and band and band[0] in ('14-17', '18+')
                     and os.getenv('FLOW_CHANNEL', '').strip().lower() == 'beta') else None
-    rid = c.execute('INSERT INTO feedback(created, day, user_id, kind, text, contact, page, release, device, ai_ok) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                    (now, day, user_id, kind, text, _text(data.get('contact'), 100), page, _release(),
-                     json.dumps(_device(data.get('device')), ensure_ascii=False), ai_ok)).lastrowid
-    c.commit()
+    if user_id and not band:  # account deletion committed while this request was in flight
+        c.rollback()
+        return {'error': '账号不存在'}, 409
+    rid = c.execute('SELECT MAX(COALESCE((SELECT MAX(id) FROM feedback),0), '
+                    'COALESCE((SELECT MAX(id) FROM feedback_cleanup),0)) + 1').fetchone()[0]
+    c.execute('INSERT INTO feedback(id, created, day, user_id, kind, text, contact, page, release, device, ai_ok) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+              (rid, now, day, user_id, kind, text, _text(data.get('contact'), 100), page, _release(),
+               json.dumps(_device(data.get('device')), ensure_ascii=False), ai_ok))
+    # Decode before taking the lock. Keep it until the bounded writes and manifest commit
+    # so a deletion sees either the entire report or no report at all.
     names = []
-    if images:
-        d = folder() / str(rid)
-        try:
-            d.mkdir(parents=True, exist_ok=True)
-            for k, (blob, ext) in enumerate(images, 1):
-                (d / f'{k}.{ext}').write_bytes(blob)
-                names.append(f'{k}.{ext}')
-        except OSError:
-            pass  # the words still count; the console shows how many screenshots arrived
-        c.execute('UPDATE feedback SET images=? WHERE id=?', (json.dumps(names), rid))
+    created = False
+    try:
+        if images:
+            d = base / str(rid)
+            try:
+                d.mkdir(parents=True)
+                created = True
+                for k, (blob, ext) in enumerate(images, 1):
+                    (d / f'{k}.{ext}').write_bytes(blob)
+                    names.append(f'{k}.{ext}')
+            except OSError:
+                pass  # the words still count; only advertise successfully saved files
+            c.execute('UPDATE feedback SET images=? WHERE id=?', (json.dumps(names), rid))
         c.commit()
+    except Exception:
+        if created:
+            shutil.rmtree(d, ignore_errors=True)
+        c.rollback()
+        raise
     return {'ok': True, 'id': rid, 'images': len(names)}, 200
 
 
@@ -187,10 +225,13 @@ def listing(c, status='new', page=1, per_page=20):
     return {'items': items, 'counts': counts, 'page': page, 'pages': max(1, -(-total // per_page))}
 
 
-def image(rid, name):
+def image(c, rid, name):
     """(bytes, mime) of one screenshot, or None. The name must be one this module wrote (1.jpg … 3.png)."""
     m = re.fullmatch(r'([1-3])\.(jpg|png)', name or '')
     if not m or not str(rid).isdigit():
+        return None
+    row = c.execute('SELECT images FROM feedback WHERE id=?', (rid,)).fetchone()
+    if not row or name not in json.loads(row[0]):
         return None
     f = folder() / str(int(rid)) / name
     try:

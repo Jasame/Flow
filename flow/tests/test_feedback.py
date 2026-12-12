@@ -65,6 +65,47 @@ class Servers(unittest.TestCase):
 
 
 class SendingTests(Servers):
+    def test_deletion_before_upload_commits_rejects_the_stale_account(self):
+        import account_data
+        with app.db() as c:
+            uid = c.execute("INSERT INTO users(username,password) VALUES('gone','unused')").lastrowid
+            c.commit()
+
+            def delete_first():
+                with app.db() as other:
+                    account_data.forget(other, uid, self.data)
+                return self.data / 'feedback'
+
+            with patch.object(fb, 'folder', side_effect=delete_first):
+                _, status = fb.submit(c, {'text': 'feedback', 'images': [url(JPEG)]}, '', uid)
+            self.assertEqual(status, 409)
+            self.assertFalse(c.in_transaction)
+            self.assertFalse(self.rows())
+            self.assertFalse((self.data / 'feedback').exists())
+
+    def test_cleanup_retries_after_delete_and_does_not_reuse_pending_directory(self):
+        import account_data, privacy_service
+        with app.db() as c:
+            uid = c.execute("INSERT INTO users(username,password) VALUES('gone','unused')").lastrowid
+            c.commit()
+            report = {'text': 'feedback', 'images': [url(JPEG)]}
+            rid = fb.submit(c, report, '', uid)[0]['id']
+            old = self.data / 'feedback' / str(rid)
+            # Even a report with an incomplete manifest owns its whole directory.
+            c.execute("UPDATE feedback SET images='[]' WHERE id=?", (rid,))
+            c.commit()
+            with patch.object(fb, 'shutil') as files:
+                files.rmtree.side_effect = PermissionError
+                account_data.forget(c, uid, self.data)
+            self.assertTrue(old.exists())
+            self.assertIsNone(fb.image(c, rid, '1.jpg'))
+            new = fb.submit(c, report, 'guest')[0]['id']
+            self.assertNotEqual(new, rid)
+            privacy_service.purge_paused(c, data_dir=self.data)
+            self.assertFalse(old.exists())
+            self.assertIsNone(c.execute('SELECT id FROM feedback_cleanup').fetchone())
+            self.assertEqual(fb.image(c, new, '1.jpg')[0], JPEG)
+
     def test_a_guest_reports_with_screenshots_and_nothing_points_back(self):
         st, body, _ = self.report(images=[url(JPEG), url(PNG, 'png')], contact='teacher@example.com')
         self.assertEqual((st, body['ok'], body['images']), (200, True, 2))
