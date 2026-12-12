@@ -98,19 +98,24 @@
     offDownloads.set(key, abort);
     b.offCheck = null;
     offState(b, 'busy');
+    let attempted = false;
     try {
       // Recheck on activation: playback or an earlier prefetch may already have filled a gap.
       const missing = await offMissing(urls);
-      if (abort.signal.aborted || !b.isConnected || owner !== snapOwner() || sw !== offController() ||
+      // Changing steps replaces the header, even when the same article stays open.
+      const current = b.isConnected ? b : document.getElementById('keepOff');
+      if (abort.signal.aborted || !current || current.offKey !== key || owner !== snapOwner() || sw !== offController() ||
           navigator.onLine === false || urls[0] !== offAudioUrls(id, OFF.get(id))[0]) return;
       // Even older workers store full GETs before replying. Never infer readiness from the response.
-      await offBounded(Promise.allSettled(missing.map(url => fetch(url, { signal: abort.signal }))), 30000);
+      attempted = missing.length > 0;
+      const options = { signal: abort.signal, headers: { 'X-Flow-Offline': 'retry' } };
+      await offBounded(Promise.allSettled(missing.map(url => fetch(url, options))), 30000);
     } catch (e) { /* timeout or storage failure: recheck below */ }
     finally {
       const abortReasonOffline = abort.signal.aborted;
       abort.abort();
       offDownloads.delete(key);
-      await refreshOffChip(abortReasonOffline ? undefined : key);
+      await refreshOffChip(attempted && !abortReasonOffline ? key : undefined);
     }
   }
   async function keepOffline(id, quiet) {

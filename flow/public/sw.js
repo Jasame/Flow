@@ -39,7 +39,18 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (url.pathname.startsWith('/audio/listen/')) return;  // a learner's own lesson: not kept with the shared audio
-  if (url.pathname.startsWith('/audio/')) { e.respondWith(audio(req, url)); return; }
+  if (url.pathname.startsWith('/audio/')) {
+    const response = audio(req, url);
+    e.respondWith(response);
+    // Switching languages reloads the page. Notify the replacement client, without sending article data.
+    if (req.headers.get('X-Flow-Offline') === 'retry') {
+      e.waitUntil(response.then(async () => {
+        const pages = await self.clients.matchAll({ type: 'window' });
+        for (const page of pages) page.postMessage({ type: 'offline-prefetched' });
+      }).catch(() => {}));
+    }
+    return;
+  }
   if (/^\/img\/words(-anim)?\//.test(url.pathname) && url.searchParams.get('v')) { e.respondWith(wordImg(req)); return; }
   if (req.mode === 'navigate') {
     if (url.pathname !== '/' || url.search) return;  // old links with a query string and other pages stay network-only

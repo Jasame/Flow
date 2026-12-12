@@ -130,3 +130,16 @@ test('a delayed miss from an earlier voice cannot replace the current result', a
   await earlier;
   assert.match(chip.textContent, /已存（原文常速）/);
 });
+
+test('switching steps during a retry continues on the replacement header for this article', async () => {
+  const { e, chip, requests } = retryFixture();
+  await chip.refreshOffline();
+  const job = e.retryOffAudio('a', chip);
+  chip.isConnected = false;
+  const next = { isConnected: true, refreshOffline: key => e.offAudioStatus('a', next, key) };
+  e.document.getElementById = () => next;
+  await next.refreshOffline();
+  await job;
+  assert.deepEqual(requests.sort(), [...e.offAudioUrls('a', e.m)].sort());
+  assert.match(next.textContent, /已存（原文常速）/);
+});
