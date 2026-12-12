@@ -12,6 +12,25 @@
   const draftHash = s => { let h = 5381; for (const ch of String(s)) h = (h * 33 + ch.charCodeAt(0)) >>> 0; return h.toString(36); };  // a key for a long question
   const draftNotes = k => document.querySelectorAll(`.draft-note[data-for="${CSS.escape(k)}"]`);
   function draftDone(k) { save(draftSlot(k), null); draftNotes(k).forEach(n => n.remove()); }
+  // Capture the exact saved version. The caller owns page lifetime (a timer can outlive its field).
+  function submittedDraft(t) {
+    const key = t.dataset.draft, owner = snapOwner(), sent = t.value, slot = localKey(draftSlot(key));
+    let snapshot;
+    try { snapshot = localStorage.getItem(slot); } catch (e) { /* storage unavailable */ }
+    return function clearSent() {
+      if (!snapshot || owner !== snapOwner() || t.value !== sent) return false;
+      try {
+        const d = JSON.parse(snapshot);
+        if (!d || d.who !== owner || d.v !== sent || localStorage.getItem(slot) !== snapshot) return false;
+        localStorage.removeItem(slot);
+        // load() also returns null on a read error, which cannot confirm deletion.
+        if (localStorage.getItem(slot) !== null) return false;
+      } catch (e) { return false; }
+      snapshot = null;
+      draftNotes(key).forEach(n => n.remove());
+      return true;
+    };
+  }
   function draftClearAll() {
     try { Object.keys(localStorage).filter(k => k.startsWith('flow-next-draft-') || k.startsWith('flow-next-essay-')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
   }

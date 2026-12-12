@@ -1,0 +1,297 @@
+"""Journey regressions with in-memory source, synthetic accounts and intercepted requests only."""
+import unittest
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright, expect
+from quiet import silent
+
+
+PUBLIC = Path(__file__).resolve().parents[1] / 'flow/public'
+SRC = PUBLIC / 'src/next'
+HTML = (PUBLIC / 'next.html').read_text()
+CSS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.css')))
+JS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')) if f.name != '99-boot.js') + """
+S.user={id:7,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user}};
+window.captureDraft = submittedDraft;
+window.changeOwner = () => {S.user={...S.user,id:8}};
+DATA.ok(); SPLASH.done(); route();
+})();"""
+CARD = dict(id=1, kind='word', text='first', meaning='第一', state='new', examples=[dict(text='First example.')])
+CARDS = [CARD, dict(CARD, id=2, text='second')]
+DATA = {
+    '/api/next/vocab': dict(total=2, due=0, new=1, forecast=[1], calendar=[], done_today=0, learning=1, mastered=0),
+    '/api/next/cards': dict(items=CARDS, total=2, per=20),
+    '/api/next/import': dict(items=[], max=20),
+    '/api/next/meta': dict(themes=[dict(id='a', label='新闻')]),
+}
+ANSWER = dict(added=1, skipped=0, id='article', level='B2')
+
+
+class Journey(unittest.TestCase):
+    def setUp(self):
+        self.pending = []
+        self.errors = []
+        self.context = self.browser.new_context(viewport={'width': 360, 'height': 640}, has_touch=True,
+                                                service_workers='block', reduced_motion='reduce')
+        self.addCleanup(self.context.close)
+        self.context.route('**/*', self.respond)
+        self.page = self.context.new_page()
+        self.page.set_default_timeout(3000)
+        self.page.on('pageerror', lambda e: self.errors.append(str(e)))
+
+    def respond(self, route):
+        req = route.request
+        u = urlsplit(req.url)
+        if u.path == '/':
+            return route.fulfill(content_type='text/html', body=HTML)
+        if u.path == '/next.js':
+            return route.fulfill(content_type='application/javascript', body=JS)
+        if u.path == '/next.css':
+            return route.fulfill(content_type='text/css', body=CSS)
+        if req.method == 'POST' and u.path in ('/api/next/import', '/api/next/vocab/import', '/api/next/vocab/known'):
+            self.pending.append(route)
+            return
+        if u.path == '/api/next/vocab/card':
+            if u.query == 'id=1':
+                self.pending.append(route)
+                return
+            return route.fulfill(json=dict(card=CARDS[1], history=[]))
+        if u.path in DATA:
+            return route.fulfill(json=DATA[u.path])
+        return route.abort()
+
+    def open(self, name):
+        self.page.goto('https://flow.invalid/#/' + name)
+
+    def send(self, words):
+        self.open('cards' if words else 'import')
+        if words:
+            self.page.click('#imp')
+        self.key = 'flow-next-draft-box-' + ('words-import' if words else 'import')
+        self.field = self.page.locator('#impText' if words else '#impF textarea')
+        self.go = self.page.locator('#impGo' if words else '#impF [type=submit]')
+        self.field.fill('book' if words else 'A sample article. ' * 20)
+        self.go.click()
+        self.go.evaluate('b=>b.click()')
+        self.page.wait_for_timeout(80)
+        self.assertEqual(len(self.pending), 1)
+        self.assertTrue(self.go.is_disabled())
+
+    def finish(self, failure=False):
+        request = self.pending.pop(0)
+        if failure:
+            request.abort()
+        else:
+            request.fulfill(json=ANSWER)
+        self.page.wait_for_timeout(160)
+        self.assertEqual(self.errors, [])
+
+    def draft(self):
+        return self.page.evaluate('key=>JSON.parse(localStorage.getItem(key))?.v', self.key)
+
+    def edited(self, words):
+        self.send(words)
+        new = 'book\nhouse' if words else 'Another article. ' * 20
+        self.field.fill(new)
+        self.finish()
+        self.assertEqual(self.draft(), new)
+        self.assertEqual(self.field.input_value(), new)
+        self.assertTrue(self.go.is_enabled())
+
+    def test_clear_sent(self):
+        self.open('import')
+        field = self.page.locator('#impF textarea')
+        field.fill('timer')
+        result = field.evaluate("""t => {
+          const key = 'flow-next-draft-box-import', clear = captureDraft(t);
+          const saved = localStorage.getItem(key), remove = Storage.prototype.removeItem, read = Storage.prototype.getItem;
+          const results = [];
+          Storage.prototype.removeItem = () => {};
+          results.push(clear());
+          Storage.prototype.removeItem = () => { throw Error('denied') };
+          results.push(clear());
+          Storage.prototype.removeItem = remove;
+          let reads = 0;
+          Storage.prototype.getItem = function(k) {
+            if (++reads === 2) throw Error('readback denied');
+            return read.call(this, k);
+          };
+          results.push(clear());
+          Storage.prototype.getItem = read;
+          localStorage.setItem(key, saved);
+          const newer = JSON.parse(saved); newer.at++;
+          localStorage.setItem(key, JSON.stringify(newer));
+          results.push(clear());
+          const current = captureDraft(t);
+          t.remove();
+          results.push(current(), current(), localStorage.getItem(key));
+          return results;
+        }""")
+        self.assertEqual(result, [False, False, False, False, True, False, None])
+
+    def test_english_retry(self):
+        self.page.add_init_script("localStorage.setItem('flow-lang', JSON.stringify('en'))")
+        self.page.route('https://flow.invalid/', lambda r: r.fulfill(
+            content_type='text/html', body=HTML.replace('__ENGLISH_UI__', 'on')))
+        self.send(False)
+        self.finish(True)
+        self.assertIn('Reconnect and retry', self.page.inner_text('#impF [role=alert]'))
+        self.assertIn('requires a connection', self.page.inner_text('#impBalance'))
+
+    def test_new_words(self):
+        self.edited(True)
+
+    def test_new_article(self):
+        self.edited(False)
+
+    def test_changed_title_and_theme(self):
+        self.send(False)
+        self.page.fill('[name=title]', 'Revised')
+        self.page.select_option('select', 'a')
+        self.finish()
+        self.assertTrue(self.draft())
+        self.assertEqual(self.page.input_value('[name=title]'), 'Revised')
+        self.assertEqual(self.page.input_value('select'), 'a')
+
+    def test_retry_words(self):
+        self.send(True)
+        self.finish(True)
+        self.assertTrue(self.go.is_enabled())
+        self.assertEqual(self.draft(), 'book')
+        self.go.press('Enter')
+        self.page.wait_for_timeout(80)
+        self.finish()
+        self.assertIsNone(self.draft())
+        self.assertTrue(self.page.locator('#sheet').is_hidden())
+
+    def test_reopen_words(self):
+        self.send(True)
+        self.page.keyboard.press('Escape')
+        self.page.click('#imp')
+        self.field.fill('another')
+        self.finish()
+        self.assertEqual(self.draft(), 'another')
+        self.assertTrue(self.go.is_visible())
+
+    def test_other_tab(self):
+        self.send(False)
+        tab = self.context.new_page()
+        tab.goto(self.page.url)
+        tab.fill('#impF textarea', 'More words. ' * 22)
+        self.finish()
+        self.assertEqual(self.draft(), 'More words. ' * 22)
+
+    def test_account(self):
+        self.send(True)
+        self.page.evaluate('changeOwner()')
+        self.field.fill('second account')
+        self.finish()
+        self.assertEqual(self.draft(), 'second account')
+
+    def test_article_retry(self):
+        self.send(False)
+        self.finish(True)
+        self.assertTrue(self.go.is_enabled())
+        self.assertTrue(self.draft())
+        self.assertNotIn('仍可保存', self.page.inner_text('#impBalance'))
+        self.assertIn('重试', self.page.inner_text('#impF [role=alert]'))
+        self.go.click()
+        self.page.wait_for_timeout(80)
+        self.finish()
+        self.assertIsNone(self.draft())
+        self.assertIn('#/m/article/read', self.page.url)
+
+    def test_long_word(self):
+        self.open('cards')
+        self.page.click('[data-card="1"]')
+        self.page.wait_for_selector('#sheet .loading')
+        long = dict(CARD, text='internationalization', phonetic='/ˌɪntəˌnæʃənəlaɪˈzeɪʃən/')
+        self.pending.pop().fulfill(json=dict(card=long, history=[]))
+        self.page.wait_for_selector('#sheetTitle')
+        for width in (320, 360, 390):
+            self.page.set_viewport_size(dict(width=width, height=640))
+            self.assertTrue(self.page.eval_on_selector('#sheetCard', 'x=>x.scrollWidth <= x.clientWidth'), width)
+            self.assertTrue(self.page.eval_on_selector('#sheetTitle', 'x=>x.getBoundingClientRect().right <= innerWidth'))
+
+    def test_article_return(self):
+        self.send(False)
+        self.page.evaluate("location.hash='#/cards'")
+        self.page.wait_for_selector('#imp')
+        self.page.evaluate("location.hash='#/import'")
+        self.field.fill('Next draft')
+        self.finish()
+        self.assertEqual(self.draft(), 'Next draft')
+        self.assertTrue(self.go.is_enabled())
+
+    def test_detail_account(self):
+        self.open('cards')
+        self.page.click('[data-card="1"]')
+        self.page.wait_for_selector('#sheet .loading')
+        self.page.evaluate('changeOwner()')
+        self.pending.pop().fulfill(json=dict(card=CARD, history=[]))
+        self.page.wait_for_timeout(160)
+        self.assertFalse(self.page.locator('#sheetTitle').count())
+
+    def test_tablet_account(self):
+        self.page.set_viewport_size(dict(width=1024, height=768))
+        self.open('cards')
+        self.page.click('[data-card="1"]')
+        self.page.wait_for_selector('#wdPane .loading')
+        self.page.evaluate('changeOwner()')
+        self.pending.pop().fulfill(json=dict(card=CARD, history=[]))
+        self.page.wait_for_timeout(160)
+        self.assertFalse(self.page.locator('#sheetTitle').count())
+
+    def test_late_known_cannot_close_new_sheet(self):
+        self.open('cards')
+        self.page.click('[data-card="2"]')
+        self.page.click('#known')
+        self.page.keyboard.press('Escape')
+        self.page.click('#imp')
+        self.finish()
+        self.assertTrue(self.page.locator('#impGo').is_visible())
+
+    def test_failure_without_storage(self):
+        self.page.add_init_script("Storage.prototype.setItem=()=>{throw new Error('full')}")
+        self.send(True)
+        self.finish(True)
+        self.assertIsNone(self.draft())
+        self.assertTrue(self.go.is_enabled())
+        self.assertEqual(self.field.input_value(), 'book')
+        self.assertIn('重试', self.page.inner_text('#sheet [role=alert]'))
+
+    def test_other_account_article(self):
+        self.send(False)
+        self.page.evaluate('changeOwner()')
+        self.field.fill('other user')
+        self.finish()
+        self.assertEqual(self.draft(), 'other user')
+        self.assertIn('#/import', self.page.url)
+
+    def overdue(self, failure):
+        self.open('cards')
+        self.page.click('[data-card="1"]')
+        self.page.wait_for_selector('#sheet .loading')
+        self.page.keyboard.press('Escape')
+        self.page.click('[data-card="2"]')
+        expect(self.page.locator('#sheetTitle')).to_have_text('second')
+        if failure:
+            self.finish(True)
+        else:
+            self.pending.pop().fulfill(json=dict(card=CARD, history=[]))
+            self.page.wait_for_timeout(160)
+        self.assertEqual(self.page.locator('#sheetTitle').all_text_contents(), ['second'])
+
+    def test_old_card_success(self):
+        self.overdue(False)
+
+    def test_old_card_failure(self):
+        self.overdue(True)
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        silent(pw)
+        Journey.browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
+        unittest.main()

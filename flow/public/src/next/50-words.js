@@ -439,13 +439,14 @@
     pane.innerHTML = '<p class="loading"><span class="spin"></span></p>';
     if (!side) window.scrollTo(0, 0);
     const tok = wordPane.tok = {};
+    const current = wordDetailCurrent(pane);
     const top = `<button class="link wd-back" type="button" id="wdBack"><span aria-hidden="true">‹ </span>${side ? '单词概览' : '单词'}</button>`;
     let d; try { d = await api('/api/next/vocab/card?id=' + id); } catch (e) {
-      if (wordPane.tok !== tok) return;
+      if (wordPane.tok !== tok || !current()) return;
       pane.innerHTML = `<div class="wd-top">${top}</div><p class="err">${esc(e.message)}</p>`;  // a way back while the page is hidden
       pane.querySelector('#wdBack').onclick = () => wordPaneShut(); return;
     }
-    if (wordPane.tok !== tok || !document.contains(pane)) return;  // another word, or another page, since
+    if (wordPane.tok !== tok || !current()) return;  // another word, or another page, since
     const rows = wordRows(), k = rows.findIndex(b => +b.dataset.card === id), prev = rows[k - 1], next = rows[k + 1];
     const name = b => esc((b.querySelector('.x') || b).textContent.trim());
     const foot = side ? '' : `<nav class="wd-nav" aria-label="换词">${prev ? `<button class="link" type="button" data-wgo="${prev.dataset.card}">‹ ${name(prev)}</button>` : '<span></span>'}
@@ -523,7 +524,7 @@
       ${e.pack ? `<a class="tiny muted link" href="#/m/${encodeURIComponent(e.pack)}/read">${e.mine ? esc(e.title) : '出自《' + esc(e.title) + '》'}${e.audio ? ' · 原文录音' : ''}</a>` : e.ai ? aiTag() : `<span class="tiny muted">${esc(e.title)}</span>`}</div></div>`).join('')}</div>` : '';
   }
   function wordHead(word, phonetic) {
-    return `<div class="wd-head"><div class="word tapsay" id="sheetTitle">${esc(word)}</div><div class="ph">${esc(phonetic || '')}<button class="icon-btn say-btn" id="sayW" type="button" aria-label="播放读音（AI 朗读）">${ICON.speak}</button></div>${aiVoiceNote('读音由 AI 合成')}</div>`;
+    return `<div class="wd-head" style="overflow-wrap:anywhere"><div class="word tapsay" id="sheetTitle">${esc(word)}</div><div class="ph">${esc(phonetic || '')}<button class="icon-btn say-btn" id="sayW" type="button" aria-label="播放读音（AI 朗读）">${ICON.speak}</button></div>${aiVoiceNote('读音由 AI 合成')}</div>`;
   }
   // 词根 · 搭配 · 反义词 (B7's checked word-extras, c.more, the 内测版; A0 12-09): B7's roots take the place of the
   // dictionary's (rootsHTML) where a word has them — its pieces, and with full the line on how they make the word and
@@ -796,9 +797,18 @@
   }
   // One word's card: in a sheet (phones, computers), or in the pane beside the list (a tablet, 单词: wordPane). paint(html,
   // bind) draws it where it goes; shut() leaves it (the sheet closes, the pane goes back to the list).
+  function wordDetailCurrent(node) {
+    const owner = snapOwner(), page = routeTurn, hash = location.hash;
+    return () => node.isConnected && owner === snapOwner() && page === routeTurn && hash === location.hash;
+  }
   async function cardSheet(id, after) {
     openSheet(`<p class="loading"><span class="spin"></span></p>`);
-    let d; try { d = await api('/api/next/vocab/card?id=' + id); } catch (e) { openSheet(`<p class="err">${esc(e.message)}</p>`); return; }
+    // The sheet container is shared; only this loading node belongs to this request.
+    const current = wordDetailCurrent(sheetCard.querySelector('.loading'));
+    let d;
+    try { d = await api('/api/next/vocab/card?id=' + id); }
+    catch (e) { if (current()) openSheet(`<p class="err">${esc(e.message)}</p>`); return; }
+    if (!current()) return;
     cardBody(d, after, (html, bind) => openSheet(html, bind), closeSheet, () => cardSheet(id, after));
   }
   function cardBody(d, after, paint, shut, again, pane) {
@@ -836,37 +846,75 @@
       const fl = card.querySelector('.from-line'); if (fl && !pane) fl.addEventListener('click', () => closeSheet());  // the record opens on the page, not under the sheet
       bindExamples(card, c);
       bindExtras(card, c); bindPic(card, c); bindMeanBad(card);
+      const slot = card.querySelector('#exSlot'), current = wordDetailCurrent(slot);
       const pb = card.querySelector('#picBack'); if (pb) pb.onclick = async () => {  // 放回: the picture again, the card drawn again
         pb.disabled = true;
-        try { await api('/api/next/vocab/image-unflag', { w: d.image_marked.w }); toast('已放回'); again(); } catch (e) { toast(e.message); pb.disabled = false; }
+        try { await api('/api/next/vocab/image-unflag', { w: d.image_marked.w }); if (current()) { toast('已放回'); again(); } } catch (e) { if (current()) toast(e.message); pb.disabled = false; }
       };
       card.querySelectorAll('[data-xback]').forEach(b => { b.onclick = async () => {  // 放回: shown again, the card drawn again
         b.disabled = true;
-        try { await api('/api/next/vocab/extra-unflag', { id: +b.dataset.xback }); toast('已放回'); again(); } catch (e) { toast(e.message); b.disabled = false; }
+        try { await api('/api/next/vocab/extra-unflag', { id: +b.dataset.xback }); if (current()) { toast('已放回'); again(); } } catch (e) { if (current()) toast(e.message); b.disabled = false; }
       }; });
       if (c.kind === 'word' && S.user && !(c.examples || []).length) {
         api('/api/next/vocab/examples', { words: [c.text.toLowerCase()], request_id: rid('ve') }).then(r => {
-          const ex = (r.examples || {})[c.text.toLowerCase()], slot = card.querySelector('#exSlot');
-          if (!slot || !document.contains(slot)) return;
+          if (!current()) return;
+          const ex = (r.examples || {})[c.text.toLowerCase()];
           if (ex && ex.length) c.examples = ex;
           slot.innerHTML = examplesHTML(c) || '<p class="muted tiny">暂时没有例句。</p>'; bindExamples(slot, c);
-        }).catch(() => { const slot = card.querySelector('#exSlot'); if (slot) slot.innerHTML = examplesHTML(c) || (pane ? '<p class="muted tiny">暂时没有例句。</p>' : ''); });
+        }).catch(() => { if (current()) slot.innerHTML = examplesHTML(c) || (pane ? '<p class="muted tiny">暂时没有例句。</p>' : ''); });
       }
-      card.querySelector('#known').onclick = async () => { try { await api('/api/next/vocab/known', { id: c.id, known: !c.known }); shut(); toast(c.known ? '已恢复复习' : '已标为熟知'); refreshHome().catch(() => {}); if (after) after(); } catch (e) { toast(e.message); } };
-      const delB = card.querySelector('#del'); if (delB) delB.setAttribute('aria-label', '删除 ' + c.text);
-      card.querySelector('#del').onclick = async () => { if (!confirm('删除这个词和它的复习记录？')) return; try { await api('/api/next/cards/delete', { id: c.id }); shut(); if (after) after(); } catch (e) { toast(e.message); } };
+      const known = card.querySelector('#known'), del = card.querySelector('#del');
+      del.setAttribute('aria-label', '删除 ' + c.text);
+      const change = async remove => {
+        if (!current() || known.disabled || del.disabled) return;
+        if (remove && !confirm('删除这个词和它的复习记录？')) return;
+        known.disabled = del.disabled = true;
+        try {
+          if (remove) await api('/api/next/cards/delete', { id: c.id });
+          else await api('/api/next/vocab/known', { id: c.id, known: !c.known });
+          if (!current()) return;
+          shut();
+          if (!remove) { toast(c.known ? '已恢复复习' : '已标为熟知'); refreshHome().catch(() => {}); }
+          if (after) after();
+        } catch (e) {
+          if (current()) { toast(e.message); known.disabled = del.disabled = false; }
+        }
+      };
+      known.onclick = () => change(false);
+      del.onclick = () => change(true);
     });
     CLIP.word(c);
   }
   function importSheet() {
+    const owner = snapOwner(), page = routeTurn, hash = location.hash;
+    const onPage = () => owner === snapOwner() && page === routeTurn && hash === location.hash;
     openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">导入词表</h2>
       <p class="muted small">每行一个单词或短语（也可以用逗号分开），一次最多 500 个。词典里有的会自动配上释义和例句；已经在复习里的会跳过。适合导入老师给的或自己整理的词表。</p>
       <textarea id="impText" data-draft="words-import" rows="8" placeholder="abandon&#10;make ends meet&#10;serendipity"></textarea>
+      <div role="alert" class="small" hidden></div>
       <div class="row"><button class="btn primary" id="impGo">导入</button><button class="btn ghost" data-close>取消</button></div></div>`, card => {
-      card.querySelector('#impGo').onclick = async e => {
-        e.currentTarget.disabled = true;
-        try { const r = await api('/api/next/vocab/import', { text: card.querySelector('#impText').value }); draftDone('words-import'); closeSheet(); toast(`导入了 ${r.added} 个${r.skipped ? `，跳过 ${r.skipped} 个已有的` : ''}`); refreshHome().catch(() => {}); vocabView(); }
-        catch (x) { toast(x.message); e.currentTarget.disabled = false; }
+      const go = card.querySelector('#impGo'), field = card.querySelector('#impText'), note = card.querySelector('[role=alert]');
+      const current = () => go.isConnected && onPage();
+      go.onclick = async () => {
+        if (go.disabled || !current()) return;
+        const text = field.value, clearSent = submittedDraft(field);
+        go.disabled = true; note.hidden = true;
+        try {
+          const r = await api('/api/next/vocab/import', { text });
+          if (!current()) return;
+          if (field.value !== text) {
+            note.textContent = zhEn('已处理提交时的词表。后续修改尚未导入。', 'The submitted list was processed. Later edits have not been imported.');
+            note.hidden = false; go.disabled = false; return;
+          }
+          clearSent(); closeSheet();
+          toast(`导入了 ${r.added} 个${r.skipped ? `，跳过 ${r.skipped} 个已有的` : ''}`);
+          refreshHome().catch(() => {});
+          vocabView('', 1, '', onPage).catch(e => { if (onPage()) toast(e.message); });
+        } catch (x) {
+          if (!current()) return;
+          note.textContent = x.network ? zhEn('未能确认导入结果，请联网后重试。', 'Could not confirm the import. Reconnect and retry.') : x.message;
+          note.hidden = false; go.disabled = false;
+        }
       };
     });
   }
