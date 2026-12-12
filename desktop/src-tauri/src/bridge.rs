@@ -159,6 +159,7 @@ fn input_now(st: &AppState) -> Input {
 #[tauri::command]
 pub async fn notify_plan(app: AppHandle, v: serde_json::Value) -> PlanResult {
     let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
     let x = schedule::input_from(&v, &input_now(&st));
     let items = schedule::slots(&x, chrono::Utc::now());
     put(&app, items, Some(&x)).await
@@ -168,6 +169,7 @@ pub async fn notify_plan(app: AppHandle, v: serde_json::Value) -> PlanResult {
 #[tauri::command]
 pub async fn notify_signed_out(app: AppHandle) -> PlanResult {
     let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
     let x = schedule::signed_out(&input_now(&st));
     put(&app, schedule::slots(&x, chrono::Utc::now()), None).await
 }
@@ -176,6 +178,8 @@ pub async fn notify_signed_out(app: AppHandle) -> PlanResult {
 /// on, and the next plan after the learner agrees puts them back.
 #[tauri::command]
 pub async fn notify_hold(app: AppHandle) -> PlanResult {
+    let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
     put(&app, vec![], None).await
 }
 
@@ -191,6 +195,7 @@ pub async fn notify_account(app: AppHandle) -> PlanResult {
 /// What account.changed does here (also the smoke test's check that the shown reminders go too).
 pub(crate) async fn forget_account(app: &AppHandle) -> PlanResult {
     let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
     if st.settings().once_seen.is_some() {
         st.update_settings(|s| s.once_seen = None);
     }
@@ -203,8 +208,9 @@ pub(crate) async fn forget_account(app: &AppHandle) -> PlanResult {
 /// FlowApp.notify.sync(null) or sync({app: false}): the learner turned the app's reminders off.
 #[tauri::command]
 pub async fn notify_off(app: AppHandle) -> PlanResult {
-    app.state::<AppState>()
-        .update_settings(|s| s.notify = false);
+    let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
+    st.update_settings(|s| s.notify = false);
     crate::menu::refresh(&app);
     put(&app, vec![], None).await
 }
@@ -220,10 +226,12 @@ pub struct Pending {
 /// FlowApp.notify.pending(): what the system has queued, with the texts of the last plan.
 #[tauri::command]
 pub async fn notify_pending(app: AppHandle) -> Vec<Pending> {
+    let st = app.state::<AppState>();
+    let _write = st.reminder_writes.lock().await;
     let queued = tauri::async_runtime::spawn_blocking(notify::pending)
         .await
         .unwrap_or_default();
-    let plan = app.state::<AppState>().last_plan.lock().unwrap().clone();
+    let plan = st.last_plan.lock().unwrap().clone();
     queued
         .into_iter()
         .map(|(key, at)| {

@@ -6,13 +6,14 @@ import vm from 'node:vm';
 const script = readFileSync(new URL('../src-tauri/src/bridge.js', import.meta.url),'utf8')
   .replace('__FLOW_ORIGIN__','"site"').replace(/__FLOW_\w+__/g,'false');
 
-function bridge(due, vocab, accepted = true) {
+function bridge(due, vocab, accepted = true, onWrite = () => {}) {
   const plans = [];
   let periodic;
   const timers = [];
   const window = {__TAURI_INTERNALS__:{invoke:async (name,args)=>{
     if (name === 'notify_due') return due;
     if (name === 'notify_plan') plans.push(args.v.hour);
+    await onWrite(name, args);
     return {ok:accepted,planned:plans.length};
   }}};
   vm.runInNewContext(script,{
@@ -20,7 +21,7 @@ function bridge(due, vocab, accepted = true) {
     addEventListener(){},setTimeout(f,ms){timers.push({f,ms});},setInterval(f){periodic=f;},
     fetch:async path=>path.endsWith('vocab') ? {ok:true,json:vocab} : {ok:false},
   });
-  return {periodic,plans,timers,sync:()=>window.FlowApp.notify.sync({hour:19})};
+  return {periodic,plans,timers,change:()=>window.FlowApp.call('account.changed'),sync:()=>window.FlowApp.notify.sync({hour:19})};
 }
 
 test('an explicit sync survives a simultaneous skipped background check', async()=>{
@@ -61,4 +62,46 @@ test('a rejected schedule retries once and checks whether it is still due',async
     assert.equal(timers.length,1);
     assert.equal(plans.length,due ? 2 : 1);
   }
+});
+
+test('account change drops both an old fetch and its queued forced refresh', async()=>{
+  const old = Promise.withResolvers(), fresh = Promise.withResolvers();
+  const entered = Promise.withResolvers(), second = Promise.withResolvers();
+  const writes = [];
+  let count = 0;
+  const {sync,change,plans} = bridge(true,async()=>{
+    if (++count === 1) { entered.resolve(); return old.promise; }
+    second.resolve();
+    return fresh.promise;
+  },true,name=>writes.push(name));
+  const running = sync();
+  await entered.promise;
+  const queued = sync();
+  const next = change();
+  old.resolve({hour:8});
+  await second.promise;
+  await running;
+  assert.deepEqual(writes,['notify_account']);
+  fresh.resolve({hour:19});
+  assert.equal((await queued).why,'cancelled');
+  await next;
+  assert.deepEqual(plans,[19]);
+  assert.equal(count,2);
+});
+
+test('account reset follows an already dispatched native write and precedes the next one',async()=>{
+  const entered = Promise.withResolvers(), done = Promise.withResolvers();
+  const writes = [];
+  let count = 0;
+  const {sync,change} = bridge(true,async()=>({hour:++count === 1 ? 8 : 19}),true,async(name,args)=>{
+    if (args.v?.hour === 8) { entered.resolve(); await done.promise; }
+    writes.push(args.v?.hour ?? name);
+  });
+  const old = sync();
+  await entered.promise;
+  const next = change();
+  await Promise.resolve();
+  done.resolve();
+  await Promise.all([old,next]);
+  assert.deepEqual(writes,[8,'notify_account',19]);
 });
