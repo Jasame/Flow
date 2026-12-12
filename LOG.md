@@ -2581,3 +2581,10 @@
   - #829 补下载缺失的原文常速音频，防止重叠启动误退 AI 任务额度（开局和考试）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48975661531
+
+### b317 · 2026-12-12 20:48
+- main `9c41df5`，构建 `167b9ce`
+- 新合并的 PR（自 b316 起）：
+  - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
+- 自检：NOTHING_TO_DO，装了 0 个文件（0 个新的）；e2e 176/176，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48976006201
