@@ -3784,7 +3784,7 @@ def listen_speak_run(pw):
                   heard: (document.querySelector('#view details.hist-fold summary') || {textContent: ''}).textContent, sideways: document.documentElement.scrollWidth > innerWidth })""")
                 check(dev, '跟读 → 练习记录: 之前练过 under the 跟读 tab; the record shows the sentence read, its score and words read right; what AI heard is folded; 再练一次 goes to the 跟读 tab',
                       '之前练过' in fold and '1 次' in fold and rec['blocks'] == ['这次的结果', '读过的句子'] and rec['read'] >= 1 and '读对' in rec['m'] and 'AI 听到的' in rec['heard']
-                      and rec['again'].endswith('/listen/shadow') and not rec['sideways'], (fold, rec))
+                      and re.fullmatch(rf'#/m/{re.escape(PID)}/listen/shadow/original-[0-9a-f]{{64}}', rec['again']) and not rec['sideways'], (fold, rec))
                 pg.click('#view .hist-main'); pg.wait_for_selector('.line.sh', timeout=8000)
                 check(dev, '跟读 → 练习记录: 再练一次 opens the 跟读 tab', bool(pg.query_selector('[data-mode="shadow"][aria-selected="true"], .line.sh')), pg.evaluate('location.hash'))
 
