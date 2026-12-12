@@ -27,7 +27,9 @@ class DailyReport(unittest.TestCase):
         self.report = work / 'report.json'
         self.data = dict(checks=dict(total=175, failed=0), failed=[], seconds=1, ai_calls_used=0, server_errors=[])
         self.report.write_text(json.dumps(self.data))
-        self.data['checks']['total'] = 12
+        checks = [dict(who='a2', name=str(i), ok=True, skipped=False) for i in range(11)]
+        checks.append(dict(who='cleanup', name='no row of the test accounts is left', ok=True, skipped=False))
+        self.data.update(checks=dict(total=12, failed=0, skipped=0), all_checks=checks, light=False, crashes={})
         self.write_report = ("from pathlib import Path\nimport os\n"
                              "assert 'QA_LIGHT' not in os.environ\n"
                              "assert Path(os.environ['QA_AUDIO']).resolve() == Path.cwd() / 'qa-audio'\n"
@@ -61,3 +63,27 @@ class DailyReport(unittest.TestCase):
             result = self.daily('pass')
         self.assertIn('timed out', result['error'])
         self.assertNotIn('checks', result)
+
+    def test_reject_invalid_counts_and_missing_cleanup(self):
+        for changes in (dict(checks=dict(total=0, failed=0, skipped=0), all_checks=[]),
+                        dict(checks=dict(total=True, failed=0, skipped=0)),
+                        dict(checks=dict(total=12, failed=1, skipped=0)),
+                        dict(all_checks=self.data['all_checks'][:-1] + [self.data['all_checks'][0]]),
+                        dict(all_checks=self.data['all_checks'][:-1] + [dict(self.data['all_checks'][-1], skipped=True)],
+                             checks=dict(total=12, failed=0, skipped=1)),
+                        dict(all_checks=None), dict(server_errors=None), dict(crashes={'a2': 'failed'})):
+            with self.subTest(changes=changes):
+                self.report.write_text(json.dumps(dict(self.data, **changes)))
+                self.assertIn('error', self.mod.e2e_summary(self.work))
+
+    def test_server_errors_and_cleanup_failure_are_visible(self):
+        self.data['server_errors'] = [dict(method='GET', path='/fixture', status=503)]
+        self.report.write_text(json.dumps(self.data))
+        result = self.mod.e2e_summary(self.work)
+        self.assertEqual(result['server_errors'], 1)
+        self.assertTrue(result['cleanup_ok'])
+        self.data['all_checks'][-1]['ok'] = False
+        self.data['failed'] = self.data['all_checks'][-1:]
+        self.data['checks']['failed'] = 1
+        self.report.write_text(json.dumps(self.data))
+        self.assertFalse(self.mod.e2e_summary(self.work)['cleanup_ok'])

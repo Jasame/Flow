@@ -220,7 +220,10 @@ class LightEndToEndTests(unittest.TestCase):
 
             def fake_run(cmd, **kwargs):
                 seen.append(kwargs['env'])
-                report = {'checks': {'total': 3, 'failed': 1}, 'failed': failed, 'server_errors': server_errors,
+                failures = [dict(f, ok=False, skipped=False) for f in failed]
+                cleanup = dict(who='cleanup', name='no row of the test accounts is left', ok=True, skipped=False)
+                report = {'checks': {'total': len(failures) + 1, 'failed': len(failures), 'skipped': 0},
+                          'all_checks': failures + [cleanup], 'failed': failures, 'crashes': {}, 'server_errors': server_errors,
                           'ai_calls_used': 1, 'seconds': 1, 'light': kwargs['env'].get('QA_LIGHT') == '1'}
                 Path(cmd[-1]).with_name('report.json').write_text(json.dumps(report))
                 return subprocess.CompletedProcess(cmd, 0)

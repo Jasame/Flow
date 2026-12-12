@@ -146,7 +146,9 @@ ok = (d.get("tag") == tag and d.get("commit") == build and d.get("state") == "do
 if requested:
     report = d.get("e2e")
     ok = (ok and isinstance(report, dict) and not report.get("error")
-          and report.get("light") is light and report.get("failed") == 0
+          and report.get("light") is light
+          and all(type(report.get(k)) is int for k in ("checks", "failed", "server_errors"))
+          and report["checks"] > 0 and report["failed"] == 0 and report["server_errors"] == 0
           and report.get("cleanup_ok") is True)
 if not ok:
     expected = mode.strip() or "no E2E"

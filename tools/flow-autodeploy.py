@@ -391,6 +391,21 @@ def reason(detail):
 def e2e_summary(work):
     try:
         r = json.loads((work / 'report.json').read_text())
+        counts, checks = r['checks'], r['all_checks']
+        if (not isinstance(checks, list) or not checks or not isinstance(r['server_errors'], list)
+                or type(r['light']) is not bool or not isinstance(r['crashes'], dict)
+                or any(type(counts[k]) is not int for k in ('total', 'failed', 'skipped'))
+                or any(type(c['ok']) is not bool or type(c['skipped']) is not bool for c in checks)):
+            return {'error': 'invalid E2E report fields'}
+        failed = [c for c in checks if not c['ok']]
+        if (counts['total'] != len(checks) or counts['failed'] != len(failed) or failed != r['failed']
+                or counts['skipped'] != sum(c['skipped'] for c in checks)
+                or (r['crashes'] and not failed)):
+            return {'error': 'inconsistent E2E results'}
+        cleanup = [c for c in checks if c['who'] == 'cleanup']
+        if (len(cleanup) != 1 or cleanup[0]['name'] != 'no row of the test accounts is left'
+                or cleanup[0]['skipped']):
+            return {'error': 'missing or invalid E2E cleanup check'}
         return {'checks': r['checks']['total'], 'failed': r['checks']['failed'], 'failed_names': [f['who'] + ': ' + f['name'] for f in r['failed']][:40],
                 # why each failed (the app's error text, a status, an exception type; never what was written): readable in
                 # /api/deploy-status and the release's Actions log without a look at the server (b12 needed one, 2026-11-25)
@@ -399,7 +414,7 @@ def e2e_summary(work):
                 'server_errors': len(r['server_errors']), 'ai_calls': r['ai_calls_used'], 'seconds': r['seconds'],
                 # which requests got a 5xx (or no answer): method, route (no query) and status, nothing else (b38, 2026-11-25)
                 'server_error_routes': [f"{x.get('method', '?')} {x.get('path', '?')} {x.get('status', '?')}" for x in r['server_errors']][:10],
-                'cleanup_ok': not any(f['who'] == 'cleanup' for f in r['failed'])}
+                'cleanup_ok': cleanup[0]['ok']}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {'error': 'missing or invalid E2E report'}
 
