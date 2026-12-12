@@ -1329,12 +1329,21 @@ def next_book(c, uid, book):
     return nxt if nxt in book_words() else None
 
 
+def _rating_fingerprint(card, data):
+    payload = [card, data.get('rating'), data.get('at'), data.get('mode'), data.get('ms')]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def _valid_review_id(op):
+    return isinstance(op, str) and re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', op)
+
+
 def rate(c, uid, data):
     rating = data.get('rating')
     if not isinstance(rating, str) or rating not in fsrs.GRADES:
         return {'error': '评分不正确'}, 400
     op = data.get('operation_id')
-    if 'operation_id' in data and (not isinstance(op, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', op)):
+    if 'operation_id' in data and not _valid_review_id(op):
         return {'error': '评分标识不正确'}, 400
     try:
         card = int(data.get('id'))
@@ -1343,8 +1352,7 @@ def rate(c, uid, data):
     if not 0 < card < 2 ** 63:
         return {'error': '记录不存在'}, 404
     if op:
-        payload = [card, rating, data.get('at'), data.get('mode'), data.get('ms')]
-        fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+        fingerprint = _rating_fingerprint(card, data)
     # Lock before reading the schedule or looking for a receipt. Two tabs may flush the same answer.
     with c:
         if not c.in_transaction:
@@ -1357,12 +1365,14 @@ def rate(c, uid, data):
         if not r:
             return ({'ok': True, 'replayed': True}, 200) if replay else ({'error': '记录不存在'}, 404)
         if replay:
-            r2, now, outcome = r, time.time(), replay['outcome']
+            r2, outcome = r, replay['outcome']
         else:
-            r2, now, outcome = _apply_rating(c, uid, data, r)
+            r2, outcome = _apply_rating(c, uid, data, r)
             if op:
                 c.execute('INSERT INTO next_review_operations(user_id,operation_id,fingerprint,outcome) VALUES(?,?,?,?)',
                           (uid, op, fingerprint, outcome))
+    # The schedule uses the time of the answer. Counts and recall on screen belong to the day of sync.
+    now = time.time()
     out = card_out(r2, now, c=c)
     if not replay and out.get('meaning_dict'):
         __import__('word_lookup').count(c, 'shown-card')
@@ -1397,7 +1407,7 @@ def _apply_rating(c, uid, data, r):
     prior['operation_id'] = data.get('operation_id')
     prior['after'] = {k: after[k] for k in UNDO_FIELDS}
     c.execute('INSERT OR REPLACE INTO next_undo VALUES(?,?,?,?,?)', (uid, r['id'], rid, json.dumps(prior), time.time()))
-    return after, now, outcome
+    return after, outcome
 
 
 UNDO_FIELDS = ('state', 'step', 'stability', 'difficulty', 'last', 'due', 'lapses', 'interval', 'reps', 'known')
@@ -1407,7 +1417,10 @@ UNDO_SECONDS = 600
 def undo(c, uid, data):
     """Take back the learner's latest rating (a slip of the finger): the card as it was, that review gone. Only the
     latest, only within ten minutes, only for the card named."""
-    stale = {'error': '这一张已经不能撤销了'}, 409
+    pending = data.get('cancel_pending') is True
+    op = data.get('operation_id')
+    # A superseded pending undo is final. The outbox retries 409, but drops 422 with a notice.
+    stale = {'error': '这一张已经不能撤销了'}, 422 if pending else 409
     try:
         card = int(data.get('id') or 0)
     except (TypeError, ValueError, OverflowError):
@@ -1415,6 +1428,24 @@ def undo(c, uid, data):
     with c:
         if not c.in_transaction:
             c.execute('BEGIN IMMEDIATE')
+        if pending:
+            # Another tab may already have read the queued rating. Whichever request acquires the
+            # write lock first, the cancellation must survive a lost response or a later flush.
+            if not _valid_review_id(op) or not 0 < card < 2 ** 63 or data.get('rating') not in ('again', 'hard', 'good', 'easy'):
+                return stale
+            fp = _rating_fingerprint(card, data)
+            receipt = c.execute('SELECT fingerprint, outcome FROM next_review_operations WHERE user_id=? AND operation_id=?',
+                                (uid, op)).fetchone()
+            if not receipt:
+                if not c.execute('SELECT 1 FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone():
+                    return stale
+                c.execute("INSERT INTO next_review_operations(user_id,operation_id,fingerprint,outcome) VALUES(?,?,?,'cancelled')",
+                          (uid, op, fp))
+                return {'cancelled': True}, 200
+            if receipt['fingerprint'] != fp:
+                return stale
+            if receipt['outcome'] == 'cancelled':
+                return {'cancelled': True}, 200
         u = c.execute('SELECT * FROM next_undo WHERE user_id=?', (uid,)).fetchone()
         now = time.time()
         if not u or u['card'] != card or now - u['created'] > UNDO_SECONDS:
@@ -1430,6 +1461,8 @@ def undo(c, uid, data):
         c.execute('UPDATE next_cards SET ' + ', '.join(f'{k}=?' for k in UNDO_FIELDS) + ' WHERE id=? AND user_id=?',
                   (*[prior[k] for k in UNDO_FIELDS], card, uid))
         c.execute('DELETE FROM next_undo WHERE user_id=?', (uid,))
+        if op:
+            c.execute("UPDATE next_review_operations SET outcome='cancelled' WHERE user_id=? AND operation_id=?", (uid, op))
         r3 = c.execute('SELECT * FROM next_cards WHERE id=? AND user_id=?', (card, uid)).fetchone()
     out = card_out(r3, now, c=c)
     if out.get('meaning_dict'):  # the rating taken back: its showing too
