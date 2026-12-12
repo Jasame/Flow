@@ -123,6 +123,9 @@ class Signing(unittest.TestCase):
             for who in ('prod', 'beta', 'other'):
                 REAL_RUN(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', who, '-f', str(cls.keys / who)], check=True,
                          capture_output=True, stdin=subprocess.DEVNULL)
+            # 语流's Secretive key flow-release-touch is P-384 (Secure Enclave keys on the owner's Mac, 2026-12-09)
+            REAL_RUN(['ssh-keygen', '-q', '-t', 'ecdsa', '-b', '384', '-N', '', '-C', 'touch', '-f', str(cls.keys / 'touch')],
+                     check=True, capture_output=True, stdin=subprocess.DEVNULL)
 
     @classmethod
     def tearDownClass(cls):
@@ -144,7 +147,7 @@ class Signing(unittest.TestCase):
 
     def pin(self, *who):
         """allowed_signers with the lines of these test keys."""
-        names = {'prod': 'flow-release', 'beta': 'flow-beta-release'}
+        names = {'prod': 'flow-release', 'beta': 'flow-beta-release', 'touch': 'flow-release'}
         self.signers.write_text(''.join(f'{names[w]} namespaces="{names[w]}" ' + (self.keys / f'{w}.pub').read_text() for w in who))
 
     def sign(self, key, ns, body):
@@ -271,6 +274,17 @@ class Signing(unittest.TestCase):
             self.assertEqual((work / 'qa_e2e.py').read_bytes(), FILES['tools/qa_e2e.py'])
             self.assertEqual((self.ad / 'installed').read_text(), '9')
             self.assertEqual(self.mails, [])
+
+    def test_a_p384_key_signs_for_its_site_and_the_earlier_key_no_longer_does(self):
+        self.need_keygen()
+        self.pin('touch', 'beta')  # 语流's line is the Secretive key's (ecdsa-sha2-nistp384), written as its .pub reads
+        self.assertTrue((self.keys / 'touch.pub').read_text().startswith('ecdsa-sha2-nistp384 '))
+        mod = load(False)
+        st, _ = self.deploy(mod, CDN({'r9': self.signed('r9', 'touch', 'flow-release')}))
+        self.assertEqual((st['result'], st['signature']), ('DEPLOYED', 'ok'), st)
+        st, ran = self.deploy(mod, CDN({'r10': self.signed('r10', 'prod', 'flow-release')}), n=10)
+        self.assertEqual(st['result'], 'BAD_SIGNATURE', st)
+        self.assertEqual(ran, [])
 
     def test_a_missing_or_wrong_signature_installs_nothing(self):
         self.need_keygen()
