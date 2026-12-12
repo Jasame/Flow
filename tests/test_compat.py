@@ -90,8 +90,13 @@ class CompatTests(unittest.TestCase):
         self.assertEqual((line, col, ver), (2, 3, '15.4'))
 
     def test_every_served_script_is_checked_and_the_check_runs_wherever_scripts_are_checked(self):
-        names = {p.name for p in cc.SCRIPTS}
-        self.assertIn('99-boot.js', names); self.assertIn('sw.js', names); self.assertIn('about.js', names)
+        listed = (ROOT / 'tools' / 'release-files.txt').read_text(encoding='utf-8').splitlines()
+        served = {ROOT / name for name in listed if name.startswith('flow/public/') and name.endswith('.js')}
+        served.remove(ROOT / 'flow/public/next.js')  # built from the parts checked individually
+        parts = set((ROOT / 'flow/public/src/next').glob('*.js'))
+        self.assertIn(ROOT / 'flow/public/src/next/99-boot.js', parts)
+        self.assertIn(ROOT / 'flow/public/survey.js', served)
+        self.assertCountEqual(cc.SCRIPTS, served | parts)
         self.assertIn('python tools/check_compat.py', (ROOT / '.github' / 'workflows' / 'tests.yml').read_text(encoding='utf-8'))
         self.assertIn("'tools/check_compat.py'", (ROOT / 'tools' / 'build_release.py').read_text(encoding='utf-8'))
         self.assertIn("'tools/check_compat.py'", (ROOT / 'tools' / 'run_tests.py').read_text(encoding='utf-8'))

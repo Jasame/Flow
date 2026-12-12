@@ -35,7 +35,6 @@ def consent_version():
         return None
 
 
-CONSENT = consent_version()
 AUD = Path(os.getenv('QA_AUDIO', HERE / 'qa-audio'))
 PID = 'v5-science-b2-noise-cancelling'
 IDS = {'a2': 990001, 'b1': 990002, 'exam': 990003, 'guard': 990004}
@@ -44,10 +43,7 @@ LIGHT = os.getenv('QA_LIGHT') == '1'
 AI_SLOT_COUNT = max(1, int(os.getenv('QA_AI_SLOTS', '1')))
 AI_SLOTS = threading.BoundedSemaphore(AI_SLOT_COUNT)
 CALLS, CHECKS, NOTES = [], [], []
-# The ¥10 stop of the day (ai_routes.day_full, 2026-11-25): an AI answer of code ai_day_full is the site doing its job,
-# not a fault. A check that fails right after it, on the same thread, is recorded as skipped, so a full day never
-# blocks a release or a fix (语流 A5). DAY_FULL: it happened in this run.
-LAST_AI = threading.local()
+# Run-wide notification only. Each check carries its own AI responses.
 DAY_FULL = threading.Event()
 T0 = time.time()
 
@@ -71,9 +67,19 @@ def spoken(who, what):
         note(who, f'light run: no recording sent to the AI ({what})')
     return not LIGHT
 
-def check(who, name, ok, detail=''):
-    skipped = not ok and getattr(LAST_AI, 'full', False)
+def day_full(status, body):
+    return status == 429 and isinstance(body, dict) and body.get('code') == 'ai_day_full'
+
+
+def check(who, name, ok, detail='', *, ai_replies=()):
+    # Only the failed AI replies for this assertion can justify a skip. A mixed batch
+    # with a timeout, a server error or another kind of 429 must still fail.
+    errors = [(status, body) for status, body in ai_replies if status != 200]
+    skipped = not ok and bool(errors) and all(day_full(*reply) for reply in errors)
     if skipped:
+        if not DAY_FULL.is_set():
+            DAY_FULL.set()
+            note(who, "the day's AI stop is reached (ai_day_full)")
         detail = '跳过（今天额度已满，ai_day_full）'
     with LOCK:
         CHECKS.append({'who': who, 'name': name, 'ok': bool(ok) or skipped, 'skipped': skipped, 'detail': str(detail)[:600]})
@@ -141,10 +147,6 @@ class Client:
         data = dict(data, request_id=rid(tag))
         with AI_SLOTS if slot else contextlib.nullcontext():
             s, j = self.post(path, data)
-        LAST_AI.full = s == 429 and isinstance(j, dict) and j.get('code') == 'ai_day_full'
-        if LAST_AI.full and not DAY_FULL.is_set():
-            DAY_FULL.set()
-            note(self.who, "the day's AI stop is reached (ai_day_full): AI checks after it are skipped, not failed")
         res = j.get('result') if isinstance(j, dict) else None
         if s != 200:
             note(self.who, f'AI {path} -> {s} {j.get("error") if isinstance(j, dict) else j!r}'[:300])
@@ -154,6 +156,7 @@ class Client:
 # ---------- setup ----------
 
 def setup():
+    consent = consent_version()
     c = db()
     if c.execute('SELECT 1 FROM users WHERE id IN (%s) LIMIT 1' % ','.join('?' * len(IDS)), list(IDS.values())).fetchone():
         c.close()
@@ -166,7 +169,7 @@ def setup():
         # storage_ok and terms_version: agreed to 数据存放在香港 and to the current 用户协议 and 隐私和数据 (privacy_service),
         # as every sign-up does; without them the account is held. The version is what the site says it asks for now.
         c.execute('INSERT INTO users(id,username,password,admin,storage_ok,terms_ok,terms_version) VALUES(?,?,?,0,?,?,?)',
-                  (uid, f'qa-e2e-{name}', 'qa-e2e-no-login:' + secrets.token_hex(16), time.time(), time.time(), CONSENT))
+                  (uid, f'qa-e2e-{name}', 'qa-e2e-no-login:' + secrets.token_hex(16), time.time(), time.time(), consent))
         token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
         c.execute('INSERT INTO sessions VALUES(?,?,?,?)', (hashlib.sha256(token.encode()).hexdigest(), uid, csrf, time.time() + 3 * 3600))  # the table keeps the hash (auth_service.sid)
         out[name] = Client(name, token, csrf)
@@ -297,11 +300,11 @@ def persona_a2(cl):
     check(who, 'sounds listing', s == 200 and len(so.get('sets', so.get('items', []))) >= 10 if isinstance(so, dict) else False, list(so)[:5] if isinstance(so, dict) else so)
     if spoken(who, 'pronunciation, the sound card after two misses'):
         s, j, r = cl.ai('/api/next/say', {'text': 'think', 'audio': audio('think_ok')}, 'say')
-        check(who, 'pronunciation check answers (think)', s == 200 and isinstance((r or {}).get('ok'), bool), r)
+        check(who, 'pronunciation check answers (think)', s == 200 and isinstance((r or {}).get('ok'), bool), r, ai_replies=[(s, j)])
         note(who, f"AI verdict on a synthetic 'think': {r}")  # a model's judgement of one synthetic word: information, not a test
         first_ok = bool(r and r.get('ok'))
         s, j, r = cl.ai('/api/next/say', {'text': 'think', 'audio': audio('think_as_sink')}, 'say')
-        check(who, 'pronunciation check answers (sink for think)', s == 200 and isinstance((r or {}).get('ok'), bool), r)
+        check(who, 'pronunciation check answers (sink for think)', s == 200 and isinstance((r or {}).get('ok'), bool), r, ai_replies=[(s, j)])
         note(who, f"AI verdict on 'sink' said for 'think': {r}")
         second_miss = bool(r and r.get('ok') is False)
         s, mc = cl.get('/api/next/cards?f=mistake')
@@ -315,10 +318,10 @@ def persona_a2(cl):
     check(who, 'unknown skill kind rejected', s == 400, s)
     # writing with the model
     s, j, r = cl.ai('/api/next/rewrite', {'pack': pid, 'text': 'I like go to the park with my friend in weekend, we play football very happy.'}, 'rw')
-    check(who, 'AI rewrite of an A2 sentence', s == 200 and isinstance(r, dict), r if s == 200 else j)
+    check(who, 'AI rewrite of an A2 sentence', s == 200 and isinstance(r, dict), r if s == 200 else j, ai_replies=[(s, j)])
     sent = (m.get('sentences') or ['I like it.'])[0]
     s, j, r = cl.ai('/api/next/explain', {'pack': pid, 'sentence': sent}, 'ex')
-    check(who, 'AI explains a sentence', s == 200 and isinstance(r, dict), j if s != 200 else list(r)[:6])
+    check(who, 'AI explains a sentence', s == 200 and isinstance(r, dict), j if s != 200 else list(r)[:6], ai_replies=[(s, j)])
     s, ab = cl.get('/api/next/ability')
     check(who, 'ability profile', s == 200 and len(ab.get('skills', [])) >= 5, ab)
     s, rp = cl.get('/api/next/report')
@@ -340,24 +343,24 @@ def persona_b1(cl):
     sents = m.get('sentences') or []
     if spoken(who, 'shadowing'):
         s, j, r = cl.ai('/api/next/shadow', {'pack': PID, 'i': 0, 'audio': audio('shadow_s0')}, 'sh')
-        check(who, 'AI scores shadowing (native-like clip)', s == 200 and isinstance(r, dict), j if s != 200 else {k: r.get(k) for k in list(r)[:6]})
+        check(who, 'AI scores shadowing (native-like clip)', s == 200 and isinstance(r, dict), j if s != 200 else {k: r.get(k) for k in list(r)[:6]}, ai_replies=[(s, j)])
         if s == 200:
             sc = r.get('score', r.get('accuracy'))
             if isinstance(sc, dict):  # since r27 (#41): {accuracy, fluency, complete, total}, 0–100 each
                 sc = sc.get('total')
             check(who, 'shadow of a clean reading scores well', sc is None or (isinstance(sc, (int, float)) and sc >= (0.6 if sc <= 1 else 60)), r.get('score', sc))
     s, j, r = cl.ai('/api/next/variant', {'pack': PID, 'level': 'B1'}, 'nv')
-    check(who, 'AI makes a B1 version', s == 200, j if s != 200 else (r or j).get('level') if isinstance(r or j, dict) else j)
+    check(who, 'AI makes a B1 version', s == 200, j if s != 200 else (r or j).get('level') if isinstance(r or j, dict) else j, ai_replies=[(s, j)])
     s, j, r = cl.ai('/api/next/explain', {'pack': PID, 'sentence': sents[1] if len(sents) > 1 else sents[0]}, 'ex')
-    check(who, 'AI explains a B2 sentence', s == 200, j if s != 200 else '')
+    check(who, 'AI explains a B2 sentence', s == 200, j if s != 200 else '', ai_replies=[(s, j)])
     # role-play
     s, j, r = cl.ai('/api/next/dialog', {'pack': PID, 'history': []}, 'dg')
     opening = (r or {}).get('reply') or (r or {}).get('text') or ''
-    check(who, 'dialog opens with an AI line', s == 200 and len(opening) > 5, r if s == 200 else j)
+    check(who, 'dialog opens with an AI line', s == 200 and len(opening) > 5, r if s == 200 else j, ai_replies=[(s, j)])
     hist = [{'role': 'ai', 'text': opening[:480] or 'Hello! How can I help you?'}]
     if spoken(who, 'a dialogue turn by voice'):
         s, j, r = cl.ai('/api/next/dialog', {'pack': PID, 'history': hist, 'audio': audio('dialog')}, 'dg')
-        check(who, 'dialog turn by voice (transcribed + reply)', s == 200 and isinstance(r, dict) and (r.get('reply') or r.get('text')), r if s == 200 else j)
+        check(who, 'dialog turn by voice (transcribed + reply)', s == 200 and isinstance(r, dict) and (r.get('reply') or r.get('text')), r if s == 200 else j, ai_replies=[(s, j)])
         if s == 200:
             tr = (r.get('heard') or '').lower()
             check(who, 'dialog transcript matches what was said', 'headphones' in tr or 'train' in tr, tr)
@@ -365,26 +368,26 @@ def persona_b1(cl):
     else:  # typed instead, so the round still has a learner turn to give feedback on
         said = 'I would like some headphones for the train, please.'
         s, j, r = cl.ai('/api/next/dialog', {'pack': PID, 'history': hist, 'text': said}, 'dg')
-        check(who, 'dialog turn by text (reply)', s == 200 and isinstance(r, dict) and (r.get('reply') or r.get('text')), r if s == 200 else j)
+        check(who, 'dialog turn by text (reply)', s == 200 and isinstance(r, dict) and (r.get('reply') or r.get('text')), r if s == 200 else j, ai_replies=[(s, j)])
         if s == 200:
             hist += [{'role': 'me', 'text': said}, {'role': 'ai', 'text': (r.get('reply') or r.get('text') or 'Sure.')[:480]}]
     s, j, r = cl.ai('/api/next/dialog', {'pack': PID, 'history': hist, 'end': True}, 'dg')
-    check(who, 'dialog end gives feedback', s == 200 and isinstance(r, dict), r if s == 200 else j)
+    check(who, 'dialog end gives feedback', s == 200 and isinstance(r, dict), r if s == 200 else j, ai_replies=[(s, j)])
     s, j = cl.post('/api/next/dialog', {'pack': PID, 'history': [{'role': 'x', 'text': 'hi'}], 'text': 'hello there', 'request_id': rid('dg')})
     check(who, 'bad dialog history rejected', s == 400, j)
     # translation both ways
     s, j, r = cl.ai('/api/next/translate/source', {'pack': PID, 'i': 1}, 'ts')
     zh = (j or {}).get('zh') or '' if isinstance(j, dict) else ''
-    check(who, 'AI gives the Chinese of sentence 2', s == 200 and len(zh) >= 4, j)
+    check(who, 'AI gives the Chinese of sentence 2', s == 200 and len(zh) >= 4, j, ai_replies=[(s, j)])
     s, j, r = cl.ai('/api/next/translate', {'pack': PID, 'i': 1, 'direction': 'zh2en', 'text': 'The headphone listen the noise around and make a opposite wave to cancel it.'}, 'tr')
-    check(who, 'AI checks a zh->en translation', s == 200 and isinstance(r, dict), r if s == 200 else j)
+    check(who, 'AI checks a zh->en translation', s == 200 and isinstance(r, dict), r if s == 200 else j, ai_replies=[(s, j)])
     s, j, r = cl.ai('/api/next/translate', {'pack': PID, 'i': 2, 'direction': 'en2zh', 'text': '耳机会产生相反的声波来抵消噪音。'}, 'tr')
-    check(who, 'AI checks an en->zh translation', s == 200 and isinstance(r, dict), r if s == 200 else j)
+    check(who, 'AI checks an en->zh translation', s == 200 and isinstance(r, dict), r if s == 200 else j, ai_replies=[(s, j)])
     # own word list + AI examples for words no material uses
     s, j = cl.post('/api/next/vocab/import', {'text': 'deadline\nnegotiate\ncommute\nquarterly\nreimburse\nxqzvbn'})
     check(who, 'import a word list (one bogus word)', s == 200, j)
     s, j = cl.post('/api/next/vocab/examples', {'words': ['reimburse', 'quarterly', 'wobble', 'zesty'], 'request_id': rid('ve')})
-    check(who, 'AI examples for words without material examples', s == 200, j)
+    check(who, 'AI examples for words without material examples', s == 200, j, ai_replies=[(s, j)])
     s, q = cl.get('/api/next/review')
     check(who, 'review queue', s == 200, s)
     for it in q.get('items', [])[:5]:
@@ -504,14 +507,14 @@ def persona_exam(cl):
     check(who, 'material has a speaking and writing task', s == 200 and (m.get('speaking_task') or m.get('writing_task')), [k for k in m if 'task' in k] if isinstance(m, dict) else m)
     s, j, r = cl.ai('/api/next/retell', {'pack': PID, 'text': 'The article say noise cancelling headphones listen to the outside noise and make a opposite sound wave. '
                                          'So the engine noise become very quiet, but they are not good for voices.'}, 'rt')
-    check(who, 'AI scores a written retell', s == 200 and isinstance(r, dict) and r.get('points'), r if s == 200 else j)
+    check(who, 'AI scores a written retell', s == 200 and isinstance(r, dict) and r.get('points'), r if s == 200 else j, ai_replies=[(s, j)])
     if s == 200:
         check(who, 'retell score in [0,1]', 0 <= r.get('score', -1) <= 1, r.get('score'))
     if spoken(who, 'a spoken retell'):
         s, j, r = cl.ai('/api/next/retell', {'pack': PID, 'audio': audio('retell')}, 'rt')
-        check(who, 'AI scores a spoken retell (transcribes it)', s == 200 and isinstance(r, dict) and len(r.get('transcript', '')) > 40, (r or {}).get('transcript', '')[:200] if s == 200 else j)
+        check(who, 'AI scores a spoken retell (transcribes it)', s == 200 and isinstance(r, dict) and len(r.get('transcript', '')) > 40, (r or {}).get('transcript', '')[:200] if s == 200 else j, ai_replies=[(s, j)])
     s, j, r = cl.ai('/api/next/essay', {'pack': PID, 'text': ESSAY}, 'es')
-    check(who, 'AI marks an essay', s == 200 and isinstance(r, dict), r if s == 200 else j)
+    check(who, 'AI marks an essay', s == 200 and isinstance(r, dict), r if s == 200 else j, ai_replies=[(s, j)])
     if s == 200:
         sc = r.get('scores') or {}
         check(who, 'essay has 4 sub-scores', isinstance(sc, dict) and len(sc) >= 4 or isinstance(sc, list) and len(sc) >= 4, sc)
@@ -526,7 +529,7 @@ def persona_exam(cl):
     s, lst = cl.get('/api/next/import')
     check(who, 'my articles lists it', s == 200 and any(x.get('id') == iid for x in lst.get('items', [])), lst)
     s, j, r = cl.ai('/api/next/import/enrich', {'id': iid}, 'ie')
-    check(who, 'AI adds questions/expressions to the import', s == 200, j if s != 200 else '')
+    check(who, 'AI adds questions/expressions to the import', s == 200, j if s != 200 else '', ai_replies=[(s, j)])
     s, im_m = cl.get('/api/next/material?id=' + iid)
     check(who, 'imported article opens as material', s == 200 and im_m.get('imported'), {k: im_m.get(k) for k in ('id', 'imported', 'level')} if isinstance(im_m, dict) else im_m)
     if s == 200 and im_m.get('questions'):
@@ -616,7 +619,8 @@ def persona_guard(cl, others):
         texts = ['I am agree that the noise is a big problem in city.', 'Yesterday I buy a new headphone for my journey.',
                  'The machine make sound that cancel other sound.']
         res = list(ex.map(lambda x: cl.ai('/api/next/rewrite', {'pack': PID, 'text': x}, 'cc', slot=False), texts))
-    check(who, '3 simultaneous AI requests all complete (queued per learner)', all(r[0] == 200 for r in res), [r[0] for r in res])
+    check(who, '3 simultaneous AI requests all complete (queued per learner)', all(r[0] == 200 for r in res), [r[0] for r in res],
+          ai_replies=[(status, body) for status, body, _ in res])
     note(who, f'3 queued AI calls took {time.time() - t:.1f}s')
     # same request id again: the stored result comes back, no second model call
     before = usage()['test_accounts']['guard']
@@ -625,13 +629,16 @@ def persona_guard(cl, others):
     s1, j1 = cl.post('/api/next/rewrite', body)
     s2, j2 = cl.post('/api/next/rewrite', body)
     after = usage()['test_accounts']['guard']
+    # A successful first request must be replayable even at the ceiling.
+    blocked = [(s1, j1), (s2, j2)] if day_full(s1, j1) and day_full(s2, j2) else []
     same = s1 == 200 and s2 == 200 and j1['result'].get('corrected') == j2['result'].get('corrected')
-    check(who, 'retry with the same request id returns the saved result', same, (s1, s2))
+    check(who, 'retry with the same request id returns the saved result', same, (s1, s2), ai_replies=blocked)
     check(who, 'retry returns the same display fields', same and j1['result'] == j2['result'],
-          {k: (j1['result'].get(k), j2['result'].get(k)) for k in ('used_well', 'changes')} if same else '')
-    check(who, 'the retry did not use another AI call', after - before == 1, (before, after))
+          {k: (j1['result'].get(k), j2['result'].get(k)) for k in ('used_well', 'changes')} if same else '', ai_replies=blocked)
+    check(who, 'the retry did not use another AI call', after - before == 1 and not blocked, (before, after),
+          ai_replies=blocked if after == before else [])
     s3, j3 = cl.post('/api/next/rewrite', dict(body, text='Something completely different here.'))
-    check(who, 'same request id with different content refused', s3 == 409, (s3, j3))
+    check(who, 'same request id with different content refused', s3 == 409, (s3, j3), ai_replies=[(s3, j3)] if blocked else [])
     # isolation between learners
     while 'exam_import' not in SHARED and time.time() - T0 < 900:
         time.sleep(2)
