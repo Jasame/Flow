@@ -185,7 +185,7 @@
       document.body.classList.remove('reviewing');
       wideCard(false); view.innerHTML = `<div class="empty"><div class="big">✓</div><p>${other ? '现在没有要复习的错题和句型。' : '现在没有要复习的单词。'}</p><div class="row center">${other ? '<a class="btn" href="#/practice">练习</a>' : '<a class="btn" href="#/cards">单词</a>'}<a class="btn primary" href="#/">回到今日</a></div></div>`; return;
     }
-    let c, t0, claim, wrongHere = false;  // wrongHere: wrong on this card (不认识, or a spelling not right), for picNudgeHTML
+    let c, t0, claim, shownMode, wrongHere = false;  // wrongHere: wrong on this card (不认识, or a spelling not right), for picNudgeHTML
     const bar = () => {
       fitWords(view);
       const rp = document.getElementById('rp'); if (rp) rp.style.width = (doneIds.size / Math.max(1, uniq.size) * 100) + '%';
@@ -208,11 +208,17 @@
     // A saved sentence pattern: the frame's fixed words become gaps in its example, so the front does not give it away.
     const frameCloze = (example, frame) => {
       const fixed = (frame.match(/[A-Za-z']+/g) || []).filter(w => !/^(A|B|C|sb|sth|do|doing|done|adj|n|v|X|Y)$/.test(w)).map(w => w.toLowerCase());
-      let k = 0; const want = fixed.slice();
-      return esc(example).replace(/[A-Za-z']+/g, w => (k < want.length && w.toLowerCase() === want[k]) ? (k++, `<span class="gap">${' '.repeat(Math.max(3, w.length))}</span>`) : w);
+      const words = /[A-Za-z']+/g;
+      let k = 0, complete = false, end = 0, html = '', match;
+      while ((match = words.exec(example))) {
+        if (match[0].toLowerCase() !== fixed[k]) continue;
+        html += esc(example.slice(end, match.index)) + cueGap(match[0]);
+        end = words.lastIndex;
+        if (++k === fixed.length) { complete = true; k = 0; }
+      }
+      return complete ? html + esc(example.slice(end)) : '';
     };
-    const sentenceOf = x => x.context && x.context.toLowerCase().includes(x.text.toLowerCase()) ? { text: x.context, form: x.text } : (x.examples && x.examples[0]) || null;
-    const meaningHTML = x => x.meaning ? `<div class="mean-q" data-zh>${definitionHTML(x, meanAiHTML(x, true), false, true)}</div>` : '';
+    const meaningHTML = x => x.meaning ? `<div class="mean-q" data-zh>${definitionHTML(x, meanAiHTML(x, true))}</div>` : '';
 
     // Mistakes come back on the forgetting curve too: answer the question again, fix the phrase, say the sound.
     function mistakeAsk() {
@@ -327,24 +333,32 @@
       if (i >= items.length) return more();
       c = items[i]; claim = null; wrongHere = false; t0 = Date.now(); view.onclick = view.onpointerdown = null;
       picWarm(items.slice(i, i + 6));  // this card's picture and the next five's, before their backs are shown
+      shownMode = c.mode;
       if (['fix', 'question', 'sound'].includes(c.mode)) return mistakeAsk();
-      const sent = sentenceOf(c), pattern = c.kind !== 'word' && /^句型｜例：/.test(c.meaning || '');
-      // Nothing to recall from (an imported phrase with no meaning or sentence): show it and ask whether it is known.
-      const m = (c.mode === 'recall' || c.mode === 'cloze') && !c.meaning && !sent ? 'recognize' : c.mode;
+      const pattern = c.kind !== 'word' && /^句型｜例：/.test(c.meaning || '');
+      const re = c.mode === 'recognize' || pattern ? null : cuePattern(c);
+      const sent = pattern ? frameCloze(c.meaning.replace(/^句型｜例：/, ''), c.text) : cueSentence(c, re);
+      const cue = cueGloss(c, re);
+      if (!sent && (c.mode === 'recall' || c.mode === 'cloze')) {
+        const lang = definitionLang(), en = !cue.meaning_held && cue.meaning_en;
+        const gloss = !en || lang === 'zh' ? cue.meaning : lang === 'both' ? cue.meaning + en : en;
+        shownMode = !pattern && cue.meaning && /[^_\s]/.test(gloss) ? 'recall' : 'recognize';
+      }
+      const m = shownMode;
       let body = '', choices = '';
       if (m === 'recognize') {
         body = wordHTML(c.kind === 'word' ? '' : ' phrase') + (detailed() ? `<div class="detail-line">${esc(metaLine())}</div>` : '');
         choices = ['认识', '模糊', '不认识'];
       } else if (m === 'spell') {
-        body = `<div class="muted small">听发音，拼出这个词</div><div class="row center">${sayBtn('再听一次', true)}</div>${meaningHTML(c)}
-          ${sent ? `<div class="cloze">${gapped(sent.text, sent.form, false)}</div>` : ''}
+        body = `<div class="muted small">听发音，拼出这个词</div><div class="row center">${sayBtn('再听一次', true)}</div>${meaningHTML(cue)}
+          ${sent ? `<div class="cloze">${sent}</div>` : ''}
           <input id="spellIn" class="spell" lang="en" enterkeyhint="done" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="拼写" placeholder="输入单词">`;
       } else if (pattern) {
-        body = `<div class="hint">回忆这个句型${aiUpto(c) ? ' ' + aiTag() : ''}</div><div class="cloze">${frameCloze(c.meaning.replace(/^句型｜例：/, ''), c.text)}</div>`;
+        body = `<div class="hint">回忆这个句型${aiUpto(c) ? ' ' + aiTag() : ''}</div><div class="cloze">${sent}</div>`;
         choices = ['想起来了', '有点模糊', '想不起来'];
       } else {
-        body = `${meaningHTML(c) || '<div class="hint">回忆这个表达</div>'}${sent ? `<div class="cloze">${gapped(sent.text, sent.form, false)}</div>` : `<div class="cloze"><span class="gap">？</span></div>`}
-          ${c.kind === 'word' ? `<div class="muted tiny">首字母 ${esc(c.text[0])} · ${c.text.length} 个字母</div>` : ''}`;
+        body = `${meaningHTML(cue) || '<div class="hint">回忆这个表达</div>'}${sent ? `<div class="cloze">${sent}</div>` : `<div class="cloze"><span class="gap">？</span></div>`}
+          ${c.kind === 'word' && c.text.length > 1 ? `<div class="muted tiny">首字母 ${esc(c.text[0])} · ${c.text.length} 个字母</div>` : ''}`;
         choices = ['想起来了', '有点模糊', '想不起来'];
       }
       wideCard(true); view.innerHTML = `${top(m === 'recognize' || m === 'spell')}<div class="review enter">${body}
@@ -537,7 +551,7 @@
         ${actions(`<div class="choice">${next.map(([t, r, cls], k) => `<button class="${cls}${r === want ? ' def' : ''}" data-rate="${r}"${r === want ? ' aria-describedby="defNote"' : ''}>${t}${keyHint(k)}</button>`).join('')}</div><span class="sr-only" id="defNote">翻面前选的就是这一个，回车或空格就是它</span>`)}</div>`;
       bar(); bindExamples(view, c); bindExtras(view, c); bindPic(view, c); bindMeanBad(view); sayable(); tabSplit();
       const em = document.getElementById('exMore'); if (em) em.onclick = () => { em.closest('.ex-wrap').classList.remove('fold'); em.remove(); };
-      if (!quiet && c.mode !== 'recognize') CLIP.word(c);
+      if (!quiet && shownMode !== 'recognize') CLIP.word(c);
       view.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => rate(b.dataset.rate, ms));
       const acts = next.map(([, r]) => () => rate(r, ms));
       keys({ ...KNOW.keys(acts), ArrowDown: acts[1], Enter: () => rate(want, ms), ' ': () => rate(want, ms), x: () => rate('again', ms), e: () => known() });
@@ -565,7 +579,7 @@
       if (busy) return; busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
         const owner = snapOwner();
-        const body = { operation_id: rid('review'), id: c.id, rating: r, mode: c.mode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
+        const body = { operation_id: rid('review'), id: c.id, rating: r, mode: shownMode, ms: Math.min(ms, 3599999), at: Math.floor(Date.now() / 1000) };
         const before = { owner, c, r, i, had: doneIds.has(c.id), left, inserted: -1, offline: false, body, miss: missed.get(c.id), run: knownRun };
         let res;
         try { res = await api('/api/next/review', body); }
