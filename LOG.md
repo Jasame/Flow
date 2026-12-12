@@ -2551,3 +2551,10 @@
   - #823 后台可调个人与全站朗读额度，统一每日上限并补齐练习事务保存（单词、听和说、今日和计划、开局和考试、后台和班级、AI）
 - 自检：DEPLOYED，装了 14 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48943412829
+
+### b313 · 2026-12-12 15:10
+- main `ec49458`，构建 `6b254e5`
+- 新合并的 PR（自 b312 起）：
+  - #824 宽屏触控设备横向双栏选考与口语路线（听和说）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48945448334
