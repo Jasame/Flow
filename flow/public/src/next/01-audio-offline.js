@@ -803,7 +803,7 @@
         if (action) action.click();
       };
       const label = document.createElement('span');
-      label.className = 'mp-compact-label'; label.setAttribute('role', 'status'); label.setAttribute('aria-atomic', 'true');
+      label.className = 'mp-compact-label';  // Do not announce each sentence over its audio.
       const expand = this.compactButton('mp-expand', zhEn('显示底部播放栏', 'Show bottom player'), 'M6 15l6-6 6 6', zhEn('显示播放栏', 'Show player'));
       expand.onclick = () => { this.compactChoice = false; this.syncCompact(true); };
       toolbar.append(toggle, label);
@@ -840,7 +840,8 @@
         toggle.innerHTML = (!this.h || stop || paused ? playIcon(!!stop, 16) : pauseIcon(16)) + `<span>${action}</span>`;
       }
       const label = toolbar.querySelector('.mp-compact-label'), position = el.querySelector('.pos, .lbl');
-      const text = position ? zhEn(position.textContent) : '';
+      const loop = el.querySelector('.mp-top .one:not([hidden])');
+      const text = [loop, position].filter(Boolean).map(n => zhEn(n.textContent)).join(' · ');
       if (label.textContent !== text) label.textContent = text;
       const note = toolbar.querySelector('.ai-voice-note'); if (note) note.hidden = !this.voiceAI;
       if (focus) toggle.focus({ preventScroll: true });

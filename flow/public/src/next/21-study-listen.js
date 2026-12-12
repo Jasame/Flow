@@ -161,7 +161,7 @@
         if (loop) { loop.setAttribute('aria-pressed', String(on)); loop.classList.toggle('on', on); }
         const mark = el && el.querySelector('.mp-top .one'); if (mark) { mark.hidden = !(on || ab); mark.textContent = ab ? zhEn(`${ab.lo + 1}–${ab.hi + 1} 句循环`) : zhEn('单句循环'); }
         if (seek && !seek.dataset.drag) { seek.value = String(i); seek.style.setProperty('--at', (ls.length > 1 ? i / (ls.length - 1) * 100 : 0) + '%'); }
-        if (!b || MINI.h) return;
+        if (!b || MINI.h) { if (MINI.collapsed()) MINI.syncCompact(); return; }
         const pos = el.querySelector('.mp-top .pos'); if (pos) pos.textContent = at ? `从第 ${at + 1} 句继续` : `共 ${ls.length} 句`;
         b.innerHTML = `${playIcon(false, 15)}<span>${at ? `从第 ${at + 1} 句继续` : '播放全文'}</span>`;
         b.setAttribute('aria-pressed', 'false');
@@ -490,6 +490,8 @@
       bindListenHead(stopAll);
       document.onkeydown = e => {
         if (isTyping(e) || !sheetEl.hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+        // Native buttons, including loop and blind listening, handle Space on keyup.
+        if (e.key === ' ' && e.target instanceof Element && e.target.closest('button, summary, [role="button"], input, select')) return;
         const b = document.getElementById('playAll'); if (b && (e.key === ' ' || e.key === 'k')) { e.preventDefault(); b.click(); }
       };
     }

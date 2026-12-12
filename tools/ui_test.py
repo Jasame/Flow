@@ -315,6 +315,14 @@ def compact_listen_check(browser):
         expand_listen_bar(pg)
         pg.click('.mini-player .close')
         pg.wait_for_selector('.mini-player.idle #playAll')
+        pg.press('#mpLoop', 'Space')
+        pg.click(full)
+        check(dev, 'listen: Space operates the focused loop button and its state survives folding',
+              compact('播放全文') and '单句循环' in pg.inner_text('.mp-compact-label'))
+        expand_listen_bar(pg)
+        pg.press('#mpLoop', 'Space')
+        check(dev, 'listen: Space turns the loop off without starting playback',
+              pg.get_attribute('#mpLoop', 'aria-pressed') == 'false' and pg.is_visible('.mini-player.idle'))
         pg.click(full)
         go(pg, '#/library')
         check(dev, 'leaving study removes the compact player and its layout state',
