@@ -2567,3 +2567,10 @@
   - #827 练习中断重试只扣一次，测评回放保留分数，汉译英失败可重试（AI）
 - 自检：DEPLOYED，装了 13 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48968860075
+
+### b315 · 2026-12-12 19:48
+- main `b4a523d`，构建 `e211d22`
+- 新合并的 PR（自 b314 起）：
+  - #828 后台可调普通查词和语境释义额度，无效答案退回三项计数（单词、后台和班级）
+- 自检：DEPLOYED，装了 7 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/48970503647
