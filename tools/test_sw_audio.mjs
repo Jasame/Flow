@@ -96,3 +96,53 @@ test('prefetch, retry and range share one download even when the cache is reclai
   w.context.fetch = async () => { throw Error('offline'); };
   assert.equal(await (await w.read()).text(), 'abcdefgh');
 });
+
+async function prefetch(w, urls) {
+  let done;
+  w.handlers.message({
+    data: { type: 'prefetch', urls, notifyOffline: true },
+    source: { postMessage: m => w.messages.push(m.type) },
+    waitUntil(p) { done = p; },
+  });
+  await done;
+}
+
+test('private lessons never enter the generic audio prefetch queue, including mixed batches', async () => {
+  const w = worker();
+  const lesson = new URL('/audio/listen/course.mp4?v=1', url);
+  await prefetch(w, [lesson.href, lesson.pathname]);
+  assert.equal(w.requests(), 0);
+  assert.deepEqual(w.messages, []);
+  await prefetch(w, [lesson.href, url.href]);
+  assert.equal(w.requests(), 1);
+  assert.deepEqual(w.messages, ['offline-prefetched']);
+  const cache = await w.context.caches.open('flow-audio-v1');
+  assert.equal(await cache.match(lesson.href), undefined);
+  assert.equal((await cache.match(url.href)).status, 200);
+});
+
+test('failed cache opens settle prefetch without announcing offline availability', async () => {
+  for (const stage of ['initial', 'write']) {
+    const w = worker(), open = w.context.caches.open;
+    w.context.caches.open = async name => {
+      if (stage === 'initial' || w.requests() > 0) throw Error('cache unavailable');
+      return open(name);
+    };
+    await prefetch(w, [url.href]);
+    assert.deepEqual(w.messages, []);
+    assert.equal(w.requests(), stage === 'initial' ? 0 : 1);
+  }
+});
+
+test('retry can play online when storage fails without advertising a cache hit', async () => {
+  const w = worker();
+  w.context.caches.open = async () => { throw Error('cache unavailable'); };
+  let response, done;
+  w.handlers.fetch({
+    request: new Request(url, { headers: { 'X-Flow-Offline': 'retry' } }),
+    respondWith(p) { response = p; }, waitUntil(p) { done = p; },
+  });
+  assert.equal(await (await response).text(), 'abcdefgh');
+  await done;
+  assert.deepEqual(w.messages, []);
+});

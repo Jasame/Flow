@@ -34,17 +34,29 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
+// Private lessons are managed by the lesson player, never by the shared audio cache.
+function sharedAudio(url) {
+  return url.origin === self.location.origin && url.pathname.startsWith('/audio/') && !url.pathname.startsWith('/audio/listen/');
+}
+
+async function audioStored(urls) {
+  if (!urls.length) return false;
+  const cache = await caches.open(AUDIO);
+  const hits = await Promise.all(urls.map(href => cache.match(href)));
+  return hits.every(hit => hit && hit.status === 200);
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
-  if (url.pathname.startsWith('/audio/listen/')) return;  // a learner's own lesson: not kept with the shared audio
-  if (url.pathname.startsWith('/audio/')) {
+  if (sharedAudio(url)) {
     const response = audio(req, url);
     e.respondWith(response);
     // Switching languages reloads the page. Notify the replacement client, without sending article data.
     if (req.headers.get('X-Flow-Offline') === 'retry') {
-      e.waitUntil(response.then(async () => {
+      e.waitUntil(response.then(async r => {
+        if (r.status !== 200 || !(await audioStored([url.href]))) return;
         const pages = await self.clients.matchAll({ type: 'window' });
         for (const page of pages) page.postMessage({ type: 'offline-prefetched' });
       }).catch(() => {}));
@@ -74,24 +86,26 @@ self.addEventListener('fetch', e => {
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'prefetch' && Array.isArray(e.data.urls)) {
     e.waitUntil((async () => {
+      const requested = e.data.urls.slice(0, 40).map(u => new URL(u, self.location.origin)).filter(sharedAudio);
+      if (!requested.length) return;
       let cache = await caches.open(AUDIO);
-      for (const u of e.data.urls.slice(0, 40)) {
-        const url = new URL(u, self.location.origin);
-        if (url.origin !== self.location.origin || !url.pathname.startsWith('/audio/')) continue;
+      for (const url of requested) {
         if (isNarration(url)) {
           const full = await narrationFile(url);
-          if (full.status === 504) break;
+          if (full.status === 504) return;
           continue;
         }
         if (await cache.match(url.href)) continue;
         try {
           const r = await fetch(url.href);
           if (r.status === 200) cache = await storeAudio(url.href, r);
-        } catch (err) { break; }
+        } catch (err) { return; }
       }
       await trim(cache);
-      if (e.data.notifyOffline && e.source) e.source.postMessage({ type: 'offline-prefetched' });
-    })());
+      if (e.data.notifyOffline && e.source && await audioStored(requested.map(url => url.href))) {
+        e.source.postMessage({ type: 'offline-prefetched' });
+      }
+    })().catch(() => { /* Cache Storage can be blocked or reclaimed during a prefetch. */ }));
   }
 });
 
