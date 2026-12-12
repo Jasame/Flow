@@ -536,6 +536,7 @@ class MainActivity : ComponentActivity() {
             }
             if (!Reminders.allowed(this)) { offerSettings(R.string.notify_off_title, R.string.notify_off) { openNotifySettings() }; return false }
         }
+        if (privacy != Consent.State.AGREED) return false
         Reminders.channel(this)
         return true
     }
