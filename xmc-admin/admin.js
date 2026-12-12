@@ -35,7 +35,7 @@
   // top and this question keep a change meant for the 内测版 off 语流). Survey and feedback housekeeping does not ask.
   var PROD_ASK = { '/learner/disable': '停用或恢复这个账号', '/learner/signout': '让这个账号在所有设备上退出登录',
     '/learner/level': '改这个学员的水平', '/learner/daily-new': '改这个学员每天的新词数', '/learner/staff': '改员工账号',
-    '/learner/teacher': '改老师账号', '/learner/ai-quota': '改这个学员的 AI 额度', '/word-extras/take-down': '下架这一条单词搭配', '/lookup-flagged/put-back': '放回这条查词解释', '/lookup-flagged/delete': '删掉这条查词解释', '/word-extras/put-back': '放回这一条单词搭配', '/word-images/take-down': '下架这张单词插图', '/word-images/put-back': '放回这张单词插图', '/learner/ai-quota/clear': '恢复这个学员的普通 AI 额度', '/users/reset-link': '生成重设密码链接', '/material/hide': '下架或恢复这篇材料',
+    '/learner/teacher': '改老师账号', '/learner/tts-quota': '改这个学员的朗读额度', '/learner/ai-quota': '改这个学员的 AI 额度', '/word-extras/take-down': '下架这一条单词搭配', '/lookup-flagged/put-back': '放回这条查词解释', '/lookup-flagged/delete': '删掉这条查词解释', '/word-extras/put-back': '放回这一条单词搭配', '/word-images/take-down': '下架这张单词插图', '/word-images/put-back': '放回这张单词插图', '/learner/ai-quota/clear': '恢复这个学员的普通 AI 额度', '/users/reset-link': '生成重设密码链接', '/material/hide': '下架或恢复这篇材料',
     '/settings/ai-limits': '改 AI 额度', '/settings/ai-budget': '改 AI 预算和上限', '/settings/ai-routes': '改各项任务用的 AI 模型',
     '/daily/run': '生成今日一读', '/tasks/examples/start': '开始例句预生成', '/tasks/examples/stop': '停止例句预生成',
     '/announcements/create': '发布公告（学员马上在「今日」看到）', '/announcements/end': '结束公告', '/class/create': '新建班级',
@@ -497,7 +497,7 @@
           '<p class="muted small">近 14 天每天的次数（UTC 日）· ' + (ai.remaining == null ? '今天不限次数' : '今天还剩 ' + n(ai.remaining) + ' 次') + '</p>' +
           (ai.kinds.length ? '<table class="cmp"><thead><tr><th>近 30 天</th><th class="num">成功</th><th class="num">失败</th></tr></thead><tbody>' + ai.kinds.map(function (k) {
             return '<tr><td>' + esc(k.label) + '</td><td class="num">' + n(k.complete) + '</td><td class="num">' + (k.failed ? '<span class="err">' + n(k.failed) + '</span>' : 0) + '</td></tr>'; }).join('') + '</tbody></table>' : '') + '</section>' +
-        (ai.quota ? quotaCard(ai.quota) : '') +
+        (ai.quota ? quotaCard(ai.quota) + voiceQuotaCard(ai.quota.voice) : '') +
         (d.feedback.length ? '<section class="card"><h3>提过的反馈</h3><ul class="todo">' + d.feedback.map(function (f) {
           return '<li><a href="#feedback"><span>' + esc(f.kind) + ' · ' + esc(f.text) + '</span><span class="muted">' + (f.status === 'new' ? '待处理' : '已处理') + ' · ' + esc(rel(f.created)) + '</span></a></li>'; }).join('') + '</ul></section>' : '') +
         (d.log.length ? '<section class="card"><h3>管理员对这个账号做过的事</h3><table class="cmp"><tbody>' + d.log.map(function (r) {
@@ -555,6 +555,28 @@
     return (o.paused ? '暂停 AI' : o.daily ? '每天 ' + n(o.daily) + ' 次' : '普通上限的 ' + o.factor + ' 倍') +
       (o.until ? '，到 ' + when(o.until) : '，一直有效（直到改回）');
   }
+  function voiceQuotaCard(v) {
+    if (!v) return '';
+    var o = v.override || {};
+    function input(id, title, value) {
+      return '<label><span>' + title + '</span><input class="input" type="number" min="0" max="10000000" id="' + id +
+        '" placeholder="跟随默认" value="' + (value == null ? '' : esc(value)) + '"></label>';
+    }
+    function balance(used, limit, remaining, custom) {
+      return n(used) + ' / ' + n(limit) + ' 字符 · 还剩 ' + n(remaining) + (custom == null ? '（默认）' : '（单独设置）');
+    }
+    return '<section class="card"><h3>今日 AI 朗读</h3><dl class="kv"><dt>全部朗读</dt><dd>' +
+      balance(v.used, v.limit, v.remaining, o.daily) + '</dd><dt>其中导入文章</dt><dd>' +
+      balance(v.import_used, v.import_limit, v.import_remaining, o.imports) + '</dd></dl>' +
+      (!v.enabled ? '<p>本站未开启 AI 朗读</p>' : v.site_full ? '<p>全站今日额度已用完</p>' : v.imports_busy ? '<p>全站今日导入合成已暂停</p>' : '') +
+      '<p class="muted small">北京时间零点重置。导入同时计入总量。AI 次数不限的账号也受朗读额度限制。全站费用和用量保护仍然生效。</p>' +
+      '<form class="form" id="voiceQuota"><div class="row">' + input('voiceDaily', '每日总量（字符）', o.daily) +
+      input('voiceImports', '每日导入（字符）', o.imports) + '</div>' +
+      '<p class="muted small">留空跟随默认值，填 0 停止相应的新合成。保存后立即生效，保留今天已用量。' +
+      (o.reason ? '上次调整原因：' + esc(o.reason) : '') + '</p>' +
+      '<label><span>调整原因（学员导出数据时可见）</span><input class="input" id="voiceWhy" required maxlength="120"></label>' +
+      '<div class="row"><button class="btn primary">保存朗读额度</button></div></form></section>';
+  }
   function quotaCard(q) {
     var o = q.override, h = q.history || [], k30 = q.by_kind ? q.by_kind.d30 : q.by_kind_30 || [];
     var html = '<section class="card" id="drQuota"><h3>AI 额度</h3><dl class="kv">' +
@@ -582,6 +604,19 @@
   }
   function wireQuota(a, q, after) {
     var f = document.getElementById('qtF'); if (!f || !q) return;
+    var voice = document.getElementById('voiceQuota');
+    if (voice) voice.onsubmit = function (e) {
+      e.preventDefault();
+      var why = document.getElementById('voiceWhy');
+      if (!why.value.trim()) { why.focus(); return; }
+      function value(id) { var x = document.getElementById(id); return x.value === '' ? null : x.valueAsNumber; }
+      function show(x) { return x == null ? '跟随默认' : n(x) + ' 字符'; }
+      var daily = value('voiceDaily'), imports = value('voiceImports');
+      if (!ask('调整「' + a.username + '」的每日朗读额度？总量：' + show(daily) + '，其中导入：' + show(imports))) return;
+      busy(voice.querySelector('button'), postJSON('/learner/tts-quota', {
+        id: a.id, daily: daily, imports: imports, reason: why.value.trim()
+      })).then(after, function () { /* shown */ });
+    };
     var mode = document.getElementById('qtMode'), val = document.getElementById('qtVal'), lab = document.getElementById('qtValL'), txt = document.getElementById('qtValT');
     mode.onchange = function () {
       lab.hidden = mode.value === 'pause';
@@ -612,6 +647,7 @@
       main.innerHTML =
         '<div class="head-row"><div><h1>AI 额度</h1><p class="muted">每个人用了多少次 AI；点账号看详情、调整额度或暂停。普通上限：' + (d.usual ? '每人每天 ' + n(d.usual) + ' 次' : '不限') +
           '。只看数据的账号只能在「AI 用量、费用和质量」里看全站的汇总。</p></div></div>' +
+        (d.tts ? ttsCard(d.tts) : '') +
         '<div class="card toolbar"><div class="chips">' + Object.keys(F).map(function (k) {
           var c = d.items.filter(F[k][1]).length;
           return '<button class="chip" type="button" data-aqf="' + k + '" aria-pressed="' + (AQ.filter === k) + '">' + F[k][0] + '<b>' + n(c) + '</b></button>'; }).join('') + '</div></div>' +
@@ -623,6 +659,7 @@
               '<td class="small">' + (r.limit != null ? n(r.limit) + ' 次' : '不限') + '</td><td class="num">' + yuan(r.cost_est_30) + '</td><td>' + st + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="muted">没有。</p>') +
         '<p class="muted small">' + esc(d.note) + '</p></section>';
+      wireTtsLimits(aiQuotaView);
       main.querySelectorAll('[data-aqf]').forEach(function (b) { b.onclick = function () { AQ.filter = b.dataset.aqf; aiQuotaView(); }; });
     }).catch(fail);
   }
@@ -1310,31 +1347,48 @@
   var AIV = { days: 14, sample: '' };
   function yuan(v) { return v == null ? '—' : '¥' + (v >= 100 ? Math.round(v).toLocaleString('zh-CN') : v >= 1 ? v.toFixed(2) : v.toFixed(3)); }
   function ktok(v) { return v >= 10000 ? (v / 1000).toFixed(0) + 'K' : v >= 1000 ? (v / 1000).toFixed(1) + 'K' : n(v); }
+  // AI 朗读 (CosyVoice) caps in characters a day: a learner, the site, a learner's imported articles, and the share of the
+  // site's day imports may use before they fall back to the browser voice (tts_service.CAPS; 语流 9, 2026-11-25)
+  var ttsCard = function (t) {
+    var ts = function (k) { return t[k + '_source'] === 'console' ? '后台设置' : '服务器配置'; };
+    var inp = function (id, k, max) { return '<input class="input" id="' + id + '" type="number" min="0" max="' + max + '" placeholder="服务器配置" value="' + (t[k + '_source'] === 'console' ? t[k] : '') + '">'; };
+    return '<section class="card"><h2>AI 朗读额度（每天，按字符）</h2><dl class="kv">' +
+      '<dt>每账号</dt><dd>' + n(t.tts_user_chars) + ' · ' + ts('tts_user_chars') + '</dd>' +
+      '<dt>全站</dt><dd>' + n(t.tts_site_chars) + ' · ' + ts('tts_site_chars') + '</dd>' +
+      '<dt>导入文章（每账号）</dt><dd>' + n(t.tts_import_chars) + ' · ' + ts('tts_import_chars') + '</dd>' +
+      '<dt>导入文章最多用到全站的</dt><dd>' + t.tts_import_percent + '%（剩下的留给 AI 回复和口语）· ' + ts('tts_import_percent') + '</dd>' +
+      '<dt>夜里和今日热点提前生成</dt><dd>' + n(t.tts_prewarm_chars) + ' · ' + ts('tts_prewarm_chars') + '</dd></dl>' +
+      (isAdmin() ? '<form class="form" id="ttsF" style="margin-top:14px"><div class="row">' +
+        '<label><span>每账号（字符）</span>' + inp('ttsU', 'tts_user_chars', 10000000) + '</label>' +
+        '<label><span>全站（字符）</span>' + inp('ttsS', 'tts_site_chars', 10000000) + '</label></div><div class="row">' +
+        '<label><span>导入文章每账号（字符）</span>' + inp('ttsI', 'tts_import_chars', 10000000) + '</label>' +
+        '<label><span>导入文章最多用到全站的（%）</span>' + inp('ttsP', 'tts_import_percent', 100) + '</label></div>' +
+        '<label><span>夜间和热点提前生成（字符）</span>' + inp('ttsWarm', 'tts_prewarm_chars', 10000000) + '</label>' +
+        '<p class="muted small" style="margin:0">每账号每日基础额度也适用于 AI 次数不限的账号。可在「学员 → AI 额度」单独调整个人朗读额度。导入文章自动合成，同时计入个人总量。汉字计 2 字符，其他计 1。北京时间 00:00 重置。填 0 停止对应的新合成，留空恢复服务器配置。保存立即生效。已有录音可继续听，超额时网页改用浏览器朗读。约 1 万字符 1 元（CosyVoice 标价）。</p>' +
+        '<div class="row"><button class="btn primary">保存</button></div></form>' : '') + '</section>';
+  };
+
+  function wireTtsLimits(refresh) {
+    var tf = document.getElementById('ttsF');
+    if (tf) tf.onsubmit = function (e) {
+      e.preventDefault();
+      var val = function (id) { var v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); };
+      var body = { tts_user_chars: val('ttsU'), tts_site_chars: val('ttsS'), tts_import_chars: val('ttsI'), tts_import_percent: val('ttsP'), tts_prewarm_chars: val('ttsWarm') };
+      if (Object.keys(body).some(function (k) { var v = body[k]; return v != null && !(Number.isInteger(v) && v >= 0 && (k !== 'tts_import_percent' || v <= 100)); })) { alert('请填 0 或正整数（百分比 0–100）；留空表示用服务器配置。'); return; }
+      if (!ask('保存 AI 朗读额度？马上生效。')) return;
+      busy(tf.querySelector('button'), postJSON('/settings/ai-limits', body)).then(function () {
+        refresh();
+        alert('朗读额度已保存。今天已用的字符数保持不变。');
+      }, function () { /* shown */ });
+    };
+  }
+
   function aiView() {
     getJSON('/ai?days=' + AIV.days).then(function (d) {
       var lim = d.limits, cs = d.costs || { kinds: [], models: [], by_day: [], total: {}, budget: {}, prices: {}, platforms: {}, choices: [] }, tot = cs.total || {}, bud = cs.budget || {};
       var max = Math.max.apply(null, d.by_day.map(function (x) { return x.count; }).concat([1]));
       var cmax = Math.max.apply(null, cs.by_day.map(function (x) { return x.cost; }).concat([0.0001]));
       var src = function (k) { return lim[k + '_source'] === 'console' ? '后台设置（服务器配置是 ' + (lim[k + '_server'] ? n(lim[k + '_server']) + ' 次' : '不限') + '）' : '服务器配置'; };
-      // AI 朗读 (CosyVoice) caps in characters a day: a learner, the site, a learner's imported articles, and the share of the
-      // site's day imports may use before they fall back to the browser voice (tts_service.CAPS; 语流 9, 2026-11-25)
-      var ttsCard = function (t) {
-        var ts = function (k) { return t[k + '_source'] === 'console' ? '后台设置' : '服务器配置'; };
-        var inp = function (id, k, max) { return '<input class="input" id="' + id + '" type="number" min="0" max="' + max + '" placeholder="服务器配置" value="' + (t[k + '_source'] === 'console' ? t[k] : '') + '">'; };
-        return '<section class="card"><h2>AI 朗读额度（每天，按字符）</h2><dl class="kv">' +
-          '<dt>每账号</dt><dd>' + n(t.tts_user_chars) + ' · ' + ts('tts_user_chars') + '</dd>' +
-          '<dt>全站</dt><dd>' + n(t.tts_site_chars) + ' · ' + ts('tts_site_chars') + '</dd>' +
-          '<dt>导入文章（每账号）</dt><dd>' + n(t.tts_import_chars) + ' · ' + ts('tts_import_chars') + '</dd>' +
-          '<dt>导入文章最多用到全站的</dt><dd>' + t.tts_import_percent + '%（剩下的留给 AI 回复和口语）· ' + ts('tts_import_percent') + '</dd>' +
-          '<dt>夜里和今日热点提前生成</dt><dd>' + n(t.tts_prewarm_chars) + ' · ' + ts('tts_prewarm_chars') + '</dd></dl>' +
-          (isAdmin() ? '<form class="form" id="ttsF" style="margin-top:14px"><div class="row">' +
-            '<label><span>每账号（字符）</span>' + inp('ttsU', 'tts_user_chars', 10000000) + '</label>' +
-            '<label><span>全站（字符）</span>' + inp('ttsS', 'tts_site_chars', 10000000) + '</label></div><div class="row">' +
-            '<label><span>导入文章每账号（字符）</span>' + inp('ttsI', 'tts_import_chars', 10000000) + '</label>' +
-            '<label><span>导入文章最多用到全站的（%）</span>' + inp('ttsP', 'tts_import_percent', 100) + '</label></div>' +
-            '<p class="muted small" style="margin:0">每账号每日基础额度适用于所有用户，包括 AI 次数不限的账号。导入文章自动合成，同时计入个人总量。汉字计 2 字符，其他计 1。北京时间 00:00 重置。填 0 停止对应的新合成，留空恢复服务器配置。保存立即生效。已有录音可继续听，超额时网页改用浏览器朗读。约 1 万字符 1 元（CosyVoice 标价）。</p>' +
-            '<div class="row"><button class="btn primary">保存</button></div></form>' : '') + '</section>';
-      };
       var CH = cs.choices || [], label = function (name) { var c = CH.filter(function (x) { return x.name === name; })[0]; return c ? c.label : name; };
       var SRC = { console: '后台', server: '服务器', 'default': '默认' };
       var options = function (cur) { return CH.map(function (c) { return '<option value="' + esc(c.name) + '"' + (c.name === cur ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join(''); };
@@ -1468,15 +1522,7 @@
         if (!ask('把 AI 每日额度改成：每账号 ' + (body.user_limit == null ? '服务器配置' : body.user_limit || '不限') + '，全站 ' + (body.site_limit == null ? '服务器配置' : body.site_limit || '不限') + '？马上生效。')) return;
         busy(f.querySelector('button'), postJSON('/settings/ai-limits', body)).then(aiView);
       };
-      var tf = document.getElementById('ttsF');
-      if (tf) tf.onsubmit = function (e) {
-        e.preventDefault();
-        var val = function (id) { var v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); };
-        var body = { tts_user_chars: val('ttsU'), tts_site_chars: val('ttsS'), tts_import_chars: val('ttsI'), tts_import_percent: val('ttsP') };
-        if (Object.keys(body).some(function (k) { var v = body[k]; return v != null && !(Number.isInteger(v) && v >= 0 && (k !== 'tts_import_percent' || v <= 100)); })) { alert('请填 0 或正整数（百分比 0–100）；留空表示用服务器配置。'); return; }
-        if (!ask('保存 AI 朗读额度？马上生效。')) return;
-        busy(tf.querySelector('button'), postJSON('/settings/ai-limits', body)).then(aiView);
-      };
+      wireTtsLimits(aiView);
       main.querySelectorAll('[data-sample]').forEach(function (b) { b.onclick = function () { AIV.sample = b.dataset.sample; main.querySelectorAll('[data-sample]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); aiSamples(); }; });
       if (AIV.sample) aiSamples();
     }).catch(fail);

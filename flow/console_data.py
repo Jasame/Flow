@@ -257,9 +257,12 @@ def ai_quota_view(c, uid):
     """An account's AI quota for the learner drawer (管理员 only): today, 7 and 30 days, by task, the ceiling and where it
     comes from, the override, an estimated cost and the last changes (ai_quota.report, B7 #405)."""
     import ai_quota
+    import tts_service
+    voice = tts_service.allowance(c, uid, time.time())
+    voice['override'] = tts_service.personal_limits(c, uid)
     rows = ai_quota.report(c, uid)
     r = rows[0] if rows else {}
-    return {**r, 'usual': ai_quota.usual_limit(), 'history': ai_quota.history(c, uid, 10)}
+    return {**r, 'voice': voice, 'usual': ai_quota.usual_limit(), 'history': ai_quota.history(c, uid, 10)}
 
 
 def ai_people(c):
@@ -274,7 +277,8 @@ def ai_people(c):
             names[u[0]] = u
     items = [{**r, 'username': names[r['user_id']][1], 'staff': bool(names[r['user_id']][2]), 'teacher': names[r['user_id']][3] == 'teacher'}
              for r in rows if r['user_id'] in names]
-    return {'items': items, 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
+    import console_ops
+    return {'items': items, 'tts': console_ops.tts_limits(), 'usual': ai_quota.usual_limit(), 'max_daily': ai_quota.DAILY_MAX,
             'factor': [ai_quota.FACTOR_MIN, ai_quota.FACTOR_MAX], 'reason_max': ai_quota.REASON_MAX,
             'note': '估算费用 = 各项功能的次数 × 这项功能近 30 天每次的平均费用，只作参考；次数按 UTC 日算（北京时间早上 8 点换日）。'}
 

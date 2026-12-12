@@ -196,6 +196,27 @@ def ai_quota_post(c, path, data, op, who):
         u = None
     if not u:
         return {'error': '没有找到这个学员'}, 404
+    if path == '/learner/tts-quota':
+        if type(data.get('id')) is not int or not {'daily', 'imports'} <= data.keys():
+            return {'error': '请指定账号、每日总量和导入额度'}, 400
+        daily, imports = data['daily'], data['imports']
+        for value in (daily, imports):
+            if value is not None and (type(value) is not int or not 0 <= value <= 10_000_000):
+                return {'error': '朗读额度请填 0–10000000 的整数，留空跟随全站默认值'}, 400
+        reason = data.get('reason')
+        if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= ai_quota.REASON_MAX:
+            return {'error': '请写调整原因（120 字以内）'}, 400
+        reason = reason.strip()
+        if daily is None and imports is None:
+            c.execute('DELETE FROM tts_quota WHERE user_id=?', (u['id'],))
+        else:
+            c.execute('INSERT INTO tts_quota(user_id,daily,imports,reason,updated) VALUES(?,?,?,?,?) '
+                      'ON CONFLICT(user_id) DO UPDATE SET daily=excluded.daily, imports=excluded.imports, '
+                      'reason=excluded.reason, updated=excluded.updated', (u['id'], daily, imports, reason, time.time()))
+        def describe(value):
+            return '默认' if value is None else f'{value} 字符'
+        log_action(c, op, 'tts-quota', co.target(u), f'每天 {describe(daily)} · 导入 {describe(imports)} · {reason}')
+        return {'ok': True, 'quota': cd.ai_quota_view(c, u['id'])}, 200
     if path.endswith('/clear'):
         if ai_quota.clear(c, u['id'], who):
             c.commit()
@@ -230,7 +251,7 @@ def log_action(c, op, action, target='', detail=''):
     c.commit()
 
 
-ACTION_LABEL = {'reset-link': '生成重设密码链接', 'survey-hide': '隐藏问卷回答', 'survey-show': '恢复问卷回答',
+ACTION_LABEL = {'tts-quota': '调整个人朗读额度', 'reset-link': '生成重设密码链接', 'survey-hide': '隐藏问卷回答', 'survey-show': '恢复问卷回答',
                 'survey-export': '导出问卷 CSV', 'daily-run': '生成今日一读', 'feedback-done': '标记反馈已处理',
                 'feedback-reopen': '重新打开反馈',
                 # r26
@@ -575,7 +596,7 @@ def console_post(c, path, data, op):
     """The r26 changes (console_ops.py), each written to the operator log. Returns (body, status) or None."""
     import console_ops as co
     who = op['email'] or op['label']
-    if path in ('/learner/ai-quota', '/learner/ai-quota/clear'):
+    if path in ('/learner/tts-quota', '/learner/ai-quota', '/learner/ai-quota/clear'):
         return ai_quota_post(c, path, data, op, who)
     if path in ACCOUNT_POSTS:
         uid = data.get('id')

@@ -51,6 +51,7 @@ LEFT_OUT_COLUMNS = {'password', 'token', 'csrf', 'digest', 'salt', 'changed_by'}
 GUIDE = {
     'ai_usage_kind': 'AI 用量：每天各项 AI 功能用了几次', 'ai_quota': '你的 AI 额度（管理员调整过才有：每天次数、暂停、到期时间和原因）',
     'ai_quota_log': 'AI 额度的调整记录（什么时候、改成什么）', 'tts_usage': 'AI 朗读：每天合成了多少字',
+    'tts_quota': 'AI 朗读：个人每日总量和导入额度设置',
     'tts_import': 'AI 朗读：每天为你导入的文章合成了多少字',
     'next_cards': '单词本：单词、表达和错题（含复习安排）', 'next_corrections': 'AI 改错记录：哪一次练习里改了哪个语法点（看哪些问题反复出现）',
     'next_redo': '改错以后自己重写、重说的结果：第几处、是写还是说、改对没有（不存你写的字和录音）；跟着那次练习一起删，最长保留 180 天',

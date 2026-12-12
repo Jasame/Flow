@@ -410,7 +410,7 @@ def limits_text(lim):
     show = lambda v: '不限' if not v else f'{v} 次'
     t = lim.get('tts') or {}
     voice = (f" · AI 朗读每账号 {t['tts_user_chars']} 字符、全站 {t['tts_site_chars']}、导入每账号 {t['tts_import_chars']}、"
-             f"导入最多用到全站 {t['tts_import_percent']}%") if t else ''
+             f"导入最多用到全站 {t['tts_import_percent']}%、提前生成 {t['tts_prewarm_chars']} 字符") if t else ''
     return f"每账号 {show(lim['user_limit'])} · 全站 {show(lim['site_limit'])}" + voice
 
 
