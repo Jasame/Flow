@@ -121,3 +121,10 @@ details.preread{padding:2px 0;margin:0 0 6px;background:none;border:0;box-shadow
 .tip-once .tip-more{flex:0 0 100%;order:3;padding:0 8px 6px 0}
 .tip-once .tip-more .legend{margin:0}
 #reader [data-ex]{color:var(--muted);margin-left:2px}
+
+.seg.read-versions{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.seg.read-versions button,.follow-row .chip,.sh-follow{min-height:44px;white-space:normal;line-height:1.4;overflow-wrap:anywhere}
+.follow-row{margin:4px 0 12px}
+#lsFollowSay{flex:1 1 150px}
+.sh-follow{max-width:100%;height:auto}
+.sh-follow .fi{flex:none}

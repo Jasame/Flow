@@ -557,7 +557,7 @@
   const CLIP = {
     audio: new Audio(), raf: 0, metas: {}, want: null,
     accent() { return (S.voice || 'us-f').startsWith('uk') ? 'uk' : 'us'; },
-    stop() { AUDIO.stop(); cancelAnimationFrame(this.raf); this.want = null; this.audio.dataset.want = ''; try { this.audio.pause(); } catch (e) { /* not playing */ } },
+    stop() { AUDIO.stop(); if (this.cancelReplay) this.cancelReplay(); cancelAnimationFrame(this.raf); this.want = null; this.audio.dataset.want = ''; try { this.audio.pause(); } catch (e) { /* not playing */ } },
     // play() is called right away, inside the tap: in-app browsers (WeChat) and iPhones refuse a play() that starts
     // later, when the file has loaded. A new file plays muted until it has jumped to the clip.
     // text: said by the browser voice if neither line can play the clip.
@@ -626,11 +626,30 @@
       } catch (e) { TTS.word(ex.text, onend); }
     },
     // the learner's own recording (a blob: URL), after or beside the original: it does not stop what plays
-    mine(url, onend) {
-      if (AUDIO.play(url, 0, Infinity, 1, onend, () => this.mineElement(url, onend), zhEn('语流 · 我的录音', 'Flow · My recording'), true)) return;
-      this.mineElement(url, onend);
+    mine(url, onend, exclusive = false) {
+      // An automatic replay belongs to the current sentence. Cancelling it must also stop the
+      // HTML audio fallback and discard the one-use URL, without advancing to another sentence.
+      let audio = null, done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (exclusive) {
+          this.cancelReplay = null;
+          AUDIO.bufs.delete(url); URL.revokeObjectURL(url);
+        }
+        if (onend) onend();
+      };
+      if (exclusive) {
+        if (this.cancelReplay) this.cancelReplay();
+        this.cancelReplay = () => { if (audio) audio.pause(); onend = null; finish(); };
+      }
+      const fallback = () => {
+        if (done) return;
+        audio = new Audio(url); audio.onended = audio.onerror = finish;
+        audio.play().catch(finish);
+      };
+      if (!AUDIO.play(url, 0, Infinity, 1, finish, fallback, zhEn('语流 · 我的录音', 'Flow · My recording'), !exclusive)) fallback();
     },
-    mineElement(url, onend) { const a = new Audio(url); if (onend) a.onended = () => onend(); a.play().catch(() => { if (onend) onend(); }); },
   };
   // paused by something other than the page (a call) while a whole text's sentence plays: it waits there (LONG)
   CLIP.audio.addEventListener('pause', () => {

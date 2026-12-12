@@ -25,6 +25,11 @@
     }
     // 复读, kept on the phone. 跟读模式 (内测版) is gap −1 with fx (the pause as so many times the sentence) and rec (录下来回放)
     const LOOP = Object.assign({ rep: 1, gap: 0, all: false, fx: 1.5, rec: false }, load('flow-next-loop') || {});
+    function endFollow() {
+      LOOP.gap = 0; save('flow-next-loop', LOOP);
+      if (parts()[3] === 'follow') history.replaceState(history.state, '', location.hash.replace(/\/follow$/, ''));
+      NATIVE.retune();
+    }
     const FOLLOW_FX = [1, 1.5, 2, 2.5];
     // the text last practised this way, for 练习 → 跟读's 「接着上次」 (54-follow.js)
     const followLast = () => save('flow-next-follow-last', { id, title: m.title, level: m.level || m.user_level || '' });
@@ -110,13 +115,13 @@
         : st.blind ? '' : tipSlot('listen', hint));
       const hint = `点句子空白处从那句读，👁 只听不看${TOUCH ? '' : '；空格键播放 / 暂停'}。`;  // one line on SE (F1)
       pane.innerHTML = `${again ? relistenHTML() : ''}${modeTabs()}${prereadHTML()}
+        <div class="row follow-row"><button class="chip small${LOOP.gap === -1 ? ' on' : ''}" type="button" id="lsFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>${LOOP.gap === -1 ? '关闭跟读模式' : '跟读模式'}</span></button><span class="tiny muted" id="lsFollowSay">${followSay()}</span></div>
         <p class="tiny muted sv-prep" id="lsPrep" role="status" hidden></p>
         ${!nm && !TTS.can() ? '<p class="err">这个浏览器不支持朗读，可以直接去「读」。</p>' : ''}
         <p class="muted tiny listen-tip">${lead}</p>${zhHelpNote(ls)}
         <div id="lsTipHost">${lsTip(hint)}</div>
-        <div class="lines">${ls.map((s, i) => `<div class="line jump${i && (!m.variant || st.showOriginal) && textParas(m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div></div>`).join('')}</div>${bfHTML()}
-        <div class="row follow-row"><button class="chip small${LOOP.gap === -1 ? ' on' : ''}" type="button" id="lsFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>跟读模式</span></button><span class="tiny muted" id="lsFollowSay">${followSay()}</span></div>
-        <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''} ${parasSwitch(m, !m.variant || st.showOriginal)}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
+        <div class="lines">${ls.map((s, i) => `<div class="line jump${i && textParas(st.showOriginal ? m : m.variant || m).includes(i) ? ' para' : ''}" data-i="${i}"><button class="icon-btn" data-say="${i}" aria-label="播放第 ${i + 1} 句">${ICON.speak}</button><div class="txt ${st.blind ? 'blind' : ''}">${wordSpans(s, () => 'kw')}${sentZh(s, 'line-zh')}</div></div>`).join('')}</div>${bfHTML()}
+        <div class="section row between"><span class="muted small">共 ${ls.length} 句${nm ? ' · ' + Math.round(nm.duration / 60 * 10) / 10 + ' 分钟' : ''} ${parasSwitch(st.showOriginal ? m : m.variant || m, true)}</span><button class="btn" id="toRead">听完了，去读 →</button></div>`;
       let shown = -1, held = -1;  // held: a sentence just tapped, not scrolled to if it is on screen already
       // 单句循环 on the bar: the sentence being read again and again until it is pressed again; not kept (leaving the
       // page turns it off, 播放设置's 「每句」 stays as it was). since: when the sentence being read started (上一句)
@@ -126,9 +131,9 @@
       const repN = () => (one ? 0 : LOOP.rep);
       // 按原文显示 / 自动分段 (29-paras.js): only the lines' spacing changes, so what is playing goes on
       const paraSwitch = () => {
-        const ps = textParas(m);
+        const source = st.showOriginal ? m : m.variant || m, ps = textParas(source);
         pane.querySelectorAll('.line').forEach(el => { const i = Number(el.dataset.i); el.classList.toggle('para', i > 0 && ps.includes(i)); });
-        const b = pane.querySelector('[data-paras]'); if (b) b.outerHTML = parasSwitch(m, true);
+        const b = pane.querySelector('[data-paras]'); if (b) b.outerHTML = parasSwitch(source, true);
         bindParasSwitch(pane, paraSwitch);
       };
       bindParasSwitch(pane, paraSwitch);
@@ -141,7 +146,7 @@
       const light = (el, c) => { if (!el) return; if (c == null) el.querySelectorAll('.cur').forEach(x => x.classList.remove('cur')); else lightWord(el, c); };
       // 播放全文 (LONG, 01-audio-offline.js): 暂停 / 继续, and where it was left kept on this phone: 「从第 N 句继续」.
       // #playAll is the bar's button: its start label is painted here, its 暂停 / 继续 by the player (MINI.paint).
-      const PKEY = 'listen:' + id;
+      const PKEY = 'listen:' + versionKey();
       const setBtn = () => {
         const b = document.getElementById('playAll'), rs = document.getElementById('playRestart'), rb = MINI.el && MINI.el.querySelector('.speed-set');
         const r = LONG.of(PKEY), at = r ? r.i : PROG.at(PKEY, ls.length);
@@ -161,7 +166,7 @@
       const stopAll = () => { loopTok++; clearTimeout(loopTimer); LONG.stop(); TTS.stop(); NAR.stop(); shown = -1; setNow(-1); MINI.hide(); setBtn(); };
       // 复读: a sentence said LOOP.rep times (0: until stopped), with a pause after it: none, 2 s, or as long as the
       // sentence itself and a little more, to say it back.
-      let loopTok = 0, loopTimer = 0;
+      let loopTok = 0, loopTimer = 0, activeRecorder = null;
       // 跟读模式 / 留时间跟说: the sentence's own length times LOOP.fx (1.5 unless changed), at least 1.5 s
       const gapMs = i => (LOOP.gap === -1 ? Math.max(1500, (nm ? (nm.sentences[i].e - nm.sentences[i].s) * 1000 : ls[i].split(' ').length * 350) * (LOOP.fx || 1.5)) : LOOP.gap * 1000);
       // 跟读模式's 录下来回放 (内测版; not where the app's own player plays the text, NATIVE): the pause after a sentence
@@ -171,7 +176,7 @@
         (async () => {
           let stream = null, cut = 0;
           const r = LONG.of(PKEY); if (r) r.hold = true;  // the microphone is not "another sound" here (in an app: LONG.other)
-          try { stream = await micOpen(); } catch (e) { LOOP.rec = false; save('flow-next-loop', LOOP); toast(e.message); loopTimer = setTimeout(then, ms); return; } finally { if (r) r.hold = false; }
+          try { stream = await micOpen(); } catch (e) { if (!alive()) return; LOOP.rec = false; save('flow-next-loop', LOOP); toast(e.message); loopTimer = setTimeout(then, ms); return; } finally { if (r) r.hold = false; }
           if (!alive()) { micClose(stream); return; }
           const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
           let mr; try { mr = recorderFor(stream, type ? { mimeType: type } : undefined, 25); } catch (e) { micClose(stream); then(); return; }
@@ -179,17 +184,20 @@
           const watch = setInterval(() => { if (!alive() && mr.state === 'recording') mr.stop(); }, 200);  // paused or stopped meanwhile
           mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
           mr.onstop = () => {
-            clearInterval(watch); clearTimeout(cut); micClose(stream); prepLine('');
+            clearInterval(watch); clearTimeout(cut); micClose(stream);
+            if (activeRecorder !== mr) return;
+            activeRecorder = null; prepLine('');
             if (el) el.classList.remove('rec-now');
             if (!alive()) return;
             if (!chunks.length) { then(); return; }
             const url = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' }));
             prepLine('听听你刚才读的');
-            LONG.own(() => CLIP.mine(url, () => { URL.revokeObjectURL(url); prepLine(''); then(); }));
+            LONG.own(() => CLIP.mine(url, () => { if (alive()) { prepLine(''); then(); } }, true));
           };
           if (el) el.classList.add('rec-now');
           prepLine('跟着读，正在录音…');
-          mr.start();
+          activeRecorder = mr;
+          try { mr.start(); } catch (e) { mr.onstop(); return; }
           cut = setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, Math.min(ms, 25000));
         })();
         return true;
@@ -219,6 +227,7 @@
         key: PKEY, texts: ls, nm, pack: id, title: m.title, loop: looping(), rep: repN, gap: gapMs, during: followRec, range: () => ab, label: i => `第 ${i + 1} / ${ls.length} 句`, auto: !!auto,
         setRep: n => { one = false; LOOP.rep = n; save('flow-next-loop', LOOP); }, onKnobs: knobsShown,
         onState: (state, i, note) => {
+          if ((state === 'idle' || state === 'paused') && activeRecorder && activeRecorder.state === 'recording') activeRecorder.stop();
           setBtn(); prepLine(note);
           if (state === 'idle') { shown = -1; setNow(-1); return; }
           if (i !== shown) {
@@ -281,7 +290,7 @@
       }
       function followBar() {  // the chip under the text and its line
         const b = pane.querySelector('#lsFollow'), on = LOOP.gap === -1;
-        if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+        if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('span').textContent = on ? '关闭跟读模式' : '跟读模式'; }
         const t = pane.querySelector('#lsFollowSay'); if (t) t.textContent = followSay();
       }
       function followPaint(card) {
@@ -294,7 +303,11 @@
         followBar();
       }
       function setFollow(on) {
-        LOOP.gap = on ? -1 : 0; save('flow-next-loop', LOOP); NATIVE.retune(); followBar();
+        if (!on) {
+          stopAll(); CLIP.stop(); endFollow(); followBar(); prepLine('');
+          return;
+        }
+        LOOP.gap = -1; save('flow-next-loop', LOOP); NATIVE.retune(); followBar();
         // a recording read straight through goes sentence by sentence now (or back again): started again at that sentence
         const r = LONG.of(PKEY); if (r && !r.native && r.cont !== (!!nm && !looping())) { const at = cur(); if (r.state === 'playing') jumpTo(at); else stopAll(); }
       }
@@ -304,6 +317,7 @@
         const turnOn = async () => {
           const r = LONG.of(PKEY); if (r) r.hold = true;  // the microphone asked for is not "another sound" (in an app: LONG.other)
           try { micClose(await micOpen()); } catch (e) { toast(e.message); return; } finally { if (r) r.hold = false; }
+          if (LOOP.gap !== -1 || !lf.isConnected) return;
           LOOP.rec = true; save('flow-next-loop', LOOP); done(); toast('每句放完先录下你读的，再放给你听；录音不保存');
         };
         if (micReady(turnOn)) turnOn();
@@ -324,7 +338,10 @@
         card.querySelector('#psBlind').onclick = () => setBlind(!st.blind);
         card.querySelector('#playRestart').onclick = () => { closeSheet(); LONG.stop(); PROG.clear(PKEY); readAll(0); };
         card.querySelectorAll('[data-rep], [data-gap]').forEach(b => b.onclick = () => {
-          const k = 'rep' in b.dataset ? 'rep' : 'gap'; if (k === 'rep') one = false; LOOP[k] = Number(b.dataset[k]); save('flow-next-loop', LOOP);
+          const k = 'rep' in b.dataset ? 'rep' : 'gap';
+          if (k === 'gap' && LOOP.gap === -1 && Number(b.dataset.gap) !== -1) setFollow(false);
+          if (k === 'rep') one = false;
+          LOOP[k] = Number(b.dataset[k]); save('flow-next-loop', LOOP);
           NATIVE.retune();  // the app playing it gets the new 复读 at once
           card.querySelectorAll(`[data-${k}]`).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
           if (k === 'gap') followPaint(card);
@@ -521,7 +538,7 @@
       // Every sentence keeps its ▶; the recording tools (the record key, 对比, AI 点评) show under the sentence being practised only,
       // so eleven rows of four buttons do not bury the text. A tap anywhere on a sentence makes it the one.
       pane.innerHTML = `${listenHead()}<p class="muted small">${nm || SV.on() ? aiVoiceNote('朗读由 AI 合成。', 'span') : ''}点一句开始练：先点 ▶ 听原声，再点录音键跟着读一遍（再点一次停止）。「对比」先放原声再放你的录音；${S.user ? '「AI 点评」给一个发音分（AI 估计），写出它听到的内容和要练的音。' : '登录后可以让 AI 点评、给发音分。'}</p>
-        <button class="btn small sh-follow" type="button" id="shFollow">${fi('mic')}<span>跟读模式：自动一句一句放，停下来你跟读</span></button>${shAvgHTML()}
+        <button class="btn small sh-follow" type="button" id="shFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>${LOOP.gap === -1 ? '关闭跟读模式' : '跟读模式：自动一句一句放，停下来你跟读'}</span></button>${shAvgHTML()}
         <div class="lines">${ls.map((s, i) => `<div class="line sh${i === 0 ? ' cur' : ''}" data-i="${i}"><div class="txt">${esc(s)}</div>
           <div class="sh-ctl"><button class="icon-btn" data-o="${i}" aria-label="听原声">${ICON.play.replace('<svg', '<svg fill="currentColor"')}</button>
             <button class="icon-btn rec" data-r="${i}" aria-label="录音" aria-pressed="false">${REC_MARK}</button>
@@ -529,36 +546,46 @@
           <div class="sh-out"></div></div>`).join('')}</div>
         <div class="section row between"><span></span><button class="btn" id="toRead">去读 →</button></div><div class="hist-host"></div>`;
       historyFold(pane.querySelector('.hist-host'), 'shadow', id);  // 之前练过 (86-history.js): the days this text was read aloud
-      const REC = { mr: null, blobs: {}, timer: 0, url: {} };
+      const REC = { mr: null, blobs: {}, url: {}, attempt: 0 };
       const row = i => pane.querySelector(`.line[data-i="${i}"]`);
       pane.querySelectorAll('.line.sh').forEach(l => l.addEventListener('click', () => {
         if (l.classList.contains('cur')) return;
         pane.querySelectorAll('.line.sh.cur').forEach(x => x.classList.remove('cur')); l.classList.add('cur');
       }, true));  // capture: a tap on ▶ of another sentence plays it and makes it the one
-      const stop = () => { TTS.stop(); NAR.stop(); CLIP.stop(); if (REC.mr && REC.mr.state === 'recording') REC.mr.stop(); };
+      const stop = () => { REC.attempt++; TTS.stop(); NAR.stop(); CLIP.stop(); if (REC.mr && REC.mr.state === 'recording') REC.mr.stop(); };
       const orig = (i, then) => { if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
       async function record(i, btn) {
         if (REC.mr && REC.mr.state === 'recording') { REC.mr.stop(); return; }
         if (!micReady(() => record(i, btn))) return;
         stop();
-        let stream;
-        try { stream = await micOpen(); } catch (e) { toast(e.message); return; }  // 70-learner.js: open only while recording
+        const attempt = REC.attempt;
+        const current = () => attempt === REC.attempt && btn.isConnected;
+        let stream, mr, timer;
+        try { stream = await micOpen(); } catch (e) { if (current()) toast(e.message); return; }
+        if (!current()) { micClose(stream); return; }
         const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-        const mr = recorderFor(stream, type ? { mimeType: type } : undefined, 25), chunks = [];  // the app's cap; the timer below stops it sooner
+        try { mr = recorderFor(stream, type ? { mimeType: type } : undefined, 25); }
+        catch (e) { micClose(stream); toast('录音没能开始'); return; }
+        const chunks = [];
+        window.addEventListener('hashchange', stop, { once: true });
         REC.mr = mr;
         mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
         mr.onstop = () => {
-          micClose(stream); clearTimeout(REC.timer); btn.classList.remove('on'); btn.setAttribute('aria-label', '录音');
-          if (!chunks.length) return;
+          window.removeEventListener('hashchange', stop);
+          micClose(stream); clearTimeout(timer);
+          if (REC.mr !== mr) return;
+          REC.mr = null; btn.classList.remove('on'); btn.setAttribute('aria-label', '录音'); btn.setAttribute('aria-pressed', 'false');
+          if (!current() || !chunks.length) return;
           REC.blobs[i] = new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' });
           if (REC.url[i]) URL.revokeObjectURL(REC.url[i]);
           REC.url[i] = URL.createObjectURL(REC.blobs[i]);
           row(i).querySelector('[data-c]').disabled = false; row(i).querySelector('[data-ai]').disabled = false;
           if (S.user) aiCheck(i, row(i).querySelector('[data-ai]'));  // 口语提速: the score comes by itself, no button to press
         };
-        mr.start(); btn.classList.add('on'); btn.setAttribute('aria-label', '停止录音');
+        try { mr.start(); } catch (e) { mr.onstop(); toast('录音没能开始'); return; }
+        btn.classList.add('on'); btn.setAttribute('aria-label', '停止录音'); btn.setAttribute('aria-pressed', 'true');
         const secs = nm ? (nm.sentences[i].e - nm.sentences[i].s) * 2.2 + 2 : 12;
-        REC.timer = setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, Math.min(25, secs) * 1000);
+        timer = setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, Math.min(25, secs) * 1000);
       }
       function compare(i) { stop(); orig(i, () => CLIP.mine(REC.url[i])); }
       async function aiCheck(i, btn) {
@@ -569,10 +596,12 @@
         try {
           const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
           const mime = /wav/.test(blob.type) ? 'audio/wav' : /mp4|m4a|aac/.test(blob.type) ? 'audio/mp4' : /ogg/.test(blob.type) ? 'audio/ogg' : 'audio/webm';  // wav: 语流's iOS app
+          if (!btn.isConnected || REC.blobs[i] !== blob) return;
           const out = row(i).querySelector('.sh-out');
           // 口语提速: the local accuracy (and the sounds it heard wrong) shows the moment it is made; the AI's words, fluency and tip follow
           const quick = d => { out.innerHTML = `<div class="card flat sh-res stack-s enter" data-ex-block><div class="small">发音准确度 <b>${d.total}</b>${d.bad && d.bad.length ? ' · 读得不准：' + [...new Set(d.bad.map(b => b.w))].slice(0, 4).map(w => `<b>${esc(w)}</b>`).join('、') : ''}</div><div class="tiny muted"><span class="spin"></span> 正在写建议…</div></div>`; };
           const x = (await requestStream('/api/next/shadow', { pack: id, i, audio: { mime_type: mime, data }, request_id: rid('sh') }, (name, d) => { if (name === 'local' && d && typeof d.total === 'number' && !out.querySelector('.sh-heard')) quick(d); })).result;
+          if (!btn.isConnected || REC.blobs[i] !== blob) return;
           const flu = { smooth: '流畅', ok: '基本流畅', choppy: '有点断断续续' }[x.fluency];
           out.innerHTML = `<div class="card flat sh-res stack-s enter" data-ex-block>${aiScoreNote('发音分和点评由 AI 估计，仅供参考')}${pronHTML(x)}${soundsHTML(x.sounds)}
             ${x.issues.length ? `<div class="stack-s"><b class="small">${x.sounds && x.sounds.length ? '其他要注意的' : '要注意的'}</b>${x.issues.map(it => `<div class="small"><b>${esc(it.word)}</b>：<span data-ex>${esc(it.note)}</span></div>`).join('')}</div>` : ''}
@@ -594,7 +623,16 @@
       pane.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => aiCheck(Number(b.dataset.ai), b));
       pane.querySelector('#toRead').onclick = () => { stop(); markStep('listen'); go('read'); };
       const shf = pane.querySelector('#shFollow');  // 跟读模式 is on 精听's player: there, with it on
-      if (shf) shf.onclick = () => { stop(); if (LOOP.gap !== -1) { LOOP.gap = -1; save('flow-next-loop', LOOP); } st.mode = 'listen'; save('flow-next-listen-mode', 'listen'); st.followTell = true; listen(); };
+      if (shf) shf.onclick = () => {
+        stop();
+        if (LOOP.gap === -1) {
+          endFollow(); shf.setAttribute('aria-pressed', 'false');
+          shf.querySelector('span').textContent = '跟读模式：自动一句一句放，停下来你跟读';
+          toast('跟读模式关了'); return;
+        }
+        LOOP.gap = -1; save('flow-next-loop', LOOP);
+        st.mode = 'listen'; save('flow-next-listen-mode', 'listen'); st.followTell = true; listen();
+      };
       if (S.user) followLast();
       bindListenHead(stop);
     }
