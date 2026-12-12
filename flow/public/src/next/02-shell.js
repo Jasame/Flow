@@ -60,6 +60,13 @@
     document.body.classList.remove('side-sheet'); document.body.classList.add('sheet-open');
   }
   if (SIDE.addEventListener) SIDE.addEventListener('change', sideToSheet); else if (SIDE.addListener) SIDE.addListener(sideToSheet);
+  // Keep the follow switch between the sticky steps and the docked player.
+  function followTop(button, desired) {
+    const steps = view.querySelector('.steps'), player = document.querySelector('.mini-player');
+    const min = topBarH() + (steps ? steps.offsetHeight : 0) + 8;
+    const bottom = player && player.offsetHeight ? player.getBoundingClientRect().top : innerHeight;
+    return Math.max(min, Math.min(desired, bottom - button.offsetHeight - 8));
+  }
   // Turn the tablet, or split the screen, while reading or listening: the line that was at the top of the screen stays there (the
   // text is laid out again in another width; B8, the user's 「转屏时……读到的位置……都不能丢」 2026-12-09). The line is noted while
   // scrolling and put back after the resize (twice: the layout and the fonts settle a frame later).
@@ -70,10 +77,24 @@
       raf = 0;
       if (Date.now() < quiet) return;
       el = null;
+      // Retain the switch only while it is visible. Further down, keep the sentence as before.
+      const follow = document.querySelector('#lsFollow[aria-pressed=true]');
+      if (follow) {
+        const r = follow.getBoundingClientRect();
+        if (r.height && follow.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) {
+          el = follow; off = r.top; return;
+        }
+      }
       const all = document.querySelectorAll(SEL);
       for (let i = 0; i < all.length; i++) { const r = all[i].getBoundingClientRect(); if (r.bottom > 80) { el = all[i]; off = r.top; return; } }
     }
-    function put() { if (el && el.isConnected) { const d = el.getBoundingClientRect().top - off; if (Math.abs(d) > 2) window.scrollBy(0, d); } }
+    function put() {
+      if (!el || !el.isConnected) return;
+      const follow = el.id === 'lsFollow';
+      if (follow && el.getAttribute('aria-pressed') !== 'true') return;
+      const d = el.getBoundingClientRect().top - (follow ? followTop(el, off) : off);
+      if (Math.abs(d) > 2) window.scrollBy(0, d);
+    }
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(note); }, { passive: true });
     window.addEventListener('resize', () => { quiet = Date.now() + 500; put(); requestAnimationFrame(() => { put(); setTimeout(put, 120); }); });
   })();
