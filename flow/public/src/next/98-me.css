@@ -23,7 +23,16 @@
 .me-pfoot{margin:0 10px 8px 56px}
 .me-pfoot #mePersInfo{margin-left:4px}
 /* 账号和隐私, 帮助: a fold, opened in place */
-.me-folds{display:grid;gap:12px;margin-top:20px}
+.me-folds{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:20px}
+.me-folds .me-fold{min-width:0}
+@media (max-width:420px){
+  .me-folds .fold-n,.me-folds .grow .t{min-width:0;white-space:normal;overflow-wrap:anywhere}
+  .me-folds .fold-n{flex:0 1 auto}
+  .me-folds .grow:not(.danger):not(.gswitch){grid-template-columns:minmax(0,1fr) 14px;row-gap:2px}
+  .me-folds .grow:not(.danger):not(.gswitch) .v{grid-column:1;justify-self:start;text-align:left}
+  .me-folds .grow:not(.danger):not(.gswitch) .v:empty{display:none}
+  .me-folds .grow:not(.danger):not(.gswitch) .go{grid-column:2;grid-row:1/3}
+}
 .me-fold{border-radius:20px;background:var(--sunk)}
 .me-fold[open]{background:var(--paper)}
 .fold-s{display:block;border-radius:20px;cursor:pointer;list-style:none;color:var(--ink)}
