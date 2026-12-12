@@ -157,12 +157,28 @@ def limit_for(c, uid, now=None):
     """(calls a day or None for no ceiling, where it comes from: 'admin' | 'override' | 'usual' | 'none')."""
     if _admin(c, uid):
         return None, 'admin'
-    base, o = usual_limit(), active(c, uid, now)
+    return _effective(usual_limit(), active(c, uid, now))
+
+
+def _effective(base, o):
     if o and o['daily']:
         return int(o['daily']), 'override'
     if o and o['factor']:
         return (max(1, round(base * o['factor'])), 'override') if base else (None, 'none')
     return (base, 'usual') if base else (None, 'none')
+
+
+def users_at_limit(c, day, now):
+    # Use the same rounding, expiry and staff exemptions as the reservation path.
+    base, total = usual_limit(), 0
+    for count, daily, factor in c.execute(
+            'SELECT a.count, q.daily, q.factor FROM ai_usage a JOIN users u ON a.user_id=u.id '
+            'LEFT JOIN ai_quota q ON q.user_id=u.id AND (q.until IS NULL OR q.until>?) '
+            'WHERE a.day=? AND a.user_id>0 AND COALESCE(u.admin,0)=0', (now, day)):
+        limit, _ = _effective(base, {'daily': daily, 'factor': factor})
+        if limit and count >= limit:
+            total += 1
+    return total
 
 
 def paused(c, uid, now=None):
@@ -314,7 +330,7 @@ def _sum(c, uid, days):
     return c.execute('SELECT COALESCE(SUM(count),0) FROM ai_usage WHERE user_id=? AND day IN (%s)' % ','.join('?' * len(days)), (uid, *days)).fetchone()[0]
 
 
-def report(c, uid=None, limit=200, now=None):
+def report(c, uid=None, limit=200, now=None, extra_ids=()):
     """For the consoles: one row a person, most used in 30 days first (accounts with an override always listed):
     {user_id, today, d7, d30, limit, source, paused, override, override_until, by_kind_30, cost_est_30, near_days_30,
     full_days_30, near_streak (days in a row up to today at LOW's other side, 80% of the ceiling or more; today short of it: 0)};
@@ -326,7 +342,8 @@ def report(c, uid=None, limit=200, now=None):
     else:
         ids = [r[0] for r in c.execute('SELECT user_id FROM ai_usage WHERE user_id > 0 AND day IN (%s) GROUP BY user_id ORDER BY SUM(count) DESC LIMIT ?'
                                        % ','.join('?' * len(d30)), (*d30, int(limit)))]
-        ids += [r[0] for r in c.execute('SELECT user_id FROM ai_quota') if r[0] not in ids]
+        ids.extend(r[0] for r in c.execute('SELECT user_id FROM ai_quota'))
+        ids = list(dict.fromkeys([*ids, *extra_ids]))
     per, avg = _unit_costs(c)
     out = []
     for u in ids:

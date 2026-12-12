@@ -424,8 +424,7 @@ def overview(c):
             'site_limit': chat_service.site_limit(c),  # today's, grown with the learners (chat_service.site_limit)
             'limits': __import__('console_ops').limits(),
             'user_limit': chat_service.daily_limit('FLOW_AI_USER_DAILY_LIMIT'),
-            'users_at_limit': (q('SELECT COUNT(*) FROM ai_usage WHERE day=? AND user_id>0 AND count>=?', day, chat_service.daily_limit('FLOW_AI_USER_DAILY_LIMIT'))
-                               if chat_service.daily_limit('FLOW_AI_USER_DAILY_LIMIT') else 0),
+            'users_at_limit': __import__('ai_quota').users_at_limit(c, day, now),
             'model': ai_model_text(),
         },
         'survey_responses': q('SELECT COUNT(*) FROM survey_responses WHERE survey=? AND hidden=0', survey.SURVEY_ID),

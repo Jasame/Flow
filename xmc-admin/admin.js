@@ -641,21 +641,31 @@
   var AQ = { filter: 'all' };
   function aiQuotaView() {
     return getJSON('/ai-people').then(function (d) {
-      var F = { all: ['全部', function () { return true; }], adjusted: ['单独调整过', function (r) { return !!r.override; }],
+      var F = { all: ['全部', function () { return true; }], adjusted: ['单独调整过', function (r) { return !!r.override || !!(r.voice && r.voice.adjusted); }],
+        voice: ['今日有朗读', function (r) { return r.voice && r.voice.used > 0; }],
+        full: ['朗读已用完', function (r) { return r.voice && r.voice.limit > 0 && !r.voice.remaining; }],
         paused: ['暂停中', function (r) { return r.paused; }], near: ['连续用到八成', function (r) { return r.near_streak >= 2; }] };
+      var vs = d.voice_status || {};
+      var notice = vs.enabled === false ? '本站未开启 AI 朗读' : vs.site_full ? '全站今日朗读额度已用完' :
+        vs.imports_busy ? '全站今日导入合成已暂停' : '';
       var rows = d.items.filter(F[AQ.filter][1]);
       main.innerHTML =
-        '<div class="head-row"><div><h1>AI 额度</h1><p class="muted">每个人用了多少次 AI；点账号看详情、调整额度或暂停。普通上限：' + (d.usual ? '每人每天 ' + n(d.usual) + ' 次' : '不限') +
+        '<div class="head-row"><div><h1>AI 额度</h1><p class="muted">列出近 30 天 AI 次数和今日朗读字符数各前 200 名，以及单独设置过额度的账号。点账号调整额度，其他账号可到<a href="#learners">学员列表</a>搜索。AI 次数默认上限：' + (d.usual ? '每人每天 ' + n(d.usual) + ' 次' : '不限') +
           '。只看数据的账号只能在「AI 用量、费用和质量」里看全站的汇总。</p></div></div>' +
         (d.tts ? ttsCard(d.tts) : '') +
+        (notice ? '<p class="pill warn">' + notice + '，下表显示个人余额。</p>' : '') +
         '<div class="card toolbar"><div class="chips">' + Object.keys(F).map(function (k) {
           var c = d.items.filter(F[k][1]).length;
           return '<button class="chip" type="button" data-aqf="' + k + '" aria-pressed="' + (AQ.filter === k) + '">' + F[k][0] + '<b>' + n(c) + '</b></button>'; }).join('') + '</div></div>' +
-        '<section class="card">' + (rows.length ? '<div class="tbl-wrap"><table class="cmp"><thead><tr><th>账号</th><th class="num">今天</th><th class="num">近 7 天</th><th class="num">近 30 天</th><th>上限</th><th class="num">估算费用（30 天）</th><th>状态</th></tr></thead><tbody>' +
+        '<section class="card">' + (rows.length ? '<div class="tbl-wrap"><table class="cmp quota-list"><thead><tr><th>账号</th><th class="num">今日次数</th><th>今日朗读（字符）</th><th class="num">近 7 天</th><th class="num">近 30 天</th><th>次数上限</th><th class="num">估算费用（30 天）</th><th>状态</th></tr></thead><tbody>' +
           rows.map(function (r) {
+            var v = r.voice;
+            var meter = !v ? '—' : n(v.used) + ' / ' + n(v.limit) +
+              (v.adjusted ? ' <span class="pill">单独设置</span>' : '') +
+              '<span class="sub">' + (!v.limit ? '已停用新合成' : '个人剩余 ' + n(v.remaining) + ' · 导入余额 ' + n(v.import_remaining)) + '</span>';
             var st = (r.paused ? '<span class="pill danger">暂停中</span> ' : '') + (r.override && !r.paused ? '<span class="pill">单独调整</span> ' : '') +
               (r.near_streak >= 2 ? '<span class="pill warn">连续 ' + r.near_streak + ' 天八成</span> ' : '') + (r.staff ? '<span class="pill blue">员工</span> ' : '') + (r.teacher ? '<span class="pill">老师</span>' : '');
-            return '<tr><td><a href="#learners/' + r.user_id + '">' + esc(r.username) + '</a></td><td class="num">' + n(r.today) + '</td><td class="num">' + n(r.d7) + '</td><td class="num">' + n(r.d30) + '</td>' +
+            return '<tr><td><a href="#learners/' + r.user_id + '">' + esc(r.username) + '</a></td><td class="num">' + n(r.today) + '</td><td>' + meter + '</td><td class="num">' + n(r.d7) + '</td><td class="num">' + n(r.d30) + '</td>' +
               '<td class="small">' + (r.limit != null ? n(r.limit) + ' 次' : '不限') + '</td><td class="num">' + yuan(r.cost_est_30) + '</td><td>' + st + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="muted">没有。</p>') +
         '<p class="muted small">' + esc(d.note) + '</p></section>';

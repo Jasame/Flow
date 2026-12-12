@@ -45,6 +45,55 @@ class ConsoleAiQuota(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b'{}')
 
+    def test_voice_only_accounts_appear_once_and_match_the_drawer(self):
+        import tts_service as voice
+        with app.db() as c:
+            reader = c.execute("INSERT INTO users(username,password) VALUES('reader','x')").lastrowid
+            other = c.execute("INSERT INTO users(username,password) VALUES('other','x')").lastrowid
+            voice._count(c, reader, 30, 1, True)
+            voice._count(c, self.lin, 12, 1, False)
+            voice._count(c, -1, 200, 1, False)
+            c.commit()
+        for uid, daily in [(self.lin, 20), (other, 0)]:
+            self.assertEqual(self.call('/learner/tts-quota', {'id': uid, 'daily': daily, 'imports': 60, 'reason': '调整'})[0], 200)
+        items = self.call('/ai-people')[1]['items']
+        self.assertCountEqual([r['user_id'] for r in items], [self.lin, self.ma, reader, other])
+        rows = {r['user_id']: r['voice'] for r in items}
+        self.assertEqual((rows[reader]['used'], rows[reader]['import_used'], rows[reader]['adjusted']), (30, 30, False))
+        self.assertEqual((rows[other]['limit'], rows[other]['import_remaining'], rows[other]['adjusted']), (0, 0, True))
+        self.assertEqual(rows[self.lin]['import_remaining'], 8)
+        self.assertNotIn('reason', rows[self.lin])
+        drawer = self.call(f'/learner?id={self.lin}')[1]['ai']['quota']['voice']
+        for key in ('used', 'remaining', 'limit', 'import_used', 'import_limit', 'import_remaining'):
+            self.assertEqual(rows[self.lin][key], drawer[key])
+
+    def test_site_import_stop_does_not_zero_personal_balances(self):
+        import tts_service as voice
+        with patch.dict(os.environ, {'FLOW_TTS_DAILY_CHARS': '200', 'FLOW_TTS_IMPORT_PERCENT': '50'}):
+            with app.db() as c:
+                voice._count(c, self.lin, 20, 1, True)
+                voice._count(c, self.ma, 80, 1, False)
+                c.commit()
+                self.assertEqual(voice._over(c, self.lin, 1, True, None, voice._caps()), 'busy')
+            data = self.call('/ai-people')[1]
+            self.assertTrue(data['voice_status']['imports_busy'])
+            self.assertFalse(data['voice_status']['site_full'])
+            self.assertGreater(data['items'][0]['voice']['import_remaining'], 0)
+
+    def test_effective_limits_in_both_admin_summaries(self):
+        with app.db() as c:
+            c.execute('UPDATE users SET admin=NULL WHERE id=?', (self.lin,))
+            c.commit()
+        self.call('/learner/ai-quota', {'id': self.lin, 'mode': 'factor', 'value': 0.8, 'reason': '测试'})
+        self.call('/learner/ai-quota', {'id': self.ma, 'mode': 'daily', 'value': 1, 'reason': '测试'})
+        self.assertEqual(self.call('/overview')[1]['ai']['users_at_limit'], 2)
+        self.assertEqual(self.call('/ai')[1]['users_at_limit'], 2)
+        with app.db() as c:
+            c.execute('UPDATE users SET admin=1 WHERE id=?', (self.ma,))
+            c.execute('UPDATE ai_quota SET until=1 WHERE user_id=?', (self.lin,))
+            c.commit()
+        self.assertEqual(self.call('/ai')[1]['users_at_limit'], 0)
+
     def test_voice_override_is_independent_and_cannot_bypass_site_or_erase_usage(self):
         import tts_service as voice
         path = '/learner/tts-quota'
