@@ -39,6 +39,40 @@
 .intro-next{max-width:320px;min-height:52px;font-size:var(--t-body);border-radius:16px}
 .intro-acct{display:flex;justify-content:center;gap:4px}
 .intro-acct button{background:none;border:0;color:var(--ink2);font:inherit;font-size:var(--t-body);min-height:44px;padding:0 12px;cursor:pointer}
+/* The preview has its own space above Start. Keep the actions in view even
+   when the welcome text or the recording title wraps in a short window. */
+.intro-hello.with-sample{
+  bottom:calc(var(--btn-b) + 52px + 10px);padding-bottom:calc(var(--gap,28px) - 10px);
+  justify-content:flex-start;overflow-y:auto
+}
+.intro-hello.with-sample .intro-body{margin-top:auto;display:flex;flex-direction:column;min-height:0;max-height:100%}
+.intro-hello.with-sample .intro-d{overflow-y:auto}
+.intro-hello.with-sample .intro-mark{flex:none}
+.intro-brief{display:none}
+.intro-sample{flex:none;margin-top:14px}
+.intro-hello.sample-open .intro-sample{flex:0 1 auto;min-height:52px;display:flex;flex-direction:column}
+.intro-listen:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;min-height:0;gap:8px}
+.intro-listen p{grid-column:1/-1;overflow-y:auto;margin:0;overflow-wrap:anywhere}
+.intro-listen .btn{padding-inline:10px}
+.intro-hello.sample-open .intro-mark{display:none}
+@media (max-height:600px){
+  .intro-hello.with-sample .intro-mark,.intro-hello.sample-open .intro-d{display:none}
+  .intro-hello.with-sample{padding:0 16px}
+  .intro-hello.with-sample .intro-body{max-width:540px}
+  .intro-hello.with-sample .intro-d{max-width:100%}
+}
+@media (max-height:440px){
+  .intro-hello.with-sample .intro-big{font-size:calc(20px*var(--tz));margin-bottom:4px}
+  .intro-hello.with-sample .intro-d{font-size:var(--t-sub);line-height:1.35}
+  .intro-hello.with-sample .intro-d span:first-child{display:none}
+  .intro-hello.with-sample .intro-brief{display:inline}
+  .intro-sample{margin-top:6px}
+  .intro-listen p{line-height:1.35}
+}
+@media (max-height:360px){
+  /* Keep the dialog name for assistive technology while showing the recording title. */
+  .intro-hello.sample-open .intro-big{position:absolute;clip:rect(0 0 0 0);width:1px;height:1px;overflow:hidden}
+}
 /* 欢迎: the mark of the start animation, its five bars rising */
 .intro-mark{width:80px;height:80px;border-radius:22px;background:var(--brand);display:flex;align-items:center;justify-content:center;gap:6px;margin:0 auto 28px}
 .intro-mark i{display:block;width:7px;border-radius:4px;background:#fff;transform-origin:center bottom}

@@ -184,31 +184,41 @@
     };
     // what the button and the line beside it say: a first draft, the second (after a marked one), or one more
     const stage = () => { go.textContent = !first ? '交给 AI 批改' : drafts < 2 ? '交第二稿' : '再批改一次'; tip.textContent = first && drafts < 2 ? '第二稿：在上面直接改，改完再交。' : ''; };
-    const keep = () => save(slot, ta.value.trim() ? { s: secs(), at: Date.now(), who: snapOwner(), first: first || undefined } : null);
+    // Only input (including restoration) can claim the clock. An old page or
+    // background tab may still tick or submit after a different editor took over.
+    const owner = snapOwner(), editor = rid('iw');
+    const live = () => ta.isConnected && owner === snapOwner();
+    const ownsClock = () => { const c = load(slot); return c && c.who === owner && c.editor === editor; };
+    const keep = (input = false) => {
+      if (!live() || (!input && !ownsClock())) return;
+      save(slot, ta.value.trim() ? { s: secs(), at: Date.now(), who: owner, editor, first: first || undefined } : null);
+    };
     const stop = () => { if (since) { used = secs(); since = 0; } clearInterval(timer); timer = 0; };
     const start = () => {
       if (since || ta.readOnly) return;
       if (!back) used = 0;
       since = Date.now(); back = true;
-      timer = setInterval(() => { if (!clock.isConnected) { stop(); keep(); return; } show(); if (secs() % 5 === 0) keep(); }, 1000);
+      timer = setInterval(() => { if (!live()) { stop(); return; } show(); if (secs() % 5 === 0) keep(); }, 1000);
     };
     ta.addEventListener('input', e => {
       if (!e.isTrusted && !since) {
         back = !!ta.value.trim(); used = back && kept ? +kept.s || 0 : 0;
         if (back && kept && kept.first && kept.who === snapOwner() && !first) { first = String(kept.first); drafts = 1; stage(); }
       } else if (ta.value.trim()) start();
-      if (since) keep();  // with every letter, as the draft is: leaving the page loses at most the pause after the last one
+      keep(true);  // with every letter, as the draft is: leaving the page loses at most the pause after the last one
       show();
     });
     show();
     go.onclick = async () => {
       if (!S.user) { needLogin('登录后 AI 会按四项批改你写的这一篇。'); return; }
       if (words() < 10) { toast('至少写 10 个英文词'); return; }
-      const text = ta.value, took = secs(), prev = first; stop(); keep();
+      if (!live() || go.disabled) return;
+      const text = ta.value, took = secs(), prev = first, clearSent = submittedDraft(ta);
+      stop(); keep();
       go.disabled = true; ta.readOnly = true; go.innerHTML = '<span class="spin"></span> 正在批改…';  // the text sent is the text on the page until the answer is back
       try {
         const r = rid('wr'), x = (await api('/api/next/writing', { type: q.type, prompt: q.id, text, seconds: took, prev, request_id: r })).result;
-        if (!out.isConnected) return;  // the learner moved on: nothing written into the newer page
+        if (!live() || !out.isConnected || ta.value !== text) return;  // the learner moved on: nothing written into the newer page
         // a text marked on this page is a draft: what is handed in after it is compared with the first one
         if (!first) first = r;
         drafts += 1; used = 0; back = false;
@@ -219,9 +229,12 @@
         const cp = out.querySelector('#wrCopy'), again = out.querySelector('#iwSecond');
         if (cp) cp.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(x.corrected) : Promise.reject()).then(() => toast('已复制改好的全文'), () => toast('长按选中全文来复制'));
         if (again) again.onclick = () => { again.parentNode.remove(); bringIntoView(ta); ta.focus(); };
-        draftDone('write-ielts-' + q.id); save(slot, null); show(); bringIntoView(out);
-      } catch (x) { toast(x.message); }
-      go.disabled = false; ta.readOnly = false; stage();
+        if (ownsClock() && clearSent() && ownsClock()) save(slot, null);
+        show(); bringIntoView(out);
+      } catch (x) { if (live()) toast(x.message); }
+      finally {
+        if (live()) { go.disabled = false; ta.readOnly = false; stage(); }
+      }
     };
   }
   // One marking as the page shows it (练习记录 shows the same, 86-history.js): the estimate as a range, or that there

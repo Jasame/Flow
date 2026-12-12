@@ -1,0 +1,498 @@
+"""Journey regressions with in-memory source, synthetic accounts and intercepted requests only."""
+import unittest
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright, expect
+from quiet import silent
+
+
+PUBLIC = Path(__file__).resolve().parents[1] / 'flow/public'
+SRC = PUBLIC / 'src/next'
+HTML = (PUBLIC / 'next.html').read_text()
+CSS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.css')))
+JS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')) if f.name != '99-boot.js') + """
+S.user={id:window.fixtureId || 7,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user}};
+window.captureDraft = submittedDraft; window.logoutDrafts = draftClearAll;
+window.changeOwner = () => {S.user={...S.user,id:8}};
+DATA.ok(); SPLASH.done(); route();
+})();"""
+CARD = dict(id=1, kind='word', text='first', meaning='第一', state='new', examples=[dict(text='First example.')])
+CARDS = [CARD, dict(CARD, id=2, text='second')]
+DATA = {
+    '/api/next/vocab': dict(total=2, due=0, new=1, forecast=[1], calendar=[], done_today=0, learning=1, mastered=0),
+    '/api/next/cards': dict(items=CARDS, total=2, per=20),
+    '/api/next/import': dict(items=[], max=20),
+    '/api/next/meta': dict(themes=[dict(id='a', label='新闻')]),
+}
+ANSWER = dict(added=1, skipped=0, id='article', level='B2')
+
+
+class Journey(unittest.TestCase):
+    def setUp(self):
+        self.pending = []
+        self.errors = []
+        self.context = self.browser.new_context(viewport={'width': 360, 'height': 640}, has_touch=True,
+                                                service_workers='block', reduced_motion='reduce')
+        self.addCleanup(self.context.close)
+        self.context.route('**/*', self.respond)
+        self.page = self.context.new_page()
+        self.page.set_default_timeout(3000)
+        self.page.on('pageerror', lambda e: self.errors.append(str(e)))
+
+    def respond(self, route):
+        req = route.request
+        u = urlsplit(req.url)
+        if u.path == '/':
+            return route.fulfill(content_type='text/html', body=HTML)
+        if u.path == '/next.js':
+            return route.fulfill(content_type='application/javascript', body=getattr(self, 'bundle', JS))
+        if u.path == '/next.css':
+            return route.fulfill(content_type='text/css', body=CSS)
+        if req.method == 'POST' and u.path in ('/api/next/import', '/api/next/vocab/import', '/api/next/vocab/known'):
+            self.pending.append(route)
+            return
+        if u.path == '/api/next/vocab/card':
+            if u.query == 'id=1':
+                self.pending.append(route)
+                return
+            return route.fulfill(json=dict(card=CARDS[1], history=[]))
+        if u.path == '/api/next/home' and hasattr(self, 'bundle'):
+            self.pending.append(route)
+            return
+        if u.path in DATA:
+            return route.fulfill(json=DATA[u.path])
+        return route.abort()
+
+    def open(self, name):
+        self.page.goto('https://flow.invalid/#/' + name)
+
+    def cached_account(self):
+        self.bundle = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')))
+        self.page.add_init_script("""if (!localStorage.getItem('flow-snap')) {
+          const user = {id:7, storage:'ok', terms:'ok'};
+          localStorage.setItem('flow-snap', JSON.stringify({v:1, owner:'u7', home:{session:{user}}, mats:{}}));
+          localStorage.setItem('flow-next-draft-box-import', JSON.stringify({who:'u7', at:Date.now(), v:'private text'}));
+        }""")
+
+    def stale_home(self, home_first):
+        self.cached_account()
+        sessions = []
+        self.page.route('**/api/session', lambda r: sessions.append(r))
+        self.open('')
+        for _ in range(60):
+            if sessions and self.pending:
+                break
+            self.page.wait_for_timeout(50)
+        home, session = self.pending.pop(), sessions.pop()
+        current = dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))
+        old = dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))
+        self.page.evaluate("location.hash = '#/import'")
+        field = self.page.locator('#impF textarea')
+        deliveries = [lambda: home.fulfill(json=dict(session=old)), lambda: session.fulfill(json=current)]
+        for release in deliveries if home_first else reversed(deliveries):
+            release()
+            self.page.wait_for_timeout(160)
+            self.assertEqual(field.count(), 0)
+        self.pending.pop().fulfill(json=dict(session=current))
+        expect(field).to_have_value('')
+        self.assertEqual(self.errors, [])
+
+    def test_old_home_first(self):
+        self.stale_home(True)
+
+    def test_changed_session_first(self):
+        self.stale_home(False)
+
+    def cold(self, account):
+        self.cached_account()
+        self.open('import')
+        field = self.page.locator('#impF textarea')
+        self.page.wait_for_timeout(300)
+        self.assertEqual(field.count(), 0, 'No editable cached form before the session check')
+        req = self.pending.pop()
+        if account is None:
+            self.page.route('**/api/session', lambda r: r.fulfill(json=dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))))
+            req.abort()
+        elif account == 'offline':
+            req.abort()
+            expect(self.page.locator('#retry')).to_be_visible()
+            self.assertEqual(field.count(), 0)
+            self.page.evaluate("window.dispatchEvent(new Event('online'))")
+            self.page.wait_for_timeout(450)
+            self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+            expect(field).to_have_value('')
+            return
+        elif account == 'mismatch':
+            self.page.route('**/api/session', lambda r: r.fulfill(json=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+            req.abort()
+            self.page.wait_for_timeout(350)
+            self.assertEqual(field.count(), 0)
+            self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+            expect(field).to_have_value('')
+            return
+        else:
+            req.fulfill(json=dict(session=dict(user=dict(id=account, csrf='fixture', storage='ok', terms='ok'))))
+        expect(field).to_have_value('' if account == 8 else 'private text', timeout=3000)
+        self.assertEqual(self.errors, [])
+        return field
+
+    def test_cold_switch(self):
+        field = self.cold(8)
+        field.fill('own text')
+        self.page.reload()
+        self.page.wait_for_timeout(300)
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+        expect(field).to_have_value('own text', timeout=3000)
+
+    def test_cold_unverified_reconnect(self):
+        self.cold('offline')
+
+    def test_cold_failed_home_changed_session(self):
+        self.cold('mismatch')
+
+    def test_cold_same(self):
+        self.cold(7)
+
+    def test_cold_network_failure(self):
+        self.cold(None)
+
+    def second_account(self):
+        tab = self.context.new_page()
+        tab.add_init_script('window.fixtureId=8')
+        tab.goto('https://flow.invalid/#/import')
+        return tab
+
+    def test_separate_tabs(self):
+        self.open('import')
+        first = self.page.locator('#impF textarea')
+        first.fill('first')
+        tab = self.second_account()
+        second = tab.locator('#impF textarea')
+        expect(second).to_have_value('')
+        second.fill('second')
+        first.fill('first edited')
+        tab.reload()
+        expect(second).to_have_value('second', timeout=1000)
+        self.page.reload()
+        expect(first).to_have_value('first edited')
+
+    def test_upgrade_by_owner_and_expiry(self):
+        self.page.add_init_script("""if (!sessionStorage.seeded) {
+          sessionStorage.seeded = '1';
+          const put = (k, who, v, age=0) => localStorage.setItem('flow-next-draft-box-' + k,
+            JSON.stringify({who, v, at:Date.now()-age*86400000}, null, 2));
+          put('import', 'u8', 'other');
+          put('words-import', 'u7', 'old', 2);
+          put('u7:words-import', 'u7', 'new');
+          put('stale', 'u7', 'expired', 15);
+          put('u8:stale', 'u8', 'expired', 15);
+          localStorage.setItem('flow-next-draft-box-iw-clock-test', JSON.stringify({who:'u7',at:Date.now(),s:33}));
+        }""")
+        self.open('import')
+        first = self.page.locator('#impF textarea')
+        expect(first).to_have_value('')
+        first.fill('mine')
+        records = self.page.evaluate("""() => Object.fromEntries(Object.keys(localStorage)
+          .filter(k=>k.startsWith('flow-next-draft-box-')).map(k=>{
+            const d=JSON.parse(localStorage[k]); return [k.split('box-')[1], d.v || d.s];
+          }))""")
+        self.assertEqual(records, {'u7:import':'mine', 'u8:import':'other',
+                                   'u7:words-import':'new', 'u7:iw-clock-test':33})
+        expect(self.second_account().locator('#impF textarea')).to_have_value('other')
+        self.page.evaluate('logoutDrafts()')
+        self.assertFalse(self.page.evaluate("Object.keys(localStorage).some(k=>k.startsWith('flow-next-draft-'))"))
+
+    def test_guest_goes_to_first_signin_even_on_other_page(self):
+        self.page.add_init_script("""if (!sessionStorage.seeded) {
+          sessionStorage.seeded = '1';
+          for (const k of ['import','guest:words-import'])
+            localStorage.setItem('flow-next-draft-box-' + k, JSON.stringify({who:'guest',at:Date.now(),v:'guest work'}));
+        }""")
+        self.open('cards')
+        self.page.wait_for_selector('#imp')
+        expect(self.second_account().locator('#impF textarea')).to_have_value('')
+        self.key = 'flow-next-draft-box-u7:words-import'
+        self.assertEqual(self.draft(), 'guest work')
+        self.open('import')
+        expect(self.page.locator('#impF textarea')).to_have_value('guest work')
+
+    def test_interrupted_guest_move_stays_with_first_signin(self):
+        self.page.add_init_script("""if (!sessionStorage.seeded) {
+          sessionStorage.seeded = '1';
+          localStorage.setItem('flow-next-draft-box-guest:import', JSON.stringify({who:'guest',at:Date.now(),v:'recover'}));
+          const write = Storage.prototype.setItem;
+          Storage.prototype.setItem = function(k, v) {
+            if (k === 'flow-next-draft-box-u7:import') throw Error('full');
+            return write.call(this, k, v);
+          };
+        }""")
+        self.open('cards')
+        self.page.wait_for_selector('#imp')
+        expect(self.second_account().locator('#impF textarea')).to_have_value('')
+        self.open('import')
+        expect(self.page.locator('#impF textarea')).to_have_value('recover')
+
+    def test_failed_upgrade_keeps_original(self):
+        self.page.add_init_script("""if (!sessionStorage.seeded) {
+          sessionStorage.seeded = '1';
+          localStorage.setItem('flow-next-draft-box-import', JSON.stringify({who:'u7',at:Date.now(),v:'recover'}));
+          Storage.prototype.setItem = () => { throw Error('full') };
+        }""")
+        self.open('import')
+        self.key = 'flow-next-draft-box-import'
+        self.assertEqual(self.draft(), 'recover')
+        self.page.reload()
+        expect(self.page.locator('#impF textarea')).to_have_value('recover')
+
+    def test_old_field_cannot_write_as_new_user(self):
+        self.open('import')
+        field = self.page.locator('#impF textarea')
+        field.fill('original')
+        self.page.evaluate('changeOwner()')
+        field.fill('original plus edit')
+        self.key = 'flow-next-draft-box-u7:import'
+        self.assertEqual(self.draft(), 'original')
+
+    def send(self, words):
+        self.open('cards' if words else 'import')
+        if words:
+            self.page.click('#imp')
+        self.key = 'flow-next-draft-box-u7:' + ('words-import' if words else 'import')
+        self.field = self.page.locator('#impText' if words else '#impF textarea')
+        self.go = self.page.locator('#impGo' if words else '#impF [type=submit]')
+        self.field.fill('book' if words else 'A sample article. ' * 20)
+        self.go.click()
+        self.go.evaluate('b=>b.click()')
+        self.page.wait_for_timeout(80)
+        self.assertEqual(len(self.pending), 1)
+        self.assertTrue(self.go.is_disabled())
+
+    def finish(self, failure=False):
+        request = self.pending.pop(0)
+        if failure:
+            request.abort()
+        else:
+            request.fulfill(json=ANSWER)
+        self.page.wait_for_timeout(160)
+        self.assertEqual(self.errors, [])
+
+    def draft(self):
+        return self.page.evaluate('key=>JSON.parse(localStorage.getItem(key))?.v', self.key)
+
+    def edited(self, words):
+        self.send(words)
+        new = 'book\nhouse' if words else 'Another article. ' * 20
+        self.field.fill(new)
+        self.finish()
+        self.assertEqual(self.draft(), new)
+        self.assertEqual(self.field.input_value(), new)
+        self.assertTrue(self.go.is_enabled())
+
+    def test_clear_sent(self):
+        self.open('import')
+        field = self.page.locator('#impF textarea')
+        field.fill('timer')
+        result = field.evaluate("""t => {
+          const key = 'flow-next-draft-box-u7:import', clear = captureDraft(t);
+          const saved = localStorage.getItem(key), remove = Storage.prototype.removeItem, read = Storage.prototype.getItem;
+          const results = [];
+          Storage.prototype.removeItem = () => {};
+          results.push(clear());
+          Storage.prototype.removeItem = () => { throw Error('denied') };
+          results.push(clear());
+          Storage.prototype.removeItem = remove;
+          let reads = 0;
+          Storage.prototype.getItem = function(k) {
+            if (++reads === 2) throw Error('readback denied');
+            return read.call(this, k);
+          };
+          results.push(clear());
+          Storage.prototype.getItem = read;
+          localStorage.setItem(key, saved);
+          const newer = JSON.parse(saved); newer.at++;
+          localStorage.setItem(key, JSON.stringify(newer));
+          results.push(clear());
+          const current = captureDraft(t);
+          t.remove();
+          results.push(current(), current(), localStorage.getItem(key));
+          return results;
+        }""")
+        self.assertEqual(result, [False, False, False, False, True, False, None])
+
+    def test_english_retry(self):
+        self.page.add_init_script("localStorage.setItem('flow-lang', JSON.stringify('en'))")
+        self.page.route('https://flow.invalid/', lambda r: r.fulfill(
+            content_type='text/html', body=HTML.replace('__ENGLISH_UI__', 'on')))
+        self.send(False)
+        self.finish(True)
+        self.assertIn('Reconnect and retry', self.page.inner_text('#impF [role=alert]'))
+        self.assertIn('requires a connection', self.page.inner_text('#impBalance'))
+
+    def test_new_words(self):
+        self.edited(True)
+
+    def test_new_article(self):
+        self.edited(False)
+
+    def test_changed_title_and_theme(self):
+        self.send(False)
+        self.page.fill('[name=title]', 'Revised')
+        self.page.select_option('select', 'a')
+        self.finish()
+        self.assertTrue(self.draft())
+        self.assertEqual(self.page.input_value('[name=title]'), 'Revised')
+        self.assertEqual(self.page.input_value('select'), 'a')
+
+    def test_retry_words(self):
+        self.send(True)
+        self.finish(True)
+        self.assertTrue(self.go.is_enabled())
+        self.assertEqual(self.draft(), 'book')
+        self.go.press('Enter')
+        self.page.wait_for_timeout(80)
+        self.finish()
+        self.assertIsNone(self.draft())
+        self.assertTrue(self.page.locator('#sheet').is_hidden())
+
+    def test_reopen_words(self):
+        self.send(True)
+        self.page.keyboard.press('Escape')
+        self.page.click('#imp')
+        self.field.fill('another')
+        self.finish()
+        self.assertEqual(self.draft(), 'another')
+        self.assertTrue(self.go.is_visible())
+
+    def test_other_tab(self):
+        self.send(False)
+        tab = self.context.new_page()
+        tab.goto(self.page.url)
+        tab.fill('#impF textarea', 'More words. ' * 22)
+        self.finish()
+        self.assertEqual(self.draft(), 'More words. ' * 22)
+
+    def new_owner_form(self):
+        # Leave the old request and its original textarea untouched. The next account
+        # writes into a newly mounted form with the same draft key.
+        self.page.evaluate('changeOwner()')
+        self.key = self.key.replace('u7:', 'u8:')
+        self.field.evaluate('''old => {
+            const fresh = old.cloneNode(false);
+            fresh.value = '';
+            old.replaceWith(fresh);
+        }''')
+
+    def test_account(self):
+        self.send(True)
+        self.new_owner_form()
+        self.field.fill('second account')
+        self.finish()
+        self.assertEqual(self.draft(), 'second account')
+
+    def test_article_retry(self):
+        self.send(False)
+        self.finish(True)
+        self.assertTrue(self.go.is_enabled())
+        self.assertTrue(self.draft())
+        self.assertNotIn('仍可保存', self.page.inner_text('#impBalance'))
+        self.assertIn('重试', self.page.inner_text('#impF [role=alert]'))
+        self.go.click()
+        self.page.wait_for_timeout(80)
+        self.finish()
+        self.assertIsNone(self.draft())
+        self.assertIn('#/m/article/read', self.page.url)
+
+    def test_long_word(self):
+        self.open('cards')
+        self.page.click('[data-card="1"]')
+        self.page.wait_for_selector('#sheet .loading')
+        long = dict(CARD, text='internationalization', phonetic='/ˌɪntəˌnæʃənəlaɪˈzeɪʃən/')
+        self.pending.pop().fulfill(json=dict(card=long, history=[]))
+        self.page.wait_for_selector('#sheetTitle')
+        for width in (320, 360, 390):
+            self.page.set_viewport_size(dict(width=width, height=640))
+            self.assertTrue(self.page.eval_on_selector('#sheetCard', 'x=>x.scrollWidth <= x.clientWidth'), width)
+            self.assertTrue(self.page.eval_on_selector('#sheetTitle', 'x=>x.getBoundingClientRect().right <= innerWidth'))
+
+    def test_article_return(self):
+        self.send(False)
+        self.page.evaluate("location.hash='#/cards'")
+        self.page.wait_for_selector('#imp')
+        self.page.evaluate("location.hash='#/import'")
+        self.field.fill('Next draft')
+        self.finish()
+        self.assertEqual(self.draft(), 'Next draft')
+        self.assertTrue(self.go.is_enabled())
+
+    def test_detail_account(self):
+        self.open('cards')
+        self.page.click('[data-card="1"]')
+        self.page.wait_for_selector('#sheet .loading')
+        self.page.evaluate('changeOwner()')
+        self.pending.pop().fulfill(json=dict(card=CARD, history=[]))
+        self.page.wait_for_timeout(160)
+        self.assertFalse(self.page.locator('#sheetTitle').count())
+
+    def test_tablet_account(self):
+        self.page.set_viewport_size(dict(width=1024, height=768))
+        self.open('cards')
+        self.page.click('[data-card="1"]')
+        self.page.wait_for_selector('#wdPane .loading')
+        self.page.evaluate('changeOwner()')
+        self.pending.pop().fulfill(json=dict(card=CARD, history=[]))
+        self.page.wait_for_timeout(160)
+        self.assertFalse(self.page.locator('#sheetTitle').count())
+
+    def test_late_known_cannot_close_new_sheet(self):
+        self.open('cards')
+        self.page.click('[data-card="2"]')
+        self.page.click('#known')
+        self.page.keyboard.press('Escape')
+        self.page.click('#imp')
+        self.finish()
+        self.assertTrue(self.page.locator('#impGo').is_visible())
+
+    def test_failure_without_storage(self):
+        self.page.add_init_script("Storage.prototype.setItem=()=>{throw new Error('full')}")
+        self.send(True)
+        self.finish(True)
+        self.assertIsNone(self.draft())
+        self.assertTrue(self.go.is_enabled())
+        self.assertEqual(self.field.input_value(), 'book')
+        self.assertIn('重试', self.page.inner_text('#sheet [role=alert]'))
+
+    def test_other_account_article(self):
+        self.send(False)
+        self.new_owner_form()
+        self.field.fill('other user')
+        self.finish()
+        self.assertEqual(self.draft(), 'other user')
+        self.assertIn('#/import', self.page.url)
+
+    def overdue(self, failure):
+        self.open('cards')
+        self.page.click('[data-card="1"]')
+        self.page.wait_for_selector('#sheet .loading')
+        self.page.keyboard.press('Escape')
+        self.page.click('[data-card="2"]')
+        expect(self.page.locator('#sheetTitle')).to_have_text('second')
+        if failure:
+            self.finish(True)
+        else:
+            self.pending.pop().fulfill(json=dict(card=CARD, history=[]))
+            self.page.wait_for_timeout(160)
+        self.assertEqual(self.page.locator('#sheetTitle').all_text_contents(), ['second'])
+
+    def test_old_card_success(self):
+        self.overdue(False)
+
+    def test_old_card_failure(self):
+        self.overdue(True)
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        silent(pw)
+        Journey.browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
+        unittest.main()

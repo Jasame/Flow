@@ -1551,6 +1551,14 @@ def home(c, uid, level=None, themes=None, goal=None, picks_only=False):
            'update': __import__('updates_service').latest(),  # 「语流更新了」 on 今日: the newest release's highlights (updates_service.py)
            'personalized': bool(uid) and not plain,  # 按我的学习记录推荐: whether today's picks followed the records (B8: 今日 shows nothing for it; 我的 → 设置 says it)
            'mine': mine(c, uid, prof) if uid else None}  # 练我自己的材料 (r29): 今日's third row
+    # Guests can listen before choosing a goal. Only offer an indexed recording of a public pick.
+    if not uid and picks:
+        voices, version = audio_index()
+        for pick in picks:
+            pid = pick['id']
+            if pick['ai'] and not pick['daily'] and NARRATION_ID.fullmatch(pid) and voices.get(pid):
+                out['guest_sample'] = {'id': pid, 'voice': voices[pid][0], 'version': version}
+                break
     if uid and prof:
         import skills_service as sk
         out['sprint'] = __import__('exam_sprint').brief(c, uid)  # 考试冲刺: the exam and its days left, in the plan's header line

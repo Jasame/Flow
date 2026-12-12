@@ -1,6 +1,10 @@
   /* ---------- weekly report, with a picture to share ---------- */
   // 翻译 the skill is "Translation" in English (the tables' 翻译 is the verb on a button)
   const repKind = l => (l === '翻译' ? zhEn('翻译', 'Translation') : l);
+  function stabilityNotes() {
+    return [zhEn('天数为算法估计的记忆稳定度。', 'Model-estimated memory stability in days.'),
+      zhEn('统计近 7 天复习的词，含旧词。', 'Words reviewed in the last 7 days, including older words.')];
+  }
   async function reportView() {
     if (!S.user) return needLogin('登录后可以看周报。');
     const r = await api('/api/next/report');
@@ -11,8 +15,10 @@
     const days = Math.max(0, Math.min(7, r.days || 0));
     view.innerHTML = `<div class="stack rep-page"><div><h1 class="h1">周报</h1><span class="muted small">${zhEn(`${esc(r.from)} – ${esc(r.to)}`, `${dayMonth(r.from)} – ${dayMonth(r.to)}`)} · 最近 7 天</span></div>
       <section class="card flat rep-hero"><p class="tiny muted">这 7 天</p><h2>${zhEn(`学了 ${r.days} 天，约 ${r.minutes} 分钟`, `${qty(r.days, '天', 'day')}, about ${r.minutes} min`)}</h2>
-        <p class="small muted">${zhEn(`学完 ${r.materials} 篇 · 新学 ${r.learned} 个词 · 输出练习 ${r.outputs} 次 · ${r.mastered} 个词进入长期记忆`,
-          `${qty(r.materials, '篇', 'text')} finished · ${qty(r.learned, '个', 'new word')} · ${qty(r.outputs, '次', 'output exercise')} · ${qty(r.mastered, '个', 'word')} in long-term memory`)}</p>
+        <p class="small muted">${zhEn(`学完 ${r.materials} 篇 · 新学 ${r.learned} 个词 · 输出练习 ${r.outputs} 次`,
+          `${qty(r.materials, '篇', 'text')} finished · ${qty(r.learned, '个', 'new word')} · ${qty(r.outputs, '次', 'output exercise')}`)}</p>
+        <p class="small">${zhEn(`${r.mastered} 个词的记忆稳定度 ≥21 天`, `${qty(r.mastered, '个', 'word')} with memory stability ≥21 days`)}</p>
+        <p class="tiny muted">${stabilityNotes().join(zhEn('', ' '))}</p>
         <div class="rep-days" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(k => `<i${k < days ? ' class="on"' : ''}></i>`).join('')}</div></section>
       ${weekPairHTML(r.progress)}
       <section class="card flat rep-blk"><h2>各项练习的平均分</h2><div class="ab-list rep-skills">${r.skills.filter(s => s.count || s.before != null).map(s => `<div class="ab"><span class="nm">${esc(repKind(s.label))}</span>
@@ -98,7 +104,7 @@
   }
   function shareImage(r) {
     const rows = r.skills.filter(s => s.now != null).slice(0, 5).length;
-    const W = 1080, H = (rows ? 900 + rows * 70 + 170 : 860) + 230, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const W = 1080, H = (rows ? 900 + rows * 70 + 170 : 860) + 310, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d'), green = '#1f9d55', ink = '#1b1d1a', muted = '#6f7369';
     g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, W, H);
     const font = (s, w) => `${w || 600} ${s}px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
@@ -106,13 +112,15 @@
     g.fillStyle = muted; g.font = font(30, 400); g.fillText(zhEn(`${r.from} – ${r.to}`, `${dayMonth(r.from)} – ${dayMonth(r.to, true)}`), 80, 250);
     const one = (v, zh, a, b) => [v, zhEn(zh, v === 1 ? a : b)];  // a figure and the words under it on the picture
     const stats = [one(r.days, '学习天数', 'study day', 'study days'), one(r.minutes, '分钟', 'minute', 'minutes'), one(r.materials, '篇材料', 'text', 'texts'),
-      one(r.learned, '个新词', 'new word', 'new words'), one(r.mastered, '个词记牢了', 'word mastered', 'words mastered'), one(r.outputs, '次输出练习', 'output exercise', 'output exercises')];
+      one(r.learned, '个新词', 'new word', 'new words'), one(r.mastered, '个词 ≥21 天*', 'word ≥21 days*', 'words ≥21 days*'), one(r.outputs, '次输出练习', 'output exercise', 'output exercises')];
     stats.forEach(([v, l], k) => {
       const x = 80 + (k % 3) * 320, y = 320 + Math.floor(k / 3) * 220;
-      g.fillStyle = '#ffffff'; g.fillRect(x, y, 290, 190); g.fillStyle = green; g.font = font(84, 800); g.fillText(String(v), x + 30, y + 110);
-      g.fillStyle = muted; g.font = font(30, 500); g.fillText(l, x + 30, y + 160);
+      g.fillStyle = '#ffffff'; g.fillRect(x, y, 290, 190); g.fillStyle = green; g.font = font(84, 800); g.fillText(String(v), x + 30, y + 110, k === 4 ? 240 : W);
+      g.fillStyle = muted; g.font = font(30, 500); g.fillText(l, x + 30, y + 160, k === 4 ? 240 : W);
     });
-    let y = 820; g.fillStyle = ink; g.font = font(36, 700); if (rows) g.fillText(zhEn('各项练习', 'Average scores'), 80, y); y += 30;
+    g.font = font(28, 400);
+    stabilityNotes().forEach((line, i) => g.fillText((i ? '' : '* ') + line, 80, 774 + i * 38, W - 160));
+    let y = 900; g.fillStyle = ink; g.font = font(36, 700); if (rows) g.fillText(zhEn('各项练习', 'Average scores'), 80, y); y += 30;
     r.skills.filter(s => s.now != null).slice(0, 5).forEach(s => {
       y += 70; g.fillStyle = ink; g.font = font(32, 500); if (uiLang() === 'en') g.fillText(zhEn(repKind(s.label)), 80, y, 150); else g.fillText(s.label, 80, y);  // English names kept left of the bar
       g.fillStyle = '#e7e3d8'; g.fillRect(240, y - 24, 600, 22); g.fillStyle = green; g.fillRect(240, y - 24, 600 * s.now, 22);

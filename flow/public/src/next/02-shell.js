@@ -226,8 +226,11 @@
   // The home data: who is signed in, today's plan and counts. Kept on the phone for the next visit (05-data.js).
   // Says whether anything changed since the copy the page was drawn from.
   async function refreshHome() {
+    return applyHome(await api('/api/next/home' + guestQuery(true, true)));
+  }
+  function applyHome(home) {
     const before = S.home ? JSON.stringify(S.home) : '';
-    S.home = await api('/api/next/home' + guestQuery(true, true));
+    S.home = home;
     if (S.home.session) { S.user = S.home.session.user; S.csrf = S.user ? S.user.csrf : ''; setTimeout(askAgeOnce, 400); }
     roleTabs();
     S.homeFromSnap = false; DATA.ok();
@@ -584,6 +587,7 @@
   // page starts without it
   function clearWide() { [...document.body.classList].filter(c => c.indexOf('wide-') === 0).forEach(c => document.body.classList.remove(c)); }
   async function route(keepScroll, quiet) {
+    if (DATA.opening) return;  // boot draws the latest hash after checking the session
     if (/^#reset=/.test(location.hash)) {  // an older password-reset email
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);

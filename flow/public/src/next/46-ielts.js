@@ -142,7 +142,8 @@
   };
   function ieltsPart2(d, x) {
     let timer = 0;
-    const alive = () => document.body.contains(card);  // left the page: let go of the microphone
+    const owner = snapOwner();
+    const alive = () => owner === snapOwner() && document.body.contains(card);  // left the page: let go of the microphone
     view.innerHTML = `${IELTS_BACK}<div class="stack"><div><span class="kicker">雅思口语练习 · Part 2</span><h1 class="h1">${esc(x.title)}</h1></div>
       <div class="cue" id="cue" lang="en"><b>${esc(x.task)}</b><div class="small">You should say:</div><ul>${x.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul><div class="small">${esc(x.last_point)}</div></div>
       <div id="p2" class="stack-s"><p class="small">点「开始准备」：1 分钟准备，可以在下面记几个关键词；时间到自动开始录音，最多说 2 分钟，到时间自动停。也可以提前开始、提前结束。尽量说满 1 分钟以上。</p>
@@ -152,18 +153,22 @@
     const card = view.querySelector('#cue'), stage = view.querySelector('#p2'), out = view.querySelector('#ieOut');
     const meter = (label, s, total, cls) => `<div class="p2-clock ${cls}" role="timer" aria-live="off"><span class="lbl">${label}</span><b id="p2T">${mmss(Math.max(0, s))}</b><span class="vbar"><i id="p2Bar" style="width:${Math.round((total - s) / total * 100)}%"></i></span></div>`;
     const tick = (s, total) => { const t = view.querySelector('#p2T'), b = view.querySelector('#p2Bar'); if (t) t.textContent = mmss(Math.max(0, s)); if (b) b.style.width = Math.round((total - s) / total * 100) + '%'; };
-    async function submit(body) {
+    async function submit(body, clearSent) {
+      if (!alive()) return;
       stage.innerHTML = '<div class="card sunk small row"><span class="spin"></span><span>AI 在听你的回答，按四项标准估计分数（约 20–40 秒）</span></div>';
       try {
         const r = (await api('/api/next/ielts', { step: 'part2', card: x.id, request_id: rid('ie'), ...body })).result;
-        stage.innerHTML = ''; if (body.text) draftDone('ielts-p2-' + x.id);
+        if (!alive()) return;
+        stage.innerHTML = '';
+        if (clearSent) clearSent();
         const cov = r.covered ? `<div class="tiny muted">话题卡的 4 个要点：${r.covered.map((c, k) => `<span class="${c ? 'ok-mark' : 'bad-mark'}">${c ? '✓' : '✗'}</span> ${esc(k < 3 ? x.points[k] : 'explain…')}`).join('　')}</div>` : '';
         const said = `<details class="card flat fold"><summary><b class="small">你说的${r.spoken ? '（AI 转写' + (r.seconds ? ' · ' + mmss(r.seconds) : '') + '）' : ''}</b></summary><div class="stack-s"><p class="text"${r.transcript ? asSaid(r.transcript) : ''}>${esc(r.transcript || '（没听清）')}</p>${cov}</div></details>`;
         out.innerHTML = ieltsFeedbackHTML(r, said);
         bindIeltsFeedback(out, r, () => ieltsPart2(d, x));
       } catch (e) {
+        if (!alive()) return;
         stage.innerHTML = `<div class="card sunk stack-s"><span class="small">${esc(e.message)}</span><button class="btn small" id="p2Retry">再试一次</button></div>`;
-        stage.querySelector('#p2Retry').onclick = () => submit(body);
+        stage.querySelector('#p2Retry').onclick = () => submit(body, clearSent);
       }
     }
     function talk() {
@@ -200,6 +205,11 @@
       if (!S.user) { needLogin('登录后可以做雅思口语练习，AI 会看你的回答并给估计分。'); return; }
       stage.innerHTML = `<textarea id="p2Txt" data-draft="ielts-p2-${esc(x.id)}" rows="8" maxlength="3000" lang="en" placeholder="像说话一样写下你的回答（至少 20 个英文词）"></textarea>
         <div class="row between"><span class="tiny muted">打字作答不评发音，其他三项照常估计</span><button class="btn primary" id="p2Send">提交</button></div>`;
-      stage.querySelector('#p2Send').onclick = () => { const v = stage.querySelector('#p2Txt').value.trim(); if ((v.match(/[A-Za-z]+/g) || []).length < 20) { toast('至少写 20 个英文词'); return; } submit({ text: v }); };
+      stage.querySelector('#p2Send').onclick = () => {
+        const ta = stage.querySelector('#p2Txt'), text = ta.value.trim();
+        if ((text.match(/[A-Za-z]+/g) || []).length < 20) { toast('至少写 20 个英文词'); return; }
+        // The spinner replaces the field. A retry still belongs to this exact draft.
+        submit({ text }, submittedDraft(ta));
+      };
     };
   }
