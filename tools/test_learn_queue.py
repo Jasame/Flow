@@ -21,7 +21,8 @@ const view = document.body, pane = document.querySelector('#pane'), st = {blind:
 let owner = 'a', studyOwner = owner, marked = 0, online = false, denied = true, seq = 0;
 const snapOwner = () => owner, rid = s => s + ++seq, id = 'pack', esc = String;
 const zhEn = (zh,en) => en, toast = () => {}, markStep = () => marked++;
-const m = {questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:1};
+const m = {questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:'v1'};
+const MAT = {pack:m}, OFF = {get:()=>m};
 const STUDY_TABLET = {addEventListener(_,f){window.layout=f}}, lines=()=>[], studySide=()=>{};
 const calls = [], store = new Map(), load = k => JSON.parse(store.get(k)||'null');
 const save = (k,v) => {if (!denied) store.set(k,JSON.stringify(v))};
@@ -84,8 +85,12 @@ class LearningQueue(unittest.TestCase):
             run("owner=studyOwner='guest'")
         if mode == 'no-key':
             run('delete m.answers')
+        if mode == 'no-version':
+            run('delete m.check_version; denied=false')
+        if mode == 'different-version':
+            run("OFF.get=()=>({check_version:'v2'}); denied=false")
         page.locator(selectors[kind]).tap()
-        if mode in ('guest','no-key','stale'):
+        if mode in ('guest','no-key','no-version','different-version','stale'):
             self.assertFalse(errors, errors)
             self.assertEqual(run('state().map(x=>x.length??x)'), [int(mode=='guest'),int(mode!='stale'),0,0])
             return
@@ -128,11 +133,42 @@ class LearningQueue(unittest.TestCase):
         self.assertFalse(foreign)
         self.assertEqual(retry.count(), 0)
 
+    def test_reading_retake_waits_for_the_offline_answer(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        page.route('**/*', lambda route: route.abort())
+        page.set_content('<div class="study-head" data-at="check"></div><div id="pane"></div>')
+        page.add_script_tag(content=script)
+        page.evaluate("""() => {
+          denied = false;
+          window.S = {user:{id:1}, csrf:'fixture'};
+          window.DATA = {ready:Promise.resolve()};
+          window.refreshHome = async () => {};
+          window.request = () => new Promise(resolve => {
+            window.release = () => resolve({j:{user:{id:1,csrf:'fixture',storage:'ok',terms:'ok'}}});
+          });
+          owner = studyOwner = 'u1';
+          start('check');
+        }""")
+        page.click('[data-o="0"]')
+        page.wait_for_selector('#chkGo')
+        page.evaluate("online=true; start('check')")
+        page.click('[data-o="1"]')
+        page.wait_for_function("!!window.release")
+        self.assertEqual(page.evaluate('calls.length'), 1)
+        page.evaluate('release()')
+        page.wait_for_selector('#chkGo')
+        answers = page.evaluate('calls.map(c => c.body)')
+        self.assertEqual([a['choice'] for a in answers], [0, 0, 1])
+        self.assertEqual(answers[0], answers[1])
+        self.assertNotEqual(answers[1]['round_id'], answers[2]['round_id'])
+        self.assertEqual(page.evaluate('OUTBOX.list()'), [])
+
     def test_actions(self):
         for kind in selectors:
             modes = ['queue','online','switch','during','stale']
             if kind == 'check':
-                modes.extend(['guest','no-key'])
+                modes.extend(['guest','no-key','no-version','different-version'])
             for mode in modes:
                 with self.subTest(kind=kind, mode=mode):
                     self.scenario(kind, mode)
