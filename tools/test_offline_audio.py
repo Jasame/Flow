@@ -197,6 +197,75 @@ def check(browser, server, lang):
                                                for rate in ['s060', 's075'] for ext in ['json', 'mp4']))
 
 
+def check_switch(browser, server):
+    """Real read-along preload and switch-sheet handlers, synthetic accounts and no audio output."""
+    def part(name, start, end):
+        src = (PARTS / name).read_text(encoding='utf-8')
+        return src[src.index(start):src.index(end, src.index(start))]
+
+    context = browser.new_context()
+    page = context.new_page()
+    page.set_default_timeout(5000)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    private = '/audio/own/us-f/'
+    server.calls, server.delay, server.fail, server.bad = [], private + 'late.mp3', None, None
+    server.started, server.release = Event(), Event()
+    page.goto(f'http://127.0.0.1:{server.server_port}/')
+    js = page.evaluate
+    js("async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready}")
+    page.wait_for_function('!!navigator.serviceWorker.controller')
+    page.add_script_tag(content="""
+      const S={user:{id:1},voice:'us-f',home:{session:{tts:true}}}, snapOwner=()=>S.user && S.user.id,
+        load=k=>JSON.parse(localStorage.getItem(k)), save=(k,v)=>localStorage.setItem(k,JSON.stringify(v)),
+        SNAP='snap',DATA={ready:Promise.resolve(),mem:new Map()},MAT={},OUTBOX={flush(){},beforeAccountChange(){}},
+        draftClearAll=()=>{},esc=x=>x,closeSheet=()=>{},route=()=>LONG.stop(),toast=()=>{},
+        meSheetLater=()=> (html,bind)=>{document.body.insertAdjacentHTML('beforeend',html);bind(document.body);},
+        refreshHome=async()=>{S.user={id:2};},api=async path=>{if(path!='/api/account/switch')throw Error(path);},
+        request=async path=>{
+          if(path==='/api/account/list')return {j:{items:[{id:2,username:'Sample'}]}};
+          if(path==='/api/next/tts/have')return {j:{urls:['first','ready','late'].map(x=>'/audio/own/us-f/'+x+'.mp3')}};
+          throw Error(path);
+        },
+        MS={release(){},claim(){}},MINI={show(){},update(){},ai(){},hide(){}},NATIVE={on:()=>false,reset(){}},
+        PROG={at:()=>0,set(){}},TTS={stop(){}},NAR={stop(){}},CLIP={play(){},stop(){}},
+        reader=document.body,prep=document.createElement('span'),usage={},sentEl=()=>null,setRa=()=>{},
+        RKEY='read',id='sample',m={id},ls=['One','Two','Three'],ra=document.createElement('button'),narration=async()=>null;
+      let nmNow=null,alongShown=-1;
+      const note=document.createElement('div'); note.append(prep);reader.append(ra,note);
+    """ + (PARTS / '06-offline.js').read_text() +
+        part('01-audio-offline.js', '  const SV =', '  function wordSpans(') +
+        part('01-audio-offline.js', '  const LONG =', '  /* ---------- offline: reviews') +
+        part('01-audio-offline.js', '  const PRELOAD =', '  if (window.FlowApp') +
+        part('22-study-read.js', '      const readAlong =', '      restart.onclick') +
+        part('05-data.js', '  function snapClear()', '  // ---- preloading') +
+        part('27-walk.js', '  const WALK_CACHE', '  const walkClock') +
+        part('81-switch.js', '  const SWITCH =', '  function forgetSheet') + """
+      ra.id='start'; window.stored=async name=>!!(await caches.match('/audio/own/us-f/'+name+'.mp3'));
+    """)
+    try:
+        assert js("async url=>(await fetch(url)).ok", MP4)
+        page.click('#start')
+        assert server.started.wait(3), (server.calls, errors)
+        page.wait_for_function("stored('ready')")
+        assert not js("async url=>!!(await caches.match(url,{cacheName:'flow-audio-v1'}))", private + 'ready.mp3')
+        assert js("async url=>(await fetch(url,{headers:{Range:'bytes=0-2'}})).status", private + 'ready.mp3') == 206
+        assert server.calls.count(private + 'ready.mp3') == 1
+        js("switchSheet(false)")
+        page.click('[data-sw="2"]')
+        page.wait_for_function("S.user.id===2")
+        server.release.set()
+        page.wait_for_function("!PRELOAD.going.size")
+        assert not errors, errors
+        remaining = js("Promise.all(['ready','late'].map(stored))")
+        print('private cache after switch (ready, late)', remaining, flush=True)
+        assert remaining == [False, False]
+        assert js("async url=>!!(await caches.match(url,{cacheName:'flow-audio-v1'}))", MP4)
+    finally:
+        server.release.set()
+        context.close()
+
+
 if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1', 0), Mock) as server:
         with sync_playwright() as p:
@@ -205,6 +274,7 @@ if __name__ == '__main__':
             browser = p.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
             try:
                 assert all([check(browser, server, lang) for lang in ('zh', 'en')])
+                check_switch(browser, server)
             finally:
                 browser.close()
                 server.shutdown()

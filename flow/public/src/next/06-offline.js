@@ -27,7 +27,11 @@
         return true;
       } catch (e) { return false; }
     },
-    clear() { save(this.key, null); },
+    clear() {
+      save(this.key, null);
+      // snapClear runs on account changes. Detach only the previous account's import audio.
+      try { if (window.caches) caches.delete('flow-own-v1').catch(() => {}); } catch (e) { /* storage blocked */ }
+    },
   };
   function offAudioUrls(id, m) {
     const vs = (m && m.audio && m.audio.voices) || [];
