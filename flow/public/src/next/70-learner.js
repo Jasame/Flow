@@ -109,9 +109,29 @@
       const tracks = stream.app ? [] : stream.getTracks();
       let requested = false, closed = false;
       const ended = () => tracks.some(t => t.readyState === 'ended');
+      // A browser can keep a live track after its source stops delivering samples.
+      // Check progress at submission only: a brief input switch may recover. Silence
+      // advances deliveredFrames too. Never infer failure from volume or file size.
+      const input = tracks.length === 1 && tracks[0].kind === 'audio' ? tracks[0] : null;
+      const frames = () => {
+        try { const stats = input && input.stats; return stats && stats.deliveredFrames; }
+        catch (e) { return null; }
+      };
+      let last = frames(), advancing = false, unchanged = 0, since = 0;
+      const stalled = () => {
+        const count = frames();
+        if (!Number.isFinite(count) || !Number.isFinite(last) || count !== last) {
+          advancing = Number.isFinite(last) && Number.isFinite(count) && count > last;
+          last = count; unchanged = 0; since = performance.now();
+          return false;
+        }
+        return advancing && ++unchanged >= 3 && performance.now() - since >= 500;
+      };
+      const poll = Number.isFinite(last) ? setInterval(stalled, 125) : null;
       const close = interrupted => {
         if (closed) return;
         closed = true;
+        if (poll !== null) clearInterval(poll);
         tracks.forEach(t => t.removeEventListener('ended', interrupt));
         mr.ondataavailable = () => {};  // final data may arrive after error
         micClose(stream);
@@ -125,7 +145,7 @@
       mr.onstop = () => close(!stream.app && (!requested || ended()));
       return () => {
         if (closed || mr.state !== 'recording') return;
-        if (ended()) { interrupt(); return; }
+        if (ended() || (poll !== null && stalled())) { interrupt(); return; }
         requested = true;
         try { mr.stop(); } catch (e) { interrupt(); }
       };
