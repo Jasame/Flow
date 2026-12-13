@@ -13,6 +13,89 @@ class DraftClaim(unittest.TestCase):
         self.case.setUp()
         self.page = self.case.page
 
+    def translation(self, prompt=None, answer='', existing=None, blocked=False, legacy=False):
+        p = self.page
+        self.case.bundle = '\n'.join(f.read_text() for f in sorted(journey.SRC.glob('*.js')))
+        session = dict(user=None)
+
+        def login(route):
+            session['user'] = dict(id=7, csrf='fixture', age='18+', storage='ok', terms='ok')
+            route.fulfill(json=dict(ok=True, user_id=7))
+
+        p.route('**/api/login', login)
+        p.route('**/api/session', lambda r: r.fulfill(json=session))
+        p.route('**/api/next/home*', lambda r: r.fulfill(json=dict(session=session, stats=dict(due=0, new=0))))
+        p.route('**/api/next/tips*', lambda r: r.fulfill(json=dict(seen=['beta-note'])))
+        p.goto('https://flow.invalid/#/write/zh2en')
+        task, text = p.locator('#wrTask'), p.locator('#wrIn')
+        default = task.input_value()
+        if existing:
+            p.evaluate("""pair => pair.forEach((v,i) => {
+              if (v) localStorage.setItem('flow-next-draft-box-u7:' + ['write-zh-prompt','write-zh2en'][i],
+                JSON.stringify({who:'u7',at:Date.now()-5000,v}));
+            })""", existing)
+        if legacy:
+            p.evaluate("""() => {
+              const key = 'flow-next-draft-box-u7:write-zh-prompt';
+              localStorage.setItem('flow-next-draft-write-zh:u7', localStorage.getItem(key));
+              localStorage.removeItem(key);
+            }""")
+        if prompt == 'next':
+            p.click('#wrNext')
+        elif prompt is not None:
+            task.fill(prompt)
+        if answer:
+            text.fill(answer)
+        if blocked:
+            p.evaluate("""() => {
+              const write = Storage.prototype.setItem;
+              Storage.prototype.setItem = function(k,v) {
+                if (k === 'flow-next-draft-box-u7:write-zh2en') throw Error('full');
+                write.call(this,k,v);
+              };
+            }""")
+        guest = (task.input_value(), answer)
+        migrate = not existing and all(guest) and not blocked
+        expected = existing or (guest if migrate else (default, ''))
+        p.click('#wrGo')
+        p.fill('input[name=username]', 'fixture')
+        p.fill('input[name=password]', 'fixture-only')
+        p.locator('input[name=password]').press('Enter')
+        expect(p.locator('.wr-note [translate=no]')).to_have_count(0)
+        expect(p.locator('.draft-transfer button')).to_have_count(0 if migrate else sum(map(bool, guest)))
+        for refresh in (False, True):
+            if refresh:
+                p.reload()
+            self.assertEqual((task.input_value(), text.input_value()), expected, refresh)
+        self.assertFalse(self.case.errors)
+
+    def test_translation_next_preserves_pair(self):
+        self.translation('next', existing=('我喜欢苹果。', 'I like apples.'))
+
+    def test_translation_complete_preserves_pair(self):
+        self.translation('今天下雨。', 'It rains.', ('我喜欢苹果。', 'I like apples.'))
+
+    def test_translation_legacy_preserves_pair(self):
+        self.translation(answer='A new translation.', existing=('我喜欢苹果。', 'I like apples.'), legacy=True)
+
+    def test_translation_prompt_only_account(self):
+        self.translation('今天下雨。', 'It rains.', ('我喜欢苹果。', ''))
+
+    def test_translation_default(self):
+        self.translation(answer='More young people visit museums.')
+
+    def test_translation_custom(self):
+        self.translation('今天下雨。', 'It rains.')
+
+    def test_translation_no_answer(self):
+        self.translation('今天下雨。')
+
+    def test_translation_no_prompt(self):
+        self.translation('', 'It rains.')
+
+    def test_translation_write_failure(self):
+        self.translation('今天下雨。', 'It rains.', blocked=True)
+
     def start(self, fault, newer=False):
         self.src = journey.guest_signin(self.page, 'import', """
           const dst = 'flow-next-draft-box-u7:import';

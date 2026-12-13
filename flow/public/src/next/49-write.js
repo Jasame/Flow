@@ -19,6 +19,49 @@
   function writeSlotValue(slot) {
     try { return JSON.parse(localStorage.getItem(localKey(slot))); } catch (e) { return undefined; }
   }
+  const legacyPrompts = owner => ['flow-next-draft-write-zh:' + owner, 'flow-next-draft-write-zh'];
+  function transferTranslation(prefix, revisions, owner) {
+    const pair = ['write-zh-prompt', 'write-zh2en'].map(key => {
+      const source = prefix + key, dest = draftSlot(key, owner), raw = revisions.get(source);
+      const d = writeSlotValue(source);
+      if (d && d.who === 'guest' && !draftExpired(d) && typeof d.v === 'string' && d.v.trim() &&
+          JSON.stringify(d) === raw) {
+        pendingTransfers.set(dest, { owner, source, at: d.at });
+        return { source, dest, raw, next: JSON.stringify({ ...d, who: owner }) };
+      }
+    });
+    if (!pair.every(Boolean)) return;
+    // A signed-in legacy prompt is also an occupied slot, even before opening this view.
+    if (legacyPrompts(owner).some(key => {
+      const d = writeSlotValue(key);
+      return d === undefined || (d && d.who === owner && d.v);
+    })) return;
+    try {
+      for (const part of pair) {
+        part.before = localStorage.getItem(part.dest);
+        const d = JSON.parse(part.before);
+        if (d && (d.who !== owner || !draftExpired(d))) return;
+      }
+      // Keep both guest sources available for copying until both writes are verified.
+      let done = false;
+      try {
+        for (const { source, dest, raw, next, before } of pair) {
+          if (localStorage.getItem(source) !== raw || localStorage.getItem(dest) !== before) return;
+          localStorage.setItem(dest, next);
+          if (localStorage.getItem(dest) !== next) return;
+        }
+        done = true;
+      } finally {
+        if (!done) for (const { dest, next, before } of pair) {
+          if (localStorage.getItem(dest) !== next) continue;
+          if (before === null) localStorage.removeItem(dest);
+          else localStorage.setItem(dest, before);
+        }
+      }
+      for (const { dest } of pair) pendingTransfers.delete(dest);
+      for (const { source, raw } of pair) if (localStorage.getItem(source) === raw) localStorage.removeItem(source);
+    } catch (e) { /* Storage unavailable. Never fall back to per-slot migration. */ }
+  }
   function writeGuestNote() {
     return S.user ? '' : `<span translate="no">${zhEn('访客草稿仅限本页，刷新或关闭前请先登录或复制。', 'Guest drafts stay on this page. Sign in or copy your draft before you refresh or leave.')}</span> `;
   }
@@ -47,8 +90,8 @@
     if (zh2en) {
       // The prompt travels with the translation through the same page-scoped draft sweep.
       const owner = snapOwner(), slot = draftSlot('write-zh-prompt', owner);
-      const legacy = 'flow-next-draft-write-zh';
-      const keys = owner === 'guest' ? [] : [legacy + ':' + owner, legacy];
+      const keys = owner === 'guest' ? [] : legacyPrompts(owner);
+      if (owner !== 'guest') offerDraftCopy(task, slot, owner);
       const mine = d => d && d.who === owner && typeof d.v === 'string';
       const current = writeSlotValue(slot);
       const prior = current === null && keys.map(load).find(mine);

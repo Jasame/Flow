@@ -405,7 +405,13 @@
       spent = true;
       if (!Number.isSafeInteger(id) || id <= 0 || !S.csrf || !S.user || S.user.id !== id) return;
       const owner = 'u' + id;
+      // A prompt and its translation must not compete independently by timestamp.
+      const translation = new Map();
       for (const [slot, revision] of entries) {
+        if (slot === prefix + 'write-zh-prompt' || slot === prefix + 'write-zh2en') {
+          translation.set(slot, revision);
+          continue;
+        }
         try {
           migrateDraftSlot(slot, owner, revision);
           const before = revision && JSON.parse(revision), source = load(slot);
@@ -415,6 +421,7 @@
             pendingTransfers.set(dest, { owner, source: slot, at: source.at });
         } catch (e) { /* a failed read or write never grants another user the slot */ }
       }
+      if (translation.size) transferTranslation(prefix, translation, owner);
     };
     transfer.rejected = () => {
       if (!spent && attempt === guestAttempt && !S.user && !guestDraftPrefix) guestDraftPrefix = prefix;
