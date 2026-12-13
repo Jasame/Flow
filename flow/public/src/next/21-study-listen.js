@@ -578,13 +578,14 @@
         } catch (e) { toast(e.message); add.disabled = false; }
       };
     }
-    function wordDiff(target, typed) {  // same alignment as the server's compare_words
+    function wordDiff(target, typed) {  // align by spelling, show the sentence as originally written
       const t = (target.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) || []), h = (typed.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) || []);
+      const tk = t.map(spellingKey), hk = h.map(spellingKey);
       const L = Array.from({ length: t.length + 1 }, () => new Array(h.length + 1).fill(0));
-      for (let i = t.length - 1; i >= 0; i--) for (let j = h.length - 1; j >= 0; j--) L[i][j] = t[i] === h[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      for (let i = t.length - 1; i >= 0; i--) for (let j = h.length - 1; j >= 0; j--) L[i][j] = tk[i] === hk[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
       const out = []; let i = 0, j = 0;
       while (i < t.length) {
-        if (j < h.length && t[i] === h[j]) { out.push({ w: t[i], ok: true }); i++; j++; }
+        if (j < h.length && tk[i] === hk[j]) { out.push({ w: t[i], ok: true }); i++; j++; }
         else if (j < h.length && L[i][j + 1] >= L[i + 1][j]) j++;
         else { out.push({ w: t[i], ok: false }); i++; }
       }

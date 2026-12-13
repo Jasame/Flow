@@ -10,7 +10,7 @@ function part(src, start, end) {
   return src.slice(i, j);
 }
 const review = source('60-review');
-const { pairs, key, rate, front } = vm.runInNewContext([
+const { pairs, key, rate, front, wordDiff } = vm.runInNewContext([
   part(source('50-words'), 'function cuePattern', 'function definitionHTML'),
   part(review, 'const SPELLING_PAIRS', 'async function reviewView'),
   'function rate(text, v) { const c = {text}, t0 = 0;',
@@ -19,7 +19,8 @@ const { pairs, key, rate, front } = vm.runInNewContext([
   'function front(c) { const pattern = false;',
   part(review, "const re = c.mode === 'recognize'", 'if (!sent &&'),
   'return [sent, cue.meaning, cue.meaning_en].join(" "); }',
-  '({pairs: SPELLING_PAIRS, key: spellingKey, rate, front})',
+  part(source('21-study-listen'), 'function wordDiff', 'const wordsHTML'),
+  '({pairs: SPELLING_PAIRS, key: spellingKey, rate, front, wordDiff})',
 ].join('\n'), { esc: String, zhEn: s => s });
 
 test('exact pairs work both ways, before edit distance', () => {
@@ -56,4 +57,16 @@ test('no alternate spelling on the spelling front, including example forms', () 
     assert.deepEqual(c, original);
     assert.doesNotMatch(front({ ...c, context: '' }), /centre|center/i);
   }
+});
+
+test('sentence dictation aligns equivalent spellings without changing the original words', () => {
+  for (const [a, b] of pairs) {
+    for (const [target, typed] of [[a, b], [b, a]]) {
+      const words = wordDiff('a ' + target + ' today', 'a ' + typed.toUpperCase() + ' today');
+      assert.equal(words.map(w => w.w).join(' '), 'a ' + target + ' today');
+      assert.ok(words.every(w => w.ok), typed);
+    }
+  }
+  const mixed = wordDiff('the colour centre sees a check', 'the color centres sees a cheque');
+  assert.deepEqual(Array.from(mixed, w => w.ok), [true, true, false, true, true, false]);
 });
