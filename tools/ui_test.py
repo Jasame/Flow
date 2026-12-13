@@ -6415,8 +6415,12 @@ def review_side_run(pw):
             pg.evaluate("document.fonts.ready")
             for w in (480, 519, 520, 568, 520, 480):
                 pg.set_viewport_size({'width':w, 'height':320})
-                pg.evaluate('scrollTo(0,0)')
+                # The previous check reads the last line. Let resize restore that
+                # position first, then explicitly return to the top to test the
+                # first screen. test_card_rotation separately checks restoration.
                 pg.wait_for_timeout(300)  # fitWords debounces resize by 120 ms
+                pg.evaluate("scrollTo(0,0)")
+                pg.wait_for_function("scrollY === 0")
                 if pg.query_selector('#zoneGuide'):
                     pg.eval_on_selector('#zoneGuide', 'e=>e.click()')
                 fit = pg.evaluate("""pictured => {
@@ -6436,7 +6440,7 @@ def review_side_run(pw):
                     meaning: [...range.getClientRects()].some(r => r.width && r.top >= top && r.bottom <= limit),
                     picture: pictured ? !!(img && img.naturalWidth && img.offsetWidth && box('.wpic-box').top >= top &&
                       box('.wpic-box').bottom <= limit) : !el('.wpic,.picture-pair'),
-                    controls: keys.length === 3 && keys.every(hit) && hit(el('#sayW'))
+                    controls: scrollY === 0 && keys.length === 3 && keys.every(hit) && hit(el('#sayW'))
                   };
                 }""", illustrated_card)
                 pg.evaluate('scrollTo(0,document.documentElement.scrollHeight)')
