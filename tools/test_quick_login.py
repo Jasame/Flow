@@ -11,8 +11,10 @@ TEXT = 'This synthetic quick login essay should remain in the editor until I sub
 ACCOUNT = '#quickAccounts [data-quick-id="7"]'
 USER = '#authForm [name=username]'
 PASSWORD = '#authForm [name=password]'
-CHOICES = ('touch', 'keyboard', 'repeat', 'mismatch', 'gone')
-CASES = CHOICES + ('collapse', 'late', 'empty', 'staff', 'reg', 'code', 'reset', 'teacher', 'add')
+FAILURES = ('mismatch', 'gone', 'offline-switch', 'offline-home')
+CANCEL = ('cancel-switch', 'cancel-home')
+CHOICES = ('touch', 'keyboard', 'repeat') + FAILURES + CANCEL
+CASES = CHOICES + ('offline-list', 'collapse', 'late', 'empty', 'staff', 'reg', 'code', 'reset', 'teacher', 'add')
 
 
 def tab_to(page, selector):
@@ -63,11 +65,14 @@ def check(browser, assets, case):
                 events.append('switch')
                 if req.post_data_json != {'id': 7}:
                     errors.append('unexpected switch payload')
+                if case == 'offline-switch':
+                    events.append(case)
+                    return route.abort('internetdisconnected')
                 if case == 'gone':
                     items.clear()
                     return route.fulfill(status=404, json=dict(code='switch_gone', error='请重新登录'))
                 uid = 8 if case == 'mismatch' else 7
-                if case == 'repeat' and events.count('switch') == 1:
+                if case in ('repeat', 'cancel-switch') and events.count('switch') == 1:
                     held.append(route)
                     return
                 return route.fulfill(json=dict(ok=True, username='Sample'))
@@ -80,6 +85,9 @@ def check(browser, assets, case):
             return route.abort()
         if path == '/api/account/list':
             events.append('list')
+            if case == 'offline-list':
+                events.append(case)
+                return route.abort('internetdisconnected')
             if case == 'late' and events.count('list') == 1:
                 held.append(route)
                 return
@@ -92,7 +100,10 @@ def check(browser, assets, case):
                 '/api/session': session, '/api/next/meta': dict(levels=[], goals=[], themes=[]),
                 '/api/health': dict(mail=True, invite=False)}
         if path == '/api/next/home':
-            if case == 'touch' and uid == 7 and 'home7' not in events:
+            if case == 'offline-home' and uid == 7:
+                events.append(case)
+                return route.abort('internetdisconnected')
+            if case in ('touch', 'cancel-home') and uid == 7 and 'home7' not in events:
                 held.append((route, data[path]))
                 return
             events.append('home' + str(uid))
@@ -101,6 +112,12 @@ def check(browser, assets, case):
     def release(reply=None):
         for _ in range(80):
             if held:
+                if case in CANCEL:
+                    # Cancel only once the precise request is in flight, then return success.
+                    page.click('.auth [data-close]')
+                    page.wait_for_selector('#authForm', state='detached')
+                    check_writing()
+                    no_transfer()
                 if reply is None:
                     request, home = held.pop()
                     page.wait_for_timeout(150)
@@ -117,6 +134,12 @@ def check(browser, assets, case):
         assert 'sync' not in events and not page.locator('.draft-transfer').count()
         assert not page.evaluate("""() => [7,8].some(id =>
             localStorage.getItem('flow-next-draft-box-u' + id + ':write-free'))"""), 'unverified draft transfer'
+
+    def check_writing():
+        assert page.url == writing_url, ('lost writing route', writing_url, page.url)
+        assert page.locator('#wrIn[data-draft="write-free"]').is_visible(), 'not free writing'
+        assert page.locator('.wr-types [href="#/write/free"][aria-selected="true"]').is_visible()
+        assert page.input_value('#wrIn') == TEXT, 'lost writing text'
 
     ctx.route('**/*', serve)
     page = ctx.new_page()
@@ -138,16 +161,23 @@ def check(browser, assets, case):
             page.wait_for_function("""text => Object.values(localStorage).some(raw => {
               try { return JSON.parse(raw)?.v === text; } catch { return false; }
             })""", arg=TEXT)
+            # writeView canonicalizes #/write before the login sheet opens.
+            writing_url = page.url
+            assert writing_url == ORIGIN + '/#/write/free', writing_url
+            check_writing()
             page.click('#wrGo')
         page.wait_for_selector('#authForm')
         if case in ('reg', 'reset', 'code'):
             page.click(f'[data-tab="{case}"]')
             page.wait_for_selector('#authForm [name=email]')
         quick = page.locator('#quickLogin')
-        if case in ('empty', 'staff', 'reg', 'reset', 'code', 'teacher', 'add'):
+        if case in ('offline-list', 'empty', 'staff', 'reg', 'reset', 'code', 'teacher', 'add'):
             page.wait_for_timeout(450)
-            if case in ('empty', 'staff'):
+            if case in ('offline-list', 'empty', 'staff'):
                 assert 'list' in events, 'list response never exercised'
+            if case == 'offline-list':
+                assert case in events and page.locator(PASSWORD).is_editable()
+                check_writing()
             assert not quick.is_visible() and not page.locator(ACCOUNT).is_visible(), 'unexpected quick option'
         elif case == 'late':
             page.fill(USER, 'Sample')
@@ -181,6 +211,9 @@ def check(browser, assets, case):
             elif case == 'touch':
                 account.tap()
                 release()
+            elif case in CANCEL:
+                account.click()
+                release(None if case == 'cancel-home' else dict(ok=True, username='Sample'))
             elif case == 'repeat':
                 account.evaluate('button => { button.click(); button.click(); }')
                 release(dict(ok=True, username='Sample'))
@@ -193,11 +226,20 @@ def check(browser, assets, case):
             page.wait_for_selector('#authForm', state='detached')
             assert events.count('password') == 1 and 'home7' in events
         if case in CHOICES:
-            if case in ('gone', 'mismatch'):
+            if case in CANCEL:
+                page.wait_for_timeout(650)
+                no_transfer()
+                assert not page.locator('#authForm').count()
+                assert 'home7' not in events if case == 'cancel-switch' else events.count('home7') == 1
+                assert not page.locator('#toast.show').count(), 'unexpected toast after cancellation'
+            elif case in FAILURES:
                 page.wait_for_selector('#authErr:not(:empty)')
                 page.wait_for_selector('#authForm [type=submit]:enabled')
                 page.wait_for_timeout(350)
                 no_transfer()
+                assert page.locator('#authErr').is_visible()
+                if case.startswith('offline-'):
+                    assert case in events and page.locator(PASSWORD).is_editable()
                 if case == 'mismatch':
                     assert 'home8' in events[events.index('switch') + 1:]
             else:
@@ -205,11 +247,11 @@ def check(browser, assets, case):
                 page.wait_for_function("text => document.querySelector('#wrIn')?.value === text", arg=TEXT)
                 page.wait_for_timeout(400)
                 assert events.count('sync') == 1 and events.index('switch') < events.index('home7') < events.index('sync')
-                assert page.input_value('#wrIn') == TEXT
+                check_writing()
                 page.reload()
                 page.wait_for_function("text => document.querySelector('#wrIn')?.value === text", arg=TEXT)
                 assert events.count('home7') >= 2 and events.count('sync') == 1
-            assert page.url == ORIGIN + '/#/write', 'lost writing route'
+            check_writing()
             assert events.count('quiz') == 1 and events.count('switch') == 1, events
         else:
             assert 'switch' not in events, events
