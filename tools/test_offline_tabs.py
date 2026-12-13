@@ -129,6 +129,50 @@ class OfflineTabs(unittest.TestCase):
     def test_other_owner(self):
         self.manual(True)
 
+    def saved_chip(self):
+        self.a.evaluate("""async () => {
+          OFF.put('p',pack('v1'));
+          const cache=await caches.open('flow-audio-v1');
+          const [json,mp4]=offAudioUrls('p',OFF.get('p'));
+          await cache.put(json,new Response('{"sentences":[{"s":0,"e":1}]}'));
+          await cache.put(mp4,new Response('0000ftyp'));
+          mount();
+        }""")
+        self.a.wait_for_function("document.querySelector('#offStatus')?.textContent.includes('正文和音频已存')",
+                                 timeout=2500)
+
+    def assert_unsaved_chip(self):
+        self.a.wait_for_selector('button#keepOff', timeout=2500)
+        self.assertEqual(self.a.inner_text('#keepOff'), '存到本机')
+        self.assertEqual(self.a.evaluate("[OFF.has('p'),reads,posted.length]"), [False, 0, 0])
+
+    def test_clear_removes_saved_chip(self):
+        self.saved_chip()
+        self.a.evaluate('OFF.clear()')
+        self.assert_unsaved_chip()
+
+    def test_eviction_removes_saved_chip(self):
+        self.saved_chip()
+        self.assertTrue(self.a.evaluate("OFF.max=1;OFF.put('q',pack('v2','q'))"))
+        self.assert_unsaved_chip()
+        self.assertTrue(self.a.evaluate("OFF.has('q')"))
+
+    def test_other_tab_clears_saved_chip(self):
+        for clear in ('localStorage.removeItem(OFF.key)', 'localStorage.clear()'):
+            with self.subTest(clear=clear):
+                self.saved_chip()
+                self.b.wait_for_function("OFF.has('p')", timeout=2500)
+                self.b.evaluate(clear)
+                self.assert_unsaved_chip()
+
+    def test_restored_page_rechecks_evicted_audio(self):
+        self.saved_chip()
+        self.assertTrue(self.a.evaluate("caches.delete('flow-audio-v1')"))
+        self.a.evaluate("dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
+        self.a.wait_for_function("document.querySelector('#offStatus').textContent.includes('音频未齐')",
+                                 timeout=2500)
+        self.assertEqual(self.a.evaluate("[OFF.has('p'),reads,posted.length]"), [True, 0, 0])
+
     def test_cached_redownload(self):
         self.assertTrue(self.a.evaluate("begin();release(pack('v1'));result"))
         self.a.evaluate("localStorage.removeItem(OFF.key);posted.length=notices.length=0;mount()")
@@ -166,6 +210,15 @@ class OfflineTabs(unittest.TestCase):
         self.assertIsNone(self.b.evaluate("OFF.get('p')"))
         self.assertFalse(self.b.evaluate("OFF.put('r',pack('v2','r'))"))
         self.assertEqual(self.b.evaluate("localStorage[OFF.key]"), before)
+
+    def test_old_tab_cannot_refill_cleared_cache_while_new_home_is_loading(self):
+        self.b.evaluate("OFF.clear();save(SNAP,null);save(SNAP_EPOCH,'next');pageEpoch=load(SNAP_EPOCH);S.user.id=8")
+        self.a.wait_for_function("snapInvalidated()")
+        self.assertFalse(self.a.evaluate("keepOffline('p',false)"))
+        self.assertEqual(self.a.evaluate("reads"), 0)
+        self.assertFalse(self.a.evaluate("OFF.put('p',pack('v1'))"))
+        self.assertIsNone(self.b.evaluate("load(OFF.key)"))
+        self.assertTrue(self.b.evaluate("snapHome();OFF.put('p',pack('v2'))"))
 
     def test_switch_clear_window(self):
         self.a.evaluate("begin()")

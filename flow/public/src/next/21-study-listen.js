@@ -198,7 +198,18 @@
         b.setAttribute('aria-pressed', 'false');
         MINI.syncCompact();
       };
-      const prepLine = note => { const p = pane.querySelector('#lsPrep'); if (p) { p.textContent = note || ''; p.hidden = !note; } };
+      const prepLine = (note, paused = false) => {
+        const p = pane.querySelector('#lsPrep');
+        if (!p) return;
+        p.classList.toggle('paused-note', paused && !!note);
+        p.textContent = note || ''; p.hidden = !note;
+        // Only the duplicate speech toast can cover the tabs when the short player opens.
+        if (paused && note && toastEl.textContent === note && toastEl.classList.contains('show')
+            && getComputedStyle(p).position === 'static') {
+          toastEl.hidden = true;
+          toastEl.classList.remove('show');
+        }
+      };
       const stopAll = () => { loopTok++; clearTimeout(loopTimer); LONG.stop(); TTS.stop(); NAR.stop(); shown = -1; setNow(-1); MINI.hide(); setBtn(); };
       // 复读: a sentence said LOOP.rep times (0: until stopped), with a pause after it: none, 2 s, or as long as the
       // sentence itself and a little more, to say it back.
@@ -289,7 +300,7 @@
         setRep: n => { one = false; LOOP.rep = n; save('flow-next-loop', LOOP); }, onKnobs: knobsShown,
         onState: (state, i, note) => {
           if (state === 'idle' || state === 'paused') stopFollowRecorder();
-          setBtn(); prepLine(note);
+          setBtn(); prepLine(note, state === 'paused');
           if (state === 'idle') { shown = -1; setNow(-1); return; }
           if (i !== shown) {
             since = Date.now(); shown = i; setNow(i); const el = lineEl(i), stay = i === held && onScreen(el); held = -1;

@@ -13,8 +13,26 @@ LEVELS=('A2','B1','B2');TTL=120
 
 def schema(c):
  c.executescript('''CREATE TABLE IF NOT EXISTS lab_packs(id TEXT PRIMARY KEY,owner INTEGER REFERENCES users(id),origin TEXT NOT NULL,content TEXT NOT NULL,created REAL NOT NULL);
- CREATE TABLE IF NOT EXISTS lab_jobs(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users(id),request_id TEXT,kind TEXT,pack TEXT,skill TEXT,fingerprint TEXT,status TEXT,result TEXT DEFAULT '',error TEXT DEFAULT '',created REAL,updated REAL,UNIQUE(user_id,request_id));
+ CREATE TABLE IF NOT EXISTS lab_jobs(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER REFERENCES users(id),request_id TEXT,kind TEXT,pack TEXT,skill TEXT,fingerprint TEXT,status TEXT,result TEXT DEFAULT '',error TEXT DEFAULT '',created REAL,updated REAL,UNIQUE(user_id,request_id));
  CREATE INDEX IF NOT EXISTS lab_job_user ON lab_jobs(user_id,pack,skill,id);
+ -- Existing databases have a reusable INTEGER PRIMARY KEY. Keep the high-water mark
+ -- outside personal data, across history deletion, account removal and process restarts.
+ CREATE TABLE IF NOT EXISTS lab_job_sequence(slot INTEGER PRIMARY KEY CHECK(slot=1), high INTEGER NOT NULL);
+ -- A pre-upgrade deletion leaves no trace in MAX(id), even on an empty legacy
+ -- table. Reserve the first trillion IDs for legacy jobs (still JS safe integers).
+ INSERT INTO lab_job_sequence(slot,high) VALUES(1,MAX(
+   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='lab_jobs'
+                    AND sql NOT LIKE '%AUTOINCREMENT%') THEN 1000000000000 ELSE 0 END,
+   COALESCE((SELECT MAX(id) FROM lab_jobs),0)))
+ ON CONFLICT(slot) DO UPDATE SET high=excluded.high WHERE excluded.high>high;
+ -- Old binaries insert without id and find the job by (user_id,request_id). If SQLite
+ -- reused a deleted number, move it before the statement returns. The new writer below
+ -- supplies high+1 directly so its lastrowid always agrees with the stored row.
+ CREATE TRIGGER IF NOT EXISTS lab_job_advance AFTER INSERT ON lab_jobs BEGIN
+  UPDATE lab_job_sequence SET high=MAX(high+1,NEW.id) WHERE slot=1;
+  UPDATE lab_jobs SET id=(SELECT high FROM lab_job_sequence WHERE slot=1)
+   WHERE id=NEW.id AND NEW.id<(SELECT high FROM lab_job_sequence WHERE slot=1);
+ END;
  CREATE TABLE IF NOT EXISTS lab_drafts(user_id INTEGER REFERENCES users(id),pack TEXT REFERENCES lab_packs(id),skill TEXT,answer TEXT,updated REAL,PRIMARY KEY(user_id,pack,skill));
  CREATE TABLE IF NOT EXISTS lab_work(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users(id),pack TEXT REFERENCES lab_packs(id),skill TEXT,answer TEXT,feedback_request TEXT,details TEXT,parent INTEGER REFERENCES lab_work(id),save_id TEXT,created REAL,UNIQUE(user_id,save_id));
  CREATE INDEX IF NOT EXISTS lab_work_user ON lab_work(user_id,id);
@@ -163,7 +181,9 @@ def run_job(c,uid,rid,kind,pack,skill,spec,invoke,convert,mark_replay=False,on_c
  problem,charged_day=reserve_with_day(c,uid,kind)
  if problem:c.rollback();return refusal(problem,c,uid),429
  if old:c.execute("UPDATE lab_jobs SET status='pending',error='',updated=? WHERE id=?",(now,old['id']))
- else:c.execute("INSERT INTO lab_jobs(user_id,request_id,kind,pack,skill,fingerprint,status,created,updated) VALUES(?,?,?,?,?,?,'pending',?,?)",(uid,rid,kind,pack,skill,fp,now,now))
+ else:c.execute("INSERT INTO lab_jobs(id,user_id,request_id,kind,pack,skill,fingerprint,status,created,updated) "
+                "VALUES((SELECT high+1 FROM lab_job_sequence WHERE slot=1),?,?,?,?,?,?,'pending',?,?)",
+                (uid,rid,kind,pack,skill,fp,now,now))
  lease=ai_jobs.reserve(c,'lab_jobs',uid,rid,charged_day);c.commit()
  try:
   ai_routes=__import__('ai_routes')

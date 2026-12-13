@@ -188,7 +188,7 @@
               if (OUTBOX.push({ path, body }, owner)) return { local: true };
               return null;
             };
-            const queued = validate ? await queueReadingAnswer(owner, enqueue) : enqueue();
+            const queued = validate ? await queueReadingAnswer(owner, body, enqueue) : enqueue();
             if (queued || owner !== snapOwner()) return queued;
           } else if (!retry || !(e.status >= 500)) throw e;
           if (!retry) {
@@ -202,7 +202,10 @@
           button.disabled = false;
           if (button.isConnected) {
             button.focus();
-            if (path === '/api/next/check' && innerHeight <= 400) retry.scrollIntoView({ block: 'center' });
+            if (path === '/api/next/check' && innerHeight <= 400) {
+              dismissOfflineNotice();
+              retry.scrollIntoView({ block: 'center' });
+            }
           }
           const retrying = await new Promise(resolve => {
             const finish = again => {
@@ -223,35 +226,78 @@
     } finally { if (retry) retry.remove(); }
   }
 
-  // Every tab must use the same IDB transaction, even if Web Locks are available.
-  // The store stays empty. Only OUTBOX.push persists the action, after validation.
-  function queueReadingAnswer(owner, enqueue) {
+  // Renderers can have different views of localStorage after an IDB lock changes
+  // hands. Commit an opaque claim before touching the queue. Never store answers.
+  function queueReadingAnswer(owner, body, enqueue) {
     return new Promise((resolve, reject) => {
-      let settled = false;
-      const timer = setTimeout(() => finish(false), 2000);
-      function finish(allowed) {
+      let db, tx, stamp, previous, following, settled = false;
+      const timer = setTimeout(() => {
+        if (tx) { try { tx.abort(); } catch (err) { /* already committed */ } }
+        finish(null);
+      }, 2000);
+      function finish(value, error) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        try { resolve(allowed && owner === snapOwner() ? enqueue() : null); }
-        catch (err) { reject(err); }
+        if (db) db.close();
+        if (error) reject(error); else resolve(value);
       }
-      try {
+      // A rejected local write must not prevent the learner's explicit retry.
+      function release(error) {
+        try {
+          tx = db.transaction('mutex', 'readwrite');
+          tx.oncomplete = tx.onabort = () => finish(null, error);
+          const store = tx.objectStore('mutex'), read = store.get(0);
+          read.onsuccess = () => store.put((read.result || []).filter(x => x !== stamp), 0);
+        } catch (err) { finish(null, error); }
+      }
+      function commit() {
+        if (settled) return;
+        if (owner !== snapOwner()) return release();
+        try {
+          const saved = enqueue();  // recheck the owner, round, and queue after the IDB commit
+          if (saved) finish(saved); else release();
+        } catch (err) { release(err); }
+      }
+      function claim() {
+        try {
+          tx = db.transaction('mutex', 'readwrite');
+          tx.onabort = () => finish(null);
+          const store = tx.objectStore('mutex'), read = store.get(0);
+          read.onsuccess = () => {
+            if (settled) return;
+            const recent = read.result || [];
+            if (recent.includes(stamp) || recent.includes(previous) || recent.includes(following)) {
+              finish(null, Object.assign(new Error(zhEn('作答进度已变化，请重新打开材料后继续。',
+                'Progress changed. Reopen the article to continue.')), { readingConflict: true }));
+              return;
+            }
+            store.put([stamp, ...recent.slice(0, 31)], 0);
+            tx.oncomplete = commit;
+          };
+        } catch (err) { finish(null); }
+      }
+      async function openQueue() {
+        // Cover the minute boundary without retaining timestamps. An interrupted
+        // reservation cannot strand the round indefinitely. Normal queue checks
+        // still reject an existing answer after these short-lived claims expire.
+        const minute = Math.floor(Date.now() / 60000);
+        const fingerprint = async bucket => {
+          const key = JSON.stringify([bucket, owner, body.pack, body.check_version, body.round_id, body.index]);
+          const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+          return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
+        };
+        [stamp, previous, following] = await Promise.all([minute, minute - 1, minute + 1].map(fingerprint));
+        if (settled) return;
         const open = indexedDB.open('flow-reading-queue', 1);
         open.onupgradeneeded = () => open.result.createObjectStore('mutex');
-        open.onerror = open.onblocked = () => finish(false);
+        open.onerror = open.onblocked = () => finish(null);
         open.onsuccess = () => {
-          const db = open.result;
-          try {
-            if (settled) return;
-            const tx = db.transaction('mutex', 'readwrite');
-            tx.onabort = () => finish(false);
-            // Revalidate and enqueue synchronously while this transaction is exclusive.
-            tx.objectStore('mutex').get(0).onsuccess = () => finish(true);
-          } catch (err) { finish(false); }
-          finally { db.close(); }
+          db = open.result;
+          if (settled) db.close(); else claim();
         };
-      } catch (err) { finish(false); }
+      }
+      openQueue().catch(() => finish(null));
     });
   }
 

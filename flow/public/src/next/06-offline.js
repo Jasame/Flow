@@ -14,6 +14,8 @@
     // Do not turn a foreign or unreadable store into an empty one on the write path.
     writable() {
       try {
+        // Both stores can be empty while the other tab is switching accounts.
+        if (typeof snapInvalidated === 'function' && snapInvalidated()) return null;
         const owner = snapOwner();
         const read = key => {
           const raw = localStorage.getItem(key);
@@ -51,16 +53,19 @@
         const raw = JSON.stringify(s);
         localStorage.setItem(this.key, raw);
         if (!s.mats[id] || localStorage.getItem(this.key) !== raw) return false;
-        // Background study refreshes can replace the recording version without rebuilding the header.
+        // A write can update the open recording or evict the open article.
         if (typeof document !== 'undefined') {
           const chip = document.getElementById('keepOff');
-          if (chip && chip.offId === id && chip.tagName !== 'BUTTON') chip.refreshOffline();
+          if (chip && chip.refreshOffline && chip.tagName !== 'BUTTON' &&
+              (chip.offId === id || !s.mats[chip.offId])) chip.refreshOffline();
         }
         return true;
       } catch (e) { return false; }
     },
     clear() {
       save(this.key, null);
+      // The storage event only reaches other tabs.
+      if (typeof document !== 'undefined') refreshOffChip();
       // snapClear runs on account changes. Detach only the previous account's import audio.
       try {
         if (window.caches) {
@@ -294,12 +299,38 @@
   function recheckOffChip() {
     if (!document.hidden) return refreshOffChip();
   }
+  addEventListener('storage', e => {
+    // Recheck an existing claim without replacing a save button during an active request.
+    if ((e.key === OFF.key || e.key === null) && document.getElementById('offStatus')) refreshOffChip();
+  });
+  addEventListener('pageshow', e => { if (e.persisted) recheckOffChip(); });
   addEventListener('focus', recheckOffChip);
   addEventListener('visibilitychange', recheckOffChip);
+  // The reading alert already explains how to reconnect. In a short window
+  // the general offline notice would cover its retry button.
+  function shortReadingRetry() {
+    if (innerHeight > 400) return null;
+    const button = document.querySelector('.chk-res [data-save-retry]');
+    return button && button.getClientRects().length ? button : null;
+  }
+  function dismissOfflineNotice() {
+    if (toast.source !== 'network-offline') return;
+    toastEl.hidden = true;  // skip the fade over the button
+    toastEl.classList.remove('show');
+    toast.source = '';
+  }
+  addEventListener('resize', () => {
+    const button = shortReadingRetry();
+    if (!button) return;
+    dismissOfflineNotice();
+    // Rotation can move the focused action offscreen when feedback stops sticking.
+    if (button === document.activeElement) button.parentElement.scrollIntoView({ block: 'center' });
+  });
   addEventListener('offline', () => {
     for (const job of offDownloads.values()) job.abort();
     refreshOffChip();
+    if (shortReadingRetry()) return;
     const n = OFF.count();
-    toast(n ? `现在没网：已存到本机的 ${n} 篇还能学` : '现在没网：复习单词还能做，联网后自动同步');
+    toast(n ? `现在没网：已存到本机的 ${n} 篇还能学` : '现在没网：复习单词还能做，联网后自动同步', 'network-offline');
   });
   addEventListener('online', () => { refreshOffChip(); OUTBOX.flush(); });

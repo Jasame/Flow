@@ -135,13 +135,15 @@
     const lines = () => st.showOriginal && m.original ? m.original : m.sentences;
 
     function markStep(s) {
-      if (studyOwner !== snapOwner() || done.has(s)) return;
+      if (done.has(s)) return;
+      const changed = () => studyOwner !== snapOwner() || OUTBOX.ownerChanged(studyOwner);
+      if (changed()) return;
       done.add(s); save(stepKey, Array.from(done));
       // For a quiz only the server's versioned answer receipts can finish the step.
       // A second, unversioned progress POST would falsely look like a successful sync after expiry.
       const quiz = s === 'check' && m.questions.length;
       // without a connection the step waits in the outbox and is sent when the phone is back online
-      if (S.user && !quiz) api('/api/next/progress', { pack: id, step: s }).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/progress', body: { pack: id, step: s } }, studyOwner); });
+      if (S.user && !quiz) api('/api/next/progress', { pack: id, step: s }).catch(e => { if (e.network && !changed()) OUTBOX.push({ path: '/api/next/progress', body: { pack: id, step: s } }, studyOwner); });
       const tab = view.querySelector(`[data-step="${s}"]`); if (tab && !tab.querySelector('.ok')) tab.insertAdjacentHTML('beforeend', '<span class="ok">✓</span>');
     }
     function go(s) { location.hash = `#/m/${encodeURIComponent(id)}/${s}`; }

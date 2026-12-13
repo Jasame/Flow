@@ -424,12 +424,14 @@ flow/tests/test_guardian_sweep.py
 flow/tests/test_guide.py
 flow/tests/test_harmony_link_console.py
 flow/tests/test_history.py
+flow/tests/test_history_redo_retry.py
 flow/tests/test_identity_privacy.py
 flow/tests/test_ielts_bank.py
 flow/tests/test_ielts_speaking.py
 flow/tests/test_ielts_writing.py
 flow/tests/test_inapp_audio.py
 flow/tests/test_lab.py
+flow/tests/test_lab_job_ids.py
 flow/tests/test_lab_jobs_privacy.py
 flow/tests/test_learner.py
 flow/tests/test_learner_round.py

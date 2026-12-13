@@ -92,7 +92,12 @@ body.mp-collapsed.playing .one-foot{bottom:calc(var(--mp-foot) + var(--sab))}
 body.mp-collapsed.docked #view{padding-bottom:calc(40px*var(--d))}
 body.mp-collapsed.docked #lsFollow{scroll-margin-bottom:calc(var(--mp-base) + var(--sab))}
 
+/* A paused explanation can be longer than the gap between the tabs and player. */
 @media (max-height:500px){
+  body.docked #lsPrep.paused-note:not([hidden]){
+    position:static;z-index:auto;transform:none;max-width:none;white-space:normal;overflow-wrap:anywhere;
+    background:none;color:var(--muted);padding:0;border-radius:0;box-shadow:none;margin:6px 0;
+  }
   @media (orientation:landscape){body.playing{--mp-base:60px}}
   body.docked #view{padding-top:0}
   .study-head[data-at=listen],.study-head[data-at=read]{gap:0;margin-bottom:0}
@@ -103,6 +108,11 @@ body.mp-collapsed.docked #lsFollow{scroll-margin-bottom:calc(var(--mp-base) + va
   body.docked .listen-tip:empty{display:none}
   body.docked .listen-body .line{padding-block:4px}
   body.docked #lsTipHost .tip-once{margin-bottom:2px;padding-block:0}
+}
+/* At scroll origin after rotation the title and tabs need 92px. Reclaim
+   6px from the gap above the 48px phone nav, keeping the safe inset. */
+@media (min-width:480px) and (max-width:599px) and (max-height:230px){
+  body.playing.docked:not(.mp-collapsed){--mp-base:54px}
 }
 @media (max-height:500px) and (min-width:440px){
   /* Keep the title in full. The download action shares the header's two

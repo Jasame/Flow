@@ -78,32 +78,115 @@
     return out.slice(0, 3);  // the heaviest three (the server lists them heaviest first)
   }
   const redoLine = done => { const n = done.filter(d => d.how === 'write' && d.ok === true).length; return n ? `自己改对了 ${n} 处` : ''; };
+  // The offer, its sheet and late callbacks must stay with the account that requested it.
+  function redoCurrent(owner) {
+    if (owner === snapOwner()) return !OUTBOX.ownerChanged(owner);
+    toast(zhEn('账号已切换，请切回原账号并刷新。', 'Account changed. Switch back and refresh.'));
+    return false;
+  }
+  function redoPending(owner, id, how) {
+    const pending = OUTBOX.list(owner).some(x => x && x.path === '/api/next/history/redo' &&
+      x.body && x.body.id === id && x.body.how === how);
+    return pending ? `<p class="tiny muted">${zhEn('本机有重练记录待同步。', 'Pending sync on this device.')}</p>` : '';
+  }
+  // The server keeps the last arrival for each correction. Never overtake an
+  // older offline attempt or a request from a sheet that was closed mid-save.
+  const redoJobs = new Map();
+  function orderedRedo(owner, { id, i, how }, action) {
+    const key = JSON.stringify([owner, id, i, how]);
+    const pending = () => OUTBOX.list(owner).some(x => x && x.path === '/api/next/history/redo' && x.body &&
+      x.body.id === id && x.body.i === i && x.body.how === how);
+    const run = async () => {
+      if (!redoCurrent(owner)) return null;
+      if (pending()) await OUTBOX.flush();
+      if (!redoCurrent(owner)) return null;
+      return action(pending);
+    };
+    const locks = navigator.locks;
+    const start = () => locks && locks.request ? locks.request('flow-redo:' + key, run) : run();
+    const previous = redoJobs.get(key);
+    const job = (previous ? previous.then(start, start) : start()).finally(() => {
+      if (redoJobs.get(key) === job) redoJobs.delete(key);
+    });
+    redoJobs.set(key, job);
+    return job;
+  }
+  function submitRedo(owner, body) {
+    const path = '/api/next/history/redo';
+    return orderedRedo(owner, body, async pending => {
+      if (!pending()) {
+        try { return { reply: await api(path, body) }; }
+        catch (e) { if (!e.network || !redoCurrent(owner)) return null; }
+      }
+      return OUTBOX.push({ path, body }, owner) ? { local: true } : null;
+    });
+  }
+  // The local correction or recording is immediate. Only a server receipt changes history.
+  function saveRedo(owner, attempt, card, next, confirm) {
+    // One identity per attempt, including retries, offline storage and duplicate tab replays.
+    const body = { ...attempt, operation_id: rid('redo') };
+    const status = card.querySelector('[data-redo-status]');
+    status.hidden = false;
+    const ai = card.querySelector('#rsAI');
+    next.disabled = true;
+    if (ai) ai.disabled = true;
+    const switched = () => { status.textContent = zhEn('账号已切换，请切回原账号并刷新。', 'Account changed. Switch back and refresh.'); };
+    const send = async () => {
+      if (!status.isConnected) return;
+      if (!redoCurrent(owner)) return switched();
+      status.textContent = zhEn('等待保存确认。', 'Awaiting save confirmation.');
+      let saved;
+      try {
+        saved = await submitRedo(owner, body);
+      } catch (e) { /* A rejected POST also needs a visible retry. */ }
+      if (!redoCurrent(owner)) return switched();
+      if (saved && saved.local) {
+        status.textContent = zhEn('已存到本机，待同步。', 'Pending sync. Saved on this device.');
+      } else if (saved && saved.reply && saved.reply.ok === true) {
+        confirm();
+        status.textContent = zhEn('进度已保存。', 'Saved to your history.');
+      } else {
+        status.innerHTML = `<span role="alert">${zhEn('还无法确认进度是否保存。请留在本页重试。', 'Progress not confirmed. Stay on this page and retry.')}</span>
+          <button type="button" class="btn block" data-save-retry>${zhEn('重试保存', 'Retry saving')}</button>`;
+        status.querySelector('button').onclick = e => { e.currentTarget.disabled = true; send(); };
+        return;
+      }
+      next.disabled = false;
+      if (ai) ai.disabled = false;
+    };
+    send();
+  }
   // ref: {rid: the practice's request id} right after it, or {id: the record's}
   async function redoOffer(host, ref, answer) {
     if (!host || !S.user || !answer) return;
+    const owner = snapOwner();
+    if (!redoCurrent(owner)) return;
     let r;
     try { r = await api('/api/next/history/redo?' + (ref.id ? 'id=' + encodeURIComponent(ref.id) : 'rid=' + encodeURIComponent(ref.rid))); } catch (e) { return; }
-    if (!r || r.say || !host.isConnected) return;
+    if (!r || r.say || !host.isConnected || !redoCurrent(owner)) return;
     const gaps = redoGaps(r.items || [], answer); if (!gaps.length) return;
     const done = r.done || [];
     const draw = () => {
-      host.innerHTML = `<div class="redo-offer"><button class="btn block" type="button" id="redoGo" data-tap="redo-write">把改过的 ${gaps.length} 处自己再写一遍</button>${redoLine(done) ? `<p class="tiny muted redo-done">${redoLine(done)}</p>` : ''}</div>`;
-      host.querySelector('#redoGo').onclick = () => redoSheet(r.id, gaps, done, draw);
+      host.innerHTML = `<div class="redo-offer"><button class="btn block" type="button" id="redoGo" data-tap="redo-write">把改过的 ${gaps.length} 处自己再写一遍</button>${redoLine(done) ? `<p class="tiny muted redo-done">${redoLine(done)}</p>` : ''}${redoPending(owner, r.id, 'write')}</div>`;
+      host.querySelector('#redoGo').onclick = () => redoSheet(owner, r.id, gaps, done, draw);
     };
     draw();
   }
-  function redoSheet(id, gaps, done, after) {
+  function redoSheet(owner, id, gaps, done, after) {
     let k = 0, right = 0;
     const step = () => {
+      if (!redoCurrent(owner)) return;
       const g = gaps[k];
       openSheet(`<div class="stack redo"><h2 class="h2" id="sheetTitle">再写一遍</h2><p class="tiny muted">第 ${k + 1} 处，共 ${gaps.length} 处 · 空着的地方当时被改过，现在自己写。</p>
         <p class="redo-s" lang="en">${esc(g.before)}<span class="gap" aria-label="空"></span>${esc(g.after)}</p>
         <label class="sr-only" for="redoIn">空里该写什么</label><input class="redo-in" id="redoIn" type="text" lang="en" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
         <p class="redo-res" id="redoRes" role="status"></p>
+        <div class="small" role="status" data-redo-status hidden></div>
         <button class="btn primary block" type="button" id="redoCheck">对一下</button><button class="btn ghost block" type="button" data-close>先不写了</button></div>`, card => {
         const inp = card.querySelector('#redoIn'), res = card.querySelector('#redoRes'), go = card.querySelector('#redoCheck');
         let checked = false;
         const check = () => {
+          if (go.disabled || !redoCurrent(owner)) return;
           if (checked) { k++; if (k < gaps.length) step(); else finish(); return; }
           if (!inp.value.trim()) { inp.focus(); return; }
           const ok = redoNorm(inp.value) === redoNorm(g.to);
@@ -111,10 +194,10 @@
           res.className = 'redo-res ' + (ok ? 'ok' : 'no');
           res.innerHTML = ok ? '对了' : `还差一点。这里是：<b lang="en">${esc(g.to)}</b>`;
           go.textContent = k + 1 < gaps.length ? '下一处' : '写完了';
-          const at = done.findIndex(d => d.i === g.i && d.how === 'write'), row = { i: g.i, how: 'write', ok };
-          if (at < 0) done.push(row); else done[at] = row;
-          const body = { id, i: g.i, how: 'write', ok };
-          api('/api/next/history/redo', body).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/history/redo', body }); });
+          saveRedo(owner, { id, i: g.i, how: 'write', ok }, card, go, () => {
+            const at = done.findIndex(d => d.i === g.i && d.how === 'write'), row = { i: g.i, how: 'write', ok };
+            if (at < 0) done.push(row); else done[at] = row;
+          });
         };
         go.onclick = check;
         inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); check(); } };
@@ -132,60 +215,78 @@
   const resayLine = done => { const n = done.filter(d => d.how === 'say').length; return n ? `重说了 ${n} 句` : ''; };
   async function redoSayOffer(host, ref) {
     if (!host || !S.user) return;
+    const owner = snapOwner();
+    if (!redoCurrent(owner)) return;
     let r;
     try { r = await api('/api/next/history/redo?' + (ref.id ? 'id=' + encodeURIComponent(ref.id) : 'rid=' + encodeURIComponent(ref.rid))); } catch (e) { return; }
-    if (!r || !r.say || !host.isConnected) return;
+    if (!r || !r.say || !host.isConnected || !redoCurrent(owner)) return;
     const items = (r.items || []).filter(it => it && it.text).slice(0, 3); if (!items.length) return;
     const done = r.done || [];
     const draw = () => {
-      host.innerHTML = `<div class="redo-offer"><button class="btn block" type="button" id="resayGo" data-tap="redo-say">把改过的 ${items.length} 句再说一遍</button>${resayLine(done) ? `<p class="tiny muted redo-done">${resayLine(done)}</p>` : ''}</div>`;
-      host.querySelector('#resayGo').onclick = () => resaySheet(r.id, items, done, draw);
+      host.innerHTML = `<div class="redo-offer"><button class="btn block" type="button" id="resayGo" data-tap="redo-say">把改过的 ${items.length} 句再说一遍</button>${resayLine(done) ? `<p class="tiny muted redo-done">${resayLine(done)}</p>` : ''}${redoPending(owner, r.id, 'say')}</div>`;
+      host.querySelector('#resayGo').onclick = () => resaySheet(owner, r.id, items, done, draw);
     };
     draw();
   }
-  function resaySheet(id, items, done, after) {
+  function resaySheet(owner, id, items, done, after) {
     let k = 0, said = 0;
     const quiet = () => { MIC.stop(); TTS.stop(); CLIP.stop(); };
     const note = (i, ok) => { const at = done.findIndex(d => d.i === i && d.how === 'say'), row = { i, how: 'say', ok }; if (at < 0) done.push(row); else done[at] = row; };
     const step = () => {
+      if (!redoCurrent(owner)) return;
       const it = items[k]; let url = '', heard = false;
       openSheet(`<div class="stack resay"><h2 class="h2" id="sheetTitle">再说一遍</h2><p class="tiny muted">第 ${k + 1} 句，共 ${items.length} 句 · 这是你那句话改好以后的样子，先听，再自己说。</p>
         <p class="redo-s" lang="en" translate="no">${esc(it.text)}</p>
         <div class="resay-keys"><button class="btn small" type="button" id="rsModel">听示范</button>${recBtn('rsRec', '录音', true)}<button class="btn small" type="button" id="rsMine" disabled>听我说的</button></div>
         <p class="redo-res" id="rsRes" role="status"></p>
+        <div class="small" role="status" data-redo-status hidden></div>
         <button class="hist-link" type="button" id="rsAI" hidden data-tap="redo-say-ai">让 AI 听一下 · 算 1 次 AI 次数</button>
         ${aiVoiceNote('示范由 AI 合成')}
         <button class="btn primary block" type="button" id="rsNext">${k + 1 < items.length ? '下一句' : '说完了'}</button><button class="btn ghost block" type="button" data-close>先不说了</button></div>`, card => {
-        const here = () => card.isConnected && !!card.querySelector('#rsRec') && card.querySelector('.redo-s').textContent === it.text;
+        const here = () => card.isConnected && rec.isConnected && !sheetEl.hidden;
         const res = card.querySelector('#rsRes'), rec = card.querySelector('#rsRec'), mine = card.querySelector('#rsMine'), ai = card.querySelector('#rsAI');
+        const next = card.querySelector('#rsNext');
         let blob = null;
         // the sheet closed any way (a button, the backdrop, Escape, another sheet): the microphone and the sound stop
         const watch = new MutationObserver(() => { if (sheetEl.hidden || !here()) { quiet(); if (url) URL.revokeObjectURL(url); watch.disconnect(); } });
         watch.observe(sheetEl, { attributes: true, attributeFilter: ['hidden'] }); watch.observe(sheetCard, { childList: true });
         card.querySelector('#rsModel').onclick = () => { MIC.stop(); CLIP.stop(); TTS.say(it.text); };
         rec.onclick = () => {
+          if (!redoCurrent(owner)) return;
           if (!MIC.busy() && !micReady(step)) return;  // the microphone's own sheet took this one's place: its button reopens this sentence
           MIC.toggle(rec, 30, b => {
-            if (!here()) return;
+            if (!here() || !redoCurrent(owner)) return;
             blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b);
             mine.disabled = false; ai.hidden = false; res.className = 'redo-res'; res.textContent = '录好了。听一下示范，再听自己说的，比一比。';
-            if (!heard) { heard = true; said++; note(it.i, null); const body = { id, i: it.i, how: 'say', ok: null }; api('/api/next/history/redo', body).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/history/redo', body }); }); }
+            if (!heard) {
+              heard = true; said++;
+              saveRedo(owner, { id, i: it.i, how: 'say', ok: null }, card, next, () => note(it.i, null));
+            }
           });
         };
         mine.onclick = () => { if (url) { TTS.stop(); CLIP.mine(url); } };
         ai.onclick = async () => {
-          if (!blob) return;
+          if (next.disabled || !blob || !redoCurrent(owner)) return;
           ai.disabled = true; res.className = 'redo-res'; res.innerHTML = '<span class="spin"></span>';
           try {
-            const x = (await api('/api/next/history/resay', { id, i: it.i, audio: await MIC.payload(blob), request_id: rid('rs') })).result;
-            if (!here()) return;
+            const recording = blob, audio = await MIC.payload(recording);
+            if (!here() || !redoCurrent(owner)) return;
+            // A queued ungraded attempt must arrive before a score for the same sentence.
+            const reply = await orderedRedo(owner, { id, i: it.i, how: 'say' }, pending => {
+              if (!here() || blob !== recording) return null;
+              if (pending()) throw new Error(zhEn('这句的重练记录尚未同步。请联网后再试。', 'Your practice result needs to sync first. Reconnect and try again.'));
+              return api('/api/next/history/resay', { id, i: it.i, audio, request_id: rid('rs') });
+            });
+            if (!reply || !here() || blob !== recording || !redoCurrent(owner)) return;
+            const x = reply.result;
+            card.querySelector('[data-redo-status]').textContent = zhEn('进度已保存。', 'Saved to your history.');
             note(it.i, !!x.ok);
             res.className = 'redo-res ' + (x.ok ? 'ok' : 'no');
             res.innerHTML = x.ok ? '每个词都说到了' : `AI 听到的：<span lang="en" translate="no">${(x.words || []).map(w => w.ok ? esc(w.w) : `<span class="miss">${esc(w.w)}</span>`).join(' ')}</span><br><span class="tiny muted">灰色的词没听到，可以再说一遍。</span>`;
           } catch (e) { if (here()) { res.className = 'redo-res'; res.textContent = e.message; } }
-          if (here()) ai.disabled = false;
+          finally { if (here()) ai.disabled = false; }
         };
-        card.querySelector('#rsNext').onclick = () => { quiet(); k++; if (k < items.length) step(); else { closeSheet(); toast(said ? `重说了 ${said} 句` : '这次没有说'); after(); } };
+        next.onclick = () => { quiet(); if (!redoCurrent(owner)) return; k++; if (k < items.length) step(); else { closeSheet(); toast(said ? `重说了 ${said} 句` : '这次没有说'); after(); } };
       });
     };
     step();
