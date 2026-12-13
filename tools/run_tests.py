@@ -53,12 +53,13 @@ DEFAULT_SECONDS = 30
 # (2026-11-25: each of 5 shares came to about 450 s; 'about' alone is 412, the floor of a share.) Every group
 # ui_test.py has must be in one (tests/test_ci.py checks): a new group goes into the shortest share.
 UI_SHARDS = [
-    ['about', 'review-side', 'trial-survey'],                                       # ~585 s ('about' alone ~535)
+    # On the MSI, #840 took 590s here vs 1077s in share 6. Move the two short independent groups.
+    ['about', 'review-side', 'trial-survey', 'swipe', 'app-audio'],
     ['layout', 'sprint', 'platforms', 'class', 'devices', 'recite'],                # ~570 s + devices (B8, ~70 s) + recite (背稿, ~40 s)
     ['home-app', 'phone-land', 'progress', 'backlog', 'tour', 'privacy'],           # ~575 s
     ['english', 'tablet', 'ux', 'ios-audio', 'wait', 'updates'],                    # ~580 s
     ['one-screen', 'desktop', 'start', 'wechat', 'shell', 'learner'],               # ~570 s
-    ['phone', 'listen-speak', 'a11y', 'swipe', 'app-audio'],                        # ~575 s
+    ['phone', 'listen-speak', 'a11y'],
 ]
 # Six shares since 2026-12-01 (the user's OK; tests.yml's ui-share matrix and ci_runner.UI_SHARES follow). The times are
 # estimates on the MSI from main run 46609279738 (five shares: 609, 821, 787, 628, 590 s), each group's share of its total
