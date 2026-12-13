@@ -108,14 +108,18 @@
   // a document's full text over the page (the guide's chapter), 返回 to the form as it was; its links to other chapters stay
   // in this layer, so nothing typed is lost (in the apps too, where a new tab would leave the page)
   const DOC_NAME = { terms: '语流用户协议', privacy: '隐私和数据' };
-  function docOver(id) {
-    const back = document.activeElement, el = document.createElement('div');
+  function docOver(id, back) {
+    // Suspend the underlying dialog, including its delayed autofocus, while reading.
+    const suspend = !sheetEl.hidden && !sheetEl.hasAttribute('inert');
+    if (suspend) sheetEl.setAttribute('inert', '');
+    const el = document.createElement('div');
     el.className = 'doc-over'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     const frame = (title, body) => {
       el.setAttribute('aria-label', title);
       el.innerHTML = `<div class="doc-bar"><button class="btn small" type="button" data-doc-close>← 返回</button><b>${esc(title)}</b></div>
         <div class="guide-body doc-body">${body}</div><div class="doc-foot"><button class="btn primary block" type="button" data-doc-close>返回</button></div>`;
       el.scrollTop = 0;
+      el.querySelector('[data-doc-close]').focus({ preventScroll: true });
     };
     // just this chapter (/api/next/guide?chapter=, open before any agreement too), kept for the page's life; shown at
     // once as 「正在打开」, and a failure says so with 再试一次, never a page that keeps retrying
@@ -130,11 +134,24 @@
       } catch (x) {
         frame(name, `<p>暂时打不开。请检查网络后再试一次；也可以稍后在「操作指南」里看《语流用户协议》和《隐私和数据》两章。</p><button class="btn" type="button" data-doc-retry="${esc(cid)}">再试一次</button>`);
       }
-      const f = el.querySelector('[data-doc-close]'); if (f) f.focus();
     };
-    const close = () => { el.remove(); document.removeEventListener('keydown', key, true); if (back && back.focus) back.focus(); };
-    // over the sign-up sheet: Esc closes this layer only, and Tab stays here (the sheet would pull focus back into itself)
-    const key = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); close(); } else if (e.key === 'Tab') e.stopImmediatePropagation(); };
+    const close = () => {
+      document.removeEventListener('keydown', key, true);
+      el.remove();
+      if (suspend) sheetEl.removeAttribute('inert');
+      if (back.isConnected) back.focus();
+    };
+    const key = e => {
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return;
+      e.stopImmediatePropagation();
+      // Keep native navigation through chapter links and retry. Wrap at the two return buttons.
+      const first = el.querySelector('.doc-bar button'), last = el.querySelector('.doc-foot button');
+      if (!el.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
     el.onclick = e => {
       if (e.target.closest('[data-doc-close]')) return close();
       const again = e.target.closest('[data-doc-retry]'); if (again) return show(again.dataset.docRetry);
@@ -147,7 +164,7 @@
   }
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[data-doc]');
-    if (a) { e.preventDefault(); docOver(a.dataset.doc); }
+    if (a) { e.preventDefault(); docOver(a.dataset.doc, a); }
   });
   // #/ and every page but the guide, while an answer is missing: the storage in Hong Kong (asked, or paused) and/or the
   // current 用户协议 and 隐私和数据 (never agreed, or a new version since). One page, one button.

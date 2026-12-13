@@ -13,7 +13,8 @@ from quiet import silent
 PUBLIC = Path(__file__).resolve().parents[1] / 'flow/public'
 SRC = PUBLIC / 'src/next'
 CSS = '\n'.join(p.read_text() for p in sorted(SRC.glob('*.css')))
-JS = '\n'.join(p.read_text() for p in sorted(SRC.glob('*.js')) if p.name != '99-boot.js') + """
+SOURCE = '\n'.join(p.read_text() for p in sorted(SRC.glob('*.js')) if p.name != '99-boot.js')
+JS = SOURCE + """
 S.user=null; S.meta={goals:[{id:'work',label:'Work'}]}; S.home={today:[{id:'demo',title:'降噪耳机为什么能消音',title_en:'How noise-cancelling headphones work',ai:true}],
  guest_sample:{id:'demo',voice:'us-f',version:'fixture'}};
 DATA.ok(); SPLASH.done(); introStart({setup:true},()=>{});
@@ -79,6 +80,76 @@ class GuestFit(unittest.TestCase):
             self.point('sample')
             p.touchscreen.tap(*self.point('next'))
             p.wait_for_selector('.intro-step.cur [data-ig=work]')
+
+    def test_registration_documents(self):
+        for touch in (False, True):
+            for look in ('std', 'big'):
+                with self.subTest(touch=touch, look=look):
+                    self.check_documents(touch, look)
+
+    def check_documents(self, touch, look):
+        size = dict(width=390, height=844) if touch else dict(width=1366, height=900)
+        with self.browser.new_context(viewport=size, is_mobile=touch, has_touch=touch,
+                                      service_workers='block', reduced_motion='reduce') as ctx:
+            ctx.route('**/*', self.respond)
+            ctx.route('**/next.js*', lambda route: route.fulfill(content_type='application/javascript',
+                body=SOURCE + """S.user=null; S.home={session:{mail:true,invite:false}};
+                DATA.ok(); SPLASH.done(); openLogin(null,'reg');})();"""))
+            pending = []
+            ctx.route('**/api/next/guide?*', lambda route: pending.append(route))
+            ctx.add_init_script(f"""localStorage.setItem('flow-next-text', JSON.stringify({{look:'{look}'}}));
+                window.submits=0; document.addEventListener('submit', e=>{{
+                  e.preventDefault(); e.stopImmediatePropagation(); window.submits++;
+                }},true);""")
+            p = ctx.new_page()
+            p.set_default_timeout(3000)
+            p.goto('http://127.0.0.1/#/me')
+            p.wait_for_selector('#authForm')
+            p.wait_for_function("document.querySelector('#sheet').contains(document.activeElement)")
+            self.assertEqual(p.locator('html').get_attribute('data-look') or 'std', look)
+
+            def focused(selector):
+                self.assertTrue(p.evaluate('s=>document.activeElement.matches(s)', selector),
+                                (selector, p.evaluate('document.activeElement.id')))
+
+            for chapter in ('terms', 'privacy'):
+                source = f'#authForm a[data-doc={chapter}]'
+                link = p.locator(source)
+                with p.expect_request('**/api/next/guide?*'):
+                    if touch:
+                        link.tap()
+                    else:
+                        link.focus()
+                        p.keyboard.press('Enter')
+                top, bottom = '.doc-bar button', '.doc-foot button'
+                focused(top)
+                p.keyboard.press('Shift+Tab')
+                focused(bottom)
+                if chapter == 'privacy':
+                    pending.pop().fulfill(status=404, json={})
+                    p.wait_for_selector('[data-doc-retry]')
+                    focused(top)
+                    p.keyboard.press('Tab')
+                    focused('[data-doc-retry]')
+                    with p.expect_request('**/api/next/guide?*'):
+                        p.keyboard.press('Enter')
+                    focused(top)
+                pending.pop().fulfill(json={'chapter': dict(title=chapter,
+                    html='<a href="#same">说明</a>' + '<p>条款</p>' * 30)})
+                p.wait_for_selector('.doc-body a')
+                focused(top)
+                for key, target in [('Tab', '.doc-body a'), ('Tab', bottom), ('Tab', top),
+                                    ('Shift+Tab', bottom), ('Shift+Tab', '.doc-body a'), ('Shift+Tab', top)]:
+                    p.keyboard.press(key)
+                    focused(target)
+                if touch:
+                    p.locator(top).tap()
+                else:
+                    p.keyboard.press('Escape')
+                self.assertEqual(p.locator('.doc-over').count(), 0)
+                focused(source)
+                self.assertFalse(p.locator('#authForm [name=consent]').is_checked())
+                self.assertEqual(p.evaluate('window.submits'), 0)
 
     def test_positions(self):
         audio = io.BytesIO()
