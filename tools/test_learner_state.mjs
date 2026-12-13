@@ -840,3 +840,20 @@ test('study progress respects account changes before marking and on late network
     assert.equal(e.q.list('u2').length, 0);
   }
 });
+
+test('a late home or article response cannot restore a snapshot cleared in another tab', () => {
+  for (const replacement of [false, true]) {
+    const old = fixture(), current = fixture(old.localStorage);
+    old.snapHome();
+    current.snapClear();
+    current.S.user = { id: 2 };
+    if (replacement) current.snapHome();
+    old.snapHome();
+    old.snapMaterial('a', {id:'a'});
+    assert.equal(current.snapGet()?.owner, replacement ? 'u2' : undefined);
+    assert.equal(old.snapMaterialGet('a'), null);
+    current.snapHome();
+    current.snapMaterial('b', {id:'b'});
+    assert.equal(current.snapMaterialGet('b').id, 'b');
+  }
+});

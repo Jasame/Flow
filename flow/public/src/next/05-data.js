@@ -62,7 +62,7 @@
   const snapOwner = () => (S.user ? 'u' + S.user.id : 'guest');
   function snapGet() { const s = load(SNAP); return s && s.v === 1 ? s : null; }
   function snapPut(fn, material = false) {
-    if (OUTBOX.unpinned) return;
+    if (OUTBOX.unpinned || snapInvalidated()) return;
     try {
       const old = material ? JSON.parse(localStorage.getItem(SNAP)) : snapGet();
       // Only the home/session flow may establish a different snapshot owner.
