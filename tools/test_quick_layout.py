@@ -77,6 +77,30 @@ def check(browser, lang, w, h, look):
     assert p.evaluate("document.activeElement === quickLogin && !authForm.hidden")
     p.keyboard.press('Tab')
     assert p.evaluate("document.activeElement.id === 'username'")
+    if (w, h) == (320, 320):
+        # The condensed sheet still needs room to scroll to the password submit button.
+        posts = []
+
+        def reject(route):
+            posts.append(route.request.method)
+            route.fulfill(status=400, json=dict(error='Synthetic rejection'))
+
+        p.route('https://flow.invalid/api/login', reject)
+        p.fill('#username', 'Sample')
+        p.fill('#current-password', 'synthetic-input')
+        submit = p.locator('#authForm [type=submit]')
+        submit.scroll_into_view_if_needed()
+        x, y = submit.evaluate("""el => {
+            const r = el.getBoundingClientRect(), card = document.querySelector('#sheetCard');
+            const x = r.left+r.width/2, y = r.top+r.height/2;
+            if (!card.scrollTop || r.height < 44 || r.top < card.getBoundingClientRect().top ||
+                r.bottom > innerHeight || !el.contains(document.elementFromPoint(x,y))) return [];
+            return [x,y];
+        }""")
+        assert not posts
+        p.touchscreen.tap(x, y)
+        p.wait_for_selector('#authErr:not(:empty)')
+        assert posts == ['POST']
     p.tap('[data-tab="reg"]')
     p.wait_for_selector('#suggestName')
     # Exercise the legend after shrinking from a wider split, then restore the link checks.
@@ -109,6 +133,6 @@ if __name__ == '__main__':
                                                      '--host-resolver-rules=MAP * ~NOTFOUND'])
         for lang in ('en', 'zh'):
             for look in ('normal', 'big'):
-                for w, h in [(480, 280), (480, 220), (320, 568), (568, 320)]:
+                for w, h in [(480, 280), (480, 220), (320, 568), (568, 320), (320, 320)]:
                     check(b, lang, w, h, look)
         b.close()

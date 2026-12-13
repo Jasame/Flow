@@ -88,3 +88,14 @@
   .auth #guestWarning:not([hidden])+.quick-login .quick-trigger{grid-column:1/-1}
   .quick-ready .auth .seg.two button{padding-inline:4px}
 }
+
+/* Narrow, short beta sheets stack the notice, tabs and method switch.
+   Use the space below the channel bar, keeping keyboard and safe-area insets. */
+@media (max-width:459px) and (max-height:360px){
+  html[data-channel=beta] .sheet-card.quick-ready{
+    max-height:calc(100vh - var(--kb,0px) - var(--sat) - 30px)}
+  html[data-channel=beta] .sheet-card.quick-ready .grab{margin-bottom:4px}
+  html[data-channel=beta] .quick-ready .auth.stack{row-gap:5px}
+  html[data-channel=beta] .quick-ready .auth.stack::before,
+  html[data-channel=beta] .quick-ready .auth #sheetTitle+p{line-height:1.3}
+}
