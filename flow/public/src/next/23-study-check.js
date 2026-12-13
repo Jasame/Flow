@@ -100,12 +100,12 @@
               if (studyOwner !== snapOwner()) return;
               if (pendingAnswer()) throw new Error(zhEn('上次作答还没同步，请稍后重试。', 'Your previous answer is still pending. Try again shortly.'));
             }
-            const a = m.answers && m.answers[k];
-            // A manual offline download can attach answers after the question opened.
-            const copy = a && OFF.get(id);
-            const canGrade = !!a && Array.isArray(m.answers) && m.answers.length === n &&
-              (!copy || copy.check_version === m.check_version) &&
-              (!MAT[id] || MAT[id].check_version === m.check_version);
+            // Refresh can replace MAT while this question still refers to the earlier page.
+            const copy = OFF.get(id), current = MAT[id];
+            const verified = copy && copy.id === id && matchesReadingKey(m, copy);
+            const a = verified ? copy.answers[k] : m.answers && m.answers[k];
+            const canGrade = !!a && (copy ? verified : Array.isArray(m.answers) && m.answers.length === n) &&
+              (!current || current === m || sameReadingQuestions(m, current));
             const saved = await saveLearningAction(studyOwner, '/api/next/check', body, box.querySelector('.fb'), canGrade);
             if (!saved || studyOwner !== snapOwner()) return;
             const r = saved.local ? { correct: j === a.answer, answer: a.answer, evidence: a.evidence } : saved.reply;

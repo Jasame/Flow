@@ -40,9 +40,12 @@
   };
   // An open article in MAT can outlive its offline copy. Verify the key before attaching it.
   function matchesReadingKey(current, copy) {
+    return Array.isArray(copy.answers) && sameReadingQuestions(current, copy) &&
+      copy.answers.length === current.questions.length;
+  }
+  function sameReadingQuestions(current, copy) {
     return typeof current.check_version === 'string' && !!current.check_version.trim() &&
       current.check_version === copy.check_version && Array.isArray(current.questions) &&
-      Array.isArray(copy.answers) && copy.answers.length === current.questions.length &&
       JSON.stringify(current.questions) === JSON.stringify(copy.questions);
   }
   function offAudioUrls(id, m) {
@@ -113,7 +116,12 @@
     retry.setAttribute('aria-disabled', String(hide || state === 'offline' || state === 'busy'));
   }
   async function offAudioStatus(id, b, failedKey) {
-    const owner = snapOwner(), urls = offAudioUrls(id, OFF.get(id)), sw = offController();
+    const owner = snapOwner(), copy = OFF.get(id);
+    if (!copy) {
+      if (b.isConnected) { b.outerHTML = offChip(id, false); bindOffChip(id); }
+      return;
+    }
+    const urls = offAudioUrls(id, copy), sw = offController();
     const key = JSON.stringify([owner, urls[0]]);
     const check = b.offCheck = {};
     if (key !== b.offKey) {
@@ -194,10 +202,10 @@
     idle(() => owner === snapOwner() && [...new Set(ids)].filter(Boolean).slice(0, 3).forEach(id => { if (!OFF.has(id)) keepOffline(id, true); }));
   }
   // On a material's page: 存到手机, or that it is kept.
-  function offChip(id) {
+  function offChip(id, saved = OFF.has(id)) {
     // a phone with a down arrow in front, at the right of the kicker line (the full meaning is in the title and the toast)
     const icon = '<svg class="offi" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v7m-3-3 3 3 3-3"/></svg>';
-    return OFF.has(id) ? '<span class="offk on" id="keepOff"><span id="offStatus" class="off-status" role="status" aria-atomic="true" tabindex="-1">✓ 正文已存</span><button class="off-retry link small" type="button" hidden aria-disabled="true" aria-describedby="offStatus" data-tap="study-retry-audio">重试下载音频</button></span>' : `<button class="link small offk" id="keepOff" type="button" data-tap="study-keep" title="存到本机，没网也能学">${icon}<span>存到本机</span></button>`;
+    return saved ? '<span class="offk on" id="keepOff"><span id="offStatus" class="off-status" role="status" aria-atomic="true" tabindex="-1">✓ 正文已存</span><button class="off-retry link small" type="button" hidden aria-disabled="true" aria-describedby="offStatus" data-tap="study-retry-audio">重试下载音频</button></span>' : `<button class="link small offk" id="keepOff" type="button" data-tap="study-keep" title="存到本机，没网也能学">${icon}<span>存到本机</span></button>`;
   }
   function bindOffChip(id) {
     const b = document.getElementById('keepOff'), owner = snapOwner();
@@ -218,6 +226,7 @@
       return;
     }
     b.onclick = async () => {
+      if (!b.isConnected || owner !== snapOwner()) return;
       b.disabled = true; b.textContent = '正在存…';
       await keepOffline(id);
       if (!b.isConnected || owner !== snapOwner()) return;
