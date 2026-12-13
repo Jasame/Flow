@@ -181,42 +181,73 @@
     t.insertAdjacentElement(t.hasAttribute('data-draft-above') ? 'beforebegin' : 'afterend', note);
   }
   // Upgrade unscoped records by their saved owner, including the IELTS clock (no text field).
-  // On sign-in, move all guest records together even when the first page has no editors.
-  function draftSweep(claim) {
-    try {
-      for (const slot of Object.keys(localStorage)) {
-        if (!slot.startsWith(DRAFT_PRE)) continue;
-        const name = slot.slice(DRAFT_PRE.length), scope = name.match(/^(guest|u[0-9]+):/);
-        if (claim && scope && scope[1] !== 'guest') continue;
-        let raw = localStorage.getItem(slot), d;
-        try { d = JSON.parse(raw); } catch (e) { /* malformed draft */ }
-        // Older material drafts used flow-next-draft-<id> and stored a plain string.
-        if (!scope && typeof d === 'string') continue;
-        if (draftExpired(d)) {
-          if (localStorage.getItem(slot) === raw) localStorage.removeItem(slot);
-          continue;
-        }
-        if (!/^(guest|u[0-9]+)$/.test(d.who)) continue;
-        const key = scope ? name.slice(scope[0].length) : name;
-        if (scope && scope[1] !== 'guest') continue;
-        if (claim && d.who === 'guest') {
-          // Bind before copying. If storage fills up, a later login must not inherit this draft.
-          if (localStorage.getItem(slot) !== raw) continue;
-          d.who = claim;
-          save(slot, d);
-          raw = JSON.stringify(d);
-        }
-        const dest = draftSlot(key, d.who);
-        if (dest === slot) continue;
-        if (localStorage.getItem(slot) !== raw) continue;
-        const current = load(dest);
-        if (draftExpired(current) || current.who !== d.who || current.at < d.at) {
-          save(dest, d);
-          if (localStorage.getItem(dest) !== JSON.stringify(d)) continue;
-        }
-        if (localStorage.getItem(slot) === raw) localStorage.removeItem(slot);
+  // Pin unreadable or unwritable guest slots separately. Only ownership metadata goes here.
+  function migrateDraftSlot(slot, claim) {
+    const name = slot.slice(DRAFT_PRE.length), scope = name.match(/^(guest|u[0-9]+):/);
+    const account = scope && scope[1] !== 'guest';
+    if (claim && account) return;
+    const pin = 'flow-next-draft-claim-' + name;
+    let saved = !account && Object.prototype.hasOwnProperty.call(localStorage, pin) && JSON.parse(localStorage.getItem(pin));
+    let owner = claim;
+    const remember = () => {
+      if (owner && !saved) localStorage.setItem(pin, JSON.stringify({ owner, at: Date.now() }));
+    };
+    const readSource = () => {
+      try { return localStorage.getItem(slot); }
+      catch (e) { remember(); throw e; }
+    };
+    let raw = readSource();
+    if (raw === null) return;
+    const d = JSON.parse(raw);
+    if (!scope && typeof d === 'string') return;
+    if (draftExpired(d)) {
+      if (localStorage.getItem(slot) === raw) localStorage.removeItem(slot);
+      if (saved) localStorage.removeItem(pin);
+      return;
+    }
+    if (account || !/^(guest|u[0-9]+)$/.test(d.who)) return;
+    // If a bound source was read-only after migration, retire only that exact owner and timestamp.
+    if (saved && saved.retired && saved.owner === d.who && saved.at === d.at) {
+      if (localStorage.getItem(slot) === raw) localStorage.removeItem(slot);
+      if (localStorage.getItem(slot) === null) localStorage.removeItem(pin);
+      return;
+    }
+    if (saved && (saved.retired || d.at > saved.at)) { localStorage.removeItem(pin); saved = null; }
+    if (d.who === 'guest') {
+      if (saved) owner = saved.owner;
+      if (owner) {
+        if (!/^u[0-9]+$/.test(owner) || readSource() !== raw) return;
+        d.who = owner;
+        save(slot, d);
+        raw = JSON.stringify(d);
+        if (readSource() !== raw) { remember(); return; }
       }
-    } catch (e) { /* private mode */ }
+    }
+    if (saved) localStorage.removeItem(pin);
+    const dest = draftSlot(scope ? name.slice(scope[0].length) : name, d.who);
+    if (dest === slot || localStorage.getItem(slot) !== raw) return;
+    // An unreadable destination might contain newer work. Leave the bound source for retry.
+    const current = JSON.parse(localStorage.getItem(dest));
+    if (draftExpired(current) || current.who !== d.who || current.at < d.at) {
+      save(dest, d);
+      if (localStorage.getItem(dest) !== JSON.stringify(d)) return;
+    }
+    // A failed deletion must not replay this source after the user clears the destination.
+    if (localStorage.getItem(slot) !== raw) return;
+    try { localStorage.removeItem(slot); } catch (e) { /* verify and invalidate below */ }
+    if (localStorage.getItem(slot) !== raw) return;
+    try { localStorage.setItem(slot, 'null'); } catch (e) { /* both operations refused */ }
+    if (localStorage.getItem(slot) === raw) {
+      localStorage.setItem(pin, JSON.stringify({ owner: d.who, at: d.at, retired: true }));
+    }
+  }
+  function draftSweep(claim) {
+    let slots;
+    try { slots = Object.keys(localStorage); } catch (e) { return; }
+    for (const slot of slots) {
+      if (!slot.startsWith(DRAFT_PRE)) continue;
+      try { migrateDraftSlot(slot, claim); } catch (e) { /* retry this slot on a later visit */ }
+    }
   }
   draftSweep();
   let draftSession;
