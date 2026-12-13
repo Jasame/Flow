@@ -165,7 +165,14 @@ def check(browser, assets, case):
             writing_url = page.url
             assert writing_url == ORIGIN + '/#/write/free', writing_url
             check_writing()
-            page.click('#wrGo')
+            if case in ('offline-list', 'empty', 'staff'):
+                # A busy runner can delay dispatch past a fixed sleep. Check
+                # that the actual request has finished (or failed offline).
+                event = 'requestfailed' if case == 'offline-list' else 'requestfinished'
+                with page.expect_event(event, predicate=lambda req: urlsplit(req.url).path == '/api/account/list'):
+                    page.click('#wrGo')
+            else:
+                page.click('#wrGo')
         page.wait_for_selector('#authForm')
         if case in ('reg', 'reset', 'code'):
             page.click(f'[data-tab="{case}"]')
