@@ -137,6 +137,94 @@ class Journey(unittest.TestCase):
         self.assertEqual(self.errors, [])
         return field
 
+    def test_boot_lost_connection_retry_in_place(self):
+        self.cached_account()
+        self.open('import')
+        self.page.evaluate("window.bootMarker = 'same-document'")
+        self.pending.pop().abort()
+        retry = self.page.locator('#retry')
+        expect(retry).to_be_visible()
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.page.evaluate("""() => {
+            const retry = document.querySelector('#retry');
+            retry.click(); retry.click(); window.dispatchEvent(new Event('online'));
+        }""")
+        self.page.wait_for_timeout(350)
+        self.assertEqual(len(self.pending), 1)
+        self.assertEqual(self.page.evaluate('window.bootMarker'), 'same-document')
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))))
+        expect(self.page.locator('#impF textarea')).to_have_value('private text')
+        self.page.evaluate("window.dispatchEvent(new Event('online'))")
+        self.page.wait_for_timeout(150)
+        self.assertEqual(self.pending, [])
+        self.assertEqual(self.errors, [])
+
+    def test_boot_interrupted_response(self):
+        self.cached_account()
+        self.open('import')
+        self.pending.pop().fulfill(status=200, body='{"session":')
+        expect(self.page.locator('#retry')).to_be_visible(timeout=1800)
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.assertEqual(self.errors, [])
+
+    def test_boot_deadline(self):
+        self.cached_account()
+        self.open('import')
+        # Neither the plan nor the session check ever responds.
+        self.page.route('**/api/session', lambda r: self.pending.append(r))
+        expect(self.page.locator('#retry')).to_be_visible(timeout=14000)
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.assertEqual(self.errors, [])
+
+    def test_boot_missing_check_cannot_restore_obsolete_home(self):
+        self.cached_account()
+        self.open('')
+        self.page.wait_for_timeout(450)
+        self.page.evaluate("location.hash = '#/import'")
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))))
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.assertEqual(len(self.pending), 1)
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+        expect(self.page.locator('#impF textarea')).to_have_value('')
+        self.assertEqual(self.errors, [])
+
+    def test_boot_storage_switch_while_waiting(self):
+        self.cached_account()
+        self.open('import')
+        other = self.context.new_page()
+        other.route('**/static', lambda r: r.fulfill(content_type='text/html', body='<main></main>'))
+        other.goto('https://flow.invalid/static', wait_until='commit')
+        other.evaluate("""() => {
+          const snap = JSON.parse(localStorage.getItem('flow-snap'));
+          snap.owner = 'u8';
+          snap.home.session.user.id = 8;
+          localStorage.setItem('flow-snap', JSON.stringify(snap));
+        }""")
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))))
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.assertEqual(other.evaluate("JSON.parse(localStorage.getItem('flow-snap')).owner"), 'u8')
+        self.assertEqual(len(self.pending), 1)
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+        expect(self.page.locator('#impF textarea')).to_have_value('')
+        self.assertEqual(self.errors, [])
+
+    def test_boot_online_during_failure(self):
+        self.cached_account()
+        sessions = []
+        self.page.route('**/api/session', lambda r: sessions.append(r))
+        self.open('import')
+        self.pending.pop().abort()
+        self.page.wait_for_timeout(200)
+        self.page.evaluate("window.dispatchEvent(new Event('online'))")
+        sessions.pop().abort()
+        self.page.wait_for_timeout(300)
+        self.assertEqual(len(self.pending), 1)
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+        expect(self.page.locator('#impF textarea')).to_have_value('')
+        self.assertEqual(self.errors, [])
+
     def test_cold_switch(self):
         field = self.cold(8)
         field.fill('own text')

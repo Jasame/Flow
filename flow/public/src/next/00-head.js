@@ -81,8 +81,9 @@
   }
   // One request to the server: an error becomes a message the page can show, and a session that ended asks to sign in
   // again (not for a preload: quiet). Returns the answer parsed (j) and as text (t, for the data layer to share).
-  async function request(path, body, quiet) {
+  async function request(path, body, quiet, signal) {
     const opt = { credentials: 'same-origin', headers: {} };
+    if (signal) opt.signal = signal;
     if (uiLang() === 'en') opt.headers['X-Flow-Lang'] = 'en';  // the server answers in English too (ui_lang.py)
     // X-Requested-With: our own header (切换账号 needs it signed out too: another site's form cannot send it, account_switch.py)
     if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.headers['X-Requested-With'] = 'flow'; if (S.csrf) opt.headers['X-CSRF-Token'] = S.csrf; opt.body = JSON.stringify(body); }
