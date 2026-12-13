@@ -35,6 +35,7 @@
     const form = sheetCard.querySelector('#authForm');
     if (form && form.loginController) form.loginController.abort();
     if (form && form.keyboardObserver) form.keyboardObserver.disconnect();
+    if (form && form.disposeQuickLogin) form.disposeQuickLogin();
   }
   function openSheet(html, onMount, opts) {
     cancelLogin();

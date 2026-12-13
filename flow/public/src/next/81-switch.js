@@ -57,15 +57,12 @@
       catch (e) { return; }  // password and email stay available
       if (current()) showQuickAccounts(panel, form, err, submit, list, current);
     };
-    // Both closing the sheet and changing sign-in methods replace sheetCard's children.
-    const removal = new MutationObserver(() => {
-      if (form.isConnected) return;
-      removal.disconnect();
+    form.disposeQuickLogin = () => {
       window.removeEventListener('offline', clear);
       window.removeEventListener('online', refresh);
-      clear();
-    });
-    removal.observe(sheetCard, { childList: true });
+      if (lookup) lookup.abort();
+      lookup = null;
+    };
     window.addEventListener('offline', clear);
     window.addEventListener('online', refresh);
     refresh();
@@ -87,7 +84,9 @@
       trigger.innerHTML = `${fi(open ? 'keys' : 'people')}<span>${open ? zhEn('用密码登录', 'Use password') : caption}</span>${fi('chevron', 'quick-chevron')}`;
       form.hidden = open; choices.hidden = !open;
       if (!open) { choices.textContent = ''; return; }
-      const note = zhEn('只选自己的账号。登录后会接续本页的学习。', 'Choose your own account to continue your work on this page.');
+      const note = pendingGuestLogin
+        ? zhEn('只选自己的账号。无法确认归属的进度不会转入。', 'Choose your own account. Unverified progress won’t transfer.')
+        : zhEn('只选自己的账号。登录后会接续本页的学习。', 'Choose your own account to continue your work on this page.');
       choices.innerHTML = `<p class="quick-note" id="quickNote">${note}</p>
         <div class="sw-list" role="group" aria-labelledby="quickNote">${accounts.map(x => `<button type="button" class="sw-main" data-quick-id="${x.id}">
           <span class="sw-av" aria-hidden="true" translate="no">${switchAvatar(x.username)}</span>
