@@ -392,3 +392,19 @@ test('an unavailable browser voice pauses without announcing playback or exhaust
     assert.deepEqual(f.played, []);
   }
 });
+
+test('a missing voice discovered while speaking replaces the cached fallback and retry hint', async () => {
+  for (const code of ['cap', 'offline', 'slow', 'ai_day_full', 'unknown']) {
+    const f = waitFixture('long', true);
+    Object.assign(f.env, {window:{}, SYS_VOICE: () => 'browser', toast() {}, noteIssue() {}, zhEn: (zh,en) => en});
+    f.env.TTS.ok = true;
+    f.env.TTS.browser = (text, done, word, fail) => { f.env.TTS.ok = false; fail(); };
+    f.voice.url = async () => { throw {code}; };
+    f.player.save = () => {};
+    await f.play();
+    assert.equal(f.player.r.state, 'paused');
+    assert.match(f.player.r.note, /Browser speech unavailable/);
+    assert.equal(f.voice.why({code}), f.player.r.note);
+    assert.doesNotMatch(f.player.r.note, /Trying|继续/);
+  }
+});

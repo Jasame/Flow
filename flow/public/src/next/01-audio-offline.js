@@ -198,7 +198,20 @@
       const fallback = window.FlowApp ? zhEn('设备支持时改用系统朗读', 'Using system speech if available') : TTS.ok === false
         ? zhEn('此浏览器无法朗读，请换浏览器或直接阅读', 'Browser speech unavailable. Try another browser or read the text.')
         : zhEn('尝试用浏览器朗读', 'Trying browser speech');
-      const line = this.lines[code] || {
+      // Voice availability can change after the first attempt. Cache only the latest displayed copy.
+      const unavailable = !window.FlowApp && TTS.ok === false;
+      const blocked = unavailable && {
+        offline: zhEn('离线中，这句还没下载', 'Offline. This sentence is not downloaded'),
+        net: zhEn('网络连接失败', 'Connection failed'),
+        slow: zhEn('朗读准备超时', 'Audio preparation timed out'),
+        guest: zhEn('登录后可用 AI 朗读', 'Sign in for AI speech'),
+        off: zhEn('AI 朗读暂不可用', 'AI speech unavailable'),
+        ai_day_full: zhEn('今天的 AI 用量已满，北京时间早上 8 点恢复', 'Daily AI allowance used up. Resets at 8 am Beijing time'),
+        ai_paused: zhEn('你的 AI 功能已暂停', 'AI features are paused for this account'),
+        guardian: zhEn('导入文章的 AI 朗读需要监护人同意', 'AI speech for imported texts requires guardian consent'),
+      }[code];
+      const line = unavailable && !['cap', 'site_cap', 'import_cap', 'busy'].includes(code)
+        ? (blocked ? blocked + ' · ' : '') + fallback : {
         cap: zhEn('个人朗读余额不够读这句', 'Not enough personal voice credit for this sentence') + ' · ' + fallback,
         site_cap: zhEn('全站朗读余额不够读这句', 'Not enough site voice credit for this sentence') + ' · ' + fallback,
         import_cap: zhEn('导入朗读余额不够读这句', 'Not enough import voice credit for this sentence') + ' · ' + fallback,
@@ -240,7 +253,16 @@
       clearTimeout(late);
       if (t !== TTS.token || epoch !== this.epoch) return;  // stopped, or something else spoke, while the sentence was being made
       this.note('');
-      if (!u) { this.why(err); TTS.browser(text, onend, o.onword, null, null, o.rate); return; }
+      if (!u) {
+        const repeated = this.told.has((err && err.code) || 'other');
+        const line = this.why(err);
+        if (!window.FlowApp && TTS.ok === false) {
+          if (repeated) toast(line);
+          return;
+        }
+        TTS.browser(text, onend, o.onword, null, null, o.rate);
+        return;
+      }
       if (o.onstart) o.onstart();  // 口语等待 (46-speak.js): the moment the voice begins
       CLIP.play(u, 0, 1e6, text, () => { this.active = false; if (onend) onend(); }, null, { url: u, from: 0, to: Infinity, title: o.title ? zhEn(o.title) : zhEn('语流', 'Flow'), rate: o.rate });  // the lock screen: in the page's language
       this.active = true; TTS.token = t;  // CLIP.play stops the browser voice (a new token); keep this one current
@@ -1288,19 +1310,22 @@
       // A late media failure still belongs to this sentence, not a separate sound that pauses LONG.
       const local = reason => {
         if (this.r !== r || r.tok !== tok) return;
-        const explanation = reason ? SV.why(reason) : SV.off ? SV.why({ code: SV.off }) : '';
-        if (TTS.ok === false && !window.FlowApp) {
-          MINI.ai(false);
+        const cause = reason || (SV.off ? { code: SV.off } : null);
+        const unavailable = () => !window.FlowApp && TTS.ok === false;
+        const pauseWithReason = () => {
           this.held();
-          r.note = explanation && ['cap', 'site_cap', 'import_cap', 'busy'].includes(reason && reason.code || SV.off)
-            ? explanation : zhEn('此浏览器无法朗读，请换浏览器或直接阅读。', 'Browser speech unavailable. Try another browser or read the text.');
+          r.note = unavailable()
+            ? cause ? SV.why(cause) : zhEn('此浏览器无法朗读，请换浏览器或直接阅读。', 'Browser speech unavailable. Try another browser or read the text.')
+            : `${SYS_VOICE()}没有读出这一句，点「继续」再试一次`;
           this.emit();
-          return;
-        }
-        r.state = 'playing'; r.note = explanation;
-        MINI.ai(false); this.emit();
-        // the browser voice could not say it (none here, or iOS dropped it twice): the text waits there, paused, with why
-        const failed = () => { clearTimeout(stall); if (this.r !== r || r.tok !== tok) return; this.held(); r.note = `${SYS_VOICE()}没有读出这一句，点「继续」再试一次`; this.emit(); };
+        };
+        MINI.ai(false);
+        if (unavailable()) { pauseWithReason(); return; }
+        r.state = 'playing'; r.note = cause ? SV.why(cause) : ''; this.emit();
+        const failed = () => {
+          clearTimeout(stall);
+          if (this.r === r && r.tok === tok) pauseWithReason();
+        };
         // and if nothing at all comes back from it (never asked: something else spoke or stopped it in between; or no
         // event of any kind, which an iPad did once offline: 语流 07, 2026-11-25), it is not left "playing" there either
         const stall = setTimeout(failed, 4000);
