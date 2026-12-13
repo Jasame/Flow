@@ -1387,9 +1387,12 @@
       const legacy = this.readLegacy();
       if (!legacy) return;
       if (!snap && !legacy.pinned && legacy.old && !this.pendingOwner) {
+        // Retry a transient snapshot read before yielding to a possible account change.
+        const retrySnap = snapGet();
+        this.unpinned = true;
         try { this.pendingOwner = await this.fallbackOwner(); }
         catch (err) { this.unpinned = true; return; }
-        this.migrate(snap);  // re-read after awaiting IndexedDB
+        this.migrate(retrySnap);  // re-read after awaiting IndexedDB
       } else this.migrate(snap, legacy);
     },
     async beforeAccountChange() {

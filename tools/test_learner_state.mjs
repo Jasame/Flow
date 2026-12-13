@@ -564,3 +564,18 @@ test('an expired check alone is not a success, and a late refusal cannot change 
     if (!switched) assert.match(e.notices[0], /未计分.*重新练习/);
   }
 });
+
+test('one failed snapshot read does not strand the original owner’s queue', async () => {
+  const e = fixture();
+  e.save('flow-snap', { v: 1, owner: 'u1', home: { session: { user: { id: 1 } } } });
+  e.save('flow-next-outbox', [entry()]);
+  e.q.fallbackOwner = async () => undefined;
+  const read = e.localStorage.getItem;
+  e.localStorage.getItem = function (key) {
+    if (key === 'flow-snap') { this.getItem = read; throw new Error('temporarily unavailable'); }
+    return read.call(this, key);
+  };
+  await e.q.recover(e.snapGet());
+  assert.equal(e.q.list('u1').length, 1);
+  assert.equal(e.q.list('u2').length, 0);
+});
