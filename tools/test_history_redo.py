@@ -19,10 +19,11 @@ async function dataGet() {
   return {id:'j7', say, done, items:[{i:2, text:'I went.', from:'goed', to:'went'}]};
 }
 async function request(path, body) {
-  posts.push({path, body});
+  posts.push(structuredClone({path, body}));
   if (hold) await new Promise(resolve=>window.release=resolve);
   if (status) throw {status};
   if (!online) throw {network:true};
+  if (path === '/api/next/history/resay') return {j:{result:{ok:true}}};
   receipts.push(body.ok);
   return {j:{ok:true}};
 }
@@ -265,6 +266,66 @@ class HistoryRedo(unittest.TestCase):
         p.evaluate('''()=>{online=true;Object.defineProperty(navigator,'onLine',{value:true});return OUTBOX.flush()}''')
         self.assertEqual(p.evaluate('receipts'), [True,False,True])
 
+    def test_operation_id_survives_retry_enqueue_and_replay(self):
+        for kind in ('write', 'say'):
+            with self.subTest(kind=kind):
+                p, _ = self.pages(kind)
+                p.evaluate('status=503')
+                self.act(p, kind)
+                p.wait_for_selector('[data-save-retry]')
+                first = p.evaluate('posts[0]')
+                self.assertRegex(first['body'].get('operation_id', ''), '^redo-')
+                p.evaluate('status=0')
+                p.click('[data-save-retry]')
+                p.wait_for_function('OUTBOX.list().length===1')
+                self.assertEqual(p.evaluate('OUTBOX.list()'), [first])
+                p.evaluate("""()=>{online=true;Object.defineProperty(navigator,'onLine',{value:true});return OUTBOX.flush()}""")
+                self.assertEqual(p.evaluate('posts'), [first]*3)
+                self.assertEqual(p.evaluate('queues()'), [[], []])
+
+    def test_unlocked_late_replay_carries_original_id(self):
+        a, b = self.pages('write')
+        b.add_script_tag(content=SCRIPT)
+        for p in (a, b):
+            p.evaluate("Object.defineProperty(navigator,'locks',{value:null});void 0")
+        a.fill('#redoIn', 'wrong')
+        self.act(a, 'write')
+        a.wait_for_function('OUTBOX.list().length===1')
+        for p in (a, b):
+            p.evaluate("online=true;Object.defineProperty(navigator,'onLine',{value:true});void 0")
+        a.evaluate("hold=true;window.job=OUTBOX.flush();void 0")
+        a.wait_for_function('!!window.release')
+        b.evaluate("offer('write')")
+        b.click('#redoGo')
+        b.fill('#redoIn', 'went')
+        self.act(b, 'write')
+        b.wait_for_function('done.length===1')
+        a.evaluate('release();job')
+        sequence = b.evaluate('posts') + a.evaluate('posts.slice(-1)')
+        self.assertEqual([x['body']['ok'] for x in sequence], [False,True,False])
+        ids = [x['body'].get('operation_id') for x in sequence]
+        self.assertTrue(all(ids))
+        self.assertEqual(ids[0], ids[2])
+        self.assertNotEqual(ids[0], ids[1])
+        self.assertEqual(a.evaluate('posts[0]'), sequence[0])
+        self.assertEqual(a.evaluate('queues()'), [[], []])
+
+    def test_scoring_waits_for_same_recording_to_sync(self):
+        p, _ = self.pages('say')
+        p.evaluate("MIC.payload=async ()=>'synthetic';void 0")
+        self.act(p, 'say')
+        p.wait_for_function('OUTBOX.list().length===1')
+        p.click('#rsAI')
+        p.wait_for_function('!document.querySelector("#rsAI").disabled')
+        self.assertEqual(p.evaluate('posts.length'), 1)
+        self.assertIn('sync', p.inner_text('#rsRes'))
+        p.evaluate("online=true;Object.defineProperty(navigator,'onLine',{value:true});void 0")
+        p.click('#rsAI')
+        p.wait_for_function('done.length===1 && done[0].ok===true')
+        self.assertEqual(p.evaluate('posts.map(x=>x.path.split("/").pop())'), ['redo','redo','resay'])
+        self.assertEqual(p.evaluate('posts[0]'), p.evaluate('posts[1]'))
+        self.assertEqual(p.evaluate('queues()'), [[], []])
+
     def test_current_owner(self):
         for kind in ('write', 'say'):
             for online in (False, True):
@@ -273,8 +334,10 @@ class HistoryRedo(unittest.TestCase):
                     p.evaluate('x=>online=x', online)
                     self.act(p, kind)
                     row = dict(i=2, how=kind, ok=True if kind == 'write' else None)
-                    item = dict(path='/api/next/history/redo', body=dict(id='j7', **row))
                     p.wait_for_function('!document.querySelector("#redoCheck,#rsNext").disabled')
+                    operation = p.evaluate('posts[0].body.operation_id')
+                    self.assertRegex(operation or '', '^redo-')
+                    item = dict(path='/api/next/history/redo', body=dict(id='j7', operation_id=operation, **row))
                     self.assertEqual(p.evaluate('done'), [row] if online else [])
                     self.assertIn('Saved' if online else 'Pending sync', p.inner_text('[data-redo-status]'))
                     p.click('#redoCheck' if kind == 'write' else '#rsNext')

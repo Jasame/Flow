@@ -92,24 +92,15 @@
   // The server keeps the last arrival for each correction. Never overtake an
   // older offline attempt or a request from a sheet that was closed mid-save.
   const redoJobs = new Map();
-  function submitRedo(owner, body) {
-    const { id, i, how } = body, path = '/api/next/history/redo';
+  function orderedRedo(owner, { id, i, how }, action) {
     const key = JSON.stringify([owner, id, i, how]);
-    const pending = () => OUTBOX.list(owner).some(x => x && x.path === path && x.body &&
+    const pending = () => OUTBOX.list(owner).some(x => x && x.path === '/api/next/history/redo' && x.body &&
       x.body.id === id && x.body.i === i && x.body.how === how);
     const run = async () => {
       if (!redoCurrent(owner)) return null;
       if (pending()) await OUTBOX.flush();
       if (!redoCurrent(owner)) return null;
-      if (!pending()) {
-        try { return { reply: await api(path, body) }; }
-        catch (e) { if (!e.network || !redoCurrent(owner)) return null; }
-      }
-      // unpush removes the last identical item. Keep repeated true/false/true
-      // attempts distinct locally without changing the POST payload.
-      const item = { path, body };
-      if (pending()) item.redoAttempt = rid('redo');
-      return OUTBOX.push(item, owner) ? { local: true } : null;
+      return action(pending);
     };
     const locks = navigator.locks;
     const start = () => locks && locks.request ? locks.request('flow-redo:' + key, run) : run();
@@ -120,8 +111,20 @@
     redoJobs.set(key, job);
     return job;
   }
+  function submitRedo(owner, body) {
+    const path = '/api/next/history/redo';
+    return orderedRedo(owner, body, async pending => {
+      if (!pending()) {
+        try { return { reply: await api(path, body) }; }
+        catch (e) { if (!e.network || !redoCurrent(owner)) return null; }
+      }
+      return OUTBOX.push({ path, body }, owner) ? { local: true } : null;
+    });
+  }
   // The local correction or recording is immediate. Only a server receipt changes history.
-  function saveRedo(owner, body, card, next, confirm) {
+  function saveRedo(owner, attempt, card, next, confirm) {
+    // One identity per attempt, including retries, offline storage and duplicate tab replays.
+    const body = { ...attempt, operation_id: rid('redo') };
     const status = card.querySelector('[data-redo-status]');
     status.hidden = false;
     const ai = card.querySelector('#rsAI');
@@ -240,7 +243,7 @@
         <button class="hist-link" type="button" id="rsAI" hidden data-tap="redo-say-ai">让 AI 听一下 · 算 1 次 AI 次数</button>
         ${aiVoiceNote('示范由 AI 合成')}
         <button class="btn primary block" type="button" id="rsNext">${k + 1 < items.length ? '下一句' : '说完了'}</button><button class="btn ghost block" type="button" data-close>先不说了</button></div>`, card => {
-        const here = () => card.isConnected && !!card.querySelector('#rsRec') && card.querySelector('.redo-s').textContent === it.text;
+        const here = () => card.isConnected && rec.isConnected && !sheetEl.hidden;
         const res = card.querySelector('#rsRes'), rec = card.querySelector('#rsRec'), mine = card.querySelector('#rsMine'), ai = card.querySelector('#rsAI');
         const next = card.querySelector('#rsNext');
         let blob = null;
@@ -266,15 +269,22 @@
           if (next.disabled || !blob || !redoCurrent(owner)) return;
           ai.disabled = true; res.className = 'redo-res'; res.innerHTML = '<span class="spin"></span>';
           try {
-            const audio = await MIC.payload(blob);
+            const recording = blob, audio = await MIC.payload(recording);
             if (!here() || !redoCurrent(owner)) return;
-            const x = (await api('/api/next/history/resay', { id, i: it.i, audio, request_id: rid('rs') })).result;
-            if (!here() || !redoCurrent(owner)) return;
+            // A queued ungraded attempt must arrive before a score for the same sentence.
+            const reply = await orderedRedo(owner, { id, i: it.i, how: 'say' }, pending => {
+              if (!here() || blob !== recording) return null;
+              if (pending()) throw new Error(zhEn('这句的重练记录尚未同步。请联网后再试。', 'Your practice result needs to sync first. Reconnect and try again.'));
+              return api('/api/next/history/resay', { id, i: it.i, audio, request_id: rid('rs') });
+            });
+            if (!reply || !here() || blob !== recording || !redoCurrent(owner)) return;
+            const x = reply.result;
+            card.querySelector('[data-redo-status]').textContent = zhEn('进度已保存。', 'Saved to your history.');
             note(it.i, !!x.ok);
             res.className = 'redo-res ' + (x.ok ? 'ok' : 'no');
             res.innerHTML = x.ok ? '每个词都说到了' : `AI 听到的：<span lang="en" translate="no">${(x.words || []).map(w => w.ok ? esc(w.w) : `<span class="miss">${esc(w.w)}</span>`).join(' ')}</span><br><span class="tiny muted">灰色的词没听到，可以再说一遍。</span>`;
           } catch (e) { if (here()) { res.className = 'redo-res'; res.textContent = e.message; } }
-          if (here()) ai.disabled = false;
+          finally { if (here()) ai.disabled = false; }
         };
         next.onclick = () => { quiet(); if (!redoCurrent(owner)) return; k++; if (k < items.length) step(); else { closeSheet(); toast(said ? `重说了 ${said} 句` : '这次没有说'); after(); } };
       });
