@@ -1,8 +1,6 @@
 """Two offline tabs, one real localStorage. Synthetic material responses only."""
 import unittest
-from playwright.sync_api import sync_playwright
-from quiet import silent
-from test_learn_queue import SRC, section
+from test_learn_queue import SRC, section, browser_session
 
 SCRIPT = """
 const S={user:{id:7}}, MAT={}, OUTBOX={}, notices=[], posted=[];
@@ -24,10 +22,7 @@ function begin(){window.result=keepOffline('p',false)}
 class OfflineTabs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        pw = cls.enterClassContext(sync_playwright())
-        silent(pw)
-        cls.browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-        cls.addClassCleanup(cls.browser.close)
+        cls.browser = cls.enterClassContext(browser_session())
 
     def setUp(self):
         c = self.browser.new_context(offline=True, service_workers='block')
