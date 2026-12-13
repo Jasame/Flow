@@ -579,3 +579,55 @@ test('one failed snapshot read does not strand the original owner’s queue', as
   assert.equal(e.q.list('u1').length, 1);
   assert.equal(e.q.list('u2').length, 0);
 });
+
+test('voice balances show remaining characters even during a site import pause', () => {
+  const voice = { enabled: true, remaining: 80, limit: 100, import_remaining: 20, import_limit: 20, imports_busy: true };
+  for (const en of [false, true]) {
+    const e = { window: {}, zhEn: (zh, english) => en ? english : zh };
+    vm.runInNewContext(part('81-me', 'function voiceUsageStatus(', 'let usageTurn'), e);
+    const html = e.voiceUsageHTML({ voice });
+    assert.match(html, /80 \/ 100/);
+    assert.match(html, /20 \/ 20/);
+    assert.match(html, en ? /on hold across the site/ : /全站今天暂停/);
+    assert.match(html, en ? /if a local voice is available/ : /有可用语音/);
+    assert.equal(e.voiceUsageStatus({ voice: { ...voice, imports_busy: false } }), '');
+    assert.equal(e.voiceUsageHTML({}), '');
+  }
+});
+
+test('offline expiry invalidates only the matching saved reading round', async () => {
+  for (const change of [{}, { owner: 'u2' }, { pack: 'b' }, { version: 'new' }, { round: 'other' }]) {
+    const e = fixture(), key = 'flow-next-steps-check:u1:a';
+    const meta = { owner: 'u1', pack: 'a', version: 'old', round: 'first' };
+    const saved = { ...meta, marks: [false, null], ...change };
+    e.save(key, saved);
+    e.q.push({ path: '/api/next/check', body: { pack: 'a', check_version: 'old', round_id: 'first' } });
+    e.request = async url => {
+      if (url === '/api/session') return { j: { user: { id: 1, csrf: 'fixture', storage: 'ok', terms: 'ok' } } };
+      throw { status: 409, code: 'check_version_expired' };
+    };
+    assert.equal(await e.q.flush(), 0);
+    assert.deepEqual(structuredClone(e.load(key)), Object.keys(change).length ? saved : { ...meta, expired: true });
+  }
+});
+
+test('a committed answer takes precedence over a different queued choice without blocking later work', async () => {
+  for (const round of ['first', 'newer']) {
+    const e = fixture(), key = 'flow-next-steps-check:u1:a', calls = [];
+    e.save(key, { owner: 'u1', pack: 'a', version: 'v', round, marks: [false, null] });
+    e.q.push({ path: '/api/next/check', body: { pack: 'a', check_version: 'v', round_id: 'first', index: 0, choice: 1 } });
+    e.q.push({ path: '/api/next/relisten', body: { pack: 'a' } });
+    e.request = async url => {
+      if (url === '/api/session') return { j: { user: { id: 1, csrf: 'fixture', storage: 'ok', terms: 'ok' } } };
+      calls.push(url);
+      if (url === '/api/next/check') throw { status: 409, code: 'check_already_answered', firstCorrect: true };
+      return { j: {} };
+    };
+    assert.equal(await e.q.flush(), 1);
+    assert.equal(await e.q.flush(), 0);
+    assert.equal(e.q.list().length, 0);
+    assert.equal(e.load(key).marks[0], round === 'first');
+    assert.deepEqual(calls, ['/api/next/check', '/api/next/relisten']);
+    assert.match(e.notices[0], /首次提交/);
+  }
+});

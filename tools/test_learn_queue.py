@@ -246,11 +246,331 @@ class LearningQueue(unittest.TestCase):
                     self.assertIn('答对了',page.inner_text('.fb'))
                 page.close()
 
+    def reading_page(self, owner='u7', version='v1', offline=False):
+        if not hasattr(self, 'reading_context'):
+            self.reading_context = self.browser.new_context(service_workers='block')
+            self.addCleanup(self.reading_context.close)
+            self.reading_context.route('**/*', lambda r: r.fulfill(content_type='text/html',
+                body='<div class="study-head" data-at="check"></div><div id="pane"></div>')
+                if r.request.url == 'https://quiz.invalid/' else r.abort())
+        page = self.reading_context.new_page()
+        page.set_default_timeout(2500)
+        page.goto('https://quiz.invalid/')
+        # Use the shipped storage helpers so both pages see the same queue, including read failures.
+        source = script[:script.index('const calls =')] + 'const calls=[];' + section(
+            '00-head','  function localKey','  function rid(') + script[script.index('async function api('):]
+        page.add_script_tag(content=source + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
+        page.evaluate("""([who,version,offline])=>{
+          window.S={user:who==='guest'?null:{id:Number(who.slice(1))}};
+          owner=studyOwner=who; denied=false;online=!offline;
+          m.check_version=version;
+          m.questions.push({prompt:'Second prompt',options:['A','B']});
+          m.answers.push({answer:1,evidence:'Private evidence'});
+          api=async(path,body)=>{
+            calls.push(structuredClone({owner,path,body}));
+            if (!online) throw {network:true};
+            return {correct:body.choice===1,answer:1,evidence:'Private evidence'};
+          };
+          start('check');
+        }""", [owner,version,offline])
+        return page
+
+    def interrupted(self, **kwargs):
+        page = self.reading_page(**kwargs)
+        page.click('[data-o="0"]')
+        page.click('#chkGo')
+        self.assertEqual(page.locator('.q').get_attribute('data-q'), '1')
+        body = page.evaluate('calls[0].body')
+        page.close()
+        return body
+
+    def test_resume_reading_without_resubmission(self):
+        first = self.interrupted()
+        p = self.reading_page()
+        self.assertEqual(p.locator('.q').get_attribute('data-q'), '1')
+        self.assertEqual(p.evaluate('calls'), [])
+        p.evaluate('layout()')
+        p.click('[data-o="1"]')
+        p.click('#chkGo')
+        self.assertEqual(p.inner_text('.chk-score b'), '1 / 2')
+        self.assertEqual(p.evaluate('calls.map(x=>x.body.index)'), [1])
+        self.assertEqual(p.evaluate('calls[0].body.round_id'), first['round_id'])
+        p.click('.chk-it[data-k="0"]')
+        self.assertIn('incorrect', p.inner_text('.fb').lower())
+        self.assertNotIn('undefined', p.inner_text('.fb'))
+        self.assertEqual(p.evaluate('calls.length'), 1)
+        p.evaluate("start('check')")
+        self.assertEqual(p.locator('.q').get_attribute('data-q'), '0')
+        p.click('[data-o="1"]')
+        self.assertNotEqual(p.evaluate('calls[1].body.round_id'), first['round_id'])
+
+    def test_short_reading_review_keeps_feedback_below_text(self):
+        self.interrupted()
+        p = self.reading_page()
+        p.add_style_tag(content='\n'.join(css.read_text() for css in sorted(SRC.glob('*.css'))))
+        p.evaluate("""() => {
+          document.documentElement.lang = 'en';
+          document.documentElement.dataset.look = 'big';
+          m.questions.forEach(q => {
+            q.prompt = 'Which place was open for readers who needed a quiet place to study on Saturday morning?';
+            q.options = ['The park near the station was closed while the benches were being repaired.',
+                         'The library was open to students who wanted to borrow books for the weekend.'];
+          });
+          layout();
+        }""")
+        p.click('[data-o="0"]')
+        p.click('#chkGo')
+        for k in (0, 1):
+            p.click(f'.chk-it[data-k="{k}"]')
+            p.set_viewport_size(dict(width=320, height=568))
+            self.assertEqual(p.locator('.chk-res').evaluate('e => getComputedStyle(e).position'), 'sticky')
+            for w, h in [(568, 320), (320, 320), (480, 220)]:
+                p.set_viewport_size(dict(width=w, height=h))
+                self.assertTrue(p.evaluate("""() => {
+                  window.scrollTo(0, 0);
+                  const top = document.querySelector('.chk-res').getBoundingClientRect().top;
+                  return [...document.querySelectorAll('.prompt, .chk-o:not(.gone) .ans')]
+                    .every(el => el.getBoundingClientRect().bottom <= top);
+                }"""), (k, w, h))
+            p.click('#chkGo')
+        self.assertEqual(p.evaluate('calls.map(x=>x.body.index)'), [1])
+
+    def test_reading_resume_is_scoped(self):
+        self.interrupted()
+        for owner,version in [('u8','v1'),('guest','v1'),('u7','v2'),('u7',None),('u7','  ')]:
+            p=self.reading_page(owner,version)
+            self.assertEqual(p.locator('.q').get_attribute('data-q'),'0')
+            self.assertEqual(p.evaluate('calls'),[])
+            if not version or not version.strip():
+                p.click('[data-o="1"]')
+                self.assertEqual(p.evaluate('calls'),[])
+            p.close()
+
+    def test_resume_data_and_corruption(self):
+        body = self.interrupted()
+        p = self.reading_page()
+        key = 'flow-next-steps-check:u7:pack'
+        expected = dict(owner='u7', pack='pack', version='v1', round=body['round_id'], marks=[False,None])
+        self.assertEqual(p.evaluate('key=>JSON.parse(localStorage.getItem(key))', key), expected)
+        for bad in [None, dict(expected, marks=[False,True]), dict(expected, marks=['yes',None]),
+                    dict(expected, marks=[False]), dict(expected, round='invalid!'), dict(expected, pack='other'),
+                    dict(expected, owner='u8'), dict(expected, version='')]:
+            p.evaluate("""([key,item])=>{
+              localStorage.setItem(key,item?JSON.stringify(item):'{'); start('check');
+            }""", [key,bad])
+            self.assertEqual(p.locator('.q').get_attribute('data-q'), '0')
+        self.assertFalse(p.evaluate('calls.length'))
+        p.click('[data-o="1"]')
+        p.click('#chkGo')
+        self.assertNotEqual(p.evaluate('calls[0].body.round_id'), body['round_id'])
+
+    def test_offline_resume_and_guest(self):
+        first = self.interrupted(offline=True)
+        p = self.reading_page(offline=True)
+        self.assertEqual(p.locator('.q').get_attribute('data-q'), '1')
+        self.assertEqual(p.evaluate('calls'), [])
+        p.click('[data-o="1"]')
+        p.click('#chkGo')
+        self.assertEqual(p.inner_text('.chk-score b'), '1 / 2')
+        self.assertEqual(p.evaluate('calls[0].body.round_id'), first['round_id'])
+        self.assertIsNone(p.evaluate("localStorage.getItem('flow-next-steps-check:u7:pack')"))
+        self.interrupted(owner='guest')
+        guest = self.reading_page(owner='guest')
+        self.assertEqual(guest.locator('.q').get_attribute('data-q'), '0')
+
+    def test_unavailable_resume_storage_does_not_block_grading(self):
+        p = self.reading_page()
+        p.evaluate("""() => {
+          Storage.prototype.setItem=()=>{throw Error('quota')};
+          Storage.prototype.getItem=()=>{throw Error('denied')};
+          start('check');
+        }""")
+        for choice in (0,1):
+            p.click(f'[data-o="{choice}"]')
+            p.click('#chkGo')
+        self.assertEqual(p.inner_text('.chk-score b'), '1 / 2')
+
+    def test_resumed_account_switch_and_denied_removal(self):
+        self.interrupted()
+        p = self.reading_page()
+        p.evaluate("localStorage.setItem('flow-snap', JSON.stringify({v:1,owner:'u8'}))")
+        p.click('[data-o="1"]')
+        self.assertFalse(p.evaluate('calls.length'))
+        self.assertIn('Account changed', p.inner_text('.fb'))
+        p.evaluate("""() => {
+          localStorage.removeItem('flow-snap');
+          Storage.prototype.removeItem=()=>{throw Error('denied')};
+        }""")
+        p.click('[data-o="1"]')
+        p.click('#chkGo')
+        self.assertEqual(p.inner_text('.chk-score b'), '1 / 2')
+        p.close()
+        self.assertEqual(self.reading_page().locator('.q').get_attribute('data-q'), '0')
+
+    def test_saved_version_mismatch_guidance(self):
+        p = self.reading_page(offline=True)
+        p.evaluate("OFF.get=()=>({...m,check_version:'v2'})")
+        p.click('[data-o="0"]')
+        self.assertIn('reopen', p.inner_text('.fb'))
+        self.assertTrue(p.locator('[data-o="0"]').is_enabled())
+        self.assertEqual(p.evaluate("[marked,OUTBOX.list('u7').length]"), [0,0])
+        self.assertIsNone(p.evaluate("localStorage.getItem('flow-next-steps-check:u7:pack')"))
+
+    def test_two_resumed_tabs_keep_first_offline_choice(self):
+        for choice in (0, 1):
+            with self.subTest(choice=choice):
+                self.interrupted()
+                a = self.reading_page(offline=True)
+                b = self.reading_page(offline=True)
+                a.click('[data-o="0"]')
+                a.wait_for_selector('#chkGo')
+                b.click(f'[data-o="{choice}"]')
+                self.assertIn('Reopen', b.inner_text('.fb'))
+                self.assertEqual(b.evaluate('calls'), [])
+                self.assertEqual(b.evaluate('marked'), 0)
+                a.click('#chkGo')
+                self.assertIn('first answer synced', a.inner_text('.chk-local'))
+                self.assertEqual(b.evaluate('OUTBOX.list().map(x=>x.body.choice)'), [0])
+                a.evaluate("""() => {
+                  window.S.csrf='fixture';window.DATA={ready:Promise.resolve()};
+                  window.request=async()=>({j:{user:{id:7,csrf:'fixture',storage:'ok',terms:'ok'}}});
+                  window.refreshHome=async()=>{};online=true;
+                  OUTBOX.push({path:'/api/next/relisten',body:{pack:id,understood:1}});
+                }""")
+                self.assertEqual(a.evaluate('OUTBOX.flush()'), 2)
+                self.assertEqual(a.evaluate('calls.map(c=>c.path.split("/").pop())'), ['check','check','relisten'])
+                # The writer must be empty immediately. Other renderer processes
+                # receive the localStorage update asynchronously.
+                self.assertEqual(a.evaluate('OUTBOX.list()'), [])
+                b.wait_for_function('OUTBOX.list().length === 0', timeout=3000)
+                self.assertEqual(b.evaluate('OUTBOX.list()'), [])
+                a.close()
+                b.close()
+
+    def test_late_network_failure_rechecks_progress_and_owner(self):
+        for change in ('answer', 'account', 'pending'):
+            with self.subTest(change=change):
+                first = self.interrupted()
+                a = self.reading_page(offline=True)
+                b = self.reading_page()
+                b.evaluate("""() => {
+                  api=async(path,body)=>{
+                    calls.push({path,body});
+                    await new Promise(resolve=>window.release=resolve);
+                    throw {network:true};
+                  };
+                }""")
+                b.click('[data-o="1"]')
+                b.wait_for_function('!!window.release')
+                if change == 'answer':
+                    a.click('[data-o="0"]')
+                    a.wait_for_selector('#chkGo')
+                elif change == 'account':
+                    a.evaluate("localStorage.setItem('flow-snap',JSON.stringify({v:1,owner:'u8'}))")
+                else:
+                    a.evaluate("body=>OUTBOX.push({path:'/api/next/check',body})",dict(first,index=1,choice=0))
+                b.evaluate('release()')
+                b.wait_for_selector('.fb:not(:empty)')
+                self.assertIn('Reopen', b.inner_text('.fb'))
+                self.assertEqual(b.evaluate('marked'), 0)
+                self.assertEqual(b.evaluate('OUTBOX.list().map(x=>x.body.choice)'), [] if change=='account' else [0])
+                a.evaluate('localStorage.clear()')
+                a.close()
+                b.close()
+
+    def test_only_explicit_expiry_bypasses_stale_material(self):
+        first = self.interrupted()
+        p = self.reading_page()
+        key = 'flow-next-steps-check:u7:pack'
+        original = p.evaluate('key=>localStorage.getItem(key)', key)
+        p.evaluate("""() => {
+          api=async()=>{ throw {status:409,code:'other',message:'conflict'} };
+        }""")
+        p.click('[data-o="1"]')
+        self.assertEqual(p.evaluate('key=>localStorage.getItem(key)', key), original)
+        p.evaluate("""() => {
+          api=async()=>{calls.push('expired');throw {status:409,code:'check_version_expired'}};
+        }""")
+        p.click('[data-o="1"]')
+        self.assertIn('reload', p.inner_text('.fb'))
+        p.click('[data-o="1"]')
+        self.assertEqual(p.evaluate('calls'), ['expired'])
+        self.assertEqual(p.evaluate('marked'), 0)
+        self.assertEqual(p.evaluate('key=>JSON.parse(localStorage.getItem(key)).round',key), first['round_id'])
+        p.close()
+        p = self.reading_page()
+        p.add_script_tag(content="""
+            const materialPath=id=>'/material?id='+id,watchRecent=()=>()=>true;
+            const snapMaterial=(path,m)=>window.saved=m;
+            OFF.watch=()=>()=>true;OFF.has=()=>false;
+            const request=async path=>{calls.push(path);return {j:{...m,check_version:'v2'}}};
+        """ + section('20-study','  async function study(', '    const studyOwner =') + """
+            checkFresh(m);
+          }
+          function checkFresh(fresh){ m.check_version=fresh.check_version;start('check') }
+        """)
+        p.evaluate("study(id,'check',true)")
+        self.assertEqual(p.evaluate('saved.check_version'), 'v2')
+        self.assertEqual(p.evaluate('calls'), ['/material?id=pack'])
+        self.assertEqual(p.locator('.q').get_attribute('data-q'), '0')
+
+    def test_refreshed_offline_copy_reopens_before_first_answer(self):
+        p = self.reading_page()
+        p.add_script_tag(content="""
+          const materialPath=id=>'/material?id='+id, watchRecent=()=>()=>true;
+          const snapMaterial=()=>{}, slot='flow-next-steps-check:u7:pack';
+          const rejected={owner:'u7',pack:id,version:'v1',round:'check-old',expired:true};
+          const fresh={...m,check_version:'v2',sentences:['updated']};
+          let mode, copy;
+          OFF.watch=()=>()=>true;
+          OFF.has=()=>true;
+          OFF.get=()=>copy;
+          OFF.put=(id,item)=>{
+            if(mode==='denied') return false;
+            copy=structuredClone(item);
+            if(mode==='missing') copy=null;
+            if(mode==='wrong-id') copy.id='other';
+            if(mode==='wrong-key') copy.answers[0].answer=0;
+            if(mode==='changed') copy.questions[0].options.reverse();
+            if(mode==='other-round') save(slot,{...rejected,round:'check-other'});
+            if(mode==='new-progress') save(slot,{owner:'u7',pack:id,version:'v2',round:'check-new',marks:[true,null]});
+            if(mode==='switch') owner='u8';
+            return true;
+          };
+          const request=async path=>{
+            calls.push(path);
+            if(!online) throw Error('unexpected offline fetch');
+            return {j:fresh};
+          };
+        """ + section('20-study','  async function study(', '    const studyOwner =') + """
+            return m.check_version;
+          }
+        """)
+        for case in ('denied','missing','wrong-id','wrong-key','changed','other-round','new-progress','switch','saved'):
+            with self.subTest(case=case):
+                record = p.evaluate("""async name=>{
+                  mode=name; owner='u7'; online=true; copy=null; calls.length=0;
+                  save(slot,rejected);
+                  await study(id,'check',true);
+                  return load(slot);
+                }""",case)
+                if case=='saved':
+                    self.assertIsNone(record)
+                    self.assertEqual(p.evaluate("online=false;study(id,'check',true)"), 'v2')
+                    self.assertEqual(p.evaluate('calls'), ['/material?id=pack&offline=1'])
+                elif case=='new-progress':
+                    self.assertEqual(record['marks'], [True,None])
+                else:
+                    self.assertTrue(record['expired'])
+                    self.assertEqual(record['round'], 'check-other' if case=='other-round' else 'check-old')
+
     def test_reading_retake_waits_for_the_offline_answer(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)
-        page.route('**/*', lambda route: route.abort())
-        page.set_content('<div class="study-head" data-at="check"></div><div id="pane"></div>')
+        page.route('**/*', lambda r: r.fulfill(content_type='text/html',
+            body='<div class="study-head" data-at="check"></div><div id="pane"></div>')
+            if r.request.url == 'https://quiz.invalid/' else r.abort())
+        page.goto('https://quiz.invalid/')
         page.add_script_tag(content=script + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
         page.evaluate("""() => {
           denied = false;

@@ -72,7 +72,9 @@ class GuestFit(unittest.TestCase):
             self.assertTrue(p.locator('.intro-listen p').evaluate('e => e.scrollHeight <= e.clientHeight + 1'))
             self.point('close-sample')
             self.point('next')
-            p.touchscreen.tap(*self.point('play'))
+            # The pause label may render before the media request reaches our route handler.
+            with p.expect_response(lambda response: urlsplit(response.url).path == '/audio/us-f/demo.mp4'):
+                p.touchscreen.tap(*self.point('play'))
             paused_label = '暂停' if lang == 'zh' else 'Pause'
             p.wait_for_selector(f'.intro-listen [data-intro=play]:text-is("{paused_label}")')
             self.assertEqual(self.audio, ['/audio/us-f/demo.mp4'])

@@ -24,6 +24,9 @@
 .chk1 .ans.wrong .t{text-decoration:line-through;text-decoration-color:var(--line2)}
 .chk1 .ans.wrong::after{color:var(--muted);padding-left:0}
 .chk-res{position:sticky;bottom:calc(72px + var(--sab));z-index:2;display:grid;gap:8px;padding:14px 16px;border-radius:20px;margin-top:6px;box-shadow:0 8px 28px rgba(0,0,0,.09)}
+/* In short windows sticky feedback can fill the space between the steps and
+   bottom navigation, leaving no scroll position where the answer is readable. */
+@media (max-height:440px){.chk1 .chk-res{position:static}}
 .chk-res:empty{display:none}
 .chk-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0;font-size:calc(17px*var(--tz))}
 .chk-res .evidence{font-size:var(--t-body);line-height:1.55}

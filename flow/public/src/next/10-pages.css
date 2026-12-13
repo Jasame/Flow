@@ -152,6 +152,9 @@
 .seg button{border:0;background:none;border-radius:9px;padding:8px;font-weight:600;font-size:var(--t-body);color:var(--muted)}
 .seg button[aria-selected=true]{background:var(--paper);color:var(--ink);box-shadow:var(--shadow)}
 .toast{position:fixed;left:50%;bottom:calc(90px + var(--sab));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:var(--t-sub);opacity:0;pointer-events:none;transition:.2s;z-index:80;max-width:calc(100% - 32px);text-align:center}
+@media (max-height:360px){
+  .toast{width:max-content;border-radius:16px;line-height:1.3;padding:8px 12px}
+}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 @media (min-width:960px){.toast{bottom:32px}}
 .ai-wait{flex-basis:100%;margin:6px 0 0;color:var(--muted);animation:aiwait .3s ease-out}

@@ -616,7 +616,7 @@
     play(src, from, to, text, onend, fallback, wa) {
       LONG.other();
       NAR.stop(); TTS.stop(); this.stop();
-      const want = this.want = { from, to, text, onend, fallback, title: wa && wa.title, cut: wa && wa.cut, rate: (wa && wa.rate) || TTS.rate };
+      const want = this.want = { from, to, text, onend, fallback, title: wa && wa.title, cut: wa && wa.cut, onMediaError: wa && wa.onMediaError, rate: (wa && wa.rate) || TTS.rate };
       if (wa && wa.url && AUDIO.play(wa.url, wa.from, wa.to, want.rate, () => { if (this.want === want) { this.want = null; if (onend) onend(); } },
         () => { if (this.want === want) this.element(src, from, to, text, onend, fallback, want); }, wa.title, false,
         wa.cut && (() => { if (this.want === want) { this.want = null; wa.cut(); } }))) { want.wa = true; return; }
@@ -708,6 +708,7 @@
     // silent switch to a machine voice); a word has its own two lines, apart from a sentence's (SV.why: once per reason).
     // No browser voice either (WeChat): TTS.browser says how to hear it instead, and nothing is said about a voice.
     const off = navigator.onLine === false;
+    if (w.onMediaError) { w.onMediaError(TTS.ok ? { code: off ? 'offline' : 'net' } : null); return; }
     if (TTS.ok) SV.why(/\/audio\/words\//.test(w.src || '')
       ? { code: off ? 'word_offline' : 'word_net', server: off ? `离线中，这个词的读音还没存到本机，先用${SYS_VOICE()}` : `网络不好，这个词的读音没加载出来，先用${SYS_VOICE()}` }
       : { code: off ? 'offline' : 'net' });
@@ -1253,19 +1254,24 @@
         clearTimeout(late);
         if (this.r !== r || r.tok !== tok) return;  // paused, stopped or moved on while it was being made
       }
-      r.state = 'playing'; r.note = u ? '' : err ? SV.why(err) : SV.off ? SV.why({ code: SV.off }) : ''; MINI.ai(!!u); this.emit();
       const next = () => { if (this.r === r && r.tok === tok) this.after(); };
-      if (u) {
-        this.own(() => CLIP.play(u, 0, 1e6, text, next, null, { url: u, from: 0, to: Infinity, title: '语流 · ' + (r.title || '朗读'), cut: () => { if (this.r === r && r.tok === tok) this.held(); } }));
-        this.claim();
-      } else {
+      // A late media failure still belongs to this sentence, not a separate sound that pauses LONG.
+      const local = reason => {
+        if (this.r !== r || r.tok !== tok) return;
+        r.state = 'playing'; r.note = reason ? SV.why(reason) : SV.off ? SV.why({ code: SV.off }) : '';
+        MINI.ai(false); this.emit();
         // the browser voice could not say it (none here, or iOS dropped it twice): the text waits there, paused, with why
         const failed = () => { clearTimeout(stall); if (this.r !== r || r.tok !== tok) return; this.held(); r.note = `${SYS_VOICE()}没有读出这一句，点「继续」再试一次`; this.emit(); };
         // and if nothing at all comes back from it (never asked: something else spoke or stopped it in between; or no
         // event of any kind, which an iPad did once offline: 语流 07, 2026-11-25), it is not left "playing" there either
         const stall = setTimeout(failed, 4000);
         this.own(() => TTS.browser(text, () => { clearTimeout(stall); next(); }, c => { if (this.r === r && r.onWord) r.onWord(i, c); }, failed, () => clearTimeout(stall)));
-      }
+      };
+      if (u) {
+        r.state = 'playing'; r.note = ''; MINI.ai(true); this.emit();
+        this.own(() => CLIP.play(u, 0, 1e6, text, next, null, { url: u, from: 0, to: Infinity, onMediaError: local, title: '语流 · ' + (r.title || '朗读'), cut: () => { if (this.r === r && r.tok === tok) this.held(); } }));
+        this.claim();
+      } else local(err);
     },
     // one sentence said: again (复读), or the next, after its pause. The pause is the one after the sentence just said
     // (「留时间跟说」 is as long as that sentence), so it is taken before moving on
@@ -1508,7 +1514,7 @@
             user.storage !== 'ok' || user.terms !== 'ok') return 0;
         S.csrf = user.csrf;
       }
-      let sent = 0, rejected = 0;
+      let sent = 0, rejected = 0, duplicates = 0;
       const expired = new Set();
       while (owner === snapOwner() && navigator.onLine !== false) {
         const it = this.list(owner)[0];
@@ -1527,9 +1533,29 @@
         } catch (e) {
           if (it.path === '/api/next/check' && e.status === 409 && e.code === 'check_version_expired') {
             if (owner !== snapOwner()) break;
-            expired.add(it.body.pack);
+            // Match the online expiry path without invalidating a newer round opened in another tab.
+            const { pack, check_version: version, round_id: round } = it.body;
+            const key = 'flow-next-steps-check:' + owner + ':' + pack, saved = load(key);
+            if (version && round && saved && saved.owner === owner && saved.pack === pack &&
+                saved.version === version && saved.round === round) {
+              save(key, { owner, pack, version, round, expired: true });
+            }
+            expired.add(pack);
+          } else if (it.path === '/api/next/check' && e.status === 409 &&
+                     e.code === 'check_already_answered' && it.body.round_id && it.body.check_version) {
+            // The server has a receipt for this exact question. Keep its first score and drain later work.
+            if (owner !== snapOwner()) break;
+            const { pack, check_version: version, round_id: round, index } = it.body;
+            const key = 'flow-next-steps-check:' + owner + ':' + pack, saved = load(key);
+            if (saved && saved.owner === owner && saved.pack === pack && saved.version === version &&
+                saved.round === round && Array.isArray(saved.marks) && typeof saved.marks[index] === 'boolean' &&
+                typeof e.firstCorrect === 'boolean') {
+              saved.marks[index] = e.firstCorrect;
+              save(key, saved);
+            }
+            duplicates++;
           } else {
-            // Never interpret another conflict (e.g. a different choice in this round) as expiry.
+            // Unknown conflicts must remain pending.
             if (![400, 404, 410, 413, 422].includes(e.status)) break;
             rejected++;
           }
@@ -1538,7 +1564,8 @@
       }
       if (owner === snapOwner()) {
         if (sent) refreshHome().catch(() => {});
-        if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Reading questions changed. Old answers were not scored. Refresh the text and try again.'));
+        if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Questions changed. Old answers not scored. Reload to retry.'));
+        else if (duplicates) toast(zhEn('部分题目已在其他页面作答，以首次提交为准。', 'Already answered on another page. Your first submission counts.'));
         else if (rejected) toast(zhEn('有记录已失效，未能同步', 'Some records are no longer valid and could not sync.'));
         else if (sent) toast(`没网时做的 ${sent} 项已同步`);
       }
