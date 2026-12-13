@@ -285,10 +285,15 @@
     return applyHome(await api('/api/next/home' + guestQuery(true, true)));
   }
   function applyHome(home) {
-    const before = S.home ? JSON.stringify(S.home) : '';
+    const before = S.home ? JSON.stringify(S.home) : '', previousOwner = snapOwner();
     S.home = home;
     if (S.home.session) { S.user = S.home.session.user; S.csrf = S.user ? S.user.csrf : ''; setTimeout(askAgeOnce, 400); }
-    if (S.user) guestProgress = {};
+    if (previousOwner !== snapOwner()) S.placed = '';
+    if (S.user) {
+      // Never use a previous visitor's identity, grade or exam to fill an account.
+      guestProgress = {};
+      if (S.guest) { S.guest = null; save('flow-next-guest', null); }
+    }
     roleTabs();
     S.homeFromSnap = false; DATA.ok();
     const changed = before !== JSON.stringify(S.home);

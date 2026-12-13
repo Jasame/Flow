@@ -223,7 +223,7 @@
   // 雅思备考 (2026-12-08, ielts/split.md): its own switch, the same way (next_service.ielts); the IELTS speaking practice there
   // already does not ask it
   function ieltsOn() { return !!(S.home && S.home.session && S.home.session.ielts); }
-  function hasProfile() { return S.user ? !!(S.home && S.home.profile) || !!(S.guest && S.guest.level) : !!(S.guest && S.guest.level); }
+  function hasProfile() { return S.user ? !!(S.home && S.home.profile) : !!(S.guest && S.guest.level); }
   // goal: 今日 also ranks a guest's texts by the main 学习目的 kept on the device (the server only ranks by it, stores nothing)
   function guestQuery(first, goal) {
     if (S.user) return '';

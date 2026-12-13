@@ -32,7 +32,7 @@
   const levelUntested = p => (S.user ? !!(S.home && S.home.level_guess) : !!p && p.level_source === 'guess');
   async function welcome(edit) {
     if (!S.meta || !S.meta.targets) S.meta = await api('/api/next/meta');
-    const M = S.meta, cur = edit ? ((S.home && S.home.profile) || S.guest || {}) : {};
+    const M = S.meta, cur = edit ? ((S.user ? S.home && S.home.profile : S.guest) || {}) : {};
     // 学英语为了什么: more than one may be chosen (the user, 2026-11-26), up to three; the first is the main one (goal)
     const st = { band: ieltsBandOf(cur), goals: (cur.goals && cur.goals.length ? cur.goals : cur.goal ? [cur.goal] : []).slice(0, 3), goal: '', exam: cur.exam || '', date: cur.exam_date || '', target: cur.target || '', level: cur.level || '',
                  minutes: minutesSet(cur) ? cur.minutes : 0, themes: (cur.themes || []).slice(), days: cur.weekly_goal || 0,
@@ -145,13 +145,18 @@
   // the profile saved (this page, or the steps of 新手引导 v2); an error is thrown to the caller
   async function welcomeSave(prof, edit) {
     let made = null;
+    const owner = snapOwner();
     if (S.user) made = (await api('/api/next/profile', prof)).plan_made;
-    S.placed = ''; S.guest = { ...(S.guest || {}), ...prof };
-    // 你现在是…… belongs to the account once signed in: not kept on this device, so it never goes to the next account here
-    // (a guest's stays until it is saved to the account they make)
-    if (S.user) { delete S.guest.identity; delete S.guest.grade; }
-    save('flow-next-guest', S.guest);
-    if (!S.user) guestProgress.profile = { ...prof };
+    if (owner !== snapOwner()) return;
+    S.placed = '';
+    if (!S.user) {
+      guestProgress.profile = { ...prof };
+      S.guest = { ...prof };
+      // Only the in-page handoff carries the learner's identity and grade.
+      const device = { ...prof };
+      delete device.identity; delete device.grade;
+      save('flow-next-guest', device);
+    }
     document.body.classList.remove('onboarding');
     await refreshHome(); S.homeFresh = true;
     if (made) toast(`已为你建好《${made.title}》每天 ${made.daily_new} 个新词`); else if (edit) toast('已保存');
