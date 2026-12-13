@@ -62,3 +62,28 @@ body.onboarding{padding-bottom:var(--sab)}
 @media (min-width:768px){.wg-goals{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* the sign-in sheet's 登录: 「用邮箱验证码登录」 on the left, 「忘记密码？」 on the right */
 .auth .auth-links>:first-child:not(:only-child){margin-right:auto}
+
+/* Keep the two auth choices balanced even in sheets that default to flex tabs. */
+.auth.stack{gap:12px}
+.auth #sheetTitle+p{margin:4px 0 0}
+.auth .seg.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:0}
+.auth .seg.two button{min-height:44px;min-width:0;line-height:1.35;overflow-wrap:anywhere}
+.auth .seg.two button[aria-selected=true]{
+  color:var(--green-ink);background:var(--paper);font-weight:700;
+  box-shadow:inset 0 0 0 1px var(--green-line),0 1px 3px rgba(0,0,0,.08)}
+.auth .join-title{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 8px}
+.auth .join-title #suggestName{
+  min-height:44px;min-width:44px;max-width:100%;padding:4px 8px;border:0;border-radius:var(--r-s);
+  color:var(--green-ink);background:var(--green-soft);font-size:var(--t-sub);font-weight:600;
+  line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+.auth .join-title #suggestName:active{box-shadow:inset 0 0 0 1px var(--green-line)}
+.auth .auth-links .link,.auth .agechip,.auth .btn{min-height:44px}
+.auth .doc-link{display:inline-flex;align-items:center;vertical-align:middle;min-height:44px;max-width:100%;color:var(--green-ink)}
+.auth .storagefs .tickbox{align-self:flex-start;margin:-8px -6px -8px -10px}
+.auth #authErr:empty{min-height:0}
+@media (max-height:440px){
+  .auth.stack{gap:7px}
+  .auth #authForm{gap:10px}
+  .auth #sheetTitle+p{margin-top:2px;line-height:1.4}
+  html[data-channel=beta] .auth.stack::before{padding:5px 10px;line-height:1.4}
+}
