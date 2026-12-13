@@ -431,6 +431,7 @@ flow/tests/test_ielts_speaking.py
 flow/tests/test_ielts_writing.py
 flow/tests/test_inapp_audio.py
 flow/tests/test_lab.py
+flow/tests/test_lab_job_ids.py
 flow/tests/test_lab_jobs_privacy.py
 flow/tests/test_learner.py
 flow/tests/test_learner_round.py
