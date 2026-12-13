@@ -2695,3 +2695,10 @@
   - #846 隔离旧离线队列，修复录音中断、跟读自检和小窗操作（听和说、开局和考试、后台和班级）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49084632496
+
+### b333 · 2026-12-13 16:02
+- main `aa21403`，构建 `6cf8c79`
+- 新合并的 PR（自 b332 起）：
+  - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
+- 自检：BAD_SIGNATURE
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49084867262
