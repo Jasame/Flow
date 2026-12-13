@@ -579,6 +579,9 @@ class LearningQueue(unittest.TestCase):
     def test_stale_renderer_cannot_confirm_an_already_queued_answer(self):
         first = self.interrupted()
         a, b = (self.reading_page(offline=True) for _ in range(2))
+        # Adjacent minute buckets must still agree when the first commit is just before the boundary.
+        a.evaluate('() => { Date.now = () => 119999; }')
+        b.evaluate('() => { Date.now = () => 120001; }')
         # Freeze only B's view of progress and queue until after its submit.
         b.evaluate("""() => {
           const get = Storage.prototype.getItem, keys = [OUTBOX.key(owner),'flow-next-steps-check:u7:pack'];

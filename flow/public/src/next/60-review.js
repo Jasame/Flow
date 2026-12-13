@@ -230,7 +230,7 @@
   // hands. Commit an opaque claim before touching the queue. Never store answers.
   function queueReadingAnswer(owner, body, enqueue) {
     return new Promise((resolve, reject) => {
-      let db, tx, stamp, settled = false;
+      let db, tx, stamp, previous, settled = false;
       const timer = setTimeout(() => {
         if (tx) { try { tx.abort(); } catch (err) { /* already committed */ } }
         finish(null);
@@ -267,7 +267,7 @@
           read.onsuccess = () => {
             if (settled) return;
             const recent = read.result || [];
-            if (recent.includes(stamp)) {
+            if (recent.includes(stamp) || recent.includes(previous)) {
               finish(null, Object.assign(new Error(zhEn('作答进度已变化，请重新打开材料后继续。',
                 'Progress changed. Reopen the article to continue.')), { readingConflict: true }));
               return;
@@ -278,10 +278,17 @@
         } catch (err) { finish(null); }
       }
       async function openQueue() {
-        const key = JSON.stringify([owner, body.pack, body.check_version, body.round_id, body.index]);
-        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+        // Cover the minute boundary without retaining timestamps. An interrupted
+        // reservation cannot strand the round indefinitely. Normal queue checks
+        // still reject an existing answer after these short-lived claims expire.
+        const minute = Math.floor(Date.now() / 60000);
+        const fingerprint = async bucket => {
+          const key = JSON.stringify([bucket, owner, body.pack, body.check_version, body.round_id, body.index]);
+          const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+          return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
+        };
+        [stamp, previous] = await Promise.all([fingerprint(minute), fingerprint(minute - 1)]);
         if (settled) return;
-        stamp = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
         const open = indexedDB.open('flow-reading-queue', 1);
         open.onupgradeneeded = () => open.result.createObjectStore('mutex');
         open.onerror = open.onblocked = () => finish(null);
