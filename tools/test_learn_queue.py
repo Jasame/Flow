@@ -85,12 +85,22 @@ class LearningQueue(unittest.TestCase):
             run("owner=studyOwner='guest'")
         if mode == 'no-key':
             run('delete m.answers')
-        if mode == 'no-version':
+        if mode in ('no-version','offline-legacy','blank-version'):
             run('delete m.check_version; denied=false')
+            if mode != 'offline-legacy':
+                run('online=true')
+            if mode == 'blank-version':
+                run("m.check_version='  '")
+            page.locator(selectors[kind]).tap()
+            self.assertFalse(errors, errors)
+            self.assertEqual(run('state()'), [0, [], [], []])
+            self.assertIn('reload', page.locator('.fb').inner_text())
+            self.assertTrue(page.locator('.fb').is_visible())
+            return
         if mode == 'different-version':
             run("OFF.get=()=>({check_version:'v2'}); denied=false")
         page.locator(selectors[kind]).tap()
-        if mode in ('guest','no-key','no-version','different-version','stale'):
+        if mode in ('guest','no-key','different-version','stale'):
             self.assertFalse(errors, errors)
             self.assertEqual(run('state().map(x=>x.length??x)'), [int(mode=='guest'),int(mode!='stale'),0,0])
             return
@@ -133,6 +143,47 @@ class LearningQueue(unittest.TestCase):
         self.assertFalse(foreign)
         self.assertEqual(retry.count(), 0)
 
+    def test_manual_download_key_after_cache_loss(self):
+        source = script.replace('const MAT = {pack:m}, OFF = {get:()=>m};', 'const MAT = {pack:m};')
+        source += section('06-offline', 'const OFF =', '  function offAudioUrls')
+        source += section('06-offline', '  async function keepOffline', '  function keepTodayOffline')
+        source += """
+          const materialPath=x=>x, offAudioUrls=()=>[], dataGet=async()=>download;
+          const download = {id, sentences:[], ...structuredClone(m)};
+          Object.defineProperty(window,'localStorage',{value:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
+          delete m.answers; denied=false; start('check');
+        """
+        for loss in ('evict', 'unreadable'):
+            for key in ('missing', 'older', 'changed', 'extra', 'same'):
+                with self.subTest(loss=loss, key=key):
+                    page = self.browser.new_page()
+                    self.addCleanup(page.close)
+                    page.route('**/*', lambda route: route.abort())
+                    page.set_content('<div class="study-head" data-at="check"></div><div id="pane"></div>')
+                    page.add_script_tag(content=source)
+                    page.evaluate("""async ([loss,key]) => {
+                      if (key==='missing') delete download.check_version;
+                      if (key==='older') download.check_version='v0';
+                      if (key==='changed') download.questions[0].options.reverse();
+                      if (key==='extra') download.answers.push({answer:0});
+                      if (!await keepOffline(id,true) || !OFF.has(id)) throw Error('download failed');
+                      if (loss==='evict') {
+                        let now=Date.now();
+                        Date.now=()=>++now;
+                        for(let i=0;i<OFF.max;i++) OFF.put('other'+i,{id:'other'+i});
+                      } else store.get=k=>k===OFF.key ? undefined : Map.prototype.get.call(store,k);
+                    }""", [loss,key])
+                    self.assertFalse(page.evaluate('OFF.has(id)'))
+                    self.assertEqual(page.evaluate('!!m.answers'), key=='same')
+                    page.locator(selectors['check']).click()
+                    done, calls, queue, foreign = page.evaluate('state()')
+                    self.assertEqual(done, int(key=='same'))
+                    self.assertEqual(len(calls), 1)
+                    self.assertEqual(calls[0]['body']['check_version'], 'v1')
+                    self.assertEqual(queue, [{'path':'/api/next/check','body':calls[0]['body']}] if key=='same' else [])
+                    self.assertFalse(foreign)
+                    page.close()
+
     def test_reading_retake_waits_for_the_offline_answer(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)
@@ -168,7 +219,7 @@ class LearningQueue(unittest.TestCase):
         for kind in selectors:
             modes = ['queue','online','switch','during','stale']
             if kind == 'check':
-                modes.extend(['guest','no-key','no-version','different-version'])
+                modes.extend(['guest','no-key','no-version','offline-legacy','blank-version','different-version'])
             for mode in modes:
                 with self.subTest(kind=kind, mode=mode):
                     self.scenario(kind, mode)

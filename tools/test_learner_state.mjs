@@ -175,6 +175,9 @@ test('a late import error cannot replace or focus a newer route', async () => {
   assert.equal(e.view.innerHTML, 'me');
 });
 
+const refreshSource = part('06-offline', 'function matchesReadingKey(', 'function offAudioUrls(') +
+  part('20-study', 'function refreshStudyCopy(', 'async function study(');
+
 test('changed question choices cannot inherit the old answer index', async () => {
   const gate = Promise.withResolvers(), writes = [];
   const kept = { check_version: 'v1', questions: [{ options: ['a', 'b'] }], answers: [{ answer: 0 }] };
@@ -183,7 +186,7 @@ test('changed question choices cannot inherit the old answer index', async () =>
     MAT: { a: kept }, snapOwner: () => 'u1', snapMaterial() {}, dataGet: () => gate.promise,
     OFF: { has: () => true, put: (_, m) => writes.push(m) },
   };
-  vm.runInNewContext(part('20-study', 'function refreshStudyCopy(', 'async function study('), e);
+  vm.runInNewContext(refreshSource, e);
   e.refreshStudyCopy('a', 'url', 'u1', kept, fresh);
   assert.equal(fresh.answers, undefined); assert.equal(writes.length, 0);
   gate.resolve({ id: 'a', check_version: 'v2', questions: fresh.questions, answers: [{ answer: 1 }] });
@@ -341,7 +344,7 @@ test('identical visible questions require a matching version for both inherited 
       OFF: { has: () => true, put: (_, m) => writes.push(m.answers) },
       dataGet: async () => ({ id: 'a', questions, check_version: fetched, answers: [{ answer: 0, evidence: 'park' }] }),
     };
-    vm.runInNewContext(part('20-study', 'function refreshStudyCopy(', 'async function study('), e);
+    vm.runInNewContext(refreshSource, e);
     e.refreshStudyCopy('a', 'url', 'u1', kept, fresh);
     await new Promise(setImmediate);
     assert.equal(fresh.answers?.[0].answer ?? null, expected);
