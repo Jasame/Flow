@@ -228,6 +228,43 @@ class Journey(unittest.TestCase):
         expect(self.page.locator('#impF textarea')).to_have_value('')
         self.assertEqual(self.errors, [])
 
+    def test_restored_article_with_landscape_keyboard(self):
+        p = self.page
+        p.set_viewport_size(dict(width=390, height=844))
+        p.add_init_script("""const vv = new EventTarget();
+          Object.defineProperty(window, 'visualViewport', {value: vv});
+          Object.assign(vv, {height:844, offsetTop:0, scale:1});
+          Object.defineProperty(vv,'pageTop',{get:()=>scrollY + vv.offsetTop});
+          window.resizeKeyboard = (height, offsetTop) => {
+            Object.assign(vv,{height,offsetTop});
+            vv.dispatchEvent(new Event('resize'));
+          };""")
+        self.open('import')
+        field = p.locator('#impF textarea')
+        text = 'A sentence. ' * 100
+        field.fill(text)
+        p.reload()
+        expect(field).to_have_value(text)
+        expect(p.locator('#impF .draft-note')).to_be_visible()
+        field.focus()
+        p.evaluate('resizeKeyboard(422,0)')
+        p.wait_for_timeout(400)
+        p.set_viewport_size(dict(width=740, height=390))
+        p.evaluate('resizeKeyboard(218,20)')
+        p.wait_for_timeout(400)
+        x, y, bottom, hit = p.locator('#impF [type=submit]').evaluate("""el=>{
+          const r=el.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+          return [x,y,r.bottom-visualViewport.offsetTop,el.contains(document.elementFromPoint(x,y))];
+        }""")
+        self.assertTrue(hit and bottom <= 218, (x, y, bottom))
+        p.touchscreen.tap(x, y)
+        p.wait_for_timeout(200)
+        self.assertEqual(len(self.pending), 1)
+        req = self.pending.pop()
+        self.assertEqual(req.request.post_data_json['text'], text)
+        req.abort()
+        p.wait_for_timeout(100)
+
     def test_cold_switch(self):
         field = self.cold(8)
         field.fill('own text')

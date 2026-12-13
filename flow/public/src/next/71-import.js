@@ -46,7 +46,7 @@
           <button type="button" id="impUsage" class="link" aria-haspopup="dialog" aria-describedby="impBalance">${zhEn('查看用量', 'View usage')}</button>
         </div>
         <input name="title" type="text" maxlength="80" placeholder="标题（可不填）" aria-label="标题">
-        <textarea name="text" data-draft="import" rows="8" lang="en" aria-label="英文正文" placeholder="粘贴英文正文（200–8000 个字符）"></textarea>
+        <textarea name="text" data-draft="import" data-draft-above rows="8" lang="en" aria-label="英文正文" placeholder="粘贴英文正文（200–8000 个字符）"></textarea>
         <select name="theme" aria-label="话题"><option value="">话题：按内容自动判断</option>${S.meta.themes.map(t => `<option value="${t.id}">话题：${esc(t.label)}</option>`).join('')}</select>
         <div role="alert" class="small" hidden></div>
         <div class="row between"><span class="muted tiny" id="impN">0 字符</span><button type="submit" class="btn primary">保存并开始学</button></div></form>
