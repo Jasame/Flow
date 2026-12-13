@@ -36,6 +36,10 @@ def respond(route):
         return route.fulfill(content_type='application/javascript', body=JS)
     if path == '/next.css':
         return route.fulfill(content_type='text/css', body=CSS)
+    if path == '/api/next/import':
+        return route.fulfill(json=dict(items=[], max=20))
+    if path == '/api/next/meta':
+        return route.fulfill(json=dict(themes=[]))
     if path == '/api/next/material':
         return route.fulfill(json=MATERIAL)
     if path.startswith('/audio/'):
@@ -50,11 +54,17 @@ def respond(route):
 TOGGLE = '.mp-toolbar .mp-compact-toggle'
 MIC = """
 localStorage.setItem('flow-mic-explained', '1');
-window.closedTracks = 0;
-navigator.mediaDevices.getUserMedia = async () => ({getTracks: () => [{stop() {closedTracks++}}]});
+window.closedTracks = window.openedTracks = 0;
+navigator.mediaDevices.getUserMedia = async () => {
+    if (window.fail === 'denied') throw new Error('denied');
+    if (window.fail === 'pending') await new Promise(resolve => window.allow = resolve);
+    openedTracks++;
+    return {getTracks: () => [{stop() {closedTracks++}}]};
+};
 window.MediaRecorder = class {
-    start() {this.state = 'recording'}
-    stop() {this.state = 'inactive'; this.onstop()}
+    constructor() {if (window.fail === 'constructor') throw Error('constructor'); window.lastRecorder = this}
+    start() {if (window.fail === 'start') throw Error('start'); this.state = 'recording'}
+    stop() {if (window.fail === 'stop') throw Error('stop'); this.state = 'inactive'; this.onstop()}
 };
 """
 VISIBILITY = """visible => {
@@ -160,6 +170,82 @@ def browsing(browser):
     p.close()
 
 
+def check_stop(p, stop, w, h):
+    resize(p, w, h)
+    r = stop.bounding_box()
+    print('stop', w, h, r, 'hit', stop.evaluate(HIT))
+    assert stop.get_attribute('aria-label') == '停止录音'
+    assert stop.evaluate(HIT)
+    assert stop.evaluate("""e => {
+        const r=e.getBoundingClientRect(), nav=document.querySelector('.tabs').getBoundingClientRect();
+        return r.top >= document.querySelector('.steps').getBoundingClientRect().bottom - 1 && r.bottom <= nav.top + 1;
+    }""")
+
+
+def tap_stop(p, stop):
+    r = stop.bounding_box()  # no locator auto-scroll
+    p.touchscreen.tap(r['x'] + r['width']/2, r['y'] + r['height']/2)
+    p.wait_for_function("openedTracks === closedTracks && !document.querySelector('.rec.on')")
+
+
+def shadow(browser):
+    p = start(browser)
+    p.click('[data-mode=shadow]')
+    stop = p.locator('[data-r="0"]')
+    stop.click()
+    p.wait_for_selector('[data-r="0"][aria-pressed=true]')
+    return p, stop
+
+
+def turns(browser):
+    p, stop = shadow(browser)
+    check_stop(p, stop, 740, 320)
+    tap_stop(p, stop)
+    p.close()
+    p, stop = shadow(browser)
+    for w, h in [(844, 390), (740, 320), (390, 844)]:
+        check_stop(p, stop, w, h)
+    tap_stop(p, stop)
+    p.close()
+
+
+def leave(browser):
+    p, stop = shadow(browser)
+    p.mouse.wheel(0, 1300)
+    p.wait_for_timeout(260)
+    assert not stop.evaluate(HIT)
+    resize(p, 844, 390)
+    assert not stop.evaluate(HIT)
+    p.evaluate("location.hash='#/import'")
+    p.wait_for_function('closedTracks === 1 && openedTracks === 1')
+    p.close()
+
+
+def failures(browser):
+    p = start(browser)
+    p.click('[data-mode=shadow]')
+    stop = p.locator('[data-r="0"]')
+    for failure in ['denied', 'constructor', 'start', 'error', 'stop', 'pending']:
+        p.evaluate('mode=>window.fail=mode', failure)
+        stop.click()
+        if failure == 'pending':
+            p.wait_for_function('!!window.allow')
+            p.click('[data-mode=listen]')
+            p.evaluate('allow()')
+        if failure == 'error':
+            p.evaluate('lastRecorder.onerror()')
+            assert p.evaluate('openedTracks === closedTracks')
+            p.evaluate('lastRecorder.onstop()')  # several browsers dispatch stop after error
+        if failure == 'stop':
+            stop.click()
+        p.wait_for_timeout(100)
+        assert p.evaluate("openedTracks === closedTracks && !document.querySelector('.rec.on')"), failure
+        assert not errors, errors
+    assert p.evaluate('openedTracks') == 5  # denial never acquired a track
+    print('cleanup OK', p.evaluate('[openedTracks,closedTracks]'))
+    p.close()
+
+
 def modes(browser):
     p = start(browser, record=True)
     p.click('#lsFollow')
@@ -174,10 +260,8 @@ def modes(browser):
     stop = p.locator('[data-r="0"]')
     stop.click()
     p.wait_for_selector('[data-r="0"][aria-pressed=true]')
-    resize(p, 844, 390)
-    print('shadow stop before scroll', stop.bounding_box(), 'hit', stop.evaluate(HIT))
-    stop.evaluate("el=>el.scrollIntoView({block:'center'})")
-    stop.click()
+    check_stop(p, stop, 844, 390)
+    tap_stop(p, stop)
     p.wait_for_function('closedTracks === 2')
     p.evaluate('scrollTo(0,0)')
     p.click('[data-mode=listen]')
@@ -192,7 +276,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         silent(pw)
         browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-        for scenario in (playback, browsing, modes):
+        for scenario in (turns, leave, failures, modes, playback, browsing):
             scenario(browser)
             assert not errors, errors
         browser.close()

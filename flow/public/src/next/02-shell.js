@@ -173,8 +173,8 @@
       raf = 0;
       if (Date.now() < quiet) return;
       el = null;
-      // Retain the switch only while it is visible. Further down, keep the sentence as before.
-      const follow = document.querySelector('#lsFollow[aria-pressed=true]');
+      // Keep a visible recording stop or follow switch reachable. If scrolled away, keep the text.
+      const follow = document.querySelector('.line.sh .rec[aria-pressed=true], #lsFollow[aria-pressed=true]');
       if (follow) {
         const r = follow.getBoundingClientRect();
         if (r.height && follow.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) {
@@ -187,11 +187,16 @@
     }
     function put() {
       if (!el || !el.isConnected) return;
-      const follow = el.id === 'lsFollow';
+      const follow = el.id === 'lsFollow' || el.matches('.line.sh .rec');
       if (follow && el.getAttribute('aria-pressed') !== 'true') return;
       const d = el.getBoundingClientRect().top - (follow ? followTop(el, off) : off);
       if (Math.abs(d) > 2) window.scrollBy(0, d);
     }
+    // Do not let the delayed resize adjustment undo a deliberate scroll during recording.
+    const releaseStop = () => {
+      if (el && el.matches('.line.sh .rec')) { el = null; quiet = 0; }
+    };
+    for (const type of ['wheel', 'touchmove', 'keydown']) window.addEventListener(type, releaseStop, { passive: true });
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(note); }, { passive: true });
     window.addEventListener('resize', () => { quiet = Date.now() + 500; put(); requestAnimationFrame(() => { put(); setTimeout(put, 120); }); });
     // Entering follow mode can fall inside the previous viewport's resize quiet
