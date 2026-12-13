@@ -191,44 +191,90 @@ TARGET = """word => {""" + HIT + """
 
 
 def continuity(pg, pic):
-    pg.evaluate("window.originalWord = document.querySelector('.wordbig')")
+    pg.evaluate("""() => {
+      window.originalWord = document.querySelector('.wordbig');
+      window.rotation = {resize:0, fitted:0, scroll:0};
+      addEventListener('resize', () => rotation.resize++);
+      addEventListener('scroll', () => rotation.scroll++);
+      // fitWords sets the inline font size and minimum height after the last resize.
+      new MutationObserver(() => rotation.fitted = rotation.resize)
+        .observe(originalWord, {attributes:true, attributeFilter:['style']});
+    }""")
+
+    def settle():
+        # Wait for a stable layout, never for the condition being tested
+        # (visibility). A missing reading position must still fail below.
+        pg.evaluate("rotation.last = null")
+        pg.wait_for_function("""() => {
+          const stamp = [rotation.resize, rotation.fitted, rotation.scroll, innerWidth, innerHeight,
+            scrollY, document.documentElement.scrollHeight, originalWord.style.fontSize].join('/');
+          rotation.frames = stamp === rotation.last ? rotation.frames + 1 : 1;
+          rotation.last = stamp;
+          return rotation.frames >= 3 && rotation.resize === rotation.fitted;
+        }""")
+
+    def resize(size):
+        w, h = size
+        if pg.viewport_size != dict(width=w, height=h):
+            before = pg.evaluate('rotation.resize')
+            pg.set_viewport_size(dict(width=w, height=h))
+            pg.wait_for_function("""([n,w,h]) => rotation.resize > n && rotation.resize === rotation.fitted
+                                  && innerWidth === w && innerHeight === h""", arg=[before, w, h])
+        settle()
+
+    def center(word):
+        count, moved = pg.evaluate("""d => {
+          const before = scrollY, count = rotation.scroll;
+          scrollBy(0,d);
+          return [count, before !== scrollY];
+        }""", pg.evaluate(TARGET, word)['delta'])
+        if moved:
+            pg.wait_for_function('n => rotation.scroll > n', arg=count)
+        settle()
+
     failures = []
     changes = [((320, 568), (568, 320)), ((390, 844), (844, 390)), ((360, 720), (720, 720)),
                ((720, 720), (360, 720)), ((512, 540), (780, 540)), ((780, 540), (512, 540))]
     for before, after in changes:
         for word in ('calendar', 'readers'):
-            pg.set_viewport_size(dict(width=before[0], height=before[1]))
-            pg.wait_for_timeout(250)
+            resize(before)
             # Center the word where possible. A short page may already be at the end.
             for _ in range(2):
-                pg.evaluate('d=>scrollBy(0,d)', pg.evaluate(TARGET, word)['delta'])
-                pg.wait_for_timeout(90)
+                center(word)
             start = pg.evaluate(TARGET, word)
             assert start['visible'] and start['same'] and start['buttons'], start
-            pg.set_viewport_size(dict(width=after[0], height=after[1]))
-            pg.wait_for_timeout(280)
+            resize(after)
             end = pg.evaluate(TARGET, word)
             print(pic, before, after, word, round(start['scroll']), round(end['scroll']), round(end['y']),
                   round(end['top']), round(end['bottom']), 'ok' if end['visible'] else 'FAIL', flush=True)
             if not (end['visible'] and end['same'] and end['buttons']):
                 failures.append((pic, before, after, word, end))
 
+    if not pic:
+        # More content below the example changes which line or gap is under
+        # the reading point at the scroll limit, even for the same word.
+        spacer = pg.add_style_tag(content='@media (width:720px){body::after{content:"";display:block;height:90px}}')
+        resize((720, 720))
+        center('readers')
+        center('readers')
+        assert pg.evaluate(TARGET, 'readers')['visible']
+        resize((360, 720))
+        end = pg.evaluate(TARGET, 'readers')
+        assert end['visible'] and end['same'] and end['buttons'], end
+        spacer.evaluate('el => el.remove()')
+
     # A user scrolling back to the top during the pending refit must stay there.
-    pg.set_viewport_size(dict(width=320, height=568))
-    pg.wait_for_timeout(250)
-    pg.evaluate('d => scrollBy(0, d)', pg.evaluate(TARGET, 'readers')['delta'])
-    pg.wait_for_timeout(150)
+    resize((320, 568))
+    center('readers')
     assert pg.evaluate(TARGET, 'readers')['visible']
     pg.evaluate("""() => window.addEventListener('resize', () => {
       window.dispatchEvent(new WheelEvent('wheel', {deltaY: -500}));
       window.scrollTo(0, 0);
     }, {once: true})""")
-    pg.set_viewport_size(dict(width=568, height=320))
-    pg.wait_for_timeout(280)
+    resize((568, 320))
     assert pg.evaluate('scrollY === 0')
     # Grade while reading the example. The next word must not inherit this position.
-    pg.evaluate('d => scrollBy(0, d)', pg.evaluate(TARGET, 'readers')['delta'])
-    pg.wait_for_timeout(150)
+    center('readers')
     assert pg.evaluate(TARGET, 'readers')['visible']
     return failures
 
@@ -245,4 +291,4 @@ if __name__ == '__main__':
             failures.extend(exercise(chrome, 'en', 'both', pic, READING))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES)} layout checks, 24 reading checks, two scroll overrides and six grades passed')
+        print(f'{4 * len(SIZES)} layout checks, 25 reading checks, two scroll overrides and six grades passed')
