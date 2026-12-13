@@ -28,7 +28,8 @@ class ReviewSummary(unittest.TestCase):
           let c, shownMode, undo = null, peek = null;
         """
         script += review[review.index('  async function saveLearningAction'):review.index('  async function reviewView')]
-        script += review[review.index('    const items = first.items.slice()'):review.index('    const pos =')]
+        start = review.index('    const items = first.items.slice()')
+        script += review[start:review.index('    const pos = () =>', start)]
         script += review[review.index('    const reviewOwner = snapOwner()'):review.index('    function easyBar(')]
         script += review[review.index('    async function more()'):review.index('    ask();\n  }', review.index('    async function more()'))]
         script += """

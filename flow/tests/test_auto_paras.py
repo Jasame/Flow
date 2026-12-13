@@ -179,11 +179,13 @@ class PageTests(unittest.TestCase):
     def test_refresh_preserves_selection_and_ignores_stale_results(self):
         src = (SRC / '20-study.js').read_text(encoding='utf-8')
         refresh = src[src.index('  function refreshStudyCopy('):src.index('  async function study(')]
-        js = refresh + """
+        offline = (SRC / '06-offline.js').read_text(encoding='utf-8')
+        matches = offline[offline.index('  function matchesReadingKey('):offline.index('  function offAudioUrls(')]
+        js = matches + refresh + """
           const saves = [], snapOwner = () => 'u1', snapMaterial = (key, m) => saves.push(m.title);
           const OFF = {has: () => true, put: (id, m) => saves.push(m.title)};
-          const kept = {answers: [1], _showOriginal: true}, MAT = {p: kept};
-          const fresh = {title: 'updated', original: ['One.']};
+          const kept = {check_version: 'v1', questions: [{}], answers: [1], _showOriginal: true}, MAT = {p: kept};
+          const fresh = {check_version: 'v1', questions: [{}], title: 'updated', original: ['One.']};
           refreshStudyCopy('p', 'url', 'u1', kept, fresh);
           MAT.p = {title: 'rewritten'};
           refreshStudyCopy('p', 'url', 'u1', kept, {title: 'late'});

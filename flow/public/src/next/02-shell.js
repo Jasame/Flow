@@ -51,6 +51,8 @@
       // A tap or password manager may already have focused a field while
       // the sheet was opening. Never steal Enter or focus a replaced sheet.
       if (!content.isConnected || sheetEl.hidden || sheetCard.contains(document.activeElement)) return;
+      // Sending a code can disable the focused button before this timer fires.
+      if (sheetCard.querySelector('#authForm [data-send]:disabled')) return;
       (f || sheetCard).focus({ preventScroll: true });
     }, 30);
     if (onMount) onMount(sheetCard);
@@ -489,7 +491,8 @@
       const warnIfUnverified = () => {
         const warning = card.querySelector('#guestWarning');
         warning.hidden = !unverified();
-        if (!warning.hidden) warning.textContent = zhEn('上次登录中断，无法确认账号。本页的访客进度不会转入账号。如有草稿，请先关闭窗口，复制留存。', 'Sign-in was interrupted. Guest progress cannot be transferred. Close this window and copy any drafts before signing in.');
+        form.parentElement.classList.toggle('auth-warning', !warning.hidden);
+        if (!warning.hidden) warning.textContent = zhEn('上次登录中断，无法确认账号。本页的访客进度不会转入账号。如有草稿，请只关闭登录框，先另存草稿。请勿刷新或关闭网页。', 'We couldn’t verify your last sign-in. Guest progress won’t transfer. If you have a draft, close only the sign-in dialog and save a copy first. Don’t refresh or close the page.');
       };
       warnIfUnverified();
       // Only carry the identifier between views of this dialog. Never persist
@@ -549,11 +552,18 @@
           form.code.removeAttribute('aria-invalid');
           form.code.dispatchEvent(new Event('input', { bubbles: true }));
         });
-        form.email.addEventListener('input', () => {
+        // Autofill can repeat the current address, including one carried over from another tab.
+        let lastEmail = form.email.value.trim();
+        const emailChanged = () => {
+          const email = form.email.value.trim();
+          if (email === lastEmail) return;
+          lastEmail = email;
           form.code.value = '';
           if (stopCountdown) { stopCountdown(); stopCountdown = null; }
           form.email.removeAttribute('aria-invalid');
-        });
+        };
+        form.email.addEventListener('input', emailChanged);
+        form.email.addEventListener('change', emailChanged);
       }
       if (sendBtn) sendBtn.onclick = async () => {
         if (invalidEmail()) return emailError();
@@ -577,6 +587,11 @@
       };
       const login = async quick => {
         if (quick && (S.user || !form.hidden || !form.isConnected)) return;
+        const v = n => (form.elements[n] ? form.elements[n].value : '');
+        if (tab === 'pw' && !quick) {
+          if (!v('username').trim()) return fieldError(form, err, { field: 'username', message: zhEn('请输入用户名或邮箱') });
+          if (!v('password')) return fieldError(form, err, { field: 'password', message: zhEn('请输入密码') });
+        }
         // If nothing was sent, the same guest may still hand off their work
         // after reconnecting. A lost response after POST remains ambiguous.
         if (navigator.onLine === false) {
@@ -584,7 +599,6 @@
           return;
         }
         err.textContent = '';
-        const v = n => (form.elements[n] ? form.elements[n].value : '');
         // the checks the server would make, said at once and without a round trip
         if (tab === 'reg' && invite && !v('invite').trim()) return fieldError(form, err, { message: '内测版要凭邀请码注册，请填写收到的邀请码', field: 'invite' });
         if (tab === 'reg' && !USERNAME_OK.test(v('username').trim())) return fieldError(form, err, { message: '用户名需 2–40 个字符，不能有空格和 @', field: 'username' });
@@ -658,8 +672,7 @@
           btn.disabled = false;
           if (quick) {
             // A stale list must never retry by itself or submit any password.
-            const picker = card.querySelector('.quick-login');
-            picker.hidden = true; picker.textContent = ''; form.hidden = false;
+            form.clearQuickLogin();
             err.textContent = x.code === 'switch_gone' ? zhEn('本机登录已过期，请重新登录。', 'Saved sign-in expired. Sign in again.') : x.message;
             if (!TOUCH) form.elements.username.focus();
           } else fieldError(form, err, x);
@@ -690,9 +703,9 @@
       ${consentField()}
       <button class="btn primary block" type="submit">${teacher ? '注册老师账号并登录' : '注册并登录'}</button>`;
   }
-  // An older password-reset email links to /#reset=<token>: set the new password here, then sign in with it.
+  // Email and admin-issued reset links use /#reset=<token>: set the new password here, then sign in with it.
   function resetByLink(token) {
-    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">设置新密码</h2><p class="small">链接 30 分钟内有效。设好以后，用新密码登录；其他设备上的登录会退出。</p>
+    openSheet(`<div class="stack"><h2 class="h2" id="sheetTitle">设置新密码</h2><p class="small">邮件中的重设链接有效期为 30 分钟，管理员生成的链接有效期为 24 小时。请使用最新链接。重设后，其他设备会退出登录，请用新密码登录。</p>
       <form id="rlForm" class="stack" novalidate>${pwField('新密码', 'password', 'new-password', '至少 10 位')}<button class="btn primary block" type="submit">保存新密码</button></form>
       <p class="err" id="rlErr" role="alert"></p><button class="btn ghost" data-close type="button">取消</button></div>`, card => {
       bindEyes(card);
@@ -851,7 +864,7 @@
   function clearWide() { [...document.body.classList].filter(c => c.indexOf('wide-') === 0).forEach(c => document.body.classList.remove(c)); }
   async function route(keepScroll, quiet) {
     if (DATA.opening) return;  // boot draws the latest hash after checking the session
-    if (/^#reset=/.test(location.hash)) {  // an older password-reset email
+    if (/^#reset=/.test(location.hash)) {  // email or admin reset link
       const token = decodeURIComponent(location.hash.slice(7)); history.replaceState(null, '', location.pathname + location.search + '#/');
       setTimeout(() => resetByLink(token), 0);
     }

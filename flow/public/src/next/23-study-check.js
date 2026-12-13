@@ -82,13 +82,31 @@
         }
         box.querySelectorAll('.ans').forEach(b => b.onclick = async () => {
           if (got[k] || box.dataset.busy || studyOwner !== snapOwner()) return;
+          if (typeof m.check_version !== 'string' || !m.check_version.trim()) {
+            box.querySelector('.fb').textContent = zhEn('无法确认题目版本，请联网刷新页面后重新作答。',
+              'Cannot verify the question version. Reconnect and reload the page before answering.');
+            return;
+          }
           pending.set(k, box); b.setAttribute('aria-pressed', 'true');
           const j = Number(b.dataset.o);
           box.dataset.busy = '1'; box.querySelectorAll('.ans').forEach(x => x.disabled = true);
           try {
             const body = { pack: id, index: k, choice: j, round_id: roundId, check_version: m.check_version };
+            // Keep a second attempt behind the first answer during a reconnect.
+            const pendingAnswer = () => OUTBOX.list(studyOwner).some(it => it.path === '/api/next/check' &&
+              it.body.pack === id && it.body.index === k && it.body.check_version === m.check_version);
+            if (navigator.onLine !== false && pendingAnswer()) {
+              await OUTBOX.flush();
+              if (studyOwner !== snapOwner()) return;
+              if (pendingAnswer()) throw new Error(zhEn('上次作答还没同步，请稍后重试。', 'Your previous answer is still pending. Try again shortly.'));
+            }
             const a = m.answers && m.answers[k];
-            const saved = await saveLearningAction(studyOwner, '/api/next/check', body, box.querySelector('.fb'), !!a);
+            // A manual offline download can attach answers after the question opened.
+            const copy = a && OFF.get(id);
+            const canGrade = !!a && Array.isArray(m.answers) && m.answers.length === n &&
+              (!copy || copy.check_version === m.check_version) &&
+              (!MAT[id] || MAT[id].check_version === m.check_version);
+            const saved = await saveLearningAction(studyOwner, '/api/next/check', body, box.querySelector('.fb'), canGrade);
             if (!saved || studyOwner !== snapOwner()) return;
             const r = saved.local ? { correct: j === a.answer, answer: a.answer, evidence: a.evidence } : saved.reply;
             got[k] = { pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence };

@@ -76,6 +76,7 @@ class ExamReadingTests(unittest.TestCase):
         reading = [(r['answer'] + 1) % 4 for r in key['reading']]
         with patch.object(vs, 'word_audio', lambda w: None):
             r, _ = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': {'vocab': vocab, 'reading': reading}, 'seconds': 60})
+        self.assertEqual(r['mistakes'], {'attempted_wrong': 2 + len(reading), 'logged': 2 + len(reading)})
         words = [c for c in self.cards() if c['norm'].startswith('xq:cet4:word:')]
         self.assertEqual([c['text'] for c in words], [v['word'] for v in key['vocab'][:2]])  # the blank last word is not one
         for c in words:
@@ -87,6 +88,36 @@ class ExamReadingTests(unittest.TestCase):
         g, _ = ex.paper(self.c, None, 'cet4')
         ex.submit(self.c, None, {'paper': g['paper'], 'answers': {'vocab': [9] * 30}, 'seconds': 60})
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM next_skill_events').fetchone()[0], len(key['reading']))
+
+    def test_elapsed_time_distinguishes_zero_from_out_of_range(self):
+        for seconds, valid in ((0, True), (901, True), (21600, True), (21601, False), (-1, False), (True, False), (None, False)):
+            with self.subTest(seconds=seconds), patch.object(vs, 'word_audio', return_value=None):
+                p, _ = ex.paper(self.c, None, 'cet4')
+                r, status = ex.submit(self.c, None, {'paper': p['paper'], 'seconds': seconds})
+                self.assertEqual(status, 200)
+                self.assertEqual((r['seconds'], r['seconds_valid']), (seconds if valid else 0, valid))
+                self.assertFalse(r['saved'])
+
+    def test_disabled_after_start_grades_original_but_skips_card(self):
+        import quality_service
+        p, _ = ex.paper(self.c, 1, 'cet4')
+        key = json.loads(self.c.execute('SELECT content FROM next_exam_papers WHERE id=?', (p['paper'],)).fetchone()['content'])
+        first = key['reading'][0]
+        pack = json.loads(nx._pack_row(self.c, 1, first['pack'])['content'])
+        self.c.execute("INSERT INTO material_reviews(pack,content_hash,status) VALUES(?,?,'disabled')",
+                       (first['pack'], quality_service.digest(pack)))
+        g = key['grammar'][0]['id']
+        answer = self.c.execute('SELECT answer FROM questions WHERE id=?', (g,)).fetchone()['answer']
+        answers = {'grammar': [(answer + 1) % 4], 'reading': [(first['answer'] + 1) % 4]}
+        with patch.object(vs, 'word_audio', return_value=None):
+            r, status = ex.submit(self.c, 1, {'paper': p['paper'], 'answers': answers, 'seconds': 21601})
+        self.assertEqual(status, 200)
+        self.assertFalse(r['seconds_valid'])
+        self.assertEqual(r['mistakes'], {'attempted_wrong': 2, 'logged': 1})
+        self.assertEqual([card['norm'] for card in self.cards()], [f'gq:{g}'])
+        self.assertFalse(r['reading'][0]['correct'])
+        self.assertEqual(r['reading'][0]['answer'], first['answer'])
+        self.assertEqual([e['score'] for e in self.events() if e['skill'] == 'reading'], [0.0])
 
     def test_review_says_where_a_card_came_from(self):
         self.assertIn("src = ex.exam ? '考试练习' :", (SRC / '60-review.js').read_text(encoding='utf-8'))

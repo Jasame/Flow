@@ -1893,15 +1893,18 @@ def check(c, uid, data):
     p = json.loads(row['content'])
     i, choice = data.get('index'), data.get('choice')
     qs = p.get('questions', [])
-    if type(i) is not int or not 0 <= i < len(qs) or type(choice) is not int or not 0 <= choice < len(qs[i]['options']):
-        return {'error': '题目或选项不正确'}, 400
-    version = _check_version(qs)
-    if data.get('check_version', version) != version:
-        return {'error': '材料题目已更新，请刷新后重试'}, 409
     # Older offline queues have no round id. Treat them as one round per question set.
     round_id = data.get('round_id', '')
     if not isinstance(round_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{0,80}', round_id):
         return {'error': '练习编号不正确'}, 400
+    # Named rounds have always been issued with a version. Inferring today's version
+    # on a retry would give an old answer a second receipt after the questions change.
+    version = _check_version(qs)
+    if data.get('check_version', None if round_id else version) != version:
+        return {'error': ui_lang.L('材料题目已更新，请刷新后重练。', 'Reading questions changed. Refresh the text and try again.'),
+                'code': 'check_version_expired'}, 409
+    if type(i) is not int or not 0 <= i < len(qs) or type(choice) is not int or not 0 <= choice < len(qs[i]['options']):
+        return {'error': '题目或选项不正确'}, 400
     q = qs[i]
     correct = choice == q['answer']
     result = {'correct': correct, 'answer': q['answer'], 'evidence': q.get('evidence', '')}

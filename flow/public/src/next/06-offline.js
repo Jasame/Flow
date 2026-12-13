@@ -38,6 +38,13 @@
       } catch (e) { /* storage blocked */ }
     },
   };
+  // An open article in MAT can outlive its offline copy. Verify the key before attaching it.
+  function matchesReadingKey(current, copy) {
+    return typeof current.check_version === 'string' && !!current.check_version.trim() &&
+      current.check_version === copy.check_version && Array.isArray(current.questions) &&
+      Array.isArray(copy.answers) && copy.answers.length === current.questions.length &&
+      JSON.stringify(current.questions) === JSON.stringify(copy.questions);
+  }
   function offAudioUrls(id, m) {
     const vs = (m && m.audio && m.audio.voices) || [];
     if (!vs.length) return [];
@@ -168,7 +175,8 @@
         if (!quiet) toast('保存失败，请检查本机存储空间和权限');
         return false;
       }
-      if (MAT[id] && !MAT[id].answers) MAT[id].answers = m.answers;
+      const current = MAT[id];
+      if (current && !current.answers && matchesReadingKey(current, m)) current.answers = m.answers;
       const urls = offAudioUrls(id, m);
       try {
         const sw = navigator.serviceWorker && navigator.serviceWorker.controller;

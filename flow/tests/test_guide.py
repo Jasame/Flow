@@ -50,6 +50,22 @@ class GuideContentTests(unittest.TestCase):
         for ch in self.g['chapters']:
             self.assertGreater(len(ch['text']), 120, ch['id'])
 
+    def test_guest_handoff_and_voice_limits_are_explained(self):
+        chapters = {ch['id']: ch['text'] for ch in self.g['chapters']}
+        for key, phrase in (('start', '本机账号快速登录'), ('start', '刷新或关闭后需重测'),
+                            ('faq', '访客草稿'), ('faq', '刷新或关闭网页后无法恢复'),
+                            ('me', '未能全部清除'), ('me', '北京时间 00:00'),
+                            ('me', '导入朗读也计入个人总量'), ('study', '显示播放栏'),
+                            ('study', '本次跟读')):
+            with self.subTest(chapter=key, phrase=phrase):
+                self.assertIn(phrase, chapters[key])
+        self.assertNotIn('目前 1 万个字母左右', self.text)
+
+    def test_guest_grammar_check_explains_when_to_sign_in(self):
+        prompt = '想把结果记入知识图谱和能力雷达，请先登录再测'
+        self.assertIn(prompt, (SRC / '41-placement.js').read_text(encoding='utf-8'))
+        self.assertIn("'" + prompt + "': 'Sign in before", (SRC / '01-en-grammar.js').read_text(encoding='utf-8'))
+
     def test_every_page_of_the_site_is_explained_in_the_guide(self):
         linked = {l[2:].split('/')[0] for l in self.links}
         missing = routes() - DYNAMIC - linked

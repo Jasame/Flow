@@ -40,6 +40,7 @@
     const clear = () => {
       if (lookup) lookup.abort();
       lookup = null;
+      sheetCard.classList.remove('quick-ready');
       panel.onkeydown = null;
       panel.hidden = true;
       panel.textContent = '';
@@ -57,11 +58,11 @@
       catch (e) { return; }  // password and email stay available
       if (current()) showQuickAccounts(panel, form, err, submit, list, current);
     };
+    form.clearQuickLogin = clear;
     form.disposeQuickLogin = () => {
+      clear();
       window.removeEventListener('offline', clear);
       window.removeEventListener('online', refresh);
-      if (lookup) lookup.abort();
-      lookup = null;
     };
     window.addEventListener('offline', clear);
     window.addEventListener('online', refresh);
@@ -110,6 +111,7 @@
       e.preventDefault(); e.stopPropagation(); expand(false); trigger.focus();
     };
     panel.hidden = false;
+    sheetCard.classList.add('quick-ready');
   }
   // signedOut: after 退出登录, the accounts still remembered, to pick one or none
   async function switchSheet(signedOut) {

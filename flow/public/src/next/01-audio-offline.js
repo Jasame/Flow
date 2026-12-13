@@ -1451,22 +1451,31 @@
         S.csrf = user.csrf;
       }
       let sent = 0, rejected = 0;
+      const expired = new Set();
       while (owner === snapOwner() && navigator.onLine !== false) {
         const it = this.list(owner)[0];
         if (!it) break;
         try {
           await api(it.path, it.body);
-          sent++;
+          // Older clients queued a redundant step notice even for expired quizzes.
+          if (!(it.path === '/api/next/progress' && it.body.step === 'check' && expired.has(it.body.pack))) sent++;
         } catch (e) {
-          // Only discard a definitively invalid/deleted record. A session, rate or server failure can recover.
-          if (![400, 404, 410, 413, 422].includes(e.status)) break;
-          rejected++;
+          if (it.path === '/api/next/check' && e.status === 409 && e.code === 'check_version_expired') {
+            if (owner !== snapOwner()) break;
+            expired.add(it.body.pack);
+          } else {
+            // Never interpret another conflict (e.g. a different choice in this round) as expiry.
+            if (![400, 404, 410, 413, 422].includes(e.status)) break;
+            rejected++;
+          }
         }
         if (!this.unpush(it, owner)) break;  // storage full, or undone while in flight
       }
       if (owner === snapOwner()) {
-        if (sent) { toast(`没网时做的 ${sent} 项已同步`); refreshHome().catch(() => {}); }
-        if (rejected) toast(zhEn('有记录已失效，未能同步', 'Some records are no longer valid and could not sync.'));
+        if (sent) refreshHome().catch(() => {});
+        if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Reading questions changed. Old answers were not scored. Refresh the text and try again.'));
+        else if (rejected) toast(zhEn('有记录已失效，未能同步', 'Some records are no longer valid and could not sync.'));
+        else if (sent) toast(`没网时做的 ${sent} 项已同步`);
       }
       return sent;
     },

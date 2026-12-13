@@ -207,7 +207,10 @@ def submit(c, uid, data):
         return {'error': '这份练习已经交过或已过期，重新开始一份吧'}, 404
     exam, content = row['exam'], json.loads(row['content'])
     answers = data.get('answers') if isinstance(data.get('answers'), dict) else {}
-    seconds = data.get('seconds') if type(data.get('seconds')) is int and 0 <= data.get('seconds') <= 6 * 3600 else 0
+    seconds = data.get('seconds')
+    seconds_valid = type(seconds) is int and 0 <= seconds <= 6 * 3600
+    if not seconds_valid:
+        seconds = 0  # Preserve the stored integer, but distinguish it from a genuine zero on the result page.
     def get(key, i):
         xs = answers.get(key)
         return xs[i] if isinstance(xs, list) and i < len(xs) else None
@@ -233,11 +236,18 @@ def submit(c, uid, data):
              for k, t, xs in (('vocab', '词汇', vocab), ('grammar', '语法', grammar), ('reading', '阅读', reading)) if xs]
     score, total = sum(p['right'] for p in parts), sum(p['of'] for p in parts)
     c.execute('DELETE FROM next_exam_papers WHERE id=?', (pid,))
+    # Count answered misses, including cards already in the log that were scheduled again.
+    mistakes = {'attempted_wrong': 0, 'logged': 0}
     if uid:
         now = time.time()
         c.execute('INSERT INTO next_exam_results(user_id,exam,paper,score,total,parts,seconds,created) VALUES(?,?,?,?,?,?,?,?)',
                   (uid, exam, pid, score, total, json.dumps(parts, ensure_ascii=False), seconds, now))
         ev, sk = __import__('event_service'), __import__('skills_service')
+        def log_miss(*args, **kwargs):
+            mistakes['attempted_wrong'] += 1
+            if sk.add_mistake(c, uid, 'question', *args, **kwargs, commit=False) is not None:
+                mistakes['logged'] += 1
+
         day = int(now // 86400)
         for g in grammar:
             if g['choice'] is None:
@@ -245,27 +255,32 @@ def submit(c, uid, data):
             ev.record(c, uid, g['node'], f"next-exam:{g['id']}:{day}", 'choice', str(g['id']), 'exam:' + exam, int(g['correct']), 0, 'rule', {'choice': g['choice'], 'from': 'exam'})
             GB.schedule(c, uid, g['node'], g['correct'], now)
             if not g['correct']:
-                sk.add_mistake(c, uid, 'question', g['prompt'], f"gq:{g['id']}", '', '', 'grammar', node=g['node'],
-                               extra={'options': g['options'], 'answer': g['answer'], 'evidence': g['explanation']}, commit=False)
+                log_miss(g['prompt'], f"gq:{g['id']}", '', '', 'grammar', node=g['node'],
+                         extra={'options': g['options'], 'answer': g['answer'], 'evidence': g['explanation']})
         seen = {}
         for r, pick in zip(reading, picked):
             k = seen[r['pack']] = seen.get(r['pack'], -1) + 1  # the passage's questions in order, its first READING_Q
-            row = nx._pack_row(c, uid, r['pack']) if not r['correct'] and pick is not None else None
+            if r['correct'] or pick is None:
+                continue
+            row = nx._pack_row(c, uid, r['pack'])
             qs = json.loads(row['content']).get('questions') or [] if row else []
             if k < len(qs):  # the card of a missed question in 学一篇 (nx.check), its passage with it
                 q = qs[k]
-                sk.add_mistake(c, uid, 'question', q['prompt'], f"q:{r['pack']}:{k}", q.get('evidence', ''), '', 'reading', pack=r['pack'],
-                               extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'exam': exam}, commit=False)
+                log_miss(q['prompt'], f"q:{r['pack']}:{k}", q.get('evidence', ''), '', 'reading', pack=r['pack'],
+                         extra={'options': q['options'], 'answer': q['answer'], 'evidence': q.get('evidence', ''), 'exam': exam})
+            else:
+                mistakes['attempted_wrong'] += 1  # e.g. the passage was disabled after the paper was issued
         # the reading counts as reading (radar, 建议换水平), and a missed word comes back: its meaning picked again
         __import__('exam_sprint').reading_evidence(c, uid, exam, [(pick is not None, r['correct']) for r, pick in zip(reading, picked)])
         for i, v in enumerate(content['vocab']):
             pick = _choice(get('vocab', i), 4)
             if pick is not None and pick != v['answer']:
-                sk.add_mistake(c, uid, 'question', v['word'], f"xq:{exam}:word:{v['word'].lower()}", v['options'][v['answer']], '', 'vocabulary',
-                               extra={'options': v['options'], 'answer': v['answer'], 'evidence': '', 'exam': exam}, commit=False)
+                log_miss(v['word'], f"xq:{exam}:word:{v['word'].lower()}", v['options'][v['answer']], '', 'vocabulary',
+                         extra={'options': v['options'], 'answer': v['answer'], 'evidence': '', 'exam': exam})
     c.commit()
     titles = {k: v['title'] for k, v in nx.nodes_meta(c).items()}
     return {'exam': exam, 'title': EXAMS[exam]['title'], 'score': score, 'total': total, 'pct': round(100 * score / total) if total else 0,
+            'seconds_valid': seconds_valid, 'mistakes': mistakes if uid else None,
             'seconds': seconds, 'minutes': content.get('minutes') or EXAMS[exam]['minutes'], 'parts': parts, 'saved': bool(uid),
             'vocab': vocab, 'grammar': [{'id': g['id'], 'correct': g['correct'], 'answer': g['answer'], 'explanation': g['explanation'],
                                          'node': g['node'], 'node_title': titles.get(g['node'], '')} for g in grammar],

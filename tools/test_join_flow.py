@@ -56,11 +56,16 @@ def check(browser, assets, lang, case, mail):
             return route.fulfill(json=data[path]) if path in data else route.abort()
         if req.method == 'POST' and path == '/api/next/opentime':
             return route.fulfill(json={'ok': True})
+        if req.method == 'POST' and path == '/api/auth/code' and case.startswith('refill-'):
+            posts.append((path, req.post_data_json))
+            return route.fulfill(json={'ok': True})
         if req.method == 'POST' and path == '/api/auth/code' and case.startswith('late-'):
             pending.append(route)
             return
         if req.method == 'POST' and path in ('/api/login', '/api/register', '/api/auth/reset'):
             posts.append((path, req.post_data_json))
+            if case == 'interrupted':
+                return route.abort('connectionreset')
             return route.fulfill(status=400, json={'error': 'Synthetic refusal'})
         errors.append(req.method + ' ' + path)
         return route.abort()
@@ -84,8 +89,22 @@ def check(browser, assets, lang, case, mail):
         assert not posts, 'validation bypassed'
 
     try:
-        page.goto('https://flow.invalid/#/me')
-        page.click('#lg')
+        if case == 'reset-link':
+            page.goto('https://flow.invalid/#reset=synthetic')
+            page.wait_for_selector('#rlForm')
+            detail = page.locator('#rlForm').locator('..').inner_text()
+            terms = ('30 分钟', '24 小时', '管理员', '邮件') if lang == 'zh' else (
+                '30 minutes', '24 hours', 'admin', 'email')
+            assert all(term in detail.lower() for term in terms), detail
+            assert not errors and not posts
+            return
+        if case == 'interrupted':
+            page.goto('https://flow.invalid/#/write')
+            page.fill('#wrIn', 'Synthetic guest draft')
+            page.click('#wrGo')
+        else:
+            page.goto('https://flow.invalid/#/me')
+            page.click('#lg')
         user.wait_for()
         assert page.locator('html').get_attribute('lang').split('-')[0] == lang
         page.evaluate("""() => {
@@ -94,7 +113,76 @@ def check(browser, assets, lang, case, mail):
         }""")
         if not mail:
             assert not page.locator('.auth [data-tab=code], .auth [data-tab=reset]').count()
-        if case.startswith('late-'):
+        if case == 'interrupted':
+            warning = page.locator('#guestWarning')
+            assert not warning.is_visible()
+            user.fill(USER)
+            password.fill(PASSWORD)
+            page.click(SUBMIT)
+            warning.wait_for()
+            detail = warning.inner_text().lower()
+            terms = ('只关闭登录框', '另存草稿', '刷新', '关闭网页') if lang == 'zh' else (
+                'only the sign-in dialog', 'save a copy', 'refresh', 'close the page')
+            assert all(term in detail for term in terms), detail
+            page.click('.auth [data-close]')
+            assert page.input_value('#wrIn') == 'Synthetic guest draft'
+            assert len(posts) == 1 and posts[0][0] == '/api/login'
+        elif case == 'password-fields':
+            def missing(field, zh, en):
+                assert not posts, 'incomplete sign-in sent'
+                assert field.evaluate('el => el === document.activeElement')
+                assert field.get_attribute('aria-invalid') == 'true'
+                assert page.inner_text('#authErr') == (en if lang == 'en' else zh)
+
+            user.fill(USER)
+            user.press('Enter')
+            page.wait_for_selector('#authErr:not(:empty)')
+            missing(password, '请输入密码', 'Enter your password')
+            user.fill('   ')
+            password.fill(PASSWORD)
+            page.click(SUBMIT)
+            missing(user, '请输入用户名或邮箱', 'Enter your username or email')
+            user.fill(' ' + USER + ' ')
+            with page.expect_response('**/api/login'):
+                password.press('Enter')
+            assert len(posts) == 1 and posts[0][0] == '/api/login'
+            assert posts[0][1]['username'] == USER and posts[0][1]['password'] == PASSWORD
+        elif case.startswith('refill-'):
+            # The initial email can come from the password tab, without an input event.
+            user.fill(EMAIL)
+            tab(page, case.split('-')[1])
+            assert email.input_value() == EMAIL
+            send = page.locator(FORM + '[data-send]')
+            send.click()
+            page.wait_for_function("document.activeElement === document.querySelector('#authForm [name=code]')")
+            code.fill('012345')
+            email.fill(EMAIL)
+            assert code.input_value() == '012345' and send.is_disabled(), 'same email reset code or countdown'
+            email.fill('other@example.invalid')
+            assert not code.input_value() and send.is_enabled(), 'new email retained code or countdown'
+            email.fill(EMAIL)
+            assert not code.input_value() and send.is_enabled(), 'old code restored'
+            assert len(posts) == 1 and posts[0][0] == '/api/auth/code' and posts[0][1]['email'] == EMAIL
+            assert page.evaluate('window.submits') == 0
+        elif case == 'late-initial':
+            # Refill and send in the first frame, before the sheet's delayed initial focus.
+            user.fill(EMAIL)
+            with page.expect_request('**/api/auth/code'):
+                page.evaluate("""() => {
+                    const watch = new MutationObserver(() => {
+                        const send = document.querySelector('#authForm [data-send]');
+                        if (!send) return;
+                        watch.disconnect();
+                        send.focus(); send.click();
+                    });
+                    watch.observe(document.body, {childList: true, subtree: true});
+                    document.querySelector('.auth [data-tab="reset"]').click();
+                }""")
+            page.wait_for_timeout(80)
+            assert len(pending) == 1
+            pending.pop().fulfill(json={'ok': True})
+            page.wait_for_function("document.activeElement === document.querySelector('#authForm [name=code]')")
+        elif case.startswith('late-'):
             tab(page, 'reg')
             send = page.locator(FORM + '[data-send]')
             email.fill('invalid')
@@ -255,9 +343,10 @@ def main():
             '--disable-background-networking', '--disable-sync', '--host-resolver-rules=MAP * ~NOTFOUND'])
         for lang in ('zh', 'en'):
             for mail in (True, False):
-                cases = ('identity', 'close', 'suggest', 'validation')
+                cases = ('interrupted', 'reset-link', 'password-fields', 'identity', 'close', 'suggest', 'validation')
                 if mail:
-                    cases += ('carry-code', 'carry-reg', 'carry-reset', 'code', 'reg', 'reset', 'late-success', 'late-error')
+                    cases += ('refill-code', 'refill-reg', 'refill-reset')
+                    cases += ('carry-code', 'carry-reg', 'carry-reset', 'code', 'reg', 'reset', 'late-initial', 'late-success', 'late-error')
                 for case in cases:
                     total += 1
                     label = (lang, 'mail' if mail else 'no-mail', case)

@@ -119,6 +119,7 @@
     '验证码已发送，请查看邮箱': 'Code sent. Check your email',
     '内测版要凭邀请码注册，请填写收到的邀请码': 'The beta needs an invite code to sign up. Enter the code you received',
     '用户名需 2–40 个字符，不能有空格和 @': 'Usernames are 2–40 characters, with no spaces or @',
+    '请输入用户名或邮箱': 'Enter your username or email',
     '密码至少 10 位': 'Passwords are at least 10 characters', '请输入邮件里的 6 位验证码': 'Enter the 6-digit code from the email',
     '密码已重设，已经登录': "Password reset. You're signed in",
     '老师账号注册好了，欢迎你': 'Teacher account ready. Welcome', '老师账号注册好了，欢迎你，{x}': 'Teacher account ready. Welcome, {1}',
@@ -148,7 +149,7 @@
     '注册后可以在「我的」里绑定邮箱，忘记密码时用它找回。': 'After signing up, add an email in Me so you can reset a forgotten password.',
     '注册并登录': 'Sign up', '注册老师账号并登录': 'Create teacher account',
     '设置新密码': 'Set a new password', '保存新密码': 'Save new password',
-    '链接 30 分钟内有效。设好以后，用新密码登录；其他设备上的登录会退出。': "This link works for 30 minutes. Then sign in with the new password; you'll be signed out on other devices.",
+    '邮件中的重设链接有效期为 30 分钟，管理员生成的链接有效期为 24 小时。请使用最新链接。重设后，其他设备会退出登录，请用新密码登录。': "Email reset links expire after 30 minutes. Links from an admin expire after 24 hours. Use the latest link. Resetting your password signs you out on other devices. Sign in with your new password.",
     '密码已重设': 'Password reset', '密码已重设，请用新密码登录。': 'Password reset. Sign in with your new password.',
     '{n} 秒后可重发': 'Resend in {1}s', '重新发送': 'Resend',
     // 02-shell.js: the error page
