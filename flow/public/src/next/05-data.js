@@ -69,6 +69,17 @@
     if (h.session && h.session.user) delete h.session.user.csrf;
     snapPut(s => { s.home = h; s.at = Date.now(); });
   }
+  // The recent-material slot can change independently of the offline download.
+  function watchRecent(path) {
+    const owner = snapOwner(), before = snapGet();
+    const value = s => JSON.stringify(s && s.mats ? s.mats[path] : undefined);
+    const entry = value(before);
+    return () => {
+      const current = snapGet();
+      return owner === snapOwner() && (!before || (before.owner === owner && !!current)) &&
+        (!current || current.owner === owner) && value(current) === entry;
+    };
+  }
   function snapMaterial(path, m) {
     snapPut(s => {
       s.mats[path] = { at: Date.now(), m };

@@ -62,6 +62,72 @@ class OfflineTabs(unittest.TestCase):
         self.a.wait_for_selector('#keepOff:not(:disabled)')
         self.unchanged(before)
 
+    def test_late_cold_snapshot(self):
+        self.a.evaluate("void study('p')")
+        self.b.evaluate("void study('p');refresh({...pack('v2'),answers:undefined})")
+        before = self.b.evaluate("localStorage['flow-snap']")
+        self.assertEqual(self.b.evaluate("snapMaterialGet(materialPath('p')).check_version"), 'v2')
+        self.a.evaluate("refresh({...pack('v1'),answers:undefined})")
+        self.assertEqual(self.b.evaluate("localStorage['flow-snap']"), before)
+
+    def test_late_preload(self):
+        self.a.add_script_tag(content="const PRELOAD={frugal:()=>false,warm:()=>{}};" +
+                               section('01-audio-offline','  async function preloadMaterial','  /* ---------- unlocking'))
+        self.a.evaluate("void preloadMaterial('p')")
+        self.b.evaluate("snapMaterial(materialPath('p'),pack('v2'))")
+        self.a.evaluate("refresh(pack('v1'))")
+        self.assertEqual(self.b.evaluate("snapMaterialGet(materialPath('p')).check_version"), 'v2')
+        self.assertFalse(self.a.evaluate("!!MAT.p"))
+
+    def test_recent_merge_unrelated(self):
+        self.a.evaluate("void study('p')")
+        self.b.evaluate("snapMaterial(materialPath('r'),pack('v2','r'))")
+        self.a.evaluate("refresh(pack('v1'))")
+        self.assertEqual(self.b.evaluate("snapMaterialGet(materialPath('p')).check_version"), 'v1')
+        self.assertEqual(self.b.evaluate("snapMaterialGet(materialPath('r')).check_version"), 'v2')
+
+    def mount_reader(self):
+        toggle = section('22-study-read', "      pane.querySelectorAll('[data-ver]')", '      bindParasSwitch(')
+        rewrite = section('22-study-read', "      const mk = pane.querySelector('#mkVar')", '      reader.onclick =')
+        self.a.evaluate("""() => {
+          document.body.innerHTML='<button id="mkVar">rewrite</button><button data-ver="o" aria-selected="true">original</button>';
+          const pane=document.body,id='p',st={},rid=()=>'test',stopAlong=()=>{},read=()=>{};
+          let m=MAT.p={...pack('v1'),answers:undefined,user_level:'A2'};
+        """ + toggle + rewrite + "}")
+
+    def test_late_rewrite_after_download(self):
+        self.mount_reader()
+        self.a.click('#mkVar')
+        self.assertTrue(self.b.evaluate("begin();release(pack('v1'));result"))
+        before = self.b.evaluate("localStorage['flow-offline']")
+        self.a.evaluate("refresh({sentences:['rewrite'],cached:true})")
+        self.assertEqual(self.a.evaluate("MAT.p.sentences"), ['rewrite'])
+        self.assertEqual(self.b.evaluate("localStorage['flow-offline']"), before)
+        self.assertEqual(self.b.evaluate("OFF.get('p').answers"), [{'answer':0}])
+
+    def test_rewrite_and_toggle_keep_saved_key(self):
+        self.mount_reader()
+        self.assertTrue(self.b.evaluate("begin();release(pack('v1'));result"))
+        self.b.evaluate("OFF.put('p',{...OFF.get('p'),title:'keep'})")
+        self.a.click('#mkVar')
+        self.a.evaluate("refresh({sentences:['rewrite'],cached:true})")
+        saved = self.b.evaluate("OFF.get('p')")
+        self.assertEqual(saved['title'], 'keep')
+        self.assertEqual(saved['answers'], [{'answer':0}])
+        self.assertEqual(saved['sentences'], ['rewrite'])
+        self.b.evaluate("OFF.put('p',{...OFF.get('p'),title:'updated'})")
+        self.a.click('[data-ver]')
+        self.assertEqual(self.b.evaluate("OFF.get('p')"), dict(saved,title='updated',_showOriginal=True))
+
+    def test_rewrite_rejects_different_options(self):
+        self.mount_reader()
+        self.b.evaluate("const other=pack('v1'); other.questions[0].options.reverse(); OFF.put('p',other)")
+        before = self.b.evaluate("localStorage['flow-offline']")
+        self.a.click('#mkVar')
+        self.a.evaluate("refresh({sentences:['rewrite'],cached:true})")
+        self.a.click('[data-ver]')
+        self.assertEqual(self.b.evaluate("localStorage['flow-offline']"), before)
+
     def test_same_owner(self):
         self.manual(False)
 

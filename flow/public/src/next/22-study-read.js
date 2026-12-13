@@ -125,8 +125,12 @@
         const latest = MAT[id];
         if (latest && latest.original) {
           latest._showOriginal = original;
-          snapMaterial(materialPath(id), latest);
-          if (OFF.has(id)) OFF.put(id, latest);
+          // Switch only the display preference, never the article or its saved key.
+          const path = materialPath(id), recent = snapMaterialGet(path), copy = OFF.get(id);
+          if (recent && recent.original && sameReadingQuestions(latest, recent))
+            snapMaterial(path, { ...recent, _showOriginal: original });
+          if (copy && copy.original && sameReadingQuestions(latest, copy))
+            OFF.put(id, { ...copy, _showOriginal: original });
         }
         read();
         pane.querySelector('[data-ver][aria-selected="true"]').focus({ preventScroll: true });
@@ -138,15 +142,23 @@
       if (mk) mk.onclick = async () => {
         if (!S.user) return needLogin('登录后可以让 AI 把这篇改写成适合你的难度（每天的 AI 次数有上限）。');
         mk.disabled = true; mk.innerHTML = '<span class="spin"></span> 正在改写…';
-        const owner = snapOwner();
+        const owner = snapOwner(), path = materialPath(id), recent = watchRecent(path), unchanged = OFF.watch(id);
         try {
           const r = await api('/api/next/variant', { pack: id, level: m.user_level, request_id: rid('nv') });
           if (!mk.isConnected || owner !== snapOwner()) return;
           stopAlong();
-          m = { ...m, variant: r, original: m.sentences, sentences: r.sentences || splitSentences(r.body), _showOriginal: false, can_variant: false };
+          const rewrite = { variant: r, original: m.sentences, sentences: r.sentences || splitSentences(r.body), _showOriginal: false, can_variant: false };
+          m = { ...m, ...rewrite };
           MAT[id] = m; st.showOriginal = false;
-          snapMaterial(materialPath(id), m);
-          if (OFF.has(id)) OFF.put(id, m);
+          // Still show the requested rewrite here if another tab has since saved a newer copy.
+          if (unchanged() && recent()) {
+            const copy = OFF.get(id), saved = snapMaterialGet(path);
+            const sameSource = entry => entry.id === id &&
+              JSON.stringify(entry.original || entry.sentences) === JSON.stringify(rewrite.original);
+            if (!saved) snapMaterial(path, m);
+            else if (sameSource(saved) && sameReadingQuestions(m, saved)) snapMaterial(path, { ...saved, ...rewrite });
+            if (copy && sameSource(copy) && matchesReadingKey(m, copy)) OFF.put(id, { ...copy, ...rewrite }, unchanged);
+          }
           read(); toast(r.cached ? '已打开改写版' : '改写好了'); }
         catch (e) { toast(e.message); mk.disabled = false; mk.textContent = `改写成 ${m.user_level} 难度`; }
       };

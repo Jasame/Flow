@@ -750,8 +750,10 @@
   async function preloadMaterial(id) {
     if (!id || MAT[id] || PRELOAD.frugal()) return;
     try {
-      const m = await api(materialPath(id));
-      MAT[id] = m; m._preloaded = Date.now(); snapMaterial(materialPath(id), m);
+      const path = materialPath(id), recent = watchRecent(path);
+      const m = await api(path);
+      if (MAT[id] || !recent()) return;
+      MAT[id] = m; m._preloaded = Date.now(); snapMaterial(path, m);
       const vs = (m.audio && m.audio.voices) || [];
       if (vs.length) PRELOAD.warm(`/audio/${vs.includes(S.voice) ? S.voice : vs[0]}/${encodeURIComponent(id)}.mp4?v=${m.audio.version}`);
     } catch (e) { /* it loads when opened */ }

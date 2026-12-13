@@ -88,18 +88,21 @@
       // next step. Otherwise the request is often already on its way: preloaded from 今日 or when the link was touched.
       // A material kept with 存到手机 (06-offline.js) comes first: only that copy has the answers, to grade without a
       // connection, and the fresher copy from the server keeps them.
-      const path = materialPath(id), unchanged = OFF.watch(id), kept = OFF.get(id) || snapMaterialGet(path);
+      const path = materialPath(id), unchanged = OFF.watch(id), recent = watchRecent(path);
+      const kept = OFF.get(id) || snapMaterialGet(path);
       if (kept) {
         m = kept; MAT[id] = m;
         const owner = snapOwner();
-        api(path).then(f => refreshStudyCopy(id, path, owner, kept, f, unchanged)).catch(() => {});
+        api(path).then(f => {
+          if (recent()) refreshStudyCopy(id, path, owner, kept, f, unchanged);
+        }).catch(() => {});
       }
       else {
         const owner = snapOwner();
         m = await api(path);
         if (owner !== snapOwner()) return;
         MAT[id] = m;
-        if (unchanged()) snapMaterial(path, m);
+        if (unchanged() && recent()) snapMaterial(path, m);
       }
     }
     const studyOwner = snapOwner(), stepKey = 'flow-next-steps-' + studyOwner + ':' + id;
