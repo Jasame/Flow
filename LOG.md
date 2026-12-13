@@ -2716,3 +2716,10 @@
   - #848 保护离线答案与多页缓存，恢复登录焦点并识别录音断流（听和说、开局和考试、后台和班级、发版和构建）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49087195698
+
+### b336 · 2026-12-13 16:46
+- main `7cba49b`，构建 `971f0de`
+- 新合并的 PR（自 b335 起）：
+  - #847 更新记录：快捷登录、跟读和离线练习（r47 正式）（内容）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49088818508
