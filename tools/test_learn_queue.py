@@ -481,6 +481,56 @@ class LearningQueue(unittest.TestCase):
         self.assertEqual(p.evaluate('calls'), ['/material?id=pack'])
         self.assertEqual(p.locator('.q').get_attribute('data-q'), '0')
 
+    def test_refreshed_offline_copy_reopens_before_first_answer(self):
+        p = self.reading_page()
+        p.add_script_tag(content="""
+          const materialPath=id=>'/material?id='+id, watchRecent=()=>()=>true;
+          const snapMaterial=()=>{}, slot='flow-next-steps-check:u7:pack';
+          const rejected={owner:'u7',pack:id,version:'v1',round:'check-old',expired:true};
+          const fresh={...m,check_version:'v2',sentences:['updated']};
+          let mode, copy;
+          OFF.watch=()=>()=>true;
+          OFF.has=()=>true;
+          OFF.get=()=>copy;
+          OFF.put=(id,item)=>{
+            if(mode==='denied') return false;
+            copy=structuredClone(item);
+            if(mode==='missing') copy=null;
+            if(mode==='wrong-id') copy.id='other';
+            if(mode==='wrong-key') copy.answers[0].answer=0;
+            if(mode==='changed') copy.questions[0].options.reverse();
+            if(mode==='other-round') save(slot,{...rejected,round:'check-other'});
+            if(mode==='new-progress') save(slot,{owner:'u7',pack:id,version:'v2',round:'check-new',marks:[true,null]});
+            if(mode==='switch') owner='u8';
+            return true;
+          };
+          const request=async path=>{
+            calls.push(path);
+            if(!online) throw Error('unexpected offline fetch');
+            return {j:fresh};
+          };
+        """ + section('20-study','  async function study(', '    const studyOwner =') + """
+            return m.check_version;
+          }
+        """)
+        for case in ('denied','missing','wrong-id','wrong-key','changed','other-round','new-progress','switch','saved'):
+            with self.subTest(case=case):
+                record = p.evaluate("""async name=>{
+                  mode=name; owner='u7'; online=true; copy=null; calls.length=0;
+                  save(slot,rejected);
+                  await study(id,'check',true);
+                  return load(slot);
+                }""",case)
+                if case=='saved':
+                    self.assertIsNone(record)
+                    self.assertEqual(p.evaluate("online=false;study(id,'check',true)"), 'v2')
+                    self.assertEqual(p.evaluate('calls'), ['/material?id=pack&offline=1'])
+                elif case=='new-progress':
+                    self.assertEqual(record['marks'], [True,None])
+                else:
+                    self.assertTrue(record['expired'])
+                    self.assertEqual(record['round'], 'check-other' if case=='other-round' else 'check-old')
+
     def test_reading_retake_waits_for_the_offline_answer(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)
