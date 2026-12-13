@@ -15,6 +15,13 @@
     '随着网上购物的普及，快递行业发展得非常迅速。', '如果你对这个方案有任何建议，请在周五之前告诉我。'];  // i18n: keep (Chinese to translate)
   const WRITE_DIMS = { content: '内容切题', organization: '结构衔接', accuracy: '语言准确', range: '词汇句式' };
   const WRITE_EMAIL = { greeting: '称呼', paragraphs: '分段', closing: '结尾和落款', tone: '语气' };
+  // A failed read must not be mistaken for a free slot during migration or editing.
+  function writeSlotValue(slot) {
+    try { return JSON.parse(localStorage.getItem(localKey(slot))); } catch (e) { return undefined; }
+  }
+  function writeGuestNote() {
+    return S.user ? '' : `<span translate="no">${zhEn('访客草稿仅限本页，刷新或关闭前请先登录或复制。', 'Guest drafts stay on this page. Sign in or copy your draft before you refresh or leave.')}</span> `;
+  }
   async function writeView(type) {
     const goal = S.home && S.home.profile && S.home.profile.goal;
     const cur = WRITE_TYPES.some(t => t[0] === type) ? type : load('flow-next-write-type') || (goal === 'work' ? 'email' : goal === 'exam' ? 'cet' : 'free');
@@ -28,7 +35,7 @@
           <textarea id="wrTask" data-zh aria-label="要翻译的中文" rows="2" maxlength="300" lang="zh" placeholder="也可以贴一句六级翻译题的中文"></textarea></div>`
         : `<label class="stack-s"><span class="small muted">${WRITE_TASK[cur][0]}</span><textarea id="wrTask" data-draft="write-task-${cur}" rows="2" maxlength="600" placeholder="${esc(WRITE_TASK[cur][1])}"></textarea></label>`}
       <textarea id="wrIn" data-draft="write-${cur}" aria-label="${zh2en ? '你的英文译文' : '你写的英文'}" rows="${zh2en ? 3 : 12}" maxlength="${max}" lang="en" data-submit="#wrGo" placeholder="${zh2en ? '译成英文…' : cur === 'email' ? 'Dear …,' : 'Write or paste here…'}"></textarea>
-      <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。别贴别人的电话、地址、身份证号和公司的保密内容；邮件里的人名可以换成 A、B。</p>
+      <p class="tiny muted wr-note">${writeGuestNote()}会交给 AI 批改，也会存进你的练习记录 180 天。别贴别人的电话、地址、身份证号和公司的保密内容；邮件里的人名可以换成 A、B。</p>
       <div class="row between"><span class="counter" id="wrN"></span><button class="btn primary" id="wrGo">AI 批改</button></div>
       <div id="wrOut"></div><div class="hist-host"></div><div id="wrIelts"></div>`;
     historyFold(view.querySelector('.hist-host'), 'write', 'write-' + cur);  // 之前练过 (86-history.js)
@@ -38,20 +45,38 @@
     const count = () => { const w = words(); n.textContent = zh2en ? `${ta.value.length} / ${max}` : `${w} 词`; n.classList.toggle('warn', !zh2en && w > 600); };
     ta.addEventListener('input', count); count();
     if (zh2en) {
-      // the sentence stays the one the draft below was written for (this device; signing out clears it with the drafts),
-      // and only for the account that wrote it, as the drafts are (切换账号 does not sign out)
-      const promptOwner = snapOwner(), promptSlot = 'flow-next-draft-write-zh:' + promptOwner;
-      const kz = load(promptSlot) || load('flow-next-draft-write-zh'), kept = kz && typeof kz === 'object' && kz.who === snapOwner() ? kz.v : '';
-      const keep = v => {
-        if (promptOwner !== snapOwner()) return;
-        save(promptSlot, v ? { v, who: promptOwner } : null);
-        const old = load('flow-next-draft-write-zh'), saved = load(promptSlot);
-        if (old && old.who === promptOwner && (!v || (saved && saved.v === v))) save('flow-next-draft-write-zh', null);
+      // The prompt travels with the translation through the same page-scoped draft sweep.
+      const owner = snapOwner(), slot = draftSlot('write-zh-prompt', owner);
+      const legacy = 'flow-next-draft-write-zh';
+      const keys = owner === 'guest' ? [] : [legacy + ':' + owner, legacy];
+      const mine = d => d && d.who === owner && typeof d.v === 'string';
+      const current = writeSlotValue(slot);
+      const prior = current === null && keys.map(load).find(mine);
+      const kept = mine(current) && !draftExpired(current) ? current.v : prior ? prior.v : '';
+      const keep = (v, onlyIfEmpty = false) => {
+        if (!task.isConnected || owner !== snapOwner()) return;
+        const before = writeSlotValue(slot);
+        if (before !== null && (onlyIfEmpty || !before || before.who !== owner)) return;
+        const next = v ? { who: owner, v, at: Date.now() } : null;
+        save(slot, next);
+        const saved = writeSlotValue(slot);
+        if (next ? !mine(saved) || saved.at !== next.at || saved.v !== v : saved !== null) return;
+        // Remove only this account's old copies after confirming the new value.
+        for (const key of keys) if (mine(load(key))) save(key, null);
       };
+      if (prior) keep(kept, true);
       let k = Math.max(0, WRITE_ZH.indexOf(kept));
       task.value = kept || WRITE_ZH[k];
       task.oninput = () => keep(task.value.trim() ? task.value : null);
+      // A visitor may translate the default sentence without ever editing it.
+      const keepDefault = e => {
+        if (!e.isTrusted || !ta.value.trim()) return;
+        if (task.value.trim()) keep(task.value, true);
+        ta.removeEventListener('input', keepDefault);
+      };
+      if (!kept) ta.addEventListener('input', keepDefault);
       view.querySelector('#wrNext').onclick = () => {
+        if (!task.isConnected || owner !== snapOwner()) return;
         k = (k + 1) % WRITE_ZH.length; task.value = WRITE_ZH[k]; keep(task.value);
         ta.value = ''; draftDone('write-zh2en'); count(); view.querySelector('#wrOut').innerHTML = '';
       };

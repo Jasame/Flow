@@ -9,7 +9,7 @@
      two estimates side by side. An estimate is always a range, said as 「AI 估计 X–Y（语流估算，不是官方成绩）」 (D2);
      too little to judge by is said so, with no number. The entry (on 写作批改) and both pages are there only when the
      questions and the marking are on this server (ready), so nothing leads to an empty page. */
-  const iwSlot = id => draftSlot('iw-clock-' + id);  // the seconds used on a question's draft: kept and dropped with the drafts (08-drafts.js)
+  const iwSlot = (id, owner) => draftSlot('iw-clock-' + id, owner);  // the seconds used on a question's draft: kept and dropped with the drafts (08-drafts.js)
   async function iwBank() {
     if (!ieltsOn()) return null;
     if (!S.iwBank) { try { S.iwBank = await api('/api/next/ielts/writing'); } catch (e) { return null; } }
@@ -144,7 +144,7 @@
       <div class="card flat iw-prompt" lang="en">${esc(q.prompt)}</div>${q.chart ? iwChart(q.chart) : ''}
       <div class="row between iw-bar"><span class="small muted" id="iwClock" role="timer"></span><span class="counter" id="iwN"></span></div>
       <textarea id="iwIn" data-draft="write-ielts-${esc(q.id)}" aria-label="你写的英文" rows="14" maxlength="4000" lang="en" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" data-submit="#iwGo" placeholder="Write here…"></textarea>
-      <p class="tiny muted wr-note">会交给 AI 批改，也会存进你的练习记录 180 天。这个框关掉了自动纠错，拼写靠自己。</p>
+      <p class="tiny muted wr-note">${writeGuestNote() || '会交给 AI 批改，也会存进你的练习记录 180 天。这个框关掉了自动纠错，拼写靠自己。'}</p>
       <div class="row between"><span class="small muted" id="iwDraft"></span><button class="btn primary" id="iwGo" data-tap="iw-submit">交给 AI 批改</button></div>
       <div class="iw-side"><div class="card flat stack-s iw-rubric"><b>批改看这四项</b>${[q.task === 1 ? ['任务完成', 'Task Achievement', zhEn('图里的主要特征写到没有，有没有概述', 'The main features covered, with an overview')]
         : ['任务回应', 'Task Response', zhEn('题目的每一问答到没有，立场清不清楚', 'Every part of the question answered, with a clear position')],
@@ -171,9 +171,9 @@
     const words = () => (ta.value.match(/[A-Za-z0-9]+(?:['’.,-][A-Za-z0-9]+)*/g) || []).length;  // as the marking counts (ielts_writing.WORD): a number is a word
     // The clock runs from the first letter typed. A draft given back (08-drafts.js fills the box, then sends an input
     // event that is not the learner's) brings the seconds already used on it, and the clock goes on with the next letter.
-    // Kept with it, as the drafts are (a guest's go to whoever signs in to hand it in): the seconds, and the first
-    // marked draft when this one is the second.
-    const slot = iwSlot(q.id), was = load(slot), kept = was && (was.who === snapOwner() || was.who === 'guest') ? was : null;
+    // Only the draft sweep can rebind a guest clock and its first marked draft.
+    const owner = snapOwner(), slot = iwSlot(q.id, owner), was = load(slot);
+    const kept = was && was.who === owner && !draftExpired(was) ? was : null;
     const go = view.querySelector('#iwGo'), tip = view.querySelector('#iwDraft');
     let used = 0, back = false, since = 0, timer = 0, first = null, drafts = 0;
     const secs = () => Math.round(used + (since ? (Date.now() - since) / 1000 : 0));
@@ -186,11 +186,14 @@
     const stage = () => { go.textContent = !first ? '交给 AI 批改' : drafts < 2 ? '交第二稿' : '再批改一次'; tip.textContent = first && drafts < 2 ? '第二稿：在上面直接改，改完再交。' : ''; };
     // Only input (including restoration) can claim the clock. An old page or
     // background tab may still tick or submit after a different editor took over.
-    const owner = snapOwner(), editor = rid('iw');
+    const editor = rid('iw');
     const live = () => ta.isConnected && owner === snapOwner();
     const ownsClock = () => { const c = load(slot); return c && c.who === owner && c.editor === editor; };
     const keep = (input = false) => {
-      if (!live() || (!input && !ownsClock())) return;
+      if (!live()) return;
+      const saved = writeSlotValue(slot);
+      if (saved !== null && (!saved || saved.who !== owner)) return;
+      if (!input && (!saved || saved.editor !== editor)) return;
       save(slot, ta.value.trim() ? { s: secs(), at: Date.now(), who: owner, editor, first: first || undefined } : null);
     };
     const stop = () => { if (since) { used = secs(); since = 0; } clearInterval(timer); timer = 0; };
@@ -201,9 +204,10 @@
       timer = setInterval(() => { if (!live()) { stop(); return; } show(); if (secs() % 5 === 0) keep(); }, 1000);
     };
     ta.addEventListener('input', e => {
+      if (!live()) return;
       if (!e.isTrusted && !since) {
         back = !!ta.value.trim(); used = back && kept ? +kept.s || 0 : 0;
-        if (back && kept && kept.first && kept.who === snapOwner() && !first) { first = String(kept.first); drafts = 1; stage(); }
+        if (back && kept && kept.first && !first) { first = String(kept.first); drafts = 1; stage(); }
       } else if (ta.value.trim()) start();
       keep(true);  // with every letter, as the draft is: leaving the page loses at most the pause after the last one
       show();
