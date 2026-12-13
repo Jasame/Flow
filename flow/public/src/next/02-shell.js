@@ -237,8 +237,8 @@
     };
   })();
   function closeSheet() {
-    cancelLogin();
     if (sheetEl.hidden && paneDone()) return;  // what was opened in 我的's column on a tablet: the row drawn again (81-me.js)
+    cancelLogin();
     sheetGhost();
     sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open', 'side-sheet');
     sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
