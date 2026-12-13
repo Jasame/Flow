@@ -185,7 +185,7 @@
             // Another tab may have answered during the request, including on a retry.
             const enqueue = () => {
               if (validate) validate(true);
-              if (OUTBOX.push({ path, body }, owner)) return { local: true };
+              if (OUTBOX.push({ path, body }, owner, path === '/api/next/check')) return { local: true };
               return null;
             };
             const queued = validate ? await queueReadingAnswer(owner, enqueue) : enqueue();
@@ -194,13 +194,16 @@
           if (!retry) {
             retry = document.createElement('div');
             retry.className = 'stack-s';
-            retry.innerHTML = `<span role="alert" class="small">${zhEn('尚未保存。请检查网络或本机存储空间，离开后选择会丢失。', 'Not saved. Check your connection or device storage. Leaving will discard your choice.')}</span>
+            retry.innerHTML = `<span role="alert" class="small">${zhEn('还无法确认是否保存。请留在本页，联网后点「重试保存」。', 'Save not confirmed. Stay on this page, reconnect and select Retry saving.')}</span>
               <button type="button" class="btn primary block" data-save-retry>${zhEn('重试保存', 'Retry saving')}</button>`;
             host.append(retry);
           }
           const button = retry.querySelector('button');
           button.disabled = false;
-          if (button.isConnected) button.focus();
+          if (button.isConnected) {
+            button.focus();
+            if (path === '/api/next/check' && innerHeight <= 400) retry.scrollIntoView({ block: 'center' });
+          }
           const retrying = await new Promise(resolve => {
             const finish = again => {
               button.disabled = true; button.onclick = null;

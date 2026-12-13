@@ -1497,14 +1497,14 @@
       const l = load(this.key(owner));
       return Array.isArray(l) ? l : [];
     },
-    write(owner, l) {
+    write(owner, l, inlineError = false) {
       const key = this.key(owner);
       // Do not erase a later addition when falling back from a refused deletion.
       const before = !l.length && JSON.stringify(this.list(owner));
       save(key, l.length ? l : null);
       if (before && before !== '[]' && JSON.stringify(this.list(owner)) === before) save(key, []);
       const ok = JSON.stringify(this.list(owner)) === JSON.stringify(l);
-      if (!ok) toast(zhEn('未能保存同步记录，请检查本机存储空间', 'Could not save sync records. Check device storage.'));
+      if (!ok && !inlineError) toast(zhEn('未能保存同步记录，请检查本机存储空间', 'Could not save sync records. Check device storage.'));
       return ok;
     },
     // Another tab can replace the shared session without changing this page's S.user.
@@ -1519,11 +1519,11 @@
         : zhEn('账号已切换，本次未保存。请刷新后重试。', 'Account changed. Not saved. Refresh and retry.'));
       return true;
     },
-    push(item, owner = this.owners.get(item.body) || snapOwner()) {
+    push(item, owner = this.owners.get(item.body) || snapOwner(), inlineError = false) {
       if (owner === 'guest') return false;
       if (['/api/next/review', '/api/next/review/undo', '/api/next/relisten'].includes(item.path) &&
           this.ownerChanged(owner)) return false;
-      return this.write(owner, this.list(owner).concat(item));
+      return this.write(owner, this.list(owner).concat(item), inlineError);
     },
     // Undo only the last matching action, even if a send is already in progress.
     unpush(item, owner = this.owners.get(item.body) || snapOwner()) {

@@ -20,7 +20,7 @@ script = """
 const view = document.body, pane = document.querySelector('#pane'), st = {blind:true};
 let owner = 'a', studyOwner = owner, marked = 0, online = false, denied = true, seq = 0;
 const snapOwner = () => owner, rid = s => s + ++seq, id = 'pack', esc = String;
-const zhEn = (zh,en) => en, toast = () => {}, markStep = () => marked++;
+const zhEn = (zh,en) => en, toast = msg => { if (/Could not save sync records/.test(msg)) window.syncWarning = msg; }, markStep = () => marked++;
 const m = {id, questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:'v1'};
 const MAT = {pack:m}, OFF = {get:()=>m};
 const STUDY_TABLET = {addEventListener(_,f){window.layout=f}}, lines=()=>[], studySide=()=>{};
@@ -116,6 +116,8 @@ class LearningQueue(unittest.TestCase):
         self.assertEqual(retry.inner_text().lower(), 'retry saving')
         self.assertTrue(run("document.activeElement.matches('[data-save-retry]')"))
         if kind == 'check':
+            self.assertFalse(run('!!window.syncWarning'))
+            self.assertIn('Save not confirmed', page.locator('[role="alert"]').last.inner_text())
             run('layout()')
         if kind == 'relisten':
             run('pane.innerHTML=relistenHTML();bindRelisten()')
