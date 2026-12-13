@@ -117,8 +117,7 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
   body.wreview .review.open-card>.ractions{background:linear-gradient(transparent,var(--bg) 11px)}
   .review .review-term{display:flex;align-items:center;justify-content:center;gap:16px;min-width:0}
   .review-term .wordbig{min-width:0;max-width:62%}
-  .review-term .ph{min-width:0;overflow-wrap:anywhere}
-  .review-term .say-btn{flex:none}
+  .review-term .ph{min-width:0}
 }
 /* Let the phonetics wrap beside the word without shrinking it again after fitWords. */
 @media (orientation:landscape) and (min-width:480px) and (max-width:639px) and (max-height:460px){
@@ -161,4 +160,30 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
   }
   body.wreview .review.open-card>.wpic figcaption{width:100%}
   body.wreview .review.open-card>.review-term:first-child+.wpic+.mean-a{grid-area:2/1;margin:0;min-width:0}
+}
+
+/* Keep the 44px speaker target when a long transcription wraps in portrait. */
+.review-term .say-btn{flex:none}
+.review-term .ph{overflow-wrap:anywhere}
+
+/* fitWords has already fitted the word. Let the pronunciation use the remaining
+   width or a full line rather than squeezing the word again after a rotation. */
+@media (orientation:landscape) and (min-width:640px) and (max-height:460px){
+  .review-term .wordbig{flex:none}
+  .review-term .ph{line-height:1.2}
+}
+@media (orientation:landscape) and (min-width:480px) and (max-height:360px){
+  body.wreview main{padding-top:calc(6px + var(--sat))}
+}
+@media (orientation:landscape) and (min-width:480px) and (max-width:639px) and (max-height:360px){
+  .review .review-term{flex-wrap:wrap;row-gap:0}
+  .review-term .ph{flex:1 1 136px;max-width:max-content}
+}
+/* In very shallow splits reserve room for a second line, feedback and the rating fade. */
+@media (orientation:landscape) and (min-width:480px) and (max-height:319px){
+  body.wreview .review.open-card:not(.q):not(.vtest){gap:2px;padding-top:4px}
+  body.wreview .review.open-card:not(.q) .picture-pair .tcol .wpic{
+    width:min(100%,clamp(132px,calc(100vh - 148px),164px));
+    width:min(100%,clamp(132px,calc(100dvh - 148px),164px))
+  }
 }
