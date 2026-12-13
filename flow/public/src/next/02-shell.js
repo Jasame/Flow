@@ -38,7 +38,13 @@
     sheetCard.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sheetEl.hidden = false; document.body.classList.toggle('sheet-open', !side);
     // A finger does not need a focused field (it would pop the keyboard up over the sheet); a keyboard user does.
     const f = sheetCard.querySelector(TOUCH ? '[autofocus]' : '[autofocus],input,button:not([data-close])');
-    if (!(opts && opts.focus === false)) setTimeout(() => (f || sheetCard).focus({ preventScroll: true }), 30);  // focus: false — the caller keeps the focus where it is
+    const content = sheetCard.firstElementChild;
+    if (!(opts && opts.focus === false)) setTimeout(() => {
+      // A tap or password manager may already have focused a field while
+      // the sheet was opening. Never steal Enter or focus a replaced sheet.
+      if (!content.isConnected || sheetEl.hidden || sheetCard.contains(document.activeElement)) return;
+      (f || sheetCard).focus({ preventScroll: true });
+    }, 30);
     if (onMount) onMount(sheetCard);
   }
   // Closing slides the sheet down and fades it (0.16 s; B9's design audit, 2026-11-25), from wherever a finger let it

@@ -13,7 +13,7 @@ class DraftClaim(unittest.TestCase):
         self.case.setUp()
         self.page = self.case.page
 
-    def translation(self, prompt=None, answer='', existing=None, blocked=False, legacy=False):
+    def translation(self, prompt=None, answer='', existing=None, blocked=False, legacy=False, fast_fill=False):
         p = self.page
         self.case.bundle = '\n'.join(f.read_text() for f in sorted(journey.SRC.glob('*.js')))
         session = dict(user=None)
@@ -57,9 +57,25 @@ class DraftClaim(unittest.TestCase):
         guest = (task.input_value(), answer)
         migrate = not existing and all(guest) and not blocked
         expected = existing or (guest if migrate else (default, ''))
+        # Exercise a fast password-manager fill before the sheet's deferred focus.
+        if fast_fill:
+            p.evaluate('''() => {
+              const later = window.setTimeout;
+              window.setTimeout = (fn, ms, ...args) => {
+                if (ms === 30 && document.querySelector('#authForm') && String(fn).includes('.focus(')) {
+                  window.deferredFocus = fn;
+                  window.setTimeout = later;
+                  return 0;
+                }
+                return later(fn, ms, ...args);
+              };
+            }''')
         p.click('#wrGo')
         p.fill('input[name=username]', 'fixture')
         p.fill('input[name=password]', 'fixture-only')
+        if fast_fill:
+            p.evaluate('() => window.deferredFocus()')
+            self.assertEqual(p.evaluate('document.activeElement.name'), 'password')
         p.locator('input[name=password]').press('Enter')
         expect(p.locator('.wr-note [translate=no]')).to_have_count(0)
         expect(p.locator('.draft-transfer button')).to_have_count(0 if migrate else sum(map(bool, guest)))
@@ -86,6 +102,9 @@ class DraftClaim(unittest.TestCase):
 
     def test_translation_custom(self):
         self.translation('今天下雨。', 'It rains.')
+
+    def test_fast_fill_keeps_password_focus(self):
+        self.translation('今天下雨。', 'It rains.', fast_fill=True)
 
     def test_translation_no_answer(self):
         self.translation('今天下雨。')
