@@ -25,6 +25,8 @@
       if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
       return parseJSON(t);
     };
+    // A new offline save must not replay this tab's earlier material over another tab's copy.
+    if (path.includes('&offline=1')) return request(path, undefined, quiet).then(x => read(x.t));
     if (e && e.owner === owner && now - e.at < KEEP_MS.find(([re]) => re.test(path))[1]) return e.p.then(read);
     const p = request(path, undefined, quiet).then(x => x.t);
     DATA.mem.set(path, { at: now, p, owner });
@@ -51,10 +53,13 @@
   const SNAP = 'flow-snap';
   const snapOwner = () => (S.user ? 'u' + S.user.id : 'guest');
   function snapGet() { const s = load(SNAP); return s && s.v === 1 ? s : null; }
-  function snapPut(fn) {
+  function snapPut(fn, material = false) {
     if (OUTBOX.unpinned) return;
     try {
-      const old = snapGet(), s = old && old.owner === snapOwner() ? old : { v: 1, owner: snapOwner(), mats: {} };
+      const old = material ? JSON.parse(localStorage.getItem(SNAP)) : snapGet();
+      // Only the home/session flow may establish a different snapshot owner.
+      if (material && old && (old.v !== 1 || old.owner !== snapOwner())) return;
+      const s = old && old.owner === snapOwner() ? old : { v: 1, owner: snapOwner(), mats: {} };
       fn(s); save(SNAP, s);
     } catch (e) { /* full or private mode: the next visit simply waits for the server */ }
   }
@@ -68,7 +73,7 @@
     snapPut(s => {
       s.mats[path] = { at: Date.now(), m };
       Object.keys(s.mats).sort((a, b) => s.mats[b].at - s.mats[a].at).slice(5).forEach(k => delete s.mats[k]);
-    });
+    }, true);
   }
   function snapMaterialGet(path) { const s = snapGet(); return s && s.owner === snapOwner() && s.mats[path] ? s.mats[path].m : null; }
   // Copying out: navigator.clipboard where it works, else a hint to long-press. ai: the text was written by AI (kept for
