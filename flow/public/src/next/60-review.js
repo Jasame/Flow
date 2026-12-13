@@ -170,7 +170,7 @@
   // Keep the original action and its caller's busy guard alive until saved or the account changes.
   async function saveLearningAction(owner, path, body, host, canGrade = true, validate) {
     let retry;
-    const changed = () => path !== '/api/next/check' && typeof OUTBOX !== 'undefined' && OUTBOX.ownerChanged?.(owner);
+    const changed = () => path !== '/api/next/check' && typeof OUTBOX !== 'undefined' && typeof OUTBOX.ownerChanged === 'function' && OUTBOX.ownerChanged(owner);
     try {
       while (owner === snapOwner()) {
         if (changed()) return null;
