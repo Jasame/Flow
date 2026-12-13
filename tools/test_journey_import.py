@@ -11,7 +11,8 @@ PUBLIC = Path(__file__).resolve().parents[1] / 'flow/public'
 SRC = PUBLIC / 'src/next'
 HTML = (PUBLIC / 'next.html').read_text()
 CSS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.css')))
-JS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')) if f.name != '99-boot.js') + """
+PARTS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')) if f.name != '99-boot.js')
+JS = PARTS + """
 S.user={id:window.fixtureId || 7,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user}};
 window.captureDraft = submittedDraft; window.logoutDrafts = draftClearAll;
 window.changeOwner = () => {S.user={...S.user,id:8}};
@@ -26,6 +27,27 @@ DATA = {
     '/api/next/meta': dict(themes=[dict(id='a', label='新闻')]),
 }
 ANSWER = dict(added=1, skipped=0, id='article', level='B2')
+
+
+def guest_signin(page, name, seed, uid=7, claimed=None):
+    """Only this document may hand off its slots. Reload and other tabs use the ordinary bundle."""
+    bundle = PARTS + """
+    window.signInFixture = async (seed, uid, claimed) => {
+      S.user=null; S.csrf='';
+      const slot = key => draftSlot(key, 'guest');
+      const src = slot('import');
+      seed(slot, src);
+      const handoff = takeGuestDrafts();
+      S.user={id:uid,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user}};
+      await handoff(claimed);
+      DATA.ok(); SPLASH.done(); await route();
+      return src;
+    };
+    })();"""
+    page.route('**/next.js*', lambda r: r.fulfill(content_type='application/javascript', body=bundle), times=1)
+    page.goto('https://flow.invalid/#/' + name)
+    return page.evaluate('([uid,claimed]) => signInFixture((slot,src)=>{' + seed + '},uid,claimed)',
+                         [uid, uid if claimed is None else claimed])
 
 
 class Journey(unittest.TestCase):
@@ -393,12 +415,11 @@ class Journey(unittest.TestCase):
         self.assertFalse(self.page.evaluate("Object.keys(localStorage).some(k=>k.startsWith('flow-next-draft-'))"))
 
     def test_guest_goes_to_first_signin_even_on_other_page(self):
-        self.page.add_init_script("""if (!sessionStorage.seeded) {
-          sessionStorage.seeded = '1';
-          for (const k of ['import','guest:words-import'])
-            localStorage.setItem('flow-next-draft-box-' + k, JSON.stringify({who:'guest',at:Date.now(),v:'guest work'}));
-        }""")
-        self.open('cards')
+        src = guest_signin(self.page, 'cards', """
+          for (const k of ['import','words-import'])
+            localStorage.setItem(slot(k), JSON.stringify({who:'guest',at:Date.now(),v:'guest work'}));
+        """)
+        self.assertRegex(src, r'^flow-next-draft-box-guest:g[0-9a-fA-F]{32}:import$')
         self.page.wait_for_selector('#imp')
         expect(self.second_account().locator('#impF textarea')).to_have_value('')
         self.key = 'flow-next-draft-box-u7:words-import'
@@ -407,16 +428,14 @@ class Journey(unittest.TestCase):
         expect(self.page.locator('#impF textarea')).to_have_value('guest work')
 
     def test_interrupted_guest_move_stays_with_first_signin(self):
-        self.page.add_init_script("""if (!sessionStorage.seeded) {
-          sessionStorage.seeded = '1';
-          localStorage.setItem('flow-next-draft-box-guest:import', JSON.stringify({who:'guest',at:Date.now(),v:'recover'}));
+        guest_signin(self.page, 'cards', """
+          localStorage.setItem(src, JSON.stringify({who:'guest',at:Date.now(),v:'recover'}));
           const write = Storage.prototype.setItem;
           Storage.prototype.setItem = function(k, v) {
             if (k === 'flow-next-draft-box-u7:import') throw Error('full');
             return write.call(this, k, v);
           };
-        }""")
-        self.open('cards')
+        """)
         self.page.wait_for_selector('#imp')
         expect(self.second_account().locator('#impF textarea')).to_have_value('')
         self.open('import')
