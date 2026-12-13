@@ -18,8 +18,9 @@ review = '60-review'
 helper = 'async function saveLearningAction'
 script = """
 const view = document.body, pane = document.querySelector('#pane'), st = {blind:true};
-let owner = 'a', studyOwner = owner, marked = 0, online = false, denied = true, seq = 0;
-const snapOwner = () => owner, rid = s => s + ++seq, id = 'pack', esc = String;
+let owner = 'a', studyOwner = owner, marked = 0, online = false, denied = true;
+const snapOwner = () => owner, id = 'pack', esc = String;
+""" + section('00-head', '  function rid(', '  // .up:') + """
 const zhEn = (zh,en) => en, toast = msg => { if (/Could not save sync records/.test(msg)) window.syncWarning = msg; }, markStep = () => marked++;
 const m = {id, questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:'v1'};
 const MAT = {pack:m}, OFF = {get:()=>m};
