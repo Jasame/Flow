@@ -56,3 +56,6 @@
 .me-out{margin-top:20px}
 .me-out .glist,.me-out .grow.danger{border-radius:20px;background:var(--paper)}
 @media (prefers-reduced-motion:reduce){.me-tile,.fold-a{transition:none}.me-fold[open] .fold-b{animation:none}}
+
+/* The voice status is independent of the request count. Keep both visible. */
+#meAiV{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
