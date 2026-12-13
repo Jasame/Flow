@@ -66,7 +66,10 @@ def check(browser, width, height, lang):
         assert p.evaluate('document.activeElement === sheetCard')
         p.tap('#quickLogin')
         p.tap(FIRST)
-        p.wait_for_selector('#authErr:not(:empty)')
+        p.wait_for_function("""expected => {
+            const err = document.querySelector('#authErr');
+            return err && err.textContent.includes(expected) && document.activeElement === err;
+        }""", arg='已过期' if lang == 'zh' else 'expired')
         p.wait_for_selector('#username')
         assert p.locator('#authErr').evaluate("""el => {
             const r = el.getBoundingClientRect();
