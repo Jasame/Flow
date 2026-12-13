@@ -11,6 +11,7 @@
 'use strict';
 const SHELL = 'flow-shell-__ASSET__-__ENGLISH_UI__';  // filled in by the server: changes whenever next.js or next.css does
 const AUDIO = 'flow-audio-v1';
+const OWN = 'flow-own-v2-';  // private import narration, detached by OFF.clear on account changes
 const LESSON = 'flow-lesson-v1';  // 随身听's lesson, kept by the page itself (27-walk.js)
 const SHELL_FILES = ['/', '/next.css?v=__ASSET__', '/next.js?v=__ASSET__', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'];
 const AUDIO_MAX = 160;
@@ -27,16 +28,41 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== AUDIO && k !== LESSON && k !== WORDIMG).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== SHELL && k !== AUDIO && !k.startsWith(OWN) && k !== LESSON && k !== WORDIMG).map(k => caches.delete(k))))
     .then(() => caches.open(AUDIO))
-    // a lesson an earlier worker put with the shared audio
-    .then(c => c.keys().then(list => Promise.all(list.filter(r => new URL(r.url).pathname.startsWith('/audio/listen/')).map(r => c.delete(r)))))
+    // Earlier workers cached private files here. Their original owner is unknown.
+    .then(c => c.keys().then(list => Promise.all(list.filter(r => privateAudio(new URL(r.url))).map(r => c.delete(r)))))
     .then(() => self.clients.claim()));
 });
 
-// Private lessons are managed by the lesson player, never by the shared audio cache.
+// Neither private lessons nor imports belong in the shared cache or generic prefetch queue.
+function privateAudio(url) {
+  return url.pathname.startsWith('/audio/listen/') || url.pathname.startsWith('/audio/own/');
+}
 function sharedAudio(url) {
-  return url.origin === self.location.origin && url.pathname.startsWith('/audio/') && !url.pathname.startsWith('/audio/listen/');
+  return url.origin === self.location.origin && url.pathname.startsWith('/audio/') && !privateAudio(url);
+}
+
+// Ask the requesting page, not another open tab. An old page can be claimed by this worker
+// without having the matching sign-out cleanup. No reply means network only, never a cache hit.
+async function privateOwner(clientId) {
+  if (!clientId) return null;
+  try {
+    const page = await self.clients.get(clientId);
+    if (!page) return null;
+    return await new Promise(resolve => {
+      const channel = new MessageChannel();
+      const finish = value => {
+        clearTimeout(timer);
+        channel.port1.close();
+        resolve(typeof value === 'string' && /^u[1-9][0-9]*$/.test(value) ? value : null);
+      };
+      const timer = setTimeout(() => finish(null), 500);
+      channel.port1.onmessage = e => finish(e.data);
+      try { page.postMessage({ type: 'import-audio-owner' }, [channel.port2]); }
+      catch (err) { finish(null); }
+    });
+  } catch (err) { return null; }
 }
 
 async function audioStored(urls) {
@@ -50,6 +76,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/audio/own/')) { e.respondWith(audio(req, url, e.clientId)); return; }
   if (sharedAudio(url)) {
     const response = audio(req, url);
     e.respondWith(response);
@@ -160,23 +187,33 @@ async function validRecordingPart(url, response) {
   } catch (err) { return false; }
 }
 
-async function fullAudio(url) {
+async function fullAudio(url, clientId) {
+  const own = url.pathname.startsWith('/audio/own/');
+  const owner = own && await privateOwner(clientId);
   let cache, full;
-  try {
-    cache = await caches.open(AUDIO);
-    const hit = await cache.match(url.href);
-    if (hit && (!isNarration(url) || await validRecordingPart(url.href, hit.clone()))) full = hit;
-  } catch (err) { /* storage unavailable: still try the network */ }
+  if (!own || owner) {
+    try {
+      cache = await caches.open(own ? OWN + owner : AUDIO);
+      const hit = await cache.match(url.href);
+      if (hit && (!isNarration(url) || await validRecordingPart(url.href, hit.clone()))) full = hit;
+    } catch (err) { /* storage unavailable: still try the network */ }
+  }
+  if (full && own && await privateOwner(clientId) !== owner) return new Response('', { status: 409 });
   if (!full) {
-    try { full = await fetch(url.href); }  // download the whole file so Range also works on a cache miss
+    try { full = await fetch(url.href, own ? { cache: 'no-store' } : undefined); }  // download the whole file so Range also works on a cache miss
     catch (err) { return new Response('', { status: 504, statusText: 'offline' }); }
     if (full.status !== 200) return full;
+    // A switch can complete while the server is sending the file. Do not publish or play it.
+    if (owner && await privateOwner(clientId) !== owner) return new Response('', { status: 409 });
     if (isNarration(url) && !(await validRecordingPart(url.href, full.clone()))) {
       return new Response('', { status: 502, statusText: 'Invalid narration' });
     }
     if (cache) {
       try {
-        cache = await storeAudio(url.href, full.clone());
+        // Only public assets may reopen a reclaimed cache. An in-flight private fetch must
+        // finish on its original handle, which is no longer visible after an account change.
+        if (own) await cache.put(url.href, full.clone());
+        else cache = await storeAudio(url.href, full.clone());
         trim(cache).catch(() => {});
       } catch (err) { /* full storage should not break online playback */ }
     }
@@ -184,8 +221,8 @@ async function fullAudio(url) {
   return full;
 }
 
-async function audio(req, url) {
-  const full = await (isNarration(url) ? narrationFile(url) : fullAudio(url));
+async function audio(req, url, clientId) {
+  const full = await (isNarration(url) ? narrationFile(url) : fullAudio(url, clientId));
   if (full.status !== 200) return full;
   const range = req.headers.get('Range');
   // Only one byte range is supported. Ignore other ranges and return the original 200 intact.

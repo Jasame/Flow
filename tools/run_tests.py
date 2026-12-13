@@ -53,12 +53,13 @@ DEFAULT_SECONDS = 30
 # (2026-11-25: each of 5 shares came to about 450 s; 'about' alone is 412, the floor of a share.) Every group
 # ui_test.py has must be in one (tests/test_ci.py checks): a new group goes into the shortest share.
 UI_SHARDS = [
-    ['about', 'review-side', 'trial-survey'],                                       # ~585 s ('about' alone ~535)
+    # On the MSI, #840 took 590s here vs 1077s in share 6. Move the two short independent groups.
+    ['about', 'review-side', 'trial-survey', 'swipe', 'app-audio'],
     ['layout', 'sprint', 'platforms', 'class', 'devices', 'recite'],                # ~570 s + devices (B8, ~70 s) + recite (背稿, ~40 s)
     ['home-app', 'phone-land', 'progress', 'backlog', 'tour', 'privacy'],           # ~575 s
     ['english', 'tablet', 'ux', 'ios-audio', 'wait', 'updates'],                    # ~580 s
     ['one-screen', 'desktop', 'start', 'wechat', 'shell', 'learner'],               # ~570 s
-    ['phone', 'listen-speak', 'a11y', 'swipe', 'app-audio'],                        # ~575 s
+    ['phone', 'listen-speak', 'a11y'],
 ]
 # Six shares since 2026-12-01 (the user's OK; tests.yml's ui-share matrix and ci_runner.UI_SHARES follow). The times are
 # estimates on the MSI from main run 46609279738 (five shares: 609, 821, 787, 628, 590 s), each group's share of its total
@@ -71,7 +72,7 @@ UI_SHARDS = [
 # A pull request that changes none of these (docs, the release and evaluation tools, …) skips the UI shares; any doubt
 # (no list of paths, a path under flow/) runs them.
 UI_INPUTS = ('flow/', 'tools/ui_test.py', 'tools/ui_server.py', 'tools/ui-fixtures/', 'tools/build_front.py',
-             'tools/run_tests.py', '.github/workflows/tests.yml')
+             'tools/run_tests.py', 'tools/quiet.py', '.github/workflows/tests.yml')
 
 
 # The native apps' folders and their own workflows (iOS 语流 20, desktop 语流 22, Android 语流 21), and native/, the
@@ -88,7 +89,7 @@ def web_needed(paths):
 
 def ui_needed(paths):
     paths = [p.strip() for p in paths if p.strip()]
-    return not paths or any(p.startswith(UI_INPUTS) for p in paths)
+    return not paths or any(p.startswith(UI_INPUTS) or (p.startswith('tools/test_') and p.endswith('.py')) for p in paths)
 
 
 def test_files():

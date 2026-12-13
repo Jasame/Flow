@@ -95,9 +95,76 @@
     if (picturePair.addEventListener) picturePair.addEventListener('change', tabSplit); else picturePair.addListener(tabSplit);
     if (TABLET_WIDE.addEventListener) TABLET_WIDE.addEventListener('change', tabSplit); else if (TABLET_WIDE.addListener) TABLET_WIDE.addListener(tabSplit);
   }
+  // Switching columns moves the same text nodes. Remember a character, not a Range
+  // (moving the subtree would reset its endpoints) or an absolute scroll position.
+  function readingBand(card) {
+    return [Math.max(0, view.querySelector('.rhead').getBoundingClientRect().bottom + 6),
+      card.querySelector('.ractions').getBoundingClientRect().top];
+  }
+  function readingPoint(card) {
+    if (scrollY <= 0 || !sheetEl.hidden) return null;
+    const [top, bottom] = readingBand(card);
+    // At the scroll limit the last examples cannot be brought to the middle.
+    const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+    // A different font or line break can put the preferred point in the
+    // space between examples. Try a nearby line before giving up the position.
+    const texts = card.querySelectorAll('.mean-a, .ex .text');
+    const center = (top + bottom) / 2;
+    const target = atEnd ? top + (bottom - top) * 2 / 3 : center;
+    for (const y of [target, target - 24, target + 24, ...(atEnd ? [center] : [])]) {
+      if (y <= top || y >= bottom) continue;
+      for (const text of texts) {
+        const box = text.getBoundingClientRect();
+        if (box.top > y || box.bottom < y) continue;
+        const x = box.left + box.width / 2;
+        const pos = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
+        const range = !pos && document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+        const node = pos ? pos.offsetNode : range && range.startContainer;
+        if (node && node.nodeType === 3 && text.contains(node) && node.length) {
+          return { node, offset: Math.min(node.length - 1, pos ? pos.offset : range.startOffset) };
+        }
+      }
+    }
+    return null;
+  }
+  function keepReading(card, point) {
+    if (!point || !card.isConnected || !card.contains(point.node) || !sheetEl.hidden || card.classList.contains('out')) return;
+    const { node, offset } = point;
+    if (offset >= node.length) return;
+    const range = document.createRange();
+    range.setStart(node, offset); range.setEnd(node, offset + 1);
+    const r = range.getBoundingClientRect(), [top, bottom] = readingBand(card);
+    // Leave native anchoring alone if the line is still readable.
+    if (r.height && (r.top < top || r.bottom > bottom)) window.scrollBy(0, (r.top + r.bottom - top - bottom) / 2);
+  }
   if (!fitWords.on) {
     fitWords.on = true;
-    let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => fitWords(view), 120); });
+    const points = new WeakMap();
+    let timer, frame, pending;
+    function remember() {
+      const card = view.querySelector('.review.open-card');
+      if (card) points.set(card, readingPoint(card));
+    }
+    window.addEventListener('scroll', () => {
+      if (timer || !document.body.classList.contains('wreview')) return;
+      cancelAnimationFrame(frame); frame = requestAnimationFrame(remember);
+    }, { passive: true });
+    // A fresh user action during resize wins over the old reading position.
+    for (const type of ['pointerdown', 'touchmove', 'wheel', 'keydown']) {
+      window.addEventListener(type, () => { pending = null; }, { passive: true });
+    }
+    window.addEventListener('resize', () => {
+      cancelAnimationFrame(frame);
+      if (!timer) pending = view.querySelector('.review.open-card');
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        fitWords(view);
+        if (pending) keepReading(pending, points.get(pending));
+        pending = null;
+        remember();
+      }, 120);
+    });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitWords(view)).catch(() => {});
   }
   // Keep the original action and its caller's busy guard alive until saved or the account changes.

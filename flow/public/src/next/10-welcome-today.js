@@ -88,7 +88,12 @@
     const day = new Date().toDateString(), said = load('flow-over-said');
     if (said && said.day === day && Date.now() - said.t > 120000) return '';
     if (!said || said.day !== day) save('flow-over-said', { day, t: Date.now() });
-    return `<p class="tp-over small" role="status">今天已经学了约 ${p.studied} 分钟，超过你定的 ${p.minutes} 分钟，剩下的可以留到明天。</p>`;
+    const profile = S.home && S.home.profile;
+    const chosen = profile && profile.minutes_set === true && profile.minutes === p.minutes;
+    const text = chosen
+      ? `今天已经学了约 ${p.studied} 分钟，超过你定的 ${p.minutes} 分钟，剩下的可以留到明天。`
+      : `今天已经学了约 ${p.studied} 分钟，超过今天计划的 ${p.minutes} 分钟，剩下的可以留到明天。`;
+    return `<p class="tp-over small" role="status">${text}</p>`;
   }
   function habitSheet() {
     const hb = (S.home && S.home.stats && S.home.stats.habit) || { goal: 4 };

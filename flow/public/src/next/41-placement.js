@@ -1,5 +1,6 @@
   /* ---------- grammar starting check: places the learner and lights the points they already know ---------- */
   async function placementView() {
+    const owner = snapOwner();
     if (!S.meta) S.meta = await api('/api/next/meta');
     const t = await api('/api/next/placement');
     const items = t.items, per = t.per_band, answers = [];
@@ -43,7 +44,7 @@
     }
     function result(r) {
       const byId = Object.fromEntries(items.map(q => [q.id, q])), lv = (S.meta && S.meta.levels || []).find(l => l.id === r.level);
-      const cur = (S.home && S.home.profile) || S.guest || null;
+      const cur = S.user ? S.home && S.home.profile : S.guest;
       view.innerHTML = `<div class="place stack"><div><span class="kicker">小测结果</span><h1 class="h1">建议从 ${esc(r.level)} 开始</h1>
           ${lv ? `<p class="muted">${zhEn(`${esc(lv.label)}：${esc(lv.desc)}`, `${esc(enText(lv.label))}: ${esc(enText(lv.desc))}`)}</p>` : ''}</div>
         <div class="pl-bands">${r.scores.map(s => `<div class="pl-band${s.right <= per / 2 ? ' low' : ''}"><b>${esc(s.band)}</b><span>${s.right} / ${s.of}</span></div>`).join('')}</div>
@@ -58,10 +59,20 @@
       enter(view.firstElementChild);
       announce('小测结束，建议从 ' + r.level + ' 开始');
       document.getElementById('pUse').onclick = async () => {
-        if (!cur) { S.placed = r.level; location.hash = '#/welcome'; return; }  // first visit: the other questions still to come
-        const prof = { ...cur, level: r.level, level_source: 'placed' };
-        S.guest = prof; save('flow-next-guest', prof);
-        if (S.user) { try { await api('/api/next/profile', prof); } catch (e) { toast(e.message); return; } }
+        if (snapOwner() !== owner) return;
+        if (!cur) { S.placed = r.level; location.hash = '#/welcome'; return; }
+        const delta = { level: r.level, level_source: 'placed' };
+        if (S.user) {
+          // save_profile retains omitted fields. Never resubmit the old profile.
+          try { await api('/api/next/profile', delta); } catch (e) { toast(e.message); return; }
+          if (snapOwner() !== owner) return;
+        } else {
+          S.guest = { ...cur, ...delta };
+          const device = { ...S.guest };
+          delete device.identity; delete device.grade;
+          save('flow-next-guest', device);
+          if (guestProgress.profile) Object.assign(guestProgress.profile, delta);
+        }
         await refreshHome(); S.homeFresh = true; location.hash = '#/';
       };
     }

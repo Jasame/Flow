@@ -614,17 +614,21 @@
         if (l.classList.contains('cur')) return;
         pane.querySelectorAll('.line.sh.cur').forEach(x => x.classList.remove('cur')); l.classList.add('cur');
       }, true));  // capture: a tap on ▶ of another sentence plays it and makes it the one
-      const stop = () => { REC.attempt++; TTS.stop(); NAR.stop(); CLIP.stop(); if (REC.mr && REC.mr.state === 'recording') REC.mr.stop(); };
+      const stopRecorder = mr => {
+        if (!mr || mr.state !== 'recording') return;
+        try { mr.stop(); } catch (e) { mr.onerror(); }
+      };
+      const stop = () => { REC.attempt++; TTS.stop(); NAR.stop(); CLIP.stop(); stopRecorder(REC.mr); };
       const orig = (i, then) => { if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
       async function record(i, btn) {
-        if (REC.mr && REC.mr.state === 'recording') { REC.mr.stop(); return; }
+        if (REC.mr) { stopRecorder(REC.mr); return; }
         if (!micReady(() => record(i, btn))) return;
         stop();
-        const attempt = REC.attempt;
-        const current = () => attempt === REC.attempt && btn.isConnected;
+        const attempt = REC.attempt, page = routeTurn, hash = location.hash;
+        const current = () => attempt === REC.attempt && page === routeTurn && hash === location.hash && btn.isConnected && studyOwner === snapOwner();
         let stream, mr, timer;
         try { stream = await micOpen(); } catch (e) { if (current()) toast(e.message); return; }
-        if (!current()) { micClose(stream); return; }
+        if (!current() || !btn.closest('.line.sh.cur')) { micClose(stream); return; }
         const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
         try { mr = recorderFor(stream, type ? { mimeType: type } : undefined, 25); }
         catch (e) { micClose(stream); toast('录音没能开始'); return; }
@@ -632,7 +636,16 @@
         window.addEventListener('hashchange', stop, { once: true });
         REC.mr = mr;
         mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+        let closed = false;
+        mr.onerror = () => {
+          if (closed) return;
+          chunks.length = 0;
+          mr.onstop();
+          if (current()) toast(zhEn('录音中断，请重试。', 'Recording interrupted. Please try again.'));
+        };
         mr.onstop = () => {
+          if (closed) return;
+          closed = true;
           window.removeEventListener('hashchange', stop);
           micClose(stream); clearTimeout(timer);
           if (REC.mr !== mr) return;
@@ -647,8 +660,9 @@
         };
         try { mr.start(); } catch (e) { mr.onstop(); toast('录音没能开始'); return; }
         btn.classList.add('on'); btn.setAttribute('aria-label', '停止录音'); btn.setAttribute('aria-pressed', 'true');
+        rememberFollow(btn);
         const secs = nm ? (nm.sentences[i].e - nm.sentences[i].s) * 2.2 + 2 : 12;
-        timer = setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, Math.min(25, secs) * 1000);
+        timer = setTimeout(() => stopRecorder(mr), Math.min(25, secs) * 1000);
       }
       function compare(i) { stop(); orig(i, () => CLIP.mine(REC.url[i])); }
       async function aiCheck(i, btn) {

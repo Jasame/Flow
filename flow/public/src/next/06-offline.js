@@ -27,7 +27,16 @@
         return true;
       } catch (e) { return false; }
     },
-    clear() { save(this.key, null); },
+    clear() {
+      save(this.key, null);
+      // snapClear runs on account changes. Detach only the previous account's import audio.
+      try {
+        if (window.caches) {
+          caches.delete('flow-own-v1').catch(() => {});  // older worker
+          caches.delete('flow-own-v2-' + snapOwner()).catch(() => {});
+        }
+      } catch (e) { /* storage blocked */ }
+    },
   };
   function offAudioUrls(id, m) {
     const vs = (m && m.audio && m.audio.voices) || [];
@@ -214,6 +223,11 @@
   if (navigator.serviceWorker) {
     navigator.serviceWorker.addEventListener('message', e => {
       if (e.data && e.data.type === 'offline-prefetched') refreshOffChip();
+      if (e.data && e.data.type === 'import-audio-owner' && e.source === offController() && e.ports && e.ports[0]) {
+        // Require the active account and the shared snapshot to agree, including after a tab switch.
+        const owner = snapOwner(), snap = snapGet();
+        e.ports[0].postMessage(S.user && snap && snap.owner === owner ? owner : null);
+      }
     });
     navigator.serviceWorker.addEventListener('controllerchange', () => refreshOffChip());
   }

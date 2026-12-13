@@ -62,9 +62,16 @@ class LoginTests(unittest.TestCase):
             return c.execute('SELECT expires FROM sessions WHERE token=?', (__import__('auth_service').sid(self.cookie.split('=', 1)[1]),)).fetchone()[0]
 
     # ---- sessions
+    def assert_signed_in_user(self, body, headers, name):
+        cookie = headers['Set-Cookie'].split(';', 1)[0]
+        user = self.call('/api/session', cookie=cookie)[1]['user']
+        self.assertIs(type(body.get('user_id')), int)
+        self.assertEqual(body, {'ok': True, 'username': name, 'user_id': user['id']})
+
     def test_the_database_keeps_only_a_hash_of_the_sign_in(self):
         import auth_service
-        self.sign_in()
+        _, body, headers = self.sign_in()
+        self.assert_signed_in_user(body, headers, 'learner')
         raw = self.cookie.split('=', 1)[1]
         with app.db() as c:
             kept = [r[0] for r in c.execute('SELECT token FROM sessions')]
@@ -124,6 +131,7 @@ class LoginTests(unittest.TestCase):
         for k in range(4):
             st, body, _ = self.sign_in(password='wrong password %d' % k)
             self.assertEqual(st, 401)
+        self.assertNotIn('user_id', body)
         self.assertIn('再错 1 次', body['error'])
         st, body, _ = self.sign_in(password='wrong again')
         self.assertEqual(st, 401); self.assertIn('暂停 15 分钟', body['error'])
@@ -146,8 +154,9 @@ class LoginTests(unittest.TestCase):
         for _ in range(5):
             self.sign_in(password='nope nope nope')
         self.assertEqual(self.call('/api/auth/code', {'email': 'learner@example.com', 'purpose': 'login'}, cookie='')[0], 200)
-        st, _, _ = self.call('/api/login', {'method': 'code', 'email': 'learner@example.com', 'code': self.code('登录')}, cookie='')
+        st, body, headers = self.call('/api/login', {'method': 'code', 'email': 'learner@example.com', 'code': self.code('登录')}, cookie='')
         self.assertEqual(st, 200)
+        self.assert_signed_in_user(body, headers, 'learner')
 
     # ---- forgotten password
     def test_a_forgotten_password_is_reset_with_a_code_which_signs_in_and_ends_other_sessions(self):
@@ -163,6 +172,7 @@ class LoginTests(unittest.TestCase):
         self.assertEqual((st, body['field']), (400, 'code'))
         st, body, h = self.call('/api/auth/reset', {'email': 'learner@example.com', 'code': code, 'password': 'a brand new password'})
         self.assertEqual(st, 200); self.assertIn('flow_session=', h['Set-Cookie'])
+        self.assertEqual(body, {'ok': True, 'username': 'learner'})
         self.assertIsNone(self.call('/api/next/home', cookie=old)[1]['session']['user'])  # the old device is signed out
         self.assertEqual(self.call('/api/auth/reset', {'email': 'learner@example.com', 'code': code, 'password': 'another new password'})[0], 400)  # single use
         self.assertEqual(self.sign_in()[0], 401)
@@ -202,8 +212,10 @@ class LoginTests(unittest.TestCase):
         for bad in ('a@b.com', 'two words', 'x', '<b>bold</b>'):
             st, body, _ = self.call('/api/register', {'username': bad, 'password': 'long enough pw', 'email': 'z@example.com', 'code': '123456', 'storage': True, 'terms': True}, cookie='')
             self.assertEqual((st, body.get('field')), (400, 'username'), bad)
-        st, body, _ = register('小林', 'lin@example.com')
-        self.assertEqual(st, 200); self.assertEqual(body['username'], '小林')
+            self.assertNotIn('user_id', body)
+        st, body, headers = register('小林', 'lin@example.com')
+        self.assertEqual(st, 200)
+        self.assert_signed_in_user(body, headers, '小林')
 
     def test_the_change_password_route_still_signs_out_everywhere(self):
         self.sign_in()

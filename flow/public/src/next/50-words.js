@@ -1074,6 +1074,7 @@
   }
 
   async function vocabTest() {
+    const session = guestProgress;
     const t = await api('/api/next/vocab/test');
     const items = t.items, answers = {}; let i = 0;
     function show() {
@@ -1092,7 +1093,7 @@
       document.onkeydown = null; swipeOff(); document.body.classList.remove('reviewing');
       view.innerHTML = `<p class="loading"><span class="spin"></span> 正在估算…</p>`;
       const r = await api('/api/next/vocab/test', { answers });
-      if (!S.user) save('flow-next-guest-test', { answers, at: Date.now() });  // kept, and saved to the account after signing in
+      if (!S.user && session === guestProgress) guestProgress.answers = answers;  // handed off only by this guest's sign-in
       const o = S.user ? await api('/api/next/vocab') : null;
       const titles = r.titles || {}, title = titles[r.suggest] || r.suggest;
       // already on a book not by frequency (雅思、专四…): the test has just set what it skips, so that book goes on
@@ -1101,7 +1102,7 @@
         <p class="muted small">${r.guessing ? '你选了不少假词，估计可能偏高，已经按比例扣除。' : '按词频分段抽样估算，误差约几百词。'}</p>
         <div class="vt-bands">${Object.entries(r.bands).map(([k, v]) => `<div class="row between small"><span>${esc(titles[k] || k)}</span><span class="vbar"><i data-w="${v * 100}"></i></span><span class="muted">${Math.round(v * 100)}%</span></div>`).join('')}</div>
         <p>${r.ceiling ? `常用的 2 万词你几乎都认识，超出了这个测试能测的范围。建议用《${esc(title)}》这类考试词表${o && o.books.some(b => b.group === '英语专业') ? '，或在「背词计划」里选英语专业的词书' : ''}，也可以导入自己的词表。` : `建议从《${esc(title)}》开始。`}</p>
-        ${S.user ? '' : '<p class="muted small">结果已经记下，登录后会存到你的账号。</p>'}
+        ${S.user ? '' : '<p class="muted small">在本页登录可保存结果，刷新或关闭后需重测。</p>'}
         ${keep ? `<p id="keepNote">${keep.skippable ? `《${esc(keep.title)}》里你认识的约 ${keep.skippable.toLocaleString()} 个常用词已经跳过，接着背剩下的。` : `《${esc(keep.title)}》照常背；这次测试没有可以跳过的常用词。`}</p>` : ''}
         <div class="row center">${keep ? `<a class="btn primary" id="keepBook" href="#/cards">继续背《${esc(keep.title)}》</a><button class="btn" id="useBook">改用《${esc(title)}》</button>`
           : `<button class="btn primary" id="useBook">用《${esc(title)}》开始</button>`}<button class="btn" id="retest">重新测</button>${keep ? '' : '<a class="btn ghost" href="#/cards">返回单词</a>'}</div></div>`;

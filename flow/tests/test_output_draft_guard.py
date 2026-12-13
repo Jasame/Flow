@@ -12,7 +12,9 @@ class OutputDraftGuard(unittest.TestCase):
     def test_only_the_submitted_revision_can_be_removed(self):
         drafts = (SRC / '08-drafts.js').read_text()
         output = (SRC / '24-study-output.js').read_text()
-        script = (drafts[:drafts.index('  function draftClearAll')] + (SRC / '49-write.js').read_text()
+        script = (drafts[:drafts.index('  function draftClearAll')]
+                  + drafts[drafts.index('  const pendingTransfers'):drafts.index('  // Freeze only this document')]
+                  + (SRC / '49-write.js').read_text()
                   + output[:output.index('    function essayMode')])
         script += r"""
         const assert = require('node:assert/strict');

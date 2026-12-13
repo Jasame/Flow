@@ -83,6 +83,7 @@
   }
   function snapClear() {
     if (typeof NATIVE !== 'undefined') NATIVE.reset();
+    if (typeof SV !== 'undefined' && SV.forgetPrivate) SV.forgetPrivate();
     save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
     // Pending actions survive a failed flush in their owner's partition. Account deletion removes it too.
     save('flow-next-review-cache', null); save('flow-next-review-other', null);

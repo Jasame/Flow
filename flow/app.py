@@ -830,7 +830,9 @@ class Handler(BaseHTTPRequestHandler):
     token=secrets.token_urlsafe(32);csrf=secrets.token_urlsafe(24)
     c.execute('DELETE FROM sessions WHERE expires<?',(time.time(),));c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(auth_service.sid(token),u['id'],csrf,time.time()+SESSION_DAYS*86400))
     more=sw.cookie(sw.after_add(c,cur,raw,u),SESSION_DAYS,SECURE) if add else None
-   return self.send({'ok':True,'username':u['username']},cookie=[session_cookie(token)]+([more] if more else []))
+   result={'ok':True,'username':u['username']}
+   if path in ('/api/login','/api/register'):result['user_id']=u['id']
+   return self.send(result,cookie=[session_cookie(token)]+([more] if more else []))
   if path in ('/api/account/switch','/api/account/forget'):return self.switch_post(path,data)  # 切换账号, signed out too
   with db() as c:
    u=self.user(c)

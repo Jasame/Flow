@@ -117,7 +117,21 @@
       if (!this._kept) { const o = load(this.KEY) || {}, cut = Date.now() - this.DAYS * 864e5; for (const k of Object.keys(o)) if (!Array.isArray(o[k]) || o[k][1] < cut) delete o[k]; this._kept = o; }
       return this._kept;
     },
+    // A pack request may be private until the server returns its address. Retain public hits
+    // across switches, including public packs. Keep key() compatible with native playback.
+    epoch: 0, scoped: new Set(),
+    privateUrl(u) { return typeof u === 'string' && /^(?:https?:\/\/[^/]+)?\/audio\/own\//i.test(u); },
+    forgetPrivate() {
+      this.epoch++;
+      for (const k of this.scoped) this.urls.delete(k);
+      this.scoped.clear();
+      clearTimeout(this._save);
+      const book = this.kept();
+      for (const k of Object.keys(book)) if (this.privateUrl(book[k][0])) delete book[k];
+      save(this.KEY, Object.keys(book).length ? book : null);
+    },
     keep(k, u) {
+      if (this.privateUrl(u)) this.scoped.add(k); else this.scoped.delete(k);
       const o = this.kept(); o[this.hash(k)] = [u, Date.now()];
       const ks = Object.keys(o); if (ks.length > this.KEEP) ks.sort((x, y) => o[x][1] - o[y][1]).slice(0, ks.length - this.KEEP).forEach(x => delete o[x]);
       clearTimeout(this._save); this._save = setTimeout(() => save(this.KEY, o), 400);
@@ -135,14 +149,19 @@
         if (old) return Promise.resolve(old[0]);
         return Promise.reject(Object.assign(new Error('离线中'), { code: 'offline' }));
       }
+      const epoch = this.epoch, pack = o && o.pack, stale = () => pack && epoch !== this.epoch;
+      if (pack) this.scoped.add(k);
       const p = (async () => {
         await DATA.ready;
+        if (stale()) throw Error('account changed');
         try {
-          const u = (await request('/api/next/tts', { text, voice: (o && o.voice) || S.voice, ...(o && o.pack ? { pack: o.pack } : {}) }, true)).j.url;  // not api(): it empties the data layer
+          const u = (await request('/api/next/tts', { text, voice: (o && o.voice) || S.voice, ...(pack ? { pack } : {}) }, true)).j.url;  // not api(): it empties the data layer
+          if (stale()) throw Error('account changed');
           this.keep(k, u); return u;
         } catch (e) {
+          if (stale()) throw e;
           const old = this.kept()[this.hash(k)];
-          if (e.network && old) return old[0];
+          if (e.network && old) { if (!this.privateUrl(old[0])) this.scoped.delete(k); return old[0]; }
           const err = new Error(e.message); err.server = e.message;
           err.code = e.network ? (navigator.onLine === false ? 'offline' : 'net') : (e.code || (e.status >= 500 ? 'gateway' : 'other'));
           // Quotas stop new synthesis only. A rejected prefetch must not disable stored audio or tomorrow's requests.
@@ -150,15 +169,21 @@
           throw err;
         }
       })();
-      this.urls.set(k, p); p.catch(() => this.urls.delete(k));  // a failure is asked again next time
+      this.urls.set(k, p);
+      p.catch(() => {
+        if (this.urls.get(k) === p) { this.urls.delete(k); this.scoped.delete(k); }
+      });
       return p;
     },
     // what is made already, in one request (an article's sentences; an import is made in the background after importing)
     async have(texts, o) {
       if (!this.on() || !texts.length || navigator.onLine === false) return 0;
+      const epoch = this.epoch;
       try {
         await DATA.ready;
+        if (epoch !== this.epoch) return 0;
         const r = await request('/api/next/tts/have', { voice: S.voice, texts, ...(o && o.pack ? { pack: o.pack } : {}) }, true);
+        if (epoch !== this.epoch) return 0;
         let n = 0;
         r.j.urls.forEach((u, i) => { if (!u) return; n += 1; const k = this.key(texts[i], o); if (!this.urls.has(k)) this.urls.set(k, Promise.resolve(u)); this.keep(k, u); });
         return n;
@@ -858,7 +883,9 @@
       }
       const label = toolbar.querySelector('.mp-compact-label'), position = el.querySelector('.pos, .lbl');
       const loop = el.querySelector('.mp-top .one:not([hidden])');
-      const text = [loop, position].filter(Boolean).map(n => zhEn(n.textContent)).join(' · ');
+      // The compact button already says Resume. Keep the sentence visible while the hidden bar says Paused.
+      const progress = paused && this.h && this.h.toggle ? this.label : position && position.textContent;
+      const text = [loop && loop.textContent, progress].filter(Boolean).map(t => zhEn(t)).join(' · ');
       if (label.textContent !== text) label.textContent = text;
       const note = toolbar.querySelector('.ai-voice-note'); if (note) note.hidden = !this.voiceAI;
       if (focus) toggle.focus({ preventScroll: true });
@@ -1325,7 +1352,7 @@
     key(owner) { return 'flow-next-outbox:' + owner; },
     // If localStorage refuses even a tiny owner marker, keep only that marker in a separate store.
     // Resolve on transaction completion, not request success (quota errors may arrive at commit).
-    fallbackOwner(value) {
+    fallbackOwner(value, key = 'owner') {
       return new Promise((resolve, reject) => {
         const open = indexedDB.open('flow-outbox-owner', 1);
         open.onupgradeneeded = () => open.result.createObjectStore('legacy');
@@ -1335,7 +1362,7 @@
           try {
             const tx = db.transaction('legacy', value === undefined ? 'readonly' : 'readwrite');
             const store = tx.objectStore('legacy');
-            const req = value === undefined ? store.get('owner') : value === null ? store.delete('owner') : store.put(value, 'owner');
+            const req = value === undefined ? store.get(key) : value === null ? store.delete(key) : store.put(value, key);
             tx.oncomplete = () => resolve(req.result);
             tx.onabort = reject;
           } catch (err) { reject(err); }

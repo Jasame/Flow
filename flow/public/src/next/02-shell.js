@@ -38,7 +38,13 @@
     sheetCard.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sheetEl.hidden = false; document.body.classList.toggle('sheet-open', !side);
     // A finger does not need a focused field (it would pop the keyboard up over the sheet); a keyboard user does.
     const f = sheetCard.querySelector(TOUCH ? '[autofocus]' : '[autofocus],input,button:not([data-close])');
-    if (!(opts && opts.focus === false)) setTimeout(() => (f || sheetCard).focus({ preventScroll: true }), 30);  // focus: false — the caller keeps the focus where it is
+    const content = sheetCard.firstElementChild;
+    if (!(opts && opts.focus === false)) setTimeout(() => {
+      // A tap or password manager may already have focused a field while
+      // the sheet was opening. Never steal Enter or focus a replaced sheet.
+      if (!content.isConnected || sheetEl.hidden || sheetCard.contains(document.activeElement)) return;
+      (f || sheetCard).focus({ preventScroll: true });
+    }, 30);
     if (onMount) onMount(sheetCard);
   }
   // Closing slides the sheet down and fades it (0.16 s; B9's design audit, 2026-11-25), from wherever a finger let it
@@ -60,6 +66,17 @@
     document.body.classList.remove('side-sheet'); document.body.classList.add('sheet-open');
   }
   if (SIDE.addEventListener) SIDE.addEventListener('change', sideToSheet); else if (SIDE.addListener) SIDE.addListener(sideToSheet);
+  // Both delayed layout passes must yield to the same scroll gesture, even before the first scroll event.
+  function watchScrollIntent(cancel) {
+    const intent = e => {
+      if (e.type === 'keydown' && !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) return;
+      if (e.type === 'pointermove' && !(e.buttons & 1)) return;
+      cancel();
+    };
+    const events = ['wheel', 'touchmove', 'pointermove', 'keydown'];
+    events.forEach(type => window.addEventListener(type, intent, { passive: true, capture: true }));
+    return () => events.forEach(type => window.removeEventListener(type, intent, true));
+  }
   // The steps move as the navigation slides away. Follow their sticky inset, not
   // their initial document position below the article heading.
   function watchPlayerToolbar(toolbar) {
@@ -84,14 +101,48 @@
     events.forEach(name => steps.addEventListener(name, track));
     const resize = typeof ResizeObserver !== 'undefined' && new ResizeObserver(place);
     if (resize) { resize.observe(steps); resize.observe(bar); }
-    window.addEventListener('resize', place);
+    // keepPlace restores the top line after a turn. If the playing line used to be in sight,
+    // make sure the shorter viewport hasn't left it behind the tabs. Respect manual scrolling.
+    let away = null, pending = 0;
+    const active = () => view.querySelector('.line.now, .sent.now');
+    const note = () => {
+      if (pending || document.hidden) return;
+      const line = active();
+      if (!line) { away = null; return; }
+      const r = line.getBoundingClientRect(), { top, bottom } = studyBounds();
+      const middle = r.top + r.height / 2;
+      away = middle < top || middle > bottom ? line : null;
+    };
+    const cancel = () => { clearTimeout(pending); pending = 0; };
+    const refit = () => {
+      place();
+      cancel();
+      const line = active();
+      if (!line || line === away || document.hidden) return;
+      pending = setTimeout(() => {
+        pending = 0;
+        if (!toolbar.isConnected || document.hidden || line !== active()) return;
+        const r = line.getBoundingClientRect(), { top, bottom } = studyBounds();
+        const fits = r.height <= bottom - top;
+        const visible = fits ? r.top >= top && r.bottom <= bottom : r.bottom > top && r.top < bottom;
+        if (!visible) centerStudyLine(line);
+      }, 150);  // after keepPlace's final adjustment at 120 ms
+    };
+    window.addEventListener('resize', refit);
+    window.addEventListener('scroll', note, { passive: true });
+    const unwatch = watchScrollIntent(cancel);
+    document.addEventListener('visibilitychange', refit);
     const removal = new MutationObserver(() => {
       if (toolbar.isConnected && steps.isConnected) return;
       if (frame) cancelAnimationFrame(frame);
       if (resize) resize.disconnect();
       removal.disconnect();
       events.forEach(name => steps.removeEventListener(name, track));
-      window.removeEventListener('resize', place);
+      cancel();
+      window.removeEventListener('resize', refit);
+      window.removeEventListener('scroll', note);
+      unwatch();
+      document.removeEventListener('visibilitychange', refit);
     });
     removal.observe(view, { childList: true });
     place();
@@ -138,8 +189,8 @@
       raf = 0;
       if (Date.now() < quiet) return;
       el = null;
-      // Retain the switch only while it is visible. Further down, keep the sentence as before.
-      const follow = document.querySelector('#lsFollow[aria-pressed=true]');
+      // Keep a visible recording stop or follow switch reachable. If scrolled away, keep the text.
+      const follow = document.querySelector('.line.sh .rec[aria-pressed=true], #lsFollow[aria-pressed=true]');
       if (follow) {
         const r = follow.getBoundingClientRect();
         if (r.height && follow.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) {
@@ -152,13 +203,24 @@
     }
     function put() {
       if (!el || !el.isConnected) return;
-      const follow = el.id === 'lsFollow';
+      const follow = el.id === 'lsFollow' || el.matches('.line.sh .rec');
       if (follow && el.getAttribute('aria-pressed') !== 'true') return;
       const d = el.getBoundingClientRect().top - (follow ? followTop(el, off) : off);
       if (Math.abs(d) > 2) window.scrollBy(0, d);
     }
+    let frame = 0, settle = 0;
+    const cancelRestore = () => {
+      cancelAnimationFrame(frame); clearTimeout(settle);
+      quiet = 0;  // note the position chosen by the user, even inside the resize quiet period
+    };
+    watchScrollIntent(cancelRestore);
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(note); }, { passive: true });
-    window.addEventListener('resize', () => { quiet = Date.now() + 500; put(); requestAnimationFrame(() => { put(); setTimeout(put, 120); }); });
+    window.addEventListener('resize', () => {
+      cancelRestore();
+      quiet = Date.now() + 500;
+      put();
+      frame = requestAnimationFrame(() => { put(); settle = setTimeout(put, 120); });
+    });
     // Entering follow mode can fall inside the previous viewport's resize quiet
     // period. Record the new position even if scrolling fires no further event.
     return button => {
@@ -188,7 +250,7 @@
     else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
   });
   // While a sheet is open, focus cannot wander into the page behind it (e.g. Tab pressed while it was still loading).
-  document.addEventListener('focusin', e => { if (!sheetEl.hidden && !sheetEl.classList.contains('side') && !sheetEl.contains(e.target)) sheetCard.focus({ preventScroll: true }); });
+  document.addEventListener('focusin', e => { if (!sheetEl.hidden && !sheetEl.hasAttribute('inert') && !sheetEl.classList.contains('side') && !sheetEl.contains(e.target)) sheetCard.focus({ preventScroll: true }); });
   (function sheetSwipe() {  // drag the sheet down to close it, like any phone sheet
     let y0 = null, dy = 0;
     sheetCard.addEventListener('touchstart', e => { y0 = sheetCard.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
@@ -229,9 +291,15 @@
     return applyHome(await api('/api/next/home' + guestQuery(true, true)));
   }
   function applyHome(home) {
-    const before = S.home ? JSON.stringify(S.home) : '';
+    const before = S.home ? JSON.stringify(S.home) : '', previousOwner = snapOwner();
     S.home = home;
     if (S.home.session) { S.user = S.home.session.user; S.csrf = S.user ? S.user.csrf : ''; setTimeout(askAgeOnce, 400); }
+    if (previousOwner !== snapOwner()) S.placed = '';
+    if (S.user) {
+      // Never use a previous visitor's identity, grade or exam to fill an account.
+      guestProgress = {};
+      if (S.guest) { S.guest = null; save('flow-next-guest', null); }
+    }
     roleTabs();
     S.homeFromSnap = false; DATA.ok();
     const changed = before !== JSON.stringify(S.home);
@@ -367,6 +435,9 @@
     const f = x.field && form.elements[x.field]; if (f && f.setAttribute) { f.setAttribute('aria-invalid', 'true'); f.focus(); } else if (f && f[0]) f[0].focus();  // a radio group: its first
   }
   // opts.teacher: the token of a 老师注册链接 (teacher_service.py): only the sign-up, no 年龄段, and the account is a teacher's.
+  // Device preferences may survive a reload. They are not proof of who chose
+  // them. Only transfer choices and test answers made in this guest document.
+  let guestProgress = {};
   async function openLogin(reason, tab, opts) {
     // 安卓 App 的基本模式（1.0.4 起：没同意《用户协议》《隐私和数据》）：登录、注册、验证码都会被 App 拦下（403 app-consent）。
     // 先请 App 再问一次同意（它等学员答完才回 'agreed' 或 'basic'）：同意了就接着打开这个框，还是不同意就不打开，
@@ -396,6 +467,7 @@
       card.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => openLogin(reason, b.dataset.tab, add && b.dataset.tab !== 'reset' ? { add: true } : undefined));
       bindEyes(card);
       if (tab === 'reg' && !teacher) bindAge(card, false);
+      let pendingDraftLogin;  // only this sign-in form may retry a failed home read
       const form = card.querySelector('#authForm'), err = card.querySelector('#authErr');
       const sendBtn = card.querySelector('[data-send]');
       if (sendBtn) sendBtn.onclick = async () => {
@@ -417,22 +489,44 @@
         const ag = teacher ? {} : readAge(form), agp = tab === 'reg' && !teacher ? ageProblem(ag, true, false) : '';
         if (agp) return fieldError(form, err, { message: agp, field: ag.age ? 'guardian' : 'age' });
         if (tab === 'reg' && !form.consent.checked) return fieldError(form, err, { message: '请先勾选同意：数据存放在香港，以及《用户协议》和《隐私和数据》', field: 'consent' });
-        const btn = form.querySelector('[type=submit]'); btn.disabled = true;
+        const btn = form.querySelector('[type=submit]');
+        if (btn.disabled) return;
+        btn.disabled = true;
+        let handoff, progress;
         try {
           await OUTBOX.beforeAccountChange();
+          if (!form.isConnected) return;
+          if (!add && !reset && !S.user) {
+            handoff = takeGuestDrafts();
+            if (guestProgress.answers || guestProgress.profile) progress = guestProgress;
+          }
+          guestProgress = {};
           let r;
           if (tab === 'pw') r = await api('/api/login', { username: v('username').trim(), password: v('password'), ...more });
           else if (tab === 'code') r = await api('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });
           else if (reset) r = await api('/api/auth/reset', { email: v('email').trim(), code: v('code').trim(), password: v('password') });
           else r = await api('/api/register', teacher ? { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), teacher, storage: true, terms: true, ...more }
             : { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), age: ag.age, guardian: ag.guardian, storage: true, terms: true, ...(invite ? { invite: v('invite').trim() } : {}), ...more });
+          if (handoff || progress) pendingDraftLogin = { give: handoff, progress, id: r.user_id };
+          handoff = progress = null;
+          if (!form.isConnected) return;
           if (add) { snapClear(); S.user = null; S.csrf = ''; S.home = null; accountChanged(); }  // the last account's copies go (81-switch.js)
-          await afterLogin(add); closeSheet();
+          const transfer = pendingDraftLogin && pendingDraftLogin.id === r.user_id && pendingDraftLogin;
+          const syncWarning = await afterLogin(add, reset, transfer, r.user_id);
+          pendingDraftLogin = null;
+          closeSheet();
           if (add) { switchedBar((S.user && S.user.username) || r.username || ''); if (location.hash && location.hash !== '#/') location.hash = '#/'; else route(true); return; }
           const name = (S.user && S.user.username) || r.username || '';
-          toast(reset ? '密码已重设，已经登录' : teacher ? `老师账号注册好了，欢迎你${name ? '，' + name : ''}` : tab === 'reg' ? `注册成功，欢迎你${name ? '，' + name : ''}` : `欢迎回来${name ? '，' + name : ''}`);
+          if (syncWarning) toast(syncWarning);
+          else toast(reset ? '密码已重设，已经登录' : teacher ? `老师账号注册好了，欢迎你${name ? '，' + name : ''}` : tab === 'reg' ? `注册成功，欢迎你${name ? '，' + name : ''}` : `欢迎回来${name ? '，' + name : ''}`);
           route(true);
-        } catch (x) { fieldError(form, err, x); btn.disabled = false; }
+        } catch (x) {
+          if (x.status >= 400 && x.status < 500 && x.status !== 408) {
+            if (handoff) handoff.rejected();
+            if (progress && !S.user) guestProgress = { ...progress, ...guestProgress };
+          }
+          fieldError(form, err, x); btn.disabled = false;
+        }
       };
     });
   }
@@ -473,13 +567,29 @@
     });
   }
   function countdown(btn) { let n = 60; btn.textContent = `${n} 秒后可重发`; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } else btn.textContent = `${n} 秒后可重发`; }, 1000); }
-  async function afterLogin(added) {
-    await refreshHome();
+  async function afterLogin(added, reset, transfer, userId) {
+    // A different tab might have replaced the new cookie. Check the fresh
+    // response before applying home, uploading any guest work or showing success.
+    const { j: home } = await request('/api/next/home', undefined, true);
+    const user = home && home.session && home.session.user;
+    if (!user || !user.csrf || (!reset &&
+        (!Number.isSafeInteger(userId) || userId <= 0 || user.id !== userId)))
+      throw new Error(zhEn('无法确认登录账号，请重新登录。', 'Can’t verify the account. Sign in again.'));
+    applyHome(home);
+    if (transfer && transfer.give) transfer.give(userId);
     OUTBOX.flush();
-    if (added) return;  // 添加账号: what was done without signing in belongs to nobody new (the guest's level and test stay as they are)
-    if (!S.home.profile && S.guest && S.guest.level) { try { await api('/api/next/profile', S.guest); await refreshHome(); } catch (e) { /* keep guest */ } }
-    const gt = load('flow-next-guest-test');  // a vocabulary test taken before signing in
-    if (gt && gt.answers) { try { await api('/api/next/vocab/test', { answers: gt.answers }); save('flow-next-guest-test', null); } catch (e) { /* try next time */ } }
+    if (added || reset || !transfer || !transfer.progress) return;
+    const { profile, answers } = transfer.progress;
+    let warning;
+    if (!S.home.profile && profile && profile.level) {
+      try { await api('/api/next/profile', profile); await refreshHome(); }
+      catch (e) { warning = zhEn('学习目标未同步，请在「我的」中确认。', 'Check your learning goals in Me. They didn’t sync.'); }
+    }
+    if (answers && S.user && S.user.id === userId) {
+      try { await api('/api/next/vocab/test', { answers }); }
+      catch (e) { return zhEn('词测结果未能保存，请重新测试。', 'Result not saved. Take the vocabulary test again.'); }
+    }
+    return warning;
   }
 
   /* ---------- 显示: 标准 / 大字舒展 / 紧凑 (舒适度 S1), set on <html data-look> before anything is drawn ---------- */
