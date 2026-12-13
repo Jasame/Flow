@@ -205,7 +205,7 @@
     const missed = r.vocab.filter(v => !v.correct), gmiss = r.grammar.filter(g => !g.correct);
     const nodes = [...new Map(gmiss.map(g => [g.node, g.node_title])).entries()];
     // Older servers use zero for both an instant submission and a rejected duration.
-    const timed = r.seconds_valid ?? (r.seconds > 0);
+    const timed = r.seconds_valid == null ? r.seconds > 0 : r.seconds_valid;
     const late = r.seconds > r.minutes * 60;
     const mistakes = r.saved && r.mistakes;
     view.innerHTML = `<div class="stack"><div><span class="kicker">${esc(r.title)} · 练习结果</span><h1 class="h1">${r.total} 题做对 ${r.score} 题（${r.pct}%）</h1>
