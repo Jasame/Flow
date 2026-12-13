@@ -211,6 +211,15 @@ class OfflineTabs(unittest.TestCase):
         self.assertFalse(self.b.evaluate("OFF.put('r',pack('v2','r'))"))
         self.assertEqual(self.b.evaluate("localStorage[OFF.key]"), before)
 
+    def test_old_tab_cannot_refill_cleared_cache_while_new_home_is_loading(self):
+        self.b.evaluate("OFF.clear();save(SNAP,null);save(SNAP_EPOCH,'next');pageEpoch=load(SNAP_EPOCH);S.user.id=8")
+        self.a.wait_for_function("snapInvalidated()")
+        self.assertFalse(self.a.evaluate("keepOffline('p',false)"))
+        self.assertEqual(self.a.evaluate("reads"), 0)
+        self.assertFalse(self.a.evaluate("OFF.put('p',pack('v1'))"))
+        self.assertIsNone(self.b.evaluate("load(OFF.key)"))
+        self.assertTrue(self.b.evaluate("snapHome();OFF.put('p',pack('v2'))"))
+
     def test_switch_clear_window(self):
         self.a.evaluate("begin()")
         self.b.evaluate("OFF.clear();save(SNAP,null)")

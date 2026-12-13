@@ -14,6 +14,8 @@
     // Do not turn a foreign or unreadable store into an empty one on the write path.
     writable() {
       try {
+        // Both stores can be empty while the other tab is switching accounts.
+        if (typeof snapInvalidated === 'function' && snapInvalidated()) return null;
         const owner = snapOwner();
         const read = key => {
           const raw = localStorage.getItem(key);
