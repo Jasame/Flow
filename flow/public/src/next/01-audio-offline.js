@@ -195,12 +195,14 @@
       const code = (e && e.code) || 'other';
       this.lines = this.lines || {};
       const v = SYS_VOICE();
-      const fallback = window.FlowApp ? zhEn('设备支持时改用系统朗读', 'Using system speech if available') : zhEn('改用浏览器本地朗读', 'Using browser speech');
+      const fallback = window.FlowApp ? zhEn('设备支持时改用系统朗读', 'Using system speech if available') : TTS.ok === false
+        ? zhEn('此浏览器无法朗读，请换浏览器或直接阅读', 'Browser speech unavailable. Try another browser or read the text.')
+        : zhEn('尝试用浏览器朗读', 'Trying browser speech');
       const line = this.lines[code] || {
         cap: zhEn('个人朗读余额不够读这句', 'Not enough personal voice credit for this sentence') + ' · ' + fallback,
         site_cap: zhEn('全站朗读余额不够读这句', 'Not enough site voice credit for this sentence') + ' · ' + fallback,
         import_cap: zhEn('导入朗读余额不够读这句', 'Not enough import voice credit for this sentence') + ' · ' + fallback,
-        busy: zhEn('全站导入朗读已达今日上限', 'Site import limit reached today') + ' · ' + fallback,
+        busy: zhEn('全站导入朗读余额不够读这句', 'Not enough site import voice credit for this sentence') + ' · ' + fallback,
         offline: `离线中，这句还没存到本机，先用${v}`, net: `网络不好，这句先用${v}`, slow: `自然人声这次生成得太慢，先用${v}`,
         guest: `登录后能听 AI 朗读（自然人声），现在先用${v}`, off: `AI 朗读（自然人声）暂时没开，先用${v}`,
         ai_day_full: `今天的 AI 用量已满，北京时间早上 8 点恢复；新的句子先用${v}，已经生成过的照常放`,
@@ -1286,7 +1288,16 @@
       // A late media failure still belongs to this sentence, not a separate sound that pauses LONG.
       const local = reason => {
         if (this.r !== r || r.tok !== tok) return;
-        r.state = 'playing'; r.note = reason ? SV.why(reason) : SV.off ? SV.why({ code: SV.off }) : '';
+        const explanation = reason ? SV.why(reason) : SV.off ? SV.why({ code: SV.off }) : '';
+        if (TTS.ok === false && !window.FlowApp) {
+          MINI.ai(false);
+          this.held();
+          r.note = explanation && ['cap', 'site_cap', 'import_cap', 'busy'].includes(reason && reason.code || SV.off)
+            ? explanation : zhEn('此浏览器无法朗读，请换浏览器或直接阅读。', 'Browser speech unavailable. Try another browser or read the text.');
+          this.emit();
+          return;
+        }
+        r.state = 'playing'; r.note = explanation;
         MINI.ai(false); this.emit();
         // the browser voice could not say it (none here, or iOS dropped it twice): the text waits there, paused, with why
         const failed = () => { clearTimeout(stall); if (this.r !== r || r.tok !== tok) return; this.held(); r.note = `${SYS_VOICE()}没有读出这一句，点「继续」再试一次`; this.emit(); };

@@ -294,7 +294,7 @@ test('a late neighbouring response cannot restart a deferred request after leavi
   }
 });
 
-function waitFixture(mode) {
+function waitFixture(mode, realReason = false) {
   const f = fixture(), { env, voice } = f;
   const timers = new Map(), notes = [], played = [];
   let now = 0;
@@ -313,7 +313,7 @@ function waitFixture(mode) {
   vm.runInNewContext(part('01-audio-offline', 'const LONG =', '/* ---------- offline: reviews') +
     'this.player = LONG;', env);
   voice.note = text => notes.push(text);
-  voice.why = () => 'unexpected fallback';
+  if (!realReason) voice.why = () => 'unexpected fallback';
   const player = env.player;
   player.r = { ...firstImport, i: 1, texts: ['A', 'B'], tok: 1, state: 'playing',
     onState: (state, i, note) => notes.push(note) };
@@ -373,4 +373,22 @@ test('switching after the short wait is visible clears it without reviving the o
   f.calls[0].reply(privateUrl);
   await playing;
   assert.deepEqual(f.played, []);
+});
+
+test('an unavailable browser voice pauses without announcing playback or exhausting the entire site budget', async () => {
+  for (const english of [true, false]) {
+    const f = waitFixture('long', true);
+    Object.assign(f.env, {
+      window: {}, SYS_VOICE: () => 'browser', toast() {}, noteIssue() {},
+      zhEn: (zh, en) => english ? en : zh,
+    });
+    f.env.TTS.ok = false;
+    f.voice.url = async () => { throw {code:'busy'}; };
+    f.player.save = () => {};
+    await f.play();
+    assert.equal(f.player.r.state, 'paused');
+    assert.match(f.player.r.note, english ? /site import voice credit for this sentence/ : /全站导入朗读余额不够读这句/);
+    assert.match(f.player.r.note, english ? /Browser speech unavailable/ : /此浏览器无法朗读/);
+    assert.deepEqual(f.played, []);
+  }
 });
