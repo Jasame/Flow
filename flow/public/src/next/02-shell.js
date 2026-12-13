@@ -34,6 +34,7 @@
   function cancelLogin() {
     const form = sheetCard.querySelector('#authForm');
     if (form && form.loginController) form.loginController.abort();
+    if (form && form.keyboardObserver) form.keyboardObserver.disconnect();
   }
   function openSheet(html, onMount, opts) {
     cancelLogin();
@@ -473,18 +474,81 @@
       <form id="authForm" class="stack" novalidate>${authFields(tab, mail, teacher, invite)}</form>
       <p class="err" id="authErr" role="alert"></p>
       ${reset ? '<button class="btn ghost" type="button" data-tab="pw">返回登录</button>' : `<button class="btn ghost" data-close type="button">${tab === 'reg' && !teacher ? '先不注册' : '先不登录'}</button>`}</div>`, card => {
-      card.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => openLogin(reason, b.dataset.tab, add && b.dataset.tab !== 'reset' ? { add: true } : undefined));
       bindEyes(card);
       if (tab === 'reg' && !teacher) bindAge(card, false);
       const form = card.querySelector('#authForm'), err = card.querySelector('#authErr');
+      // Only carry the identifier between views of this dialog. Never persist
+      // an email, copy secrets, or carry consent over to a different form.
+      const fields = !teacher && !add && !S.user ? (opts && opts.fields || {}) : null;
+      if (fields) {
+        if (form.email && fields.email) form.email.value = fields.email;
+        if (form.username) form.username.value = (tab === 'pw' && fields.email) || fields.name || '';
+      }
+      card.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+        if (fields) {
+          if (form.email) fields.email = form.email.value.trim();
+          if (form.username) {
+            const value = form.username.value.trim();
+            if (tab === 'pw' && value.includes('@')) fields.email = value;
+            else {
+              fields.name = value;
+              if (tab === 'pw') fields.email = '';
+            }
+          }
+        }
+        openLogin(reason, b.dataset.tab, add && b.dataset.tab !== 'reset' ? { add: true } : { fields });
+      });
+      const suggest = form.querySelector('#suggestName');
+      if (suggest) suggest.onclick = () => {
+        const random = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+        form.username.value = 'Flow' + random;
+        form.username.removeAttribute('aria-invalid');
+        form.username.focus();
+        form.username.select();
+      };
+      if (typeof ResizeObserver !== 'undefined') {
+        form.keyboardObserver = new ResizeObserver(() => {
+          const field = document.activeElement;
+          if (!form.contains(field) || field.tagName !== 'INPUT') return;
+          const r = field.getBoundingClientRect(), bounds = card.getBoundingClientRect();
+          if (r.top < bounds.top || r.bottom > bounds.bottom) field.scrollIntoView({ block: 'nearest' });
+        });
+        form.keyboardObserver.observe(card);
+      }
       const sendBtn = card.querySelector('[data-send]');
+      const invalidEmail = () => form.email && !form.email.validity.valid;
+      const emailError = () => fieldError(form, err, { field: 'email', message: zhEn('请填写有效的邮箱地址', 'Enter a valid email address.') });
+      if (sendBtn) {
+        form.code.addEventListener('paste', e => {
+          if (!e.clipboardData) return;
+          const digits = e.clipboardData.getData('text/plain').normalize('NFKC').replace(/[\s-]/g, '');
+          if (!/^\d{6}$/.test(digits)) {
+            if (digits.length < 6) return;
+            e.preventDefault(); // maxlength must not turn a longer number into a valid code
+            form.code.value = '';
+            return fieldError(form, err, { field: 'code', message: zhEn('请输入邮件里的 6 位验证码') });
+          }
+          e.preventDefault();
+          form.code.value = digits;
+          form.code.removeAttribute('aria-invalid');
+          form.code.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        form.email.addEventListener('input', () => {
+          form.code.value = '';
+          form.email.removeAttribute('aria-invalid');
+        });
+      }
       if (sendBtn) sendBtn.onclick = async () => {
+        if (invalidEmail()) return emailError();
+        const email = form.email.value.trim();
+        const active = () => form.isConnected && form.email.value.trim() === email;
         err.textContent = ''; sendBtn.disabled = true;
         try {
           // from a class invite link (82-class.js joinRoute): the class's own code allowance, not this network's (auth_service)
-          const r = await api('/api/auth/code', { email: form.email.value.trim(), purpose: { reg: 'register', code: 'login', reset: 'reset' }[tab], ...(tab === 'reg' && S.invite ? { class: S.invite } : {}), ...(tab === 'reg' && invite ? { invite: form.invite.value.trim() } : {}) });
+          const r = await api('/api/auth/code', { email, purpose: { reg: 'register', code: 'login', reset: 'reset' }[tab], ...(tab === 'reg' && S.invite ? { class: S.invite } : {}), ...(tab === 'reg' && invite ? { invite: form.invite.value.trim() } : {}) });
+          if (!active()) { sendBtn.disabled = false; return; }
           toast(r.message || '验证码已发送，请查看邮箱'); countdown(sendBtn); form.code.focus();
-        } catch (x) { fieldError(form, err, { message: x.message, field: x.field || 'email' }); sendBtn.disabled = false; }
+        } catch (x) { if (active()) fieldError(form, err, { message: x.message, field: x.field || 'email' }); sendBtn.disabled = false; }
       };
       const login = async quick => {
         if (quick && (S.user || !form.hidden || !form.isConnected)) return;
@@ -492,6 +556,7 @@
         const v = n => (form.elements[n] ? form.elements[n].value : '');
         // the checks the server would make, said at once and without a round trip
         if (tab === 'reg' && invite && !v('invite').trim()) return fieldError(form, err, { message: '内测版要凭邀请码注册，请填写收到的邀请码', field: 'invite' });
+        if (invalidEmail()) return emailError();
         if (tab === 'reg' && !USERNAME_OK.test(v('username').trim())) return fieldError(form, err, { message: '用户名需 2–40 个字符，不能有空格和 @', field: 'username' });
         if ((tab === 'reg' || tab === 'reset') && v('password').length < 10) return fieldError(form, err, { message: '密码至少 10 位', field: 'password' });
         if ((tab === 'code' || tab === 'reset' || (tab === 'reg' && mail)) && !/^\d{6}$/.test(v('code').trim())) return fieldError(form, err, { message: '请输入邮件里的 6 位验证码', field: 'code' });
@@ -584,8 +649,9 @@
     if (tab === 'reset') return email + code + pwField('新密码', 'password', 'new-password', '至少 10 位，最好是一句只有你知道的话') + '<button class="btn primary block" type="submit">设置新密码并登录</button>';
     const inv = invite ? `<label class="field">邀请码<input name="invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required value="${esc(S.betaInvite || '')}">`
       + '<span class="hint">内测版要凭邀请码注册。字母不分大小写，横线可以不写。</span></label>' : '';
-    return inv + (mail ? email + code : '') + `<label class="field">用户名<input id="username" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="40" required>
-        <span class="hint">2–40 个字符，可以用中文，不能有空格和 @。登录时用户名和邮箱都可以用。</span></label>
+    return inv + (mail ? email + code : '') + `<div class="field"><span class="join-title"><label for="username">用户名</label>${teacher ? '' : '<button class="link small" type="button" id="suggestName">' + zhEn('帮我取名', 'Suggest a name') + '</button>'}</span>
+        <input id="username" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="40" aria-describedby="usernameHint" required>
+        <span class="hint" id="usernameHint">2–40 个字符，可以用中文，不能有空格和 @。登录时用户名和邮箱都可以用。</span></div>
       ${pwField('密码', 'password', 'new-password', '至少 10 位，最好是一句只有你知道的话')}
       ${mail ? '' : '<span class="hint">注册后可以在「我的」里绑定邮箱，忘记密码时用它找回。</span>'}
       ${teacher ? '' : ageFields('', false)}
