@@ -49,7 +49,7 @@ class WalkRelisten(unittest.TestCase):
     def test_single_pack_refusal_then_online_retry(self):
         p = self.page()
         p.click('[data-und="2"]')
-        self.assertIn('尚未保存', p.inner_text('#wkAsk'))
+        self.assertIn('还无法确认是否保存', p.inner_text('#wkAsk'))
         self.assertNotIn('记下了', p.inner_text('#wkAsk'))
         self.assertEqual(p.evaluate('OUTBOX.list()'), [])
         p.evaluate("mode='online'")
@@ -71,7 +71,7 @@ class WalkRelisten(unittest.TestCase):
         self.assertIn('5 天后', p.inner_text('#wkAsk'))
 
     def test_denied_then_retry_only_unsaved_pack(self):
-        for lang, warning, success in [('zh', '尚未保存', '联网后同步'), ('en', 'Not saved', 'syncs')]:
+        for lang, warning, success in [('zh', '还无法确认是否保存', '联网后同步'), ('en', 'Save not confirmed', 'syncs')]:
             with self.subTest(lang=lang):
                 p = self.page(lang, ['one', 'one', 'two'])
                 p.evaluate("mode='partial'")
