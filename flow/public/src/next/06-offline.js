@@ -11,8 +11,40 @@
     has(id) { return !!this.all().mats[id]; },
     count() { return Object.keys(this.all().mats).length; },
     list() { const s = this.all(); return Object.keys(s.mats).map(id => s.mats[id].m).filter(Boolean); },
-    put(id, m) {
-      const s = this.all(); s.mats[id] = { at: Date.now(), m };
+    // Do not turn a foreign or unreadable store into an empty one on the write path.
+    writable() {
+      try {
+        const owner = snapOwner();
+        const read = key => {
+          const raw = localStorage.getItem(key);
+          return raw == null ? null : JSON.parse(raw);
+        };
+        const snap = read('flow-snap'), s = read(this.key);
+        if (snap !== null && (snap.v !== 1 || snap.owner !== owner)) return null;
+        if (s !== null && (s.v !== 1 || !s.mats || typeof s.mats !== 'object' || Array.isArray(s.mats))) return null;
+        // A normal login leaves the guest cache behind. Start empty only after the new
+        // member's home has been saved; never inherit guest articles or replace another member.
+        if (s && s.owner !== owner && !(s.owner === 'guest' && snap && owner !== 'guest')) return null;
+        return { snap, store: s && s.owner === owner ? s : { v: 1, owner, mats: {} } };
+      } catch (e) { return null; }
+    },
+    // Versions are opaque. Compare the exact entry observed before starting the request,
+    // without invalidating independent saves for other articles.
+    watch(id) {
+      const before = this.writable();
+      if (!before) return () => false;
+      const owner = before.store.owner, pinned = !!before.snap;
+      const entry = JSON.stringify(before.store.mats[id]);
+      return (now = this.writable()) => !!now && now.store.owner === owner && (!pinned || !!now.snap) &&
+        JSON.stringify(now.store.mats[id]) === entry;
+    },
+    put(id, m, unchanged) {
+      const now = this.writable();
+      if (!now || (unchanged && !unchanged(now))) return false;
+      const s = now.store;
+      // View-only changes (e.g. original vs rewrite) cannot replace another question version.
+      if (!unchanged && s.mats[id] && (!s.mats[id].m || s.mats[id].m.check_version !== m.check_version)) return false;
+      s.mats[id] = { at: Date.now(), m };
       Object.keys(s.mats).sort((a, b) => s.mats[b].at - s.mats[a].at).slice(this.max).forEach(k => delete s.mats[k]);
       // save() ignores quota/private-mode errors. Verify this exact write, not just a previous copy.
       try {
@@ -171,7 +203,12 @@
     }
   }
   async function keepOffline(id, quiet) {
-    const owner = snapOwner();
+    const owner = snapOwner(), unchanged = OFF.watch(id);
+    const conflict = () => {
+      if (!quiet) toast(zhEn('本机记录已变化或不可用，请刷新后重试。', 'Local data changed or is unavailable. Reload and try again.'));
+      return false;
+    };
+    if (!unchanged()) return conflict();
     try {
       const m = await dataGet(materialPath(id) + '&offline=1', quiet);
       if (owner !== snapOwner()) return false;
@@ -179,7 +216,8 @@
         if (!quiet) toast('材料不完整，请重新保存');
         return false;
       }
-      if (!OFF.put(id, m)) {
+      if (!OFF.put(id, m, unchanged)) {
+        if (!unchanged()) return conflict();
         if (!quiet) toast('保存失败，请检查本机存储空间和权限');
         return false;
       }

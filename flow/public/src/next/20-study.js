@@ -59,8 +59,8 @@
   }
   // A refresh started before a rewrite may finish after it. Never let the older response
   // replace the new version in memory, recent materials, or the learner's offline copy.
-  function refreshStudyCopy(id, path, owner, kept, fresh) {
-    if (snapOwner() !== owner || MAT[id] !== kept) return;
+  function refreshStudyCopy(id, path, owner, kept, fresh, unchanged) {
+    if (snapOwner() !== owner || MAT[id] !== kept || (unchanged && !unchanged())) return;
     if (!fresh.answers && kept.answers) {
       // Public questions omit the key and evidence. The same options can have a corrected answer.
       if (matchesReadingKey(fresh, kept)) fresh.answers = kept.answers;
@@ -68,9 +68,9 @@
         // Keep the last coherent offline copy while asking for the updated questions and answers together.
         dataGet(path + '&offline=1&check_version=' + encodeURIComponent(fresh.check_version || ''), true).then(pack => {
           if (snapOwner() === owner && MAT[id] === fresh && OFF.has(id) && pack.id === id &&
-              matchesReadingKey(fresh, pack)) {
+              matchesReadingKey(fresh, pack) && (!unchanged || unchanged())) {
             fresh.answers = pack.answers;
-            OFF.put(id, fresh);
+            OFF.put(id, fresh, unchanged);
           }
         }).catch(() => {});
       }
@@ -78,7 +78,7 @@
     if (kept._showOriginal && fresh.original) fresh._showOriginal = true;
     MAT[id] = fresh;
     snapMaterial(path, fresh);
-    if (OFF.has(id) && fresh.answers) OFF.put(id, fresh);
+    if (OFF.has(id) && fresh.answers) OFF.put(id, fresh, unchanged);
   }
   async function study(id, step, same) {
     let m = (same || (MAT[id] && Date.now() - (MAT[id]._preloaded || 0) < 6e5)) && MAT[id];
@@ -88,13 +88,22 @@
       // next step. Otherwise the request is often already on its way: preloaded from 今日 or when the link was touched.
       // A material kept with 存到手机 (06-offline.js) comes first: only that copy has the answers, to grade without a
       // connection, and the fresher copy from the server keeps them.
-      const path = materialPath(id), off = OFF.get(id), kept = off || snapMaterialGet(path);
+      const path = materialPath(id), unchanged = OFF.watch(id), recent = watchRecent(path);
+      const kept = OFF.get(id) || snapMaterialGet(path);
       if (kept) {
         m = kept; MAT[id] = m;
         const owner = snapOwner();
-        api(path).then(f => refreshStudyCopy(id, path, owner, kept, f)).catch(() => {});
+        api(path).then(f => {
+          if (recent()) refreshStudyCopy(id, path, owner, kept, f, unchanged);
+        }).catch(() => {});
       }
-      else { m = await api(path); MAT[id] = m; snapMaterial(path, m); }
+      else {
+        const owner = snapOwner();
+        m = await api(path);
+        if (owner !== snapOwner()) return;
+        MAT[id] = m;
+        if (unchanged() && recent()) snapMaterial(path, m);
+      }
     }
     const studyOwner = snapOwner(), stepKey = 'flow-next-steps-' + studyOwner + ':' + id;
     const done = new Set(m.steps.concat(load(stepKey) || []));
