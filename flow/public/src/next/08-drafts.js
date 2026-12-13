@@ -387,10 +387,10 @@
   function takeGuestDrafts() {
     const prefix = !S.user && guestDraftPrefix;
     if (!prefix) return null;
-    // Consume the namespace before sending the POST. A lost response can mean
-    // the cookie already changed. Only an explicit refusal can release it.
+    // Reserve the revision, not the editor. A learner who cancels an in-flight
+    // login can still edit and copy this page's work. Login separately binds the
+    // pending transfer to the original account before sending the request.
     const attempt = ++guestAttempt;
-    guestDraftPrefix = null;
     let entries;
     try {
       entries = Object.keys(localStorage).filter(k => k.startsWith(prefix)).map(slot => {
@@ -422,10 +422,6 @@
         } catch (e) { /* a failed read or write never grants another user the slot */ }
       }
       if (translation.size) transferTranslation(prefix, translation, owner);
-    };
-    transfer.rejected = () => {
-      if (!spent && attempt === guestAttempt && !S.user && !guestDraftPrefix) guestDraftPrefix = prefix;
-      spent = true;
     };
     return transfer;
   }

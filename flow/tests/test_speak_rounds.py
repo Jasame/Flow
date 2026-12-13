@@ -1,6 +1,6 @@
 """r28 口语情景: scenes come back in rounds (a harder requirement, then the roles swapped), so speaking never drops out of
 the plan; and the AI pitches each line by the learner's last answer (按回答调难度: length and mistakes, no emotion)."""
-import json, os, sys, tempfile, time, unittest
+import base64, json, os, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -235,6 +235,60 @@ class LiveSiteTests(unittest.TestCase):
         self.assertEqual(r['result']['correction']['better'], "We're visiting")  # this line's own mistake stays
         self.assertTrue(out.quotes('If key test pass … ship', 'If key test pass, we ship on Friday.'))
         self.assertFalse(out.quotes('I go to Japan', "I'm going to Japan."))
+
+    @patch.dict(os.environ, {'FLOW_AI_AUDIO': '1'})
+    def test_turn_quotes_keep_numbers(self):
+        audio = {'mime_type': 'audio/webm', 'data': base64.b64encode(b'\x1aE\xdf\xa3' + bytes(64)).decode()}
+        cases = [
+            # Previous only, including a suffix of a different number, then a genuine repeat.
+            ('2', '1', '2 apple', '2 apples', False),
+            ('2', '12', '2 apple', '2 apples', False),
+            ('2', '2', '2 apple', '2 apples', True),
+            ('1', '2', '2 apple', '2 apples', True),
+            ('2', '1', 'bought … 2 apple', 'bought … 2 apples', False),
+            ('500', '1,500', '500 apple', '500 apples', False),
+            ('-2', '2', '-2 apple', '-2 apples', False),
+            ('+2', '-2', '+2 apple', '+2 apples', False),
+            ('5', '.5', '5 apple', '5 apples', False),
+            ('500.25', '1,500.25', '500.25 apple', '500.25 apples', False),
+            ('2', '1,500.25', '1,500.25 apple', '1,500.25 apples', True),
+            ('two', 'one', 'two apple', 'two apples', False),
+            ('one', 'two', 'two apple', 'two apples', True),
+        ]
+        for mode in ('text', 'audio'):
+            for i, (old, new, original, better, keep) in enumerate(cases):
+                with self.subTest(mode=mode, old=old, new=new, original=original):
+                    hist = [{'role': 'ai', 'text': 'What did you buy?'},
+                            {'role': 'me', 'text': f'I bought {old} apple yesterday.'},
+                            {'role': 'ai', 'text': 'And today?'}]
+                    heard = f'Today I bought {new} apple.'
+                    corr = {'original': original, 'better': better, 'why': 'plural'}
+                    reply = {'heard': heard, 'reply': 'Okay.', 'correction': corr, 'hint': ''}
+                    data = {'scenario': 'cafe-order', 'history': hist, mode: audio if mode == 'audio' else heard,
+                            'request_id': f'number-turn-{mode}-{i:04}'}
+                    with patch('chat_service.request_model', return_value=(json.dumps(reply), 'stop')), patch('tts_service.start'):
+                        r, status = out.dialog(self.c, 1, data)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(r['result']['correction'], corr if keep else None)
+                    self.assertEqual(r['result']['pace'], 'easier' if keep else 'same')
+        # Summary matching and the word count for pacing still ignore digits.
+        self.assertTrue(out.quotes('2 apple', '1 apple'))
+        self.assertEqual(SC.pace('I bought 2 apples', False), 'easier')
+
+    def test_turn_number_boundaries(self):
+        def matches(part, whole):
+            return out.quotes(part, whole, pattern=out._TURN_TOKEN)
+
+        self.assertFalse(matches('500 miles', 'We drove 1,500 miles.'))
+        self.assertFalse(matches('-2 degrees', 'It was 2 degrees.'))
+        self.assertFalse(matches('2 degrees', 'It was −2 degrees.'))
+        self.assertFalse(matches('1.5 miles', 'We drove 1.50 miles.'))
+        self.assertFalse(matches('5 miles', 'We drove -.5 miles.'))
+        self.assertTrue(matches('-2 degrees', 'It was −2 degrees.'))
+        self.assertTrue(matches('1,500 miles', 'We drove 1500 miles.'))
+        self.assertTrue(matches('cost … +1,234,567.89', 'It cost us +1,234,567.89.'))
+        self.assertTrue(matches('drove...5 miles', 'We drove...5 miles.'))
+        self.assertTrue(matches('1, 2', 'Count 1, 2, 3.'))
 
     def test_the_summary_never_praises_a_sentence_it_corrected(self):
         hist = [{'role': 'ai', 'text': 'Any plans?'}, {'role': 'me', 'text': 'I go to Japan next month.'}, {'role': 'ai', 'text': 'Nice!'},

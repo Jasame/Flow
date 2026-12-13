@@ -157,15 +157,24 @@ DIALOG_LINES = 8
 DIALOG_MAX, DIALOG_END_MAX = 2 * DIALOG_LINES, 40
 
 
-def _words(s):
-    return [w.lower() for w in nx.WORD.findall(str(s or '').replace('\u2019', "'"))]
+# Only single-turn attribution needs numbers: "2 apple" must not match "1 apple".
+# Keep signs and grouped decimals together. A final dot of "..." is not a decimal point.
+_TURN_TOKEN = re.compile(nx.WORD.pattern + r"|[+−-]?(?:(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?|(?<!\.)\.\d+)")
 
 
-def quotes(part, whole):
+def _words(s, pattern=nx.WORD):
+    tokens = pattern.findall(str(s or '').replace('\u2019', "'"))
+    if pattern is _TURN_TOKEN:
+        # A transcript may omit grouping commas or use a typographic minus.
+        return [w.lower().replace(',', '').replace('−', '-') for w in tokens]
+    return [w.lower() for w in tokens]
+
+
+def quotes(part, whole, *, pattern=nx.WORD):
     """Whether a fragment a model quoted is in what the learner said: its words in that order (pieces cut at … may
     leave words out between them), case and punctuation aside. An empty fragment is in nothing."""
-    ws, i = _words(whole), 0
-    pieces = [x for x in (_words(y) for y in re.split(r'…|\.\.\.', str(part or ''))) if x]
+    ws, i = _words(whole, pattern), 0
+    pieces = [x for x in (_words(y, pattern) for y in re.split(r'…|\.\.\.', str(part or ''))) if x]
     for pc in pieces:
         i = next((k + len(pc) for k in range(i, len(ws) - len(pc) + 1) if ws[k:k + len(pc)] == pc), None)
         if i is None:
@@ -296,7 +305,8 @@ def dialog(c, uid, data):
         corr = {'original': _clean(corr.get('original') or '', 0, 300), 'better': _clean(corr.get('better'), 1, 300), 'why': _clean(corr.get('why') or '', 0, 300)} \
             if isinstance(corr, dict) and corr.get('better') else None
         heard = mheard(raw.get('heard'), 500) if audio else text
-        if corr and not quotes(corr['original'], heard) and any(quotes(corr['original'], t) for t in said):
+        if (corr and not quotes(corr['original'], heard, pattern=_TURN_TOKEN)
+                and any(quotes(corr['original'], t, pattern=_TURN_TOKEN) for t in said)):
             corr = None  # a line said earlier corrected again, instead of the one just said (the round's turns are its own)
         out = {'heard': heard, 'reply': _clean(raw.get('reply'), 1, 400, 'reply_empty'), 'correction': corr, 'hint': _clean(raw.get('hint') or '', 0, 200)}
         if sc:

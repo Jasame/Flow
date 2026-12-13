@@ -19,3 +19,53 @@
 .sw-nameline{display:flex;align-items:baseline;gap:8px;min-width:0}
 .me-switch-top{margin-left:auto;flex:none;color:var(--brand)}
 .me-switch-top[hidden]{display:none}
+
+/* Guest sign-in sheet only. The sheet owns scrolling, including with a keyboard open. */
+.quick-login{min-width:0;container-type:inline-size;overflow-wrap:anywhere}
+.quick-login .quick-trigger,.quick-login .sw-main{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;
+  padding:10px 12px;min-height:48px;border-radius:var(--r-s);line-height:1.4;text-align:start;
+  white-space:normal;overflow-wrap:anywhere;scroll-margin-block:8px}
+.quick-login .quick-trigger{
+  border:1px solid var(--green-line);background:var(--green-soft);color:var(--green-ink);
+  font-size:var(--t-body);font-weight:600}
+.quick-login .fi{width:20px;height:20px;color:inherit}
+.quick-login .quick-trigger[aria-expanded="true"]{background:var(--paper);border-color:var(--line2);color:var(--ink2)}
+/* fi('chevron') returns an empty SVG in builds without the right-arrow glyph. */
+.quick-login .quick-chevron,.quick-login .sw-main .fi{width:16px;height:16px;--arrow:0deg;transform:rotate(var(--arrow))}
+.quick-login .quick-chevron:empty,.quick-login .sw-main .fi:empty{
+  width:9px;height:9px;margin:3.5px;border:solid currentColor;border-width:0 2px 2px 0;
+  transform:rotate(calc(var(--arrow) - 45deg))}
+.quick-login .quick-trigger .quick-chevron{--arrow:90deg}
+.quick-login .quick-trigger[aria-expanded="true"] .quick-chevron{--arrow:-90deg}
+.quick-login .quick-note{margin:12px 2px 8px;color:var(--muted);font-size:var(--t-note);line-height:1.5}
+.quick-login .sw-list{border:1px solid var(--line);border-radius:var(--r);background:var(--paper)}
+.quick-login .sw-main{flex:none;grid-template-columns:auto minmax(0,1fr) auto auto;min-height:56px;color:var(--ink)}
+.quick-login .sw-main+.sw-main{border-top:1px solid var(--line)}
+.quick-login .sw-main .fi{color:var(--muted)}
+.quick-login .sw-av{background:var(--green-soft);color:var(--green-ink)}
+.quick-login .sw-name{min-width:0}
+.quick-login button:disabled{opacity:.65;cursor:default}
+.quick-login button:enabled:active{background:var(--sunk)}
+@media (hover:hover){
+  .quick-login button:enabled:hover{background:var(--sunk)}
+}
+@container (max-width:340px){
+  .quick-login .sw-main{grid-template-columns:auto minmax(0,1fr) auto;row-gap:0;padding:8px 10px}
+  .quick-login .sw-av,.quick-login .sw-main .fi{grid-row:1/3}
+  .quick-login .sw-main .fi{grid-column:3}
+  .quick-login .sw-role{grid-column:2;grid-row:2;font-size:var(--t-note)}
+}
+/* Safari 15 uses viewport width for the compact two-line account row. */
+@supports not (container-type: inline-size){
+  @media (max-width:400px){
+    .quick-login .sw-main{grid-template-columns:auto minmax(0,1fr) auto;row-gap:0;padding:8px 10px}
+    .quick-login .sw-av,.quick-login .sw-main .fi{grid-row:1/3}
+    .quick-login .sw-main .fi{grid-column:3}
+    .quick-login .sw-role{grid-column:2;grid-row:2;font-size:var(--t-note)}
+  }
+}
+@media (max-height:440px){
+  .quick-login .quick-trigger,.quick-login .sw-main{min-height:44px;padding-block:5px}
+  .quick-login .quick-note{margin-block:6px}
+}

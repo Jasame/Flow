@@ -31,7 +31,20 @@
   }
   let importTurn = 0;
   async function importView() {
-    if (!S.user) return needLogin('登录后可以导入自己想读的英文文章，用点词、AI 讲解、生词复习来学。');
+    if (!S.user) {
+      // The sheet can be dismissed or declined by the app's privacy prompt.
+      view.innerHTML = `<h1 class="h1">我的文章</h1>
+        <div class="card flat section stack">
+          <span class="muted">${zhEn('登录后可以导入英文文章，练习听读、查词和复习。', 'Sign in to add your own English texts, listen, look up words and review them.')}</span>
+          <div class="row">
+            <button class="btn primary" type="button" id="impLogin" aria-haspopup="dialog">登录</button>
+            <a class="btn" href="#/library">全部材料</a>
+          </div>
+        </div>`;
+      const login = () => needLogin('登录后可以导入自己想读的英文文章，用点词、AI 讲解、生词复习来学。');
+      view.querySelector('#impLogin').onclick = login;
+      return login();
+    }
     const owner = snapOwner(), page = routeTurn, turn = ++importTurn;
     const onPage = () => owner === snapOwner() && page === routeTurn && parts()[0] === 'import';
     const active = () => onPage() && turn === importTurn;

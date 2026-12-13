@@ -223,9 +223,15 @@
       document.getElementById('lg').onclick = () => openLogin(); return;
     }
     q = q || ''; page = page || 1; f = f || '';
+    const owner = snapOwner(), turn = routeTurn, hash = location.hash;
+    const active = () => owner === snapOwner() && turn === routeTurn && hash === location.hash;
+    const readList = (q, page, f) => api('/api/next/cards?q=' + encodeURIComponent(q) + '&page=' + page + '&f=' + f);
+    const [o, list] = await Promise.all([api('/api/next/vocab'), readList(q, page, f)]);
+    if (!active() || (still && !still())) return;
+    // A deletion can remove the last page of this search, even when the book still has many words.
+    const last = Math.max(1, Math.ceil(list.total / list.per));
+    if (page > last) return vocabView(q, last, f, still);
     const st0 = { q, page, f };
-    const [o, list] = await Promise.all([api('/api/next/vocab'), api('/api/next/cards?q=' + encodeURIComponent(q) + '&page=' + page + '&f=' + f)]);
-    if (still && !still()) return;  // turned while another page was opened: that page stays
     wordCounts(o);  // today's share, the same as 今天要背 below: the tab's dot follows it (02-shell.js)
     const n = o.due + o.new;
     const start = new Date(); start.setHours(0, 0, 0, 0);
@@ -330,10 +336,22 @@
     const tf = document.getElementById('testFirstX');  // 不用了: not again for this account
     if (tf) tf.onclick = () => { TIPS.mark('vocab-test-hint'); const h = document.getElementById('testFirst'); if (h) h.remove(); };
     const st = st0;
-    const reload = WD.after = async () => {
-      const slot = document.getElementById('listSlot'); slot.classList.add('busy');
-      try { const l = await api('/api/next/cards?q=' + encodeURIComponent(st.q) + '&page=' + st.page + '&f=' + st.f); slot.innerHTML = listHTML(l, st.q, st.page, st.f, false, tab); bindList(); wordMark(); }
-      catch (e) { toast(e.message); } finally { slot.classList.remove('busy'); }
+    let revision = 0, deleted = false;
+    const reload = WD.after = async remove => {
+      const slot = document.getElementById('listSlot');
+      if (!slot || WD.st !== st || !active()) return;
+      const id = ++revision;
+      const current = () => id === revision && slot.isConnected && active();
+      slot.classList.add('busy');
+      try {
+        // Refresh the whole overview after a deletion, including when a newer filter overtakes this read.
+        if (remove) deleted = true;
+        if (deleted) return await vocabView(st.q, st.page, st.f, current);
+        const l = await readList(st.q, st.page, st.f);
+        if (!current()) return;
+        slot.innerHTML = listHTML(l, st.q, st.page, st.f, false, tab); bindList(); wordMark();
+      } catch (e) { if (current()) toast(e.message); }
+      finally { if (id === revision) slot.classList.remove('busy'); }
     };
     const bindList = () => {
       view.querySelectorAll('#listSlot [data-card]').forEach(b => b.onclick = () => (tab ? wordPane : cardSheet)(Number(b.dataset.card), reload));
@@ -846,7 +864,9 @@
       const fl = card.querySelector('.from-line'); if (fl && !pane) fl.addEventListener('click', () => closeSheet());  // the record opens on the page, not under the sheet
       bindExamples(card, c);
       bindExtras(card, c); bindPic(card, c); bindMeanBad(card);
-      const slot = card.querySelector('#exSlot'), current = wordDetailCurrent(slot);
+      // Empty example blocks are omitted on tablets. The action belongs to this render even without examples.
+      const known = card.querySelector('#known'), del = card.querySelector('#del');
+      const slot = card.querySelector('#exSlot'), current = wordDetailCurrent(del);
       const pb = card.querySelector('#picBack'); if (pb) pb.onclick = async () => {  // 放回: the picture again, the card drawn again
         pb.disabled = true;
         try { await api('/api/next/vocab/image-unflag', { w: d.image_marked.w }); if (current()) { toast('已放回'); again(); } } catch (e) { if (current()) toast(e.message); pb.disabled = false; }
@@ -863,7 +883,6 @@
           slot.innerHTML = examplesHTML(c) || '<p class="muted tiny">暂时没有例句。</p>'; bindExamples(slot, c);
         }).catch(() => { if (current()) slot.innerHTML = examplesHTML(c) || (pane ? '<p class="muted tiny">暂时没有例句。</p>' : ''); });
       }
-      const known = card.querySelector('#known'), del = card.querySelector('#del');
       del.setAttribute('aria-label', '删除 ' + c.text);
       const change = async remove => {
         if (!current() || known.disabled || del.disabled) return;
@@ -875,7 +894,7 @@
           if (!current()) return;
           shut();
           if (!remove) { toast(c.known ? '已恢复复习' : '已标为熟知'); refreshHome().catch(() => {}); }
-          if (after) after();
+          if (after) after(remove);
         } catch (e) {
           if (current()) { toast(e.message); known.disabled = del.disabled = false; }
         }

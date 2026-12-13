@@ -150,6 +150,35 @@ class AccountSwitch(unittest.TestCase):
         self.assertEqual((st, d._get('/api/session')['user']['username']), (200, 'lin'))
         self.assertEqual(d.call('/api/account/switch', {'id': 99999})[0], 404)
 
+    def test_guest_selects_a_listed_id_then_logout_and_forget_retire_both_choices(self):
+        d = Device(self)
+        self.assertEqual(d.login('lin')[0], 200)
+        self.assertEqual(d.login('wang', add=True)[0], 200)
+        self.assertEqual(d.login('zhao', add=True)[0], 200)
+        self.assertEqual(d.call('/api/logout', {})[0], 200)
+        self.assertIsNone(d._get('/api/session')['user'])
+        st, listing = d.call('/api/account/list')
+        self.assertEqual(st, 200)
+        choices = listing['items']
+        self.assertCountEqual([(x['id'], x['current']) for x in choices],
+                              [(self.ids['lin'], False), (self.ids['wang'], False)])
+        other, picked = choices  # Pick the second row, not the first remembered account.
+        st, reply = d.call('/api/account/switch', {'id': picked['id']})
+        self.assertEqual((st, reply['ok'], reply['username']), (200, True, picked['username']))
+        self.assertEqual(d._get('/api/session')['user']['id'], picked['id'])
+
+        def assert_gone(row):
+            st, reply = d.call('/api/account/switch', {'id': row['id']})
+            self.assertEqual((st, reply['code']), (404, 'switch_gone'))
+            self.assertIsNone(d._get('/api/session')['user'])
+
+        self.assertEqual(d.call('/api/logout', {})[0], 200)
+        assert_gone(picked)
+        self.assertEqual(d.names(), [(other['username'], False)])
+        self.assertEqual(d.call('/api/account/forget', {'id': other['id']})[0], 200)
+        self.assertEqual(d.names(), [])
+        assert_gone(other)
+
     def test_switching_into_an_account_that_has_not_agreed_asks_first(self):
         d = Device(self)
         d.login('lin'); d.login('wang', add=True)

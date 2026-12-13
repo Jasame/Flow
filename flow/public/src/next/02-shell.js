@@ -30,7 +30,15 @@
   // device plan, the user's pick 2026-12-01); narrower, the usual sheet.
   // (a tablet sideways from 960 on a touch screen too: 99-wide.css's 听 / 读 page, the left column folded to icons)
   const SIDE = matchMedia('(min-width:1200px), (min-width:960px) and (pointer:coarse)');
+  // Stop a detached login from changing cookies after another form signs in.
+  function cancelLogin() {
+    const form = sheetCard.querySelector('#authForm');
+    if (form && form.loginController) form.loginController.abort();
+    if (form && form.keyboardObserver) form.keyboardObserver.disconnect();
+    if (form && form.disposeQuickLogin) form.disposeQuickLogin();
+  }
   function openSheet(html, onMount, opts) {
+    cancelLogin();
     if (sheetEl.hidden) sheetReturn = document.activeElement;
     const side = !!(opts && opts.side && SIDE.matches);
     sheetEl.classList.toggle('side', side); sheetCard.setAttribute('aria-modal', String(!side));
@@ -231,6 +239,7 @@
   })();
   function closeSheet() {
     if (sheetEl.hidden && paneDone()) return;  // what was opened in 我的's column on a tablet: the row drawn again (81-me.js)
+    cancelLogin();
     sheetGhost();
     sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open', 'side-sheet');
     sheetEl.classList.remove('side'); sheetCard.setAttribute('aria-modal', 'true');
@@ -298,6 +307,7 @@
     if (S.user) {
       // Never use a previous visitor's identity, grade or exam to fill an account.
       guestProgress = {};
+      pendingGuestLogin = null;
       if (S.guest) { S.guest = null; save('flow-next-guest', null); }
     }
     roleTabs();
@@ -420,7 +430,7 @@
   }
   const USERNAME_OK = /^[^\s@<>"'\\/]{2,40}$/;
   function pwField(label, name, auto, hint) {
-    return `<label class="field">${label}<span class="pw-wrap"><input name="${name}" type="password" autocomplete="${auto}" ${auto === 'new-password' ? 'minlength="10"' : ''} required>
+    return `<label class="field">${label}<span class="pw-wrap"><input ${auto === 'current-password' ? 'id="current-password"' : ''} name="${name}" type="password" autocomplete="${auto}" ${auto === 'new-password' ? 'minlength="10"' : ''} required>
       <button class="pw-eye" type="button" aria-label="显示密码" aria-pressed="false" data-eye>${ICON.eye}</button></span>${hint ? `<span class="hint">${hint}</span>` : ''}</label>`;
   }
   function bindEyes(card) {
@@ -437,16 +447,19 @@
   // opts.teacher: the token of a 老师注册链接 (teacher_service.py): only the sign-up, no 年龄段, and the account is a teacher's.
   // Device preferences may survive a reload. They are not proof of who chose
   // them. Only transfer choices and test answers made in this guest document.
-  let guestProgress = {};
+  let guestProgress = {}, pendingGuestLogin = null;
   async function openLogin(reason, tab, opts) {
+    let quickAllowed = true;
     // 安卓 App 的基本模式（1.0.4 起：没同意《用户协议》《隐私和数据》）：登录、注册、验证码都会被 App 拦下（403 app-consent）。
     // 先请 App 再问一次同意（它等学员答完才回 'agreed' 或 'basic'）：同意了就接着打开这个框，还是不同意就不打开，
     // 免得填完才被拦（C2，docs/native-bridge.md §10）
     if (window.FlowApp && FlowApp.has && FlowApp.has('privacy')) {
       let st = null; try { st = await FlowApp.call('privacy.state'); } catch (e) { /* the app could not say: as in a browser */ }
+      quickAllowed = !!st && st.state === 'agreed';
       if (st && st.state === 'basic') {
         let r = null; try { r = await FlowApp.call('privacy.ask'); } catch (e) { /* no answer: as not agreed */ }
         if (r !== 'agreed') return;
+        quickAllowed = true;
       }
     }
     // opts.add: 切换账号 → 添加账号 (81-switch.js): the account in use stays on this device (account_switch.py)
@@ -457,33 +470,125 @@
     // a choice inside 登录, a link under its form
     const tabs = [['reg', '注册', 'reg'], ['pw', '登录', 'pw code']];
     const reset = tab === 'reset';
+    const unverified = () => !S.user && pendingGuestLogin && !pendingGuestLogin.id;
     openSheet(`<div class="stack auth">
       <div><h2 class="h2" id="sheetTitle">${teacher ? (add ? '把老师账号加到这台设备' : '注册老师账号') : reset ? '找回密码' : add ? '添加账号' : tab === 'reg' ? '注册语流' : '登录语流'}</h2>${reason ? `<p class="muted small">${esc(reason)}</p>` : ''}</div>
       ${teacher ? '' : reset ? '<p class="small">填绑定的邮箱，收到验证码后设一个新密码。设好就直接登录，其他手机和电脑上的登录会退出。</p>'
         : `<div class="seg two" role="tablist" aria-label="注册或登录">${tabs.map(([k, l, on]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${on.split(' ').includes(tab)}">${l}</button>`).join('')}</div>`}
+      <p id="guestWarning" class="small" role="status" hidden></p>
+      ${tab === 'pw' && quickAllowed && !S.user && !teacher && !add ? '<section class="quick-login" hidden></section>' : ''}
       <form id="authForm" class="stack" novalidate>${authFields(tab, mail, teacher, invite)}</form>
       <p class="err" id="authErr" role="alert"></p>
       ${reset ? '<button class="btn ghost" type="button" data-tab="pw">返回登录</button>' : `<button class="btn ghost" data-close type="button">${tab === 'reg' && !teacher ? '先不注册' : '先不登录'}</button>`}</div>`, card => {
-      card.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => openLogin(reason, b.dataset.tab, add && b.dataset.tab !== 'reset' ? { add: true } : undefined));
+      // A short landscape sheet may still be scrolled to the previous
+      // method's footer. Start at the new heading without opening a keyboard.
+      card.scrollTop = 0;
       bindEyes(card);
       if (tab === 'reg' && !teacher) bindAge(card, false);
-      let pendingDraftLogin;  // only this sign-in form may retry a failed home read
       const form = card.querySelector('#authForm'), err = card.querySelector('#authErr');
+      const warnIfUnverified = () => {
+        const warning = card.querySelector('#guestWarning');
+        warning.hidden = !unverified();
+        if (!warning.hidden) warning.textContent = zhEn('上次登录中断，无法确认账号。本页的访客进度不会转入账号。如有草稿，请先关闭窗口，复制留存。', 'Sign-in was interrupted. Guest progress cannot be transferred. Close this window and copy any drafts before signing in.');
+      };
+      warnIfUnverified();
+      // Only carry the identifier between views of this dialog. Never persist
+      // an email, copy secrets, or carry consent over to a different form.
+      const fields = !teacher && !add && !S.user ? (opts && opts.fields || {}) : null;
+      if (fields) {
+        if (form.email && fields.email) form.email.value = fields.email;
+        if (form.username) form.username.value = (tab === 'pw' && fields.email) || fields.name || '';
+      }
+      card.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+        if (fields) {
+          if (form.email) fields.email = form.email.value.trim();
+          if (form.username) {
+            const value = form.username.value.trim();
+            if (tab === 'pw' && value.includes('@')) fields.email = value;
+            else {
+              fields.name = value;
+              if (tab === 'pw') fields.email = '';
+            }
+          }
+        }
+        openLogin(reason, b.dataset.tab, add && b.dataset.tab !== 'reset' ? { add: true } : { fields });
+      });
+      const suggest = form.querySelector('#suggestName');
+      if (suggest) suggest.onclick = () => {
+        const random = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+        form.username.value = 'Flow' + random;
+        form.username.removeAttribute('aria-invalid');
+        form.username.focus();
+        form.username.select();
+      };
+      if (typeof ResizeObserver !== 'undefined') {
+        form.keyboardObserver = new ResizeObserver(() => {
+          const field = document.activeElement;
+          if (!form.contains(field) || field.tagName !== 'INPUT') return;
+          const r = field.getBoundingClientRect(), bounds = card.getBoundingClientRect();
+          if (r.top < bounds.top || r.bottom > bounds.bottom) field.scrollIntoView({ block: 'nearest' });
+        });
+        form.keyboardObserver.observe(card);
+      }
       const sendBtn = card.querySelector('[data-send]');
+      const invalidEmail = () => form.email && !form.email.validity.valid;
+      const emailError = () => fieldError(form, err, { field: 'email', message: zhEn('请填写有效的邮箱地址', 'Enter a valid email address.') });
+      let stopCountdown;
+      if (sendBtn) {
+        form.code.addEventListener('paste', e => {
+          if (!e.clipboardData) return;
+          const digits = e.clipboardData.getData('text/plain').normalize('NFKC').replace(/[\s-]/g, '');
+          if (!/^\d{6}$/.test(digits)) {
+            if (digits.length < 6) return;
+            e.preventDefault(); // maxlength must not turn a longer number into a valid code
+            form.code.value = '';
+            return fieldError(form, err, { field: 'code', message: zhEn('请输入邮件里的 6 位验证码') });
+          }
+          e.preventDefault();
+          form.code.value = digits;
+          form.code.removeAttribute('aria-invalid');
+          form.code.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        form.email.addEventListener('input', () => {
+          form.code.value = '';
+          if (stopCountdown) { stopCountdown(); stopCountdown = null; }
+          form.email.removeAttribute('aria-invalid');
+        });
+      }
       if (sendBtn) sendBtn.onclick = async () => {
+        if (invalidEmail()) return emailError();
+        const email = form.email.value.trim();
+        const active = () => form.isConnected && form.email.value.trim() === email;
+        // Disabling Send normally moves focus to the body. If the user has
+        // started typing elsewhere, never move their next keystroke.
+        const canFocus = () => document.activeElement === document.body || document.activeElement === sendBtn;
         err.textContent = ''; sendBtn.disabled = true;
         try {
           // from a class invite link (82-class.js joinRoute): the class's own code allowance, not this network's (auth_service)
-          const r = await api('/api/auth/code', { email: form.email.value.trim(), purpose: { reg: 'register', code: 'login', reset: 'reset' }[tab], ...(tab === 'reg' && S.invite ? { class: S.invite } : {}), ...(tab === 'reg' && invite ? { invite: form.invite.value.trim() } : {}) });
-          toast(r.message || '验证码已发送，请查看邮箱'); countdown(sendBtn); form.code.focus();
-        } catch (x) { fieldError(form, err, { message: x.message, field: x.field || 'email' }); sendBtn.disabled = false; }
+          const r = await api('/api/auth/code', { email, purpose: { reg: 'register', code: 'login', reset: 'reset' }[tab], ...(tab === 'reg' && S.invite ? { class: S.invite } : {}), ...(tab === 'reg' && invite ? { invite: form.invite.value.trim() } : {}) });
+          if (!active()) { sendBtn.disabled = false; return; }
+          toast(r.message || '验证码已发送，请查看邮箱');
+          stopCountdown = countdown(sendBtn);
+          if (canFocus()) form.code.focus();
+        } catch (x) {
+          if (active()) fieldError(form, err, { message: x.message, field: canFocus() ? x.field || 'email' : null });
+          sendBtn.disabled = false;
+        }
       };
-      form.onsubmit = async e => {
-        e.preventDefault(); err.textContent = '';
+      const login = async quick => {
+        if (quick && (S.user || !form.hidden || !form.isConnected)) return;
+        // If nothing was sent, the same guest may still hand off their work
+        // after reconnecting. A lost response after POST remains ambiguous.
+        if (navigator.onLine === false) {
+          err.textContent = zhEn('目前离线，尚未提交。请在联网后重试。', 'You’re offline. Nothing was sent. Try again when connected.');
+          return;
+        }
+        err.textContent = '';
         const v = n => (form.elements[n] ? form.elements[n].value : '');
         // the checks the server would make, said at once and without a round trip
         if (tab === 'reg' && invite && !v('invite').trim()) return fieldError(form, err, { message: '内测版要凭邀请码注册，请填写收到的邀请码', field: 'invite' });
         if (tab === 'reg' && !USERNAME_OK.test(v('username').trim())) return fieldError(form, err, { message: '用户名需 2–40 个字符，不能有空格和 @', field: 'username' });
+        if (invalidEmail()) return emailError();
         if ((tab === 'reg' || tab === 'reset') && v('password').length < 10) return fieldError(form, err, { message: '密码至少 10 位', field: 'password' });
         if ((tab === 'code' || tab === 'reset' || (tab === 'reg' && mail)) && !/^\d{6}$/.test(v('code').trim())) return fieldError(form, err, { message: '请输入邮件里的 6 位验证码', field: 'code' });
         const ag = teacher ? {} : readAge(form), agp = tab === 'reg' && !teacher ? ageProblem(ag, true, false) : '';
@@ -492,28 +597,52 @@
         const btn = form.querySelector('[type=submit]');
         if (btn.disabled) return;
         btn.disabled = true;
-        let handoff, progress;
+        const lock = card.querySelectorAll('.quick-login button, [data-tab]');
+        lock.forEach(el => { el.disabled = true; });
+        if (quick) {
+          const choice = card.querySelector('[data-quick-id="' + quick.id + '"]');
+          if (choice) choice.setAttribute('aria-busy', 'true');
+          err.textContent = zhEn('正在登录…', 'Signing in…');
+        }
+        const previous = pendingGuestLogin;
+        let reservation, give, progress, accepted = false;
+        const controller = form.loginController = new AbortController();
+        const authPost = (path, data) => api(path, data, controller.signal);
         try {
           await OUTBOX.beforeAccountChange();
           if (!form.isConnected) return;
+          if (quick && S.user) throw new Error(zhEn('账号已切换，请重新打开登录。', 'Account changed. Reopen sign-in.'));
+          // A lost POST response can mean the session already changed. Reserve
+          // this document's guest progress before POST and only release it on an
+          // explicit refusal. A known ID may retry, an unknown ID cannot transfer.
           if (!add && !reset && !S.user) {
-            handoff = takeGuestDrafts();
-            if (guestProgress.answers || guestProgress.profile) progress = guestProgress;
+            give = takeGuestDrafts();
+            progress = guestProgress.answers || guestProgress.profile ? guestProgress : null;
+            if (previous || give || progress) {
+              reservation = { id: previous ? previous.id : quick ? quick.id : null };
+              pendingGuestLogin = reservation;
+            }
           }
-          guestProgress = {};
           let r;
-          if (tab === 'pw') r = await api('/api/login', { username: v('username').trim(), password: v('password'), ...more });
-          else if (tab === 'code') r = await api('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });
-          else if (reset) r = await api('/api/auth/reset', { email: v('email').trim(), code: v('code').trim(), password: v('password') });
-          else r = await api('/api/register', teacher ? { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), teacher, storage: true, terms: true, ...more }
+          if (quick) {
+            const reply = await authPost('/api/account/switch', { id: quick.id });
+            if (!reply || reply.ok !== true) throw new Error(zhEn('登录未确认，请重新登录。', 'Sign-in not confirmed. Try again.'));
+            // The ID came from the selected row. afterLogin verifies it against
+            // fresh session data before applying home or transferring any work.
+            r = { user_id: quick.id, username: quick.username };
+          } else if (tab === 'pw') r = await authPost('/api/login', { username: v('username').trim(), password: v('password'), ...more });
+          else if (tab === 'code') r = await authPost('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });
+          else if (reset) r = await authPost('/api/auth/reset', { email: v('email').trim(), code: v('code').trim(), password: v('password') });
+          else r = await authPost('/api/register', teacher ? { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), teacher, storage: true, terms: true, ...more }
             : { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), age: ag.age, guardian: ag.guardian, storage: true, terms: true, ...(invite ? { invite: v('invite').trim() } : {}), ...more });
-          if (handoff || progress) pendingDraftLogin = { give: handoff, progress, id: r.user_id };
-          handoff = progress = null;
-          if (!form.isConnected) return;
+          if (!form.isConnected || controller.signal.aborted) return;
+          accepted = true;
+          if (reservation && !previous && !quick) reservation.id = r.user_id;
           if (add) { snapClear(); S.user = null; S.csrf = ''; S.home = null; accountChanged(); }  // the last account's copies go (81-switch.js)
-          const transfer = pendingDraftLogin && pendingDraftLogin.id === r.user_id && pendingDraftLogin;
-          const syncWarning = await afterLogin(add, reset, transfer, r.user_id);
-          pendingDraftLogin = null;
+          const transfer = reservation && reservation.id === r.user_id && { give, progress };
+          const syncWarning = await afterLogin(add, reset, transfer, r.user_id, form);
+          if (!form.isConnected) return;
+          if (quick) accountChanged();
           closeSheet();
           if (add) { switchedBar((S.user && S.user.username) || r.username || ''); if (location.hash && location.hash !== '#/') location.hash = '#/'; else route(true); return; }
           const name = (S.user && S.user.username) || r.username || '';
@@ -521,20 +650,30 @@
           else toast(reset ? '密码已重设，已经登录' : teacher ? `老师账号注册好了，欢迎你${name ? '，' + name : ''}` : tab === 'reg' ? `注册成功，欢迎你${name ? '，' + name : ''}` : `欢迎回来${name ? '，' + name : ''}`);
           route(true);
         } catch (x) {
-          if (x.status >= 400 && x.status < 500 && x.status !== 408) {
-            if (handoff) handoff.rejected();
-            if (progress && !S.user) guestProgress = { ...progress, ...guestProgress };
-          }
-          fieldError(form, err, x); btn.disabled = false;
+          if (!accepted && reservation && pendingGuestLogin === reservation &&
+              x.status >= 400 && x.status < 500 && x.status !== 408) pendingGuestLogin = previous;
+          if (!form.isConnected) return;
+          warnIfUnverified();
+          lock.forEach(el => { el.disabled = false; el.removeAttribute('aria-busy'); });
+          btn.disabled = false;
+          if (quick) {
+            // A stale list must never retry by itself or submit any password.
+            const picker = card.querySelector('.quick-login');
+            picker.hidden = true; picker.textContent = ''; form.hidden = false;
+            err.textContent = x.code === 'switch_gone' ? zhEn('本机登录已过期，请重新登录。', 'Saved sign-in expired. Sign in again.') : x.message;
+            if (!TOUCH) form.elements.username.focus();
+          } else fieldError(form, err, x);
         }
       };
+      form.onsubmit = e => { e.preventDefault(); if (!form.hidden) login(null); };
+      offerQuickLogin(form, err, login);
     });
   }
   function authFields(tab, mail, teacher, invite) {
     const email = '<label class="field">邮箱<input name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" required></label>';
     const code = `<div class="code-row"><label class="field">验证码<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" required></label>
       <button class="btn small" type="button" data-send>发送验证码</button></div><span class="hint">验证码 10 分钟内有效。收不到就看看垃圾邮件，60 秒后可以重发。</span>`;
-    if (tab === 'pw') return `<label class="field">用户名或邮箱<input name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+    if (tab === 'pw') return `<label class="field">用户名或邮箱<input id="username" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="off" spellcheck="false" required></label>
       ${pwField('密码', 'password', 'current-password')}
       <div class="auth-links">${mail ? '<button class="link small" type="button" data-tab="code">用邮箱验证码登录</button><button class="link small" type="button" data-tab="reset">忘记密码？</button>' : '<span class="tiny muted">忘记密码：请联系老师或管理员重设。</span>'}</div>
       <button class="btn primary block" type="submit">登录</button>`;
@@ -542,8 +681,9 @@
     if (tab === 'reset') return email + code + pwField('新密码', 'password', 'new-password', '至少 10 位，最好是一句只有你知道的话') + '<button class="btn primary block" type="submit">设置新密码并登录</button>';
     const inv = invite ? `<label class="field">邀请码<input name="invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" required value="${esc(S.betaInvite || '')}">`
       + '<span class="hint">内测版要凭邀请码注册。字母不分大小写，横线可以不写。</span></label>' : '';
-    return inv + (mail ? email + code : '') + `<label class="field">用户名<input name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="40" required>
-        <span class="hint">2–40 个字符，可以用中文，不能有空格和 @。登录时用户名和邮箱都可以用。</span></label>
+    return inv + (mail ? email + code : '') + `<div class="field"><span class="join-title"><label for="username">用户名</label>${teacher ? '' : '<button class="link small" type="button" id="suggestName">' + zhEn('帮我取名', 'Suggest a name') + '</button>'}</span>
+        <input id="username" name="username" type="text" autocomplete="username" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="40" aria-describedby="usernameHint" required>
+        <span class="hint" id="usernameHint">2–40 个字符，可以用中文，不能有空格和 @。登录时用户名和邮箱都可以用。</span></div>
       ${pwField('密码', 'password', 'new-password', '至少 10 位，最好是一句只有你知道的话')}
       ${mail ? '' : '<span class="hint">注册后可以在「我的」里绑定邮箱，忘记密码时用它找回。</span>'}
       ${teacher ? '' : ageFields('', false)}
@@ -566,11 +706,24 @@
       };
     });
   }
-  function countdown(btn) { let n = 60; btn.textContent = `${n} 秒后可重发`; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } else btn.textContent = `${n} 秒后可重发`; }, 1000); }
-  async function afterLogin(added, reset, transfer, userId) {
+  function countdown(btn) {
+    const until = Date.now() + 60000;
+    const stop = () => { clearInterval(timer); btn.disabled = false; btn.textContent = '重新发送'; };
+    const update = () => {
+      const n = Math.ceil((until - Date.now()) / 1000);
+      if (n <= 0 || !btn.isConnected) stop();
+      else btn.textContent = `${n} 秒后可重发`;
+    };
+    const timer = setInterval(update, 1000);
+    update();
+    return stop;
+  }
+  async function afterLogin(added, reset, transfer, userId, form) {
     // A different tab might have replaced the new cookie. Check the fresh
     // response before applying home, uploading any guest work or showing success.
-    const { j: home } = await request('/api/next/home', undefined, true);
+    const { signal } = form.loginController;
+    const { j: home } = await request('/api/next/home', undefined, true, signal);
+    if (!form.isConnected || signal.aborted) return;
     const user = home && home.session && home.session.user;
     if (!user || !user.csrf || (!reset &&
         (!Number.isSafeInteger(userId) || userId <= 0 || user.id !== userId)))

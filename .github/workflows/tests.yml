@@ -210,6 +210,8 @@ jobs:
           python tools/test_card_rotation.py
           python tools/test_guest_fit.py
           python tools/test_guest_handoff.py
+          python tools/test_quick_login.py
+          python tools/test_join_flow.py
           python tools/test_voice_layout.py
           python tools/test_player_continuity.py
       - name: Multi-device UI tests (this share's groups)

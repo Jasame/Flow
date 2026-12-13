@@ -132,7 +132,11 @@
         return;
       }
       const btn = submitOf(el), card = el.closest('#sheetCard'), s = shift();
-      const top = (card ? 0 : headLine()) + 8, bottom = vv.height - 8;
+      // The dimmed area above a sheet cannot display a focused input. The
+      // keyboard can resize the sheet while a delayed focus adjustment runs.
+      const bounds = card && card.getBoundingClientRect();
+      const top = (bounds ? Math.max(0, bounds.top + s) : headLine()) + 8;
+      const bottom = (bounds ? Math.min(vv.height, bounds.bottom + s) : vv.height) - 8;
       // On a shallow screen scrolling alone cannot fit a tall editor and its controls. Keep at least
       // two lines to type in. Leave the tablet's absolutely positioned writing pane to its grid.
       if (btn && btn.offsetParent && el.matches('#iwIn, #impF textarea, #impText') && getComputedStyle(el).position !== 'absolute') {
