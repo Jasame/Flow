@@ -496,6 +496,10 @@ AI 每天写的一篇英语原创短文。话题是科普、科技与生活、�
 
 **Resume Check** — Stay signed in to the same account in the same browser on this device. Refresh or reopen the article and go to Check. With unchanged questions and locally saved progress, you’ll resume at the first unanswered question. Earlier answers show only right or wrong. Guests can’t resume. Signing out, switching accounts or clearing site data may reset the round.
 
+结果页显示本机作答结果。同一轮里多次回答同一道题，按最先同步成功的答案计分。
+
+This page shows your local result. For each question in this round, the first answer to sync counts.
+
 结果页写着答对了几题，下面列着每一道题，点一下可以再看这一题。这一页还有「把学会的一句做成卡片，分享或保存」，见本章最后一节。
 
 个别材料还没有题目时，点「让 AI 出几道理解题」（会用 1 次 AI）。做完点「去用出来」。
@@ -610,7 +614,8 @@ AI 每天写的一篇英语原创短文。话题是科普、科技与生活、�
 - 离线做理解题需要本机存有完整、版本一致的题目和答案，由本机判对错。「用出来」要用 AI，需要联网。
 - 旧材料若提示无法确认题目版本或题目已更新，请联网刷新，再进「理解」。题目更新后要重做。若提示本机保存的题目版本不同，请离开这篇材料，再从已保存的材料中打开。
 - **Offline Check** — You need all questions and matching answers saved on this device. If the question version is missing or outdated, reconnect, reload and open Check again. Updated questions start a new round. If the saved version differs, leave the article and reopen it from your saved materials.
-- 没网时做的事会先留在手机上，联网以后自动同步，会提示「没网时做的 3 项已同步」。复习单词没网也能做，同样联网后同步。
+- 登录后离线完成的理解题和单词复习会先保存在本机，联网后会尝试同步。访客离线做理解题只在本机判对错。
+- If you answered offline while signed in, Flow will try to sync when you reconnect. Guests’ offline Check answers are graded only on this device.
 - 断网时页面会提示「现在没网：已存到本机的 N 篇还能学」；页面打不开时，下面也会列出存好的材料，点一篇就能学。
 
 ## 把学会的一句做成卡片
@@ -2302,7 +2307,7 @@ iPad 接上键盘（妙控键盘这类）也能用下面这些键。在平板上
 
 ## 没网的时候能学吗？
 
-能。复习单词，以及已经「存到本机」的材料（读、做理解题，音频已存时还能听原文常速），没网也能学，联网以后自动同步。今天这篇和接下来的两篇会自动存好。见「学一篇材料」一章的「没网也能学：存到本机」。
+能。复习单词，以及已经「存到本机」的材料（读、做理解题，音频已存时还能听原文常速），没网也能学。登录后保存的练习记录会在联网后尝试同步。今天这篇和接下来的两篇会自动存好。见「学一篇材料」一章的「没网也能学：存到本机」。
 
 ## 学过的文章还会再出现吗？
 
