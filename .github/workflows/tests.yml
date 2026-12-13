@@ -193,6 +193,21 @@ jobs:
         run: python -m pip install --quiet playwright==1.49.1
       - name: Front end built from its parts
         run: python tools/build_front.py
+      # These fixtures have their own Chrome setup and mock network. Use the two shortest
+      # shares, not six copies of each script. Run them directly to invoke their __main__.
+      - name: Import, keyboard and offline browser regressions
+        if: matrix.share == 1
+        run: |
+          python tools/test_journey_import.py
+          python tools/test_viewport_keyboard.py
+          python tools/test_learn_queue.py
+          python tools/test_offline_audio.py
+      - name: Card, start and voice layout regressions
+        if: matrix.share == 2
+        run: |
+          python tools/test_card_rotation.py
+          python tools/test_guest_fit.py
+          python tools/test_voice_layout.py
       - name: Multi-device UI tests (this share's groups)
         run: python tools/run_tests.py --ui --shard ${{ matrix.share }}/6 --out "$RUNNER_TEMP/ui-out"
       - name: Screenshots when something failed
@@ -225,9 +240,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # r20: the classic site and its behavior tests are archived (archive/classic/); the learning site's behavior is
-      # covered by the ui job. Here: the front end builds from its parts, every script the site serves parses, and the
-      # prebuilt dictionary matches its sources.
       - name: Frontend build and syntax checks
         run: |
           python tools/build_front.py
@@ -236,3 +248,5 @@ jobs:
           for js in flow/public/next.js flow/public/sw.js flow/public/survey.js flow/public/about.js xmc-admin/admin.js; do
             node --check "$js"
           done
+      - name: Browser state and service worker unit tests
+        run: node --test tools/test_*.mjs

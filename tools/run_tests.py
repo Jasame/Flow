@@ -71,7 +71,7 @@ UI_SHARDS = [
 # A pull request that changes none of these (docs, the release and evaluation tools, …) skips the UI shares; any doubt
 # (no list of paths, a path under flow/) runs them.
 UI_INPUTS = ('flow/', 'tools/ui_test.py', 'tools/ui_server.py', 'tools/ui-fixtures/', 'tools/build_front.py',
-             'tools/run_tests.py', '.github/workflows/tests.yml')
+             'tools/run_tests.py', 'tools/quiet.py', '.github/workflows/tests.yml')
 
 
 # The native apps' folders and their own workflows (iOS 语流 20, desktop 语流 22, Android 语流 21), and native/, the
@@ -88,7 +88,7 @@ def web_needed(paths):
 
 def ui_needed(paths):
     paths = [p.strip() for p in paths if p.strip()]
-    return not paths or any(p.startswith(UI_INPUTS) for p in paths)
+    return not paths or any(p.startswith(UI_INPUTS) or (p.startswith('tools/test_') and p.endswith('.py')) for p in paths)
 
 
 def test_files():

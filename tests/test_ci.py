@@ -101,6 +101,15 @@ class MainFirstTests(unittest.TestCase):
         self.assertIn('else test "${{ needs.backend-share.result }}" = success; fi', gate)
         self.assertIn("printf 'ui=true\\nweb=true\\n'", self.jobs['changes'])  # main and Run workflow: everything
 
+    def test_standalone_frontend_tests_are_scheduled_once(self):
+        scripts = sorted((ROOT / 'tools').glob('test_*.py'))
+        scheduled = re.findall(r'^ +python (tools/test_\w+\.py)$', self.jobs['ui-share'], re.M)
+        self.assertEqual(sorted(scheduled), [f'tools/{s.name}' for s in scripts])
+        for path in scheduled + ['tools/quiet.py']:
+            self.assertTrue(rt.ui_needed([path]), path)
+        self.assertIn('node --test tools/test_*.mjs', self.jobs['frontend'])
+        self.assertFalse(rt.ui_needed(['tools/test_sw_audio.mjs']))
+
     def test_what_counts_as_a_ui_change(self):
         for paths in ([], [''], ['flow/app.py'], ['flow/public/guide/guide.md'], ['docs/x.md', 'flow/corpus_data/v5/a.json'],
                       ['tools/ui_test.py'], ['tools/ui_server.py'], ['tools/ui-fixtures/wordbooks.json'], ['tools/build_front.py'],
