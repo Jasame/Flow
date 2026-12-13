@@ -106,16 +106,23 @@
     const [top, bottom] = readingBand(card);
     // At the scroll limit the last examples cannot be brought to the middle.
     const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
-    const y = top + (bottom - top) * (atEnd ? 2 / 3 : 1 / 2);
-    for (const text of card.querySelectorAll('.mean-a, .ex .text')) {
-      const box = text.getBoundingClientRect();
-      if (box.top > y || box.bottom < y) continue;
-      const x = box.left + box.width / 2;
-      const pos = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
-      const range = !pos && document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
-      const node = pos ? pos.offsetNode : range && range.startContainer;
-      if (node && node.nodeType === 3 && text.contains(node) && node.length) {
-        return { node, offset: Math.min(node.length - 1, pos ? pos.offset : range.startOffset) };
+    // A different font or line break can put the preferred point in the
+    // space between examples. Try a nearby line before giving up the position.
+    const texts = card.querySelectorAll('.mean-a, .ex .text');
+    const center = (top + bottom) / 2;
+    const target = atEnd ? top + (bottom - top) * 2 / 3 : center;
+    for (const y of [target, target - 24, target + 24, ...(atEnd ? [center] : [])]) {
+      if (y <= top || y >= bottom) continue;
+      for (const text of texts) {
+        const box = text.getBoundingClientRect();
+        if (box.top > y || box.bottom < y) continue;
+        const x = box.left + box.width / 2;
+        const pos = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
+        const range = !pos && document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+        const node = pos ? pos.offsetNode : range && range.startContainer;
+        if (node && node.nodeType === 3 && text.contains(node) && node.length) {
+          return { node, offset: Math.min(node.length - 1, pos ? pos.offset : range.startOffset) };
+        }
       }
     }
     return null;
