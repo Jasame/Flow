@@ -56,7 +56,7 @@ class LabJobIds(unittest.TestCase):
         """)
         root = self.c.execute("SELECT rootpage FROM sqlite_master WHERE name='lab_jobs'").fetchone()[0]
         self.initialize()
-        self.assertEqual(self.high(), 11)
+        self.assertEqual(self.high(), 1_000_000_000_000)
         self.assertEqual(self.c.execute("SELECT rootpage FROM sqlite_master WHERE name='lab_jobs'").fetchone()[0], root)
         self.assertEqual(self.c.execute('SELECT job FROM children').fetchone()[0], 11)
         self.assertEqual(self.c.execute('PRAGMA foreign_key_check').fetchall(), [])
@@ -68,16 +68,16 @@ class LabJobIds(unittest.TestCase):
         self.connect()
         # Old run_job locates the row by request ID after inserting without an ID.
         self.c.execute("INSERT INTO lab_jobs(user_id,request_id) VALUES(1,'old-writer')")
-        self.assertEqual(self.job('old-writer'), 12)
+        self.assertEqual(self.job('old-writer'), 1_000_000_000_001)
         self.c.execute('DELETE FROM lab_jobs')
         self.c.commit()
         with self.c, patch.object(lab, 'all_materials', return_value=[]):
             lab.schema(self.c)
-        self.assertEqual(self.high(), 12)
+        self.assertEqual(self.high(), 1_000_000_000_001)
         self.c.execute("INSERT INTO lab_jobs(id,user_id,request_id) VALUES(11,1,'direct')")
-        self.assertEqual(self.job('direct'), 13)
+        self.assertEqual(self.job('direct'), 1_000_000_000_002)
         self.c.rollback()
-        self.assertEqual(self.high(), 12)
+        self.assertEqual(self.high(), 1_000_000_000_001)
 
     def test_new_database_delete_highest_then_empty(self):
         self.initialize()
@@ -110,11 +110,21 @@ class LabJobIds(unittest.TestCase):
             for replay in (False, True):
                 result, code = lab.run_job(self.c, 1, 'job-after-deletion', 'test', '', '', {}, invoke, dict, mark_replay=True)
                 self.assertEqual((code, result.get('replayed', False)), (200, replay))
-        self.assertEqual(seen, [12])
-        self.assertEqual((self.high(), self.job('job-after-deletion')), (12, 12))
+        self.assertEqual(seen, [1_000_000_000_001])
+        self.assertEqual((self.high(), self.job('job-after-deletion')), (1_000_000_000_001, 1_000_000_000_001))
         with self.assertRaises(sqlite3.IntegrityError):
             self.c.execute("INSERT INTO lab_jobs(user_id,request_id) VALUES(1,'job-after-deletion')")
-        self.assertEqual(self.high(), 12)
+        self.assertEqual(self.high(), 1_000_000_000_001)
+
+    def test_deletion_before_upgrade_with_empty_legacy_table(self):
+        self.legacy()
+        self.c.executescript('DELETE FROM lab_jobs;')
+        self.initialize()
+        self.c.execute("INSERT INTO lab_jobs(user_id,request_id) VALUES(1,'replacement')")
+        self.assertEqual(self.job('replacement'), 1_000_000_000_001)
+        for op in ({}, {'operation_id': 'old'}):
+            data = dict(id='j1', i=0, how='write', ok=False, **op)
+            self.assertEqual(hs.redo(self.c, 1, data)[1], 404)
 
     def test_old_queue_cannot_grade_a_replacement(self):
         self.legacy()

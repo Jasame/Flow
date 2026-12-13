@@ -18,7 +18,12 @@ def schema(c):
  -- Existing databases have a reusable INTEGER PRIMARY KEY. Keep the high-water mark
  -- outside personal data, across history deletion, account removal and process restarts.
  CREATE TABLE IF NOT EXISTS lab_job_sequence(slot INTEGER PRIMARY KEY CHECK(slot=1), high INTEGER NOT NULL);
- INSERT INTO lab_job_sequence(slot,high) VALUES(1,COALESCE((SELECT MAX(id) FROM lab_jobs),0))
+ -- A pre-upgrade deletion leaves no trace in MAX(id), even on an empty legacy
+ -- table. Reserve the first trillion IDs for legacy jobs (still JS safe integers).
+ INSERT INTO lab_job_sequence(slot,high) VALUES(1,MAX(
+   CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='lab_jobs'
+                    AND sql NOT LIKE '%AUTOINCREMENT%') THEN 1000000000000 ELSE 0 END,
+   COALESCE((SELECT MAX(id) FROM lab_jobs),0)))
  ON CONFLICT(slot) DO UPDATE SET high=excluded.high WHERE excluded.high>high;
  -- Old binaries insert without id and find the job by (user_id,request_id). If SQLite
  -- reused a deleted number, move it before the statement returns. The new writer below
