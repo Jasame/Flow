@@ -2681,3 +2681,10 @@
   - #844 保护跟读录音与离线判题，优化拼写、登录和考试反馈（单词、听和说、今日和计划、开局和考试、后台和班级、操作指南、发版和构建）
 - 自检：DEPLOYED，装了 8 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49077014518
+
+### b331 · 2026-12-13 14:42
+- main `1d3b78c`，构建 `4bdca4a`
+- 新合并的 PR（自 b330 起）：
+  - 没有新合并的 PR（同一个构建重发，或只是重跑自检）
+- 自检：NOTHING_TO_DO，装了 0 个文件（0 个新的）；e2e 174/175，没过：b1: AI scores shadowing (native-like clip): 跟读版本已变化，请先回放录音，再刷新材料。，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49077916508
