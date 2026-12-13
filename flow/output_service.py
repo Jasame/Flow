@@ -158,11 +158,16 @@ DIALOG_MAX, DIALOG_END_MAX = 2 * DIALOG_LINES, 40
 
 
 # Only single-turn attribution needs numbers: "2 apple" must not match "1 apple".
-_TURN_TOKEN = re.compile(nx.WORD.pattern + r"|\d+(?:\.\d+)?")
+# Keep signs and grouped decimals together. A final dot of "..." is not a decimal point.
+_TURN_TOKEN = re.compile(nx.WORD.pattern + r"|[+−-]?(?:(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?|(?<!\.)\.\d+)")
 
 
 def _words(s, pattern=nx.WORD):
-    return [w.lower() for w in pattern.findall(str(s or '').replace('\u2019', "'"))]
+    tokens = pattern.findall(str(s or '').replace('\u2019', "'"))
+    if pattern is _TURN_TOKEN:
+        # A transcript may omit grouping commas or use a typographic minus.
+        return [w.lower().replace(',', '').replace('−', '-') for w in tokens]
+    return [w.lower() for w in tokens]
 
 
 def quotes(part, whole, *, pattern=nx.WORD):

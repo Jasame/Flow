@@ -246,6 +246,12 @@ class LiveSiteTests(unittest.TestCase):
             ('2', '2', '2 apple', '2 apples', True),
             ('1', '2', '2 apple', '2 apples', True),
             ('2', '1', 'bought … 2 apple', 'bought … 2 apples', False),
+            ('500', '1,500', '500 apple', '500 apples', False),
+            ('-2', '2', '-2 apple', '-2 apples', False),
+            ('+2', '-2', '+2 apple', '+2 apples', False),
+            ('5', '.5', '5 apple', '5 apples', False),
+            ('500.25', '1,500.25', '500.25 apple', '500.25 apples', False),
+            ('2', '1,500.25', '1,500.25 apple', '1,500.25 apples', True),
             ('two', 'one', 'two apple', 'two apples', False),
             ('one', 'two', 'two apple', 'two apples', True),
         ]
@@ -268,6 +274,21 @@ class LiveSiteTests(unittest.TestCase):
         # Summary matching and the word count for pacing still ignore digits.
         self.assertTrue(out.quotes('2 apple', '1 apple'))
         self.assertEqual(SC.pace('I bought 2 apples', False), 'easier')
+
+    def test_turn_number_boundaries(self):
+        def matches(part, whole):
+            return out.quotes(part, whole, pattern=out._TURN_TOKEN)
+
+        self.assertFalse(matches('500 miles', 'We drove 1,500 miles.'))
+        self.assertFalse(matches('-2 degrees', 'It was 2 degrees.'))
+        self.assertFalse(matches('2 degrees', 'It was −2 degrees.'))
+        self.assertFalse(matches('1.5 miles', 'We drove 1.50 miles.'))
+        self.assertFalse(matches('5 miles', 'We drove -.5 miles.'))
+        self.assertTrue(matches('-2 degrees', 'It was −2 degrees.'))
+        self.assertTrue(matches('1,500 miles', 'We drove 1500 miles.'))
+        self.assertTrue(matches('cost … +1,234,567.89', 'It cost us +1,234,567.89.'))
+        self.assertTrue(matches('drove...5 miles', 'We drove...5 miles.'))
+        self.assertTrue(matches('1, 2', 'Count 1, 2, 3.'))
 
     def test_the_summary_never_praises_a_sentence_it_corrected(self):
         hist = [{'role': 'ai', 'text': 'Any plans?'}, {'role': 'me', 'text': 'I go to Japan next month.'}, {'role': 'ai', 'text': 'Nice!'},
