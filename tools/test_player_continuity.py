@@ -1,5 +1,6 @@
 """Compact player with real silent WAV playback and local synthetic material only."""
 import io
+import time
 import wave
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -173,14 +174,20 @@ def immediate_scroll(browser):
         if gesture.startswith('wheel'):
             p.mouse.wheel(0, 800)
         elif gesture == 'drag':
-            for event, y in [('touchStart', 305), ('touchMove', 210), ('touchMove', 110)]:
-                client.send('Input.dispatchTouchEvent', dict(type=event, touchPoints=[dict(x=416, y=y)]))
+            # CDP round trips are not finger samples. A 1 ms first move followed by
+            # a 34 ms move can fling Chrome backwards on release even on a blank page.
+            # Keep a uniform 60 Hz drag and a stationary release, independent of load.
+            stamp = time.time()
+            for i, y in enumerate((305, 210, 110)):
+                client.send('Input.dispatchTouchEvent', dict(
+                    type='touchMove' if i else 'touchStart', timestamp=stamp + i / 60,
+                    touchPoints=[dict(x=416, y=y)]))
         elif gesture == 'key':
             p.keyboard.press('End')
         p.wait_for_timeout(45)
         early = p.evaluate('scrollY')
         if gesture == 'drag':
-            client.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[]))
+            client.send('Input.dispatchTouchEvent', dict(type='touchEnd', timestamp=stamp + 0.120, touchPoints=[]))
         p.wait_for_timeout(330)
         final = p.evaluate('scrollY')
         print('rotation', gesture, start_y, early, final)
