@@ -2438,7 +2438,7 @@ def ux_run(pw):
         o, al, nv, th, ne, sk, aw = seen['once'], seen['always'], seen['never'], seen['throws'], seen['no-end'], seen['stuck'], seen['all-words']
         nvv = seen['never-voices']
         check(dev, 'browser voice with voices but not starting (an iPad offline): the text waits at that sentence saying why, and never says 「换 Safari 或 Chrome」',
-              nvv['btn'] == '继续' and nvv['now'] == '0' and '没有读出' in nvv['note'] and '换 Safari' not in nvv['toasts'], nvv)
+              nvv['btn'] == '继续' and nvv['now'] == '0' and '没有读出' in nvv['note'] and '此浏览器无法朗读' not in nvv['note'] and '换 Safari' not in nvv['toasts'], nvv)
         check(dev, 'browser voice stuck part-way (an iPad: two words, then "speaking" for ever): within seconds the text waits at that sentence and says why',
               len(sk['said']) == 1 and sk['btn'] == '继续' and sk['now'] == '0' and '没有读出' in sk['note'], sk)
         check(dev, 'the server voice off, the browser voice reading: the bar does not say 「AI 合成」 (the voice is the device\'s own)', not aw['ai'], {k: aw[k] for k in ('ai', 'note')})
@@ -2448,8 +2448,9 @@ def ux_run(pw):
               len(o['said']) == o['n'] + 1 and o['said'][0] == o['said'][1] and o['btn'] == '播放全文', {k: o[k] for k in ('n', 'btn', 'now')} | {'said': len(o['said'])})
         check(dev, 'browser voice dropped every time: tried twice, then the text waits paused at that sentence and says why (not "read")',
               len(al['said']) == 2 and al['btn'] == '继续' and al['now'] == '0' and '没有读出' in al['note'] and al['mini'] == '已暂停', al)
-        check(dev, 'browser voice never starting: after 2.5 s the text waits paused at that sentence and says why',
-              len(nv['said']) == 1 and nv['btn'] == '继续' and nv['now'] == '0' and '没有读出' in nv['note'], nv)
+        check(dev, 'browser voice never starting with no installed voices: pause at this sentence and explain how to continue',
+              len(nv['said']) == 1 and nv['btn'] == '继续' and nv['now'] == '0' and nv['mini'] == '已暂停'
+              and '此浏览器无法朗读' in nv['note'] and '换浏览器或直接阅读' in nv['note'] and '再试一次' not in nv['note'], nv)
         check(dev, 'browser voice refusing outright (speak throws): tried twice, then the text waits paused there and says why',
               len(th['said']) == 2 and th['btn'] == '继续' and th['now'] == '0' and '没有读出' in th['note'], th)
         # started, then no end and no error, the voice quiet (an iPad simulator, offline: 语流 B5's [flowdbg] log): the
