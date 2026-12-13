@@ -306,10 +306,31 @@
   addEventListener('pageshow', e => { if (e.persisted) recheckOffChip(); });
   addEventListener('focus', recheckOffChip);
   addEventListener('visibilitychange', recheckOffChip);
+  // The reading alert already explains how to reconnect. In a short window
+  // the general offline notice would cover its retry button.
+  function shortReadingRetry() {
+    if (innerHeight > 400) return null;
+    const button = document.querySelector('.chk-res [data-save-retry]');
+    return button && button.getClientRects().length ? button : null;
+  }
+  function dismissOfflineNotice() {
+    if (toast.source !== 'network-offline') return;
+    toastEl.hidden = true;  // skip the fade over the button
+    toastEl.classList.remove('show');
+    toast.source = '';
+  }
+  addEventListener('resize', () => {
+    const button = shortReadingRetry();
+    if (!button) return;
+    dismissOfflineNotice();
+    // Rotation can move the focused action offscreen when feedback stops sticking.
+    if (button === document.activeElement) button.parentElement.scrollIntoView({ block: 'center' });
+  });
   addEventListener('offline', () => {
     for (const job of offDownloads.values()) job.abort();
     refreshOffChip();
+    if (shortReadingRetry()) return;
     const n = OFF.count();
-    toast(n ? `现在没网：已存到本机的 ${n} 篇还能学` : '现在没网：复习单词还能做，联网后自动同步');
+    toast(n ? `现在没网：已存到本机的 ${n} 篇还能学` : '现在没网：复习单词还能做，联网后自动同步', 'network-offline');
   });
   addEventListener('online', () => { refreshOffChip(); OUTBOX.flush(); });

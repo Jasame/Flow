@@ -202,7 +202,10 @@
           button.disabled = false;
           if (button.isConnected) {
             button.focus();
-            if (path === '/api/next/check' && innerHeight <= 400) retry.scrollIntoView({ block: 'center' });
+            if (path === '/api/next/check' && innerHeight <= 400) {
+              dismissOfflineNotice();
+              retry.scrollIntoView({ block: 'center' });
+            }
           }
           const retrying = await new Promise(resolve => {
             const finish = again => {

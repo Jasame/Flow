@@ -66,6 +66,62 @@ class LearningQueue(unittest.TestCase):
     def setUpClass(cls):
         cls.browser = cls.enterClassContext(browser_session())
 
+    def test_offline_notice_yields_only_to_short_reading_retry(self):
+        page = self.browser.new_page(viewport={'width':320,'height':320}, has_touch=True)
+        self.addCleanup(page.close)
+        page.route('**/*', lambda r: r.abort())
+        page.set_default_timeout(3000)
+        page.set_content('<div id="pane"></div><div class="toast" id="toast" role="status"></div>')
+        page.add_style_tag(content='\n'.join(css.read_text() for css in sorted(SRC.glob('*.css'))))
+        source = script.replace('toast = msg =>', 'unusedToast = msg =>')
+        source += section('06-offline', '  function matchesReadingKey', '  function offAudioUrls')
+        source += """
+          const toastEl=document.querySelector('#toast'),offDownloads=new Map();
+          OFF.count=()=>1;
+          let refreshed=0;
+          function refreshOffChip(){refreshed++}
+          window.disconnect=()=>dispatchEvent(new Event('offline'));
+        """ + section('00-head', '  function toast(', '  // An AI request') + section(
+            '06-offline', "  function shortReadingRetry(", "  addEventListener('online',")
+        page.add_script_tag(content=source)
+        run = page.evaluate
+        run("start('check'); disconnect()")
+        visible = "toastEl.classList.contains('show') && !toastEl.hidden"
+        self.assertTrue(run(visible))
+        page.tap('[data-o="1"]')
+        page.wait_for_selector('[data-save-retry]')
+        self.assertFalse(run(visible))
+        run('disconnect()')
+        self.assertFalse(run(visible))
+        self.assertEqual(run('refreshed'), 2)
+        page.set_viewport_size({'width':320,'height':401})
+        run('disconnect()')
+        self.assertTrue(run(visible))
+        run("document.querySelector('.chk-res').style.marginTop='650px'")
+        page.set_viewport_size({'width':480,'height':400})
+        page.wait_for_function("!toastEl.classList.contains('show') || toastEl.hidden", timeout=1200)
+        self.assertTrue(run("""() => {
+          const r = document.querySelector('[data-save-retry]').getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight;
+        }"""))
+        run("toast('Ordinary notice'); disconnect()")
+        page.set_viewport_size({'width':320,'height':320})
+        page.wait_for_function('innerHeight === 320')
+        page.tap('[data-save-retry]')
+        self.assertTrue(run(visible))
+        self.assertEqual(run('toastEl.textContent'), 'Ordinary notice')
+        self.assertEqual(run('calls.length'), 2)
+        run("denied=false")
+        page.tap('[data-save-retry]')
+        page.wait_for_selector('#chkGo')
+        run('disconnect()')
+        self.assertTrue(run(visible))
+        self.assertNotEqual(run('toastEl.textContent'), 'Ordinary notice')
+        run("toast('Newer notice')")
+        page.set_viewport_size({'width':480,'height':220})
+        self.assertTrue(run(visible))
+        self.assertEqual(run('toastEl.textContent'), 'Newer notice')
+
     def scenario(self, kind, mode):
         page = self.browser.new_page(viewport={'width':340,'height':540}, has_touch=True)
         self.addCleanup(page.close)
