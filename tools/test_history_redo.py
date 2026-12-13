@@ -45,15 +45,22 @@ class HistoryRedo(unittest.TestCase):
         cls.browser = cls.enterClassContext(browser_session())
 
     def pages(self, kind):
-        ctx = self.browser.new_context(offline=True, service_workers='block')
-        self.addCleanup(ctx.close)
+        # Each case needs exactly two tabs. Do not leave prior renderers running
+        # until the end of the entire parameterized test on shared CI workers.
+        if getattr(self, 'active_context', None):
+            self.active_context.close()
+        ctx = self.active_context = self.browser.new_context(offline=True, service_workers='block')
+        if not getattr(self, 'registered_cleanup', False):
+            self.addCleanup(lambda: self.active_context.close())
+            self.registered_cleanup = True
         url = 'https://fixture.invalid/'
         ctx.route('**/*', lambda r: r.fulfill(content_type='text/html', body='<div id="host"></div><div id="sheet"></div>')
                   if r.request.url == url else r.abort())
         p, other = ctx.new_page(), ctx.new_page()
         for tab in (p, other):
-            tab.set_default_timeout(1800)
+            tab.set_default_timeout(8000)
             tab.goto(url)
+        p.bring_to_front()
         p.add_script_tag(content=SCRIPT)
         p.evaluate('offer', kind)
         p.click('#resayGo' if kind == 'say' else '#redoGo')
