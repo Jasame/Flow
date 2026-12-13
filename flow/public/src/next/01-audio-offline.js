@@ -858,7 +858,9 @@
       }
       const label = toolbar.querySelector('.mp-compact-label'), position = el.querySelector('.pos, .lbl');
       const loop = el.querySelector('.mp-top .one:not([hidden])');
-      const text = [loop, position].filter(Boolean).map(n => zhEn(n.textContent)).join(' · ');
+      // The compact button already says Resume. Keep the sentence visible while the hidden bar says Paused.
+      const progress = paused && this.h && this.h.toggle ? this.label : position && position.textContent;
+      const text = [loop && loop.textContent, progress].filter(Boolean).map(t => zhEn(t)).join(' · ');
       if (label.textContent !== text) label.textContent = text;
       const note = toolbar.querySelector('.ai-voice-note'); if (note) note.hidden = !this.voiceAI;
       if (focus) toggle.focus({ preventScroll: true });

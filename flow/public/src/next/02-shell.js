@@ -84,14 +84,49 @@
     events.forEach(name => steps.addEventListener(name, track));
     const resize = typeof ResizeObserver !== 'undefined' && new ResizeObserver(place);
     if (resize) { resize.observe(steps); resize.observe(bar); }
-    window.addEventListener('resize', place);
+    // keepPlace restores the top line after a turn. If the playing line used to be in sight,
+    // make sure the shorter viewport hasn't left it behind the tabs. Respect manual scrolling.
+    let away = null, pending = 0;
+    const active = () => view.querySelector('.line.now, .sent.now');
+    const note = () => {
+      if (pending || document.hidden) return;
+      const line = active();
+      if (!line) { away = null; return; }
+      const r = line.getBoundingClientRect(), { top, bottom } = studyBounds();
+      const middle = r.top + r.height / 2;
+      away = middle < top || middle > bottom ? line : null;
+    };
+    const cancel = () => { clearTimeout(pending); pending = 0; };
+    const refit = () => {
+      place();
+      cancel();
+      const line = active();
+      if (!line || line === away || document.hidden) return;
+      pending = setTimeout(() => {
+        pending = 0;
+        if (!toolbar.isConnected || document.hidden || line !== active()) return;
+        const r = line.getBoundingClientRect(), { top, bottom } = studyBounds();
+        const fits = r.height <= bottom - top;
+        const visible = fits ? r.top >= top && r.bottom <= bottom : r.bottom > top && r.top < bottom;
+        if (!visible) centerStudyLine(line);
+      }, 150);  // after keepPlace's final adjustment at 120 ms
+    };
+    window.addEventListener('resize', refit);
+    window.addEventListener('scroll', note, { passive: true });
+    const intent = ['wheel', 'touchmove', 'keydown'];
+    intent.forEach(type => window.addEventListener(type, cancel, { passive: true }));
+    document.addEventListener('visibilitychange', refit);
     const removal = new MutationObserver(() => {
       if (toolbar.isConnected && steps.isConnected) return;
       if (frame) cancelAnimationFrame(frame);
       if (resize) resize.disconnect();
       removal.disconnect();
       events.forEach(name => steps.removeEventListener(name, track));
-      window.removeEventListener('resize', place);
+      cancel();
+      window.removeEventListener('resize', refit);
+      window.removeEventListener('scroll', note);
+      intent.forEach(type => window.removeEventListener(type, cancel));
+      document.removeEventListener('visibilitychange', refit);
     });
     removal.observe(view, { childList: true });
     place();
