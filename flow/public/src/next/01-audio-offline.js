@@ -1511,8 +1511,9 @@
     // Missing or unreadable snapshots are not proof of an account change.
     ownerChanged(owner, pending = false) {
       const snap = load('flow-snap');
-      if (!snap || snap.v !== 1 || snap.owner === owner ||
-          !(snap.owner === 'guest' || /^u[0-9]+$/.test(snap.owner))) return false;
+      const other = snap && snap.v === 1 && snap.owner !== owner &&
+        (snap.owner === 'guest' || /^u[0-9]+$/.test(snap.owner));
+      if (!other && !(typeof snapInvalidated === 'function' && snapInvalidated())) return false;
       toast(pending
         ? zhEn('账号已切换，请切回原账号查看同步情况。', 'Account changed. Switch back to check sync status.')
         : zhEn('账号已切换，本次未保存。请刷新后重试。', 'Account changed. Not saved. Refresh and retry.'));

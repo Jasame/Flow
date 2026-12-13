@@ -170,14 +170,16 @@
   // Keep the original action and its caller's busy guard alive until saved or the account changes.
   async function saveLearningAction(owner, path, body, host, canGrade = true, validate) {
     let retry;
+    const changed = () => path !== '/api/next/check' && typeof OUTBOX !== 'undefined' && OUTBOX.ownerChanged?.(owner);
     try {
       while (owner === snapOwner()) {
+        if (changed()) return null;
         try {
           if (validate) validate();
           const reply = await api(path, body);
           return owner === snapOwner() ? { reply } : null;
         } catch (e) {
-          if (owner !== snapOwner()) return null;
+          if (owner !== snapOwner() || changed()) return null;
           if (e.network && canGrade) {
             if (owner === 'guest' && path === '/api/next/check') return { local: true };
             // Another tab may have answered during the request, including on a retry.
@@ -199,9 +201,19 @@
           const button = retry.querySelector('button');
           button.disabled = false;
           if (button.isConnected) button.focus();
-          await new Promise(resolve => {
-            button.onclick = () => { button.disabled = true; button.onclick = null; resolve(); };
+          const retrying = await new Promise(resolve => {
+            const finish = again => {
+              button.disabled = true; button.onclick = null;
+              if (path !== '/api/next/check') removeEventListener('storage', onChange);
+              resolve(again);
+            };
+            const onChange = event => {
+              if (button.isConnected === false || (event.key === 'flow-snap' || event.key === 'flow-snap-epoch') && changed()) finish(false);
+            };
+            if (path !== '/api/next/check') addEventListener('storage', onChange);
+            button.onclick = () => finish(true);
           });
+          if (!retrying) return null;
         }
       }
       return null;
