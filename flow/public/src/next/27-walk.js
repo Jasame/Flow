@@ -566,19 +566,36 @@
       <a class="btn primary block" href="#/">回到今日</a>
       <p class="row wk-more"><button class="link" type="button" id="wkAgain">再听一遍</button><a class="link" href="#/walk/new">换一节</a></p>`;
     walkWordsBind(WALK.s.personal);
-    view.querySelectorAll('[data-und]').forEach(b => b.onclick = async () => {
-      const understood = Number(b.dataset.und), all = [...view.querySelectorAll('[data-und]')];
-      all.forEach(x => { x.disabled = true; x.setAttribute('aria-pressed', String(x === b)); });
-      let said = '记下了。';
-      for (const pack of packs) {
-        const body = { pack, understood };
-        try { const r = await api('/api/next/relisten', body); if (pack === packs[0]) said = `记下了：听懂了${r.label}。` + (r.known ? '这篇已经听熟了。' : `${r.next_days} 天后再听一次。`); }
-        catch (e) {
-          if (!e.network) { toast(e.message); all.forEach(x => { x.disabled = false; }); return; }
-          OUTBOX.push({ path: '/api/next/relisten', body }); said = '记下了，联网后同步。';
+    const owner = snapOwner(), box = view.querySelector('#wkAsk'), choices = view.querySelectorAll('[data-und]');
+    // A later pack can fail after the earlier ones have already been recorded.
+    let next = 0, said = '记下了。';
+    choices.forEach(b => b.onclick = async () => {
+      if (b.disabled || !box.isConnected) return;
+      const understood = Number(b.dataset.und);
+      choices.forEach(x => { x.disabled = true; x.setAttribute('aria-pressed', String(x === b)); });
+      const show = text => box.insertAdjacentHTML('beforeend', `<span class="small">${esc(text)}</span>`);
+      const changed = () => show(zhEn('账号已切换，请刷新后再作答。', 'Account changed. Refresh before answering again.'));
+      while (next < packs.length) {
+        const body = { pack: packs[next], understood };
+        try {
+          const saved = await saveLearningAction(owner, '/api/next/relisten', body, box);
+          if (!box.isConnected) return;
+          if (!saved || owner !== snapOwner() || OUTBOX.ownerChanged(owner)) return changed();
+          if (saved.local) said = '记下了，联网后同步。';
+          else if (!next) {
+            const r = saved.reply;
+            said = `记下了：听懂了${r.label}。` + (r.known ? '这篇已经听熟了。' : `${r.next_days} 天后再听一次。`);
+          }
+          next++;
+        } catch (e) {
+          if (!box.isConnected) return;
+          if (owner !== snapOwner() || OUTBOX.ownerChanged(owner)) return changed();
+          toast(e.message);
+          choices.forEach(x => { x.disabled = next > 0 && x !== b; });
+          return;
         }
       }
-      const box = view.querySelector('#wkAsk'); if (box) box.insertAdjacentHTML('beforeend', `<span class="small">${esc(zhEn(said))}</span>`);
+      show(zhEn(said));
     });
     view.querySelector('#wkAgain').onclick = () => { WALK.s.done = false; WALK.s.t = 0; walkPlayerPage(); WALK.seek(0); WALK.play(); };
   }
