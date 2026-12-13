@@ -1,3 +1,3 @@
-6cf8c79bb5a25b147d0c4062d61fec4a5b2a53a2 2ccd7e443d2799eb3c9e3e8e78b7a0bf2b7374769f28c2cfbc4596f07852b118 e2e ref=build-aa214037f001 tag=b334 tools=2c80d12284931530163cdaf8247a726cbf3b8b93298cd655fa732433218566fb
-# b334 main: Merge pull request #846 from Jasame/codex/safe47 = build of aa214037f001
+d07e852160a34bcfca3b35e7acf81ac07db2716e 235dbbe02295ece8629ad7fe949da68a8491df67f636b1bebf97416cf1026a65 e2e light ref=build-030cf8d44309 tag=b335 tools=2c80d12284931530163cdaf8247a726cbf3b8b93298cd655fa732433218566fb
+# b335 main: Merge pull request #848 from Jasame/codex/ready47 = build of 030cf8d44309
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
