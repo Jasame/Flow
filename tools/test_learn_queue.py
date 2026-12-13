@@ -439,6 +439,95 @@ class LearningQueue(unittest.TestCase):
         self.assertEqual(b.evaluate('OUTBOX.flush()'), 0)
         self.assertEqual(a.evaluate('calls'), ['/api/next/relisten'])
 
+    def test_concurrent_offline_answers_share_one_queue_slot(self):
+        first = self.interrupted()
+        pages = [self.reading_page(offline=True) for _ in range(2)]
+        key = 'flow-next-steps-check:u7:pack'
+        initial = pages[0].evaluate('k=>localStorage.getItem(k)', key)
+        for p in pages:
+            p.evaluate("""() => {
+              // Both submissions must enter the network path before either can enqueue.
+              api = () => new Promise((_, reject) => { window.fail = () => reject({network:true}); });
+            }""")
+        for mode in ('native', 'missing', 'denied', 'mixed'):
+            for turn in range(5):
+                with self.subTest(mode=mode, turn=turn):
+                    pages[0].evaluate("""([k,v]) => {
+                      localStorage.removeItem(OUTBOX.key(owner)); localStorage.setItem(k,v);
+                    }""", [key, initial])
+                    for i, p in enumerate(pages):
+                        p.wait_for_function('([k,v])=>localStorage.getItem(k)===v && !OUTBOX.list().length',
+                                            arg=[key, initial])
+                        p.evaluate("""([mode,i]) => {
+                          delete navigator.locks;
+                          if (mode==='missing' || (mode==='mixed' && i))
+                            Object.defineProperty(navigator,'locks',{value:undefined,configurable:true});
+                          if (mode==='denied') Object.defineProperty(navigator,'locks',{configurable:true,
+                            value:{request:()=>Promise.reject(new Error('denied'))}});
+                          marked=0; window.fail=null; start('check');
+                          document.querySelector('[data-o="'+i+'"]').onclick();
+                        }""", [mode, i])
+                        p.wait_for_function('!!window.fail')
+                    at = pages[0].evaluate('Date.now()+60')
+                    for p in pages:
+                        p.evaluate('t=>{setTimeout(fail, t-Date.now())}', at)
+                    for p in pages:
+                        p.wait_for_function("document.querySelector('#chkGo') || document.querySelector('.fb').textContent.includes('Reopen')")
+                    wins = [p.evaluate('marked') for p in pages]
+                    self.assertEqual(sorted(wins), [0, 1])
+                    winner = wins.index(1)
+                    self.assertIn('Reopen', pages[1-winner].inner_text('.fb'))
+                    for p in pages:
+                        p.wait_for_function('OUTBOX.list().length===1')
+                        self.assertEqual(p.evaluate('OUTBOX.list().map(x=>x.body)'),
+                                         [dict(first, index=1, choice=winner)])
+        self.assertEqual(pages[0].evaluate("""() => new Promise((resolve,reject)=>{
+          const req=indexedDB.open('flow-reading-queue');
+          req.onsuccess=()=>{const db=req.result, count=db.transaction('mutex').objectStore('mutex').count();
+            count.onsuccess=()=>resolve(count.result); db.close()};
+          req.onerror=reject;
+        })"""), 0)
+
+    def test_account_change_while_waiting_for_queue_lock(self):
+        self.interrupted()
+        p = self.reading_page(offline=True)
+        p.evaluate("""() => {
+          Object.defineProperty(navigator,'locks',{value:{
+            request:(key,fn)=>new Promise(resolve=>window.grant=()=>resolve(fn({name:key})))
+          }});
+          window.finished=document.querySelector('[data-o="1"]').onclick();
+        }""")
+        p.wait_for_function('!!window.grant')
+        p.evaluate("async()=>{owner='u8'; S.user.id=8; grant(); await finished}")
+        self.assertEqual(p.evaluate("[marked,OUTBOX.list('u7'),OUTBOX.list('u8')]"), [0, [], []])
+        self.assertEqual(p.locator('[data-save-retry]').count(), 0)
+
+    def test_unavailable_queue_lock_requires_explicit_retry(self):
+        self.interrupted()
+        p = self.reading_page(offline=True)
+        p.evaluate("""() => {
+          Object.defineProperty(navigator,'locks',{value:undefined,configurable:true});
+          Object.defineProperty(window,'indexedDB',{configurable:true,value:{open(){throw Error('denied')}}});
+        }""")
+        p.click('[data-o="1"]')
+        retry = p.locator('[data-save-retry]')
+        retry.wait_for()
+        self.assertEqual(p.evaluate('[marked,OUTBOX.list()]'), [0, []])
+        p.evaluate("""() => {
+          delete window.indexedDB;
+          Object.defineProperty(navigator,'locks',{configurable:true,value:{
+            request:(key,fn)=>new Promise(resolve=>window.grant=()=>resolve(fn({name:key})))
+          }});
+        }""")
+        retry.click()
+        p.wait_for_function('!!window.grant && !document.querySelector("[data-save-retry]").disabled',timeout=4000)
+        p.evaluate('grant()')
+        self.assertEqual(p.evaluate('[marked,OUTBOX.list()]'), [0, []])
+        p.evaluate('delete navigator.locks')
+        retry.click()
+        p.wait_for_selector('#chkGo')
+        self.assertEqual(p.evaluate('[marked,OUTBOX.list().length]'), [1, 1])
+
     def test_two_resumed_tabs_keep_first_offline_choice(self):
         for choice in (0, 1):
             with self.subTest(choice=choice):

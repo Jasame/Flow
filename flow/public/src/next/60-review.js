@@ -186,9 +186,8 @@
               if (OUTBOX.push({ path, body }, owner)) return { local: true };
               return null;
             };
-            const queued = validate && navigator.locks && navigator.locks.request
-              ? await navigator.locks.request('flow-check-queue:' + owner, enqueue) : enqueue();
-            if (queued) return queued;
+            const queued = validate ? await queueReadingAnswer(owner, enqueue) : enqueue();
+            if (queued || owner !== snapOwner()) return queued;
           } else if (!retry || !(e.status >= 500)) throw e;
           if (!retry) {
             retry = document.createElement('div');
@@ -207,6 +206,54 @@
       }
       return null;
     } finally { if (retry) retry.remove(); }
+  }
+
+  // Use the same transaction scope even if only one tab can access Web Locks.
+  // The store stays empty. Only OUTBOX.push persists the action, after validation.
+  function queueReadingAnswer(owner, enqueue) {
+    return new Promise((resolve, reject) => {
+      let settled = false, started = false, release;
+      const timer = setTimeout(() => finish(false), 2000);
+      function finish(allowed) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { resolve(allowed && owner === snapOwner() ? enqueue() : null); }
+        catch (err) { reject(err); }
+        finally { if (release) release(); }
+      }
+      function serialize(locked) {
+        if (started || settled) return;
+        started = true;
+        try {
+          const open = indexedDB.open('flow-reading-queue', 1);
+          open.onupgradeneeded = () => open.result.createObjectStore('mutex');
+          open.onerror = open.onblocked = () => finish(locked);
+          open.onsuccess = () => {
+            const db = open.result;
+            try {
+              if (settled) return;
+              const tx = db.transaction('mutex', 'readwrite');
+              tx.onabort = () => finish(false);
+              // Run the synchronous check and write while this transaction is exclusive.
+              tx.objectStore('mutex').get(0).onsuccess = () => finish(true);
+            } catch (err) { finish(false); }
+            finally { db.close(); }
+          };
+        } catch (err) { finish(locked); }
+      }
+      try {
+        const locks = navigator.locks;
+        if (locks && locks.request) {
+          locks.request('flow-check-queue:' + owner, () => {
+            if (settled || started) return;
+            return new Promise(done => { release = done; serialize(true); });
+          }).catch(() => serialize(false));
+          return;
+        }
+      } catch (err) { /* A denied lock API still permits the IndexedDB path. */ }
+      serialize(false);
+    });
   }
 
   // Shared by dictation and spelling. Exact forms only, paired with skills_service._DICT_SPELLING.
