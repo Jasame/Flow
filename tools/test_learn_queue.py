@@ -449,7 +449,8 @@ class LearningQueue(unittest.TestCase):
               // Both submissions must enter the network path before either can enqueue.
               api = () => new Promise((_, reject) => { window.fail = () => reject({network:true}); });
             }""")
-        for mode in ('native', 'missing', 'denied', 'mixed'):
+        faults = ('throw', 'error', 'blocked')
+        for mode in ('native', 'missing', 'denied', 'mixed', *faults):
             for turn in range(5):
                 with self.subTest(mode=mode, turn=turn):
                     pages[0].evaluate("""([k,v]) => {
@@ -460,7 +461,17 @@ class LearningQueue(unittest.TestCase):
                                             arg=[key, initial])
                         p.evaluate("""([mode,i]) => {
                           delete navigator.locks;
-                          if (mode==='missing' || (mode==='mixed' && i))
+                          delete indexedDB.open;
+                          // A still has Web Locks but no usable IDB. B has only IDB.
+                          if (!i && ['throw','error','blocked'].includes(mode)) {
+                            indexedDB.open=()=>{
+                              if (mode==='throw') throw new DOMException('denied','SecurityError');
+                              const req={};
+                              setTimeout(()=>req['on'+mode](),0);
+                              return req;
+                            };
+                          }
+                          if (mode==='missing' || (i && ['mixed','throw','error','blocked'].includes(mode)))
                             Object.defineProperty(navigator,'locks',{value:undefined,configurable:true});
                           if (mode==='denied') Object.defineProperty(navigator,'locks',{configurable:true,
                             value:{request:()=>Promise.reject(new Error('denied'))}});
@@ -471,11 +482,22 @@ class LearningQueue(unittest.TestCase):
                     at = pages[0].evaluate('Date.now()+60')
                     for p in pages:
                         p.evaluate('t=>{setTimeout(fail, t-Date.now())}', at)
-                    for p in pages:
-                        p.wait_for_function("document.querySelector('#chkGo') || document.querySelector('.fb').textContent.includes('Reopen')")
+                    for i, p in enumerate(pages):
+                        if mode in faults and not i:
+                            p.wait_for_selector('[data-save-retry]', timeout=1500)
+                            self.assertIn('Not saved', p.inner_text('.fb'))
+                            self.assertTrue(p.is_enabled('[data-save-retry]'))
+                        else:
+                            p.wait_for_function("document.querySelector('#chkGo') || document.querySelector('.fb').textContent.includes('Reopen')")
                     wins = [p.evaluate('marked') for p in pages]
                     self.assertEqual(sorted(wins), [0, 1])
                     winner = wins.index(1)
+                    if mode in faults:
+                        self.assertEqual(winner, 1)
+                        pages[0].evaluate('delete indexedDB.open')
+                        pages[0].click('[data-save-retry]')
+                        pages[0].wait_for_function("document.querySelector('.fb').textContent.includes('Reopen')")
+                        self.assertEqual(pages[0].evaluate('marked'), 0)
                     self.assertIn('Reopen', pages[1-winner].inner_text('.fb'))
                     for p in pages:
                         p.wait_for_function('OUTBOX.list().length===1')
@@ -488,13 +510,25 @@ class LearningQueue(unittest.TestCase):
           req.onerror=reject;
         })"""), 0)
 
+    def delay_queue_open(self, p):
+        p.evaluate("""() => {
+          const open = indexedDB.open.bind(indexedDB);
+          indexedDB.open=(...args)=>{
+            const handlers={};
+            window.grant=()=>new Promise(resolve=>{
+              const req=open(...args);
+              req.onupgradeneeded=()=>{ handlers.result=req.result; handlers.onupgradeneeded(); };
+              req.onsuccess=()=>{ handlers.result=req.result; handlers.onsuccess(); resolve(); };
+            });
+            return handlers;
+          };
+        }""")
+
     def test_account_change_while_waiting_for_queue_lock(self):
         self.interrupted()
         p = self.reading_page(offline=True)
+        self.delay_queue_open(p)
         p.evaluate("""() => {
-          Object.defineProperty(navigator,'locks',{value:{
-            request:(key,fn)=>new Promise(resolve=>window.grant=()=>resolve(fn({name:key})))
-          }});
           window.finished=document.querySelector('[data-o="1"]').onclick();
         }""")
         p.wait_for_function('!!window.grant')
@@ -507,23 +541,19 @@ class LearningQueue(unittest.TestCase):
         p = self.reading_page(offline=True)
         p.evaluate("""() => {
           Object.defineProperty(navigator,'locks',{value:undefined,configurable:true});
-          Object.defineProperty(window,'indexedDB',{configurable:true,value:{open(){throw Error('denied')}}});
+          indexedDB.open=()=>{throw Error('denied')};
         }""")
         p.click('[data-o="1"]')
         retry = p.locator('[data-save-retry]')
         retry.wait_for()
         self.assertEqual(p.evaluate('[marked,OUTBOX.list()]'), [0, []])
-        p.evaluate("""() => {
-          delete window.indexedDB;
-          Object.defineProperty(navigator,'locks',{configurable:true,value:{
-            request:(key,fn)=>new Promise(resolve=>window.grant=()=>resolve(fn({name:key})))
-          }});
-        }""")
+        p.evaluate('delete indexedDB.open')
+        self.delay_queue_open(p)
         retry.click()
         p.wait_for_function('!!window.grant && !document.querySelector("[data-save-retry]").disabled',timeout=4000)
         p.evaluate('grant()')
         self.assertEqual(p.evaluate('[marked,OUTBOX.list()]'), [0, []])
-        p.evaluate('delete navigator.locks')
+        p.evaluate('delete indexedDB.open')
         retry.click()
         p.wait_for_selector('#chkGo')
         self.assertEqual(p.evaluate('[marked,OUTBOX.list().length]'), [1, 1])
