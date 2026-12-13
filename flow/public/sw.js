@@ -88,11 +88,12 @@ self.addEventListener('message', e => {
     e.waitUntil((async () => {
       const requested = e.data.urls.slice(0, 40).map(u => new URL(u, self.location.origin)).filter(sharedAudio);
       if (!requested.length) return;
-      let cache = await caches.open(AUDIO);
+      let cache = await caches.open(AUDIO), complete = true;
       for (const url of requested) {
         if (isNarration(url)) {
           const full = await narrationFile(url);
           if (full.status === 504) return;
+          if (full.status !== 200) complete = false;
           continue;
         }
         if (await cache.match(url.href)) continue;
@@ -102,7 +103,7 @@ self.addEventListener('message', e => {
         } catch (err) { return; }
       }
       await trim(cache);
-      if (e.data.notifyOffline && e.source && await audioStored(requested.map(url => url.href))) {
+      if (complete && e.data.notifyOffline && e.source && await audioStored(requested.map(url => url.href))) {
         e.source.postMessage({ type: 'offline-prefetched' });
       }
     })().catch(() => { /* Cache Storage can be blocked or reclaimed during a prefetch. */ }));
@@ -132,16 +133,47 @@ async function storeAudio(href, response) {
   return cache;
 }
 
+// Keep this check identical in 06-offline.js and sw.js. Consume only a disposable response.
+// Inspect the first ISO BMFF box, never decode or buffer the entire recording for a status check.
+async function validRecordingPart(url, response) {
+  if (!response || response.status !== 200 || response.headers.get('Content-Length') === '0' ||
+      /^(text\/html|application\/xhtml)/i.test(response.headers.get('Content-Type') || '')) return false;
+  try {
+    if (url.split('?')[0].endsWith('.json')) {
+      const data = await response.json(), rows = data && data.sentences;
+      return Array.isArray(rows) && rows.length > 0 && rows.every(row =>
+        row && Number.isFinite(row.s) && Number.isFinite(row.e) && row.s >= 0 && row.e >= row.s);
+    }
+    if (!response.body) return false;
+    const reader = response.body.getReader();
+    try {
+      let box = '', offset = 0;
+      while (offset < 8) {
+        const { done, value } = await reader.read();
+        if (done) return false;
+        for (let i = 0; i < value.length && offset < 8; i++, offset++) {
+          if (offset >= 4) box += String.fromCharCode(value[i]);
+        }
+      }
+      return ['ftyp', 'moov', 'mdat', 'free', 'wide'].includes(box);
+    } finally { reader.cancel().catch(() => {}); }
+  } catch (err) { return false; }
+}
+
 async function fullAudio(url) {
   let cache, full;
   try {
     cache = await caches.open(AUDIO);
-    full = await cache.match(url.href);
+    const hit = await cache.match(url.href);
+    if (hit && (!isNarration(url) || await validRecordingPart(url.href, hit.clone()))) full = hit;
   } catch (err) { /* storage unavailable: still try the network */ }
   if (!full) {
     try { full = await fetch(url.href); }  // download the whole file so Range also works on a cache miss
     catch (err) { return new Response('', { status: 504, statusText: 'offline' }); }
     if (full.status !== 200) return full;
+    if (isNarration(url) && !(await validRecordingPart(url.href, full.clone()))) {
+      return new Response('', { status: 502, statusText: 'Invalid narration' });
+    }
     if (cache) {
       try {
         cache = await storeAudio(url.href, full.clone());

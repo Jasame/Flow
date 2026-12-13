@@ -30,7 +30,7 @@ function worker() {
     async fetch() {
       requests++;
       files = new Map(); // reclaim the cache between lookup and the network response
-      return new Response('abcdefgh');
+      return new Response('abcdftyp');
     },
   };
   vm.runInNewContext(source, context);
@@ -47,11 +47,11 @@ test('retry writes to the live cache before notifying both pages', async () => {
     request: new Request(url, { headers: { 'X-Flow-Offline': 'retry' } }),
     respondWith(p) { response = p; }, waitUntil(p) { done = p; },
   });
-  assert.equal(await (await response).text(), 'abcdefgh');
+  assert.equal(await (await response).text(), 'abcdftyp');
   await done;
   assert.deepEqual(w.messages, [[0, 'offline-prefetched', true], [1, 'offline-prefetched', true]]);
   w.context.fetch = async () => { throw Error('offline'); };
-  assert.equal(await (await w.read({ Range: 'bytes=-3' })).text(), 'fgh');
+  assert.equal(await (await w.read({ Range: 'bytes=-3' })).text(), 'typ');
   assert.equal(w.requests(), 1);
 });
 
@@ -68,15 +68,15 @@ test('single byte ranges are exact and unsupported ranges never produce a mislea
   const w = worker();
   for (const [Range, status, contentRange, body] of [
     ['bytes=0-0', 206, 'bytes 0-0/8', 'a'],
-    ['bytes=6-', 206, 'bytes 6-7/8', 'gh'],
-    ['bytes=6-99', 206, 'bytes 6-7/8', 'gh'],
-    ['bytes=-3', 206, 'bytes 5-7/8', 'fgh'],
+    ['bytes=6-', 206, 'bytes 6-7/8', 'yp'],
+    ['bytes=6-99', 206, 'bytes 6-7/8', 'yp'],
+    ['bytes=-3', 206, 'bytes 5-7/8', 'typ'],
     ['Bytes=2-3', 206, 'bytes 2-3/8', 'cd'],
     ['bytes=8-', 416, 'bytes */8', ''],
     ['bytes=-0', 416, 'bytes */8', ''],
-    ['bytes=0-1,4-5', 200, null, 'abcdefgh'],
-    ['bytes=-', 200, null, 'abcdefgh'],
-    ['unknown=2-4', 200, null, 'abcdefgh'],
+    ['bytes=0-1,4-5', 200, null, 'abcdftyp'],
+    ['bytes=-', 200, null, 'abcdftyp'],
+    ['unknown=2-4', 200, null, 'abcdftyp'],
   ]) {
     const r = await w.read({ Range });
     assert.equal(r.status, status, Range);
@@ -90,11 +90,11 @@ test('prefetch, retry and range share one download even when the cache is reclai
   let done;
   w.handlers.message({ data: { type: 'prefetch', urls: [url.href] }, waitUntil(p) { done = p; } });
   const [, retry, range] = await Promise.all([done, w.read({ 'X-Flow-Offline': 'retry' }), w.read({ Range: 'bytes=2-5' })]);
-  assert.equal(await retry.text(), 'abcdefgh');
-  assert.equal(await range.text(), 'cdef');
+  assert.equal(await retry.text(), 'abcdftyp');
+  assert.equal(await range.text(), 'cdft');
   assert.equal(w.requests(), 1);
   w.context.fetch = async () => { throw Error('offline'); };
-  assert.equal(await (await w.read()).text(), 'abcdefgh');
+  assert.equal(await (await w.read()).text(), 'abcdftyp');
 });
 
 async function prefetch(w, urls) {
@@ -142,7 +142,55 @@ test('retry can play online when storage fails without advertising a cache hit',
     request: new Request(url, { headers: { 'X-Flow-Offline': 'retry' } }),
     respondWith(p) { response = p; }, waitUntil(p) { done = p; },
   });
-  assert.equal(await (await response).text(), 'abcdefgh');
+  assert.equal(await (await response).text(), 'abcdftyp');
   await done;
   assert.deepEqual(w.messages, []);
+});
+
+test('200 errors, empty bodies and malformed timing never become offline narration', async () => {
+  for (const [ext, type, body] of [
+    ['mp4', 'text/html', '<html>login</html>'], ['mp4', 'audio/mp4', ''], ['mp4', 'audio/mp4', '<html>oops</html>'],
+    ['json', 'text/html', '<html>error</html>'], ['json', 'application/json', ''], ['json', 'application/json', '{"sentences":[]}'],
+  ]) {
+    const w = worker(), href = url.href.replace('.mp4', '.' + ext);
+    w.context.fetch = async () => new Response(body, { headers: { 'Content-Type': type } });
+    await prefetch(w, [href]);
+    assert.deepEqual(w.messages, []);
+    const cache = await w.context.caches.open('flow-audio-v1');
+    assert.equal(await cache.match(href), undefined);
+    assert.equal((await w.context.audio(new Request(href), new URL(href))).status, 502);
+  }
+});
+
+test('a corrupt cached timeline is replaced once, then works without network', async () => {
+  const w = worker(), href = url.href.replace('.mp4', '.json');
+  const cache = await w.context.caches.open('flow-audio-v1');
+  await cache.put(href, new Response('{"error":"bad"}'));
+  let calls = 0;
+  const timing = '{"sentences":[{"s":0,"e":1}]}';
+  w.context.fetch = async () => { calls++; return new Response(timing); };
+  await prefetch(w, [href]);
+  assert.equal(await (await cache.match(href)).text(), timing);
+  assert.equal((await w.context.audio(new Request(href), new URL(href))).status, 200);
+  assert.equal(calls, 1);
+});
+
+test('page and worker inspect a split MP4 header without consuming the remaining audio', async () => {
+  const w = worker();
+  const page = readFileSync(new URL('../flow/public/src/next/06-offline.js', import.meta.url), 'utf8');
+  const start = page.indexOf('async function validRecordingPart(');
+  const pageCheck = page.slice(start, page.indexOf('  async function offMissing(', start)).trim();
+  assert.equal(pageCheck.replace(/^  /gm, ''), w.context.validRecordingPart.toString());
+  let reads = 0, cancelled = false;
+  const chunks = [Uint8Array.of(0, 0, 0, 28, 102), Uint8Array.of(116, 121, 112)];
+  const response = {
+    status: 200, headers: new Headers(),
+    body: { getReader: () => ({
+      read: async () => ({ value: chunks[reads++], done: reads > 2 }),
+      cancel: async () => { cancelled = true; },
+    }) },
+  };
+  assert.equal(await w.context.validRecordingPart(url.href, response), true);
+  assert.equal(reads, 2);
+  assert.equal(cancelled, true);
 });

@@ -45,9 +45,37 @@
       })]);
     } finally { if (timer != null) clearTimeout(timer); }
   }
+  // Keep this check identical in 06-offline.js and sw.js. Consume only a disposable response.
+  // Inspect the first ISO BMFF box, never decode or buffer the entire recording for a status check.
+  async function validRecordingPart(url, response) {
+    if (!response || response.status !== 200 || response.headers.get('Content-Length') === '0' ||
+        /^(text\/html|application\/xhtml)/i.test(response.headers.get('Content-Type') || '')) return false;
+    try {
+      if (url.split('?')[0].endsWith('.json')) {
+        const data = await response.json(), rows = data && data.sentences;
+        return Array.isArray(rows) && rows.length > 0 && rows.every(row =>
+          row && Number.isFinite(row.s) && Number.isFinite(row.e) && row.s >= 0 && row.e >= row.s);
+      }
+      if (!response.body) return false;
+      const reader = response.body.getReader();
+      try {
+        let box = '', offset = 0;
+        while (offset < 8) {
+          const { done, value } = await reader.read();
+          if (done) return false;
+          for (let i = 0; i < value.length && offset < 8; i++, offset++) {
+            if (offset >= 4) box += String.fromCharCode(value[i]);
+          }
+        }
+        return ['ftyp', 'moov', 'mdat', 'free', 'wide'].includes(box);
+      } finally { reader.cancel().catch(() => {}); }
+    } catch (err) { return false; }
+  }
+
   async function offMissing(urls) {
-    const hits = await offBounded(Promise.all(urls.map(u => caches.match(u, { cacheName: 'flow-audio-v1' }))), 5000);
-    return urls.filter((_, i) => !hits[i] || hits[i].status !== 200);
+    const valid = await offBounded(Promise.all(urls.map(async u =>
+      validRecordingPart(u, await caches.match(u, { cacheName: 'flow-audio-v1' })))), 5000);
+    return urls.filter((_, i) => !valid[i]);
   }
   function offState(b, state) {
     const labels = {
@@ -193,6 +221,12 @@
   addEventListener('click', e => {
     if (e.target.closest && e.target.closest('[data-voice]')) setTimeout(() => refreshOffChip(), 0);
   }, true);
+  // Storage can be reclaimed while away. Recheck locally without starting a download.
+  function recheckOffChip() {
+    if (!document.hidden) return refreshOffChip();
+  }
+  addEventListener('focus', recheckOffChip);
+  addEventListener('visibilitychange', recheckOffChip);
   addEventListener('offline', () => {
     for (const job of offDownloads.values()) job.abort();
     refreshOffChip();
