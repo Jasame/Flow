@@ -628,7 +628,7 @@ test('a committed answer takes precedence over a different queued choice without
     assert.equal(e.q.list().length, 0);
     assert.equal(e.load(key).marks[0], round === 'first');
     assert.deepEqual(calls, ['/api/next/check', '/api/next/relisten']);
-    assert.match(e.notices[0], /首次提交/);
+    assert.match(e.notices[0], /最先同步成功/);
   }
 });
 

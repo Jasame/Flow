@@ -1920,7 +1920,7 @@ def check(c, uid, data):
         if not inserted:
             prior = c.execute('SELECT choice FROM next_check_answers WHERE ' + where + ' AND idx=?', (*key, i)).fetchone()[0]
             if prior != choice and round_id:
-                return {'error': ui_lang.L('本轮已提交过这道题，以首次作答为准。', 'Already answered in this round. Your first answer counts.'),
+                return {'error': ui_lang.L('本轮已答过这道题，按最先同步成功的答案计分。', 'Already answered. The first answer synced this round counts.'),
                         'code': 'check_already_answered', 'first_correct': prior == q['answer']}, 409
             return result, 200  # old clients may still ask for feedback on a different choice
         __import__('event_service').record(c, uid, 'skill:reading', f"next:{p['id']}:q{i}", 'next-check', p['id'], p['id'],

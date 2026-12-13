@@ -416,6 +416,29 @@ class LearningQueue(unittest.TestCase):
         self.assertEqual(p.evaluate("[marked,OUTBOX.list('u7').length]"), [0,0])
         self.assertIsNone(p.evaluate("localStorage.getItem('flow-next-steps-check:u7:pack')"))
 
+    def test_concurrent_flush_in_separate_tabs(self):
+        a, b = self.reading_page(), self.reading_page()
+        for page in (a, b):
+            page.evaluate("""() => {
+              window.DATA={ready:Promise.resolve()}; S.csrf='fixture'; window.refreshHome=async()=>{};
+              api=async path=>{calls.push(path); if(window.hold) await window.hold};
+            }""")
+        a.evaluate("""() => {
+          OUTBOX.push({path:'/api/next/relisten',body:{pack:id,understood:1}});
+          window.hold=new Promise(resolve=>window.release=resolve);
+          window.job=OUTBOX.flush();
+        }""")
+        a.wait_for_function('calls.length === 1')
+        b.wait_for_function('OUTBOX.list().length === 1')
+        b.evaluate('window.other=OUTBOX.flush().then(n=>window.done=n); void 0')
+        b.wait_for_function('window.done === 0')
+        self.assertEqual(b.evaluate('calls'), [])
+        a.evaluate('release()')
+        self.assertEqual(a.evaluate('window.job'), 1)
+        b.wait_for_function('OUTBOX.list().length === 0')
+        self.assertEqual(b.evaluate('OUTBOX.flush()'), 0)
+        self.assertEqual(a.evaluate('calls'), ['/api/next/relisten'])
+
     def test_two_resumed_tabs_keep_first_offline_choice(self):
         for choice in (0, 1):
             with self.subTest(choice=choice):

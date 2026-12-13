@@ -222,7 +222,7 @@
         const right = Object.values(got).filter(g => g.correct).length;
         cur = 'end'; if (aside()) markEvidence('');
         H().innerHTML = `<div class="stack chk1 chk-end"><div class="card flat chk-sum"><p class="tiny muted">理解</p><h2 class="chk-score"><b>${right} / ${n}</b> 题答对</h2>
-          ${slot && Object.values(got).some(g => g.local || g.resumed) ? `<p class="small muted chk-local">${zhEn('这里显示本机作答结果。同一题在多处作答时，按首次同步的答案计分。', 'This device’s result. If you answer on multiple pages, the first answer synced counts.')}</p>` : ''}
+          ${slot && Object.values(got).some(g => g.local || g.resumed) ? `<p class="small muted chk-local">${zhEn('这里显示本机结果。本轮重复作答时，按最先同步成功的答案计分。', 'This device’s result. For each question, the first answer synced this round counts.')}</p>` : ''}
           <div class="chk-list">${m.questions.map((q, i) => `<button class="chk-it" type="button" data-k="${i}"><span class="k${got[i].correct ? ' ok' : ''}" aria-hidden="true">${got[i].correct ? '✓' : '✕'}</span><span class="t">${esc(q.prompt)}</span><span class="sr-only">${got[i].correct ? '答对了' : '答错了'}，点一下再看这一题</span><span class="go" aria-hidden="true">›</span></button>`).join('')}</div></div>
           <div id="score"><button class="btn primary block chk-go" id="toOut" type="button">去用出来</button>
             ${(m.expressions || []).length ? '<div class="row"><button class="link small" id="shareX" type="button" data-tap="share-material">把学会的一句做成卡片，分享或保存</button></div>' : ''}</div></div>`;
