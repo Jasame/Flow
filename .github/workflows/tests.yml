@@ -219,6 +219,7 @@ jobs:
           python tools/test_join_flow.py
           python tools/test_voice_layout.py
           python tools/test_player_continuity.py
+          python tools/test_listen_notice_layout.py
           python tools/test_mic_samples.py
       - name: Multi-device UI tests (this share's groups)
         run: python tools/run_tests.py --ui --shard ${{ matrix.share }}/6 --out "$RUNNER_TEMP/ui-out"
