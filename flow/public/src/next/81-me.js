@@ -203,13 +203,11 @@
     open(`<div class="stack"><h2 class="h2" id="sheetTitle">提醒和每周邮件</h2><div class="stack" id="rmBody"></div>
       <button class="btn ghost" data-close type="button">完成</button></div>`, c2 => { card = c2; draw(); });
   }
-  // 「我的」顶上第二行 (B9's audit, 2026-11-26: 提醒和真实状态对不上 7): this week's days, then what adds up over time, said
-  // as such (累计) so the two totals do not read as this week's. The words are the words and expressions only
-  // (stats.word_cards, the word page's 共 N 个), not every card: mistakes and patterns were counted as 词 before. A copy
-  // of the home data kept from before that number existed says the texts only.
+  // Completed texts accumulate. The word list is its current size, including phrases, excluding mistakes
+  // and patterns. Older snapshots without word_cards show the texts only.
   function meTotals(st, days) {
     const words = st.word_cards;
-    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : `、${words} 个词`}`;
+    return `这周学了 ${days} 天 · 累计 ${st.materials_done} 篇${words == null ? '' : ` · 单词本 ${words} 个`}`;
   }
   // 我的 on a tablet (the user's tablet design, 2026-12-09; 99-zz-tablet-b5.css): like the iPad's own 设置, the grouped list on
   // the left and the row tapped opened in the column on the right (#mePane), sideways and upright. What a row opens as a
