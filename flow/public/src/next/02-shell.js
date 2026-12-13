@@ -60,6 +60,17 @@
     document.body.classList.remove('side-sheet'); document.body.classList.add('sheet-open');
   }
   if (SIDE.addEventListener) SIDE.addEventListener('change', sideToSheet); else if (SIDE.addListener) SIDE.addListener(sideToSheet);
+  // Both delayed layout passes must yield to the same scroll gesture, even before the first scroll event.
+  function watchScrollIntent(cancel) {
+    const intent = e => {
+      if (e.type === 'keydown' && !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) return;
+      if (e.type === 'pointermove' && !(e.buttons & 1)) return;
+      cancel();
+    };
+    const events = ['wheel', 'touchmove', 'pointermove', 'keydown'];
+    events.forEach(type => window.addEventListener(type, intent, { passive: true, capture: true }));
+    return () => events.forEach(type => window.removeEventListener(type, intent, true));
+  }
   // The steps move as the navigation slides away. Follow their sticky inset, not
   // their initial document position below the article heading.
   function watchPlayerToolbar(toolbar) {
@@ -113,8 +124,7 @@
     };
     window.addEventListener('resize', refit);
     window.addEventListener('scroll', note, { passive: true });
-    const intent = ['wheel', 'touchmove', 'keydown'];
-    intent.forEach(type => window.addEventListener(type, cancel, { passive: true }));
+    const unwatch = watchScrollIntent(cancel);
     document.addEventListener('visibilitychange', refit);
     const removal = new MutationObserver(() => {
       if (toolbar.isConnected && steps.isConnected) return;
@@ -125,7 +135,7 @@
       cancel();
       window.removeEventListener('resize', refit);
       window.removeEventListener('scroll', note);
-      intent.forEach(type => window.removeEventListener(type, cancel));
+      unwatch();
       document.removeEventListener('visibilitychange', refit);
     });
     removal.observe(view, { childList: true });
@@ -192,13 +202,19 @@
       const d = el.getBoundingClientRect().top - (follow ? followTop(el, off) : off);
       if (Math.abs(d) > 2) window.scrollBy(0, d);
     }
-    // Do not let the delayed resize adjustment undo a deliberate scroll during recording.
-    const releaseStop = () => {
-      if (el && el.matches('.line.sh .rec')) { el = null; quiet = 0; }
+    let frame = 0, settle = 0;
+    const cancelRestore = () => {
+      cancelAnimationFrame(frame); clearTimeout(settle);
+      quiet = 0;  // note the position chosen by the user, even inside the resize quiet period
     };
-    for (const type of ['wheel', 'touchmove', 'keydown']) window.addEventListener(type, releaseStop, { passive: true });
+    watchScrollIntent(cancelRestore);
     window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(note); }, { passive: true });
-    window.addEventListener('resize', () => { quiet = Date.now() + 500; put(); requestAnimationFrame(() => { put(); setTimeout(put, 120); }); });
+    window.addEventListener('resize', () => {
+      cancelRestore();
+      quiet = Date.now() + 500;
+      put();
+      frame = requestAnimationFrame(() => { put(); settle = setTimeout(put, 120); });
+    });
     // Entering follow mode can fall inside the previous viewport's resize quiet
     // period. Record the new position even if scrolling fires no further event.
     return button => {

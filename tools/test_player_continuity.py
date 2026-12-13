@@ -78,13 +78,18 @@ HIT = """e => {
 }"""
 
 
-def start(browser, record=False):
+def start(browser, record=False, english=False):
     p = browser.new_page(viewport=dict(width=390, height=844), has_touch=True, reduced_motion='reduce',
                          service_workers='block')
     p.add_init_script(MIC)
     if record:
         p.add_init_script("localStorage.setItem('flow-next-loop', JSON.stringify({rec:true, fx:2.5}))")
     p.route('**/*', respond)
+    if english:
+        p.emulate_media(color_scheme='dark')
+        p.add_init_script("localStorage.setItem('flow-lang', JSON.stringify('en'))")
+        p.route('https://flow.invalid/', lambda r: r.fulfill(
+            content_type='text/html', body=HTML.replace('__ENGLISH_UI__', 'on')))
     p.set_default_timeout(4500)
     p.on('pageerror', lambda error: errors.append(str(error)))
     p.goto('https://flow.invalid/#/m/sample/listen')
@@ -149,6 +154,64 @@ def playback(browser):
     assert p.evaluate("!JSON.parse(localStorage.getItem('flow-progress:u7'))['listen:sample']")
     assert p.locator(TOGGLE).evaluate(HIT) and not p.is_visible('.mini-player')
     print('paused at', round(paused, 2), 'resume and end OK')
+    p.close()
+
+
+def immediate_scroll(browser):
+    for gesture in ('wheel', 'wheel-en', 'drag', 'key', 'none'):
+        p = start(browser, english=gesture == 'wheel-en')
+        p.evaluate('track.currentTime=8.35')
+        p.wait_for_selector('.line.now[data-i="4"]')
+        p.click(TOGGLE)
+        p.wait_for_function('track.paused')
+        paused = p.evaluate('track.currentTime')
+        p.wait_for_timeout(600)
+        client = p.context.new_cdp_session(p)
+        p.set_viewport_size(dict(width=844, height=390))
+        p.wait_for_timeout(28)
+        start_y = p.evaluate('scrollY')
+        if gesture.startswith('wheel'):
+            p.mouse.wheel(0, 800)
+        elif gesture == 'drag':
+            for event, y in [('touchStart', 305), ('touchMove', 210), ('touchMove', 110)]:
+                client.send('Input.dispatchTouchEvent', dict(type=event, touchPoints=[dict(x=416, y=y)]))
+        elif gesture == 'key':
+            p.keyboard.press('End')
+        p.wait_for_timeout(45)
+        early = p.evaluate('scrollY')
+        if gesture == 'drag':
+            client.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[]))
+        p.wait_for_timeout(330)
+        final = p.evaluate('scrollY')
+        print('rotation', gesture, start_y, early, final)
+        if gesture == 'none':
+            check_line(p)
+        else:
+            assert final > start_y + 90 and final >= early - 3, (gesture, start_y, early, final)
+            if gesture == 'key':
+                assert p.evaluate('Math.abs(document.scrollingElement.scrollHeight-innerHeight-scrollY) < 2')
+        assert p.evaluate('track.paused && track.currentTime') == paused
+        assert '5 / 12' in p.inner_text('.mp-compact-label')
+        if gesture == 'wheel-en':
+            assert 'Sentence' in p.inner_text('.mp-compact-label')
+        p.close()
+
+
+def quiet_period(browser):
+    # A scroll after the delayed restore but inside the 500 ms quiet period must become the next anchor.
+    p = start(browser)
+    p.evaluate('track.currentTime=8.35')
+    p.wait_for_selector('.line.now[data-i="4"]')
+    p.click(TOGGLE)
+    p.wait_for_timeout(600)
+    resize(p, 720, 320)
+    p.mouse.wheel(0, 1000)
+    p.wait_for_timeout(750)
+    assert not p.locator('.line.now').evaluate(HIT)
+    resize(p, 390, 844)
+    print('return after user scroll', p.evaluate('scrollY'), p.locator('.line.now').bounding_box())
+    assert not p.locator('.line.now').evaluate(HIT)
+    assert p.locator('.line[data-i="11"]').evaluate(HIT)
     p.close()
 
 
@@ -276,7 +339,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         silent(pw)
         browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-        for scenario in (turns, leave, failures, modes, playback, browsing):
+        for scenario in (immediate_scroll, quiet_period, turns, leave, failures, modes, playback, browsing):
             scenario(browser)
             assert not errors, errors
         browser.close()
