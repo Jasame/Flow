@@ -259,6 +259,68 @@ test('full storage during migration cannot reassign an old queue on next launch'
   assert.equal(e.q.list('u1').length, 1);
 });
 
+test('first legacy read failure preserves the original account through switch and restart', async () => {
+  for (const fault of ['once', 'source', 'marker', 'all', 'malformed']) {
+    const a = fixture(), storage = a.localStorage, calls = [];
+    const source = 'flow-next-outbox', old = { path: '/api/next/relisten', body: { pack: 'article-A', understood: 1 } };
+    const home = (e, id) => {
+      e.S.user = { id }; e.S.csrf = 'fixture'; e.S.home = { session: { user: e.S.user } }; e.snapHome();
+    };
+    const wire = e => {
+      e.localStorage = storage;
+      e.request = async (path, body) => {
+        if (path === old.path) calls.push(e.S.user.id);
+        else assert.equal(path, '/api/account/switch');
+        return { j: {} };
+      };
+    };
+    wire(a); home(a, 1); a.save(source, [old]);
+    const read = storage.getItem;
+    let denied = true;
+    storage.getItem = function (k) {
+      if (denied && (fault === 'all' || k === (fault === 'marker' ? source + '-owner' : source))) {
+        if (fault === 'malformed') return '[';
+        if (fault === 'once') denied = false;
+        throw Error('read denied');
+      }
+      return read.call(this, k);
+    };
+    await a.q.recover(a.snapGet());
+    a.refreshHome = async () => home(a, 2); a.location = { hash: '#/' }; a.switchedBar = () => {};
+    vm.runInContext(part('81-switch', 'async function switchTo', 'function forgetSheet'), a);
+    if (fault === 'all') denied = false;
+    await a.switchTo({ id: 2, username: 'b' }, {});
+    if (denied) {
+      assert.equal(a.S.user.id, 1, fault);
+      assert.equal(a.snapGet().owner, 'u1');
+      denied = false;
+      await a.switchTo({ id: 2, username: 'b' }, {});
+    }
+    assert.equal(a.S.user.id, 2);
+    for (const id of [2, 2, 1]) {
+      const next = fixture(); wire(next); next.S.user = { id };
+      await next.q.recover(next.snapGet()); await next.q.flush();
+    }
+    assert.deepEqual(calls, [1], fault);
+  }
+});
+
+test('unknown legacy work stays isolated when its first read fails without a snapshot', async () => {
+  const e = fixture(), read = e.localStorage.getItem;
+  e.save('flow-next-outbox', [entry()]);
+  e.q.fallbackOwner = async () => undefined;
+  e.localStorage.getItem = function (k) {
+    if (k === 'flow-next-outbox') { this.getItem = read; throw Error('denied'); }
+    return read.call(this, k);
+  };
+  await e.q.recover(null);
+  e.S.home = { session: { user: e.S.user } }; e.snapHome();
+  await e.q.beforeAccountChange();
+  assert.equal(e.load('flow-next-outbox-owner'), 'unknown');
+  assert.equal(e.q.list().length, 0);
+  assert.equal(e.load('flow-next-outbox').length, 1);
+});
+
 test('legacy removal failures never replay a migrated action after restart or account switch', async () => {
   for (const failure of ['once', 'twice', 'always', 'silent']) {
     const first = fixture(), storage = first.localStorage, sent = [];

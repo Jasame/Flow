@@ -152,8 +152,8 @@
   async function switchTo(x, b) {
     b.disabled = true;
     try {
-      if (S.user) await OUTBOX.flush();  // what the account in use still had to send goes to it first
-      await OUTBOX.beforeAccountChange();
+      await OUTBOX.beforeAccountChange();  // a successful retry can recover more work for the current account
+      if (S.user) await OUTBOX.flush();
       await api('/api/account/switch', { id: x.id });
     } catch (e) { b.disabled = false; toast(e.message); if (e.code === 'switch_gone') switchSheet(!S.user); return; }
     await afterSwitch(x.username);

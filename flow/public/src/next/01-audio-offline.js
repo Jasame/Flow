@@ -1370,17 +1370,32 @@
         };
       });
     },
+    // A denied read is not an empty queue. Freeze snapshot writes until the
+    // original owner can be checked, including when the whole store was offline.
+    readLegacy() {
+      try {
+        const old = JSON.parse(localStorage.getItem('flow-next-outbox') ?? 'null');
+        if (old === null) return { old };
+        const pinned = JSON.parse(localStorage.getItem('flow-next-outbox-owner') ?? 'null');
+        if (Array.isArray(old) && (pinned === null || pinned === 'unknown' ||
+            (typeof pinned === 'string' && /^u[1-9][0-9]*$/.test(pinned)))) return { old, pinned };
+      } catch (e) { /* retry before changing accounts */ }
+      this.unpinned = true;
+      return null;
+    },
     async recover(snap) {
-      if (!snap && !load('flow-next-outbox-owner') && Array.isArray(load('flow-next-outbox'))) {
+      const legacy = this.readLegacy();
+      if (!legacy) return;
+      if (!snap && !legacy.pinned && legacy.old && !this.pendingOwner) {
         try { this.pendingOwner = await this.fallbackOwner(); }
-        catch (err) { this.unpinned = true; return; }  // no replacement snapshot until we know the owner
-      }
-      this.migrate(snap);
+        catch (err) { this.unpinned = true; return; }
+        this.migrate(snap);  // re-read after awaiting IndexedDB
+      } else this.migrate(snap, legacy);
     },
     async beforeAccountChange() {
       if (!this.unpinned) return;
       const retry = () => new Error(zhEn('待同步记录还没保存好，请释放本机空间后重试', 'Could not save pending records. Free up device storage and retry.'));
-      if (!this.pendingOwner) await this.recover(null);
+      if (!this.pendingOwner) await this.recover(snapGet());
       if (!this.unpinned) return;
       if (!this.pendingOwner) throw retry();
       this.migrate(null);
@@ -1404,15 +1419,12 @@
     },
     // Pin the owner before copying. Until the source is retired, the first
     // copied entry identifies an interrupted migration, even across restarts.
-    migrate(snap) {
+    migrate(snap, legacy = this.readLegacy()) {
+      if (!legacy) return;
       const source = 'flow-next-outbox', marker = 'flow-next-outbox-owner';
       const user = snap && snap.home && snap.home.session && snap.home.session.user;
-      let old, pinned;
-      try { old = JSON.parse(localStorage.getItem(source) || 'null'); }
-      catch (e) { return; }
-      if (!Array.isArray(old)) { this.unpinned = false; this.pendingOwner = null; return; }
-      try { pinned = JSON.parse(localStorage.getItem(marker) || 'null'); }
-      catch (e) { this.unpinned = true; return; }
+      const { old, pinned } = legacy;
+      if (!old) { this.unpinned = false; this.pendingOwner = null; return; }
       const owner = pinned || this.pendingOwner || (user && user.id && snap.owner === 'u' + user.id ? snap.owner : 'unknown');
       save(marker, owner);
       this.unpinned = load(marker) !== owner;
