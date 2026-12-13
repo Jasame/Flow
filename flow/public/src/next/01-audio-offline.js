@@ -1352,7 +1352,7 @@
     key(owner) { return 'flow-next-outbox:' + owner; },
     // If localStorage refuses even a tiny owner marker, keep only that marker in a separate store.
     // Resolve on transaction completion, not request success (quota errors may arrive at commit).
-    fallbackOwner(value) {
+    fallbackOwner(value, key = 'owner') {
       return new Promise((resolve, reject) => {
         const open = indexedDB.open('flow-outbox-owner', 1);
         open.onupgradeneeded = () => open.result.createObjectStore('legacy');
@@ -1362,7 +1362,7 @@
           try {
             const tx = db.transaction('legacy', value === undefined ? 'readonly' : 'readwrite');
             const store = tx.objectStore('legacy');
-            const req = value === undefined ? store.get('owner') : value === null ? store.delete('owner') : store.put(value, 'owner');
+            const req = value === undefined ? store.get(key) : value === null ? store.delete(key) : store.put(value, key);
             tx.oncomplete = () => resolve(req.result);
             tx.onabort = reject;
           } catch (err) { reject(err); }

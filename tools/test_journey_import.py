@@ -66,6 +66,13 @@ class Journey(unittest.TestCase):
 
     def open(self, name):
         self.page.goto('https://flow.invalid/#/' + name)
+        # The full boot can finish its client storage checks after the load event.
+        if hasattr(self, 'bundle'):
+            for _ in range(100):
+                if self.pending:
+                    break
+                self.page.wait_for_timeout(20)
+            self.assertEqual(len(self.pending), 1, 'expected one intercepted initial home request')
 
     def cached_account(self):
         self.bundle = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')))

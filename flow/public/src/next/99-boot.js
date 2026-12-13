@@ -133,7 +133,7 @@
     wechatBar();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     DATA.opening = true;
-    await OUTBOX.recover(snapGet());
+    await Promise.all([OUTBOX.recover(snapGet()), prepareDraftClaims()]);
     const draw = () => {
       DATA.opening = false;
       document.body.classList.remove('boot-hold');

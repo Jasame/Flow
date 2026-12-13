@@ -38,7 +38,23 @@
     };
   }
   function draftClearAll() {
-    try { Object.keys(localStorage).filter(k => k.startsWith('flow-next-draft-') || k.startsWith('flow-next-essay-')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
+    let failed = false;
+    try {
+      for (const k of Object.keys(localStorage)) {
+        if (!k.startsWith('flow-next-draft-') && !k.startsWith('flow-next-essay-')) continue;
+        try {
+          // A marker must outlive its source if removing the source is denied.
+          if (k.startsWith(DRAFT_PIN)) continue;
+          localStorage.removeItem(k);
+          if (localStorage.getItem(k) !== null) failed = true;
+          else if (backupPins.delete(k)) OUTBOX.fallbackOwner(null, k).catch(() => {});
+        } catch (e) { failed = true; }
+      }
+      for (const k of Object.keys(localStorage).filter(k => k.startsWith(DRAFT_PIN))) {
+        if (localStorage.getItem(DRAFT_PRE + k.slice(DRAFT_PIN.length)) === null) localStorage.removeItem(k);
+      }
+    } catch (e) { failed = true; }
+    if (failed) toast(zhEn('本机草稿未能全部清除。共用设备请清除网站数据。', 'Some local drafts remain. On a shared device, clear site data.'));
   }
   const draftOwners = new WeakMap(), draftWarnings = new WeakMap(), draftTips = new WeakMap();
   const draftRestores = new WeakSet(), composingDrafts = new WeakSet();
@@ -146,6 +162,8 @@
       const raw = localStorage.getItem(slot);
       d = JSON.parse(raw);
       if (d && d.who !== owner) return;
+      if (d && owner === 'guest' && (pinsUnknown || backupPins.has(slot) ||
+          localStorage.getItem(DRAFT_PIN + slot.slice(DRAFT_PRE.length)))) return;
       draftVersions.set(t, raw);
       draftWarning(t, '');
     } catch (e) {
@@ -180,17 +198,58 @@
     // Keep the space between the editor and its actions free for a landscape keyboard.
     t.insertAdjacentElement(t.hasAttribute('data-draft-above') ? 'beforebegin' : 'afterend', note);
   }
+  // If even a small localStorage marker failed, consult the same backup store as the
+  // offline queue, with distinct keys. Never copy a draft body to this store.
+  const DRAFT_PIN = 'flow-next-draft-claim-', backupPins = new Map();
+  let readingPins = false, pinsUnknown = false;
+  async function prepareDraftClaims() {
+    let timer;
+    try {
+      const keys = Object.keys(localStorage).filter(k => {
+        if (!k.startsWith(DRAFT_PRE)) return false;
+        const name = k.slice(DRAFT_PRE.length);
+        if (/^u[0-9]+:/.test(name)) return false;
+        if (name.startsWith('guest:')) return true;
+        try { return JSON.parse(localStorage.getItem(k)).who === 'guest'; }
+        catch (e) { return true; }
+      });
+      if (!keys.length) return;
+      readingPins = true;
+      const reads = keys.map(slot => OUTBOX.fallbackOwner(undefined, slot));
+      const pins = await Promise.race([Promise.all(reads), new Promise((_, reject) => {
+        timer = setTimeout(reject, 800);
+      })]);
+      pins.forEach((pin, i) => { if (pin) backupPins.set(keys[i], pin); });
+    } catch (e) { pinsUnknown = true; }
+    finally { clearTimeout(timer); readingPins = false; }
+  }
+  function markDraftClaim(slot, marker) {
+    const key = DRAFT_PIN + slot.slice(DRAFT_PRE.length);
+    const raw = JSON.stringify(marker);
+    try {
+      localStorage.setItem(key, raw);
+      if (localStorage.getItem(key) === raw) return;
+    } catch (e) { /* blocked or out of space */ }
+    backupPins.set(slot, marker);
+    OUTBOX.fallbackOwner(marker, slot).catch(() => {
+      toast(zhEn('无法安全转存草稿。共用设备请清除网站数据。', 'Draft transfer failed. On a shared device, clear site data.'));
+    });
+  }
+  function forgetDraftClaim(slot) {
+    localStorage.removeItem(DRAFT_PIN + slot.slice(DRAFT_PRE.length));
+    if (backupPins.delete(slot)) OUTBOX.fallbackOwner(null, slot).catch(() => {});
+  }
   // Upgrade unscoped records by their saved owner, including the IELTS clock (no text field).
   // Pin unreadable or unwritable guest slots separately. Only ownership metadata goes here.
   function migrateDraftSlot(slot, claim) {
     const name = slot.slice(DRAFT_PRE.length), scope = name.match(/^(guest|u[0-9]+):/);
     const account = scope && scope[1] !== 'guest';
     if (claim && account) return;
-    const pin = 'flow-next-draft-claim-' + name;
-    let saved = !account && Object.prototype.hasOwnProperty.call(localStorage, pin) && JSON.parse(localStorage.getItem(pin));
+    if (!account && pinsUnknown) return;
+    let saved = !account && (backupPins.get(slot) || JSON.parse(localStorage.getItem(DRAFT_PIN + name)));
     let owner = claim;
     const remember = () => {
-      if (owner && !saved) localStorage.setItem(pin, JSON.stringify({ owner, at: Date.now() }));
+      if (owner && !saved) markDraftClaim(slot, { owner, at: Date.now() });
     };
     const readSource = () => {
       try { return localStorage.getItem(slot); }
@@ -202,17 +261,17 @@
     if (!scope && typeof d === 'string') return;
     if (draftExpired(d)) {
       if (localStorage.getItem(slot) === raw) localStorage.removeItem(slot);
-      if (saved) localStorage.removeItem(pin);
+      if (saved) forgetDraftClaim(slot);
       return;
     }
     if (account || !/^(guest|u[0-9]+)$/.test(d.who)) return;
     // If a bound source was read-only after migration, retire only that exact owner and timestamp.
     if (saved && saved.retired && saved.owner === d.who && saved.at === d.at) {
       if (localStorage.getItem(slot) === raw) localStorage.removeItem(slot);
-      if (localStorage.getItem(slot) === null) localStorage.removeItem(pin);
+      if (localStorage.getItem(slot) === null) forgetDraftClaim(slot);
       return;
     }
-    if (saved && (saved.retired || d.at > saved.at)) { localStorage.removeItem(pin); saved = null; }
+    if (saved && (saved.retired || d.at > saved.at)) { forgetDraftClaim(slot); saved = null; }
     if (d.who === 'guest') {
       if (saved) owner = saved.owner;
       if (owner) {
@@ -223,7 +282,7 @@
         if (readSource() !== raw) { remember(); return; }
       }
     }
-    if (saved) localStorage.removeItem(pin);
+    if (saved) forgetDraftClaim(slot);
     const dest = draftSlot(scope ? name.slice(scope[0].length) : name, d.who);
     if (dest === slot || localStorage.getItem(slot) !== raw) return;
     // An unreadable destination might contain newer work. Leave the bound source for retry.
@@ -238,7 +297,7 @@
     if (localStorage.getItem(slot) !== raw) return;
     try { localStorage.setItem(slot, 'null'); } catch (e) { /* both operations refused */ }
     if (localStorage.getItem(slot) === raw) {
-      localStorage.setItem(pin, JSON.stringify({ owner: d.who, at: d.at, retired: true }));
+      markDraftClaim(slot, { owner: d.who, at: d.at, retired: true });
     }
   }
   function draftSweep(claim) {
@@ -249,9 +308,10 @@
       try { migrateDraftSlot(slot, claim); } catch (e) { /* retry this slot on a later visit */ }
     }
   }
-  draftSweep();
   let draftSession;
   function claimGuestDrafts() {
+    if (readingPins) return;
+    if (draftSession === undefined) draftSweep();
     const owner = S.csrf && S.user ? snapOwner() : null;
     if (draftSession === owner) return;
     draftSession = owner;

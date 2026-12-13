@@ -45,6 +45,39 @@ class DraftClaim(unittest.TestCase):
           'flow-next-draft-box-u7:iw-clock-example'))?.s"""), 37)
         self.assertFalse(self.case.errors)
 
+    def test_guest_and_marker_writes_both_denied(self):
+        # Real boot checks the fallback ownership store before rendering any form.
+        self.case.bundle = '\n'.join(f.read_text() for f in sorted(journey.SRC.glob('*.js')))
+        for i, uid in enumerate((7, 8, 7)):
+            p = self.case.context.new_page()
+            session = dict(user=dict(id=uid, csrf='fixture', age='18+', storage='ok', terms='ok'))
+            p.route('**/api/next/home*', lambda r: r.fulfill(json=dict(session=session)))
+            p.route('**/api/session', lambda r: r.fulfill(json=session))
+            if i == 0:
+                p.add_init_script("""const slot = 'flow-next-draft-box-guest:import';
+                  localStorage.setItem(slot,JSON.stringify({who:'guest',at:Date.now(),v:'only for seven'}));
+                  const orig = Storage.prototype.setItem;
+                  Storage.prototype.setItem = function(k, v) {
+                    if (this===localStorage && k.startsWith('flow-next-draft-')) throw Error('full');
+                    orig.call(this, k, v);
+                  };""")
+            p.goto('https://flow.invalid/#/import')
+            field = p.locator('#impF textarea')
+            expect(field).to_have_value('only for seven' if i == 2 else '')
+            if i == 0:
+                p.wait_for_function("""async () => {
+                  const db = await new Promise((ok, fail) => {
+                    const req = indexedDB.open('flow-outbox-owner',1);
+                    req.onerror = fail; req.onsuccess = () => ok(req.result);
+                  });
+                  const req = db.transaction('legacy').objectStore('legacy').get('flow-next-draft-box-guest:import');
+                  db.close();
+                  return new Promise(ok=>{req.onsuccess=()=>ok(req.result && req.result.owner==='u7')});
+                }""", timeout=2500)
+            if uid == 8:
+                self.assertIsNone(p.evaluate("localStorage.getItem('flow-next-draft-box-u8:import')"))
+            p.close()
+
     def test_guest_read_denied(self):
         self.check_binding("fail('getItem', src)")
 
