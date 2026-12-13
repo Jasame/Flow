@@ -173,6 +173,9 @@ class Journey(unittest.TestCase):
         # Neither the plan nor the session check ever responds.
         self.page.route('**/api/session', lambda r: self.pending.append(r))
         expect(self.page.locator('#retry')).to_be_visible(timeout=14000)
+        for held in self.pending:
+            held.abort()
+        self.page.wait_for_timeout(100)
         self.assertEqual(self.page.locator('#impF textarea').count(), 0)
         self.assertEqual(self.errors, [])
 
