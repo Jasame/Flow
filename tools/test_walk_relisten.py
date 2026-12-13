@@ -50,7 +50,7 @@ class WalkRelisten(unittest.TestCase):
 
     def test_known_feedback_and_english_schedule(self):
         for lang, choice, mode, expected in [
-            ('zh', 2, 'known', '记下了：听懂了大部分。这篇已经听熟了。'),
+            ('zh', 2, 'known', '已记录「大部分」。这篇已经听熟了。'),
             ('en', 2, 'known', 'Most. No further listening review'),
             ('en', 3, 'known', 'Almost all. No further listening review'),
             ('en', 2, 'online', 'Most. Listen again in 5 days.'),
@@ -89,7 +89,7 @@ class WalkRelisten(unittest.TestCase):
         p = self.page()
         p.click('[data-und="2"]')
         self.assertIn('还无法确认是否保存', p.inner_text('#wkAsk'))
-        self.assertNotIn('记下了', p.inner_text('#wkAsk'))
+        self.assertNotIn('已记录', p.inner_text('#wkAsk'))
         self.assertEqual(p.evaluate('OUTBOX.list()'), [])
         p.evaluate("mode='online'")
         p.click('[data-save-retry]')
@@ -102,7 +102,7 @@ class WalkRelisten(unittest.TestCase):
         self.assertIn('这 2 篇', p.inner_text('#wkAsk b'))
         p.evaluate("mode='reject'")
         p.click('[data-und="2"]')
-        self.assertNotIn('记下了', p.inner_text('#wkAsk'))
+        self.assertNotIn('已记录', p.inner_text('#wkAsk'))
         self.assertIn('已同步 1 篇', p.inner_text('#wkAsk'))
         self.assertIn('再点原选项重试剩下 1 篇', p.inner_text('#wkAsk'))
         self.assertEqual(p.evaluate('notices'), ['Unavailable'])
@@ -122,7 +122,7 @@ class WalkRelisten(unittest.TestCase):
                 text = p.inner_text('#wkAsk')
                 self.assertIn(warning, text)
                 self.assertIn('已同步 1 篇' if lang == 'zh' else '1 text synced', text)
-                self.assertNotRegex(text, '记下了|Noted|联网后同步|syncs')
+                self.assertNotRegex(text, '已记录|Noted|已存到本机|syncs')
                 self.assertEqual(p.evaluate('OUTBOX.list()'), [])
                 p.evaluate('denied=false')
                 p.click('[data-save-retry]')

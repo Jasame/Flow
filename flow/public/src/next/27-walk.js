@@ -596,12 +596,12 @@
           if (!saved || owner !== snapOwner() || OUTBOX.ownerChanged(owner)) return changed();
           if (saved.local) queued++; else synced++;
           if (multiple) show(counts());
-          else if (saved.local) show(zhEn('记下了，联网后同步。'));
+          else if (saved.local) show(zhEn('已存到本机，待同步。', 'Saved on this device. Pending sync.'));
           else {
             const r = saved.reply;
             const schedule = r.known ? zhEn('这篇已经听熟了。', 'No further listening review is scheduled for this text.')
               : zhEn(`${r.next_days} 天后再听一次。`);
-            show(zhEn(`记下了：听懂了${r.label}。`, `Noted: ${zhEn(r.label)}. `) + schedule);
+            show(zhEn(`已记录「${r.label}」。`, `Noted: ${zhEn(r.label)}. `) + schedule);
           }
         } catch (e) {
           if (!box.isConnected) return;
