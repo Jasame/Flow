@@ -1521,7 +1521,7 @@
     },
     push(item, owner = this.owners.get(item.body) || snapOwner(), inlineError = false) {
       if (owner === 'guest') return false;
-      if (['/api/next/review', '/api/next/review/undo', '/api/next/relisten'].includes(item.path) &&
+      if (['/api/next/check', '/api/next/review', '/api/next/review/undo', '/api/next/relisten'].includes(item.path) &&
           this.ownerChanged(owner)) return false;
       return this.write(owner, this.list(owner).concat(item), inlineError);
     },

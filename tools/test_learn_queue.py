@@ -261,7 +261,7 @@ class LearningQueue(unittest.TestCase):
         # Use the shipped storage helpers so both pages see the same queue, including read failures.
         source = script[:script.index('const calls =')] + 'const calls=[];' + section(
             '00-head','  function localKey','  function rid(') + script[script.index('async function api('):]
-        page.add_script_tag(content=source + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
+        page.add_script_tag(content=source + section('05-data', '  const SNAP_EPOCH', '  const snapOwner') + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
         page.evaluate("""([who,version,offline])=>{
           window.S={user:who==='guest'?null:{id:Number(who.slice(1))}};
           owner=studyOwner=who; denied=false;online=!offline;
@@ -487,7 +487,7 @@ class LearningQueue(unittest.TestCase):
                     for i, p in enumerate(pages):
                         if mode in faults and not i:
                             p.wait_for_selector('[data-save-retry]', timeout=1500)
-                            self.assertIn('Not saved', p.inner_text('.fb'))
+                            self.assertIn('Save not confirmed', p.inner_text('.fb'))
                             self.assertTrue(p.is_enabled('[data-save-retry]'))
                         else:
                             p.wait_for_function("document.querySelector('#chkGo') || document.querySelector('.fb').textContent.includes('Reopen')")
@@ -537,6 +537,30 @@ class LearningQueue(unittest.TestCase):
         p.evaluate("async()=>{owner='u8'; S.user.id=8; grant(); await finished}")
         self.assertEqual(p.evaluate("[marked,OUTBOX.list('u7'),OUTBOX.list('u8')]"), [0, [], []])
         self.assertEqual(p.locator('[data-save-retry]').count(), 0)
+
+    def test_account_epoch_without_snapshot_stops_old_reading_page(self):
+        for stage in ('before', 'retry', 'response'):
+            with self.subTest(stage=stage):
+                p = self.reading_page(offline=True)
+                other = self.reading_page()
+                if stage == 'retry':
+                    p.evaluate("() => { indexedDB.open=()=>{throw Error('denied')} }")
+                    p.click('[data-o="1"]')
+                    p.wait_for_selector('[data-save-retry]')
+                if stage == 'response':
+                    p.evaluate("() => { api=async()=>{ calls.push(1); return new Promise(r=>window.finish=()=>r({correct:true,answer:1})) } }")
+                    p.click('[data-o="1"]')
+                other.evaluate("v=>localStorage.setItem('flow-snap-epoch',JSON.stringify(v))", stage)
+                p.wait_for_function('snapInvalidated()')
+                if stage == 'before':
+                    p.click('[data-o="1"]')
+                if stage == 'response':
+                    p.evaluate('finish()')
+                p.wait_for_function("document.querySelector('.fb').textContent.includes('Account changed')")
+                self.assertEqual(p.locator('[data-save-retry]').count(), 0)
+                self.assertEqual(p.evaluate('[calls.length,marked,OUTBOX.list()]'), [int(stage!='before'),0,[]])
+                p.close()
+                other.close()
 
     def test_unavailable_queue_lock_requires_explicit_retry(self):
         self.interrupted()

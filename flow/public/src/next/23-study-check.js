@@ -24,7 +24,7 @@
         ? 'flow-next-steps-check:' + studyOwner + ':' + id : null;
       let raw = null, roundId = rid('check'), expired = false;
       const sameOwner = (strict = false) => {
-        if (studyOwner !== snapOwner()) return false;
+        if (studyOwner !== snapOwner() || (typeof snapInvalidated === 'function' && snapInvalidated())) return false;
         try {
           const snap = JSON.parse(localStorage.getItem('flow-snap'));
           return !snap || snap.owner === studyOwner;
@@ -197,7 +197,12 @@
               (!current || current === m || sameReadingQuestions(m, current));
             const saved = await saveLearningAction(studyOwner, '/api/next/check', body, box.querySelector('.fb'), canGrade,
               slot ? enqueue => validateAnswer(k, enqueue) : null);
-            if (!saved || studyOwner !== snapOwner() || (slot && !sameOwner())) return;
+            if (studyOwner !== snapOwner()) return;
+            if (slot && !sameOwner()) {
+              box.querySelector('.fb').textContent = zhEn('账号已切换，请切回原账号后重新打开材料。', 'Account changed. Reopen the article after switching back.');
+              return;
+            }
+            if (!saved) return;
             const r = saved.local ? { correct: j === a.answer, answer: a.answer, evidence: a.evidence } : saved.reply;
             got[k] = { local: !!saved.local, pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence };
             remember();
