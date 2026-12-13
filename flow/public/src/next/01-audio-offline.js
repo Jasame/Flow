@@ -1533,7 +1533,14 @@
         } catch (e) {
           if (it.path === '/api/next/check' && e.status === 409 && e.code === 'check_version_expired') {
             if (owner !== snapOwner()) break;
-            expired.add(it.body.pack);
+            // Match the online expiry path without invalidating a newer round opened in another tab.
+            const { pack, check_version: version, round_id: round } = it.body;
+            const key = 'flow-next-steps-check:' + owner + ':' + pack, saved = load(key);
+            if (version && round && saved && saved.owner === owner && saved.pack === pack &&
+                saved.version === version && saved.round === round) {
+              save(key, { owner, pack, version, round, expired: true });
+            }
+            expired.add(pack);
           } else {
             // Never interpret another conflict (e.g. a different choice in this round) as expiry.
             if (![400, 404, 410, 413, 422].includes(e.status)) break;

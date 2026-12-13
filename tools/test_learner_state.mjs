@@ -594,3 +594,19 @@ test('voice balances show remaining characters even during a site import pause',
     assert.equal(e.voiceUsageHTML({}), '');
   }
 });
+
+test('offline expiry invalidates only the matching saved reading round', async () => {
+  for (const change of [{}, { owner: 'u2' }, { pack: 'b' }, { version: 'new' }, { round: 'other' }]) {
+    const e = fixture(), key = 'flow-next-steps-check:u1:a';
+    const meta = { owner: 'u1', pack: 'a', version: 'old', round: 'first' };
+    const saved = { ...meta, marks: [false, null], ...change };
+    e.save(key, saved);
+    e.q.push({ path: '/api/next/check', body: { pack: 'a', check_version: 'old', round_id: 'first' } });
+    e.request = async url => {
+      if (url === '/api/session') return { j: { user: { id: 1, csrf: 'fixture', storage: 'ok', terms: 'ok' } } };
+      throw { status: 409, code: 'check_version_expired' };
+    };
+    assert.equal(await e.q.flush(), 0);
+    assert.deepEqual(structuredClone(e.load(key)), Object.keys(change).length ? saved : { ...meta, expired: true });
+  }
+});
