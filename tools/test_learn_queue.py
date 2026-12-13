@@ -256,7 +256,10 @@ class LearningQueue(unittest.TestCase):
         page = self.reading_context.new_page()
         page.set_default_timeout(2500)
         page.goto('https://quiz.invalid/')
-        page.add_script_tag(content=script + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
+        # Use the shipped storage helpers so both pages see the same queue, including read failures.
+        source = script[:script.index('const calls =')] + 'const calls=[];' + section(
+            '00-head','  function localKey','  function rid(') + script[script.index('async function api('):]
+        page.add_script_tag(content=source + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
         page.evaluate("""([who,version,offline])=>{
           window.S={user:who==='guest'?null:{id:Number(who.slice(1))}};
           owner=studyOwner=who; denied=false;online=!offline;
@@ -382,11 +385,105 @@ class LearningQueue(unittest.TestCase):
         self.assertEqual(p.evaluate("[marked,OUTBOX.list('u7').length]"), [0,0])
         self.assertIsNone(p.evaluate("localStorage.getItem('flow-next-steps-check:u7:pack')"))
 
+    def test_two_resumed_tabs_keep_first_offline_choice(self):
+        for choice in (0, 1):
+            with self.subTest(choice=choice):
+                self.interrupted()
+                a = self.reading_page(offline=True)
+                b = self.reading_page(offline=True)
+                a.click('[data-o="0"]')
+                a.wait_for_selector('#chkGo')
+                b.click(f'[data-o="{choice}"]')
+                self.assertIn('Reopen', b.inner_text('.fb'))
+                self.assertEqual(b.evaluate('calls'), [])
+                self.assertEqual(b.evaluate('marked'), 0)
+                self.assertEqual(b.evaluate('OUTBOX.list().map(x=>x.body.choice)'), [0])
+                a.evaluate("""() => {
+                  window.S.csrf='fixture';window.DATA={ready:Promise.resolve()};
+                  window.request=async()=>({j:{user:{id:7,csrf:'fixture',storage:'ok',terms:'ok'}}});
+                  window.refreshHome=async()=>{};online=true;
+                  OUTBOX.push({path:'/api/next/relisten',body:{pack:id,understood:1}});
+                }""")
+                self.assertEqual(a.evaluate('OUTBOX.flush()'), 2)
+                self.assertEqual(a.evaluate('calls.map(c=>c.path.split("/").pop())'), ['check','check','relisten'])
+                self.assertEqual(b.evaluate('OUTBOX.list()'), [])
+                a.close()
+                b.close()
+
+    def test_late_network_failure_rechecks_progress_and_owner(self):
+        for change in ('answer', 'account', 'pending'):
+            with self.subTest(change=change):
+                first = self.interrupted()
+                a = self.reading_page(offline=True)
+                b = self.reading_page()
+                b.evaluate("""() => {
+                  api=async(path,body)=>{
+                    calls.push({path,body});
+                    await new Promise(resolve=>window.release=resolve);
+                    throw {network:true};
+                  };
+                }""")
+                b.click('[data-o="1"]')
+                b.wait_for_function('!!window.release')
+                if change == 'answer':
+                    a.click('[data-o="0"]')
+                    a.wait_for_selector('#chkGo')
+                elif change == 'account':
+                    a.evaluate("localStorage.setItem('flow-snap',JSON.stringify({v:1,owner:'u8'}))")
+                else:
+                    a.evaluate("body=>OUTBOX.push({path:'/api/next/check',body})",dict(first,index=1,choice=0))
+                b.evaluate('release()')
+                b.wait_for_selector('.fb:not(:empty)')
+                self.assertIn('Reopen', b.inner_text('.fb'))
+                self.assertEqual(b.evaluate('marked'), 0)
+                self.assertEqual(b.evaluate('OUTBOX.list().map(x=>x.body.choice)'), [] if change=='account' else [0])
+                a.evaluate('localStorage.clear()')
+                a.close()
+                b.close()
+
+    def test_only_explicit_expiry_bypasses_stale_material(self):
+        first = self.interrupted()
+        p = self.reading_page()
+        key = 'flow-next-steps-check:u7:pack'
+        original = p.evaluate('key=>localStorage.getItem(key)', key)
+        p.evaluate("""() => {
+          api=async()=>{ throw {status:409,code:'other',message:'conflict'} };
+        }""")
+        p.click('[data-o="1"]')
+        self.assertEqual(p.evaluate('key=>localStorage.getItem(key)', key), original)
+        p.evaluate("""() => {
+          api=async()=>{calls.push('expired');throw {status:409,code:'check_version_expired'}};
+        }""")
+        p.click('[data-o="1"]')
+        self.assertIn('reload', p.inner_text('.fb'))
+        p.click('[data-o="1"]')
+        self.assertEqual(p.evaluate('calls'), ['expired'])
+        self.assertEqual(p.evaluate('marked'), 0)
+        self.assertEqual(p.evaluate('key=>JSON.parse(localStorage.getItem(key)).round',key), first['round_id'])
+        p.close()
+        p = self.reading_page()
+        p.add_script_tag(content="""
+            const materialPath=id=>'/material?id='+id,watchRecent=()=>()=>true;
+            const snapMaterial=(path,m)=>window.saved=m;
+            OFF.watch=()=>()=>true;OFF.has=()=>false;
+            const request=async path=>{calls.push(path);return {j:{...m,check_version:'v2'}}};
+        """ + section('20-study','  async function study(', '    const studyOwner =') + """
+            checkFresh(m);
+          }
+          function checkFresh(fresh){ m.check_version=fresh.check_version;start('check') }
+        """)
+        p.evaluate("study(id,'check',true)")
+        self.assertEqual(p.evaluate('saved.check_version'), 'v2')
+        self.assertEqual(p.evaluate('calls'), ['/material?id=pack'])
+        self.assertEqual(p.locator('.q').get_attribute('data-q'), '0')
+
     def test_reading_retake_waits_for_the_offline_answer(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)
-        page.route('**/*', lambda route: route.abort())
-        page.set_content('<div class="study-head" data-at="check"></div><div id="pane"></div>')
+        page.route('**/*', lambda r: r.fulfill(content_type='text/html',
+            body='<div class="study-head" data-at="check"></div><div id="pane"></div>')
+            if r.request.url == 'https://quiz.invalid/' else r.abort())
+        page.goto('https://quiz.invalid/')
         page.add_script_tag(content=script + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
         page.evaluate("""() => {
           denied = false;

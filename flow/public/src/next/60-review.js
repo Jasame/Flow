@@ -168,18 +168,27 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitWords(view)).catch(() => {});
   }
   // Keep the original action and its caller's busy guard alive until saved or the account changes.
-  async function saveLearningAction(owner, path, body, host, canGrade = true) {
+  async function saveLearningAction(owner, path, body, host, canGrade = true, validate) {
     let retry;
     try {
       while (owner === snapOwner()) {
         try {
+          if (validate) validate();
           const reply = await api(path, body);
           return owner === snapOwner() ? { reply } : null;
         } catch (e) {
           if (owner !== snapOwner()) return null;
           if (e.network && canGrade) {
             if (owner === 'guest' && path === '/api/next/check') return { local: true };
-            if (OUTBOX.push({ path, body }, owner)) return { local: true };
+            // Another tab may have answered during the request, including on a retry.
+            const enqueue = () => {
+              if (validate) validate(true);
+              if (OUTBOX.push({ path, body }, owner)) return { local: true };
+              return null;
+            };
+            const queued = validate && navigator.locks && navigator.locks.request
+              ? await navigator.locks.request('flow-check-queue:' + owner, enqueue) : enqueue();
+            if (queued) return queued;
           } else if (!retry || !(e.status >= 500)) throw e;
           if (!retry) {
             retry = document.createElement('div');

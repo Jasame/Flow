@@ -82,6 +82,20 @@
   }
   async function study(id, step, same) {
     let m = (same || (MAT[id] && Date.now() - (MAT[id]._preloaded || 0) < 6e5)) && MAT[id];
+    // A confirmed expiry must not show the stale question while a background refresh runs.
+    const account = snapOwner(), rejected = step === 'check' && load('flow-next-steps-check:' + account + ':' + id);
+    if (rejected && rejected.expired === true && rejected.owner === account && rejected.pack === id) {
+      const path = materialPath(id), unchanged = OFF.watch(id), recent = watchRecent(path), offline = OFF.has(id);
+      const fresh = (await request(path + (offline ? '&offline=1' : ''))).j;
+      if (account !== snapOwner()) return;
+      if (fresh.id !== id || typeof fresh.check_version !== 'string' || !fresh.check_version.trim() ||
+          fresh.check_version === rejected.version || !unchanged() || !recent()) {
+        throw new Error(zhEn('题目正在更新，请刷新后重试。', 'Questions are updating. Reload and try again.'));
+      }
+      m = MAT[id] = fresh;
+      snapMaterial(path, fresh);
+      if (offline && matchesReadingKey(fresh, fresh)) OFF.put(id, fresh, unchanged);
+    }
     if (m) delete m._preloaded;
     if (!m) {
       // A copy kept on the phone (one of the last five opened) shows at once; the server's copy replaces it for the

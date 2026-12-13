@@ -20,22 +20,24 @@
       const all = () => Object.keys(got).length === n;
       // Use the step-data prefix so logout and account removal also clear partial rounds.
       // Save only acknowledged outcomes, never choices, answer keys or evidence text.
-      const slot = n > 1 && /^u[0-9]+$/.test(studyOwner) && typeof version === 'string' && version.trim()
+      const slot = /^u[0-9]+$/.test(studyOwner) && typeof version === 'string' && version.trim()
         ? 'flow-next-steps-check:' + studyOwner + ':' + id : null;
-      let raw = null, roundId = rid('check');
-      const sameOwner = () => {
+      let raw = null, roundId = rid('check'), expired = false;
+      const sameOwner = (strict = false) => {
         if (studyOwner !== snapOwner()) return false;
         try {
           const snap = JSON.parse(localStorage.getItem('flow-snap'));
           return !snap || snap.owner === studyOwner;
-        } catch (e) { return true; }  // private mode may not expose localStorage
+        } catch (e) { return !strict; }  // New online rounds can run without local storage.
       };
       if (slot) {
         try {
           if (sameOwner()) {
             raw = localStorage.getItem(slot);
             const item = JSON.parse(raw);
-            if (item && item.owner === studyOwner && item.pack === id && item.version === version &&
+            const matches = item && item.owner === studyOwner && item.pack === id && item.version === version;
+            expired = !!(matches && item.expired === true);
+            if (matches && !expired &&
                 typeof item.round === 'string' && /^check[-a-zA-Z0-9_]{1,75}$/.test(item.round) &&
                 Array.isArray(item.marks) && item.marks.length === n && item.marks.includes(null) &&
                 item.marks.some(v => typeof v === 'boolean') && item.marks.every(v => v === null || typeof v === 'boolean')) {
@@ -45,11 +47,33 @@
           }
         } catch (e) { /* unreadable or malformed storage starts a new round */ }
       }
+      const validateAnswer = (k, enqueue = false) => {
+        if (!slot) return;
+        let stale = false;
+        try {
+          stale = localStorage.getItem(slot) !== raw;
+          if (enqueue) {
+            const queue = JSON.parse(localStorage.getItem(OUTBOX.key(studyOwner)));
+            if (queue !== null && !Array.isArray(queue)) stale = true;
+          }
+        } catch (e) { stale = enqueue || raw !== null; }
+        if (!sameOwner(enqueue || raw !== null) || stale || expired || OUTBOX.list(studyOwner).some(it => it.path === '/api/next/check' &&
+            it.body.pack === id && it.body.check_version === version && it.body.round_id === roundId && it.body.index === k)) {
+          const message = expired
+            ? zhEn('题目已更新，请联网刷新页面后重练。', 'Questions changed. Reconnect and reload to start again.')
+            : zhEn('账号或作答进度已变化，请重新打开材料后继续。', 'Account or progress changed. Reopen the article to continue.');
+          throw Object.assign(new Error(message), { readingConflict: true });
+        }
+      };
       const remember = () => {
         if (!slot) return;
         try {
           // A late response must not replace another tab's progress or revive a completed round.
           if (!sameOwner() || localStorage.getItem(slot) !== raw) return;
+          if (expired) {
+            localStorage.setItem(slot, JSON.stringify({ owner: studyOwner, pack: id, version, round: roundId, expired: true }));
+            return;
+          }
           if (all()) {
             try { localStorage.removeItem(slot); } catch (e) { /* verify below */ }
             if (localStorage.getItem(slot) === raw && raw) localStorage.setItem(slot, 'null');
@@ -141,6 +165,7 @@
           box.dataset.busy = '1'; box.querySelectorAll('.ans').forEach(x => x.disabled = true);
           try {
             const body = { pack: id, index: k, choice: j, round_id: roundId, check_version: m.check_version };
+            validateAnswer(k);
             // Keep a second attempt behind the first answer during a reconnect.
             const pendingAnswer = () => OUTBOX.list(studyOwner).some(it => it.path === '/api/next/check' &&
               it.body.pack === id && it.body.index === k && it.body.check_version === m.check_version);
@@ -155,7 +180,8 @@
             const a = verified ? copy.answers[k] : m.answers && m.answers[k];
             const canGrade = !!a && (copy ? verified : Array.isArray(m.answers) && m.answers.length === n) &&
               (!current || current === m || sameReadingQuestions(m, current));
-            const saved = await saveLearningAction(studyOwner, '/api/next/check', body, box.querySelector('.fb'), canGrade);
+            const saved = await saveLearningAction(studyOwner, '/api/next/check', body, box.querySelector('.fb'), canGrade,
+              slot ? enqueue => validateAnswer(k, enqueue) : null);
             if (!saved || studyOwner !== snapOwner() || (slot && !sameOwner())) return;
             const r = saved.local ? { correct: j === a.answer, answer: a.answer, evidence: a.evidence } : saved.reply;
             got[k] = { pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence };
@@ -173,7 +199,13 @@
           } catch (e) {
             if (studyOwner !== snapOwner()) return;
             const stored = e.network && OFF.get(id);
-            if (stored && stored.id === id && typeof stored.check_version === 'string' &&
+            if (e.status === 409 && e.code === 'check_version_expired') {
+              expired = true;
+              remember();
+              box.querySelector('.fb').textContent = zhEn('题目已更新，请联网刷新页面后重练。', 'Questions changed. Reconnect and reload to start again.');
+            } else if (e.readingConflict) {
+              box.querySelector('.fb').textContent = e.message;
+            } else if (stored && stored.id === id && typeof stored.check_version === 'string' &&
                 stored.check_version.trim() && stored.check_version !== version) {
               box.querySelector('.fb').textContent = zhEn('本机保存的题目版本不同。请离开这篇材料，再从已保存的材料中重新打开。',
                 'The saved questions differ. Leave this article and reopen it from your saved materials.');
