@@ -144,7 +144,12 @@ MEASURE = """() => {""" + HIT + """
 
 def layout_checks(pg, lang, defs, pic):
     failures = []
-    for w, h in SIZES:
+    # A split iPad window reserves the status bar even at phone widths.
+    splits = [(480, 280), (320, 320)] if not pic and defs == 'both' else []
+    for i, (w, h) in enumerate(SIZES + splits):
+        if i == len(SIZES):
+            pg.add_style_tag(content=':root{--sat:32px}')
+            assert pg.evaluate("getComputedStyle(document.body).paddingTop === '32px'")
         pg.set_viewport_size(dict(width=w, height=h))
         # fitWords runs 120 ms after resize. Test first-screen clearance separately from scroll reach.
         pg.wait_for_timeout(225)
@@ -291,4 +296,4 @@ if __name__ == '__main__':
             failures.extend(exercise(chrome, 'en', 'both', pic, READING))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES)} layout checks, 25 reading checks, two scroll overrides and six grades passed')
+        print(f'{4 * len(SIZES) + 2} layout checks, 25 reading checks, two scroll overrides and six grades passed')

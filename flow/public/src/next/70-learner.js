@@ -103,18 +103,45 @@
     capture: null,
     MAX: 1400000, FULL: 1340000,  // bytes a recording may be (base64 1.87 MB, under the server's 2.2 MB: app.py AUDIO_PATHS); a long one stops at FULL
     busy() { return !!this.capture; },
+    // A browser also emits data and stop when an input disappears. Only accept a
+    // requested stop. Native recorders own their completion policy (including cut).
+    watchRecorder(stream, mr, done) {
+      const tracks = stream.app ? [] : stream.getTracks();
+      let requested = false, closed = false;
+      const ended = () => tracks.some(t => t.readyState === 'ended');
+      const close = interrupted => {
+        if (closed) return;
+        closed = true;
+        tracks.forEach(t => t.removeEventListener('ended', interrupt));
+        mr.ondataavailable = () => {};  // final data may arrive after error
+        micClose(stream);
+        // An input removed from the stream may still be live after a recorder error.
+        tracks.forEach(t => { if (t.readyState === 'live' && !stream.getTracks().includes(t)) t.stop(); });
+        done(interrupted);
+      };
+      const interrupt = () => close(true);
+      tracks.forEach(t => t.addEventListener('ended', interrupt));
+      mr.onerror = interrupt;
+      mr.onstop = () => close(!stream.app && (!requested || ended()));
+      return () => {
+        if (closed || mr.state !== 'recording') return;
+        if (ended()) { interrupt(); return; }
+        requested = true;
+        try { mr.stop(); } catch (e) { interrupt(); }
+      };
+    },
     // Leaving the page or dismissing a panel cancels. Only a second tap and the time/size limits finish an answer.
     stop() {
       const c = this.capture;
       if (!c) return;
       this.capture = null;
       clearTimeout(c.timer);
-      if (c.mr && c.mr.state === 'recording') c.mr.stop();
+      if (c.finish) c.finish();
     },
     async toggle(btn, maxSecs, onDone) {
       const last = this.capture;
       if (last) {
-        if (last.btn === btn && last.mr && last.mr.state === 'recording') last.mr.stop();
+        if (last.btn === btn && last.finish) last.finish();
         return;
       }
       if (!btn.isConnected || !micReady(() => this.toggle(btn, maxSecs, onDone))) return;
@@ -138,26 +165,26 @@
         try { mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined); }
         catch (e) { micClose(stream); release(); toast(zhEn('录音没能开始', 'Could not start recording')); return; }
       }
-      const chunks = []; let size = 0, full = false;
-      c.mr = mr;
+      const chunks = []; let size = 0, full = false, started = false;
       mr.ondataavailable = e => {
         if (!e.data || !e.data.size) return;
         chunks.push(e.data); size += e.data.size;
-        if (long && size > this.FULL && mr.state === 'recording') { full = true; mr.stop(); }
+        if (long && size > this.FULL && mr.state === 'recording') { full = true; c.finish(); }
       };
-      mr.onstop = () => {
-        micClose(stream); clearTimeout(c.timer);
+      c.finish = this.watchRecorder(stream, mr, interrupted => {
+        clearTimeout(c.timer);
         const deliver = current();
         release();
         if (!this.capture || this.capture.btn !== btn) { btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false'); }
         if (!deliver) return;
+        if (interrupted) { toast(started ? zhEn('录音中断，请重试。', 'Recording interrupted. Please try again.') : zhEn('录音没能开始', 'Could not start recording')); return; }
         if (full) toast('录音到了长度上限，已经停下，先交这一段');
         if (chunks.length) onDone(new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' }));
-      };
-      try { if (long) mr.start(1000); else mr.start(); }
-      catch (e) { micClose(stream); release(); toast(zhEn('录音没能开始', 'Could not start recording')); return; }
+      });
+      try { if (long) mr.start(1000); else mr.start(); started = true; }
+      catch (e) { mr.onerror(); return; }
       btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true');
-      c.timer = setTimeout(() => { if (this.capture === c && mr.state === 'recording') mr.stop(); }, maxSecs * 1000);
+      c.timer = setTimeout(() => { if (this.capture === c) c.finish(); }, maxSecs * 1000);
     },
     async payload(blob) {
       if (blob.size > this.MAX) throw new Error('录音太长了，请在 1 分钟内说完再交');
