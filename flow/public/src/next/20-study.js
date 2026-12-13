@@ -63,15 +63,12 @@
     if (snapOwner() !== owner || MAT[id] !== kept) return;
     if (!fresh.answers && kept.answers) {
       // Public questions omit the key and evidence. The same options can have a corrected answer.
-      const matches = copy => typeof fresh.check_version === 'string' && fresh.check_version.trim() &&
-        copy.check_version === fresh.check_version && Array.isArray(copy.answers) &&
-        JSON.stringify(copy.questions) === JSON.stringify(fresh.questions);
-      if (matches(kept)) fresh.answers = kept.answers;
+      if (matchesReadingKey(fresh, kept)) fresh.answers = kept.answers;
       else if (OFF.has(id)) {
         // Keep the last coherent offline copy while asking for the updated questions and answers together.
         dataGet(path + '&offline=1&check_version=' + encodeURIComponent(fresh.check_version || ''), true).then(pack => {
           if (snapOwner() === owner && MAT[id] === fresh && OFF.has(id) && pack.id === id &&
-              matches(pack)) {
+              matchesReadingKey(fresh, pack)) {
             fresh.answers = pack.answers;
             OFF.put(id, fresh);
           }
