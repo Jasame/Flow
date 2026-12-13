@@ -185,7 +185,7 @@
             // Another tab may have answered during the request, including on a retry.
             const enqueue = () => {
               if (validate) validate(true);
-              if (OUTBOX.push({ path, body }, owner, path === '/api/next/check')) return { local: true };
+              if (OUTBOX.push({ path, body }, owner)) return { local: true };
               return null;
             };
             const queued = validate ? await queueReadingAnswer(owner, enqueue) : enqueue();

@@ -1519,11 +1519,11 @@
         : zhEn('账号已切换，本次未保存。请刷新后重试。', 'Account changed. Not saved. Refresh and retry.'));
       return true;
     },
-    push(item, owner = this.owners.get(item.body) || snapOwner(), inlineError = false) {
+    push(item, owner = this.owners.get(item.body) || snapOwner()) {
       if (owner === 'guest') return false;
       if (['/api/next/check', '/api/next/review', '/api/next/review/undo', '/api/next/relisten'].includes(item.path) &&
           this.ownerChanged(owner)) return false;
-      return this.write(owner, this.list(owner).concat(item), inlineError);
+      return this.write(owner, this.list(owner).concat(item), item.path === '/api/next/check');
     },
     // Undo only the last matching action, even if a send is already in progress.
     unpush(item, owner = this.owners.get(item.body) || snapOwner()) {
