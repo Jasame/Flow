@@ -35,7 +35,7 @@ function fixture() {
   const calls = [];
   const env = {
     S: { user: { id: 1 }, voice: 'us-f', home: { session: { tts: true } } },
-    navigator: { onLine: true },
+    navigator: { onLine: true }, document: { getElementById: () => null },
     MAT: {}, OUTBOX: {}, OFF: { clear() {} }, draftClearAll() {}, walkForget() {},
     localStorage: {
       getItem: key => storage.get(key) ?? null,
@@ -292,4 +292,85 @@ test('a late neighbouring response cannot restart a deferred request after leavi
     await active;
     assert.equal(f.posts.filter(t => t === 'C').length, 1);
   }
+});
+
+function waitFixture(mode) {
+  const f = fixture(), { env, voice } = f;
+  const timers = new Map(), notes = [], played = [];
+  let now = 0;
+  const advance = ms => {
+    now += ms;
+    for (const [fn, at] of timers) if (at <= now) { timers.delete(fn); fn(); }
+  };
+  Object.assign(env, {
+    setTimeout(fn, ms) { timers.set(fn, now + ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+    zhEn: zh => zh, PRELOAD: { ahead() {} }, MINI: { update() {}, ai() {}, paused() {}, hide() {} },
+    TTS: { token: 0, browser(text) { played.push(text); }, stop() { this.token++; voice.note(''); } },
+    CLIP: { play(url) { played.push(url); }, stop() {} }, NAR: { stop() {} },
+    MS: { claim() {}, state() {}, release() {} },
+  });
+  vm.runInNewContext(part('01-audio-offline', 'const LONG =', '/* ---------- offline: reviews') +
+    'this.player = LONG;', env);
+  voice.note = text => notes.push(text);
+  voice.why = () => 'unexpected fallback';
+  const player = env.player;
+  player.r = { ...firstImport, i: 1, texts: ['A', 'B'], tok: 1, state: 'playing',
+    onState: (state, i, note) => notes.push(note) };
+  const play = () => mode === 'short' ? voice.say('B', null, firstImport) : player.sentence(1);
+  return { ...f, advance, notes, played, player, play };
+}
+
+for (const [mode, delay, label] of [['short', 600, '正在准备朗读…'], ['long', 400, '正在准备朗读第 2 句…']]) {
+  test(mode + ' shows pending reuse only after the delay, without requesting twice or flashing on replay', async () => {
+    const f = waitFixture(mode);
+    const pending = f.voice.url('B', firstImport);
+    await tick();
+    const playing = f.play();
+    f.advance(delay - 1);
+    assert.deepEqual(f.notes.filter(Boolean), []);
+    f.advance(2);
+    assert.deepEqual(f.notes.filter(Boolean), [label]);
+    f.calls[0].reply(privateUrl);
+    await Promise.all([pending, playing]);
+    assert.equal(f.notes.at(-1), '');
+    await f.play();
+    f.advance(delay + 1);
+    assert.deepEqual(f.notes.filter(Boolean), [label]);
+    assert.deepEqual(f.played, [privateUrl, privateUrl]);
+    assert.equal(f.calls.length, 1);
+  });
+
+  test(mode + ' suppresses stale waits and audio on stop, pause or account change', async () => {
+    for (const action of ['stop', 'switch', ...(mode === 'long' ? ['pause'] : [])]) {
+      const f = waitFixture(mode);
+      const pending = f.voice.url('B', firstImport);
+      await tick();
+      const playing = f.play();
+      f.advance(delay - 1);
+      if (action === 'switch') f.switchTo(2);
+      else if (mode === 'short') f.env.TTS.stop();
+      else f.player[action]();
+      f.advance(2);
+      f.calls[0].reply(privateUrl);
+      await Promise.allSettled([pending]);
+      await playing;
+      assert.deepEqual(f.notes.filter(Boolean), [], action);
+      assert.deepEqual(f.played, [], action);
+      assert.equal(f.calls.length, 1);
+    }
+  });
+}
+
+test('switching after the short wait is visible clears it without reviving the old clip', async () => {
+  const f = waitFixture('short');
+  const playing = f.play();
+  await tick();
+  f.advance(601);
+  assert.equal(f.notes.at(-1), '正在准备朗读…');
+  f.switchTo(2);
+  assert.equal(f.notes.at(-1), '');
+  f.calls[0].reply(privateUrl);
+  await playing;
+  assert.deepEqual(f.played, []);
 });

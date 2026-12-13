@@ -123,6 +123,7 @@
     privateUrl(u) { return typeof u === 'string' && /^(?:https?:\/\/[^/]+)?\/audio\/own\//i.test(u); },
     forgetPrivate() {
       this.epoch++;
+      this.note('');
       for (const k of this.scoped) this.urls.delete(k);
       this.scoped.clear();
       clearTimeout(this._save);
@@ -229,12 +230,13 @@
     async say(text, onend, o) {
       o = o || {};
       const t = ++TTS.token; if (TTS.ok) speechSynthesis.cancel();
-      const k = this.key(text, o), ready = this.urls.has(k);
-      const late = ready ? 0 : setTimeout(() => { if (t === TTS.token) this.note('正在准备朗读…'); }, 600);
+      // A cached promise may still be waiting on a prefetch. Fast hits clear the timer before it fires.
+      const epoch = this.epoch;
+      const late = setTimeout(() => { if (t === TTS.token && epoch === this.epoch) this.note('正在准备朗读…'); }, 600);
       let u = null, err = null;
       try { u = await this.slow(this.url(text, o)); } catch (e) { err = e; }
       clearTimeout(late);
-      if (t !== TTS.token) return;  // stopped, or something else spoke, while the sentence was being made
+      if (t !== TTS.token || epoch !== this.epoch) return;  // stopped, or something else spoke, while the sentence was being made
       this.note('');
       if (!u) { this.why(err); TTS.browser(text, onend, o.onword, null, null, o.rate); return; }
       if (o.onstart) o.onstart();  // 口语等待 (46-speak.js): the moment the voice begins
@@ -1274,11 +1276,11 @@
       if (SV.on()) PRELOAD.ahead(r, tok);
       let u = null, err = null;
       if (SV.on()) {
-        const ready = SV.urls.has(SV.key(text, r));
-        const late = ready ? 0 : setTimeout(() => { if (this.r === r && r.tok === tok) { r.state = 'waiting'; r.note = `正在准备朗读第 ${i + 1} 句…`; this.emit(); } }, 400);
+        const epoch = SV.epoch;
+        const late = setTimeout(() => { if (this.r === r && r.tok === tok && epoch === SV.epoch) { r.state = 'waiting'; r.note = `正在准备朗读第 ${i + 1} 句…`; this.emit(); } }, 400);
         try { u = await SV.slow(SV.url(text, r)); } catch (e) { err = e; }
         clearTimeout(late);
-        if (this.r !== r || r.tok !== tok) return;  // paused, stopped or moved on while it was being made
+        if (this.r !== r || r.tok !== tok || epoch !== SV.epoch) return;  // paused, stopped or moved on while it was being made
       }
       const next = () => { if (this.r === r && r.tok === tok) this.after(); };
       // A late media failure still belongs to this sentence, not a separate sound that pauses LONG.
