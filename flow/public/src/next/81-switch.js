@@ -41,7 +41,7 @@
       if (lookup) lookup.abort();
       lookup = null;
       sheetCard.classList.remove('quick-ready');
-      panel.onkeydown = null;
+      form.parentElement.onkeydown = null;
       panel.hidden = true;
       panel.textContent = '';
       form.hidden = false;
@@ -106,9 +106,20 @@
       if (!choices.hidden) choices.querySelector('button').focus();
       else trigger.focus();
     };
-    panel.onkeydown = e => {
-      if (e.key !== 'Escape' || choices.hidden || trigger.disabled) return;
-      e.preventDefault(); e.stopPropagation(); expand(false); trigger.focus();
+    form.parentElement.onkeydown = e => {
+      if (choices.hidden || trigger.disabled) return;
+      if (e.key === 'Escape' && panel.contains(e.target)) {
+        e.preventDefault(); e.stopPropagation(); expand(false); trigger.focus();
+        return;
+      }
+      // WebKit may skip every button on Tab. Keep the entire expanded login
+      // view traversable, leaving the first/last wrap to the sheet.
+      if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const buttons = [...e.currentTarget.querySelectorAll('button:enabled')].filter(b => b.offsetParent && b.tabIndex >= 0);
+      const i = buttons.indexOf(e.target), next = buttons[i + (e.shiftKey ? -1 : 1)];
+      if (i < 0 || !next) return;
+      // The sheet checks activeElement, so letting this bubble would skip the last button.
+      e.preventDefault(); e.stopPropagation(); next.focus();
     };
     panel.hidden = false;
     sheetCard.classList.add('quick-ready');

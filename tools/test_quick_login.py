@@ -32,6 +32,8 @@ def check(browser, assets, case):
     items = [dict(id=7, username='Sample', current=False, teacher=False)]
     if case == 'add':
         items.insert(0, dict(id=8, username='Current', current=True, teacher=False))
+    if case == 'keyboard':
+        items.append(dict(id=8, username='Second', current=False, teacher=False))
     if case == 'empty':
         items.clear()
     listing = dict(items=items, staff=case == 'staff')
@@ -293,7 +295,20 @@ def check(browser, assets, case):
                 page.fill(USER, 'Sample')
                 page.fill(PASSWORD, 'synthetic-input')
             elif case == 'keyboard':
-                tab_to(page, ACCOUNT)
+                # Synthetic Tab has no browser traversal. Require the picker itself to move
+                # focus when WebKit skips buttons with full keyboard access off.
+                assert account.evaluate("""el => document.activeElement === el &&
+                    !el.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', bubbles:true, cancelable:true}))""")
+                second = '#quickAccounts [data-quick-id="8"]'
+                assert page.locator(second).evaluate('el => document.activeElement === el')
+                for key, target in [('Tab', '.auth [data-close]'), ('Tab', '[data-tab=reg]'),
+                                    ('Shift+Tab', '.auth [data-close]'), ('Shift+Tab', second),
+                                    ('Shift+Tab', ACCOUNT), ('Shift+Tab', '#quickLogin'), ('Tab', ACCOUNT),
+                                    ('Escape', '#quickLogin'), ('Tab', USER), ('Shift+Tab', '#quickLogin'),
+                                    ('Enter', ACCOUNT)]:
+                    page.keyboard.press(key)
+                    assert page.evaluate('s => document.activeElement.matches(s)', target), (key, target)
+                assert 'switch' not in events
                 page.keyboard.press('Enter')
             elif case == 'touch':
                 account.tap()
