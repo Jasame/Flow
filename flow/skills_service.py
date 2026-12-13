@@ -781,6 +781,25 @@ def post(c, uid, path, data):
 
 DICT_FILE = Path(__file__).resolve().parent / 'corpus_data' / 'tem4.json'
 DICT_TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
+# Exact surface forms only. Keep in sync with SPELLING_PAIRS in 60-review.js.
+# Word-book deduplication also merges sense-dependent words (e.g. tyre/tire).
+_DICT_SPELLING = {
+    'centre': 'center', 'centres': 'centers', 'centred': 'centered',
+    'centring': 'centering', 'colour': 'color', 'colours': 'colors',
+    'coloured': 'colored', 'colouring': 'coloring', 'colourful': 'colorful',
+    'colourless': 'colorless', 'organise': 'organize', 'organises': 'organizes',
+    'organised': 'organized', 'organising': 'organizing', 'organisation': 'organization',
+    'organisations': 'organizations', 'travelling': 'traveling', 'travelled': 'traveled',
+    'traveller': 'traveler', 'travellers': 'travelers', 'favourite': 'favorite',
+    'favourites': 'favorites', 'behaviour': 'behavior', 'behaviours': 'behaviors',
+    'neighbour': 'neighbor', 'neighbours': 'neighbors', 'neighbourhood': 'neighborhood',
+    'neighbourhoods': 'neighborhoods', 'labour': 'labor', 'honour': 'honor',
+    'humour': 'humor', 'flavour': 'flavor', 'flavours': 'flavors',
+    'recognise': 'recognize', 'recognises': 'recognizes', 'recognised': 'recognized',
+    'recognising': 'recognizing', 'analyse': 'analyze', 'analysed': 'analyzed',
+    'analysing': 'analyzing', 'jewellery': 'jewelry', 'pyjamas': 'pajamas',
+    'cosy': 'cozy', 'catalogue': 'catalog', 'catalogues': 'catalogs',
+}
 DICT_WEAK = set('a an the and but or of to for from at in on as than that them him her his us your you can could would '
                 'should will shall have has had was were is are am be been do does some there'.split())
 DICT_SAME = [set(g.split()) for g in (
@@ -849,7 +868,10 @@ def dictation_marks(target, typed):
             return {'w': exp[i], 'ok': False, 'why': 'link', 'prev': exp[i - 1]}
         return {'w': exp[i], 'ok': False, 'why': 'missing'}
 
-    for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, lo_e, lo_g, autojunk=False).get_opcodes():
+    # Align on spelling keys only. Keep actual words for feedback and error classification.
+    keys_e = [_DICT_SPELLING.get(w, w) for w in lo_e]
+    keys_g = [_DICT_SPELLING.get(w, w) for w in lo_g]
+    for op, a1, a2, b1, b2 in difflib.SequenceMatcher(None, keys_e, keys_g, autojunk=False).get_opcodes():
         if op == 'equal':
             out += [{'w': exp[i], 'ok': True} for i in range(a1, a2)]
         elif op == 'delete':
