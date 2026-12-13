@@ -31,15 +31,47 @@
   }
   // The signed-out picker is part of the login form. Do not run afterSwitch:
   // that path clears drafts and sends a signed-in learner back to Today.
-  async function offerQuickLogin(form, err, submit) {
+  function offerQuickLogin(form, err, submit) {
     const panel = form.parentElement.querySelector('.quick-login');
     if (!panel || S.user) return;
     const routeAtOpen = location.hash;
     const live = () => !S.user && form.isConnected && location.hash === routeAtOpen;
-    let list;
-    try { list = (await request('/api/account/list', undefined, true)).j; }
-    catch (e) { return; }  // the password and email methods are available immediately
-    if (!live() || !list || list.staff || !Array.isArray(list.items) || list.items.some(x => !x || x.current)) return;
+    let lookup;
+    const clear = () => {
+      if (lookup) lookup.abort();
+      lookup = null;
+      panel.onkeydown = null;
+      panel.hidden = true;
+      panel.textContent = '';
+      form.hidden = false;
+    };
+    const refresh = async () => {
+      clear();
+      if (!live() || navigator.onLine === false) return;
+      const controller = new AbortController();
+      lookup = controller;
+      // A response may already be buffered when the connection changes.
+      const current = () => lookup === controller && navigator.onLine !== false && live();
+      let list;
+      try { list = (await request('/api/account/list', undefined, true, controller.signal)).j; }
+      catch (e) { return; }  // password and email stay available
+      if (current()) showQuickAccounts(panel, form, err, submit, list, current);
+    };
+    // Both closing the sheet and changing sign-in methods replace sheetCard's children.
+    const removal = new MutationObserver(() => {
+      if (form.isConnected) return;
+      removal.disconnect();
+      window.removeEventListener('offline', clear);
+      window.removeEventListener('online', refresh);
+      clear();
+    });
+    removal.observe(sheetCard, { childList: true });
+    window.addEventListener('offline', clear);
+    window.addEventListener('online', refresh);
+    refresh();
+  }
+  function showQuickAccounts(panel, form, err, submit, list, live) {
+    if (!list || list.staff || !Array.isArray(list.items) || list.items.some(x => !x || x.current)) return;
     const accounts = list.items.filter(x => x.current === false && !x.admin && !x.staff &&
       Number.isSafeInteger(x.id) && x.id > 0 && typeof x.username === 'string' && x.username.trim());
     if (!accounts.length || err.textContent || form.querySelector('[type=submit]').disabled ||
@@ -74,10 +106,10 @@
       if (!choices.hidden) choices.querySelector('button').focus();
       else trigger.focus();
     };
-    panel.addEventListener('keydown', e => {
+    panel.onkeydown = e => {
       if (e.key !== 'Escape' || choices.hidden || trigger.disabled) return;
       e.preventDefault(); e.stopPropagation(); expand(false); trigger.focus();
-    });
+    };
     panel.hidden = false;
   }
   // signedOut: after 退出登录, the accounts still remembered, to pick one or none

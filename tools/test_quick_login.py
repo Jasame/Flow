@@ -14,7 +14,9 @@ PASSWORD = '#authForm [name=password]'
 FAILURES = ('mismatch', 'gone', 'offline-switch', 'offline-home')
 CANCEL = ('cancel-switch', 'cancel-home')
 CHOICES = ('touch', 'keyboard', 'repeat') + FAILURES + CANCEL
-CASES = CHOICES + ('offline-list', 'collapse', 'late', 'empty', 'staff', 'reg', 'code', 'reset', 'teacher', 'add')
+RECONNECT = ('reconnect-open', 'reconnect-same-name', 'reconnect-empty', 'reconnect-late',
+             'reconnect-typing', 'start-offline')
+CASES = CHOICES + RECONNECT + ('offline-list', 'collapse', 'late', 'empty', 'staff', 'reg', 'code', 'reset', 'teacher', 'add')
 
 
 def tab_to(page, selector):
@@ -63,7 +65,7 @@ def check(browser, assets, case):
                 return route.fulfill(json={'ok': True})
             if path == '/api/account/switch':
                 events.append('switch')
-                if req.post_data_json != {'id': 7}:
+                if req.post_data_json != {'id': 8 if case in RECONNECT else 7}:
                     errors.append('unexpected switch payload')
                 if case == 'offline-switch':
                     events.append(case)
@@ -71,7 +73,7 @@ def check(browser, assets, case):
                 if case == 'gone':
                     items.clear()
                     return route.fulfill(status=404, json=dict(code='switch_gone', error='请重新登录'))
-                uid = 8 if case == 'mismatch' else 7
+                uid = 8 if case == 'mismatch' or case in RECONNECT else 7
                 if case in ('repeat', 'cancel-switch') and events.count('switch') == 1:
                     held.append(route)
                     return
@@ -141,6 +143,60 @@ def check(browser, assets, case):
         assert page.locator('.wr-types [href="#/write/free"][aria-selected="true"]').is_visible()
         assert page.input_value('#wrIn') == TEXT, 'lost writing text'
 
+    def reconnect():
+        quick = page.locator('#quickLogin')
+        if case == 'reconnect-late':
+            page.wait_for_function("typeof window.releaseList === 'function'")
+        elif case != 'start-offline':
+            quick.wait_for()
+            if case == 'reconnect-open':
+                quick.click()
+                page.wait_for_selector(ACCOUNT)
+        ctx.set_offline(True)
+        page.wait_for_function('!navigator.onLine')
+        page.wait_for_timeout(100)
+        assert not quick.is_visible() and page.locator(USER).is_visible(), 'stale picker offline'
+        assert 'Sample' not in page.locator('.auth').inner_html(), 'name left offline'
+        items[:] = [] if case == 'reconnect-empty' else [
+            dict(id=8, username='Sample', current=False, teacher=False)]
+        if case == 'reconnect-typing':
+            page.fill(USER, 'Manual')
+            page.fill(PASSWORD, 'synthetic-input')
+        count = events.count('list')
+        ctx.set_offline(False)
+        page.wait_for_function('navigator.onLine')
+        if case in ('reconnect-empty', 'reconnect-typing'):
+            page.wait_for_timeout(500)
+            assert not quick.is_visible()
+            if case == 'reconnect-empty':
+                assert events.count('list') == count + 1, events
+            else:
+                assert page.evaluate('s => document.activeElement.matches(s)', PASSWORD)
+                assert page.input_value(USER) == 'Manual' and page.input_value(PASSWORD) == 'synthetic-input'
+            page.click('.auth [data-close]')
+            page.wait_for_selector('#authForm', state='detached')
+            count = events.count('list')
+            ctx.set_offline(True)
+            ctx.set_offline(False)
+            page.wait_for_timeout(250)
+            assert events.count('list') == count and 'switch' not in events
+            return
+        quick.wait_for()
+        assert events.count('list') == count + 1 and 'switch' not in events, events
+        if case == 'reconnect-late':
+            page.evaluate('window.releaseList()')
+            page.wait_for_timeout(200)
+        assert 'Sample' not in page.locator('.auth').inner_html()
+        quick.click()
+        new = page.locator('#quickAccounts [data-quick-id="8"]')
+        new.wait_for()
+        assert not page.locator(ACCOUNT).count() and 'switch' not in events
+        new.click()
+        page.wait_for_selector('#authForm', state='detached')
+        page.wait_for_function("text => document.querySelector('#wrIn')?.value === text", arg=TEXT)
+        assert events.count('switch') == 1 and 'home8' in events, events
+        check_writing()
+
     ctx.route('**/*', serve)
     page = ctx.new_page()
     page.on('pageerror', lambda e: errors.append(type(e).__name__))
@@ -165,6 +221,25 @@ def check(browser, assets, case):
             writing_url = page.url
             assert writing_url == ORIGIN + '/#/write/free', writing_url
             check_writing()
+            if case == 'start-offline':
+                ctx.set_offline(True)
+                page.wait_for_function('!navigator.onLine')
+            if case == 'reconnect-late':
+                # Hold an already received response so even transport cancellation cannot hide a stale render.
+                page.evaluate("""() => {
+                  const fetch = window.fetch;
+                  let first = true;
+                  window.fetch = async (...args) => {
+                    const response = await fetch(...args);
+                    if (first && new URL(response.url).pathname === '/api/account/list') {
+                      first = false;
+                      const saved = new Response(await response.text());
+                      await new Promise(resolve => window.releaseList = resolve);
+                      return saved;
+                    }
+                    return response;
+                  };
+                }""")
             if case in ('offline-list', 'empty', 'staff'):
                 # A busy runner can delay dispatch past a fixed sleep. Check
                 # that the actual request has finished (or failed offline).
@@ -174,6 +249,11 @@ def check(browser, assets, case):
             else:
                 page.click('#wrGo')
         page.wait_for_selector('#authForm')
+        if case in RECONNECT:
+            reconnect()
+            assert not errors, errors
+            print(case, 'PASS', *events, flush=True)
+            return
         if case in ('reg', 'reset', 'code'):
             page.click(f'[data-tab="{case}"]')
             page.wait_for_selector('#authForm [name=email]')
