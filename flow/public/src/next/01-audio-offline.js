@@ -1564,7 +1564,7 @@
       }
       if (owner === snapOwner()) {
         if (sent) refreshHome().catch(() => {});
-        if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Reading questions changed. Old answers were not scored. Refresh the text and try again.'));
+        if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Questions changed. Old answers not scored. Reload to retry.'));
         else if (duplicates) toast(zhEn('部分题目已在其他页面作答，以首次提交为准。', 'Already answered on another page. Your first submission counts.'));
         else if (rejected) toast(zhEn('有记录已失效，未能同步', 'Some records are no longer valid and could not sync.'));
         else if (sent) toast(`没网时做的 ${sent} 项已同步`);
