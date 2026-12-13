@@ -2745,3 +2745,10 @@
   - #852 避免多页同时补交离线记录，明确同轮首次同步计分（听和说）
 - 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49102483310
+
+### b340 · 2026-12-13 22:34
+- main `3bda5e9`，构建 `b4e0331`
+- 新合并的 PR（自 b339 起）：
+  - #853 保护多页离线答题与切号后的复习，减少弱网预取并改善短屏结果页（单词、听和说、开局和考试、操作指南、发版和构建）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49122137779
