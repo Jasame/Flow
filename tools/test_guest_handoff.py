@@ -129,6 +129,14 @@ def check(browser, assets, case):
             if events.count('login') != 1 or home_id not in events[events.index('login') + 1:]:
                 raise RuntimeError('sign-in not confirmed')
             observe(page, 'login', first)
+            if fault != 'none':
+                page.evaluate("""Object.defineProperty(navigator, 'clipboard', {configurable: true,
+                  value: {writeText: async text => { window.copiedDraft = text; }}})""")
+                page.locator('.draft-transfer button').click(timeout=2500)
+                if page.evaluate('window.copiedDraft') != TEXT:
+                    errors.append('verified author cannot copy the untransferred text')
+            elif page.locator('.draft-transfer').count():
+                errors.append('unexpected transfer action')
             denied = page.evaluate('window.denied')
             observations.append(f"denied={denied['local']}/{denied['idb']}")
             if fault != 'none' and not denied['local']:
@@ -139,6 +147,8 @@ def check(browser, assets, case):
         for uid, expected in reopens:
             page = open_editor()
             observe(page, 'reopen', expected)
+            if page.locator('.draft-transfer').count():
+                errors.append('transfer exposed on a cold page')
             page.close()
         print(name, *observations, 'FAIL' if errors else 'PASS', *errors, flush=True)
         return not errors

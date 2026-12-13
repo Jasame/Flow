@@ -51,6 +51,7 @@
   function draftClearAll() {
     guestAttempt++;
     guestDraftPrefix = null;
+    pendingTransfers.clear();
     let failed = false;
     try {
       for (const k of Object.keys(localStorage)) {
@@ -213,6 +214,7 @@
       draftWarning(t, zhEn('无法读取本机草稿，请重试。', 'Could not read the local draft. Retry.')).readOnly = true;
       return;
     }
+    if (owner !== 'guest') offerDraftCopy(t, slot, owner);
     if (!d || !d.v) return;
     if (draftExpired(d)) { persistDraft(t); return; }
     t.value = d.v;
@@ -353,6 +355,32 @@
       markDraftClaim(slot, { owner: d.who, at: d.at, retired: true });
     }
   }
+  // Transfer may fail even when sign-in succeeded. Give the verified author a
+  // chance to copy the original in this page without filling a new account form.
+  // Store only a source reference in memory, never a second copy of the text.
+  const pendingTransfers = new Map();
+  function offerDraftCopy(t, slot, owner) {
+    const pending = pendingTransfers.get(slot);
+    if (!pending || owner !== pending.owner || !S.csrf) return;
+    const note = document.createElement('span');
+    note.className = 'draft-warning draft-transfer';
+    const status = document.createElement('span'), copy = document.createElement('button');
+    status.setAttribute('role', 'status');
+    status.textContent = zhEn('访客稿未转存，请在离开前复制。', 'Draft transfer failed. Copy your text before leaving.');
+    copy.type = 'button'; copy.className = 'link small';
+    copy.textContent = zhEn('复制原稿', 'Copy draft');
+    copy.onclick = () => {
+      if (!t.isConnected || snapOwner() !== owner || !S.csrf || pendingTransfers.get(slot) !== pending) return;
+      const d = load(pending.source);
+      if (!d || d.at !== pending.at || (d.who !== 'guest' && d.who !== owner) || !d.v) {
+        toast(zhEn('原稿已变更或无法读取', 'Draft changed or unavailable'));
+        return;
+      }
+      copyOut(d.v);
+    };
+    note.append(status, copy);
+    (t.closest('label') || t).insertAdjacentElement('beforebegin', note);
+  }
   // Freeze only this document's slots before the user submits login/registration.
   // A refresh, account switch, passive session change or a subsequent sign-in has
   // no authority to claim them. Check the authenticated response against fresh home.
@@ -376,6 +404,11 @@
       for (const [slot, revision] of entries) {
         try {
           migrateDraftSlot(slot, owner, revision);
+          const before = revision && JSON.parse(revision), source = load(slot);
+          if (!before || !before.v || !source || source.at !== before.at || source.v !== before.v) continue;
+          const dest = draftSlot(slot.slice(prefix.length), owner), target = load(dest);
+          if (!target || target.who !== owner || target.at < source.at)
+            pendingTransfers.set(dest, { owner, source: slot, at: source.at });
         } catch (e) { /* a failed read or write never grants another user the slot */ }
       }
     };
@@ -387,6 +420,9 @@
     if (draftSession === owner) return;
     draftSession = owner;
     if (owner) guestDraftPrefix = null;
+    for (const [slot, pending] of pendingTransfers) {
+      if (pending.owner !== owner) pendingTransfers.delete(slot);
+    }
     let slots;
     try { slots = Object.keys(localStorage); } catch (e) { return; }
     for (const slot of slots) {
