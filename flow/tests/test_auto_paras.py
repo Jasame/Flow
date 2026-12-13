@@ -182,8 +182,8 @@ class PageTests(unittest.TestCase):
         js = refresh + """
           const saves = [], snapOwner = () => 'u1', snapMaterial = (key, m) => saves.push(m.title);
           const OFF = {has: () => true, put: (id, m) => saves.push(m.title)};
-          const kept = {answers: [1], _showOriginal: true}, MAT = {p: kept};
-          const fresh = {title: 'updated', original: ['One.']};
+          const kept = {check_version: 'v1', questions: [{}], answers: [1], _showOriginal: true}, MAT = {p: kept};
+          const fresh = {check_version: 'v1', questions: [{}], title: 'updated', original: ['One.']};
           refreshStudyCopy('p', 'url', 'u1', kept, fresh);
           MAT.p = {title: 'rewritten'};
           refreshStudyCopy('p', 'url', 'u1', kept, {title: 'late'});

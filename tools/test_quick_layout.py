@@ -1,0 +1,102 @@
+"""Local beta guest import sheet, with the channel bar still visible."""
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright
+from quiet import silent
+
+PUBLIC = Path(__file__).resolve().parents[1] / 'flow/public'
+HTML = ((PUBLIC / 'next.html').read_text().replace('__CHANNEL__', 'beta')
+        .replace('__ENGLISH_UI__', 'auto').replace('__ASSET__', 'local')
+        .replace('/apple-touch-icon.png', '/apple-touch-icon-beta.png')
+        .replace("fill='%231f9d55'", "fill='%23e8590c'"))
+ASSETS = {'/': ('text/html', HTML)}
+for ext, mime in [('js', 'application/javascript'), ('css', 'text/css')]:
+    ASSETS['/next.' + ext] = (mime, '\n'.join(f.read_text() for f in sorted((PUBLIC / 'src/next').glob('*.' + ext))))
+
+
+def serve(route):
+    url = urlsplit(route.request.url)
+    if url.hostname != 'flow.invalid':
+        return route.abort()
+    if url.path in ASSETS:
+        mime, body = ASSETS[url.path]
+        return route.fulfill(content_type=mime, body=body)
+    session = dict(user=None, mail=True, invite=True)
+    return route.fulfill(json={
+        '/api/session': session, '/api/next/home': dict(session=session, stats=dict(new=0, due=0)),
+        '/api/next/tips': dict(seen=['beta-hello']),
+        '/api/account/list': dict(staff=False, items=[
+            dict(id=i, username=name, teacher=False, current=False) for i, name in [(7, 'Sample'), (8, 'W' * 40)]]),
+    }.get(url.path, {}))
+
+
+def check(browser, lang, w, h, look):
+    ctx = browser.new_context(viewport=dict(width=w, height=h), has_touch=True, is_mobile=True,
+                              service_workers='block', reduced_motion='reduce')
+    ctx.route('**/*', serve)
+    ctx.add_init_script(f"""localStorage.setItem('flow-channel','"beta"');
+        localStorage.setItem('flow-lang','"{lang}"');
+        localStorage.setItem('flow-next-text',JSON.stringify({{look:'{look}'}}));""")
+    # Keep navigator.onLine true so the account chooser is offered. All requests are intercepted.
+    p = ctx.new_page()
+    p.set_default_timeout(3000)
+    p.goto('https://flow.invalid/#/import')
+    p.wait_for_selector('#quickLogin')
+    p.wait_for_selector('#betaBar')
+    p.wait_for_function("lang => document.documentElement.lang.startsWith(lang)", arg=lang)
+    p.evaluate('document.fonts.ready')
+    p.wait_for_function("!document.getAnimations().some(a => a.playState === 'running' && a.effect.target === sheetCard)")
+    p.wait_for_function("lang => quickLogin.textContent.includes(lang === 'en' ? 'Quick sign-in' : '本机账号快速登录')",
+                        arg=lang)
+    p.wait_for_selector('#sheetCard .auth')
+    # Sample before any interaction can scroll the sheet.
+    result = p.evaluate("""() => {
+        const card = document.querySelector('#sheetCard'), auth = card.querySelector('.auth');
+        const notice = getComputedStyle(auth, '::before');
+        const buttons = [...auth.querySelectorAll('[role=tab], #quickLogin')];
+        const hit = e => {
+            const r = e.getBoundingClientRect();
+            return r.height >= 44 && r.width >= 44 && [.1,.5,.9].every(x => [.1,.5,.9].every(y =>
+                e.contains(document.elementFromPoint(r.x+x*r.width, r.y+y*r.height))));
+        };
+        const r = quickLogin.getBoundingClientRect();
+        return {top:r.top, bottom:r.bottom, hit:buttons.length === 3 && buttons.every(hit),
+                notice:notice.display !== 'none' && notice.content.includes('flowlang.cn'),
+                scroll:card.scrollTop, overflow:card.scrollWidth - card.clientWidth};
+    }""")
+    print(lang, look, w, h, result, flush=True)
+    assert result['notice'] and result['hit'] and not result['overflow'] and not result['scroll']
+    assert result['bottom'] <= h
+    p.tap('#quickLogin')
+    p.wait_for_selector('[data-quick-id="7"]')
+    assert p.evaluate("document.activeElement.dataset.quickId === '7' && sheetCard.scrollWidth === sheetCard.clientWidth")
+    p.keyboard.press('Tab')
+    assert p.evaluate("document.activeElement.dataset.quickId === '8'")
+    p.keyboard.press('Escape')
+    assert p.evaluate("document.activeElement === quickLogin && !authForm.hidden")
+    p.keyboard.press('Tab')
+    assert p.evaluate("document.activeElement.id === 'username'")
+    p.tap('[data-tab="reg"]')
+    p.wait_for_selector('#suggestName')
+    links = p.locator('.auth .doc-link')
+    assert links.count() == 2
+    for link in links.all():
+        link.scroll_into_view_if_needed()
+        assert link.evaluate("""e => {
+            const r = e.getBoundingClientRect();
+            return r.height >= 44 && e.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+        }""")
+    ctx.close()
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        silent(pw)
+        b = pw.chromium.launch(channel='chrome', args=['--disable-background-networking',
+                                                     '--host-resolver-rules=MAP * ~NOTFOUND'])
+        for lang in ('en', 'zh'):
+            for look in ('normal', 'big'):
+                for w, h in [(480, 280), (480, 220), (320, 568), (568, 320)]:
+                    check(b, lang, w, h, look)
+        b.close()

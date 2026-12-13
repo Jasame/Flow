@@ -62,12 +62,16 @@
   function refreshStudyCopy(id, path, owner, kept, fresh) {
     if (snapOwner() !== owner || MAT[id] !== kept) return;
     if (!fresh.answers && kept.answers) {
-      if (JSON.stringify(fresh.questions) === JSON.stringify(kept.questions)) fresh.answers = kept.answers;
+      // Public questions omit the key and evidence. The same options can have a corrected answer.
+      const matches = copy => typeof fresh.check_version === 'string' && fresh.check_version.trim() &&
+        copy.check_version === fresh.check_version && Array.isArray(copy.answers) &&
+        JSON.stringify(copy.questions) === JSON.stringify(fresh.questions);
+      if (matches(kept)) fresh.answers = kept.answers;
       else if (OFF.has(id)) {
         // Keep the last coherent offline copy while asking for the updated questions and answers together.
-        dataGet(path + '&offline=1', true).then(pack => {
+        dataGet(path + '&offline=1&check_version=' + encodeURIComponent(fresh.check_version || ''), true).then(pack => {
           if (snapOwner() === owner && MAT[id] === fresh && OFF.has(id) && pack.id === id &&
-              Array.isArray(pack.answers) && JSON.stringify(pack.questions) === JSON.stringify(fresh.questions)) {
+              matches(pack)) {
             fresh.answers = pack.answers;
             OFF.put(id, fresh);
           }
@@ -105,8 +109,11 @@
     function markStep(s) {
       if (studyOwner !== snapOwner() || done.has(s)) return;
       done.add(s); save(stepKey, Array.from(done));
+      // For a quiz only the server's versioned answer receipts can finish the step.
+      // A second, unversioned progress POST would falsely look like a successful sync after expiry.
+      const quiz = s === 'check' && m.questions.length;
       // without a connection the step waits in the outbox and is sent when the phone is back online
-      if (S.user) api('/api/next/progress', { pack: id, step: s }).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/progress', body: { pack: id, step: s } }, studyOwner); });
+      if (S.user && !quiz) api('/api/next/progress', { pack: id, step: s }).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/progress', body: { pack: id, step: s } }, studyOwner); });
       const tab = view.querySelector(`[data-step="${s}"]`); if (tab && !tab.querySelector('.ok')) tab.insertAdjacentHTML('beforeend', '<span class="ok">✓</span>');
     }
     function go(s) { location.hash = `#/m/${encodeURIComponent(id)}/${s}`; }

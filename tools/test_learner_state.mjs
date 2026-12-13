@@ -177,8 +177,8 @@ test('a late import error cannot replace or focus a newer route', async () => {
 
 test('changed question choices cannot inherit the old answer index', async () => {
   const gate = Promise.withResolvers(), writes = [];
-  const kept = { questions: [{ options: ['a', 'b'] }], answers: [{ answer: 0 }] };
-  const fresh = { questions: [{ options: ['b', 'a'] }] };
+  const kept = { check_version: 'v1', questions: [{ options: ['a', 'b'] }], answers: [{ answer: 0 }] };
+  const fresh = { check_version: 'v2', questions: [{ options: ['b', 'a'] }] };
   const e = {
     MAT: { a: kept }, snapOwner: () => 'u1', snapMaterial() {}, dataGet: () => gate.promise,
     OFF: { has: () => true, put: (_, m) => writes.push(m) },
@@ -186,7 +186,7 @@ test('changed question choices cannot inherit the old answer index', async () =>
   vm.runInNewContext(part('20-study', 'function refreshStudyCopy(', 'async function study('), e);
   e.refreshStudyCopy('a', 'url', 'u1', kept, fresh);
   assert.equal(fresh.answers, undefined); assert.equal(writes.length, 0);
-  gate.resolve({ id: 'a', questions: fresh.questions, answers: [{ answer: 1 }] });
+  gate.resolve({ id: 'a', check_version: 'v2', questions: fresh.questions, answers: [{ answer: 1 }] });
   await new Promise(setImmediate);
   assert.equal(writes[0].answers[0].answer, 1);
 });
@@ -324,5 +324,70 @@ test('weekly report and shared image qualify the stability count in both languag
     assert.equal(cell[0].s, String(mastered));
     assert.ok(cell.length === 2 && cell.every(l => l.max <= 240));
     assert.equal(lines.filter(l => l.y > 730 && l.y < 830 && l.max <= 920).length, 2);
+  }
+});
+
+test('identical visible questions require a matching version for both inherited and downloaded keys', async () => {
+  const questions = [{ prompt: 'Where?', options: ['park', 'library'] }];
+  for (const [old, now, fetched, expected] of [
+    ['v1', 'v1', null, 1], ['v1', 'v2', 'v2', 0], ['v1', 'v2', 'v1', null],
+    [undefined, undefined, undefined, null], ['', '', '', null], ['v1', undefined, 'v1', null],
+    [undefined, 'v2', undefined, null], ['v1', 'v2', undefined, null],
+  ]) {
+    const kept = { questions, check_version: old, answers: [{ answer: 1, evidence: 'library' }] };
+    const fresh = { questions, check_version: now }, writes = [];
+    const e = {
+      MAT: { a: kept }, snapOwner: () => 'u1', snapMaterial() {},
+      OFF: { has: () => true, put: (_, m) => writes.push(m.answers) },
+      dataGet: async () => ({ id: 'a', questions, check_version: fetched, answers: [{ answer: 0, evidence: 'park' }] }),
+    };
+    vm.runInNewContext(part('20-study', 'function refreshStudyCopy(', 'async function study('), e);
+    e.refreshStudyCopy('a', 'url', 'u1', kept, fresh);
+    await new Promise(setImmediate);
+    assert.equal(fresh.answers?.[0].answer ?? null, expected);
+    assert.deepEqual(writes, expected == null ? [] : [expected ? kept.answers : [{ answer: 0, evidence: 'park' }]]);
+  }
+});
+
+test('only explicit reading version expiry allows later work to pass a conflict', async () => {
+  const path = '/api/next/check', expired = 'check_version_expired';
+  for (const [endpoint, code, drop] of [[path, expired, true], [path, undefined, false],
+    [path, 'round_conflict', false], ['/api/next/review', expired, false]]) {
+    const e = fixture(), seen = [];
+    const old = { path: endpoint, body: { pack: 'a', check_version: 'old', round_id: 'first' } };
+    const progress = { path: '/api/next/progress', body: { pack: 'a', step: 'check' } };
+    const next = { path, body: { pack: 'a', check_version: 'new', round_id: 'second' } };
+    for (const item of [old, progress, next]) e.q.push(item);
+    e.q.push(entry(), 'u2');
+    e.request = async (url, body) => {
+      if (url === '/api/session') return { j: { user: { id: 1, csrf: 'fixture', storage: 'ok', terms: 'ok' } } };
+      seen.push(body.round_id || body.step);
+      if (body.round_id === 'first') throw { status: 409, code };
+      return { j: { ok: true } };
+    };
+    assert.equal(await e.q.flush(), drop ? 1 : 0);
+    assert.deepEqual(seen, drop ? ['first', 'check', 'second'] : ['first']);
+    assert.deepEqual(structuredClone(e.q.list()), drop ? [] : [old, progress, next]);
+    assert.deepEqual(structuredClone(e.q.list('u2')), [entry()]);
+    assert.equal(e.notices.some(s => s.includes('重新练习')), drop);
+    assert.ok(!e.notices.some(s => /[23] 项已同步/.test(s)));
+  }
+});
+
+test('an expired check alone is not a success, and a late refusal cannot change another account', async () => {
+  for (const switched of [false, true]) {
+    const e = fixture(), old = { path: '/api/next/check', body: { pack: 'a', check_version: 'v1' } };
+    e.q.push(old);
+    e.q.push(entry(), 'u2');
+    e.request = async path => {
+      if (path === '/api/session') return { j: { user: { id: 1, csrf: 'fixture', storage: 'ok', terms: 'ok' } } };
+      if (switched) e.S.user = { id: 2 };
+      throw { status: 409, code: 'check_version_expired' };
+    };
+    assert.equal(await e.q.flush(), 0);
+    assert.deepEqual(structuredClone(e.q.list('u1')), switched ? [old] : []);
+    assert.deepEqual(structuredClone(e.q.list('u2')), [entry()]);
+    assert.equal(e.notices.length, switched ? 0 : 1);
+    if (!switched) assert.match(e.notices[0], /未计分.*重新练习/);
   }
 });
