@@ -428,6 +428,8 @@ class LearningQueue(unittest.TestCase):
                 self.assertIn('Reopen', b.inner_text('.fb'))
                 self.assertEqual(b.evaluate('calls'), [])
                 self.assertEqual(b.evaluate('marked'), 0)
+                a.click('#chkGo')
+                self.assertIn('first answer synced', a.inner_text('.chk-local'))
                 self.assertEqual(b.evaluate('OUTBOX.list().map(x=>x.body.choice)'), [0])
                 a.evaluate("""() => {
                   window.S.csrf='fixture';window.DATA={ready:Promise.resolve()};
