@@ -631,3 +631,51 @@ test('a committed answer takes precedence over a different queued choice without
     assert.match(e.notices[0], /首次提交/);
   }
 });
+
+test('concurrent tabs share a non-blocking flush per account and retry once the holder leaves', async () => {
+  const a = fixture(), b = fixture(), held = new Set(), calls = [], gate = Promise.withResolvers();
+  b.localStorage = a.localStorage;
+  a.navigator.locks = b.navigator.locks = {
+    async request(name, options, fn) {
+      assert.equal(options.ifAvailable, true);
+      if (held.has(name)) return fn(null);
+      held.add(name);
+      try { return await fn({ name }); } finally { held.delete(name); }
+    },
+  };
+  a.q.push(entry());
+  a.request = () => { calls.push('a'); return gate.promise; };
+  b.request = async () => { calls.push('b'); return { j: {} }; };
+  const first = a.q.flush();
+  await new Promise(setImmediate);
+  assert.equal(await b.q.flush(), 0);
+  assert.deepEqual(calls, ['a']);
+  b.S.user = { id: 2 };
+  b.q.push(entry());
+  assert.equal(await b.q.flush(), 1);
+  b.S.user = { id: 1 };
+  gate.reject({ network: true });
+  assert.equal(await first, 0);
+  assert.equal(await b.q.flush(), 1);
+  assert.deepEqual(calls, ['a', 'b', 'b']);
+  assert.equal(a.q.list().length, 0);
+});
+
+test('denied locks fall back before sending but never replay after the callback ran', async () => {
+  for (const mode of ['getter', 'denied', 'after']) {
+    const e = fixture();
+    let calls = 0;
+    e.q.push(entry());
+    e.request = async () => { calls++; throw { network: true }; };
+    Object.defineProperty(e.navigator, 'locks', { get() {
+      if (mode === 'getter') throw Error('unavailable');
+      return { async request(name, opts, fn) {
+        if (mode === 'after') await fn({ name });
+        throw Error('denied');
+      } };
+    } });
+    assert.equal(await e.q.flush(), 0);
+    assert.equal(calls, 1);
+    assert.equal(e.q.list().length, 1);
+  }
+});

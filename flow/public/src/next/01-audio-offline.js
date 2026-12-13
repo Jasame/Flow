@@ -1497,9 +1497,27 @@
       const owner = snapOwner();
       if (this.jobs.has(owner)) return this.jobs.get(owner);
       if (!S.user || navigator.onLine === false) return Promise.resolve(0);
-      const job = this.send(owner).finally(() => this.jobs.delete(owner));
+      const job = this.sendOnce(owner).finally(() => this.jobs.delete(owner));
       this.jobs.set(owner, job);
       return job;
+    },
+    async sendOnce(owner) {
+      // A frozen tab must not hold up login, logout or a review in another tab.
+      // The holder drains the shared queue. If it fails, later flushes can retry.
+      let started = false;
+      try {
+        const locks = navigator.locks;
+        if (locks && locks.request) {
+          return await locks.request('flow-outbox:' + owner, { ifAvailable: true }, lock => {
+            started = true;
+            return lock ? this.send(owner) : 0;
+          });
+        }
+      } catch (e) {
+        // Private browsing may deny the API. Never send twice on a late error.
+        if (started) return 0;
+      }
+      return this.send(owner);
     },
     async send(owner) {
       await DATA.ready;
