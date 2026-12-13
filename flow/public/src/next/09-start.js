@@ -151,6 +151,7 @@
     // (a guest's stays until it is saved to the account they make)
     if (S.user) { delete S.guest.identity; delete S.guest.grade; }
     save('flow-next-guest', S.guest);
+    if (!S.user) guestProgress.profile = { ...prof };
     document.body.classList.remove('onboarding');
     await refreshHome(); S.homeFresh = true;
     if (made) toast(`已为你建好《${made.title}》每天 ${made.daily_new} 个新词`); else if (edit) toast('已保存');

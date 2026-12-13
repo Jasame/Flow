@@ -288,6 +288,7 @@
     const before = S.home ? JSON.stringify(S.home) : '';
     S.home = home;
     if (S.home.session) { S.user = S.home.session.user; S.csrf = S.user ? S.user.csrf : ''; setTimeout(askAgeOnce, 400); }
+    if (S.user) guestProgress = {};
     roleTabs();
     S.homeFromSnap = false; DATA.ok();
     const changed = before !== JSON.stringify(S.home);
@@ -423,6 +424,9 @@
     const f = x.field && form.elements[x.field]; if (f && f.setAttribute) { f.setAttribute('aria-invalid', 'true'); f.focus(); } else if (f && f[0]) f[0].focus();  // a radio group: its first
   }
   // opts.teacher: the token of a 老师注册链接 (teacher_service.py): only the sign-up, no 年龄段, and the account is a teacher's.
+  // Device preferences may survive a reload. They are not proof of who chose
+  // them. Only transfer choices and test answers made in this guest document.
+  let guestProgress = {};
   async function openLogin(reason, tab, opts) {
     // 安卓 App 的基本模式（1.0.4 起：没同意《用户协议》《隐私和数据》）：登录、注册、验证码都会被 App 拦下（403 app-consent）。
     // 先请 App 再问一次同意（它等学员答完才回 'agreed' 或 'basic'）：同意了就接着打开这个框，还是不同意就不打开，
@@ -477,31 +481,39 @@
         const btn = form.querySelector('[type=submit]');
         if (btn.disabled) return;
         btn.disabled = true;
-        let handoff;
+        let handoff, progress;
         try {
           await OUTBOX.beforeAccountChange();
           if (!form.isConnected) return;
-          handoff = !add && !reset && !S.user && takeGuestDrafts();
+          if (!add && !reset && !S.user) {
+            handoff = takeGuestDrafts();
+            if (guestProgress.answers || guestProgress.profile) progress = guestProgress;
+          }
+          guestProgress = {};
           let r;
           if (tab === 'pw') r = await api('/api/login', { username: v('username').trim(), password: v('password'), ...more });
           else if (tab === 'code') r = await api('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });
           else if (reset) r = await api('/api/auth/reset', { email: v('email').trim(), code: v('code').trim(), password: v('password') });
           else r = await api('/api/register', teacher ? { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), teacher, storage: true, terms: true, ...more }
             : { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), age: ag.age, guardian: ag.guardian, storage: true, terms: true, ...(invite ? { invite: v('invite').trim() } : {}), ...more });
-          if (handoff) pendingDraftLogin = { give: handoff, id: r.user_id };
-          handoff = null;
+          if (handoff || progress) pendingDraftLogin = { give: handoff, progress, id: r.user_id };
+          handoff = progress = null;
           if (!form.isConnected) return;
           if (add) { snapClear(); S.user = null; S.csrf = ''; S.home = null; accountChanged(); }  // the last account's copies go (81-switch.js)
-          const give = pendingDraftLogin && pendingDraftLogin.id === r.user_id && pendingDraftLogin.give;
-          await afterLogin(add, give, r.user_id);
+          const transfer = pendingDraftLogin && pendingDraftLogin.id === r.user_id && pendingDraftLogin;
+          const syncWarning = await afterLogin(add, reset, transfer, r.user_id);
           pendingDraftLogin = null;
           closeSheet();
           if (add) { switchedBar((S.user && S.user.username) || r.username || ''); if (location.hash && location.hash !== '#/') location.hash = '#/'; else route(true); return; }
           const name = (S.user && S.user.username) || r.username || '';
-          toast(reset ? '密码已重设，已经登录' : teacher ? `老师账号注册好了，欢迎你${name ? '，' + name : ''}` : tab === 'reg' ? `注册成功，欢迎你${name ? '，' + name : ''}` : `欢迎回来${name ? '，' + name : ''}`);
+          if (syncWarning) toast(syncWarning);
+          else toast(reset ? '密码已重设，已经登录' : teacher ? `老师账号注册好了，欢迎你${name ? '，' + name : ''}` : tab === 'reg' ? `注册成功，欢迎你${name ? '，' + name : ''}` : `欢迎回来${name ? '，' + name : ''}`);
           route(true);
         } catch (x) {
-          if (handoff && x.status >= 400 && x.status < 500 && x.status !== 408) handoff.rejected();
+          if (x.status >= 400 && x.status < 500 && x.status !== 408) {
+            if (handoff) handoff.rejected();
+            if (progress && !S.user) guestProgress = { ...progress, ...guestProgress };
+          }
           fieldError(form, err, x); btn.disabled = false;
         }
       };
@@ -544,21 +556,29 @@
     });
   }
   function countdown(btn) { let n = 60; btn.textContent = `${n} 秒后可重发`; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } else btn.textContent = `${n} 秒后可重发`; }, 1000); }
-  async function afterLogin(added, handoff, userId) {
+  async function afterLogin(added, reset, transfer, userId) {
     // A different tab might have replaced the new cookie. Check the fresh
     // response before applying home, uploading any guest work or showing success.
     const { j: home } = await request('/api/next/home' + guestQuery(true, true), undefined, true);
     const user = home && home.session && home.session.user;
-    if (!user || !user.csrf || ((handoff || userId != null) &&
+    if (!user || !user.csrf || (!reset &&
         (!Number.isSafeInteger(userId) || userId <= 0 || user.id !== userId)))
       throw new Error(zhEn('无法确认登录账号，请重新登录。', 'Can’t verify the account. Sign in again.'));
     applyHome(home);
-    if (handoff) handoff(userId);
+    if (transfer && transfer.give) transfer.give(userId);
     OUTBOX.flush();
-    if (added) return;  // 添加账号: what was done without signing in belongs to nobody new (the guest's level and test stay as they are)
-    if (!S.home.profile && S.guest && S.guest.level) { try { await api('/api/next/profile', S.guest); await refreshHome(); } catch (e) { /* keep guest */ } }
-    const gt = load('flow-next-guest-test');  // a vocabulary test taken before signing in
-    if (gt && gt.answers) { try { await api('/api/next/vocab/test', { answers: gt.answers }); save('flow-next-guest-test', null); } catch (e) { /* try next time */ } }
+    if (added || reset || !transfer || !transfer.progress) return;
+    const { profile, answers } = transfer.progress;
+    let warning;
+    if (!S.home.profile && profile && profile.level) {
+      try { await api('/api/next/profile', profile); await refreshHome(); }
+      catch (e) { warning = zhEn('学习目标未同步，请在「我的」中确认。', 'Check your learning goals in Me. They didn’t sync.'); }
+    }
+    if (answers && S.user && S.user.id === userId) {
+      try { await api('/api/next/vocab/test', { answers }); }
+      catch (e) { return zhEn('词测结果未能保存，请重新测试。', 'Result not saved. Take the vocabulary test again.'); }
+    }
+    return warning;
   }
 
   /* ---------- 显示: 标准 / 大字舒展 / 紧凑 (舒适度 S1), set on <html data-look> before anything is drawn ---------- */

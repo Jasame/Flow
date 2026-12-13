@@ -18,6 +18,7 @@ CASES = [
     ('local-only', 7, 7, 'local', None, [(8, 'blank'), (7, 'essay')]),
     ('mismatch', 7, 8, 'none', 'blank', [(8, 'blank'), (7, 'blank')]),
     ('missing-id', None, 7, 'none', 'blank', [(7, 'blank')]),
+    ('missing-id-no-draft', None, 8, 'none', 'blank', [(8, 'blank')]),
     ('login-lost-other', 8, 8, 'none', 'blank', [(8, 'blank'), (7, 'blank')]),
     ('home-lost-same', 7, 7, 'none', 'essay', [(7, 'essay'), (8, 'blank')]),
     ('login-401-same', 7, 7, 'none', 'essay', [(7, 'essay'), (8, 'blank')]),
@@ -49,8 +50,8 @@ FAULT = """mode=>{
 def check(browser, assets, case):
     name, login_id, home_id, fault, first, reopens = case
     retry = name in ('login-lost-other', 'home-lost-same', 'login-401-same')
-    rejected = name in ('mismatch', 'missing-id')
-    sync_probe = rejected or name == 'handoff'
+    rejected = name in ('mismatch', 'missing-id', 'missing-id-no-draft')
+    sync_probe = rejected or retry or name == 'handoff'
     uid = 7 if name == 'signed-refresh' else 0
     events, errors, observations = [], [], []
     ctx = browser.new_context(service_workers='block', reduced_motion='reduce')
@@ -87,6 +88,8 @@ def check(browser, assets, case):
                 reply['user_id'] = login_id
             return route.fulfill(json=reply)
         if sync_probe and req.method == 'POST' and path == '/api/next/vocab/test':
+            if uid == 0:
+                return route.fulfill(json=dict(estimate=1200, bands={}, suggest='basic', titles={}))
             events.append('sync')
             if req.post_data_json != {'answers': {'fixture': True}}:
                 errors.append('unexpected sync payload')
@@ -98,7 +101,7 @@ def check(browser, assets, case):
         user = dict(id=uid, username=account, age='18+', storage='ok',
                     terms='ok', csrf='fixture') if uid else None
         session = dict(user=user, mail=False, invite=False)
-        data = {'/api/next/home': dict(session=session, profile=dict(lang='zh')),
+        data = {'/api/next/vocab/test': dict(items=['fixture']), '/api/next/home': dict(session=session, profile=dict(lang='zh')),
                 '/api/session': session, '/api/next/meta': dict(levels=[], goals=[], themes=[]),
                 '/api/account/list': dict(items=[]), '/api/health': dict(mail=False, invite=False)}
         if path == '/api/next/home':
@@ -147,11 +150,20 @@ def check(browser, assets, case):
     ctx.route('**/*', serve)
     try:
         page = open_editor()
-        page.fill('#wrIn', TEXT)
-        page.wait_for_function("""text => Object.values(localStorage).some(raw => {
-          try { return JSON.parse(raw)?.v === text; } catch { return false; }
-        })""", arg=TEXT)
-        observe(page, 'typed', 'essay')
+        if sync_probe:
+            # A different unbound result on disk must never replace the test
+            # taken here or be sent after the original login response was lost.
+            page.evaluate("location.hash = '#/vocab/test'")
+            page.click('.vtest [data-a="1"]')
+            page.wait_for_selector('#useBook')
+            page.evaluate("location.hash = '#/write'")
+            page.wait_for_selector('#wrIn')
+        if name != 'missing-id-no-draft':
+            page.fill('#wrIn', TEXT)
+            page.wait_for_function("""text => Object.values(localStorage).some(raw => {
+              try { return JSON.parse(raw)?.v === text; } catch { return false; }
+            })""", arg=TEXT)
+            observe(page, 'typed', 'essay')
         if name == 'signed-refresh':
             start = len(events)
             page.reload()
@@ -161,10 +173,10 @@ def check(browser, assets, case):
             page.click('#wrGo')
             page.fill('#authForm [name=username]', 'Sample')
             page.fill('#authForm [name=password]', 'synthetic-input')
-            # A real pending vocabulary result makes a missing sync check observable.
+            # A pre-upgrade, unowned result is not a fallback.
             if sync_probe:
                 page.evaluate("""localStorage.setItem('flow-next-guest-test',
-                  JSON.stringify({answers: {fixture: true}, at: Date.now()}))""")
+                  JSON.stringify({answers: {unowned: true}, at: Date.now()}))""")
             page.evaluate("""() => {
               const toast = document.querySelector('#toast');
               window.welcomed = false;
@@ -200,8 +212,11 @@ def check(browser, assets, case):
                 observations.append(f"sync={events.count('sync')} welcome={page.evaluate('window.welcomed')}")
                 if rejected and not page.evaluate("localStorage.getItem('flow-next-guest-test')"):
                     errors.append('unverified login discarded pending sync')
-                if not rejected and (events.count('sync') != 1 or not page.evaluate('window.welcomed')):
-                    errors.append('verified login did not exercise sync and welcome probes')
+                expected_sync = 0 if rejected or name == 'login-lost-other' else 1
+                if events.count('sync') != expected_sync:
+                    errors.append('incorrect vocabulary handoff count')
+                if not rejected and not page.evaluate('window.welcomed'):
+                    errors.append('verified login did not exercise welcome probe')
             if fault != 'none':
                 page.evaluate("""Object.defineProperty(navigator, 'clipboard', {configurable: true,
                   value: {writeText: async text => { window.copiedDraft = text; }}})""")

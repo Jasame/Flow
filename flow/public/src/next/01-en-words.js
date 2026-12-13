@@ -192,7 +192,7 @@
     '常用的 2 万词你几乎都认识，超出了这个测试能测的范围。建议用《{x}》这类考试词表，也可以导入自己的词表。': 'You know nearly all of the 20,000 common words, more than this test can measure. Try an exam list such as “{1}”, or import your own list.',
     '，或在「背词计划」里选英语专业的词书': ', or an English-major book in “Word plan”',
     '建议从《{x}》开始。': 'We suggest starting with “{1}”.',
-    '结果已经记下，登录后会存到你的账号。': 'Your result is kept and goes to your account when you sign in.',
+    '在本页登录可保存结果，刷新或关闭后需重测。': 'Sign in on this page to save your result. Refreshing or closing it means retaking the test.',
     '用《{x}》开始': 'Start with “{1}”', '重新测': 'Test again', '返回单词': 'Back to Words',
     '登录后可以按测试结果制定背词计划。': 'Sign in to make a word plan from your result.',
     // 60-review.js: the review page (top bar, progress, outcomes)
