@@ -71,10 +71,10 @@
       <h3 class="h3">${zhEn('AI 朗读', 'AI voice')}</h3>
       <p class="tiny muted">${zhEn('剩余 / 每日额度（字符） · 北京时间 00:00 重置', 'Left / daily allowance in characters · Resets at midnight Beijing time')}</p>
       ${row(zhEn('个人总量', 'Personal total'), t.remaining, t.limit)}
-      ${row(zhEn('其中可用于导入', 'Available for imports'), t.import_remaining, Math.min(t.limit, t.import_limit))}
+      ${row(zhEn('其中：导入额度', 'Import allowance'), t.import_remaining, Math.min(t.limit, t.import_limit))}
       ${status ? `<p class="small"><b>${status}</b></p>` : ''}
-      <p class="tiny muted">${zhEn('导入文章会自动生成朗读，计入总量。汉字算 2 个字符，其他算 1 个。已有录音可继续听。', 'Imports generate audio automatically and count toward the total. Chinese characters count as two, others as one. Existing recordings still play.')}</p>
-      <p class="tiny muted">${window.FlowApp ? zhEn('额度不足时，设备支持的话会改用系统朗读。', 'When the allowance runs out, system speech is used if available.') : zhEn('额度不足时，新句子改用浏览器本地朗读。', 'When the allowance runs out, your browser reads new sentences aloud.')}</p>
+      <p class="tiny muted">${zhEn('导入文章生成的朗读计入总量。全站暂停时，个人有余额也无法生成。汉字算 2 个字符，其他算 1 个。已有录音可继续听。', 'Audio for imports counts toward your total. A site-wide pause applies even if you have characters left. Chinese characters count as two, others as one. Existing recordings still play.')}</p>
+      <p class="tiny muted">${window.FlowApp ? zhEn('额度不足时，设备支持的话会改用系统朗读。', 'When the allowance runs out, system speech is used if available.') : zhEn('额度不足时，浏览器有可用语音才能在本机朗读新句子。', 'When the allowance runs out, your browser can read new sentences if a local voice is available.')}</p>
     </section>`;
   }
   let usageTurn = 0;

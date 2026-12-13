@@ -579,3 +579,18 @@ test('one failed snapshot read does not strand the original owner’s queue', as
   assert.equal(e.q.list('u1').length, 1);
   assert.equal(e.q.list('u2').length, 0);
 });
+
+test('voice balances show remaining characters even during a site import pause', () => {
+  const voice = { enabled: true, remaining: 80, limit: 100, import_remaining: 20, import_limit: 20, imports_busy: true };
+  for (const en of [false, true]) {
+    const e = { window: {}, zhEn: (zh, english) => en ? english : zh };
+    vm.runInNewContext(part('81-me', 'function voiceUsageStatus(', 'let usageTurn'), e);
+    const html = e.voiceUsageHTML({ voice });
+    assert.match(html, /80 \/ 100/);
+    assert.match(html, /20 \/ 20/);
+    assert.match(html, en ? /on hold across the site/ : /全站今天暂停/);
+    assert.match(html, en ? /if a local voice is available/ : /有可用语音/);
+    assert.equal(e.voiceUsageStatus({ voice: { ...voice, imports_busy: false } }), '');
+    assert.equal(e.voiceUsageHTML({}), '');
+  }
+});
