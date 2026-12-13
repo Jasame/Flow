@@ -252,7 +252,14 @@ class TabletB5Tests(unittest.TestCase):
         self.assertNotRegex(turn, r'\broute\(|meView\(')
         self.assertIn("if (!pane.firstChild) paneAgain(pane, false);", turn)
         self.assertIn("openSheet('', card => card.appendChild(box), typing ? { focus: false } : null); PANE.moved = box;", turn)
-        self.assertIn("if (!(opts && opts.focus === false)) setTimeout(() => (f || sheetCard).focus({ preventScroll: true }), 30);", (SRC / '02-shell.js').read_text(encoding='utf-8'))
+        shell = (SRC / '02-shell.js').read_text(encoding='utf-8')
+        sheet = shell[shell.index('function openSheet(html, onMount, opts) {'):shell.index('function sheetGhost()')]
+        # The delayed initial focus must respect both the original focus:false
+        # and any field the user has reached since the sheet opened.
+        start = sheet.index("if (!(opts && opts.focus === false)) setTimeout(() => {")
+        focus = sheet[start:sheet.index("}, 30);", start)]
+        guard = focus.index("if (!content.isConnected || sheetEl.hidden || sheetCard.contains(document.activeElement)) return;")
+        self.assertLess(guard, focus.index("(f || sheetCard).focus({ preventScroll: true });"))
         self.assertIn("PANE.nested = box.hasAttribute('data-nested');", turn)
         # the field that had the focus until the column was hidden still counts as being typed in
         self.assertIn("if (!typing && f && box.contains(f) && (!at || at === document.body)) { at = f; typing = true; }", turn)
