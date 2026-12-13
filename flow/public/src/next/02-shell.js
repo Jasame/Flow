@@ -30,7 +30,13 @@
   // device plan, the user's pick 2026-12-01); narrower, the usual sheet.
   // (a tablet sideways from 960 on a touch screen too: 99-wide.css's 听 / 读 page, the left column folded to icons)
   const SIDE = matchMedia('(min-width:1200px), (min-width:960px) and (pointer:coarse)');
+  // Stop a detached login from changing cookies after another form signs in.
+  function cancelLogin() {
+    const form = sheetCard.querySelector('#authForm');
+    if (form && form.loginController) form.loginController.abort();
+  }
   function openSheet(html, onMount, opts) {
+    cancelLogin();
     if (sheetEl.hidden) sheetReturn = document.activeElement;
     const side = !!(opts && opts.side && SIDE.matches);
     sheetEl.classList.toggle('side', side); sheetCard.setAttribute('aria-modal', String(!side));
@@ -230,6 +236,7 @@
     };
   })();
   function closeSheet() {
+    cancelLogin();
     if (sheetEl.hidden && paneDone()) return;  // what was opened in 我的's column on a tablet: the row drawn again (81-me.js)
     sheetGhost();
     sheetEl.hidden = true; sheetCard.innerHTML = ''; sheetCard.style.transform = ''; document.body.classList.remove('sheet-open', 'side-sheet');
@@ -298,6 +305,7 @@
     if (S.user) {
       // Never use a previous visitor's identity, grade or exam to fill an account.
       guestProgress = {};
+      pendingGuestLogin = null;
       if (S.guest) { S.guest = null; save('flow-next-guest', null); }
     }
     roleTabs();
@@ -437,7 +445,7 @@
   // opts.teacher: the token of a 老师注册链接 (teacher_service.py): only the sign-up, no 年龄段, and the account is a teacher's.
   // Device preferences may survive a reload. They are not proof of who chose
   // them. Only transfer choices and test answers made in this guest document.
-  let guestProgress = {};
+  let guestProgress = {}, pendingGuestLogin = null;
   async function openLogin(reason, tab, opts) {
     // 安卓 App 的基本模式（1.0.4 起：没同意《用户协议》《隐私和数据》）：登录、注册、验证码都会被 App 拦下（403 app-consent）。
     // 先请 App 再问一次同意（它等学员答完才回 'agreed' 或 'basic'）：同意了就接着打开这个框，还是不同意就不打开，
@@ -468,7 +476,6 @@
       card.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => openLogin(reason, b.dataset.tab, add && b.dataset.tab !== 'reset' ? { add: true } : undefined));
       bindEyes(card);
       if (tab === 'reg' && !teacher) bindAge(card, false);
-      let pendingDraftLogin;  // only this sign-in form may retry a failed home read
       const form = card.querySelector('#authForm'), err = card.querySelector('#authErr');
       const sendBtn = card.querySelector('[data-send]');
       if (sendBtn) sendBtn.onclick = async () => {
@@ -501,37 +508,45 @@
           if (choice) choice.setAttribute('aria-busy', 'true');
           err.textContent = zhEn('正在登录…', 'Signing in…');
         }
-        let handoff, progress;
+        const previous = pendingGuestLogin;
+        let reservation, give, progress, accepted = false;
+        const controller = form.loginController = new AbortController();
+        const authPost = (path, data) => api(path, data, controller.signal);
         try {
           await OUTBOX.beforeAccountChange();
           if (!form.isConnected) return;
           if (quick && S.user) throw new Error(zhEn('账号已切换，请重新打开登录。', 'Account changed. Reopen sign-in.'));
+          // A lost POST response can mean the session already changed. Reserve
+          // this document's guest progress before POST and only release it on an
+          // explicit refusal. A known ID may retry, an unknown ID cannot transfer.
           if (!add && !reset && !S.user) {
-            handoff = takeGuestDrafts();
-            if (guestProgress.answers || guestProgress.profile) progress = guestProgress;
+            give = takeGuestDrafts();
+            progress = guestProgress.answers || guestProgress.profile ? guestProgress : null;
+            if (previous || give || progress) {
+              reservation = { id: previous ? previous.id : quick ? quick.id : null };
+              pendingGuestLogin = reservation;
+            }
           }
-          guestProgress = {};
           let r;
           if (quick) {
-            const reply = await api('/api/account/switch', { id: quick.id });
+            const reply = await authPost('/api/account/switch', { id: quick.id });
             if (!reply || reply.ok !== true) throw new Error(zhEn('登录未确认，请重新登录。', 'Sign-in not confirmed. Try again.'));
             // The ID came from the selected row. afterLogin verifies it against
             // fresh session data before applying home or transferring any work.
             r = { user_id: quick.id, username: quick.username };
-          } else if (tab === 'pw') r = await api('/api/login', { username: v('username').trim(), password: v('password'), ...more });
-          else if (tab === 'code') r = await api('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });
-          else if (reset) r = await api('/api/auth/reset', { email: v('email').trim(), code: v('code').trim(), password: v('password') });
-          else r = await api('/api/register', teacher ? { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), teacher, storage: true, terms: true, ...more }
+          } else if (tab === 'pw') r = await authPost('/api/login', { username: v('username').trim(), password: v('password'), ...more });
+          else if (tab === 'code') r = await authPost('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });
+          else if (reset) r = await authPost('/api/auth/reset', { email: v('email').trim(), code: v('code').trim(), password: v('password') });
+          else r = await authPost('/api/register', teacher ? { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), teacher, storage: true, terms: true, ...more }
             : { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), age: ag.age, guardian: ag.guardian, storage: true, terms: true, ...(invite ? { invite: v('invite').trim() } : {}), ...more });
-          if (handoff || progress) pendingDraftLogin = { give: handoff, progress, id: r.user_id };
-          handoff = progress = null;
-          if (!form.isConnected) return;
+          if (!form.isConnected || controller.signal.aborted) return;
+          accepted = true;
+          if (reservation && !previous && !quick) reservation.id = r.user_id;
           if (add) { snapClear(); S.user = null; S.csrf = ''; S.home = null; accountChanged(); }  // the last account's copies go (81-switch.js)
-          const transfer = pendingDraftLogin && pendingDraftLogin.id === r.user_id && pendingDraftLogin;
+          const transfer = reservation && reservation.id === r.user_id && { give, progress };
           const syncWarning = await afterLogin(add, reset, transfer, r.user_id, form);
           if (!form.isConnected) return;
           if (quick) accountChanged();
-          pendingDraftLogin = null;
           closeSheet();
           if (add) { switchedBar((S.user && S.user.username) || r.username || ''); if (location.hash && location.hash !== '#/') location.hash = '#/'; else route(true); return; }
           const name = (S.user && S.user.username) || r.username || '';
@@ -539,10 +554,8 @@
           else toast(reset ? '密码已重设，已经登录' : teacher ? `老师账号注册好了，欢迎你${name ? '，' + name : ''}` : tab === 'reg' ? `注册成功，欢迎你${name ? '，' + name : ''}` : `欢迎回来${name ? '，' + name : ''}`);
           route(true);
         } catch (x) {
-          if (x.status >= 400 && x.status < 500 && x.status !== 408) {
-            if (handoff) handoff.rejected();
-            if (progress && !S.user) guestProgress = { ...progress, ...guestProgress };
-          }
+          if (!accepted && reservation && pendingGuestLogin === reservation &&
+              x.status >= 400 && x.status < 500 && x.status !== 408) pendingGuestLogin = previous;
           if (!form.isConnected) return;
           lock.forEach(el => { el.disabled = false; el.removeAttribute('aria-busy'); });
           btn.disabled = false;
@@ -599,8 +612,9 @@
   async function afterLogin(added, reset, transfer, userId, form) {
     // A different tab might have replaced the new cookie. Check the fresh
     // response before applying home, uploading any guest work or showing success.
-    const { j: home } = await request('/api/next/home', undefined, true);
-    if (!form.isConnected) return;
+    const { signal } = form.loginController;
+    const { j: home } = await request('/api/next/home', undefined, true, signal);
+    if (!form.isConnected || signal.aborted) return;
     const user = home && home.session && home.session.user;
     if (!user || !user.csrf || (!reset &&
         (!Number.isSafeInteger(userId) || userId <= 0 || user.id !== userId)))

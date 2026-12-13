@@ -91,7 +91,7 @@
     if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.headers['X-Requested-With'] = 'flow'; if (S.csrf) opt.headers['X-CSRF-Token'] = S.csrf; opt.body = JSON.stringify(body); }
     let r;
     const waiting = aiWait(path, body);
-    try { r = await fetch(path, opt); } catch (x) { waiting(); noteIssue('api', '网络连接失败', path.split('?')[0]); const e = new Error('网络连接失败，请检查网络'); e.network = true; throw e; }
+    try { r = await fetch(path, opt); } catch (x) { waiting(); if (signal && signal.aborted) throw x; noteIssue('api', '网络连接失败', path.split('?')[0]); const e = new Error('网络连接失败，请检查网络'); e.network = true; throw e; }
     const t = await r.text().catch(() => '');
     waiting();
     aiQuotaSeen(r.headers.get('X-Flow-AI-Quota'), r.ok);
@@ -190,14 +190,14 @@
   // Reading goes through the data layer (05-data.js: shared, kept a short while, preloaded). Sending waits until the
   // server has said who is signed in (the page may first be drawn from the copy kept on the phone), and empties the
   // data layer's memory, since what was sent may change what the pages show.
-  async function api(path, body) {
+  async function api(path, body, signal) {
     if (body === undefined) return dataGet(path);
     const owner = snapOwner();
     if (body && typeof body === 'object') OUTBOX.owners.set(body, owner);
     await DATA.ready;
     if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
     let reply;
-    try { reply = await request(path, body); }
+    try { reply = await request(path, body, false, signal); }
     catch (e) {
       // A caller may create a fresh body for offline replay. Never attribute a late failure to the next account.
       if (e.network && owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
