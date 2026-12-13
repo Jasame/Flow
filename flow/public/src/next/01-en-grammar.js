@@ -74,7 +74,7 @@
     '怎么测、测完有什么': 'How it works and what you get', '从简单到难，每 {n} 题一档，题目明显变难、开始吃力时会自动结束。': 'Easy to hard, {1} questions per level. It stops by itself when the questions get too hard.',
     '做完给你一个起点等级，可以直接用它开始学': 'You get a starting level you can use right away', 
     '做对的语法点会点亮，几天后再抽查一次': 'Points you answer right light up, with a check a few days later',
-    '做对的语法点会点亮（登录后保存），几天后再抽查一次': 'Points you answer right light up (sign in to save), with a check a few days later',
+    '想把结果记入知识图谱和能力雷达，请先登录再测': 'Sign in before you start to save your results to your Grammar map and Skills radar',
     '该补的点会排进今天的计划': 'Points to fix go into Today’s plan',
     '这是语法起点小测，帮你选一个合适的起点，不是正式的等级考试。': 'This check helps you pick a starting point. It is not an official level test.',
     '题目由 AI 辅助编写': 'Questions written with AI help',

@@ -204,17 +204,22 @@
   function examResult(p, r) {
     const missed = r.vocab.filter(v => !v.correct), gmiss = r.grammar.filter(g => !g.correct);
     const nodes = [...new Map(gmiss.map(g => [g.node, g.node_title])).entries()];
+    // Older servers use zero for both an instant submission and a rejected duration.
+    const timed = r.seconds_valid ?? (r.seconds > 0);
     const late = r.seconds > r.minutes * 60;
+    const mistakes = r.saved && r.mistakes;
     view.innerHTML = `<div class="stack"><div><span class="kicker">${esc(r.title)} · 练习结果</span><h1 class="h1">${r.total} 题做对 ${r.score} 题（${r.pct}%）</h1>
-        <p class="muted small">${zhEn(`用时 ${mmss(r.seconds)}${late ? `，比建议的 ${r.minutes} 分钟多了 ${mmss(r.seconds - r.minutes * 60)}` : `，在建议的 ${r.minutes} 分钟以内`}。`,
+        <p class="muted small">${!timed ? zhEn('本次用时无法确认。', 'Elapsed time unavailable.') : zhEn(`用时 ${mmss(r.seconds)}${late ? `，比建议的 ${r.minutes} 分钟多了 ${mmss(r.seconds - r.minutes * 60)}` : `，在建议的 ${r.minutes} 分钟以内`}。`,
           `Time: ${mmss(r.seconds)}, ${late ? `${mmss(r.seconds - r.minutes * 60)} over the suggested ${r.minutes} min` : `within the suggested ${r.minutes} min`}.`)}</p>
-        ${r.saved && r.score < r.total ? `<p class="small muted">${zhEn('做错的词汇、语法和阅读题都放进了错题本，会按遗忘曲线再出现；阅读题也记进了能力雷达。', 'Wrong answers in words, grammar and reading are in your mistake log and come back for review; the reading also counts on your skills radar.')}</p>` : ''}</div>
+        ${mistakes && mistakes.attempted_wrong ? `<p class="small muted">${zhEn(
+          `本次答错 ${mistakes.attempted_wrong} 题，其中 ${mistakes.logged} 题已记入错题本。`,
+          `Wrong answers recorded in your mistake log — ${mistakes.logged} of ${mistakes.attempted_wrong}.`)}</p>` : ''}</div>
       <div class="exam-score">${r.parts.map(x => `<div><span class="tiny muted">${esc(x.title)}</span><b>${x.right}/${x.of}</b></div>`).join('')}</div>
       ${r.history.length > 1 ? `<div class="stack-s"><span class="tiny muted">成绩走势</span>${trendHTML(r.history.map(x => ({ pct: x.pct, day: x.day || new Date((x.created + 8 * 3600) * 1000).toISOString().slice(0, 10),  // China's date, never UTC's
         parts: Object.fromEntries(x.parts.filter(t => t.of).map(t => [t.key, Math.round(100 * t.right / t.of)])) })))}</div>` : ''}
       ${missed.length ? `<div class="section stack-s"><h2 class="h2">没认出的 ${missed.length} 个词</h2>${aiVoiceNote('读音由 AI 合成')}<div class="plist">${missed.map(v => `<div class="crow">${sayIcon(`data-say="${esc(v.word)}"`, '朗读 ' + v.word)}<span><span class="en">${esc(v.word)}</span><span class="tiny muted" data-zh>${esc(v.answer)}</span></span></div>`).join('')}</div>
         ${S.user ? '<button class="btn" id="exAdd">全部加进单词本</button>' : ''}</div>` : ''}
-      ${nodes.length ? `<div class="section stack-s"><h2 class="h2">要补的语法点</h2><p class="small muted">${r.saved ? '错题已经放进错题本，这些点也排进了每天的计划。' : '登录后错题会进错题本。'}</p>
+      ${nodes.length ? `<div class="section stack-s"><h2 class="h2">要补的语法点</h2>${r.saved ? '' : '<p class="small muted">登录后错题会进错题本。</p>'}
         <div class="plist">${nodes.map(([id, t]) => `<a class="nrow st st-watch" href="#/graph/${encodeURIComponent(id)}"><i class="dot" aria-hidden="true"></i><span class="t"><b>${esc(t)}</b></span><span></span><span class="go" aria-hidden="true">›</span></a>`).join('')}</div></div>` : ''}
       <details class="section"><summary class="small">看语法和阅读的解析</summary><div class="stack-s">${aiMark('题目和解析由 AI 辅助编写')}
         ${r.grammar.map((g, i) => { const it = p.parts.find(x => x.key === 'grammar').items[i]; const right = it.options[it.map.indexOf(g.answer)];
