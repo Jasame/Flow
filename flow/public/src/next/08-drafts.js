@@ -104,6 +104,11 @@
     if (tip && tip.firstElementChild.textContent) tip.firstElementChild.textContent = '';
     try {
       const before = localStorage.getItem(slot);
+      if (owner === 'guest' && before && (backupPins.has(slot) ||
+          localStorage.getItem(DRAFT_PIN + slot.slice(DRAFT_PRE.length)))) {
+        draftWarning(t, zhEn('草稿归属已变更，未覆盖。请另存新内容。', 'Draft ownership changed. Copy your new edits before leaving.'));
+        return false;
+      }
       // Readback can fail even after a successful write. Only accept the exact attempted revision.
       if (draftUnverified.get(t) === before) {
         draftVersions.set(t, before);
@@ -118,7 +123,14 @@
         draftWarning(t, zhEn('本机有其他更改，未覆盖。离开前请另存。', 'Local draft changed. Copy your edits before leaving.'));
         return false;
       }
-      const raw = empty ? null : JSON.stringify({ v, at: Date.now(), who: owner });
+      const draft = { v, at: Date.now(), who: owner };
+      // A stale guest tab must not turn an already claimed draft into a new guest's text
+      // by updating its timestamp. Keep the start of the same revision chain.
+      if (owner === 'guest' && before) {
+        const old = JSON.parse(before);
+        if (old) draft.started = old.started || old.at;
+      }
+      const raw = empty ? null : JSON.stringify(draft);
       if (empty) localStorage.removeItem(slot);
       else localStorage.setItem(slot, raw);
       draftUnverified.set(t, raw);
@@ -151,7 +163,7 @@
   });
   // Fill a new box from its draft, unless its page has already put text in it. An input event follows, so the
   // page's own counter ("0 / 1000", "12 词") and checks see the text as if it had been typed.
-  function draftFill(t) {
+  function draftFill(t, checked) {
     if (!draftOwners.has(t)) draftOwners.set(t, snapOwner());
     if (t.value || t.dataset.draftFilled) return;
     t.dataset.draftFilled = '1';
@@ -162,8 +174,23 @@
       const raw = localStorage.getItem(slot);
       d = JSON.parse(raw);
       if (d && d.who !== owner) return;
-      if (d && owner === 'guest' && (pinsUnknown || backupPins.has(slot) ||
-          localStorage.getItem(DRAFT_PIN + slot.slice(DRAFT_PRE.length)))) return;
+      if (d && owner === 'guest') {
+        if (pinsUnknown || backupPins.has(slot) || localStorage.getItem(DRAFT_PIN + slot.slice(DRAFT_PRE.length))) return;
+        // A different tab may have signed in and written only a fallback marker since boot.
+        // Never flash a guest draft before the check, or apply the result to a different revision.
+        if (checked !== raw) {
+          OUTBOX.fallbackOwner(undefined, slot).then(pin => {
+            if (!t.isConnected || snapOwner() !== owner || t.value) return;
+            if (pin && (d.started || d.at) <= pin.at) { backupPins.set(slot, pin); return; }
+            delete t.dataset.draftFilled;
+            draftFill(t, raw);
+          }).catch(() => {
+            if (t.isConnected && !t.value && snapOwner() === owner)
+              draftWarning(t, zhEn('无法确认草稿归属，请重试。', 'Can’t verify draft ownership. Retry.')).readOnly = true;
+          });
+          return;
+        }
+      }
       draftVersions.set(t, raw);
       draftWarning(t, '');
     } catch (e) {
@@ -202,6 +229,15 @@
   // offline queue, with distinct keys. Never copy a draft body to this store.
   const DRAFT_PIN = 'flow-next-draft-claim-', backupPins = new Map();
   let readingPins = false, pinsUnknown = false;
+  let draftChannel;
+  try {
+    draftChannel = new BroadcastChannel('flow-draft-claims');
+    draftChannel.onmessage = ({ data }) => {
+      if (data && typeof data.slot === 'string' && data.slot.startsWith(DRAFT_PRE) && data.marker) {
+        backupPins.set(data.slot, data.marker);
+      }
+    };
+  } catch (e) { /* older webviews still recheck the stored marker before restoring */ }
   async function prepareDraftClaims() {
     let timer;
     try {
@@ -231,6 +267,7 @@
       if (localStorage.getItem(key) === raw) return;
     } catch (e) { /* blocked or out of space */ }
     backupPins.set(slot, marker);
+    if (draftChannel) draftChannel.postMessage({ slot, marker });
     OUTBOX.fallbackOwner(marker, slot).catch(() => {
       toast(zhEn('无法安全转存草稿。共用设备请清除网站数据。', 'Draft transfer failed. On a shared device, clear site data.'));
     });
@@ -271,7 +308,7 @@
       if (localStorage.getItem(slot) === null) forgetDraftClaim(slot);
       return;
     }
-    if (saved && (saved.retired || d.at > saved.at)) { forgetDraftClaim(slot); saved = null; }
+    if (saved && (saved.retired || (d.started || d.at) > saved.at)) { forgetDraftClaim(slot); saved = null; }
     if (d.who === 'guest') {
       if (saved) owner = saved.owner;
       if (owner) {
