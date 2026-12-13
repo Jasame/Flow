@@ -40,12 +40,13 @@
 
   // Keep the requested page and its hash. A tap and a reconnect in the same turn
   // must start just one attempt, without reloading the app or discarding the cache.
-  function waitToReconnect() {
+  function waitToReconnect(error) {
     SPLASH.done();
     document.body.classList.add('boot-hold');
     const offline = navigator.onLine === false;
-    const heading = offline ? zhEn('网络已断开', 'You’re offline') : zhEn('暂时连不上语流', 'Can’t reach Flow');
-    const detail = zhEn('为保护隐私，确认账号后再显示学习内容。联网后会自动重试。', 'Your work stays private until we verify your account. We’ll retry when you reconnect.');
+    const rejected = !offline && error && error.status;
+    const heading = rejected ? zhEn('暂时无法打开语流', 'Can’t open Flow right now') : offline ? zhEn('网络已断开', 'You’re offline') : zhEn('暂时连不上语流', 'Can’t reach Flow');
+    const detail = rejected ? esc(error.message) : zhEn('为保护隐私，确认账号后再显示学习内容。联网后会自动重试。', 'Your work stays private until we verify your account. We’ll retry when you reconnect.');
     view.innerHTML = `<section class="boot-retry" aria-labelledby="retryTitle"><div role="status">
       <h1 class="h2" id="retryTitle">${heading}</h1><p>${detail}</p></div>
       <button class="btn primary" id="retry">${zhEn('重试', 'Retry')}</button></section>`;
@@ -60,7 +61,16 @@
         btn.textContent = zhEn('正在重试…', 'Retrying…');
         resolve();
       };
-      btn.onclick = retry;
+      // The server may reject an older client (e.g. changed terms). An explicit
+      // retry takes the offered update, even if the automatic reload was tried.
+      // A network retry never waits for version checks or reloads a private route.
+      btn.onclick = () => {
+        if (!rejected || !NEW_ASSET) return retry();
+        removeEventListener('online', retry);
+        btn.disabled = true;
+        btn.textContent = zhEn('正在更新…', 'Updating…');
+        takeUpdate(true);
+      };
       addEventListener('online', retry, { once: true });
     });
   }
@@ -149,7 +159,7 @@
       catch (e) {
         if (!DATA.opening) throw e;
         // A reconnect can precede the failed session response by a few milliseconds.
-        if (!reconnected) await waitToReconnect();
+        if (!reconnected) await waitToReconnect(e);
       } finally { removeEventListener('online', online); }
     }
   })();

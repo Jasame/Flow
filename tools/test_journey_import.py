@@ -144,6 +144,24 @@ class Journey(unittest.TestCase):
         self.assertEqual(self.errors, [])
         return field
 
+    def test_boot_upgrade_after_http_rejection(self):
+        self.bundle = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')))
+        pg = self.page
+        loads = []
+        pg.on('load', lambda _: loads.append(1))
+        pg.route('https://flow.invalid/', lambda r: r.fulfill(
+            content_type='text/html', body=HTML.replace('__ASSET__', 'old')))
+        pg.route('**/api/version', lambda r: r.fulfill(json=dict(asset='new')))
+        pg.route('**/api/next/home*', lambda r: r.fulfill(status=403, json=dict(error='请先同意新的用户协议')))
+        self.open('')
+        expect(pg.locator('#updateBar')).to_be_visible(timeout=11500)
+        self.assertEqual(len(loads), 2)
+        pg.locator('#retry').click()
+        pg.wait_for_function("() => document.querySelector('#retry') && !document.querySelector('#retry').disabled")
+        expect(pg.locator('#updateBar')).to_be_visible(timeout=6000)
+        self.assertEqual(len(loads), 3)
+        self.assertFalse(self.errors)
+
     def test_boot_lost_connection_retry_in_place(self):
         self.cached_account()
         self.open('import')
