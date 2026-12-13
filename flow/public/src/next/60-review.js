@@ -199,6 +199,40 @@
       return null;
     } finally { if (retry) retry.remove(); }
   }
+
+  // Shared by dictation and spelling. Exact forms only, paired with skills_service._DICT_SPELLING.
+  const SPELLING_PAIRS = [
+    ['centre', 'center'], ['centres', 'centers'], ['centred', 'centered'],
+    ['centring', 'centering'], ['colour', 'color'], ['colours', 'colors'],
+    ['coloured', 'colored'], ['colouring', 'coloring'], ['colourful', 'colorful'],
+    ['colourless', 'colorless'], ['organise', 'organize'], ['organises', 'organizes'],
+    ['organised', 'organized'], ['organising', 'organizing'], ['organisation', 'organization'],
+    ['organisations', 'organizations'], ['travelling', 'traveling'], ['travelled', 'traveled'],
+    ['traveller', 'traveler'], ['travellers', 'travelers'], ['favourite', 'favorite'],
+    ['favourites', 'favorites'], ['behaviour', 'behavior'], ['behaviours', 'behaviors'],
+    ['neighbour', 'neighbor'], ['neighbours', 'neighbors'], ['neighbourhood', 'neighborhood'],
+    ['neighbourhoods', 'neighborhoods'], ['labour', 'labor'], ['honour', 'honor'],
+    ['humour', 'humor'], ['flavour', 'flavor'], ['flavours', 'flavors'],
+    ['recognise', 'recognize'], ['recognises', 'recognizes'], ['recognised', 'recognized'],
+    ['recognising', 'recognizing'], ['analyse', 'analyze'], ['analysed', 'analyzed'],
+    ['analysing', 'analyzing'], ['jewellery', 'jewelry'], ['pyjamas', 'pajamas'],
+    ['cosy', 'cozy'], ['catalogue', 'catalog'], ['catalogues', 'catalogs'],
+  ];
+  const spellingKeys = new Map(SPELLING_PAIRS);
+  const spellingAlternates = new Map(SPELLING_PAIRS);
+  for (const [uk, us] of SPELLING_PAIRS) spellingAlternates.set(us, uk);
+  function spellingKey(word) {
+    const lower = word.toLowerCase();
+    return spellingKeys.get(lower) || lower;
+  }
+  function spellCuePattern(c) {
+    // Also hide accepted alternatives in examples and definitions, without changing the saved card.
+    const examples = c.examples || [];
+    const aliases = [c.text, ...examples.map(e => e && e.form)]
+      .filter(w => typeof w === 'string').map(w => spellingAlternates.get(w.trim().toLowerCase())).filter(Boolean);
+    return cuePattern(aliases.length ? { ...c, examples: [...examples, ...aliases.map(form => ({ form }))] } : c);
+  }
+
   async function reviewView(goOn, part) {
     if (!S.user) return needLogin('登录后才能复习。');
     document.body.classList.add('reviewing');
@@ -435,7 +469,7 @@
       shownMode = c.mode;
       if (['fix', 'question', 'sound'].includes(c.mode)) return mistakeAsk();
       const pattern = c.kind !== 'word' && /^句型｜例：/.test(c.meaning || '');
-      const re = c.mode === 'recognize' || pattern ? null : cuePattern(c);
+      const re = c.mode === 'recognize' || pattern ? null : c.mode === 'spell' ? spellCuePattern(c) : cuePattern(c);
       const sent = pattern ? frameCloze(c.meaning.replace(/^句型｜例：/, ''), c.text) : cueSentence(c, re);
       const cue = cueGloss(c, re);
       if (!sent && (c.mode === 'recall' || c.mode === 'cloze')) {
@@ -661,7 +695,7 @@
       const ms = Date.now() - t0, want = c.text.toLowerCase(), got = v.toLowerCase();
       const dist = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, k) => [k]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
         for (let k = 1; k <= a.length; k++) for (let j = 1; j <= b.length; j++) d[k][j] = Math.min(d[k - 1][j] + 1, d[k][j - 1] + 1, d[k - 1][j - 1] + (a[k - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
-      const r = !got ? 'again' : got === want ? 'good' : (want.length > 4 && dist(got, want) === 1) ? 'hard' : 'again';
+      const r = !got ? 'again' : spellingKey(got) === spellingKey(want) ? 'good' : (want.length > 4 && dist(got, want) === 1) ? 'hard' : 'again';
       wrongHere = r === 'again';
       const msg = r === 'good' ? '<div class="ok">✓ 拼对了</div>' : r === 'hard' ? `<div class="warn">差一点：你写的是 <s>${esc(v)}</s></div>` : got ? `<div class="bad">你写的是 <s>${esc(v)}</s></div>` : '';
       wideCard(true); view.innerHTML = `${top(true)}<div class="review open-card">${answerHTML()}${actions('<div class="choice one"><button class="primary" id="go">下一个</button></div>')}</div>`;
