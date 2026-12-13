@@ -190,8 +190,23 @@ class NextServiceTests(unittest.TestCase):
         submit(round_id='round-b')
         self.assertEqual(scores(), last + 2)
 
+    def test_named_check_cannot_be_replayed_without_its_question_version(self):
+        pid = self.pid()
+        data = dict(pack=pid, index=0, choice=0, round_id='new-round')
+        for version in ({}, {'check_version': ''}, {'check_version': None}):
+            r, status = nx.post_public(self.c, 1, '/api/next/check', {**data, **version})
+            self.assertEqual((status, r.get('code')), (409, 'check_version_expired'))
+        self.assertEqual(self.c.execute('SELECT count(*) FROM next_check_answers').fetchone()[0], 0)
+        self.assertEqual(self.c.execute('SELECT count(*) FROM next_skill_events').fetchone()[0], 0)
+        del data['round_id']  # queued before round identifiers existed
+        self.assertEqual(nx.post_public(self.c, 1, '/api/next/check', data)[1], 200)
+        self.assertEqual(nx.post_public(self.c, 1, '/api/next/check', data)[1], 200)
+        self.assertEqual(self.c.execute('SELECT count(*) FROM next_skill_events').fetchone()[0], 1)
+
     def test_check_rolls_back_receipt_on_failure(self):
-        data = dict(pack=self.pid(), index=0, choice=0, round_id='round-a')
+        pid = self.pid()
+        version = nx.material(self.c, 1, pid)[0]['check_version']
+        data = dict(pack=pid, index=0, choice=0, round_id='round-a', check_version=version)
         with patch('skills_service.log', side_effect=RuntimeError('interrupted')):
             with self.assertRaises(RuntimeError):
                 nx.check(self.c, 1, data)
