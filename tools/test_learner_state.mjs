@@ -243,6 +243,98 @@ test('full storage during migration cannot reassign an old queue on next launch'
   assert.equal(e.q.list('u1').length, 1);
 });
 
+test('legacy removal failures never replay a migrated action after restart or account switch', async () => {
+  for (const failure of ['once', 'twice', 'always', 'silent']) {
+    const first = fixture(), storage = first.localStorage, sent = [];
+    const old = { path: '/api/next/relisten', body: { pack: 'article', understood: 1 } };
+    first.save('flow-next-outbox', [old]);
+    first.save('unrelated', 'keep');
+    first.q.push(entry(), 'u2');
+    const remove = storage.removeItem;
+    let left = failure === 'once' ? 1 : failure === 'twice' ? 2 : Infinity;
+    storage.removeItem = function (key) {
+      if (key === 'flow-next-outbox' && left-- > 0) {
+        if (failure === 'silent') return;
+        throw Error('refused');
+      }
+      remove.call(this, key);
+    };
+    const open = async id => {
+      const e = fixture();
+      e.localStorage = storage;
+      e.S.user = { id }; e.S.home = { session: { user: e.S.user } };
+      e.request = async (path, body) => { sent.push([id, path, structuredClone(body)]); return { j: {} }; };
+      await e.q.recover(e.snapGet());
+      await e.q.flush();
+      return e;
+    };
+    first.S.home = { session: { user: first.S.user } };
+    first.snapHome();
+    const a = await open(1);
+    await a.q.beforeAccountChange(); a.snapClear();
+    a.S.user = { id: 2 }; a.S.home = { session: { user: a.S.user } }; a.snapHome();
+    await open(2); await open(2); await open(1);
+    assert.deepEqual(sent, [[1, old.path, old.body], [2, entry().path, entry().body]], failure);
+    assert.equal(first.load('unrelated'), 'keep');
+  }
+});
+
+test('a read-only legacy source blocks only its copied batch until retirement is verified', async () => {
+  const e = fixture(), storage = e.localStorage, key = 'flow-next-outbox';
+  const old = { path: '/api/next/relisten', body: { pack: 'article', understood: 1 } };
+  e.save(key, [old, old]);  // identical legacy actions are not necessarily duplicates
+  e.q.push(entry());
+  const { removeItem, setItem } = storage;
+  storage.removeItem = function (k) { if (k !== key) removeItem.call(this, k); };
+  storage.setItem = function (k, v) { if (k !== key) setItem.call(this, k, v); };
+  const snapshot = id => ({ owner: 'u' + id, home: { session: { user: { id } } } });
+  await e.q.recover(snapshot(1));
+  assert.equal(await e.q.flush(), 0);
+  assert.equal(e.load('flow-next-outbox-owner'), 'u1');
+  await e.q.beforeAccountChange(); e.snapClear();
+  const next = fixture();
+  next.localStorage = storage; next.S.user = { id: 2 };
+  await next.q.recover(snapshot(2));
+  assert.equal(next.q.list('u1').length, 3);
+  assert.equal(await next.q.flush(), 0);
+  storage.removeItem = removeItem; storage.setItem = setItem;
+  await next.q.recover(snapshot(2));
+  assert.equal(next.load(key), null);
+  assert.equal(next.q.list('u2').length, 0);
+  assert.deepEqual(structuredClone(next.q.list('u1')), [old, old, entry()]);
+  next.S.user = { id: 1 };
+  assert.equal(await next.q.flush(), 3);
+  await next.q.recover(snapshot(1));
+  assert.equal(await next.q.flush(), 0);
+});
+
+test('migration waits for a readable destination instead of replacing other pending work', async () => {
+  const e = fixture(), read = e.localStorage.getItem;
+  const snap = { owner: 'u1', home: { session: { user: { id: 1 } } } };
+  const old = { path: '/api/next/relisten', body: { pack: 'article', understood: 0 } };
+  e.q.push(entry()); e.save('flow-next-outbox', [old]);
+  e.localStorage.getItem = function (k) {
+    if (k === e.q.key('u1')) throw Error('unavailable');
+    return read.call(this, k);
+  };
+  await e.q.recover(snap);
+  e.localStorage.getItem = read;
+  assert.deepEqual(structuredClone(e.q.list()), [entry()]);
+  assert.deepEqual(structuredClone(e.load('flow-next-outbox')), [old]);
+  await e.q.recover(snap);
+  assert.deepEqual(structuredClone(e.q.list()), [old, entry()]);
+});
+
+test('emptying a partition survives denied deletes without resending after restart', async () => {
+  const e = fixture();
+  e.q.push(entry());
+  e.localStorage.removeItem = () => { throw Error('refused'); };
+  assert.equal(await e.q.flush(), 1);
+  const reopened = fixture();
+  reopened.localStorage = e.localStorage;
+  assert.equal(await reopened.q.flush(), 0);
+});
+
 function fullLegacyStore() {
   const e = fixture(), snap = { v: 1, owner: 'u1', home: { session: { user: { id: 1 } } } };
   e.save('flow-snap', snap); e.save('flow-next-outbox', [entry()]);
