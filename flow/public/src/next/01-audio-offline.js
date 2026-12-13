@@ -725,6 +725,31 @@
     // nothing fetched ahead (today's texts kept offline, the next material, its recording, the next sentences)
     frugal() { const c = navigator.connection; return this.app || !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))); },
     url(u) { return this.done.get(u) || u; },
+    // Consecutive sentences share one lookahead. Defer a recent failed prefetch
+    // until its neighbour shows the network is back. Never gate actual playback.
+    async ahead(r, tok) {
+      const misses = r.prefetchMisses || (r.prefetchMisses = new Map());
+      const now = Date.now(), later = [], backoff = 10000;
+      for (const [id, until] of misses) if (until <= now) misses.delete(id);
+      const current = () => LONG.r === r && r.tok === tok;
+      const warm = async (text, retry = false) => {
+        const key = SV.key(text, r), cached = SV.urls.has(key);
+        if (!retry && !cached && misses.has(key)) { later.push(text); return; }
+        let u;
+        try { u = await SV.url(text, r); }
+        catch (e) {
+          if (e.code === 'net') misses.set(key, Date.now() + backoff);
+          return;
+        }
+        if (!current() || !u) return;
+        if (!retry && misses.has(u)) { later.push(text); return; }
+        if (this.frugal() || this.done.has(u)) return !cached;
+        if (await this.warm(u)) return true;
+        if (navigator.onLine !== false) misses.set(u, Date.now() + backoff);
+      };
+      const results = await Promise.all(r.texts.slice(r.i + 1, r.i + 3).map(text => warm(text)));
+      if (later.length && current() && SV.on() && results.some(Boolean)) await Promise.all(later.map(text => warm(text, true)));
+    },
     warm(u) {
       if (!u) return Promise.resolve(null);
       if (this.done.has(u)) return Promise.resolve(this.done.get(u));
@@ -742,6 +767,7 @@
       this.going.set(u, p); return p;
     },
   };
+  addEventListener('online', () => { if (LONG.r) LONG.r.prefetchMisses = null; });
   if (window.FlowApp && FlowApp.has && FlowApp.has('frugal')) {
     const take = d => { PRELOAD.app = !!(d && d.on); };
     Promise.resolve(FlowApp.call('app.frugal')).then(take, () => {});
@@ -1245,7 +1271,7 @@
     },
     async sentence(tok) {
       const r = this.r, i = r.i, text = r.texts[i];
-      for (const k of [i + 1, i + 2]) if (k < r.texts.length && SV.on()) SV.url(r.texts[k], r).then(u => PRELOAD.warm(u), () => {});
+      if (SV.on()) PRELOAD.ahead(r, tok);
       let u = null, err = null;
       if (SV.on()) {
         const ready = SV.urls.has(SV.key(text, r));
@@ -1471,19 +1497,33 @@
       const l = load(this.key(owner));
       return Array.isArray(l) ? l : [];
     },
-    write(owner, l) {
+    write(owner, l, inlineError = false) {
       const key = this.key(owner);
       // Do not erase a later addition when falling back from a refused deletion.
       const before = !l.length && JSON.stringify(this.list(owner));
       save(key, l.length ? l : null);
       if (before && before !== '[]' && JSON.stringify(this.list(owner)) === before) save(key, []);
       const ok = JSON.stringify(this.list(owner)) === JSON.stringify(l);
-      if (!ok) toast(zhEn('未能保存同步记录，请检查本机存储空间', 'Could not save sync records. Check device storage.'));
+      if (!ok && !inlineError) toast(zhEn('未能保存同步记录，请检查本机存储空间', 'Could not save sync records. Check device storage.'));
       return ok;
+    },
+    // Another tab can replace the shared session without changing this page's S.user.
+    // Missing or unreadable snapshots are not proof of an account change.
+    ownerChanged(owner, pending = false) {
+      const snap = load('flow-snap');
+      const other = snap && snap.v === 1 && snap.owner !== owner &&
+        (snap.owner === 'guest' || /^u[0-9]+$/.test(snap.owner));
+      if (!other && !(typeof snapInvalidated === 'function' && snapInvalidated())) return false;
+      toast(pending
+        ? zhEn('账号已切换，请切回原账号查看同步情况。', 'Account changed. Switch back to check sync status.')
+        : zhEn('账号已切换，本次未保存。请刷新后重试。', 'Account changed. Not saved. Refresh and retry.'));
+      return true;
     },
     push(item, owner = this.owners.get(item.body) || snapOwner()) {
       if (owner === 'guest') return false;
-      return this.write(owner, this.list(owner).concat(item));
+      if (['/api/next/check', '/api/next/review', '/api/next/review/undo', '/api/next/relisten'].includes(item.path) &&
+          this.ownerChanged(owner)) return false;
+      return this.write(owner, this.list(owner).concat(item), item.path === '/api/next/check');
     },
     // Undo only the last matching action, even if a send is already in progress.
     unpush(item, owner = this.owners.get(item.body) || snapOwner()) {
@@ -1522,7 +1562,7 @@
     async send(owner) {
       await DATA.ready;
       const pending = this.list(owner);
-      if (owner !== snapOwner() || !pending.length) return 0;
+      if (owner !== snapOwner() || !pending.length || this.ownerChanged(owner, true)) return 0;
       // A cold offline launch has no live session yet. The public check endpoint can grade as a guest
       // without saving anything, so confirm this account before replaying a check, even with a cached login.
       if (!S.csrf || pending.some(it => it.path === '/api/next/check')) {
@@ -1530,6 +1570,7 @@
         try { user = (await request('/api/session', undefined, true)).j.user; } catch (e) { return 0; }
         if (!user || !user.csrf || 'u' + user.id !== owner || owner !== snapOwner() ||
             user.storage !== 'ok' || user.terms !== 'ok') return 0;
+        if (this.ownerChanged(owner, true)) return 0;
         S.csrf = user.csrf;
       }
       let sent = 0, rejected = 0, duplicates = 0;
@@ -1578,7 +1619,11 @@
             rejected++;
           }
         }
-        if (!this.unpush(it, owner)) break;  // storage full, or undone while in flight
+        const removed = this.unpush(it, owner);
+        // A confirmed receipt belongs to the original queue. Do not start the next
+        // request or refresh the home snapshot if the account changed in flight.
+        if (owner === snapOwner() && this.ownerChanged(owner, true)) return sent;
+        if (!removed) break;  // storage full, or undone while in flight
       }
       if (owner === snapOwner()) {
         if (sent) refreshHome().catch(() => {});

@@ -170,14 +170,16 @@
   // Keep the original action and its caller's busy guard alive until saved or the account changes.
   async function saveLearningAction(owner, path, body, host, canGrade = true, validate) {
     let retry;
+    const changed = () => typeof OUTBOX !== 'undefined' && typeof OUTBOX.ownerChanged === 'function' && OUTBOX.ownerChanged(owner);
     try {
       while (owner === snapOwner()) {
+        if (changed()) return null;
         try {
           if (validate) validate();
           const reply = await api(path, body);
-          return owner === snapOwner() ? { reply } : null;
+          return owner === snapOwner() && !changed() ? { reply } : null;
         } catch (e) {
-          if (owner !== snapOwner()) return null;
+          if (owner !== snapOwner() || changed()) return null;
           if (e.network && canGrade) {
             if (owner === 'guest' && path === '/api/next/check') return { local: true };
             // Another tab may have answered during the request, including on a retry.
@@ -186,27 +188,71 @@
               if (OUTBOX.push({ path, body }, owner)) return { local: true };
               return null;
             };
-            const queued = validate && navigator.locks && navigator.locks.request
-              ? await navigator.locks.request('flow-check-queue:' + owner, enqueue) : enqueue();
-            if (queued) return queued;
+            const queued = validate ? await queueReadingAnswer(owner, enqueue) : enqueue();
+            if (queued || owner !== snapOwner()) return queued;
           } else if (!retry || !(e.status >= 500)) throw e;
           if (!retry) {
             retry = document.createElement('div');
             retry.className = 'stack-s';
-            retry.innerHTML = `<span role="alert" class="small">${zhEn('尚未保存。请检查网络或本机存储空间，离开后选择会丢失。', 'Not saved. Check your connection or device storage. Leaving will discard your choice.')}</span>
+            retry.innerHTML = `<span role="alert" class="small">${zhEn('还无法确认是否保存。请留在本页，联网后点「重试保存」。', 'Save not confirmed. Stay on this page, reconnect and select Retry saving.')}</span>
               <button type="button" class="btn primary block" data-save-retry>${zhEn('重试保存', 'Retry saving')}</button>`;
             host.append(retry);
           }
           const button = retry.querySelector('button');
           button.disabled = false;
-          if (button.isConnected) button.focus();
-          await new Promise(resolve => {
-            button.onclick = () => { button.disabled = true; button.onclick = null; resolve(); };
+          if (button.isConnected) {
+            button.focus();
+            if (path === '/api/next/check' && innerHeight <= 400) retry.scrollIntoView({ block: 'center' });
+          }
+          const retrying = await new Promise(resolve => {
+            const finish = again => {
+              button.disabled = true; button.onclick = null;
+              removeEventListener('storage', onChange);
+              resolve(again);
+            };
+            const onChange = event => {
+              if (button.isConnected === false || (event.key === 'flow-snap' || event.key === 'flow-snap-epoch') && changed()) finish(false);
+            };
+            addEventListener('storage', onChange);
+            button.onclick = () => finish(true);
           });
+          if (!retrying) return null;
         }
       }
       return null;
     } finally { if (retry) retry.remove(); }
+  }
+
+  // Every tab must use the same IDB transaction, even if Web Locks are available.
+  // The store stays empty. Only OUTBOX.push persists the action, after validation.
+  function queueReadingAnswer(owner, enqueue) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => finish(false), 2000);
+      function finish(allowed) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { resolve(allowed && owner === snapOwner() ? enqueue() : null); }
+        catch (err) { reject(err); }
+      }
+      try {
+        const open = indexedDB.open('flow-reading-queue', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('mutex');
+        open.onerror = open.onblocked = () => finish(false);
+        open.onsuccess = () => {
+          const db = open.result;
+          try {
+            if (settled) return;
+            const tx = db.transaction('mutex', 'readwrite');
+            tx.onabort = () => finish(false);
+            // Revalidate and enqueue synchronously while this transaction is exclusive.
+            tx.objectStore('mutex').get(0).onsuccess = () => finish(true);
+          } catch (err) { finish(false); }
+          finally { db.close(); }
+        };
+      } catch (err) { finish(false); }
+    });
   }
 
   // Shared by dictation and spelling. Exact forms only, paired with skills_service._DICT_SPELLING.
@@ -721,6 +767,7 @@
     async function rate(r, ms) {
       const card = view.querySelector('.review');
       if (busy || !card || card.classList.contains('out') || reviewOwner !== snapOwner()) return;
+      if (typeof OUTBOX !== 'undefined' && typeof OUTBOX.ownerChanged === 'function' && OUTBOX.ownerChanged(reviewOwner)) return;
       busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
         const owner = snapOwner();
@@ -767,6 +814,7 @@
       if (peek && !busy) { const t = peek.t0; peek = null; ask(true); t0 = t; haptic('tap'); return; }  // the front again; the time runs on
       const u = undo; if (!u || busy) return; busy = true;
       try {
+        if (typeof OUTBOX !== 'undefined' && typeof OUTBOX.ownerChanged === 'function' && OUTBOX.ownerChanged(reviewOwner)) return;
         if (u.known) return await unknown(u);  // the latest was 太简单: taken back as by the bar's own 撤销
         if (u.owner !== snapOwner()) return;
         let res = u.left, pending = false;

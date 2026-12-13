@@ -10,12 +10,12 @@ function part(file, start, stop) {
   assert.ok(a >= 0 && b > a, file);
   return src.slice(a, b);
 }
-function fixture() {
+function fixture(storage) {
   const e = {
     S: { user: { id: 1 }, csrf: 'fixture' }, navigator: { onLine: true }, notices: [], zhEn: s => s, MAT: {},
     toast: s => e.notices.push(s), refreshHome: async () => {}, request: async () => ({ j: { ok: true } }),
     OFF: { clear() {} }, draftClearAll() {}, walkForget() {}, closeSheet() {}, accountChanged() {}, route() {},
-    localStorage: {
+    localStorage: storage || {
       getItem(k) { return this[k]; }, setItem(k, v) { this[k] = v; }, removeItem(k) { delete this[k]; },
     },
   };
@@ -298,7 +298,7 @@ test('first legacy read failure preserves the original account through switch an
     }
     assert.equal(a.S.user.id, 2);
     for (const id of [2, 2, 1]) {
-      const next = fixture(); wire(next); next.S.user = { id };
+      const next = fixture(storage); wire(next); next.S.user = { id };
       await next.q.recover(next.snapGet()); await next.q.flush();
     }
     assert.deepEqual(calls, [1], fault);
@@ -338,8 +338,7 @@ test('legacy removal failures never replay a migrated action after restart or ac
       remove.call(this, key);
     };
     const open = async id => {
-      const e = fixture();
-      e.localStorage = storage;
+      const e = fixture(storage);
       e.S.user = { id }; e.S.home = { session: { user: e.S.user } };
       e.request = async (path, body) => { sent.push([id, path, structuredClone(body)]); return { j: {} }; };
       await e.q.recover(e.snapGet());
@@ -370,8 +369,8 @@ test('a read-only legacy source blocks only its copied batch until retirement is
   assert.equal(await e.q.flush(), 0);
   assert.equal(e.load('flow-next-outbox-owner'), 'u1');
   await e.q.beforeAccountChange(); e.snapClear();
-  const next = fixture();
-  next.localStorage = storage; next.S.user = { id: 2 };
+  const next = fixture(storage);
+  next.S.user = { id: 2 };
   await next.q.recover(snapshot(2));
   assert.equal(next.q.list('u1').length, 3);
   assert.equal(await next.q.flush(), 0);
@@ -677,5 +676,142 @@ test('denied locks fall back before sending but never replay after the callback 
     assert.equal(await e.q.flush(), 0);
     assert.equal(calls, 1);
     assert.equal(e.q.list().length, 1);
+  }
+});
+
+test('a stale tab cannot rate or report listening, even before a network request', async () => {
+  const e = fixture();
+  const chip = { dataset: { und: '2' }, closest: () => e.pane, setAttribute() {}, removeAttribute() {} };
+  const card = { classList: { contains: () => false }, querySelector: () => null };
+  Object.assign(e, {
+    chip, pane: { querySelectorAll: () => [chip] }, view: { querySelector: () => card },
+    studyOwner: 'u1', tipSeen() {}, document: {}, id: 'pack', rid: s => s, keys() {},
+    peek: null, undo: { owner: 'u1', offline: true, body: entry().body }, c: { id: 1 }, shownMode: 'recognize', i: 0, doneIds: new Set(), left: null, missed: new Map(),
+    saveLearningAction: (owner, path, body) => e.request(path, body),
+  });
+  vm.runInNewContext([
+    part('21-study-listen', 'const RELISTEN =', '// 先盲听'),
+    part('60-review', 'const reviewOwner = snapOwner()', 'async function known()'),
+    'bindRelisten();',
+  ].join('\n'), e);
+  e.save('flow-snap', { v: 1, owner: 'u2' });
+  let requests = 0;
+  e.request = async () => { requests++; throw { network: true }; };
+  await chip.onclick();
+  await e.rate('good', 50);
+  await e.takeBack();
+  assert.ok(e.undo);
+  assert.equal(requests, 0);
+  assert.equal(e.notices.length, 3);
+  for (const notice of e.notices) assert.match(notice, /账号.*刷新/);
+  assert.equal(e.q.list('u1').length + e.q.list('u2').length, 0);
+});
+
+test('an explicit account change blocks late offline saves and reconnect until the owner returns', async () => {
+  const listen = { path: '/api/next/relisten', body: { pack: 'pack', understood: 2, operation_id: 'listen' } };
+  for (const actions of [[entry(), listen], [listen, entry()]]) {
+    const e = fixture(), sent = [];
+    e.request = async (path, body) => { sent.push({ path, body: structuredClone(body) }); return { j: {} }; };
+    assert.equal(e.q.push(actions[0]), true); // no snapshot yet
+    e.snapHome();
+    assert.equal(e.q.push(actions[1]), true);
+    e.save('flow-snap', { v: 1, owner: 'u2' });
+    for (const item of actions) assert.equal(e.q.push(item), false);
+    assert.equal(await e.q.flush(), 0);
+    assert.deepEqual(sent, []);
+    assert.deepEqual(structuredClone(e.q.list()), actions);
+    assert.equal(e.q.list('u2').length, 0);
+    e.snapHome();
+    assert.equal(await e.q.flush(), 2);
+    assert.equal(await e.q.flush(), 0);
+    assert.deepEqual(sent, actions);
+  }
+});
+
+test('switch during replay keeps the unsent tail and skips stale home refresh', async () => {
+  const e = fixture();
+  e.q.push(entry()); e.q.push({ ...entry(), body: { id: 2 } });
+  let refreshed = 0;
+  e.refreshHome = async () => { refreshed++; };
+  e.request = async () => { e.save('flow-snap', { v: 1, owner: 'u2' }); return { j: {} }; };
+  assert.equal(await e.q.flush(), 1);
+  assert.equal(refreshed, 0);
+  assert.deepEqual(structuredClone(e.q.list()).map(x => x.body.id), [2]);
+});
+
+test('a session reply arriving after another tab switched cannot resume a cold queue', async () => {
+  const e = fixture(), calls = [];
+  e.S.csrf = '';
+  e.q.push(entry());
+  e.request = async path => {
+    calls.push(path);
+    e.save('flow-snap', { v: 1, owner: 'u2' });
+    return { j: { user: { id: 1, storage: 'ok', terms: 'ok', csrf: 'fixture' } } };
+  };
+  assert.equal(await e.q.flush(), 0);
+  assert.deepEqual(calls, ['/api/session']);
+  assert.equal(e.S.csrf, '');
+  assert.deepEqual(structuredClone(e.q.list()), [entry()]);
+  assert.match(e.notices.at(-1), /切回原账号/);
+});
+
+test('switch invalidates the old page even if the new snapshot cannot be stored', async () => {
+  for (const retained of [false, true]) {
+    const old = fixture(), next = fixture();
+    next.localStorage = old.localStorage;
+    old.snapHome();
+    const original = old.load('flow-snap');
+    old.q.push(entry());
+    next.snapClear();
+    next.S.user = { id: 2 };
+    const write = next.localStorage.setItem;
+    next.localStorage.setItem = function (k, v) {
+      if (k === 'flow-snap') throw Error('quota');
+      write.call(this, k, v);
+    };
+    next.snapHome();
+    if (retained) write.call(next.localStorage, 'flow-snap', JSON.stringify(original));
+    let calls = 0;
+    old.request = async () => { calls++; return { j: {} }; };
+    assert.equal(old.q.push(entry()), false);
+    assert.equal(await old.q.flush(), 0);
+    assert.equal(calls, 0);
+    assert.deepEqual(structuredClone(old.q.list()), [entry()]);
+    assert.equal(next.q.push(entry()), !retained);
+  }
+});
+
+test('late failure and a visible retry both stop on account switch without another request', async () => {
+  for (const path of ['/api/next/relisten', '/api/next/review']) {
+    for (const mode of ['late', 'storage', 'click']) {
+      const e = fixture(), gate = Promise.withResolvers(), button = {};
+      let calls = 0, shown = 0, listener;
+      Object.assign(e, {
+        document: { createElement: () => ({ querySelector: () => button, remove: () => shown-- }) },
+        addEventListener: (name, cb) => { listener = cb; },
+        removeEventListener: () => { listener = null; },
+        request: () => { calls++; return gate.promise; },
+      });
+      vm.runInContext(part('60-review', 'async function saveLearningAction', 'async function reviewView'), e);
+      const job = e.saveLearningAction('u1', path, entry().body, { append() { shown++; } });
+      await new Promise(setImmediate);
+      if (mode !== 'late') e.q.push = () => false;
+      const change = () => e.save('flow-snap', { v: 1, owner: 'u2' });
+      if (mode === 'late') change();
+      gate.reject({ network: true });
+      await new Promise(setImmediate);
+      if (mode !== 'late') {
+        assert.equal(shown, 1);
+        change();
+        if (mode === 'storage') listener({ key: 'flow-snap' });
+        else button.onclick();
+        await new Promise(setImmediate);
+      }
+      assert.equal(shown, 0);
+      assert.equal(await job, null);
+      assert.equal(calls, 1);
+      assert.equal(e.q.list().length, 0);
+      assert.match(e.notices.at(-1), /账号.*刷新/);
+    }
   }
 });

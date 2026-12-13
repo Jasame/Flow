@@ -51,6 +51,14 @@
 
   // ---- the copy kept on the phone
   const SNAP = 'flow-snap';
+  // Rotate independently of the large home snapshot, even if that write fails.
+  // No account data or session token is needed to invalidate an already open tab.
+  const SNAP_EPOCH = 'flow-snap-epoch';
+  let pageEpoch = load(SNAP_EPOCH);
+  function snapInvalidated() {
+    const current = load(SNAP_EPOCH);
+    return typeof current === 'string' && current !== pageEpoch;
+  }
   const snapOwner = () => (S.user ? 'u' + S.user.id : 'guest');
   function snapGet() { const s = load(SNAP); return s && s.v === 1 ? s : null; }
   function snapPut(fn, material = false) {
@@ -100,7 +108,11 @@
   function snapClear() {
     if (typeof NATIVE !== 'undefined') NATIVE.reset();
     if (typeof SV !== 'undefined' && SV.forgetPrivate) SV.forgetPrivate();
-    save(SNAP, null); DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
+    save(SNAP, null);
+    const epoch = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    save(SNAP_EPOCH, epoch);
+    pageEpoch = load(SNAP_EPOCH);
+    DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
     // Pending actions survive a failed flush in their owner's partition. Account deletion removes it too.
     save('flow-next-review-cache', null); save('flow-next-review-other', null);
     for (const id of Object.keys(MAT)) delete MAT[id];

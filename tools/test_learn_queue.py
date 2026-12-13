@@ -20,7 +20,7 @@ script = """
 const view = document.body, pane = document.querySelector('#pane'), st = {blind:true};
 let owner = 'a', studyOwner = owner, marked = 0, online = false, denied = true, seq = 0;
 const snapOwner = () => owner, rid = s => s + ++seq, id = 'pack', esc = String;
-const zhEn = (zh,en) => en, toast = () => {}, markStep = () => marked++;
+const zhEn = (zh,en) => en, toast = msg => { if (/Could not save sync records/.test(msg)) window.syncWarning = msg; }, markStep = () => marked++;
 const m = {id, questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:'v1'};
 const MAT = {pack:m}, OFF = {get:()=>m};
 const STUDY_TABLET = {addEventListener(_,f){window.layout=f}}, lines=()=>[], studySide=()=>{};
@@ -116,6 +116,8 @@ class LearningQueue(unittest.TestCase):
         self.assertEqual(retry.inner_text().lower(), 'retry saving')
         self.assertTrue(run("document.activeElement.matches('[data-save-retry]')"))
         if kind == 'check':
+            self.assertFalse(run('!!window.syncWarning'))
+            self.assertIn('Save not confirmed', page.locator('[role="alert"]').last.inner_text())
             run('layout()')
         if kind == 'relisten':
             run('pane.innerHTML=relistenHTML();bindRelisten()')
@@ -259,7 +261,7 @@ class LearningQueue(unittest.TestCase):
         # Use the shipped storage helpers so both pages see the same queue, including read failures.
         source = script[:script.index('const calls =')] + 'const calls=[];' + section(
             '00-head','  function localKey','  function rid(') + script[script.index('async function api('):]
-        page.add_script_tag(content=source + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
+        page.add_script_tag(content=source + section('05-data', '  const SNAP_EPOCH', '  const snapOwner') + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
         page.evaluate("""([who,version,offline])=>{
           window.S={user:who==='guest'?null:{id:Number(who.slice(1))}};
           owner=studyOwner=who; denied=false;online=!offline;
@@ -438,6 +440,149 @@ class LearningQueue(unittest.TestCase):
         b.wait_for_function('OUTBOX.list().length === 0')
         self.assertEqual(b.evaluate('OUTBOX.flush()'), 0)
         self.assertEqual(a.evaluate('calls'), ['/api/next/relisten'])
+
+    def test_concurrent_offline_answers_share_one_queue_slot(self):
+        first = self.interrupted()
+        pages = [self.reading_page(offline=True) for _ in range(2)]
+        key = 'flow-next-steps-check:u7:pack'
+        initial = pages[0].evaluate('k=>localStorage.getItem(k)', key)
+        for p in pages:
+            p.evaluate("""() => {
+              // Both submissions must enter the network path before either can enqueue.
+              api = () => new Promise((_, reject) => { window.fail = () => reject({network:true}); });
+            }""")
+        faults = ('throw', 'error', 'blocked')
+        for mode in ('native', 'missing', 'denied', 'mixed', *faults):
+            for turn in range(5):
+                with self.subTest(mode=mode, turn=turn):
+                    pages[0].evaluate("""([k,v]) => {
+                      localStorage.removeItem(OUTBOX.key(owner)); localStorage.setItem(k,v);
+                    }""", [key, initial])
+                    for i, p in enumerate(pages):
+                        p.wait_for_function('([k,v])=>localStorage.getItem(k)===v && !OUTBOX.list().length',
+                                            arg=[key, initial])
+                        p.evaluate("""([mode,i]) => {
+                          delete navigator.locks;
+                          delete indexedDB.open;
+                          // A still has Web Locks but no usable IDB. B has only IDB.
+                          if (!i && ['throw','error','blocked'].includes(mode)) {
+                            indexedDB.open=()=>{
+                              if (mode==='throw') throw new DOMException('denied','SecurityError');
+                              const req={};
+                              setTimeout(()=>req['on'+mode](),0);
+                              return req;
+                            };
+                          }
+                          if (mode==='missing' || (i && ['mixed','throw','error','blocked'].includes(mode)))
+                            Object.defineProperty(navigator,'locks',{value:undefined,configurable:true});
+                          if (mode==='denied') Object.defineProperty(navigator,'locks',{configurable:true,
+                            value:{request:()=>Promise.reject(new Error('denied'))}});
+                          marked=0; window.fail=null; start('check');
+                          document.querySelector('[data-o="'+i+'"]').onclick();
+                        }""", [mode, i])
+                        p.wait_for_function('!!window.fail')
+                    at = pages[0].evaluate('Date.now()+60')
+                    for p in pages:
+                        p.evaluate('t=>{setTimeout(fail, t-Date.now())}', at)
+                    for i, p in enumerate(pages):
+                        if mode in faults and not i:
+                            p.wait_for_selector('[data-save-retry]', timeout=1500)
+                            self.assertIn('Save not confirmed', p.inner_text('.fb'))
+                            self.assertTrue(p.is_enabled('[data-save-retry]'))
+                        else:
+                            p.wait_for_function("document.querySelector('#chkGo') || document.querySelector('.fb').textContent.includes('Reopen')")
+                    wins = [p.evaluate('marked') for p in pages]
+                    self.assertEqual(sorted(wins), [0, 1])
+                    winner = wins.index(1)
+                    if mode in faults:
+                        self.assertEqual(winner, 1)
+                        pages[0].evaluate('delete indexedDB.open')
+                        pages[0].click('[data-save-retry]')
+                        pages[0].wait_for_function("document.querySelector('.fb').textContent.includes('Reopen')")
+                        self.assertEqual(pages[0].evaluate('marked'), 0)
+                    self.assertIn('Reopen', pages[1-winner].inner_text('.fb'))
+                    for p in pages:
+                        p.wait_for_function('OUTBOX.list().length===1')
+                        self.assertEqual(p.evaluate('OUTBOX.list().map(x=>x.body)'),
+                                         [dict(first, index=1, choice=winner)])
+        self.assertEqual(pages[0].evaluate("""() => new Promise((resolve,reject)=>{
+          const req=indexedDB.open('flow-reading-queue');
+          req.onsuccess=()=>{const db=req.result, count=db.transaction('mutex').objectStore('mutex').count();
+            count.onsuccess=()=>resolve(count.result); db.close()};
+          req.onerror=reject;
+        })"""), 0)
+
+    def delay_queue_open(self, p):
+        p.evaluate("""() => {
+          const open = indexedDB.open.bind(indexedDB);
+          indexedDB.open=(...args)=>{
+            const handlers={};
+            window.grant=()=>new Promise(resolve=>{
+              const req=open(...args);
+              req.onupgradeneeded=()=>{ handlers.result=req.result; handlers.onupgradeneeded(); };
+              req.onsuccess=()=>{ handlers.result=req.result; handlers.onsuccess(); resolve(); };
+            });
+            return handlers;
+          };
+        }""")
+
+    def test_account_change_while_waiting_for_queue_lock(self):
+        self.interrupted()
+        p = self.reading_page(offline=True)
+        self.delay_queue_open(p)
+        p.evaluate("""() => {
+          window.finished=document.querySelector('[data-o="1"]').onclick();
+        }""")
+        p.wait_for_function('!!window.grant')
+        p.evaluate("async()=>{owner='u8'; S.user.id=8; grant(); await finished}")
+        self.assertEqual(p.evaluate("[marked,OUTBOX.list('u7'),OUTBOX.list('u8')]"), [0, [], []])
+        self.assertEqual(p.locator('[data-save-retry]').count(), 0)
+
+    def test_account_epoch_without_snapshot_stops_old_reading_page(self):
+        for stage in ('before', 'retry', 'response'):
+            with self.subTest(stage=stage):
+                p = self.reading_page(offline=True)
+                other = self.reading_page()
+                if stage == 'retry':
+                    p.evaluate("() => { indexedDB.open=()=>{throw Error('denied')} }")
+                    p.click('[data-o="1"]')
+                    p.wait_for_selector('[data-save-retry]')
+                if stage == 'response':
+                    p.evaluate("() => { api=async()=>{ calls.push(1); return new Promise(r=>window.finish=()=>r({correct:true,answer:1})) } }")
+                    p.click('[data-o="1"]')
+                other.evaluate("v=>localStorage.setItem('flow-snap-epoch',JSON.stringify(v))", stage)
+                p.wait_for_function('snapInvalidated()')
+                if stage == 'before':
+                    p.click('[data-o="1"]')
+                if stage == 'response':
+                    p.evaluate('finish()')
+                p.wait_for_function("document.querySelector('.fb').textContent.includes('Account changed')")
+                self.assertEqual(p.locator('[data-save-retry]').count(), 0)
+                self.assertEqual(p.evaluate('[calls.length,marked,OUTBOX.list()]'), [int(stage!='before'),0,[]])
+                p.close()
+                other.close()
+
+    def test_unavailable_queue_lock_requires_explicit_retry(self):
+        self.interrupted()
+        p = self.reading_page(offline=True)
+        p.evaluate("""() => {
+          Object.defineProperty(navigator,'locks',{value:undefined,configurable:true});
+          indexedDB.open=()=>{throw Error('denied')};
+        }""")
+        p.click('[data-o="1"]')
+        retry = p.locator('[data-save-retry]')
+        retry.wait_for()
+        self.assertEqual(p.evaluate('[marked,OUTBOX.list()]'), [0, []])
+        p.evaluate('delete indexedDB.open')
+        self.delay_queue_open(p)
+        retry.click()
+        p.wait_for_function('!!window.grant && !document.querySelector("[data-save-retry]").disabled',timeout=4000)
+        p.evaluate('grant()')
+        self.assertEqual(p.evaluate('[marked,OUTBOX.list()]'), [0, []])
+        p.evaluate('delete indexedDB.open')
+        retry.click()
+        p.wait_for_selector('#chkGo')
+        self.assertEqual(p.evaluate('[marked,OUTBOX.list().length]'), [1, 1])
 
     def test_two_resumed_tabs_keep_first_offline_choice(self):
         for choice in (0, 1):

@@ -138,7 +138,11 @@ class OfflineTabs(unittest.TestCase):
         self.assertEqual(self.b.evaluate("OFF.get('p').check_version"), 'v2')
 
     def background(self, switch=False, key=False):
-        self.a.evaluate("OFF.put('p',pack('v0'));study('p')")
+        self.assertTrue(self.a.evaluate("OFF.put('p',pack('v0'))"))
+        self.a.evaluate("study('p')")
+        if switch:
+            # Establish the old copy in both renderers before B clears it.
+            self.b.wait_for_function("snapGet()?.owner==='u7' && OFF.get('p')?.check_version==='v0'", timeout=2500)
         if key:
             self.a.evaluate("refresh({...pack('v1'),answers:undefined})")
             self.assertEqual(self.a.evaluate("reads"), 1)
@@ -154,6 +158,14 @@ class OfflineTabs(unittest.TestCase):
 
     def test_switched_snapshot(self):
         self.background(switch=True)
+
+    def test_late_previous_cache_cannot_be_overwritten(self):
+        self.assertTrue(self.a.evaluate("OFF.put('p',pack('v0'))"))
+        self.b.wait_for_function("OFF.get('p')?.check_version==='v0'", timeout=2500)
+        before = self.b.evaluate("save(SNAP,null);S.user.id=8;snapHome();localStorage[OFF.key]")
+        self.assertIsNone(self.b.evaluate("OFF.get('p')"))
+        self.assertFalse(self.b.evaluate("OFF.put('r',pack('v2','r'))"))
+        self.assertEqual(self.b.evaluate("localStorage[OFF.key]"), before)
 
     def test_switch_clear_window(self):
         self.a.evaluate("begin()")

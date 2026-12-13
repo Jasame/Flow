@@ -24,7 +24,7 @@
         ? 'flow-next-steps-check:' + studyOwner + ':' + id : null;
       let raw = null, roundId = rid('check'), expired = false;
       const sameOwner = (strict = false) => {
-        if (studyOwner !== snapOwner()) return false;
+        if (studyOwner !== snapOwner() || (typeof snapInvalidated === 'function' && snapInvalidated())) return false;
         try {
           const snap = JSON.parse(localStorage.getItem('flow-snap'));
           return !snap || snap.owner === studyOwner;
@@ -120,9 +120,24 @@
         if (cur === 'end') end(); else show(cur);
       };
       if (STUDY_TABLET.addEventListener) STUDY_TABLET.addEventListener('change', relayout); else if (STUDY_TABLET.addListener) STUDY_TABLET.addListener(relayout);
-      const toQ = () => { if (aside()) return; const q = H().querySelector('.q'), st = document.querySelector('.steps'); if (!q) return;
+      const toQ = (score = null) => {
+        if (aside()) return;
+        const q = score || H().querySelector('.q'), st = document.querySelector('.steps');
+        if (!q) return;
         const cs = st ? getComputedStyle(st) : null, under = cs && cs.position === 'sticky' ? st.getBoundingClientRect().height + (parseFloat(cs.top) || 0) : 0;
-        window.scrollTo({ top: Math.max(0, window.scrollY + q.getBoundingClientRect().top - under - 8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+        window.scrollTo({ top: Math.max(0, window.scrollY + q.getBoundingClientRect().top - under - 8),
+          behavior: score || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      };
+      const toResult = () => {
+        end();
+        // Keep the usual page top unless the score would sit behind the bottom tabs.
+        if (!aside() && matchMedia('(max-height:440px)').matches) {
+          const score = pane.querySelector('.chk-score'), tabs = document.querySelector('.tabs');
+          const bottom = tabs && getComputedStyle(tabs).position === 'fixed' ? tabs.getBoundingClientRect().top : innerHeight;
+          if (score && window.scrollY + score.getBoundingClientRect().bottom > bottom) return toQ(score);
+        }
+        window.scrollTo(0, 0);
+      };
       // In the column the progress is the list of this text's questions: answered ones ticked or crossed, the one on
       // screen marked, a tap goes to that question (in place of the row of dots, which stays on a phone).
       const nav = k => `<nav class="chk-nav" aria-label="这篇的题">${m.questions.map((q, i) => { const g = got[i];
@@ -130,7 +145,7 @@
       const navOn = k => { const v = H().querySelector('.chk-nav'); if (!v) return;
         v.outerHTML = nav(k); H().querySelectorAll('.chk-nav [data-k]').forEach(b => b.onclick = () => { if (Number(b.dataset.k) !== cur) show(Number(b.dataset.k)); }); };
       const onward = () => { const b = H().querySelector('#chkGo'); if (!b) return;
-        b.onclick = () => { const next = m.questions.findIndex((q, i) => !got[i]); if (next < 0) { end(); window.scrollTo(0, 0); } else { show(next); toQ(); } }; };
+        b.onclick = () => { const next = m.questions.findIndex((q, i) => !got[i]); if (next < 0) toResult(); else { show(next); toQ(); } }; };
       const pending = new Map();
       const show = k => {
         const q = m.questions[k], g = got[k];
@@ -182,7 +197,12 @@
               (!current || current === m || sameReadingQuestions(m, current));
             const saved = await saveLearningAction(studyOwner, '/api/next/check', body, box.querySelector('.fb'), canGrade,
               slot ? enqueue => validateAnswer(k, enqueue) : null);
-            if (!saved || studyOwner !== snapOwner() || (slot && !sameOwner())) return;
+            if (studyOwner !== snapOwner()) return;
+            if (slot && !sameOwner()) {
+              box.querySelector('.fb').textContent = zhEn('账号已切换，请切回原账号后重新打开材料。', 'Account changed. Reopen the article after switching back.');
+              return;
+            }
+            if (!saved) return;
             const r = saved.local ? { correct: j === a.answer, answer: a.answer, evidence: a.evidence } : saved.reply;
             got[k] = { local: !!saved.local, pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence };
             remember();

@@ -550,6 +550,9 @@
     const d = WALK.s.data, items = (d.chapters || []).flatMap(c => c.items || []);
     const count = key => new Set(items.map(i => i[key]).filter(Boolean)).size;
     const packs = [...new Set((d.chapters || []).filter(c => c.kind === 'listen').flatMap(c => c.items || []).map(i => i.pack).filter(Boolean))];
+    const multiple = packs.length > 1;
+    const question = multiple ? zhEn(`这 ${packs.length} 篇精听材料整体听懂了多少？每篇都会记录同一选项。`,
+      `How much did you understand overall? Your choice applies to all ${packs.length} texts.`) : '刚才那篇，听懂了多少？';
     const sentences = kind => (d.chapters || []).filter(c => c.kind === kind).flatMap(c => c.items || []).filter(i => i.pack).length;
     const lines = sentences('listen'), own = sentences('own'), words = count('card');
     const why = { no_zh: '没有中文释义', no_audio: '没有声音' };
@@ -560,25 +563,57 @@
         <span class="small muted">记作听过，不算背过；背单词照常。</span>
       </div>
       ${WALK.s.personal && (WALK.s.personal.words || []).length ? walkWordsAsk(WALK.s.personal) : ''}
-      ${packs.length ? `<div class="card stack-s" id="wkAsk" aria-live="polite"><b>刚才那篇，听懂了多少？</b>
-        <div class="chips" role="group" aria-label="听懂了多少">${[[3, '几乎都懂'], [2, '大部分'], [1, '一半左右'], [0, '很少']].map(([k, l]) => `<button class="chip" type="button" data-und="${k}">${l}</button>`).join('')}</div></div>` : ''}
+      ${packs.length ? `<div class="card stack-s" id="wkAsk" aria-live="polite"><b>${esc(question)}</b>
+        <div class="chips" role="group" aria-label="听懂了多少">${[[3, '几乎都懂'], [2, '大部分'], [1, '一半左右'], [0, '很少']].map(([k, l]) => `<button class="chip" type="button" data-und="${k}">${l}</button>`).join('')}</div><span class="small" hidden></span></div>` : ''}
       ${(d.left_out || []).length ? `<div class="card stack-s" id="wkLeft"><b>这次没放进来的</b>${d.left_out.slice(0, 20).map(x => `<span class="small"><span lang="en" data-zh>${esc(x.text || '')}</span><span class="muted"> · ${why[x.why] || '暂时放不了'}</span></span>`).join('')}</div>` : ''}
       <a class="btn primary block" href="#/">回到今日</a>
       <p class="row wk-more"><button class="link" type="button" id="wkAgain">再听一遍</button><a class="link" href="#/walk/new">换一节</a></p>`;
     walkWordsBind(WALK.s.personal);
-    view.querySelectorAll('[data-und]').forEach(b => b.onclick = async () => {
-      const understood = Number(b.dataset.und), all = [...view.querySelectorAll('[data-und]')];
-      all.forEach(x => { x.disabled = true; x.setAttribute('aria-pressed', String(x === b)); });
-      let said = '记下了。';
-      for (const pack of packs) {
-        const body = { pack, understood };
-        try { const r = await api('/api/next/relisten', body); if (pack === packs[0]) said = `记下了：听懂了${r.label}。` + (r.known ? '这篇已经听熟了。' : `${r.next_days} 天后再听一次。`); }
-        catch (e) {
-          if (!e.network) { toast(e.message); all.forEach(x => { x.disabled = false; }); return; }
-          OUTBOX.push({ path: '/api/next/relisten', body }); said = '记下了，联网后同步。';
+    const owner = snapOwner(), box = view.querySelector('#wkAsk'), choices = view.querySelectorAll('[data-und]');
+    // A later pack can fail after the earlier ones have already been recorded.
+    let synced = 0, queued = 0;
+    const show = text => {
+      const status = box.querySelector('span.small');
+      status.textContent = text;
+      status.hidden = false;
+    };
+    const counts = () => {
+      const texts = n => n === 1 ? '1 text' : `${n} texts`;
+      return zhEn(`已同步 ${synced} 篇` + (queued ? `，待同步 ${queued} 篇。` : '。'),
+        `${texts(synced)} synced.` + (queued ? ` ${texts(queued)} pending sync.` : ''));
+    };
+    choices.forEach(b => b.onclick = async () => {
+      if (b.disabled || !box.isConnected) return;
+      const understood = Number(b.dataset.und);
+      choices.forEach(x => { x.disabled = true; x.setAttribute('aria-pressed', String(x === b)); });
+      if (synced + queued) show(counts());  // Clear the previous retry instruction while saving.
+      const changed = () => show(zhEn('账号已切换，请刷新后再作答。', 'Account changed. Refresh before answering again.'));
+      while (synced + queued < packs.length) {
+        const body = { pack: packs[synced + queued], understood };
+        try {
+          const saved = await saveLearningAction(owner, '/api/next/relisten', body, box);
+          if (!box.isConnected) return;
+          if (!saved || owner !== snapOwner() || OUTBOX.ownerChanged(owner)) return changed();
+          if (saved.local) queued++; else synced++;
+          if (multiple) show(counts());
+          else if (saved.local) show(zhEn('已存到本机，待同步。', 'Saved on this device. Pending sync.'));
+          else {
+            const r = saved.reply;
+            const schedule = r.known ? zhEn('这篇已经听熟了。', 'No further listening review is scheduled for this text.')
+              : zhEn(`${r.next_days} 天后再听一次。`);
+            show(zhEn(`已记录「${r.label}」。`, `Noted: ${zhEn(r.label)}. `) + schedule);
+          }
+        } catch (e) {
+          if (!box.isConnected) return;
+          if (owner !== snapOwner() || OUTBOX.ownerChanged(owner)) return changed();
+          toast(e.message);
+          const done = synced + queued, remaining = packs.length - done;
+          if (done) show(counts() + zhEn(`再点原选项重试剩下 ${remaining} 篇。`,
+            ` Tap the same choice to retry the remaining ${remaining === 1 ? 'text' : remaining + ' texts'}.`));
+          choices.forEach(x => { x.disabled = done > 0 && x !== b; });
+          return;
         }
       }
-      const box = view.querySelector('#wkAsk'); if (box) box.insertAdjacentHTML('beforeend', `<span class="small">${esc(zhEn(said))}</span>`);
     });
     view.querySelector('#wkAgain').onclick = () => { WALK.s.done = false; WALK.s.t = 0; walkPlayerPage(); WALK.seek(0); WALK.play(); };
   }
