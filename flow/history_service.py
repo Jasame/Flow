@@ -11,6 +11,7 @@ kept (teaching_corrections, kind 'feedback'), the sentences 周报 kept from it 
 the learner says so, the mistake cards it made. The scores (next_skill_events) stay: they hold no content, and 进步,
 周报 and the radar read them. Every read and delete is for the signed-in learner's own rows only."""
 import datetime
+import hashlib
 import json
 import math
 import re
@@ -897,7 +898,7 @@ def _note_redo(c, uid, job, i, how, ok):
 
 
 def redo(c, uid, data):
-    """POST /api/next/history/redo {id, i, how: 'write'|'say', ok: true|false|null}: one try at a correction, written
+    """POST /api/next/history/redo {id, i, how: 'write'|'say', ok: true|false|null, operation_id?}: one try at a correction, written
     again (compared on the device) or said again (heard by the learner: ok null). The latest try of each counts."""
     row, kind, items = _redo_items(c, uid, record_id(c, uid, str(data.get('id') or ''), str(data.get('rid') or '')))
     if not row:
@@ -906,8 +907,37 @@ def redo(c, uid, data):
     if (not isinstance(i, int) or isinstance(i, bool) or i not in {it['i'] for it in items} or how not in ('write', 'say')
             or not (ok is None or isinstance(ok, bool))):
         return {'error': _L(('这一处不能再练', 'This one cannot be done again'))}, 400
-    _note_redo(c, uid, row['id'], i, how, ok)
-    c.commit()
+    op = data.get('operation_id')
+    if 'operation_id' in data:
+        from vocab_service import _valid_review_id
+        if not _valid_review_id(op):
+            return {'error': _L(('保存标识不正确', 'Invalid operation ID'))}, 400
+    with c:
+        if op:
+            # Slash is outside the client ID alphabet. Only the parent job ID is needed for cleanup.
+            scope = [uid, row['id'], i, how, op]
+            key = 'redo/%d/' % row['id'] + hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+            fingerprint = hashlib.sha256(json.dumps([*scope, ok]).encode()).hexdigest()
+            if not c.in_transaction:
+                c.execute('BEGIN IMMEDIATE')
+            # A deletion (and possible rowid reuse) can race the initial correction lookup.
+            current = _job(c, uid, rid_of(row))
+            if not current or current['request_id'] != row['request_id']:
+                return {'error': _L(('没有这条记录', 'No such record'))}, 404
+            # Also runs during the 180-day prune with foreign keys disabled.
+            c.execute("""CREATE TRIGGER IF NOT EXISTS next_redo_clear_operations AFTER DELETE ON lab_jobs BEGIN
+                DELETE FROM next_review_operations WHERE user_id=OLD.user_id
+                AND operation_id BETWEEN 'redo/' || OLD.id || '/' AND 'redo/' || OLD.id || '/~';
+            END""")
+            prior = c.execute('SELECT fingerprint FROM next_review_operations WHERE user_id=? AND operation_id=?',
+                              (uid, key)).fetchone()
+            if prior:
+                if prior[0] != fingerprint:
+                    return {'error': _L(('保存标识已用于其他内容', 'Operation ID already used for different data'))}, 409
+                return {'ok': True}, 200
+            c.execute('INSERT INTO next_review_operations(user_id,operation_id,fingerprint) VALUES(?,?,?)',
+                      (uid, key, fingerprint))
+        _note_redo(c, uid, row['id'], i, how, ok)
     return {'ok': True}, 200
 
 
@@ -930,7 +960,7 @@ def resay(c, uid, data):
     if not audio_enabled():
         return {'error': _L(('AI 听录音暂未开启，可以先自己听对比', 'AI listening is off for now: compare it by ear'))}, 503
     from audio_validation import validate_audio
-    import chat_service, hashlib
+    import chat_service
     raw = validate_audio(data.get('audio'))
     target = it['text']
 
