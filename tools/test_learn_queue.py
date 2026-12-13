@@ -511,6 +511,9 @@ class LearningQueue(unittest.TestCase):
         for mode in ('native', 'missing', 'denied', 'mixed', *faults):
             for turn in range(5):
                 with self.subTest(mode=mode, turn=turn):
+                    # Each race is a new attempt. Both pages resume exactly the same round.
+                    first['round_id'] = f'check-{mode}-{turn}'
+                    initial = pages[0].evaluate("([s,r])=>JSON.stringify({...JSON.parse(s),round:r})", [initial,first['round_id']])
                     pages[0].evaluate("""([k,v]) => {
                       localStorage.removeItem(OUTBOX.key(owner)); localStorage.setItem(k,v);
                     }""", [key, initial])
@@ -561,12 +564,34 @@ class LearningQueue(unittest.TestCase):
                         p.wait_for_function('OUTBOX.list().length===1')
                         self.assertEqual(p.evaluate('OUTBOX.list().map(x=>x.body)'),
                                          [dict(first, index=1, choice=winner)])
-        self.assertEqual(pages[0].evaluate("""() => new Promise((resolve,reject)=>{
+        stamps = pages[0].evaluate("""() => new Promise((resolve,reject)=>{
           const req=indexedDB.open('flow-reading-queue');
-          req.onsuccess=()=>{const db=req.result, count=db.transaction('mutex').objectStore('mutex').count();
-            count.onsuccess=()=>resolve(count.result); db.close()};
+          req.onsuccess=()=>{const db=req.result, read=db.transaction('mutex').objectStore('mutex').getAll();
+            read.onsuccess=()=>resolve(read.result); db.close()};
           req.onerror=reject;
-        })"""), 0)
+        })""")
+        self.assertEqual(len(stamps), 1)
+        self.assertEqual(len(stamps[0]), 32)
+        for stamp in stamps[0]:
+            self.assertRegex(stamp, r'^[0-9a-f]{64}$')
+
+    def test_stale_renderer_cannot_confirm_an_already_queued_answer(self):
+        first = self.interrupted()
+        a, b = (self.reading_page(offline=True) for _ in range(2))
+        # Freeze only B's view of progress and queue until after its submit.
+        b.evaluate("""() => {
+          const get = Storage.prototype.getItem, keys = [OUTBOX.key(owner),'flow-next-steps-check:u7:pack'];
+          const old = new Map(keys.map(k=>[k,localStorage.getItem(k)]));
+          Storage.prototype.getItem=function(k){ return old.has(k) ? old.get(k) : get.call(this,k); };
+          window.restore=()=>Storage.prototype.getItem=get;
+        }""")
+        a.click('[data-o="0"]')
+        a.wait_for_selector('#chkGo')
+        b.click('[data-o="1"]')
+        b.wait_for_function("document.querySelector('.fb').textContent.includes('Reopen')")
+        b.evaluate("restore();void 0")
+        self.assertEqual(b.evaluate('marked'), 0)
+        self.assertEqual(a.evaluate('OUTBOX.list().map(x=>x.body)'), [dict(first,index=1,choice=0)])
 
     def delay_queue_open(self, p):
         p.evaluate("""() => {

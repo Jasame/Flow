@@ -188,7 +188,7 @@
               if (OUTBOX.push({ path, body }, owner)) return { local: true };
               return null;
             };
-            const queued = validate ? await queueReadingAnswer(owner, enqueue) : enqueue();
+            const queued = validate ? await queueReadingAnswer(owner, body, enqueue) : enqueue();
             if (queued || owner !== snapOwner()) return queued;
           } else if (!retry || !(e.status >= 500)) throw e;
           if (!retry) {
@@ -227,17 +227,33 @@
   }
 
   // Every tab must use the same IDB transaction, even if Web Locks are available.
-  // The store stays empty. Only OUTBOX.push persists the action, after validation.
-  function queueReadingAnswer(owner, enqueue) {
+  // Browser processes can see a previous localStorage value even after the IDB lock
+  // changes hands. Keep only bounded, opaque fingerprints, never answers or text.
+  async function queueReadingAnswer(owner, body, enqueue) {
+    let stamp;
+    try {
+      const key = JSON.stringify([owner, body.pack, body.check_version, body.round_id, body.index]);
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+      stamp = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
+    } catch (err) { return null; }
     return new Promise((resolve, reject) => {
       let settled = false;
       const timer = setTimeout(() => finish(false), 2000);
-      function finish(allowed) {
+      function finish(store, recent) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        try { resolve(allowed && owner === snapOwner() ? enqueue() : null); }
-        catch (err) { reject(err); }
+        if (!store || owner !== snapOwner()) return resolve(null);
+        try {
+          if (recent.includes(stamp)) {
+            throw Object.assign(new Error(zhEn('作答进度已变化，请重新打开材料后继续。',
+              'Progress changed. Reopen the article to continue.')), { readingConflict: true });
+          }
+          // The same exclusive transaction publishes a stamp only on a verified write.
+          const saved = enqueue();
+          if (saved) store.put([stamp, ...recent.slice(0, 31)], 0);
+          resolve(saved);
+        } catch (err) { reject(err); }
       }
       try {
         const open = indexedDB.open('flow-reading-queue', 1);
@@ -250,7 +266,9 @@
             const tx = db.transaction('mutex', 'readwrite');
             tx.onabort = () => finish(false);
             // Revalidate and enqueue synchronously while this transaction is exclusive.
-            tx.objectStore('mutex').get(0).onsuccess = () => finish(true);
+            const store = tx.objectStore('mutex');
+            const read = store.get(0);
+            read.onsuccess = () => finish(store, read.result || []);
           } catch (err) { finish(false); }
           finally { db.close(); }
         };
