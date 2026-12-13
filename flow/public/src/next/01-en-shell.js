@@ -173,7 +173,7 @@
     // 07-accent.js
     '松绿': 'Green', '靛蓝': 'Indigo',
     // 08-drafts.js
-    '已恢复上次没写完的内容': 'Brought back what you were writing last time', '已清空': 'Cleared',
+    '已恢复上次没写完的内容': 'Draft restored', '已清空': 'Cleared',
     // 08-tour.js: the first-day tour
     '第 {n} 步，共 {n} 步': 'Step {1} of {2}', '第 {n} 步，共 {n} 步：{x}。{x}': 'Step {1} of {2}: {3}. {4}',
     '今天的计划': "Today's plan",

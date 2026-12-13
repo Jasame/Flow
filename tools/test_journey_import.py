@@ -228,6 +228,42 @@ class Journey(unittest.TestCase):
         expect(self.page.locator('#impF textarea')).to_have_value('')
         self.assertEqual(self.errors, [])
 
+    def test_restored_article_safe_area(self):
+        p = self.page
+        p.route('https://flow.invalid/', lambda r: r.fulfill(
+            content_type='text/html', body=HTML.replace('__ENGLISH_UI__', 'on')))
+        p.route('**/api/account/ai', lambda route: route.fulfill(json={
+            'voice': dict(enabled=True, remaining=8000, import_remaining=8000)}))
+        p.add_init_script("""localStorage.setItem('flow-lang', '"en"');
+          localStorage.setItem('flow-next-text', JSON.stringify({look:'big'}));
+          localStorage.setItem('flow-next-draft-box-u7:import', JSON.stringify({
+            who:'u7', at:Date.now(), v:'A sentence. '.repeat(100)}));""")
+        for w, h, top, bottom, side in [(375, 812, 44, 34, 0), (390, 844, 47, 34, 0),
+                                        (844, 390, 0, 21, 47), (568, 320, 0, 0, 0)]:
+            with self.subTest(size=(w, h)):
+                p.set_viewport_size(dict(width=w, height=h))
+                self.open('import')
+                p.add_style_tag(content=f':root{{--sat:{top}px;--sab:{bottom}px;--sal:{side}px;--sar:{side}px}}')
+                expect(p.locator('html')).to_have_attribute('data-look', 'big')
+                expect(p.locator('#impBalance b')).to_contain_text('8000')
+                btn = p.locator('#impF .draft-note button')
+                field = p.locator('#impF textarea')
+                for label, text in [('Clear', ''), ('Undo', 'A sentence. ' * 100)]:
+                    expect(btn).to_have_text(label)
+                    x, y, gap = btn.evaluate("""el=>{
+                      const r=el.getBoundingClientRect(), tabs=document.querySelector('nav.tabs').getBoundingClientRect();
+                      return [r.x+r.width/2, r.y+r.height/2, tabs.top-(r.y+r.height/2+22)];
+                    }""")
+                    self.assertGreaterEqual(gap, 0)
+                    p.touchscreen.tap(x, y + 21)
+                    expect(field).to_have_value(text)
+                if h > w:
+                    gap = p.locator('#impF [type=submit]').evaluate("""el=>
+                      document.querySelector('nav.tabs').getBoundingClientRect().top-el.getBoundingClientRect().bottom""")
+                    self.assertGreaterEqual(gap, 0)
+                self.assertEqual(p.evaluate('scrollY'), 0)
+                self.assertEqual(self.errors, [])
+
     def test_restored_article_with_landscape_keyboard(self):
         p = self.page
         p.set_viewport_size(dict(width=390, height=844))

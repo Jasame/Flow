@@ -11,7 +11,7 @@
       const left = t.import_remaining;
       const status = voiceUsageStatus(a);
       const balance = zhEn('导入朗读还剩 ' + left + ' 字符', 'AI voice for imports: ' + left + (left === 1 ? ' character left' : ' characters left'));
-      const reset = zhEn('计入个人总量，每天北京时间 00:00 重置', 'Counts toward your personal total. Resets at midnight Beijing time.');
+      const reset = zhEn('计入个人总量，每天北京时间 00:00 重置', 'Part of your daily total. Resets at 00:00 Beijing time.');
       info.innerHTML = `<b>${esc(balance)}</b><span class="tiny muted">${reset}</span>` +
         (status ? `<span>${esc(status)}${zhEn('。联网可保存文章。', '. You can save articles when online.')}</span>` : '');
       details.textContent = zhEn('查看用量', 'View usage');

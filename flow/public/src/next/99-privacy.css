@@ -74,5 +74,11 @@
 /* Leave space for the restored-draft note and Save above the phone tabs. */
 @media(max-width:600px){
   #impF{gap:10px;margin-top:16px}
-  #impF textarea{max-height:clamp(128px,calc(38vh - 152px),224px)}
+  #impF textarea{max-height:clamp(128px,calc((100vh - var(--sat) - var(--sab)) * .38 - 152px),224px)}
+}
+/* On short screens keep the entire Clear / Undo target above the fixed tabs. */
+@media(max-height:480px) and (orientation:landscape){
+  #impF{gap:10px;margin-top:8px;padding-block:8px}
+  #impF .draft-note{margin-top:0}
+  #impF .imp-usage{border-bottom:0;padding-bottom:0}
 }
