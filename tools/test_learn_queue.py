@@ -304,6 +304,37 @@ class LearningQueue(unittest.TestCase):
         p.click('[data-o="1"]')
         self.assertNotEqual(p.evaluate('calls[1].body.round_id'), first['round_id'])
 
+    def test_short_reading_review_keeps_feedback_below_text(self):
+        self.interrupted()
+        p = self.reading_page()
+        p.add_style_tag(content='\n'.join(css.read_text() for css in sorted(SRC.glob('*.css'))))
+        p.evaluate("""() => {
+          document.documentElement.lang = 'en';
+          document.documentElement.dataset.look = 'big';
+          m.questions.forEach(q => {
+            q.prompt = 'Which place was open for readers who needed a quiet place to study on Saturday morning?';
+            q.options = ['The park near the station was closed while the benches were being repaired.',
+                         'The library was open to students who wanted to borrow books for the weekend.'];
+          });
+          layout();
+        }""")
+        p.click('[data-o="0"]')
+        p.click('#chkGo')
+        for k in (0, 1):
+            p.click(f'.chk-it[data-k="{k}"]')
+            p.set_viewport_size(dict(width=320, height=568))
+            self.assertEqual(p.locator('.chk-res').evaluate('e => getComputedStyle(e).position'), 'sticky')
+            for w, h in [(568, 320), (320, 320), (480, 220)]:
+                p.set_viewport_size(dict(width=w, height=h))
+                self.assertTrue(p.evaluate("""() => {
+                  window.scrollTo(0, 0);
+                  const top = document.querySelector('.chk-res').getBoundingClientRect().top;
+                  return [...document.querySelectorAll('.prompt, .chk-o:not(.gone) .ans')]
+                    .every(el => el.getBoundingClientRect().bottom <= top);
+                }"""), (k, w, h))
+            p.click('#chkGo')
+        self.assertEqual(p.evaluate('calls.map(x=>x.body.index)'), [1])
+
     def test_reading_resume_is_scoped(self):
         self.interrupted()
         for owner,version in [('u8','v1'),('guest','v1'),('u7','v2'),('u7',None),('u7','  ')]:
