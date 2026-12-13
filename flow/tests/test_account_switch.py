@@ -89,7 +89,8 @@ class AccountSwitch(unittest.TestCase):
         d = Device(self)
         self.assertEqual(d.login('lin')[0], 200)
         self.assertNotIn('flow_more', d.jar)
-        self.assertEqual(d.login('wang', add=True)[0], 200)  # the student stays on this device
+        st, body = d.login('wang', add=True)  # the student stays on this device
+        self.assertEqual((st, body.get('user_id')), (200, self.ids['wang']))
         self.assertEqual(d.names(), [('wang', True), ('lin', False)])
         st, body = d.call('/api/account/list')
         self.assertTrue(body['items'][0]['teacher']); self.assertNotIn('email', json.dumps(body))
@@ -112,6 +113,7 @@ class AccountSwitch(unittest.TestCase):
         d.login('lin'); d.login('wang', add=True); d.login('zhao', add=True)
         st, body = d.login('qian', add=True)
         self.assertEqual((st, body['code']), (409, 'switch_full'))
+        self.assertNotIn('user_id', body)
         self.assertEqual(d.names()[0], ('zhao', True))
         with app.db() as c:
             n = c.execute('SELECT COUNT(*) FROM users').fetchone()[0]
