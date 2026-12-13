@@ -316,6 +316,29 @@ def failures(browser):
     p.close()
 
 
+def recording_boundaries(browser):
+    for change in ('hidden', 'pagehide', 'switched'):
+        p, stop = shadow(browser)
+        if change == 'hidden':
+            p.evaluate(VISIBILITY, False)
+            p.evaluate(VISIBILITY, True)
+        elif change == 'pagehide':
+            p.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        else:
+            p.evaluate('switchListener()')
+        p.wait_for_function('openedTracks === closedTracks', timeout=1200)
+        assert stop.get_attribute('aria-pressed') == 'false'
+        p.close()
+    p = armed(browser)
+    p.evaluate(VISIBILITY, False)
+    p.wait_for_function('closedTracks === 2', timeout=1200)
+    p.evaluate(VISIBILITY, True)
+    p.wait_for_function('track.currentTime > 4.1', timeout=7000)
+    assert p.evaluate('openedTracks === 2 && closedTracks === 2')
+    p.close()
+    print('hidden, resumed, pagehide and switched manual recording OK')
+
+
 def follow_settings(p):
     p.click('.mp-expand')
     p.click('.mini-player .speed-set')
@@ -338,6 +361,14 @@ def consent(browser):
     p.click('#psFollow')
     p.evaluate('allow()')
     p.wait_for_function('closedTracks === 1')
+    assert p.get_attribute('#psRec', 'aria-pressed') == 'false'
+    p.evaluate("window.allow = null")
+    p.click('#psRec')
+    p.wait_for_function("!!window.allow")
+    p.evaluate(VISIBILITY, False)
+    p.evaluate(VISIBILITY, True)
+    p.evaluate('allow()')
+    p.wait_for_function('closedTracks === 2')
     assert p.get_attribute('#psRec', 'aria-pressed') == 'false'
     p.evaluate("window.fail = ''")
     p.click('#psRec')
@@ -401,7 +432,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         silent(pw)
         browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-        for scenario in (immediate_scroll, quiet_period, turns, leave, failures, consent, modes, playback, browsing):
+        for scenario in (immediate_scroll, quiet_period, turns, leave, failures, consent, modes, recording_boundaries, playback, browsing):
             scenario(browser)
             assert not errors, errors
         browser.close()

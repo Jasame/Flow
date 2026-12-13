@@ -86,6 +86,25 @@
         : `<span class="small">听完一遍，点这里答题。</span>
           <div class="row"><button class="btn small" type="button" id="bfGo">听完了，答题</button><button class="link tiny" type="button" id="bfSkip">先看原文</button></div>`}</div>`;
     }
+    // Ordinary listening can continue in the background. A microphone request cannot:
+    // revoke it even if permission is still pending when the page goes into the background.
+    function guardStudyMic(button, cancel) {
+      function check() {
+        if (document.hidden || !button.isConnected || snapOwner() !== studyOwner) revoke();
+      }
+      function revoke() { release(); cancel(); }
+      function release() {
+        clearInterval(timer);
+        document.removeEventListener('visibilitychange', check);
+        window.removeEventListener('pagehide', revoke);
+        window.removeEventListener('hashchange', revoke);
+      }
+      const timer = setInterval(check, 200);  // also covers a session expiring without navigation
+      document.addEventListener('visibilitychange', check);
+      window.addEventListener('pagehide', revoke);
+      window.addEventListener('hashchange', revoke);
+      return release;
+    }
     async function listen() {
       MINI.undock();  // 精听 docks it again below; 跟读 and 听写 have their own buttons
       const again = parts()[3] === 'again' && !!S.user;
@@ -126,8 +145,8 @@
       const hint = `点句子空白处从那句读，👁 只听不看${TOUCH ? '' : '；空格键播放 / 暂停'}。`;  // one line on SE (F1)
       // Only an explicit tap in this listening view enables recording. A late permission response
       // cannot re-enable it after changing users, closing follow mode or starting a new request.
-      let recOwner = null, recAttempt = 0;
-      const canRecord = () => recOwner !== null && recOwner === snapOwner() && LOOP.gap === -1 && lf.isConnected;
+      let recOwner = null, recAttempt = 0, unguard = null;
+      const canRecord = () => !document.hidden && recOwner === studyOwner && studyOwner === snapOwner() && LOOP.gap === -1 && lf.isConnected;
       pane.innerHTML = `${again ? relistenHTML() : ''}${modeTabs()}${prereadHTML()}
         <div class="listen-body">
         <div class="row follow-row${LOOP.gap === -1 ? ' active-follow' : ''}"><button class="chip small${LOOP.gap === -1 ? ' on' : ''}" type="button" id="lsFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>${LOOP.gap === -1 ? '关闭跟读模式' : '跟读模式'}</span></button><span class="tiny muted" id="lsFollowSay">${followSay()}</span></div>
@@ -190,6 +209,7 @@
       }
       function disableRecording() {
         recAttempt++; recOwner = null;
+        if (unguard) { unguard(); unguard = null; }
         stopFollowRecorder();
       }
       // 跟读模式 / 留时间跟说: the sentence's own length times LOOP.fx (1.5 unless changed), at least 1.5 s
@@ -219,8 +239,8 @@
           mr.onerror = () => {
             if (closed) return;
             chunks.length = 0;
-            if (current()) { recOwner = null; followBar(); toast(zhEn('录音中断，请重试。', 'Recording interrupted. Please try again.')); }
             mr.onstop();
+            if (current()) { disableRecording(); followBar(); toast(zhEn('录音中断，请重试。', 'Recording interrupted. Please try again.')); }
           };
           mr.onstop = () => {
             if (closed) return;
@@ -358,14 +378,16 @@
       // 录下来回放 on: the microphone is asked for here, inside the tap, not in the middle of the text
       function recSwitch(done) {
         if (canRecord()) { disableRecording(); done(); return; }
-        const attempt = ++recAttempt, owner = snapOwner();
-        const current = () => attempt === recAttempt && owner === snapOwner() && LOOP.gap === -1 && lf.isConnected;
+        if (unguard) disableRecording();
+        const attempt = ++recAttempt;
+        const current = () => attempt === recAttempt && !document.hidden && studyOwner === snapOwner() && LOOP.gap === -1 && lf.isConnected;
         const turnOn = async () => {
           if (!current()) return;
+          unguard = guardStudyMic(lf, () => { disableRecording(); if (lf.isConnected) done(); });
           const r = LONG.of(PKEY); if (r) r.hold = true;  // the microphone asked for is not "another sound" (in an app: LONG.other)
-          try { micClose(await micOpen()); } catch (e) { if (current()) toast(e.message); return; } finally { if (r) r.hold = false; }
+          try { micClose(await micOpen()); } catch (e) { if (current()) { disableRecording(); toast(e.message); } return; } finally { if (r) r.hold = false; }
           if (!current()) return;
-          recOwner = owner; done(); toast('每句放完先录下你读的，再放给你听；录音不保存');
+          recOwner = studyOwner; done(); toast('每句放完先录下你读的，再放给你听；录音不保存');
         };
         if (micReady(turnOn)) turnOn();
       }
@@ -655,18 +677,20 @@
       const orig = (i, then) => { if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
       async function record(i, btn) {
         if (REC.mr) { stopRecorder(REC.mr); return; }
-        if (!micReady(() => record(i, btn))) return;
+        if (document.hidden || studyOwner !== snapOwner() || !btn.isConnected || !micReady(() => record(i, btn))) return;
         stop();
         const attempt = REC.attempt, page = routeTurn, hash = location.hash;
-        const current = () => attempt === REC.attempt && page === routeTurn && hash === location.hash && btn.isConnected && studyOwner === snapOwner();
+        const current = () => attempt === REC.attempt && page === routeTurn && hash === location.hash && btn.isConnected && !document.hidden && studyOwner === snapOwner();
         let stream, mr, timer;
-        try { stream = await micOpen(); } catch (e) { if (current()) toast(e.message); return; }
-        if (!current() || !btn.closest('.line.sh.cur')) { micClose(stream); return; }
+        const release = guardStudyMic(btn, () => {
+          if (attempt === REC.attempt) { REC.attempt++; stopRecorder(mr); }
+        });
+        try { stream = await micOpen(); } catch (e) { release(); if (current()) toast(e.message); return; }
+        if (!current() || !btn.closest('.line.sh.cur')) { release(); micClose(stream); return; }
         const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
         try { mr = recorderFor(stream, type ? { mimeType: type } : undefined, 25); }
-        catch (e) { micClose(stream); toast('录音没能开始'); return; }
+        catch (e) { release(); micClose(stream); toast('录音没能开始'); return; }
         const chunks = [];
-        window.addEventListener('hashchange', stop, { once: true });
         REC.mr = mr;
         mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
         let closed = false;
@@ -679,7 +703,7 @@
         mr.onstop = () => {
           if (closed) return;
           closed = true;
-          window.removeEventListener('hashchange', stop);
+          release();
           micClose(stream); clearTimeout(timer);
           if (REC.mr !== mr) return;
           REC.mr = null; btn.classList.remove('on'); btn.setAttribute('aria-label', '录音'); btn.setAttribute('aria-pressed', 'false');
@@ -697,8 +721,12 @@
         const secs = nm ? (nm.sentences[i].e - nm.sentences[i].s) * 2.2 + 2 : 12;
         timer = setTimeout(() => stopRecorder(mr), Math.min(25, secs) * 1000);
       }
-      function compare(i) { stop(); orig(i, () => CLIP.mine(REC.url[i])); }
+      function compare(i) {
+        if (studyOwner !== snapOwner()) return;
+        stop(); orig(i, () => { if (studyOwner === snapOwner()) CLIP.mine(REC.url[i]); });
+      }
       async function aiCheck(i, btn) {
+        if (studyOwner !== snapOwner()) return;
         if (!S.user) return needLogin('登录后，AI 会听你的跟读，指出漏读、读错和需要连读的地方。');
         const blob = REC.blobs[i]; if (!blob) return;
         const stale = () => {
@@ -712,16 +740,16 @@
         try {
           const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
           const mime = /wav/.test(blob.type) ? 'audio/wav' : /mp4|m4a|aac/.test(blob.type) ? 'audio/mp4' : /ogg/.test(blob.type) ? 'audio/ogg' : 'audio/webm';  // wav: 语流's iOS app
-          if (!btn.isConnected || REC.blobs[i] !== blob) return;
+          if (studyOwner !== snapOwner() || !btn.isConnected || REC.blobs[i] !== blob) return;
           const out = row(i).querySelector('.sh-out');
           // 口语提速: the local accuracy (and the sounds it heard wrong) shows the moment it is made; the AI's words, fluency and tip follow
           const quick = d => { out.innerHTML = `<div class="card flat sh-res stack-s enter" data-ex-block><div class="small">发音准确度 <b>${d.total}</b>${d.bad && d.bad.length ? ' · 读得不准：' + [...new Set(d.bad.map(b => b.w))].slice(0, 4).map(w => `<b>${esc(w)}</b>`).join('、') : ''}</div><div class="tiny muted"><span class="spin"></span> 正在写建议…</div></div>`; };
           const body = { pack: id, i, shadow_version: version, audio: { mime_type: mime, data }, request_id: REC.requests[i] };
           if (variant) body.variant_level = variant.level;
           const x = (await requestStream('/api/next/shadow', body, (name, d) => {
-            if (btn.isConnected && REC.blobs[i] === blob && name === 'local' && d && typeof d.total === 'number' && !out.querySelector('.sh-heard')) quick(d);
+            if (studyOwner === snapOwner() && btn.isConnected && REC.blobs[i] === blob && name === 'local' && d && typeof d.total === 'number' && !out.querySelector('.sh-heard')) quick(d);
           })).result;
-          if (!btn.isConnected || REC.blobs[i] !== blob) return;
+          if (studyOwner !== snapOwner() || !btn.isConnected || REC.blobs[i] !== blob) return;
           const flu = { smooth: '流畅', ok: '基本流畅', choppy: '有点断断续续' }[x.fluency];
           out.innerHTML = `<div class="card flat sh-res stack-s enter" data-ex-block>${aiScoreNote('发音分和点评由 AI 估计，仅供参考')}${pronHTML(x)}${soundsHTML(x.sounds)}
             ${x.issues.length ? `<div class="stack-s"><b class="small">${x.sounds && x.sounds.length ? '其他要注意的' : '要注意的'}</b>${x.issues.map(it => `<div class="small"><b>${esc(it.word)}</b>：<span data-ex>${esc(it.note)}</span></div>`).join('')}</div>` : ''}
@@ -735,7 +763,7 @@
             const avg = pane.querySelector('#shAvg'); if (avg) avg.outerHTML = shAvgHTML(shScores);
           }
         } catch (e) {
-          if (!btn.isConnected || REC.blobs[i] !== blob) return;
+          if (studyOwner !== snapOwner() || !btn.isConnected || REC.blobs[i] !== blob) return;
           if (e.code === 'shadow_version' || e.message === '跟读版本已变化，请先回放录音，再刷新材料。') stale();
           else toast(e.message);
         }
