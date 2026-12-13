@@ -6,7 +6,7 @@
    Size it from the live registration form instead. */
 @supports (width:1cqi){
   .auth #authForm{container-type:inline-size}
-  .auth #authForm .agefs legend{width:100cqi}
+  .auth #authForm .agefs legend{width:100%;width:100cqi}
 }
 .agechip{display:inline-flex;align-items:center;cursor:pointer;min-height:40px}
 .agechip input{position:absolute;opacity:0;width:1px;height:1px}

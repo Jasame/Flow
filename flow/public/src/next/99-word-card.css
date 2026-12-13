@@ -191,7 +191,7 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
 /* In a shallow split the hidden bar already reserves the status inset on body.
    Keep the fade above the grades and the bottom safe area, even with two lines of IPA. */
 @media (max-width:639px) and (max-height:360px){
-  html.bar-off body.wreview main:has(.review.open-card>.review-term+.mean-a){
+  html.bar-off body.wreview main{
     padding-top:6px
   }
   html.bar-off body.wreview .review.open-card>.review-term+.mean-a~.ractions{
