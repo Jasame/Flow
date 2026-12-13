@@ -610,3 +610,24 @@ test('offline expiry invalidates only the matching saved reading round', async (
     assert.deepEqual(structuredClone(e.load(key)), Object.keys(change).length ? saved : { ...meta, expired: true });
   }
 });
+
+test('a committed answer takes precedence over a different queued choice without blocking later work', async () => {
+  for (const round of ['first', 'newer']) {
+    const e = fixture(), key = 'flow-next-steps-check:u1:a', calls = [];
+    e.save(key, { owner: 'u1', pack: 'a', version: 'v', round, marks: [false, null] });
+    e.q.push({ path: '/api/next/check', body: { pack: 'a', check_version: 'v', round_id: 'first', index: 0, choice: 1 } });
+    e.q.push({ path: '/api/next/relisten', body: { pack: 'a' } });
+    e.request = async url => {
+      if (url === '/api/session') return { j: { user: { id: 1, csrf: 'fixture', storage: 'ok', terms: 'ok' } } };
+      calls.push(url);
+      if (url === '/api/next/check') throw { status: 409, code: 'check_already_answered', firstCorrect: true };
+      return { j: {} };
+    };
+    assert.equal(await e.q.flush(), 1);
+    assert.equal(await e.q.flush(), 0);
+    assert.equal(e.q.list().length, 0);
+    assert.equal(e.load(key).marks[0], round === 'first');
+    assert.deepEqual(calls, ['/api/next/check', '/api/next/relisten']);
+    assert.match(e.notices[0], /首次提交/);
+  }
+});

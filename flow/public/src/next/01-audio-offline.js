@@ -1514,7 +1514,7 @@
             user.storage !== 'ok' || user.terms !== 'ok') return 0;
         S.csrf = user.csrf;
       }
-      let sent = 0, rejected = 0;
+      let sent = 0, rejected = 0, duplicates = 0;
       const expired = new Set();
       while (owner === snapOwner() && navigator.onLine !== false) {
         const it = this.list(owner)[0];
@@ -1541,8 +1541,21 @@
               save(key, { owner, pack, version, round, expired: true });
             }
             expired.add(pack);
+          } else if (it.path === '/api/next/check' && e.status === 409 &&
+                     e.code === 'check_already_answered' && it.body.round_id && it.body.check_version) {
+            // The server has a receipt for this exact question. Keep its first score and drain later work.
+            if (owner !== snapOwner()) break;
+            const { pack, check_version: version, round_id: round, index } = it.body;
+            const key = 'flow-next-steps-check:' + owner + ':' + pack, saved = load(key);
+            if (saved && saved.owner === owner && saved.pack === pack && saved.version === version &&
+                saved.round === round && Array.isArray(saved.marks) && typeof saved.marks[index] === 'boolean' &&
+                typeof e.firstCorrect === 'boolean') {
+              saved.marks[index] = e.firstCorrect;
+              save(key, saved);
+            }
+            duplicates++;
           } else {
-            // Never interpret another conflict (e.g. a different choice in this round) as expiry.
+            // Unknown conflicts must remain pending.
             if (![400, 404, 410, 413, 422].includes(e.status)) break;
             rejected++;
           }
@@ -1552,6 +1565,7 @@
       if (owner === snapOwner()) {
         if (sent) refreshHome().catch(() => {});
         if (expired.size) toast(zhEn('阅读题已更新，旧版作答未计分。请刷新材料后重新练习。', 'Reading questions changed. Old answers were not scored. Refresh the text and try again.'));
+        else if (duplicates) toast(zhEn('部分题目已在其他页面作答，以首次提交为准。', 'Already answered on another page. Your first submission counts.'));
         else if (rejected) toast(zhEn('有记录已失效，未能同步', 'Some records are no longer valid and could not sync.'));
         else if (sent) toast(`没网时做的 ${sent} 项已同步`);
       }

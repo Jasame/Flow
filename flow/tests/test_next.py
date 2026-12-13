@@ -173,7 +173,9 @@ class NextServiceTests(unittest.TestCase):
         self.assertEqual(scores(), 1)
         conflict, status = submit(choice=1)
         self.assertEqual(status, 409)
-        self.assertNotEqual(conflict.get('code'), 'check_version_expired')
+        self.assertEqual(conflict.get('code'), 'check_already_answered')
+        self.assertIs(conflict['first_correct'], submit()[0]['correct'])
+        self.assertEqual(scores(), 1)
         for index in (last, last + 1):  # an old question may have been removed entirely
             expired, status = submit(check_version='outdated', index=index)
             self.assertEqual((status, expired.get('code')), (409, 'check_version_expired'))
