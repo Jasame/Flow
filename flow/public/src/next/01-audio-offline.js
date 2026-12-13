@@ -1370,17 +1370,37 @@
         };
       });
     },
+    // A denied read is not an empty queue. Freeze snapshot writes until the
+    // original owner can be checked, including when the whole store was offline.
+    readLegacy() {
+      try {
+        const oldRaw = localStorage.getItem('flow-next-outbox');
+        const old = oldRaw == null ? null : JSON.parse(oldRaw);
+        if (old === null) return { old };
+        const pinnedRaw = localStorage.getItem('flow-next-outbox-owner');
+        const pinned = pinnedRaw == null ? null : JSON.parse(pinnedRaw);
+        if (Array.isArray(old) && (pinned === null || pinned === 'unknown' ||
+            (typeof pinned === 'string' && /^u[1-9][0-9]*$/.test(pinned)))) return { old, pinned };
+      } catch (e) { /* retry before changing accounts */ }
+      this.unpinned = true;
+      return null;
+    },
     async recover(snap) {
-      if (!snap && !load('flow-next-outbox-owner') && Array.isArray(load('flow-next-outbox'))) {
+      const legacy = this.readLegacy();
+      if (!legacy) return;
+      if (!snap && !legacy.pinned && legacy.old && !this.pendingOwner) {
+        // Retry a transient snapshot read before yielding to a possible account change.
+        const retrySnap = snapGet();
+        this.unpinned = true;
         try { this.pendingOwner = await this.fallbackOwner(); }
-        catch (err) { this.unpinned = true; return; }  // no replacement snapshot until we know the owner
-      }
-      this.migrate(snap);
+        catch (err) { this.unpinned = true; return; }
+        this.migrate(retrySnap);  // re-read after awaiting IndexedDB
+      } else this.migrate(snap, legacy);
     },
     async beforeAccountChange() {
       if (!this.unpinned) return;
       const retry = () => new Error(zhEn('待同步记录还没保存好，请释放本机空间后重试', 'Could not save pending records. Free up device storage and retry.'));
-      if (!this.pendingOwner) await this.recover(null);
+      if (!this.pendingOwner) await this.recover(snapGet());
       if (!this.unpinned) return;
       if (!this.pendingOwner) throw retry();
       this.migrate(null);
@@ -1389,22 +1409,55 @@
         catch (err) { throw retry(); }
       }
     },
-    // Never let a later sign-in adopt an earlier account's unmarked queue.
-    migrate(snap) {
-      const old = load('flow-next-outbox'), user = snap && snap.home && snap.home.session && snap.home.session.user;
-      if (!Array.isArray(old)) { this.unpinned = false; this.pendingOwner = null; return; }
-      const marker = 'flow-next-outbox-owner';
-      const owner = load(marker) || this.pendingOwner || (user && user.id && snap.owner === 'u' + user.id ? snap.owner : 'unknown');
-      if (owner === 'unknown' || !this.write(owner, old.concat(this.list(owner)))) {
-        save(marker, owner);
-        this.unpinned = load(marker) !== owner;
-        if (!this.unpinned && this.pendingOwner) this.fallbackOwner(null).catch(() => {});
-        this.pendingOwner = this.unpinned ? owner : null;
-        return;
+    // A browser may refuse removeItem but still allow a smaller replacement.
+    // Verify the actual key: load() also returns null on a read error.
+    retire(key, expected) {
+      try {
+        const before = localStorage.getItem(key);
+        if (before == null || before === 'null') return true;
+        if (JSON.stringify(JSON.parse(before)) !== JSON.stringify(expected)) return false;
+        save(key, null);
+        if (localStorage.getItem(key) === before) localStorage.setItem(key, 'null');
+        const raw = localStorage.getItem(key);
+        return raw == null || raw === 'null';
+      } catch (e) { return false; }
+    },
+    // Pin the owner before copying. Until the source is retired, the first
+    // copied entry identifies an interrupted migration, even across restarts.
+    migrate(snap, legacy = this.readLegacy()) {
+      if (!legacy) return;
+      const source = 'flow-next-outbox', marker = 'flow-next-outbox-owner';
+      const user = snap && snap.home && snap.home.session && snap.home.session.user;
+      const { old, pinned } = legacy;
+      if (!old) { this.unpinned = false; this.pendingOwner = null; return; }
+      const owner = pinned || this.pendingOwner || (user && user.id && snap.owner === 'u' + user.id ? snap.owner : 'unknown');
+      save(marker, owner);
+      this.unpinned = load(marker) !== owner;
+      if (!this.unpinned && this.pendingOwner) this.fallbackOwner(null).catch(() => {});
+      this.pendingOwner = this.unpinned ? owner : null;
+      if (this.unpinned || owner === 'unknown') return;
+      // A failed read must not look like an empty destination.
+      let current;
+      try { current = JSON.parse(localStorage.getItem(this.key(owner)) || 'null') || []; }
+      catch (e) { return; }
+      if (!Array.isArray(current)) return;
+      if (current[0] && current[0].legacyPending) {
+        // The source may have been rewritten by an old tab. Never discard a different batch.
+        const count = current[0].legacyPending;
+        delete current[0].legacyPending;
+        if (JSON.stringify(current.slice(0, count)) !== JSON.stringify(old)) return;
+      } else if (old.length) {
+        const batch = old.concat(current);
+        batch[0] = { ...batch[0], legacyPending: old.length };
+        if (!this.write(owner, batch)) return;
       }
-      save('flow-next-outbox', null); save(marker, null);
-      if (this.pendingOwner) this.fallbackOwner(null).catch(() => {});
-      this.pendingOwner = null; this.unpinned = false;
+      if (!this.retire(source, old)) return;
+      this.retire(marker, owner);
+      const queue = this.list(owner);
+      if (queue[0] && queue[0].legacyPending) {
+        delete queue[0].legacyPending;
+        this.write(owner, queue);
+      }
     },
     list(owner = snapOwner()) {
       const l = load(this.key(owner));
@@ -1412,7 +1465,10 @@
     },
     write(owner, l) {
       const key = this.key(owner);
+      // Do not erase a later addition when falling back from a refused deletion.
+      const before = !l.length && JSON.stringify(this.list(owner));
       save(key, l.length ? l : null);
+      if (before && before !== '[]' && JSON.stringify(this.list(owner)) === before) save(key, []);
       const ok = JSON.stringify(this.list(owner)) === JSON.stringify(l);
       if (!ok) toast(zhEn('未能保存同步记录，请检查本机存储空间', 'Could not save sync records. Check device storage.'));
       return ok;
@@ -1455,6 +1511,13 @@
       while (owner === snapOwner() && navigator.onLine !== false) {
         const it = this.list(owner)[0];
         if (!it) break;
+        if (it.legacyPending) {
+          // A crash after copying must not turn a read failure into permission to send.
+          try {
+            const raw = localStorage.getItem('flow-next-outbox');
+            if (raw != null && raw !== 'null') break;
+          } catch (e) { break; }
+        }
         try {
           await api(it.path, it.body);
           // Older clients queued a redundant step notice even for expired quizzes.

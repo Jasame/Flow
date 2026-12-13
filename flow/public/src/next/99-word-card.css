@@ -187,3 +187,15 @@ body.reviewing .review .wpic{width:min(100%,220px,30vh)}
     width:min(100%,clamp(132px,calc(100dvh - 148px),164px))
   }
 }
+
+/* In a shallow split the hidden bar already reserves the status inset on body.
+   Keep the fade above the grades and the bottom safe area, even with two lines of IPA. */
+@media (max-width:639px) and (max-height:360px){
+  html.bar-off body.wreview main{
+    padding-top:6px
+  }
+  html.bar-off body.wreview .review.open-card>.review-term+.mean-a~.ractions{
+    padding-top:6px;background:linear-gradient(transparent,var(--bg) 6px);
+    bottom:calc(5px + var(--sab));box-shadow:0 calc(5px + var(--sab)) 0 var(--bg)
+  }
+}

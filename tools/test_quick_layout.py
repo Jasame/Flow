@@ -79,6 +79,18 @@ def check(browser, lang, w, h, look):
     assert p.evaluate("document.activeElement.id === 'username'")
     p.tap('[data-tab="reg"]')
     p.wait_for_selector('#suggestName')
+    # Exercise the legend after shrinking from a wider split, then restore the link checks.
+    sizes = [(507, 760), (320, 740), (674, 720), (480, 280), (320, 320)] if w == 320 else []
+    for width, height in sizes + [(w, h)]:
+        if sizes:
+            p.set_viewport_size(dict(width=width, height=height))
+            p.wait_for_function('([w, h]) => innerWidth === w && innerHeight === h', arg=[width, height])
+        assert p.locator('#authForm .agefs legend .hint').evaluate('''hint => {
+            const sheet = document.querySelector('#sheetCard');
+            const box = sheet.getBoundingClientRect(), r = hint.getBoundingClientRect();
+            return r.width > 0 && r.left >= box.left - 1 && r.right <= box.right + 1 &&
+              sheet.scrollWidth <= sheet.clientWidth + 1;
+        }'''), (lang, look, width, height)
     links = p.locator('.auth .doc-link')
     assert links.count() == 2
     for link in links.all():

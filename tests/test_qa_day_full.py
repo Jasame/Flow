@@ -19,6 +19,21 @@ class DayFullTests(unittest.TestCase):
         stdout.start()
         self.addCleanup(stdout.stop)
 
+    def test_shadow_fixture_targets_the_open_original_even_with_a_rewrite(self):
+        cl = qa.Client('b1')
+        meta = {'goals': [{'id': 'work'}], 'themes': []}
+        article = {'id': qa.PID, 'sentences': ['Test.'], 'shadow_version': 'original-42',
+                   'variant': {'level': 'B1', 'shadow_version': 'rewrite-5'}}
+        class ReachedScoring(Exception):
+            pass
+        with patch.object(cl, 'get', side_effect=[(200, meta), (200, article)]), \
+             patch.object(cl, 'post', return_value=(200, {})), patch.object(qa, 'spoken', return_value=True), \
+             patch.object(qa, 'audio', return_value='clip'), patch.object(cl, 'ai', side_effect=ReachedScoring) as send:
+            with self.assertRaises(ReachedScoring):
+                qa.persona_b1(cl)
+        send.assert_called_once_with('/api/next/shadow', {'pack': qa.PID, 'i': 0, 'audio': 'clip',
+                                                         'shadow_version': 'original-42'}, 'sh')
+
     def test_loading_the_module_makes_no_request(self):
         on_import.assert_not_called()
 

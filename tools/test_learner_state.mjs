@@ -31,6 +31,22 @@ function fixture() {
 }
 const entry = () => ({ path: '/api/next/review', body: { id: 1, rating: 'good', operation_id: 'stable' } });
 
+test('account deletion keeps the old owner pin when removal fails', () => {
+  const e = fixture();
+  e.save('flow-next-outbox-owner', 'u1');
+  e.save('flow-next-outbox', [entry()]);
+  const remove = e.localStorage.removeItem;
+  e.localStorage.removeItem = function (key) {
+    if (key === 'flow-next-outbox') throw new Error('storage unavailable');
+    remove.call(this, key);
+  };
+  e.forgetAccountHere();
+  assert.equal(e.load('flow-next-outbox-owner'), 'u1');
+  e.S.user = { id: 2 };
+  e.q.migrate({ owner: 'u2', home: { session: { user: e.S.user } } });
+  assert.equal(e.q.list('u2').length, 0);
+});
+
 test('retryable errors keep the original body and never count as sent', async () => {
   for (const status of [401, 403, 408, 409, 429, 500, 502, 503, undefined]) {
     const e = fixture();
@@ -243,6 +259,160 @@ test('full storage during migration cannot reassign an old queue on next launch'
   assert.equal(e.q.list('u1').length, 1);
 });
 
+test('first legacy read failure preserves the original account through switch and restart', async () => {
+  for (const fault of ['once', 'source', 'marker', 'all', 'malformed']) {
+    const a = fixture(), storage = a.localStorage, calls = [];
+    const source = 'flow-next-outbox', old = { path: '/api/next/relisten', body: { pack: 'article-A', understood: 1 } };
+    const home = (e, id) => {
+      e.S.user = { id }; e.S.csrf = 'fixture'; e.S.home = { session: { user: e.S.user } }; e.snapHome();
+    };
+    const wire = e => {
+      e.localStorage = storage;
+      e.request = async (path, body) => {
+        if (path === old.path) calls.push(e.S.user.id);
+        else assert.equal(path, '/api/account/switch');
+        return { j: {} };
+      };
+    };
+    wire(a); home(a, 1); a.save(source, [old]);
+    const read = storage.getItem;
+    let denied = true;
+    storage.getItem = function (k) {
+      if (denied && (fault === 'all' || k === (fault === 'marker' ? source + '-owner' : source))) {
+        if (fault === 'malformed') return '[';
+        if (fault === 'once') denied = false;
+        throw Error('read denied');
+      }
+      return read.call(this, k);
+    };
+    await a.q.recover(a.snapGet());
+    a.refreshHome = async () => home(a, 2); a.location = { hash: '#/' }; a.switchedBar = () => {};
+    vm.runInContext(part('81-switch', 'async function switchTo', 'function forgetSheet'), a);
+    if (fault === 'all') denied = false;
+    await a.switchTo({ id: 2, username: 'b' }, {});
+    if (denied) {
+      assert.equal(a.S.user.id, 1, fault);
+      assert.equal(a.snapGet().owner, 'u1');
+      denied = false;
+      await a.switchTo({ id: 2, username: 'b' }, {});
+    }
+    assert.equal(a.S.user.id, 2);
+    for (const id of [2, 2, 1]) {
+      const next = fixture(); wire(next); next.S.user = { id };
+      await next.q.recover(next.snapGet()); await next.q.flush();
+    }
+    assert.deepEqual(calls, [1], fault);
+  }
+});
+
+test('unknown legacy work stays isolated when its first read fails without a snapshot', async () => {
+  const e = fixture(), read = e.localStorage.getItem;
+  e.save('flow-next-outbox', [entry()]);
+  e.q.fallbackOwner = async () => undefined;
+  e.localStorage.getItem = function (k) {
+    if (k === 'flow-next-outbox') { this.getItem = read; throw Error('denied'); }
+    return read.call(this, k);
+  };
+  await e.q.recover(null);
+  e.S.home = { session: { user: e.S.user } }; e.snapHome();
+  await e.q.beforeAccountChange();
+  assert.equal(e.load('flow-next-outbox-owner'), 'unknown');
+  assert.equal(e.q.list().length, 0);
+  assert.equal(e.load('flow-next-outbox').length, 1);
+});
+
+test('legacy removal failures never replay a migrated action after restart or account switch', async () => {
+  for (const failure of ['once', 'twice', 'always', 'silent']) {
+    const first = fixture(), storage = first.localStorage, sent = [];
+    const old = { path: '/api/next/relisten', body: { pack: 'article', understood: 1 } };
+    first.save('flow-next-outbox', [old]);
+    first.save('unrelated', 'keep');
+    first.q.push(entry(), 'u2');
+    const remove = storage.removeItem;
+    let left = failure === 'once' ? 1 : failure === 'twice' ? 2 : Infinity;
+    storage.removeItem = function (key) {
+      if (key === 'flow-next-outbox' && left-- > 0) {
+        if (failure === 'silent') return;
+        throw Error('refused');
+      }
+      remove.call(this, key);
+    };
+    const open = async id => {
+      const e = fixture();
+      e.localStorage = storage;
+      e.S.user = { id }; e.S.home = { session: { user: e.S.user } };
+      e.request = async (path, body) => { sent.push([id, path, structuredClone(body)]); return { j: {} }; };
+      await e.q.recover(e.snapGet());
+      await e.q.flush();
+      return e;
+    };
+    first.S.home = { session: { user: first.S.user } };
+    first.snapHome();
+    const a = await open(1);
+    await a.q.beforeAccountChange(); a.snapClear();
+    a.S.user = { id: 2 }; a.S.home = { session: { user: a.S.user } }; a.snapHome();
+    await open(2); await open(2); await open(1);
+    assert.deepEqual(sent, [[1, old.path, old.body], [2, entry().path, entry().body]], failure);
+    assert.equal(first.load('unrelated'), 'keep');
+  }
+});
+
+test('a read-only legacy source blocks only its copied batch until retirement is verified', async () => {
+  const e = fixture(), storage = e.localStorage, key = 'flow-next-outbox';
+  const old = { path: '/api/next/relisten', body: { pack: 'article', understood: 1 } };
+  e.save(key, [old, old]);  // identical legacy actions are not necessarily duplicates
+  e.q.push(entry());
+  const { removeItem, setItem } = storage;
+  storage.removeItem = function (k) { if (k !== key) removeItem.call(this, k); };
+  storage.setItem = function (k, v) { if (k !== key) setItem.call(this, k, v); };
+  const snapshot = id => ({ owner: 'u' + id, home: { session: { user: { id } } } });
+  await e.q.recover(snapshot(1));
+  assert.equal(await e.q.flush(), 0);
+  assert.equal(e.load('flow-next-outbox-owner'), 'u1');
+  await e.q.beforeAccountChange(); e.snapClear();
+  const next = fixture();
+  next.localStorage = storage; next.S.user = { id: 2 };
+  await next.q.recover(snapshot(2));
+  assert.equal(next.q.list('u1').length, 3);
+  assert.equal(await next.q.flush(), 0);
+  storage.removeItem = removeItem; storage.setItem = setItem;
+  await next.q.recover(snapshot(2));
+  assert.equal(next.load(key), null);
+  assert.equal(next.q.list('u2').length, 0);
+  assert.deepEqual(structuredClone(next.q.list('u1')), [old, old, entry()]);
+  next.S.user = { id: 1 };
+  assert.equal(await next.q.flush(), 3);
+  await next.q.recover(snapshot(1));
+  assert.equal(await next.q.flush(), 0);
+});
+
+test('migration waits for a readable destination instead of replacing other pending work', async () => {
+  const e = fixture(), read = e.localStorage.getItem;
+  const snap = { owner: 'u1', home: { session: { user: { id: 1 } } } };
+  const old = { path: '/api/next/relisten', body: { pack: 'article', understood: 0 } };
+  e.q.push(entry()); e.save('flow-next-outbox', [old]);
+  e.localStorage.getItem = function (k) {
+    if (k === e.q.key('u1')) throw Error('unavailable');
+    return read.call(this, k);
+  };
+  await e.q.recover(snap);
+  e.localStorage.getItem = read;
+  assert.deepEqual(structuredClone(e.q.list()), [entry()]);
+  assert.deepEqual(structuredClone(e.load('flow-next-outbox')), [old]);
+  await e.q.recover(snap);
+  assert.deepEqual(structuredClone(e.q.list()), [old, entry()]);
+});
+
+test('emptying a partition survives denied deletes without resending after restart', async () => {
+  const e = fixture();
+  e.q.push(entry());
+  e.localStorage.removeItem = () => { throw Error('refused'); };
+  assert.equal(await e.q.flush(), 1);
+  const reopened = fixture();
+  reopened.localStorage = e.localStorage;
+  assert.equal(await reopened.q.flush(), 0);
+});
+
 function fullLegacyStore() {
   const e = fixture(), snap = { v: 1, owner: 'u1', home: { session: { user: { id: 1 } } } };
   e.save('flow-snap', snap); e.save('flow-next-outbox', [entry()]);
@@ -393,4 +563,19 @@ test('an expired check alone is not a success, and a late refusal cannot change 
     assert.equal(e.notices.length, switched ? 0 : 1);
     if (!switched) assert.match(e.notices[0], /未计分.*重新练习/);
   }
+});
+
+test('one failed snapshot read does not strand the original owner’s queue', async () => {
+  const e = fixture();
+  e.save('flow-snap', { v: 1, owner: 'u1', home: { session: { user: { id: 1 } } } });
+  e.save('flow-next-outbox', [entry()]);
+  e.q.fallbackOwner = async () => undefined;
+  const read = e.localStorage.getItem;
+  e.localStorage.getItem = function (key) {
+    if (key === 'flow-snap') { this.getItem = read; throw new Error('temporarily unavailable'); }
+    return read.call(this, key);
+  };
+  await e.q.recover(e.snapGet());
+  assert.equal(e.q.list('u1').length, 1);
+  assert.equal(e.q.list('u2').length, 0);
 });

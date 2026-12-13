@@ -21,7 +21,7 @@ const view = document.body, pane = document.querySelector('#pane'), st = {blind:
 let owner = 'a', studyOwner = owner, marked = 0, online = false, denied = true, seq = 0;
 const snapOwner = () => owner, rid = s => s + ++seq, id = 'pack', esc = String;
 const zhEn = (zh,en) => en, toast = () => {}, markStep = () => marked++;
-const m = {questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:'v1'};
+const m = {id, questions:[{prompt:'Test',options:['one','two']}], answers:[{answer:1}], check_version:'v1'};
 const MAT = {pack:m}, OFF = {get:()=>m};
 const STUDY_TABLET = {addEventListener(_,f){window.layout=f}}, lines=()=>[], studySide=()=>{};
 const calls = [], store = new Map(), load = k => JSON.parse(store.get(k)||'null');
@@ -74,7 +74,7 @@ class LearningQueue(unittest.TestCase):
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.set_content('<div class="study-head" data-at="check"></div><div id="pane"></div>')
         page.add_style_tag(content='\n'.join(css.read_text() for css in sorted(SRC.glob('*.css'))))
-        page.add_script_tag(content=script)
+        page.add_script_tag(content=script + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
         run = page.evaluate
         run('start', kind)
         if mode == 'during':
@@ -184,12 +184,74 @@ class LearningQueue(unittest.TestCase):
                     self.assertFalse(foreign)
                     page.close()
 
+    def test_resave_after_background_refresh(self):
+        source = script.replace('const MAT = {pack:m}, OFF = {get:()=>m};', 'const MAT = {pack:m};')
+        source += (SRC/'06-offline.js').read_text() + """
+          const materialPath=x=>x, dataGet=async()=>download;
+          const download = {id, sentences:[], ...structuredClone(m)};
+          Object.defineProperty(window,'localStorage',{value:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}});
+          denied=false; delete m.answers; start('check');
+          MAT[id]=structuredClone(m);
+          if (!OFF.put(id,download)) throw Error('initial save failed');
+          pane.insertAdjacentHTML('beforebegin',offChip(id)); bindOffChip(id);
+        """
+        for mode in ('reclaim','same','older','missing','changed','extra','foreign','wrong-id',
+                     'expired','new-options','switch','stale-button'):
+            with self.subTest(mode=mode):
+                page = self.browser.new_page()
+                self.addCleanup(page.close)
+                page.route('**/*', lambda route: route.abort())
+                page.set_content('<div class="study-head" data-at="check"></div><div id="pane"></div>')
+                page.add_script_tag(content=source)
+                self.assertIn('正文已存', page.inner_text('#keepOff'))
+                page.evaluate("""mode=>{
+                  store.delete(OFF.key);
+                  window.dispatchEvent(new Event('focus'));
+                  if (mode==='older') download.check_version='v0';
+                  if (mode==='missing') delete download.check_version;
+                  if (mode==='changed') download.questions[0].options.reverse();
+                  if (mode==='extra') download.answers.push({answer:0});
+                }""",mode)
+                if mode=='stale-button':
+                    page.evaluate("owner='b'")
+                    page.click('#keepOff')
+                    self.assertFalse(page.evaluate('OFF.has(id)'))
+                    self.assertIn('存到本机', page.inner_text('#keepOff'))
+                    page.close()
+                    continue
+                if mode=='reclaim':
+                    self.assertEqual(page.locator('button#keepOff').count(), 1)
+                    self.assertIn('存到本机', page.inner_text('#keepOff'))
+                    page.click('#keepOff')
+                    self.assertIn('正文已存', page.inner_text('#keepOff'))
+                else:
+                    self.assertTrue(page.evaluate("keepOffline(id,true)"))
+                page.evaluate("""mode=>{
+                  if(mode==='wrong-id') OFF.put(id,{...download,id:'other'});
+                  if(mode==='foreign') save(OFF.key,{...OFF.all(),owner:'b'});
+                  if(mode==='expired') MAT[id].check_version='v2';
+                  if(mode==='new-options') MAT[id].questions[0].options.reverse();
+                  if(mode==='switch') owner='b';
+                }""",mode)
+                self.assertFalse(page.evaluate('!!m.answers'))
+                page.locator(selectors['check']).click()
+                done, calls, queue, foreign = page.evaluate('state()')
+                ok = mode in ('reclaim','same')
+                self.assertEqual(done, int(ok))
+                self.assertEqual(len(calls), int(mode!='switch'))
+                self.assertFalse(foreign)
+                self.assertEqual(queue, [{'path':'/api/next/check','body':calls[0]['body']}] if ok else [])
+                if ok:
+                    self.assertEqual(queue[0]['body']['check_version'],'v1')
+                    self.assertIn('答对了',page.inner_text('.fb'))
+                page.close()
+
     def test_reading_retake_waits_for_the_offline_answer(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)
         page.route('**/*', lambda route: route.abort())
         page.set_content('<div class="study-head" data-at="check"></div><div id="pane"></div>')
-        page.add_script_tag(content=script)
+        page.add_script_tag(content=script + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
         page.evaluate("""() => {
           denied = false;
           window.S = {user:{id:1}, csrf:'fixture'};

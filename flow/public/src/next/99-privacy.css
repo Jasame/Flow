@@ -1,7 +1,13 @@
 /* 年龄段 (81-privacy.js): three chips (radio buttons) and, under 14, the guardian's agreement */
 .agefs{border:0;margin:0;padding:0;display:grid;gap:8px;min-width:0}
 .agefs legend{padding:0;margin-bottom:6px;font-weight:600;font-size:var(--t-sub);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
-.agefs legend .hint{font-weight:400}
+.agefs legend .hint{min-width:0;overflow-wrap:anywhere;font-weight:400}
+/* WebKit can resolve the legend percentage against the previous split width.
+   Size it from the live registration form instead. */
+@supports (width:1cqi){
+  .auth #authForm{container-type:inline-size}
+  .auth #authForm .agefs legend{width:100%;width:100cqi}
+}
 .agechip{display:inline-flex;align-items:center;cursor:pointer;min-height:40px}
 .agechip input{position:absolute;opacity:0;width:1px;height:1px}
 .agechip:focus-within{outline:2px solid var(--green);outline-offset:2px}

@@ -663,27 +663,23 @@
           <div class="sh-out"></div></div>`).join('')}</div>
         <div class="section row between"><span></span><button class="btn" id="toRead">去读 →</button></div><div class="hist-host"></div>`;
       if (version) historyFold(pane.querySelector('.hist-host'), 'shadow', id, version);  // 之前练过 (86-history.js): the days this text was read aloud
-      const REC = { mr: null, blobs: {}, url: {}, requests: {}, attempt: 0 };
+      const REC = { finish: null, blobs: {}, url: {}, requests: {}, attempt: 0 };
       const row = i => pane.querySelector(`.line[data-i="${i}"]`);
       pane.querySelectorAll('.line.sh').forEach(l => l.addEventListener('click', () => {
         if (l.classList.contains('cur')) return;
         pane.querySelectorAll('.line.sh.cur').forEach(x => x.classList.remove('cur')); l.classList.add('cur');
       }, true));  // capture: a tap on ▶ of another sentence plays it and makes it the one
-      const stopRecorder = mr => {
-        if (!mr || mr.state !== 'recording') return;
-        try { mr.stop(); } catch (e) { mr.onerror(); }
-      };
-      const stop = () => { REC.attempt++; TTS.stop(); NAR.stop(); CLIP.stop(); stopRecorder(REC.mr); };
+      const stop = () => { REC.attempt++; TTS.stop(); NAR.stop(); CLIP.stop(); if (REC.finish) REC.finish(); };
       const orig = (i, then) => { if (nm) NAR.play(nm.sentences[i].s, nm.sentences[i].e, null, then); else TTS.say(stripLabel(ls[i]), then, null, { pack: id }); };
       async function record(i, btn) {
-        if (REC.mr) { stopRecorder(REC.mr); return; }
+        if (REC.finish) { REC.finish(); return; }
         if (document.hidden || studyOwner !== snapOwner() || !btn.isConnected || !micReady(() => record(i, btn))) return;
         stop();
         const attempt = REC.attempt, page = routeTurn, hash = location.hash;
         const current = () => attempt === REC.attempt && page === routeTurn && hash === location.hash && btn.isConnected && !document.hidden && studyOwner === snapOwner();
-        let stream, mr, timer;
+        let stream, mr, timer, finish, started = false;
         const release = guardStudyMic(btn, () => {
-          if (attempt === REC.attempt) { REC.attempt++; stopRecorder(mr); }
+          if (attempt === REC.attempt) { REC.attempt++; if (finish) finish(); }
         });
         try { stream = await micOpen(); } catch (e) { release(); if (current()) toast(e.message); return; }
         if (!current() || !btn.closest('.line.sh.cur')) { release(); micClose(stream); return; }
@@ -691,35 +687,25 @@
         try { mr = recorderFor(stream, type ? { mimeType: type } : undefined, 25); }
         catch (e) { release(); micClose(stream); toast('录音没能开始'); return; }
         const chunks = [];
-        REC.mr = mr;
         mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-        let closed = false;
-        mr.onerror = () => {
-          if (closed) return;
-          chunks.length = 0;
-          mr.onstop();
-          if (current()) toast(zhEn('录音中断，请重试。', 'Recording interrupted. Please try again.'));
-        };
-        mr.onstop = () => {
-          if (closed) return;
-          closed = true;
-          release();
-          micClose(stream); clearTimeout(timer);
-          if (REC.mr !== mr) return;
-          REC.mr = null; btn.classList.remove('on'); btn.setAttribute('aria-label', '录音'); btn.setAttribute('aria-pressed', 'false');
-          if (!current() || !chunks.length) return;
+        REC.finish = finish = MIC.watchRecorder(stream, mr, interrupted => {
+          release(); clearTimeout(timer);
+          REC.finish = null; btn.classList.remove('on'); btn.setAttribute('aria-label', '录音'); btn.setAttribute('aria-pressed', 'false');
+          if (!current()) return;
+          if (interrupted) { toast(started ? zhEn('录音中断，请重试。', 'Recording interrupted. Please try again.') : '录音没能开始'); return; }
+          if (!chunks.length) return;
           REC.requests[i] = rid('sh');
           REC.blobs[i] = new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' });
           if (REC.url[i]) URL.revokeObjectURL(REC.url[i]);
           REC.url[i] = URL.createObjectURL(REC.blobs[i]);
           row(i).querySelector('[data-c]').disabled = false; row(i).querySelector('[data-ai]').disabled = false;
           if (S.user) aiCheck(i, row(i).querySelector('[data-ai]'));  // 口语提速: the score comes by itself, no button to press
-        };
-        try { mr.start(); } catch (e) { mr.onstop(); toast('录音没能开始'); return; }
+        });
+        try { mr.start(); started = true; } catch (e) { mr.onerror(); return; }
         btn.classList.add('on'); btn.setAttribute('aria-label', '停止录音'); btn.setAttribute('aria-pressed', 'true');
         rememberFollow(btn);
         const secs = nm ? (nm.sentences[i].e - nm.sentences[i].s) * 2.2 + 2 : 12;
-        timer = setTimeout(() => stopRecorder(mr), Math.min(25, secs) * 1000);
+        timer = setTimeout(finish, Math.min(25, secs) * 1000);
       }
       function compare(i) {
         if (studyOwner !== snapOwner()) return;
