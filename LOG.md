@@ -2731,3 +2731,10 @@
   - #850 窄屏英文快捷登录首屏可点击，稳定离线音频与轻测录音检查（测试）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49092551174
+
+### b338 · 2026-12-13 18:01
+- main `a270d32`，构建 `a4f2864`
+- 新合并的 PR（自 b337 起）：
+  - #851 理解题中途续练、朗读降级连播和用量说明（单词、听和说、今日和计划、开局和考试、后台和班级、操作指南）
+- 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49095798595
