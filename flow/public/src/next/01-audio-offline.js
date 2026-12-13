@@ -1507,8 +1507,21 @@
       if (!ok) toast(zhEn('未能保存同步记录，请检查本机存储空间', 'Could not save sync records. Check device storage.'));
       return ok;
     },
+    // Another tab can replace the shared session without changing this page's S.user.
+    // Missing or unreadable snapshots are not proof of an account change.
+    ownerChanged(owner, pending = false) {
+      const snap = load('flow-snap');
+      if (!snap || snap.v !== 1 || snap.owner === owner ||
+          !(snap.owner === 'guest' || /^u[0-9]+$/.test(snap.owner))) return false;
+      toast(pending
+        ? zhEn('账号已切换，请切回原账号查看同步情况。', 'Account changed. Switch back to check sync status.')
+        : zhEn('账号已切换，本次未保存。请刷新后重试。', 'Account changed. Not saved. Refresh and retry.'));
+      return true;
+    },
     push(item, owner = this.owners.get(item.body) || snapOwner()) {
       if (owner === 'guest') return false;
+      if (['/api/next/review', '/api/next/review/undo', '/api/next/relisten'].includes(item.path) &&
+          this.ownerChanged(owner)) return false;
       return this.write(owner, this.list(owner).concat(item));
     },
     // Undo only the last matching action, even if a send is already in progress.
@@ -1548,7 +1561,7 @@
     async send(owner) {
       await DATA.ready;
       const pending = this.list(owner);
-      if (owner !== snapOwner() || !pending.length) return 0;
+      if (owner !== snapOwner() || !pending.length || this.ownerChanged(owner, true)) return 0;
       // A cold offline launch has no live session yet. The public check endpoint can grade as a guest
       // without saving anything, so confirm this account before replaying a check, even with a cached login.
       if (!S.csrf || pending.some(it => it.path === '/api/next/check')) {
@@ -1556,6 +1569,7 @@
         try { user = (await request('/api/session', undefined, true)).j.user; } catch (e) { return 0; }
         if (!user || !user.csrf || 'u' + user.id !== owner || owner !== snapOwner() ||
             user.storage !== 'ok' || user.terms !== 'ok') return 0;
+        if (this.ownerChanged(owner, true)) return 0;
         S.csrf = user.csrf;
       }
       let sent = 0, rejected = 0, duplicates = 0;
@@ -1604,7 +1618,11 @@
             rejected++;
           }
         }
-        if (!this.unpush(it, owner)) break;  // storage full, or undone while in flight
+        const removed = this.unpush(it, owner);
+        // A confirmed receipt belongs to the original queue. Do not start the next
+        // request or refresh the home snapshot if the account changed in flight.
+        if (owner === snapOwner() && this.ownerChanged(owner, true)) return sent;
+        if (!removed) break;  // storage full, or undone while in flight
       }
       if (owner === snapOwner()) {
         if (sent) refreshHome().catch(() => {});

@@ -53,7 +53,7 @@
         const box = pane.querySelector('#relisten'); if (box) box.outerHTML = relistenHTML();
       };
       pane.querySelectorAll('[data-und]').forEach(b => b.onclick = async () => {
-        if (pendingRelisten || studyOwner !== snapOwner()) return;
+        if (pendingRelisten || studyOwner !== snapOwner() || OUTBOX.ownerChanged(studyOwner)) return;
         const body = { pack: id, understood: Number(b.dataset.und), operation_id: rid('relisten') }, label = b.textContent;
         pendingRelisten = b.closest('#relisten');
         b.setAttribute('aria-pressed', 'true');

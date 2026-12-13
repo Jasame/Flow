@@ -721,6 +721,7 @@
     async function rate(r, ms) {
       const card = view.querySelector('.review');
       if (busy || !card || card.classList.contains('out') || reviewOwner !== snapOwner()) return;
+      if (typeof OUTBOX !== 'undefined' && OUTBOX.ownerChanged?.(reviewOwner)) return;
       busy = true; document.onkeydown = null; peek = null; view.onclick = view.onpointerdown = null;  // one answer per card
       try {
         const owner = snapOwner();
@@ -767,6 +768,7 @@
       if (peek && !busy) { const t = peek.t0; peek = null; ask(true); t0 = t; haptic('tap'); return; }  // the front again; the time runs on
       const u = undo; if (!u || busy) return; busy = true;
       try {
+        if (typeof OUTBOX !== 'undefined' && OUTBOX.ownerChanged?.(reviewOwner)) return;
         if (u.known) return await unknown(u);  // the latest was 太简单: taken back as by the bar's own 撤销
         if (u.owner !== snapOwner()) return;
         let res = u.left, pending = false;

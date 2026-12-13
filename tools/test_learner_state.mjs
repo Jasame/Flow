@@ -679,3 +679,79 @@ test('denied locks fall back before sending but never replay after the callback 
     assert.equal(e.q.list().length, 1);
   }
 });
+
+test('a stale tab cannot rate or report listening, even before a network request', async () => {
+  const e = fixture();
+  const chip = { dataset: { und: '2' }, closest: () => e.pane, setAttribute() {}, removeAttribute() {} };
+  const card = { classList: { contains: () => false }, querySelector: () => null };
+  Object.assign(e, {
+    chip, pane: { querySelectorAll: () => [chip] }, view: { querySelector: () => card },
+    studyOwner: 'u1', tipSeen() {}, document: {}, id: 'pack', rid: s => s, keys() {},
+    peek: null, undo: { owner: 'u1', offline: true, body: entry().body }, c: { id: 1 }, shownMode: 'recognize', i: 0, doneIds: new Set(), left: null, missed: new Map(),
+    saveLearningAction: (owner, path, body) => e.request(path, body),
+  });
+  vm.runInNewContext([
+    part('21-study-listen', 'const RELISTEN =', '// 先盲听'),
+    part('60-review', 'const reviewOwner = snapOwner()', 'async function known()'),
+    'bindRelisten();',
+  ].join('\n'), e);
+  e.save('flow-snap', { v: 1, owner: 'u2' });
+  let requests = 0;
+  e.request = async () => { requests++; throw { network: true }; };
+  await chip.onclick();
+  await e.rate('good', 50);
+  await e.takeBack();
+  assert.ok(e.undo);
+  assert.equal(requests, 0);
+  assert.equal(e.notices.length, 3);
+  for (const notice of e.notices) assert.match(notice, /账号.*刷新/);
+  assert.equal(e.q.list('u1').length + e.q.list('u2').length, 0);
+});
+
+test('an explicit account change blocks late offline saves and reconnect until the owner returns', async () => {
+  const listen = { path: '/api/next/relisten', body: { pack: 'pack', understood: 2, operation_id: 'listen' } };
+  for (const actions of [[entry(), listen], [listen, entry()]]) {
+    const e = fixture(), sent = [];
+    e.request = async (path, body) => { sent.push({ path, body: structuredClone(body) }); return { j: {} }; };
+    assert.equal(e.q.push(actions[0]), true); // no snapshot yet
+    e.snapHome();
+    assert.equal(e.q.push(actions[1]), true);
+    e.save('flow-snap', { v: 1, owner: 'u2' });
+    for (const item of actions) assert.equal(e.q.push(item), false);
+    assert.equal(await e.q.flush(), 0);
+    assert.deepEqual(sent, []);
+    assert.deepEqual(structuredClone(e.q.list()), actions);
+    assert.equal(e.q.list('u2').length, 0);
+    e.snapHome();
+    assert.equal(await e.q.flush(), 2);
+    assert.equal(await e.q.flush(), 0);
+    assert.deepEqual(sent, actions);
+  }
+});
+
+test('switch during replay keeps the unsent tail and skips stale home refresh', async () => {
+  const e = fixture();
+  e.q.push(entry()); e.q.push({ ...entry(), body: { id: 2 } });
+  let refreshed = 0;
+  e.refreshHome = async () => { refreshed++; };
+  e.request = async () => { e.save('flow-snap', { v: 1, owner: 'u2' }); return { j: {} }; };
+  assert.equal(await e.q.flush(), 1);
+  assert.equal(refreshed, 0);
+  assert.deepEqual(structuredClone(e.q.list()).map(x => x.body.id), [2]);
+});
+
+test('a session reply arriving after another tab switched cannot resume a cold queue', async () => {
+  const e = fixture(), calls = [];
+  e.S.csrf = '';
+  e.q.push(entry());
+  e.request = async path => {
+    calls.push(path);
+    e.save('flow-snap', { v: 1, owner: 'u2' });
+    return { j: { user: { id: 1, storage: 'ok', terms: 'ok', csrf: 'fixture' } } };
+  };
+  assert.equal(await e.q.flush(), 0);
+  assert.deepEqual(calls, ['/api/session']);
+  assert.equal(e.S.csrf, '');
+  assert.deepEqual(structuredClone(e.q.list()), [entry()]);
+  assert.match(e.notices.at(-1), /切回原账号/);
+});
