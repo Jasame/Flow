@@ -476,6 +476,7 @@
         const btn = form.querySelector('[type=submit]'); btn.disabled = true;
         try {
           await OUTBOX.beforeAccountChange();
+          const handoff = !add && !reset && !S.user && takeGuestDrafts();
           let r;
           if (tab === 'pw') r = await api('/api/login', { username: v('username').trim(), password: v('password'), ...more });
           else if (tab === 'code') r = await api('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });
@@ -483,7 +484,7 @@
           else r = await api('/api/register', teacher ? { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), teacher, storage: true, terms: true, ...more }
             : { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), age: ag.age, guardian: ag.guardian, storage: true, terms: true, ...(invite ? { invite: v('invite').trim() } : {}), ...more });
           if (add) { snapClear(); S.user = null; S.csrf = ''; S.home = null; accountChanged(); }  // the last account's copies go (81-switch.js)
-          await afterLogin(add); closeSheet();
+          await afterLogin(add, handoff, r.user_id); closeSheet();
           if (add) { switchedBar((S.user && S.user.username) || r.username || ''); if (location.hash && location.hash !== '#/') location.hash = '#/'; else route(true); return; }
           const name = (S.user && S.user.username) || r.username || '';
           toast(reset ? '密码已重设，已经登录' : teacher ? `老师账号注册好了，欢迎你${name ? '，' + name : ''}` : tab === 'reg' ? `注册成功，欢迎你${name ? '，' + name : ''}` : `欢迎回来${name ? '，' + name : ''}`);
@@ -529,8 +530,10 @@
     });
   }
   function countdown(btn) { let n = 60; btn.textContent = `${n} 秒后可重发`; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } else btn.textContent = `${n} 秒后可重发`; }, 1000); }
-  async function afterLogin(added) {
-    await refreshHome();
+  async function afterLogin(added, handoff, userId) {
+    try { await refreshHome(); }
+    catch (e) { if (handoff) handoff(null); throw e; }
+    if (handoff) handoff(userId);
     OUTBOX.flush();
     if (added) return;  // 添加账号: what was done without signing in belongs to nobody new (the guest's level and test stay as they are)
     if (!S.home.profile && S.guest && S.guest.level) { try { await api('/api/next/profile', S.guest); await refreshHome(); } catch (e) { /* keep guest */ } }

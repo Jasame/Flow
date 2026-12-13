@@ -2,13 +2,24 @@
   // A writing box with data-draft="<key>" keeps its text on this device while it is typed, and gets it back when the
   // box is drawn again (a tab tapped, a back swipe, the app closed), with a line under it: 「已恢复上次没写完的内容」 and
   // 「清空」 (which can be undone for a few seconds). The page calls draftDone(key) once what was written has been sent.
-  // A draft belongs to the account that wrote it and is only given back to it (one written before signing in goes to
-  // whoever signs in: write first, then 「登录后 AI 会…」);
+  // Account drafts survive a reload. A guest can sign in from the document where they wrote.
+  // A fresh document cannot distinguish an anonymous slot from a failed earlier handoff.
   // signing out clears every draft on the device (snapClear, 05-data.js), so the next person on a shared computer
   // finds none. A draft not touched for 14 days is dropped.
   const DRAFT_PRE = 'flow-next-draft-box-', DRAFT_DAYS = 14;
   // Keep the owner in both the key and the record. Another tab may still be editing as the previous user.
-  const draftSlot = (k, owner = snapOwner()) => DRAFT_PRE + owner + ':' + k;
+  // The page creates its own namespace. Never discover a writable guest namespace
+  // from disk, even after a storage failure, a switch, or logging out on a shared device.
+  let guestDraftPrefix, guestAttempt = 0;
+  function draftSlot(k, owner = snapOwner()) {
+    if (owner !== 'guest') return DRAFT_PRE + owner + ':' + k;
+    if (!guestDraftPrefix) {
+      guestAttempt++;
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      guestDraftPrefix = DRAFT_PRE + 'guest:g' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('') + ':';
+    }
+    return guestDraftPrefix + k;
+  }
   const draftExpired = d => !d || !Number.isFinite(d.at) || Date.now() - d.at > DRAFT_DAYS * 864e5;
   const draftHash = s => { let h = 5381; for (const ch of String(s)) h = (h * 33 + ch.charCodeAt(0)) >>> 0; return h.toString(36); };  // a key for a long question
   const draftNotes = k => document.querySelectorAll(`.draft-note[data-for="${CSS.escape(k)}"]`);
@@ -38,6 +49,8 @@
     };
   }
   function draftClearAll() {
+    guestAttempt++;
+    guestDraftPrefix = null;
     let failed = false;
     try {
       for (const k of Object.keys(localStorage)) {
@@ -57,7 +70,7 @@
     if (failed) toast(zhEn('本机草稿未能全部清除。共用设备请清除网站数据。', 'Some local drafts remain. On a shared device, clear site data.'));
   }
   const draftOwners = new WeakMap(), draftWarnings = new WeakMap(), draftTips = new WeakMap();
-  const draftRestores = new WeakSet(), composingDrafts = new WeakSet();
+  const draftPages = new WeakMap(), draftRestores = new WeakSet(), composingDrafts = new WeakSet();
   let draftWarningId = 0;
   function draftWarning(t, message) {
     let note = draftWarnings.get(t);
@@ -99,7 +112,9 @@
     const owner = snapOwner();
     if (!draftOwners.has(t)) draftOwners.set(t, owner);
     if (draftOwners.get(t) !== owner) return false;
+    if (owner === 'guest' && draftPages.has(t) && draftPages.get(t) !== guestDraftPrefix) return false;
     const slot = localKey(draftSlot(t.dataset.draft, owner)), v = t.value, empty = !v.trim();
+    if (owner === 'guest') draftPages.set(t, guestDraftPrefix);
     const tip = draftTips.get(t);
     if (tip && tip.firstElementChild.textContent) tip.firstElementChild.textContent = '';
     try {
@@ -169,6 +184,7 @@
     t.dataset.draftFilled = '1';
     const k = t.dataset.draft, owner = draftOwners.get(t), slot = localKey(draftSlot(k, owner));
     if (owner !== snapOwner()) return;
+    if (owner === 'guest') draftPages.set(t, guestDraftPrefix);
     let d;
     try {
       const raw = localStorage.getItem(slot);
@@ -278,11 +294,11 @@
   }
   // Upgrade unscoped records by their saved owner, including the IELTS clock (no text field).
   // Pin unreadable or unwritable guest slots separately. Only ownership metadata goes here.
-  function migrateDraftSlot(slot, claim) {
-    const name = slot.slice(DRAFT_PRE.length), scope = name.match(/^(guest|u[0-9]+):/);
+  function migrateDraftSlot(slot, claim, expected) {
+    const name = slot.slice(DRAFT_PRE.length), scope = name.match(/^(guest|u[0-9]+):(?:g[a-f0-9]{32}:)?/);
     const account = scope && scope[1] !== 'guest';
     if (claim && account) return;
-    if (!account && pinsUnknown) return;
+    if (!account && pinsUnknown && !claim) return;
     let saved = !account && (backupPins.get(slot) || JSON.parse(localStorage.getItem(DRAFT_PIN + name)));
     let owner = claim;
     const remember = () => {
@@ -293,7 +309,7 @@
       catch (e) { remember(); throw e; }
     };
     let raw = readSource();
-    if (raw === null) return;
+    if (raw === null || (expected !== undefined && raw !== expected)) return;
     const d = JSON.parse(raw);
     if (!scope && typeof d === 'string') return;
     if (draftExpired(d)) {
@@ -311,13 +327,13 @@
     if (saved && (saved.retired || (d.started || d.at) > saved.at)) { forgetDraftClaim(slot); saved = null; }
     if (d.who === 'guest') {
       if (saved) owner = saved.owner;
-      if (owner) {
-        if (!/^u[0-9]+$/.test(owner) || readSource() !== raw) return;
-        d.who = owner;
-        save(slot, d);
-        raw = JSON.stringify(d);
-        if (readSource() !== raw) { remember(); return; }
-      }
+      // No proof => leave the source untouched. In particular, never upgrade an
+      // unscoped legacy guest record into a new guest's active namespace.
+      if (!owner || !/^u[0-9]+$/.test(owner) || readSource() !== raw) return;
+      d.who = owner;
+      save(slot, d);
+      raw = JSON.stringify(d);
+      if (readSource() !== raw) { remember(); return; }
     }
     if (saved) forgetDraftClaim(slot);
     const dest = draftSlot(scope ? name.slice(scope[0].length) : name, d.who);
@@ -337,26 +353,50 @@
       markDraftClaim(slot, { owner: d.who, at: d.at, retired: true });
     }
   }
-  function draftSweep(claim) {
+  // Freeze only this document's slots before the user submits login/registration.
+  // A refresh, account switch, passive session change or a subsequent sign-in has
+  // no authority to claim them. Check the authenticated response against fresh home.
+  function takeGuestDrafts() {
+    const attempt = ++guestAttempt, prefix = !S.user && guestDraftPrefix;
+    if (!prefix) return null;
+    let entries;
+    try {
+      entries = Object.keys(localStorage).filter(k => k.startsWith(prefix)).map(slot => {
+        try { return [slot, localStorage.getItem(slot)]; }
+        catch (e) { return [slot, undefined]; }  // retry the read at binding time
+      });
+    } catch (e) { return null; }
+    let spent = false;
+    return id => {
+      if (spent || attempt !== guestAttempt) return;
+      spent = true;
+      if (guestDraftPrefix === prefix) guestDraftPrefix = null;
+      if (!Number.isSafeInteger(id) || id <= 0 || !S.csrf || !S.user || S.user.id !== id) return;
+      const owner = 'u' + id;
+      for (const [slot, revision] of entries) {
+        try {
+          migrateDraftSlot(slot, owner, revision);
+        } catch (e) { /* a failed read or write never grants another user the slot */ }
+      }
+    };
+  }
+  let draftSession;
+  function restoreBoundDrafts() {
+    if (readingPins) return;
+    const owner = S.csrf && S.user ? snapOwner() : null;
+    if (draftSession === owner) return;
+    draftSession = owner;
+    if (owner) guestDraftPrefix = null;
     let slots;
     try { slots = Object.keys(localStorage); } catch (e) { return; }
     for (const slot of slots) {
       if (!slot.startsWith(DRAFT_PRE)) continue;
-      try { migrateDraftSlot(slot, claim); } catch (e) { /* retry this slot on a later visit */ }
+      try { migrateDraftSlot(slot); } catch (e) { /* retry this slot on a later visit */ }
     }
   }
-  let draftSession;
-  function claimGuestDrafts() {
-    if (readingPins) return;
-    if (draftSession === undefined) draftSweep();
-    const owner = S.csrf && S.user ? snapOwner() : null;
-    if (draftSession === owner) return;
-    draftSession = owner;
-    if (owner) draftSweep(owner);
-  }
-  DATA.ready.then(claimGuestDrafts);
+  DATA.ready.then(restoreBoundDrafts);
   new MutationObserver(ms => {
-    claimGuestDrafts();
+    restoreBoundDrafts();
     for (const m of ms) for (const n of m.addedNodes) {
       if (n.nodeType !== 1) continue;
       if (n.matches('textarea[data-draft]')) draftFill(n);
