@@ -594,6 +594,25 @@ class LearningQueue(unittest.TestCase):
         self.assertEqual(b.evaluate('marked'), 0)
         self.assertEqual(a.evaluate('OUTBOX.list().map(x=>x.body)'), [dict(first,index=1,choice=0)])
 
+    def test_aborted_claim_does_not_queue_or_confirm_and_can_retry(self):
+        self.interrupted()
+        p = self.reading_page(offline=True)
+        p.evaluate("""() => {
+          const put = IDBObjectStore.prototype.put;
+          IDBObjectStore.prototype.put = function(...args) {
+            const req = put.apply(this, args);
+            IDBObjectStore.prototype.put = put;
+            this.transaction.abort();
+            return req;
+          };
+        }""")
+        p.click('[data-o="1"]')
+        p.wait_for_selector('[data-save-retry]')
+        self.assertEqual(p.evaluate('[marked, OUTBOX.list()]'), [0, []])
+        p.click('[data-save-retry]')
+        p.wait_for_selector('#chkGo')
+        self.assertEqual(p.evaluate('[marked, OUTBOX.list().length]'), [1, 1])
+
     def delay_queue_open(self, p):
         p.evaluate("""() => {
           const open = indexedDB.open.bind(indexedDB);

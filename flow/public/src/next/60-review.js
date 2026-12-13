@@ -226,53 +226,71 @@
     } finally { if (retry) retry.remove(); }
   }
 
-  // Every tab must use the same IDB transaction, even if Web Locks are available.
-  // Browser processes can see a previous localStorage value even after the IDB lock
-  // changes hands. Keep only bounded, opaque fingerprints, never answers or text.
-  async function queueReadingAnswer(owner, body, enqueue) {
-    let stamp;
-    try {
-      const key = JSON.stringify([owner, body.pack, body.check_version, body.round_id, body.index]);
-      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-      stamp = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
-    } catch (err) { return null; }
+  // Renderers can have different views of localStorage after an IDB lock changes
+  // hands. Commit an opaque claim before touching the queue. Never store answers.
+  function queueReadingAnswer(owner, body, enqueue) {
     return new Promise((resolve, reject) => {
-      let settled = false;
-      const timer = setTimeout(() => finish(false), 2000);
-      function finish(store, recent) {
+      let db, tx, stamp, settled = false;
+      const timer = setTimeout(() => {
+        if (tx) { try { tx.abort(); } catch (err) { /* already committed */ } }
+        finish(null);
+      }, 2000);
+      function finish(value, error) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        if (!store || owner !== snapOwner()) return resolve(null);
-        try {
-          if (recent.includes(stamp)) {
-            throw Object.assign(new Error(zhEn('作答进度已变化，请重新打开材料后继续。',
-              'Progress changed. Reopen the article to continue.')), { readingConflict: true });
-          }
-          // The same exclusive transaction publishes a stamp only on a verified write.
-          const saved = enqueue();
-          if (saved) store.put([stamp, ...recent.slice(0, 31)], 0);
-          resolve(saved);
-        } catch (err) { reject(err); }
+        if (db) db.close();
+        if (error) reject(error); else resolve(value);
       }
-      try {
+      // A rejected local write must not prevent the learner's explicit retry.
+      function release(error) {
+        try {
+          tx = db.transaction('mutex', 'readwrite');
+          tx.oncomplete = tx.onabort = () => finish(null, error);
+          const store = tx.objectStore('mutex'), read = store.get(0);
+          read.onsuccess = () => store.put((read.result || []).filter(x => x !== stamp), 0);
+        } catch (err) { finish(null, error); }
+      }
+      function commit() {
+        if (settled) return;
+        if (owner !== snapOwner()) return release();
+        try {
+          const saved = enqueue();  // recheck the owner, round, and queue after the IDB commit
+          if (saved) finish(saved); else release();
+        } catch (err) { release(err); }
+      }
+      function claim() {
+        try {
+          tx = db.transaction('mutex', 'readwrite');
+          tx.onabort = () => finish(null);
+          const store = tx.objectStore('mutex'), read = store.get(0);
+          read.onsuccess = () => {
+            if (settled) return;
+            const recent = read.result || [];
+            if (recent.includes(stamp)) {
+              finish(null, Object.assign(new Error(zhEn('作答进度已变化，请重新打开材料后继续。',
+                'Progress changed. Reopen the article to continue.')), { readingConflict: true }));
+              return;
+            }
+            store.put([stamp, ...recent.slice(0, 31)], 0);
+            tx.oncomplete = commit;
+          };
+        } catch (err) { finish(null); }
+      }
+      async function openQueue() {
+        const key = JSON.stringify([owner, body.pack, body.check_version, body.round_id, body.index]);
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+        if (settled) return;
+        stamp = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
         const open = indexedDB.open('flow-reading-queue', 1);
         open.onupgradeneeded = () => open.result.createObjectStore('mutex');
-        open.onerror = open.onblocked = () => finish(false);
+        open.onerror = open.onblocked = () => finish(null);
         open.onsuccess = () => {
-          const db = open.result;
-          try {
-            if (settled) return;
-            const tx = db.transaction('mutex', 'readwrite');
-            tx.onabort = () => finish(false);
-            // Revalidate and enqueue synchronously while this transaction is exclusive.
-            const store = tx.objectStore('mutex');
-            const read = store.get(0);
-            read.onsuccess = () => finish(store, read.result || []);
-          } catch (err) { finish(false); }
-          finally { db.close(); }
+          db = open.result;
+          if (settled) db.close(); else claim();
         };
-      } catch (err) { finish(false); }
+      }
+      openQueue().catch(() => finish(null));
     });
   }
 
