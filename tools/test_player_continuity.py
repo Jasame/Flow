@@ -14,12 +14,12 @@ HTML = (PUBLIC / 'next.html').read_text()
 CSS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.css')))
 JS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')) if f.name != '99-boot.js') + """
 S.user={id:7,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user}};
-window.track=NAR.audio; window.switchListener=() => { S.user={id:8}; };
+window.testMic=MIC; window.track=NAR.audio; window.switchListener=() => { S.user={id:8}; };
 DATA.ok(); SPLASH.done(); route();
 })();"""
 N = 12
 LINES = [f'This is a short local example for sentence {i + 1}.' for i in range(N)]
-MATERIAL = dict(id='sample', title='本地测试', level='A2', user_level='A2', steps=[], expressions=[], questions=[],
+MATERIAL = dict(id='sample', shadow_version='v1', title='本地测试', level='A2', user_level='A2', steps=[], expressions=[], questions=[],
                 sentences=LINES, audio=dict(voices=['us-f'], version=1))
 TIMING = dict(v=1, voice='us-f', duration=N*2, sentences=[
     dict(s=i*2, e=i*2+1.8, w=[[0, i*2, i*2+0.2], [16, i*2+0.2, i*2+1.8]]) for i in range(N)])
@@ -60,7 +60,10 @@ navigator.mediaDevices.getUserMedia = async () => {
     if (window.fail === 'denied') throw new Error('denied');
     if (window.fail === 'pending') await new Promise(resolve => window.allow = resolve);
     openedTracks++;
-    return {getTracks: () => [{stop() {closedTracks++}}]};
+    const track = window.inputTrack = new EventTarget();
+    track.readyState = 'live';
+    track.stop = () => { track.readyState = 'ended'; closedTracks++; };
+    return {getTracks: () => [track]};
 };
 window.MediaRecorder = class {
     constructor() {if (window.fail === 'constructor') throw Error('constructor'); window.lastRecorder = this}
@@ -316,6 +319,67 @@ def failures(browser):
     p.close()
 
 
+def interruptions(browser):
+    p, stop = shadow(browser)
+    calls = []
+    def check(route):
+        calls.append(route.request.post_data_json)
+        route.fulfill(json={'result': dict(transcript='Test', words=[], matched=0, issues=[])})
+    p.route('**/api/next/shadow', check)
+    p.evaluate("""() => {
+        window.chunk = (r = lastRecorder, text = 'partial') => r.ondataavailable({data:new Blob([text])});
+        window.cut = reason => {
+            const r = lastRecorder;
+            chunk(r);
+            if (reason === 'ended') {
+                inputTrack.readyState = 'ended';
+                inputTrack.dispatchEvent(new Event('ended'));
+            }
+            r.state = 'inactive';
+            if (reason === 'error') r.onerror();
+            chunk(r);
+            r.onstop();
+        };
+        window.received = [];
+        window.tap = (seconds = 30) => testMic.toggle(document.querySelector('#toRead'), seconds, b => received.push(b.size));
+    }""")
+    for reason in ['ended', 'error', 'unexpected-stop']:
+        if reason != 'ended':
+            stop.click()
+        p.evaluate('cut', reason)
+        assert stop.get_attribute('aria-pressed') == 'false'
+        assert p.is_disabled('[data-c="0"]') and p.is_disabled('[data-ai="0"]'), reason
+        assert p.evaluate('openedTracks === closedTracks')
+    stop.click()
+    p.evaluate("chunk(lastRecorder, 'complete')")
+    stop.click()
+    p.wait_for_selector('.sh-heard')
+    assert len(calls) == 1
+    stop.click()
+    p.evaluate("cut('ended')")
+    p.click('[data-ai="0"]')
+    p.wait_for_function("!document.querySelector('[data-ai]').disabled")
+    assert len(calls) == 2 and calls[0] == calls[1]  # earlier complete clip still available
+    for reason in ['ended', 'error', 'unexpected-stop']:
+        p.evaluate('tap()')
+        p.evaluate('cut', reason)
+        assert p.evaluate('!testMic.busy() && !received.length && openedTracks === closedTracks'), reason
+    p.evaluate("async () => { await tap(); chunk(); await tap(); }")
+    assert p.evaluate('received.length === 1')
+    p.evaluate("async () => { await tap(0.1); chunk(); }")
+    p.wait_for_function('received.length === 2')
+    p.evaluate("async () => { await tap(60); chunk(lastRecorder, 'x'.repeat(testMic.FULL+1)); }")
+    assert p.evaluate('received.length === 3 && openedTracks === closedTracks')
+    p.evaluate("""async () => {
+        window.FlowApp = {has:k=>k==='rec', on:(k,f)=>{window.nativeDone=f;return ()=>{}},
+            rec:{ask:async()=>true, start:async()=>({ok:true}), stop:async()=>({ok:true,mime_type:'audio/wav',data:btoa('app')})}};
+        await tap(); nativeDone({state:'done'});
+    }""")
+    p.wait_for_function('received.length === 4 && received[3] === 3')
+    p.close()
+    print('interrupted clips discarded, manual/timeout/size/native completion OK')
+
+
 def recording_boundaries(browser):
     for change in ('hidden', 'pagehide', 'switched'):
         p, stop = shadow(browser)
@@ -432,7 +496,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         silent(pw)
         browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-        for scenario in (immediate_scroll, quiet_period, turns, leave, failures, consent, modes, recording_boundaries, playback, browsing):
+        for scenario in (immediate_scroll, quiet_period, turns, leave, failures, interruptions, consent, modes, recording_boundaries, playback, browsing):
             scenario(browser)
             assert not errors, errors
         browser.close()
