@@ -89,20 +89,13 @@ def exercise(browser, lang, defs, pic, word):
         assert not pg.locator('.wpic').count()
     pg.evaluate("document.fonts.ready")
     pg.evaluate("window.originalPic = document.querySelector('.wpic-hi')")
-    failures = []
-    for w, h in SIZES:
-        pg.set_viewport_size(dict(width=w, height=h))
-        # fitWords runs 120 ms after resize. Test first-screen clearance separately from scroll reach.
-        pg.wait_for_timeout(225)
-        result = pg.evaluate(MEASURE)
-        print(lang, defs, 'pic' if pic else 'plain', w, h, result['font'], result['imageGap'], result['senseGap'],
-              result['overflow'], flush=True)
-        if (result['imageGap'] < -1 or result['senseGap'] < -1 or result['overflow'] > 1
-                or result['endGap'] < -1 or not result['controls'] or not result['stable']):
-            failures.append((lang, defs, pic, w, h, result))
+    failures = continuity(pg, pic) if word is READING else layout_checks(pg, lang, defs, pic)
     assert not grades
     pg.tap('[data-rate=good]')
     pg.wait_for_function("document.querySelector('.wordbig')?.textContent.trim() === 'worm'")
+    if word is READING:
+        pg.wait_for_timeout(200)
+        assert pg.evaluate("scrollY === 0 && !document.querySelector('.open-card')")
     assert len(grades) == 1 and grades[0]['id'] == 1 and grades[0]['rating'] == 'good'
     assert not errors, errors
     ctx.close()
@@ -149,6 +142,97 @@ MEASURE = """() => {""" + HIT + """
 }"""
 
 
+def layout_checks(pg, lang, defs, pic):
+    failures = []
+    for w, h in SIZES:
+        pg.set_viewport_size(dict(width=w, height=h))
+        # fitWords runs 120 ms after resize. Test first-screen clearance separately from scroll reach.
+        pg.wait_for_timeout(225)
+        result = pg.evaluate(MEASURE)
+        print(lang, defs, 'pic' if pic else 'plain', w, h, result['font'], result['imageGap'], result['senseGap'],
+              result['overflow'], flush=True)
+        if (result['imageGap'] < -1 or result['senseGap'] < -1 or result['overflow'] > 1
+                or result['endGap'] < -1 or not result['controls'] or not result['stable']):
+            failures.append((lang, defs, pic, w, h, result))
+    return failures
+
+
+READING = dict(CARD, meaning_en=(
+    'n. The process of designing software so that it can be used in different countries without major changes. '
+    'Teams usually start by separating text from code and planning for longer translations. '
+    'For example, a calendar may start the week on a different day depending on a local convention. '
+    'A payment form may display the currency before or after a number, use different decimal marks, '
+    'and accept more than one date format.'),
+    examples=[dict(text='The team planned internationalization before releasing the app, so readers could choose '
+                        'their language and see familiar dates and local prices without changing their phone settings.'),
+              dict(text='During internationalization, the designer checked longer labels on a small screen and made sure '
+                        'every important button was still easy to reach after the screen was rotated.')])
+
+TARGET = """word => {""" + HIT + """
+  const walker = document.createTreeWalker(document.querySelector('.open-card'), NodeFilter.SHOW_TEXT);
+  let t;
+  while ((t = walker.nextNode())) {
+    const i = t.data.indexOf(word);
+    if (i < 0) continue;
+    const range = document.createRange();
+    range.setStart(t, i); range.setEnd(t, i+word.length);
+    const r = range.getBoundingClientRect(), q = s => document.querySelector(s).getBoundingClientRect();
+    const top = Math.max(0, q('.rhead').bottom + 6), bottom = q('.ractions').top;
+    const grades = [...document.querySelectorAll('[data-rate]')];
+    return {top, bottom, y: r.top, scroll: scrollY, delta: (r.top+r.bottom-top-bottom)/2,
+            visible: r.top >= top && r.bottom <= bottom && t.parentElement.contains(document.elementFromPoint(
+              r.left + r.width/2, r.top + r.height/2)),
+            same: document.querySelector('.wordbig') === originalWord && originalWord.textContent === 'internationalization' &&
+              document.querySelector('.wpic-hi') === originalPic && (!originalPic || originalPic.naturalWidth > 0),
+            buttons: grades.length === 3 && grades.every(hit)};
+  }
+  throw new Error(word);
+}"""
+
+
+def continuity(pg, pic):
+    pg.evaluate("window.originalWord = document.querySelector('.wordbig')")
+    failures = []
+    changes = [((320, 568), (568, 320)), ((390, 844), (844, 390)), ((360, 720), (720, 720)),
+               ((720, 720), (360, 720)), ((512, 540), (780, 540)), ((780, 540), (512, 540))]
+    for before, after in changes:
+        for word in ('calendar', 'readers'):
+            pg.set_viewport_size(dict(width=before[0], height=before[1]))
+            pg.wait_for_timeout(250)
+            # Center the word where possible. A short page may already be at the end.
+            for _ in range(2):
+                pg.evaluate('d=>scrollBy(0,d)', pg.evaluate(TARGET, word)['delta'])
+                pg.wait_for_timeout(90)
+            start = pg.evaluate(TARGET, word)
+            assert start['visible'] and start['same'] and start['buttons'], start
+            pg.set_viewport_size(dict(width=after[0], height=after[1]))
+            pg.wait_for_timeout(280)
+            end = pg.evaluate(TARGET, word)
+            print(pic, before, after, word, round(start['scroll']), round(end['scroll']), round(end['y']),
+                  round(end['top']), round(end['bottom']), 'ok' if end['visible'] else 'FAIL', flush=True)
+            if not (end['visible'] and end['same'] and end['buttons']):
+                failures.append((pic, before, after, word, end))
+
+    # A user scrolling back to the top during the pending refit must stay there.
+    pg.set_viewport_size(dict(width=320, height=568))
+    pg.wait_for_timeout(250)
+    pg.evaluate('d => scrollBy(0, d)', pg.evaluate(TARGET, 'readers')['delta'])
+    pg.wait_for_timeout(150)
+    assert pg.evaluate(TARGET, 'readers')['visible']
+    pg.evaluate("""() => window.addEventListener('resize', () => {
+      window.dispatchEvent(new WheelEvent('wheel', {deltaY: -500}));
+      window.scrollTo(0, 0);
+    }, {once: true})""")
+    pg.set_viewport_size(dict(width=568, height=320))
+    pg.wait_for_timeout(280)
+    assert pg.evaluate('scrollY === 0')
+    # Grade while reading the example. The next word must not inherit this position.
+    pg.evaluate('d => scrollBy(0, d)', pg.evaluate(TARGET, 'readers')['delta'])
+    pg.wait_for_timeout(150)
+    assert pg.evaluate(TARGET, 'readers')['visible']
+    return failures
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         silent(pw)
@@ -157,6 +241,8 @@ if __name__ == '__main__':
         for args in [('en', 'en', True, LONG), ('en', 'both', False, LONG),
                      ('zh', 'both', True, CARD), ('en', 'en', False, CARD)]:
             failures.extend(exercise(chrome, *args))
+        for pic in (True, False):
+            failures.extend(exercise(chrome, 'en', 'both', pic, READING))
         chrome.close()
         assert not failures, failures
-        print(f'{4 * len(SIZES)} rotation checks and four grades passed')
+        print(f'{4 * len(SIZES)} layout checks, 24 reading checks, two scroll overrides and six grades passed')
