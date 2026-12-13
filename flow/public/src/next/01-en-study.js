@@ -291,7 +291,8 @@
     // 跟读模式 (21-study-listen.js, 22-study-read.js) and 练习 → 跟读 (54-follow.js), 2026-12-09
     '跟读模式': 'Shadow mode', '关闭跟读模式': 'Turn off shadow mode', '跟读模式关了': 'Shadow mode off', '停多久': 'Pause', '{x} 倍': '{1}×', '跟读：停多久': 'Shadowing: pause length', '跟读：录音': 'Shadowing: recording',
     '录下来，回放对比': 'Record and play back', '，录下来回放': ', recorded and played back', '每句放完停一下，你跟着读': 'A pause after each sentence to say it back',
-    '每句后停原句的 {x} 倍{x}，在播放设置里调': 'Pause {1}× each sentence{2}; change it in playback settings',
+    '每句后停原句的 {n} 倍，在播放设置里调': 'Pause for {1}× the sentence length. Adjust in playback settings.',
+    '每句后停原句的 {n} 倍，录下来回放，在播放设置里调': 'Pause for {1}× the sentence length and play back your recording. Adjust in playback settings.',
     '每句放完停下来等你跟读，停的时间是原句的几倍；「每句」设读几遍，读完自动接下一句。': 'After each sentence it waits for you to say it back, for a multiple of the sentence\'s length. “Per sentence” sets how many times; then it goes on to the next sentence.',
     '每句放完先录下你读的，再放给你听；录音不保存': 'After each sentence your voice is recorded and played back to you. Recordings are not kept.',
     '跟读模式：每句放完停一下，你跟着读；停多久、录音回放在播放设置里调': 'Shadow mode: a pause after each sentence to say it back. Set the pause and recording in playback settings.',

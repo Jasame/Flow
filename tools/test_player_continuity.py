@@ -14,7 +14,7 @@ HTML = (PUBLIC / 'next.html').read_text()
 CSS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.css')))
 JS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')) if f.name != '99-boot.js') + """
 S.user={id:7,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user}};
-window.track=NAR.audio;
+window.track=NAR.audio; window.switchListener=() => { S.user={id:8}; };
 DATA.ok(); SPLASH.done(); route();
 })();"""
 N = 12
@@ -79,12 +79,12 @@ HIT = """e => {
 }"""
 
 
-def start(browser, record=False, english=False):
+def start(browser, legacy_record=False, english=False):
     p = browser.new_page(viewport=dict(width=390, height=844), has_touch=True, reduced_motion='reduce',
                          service_workers='block')
     p.add_init_script(MIC)
-    if record:
-        p.add_init_script("localStorage.setItem('flow-next-loop', JSON.stringify({rec:true, fx:2.5}))")
+    if legacy_record:
+        p.add_init_script("localStorage.setItem('flow-next-loop', JSON.stringify({rec:true, gap:-1, fx:2.5}))")
     p.route('**/*', respond)
     if english:
         p.emulate_media(color_scheme='dark')
@@ -316,13 +316,68 @@ def failures(browser):
     p.close()
 
 
-def modes(browser):
-    p = start(browser, record=True)
+def follow_settings(p):
+    p.click('.mp-expand')
+    p.click('.mini-player .speed-set')
+    p.wait_for_selector('#psRec[aria-pressed=false]')
+
+
+def consent(browser):
+    p = start(browser, legacy_record=True, english=True)
+    # An older build saved rec=true for a previous listener. The ordinary pause must still work.
+    p.wait_for_function("document.querySelector('#lsFollowSay').textContent.includes('2.5×')")
+    assert '录' not in p.inner_text('#lsFollowSay')
+    p.wait_for_function("track.currentTime > 2.1", timeout=9000)
+    assert p.evaluate("openedTracks === 0 && !('rec' in JSON.parse(localStorage.getItem('flow-next-loop')))")
+    p.click(TOGGLE)
+    follow_settings(p)
+    p.evaluate("window.fail = 'pending'")
+    p.click('#psRec')
+    p.wait_for_function("!!window.allow")
+    p.click('#psFollow')
+    p.click('#psFollow')
+    p.evaluate('allow()')
+    p.wait_for_function('closedTracks === 1')
+    assert p.get_attribute('#psRec', 'aria-pressed') == 'false'
+    p.evaluate("window.fail = ''")
+    p.click('#psRec')
+    p.wait_for_selector('#psRec[aria-pressed=true]')
+    p.wait_for_function("document.querySelector('#lsFollowSay').textContent.includes('your recording')")
+    p.click('[data-fx="2"]')
+    assert p.evaluate("!('rec' in JSON.parse(localStorage.getItem('flow-next-loop')))")
+    p.click('#psFollow')
+    p.click('#psFollow')
+    assert p.get_attribute('#psRec', 'aria-pressed') == 'false'
+    p.close()
+    p = armed(browser)
+    p.evaluate("switchListener()")
+    p.wait_for_function('closedTracks === 2')
+    assert not p.locator('.rec-now').count()
+    p.wait_for_function('track.currentTime > 4.1', timeout=7000)
+    assert p.evaluate('openedTracks === closedTracks && openedTracks === 2')
+    p.close()
+    print('old preferences, late permission, explicit opt-in and listener change OK')
+
+
+def armed(browser):
+    p = start(browser)
     p.click('#lsFollow')
+    p.click(TOGGLE)
+    follow_settings(p)
+    p.click('#psRec')
+    p.wait_for_selector('#psRec[aria-pressed=true]')
+    p.click('#psDone')
+    p.click('.mp-collapse')
+    p.click(TOGGLE)
     p.wait_for_selector('.rec-now')
     assert p.locator(TOGGLE).evaluate(HIT)
+    return p
+
+
+def modes(browser):
+    p = armed(browser)
     p.click(TOGGLE)
-    p.wait_for_function('closedTracks === 1')
+    p.wait_for_function('closedTracks === 2')
     assert not p.locator('.rec-now').count()
     p.click('#lsFollow')
     p.click('[data-mode=shadow]')
@@ -332,7 +387,7 @@ def modes(browser):
     p.wait_for_selector('[data-r="0"][aria-pressed=true]')
     check_stop(p, stop, 844, 390)
     tap_stop(p, stop)
-    p.wait_for_function('closedTracks === 2')
+    p.wait_for_function('closedTracks === 3')
     p.evaluate('scrollTo(0,0)')
     p.click('[data-mode=listen]')
     p.wait_for_selector(TOGGLE)
@@ -346,7 +401,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         silent(pw)
         browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-        for scenario in (immediate_scroll, quiet_period, turns, leave, failures, modes, playback, browsing):
+        for scenario in (immediate_scroll, quiet_period, turns, leave, failures, consent, modes, playback, browsing):
             scenario(browser)
             assert not errors, errors
         browser.close()

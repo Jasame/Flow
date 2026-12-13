@@ -25,8 +25,9 @@
       const ok = await NAR.load(id, voice, m.audio.version, slow ? slowSpeed() : 1);
       return ok && NAR.meta && NAR.meta.sentences.length === ls.length ? NAR.meta : null;
     }
-    // 复读, kept on the phone. 跟读模式 (内测版) is gap −1 with fx (the pause as so many times the sentence) and rec (录下来回放)
-    const LOOP = Object.assign({ rep: 1, gap: 0, all: false, fx: 1.5, rec: false }, load('flow-next-loop') || {});
+    // Repeat and pause settings belong to the device. A previous listener's recording switch never does.
+    const LOOP = Object.assign({ rep: 1, gap: 0, all: false, fx: 1.5 }, load('flow-next-loop') || {});
+    if ('rec' in LOOP) { delete LOOP.rec; save('flow-next-loop', LOOP); }
     function endFollow() {
       LOOP.gap = 0; save('flow-next-loop', LOOP);
       if (parts()[3] === 'follow') history.replaceState(history.state, '', location.hash.replace(/\/follow$/, ''));
@@ -123,6 +124,10 @@
         ? `<div class="tip-once" id="tip-listen-bf" role="note"><span>先只听，听完答 ${m.listen_qs.length} 道题</span><button class="link small" type="button" id="bfTipSkip">先看原文</button></div>`
         : st.blind ? '' : tipSlot('listen', hint));
       const hint = `点句子空白处从那句读，👁 只听不看${TOUCH ? '' : '；空格键播放 / 暂停'}。`;  // one line on SE (F1)
+      // Only an explicit tap in this listening view enables recording. A late permission response
+      // cannot re-enable it after changing users, closing follow mode or starting a new request.
+      let recOwner = null, recAttempt = 0;
+      const canRecord = () => recOwner !== null && recOwner === snapOwner() && LOOP.gap === -1 && lf.isConnected;
       pane.innerHTML = `${again ? relistenHTML() : ''}${modeTabs()}${prereadHTML()}
         <div class="listen-body">
         <div class="row follow-row${LOOP.gap === -1 ? ' active-follow' : ''}"><button class="chip small${LOOP.gap === -1 ? ' on' : ''}" type="button" id="lsFollow" aria-pressed="${LOOP.gap === -1}">${fi('mic')}<span>${LOOP.gap === -1 ? '关闭跟读模式' : '跟读模式'}</span></button><span class="tiny muted" id="lsFollowSay">${followSay()}</span></div>
@@ -179,29 +184,53 @@
       // 复读: a sentence said LOOP.rep times (0: until stopped), with a pause after it: none, 2 s, or as long as the
       // sentence itself and a little more, to say it back.
       let loopTok = 0, loopTimer = 0, activeRecorder = null;
+      function stopFollowRecorder() {
+        const mr = activeRecorder;
+        if (mr && mr.state === 'recording') { try { mr.stop(); } catch (e) { mr.onerror(); } }
+      }
+      function disableRecording() {
+        recAttempt++; recOwner = null;
+        stopFollowRecorder();
+      }
       // 跟读模式 / 留时间跟说: the sentence's own length times LOOP.fx (1.5 unless changed), at least 1.5 s
       const gapMs = i => (LOOP.gap === -1 ? Math.max(1500, (nm ? (nm.sentences[i].e - nm.sentences[i].s) * 1000 : ls[i].split(' ').length * 350) * (LOOP.fx || 1.5)) : LOOP.gap * 1000);
       // 跟读模式's 录下来回放 (内测版; not where the app's own player plays the text, NATIVE): the pause after a sentence
       // records the learner, then plays it back, then the text goes on. Nothing is kept: the recording is dropped once heard.
       const followRec = (i, ms, then, alive) => {
-        if (!(LOOP.gap === -1 && LOOP.rec)) return false;
+        if (!canRecord()) return false;
+        const attempt = recAttempt, current = () => attempt === recAttempt && canRecord();
         (async () => {
           let stream = null, cut = 0;
           const r = LONG.of(PKEY); if (r) r.hold = true;  // the microphone is not "another sound" here (in an app: LONG.other)
-          try { stream = await micOpen(); } catch (e) { if (!alive()) return; LOOP.rec = false; save('flow-next-loop', LOOP); toast(e.message); loopTimer = setTimeout(then, ms); return; } finally { if (r) r.hold = false; }
-          if (!alive()) { micClose(stream); return; }
+          try { stream = await micOpen(); } catch (e) {
+            if (!alive()) return;
+            if (current()) { disableRecording(); followBar(); toast(e.message); }
+            loopTimer = setTimeout(then, ms); return;
+          } finally { if (r) r.hold = false; }
+          if (!alive() || !current()) { micClose(stream); if (alive()) then(); return; }
           const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-          let mr; try { mr = recorderFor(stream, type ? { mimeType: type } : undefined, 25); } catch (e) { micClose(stream); then(); return; }
+          let mr; try { mr = recorderFor(stream, type ? { mimeType: type } : undefined, 25); } catch (e) { micClose(stream); disableRecording(); followBar(); then(); return; }
           const chunks = [], el = lineEl(i);
-          const watch = setInterval(() => { if (!alive() && mr.state === 'recording') mr.stop(); }, 200);  // paused or stopped meanwhile
+          let closed = false;
+          const watch = setInterval(() => {
+            if (activeRecorder === mr && (!alive() || !current())) stopFollowRecorder();
+          }, 200);
           mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+          mr.onerror = () => {
+            if (closed) return;
+            chunks.length = 0;
+            if (current()) { recOwner = null; followBar(); toast(zhEn('录音中断，请重试。', 'Recording interrupted. Please try again.')); }
+            mr.onstop();
+          };
           mr.onstop = () => {
+            if (closed) return;
+            closed = true;
             clearInterval(watch); clearTimeout(cut); micClose(stream);
             if (activeRecorder !== mr) return;
             activeRecorder = null; prepLine('');
             if (el) el.classList.remove('rec-now');
             if (!alive()) return;
-            if (!chunks.length) { then(); return; }
+            if (!current() || !chunks.length) { then(); return; }
             const url = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' }));
             prepLine('听听你刚才读的');
             LONG.own(() => CLIP.mine(url, () => { if (alive()) { prepLine(''); then(); } }, true));
@@ -209,8 +238,8 @@
           if (el) el.classList.add('rec-now');
           prepLine('跟着读，正在录音…');
           activeRecorder = mr;
-          try { mr.start(); } catch (e) { mr.onstop(); return; }
-          cut = setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, Math.min(ms, 25000));
+          try { mr.start(); } catch (e) { mr.onerror(); return; }
+          cut = setTimeout(() => { if (activeRecorder === mr) stopFollowRecorder(); }, Math.min(ms, 25000));
         })();
         return true;
       };
@@ -239,7 +268,7 @@
         key: PKEY, texts: ls, nm, pack: id, title: m.title, loop: looping(), rep: repN, gap: gapMs, during: followRec, range: () => ab, label: i => `第 ${i + 1} / ${ls.length} 句`, auto: !!auto,
         setRep: n => { one = false; LOOP.rep = n; save('flow-next-loop', LOOP); }, onKnobs: knobsShown,
         onState: (state, i, note) => {
-          if ((state === 'idle' || state === 'paused') && activeRecorder && activeRecorder.state === 'recording') activeRecorder.stop();
+          if (state === 'idle' || state === 'paused') stopFollowRecorder();
           setBtn(); prepLine(note);
           if (state === 'idle') { shown = -1; setNow(-1); return; }
           if (i !== shown) {
@@ -292,12 +321,12 @@
       // 跟读模式 (内测版; the learner's ask, 2026-12-09): in 播放设置 and as a chip under the text. On: a pause after every
       // sentence to say it back (LOOP.fx times the sentence), each sentence 「每句」 times, then on to the next; and
       // 录下来回放 (not where the app's own player plays the text: NATIVE)
-      function followSay() { return LOOP.gap === -1 ? `每句后停原句的 ${LOOP.fx || 1.5} 倍${LOOP.rec && !NATIVE.on() ? '，录下来回放' : ''}，在播放设置里调` : '每句放完停一下，你跟着读'; }
+      function followSay() { return LOOP.gap === -1 ? `每句后停原句的 ${LOOP.fx || 1.5} 倍${canRecord() && !NATIVE.on() ? '，录下来回放' : ''}，在播放设置里调` : '每句放完停一下，你跟着读'; }
       function followSetHTML() {
         const on = LOOP.gap === -1, hid = on ? '' : ' hidden';
         return `<div class="lg" role="group" aria-label="跟读模式"><span class="tiny muted">跟读</span><button class="chip small${on ? ' on' : ''}" type="button" id="psFollow" aria-pressed="${on}">跟读模式</button></div>
           <div class="lg follow-more" role="group" aria-label="跟读：停多久"${hid}><span class="tiny muted">停多久</span>${FOLLOW_FX.map(x => `<button class="chip small" type="button" data-fx="${x}" aria-pressed="${(LOOP.fx || 1.5) === x}">${x} 倍</button>`).join('')}</div>
-          ${NATIVE.on() ? '' : `<div class="lg follow-more" role="group" aria-label="跟读：录音"${hid}><span class="tiny muted">录音</span><button class="chip small${LOOP.rec ? ' on' : ''}" type="button" id="psRec" aria-pressed="${!!LOOP.rec}">录下来，回放对比</button></div>`}
+          ${NATIVE.on() ? '' : `<div class="lg follow-more" role="group" aria-label="跟读：录音"${hid}><span class="tiny muted">录音</span><button class="chip small${canRecord() ? ' on' : ''}" type="button" id="psRec" aria-pressed="${canRecord()}">录下来，回放对比</button></div>`}
           <p class="tiny muted follow-more"${hid}>每句放完停下来等你跟读，停的时间是原句的几倍；「每句」设读几遍，读完自动接下一句。</p>`;
       }
       function followBar() {  // the chip under the text and its line
@@ -313,13 +342,13 @@
         if (f) { f.classList.toggle('on', on); f.setAttribute('aria-pressed', String(on)); }
         card.querySelectorAll('.follow-more').forEach(x => { x.hidden = !on; });
         card.querySelectorAll('[data-fx]').forEach(x => x.setAttribute('aria-pressed', String(Number(x.dataset.fx) === (LOOP.fx || 1.5))));
-        if (r) { r.classList.toggle('on', !!LOOP.rec); r.setAttribute('aria-pressed', String(!!LOOP.rec)); }
+        if (r) { r.classList.toggle('on', canRecord()); r.setAttribute('aria-pressed', String(canRecord())); }
         card.querySelectorAll('[data-gap]').forEach(x => x.setAttribute('aria-pressed', String(Number(x.dataset.gap) === LOOP.gap)));
         followBar();
       }
       function setFollow(on) {
         if (!on) {
-          stopAll(); CLIP.stop(); endFollow(); followBar(); prepLine('');
+          stopAll(); disableRecording(); CLIP.stop(); endFollow(); followBar(); prepLine('');
           return;
         }
         LOOP.gap = -1; save('flow-next-loop', LOOP); NATIVE.retune(); followBar();
@@ -328,12 +357,15 @@
       }
       // 录下来回放 on: the microphone is asked for here, inside the tap, not in the middle of the text
       function recSwitch(done) {
-        if (LOOP.rec) { LOOP.rec = false; save('flow-next-loop', LOOP); done(); return; }
+        if (canRecord()) { disableRecording(); done(); return; }
+        const attempt = ++recAttempt, owner = snapOwner();
+        const current = () => attempt === recAttempt && owner === snapOwner() && LOOP.gap === -1 && lf.isConnected;
         const turnOn = async () => {
+          if (!current()) return;
           const r = LONG.of(PKEY); if (r) r.hold = true;  // the microphone asked for is not "another sound" (in an app: LONG.other)
-          try { micClose(await micOpen()); } catch (e) { toast(e.message); return; } finally { if (r) r.hold = false; }
-          if (LOOP.gap !== -1 || !lf.isConnected) return;
-          LOOP.rec = true; save('flow-next-loop', LOOP); done(); toast('每句放完先录下你读的，再放给你听；录音不保存');
+          try { micClose(await micOpen()); } catch (e) { if (current()) toast(e.message); return; } finally { if (r) r.hold = false; }
+          if (!current()) return;
+          recOwner = owner; done(); toast('每句放完先录下你读的，再放给你听；录音不保存');
         };
         if (micReady(turnOn)) turnOn();
       }
