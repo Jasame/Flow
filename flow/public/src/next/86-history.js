@@ -78,23 +78,38 @@
     return out.slice(0, 3);  // the heaviest three (the server lists them heaviest first)
   }
   const redoLine = done => { const n = done.filter(d => d.how === 'write' && d.ok === true).length; return n ? `自己改对了 ${n} 处` : ''; };
+  // The offer, its sheet and late callbacks must stay with the account that requested it.
+  function redoCurrent(owner) {
+    if (owner === snapOwner()) return !OUTBOX.ownerChanged(owner);
+    toast(zhEn('账号已切换，请切回原账号并刷新。', 'Account changed. Switch back and refresh.'));
+    return false;
+  }
+  function saveRedo(owner, body) {
+    const path = '/api/next/history/redo';
+    api(path, body).catch(e => {
+      if (e.network && redoCurrent(owner)) OUTBOX.push({ path, body }, owner);
+    });
+  }
   // ref: {rid: the practice's request id} right after it, or {id: the record's}
   async function redoOffer(host, ref, answer) {
     if (!host || !S.user || !answer) return;
+    const owner = snapOwner();
+    if (!redoCurrent(owner)) return;
     let r;
     try { r = await api('/api/next/history/redo?' + (ref.id ? 'id=' + encodeURIComponent(ref.id) : 'rid=' + encodeURIComponent(ref.rid))); } catch (e) { return; }
-    if (!r || r.say || !host.isConnected) return;
+    if (!r || r.say || !host.isConnected || !redoCurrent(owner)) return;
     const gaps = redoGaps(r.items || [], answer); if (!gaps.length) return;
     const done = r.done || [];
     const draw = () => {
       host.innerHTML = `<div class="redo-offer"><button class="btn block" type="button" id="redoGo" data-tap="redo-write">把改过的 ${gaps.length} 处自己再写一遍</button>${redoLine(done) ? `<p class="tiny muted redo-done">${redoLine(done)}</p>` : ''}</div>`;
-      host.querySelector('#redoGo').onclick = () => redoSheet(r.id, gaps, done, draw);
+      host.querySelector('#redoGo').onclick = () => redoSheet(owner, r.id, gaps, done, draw);
     };
     draw();
   }
-  function redoSheet(id, gaps, done, after) {
+  function redoSheet(owner, id, gaps, done, after) {
     let k = 0, right = 0;
     const step = () => {
+      if (!redoCurrent(owner)) return;
       const g = gaps[k];
       openSheet(`<div class="stack redo"><h2 class="h2" id="sheetTitle">再写一遍</h2><p class="tiny muted">第 ${k + 1} 处，共 ${gaps.length} 处 · 空着的地方当时被改过，现在自己写。</p>
         <p class="redo-s" lang="en">${esc(g.before)}<span class="gap" aria-label="空"></span>${esc(g.after)}</p>
@@ -104,6 +119,7 @@
         const inp = card.querySelector('#redoIn'), res = card.querySelector('#redoRes'), go = card.querySelector('#redoCheck');
         let checked = false;
         const check = () => {
+          if (!redoCurrent(owner)) return;
           if (checked) { k++; if (k < gaps.length) step(); else finish(); return; }
           if (!inp.value.trim()) { inp.focus(); return; }
           const ok = redoNorm(inp.value) === redoNorm(g.to);
@@ -113,8 +129,7 @@
           go.textContent = k + 1 < gaps.length ? '下一处' : '写完了';
           const at = done.findIndex(d => d.i === g.i && d.how === 'write'), row = { i: g.i, how: 'write', ok };
           if (at < 0) done.push(row); else done[at] = row;
-          const body = { id, i: g.i, how: 'write', ok };
-          api('/api/next/history/redo', body).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/history/redo', body }); });
+          saveRedo(owner, { id, i: g.i, how: 'write', ok });
         };
         go.onclick = check;
         inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); check(); } };
@@ -132,22 +147,25 @@
   const resayLine = done => { const n = done.filter(d => d.how === 'say').length; return n ? `重说了 ${n} 句` : ''; };
   async function redoSayOffer(host, ref) {
     if (!host || !S.user) return;
+    const owner = snapOwner();
+    if (!redoCurrent(owner)) return;
     let r;
     try { r = await api('/api/next/history/redo?' + (ref.id ? 'id=' + encodeURIComponent(ref.id) : 'rid=' + encodeURIComponent(ref.rid))); } catch (e) { return; }
-    if (!r || !r.say || !host.isConnected) return;
+    if (!r || !r.say || !host.isConnected || !redoCurrent(owner)) return;
     const items = (r.items || []).filter(it => it && it.text).slice(0, 3); if (!items.length) return;
     const done = r.done || [];
     const draw = () => {
       host.innerHTML = `<div class="redo-offer"><button class="btn block" type="button" id="resayGo" data-tap="redo-say">把改过的 ${items.length} 句再说一遍</button>${resayLine(done) ? `<p class="tiny muted redo-done">${resayLine(done)}</p>` : ''}</div>`;
-      host.querySelector('#resayGo').onclick = () => resaySheet(r.id, items, done, draw);
+      host.querySelector('#resayGo').onclick = () => resaySheet(owner, r.id, items, done, draw);
     };
     draw();
   }
-  function resaySheet(id, items, done, after) {
+  function resaySheet(owner, id, items, done, after) {
     let k = 0, said = 0;
     const quiet = () => { MIC.stop(); TTS.stop(); CLIP.stop(); };
     const note = (i, ok) => { const at = done.findIndex(d => d.i === i && d.how === 'say'), row = { i, how: 'say', ok }; if (at < 0) done.push(row); else done[at] = row; };
     const step = () => {
+      if (!redoCurrent(owner)) return;
       const it = items[k]; let url = '', heard = false;
       openSheet(`<div class="stack resay"><h2 class="h2" id="sheetTitle">再说一遍</h2><p class="tiny muted">第 ${k + 1} 句，共 ${items.length} 句 · 这是你那句话改好以后的样子，先听，再自己说。</p>
         <p class="redo-s" lang="en" translate="no">${esc(it.text)}</p>
@@ -164,28 +182,31 @@
         watch.observe(sheetEl, { attributes: true, attributeFilter: ['hidden'] }); watch.observe(sheetCard, { childList: true });
         card.querySelector('#rsModel').onclick = () => { MIC.stop(); CLIP.stop(); TTS.say(it.text); };
         rec.onclick = () => {
+          if (!redoCurrent(owner)) return;
           if (!MIC.busy() && !micReady(step)) return;  // the microphone's own sheet took this one's place: its button reopens this sentence
           MIC.toggle(rec, 30, b => {
-            if (!here()) return;
+            if (!here() || !redoCurrent(owner)) return;
             blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b);
             mine.disabled = false; ai.hidden = false; res.className = 'redo-res'; res.textContent = '录好了。听一下示范，再听自己说的，比一比。';
-            if (!heard) { heard = true; said++; note(it.i, null); const body = { id, i: it.i, how: 'say', ok: null }; api('/api/next/history/redo', body).catch(e => { if (e.network) OUTBOX.push({ path: '/api/next/history/redo', body }); }); }
+            if (!heard) { heard = true; said++; note(it.i, null); saveRedo(owner, { id, i: it.i, how: 'say', ok: null }); }
           });
         };
         mine.onclick = () => { if (url) { TTS.stop(); CLIP.mine(url); } };
         ai.onclick = async () => {
-          if (!blob) return;
+          if (!blob || !redoCurrent(owner)) return;
           ai.disabled = true; res.className = 'redo-res'; res.innerHTML = '<span class="spin"></span>';
           try {
-            const x = (await api('/api/next/history/resay', { id, i: it.i, audio: await MIC.payload(blob), request_id: rid('rs') })).result;
-            if (!here()) return;
+            const audio = await MIC.payload(blob);
+            if (!here() || !redoCurrent(owner)) return;
+            const x = (await api('/api/next/history/resay', { id, i: it.i, audio, request_id: rid('rs') })).result;
+            if (!here() || !redoCurrent(owner)) return;
             note(it.i, !!x.ok);
             res.className = 'redo-res ' + (x.ok ? 'ok' : 'no');
             res.innerHTML = x.ok ? '每个词都说到了' : `AI 听到的：<span lang="en" translate="no">${(x.words || []).map(w => w.ok ? esc(w.w) : `<span class="miss">${esc(w.w)}</span>`).join(' ')}</span><br><span class="tiny muted">灰色的词没听到，可以再说一遍。</span>`;
           } catch (e) { if (here()) { res.className = 'redo-res'; res.textContent = e.message; } }
           if (here()) ai.disabled = false;
         };
-        card.querySelector('#rsNext').onclick = () => { quiet(); k++; if (k < items.length) step(); else { closeSheet(); toast(said ? `重说了 ${said} 句` : '这次没有说'); after(); } };
+        card.querySelector('#rsNext').onclick = () => { quiet(); if (!redoCurrent(owner)) return; k++; if (k < items.length) step(); else { closeSheet(); toast(said ? `重说了 ${said} 句` : '这次没有说'); after(); } };
       });
     };
     step();
