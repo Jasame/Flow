@@ -122,7 +122,7 @@
     '登录后，错的会进复习，下次换一道题考你。': 'Sign in so missed ones go to review with a new question next time.', '选别的组': 'Pick other sets',
     // 71-import.js (我的文章)
     '登录后可以导入自己想读的英文文章，用点词、AI 讲解、生词复习来学。': 'Sign in to add English texts of your own and study them with word look-up, AI explanations and word review.',
-    '论文、新闻、小说章节都可以：贴进来，就能点词查义、AI 讲解句子、听写跟读、把生词加入复习。只有你自己看得到。': 'Papers, news or book chapters: paste one in to look up words, get AI explanations, do dictation and shadowing, and review new words. Only you can see it.',
+    '粘贴英文，练听读、查词和复习。文章仅自己可见。': 'Paste English text to listen, read and review words. Only you can see it.',
     '标题（可不填）': 'Title (optional)', '标题': 'Title', '英文正文': 'English text', '粘贴英文正文（{n}–{n} 个字符）': 'Paste English text ({1}–{2} characters)',
     '话题：按内容自动判断': 'Topic: choose automatically', '话题：{x}': 'Topic: {1}', '{n} 字符': '{1} {1|character|characters}', '保存并开始学': 'Save and study',
     '学这篇': 'Study', '已出题': 'Has questions', '✦ AI 出题和挑表达': '✦ Add AI questions', '还没有导入的文章。': 'No texts added yet.',

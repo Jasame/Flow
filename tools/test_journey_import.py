@@ -137,6 +137,188 @@ class Journey(unittest.TestCase):
         self.assertEqual(self.errors, [])
         return field
 
+    def test_boot_upgrade_after_http_rejection(self):
+        self.bundle = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')))
+        pg = self.page
+        loads = []
+        pg.on('load', lambda _: loads.append(1))
+        pg.route('https://flow.invalid/', lambda r: r.fulfill(
+            content_type='text/html', body=HTML.replace('__ASSET__', 'old')))
+        pg.route('**/api/version', lambda r: r.fulfill(json=dict(asset='new')))
+        pg.route('**/api/next/home*', lambda r: r.fulfill(status=403, json=dict(error='请先同意新的用户协议')))
+        self.open('')
+        expect(pg.locator('#updateBar')).to_be_visible(timeout=11500)
+        self.assertEqual(len(loads), 2)
+        pg.locator('#retry').click()
+        pg.wait_for_function("() => document.querySelector('#retry') && !document.querySelector('#retry').disabled")
+        expect(pg.locator('#updateBar')).to_be_visible(timeout=6000)
+        self.assertEqual(len(loads), 3)
+        self.assertFalse(self.errors)
+
+    def test_boot_lost_connection_retry_in_place(self):
+        self.cached_account()
+        self.open('import')
+        self.page.evaluate("window.bootMarker = 'same-document'")
+        self.pending.pop().abort()
+        retry = self.page.locator('#retry')
+        expect(retry).to_be_visible()
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.page.evaluate("""() => {
+            const retry = document.querySelector('#retry');
+            retry.click(); retry.click(); window.dispatchEvent(new Event('online'));
+        }""")
+        self.page.wait_for_timeout(350)
+        self.assertEqual(len(self.pending), 1)
+        self.assertEqual(self.page.evaluate('window.bootMarker'), 'same-document')
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))))
+        expect(self.page.locator('#impF textarea')).to_have_value('private text')
+        self.page.evaluate("window.dispatchEvent(new Event('online'))")
+        self.page.wait_for_timeout(150)
+        self.assertEqual(self.pending, [])
+        self.assertEqual(self.errors, [])
+
+    def test_boot_interrupted_response(self):
+        self.cached_account()
+        self.open('import')
+        self.pending.pop().fulfill(status=200, body='{"session":')
+        expect(self.page.locator('#retry')).to_be_visible(timeout=1800)
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.assertEqual(self.errors, [])
+
+    def test_boot_deadline(self):
+        self.cached_account()
+        self.open('import')
+        # Neither the plan nor the session check ever responds.
+        self.page.route('**/api/session', lambda r: self.pending.append(r))
+        expect(self.page.locator('#retry')).to_be_visible(timeout=14000)
+        for held in self.pending:
+            held.abort()
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.assertEqual(self.errors, [])
+
+    def test_boot_missing_check_cannot_restore_obsolete_home(self):
+        self.cached_account()
+        self.open('')
+        self.page.wait_for_timeout(450)
+        self.page.evaluate("location.hash = '#/import'")
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))))
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.assertEqual(len(self.pending), 1)
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+        expect(self.page.locator('#impF textarea')).to_have_value('')
+        self.assertEqual(self.errors, [])
+
+    def test_boot_storage_switch_while_waiting(self):
+        self.cached_account()
+        self.open('import')
+        other = self.context.new_page()
+        other.route('**/static', lambda r: r.fulfill(content_type='text/html', body='<main></main>'))
+        other.goto('https://flow.invalid/static', wait_until='commit')
+        other.evaluate("""() => {
+          const snap = JSON.parse(localStorage.getItem('flow-snap'));
+          snap.owner = 'u8';
+          snap.home.session.user.id = 8;
+          localStorage.setItem('flow-snap', JSON.stringify(snap));
+        }""")
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=7, csrf='fixture', storage='ok', terms='ok'))))
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.page.locator('#impF textarea').count(), 0)
+        self.assertEqual(other.evaluate("JSON.parse(localStorage.getItem('flow-snap')).owner"), 'u8')
+        self.assertEqual(len(self.pending), 1)
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+        expect(self.page.locator('#impF textarea')).to_have_value('')
+        self.assertEqual(self.errors, [])
+
+    def test_boot_online_during_failure(self):
+        self.cached_account()
+        sessions = []
+        self.page.route('**/api/session', lambda r: sessions.append(r))
+        self.open('import')
+        self.pending.pop().abort()
+        self.page.wait_for_timeout(200)
+        self.page.evaluate("window.dispatchEvent(new Event('online'))")
+        sessions.pop().abort()
+        self.page.wait_for_timeout(300)
+        self.assertEqual(len(self.pending), 1)
+        self.pending.pop().fulfill(json=dict(session=dict(user=dict(id=8, csrf='fixture', storage='ok', terms='ok'))))
+        expect(self.page.locator('#impF textarea')).to_have_value('')
+        self.assertEqual(self.errors, [])
+
+    def test_restored_article_safe_area(self):
+        p = self.page
+        p.route('https://flow.invalid/', lambda r: r.fulfill(
+            content_type='text/html', body=HTML.replace('__ENGLISH_UI__', 'on')))
+        p.route('**/api/account/ai', lambda route: route.fulfill(json={
+            'voice': dict(enabled=True, remaining=8000, import_remaining=8000)}))
+        p.add_init_script("""localStorage.setItem('flow-lang', '"en"');
+          localStorage.setItem('flow-next-text', JSON.stringify({look:'big'}));
+          localStorage.setItem('flow-next-draft-box-u7:import', JSON.stringify({
+            who:'u7', at:Date.now(), v:'A sentence. '.repeat(100)}));""")
+        for w, h, top, bottom, side in [(375, 812, 44, 34, 0), (390, 844, 47, 34, 0),
+                                        (844, 390, 0, 21, 47), (568, 320, 0, 0, 0)]:
+            with self.subTest(size=(w, h)):
+                p.set_viewport_size(dict(width=w, height=h))
+                self.open('import')
+                p.add_style_tag(content=f':root{{--sat:{top}px;--sab:{bottom}px;--sal:{side}px;--sar:{side}px}}')
+                expect(p.locator('html')).to_have_attribute('data-look', 'big')
+                expect(p.locator('#impBalance b')).to_contain_text('8000')
+                btn = p.locator('#impF .draft-note button')
+                field = p.locator('#impF textarea')
+                for label, text in [('Clear', ''), ('Undo', 'A sentence. ' * 100)]:
+                    expect(btn).to_have_text(label)
+                    x, y, gap = btn.evaluate("""el=>{
+                      const r=el.getBoundingClientRect(), tabs=document.querySelector('nav.tabs').getBoundingClientRect();
+                      return [r.x+r.width/2, r.y+r.height/2, tabs.top-(r.y+r.height/2+22)];
+                    }""")
+                    self.assertGreaterEqual(gap, 0)
+                    p.touchscreen.tap(x, y + 21)
+                    expect(field).to_have_value(text)
+                if h > w:
+                    gap = p.locator('#impF [type=submit]').evaluate("""el=>
+                      document.querySelector('nav.tabs').getBoundingClientRect().top-el.getBoundingClientRect().bottom""")
+                    self.assertGreaterEqual(gap, 0)
+                self.assertEqual(p.evaluate('scrollY'), 0)
+                self.assertEqual(self.errors, [])
+
+    def test_restored_article_with_landscape_keyboard(self):
+        p = self.page
+        p.set_viewport_size(dict(width=390, height=844))
+        p.add_init_script("""const vv = new EventTarget();
+          Object.defineProperty(window, 'visualViewport', {value: vv});
+          Object.assign(vv, {height:844, offsetTop:0, scale:1});
+          Object.defineProperty(vv,'pageTop',{get:()=>scrollY + vv.offsetTop});
+          window.resizeKeyboard = (height, offsetTop) => {
+            Object.assign(vv,{height,offsetTop});
+            vv.dispatchEvent(new Event('resize'));
+          };""")
+        self.open('import')
+        field = p.locator('#impF textarea')
+        text = 'A sentence. ' * 100
+        field.fill(text)
+        p.reload()
+        expect(field).to_have_value(text)
+        expect(p.locator('#impF .draft-note')).to_be_visible()
+        field.focus()
+        p.evaluate('resizeKeyboard(422,0)')
+        p.wait_for_timeout(400)
+        p.set_viewport_size(dict(width=740, height=390))
+        p.evaluate('resizeKeyboard(218,20)')
+        p.wait_for_timeout(400)
+        x, y, bottom, hit = p.locator('#impF [type=submit]').evaluate("""el=>{
+          const r=el.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+          return [x,y,r.bottom-visualViewport.offsetTop,el.contains(document.elementFromPoint(x,y))];
+        }""")
+        self.assertTrue(hit and bottom <= 218, (x, y, bottom))
+        p.touchscreen.tap(x, y)
+        p.wait_for_timeout(200)
+        self.assertEqual(len(self.pending), 1)
+        req = self.pending.pop()
+        self.assertEqual(req.request.post_data_json['text'], text)
+        req.abort()
+        p.wait_for_timeout(100)
+
     def test_cold_switch(self):
         field = self.cold(8)
         field.fill('own text')

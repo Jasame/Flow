@@ -49,3 +49,13 @@ body.kb-room{padding-bottom:max(60vh,calc(var(--kb,0px) + 16px))}
 .boot-help{visibility:hidden;opacity:0;max-width:30em;margin:0 auto;padding:0 16px;text-align:center;color:var(--ink2);font-size:var(--t-body);line-height:1.6;animation:boot-help .3s 12s forwards}
 .boot-help p{margin:0 0 8px}
 @keyframes boot-help{to{visibility:visible;opacity:1}}
+/* Only Retry works while we wait for a session. Do not put it behind the tabs. */
+body.boot-hold{padding:0}
+body.boot-hold .tabs,body.boot-hold #bar,body.boot-hold #railShow,body.boot-hold #betaBar{display:none}
+body.boot-hold #view{position:fixed;inset:0;display:flex;overflow:auto;margin:0;max-width:none;width:auto;height:auto;
+  padding:calc(var(--sat) + 16px) calc(var(--sar) + 20px) calc(var(--sab) + 16px) calc(var(--sal) + 20px)}
+.boot-retry{max-width:23em;margin:auto;text-align:center}
+.boot-retry>svg{display:block;width:44px;height:44px;margin:0 auto 18px}
+.boot-retry p{color:var(--ink2);margin:8px 0 22px;text-wrap:pretty}
+.boot-retry .btn{min-width:min(100%,11em)}
+@media(max-height:380px){.boot-retry>svg{width:32px;height:32px;margin-bottom:8px}.boot-retry p{margin:4px 0 12px}}

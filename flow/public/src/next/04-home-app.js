@@ -86,6 +86,7 @@
   if (window.visualViewport) {
     const vv = window.visualViewport, root = document.documentElement;
     const submitOf = el => {
+      if (el.id === 'dIn') return document.getElementById('dCheck');  // 检查 is not a primary button
       const s = el.dataset && el.dataset.submit;
       const named = s && document.querySelector(s);
       if (named) return named;
@@ -104,22 +105,46 @@
     // Flow's apps make the page itself shorter for the keyboard (Android's WebView, the iOS app's web view that ends at
     // the keyboard; 语流 21, 20): nothing is covered, but a field near the end and its button (登录, 发送) are now below the
     // page's own end. The page's height without a keyboard, per width, tells that: shorter while typing = a keyboard.
-    let tallest = innerHeight, wide = innerWidth;
+    let resting = innerHeight, wide = innerWidth, turnedAt = 0, shrunk = false, restoreField;
     const fit = () => {
-      const kb = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
-      root.style.setProperty('--kb', kb + 'px');  // where fixed things (the sheet) stand
-      // Up or not from the screen part covered: on iOS 26+ innerHeight shrinks with the keyboard, so kb above is 0 there.
-      const covered = Math.round(root.clientHeight - vv.height), up = covered > 80;
-      if (up) kbSeen = covered;
       const el = document.activeElement, typing = !!el && isTyping({ target: el });
-      if (innerWidth !== wide) { wide = innerWidth; tallest = innerHeight; }  // turned: its own height again
-      if (!typing) tallest = Math.max(tallest, innerHeight);
-      const shrunk = typing && tallest - innerHeight > 80;
+      if (restoreField) { restoreField(); restoreField = null; }
+      // A split window can get shorter without changing width. Remember its latest unfocused size.
+      if (innerWidth !== wide || (!typing && resting !== innerHeight)) {
+        // A resized WebView may rotate while the keyboard is still up, with no full-height sample.
+        turnedAt = typing && shrunk ? innerHeight : 0;
+        wide = innerWidth; resting = innerHeight; kbSeen = 0;
+      }
+      // Pinch zoom alone reduces the visual viewport too. Use unzoomed height for detection only.
+      const covered = Math.round(root.clientHeight - vv.height * (vv.scale || 1));
+      const up = covered > 80;
+      if (turnedAt && (up || !typing || innerHeight - turnedAt > 80)) {
+        turnedAt = 0; resting = innerHeight;
+      }
+      shrunk = typing && !up && (resting - innerHeight > 80 || turnedAt > 0);
+      if (up) kbSeen = covered;
+      // Use the same origin for the fixed sheet and the field. offsetTop can lag behind pageTop.
+      const kb = up ? Math.max(0, Math.round(innerHeight - vv.height + shift())) : 0;
+      root.style.setProperty('--kb', kb + 'px');
       document.body.classList.toggle('kb-open', up || shrunk);
-      if (!(up || shrunk) || !typing) return;
+      if (!typing || !(up || shrunk)) {
+        document.body.classList.remove('kb-room');
+        return;
+      }
       const btn = submitOf(el), card = el.closest('#sheetCard'), s = shift();
-      const r = el.getBoundingClientRect(), b = btn && btn.offsetParent !== null ? btn.getBoundingClientRect() : r;
       const top = (card ? 0 : headLine()) + 8, bottom = vv.height - 8;
+      // On a shallow screen scrolling alone cannot fit a tall editor and its controls. Keep at least
+      // two lines to type in. Leave the tablet's absolutely positioned writing pane to its grid.
+      if (btn && btn.offsetParent && el.matches('#iwIn, #impF textarea, #impText') && getComputedStyle(el).position !== 'absolute') {
+        const rect = el.getBoundingClientRect(), tail = Math.max(0, btn.getBoundingClientRect().bottom - rect.bottom);
+        const limit = Math.max(80, Math.floor(bottom - top - tail));
+        if (rect.height > limit) {
+          const { minHeight, maxHeight } = el.style;
+          el.style.minHeight = '80px'; el.style.maxHeight = limit + 'px';
+          restoreField = () => { el.style.minHeight = minHeight; el.style.maxHeight = maxHeight; };
+        }
+      }
+      const r = el.getBoundingClientRect(), b = btn && btn.offsetParent !== null ? btn.getBoundingClientRect() : r;
       const fieldTop = r.top + s, over = Math.max(r.bottom, b.bottom) + s - bottom;
       const by = over > 0 ? Math.min(over, fieldTop - top) : fieldTop < top ? fieldTop - top : 0;  // never push the field's top out
       if (by) (card || window).scrollBy({ top: by, behavior: 'auto' });
@@ -140,10 +165,11 @@
     };
     let raf = 0;
     const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
+    window.addEventListener('resize', later);  // some web views resize only the window
     vv.addEventListener('resize', later);
     vv.addEventListener('scroll', later);
     document.addEventListener('focusin', e => { if (!isTyping(e)) return; makeRoom(e.target); setTimeout(fit, 320); });  // fit after iOS has moved things itself
-    document.addEventListener('focusout', () => setTimeout(() => { if (!isTyping({ target: document.activeElement })) document.body.classList.remove('kb-room'); }, 0));
+    document.addEventListener('focusout', later);
   }
 
   // ---- 新版本: back in front (or when the service worker changes), ask the server which version it serves. A new one

@@ -67,7 +67,8 @@
       if (!TOUCH) t.focus();
     });
     restored();
-    t.insertAdjacentElement('afterend', note);
+    // Keep the space between the editor and its actions free for a landscape keyboard.
+    t.insertAdjacentElement(t.hasAttribute('data-draft-above') ? 'beforebegin' : 'afterend', note);
   }
   // Upgrade unscoped records by their saved owner, including the IELTS clock (no text field).
   // On sign-in, move all guest records together even when the first page has no editors.

@@ -68,6 +68,8 @@ class Mock(BaseHTTPRequestHandler):
                 self.server.release.wait(5)
             if path.startswith('/api/') or path == self.server.fail:
                 status = 503
+            elif path == self.server.bad:
+                mime, data = ('text/html', b'<html>oops</html>') if path == JSON else ('audio/mp4', b'')
             elif '.json?' in path:
                 speed = .75 if '/s075/' in path else .6 if '/s060/' in path else 1
                 mime = 'application/json'
@@ -91,7 +93,7 @@ def check(browser, server, lang):
     page.set_default_timeout(7000)
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    server.calls, server.delay, server.fail = [], None, None
+    server.calls, server.delay, server.fail, server.bad = [], None, None, None
     server.started, server.release = Event(), Event()
     page.goto(f'http://127.0.0.1:{server.server_port}/')
     js = page.evaluate
@@ -134,6 +136,24 @@ def check(browser, server, lang):
     js('document.querySelector(".off-retry").onclick()')
     assert server.calls == [JSON] and retry.is_hidden()
     server.calls.clear()
+    # Older workers could cache a 200 error page or empty audio. Foregrounding is read-only.
+    for url, event in [(JSON, 'focus'), (MP4, 'visibilitychange')]:
+        js("""async ([url,event])=>{
+          const cache=await cached();
+          await cache.put(url, new Response(url.includes('.json') ? '<html>login</html>' : ''));
+          (event==='focus' ? window : document).dispatchEvent(new Event(event,{bubbles:true}));
+        }""", [url, event])
+        retry.wait_for(state='visible')
+        assert not server.calls
+        server.bad = url
+        js('document.querySelector(".off-retry").onclick()')
+        assert retry.is_visible() and server.calls == [url], server.calls
+        assert ('下载失败' if lang == 'zh' else 'download failed') in page.locator('#offStatus').inner_text()
+        server.bad = None
+        js('document.querySelector(".off-retry").onclick()')
+        assert retry.is_hidden() and server.calls == [url, url], server.calls
+        assert js('apiCalls') == []
+        server.calls.clear()
     server.delay = '/audio/s075/us-f/sample.json?v=1'
     server.started.clear()
     server.release.clear()

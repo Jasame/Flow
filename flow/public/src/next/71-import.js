@@ -11,7 +11,7 @@
       const left = t.import_remaining;
       const status = voiceUsageStatus(a);
       const balance = zhEn('导入朗读还剩 ' + left + ' 字符', 'AI voice for imports: ' + left + (left === 1 ? ' character left' : ' characters left'));
-      const reset = zhEn('计入个人总量，每天北京时间 00:00 重置', 'Counts toward your personal total. Resets at midnight Beijing time.');
+      const reset = zhEn('计入个人总量，每天北京时间 00:00 重置', 'Part of your daily total. Resets at 00:00 Beijing time.');
       info.innerHTML = `<b>${esc(balance)}</b><span class="tiny muted">${reset}</span>` +
         (status ? `<span>${esc(status)}${zhEn('。联网可保存文章。', '. You can save articles when online.')}</span>` : '');
       details.textContent = zhEn('查看用量', 'View usage');
@@ -39,14 +39,14 @@
     if (!active()) return;
     if (!S.meta) S.meta = await api('/api/next/meta');
     if (!active()) return;
-    view.innerHTML = `<h1 class="h1">我的文章</h1><span class="muted small">论文、新闻、小说章节都可以：贴进来，就能点词查义、AI 讲解句子、听写跟读、把生词加入复习。只有你自己看得到。</span>
+    view.innerHTML = `<h1 class="h1">我的文章</h1><span class="muted small">粘贴英文，练听读、查词和复习。文章仅自己可见。</span>
       <form class="card flat section stack" id="impF">
         <div class="imp-usage small">
           <div id="impBalance" role="status" aria-atomic="true">${zhEn('正在查询朗读余额…', 'Checking voice balance…')}</div>
           <button type="button" id="impUsage" class="link" aria-haspopup="dialog" aria-describedby="impBalance">${zhEn('查看用量', 'View usage')}</button>
         </div>
         <input name="title" type="text" maxlength="80" placeholder="标题（可不填）" aria-label="标题">
-        <textarea name="text" data-draft="import" rows="8" lang="en" aria-label="英文正文" placeholder="粘贴英文正文（200–8000 个字符）"></textarea>
+        <textarea name="text" data-draft="import" data-draft-above rows="8" lang="en" aria-label="英文正文" placeholder="粘贴英文正文（200–8000 个字符）"></textarea>
         <select name="theme" aria-label="话题"><option value="">话题：按内容自动判断</option>${S.meta.themes.map(t => `<option value="${t.id}">话题：${esc(t.label)}</option>`).join('')}</select>
         <div role="alert" class="small" hidden></div>
         <div class="row between"><span class="muted tiny" id="impN">0 字符</span><button type="submit" class="btn primary">保存并开始学</button></div></form>
