@@ -96,6 +96,77 @@ class Journey(unittest.TestCase):
                 self.page.wait_for_timeout(20)
             self.assertEqual(len(self.pending), 1, 'expected one intercepted initial home request')
 
+    def guest_import(self, lang):
+        p = self.page
+        self.bundle = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')))
+        p.add_init_script(f"""localStorage.setItem('flow-lang', JSON.stringify('{lang}'));
+          localStorage.setItem('flow-next-text', JSON.stringify({{look:'big'}}));""")
+        p.route('https://flow.invalid/', lambda r: r.fulfill(
+            content_type='text/html', body=HTML.replace('__ENGLISH_UI__', 'on')))
+        session = dict(user=None, mail=True, invite=False)
+        private = []
+
+        def login(route):
+            session['user'] = dict(id=7, csrf='fixture', storage='ok', terms='ok', age='18+')
+            route.fulfill(json=dict(ok=True, user_id=7))
+
+        p.route('**/api/session', lambda r: r.fulfill(json=session))
+        p.route('**/api/next/home*', lambda r: r.fulfill(json=dict(session=session, stats=dict(new=0, due=0))))
+        p.route('**/api/next/library*', lambda r: r.fulfill(json=dict(total=0, per=20, items=[], themes={})))
+        p.route('**/api/next/tips*', lambda r: r.fulfill(json=dict(seen=['beta-note'])))
+        p.route('**/api/login', login)
+        p.on('request', lambda r: private.append(r.url) if urlsplit(r.url).path in
+             ('/api/next/import', '/api/account/ai') and not session['user'] else None)
+        return private
+
+    def test_guest_import_retry(self):
+        p = self.page
+        private = self.guest_import('en')
+        p.set_viewport_size(dict(width=568, height=320))
+        p.goto('https://flow.invalid/#/import')
+        p.wait_for_selector('#authForm')
+        p.keyboard.press('Escape')
+        retry = p.get_by_role('button', name='Sign in', exact=True)
+        expect(retry).to_be_visible()
+        expect(p.locator('#view .skeleton, #impF')).to_have_count(0)
+        p.keyboard.press('Tab')
+        expect(retry).to_be_focused()
+        p.keyboard.press('Enter')
+        p.fill('#username', 'fixture')
+        p.fill('#current-password', 'synthetic-only')
+        p.press('#current-password', 'Enter')
+        expect(p.locator('#impF textarea')).to_be_visible()
+        self.assertTrue(p.url.endswith('#/import'))
+        self.assertEqual(private, [])
+        self.assertFalse(self.errors)
+
+    def test_guest_import_library_and_privacy(self):
+        p = self.page
+        private = self.guest_import('zh')
+        p.goto('https://flow.invalid/#/library')
+        entry = '.lib-way[href="#/import"]'
+        p.tap(entry)
+        p.tap('.auth [data-close]')
+        back = '#view a[href="#/library"]'
+        p.tap(back)
+        p.wait_for_selector(entry)
+        p.evaluate("""() => {
+          window.asks = 0;
+          window.FlowApp = {has: k => k === 'privacy', call: async k => {
+            if (k === 'privacy.state') return {state:'basic'};
+            if (k === 'privacy.ask') { asks++; return 'basic'; }
+          }};
+        }""")
+        p.tap(entry)
+        p.wait_for_function('asks === 1')
+        p.tap('#impLogin')
+        p.wait_for_function('asks === 2')
+        expect(p.locator('#authForm, #impF, #view .skeleton')).to_have_count(0)
+        p.tap(back)
+        p.wait_for_selector(entry)
+        self.assertEqual(private, [])
+        self.assertFalse(self.errors)
+
     def cached_account(self):
         self.bundle = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')))
         self.page.add_init_script("""if (!localStorage.getItem('flow-snap')) {

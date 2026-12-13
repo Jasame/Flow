@@ -35,6 +35,7 @@
     const form = sheetCard.querySelector('#authForm');
     if (form && form.loginController) form.loginController.abort();
     if (form && form.keyboardObserver) form.keyboardObserver.disconnect();
+    if (form && form.disposeQuickLogin) form.disposeQuickLogin();
   }
   function openSheet(html, onMount, opts) {
     cancelLogin();
@@ -469,12 +470,12 @@
     // a choice inside 登录, a link under its form
     const tabs = [['reg', '注册', 'reg'], ['pw', '登录', 'pw code']];
     const reset = tab === 'reset';
-    const interrupted = !S.user && pendingGuestLogin && !pendingGuestLogin.id;
+    const unverified = () => !S.user && pendingGuestLogin && !pendingGuestLogin.id;
     openSheet(`<div class="stack auth">
       <div><h2 class="h2" id="sheetTitle">${teacher ? (add ? '把老师账号加到这台设备' : '注册老师账号') : reset ? '找回密码' : add ? '添加账号' : tab === 'reg' ? '注册语流' : '登录语流'}</h2>${reason ? `<p class="muted small">${esc(reason)}</p>` : ''}</div>
       ${teacher ? '' : reset ? '<p class="small">填绑定的邮箱，收到验证码后设一个新密码。设好就直接登录，其他手机和电脑上的登录会退出。</p>'
         : `<div class="seg two" role="tablist" aria-label="注册或登录">${tabs.map(([k, l, on]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${on.split(' ').includes(tab)}">${l}</button>`).join('')}</div>`}
-      ${interrupted ? `<p class="small" role="status">${zhEn('上次登录中断，无法确认账号。本页的访客进度不会转入账号。如有草稿，请先关闭窗口，复制留存。', 'Sign-in was interrupted. Guest progress cannot be transferred. Close this window and copy any drafts before signing in.')}</p>` : ''}
+      <p id="guestWarning" class="small" role="status" hidden></p>
       ${tab === 'pw' && quickAllowed && !S.user && !teacher && !add ? '<section class="quick-login" hidden></section>' : ''}
       <form id="authForm" class="stack" novalidate>${authFields(tab, mail, teacher, invite)}</form>
       <p class="err" id="authErr" role="alert"></p>
@@ -485,6 +486,12 @@
       bindEyes(card);
       if (tab === 'reg' && !teacher) bindAge(card, false);
       const form = card.querySelector('#authForm'), err = card.querySelector('#authErr');
+      const warnIfUnverified = () => {
+        const warning = card.querySelector('#guestWarning');
+        warning.hidden = !unverified();
+        if (!warning.hidden) warning.textContent = zhEn('上次登录中断，无法确认账号。本页的访客进度不会转入账号。如有草稿，请先关闭窗口，复制留存。', 'Sign-in was interrupted. Guest progress cannot be transferred. Close this window and copy any drafts before signing in.');
+      };
+      warnIfUnverified();
       // Only carry the identifier between views of this dialog. Never persist
       // an email, copy secrets, or carry consent over to a different form.
       const fields = !teacher && !add && !S.user ? (opts && opts.fields || {}) : null;
@@ -570,6 +577,12 @@
       };
       const login = async quick => {
         if (quick && (S.user || !form.hidden || !form.isConnected)) return;
+        // If nothing was sent, the same guest may still hand off their work
+        // after reconnecting. A lost response after POST remains ambiguous.
+        if (navigator.onLine === false) {
+          err.textContent = zhEn('目前离线，尚未提交。请在联网后重试。', 'You’re offline. Nothing was sent. Try again when connected.');
+          return;
+        }
         err.textContent = '';
         const v = n => (form.elements[n] ? form.elements[n].value : '');
         // the checks the server would make, said at once and without a round trip
@@ -640,6 +653,7 @@
           if (!accepted && reservation && pendingGuestLogin === reservation &&
               x.status >= 400 && x.status < 500 && x.status !== 408) pendingGuestLogin = previous;
           if (!form.isConnected) return;
+          warnIfUnverified();
           lock.forEach(el => { el.disabled = false; el.removeAttribute('aria-busy'); });
           btn.disabled = false;
           if (quick) {

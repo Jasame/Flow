@@ -22,6 +22,7 @@ CASES = [
     ('login-lost-other', 8, 8, 'none', 'blank', [(8, 'blank'), (7, 'blank')]),
     ('home-lost-same', 7, 7, 'none', 'essay', [(7, 'essay'), (8, 'blank')]),
     ('login-401-same', 7, 7, 'none', 'essay', [(7, 'essay'), (8, 'blank')]),
+    ('offline-before-send', 7, 7, 'none', 'essay', [(7, 'essay'), (8, 'blank')]),
     ('signed-refresh', None, 7, 'none', None, [(8, 'blank')]),
 ]
 
@@ -51,7 +52,7 @@ def check(browser, assets, case):
     name, login_id, home_id, fault, first, reopens = case
     retry = name in ('login-lost-other', 'home-lost-same', 'login-401-same')
     rejected = name in ('mismatch', 'missing-id', 'missing-id-no-draft')
-    sync_probe = rejected or retry or name == 'handoff'
+    sync_probe = rejected or retry or name in ('handoff', 'offline-before-send')
     uid = 7 if name == 'signed-refresh' else 0
     events, errors, observations = [], [], []
     ctx = browser.new_context(service_workers='block', reduced_motion='reduce')
@@ -185,10 +186,19 @@ def check(browser, assets, case):
               }).observe(toast, {subtree: true, childList: true, characterData: true});
             }""")
             page.evaluate(FAULT, fault)
+            if name == 'offline-before-send':
+                page.evaluate("Object.defineProperty(navigator, 'onLine', {value:false, configurable:true})")
+                page.click('#authForm [type=submit]')
+                check_refusal(page)
+                if 'login' in events or page.locator('#guestWarning').is_visible():
+                    errors.append('an offline attempt must not send or reserve the draft')
+                page.evaluate("delete navigator.onLine")
             if retry:
                 before = len(events)
                 page.click('#authForm [type=submit]')
                 check_refusal(page)
+                if page.locator('#guestWarning').is_visible() != (name == 'login-lost-other'):
+                    errors.append('incorrect same-form warning after interrupted sign-in')
                 expected = ['login', 'home-lost'] if name == 'home-lost-same' else ['login']
                 if events[before:] != expected:
                     errors.append('unexpected first attempt')
