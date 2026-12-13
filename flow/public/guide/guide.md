@@ -492,6 +492,10 @@ AI 每天写的一篇英语原创短文。话题是科普、科技与生活、�
 
 **一屏一道题**，右上角的小横条是做到第几题。选一个答案后马上告诉你对不对：别的选项会收起来，只留你选的和正确的。正确的那一项打 ✓；选错的那一项划掉、打 ✗，旁边写着「你选的」（不只靠颜色区分）。下面一块写着「答对了」或者「正确答案是 C」，还有「答案在原文这里」和原文里的依据。点「下一题」接着做，最后一题点「看结果」。答错的题会进错题本，过两天带着原文片段再考你一次。
 
+**中途离开**：保持同一账号登录，在同一设备的同一浏览器里刷新或重新打开这篇材料，再进「理解」。题目没变、本机进度还在，就从第一道未答题继续。上次已答的题只显示对错。访客不能续做，退出或切换账号、清除本站数据都可能清除未完成的答题进度。
+
+**Resume Check** — Stay signed in to the same account in the same browser on this device. Refresh or reopen the article and go to Check. With unchanged questions and locally saved progress, you’ll resume at the first unanswered question. Earlier answers show only right or wrong. Guests can’t resume. Signing out, switching accounts or clearing site data may reset the round.
+
 结果页写着答对了几题，下面列着每一道题，点一下可以再看这一题。这一页还有「把学会的一句做成卡片，分享或保存」，见本章最后一节。
 
 个别材料还没有题目时，点「让 AI 出几道理解题」（会用 1 次 AI）。做完点「去用出来」。
@@ -600,10 +604,12 @@ AI 每天写的一篇英语原创短文。话题是科普、科技与生活、�
 坐地铁、坐飞机之前，可以把材料存到本机（手机或电脑）上：
 
 - 今天这篇和接下来的两篇，会在手机空闲的时候自动存好（开了省流量模式、或者网络很慢时不会自动存）。
-- 其他材料：在材料页标题上方一行的最右边点「存到本机」，看到「✓ 正文已存」就能离线读正文、做理解题。最多存 10 篇，再存新的会替换最早存的。
+- 其他材料：在材料页标题上方一行的最右边点「存到本机」，看到「✓ 正文已存」就能离线读正文。最多存 10 篇，再存新的会替换最早存的。
 - 要离线听，请先确认显示「✓ 正文和音频已存（原文常速）」。改写版和变速音频不在其中。切换声音或材料版本后，重新查看状态。
 - 显示「原文常速音频未齐」或「原文常速音频下载失败」时，联网后点「重试下载音频」补齐。显示「未确认」时，先别依赖离线播放。设备可能清理音频缓存，出发前请再检查一次。
-- 离线理解题在本机判对错。「用出来」要用 AI，需要联网。
+- 离线做理解题需要本机存有完整、版本一致的题目和答案，由本机判对错。「用出来」要用 AI，需要联网。
+- 旧材料若提示无法确认题目版本或题目已更新，请联网刷新，再进「理解」。题目更新后要重做。若提示本机保存的题目版本不同，请离开这篇材料，再从已保存的材料中打开。
+- **Offline Check** — You need all questions and matching answers saved on this device. If the question version is missing or outdated, reconnect, reload and open Check again. Updated questions start a new round. If the saved version differs, leave the article and reopen it from your saved materials.
 - 没网时做的事会先留在手机上，联网以后自动同步，会提示「没网时做的 3 项已同步」。复习单词没网也能做，同样联网后同步。
 - 断网时页面会提示「现在没网：已存到本机的 N 篇还能学」；页面打不开时，下面也会列出存好的材料，点一篇就能学。
 
