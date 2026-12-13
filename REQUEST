@@ -1,3 +1,3 @@
-ccfcff34a8a33ee146dbb6876e7b3e622ac022c9 86620af2a086740287a48c3be74b7a4830638c8eba8101d627d523146d3b7a3f e2e light ref=build-22402980411d tag=b326 tools=91f53dc12047ad10f3d0fcaa4ff3a1a8680a23a8e5c47b28782696688d8a9181
-# b326 main: Merge pull request #840 from Jasame/codex/journey-union = build of 22402980411d
+58a36243d4a7eba1bb0efd2e70f8ca5756c0b288 8f783597524268fadaffd60959d55e64d472922f036acf2727bfbcf098503b5a e2e light ref=build-a4c154a57dc4 tag=b327 tools=91f53dc12047ad10f3d0fcaa4ff3a1a8680a23a8e5c47b28782696688d8a9181
+# b327 main: Merge pull request #841 from Jasame/codex/resume-bar-core = build of a4c154a57dc4
 # Format: <commit sha> <manifest sha256> [e2e [light]] [ref=<tag>] tag=<tag> tools=<sha256 of TOOLS>; signed in REQUEST.sig. Written by tools/deploy.sh, read by tools/flow-autodeploy.py.
