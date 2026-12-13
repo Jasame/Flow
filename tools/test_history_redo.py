@@ -5,14 +5,15 @@ from test_learn_queue import browser_session, section
 
 SCRIPT = """
 const S = {user:{id:1}}, notices = [], posts = [], done = [];
-const load = k => JSON.parse(localStorage.getItem(k)), save = (k,v) => localStorage.setItem(k,JSON.stringify(v));
-const toast = t => notices.push(t), zhEn = (_, en) => en, esc = String;
+let english = true, status = 0;
+function closeSheet() { sheetEl.hidden=true; }
+const toast = t => notices.push(t), zhEn = (zh, en) => english ? en : zh, esc = String;
 const sheetEl = document.querySelector('#sheet'), sheetCard = sheetEl, host = document.querySelector('#host');
 function openSheet(html, bind) { sheetCard.innerHTML = html; bind(sheetCard); }
 const stop = () => {}, TTS = {stop}, CLIP = {stop}, micReady = () => true, aiVoiceNote = () => '';
 const recBtn = () => '<button id="rsRec">record</button>';
 const MIC = {stop, busy:()=>false, toggle:(_,s,callback)=>{window.finish=()=>callback(new Blob());}};
-const DATA = {ready:Promise.resolve()}, dataForget = stop, rid = () => 'fixture';
+const DATA = {ready:Promise.resolve()}, dataForget = stop;
 let say, hold, online;
 async function dataGet() {
   return {id:'j7', say, done, items:[{i:2, text:'I went.', from:'goed', to:'went'}]};
@@ -20,10 +21,12 @@ async function dataGet() {
 async function request(path, body) {
   posts.push({path, body});
   if (hold) await new Promise(resolve=>window.release=resolve);
+  if (status) throw {status};
   if (!online) throw {network:true};
-  return {j:{}};
+  return {j:{ok:true}};
 }
-""" + section('00-head', 'async function api(', 'const ICON =') + section('05-data', 'const SNAP =', 'function snapGet') + section(
+""" + section('00-head', 'function localKey', '// .up:') + section(
+    '60-review', 'async function saveLearningAction', 'async function reviewView') + section('00-head', 'async function api(', 'const ICON =') + section('05-data', 'const SNAP =', 'function snapGet') + section(
     '01-audio-offline', 'const OUTBOX =', '// sent when the phone') + section(
     '86-history', 'const redoNorm =', 'async function historyWeekRow') + """
 window.offer = kind => {
@@ -103,6 +106,72 @@ class HistoryRedo(unittest.TestCase):
                 self.assertIn('Account changed', p.evaluate('notices.join()'))
                 self.assertEqual(p.evaluate('queues()'), [[], []])
 
+    def test_unconfirmed_keeps_previous_result_and_retries_once(self):
+        for kind in ('write', 'say'):
+            for mode in ('403', '503', 'quota', 'silent'):
+                with self.subTest(kind=kind, mode=mode):
+                    p, _ = self.pages(kind)
+                    en = mode in ('403', 'quota')
+                    p.evaluate('x=>english=x', en)
+                    if kind == 'write':
+                        p.evaluate("done.push({i:2,how:'write',ok:true})")
+                        p.fill('#redoIn', 'wrong')
+                    prior = p.evaluate('done')
+                    if mode.isdigit():
+                        p.evaluate('x=>status=x', int(mode))
+                    elif mode == 'quota':
+                        p.evaluate("Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')};void 0")
+                    else:
+                        p.evaluate("Storage.prototype.setItem=()=>{};void 0")
+                    self.act(p, kind)
+                    next_button = '#redoCheck' if kind == 'write' else '#rsNext'
+                    self.assertEqual(p.evaluate('done'), prior)
+                    self.assertEqual(p.evaluate('queues()'), [[], []])
+                    self.assertTrue(p.is_disabled(next_button))
+                    self.assertIn('Retry saving' if en else '重试保存', p.inner_text('[data-save-retry]'))
+                    self.assertIn('还差一点' if kind == 'write' else '录好了', p.inner_text('.redo-res'))
+                    if kind == 'write':
+                        p.press('#redoIn', 'Enter')
+                    else:
+                        self.act(p, kind)
+                    self.assertEqual(p.evaluate('posts.length'), 1)
+                    p.evaluate('status=0;online=true;hold=true')
+                    p.evaluate('''const retry=document.querySelector('[data-save-retry]');retry.click();retry.click()''')
+                    self.assertEqual(p.evaluate('posts.length'), 2)
+                    self.assertEqual(p.evaluate('done'), prior)
+                    p.evaluate('release()')
+                    p.wait_for_selector('[data-save-retry]', state='detached')
+                    self.assertEqual(p.evaluate('posts[0]'), p.evaluate('posts[1]'))
+                    self.assertEqual(p.evaluate('done'), [dict(i=2, how=kind, ok=False if kind == 'write' else None)])
+                    self.assertTrue(p.is_enabled(next_button))
+
+    def test_retry_after_switch_does_not_post(self):
+        for kind in ('write', 'say'):
+            with self.subTest(kind=kind):
+                p, other = self.pages(kind)
+                p.evaluate('status=403')
+                self.act(p, kind)
+                other.evaluate("localStorage.setItem('flow-snap-epoch',JSON.stringify('new'))")
+                p.click('[data-save-retry]')
+                self.assertIn('Account changed', p.inner_text('[data-redo-status]'))
+                self.assertEqual(p.evaluate('posts.length'), 1)
+                self.assertEqual(p.evaluate('queues()'), [[], []])
+                self.assertEqual(p.evaluate('done'), [])
+
+    def test_pending_result_preserves_prior_history_on_reopen(self):
+        p, _ = self.pages('write')
+        p.evaluate("done.push({i:2,how:'write',ok:true})")
+        p.fill('#redoIn', 'wrong')
+        self.act(p, 'write')
+        p.click('#redoCheck')
+        p.evaluate("offer('write')")
+        self.assertIn('Pending sync', p.inner_text('#host'))
+        self.assertEqual(p.inner_text('.redo-done'), '自己改对了 1 处')
+        self.assertEqual(p.evaluate('OUTBOX.list().map(x=>x.body.ok)'), [False])
+        self.assertEqual(p.evaluate('posts.length'), 1)
+        p.evaluate("offer('say')")
+        self.assertNotIn('Pending sync', p.inner_text('#host'))
+
     def test_current_owner(self):
         for kind in ('write', 'say'):
             for online in (False, True):
@@ -112,7 +181,11 @@ class HistoryRedo(unittest.TestCase):
                     self.act(p, kind)
                     row = dict(i=2, how=kind, ok=True if kind == 'write' else None)
                     item = dict(path='/api/next/history/redo', body=dict(id='j7', **row))
-                    self.assertEqual(p.evaluate('done'), [row])
+                    self.assertEqual(p.evaluate('done'), [row] if online else [])
+                    self.assertIn('Saved' if online else 'Pending sync', p.inner_text('[data-redo-status]'))
+                    p.click('#redoCheck' if kind == 'write' else '#rsNext')
+                    self.assertEqual(p.locator('.redo-done').count(), int(online))
+                    self.assertEqual('Pending sync' in p.inner_text('#host'), not online)
                     self.assertEqual(p.evaluate('posts'), [item])
                     self.assertEqual(p.evaluate('queues()'), [[], []] if online else [[item], []])
 
