@@ -98,7 +98,7 @@
         }
       }
       // No blind replacement on the first edit after a read error, or from an outdated tab.
-      if (before !== (draftVersions.get(t) ?? null)) {
+      if (before !== (draftVersions.has(t) ? draftVersions.get(t) : null)) {
         draftWarning(t, zhEn('本机有其他更改，未覆盖。离开前请另存。', 'Local draft changed. Copy your edits before leaving.'));
         return false;
       }
@@ -120,17 +120,17 @@
     return false;
   }
   document.addEventListener('compositionstart', e => {
-    if (e.target.dataset?.draft) composingDrafts.add(e.target);
+    if (e.target.dataset && e.target.dataset.draft) composingDrafts.add(e.target);
   });
   document.addEventListener('compositionend', e => {
     const t = e.target;
-    if (!t.dataset?.draft) return;
+    if (!t.dataset || !t.dataset.draft) return;
     composingDrafts.delete(t);
     persistDraft(t);
   });
   document.addEventListener('input', e => {
     const t = e.target;
-    if (!t.dataset?.draft || draftRestores.has(e) || e.isComposing || composingDrafts.has(t)) return;
+    if (!t.dataset || !t.dataset.draft || draftRestores.has(e) || e.isComposing || composingDrafts.has(t)) return;
     persistDraft(t);
   });
   // Fill a new box from its draft, unless its page has already put text in it. An input event follows, so the

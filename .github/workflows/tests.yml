@@ -199,6 +199,8 @@ jobs:
         if: matrix.share == 1
         run: |
           python tools/test_journey_import.py
+          python tools/test_draft_claim.py
+          python tools/test_draft_storage.py
           python tools/test_viewport_keyboard.py
           python tools/test_learn_queue.py
           python tools/test_offline_audio.py
@@ -208,6 +210,7 @@ jobs:
           python tools/test_card_rotation.py
           python tools/test_guest_fit.py
           python tools/test_voice_layout.py
+          python tools/test_player_continuity.py
       - name: Multi-device UI tests (this share's groups)
         run: python tools/run_tests.py --ui --shard ${{ matrix.share }}/6 --out "$RUNNER_TEMP/ui-out"
       - name: Screenshots when something failed
