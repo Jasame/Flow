@@ -12,6 +12,8 @@
   const sheetCard = document.getElementById('sheetCard');
   const toastEl = document.getElementById('toast');
   const S = { user: null, csrf: '', meta: null, home: null, homeFresh: false, placed: '', guest: load('flow-next-guest'), lastRoute: '', voice: load('flow-next-voice') || 'us-f' };
+  // Pre-upgrade devices may still have a full profile in the anonymous slot.
+  if (S.guest && typeof S.guest === 'object') { delete S.guest.identity; delete S.guest.grade; }
   const VOICE_LABELS = { 'us-f': '美音 · 女', 'us-m': '美音 · 男', 'uk-f': '英音 · 女', 'uk-m': '英音 · 男' };
   const STEP = { listen: '听', read: '读', check: '理解', output: '用出来' };
   const STEPS = Object.keys(STEP);

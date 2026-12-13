@@ -31,8 +31,13 @@
   // Signed in, 今日's level_guess says so (no test of 能力 or 测词汇量 yet); a guest's profile says how it was set.
   const levelUntested = p => (S.user ? !!(S.home && S.home.level_guess) : !!p && p.level_source === 'guess');
   async function welcome(edit) {
+    const editor = snapOwner(), session = S.csrf;
+    const active = () => editor === snapOwner() && session === S.csrf;
     if (!S.meta || !S.meta.targets) S.meta = await api('/api/next/meta');
-    const M = S.meta, cur = edit ? ((S.user ? S.home && S.home.profile : S.guest) || {}) : {};
+    if (!active()) return;
+    // A saved anonymous profile may guide recommendations, but is not evidence
+    // of this learner's identity or goals. Prefill only this session's own edits.
+    const M = S.meta, cur = edit ? ((S.user ? S.home && S.home.profile : guestProgress.profile) || {}) : {};
     // 学英语为了什么: more than one may be chosen (the user, 2026-11-26), up to three; the first is the main one (goal)
     const st = { band: ieltsBandOf(cur), goals: (cur.goals && cur.goals.length ? cur.goals : cur.goal ? [cur.goal] : []).slice(0, 3), goal: '', exam: cur.exam || '', date: cur.exam_date || '', target: cur.target || '', level: cur.level || '',
                  minutes: minutesSet(cur) ? cur.minutes : 0, themes: (cur.themes || []).slice(), days: cur.weekly_goal || 0,
@@ -127,6 +132,7 @@
     const reg = document.getElementById('wgReg'); if (reg) reg.onclick = () => openLogin('', 'reg');
     sync();
     document.getElementById('wgGo').onclick = async e => {
+      if (!active()) return;
       const btn = e.currentTarget; btn.disabled = true;
       const exam = hasExam() ? st.exam : '', date = exam ? document.getElementById('wgDateIn').value : '';
       // the level: from the starting check if it was just taken; from 我的 as chosen (or kept); otherwise one band below the target
@@ -135,6 +141,7 @@
       const prof = { ...ieltsTargetField({ ...st, exam }), goal: st.goal, goals: st.goals, target: st.target, level, level_source: source, themes: st.themes, exam, exam_date: date, weekly_goal: st.days,
                      ...(st.minutes ? { minutes: st.minutes } : {}), ...(phase1On() ? { identity: st.identity, grade: st.grade } : {}) };
       try { await welcomeSave(prof, edit); } catch (x) { btn.disabled = false; toast(x.message); return; }
+      if (!active()) return;
       if (phase1On()) TIPS.mark('identity');  // asked on this page (不想说 too): 今日 does not ask again
       if (zero) setZhHelp(true);
       location.hash = edit ? '#/me' : '#/';

@@ -564,7 +564,7 @@
   async function afterLogin(added, reset, transfer, userId) {
     // A different tab might have replaced the new cookie. Check the fresh
     // response before applying home, uploading any guest work or showing success.
-    const { j: home } = await request('/api/next/home' + guestQuery(true, true), undefined, true);
+    const { j: home } = await request('/api/next/home', undefined, true);
     const user = home && home.session && home.session.user;
     if (!user || !user.csrf || (!reset &&
         (!Number.isSafeInteger(userId) || userId <= 0 || user.id !== userId)))
