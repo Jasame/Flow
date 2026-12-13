@@ -105,6 +105,14 @@ def check(browser, server, lang):
     page.add_script_tag(content=fixture())
     js('check()')
     retry = page.locator('.off-retry')
+
+    def wait_saved():
+        # The worker's offline-prefetched event can supersede the status check
+        # awaited by onclick. Only the latest check may update the chip.
+        page.wait_for_function("s => document.querySelector('#offStatus').textContent.includes(s)",
+                               arg='正文和音频已存' if lang == 'zh' else 'original audio (1×) saved')
+        retry.wait_for(state='hidden')
+
     assert retry.inner_text() == ('重试下载音频' if lang == 'zh' else 'Retry audio download')
     server.fail = MP4
     js('document.querySelector(".off-retry").onclick()')
@@ -124,6 +132,7 @@ def check(browser, server, lang):
     server.release.set()
     assert js('pending')[2] == [206, 4]
     js('check()')
+    wait_saved()
     assert retry.is_hidden()
     assert ('原文常速' if lang == 'zh' else 'original audio (1×) saved') in page.locator('#offStatus').inner_text()
     concurrent = list(server.calls)
@@ -137,7 +146,8 @@ def check(browser, server, lang):
     js('cached().then(c=>c.delete("/audio/us-f/sample.json?v=1"))')
     js('check()')
     js('document.querySelector(".off-retry").onclick()')
-    assert server.calls == [JSON] and retry.is_hidden()
+    wait_saved()
+    assert server.calls == [JSON] and retry.is_hidden(), server.calls
     server.calls.clear()
     # Older workers could cache a 200 error page or empty audio. Foregrounding is read-only.
     for url, event in [(JSON, 'focus'), (MP4, 'visibilitychange')]:
@@ -154,6 +164,7 @@ def check(browser, server, lang):
         assert ('下载失败' if lang == 'zh' else 'download failed') in page.locator('#offStatus').inner_text()
         server.bad = None
         js('document.querySelector(".off-retry").onclick()')
+        wait_saved()
         assert retry.is_hidden() and server.calls == [url, url], server.calls
         assert js('apiCalls') == []
         server.calls.clear()
