@@ -246,6 +246,142 @@ class LearningQueue(unittest.TestCase):
                     self.assertIn('答对了',page.inner_text('.fb'))
                 page.close()
 
+    def reading_page(self, owner='u7', version='v1', offline=False):
+        if not hasattr(self, 'reading_context'):
+            self.reading_context = self.browser.new_context(service_workers='block')
+            self.addCleanup(self.reading_context.close)
+            self.reading_context.route('**/*', lambda r: r.fulfill(content_type='text/html',
+                body='<div class="study-head" data-at="check"></div><div id="pane"></div>')
+                if r.request.url == 'https://quiz.invalid/' else r.abort())
+        page = self.reading_context.new_page()
+        page.set_default_timeout(2500)
+        page.goto('https://quiz.invalid/')
+        page.add_script_tag(content=script + section('06-offline','  function matchesReadingKey','  function offAudioUrls'))
+        page.evaluate("""([who,version,offline])=>{
+          window.S={user:who==='guest'?null:{id:Number(who.slice(1))}};
+          owner=studyOwner=who; denied=false;online=!offline;
+          m.check_version=version;
+          m.questions.push({prompt:'Second prompt',options:['A','B']});
+          m.answers.push({answer:1,evidence:'Private evidence'});
+          api=async(path,body)=>{
+            calls.push(structuredClone({owner,path,body}));
+            if (!online) throw {network:true};
+            return {correct:body.choice===1,answer:1,evidence:'Private evidence'};
+          };
+          start('check');
+        }""", [owner,version,offline])
+        return page
+
+    def interrupted(self, **kwargs):
+        page = self.reading_page(**kwargs)
+        page.click('[data-o="0"]')
+        page.click('#chkGo')
+        self.assertEqual(page.locator('.q').get_attribute('data-q'), '1')
+        body = page.evaluate('calls[0].body')
+        page.close()
+        return body
+
+    def test_resume_reading_without_resubmission(self):
+        first = self.interrupted()
+        p = self.reading_page()
+        self.assertEqual(p.locator('.q').get_attribute('data-q'), '1')
+        self.assertEqual(p.evaluate('calls'), [])
+        p.evaluate('layout()')
+        p.click('[data-o="1"]')
+        p.click('#chkGo')
+        self.assertEqual(p.inner_text('.chk-score b'), '1 / 2')
+        self.assertEqual(p.evaluate('calls.map(x=>x.body.index)'), [1])
+        self.assertEqual(p.evaluate('calls[0].body.round_id'), first['round_id'])
+        p.click('.chk-it[data-k="0"]')
+        self.assertIn('incorrect', p.inner_text('.fb').lower())
+        self.assertNotIn('undefined', p.inner_text('.fb'))
+        self.assertEqual(p.evaluate('calls.length'), 1)
+        p.evaluate("start('check')")
+        self.assertEqual(p.locator('.q').get_attribute('data-q'), '0')
+        p.click('[data-o="1"]')
+        self.assertNotEqual(p.evaluate('calls[1].body.round_id'), first['round_id'])
+
+    def test_reading_resume_is_scoped(self):
+        self.interrupted()
+        for owner,version in [('u8','v1'),('guest','v1'),('u7','v2'),('u7',None),('u7','  ')]:
+            p=self.reading_page(owner,version)
+            self.assertEqual(p.locator('.q').get_attribute('data-q'),'0')
+            self.assertEqual(p.evaluate('calls'),[])
+            if not version or not version.strip():
+                p.click('[data-o="1"]')
+                self.assertEqual(p.evaluate('calls'),[])
+            p.close()
+
+    def test_resume_data_and_corruption(self):
+        body = self.interrupted()
+        p = self.reading_page()
+        key = 'flow-next-steps-check:u7:pack'
+        expected = dict(owner='u7', pack='pack', version='v1', round=body['round_id'], marks=[False,None])
+        self.assertEqual(p.evaluate('key=>JSON.parse(localStorage.getItem(key))', key), expected)
+        for bad in [None, dict(expected, marks=[False,True]), dict(expected, marks=['yes',None]),
+                    dict(expected, marks=[False]), dict(expected, round='invalid!'), dict(expected, pack='other'),
+                    dict(expected, owner='u8'), dict(expected, version='')]:
+            p.evaluate("""([key,item])=>{
+              localStorage.setItem(key,item?JSON.stringify(item):'{'); start('check');
+            }""", [key,bad])
+            self.assertEqual(p.locator('.q').get_attribute('data-q'), '0')
+        self.assertFalse(p.evaluate('calls.length'))
+        p.click('[data-o="1"]')
+        p.click('#chkGo')
+        self.assertNotEqual(p.evaluate('calls[0].body.round_id'), body['round_id'])
+
+    def test_offline_resume_and_guest(self):
+        first = self.interrupted(offline=True)
+        p = self.reading_page(offline=True)
+        self.assertEqual(p.locator('.q').get_attribute('data-q'), '1')
+        self.assertEqual(p.evaluate('calls'), [])
+        p.click('[data-o="1"]')
+        p.click('#chkGo')
+        self.assertEqual(p.inner_text('.chk-score b'), '1 / 2')
+        self.assertEqual(p.evaluate('calls[0].body.round_id'), first['round_id'])
+        self.assertIsNone(p.evaluate("localStorage.getItem('flow-next-steps-check:u7:pack')"))
+        self.interrupted(owner='guest')
+        guest = self.reading_page(owner='guest')
+        self.assertEqual(guest.locator('.q').get_attribute('data-q'), '0')
+
+    def test_unavailable_resume_storage_does_not_block_grading(self):
+        p = self.reading_page()
+        p.evaluate("""() => {
+          Storage.prototype.setItem=()=>{throw Error('quota')};
+          Storage.prototype.getItem=()=>{throw Error('denied')};
+          start('check');
+        }""")
+        for choice in (0,1):
+            p.click(f'[data-o="{choice}"]')
+            p.click('#chkGo')
+        self.assertEqual(p.inner_text('.chk-score b'), '1 / 2')
+
+    def test_resumed_account_switch_and_denied_removal(self):
+        self.interrupted()
+        p = self.reading_page()
+        p.evaluate("localStorage.setItem('flow-snap', JSON.stringify({v:1,owner:'u8'}))")
+        p.click('[data-o="1"]')
+        self.assertFalse(p.evaluate('calls.length'))
+        self.assertIn('Account changed', p.inner_text('.fb'))
+        p.evaluate("""() => {
+          localStorage.removeItem('flow-snap');
+          Storage.prototype.removeItem=()=>{throw Error('denied')};
+        }""")
+        p.click('[data-o="1"]')
+        p.click('#chkGo')
+        self.assertEqual(p.inner_text('.chk-score b'), '1 / 2')
+        p.close()
+        self.assertEqual(self.reading_page().locator('.q').get_attribute('data-q'), '0')
+
+    def test_saved_version_mismatch_guidance(self):
+        p = self.reading_page(offline=True)
+        p.evaluate("OFF.get=()=>({...m,check_version:'v2'})")
+        p.click('[data-o="0"]')
+        self.assertIn('reopen', p.inner_text('.fb'))
+        self.assertTrue(p.locator('[data-o="0"]').is_enabled())
+        self.assertEqual(p.evaluate("[marked,OUTBOX.list('u7').length]"), [0,0])
+        self.assertIsNone(p.evaluate("localStorage.getItem('flow-next-steps-check:u7:pack')"))
+
     def test_reading_retake_waits_for_the_offline_answer(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)

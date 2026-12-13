@@ -16,10 +16,55 @@
       // options fold away, the learner's pick and the right one stay, and the block under them says which was right,
       // shows the sentence in the text, and holds the one button (下一题, 看结果 after the last). The result page lists
       // the questions (a tap opens one again, as it was answered) and leads on to 用出来.
-      const n = m.questions.length, got = {}, roundId = rid('check');   // got[i] = { pick, answer, correct, evidence }
+      const n = m.questions.length, got = {}, version = m.check_version;
       const all = () => Object.keys(got).length === n;
+      // Use the step-data prefix so logout and account removal also clear partial rounds.
+      // Save only acknowledged outcomes, never choices, answer keys or evidence text.
+      const slot = n > 1 && /^u[0-9]+$/.test(studyOwner) && typeof version === 'string' && version.trim()
+        ? 'flow-next-steps-check:' + studyOwner + ':' + id : null;
+      let raw = null, roundId = rid('check');
+      const sameOwner = () => {
+        if (studyOwner !== snapOwner()) return false;
+        try {
+          const snap = JSON.parse(localStorage.getItem('flow-snap'));
+          return !snap || snap.owner === studyOwner;
+        } catch (e) { return true; }  // private mode may not expose localStorage
+      };
+      if (slot) {
+        try {
+          if (sameOwner()) {
+            raw = localStorage.getItem(slot);
+            const item = JSON.parse(raw);
+            if (item && item.owner === studyOwner && item.pack === id && item.version === version &&
+                typeof item.round === 'string' && /^check[-a-zA-Z0-9_]{1,75}$/.test(item.round) &&
+                Array.isArray(item.marks) && item.marks.length === n && item.marks.includes(null) &&
+                item.marks.some(v => typeof v === 'boolean') && item.marks.every(v => v === null || typeof v === 'boolean')) {
+              roundId = item.round;
+              item.marks.forEach((correct, k) => { if (correct !== null) got[k] = { correct, resumed: true }; });
+            }
+          }
+        } catch (e) { /* unreadable or malformed storage starts a new round */ }
+      }
+      const remember = () => {
+        if (!slot) return;
+        try {
+          // A late response must not replace another tab's progress or revive a completed round.
+          if (!sameOwner() || localStorage.getItem(slot) !== raw) return;
+          if (all()) {
+            try { localStorage.removeItem(slot); } catch (e) { /* verify below */ }
+            if (localStorage.getItem(slot) === raw && raw) localStorage.setItem(slot, 'null');
+            return;
+          }
+          const next = JSON.stringify({ owner: studyOwner, pack: id, version, round: roundId,
+            marks: m.questions.map((_, k) => got[k] ? got[k].correct : null) });
+          localStorage.setItem(slot, next);
+          raw = next;
+        } catch (e) { /* storage is optional for answering */ }
+      };
       const note = m.imported ? aiMark('这些题目由 AI 根据这篇文章出，仅供练习') : '';
       const result = k => { const g = got[k];
+        if (g.resumed) return `<p class="chk-h"><b>${g.correct ? zhEn('上次答对了', 'Previously correct') : zhEn('上次答错了', 'Previously incorrect')}</b></p>
+          <button class="btn primary block chk-go" id="chkGo" type="button">${all() ? '看结果' : '下一题'}</button>`;
         return `<p class="chk-h"><b>${g.correct ? '答对了' : '正确答案是 ' + 'ABCD'[g.answer]}</b>${g.evidence ? `<span class="tiny muted">${aside() ? '左边原文已经标出来' : '答案在原文这里'}</span>` : ''}</p>${g.evidence ? `<div class="evidence">${esc(g.evidence)}</div>` : ''}
           <button class="btn primary block chk-go" id="chkGo" type="button">${all() ? '看结果' : '下一题'}</button>`; };
       // The question goes to the top of the screen (the material's title scrolls away), so that on a short phone the two
@@ -82,7 +127,11 @@
         }
         box.querySelectorAll('.ans').forEach(b => b.onclick = async () => {
           if (got[k] || box.dataset.busy || studyOwner !== snapOwner()) return;
-          if (typeof m.check_version !== 'string' || !m.check_version.trim()) {
+          if (slot && !sameOwner()) {
+            box.querySelector('.fb').textContent = zhEn('账号已切换，请刷新后再练习。', 'Account changed. Reload before answering.');
+            return;
+          }
+          if (version !== m.check_version || typeof version !== 'string' || !version.trim()) {
             box.querySelector('.fb').textContent = zhEn('无法确认题目版本，请联网刷新页面后重新作答。',
               'Cannot verify the question version. Reconnect and reload the page before answering.');
             return;
@@ -107,9 +156,10 @@
             const canGrade = !!a && (copy ? verified : Array.isArray(m.answers) && m.answers.length === n) &&
               (!current || current === m || sameReadingQuestions(m, current));
             const saved = await saveLearningAction(studyOwner, '/api/next/check', body, box.querySelector('.fb'), canGrade);
-            if (!saved || studyOwner !== snapOwner()) return;
+            if (!saved || studyOwner !== snapOwner() || (slot && !sameOwner())) return;
             const r = saved.local ? { correct: j === a.answer, answer: a.answer, evidence: a.evidence } : saved.reply;
             got[k] = { pick: j, answer: r.answer, correct: r.correct, evidence: r.evidence };
+            remember();
             if (all()) markStep('check');
             if (!box.isConnected) return;   // the learner went to another step while it was being checked
             box.querySelectorAll('.ans').forEach(x => { const o = Number(x.dataset.o);
@@ -120,7 +170,19 @@
             if (aside()) markEvidence(r.evidence);
             onward(); navOn(k); toQ();
             const go2 = box.querySelector('#chkGo'); if (go2 && !matchMedia('(pointer:coarse)').matches) go2.focus({ preventScroll: true });
-          } catch (e) { toast(e.message); b.removeAttribute('aria-pressed'); delete box.dataset.busy; box.querySelectorAll('.ans').forEach(x => x.disabled = false); }
+          } catch (e) {
+            if (studyOwner !== snapOwner()) return;
+            const stored = e.network && OFF.get(id);
+            if (stored && stored.id === id && typeof stored.check_version === 'string' &&
+                stored.check_version.trim() && stored.check_version !== version) {
+              box.querySelector('.fb').textContent = zhEn('本机保存的题目版本不同。请离开这篇材料，再从已保存的材料中重新打开。',
+                'The saved questions differ. Leave this article and reopen it from your saved materials.');
+            } else {
+              box.querySelector('.fb').textContent = '';
+              toast(e.message);
+            }
+            b.removeAttribute('aria-pressed'); delete box.dataset.busy; box.querySelectorAll('.ans').forEach(x => x.disabled = false);
+          }
           finally { pending.delete(k); }
         });
       };
@@ -141,6 +203,6 @@
         const tr = H().querySelector('#trialReg'); if (tr) tr.onclick = () => openLogin();
       };
       if (aside()) article();
-      show(0);
+      show(m.questions.findIndex((_, k) => !got[k]));
     }
 
