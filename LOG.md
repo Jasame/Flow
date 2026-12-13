@@ -2723,3 +2723,11 @@
   - #847 更新记录：快捷登录、跟读和离线练习（r47 正式）（内容）
 - 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49088818508
+
+### b337 · 2026-12-13 17:26
+- main `957e407`，构建 `52dd87c`
+- 新合并的 PR（自 b336 起）：
+  - #849 更新发布总账 r47 与 b318–b334（发版和构建）
+  - #850 窄屏英文快捷登录首屏可点击，稳定离线音频与轻测录音检查（测试）
+- 自检：DEPLOYED，装了 3 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49092551174
