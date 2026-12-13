@@ -71,3 +71,8 @@
 .imp-usage{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;border-bottom:1px solid var(--line);padding-bottom:12px}
 #impBalance{display:grid;flex:1 1 15em;gap:4px;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #impUsage{min-height:44px;text-align:start}
+/* Leave space for the restored-draft note and Save above the phone tabs. */
+@media(max-width:600px){
+  #impF{gap:10px;margin-top:16px}
+  #impF textarea{max-height:clamp(128px,calc(38vh - 152px),224px)}
+}

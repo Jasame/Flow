@@ -39,7 +39,7 @@
     if (!active()) return;
     if (!S.meta) S.meta = await api('/api/next/meta');
     if (!active()) return;
-    view.innerHTML = `<h1 class="h1">我的文章</h1><span class="muted small">论文、新闻、小说章节都可以：贴进来，就能点词查义、AI 讲解句子、听写跟读、把生词加入复习。只有你自己看得到。</span>
+    view.innerHTML = `<h1 class="h1">我的文章</h1><span class="muted small">粘贴英文，练听读、查词和复习。文章仅自己可见。</span>
       <form class="card flat section stack" id="impF">
         <div class="imp-usage small">
           <div id="impBalance" role="status" aria-atomic="true">${zhEn('正在查询朗读余额…', 'Checking voice balance…')}</div>
