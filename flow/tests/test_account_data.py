@@ -259,7 +259,8 @@ class PageTests(unittest.TestCase):
     def test_me_has_the_data_section(self):
         for s in ("'/api/next/export/cards.csv'", "'/api/next/export/cards-anki.txt'", "'/api/next/export/records.json'",
                   "api('/api/account/delete'", 'function dataSheet', 'function deleteAccountSheet', "'me-data')", "'me-delete')", 'data-tap="words-export"',
-                  "localStorage.removeItem('flow-next-outbox')", 'await OUTBOX.flush();', "api('/api/logout', all ? { all: true } : {})", "reply.ok !== true"):
+                  "save(OUTBOX.key(snapOwner()), null)", "save('flow-next-outbox', null)", "save('flow-next-outbox-owner', null)",
+                  'await OUTBOX.flush();', "api('/api/logout', all ? { all: true } : {})", "reply.ok !== true"):
             self.assertIn(s, JS)
         import flow_admin
         for k in ('me-data', 'me-delete', 'words-export', 'export-csv', 'export-anki', 'export-json'):

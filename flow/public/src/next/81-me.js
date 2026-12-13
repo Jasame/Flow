@@ -726,9 +726,16 @@
   function forgetAccountHere() {
     save(OUTBOX.key(snapOwner()), null);
     if ((load('flow-next-outbox-owner') || OUTBOX.pendingOwner) === snapOwner()) {
-      OUTBOX.pendingOwner = null; OUTBOX.unpinned = false;
-      OUTBOX.fallbackOwner(null).catch(() => {});
-      save('flow-next-outbox', null); save('flow-next-outbox-owner', null);
+      // Keep the owner pin if storage refuses deletion. A later login must not adopt the queue.
+      save('flow-next-outbox', null);
+      try {
+        const raw = localStorage.getItem('flow-next-outbox');
+        if (raw == null || raw === 'null') {
+          OUTBOX.pendingOwner = null; OUTBOX.unpinned = false;
+          OUTBOX.fallbackOwner(null).catch(() => {});
+          save('flow-next-outbox-owner', null);
+        }
+      } catch (e) { /* cannot confirm removal */ }
     }
     snapClear();
     save('flow-progress:' + snapOwner(), null);  // after stopping playback, which saves its last position

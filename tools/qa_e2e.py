@@ -343,8 +343,7 @@ def persona_b1(cl):
     sents = m.get('sentences') or []
     if spoken(who, 'shadowing'):
         # The recorded fixture reads sentence zero of the original, even if a B1 rewrite is available.
-        s, j, r = cl.ai('/api/next/shadow', {'pack': PID, 'i': 0, 'shadow_version': m.get('shadow_version'),
-                                             'audio': audio('shadow_s0')}, 'sh')
+        s, j, r = cl.ai('/api/next/shadow', {'pack': PID, 'i': 0, 'shadow_version': m.get('shadow_version'), 'audio': audio('shadow_s0')}, 'sh')
         check(who, 'AI scores shadowing (native-like clip)', s == 200 and isinstance(r, dict), j if s != 200 else {k: r.get(k) for k in list(r)[:6]}, ai_replies=[(s, j)])
         if s == 200:
             sc = r.get('score', r.get('accuracy'))

@@ -31,6 +31,22 @@ function fixture() {
 }
 const entry = () => ({ path: '/api/next/review', body: { id: 1, rating: 'good', operation_id: 'stable' } });
 
+test('account deletion keeps the old owner pin when removal fails', () => {
+  const e = fixture();
+  e.save('flow-next-outbox-owner', 'u1');
+  e.save('flow-next-outbox', [entry()]);
+  const remove = e.localStorage.removeItem;
+  e.localStorage.removeItem = function (key) {
+    if (key === 'flow-next-outbox') throw new Error('storage unavailable');
+    remove.call(this, key);
+  };
+  e.forgetAccountHere();
+  assert.equal(e.load('flow-next-outbox-owner'), 'u1');
+  e.S.user = { id: 2 };
+  e.q.migrate({ owner: 'u2', home: { session: { user: e.S.user } } });
+  assert.equal(e.q.list('u2').length, 0);
+});
+
 test('retryable errors keep the original body and never count as sent', async () => {
   for (const status of [401, 403, 408, 409, 429, 500, 502, 503, undefined]) {
     const e = fixture();
