@@ -35,6 +35,7 @@
     sliders: '<path d="M5 8h8.5M18.5 8H19M5 16h.5M10.5 16H19"/><circle class="w" cx="16" cy="8" r="2.4"/><circle cx="16" cy="8" r="2.4"/><circle class="w" cx="8" cy="16" r="2.4"/><circle cx="8" cy="16" r="2.4"/>',  // 使用习惯
     bell: '<path class="w" d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14z"/><path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14z"/><path d="M10.5 20.5h3"/>',  // 提醒
     compass: '<circle class="w" cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="8"/><path d="M15.2 8.8l-1.9 4.5-4.5 1.9 1.9-4.5z"/>',  // 新手引导
+    chevron: '<path d="m9 5 7 7-7 7"/>',
     people: '<circle class="w" cx="9" cy="9" r="3"/><circle cx="9" cy="9" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 6.3a3 3 0 0 1 0 5.4M17.3 14.7a5 5 0 0 1 3.2 4.3"/>',  // 班级
     shield: '<path class="w" d="M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9.2 12l2 2 3.6-3.8"/>',  // 账号和隐私
     help: '<circle class="w" cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="8"/><path d="M9.8 9.8a2.3 2.3 0 1 1 3.3 2.1c-.7.4-1.1.9-1.1 1.6M12 16.4h.01"/>',  // 帮助

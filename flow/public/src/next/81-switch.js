@@ -29,6 +29,57 @@
     b.innerHTML = `<span>已切换到 ${esc(name)}</span>`;
     document.body.appendChild(b); setTimeout(() => b.remove(), 4000);
   }
+  // The signed-out picker is part of the login form. Do not run afterSwitch:
+  // that path clears drafts and sends a signed-in learner back to Today.
+  async function offerQuickLogin(form, err, submit) {
+    const panel = form.parentElement.querySelector('.quick-login');
+    if (!panel || S.user) return;
+    const routeAtOpen = location.hash;
+    const live = () => !S.user && form.isConnected && location.hash === routeAtOpen;
+    let list;
+    try { list = (await request('/api/account/list', undefined, true)).j; }
+    catch (e) { return; }  // the password and email methods are available immediately
+    if (!live() || !list || list.staff || !Array.isArray(list.items) || list.items.some(x => !x || x.current)) return;
+    const accounts = list.items.filter(x => x.current === false && !x.admin && !x.staff &&
+      Number.isSafeInteger(x.id) && x.id > 0 && typeof x.username === 'string' && x.username.trim());
+    if (!accounts.length || err.textContent || form.querySelector('[type=submit]').disabled ||
+        form.contains(document.activeElement) || form.elements.username.value || form.elements.password.value) return;
+    // Don't put account names in the document until the learner asks to see them.
+    const caption = zhEn('本机账号快速登录', 'Quick sign-in');
+    panel.innerHTML = `<button type="button" class="quick-trigger" id="quickLogin" aria-expanded="false" aria-controls="quickAccounts"></button>
+      <div id="quickAccounts" hidden></div>`;
+    const trigger = panel.querySelector('#quickLogin'), choices = panel.querySelector('#quickAccounts');
+    const expand = open => {
+      err.textContent = '';
+      trigger.setAttribute('aria-expanded', String(open));
+      trigger.innerHTML = `${fi(open ? 'keys' : 'people')}<span>${open ? zhEn('用密码登录', 'Use password') : caption}</span>${fi('chevron', 'quick-chevron')}`;
+      form.hidden = open; choices.hidden = !open;
+      if (!open) { choices.textContent = ''; return; }
+      const note = zhEn('只选自己的账号。登录后会接续本页的学习。', 'Choose your own account to continue your work on this page.');
+      choices.innerHTML = `<p class="quick-note" id="quickNote">${note}</p>
+        <div class="sw-list" role="group" aria-labelledby="quickNote">${accounts.map(x => `<button type="button" class="sw-main" data-quick-id="${x.id}">
+          <span class="sw-av" aria-hidden="true" translate="no">${switchAvatar(x.username)}</span>
+          <bdi class="sw-name" translate="no">${esc(x.username)}</bdi>
+          <span class="sw-role">${x.teacher ? zhEn('老师', 'Teacher') : zhEn('学生', 'Student')}</span>${fi('chevron')}</button>`).join('')}</div>`;
+      choices.querySelectorAll('[data-quick-id]').forEach((button, i) => {
+        button.onclick = () => {
+          if (live() && button.isConnected && !button.disabled) submit(accounts[i]);
+        };
+      });
+    };
+    expand(false);
+    trigger.onclick = () => {
+      if (!live()) return;
+      expand(choices.hidden);
+      if (!choices.hidden) choices.querySelector('button').focus();
+      else trigger.focus();
+    };
+    panel.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || choices.hidden || trigger.disabled) return;
+      e.preventDefault(); e.stopPropagation(); expand(false); trigger.focus();
+    });
+    panel.hidden = false;
+  }
   // signedOut: after 退出登录, the accounts still remembered, to pick one or none
   async function switchSheet(signedOut) {
     const open = meSheetLater();  // 我的's row on a tablet: its column, if that is still wanted when the list is here (81-me.js)
