@@ -1374,9 +1374,11 @@
     // original owner can be checked, including when the whole store was offline.
     readLegacy() {
       try {
-        const old = JSON.parse(localStorage.getItem('flow-next-outbox') ?? 'null');
+        const oldRaw = localStorage.getItem('flow-next-outbox');
+        const old = oldRaw == null ? null : JSON.parse(oldRaw);
         if (old === null) return { old };
-        const pinned = JSON.parse(localStorage.getItem('flow-next-outbox-owner') ?? 'null');
+        const pinnedRaw = localStorage.getItem('flow-next-outbox-owner');
+        const pinned = pinnedRaw == null ? null : JSON.parse(pinnedRaw);
         if (Array.isArray(old) && (pinned === null || pinned === 'unknown' ||
             (typeof pinned === 'string' && /^u[1-9][0-9]*$/.test(pinned)))) return { old, pinned };
       } catch (e) { /* retry before changing accounts */ }
