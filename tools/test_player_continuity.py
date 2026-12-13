@@ -13,7 +13,7 @@ SRC = PUBLIC / 'src/next'
 HTML = (PUBLIC / 'next.html').read_text()
 CSS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.css')))
 JS = '\n'.join(f.read_text() for f in sorted(SRC.glob('*.js')) if f.name != '99-boot.js') + """
-S.user={id:7,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user}};
+S.user={id:7,storage:'ok',terms:'ok'}; S.csrf='fixture'; S.home={session:{user:S.user,tts:!!window.testSpeech}};
 window.testMic=MIC; window.track=NAR.audio; window.switchListener=() => { S.user={id:8}; };
 DATA.ok(); SPLASH.done(); route();
 })();"""
@@ -282,6 +282,64 @@ def turns(browser):
     p.close()
 
 
+def voice_fallback(browser):
+    # Every sentence has a valid server URL, but its media download fails.
+    def fixture(route):
+        path = urlsplit(route.request.url).path
+        if path == '/api/next/material':
+            return route.fulfill(json=dict(MATERIAL, hard={}, audio={}, notes=[], vocabulary=[], mine=[], body=' '.join(LINES)))
+        if path == '/api/next/tts/have':
+            return route.fulfill(json={'urls': []})
+        if path == '/api/next/tts':
+            i = LINES.index(route.request.post_data_json['text'])
+            return route.fulfill(json={'url': f'/audio/tts/{i}.mp3'})
+        if path.startswith('/audio/'):
+            return route.abort('internetdisconnected')
+        if path == '/':
+            return route.fulfill(content_type='text/html', body=HTML.replace('__ENGLISH_UI__', 'on'))
+        return respond(route)
+
+    for mode, button, reason in [('read', '#readAlong', '#svPrep'), ('listen', '#playAll', '#lsPrep')]:
+        for lang in ('zh', 'en'):
+            p = browser.new_page(viewport=dict(width=390, height=844), has_touch=True, service_workers='block')
+            p.set_default_timeout(4500)
+            p.on('pageerror', lambda error: errors.append(str(error)))
+            p.route('**/*', fixture)
+            p.add_init_script("""
+                localStorage.setItem('flow-lang', JSON.stringify('%s'));
+                window.testSpeech = [];
+                Object.defineProperty(speechSynthesis, 'speaking', {get: () => !!window.currentVoice});
+                speechSynthesis.speak = u => {
+                    if (!u.text.trim()) return;
+                    testSpeech.push(u.text); window.currentVoice = u; u.onstart();
+                };
+                speechSynthesis.cancel = () => { window.currentVoice = null; };
+                window.endVoice = () => {
+                    const u = currentVoice; window.currentVoice = null; u.onend();
+                };
+            """ % lang)
+            p.goto(f'https://flow.invalid/#/m/sample/{mode}')
+            p.click(button)
+            p.wait_for_function('window.currentVoice')
+            assert ('暂停' if lang == 'zh' else 'Pause') in p.inner_text(button), p.inner_text(button)
+            message = '网络不好，这句先用浏览器的声音' if lang == 'zh' else 'Weak connection. Using the browser voice for this sentence'
+            assert p.is_visible(reason) and p.inner_text(reason) == message
+            p.evaluate('endVoice()')
+            p.wait_for_function('testSpeech.length === 2')
+            assert p.evaluate('testSpeech') == LINES[:2]
+            assert p.is_visible(reason) and p.inner_text(reason) == message
+            p.evaluate('window.previousVoice = currentVoice')
+            p.click(button)
+            assert p.evaluate('!currentVoice')
+            p.click(button)
+            p.wait_for_function('testSpeech.length === 3')
+            p.evaluate('previousVoice.onend(); window.previousVoice = currentVoice; location.hash = "#/import"')
+            p.wait_for_function('!window.currentVoice')
+            p.evaluate('previousVoice.onend()')
+            assert p.evaluate('testSpeech') == [LINES[0], LINES[1], LINES[1]]
+            p.close()
+
+
 def leave(browser):
     p, stop = shadow(browser)
     p.mouse.wheel(0, 1300)
@@ -496,7 +554,7 @@ if __name__ == '__main__':
     with sync_playwright() as pw:
         silent(pw)
         browser = pw.chromium.launch(channel='chrome', args=['--disable-background-networking'])
-        for scenario in (immediate_scroll, quiet_period, turns, leave, failures, interruptions, consent, modes, recording_boundaries, playback, browsing):
+        for scenario in (voice_fallback, immediate_scroll, quiet_period, turns, leave, failures, interruptions, consent, modes, recording_boundaries, playback, browsing):
             scenario(browser)
             assert not errors, errors
         browser.close()
