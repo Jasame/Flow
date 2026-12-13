@@ -12,7 +12,12 @@
   const draftExpired = d => !d || !Number.isFinite(d.at) || Date.now() - d.at > DRAFT_DAYS * 864e5;
   const draftHash = s => { let h = 5381; for (const ch of String(s)) h = (h * 33 + ch.charCodeAt(0)) >>> 0; return h.toString(36); };  // a key for a long question
   const draftNotes = k => document.querySelectorAll(`.draft-note[data-for="${CSS.escape(k)}"]`);
-  function draftDone(k) { save(draftSlot(k), null); draftNotes(k).forEach(n => n.remove()); }
+  const draftVersions = new WeakMap();  // raw confirmed revision, null for empty, absent for an unread slot
+  const draftUnverified = new WeakMap();  // set/remove returned but readback threw
+  function draftDone(k) {
+    const [field] = document.querySelectorAll(`textarea[data-draft="${CSS.escape(k)}"]`);
+    if (field && !field.value && persistDraft(field)) draftNotes(k).forEach(n => n.remove());
+  }
   // Capture the exact saved version. The caller owns page lifetime (a timer can outlive its field).
   function submittedDraft(t) {
     const key = t.dataset.draft, owner = snapOwner(), sent = t.value, slot = localKey(draftSlot(key));
@@ -27,7 +32,7 @@
         // load() also returns null on a read error, which cannot confirm deletion.
         if (localStorage.getItem(slot) !== null) return false;
       } catch (e) { return false; }
-      snapshot = null;
+      snapshot = null; draftVersions.set(t, null); draftUnverified.delete(t);
       draftNotes(key).forEach(n => n.remove());
       return true;
     };
@@ -35,12 +40,98 @@
   function draftClearAll() {
     try { Object.keys(localStorage).filter(k => k.startsWith('flow-next-draft-') || k.startsWith('flow-next-essay-')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* private mode */ }
   }
-  const draftOwners = new WeakMap();
+  const draftOwners = new WeakMap(), draftWarnings = new WeakMap(), draftTips = new WeakMap();
+  const draftRestores = new WeakSet(), composingDrafts = new WeakSet();
+  let draftWarningId = 0;
+  function draftWarning(t, message) {
+    let note = draftWarnings.get(t);
+    if (!message) {
+      if (!note) return;
+      const ids = (t.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== note.id);
+      if (ids.length) t.setAttribute('aria-describedby', ids.join(' '));
+      else t.removeAttribute('aria-describedby');
+      note.remove(); draftWarnings.delete(t);
+      return;
+    }
+    if (!note) {
+      note = document.createElement('span');
+      note.id = 'draft-warning-' + ++draftWarningId;
+      note.className = 'draft-warning';
+      note.innerHTML = '<span role="status"></span><button type="button" class="link small"></button>';
+      const retry = note.lastElementChild;
+      retry.textContent = zhEn('重试', 'Retry');
+      retry.onclick = () => {
+        if (!t.isConnected || draftWarnings.get(t) !== note || composingDrafts.has(t)) return;
+        if (draftOwners.get(t) !== snapOwner()) return;
+        if (note.readOnly && !t.value) {
+          delete t.dataset.draftFilled;
+          draftFill(t);
+        } else persistDraft(t);
+        if (!draftWarnings.has(t)) t.focus({ preventScroll: true });
+      };
+      // The import form owns role=alert. Keep the line out of labels and above the editor, away from Submit.
+      (t.closest('label') || t).insertAdjacentElement('beforebegin', note);
+      t.setAttribute('aria-describedby', ((t.getAttribute('aria-describedby') || '') + ' ' + note.id).trim());
+      draftWarnings.set(t, note);
+    }
+    const status = note.firstElementChild;
+    if (status.textContent !== message) status.textContent = message;
+    note.readOnly = false;
+    return note;
+  }
+  function persistDraft(t) {
+    const owner = snapOwner();
+    if (!draftOwners.has(t)) draftOwners.set(t, owner);
+    if (draftOwners.get(t) !== owner) return false;
+    const slot = localKey(draftSlot(t.dataset.draft, owner)), v = t.value, empty = !v.trim();
+    const tip = draftTips.get(t);
+    if (tip && tip.firstElementChild.textContent) tip.firstElementChild.textContent = '';
+    try {
+      const before = localStorage.getItem(slot);
+      // Readback can fail even after a successful write. Only accept the exact attempted revision.
+      if (draftUnverified.get(t) === before) {
+        draftVersions.set(t, before);
+        draftUnverified.delete(t);
+        if (empty ? before === null : before && JSON.parse(before).v === v) {
+          draftWarning(t, '');
+          return true;
+        }
+      }
+      // No blind replacement on the first edit after a read error, or from an outdated tab.
+      if (before !== (draftVersions.get(t) ?? null)) {
+        draftWarning(t, zhEn('本机有其他更改，未覆盖。离开前请另存。', 'Local draft changed. Copy your edits before leaving.'));
+        return false;
+      }
+      const raw = empty ? null : JSON.stringify({ v, at: Date.now(), who: owner });
+      if (empty) localStorage.removeItem(slot);
+      else localStorage.setItem(slot, raw);
+      draftUnverified.set(t, raw);
+      const stored = localStorage.getItem(slot);
+      draftUnverified.delete(t);
+      if (stored === raw) {
+        draftVersions.set(t, raw);
+        draftWarning(t, '');
+        return true;
+      }
+    } catch (e) { /* A blocked or full store leaves the editor usable. */ }
+    draftWarning(t, empty
+      ? zhEn('本机草稿可能未删除，重开时可能恢复。', 'Local draft may reappear when reopened.')
+      : zhEn('最新修改未存到本机，离开前请另存。', 'Draft not saved locally. Copy before leaving.'));
+    return false;
+  }
+  document.addEventListener('compositionstart', e => {
+    if (e.target.dataset?.draft) composingDrafts.add(e.target);
+  });
+  document.addEventListener('compositionend', e => {
+    const t = e.target;
+    if (!t.dataset?.draft) return;
+    composingDrafts.delete(t);
+    persistDraft(t);
+  });
   document.addEventListener('input', e => {
     const t = e.target;
-    if (!t || !t.dataset || !t.dataset.draft) return;
-    if (draftOwners.has(t) && draftOwners.get(t) !== snapOwner()) return;
-    save(draftSlot(t.dataset.draft), t.value.trim() ? { v: t.value, at: Date.now(), who: snapOwner() } : null);
+    if (!t.dataset?.draft || draftRestores.has(e) || e.isComposing || composingDrafts.has(t)) return;
+    persistDraft(t);
   });
   // Fill a new box from its draft, unless its page has already put text in it. An input event follows, so the
   // page's own counter ("0 / 1000", "12 词") and checks see the text as if it had been typed.
@@ -48,21 +139,40 @@
     if (!draftOwners.has(t)) draftOwners.set(t, snapOwner());
     if (t.value || t.dataset.draftFilled) return;
     t.dataset.draftFilled = '1';
-    const k = t.dataset.draft, d = load(draftSlot(k));
+    const k = t.dataset.draft, owner = draftOwners.get(t), slot = localKey(draftSlot(k, owner));
+    if (owner !== snapOwner()) return;
+    let d;
+    try {
+      const raw = localStorage.getItem(slot);
+      d = JSON.parse(raw);
+      if (d && d.who !== owner) return;
+      draftVersions.set(t, raw);
+      draftWarning(t, '');
+    } catch (e) {
+      draftWarning(t, zhEn('无法读取本机草稿，请重试。', 'Could not read the local draft. Retry.')).readOnly = true;
+      return;
+    }
     if (!d || !d.v) return;
-    if (d.who !== snapOwner()) return;
-    if (draftExpired(d)) { save(draftSlot(k), null); return; }
+    if (draftExpired(d)) { persistDraft(t); return; }
     t.value = d.v;
-    t.dispatchEvent(new Event('input', { bubbles: true }));
+    // Refresh counters without treating this already stored revision as a new edit.
+    const restoredInput = new Event('input', { bubbles: true });
+    draftRestores.add(restoredInput);
+    t.dispatchEvent(restoredInput);
     const note = document.createElement('p');
     note.className = 'draft-note tiny muted'; note.dataset.for = k; note.setAttribute('role', 'status');
     const say = (msg, btn, act) => { note.innerHTML = `<span>${msg}</span><button type="button" class="link small">${btn}</button>`; note.querySelector('button').onclick = act; };
     const gone = () => note.remove();  // typing again after 清空: the undo is no longer offered
-    const restored = () => say('已恢复上次没写完的内容', '清空', () => {
+    draftTips.set(t, note);
+    const restored = () => say(draftWarnings.has(t) ? zhEn('仅放回输入框', 'Text back in field only') : '已恢复上次没写完的内容', '清空', () => {
+      if (draftOwners.get(t) !== snapOwner()) return;
       const was = t.value;
       t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true }));
       t.addEventListener('input', gone, { once: true });
-      say('已清空', '撤销', () => { t.removeEventListener('input', gone); t.value = was; t.dispatchEvent(new Event('input', { bubbles: true })); restored(); });
+      say(draftWarnings.has(t) ? zhEn('仅清空输入框', 'Field cleared only') : '已清空', '撤销', () => {
+        if (draftOwners.get(t) !== snapOwner() || t.value) return;
+        t.removeEventListener('input', gone); t.value = was; t.dispatchEvent(new Event('input', { bubbles: true })); restored();
+      });
       clearTimeout(note.t); note.t = setTimeout(() => { if (!t.value) gone(); }, 6000);
       if (!TOUCH) t.focus();
     });
