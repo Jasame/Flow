@@ -36,6 +36,7 @@
     if (form && form.loginController) form.loginController.abort();
     if (form && form.keyboardObserver) form.keyboardObserver.disconnect();
     if (form && form.disposeQuickLogin) form.disposeQuickLogin();
+    if (form && form.langUndo) form.langUndo.hidden = false;
   }
   function openSheet(html, onMount, opts) {
     cancelLogin();
@@ -488,6 +489,10 @@
       bindEyes(card);
       if (tab === 'reg' && !teacher) bindAge(card, false);
       const form = card.querySelector('#authForm'), err = card.querySelector('#authErr');
+      // A recent language change puts Undo above the account rows on small screens.
+      // Keep its original expiry and restore it on dismissal if still present.
+      form.langUndo = document.querySelector('.lang-undo:not([hidden])');
+      if (form.langUndo) form.langUndo.hidden = true;
       const warnIfUnverified = () => {
         const warning = card.querySelector('#guestWarning');
         warning.hidden = !unverified();
@@ -674,7 +679,11 @@
             // A stale list must never retry by itself or submit any password.
             form.clearQuickLogin();
             err.textContent = x.code === 'switch_gone' ? zhEn('本机登录已过期，请重新登录。', 'Saved sign-in expired. Sign in again.') : x.message;
-            if (!TOUCH) form.elements.username.focus();
+            // Disabling the tapped account can already have sent focus to body.
+            if (document.activeElement === document.body || document.activeElement === sheetCard) {
+              if (!TOUCH) form.elements.username.focus();
+              else { err.tabIndex = -1; err.focus(); }
+            }
           } else fieldError(form, err, x);
         }
       };

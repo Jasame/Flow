@@ -46,8 +46,17 @@
       panel.textContent = '';
       form.hidden = false;
     };
-    const refresh = async () => {
+    const withdraw = () => {
+      const refocus = live() && panel.contains(document.activeElement);
       clear();
+      // Keep focus in the dialog without opening the software keyboard.
+      if (refocus) {
+        sheetCard.scrollTop = 0;
+        sheetCard.focus({ preventScroll: true });
+      }
+    };
+    const refresh = async () => {
+      withdraw();
       if (!live() || navigator.onLine === false) return;
       const controller = new AbortController();
       lookup = controller;
@@ -61,10 +70,10 @@
     form.clearQuickLogin = clear;
     form.disposeQuickLogin = () => {
       clear();
-      window.removeEventListener('offline', clear);
+      window.removeEventListener('offline', withdraw);
       window.removeEventListener('online', refresh);
     };
-    window.addEventListener('offline', clear);
+    window.addEventListener('offline', withdraw);
     window.addEventListener('online', refresh);
     refresh();
   }
