@@ -725,6 +725,31 @@
     // nothing fetched ahead (today's texts kept offline, the next material, its recording, the next sentences)
     frugal() { const c = navigator.connection; return this.app || !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))); },
     url(u) { return this.done.get(u) || u; },
+    // Consecutive sentences share one lookahead. Defer a recent failed prefetch
+    // until its neighbour shows the network is back. Never gate actual playback.
+    async ahead(r, tok) {
+      const misses = r.prefetchMisses || (r.prefetchMisses = new Map());
+      const now = Date.now(), later = [], backoff = 10000;
+      for (const [id, until] of misses) if (until <= now) misses.delete(id);
+      const current = () => LONG.r === r && r.tok === tok;
+      const warm = async (text, retry = false) => {
+        const key = SV.key(text, r), cached = SV.urls.has(key);
+        if (!retry && !cached && misses.has(key)) { later.push(text); return; }
+        let u;
+        try { u = await SV.url(text, r); }
+        catch (e) {
+          if (e.code === 'net') misses.set(key, Date.now() + backoff);
+          return;
+        }
+        if (!current() || !u) return;
+        if (!retry && misses.has(u)) { later.push(text); return; }
+        if (this.frugal() || this.done.has(u)) return !cached;
+        if (await this.warm(u)) return true;
+        if (navigator.onLine !== false) misses.set(u, Date.now() + backoff);
+      };
+      const results = await Promise.all(r.texts.slice(r.i + 1, r.i + 3).map(text => warm(text)));
+      if (later.length && current() && SV.on() && results.some(Boolean)) await Promise.all(later.map(text => warm(text, true)));
+    },
     warm(u) {
       if (!u) return Promise.resolve(null);
       if (this.done.has(u)) return Promise.resolve(this.done.get(u));
@@ -742,6 +767,7 @@
       this.going.set(u, p); return p;
     },
   };
+  addEventListener('online', () => { if (LONG.r) LONG.r.prefetchMisses = null; });
   if (window.FlowApp && FlowApp.has && FlowApp.has('frugal')) {
     const take = d => { PRELOAD.app = !!(d && d.on); };
     Promise.resolve(FlowApp.call('app.frugal')).then(take, () => {});
@@ -1245,7 +1271,7 @@
     },
     async sentence(tok) {
       const r = this.r, i = r.i, text = r.texts[i];
-      for (const k of [i + 1, i + 2]) if (k < r.texts.length && SV.on()) SV.url(r.texts[k], r).then(u => PRELOAD.warm(u), () => {});
+      if (SV.on()) PRELOAD.ahead(r, tok);
       let u = null, err = null;
       if (SV.on()) {
         const ready = SV.urls.has(SV.key(text, r));

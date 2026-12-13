@@ -58,7 +58,7 @@ function fixture() {
   };
   vm.runInNewContext(source, env);
   return {
-    voice: env.SV, data: env.DATA, navigator: env.navigator, storage, calls,
+    env, voice: env.SV, data: env.DATA, navigator: env.navigator, storage, calls,
     saved: () => storage.get('flow-sv-urls') || '',
     switchTo(id) {
       env.snapClear();
@@ -207,4 +207,89 @@ test('switching away and back protects the new promise and disk entry from a lat
   assert.equal(voice.url('A', firstImport), current);
   assert.ok(!saved().includes('?old'));
   assert.ok(saved().includes('?new'));
+});
+
+function prefetchFixture() {
+  const { env, voice } = fixture();
+  const events = {}, posts = [], gets = [];
+  let now = 0, failure = '';
+  Object.assign(env, {
+    LONG: { r: null }, Date: { now: () => now }, URL: { createObjectURL: () => 'blob:audio' },
+    addEventListener(name, fn) { events[name] = fn; },
+    async request(path, { text }) {
+      posts.push(text);
+      if (failure === 'post') throw Object.assign(Error('lost'), { network: true });
+      return { j: { url: '/audio/tts/' + text } };
+    },
+    async fetch(url) {
+      gets.push(url);
+      if (failure === 'media') throw Error('lost');
+      return { ok: true, blob: async () => ({ size: 1 }) };
+    },
+  });
+  vm.runInNewContext(part('01-audio-offline', 'const PRELOAD =', '  if (window.FlowApp') +
+    'this.preload = PRELOAD;', env);
+  const start = () => { env.LONG.r = { texts: ['A', 'B', 'C', 'D'], i: 0, tok: 1 }; };
+  start();
+  return {
+    env, voice, posts, gets, start, events,
+    advance(ms) { now += ms; },
+    async ahead(i, fail) {
+      const r = env.LONG.r;
+      r.i = i; failure = fail;
+      await env.preload.ahead(r, ++r.tok);
+    },
+  };
+}
+
+for (const fail of ['post', 'media']) {
+  test('overlapping ' + fail + ' failures spare the second prefetch but keep playback live', async () => {
+    const { ahead, posts, gets, voice, env } = prefetchFixture();
+    await ahead(0, fail);
+    await ahead(1, fail);
+    assert.deepEqual(posts, ['B', 'C', 'D']);
+    if (fail === 'media') assert.deepEqual(gets, posts.map(t => '/audio/tts/' + t));
+    if (fail === 'post') {
+      await assert.rejects(voice.url('C', env.LONG.r));
+      assert.deepEqual(posts, ['B', 'C', 'D', 'C']);
+    } else {
+      await env.preload.warm(await voice.url('C', env.LONG.r));
+      assert.equal(gets.length, 4);
+    }
+  });
+
+  test('a successful neighbour restores the deferred ' + fail + ' prefetch before another outage', async () => {
+    const { ahead, env, posts, gets } = prefetchFixture();
+    await ahead(0, fail);
+    await ahead(1, '');
+    assert.ok(env.preload.done.has('/audio/tts/C'));
+    assert.deepEqual(fail === 'media' ? gets.map(u => u.at(-1)) : posts, ['B', 'C', 'D', 'C']);
+  });
+}
+
+test('online, expiry or a new run releases a failed prefetch without any background timer', async () => {
+  for (const reset of [f => f.events.online(), f => f.advance(11000), f => f.start()]) {
+    const f = prefetchFixture();
+    await f.ahead(0, 'post');
+    reset(f);
+    assert.equal(f.posts.length, 2);
+    await f.ahead(0, '');
+    assert.deepEqual(f.posts, ['B', 'C', 'B', 'C']);
+  }
+});
+
+test('a late neighbouring response cannot restart a deferred request after leaving the sentence', async () => {
+  for (const replaceRun of [false, true]) {
+    const f = prefetchFixture();
+    await f.ahead(0, 'post');
+    let release;
+    f.env.fetch = () => new Promise(resolve => { release = () => resolve({ ok: true, blob: async () => ({ size: 1 }) }); });
+    const active = f.ahead(1, '');
+    await tick();
+    if (replaceRun) f.start();
+    else f.env.LONG.r.tok++;
+    release();
+    await active;
+    assert.equal(f.posts.filter(t => t === 'C').length, 1);
+  }
 });
