@@ -175,7 +175,7 @@ class Journey(unittest.TestCase):
             content_type='text/html', body=HTML.replace('__ASSET__', 'old')))
         pg.route('**/api/version', lambda r: r.fulfill(json=dict(asset='new')))
         pg.route('**/api/next/home*', lambda r: r.fulfill(status=403, json=dict(error='请先同意新的用户协议')))
-        self.open('')
+        pg.goto('https://flow.invalid/#/')  # this test owns the home response
         expect(pg.locator('#updateBar')).to_be_visible(timeout=11500)
         self.assertEqual(len(loads), 2)
         pg.locator('#retry').click()

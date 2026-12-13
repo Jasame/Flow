@@ -452,6 +452,7 @@
       card.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => openLogin(reason, b.dataset.tab, add && b.dataset.tab !== 'reset' ? { add: true } : undefined));
       bindEyes(card);
       if (tab === 'reg' && !teacher) bindAge(card, false);
+      let pendingDraftLogin;  // only this sign-in form may retry a failed home read
       const form = card.querySelector('#authForm'), err = card.querySelector('#authErr');
       const sendBtn = card.querySelector('[data-send]');
       if (sendBtn) sendBtn.onclick = async () => {
@@ -473,23 +474,36 @@
         const ag = teacher ? {} : readAge(form), agp = tab === 'reg' && !teacher ? ageProblem(ag, true, false) : '';
         if (agp) return fieldError(form, err, { message: agp, field: ag.age ? 'guardian' : 'age' });
         if (tab === 'reg' && !form.consent.checked) return fieldError(form, err, { message: '请先勾选同意：数据存放在香港，以及《用户协议》和《隐私和数据》', field: 'consent' });
-        const btn = form.querySelector('[type=submit]'); btn.disabled = true;
+        const btn = form.querySelector('[type=submit]');
+        if (btn.disabled) return;
+        btn.disabled = true;
+        let handoff;
         try {
           await OUTBOX.beforeAccountChange();
-          const handoff = !add && !reset && !S.user && takeGuestDrafts();
+          if (!form.isConnected) return;
+          handoff = !add && !reset && !S.user && takeGuestDrafts();
           let r;
           if (tab === 'pw') r = await api('/api/login', { username: v('username').trim(), password: v('password'), ...more });
           else if (tab === 'code') r = await api('/api/login', { method: 'code', email: v('email').trim(), code: v('code').trim(), ...more });
           else if (reset) r = await api('/api/auth/reset', { email: v('email').trim(), code: v('code').trim(), password: v('password') });
           else r = await api('/api/register', teacher ? { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), teacher, storage: true, terms: true, ...more }
             : { email: v('email').trim(), code: v('code').trim(), username: v('username').trim(), password: v('password'), age: ag.age, guardian: ag.guardian, storage: true, terms: true, ...(invite ? { invite: v('invite').trim() } : {}), ...more });
+          if (handoff) pendingDraftLogin = { give: handoff, id: r.user_id };
+          handoff = null;
+          if (!form.isConnected) return;
           if (add) { snapClear(); S.user = null; S.csrf = ''; S.home = null; accountChanged(); }  // the last account's copies go (81-switch.js)
-          await afterLogin(add, handoff, r.user_id); closeSheet();
+          const give = pendingDraftLogin && pendingDraftLogin.id === r.user_id && pendingDraftLogin.give;
+          await afterLogin(add, give, r.user_id);
+          pendingDraftLogin = null;
+          closeSheet();
           if (add) { switchedBar((S.user && S.user.username) || r.username || ''); if (location.hash && location.hash !== '#/') location.hash = '#/'; else route(true); return; }
           const name = (S.user && S.user.username) || r.username || '';
           toast(reset ? '密码已重设，已经登录' : teacher ? `老师账号注册好了，欢迎你${name ? '，' + name : ''}` : tab === 'reg' ? `注册成功，欢迎你${name ? '，' + name : ''}` : `欢迎回来${name ? '，' + name : ''}`);
           route(true);
-        } catch (x) { fieldError(form, err, x); btn.disabled = false; }
+        } catch (x) {
+          if (handoff && x.status >= 400 && x.status < 500 && x.status !== 408) handoff.rejected();
+          fieldError(form, err, x); btn.disabled = false;
+        }
       };
     });
   }
@@ -531,8 +545,14 @@
   }
   function countdown(btn) { let n = 60; btn.textContent = `${n} 秒后可重发`; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } else btn.textContent = `${n} 秒后可重发`; }, 1000); }
   async function afterLogin(added, handoff, userId) {
-    try { await refreshHome(); }
-    catch (e) { if (handoff) handoff(null); throw e; }
+    // A different tab might have replaced the new cookie. Check the fresh
+    // response before applying home, uploading any guest work or showing success.
+    const { j: home } = await request('/api/next/home' + guestQuery(true, true), undefined, true);
+    const user = home && home.session && home.session.user;
+    if (!user || !user.csrf || ((handoff || userId != null) &&
+        (!Number.isSafeInteger(userId) || userId <= 0 || user.id !== userId)))
+      throw new Error(zhEn('无法确认登录账号，请重新登录。', 'Can’t verify the account. Sign in again.'));
+    applyHome(home);
     if (handoff) handoff(userId);
     OUTBOX.flush();
     if (added) return;  // 添加账号: what was done without signing in belongs to nobody new (the guest's level and test stay as they are)

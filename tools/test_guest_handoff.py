@@ -124,11 +124,22 @@ def check(browser, assets, case):
             page.evaluate(FAULT, fault)
             start = len(events)
             page.click('#authForm [type=submit]')
-            page.wait_for_selector('#authForm', state='detached')
-            ready(page, start, home_id)
+            rejected = name in ('mismatch', 'missing-id')
+            if rejected:
+                page.wait_for_selector('#authErr:not(:empty)')
+                if not page.locator('#authForm').is_visible():
+                    errors.append('unverified login accepted')
+            else:
+                page.wait_for_selector('#authForm', state='detached')
+                ready(page, start, home_id)
             if events.count('login') != 1 or home_id not in events[events.index('login') + 1:]:
                 raise RuntimeError('sign-in not confirmed')
-            observe(page, 'login', first)
+            if rejected:
+                for other in (7, 8):
+                    if page.evaluate("id => localStorage.getItem('flow-next-draft-box-u' + id + ':write-free')", other):
+                        errors.append('unverified transfer')
+            else:
+                observe(page, 'login', first)
             if fault != 'none':
                 page.evaluate("""Object.defineProperty(navigator, 'clipboard', {configurable: true,
                   value: {writeText: async text => { window.copiedDraft = text; }}})""")

@@ -385,8 +385,12 @@
   // A refresh, account switch, passive session change or a subsequent sign-in has
   // no authority to claim them. Check the authenticated response against fresh home.
   function takeGuestDrafts() {
-    const attempt = ++guestAttempt, prefix = !S.user && guestDraftPrefix;
+    const prefix = !S.user && guestDraftPrefix;
     if (!prefix) return null;
+    // Consume the namespace before sending the POST. A lost response can mean
+    // the cookie already changed. Only an explicit refusal can release it.
+    const attempt = ++guestAttempt;
+    guestDraftPrefix = null;
     let entries;
     try {
       entries = Object.keys(localStorage).filter(k => k.startsWith(prefix)).map(slot => {
@@ -394,11 +398,11 @@
         catch (e) { return [slot, undefined]; }  // retry the read at binding time
       });
     } catch (e) { return null; }
+    if (!entries.length) return null;
     let spent = false;
-    return id => {
+    const transfer = id => {
       if (spent || attempt !== guestAttempt) return;
       spent = true;
-      if (guestDraftPrefix === prefix) guestDraftPrefix = null;
       if (!Number.isSafeInteger(id) || id <= 0 || !S.csrf || !S.user || S.user.id !== id) return;
       const owner = 'u' + id;
       for (const [slot, revision] of entries) {
@@ -412,6 +416,11 @@
         } catch (e) { /* a failed read or write never grants another user the slot */ }
       }
     };
+    transfer.rejected = () => {
+      if (!spent && attempt === guestAttempt && !S.user && !guestDraftPrefix) guestDraftPrefix = prefix;
+      spent = true;
+    };
+    return transfer;
   }
   let draftSession;
   function restoreBoundDrafts() {
