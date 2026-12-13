@@ -2738,3 +2738,10 @@
   - #851 理解题中途续练、朗读降级连播和用量说明（单词、听和说、今日和计划、开局和考试、后台和班级、操作指南）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49095798595
+
+### b339 · 2026-12-13 19:14
+- main `9128303`，构建 `2e8c782`
+- 新合并的 PR（自 b338 起）：
+  - #852 避免多页同时补交离线记录，明确同轮首次同步计分（听和说）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49102483310
