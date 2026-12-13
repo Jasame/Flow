@@ -4,7 +4,7 @@ from test_learn_queue import browser_session, section
 
 
 SCRIPT = """
-const S = {user:{id:1}}, notices = [], posts = [], done = [];
+const S = {user:{id:1},csrf:'fixture'}, receipts = [], refreshHome = async () => {}, notices = [], posts = [], done = [];
 let english = true, status = 0;
 function closeSheet() { sheetEl.hidden=true; }
 const toast = t => notices.push(t), zhEn = (zh, en) => english ? en : zh, esc = String;
@@ -23,10 +23,11 @@ async function request(path, body) {
   if (hold) await new Promise(resolve=>window.release=resolve);
   if (status) throw {status};
   if (!online) throw {network:true};
+  receipts.push(body.ok);
   return {j:{ok:true}};
 }
 """ + section('00-head', 'function localKey', '// .up:') + section(
-    '60-review', 'async function saveLearningAction', 'async function reviewView') + section('00-head', 'async function api(', 'const ICON =') + section('05-data', 'const SNAP =', 'function snapGet') + section(
+    '00-head', 'async function api(', 'const ICON =') + section('05-data', 'const SNAP =', 'function snapGet') + section(
     '01-audio-offline', 'const OUTBOX =', '// sent when the phone') + section(
     '86-history', 'const redoNorm =', 'async function historyWeekRow') + """
 window.offer = kind => {
@@ -74,6 +75,7 @@ class HistoryRedo(unittest.TestCase):
                     if when == 'pending':
                         p.evaluate('hold=true')
                         self.act(p, kind)
+                        p.wait_for_function('!!window.release')
                     if when == 'epoch':
                         other.evaluate("localStorage.setItem('flow-snap-epoch',JSON.stringify('new'))")
                     elif when == 'same-tab':
@@ -82,6 +84,7 @@ class HistoryRedo(unittest.TestCase):
                         other.evaluate("localStorage.setItem('flow-snap',JSON.stringify({v:1,owner:'u2'}))")
                     if when == 'pending':
                         p.evaluate('release()')
+                        p.wait_for_function("notices.join().includes('Account changed')")
                     else:
                         self.act(p, kind)
                     self.assertEqual(p.evaluate('queues()'), [[], []])
@@ -125,6 +128,7 @@ class HistoryRedo(unittest.TestCase):
                         p.evaluate("Storage.prototype.setItem=()=>{};void 0")
                     self.act(p, kind)
                     next_button = '#redoCheck' if kind == 'write' else '#rsNext'
+                    p.wait_for_selector('[data-save-retry]')
                     self.assertEqual(p.evaluate('done'), prior)
                     self.assertEqual(p.evaluate('queues()'), [[], []])
                     self.assertTrue(p.is_disabled(next_button))
@@ -137,6 +141,7 @@ class HistoryRedo(unittest.TestCase):
                     self.assertEqual(p.evaluate('posts.length'), 1)
                     p.evaluate('status=0;online=true;hold=true')
                     p.evaluate('''const retry=document.querySelector('[data-save-retry]');retry.click();retry.click()''')
+                    p.wait_for_function('!!window.release')
                     self.assertEqual(p.evaluate('posts.length'), 2)
                     self.assertEqual(p.evaluate('done'), prior)
                     p.evaluate('release()')
@@ -151,6 +156,7 @@ class HistoryRedo(unittest.TestCase):
                 p, other = self.pages(kind)
                 p.evaluate('status=403')
                 self.act(p, kind)
+                p.wait_for_selector('[data-save-retry]')
                 other.evaluate("localStorage.setItem('flow-snap-epoch',JSON.stringify('new'))")
                 p.click('[data-save-retry]')
                 self.assertIn('Account changed', p.inner_text('[data-redo-status]'))
@@ -172,6 +178,93 @@ class HistoryRedo(unittest.TestCase):
         p.evaluate("offer('say')")
         self.assertNotIn('Pending sync', p.inner_text('#host'))
 
+    def test_prior_answer_replays_before_new_attempt(self):
+        for first in (True, False):
+            for inflight in (True, False):
+                with self.subTest(first=first, inflight=inflight):
+                    p, _ = self.pages('write')
+                    p.evaluate('''first=>{
+                      Object.defineProperty(navigator,'onLine',{value:true});
+                      online=true;
+                      OUTBOX.push({path:'/api/next/history/redo',body:{id:'j7',i:2,how:'write',ok:first}});
+                    }''', first)
+                    if first:
+                        p.fill('#redoIn', 'wrong')
+                    if inflight:
+                        p.evaluate('hold=true;window.job=OUTBOX.flush();void 0')
+                        p.wait_for_function('!!window.release')
+                    self.act(p, 'write')
+                    if inflight:
+                        self.assertEqual(p.evaluate('posts.length'), 1)
+                        p.evaluate('hold=false;release()')
+                    p.wait_for_function('!document.querySelector("#redoCheck").disabled')
+                    p.evaluate('OUTBOX.flush()')
+                    self.assertEqual(p.evaluate('receipts'), [first, not first])
+                    self.assertEqual(p.evaluate('queues()'), [[], []])
+                    self.assertEqual(p.evaluate('done[0].ok'), not first)
+
+    def test_closing_sheet_does_not_let_new_answer_pass_a_slow_post(self):
+        for locks in (False, True):
+            with self.subTest(locks=locks):
+                p, _ = self.pages('write')
+                if not locks:
+                    p.evaluate("Object.defineProperty(navigator,'locks',{value:null});void 0")
+                p.evaluate('online=true;hold=true')
+                self.act(p, 'write')
+                p.wait_for_function('!!window.release')
+                p.evaluate("offer('write')")
+                p.click('#redoGo')
+                p.fill('#redoIn', 'wrong')
+                self.act(p, 'write')
+                self.assertEqual(p.evaluate('posts.length'), 1)
+                p.evaluate('hold=false;release()')
+                p.wait_for_function('receipts.length===2')
+                self.assertEqual(p.evaluate('receipts'), [True, False])
+                self.assertEqual(p.evaluate('done[0].ok'), False)
+
+    def test_two_tabs_same_correction_wait_for_first_receipt(self):
+        p, second = self.pages('write')
+        second.add_script_tag(content=SCRIPT)
+        second.evaluate("online=true;offer('write')")
+        second.click('#redoGo')
+        second.fill('#redoIn', 'wrong')
+        p.evaluate('online=true;hold=true')
+        self.act(p, 'write')
+        p.wait_for_function('!!window.release')
+        self.act(second, 'write')
+        second.wait_for_function("async ()=>(await navigator.locks.query()).pending.some(l=>l.name.startsWith('flow-redo:'))")
+        self.assertEqual(second.evaluate('posts.length'), 0)
+        p.evaluate('release()')
+        second.wait_for_function('done.length===1')
+        self.assertEqual(p.evaluate('receipts'), [True])
+        self.assertEqual(second.evaluate('receipts'), [False])
+
+    def test_other_questions_and_owners_do_not_block(self):
+        p, _ = self.pages('write')
+        p.evaluate('''()=>{
+          online=true;
+          for (const [owner,id,i,how] of [['u1','j7',3,'write'],['u1','j8',2,'write'],
+              ['u1','j7',2,'say'],['u2','j7',2,'write']])
+            OUTBOX.push({path:'/api/next/history/redo',body:{id,i,how,ok:false}},owner);
+        }''')
+        prior = p.evaluate('queues()')
+        self.act(p, 'write')
+        p.wait_for_function('done.length===1')
+        self.assertEqual(p.evaluate('queues()'), prior)
+        self.assertEqual(p.evaluate('receipts'), [True])
+
+    def test_three_offline_attempts_replay_in_order(self):
+        p, _ = self.pages('write')
+        p.evaluate('''()=>{
+          for (const ok of [true,false]) OUTBOX.push({path:'/api/next/history/redo',body:{id:'j7',i:2,how:'write',ok}});
+        }''')
+        self.act(p, 'write')
+        p.wait_for_function('!document.querySelector("#redoCheck").disabled')
+        self.assertEqual(p.evaluate('OUTBOX.list().map(x=>x.body.ok)'), [True,False,True])
+        self.assertEqual(p.evaluate('done'), [])
+        p.evaluate('''()=>{online=true;Object.defineProperty(navigator,'onLine',{value:true});return OUTBOX.flush()}''')
+        self.assertEqual(p.evaluate('receipts'), [True,False,True])
+
     def test_current_owner(self):
         for kind in ('write', 'say'):
             for online in (False, True):
@@ -181,6 +274,7 @@ class HistoryRedo(unittest.TestCase):
                     self.act(p, kind)
                     row = dict(i=2, how=kind, ok=True if kind == 'write' else None)
                     item = dict(path='/api/next/history/redo', body=dict(id='j7', **row))
+                    p.wait_for_function('!document.querySelector("#redoCheck,#rsNext").disabled')
                     self.assertEqual(p.evaluate('done'), [row] if online else [])
                     self.assertIn('Saved' if online else 'Pending sync', p.inner_text('[data-redo-status]'))
                     p.click('#redoCheck' if kind == 'write' else '#rsNext')

@@ -89,6 +89,37 @@
       x.body && x.body.id === id && x.body.how === how);
     return pending ? `<p class="tiny muted">${zhEn('本机有重练记录待同步。', 'Pending sync on this device.')}</p>` : '';
   }
+  // The server keeps the last arrival for each correction. Never overtake an
+  // older offline attempt or a request from a sheet that was closed mid-save.
+  const redoJobs = new Map();
+  function submitRedo(owner, body) {
+    const { id, i, how } = body, path = '/api/next/history/redo';
+    const key = JSON.stringify([owner, id, i, how]);
+    const pending = () => OUTBOX.list(owner).some(x => x && x.path === path && x.body &&
+      x.body.id === id && x.body.i === i && x.body.how === how);
+    const run = async () => {
+      if (!redoCurrent(owner)) return null;
+      if (pending()) await OUTBOX.flush();
+      if (!redoCurrent(owner)) return null;
+      if (!pending()) {
+        try { return { reply: await api(path, body) }; }
+        catch (e) { if (!e.network || !redoCurrent(owner)) return null; }
+      }
+      // unpush removes the last identical item. Keep repeated true/false/true
+      // attempts distinct locally without changing the POST payload.
+      const item = { path, body };
+      if (pending()) item.redoAttempt = rid('redo');
+      return OUTBOX.push(item, owner) ? { local: true } : null;
+    };
+    const locks = navigator.locks;
+    const start = () => locks && locks.request ? locks.request('flow-redo:' + key, run) : run();
+    const previous = redoJobs.get(key);
+    const job = (previous ? previous.then(start, start) : start()).finally(() => {
+      if (redoJobs.get(key) === job) redoJobs.delete(key);
+    });
+    redoJobs.set(key, job);
+    return job;
+  }
   // The local correction or recording is immediate. Only a server receipt changes history.
   function saveRedo(owner, body, card, next, confirm) {
     const status = card.querySelector('[data-redo-status]');
@@ -103,7 +134,7 @@
       status.textContent = zhEn('等待保存确认。', 'Awaiting save confirmation.');
       let saved;
       try {
-        saved = await saveLearningAction(owner, '/api/next/history/redo', body, status);
+        saved = await submitRedo(owner, body);
       } catch (e) { /* A rejected POST also needs a visible retry. */ }
       if (!redoCurrent(owner)) return switched();
       if (saved && saved.local) {
