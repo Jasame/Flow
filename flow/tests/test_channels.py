@@ -1,7 +1,7 @@
 """Two sites from one code base (2026-11-24): flowlang.cn is 语流, flow.jasa.hk is the 内测版 (FLOW_CHANNEL=beta, its
 own data). The 内测版 says so on every page and in every mail, keeps out of search results, and its releases go
 through their own tags and server copies (tools/deploy.sh --beta, tools/flow-autodeploy.py --beta)."""
-import json, os, subprocess, sys, tempfile, threading, unittest, urllib.request
+import ast, json, os, subprocess, sys, tempfile, threading, unittest, urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -246,18 +246,43 @@ class LightEndToEndTests(unittest.TestCase):
         self.assertNotIn('QA_LIGHT', seen[1])
         self.assertEqual(seen[0].get('FLOW_SERVICE'), 'flow-beta')  # the 内测版's settings are kept
 
+    @staticmethod
+    def recording_calls(src):
+        # Only the positive branch of if spoken(...) excludes light runs.
+        tree = ast.parse(src)
+        guarded = {node for branch in ast.walk(tree)
+                   if isinstance(branch, ast.If) and isinstance(branch.test, ast.Call)
+                   and isinstance(branch.test.func, ast.Name) and branch.test.func.id == 'spoken'
+                   for stmt in branch.body for node in ast.walk(stmt)}
+        for call in ast.walk(tree):
+            if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                    and call.func.attr == 'ai' and len(call.args) >= 2):
+                continue
+            body = call.args[1]
+            has_audio = isinstance(body, ast.Dict) and any(
+                isinstance(k, ast.Constant) and k.value == 'audio' for k in body.keys)
+            if has_audio or any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                                and n.func.id == 'audio' for n in ast.walk(call)):
+                yield ast.literal_eval(call.args[0]), call.lineno, call in guarded
+
+    def test_recording_guard_handles_multiline_and_excludes_else(self):
+        calls = self.recording_calls("""if spoken(who, 'sample'):
+    cl.ai('/one',
+          {'audio': clip})
+else:
+    cl.ai('/two', {'audio': clip})
+cl.ai('/three', {'audio': clip})
+cl.ai('/text', {'text': 'audio'})
+""")
+        self.assertCountEqual(list(calls), [('/one', 2, True), ('/two', 5, False), ('/three', 6, False)])
+
     def test_every_recording_sent_to_the_ai_is_skipped_in_a_light_run(self):
-        lines = (TOOLS / 'qa_e2e.py').read_text().splitlines()
-        sends = [k for k, l in enumerate(lines) if 'cl.ai(' in l and 'audio(' in l]
-        self.assertGreaterEqual(len(sends), 5)
-        for k in sends:
-            depth = len(lines[k]) - len(lines[k].lstrip())
-            opener = next(l for l in reversed(lines[:k]) if l.strip() and len(l) - len(l.lstrip()) < depth)
-            while not opener.lstrip().startswith(('if spoken(', 'def ')):
-                depth = len(opener) - len(opener.lstrip())
-                opener = next(l for l in reversed(lines[:lines.index(opener)]) if l.strip() and len(l) - len(l.lstrip()) < depth)
-            self.assertTrue(opener.lstrip().startswith('if spoken('), f'qa_e2e.py line {k + 1} sends a recording outside `if spoken(...)`')
-        src = '\n'.join(lines)
+        src = (TOOLS / 'qa_e2e.py').read_text()
+        calls = list(self.recording_calls(src))
+        for route, line, guarded in calls:
+            self.assertTrue(guarded, f'qa_e2e.py line {line} sends {route} outside if spoken(...)')
+        self.assertCountEqual([route for route, _, _ in calls],
+                              ['/api/next/' + name for name in ('say', 'say', 'shadow', 'dialog', 'retell')])
         self.assertIn("AI_SLOTS = threading.BoundedSemaphore(AI_SLOT_COUNT)", src)
         self.assertIn("with AI_SLOTS if slot else contextlib.nullcontext():", src)
 
