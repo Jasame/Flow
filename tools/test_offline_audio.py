@@ -113,11 +113,21 @@ def check(browser, server, lang):
                                arg='正文和音频已存' if lang == 'zh' else 'original audio (1×) saved')
         retry.wait_for(state='hidden')
 
+    def wait_failed():
+        # Even a partial download can trigger offline-prefetched for the successful part.
+        # Wait for the latest cache check to report failure and allow the next retry.
+        failed = '下载失败' if lang == 'zh' else 'download failed'
+        page.wait_for_function("""s => document.querySelector('#offStatus').textContent.includes(s) &&
+                                   document.querySelector('.off-retry').getAttribute('aria-disabled') === 'false'""",
+                               arg=failed)
+        assert failed in page.locator('#offStatus').inner_text()
+        assert retry.is_visible()
+
     assert retry.inner_text() == ('重试下载音频' if lang == 'zh' else 'Retry audio download')
     server.fail = MP4
     js('document.querySelector(".off-retry").onclick()')
     assert sorted(server.calls) == [JSON, MP4], server.calls
-    assert ('下载失败' if lang == 'zh' else 'download failed') in page.locator('#offStatus').inner_text()
+    wait_failed()
     server.fail = None
     server.calls.clear()
     server.delay = MP4
@@ -161,7 +171,7 @@ def check(browser, server, lang):
         server.bad = url
         js('document.querySelector(".off-retry").onclick()')
         assert retry.is_visible() and server.calls == [url], server.calls
-        assert ('下载失败' if lang == 'zh' else 'download failed') in page.locator('#offStatus').inner_text()
+        wait_failed()
         server.bad = None
         js('document.querySelector(".off-retry").onclick()')
         wait_saved()
