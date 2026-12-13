@@ -63,11 +63,14 @@ class Mock(BaseHTTPRequestHandler):
             mime, data = 'text/javascript', (PUBLIC / 'sw.js').read_bytes()
         elif path.startswith(('/audio/', '/api/')):
             self.server.calls.append(path)
+            account = getattr(self.server, "account", None)
             if path == self.server.delay:
                 self.server.started.set()
                 self.server.release.wait(5)
             if path.startswith('/api/') or path == self.server.fail:
                 status = 503
+            elif path.startswith('/audio/own/'):
+                status, mime, data = (200 if account else 403), 'audio/mpeg', account or b''
             elif path == self.server.bad:
                 mime, data = ('text/html', b'<html>oops</html>') if path == JSON else ('audio/mp4', b'')
             elif '.json?' in path:
@@ -197,7 +200,7 @@ def check(browser, server, lang):
                                                for rate in ['s060', 's075'] for ext in ['json', 'mp4']))
 
 
-def check_switch(browser, server):
+def check_switch(browser, server, legacy=False, logout=False):
     """Real read-along preload and switch-sheet handlers, synthetic accounts and no audio output."""
     def part(name, start, end):
         src = (PARTS / name).read_text(encoding='utf-8')
@@ -209,6 +212,9 @@ def check_switch(browser, server):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     private = '/audio/own/us-f/'
+    server.account = b'AAA'
+    # A pre-upgrade page has neither a private-audio message handler nor private cache cleanup.
+    offline = "const OFF={clear(){save('flow-offline', null)}};" if legacy else (PARTS / '06-offline.js').read_text()
     server.calls, server.delay, server.fail, server.bad = [], private + 'late.mp3', None, None
     server.started, server.release = Event(), Event()
     page.goto(f'http://127.0.0.1:{server.server_port}/')
@@ -216,12 +222,13 @@ def check_switch(browser, server):
     js("async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready}")
     page.wait_for_function('!!navigator.serviceWorker.controller')
     page.add_script_tag(content="""
-      const S={user:{id:1},voice:'us-f',home:{session:{tts:true}}}, snapOwner=()=>S.user && S.user.id,
+      const S={user:{id:1},voice:'us-f',home:{session:{tts:true,user:{id:1}}}},
         load=k=>JSON.parse(localStorage.getItem(k)), save=(k,v)=>localStorage.setItem(k,JSON.stringify(v)),
-        SNAP='snap',DATA={ready:Promise.resolve(),mem:new Map()},MAT={},OUTBOX={flush(){},beforeAccountChange(){}},
+        DATA={ready:Promise.resolve(),mem:new Map()},MAT={},OUTBOX={flush(){},beforeAccountChange(){}},
         draftClearAll=()=>{},esc=x=>x,closeSheet=()=>{},route=()=>LONG.stop(),toast=()=>{},
         meSheetLater=()=> (html,bind)=>{document.body.insertAdjacentHTML('beforeend',html);bind(document.body);},
-        refreshHome=async()=>{S.user={id:2};},api=async path=>{if(path!='/api/account/switch')throw Error(path);},
+        refreshHome=async()=>{S.user={id:2};S.home={session:{user:S.user}};snapHome();},
+        api=async path=>{if(path==='/api/logout')return {ok:true};if(path!='/api/account/switch')throw Error(path);},
         request=async path=>{
           if(path==='/api/account/list')return {j:{items:[{id:2,username:'Sample'}]}};
           if(path==='/api/next/tts/have')return {j:{urls:['first','ready','late'].map(x=>'/audio/own/us-f/'+x+'.mp3')}};
@@ -233,7 +240,9 @@ def check_switch(browser, server):
         RKEY='read',id='sample',m={id},ls=['One','Two','Three'],ra=document.createElement('button'),narration=async()=>null;
       let nmNow=null,alongShown=-1;
       const note=document.createElement('div'); note.append(prep);reader.append(ra,note);
-    """ + (PARTS / '06-offline.js').read_text() +
+    """ + offline +
+        part('05-data.js', '  const SNAP =', '  function snapMaterial(') +
+        part('81-me.js', '  async function logoutHere(', '  function signOutEverywhere(') +
         part('01-audio-offline.js', '  const SV =', '  function wordSpans(') +
         part('01-audio-offline.js', '  const LONG =', '  /* ---------- offline: reviews') +
         part('01-audio-offline.js', '  const PRELOAD =', '  if (window.FlowApp') +
@@ -241,26 +250,50 @@ def check_switch(browser, server):
         part('05-data.js', '  function snapClear()', '  // ---- preloading') +
         part('27-walk.js', '  const WALK_CACHE', '  const walkClock') +
         part('81-switch.js', '  const SWITCH =', '  function forgetSheet') + """
+      snapHome();
+      const exit=document.createElement('button');exit.id='exit';exit.onclick=()=>logoutHere(exit,false,false);reader.append(exit);
+      window.readRange=async url=>{const r=await fetch(url,{headers:{Range:'bytes=0-2'}});return [r.status,await r.text()]};
       ra.id='start'; window.stored=async name=>!!(await caches.match('/audio/own/us-f/'+name+'.mp3'));
     """)
     try:
         assert js("async url=>(await fetch(url)).ok", MP4)
         page.click('#start')
         assert server.started.wait(3), (server.calls, errors)
-        page.wait_for_function("stored('ready')")
-        assert not js("async url=>!!(await caches.match(url,{cacheName:'flow-audio-v1'}))", private + 'ready.mp3')
-        assert js("async url=>(await fetch(url,{headers:{Range:'bytes=0-2'}})).status", private + 'ready.mp3') == 206
-        assert server.calls.count(private + 'ready.mp3') == 1
-        js("switchSheet(false)")
-        page.click('[data-sw="2"]')
-        page.wait_for_function("S.user.id===2")
+        page.wait_for_function("PRELOAD.done.has('/audio/own/us-f/ready.mp3')")
+        if not legacy:
+            assert js("stored('ready')")
+            assert not js("async url=>!!(await caches.match(url,{cacheName:'flow-audio-v1'}))", private + 'ready.mp3')
+            assert js('url=>readRange(url)', private + 'ready.mp3') == [206, 'AAA']
+            assert server.calls.count(private + 'ready.mp3') == 1
+        if logout:
+            page.click('#exit')
+            page.wait_for_function("S.user===null")
+        else:
+            js("switchSheet(false)")
+            page.click('[data-sw="2"]')
+            page.wait_for_function("S.user.id===2")
+        server.account = None if logout else b'BBB'
         server.release.set()
         page.wait_for_function("!PRELOAD.going.size")
         assert not errors, errors
         remaining = js("Promise.all(['ready','late'].map(stored))")
-        print('private cache after switch (ready, late)', remaining, flush=True)
+        reads = [js('url=>readRange(url)', private + name + '.mp3') for name in ('ready','late')]
+        print('legacy', legacy, 'logout', logout, 'remaining', remaining, 'reads', reads, flush=True)
+        assert reads == ([[403, '']] if logout else [[206, 'BBB']]) * 2
         assert remaining == [False, False]
+        if legacy or logout:
+            assert not js("stored('ready')")
+        else:
+            assert not js("caches.has('flow-own-v2-u1')")
+            assert js("caches.has('flow-own-v2-u2')")
+            before = list(server.calls)
+            context.set_offline(True)
+            page.wait_for_function('!navigator.onLine')
+            assert js('url=>readRange(url)', private + 'ready.mp3') == [206, 'BBB']
+            assert server.calls == before
         assert js("async url=>!!(await caches.match(url,{cacheName:'flow-audio-v1'}))", MP4)
+        assert server.calls.count(MP4) == 1
+        assert not errors, errors
     finally:
         server.release.set()
         context.close()
@@ -274,7 +307,9 @@ if __name__ == '__main__':
             browser = p.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
             try:
                 assert all([check(browser, server, lang) for lang in ('zh', 'en')])
-                check_switch(browser, server)
+                for legacy in (True, False):
+                    for logout in (True, False):
+                        check_switch(browser, server, legacy, logout)
             finally:
                 browser.close()
                 server.shutdown()

@@ -199,7 +199,7 @@ test('activation removes only legacy private audio from the shared cache', async
   const w = worker(), removed = [];
   const files = [url, new URL('/audio/own/us-f/sentence.mp3', url), new URL('/audio/listen/demo.m4a', url)];
   w.context.caches = {
-    keys: async () => ['flow-audio-v1', 'flow-own-v1', 'flow-lesson-v1'],
+    keys: async () => ['flow-audio-v1', 'flow-own-v1', 'flow-own-v2-u1', 'flow-lesson-v1'],
     delete: async name => removed.push(name),
     open: async name => {
       assert.equal(name, 'flow-audio-v1');
@@ -210,7 +210,7 @@ test('activation removes only legacy private audio from the shared cache', async
   let done;
   w.handlers.activate({ waitUntil(p) { done = p; } });
   await done;
-  assert.deepEqual(removed, files.slice(1).map(u => u.href));
+  assert.deepEqual(removed, ['flow-own-v1', ...files.slice(1).map(u => u.href)]);
 });
 
 test('private imports skip generic prefetch and keep offline ranges until the account changes', async () => {
@@ -218,10 +218,13 @@ test('private imports skip generic prefetch and keep offline ranges until the ac
   await prefetch(w, [own.href, url.href]);
   assert.equal(w.requests(), 1);
   assert.deepEqual(w.messages, ['offline-prefetched']);
-  let active = new Map(), requests = 0;
+  let owner = 'u1', requests = 0;
+  const partitions = new Map();
+  w.context.privateOwner = async () => owner;
   w.context.caches.open = async name => {
-    assert.equal(name, 'flow-own-v1');
-    const files = active;
+    assert.equal(name, 'flow-own-v2-' + owner);
+    if (!partitions.has(name)) partitions.set(name, new Map());
+    const files = partitions.get(name);
     return {
       match: async k => files.get(k)?.clone(), keys: async () => [...files.keys()],
       put: async (k, v) => files.set(k, v),
@@ -240,6 +243,41 @@ test('private imports skip generic prefetch and keep offline ranges until the ac
   assert.equal(partial.headers.get('Content-Type'), 'audio/mpeg');
   assert.equal(await partial.text(), 'amp');
   assert.equal(requests, 1);
-  active = new Map();
+  owner = 'u2';  // even if A's cache deletion failed, B must not hit it
   assert.equal((await w.context.audio(new Request(own), own)).status, 504);
+});
+
+test('unknown clients bypass all private caches and use no-store, even for Range', async () => {
+  const w = worker(), own = new URL('/audio/own/us-f/one.mp3', url);
+  let opens = 0, calls = 0;
+  w.context.caches.open = async () => { opens++; throw Error('unexpected cache lookup'); };
+  w.context.fetch = async (href, opts) => {
+    calls++;
+    assert.equal(opts.cache, 'no-store');
+    return new Response('BBB', { headers: { 'Content-Type': 'audio/mpeg' } });
+  };
+  const response = await w.context.audio(new Request(own, { headers: { Range: 'bytes=0-2' } }), own);
+  assert.equal(response.status, 206);
+  assert.equal(await response.text(), 'BBB');
+  assert.deepEqual([opens, calls], [0, 1]);
+});
+
+test('a changed owner cannot use a stale hit or publish a late private download', async () => {
+  for (const hit of [true, false]) {
+    const w = worker(), own = new URL('/audio/own/us-f/one.mp3', url);
+    let writes = 0, checks = 0;
+    w.context.privateOwner = async id => {
+      assert.equal(id, 'reader');
+      return ++checks === 1 ? 'u1' : 'u2';
+    };
+    w.context.caches.open = async () => ({
+      match: async () => hit ? new Response('AAA') : undefined,
+      put: async () => { writes++; },
+    });
+    w.context.fetch = async () => new Response('AAA');
+    let answer;
+    w.handlers.fetch({ clientId: 'reader', request: new Request(own), respondWith(p) { answer = p; } });
+    assert.equal((await answer).status, 409);
+    assert.equal(writes, 0);
+  }
 });
