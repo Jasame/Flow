@@ -935,6 +935,30 @@ class IntroStepsTests(unittest.TestCase):
         self.assertIn('data-im="${m}"', src)  # 每天大概多久: 5 / 10 / 20 / 30
         self.assertIn('const INTRO_MINUTES = [5, 10, 20, 30];', src)
 
+    def test_today_over_line_only_attributes_chosen_minutes(self):
+        import re
+        today = (self.SRC / '10-welcome-today.js').read_text(encoding='utf-8')
+        fn = re.search(r'  function overLineHTML\(.*?\n  }\n', today, re.S).group(0)
+        lookup = (self.SRC / '00-i18n.js').read_text(encoding='utf-8')
+        table = (self.SRC / '01-en-today.js').read_text(encoding='utf-8')
+        lines = self.node(lookup[lookup.index('  function enTable('):lookup.index('  const EN_ATTRS')] + table + fn + """
+          const S = {}, load = () => null, save = () => {};
+          function line(minutes, profile) {
+            S.home = {profile};
+            const zh = overLineHTML({minutes, studied: 24, over: true}, true).replace(/<[^>]+>/g, '');
+            return [zh, enText(zh)];
+          }
+          console.log(JSON.stringify([line(10, {minutes:10, minutes_set:false}), line(10, {minutes:10}),
+            line(10, null), line(10, {minutes:20, minutes_set:true}), line(10, {minutes:10, minutes_set:true}),
+            line(20, {minutes:20, minutes_set:true})]));
+        """)
+        for zh, en in lines[:4]:
+            self.assertIn('超过今天计划的 10 分钟', zh)
+            self.assertIn('10 min planned for today', en)
+        for minutes, (zh, en) in zip((10, 20), lines[4:]):
+            self.assertIn(f'超过你定的 {minutes} 分钟', zh)
+            self.assertIn(f'past your {minutes} min', en)
+
     def test_me_says_minutes_not_set_and_the_exam(self):
         import re as _re
         start = (self.SRC / '09-start.js').read_text(encoding='utf-8')
