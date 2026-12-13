@@ -406,6 +406,10 @@ class LearningQueue(unittest.TestCase):
                 }""")
                 self.assertEqual(a.evaluate('OUTBOX.flush()'), 2)
                 self.assertEqual(a.evaluate('calls.map(c=>c.path.split("/").pop())'), ['check','check','relisten'])
+                # The writer must be empty immediately. Other renderer processes
+                # receive the localStorage update asynchronously.
+                self.assertEqual(a.evaluate('OUTBOX.list()'), [])
+                b.wait_for_function('OUTBOX.list().length === 0', timeout=3000)
                 self.assertEqual(b.evaluate('OUTBOX.list()'), [])
                 a.close()
                 b.close()
