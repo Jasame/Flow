@@ -164,6 +164,24 @@ def check(browser, assets, lang, case, mail):
             assert not code.input_value() and send.is_enabled(), 'old code restored'
             assert len(posts) == 1 and posts[0][0] == '/api/auth/code' and posts[0][1]['email'] == EMAIL
             assert page.evaluate('window.submits') == 0
+        elif case == 'late-initial':
+            # Refill and send in the first frame, before the sheet's delayed initial focus.
+            user.fill(EMAIL)
+            with page.expect_request('**/api/auth/code'):
+                page.evaluate("""() => {
+                    const watch = new MutationObserver(() => {
+                        const send = document.querySelector('#authForm [data-send]');
+                        if (!send) return;
+                        watch.disconnect();
+                        send.focus(); send.click();
+                    });
+                    watch.observe(document.body, {childList: true, subtree: true});
+                    document.querySelector('.auth [data-tab="reset"]').click();
+                }""")
+            page.wait_for_timeout(80)
+            assert len(pending) == 1
+            pending.pop().fulfill(json={'ok': True})
+            page.wait_for_function("document.activeElement === document.querySelector('#authForm [name=code]')")
         elif case.startswith('late-'):
             tab(page, 'reg')
             send = page.locator(FORM + '[data-send]')
@@ -328,7 +346,7 @@ def main():
                 cases = ('interrupted', 'reset-link', 'password-fields', 'identity', 'close', 'suggest', 'validation')
                 if mail:
                     cases += ('refill-code', 'refill-reg', 'refill-reset')
-                    cases += ('carry-code', 'carry-reg', 'carry-reset', 'code', 'reg', 'reset', 'late-success', 'late-error')
+                    cases += ('carry-code', 'carry-reg', 'carry-reset', 'code', 'reg', 'reset', 'late-initial', 'late-success', 'late-error')
                 for case in cases:
                     total += 1
                     label = (lang, 'mail' if mail else 'no-mail', case)

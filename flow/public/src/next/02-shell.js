@@ -51,6 +51,8 @@
       // A tap or password manager may already have focused a field while
       // the sheet was opening. Never steal Enter or focus a replaced sheet.
       if (!content.isConnected || sheetEl.hidden || sheetCard.contains(document.activeElement)) return;
+      // Sending a code can disable the focused button before this timer fires.
+      if (sheetCard.querySelector('#authForm [data-send]:disabled')) return;
       (f || sheetCard).focus({ preventScroll: true });
     }, 30);
     if (onMount) onMount(sheetCard);
@@ -489,6 +491,7 @@
       const warnIfUnverified = () => {
         const warning = card.querySelector('#guestWarning');
         warning.hidden = !unverified();
+        form.parentElement.classList.toggle('auth-warning', !warning.hidden);
         if (!warning.hidden) warning.textContent = zhEn('上次登录中断，无法确认账号。本页的访客进度不会转入账号。如有草稿，请只关闭登录框，先另存草稿。请勿刷新或关闭网页。', 'We couldn’t verify your last sign-in. Guest progress won’t transfer. If you have a draft, close only the sign-in dialog and save a copy first. Don’t refresh or close the page.');
       };
       warnIfUnverified();
@@ -669,8 +672,7 @@
           btn.disabled = false;
           if (quick) {
             // A stale list must never retry by itself or submit any password.
-            const picker = card.querySelector('.quick-login');
-            picker.hidden = true; picker.textContent = ''; form.hidden = false;
+            form.clearQuickLogin();
             err.textContent = x.code === 'switch_gone' ? zhEn('本机登录已过期，请重新登录。', 'Saved sign-in expired. Sign in again.') : x.message;
             if (!TOUCH) form.elements.username.focus();
           } else fieldError(form, err, x);
