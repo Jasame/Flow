@@ -448,14 +448,17 @@
   // them. Only transfer choices and test answers made in this guest document.
   let guestProgress = {}, pendingGuestLogin = null;
   async function openLogin(reason, tab, opts) {
+    let quickAllowed = true;
     // 安卓 App 的基本模式（1.0.4 起：没同意《用户协议》《隐私和数据》）：登录、注册、验证码都会被 App 拦下（403 app-consent）。
     // 先请 App 再问一次同意（它等学员答完才回 'agreed' 或 'basic'）：同意了就接着打开这个框，还是不同意就不打开，
     // 免得填完才被拦（C2，docs/native-bridge.md §10）
     if (window.FlowApp && FlowApp.has && FlowApp.has('privacy')) {
       let st = null; try { st = await FlowApp.call('privacy.state'); } catch (e) { /* the app could not say: as in a browser */ }
+      quickAllowed = !!st && st.state === 'agreed';
       if (st && st.state === 'basic') {
         let r = null; try { r = await FlowApp.call('privacy.ask'); } catch (e) { /* no answer: as not agreed */ }
         if (r !== 'agreed') return;
+        quickAllowed = true;
       }
     }
     // opts.add: 切换账号 → 添加账号 (81-switch.js): the account in use stays on this device (account_switch.py)
@@ -466,14 +469,19 @@
     // a choice inside 登录, a link under its form
     const tabs = [['reg', '注册', 'reg'], ['pw', '登录', 'pw code']];
     const reset = tab === 'reset';
+    const interrupted = !S.user && pendingGuestLogin && !pendingGuestLogin.id;
     openSheet(`<div class="stack auth">
       <div><h2 class="h2" id="sheetTitle">${teacher ? (add ? '把老师账号加到这台设备' : '注册老师账号') : reset ? '找回密码' : add ? '添加账号' : tab === 'reg' ? '注册语流' : '登录语流'}</h2>${reason ? `<p class="muted small">${esc(reason)}</p>` : ''}</div>
       ${teacher ? '' : reset ? '<p class="small">填绑定的邮箱，收到验证码后设一个新密码。设好就直接登录，其他手机和电脑上的登录会退出。</p>'
         : `<div class="seg two" role="tablist" aria-label="注册或登录">${tabs.map(([k, l, on]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${on.split(' ').includes(tab)}">${l}</button>`).join('')}</div>`}
-      ${tab === 'pw' && !S.user && !teacher && !add ? '<section class="quick-login" hidden></section>' : ''}
+      ${interrupted ? `<p class="small" role="status">${zhEn('上次登录中断，无法确认账号。本页的访客进度不会转入账号。如有草稿，请先关闭窗口，复制留存。', 'Sign-in was interrupted. Guest progress cannot be transferred. Close this window and copy any drafts before signing in.')}</p>` : ''}
+      ${tab === 'pw' && quickAllowed && !S.user && !teacher && !add ? '<section class="quick-login" hidden></section>' : ''}
       <form id="authForm" class="stack" novalidate>${authFields(tab, mail, teacher, invite)}</form>
       <p class="err" id="authErr" role="alert"></p>
       ${reset ? '<button class="btn ghost" type="button" data-tab="pw">返回登录</button>' : `<button class="btn ghost" data-close type="button">${tab === 'reg' && !teacher ? '先不注册' : '先不登录'}</button>`}</div>`, card => {
+      // A short landscape sheet may still be scrolled to the previous
+      // method's footer. Start at the new heading without opening a keyboard.
+      card.scrollTop = 0;
       bindEyes(card);
       if (tab === 'reg' && !teacher) bindAge(card, false);
       const form = card.querySelector('#authForm'), err = card.querySelector('#authErr');
@@ -518,6 +526,7 @@
       const sendBtn = card.querySelector('[data-send]');
       const invalidEmail = () => form.email && !form.email.validity.valid;
       const emailError = () => fieldError(form, err, { field: 'email', message: zhEn('请填写有效的邮箱地址', 'Enter a valid email address.') });
+      let stopCountdown;
       if (sendBtn) {
         form.code.addEventListener('paste', e => {
           if (!e.clipboardData) return;
@@ -535,6 +544,7 @@
         });
         form.email.addEventListener('input', () => {
           form.code.value = '';
+          if (stopCountdown) { stopCountdown(); stopCountdown = null; }
           form.email.removeAttribute('aria-invalid');
         });
       }
@@ -542,13 +552,21 @@
         if (invalidEmail()) return emailError();
         const email = form.email.value.trim();
         const active = () => form.isConnected && form.email.value.trim() === email;
+        // Disabling Send normally moves focus to the body. If the user has
+        // started typing elsewhere, never move their next keystroke.
+        const canFocus = () => document.activeElement === document.body || document.activeElement === sendBtn;
         err.textContent = ''; sendBtn.disabled = true;
         try {
           // from a class invite link (82-class.js joinRoute): the class's own code allowance, not this network's (auth_service)
           const r = await api('/api/auth/code', { email, purpose: { reg: 'register', code: 'login', reset: 'reset' }[tab], ...(tab === 'reg' && S.invite ? { class: S.invite } : {}), ...(tab === 'reg' && invite ? { invite: form.invite.value.trim() } : {}) });
           if (!active()) { sendBtn.disabled = false; return; }
-          toast(r.message || '验证码已发送，请查看邮箱'); countdown(sendBtn); form.code.focus();
-        } catch (x) { if (active()) fieldError(form, err, { message: x.message, field: x.field || 'email' }); sendBtn.disabled = false; }
+          toast(r.message || '验证码已发送，请查看邮箱');
+          stopCountdown = countdown(sendBtn);
+          if (canFocus()) form.code.focus();
+        } catch (x) {
+          if (active()) fieldError(form, err, { message: x.message, field: canFocus() ? x.field || 'email' : null });
+          sendBtn.disabled = false;
+        }
       };
       const login = async quick => {
         if (quick && (S.user || !form.hidden || !form.isConnected)) return;
@@ -674,7 +692,18 @@
       };
     });
   }
-  function countdown(btn) { let n = 60; btn.textContent = `${n} 秒后可重发`; const t = setInterval(() => { n--; if (n <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = '重新发送'; } else btn.textContent = `${n} 秒后可重发`; }, 1000); }
+  function countdown(btn) {
+    const until = Date.now() + 60000;
+    const stop = () => { clearInterval(timer); btn.disabled = false; btn.textContent = '重新发送'; };
+    const update = () => {
+      const n = Math.ceil((until - Date.now()) / 1000);
+      if (n <= 0 || !btn.isConnected) stop();
+      else btn.textContent = `${n} 秒后可重发`;
+    };
+    const timer = setInterval(update, 1000);
+    update();
+    return stop;
+  }
   async function afterLogin(added, reset, transfer, userId, form) {
     // A different tab might have replaced the new cookie. Check the fresh
     // response before applying home, uploading any guest work or showing success.

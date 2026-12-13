@@ -99,7 +99,7 @@
   // for Hong Kong is still withdrawn on its own (我的 → 账号和隐私 → 数据存放). 不满 14 岁: the guardian keeps a tick of its own.
   const CONSENT_LEAD = '我单独同意语流把我的账号和学习数据存放在香港的服务器上';
   function consentField() {
-    return `<div class="storagefs"><label class="checkline">${tickbox('consent')}<span><b>${CONSENT_LEAD}</b>，并已阅读同意${docLink(TERMS, 'terms', '《用户协议》')}和${docLink(PRIVACY, 'privacy', '《隐私和数据》')}。</span></label>
+    return `<div class="storagefs"><label class="checkline">${tickbox('consent')}<span><b>${CONSENT_LEAD}</b>，并已阅读同意${docLink(TERMS, 'terms', '《用户协议》')}${zhEn('和', ' and ')}${docLink(PRIVACY, 'privacy', '《隐私和数据》')}${zhEn('。', '.')}</span></label>
       <span class="hint">账号本身就存在那里，不同意就注册不了；以后可以在「我的 → 账号和隐私 → 数据存放」撤回。</span></div>`;
   }
   function termsField() {

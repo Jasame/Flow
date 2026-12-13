@@ -37,7 +37,7 @@ def paste(page, text):
 
 
 def check(browser, assets, lang, case, mail):
-    posts, errors = [], []
+    posts, errors, pending = [], [], []
     session = dict(user=None, mail=mail, invite=False)
     data = {'/api/next/home': dict(session=session, profile=None), '/api/session': session,
             '/api/next/meta': dict(levels=[], goals=[], themes=[]), '/api/account/list': dict(items=[], staff=False),
@@ -56,6 +56,9 @@ def check(browser, assets, lang, case, mail):
             return route.fulfill(json=data[path]) if path in data else route.abort()
         if req.method == 'POST' and path == '/api/next/opentime':
             return route.fulfill(json={'ok': True})
+        if req.method == 'POST' and path == '/api/auth/code' and case.startswith('late-'):
+            pending.append(route)
+            return
         if req.method == 'POST' and path in ('/api/login', '/api/register', '/api/auth/reset'):
             posts.append((path, req.post_data_json))
             return route.fulfill(status=400, json={'error': 'Synthetic refusal'})
@@ -91,7 +94,31 @@ def check(browser, assets, lang, case, mail):
         }""")
         if not mail:
             assert not page.locator('.auth [data-tab=code], .auth [data-tab=reset]').count()
-        if case.startswith('carry-'):
+        if case.startswith('late-'):
+            tab(page, 'reg')
+            send = page.locator(FORM + '[data-send]')
+            email.fill('invalid')
+            send.click()
+            assert not pending and email.get_attribute('aria-invalid') == 'true'
+            email.fill(EMAIL)
+            with page.expect_request('**/api/auth/code'):
+                send.click()
+            password.click()
+            page.keyboard.type('abc1')
+            assert len(pending) == 1
+            if case == 'late-success':
+                pending.pop().fulfill(json={'ok': True})
+                page.wait_for_function("!document.querySelector('#authForm [data-send]').textContent.match(/发送验证码|Send code/)")
+            else:
+                pending.pop().fulfill(status=429, json={'error': 'Retry', 'field': 'email'})
+                page.wait_for_function("!document.querySelector('#authForm [data-send]').disabled")
+            page.keyboard.type('def2')
+            assert password.input_value() == 'abc1def2'
+            assert not code.input_value() and email.input_value() == EMAIL
+            code.fill('123456')
+            email.fill('other@example.invalid')
+            assert not code.input_value() and send.is_enabled() and not posts
+        elif case.startswith('carry-'):
             target = case.split('-')[1]
             user.fill(EMAIL)
             password.fill(PASSWORD)
@@ -159,6 +186,12 @@ def check(browser, assets, lang, case, mail):
                 assert not re.search('[一-鿿]', button.inner_text()), 'untranslated suggestion'
         elif case == 'validation':
             tab(page, 'reg')
+            if lang == 'en':
+                page.locator('.agechip:has([value=u14])').click()
+                assert not re.search('[一-鿿]', page.locator('#authForm').inner_text())
+                assert page.locator('[role=radiogroup]').get_attribute('aria-label') == 'Age group'
+                tab(page, 'pw')
+                tab(page, 'reg')
             if mail:
                 email.fill(EMAIL)
                 code.fill('123456')
@@ -189,6 +222,9 @@ def check(browser, assets, lang, case, mail):
                 page.locator('.agechip:has([value="18+"])').click()
                 consent.check()
             paste(page, '12-345')
+            blocked()
+            paste(page, '1234567')
+            assert not code.input_value(), 'long code silently truncated'
             blocked()
             before = page.evaluate('window.submits')
             paste(page, '12 34-56')
@@ -221,7 +257,7 @@ def main():
             for mail in (True, False):
                 cases = ('identity', 'close', 'suggest', 'validation')
                 if mail:
-                    cases += ('carry-code', 'carry-reg', 'carry-reset', 'code', 'reg', 'reset')
+                    cases += ('carry-code', 'carry-reg', 'carry-reset', 'code', 'reg', 'reset', 'late-success', 'late-error')
                 for case in cases:
                     total += 1
                     label = (lang, 'mail' if mail else 'no-mail', case)
