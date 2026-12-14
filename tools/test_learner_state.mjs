@@ -232,6 +232,82 @@ test('audio plays whole or ranged when cache open, lookup or write fails', async
   }
 });
 
+test('Today reconciles shared home responses after review or retry without interrupting another page', async () => {
+  for (const action of ['summary', 'synced', 'failed', 'left', 'switched', 'playing', 'unchanged']) {
+    const e = fixture(), gate = Promise.withResolvers();
+    let draws = 0, reads = 0;
+    e.S.home = { path: { line: { next: 'review' } } };
+    Object.assign(e, {
+      location: { hash: '#/' }, addEventListener() {}, sheetEl: { hidden: true }, document: {},
+      route: () => draws++, paneFilling: () => false, LONG: { r: null }, audioBusy: () => action === 'playing',
+      refreshHome: async () => { reads++; await gate.promise; return false; },
+    });
+    e.q.flush = async () => action === 'failed' ? 0 : 1;
+    vm.runInNewContext(part('02-shell', 'function redrawQuietly(', '// Back in front') +
+      part('10-welcome-today', 'async function refreshTodayPlan(', 'async function today('), e);
+    const waiting = e.refreshTodayPlan(action !== 'summary');
+    await new Promise(resolve => setImmediate(resolve));
+    // A separate consumer already applied the shared response. The second sees changed=false.
+    if (action !== 'unchanged') e.S.home = { path: { line: { next: 'read' } } };
+    if (action === 'left') e.location.hash = '#/review';
+    if (action === 'switched') e.S.user = { id: 2 };
+    gate.resolve();
+    await waiting;
+    assert.equal(reads, action === 'failed' ? 0 : 1, action);
+    assert.equal(draws, ['summary', 'synced'].includes(action) ? 1 : 0, action);
+  }
+});
+
+test('day boundary expires home and review GETs, not materials or same-day reads', async () => {
+  const e = fixture();
+  let now = Date.parse('2026-12-14T23:59:30+08:00'), requests = 0;
+  e.Date = { now: () => now };
+  e.request = async () => ({ t: JSON.stringify(++requests) });
+  const paths = ['/api/next/home', '/api/next/review', '/api/next/review?more=1', '/api/next/material?id=a'];
+  const get = () => Promise.all(paths.map(path => e.dataGet(path)));
+  assert.deepEqual(await get(), [1, 2, 3, 4]);
+  now += 20000;
+  assert.deepEqual(await get(), [1, 2, 3, 4]);
+  now += 20000;
+  assert.deepEqual(await get(), [5, 6, 7, 4]);
+});
+
+test('a pre-midnight home response cannot overwrite a new day', async () => {
+  const e = fixture(), old = Promise.withResolvers();
+  let now = Date.parse('2026-12-14T23:59:30+08:00');
+  e.Date = { now: () => now };
+  e.request = () => old.promise;
+  const first = e.dataGet('/api/next/home');
+  now += 60000;
+  e.request = async () => ({ t: '2' });
+  const current = e.dataGet('/api/next/home');
+  old.resolve({ t: '1' });
+  await assert.rejects(first);
+  assert.equal(await current, 2);
+});
+
+test('short midnight resume refreshes Today without redrawing an active review', async () => {
+  const e = fixture();
+  let now = Date.parse('2026-12-14T23:59:30+08:00'), reads = 0, draws = 0;
+  e.S.home = {};
+  Object.assign(e, { Date: { now: () => now }, checkOpenStudy: null, location: { hash: '#/' },
+    parts: () => [e.location.hash.slice(2)], refreshHome: async () => { reads++; return true; },
+    redrawQuietly: () => draws++, document: { addEventListener(type, fn) { e.resume = fn; } } });
+  vm.runInNewContext(part('02-shell', 'const AWAY =', 'function needLogin('), e);
+  const away = async ms => {
+    e.document.visibilityState = 'hidden'; e.resume(); now += ms;
+    e.document.visibilityState = 'visible'; e.resume(); await Promise.resolve();
+  };
+  await away(10000);
+  assert.deepEqual([reads, draws], [0, 0]);
+  await away(30000);
+  assert.deepEqual([reads, draws], [1, 1]);
+  e.location.hash = '#/review';
+  now += 86370000;
+  await away(40000);
+  assert.equal(draws, 1);
+});
+
 function todayLine(readHref = '#/m/demo') {
   const steps = ['review', 'read', 'listen', 'speak'].map((key, i) => ({
     key, title: key, href: ['#/review', readHref, '#/m/demo/listen', '#/two/demo'][i],

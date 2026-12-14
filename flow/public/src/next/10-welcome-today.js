@@ -18,11 +18,26 @@
       <span class="meta">${kindPill(m)}${tag ? `<span class="pill amber">${esc(tag)}</span>` : ''}<span class="pill">${m.level}</span></span>
       <span class="p">${esc(m.preview)}</span><span class="tiny muted">${esc(m.theme_label)} · ${m.words} 词 · 约 ${m.minutes} 分钟${m.ai ? ' ' + aiTag() : ''}</span>${m.steps.length ? stepDots(m.steps) : ''}${reasonsHTML(m)}</a>`;
   }
+  // A review summary or replay can apply the shared GET first. Compare with the
+  // plan actually on screen, even when the second applyHome reports no change.
+  async function refreshTodayPlan(reconnecting = false) {
+    const drawnFor = location.hash, owner = snapOwner(), shown = S.home.path;
+    const current = () => owner === snapOwner() && location.hash === drawnFor && !snapInvalidated();
+    try {
+      // Join the offline handler's job. Its successful replay already requests home.
+      if (reconnecting && (!await OUTBOX.flush() || !current())) return;
+      const changed = await refreshHome();
+      if (current() && (changed || JSON.stringify(shown) !== JSON.stringify(S.home.path))) redrawQuietly(drawnFor);
+    } catch (e) { /* keep the current plan offline */ }
+  }
+  addEventListener('online', () => {
+    if (!DATA.opening && S.user && S.home && parts()[0] === '') refreshTodayPlan(true);
+  });
   async function today(fresh) {
     // Drawn at once from the home data already here; the server's answer follows and, if anything changed, the page is
     // drawn again quietly (05-data.js). Only the very first visit, with nothing here yet, waits.
     if (!fresh) {
-      if (S.home) { const drawnFor = location.hash; refreshHome().then(changed => { if (changed) redrawQuietly(drawnFor); }).catch(() => {}); }
+      if (S.home) refreshTodayPlan();
       else await refreshHome();
     }
     const h = S.home, pick = h.today[0], st = h.stats;

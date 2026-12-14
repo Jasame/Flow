@@ -370,7 +370,9 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { AWAY.at = Date.now(); return; }
     if (checkOpenStudy && !checkOpenStudy()) return;
-    if (!AWAY.at || Date.now() - AWAY.at < AWAY.long || !S.home) return;
+    if (!AWAY.at || !S.home) return;
+    const now = Date.now();
+    if (now - AWAY.at < AWAY.long && planDay(now) === planDay(AWAY.at)) return;
     AWAY.at = 0;
     const drawnFor = location.hash, name = parts()[0];
     refreshHome().then(changed => { if (changed && (name === '' || name === 'practice')) redrawQuietly(drawnFor); }).catch(() => { /* offline: the page stays */ });
