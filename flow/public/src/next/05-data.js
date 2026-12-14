@@ -26,8 +26,8 @@
     const daily = /^\/api\/next\/(home|review)(?:\?|$)/.test(path);
     const read = t => {
       if (owner !== snapOwner()) throw new Error(zhEn('账号已切换', 'Account changed'));
-      // A newer day's request already superseded this one. Do not apply the old plan last.
-      if (daily && planDay(DATA.mem.get(path)?.at || now) > planDay(now)) {
+      // POSTs can clear the cache before an older response lands. Use the learning day itself.
+      if (daily && planDay(Date.now()) !== planDay(now)) {
         throw new Error(zhEn('今日计划已更新', 'Today’s plan changed'));
       }
       return parseJSON(t);
@@ -119,6 +119,7 @@
     const epoch = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
     save(SNAP_EPOCH, epoch);
     pageEpoch = load(SNAP_EPOCH);
+    DATA.rolloverOwner = null;
     DATA.mem.clear(); OFF.clear(); draftClearAll(); walkForget();  // half-written texts too (08-drafts.js)
     // Pending actions survive a failed flush in their owner's partition. Account deletion removes it too.
     save('flow-next-review-cache', null); save('flow-next-review-other', null);

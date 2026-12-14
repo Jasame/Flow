@@ -372,10 +372,16 @@
     if (checkOpenStudy && !checkOpenStudy()) return;
     if (!AWAY.at || !S.home) return;
     const now = Date.now();
-    if (now - AWAY.at < AWAY.long && planDay(now) === planDay(AWAY.at)) return;
+    const rollover = planDay(now) !== planDay(AWAY.at);
+    if (!rollover && now - AWAY.at < AWAY.long) return;
     AWAY.at = 0;
-    const drawnFor = location.hash, name = parts()[0];
-    refreshHome().then(changed => { if (changed && (name === '' || name === 'practice')) redrawQuietly(drawnFor); }).catch(() => { /* offline: the page stays */ });
+    const drawnFor = location.hash, name = parts()[0], owner = snapOwner();
+    if (rollover) DATA.rolloverOwner = owner;
+    refreshHome().then(changed => {
+      if (owner !== snapOwner() || snapInvalidated()) return;
+      if (DATA.rolloverOwner === owner) DATA.rolloverOwner = null;
+      if (changed && (name === '' || name === 'practice')) redrawQuietly(drawnFor);
+    }).catch(() => { /* keep a failed rollover pending until reconnect */ });
   });
   function needLogin(reason) { openLogin(reason); return false; }
   /* ---------- sign in, sign up, a forgotten password ---------- */

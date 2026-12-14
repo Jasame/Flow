@@ -25,9 +25,14 @@
     const current = () => owner === snapOwner() && location.hash === drawnFor && !snapInvalidated();
     try {
       // Join the offline handler's job. Its successful replay already requests home.
-      if (reconnecting && (!await OUTBOX.flush() || !current())) return;
+      if (reconnecting) {
+        const sent = await OUTBOX.flush();
+        if (!current() || (!sent && DATA.rolloverOwner !== owner)) return;
+      }
       const changed = await refreshHome();
-      if (current() && (changed || JSON.stringify(shown) !== JSON.stringify(S.home.path))) redrawQuietly(drawnFor);
+      if (!current()) return;
+      if (DATA.rolloverOwner === owner) DATA.rolloverOwner = null;
+      if (changed || JSON.stringify(shown) !== JSON.stringify(S.home.path)) redrawQuietly(drawnFor);
     } catch (e) { /* keep the current plan offline */ }
   }
   addEventListener('online', () => {

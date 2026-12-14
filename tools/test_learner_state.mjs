@@ -286,6 +286,47 @@ test('a pre-midnight home response cannot overwrite a new day', async () => {
   assert.equal(await current, 2);
 });
 
+test('POST cache eviction cannot revive yesterday’s delayed home response', async () => {
+  const e = fixture(), old = Promise.withResolvers();
+  let now = Date.parse('2026-12-14T23:59:30+08:00');
+  e.Date = { now: () => now };
+  e.request = () => old.promise;
+  const first = e.api('/api/next/home');
+  now += 45000;
+  e.request = async () => ({ t: '2', j: { ok: true } });
+  assert.equal(await e.api('/api/next/home'), 2);
+  await e.api('/api/next/import', { text: 'fixture' });
+  old.resolve({ t: '1' });
+  await assert.rejects(first);
+});
+
+test('offline rollover retries even with an empty queue, only until the owner refreshes', async () => {
+  const e = fixture();
+  let now = Date.parse('2026-12-14T23:59:30+08:00'), reads = 0, draws = 0;
+  e.S.home = { path: { line: { next: 'read' } } };
+  Object.assign(e, { Date: { now: () => now }, checkOpenStudy: null, location: { hash: '#/' },
+    parts: () => [''], refreshHome: async () => {
+      if (++reads < 3) throw Error('offline');
+      e.S.home = { path: { line: { next: 'review' } } };
+      return true;
+    }, redrawQuietly: () => draws++, document: { addEventListener(type, fn) { e.resume = fn; } },
+    addEventListener(type, fn) { e.online = fn; } });
+  e.q.flush = async () => 0;
+  vm.runInNewContext(part('02-shell', 'const AWAY =', 'function needLogin(') +
+    part('10-welcome-today', 'async function refreshTodayPlan(', 'async function today('), e);
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  e.document.visibilityState = 'hidden'; e.resume(); now += 45000;
+  e.document.visibilityState = 'visible'; e.resume(); await tick();
+  e.S.user = { id: 2 }; e.online(); await tick();
+  assert.equal(reads, 1);
+  e.S.user = { id: 1 }; e.online(); await tick();
+  assert.deepEqual([reads, draws], [2, 0]);
+  e.online(); await tick();
+  assert.deepEqual([reads, draws], [3, 1]);
+  e.online(); await tick();
+  assert.deepEqual([reads, draws], [3, 1]);
+});
+
 test('short midnight resume refreshes Today without redrawing an active review', async () => {
   const e = fixture();
   let now = Date.parse('2026-12-14T23:59:30+08:00'), reads = 0, draws = 0;
