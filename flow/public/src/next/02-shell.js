@@ -1070,8 +1070,10 @@
   let lastY = 0;
   window.addEventListener('scroll', () => {
     const y = window.scrollY, reading = /^#\/m\//.test(location.hash);
-    bar.classList.toggle('hide', reading && y > 140 && y > lastY + 2);
-    if (y < lastY - 2) bar.classList.remove('hide');
+    // a move of 2 px or less changes nothing (a finger resting on the glass, a rubber-band settling): before, it showed
+    // the bar again, and the next scroll hid it, so it flickered (handoff 5.16)
+    if (!reading || y <= 140 || y < lastY - 2) bar.classList.remove('hide');
+    else if (y > lastY + 2) bar.classList.add('hide');
     lastY = y;
   }, { passive: true });
 
