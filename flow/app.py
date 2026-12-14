@@ -279,7 +279,7 @@ def session_info(u):
  # ielts: 雅思备考 on (the 内测版 only; next_service.ielts); the page reads it as ieltsOn().
  # word_img: 单词插图 on (both sites; vocab_service.images_on); the page reads it as picOn() with the learner's switch.
  # word_anim: 单词动画 too (the 内测版; vocab_service.anim_on): the switch reads 单词插图和动画.
- return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'word_img':__import__('vocab_service').images_on(),'word_anim':__import__('vocab_service').anim_on(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
+ return {'user':{**{k:u[k] for k in ('id','username','admin','csrf')},'email_bound':bool(u['email']),'teacher':__import__('teacher_service').is_teacher(u),**__import__('privacy_service').info(u)} if u else None,'paths':__import__('next_service').phase1(),'ielts':__import__('next_service').ielts(),'import_files':__import__('next_service').import_files(),'word_img':__import__('vocab_service').images_on(),'word_anim':__import__('vocab_service').anim_on(),'ai_enabled':ai_enabled(),'mail':account.configured(),'invite':__import__('beta_invites').on(),'media':__import__('media').info(),'tts':__import__('tts_service').enabled()}
 def verify(p,stored): return hmac.compare_digest(password(p,stored.split(':')[0]),stored)
 def topics(c):
  out=[]

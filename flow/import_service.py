@@ -126,6 +126,19 @@ def _block(lines, spaced=False):
     return out
 
 
+ORIGINS = {'paste', 'subtitle', 'pdf'}  # where an imported text came from; the file itself never reaches the server
+
+
+def _origin(raw):
+    """{kind, name} of where the text came from (the page sends it with a file it read in the browser), or None.
+    name is the file's own name only: no folders, at most 120 characters."""
+    if not isinstance(raw, dict) or raw.get('kind') not in ORIGINS:
+        return None
+    name = raw.get('name') if isinstance(raw.get('name'), str) else ''
+    name = ' '.join(re.split(r'[\\/]', name)[-1].split())[:120]
+    return {'kind': raw['kind'], 'name': name}
+
+
 def save(c, uid, data, recite=False):
     """recite: a text to say from memory (背稿, recite.py): a toast or an opening of a few sentences is one too, so
     PASTE_MIN characters and one sentence are enough."""
@@ -153,6 +166,9 @@ def save(c, uid, data, recite=False):
     p = {'id': pid, 'title': title, 'title_en': '', 'summary_zh': '', 'level': 'B2' if level == 'C1' else level, 'cefr': level,
          'theme': data.get('theme') if data.get('theme') in nx.THEMES else guess_theme(body), 'genre': 'article', 'body': body, 'source': '我导入的文章', 'vocabulary': [], 'expressions': [], 'questions': [],
          'knowledge': [], 'grammar': [], 'imported': True}
+    origin = _origin(data.get('origin'))
+    if origin:
+        p['from'] = origin
     c.execute('INSERT INTO lab_packs VALUES(?,?,?,?,?)', (pid, uid, 'import', json.dumps(p, ensure_ascii=False), time.time()))
     c.commit()
     __import__('tts_service').start_pack(uid, pid)  # its 伴读 voice, made in the background (for this learner only)
@@ -164,7 +180,7 @@ def articles(c, uid):
     for r in c.execute("SELECT content, created FROM lab_packs WHERE owner=? AND origin='import' ORDER BY created DESC", (uid,)):
         p = json.loads(r['content'])
         out.append({'id': p['id'], 'title': p['title'], 'level': p.get('cefr') or p['level'], 'words': len(nx.WORD.findall(p['body'])),
-                    'enriched': bool(p.get('questions')), 'created': r['created'], 'preview': p['body'][:120]})
+                    'enriched': bool(p.get('questions')), 'created': r['created'], 'preview': p['body'][:120], 'from': p.get('from')})
     return {'items': out, 'max': MAX_ARTICLES}
 
 
