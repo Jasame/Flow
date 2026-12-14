@@ -11,7 +11,7 @@ Flow is a self-hostable English learning app for Chinese-speaking learners. Star
 Preparing a talk? Import your draft, replay a difficult sentence, record yourself and compare the two versions. Save useful expressions with their original context. Come back to illustrated vocabulary cards and spaced reviews scheduled by [FSRS-6](flow/fsrs.py).
 
 - Try listening, reading and comprehension as a guest. Sign in to import material and keep personal progress.
-- Save lessons on your device before going offline. Review words and work through downloaded material, then sync when you reconnect.
+- Before going offline, check that the original, normal-speed audio and matching questions and answers are saved. Signed-in reviews and quiz attempts sync when connectivity permits.
 - AI feedback requires a configured provider and a network connection. AI requests and speech synthesis have separate allowances. Browser or system voices may be available when the speech allowance runs out.
 - The hosted site, beta channel and self-hosted installations can have different features and interface languages.
 
@@ -27,6 +27,8 @@ python3 flow/app.py
 ```
 
 Open [localhost](http://127.0.0.1:8090). The default database is `flow/data/flow.sqlite3`. Set `FLOW_DATA_DIR` to keep development data separate. Review deployment scripts and paths before using them on your own server.
+
+The web guide works with this setup. To also offer the PDF download, install Playwright and Chrome and run `python3 tools/build_release.py --here` at the repository root.
 
 ## Build and contribute
 
