@@ -3892,6 +3892,31 @@ def listen_speak_run(pw):
             shot = lambda name: pg.screenshot(path=str(OUT / f'{dev}-{name}.png'), full_page=False)
             pg.goto(BASE + '/', wait_until='networkidle'); settle(pg)
 
+            # 听写: skipping to the end (or checking an empty box) is not listening; writing on half the sentences is
+            go(pg, f'#/m/{PID}/listen'); pg.click('[data-mode="dictate"]'); pg.wait_for_selector('#dSkip', timeout=5000)
+            dictated = []
+            on_progress = lambda r: dictated.append(r.post_data or '') if r.url.endswith('/api/next/progress') else None
+            pg.on('request', on_progress)
+            toast_text = lambda: pg.text_content('#toast') or ''
+            def through(write):
+                pg.evaluate("document.querySelector('#toast').textContent = ''")
+                for _ in range(80):
+                    if write is not None:
+                        pg.fill('#dIn', write); pg.click('#dCheck'); pg.wait_for_selector('#dNext', timeout=4000); pg.click('#dNext')
+                    else:
+                        pg.click('#dSkip')
+                    pg.wait_for_timeout(60)
+                    if '听写完了' in toast_text() or '还没打勾' in toast_text():
+                        return toast_text()
+                return toast_text()
+            said = through(None)
+            check(dev, '听写: skipped to the end leaves 听 unticked and says why', '还没打勾' in said and not any('"listen"' in x for x in dictated), (said, dictated[:2]))
+            pg.fill('#dIn', ''); pg.click('#dCheck'); pg.wait_for_selector('#dNext', timeout=4000)
+            check(dev, '听写: an empty box checked is not a tick either', not any('"listen"' in x for x in dictated), dictated[:2])
+            pg.click('#dNext')
+            said = through('the')
+            check(dev, '听写: written on the sentences, the end says it is done', '听写完了' in said, said)
+            pg.remove_listener('request', on_progress)
             # 跟读: record the first sentence, AI 点评 -> 发音分 with 准确 / 流利 / 完整 and the sound to practise
             go(pg, f'#/m/{PID}/listen'); pg.click('[data-mode="shadow"]'); pg.wait_for_selector('.line.sh.cur [data-r="0"]')
             pg.click('[data-r="0"]')
