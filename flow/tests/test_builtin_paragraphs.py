@@ -57,6 +57,22 @@ class ParagraphTests(unittest.TestCase):
 
 
 class SyncTests(unittest.TestCase):
+    def test_an_earlier_material_takes_paragraph_breaks_and_nothing_else(self):
+        """简版 (not v5): a copy in the database that also lacks a question is left as it is, though its body differs only
+        by paragraph breaks (a v5 material would take the added question as additive)."""
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DB', Path(tmp) / 'early.db'):
+            app.init()
+            pid = next(p['id'] for p in builtin() if p['id'].startswith('graded-') and '\n\n' in p['body'] and len(p.get('questions') or []) > 1)
+            with app.db() as c:
+                old = json.loads(c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0])
+                old['body'] = ' '.join(old['body'].split())
+                old['questions'] = old['questions'][:-1]
+                stored = json.dumps(old, ensure_ascii=False)
+                c.execute('UPDATE lab_packs SET content=? WHERE id=?', (stored, pid))
+                c.commit()
+                self.assertNotIn(pid, content_v50.sync(c))
+                self.assertEqual(c.execute('SELECT content FROM lab_packs WHERE id=?', (pid,)).fetchone()[0], stored)
+
     def test_paragraph_breaks_reach_a_running_database_and_words_do_not(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(app, 'DB', Path(tmp) / 'paras.db'):
             app.init()
