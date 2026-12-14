@@ -898,7 +898,7 @@
       del.setAttribute('aria-label', '删除 ' + c.text);
       const change = async remove => {
         if (!current() || known.disabled || del.disabled) return;
-        if (remove && !confirm('删除这个词和它的复习记录？')) return;
+        if (remove && !confirm(zhEn('删除这个词和它的复习记录？'))) return;
         known.disabled = del.disabled = true;
         try {
           if (remove) await api('/api/next/cards/delete', { id: c.id });

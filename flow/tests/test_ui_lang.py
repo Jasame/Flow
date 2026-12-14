@@ -48,6 +48,12 @@ class RequestLanguageTests(unittest.TestCase):
         ui_lang.use('zh')
         self.assertEqual(ui_lang.answer(error)['error'], '今天的 AI 解释次数用完了，明天再试')
 
+    def test_practice_errors_have_english(self):
+        for msg in ('随身听还没准备好', '随身听的声音暂时准备不好，过一会儿再试', '这篇文章已经删掉了，再取一次', '没有这道题', '这道题已经答过了',
+                    '还没有段落', '没有这一段', '没有这个词', '没有这一句', '听写的级别不对', '跟读版本已变化，请先回放录音，再刷新材料。',
+                    '听力完成时间无效', '听力完成记录已过期', '没有这篇听力', '这篇听力已经过期了'):
+            self.assertIn(msg, ui_lang.ERRORS)
+
     def test_sign_in_errors_after_joining_the_message(self):
         ui_lang.use('en')
         for msg in ('邮件服务暂未开启。请先用密码登录。', '邮件服务暂未开启。请稍后再注册。',

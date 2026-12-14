@@ -39,7 +39,7 @@
     '今天 {n} 个词': '{1} {1|word|words} today', '做过 {n} / {n} 段': '{1} of {2} done',
     '听一遍写下来，看哪里没听出来、为什么。录音由 AI 朗读（自然人声）。': 'Listen, write it down, and see what you missed and why. The recordings are read by AI (natural voices).',
     '今天没有可以听写的内容：先背几个词，或者学一篇文章。': 'Nothing to write today yet: learn a few words or study a text first.',
-    '「备考专四」的里程碑：近 60 天听写 {n} 段、每段八成以上，现在 {n} 段。': 'TEM-4 milestone: {1} passages at 80% or better in 60 days; you have {2}.',
+    '「备考专四」的里程碑：近 {n} 天听写 {n} 段、每段八成以上，现在 {n} 段。': 'TEM-4 milestone: {2} passages at 80% or better in {1} days; you have {3}.',
     '← 听写': '← Dictation', '今天这一级没有可以听写的内容。': 'Nothing at this level to write today.',
     '第 {n} / {n} 个': '{1} of {2}',
     '放完一遍会接着放下一遍：常速一遍，按意群慢读一遍（每个意群后停一下，留时间写），再常速一遍。': 'It plays three times in a row: at speed, slowly in sense groups (a pause after each to write), then at speed again.',
@@ -304,4 +304,6 @@
     '接着上次': 'Continue', '{x}上次跟读的文章': '{1}Last shadowed', '挑一篇': 'Pick a text', '正在找适合你的文章…': 'Finding texts for you…',
     '去全部材料挑 ›': 'Browse all texts ›', '在全部材料里打开任意一篇，在「听」下面点「跟读模式」也一样。': 'Or open any text and tap “Shadow mode” under “Listen”.',
     '这个级别还没有合适的文章，': 'No texts at this level yet. ', '没取到文章列表，': 'Could not load the list. ', '{x}去全部材料挑一篇吧。': '{1}Pick one from all texts.',
+    '建议：': 'Tip: ', '口语对话': 'Conversation',
+    '听写的三级': 'Three dictation levels', '听到的词': 'The word you heard', '听到的内容': 'What you heard',
   });
