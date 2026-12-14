@@ -2766,3 +2766,10 @@
   - #855 保护切号后的私有材料与后台额度保存，改进精听恢复（开局和考试、后台和班级）
 - 自检：DEPLOYED，装了 6 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
 - 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49196375951
+
+### b343 · 2026-12-14 10:28
+- main `5d30167`，构建 `c9f3a7b`
+- 新合并的 PR（自 b342 起）：
+  - #856 短屏配图词卡避让评分栏，保护长词与图片反馈触点（单词）
+- 自检：DEPLOYED，装了 4 个文件（0 个新的）；轻量 e2e 169/169，服务器报错 0
+- 发布：GitHub Actions，https://github.com/Jasame/Flow/actions/runs/49198568236
